@@ -1,0 +1,76 @@
+---
+status: accepted
+last_reviewed: 2026-12-26
+---
+
+# 新版插件市场：怎么上架，要用户做什么
+
+> 1. **新版读的是 `fuyu-plugins` 仓库里的 `index.v4.json` 和 `revoked.v4.json`，现在还没有。** 所以新版的市场页写着「还没有读到市场」，别的都不受影响。
+> 2. **放上去之前要用户做 5 步**，见[要用户做的](#要用户做的)。正式的两把钥匙只有用户能碰，写代码的会话不生成、不读、不用。
+> 3. **目录 7 天过期，要每天重签一次**，和旧目录一样。过期后不能新装和自动更新，已经装的照常用。撤下名单 90 天过期，要用户每季度重签一次，过期了后果一样；快过期时工作流会报红提醒。
+
+为什么另起一份、规则和旧版一样在哪，见[市场索引为什么另起一份](features/platform.md#市场索引为什么另起一份)。
+
+## 目录里有什么
+
+| 文件 | 写什么 | 谁签 |
+|---|---|---|
+| `index.v4.json` 和 `.sig` | 每个插件的每个版本：网址、大小、校验和、要哪些契约、哪些系统、是不是急修、改没改数据、标题、简介、图标、改了什么 | 目录钥匙 |
+| `revoked.v4.json` 和 `.sig` | 撤下的版本和理由；主程序低于哪一版就先停别人做的插件 | 撤下钥匙，平时离线保管 |
+| `插件名-版本.fuyu` | 插件的包，里面带一份市场的签名。正式版现在不能从文件装官方插件，等用户点头再开；开发版能装，但要有没过期的撤下名单 | 目录钥匙 |
+
+- 一个插件写错了只跳过它自己，别的照样能装。
+- 每次重签序号加一。浮屿见过第 9 版，就不再认第 8 版。
+- 撤下名单只加不删：要放回来，加一条「放回」。
+- 同一个版本号的内容不能换，要改就出新版本号。脚本会拦。
+- 数据存在本机 `<数据目录>/market/`：上次的目录和名单、下到一半的包、`state.json`（见过的序号、自动更新开没开、哪些插件要测试版、每个插件认的签名）。
+
+## 做目录的命令
+
+`node scripts/next/market.mjs` 不带参数会列出全部用法。编好的插件文件夹用 `pnpm dev:next --build-only` 出在 `src/fuyu/app/target/dev/bundled`。
+
+在本机试（用测试钥匙，不碰正式的）：
+
+```powershell
+node scripts/next/market.mjs keys --out <试验目录>/keys --url http://127.0.0.1:47999
+node scripts/next/market.mjs build --plugins src/fuyu/app/target/dev/bundled --out <试验目录>/site --packages-url http://127.0.0.1:47999/packages --index-key <试验目录>/keys/index-test.pem --revocation-key <试验目录>/keys/revocation-test.pem
+node scripts/next/market.mjs serve --out <试验目录>/site --port 47999
+```
+
+开发版启动前把环境变量 `FUYU_NEXT_MARKET` 设成 `<试验目录>/keys/market.json`，读的就是这个假市场。正式包不认这个变量。
+
+## 要用户做的
+
+1. **定包放哪。** 建议放 `fuyu-plugins` 的一个 Release（比如标签 `next`），不进仓库，免得仓库越来越大。网址是 `https://github.com/TixXin/fuyu-plugins/releases/download/next`。
+2. **签第一份。** 两把钥匙就是现在市场用的那两把（公钥编号 `d5a27e09caa2594b` 签目录，`63fd60abfbf525be` 签撤下名单），不用新做。在有钥匙的机器上跑一次 `build`，两把都给。
+3. **放上去。** 四个 `.json`、`.sig` 文件进 `fuyu-plugins` 的 `main` 根目录，和旧的 `index.v3.json` 并排；`packages/` 里的 `.fuyu` 传到第 1 步的 Release。先传包，再放目录。
+4. **让 CI 每天重签。** 在 `fuyu-plugins` 每天重签旧目录的那个工作流里，多跑一次 `build`，只给目录钥匙。撤下钥匙不进 CI。旧目录照常每天重签，不能停，旧版用户还在用。
+5. **让 CI 提醒撤下名单快过期。** 在同一个工作流的最后加下面这一步，排在重签和推送之后，报红也不耽误目录重签。离过期不到 14 天，或者文件读不到，这一步就失败，日志里写着要跑哪条命令。GitHub 默认会发邮件说工作流失败，收不收得到看账号的通知设置。
+
+```yaml
+- name: 撤下名单快过期了吗
+  run: |
+    node -e '
+      const { expires } = JSON.parse(require("node:fs").readFileSync("revoked.v4.json", "utf8"));
+      const days = Math.floor((Date.parse(expires) - Date.now()) / 86400000);
+      if (days >= 14) {
+        console.log(`撤下名单还有 ${days} 天过期`);
+      } else {
+        console.log(`::error::撤下名单 ${expires} 过期。在有撤下钥匙的机器上跑：node scripts/next/market.mjs revoke --out <市场目录> --revocation-key <撤下钥匙文件>，再把 revoked.v4.json 和 .sig 放上去，然后重跑这个工作流。`);
+        process.exitCode = 1;
+      }
+    '
+```
+
+以后出插件新版本：改 `plugin.toml` 的版本号，编好，跑 `build`，传包，放目录。改了数据格式的版本，在 `--release` 的文件里写 `"changesData": true`，它不会被当成急修自动装上。
+
+要撤下一个版本：在有撤下钥匙的机器上跑 `revoke`，把 `revoked.v4.json` 和 `.sig` 放上去，再让 CI 重签一次目录。用户那边最晚 6 小时停掉它。
+
+没有要撤的，也要在 90 天内重签一次撤下名单：同一条 `revoke` 命令，不带 `--entry`。剩不到 14 天时，第 5 步会每天报红。
+
+## 还没有的
+
+- 动作、推荐套装、主题还没进新目录。
+- 第一次启动时把插件下齐还没做，现在安装包里直接带着插件。
+- 别人做的插件要走的那条流水线（在干净机器上从源码编、审核）没做。`build` 只收官方插件。
+- 撤下插件时列出「它动过什么、建议换哪几把密码」没做，现在只写撤下的理由。

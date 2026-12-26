@@ -1,0 +1,66 @@
+[package]
+name = "agent-qoder"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-agents.workspace = true
+fuyu-libs-agents.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-relay.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+fuyu-system-legacy.workspace = true
+fuyu-system-base.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/agent-qoder"
+title = { zh = "Qoder、CodeBuddy、Qwen Code", en = "Qoder, CodeBuddy, Qwen Code" }
+summary = { zh = "在岛上看 Qoder、CodeBuddy、Qwen Code 的会话、答它们的审批", en = "See Qoder, CodeBuddy and Qwen Code sessions on the island and answer their approvals" }
+icon = "assets/icon.svg"
+categories = ["ai"]
+keywords = ["qoder", "codebuddy", "qwen", "agent", "approval", "审批", "会话"]
+uses = ["relay/v1", "fs/v1", "timer/v1", "agents.harness/v1", "agents/v1", "terminals/v1", "windows/v1", "legacy/v1"]
+hooks = ["qoder", "codebuddy", "qwen"]
+start_if = [
+  "~/.qoder",
+  "~/.qoder-cn",
+  "~/.codebuddy",
+  "~/.qwen",
+  "$QODER_CONFIG_DIR",
+  "$QODERCN_CONFIG_DIR",
+  "$CODEBUDDY_CONFIG_DIR",
+  "$QWEN_HOME",
+  "setting:configDir",
+  "setting:qoderCnDir",
+  "setting:codebuddyDir",
+  "setting:qwenDir",
+]
+
+points = [
+  { kind = "island.page/v2", id = "sessions", title = { zh = "Qoder", en = "Qoder" } },
+  { kind = "island.collapsed/v2", id = "status", title = { zh = "Qoder 状态", en = "Qoder status" } },
+  { kind = "island.banner/v2", id = "approval", title = { zh = "审批", en = "Approvals" } },
+  { kind = "island.banner/v2", id = "approval-next", title = { zh = "下一张审批", en = "Next approval" } },
+  { kind = "island.banner/v2", id = "jump", title = { zh = "跳转结果", en = "Jump results" } },
+]
+
+settings = [
+  { key = "doneNotice", kind = "toggle", title = { zh = "做完时提醒", en = "Notify when a turn ends" }, default = true },
+  { key = "waitingNotice", kind = "toggle", title = { zh = "等你时提醒", en = "Notify when it waits for you" }, default = true },
+  { key = "configDir", kind = "folder", title = { zh = "Qoder 配置文件夹", en = "Qoder configuration folder" }, help = { zh = "空着用 QODER_CONFIG_DIR 或 ~/.qoder", en = "Empty uses QODER_CONFIG_DIR or ~/.qoder" }, default = "", sync = "local" },
+  { key = "qoderCnDir", kind = "folder", title = { zh = "Qoder 国内版配置文件夹", en = "Qoder CN configuration folder" }, help = { zh = "空着用 QODERCN_CONFIG_DIR 或 ~/.qoder-cn", en = "Empty uses QODERCN_CONFIG_DIR or ~/.qoder-cn" }, default = "", sync = "local" },
+  { key = "codebuddyDir", kind = "folder", title = { zh = "CodeBuddy 配置文件夹", en = "CodeBuddy configuration folder" }, help = { zh = "空着用 CODEBUDDY_CONFIG_DIR 或 ~/.codebuddy", en = "Empty uses CODEBUDDY_CONFIG_DIR or ~/.codebuddy" }, default = "", sync = "local" },
+  { key = "qwenDir", kind = "folder", title = { zh = "Qwen Code 配置文件夹", en = "Qwen Code configuration folder" }, help = { zh = "空着用 QWEN_HOME 或 ~/.qwen", en = "Empty uses QWEN_HOME or ~/.qwen" }, default = "", sync = "local" },
+]

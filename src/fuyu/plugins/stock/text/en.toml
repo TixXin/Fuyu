@@ -1,0 +1,94 @@
+[plugin]
+title = "Stocks"
+
+[page]
+refresh = "Refresh"
+refreshing = "Refreshing…"
+manage = "Customize"
+sampleTag = "Sample"
+settingsTip = "Edit watchlist & settings"
+loadSample = "Load sample"
+empty = "No stocks on your watchlist yet."
+emptyHint = "Add them in Settings → Plugins → Stocks."
+goSettings = "Add in settings"
+watchlist = "Watchlist"
+table = "Quotes table"
+
+[status]
+live = "Trading"
+closed = "Market closed"
+holiday = "Market looks closed today"
+offline = "Can't get quotes right now; showing the last ones"
+offlineEmpty = "Can't get quotes right now"
+quoteTime = "Quote time {clock}"
+sourceNote = "Data: {name}. Quotes may be delayed; not investment advice."
+
+[source]
+eastmoney = "Eastmoney"
+tencent = "Tencent"
+
+[quote]
+open = "Open"
+high = "High"
+low = "Low"
+preClose = "Prev"
+dayRange = "Day range"
+none = "No quote"
+
+[chart]
+intraday = "{name} intraday"
+spark = "{name} trend"
+
+[view]
+menu = "View & appearance"
+layoutGroup = "Layout"
+colorGroup = "Up & down colors"
+
+[layout]
+split = "Split chart"
+table = "Data table"
+
+[color]
+redUp = "Red up, green down"
+greenUp = "Green up, red down"
+
+[filter]
+all = "All"
+cn = "CN"
+hk = "HK"
+us = "US"
+
+[column]
+symbol = "Symbol"
+trend = "Intraday"
+price = "Last"
+change = "Change"
+percent = "Chg %"
+range = "Day range"
+
+[widget]
+empty = "Add stocks to watch"
+
+[settings]
+watchlist = "Watchlist"
+watchlistHint = "Search by code, name or pinyin initials. A-shares, Hong Kong and US stocks, indexes and ETFs. Up to 20."
+searchPlaceholder = "600519, Tencent, AAPL…"
+search = "Search"
+searching = "Searching…"
+results = "Search results"
+noResults = "Nothing found."
+searchFailed = "Couldn't search. Check the connection and try again."
+add = "Add"
+added = "Added"
+remove = "Remove"
+moveUp = "Move up"
+moveDown = "Move down"
+removeItem = "Remove {name}"
+moveUpItem = "Move up {name}"
+moveDownItem = "Move down {name}"
+invalid = "That item can't be added."
+duplicate = "It's already on the watchlist."
+full = "You can watch up to 20."
+oldDamaged = "The old watchlist file was damaged; please add your stocks again."
+oldUnread = "The old watchlist couldn't be read just now; it will be tried again next start."
+oldTooLarge = "The old watchlist file is too large to import."

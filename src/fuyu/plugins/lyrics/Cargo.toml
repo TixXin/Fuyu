@@ -1,0 +1,86 @@
+[package]
+name = "lyrics"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+fuyu-contracts-island.workspace = true
+fuyu-contracts-media.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-legacy.workspace = true
+fuyu-system-machine.workspace = true
+fuyu-system-net.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/lyrics"
+title = { zh = "歌词", en = "Lyrics" }
+summary = { zh = "跟着歌走的歌词，收起时也看得到", en = "Lyrics that follow the song, on the closed island too" }
+icon = "assets/icon.svg"
+categories = ["media"]
+keywords = ["lyrics", "lrc", "karaoke", "歌词", "逐字"]
+provides = ["lyrics/v1", "lyrics.source/v1"]
+uses = ["media/v1", "net/v1", "fs/v1", "secrets/v1", "timer/v1", "island/v1", "text/v1", "legacy/v1"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "歌词", en = "Lyrics" }, height = 400 },
+  { kind = "island.collapsed/v2", id = "line", title = { zh = "正在唱的歌词", en = "The line being sung" } },
+  { kind = "widget/v2", id = "lines", title = { zh = "歌词", en = "Lyrics" }, sizes = ["m", "l", "w"] },
+]
+settings = [
+  { key = "lyricsFolder", kind = "folder", title = { zh = "本地歌词文件夹", en = "Folder with lyrics" }, help = { zh = "放 .lrc 或 .ttml 文件，文件名写成「歌手 - 歌名」「歌名 - 歌手」或「歌名」。只找这一层，不找子文件夹", en = "For .lrc and .ttml files named “artist - title”, “title - artist” or “title”. Folders inside it are not searched" }, default = "", sync = "local" },
+  { key = "lyricsOnline", kind = "toggle", title = { zh = "在线查找歌词", en = "Look for lyrics online" }, help = { zh = "本地找不到时查 LRCLIB，会把歌名、歌手、专辑和时长发过去。结果存在本机", en = "Asks LRCLIB when the folder has none, and sends it the title, artist, album and length. Answers are kept on this computer" }, default = true },
+  { key = "lyricsChinese", kind = "choice", title = { zh = "也查酷狗、QQ 音乐和网易云", en = "Also ask Kugou, QQ Music and NetEase" }, help = { zh = "中文歌多，有翻译，多数能逐字跟唱。这些不是官方接口，可能随时失效；会把歌名、歌手和时长发给它们", en = "They have many Chinese songs, translations and timed words. These are not official services and may stop working; they get the title, artist and length" }, default = "auto", options = [
+    { value = "auto", zh = "浮屿用中文时查", en = "When Fuyu is in Chinese" },
+    { value = "on", zh = "查", en = "Yes" },
+    { value = "off", zh = "不查", en = "No" },
+  ] },
+  { key = "lyricsAppleMusic", kind = "toggle", title = { zh = "Apple Music 官方歌词", en = "Lyrics from Apple Music" }, help = { zh = "用 Apple Music 播放时先问 Apple，要订阅和一个令牌。打开后在歌词页填令牌", en = "Asks Apple first while Apple Music plays. Needs a subscription and a token, which you enter on the lyrics page" }, default = false },
+  { key = "lyricsAdaptiveLead", kind = "toggle", title = { zh = "自动对齐歌词和人声", en = "Match the lyrics to the voice" }, help = { zh = "播放器报的进度会慢一点：浏览器提前 0.38 秒，别的播放器提前 0.28 秒", en = "Players tell their position a little late: lyrics come 0.38 s sooner for browsers and 0.28 s sooner for others" }, default = true },
+  { key = "lyricsOffsetMs", kind = "slider", title = { zh = "歌词提前或推后（毫秒）", en = "Lyrics sooner or later (ms)" }, help = { zh = "歌词比歌声快就往右调，慢就往左调。只调一首歌或一个播放器，在歌词页上调", en = "Move right when the lyrics are ahead of the voice, left when they are behind. One song or one player is set on the lyrics page" }, default = 0, min = -3000, max = 3000, step = 100 },
+  { key = "lyricsOnIsland", kind = "toggle", title = { zh = "在收起的岛上显示当前歌词", en = "Show the line on the closed island" }, default = true },
+  { key = "lyricsIslandCenter", show_if = { key = "lyricsOnIsland" }, kind = "toggle", title = { zh = "歌词放在中间", en = "Put the line in the middle" }, help = { zh = "你自己在收起的岛上摆过它的位置时，照你摆的", en = "If you have placed it on the closed island yourself, it stays where you put it" }, default = false },
+  { key = "lyricsIslandPriority", kind = "choice", title = { zh = "地方不够时", en = "When there is little room" }, default = "lyrics", options = [
+    { value = "lyrics", zh = "歌词在前", en = "Lyrics first" },
+    { value = "agent", zh = "AI 会话在前", en = "AI sessions first" },
+  ] },
+  { key = "lyricsIntro", kind = "choice", title = { zh = "前奏和间奏时显示", en = "While nobody sings" }, default = "todo", options = [
+    { value = "todo", zh = "让给别的内容", en = "Something else" },
+    { value = "song", zh = "歌名", en = "The song" },
+    { value = "note", zh = "音符", en = "A note" },
+  ] },
+  { key = "lyricsKaraoke", kind = "toggle", title = { zh = "逐字高亮", en = "Light up word by word" }, default = true },
+  { key = "lyricsKaraokeFallback", show_if = { key = "lyricsKaraoke" }, kind = "choice", title = { zh = "没有逐字时间的歌", en = "Songs without timed words" }, default = "line", options = [
+    { value = "line", zh = "按整句填充", en = "Fill the line evenly" },
+    { value = "none", zh = "不填充", en = "Do not fill" },
+  ] },
+  { key = "lyricsKaraokeFill", show_if = { key = "lyricsKaraoke" }, kind = "choice", title = { zh = "变亮方式", en = "How words light up" }, default = "smooth", options = [
+    { value = "smooth", zh = "平滑填充", en = "Smoothly" },
+    { value = "word", zh = "逐字点亮", en = "Word by word" },
+  ] },
+  { key = "lyricsKaraokeColor", show_if = { key = "lyricsKaraoke" }, kind = "choice", title = { zh = "高亮颜色", en = "Colour" }, default = "ink", options = [
+    { value = "ink", zh = "跟随岛", en = "Same as the island" },
+    { value = "accent", zh = "强调色", en = "Accent colour" },
+    { value = "custom", zh = "自定义", en = "Custom" },
+  ] },
+  { key = "lyricsKaraokeCustomColor", show_if = { key = "lyricsKaraokeColor", is = "custom" }, kind = "color", title = { zh = "自定义颜色", en = "Custom colour" }, help = { zh = "和底色太接近时会调深或调浅，保证看得清", en = "Made lighter or darker when it is too close to the background to read" }, default = "#ff8fab" },
+  { key = "lyricsCoverColor", show_if = { key = "lyricsKaraokeColor", is = ["ink", "accent"] }, kind = "toggle", title = { zh = "跟随封面颜色", en = "Match the cover" }, help = { zh = "高亮用这首歌封面的主色。没有封面，或封面没有鲜艳的颜色时用强调色", en = "Lights up in the main colour of the song’s cover. Without a cover, or with one that has no strong colour, the accent colour is used" }, default = false },
+  { key = "lyricsKaraokeDim", show_if = [{ key = "lyricsKaraoke" }, { key = "lyricsOnIsland" }], kind = "slider", title = { zh = "没唱到的字的亮度（%）", en = "Brightness of words not sung yet (%)" }, help = { zh = "只管收起的岛。越低，高亮越显眼。开了高对比度时不起作用", en = "Only on the closed island. The lower, the more the lit words stand out. Has no effect in high contrast" }, default = 45, min = 15, max = 80, step = 5 },
+  { key = "lyricsKaraokeGlow", show_if = { key = "lyricsKaraoke" }, kind = "toggle", title = { zh = "发光", en = "Glow" }, help = { zh = "唱过的字带一圈柔和的光", en = "A soft glow around the words already sung" }, default = false },
+  { key = "lyricsKaraokeFollow", show_if = { key = "lyricsKaraoke" }, kind = "toggle", title = { zh = "长句跟着滚动", en = "Scroll long lines" }, help = { zh = "一句放不下时，正在唱的字一直看得见。关掉则在末尾用省略号截断", en = "When a line does not fit, the word being sung stays in view. Off, it ends in an ellipsis" }, default = true },
+]

@@ -1,0 +1,8 @@
+[package]
+name = "fuyu-fixtures-broken"
+description = "Test plugin: broken"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+repository.workspace = true
+publish = false

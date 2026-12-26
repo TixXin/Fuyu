@@ -1,0 +1,112 @@
+[package]
+name = "weather"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+fuyu-contracts-island.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-legacy.workspace = true
+fuyu-system-net.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/weather"
+title = { zh = "天气", en = "Weather" }
+summary = { zh = "在岛上看现在的天气和未来几天的预报，快下雨时提醒你带伞", en = "Current weather and the next few days' forecast on the island, with a heads-up before it rains" }
+icon = "assets/icon.svg"
+categories = ["information"]
+keywords = ["天气", "天气预报", "气温", "温度", "下雨", "降水", "空气质量", "AQI", "紫外线", "极端天气", "weather", "forecast", "temperature", "rain", "air quality", "uv"]
+uses = ["fs/v1", "island/v1", "legacy/v1", "net/v1", "timer/v1"]
+
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "天气", en = "Weather" }, height = 380 },
+  { kind = "island.collapsed/v2", id = "bar", title = { zh = "天气", en = "Weather" } },
+  { kind = "island.banner/v2", id = "rain", title = { zh = "下雨提醒", en = "Rain alert" } },
+  { kind = "island.banner/v2", id = "extreme", title = { zh = "极端天气提醒", en = "Severe weather alert" } },
+  { kind = "widget/v2", id = "card", title = { zh = "天气", en = "Weather" }, sizes = ["s", "m", "l", "w"], settings = true },
+  { kind = "settings.page/v2", id = "cities", title = { zh = "城市", en = "Cities" } },
+]
+
+commands = [
+  { id = "refresh", title = { zh = "立即刷新天气", en = "Refresh weather now" } },
+]
+
+settings = [
+  { key = "weatherSource", kind = "select", title = { zh = "天气数据源", en = "Weather source" }, default = "auto", options = [
+    { value = "auto", zh = "自动选择（国内优先中央气象台）", en = "Auto (NMC in China, Open-Meteo global)" },
+    { value = "nmc", zh = "中央气象台（中国官方实况）", en = "NMC China (official stations)" },
+    { value = "open-meteo", zh = "Open-Meteo（全球）", en = "Open-Meteo (global)" },
+    { value = "open-meteo-cma", zh = "Open-Meteo（中国气象局模式）", en = "Open-Meteo (CMA model)" },
+    { value = "metno", zh = "MET Norway（挪威气象局）", en = "MET Norway (Locationforecast)" },
+    { value = "wttr", zh = "wttr.in（全球备用）", en = "wttr.in (global backup)" },
+  ] },
+  { key = "autoFallback", kind = "toggle", title = { zh = "当前数据源失败或不可用时自动切换备用源", en = "Switch to a backup source automatically on failure" }, default = true },
+  { key = "units", kind = "choice", title = { zh = "温度单位", en = "Temperature" }, default = "celsius", options = [
+    { value = "celsius", zh = "°C", en = "°C" },
+    { value = "fahrenheit", zh = "°F", en = "°F" },
+  ] },
+  { key = "windUnit", kind = "choice", title = { zh = "风速单位", en = "Wind speed" }, default = "kmh", options = [
+    { value = "kmh", zh = "km/h", en = "km/h" },
+    { value = "ms", zh = "m/s", en = "m/s" },
+    { value = "mph", zh = "mph", en = "mph" },
+    { value = "bft", zh = "级", en = "Beaufort" },
+  ] },
+  { key = "timeFormat", kind = "choice", title = { zh = "时间格式", en = "Time format" }, default = "system", options = [
+    { value = "system", zh = "跟随系统", en = "System" },
+    { value = "24", zh = "24 小时", en = "24-hour" },
+    { value = "12", zh = "12 小时", en = "12-hour" },
+  ] },
+  { key = "refreshMinutes", kind = "select", title = { zh = "刷新间隔", en = "Refresh every" }, default = 30, help = { zh = "打开下雨或极端天气提醒时，主城市至少每 30 分钟刷新一次。", en = "With rain or severe weather alerts on, the primary city refreshes at least every 30 minutes." }, options = [
+    { value = 30, zh = "30 分钟", en = "30 min" },
+    { value = 60, zh = "60 分钟", en = "60 min" },
+    { value = 90, zh = "90 分钟", en = "90 min" },
+    { value = 120, zh = "120 分钟", en = "120 min" },
+    { value = 180, zh = "180 分钟", en = "180 min" },
+  ] },
+  { key = "showFeels", kind = "toggle", title = { zh = "体感温度", en = "Feels like" }, default = true },
+  { key = "showPop", kind = "toggle", title = { zh = "降水概率", en = "Chance of rain" }, default = true },
+  { key = "showHumidity", kind = "toggle", title = { zh = "湿度", en = "Humidity" }, default = false },
+  { key = "showWind", kind = "toggle", title = { zh = "风速", en = "Wind speed" }, default = false },
+  { key = "showSunUv", kind = "toggle", title = { zh = "日出日落与紫外线", en = "Sunrise, sunset and UV" }, default = false },
+  { key = "showAqi", kind = "toggle", title = { zh = "空气质量（AQI）", en = "Air quality (AQI)" }, default = false, help = { zh = "开启后额外向 Open-Meteo 空气质量接口请求当前 AQI（美标）。", en = "When on, also fetches US AQI from Open-Meteo's air quality endpoint." } },
+  { key = "hours", kind = "choice", title = { zh = "逐小时显示", en = "Hourly forecast" }, default = 6, options = [
+    { value = 6, zh = "6 小时", en = "6 hours" },
+    { value = 12, zh = "12 小时", en = "12 hours" },
+    { value = 24, zh = "24 小时", en = "24 hours" },
+  ] },
+  { key = "forecastDays", kind = "choice", title = { zh = "预报天数", en = "Daily forecast" }, default = 7, options = [
+    { value = 7, zh = "7 天", en = "7 days" },
+    { value = 15, zh = "15 天", en = "15 days" },
+  ] },
+  { key = "showOnBar", kind = "toggle", title = { zh = "在收起条显示天气", en = "Show the weather on the collapsed bar" }, default = false },
+  { key = "barStyle", kind = "choice", title = { zh = "样式", en = "Style" }, default = "icon", options = [
+    { value = "icon", zh = "图标 + 温度", en = "Icon + temperature" },
+    { value = "text", zh = "天气 + 温度", en = "Conditions + temperature" },
+    { value = "temp", zh = "只显示温度", en = "Temperature only" },
+  ] },
+  { key = "rainAlert", kind = "toggle", title = { zh = "快下雨时在岛上提醒", en = "Alert on the island before it rains" }, default = false },
+  { key = "rainLeadMinutes", kind = "choice", title = { zh = "下雨提前多久", en = "Rain alert lead time" }, default = 60, options = [
+    { value = 30, zh = "30 分钟内", en = "Within 30 min" },
+    { value = 60, zh = "1 小时内", en = "Within 1 h" },
+    { value = 120, zh = "2 小时内", en = "Within 2 h" },
+  ] },
+  { key = "extremeAlert", kind = "toggle", title = { zh = "极端天气时在岛上提醒", en = "Alert on the island for severe weather" }, default = false, help = { zh = "覆盖雷暴、冻雨、暴雪、强降雨和 8 级以上大风，同类型 6 小时内不重复提醒。", en = "Covers storms, freezing rain, heavy snow, heavy rain and Force 8+ wind, with a 6-hour cool-down per hazard." } },
+  { key = "quietHours", kind = "toggle", title = { zh = "静默时段不提醒", en = "No alerts during quiet hours" }, default = false },
+  { key = "quietStart", kind = "time", title = { zh = "静默开始", en = "Quiet hours from" }, default = "22:00" },
+  { key = "quietEnd", kind = "time", title = { zh = "静默结束", en = "Quiet hours to" }, default = "07:00" },
+]

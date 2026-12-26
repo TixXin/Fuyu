@@ -1,0 +1,250 @@
+use std::{
+    future::Future,
+    ops::Deref,
+    sync::{Arc, Mutex, PoisonError},
+};
+
+use fuyu_api::{BoxFuture, Contract, Edit, Failure, Outbound, Point, Signal, SmallMap, Surface, UserAct, Wire, raw};
+use fuyu_view::{Banner, Hover, Line, Trail};
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::value::RawValue;
+
+use crate::Movable;
+use crate::env::Env;
+use crate::link::{HostWire, Link};
+
+/// 一路订阅，退订时用。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Watch(u64);
+
+/// 给本插件提供的服务实现用：它们拿不到 `&mut self`，把动作交回来处理。
+pub struct Handle<A>(Arc<Mutex<Vec<A>>>);
+
+impl<A> Clone for Handle<A> {
+    fn clone(&self) -> Self {
+        Self(Arc::clone(&self.0))
+    }
+}
+
+impl<A> Handle<A> {
+    pub fn post(&self, act: A) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).push(act);
+    }
+
+    pub(crate) fn take(&self) -> Vec<A> {
+        std::mem::take(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+pub(crate) struct Task<A> {
+    pub serves: Option<u64>,
+    pub during: Option<u64>,
+    pub future: BoxFuture<'static, Option<A>>,
+}
+
+pub(crate) type OnSignal<A> = Box<dyn FnMut(&RawValue) -> Option<A>>;
+
+pub(crate) struct Core<A> {
+    pub env: Env,
+    pub link: Link,
+    pub tasks: Vec<Task<A>>,
+    pub watches: SmallMap<u64, OnSignal<A>>,
+    pub served: SmallMap<&'static str, Arc<dyn Wire>>,
+    pub posted: Handle<A>,
+    pub user: Option<(Option<Surface>, UserAct)>,
+}
+
+impl<A> Default for Core<A> {
+    fn default() -> Self {
+        Self {
+            env: Env::default(),
+            link: Link::default(),
+            tasks: Vec::new(),
+            watches: SmallMap::default(),
+            served: SmallMap::default(),
+            posted: Handle(Arc::default()),
+            user: None,
+        }
+    }
+}
+
+/// 动作里能做的事。读设置、文案、时间的方法从 [`Env`] 继承。
+pub struct Cx<'a, A> {
+    pub(crate) core: &'a mut Core<A>,
+}
+
+impl<A> Deref for Cx<'_, A> {
+    type Target = Env;
+
+    fn deref(&self) -> &Env {
+        &self.core.env
+    }
+}
+
+impl<A: Movable + 'static> Cx<'_, A> {
+    /// 别人的服务。拿到的东西可以带进 `run` 的任务里。
+    pub fn service<C: Contract>(&self) -> Arc<C::Api> {
+        C::proxy(Arc::new(HostWire { link: self.core.link.clone(), service: C::NAME, within: C::WITHIN }))
+    }
+
+    /// 跑一件要等的事，做完变成一个动作回来。
+    pub fn run<F>(&mut self, future: F, then: impl FnOnce(F::Output) -> A + Movable + 'static)
+    where
+        F: Future + Movable + 'static,
+    {
+        self.task(Box::pin(async move { Some(then(future.await)) }));
+    }
+
+    /// 做一件不用等结果的事，只在出错时记一行日志。
+    pub fn send<F>(&mut self, future: F)
+    where
+        F: Future<Output = Result<(), Failure>> + Movable + 'static,
+    {
+        self.task(Box::pin(async move {
+            if let Err(failure) = future.await {
+                eprintln!("{failure}");
+            }
+            None
+        }));
+    }
+
+    fn task(&mut self, future: BoxFuture<'static, Option<A>>) {
+        let during = self.core.link.lock().during;
+        self.core.tasks.push(Task { serves: None, during, future });
+    }
+
+    /// 处理完当前动作后再处理这一个。
+    pub fn post(&mut self, act: A) {
+        self.core.posted.post(act);
+    }
+
+    pub fn handle(&self) -> Handle<A> {
+        self.core.posted.clone()
+    }
+
+    /// 订阅一路状态或事件，每来一次变成一个动作。
+    pub fn watch<P: Serialize, T: DeserializeOwned + 'static>(&mut self, signal: Signal<P, T>, param: P, mut then: impl FnMut(T) -> A + 'static) -> Watch {
+        self.watch_some(signal, param, move |value| Some(then(value)))
+    }
+
+    /// 同 [`Cx::watch`]，但可以放过一次：返回 `None` 时插件不动，界面也不重画。
+    pub fn watch_some<P: Serialize, T: DeserializeOwned + 'static>(&mut self, signal: Signal<P, T>, param: P, mut then: impl FnMut(T) -> Option<A> + 'static) -> Watch {
+        let body = raw(&param).unwrap_or_else(|_| RawValue::NULL.to_owned());
+        let id = {
+            let mut queue = self.core.link.lock();
+            let id = queue.id();
+            queue.out.push(Outbound::Watch { id, service: signal.service.to_owned(), signal: signal.name.to_owned(), kind: signal.kind, body });
+            id
+        };
+        let name = signal.name;
+        self.core.watches.insert(
+            id,
+            Box::new(move |body| match serde_json::from_str::<T>(body.get()) {
+                Ok(value) => then(value),
+                Err(error) => {
+                    eprintln!("{name}: {error}");
+                    None
+                }
+            }),
+        );
+        Watch(id)
+    }
+
+    pub fn unwatch(&mut self, watch: Watch) {
+        if self.core.watches.remove(&watch.0).is_some() {
+            self.core.link.push(Outbound::Unwatch { id: watch.0 });
+        }
+    }
+
+    /// 提供一个服务。只在 `start` 里调。
+    pub fn provide<C: Contract>(&mut self, api: Arc<C::Api>) {
+        self.core.served.insert(C::NAME, C::serve(api));
+    }
+
+    /// 本插件提供的服务有了新状态或新事件。
+    pub fn publish<P, T: Serialize>(&mut self, signal: Signal<P, T>, value: &T) {
+        if let Ok(body) = raw(value) {
+            let during = self.core.link.lock().during;
+            let (service, name) = (signal.service.to_owned(), signal.name.to_owned());
+            self.core.link.push(Outbound::Publish { service, signal: name, kind: signal.kind, body, during });
+        }
+    }
+
+    fn put(&mut self, surface: Surface, content: &impl Serialize) {
+        if let Ok(content) = raw(content) {
+            self.core.link.push(Outbound::Put { surface, content });
+        }
+    }
+
+    fn remove(&mut self, point: Point, id: &str) {
+        self.core.link.push(Outbound::Remove { surface: Surface::new(point, id) });
+    }
+
+    /// 放上或改掉一个收起条项目。`id` 是清单里这个接入点的 `id`。
+    pub fn trail(&mut self, id: &str, trail: &Trail) {
+        self.put(Surface::new(Point::Collapsed, id), trail);
+    }
+
+    pub fn hide_trail(&mut self, id: &str) {
+        self.remove(Point::Collapsed, id);
+    }
+
+    /// 放上或改掉岛下面的那一行。`id` 是清单里这个接入点的 `id`。
+    pub fn put_line(&mut self, id: &str, line: &Line) {
+        self.put(Surface::new(Point::Line, id), line);
+    }
+
+    pub fn remove_line(&mut self, id: &str) {
+        self.remove(Point::Line, id);
+    }
+
+    /// 放上或改掉悬停卡。`id` 是清单里这个接入点的 `id`。
+    pub fn hover(&mut self, id: &str, hover: &Hover) {
+        self.put(Surface::new(Point::Hover, id), hover);
+    }
+
+    pub fn hide_hover(&mut self, id: &str) {
+        self.remove(Point::Hover, id);
+    }
+
+    /// 弹一条横幅；同一个 `id` 再弹一次就是改它。
+    pub fn banner(&mut self, id: &str, banner: &Banner) {
+        self.put(Surface::new(Point::Banner, id), banner);
+    }
+
+    pub fn hide_banner(&mut self, id: &str) {
+        self.remove(Point::Banner, id);
+    }
+
+    /// 请主程序等没有画面开着、手上也没事时，把本插件停一次马上再开。插件的内存只涨不还，搬完一大批数据后用它还掉。
+    /// 该存的都存好了再要；又有没存的，用 `false` 收回。主程序每次打开只照做一次。
+    pub fn start_afresh(&mut self, wanted: bool) {
+        self.core.link.push(Outbound::Afresh { wanted });
+    }
+
+    /// 只有这个列表的行变了，不用重画整块。
+    pub fn rows_changed(&mut self, surface: &Surface, list: &str) {
+        self.core.link.push(Outbound::Changed { surface: surface.clone(), list: Some(list.to_owned()) });
+    }
+
+    /// 改某个输入框里的字。
+    pub fn edit(&mut self, surface: &Surface, key: &str, edit: Edit) {
+        self.core.link.push(Outbound::Edit { surface: surface.clone(), key: key.to_owned(), edit });
+    }
+
+    /// 当前动作是用户在哪一块上做的；任务和订阅来的动作是 `None`。
+    pub fn surface(&self) -> Option<&Surface> {
+        self.core.user.as_ref().and_then(|(surface, _)| surface.as_ref())
+    }
+
+    /// 点的是哪一行：列表的行编号，或表单里那一行的 `key`。
+    pub fn row(&self) -> Option<&str> {
+        self.core.user.as_ref().and_then(|(_, act)| act.row.as_deref())
+    }
+
+    /// 控件带回来的值：开关的布尔、滑条的数、输入框里的字。
+    pub fn value<T: DeserializeOwned>(&self) -> Option<T> {
+        let value = self.core.user.as_ref()?.1.value.clone()?;
+        serde_json::from_value(value).ok()
+    }
+}

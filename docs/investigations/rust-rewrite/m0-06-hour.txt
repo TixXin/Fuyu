@@ -1,0 +1,150 @@
+## 06hour
+## full, exit code 0
+40 plugins, data full, engine own, code touched tenth, release after 0 s, 40 in use, 3600 s
+  empty process: 1.0 MB private, 4.8 MB working set
+  started in 225.4933ms
+  code only: 62.0 MB private, 66.0 MB working set
+  data in after 2.7503214s
+  code and data: 258.7 MB private, 210.4 MB working set
+  360 samples: highest 258.6 MB; first sixth 258.55 MB, last sixth 258.54 MB; idle CPU 0.000% of one core on average
+  at the end: 258.6 MB private, 210.4 MB working set
+  all stopped, round 0: 4.3 MB private, 8.5 MB working set
+  all started again without data, round 0: 63.0 MB private, 66.7 MB working set
+  all stopped, round 1: 3.2 MB private, 8.0 MB working set
+  all started again without data, round 1: 63.5 MB private, 66.9 MB working set
+  all stopped, round 2: 3.1 MB private, 7.9 MB working set
+  all started again without data, round 2: 63.4 MB private, 66.8 MB working set
+  all stopped, round 3: 4.7 MB private, 8.8 MB working set
+  all started again without data, round 3: 63.3 MB private, 66.6 MB working set
+  all stopped, round 4: 3.6 MB private, 7.5 MB working set
+  all started again without data, round 4: 63.9 MB private, 67.2 MB working set
+  all stopped, round 5: 4.0 MB private, 8.3 MB working set
+  all started again without data, round 5: 63.6 MB private, 67.2 MB working set
+  all stopped, round 6: 3.3 MB private, 8.1 MB working set
+  all started again without data, round 6: 63.5 MB private, 66.8 MB working set
+  all stopped, round 7: 2.6 MB private, 7.4 MB working set
+  all started again without data, round 7: 63.8 MB private, 67.1 MB working set
+  all stopped, round 8: 5.2 MB private, 8.9 MB working set
+  all started again without data, round 8: 63.6 MB private, 67.1 MB working set
+  all stopped, round 9: 3.4 MB private, 7.6 MB working set
+  all started again without data, round 9: 63.8 MB private, 67.2 MB working set
+  all stopped, round 10: 3.4 MB private, 8.3 MB working set
+  all started again without data, round 10: 63.7 MB private, 67.3 MB working set
+  all stopped, round 11: 3.4 MB private, 8.2 MB working set
+  all started again without data, round 11: 63.7 MB private, 67.0 MB working set
+  all stopped, round 12: 2.8 MB private, 7.6 MB working set
+  all started again without data, round 12: 63.8 MB private, 67.3 MB working set
+  all stopped, round 13: 4.2 MB private, 9.0 MB working set
+  all started again without data, round 13: 63.9 MB private, 67.1 MB working set
+  all stopped, round 14: 4.8 MB private, 8.0 MB working set
+  all started again without data, round 14: 63.7 MB private, 67.3 MB working set
+  all stopped, round 15: 42.5 MB private, 46.6 MB working set
+  all started again without data, round 15: 63.8 MB private, 67.6 MB working set
+  all stopped, round 16: 2.8 MB private, 7.6 MB working set
+  all started again without data, round 16: 64.0 MB private, 67.4 MB working set
+  all stopped, round 17: 51.0 MB private, 54.8 MB working set
+  all started again without data, round 17: 64.0 MB private, 67.9 MB working set
+  all stopped, round 18: 43.4 MB private, 48.0 MB working set
+  all started again without data, round 18: 63.8 MB private, 67.9 MB working set
+  all stopped, round 19: 3.9 MB private, 8.7 MB working set
+  all started again without data, round 19: 63.9 MB private, 67.1 MB working set
+## page, exit code 0
+40 plugins, data page, engine own, code touched tenth, release after 0 s, 40 in use, 3600 s
+  empty process: 0.9 MB private, 4.8 MB working set
+  started in 225.5284ms
+  code only: 62.2 MB private, 65.9 MB working set
+  data in after 26.4654ms
+  code and data: 65.4 MB private, 68.8 MB working set
+  360 samples: highest 80.5 MB; first sixth 78.96 MB, last sixth 80.46 MB; idle CPU 0.000% of one core on average
+  at the end: 80.5 MB private, 80.1 MB working set
+  all stopped, round 0: 4.2 MB private, 8.5 MB working set
+  all started again without data, round 0: 63.4 MB private, 66.8 MB working set
+  all stopped, round 1: 2.9 MB private, 7.7 MB working set
+  all started again without data, round 1: 63.6 MB private, 67.2 MB working set
+  all stopped, round 2: 3.8 MB private, 8.3 MB working set
+  all started again without data, round 2: 63.5 MB private, 66.9 MB working set
+  all stopped, round 3: 4.6 MB private, 8.4 MB working set
+  all started again without data, round 3: 63.8 MB private, 66.8 MB working set
+  all stopped, round 4: 2.8 MB private, 7.6 MB working set
+  all started again without data, round 4: 63.6 MB private, 67.0 MB working set
+  all stopped, round 5: 4.9 MB private, 9.0 MB working set
+  all started again without data, round 5: 63.5 MB private, 67.0 MB working set
+  all stopped, round 6: 4.6 MB private, 8.6 MB working set
+  all started again without data, round 6: 64.1 MB private, 67.3 MB working set
+  all stopped, round 7: 3.2 MB private, 8.1 MB working set
+  all started again without data, round 7: 63.6 MB private, 67.0 MB working set
+  all stopped, round 8: 4.4 MB private, 9.1 MB working set
+  all started again without data, round 8: 63.7 MB private, 67.1 MB working set
+  all stopped, round 9: 4.2 MB private, 8.2 MB working set
+  all started again without data, round 9: 63.9 MB private, 67.3 MB working set
+  all stopped, round 10: 3.1 MB private, 8.0 MB working set
+  all started again without data, round 10: 63.9 MB private, 67.3 MB working set
+  all stopped, round 11: 5.3 MB private, 9.2 MB working set
+  all started again without data, round 11: 63.7 MB private, 66.9 MB working set
+  all stopped, round 12: 3.8 MB private, 8.1 MB working set
+  all started again without data, round 12: 63.8 MB private, 67.1 MB working set
+  all stopped, round 13: 3.7 MB private, 8.5 MB working set
+  all started again without data, round 13: 64.0 MB private, 67.4 MB working set
+  all stopped, round 14: 3.9 MB private, 8.8 MB working set
+  all started again without data, round 14: 63.9 MB private, 67.1 MB working set
+  all stopped, round 15: 3.9 MB private, 8.7 MB working set
+  all started again without data, round 15: 63.9 MB private, 67.2 MB working set
+  all stopped, round 16: 5.3 MB private, 8.4 MB working set
+  all started again without data, round 16: 63.8 MB private, 67.3 MB working set
+  all stopped, round 17: 49.5 MB private, 53.7 MB working set
+  all started again without data, round 17: 64.1 MB private, 68.2 MB working set
+  all stopped, round 18: 4.0 MB private, 8.3 MB working set
+  all started again without data, round 18: 64.0 MB private, 67.3 MB working set
+  all stopped, round 19: 48.0 MB private, 51.9 MB working set
+  all started again without data, round 19: 64.1 MB private, 67.8 MB working set
+## release, exit code 0
+40 plugins, data full, engine own, code touched tenth, release after 600 s, 8 in use, 3600 s
+  empty process: 0.9 MB private, 4.8 MB working set
+  started in 223.3819ms
+  code only: 62.3 MB private, 66.2 MB working set
+  data in after 2.7295608s
+  code and data: 259.3 MB private, 210.7 MB working set
+  after letting the idle ones go: 58.0 MB private, 49.7 MB working set
+  360 samples: highest 259.2 MB; first sixth 259.20 MB, last sixth 58.58 MB; idle CPU 0.000% of one core on average
+  at the end: 58.6 MB private, 49.7 MB working set
+  one that was let go: running after 7.9359ms, showed 20 rows after 43.1966ms
+  all stopped, round 0: 3.8 MB private, 7.9 MB working set
+  all started again without data, round 0: 63.2 MB private, 66.8 MB working set
+  all stopped, round 1: 4.6 MB private, 8.3 MB working set
+  all started again without data, round 1: 63.6 MB private, 66.9 MB working set
+  all stopped, round 2: 3.5 MB private, 7.4 MB working set
+  all started again without data, round 2: 63.8 MB private, 67.1 MB working set
+  all stopped, round 3: 3.3 MB private, 8.1 MB working set
+  all started again without data, round 3: 63.5 MB private, 67.0 MB working set
+  all stopped, round 4: 3.5 MB private, 7.8 MB working set
+  all started again without data, round 4: 63.6 MB private, 67.0 MB working set
+  all stopped, round 5: 4.0 MB private, 8.1 MB working set
+  all started again without data, round 5: 63.6 MB private, 67.0 MB working set
+  all stopped, round 6: 4.5 MB private, 8.6 MB working set
+  all started again without data, round 6: 63.6 MB private, 66.8 MB working set
+  all stopped, round 7: 3.6 MB private, 7.8 MB working set
+  all started again without data, round 7: 63.8 MB private, 67.3 MB working set
+  all stopped, round 8: 4.3 MB private, 9.1 MB working set
+  all started again without data, round 8: 64.0 MB private, 67.2 MB working set
+  all stopped, round 9: 3.5 MB private, 7.8 MB working set
+  all started again without data, round 9: 64.1 MB private, 67.4 MB working set
+  all stopped, round 10: 5.1 MB private, 8.9 MB working set
+  all started again without data, round 10: 64.2 MB private, 67.5 MB working set
+  all stopped, round 11: 4.5 MB private, 8.7 MB working set
+  all started again without data, round 11: 64.0 MB private, 67.2 MB working set
+  all stopped, round 12: 4.1 MB private, 8.7 MB working set
+  all started again without data, round 12: 64.3 MB private, 67.6 MB working set
+  all stopped, round 13: 3.7 MB private, 8.4 MB working set
+  all started again without data, round 13: 64.2 MB private, 67.5 MB working set
+  all stopped, round 14: 4.0 MB private, 8.3 MB working set
+  all started again without data, round 14: 64.1 MB private, 67.5 MB working set
+  all stopped, round 15: 42.3 MB private, 46.2 MB working set
+  all started again without data, round 15: 63.9 MB private, 68.0 MB working set
+  all stopped, round 16: 41.2 MB private, 46.0 MB working set
+  all started again without data, round 16: 63.9 MB private, 68.0 MB working set
+  all stopped, round 17: 43.9 MB private, 48.5 MB working set
+  all started again without data, round 17: 64.2 MB private, 68.3 MB working set
+  all stopped, round 18: 43.8 MB private, 48.5 MB working set
+  all started again without data, round 18: 63.8 MB private, 68.2 MB working set
+  all stopped, round 19: 5.0 MB private, 9.7 MB working set
+  all started again without data, round 19: 64.0 MB private, 67.3 MB working set

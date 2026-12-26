@@ -1,0 +1,201 @@
+mod support;
+
+use std::collections::BTreeMap;
+
+use fuyu_contracts_agents::{Session, Status, harness::HarnessV1};
+use fuyu_system_relay::{Gone, RelayV1};
+use serde_json::{Value, json};
+use support::{World, tool};
+
+fn puts(world: &World) -> Vec<(u64, Vec<Session>)> {
+    let calls = world.fake.calls().iter().filter(|call| call.service == "agents.harness/v1" && call.method == "put");
+    calls.map(|call| (call.id, serde_json::from_value(call.body.clone()).expect("sessions"))).collect()
+}
+
+fn reported(world: &World) -> Session {
+    let (_, sessions) = puts(world).pop().expect("a list was handed over");
+    sessions.into_iter().find(|one| one.id == "s").expect("session")
+}
+
+fn asks(world: &mut World, id: &str, channel: &str) {
+    let body = match channel {
+        "ask" => {
+            let input = json!({ "questions": [{ "question": "好吗？", "options": [{ "label": "好" }] }] });
+            tool("s", "PreToolUse", "AskUserQuestion", input)
+        }
+        _ => tool("s", "PermissionRequest", "Bash", json!({ "command": "ls" })),
+    };
+    world.ask(id, channel, body);
+}
+
+fn waits(world: &World, after: &str) {
+    let session = reported(world);
+    let held = session.status == Status::Waiting && !session.stale && !session.ended;
+    assert!(held, "after {after}: {session:?}");
+}
+
+fn noise(world: &mut World) {
+    let other = |extra: Value| {
+        let mut body = json!({ "agent_id": "helper", "tool_name": "Read", "tool_input": { "file_path": "a" } });
+        body.as_object_mut().expect("body").extend(extra.as_object().expect("extra").clone());
+        body
+    };
+    let hooks = [
+        ("PreToolUse", other(json!({}))),
+        ("PostToolUse", other(json!({}))),
+        ("PreCompact", json!({})),
+        ("SessionStart", json!({ "source": "compact" })),
+        ("Notification", json!({ "message": "needs you" })),
+        ("SubagentStop", other(json!({}))),
+        ("SessionEnd", other(json!({}))),
+    ];
+    for (event, extra) in hooks {
+        world.says(event, extra);
+        waits(world, event);
+    }
+}
+
+#[test]
+fn the_whole_list_is_handed_over_when_it_changes_or_is_asked_for() {
+    let mut world = World::new(None);
+    assert!(puts(&world).pop().is_some_and(|(_, sessions)| sessions.is_empty()));
+    world.says("UserPromptSubmit", json!({ "prompt": "做" }));
+    let session = reported(&world);
+    assert_eq!((session.agent.as_str(), session.title.as_str(), session.status), ("claudeCode", "做", Status::Working));
+    assert!(!session.listed && !session.unseen);
+    let before = puts(&world).len();
+    world.fake.change_settings(BTreeMap::new());
+    assert_eq!(puts(&world).len(), before, "nothing changed");
+    assert_eq!(world.fake.emit(HarnessV1::wanted(), &()), 1);
+    assert_eq!(puts(&world).len(), before + 1);
+    world.says("SessionEnd", json!({}));
+    world.click("清掉已结束的");
+    assert!(puts(&world).pop().is_some_and(|(_, sessions)| sessions.is_empty()));
+}
+
+#[test]
+fn a_session_says_which_notices_are_off_and_whether_a_card_is_up() {
+    let mut world = World::new(None);
+    world.says("UserPromptSubmit", json!({ "prompt": "做" }));
+    let session = reported(&world);
+    assert!(!session.quiet_done && !session.quiet_waiting && !session.carded);
+
+    asks(&mut world, "1", "approval");
+    assert!(reported(&world).carded);
+
+    world.fake.change_settings(BTreeMap::from([("doneNotice".to_owned(), Value::Bool(false))]));
+    let session = reported(&world);
+    assert!(session.quiet_done && !session.quiet_waiting);
+
+    world.fake.change_settings(BTreeMap::from([("waitingNotice".to_owned(), Value::Bool(false))]));
+    assert!(reported(&world).quiet_waiting);
+}
+
+#[test]
+fn nothing_is_said_when_nobody_takes_the_list() {
+    let mut world = World::new(None);
+    world.says("UserPromptSubmit", json!({ "prompt": "做" }));
+    let texts = world.texts();
+    for (id, _) in puts(&world) {
+        world.fake.fail(id, "unavailable", "no AI sessions plugin");
+    }
+    assert_eq!(world.texts(), texts);
+    world.says("Stop", json!({}));
+    assert_eq!(reported(&world).status, Status::Done);
+}
+
+#[test]
+fn a_session_with_a_card_is_handed_over_as_waiting_until_the_card_is_answered() {
+    for (channel, answer) in [("approval", "允许"), ("ask", "好")] {
+        let mut world = World::new(None);
+        world.says("UserPromptSubmit", json!({ "prompt": "做" }));
+        asks(&mut world, "1", channel);
+        waits(&world, "asked");
+        noise(&mut world);
+        world.click(answer);
+        assert_eq!(reported(&world).status, Status::Working, "{channel}");
+    }
+}
+
+#[test]
+fn a_card_that_is_given_back_or_runs_out_lets_the_hooks_say_again() {
+    let mut handed = World::new(None);
+    asks(&mut handed, "1", "approval");
+    asks(&mut handed, "2", "approval");
+    handed.click("回终端处理");
+    noise(&mut handed);
+    handed.click("回终端处理");
+    waits(&handed, "given back");
+    handed.says("PreToolUse", json!({ "tool_name": "Read", "tool_input": {} }));
+    assert_eq!(reported(&handed).status, Status::Working);
+    let mut late = World::new(None);
+    asks(&mut late, "1", "approval");
+    assert_eq!(late.fake.emit(RelayV1::gone(), &Gone { id: "1".to_owned() }), 1);
+    waits(&late, "ran out");
+    late.says("SessionEnd", json!({}));
+    let ended = reported(&late);
+    assert!(ended.ended && ended.status == Status::Idle, "{ended:?}");
+}
+
+#[test]
+fn answering_on_the_island_tells_the_session_list_it_was_seen() {
+    let mut world = World::new(None);
+    world.says("UserPromptSubmit", json!({ "prompt": "做" }));
+    asks(&mut world, "1", "approval");
+    let marked = |world: &World| {
+        let calls = world.fake.calls().iter().filter(|call| call.service == "agents.harness/v1" && call.method == "seen");
+        calls.map(|call| call.body.clone()).collect::<Vec<_>>()
+    };
+    assert!(marked(&world).is_empty());
+    world.press("允许");
+    assert_eq!(marked(&world), [json!([{ "agent": "claudeCode", "id": "s" }])]);
+}
+
+#[test]
+fn the_record_file_the_hooks_name_goes_along_and_a_subagent_does_not_change_it() {
+    let mut world = World::new(None);
+    world.says("UserPromptSubmit", json!({ "prompt": "做", "transcript_path": "C:\\c\\projects\\p\\s.jsonl" }));
+    assert_eq!(reported(&world).record, "C:/c/projects/p/s.jsonl");
+    world.says("PreToolUse", json!({ "agent_id": "helper", "transcript_path": "C:/c/other.jsonl", "tool_name": "Read" }));
+    world.says("Stop", json!({}));
+    assert_eq!(reported(&world).record, "C:/c/projects/p/s.jsonl");
+}
+
+#[test]
+fn subagent_hooks_report_a_child_session_under_its_parent() {
+    let mut world = World::new(None);
+    world.says("UserPromptSubmit", json!({ "prompt": "主任务" }));
+    world.says(
+        "PreToolUse",
+        json!({
+            "agent_id": "sub-1",
+            "agent_type": "Explore",
+            "tool_name": "Read",
+            "tool_input": { "file_path": "src/lib.rs" },
+        }),
+    );
+    let (_, list) = puts(&world).pop().expect("sessions");
+    let parent = list.iter().find(|one| one.id == "s").expect("parent");
+    let child = list.iter().find(|one| one.id == "sub-1").expect("child");
+    assert_eq!((parent.parent_id.as_str(), parent.status), ("", Status::Working));
+    assert_eq!(
+        (child.parent_id.as_str(), child.title.as_str(), child.status, child.ended),
+        ("s", "Explore", Status::Working, false)
+    );
+    assert_eq!(child.detail, "Read src/lib.rs");
+    assert_eq!(world.fake.trail("status").expect("trail").text, "Claude 工作中 1");
+
+    world.says("SubagentStop", json!({ "agent_id": "sub-1" }));
+    let (_, list) = puts(&world).pop().expect("sessions");
+    let stopped = list.iter().find(|one| one.id == "sub-1").expect("child");
+    assert_eq!((stopped.status, stopped.ended), (Status::Done, true));
+
+    world.says(
+        "PreToolUse",
+        json!({ "agent_id": "sub-2", "tool_name": "Bash", "tool_input": { "command": "ls" } }),
+    );
+    world.says("SessionEnd", json!({}));
+    let (_, list) = puts(&world).pop().expect("sessions");
+    let sub2 = list.iter().find(|one| one.id == "sub-2").expect("sub-2");
+    assert!(sub2.ended && sub2.status == Status::Idle);
+}

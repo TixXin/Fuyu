@@ -1,0 +1,143 @@
+#[cfg_attr(windows, path = "words/win.rs")]
+#[cfg_attr(target_os = "macos", path = "words/mac.rs")]
+mod os;
+
+use app_shell_core::settings::Language;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lang {
+    Zh,
+    En,
+}
+
+impl Lang {
+    pub fn chosen(language: Language) -> Self {
+        match language {
+            Language::System => Self::of_this_computer(),
+            Language::Chinese => Self::Zh,
+            Language::English => Self::En,
+        }
+    }
+
+    pub fn of_this_computer() -> Self {
+        if os::speaks_chinese() { Self::Zh } else { Self::En }
+    }
+
+    pub fn kit(self) -> app_kit::Lang {
+        match self {
+            Self::Zh => app_kit::Lang::Zh,
+            Self::En => app_kit::Lang::En,
+        }
+    }
+
+    pub fn locale(self) -> &'static str {
+        match self {
+            Self::Zh => "zh-CN",
+            Self::En => "en",
+        }
+    }
+}
+
+macro_rules! words {
+    ($($name:ident: $zh:literal, $en:literal;)*) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum Word { $($name),* }
+
+        impl Word {
+            pub const fn text(self, lang: Lang) -> &'static str {
+                match (self, lang) {
+                    $((Self::$name, Lang::Zh) => $zh, (Self::$name, Lang::En) => $en,)*
+                }
+            }
+        }
+    };
+}
+
+words! {
+    Name: "浮屿", "Fuyu";
+    DevHint: "Fuyu 开发版", "Fuyu Dev";
+    KeepsCrashing: "浮屿连着崩了好几次，先不自动打开了。\n\n要用安全模式再打开一次吗？", "Fuyu crashed several times in a row, so it stopped reopening itself.\n\nOpen it once more in safe mode?";
+    Stuck: "浮屿已经开着，但没有回应。它可能是用管理员身份打开的，也可能正在退出，等一会儿再试。", "Fuyu is already open but does not answer. It may be running as administrator, or it may be closing. Try again in a moment.";
+    OldStillOpen: "另一个浮屿还开着，多半是旧版。快捷键和 AI 钩子现在由它管，两个一起开会互相抢。\n\n要等它退出后，自动打开这一个吗？退出它：点它的菜单栏图标或托盘图标，选「退出」。", "Another Fuyu is still open, most likely the old version. It looks after the shortcuts and the AI hooks, and two at once would get in each other's way.\n\nWait for it to quit and then open this one by itself? To quit it, use its menu bar or tray icon.";
+    WaitingHint: "Fuyu：等旧版退出", "Fuyu: waiting for the old version to quit";
+    WaitingRow: "旧版浮屿还开着，等它退出", "The old Fuyu is open, waiting for it to quit";
+    WaitingQuit: "不等了，退出", "Stop waiting and quit";
+    StillWaiting: "旧版浮屿还开着。它一退出，新版就会自己打开。\n\n退出旧版：点它的菜单栏图标或托盘图标，选「退出」。", "The old Fuyu is still open. The new one opens by itself as soon as the old one quits.\n\nTo quit the old one, use its menu bar or tray icon.";
+    NewInUse: "正在用新版。要用旧版，先退出新版", "You are using the new Fuyu. To use the old one, quit this one first";
+    NoFolder: "找不到放数据的文件夹，浮屿打不开。", "Fuyu cannot open because there is no folder for its data.";
+    Reopened: "浮屿刚才崩了，已经重新打开", "Fuyu crashed and has reopened";
+    SafeOfficial: "安全模式：只开着官方插件", "Safe mode: only official plugins run";
+    SafeCrashed: "浮屿刚才连着崩了几次，所以这样打开。", "Fuyu opened this way because it crashed several times in a row.";
+    OpenNormally: "正常打开", "Open normally";
+    WhatHappened: "看看怎么回事", "See what is wrong";
+    Later: "5 分钟后再提醒", "Remind me in 5 minutes";
+    Reminder: "提醒", "Reminder";
+    OneReminder: "有一条新提醒", "1 new reminder";
+    MoreWait: "还有 {} 条未处理的提醒", "{} more reminders are waiting";
+    Install: "要装插件「{}」吗？", "Install the plugin “{}”?";
+    Replace: "要换掉已装的「{}」吗？", "Replace the installed “{}”?";
+    Checked: "来自文件 {}，是官方出的。", "From the file {}, which is an official one.";
+    Older: "你装着的比它新。", "The one you have is newer.";
+    TakenBack: "这一版已经被官方撤下。", "This version was withdrawn.";
+    NotLookedUp: "还没查到它有没有被撤下。联网等一分钟，再打开一次。", "Fuyu does not know yet whether it was withdrawn. Go online, wait a minute and open it again.";
+    Unchecked: "来自文件 {}，没人审过。只装信得过的人给你的。", "From the file {}. Nobody has reviewed it, so only install it if you trust who gave it to you.";
+    InstallIt: "装上", "Install";
+    NotNow: "不装", "Not now";
+    Installed: "「{}」装好了", "“{}” is installed";
+    NotInstalled: "「{}」没装上", "“{}” was not installed";
+    NotAPlugin: "这个文件装不了", "This file cannot be installed";
+    Restored: "数据已经换回备份那时的样子", "Your data is back as it was in the backup";
+    NotRestored: "备份没有恢复，现在的数据没动", "The backup was not restored. Your data is as it was";
+    BackingUp: "浮屿正在备份数据，马上就好", "Fuyu is backing up your data. It opens in a moment.";
+    CheckForUpdate: "检查更新", "Check for updates";
+    Checking: "正在检查更新", "Checking for updates";
+    Downloading: "正在下载 {}", "Downloading {}";
+    UpdateTo: "更新到 {} 并重开", "Update to {} and reopen";
+    GetPortable: "下载便携版 {}", "Download portable {}";
+    UpdateReady: "新版本 {} 下好了", "Version {} is ready";
+    UpdateReadyHow: "装上要关掉再打开一次。也可以以后从托盘菜单装。", "Fuyu closes and opens again. You can also do it later from the tray menu.";
+    UpdateNow: "现在更新", "Update now";
+    UpdateFound: "有新版本 {}", "Version {} is out";
+    UpdateByHand: "便携版不自己装。下载后盖到程序文件夹里。", "A portable copy does not install it. Download it and copy it over this folder.";
+    OpenDownload: "去下载", "Download";
+    NotUpdated: "没能更新到 {}", "The update to {} failed";
+    StillTheOld: "还是原来的版本。可以从托盘菜单再试。", "You still have the old version. You can try again from the tray menu.";
+    DataPutBack: "数据换回了升级前的备份。新版改过的那份另存在 {}", "Your data is back to how it was before the update. What the new version changed is saved in {}";
+    NoRoomToBackUp: "升级前的备份没做成，数据没有动。请腾出约 {} MB 再从托盘菜单升级。", "The backup before the update could not be made, so your data was not touched. Free about {} MB and update again from the tray menu.";
+    NoBackupFirst: "升级前的备份没做成，数据没有动。可以从托盘菜单再试。", "The backup before the update could not be made, so your data was not touched. You can try again from the tray menu.";
+    DataNotPutBack: "数据没能换回升级前的备份，现在用的是新版改过的。升级前的备份还留着，可以手动还原。", "Your data could not be put back to how it was, so this is what the new version left. The backup from before the update is still there to restore by hand.";
+    UpToDate: "已经是最新版", "Fuyu is up to date";
+    NotChecked: "这次没查到更新", "Updates could not be checked";
+    NotStarted: "没能开始更新", "The update could not start";
+    NotBackedUp: "换新版前的备份没做成", "Your data was not backed up for the new version";
+    BackupIsDamaged: "那份备份坏了，或者不完整。", "That backup is damaged or incomplete.";
+    DiskIsFull: "磁盘空间不够。", "There is not enough room on the disk.";
+    GoBack: "要把数据换回 {}（{} 版）那时的样子吗？\n\n浮屿会关掉再打开，那以后改过的都会换掉。换之前先把现在的数据备份一份，想回来随时可以换回来。", "Go back to your data as it was on {} (version {})?\n\nFuyu will close and open again, and changes made since then are replaced. What you have now is backed up first, so you can return to it.";
+    HalfRestored: "上次恢复备份停在了一半，有文件换不动，浮屿先不打开。\n\n关掉正在用这些文件的程序，再打开浮屿，它会接着做完。", "Restoring the backup stopped halfway because some files could not be moved, so Fuyu stays closed.\n\nClose the programs that use these files and open Fuyu again. It will finish the job.";
+    Moved: "数据文件夹已经换到新位置", "Your data is in its new folder";
+    NotMoved: "数据文件夹没换成，还在原来的位置", "Your data was not moved. It is where it was";
+    FolderInUse: "新文件夹正被另一个浮屿用着。", "Another Fuyu is using the new folder.";
+    FolderWillNotDo: "新文件夹现在不能用了，请重新选一个。", "The new folder cannot be used any more. Choose another one.";
+    OnTheNetwork: "它在网络位置上。网络一断数据就读不到，也可能写坏，请选这台电脑上的文件夹。", "It is on the network. Your data could not be read, and could be damaged, when the network drops. Choose a folder on this computer.";
+    FolderIsGone: "找不到数据文件夹。它所在的磁盘可能没插上，或者文件夹被移走了。\n\n接好磁盘再重试。浮屿不会另建一份空的数据。", "Your data folder cannot be found. Its disk may be unplugged, or the folder was moved.\n\nConnect the disk and try again. Fuyu will not start with empty data instead.";
+    NoteIsBroken: "记着数据文件夹在哪的文件读不出来，浮屿先不打开，免得用错数据。\n\n过一会儿再重试。", "The file that says where your data folder is cannot be read, so Fuyu stays closed rather than use the wrong data.\n\nTry again in a moment.";
+    OpenByHand: "数据已经搬到新文件夹。请再打开一次浮屿。", "Your data is in its new folder. Please open Fuyu again.";
+    SeeLog: "原因写在日志里。", "The reason is in the log.";
+    Damaged: "它不是插件，或者坏了。", "It is not a plugin, or it is damaged.";
+    TooLarge: "它太大了。", "It is too large.";
+    OfficialName: "它用了官方插件的名字，但认不出是官方出的。", "It uses the name of an official plugin but is not known to be one.";
+    HasProgram: "里面夹着可以直接运行的程序。", "There is a program inside it.";
+    Unreadable: "文件打不开。", "The file cannot be opened.";
+    LinkNotOpened: "这个链接打不开", "This link cannot be opened";
+    FileNotOpened: "这个文件打不开", "This file cannot be opened";
+    TooManyAtOnce: "一次打开得太多了。", "Too many were opened at once.";
+    ManyNotOpened: "有 {} 个打不开", "{} items cannot be opened";
+    ManyInLog: "每一个的原因写在日志里。", "The log says why for each one.";
+    NoHandler: "没有启用的插件能处理它。", "No enabled plugin handles it.";
+    BadLink: "链接格式不对。", "The link is not valid.";
+    FileTooLarge: "文件超过 64 KB。", "The file is larger than 64 KB.";
+    FileNotUtf8: "文件不是 UTF-8 文本。", "The file is not UTF-8 text.";
+    NotAFile: "只能打开单个文件，不能打开文件夹。", "Only a single file can be opened, not a folder.";
+    FileUnreadable: "文件读不出来。", "The file could not be read.";
+    SafeNothing: "安全模式：插件都停着", "Safe mode: plugins are off";
+}

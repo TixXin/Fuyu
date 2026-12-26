@@ -1,0 +1,127 @@
+[page]
+title = "Messages"
+all = "All"
+unread = "{n} unread"
+list = "Messages"
+by-source = "Show by source"
+choose = "Pick a message to read it here"
+empty = "All caught up"
+empty-hint = "New messages show up here"
+today = "{n} today, the last at {time} from {source}"
+nothing-here = "No messages from this source"
+no-sources = "No message source is on yet"
+no-sources-hint = "Turn on QQ, WeChat or another chat program in the settings"
+locked = "The computer is locked"
+locked-hint = "Unlock it to see your messages"
+
+[bucket]
+recent = "Just now"
+today = "Earlier today"
+yesterday = "Yesterday"
+earlier = "Older"
+
+[item]
+hint = "New message"
+count = "{n} unread"
+thread = "{n} messages"
+no-words = "The text can't be shown here"
+
+[action]
+open = "Open"
+open-in = "Open {source}"
+later = "Remind me in 5 minutes"
+copy = "Copy text"
+copy-code = "Copy {code}"
+drop = "Remove from here"
+see = "Mark as read"
+see-all = "Mark all as read, only in Fuyu"
+clear = "Clear the messages here"
+clear-sure = "Clear them"
+sources = "Message sources"
+settings = "Open settings"
+back = "Back"
+more = "More"
+
+[banner]
+title = "{source} · {title}"
+more = "{n} more"
+with-more = "{body} ({more})"
+locked = "{n} new messages"
+locked-one = "1 new message"
+
+[bar]
+new = "New"
+unread = "Messages, {n} unread"
+
+[said]
+copied = "Copied"
+copy-failed = "Could not copy, try again"
+in-tray = "{source} is in the tray. Open it from its tray icon"
+not-found = "Could not find {source}. Please open it yourself"
+ask-failed = "Could not ask. Please allow it in the system settings"
+ask-busy = "Already asking. Look for the window on your screen"
+
+[access]
+windows-title = "Fuyu can't read notifications yet"
+windows-undecided = "Press Ask for access and choose Yes in the window that opens. New messages then show up here."
+windows-denied = "Press the button below. Under Settings → Privacy & security → Notifications, turn on Notification access and Let apps access your notifications, then turn on Fuyu in the app list there. No restart needed."
+windows-unsupported = "Notifications of Windows cannot be read right now, or this Windows does not support it. This page recovers by itself once they can; WeChat reminders still work."
+mac-title = "Unread counts cannot be read yet"
+mac-undecided = "The unread counts are on the Dock icons, so Fuyu needs Accessibility first. Press Ask for access, then turn on Fuyu in System Settings → Privacy & Security → Accessibility."
+mac-denied = "Turn on Fuyu in System Settings → Privacy & Security → Accessibility. Once is enough for every chat program. This page recovers by itself; no restart needed."
+mac-unsupported = "This Mac does not let Fuyu read the counts in the Dock."
+ask = "Ask for access"
+open-settings = "Open system settings"
+
+[panel]
+title = "Message sources"
+no-access = "Waiting for access"
+apps = "Notifications of other apps"
+apps-hint = "Fuyu also tells you when an app you turn on here shows a Windows notification. The text is never saved."
+apps-mac = "A Mac does not let apps read notifications, so only the unread counts of chat programs are here."
+none-yet = "No other app has shown a notification lately. Come back once it has."
+not-lately = "No notification lately"
+full = "{n} apps at most. Turn one off to add another"
+
+[repair]
+start = "No QQ messages? Check it"
+fine = "Windows can receive notifications of QQ. If none come, turn on system notifications in QQ"
+off = "Notifications of QQ are off in Windows. Turn them on in the system settings first"
+missing = "Could not find QQ, or it is not the official version. Install QQ again, then retry"
+repaired = "Repaired. Wait for the next QQ message to be sure"
+failed = "Could not repair it. Quit and reopen QQ, then try again"
+
+[sees]
+words = "Shows sender and text"
+mentions = "Shows text when you are mentioned"
+hint = "Without sender or text"
+count = "Unread count only"
+
+[source]
+qq = "QQ"
+wechat = "WeChat"
+telegram = "Telegram"
+discord = "Discord"
+whatsapp = "WhatsApp"
+tim = "TIM"
+feishu = "Feishu"
+dingtalk = "DingTalk"
+wecom = "WeCom"
+line = "LINE"
+
+[how]
+mac = "Fuyu watches the unread count on the Dock icon and tells you when it grows. The program has to be running. Who wrote and what cannot be read."
+qq = "If messages are missing, sign in to QQ and turn on system notifications in it."
+wechat = "WeChat shows no Windows notifications. Fuyu only sees its taskbar icon flash, so it can't tell who wrote or how many."
+telegram = "Telegram uses its own pop-ups, so Fuyu only sees the taskbar flash. Turn on Use Windows notifications under Settings → Notifications and Sounds in Telegram to see sender and text."
+discord = "If messages are missing, allow Discord under Settings → System → Notifications in Windows and turn on desktop notifications in Discord under User Settings → Notifications."
+whatsapp = "If messages are missing, turn on Show previews under Settings → Notifications in WhatsApp and allow WhatsApp under Settings → System → Notifications in Windows."
+tim = "TIM only uses its own pop-ups, so Fuyu sees the taskbar flash and tells that something came. TIM has no setting for this."
+feishu = "If messages are missing, allow Feishu under Settings → System → Notifications in Windows and turn on banners and message text under Settings → Notifications in Feishu."
+dingtalk = "DingTalk shows Windows notifications only when you are mentioned in a group; those have their text. For the rest Fuyu only sees the taskbar flash."
+wecom = "WeCom only uses its own pop-ups, so Fuyu sees the taskbar flash and tells that something came. WeCom has no setting for this."
+line = "LINE uses its own pop-ups, so Fuyu only sees the taskbar flash. Switch to Windows notifications and show message text in the LINE notification settings, then allow LINE under Settings → System → Notifications in Windows."
+
+[widget]
+none = "Nothing unread"
+new = "{source}: new"

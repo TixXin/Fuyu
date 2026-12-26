@@ -1,0 +1,87 @@
+[page]
+switchScript = "切换讲稿"
+manageTitle = "讲稿管理"
+
+[sample]
+notice = "当前为示例讲稿"
+edit = "去编辑"
+
+[meta]
+noScroll = "不用滚动"
+words = "{n} 字"
+est = "约 {dur}"
+active = "当前"
+speed = "{n} px/s"
+font = "{n}px"
+
+[stage]
+starting = "即将开始"
+hoverPaused = "悬停暂停"
+ended = "已到末尾"
+progress = "讲稿进度"
+
+[window]
+away = "讲稿在独立窗口里滚动"
+popIn = "收回到岛上"
+popOut = "在独立窗口打开"
+
+[action]
+play = "播放"
+pause = "暂停"
+reset = "回到开头"
+prevLine = "上一行"
+nextLine = "下一行"
+slower = "减慢速度"
+faster = "加快速度"
+smallerFont = "缩小字号"
+largerFont = "放大字号"
+manageScripts = "管理讲稿"
+settings = "打开提词器设置"
+back = "返回提词"
+addScript = "新建讲稿"
+editActive = "编辑当前讲稿"
+edit = "编辑"
+remove = "删除"
+moveUp = "上移"
+moveDown = "下移"
+setActive = "设为当前"
+save = "保存"
+cancel = "取消"
+restoreSample = "恢复示例讲稿"
+retry = "重试读取"
+
+[empty]
+loading = "正在读取讲稿…"
+title = "还没有讲稿"
+note = "新建讲稿或去设置编辑，开会、演示或录屏时就能在刘海下方平稳滚动。"
+goSettings = "去设置写讲稿"
+loadSample = "加载示例讲稿"
+
+[scripts]
+listName = "讲稿列表"
+hint = "可保存多份讲稿，点列表项设为当前讲稿；编辑后点击保存生效。"
+max = "最多保存 {max} 份讲稿"
+defaultTitle = "讲稿 {n}"
+
+[form]
+titleLabel = "讲稿标题"
+titlePlaceholder = "讲稿标题，例如：产品发布开场白"
+bodyLabel = "讲稿正文"
+bodyPlaceholder = "在此输入或粘贴讲稿正文，支持空行分段…"
+needContent = "请填写标题或讲稿正文"
+
+[voice]
+title = "语音跟读"
+note = "当前支持手动定位与按速自动滚动。语音识别跟读将在插件平台开放语音识别服务后接入。"
+
+[bar]
+ready = "提词"
+
+[error]
+unreadableTitle = "讲稿文件暂时读不出来"
+unreadableHint = "已保护原文件不写入，避免覆盖已有讲稿，稍后会自动重试。"
+saveFailed = "没存上：{reason}"
+tooLarge = "讲稿文件过大，无法读取"
+recoveredBackup = "原讲稿文件已损坏，已从备份恢复。"
+corruptEmpty = "原讲稿文件已损坏且没有可用备份，已留底并按空列表打开。"
+legacyUnreadable = "旧版讲稿文件暂时读不出来，下次启动会再试。"

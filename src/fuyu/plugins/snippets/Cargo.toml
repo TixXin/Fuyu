@@ -1,0 +1,57 @@
+[package]
+name = "snippets"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-clipboard.workspace = true
+fuyu-contracts-search.workspace = true
+fuyu-contracts-sync.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-input.workspace = true
+fuyu-system-integration.workspace = true
+fuyu-system-legacy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/snippets"
+title = { zh = "短语和书签", en = "Snippets and bookmarks" }
+summary = { zh = "常用的话存下来随手粘贴，复制到的网址一点就收藏", en = "Keep the texts you paste often, and bookmark a copied link with one press" }
+icon = "assets/icon.svg"
+categories = ["productivity"]
+keywords = ["snippets", "phrases", "bookmarks", "links", "短语", "常用语", "书签", "网址"]
+provides = ["snippets/v1"]
+uses = ["legacy/v1", "db/v1", "fs/v1", "clipboard/v1", "blob/v1", "shell-integration/v1", "search.source/v1", "timer/v1", "sync.data/v1"]
+listens = ["clipboard"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "短语和书签", en = "Snippets" }, height = 420 },
+  { kind = "island.banner/v2", id = "link", title = { zh = "收藏复制的网址", en = "Bookmark a copied link" } },
+]
+commands = [
+  { id = "phrases", title = { zh = "打开常用语", en = "Open snippets" }, opens_island = true, view = "main" },
+  { id = "bookmarks", title = { zh = "打开书签", en = "Open bookmarks" }, opens_island = true, view = "main" },
+]
+settings = [
+  { key = "notice", kind = "toggle", title = { zh = "复制链接时在岛上提示", en = "Offer to bookmark copied links" }, default = true },
+  { key = "matching", kind = "choice", title = { zh = "识别哪些链接", en = "Which links" }, default = "any", options = [
+    { value = "any", zh = "所有网址", en = "Any web address" },
+    { value = "web", zh = "只认 http(s):// 开头的", en = "Only http(s)://" },
+  ] },
+  { key = "blockedSites", kind = "list", title = { zh = "这些网站不提示", en = "Never for these sites" }, default = [], help = { zh = "填域名，用逗号、空格或换行分开；子域名一起算，例如 google.com 也包括 mail.google.com。", en = "Domains, separated by commas, spaces or new lines; subdomains count, so google.com covers mail.google.com." } },
+  { key = "onlySites", kind = "list", title = { zh = "只提示这些网站", en = "Only for these sites" }, default = [], help = { zh = "留空就是所有网站。", en = "Leave empty for every site." } },
+]
+
+[dev-dependencies]
+serde_json.workspace = true

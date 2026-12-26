@@ -1,0 +1,14 @@
+[package]
+name = "fuyu-contracts-clipboard"
+description = "Fuyu contracts between plugins: clipboard"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+repository.workspace = true
+
+[dependencies]
+fuyu-api.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true

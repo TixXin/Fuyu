@@ -1,0 +1,58 @@
+[page]
+input = "Search files and folders"
+placeholder = "Search files and folders…"
+clear = "Clear search"
+settings = "File search settings"
+results = "Results"
+recent = "Recent files"
+idle = "Type part of a file name, or pick a quick filter above."
+searching = "Searching…"
+none = "No matching files."
+more = "First {count} shown · type more to narrow"
+keys = "↵ Open · Ctrl+↵ Folder · ↑↓ Select"
+keysMac = "↵ Open · ⌘↵ Finder · ↑↓ Select"
+
+[chip]
+pdf = "PDF"
+doc = "Docs"
+image = "Images"
+note = "Notes"
+sheet = "Sheets"
+
+[row]
+open = "Open"
+reveal = "Show in folder"
+revealMac = "Show in Finder"
+menu = "File actions"
+
+[missing]
+everything = "Fast file search on Windows uses Everything (free, by voidtools)."
+lite = "Everything Lite does not work with other apps; install the full version."
+es = "Fuyu talks to Everything through its command-line tool es.exe, which is installed separately."
+stopped = "Everything is installed but not running."
+start = "Start Everything"
+unsupported = "File search works on Windows (Everything) and macOS (Spotlight)."
+failed = "Search failed"
+timeout = "Search took too long. Try a longer name."
+download = "Open download page"
+retry = "Search again"
+
+[notice]
+network = "This program is on a network share; anyone who can change that folder can replace it. Choose it again if you trust it. You will not be asked again."
+gone = "This file is not there any more."
+failed = "Could not open it: {why}"
+download = "Could not open the download page: {why}"
+
+[search]
+title = "Files"
+
+[tools]
+windows = "Powered by Everything (es.exe) on Windows."
+mac = "Powered by Spotlight (mdfind) on macOS."
+looking = "Looking…"
+using = "{tool} in use: {path}"
+fallback = "Nothing found at the {tool} path you entered, so the one found automatically is used: {path}"
+wrong = "Nothing found at the {tool} path you entered."
+noEverything = "Everything was not found."
+noEs = "es.exe was not found; searches will also try PATH."
+again = "Look again"

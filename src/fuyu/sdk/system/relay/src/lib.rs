@@ -1,0 +1,237 @@
+//! `relay/v1`: what `fuyu relay <channel> <args…>` hands in from AI agent hooks.
+//!
+//! A plugin says which channels of which agent it takes with `listen`. A request that waits
+//! comes as `asked` and is answered once with `respond`, bound to the digest of what was shown;
+//! a report comes as `told`. Call `pending` at start: what is still waiting comes back.
+
+mod fake;
+mod seal;
+
+use std::collections::BTreeMap;
+
+use fuyu_api::service;
+use serde::{Deserialize, Serialize};
+
+pub use fake::FakeRelay;
+
+/// The service name.
+pub const SERVICE: &str = "relay/v1";
+
+/// Event names.
+pub mod event {
+    /// A hook waits for an answer.
+    pub const ASKED: &str = "asked";
+    /// A hook reported something.
+    pub const TOLD: &str = "told";
+    /// A request is over before it was answered here.
+    pub const GONE: &str = "gone";
+    /// Which plugin takes the hooks of an agent may have changed.
+    pub const HOLDERS: &str = "holders";
+}
+
+/// Failure codes of `respond`.
+pub mod code {
+    /// Nothing of this id is waiting for this plugin.
+    pub const UNKNOWN: &str = "unknown";
+    /// The content is not what the digest was made of.
+    pub const CHANGED: &str = "changed";
+    /// The time to answer ran out.
+    pub const LATE: &str = "late";
+    /// This agent cannot be answered with `allow` or `deny`; send the bytes it expects.
+    pub const UNSUPPORTED: &str = "unsupported";
+    /// It was answered already.
+    pub const SETTLED: &str = "settled";
+    /// The hook is not connected any more, so nobody would get the answer.
+    pub const AWAY: &str = "away";
+    /// `listen`: another plugin takes this agent's hooks, or the manifest does not name the
+    /// agent in `hooks`.
+    pub const TAKEN: &str = "taken";
+    /// The reply would allow, but the user did not just press the button sealed for exactly this
+    /// answer, and this plugin was not chosen to answer for them. The request keeps waiting.
+    pub const NOT_USER: &str = "not-user";
+}
+
+/// Which hooks a plugin takes. The main program names one plugin per agent: of those whose
+/// manifest lists the agent in `hooks`, the first installed, or the one the user chose. `listen`
+/// of any other fails with [`code::TAKEN`] and is remembered: when the choice changes, what still
+/// waits moves over, `gone` to the one that had it and `asked` to the new one.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Listen {
+    /// Such as `approval` and `status`.
+    pub channels: Vec<String>,
+    /// The first argument, such as `claudeCode`.
+    pub agent: String,
+}
+
+/// A process above the hook.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Ancestor {
+    /// Its number.
+    pub pid: u32,
+    /// The file name of its program.
+    pub name: String,
+    /// When it started, in the system's own count, as `process/v1` tells it.
+    pub started: Option<u64>,
+}
+
+/// Whether a plugin may hand in the sessions of an agent.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Vouch {
+    /// Such as `claudeCode`.
+    pub agent: String,
+    /// The plugin that wants to speak for it.
+    pub plugin: String,
+}
+
+/// A hook that waits for an answer.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Asked {
+    /// Random, made by the hook's process and kept across reconnects.
+    pub id: String,
+    /// The channel.
+    pub channel: String,
+    /// The arguments after the channel.
+    pub args: Vec<String>,
+    /// The hook's input, as text.
+    pub body: String,
+    /// Where the agent runs.
+    pub cwd: String,
+    /// The few environment variables the relay keeps.
+    pub env: BTreeMap<String, String>,
+    /// The processes above the hook, the nearest first.
+    pub ancestors: Vec<Ancestor>,
+    /// When it came.
+    pub arrived_ms: u64,
+    /// After this the agent asks the user itself.
+    pub deadline_ms: u64,
+    /// Send it back with the answer.
+    pub digest: String,
+}
+
+/// A hook that only reports.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Told {
+    /// The channel.
+    pub channel: String,
+    /// The arguments after the channel.
+    pub args: Vec<String>,
+    /// The hook's input, as text.
+    pub body: String,
+    /// Where the agent runs.
+    pub cwd: String,
+    /// The few environment variables the relay keeps.
+    pub env: BTreeMap<String, String>,
+    /// The processes above the hook, the nearest first.
+    pub ancestors: Vec<Ancestor>,
+    /// When it came, or 0 when it came while Fuyu was closed.
+    pub arrived_ms: u64,
+}
+
+/// Nobody waits for this request any more.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Gone {
+    /// The request.
+    pub id: String,
+}
+
+/// What to tell the agent. Everything but `HandBack`, `Silent` and `Deny` counts as allowing, and is taken
+/// only when the user pressed the button that carries [`Respond::seal`] of this very answer, or
+/// when the plugin is the one the user chose to answer for them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Reply {
+    /// Let the agent ask the user itself: for a card the user saw. Some agents then ask even when
+    /// they would have gone on without asking.
+    #[default]
+    HandBack,
+    /// Say nothing, as if the hook were not installed: the agent follows its own rules. For a
+    /// request that never became a card, such as while approving on the island is switched off.
+    Silent,
+    /// Allow this one; Fuyu writes it the way the agent reads it.
+    Allow,
+    /// Refuse, with the reason the agent is told.
+    Deny(Option<String>),
+    /// What the hook prints, when the plugin writes the agent's reply itself.
+    Answer(String),
+}
+
+impl Reply {
+    /// Whether the agent gets a go-ahead.
+    pub fn allows(&self) -> bool {
+        !matches!(self, Self::HandBack | Self::Silent | Self::Deny(_))
+    }
+}
+
+/// The answer to one request.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Respond {
+    /// The request.
+    pub id: String,
+    /// The digest that came with it.
+    pub digest: String,
+    /// The answer.
+    pub reply: Reply,
+}
+
+/// The arguments of a hook command, such as `approval claudeCode`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HookLine {
+    /// What follows `fuyu relay`.
+    pub args: Vec<String>,
+}
+
+/// A command line to put into an agent's configuration.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HookCommand {
+    /// The command.
+    pub command: String,
+    /// It is written for Git Bash, so the hook must say to run it with bash.
+    pub bash: bool,
+}
+
+/// The relay program hooks start.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Program {
+    /// Its full path with forward slashes; every hook command of Fuyu contains it.
+    pub path: String,
+    /// Whether the file is there.
+    pub installed: bool,
+}
+
+service! {
+    /// Requests and reports of AI agent hooks.
+    pub trait Relay as RelayV1 = "relay/v1" {
+        /// Take the hooks of one agent.
+        async fn listen(Listen) -> ();
+        /// The requests still waiting for this plugin.
+        async fn pending(()) -> Vec<Asked>;
+        /// Answer one request.
+        async fn respond(Respond) -> ();
+        /// The command line of one hook.
+        async fn hook_line(HookLine) -> HookCommand;
+        /// The relay program.
+        async fn program(()) -> Program;
+        /// Whether `plugin` may speak for `agent`, by the same choice as [`Listen`]: true when no
+        /// plugin takes the agent's hooks or `plugin` is the one that does. A refusal is recorded
+        /// for the calling plugin.
+        async fn vouch(Vouch) -> bool;
+        /// Whether `plugin` is the one that takes the agent's hooks. Unlike [`Relay::vouch`] it is
+        /// false while no plugin does: ask this before acting on what only the holder of the hooks
+        /// can have.
+        async fn holds(Vouch) -> bool;
+        /// A hook waits for an answer.
+        event asked -> Asked;
+        /// A hook reported something.
+        event told -> Told;
+        /// A request is over before it was answered here.
+        event gone -> Gone;
+        /// Which plugin takes the hooks of an agent may have changed: ask [`Relay::vouch`] again.
+        event holders -> ();
+    }
+}

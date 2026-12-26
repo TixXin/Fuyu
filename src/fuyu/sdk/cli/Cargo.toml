@@ -1,0 +1,26 @@
+[package]
+name = "fuyu-command"
+description = "The fuyu command line"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "fuyu"
+path = "src/main.rs"
+
+[dependencies]
+fuyu-api.workspace = true
+fuyu-relay.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+fuyu-relay.workspace = true
+toml.workspace = true

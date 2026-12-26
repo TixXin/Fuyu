@@ -1,0 +1,85 @@
+{
+  "note": "Cut from src/fuyu/plugins/mobile-bridge/tests/samples/old-wire.json: test keys and frames written by the old WebCrypto code.",
+  "desktop": {
+    "d": "B57c3TIrvFeBLFkmvB83IVWuTS43xOLmsYrvuEYY8hU",
+    "public": "BA7qWTFTf3ySXRfhOFEPXl5KJSnjY4JPV5g86EetLGSHwzN3m0w-YuYDFXN25B5uIRVaiSXs52jyDH9A520foqQ"
+  },
+  "phone": {
+    "d": "V8V7NO4_nBcBUvJ66L4UrR3xdBPXnoDNmbafVTYmvLM",
+    "public": "BFvt831L2nE0l7Z3V9jsY0Pl051UNzP_FLPUhHgnl9nG8eN_IQHSFCmpVYKNrM6Vpq3kegsjVG89vQh8WNwiDFs"
+  },
+  "phoneOnce": {
+    "d": "JJVwevSIJmYjDYUpsoSxli-6Lz17yYAIQbfB-tY9LUY",
+    "public": "BNIBoi2g3Sl2YCIc8HrtKXpjb094VI8itJwFiLzqJ-dXhKL8y7Z2NwnaUFyE30Uk6uPU1Ue_xaqXjW7K3wAT6oQ"
+  },
+  "desktopOnce": {
+    "d": "bCVYSN0BHLJS8qMhOg3-7AwIMpDCtjhi2zANEzGJd0w",
+    "public": "BGH4zJxd2xRp_HT9syBG7RYu5DM1F9hn0Tlv3iy3HKFyitQTpNMy-x0CUnfn0Iwhwb_yQyZF6yukLzx2zOgtQj4"
+  },
+  "hello": {
+    "type": "cipher",
+    "alg": "ecdh-p256-aes256gcm",
+    "iv": "KqmzL4EBFuAp_BEa",
+    "data": "Cqwqp8LYcCp76j4hek3_Wr7LLF6WpJWK7Y3b0qbcui08jxREy6o6lP3vnbz31c5GO_s5i_8iIcHOmIllLNg6IDa6sRSIgKZqCKnrYFP5SvGJ1LEtVaKZTx8GtktMu7QTQk8Md1HUsBN6P18l6cKeIydRvSEU7NBfzC8rhFaY1Oi9NwZMbbnmtdVajoVsCN_O5ukTo8V8k18FJDPCsLCfgOgP5oAMf8werVFApNfq_3uSn-DGLp63s-73GBoo",
+    "aad": "eyJ2IjoxLCJrIjoiaGVsbG8iLCJlIjoiQk5JQm9pMmczU2wyWUNJYzhIcnRLWHBqYjA5NFZJOGl0SndGaUx6cUotZFhoS0w4eTdaMk53bmFVRnlFMzBVazZ1UFUxVWVfeGFxWGpXN0szd0FUNm9RIiwiZCI6InBob25lLXNhbXBsZTAxIn0",
+    "to": "desk-sample01"
+  },
+  "welcome": {
+    "type": "cipher",
+    "alg": "aes-256-gcm",
+    "seq": 0,
+    "iv": "AAAAAgAAAAAAAAAA",
+    "data": "KrBWAVO_cV_KNnlVD5QAw6X6Pj8zT2nKz4Vul7It4k8k4ywrOnLP3eVtMj8VjHpkc1xBT-lafmBHugTkmyK4cc0xixVJYyDimRcKgCFtkHfkSv8uxI61tu_jIuGhCfmg7EthrxUzMx2itEJ0KYykH_AdgocPjpj-losXsuzzmU_LapnpvtSRaC9UzpZeaQohBfEJE3Tus4l0VJSP",
+    "aad": "eyJ2IjoxLCJrIjoid2VsY29tZSIsImUiOiJCR0g0ekp4ZDJ4UnBfSFQ5c3lCRzdSWXU1RE0xRjlobjBUbHYzaXkzSEtGeWl0UVRwTk15LXgwQ1VuZm4wSXdod2JfeVF5WkY2eXVrTHp4MnpPZ3RRajQiLCJuIjoieVVUZmtEbWxwd0MzWWY2dVU0NF9WUSJ9",
+    "to": "phone-sample01"
+  },
+  "sealed": [
+    {
+      "iv": "KqmzL4EBFuAp_BEa",
+      "bound": "fuyu-mobile/1|hello|eyJ2IjoxLCJrIjoiaGVsbG8iLCJlIjoiQk5JQm9pMmczU2wyWUNJYzhIcnRLWHBqYjA5NFZJOGl0SndGaUx6cUotZFhoS0w4eTdaMk53bmFVRnlFMzBVazZ1UFUxVWVfeGFxWGpXN0szd0FUNm9RIiwiZCI6InBob25lLXNhbXBsZTAxIn0",
+      "plain": "{\"name\":\"Sample 手机 📱\",\"pub\":\"BFvt831L2nE0l7Z3V9jsY0Pl051UNzP_FLPUhHgnl9nG8eN_IQHSFCmpVYKNrM6Vpq3kegsjVG89vQh8WNwiDFs\",\"n\":\"phOh6zG3fxkHh6i4TYp87w\",\"ts\":1800000000000}",
+      "data": "Cqwqp8LYcCp76j4hek3_Wr7LLF6WpJWK7Y3b0qbcui08jxREy6o6lP3vnbz31c5GO_s5i_8iIcHOmIllLNg6IDa6sRSIgKZqCKnrYFP5SvGJ1LEtVaKZTx8GtktMu7QTQk8Md1HUsBN6P18l6cKeIydRvSEU7NBfzC8rhFaY1Oi9NwZMbbnmtdVajoVsCN_O5ukTo8V8k18FJDPCsLCfgOgP5oAMf8werVFApNfq_3uSn-DGLp63s-73GBoo"
+    },
+    {
+      "iv": "AAAAAgAAAAAAAAAA",
+      "bound": "fuyu-mobile/1|2|0|eyJ2IjoxLCJrIjoid2VsY29tZSIsImUiOiJCR0g0ekp4ZDJ4UnBfSFQ5c3lCRzdSWXU1RE0xRjlobjBUbHYzaXkzSEtGeWl0UVRwTk15LXgwQ1VuZm4wSXdod2JfeVF5WkY2eXVrTHp4MnpPZ3RRajQiLCJuIjoieVVUZmtEbWxwd0MzWWY2dVU0NF9WUSJ9",
+      "plain": "{\"t\":\"welcome\",\"desktop\":{\"id\":\"desk-sample01\",\"name\":\"Desk\"},\"endpoints\":{\"lan\":[\"ws://192.168.1.5:47821/ws\"],\"tailscale\":[],\"relay\":null}}",
+      "data": "KrBWAVO_cV_KNnlVD5QAw6X6Pj8zT2nKz4Vul7It4k8k4ywrOnLP3eVtMj8VjHpkc1xBT-lafmBHugTkmyK4cc0xixVJYyDimRcKgCFtkHfkSv8uxI61tu_jIuGhCfmg7EthrxUzMx2itEJ0KYykH_AdgocPjpj-losXsuzzmU_LapnpvtSRaC9UzpZeaQohBfEJE3Tus4l0VJSP"
+    },
+    {
+      "iv": "AAAAAQAAAAAAAAAA",
+      "bound": "fuyu-mobile/1|1|0|",
+      "plain": "{\"t\":\"req\",\"id\":1,\"m\":\"desktop.about\",\"p\":{}}",
+      "data": "me8bNn7L2KpBu1w09naUaHw6R-keY9NcmZlJ4PrEzlA5LNDFtDubeFOVJIKQ3IdhfVt3iJ6eIVO4rIn6dw"
+    },
+    {
+      "iv": "AAAAAQAAAAAAAAAB",
+      "bound": "fuyu-mobile/1|1|1|",
+      "plain": "{\"t\":\"req\",\"id\":2,\"m\":\"agents.sessions\"}",
+      "data": "szmLwDR_49VkfRXxqOGUUjkKMkOYTWyOZ2NZIYsbymKxCYzGZadSGjldXUcjMkXziLtlr0xTK6U"
+    },
+    {
+      "iv": "AAAAAgAAAAAAAAAB",
+      "bound": "fuyu-mobile/1|2|1|",
+      "plain": "{\"t\":\"res\",\"id\":1,\"ok\":true,\"r\":{\"name\":\"桌面\"}}",
+      "data": "T_O2qPGKIiwDJMI4rhKSydTm2RVSTc1mEwKhy-E8QlwgJ9mlnjAK5lLOKeQQ_y4ur3TXOlfPkX8evix5mIn9oBgS"
+    },
+    {
+      "iv": "AAAAAgAAAAAAAAAC",
+      "bound": "fuyu-mobile/1|2|2|",
+      "plain": "{\"t\":\"evt\",\"n\":\"agents.changed\",\"d\":{\"approvals\":true}}",
+      "data": "Oad6hd1ds2ay8CFoV5Ph5VO4Ej81-xHaWitwQbnGqMRiCIIMNw7-nKdw533pgB4raIE3DT8E_OiUQqlSUnCSuso-OFRSBIs"
+    }
+  ],
+  "room": {
+    "secret": "FImaYX2y44DfEwERsxODjjGIlPW9jVyJjnmDTHRjH1TRixTgP7ViUDH5-crqpMcyDadN1lxXGaRMOi8tuOMoKdHcYXeaCszc2QW5HzucNuKQmCIlrYuecYrHqx_hRLcX",
+    "id": "r2-PNCzC5wVDzdJoJAQ9uqyfW-93eUmn_Eq",
+    "proof": {
+      "v": 2,
+      "pk": "BNGLFOA_tWJQMfn5yuqkxzINp03WXFcZpEw6Ly244ygp0dxhd5oKzNzZBbkfO5w24pCYIiWti55xiserH-FEtxc",
+      "ts": 1800000000000,
+      "nonce": "oFK3bFKCjrPL84pImpWCdA",
+      "sig": "ZsbWKVF91YLAE3xqfTUBxDJLxuRfxDphJX0Qekvw3Aw0fAQYLk5qJcDPnOFDC3QLX4pMo6ujHpIB1UWTOlBf8Q"
+    }
+  }
+}

@@ -1,0 +1,63 @@
+[pattern]
+eyes = "眼睛"
+bird = "小鸟"
+orb = "光点"
+cat = "小猫"
+mark = "水母"
+pet = "宠物"
+
+[mood]
+idle = "空闲"
+running = "忙碌中"
+waiting = "等待处理"
+failed = "出错"
+done = "刚刚完成"
+sleep = "打瞌睡"
+stale = "可能停了"
+compacting = "压缩中"
+playing = "播放音乐"
+focus = "计时专注"
+
+[center]
+label = "中心图案：{pattern} · {mood}"
+petLabel = "宠物：{name} · {mood}"
+fallback = "中心图案：眼睛（宠物不可用）· {mood}"
+
+[preview]
+title = "当前显示"
+current = "图案：{pattern} · {size} px"
+petCurrent = "宠物：{name} · {size} px"
+fallbackNote = "找不到宠物「{id}」，中心已自动退回眼睛。"
+brokenNote = "宠物「{id}」的图片无法读取，已退回眼睛。"
+loadingNote = "正在加载宠物「{id}」…"
+
+[form]
+appearance = "外观与心情"
+appearanceHint = "选择收起条正中间显示的图案、大小和夜间打瞌睡。"
+pattern = "图案"
+pet = "宠物"
+size = "大小（像素）"
+nightDoze = "夜间打瞌睡（23:00–06:00）"
+packs = "宠物包"
+packsHint = "把宠物文件夹（含 pet.json 与精灵图）放进应用数据目录的 pets/ 或 ~/.codex/pets/，然后点击重新扫描。"
+status = "已找到"
+rescan = "重新扫描宠物"
+foundCount = "共 {count} 只宠物"
+rescanned = "已重新扫描，找到 {count} 只宠物。"
+
+[pets]
+unset = "未选择（显示眼睛）"
+none = "没有找到宠物（显示眼睛）"
+failed = "读不到宠物列表（显示眼睛）"
+loading = "正在读取宠物…"
+missing = "{id}（已找不到）"
+app = "本应用"
+codex = "Codex"
+plugin = "插件"
+gallery = "可用宠物"
+emptyTitle = "还没有找到宠物"
+emptyHint = "将包含 pet.json 和 PNG/WebP 精灵图的文件夹放到 pets/ 或 ~/.codex/pets/ 后点重新扫描。"
+failedTitle = "读不到宠物列表"
+failedHint = "读取宠物目录时出错：{why}"
+meta = "{source} · {rows} 行"
+active = "当前"

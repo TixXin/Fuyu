@@ -1,0 +1,157 @@
+use app_kit::{
+    Lang, Opt, Tone,
+    form::{Control, Field, Section},
+};
+use gpui::SharedString;
+
+use crate::row::{Say, say};
+
+pub const CHECK: &str = "update-check";
+pub const CHANNEL: &str = "update-channel";
+const STABLE: &str = "stable";
+const BETA: &str = "beta";
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Stage {
+    #[default]
+    Idle,
+    Checking,
+    Downloading(String),
+    Ready(String),
+    Portable(String),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Last {
+    #[default]
+    Never,
+    Current,
+    NotChecked(String),
+    NotDownloaded(String),
+    NotStarted(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Undone {
+    pub version: String,
+    pub installed: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct News {
+    pub stage: Stage,
+    pub beta: bool,
+    pub last: Last,
+    pub undone: Option<Undone>,
+}
+
+pub trait Updater: Send + Sync + 'static {
+    fn news(&self) -> News;
+
+    fn pick(&self);
+
+    fn take_betas(&self, on: bool) -> Result<(), String>;
+}
+
+fn status(words: String, tone: Tone) -> Control {
+    Control::Status { text: words.into(), tone }
+}
+
+fn filled(words: Say, version: &str, lang: Lang) -> String {
+    say(words, lang).replace("{}", version)
+}
+
+fn button(label: String) -> Control {
+    Control::Button { label: label.into(), tone: Tone::Accent, confirm: None }
+}
+
+fn check(news: &News, lang: Lang) -> Field {
+    let control = match &news.stage {
+        Stage::Idle => button(say(("检查更新", "Check for updates"), lang).into()),
+        Stage::Checking => status(say(("正在检查", "Checking"), lang).into(), Tone::Dim),
+        Stage::Downloading(version) => status(filled(("正在下载 {}", "Downloading {}"), version, lang), Tone::Dim),
+        Stage::Ready(version) => button(filled(("更新到 {} 并重开", "Update to {} and reopen"), version, lang)),
+        Stage::Portable(version) => button(filled(("去下载 {}", "Download {}"), version, lang)),
+    };
+    let help = match &news.stage {
+        Stage::Idle if news.last == Last::Current => say(("已经是最新版", "Fuyu is up to date"), lang),
+        Stage::Portable(_) => say(
+            ("便携版不自己装。下载后盖到程序文件夹里", "A portable copy does not install it. Download it and copy it over this folder"),
+            lang,
+        ),
+        _ => SharedString::default(),
+    };
+    Field::new(CHECK, say(("新版本", "New version"), lang), control).help(help)
+}
+
+fn channel(news: &News, lang: Lang) -> Field {
+    let options = vec![
+        Opt::new(STABLE, say(("正式版", "Stable"), lang)),
+        Opt::new(BETA, say(("测试版", "Beta"), lang)),
+    ];
+    let value = if news.beta { BETA } else { STABLE };
+    let control = Control::Choice { options, value: value.into(), cards: false };
+    Field::new(CHANNEL, say(("版本通道", "Channel"), lang), control).help(say(
+        ("测试版更早拿到新功能，也更容易出问题", "Beta gets new things earlier and breaks more often"),
+        lang,
+    ))
+}
+
+fn trouble(news: &News, lang: Lang) -> Option<Field> {
+    let (what, why) = if let Some(undone) = &news.undone {
+        let why = if undone.installed {
+            ("新版本装上了但没能启动，已经换回原来的版本", "The new version did not start, so the old one is back")
+        } else {
+            ("安装程序没装成，还是原来的版本", "The installer did not finish, so you still have the old version")
+        };
+        (filled(("没能更新到 {}", "The update to {} failed"), &undone.version, lang), say(why, lang))
+    } else {
+        let (what, detail) = match &news.last {
+            Last::Never | Last::Current => return None,
+            Last::NotChecked(detail) => (("没查到更新", "Updates could not be checked"), detail),
+            Last::NotDownloaded(detail) => (("新版本没下好", "The new version was not downloaded"), detail),
+            Last::NotStarted(detail) => (("没能开始更新", "The update could not start"), detail),
+        };
+        (say(what, lang).into(), detail.clone().into())
+    };
+    let title = say(("上次没成的原因", "What went wrong last time"), lang);
+    Some(Field::new("update-trouble", title, status(what, Tone::Warn)).help(why))
+}
+
+pub fn sections(news: Option<&News>, lang: Lang) -> Vec<Section> {
+    let version = status(env!("CARGO_PKG_VERSION").to_owned(), Tone::Plain);
+    let current = Field::new("update-version", say(("当前版本", "This version"), lang), version);
+    let fields = match news {
+        None => vec![current.help(say(("这个版本不会自己更新", "This copy does not update itself"), lang))],
+        Some(news) => [Some(current), Some(check(news, lang)), Some(channel(news, lang)), trouble(news, lang)]
+            .into_iter()
+            .flatten()
+            .collect(),
+    };
+    vec![Section { title: SharedString::default(), hint: SharedString::default(), fields }]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn keys(news: Option<&News>) -> Vec<String> {
+        sections(news, Lang::En)[0].fields.iter().map(|field| field.key.to_string()).collect()
+    }
+
+    #[test]
+    fn a_copy_that_does_not_update_only_says_which_version_it_is() {
+        assert_eq!(keys(None), ["update-version"]);
+    }
+
+    #[test]
+    fn what_went_wrong_is_shown_only_when_something_did() {
+        let mut news = News::default();
+        assert_eq!(keys(Some(&news)), ["update-version", CHECK, CHANNEL]);
+        news.last = Last::NotChecked("cannot connect".into());
+        assert_eq!(keys(Some(&news)).last().map(String::as_str), Some("update-trouble"));
+        news.last = Last::Current;
+        news.undone = Some(Undone { version: "9.0.0".into(), installed: true });
+        assert_eq!(keys(Some(&news)).len(), 4);
+    }
+}

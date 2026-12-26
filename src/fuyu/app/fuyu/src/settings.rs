@@ -1,0 +1,170 @@
+use std::{cell::RefCell, rc::Rc, sync::Arc};
+
+use app_kernel::Preferences;
+use app_shell_native::{in_dock, to_front};
+use app_shell_settings::{Desk, OpenSettings, SettingsWindow, Target, open};
+use gpui::{App, Context, Window, WindowHandle, WindowId};
+
+#[derive(Default)]
+enum Shown {
+    #[default]
+    Closed,
+    Opening(Target),
+    Open(WindowHandle<SettingsWindow>),
+}
+
+#[derive(Clone)]
+pub struct Settings {
+    desk: Arc<Desk>,
+    shown: Rc<RefCell<Shown>>,
+}
+
+impl Settings {
+    pub fn new(kept: Preferences, cx: &mut App) -> Self {
+        let settings = Self { desk: Arc::new(Desk::new(kept)), shown: Rc::default() };
+        let shown = Rc::clone(&settings.shown);
+        cx.on_window_closed(move |_, id| closed(&shown, id)).detach();
+        settings
+    }
+
+    pub fn desk(&self) -> Arc<Desk> {
+        Arc::clone(&self.desk)
+    }
+
+    fn window(&self) -> Option<WindowHandle<SettingsWindow>> {
+        match &*self.shown.borrow() {
+            Shown::Open(window) => Some(*window),
+            Shown::Closed | Shown::Opening(_) => None,
+        }
+    }
+
+    pub fn show(&self, target: Target, cx: &mut App) {
+        if let Shown::Opening(wanted) = &mut *self.shown.borrow_mut() {
+            *wanted = target;
+            return;
+        }
+        if let Some(window) = self.window()
+            && turn_to(window, target.clone(), cx)
+        {
+            return;
+        }
+        self.shown.replace(Shown::Opening(target.clone()));
+        in_dock(true);
+        let opening = open(OpenSettings { source: self.desk(), target: target.clone() }, cx);
+        let shown = Rc::clone(&self.shown);
+        cx.spawn(async move |cx| match opening.await {
+            Ok(window) => {
+                let before = shown.replace(Shown::Open(window));
+                let wanted = if let Shown::Opening(wanted) = before { wanted } else { target };
+                cx.update(|cx| turn_to(window, wanted, cx));
+            }
+            Err(error) => {
+                shown.replace(Shown::Closed);
+                in_dock(false);
+                log::error!("the settings window did not open: {error:#}");
+            }
+        })
+        .detach();
+    }
+
+    pub fn reload(&self, cx: &mut App) {
+        if let Some(window) = self.window() {
+            drop(window.update(cx, |settings, window, cx| settings.reload(window, cx)));
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Settings {
+    pub fn bring(&self, cx: &mut App) {
+        let comes_by_itself = matches!(&*self.shown.borrow(), Shown::Opening(_));
+        if !comes_by_itself && !self.window().is_some_and(|window| to_the_front(window, |_, _, _| {}, cx)) {
+            self.show(Target::Overview, cx);
+        }
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.window().is_some()
+    }
+}
+
+fn turn_to(window: WindowHandle<SettingsWindow>, target: Target, cx: &mut App) -> bool {
+    to_the_front(window, |settings, window, cx| settings.go(target, window, cx), cx)
+}
+
+fn to_the_front(window: WindowHandle<SettingsWindow>, first: impl FnOnce(&mut SettingsWindow, &mut Window, &mut Context<SettingsWindow>), cx: &mut App) -> bool {
+    cx.activate(true);
+    let turned = window.update(cx, |settings, window, cx| {
+        first(settings, window, cx);
+        let raise = to_front(window);
+        if raise.is_none() {
+            window.activate_window();
+        }
+        raise
+    });
+    if let Ok(Some(raise)) = turned {
+        cx.spawn(async move |_| raise()).detach();
+        return true;
+    }
+    turned.is_ok()
+}
+
+fn closed(shown: &RefCell<Shown>, id: WindowId) {
+    let ours = matches!(&*shown.borrow(), Shown::Open(window) if window.window_id() == id);
+    if ours {
+        shown.replace(Shown::Closed);
+        in_dock(false);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use app_kit::{Spec, Theme};
+    use gpui::TestAppContext;
+
+    use super::*;
+
+    fn settings(folder: &std::path::Path, cx: &mut TestAppContext) -> Settings {
+        cx.update(|cx| {
+            app_kit::install(Theme::new(&Spec::default()), cx);
+            Settings::new(Preferences::open(folder.join("settings.json")).0, cx)
+        })
+    }
+
+    fn page(settings: &Settings, cx: &mut TestAppContext) -> &'static str {
+        let window = settings.window().unwrap();
+        window.update(cx, |settings, _, _| settings.page()).unwrap()
+    }
+
+    #[gpui::test]
+    fn there_is_one_window_and_it_turns_to_what_was_asked_last(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap();
+        let settings = settings(folder.path(), cx);
+        let pages: Vec<_> = app_shell_settings::pages().collect();
+        let (first, last) = (pages[1], pages[pages.len() - 1]);
+        cx.update(|cx| {
+            settings.show(Target::Overview, cx);
+            settings.show(Target::Page(first), cx);
+        });
+        cx.run_until_parked();
+        assert_eq!((cx.windows().len(), page(&settings, cx)), (1, first));
+        cx.update(|cx| settings.show(Target::Page(last), cx));
+        cx.run_until_parked();
+        assert_eq!((cx.windows().len(), page(&settings, cx)), (1, last));
+    }
+
+    #[gpui::test]
+    fn it_opens_again_after_it_was_closed(cx: &mut TestAppContext) {
+        let folder = tempfile::tempdir().unwrap();
+        let settings = settings(folder.path(), cx);
+        for _ in 0..2 {
+            cx.update(|cx| settings.show(Target::Overview, cx));
+            cx.run_until_parked();
+            cx.update(|cx| settings.reload(cx));
+            let window = settings.window().unwrap();
+            window.update(cx, |_, window, _| window.remove_window()).unwrap();
+            cx.run_until_parked();
+            assert!(settings.window().is_none() && cx.windows().is_empty());
+        }
+    }
+}

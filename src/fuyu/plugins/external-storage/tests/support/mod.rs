@@ -1,0 +1,288 @@
+#![allow(dead_code)]
+
+pub mod fs;
+
+use std::collections::BTreeMap;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::task::{Context, Poll, Waker};
+
+use external_storage::ExternalStorage;
+use external_storage::page::{LIST_ID, PAGE_ID};
+use external_storage::services::Timer as SlimTimer;
+use fuyu_contracts_clipboard::shelf::{Add, Added, Entry as ShelfEntry, FileShelf, FileShelfV1};
+use fuyu_contracts_island::{FakeIsland, IslandV1};
+use fuyu_plugin::api::{BoxFuture, Caller};
+use fuyu_plugin::fake::Fake;
+use fuyu_plugin::{Failure, Surface};
+use fuyu_system_base::timer::{After, Cancel, FakeTimer, Timer as WholeTimer, TimerV1, Wait};
+use fuyu_system_data::fs::FsV1;
+use fuyu_system_integration::shell::{FakeShellIntegration, ShellIntegrationV1};
+use fuyu_system_legacy::{FakeLegacy, LegacyV1};
+use fuyu_system_machine::process::{
+    Entry as ProcEntry, FakeProcess, Follow, Info, Keep, Kept, KeptId, Named, Output, Pid, Process, ProcessV1, Run, Said, Which,
+};
+use fuyu_system_machine::volumes::{FakeVolumes, Volume, VolumesV1};
+
+pub use self::fs::MockFs;
+
+pub const CARGO: &str = include_str!("../../Cargo.toml");
+
+pub fn page() -> Surface {
+    Surface::page(PAGE_ID)
+}
+
+pub fn run_now<T>(future: impl Future<Output = T>) -> T {
+    let waker = Waker::noop();
+    let mut cx = Context::from_waker(waker);
+    let mut pinned = Box::pin(future);
+    match Pin::as_mut(&mut pinned).poll(&mut cx) {
+        Poll::Ready(val) => val,
+        Poll::Pending => panic!("fake future must resolve immediately"),
+    }
+}
+
+pub fn win_drive(letter: &str, label: &str, serial: &str, total: u64, free: u64) -> Volume {
+    Volume {
+        root: format!("{letter}:/"),
+        label: label.to_owned(),
+        file_system: "exFAT".to_owned(),
+        serial: serial.to_owned(),
+        total_bytes: Some(total),
+        free_bytes: Some(free),
+    }
+}
+
+pub fn mac_drive(name: &str, uuid: &str, total: u64, free: u64) -> Volume {
+    Volume {
+        root: format!("/Volumes/{name}"),
+        label: name.to_owned(),
+        file_system: "APFS".to_owned(),
+        serial: uuid.to_owned(),
+        total_bytes: Some(total),
+        free_bytes: Some(free),
+    }
+}
+
+#[derive(Default)]
+pub struct SlimFakeTimer(pub FakeTimer);
+
+impl SlimFakeTimer {
+    pub fn waits(&self) -> Vec<u64> {
+        self.0.waits()
+    }
+}
+
+impl SlimTimer for SlimFakeTimer {
+    fn after(&self, caller: Caller, request: After) -> BoxFuture<'_, Result<(), Failure>> {
+        self.0.after(caller, request)
+    }
+
+    fn cancel(&self, caller: Caller, request: Cancel) -> BoxFuture<'_, Result<bool, Failure>> {
+        self.0.cancel(caller, request)
+    }
+
+    fn wait(&self, caller: Caller, request: Wait) -> BoxFuture<'_, Result<(), Failure>> {
+        self.0.wait(caller, request)
+    }
+}
+
+#[derive(Default)]
+struct ProcState {
+    eject: Option<Output>,
+    runs: Vec<Run>,
+}
+
+#[derive(Default)]
+pub struct ScriptProcess {
+    kept: FakeProcess,
+    state: Mutex<ProcState>,
+}
+
+impl ScriptProcess {
+    fn lock(&self) -> std::sync::MutexGuard<'_, ProcState> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn set_eject(&self, output: Output) {
+        self.lock().eject = Some(output);
+    }
+
+    pub fn runs(&self) -> Vec<Run> {
+        self.lock().runs.clone()
+    }
+
+    pub fn clear_runs(&self) {
+        self.lock().runs.clear();
+    }
+}
+
+impl Process for ScriptProcess {
+    fn run(&self, _caller: Caller, request: Run) -> BoxFuture<'_, Result<Output, Failure>> {
+        let mut state = self.lock();
+        state.runs.push(request.clone());
+        let answer = if request.program == "powershell.exe" {
+            let script = request.args.last().map(String::as_str).unwrap_or("");
+            if script.contains("InvokeVerb('Eject')") {
+                state.eject.clone().unwrap_or(Output {
+                    code: Some(0),
+                    stdout: "OK".to_owned(),
+                    stderr: String::new(),
+                    truncated: false,
+                })
+            } else {
+                return Box::pin(async { Err(Failure::new(Failure::NOT_FOUND, "unknown script")) });
+            }
+        } else if request.program == "diskutil" && request.args.first().is_some_and(|verb| verb == "eject") {
+            state.eject.clone().unwrap_or(Output {
+                code: Some(0),
+                stdout: String::new(),
+                stderr: String::new(),
+                truncated: false,
+            })
+        } else {
+            return Box::pin(async { Err(Failure::new(Failure::NOT_FOUND, "unknown program")) });
+        };
+        Box::pin(async move { Ok(answer) })
+    }
+
+    fn keep(&self, caller: Caller, request: Keep) -> BoxFuture<'_, Result<Kept, Failure>> {
+        self.kept.keep(caller, request)
+    }
+
+    fn kept(&self, caller: Caller, request: ()) -> BoxFuture<'_, Result<Vec<Kept>, Failure>> {
+        self.kept.kept(caller, request)
+    }
+
+    fn let_go(&self, caller: Caller, request: KeptId) -> BoxFuture<'_, Result<bool, Failure>> {
+        self.kept.let_go(caller, request)
+    }
+
+    fn lines(&self, caller: Caller, request: Follow) -> BoxFuture<'_, Result<Vec<Said>, Failure>> {
+        self.kept.lines(caller, request)
+    }
+
+    fn which(&self, _caller: Caller, request: Which) -> BoxFuture<'_, Result<Option<String>, Failure>> {
+        Box::pin(async move { Ok(Some(request.name)) })
+    }
+
+    fn login_env(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<BTreeMap<String, String>, Failure>> {
+        Box::pin(async { Ok(BTreeMap::new()) })
+    }
+
+    fn list(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Vec<ProcEntry>, Failure>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn info(&self, _caller: Caller, _request: Pid) -> BoxFuture<'_, Result<Info, Failure>> {
+        Box::pin(async { Err(Failure::new(Failure::NOT_FOUND, "none")) })
+    }
+
+    fn info_env(&self, _caller: Caller, _request: Named) -> BoxFuture<'_, Result<Info, Failure>> {
+        Box::pin(async { Err(Failure::new(Failure::NOT_FOUND, "none")) })
+    }
+}
+
+#[derive(Default)]
+pub struct MockShelf {
+    added: Mutex<Vec<Vec<String>>>,
+    unavailable: Mutex<bool>,
+}
+
+impl MockShelf {
+    pub fn set_unavailable(&self, off: bool) {
+        *self.unavailable.lock().unwrap_or_else(PoisonError::into_inner) = off;
+    }
+
+    pub fn added(&self) -> Vec<Vec<String>> {
+        self.added.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+}
+
+impl FileShelf for MockShelf {
+    fn list(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Vec<ShelfEntry>, Failure>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn add(&self, _caller: Caller, request: Add) -> BoxFuture<'_, Result<Added, Failure>> {
+        let off = *self.unavailable.lock().unwrap_or_else(PoisonError::into_inner);
+        if off {
+            return Box::pin(async { Err(Failure::new(Failure::NOT_READY, "service off")) });
+        }
+        self.added
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(request.paths.clone());
+        let ids = request.paths.iter().enumerate().map(|(i, _)| format!("s{i}")).collect();
+        Box::pin(async move { Ok(Added { ids, refused: Vec::new() }) })
+    }
+}
+
+pub struct World {
+    pub fs: Arc<MockFs>,
+    pub process: Arc<ScriptProcess>,
+    pub volumes: Arc<FakeVolumes>,
+    pub timer: Arc<FakeTimer>,
+    pub shell: Arc<FakeShellIntegration>,
+    pub island: Arc<FakeIsland>,
+    pub legacy: Arc<FakeLegacy>,
+    pub shelf: Arc<MockShelf>,
+}
+
+impl Default for World {
+    fn default() -> Self {
+        let volumes = FakeVolumes::default();
+        volumes.set(Some(Vec::new()));
+        Self {
+            fs: Arc::new(MockFs::default()),
+            process: Arc::new(ScriptProcess::default()),
+            volumes: Arc::new(volumes),
+            timer: Arc::new(FakeTimer::default()),
+            shell: Arc::new(FakeShellIntegration::default()),
+            island: Arc::new(FakeIsland::default()),
+            legacy: Arc::new(FakeLegacy::default()),
+            shelf: Arc::new(MockShelf::default()),
+        }
+    }
+}
+
+impl World {
+    pub fn plug(&self, drives: &[Volume]) {
+        self.volumes.set(Some(drives.to_vec()));
+    }
+
+    pub fn fake(&self) -> Fake<ExternalStorage> {
+        self.fake_without_volumes().serve::<VolumesV1>(self.volumes.clone())
+    }
+
+    pub fn fake_without_volumes(&self) -> Fake<ExternalStorage> {
+        self.fake_without_answers().serve::<ProcessV1>(self.process.clone())
+    }
+
+    pub fn fake_without_answers(&self) -> Fake<ExternalStorage> {
+        Fake::<ExternalStorage>::new()
+            .manifest(CARGO)
+            .serve::<FsV1>(self.fs.clone())
+            .serve::<TimerV1>(self.timer.clone())
+            .serve::<ShellIntegrationV1>(self.shell.clone())
+            .serve::<IslandV1>(self.island.clone())
+            .serve::<LegacyV1>(self.legacy.clone())
+            .serve::<FileShelfV1>(self.shelf.clone())
+    }
+}
+
+pub fn row_titles(fake: &mut Fake<ExternalStorage>) -> Vec<String> {
+    fake.rows(&page(), LIST_ID, 0, 60)
+        .into_iter()
+        .map(|row| row.title.iter().map(|span| span.text.as_str()).collect())
+        .collect()
+}
+
+pub fn says(fake: &mut Fake<ExternalStorage>, needle: &str) {
+    let texts = fake.texts(&page());
+    assert!(
+        texts.iter().any(|line| line.contains(needle)),
+        "expected {needle:?} in {texts:?}"
+    );
+}

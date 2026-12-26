@@ -1,0 +1,579 @@
+mod heard;
+mod pace;
+mod phase;
+mod pump;
+
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
+    path::PathBuf,
+    sync::{Arc, Mutex, atomic::AtomicBool},
+};
+
+use fuyu_api::{Failure, Frame, Outbound, Parts, Surface, UserAct};
+use serde_json::{Value, value::RawValue};
+use tokio::{
+    sync::{mpsc, oneshot},
+    task::AbortHandle,
+    time::{Duration, Instant},
+};
+
+use crate::{
+    cause::{Cause, Causes},
+    hub::Key,
+    lock,
+    news::News,
+    package::Package,
+    roster::Why,
+    runner::{Ending, Hears, Refusal, Running},
+    shared::{Shared, UnitHandle},
+    trail::{Did, Trail},
+};
+use pace::Pace;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Status {
+    Off { why: Option<Why> },
+    NotNeeded,
+    Idle,
+    Starting,
+    Running,
+    Waiting { why: String },
+    Updating,
+    Broken { why: String },
+}
+
+pub(crate) struct Incoming {
+    pub ticket: u64,
+    pub service: String,
+    pub method: String,
+    pub body: Vec<u8>,
+    pub cause: Cause,
+    pub parts: Parts,
+    pub reply: oneshot::Sender<Result<Vec<u8>, Failure>>,
+    pub since: Instant,
+}
+
+pub(crate) enum Question {
+    Render {
+        surface: Surface,
+        frame: Frame,
+    },
+    Rows {
+        surface: Surface,
+        list: String,
+        from: u32,
+        to: u32,
+    },
+    Command {
+        command: String,
+        input: Option<Value>,
+    },
+}
+
+pub(crate) struct Ask {
+    pub question: Question,
+    pub reply: oneshot::Sender<Result<Vec<u8>, Failure>>,
+    pub since: Instant,
+}
+
+pub(crate) type State = Option<Box<RawValue>>;
+type Told<T> = oneshot::Sender<T>;
+
+pub(crate) enum Msg {
+    Call(Incoming),
+    CancelCall(u64),
+    Ask(Ask),
+    Act {
+        surface: Surface,
+        act: UserAct,
+        seal: String,
+    },
+    Visible {
+        surface: Surface,
+        visible: bool,
+    },
+    Closed {
+        surface: Surface,
+        why: fuyu_api::Closed,
+    },
+    Settings(BTreeMap<String, Value>),
+    Language,
+    Nudge,
+    Reply {
+        run: u64,
+        id: u64,
+        result: Result<Vec<u8>, Failure>,
+    },
+    ReplyPart {
+        run: u64,
+        id: u64,
+        body: Vec<u8>,
+    },
+    WatchFailed(u64, Failure),
+    Room {
+        run: u64,
+    },
+    Launched {
+        run: u64,
+        result: Result<Arc<dyn Running>, Refusal>,
+    },
+    Answer {
+        run: u64,
+        bytes: Vec<u8>,
+        last: bool,
+    },
+    Log(String),
+    Ended {
+        run: u64,
+        ending: Ending,
+    },
+    On {
+        package: Arc<Package>,
+        start: bool,
+    },
+    Off {
+        why: Option<Why>,
+        done: Told<()>,
+    },
+    Rest {
+        patience: Option<Duration>,
+        done: Told<State>,
+    },
+    Close {
+        done: Told<State>,
+    },
+    Try {
+        package: Arc<Package>,
+        state: State,
+        forgets: bool,
+        done: Told<Result<(), String>>,
+    },
+    Accept {
+        done: Told<bool>,
+    },
+    Back {
+        package: Arc<Package>,
+        state: State,
+        done: Told<()>,
+    },
+    Saved(bool),
+    Quit,
+}
+
+enum Queued {
+    Call(Incoming),
+    Ask(Ask),
+    User(Surface, UserAct, String),
+    Raw(String),
+}
+
+enum Waiting {
+    Start,
+    Stop,
+    FirstLook,
+    Call {
+        ticket: u64,
+        reply: Told<Result<Vec<u8>, Failure>>,
+        parts: Parts,
+    },
+    Ask(Told<Result<Vec<u8>, Failure>>),
+}
+
+enum After {
+    Idle,
+    Afresh,
+    Off { why: Option<Why>, done: Told<()> },
+    Rest { done: Told<State> },
+}
+
+enum Phase {
+    Off,
+    Idle,
+    Pausing { until: Option<Instant> },
+    Launching,
+    Starting { by: Instant },
+    Running,
+    Stopping { by: Instant, then: After },
+    Resting,
+}
+
+struct Turn {
+    events: Vec<(Key, u64)>,
+}
+
+pub(crate) struct Unit {
+    id: Arc<str>,
+    shared: Arc<Shared>,
+    tx: mpsc::UnboundedSender<Msg>,
+    status: Arc<Mutex<Status>>,
+    package: Option<Arc<Package>>,
+    phase: Phase,
+    run: u64,
+    next: u64,
+    copy: Option<Arc<dyn Running>>,
+    queue: VecDeque<Queued>,
+    waiting: HashMap<u64, Waiting>,
+    outgoing: HashMap<u64, AbortHandle>,
+    watches: HashMap<u64, Key>,
+    causes: Causes,
+    turn: Option<Turn>,
+    news: bool,
+    visible: BTreeSet<Surface>,
+    settings: BTreeMap<String, Value>,
+    state: State,
+    memory: State,
+    memory_before: Option<State>,
+    unsaved: Unsaved,
+    faults: VecDeque<Instant>,
+    tape: Option<PathBuf>,
+    failed_launches: usize,
+    busy_at: Instant,
+    unopened: bool,
+    pace: Pace,
+    slowed: Arc<AtomicBool>,
+    rest: Option<(Option<Instant>, Told<State>)>,
+    closing: bool,
+    trial: Option<Told<Result<(), String>>>,
+    look_by: Option<Instant>,
+    held: Option<Vec<Outbound>>,
+    crashed: bool,
+    user_at: Option<Instant>,
+    asked_at: HashMap<String, Instant>,
+    afresh: Afresh,
+    language: String,
+    reword: Option<Instant>,
+}
+
+#[derive(Default)]
+struct Unsaved {
+    too_large: bool,
+    on_disk: bool,
+    told: bool,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Afresh {
+    Unasked,
+    Wanted,
+    Done,
+}
+
+const FRESH: Duration = Duration::from_secs(1);
+
+fn is_fresh(at: Instant) -> bool {
+    at.elapsed() <= FRESH
+}
+
+struct Ears {
+    plugin: Arc<str>,
+    trail: Trail,
+    tx: mpsc::UnboundedSender<Msg>,
+    run: u64,
+}
+
+impl Hears for Ears {
+    fn answer(&self, bytes: Vec<u8>, last: bool) {
+        let _ = self.tx.send(Msg::Answer {
+            run: self.run,
+            bytes,
+            last,
+        });
+    }
+
+    fn log(&self, line: String) {
+        let _ = self.tx.send(Msg::Log(line));
+    }
+
+    fn opened(&self, path: String) {
+        let (did, path) = Did::outside(&path);
+        self.trail.note(&self.plugin, did, path);
+    }
+
+    fn ended(&self, ending: Ending) {
+        let _ = self.tx.send(Msg::Ended {
+            run: self.run,
+            ending,
+        });
+    }
+}
+
+fn not_ready(id: &str, why: &str) -> Failure {
+    Failure::new(Failure::NOT_READY, format!("{id} {why}"))
+}
+
+impl Unit {
+    pub fn spawn(id: Arc<str>, shared: &Arc<Shared>) -> UnitHandle {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let status = Arc::new(Mutex::new(Status::Off { why: None }));
+        let slowed = Arc::new(AtomicBool::new(false));
+        let unit = UnitSeed {
+            id,
+            shared: Arc::clone(shared),
+            tx: tx.clone(),
+            status: Arc::clone(&status),
+            slowed: Arc::clone(&slowed),
+        };
+        tokio::spawn(unit.live(rx));
+        UnitHandle {
+            tx,
+            status,
+            slowed,
+            gate: Arc::default(),
+        }
+    }
+
+    fn new(seed: &UnitSeed) -> Self {
+        Self {
+            id: Arc::clone(&seed.id),
+            shared: Arc::clone(&seed.shared),
+            tx: seed.tx.clone(),
+            status: Arc::clone(&seed.status),
+            package: None,
+            phase: Phase::Off,
+            run: 0,
+            next: 0,
+            copy: None,
+            queue: VecDeque::new(),
+            waiting: HashMap::new(),
+            outgoing: HashMap::new(),
+            watches: HashMap::new(),
+            causes: Causes::default(),
+            turn: None,
+            news: false,
+            visible: BTreeSet::new(),
+            settings: BTreeMap::new(),
+            state: None,
+            memory: None,
+            memory_before: None,
+            unsaved: Unsaved::default(),
+            faults: VecDeque::new(),
+            tape: None,
+            failed_launches: 0,
+            busy_at: Instant::now(),
+            unopened: true,
+            pace: Pace::new(Instant::now()),
+            slowed: Arc::clone(&seed.slowed),
+            rest: None,
+            closing: false,
+            trial: None,
+            look_by: None,
+            held: None,
+            crashed: false,
+            user_at: None,
+            asked_at: HashMap::new(),
+            afresh: Afresh::Unasked,
+            language: String::new(),
+            reword: None,
+        }
+    }
+
+    fn show(&self, status: Status) {
+        let changed = {
+            let mut now = lock(&self.status);
+            let changed = *now != status;
+            now.clone_from(&status);
+            changed
+        };
+        if changed {
+            self.shared.tell(News::Status {
+                plugin: Arc::clone(&self.id),
+                status,
+            });
+        }
+    }
+
+    fn log(&self, line: impl Into<String>) {
+        self.shared.tell(News::Log {
+            plugin: Arc::clone(&self.id),
+            line: line.into(),
+        });
+    }
+
+    fn number(&mut self) -> u64 {
+        self.next += 1;
+        self.next
+    }
+
+    fn hear(&mut self, msg: Msg) {
+        match msg {
+            Msg::Call(incoming) => self.called(incoming),
+            Msg::CancelCall(ticket) => self.call_cancelled(ticket),
+            Msg::Ask(ask) => {
+                if matches!(ask.question, Question::Command { .. }) {
+                    self.user_at = Some(Instant::now());
+                    self.unopened = false;
+                }
+                self.asked(ask);
+            }
+            Msg::Act { surface, act, seal } => {
+                self.user_at = Some(Instant::now());
+                self.unopened = false;
+                self.user(surface, act, seal);
+            }
+            Msg::Closed { surface, why } => {
+                let message = fuyu_api::Inbound::Closed { surface, why };
+                match self.phase {
+                    Phase::Off => {}
+                    Phase::Idle if why != fuyu_api::Closed::Dismissed => {}
+                    Phase::Idle => {
+                        self.say(&message);
+                        self.launch();
+                    }
+                    _ => self.say(&message),
+                }
+            }
+            Msg::Visible { surface, visible } => {
+                self.unopened &= !visible;
+                let changed = if visible {
+                    self.visible.insert(surface.clone())
+                } else {
+                    self.visible.remove(&surface)
+                };
+                if changed && (visible || self.copy.is_some()) {
+                    self.look(surface, visible);
+                }
+            }
+            Msg::Settings(settings) => {
+                self.settings.clone_from(&settings);
+                if self.copy.is_some() {
+                    self.say(&fuyu_api::Inbound::Settings { values: settings });
+                }
+            }
+            Msg::Language => self.reword(),
+            Msg::Nudge => {
+                self.news = true;
+                if matches!(self.phase, Phase::Idle) && self.has_news() {
+                    self.launch();
+                }
+            }
+            Msg::Reply { run, id, result } if run == self.run => self.replied(id, result),
+            Msg::ReplyPart { run, id, body }
+                if run == self.run && self.outgoing.contains_key(&id) =>
+            {
+                self.part(id, body)
+            }
+            Msg::WatchFailed(watch, failure) => {
+                if self.watches.remove(&watch).is_some() {
+                    self.say(&fuyu_api::Inbound::Failed { id: watch, failure });
+                }
+            }
+            Msg::Room { run } => self.room(run),
+            Msg::Launched { run, result } => self.launched(run, result),
+            Msg::Answer { run, bytes, last } if run == self.run => self.heard(&bytes, last),
+            Msg::Log(line) => self.log(line),
+            Msg::Ended { run, ending } if run == self.run => self.fell(ending),
+            Msg::Reply { .. } | Msg::ReplyPart { .. } | Msg::Answer { .. } | Msg::Ended { .. } => {}
+            Msg::On { package, start } => self.turn_on(package, start),
+            Msg::Off { why, done } => self.turn_off(why, done),
+            Msg::Rest { patience, done } => self.rest(patience, done),
+            Msg::Close { done } => {
+                self.closing = true;
+                self.rest(Some(Duration::ZERO), done);
+            }
+            Msg::Try {
+                package,
+                state,
+                forgets,
+                done,
+            } => self.try_out(package, state, forgets, done),
+            Msg::Accept { done } => self.accept(done),
+            Msg::Back {
+                package,
+                state,
+                done,
+            } => self.go_back(package, state, done),
+            Msg::Saved(saved) => {
+                self.unsaved.on_disk = !saved;
+                self.tell_saved();
+            }
+            Msg::Quit => {}
+        }
+    }
+
+    fn look(&mut self, surface: Surface, visible: bool) {
+        match self.phase {
+            Phase::Running | Phase::Stopping { .. } => {
+                self.say(&fuyu_api::Inbound::Visible { surface, visible })
+            }
+            Phase::Idle => self.launch(),
+            _ => {}
+        }
+    }
+
+    fn next_deadline(&self) -> Option<Instant> {
+        let limits = &self.shared.limits;
+        let phase = match &self.phase {
+            Phase::Pausing { until } => *until,
+            Phase::Starting { by } | Phase::Stopping { by, .. } => Some(*by),
+            Phase::Running if self.open() && self.calm() && self.visible.is_empty() => {
+                Some(self.rests_at())
+            }
+            _ => None,
+        };
+        let cuts = matches!(
+            self.phase,
+            Phase::Running | Phase::Starting { .. } | Phase::Launching
+        );
+        let rest = self.rest.as_ref().and_then(|(by, _)| *by).filter(|_| cuts);
+        let reword = self.reword.filter(|_| self.open());
+        let queued = if self.open() {
+            None
+        } else {
+            self.queue
+                .iter()
+                .filter_map(Queued::since)
+                .min()
+                .map(|since| since + limits.wait_for_start)
+        };
+        [
+            phase,
+            rest,
+            reword,
+            queued,
+            self.look_by,
+            self.held_back(),
+            self.pace.until(),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
+    }
+}
+
+impl Queued {
+    fn since(&self) -> Option<Instant> {
+        match self {
+            Self::Call(incoming) => Some(incoming.since),
+            Self::Ask(ask) => Some(ask.since),
+            Self::User(..) | Self::Raw(_) => None,
+        }
+    }
+}
+
+struct UnitSeed {
+    id: Arc<str>,
+    shared: Arc<Shared>,
+    tx: mpsc::UnboundedSender<Msg>,
+    status: Arc<Mutex<Status>>,
+    slowed: Arc<AtomicBool>,
+}
+
+impl UnitSeed {
+    async fn live(self, mut rx: mpsc::UnboundedReceiver<Msg>) {
+        let mut unit = Unit::new(&self);
+        loop {
+            let deadline = unit.next_deadline();
+            let msg = match deadline {
+                Some(deadline) => tokio::time::timeout_at(deadline, rx.recv()).await.ok(),
+                None => Some(rx.recv().await),
+            };
+            match msg {
+                Some(Some(Msg::Quit)) | Some(None) => return unit.quit(),
+                Some(Some(msg)) => unit.hear(msg),
+                None => {}
+            }
+            unit.tick();
+            unit.pump();
+        }
+    }
+}

@@ -1,0 +1,82 @@
+use fuyu_contracts_agents::transcript::{Entry, Missing, Page, Who};
+use fuyu_system_data::fs::{Fs, Read};
+
+use crate::{mask::mask, record::Format, record::Limits, record::Reader, scan};
+
+/// The bytes of a record read at a time.
+pub const CHUNK: u64 = 256 * 1024;
+const MOST_CHUNK: u64 = 4 * 1024 * 1024;
+const MOST_TEXT: usize = 96 * 1024;
+const MOST_ENTRIES: usize = 40;
+const MOST_READS: usize = 8;
+
+struct Said {
+    entries: Vec<Entry>,
+    before: u64,
+}
+
+fn said(format: Format, chunk: &[u8], start: u64) -> Option<Said> {
+    let skipped = match start {
+        0 => 0,
+        _ => chunk.iter().position(|byte| *byte == b'\n').filter(|at| at + 1 < chunk.len())? + 1,
+    };
+    let limits = Limits { max_text_bytes: MOST_TEXT, ..Limits::default() };
+    let mut reader = Reader::with_limits(format, limits);
+    let mut found: Vec<Entry> = Vec::new();
+    let mut at = start + skipped as u64;
+    for line in chunk[skipped..].split_inclusive(|byte| *byte == b'\n') {
+        if let Ok(text) = std::str::from_utf8(line) {
+            reader.feed_line(text.trim_end_matches(['\r', '\n']));
+        }
+        for turn in reader.take_turns() {
+            let at_ms = turn.started_ms.unwrap_or_default();
+            for (who, body) in [(Who::User, turn.prompt), (Who::Agent, turn.reply)] {
+                if body.text.is_empty() {
+                    continue;
+                }
+                let entry = Entry { pos: at + 1, who, text: mask(&body.text), at_ms, cut: body.truncated };
+                if found.last().is_none_or(|last| (last.who, &last.text) != (entry.who, &entry.text)) {
+                    found.push(entry);
+                }
+            }
+        }
+        at += line.len() as u64;
+    }
+    let dropped = found.len().saturating_sub(MOST_ENTRIES);
+    let before = match dropped {
+        0 if start == 0 => 0,
+        0 => start + skipped as u64,
+        _ => found[dropped].pos - 1,
+    };
+    found.drain(..dropped);
+    Some(Said { entries: found, before })
+}
+
+/// The page of the record at `path` that ends before the byte `before`, or the newest one when
+/// that is 0. The file is read in pieces from there backwards, never as a whole.
+pub async fn page(fs: &dyn Fs, path: &str, format: Format, before: u64) -> Page {
+    let gone = Page { missing: Some(Missing::Gone), ..Page::default() };
+    let Some((size, _)) = scan::look(fs, &[path.to_owned()]).await.pop().flatten() else { return gone };
+    let mut end = if before == 0 { size } else { before.min(size) };
+    let mut long = CHUNK;
+    for _ in 0..MOST_READS {
+        let start = end.saturating_sub(long);
+        let read = Read { path: path.to_owned(), offset: start, length: Some(end - start), ..Read::default() };
+        let Some(chunk) = scan::bytes(fs, read).await else { return gone };
+        match said(format, &chunk, start) {
+            Some(found) if !found.entries.is_empty() || found.before == 0 => {
+                return Page { entries: found.entries, before: found.before, missing: None };
+            }
+            Some(found) => (end, long) = (found.before, CHUNK),
+            None if long < MOST_CHUNK => long *= 2,
+            None => end = start,
+        }
+        if end == 0 {
+            break;
+        }
+    }
+    Page { before: end, ..Page::default() }
+}
+
+#[cfg(test)]
+mod tests;

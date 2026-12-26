@@ -48,6 +48,10 @@ export function commitPlatform(subject) {
   return PLATFORM_SCOPES[scope] ?? null;
 }
 
+const NEW_APP_SUBJECT = /^[a-z]+\((next|rewrite|rust-rewrite)(\/[^)]*)?\)!?:/;
+
+export const isNewAppCommit = ({ subject }) => NEW_APP_SUBJECT.test(subject);
+
 const NOTE_LINE = /^Release note( \(en\))?:\s*(.+)$/;
 const CHECK_LINE = /^Manual check:\s*(.+)$/;
 

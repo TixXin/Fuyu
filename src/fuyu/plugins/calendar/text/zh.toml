@@ -1,0 +1,172 @@
+[todo]
+calendar = "待办"
+add = "添加 {month}月{day}日 的待办"
+
+[meeting]
+plain = "会议"
+started = "已开始"
+left = "还剩"
+in = "{n} 分钟后"
+join = "立即加入"
+join_short = "加入"
+join_named = "加入会议：{title}"
+
+[eve]
+work = "明天调休，要上班"
+off = "明天起放假"
+named = "明天起{name}放假"
+days = "共 {n} 天"
+date = "{month}月{day}日 {week}"
+
+[week]
+0 = "周一"
+1 = "周二"
+2 = "周三"
+3 = "周四"
+4 = "周五"
+5 = "周六"
+6 = "周日"
+
+[health]
+title = "{name} 同步持续异常"
+body = "{why}（已连续失败 {n} 次），可以重试或检查配置。"
+retry = "重试"
+
+[status]
+syncing = "正在同步"
+waiting = "还没有同步"
+updated = "更新于 {at}"
+problems = "{n} 个来源有问题"
+refresh = "刷新"
+manage = "管理日历"
+retry = "重试"
+synced = "上次同步 {at}"
+failed_since = "{why}（还在显示 {at} 读到的日程）"
+of = "{name}：{why}"
+
+[range]
+name = "显示几天"
+twoDays = "两天"
+sevenDays = "七天"
+week = "周"
+
+[month]
+name = "月历"
+today = "回到今天"
+
+[day]
+name = "{month}月{day}日 {week}"
+today = "今天 · {date}"
+tomorrow = "明天 · {date}"
+makeup = "调休上班"
+break = "假期"
+until = "距{name}还有 {n} 天，放 {length} 天"
+more = "还有 {n} 项"
+more_all_day = "另外 {n} 个全天"
+reading = "正在同步"
+nothing = "没有安排"
+unread = "日程还没读到"
+
+[event]
+untitled = "（无标题）"
+past = "已结束"
+all_day = "全天"
+todo = "待办"
+
+[empty]
+title = "还没有日历"
+hint = "订阅节假日，或者加上工作用的日历。"
+holidays = "订阅{region}节假日"
+add = "添加工作日历"
+
+[source]
+remove = "删除"
+remove_named = "删除日历：{name}"
+sure = "确认删除"
+back = "返回日程"
+calendars = "显示哪些日历"
+show_named = "显示 {name}"
+count_named = "{name} 计入倒计时和提醒"
+from_plugin = "由插件 {plugin} 提供"
+
+[form]
+add = "添加日历"
+holidays = "节假日订阅"
+service = "哪一家"
+account = "登录"
+name = "名字（可不填）"
+link = "订阅链接"
+url = "服务器地址"
+username = "账号"
+password = "专用密码"
+enter = "填好按回车"
+region = "地区"
+submit = "测试并添加"
+
+[preset]
+feishu = "飞书"
+dingtalk = "钉钉"
+wecom = "企业微信"
+icloud = "iCloud"
+google = "Google 日历"
+outlook = "Outlook"
+microsoft = "Microsoft 365"
+other = "其他"
+
+[hint]
+feishu = "飞书「日历 > 设置 > 第三方日历管理」里生成 CalDAV 账号和专用密码。"
+dingtalk = "钉钉「日历 > 设置 > CalDAV 同步」里拿账号和专用密码。"
+wecom = "企业微信的日历设置里开启同步，把它给的服务器地址、账号和密码填进来。"
+icloud = "账号是 Apple ID，密码要用 appleid.apple.com 里生成的 App 专用密码。"
+google = "Google 日历「设置 > 集成日历」里复制「iCal 格式的私密地址」。链接就是钥匙，别发给别人。"
+outlook = "Outlook 网页版「设置 > 日历 > 共享日历」里发布日历，复制 ICS 链接。"
+microsoft = "新版还不能在这里登录 Microsoft 账号。可以先用 Outlook 的 ICS 订阅链接。"
+other = "可以填 ICS 订阅链接，也可以填 CalDAV 服务器地址和账号。只支持 https。"
+
+[region]
+cn = "中国大陆"
+hk = "中国香港"
+tw = "中国台湾"
+mo = "中国澳门"
+us = "美国"
+gb = "英国"
+jp = "日本"
+kr = "韩国"
+sg = "新加坡"
+ca = "加拿大"
+au = "澳大利亚"
+de = "德国"
+fr = "法国"
+
+[problem]
+failed = "没有读到：{detail}"
+address = "服务器给的地址不在同一个站点，没有继续访问。"
+corrupt = "日历内容不完整，读不了。"
+graphAuthFailed = "Microsoft 登录失败。{detail}"
+graphConsentRequired = "这个账号没有允许读取日历，可能要管理员同意。"
+graphNotConfigured = "这个版本没有带 Microsoft 登录用的应用编号。"
+graphReauth = "Microsoft 登录过期了，要删掉后重新登录。"
+oldUnread = "旧版的日历没读进来，旧文件没有动"
+graphSignInOnly = "新版还不能登录 Microsoft 账号。"
+https = "服务器地址只支持 https。"
+kind = "认不出这种来源。"
+link = "这不是一个能用的链接。"
+linkExpired = "订阅链接失效了，去原处重新复制一个。"
+linkScheme = "订阅链接要以 https:// 或 webcal:// 开头。"
+login = "账号或专用密码不对。"
+needAccount = "先填账号。"
+needLink = "先填链接或服务器地址。"
+needPassword = "先填专用密码。"
+network = "连不上服务器。{detail}"
+noCalendars = "登录成功了，但没有找到日历。"
+notCalendar = "这个地址不是日历服务器。"
+notIcs = "链接给的不是日历文件。"
+plugin = "{detail}"
+rateLimited = "对方限流了，过一会儿再试。"
+read = "读取中断了。{detail}"
+secretMissing = "找不到保存的密码或链接，删掉后重新添加。"
+secretUnreadable = "读不出系统钥匙串里的密码或链接，解锁后点刷新。"
+status = "服务器返回 {detail}。"
+syncing = "正在同步"
+tooLarge = "日历太大了，没有读。"
+tooMany = "最多 8 个来源。"

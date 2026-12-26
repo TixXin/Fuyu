@@ -1,0 +1,88 @@
+use app_shell_core::{
+    bar::gestures::{BarGestures, Gesture},
+    open::collapse::Trigger,
+    settings::IslandSettings,
+};
+use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, TestAppContext};
+
+use super::{BAR, Bench, bench_with};
+use crate::Face;
+
+fn bound(gestures: BarGestures) -> IslandSettings {
+    IslandSettings {
+        trigger: Trigger::Click,
+        gestures,
+        ..IslandSettings::default()
+    }
+}
+
+fn click(bench: &mut Bench<'_>, button: MouseButton, click_count: usize) {
+    bench.cx.simulate_event(MouseDownEvent {
+        position: BAR,
+        modifiers: Modifiers::default(),
+        button,
+        click_count,
+        first_mouse: false,
+    });
+    bench.cx.simulate_event(MouseUpEvent {
+        position: BAR,
+        modifiers: Modifiers::default(),
+        button,
+        click_count,
+    });
+    bench.redraw();
+}
+
+#[gpui::test]
+fn a_double_click_does_what_was_chosen_and_does_not_open_the_island(cx: &mut TestAppContext) {
+    let mut bench = bench_with(
+        cx,
+        bound(BarGestures {
+            double_click: Gesture::PlayPause,
+            ..BarGestures::default()
+        }),
+    );
+    click(&mut bench, MouseButton::Left, 1);
+    bench.wait(100);
+    click(&mut bench, MouseButton::Left, 2);
+    bench.wait(1_000);
+    assert_eq!(bench.host.gestures.take(), [Gesture::PlayPause]);
+    assert_eq!(bench.face(), Face::Bar);
+    click(&mut bench, MouseButton::Left, 1);
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Panel);
+    assert!(bench.host.gestures.take().is_empty());
+}
+
+#[gpui::test]
+fn without_a_double_click_a_click_opens_at_once(cx: &mut TestAppContext) {
+    let mut bench = bench_with(cx, bound(BarGestures::default()));
+    click(&mut bench, MouseButton::Left, 1);
+    assert_eq!(bench.face(), Face::Panel);
+}
+
+#[gpui::test]
+fn the_middle_button_and_the_wheel_work_on_the_bar_only(cx: &mut TestAppContext) {
+    let mut bench = bench_with(
+        cx,
+        bound(BarGestures {
+            middle_click: Gesture::Toggle,
+            wheel_up: Gesture::VolumeUp,
+            wheel_down: Gesture::VolumeDown,
+            ..BarGestures::default()
+        }),
+    );
+    bench.wheel(BAR, 40.0);
+    bench.wheel(BAR, 40.0);
+    bench.wait(300);
+    bench.wheel(BAR, -40.0);
+    let heard = bench.host.gestures.take();
+    assert_eq!(heard, [Gesture::VolumeUp, Gesture::VolumeDown]);
+    click(&mut bench, MouseButton::Right, 1);
+    assert_eq!(bench.face(), Face::Bar);
+    click(&mut bench, MouseButton::Middle, 1);
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Panel);
+    bench.wheel(BAR, 40.0);
+    assert!(bench.host.gestures.take().is_empty());
+}

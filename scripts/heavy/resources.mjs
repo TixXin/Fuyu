@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { browserCost, changedPagesJobs, isRegression, wantedBrowsers } from "./browsers.mjs";
-import { alive, isCargoBuild, readSlots } from "./queue.mjs";
+import { alive, isCargoBuild, isPluginBuild, readSlots } from "./queue.mjs";
 
 export const DEFAULT_LIGHT_WORKTREES = 4;
 export const DEFAULT_MAX_LOCAL_LOAD = 5;
@@ -29,6 +29,7 @@ function countTestFiles(words) {
 }
 
 function isSmallCargoJob(words) {
+  if (isPluginBuild(words)) return true;
   const at = words.findIndex((word) => /(^|[\\/])cargo(\.exe)?$/i.test(word));
   const own = words.slice(at + 1, words.includes("--") ? words.indexOf("--", at) : undefined);
   if (own.includes("--workspace") || own.includes("--all")) return false;
@@ -60,7 +61,7 @@ export function classifyJob(command) {
   if (plan) {
     const pages = Array.isArray(plan.pages) ? plan.pages.length : 0;
     const browsers = pages > 0 ? browserCost(changedPagesJobs(pages)) : { cpu: 0, ramGB: 0 };
-    if (plan.rust !== null && plan.rust !== undefined) {
+    if ((plan.rust !== null && plan.rust !== undefined) || plan.next?.length) {
       return { tier: "rust-dev", pool: "rust", cpu: Math.max(6, browsers.cpu), ramGB: Math.max(4, browsers.ramGB), localEligible: false };
     }
     if (pages > 0) {

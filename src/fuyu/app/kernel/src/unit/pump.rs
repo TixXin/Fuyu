@@ -1,0 +1,399 @@
+use std::sync::{Arc, atomic::Ordering};
+
+use fuyu_api::{Failure, Inbound, Surface, UserAct};
+use serde_json::value::RawValue;
+use tokio::time::Instant;
+
+use super::{Ask, Incoming, Phase, Question, Queued, Turn, Unit, Waiting, is_fresh, not_ready};
+use crate::{cause::Cause, lock, news::News, runner::BATCH_LIMIT};
+
+const MESSAGES: usize = 256;
+const BATCH: usize = 1 << 20;
+const LARGEST: usize = BATCH_LIMIT - 16;
+const BODY: usize = LARGEST - 4096;
+
+fn too_large(what: &str, size: usize) -> Failure {
+    Failure::new(
+        "too-large",
+        format!("{what} is {size} bytes, and one message can hold {BODY}"),
+    )
+}
+
+fn json(body: Vec<u8>) -> Result<Box<RawValue>, Failure> {
+    let bad = |error: String| Failure::new(Failure::BAD_PARAMS, error);
+    let text = String::from_utf8(body).map_err(|error| bad(error.to_string()))?;
+    RawValue::from_string(text).map_err(|error| bad(error.to_string()))
+}
+
+impl Unit {
+    pub(super) fn open(&self) -> bool {
+        matches!(self.phase, Phase::Running) && self.held.is_none()
+    }
+
+    pub(super) fn calm(&self) -> bool {
+        self.turn.is_none()
+            && self.waiting.is_empty()
+            && self.outgoing.is_empty()
+            && self.queue.is_empty()
+    }
+
+    pub(super) fn rests_at(&self) -> Instant {
+        let limits = &self.shared.limits;
+        let quiet = if self.unopened {
+            limits.unopened.min(limits.idle)
+        } else {
+            limits.idle
+        };
+        self.busy_at + quiet
+    }
+
+    pub(super) fn has_news(&self) -> bool {
+        self.shared
+            .hub
+            .waiting(&self.id, &|service| self.shared.publisher(service))
+    }
+
+    fn text(&self, message: &Inbound) -> Option<String> {
+        serde_json::to_string(message)
+            .inspect_err(|error| self.log(format!("a message could not be written: {error}")))
+            .ok()
+    }
+
+    pub(super) fn say(&mut self, message: &Inbound) {
+        if let Some(text) = self.text(message) {
+            self.queue.push_back(Queued::Raw(text));
+        }
+    }
+
+    pub(super) fn say_first(&mut self, message: &Inbound) {
+        if let Some(text) = self.text(message) {
+            self.queue.push_front(Queued::Raw(text));
+        }
+    }
+
+    pub(super) fn user(&mut self, surface: Surface, act: UserAct, seal: String) {
+        if !matches!(self.phase, Phase::Off) && self.queue.len() < self.shared.limits.queued {
+            self.queue.push_back(Queued::User(surface, act, seal));
+        }
+    }
+
+    fn refusal(&self) -> Option<Failure> {
+        if matches!(self.phase, Phase::Off) {
+            Some(not_ready(&self.id, "is off"))
+        } else if self.queue.len() >= self.shared.limits.queued {
+            Some(Failure::new(
+                "busy",
+                format!("{} has too much waiting", self.id),
+            ))
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn called(&mut self, incoming: Incoming) {
+        match self.refusal() {
+            Some(failure) => drop(incoming.reply.send(Err(failure))),
+            None => self.queue.push_back(Queued::Call(incoming)),
+        }
+    }
+
+    pub(super) fn call_cancelled(&mut self, ticket: u64) {
+        self.queue.retain(
+            |queued| !matches!(queued, Queued::Call(incoming) if incoming.ticket == ticket),
+        );
+        let sent = self.waiting.iter().find_map(|(id, waiting)| match waiting {
+            Waiting::Call { ticket: known, .. } if *known == ticket => Some(*id),
+            _ => None,
+        });
+        if let Some(id) = sent {
+            self.waiting.remove(&id);
+            self.say(&Inbound::Cancel { id });
+        }
+    }
+
+    pub(super) fn asked(&mut self, ask: Ask) {
+        match self.refusal() {
+            Some(failure) => drop(ask.reply.send(Err(failure))),
+            None => self.queue.push_back(Queued::Ask(ask)),
+        }
+    }
+
+    pub(super) fn replied(&mut self, id: u64, result: Result<Vec<u8>, Failure>) {
+        if self.outgoing.remove(&id).is_none() {
+            return;
+        }
+        let result = result.and_then(|body| {
+            if body.len() > BODY {
+                Err(too_large("the answer", body.len()))
+            } else {
+                json(body)
+            }
+        });
+        let message = match result {
+            Ok(body) => Inbound::Done { id, body },
+            Err(failure) => Inbound::Failed { id, failure },
+        };
+        self.say(&message);
+    }
+
+    pub(super) fn part(&mut self, id: u64, body: Vec<u8>) {
+        let full = self.queue.len() >= self.shared.limits.queued;
+        let body = if full {
+            Err(Failure::new(
+                "busy",
+                "the parts come faster than they are read",
+            ))
+        } else {
+            json(body)
+        };
+        match body {
+            Ok(body) if body.get().len() <= BODY => self.say(&Inbound::Part { id, body }),
+            Ok(body) => self.cut(id, too_large("one part", body.get().len())),
+            Err(failure) => self.cut(id, failure),
+        }
+    }
+
+    fn cut(&mut self, id: u64, failure: Failure) {
+        if let Some(call) = self.outgoing.remove(&id) {
+            call.abort();
+        }
+        self.say(&Inbound::Failed { id, failure });
+    }
+
+    fn for_the_user(&self) -> bool {
+        self.queue
+            .iter()
+            .any(|queued| matches!(queued, Queued::User(..) | Queued::Ask(_)))
+    }
+
+    pub(super) fn held_back(&self) -> Option<Instant> {
+        let until = self.pace.not_before(self.shared.limits.slow_gap)?;
+        let waits = self.open()
+            && self.turn.is_none()
+            && (self.news || !self.queue.is_empty())
+            && !self.for_the_user()
+            && !self.called_by_others();
+        waits.then_some(until)
+    }
+
+    fn called_by_others(&self) -> bool {
+        let book = lock(&self.shared.book);
+        let slowed = |plugin: &str| {
+            let unit = book.units.get(plugin);
+            unit.is_some_and(|unit| unit.slowed.load(Ordering::Relaxed))
+        };
+        self.queue.iter().any(|queued| {
+            let Queued::Call(incoming) = queued else {
+                return false;
+            };
+            let caller = incoming.cause.path.last();
+            incoming.cause.is_by_user()
+                || caller.is_none_or(|caller| *caller != self.id && !slowed(caller))
+        })
+    }
+
+    pub(super) fn speed_up(&mut self, now: Instant) {
+        if self.pace.over(now) {
+            self.slowed.store(false, Ordering::Relaxed);
+            self.shared.tell(News::Plugins);
+        }
+    }
+
+    fn count_wake(&mut self) {
+        let now = Instant::now();
+        self.speed_up(now);
+        let begins = self.pace.woken(now, &self.shared.limits);
+        if begins {
+            self.log(format!(
+                "it was woken {} times a second or more for {} s, so it is slowed down",
+                self.shared.limits.often,
+                self.shared.limits.often_for.as_secs()
+            ));
+            self.slowed.store(true, Ordering::Relaxed);
+            self.shared.tell(News::Plugins);
+        }
+    }
+
+    pub(super) fn pump(&mut self) {
+        let Some(copy) = self.copy.clone() else {
+            return;
+        };
+        if self.turn.is_some() {
+            return;
+        }
+        if self.held_back().is_some_and(|until| until > Instant::now()) {
+            return;
+        }
+        let open = self.open();
+        let by_user = self.for_the_user();
+        let mut texts: Vec<String> = Vec::new();
+        let mut size = 0;
+        let mut turn = Turn { events: Vec::new() };
+        if open && std::mem::take(&mut self.news) {
+            self.take_news(&mut texts, &mut size, &mut turn);
+        }
+        let mut kept = std::collections::VecDeque::new();
+        while let Some(queued) = self.queue.pop_front() {
+            if texts.len() >= MESSAGES || size >= BATCH {
+                kept.push_back(queued);
+                break;
+            }
+            if !open && !matches!(queued, Queued::Raw(_)) {
+                kept.push_back(queued);
+                continue;
+            }
+            if let Some(text) = self.unpack(queued) {
+                if size > 0 && size + text.len() > LARGEST {
+                    kept.push_back(Queued::Raw(text));
+                    break;
+                }
+                size += text.len() + 1;
+                texts.push(text);
+            }
+        }
+        kept.append(&mut self.queue);
+        self.queue = kept;
+        if texts.is_empty() {
+            return;
+        }
+        self.busy_at = Instant::now();
+        if open && !by_user {
+            self.count_wake();
+        }
+        self.turn = Some(turn);
+        let messages = texts.len() as u32;
+        copy.turn(messages, format!("[{}]", texts.join(",")).into_bytes());
+    }
+
+    fn take_news(&mut self, texts: &mut Vec<String>, size: &mut usize, turn: &mut Turn) {
+        let shared = Arc::clone(&self.shared);
+        let (found, more) = shared.hub.collect(
+            &self.id,
+            &|service| shared.publisher(service),
+            MESSAGES / 2,
+            BATCH / 2,
+        );
+        self.news = more;
+        for delivery in found {
+            let own = self.asked_at.get(&*delivery.key.service).copied();
+            if let Some(at) = delivery.item.by_user
+                && !own.is_some_and(is_fresh)
+            {
+                self.user_at = self.user_at.max(Some(at));
+            }
+            let seq = self.number();
+            let path = delivery.item.path.clone();
+            self.causes.remember(
+                seq,
+                Cause {
+                    path,
+                    ..Default::default()
+                },
+            );
+            let body: Box<RawValue> = (*delivery.item.body).to_owned();
+            let text = self.text(&Inbound::Signal {
+                watch: delivery.watch,
+                seq,
+                body,
+            });
+            if delivery.event {
+                turn.events.push((delivery.key, delivery.item.seq));
+            }
+            match text {
+                Some(text) if *size + text.len() <= LARGEST => {
+                    *size += text.len() + 1;
+                    texts.push(text);
+                }
+                _ => self.log("a signal was too large to hand over"),
+            }
+        }
+    }
+
+    fn fitting(&mut self, id: u64, text: Option<String>) -> Option<String> {
+        let text = text?;
+        if text.len() <= LARGEST {
+            return Some(text);
+        }
+        let failure = too_large("the request", text.len());
+        match self.waiting.remove(&id) {
+            Some(Waiting::Call { reply, .. } | Waiting::Ask(reply)) => {
+                drop(reply.send(Err(failure)));
+            }
+            _ => self.log(failure.to_string()),
+        }
+        None
+    }
+
+    fn unpack(&mut self, queued: Queued) -> Option<String> {
+        match queued {
+            Queued::Raw(text) => Some(text),
+            Queued::User(surface, act, seal) => {
+                let seq = self.number();
+                self.causes.remember(seq, Cause::by_a_press(seal));
+                let text = self.text(&Inbound::Act { seq, surface, act });
+                self.fitting(seq, text)
+            }
+            Queued::Call(incoming) => {
+                let id = self.number();
+                let size = incoming.body.len();
+                let body = if size > BODY {
+                    Err(too_large("the request", size))
+                } else {
+                    json(incoming.body)
+                };
+                let body = match body {
+                    Ok(body) => body,
+                    Err(failure) => {
+                        let _ = incoming.reply.send(Err(failure));
+                        return None;
+                    }
+                };
+                let caller = incoming.cause.names();
+                self.causes.remember(id, incoming.cause);
+                self.waiting.insert(
+                    id,
+                    Waiting::Call {
+                        ticket: incoming.ticket,
+                        reply: incoming.reply,
+                        parts: incoming.parts,
+                    },
+                );
+                let text = self.text(&Inbound::Call {
+                    id,
+                    service: incoming.service,
+                    method: incoming.method,
+                    body,
+                    caller,
+                });
+                self.fitting(id, text)
+            }
+            Queued::Ask(ask) => {
+                if ask.reply.is_closed() {
+                    return None;
+                }
+                let id = self.number();
+                self.waiting.insert(id, Waiting::Ask(ask.reply));
+                if matches!(ask.question, Question::Command { .. }) {
+                    self.causes.remember(id, Cause::by_the_user());
+                }
+                let text = self.text(&match ask.question {
+                    Question::Render { surface, frame } => Inbound::Render { id, surface, frame },
+                    Question::Rows {
+                        surface,
+                        list,
+                        from,
+                        to,
+                    } => Inbound::Rows {
+                        id,
+                        surface,
+                        list,
+                        from,
+                        to,
+                    },
+                    Question::Command { command, input } => Inbound::Command { id, command, input },
+                });
+                self.fitting(id, text)
+            }
+        }
+    }
+}

@@ -1,0 +1,47 @@
+[package]
+name = "agent-grok"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-agents.workspace = true
+fuyu-libs-agents.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-relay.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+fuyu-system-base.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/agent-grok"
+title = { zh = "Grok CLI", en = "Grok CLI" }
+summary = { zh = "在岛上看 Grok CLI 的会话，做完、出错、等你时提醒", en = "See Grok CLI sessions on the island, with notices when one is done, fails or waits for you" }
+icon = "assets/icon.svg"
+categories = ["ai"]
+keywords = ["grok", "grok cli", "xai", "agent", "会话"]
+uses = ["relay/v1", "fs/v1", "timer/v1", "agents.harness/v1", "agents/v1", "terminals/v1", "windows/v1"]
+hooks = ["grok"]
+start_if = ["~/.grok", "$GROK_HOME", "setting:configDir"]
+
+points = [
+  { kind = "island.page/v2", id = "sessions", title = { zh = "Grok CLI", en = "Grok CLI" } },
+  { kind = "island.collapsed/v2", id = "status", title = { zh = "Grok CLI 状态", en = "Grok CLI status" } },
+  { kind = "island.banner/v2", id = "jump", title = { zh = "跳转结果", en = "Jump results" } },
+]
+
+settings = [
+  { key = "doneNotice", kind = "toggle", title = { zh = "做完时提醒", en = "Notify when a turn ends" }, default = true },
+  { key = "waitingNotice", kind = "toggle", title = { zh = "等你时提醒", en = "Notify when it waits for you" }, default = true },
+  { key = "configDir", kind = "folder", title = { zh = "Grok 配置文件夹", en = "Grok configuration folder" }, help = { zh = "空着用 GROK_HOME 或 ~/.grok", en = "Empty uses GROK_HOME or ~/.grok" }, default = "", sync = "local" },
+]

@@ -1,0 +1,49 @@
+## night-mem.log
+== official
+one of each: 1 process(es), private 5.4 MB, working set 10.3 MB
+40 of 40 running: 1 process(es), private 59.1 MB, working set 63.1 MB
+each further plugin 1.45 MB; 40 would be 58.0 MB
+left: []
+== other
+one of each: 1 process(es), private 5.4 MB, working set 10.3 MB
+40 of 40 running: 1 process(es), private 59.0 MB, working set 63.0 MB
+each further plugin 1.45 MB; 40 would be 57.9 MB
+left: []
+## start.log
+Thu Dec 24 20:45:09 UTC 2026
+1 plugins of 1 kinds, 0.4 MB of wasm
+round 1: kernel 2ms, start() back 3ms, all 1 ready 27ms (1 running); 1 process(es) 2.2 MB, this one 2.5 MB; every page once 1ms (slowest 1ms @fuyu/timer), then 2.4 MB
+round 2: kernel 3ms, start() back 3ms, all 1 ready 31ms (1 running); 1 process(es) 2.2 MB, this one 2.5 MB; every page once 1ms (slowest 1ms @fuyu/timer), then 2.4 MB
+round 3: kernel 3ms, start() back 4ms, all 1 ready 32ms (1 running); 1 process(es) 2.2 MB, this one 2.6 MB; every page once 1ms (slowest 1ms @fuyu/timer), then 2.4 MB
+round 4: kernel 3ms, start() back 3ms, all 1 ready 31ms (1 running); 1 process(es) 2.2 MB, this one 2.6 MB; every page once 2ms (slowest 2ms @fuyu/timer), then 2.4 MB
+round 5: kernel 3ms, start() back 3ms, all 1 ready 33ms (1 running); 1 process(es) 2.2 MB, this one 2.5 MB; every page once 1ms (slowest 1ms @fuyu/timer), then 2.4 MB
+26 plugins of 26 kinds, 16.8 MB of wasm
+round 1: kernel 2ms, start() back 6ms, all 26 ready 53ms (26 running); 1 process(es) 61.2 MB, this one 6.5 MB; every page once 21ms (slowest 2ms @fuyu/calendar), then 64.2 MB
+round 2: kernel 2ms, start() back 6ms, all 26 ready 46ms (26 running); 1 process(es) 61.0 MB, this one 7.0 MB; every page once 21ms (slowest 2ms @fuyu/calendar), then 63.9 MB
+round 3: kernel 2ms, start() back 5ms, all 26 ready 47ms (26 running); 1 process(es) 61.3 MB, this one 7.2 MB; every page once 21ms (slowest 2ms @fuyu/calendar), then 64.5 MB
+round 4: kernel 2ms, start() back 6ms, all 26 ready 61ms (26 running); 1 process(es) 61.9 MB, this one 7.5 MB; every page once 21ms (slowest 2ms @fuyu/calendar), then 64.7 MB
+round 5: kernel 2ms, start() back 6ms, all 26 ready 62ms (26 running); 1 process(es) 61.3 MB, this one 7.4 MB; every page once 22ms (slowest 3ms @fuyu/calendar), then 64.7 MB
+1 plugins of 1 kinds, 0.4 MB of wasm
+round 1: kernel 3ms, start() back 3ms, all 1 ready 28ms (1 running); 1 process(es) 2.2 MB, this one 2.4 MB; every page once 1ms (slowest 1ms @fuyu/timer), then 2.4 MB
+round 2: kernel 2ms, start() back 3ms, all 1 ready 32ms (1 running); 1 process(es) 2.2 MB, this one 2.4 MB; every page once 1ms (slowest 1ms @fuyu/timer), then 2.4 MB
+round 3: kernel 3ms, start() back 3ms, all 1 ready 31ms (1 running); 1 process(es) 2.2 MB, this one 2.5 MB; every page once 1ms (slowest 1ms @fuyu/timer), then 2.4 MB
+round 4: kernel 3ms, start() back 3ms, all 1 ready 30ms (1 running); 1 process(es) 2.2 MB, this one 2.6 MB; every page once 1ms (slowest 1ms @fuyu/timer), then 2.4 MB
+round 5: kernel 3ms, start() back 3ms, all 1 ready 46ms (1 running); 1 process(es) 2.2 MB, this one 2.5 MB; every page once 1ms (slowest 1ms @fuyu/timer), then 2.4 MB
+26 plugins of 26 kinds, 16.8 MB of wasm
+round 1: kernel 2ms, start() back 6ms, all 26 ready 58ms (26 running); 1 process(es) 61.1 MB, this one 6.7 MB; every page once 21ms (slowest 2ms @fuyu/calendar), then 63.8 MB
+round 2: kernel 2ms, start() back 6ms, all 26 ready 60ms (26 running); 1 process(es) 61.3 MB, this one 7.2 MB; every page once 21ms (slowest 2ms @fuyu/calendar), then 64.2 MB
+round 3: kernel 2ms, start() back 6ms, all 26 ready 62ms (26 running); 1 process(es) 61.6 MB, this one 7.2 MB; every page once 22ms (slowest 2ms @fuyu/calendar), then 64.5 MB
+round 4: kernel 2ms, start() back 6ms, all 26 ready 61ms (26 running); 1 process(es) 61.9 MB, this one 7.5 MB; every page once 20ms (slowest 2ms @fuyu/calendar), then 64.7 MB
+round 5: kernel 2ms, start() back 5ms, all 26 ready 63ms (26 running); 1 process(es) 61.5 MB, this one 7.3 MB; every page once 21ms (slowest 2ms @fuyu/calendar), then 64.5 MB
+1 plugins of 1 kinds, 0.4 MB of wasm
+round 1: kernel 2ms, start() back 3ms, all 1 ready 105ms (1 running); 1 process(es) 2.2 MB, this one 2.4 MB; every page once 1ms (slowest 1ms @fuyu/timer), then 2.4 MB
+round 2: kernel 3ms, start() back 3ms, all 1 ready 25ms (1 running); 1 process(es) 2.2 MB, this one 2.4 MB; every page once 1ms (slowest 1ms @fuyu/timer), then 2.4 MB
+round 3: kernel 3ms, start() back 3ms, all 1 ready 28ms (1 running); 1 process(es) 2.2 MB, this one 2.5 MB; every page once 1ms (slowest 1ms @fuyu/timer), then 2.4 MB
+round 4: kernel 3ms, start() back 3ms, all 1 ready 47ms (1 running); 1 process(es) 2.2 MB, this one 2.5 MB; every page once 1ms (slowest 1ms @fuyu/timer), then 2.4 MB
+round 5: kernel 3ms, start() back 3ms, all 1 ready 23ms (1 running); 1 process(es) 2.2 MB, this one 2.5 MB; every page once 1ms (slowest 1ms @fuyu/timer), then 2.4 MB
+26 plugins of 26 kinds, 16.8 MB of wasm
+round 1: kernel 2ms, start() back 6ms, all 26 ready 56ms (26 running); 1 process(es) 61.7 MB, this one 6.6 MB; every page once 22ms (slowest 2ms @fuyu/calendar), then 64.8 MB
+round 2: kernel 2ms, start() back 5ms, all 26 ready 61ms (26 running); 1 process(es) 61.5 MB, this one 6.9 MB; every page once 20ms (slowest 2ms @fuyu/calendar), then 64.5 MB
+round 3: kernel 3ms, start() back 7ms, all 26 ready 60ms (26 running); 1 process(es) 60.8 MB, this one 7.0 MB; every page once 21ms (slowest 2ms @fuyu/calendar), then 63.9 MB
+round 4: kernel 2ms, start() back 6ms, all 26 ready 62ms (26 running); 1 process(es) 62.0 MB, this one 7.4 MB; every page once 21ms (slowest 2ms @fuyu/calendar), then 64.7 MB
+round 5: kernel 3ms, start() back 6ms, all 26 ready 61ms (26 running); 1 process(es) 62.5 MB, this one 7.2 MB; every page once 20ms (slowest 2ms @fuyu/calendar), then 65.7 MB

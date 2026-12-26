@@ -1,0 +1,89 @@
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pcm {
+    pub sample_rate: u32,
+    pub channels: u16,
+    pub bits: u16,
+    pub data: Vec<u8>,
+}
+
+const FORMAT_PCM: u16 = 1;
+const FORMAT_EXTENSIBLE: u16 = 0xFFFE;
+
+impl Pcm {
+    pub fn block(&self) -> u16 {
+        self.channels * (self.bits / 8)
+    }
+
+    pub fn parse(wav: &[u8]) -> Option<Self> {
+        if wav.get(0..4)? != b"RIFF" || wav.get(8..12)? != b"WAVE" {
+            return None;
+        }
+        let mut offset = 12usize;
+        let mut format = None;
+        let mut data = None;
+        while let Some(header) = wav.get(offset..offset + 8) {
+            let size = u32::from_le_bytes(header[4..8].try_into().ok()?) as usize;
+            let start = offset + 8;
+            let body = &wav[start..start.saturating_add(size).min(wav.len())];
+            match &header[0..4] {
+                b"fmt " if body.len() >= 16 => {
+                    let field = |at: usize| u16::from_le_bytes([body[at], body[at + 1]]);
+                    let rate = u32::from_le_bytes([body[4], body[5], body[6], body[7]]);
+                    format = Some((field(0), field(2), rate, field(14)));
+                }
+                b"data" => data = Some(body),
+                _ => {}
+            }
+            offset = start.saturating_add(size).saturating_add(size & 1);
+        }
+        let (kind, channels, sample_rate, bits) = format?;
+        let supported = matches!(kind, FORMAT_PCM | FORMAT_EXTENSIBLE)
+            && matches!(bits, 8 | 16 | 24 | 32)
+            && (1..=8).contains(&channels)
+            && sample_rate > 0;
+        if !supported {
+            return None;
+        }
+        let block = usize::from(channels) * usize::from(bits / 8);
+        let data = data?;
+        let whole = data.len() - data.len() % block;
+        (whole > 0).then(|| Self {
+            sample_rate,
+            channels,
+            bits,
+            data: data[..whole].to_vec(),
+        })
+    }
+
+    #[cfg(any(windows, test))]
+    pub fn scale(&mut self, volume: f32) {
+        let gain = if volume.is_finite() {
+            volume.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        if gain >= 0.999 {
+            return;
+        }
+        match self.bits {
+            8 => {
+                for sample in &mut self.data {
+                    let level = f32::from(*sample) - 128.0;
+                    *sample = (level * gain + 128.0).round() as u8;
+                }
+            }
+            bits => {
+                let width = usize::from(bits / 8);
+                for sample in self.data.chunks_exact_mut(width) {
+                    let mut bytes = [0u8; 4];
+                    bytes[4 - width..].copy_from_slice(sample);
+                    let scaled = (f64::from(i32::from_le_bytes(bytes)) * f64::from(gain)) as i32;
+                    sample.copy_from_slice(&scaled.to_le_bytes()[4 - width..]);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

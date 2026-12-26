@@ -1,0 +1,184 @@
+use std::{
+    io,
+    path::{Component, Path, PathBuf},
+    sync::Arc,
+};
+
+use crate::{
+    Error, Result,
+    confine::Confine,
+    files,
+    path::{from_slash, to_slash},
+    trace::{Touch, Tracer, record_file},
+};
+
+pub type DataDir = Arc<dyn Fn(&str) -> PathBuf + Send + Sync>;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Place {
+    pub path: PathBuf,
+    pub outside: bool,
+}
+
+#[derive(Clone)]
+pub struct Places {
+    data_dir: DataDir,
+    trace: Tracer,
+    confine: Confine,
+}
+
+impl Places {
+    pub fn new(data_dir: DataDir, trace: Tracer) -> Self {
+        Self {
+            data_dir,
+            trace,
+            confine: Confine::default(),
+        }
+    }
+
+    pub fn confined(mut self, confine: Confine) -> Self {
+        self.confine = confine;
+        self
+    }
+
+    pub fn user_home(&self) -> Option<&Path> {
+        self.confine.home()
+    }
+
+    pub fn may_change(&self, owner: &str, path: &Path) -> Result<()> {
+        if owner.is_empty() || self.inside_data(owner, path) || self.confine.lets(path) {
+            return Ok(());
+        }
+        Err(Error::invalid(format!(
+            "{}: a test run does not change your own folders; set {} to a folder of its own",
+            path.display(),
+            crate::confine::USER_HOME
+        )))
+    }
+
+    pub(crate) fn tracer(&self) -> &Tracer {
+        &self.trace
+    }
+
+    pub fn data_folder(&self, owner: &str) -> Result<PathBuf> {
+        if owner.is_empty() {
+            return Err(Error::invalid("the main program has no data folder"));
+        }
+        let folder = (self.data_dir)(owner);
+        std::fs::create_dir_all(&folder).map_err(|error| failed(&folder, &error))?;
+        Ok(resolved(&folder))
+    }
+
+    pub fn absolute(&self, owner: &str, written: &str) -> Result<PathBuf> {
+        if written.is_empty() || written.contains('\0') {
+            return Err(Error::invalid("that is not a path"));
+        }
+        let wanted = from_slash(written);
+        let full = if wanted.is_absolute() {
+            wanted
+        } else if wanted.has_root()
+            || matches!(wanted.components().next(), Some(Component::Prefix(_)))
+        {
+            return Err(Error::invalid(
+                "give a full path, or one relative to the data folder",
+            ));
+        } else {
+            self.data_folder(owner)?.join(wanted)
+        };
+        Ok(if cfg!(windows) { tidy(&full) } else { full })
+    }
+
+    pub fn reach(&self, owner: &str, written: &str, touch: Touch) -> Result<Place> {
+        let path = self.full(owner, written)?;
+        self.allowed(owner, path, touch)
+    }
+
+    pub fn follow(&self, owner: &str, written: &str, touch: Touch) -> Result<Place> {
+        let path = self.full(owner, written)?;
+        let path = files::real(&path).unwrap_or(path);
+        self.allowed(owner, path, touch)
+    }
+
+    pub fn note(&self, owner: &str, place: &Place, touch: Touch) {
+        if place.outside {
+            record_file(&self.trace, owner, touch, &to_slash(&place.path));
+        }
+    }
+
+    fn full(&self, owner: &str, written: &str) -> Result<PathBuf> {
+        let full = self.absolute(owner, written)?;
+        Ok(match (full.parent(), full.file_name()) {
+            (Some(parent), Some(name)) => resolved(parent).join(name),
+            (None, _) => full,
+            _ => resolved(&full),
+        })
+    }
+
+    fn inside_data(&self, owner: &str, path: &Path) -> bool {
+        inside(&resolved(&(self.data_dir)(owner)), path)
+    }
+
+    fn allowed(&self, owner: &str, path: PathBuf, touch: Touch) -> Result<Place> {
+        if !matches!(touch, Touch::Read) {
+            self.may_change(owner, &path)?;
+        }
+        let outside = !owner.is_empty() && !self.inside_data(owner, &path);
+        let place = Place { path, outside };
+        self.note(owner, &place, touch);
+        Ok(place)
+    }
+}
+
+pub(crate) fn resolved(path: &Path) -> PathBuf {
+    match files::real(path) {
+        Ok(real) => real,
+        Err(_) => match (path.parent(), path.file_name()) {
+            (Some(parent), Some(name)) => resolved(parent).join(name),
+            _ => tidy(path),
+        },
+    }
+}
+
+fn tidy(path: &Path) -> PathBuf {
+    let mut tidied = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                tidied.pop();
+            }
+            other => tidied.push(other),
+        }
+    }
+    tidied
+}
+
+pub(crate) fn inside(root: &Path, path: &Path) -> bool {
+    let mut parts = path.components();
+    root.components().all(|part| {
+        parts.next().is_some_and(|other| {
+            files::same_path(Path::new(part.as_os_str()), Path::new(other.as_os_str()))
+        })
+    })
+}
+
+pub fn failed(path: &Path, error: &io::Error) -> Error {
+    let message = format!("{}: {error}", path.display());
+    if cfg!(target_os = "macos") && error.raw_os_error() == Some(1) {
+        return Error::os_permission("files-and-folders", message);
+    }
+    match error.kind() {
+        io::ErrorKind::NotFound => Error::not_found(message),
+        io::ErrorKind::AlreadyExists
+        | io::ErrorKind::DirectoryNotEmpty
+        | io::ErrorKind::IsADirectory
+        | io::ErrorKind::NotADirectory
+        | io::ErrorKind::InvalidInput
+        | io::ErrorKind::InvalidFilename => Error::invalid(message),
+        io::ErrorKind::TimedOut => Error::timeout(message),
+        _ => Error::failed(message),
+    }
+}
+
+#[cfg(test)]
+mod tests;

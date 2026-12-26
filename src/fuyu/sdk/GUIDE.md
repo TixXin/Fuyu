@@ -1,0 +1,1640 @@
+# 写浮屿插件
+
+只看这一份和 `fuyu plugin new` 生成的文件夹就能写插件。插件用纯 Rust 写，编成 `.wasm`，跑在沙箱里。需要什么能力就直接用，没有要申请的权限。
+
+设计里有、现在还用不了的东西，都收在最后一节「现在还没有的」。
+
+## 1. 准备和命令
+
+需要：Rust 1.88 以上，加编译目标（`rustup target add wasm32-wasip1`），加一份浮屿源码。开发包还没发到 crates.io，只能按路径引用。
+
+下面的 `<sdk>` 是源码里的 `src/fuyu/sdk`。已经建好的插件，看它 `Cargo.toml` 里 `fuyu-plugin = { path = ".../plugin" }`，去掉末尾的 `/plugin` 就是。
+
+命令行 `fuyu` 从源码跑，记作 `FUYU`：
+
+```bash
+cargo run --manifest-path <sdk>/../Cargo.toml -p fuyu-command --
+```
+
+| 做什么 | 命令 |
+|---|---|
+| 新建插件 | `FUYU plugin new <文件夹> --sdk <sdk> [--author <名字>]` |
+| 测试（在插件文件夹里） | `cargo test` |
+| 打包 | `FUYU plugin build <插件文件夹>` |
+| 盯着文件，改了就重编 | `FUYU plugin dev <插件文件夹>` |
+
+- 一定要带 `--sdk`。不带的话依赖写成 crates.io 上的版本号，拉不到。
+- 文件夹名就是插件名：小写字母开头，只含小写字母、数字、连字符。插件 id 是 `@<author>/<文件夹名>`，定了就别改。
+- `plugin build` 打印包在哪、`plugin.wasm` 多少字节。**以打印出来的路径为准**：默认是 `<构建目录>/fuyu/<名字>/`，构建目录不一定是插件里的 `target/`（`--target-dir`、环境变量 `CARGO_TARGET_DIR`、cargo 配置都能改它，`pnpm heavy` 这类包装会设）。`--out <目录>` 直接指定包放哪。
+- 命令要排队或改目录的环境（例如浮屿仓库自己要求 `pnpm heavy -- cargo …`），照那边的规矩包一层就行。
+
+在真的浮屿里看：用 `--out <某目录>/<名字>` 打包，再带环境变量 `FUYU_NEXT_PLUGINS=<某目录>` 启动从源码编的开发版（`src/fuyu/app`，只有调试版认这个变量），启动时会装上里面的每个包。
+
+## 2. 文件夹里有什么
+
+| 文件 | 内容 |
+|---|---|
+| `Cargo.toml` | 依赖和清单 `[package.metadata.fuyu]` |
+| `src/lib.rs` | 状态、界面、动作，末尾一行 `fuyu_plugin::export!(你的类型);` |
+| `text/zh.toml`、`text/en.toml` | 中英文案 |
+| `assets/icon.svg` | 图标 |
+| `tests/*.rs` | 用假主程序的测试 |
+| `README.md`、`CHANGELOG.md` | 会打进包里 |
+
+模板里的类型叫 `Counter`，可以改名（`lib.rs` 末尾和 `tests/` 里一起改）。`[lib]` 的 `crate-type = ["cdylib", "rlib"]` 不能删。
+
+## 3. 模型：状态 → 界面 → 动作
+
+```rust
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Counter {
+    pub count: u32,
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum Act {
+    Add,
+}
+
+impl Plugin for Counter {
+    type Act = Act;
+
+    fn view(&self, _surface: &Surface, _env: &Env) -> Node {
+        column([Node::from(metric(self.count)), button("加一").on(Act::Add).into()]).into()
+    }
+
+    fn act(&mut self, act: Act, _cx: &mut Cx<Act>) {
+        match act {
+            Act::Add => self.count += 1,
+        }
+    }
+}
+```
+
+- **状态**是插件结构体的字段。每个动作之后开发包自动交给主程序存起来，重启、更新、崩溃后读回来，不用自己写盘。
+- **`view`** 只读状态，返回整棵界面树。不用管哪里变了、什么时候重画。
+- **`act`** 改状态。它不能等任何东西（没有 `async`、没有线程、没有 tokio 和 reqwest）。要等的事交给 `cx`，做完变成另一个 `Act` 回来。
+- 用户点一下、任务做完、订阅来了东西，全都是一个 `Act`。
+
+`Plugin` 的其他方法都有空实现，用到再写：
+
+| 方法 | 什么时候调 |
+|---|---|
+| `start(&mut self, cx)` | 插件起来时。在这里订阅、登记定时、放收起条项目。要快，别在这里等别的插件 |
+| `visible(&mut self, surface, visible, cx)` | 某一页开始显示、不再显示 |
+| `settings_changed(&mut self, cx)` | 用户改了设置 |
+| `command(&mut self, id, cx)` | 用户按了清单里的命令 |
+| `rows(&self, surface, list, from, to, env)` | 长列表要行 |
+| `stop(&mut self, cx)` | 要停了 |
+| `banner_closed(&mut self, id, why, cx)` | 一条横幅没了 |
+
+`cx` 能做的事（读的那几样 `env` 也有）：
+
+| 调用 | 作用 |
+|---|---|
+| `cx.t(键)`、`cx.tf(键, 值)` | 文案 |
+| `cx.setting::<T>(键)` | 读设置 |
+| `cx.now_ms()`、`cx.local_ms()` | 现在的毫秒时刻，UTC、本地 |
+| `cx.locale()`、`cx.system()`、`cx.data_dir()` | 语言、`windows` 或 `macos`、自己的数据目录 |
+| `cx.value::<T>()` | 这次操作带回来的值 |
+| `cx.row()`、`cx.surface()` | 点的是哪一行、在哪一块上 |
+| `cx.service::<契约>()` | 拿到一个系统服务 |
+| `cx.run(任务, Act::某个)` | 跑一个任务，结果变成动作 |
+| `cx.send(任务)` | 跑一个不要结果的任务（`Result<(), Failure>`），出错记日志 |
+| `cx.watch(信号, 参数, Act::某个)` | 订阅，每来一次变成一个动作；返回值给 `cx.unwatch` 退订 |
+| `cx.post(动作)` | 这个动作做完再做那个 |
+| `cx.trail`、`cx.hide_trail` | 收起条项目 |
+| `cx.banner`、`cx.hide_banner` | 横幅 |
+| `cx.edit(surface, 输入框的 key, Edit::Clear)` | 清空或改输入框里的字 |
+
+`println!` 和 `eprintln!` 打的字进插件日志。
+
+### `start` 里能做什么，什么时候停
+
+- 在 `start` 里改状态会存下来，`cx.post` 也能用（排在 `start` 之后做）。这时没有用户操作，`cx.value()`、`cx.row()`、`cx.surface()` 都是 `None`。
+- 浮屿启动时，开着的插件都会起来。没有页面可见、也没有事在做时，闲 10 分钟会被收起来（状态先存好）；用户打开页面、点它的收起条或横幅、订阅来了东西，再起来，重新走 `start`。
+- 主程序给每条消息的计算量有上限，超了当成死循环，插件会被重启，十分钟内三次就停用。数据会越攒越多的地方（读一整张表、搬旧数据、给搜索列清单）要分几轮做：`fuyu_system_base::timer::Pace` 在 `cx.run` 的任务里数处理了多少字节，够一轮就歇一下；查数据库用 `each` 代替 `collect`，来一段处理一段；写库每次只写一批，写成了再写下一批。
+- 存盘失败不要马上重试。用 `retry_after(连着失败几次)` 定下次的时间，5 秒起，每次加倍，最长 5 分钟，同时在页面上说一声。
+- 插件的内存只涨不还。搬完一大批数据、都存好以后，用 `cx.start_afresh(true)` 请主程序重开自己一次，好还掉撑大的那部分；又有没存好的，用 `false` 收回。主程序会等没有页面可见、手上也没事时才做，每次打开只照做一次。
+- 收起来之后订阅和定时照样能叫醒它，前提是 `start` 里登记了订阅。
+
+### 存不下来和读不回来
+
+- 结构体上写 `#[serde(default)]`。以后加字段才读得回旧状态；读不回时插件启动失败。改一个字段的类型同样读不回，要改就换个字段名。
+- 能重新取到的东西（缓存、订阅号、正在加载的标记）标 `#[serde(skip)]`。注意插件闲 10 分钟会被收起来，下次起来这些字段是空的。
+- 不能写进磁盘、收起来以后又想留着的东西（用户选中的原文、没发出去的问题），字段照样标 `#[serde(skip)]`，再实现 `in_memory` 交给主程序拿着，`bring_back` 在 `start` 之前还回来：
+
+  ```rust
+  fn in_memory(&self) -> Option<serde_json::Value> {
+      (!self.words.is_empty()).then(|| json!(self.words))
+  }
+
+  fn bring_back(&mut self, kept: serde_json::Value) {
+      self.words = kept.as_str().unwrap_or_default().to_owned();
+  }
+  ```
+
+  它只在主程序的内存里，不进状态文件、日志、流水和录像。插件闲置停掉、出错重开、更新后都还在；浮屿退出、插件停用、移除或换了来源就没了。最多 1 MB，和发布的状态一起算在 16 MB 里，超了留着上一份。还在一段段到的东西等到齐了再交，每次变了都会整份重发。测试用 `Fake::memory` 和 `Fake::in_memory`。
+- 状态最多 1 MB，超了主程序不存。大数据放数据文件或 `db/v1`。
+- 状态没存进磁盘（盘满、文件被占用、太大）时，主程序叫一次 `state_saved(false)`，存进去了再叫一次 `state_saved(true)`；写盘失败它自己会重试。存着用户亲手写的东西的插件要在页面上说「没存上」。这个标记标 `#[serde(skip)]`。测试用 `Fake::state_saved`。
+
+### 一条消息装多少
+
+- 插件和主程序之间一条消息最多 4 MB（`fuyu_api::MESSAGE_LIMIT`），调用、答复、信号、画面、状态都算；一个动作里一共最多发 15 MB。字节走 Base64，所以 `Bytes` 一次最多带约 3 MB。
+- 超了不会让插件崩：那条不发，调用当场得到 `Failure::TOO_LARGE`，插件日志写明是哪个调用、多大。主程序答过来的太大时，拿到的也是这个错误。要给用户看的话，自己说一句「太大」。
+- 读借来的字节用 `fuyu_system_base::blob::each_piece`，一次 512 KB（一轮能做的计算有限，一次读 4 MB 再逐字节看会超）；`blob/v1` 的 `read` 一次最多 3 MB。写长的东西分几条：文件用 `write` 开头、`append` 接着写，数据库分几行存、最后在一个事务里拼好。能按编号或路径交出去的（`Data::Blob`、`Data::Path`）就别把内容搬进插件。
+- 假主程序守同样的上限，测试里拿真实大小试一次：4K 屏的截图常有 3 到 10 MB。
+
+### 动作里带数据
+
+```rust
+#[derive(Serialize, Deserialize)]
+pub enum Act {
+    Remove(String),
+    #[serde(skip)]
+    Got(Result<Answer, Failure>),
+}
+```
+
+- 按钮等控件上挂的动作要写得成 JSON，**不能**标 `#[serde(skip)]`。标了的话编得过，点下去却什么都不发生，日志里只多一行 `unknown action`。
+- 只由任务和订阅产生的动作可以标 `#[serde(skip)]`，里面就能放不能序列化的类型。
+- `Act` 里的东西要能跨线程，别放 `Rc`。
+
+## 4. 界面节点
+
+全部在 `fuyu_plugin::view` 里。颜色和字号只写语气 `Tone`（`Plain` `Dim` `Accent` `Good` `Warn` `Danger` `Info`）和档位 `Size`（`None` `Xs` `S` `M` `L` `Xl`）。
+
+**`column` 和 `row` 里放不同种类的节点时**，第一个写 `Node::from(…)`，后面的写 `.into()`，否则编不过。同一种的直接放。
+
+### 排版
+
+```rust
+column([Node::from(text("标题")), row([button("甲"), button("乙")]).into()])
+    .gap(Size::M)
+```
+
+`row` 是横排，`column` 是竖排。可以接 `.gap(Size)`、`.padded()`、`.card()`、`.align(Align::Between)`、`.grow()`、`.wrap()`、`.title("最近")`、`.foldable("key", false)`（可折叠，要同时有标题）、`.on(动作, "读屏名字")`（整块能点）、`.push(节点)`。
+
+### 文字、时间、图标、角标
+
+```rust
+text("三条未读").dim().size(Size::S).lines(2)
+text(env.tf("page.total", &[("n", &3)])).bold().grow()
+time_text(Clock::Countdown(env.now_ms() + 60_000)).size(Size::L)
+time_text(Clock::Ago(updated_ms)).tone(Tone::Dim)
+icon("timer").tone(Tone::Accent)
+badge("新").tone(Tone::Warn)
+Badge::of(BadgeKind::Count(12))
+```
+
+- `Clock` 有 `Countdown(到点时刻)`、`Elapsed(开始时刻)`、`Ago(时刻)`、`At { at, zone }`、`Now { zone }`、`Held(时长)`。都是毫秒。主程序自己走字，插件不用每秒醒。
+- 带链接、加粗混排用 `Text::rich([Span::new("看"), Span::new("这里").link("https://…")])`。
+- 图标名是 [Lucide](https://lucide.dev/icons/) 的名字。写错了不报错，只是画不出来。要放自己的图或 `IconSource` 的其他来源，用 `Icon::of(IconSource::Asset("blob:7".into()))`，按钮、菜单项、提示条、选项上接 `.icon_of(…)`：`IconSource::Asset` 里没有前缀、以 `.svg` 结尾的是包里的 SVG，跟着文字颜色走；其余的（包里的 png/jpg/webp/gif/bmp、`"data:…"`、`"blob:7"`）当图片画，用它自己的颜色，动图只画第一帧。
+
+### 整块没内容
+
+```rust
+empty("还没有记录").hint("点下面加一条").action(button("加一条").on(Act::Add))
+empty("没有播放").icon("music")
+empty("正在加载").kind(EmptyKind::Loading)
+empty("没取到").kind(EmptyKind::Failed)
+```
+
+### 图片
+
+```rust
+image("assets/cover.png", "封面")
+image("assets/cover.png", "封面").width(80).ratio(1.0).radius(Radius::Pill).on(Act::Open)
+image("assets/shot.jpg", "截图").contain().tallest(200)
+```
+
+- 第一个参数填**插件包里**的路径、`"data:thumbs/a.png"`（自己数据目录里的文件）或 `"blob:7"`（`blob/v1` 里自己手上的 7 号，按内容认格式），和 `IconSource::Asset` 一样；只认 png、jpg、webp、gif（在图片框里会动，在图标位只画第一帧）、svg、bmp，一张最多 25 MB。别的本机路径和网上的图放不了。
+- 第二个参数是读屏名字，必须填。
+- 不填 `.width` 就撑满给它的地方。**放在列表行里（`.lead`、`.trail`）要填宽**，不然没有地方可画。
+- 不填 `.ratio` 照图片本身的。默认铺满、多出来的裁掉；`.contain()` 整张放全。
+- `Radius` 有 `Small`、`Medium`（默认）、`Large`、`Pill`。
+- 要打进包里的图片放 `assets/`。
+
+### 看图框
+
+能缩放、拖动、旋转着看的一张图，图的写法和上面一样：
+
+```rust
+viewer("assets/map.png", "地图").height(360).on_turn(Act::Turned)
+viewer("assets/shot.png", "截图").words([Overlay { text: "确定".into(), x: 40.0, y: 30.0, width: 120.0, height: 36.0, ..Overlay::default() }])
+```
+
+- `.height(…)` 是框高，默认 240；宽撑满。名字必填。
+- `.words(…)` 在图上盖字（译文一类），位置按图片自己的像素算；`.words_opacity(…)`、`.opacity(…)` 是 0 到 1；`back`、`front` 写 `#rrggbb`。
+- `.bare()` 不画底下那排按钮。
+- 用户转了方向发 `.on_turn(…)`，`cx.value::<u8>()` 是顺时针转了几个直角。缩放和拖动主程序自己记，不通知。
+
+### 代码、改动、Markdown
+
+```rust
+code(source).language("rust").lines(20)
+diff(before, after).name("src/lib.rs").language("rust").lines(40)
+diff_rows([DiffRow::Skipped(12), DiffRow::Removed { old: 13, text: "a".into() }, DiffRow::Added { new: 13, text: "b".into() }])
+markdown(answer).writing(self.streaming).lines(8)
+```
+
+- `code`：带复制按钮。超过 `.lines` 折起来，`0` 不折；默认长行折行，`.nowrap()` 改成横着滚。
+- `diff`：给前后全文主程序自己比；已经有现成的行就用 `diff_rows`，行号从 1 起。
+- `markdown`：还在往后写时开 `.writing(true)`，写了一半的记号也画得像样。链接只有 `http`、`https`、`mailto` 能点，点了主程序打开，插件不用管。不认 HTML。**里面的图片现在画不出来**，主程序也不会替你上网去取。
+- 一棵树写成 JSON 最多 256 KB，长内容要自己截。
+
+### 按钮
+
+```rust
+button("保存").primary().on(Act::Save)
+button("删掉").danger().confirm("确定删掉？").on(Act::Remove(id))
+button("刷新").icon("refresh-cw").busy(self.loading).disabled(false).on(Act::Refresh)
+Button::icon_only("x", "删除").on(Act::Remove(id))
+```
+
+只有图标的按钮必须给名字（第二个参数），它是读屏名字和悬停提示。
+
+带 `.confirm("确定删掉？")` 的按钮要点两次：第一次只把按钮上的字换成这句话，什么都不发生；4 秒内再点一次才执行。不再点就是取消：过了 4 秒、按 Esc（焦点在它上面时）、页面收起、按钮不见了，都会变回原样。点别的按钮**不会**取消它。不用自己做“确定吗”的状态。
+
+替用户答应一件事的按钮（例如放行 AI 的一条命令）要带印记，印记由管这件事的能力给：
+
+```rust
+let allow = Respond { id, digest, reply: Reply::Allow };
+button("允许").seals(allow.seal()).on(Act::Allow)
+```
+
+用户按了它，插件紧接着送出的那一份 `respond` 才算数：内容和印记对不上、同一下用第二次、经别的插件转手、过了 10 秒，都被拒（`not-user`）。答复随输入框变的，画的时候按当时的字算印记。拒绝和交回不用带。带印记的按钮出现半秒后才能点。
+
+要用户看完内容再决定的按钮（例如审批）加 `.after_reading()`：内容超过一屏时滚到底才能点，它的快捷键在那之前只翻页。现在只有横幅上的按钮认它，页上的按钮照常能点。
+
+### 输入和选择
+
+控件带回来的值在 `act` 里用 `cx.value()` 读：
+
+| 节点 | 带回来的值 |
+|---|---|
+| `toggle` | `bool` |
+| `choice` | `Vec<String>`（选中项的 id） |
+| `select` | `String` |
+| `slider` | `f64`（数字一律按 `f64` 读） |
+| `input` | `String` |
+| `tabs` | `String`（点中的标签 id） |
+
+```rust
+toggle("显示秒", self.seconds).hint("在时间后面").on(Act::Seconds)
+choice("单位", [Opt::new("c", "摄氏"), Opt::new("f", "华氏")]).pick("c").on(Act::Unit)
+select("城市", [Opt::new("bj", "北京"), Opt::new("sh", "上海")]).value("sh").on(Act::City)
+slider("音量", 0.0, 100.0, 40.0).step(5.0).on(Act::Level)
+input("name", "名字").placeholder("回车确定").submit(Act::Named)
+input("filter", "筛选").value(self.filter.as_str()).on(Act::Filter)
+tabs(self.tab.clone(), [
+    Tab { id: "open".into(), label: "进行中".into(), ..Tab::default() },
+    Tab { id: "done".into(), label: "做完的".into(), ..Tab::default() },
+])
+.on(Act::Tab)
+```
+
+- 放着的歌、倒计时这类自己走的滑条：`slider("进度", 0.0, 总毫秒, 当时的毫秒).step(1000.0).runs(当时的 Unix 毫秒, 1.0).clock().wheel(5000.0)`。主程序自己往前走，不用每秒重画；拖着时停在手上，松手交一次。`.clock()` 在旁边写 `分:秒`，`.wheel(…)` 是滚轮一格改多少，负数反着来。停下来就去掉 `.runs`。
+- `input` 的两个参数是 `key`（同一棵树里唯一）和读屏名字。`.submit()` 按回车交；`.on()` 停手 300 毫秒交一次，`.send(SendWhen::Every)` 每个字都交，`.send(SendWhen::Enter)` 只在回车时交。
+- 每个字都交的框（搜索框）里有字时，按 Esc 先清空，空着再按才关小窗或收起岛。想按一次就离开，写 `.escape_leaves()`。
+- `.on()` 和 `.submit()` 可以一起用：打字时走 `on`；按回车只走 `submit`（`cx.value()` 是框里全部的字），不会再为同一段字走一次 `on`。
+- 打完字不等 300 毫秒就点按钮，字不会丢：框先把字交给 `on`，按钮的动作后到。例外是时间、数字框里还没写规整的内容（`1830`、`9.50`），这时按钮可能先到。
+- `.kind(InputKind::…)` 只有 `Text`、`Password`、`Number`、`Time`。**没有日期选择器**，日期用文字框自己解析。
+- 数字、时间框填错时主程序自己显示一行红字，也不交给插件。插件**没法把输入框标红**或挂错误提示，自己校验出的问题在框下面放 `text(…).tone(Tone::Danger)`。
+- 框里的字归主程序，`.value()` 只是初值。要清空用 `cx.edit(&surface, "name", Edit::Clear)`（`Edit` 在 `fuyu_plugin::api` 里）：
+
+```rust
+Act::Named => {
+    self.name = cx.value().unwrap_or_default();
+    if let Some(surface) = cx.surface().cloned() {
+        cx.edit(&surface, "name", Edit::Clear);
+    }
+}
+```
+
+- 同一种动作要带上是哪一项时，放进动作里：`toggle(…).on(Act::Done(id))`，值照样用 `cx.value()` 读。
+
+两个框一个按钮：框各自用 `.on()` 把字记进状态，按钮读状态。
+
+```rust
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Days {
+    pub name: String,
+    pub date: String,
+    pub problem: String,
+    pub days: Vec<(String, String)>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum Act {
+    Name,
+    Date,
+    Add,
+}
+
+impl Plugin for Days {
+    type Act = Act;
+
+    fn view(&self, _surface: &Surface, _env: &Env) -> Node {
+        let mut page = column([
+            Node::from(input("name", "名字").on(Act::Name)),
+            input("date", "日期").placeholder("2027-01-01").on(Act::Date).into(),
+            button("添加").primary().on(Act::Add).into(),
+        ]);
+        if !self.problem.is_empty() {
+            page = page.push(text(self.problem.as_str()).tone(Tone::Danger));
+        }
+        page.into()
+    }
+
+    fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
+        match act {
+            Act::Name => self.name = cx.value().unwrap_or_default(),
+            Act::Date => self.date = cx.value().unwrap_or_default(),
+            Act::Add if self.name.is_empty() || self.date.len() != 10 => self.problem = "名字和日期都要填".into(),
+            Act::Add => {
+                self.problem.clear();
+                self.days.push((std::mem::take(&mut self.name), std::mem::take(&mut self.date)));
+                if let Some(surface) = cx.surface().cloned() {
+                    cx.edit(&surface, "name", Edit::Clear);
+                    cx.edit(&surface, "date", Edit::Clear);
+                }
+            }
+        }
+    }
+}
+```
+
+`cx.edit` 改框里的字不会触发 `on`，状态要自己一起清。
+
+多行的用 `textarea`：
+
+```rust
+textarea("note", "备注").value(self.note.as_str()).on(Act::Note)
+textarea("say", "回复").send(SendWhen::Enter).lines(1, 6).history().submit(Act::Send)
+```
+
+- 第一个参数和 `input` 的 key 是同一套，不能重。`.value()` 同样只是初值，要改用 `cx.edit`。
+- `.on(…)` 按 `.send(…)` 交字，和单行框一样，打完立刻点按钮也是字先到。
+- `.submit(…)`：`SendWhen::Enter` 时按回车交（Shift+回车换行），其余时候按 Ctrl+回车交。
+- 又要实时的字又要回车提交（翻译框）：`.send(SendWhen::Every).enter_submits().on(…).submit(…)`。用默认的停手时机时，刚打完就回车只来 `submit`，字以它带来的为准，不会再补一次 `on`。
+- 收贴进来、拖进来的图片：`.pictures(还能收几张).on_pictures(Act::Kept)`。存成 blob 才交，`cx.value::<Vec<u64>>()` 是这次新存的编号，按贴的顺序；框里还没交的字先到。交了就归你，框里不留：自己画（`image("blob:7", …)`）、自己存（`blob/v1` 的 `save`，或当 `image/v1` 的 `Source::Blob`）、用完 `release`。只收真的 png、jpg、webp、gif、bmp，一张最多 25 MB，存不了的由主程序在框下说明。测试用 `fake.paste_pictures(&page, "note", &[7])`。
+- `.lines(最少, 最多)` 默认 2 到 8 行；`.history()`、`.autofocus()`、`.max_chars(…)`、`.disabled(…)`。
+- 现在还不能贴图片、拖图片进来。
+
+### 表单
+
+```rust
+form([Section {
+    title: "通知".into(),
+    rows: vec![
+        Field::new("sound", "响一声", Control::Toggle(true)),
+        Field::new("minutes", "间隔", Control::Number { value: 15.0, min: 1.0, max: 60.0, step: 1.0 }),
+    ],
+    ..Section::default()
+}])
+.on(Act::Form)
+```
+
+动作里 `cx.row()` 是改的那一行的 `key`，`cx.value()` 是新值。`Control` 还有 `Slider`、`Choice`、`Multi`、`Select`、`Text`、`Long`（多行文字）、`Shortcut`（录快捷键）、`List`、`Status`、`Button`，还有：
+
+| 控件 | 是什么 | `cx.value()` |
+|---|---|---|
+| `Secret { kept, placeholder }` | 密钥框。读不回已经存的值，`kept` 只说“存过没有”；按回车才交 | 字符串，空串是清掉 |
+| `Time { value }` | 时刻，`"09:30"` | `"时:分"`，空串是清掉 |
+| `Date { value }` | 日期，带月历，`"2026-12-24"` | 同样写法，空串是清掉 |
+| `Color { value }` | 颜色，色盘加输入框 | `"#RRGGBB"`，空串是清掉 |
+| `Path { value, folder }` | 选文件（`folder` 为真是选文件夹），系统的选择框 | 用户选中的完整路径，空串是清掉 |
+| `Switches { options, on, least }` | 一组开关，至少开着 `least` 个 | 开着的值的字符串数组 |
+| `Weekdays { values }` | 选星期几 | 数字数组，1 是周一、7 是周日 |
+
+`Path` 只把用户挑中的路径交给你，主程序不替插件读里面的东西。
+
+`Shortcut { value, trouble }` 交回的写法和 `hotkey/v1` 一样，空字符串是清掉了。被别的程序占了就把原因写进 `trouble`。自己注册了全局快捷键的插件，录键时要先撤掉，不然按到的键录不进来：
+
+```rust
+form(sections).on(Act::Form).listening(Act::Listening)
+// Act::Listening：cx.row() 是哪一行，cx.value::<bool>() 是开始还是结束
+```
+
+表单里的文字框和数字框也是停手才交；打完立刻点按钮（表单里外都一样），字先到，按钮后到，同一个值不会交两次。
+
+只是让用户配置插件的话，不用画表单：写在清单的 `settings` 里就有设置页。
+
+### 列表
+
+```rust
+List::of("todos", self.todos.iter().map(|todo| {
+    row_item(todo.id.as_str(), todo.title.as_str())
+        .lead(icon("circle"))
+        .meta(text("今天").tone(Tone::Dim))
+        .trail(Button::icon_only("x", "删除").on(Act::Remove(todo.id.clone())))
+        .on(Act::Open(todo.id.clone()))
+}))
+.empty(empty("没有待办"))
+```
+
+- 第一个参数是列表的 id，行的第一个参数是行的 id，都要唯一且不随顺序变。
+- 一行有：`.lead`（左边一块）、标题、`.meta`（第二行）、`.extra`（第三行）、`.trail`（右边）、`.button`（移上去才出现）、`.on`（点整行）。
+- 分组用 `.group(组 id, 标题, 行数)`，各组行数加起来等于总行数。组头标题后面默认写行数；要写别的接 `.group_badge(组 id, "50+")`，空字符串什么都不写。
+- 行多时只报总数：`list("log", self.log.len() as u32)`，再实现 `rows`，一次最多 60 行。只有行变了可以 `cx.rows_changed(&surface, "log")`。
+- `.selection(Selection::Multi, Act::Picked)` 多选（`Selection::Single` 是单选）。选中一变就发这个动作，`cx.value()` 是选中的行 id 数组。
+- `.sorts(Act::Moved)` 能在组里拖动排序。放下时 `cx.row()` 是拖的行，`cx.value()` 是现在排在它前面那一行的 id，排到组尾是 `null`。顺序要自己存，下次按新顺序给。
+- `.digits(0)` 按 1–9 直接按行，参数是“1”对应第几行（从 0 起）。
+- `.renames(Act::Renamed)` 能就地改名（F2，或行菜单里带 `.renames()` 的项）。改完时 `cx.row()` 是那一行，`cx.value::<String>()` 是新名字；自己改状态，不改就还是旧名字。没改字、按了 Esc 都不发。
+- `.peeks(Act::Peek)` 能按住空格看一行。按住时发一次（`cx.value()` 是 `true`），松开或焦点离开再发一次（`false`），`cx.row()` 是那一行。看什么由插件画在页上。轻敲空格还是照常选或点这一行。
+- `.crosses(Act::Moved)` 能在组之间拖（自带 `.sorts`）。这时 `cx.value::<Moved>()` 是 `{ group, before }`：放进哪一组、排在哪一行前面（组尾是 `None`）。
+- `.takes(Act::Dropped)` 收从系统拖进来的文件。`cx.value::<Vec<String>>()` 是完整路径；行不够或没有行时也能拖进来。主程序只交路径，不替插件读文件。开着的页里有这样的列表，或有收图的多行框，拖文件时岛留在那一页；松在列表外面，也交给页里第一个这样的列表。想让收起的岛也接文件，在清单的 `island.page/v2` 那一条加 `takes_files = true`：拖上来就翻到这一页，几个插件都写时用排在最前的页。
+- 行上的 `.files([完整路径])` 让这一行能拖到别的程序里（资源管理器、聊天窗口），带走这些文件；相对路径和磁盘上没有的不带。多选时拖一行选中的，选中行的文件一起带走（按行要数据的长列表只算已经给过的行）。宫格的格子一样。
+- `.on_dragged(Act::Gone)` 在带文件的行拖到别的程序里放下以后叫一次，`cx.value::<Vec<String>>()` 是这些行的 id。按 Esc 取消、放回浮屿自己的窗口、说不准放没放成，都不叫。对方是复制还是只要了路径不知道，所以别去删用户的文件。
+- `.keys_from("search")` 让同一页上 `key` 是 `search` 的输入框带着这个列表走：光标留在框里，↑ ↓、翻页键和回车归列表（回车等于点那一行，框的 `.submit` 收不到），框空着时开了的数字键、按住空格看，还有 Home、End、Delete 也归列表，字一变回到第一行。这个框要写 `.send(SendWhen::Every)`：用停手交字时，字还没交出去就按的回车归框，不选行。宫格没有这个。
+
+**宫格**：同一种列表，一格一格地排。
+
+```rust
+list("shots", total).grid(Columns::Least(140.0)).look(Look::Picture).gap(Size::S).selection(Selection::Multi, Act::Picked)
+```
+
+`Columns::Count(4)` 固定几列，`Columns::Least(140.0)` 是一格至少多宽、能放几列放几列。`Look::Picture`（默认）把 `.lead` 当图铺满、标题在下面；`Look::Tile` 是图标加名字的格子。分组、选中、拖动、收文件、行菜单和按行要数据都照列表的；宫格里没有就地改名、展开子内容和组头的自定义计数。
+
+### 菜单
+
+```rust
+menu("更多操作", [
+    menu_item("wrap", "自动换行").checked(self.wrap).stays().on(Act::Wrap),
+    menu_item("export", "导出").icon("download").shortcut("Ctrl+E").on(Act::Export),
+])
+.group("危险", [menu_item("clear", "全部清空").danger().disabled(self.is_empty()).on(Act::Clear)])
+```
+
+单独放在树里就是一个「更多」按钮，点开是这张菜单。`.label("排序")`、`.icon("arrow-up-down")`、`.size(Size::S)` 改按钮，`.search()` 在菜单里加搜索框。
+
+- 项的 id 在整张菜单里（子页也算）不能重复，一张最多 100 项。
+- 项上还有 `.hint("一行小字")`。子页：`menu_item("more", "移到").inside("", [项…])`，可以多次 `.inside` 分组。
+- 能勾的项（`.checked(现在勾没勾)`）点了以后 `cx.value::<bool>()` 是该变成什么；不想点完就关接 `.stays()`。
+- 页上菜单里的快捷键只在菜单开着时管用。
+
+**列表行的菜单**：每一行自己挂，右键、Shift+F10、行上的「更多」打开。
+
+```rust
+row_item(clip.id.as_str(), clip.text.as_str()).menu(menu("", [
+    menu_item("pin", "置顶").on(Act::Pin),
+    menu_item("rename", "重命名").renames(),
+    menu_item("delete", "删除").shortcut("Delete").danger().on(Act::Delete),
+]))
+```
+
+- 点一项交回它的 `on`。说的是哪几行：`cx.value::<Vec<String>>()`（行 id，按列表里的顺序）；`cx.row()` 是第一个。右键没选中的行就只有那一行，右键选中的行是全部选中的。
+- 选了好几行时弹的是排在最前面、挂了菜单的那一行的菜单，所以同一个列表里各行的项最好一样。
+- 焦点在一行上时，项的快捷键直接管用。
+- `.renames()` 的项不交 `on`，就地开始改名，走列表的 `.renames(…)`；列表没开就什么都不发生。
+- 只要有一行挂了菜单，这个列表每一行都会有「更多」按钮，没挂菜单的那一行点了没反应。要么都挂，要么都不挂。
+
+### 弹层
+
+```rust
+popover("标签", button("标签").icon("tag"), column([toggle("只看未读", self.unread).on(Act::Unread)]))
+popover("作者", text(&author), text(&about)).hover().width(240)
+popover("原图", image("assets/a.png", "缩略图").width(48), image("assets/a.png", "原图")).hold().centred()
+```
+
+三个参数：读屏名字（必填，同一排里靠它认）、点哪一块、里面放什么。默认点开，挂在旁边；`.hover()` 鼠标停一会儿开；`.hold()` 按住才开；`.centred()` 放在正中；`.width(…)` 默认 320。
+
+- 开着没开着主程序记着，插件重画不会把它关掉；点外面、按 Esc 会关。插件不能自己开关它。
+- 触发件是按钮、又是点开的，按钮自己的 `.on` 不会交回来。
+- 里面放什么都行（列表行里的弹层除外：不能放列表）。在行里的弹层，里面的动作带着那一行。
+
+### 按 Esc 先收自己的东西
+
+```rust
+let page = column([answer]);
+if self.answer.is_some() { page.on_escape(Act::Clear) } else { page }
+```
+
+页面或小窗按 Esc 本来是收起岛、关掉小窗。写了 `.on_escape(动作)`，这一下就先交给插件，岛留着；动作和点按钮一样进 `act`，没有带的值。
+
+- **有东西要先收时才写，没有就不写**，不然用户每次都要多按一下。
+- 控件排在前面：框里的字、弹层、菜单、正在问“确定吗”的按钮先收，它们都不要了才轮到这个。
+- 画一次只收一次。收了以后没画出新的样子，再按一次照样收起岛，所以插件留不住用户。
+- 写了几个时用套得最里面的，一样深用后面的。列表行、弹层、预览里面写了不算；首页组件和横幅里写了没有用。
+- 点岛外面、点收起、用快捷键收岛都不问插件。
+
+### 提示条
+
+页面底下冒出来的一句话，常用来「先删了，给几秒反悔」。它是树里的一个节点，**状态里有这回事就画出来，没了就别画**：
+
+```rust
+if let Some(gone) = &self.pending {
+    page = page.push(toast(format!("delete-{}", gone.id), "删掉了 1 条").undo(Act::Restore).gone(Act::Commit).seconds(6));
+}
+```
+
+- 参数是编号和一句话。`.undo(动作)` 才有撤销按钮，`.label("恢复")` 换按钮上的字；`.gone(动作)` 是时间到了或用户关掉了，**到这时才真的删**。两个动作的 `cx.value::<String>()` 都是编号。
+- 还有 `.seconds(…)`（默认 4）、`.tone(Tone::Danger)`、`.icon("trash-2")`。
+- 节点要一直放着，直到收到撤销或走了的回话。中途从树里拿掉（换了标签页没画它也算）就直接收回，两个动作都不发。
+- 每件事用自己的编号。回过话的提示条留在树里也不会再冒出来。
+- 不占排版位置；同时最多三条，多的排队。不能放在列表的行里。
+- 只在岛的页面上显示。收起条、横幅里放了不会显示；页面没打开过时由命令或订阅触发的事，要到页面画出来才冒。
+
+### 数字和进度
+
+```rust
+metric(self.count).unit("次").caption("今天")
+Metric::of(Figure::Time(Clock::Countdown(until)))
+progress("进度", Amount::Value(0.4))
+progress("专注", Amount::Span { from, until }).ring().center(Figure::Time(Clock::Countdown(until)))
+```
+
+`Amount::Value` 是 0 到 1；`Span` 从一个时刻走到另一个，主程序自己走。
+
+### 表格
+
+```rust
+table("apps", [
+    table_column("name", "名字").sorts().share(2.0),
+    table_column("memory", "内存").end().sorts().fixed(96.0),
+])
+.rows(self.apps.iter().map(|app| {
+    table_row(app.id.as_str(), [TableCell::from(app.name.as_str()), TableCell::number(format!("{} MB", app.memory), app.memory as f64)])
+        .on(Act::Open(app.id.clone()))
+}))
+.sort("memory", true)
+.picks(Act::Picked)
+.on_sort(Act::Sorted)
+```
+
+- 一格可以是字、带排序用数字的字（`TableCell::number`），或者一个节点（`.node(button("停"))`，这时 `text` 只用来排序和读屏）。节点里不能放列表、表格、时间线、表单、输入框、看图框、弹层、提示条和预览。
+- 列：`.end()` / `.center()` 对齐，`.fixed(宽)` / `.share(份数)`，`.least(宽)`，`.sorts()` 点表头能排。`.totals([…])` 是钉在底下的合计行。
+- 排序是主程序做的。`.on_sort` 告诉你用户点了哪列（`cx.value::<Sort>()`）；你给的 `.sort` 没变时保留用户的选择。
+- `.picks(动作)` 能选一行，`cx.value::<Vec<String>>()` 是选中的行 id。行的 `.on` 是按这一行，`cx.row()` 是行 id。
+- `.on_width(动作)` 是拖完列宽（`cx.value::<Resized>()`，双击列边恢复默认时 `wide` 是 `None`）。要记住就存下来，下次用 `.wide(宽)` 给回去。
+- 一张表最多 1000 行，全部随树一起发，没有按行要数据。高度超过页面时自己滚。
+
+### 时间线
+
+```rust
+timeline("today", self.events.iter().map(|event| {
+    moment(event.id.as_str(), event.start_ms, event.title.as_str())
+        .until(event.end_ms)
+        .meta(text(event.place.as_str()).dim())
+        .button(button("完成").on(Act::Done(event.id.clone())))
+        .on(Act::Open(event.id.clone()))
+}))
+.empty(empty("今天没事"))
+```
+
+- 时刻是毫秒。默认按天分组、画一条“现在”的线；`.ungrouped()`、`.hide_now()` 关掉。`.all_day()` 是全天，`.tone(…)` 改点的颜色，`.inside(节点)` 是展开在下面的内容。
+- 动作里 `cx.row()` 是那一条的 id。
+- 内容一变，时间线会滚回顶上。每一条算进整棵树的 500 个节点。
+
+### 月历
+
+```rust
+calendar("日程")
+    .selected(&self.day)
+    .notes(self.days.iter().map(|day| day_note(&day.date, day.name.as_str()).mark(DayMark::Rest).dot(Tone::Accent)))
+    .week_start(WeekStart::Monday)
+    .on_pick(Act::Day)
+    .on_turn(Act::Month)
+```
+
+- 日子写成 `"2026-12-24"`，月写成 `"2026-12"`。`on_pick` 的 `cx.value::<String>()` 是日子，`on_turn` 的是翻到的月，这时可以按需取那个月的备注。
+- 翻到哪个月主程序记着；你改了 `.month` 或 `.selected` 到别的月它才跟着换。
+- `.weeks()` 显示周数，`.compact()` 不画备注文字（放进弹层时用），`.between(从, 到)` 之外的日子点不了。
+
+### 图表
+
+```rust
+chart("占用", ChartKind::Area)
+    .series(series("CPU", self.cpu.iter().copied()))
+    .series(series("内存", self.memory.iter().copied()))
+    .labels(self.times.clone())
+    .range(Some(0.0), Some(100.0))
+    .unit("%")
+    .on_pick(Act::Point)
+```
+
+- 种类：`Line`、`Area`、`Bars`、`Spark`（迷你线，没坐标）、`Heat`（按天的格子图：第一组数据是每天一个，配 `.first_day("2026-01-01")`）、`Share`（占比条：每组数据是一份，取它的和）。
+- 名字必填（读屏用），`.summary(…)` 补一句结论。缺的点给 `None`。`.reference(ref_line(80.0, "上限"))` 画参考线，`.stacked()`、`.no_axes()`、`.legend(…)`、`.height(…)`、`.digits(…)`、`.prefix(…)`。
+- `on_pick` 的 `cx.value::<usize>()` 是第几个点。
+
+### 波形
+
+```rust
+waveform("录音", Sound::Levels(self.levels.clone())).style(WaveStyle::Trace)
+```
+
+音量是 0 到 1。`Bars(根数)`、`Wave`、`Trace`（默认）。`Sound::Live(通道)` 是给跟着声音动的波形留的，插件现在还发不了活数据，见第 16 节。
+
+### 带时间的文字
+
+歌词、字幕、朗读稿：一句一句带开始毫秒，主程序跟着进度高亮、滚动。
+
+```rust
+timed_text("歌词", self.lines.iter().map(|line| timed_line(line.from_ms, line.text.as_str())), Playhead::Walking { millis: self.at_ms, at: self.sampled_ms, rate: 1.0 })
+    .rows(3)
+    .on_pick(Act::Seek)
+    .on_now(Act::Line)
+```
+
+- 进度：`Playhead::At(毫秒)` 是停在那儿；`Walking { millis, at, rate }` 是“在 `at` 这个时刻（`cx.now_ms()`）读到了第 `millis` 毫秒，按 `rate` 倍速往下走”，主程序自己走，不用每帧发。暂停、跳转、变速时重新给一次。
+- 逐字高亮用 `TimedLine::of_words([timed_word("一", 0, 300), …])`，`.translation(…)` 是译文。
+- `.rows(n)` 是显示几行的滚动版，不写是单行。`.offset(毫秒)`、`.fill(TimedFill::Words)`、`.even()`、`.center()`、`.untranslated()`、`.lead("♪")`。
+- `on_pick` 的 `cx.value::<u64>()` 是那一句开始的毫秒；`on_now` 在换句时给 `TimedNow`（`Before`、`Line(第几句)`、`Gap`、`Over`）。
+- 唱过的字怎么画另给一份 `.look(…)`，页面上的走字和收起条上的那一句共用：
+
+```rust
+sung_look().color(0xff8fab).cover(format!("blob:{}", self.cover)).dim(45).glow(true).follow(false)
+```
+
+  - `color` 是 `0xRRGGBB`；`cover` 是一张位图（写法同图标里的图片），主程序从里面挑最鲜艳的色相。两样都填听 `color`；图里没有鲜艳的颜色、读不出时照 `tone`。和底色太近时主程序保住色相、调深浅。换图的空当沿用上一张的颜色。
+  - `dim` 是没唱到的字按正文颜色的百分之几画（15 到 80），0 是默认。高对比度下不认。
+  - `glow` 给唱过的字一圈柔光，不增加重画。
+  - `follow(false)`：一行放不下时不跟着滚。开了“减少动画”本来就不滚。
+  - 旧的插件包没有这几项，照原样画。
+
+### 缩小预览
+
+```rust
+preview("岛的样子", 640, 120, column([…])).most(0.6)
+```
+
+把一段界面按给定的设计尺寸画好再缩小放进来，整个当一张图（名字必填）。里面的东西点不动、不发任何动作，也不能放列表、表格、时间线、输入框、表单、弹层这些带自己状态的节点。`.most(0.6)` 是最多占可用宽度的几成。它只画节点，不读文件。
+
+### 画不出来的情况
+
+超过任何一条，整棵树不画（测试里直接失败）：500 个节点、12 层、同一棵树里列表或输入框（单行多行算一起）或提示条 id 重复、同一组选项或行或标签或菜单项 id 重复、一张菜单超过 100 项、列表的行里又放列表或提示条、能点的东西没有名字（图片、弹层、菜单项、提示条的字、月历、图表、带时间的文字、预览也要填）、表格超过 1000 行、把上面各节写明不能放的节点放了进去、列表行里放表格或时间线。树写成 JSON 最多 256 KB，列表最多 10 万行。
+
+## 5. 放在哪：页、收起条、横幅、首页组件
+
+清单的 `points` 里写插件往哪放东西，每条要有 `kind`、`id`、`title = { zh, en }`。**没写进 `points` 的放不上去。**
+
+```toml
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "喝水", en = "Water" }, height = 360 },
+  { kind = "island.collapsed/v2", id = "cups", title = { zh = "杯数", en = "Cups" } },
+  { kind = "island.banner/v2", id = "remind", title = { zh = "喝水提醒", en = "Drink reminder" } },
+]
+```
+
+现在主程序画得出来的是这四种（岛下浮条见下面单独一节）：
+
+| 接入点 | 怎么放 | 每个插件最多 |
+|---|---|---|
+| `island.page/v2` | `view` 返回内容。`height` 是默认高度 | 2 页 |
+| `island.collapsed/v2` | `cx.trail(id, &Trail { … })` | 2 项 |
+| `island.banner/v2` | `cx.banner(id, &Banner { … })` | 不限 |
+| `widget/v2` | `view` 返回内容，见「首页组件」 | 8 个 |
+
+超过上限的包能打出来、测试能过，但浮屿装不上。
+
+有两页时，`view` 里看 `surface.id` 分开画。
+
+收起条项目和横幅放上去之后归主程序管：
+
+- 插件闲着被收起来后它们**还在**。文字不会再更新（`time`、`progress` 照走），点它会把插件叫起来。
+- 浮屿重启后就没有了，要在 `start` 里按状态重新放；没东西可放时调 `cx.hide_trail(id)`，免得上一轮放的还挂着。
+- 用户关掉插件时一起撤掉。
+
+### 收起条项目
+
+```rust
+let trail = Trail {
+    icon: Some(IconSource::Name("glass-water".into())),
+    text: format!("{}", self.cups),
+    name: cx.t("bar.name").to_owned(),
+    level: Level::Ambient,
+    ..Trail::default()
+};
+cx.trail("cups", &trail);
+```
+
+- `name` 是读屏名字和悬停提示，要写。
+- 能显示 `text`、`time: Some(Clock)`、`progress: Some(Amount)`、`tone`、`side`。
+- `level`：`Ambient`（天气一类）、`Active`（正在进行，默认）、`Urgent`（等用户处理）。
+- `on` 空着时点它打开插件的第一页；填 `Action::of(&Act::X)` 就交回这个动作。
+- 要撤掉用 `cx.hide_trail(id)`。
+- 歌词一类跟着进度走的一句，另填 `sung: Some(Sung { line, playhead, fill, look: SungLook::default() })`：主程序自己逐字点亮、长句自己滚。只在换句、暂停、拖动、换速度时再放一次。`text` 照旧填同一句。`look` 见第 4 节“带时间的文字”。
+- `center: true` 让这一项默认待在收起条中间（`side` 不认）。用户自己摆过位置的照用户的。
+
+### 悬停卡
+
+鼠标停在收起的岛上时长出的一张小卡，每个插件最多 1 张。`points` 里写一条 `island.hover/v2`，再放内容：
+
+```rust
+let hover = Hover { title: song.title.clone(), body: song.artist.clone(), cover: song.cover.clone(), ..Hover::default() };
+cx.hover("now", &hover);
+```
+
+- `buttons` 最多 2 个；`on` 空着时点卡片打开插件的页。几家都有时轮着显示，`Level::Urgent` 的在前。
+- 撤掉用 `cx.hide_hover(id)`，测试里用 `fake.hover(id)` 读。
+
+### 横幅
+
+```rust
+let banner = Banner {
+    title: cx.t("remind.title").to_owned(),
+    body: cx.t("remind.body").to_owned(),
+    icon: Some(IconSource::Name("glass-water".into())),
+    buttons: vec![button(cx.t("remind.done")).on(Act::Drank)],
+    ttl_ms: 8_000,
+    ..Banner::default()
+};
+cx.banner("remind", &banner);
+```
+
+- 同一个 `id` 再放一次就是改它。`ttl_ms` 是多久后自己收走，0 用默认。用户点了按钮要撤掉就调 `cx.hide_banner(id)`。
+- `content: Some(Box::new(节点))` 可以放一根滑条或进度条；要更新内容就重新 `cx.banner`。
+- 点横幅本身：写了 `on` 就把这个动作交回来，没写就打开插件的第一页，没有页的点不动。点完横幅收走，`why` 是 `Acted`；等用户回答的只打开，不收走，也不算回答：`Urgent` 又带按钮的，或者有按钮标了危险、要等一会或要读完才能按的。点按钮和 `content` 里的控件不算点横幅。
+- 横幅没了会调 `banner_closed(id, why, cx)`。`why` 是 `fuyu_plugin::Closed`：`Dismissed` 用户点了叉，`Expired` 到时间，`Acted` 按了上面的按钮（按钮的动作另外送到），`Withdrawn` 插件自己收的或插件停用，`HandedBack` 要用户回答但开着勿扰。同一个 `id` 再放一次是改它，不算没了。插件正收着的时候，只有用户点叉会把它叫起来。测试里用 `fake.close_banner(id, Closed::Dismissed)`。
+
+### 岛下浮条
+
+岛下面多出的一行，给收起条放不下的歌词、待办，选中文字的译文。`points` 里写一条 `island.line/v2`（每个插件最多 2 条），再放内容：
+
+```rust
+let line = Line { spans: vec![Span::new(translated)], ..Line::default() };
+cx.put_line("peek", &line);
+```
+
+- 最多 6 小段、合起来 64 字。还能写 `icon`、`level`、`ttl_ms`；`on` 空着时点它打开插件的页。
+- 同一个 `id` 再放一次就是改它，`cx.remove_line(id)` 撤掉。测试里用 `fake.line(id)` 读。
+
+### 托盘卡
+
+左键点托盘图标（Mac 是菜单栏图标）弹出的卡片里，插件自己的一块。每个插件最多 1 张，同时最多显示 4 张。`points` 里写一条，`view` 里看 `surface.point == Point::Tray` 画：
+
+```toml
+{ kind = "tray.card/v2", id = "tray", title = { zh = "正在播放", en = "Now playing" } }
+```
+
+- 默认不显示，用户在设置的「托盘」页打开。`title` 不写就用插件的名字。
+- 宽 302，最高 232，再高就在里面滚。画法、动作、`visible` 和页面一样；卡片关着时不会来要界面，别为它定时刷新。
+- 只想在托盘里放一个动作，用命令的 `in_tray = true`（第 6 节），不用画卡。
+
+### 侧边翼
+
+屏幕左右边上拉开的抽屉。用户在设置的「侧边翼」页打开，再把页放过去，默认关。
+
+- 岛的页（`island.page/v2`）不用改就能放过去，动作、`visible` 都一样。`env.frame()` 是抽屉里能画的大小，和岛上不同，别写死宽度。
+- 想在图标条上放一个按钮，`points` 里写一条，`command` 是自己 `commands` 里的 id，点了就执行它。每个插件最多 4 个，所有插件一共显示 6 个。没写 `command` 或对不上的不显示。
+
+```toml
+{ kind = "side-dock.action/v2", id = "drink", title = { zh = "喝一杯", en = "Drink" }, icon = "droplet", command = "drink" }
+```
+
+### 首页组件
+
+首页和桌面上用户自己摆的小卡片，两处画的是同一个组件。桌面上的卡片不抢键盘，里面的输入框打不了字，别把必须打字的事放进去。`points` 里写一条 `widget/v2`，`view` 里看 `surface.point == Point::Widget` 和 `surface.id` 分开画。
+
+```toml
+{ kind = "widget/v2", id = "cups", title = { zh = "杯数", en = "Cups" }, sizes = ["s", "m"], settings = true }
+```
+
+- `sizes` 是支持的大小：`s`（1×1）、`m`（2×1）、`l`（2×2）、`w`（4×1）。不写是四种都行。写了别的字，包装不上。
+- `settings = true` 时组件的菜单里有「组件设置」，打开插件的设置页。一份组件单独的设置还没有。
+- `env.frame()` 的宽高是卡片里面能画的大小（1×1 是 96×98），整体缩放由主程序做。放不下的部分被裁掉。
+- 同一个组件用户可以摆几份、大小不同，每份各画一次，只能靠 `env.frame()` 分。
+
+## 6. 命令和快捷键
+
+```toml
+commands = [
+  { id = "drink", title = { zh = "记一杯", en = "Log a cup" }, key = "Ctrl+Alt+D" },
+  { id = "quote", title = { zh = "摘一句", en = "Quote" }, key = "Ctrl+Alt+Q", takes_selection = true, only_in = ["chrome", "msedge"] },
+]
+```
+
+`key` 是默认快捷键。macOS 上要换一个默认键时加 `mac_key`（例如 `mac_key = "Ctrl+Alt+Cmd+Space"`），别的系统不看它；用户自己设过的键始终优先。
+
+```rust
+use fuyu_system_input::selection::Selection;
+
+fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
+    match command {
+        "drink" => cx.post(Act::Drank),
+        "quote" => match cx.value::<Selection>() {
+            Some(Selection::Text { text, .. }) => self.quotes.push(text),
+            _ => self.problem = "没取到选中的文字".into(),
+        },
+        _ => {}
+    }
+}
+```
+
+`key` 是默认的全局快捷键，用户能改。除了功能键、`PrintScreen`、`Pause`，必须带修饰键。两个插件要同一个键时归先装的。
+
+要按下就打开岛，加 `opens_island = true`，再用 `view = "<页的 id>"` 说开哪一页，不写就是第一页。岛先打开，`command` 随后照样会被调到。
+
+自己决定什么时候开，用 `island/v1`（包 `fuyu-contracts-island`）：`open(Open { page })` 填自己的页 id，或 `<插件>/<页>`；`close(())` 收起。只有用户动过手引出来的打开才会抢键盘。测试用 `FakeIsland`，`asked()` 看要过哪些页。
+
+同一个服务还能：`settings(Settings { plugin })` 打开设置窗口、停在某个插件那一页，空串是你自己，别的插件填编号（比如要用户先去配好 `@fuyu/ai-services`）；只有用户动过手引出来的才开，否则失败；`close_window(CloseWindow { window })` 关掉自己的弹窗（`plugin-window/v1` 的 id，比如用户在里面点了“复制”之后）。测试用 `settings_asked()`（按顺序的插件编号）、`closed()` 看。
+
+页里有事没做完（比如字写到一半）就 `hold(Hold { page, held: true })`：停在这一页时鼠标移开、切去别的程序，岛都不收，页头出一个「收起」给用户自己收；做完 `held: false`，插件停了也自动解除。`page` 填自己的页 id，空串是第一页。测试用 `held()` 看。
+
+有事在进行（在放歌、有进行中的待办）就 `stay(Stay { on: true })`：岛闲着时不自动贴边收起；不会把已经收起的岛叫出来，用户自己收照样收。完了 `on: false`，插件停了也自动解除。测试用 `stays()` 看。
+
+**自己的窗口**：清单里写一个 `plugin-window/v1`，界面照画页那样在 `view` 里按 `Point::Window` 和 id 分。
+
+```toml
+points = [
+  { kind = "plugin-window/v1", id = "popup", title = { zh = "剪贴板历史", en = "Clipboard history" }, window = "popup", at_setting = "place" },
+  { kind = "plugin-window/v1", id = "reader", title = { zh = "讲稿", en = "Script" }, window = "small", width = 560, height = 300 },
+]
+```
+
+- `window = "popup"`：弹窗。点别处就收，标题栏有图钉，钉住后一直开着，下次也开在钉的地方。
+- `window = "small"`：小窗。一直开着，按 Esc、点关闭或在它前面再按一次快捷键才关；开着但不在最前时，按快捷键是叫到最前。
+- `width`、`height` 是 240 到 900，不写是 380 × 559。两种都置顶、能打中文、能拖，不能拉大小。
+- `at = "pointer"`（鼠标旁边）或 `"center"`（屏幕中间）。弹窗不写是鼠标旁边。小窗不写就先开在中间，以后记住用户放的地方；写了就每次重开都照写的来。
+- 想让用户挑，写 `at_setting = "<设置键>"`，那个设置的值是 `pointer` 或 `center`。
+- 开它：命令写 `view = "<窗口的 id>"`，按快捷键、从托盘和搜索里点都直接开，按快捷键时不经过你的 `command`。或者自己调 `island/v1` 的 `open_window(OpenWindow { window, at })`，只有用户动过手引出来的才开，否则是 `unsupported`。关它用 `close_window`。
+- 让用户挑快捷键开的是窗口还是岛上的页，命令再写 `opens_island = true, view_setting = "<设置键>"`，那个设置的值是窗口或页的 id。
+- 命令写 `win_v_setting = "<开关的键>"`，那个开关打开时，按 Win+V 也算按了这条命令的快捷键（只有 Windows）。
+- 开着、关上都会调 `visible`。关上一分钟后窗口就销毁，界面的状态要自己存。
+- 测试用 `FakeIsland` 的 `windows_asked()`、`closed()` 看，界面用 `fake.show(&Surface::new(Point::Window, "popup"))`。
+
+别的插件有哪些命令，问 `commands/v1`（包 `fuyu-contracts-plugins`）：`list(())` 是所有开着的插件的命令，`plugins(())` 是装着的插件，`run(Run { plugin, id })` 等于按了它的快捷键，变了来 `changed`。测试用 `FakeCommands`。
+
+主程序给全部数据做的备份，问 `backup/v1`（同一个包）：`list(())` 新的在前，`make(())` 现在做一份，`restore(Restore { name })` 换回某一份。`restore` 只在用户刚点了什么的时候能用，主程序会自己弹框再问一遍，点了“是”就关掉重开、换回数据，返回值说用户点没点“是”。磁盘满了是 `no-room`，备份坏了是 `damaged`，没有这一份是 `not-found`，前一件还没做完是 `busy`。测试用 `FakeBackups`。
+
+### 只在某些程序里生效
+
+要让一条命令出现在托盘菜单里，加 `in_tray = true`。托盘里插件命令最多 8 条，多出来的不显示。
+
+`only_in` 写程序名或文件名（`Code`、`code.exe`、`Safari.app`），比较时忽略大小写和 `.exe`、`.app` 后缀。空着就是哪里都生效。别的程序在前台时按这个键什么都不发生；键仍然被浮屿占着。
+
+### 拿选中的文字
+
+`takes_selection = true` 的命令，按快捷键时浮屿先取前台程序里选中的文字，再调 `command`，用 `cx.value::<Selection>()` 读。要加依赖 `fuyu-system-input = { path = "<sdk>/system/input" }`。
+
+| 取到什么 | 收到的值 | JSON |
+|---|---|---|
+| 文字 | `Selection::Text { text, cut }`，超过 10 万字只给前面并置 `cut` | `{"got":"text","text":…,"cut":false}` |
+| 没有选中，或是密码框、密码管理器 | `Selection::Nothing` | `{"got":"nothing"}` |
+| 前台是以管理员身份运行的窗口 | `Selection::Elevated` | `{"got":"elevated"}` |
+| 剪贴板存不下来，所以没去复制 | `Selection::Unsaved` | `{"got":"unsaved"}` |
+
+上一次还没取完时再按，这次什么都不发生。
+
+### 接链接和文件
+
+命令可以声明自己接 `fuyu://` 链接或双击打开的文件，不需要设快捷键，通常同时写 `opens_island = true` 和 `view`：
+
+```toml
+commands = [
+  { id = "import", title = { zh = "导入", en = "Import" }, opens_island = true, view = "main", opens_links = ["action/import"], opens_files = [".fuyuaction", ".fuyu-action.json"] },
+]
+```
+
+- `opens_links` 写 `fuyu://` 后面、`?` 前面那一段，整段对上才算，不分大小写，末尾的 `/` 和 `#` 后面的部分忽略；不能写空的，也不能带 `?`、`#` 或空白。
+- `opens_files` 写文件名的后缀，必须以 `.` 开头，不分大小写；插件包后缀（`.fuyu` 等）归浮屿自己，写了也不会交给插件。
+- 几个插件都认同一段链接或后缀时，归先装的；主程序自己读文件，只收不超过 64 KB 的 UTF-8 普通文件，只交文件名（不带路径）和正文。
+- 网页和别人发来的文件都不可信：**只打开预览页给用户看，绝不能不经界面确认就自动执行、导入或安装。**
+
+收到的值是 `fuyu-contracts-island` 里的 `Handed`，用 `cx.value::<Handed>()` 读：
+
+| 来源 | 收到的值 | JSON |
+|---|---|---|
+| `fuyu://` 链接 | `Handed::Link { link }` | `{"handed":"link","link":…}` |
+| 文件 | `Handed::File { name, text }` | `{"handed":"file","name":…,"text":…}` |
+
+```rust
+use fuyu_contracts_island::Handed;
+
+fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
+    if command == "import" {
+        match cx.value::<Handed>() {
+            Some(Handed::Link { link }) => self.show_preview(link),
+            Some(Handed::File { text, .. }) => self.show_preview(text),
+            None => {}
+        }
+    }
+}
+```
+
+测试里用 `fake.command_with("import", &Handed::Link { link: "fuyu://action/import?d=…".into() })` 调它。
+
+## 7. 保存数据和设置
+
+### 状态
+
+见第 3 节：放进结构体字段就行。
+
+### 数据文件
+
+`std::fs` 里写**相对路径**，读写的就是插件自己的数据目录：`std::fs::write("notes.txt", text)`。测试跑在普通电脑上，相对路径会落在插件源码文件夹里，所以把读写和计算分开，测试只测计算。
+
+系统服务给你的完整路径要用 `std::fs` 打开时，先过一遍 `fuyu_plugin::file_path(&path)`。
+
+### 改别的程序的配置
+
+往别人的配置文件里写东西（AI 工具的钩子、MCP 服务），不要用 `std::fs`，用 `fs/v1` 的 `edit`，写的时候把怎么撤一起交上：
+
+```rust
+let content = fuyu_libs_edits::json::add(&now, &["hooks", "Stop"], &entry)?;
+fs.edit(caller, Edit {
+    path,
+    content,
+    undo: vec![Step::CutItems { under: vec!["hooks".into()], words: program.clone() }],
+    lasts: Lasts::UntilOff,
+}).await?;
+```
+
+- 用户停用、卸载你的插件时，浮屿照着撤，**不用你在跑**。再打开时要不要重新写，由你自己决定，所以记住「用户要过」这件事。
+- 撤的五种写法：`CutBlock` 删掉两行标记之间的，`CutItems` 删掉列表里提到某个词的那几项，`PutKey` 把一个键改回原来的值，`PutItem` 把换掉的那一项放回去，`PutText` 把换掉的那段文字接回末尾（TOML 这类纯文本用，文件里已经有就不加）。`words` 要写只有你自己才有的，例如程序的完整路径。
+- 撤的是那时候的文件，用户中途改的会留下。撤完和原来一样，就一个字节不差地还回去；文件本来没有，就删掉。
+- 照你写的撤不干净、文件读不懂、是个链接，`edit` 都直接报错，什么都不写。
+- 用户在你的页面上点「移除」时，调 `undo`，不用自己写一遍撤的代码。
+- 只改一会儿的用 `Lasts::UntilStopped`：插件一停、浮屿一退就撤。
+- 测试里 `FakeFs` 照同样的规则撤，`turned_off("插件")` 就是停用。
+- 保住注释和排版的算法在 `fuyu-libs-edits`：`json` 认带注释的 JSON，`block` 管 TOML、YAML 这类用标记行圈起来的一段。
+
+### 设置
+
+写在清单里，浮屿据此画设置页，插件只读：
+
+```toml
+settings = [
+  { key = "goal", kind = "choice", title = { zh = "目标", en = "Goal" }, options = [5, 8, 10], default = 8 },
+  { key = "sound", kind = "toggle", title = { zh = "响一声", en = "Play a sound" }, default = true },
+  { key = "unit", kind = "choice", title = { zh = "单位", en = "Unit" }, options = [
+    { value = "ml", zh = "毫升", en = "ml" },
+    { value = "cup", zh = "杯", en = "cups" },
+  ], default = "cup" },
+]
+```
+
+```rust
+let goal: u32 = env.setting("goal");
+let sound: bool = cx.setting("sound");
+let unit: String = env.setting("unit");
+```
+
+- 没有这个键、类型对不上时，读到的是类型的默认值（`false`、`0`、空串），不报错。
+- 能改的 `kind`：`toggle`、`number`、`slider`（要写 `min`、`max`）、`choice`、`multi`、`select`、`text`、`multiline`、`list`、`color`、`file`、`folder`、`hotkey`、`time`、`weekday`、`date`。只有 `password` 能写进清单但设置页上暂时改不了。
+- `weekday` 存的是数字数组，1 是周一、7 是周日，读成 `Vec<u8>`。
+- 可以写 `help = { zh, en }`、`min`、`max`、`systems = ["windows"]`。
+- 还没做好的设置写 `hidden = true`：设置页不显示它，键和存过的值留着，读到的还是存的值或默认值。
+- 改了之后调 `settings_changed`；看得见的页自动重画。
+- 一项只在另一项是某个值时才有用，就写 `show_if`，用户改了那一项它当场出现或收起：
+
+```toml
+settings = [
+  { key = "sound", kind = "toggle", title = { zh = "响一声", en = "Play a sound" }, default = true },
+  { key = "volume", kind = "slider", min = 0, max = 100, title = { zh = "音量", en = "Volume" }, default = 60, show_if = { key = "sound", is = true } },
+]
+```
+
+`key` 是同一个插件里的另一项。`is` 可以是数组，对上一个就算；那一项是 `multi`、`list`、`weekday` 时，值里有一个对上就算；不写 `is` 等于 `is = true`。几个条件要同时成立就写成数组 `show_if = [{ … }, { … }]`。那一项自己没显示，这一项也不显示。藏起来的项值还在，插件照样读得到。写错了打包时会报，已经装上的则照样显示。
+
+## 8. 时间和定时
+
+时间用 `cx.now_ms()`（UTC），算几点几号用 `cx.local_ms()`（本地），都是 `u64` 毫秒。别用 `SystemTime::now()`（测试没法拨）和 `chrono::Local`（沙箱里是 UTC）。
+
+页面上走的倒计时用 `time_text`，不需要定时器。要在某个时刻做事，用 `timer/v1`，它在系统服务里：
+
+```toml
+fuyu-system-base = { path = "<sdk>/system/base" }
+```
+
+| 方法 | 参数 | 说明 |
+|---|---|---|
+| `every` | `Every { id: String, millis: u64 }` | 大约每隔这么久，最少 1000 毫秒。不保存，每次 `start` 重新登记 |
+| `after` | `After { id: String, millis: u64, notice: Option<Notice> }` | 过这么久响一次，浮屿重启后还在 |
+| `ensure` | 同 `after` 的 `After` | 这个 `id` 还在就不动，回 `false`；没有才设。插件起来时重新登记用它 |
+| `at` | `At { id: String, at_ms: i64, notice: Option<Notice> }` | 到某个时刻响一次，重启后还在 |
+| `cancel` | `Cancel { id: String }` | 撤掉，返回有没有这一条 |
+| `now` | `()` | `Now { unix_ms: i64, utc_offset_minutes: i32 }` |
+
+`at_ms` 和 `due` 里的时刻是 `i64`，`cx.now_ms()` 是 `u64`，填的时候写 `as i64`。一个插件最多 256 个定时。
+
+- 同一个 `id` 再登记就是换掉。
+- 到点来一个 `due` 事件：`Due { id, seq, due_ms, fired_ms, missed }`，`due_ms` 是该响的时刻，`fired_ms` 是实际响的时刻。插件没在跑时会被叫起来。
+- 电脑睡过了、浮屿没开着：醒来或启动后**补响一次**，`fired_ms` 比 `due_ms` 晚。`every` 睡过去几轮也只补一次。
+- `missed` 只和 `notice` 有关：设了 `expires_after_ms`、晚得超过它时为 `true`，提醒也不弹。没带 `notice` 的永远是 `false`。
+- 在 `start` 里用同一个 `id` 重新登记是安全的：到了点还没送到的那次响照样送到。但 `due` 送到过之后再用这个 `id` 登记，会撤掉还在显示的提示。
+
+### 例子：每天零点清零
+
+```rust
+use fuyu_plugin::api::Caller;
+use fuyu_plugin::view::{Node, button, column, metric};
+use fuyu_plugin::{Cx, Env, Plugin, Surface};
+use fuyu_system_base::timer::{At, Due, TimerV1};
+use serde::{Deserialize, Serialize};
+
+const DAY_MS: u64 = 86_400_000;
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Water {
+    pub cups: u32,
+    pub day: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum Act {
+    Drank,
+    #[serde(skip)]
+    Due(Due),
+}
+
+impl Water {
+    fn today(&mut self, cx: &mut Cx<Act>) {
+        let local = cx.local_ms();
+        if self.day != local / DAY_MS {
+            self.day = local / DAY_MS;
+            self.cups = 0;
+        }
+        let midnight = cx.now_ms() + (DAY_MS - local % DAY_MS);
+        let at = At { id: "midnight".into(), at_ms: midnight as i64, notice: None };
+        let timer = cx.service::<TimerV1>();
+        cx.send(async move { timer.at(Caller::default(), at).await });
+    }
+}
+
+impl Plugin for Water {
+    type Act = Act;
+
+    fn start(&mut self, cx: &mut Cx<Act>) {
+        cx.watch(TimerV1::due(), (), Act::Due);
+        self.today(cx);
+    }
+
+    fn view(&self, _surface: &Surface, _env: &Env) -> Node {
+        column([Node::from(metric(self.cups).unit("杯")), button("记一杯").on(Act::Drank).into()]).into()
+    }
+
+    fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
+        match act {
+            Act::Drank => {
+                self.today(cx);
+                self.cups += 1;
+            }
+            Act::Due(due) if due.id == "midnight" => self.today(cx),
+            Act::Due(_) => {}
+        }
+    }
+}
+
+fuyu_plugin::export!(Water);
+```
+
+测试里拨时间再让它响：
+
+```rust
+use std::sync::Arc;
+
+use fuyu_plugin::Surface;
+use fuyu_plugin::api::UserAct;
+use fuyu_plugin::fake::Fake;
+use fuyu_plugin::view::Action;
+use fuyu_system_base::timer::{Due, FakeTimer, TimerV1};
+use water::{Act, Water};
+
+#[test]
+fn starts_over_after_midnight() {
+    let timer = Arc::new(FakeTimer::default());
+    let mut fake = Fake::<Water>::new().serve::<TimerV1>(timer.clone()).start();
+    let page = Surface::page("main");
+    fake.act(&page, UserAct { action: Action::of(&Act::Drank), ..UserAct::default() });
+    assert_eq!(fake.plugin().cups, 1);
+    fake.pass(24 * 3_600_000);
+    let due = Due { id: "midnight".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+    fake.emit(TimerV1::due(), &due);
+    assert_eq!(fake.plugin().cups, 0);
+    assert!(timer.set_ids().contains(&"midnight".to_owned()));
+}
+```
+
+### 让主程序替你弹提醒
+
+`notice: Some(Notice { … })` 到点时主程序自己弹一条横幅，插件不用在跑：
+
+```rust
+let notice = Notice {
+    title: cx.t("remind.title").to_owned(),
+    actions: vec![Action { id: "done".into(), label: cx.t("remind.done").to_owned() }],
+    snooze: true,
+    ..Notice::default()
+};
+```
+
+`Notice` 和 `Action` 在 `fuyu_system_base::timer` 里，字段有 `title`、`body`、`actions`（最多 4 个）、`snooze`（多一个“稍后”按钮，5 分钟后再响）、`expires_after_ms`、`sound`、`repeat`。`sound` 填浮屿自带提示音的名字（常量在 `fuyu_system_sound::audio::chime`，例如 `Some(chime::COMPLETE.into())`，认不出的名字退回 `complete`，`None` 静音）；`repeat` 是响几遍（`0` 一直响到点按钮，最长 5 分钟）。用户点了按钮来 `acted` 事件（`Acted { id, action }`），`cx.watch(TimerV1::acted(), (), Act::Acted)`；点“稍后”时 `action` 是 `snooze`。
+
+只是想等一小会儿，比如等用户停下打字，用 `wait(Wait { millis })`：到点就返回，最多一小时，不写盘，丢掉那次调用就不等了。测试用 `FakeTimer::waits()` 看等过多久。
+
+### 时区和改时间
+
+`cx.local_ms()` 用的是插件起来那一刻的时区，之后换时区、进出夏令时它**不跟着变**。要紧的话订阅 `clock`（`cx.watch(TimerV1::clock(), (), Act::Clock)`）：系统时间跳变或时区偏移变了会收到 `Now`，拿它的 `utc_offset_minutes` 自己算。只有手上有定时的插件收得到。
+
+## 9. 系统服务
+
+用法都一样：
+
+1. 在 `[dependencies]` 加对应的包：`fuyu-system-<组> = { path = "<sdk>/system/<组>" }`。
+2. `let service = cx.service::<某某V1>();`
+3. 调方法的第一个参数固定是 `Caller::default()`。用 `cx.run`（要结果）或 `cx.send`（不要结果）跑。任务是 `async move`，要用到的数据先拷出来，不能借 `self`。
+4. 订阅在 `start` 里写 `cx.watch(某某V1::信号(), (), Act::某个)`。
+
+调用失败是 `Failure { code, message }`。一次调用最多 30 秒；契约里写了 `, within <秒数>` 的方法照它写的（`NetV1` 的 `request`、`ProcessV1` 的 `run` 是一小时）。你自己的契约也能写：`async fn translate(Translate) -> Translated, within 120;`。在处理别人的调用时去调别的服务，两边的时限取短的。主程序没提供的服务，调用失败，`code` 是 `not-ready`。
+
+| 服务 | 组 | 契约 | 测试里的假实现 |
+|---|---|---|---|
+| 定时（第 8 节） | `base`（模块 `timer`） | `TimerV1` | `FakeTimer`：`set_ids()`、`set_now(Now)` |
+| 联网（第 10 节） | `net`（`net`） | `NetV1` | `FakeNet`：`answer(段)`、`asked()` |
+| SQLite | `data`（`db`） | `DbV1` | `FakeDb`：`answer(Page)`、`ran()` |
+| 打开网址和文件 | `integration`（`shell`） | `ShellIntegrationV1` | `FakeShellIntegration`：`opened()`、`revealed()`、`osd_hidden()` |
+| 音量和声音 | `sound`（`audio`） | `AudioV1` | `FakeAudio`：`set_output(Volume)`、`playing()` |
+| 显示器、亮度、截图 | `capture`（`screen`） | `ScreenV1` | `FakeScreen`：`set_displays`、`set_reading`、`set_windows`、`set_color`、`captures()` |
+| 摄像头麦克风、大写键 | `machine`（`device`） | `DeviceV1` | `FakeDevice`：`set(InUse, 大写, 数字)` |
+| 运行程序、常驻程序 | `machine`（`process`） | `ProcessV1` | `FakeProcess`：`answer(…)`、`ran()`、`keeps()`、`let_go_of()`、`end_kept(名字, 码)` |
+| 睡眠、锁屏、电源 | `machine`（`power`） | `PowerV1` | `FakePower`：`set_locked(bool)`、`set_battery(bool)` |
+| 处理器、内存、显卡、网速、最占的程序 | `machine`（`sysinfo`） | `SysinfoV1` | `FakeSysinfo`：`set_base`、`set_gpu`、`set_programs`、`set_disk`、`set_battery`、`asked()` |
+| U 盘和移动硬盘 | `machine`（`volumes`） | `VolumesV1` | `FakeVolumes`：`set(Option<Vec<Volume>>)`、`asked()` |
+| 焦点控件 | `desktop`（`accessibility`） | `AccessibilityV1` | `FakeAccessibility`：`set_focused(…)` |
+| 别的程序的窗口 | `desktop`（`windows`） | `WindowsV1` | `FakeWindows`：`set_windows`、`places()`、`refuse_places(…)` |
+| 前台程序、已装的程序 | `desktop`（`apps`） | `AppsV1` | `FakeApps`：`set_front(…)`、`set_installed(…)`、`launched()` |
+| 选中的文字 | `input`（`selection`） | `SelectionV1` | `FakeSelections`：`answer(Selection)` |
+| 全局快捷键 | `input`（`hotkey`） | `HotkeyV1` | `FakeHotkey`：`held()`、`set_taken(键)` |
+
+类型都在 `fuyu_system_<组>::<模块>` 里，例如 `fuyu_system_integration::shell::{Open, ShellIntegrationV1}`。下面是每个方法收什么、给什么；`()` 是直接传 `()`。两个 `Open`（打开网址、打开数据库）和联网的 `Request`、定时的 `Notice` 带 `Default`，可以只填要的字段，其余 `..Default::default()`。
+
+### 打开网址和文件 `ShellIntegrationV1`
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `open` | `Open { target: String }`：网址（`https://…`、`mailto:…`）或本机文件、文件夹的绝对路径；会运行程序的文件会被拒 | `()` |
+| `reveal` | `Reveal { paths: Vec<String> }`：打开这些文件、文件夹所在的文件夹并选中它们。同一文件夹的一起选中，不同文件夹各开一个窗口。有一个不存在就整次失败（`not-found`）、一个窗口都不开 | `()` |
+| `hide_system_osd` | `HideOsd { hidden: bool }`：藏掉系统自己的音量、亮度浮层，只在 Windows | `()` |
+
+```rust
+let shell = cx.service::<ShellIntegrationV1>();
+cx.send(async move { shell.open(Caller::default(), Open { target: url, ..Open::default() }).await });
+```
+
+### SQLite `DbV1`
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `open` | `Open { path: String, read_only: bool, reset_if_damaged: bool }`：`path` 相对数据目录、绝对路径或 `:memory:`；开别的程序的库时设 `read_only` | `Opened { db: u64, set_aside: Option<String> }` |
+| `execute` | `Execute { db, statement: Statement { sql: String, params: Vec<Value> } }` | `Changes { changes: u64, last_insert_rowid: i64 }` |
+| `transaction` | `Transaction { db, statements: Vec<Statement> }`：全成或全不成 | `Vec<Changes>` |
+| `query` | `Query { db, statement, page_rows: u32 }`：每段行数，0 是 200，最多 2000 | 分段的 `Page { columns: Vec<String>, rows: Vec<Vec<Value>> }`，像联网那样用 `collect` 收 |
+| `close` | `Close { db }` | `()` |
+
+`Value` 是 `Null`、`Integer(i64)`、`Real(f64)`、`Text(String)`、`Blob(Vec<u8>)`。最多同时开 16 个库。订阅 `changed()`，订阅参数 `Watch { db }`，来的是 `Changed { db, tables: Vec<TableChange> }`，`TableChange { table: String, rows: Vec<i64>, truncated: bool }`。
+
+```rust
+async fn titles(db: Arc<dyn Db>) -> Result<Vec<String>, Failure> {
+    let open = Open { path: "notes.db".into(), ..Open::default() };
+    let handle = db.open(Caller::default(), open).await?.db;
+    let statement = Statement { sql: "SELECT title FROM notes WHERE day = ?".into(), params: vec![Value::Integer(1)] };
+    let (out, heard) = collect::<Page>();
+    db.query(Caller::default(), Query { db: handle, statement, page_rows: 0 }, out).await?;
+    let rows = heard.take()?.into_iter().flat_map(|page| page.rows);
+    Ok(rows.filter_map(|row| match row.into_iter().next() {
+        Some(Value::Text(title)) => Some(title),
+        _ => None,
+    }).collect())
+}
+```
+
+### 音量和声音 `AudioV1`
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `play` | `Play { id: String, path: String, volume: f32, looping: bool }`：`path` 填正斜杠的完整路径，或用 `chime::own(…)` 放浮屿自带提示音（`fuyu:<名字>`）；`volume` 0 到 1；同一个 `id` 再放就是换掉 | `()` |
+| `stop` | `Stop { id: String }` | `()` |
+| `volume` | `()` | `Volume { level: f32, muted: bool }` |
+| `set_volume` | `SetVolume { level: f32, from: Option<f32> }`：`from` 只在拖滑条时填拖之前的值，平时 `None` | `()` |
+| `mute` | `Mute { muted: bool }` | `()` |
+
+订阅 `volume()`，来 `Volume`。最多同时放 8 个，单个文件 32 MiB。
+
+到点响铃交给到点单（`timer/v1` 的 `Notice.sound` 直接填 `chime::COMPLETE` 等名字，不用 `own`）；插件自己放一声浮屿自带的提示音（例如待办勾掉时「叮」一声），用 `audio.play` 配 `chime::own(COMPLETE)`。十个自带提示音常量都在 `fuyu_system_sound::audio::chime` 里（`ACK`、`APPROVAL`、`COMPACT`、`COMPLETE`、`ERROR`、`IDLE`、`QUESTION`、`QUOTA_LOW`、`QUOTA_RESET`、`START`）：
+
+```rust
+use fuyu_plugin::api::Caller;
+use fuyu_system_sound::audio::{
+    AudioV1, Play,
+    chime::{COMPLETE, own},
+};
+
+let audio = cx.service::<AudioV1>();
+cx.send(async move {
+    audio
+        .play(
+            Caller::default(),
+            Play { id: "done".into(), path: own(COMPLETE), volume: 1.0, looping: false },
+        )
+        .await
+});
+```
+
+要放插件自己的音频文件，插件读不到自己包里的 `assets/` 路径：用 `include_bytes!` 编进来，写进数据目录，再传 `format!("{}/ding.wav", cx.data_dir())`。
+
+### 显示器、亮度、截图 `ScreenV1`
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `displays` | `()` | `Displays { displays: Vec<Display> }`，`Display { id: String, bounds: Rect, work_area: Rect, scale: f32, primary: bool }` |
+| `brightness` | `()` | `Brightness { level: f32, settable: bool }` |
+| `set_brightness` | `SetBrightness { level: f32 }`：0 到 1 | `()` |
+| `capture` | `Capture { source: Source, to: Option<String> }`：`Source::Display(id)`、`Region(Rect)`、`Window(id)`；现在**一定要给 `to`**（存 PNG 的完整路径，正斜杠，文件夹要已存在） | `Captured { area: Rect, blob: Option<u64>, path: Option<String> }` |
+| `pixel` | `Point { x: i32, y: i32 }` | `Color { r: u8, g: u8, b: u8 }` |
+| `targets` | `ReadTargets { controls: bool }` | `Targets { windows: Vec<Target> }`，`Target { window: String, bounds: Rect, parts: Vec<Rect> }` |
+
+`Rect { x: i32, y: i32, width: i32, height: i32 }`，物理像素。订阅 `displays()` 来 `Displays`；`brightness()` 来 `BrightnessState { now: Option<Brightness>, problem: Option<String> }`。这里的 `Point` 和界面的 `fuyu_plugin::Point` 重名。
+
+### 摄像头麦克风、大写键 `DeviceV1`
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `in_use` | `()` | `InUse { camera: Vec<String>, microphone: Vec<String> }`：占用它的程序 |
+| `caps_lock`、`num_lock` | `()` | `LockState { on: bool, cause: Option<Cause> }`，`Cause` 是 `Key` 或 `Wake`；Mac 上 `num_lock` 总是关 |
+| `set_caps_lock` | `SetLock { on: bool }` | `()` |
+
+订阅 `in_use()`、`caps_lock()`、`num_lock()`，来的类型同上。
+
+### 一直开着的程序 `ProcessV1`
+
+跑完就给结果的用 `run`。要一直开着的（隧道、监听）用下面几样：
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `keep` | `Keep { id, program, args, cwd, env, env_remove, input }`：`id` 是你自己起的名字；`input` 可以不填，填了就在启动后写进标准输入再关掉，最长 1 MB，不留底、不进日志 | `Kept { id, pid, run, started_ms, ended }`。同名、同命令的已经开着就直接给那一个；命令不同先停旧的。填了 `input` 而同名的还在跑，回 `busy`，不动正在跑的 |
+| `kept` | `()` | `Vec<Kept>`：你开着的，和自己退出了还没放手的 |
+| `let_go` | `KeptId { id }` | `bool`：连它起的程序一起停掉，停完才返回；没有这个名字是 `false` |
+| `lines` | `Follow { id, run, after }` | `Vec<Said>`：`after` 之后还记着的行，最多 500 行 |
+
+订阅 `said()`，参数也是 `Follow`，来的是 `Said { seq, line, error, ended }`，一行一次；最后一条 `ended` 有值：`Ended { code, truncated }`，`truncated` 为 `true` 是结尾没收全，要告诉用户。`seq` 一个不漏地加一，跳了几个就是中间少了几行（插件太久没来取，或者 `lines` 记不下了：最多 500 行、合计 256 KB）。插件重启不影响程序：`start` 里用同样的 `Keep` 再调一次 `keep`，拿到的还是那一个；再用 `lines` 从 `after: 0` 取旧行，最后拿最后一行的 `seq` 去订阅 `said`。直接从 `after: 0` 重新订阅，只会接着上次收到的往下送，补不到旧行。停用插件、浮屿退出或崩溃，程序都会结束。
+
+### 睡眠、锁屏和电源 `PowerV1`
+
+`is_locked(())` 返回 `Locked { locked: bool }`。订阅 `sleep()`、`wake()`、`lock()`、`unlock()`，来的是 `()`，动作变体写成 `Act::Woke` 时订阅写 `cx.watch(PowerV1::wake(), (), |()| Act::Woke)`。
+
+`source(())` 返回 `Source { battery: bool }`，订阅 `source()` 在插拔电源时再来一次。
+
+不让电脑睡：订阅 `awake()`，参数 `KeepAwake { display: bool, reason: String }`，来的是 `Awake { held, since_ms, problem }`。订着就是拿着，取消订阅就放开。插件停用、卸载、一直起不来，或者浮屿退出、崩溃，都会放开；插件只是重启时会留着，`start` 里要用同样的参数再订一次。
+
+### 处理器、内存、显卡、网速 `SysinfoV1`
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `base` | `BaseRequest { memory, network, cpu_temperature }`：要哪几样费事的 | `BaseReading`：总占用、每核占用、型号、内存、开机多久、电脑名、网速、处理器温度 |
+| `gpu` | `GpuRequest { detail, memory }` | `GpuSource`：Windows 填 `adapters`（每张卡的各引擎）和 `nvidia`，Mac 填 `shared`；`pending` 时过一秒再问 |
+| `top_programs` | `TopProgramsRequest { limit }` | `Vec<ProgramUse>`：最占处理器的和最占内存的各 `limit` 个，合在一起、不重复、不排序；一个程序的多个进程合成一行 |
+| `disk`、`battery` | `()` | 系统盘 `Option<DiskInfo>`、电池 `Option<BatteryInfo>`，没有就是 `None` |
+
+没人问就不采样，要多久读一次由插件自己用定时器定，页面看不见时别问。占用是「离上次有人问」这段时间的；头一次问会自己等 0.2 秒。订阅 `displays_awake()` 来 `DisplaysAwake { awake }`，屏幕熄了就停。
+
+### U 盘和移动硬盘 `VolumesV1`
+
+`external(())` 返回现在插着的 U 盘、存储卡和 USB 硬盘 `Vec<Volume>`（`root`、`label`、`file_system`、`serial`、`total_bytes`、`free_bytes`），不读盘上的文件，没插卡的读卡器不列。插上或拔掉时来 `changed()`（`()`），收到再列一次，不用定时去问；刚插上的盘可能要过一两秒才读得出名字和大小。
+
+Mac 上一样用：`root` 是 `/Volumes/名字`（末尾没有斜杠），`serial` 是卷的 UUID，打开的磁盘映像（`.dmg`）和网络盘不列。
+
+### 别的程序的窗口 `WindowsV1`
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `list`、`front` | `()` | `Vec<Window>`、最前面的 `Option<Window>`。`bounds` 是看得见的边框，Windows 上是物理像素，Mac 上是点 |
+| `focus` | `Focus { id }` | `()`：带到最前面 |
+| `place` | `Place { id, bounds }` | `Bounds`：摆完真正落在哪。最小化、最大化的先还原，不抢焦点。浮屿自己的窗口回 `protected`，窗口没了回 `gone`，Mac 没有「辅助功能」权限回 `os-permission` |
+| `covered` | `()` | 被全屏程序占满的屏 `Vec<Bounds>` |
+
+订阅 `front()`、`covered()`，和 `flashed()`（任务栏闪了，只在 Windows）。
+
+### 前台程序和焦点控件 `AppsV1`、`AccessibilityV1`
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `AppsV1::front` | `()` | `Option<App>`，`App { name: String, file: String, path: String, own: bool }`；`app.is_one_of(&[String])` 按名字认 |
+| `AccessibilityV1::focused` | `()` | `Focused { kind: Kind, password: bool, own: bool }`，`Kind` 是 `Edit`、`Document`、`Button`、`List`、`Other`；没有焦点时失败 `not-found` |
+
+订阅 `AppsV1::front()` 来 `Option<App>`，`AccessibilityV1::focused()` 来 `Option<Focused>`。
+
+`AppsV1::installed(())` 返回装着的程序 `Vec<Installed>`，要一两秒，所以留着用，先订 `changed()` 再取，来了再取一次。按 `name` 和 `aliases` 找，记住和打开都用 `path`：`launch(Launch { path })`，图标拿它问 `image/v1` 的 `icon_of`。
+
+### 选中的文字 `SelectionV1`
+
+`get(())` 返回 `Selection`（见第 6 节，多一个 `Busy`：上一次还没取完）。
+
+### 全局快捷键 `HotkeyV1`
+
+固定的快捷键写清单的 `commands` 就够。运行时才知道键是什么时用它：
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `register` | `Register { id: String, accelerator: String, force: bool }`：如 `Ctrl+Alt+T`；`force` 抢 `Win+V`、`PrintScreen` | `()` |
+| `unregister` | `Unregister { id: String }` | `()` |
+| `conflicts` | `Check { accelerators: Vec<String> }` | `Conflicts { conflicts: Vec<Conflict> }`，`Conflict { accelerator, reason }`，`reason` 是 `Reason::Invalid` 或 `Taken` |
+| `record`、`stop_recording` | `()`：录用户下一次按的键 | `()` |
+| `grab` | `Grab { id: String }`：暂时占住 `Esc` | `()` |
+
+订阅 `pressed()`、`released()` 来 `Hit { id }`，`recorded()` 来 `Recorded { accelerator: Option<String> }`。
+
+## 10. 联网
+
+```toml
+fuyu-system-net = { path = "<sdk>/system/net" }
+```
+
+`net/v1` 发请求用分段返回的方法 `request`：先来一段 `Head`（状态码、响应头），再是若干 `Text`，最后 `End`。用 `collect` 收齐：
+
+```rust
+use fuyu_plugin::api::Caller;
+use fuyu_plugin::{Failure, collect};
+use fuyu_system_net::net::{Chunk, Net, Request};
+
+async fn get(net: Arc<dyn Net>, url: String) -> Result<String, Failure> {
+    let request = Request {
+        url,
+        headers: vec![("User-Agent".into(), "my-plugin".into())],
+        total_timeout_ms: 15_000,
+        ..Request::default()
+    };
+    let (out, heard) = collect::<Chunk>();
+    net.request(Caller::default(), request, out).await?;
+    let mut body = String::new();
+    for chunk in heard.take()? {
+        match chunk {
+            Chunk::Head { status, .. } if status / 100 != 2 => return Err(Failure::new("http", format!("HTTP {status}"))),
+            Chunk::Text { text } => body.push_str(&text),
+            _ => {}
+        }
+    }
+    Ok(body)
+}
+```
+
+```rust
+Act::Refresh if !self.loading => {
+    self.loading = true;
+    let net = cx.service::<NetV1>();
+    cx.run(get(net, URL.to_owned()), Act::Got);
+}
+Act::Got(got) => {
+    self.loading = false;
+    match got {
+        Ok(body) => self.take(&body),
+        Err(failure) => self.problem = failure.message,
+    }
+}
+```
+
+- `#[serde(skip)] Got(Result<String, Failure>)`。
+- 404、500 不算调用失败，要自己看 `status`。连不上才是 `Err`。
+- `method` 空着是 `GET`；请求体是 `body: vec![Part::Text { text }]`。
+- 只支持 `http` 和 `https`。系统代理和证书由主程序处理。
+- 解析 JSON 在 `[dependencies]` 加 `serde_json = "1"`。
+
+## 11. 文案
+
+用户看得见的字全放 `text/zh.toml` 和 `text/en.toml`，两份的键一样：
+
+```toml
+[page]
+total = "{n} 条"
+empty = "还没有内容"
+```
+
+```rust
+const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
+```
+
+用 `env.t("page.empty")`、`env.tf("page.total", &[("n", &count)])`。没有这个键时界面上显示键本身。
+
+句子里要写全局快捷键时用 `env.shortcut("Ctrl+Shift+1")`，Mac 上写成 `⌃⇧1`，别的系统原样；文案里留 `{key}` 占位，不把键写死：用户会改键，也会清空。自己的命令现在绑着哪个键，从 `commands/v1` 的 `list(())` 里找自己的插件和命令，看 `key`（没绑是 `None`，这时换一句不提键的话），变了来 `changed`；写法照 `plugins/screenshot`。按钮和菜单的 `.shortcut(…)` 由主程序画，不用换。
+
+语言在浮屿启动时按系统语言定（中文或英文，`cx.locale()` 是 `zh-CN` 或 `en`），运行中不会变，也没有通知；改了系统语言要重启浮屿。所以收起条、横幅里放好的字不会停在旧语言。
+
+文件只认这几样：`[段]`、`键 = "文字"` 或 `键 = '文字'`、整行 `#` 注释。双引号里能用 `\n` `\t` `\"` `\\`。不能有行尾注释、多行字符串、数组、重复的键。
+
+清单里的名字不走这两份文件，直接写 `{ zh = "…", en = "…" }`。
+
+## 12. 测试
+
+`fuyu_plugin::fake::Fake` 是假主程序，`cargo test` 直接在本机跑，不用开浮屿。
+
+```rust
+use std::sync::Arc;
+
+use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::{Plugin, Surface};
+use fuyu_system_base::timer::{Due, FakeTimer, TimerV1};
+use fuyu_system_net::net::{Chunk, FakeNet, NetV1, Validators};
+use water::Water;
+
+const CARGO: &str = include_str!("../Cargo.toml");
+
+#[test]
+fn refreshes_when_the_timer_rings() {
+    assert_texts(Water::TEXT);
+    let net = Arc::new(FakeNet::default());
+    net.answer(vec![
+        Chunk::Head { status: 200, url: String::new(), headers: Vec::new(), not_modified: false, validators: Validators::default() },
+        Chunk::Text { text: "42".into() },
+        Chunk::End { bytes: 2 },
+    ]);
+    let mut fake = Fake::<Water>::new()
+        .manifest(CARGO)
+        .serve::<NetV1>(net.clone())
+        .serve::<TimerV1>(Arc::new(FakeTimer::default()))
+        .start();
+    let page = Surface::page("main");
+    let due = Due { id: "tick".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+    assert_eq!(fake.emit(TimerV1::due(), &due), 1);
+    assert!(fake.texts(&page).contains(&"42".to_owned()));
+    assert_eq!(net.asked().len(), 1);
+}
+```
+
+- 一定写 `.manifest(CARGO)`：它按清单给设置默认值，并检查往没声明的接入点放东西。
+- 启动前可以接：`.locale("en")`、`.system("macos")`、`.setting("goal", 5)`、`.state(json)`、`.at(毫秒)`、`.utc_offset(分钟)`、`.serve::<契约>(假实现)`。默认中文、`windows`。
+- 时间是固定的，只有 `fake.pass(毫秒)` 往后拨，定时器不会自己响，要 `fake.emit(TimerV1::due(), &due)`。
+- `.at(毫秒)` 给的是 **UTC** 时刻，不给是 `1_800_000_000_000`（UTC 2027-01-15 08:00）。本地时间是它加时区偏移，偏移默认东八区（`480`），不跟着跑测试的电脑走；用 `.utc_offset(分钟)` 改，东正西负。
+- `FakeNet` 按 `answer` 排队的顺序回答，没排到的请求失败（`unreachable`）。排队要在请求发出之前：`start` 里就联网的，`answer` 写在 `start()` 之前。
+- 别的订阅也用 `emit`，返回收到的订阅数。
+- 没给假实现的调用留在 `fake.calls()`，用 `fake.reply(id, &值)` 或 `fake.fail(id, "code", "原因")` 回。
+
+操作界面（按钮、开关都按画面上的字找，默认是中文）：
+
+| 做什么 | 方法 |
+|---|---|
+| 点按钮 | `click(&page, "加一")`（字或读屏名字） |
+| 点列表的一行 | `tap(&page, 行 id)` |
+| 开关 | `toggle(&page, 开关的字, true)` |
+| 滑条 | `slide(&page, 名字, 50.0)` |
+| 把行拖到别的程序里 | `drag_out(&page, 列表, &["行 id"])` |
+| 输入框打字，不按回车 | `type_into(&page, key, "字")`：走 `.on()` |
+| 输入框打字并回车 | `submit(&page, key, "字")` |
+| 改表单一行 | `fill(&page, 行的 key, 值)` |
+| 命令 | `command("drink")`；带选中的文字 `command_with("quote", &Selection::text("一句话"))` |
+| 页面显示、隐藏 | `show(&page)`、`hide(&page)` |
+
+带 `confirm` 的按钮和真的一样要点两次。`asking(&page)` 列出正在问的那几句话，`escape()` 给刚点过的按钮按 Esc：
+
+```rust
+fake.click(&page, "删掉 元旦");
+assert_eq!(fake.asking(&page), ["确定删掉？"]);
+assert_eq!(fake.plugin().days.len(), 1);
+fake.pass(4_000);
+assert!(fake.asking(&page).is_empty());
+fake.click(&page, "删掉 元旦");
+fake.click(&page, "确定删掉？");
+assert!(fake.plugin().days.is_empty());
+```
+
+整页按 Esc 用 `escape_page(&page)`：先取消正在问的按钮，没有就做 `.on_escape` 写的动作；返回 `false` 是谁都没收，岛会收起来。
+
+下拉、单选多选、标签条、横幅按钮、收起条点击没有专门的方法，直接发动作：
+
+```rust
+use fuyu_plugin::api::UserAct;
+use fuyu_plugin::view::Action;
+
+fake.act(&page, UserAct { action: Action::of(&Act::Tab), value: Some("done".into()), ..UserAct::default() });
+
+let banner = fake.banner("remind").expect("banner");
+let pressed = UserAct { action: banner.buttons[0].on.clone(), ..UserAct::default() };
+fake.act(&Surface::new(Point::Banner, "remind"), pressed);
+```
+
+（`Act` 要 `pub`；`Point` 在 `fuyu_plugin` 里。）
+
+读结果：`fake.plugin()`（状态）、`fake.texts(&page)`、`fake.render(&page)`、`fake.rows(&page, 列表 id, 0, 60)`、`fake.row_texts(&page, 列表 id, 0, 60)`、`fake.trail(id)`、`fake.banner(id)`、`fake.saved()`、`fake.take_edits()`、`fake.stop()`（返回存下的状态，可以喂给下一个 `.state()` 模拟重启）。
+
+`texts` 收的是文字、按钮、行标题、开关、滑条名、输入框的值、区块标题、空状态、大数字、文字角标；`time_text`、标签名、表单行标题不在里面。
+
+菜单、行菜单、改名、看一行、图片、提示条各有一个方法：
+
+```rust
+fake.pick(&page, "更多操作", "导出");
+fake.pick_row(&page, "clips", &["a", "b"], "删除");
+fake.rename(&page, "clips", "a", "新名字");
+fake.peek(&page, "clips", "a", true);
+fake.press_image(&page, "封面");
+assert!(fake.toast(&page, "delete-a").is_some());
+fake.undo(&page, "delete-a");
+fake.expire(&page, "delete-a");
+```
+
+多行框也用 `type_into`、`submit`；看图框转方向是 `fake.turn(&page, "地图", 1)`，表单开始录键是 `fake.listening(&page, "open", true)`，录到的键用 `fill` 交。
+
+`pick` 按菜单的读屏名字或按钮上的字找菜单，按项的字找项。弹层里面的东西不用先打开，`click`、`toggle`、`texts` 直接找得到。
+
+`rows` 和 `row_texts` 对 `List::of` 和只报总数的 `list` 都管用，取第 `from` 到 `to`（不含）行；列表 id 写错会直接失败并列出这一页有哪些列表。`click` 找不到只由 `rows` 给出的行里的按钮，这种直接发动作。
+
+测试里用 `json!` 的话，在 `[dev-dependencies]` 加 `serde_json = "1"`。
+
+界面通用检查用 `fake.audit(&surface)`，配合 `fuyu_plugin::fake::LOCALES` 在中英两种语言下各跑一遍，把这一块界面上的四类问题一次收齐报出：
+
+```rust
+use fuyu_plugin::fake::{Fake, LOCALES};
+use fuyu_plugin::Surface;
+
+for locale in LOCALES {
+    let mut app = Fake::<Water>::new().manifest(CARGO).locale(locale).start();
+    app.audit(&Surface::page("main"));
+}
+```
+
+- 查四类：漏翻的 `段.键`、没填上的 `{占位}` 和英文界面残留的汉字；缺读屏名字的图标按钮、标签页、选项、下拉项、菜单项；悬停或按住才打开的弹层里放了能点的东西；不换行横排（`row` 未开 `.wrap()`）在 440 像素窄内容区下的溢出。
+- 拖入、拖出文件和悬停卡上的按钮当作快捷方式，这里不查；同一件事能不能只用键盘做完，要自己写测试。
+- 虚拟列表会自动通过 `rows` 取前 50 行一并查；收起条、横幅、浮条、悬停卡也可传入对应的 `Surface` 检查。
+- **测试数据请用英文**（例如标题、文件名、接口返回的假数据），否则 `en` 语言检查会把测试数据里的汉字当作漏翻报错。窄窗口宽度按字符数和固定内边距估算，不是真实字体排版宽度。
+
+## 13. 清单
+
+`[package.metadata.fuyu]` 里：
+
+| 键 | 内容 |
+|---|---|
+| `id` | `@作者/名字`，必填 |
+| `title`、`summary` | `{ zh, en }`，必填 |
+| `icon` | 图标文件，例如 `assets/icon.svg`，必填 |
+| `categories` | 至少一个，例如 `["tools"]` |
+| `keywords` | 搜索词 |
+| `systems` | 只支持一个系统时写 `["windows"]` 或 `["macos"]` |
+| `memory_mb` | 内存上限，默认 64，最多 512，超了装不上 |
+| `points`、`commands`、`settings` | 见上面各节 |
+| `listens` | 浮屿一启动就要替插件听着的东西，插件没在跑也记得住。现在只有 `["clipboard"]` |
+| `hooks` | 这个插件要接哪几家 AI 的钩子（审批、提问和状态），例如 `["claudeCode"]`，和 `relay/v1` 的 `agent` 写法一样。几个插件都写了同一家，默认给先装的，用户在设置里能换 |
+
+版本、许可、仓库地址取 `[package]` 的 `version`、`license`、`repository`。
+
+**拼错的键名不报错，直接被忽略。** 写了没效果时先对一遍键名。
+
+包里只带 `plugin.wasm`、生成的 `plugin.toml`、`assets/` 整个文件夹、`README.md`、`CHANGELOG.md`、`LICENSE`。
+
+## 14. 大小
+
+`plugin build` 打印的 `plugin.wasm` 字节数：超过 600 KB（614400）该想办法减，1 MB 是硬上限。命令行本身不拦，浮屿仓库的检查按这两个数拦。
+
+模板远在线下。变大多半是新加了依赖：正则、时间库、图片处理这类最占地方，能用系统服务或手写几行的就别引。
+
+还有一处看不出来：`cx.service::<某某V1>()` 会把这个服务**全部方法**的收发代码编进插件，只调一个也一样。快到上限时，插件里用 `service!` 照原样声明一份只列自己用到方法的同名契约（服务名、方法名、参数和返回类型、`within` 都和原契约一致），调用处换成它，清单的 `uses` 和测试不用改；订阅信号仍用原契约。做法见 `plugins/agent-usage/src/services.rs`。短列表排序换 `fuyu_plugin::sort_few`，比标准库的排序小得多。
+
+## 15. 出错了怎么办
+
+### 编译
+
+| 看到 | 原因和办法 |
+|---|---|
+| `expected Text, found Button` 一类 | `column`/`row` 里混了种类：第一个 `Node::from(…)`，其余 `.into()` |
+| `can't find crate for core`、提到 `wasm32-wasip1` | `rustup target add wasm32-wasip1` |
+| `Serialize`、`Deserialize` 没实现 | 状态字段和动作里的类型要能序列化；存不了的标 `#[serde(skip)]` |
+| `borrowed value does not live long enough`（`cx.run` 处） | 任务里别借 `self`，先 `clone` 出来再 `async move` |
+
+### `plugin build`
+
+| 看到 | 办法 |
+|---|---|
+| `missing [package.metadata.fuyu]` | 清单没写 |
+| `[package.metadata.fuyu] missing field …` / `unknown variant …` | 缺必填键；`points` 的 `kind`、设置的 `kind` 写错 |
+| `id must be @author/name` | id 只能小写字母、数字、连字符 |
+| `needs both zh and en` | `title`、`summary` 中英都要 |
+| `icon not found` | `icon` 指的文件不存在 |
+| `categories is empty` | 至少写一个 |
+| `listed twice` | 接入点、命令、设置的 id 重复 |
+| `show_if of setting …` | 条件里的键不存在、绕成了圈，或者 `is` 是那一项不会有的值 |
+| `no wasm; add the cdylib crate type` | `[lib]` 的 `crate-type` 被删了 |
+
+### 测试
+
+| 看到 | 原因和办法 |
+|---|---|
+| `没有按钮 X`、`没有开关 X` | 字对不上：默认是中文，看 `text/zh.toml`；或按钮此时没画出来 |
+| `按钮 X 现在点不了` | 它 `disabled` 或 `busy`，多半是请求还没回来 |
+| 点了删除什么都没变 | 按钮带 `confirm`，要点第二次 |
+| `没有列表 X` | 列表 id 写错，或这时画的是空状态 |
+| `清单的 points 里没有 …` | 把这个接入点和 id 写进 `points` |
+| `界面超过 …`、`两个一样的 id`、`没有读屏名字` | 见第 4 节最后 |
+| `两份文案的键不一样` | 两个 toml 对齐 |
+| `text/zh.toml: <某一行>` | 那一行不是第 11 节认的写法 |
+| `插件启动失败` | 存下的状态读不回：结构体加 `#[serde(default)]` |
+| 点了没反应，日志有 `unknown action` | 控件上挂的动作标了 `#[serde(skip)]` |
+| `假实现要当场回答` | 自己写的假服务里不能等 |
+| `来回发了一千轮还没停` | 动作里无条件又触发自己 |
+| 设置读出来是 0 或 `false` | 测试没接 `.manifest(CARGO)`，或键名写错 |
+
+## 16. 现在还没有的
+
+- 开发包还没发到 crates.io。
+- `plugin dev` 只重编并打出错误。它的 `--app <主程序>` 用来把新包交给正在跑的浮屿，主程序那头还没接。
+- 引导页、插件自己画的设置页等接入点：清单能写，主程序还不画。
+- 命令不能打开岛或某一页；没有命令列表。
+- 绑活数据（滑条的 `bind`、`Figure::Live`、`Amount::Live`、`Sound::Live`、`Playhead::Live`）。
+- 页上单独的日期输入框（表单的 `Date` 和月历可以用）；把输入框标红。
+- 图片不能直接填网址；Markdown 里的图片画不出来。
+- 插件自己开关弹层（例如按住空格时弹一个预览）；整个岛共用的提示条（页面没开时也能冒）。
+- 右键点一块（不是列表行）弹菜单。
+- 设置页上改密码；要让用户给令牌，在页上放表单的 `Secret` 行，拿到后自己存。
+- 插件改设置。
+- 通知、运行程序、选文件这些系统服务。
+- 插件之间互相调用的公开契约。

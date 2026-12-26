@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
+import { nextRuns, touchesNext } from "../check/cargo-manifest.mjs";
 import { sizeTargets } from "../check/check-file-size.mjs";
 import { moduleOf, rustSourceRoots, sourceOwner, TAURI_DIR, workspaceMembers } from "../check/rust-roots.mjs";
 import { CHANGE_BASE_ENV, changesSince } from "../heavy/changeBase.mjs";
@@ -245,25 +246,26 @@ const DIST_SMOKE_PATTERN = /^(?:src\/desktop\/ui\/features\/plugin-kernel\/|src\
 export const needsDistSmoke = (changed) => changed.some((file) => DIST_SMOKE_PATTERN.test(file.replaceAll("\\", "/")));
 export const docChecks = (changed, exists = existsSync) => (changed.some((file) => file.endsWith(".md") || file.startsWith("docs/") || !exists(path.join(ROOT, file))) ? DOC_CHECKS : []);
 
-export function buildPlan({ changed, linted, tests, pages, rust, importPages = [], rustTests = [], distSmoke = needsDistSmoke(changed) }) {
-  return { rustTests, docs: docChecks(changed), size: sizeTargets(changed), lint: [...lintGroups(linted)], tsc: tscProjects(changed, importPages.length > 0), tests, pages: pages.map(pageWord), rust, clippy: rust !== null, ...(distSmoke ? { distSmoke: true } : {}) };
+export function buildPlan({ changed, linted, tests, pages, rust, importPages = [], rustTests = [], distSmoke = needsDistSmoke(changed), next = [] }) {
+  return { ...(touchesNext(changed) ? { crates: true } : {}), ...(next.length ? { next } : {}), rustTests, docs: docChecks(changed), size: sizeTargets(changed), lint: [...lintGroups(linted)], tsc: tscProjects(changed, importPages.length > 0), tests, pages: pages.map(pageWord), rust, clippy: rust !== null, ...(distSmoke ? { distSmoke: true } : {}) };
 }
 
 const pageWord = (page) => (isBuiltinsOffPage(page) ? page : page.split("?")[0]);
 
 export const encodePlan = (plan) => deflateRawSync(JSON.stringify(plan)).toString("base64url");
 export const decodePlan = (text) => JSON.parse(inflateRawSync(Buffer.from(text, "base64url")).toString("utf8"));
-export const planIsEmpty = (plan) => !plan.lint.length && !plan.tests.length && !plan.pages.length && !plan.rust && !plan.rustTests?.length && !plan.size?.length && !plan.docs?.length && !plan.tsc?.length && !plan.clippy && !plan.distSmoke;
+export const planIsEmpty = (plan) => !plan.lint.length && !plan.tests.length && !plan.pages.length && !plan.rust && !plan.rustTests?.length && !plan.size?.length && !plan.docs?.length && !plan.tsc?.length && !plan.clippy && !plan.distSmoke && !plan.crates && !plan.next?.length;
 
 export const CLIPPY_ARGS = ["cargo", "clippy", "--manifest-path", "src/desktop/tauri/Cargo.toml", "--all-targets", "--", "-D", "warnings"];
 
-export function runPlan({ docs = [], size = [], lint, tsc = [], tests, pages, rust, clippy = false, rustTests = [], distSmoke = false }, spawn = spawnSync, { root = ROOT } = {}) {
+export function runPlan({ docs = [], size = [], lint, tsc = [], tests, pages, rust, clippy = false, rustTests = [], distSmoke = false, crates = false, next = [] }, spawn = spawnSync, { root = ROOT } = {}) {
   const { run, fail, steps } = createRunner(spawn);
   const inherit = { cwd: root, stdio: "inherit" };
   const shell = { ...inherit, shell: WINDOWS };
   const heavy = (label, args) => run(label, "pnpm", ["heavy", "--label", "test:changed", "--", ...args], shell);
   for (const check of docs) run(check, process.execPath, check.split(" "), inherit);
   if (size.length) run("行数上限", process.execPath, ["scripts/check/check-file-size.mjs", ...size], inherit);
+  if (crates) run("新版的引用方向和清单", process.execPath, ["scripts/check/check-rust-crates.mjs"], inherit);
   for (const [dir, files] of lint) {
     const batches = argBatches(files);
     batches.forEach((batch, index) => run(`ESLint ${dir || "."}${batches.length > 1 ? ` ${index + 1}/${batches.length}` : ""}`, "pnpm", ["exec", "eslint", "--no-warn-ignored", ...batch], { cwd: path.join(root, dir), shell: WINDOWS, stdio: "inherit" }));
@@ -290,6 +292,10 @@ export function runPlan({ docs = [], size = [], lint, tsc = [], tests, pages, ru
   if (rust) heavy("Rust 单元测试", ["cargo", "test", "--manifest-path", "src/desktop/tauri/Cargo.toml", "--lib", "--", ...rust]);
   if (rustTests.length) heavy("Rust 集成测试", ["cargo", "test", "--manifest-path", "src/desktop/tauri/Cargo.toml", ...rustTests.flatMap((name) => ["--test", name])]);
   if (clippy) heavy("Rust clippy", CLIPPY_ARGS);
+  for (const { manifest, picks } of next) {
+    heavy(`新版测试 ${manifest}`, ["cargo", "test", "--manifest-path", manifest, ...picks]);
+    heavy(`新版 clippy ${manifest}`, ["cargo", "clippy", "--manifest-path", manifest, ...picks, "--all-targets", "--", "-D", "warnings"]);
+  }
   return steps;
 }
 
@@ -340,7 +346,9 @@ function main(args, env = process.env) {
   if (linted.length) console.log(`[test:changed] ESLint 查改动的 ${linted.length} 个脚本文件`);
   const rustTests = rustIntegrationTests(changed, rust, ROOT);
   if (rustTests.length) console.log(`[test:changed] Rust 集成测试 ${rustTests.join(" ")}`);
-  const plan = buildPlan({ changed, linted, tests, pages, rust, importPages: picked.pages, rustTests });
+  const next = nextRuns(changed, ROOT);
+  for (const { manifest, picks } of next) console.log(`[test:changed] 新版 ${manifest} ${picks.join(" ")}`);
+  const plan = buildPlan({ changed, linted, tests, pages, rust, importPages: picked.pages, rustTests, next });
   if (plan.size.length) console.log(`[test:changed] 行数上限查改动的 ${plan.size.length} 个文件`);
   if (plan.docs.length) console.log("[test:changed] 任务文件、文档链接、索引、路径和节名");
   for (const project of plan.tsc) console.log(`[test:changed] 类型检查 ${tscCommand(project).label}`);

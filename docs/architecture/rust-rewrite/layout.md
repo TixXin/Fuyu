@@ -75,6 +75,7 @@ src/fuyu/
 │   ├── contracts/                功能之间的契约，按领域分 12 个包：planner agents media …
 │   ├── plugin/                   开发包本体，作者只引这一个；用到哪组能力就开哪个特性
 │   ├── libs/                     几个插件共用的普通库：农历、解析代理的会话记录 …
+│   ├── relay/                    fuyu relay 和主程序之间的话：本机管道两头、认审批卡、钩子命令的写法
 │   ├── cli/                      命令行，单独一个程序，随安装包发：fuyu plugin、fuyu relay、fuyu mcp
 │   ├── templates/                新建插件的模板，带一份给 AI 看的说明
 │   └── fixtures/                 测试用的插件：一个把每个接口用一遍，一个专发坏消息
@@ -158,7 +159,7 @@ plugins/todos/
 2. `shell`、`market`、`migrate`、`sandbox`、`system/all`：引用 `kernel`，用它的接口，向它登记。
 3. `kernel`：只引用 `sdk`，不认识上面任何一个。所以换运行时、换实现，都不用动内核。
 4. 画面另走一条：`shell` → `render` → `kit`。`render` 认识界面树，`kit` 只认识 GPUI。
-5. `system/<组>`：只引用 `sdk/system` 和排在它下面的组（先后见[系统能力第 8 节](system-capabilities.md#8-分成几个-crate)），不碰 GPUI、外壳和内核。非要外壳帮忙的（到主线程去做、贴回前藏弹窗），由外壳启动时递一个入口进来。`shell/native`、`market`、`migrate` 可以直接用它。
+5. `system/<组>`：只引用 `sdk/system` 和排在它下面的组（先后见[系统能力第 8 节](system-capabilities.md#8-分成几个-crate)），不碰 GPUI、外壳和内核。非要外壳帮忙的（到主线程去做、贴回前藏弹窗），由外壳启动时递一个入口进来。`shell/native`、`market`、`migrate` 可以直接用它。`system/relay` 是审批管道在主程序这一头，另可引用 `sdk/relay`。
 
 | 规矩 | 谁拦 |
 |---|---|
@@ -177,9 +178,19 @@ plugins/todos/
 
 | 管什么 | 上限 | 为什么 |
 |---|---|---|
-| 一个插件的 `.wasm` | 小插件 300 KB，大的 1 MB | 插件的代码整份进内存。照小样倒推，每多 1 MB 约多占 2 MB 内存（只有一个数据点，M1 要实测）。Zellij 的开发包连着主程序的公共包，521 行的插件编出来也有 1.7 MB |
+| 一个插件的 `.wasm` | 小插件 600 KB，大的 1 MB | 插件的代码整份进内存，实测数见下。Zellij 的开发包连着主程序的公共包，521 行的插件编出来也有 1.7 MB |
 | 一个包 | 平常不到 1 万行，过 2 万行要写理由 | 看过的 13 个项目里 8 个有大泥球，旧版的 `fuyu-kernel` 一个就占 63% |
 | 一个文件 | 照旧：`.rs` 生产代码 800 行 | `scripts/check/check-file-size.mjs` 本来就会扫到新目录 |
+
+`.wasm` 这一条由 `check-rust-crates.mjs --wasm <打包目录>` 查：量的是 `fuyu plugin build` 打出来的 `plugin.wasm`（裸 `cargo build` 带符号和 1 MB 的栈，体积和内存都偏大），一个也量不到就变红。每个插件默认按 600 KB；算大插件的登记进脚本里的 `BIG_PLUGINS`，每加一个在提交说明里写为什么，靠评审把关；1 MB 谁都不能过。
+
+这条线是这样来的：
+
+- 底子约 290 KB（`fuyu plugin new` 出来的空模板），每个插件都得背：协议类型、标准库、数字和文字格式化、`serde_json`、开发包，摊在一千多个小函数里，没有一块能整个砍掉。插件自己的代码平常不超过 300 KB。
+- 体积的编译开关（`opt-level="z"`、`lto`、单个编译单元、去符号、`panic="abort"`、128 KB 的栈、链接时压缩重定位 `--compress-relocations`）`fuyu plugin build` 已经全开；`wasm-opt` 要另装软件，不用。
+- `sdk` 里自己用的小映射一律用 `fuyu_api::SmallMap`，不用 `BTreeMap`：`BTreeMap` 每多一种键值就多编约 10 KB。
+- 内存（`wasmi`，一个插件一个引擎，装起来、画一次页面）：空模板每个 1.09 MB，M1 的三个插件 1.22–1.65 MB；三种混着 40 个共多 55 MB。`.wasm` 每大 100 KB 约多占 0.15–0.27 MB。没算插件运行中自己攒的数据。整套的线是「默认那套全开，Windows 闲置内存不过 300 MB」。
+- 开发包每次加东西跑一遍空模板，比上次大 10 KB 以上就在提交说明里写原因。
 
 脚本只新写一个：`check-rust-crates.mjs`，放 `scripts/check/`，接进 `pnpm check` 和 CI，读 `Cargo.toml` 就行，不用装 Rust。现成的样子是 `tests/unit/settings/feature-boundaries.test.mjs`。
 

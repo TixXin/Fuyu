@@ -1,0 +1,60 @@
+[package]
+name = "mail"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+fuyu-contracts-island.workspace = true
+fuyu-contracts-messages.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-input.workspace = true
+fuyu-system-integration.workspace = true
+fuyu-system-legacy.workspace = true
+fuyu-system-machine.workspace = true
+fuyu-system-net.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/mail"
+title = { zh = "邮件", en = "Mail" }
+summary = { zh = "在岛上收信、读信、存附件和回信，新邮件与验证码即时提醒", en = "Read, reply to and write mail on the island, save attachments and get new-mail and code alerts" }
+icon = "assets/icon.svg"
+categories = ["communication"]
+keywords = ["mail", "email", "imap", "smtp", "inbox", "qq-mail", "邮件", "邮箱", "收件箱", "验证码"]
+uses = ["blob/v1", "charset/v1", "clipboard/v1", "fs/v1", "island/v1", "legacy/v1", "messages/v1", "net/v1", "power/v1", "secrets/v1", "shell-integration/v1", "timer/v1", "tls/v1"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "邮件", en = "Mail" }, height = 440 },
+  { kind = "island.collapsed/v2", id = "unread", title = { zh = "未读邮件", en = "Unread mail" } },
+  { kind = "island.banner/v2", id = "new", title = { zh = "新邮件", en = "New mail" } },
+  { kind = "island.banner/v2", id = "health", title = { zh = "邮箱连接异常", en = "Mailbox connection issue" } },
+  { kind = "settings.page/v2", id = "accounts", title = { zh = "邮箱账号", en = "Mail accounts" } },
+  { kind = "onboarding.step/v1", id = "setup", title = { zh = "连接邮箱", en = "Connect mail" } },
+]
+commands = [
+  { id = "open", title = { zh = "打开邮件", en = "Open mail" }, opens_island = true, view = "main" },
+  { id = "compose", title = { zh = "写新邮件", en = "Compose mail" }, opens_island = true, view = "main" },
+  { id = "refresh", title = { zh = "立即刷新收件箱", en = "Refresh inboxes now" } },
+]
+settings = [
+  { key = "mailEnabled", kind = "toggle", title = { zh = "接收邮件和提醒", en = "Receive mail and alerts" }, default = true, help = { zh = "关掉后暂停全部邮箱的后台同步与新邮件提醒。", en = "When off, background syncing and new-mail alerts stop for all mailboxes." } },
+  { key = "remoteImages", kind = "toggle", title = { zh = "默认加载邮件里的远程图片", en = "Load remote images in mail by default" }, default = false, help = { zh = "远程图片可能会告诉发件人你打开了这封信；默认拦下，看信时可一键加载。", en = "Remote images can tell the sender that you opened the mail; blocked by default, with a button to load them per mail." } },
+  { key = "otpCopy", kind = "toggle", title = { zh = "认出验证码，给一个复制按钮", en = "Find verification codes and offer to copy them" }, default = true, help = { zh = "复制的验证码不进系统、云端和浮屿的剪贴板历史。", en = "A copied code stays out of the clipboard histories of the system, the cloud and Fuyu." } },
+  { key = "bannerEnabled", kind = "toggle", title = { zh = "来新邮件时弹出横幅", en = "Show a banner when new mail arrives" }, default = true },
+  { key = "showInBar", kind = "toggle", title = { zh = "收起条显示未读邮件数", en = "Show unread mail count on the resting island" }, default = false },
+]

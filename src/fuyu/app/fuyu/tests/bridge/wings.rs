@@ -1,0 +1,84 @@
+use std::{cell::RefCell, rc::Rc, time::Duration};
+
+use app_shell_core::{
+    pages::layout::{Dock, PageLayout},
+    place::Edge,
+    wing::{Opens, Side, WingSettings},
+};
+use fuyu_api::Inbound;
+use fuyu_view::{Node, column, text};
+use gpui::TestAppContext;
+use serde_json::json;
+
+use crate::{
+    asks::{Rig, point},
+    fake,
+};
+
+const SHOWN: &str = r#""visible":true"#;
+const HIDDEN: &str = r#""visible":false"#;
+
+fn drawing() -> fake::Act {
+    Box::new(|message, out| {
+        match message {
+            Inbound::Start(start) => out.done(start.id, json!({ "serves": [] })),
+            Inbound::Stop { id } | Inbound::Command { id, .. } => out.done(*id, json!(null)),
+            Inbound::Render { id, surface, .. } => {
+                let tree: Node = column([text(format!("inside {}", surface.id))]).into();
+                out.done(*id, serde_json::to_value(tree).expect("a tree"));
+            }
+            _ => {}
+        }
+        Ok(())
+    })
+}
+
+fn on() -> WingSettings {
+    WingSettings { right: Side { on: true, ..Side::default() }, opens: Opens::Click, ..WingSettings::default() }
+}
+
+#[gpui::test]
+fn a_page_put_on_a_side_opens_there_and_goes_back_to_the_island_when_the_side_is_off(cx: &mut TestAppContext) {
+    let mut rig = Rig::with(cx, drawing, &[("@a/one", &[point("island.page/v2", "main", "")]), ("@a/two", &[point("island.page/v2", "main", "")])], |_| {});
+    rig.ready(cx);
+    let mut layout = PageLayout::default();
+    layout.docks.insert("@a/one#main".into(), Dock::Right);
+    let bridge = rig.bridge.clone();
+    let windows = cx.windows().len();
+    let kept: Rc<RefCell<Option<WingSettings>>> = Rc::default();
+    let hears = Rc::clone(&kept);
+    bridge.keeps_wings(move |settings, _| *hears.borrow_mut() = Some(settings), |_| {});
+    cx.update(|cx| {
+        bridge.set_tray_layout(layout, cx);
+        bridge.set_wings(on(), cx);
+    });
+    let sides = bridge.wing_sides();
+    rig.island.update(cx, |island, _, cx| island.set_sides(sides, cx)).expect("the island is there");
+    cx.run_until_parked();
+    assert_eq!(cx.windows().len(), windows + 1);
+    assert!(cx.update(|cx| bridge.look_at_wings(Some(Edge::Right), &[], Duration::ZERO, cx)));
+    cx.run_until_parked();
+    assert_eq!(cx.windows().len(), windows);
+    assert!(cx.update(|cx| bridge.look_at_wings(Some(Edge::Top), &[], Duration::ZERO, cx)));
+    cx.run_until_parked();
+    assert_eq!(cx.windows().len(), windows + 1);
+
+    rig.open(cx, "@a/one#main");
+    rig.see(cx, "the page being drawn beside", |_, world| world.heard("@a/one", SHOWN) == 1 && world.heard("@a/one", "render") > 0);
+    assert_eq!(cx.windows().len(), windows + 2);
+    let open = |rig: &Rig, cx: &mut TestAppContext| rig.island.read_with(cx, |island, _| island.is_open()).expect("the island is there");
+    assert!(!open(&rig, cx));
+    assert_eq!(kept.take().and_then(|kept| kept.right.last_page).as_deref(), Some("@a/one#main"));
+
+    rig.open(cx, "@a/two#main");
+    assert!(open(&rig, cx));
+
+    cx.update(|cx| bridge.set_wings(WingSettings::default(), cx));
+    let sides = bridge.wing_sides();
+    rig.island.update(cx, |island, _, cx| island.set_sides(sides, cx)).expect("the island is there");
+    rig.see(cx, "the page being put away", |_, world| world.heard("@a/one", HIDDEN) == 1);
+    assert_eq!(cx.windows().len(), windows);
+    rig.open(cx, "@a/one#main");
+    rig.see(cx, "the page on the island", |frame, _| frame.contains("inside main"));
+    rig.close(cx);
+}

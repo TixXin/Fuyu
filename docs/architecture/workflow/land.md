@@ -15,7 +15,7 @@ land 从 git 的 pre-push 钩子里跑检查，环境里带着 `GIT_DIR` 等变�
 推手每攒到几个提交、或者有会话报了提交号就推一次：
 
 1. `pnpm mq:sync`，再 `pnpm mq:pending` 看这一批有哪些提交。
-2. 常规改动直接 `pnpm mq:land --yes --unverified --upto <这一批最后一个提交> --body <文件>`，靠 PR 的 CI 把关。这一批改了 Rust、Tauri 命令、窗口、托盘、注册表或受保护路径（`.github`、`scripts/mq|heavy|release|gate|githooks`、capabilities）时，先 `pnpm mq:verify <提交>`，过了再 land（不加 `--unverified`）；受保护路径的 PR 等总管读过 diff 再开自动合并。 两台机器都有新提交、中间有合并时，按时间最后的提交可能只在一边的线上：`--upto` 写 `HEAD`（autoland 自己会判断）。
+2. 常规改动直接 `pnpm mq:land --yes --unverified --upto <这一批最后一个提交> --body <文件>`，靠 PR 的 CI 把关。这一批改了旧版（`src/desktop/tauri/`）的 Rust、Tauri 命令、窗口、托盘、注册表或受保护路径（`.github`、`scripts/mq|heavy|release|gate|githooks`、capabilities）时，先 `pnpm mq:verify <提交>`，过了再 land（不加 `--unverified`）；受保护路径的 PR 等总管读过 diff 再开自动合并。 两台机器都有新提交、中间有合并时，按时间最后的提交可能只在一边的线上：`--upto` 写 `HEAD`（autoland 自己会判断）。
 3. `pnpm mq:wait` 在前台等合入（不放后台后结束回合）。CI 挂了：能当场修的修好提交后再推；修不了的按下一节 `--upto` 先把挂点之前的合进去，挂点找提交的作者会话修。
 4. 合入后对每个任务的 issue：作者会话已经写过完成回复的，核对后 `gh issue close`；没写的补一条再关。最后跑 `pnpm progress`，「任务已完成、issue 还开着」里应该没有这一批的编号。
 
@@ -94,7 +94,7 @@ land 会推送、开 PR 并开启自动合并，所以要写 `--yes` 才执行�
 
 大家都在 Mac 上验证，Windows 才有的问题（路径短名、计时秒数）要到 PR 的 CI 才暴露。`mq:try` 把本地 `main`（在仓库内部合上 `origin/main`）推到 `try/<GitHub 用户名>/<机器名>-<分支名>`，CI 在 `try/**` 的推送上照样跑全套检查，不开 PR，不会合入；同一台机器再推一次会取消上一轮。`--wait` 在前台等结果，拿到结果后删掉这个 try 分支（run 的记录还在，`gh run list --branch` 照样查得到）。不带 `--wait` 推的，跑完后 `pnpm mq:try --clean` 删：只删本机名或别名下、这次推送的 CI 已经跑完的 `try/` 分支，还在跑的、找不到 CI 记录的、别的机器的、手推的 `try/<名字>` 只列出来（F59）。会话完成准备 land 之前跑一次（F51），开发过程中不跑。
 
-**这一批里有 Rust 改动时，land 前先在这里把 Windows 的 `rust` 跑过**，PR 正文附上这次 run 的链接（2026-11-16 起，用户定）；新加 `host_service`、Tauri 命令、窗口的尤其要做。Mac 本地的 Rust 测试和 Windows 交叉 clippy 都查不出 Windows 链接期、运行期的问题：11-16 两次 Rust 测试程序一启动就报 0xc0000139，是 `host_service` 的方法体碰了 `AppHandle`（见 [v3-services.md](../plugins/v3-services.md)），都到整批 PR 的 CI 才暴露，把整批卡住。`mq:try` 推的是整个本地 `main`，失败的不一定是自己的提交，看清失败的测试属于谁再报。run 的链接用 `gh run list --branch <try 分支> --limit 1 --json url -q '.[0].url'` 拿。
+**这一批里有旧版（`src/desktop/tauri/`）的 Rust 改动时，land 前先在这里把 Windows 的 `rust` 跑过**，PR 正文附上这次 run 的链接（2026-11-16 起，用户定）；新加 `host_service`、Tauri 命令、窗口的尤其要做。Mac 本地的 Rust 测试和 Windows 交叉 clippy 都查不出 Windows 链接期、运行期的问题：11-16 两次 Rust 测试程序一启动就报 0xc0000139，是 `host_service` 的方法体碰了 `AppHandle`（见 [v3-services.md](../plugins/v3-services.md)），都到整批 PR 的 CI 才暴露，把整批卡住。`mq:try` 推的是整个本地 `main`，失败的不一定是自己的提交，看清失败的测试属于谁再报。run 的链接用 `gh run list --branch <try 分支> --limit 1 --json url -q '.[0].url'` 拿。
 
 ## PR 的标题和正文
 

@@ -1,0 +1,97 @@
+[package]
+name = "calendar"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+fuyu-contracts-planner.workspace = true
+fuyu-contracts-plugins.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-integration.workspace = true
+fuyu-system-legacy.workspace = true
+fuyu-system-machine.workspace = true
+fuyu-system-net.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/calendar"
+title = { zh = "日历", en = "Calendar" }
+summary = { zh = "订阅日历，看日程，开会前提醒并一键加入", en = "Subscribe to calendars, see your agenda, get reminded and join meetings" }
+icon = "assets/icon.svg"
+categories = ["productivity"]
+keywords = ["calendar", "meeting", "caldav", "ics", "holiday", "日历", "会议", "节假日"]
+provides = ["calendar/v1", "calendar.source/v1", "holidays/v1"]
+uses = ["fs/v1", "legacy/v1", "net/v1", "timer/v1", "secrets/v1", "shell-integration/v1", "power/v1", "todos/v1", "commands/v1"]
+
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "日历", en = "Calendar" }, height = 520 },
+  { kind = "island.collapsed/v2", id = "meeting", title = { zh = "下一场会议", en = "Next meeting" } },
+  { kind = "island.banner/v2", id = "meeting", title = { zh = "会议提醒", en = "Meeting reminder" } },
+  { kind = "island.banner/v2", id = "eve", title = { zh = "节假日前一晚", en = "Holiday eve" } },
+  { kind = "island.banner/v2", id = "health", title = { zh = "日历读不到", en = "Calendar not readable" } },
+]
+
+commands = [
+  { id = "join", title = { zh = "加入即将开始的会议", en = "Join the upcoming meeting" } },
+]
+
+settings = [
+  { key = "remindMinutes", kind = "choice", title = { zh = "收起的岛提前多久显示会议", en = "Show a meeting on the collapsed island" }, default = 10, options = [
+    { value = 0, zh = "不显示", en = "Never" },
+    { value = 5, zh = "提前 5 分钟", en = "5 minutes before" },
+    { value = 10, zh = "提前 10 分钟", en = "10 minutes before" },
+    { value = 15, zh = "提前 15 分钟", en = "15 minutes before" },
+    { value = 30, zh = "提前 30 分钟", en = "30 minutes before" },
+    { value = 60, zh = "提前 1 小时", en = "1 hour before" },
+  ] },
+  { key = "countdownScope", kind = "choice", title = { zh = "哪些日程上岛", en = "What counts down" }, default = "all", options = [
+    { value = "all", zh = "所有日程", en = "All events" },
+    { value = "meetingsOnly", zh = "只有带会议链接的", en = "Only with a meeting link" },
+  ] },
+  { key = "countdownFormat", kind = "choice", title = { zh = "收起的岛怎么写", en = "How the island shows it" }, default = "titleMinutes", options = [
+    { value = "titleMinutes", zh = "标题和剩余时间", en = "Title and time left" },
+    { value = "timeTitle", zh = "几点和标题", en = "Start time and title" },
+    { value = "compact", zh = "只有剩余时间", en = "Time left only" },
+  ] },
+  { key = "holdMinutes", kind = "choice", title = { zh = "开始后还留多久", en = "Keep after it starts" }, default = 5, options = [
+    { value = 0, zh = "开始就收起", en = "Hide at start" },
+    { value = 5, zh = "5 分钟", en = "5 minutes" },
+    { value = 15, zh = "15 分钟", en = "15 minutes" },
+    { value = -1, zh = "到结束", en = "Until it ends" },
+  ] },
+  { key = "showTitle", kind = "toggle", title = { zh = "岛上显示会议标题", en = "Show meeting titles on the island" }, default = true },
+  { key = "bannerEnabled", kind = "toggle", title = { zh = "会议开始前弹提醒", en = "Show a reminder before meetings" }, default = true },
+  { key = "bannerMinutes", kind = "choice", title = { zh = "提前多久弹", en = "How early" }, default = 1, options = [
+    { value = 0, zh = "开始时", en = "At start" },
+    { value = 1, zh = "提前 1 分钟", en = "1 minute before" },
+    { value = 3, zh = "提前 3 分钟", en = "3 minutes before" },
+    { value = 5, zh = "提前 5 分钟", en = "5 minutes before" },
+  ] },
+  { key = "holidayEveReminder", kind = "toggle", title = { zh = "调休和放假前一晚提醒", en = "Remind the evening before holidays and make-up workdays" }, default = true },
+  { key = "hideDeclined", kind = "toggle", title = { zh = "不显示我拒绝的日程", en = "Hide events I declined" }, default = true },
+  { key = "ignoreFreeInCountdown", kind = "toggle", title = { zh = "标为空闲的日程不提醒", en = "No reminders for events marked free" }, default = true },
+  { key = "mergeDuplicateEvents", kind = "toggle", title = { zh = "合并重复的日程", en = "Merge duplicate events" }, default = true },
+  { key = "includeTimedTodos", kind = "toggle", title = { zh = "把带时间的待办排进日历", en = "Show todos with a time" }, default = true },
+  { key = "foldAllDay", kind = "toggle", title = { zh = "全天日程折成一行", en = "Fold all-day events" }, default = false },
+  { key = "showWeekNumbers", kind = "toggle", title = { zh = "月历显示周数", en = "Show week numbers" }, default = false },
+  { key = "showInternationalFestivals", kind = "toggle", title = { zh = "显示国际节日", en = "Show international days" }, default = true },
+  { key = "weekStartsOn", kind = "choice", title = { zh = "一周从哪天开始", en = "Week starts on" }, default = "auto", options = [
+    { value = "auto", zh = "跟随语言", en = "Follow the language" },
+    { value = "monday", zh = "周一", en = "Monday" },
+    { value = "sunday", zh = "周日", en = "Sunday" },
+  ] },
+  { key = "customMeetingDomain", kind = "text", title = { zh = "自己的会议域名", en = "Your meeting domain" }, default = "" },
+]

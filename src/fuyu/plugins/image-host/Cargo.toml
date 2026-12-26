@@ -1,0 +1,39 @@
+[package]
+name = "image-host"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-island.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-input.workspace = true
+fuyu-system-legacy.workspace = true
+fuyu-system-machine.workspace = true
+fuyu-system-net.workspace = true
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/image-host"
+title = { zh = "截图图床", en = "Image host" }
+summary = { zh = "把截图传到你自己的 S3 兼容存储（R2、S3、OSS、COS 或 MinIO），并复制链接", en = "Uploads a screenshot to your own S3-compatible storage (R2, S3, OSS, COS or MinIO) and copies the link" }
+icon = "assets/icon.svg"
+categories = ["productivity", "tools"]
+keywords = ["image host", "screenshot", "upload", "s3", "r2", "oss", "cos", "minio", "图床", "截图", "上传", "链接", "对象存储"]
+uses = ["net/v1", "secrets/v1", "fs/v1", "blob/v1", "clipboard/v1", "timer/v1", "island/v1", "legacy/v1"]
+points = [
+  { kind = "settings.page/v2", id = "settings", title = { zh = "截图图床", en = "Image host" } },
+]

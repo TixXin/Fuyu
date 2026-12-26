@@ -1,0 +1,95 @@
+[package]
+name = "agent-usage"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-ai.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-input.workspace = true
+fuyu-system-integration.workspace = true
+fuyu-system-machine.workspace = true
+fuyu-system-net.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+fuyu-system-legacy.workspace = true
+toml.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/agent-usage"
+off_at_first = true
+title = { zh = "AI 额度", en = "AI limits" }
+summary = { zh = "Claude、Codex、Antigravity 的额度用了多少、什么时候重置，快用完时提醒", en = "How much of your Claude, Codex and Antigravity limits is used and when they reset" }
+icon = "assets/icon.svg"
+categories = ["ai"]
+keywords = ["claude", "codex", "antigravity", "usage", "quota", "额度", "用量"]
+uses = ["clipboard/v1", "db/v1", "fs/v1", "net/v1", "process/v1", "secrets/v1", "shell-integration/v1", "sockets/v1", "timer/v1", "legacy/v1", "text/v1"]
+provides = ["agent-usage/v1"]
+
+points = [
+  { kind = "island.page/v2", id = "usage", title = { zh = "AI 额度", en = "AI limits" } },
+  { kind = "island.collapsed/v2", id = "bar", title = { zh = "额度细条", en = "Limit bar" } },
+  { kind = "island.banner/v2", id = "alert", title = { zh = "额度提醒", en = "Limit alerts" } },
+]
+
+settings = [
+  { key = "claude", kind = "toggle", title = { zh = "Claude Code", en = "Claude Code" }, default = true },
+  { key = "codex", kind = "toggle", title = { zh = "Codex", en = "Codex" }, default = true },
+  { key = "antigravity", kind = "toggle", title = { zh = "Antigravity", en = "Antigravity" }, default = true },
+  { key = "glm", kind = "toggle", title = { zh = "GLM Coding Plan", en = "GLM Coding Plan" }, default = false },
+  { key = "kimi", kind = "toggle", title = { zh = "Kimi Coding Plan", en = "Kimi Coding Plan" }, default = false },
+  { key = "openrouter", kind = "toggle", title = { zh = "OpenRouter", en = "OpenRouter" }, default = false },
+  { key = "newapi", kind = "toggle", title = { zh = "New API", en = "New API" }, default = false },
+  { key = "sub2api", kind = "toggle", title = { zh = "Sub2API", en = "Sub2API" }, default = false },
+  { key = "dsh", kind = "toggle", title = { zh = "DeepSeek Harness (DSH)", en = "DeepSeek Harness (DSH)" }, default = false },
+  { key = "cursor", kind = "toggle", title = { zh = "Cursor", en = "Cursor" }, default = false },
+  { key = "workbuddy", kind = "toggle", title = { zh = "WorkBuddy", en = "WorkBuddy" }, default = false },
+  { key = "officialReset", kind = "toggle", title = { zh = "官网重置订阅", en = "Official reset feed" }, help = { zh = "订阅 Claude、Codex、Antigravity 的官网全员重置、预告和免费重置卡公告", en = "Follow official global resets, schedules and banked resets for Claude, Codex and Antigravity" }, default = false },
+  { key = "officialResetInterval", kind = "choice", title = { zh = "官网重置检查间隔（分钟）", en = "Official reset check interval (minutes)" }, default = 15, options = [5, 15, 30, 60] },
+  { key = "officialResetCompleted", kind = "toggle", title = { zh = "官网重置：全员重置", en = "Official reset: completed resets" }, default = true },
+  { key = "officialResetScheduled", kind = "toggle", title = { zh = "官网重置：重置预告", en = "Official reset: scheduled resets" }, default = true },
+  { key = "officialResetBanked", kind = "toggle", title = { zh = "官网重置：免费重置卡", en = "Official reset: banked resets" }, default = true },
+  { key = "glmPlatform", kind = "choice", title = { zh = "GLM 的平台", en = "GLM platform" }, help = { zh = "填在插件页的 Key 发给哪一边；Claude Code 配置里的 Key 按它的地址走", en = "Where a key entered on the plugin page is sent; a key from Claude Code's settings follows its own address" }, default = "bigmodel", options = [
+    { value = "bigmodel", zh = "bigmodel.cn", en = "bigmodel.cn" },
+    { value = "zai", zh = "z.ai", en = "z.ai" },
+  ] },
+  { key = "show", kind = "choice", title = { zh = "数字显示", en = "Numbers show" }, default = "used", options = [
+    { value = "used", zh = "已用", en = "Used" },
+    { value = "remaining", zh = "剩余", en = "Remaining" },
+  ] },
+  { key = "bar", kind = "choice", title = { zh = "在收起的岛上显示额度细条", en = "Limit bar on the collapsed island" }, default = "off", options = [
+    { value = "off", zh = "关闭", en = "Off" },
+    { value = "high", zh = "快用完时才显示", en = "Only when nearly used up" },
+    { value = "always", zh = "一直显示", en = "Always" },
+  ] },
+  { key = "barThreshold", kind = "choice", title = { zh = "用到多少才显示细条", en = "Show the bar from" }, default = 75, options = [60, 70, 75, 80, 90] },
+  { key = "alertPercent", kind = "choice", title = { zh = "用到多少提醒", en = "Alert when a limit reaches" }, default = 80, options = [
+    { value = 0, zh = "不提醒", en = "Never" },
+    { value = 70, zh = "70%", en = "70%" },
+    { value = 80, zh = "80%", en = "80%" },
+    { value = 90, zh = "90%", en = "90%" },
+  ] },
+  { key = "askWhenStale", kind = "toggle", title = { zh = "Claude Code：额度旧了时补查一次", en = "Claude Code: look again when the numbers are old" }, help = { zh = "先让本机的 claude 自己查，没有 claude 时用它保存的登录经代理向 Anthropic 查；至少隔 15 分钟", en = "Asks the local claude first, otherwise Anthropic with its saved login through your proxy; at most every 15 minutes" }, default = true },
+  { key = "askAnthropic", kind = "toggle", title = { zh = "Claude Code：直接向 Anthropic 查询", en = "Claude Code: ask Anthropic directly" }, help = { zh = "只读 Claude Code 保存的登录，不刷新、不改写；没有代理就不请求；Mac 上登录存在钥匙串里时改由本机的 claude 查", en = "Reads Claude Code's saved login without changing it; nothing is sent without a proxy. On a Mac that keeps it in the keychain, the local claude is asked instead" }, default = false },
+  { key = "intervalMinutes", kind = "number", title = { zh = "直接查询的间隔（分钟）", en = "Minutes between direct requests" }, default = 5, min = 5, max = 120 },
+  { key = "codexOfficial", kind = "toggle", title = { zh = "Codex：同时向官方查询", en = "Codex: also ask OpenAI" }, help = { zh = "用 Codex 保存的登录查账户额度和免费重置次数，至少隔 5 分钟", en = "Uses Codex's saved login for account limits and free resets, at most every 5 minutes" }, default = false },
+  { key = "proxy", kind = "text", title = { zh = "给 claude 和 agy 的代理地址", en = "Proxy for claude and agy" }, help = { zh = "空着用 HTTPS_PROXY 和系统代理", en = "Empty uses HTTPS_PROXY and the system proxy" }, default = "", sync = "local" },
+  { key = "claudeDir", kind = "folder", title = { zh = "Claude 配置文件夹", en = "Claude configuration folder" }, help = { zh = "空着用 CLAUDE_CONFIG_DIR 或 ~/.claude", en = "Empty uses CLAUDE_CONFIG_DIR or ~/.claude" }, default = "", sync = "local" },
+  { key = "codexDir", kind = "folder", title = { zh = "Codex 文件夹", en = "Codex folder" }, help = { zh = "空着用 CODEX_HOME 或 ~/.codex", en = "Empty uses CODEX_HOME or ~/.codex" }, default = "", sync = "local" },
+  { key = "geminiDir", kind = "folder", title = { zh = "Gemini 文件夹", en = "Gemini folder" }, help = { zh = "空着用 ~/.gemini", en = "Empty uses ~/.gemini" }, default = "", sync = "local" },
+  { key = "dshDir", kind = "folder", title = { zh = "DSH 文件夹", en = "DSH folder" }, help = { zh = "空着用 DSH_HOME 或默认位置", en = "Empty uses DSH_HOME or the default folder" }, default = "", sync = "local" },
+  { key = "workbuddyDir", kind = "folder", title = { zh = "WorkBuddy 文件夹", en = "WorkBuddy folder" }, help = { zh = "空着用 WORKBUDDY_CONFIG_DIR 或 ~/.workbuddy", en = "Empty uses WORKBUDDY_CONFIG_DIR or ~/.workbuddy" }, default = "", sync = "local" },
+]

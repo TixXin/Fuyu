@@ -1,0 +1,14 @@
+[package]
+name = "fuyu-system-desktop"
+description = "Fuyu system contracts: Apps, windows, accessibility and OS permissions"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+repository.workspace = true
+
+[dependencies]
+fuyu-api.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true

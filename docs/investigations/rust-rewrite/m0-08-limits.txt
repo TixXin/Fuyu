@@ -1,0 +1,90 @@
+# lines the plugin printed on purpose are left out
+## too much of everything
+    neighbour before: 66 calls, p50 469.40 us, p95 974.80 us, p99 1236.10 us, slowest 1.4045ms
+  one 6 MB line printed
+    [plugin 1] stdout: dropped 6029313 more bytes in this turn
+    ok   printing goes on: Ok(6144)
+    ok   neighbour meanwhile: 79 calls, p50 381.10 us, p95 928.10 us, p99 1573.00 us, slowest 2.0244ms
+  50000 lines printed in one turn
+    [plugin 1] stdout: dropped 284998 more bytes in this turn
+    ok   printing goes on: Ok(50000)
+    ok   neighbour meanwhile: 80 calls, p50 373.20 us, p95 690.30 us, p99 982.90 us, slowest 1.2698ms
+    ok   the log was cut: 1034 log lines in all
+    ok   the plugin itself still answers: Ok(1798085894278)
+  a 5 MB message to the plugin
+    ok   only that call fails: Err("too-large")
+    ok   neighbour meanwhile: 78 calls, p50 405.60 us, p95 717.70 us, p99 830.50 us, slowest 1.1549ms
+    ok   the plugin itself still answers: Ok(1798085895487)
+  a 4.3 MB answer from the plugin
+    [plugin 1] stopped: answer too large: 4505627 bytes, the limit is 4194304
+    ok   the caller hears about it: peer-gone: probe/v1 stopped
+    ok   the reason is the size: see the line above
+    ok   neighbour meanwhile: 80 calls, p50 426.80 us, p95 686.20 us, p99 883.40 us, slowest 1.1838ms
+    ok   the kernel knows: Some(Failed("answer too large: 4505627 bytes, the limit is 4194304")) after 600ns, asking for the service gives Some("not-ready")
+    ok   the plugin itself still answers: Ok(1798085896699)
+  a panic
+    [plugin 3] stderr: 
+    [plugin 3] stderr: thread '<unnamed>' (1) panicked at src\probe.rs:170:20:
+    [plugin 3] stderr: 数据坏了: 42
+    [plugin 3] stderr: note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+    [plugin 3] stopped: wasm `unreachable` instruction executed
+    ok   the caller hears about it: Err("peer-gone: probe/v1 stopped")
+    ok   neighbour meanwhile: 79 calls, p50 395.50 us, p95 935.10 us, p99 1198.30 us, slowest 1.3032ms
+    ok   the kernel knows: Some(Failed("wasm `unreachable` instruction executed")) after 2.3µs, asking for the service gives Some("not-ready")
+    ok   the plugin itself still answers: Ok(1798085897909)
+  12 messages of 500 KB each in one turn
+    ok   all went through: Ok(12) of 12
+    ok   the plugin itself still answers: Ok(1798085898140)
+  the same answer with the check in the plugin process switched off
+    [plugin 1] stopped: answer too large for the pipe
+    ok   the caller hears about it: peer-gone: probe/v1 stopped
+    ok   the main program caught it: see the line above
+    ok   neighbour meanwhile: 80 calls, p50 375.60 us, p95 757.90 us, p99 1152.80 us, slowest 3.5509ms
+    ok   the kernel knows: Some(Failed("answer too large for the pipe")) after 900ns, asking for the service gives Some("not-ready")
+    ok   the plugin itself still answers: Ok(1798085899371)
+    ok   no old thread is left: Some(400ns)
+  system calls with absurd lengths, plugin process at 53.0 MB
+    ok   read-long: errno-21, plugin process at 53.0 MB
+    ok   neighbour meanwhile: 79 calls, p50 394.10 us, p95 594.80 us, p99 1169.70 us, slowest 1.193ms
+    ok   read-many: 10, plugin process at 53.0 MB
+    ok   neighbour meanwhile: 79 calls, p50 415.30 us, p95 579.50 us, p99 889.60 us, slowest 911.1µs
+    ok   write-many: 1048576, plugin process at 53.0 MB
+    ok   neighbour meanwhile: 79 calls, p50 393.40 us, p95 822.70 us, p99 1137.10 us, slowest 2.0934ms
+    [plugin 4] stdout: dropped 786432 more bytes in this turn
+    ok   print-many: 1048576, plugin process at 53.0 MB
+    ok   neighbour meanwhile: 79 calls, p50 362.50 us, p95 555.70 us, p99 729.10 us, slowest 789.9µs
+    ok   pieces: errno-28, plugin process at 53.0 MB
+    ok   neighbour meanwhile: 79 calls, p50 386.20 us, p95 514.40 us, p99 677.10 us, slowest 1.9028ms
+    ok   the plugin itself still answers: Ok(1798085905391)
+## leaving
+  stopping a plugin that sleeps for an hour, five times
+    [plugin 4] still running after 1 s, inside: poll_oneoff  for 1007 ms
+    [plugin 4] came back after 1114 ms
+    ok   started again: 1.019004s, the old call ended well: Some(false)
+    [plugin 5] still running after 1 s, inside: poll_oneoff  for 1009 ms
+    [plugin 5] came back after 1115 ms
+    ok   started again: 1.0039332s, the old call ended well: Some(false)
+    [plugin 6] still running after 1 s, inside: poll_oneoff  for 1010 ms
+    [plugin 6] came back after 1102 ms
+    ok   started again: 1.0057744s, the old call ended well: Some(false)
+    [plugin 7] still running after 1 s, inside: poll_oneoff  for 1000 ms
+    [plugin 7] came back after 1108 ms
+    ok   started again: 1.0088173s, the old call ended well: Some(false)
+    [plugin 8] still running after 1 s, inside: poll_oneoff  for 1002 ms
+    [plugin 8] came back after 1111 ms
+    ok   started again: 1.0123365s, the old call ended well: Some(false)
+    ok   no old thread is left: Some(800ns)
+  stopping with 20 calls still in the queue
+    ok   the queue was thrown away: 0 of 20 ran
+  stopping in the middle of writing a file
+    ok   the file was finished before the new one started: "done"
+0 checks failed
+
+## one plugin stopped and started 40 times, engine own
+    MB every 5 rounds: 3.2 3.6 3.7 3.8 3.9 3.9 3.9 3.9 4.0
+    ok   0.008 MB more per round after round 10
+    not ended: 0
+## one plugin stopped and started 40 times, engine shared
+    MB every 5 rounds: 3.4 6.3 9.3 12.2 15.1 18.5 21.6 23.9 26.2
+    ok   0.564 MB more per round after round 10
+    not ended: 0

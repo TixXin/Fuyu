@@ -1,0 +1,137 @@
+use gpui::{Modifiers, TestAppContext, VisualTestContext, point, px};
+
+use super::*;
+use crate::{control::Opt, select::Select, testing::{Log, Seen, show}, text::Text};
+
+fn opened(cx: &mut TestAppContext, how: How) -> (Log<bool>, &mut VisualTestContext) {
+    let log = Log::default();
+    let given = log.clone();
+    let cx = show(cx, move |_, _| {
+        let log = given.clone();
+        let inner = |_: &mut Window, _: &mut App| {
+            div().child(Text::plain("words", "里面")).child(Select::new("pick", "标签", [Opt::new("a", "甲"), Opt::new("b", "乙")])).into_any_element()
+        };
+        let made = if how == How::Click { Popover::button("tags", Button::new("open", "标签"), inner) } else { Popover::new("tags", Text::plain("t", "看"), inner) };
+        div().child(made.name("标签卡").how(how).on_open(move |open, _, _| log.add(open)))
+    });
+    (log, cx)
+}
+
+const AWAY: gpui::Point<Pixels> = point(px(340.0), px(390.0));
+const ON: gpui::Point<Pixels> = point(px(8.0), px(8.0));
+
+#[gpui::test]
+fn a_click_opens_it_and_a_click_outside_closes_it(cx: &mut TestAppContext) {
+    let (log, cx) = opened(cx, How::Click);
+    cx.press(Role::Button, "标签");
+    cx.need(Role::Dialog, "标签卡");
+    cx.simulate_click(AWAY, Modifiers::default());
+    assert!(cx.node(Role::Dialog, "标签卡").is_none());
+    assert_eq!(log.take(), [true, false]);
+}
+
+#[gpui::test]
+fn escape_closes_it_and_the_focus_goes_back(cx: &mut TestAppContext) {
+    let (_, cx) = opened(cx, How::Click);
+    cx.keys("tab");
+    let before = cx.update(|window, cx| window.focused(cx));
+    cx.press(Role::Button, "标签");
+    cx.redraw();
+    assert_ne!(cx.update(|window, cx| window.focused(cx)), before);
+    cx.keys("escape");
+    assert!(cx.node(Role::Dialog, "标签卡").is_none());
+    assert_eq!(cx.update(|window, cx| window.focused(cx)), before);
+}
+
+#[gpui::test]
+fn picking_in_a_list_inside_does_not_close_it(cx: &mut TestAppContext) {
+    let (_, cx) = opened(cx, How::Click);
+    cx.press(Role::Button, "标签");
+    cx.press(Role::ComboBox, "标签");
+    cx.press(Role::ListBoxOption, "乙");
+    cx.need(Role::Dialog, "标签卡");
+}
+
+#[gpui::test]
+fn resting_the_mouse_opens_it_and_leaving_closes_it(cx: &mut TestAppContext) {
+    let (log, cx) = opened(cx, How::Hover);
+    cx.simulate_mouse_move(AWAY, None, Modifiers::default());
+    cx.redraw();
+    log.take();
+    cx.simulate_mouse_move(ON, None, Modifiers::default());
+    assert!(cx.node(Role::Tooltip, "标签卡").is_none());
+    cx.wait(250);
+    cx.need(Role::Tooltip, "标签卡");
+    cx.simulate_mouse_move(point(px(20.0), px(60.0)), None, Modifiers::default());
+    cx.wait(400);
+    cx.need(Role::Tooltip, "标签卡");
+    cx.simulate_mouse_move(AWAY, None, Modifiers::default());
+    cx.wait(400);
+    assert!(cx.node(Role::Tooltip, "标签卡").is_none());
+}
+
+#[gpui::test]
+fn it_shows_only_while_held(cx: &mut TestAppContext) {
+    let (log, cx) = opened(cx, How::Hold);
+    cx.simulate_mouse_down(ON, MouseButton::Left, Modifiers::default());
+    cx.wait(200);
+    assert!(cx.node(Role::Tooltip, "标签卡").is_none());
+    cx.wait(200);
+    cx.need(Role::Tooltip, "标签卡");
+    cx.simulate_mouse_up(ON, MouseButton::Left, Modifiers::default());
+    assert!(cx.node(Role::Tooltip, "标签卡").is_none());
+    assert_eq!(log.take(), [true, false]);
+}
+
+#[gpui::test]
+fn in_the_middle_it_is_held_open_from_outside(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let given = log.clone();
+    let cx = show(cx, move |_, _| {
+        let log = given.clone();
+        Popover::middle("details", true, |_, _| Text::plain("words", "里面").into_any_element()).name("详情").on_open(move |open, _, _| log.add(open))
+    });
+    cx.need(Role::Dialog, "详情");
+    cx.simulate_click(point(px(4.0), px(4.0)), Modifiers::default());
+    assert_eq!(log.take(), [false]);
+    cx.need(Role::Dialog, "详情");
+}
+
+#[gpui::test]
+fn a_click_outside_gives_the_focus_back(cx: &mut TestAppContext) {
+    let (_, cx) = opened(cx, How::Click);
+    cx.keys("tab");
+    let before = cx.update(|window, cx| window.focused(cx));
+    cx.press(Role::Button, "标签");
+    assert_eq!(cx.need(Role::Button, "标签").is_expanded(), Some(true));
+    cx.simulate_click(AWAY, Modifiers::default());
+    assert_eq!(cx.need(Role::Button, "标签").is_expanded(), Some(false));
+    assert_eq!(cx.update(|window, cx| window.focused(cx)), before);
+}
+
+#[gpui::test]
+fn a_button_inside_that_closes_it_gives_the_focus_back(cx: &mut TestAppContext) {
+    let open = std::rc::Rc::new(std::cell::Cell::new(false));
+    let held = std::rc::Rc::clone(&open);
+    let cx = show(cx, move |_, _| {
+        let (inner, told) = (std::rc::Rc::clone(&held), std::rc::Rc::clone(&held));
+        let made = Popover::button("tags", Button::new("open", "标签"), move |_, _| {
+            let inner = std::rc::Rc::clone(&inner);
+            Button::new("done", "好").on_press(move |window, _| {
+                inner.set(false);
+                window.refresh();
+            }).into_any_element()
+        });
+        made.name("标签卡").open(held.get()).on_open(move |open, window, _| {
+            told.set(open);
+            window.refresh();
+        })
+    });
+    cx.keys("tab");
+    let before = cx.update(|window, cx| window.focused(cx));
+    cx.press(Role::Button, "标签");
+    cx.need(Role::Dialog, "标签卡");
+    cx.press(Role::Button, "好");
+    assert!(cx.node(Role::Dialog, "标签卡").is_none());
+    assert_eq!(cx.update(|window, cx| window.focused(cx)), before);
+}

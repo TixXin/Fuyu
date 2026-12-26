@@ -1,0 +1,50 @@
+[page]
+empty = "没有播放"
+empty-hint = "在音乐软件里放一首歌，这里就会显示"
+off = "音乐关着"
+off-hint = "在音乐的设置里打开"
+unclear = "认不准是哪个播放器"
+unclear-hint = "有程序在出声。到「播放器」里把它加上，就能在这里控制"
+no-control = "这个播放器现在不能从这里控制"
+no-artist = "未知艺术家"
+cover = "{title} 的封面"
+
+[control]
+play = "播放"
+pause = "暂停"
+next = "下一首"
+previous = "上一首"
+
+[place]
+name = "播放进度"
+seek = "调整进度"
+counted = "播放器没报进度，这是浮屿自己计的时间"
+guessed = "播放器没报进度，这个时间是估的，可能不准"
+
+[problem]
+gone = "这个播放器已经不在了"
+refused = "播放器不接受这个操作"
+failed = "控制失败：{why}"
+
+[players]
+title = "播放器"
+back = "返回"
+hint = "点一下切换，拖动排序。几个同时在放时，显示最前面的"
+empty = "还没有播放器"
+empty-hint = "在音乐软件里放一首歌，它就会出现在这里"
+playing = "正在放"
+paused = "已暂停"
+away = "没开着"
+remove = "移除 {name}"
+add = "添加音乐软件"
+add-hint = "输入程序名来添加，如 xtMusic.exe"
+add-hint-mac = "输入应用标识，如 com.example.player"
+sounding = "其他在出声的程序："
+add-this = "添加 {name}"
+
+[trail]
+title = "正在放：{title}"
+name = "正在放：{title}，{artist}"
+
+[widget]
+open = "打开音乐页"

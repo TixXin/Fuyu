@@ -1,0 +1,86 @@
+use app_kit::{Lang, badge};
+use gpui::SharedString;
+
+words! {
+    Board: "首页组件", "Home widgets";
+    Edit: "调整布局", "Edit layout";
+    Done: "完成", "Done";
+    Add: "添加组件", "Add widget";
+    Undo: "撤回", "Undo";
+    Remove: "拿掉", "Remove";
+    Size: "大小", "Size";
+    Order: "位置", "Position";
+    Earlier: "往前挪", "Move earlier";
+    Later: "往后挪", "Move later";
+    PageOn: "挪到下一页", "Move to the next page";
+    PageBack: "挪到上一页", "Move to the previous page";
+    Settings: "组件设置", "Widget settings";
+    Empty: "还没有组件", "No widgets yet";
+    EmptyHint: "加上几个，打开浮屿就能看到", "Add a few to see them when Fuyu opens";
+    NoneHint: "装上带小组件的插件以后，可以加到这里", "Install a plugin that has widgets to add them here";
+    Gone: "插件没装或关着", "Plugin missing or off";
+    Full: "放满了", "The board is full";
+    EditHint: "拖动换位置，点一下换大小", "Drag to move, click to resize";
+    Undone: "撤回了", "Undone";
+    Keys: "方向键选组件，Alt 加方向键挪动，空格换大小，回车看更多，Delete 拿掉，Ctrl 加 Z 撤回", "Arrow keys choose a widget, Alt with arrows moves it, Space resizes, Enter shows more, Delete removes, Ctrl with Z undoes";
+    NewPage: "放到新的一页", "Goes on a new page";
+}
+
+pub fn keys(lang: Lang) -> String {
+    let named = |words: String, key: &str| words.replace(key, &badge::Keys::in_window(key).shown());
+    ["Alt", "Ctrl"].into_iter().fold(Word::Keys.text(lang).to_owned(), named)
+}
+
+pub fn place(
+    name: &str,
+    at: usize,
+    count: usize,
+    cells: (usize, usize),
+    lang: Lang,
+) -> SharedString {
+    let (wide, tall) = cells;
+    match lang {
+        Lang::Zh => format!("{name}，第 {at} 个，共 {count} 个，{wide} 乘 {tall}").into(),
+        Lang::En => format!("{name}, {at} of {count}, {wide} by {tall}").into(),
+    }
+}
+
+pub fn page(at: usize, count: usize, lang: Lang) -> SharedString {
+    match lang {
+        Lang::Zh => format!("第 {at} 页，共 {count} 页").into(),
+        Lang::En => format!("Page {at} of {count}").into(),
+    }
+}
+
+pub fn about(word: Word, name: &str, lang: Lang) -> SharedString {
+    let act = word.text(lang);
+    match lang {
+        Lang::Zh => format!("{act}「{name}」").into(),
+        Lang::En => format!("{act}: {name}").into(),
+    }
+}
+
+pub fn removed(name: &str, lang: Lang) -> SharedString {
+    match lang {
+        Lang::Zh => format!("拿掉了「{name}」").into(),
+        Lang::En => format!("Removed {name}").into(),
+    }
+}
+
+pub fn added(name: &str, lang: Lang) -> SharedString {
+    match lang {
+        Lang::Zh => format!("加上了「{name}」").into(),
+        Lang::En => format!("Added {name}").into(),
+    }
+}
+
+pub fn pushed(names: &[SharedString], page: usize, lang: Lang) -> SharedString {
+    match lang {
+        Lang::Zh => format!("「{}」会挪到第 {page} 页", names.join("」「")).into(),
+        Lang::En => format!("{} will move to page {page}", names.join(", ")).into(),
+    }
+}
+
+pub fn size(cells: (usize, usize)) -> SharedString {
+    format!("{}×{}", cells.0, cells.1).into()
+}

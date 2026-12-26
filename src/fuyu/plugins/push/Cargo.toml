@@ -1,0 +1,62 @@
+[package]
+name = "push"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-agents.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-legacy.workspace = true
+fuyu-system-machine.workspace = true
+fuyu-system-net.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/push"
+title = { zh = "推送到手机", en = "Push to phone" }
+summary = { zh = "人不在电脑前时，把 AI 会话等你、完成、出错等提醒推到手机", en = "Push agent waiting, completed, and failed notices to your phone while you are away" }
+icon = "assets/icon.svg"
+categories = ["ai", "tools"]
+keywords = ["push", "bark", "phone", "notify", "notification", "cc-connect", "推送", "手机推送", "通知", "提醒"]
+uses = ["agents/v1", "legacy/v1", "net/v1", "power/v1", "secrets/v1", "timer/v1"]
+points = [
+  { kind = "settings.page/v2", id = "push", title = { zh = "手机推送", en = "Phone push" } },
+  { kind = "onboarding.step/v1", id = "setup", title = { zh = "推送到手机", en = "Push to phone" } },
+  { kind = "island.banner/v2", id = "test", title = { zh = "推送测试结果", en = "Push test result" } },
+]
+commands = [
+  { id = "test", title = { zh = "发送测试推送", en = "Send a test push" } },
+]
+settings = [
+  { key = "enabled", kind = "toggle", title = { zh = "推送到手机", en = "Push to your phone" }, default = false, help = { zh = "Agent 等你、完成或出错时推到手机：iPhone 上的 Bark，或 cc-connect 机器人。", en = "When an agent needs you, finishes or fails, push it to your phone via Bark or a cc-connect bot." } },
+  { key = "channel", kind = "choice", title = { zh = "推送通道", en = "Channel" }, default = "bark", show_if = { key = "enabled", is = true }, options = [
+    { value = "bark", zh = "Bark", en = "Bark" },
+    { value = "ccConnect", zh = "cc-connect 机器人", en = "cc-connect bot" },
+  ] },
+  { key = "server", kind = "text", title = { zh = "Bark 服务器地址", en = "Bark server" }, default = "", sync = "local", show_if = { key = "channel", is = "bark" }, help = { zh = "留空用 Bark 官方服务器（https://api.day.app）；自建 bark-server 时填它的地址。", en = "Leave empty for Bark's own server (https://api.day.app); enter your address for a self-hosted bark-server." } },
+  { key = "awayMinutes", kind = "choice", title = { zh = "什么时候推", en = "When to push" }, default = 5, show_if = { key = "enabled", is = true }, options = [
+    { value = 0, zh = "总是推送", en = "Always" },
+    { value = 2, zh = "离开 2 分钟后", en = "After 2 min away" },
+    { value = 5, zh = "离开 5 分钟后", en = "After 5 min away" },
+    { value = 10, zh = "离开 10 分钟后", en = "After 10 min away" },
+  ], help = { zh = "锁屏后立即推。没锁屏时现在还认不出你离开了，会先攒着；想随时收到就选「总是推送」。", en = "Pushes at once when the screen is locked. While it is unlocked Fuyu cannot tell yet that you left, so pushes wait. Choose Always to get them anytime." } },
+  { key = "eventWaiting", kind = "toggle", title = { zh = "等你确认或回答时", en = "When it waits for you" }, default = true, show_if = { key = "enabled", is = true } },
+  { key = "eventCompleted", kind = "toggle", title = { zh = "完成一轮时", en = "When a turn finishes" }, default = true, show_if = { key = "enabled", is = true } },
+  { key = "eventFailed", kind = "toggle", title = { zh = "出错时", en = "When it fails" }, default = true, show_if = { key = "enabled", is = true } },
+  { key = "eventQuotaLow", kind = "toggle", title = { zh = "额度偏低时", en = "When usage is high" }, default = false, show_if = { key = "enabled", is = true } },
+  { key = "eventQuotaReset", kind = "toggle", title = { zh = "额度重置时", en = "When limits reset" }, default = true, show_if = { key = "enabled", is = true } },
+  { key = "eventOfficialReset", kind = "toggle", title = { zh = "官网重置通知时", en = "On official reset notices" }, default = true, show_if = { key = "enabled", is = true } },
+  { key = "titleOnly", kind = "toggle", title = { zh = "只推标题（聊天通道）", en = "Titles only (chat channel)" }, default = false, show_if = { key = "channel", is = "ccConnect" }, help = { zh = "发到聊天里的会话通知只带标题和状态，不带回复内容、提问和正在运行的命令；关着时发送前会打码密钥和邮箱。", en = "Chat notices carry only the title and state, with no reply, question or command. When off, keys and emails are masked before sending." } },
+  { key = "mutedHosts", kind = "list", title = { zh = "静音的电脑", en = "Muted computers" }, default = [], sync = "local", show_if = { key = "enabled", is = true }, help = { zh = "列在这里的主机不会触发推送（最多 20 台）。", en = "Computers listed here will not trigger pushes (up to 20)." } },
+]

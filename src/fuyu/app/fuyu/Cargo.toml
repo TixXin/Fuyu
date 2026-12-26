@@ -1,0 +1,92 @@
+[package]
+name = "app-fuyu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "fuyu"
+path = "src/main.rs"
+
+[dependencies]
+app-kernel.workspace = true
+app-kit.workspace = true
+app-market.workspace = true
+app-migrate.workspace = true
+app-render.workspace = true
+app-sandbox.workspace = true
+app-shell-core.workspace = true
+app-shell-native.workspace = true
+app-shell-settings.workspace = true
+app-shell-ui.workspace = true
+app-system-all.workspace = true
+app-system-base.workspace = true
+app-system-input.workspace = true
+app-system-integration.workspace = true
+app-system-machine.workspace = true
+app-system-net.workspace = true
+base64.workspace = true
+fuyu-system-net.workspace = true
+semver.workspace = true
+futures.workspace = true
+fuyu-api.workspace = true
+fuyu-contracts-island.workspace = true
+fuyu-contracts-plugins.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-capture.workspace = true
+fuyu-system-desktop.workspace = true
+fuyu-system-input.workspace = true
+fuyu-system-sound.workspace = true
+fuyu-view.workspace = true
+gpui.workspace = true
+gpui_platform.workspace = true
+image.workspace = true
+jiff.workspace = true
+log = { workspace = true, features = ["std"] }
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+url.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_Globalization",
+  "Win32_Graphics_Gdi",
+  "Win32_Security",
+  "Win32_Storage_FileSystem",
+  "Win32_System_DataExchange",
+  "Win32_System_Diagnostics_Debug",
+  "Win32_System_IO",
+  "Win32_System_Ioctl",
+  "Win32_System_Kernel",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Pipes",
+  "Win32_System_Registry",
+  "Win32_System_SystemServices",
+  "Win32_System_Threading",
+  "Win32_System_WindowsProgramming",
+  "Win32_UI_HiDpi",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+gpui_platform = { workspace = true, features = ["runtime_shaders"] }
+libc.workspace = true
+objc2.workspace = true
+objc2-core-foundation = { workspace = true, features = ["CFDate", "CFDictionary", "CFString", "CFUserNotification"] }
+objc2-foundation = { workspace = true, features = ["NSError", "NSString"] }
+objc2-service-management = { workspace = true, features = ["SMAppService", "objc2", "objc2-foundation"] }
+
+[build-dependencies]
+embed-resource.workspace = true
+
+[dev-dependencies]
+app-system-machine.workspace = true
+fuyu-system-legacy.workspace = true
+fuyu-system-machine.workspace = true
+gpui = { workspace = true, features = ["test-support"] }
+gpui_platform = { workspace = true, features = ["test-support"] }

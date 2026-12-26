@@ -1,0 +1,293 @@
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    path::PathBuf,
+    rc::{Rc, Weak},
+    time::Duration,
+};
+
+use app_kernel::{Kernel, Plugin, Status};
+use app_kit::icon::IconSource;
+use app_shell_core::{
+    pages::layout::{PageLayout, Sides, arrange},
+    place::Edge,
+    tray::Deed as TrayDeed,
+    wing::{WingEdge, WingSettings},
+};
+use app_shell_ui::{
+    Host, PageEntry,
+    wing::{SideWing, WingButton, WingDeed, WingHost},
+};
+use fuyu_api::Point;
+use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, IntoElement, Pixels, SharedString, Size, Window, div};
+use serde_json::Value;
+
+use super::{
+    assets,
+    bridge::{At, Bridge},
+    convert,
+    pages::pictured,
+};
+
+const BUTTONS: usize = 6;
+const BUTTONS_EACH: usize = 4;
+
+type Keep = Rc<dyn Fn(WingSettings, &mut App)>;
+type AskSettings = Box<dyn Fn(&mut App)>;
+
+struct Shown {
+    window: AnyWindowHandle,
+    room: (u32, u32),
+}
+
+#[derive(Default)]
+pub(super) struct Wings {
+    settings: RefCell<WingSettings>,
+    sides: RefCell<HashMap<WingEdge, Entity<SideWing>>>,
+    shown: RefCell<HashMap<At, Shown>>,
+    island_on: Cell<Option<WingEdge>>,
+    keep: RefCell<Option<Keep>>,
+    choose: RefCell<Option<AskSettings>>,
+}
+
+struct Beside(Weak<Bridge>);
+
+fn whole(size: Size<Pixels>) -> (u32, u32) {
+    (f32::from(size.width).max(0.0) as u32, f32::from(size.height).max(0.0) as u32)
+}
+
+fn docked(entries: &[PageEntry], layout: &PageLayout, sides: Sides, edge: WingEdge) -> Vec<PageEntry> {
+    let keys: Vec<&str> = entries.iter().map(|entry| entry.key.as_ref()).collect();
+    let here = |key: &String| !layout.is_hidden(key) && layout.dock(key, sides) == edge.dock();
+    let order = arrange(&keys, &layout.order).into_iter().filter(here);
+    order
+        .filter_map(|key| {
+            let mut entry = entries.iter().find(|entry| entry.key.as_ref() == key.as_str())?.clone();
+            if let Some(name) = layout.name(&key) {
+                entry.title = name.to_owned().into();
+            }
+            if let Some(icon) = layout.icon(&key) {
+                entry.icon = IconSource::Name(icon.to_owned().into());
+            }
+            Some(entry)
+        })
+        .collect()
+}
+
+impl WingHost for Beside {
+    fn page(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
+        let Some(bridge) = self.0.upgrade() else { return div().into_any_element() };
+        bridge.beside_page(page, size, window, cx)
+    }
+
+    fn seen(&self, page: &SharedString, seen: bool, window: &mut Window, cx: &mut App) {
+        let (Some(bridge), Some(at)) = (self.0.upgrade(), At::of(Point::IslandPage, page)) else { return };
+        if seen {
+            let room = bridge.wings.room();
+            bridge.wings.shown.borrow_mut().insert(at, Shown { window: window.window_handle(), room });
+            bridge.seen(page, true, cx);
+        } else {
+            bridge.seen(page, false, cx);
+            bridge.wings.shown.borrow_mut().remove(&at);
+        }
+    }
+
+    fn told(&self, _: WingEdge, deed: WingDeed, cx: &mut App) {
+        let Some(bridge) = self.0.upgrade() else { return };
+        match deed {
+            WingDeed::Changed(settings) => {
+                bridge.wings.settings.replace(*settings.clone());
+                let keep = bridge.wings.keep.borrow().clone();
+                if let Some(keep) = keep {
+                    keep(*settings, cx);
+                }
+            }
+            WingDeed::Retry(plugin) => bridge.retry(plugin.to_string(), cx),
+            WingDeed::Pressed(key) => {
+                if let Some((plugin, id)) = key.split_once('#')
+                    && let Some(take) = bridge.tray_deed.borrow().as_ref()
+                {
+                    take(TrayDeed::Command { plugin: plugin.to_owned(), id: id.to_owned() }, cx);
+                }
+            }
+            WingDeed::SettingsWanted => {
+                if let Some(open) = bridge.wings.choose.borrow().as_ref() {
+                    open(cx);
+                }
+            }
+        }
+    }
+
+    fn escape(&self, page: &SharedString, cx: &mut App) -> bool {
+        self.0.upgrade().is_some_and(|bridge| bridge.escape(page, cx))
+    }
+
+    fn takes_files(&self, page: &SharedString, cx: &App) -> bool {
+        self.0.upgrade().is_some_and(|bridge| bridge.takes_files(page, cx))
+    }
+
+    fn files_dropped(&self, page: &SharedString, paths: Vec<PathBuf>, cx: &mut App) {
+        if let Some(bridge) = self.0.upgrade() {
+            bridge.files_dropped(page, paths, cx);
+        }
+    }
+}
+
+impl Wings {
+    fn room(&self) -> (u32, u32) {
+        let (width, height) = app_shell_ui::wing::room(&self.settings.borrow());
+        (width as u32, height as u32)
+    }
+
+    fn sides_on(&self) -> Sides {
+        self.settings.borrow().sides(self.island_on.get())
+    }
+
+    pub(super) fn window_of(&self, at: &At) -> Option<AnyWindowHandle> {
+        self.shown.borrow().get(at).map(|shown| shown.window)
+    }
+
+    pub(super) fn room_of(&self, at: &At) -> Option<(u32, u32)> {
+        self.shown.borrow().get(at).map(|shown| shown.room)
+    }
+}
+
+impl Bridge {
+    pub fn keeps_wings(&self, keep: impl Fn(WingSettings, &mut App) + 'static, choose: impl Fn(&mut App) + 'static) {
+        *self.wings.keep.borrow_mut() = Some(Rc::new(keep));
+        *self.wings.choose.borrow_mut() = Some(Box::new(choose));
+    }
+
+    pub fn set_wings(&self, settings: WingSettings, cx: &mut App) {
+        self.wings.settings.replace(settings.cleaned());
+        self.sync_wings(cx);
+    }
+
+    pub fn wing_sides(&self) -> Sides {
+        self.wings.sides_on()
+    }
+
+    pub fn look_at_wings(&self, island: Option<Edge>, never: &[String], at: Duration, cx: &mut App) -> bool {
+        let edge = match island {
+            Some(Edge::Left) => Some(WingEdge::Left),
+            Some(Edge::Right) => Some(WingEdge::Right),
+            _ => None,
+        };
+        let moved = self.wings.island_on.replace(edge) != edge;
+        if moved {
+            self.sync_wings(cx);
+        }
+        let sides: Vec<_> = self.wings.sides.borrow().values().cloned().collect();
+        for wing in sides {
+            wing.update(cx, |wing, cx| wing.look_above(never, at, cx));
+        }
+        moved
+    }
+
+    pub(super) fn opens_in_a_wing(&self, page: &str, by_user: bool, cx: &mut App) -> bool {
+        let sides: Vec<_> = self.wings.sides.borrow().values().cloned().collect();
+        let Some(wing) = sides.into_iter().find(|wing| wing.read(cx).has(page)) else { return false };
+        let page = SharedString::from(page.to_owned());
+        wing.update(cx, |wing, cx| wing.open_page(&page, by_user, cx));
+        true
+    }
+
+    pub(super) fn sync_wings(&self, cx: &mut App) {
+        let Some(kernel) = self.kernel() else { return };
+        let (settings, sides) = (self.wings.settings.borrow().clone(), self.wings.sides_on());
+        let plugins = kernel.plugins();
+        let entries: Vec<PageEntry> = plugins.iter().flat_map(|plugin| self.entries(&kernel, plugin)).collect();
+        for edge in WingEdge::BOTH {
+            let on = match edge {
+                WingEdge::Left => sides.left,
+                WingEdge::Right => sides.right,
+            };
+            let there = self.wings.sides.borrow().get(&edge).cloned();
+            if !on {
+                if let Some(wing) = there {
+                    wing.update(cx, |wing, cx| wing.set_settings(settings.clone(), false, cx));
+                    self.wings.sides.borrow_mut().remove(&edge);
+                }
+                continue;
+            }
+            let wing = there.unwrap_or_else(|| {
+                let host = Rc::new(Beside(self.me.clone()));
+                let wing = cx.new(|cx| SideWing::new(edge, host, cx));
+                self.wings.sides.borrow_mut().insert(edge, wing.clone());
+                wing
+            });
+            let pages = docked(&entries, &self.tray_layout.borrow(), sides, edge);
+            let buttons = self.wing_buttons(&kernel, &plugins);
+            wing.update(cx, |wing, cx| {
+                wing.set_pages(pages, buttons, cx);
+                wing.set_settings(settings.clone(), true, cx);
+            });
+        }
+    }
+
+    fn wing_buttons(&self, kernel: &Kernel, plugins: &[Plugin]) -> Vec<WingButton> {
+        let up = plugins.iter().filter(|plugin| !matches!(plugin.status, Status::Off { .. } | Status::Broken { .. }));
+        let buttons = up.flat_map(|plugin| {
+            let assets = assets::of(kernel, &plugin.id);
+            let points = plugin.manifest.iter().flat_map(|manifest| manifest.points.iter().map(move |point| (manifest, point)));
+            let buttons = points.filter(|(_, point)| point.kind == Point::SideDock).filter_map(move |(manifest, point)| {
+                let command = point.extra.get("command").and_then(Value::as_str)?;
+                manifest.commands.iter().find(|known| known.id == command)?;
+                Some(WingButton {
+                    key: convert::key(&plugin.id, command),
+                    name: point.title.get(self.locale()).to_owned().into(),
+                    icon: pictured(&assets, point.icon.as_deref().unwrap_or(&manifest.icon)),
+                })
+            });
+            buttons.take(BUTTONS_EACH).collect::<Vec<_>>()
+        });
+        buttons.take(BUTTONS).collect()
+    }
+
+    fn beside_page(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
+        let kept = self.room.get();
+        let made = self.page(page, size, window, cx);
+        self.room.set(kept);
+        let Some(at) = At::of(Point::IslandPage, &page.key) else { return made };
+        let room = whole(size);
+        let other = self.wings.shown.borrow_mut().get_mut(&at).is_some_and(|shown| std::mem::replace(&mut shown.room, room) != room);
+        if other {
+            self.render(at, cx);
+        }
+        made
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use app_shell_core::pages::layout::Dock;
+    use app_shell_ui::Standing;
+
+    use super::*;
+
+    fn page(key: &str) -> PageEntry {
+        PageEntry {
+            key: key.to_owned().into(),
+            plugin: "@a/one".into(),
+            title: key.to_owned().into(),
+            icon: "house".into(),
+            rank: None,
+            height: None,
+            takes_files: false,
+            standing: Standing::Ready,
+        }
+    }
+
+    #[test]
+    fn a_side_holds_the_pages_put_there_in_the_order_of_the_user() {
+        let mut layout = PageLayout { order: vec!["c".into(), "a".into(), "b".into(), "d".into()], hidden: vec!["b".into()], ..PageLayout::default() };
+        layout.docks.extend([("a".to_owned(), Dock::Right), ("b".to_owned(), Dock::Right), ("c".to_owned(), Dock::Right), ("d".to_owned(), Dock::Left)]);
+        layout.names.insert("a".into(), "Mine".into());
+        let entries = ["a", "b", "c", "d", "e"].map(page);
+        let titles = |sides, edge| -> Vec<String> { docked(&entries, &layout, sides, edge).into_iter().map(|page| page.title.to_string()).collect() };
+        let both = Sides { left: true, right: true };
+        assert_eq!(titles(both, WingEdge::Right), ["c", "Mine"]);
+        assert_eq!(titles(both, WingEdge::Left), ["d"]);
+        assert!(titles(Sides::default(), WingEdge::Right).is_empty());
+    }
+}

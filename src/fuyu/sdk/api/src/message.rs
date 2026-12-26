@@ -1,0 +1,173 @@
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::{Value, value::RawValue};
+
+use crate::contract::{Failure, SignalKind};
+use crate::surface::{Frame, Surface};
+use crate::small_map::SmallMap;
+use crate::view::Action;
+
+/// 消息格式的版本。
+pub const PROTOCOL: u32 = 1;
+
+/// 插件起来时收到的第一条。
+#[derive(Debug, Serialize)]
+pub struct Start {
+    pub id: u64,
+    pub protocol: u32,
+    /// 设置项当前的值，键是清单里的 `key`。
+    pub settings: BTreeMap<String, Value>,
+    /// 上次交出来的状态。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<Box<RawValue>>,
+    /// 上次交出来的、只留在内存里的那一份。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<Box<RawValue>>,
+    /// 例如 `zh-CN`。
+    pub locale: String,
+    /// 本地时间比 UTC 快多少分钟。沙箱里的标准库拿不到时区。
+    pub utc_offset_min: i32,
+    /// 插件自己的数据目录。
+    pub data_dir: String,
+    /// 跑在什么系统上：`windows` 或 `macos`。
+    #[serde(default)]
+    pub system: String,
+}
+
+/// 用户在某一块上做了什么。
+#[derive(Debug, Default, Serialize)]
+pub struct UserAct {
+    pub action: Action,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list: Option<String>,
+    /// 列表的行，或表单里的行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub row: Option<String>,
+    /// 开关的新值、滑条的数、输入框里的字等。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<Value>,
+}
+
+/// 一条横幅是怎么没的。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Closed {
+    /// 用户点了叉，或把它划掉了。
+    Dismissed,
+    /// 到时间自己收了。
+    Expired,
+    /// 用户按了上面的按钮。按钮的动作另外送到。
+    Acted,
+    /// 插件自己收的，或插件停用了。
+    Withdrawn,
+    /// 要用户回答，可是开着勿扰，浮屿没拦着人，让你交回原处去办。
+    HandedBack,
+}
+
+/// 主程序发给插件的消息。
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Inbound {
+    Start(Box<Start>),
+    /// 别人调本插件提供的服务。
+    Call { id: u64, service: String, method: String, body: Box<RawValue>, caller: Vec<String> },
+    /// 本插件发出的调用做完了。
+    Done { id: u64, body: Box<RawValue> },
+    Failed { id: u64, failure: Failure },
+    /// 分段答复的一段。
+    Part { id: u64, body: Box<RawValue> },
+    Cancel { id: u64 },
+    /// 订阅的状态或事件。`watch` 是订阅时给的编号。
+    Signal { watch: u64, seq: u64, body: Box<RawValue> },
+    /// 要这一块的界面树，用 `Done` 回一个节点。
+    Render { id: u64, surface: Surface, frame: Frame },
+    /// 要列表的第 `from` 到 `to` 行（不含 `to`），用 `Done` 回。
+    Rows { id: u64, surface: Surface, list: String, from: u32, to: u32 },
+    /// `seq` 是这条消息的编号：处理它时发出的调用带上它，主程序才认得是用户引起的。旧主程序不给，是 0。
+    Act { #[serde(default)] seq: u64, surface: Surface, act: UserAct },
+    /// 用户按了清单里的一条命令，用 `Done` 回。`input` 是选中的文字等。
+    Command { id: u64, command: String, #[serde(default, skip_serializing_if = "Option::is_none")] input: Option<Value> },
+    /// 某一块开始显示、不再显示。
+    Visible { surface: Surface, visible: bool },
+    /// 一条横幅没了。
+    Closed { surface: Surface, why: Closed },
+    /// 设置改了，给全部当前值。
+    Settings { values: BTreeMap<String, Value> },
+    /// 要停了：用 `Done` 回要保存的状态。
+    Stop { id: u64 },
+    /// 状态没存进盘时说一次，后来存进去了再说一次。
+    Saved { saved: bool },
+}
+
+/// 插件改输入框里的字。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Edit {
+    Clear,
+    Set(String),
+    /// 插到光标处。
+    Insert(String),
+}
+
+/// 插件发给主程序的消息。
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Outbound {
+    Done { id: u64, body: Box<RawValue> },
+    Failed { id: u64, failure: Failure },
+    Part { id: u64, body: Box<RawValue> },
+    /// 用别人的服务。`during` 是正在处理的那条消息的编号，调用链靠它记。
+    Call { id: u64, service: String, method: String, body: Box<RawValue>, budget_ms: u32, #[serde(default, skip_serializing_if = "Option::is_none")] during: Option<u64> },
+    Cancel { id: u64 },
+    /// 订阅一路状态或事件。
+    Watch { id: u64, service: String, signal: String, kind: SignalKind, body: Box<RawValue> },
+    Unwatch { id: u64 },
+    /// 本插件提供的服务有新状态或新事件。
+    Publish { service: String, signal: String, kind: SignalKind, body: Box<RawValue>, #[serde(default, skip_serializing_if = "Option::is_none")] during: Option<u64> },
+    /// 某一块要重画；`list` 有值时只是那个列表的行变了。
+    Changed { surface: Surface, #[serde(default, skip_serializing_if = "Option::is_none")] list: Option<String> },
+    /// 放一个收起条项目、岛下浮条或横幅，内容是 `view::Trail`、`view::Line` 或 `view::Banner`。同一块再放一次就是改它。
+    Put { surface: Surface, content: Box<RawValue> },
+    Remove { surface: Surface },
+    Edit { surface: Surface, key: String, edit: Edit },
+    /// 要保存的状态，重启和崩溃后在 `Start` 里交回。
+    State { body: Box<RawValue> },
+    /// 只留在内存里的那一份，不写盘，在下一次的 `Start` 里交回。`null` 是不用留了。
+    Memory { body: Box<RawValue> },
+    /// 请主程序等没有画面开着、手上也没事时，把本插件停一次马上再开，好还掉撑大的内存。`wanted` 是假就是收回。主程序每次打开只照做一次。
+    Afresh { wanted: bool },
+}
+
+/// 启动完成时用 `Done` 回的内容。
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct Ready {
+    /// 提供的服务，例如 `todos/v1`。
+    pub serves: Vec<String>,
+}
+
+/// 认不出来的一条消息。`id` 有值说明对方在等答复，该回 `unsupported`。
+#[derive(Debug, PartialEq, Eq)]
+pub struct Unknown {
+    pub id: Option<u64>,
+}
+
+/// 把任何值写成消息里的 `body`。
+pub fn raw<T: Serialize>(value: &T) -> Result<Box<RawValue>, Failure> {
+    serde_json::value::to_raw_value(value).map_err(|error| Failure::new(Failure::BAD_RESULT, error.to_string()))
+}
+
+/// 读一批消息。一条认不出来不连累别的；整批不是数组时返回一个没有编号的 `Unknown`。
+pub fn read_batch<T: DeserializeOwned>(bytes: &[u8]) -> Vec<Result<T, Unknown>> {
+    let text = std::str::from_utf8(bytes).unwrap_or_default();
+    let Ok(items) = serde_json::from_str::<Vec<&RawValue>>(text) else {
+        return vec![Err(Unknown { id: None })];
+    };
+    items.into_iter().map(|item| serde_json::from_str::<T>(item.get()).map_err(|_| Unknown { id: id_of(item) })).collect()
+}
+
+fn id_of(item: &RawValue) -> Option<u64> {
+    let outer: SmallMap<&str, &RawValue> = serde_json::from_str(item.get()).ok()?;
+    let inner: SmallMap<&str, &RawValue> = serde_json::from_str(outer.entries().first()?.1.get()).ok()?;
+    serde_json::from_str(inner.get("id")?.get()).ok()
+}

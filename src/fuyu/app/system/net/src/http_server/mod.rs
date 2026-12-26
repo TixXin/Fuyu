@@ -1,0 +1,308 @@
+mod answer;
+mod gate;
+mod listen;
+mod reply;
+mod service;
+mod state;
+
+use std::{
+    net::{Ipv4Addr, SocketAddr, TcpListener},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::Duration,
+};
+
+use app_system_base::{Error, Result, blob::Blobs, events::Events};
+use fuyu_system_net::http_server::{
+    HOLD_MS, Listening, MAX_BODY, MAX_FALLBACK, MAX_HOLD_MS, MAX_MOUNTS, MAX_PORTS, Mount, Mounted,
+    Request, Respond,
+};
+
+pub use service::HttpServerService;
+
+use listen::Listening as Open;
+use reply::Reply;
+use state::{Ended, Mounting, Port, State};
+
+const LONGEST_PATH: usize = 256;
+
+struct Inner {
+    events: Arc<dyn Events>,
+    blobs: Blobs,
+    preferred: u16,
+    state: Mutex<State>,
+}
+
+#[derive(Clone)]
+pub struct HttpServer {
+    inner: Arc<Inner>,
+}
+
+fn bind(port: u16) -> Result<(TcpListener, u16)> {
+    let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+    let failed = |error: std::io::Error| match error.kind() {
+        std::io::ErrorKind::AddrInUse | std::io::ErrorKind::PermissionDenied => {
+            Error::busy(format!("port {port} is taken: {error}"))
+        }
+        _ => Error::failed(format!("port {port} could not be opened: {error}")),
+    };
+    let listener = TcpListener::bind(address).map_err(failed)?;
+    listener.set_nonblocking(true).map_err(failed)?;
+    let port = listener.local_addr().map_err(failed)?.port();
+    Ok((listener, port))
+}
+
+fn mount_path(written: &str) -> Result<String> {
+    let fine = written.starts_with('/')
+        && written.len() <= LONGEST_PATH
+        && written
+            .bytes()
+            .all(|byte| byte.is_ascii_graphic() && byte != b'?' && byte != b'#');
+    if !fine {
+        return Err(Error::invalid(
+            "a mounted path starts with / and has no spaces, ? or #",
+        ));
+    }
+    let trimmed = written.trim_end_matches('/');
+    Ok(if trimmed.is_empty() { "/" } else { trimmed }.to_owned())
+}
+
+fn token() -> Result<String> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes)
+        .map_err(|error| Error::failed(format!("no random numbers: {error}")))?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+fn who(owner: &str) -> Result<()> {
+    if owner.is_empty() {
+        return Err(Error::invalid("only plugins mount and listen"));
+    }
+    Ok(())
+}
+
+impl HttpServer {
+    pub fn new(events: Arc<dyn Events>, blobs: Blobs, preferred: u16) -> Self {
+        let inner = Inner {
+            events,
+            blobs,
+            preferred,
+            state: Mutex::default(),
+        };
+        Self {
+            inner: Arc::new(inner),
+        }
+    }
+
+    pub fn listen(&self, owner: &str, port: u16) -> Result<Listening> {
+        who(owner)?;
+        let mut state = self.state();
+        if let Some(held) = state.ports.get(&port) {
+            return match &held.owner {
+                Some(by) if by == owner => Ok(Listening { port }),
+                _ => Err(Error::busy(format!("port {port} is taken"))),
+            };
+        }
+        let mine = state
+            .ports
+            .values()
+            .filter(|one| one.owner.as_deref() == Some(owner));
+        if mine.count() >= MAX_PORTS {
+            return Err(Error::busy(format!(
+                "a plugin can listen on {MAX_PORTS} ports"
+            )));
+        }
+        let (listener, port) = bind(port)?;
+        let open = Open::start(self.clone(), listener, port)?;
+        state
+            .ports
+            .insert(port, Port::new(Some(owner.to_owned()), open));
+        Ok(Listening { port })
+    }
+
+    pub fn mount(&self, owner: &str, request: Mount) -> Result<Mounted> {
+        who(owner)?;
+        let path = mount_path(&request.path)?;
+        if request.hold_ms > MAX_HOLD_MS {
+            return Err(Error::invalid(format!(
+                "a request is held at most {MAX_HOLD_MS} ms"
+            )));
+        }
+        let hold = match request.hold_ms {
+            0 => HOLD_MS,
+            asked => asked,
+        };
+        let fallback = Reply::read(owner, request.fallback, &self.inner.blobs, MAX_FALLBACK)?;
+        let fresh = token()?;
+        let mut state = self.state();
+        let existing = match request.port {
+            0 => state.shared,
+            port => {
+                let usable = state
+                    .ports
+                    .get(&port)
+                    .is_some_and(|one| one.owner.as_deref().is_none_or(|by| by == owner));
+                if !usable {
+                    return Err(Error::not_found(format!(
+                        "you do not listen on port {port}"
+                    )));
+                }
+                Some(port)
+            }
+        };
+        let theirs = existing
+            .and_then(|port| state.ports.get(&port))
+            .and_then(|one| one.mounts.get(&path));
+        if theirs.is_some_and(|one| one.owner != owner) {
+            return Err(Error::busy(format!("{path} is taken")));
+        }
+        if theirs.is_none() && state.mounts_of(owner) >= MAX_MOUNTS {
+            return Err(Error::busy(format!(
+                "a plugin can mount {MAX_MOUNTS} paths"
+            )));
+        }
+        let token = theirs.map_or(fresh, |one| one.token.clone());
+        let port = match existing {
+            Some(port) => port,
+            None => self.open_shared(&mut state)?,
+        };
+        let mounting = Mounting {
+            owner: owner.to_owned(),
+            token: token.clone(),
+            hold: Duration::from_millis(u64::from(hold)),
+            fallback,
+        };
+        if let Some(one) = state.ports.get_mut(&port) {
+            one.mounts.insert(path.clone(), mounting);
+        }
+        Ok(Mounted {
+            url: format!("http://127.0.0.1:{port}{path}"),
+            port,
+            token,
+        })
+    }
+
+    pub fn unmount(&self, owner: &str, port: u16, path: &str) -> Result<()> {
+        let path = mount_path(path)?;
+        let ended = {
+            let mut state = self.state();
+            let port = match port {
+                0 => state.shared.unwrap_or(0),
+                port => port,
+            };
+            let mounted = state
+                .ports
+                .get_mut(&port)
+                .filter(|one| one.mounts.get(&path).is_some_and(|one| one.owner == owner));
+            let Some(mounted) = mounted else {
+                return Err(Error::not_found(format!("{path} is not mounted by you")));
+            };
+            mounted.mounts.remove(&path);
+            let mut ended = state.end(|held| held.port == port && held.request.mount == path);
+            ended.closed.extend(state.close_unused());
+            ended
+        };
+        self.finish(ended);
+        Ok(())
+    }
+
+    pub fn close(&self, owner: &str, port: u16) -> Result<()> {
+        let ended = {
+            let mut state = self.state();
+            let mine = state
+                .ports
+                .get(&port)
+                .is_some_and(|one| one.owner.as_deref() == Some(owner));
+            if !mine {
+                return Err(Error::not_found(format!(
+                    "you do not listen on port {port}"
+                )));
+            }
+            let mut ended = state.end(|held| held.port == port);
+            ended
+                .closed
+                .extend(state.ports.remove(&port).map(|one| one.open));
+            ended
+        };
+        self.finish(ended);
+        Ok(())
+    }
+
+    pub fn respond(&self, owner: &str, request: Respond) -> Result<()> {
+        let reply = Reply::read(owner, request.response, &self.inner.blobs, MAX_BODY)?;
+        let id = request.id;
+        let gone = || Error::gone(format!("nobody waits for request {id}"));
+        let (blob, told) = {
+            let mut state = self.state();
+            let theirs = state.held.get(&id).is_some_and(|held| held.owner != owner);
+            let held = if theirs { None } else { state.held.remove(&id) };
+            match held {
+                Some(held) => (held.blob, held.answer.send(reply).is_ok()),
+                None if !theirs && id > 0 && id <= state.last => return Err(gone()),
+                None => return Err(Error::not_found(format!("there is no request {id}"))),
+            }
+        };
+        self.drop_body(owner, blob);
+        if told { Ok(()) } else { Err(gone()) }
+    }
+
+    pub fn pending(&self, owner: &str) -> Vec<Request> {
+        let state = self.state();
+        let mine = state.held.values().filter(|held| held.owner == owner);
+        mine.map(|held| held.request.clone()).collect()
+    }
+
+    pub fn release(&self, owner: &str) {
+        let ended = {
+            let mut state = self.state();
+            for port in state.ports.values_mut() {
+                port.mounts.retain(|_, one| one.owner != owner);
+            }
+            let mut ended = state.end(|held| held.owner == owner);
+            let owned: Vec<u16> = state
+                .ports
+                .iter()
+                .filter(|(_, one)| one.owner.as_deref() == Some(owner))
+                .map(|(port, _)| *port)
+                .collect();
+            let closed = owned.iter().filter_map(|port| state.ports.remove(port));
+            ended.closed.extend(closed.map(|one| one.open));
+            ended.closed.extend(state.close_unused());
+            ended
+        };
+        self.finish(ended);
+    }
+
+    fn open_shared(&self, state: &mut State) -> Result<u16> {
+        let (listener, port) = bind(self.inner.preferred).or_else(|_| bind(0))?;
+        let open = Open::start(self.clone(), listener, port)?;
+        state.ports.insert(port, Port::new(None, open));
+        state.shared = Some(port);
+        Ok(port)
+    }
+
+    fn finish(&self, ended: Ended) {
+        for held in ended.held {
+            self.drop_body(&held.owner, held.blob);
+            let _ = held.answer.send(held.fallback);
+        }
+        for open in ended.closed {
+            open.stop();
+        }
+    }
+
+    fn drop_body(&self, owner: &str, blob: Option<u64>) {
+        if let Some(id) = blob {
+            self.inner.blobs.remove(owner, id);
+        }
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.inner
+            .state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+#[cfg(test)]
+mod tests;

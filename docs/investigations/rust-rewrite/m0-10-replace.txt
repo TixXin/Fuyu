@@ -1,0 +1,3 @@
+replace the exe while one copy is running
+
+{"overwrite":"EBUSY","delete":"EPERM","rename":"ok","copyNew":"ok","newRuns":0,"stillHolding":true,"holderCode":0,"removeOld":"ok"}

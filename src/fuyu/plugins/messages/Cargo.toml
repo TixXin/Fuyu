@@ -1,0 +1,69 @@
+[package]
+name = "messages"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-island.workspace = true
+fuyu-contracts-messages.workspace = true
+fuyu-contracts-plugins.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-desktop.workspace = true
+fuyu-system-input.workspace = true
+fuyu-system-integration.workspace = true
+fuyu-system-legacy.workspace = true
+fuyu-system-machine.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/messages"
+title = { zh = "消息", en = "Messages" }
+summary = { zh = "聊天软件和应用的新消息放在一处看", en = "New messages from chat programs and other apps in one place" }
+icon = "assets/icon.svg"
+categories = ["communication"]
+keywords = ["messages", "chat", "notifications", "消息", "聊天", "通知", "验证码"]
+provides = ["messages/v1"]
+uses = ["notify/v1", "windows/v1", "apps/v1", "clipboard/v1", "power/v1", "process/v1", "shell-integration/v1", "timer/v1", "island/v1", "commands/v1", "fs/v1", "legacy/v1"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "消息", en = "Messages" }, height = 420 },
+  { kind = "island.collapsed/v2", id = "unread", title = { zh = "未读消息", en = "Unread messages" } },
+  { kind = "island.banner/v2", id = "new", title = { zh = "新消息", en = "New message" } },
+  { kind = "island.banner/v2", id = "said", title = { zh = "打不开、复制好了时说一声", en = "Tell when something was copied or could not be opened" } },
+  { kind = "island.header/v2", id = "bell", title = { zh = "消息", en = "Messages" } },
+  { kind = "widget/v2", id = "unread", title = { zh = "未读消息", en = "Unread messages" }, sizes = ["s", "m"] },
+]
+settings = [
+  { key = "layout", kind = "choice", title = { zh = "排法", en = "Layout" }, default = "reader", options = [
+    { value = "reader", zh = "三栏", en = "Three panes" },
+    { value = "inbox", zh = "统一收件箱", en = "Unified inbox" },
+  ], help = { zh = "三栏：左边选来源，中间是列表，右边看内容。统一收件箱：所有来源合成一条线，点一条就打开那个软件。", en = "Three panes: sources, the list, and the message. Unified inbox: everything in one list, and pressing a message opens its program." } },
+  { key = "otpCopy", kind = "toggle", title = { zh = "认出验证码，给一个复制按钮", en = "Find codes and offer to copy them" }, default = true, help = { zh = "复制的验证码不进系统、云端和浮屿的剪贴板历史。", en = "A copied code stays out of the clipboard histories of the system, the cloud and Fuyu." } },
+  { key = "autoClear", kind = "toggle", title = { zh = "看过后从岛上去掉", en = "Remove messages once you have looked" }, default = true, help = { zh = "切到那个软件，或者从岛上打开它，之前到的消息就去掉，之后到的留着。Mac 上未读角标没了也算看过。", en = "Switching to the program or opening it from the island removes what came before that; later messages stay. On a Mac a cleared unread badge counts too." } },
+  { key = "showInBar", kind = "toggle", title = { zh = "收起条显示未读数", en = "Show the unread count on the resting island" }, default = false },
+  { key = "autoTuckHoldMessages", kind = "toggle", title = { zh = "有未读消息时不自动贴边", en = "Stay out while messages are unread" }, default = true, help = { zh = "岛设了自动贴边时才有用。看过或清空后照常贴边。", en = "Only matters when the island tucks itself away. It does so again once the messages are read or cleared." } },
+  { key = "qq", kind = "toggle", title = { zh = "QQ", en = "QQ" }, default = true, sync = "local", help = { zh = "Windows 上：从系统通知里读发送人和内容，要 QQ 登录着并打开系统通知。Mac 上看程序坞图标上的未读数，要在辅助功能里允许浮屿。", en = "On Windows: Sender and text come from Windows notifications; keep QQ signed in with system notifications on. On a Mac, Fuyu reads the unread count on the Dock icon; allow Fuyu in Accessibility." } },
+  { key = "wechat", kind = "toggle", title = { zh = "微信", en = "WeChat" }, default = true, sync = "local", help = { zh = "Windows 上：微信不发系统通知，只看得到任务栏在闪，所以只提示有新消息，不知道是谁、有几条。Mac 上看程序坞图标上的未读数，要在辅助功能里允许浮屿。", en = "On Windows: WeChat shows no notifications, so Fuyu only sees the taskbar flash: no sender and no count. On a Mac, Fuyu reads the unread count on the Dock icon; allow Fuyu in Accessibility." } },
+  { key = "telegram", kind = "toggle", title = { zh = "Telegram", en = "Telegram" }, default = false, sync = "local", help = { zh = "Windows 上：默认只看得到任务栏在闪。在 Telegram 的「Settings → Notifications and Sounds」里打开「Use Windows notifications」，才能看到发送人和内容。Mac 上看程序坞图标上的未读数，要在辅助功能里允许浮屿。", en = "On Windows: Fuyu only sees the taskbar flash. For sender and text, turn on Use Windows notifications under Settings → Notifications and Sounds in Telegram. On a Mac, Fuyu reads the unread count on the Dock icon; allow Fuyu in Accessibility." } },
+  { key = "discord", kind = "toggle", title = { zh = "Discord", en = "Discord" }, default = false, sync = "local", help = { zh = "Windows 上：从系统通知里读发送人和内容。看不到时，在系统「设置 → 系统 → 通知」里允许 Discord，再在它的「用户设置 → 通知」里打开桌面通知。Mac 上看程序坞图标上的未读数，要在辅助功能里允许浮屿。", en = "On Windows: Sender and text come from notifications. If missing, allow Discord under Settings → System → Notifications and turn on desktop notifications under User Settings → Notifications in Discord. On a Mac, Fuyu reads the unread count on the Dock icon; allow Fuyu in Accessibility." } },
+  { key = "whatsapp", kind = "toggle", title = { zh = "WhatsApp", en = "WhatsApp" }, default = false, sync = "local", help = { zh = "Windows 上：从系统通知里读发送人和内容。看不到时，在 WhatsApp「设置 → 通知」里打开「显示预览」，再在系统「设置 → 系统 → 通知」里允许它。Mac 上看程序坞图标上的未读数，要在辅助功能里允许浮屿。", en = "On Windows: Sender and text come from notifications. If missing, turn on Show previews under Settings → Notifications in WhatsApp and allow it under Settings → System → Notifications. On a Mac, Fuyu reads the unread count on the Dock icon; allow Fuyu in Accessibility." } },
+  { key = "tim", kind = "toggle", title = { zh = "TIM", en = "TIM" }, default = false, sync = "local", help = { zh = "Windows 上：TIM 只用自己的弹窗，只看得到任务栏在闪，所以只提示有新消息，TIM 里没有能改的设置。Mac 上看程序坞图标上的未读数，要在辅助功能里允许浮屿。", en = "On Windows: TIM only uses its own pop-ups, so Fuyu only sees the taskbar flash. TIM has no setting for this. On a Mac, Fuyu reads the unread count on the Dock icon; allow Fuyu in Accessibility." } },
+  { key = "feishu", kind = "toggle", title = { zh = "飞书", en = "Feishu" }, default = false, sync = "local", help = { zh = "Windows 上：从系统通知里读发送人和内容。看不到时，在系统「设置 → 系统 → 通知」里允许飞书，再在飞书「设置 → 通知」里打开横幅通知和消息内容。Mac 上看程序坞图标上的未读数，要在辅助功能里允许浮屿。", en = "On Windows: Sender and text come from notifications. If missing, allow Feishu under Settings → System → Notifications and turn on banners and message text under Settings → Notifications in Feishu. On a Mac, Fuyu reads the unread count on the Dock icon; allow Fuyu in Accessibility." } },
+  { key = "dingtalk", kind = "toggle", title = { zh = "钉钉", en = "DingTalk" }, default = false, sync = "local", help = { zh = "Windows 上：只有群里 @ 你的消息发系统通知，能看到内容；别的只看得到任务栏在闪。Mac 上看程序坞图标上的未读数，要在辅助功能里允许浮屿。", en = "On Windows: Only mentions in a group show a notification with text. For the rest Fuyu only sees the taskbar flash. On a Mac, Fuyu reads the unread count on the Dock icon; allow Fuyu in Accessibility." } },
+  { key = "wecom", kind = "toggle", title = { zh = "企业微信", en = "WeCom" }, default = false, sync = "local", help = { zh = "Windows 上：企业微信只用自己的弹窗，只看得到任务栏在闪，所以只提示有新消息，里面没有能改的设置。Mac 上看程序坞图标上的未读数，要在辅助功能里允许浮屿。", en = "On Windows: WeCom only uses its own pop-ups, so Fuyu only sees the taskbar flash. WeCom has no setting for this. On a Mac, Fuyu reads the unread count on the Dock icon; allow Fuyu in Accessibility." } },
+  { key = "line", kind = "toggle", title = { zh = "LINE", en = "LINE" }, default = false, sync = "local", help = { zh = "Windows 上：默认只看得到任务栏在闪。在 LINE「设置 → 提醒」里改用 Windows 通知并显示消息内容，再在系统「设置 → 系统 → 通知」里允许它，就能看到发送人和内容。Mac 上看程序坞图标上的未读数，要在辅助功能里允许浮屿。", en = "On Windows: Fuyu only sees the taskbar flash. For sender and text, switch to Windows notifications with message text in the LINE notification settings and allow LINE under Settings → System → Notifications. On a Mac, Fuyu reads the unread count on the Dock icon; allow Fuyu in Accessibility." } },
+]

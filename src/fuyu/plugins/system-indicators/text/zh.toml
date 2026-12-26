@@ -1,0 +1,25 @@
+[level]
+volume_name = "音量"
+brightness_name = "亮度"
+unknown = "读不到"
+no_brightness = "调不了亮度"
+built_in_only = "只能调自带屏幕"
+volume = "音量 {percent}%"
+brightness = "亮度 {percent}%"
+muted = "已静音"
+muted_short = "静音"
+
+[caps]
+on = "大写锁定已开启"
+off = "大写锁定已关闭"
+password = "大写锁定开着，你正在输密码"
+
+[device]
+camera = "{apps} 正在使用摄像头，点击打开隐私设置"
+camera_unnamed = "摄像头正在使用，点击打开隐私设置"
+microphone = "{apps} 正在使用麦克风，点击打开隐私设置"
+microphone_unnamed = "麦克风正在使用，点击打开隐私设置"
+
+[num]
+on = "数字锁定已开启"
+off = "数字锁定已关闭"

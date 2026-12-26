@@ -1,0 +1,83 @@
+## 07speed
+2026-12-24T11:01:09  cpu 31%  guest 247 KB
+wasmi, C:\Users\tixxin\fuyu-aitest\m0\07\data\dense.jsonl: 9833 lines, 40.0 MB
+  native, typed                          1187.4 MB/s
+  native, preparing "short"               506.6 MB/s, leaves 23.9%
+  native, preparing "fields"             1146.4 MB/s, leaves 7.2%
+  case                                 raw MB/s  fed MB/s  2% is MB/h slowest ms   wasm MB  fuel share
+  table 64 KB, typed                      150.6     150.7       10840     9.2 (754 KB)    3.7        5.8%  ready in 1.2499ms
+  table 64 KB, typed, trusted text        189.6     189.8       13651     4.9 (783 KB)    3.7        2.5%  ready in 1.3409ms
+  table 64 KB, any JSON value              69.2      69.2        4981     7.8 (754 KB)    3.1        5.8%  ready in 1.4021ms
+  message with raw lines                   44.5      44.6        3205    19.9 (783 KB)    2.8       15.1%  ready in 1.3751ms
+  message with escaped lines               40.3      43.8        2902    22.0 (853 KB)    5.3       17.2%  ready in 1.3725ms
+  message typed in one go                 162.9     163.0       11727     7.1 (783 KB)    3.0        5.8%  ready in 1.4549ms
+  table 10 KB, typed                      150.6     150.7       10840     7.5 (754 KB)    3.8        5.8%  ready in 1.3808ms
+  table line by line, typed               138.4     138.6        9961     8.1 (754 KB)    3.8        5.8%  ready in 1.405ms
+  table 1 MB, typed                       152.0     152.2       10948    13.4 (1000 KB)    3.7        6.8%  ready in 1.197ms
+  long text cut by the host               292.5      70.3       21061     1.6 (20 KB)    0.3        0.5%  ready in 1.1911ms
+  fields picked by the host               460.7      33.9       33171     2.4 (5 KB)    0.2        0.3%  ready in 1.4346ms
+  process 41.2 MB
+wasmtime, C:\Users\tixxin\fuyu-aitest\m0\07\data\dense.jsonl: 9833 lines, 40.0 MB
+  native, typed                          1199.8 MB/s
+  native, preparing "short"               506.6 MB/s, leaves 23.9%
+  native, preparing "fields"             1170.8 MB/s, leaves 7.2%
+  case                                 raw MB/s  fed MB/s  2% is MB/h slowest ms   wasm MB  fuel share
+  table 64 KB, typed                     1013.1    1014.2       72945     1.7 (783 KB)    3.7        0.0%  ready in 193.1077ms
+  table 64 KB, typed, trusted text       1347.1    1348.5       96991     1.2 (61 KB)    3.7        0.0%  ready in 193.8637ms
+  table 64 KB, any JSON value             458.0     458.5       32977     2.3 (783 KB)    3.1        0.0%  ready in 196.7922ms
+  message with raw lines                  287.3     287.5       20685     4.2 (783 KB)    3.7        0.0%  ready in 195.9256ms
+  message with escaped lines              248.5     269.8       17892     4.1 (853 KB)    5.3        0.0%  ready in 199.1175ms
+  message typed in one go                1013.1    1014.0       72945     2.8 (783 KB)    3.0        0.0%  ready in 197.9561ms
+  table 10 KB, typed                     1002.7    1003.9       72193     1.7 (783 KB)    3.8        0.0%  ready in 194.0862ms
+  table line by line, typed               969.9     971.8       69834     3.1 (34 KB)    3.8        0.0%  ready in 190.1498ms
+  table 1 MB, typed                      1023.8    1024.8       73713     3.0 (998 KB)    4.6        0.0%  ready in 194.1623ms
+  long text cut by the host              3049.6     732.5      219571     0.7 (17 KB)    0.3        0.0%  ready in 190.7334ms
+  fields picked by the host              5172.9     380.1      372446     1.5 (9 KB)    0.2        0.0%  ready in 192.338ms
+  process 43.1 MB
+wasmi, C:\Users\tixxin\fuyu-aitest\m0\07\data\plain.jsonl: 10300 lines, 40.0 MB
+  native, typed                          2159.6 MB/s
+  native, preparing "short"               565.8 MB/s, leaves 24.3%
+  native, preparing "fields"             1946.3 MB/s, leaves 7.3%
+  case                                 raw MB/s  fed MB/s  2% is MB/h slowest ms   wasm MB  fuel share
+  table 64 KB, typed                      221.5     221.7       15948     4.3 (716 KB)    2.8        3.8%  ready in 2.0343ms
+  table 64 KB, typed, trusted text        307.1     307.5       22114     1.5 (57 KB)    2.8        0.6%  ready in 1.3966ms
+  table 64 KB, any JSON value              81.9      82.0        5897     4.2 (716 KB)    2.7        3.8%  ready in 1.4477ms
+  message with raw lines                   69.2      69.2        4981    10.4 (716 KB)    2.8        9.0%  ready in 1.395ms
+  message with escaped lines               74.5      75.9        5368     9.6 (718 KB)    5.2        8.6%  ready in 1.3797ms
+  message typed in one go                 237.5     237.7       17099     5.7 (50 KB)    2.8        3.8%  ready in 1.398ms
+  table 10 KB, typed                      211.1     211.4       15199     5.0 (716 KB)    4.4        3.8%  ready in 1.4352ms
+  table line by line, typed               184.7     185.1       13299     4.9 (716 KB)    3.6        3.8%  ready in 1.755ms
+  table 1 MB, typed                       228.1     228.3       16422     8.5 (992 KB)    3.6        4.6%  ready in 1.4573ms
+  long text cut by the host               326.2      79.7       23487     1.7 (25 KB)    0.4        0.4%  ready in 1.2371ms
+  fields picked by the host               511.9      37.9       36857     1.9 (7 KB)    0.2        0.2%  ready in 1.3835ms
+  process 48.9 MB
+wasmi-nofuel, C:\Users\tixxin\fuyu-aitest\m0\07\data\dense.jsonl: 9833 lines, 40.0 MB
+  native, typed                          1187.4 MB/s
+  native, preparing "short"               501.3 MB/s, leaves 23.9%
+  native, preparing "fields"             1158.5 MB/s, leaves 7.2%
+  case                                 raw MB/s  fed MB/s  2% is MB/h slowest ms   wasm MB  fuel share
+  table 64 KB, typed                      160.0     160.1       11518     7.6 (783 KB)    3.7        0.0%  ready in 1.4485ms
+  table 64 KB, typed, trusted text        198.8     199.0       14313     4.8 (783 KB)    3.7        0.0%  ready in 1.5521ms
+  table 64 KB, any JSON value              71.8      71.8        5167     7.2 (754 KB)    3.1        0.0%  ready in 1.4972ms
+  message with raw lines                   46.1      46.2        3320    18.7 (783 KB)    2.8        0.0%  ready in 1.6127ms
+  message with escaped lines               41.6      45.2        2996    20.6 (853 KB)    5.3        0.0%  ready in 1.4157ms
+  message typed in one go                 167.4     167.6       12056     7.2 (783 KB)    3.0        0.0%  ready in 1.4505ms
+  table 10 KB, typed                      161.7     161.8       11639     8.1 (783 KB)    3.8        0.0%  ready in 1.4801ms
+  table line by line, typed               142.2     142.5       10238     7.2 (754 KB)    3.8        0.0%  ready in 1.4832ms
+  table 1 MB, typed                       161.7     161.8       11639    10.1 (998 KB)    3.7        0.0%  ready in 1.3958ms
+  long text cut by the host               310.2      74.5       22337     2.6 (26 KB)    0.3        0.0%  ready in 1.4858ms
+  fields picked by the host               479.9      35.3       34553     1.4 (7 KB)    0.2        0.0%  ready in 1.4228ms
+  process 51.5 MB
+failed runs: 0
+## 07hour
+2026-12-24T11:02:50  cpu 26%  guest 247 KB
+wasmi full, 140 MB/h for 64 s: 56 batches, 2.51 MB; plugin process 0.031% of one core by cycles (3.46 GHz clock), 0 ms = 0.000% by ticks, 3.2 MB; main side 0.009% by cycles, 31 ms = 0.048% by ticks; slowest batch 4.8 ms
+wasmi fields, 140 MB/h for 64 s: 56 batches, 2.51 MB; plugin process 0.014% of one core by cycles (3.46 GHz clock), 31 ms = 0.048% by ticks, 1.8 MB; main side 0.010% by cycles, 0 ms = 0.000% by ticks; slowest batch 1.2 ms
+wasmtime full, 140 MB/h for 64 s: 56 batches, 2.51 MB; plugin process 0.010% of one core by cycles (3.45 GHz clock), 0 ms = 0.000% by ticks, 6.1 MB; main side 0.009% by cycles, 0 ms = 0.000% by ticks; slowest batch 1.2 ms
+wasmi full, 1000 MB/h for 30 s: 219 batches, 8.38 MB; plugin process 0.237% of one core by cycles (3.45 GHz clock), 31 ms = 0.104% by ticks, 2.9 MB; main side 0.065% by cycles, 16 ms = 0.052% by ticks; slowest batch 4.8 ms
+failed runs: 0
+## 07burst
+2026-12-24T11:06:43  cpu 19%  guest 247 KB
+wasmi burst: 5.6 MB in 6 batches took 42.8067ms, 47 ms CPU, slowest batch 13.0548ms, plugin process 7.6 MB
+wasmtime burst: 5.6 MB in 6 batches took 213.6275ms, 203 ms CPU, slowest batch 207.5927ms, plugin process 8.7 MB
+failed runs: 0

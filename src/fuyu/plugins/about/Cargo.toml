@@ -1,0 +1,44 @@
+[package]
+name = "about"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-image.workspace = true
+fuyu-system-input.workspace = true
+fuyu-system-integration.workspace = true
+fuyu-system-legacy.workspace = true
+fuyu-system-net.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/about"
+title = { zh = "关于", en = "About" }
+summary = { zh = "查看浮屿贡献者名单与交流群二维码", en = "Browse Fuyu contributors and community group QR codes" }
+icon = "assets/icon.svg"
+categories = ["tools"]
+keywords = ["about", "community", "contributors", "credits", "group", "qr", "wechat", "qq", "关于", "贡献者", "致谢", "鸣谢", "交流群", "微信群", "QQ群", "二维码"]
+uses = ["blob/v1", "clipboard/v1", "fs/v1", "image/v1", "legacy/v1", "net/v1", "shell-integration/v1", "timer/v1"]
+
+points = [
+  { kind = "settings.page/v2", id = "community", title = { zh = "交流群", en = "Community" } },
+  { kind = "settings.page/v2", id = "contributors", title = { zh = "贡献者", en = "Contributors" } },
+]
+
+commands = [
+  { id = "refresh", title = { zh = "刷新交流群列表", en = "Refresh community groups" } },
+]

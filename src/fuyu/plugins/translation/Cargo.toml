@@ -1,0 +1,60 @@
+[package]
+name = "translation"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-ai.workspace = true
+fuyu-contracts-island.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-capture.workspace = true
+fuyu-system-desktop.workspace = true
+fuyu-system-image.workspace = true
+fuyu-system-input.workspace = true
+fuyu-system-legacy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/translation"
+title = { zh = "快捷翻译", en = "Quick translation" }
+summary = { zh = "打字翻译、选中文字直接翻、框一块屏幕来翻", en = "Translates what you type, what you select and what you pick on the screen" }
+icon = "assets/icon.svg"
+categories = ["productivity", "ai"]
+keywords = ["translate", "translation", "language", "selection", "ocr", "翻译", "划词", "译文", "截图翻译"]
+provides = ["translation/v1"]
+uses = ["translator/v1", "clipboard/v1", "blob/v1", "ocr/v1", "screen-pick/v1", "apps/v1", "timer/v1", "island/v1", "legacy/v1"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "翻译", en = "Translate" }, height = 420 },
+  { kind = "plugin-window/v1", id = "window", title = { zh = "翻译", en = "Translate" }, window = "small", at = "center", width = 480, height = 600 },
+  { kind = "island.header/v2", id = "button", title = { zh = "翻译", en = "Translate" } },
+  { kind = "widget/v2", id = "translate", title = { zh = "翻译", en = "Translate" }, sizes = ["m"], settings = true },
+  { kind = "island.line/v2", id = "peek", title = { zh = "译文", en = "Translation" } },
+]
+commands = [
+  { id = "open", title = { zh = "打开翻译", en = "Open translation" }, icon = "languages", key = "Ctrl+Shift+F", opens_island = true, view = "main", view_setting = "openIn", in_tray = true },
+  { id = "selection", title = { zh = "翻译选中文字", en = "Translate selected text" }, icon = "text-cursor", key = "Ctrl+Alt+T", takes_selection = true },
+  { id = "region", title = { zh = "选一块屏幕来翻译", en = "Translate part of the screen" }, icon = "scan-text", key = "Ctrl+Shift+4" },
+]
+settings = [
+  { key = "openIn", kind = "choice", title = { zh = "翻译打开在", en = "Translation opens" }, default = "main", options = [
+    { value = "main", zh = "岛上", en = "On the island" },
+    { value = "window", zh = "独立窗口", en = "In its own window" },
+  ], help = { zh = "独立窗口留在你放的地方，按 Esc 或再按一次快捷键才关", en = "Its own window stays where you put it until you press Escape or the shortcut again" } },
+  { key = "pasteClipboardOnOpen", kind = "toggle", title = { zh = "打开时填入剪贴板", en = "Fill from the clipboard on open" }, default = true, help = { zh = "原文为空时，用剪贴板里的文字填上，是图就先识字。已有内容不会被覆盖", en = "When the source is empty, uses the copied text, or the text in a copied picture. Nothing you typed is replaced" } },
+  { key = "autoTranslate", kind = "toggle", title = { zh = "停稳后自动翻译", en = "Translate after you pause" }, default = false, help = { zh = "停止输入约半秒后自动翻译。未配置密钥时不发送", en = "About half a second after you stop typing. Nothing is sent without a key" } },
+  { key = "keepOpenWithContent", kind = "toggle", title = { zh = "有翻译内容时不自动收起", en = "Keep island open with content" }, default = false, help = { zh = "开启后，岛上翻译页只要还有原文或译文，鼠标移开或点岛外都不会自动收起；清空后恢复按「展开」里的收起规则生效。", en = "While the island translation page has source text or a translation, moving the pointer away or clicking outside will not close it; clearing restores the normal closing rule." } },
+]

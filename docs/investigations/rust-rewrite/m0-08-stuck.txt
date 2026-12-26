@@ -1,0 +1,23 @@
+## unreachable share, cancel the stuck call: 0
+    neighbour before: 132 calls, p50 402.00 us, p95 654.90 us, p99 746.00 us, slowest 946.2µs
+    [plugin 1] still running after 1 s, inside: path_open \\192.0.2.1\share\notes.txt for 1003 ms
+    neighbour meanwhile: 263 calls, p50 398.00 us, p95 645.60 us, p99 1562.10 us, slowest 6.7915ms
+    the stuck plugin itself answers within 500 ms: false
+    still stuck after 4.7273479s: true
+    stopped and started again in 1.5194405s, the waiting caller got Ok(Err("peer-gone"))
+    the fresh one reads a local file: Ok(1) in 1.1783ms
+    [plugin 1] came back after 8016 ms
+    the old one had ended after Some(1.7729719s) more
+    killed the whole plugin process while stuck: gone after 2.6897ms, the caller got Ok(Err("peer-gone"))
+## unreachable share, cancel the stuck call: 1
+    neighbour before: 132 calls, p50 386.40 us, p95 842.70 us, p99 1267.90 us, slowest 1.9887ms
+    [plugin 1] still running after 1 s, inside: path_open \\192.0.2.1\share\notes.txt for 1009 ms
+    neighbour meanwhile: 262 calls, p50 400.70 us, p95 735.80 us, p99 1890.10 us, slowest 8.6907ms
+    the stuck plugin itself answers within 500 ms: false
+    still stuck after 4.7385379s: true
+    [plugin 1] came back after 5743 ms
+    stopped and started again in 1.0090027s, the waiting caller got Ok(Err("peer-gone"))
+    the fresh one reads a local file: Ok(1) in 1.219ms
+    the old one had ended after Some(500ns) more
+    killed the whole plugin process while stuck: gone after 1.8597ms, the caller got Ok(Err("peer-gone"))
+a plain Rust program is stuck on the same path for 20.1639422s: Some("指定的网络名不再可用。 (os error 64)")

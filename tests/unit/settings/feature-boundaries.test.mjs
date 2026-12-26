@@ -12,7 +12,7 @@ const EXTENSIONS = ["", ".ts", ".tsx", ".mts", ".mjs", ".js", "/index.ts", "/ind
 function sourceFiles(dir, found = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
-    if (entry.isDirectory()) sourceFiles(path, found);
+    if (entry.isDirectory() && entry.name !== "target" && entry.name !== "node_modules") sourceFiles(path, found);
     else if (/\.(tsx?|mts|mjs|js|css)$/.test(entry.name)) found.push(path);
   }
   return found;

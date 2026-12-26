@@ -1,0 +1,63 @@
+[pattern]
+eyes = "Eyes"
+bird = "Bird"
+orb = "Light"
+cat = "Cat"
+mark = "Jellyfish"
+pet = "Pet"
+
+[mood]
+idle = "Idle"
+running = "Busy"
+waiting = "Waiting"
+failed = "Failed"
+done = "Just done"
+sleep = "Dozing"
+stale = "Possibly stopped"
+compacting = "Compacting"
+playing = "Playing music"
+focus = "Timer running"
+
+[center]
+label = "Center pattern: {pattern} · {mood}"
+petLabel = "Pet: {name} · {mood}"
+fallback = "Center pattern: Eyes (pet unavailable) · {mood}"
+
+[preview]
+title = "Current preview"
+current = "Pattern: {pattern} · {size} px"
+petCurrent = "Pet: {name} · {size} px"
+fallbackNote = "Pet \"{id}\" was not found; showing the eyes instead."
+brokenNote = "Could not load the image for pet \"{id}\"; showing the eyes instead."
+loadingNote = "Loading pet \"{id}\"…"
+
+[form]
+appearance = "Appearance and mood"
+appearanceHint = "Pick the pattern, size and night doze behavior for the center of the closed island."
+pattern = "Pattern"
+pet = "Pet"
+size = "Size (px)"
+nightDoze = "Doze at night (23:00–06:00)"
+packs = "Pet packs"
+packsHint = "Place pet folders (pet.json + spritesheet) in the app data pets/ folder or ~/.codex/pets/, then rescan."
+status = "Available"
+rescan = "Rescan pets"
+foundCount = "{count} pets found"
+rescanned = "Rescanned: {count} pets found."
+
+[pets]
+unset = "None (shows the eyes)"
+none = "No pets found (shows the eyes)"
+failed = "Could not read the pets (shows the eyes)"
+loading = "Reading pets…"
+missing = "{id} (missing)"
+app = "this app"
+codex = "Codex"
+plugin = "plugin"
+gallery = "Available pets"
+emptyTitle = "No pets found"
+emptyHint = "Put folders containing pet.json and a PNG/WebP spritesheet into pets/ or ~/.codex/pets/, then rescan."
+failedTitle = "Could not read pets"
+failedHint = "Reading pet folders failed: {why}"
+meta = "{source} · {rows} rows"
+active = "Active"

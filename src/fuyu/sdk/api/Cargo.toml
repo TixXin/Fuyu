@@ -1,0 +1,15 @@
+[package]
+name = "fuyu-api"
+description = "Base of Fuyu plugin contracts: services, errors and host messages"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+repository.workspace = true
+
+[dependencies]
+fuyu-view.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

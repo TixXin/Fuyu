@@ -47,6 +47,18 @@ export const RULES = [
     hint: "改 {target} 要按 Rust / Tauri 规则来",
   },
   {
+    id: "fuyu-next-rules",
+    when: { paths: ["src/fuyu/"], except: ["src/fuyu/target/", "src/fuyu/app/target/"] },
+    require: { read: "src/fuyu/AGENTS.md" },
+    hint: "改 {target} 要按新版的规则来",
+  },
+  {
+    id: "fuyu-next-app-rules",
+    when: { paths: ["src/fuyu/app/"], except: ["src/fuyu/app/target/"] },
+    require: { read: "src/fuyu/app/AGENTS.md" },
+    hint: "改 {target} 要按新版主程序的规则来",
+  },
+  {
     id: "fuyu-release",
     when: { commands: ["pnpm release", "pnpm release:version", "pnpm release:prebuild", "pnpm release:open"], scripts: ["scripts/release/"] },
     require: { skill: "fuyu-release" },

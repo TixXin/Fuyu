@@ -455,6 +455,29 @@ last_reviewed: 2026-12-23
 | 状态文件锁 | 最多等 2 秒 | 最多 0.8 秒，用 perl 的 `flock` |
 | 卸载程序时 | 安装包先跑 `fuyu.exe --uninstall-cleanup`，更新和覆盖安装跳过 | 没有卸载程序，要用户自己先断开、关标记再删 App |
 
+### 新版的钩子命令怎么写
+
+新版钩子直接调 `fuyu relay …`，不再带脚本。实测和耗时见 [M0 第 10 样](../../investigations/rust-rewrite/m0-10.md)。
+
+- Claude Code：`shell: "bash"` 直接调。装钩子时先查有没有 Git Bash，没有就用明文写法；浮屿每次启动顺带复查。
+- 其余各家（Qwen Code 除外）：明文写法，即 `…/powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "if (Test-Path -LiteralPath '…') { & '…' relay … }"`。
+- Qwen Code：它把命令里的双引号写成 `\"`，带双引号的命令从 cmd、PowerShell 启动时不执行。写**不带引号**的命令；路径有空格或符号时用短文件名，取不到才带引号（那时只有从 Git Bash 启动才执行）。程序被删掉时它会显示一行警告。**不要给它写 `shell` 字段**。
+- 所有写法里的程序名都写全路径。
+
+各家在 Windows 上用什么外壳跑钩子（旧版 w114 查的，2026-12-23）：
+
+| 代理 | 外壳 | 依据 |
+|---|---|---|
+| Codex 0.128 起 | 默认外壳，有 PowerShell 就用 PowerShell | 源码、真跑 0.180.0 |
+| CodeBuddy、WorkBuddy | Git Bash，没有才用 PowerShell | 2.191.6 真跑；WorkBuddy 桌面版没跑 |
+| Qoder | Git Bash | 程序文件、官方文档，没真跑 |
+| TRAE、TRAE CN | PowerShell | 官方文档，没真跑 |
+| Grok CLI | PowerShell 7、5.1、Git Bash 里自动挑，`GROK_SHELL` 可改 | 1.0.116 真跑 |
+| Qwen Code | 随启动方式变：Git Bash、PowerShell 或 cmd | 0.31.0 源码、真跑 |
+| ZCode、Antigravity、Droid、Kimi Code | cmd | 源码或官方文档，没真跑 |
+
+已知不行的一种：用户自己把 `GROK_SHELL` 设成 `cmd` 时，Grok 不执行钩子（旧版也一样），不管它。没查实的一种：TRAE 在外面改了钩子文件后，要不要在它里面重新启用。
+
 ### 5. 必须保住的规则
 
 1. 安装、修复、移除必须只动浮屿自己的条目；用户和别的工具的钩子一条不少。`3a07fb56f`

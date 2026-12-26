@@ -2,6 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync,
 import os from "node:os";
 import path from "node:path";
 import { TARGET_ROOT_ENV } from "../build/build-dirs.mjs";
+import { workspaceAt } from "../check/rust-roots.mjs";
 import { bookedGB, settlingGB } from "./memory.mjs";
 
 export const HEAVY_ENV = "FUYU_HEAVY";
@@ -158,8 +159,37 @@ export const DEFAULT_CARGO_TARGET_DIR = "src/desktop/tauri/target/agents";
 const CARGO_BIN = /(^|[\\/])cargo(\.exe)?$/i;
 const CARGO_SUBCOMMANDS = new Set(["build", "test", "check", "clippy", "nextest", "run", "bench"]);
 
+const FUYU_BIN = /(^|[\\/])(fuyu|fuyu-cli|fuyu-command)(\.exe|\.cmd)?$/i;
+const PLUGIN_SUBCOMMANDS = new Set(["build", "dev"]);
+
+export function isPluginBuild(command) {
+  const words = command.map(String);
+  const at = words.findIndex((word) => FUYU_BIN.test(word));
+  return at !== -1 && words[at + 1] === "plugin" && PLUGIN_SUBCOMMANDS.has(words[at + 2]);
+}
+
+export function manifestPathOf(command) {
+  const words = command.map(String);
+  const at = words.findIndex((word) => word === "--manifest-path" || word.startsWith("--manifest-path="));
+  if (at === -1) return null;
+  return (words[at].includes("=") ? words[at].slice(words[at].indexOf("=") + 1) : words[at + 1]) || null;
+}
+
+export function otherTargetDir(command, { cwd = process.cwd() } = {}) {
+  const manifest = manifestPathOf(command);
+  const from = path.resolve(cwd, manifest ?? ".");
+  const found = workspaceAt(from);
+  if (found && found.workspace.name !== "desktop") {
+    return { dir: path.join(found.root || path.parse(from).root, found.workspace.target, "agents"), set: true };
+  }
+  if (isPluginBuild(command)) return { dir: path.resolve(cwd, "src/fuyu/target/agents"), set: true };
+  if (!found && manifest) return { dir: path.join(path.dirname(from), "target"), set: false };
+  return null;
+}
+
 export function isCargoBuild(command) {
   const words = command.map(String);
+  if (isPluginBuild(words)) return true;
   const cargoAt = words.findIndex((word) => CARGO_BIN.test(word));
   if (cargoAt === -1) return false;
   for (let index = cargoAt + 1; index < words.length; index += 1) {
@@ -179,10 +209,10 @@ export function explicitCargoTargetDir(command, env = process.env) {
   return env.CARGO_TARGET_DIR || null;
 }
 
-export function laneOf(command, env = process.env) {
+export function laneOf(command, env = process.env, { cwd = process.cwd() } = {}) {
   const words = command.map(String);
-  if (!words.some((word) => CARGO_BIN.test(word))) return null;
-  const dir = explicitCargoTargetDir(words, env) ?? (isCargoBuild(words) ? DEFAULT_CARGO_TARGET_DIR : null);
+  if (!words.some((word) => CARGO_BIN.test(word)) && !isPluginBuild(words)) return null;
+  const dir = explicitCargoTargetDir(words, env) ?? (isCargoBuild(words) ? (otherTargetDir(words, { cwd })?.dir ?? DEFAULT_CARGO_TARGET_DIR) : null);
   const base = dir ? path.basename(path.resolve(dir)) : "target";
   const release = words.includes("--release") || words.includes("-r");
   if (base === "target") return `target:${release ? "release" : "debug"}`;
@@ -192,7 +222,7 @@ export function laneOf(command, env = process.env) {
 export function targetRootOf(command, env = process.env, { cwd = process.cwd(), real = realpathSync } = {}) {
   const shared = env[TARGET_ROOT_ENV]?.trim();
   const explicit = explicitCargoTargetDir(command, env);
-  const dir = path.resolve(cwd, explicit || shared || DEFAULT_CARGO_TARGET_DIR);
+  const dir = path.resolve(cwd, explicit || otherTargetDir(command, { cwd })?.dir || shared || DEFAULT_CARGO_TARGET_DIR);
   const root = path.basename(dir) === "target" ? dir : path.dirname(dir);
   try {
     return real(root);

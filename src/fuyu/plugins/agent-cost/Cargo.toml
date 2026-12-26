@@ -1,0 +1,53 @@
+[package]
+name = "agent-cost"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+fuyu-system-data.workspace = true
+fuyu-system-legacy.workspace = true
+fuyu-system-machine.workspace = true
+fuyu-system-net.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/agent-cost"
+title = { zh = "花费和 Token 历史", en = "Spend and token history" }
+summary = { zh = "按本机日志估算 Claude Code 与 Codex 的花费、预算提醒和 400 天 Token 历史", en = "Estimated Claude Code and Codex spend, budget alerts and 400-day token history from local logs" }
+icon = "assets/icon.svg"
+categories = ["ai"]
+keywords = ["claude", "codex", "cost", "spend", "budget", "token", "history", "花费", "预算", "用量"]
+uses = ["db/v1", "fs/v1", "legacy/v1", "net/v1", "process/v1", "scan/v1", "timer/v1"]
+
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "花费与 Token", en = "Spend & tokens" }, height = 460 },
+  { kind = "island.banner/v2", id = "budget", title = { zh = "预算提醒", en = "Budget alerts" } },
+]
+
+commands = [
+  { id = "refresh", title = { zh = "刷新花费与 Token 统计", en = "Refresh spend and token stats" } },
+]
+
+settings = [
+  { key = "claude", kind = "toggle", title = { zh = "Claude Code", en = "Claude Code" }, default = true },
+  { key = "codex", kind = "toggle", title = { zh = "Codex", en = "Codex" }, default = true },
+  { key = "dailyBudget", kind = "number", title = { zh = "每日预算（美元）", en = "Daily budget (USD)" }, help = { zh = "今天（本地零点起）的合计估算花费超过时在岛上提醒一次；0 为关", en = "Alert once on the island when today's combined spend goes over; 0 turns it off" }, default = 0, min = 0, max = 100000 },
+  { key = "weeklyBudget", kind = "number", title = { zh = "每周预算（美元）", en = "Weekly budget (USD)" }, help = { zh = "从周一零点算起，合计估算花费超过时提醒一次；0 为关", en = "Counted from Monday midnight; alert once when combined spend goes over; 0 turns it off" }, default = 0, min = 0, max = 100000 },
+  { key = "autoRefreshPrices", kind = "toggle", title = { zh = "每天自动更新模型价格表", en = "Update model prices daily" }, help = { zh = "联网时每天从 LiteLLM 更新一次公开单价，断网或关闭时用已保存或内置价格表", en = "Updates public model prices from LiteLLM once a day when online; falls back to saved or built-in prices" }, default = true },
+  { key = "claudeDir", kind = "folder", title = { zh = "Claude 配置文件夹", en = "Claude configuration folder" }, help = { zh = "空着用 CLAUDE_CONFIG_DIR 或 ~/.claude、~/.config/claude", en = "Empty uses CLAUDE_CONFIG_DIR or ~/.claude and ~/.config/claude" }, default = "", sync = "local" },
+  { key = "codexDir", kind = "folder", title = { zh = "Codex 文件夹", en = "Codex folder" }, help = { zh = "空着用 CODEX_HOME 或 ~/.codex", en = "Empty uses CODEX_HOME or ~/.codex" }, default = "", sync = "local" },
+]

@@ -1,0 +1,63 @@
+[phase]
+toLunch = "Until lunch"
+toOffWork = "Until off work"
+inLunch = "Lunch break · off work"
+beforeWork = "Until work starts"
+afterWork = "Off work · next shift"
+holidayRest = "{name} left"
+weekendRest = "Weekend left"
+
+[span]
+days = "{days}d"
+daysHours = "{days}d {hours}h"
+daysClock = "{days}d {clock}"
+
+[bar]
+lunch = "Lunch"
+off = "Off"
+start = "Start"
+next = "Next"
+rest = "Rest"
+
+[page]
+offWorkSub = "Off work in {clock}"
+makeup = "Makeup workday"
+makeupNamed = "Makeup workday · {name}"
+overnight = "Night shift"
+bigWeek = "2-day weekend"
+smallWeek = "1-day weekend"
+progress = "Today's shift"
+settings = "Open settings"
+noWorkdayTitle = "No workday in the next 60 days"
+noWorkdayHint = "Check your weekend schedule or public holiday settings."
+
+[payday]
+label = "Payday"
+today = "Payday today"
+inOneDay = "In 1 day"
+inDays = "In {days} days"
+adjusted = "Adjusted to workday"
+
+[earnings]
+label = "Earned today"
+daily = "{daily}/day ({days} workdays)"
+
+[holidays]
+refresh = "Refresh holidays"
+loading = "Refreshing…"
+ready = "Cached holidays for {years}"
+idle = "Holiday data not fetched yet"
+unavailable = "Calendar plugin not enabled; using schedule"
+unknownYears = " ({years} not announced yet)"
+error = "Refresh failed (keeping cache): {why}"
+
+[banner]
+title = "Time to clock out"
+body = "Good work today. Head home on time."
+dismiss = "Dismiss"
+
+[error]
+invalidShiftTitle = "Invalid work shift"
+sameStartEnd = "Start time and end time cannot be the same. Update them in settings."
+invalidClock = "Time must use HH:MM format (e.g. 09:00). Update it in settings."
+settingsFailed = "Could not open settings: {why}"

@@ -1,0 +1,64 @@
+[workspace]
+resolver = "3"
+members = [
+  "sdk/api",
+  "sdk/view",
+  "sdk/system/*",
+  "sdk/contracts/*",
+  "sdk/plugin",
+  "sdk/relay",
+  "sdk/cli",
+  "sdk/libs/*",
+  "sdk/fixtures/*",
+  "plugins/*",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+repository = "https://github.com/TixXin/fuyu"
+
+[workspace.dependencies]
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+getrandom = "0.3"
+sha2 = "0.11"
+windows-sys = "0.61"
+toml = "0.9"
+jsonc-parser = { version = "0.34", default-features = false, features = ["cst", "serde_json"] }
+fuyu-api = { path = "sdk/api", version = "0.1.0" }
+fuyu-view = { path = "sdk/view", version = "0.1.0" }
+fuyu-system-base = { path = "sdk/system/base", version = "0.1.0" }
+fuyu-system-data = { path = "sdk/system/data", version = "0.1.0" }
+fuyu-system-net = { path = "sdk/system/net", version = "0.1.0" }
+fuyu-system-machine = { path = "sdk/system/machine", version = "0.1.0" }
+fuyu-system-desktop = { path = "sdk/system/desktop", version = "0.1.0" }
+fuyu-system-input = { path = "sdk/system/input", version = "0.1.0" }
+fuyu-system-integration = { path = "sdk/system/integration", version = "0.1.0" }
+fuyu-system-capture = { path = "sdk/system/capture", version = "0.1.0" }
+fuyu-system-image = { path = "sdk/system/image", version = "0.1.0" }
+fuyu-system-relay = { path = "sdk/system/relay", version = "0.1.0" }
+fuyu-system-legacy = { path = "sdk/system/legacy", version = "0.1.0" }
+fuyu-system-sound = { path = "sdk/system/sound", version = "0.1.0" }
+fuyu-contracts-island = { path = "sdk/contracts/island", version = "0.1.0" }
+fuyu-contracts-plugins = { path = "sdk/contracts/plugins", version = "0.1.0" }
+fuyu-contracts-agents = { path = "sdk/contracts/agents", version = "0.1.0" }
+fuyu-contracts-ai = { path = "sdk/contracts/ai", version = "0.1.0" }
+fuyu-contracts-capture = { path = "sdk/contracts/capture", version = "0.1.0" }
+fuyu-contracts-media = { path = "sdk/contracts/media", version = "0.1.0" }
+fuyu-contracts-messages = { path = "sdk/contracts/messages", version = "0.1.0" }
+fuyu-contracts-planner = { path = "sdk/contracts/planner", version = "0.1.0" }
+fuyu-contracts-clipboard = { path = "sdk/contracts/clipboard", version = "0.1.0" }
+fuyu-contracts-search = { path = "sdk/contracts/search", version = "0.1.0" }
+fuyu-contracts-info = { path = "sdk/contracts/info", version = "0.1.0" }
+fuyu-contracts-sync = { path = "sdk/contracts/sync", version = "0.1.0" }
+fuyu-plugin = { path = "sdk/plugin", version = "0.1.0" }
+fuyu-relay = { path = "sdk/relay", version = "0.1.0" }
+fuyu-libs-agents = { path = "sdk/libs/agents", version = "0.1.0" }
+fuyu-libs-edits = { path = "sdk/libs/edits", version = "0.1.0" }
+fuyu-libs-lunar = { path = "sdk/libs/lunar", version = "0.1.0" }
+fuyu-libs-sessions = { path = "sdk/libs/sessions", version = "0.1.0" }
+
+[workspace.lints.rust]
+unsafe_code = "deny"

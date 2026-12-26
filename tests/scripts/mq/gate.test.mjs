@@ -71,7 +71,7 @@ function workspace(skills = []) {
 }
 
 test("the table has its rows and each one names when it applies, what it needs and a hint", () => {
-  assert.deepEqual(RULES.map((entry) => entry.id), ["fuyu-agent-harness", "src-rules", "src-tauri-rules", "fuyu-release", "fuyu-video", "fuyu-mobile-sim", "fuyu-task", "fuyu-land", "fuyu-skill-writing", "fuyu-official-plugin", "fuyu-view-controls"]);
+  assert.deepEqual(RULES.map((entry) => entry.id), ["fuyu-agent-harness", "src-rules", "src-tauri-rules", "fuyu-next-rules", "fuyu-next-app-rules", "fuyu-release", "fuyu-video", "fuyu-mobile-sim", "fuyu-task", "fuyu-land", "fuyu-skill-writing", "fuyu-official-plugin", "fuyu-view-controls"]);
   for (const entry of RULES) {
     assert.ok(entry.when.paths || entry.when.commands || entry.when.tool, entry.id);
     assert.ok(Boolean(entry.require.skill) !== Boolean(entry.require.read), entry.id);
@@ -88,6 +88,8 @@ test("writes under src/ and src/desktop/tauri/ hit their rows; build output and 
   assert.equal(touches(rule("src-tauri-rules"), edit("src/desktop/tauri/target/agents/x.d"), ROOT), null);
   assert.equal(touches(rule("src-tauri-rules"), edit("src/desktop/tauri/gen/schemas/desktop-schema.json"), ROOT), null);
   assert.equal(touches(rule("src-rules"), edit(resolve("/", "elsewhere", "src", "x.ts")), ROOT), null);
+  assert.deepEqual(["src/fuyu/plugins/todos/src/lib.rs", "src/fuyu/app/target/agents/x.d"].map((file) => touches(rule("fuyu-next-rules"), edit(file), ROOT)), ["src/fuyu/plugins/todos/src/lib.rs", null]);
+  assert.deepEqual(["src/fuyu/app/kit/src/lib.rs", "src/fuyu/sdk/api/src/lib.rs"].map((file) => touches(rule("fuyu-next-app-rules"), edit(file), ROOT)), ["src/fuyu/app/kit/src/lib.rs", null]);
   assert.equal(touches(rule("src-rules"), { tool_name: "NotebookEdit", tool_input: { notebook_path: "src/desktop/ui/x.ipynb" } }, ROOT), "src/desktop/ui/x.ipynb");
   assert.equal(touches(rule("src-rules"), shell("cd packages/plugin-base && cat > src/host/x.mjs <<'EOF'\nx\nEOF"), ROOT), null);
   assert.equal(touches(rule("src-rules"), { ...shell("sed -i '' 's/a/b/' api.ts"), cwd: join(ROOT, "src", "desktop", "ui", "features") }, ROOT), "src/desktop/ui/features/api.ts");

@@ -1,0 +1,38 @@
+use fuyu_plugin::view::{button, column, metric, row};
+use fuyu_plugin::{Cx, Env, Node, Plugin, Surface, Texts};
+use serde::{Deserialize, Serialize};
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Counter {
+    pub count: u32,
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum Act {
+    Add,
+    Reset,
+}
+
+impl Plugin for Counter {
+    type Act = Act;
+
+    const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
+
+    fn view(&self, _surface: &Surface, env: &Env) -> Node {
+        column([
+            Node::from(metric(self.count).caption(env.t("page.counted"))),
+            row([button(env.t("page.add")).primary().on(Act::Add), button(env.t("page.reset")).on(Act::Reset)]).into(),
+        ])
+        .into()
+    }
+
+    fn act(&mut self, act: Act, _cx: &mut Cx<Act>) {
+        match act {
+            Act::Add => self.count += 1,
+            Act::Reset => self.count = 0,
+        }
+    }
+}
+
+fuyu_plugin::export!(Counter);

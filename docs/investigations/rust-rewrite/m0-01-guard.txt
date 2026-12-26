@@ -1,0 +1,18 @@
+== 计时页，和停在列表中间时上面插行
+计时页 10 秒里重画了 10 次
+停在中间，第 1 次看：clips: total=1009 held=80 top=21+64
+停在中间，第 2 次看：clips: total=1010 held=81 top=22+64
+停在中间，第 3 次看：clips: total=1011 held=82 top=23+64
+停在中间，第 4 次看：clips: total=1012 held=83 top=24+64
+停在中间，第 5 次看：clips: total=1013 held=84 top=25+64
+
+== 乱来的插件
+bad-huge ：要行 []，on_time=100.00%  别的页 True 1 毫秒内答；bad-huge Some(Off) in 0.1 ms leftovers=[]
+bad-twins ：要行 []，on_time=100.00%  别的页 True 0 毫秒内答；bad-twins Some(Off) in 0.1 ms leftovers=[]
+bad-nested ：要行 [bad-nested/rows_ms: n=2]，on_time=99.30%  别的页 True 0 毫秒内答；bad-nested Some(Off) in 0.5 ms leftovers=[]
+bad-short ：要行 [bad-short/rows_ms: n=2]，on_time=98.60%  别的页 True 0 毫秒内答；bad-short Some(Off) in 0.2 ms leftovers=[]
+bad-mute ：要行 []，on_time=100.00%  别的页 True 0 毫秒内答；bad-mute Some(Off) in 0.2 ms leftovers=[]
+     1.958 bad-huge view refused: list bad has 1000000000 rows, the limit is 100000
+     4.389 bad-twins view refused: two lists are called bad
+     6.804 row 0: a list inside a row
+    14.607 bad-mute view failed: too-slow no answer in 3s

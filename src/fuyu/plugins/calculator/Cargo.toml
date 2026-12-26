@@ -1,0 +1,104 @@
+[package]
+name = "calculator"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-island.workspace = true
+fuyu-contracts-search.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-input.workspace = true
+fuyu-system-legacy.workspace = true
+fuyu-system-net.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/calculator"
+title = { zh = "全能计算器", en = "Calculator" }
+summary = { zh = "岛上的全能计算器：算式、汇率、单位换算、日期、进制、大写数字、个税、房贷、亲戚称呼和 BMI", en = "Expressions, exchange rates, units, dates, number bases, income tax, mortgages, kinship terms and BMI" }
+icon = "assets/icon.svg"
+categories = ["utilities", "productivity"]
+keywords = ["calculator", "currency", "unit converter", "mortgage", "tax", "kinship", "bmi", "radix", "计算器", "汇率", "单位换算", "个税", "房贷", "亲戚称呼", "大写数字", "进制转换"]
+uses = ["clipboard/v1", "fs/v1", "island/v1", "legacy/v1", "net/v1", "search.source/v1", "timer/v1"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "全能计算器", en = "Calculator" }, height = 440 },
+]
+commands = [
+  { id = "open", title = { zh = "打开计算器", en = "Open Calculator" }, opens_island = true, view = "main" },
+]
+settings = [
+  { key = "hidden", kind = "multi", title = { zh = "隐藏的分类", en = "Hidden categories" }, help = { zh = "勾选的分类不在岛上的页面里显示；全部勾选时保留全部分类。", en = "Ticked categories are left off the island page; if all are ticked, all stay shown." }, default = [], options = [
+    { value = "calc", zh = "计算", en = "Calculate" },
+    { value = "currency", zh = "汇率", en = "Currency" },
+    { value = "length", zh = "长度", en = "Length" },
+    { value = "area", zh = "面积", en = "Area" },
+    { value = "volume", zh = "体积", en = "Volume" },
+    { value = "weight", zh = "重量", en = "Weight" },
+    { value = "temperature", zh = "温度", en = "Temperature" },
+    { value = "speed", zh = "速度", en = "Speed" },
+    { value = "time", zh = "时间", en = "Time" },
+    { value = "date", zh = "日期", en = "Dates" },
+    { value = "tax", zh = "个税", en = "Income tax" },
+    { value = "loan", zh = "房贷", en = "Mortgage" },
+    { value = "upper", zh = "大写数字", en = "Chinese numerals" },
+    { value = "radix", zh = "进制", en = "Number base" },
+    { value = "kinship", zh = "称呼", en = "Kinship terms" },
+    { value = "bmi", zh = "BMI", en = "BMI" },
+    { value = "data", zh = "数据", en = "Data size" },
+    { value = "angle", zh = "角度", en = "Angle" },
+    { value = "pressure", zh = "压强", en = "Pressure" },
+    { value = "energy", zh = "能量", en = "Energy" },
+    { value = "power", zh = "功率", en = "Power" },
+  ] },
+  { key = "openOn", kind = "select", title = { zh = "打开页面时显示", en = "When the page opens, show" }, default = "last", options = [
+    { value = "last", zh = "上次用的分类", en = "The category used last" },
+    { value = "calc", zh = "计算", en = "Calculate" },
+    { value = "currency", zh = "汇率", en = "Currency" },
+    { value = "length", zh = "长度", en = "Length" },
+    { value = "area", zh = "面积", en = "Area" },
+    { value = "volume", zh = "体积", en = "Volume" },
+    { value = "weight", zh = "重量", en = "Weight" },
+    { value = "temperature", zh = "温度", en = "Temperature" },
+    { value = "speed", zh = "速度", en = "Speed" },
+    { value = "time", zh = "时间", en = "Time" },
+    { value = "date", zh = "日期", en = "Dates" },
+    { value = "tax", zh = "个税", en = "Income tax" },
+    { value = "loan", zh = "房贷", en = "Mortgage" },
+    { value = "upper", zh = "大写数字", en = "Chinese numerals" },
+    { value = "radix", zh = "进制", en = "Number base" },
+    { value = "kinship", zh = "称呼", en = "Kinship terms" },
+    { value = "bmi", zh = "BMI", en = "BMI" },
+    { value = "data", zh = "数据", en = "Data size" },
+    { value = "angle", zh = "角度", en = "Angle" },
+    { value = "pressure", zh = "压强", en = "Pressure" },
+    { value = "energy", zh = "能量", en = "Energy" },
+    { value = "power", zh = "功率", en = "Power" },
+  ] },
+  { key = "keypad", kind = "toggle", title = { zh = "「计算」页显示小键盘", en = "Show the keypad on the Calculate page" }, default = true },
+  { key = "digits", kind = "choice", title = { zh = "有效数字", en = "Significant digits" }, default = 10, options = [
+    { value = 6, zh = "6 位", en = "6" },
+    { value = 8, zh = "8 位", en = "8" },
+    { value = 10, zh = "10 位", en = "10" },
+    { value = 12, zh = "12 位", en = "12" },
+  ] },
+  { key = "ratesHours", kind = "choice", title = { zh = "汇率最多每隔多久更新", en = "Update rates at most every" }, help = { zh = "来源 open.er-api.com，仅供参考", en = "Source: open.er-api.com, for reference only" }, default = 6, options = [
+    { value = 1, zh = "1 小时", en = "1 hour" },
+    { value = 3, zh = "3 小时", en = "3 hours" },
+    { value = 6, zh = "6 小时", en = "6 hours" },
+    { value = 12, zh = "12 小时", en = "12 hours" },
+    { value = 24, zh = "24 小时", en = "24 hours" },
+  ] },
+  { key = "insuranceRate", kind = "number", title = { zh = "五险一金估算比例（%）", en = "Estimate insurance & housing fund at (%)" }, help = { zh = "个税页的五险一金留空时按这个比例估算。养老 8%、医疗 2%、失业 0.5%，公积金 5%–12%，合计 15.5%–22.5%。", en = "Used when the field is left blank on the tax page. Pension 8%, medical 2%, unemployment 0.5% and housing fund 5–12% make 15.5–22.5%." }, default = 22.5, min = 0.0, max = 50.0 },
+]

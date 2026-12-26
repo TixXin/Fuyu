@@ -1,0 +1,138 @@
+use std::{future::Future, sync::Arc};
+
+use fuyu_plugin::{Movable, Texts};
+use fuyu_system_data::fs::Fs;
+use fuyu_system_relay::Relay;
+
+use crate::{
+    files::Found,
+    hook::Body,
+    scan::{Chat, Recorded},
+};
+
+/// What an agent's desktop app records about one CLI session.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Desktop {
+    /// The address that opens this conversation in the desktop app; empty when there is none.
+    pub link: String,
+    /// The CLI session id of the conversation in the desktop app that spawned this one; empty when
+    /// it stands on its own.
+    pub parent_id: String,
+}
+
+/// What differs from one agent to the next. [`Desk`](crate::Desk) does the rest.
+pub trait Harness: Default + 'static {
+    /// The agent's name in `relay/v1` and in the manifest's `hooks`.
+    const AGENT: &'static str;
+    /// The relay channels its hooks use.
+    const CHANNELS: &'static [&'static str];
+    /// The environment variable that moves its configuration folder.
+    const CONFIG_ENV: &'static str;
+    /// Its name in the old Fuyu's file of chosen configuration folders, when it was in there.
+    const OLD_FOLDER: Option<&'static str> = None;
+    /// The words of the plugin.
+    const TEXT: Texts;
+    /// The agent skips hooks until the user trusts them: the page says so until one has called.
+    const TRUST_NOTE: bool = false;
+    /// A tool result can arrive after the turn ended and must not reopen it.
+    const LATE_RESULTS: bool = false;
+    /// A card also shows the reason the agent gives for the request.
+    const SHOWS_REASON: bool = false;
+    /// The agent rewrites the file with the hooks itself: look at it again when a session starts.
+    const REWRITES_CONFIG: bool = false;
+    /// Its desktop app has a link to a conversation: [`Harness::desktop`] is asked for it.
+    const LINKS: bool = false;
+    /// Hooks carry an `agent_id` for subagents that run under the parent session.
+    const SUBAGENTS: bool = false;
+    /// Its permission requests are answered on a card. Without it the page and the strip only say
+    /// that a session waits.
+    const APPROVES: bool = true;
+    /// The folder under [`Harness::folder`] that holds what it records of its conversations; empty
+    /// reads none.
+    const RECORDS: &'static str = "";
+    /// The agents of a plugin that takes more than one; empty is [`Harness::AGENT`] alone. Such a
+    /// plugin gets several paths from [`Harness::path`] in one text and reads its records when the
+    /// page is shown.
+    const AGENTS: &'static [&'static str] = &[];
+    /// Environment variables besides [`Harness::CONFIG_ENV`] that move a configuration folder.
+    const MORE_ENVS: &'static [&'static str] = &[];
+    /// Folder settings besides `configDir`.
+    const MORE_SETTINGS: &'static [&'static str] = &[];
+    /// Its permission requests are answered with what a script of the plugin reads:
+    /// `{"reply":"once"|"reject","message"?}` or `{"answers":[[…]]}`.
+    const OWN_ANSWERS: bool = false;
+
+    /// What one of [`Harness::AGENTS`] is called; the words get it as `{name}`.
+    fn name(agent: &str) -> &'static str {
+        let _ = agent;
+        ""
+    }
+
+    /// What one hook call said, in the names Claude Code uses.
+    fn body(text: &str) -> Option<Body> {
+        Body::read(text)
+    }
+
+    /// The configuration folder, from the chosen one, the environment's and the home.
+    fn folder(configured: &str, from_env: &str, home: &str) -> String {
+        let _ = (configured, from_env, home);
+        String::new()
+    }
+
+    /// The conversations kept under the configuration folder.
+    fn chats(fs: Arc<dyn Fs>, folder: String) -> impl Future<Output = Vec<Chat>> + Movable + 'static {
+        drop((fs, folder));
+        std::future::ready(Vec::new())
+    }
+
+    /// What one of them says now.
+    fn record(fs: Arc<dyn Fs>, chat: Chat) -> impl Future<Output = Option<Recorded>> + Movable + 'static {
+        drop((fs, chat));
+        std::future::ready(None)
+    }
+
+    /// The address that opens this conversation in the agent's desktop app, looked for in what
+    /// the app wrote since `since_ms`; empty when it is not one of the app's.
+    fn link(fs: Arc<dyn Fs>, session: String, since_ms: u64) -> impl Future<Output = String> + Movable + 'static {
+        drop((fs, session, since_ms));
+        std::future::ready(String::new())
+    }
+
+    /// What the agent's desktop app wrote about `session` since `since_ms`.
+    fn desktop(fs: Arc<dyn Fs>, session: String, since_ms: u64) -> impl Future<Output = Desktop> + Movable + 'static {
+        async move {
+            Desktop {
+                link: Self::link(fs, session, since_ms).await,
+                parent_id: String::new(),
+            }
+        }
+    }
+
+    /// The file the hooks go into, from the chosen folder, the environment's and the home.
+    fn path(configured: &str, from_env: &str, home: &str) -> String;
+
+    /// What that file says about the hooks now.
+    fn check(
+        fs: Arc<dyn Fs>,
+        relay: Arc<dyn Relay>,
+        path: String,
+        program: String,
+    ) -> impl Future<Output = Found> + Movable + 'static;
+
+    /// Writes the hooks. Returns what it took out that [`Harness::uninstall`] has to give back and
+    /// the undo of `fs/v1` cannot.
+    fn install(
+        fs: Arc<dyn Fs>,
+        relay: Arc<dyn Relay>,
+        path: String,
+        program: String,
+    ) -> impl Future<Output = Result<Vec<String>, String>> + Movable + 'static;
+
+    /// Takes the hooks out again and gives back what [`Harness::install`] returned.
+    fn uninstall(
+        fs: Arc<dyn Fs>,
+        path: String,
+        program: String,
+        kept: Vec<String>,
+    ) -> impl Future<Output = Result<(), String>> + Movable + 'static;
+}

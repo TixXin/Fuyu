@@ -85,12 +85,13 @@ last_reviewed: 2026-12-23
 - 谁用：计时、日历、待办、天气、股票；28 个官方插件里 20 个写了定时器。`zone`：日历、世界时钟、天气、股票、日常组件
 - 三问：插件从不等待，只能由外面叫醒。`zone` 不是系统接口，理由弱一些：只为少装几份时区表
 
-**3. `os-permission` 系统授权**：查、申请、打开系统自己的授权项。这不是给插件设权限，是 Mac 躲不掉的弹框。
+**3. `os-permission` 系统授权**：查 Mac 系统自己要用户点头的几样给了没有，打开系统设置里对应的那一页。这不是给插件设权限，是 Mac 躲不掉的弹框。细则见[系统权限](os-permission.md)。代码放在桌面组。
 
-- 第 1 批：`status`、`request`、`open_settings`（先认辅助功能、通知、读剪贴板、屏幕录制）
-- 以后：麦克风、蓝牙、自动化等其余几项。订阅：授权变了
+- 第 1 批：`state`、`open_settings`。事件：`changed`。认 `accessibility`、`screen-recording`、`automation`、`pasteboard`、`notifications`、`keychain`、`files-and-folders`；问不出的回 `unknown`
+- 以后：定位、麦克风、摄像头、蓝牙，有功能用到时再加
+- 没有「申请」：系统自己的框只在用户真的用到时弹
 - 现有：`permissions.rs` 两处 97 行，改；蓝牙、通知、录屏的查法散在各处。在 `{K,S}/system/permissions.rs`
-- 接口：Mac 的屏幕录制、辅助功能、模拟按键、麦克风、蓝牙、通知、自动化、读剪贴板、钥匙串；Win 只有「读别的程序的通知」
+- 接口：Mac 的屏幕录制、辅助功能、自动化、读剪贴板；Win 全部回用不着
 - 谁用：截图、录屏、语音输入、设置窗口、首次引导；碰到这些授权的能力自己也查
 - 三问：系统接口
 
@@ -98,11 +99,11 @@ last_reviewed: 2026-12-23
 
 **4. `fs` 文件**
 
-- 第 1 批：`read`、`write`（先写临时文件再换名，可以附还原单）、`append`、`list`、`stat`、`create_dir`、`move`、`remove`、`trash`（放进回收站）、`known_dirs`。订阅：`watch`
+- 第 1 批：`read`、`write`（先写临时文件再换名）、`edit`（改别人的文件，附还原单）、`undo`（自己先撤）、`append`、`list`、`stat`、`create_dir`、`move`、`remove`、`trash`（放进回收站）、`known_dirs`。订阅：`watch`
 - 以后：`open`（按位置读写）、`copy`（报进度）、`free_space`、`find`（分段，按名字找，能取消）；大文件的 `move`、`remove` 报进度
 - **删自己文件夹以外的东西，默认进回收站。** `remove` 碰到这种路径就当 `trash` 做，要彻底删得在参数里写明。防的是写坏的插件，不是防人。没有回收站的盘（多数网络盘）回 `unsupported`，由插件去问用户
 - **`watch` 要说出哪个文件变了**，合并通知。系统漏报时主程序自己补列一遍，插件不列目录、不看时间
-- **改别人的配置**：保住注释、加标记块的算法是 `sdk/libs` 里的一个库，小文件插件自己算得动。写的时候把「怎么撤」一起交给 `write`，主程序写文件和记还原单一步做完。遇到软链接拒绝
+- **改别人的配置**：保住注释、加标记块的算法是 `sdk/libs` 里的一个库，小文件插件自己算得动。写的时候把「怎么撤」一起交给 `edit`，主程序写文件和记还原单一步做完。遇到软链接拒绝
 - **`stat` 一次一批**，每个盘最多等 300 毫秒，回「在、没了、连不上」三种，也说这个文件别人能不能改。照 `K/file_shelf/availability.rs` 搬
 - 现有：写文件 186 行、磁盘和目录 112 行照搬。`tree_watch` 200 行重写：现在只说「变了」，不说是哪个；Mac 上改内容还不报。回收站旧代码里没有，新写。在 `B/{fs_write,private_files}.rs`、`P/{win32,macos}/tree_watch.rs`、`P/macos/volume.rs`、`P/win32/{disk_space,drive,known_folder}.rs`
 - 接口：Win `ReadDirectoryChangesW`（新）、`IFileOperation`（新）；Mac FSEvents、`NSFileManager`；`find` 用 Mac 的 Spotlight、Win 的 Everything
@@ -146,10 +147,10 @@ last_reviewed: 2026-12-23
 
 **9. `text` 文字**
 
-- 第 1 批：`pinyin`（剪贴板按拼音搜，入库时多存一列）
-- 以后：`to_simplified`、`to_traditional`、`detect_encoding`、`decode`。都是一次一批
+- 第 1 批：`pinyin`（剪贴板按拼音搜，入库时多存一列）、`simplify`（繁转简，歌词和歌名匹配用）、`toml`（读一份 TOML，插件不用自己带解析库；AI 用量认 Codex 的地址用）
+- 以后：`to_traditional`、`detect_encoding`、`decode`。都是一次一批
 - 现有：Win 简繁 28 行照搬，Mac 那半在 `pasteboard.rs`；拼音现在是 JS 库 `pinyin-pro`；编码识别在歌词里。新写。在 `P/win32/chinese.rs`、`P/macos/pasteboard.rs`、`K/lyrics/local.rs`
-- 接口：Win `LCMapStringEx`；Mac `stringByApplyingTransform`
+- 接口：繁转简用 crate `hanconv`（OpenCC 词表，两个系统同一份结果）；简转繁到时候再定
 - 谁用：剪贴板、搜索、启动台、歌词、动作
 - 三问：简繁是系统接口；拼音和编码是为了字典只装一份，这半条理由弱一些
 
@@ -158,11 +159,15 @@ last_reviewed: 2026-12-23
 **10. `net` 联网**：自动走用户设的代理和系统证书，本机地址不走代理。
 
 - 第 1 批：`request`、`download`。订阅：`status`（断网、按流量计费）
-- 以后：`websocket`、`tcp`、`tls`（走代理，能指定证书）、`udp`、`listen`、`discover`、`announce`（局域网广播）
+- `tls/v1`（已有）：不是 HTTP 的加密长连接，给邮件用。连、读（按行或按块）、写、关，也能把接下来的若干字节边解码边放进 `blob`；一律按系统证书校验，没有跳过的开关；IMAP、SMTP 的 `STARTTLS` 由主程序做完才交给插件，服务器不肯加密就连不上；走用户代理；一个插件最多 16 条，停用就断
+- `charset/v1`（已有）：把 GBK、Big5、Shift-JIS 这类老编码的字节读成文字，邮件和旧网页用；插件不用自己带对照表
+- `links/v1`（已有）：只传文字的 WebSocket，给手机远控用。插件说听哪个端口、哪条路径，或者一直拨着哪些地址；连接在主程序手里，插件换新、崩溃重起都不断，这期间收到的先留着，回来后用 `list` 对账。没认出来的对方到点就断，收包有大小和速率上限；停用就全断
+- `lan/v1`（已有）：本机的名字和网卡，网络变了会再报；用多播 DNS 告诉同一个网络的设备这台电脑上有什么服务
+- 以后：`tcp`、`udp`、`discover`（找别的设备）
 - **`request`**：正文能按行收，也能一小块一小块收；没人要了马上断；连接、静默、总时长分开限；能带「没变就不重下」的条件；请求体能由文字、文件的一段、编号拼成，发的时候再编码
 - **`download`**：直接落盘，续传，几个地址抢，报进度，大过说好的两倍就停，下完核对校验值
 - **长连接**：归主程序拿着，断了自动重连。收下来的能边收边解码，直接落成文件或编号，邮件附件和手机传文件都靠它
-- 现有：代理 1,803 行最完整（系统代理、PAC、手填），改；下载抢源 328 行、局域网发现和证书 220 行，改；系统那层 400 行照搬（7/3）。32 个文件里 35 处各建各的 HTTP 客户端，合成一个。WebSocket 没有，新写。在 `K/system/proxy/`、`K/system/download_mirrors/`、`K/sync/lan/{tls,discovery}.rs`、`P/win32/winhttp_proxy.rs`、`P/macos/pac.rs`
+- 现有：代理 1,803 行最完整（系统代理、PAC、手填），改；下载抢源 328 行、局域网发现和证书 220 行，改；系统那层 400 行照搬（7/3）。32 个文件里 35 处各建各的 HTTP 客户端，合成一个。WebSocket 旧版没有，新写在 `links/v1`。在 `K/system/proxy/`、`K/system/download_mirrors/`、`K/sync/lan/{tls,discovery}.rs`、`P/win32/winhttp_proxy.rs`、`P/macos/pac.rs`
 - 接口：Win WinHTTP、`NetworkInformation`；Mac `scutil`、CFNetwork、Network.framework
 - 谁用：GitHub 问题、天气、股票、AI 服务、邮件、日历、同步、手机远控
 - 三问：系统接口
@@ -185,8 +190,9 @@ last_reviewed: 2026-12-23
 **12. `process` 运行程序**
 
 - 第 1 批：`run`（跑完给结果）、`which`、`login_env`（Mac 上拿终端里的 PATH）、`list`、`info`（路径、参数、环境变量、父进程、tty）。订阅：`watch_exit`
-- 以后：`spawn`（分段，一直开着，按行或按原始字节收发）、`kill`（连子孙一起）、`ports`（在听哪个本机端口）
-- `run` 有时限和输出上限，按系统编码转成文字。`spawn` 的程序随主程序一起结束，插件换新不断；一行太长就给文件，不给原文；Windows 上认得 npx 这类 `.cmd`
+- 已做：`keep`、`kept`、`lines`、`let_go` 和订阅 `said`（一直开着的程序，逐行给输出，最后给退出码）。按插件和名字认，插件重启、换新都不断；停用插件、浮屿退出或崩溃时连子孙一起结束
+- 以后：常驻程序运行中再送输入（现在只能启动时用 `input` 送一次）、按原始字节收发、`kill`、`ports`（在听哪个本机端口）
+- `run` 有时限和输出上限，按系统编码转成文字。常驻程序一行最多 8 KB，每秒最多 500 行，再快就让它等；程序退出后剩下的照样按这个快慢读完，管道 2 秒没东西或者满一分钟才收尾，满一分钟还没读完的标 `truncated`；Windows 上认得 npx 这类 `.cmd`
 - 现有：进程一族 932 行照搬（0/0）。其中 `P/win32/process_memory.rs` 100 行只有微信那个插件用，先不搬。上层乱：42 个文件里 54 处起程序，各写各的超时和收尾，合成一套。在 `P/{win32,macos}/{job,process,process_env,process_times,process_tree}.rs`、`P/macos/proc_info.rs`、`P/win32/ansi.rs`
 - 接口：Win 作业对象、`NtQueryInformationProcess`；Mac 进程组、libproc、sysctl
 - 谁用：AI 会话、额度、终端、动作、SSH 隧道、cc-connect
@@ -194,11 +200,12 @@ last_reviewed: 2026-12-23
 
 **13. `sysinfo` 系统状态**
 
-- 第 1 批：不要。插件页看每个插件用多少，靠沙箱自己数，不靠它
-- 以后：`cpu`、`memory`、`network`、`disks`（容量和读写速度）、`battery`、`gpu`（占用和显存）、`temperature`、`top_apps`（按程序合好，只给前几名）、`host`。活数据：CPU、内存、网速
+- 已做：`base`（处理器和每核、内存、网速、温度、电脑名）、`gpu`、`top_programs`（按程序合好，只给前几名）、`disk`（只有系统盘）、`battery`，订阅 `displays_awake`（屏幕亮着没有）。没人问就不采样，不起任何子进程
+- 插件页看每个插件用多少，靠沙箱自己数，不靠它
+- 以后：别的盘、磁盘读写速度
 - 不做：「释放内存」。`P/win32/memory_trim.rs` 171 行不搬
 - 现有：读数 450 行照搬（含上面不搬的 171 行），合并和估算 785 行改（3/0）。显卡、温度、磁盘读写、每个程序的 CPU 在 Rust 里没有，新写。在 `P/{win32,macos}/system_stats.rs`、`K/system_widgets/`
-- 接口：Win `GetSystemTimes`、`GetIfTable2`，新加 PDH、NVML、WMI；Mac `host_statistics`、IORegistry
+- 接口：Win `NtQuerySystemInformation`（每核和进程表）、`GetIfTable2`、PDH（显卡引擎、温区）、NVML、WMI（LibreHardwareMonitor 的传感器）；Mac `host_statistics`、IORegistry
 - 谁用：系统监控、设备和电量、首次引导、主程序更新
 - 三问：系统接口
 
@@ -248,8 +255,9 @@ last_reviewed: 2026-12-23
 **18. `windows` 别的程序的窗口**
 
 - 第 1 批：`list`、`front`、`focus`。订阅：前台窗口、哪块屏被占满
-- 以后：`move`、`resize`、`minimize`、`show_desktop`、`console_of`（命令行程序在哪个窗口哪个标签）。订阅：`flash`（任务栏闪了，说是哪个程序）
-- `move` 收逻辑坐标，缩放、看不见的边、最大化要先还原、受保护的窗口都由它处理。`console_of` 要临时改标题去找，最多等 900 毫秒（`K/agent_status/wt_focus.rs:8`），主程序保证改回来
+- 已做：`place`（把窗口摆到哪、多大，一次做完；收和 `list` 一样的坐标，Windows 是物理像素、Mac 是点）
+- 以后：`minimize`、`show_desktop`、`console_of`（命令行程序在哪个窗口哪个标签）。订阅：`flash`（任务栏闪了，说是哪个程序）
+- `place` 自己处理看不见的边、最大化和最小化要先还原、换了缩放再摆一次；不抢焦点、不改层级，浮屿自己的窗口不给摆。逻辑坐标由插件换算。`console_of` 要临时改标题去找，最多等 900 毫秒（`K/agent_status/wt_focus.rs:8`），主程序保证改回来
 - 现有：125 行照搬，2,689 行改（7/1）。全屏判断 529 行带 735 行测试，是踩坑攒出来的，别重写。在 `P/win32/window.rs`、`P/fullscreen_match.rs`、`S/{win32,macos}/managed_windows.rs`、`S/wechat_reminders/shell_hub.rs`
 - 接口：Win `EnumWindows`、DWM、`RegisterShellHookWindow`；Mac CGWindowList、辅助功能、没公开的桌面空间接口
 - 谁用：岛的全屏让位、AI 会话、截图、消息、分屏
@@ -448,7 +456,7 @@ last_reviewed: 2026-12-23
 | 亮度 | `screen` | 每 400 毫秒读一次，20 秒没变改成 1 秒 | 1 |
 | 声音大小 | `audio` | 主程序采样 | 以后 |
 | 播放进度 | `media-session` | 系统只在换歌、暂停、拖动时报一次，中间按时钟推算 | 以后 |
-| CPU、内存、网速 | `sysinfo` | 定时读 | 以后 |
+| CPU、内存、网速 | `sysinfo` | 插件自己定时问，没人问不读 | 已做 |
 | 电量 | `device` | 定时读 | 以后 |
 | 录了多久 | `screen` | 录屏的助手进程报 | 以后 |
 | 指针位置 | `input` | 有人绑才看 | 以后 |
@@ -583,11 +591,11 @@ src/fuyu/
 
 | 组 | 能力 | 搬来的行 | 新写（估） | 独占的重依赖 |
 |---|---|---|---|---|
-| base | blob、timer、os-permission；消息线程、轮询、助手进程、谁开的归谁 | 1,249 | 1,700 | — |
+| base | blob、timer；消息线程、轮询、助手进程、谁开的归谁 | 1,249 | 1,700 | — |
 | data | fs、scan、db、archive、crypto、text | 618 | 3,400 | SQLite（C） |
 | net | net、http-server | 2,751 | 1,900 | reqwest、rustls（加密库是 C） |
 | machine | process、sysinfo、device、power、secrets | 7,380 | 2,700 | hidapi（Mac 上是 C）、keyring |
-| desktop | apps、windows、accessibility | 5,490 | 1,300 | — |
+| desktop | apps、windows、accessibility、os-permission | 5,490 | 1,300 | — |
 | input | input、hotkey、clipboard、selection | 4,093 | 1,500 | global-hotkey、arboard |
 | integration | shell-integration、notify、appearance、dialog | 5,250 | 1,150 | fontdb |
 | capture | screen、video | 5,631 | 900 | gifski |

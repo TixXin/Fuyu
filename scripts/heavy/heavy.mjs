@@ -8,7 +8,7 @@ import { backgroundBuildEnv } from "../build/build-load.mjs";
 import { pruneMainTarget } from "../build/prune-build-cache.mjs";
 import { acquireBrowsers, browserCap, browserRuns, isRegression, wantedBrowsers, withBrowsers } from "./browsers.mjs";
 import { commitReader } from "./memory.mjs";
-import { acquire, DEFAULT_CARGO_TARGET_DIR, explicitCargoTargetDir, HEAVY_ENV, isCargoBuild, laneOf, loadLimit, queueDir, slotCount, targetRootOf } from "./queue.mjs";
+import { acquire, DEFAULT_CARGO_TARGET_DIR, explicitCargoTargetDir, HEAVY_ENV, isCargoBuild, laneOf, loadLimit, otherTargetDir, queueDir, slotCount, targetRootOf } from "./queue.mjs";
 import { claimRelease, RELEASE_ENV, releaseJob } from "./releasePass.mjs";
 import { configFile, isTestCommand, LOCAL_TESTS_ENV, remoteConfig, runRemote } from "./remote.mjs";
 import { classifyJob, evaluateHybridRoute, hostBudget, tryClaimMacLightSlot, wrapWithTaskpolicy } from "./resources.mjs";
@@ -139,8 +139,9 @@ export function run(argv, env = process.env, { afterJob = () => pruneMainTarget(
     log("[heavy:remote] 改在本机跑。");
   }
   const jobInfo = classifyJob(command);
-  const defaultTarget = isCargoBuild(command) && !explicitCargoTargetDir(command, env);
-  const cargoTargetDir = env[TARGET_ROOT_ENV]?.trim() ? targetDir("", "agents", env) : DEFAULT_CARGO_TARGET_DIR;
+  const other = otherTargetDir(command);
+  const defaultTarget = isCargoBuild(command) && !explicitCargoTargetDir(command, env) && other?.set !== false;
+  const cargoTargetDir = other?.dir ?? (env[TARGET_ROOT_ENV]?.trim() ? targetDir("", "agents", env) : DEFAULT_CARGO_TARGET_DIR);
   if (defaultTarget) {
     log(`[heavy] 未指定构建目录，默认设 CARGO_TARGET_DIR=${cargoTargetDir}`);
   }

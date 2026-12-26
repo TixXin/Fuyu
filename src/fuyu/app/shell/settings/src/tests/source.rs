@@ -1,0 +1,320 @@
+use std::{
+    collections::VecDeque,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
+
+use app_kernel::Status;
+use app_shell_core::{
+    settings::{IslandSettings, Language, LookSettings},
+    desktop::settings::Saved,
+    tray::TraySettings,
+    wing::WingSettings,
+};
+use fuyu_api::{SettingKind, Words};
+use serde_json::{Value, json};
+
+use super::{entry, lock, setting, words};
+use crate::{
+    Act, Answer, Card, Command, Doing, Facts, MacSettings, Offer, Place, Proxy, Reopen, Reporting,
+    Searching, Source, Step, Tell, Trouble, Watching,
+};
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Said {
+    Island(Box<IslandSettings>),
+    Look(LookSettings),
+    Desktop(Saved),
+    Tray(TraySettings),
+    Mac(MacSettings),
+    Proxy(Proxy),
+    ProxyPassword(Option<String>),
+    AtLogin(bool),
+    Permission(String),
+    Set(String, String, Option<Value>),
+    Key(String, String, Option<String>),
+    Act(String, Act),
+    Deputy(Option<String>),
+    Hooks(String, String),
+    Language(Language),
+    Search(Step),
+    Reopen(Reopen),
+    Copied(String),
+    Check,
+    ByItself(bool),
+    Betas(String, bool),
+}
+
+#[derive(Default)]
+pub struct Told {
+    pub facts: Mutex<Facts>,
+    pub island: Mutex<IslandSettings>,
+    pub look: Mutex<LookSettings>,
+    pub language: Mutex<Language>,
+    pub desktop: Mutex<Saved>,
+    pub tray: Mutex<TraySettings>,
+    pub wings: Mutex<WingSettings>,
+    pub tray_cards: Mutex<Vec<Offer>>,
+    pub mac: Mutex<MacSettings>,
+    pub proxy: Mutex<Proxy>,
+    pub said: Mutex<Vec<Said>>,
+    pub refuses: Mutex<bool>,
+    pub aside: Mutex<Option<PathBuf>>,
+    pub place: Mutex<Option<Place>>,
+    pub listener: Arc<Mutex<Option<Tell>>>,
+    pub answers: Mutex<VecDeque<Answer>>,
+    pub copies: Mutex<bool>,
+}
+
+struct Listening(Arc<Mutex<Option<Tell>>>);
+
+impl Drop for Listening {
+    fn drop(&mut self) {
+        *lock(&self.0) = None;
+    }
+}
+
+impl Told {
+    pub fn take(&self) -> Vec<Said> {
+        std::mem::take(&mut lock(&self.said))
+    }
+
+    fn note(&self, said: Said) -> Result<(), String> {
+        if *lock(&self.refuses) {
+            return Err("disk full".into());
+        }
+        lock(&self.said).push(said);
+        Ok(())
+    }
+}
+
+pub fn offer(key: &str) -> Offer {
+    Offer {
+        key: key.into(),
+        title: words(&format!("中{key}"), key),
+        from: words("", ""),
+    }
+}
+
+pub fn card(plugin: &str, status: Status) -> Card {
+    Card {
+        plugin: plugin.into(),
+        title: words(&format!("中{plugin}"), plugin),
+        summary: words("简介", "About it"),
+        version: "1.0.0".into(),
+        icon: None,
+        status,
+        slowed: false,
+        settings: true,
+        traces: Vec::new(),
+    }
+}
+
+pub fn command(id: &str, key: &str) -> Command {
+    Command {
+        plugin: "first".into(),
+        plugin_title: words("中first", "first"),
+        id: id.into(),
+        title: words(&format!("中{id}"), id),
+        hint: Words::default(),
+        key: key.into(),
+        usual: key.into(),
+        held_by: None,
+        not_free: None,
+    }
+}
+
+pub fn facts() -> Facts {
+    Facts {
+        entries: vec![entry(
+            "first",
+            vec![setting("sound", SettingKind::Toggle, json!(true))],
+        )],
+        cards: vec![
+            card("first", Status::Running),
+            card("second", Status::Off { why: None }),
+        ],
+        commands: vec![command("open", "Ctrl+Shift+W")],
+        pages: vec![offer("first#a"), offer("first#b"), offer("second#c")],
+        bar: vec![offer("first#bar")],
+        proxy_password: Some(false),
+        trouble: Trouble {
+            is_running: true,
+            ..Trouble::default()
+        },
+        ..Facts::default()
+    }
+}
+
+impl Source for Told {
+    fn island(&self) -> (IslandSettings, Option<String>) {
+        (lock(&self.island).clone(), None)
+    }
+
+    fn set_island(&self, settings: &IslandSettings) -> Result<Option<PathBuf>, String> {
+        self.note(Said::Island(Box::new(settings.clone())))?;
+        *lock(&self.island) = settings.clone();
+        Ok(lock(&self.aside).clone())
+    }
+
+    fn look(&self) -> (LookSettings, Option<String>) {
+        (lock(&self.look).clone(), None)
+    }
+
+    fn set_look(&self, settings: &LookSettings) -> Result<Option<PathBuf>, String> {
+        self.note(Said::Look(settings.clone()))?;
+        *lock(&self.look) = settings.clone();
+        Ok(None)
+    }
+
+    fn desktop(&self) -> (Saved, Option<String>) {
+        (lock(&self.desktop).clone(), None)
+    }
+
+    fn set_desktop(&self, settings: &Saved) -> Result<Option<PathBuf>, String> {
+        self.note(Said::Desktop(settings.clone()))?;
+        *lock(&self.desktop) = settings.clone();
+        Ok(None)
+    }
+
+    fn tray(&self) -> (TraySettings, Option<String>) {
+        (lock(&self.tray).clone(), None)
+    }
+
+    fn set_tray(&self, settings: &TraySettings) -> Result<Option<PathBuf>, String> {
+        self.note(Said::Tray(settings.clone()))?;
+        *lock(&self.tray) = settings.clone();
+        Ok(None)
+    }
+
+    fn wings(&self) -> (WingSettings, Option<String>) {
+        (lock(&self.wings).clone(), None)
+    }
+
+    fn set_wings(&self, settings: &WingSettings) -> Result<Option<PathBuf>, String> {
+        *lock(&self.wings) = settings.clone();
+        Ok(None)
+    }
+
+    fn tray_cards(&self) -> Vec<Offer> {
+        lock(&self.tray_cards).clone()
+    }
+
+    fn language(&self) -> (Language, Option<String>) {
+        (*lock(&self.language), None)
+    }
+
+    fn mac(&self) -> (MacSettings, Option<String>) {
+        (*lock(&self.mac), None)
+    }
+
+    fn set_mac(&self, settings: &MacSettings) -> Result<Option<PathBuf>, String> {
+        self.note(Said::Mac(*settings))?;
+        *lock(&self.mac) = *settings;
+        Ok(None)
+    }
+
+    fn set_language(&self, language: Language) -> Result<Option<PathBuf>, String> {
+        self.note(Said::Language(language))?;
+        *lock(&self.language) = language;
+        Ok(None)
+    }
+
+    fn proxy(&self) -> (Proxy, Option<String>) {
+        (lock(&self.proxy).clone(), None)
+    }
+
+    fn set_proxy(&self, settings: &Proxy) -> Result<Option<PathBuf>, String> {
+        self.note(Said::Proxy(settings.clone()))?;
+        *lock(&self.proxy) = settings.clone();
+        Ok(None)
+    }
+
+    fn set_proxy_password(&self, password: Option<&str>) -> Result<(), String> {
+        self.note(Said::ProxyPassword(password.map(str::to_owned)))
+    }
+
+    fn set_at_login(&self, on: bool) -> Result<(), String> {
+        self.note(Said::AtLogin(on))
+    }
+
+    fn open_permission(&self, name: &str) -> Result<(), String> {
+        self.note(Said::Permission(name.to_owned()))
+    }
+
+    fn watch_permissions(&self, tell: Tell) -> Option<Watching> {
+        assert!(lock(&self.listener).replace(tell).is_none());
+        Some(Box::new(Listening(Arc::clone(&self.listener))))
+    }
+
+    fn place(&self) -> Option<Place> {
+        *lock(&self.place)
+    }
+
+    fn set_place(&self, place: Place) {
+        *lock(&self.place) = Some(place);
+    }
+
+    fn facts(&self) -> Facts {
+        lock(&self.facts).clone()
+    }
+
+    fn set(&self, plugin: &str, key: &str, value: Option<Value>) -> Result<(), String> {
+        self.note(Said::Set(plugin.into(), key.into(), value))
+    }
+
+    fn choose_deputy(&self, plugin: Option<&str>) -> Result<(), String> {
+        self.note(Said::Deputy(plugin.map(str::to_owned)))
+    }
+
+    fn choose_hooks(&self, agent: &str, plugin: &str) -> Result<(), String> {
+        self.note(Said::Hooks(agent.into(), plugin.into()))
+    }
+
+    fn set_key(&self, plugin: &str, command: &str, key: Option<&str>) -> Result<(), String> {
+        let key = key.map(str::to_owned);
+        self.note(Said::Key(plugin.into(), command.into(), key))
+    }
+
+    fn act(&self, plugin: &str, act: Act) -> Doing {
+        let done = self.note(Said::Act(plugin.into(), act));
+        Box::pin(async move { done })
+    }
+
+    fn check_market(&self) -> Doing {
+        let done = self.note(Said::Check);
+        Box::pin(async move { done })
+    }
+
+    fn update_by_itself(&self, on: bool) -> Result<(), String> {
+        self.note(Said::ByItself(on))
+    }
+
+    fn take_betas(&self, plugin: &str, on: bool) -> Result<(), String> {
+        self.note(Said::Betas(plugin.into(), on))
+    }
+
+    fn search(&self, step: Step) -> Searching {
+        let done = self.note(Said::Search(step)).map(|()| {
+            let answer = lock(&self.answers).pop_front().unwrap_or(Answer::Looking);
+            let shown = &mut lock(&self.facts).trouble.step;
+            *shown = (answer == Answer::Looking).then(|| shown.unwrap_or_default() + 1);
+            answer
+        });
+        Box::pin(async move { done })
+    }
+
+    fn report(&self, touched: bool) -> Reporting {
+        let more = if touched { "\n@a/tea touched" } else { "" };
+        let report = format!("- Fuyu 0.5.0{more}");
+        Box::pin(async move { report })
+    }
+
+    fn copy_unrecorded(&self, text: &str) -> bool {
+        *lock(&self.copies) && self.note(Said::Copied(text.into())).is_ok()
+    }
+
+    fn reopen(&self, how: Reopen) -> Result<(), String> {
+        self.note(Said::Reopen(how))
+    }
+}

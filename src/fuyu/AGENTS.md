@@ -1,0 +1,60 @@
+# src/fuyu/AGENTS.md
+
+纯 Rust 版浮屿。根 `AGENTS.md` 照样守，这里只写新版不同的地方。设计在 `docs/architecture/rust-rewrite/`：目录和引用规矩看 `layout.md`，功能拆成哪些插件看 `features.md`，插件清单的键看 `docs/architecture/plugins/v4-rust-plugins.md`「清单」。改 `src/fuyu/app/` 另读 [app/AGENTS.md](app/AGENTS.md)。
+
+## 三个文件夹，谁能引用谁
+
+| 文件夹 | 是什么 | 能引用 |
+|---|---|---|
+| `sdk/` | 契约和开发包，MIT | 只有 `sdk/` |
+| `plugins/<id>/` | 一个插件一个文件夹，平放 | 只有 `sdk/`；插件之间只走 `sdk/contracts/` 里的契约 |
+| `app/` | 主程序，另一个工作区 | `sdk/` 和 `app/` 里排在下面的；看不见插件 |
+
+- **不引用旧目录**（`src/desktop/`、`packages/`、根下的 `plugins/`），`include_str!`、`#[path]` 也算，只有 `docs/releases/` 能引。旧代码可以抄过来。旧版一行不动。
+- **抄进 `sdk/` 前先看是谁写的**：旧版 Rust 里有别人写的 AGPL 代码，不能变成 MIT。`packages/plugin-services`、`packages/plugin-view` 本来就是 MIT，可以抄。
+- 这些由 `node scripts/check/check-rust-crates.mjs` 拦（`pnpm check` 和 CI 都跑）。
+
+## 起名
+
+- 插件：文件夹名就是 id（`plugins/todos` 是 `@fuyu/todos`），包名同文件夹名。旧版官方插件的 id 照旧。
+- 其余包名照路径：`sdk/view` → `fuyu-view`，`sdk/system/net` → `fuyu-system-net`，`app/system/net` → `app-system-net`。例外是命令行 `sdk/cli` → `fuyu-command`，因为旧版已有 `fuyu-cli`。
+- 只给一个系统的代码放 `win.rs`、`mac.rs` 或同名文件夹，CI 靠它决定开不开 Mac 机器。
+
+## 编译和测试
+
+在仓库根上跑（cargo 的配置和工具链按当前目录找）：
+
+```bash
+pnpm heavy -- cargo test --manifest-path src/fuyu/Cargo.toml -p <包名>
+pnpm heavy -- cargo test --manifest-path src/fuyu/app/Cargo.toml -p <包名>
+pnpm heavy -- cargo run --manifest-path src/fuyu/Cargo.toml -p fuyu-command -- plugin build <插件的文件夹>
+```
+
+- 依次是测插件和 `sdk`、测主程序、编插件（`plugin build` 写好之前没有这一条）。clippy 带 `--all-targets -- -D warnings`。
+- 只编改到的包：编整个工作区占的核多一倍。`pnpm test:changed` 会照改动自己挑。
+- 构建目录是 `src/fuyu/target/agents` 和 `src/fuyu/app/target/agents`，`pnpm heavy` 按 `--manifest-path` 选，不手设。
+
+## 改契约
+
+- 顺序：先改 `sdk/`，再改提供它的，再改用它的。一个契约一个文件，改契约单独一个提交。
+- M5 之前可以改，谁改谁把用到的一起改掉；M5 起只加不改。
+- 第三方库的版本只写在工作区根的 `Cargo.toml`；插件要新的库先找总管。`sdk/` 用到的库在两份锁文件里版本要一样。
+- `sdk/` 的清单写坏，两个工作区一起停。提交带 `Cargo.toml` 时钩子会跑 `cargo metadata`。
+
+## 代码规矩
+
+- 注释只有一种：`sdk/` 公开接口写 `///`（第三方在编辑器和 docs.rs 上靠它）。别处照根规则不写。
+- 插件不写 `unsafe`。
+- 用户可见的字放插件的 `text/zh.toml`、`text/en.toml`，两份的键一样。
+- 大小：小插件的 `.wasm` 600 KB、大的 1 MB，量 `fuyu plugin build` 打出来的（插件代码整份进内存；数和来由见 `docs/architecture/rust-rewrite/layout.md`）；一个包过 2 万行要写理由；一个 `.rs` 文件照根规则 800 行。
+
+## 插件
+
+- 新建用 `fuyu plugin new`；它写好之前照 `plugins/system-indicators/` 手建。
+- **`CHECKLIST.md`**：建文件夹时从 `docs/architecture/rust-rewrite/` 那五份行为清单和 `checklists/` 下它自己的那份抄归它的条目，再列旧代码的全部修复提交，每条标「有测试」「新版没这回事」或「已加条目」。没标完不算做完。做完一条勾一条，转正后删。
+- 测试在 `tests/*.rs`，用假的主程序在普通电脑上跑；旧版写出来的真文件去掉隐私放 `plugins/<id>/tests/samples/`，旁边放期望结果。
+- 只能在 Mac 真机上看的，记进 `docs/architecture/rust-rewrite/mac-queue.md`，不停下来等。
+
+## 提交
+
+- 标题写 `feat(next/<插件或部分>): …`。内部版期间不写 `Release note:`。

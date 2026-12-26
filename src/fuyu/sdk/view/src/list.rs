@@ -1,0 +1,336 @@
+use serde::{Deserialize, Serialize};
+
+use crate::Node;
+use crate::base::{Action, Size, is_default};
+use crate::button::Button;
+use crate::menu::Menu;
+use crate::text::Span;
+
+/// 列表的一行：左边一块，中间最多三行，右边一排，鼠标移上去才出现的按钮，展开后的子块。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Row {
+    /// 在这个列表里固定不变的编号。主程序按它认行，点击时带回来。
+    pub id: String,
+    /// 勾选框、状态灯、图标或缩略图。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead: Option<Box<Node>>,
+    pub title: Vec<Span>,
+    /// 第二行：几个小标和时间。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub meta: Vec<Node>,
+    /// 第三行：任意一块。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra: Option<Box<Node>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trail: Vec<Node>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub buttons: Vec<Button>,
+    /// 点整行。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub on: Action,
+    /// 右键、Shift+F10 和行上的「更多」打开的菜单。
+    /// 点一项交回它的 `on`：`cx.row()` 是第一行，`cx.value::<Vec<String>>()` 是说的那几行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub menu: Option<Box<Menu>>,
+    /// 展开后放的东西；空着就不能展开。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<Node>,
+    /// 把这一行往别的程序里拖时带走的文件，完整路径；相对路径和磁盘上没有的不带。
+    /// 多选时拖一行选中的，各选中行的文件一起带走。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
+}
+
+pub fn row_item(id: impl Into<String>, title: impl Into<String>) -> Row {
+    Row { id: id.into(), title: vec![Span::new(title)], ..Row::default() }
+}
+
+impl Row {
+    pub fn lead(mut self, node: impl Into<Node>) -> Self {
+        self.lead = Some(Box::new(node.into()));
+        self
+    }
+
+    pub fn meta(mut self, node: impl Into<Node>) -> Self {
+        self.meta.push(node.into());
+        self
+    }
+
+    pub fn extra(mut self, node: impl Into<Node>) -> Self {
+        self.extra = Some(Box::new(node.into()));
+        self
+    }
+
+    pub fn trail(mut self, node: impl Into<Node>) -> Self {
+        self.trail.push(node.into());
+        self
+    }
+
+    pub fn button(mut self, button: Button) -> Self {
+        self.buttons.push(button);
+        self
+    }
+
+    pub fn on<T: Serialize>(mut self, act: T) -> Self {
+        self.on = Action::of(&act);
+        self
+    }
+
+    pub fn menu(mut self, menu: Menu) -> Self {
+        self.menu = Some(Box::new(menu));
+        self
+    }
+
+    pub fn files(mut self, files: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.files = files.into_iter().map(Into::into).collect();
+        self
+    }
+}
+
+/// 一组行。组头和折叠归主程序：它照 `count` 算出每组占哪几行。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Group {
+    pub id: String,
+    pub title: String,
+    pub count: u32,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub collapsed: bool,
+    /// 组头数字那个位置改放的字。不填放 `count`，空字符串什么都不放。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub badge: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Selection {
+    #[default]
+    None,
+    Single,
+    Multi,
+}
+
+/// 格子一排放几个。
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Columns {
+    /// 定死几列。
+    Count(u32),
+    /// 按宽度算，每列至少这么宽。
+    Least(f32),
+}
+
+impl Default for Columns {
+    fn default() -> Self {
+        Self::Least(140.0)
+    }
+}
+
+/// 格子的样子。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Look {
+    /// 图片格子：`lead` 放在上面撑满。
+    #[default]
+    Picture,
+    /// 图标、按键：居中的小卡片。
+    Tile,
+}
+
+/// 把列表画成一格一格。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Cells {
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub columns: Columns,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub look: Look,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub gap: Size,
+}
+
+/// 拖到了哪一组的哪里，[`List::crosses`] 带回来的值。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Moved {
+    pub group: String,
+    /// 现在排在它前面那一行的编号，排到组尾是 `None`。
+    pub before: Option<String>,
+}
+
+/// 列表。短的直接把行放进 `rows`；长的只报 `total`，主程序按范围要行。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct List {
+    /// 同一棵树里唯一。要行的时候用它指明是哪个列表。
+    pub id: String,
+    /// 这个列表装的是什么，读屏用。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// 不含组头的总行数。
+    pub total: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rows: Vec<Row>,
+    /// 分组时各组按顺序排，`count` 加起来等于 `total`。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<Group>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub selection: Selection,
+    /// 能不能在组里拖动排序。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub sorts: bool,
+    /// 按 1–9 直接按行：填 1 对应的是从头数第几行（从 0 起），前面有固定的行要跳过时填大于 0 的数。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub digits: Option<u32>,
+    /// 选中变了：带回来的值是选中的行编号数组。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub on_pick: Action,
+    /// 拖动放下：带回来的行是拖的那一行，值是现在排在它前面那一行的编号，排到组尾是 `null`。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub on_sort: Action,
+    /// 能不能就地改一行的名字（F2，或菜单里带 `renames` 的项）。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub renames: bool,
+    /// 改完名：带回来的行是那一行，值是新名字。插件改好状态再画出来。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub on_rename: Action,
+    /// 能不能按住空格看一行。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub peeks: bool,
+    /// 按住和松开空格：带回来的行是那一行，值是 `true`（开始看）或 `false`（看完了）。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub on_peek: Action,
+    /// 能不能拖到别的组。开着时 `on_sort` 带回来的值是 [`Moved`]。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub crosses: bool,
+    /// 能不能把别的程序里的文件拖进来。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub takes: bool,
+    /// 拖进了文件：值是完整路径的数组。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub on_files: Action,
+    /// 带 [`Row::files`] 的行拖到了别的程序里：值是这些行 id 的数组。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub on_dragged: Action,
+    /// 填了就画成一格一格。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cells: Option<Cells>,
+    /// `total` 是 0 时显示什么。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub empty: Option<Box<Node>>,
+    /// 同一棵树里一个 [`Input`](crate::Input) 的 `key`：光标留在那个框里，方向键、翻页键、回车归这个列表。
+    /// 框要用 [`SendWhen::Every`](crate::SendWhen)。画成宫格时不起作用。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keys_from: Option<String>,
+}
+
+/// 长列表：只报总数。
+pub fn list(id: impl Into<String>, total: u32) -> List {
+    List { id: id.into(), total, ..List::default() }
+}
+
+impl List {
+    pub fn name(mut self, name: impl Into<String>) -> Self {
+        self.name = name.into();
+        self
+    }
+
+    /// 短列表：行直接带上，总数照行数算。
+    pub fn of(id: impl Into<String>, rows: impl IntoIterator<Item = Row>) -> Self {
+        let rows: Vec<Row> = rows.into_iter().collect();
+        Self { id: id.into(), total: u32::try_from(rows.len()).unwrap_or(u32::MAX), rows, ..Self::default() }
+    }
+
+    pub fn group(mut self, id: impl Into<String>, title: impl Into<String>, count: u32) -> Self {
+        self.groups.push(Group { id: id.into(), title: title.into(), count, collapsed: false, badge: None });
+        self
+    }
+
+    /// 换掉一组组头上的数字，要写在那一组的 [`List::group`] 后面。
+    pub fn group_badge(mut self, id: &str, text: impl Into<String>) -> Self {
+        if let Some(group) = self.groups.iter_mut().find(|group| group.id == id) {
+            group.badge = Some(text.into());
+        }
+        self
+    }
+
+    pub fn selection<T: Serialize>(mut self, selection: Selection, on_pick: T) -> Self {
+        self.selection = selection;
+        self.on_pick = Action::of(&on_pick);
+        self
+    }
+
+    pub fn sorts<T: Serialize>(mut self, on_sort: T) -> Self {
+        self.sorts = true;
+        self.on_sort = Action::of(&on_sort);
+        self
+    }
+
+    /// 能拖动排序，也能拖到别的组。放下时 `cx.value()` 是 [`Moved`]。
+    pub fn crosses<T: Serialize>(mut self, on_sort: T) -> Self {
+        self.crosses = true;
+        self.sorts(on_sort)
+    }
+
+    /// 能把文件拖进来，`cx.value::<Vec<String>>()` 是用户拖进来的完整路径。
+    pub fn takes<T: Serialize>(mut self, on_files: T) -> Self {
+        self.takes = true;
+        self.on_files = Action::of(&on_files);
+        self
+    }
+
+    /// 带 [`Row::files`] 的行拖到别的程序里放下以后叫一次，`cx.value::<Vec<String>>()` 是这些行的 id。
+    /// 按 Esc 取消、放回浮屿自己的窗口、或者系统说不准放没放成，都不叫。
+    pub fn on_dragged<T: Serialize>(mut self, act: T) -> Self {
+        self.on_dragged = Action::of(&act);
+        self
+    }
+
+    /// 画成一格一格。行还是 [`Row`]，不能就地改名，也不能展开。
+    pub fn grid(mut self, columns: Columns) -> Self {
+        self.cells.get_or_insert_default().columns = columns;
+        self
+    }
+
+    /// 格子的样子，写了就画成一格一格。
+    pub fn look(mut self, look: Look) -> Self {
+        self.cells.get_or_insert_default().look = look;
+        self
+    }
+
+    /// 格子之间的间距。
+    pub fn gap(mut self, gap: Size) -> Self {
+        self.cells.get_or_insert_default().gap = gap;
+        self
+    }
+
+    pub fn renames<T: Serialize>(mut self, on_rename: T) -> Self {
+        self.renames = true;
+        self.on_rename = Action::of(&on_rename);
+        self
+    }
+
+    pub fn peeks<T: Serialize>(mut self, on_peek: T) -> Self {
+        self.peeks = true;
+        self.on_peek = Action::of(&on_peek);
+        self
+    }
+
+    pub fn digits(mut self, first: u32) -> Self {
+        self.digits = Some(first);
+        self
+    }
+
+    pub fn empty(mut self, node: impl Into<Node>) -> Self {
+        self.empty = Some(Box::new(node.into()));
+        self
+    }
+
+    pub fn keys_from(mut self, key: impl Into<String>) -> Self {
+        self.keys_from = Some(key.into());
+        self
+    }
+}
+
+/// 按范围要行的回答：从第 `from` 行起的几行。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Rows {
+    pub from: u32,
+    pub rows: Vec<Row>,
+}

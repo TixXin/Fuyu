@@ -1,0 +1,18 @@
+[package]
+name = "fuyu-system-image"
+description = "Fuyu system contracts: Images and text recognition"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+repository.workspace = true
+
+[dependencies]
+fuyu-api.workspace = true
+fuyu-system-base.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

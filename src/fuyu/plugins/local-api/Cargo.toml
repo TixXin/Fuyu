@@ -1,0 +1,77 @@
+[package]
+name = "local-api"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-agents.workspace = true
+fuyu-contracts-clipboard.workspace = true
+fuyu-contracts-island.workspace = true
+fuyu-contracts-planner.workspace = true
+fuyu-contracts-plugins.workspace = true
+fuyu-libs-edits.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-input.workspace = true
+fuyu-system-integration.workspace = true
+fuyu-system-legacy.workspace = true
+fuyu-system-net.workspace = true
+fuyu-system-relay.workspace = true
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/local-api"
+off_at_first = true
+title = { zh = "本机接口", en = "Local API" }
+summary = { zh = "让本机脚本和 AI 工具经 HTTP 与 MCP 读写待办和笔记、发提醒与实时活动", en = "Lets local scripts and AI tools read or update to-dos and notes, post notices and live activities over HTTP and MCP" }
+icon = "assets/icon.svg"
+categories = ["developer", "ai"]
+keywords = ["local-api", "http", "mcp", "api", "cli", "script", "本机接口", "本地接口", "脚本"]
+uses = [
+  "http-server/v1",
+  "fs/v1",
+  "timer/v1",
+  "clipboard/v1",
+  "shell-integration/v1",
+  "relay/v1",
+  "legacy/v1",
+  "island/v1",
+  "commands/v1",
+  "todos/v1",
+  "notes/v1",
+  "clipboard-history/v1",
+  "agents.harness/v1",
+]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "本机接口", en = "Local API" }, height = 440 },
+  { kind = "settings.page/v2", id = "manage", title = { zh = "连接、MCP 与来源管理", en = "Connection, MCP & sources" } },
+  { kind = "island.collapsed/v2", id = "activity", title = { zh = "实时活动", en = "Live activity" } },
+  { kind = "island.banner/v2", id = "notice", title = { zh = "本机接口消息", en = "Local API notice" } },
+  { kind = "island.banner/v2", id = "activity", title = { zh = "实时活动提示", en = "Live activity alert" } },
+  { kind = "island.banner/v2", id = "ask", title = { zh = "提问与剪贴板确认", en = "Questions & clipboard prompts" } },
+]
+commands = [
+  { id = "open", title = { zh = "打开本机接口", en = "Open Local API" }, opens_island = true, view = "main" },
+]
+settings = [
+  { key = "allowWrite", kind = "toggle", title = { zh = "允许修改待办、笔记和 Agent 状态", en = "Allow changes to to-dos, notes and agent status" }, help = { zh = "关闭时只能读取，写请求回 403。", en = "When off, it can only read; writes answer 403." }, default = false, sync = "local" },
+  { key = "allowNotify", kind = "toggle", title = { zh = "允许弹消息", en = "Allow messages" }, help = { zh = "打开后脚本和其他程序能在岛上弹一条消息。关闭时回 403。", en = "Lets scripts and other programs pop a message on the island. When off, it answers 403." }, default = false, sync = "local" },
+  { key = "allowActivities", kind = "toggle", title = { zh = "允许实时活动", en = "Allow live activities" }, help = { zh = "打开后脚本和其他程序能把正在进行的事放到岛上，带进度和按钮。关闭时回 403，岛上已有的活动一并清掉。", en = "Lets scripts and other programs show ongoing work on the island with progress and buttons. When off, it answers 403 and clears active items." }, default = false, sync = "local" },
+  { key = "allowClipboardRead", kind = "toggle", title = { zh = "允许读取剪贴板历史", en = "Allow reading clipboard history" }, help = { zh = "关闭时 /v1/clipboard 回 403；修改剪贴板每次仍会在岛上询问你。", en = "When off, /v1/clipboard answers 403; changing the clipboard still asks you on the island every time." }, default = false, sync = "local" },
+]

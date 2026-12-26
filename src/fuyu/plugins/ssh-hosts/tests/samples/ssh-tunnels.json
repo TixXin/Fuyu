@@ -1,0 +1,14 @@
+{
+  "hosts": [
+    {
+      "host": "zcm6",
+      "enabled": true,
+      "remotePort": 10089
+    },
+    {
+      "host": "gpu-box",
+      "enabled": false,
+      "remotePort": 20089
+    }
+  ]
+}

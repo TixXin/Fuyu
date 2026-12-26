@@ -1,0 +1,24 @@
+[package]
+name = "fuyu-libs-agents"
+description = "The part the plugins for AI coding agents share: sessions, cards, banners and the page"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+repository.workspace = true
+publish = false
+
+[dependencies]
+fuyu-contracts-agents.workspace = true
+fuyu-libs-edits.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-desktop.workspace = true
+fuyu-system-legacy.workspace = true
+fuyu-system-relay.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true

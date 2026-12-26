@@ -1,0 +1,102 @@
+[page]
+title = "系统监控"
+reading = "正在读取系统状态…"
+readingHint = "首次采样到达后立即显示处理器、内存、网速与程序占用。"
+unavailable = "暂时无法读取系统状态"
+unavailableHint = "这一版还读不到这台电脑的系统状态。"
+failed = "读取系统状态失败"
+unreadable = "读不到"
+refresh = "刷新"
+settings = "监控设置"
+
+[cpu]
+title = "处理器"
+fallback = "CPU"
+oneCore = "1 核"
+cores = "{count} 核"
+temperature = "CPU 温度"
+recent = "最近 5 分钟：平均 {average}，最高 {peak}"
+
+[gpu]
+title = "显卡"
+fallback = "GPU"
+vram = "显存"
+vramUsed = "已用"
+shared = "共享"
+power = "显卡功耗"
+temperature = "GPU 温度"
+engine3d = "3D"
+engineCopy = "复制"
+engineDecode = "解码"
+engineEncode = "编码"
+
+[memory]
+title = "内存"
+line = "{used} / {total} GB"
+
+[network]
+title = "网络"
+download = "下载"
+upload = "上传"
+
+[battery]
+title = "电池"
+charging = "充电中"
+pluggedIn = "已接通电源"
+onBattery = "使用电池"
+
+[disk]
+title = "系统盘"
+hoverMount = "系统盘 ({mount}) 可用 {free} / 共 {total}"
+hoverRoot = "系统盘 可用 {free} / 共 {total}"
+
+[uptime]
+title = "已运行"
+days = "{days}天 {hours}小时 {minutes}分"
+hours = "{hours}小时 {minutes}分"
+minutes = "{minutes}分钟"
+
+[programs]
+byCpu = "最占 CPU 的程序"
+byMemory = "最占内存的程序"
+sortLabel = "程序排序"
+sortCpu = "CPU"
+sortMemory = "内存"
+oneProcess = "1 个进程"
+processCount = "{count} 个进程"
+empty = "暂无运行中的程序"
+openWindows = "打开任务管理器"
+openMac = "打开活动监视器"
+openFailedWindows = "没能打开任务管理器：{why}"
+openFailedMac = "没能打开活动监视器：{why}"
+selfName = "浮屿"
+
+[bar]
+name = "系统监控实时指标"
+cpu = "CPU"
+memory = "内存"
+gpu = "GPU"
+vram = "显存"
+disk = "磁盘"
+battery = "电量"
+
+[chart]
+cpu = "CPU 最近 5 分钟占用率"
+cores = "各核心占用率"
+gpu = "GPU 最近 5 分钟占用率"
+network = "最近 5 分钟上下行网速"
+widgetNetwork = "最近网速走势"
+
+[widget]
+systemStatus = "系统状态"
+network = "实时网速"
+placeholder = "–"
+memoryTopTitle = "占用内存最多的应用"
+openMemoryTop = "查看占用内存最多的应用"
+back = "返回"
+emptyApps = "暂无可显示的应用"
+
+[notice]
+oldTooLarge = "旧版配置文件超过 4 MB，已跳过导入。"
+oldDamaged = "旧版配置文件已损坏，未能导入旧设置。"
+dismiss = "关闭提示"

@@ -5,5 +5,7 @@ scripts/githooks/* text eol=lf
 # blocks land.
 src/desktop/tauri/Cargo.toml text eol=lf
 
+src/fuyu/**/tests/samples/** -text
+
 tests/regression/snapshots/** linguist-generated
 docs/** linguist-documentation

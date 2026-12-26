@@ -1,0 +1,6 @@
+[
+  {"id":"1784000000000-aaaaaaaaaaaa","kind":"text","hash":"aaaa","createdAt":1784000000000,"copiedAt":1784000000000,"favorite":true,"note":"家里的地址","preview":"old favorite","text":"old favorite","tags":["home"],"ocrText":"kept as written","updatedAt":{"wallMs":1,"counter":0,"device":"d"},"deviceId":"d"},
+  {"id":"1783000000000-bbbbbbbbbbbb","kind":"text","hash":"bbbb","createdAt":1783000000000,"copiedAt":1783000000000,"preview":"old private","text":"old private words","private":true},
+  {"id":"1782000000000-cccccccccccc","kind":"text","hash":"cccc","createdAt":1782000000000,"copiedAt":1782000000000,"preview":"old rich","text":"old rich","html":"<b>old rich</b>"},
+  {"id":"1781000000000-dddddddddddd","kind":"files","hash":"dddd","createdAt":1781000000000,"copiedAt":1781000000000,"preview":"report.pdf","files":["C:/work/report.pdf"]}
+]

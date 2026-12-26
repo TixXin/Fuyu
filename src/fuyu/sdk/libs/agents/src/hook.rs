@@ -1,0 +1,230 @@
+use serde::{Deserialize, Deserializer};
+use serde_json::{Map, Value};
+
+const LONG_SPACES: &str = "        ";
+const INJECTED: [&str; 4] = ["task-notification", "system-reminder", "side-sessions-event", "ci-monitor-event"];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReplyMarker {
+    YourTurn,
+    Background,
+    Done,
+}
+
+pub fn reply_marker(text: &str) -> Option<ReplyMarker> {
+    let trimmed = text.trim_end();
+    let last = match trimmed.rfind('\n') {
+        Some(index) => &trimmed[index + 1..],
+        None => trimmed,
+    };
+    match last.trim().trim_end_matches('\u{FE0E}').trim_end_matches('\u{FE0F}') {
+        "↩" => Some(ReplyMarker::YourTurn),
+        "⋯" => Some(ReplyMarker::Background),
+        "✓" => Some(ReplyMarker::Done),
+        _ => None,
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Body {
+    pub session_id: String,
+    pub hook_event_name: String,
+    pub cwd: String,
+    #[serde(deserialize_with = "or_empty")]
+    pub transcript_path: String,
+    pub prompt: String,
+    pub tool_name: String,
+    pub tool_input: Value,
+    pub message: String,
+    pub source: String,
+    pub agent_id: Option<String>,
+    pub agent_type: String,
+    pub permission_suggestions: Value,
+    pub background_tasks: Option<Vec<Value>>,
+    pub session_crons: Vec<Value>,
+    #[serde(deserialize_with = "or_empty")]
+    pub last_assistant_message: String,
+    /// The name the agent gives the conversation; a [`Harness::body`](crate::Harness::body) fills it.
+    pub given_title: String,
+}
+
+fn or_empty<'de, D: Deserializer<'de>>(told: D) -> Result<String, D::Error> {
+    Ok(Option::<String>::deserialize(told)?.unwrap_or_default())
+}
+
+impl Body {
+    pub fn read(text: &str) -> Option<Body> {
+        serde_json::from_str(text).ok()
+    }
+
+    /// The same from an object that was already read, such as [`renamed`] gives.
+    pub fn of(object: Map<String, Value>) -> Option<Body> {
+        Self::read(&Value::Object(object).to_string())
+    }
+
+    pub fn reply_marker(&self) -> Option<ReplyMarker> {
+        reply_marker(&self.last_assistant_message)
+    }
+
+    pub fn your_turn(&self) -> bool {
+        self.reply_marker() == Some(ReplyMarker::YourTurn)
+    }
+
+    pub fn waits_for_itself(&self) -> bool {
+        match self.reply_marker() {
+            Some(ReplyMarker::Done | ReplyMarker::YourTurn) => false,
+            marker => {
+                let marked = marker == Some(ReplyMarker::Background);
+                match &self.background_tasks {
+                    Some(tasks) => tasks.iter().any(|task| task["status"] == "running") || (marked && !self.session_crons.is_empty()),
+                    None => marked,
+                }
+            }
+        }
+    }
+}
+
+/// The object of a hook call with another agent's field names given the names of [`Body`]; a
+/// name that is already there stays.
+pub fn renamed(text: &str, names: &[(&str, &str)]) -> Option<Map<String, Value>> {
+    let Value::Object(mut object) = serde_json::from_str(text).ok()? else { return None };
+    for (theirs, ours) in names {
+        if !object.contains_key(*ours)
+            && let Some(value) = object.get(*theirs).cloned()
+        {
+            object.insert((*ours).to_owned(), value);
+        }
+    }
+    Some(object)
+}
+
+pub fn typed(prompt: &str) -> String {
+    INJECTED.iter().fold(prompt.to_owned(), |text, tag| without(&text, tag))
+}
+
+fn without(text: &str, tag: &str) -> String {
+    let (open, close) = (format!("<{tag}"), format!("</{tag}>"));
+    let mut kept = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(&open) {
+        let after = &rest[start + open.len()..];
+        if !after.starts_with(['>', ' ', '\n']) {
+            kept.push_str(&rest[..start + open.len()]);
+            rest = after;
+            continue;
+        }
+        kept.push_str(&rest[..start]);
+        rest = after.find(&close).map_or("", |end| &after[end + close.len()..]);
+    }
+    kept.push_str(rest);
+    kept
+}
+
+pub fn one_line(text: &str) -> String {
+    let mut joined = String::new();
+    for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        if joined.ends_with('\\') {
+            joined.pop();
+            joined.truncate(joined.trim_end().len());
+            joined.push(' ');
+        } else if joined.ends_with(['&', '|', ';', '{', '(']) {
+            joined.push(' ');
+        } else if !joined.is_empty() {
+            joined.push_str("; ");
+        }
+        joined.push_str(line);
+    }
+    joined
+}
+
+fn unseen(ch: char) -> bool {
+    (ch.is_control() && ch != '\n' && ch != '\t')
+        || matches!(
+            u32::from(ch),
+            0x00AD
+                | 0x034F
+                | 0x061C
+                | 0x115F..=0x1160
+                | 0x17B4..=0x17B5
+                | 0x180B..=0x180F
+                | 0x200B..=0x200F
+                | 0x2028..=0x202E
+                | 0x2060..=0x206F
+                | 0x2800
+                | 0x3164
+                | 0xFE00..=0xFE0E
+                | 0xFEFF
+                | 0xFFA0
+                | 0xFFF9..=0xFFFB
+                | 0xE0000..=0xE007F
+                | 0xE0100..=0xE01EF
+        )
+}
+
+pub fn readable(text: &str) -> bool {
+    !text.trim().is_empty() && !text.contains(LONG_SPACES) && !text.chars().any(|ch| ch == '\n' || ch == '\t' || unseen(ch))
+}
+
+pub fn shown(text: &str) -> String {
+    text.chars().map(|ch| if unseen(ch) { format!("\\u{{{:x}}}", u32::from(ch)) } else { ch.to_string() }).collect()
+}
+
+pub fn cut(text: &str, limit: usize) -> (String, bool) {
+    match text.char_indices().nth(limit) {
+        Some((end, _)) => (format!("{}…", &text[..end]), true),
+        None => (text.to_owned(), false),
+    }
+}
+
+pub fn first_line(text: &str, limit: usize) -> String {
+    let line = text.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or_default();
+    cut(&shown(line), limit).0
+}
+
+pub fn folder_name(path: &str) -> &str {
+    path.rsplit(['/', '\\']).find(|part| !part.is_empty()).unwrap_or(path)
+}
+
+/// The input of an edit names the texts in Claude Code's words; with other names all of it is shown.
+pub fn replaces(input: &Value) -> bool {
+    input["old_string"].is_string() && input["new_string"].is_string()
+}
+
+pub fn tool_text(tool: &str, input: &Value) -> String {
+    let field = |key: &str| input[key].as_str().filter(|text| !text.is_empty());
+    let main = match tool {
+        "Bash" | "PowerShell" => field("command").map(str::to_owned),
+        "ExitPlanMode" => field("plan").map(str::to_owned),
+        "Edit" => field("file_path").filter(|_| replaces(input)).map(|path| {
+            let (before, after) = (field("old_string").unwrap_or_default(), field("new_string").unwrap_or_default());
+            format!("{path}\n- {before}\n+ {after}")
+        }),
+        "Write" => {
+            let written = field("file_path").filter(|_| input["content"].is_string());
+            written.map(|path| format!("{path}\n{}", field("content").unwrap_or_default()))
+        }
+        _ => ["command", "file_path", "path", "url", "query", "pattern"].iter().find_map(|key| field(key)).map(str::to_owned),
+    };
+    let text = main.unwrap_or_else(|| if input.is_null() { String::new() } else { input.to_string() });
+    shown(&text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_only_a_standalone_trailing_reply_marker() {
+        assert_eq!(reply_marker("Which one?\n\n↩"), Some(ReplyMarker::YourTurn));
+        assert_eq!(reply_marker("Which one?\n  ↩\u{FE0F} \n"), Some(ReplyMarker::YourTurn));
+        assert_eq!(reply_marker("Started the build.\r\n⋯\r\n"), Some(ReplyMarker::Background));
+        assert_eq!(reply_marker("Done.\n  ✓\u{FE0E} "), Some(ReplyMarker::Done));
+        assert_eq!(reply_marker("✓"), Some(ReplyMarker::Done));
+        assert_eq!(reply_marker("Tests ✓"), None);
+        assert_eq!(reply_marker("Tests ↩"), None);
+        assert_eq!(reply_marker("↩\nmore text"), None);
+        assert_eq!(reply_marker("`↩`"), None);
+        assert_eq!(reply_marker(""), None);
+    }
+}

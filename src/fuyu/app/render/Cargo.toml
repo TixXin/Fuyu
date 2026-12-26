@@ -1,0 +1,17 @@
+[package]
+name = "app-render"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+app-kit.workspace = true
+fuyu-api.workspace = true
+fuyu-view.workspace = true
+gpui.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }

@@ -1,0 +1,73 @@
+[page]
+list = "暂存的文件"
+search = "搜索文件中转"
+searchHint = "搜索文件名或路径"
+filters = "筛选"
+all = "全部"
+pinned = "置顶"
+asList = "改成列表"
+asGrid = "改成网格"
+picked = "已选 {n} 个"
+removed = "拿掉了 {n} 个，文件还在原处"
+working = "正在处理"
+packing = "正在打包 {n}/{of}"
+
+[bar]
+name = "文件中转里有 {n} 个"
+
+[row]
+missing = "已失效"
+unreachable = "连不上"
+folder = "文件夹"
+pinned = "已置顶"
+
+[empty]
+title = "把文件拖到这里暂存"
+hint = "要用时再拖出去、复制或打开。文件还在原处，不会挪动"
+search = "没有匹配的文件"
+pinned = "还没有置顶的文件"
+pinnedHint = "点文件右边的「⋯」，选「置顶」"
+
+[action]
+open = "打开"
+folder = "打开所在文件夹"
+copy = "复制文件"
+copyPath = "复制路径"
+convertTo = "转成 {format}"
+pack = "打包成 ZIP"
+pin = "置顶"
+unpin = "取消置顶"
+rename = "改显示的名字"
+remove = "拿掉（不删文件）"
+stop = "停下"
+clear = "清空"
+confirmClear = "确认清空（不删文件）"
+clearMissing = "清掉 {n} 个已失效的"
+
+[notice]
+copied = "已复制"
+already = "已在列表中，移到了最前面"
+notThere = "有 {n} 个找不到，没放进来"
+full = "放满了，去掉了最早的 {n} 个"
+leftOut = "没处理成：{names}"
+leftOutMore = "没处理成：{names} 等 {n} 个"
+between = "、"
+missing = "文件已被移走或删除"
+unreachable = "文件所在的磁盘或网络位置暂时连不上"
+tooBig = "图片超过 50 MB，转不了"
+limits = "打不了包：最多 2000 个文件、512 MB、32 层文件夹"
+program = "程序不能从这里打开。请打开所在文件夹，再点它"
+stopped = "已停下"
+failed = "没做成，请再试一次"
+
+[widget]
+one = "1 个文件"
+count = "{n} 个文件"
+more = "还有 {n} 个"
+empty = "把文件拖到这里"
+
+[shot]
+action = "放进文件中转"
+done = "已放进文件中转"
+missing = "找不到这张截图"
+failed = "没放进文件中转，请再试一次"

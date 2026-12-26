@@ -1,0 +1,13 @@
+{
+  "app": "fly-island",
+  "version": 1,
+  "exportedAt": "2026-11-15T08:30:00.000Z",
+  "keys": {
+    "focusd-island-locale": "zh-CN",
+    "focusd-island-settings": "{\"appearanceMode\":\"dark\",\"todoEnabled\":true,\"screenshotEnabled\":false,\"mailEnabled\":false}",
+    "fuyu-locale": "en",
+    "fuyu-qq-notifications-enabled": "false",
+    "fuyu-voice-input": "{\"enabled\":true,\"shortcut\":\"Ctrl+Shift+Space\"}",
+    "fuyu-unknown-key": "ignored"
+  }
+}

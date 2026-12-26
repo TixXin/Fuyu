@@ -1,0 +1,80 @@
+[package]
+name = "off-work-countdown"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-island.workspace = true
+fuyu-contracts-planner.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-legacy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/off-work-countdown"
+off_at_first = true
+title = { zh = "下班倒计时", en = "Off-Work Countdown" }
+summary = { zh = "倒数午休、下班、周末节假日与发薪日，支持夜班、大小周、调休和今日已赚", en = "Counts down to lunch, clock-out, holidays and payday with overnight shifts, alternate weekends and daily earnings" }
+icon = "assets/icon.svg"
+categories = ["productivity"]
+keywords = ["off-work", "countdown", "workday", "lunch", "payday", "holiday", "earnings", "下班倒计时", "下班", "午休", "发薪日", "大小周", "调休", "今日已赚"]
+uses = ["fs/v1", "holidays/v1", "island/v1", "legacy/v1", "timer/v1"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "下班倒计时", en = "Off-Work Countdown" }, height = 340 },
+  { kind = "island.collapsed/v2", id = "bar", title = { zh = "下班倒计时", en = "Off-Work Countdown" } },
+  { kind = "island.banner/v2", id = "off-work", title = { zh = "下班提醒", en = "Clock-out reminder" } },
+]
+commands = [
+  { id = "open", title = { zh = "打开下班倒计时", en = "Open off-work countdown" }, opens_island = true, view = "main" },
+  { id = "refresh-holidays", title = { zh = "刷新节假日数据", en = "Refresh holiday data" } },
+]
+settings = [
+  { key = "workStart", kind = "time", title = { zh = "上班时间", en = "Start time" }, default = "09:00", help = { zh = "下班时间早于上班时间时按跨零点夜班算", en = "When end time is earlier than start time, it is treated as an overnight shift" } },
+  { key = "workEnd", kind = "time", title = { zh = "下班时间", en = "End time" }, default = "18:00" },
+  { key = "lunchEnabled", kind = "toggle", title = { zh = "启用午休时段", en = "Include lunch break" }, default = true },
+  { key = "lunchStart", show_if = { key = "lunchEnabled" }, kind = "time", title = { zh = "午休开始", en = "Lunch starts" }, default = "12:00" },
+  { key = "lunchEnd", show_if = { key = "lunchEnabled" }, kind = "time", title = { zh = "午休结束", en = "Lunch ends" }, default = "13:30" },
+  { key = "showLunchCountdown", show_if = { key = "lunchEnabled" }, kind = "toggle", title = { zh = "上午优先倒数至午休", en = "Count down to lunch in the morning" }, default = true },
+  { key = "restMode", kind = "choice", title = { zh = "排班方式", en = "Schedule" }, default = "double", options = [
+    { value = "double", zh = "双休", en = "Sat & Sun off" },
+    { value = "single", zh = "单休（周日休）", en = "Sun off" },
+    { value = "alternate", zh = "大小周", en = "Alternate Sat" },
+  ] },
+  { key = "bigWeekAnchor", show_if = { key = "restMode", is = "alternate" }, kind = "date", title = { zh = "大周锚点日期", en = "2-day weekend anchor" }, default = "2026-01-05", help = { zh = "任选一个大周（周六休息）里的日期，按双周规律自动推算大小周", en = "Pick any date in a week where Saturday is off; alternate weeks follow automatically" } },
+  { key = "useHolidays", kind = "toggle", title = { zh = "结合中国大陆法定节假日与调休补班", en = "Apply mainland China public holidays & makeup workdays" }, default = true, help = { zh = "节假日来自日历插件；日历插件没开时，只按你的排班算", en = "Holidays come from the Calendar plugin. While it is off, only your schedule counts" } },
+  { key = "paydayEnabled", kind = "toggle", title = { zh = "显示发薪日倒计时", en = "Show payday countdown" }, default = true },
+  { key = "paydayDay", show_if = { key = "paydayEnabled" }, kind = "number", title = { zh = "每月发薪日", en = "Payday of month" }, min = 1, max = 31, default = 15 },
+  { key = "paydayAdjust", show_if = { key = "paydayEnabled" }, kind = "choice", title = { zh = "发薪日遇休息日", en = "If payday is a rest day" }, default = "before", options = [
+    { value = "before", zh = "提前至工作日", en = "Previous workday" },
+    { value = "after", zh = "延后至工作日", en = "Next workday" },
+    { value = "none", zh = "不调整", en = "Keep date" },
+  ] },
+  { key = "showEarnings", kind = "toggle", title = { zh = "展开页显示「今日已赚」", en = "Show estimated earnings today" }, default = false },
+  { key = "monthlySalary", show_if = { key = "showEarnings" }, kind = "number", title = { zh = "月薪（仅本机估算）", en = "Monthly salary (local estimate)" }, min = 0, max = 10000000, default = 10000 },
+  { key = "currencySymbol", show_if = { key = "showEarnings" }, kind = "choice", title = { zh = "货币符号", en = "Currency" }, default = "¥", options = [
+    { value = "¥", zh = "¥", en = "¥" },
+    { value = "$", zh = "$", en = "$" },
+    { value = "€", zh = "€", en = "€" },
+    { value = "£", zh = "£", en = "£" },
+  ] },
+  { key = "showInBar", kind = "toggle", title = { zh = "在收起条显示", en = "Show on collapsed bar" }, default = true, help = { zh = "仅控制折叠态读数，岛上展开页始终可见", en = "Only controls the collapsed chip; the expanded page stays available" } },
+  { key = "barStyle", show_if = { key = "showInBar" }, kind = "choice", title = { zh = "收起条样式", en = "Bar style" }, default = "compact", options = [
+    { value = "compact", zh = "仅时间", en = "Time only" },
+    { value = "icon", zh = "图标 + 时间", en = "Icon + time" },
+    { value = "label", zh = "状态 + 时间", en = "Label + time" },
+  ] },
+  { key = "showSeconds", show_if = { key = "showInBar" }, kind = "toggle", title = { zh = "显示秒数", en = "Show seconds" }, default = false },
+  { key = "offWorkBubble", kind = "toggle", title = { zh = "到点在岛上弹下班提醒", en = "Show a banner on the island at clock-out" }, default = false },
+]

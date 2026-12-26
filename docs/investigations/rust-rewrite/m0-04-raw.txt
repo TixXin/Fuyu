@@ -1,0 +1,1036 @@
+2026-12-24 04:23–04:58Z 跑的最后一版。
+
+== 审批，不碰屏幕的 10 种
+过  点了允许，钩子收到：钩子 0.5 秒后退出，说了「{"decision":"allow"}」
+过  令牌不对的请求不收：卡片「」
+过  钩子先走了，卡马上收，再点说没送出去：之前「a:true」之后「」，「a 已经不等了」，再点「a 已经不等了，没送出去」
+过  答复发出去了，钩子没读就死了，说没送到：点的时候「sent」，随后「a 的答复没送到」
+过  存盘的文件是空的，不当成没有审批，钩子连回来还能答：「上次等着的审批没读出来，等它们自己连回来」，卡片「a:true」，钩子 3.1 秒后退出，说了「{"decision":"allow"}」
+过  岛死了，别的程序占住原来的端口回允许，不算数：问到它 1 次，钩子 1.8 秒后退出，说了「」
+过  一直没人点，120 秒交回去：钩子 120.1 秒后退出，说了「」
+过  等到 60 秒岛崩了又回来，还是第 120 秒交回去：回来后卡片「a:true」，钩子 120.3 秒后退出，说了「」
+过  岛卡死，收了问题不吭声，140 秒交回去：钩子 140.2 秒后退出，说了「」
+过  岛每次收下 1.5 秒就断，反复不停，140 秒交回去：问了 82 次，钩子 140.1 秒后退出，说了「」
+10/10 过
+
+== 各种崩法，每种 10 次。最前面的毫秒数是从动手到屏幕上出现新岛的颜色
+没人碰键鼠 131.843 秒
+== 直接结束进程
+[kill-1] 272 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[kill-2] 219 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[kill-3] 221 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[kill-4] 254 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[kill-5] 253 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[kill-6] 221 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[kill-7] 236 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[kill-8] 219 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[kill-9] 254 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[kill-10] 220 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+== 界面线程崩了
+[panic-1] 253 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[panic-2] 220 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[panic-3] 272 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[panic-4] 268 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[panic-5] 242 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[panic-6] 283 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[panic-7] 221 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[panic-8] 271 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[panic-9] 238 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[panic-10] 251 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+== 显卡一直找不到
+[lost-1] 1516 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[lost-2] 1527 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[lost-3] 1516 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[lost-4] 1544 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[lost-5] 1518 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[lost-6] 1550 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[lost-7] 1527 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[lost-8] 1517 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[lost-9] 1550 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[lost-10] 1559 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+== 写坏内存
+[fault-1] 299 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[fault-2] 249 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[fault-3] 251 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[fault-4] 250 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[fault-5] 228 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[fault-6] 239 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[fault-7] 250 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[fault-8] 279 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[fault-9] 251 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[fault-10] 222 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+== 爆栈
+[overflow-1] 249 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[overflow-2] 280 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[overflow-3] 256 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[overflow-4] 226 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[overflow-5] 254 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[overflow-6] 216 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[overflow-7] 232 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[overflow-8] 253 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[overflow-9] 226 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[overflow-10] 249 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+== abort
+[abort-1] 339 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[abort-2] 302 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[abort-3] 298 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[abort-4] 343 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[abort-5] 300 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[abort-6] 299 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[abort-7] 331 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[abort-8] 318 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[abort-9] 324 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+[abort-10] 536 毫秒看到画面，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 sent,sent；换色 2 次，屏幕跟上 2 次（3e63dd/3e63dd ffb224/ffb224）
+    钩子收到 a1 {"decision":"allow"} a2 {"decision":"deny"}
+
+== 连着崩、正常退出、钩子没了、看门进程没了
+没人碰键鼠 76.515 秒
+== 10 分钟里连着崩
+第 1 次 mode=revived
+第 2 次 mode=revived
+第 3 次 mode=safe
+第 4 次 问了用户，点「是」以后 mode=safe
+第 5 次 问了用户，点「否」以后 5 秒内又开了：False
+== 正常退出，收尾拖 3 秒
+旧的还在：False，又开了：False，看门进程开过 1 个
+== 正常退出时还有审批等着
+钩子 3 秒内退出：True，说了「」
+== 岛崩的时候钩子也没了，卡片自己收走
+刚回来 b1:false
+13 秒后 []
+== 看门进程没了，马上重开；岛再崩照样回来
+mode=revived
+== 看门进程一起来就崩
+开过 6 次，隔了 315、614、1214、2415、4815 毫秒，岛上说「看门的进程起不来，这次崩了不会自己打开」
+
+下面是 12-23 跑的。
+
+== 丢显卡、软件渲染
+== 平常
+pid=165952 hwnd=30739488 mode=fresh at=746.4,0 scale=1.25 front=false renders=1 up_ms=277 gpu=Some(("NVIDIA GeForce RTX 5070", false))
+换色 3 次，屏幕跟上 3 次（30a46c/30a46c 3e63dd/3e63dd ffb224/ffb224）
+== 假装显卡没了，马上找得到
+换色 3 次，屏幕跟上 3 次（e5484d/e5484d 30a46c/30a46c 3e63dd/3e63dd）
+== 找 4 次都没有，第 5 次才有
+换色 3 次，屏幕跟上 3 次（ffb224/ffb224 e5484d/e5484d 30a46c/30a46c）
+== 丢了以后只剩软件渲染
+pid=165952 hwnd=30739488 mode=fresh at=746.4,0 scale=1.25 front=false renders=17 up_ms=277 gpu=Some(("Microsoft Basic Render Driver", true))
+换色 3 次，屏幕跟上 3 次（3e63dd/3e63dd ffb224/ffb224 e5484d/e5484d）
+== 显卡回来以后等 5 秒
+pid=165952 hwnd=30739488 mode=fresh at=746.4,0 scale=1.25 front=false renders=21 up_ms=277 gpu=Some(("Microsoft Basic Render Driver", true))
+== 再重建一次
+pid=165952 hwnd=30739488 mode=fresh at=746.4,0 scale=1.25 front=false renders=23 up_ms=277 gpu=Some(("NVIDIA GeForce RTX 5070", false))
+换色 3 次，屏幕跟上 3 次（30a46c/30a46c 3e63dd/3e63dd ffb224/ffb224）
+1798056664844 pid=165952 gpui INFO Use Microsoft YaHei UI as UI font.
+1798056664882 pid=165952 gpui INFO Using GPU: NVIDIA GeForce RTX 5070
+1798056665078 pid=165952 gpui INFO Created device with Direct3D 11.1 feature level.
+1798056666645 pid=165952 gpui ERROR DirectX device lost detected: Error { code: HRESULT(0x887A0005), message: "GPU 设备实例已经暂停。使用 GetDeviceRemovedReason 以确定相应的措施。" }
+1798056666996 pid=165952 gpui INFO Using GPU: NVIDIA GeForce RTX 5070
+1798056667021 pid=165952 gpui INFO Created device with Direct3D 11.1 feature level.
+1798056667022 pid=165952 gpui INFO DirectX devices successfully recreated.
+1798056669481 pid=165952 gpui ERROR DirectX device lost detected: Error { code: HRESULT(0x887A0005), message: "GPU 设备实例已经暂停。使用 GetDeviceRemovedReason 以确定相应的措施。" }
+1798056670333 pid=165952 gpui INFO Using GPU: NVIDIA GeForce RTX 5070
+1798056670359 pid=165952 gpui INFO Created device with Direct3D 11.1 feature level.
+1798056670359 pid=165952 gpui INFO DirectX devices successfully recreated.
+1798056673278 pid=165952 gpui ERROR DirectX device lost detected: Error { code: HRESULT(0x887A0005), message: "GPU 设备实例已经暂停。使用 GetDeviceRemovedReason 以确定相应的措施。" }
+1798056673629 pid=165952 gpui INFO Using GPU: Microsoft Basic Render Driver
+1798056673631 pid=165952 gpui INFO Created device with Direct3D 11.1 feature level.
+1798056673631 pid=165952 gpui INFO DirectX devices successfully recreated.
+1798056680891 pid=165952 gpui ERROR DirectX device lost detected: Error { code: HRESULT(0x887A0005), message: "GPU 设备实例已经暂停。使用 GetDeviceRemovedReason 以确定相应的措施。" }
+1798056681242 pid=165952 gpui INFO Using GPU: NVIDIA GeForce RTX 5070
+1798056681407 pid=165952 gpui INFO Created device with Direct3D 11.1 feature level.
+1798056681407 pid=165952 gpui INFO DirectX devices successfully recreated.
+== 一开始就只有软件渲染
+pid=56668 hwnd=25496342 mode=fresh at=746.4,0 scale=1.25 front=false renders=2 up_ms=99 gpu=Some(("Microsoft Basic Render Driver", true))
+换色 3 次，屏幕跟上 3 次（30a46c/30a46c 3e63dd/3e63dd ffb224/ffb224）
+== 一直找不到，线程崩了，程序照旧
+pid=156776 hwnd=25561878 mode=fresh at=746.4,0 scale=1.25 front=false renders=2 up_ms=256 gpu=Some(("NVIDIA GeForce RTX 5070", false))
+进程还在：True
+换色 3 次，屏幕跟上 0 次（30a46c/e5484d 3e63dd/e5484d ffb224/e5484d）
+1798056685571 pid=156776 keeper is 107964
+1798056687697 pid=156776 panic on Some("VSyncProvider"): panicked at gpui\crates\gpui_platform_windows\src\vsync_worker.rs:47:13:
+1798056690278 pid=156776 keeper ended Ok(ExitStatus(ExitStatus(0)))
+== 一直找不到，改成整个程序退出
+pid=24156 hwnd=211159664 mode=fresh at=746.4,0 scale=1.25 front=false renders=2 up_ms=287 gpu=Some(("NVIDIA GeForce RTX 5070", false))
+1590 毫秒后回来：pid=9780 hwnd=31001632 mode=revived at=746.4,0 scale=1.25 front=false renders=1 up_ms=283 gpu=Some(("NVIDIA GeForce RTX 5070", false))
+换色 3 次，屏幕跟上 3 次（30a46c/30a46c 3e63dd/3e63dd ffb224/ffb224）
+1798056690371 pid=24156 keeper is 188004
+1798056692533 pid=24156 panic on Some("VSyncProvider"): panicked at gpui\crates\gpui_platform_windows\src\vsync_worker.rs:47:13:
+1798056692557 pid=188004 keeper: the island is gone (Ok(0))
+1798056692566 pid=188004 keeper: opened revived Ok(9780)
+1798056692586 pid=9780 keeper is 93592
+1798056693666 pid=9780 keeper ended Ok(ExitStatus(ExitStatus(0)))
+
+== 软件渲染和显卡渲染逐点比
+page 显卡对软件：一共 1028280 点，差过 2 的 0，差过 24 的 0，最大差 2
+entrance 显卡对软件：一共 2467872 点，差过 2 的 0，差过 24 的 0，最大差 2
+parts 显卡对软件：一共 2026152 点，差过 2 的 34436，差过 24 的 10265，最大差 228
+glass 显卡对软件：一共 1361768 点，差过 2 的 0，差过 24 的 0，最大差 2
+page 显卡对显卡：一共 1028280 点，差过 2 的 0，差过 24 的 0，最大差 0
+entrance 显卡对显卡：一共 2467872 点，差过 2 的 0，差过 24 的 0，最大差 0
+parts 显卡对显卡：一共 2026152 点，差过 2 的 43012，差过 24 的 13677，最大差 255
+
+下面是第一版的旧输出：钩子还不是第 10 样的真程序，时间只算到窗口建好。只用来看写坏内存和爆栈原来要多久。
+
+== 崩了再回来，没加「马上退出」之前
+== 直接结束进程
+[kill-1] 249 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          1 ms a1 asked
+        644 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1051 ms a1 asked again after 406 ms
+       1967 ms a1 answer allow
+          1 ms a2 asked
+        637 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1044 ms a2 asked again after 406 ms
+       1963 ms a2 answer deny
+[kill-2] 250 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          1 ms a1 asked
+        675 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1078 ms a1 asked again after 402 ms
+       1952 ms a1 answer allow
+          1 ms a2 asked
+        624 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1027 ms a2 asked again after 402 ms
+       1903 ms a2 answer deny
+[kill-3] 553 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          1 ms a1 asked
+        622 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1025 ms a1 asked again after 402 ms
+       2196 ms a1 answer allow
+          2 ms a2 asked
+        618 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1021 ms a2 asked again after 402 ms
+       2194 ms a2 answer deny
+[kill-4] 241 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          1 ms a1 asked
+        618 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1033 ms a1 asked again after 413 ms
+       1882 ms a1 answer allow
+          2 ms a2 asked
+        615 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1029 ms a2 asked again after 413 ms
+       1880 ms a2 answer deny
+[kill-5] 223 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        632 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1039 ms a1 asked again after 406 ms
+       1873 ms a1 answer allow
+          1 ms a2 asked
+        628 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1035 ms a2 asked again after 405 ms
+       1870 ms a2 answer deny
+== 界面线程崩了
+[panic-1] 537 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        629 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1039 ms a1 asked again after 408 ms
+       2183 ms a1 answer allow
+          2 ms a2 asked
+        624 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1034 ms a2 asked again after 408 ms
+       2179 ms a2 answer deny
+[panic-2] 527 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          1 ms a1 asked
+        620 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1026 ms a1 asked again after 405 ms
+       2164 ms a1 answer allow
+          2 ms a2 asked
+        616 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1022 ms a2 asked again after 405 ms
+       2162 ms a2 answer deny
+[panic-3] 540 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        627 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1033 ms a1 asked again after 403 ms
+       2173 ms a1 answer allow
+          2 ms a2 asked
+        625 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1031 ms a2 asked again after 405 ms
+       2173 ms a2 answer deny
+[panic-4] 561 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        654 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1069 ms a1 asked again after 413 ms
+       2205 ms a1 answer allow
+          2 ms a2 asked
+        650 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1065 ms a2 asked again after 413 ms
+       2203 ms a2 answer deny
+[panic-5] 536 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        630 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1035 ms a1 asked again after 405 ms
+       2177 ms a1 answer allow
+          1 ms a2 asked
+        626 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1031 ms a2 asked again after 405 ms
+       2175 ms a2 answer deny
+== 显卡一直找不到
+[lost-1] 1826 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+       1919 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       2325 ms a1 asked again after 405 ms
+       3459 ms a1 answer allow
+          2 ms a2 asked
+       1912 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       2318 ms a2 asked again after 405 ms
+       3453 ms a2 answer deny
+[lost-2] 1684 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          1 ms a1 asked
+       1922 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       2338 ms a1 asked again after 415 ms
+       3319 ms a1 answer allow
+          2 ms a2 asked
+       1918 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       2334 ms a2 asked again after 416 ms
+       3316 ms a2 answer deny
+[lost-3] 1853 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+       1920 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       2333 ms a1 asked again after 412 ms
+       3497 ms a1 answer allow
+          2 ms a2 asked
+       1915 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       2328 ms a2 asked again after 412 ms
+       3494 ms a2 answer deny
+[lost-4] 1811 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+       1918 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       2326 ms a1 asked again after 407 ms
+       3465 ms a1 answer allow
+          2 ms a2 asked
+       1912 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       2320 ms a2 asked again after 407 ms
+       3461 ms a2 answer deny
+[lost-5] 1821 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          1 ms a1 asked
+       1908 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       2314 ms a1 asked again after 405 ms
+       3471 ms a1 answer allow
+          1 ms a2 asked
+       1904 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       2310 ms a2 asked again after 405 ms
+       3468 ms a2 answer deny
+== 写坏内存
+[fault-1] 6179 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+       6552 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       6955 ms a1 asked again after 402 ms
+       7832 ms a1 answer allow
+          2 ms a2 asked
+       6548 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       6952 ms a2 asked again after 402 ms
+       7830 ms a2 answer deny
+[fault-2] 4909 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+       5003 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       5405 ms a1 asked again after 401 ms
+       6546 ms a1 answer allow
+          2 ms a2 asked
+       4999 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       5401 ms a2 asked again after 401 ms
+       6544 ms a2 answer deny
+[fault-3] 5441 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+       5533 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       5939 ms a1 asked again after 405 ms
+       7068 ms a1 answer allow
+          2 ms a2 asked
+       5528 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       5935 ms a2 asked again after 405 ms
+       7065 ms a2 answer deny
+[fault-4] 5334 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+       5429 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       5846 ms a1 asked again after 416 ms
+       6969 ms a1 answer allow
+          2 ms a2 asked
+       5430 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       5846 ms a2 asked again after 416 ms
+       6971 ms a2 answer deny
+[fault-5] 8889 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          1 ms a1 asked
+       8987 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       9404 ms a1 asked again after 416 ms
+      10544 ms a1 answer allow
+          2 ms a2 asked
+       8984 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       9400 ms a2 asked again after 415 ms
+      10543 ms a2 answer deny
+
+== 崩了再回来，加了一道以后
+== 直接结束进程
+[kill-1] 380 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        648 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1062 ms a1 asked again after 413 ms
+       2140 ms a1 answer allow
+          3 ms a2 asked
+        640 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1053 ms a2 asked again after 413 ms
+       2135 ms a2 answer deny
+[kill-2] 455 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        616 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1029 ms a1 asked again after 412 ms
+       2088 ms a1 answer allow
+          2 ms a2 asked
+        607 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1020 ms a2 asked again after 412 ms
+       2082 ms a2 answer deny
+[kill-3] 394 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        635 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1043 ms a1 asked again after 406 ms
+       2043 ms a1 answer allow
+          2 ms a2 asked
+        625 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1032 ms a2 asked again after 406 ms
+       2035 ms a2 answer deny
+[kill-4] 554 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        634 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1040 ms a1 asked again after 405 ms
+       2198 ms a1 answer allow
+          3 ms a2 asked
+        629 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1035 ms a2 asked again after 406 ms
+       2195 ms a2 answer deny
+[kill-5] 247 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        617 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1021 ms a1 asked again after 403 ms
+       1890 ms a1 answer allow
+          2 ms a2 asked
+        610 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1015 ms a2 asked again after 403 ms
+       1884 ms a2 answer deny
+== 界面线程崩了
+[panic-1] 537 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          3 ms a1 asked
+        628 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1033 ms a1 asked again after 404 ms
+       2172 ms a1 answer allow
+          2 ms a2 asked
+        623 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1028 ms a2 asked again after 404 ms
+       2169 ms a2 answer deny
+[panic-2] 537 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          3 ms a1 asked
+        631 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1040 ms a1 asked again after 408 ms
+       2181 ms a1 answer allow
+          3 ms a2 asked
+        624 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1033 ms a2 asked again after 408 ms
+       2175 ms a2 answer deny
+[panic-3] 545 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          1 ms a1 asked
+        636 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1049 ms a1 asked again after 413 ms
+       2197 ms a1 answer allow
+          2 ms a2 asked
+        630 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1044 ms a2 asked again after 413 ms
+       2193 ms a2 answer deny
+[panic-4] 543 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        626 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1035 ms a1 asked again after 409 ms
+       2172 ms a1 answer allow
+          2 ms a2 asked
+        623 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1033 ms a2 asked again after 408 ms
+       2172 ms a2 answer deny
+[panic-5] 523 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        622 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1039 ms a1 asked again after 415 ms
+       2168 ms a1 answer allow
+          2 ms a2 asked
+        617 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1033 ms a2 asked again after 415 ms
+       2165 ms a2 answer deny
+== 显卡一直找不到
+[lost-1] 1822 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          1 ms a1 asked
+       1925 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       2340 ms a1 asked again after 414 ms
+       3481 ms a1 answer allow
+          2 ms a2 asked
+       1921 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       2337 ms a2 asked again after 414 ms
+       3479 ms a2 answer deny
+[lost-2] 1855 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+       1909 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       2326 ms a1 asked again after 416 ms
+       3499 ms a1 answer allow
+          2 ms a2 asked
+       1912 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       2328 ms a2 asked again after 416 ms
+       3503 ms a2 answer deny
+[lost-3] 1851 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+       1911 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       2323 ms a1 asked again after 411 ms
+       3483 ms a1 answer allow
+          2 ms a2 asked
+       1910 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       2323 ms a2 asked again after 412 ms
+       3485 ms a2 answer deny
+[lost-4] 1720 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+       1915 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       2323 ms a1 asked again after 407 ms
+       3372 ms a1 answer allow
+          3 ms a2 asked
+       1909 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       2318 ms a2 asked again after 408 ms
+       3370 ms a2 answer deny
+[lost-5] 2153 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+       2145 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       2560 ms a1 asked again after 414 ms
+       3720 ms a1 answer allow
+          2 ms a2 asked
+       2212 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       2627 ms a2 asked again after 414 ms
+       3789 ms a2 answer deny
+== 写坏内存
+[fault-1] 438 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        598 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1001 ms a1 asked again after 402 ms
+       2047 ms a1 answer allow
+          3 ms a2 asked
+        599 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1001 ms a2 asked again after 401 ms
+       2050 ms a2 answer deny
+[fault-2] 970 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+       1037 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1446 ms a1 asked again after 408 ms
+       2604 ms a1 answer allow
+          2 ms a2 asked
+       1037 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1446 ms a2 asked again after 407 ms
+       2606 ms a2 answer deny
+[fault-3] 605 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        673 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1082 ms a1 asked again after 407 ms
+       2252 ms a1 answer allow
+          2 ms a2 asked
+        665 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1073 ms a2 asked again after 407 ms
+       2246 ms a2 answer deny
+[fault-4] 413 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        632 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1038 ms a1 asked again after 405 ms
+       2076 ms a1 answer allow
+          3 ms a2 asked
+        624 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1031 ms a2 asked again after 406 ms
+       2071 ms a2 answer deny
+[fault-5] 359 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        631 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1042 ms a1 asked again after 410 ms
+       2018 ms a1 answer allow
+          2 ms a2 asked
+        624 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1036 ms a2 asked again after 411 ms
+       2014 ms a2 answer deny
+== 爆栈
+[overflow-1] 4817 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+       4630 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       5043 ms a1 asked again after 412 ms
+       6440 ms a1 answer allow
+          2 ms a2 asked
+       4597 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       5010 ms a2 asked again after 412 ms
+       6410 ms a2 answer deny
+[overflow-2] 810 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          3 ms a1 asked
+        861 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1262 ms a1 asked again after 400 ms
+       2425 ms a1 answer allow
+          6 ms a2 asked
+        861 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1262 ms a2 asked again after 400 ms
+       2426 ms a2 answer deny
+[overflow-3] 535 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        626 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1034 ms a1 asked again after 407 ms
+       2170 ms a1 answer allow
+          3 ms a2 asked
+        627 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1035 ms a2 asked again after 407 ms
+       2173 ms a2 answer deny
+[overflow-4] 538 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        633 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1041 ms a1 asked again after 407 ms
+       2179 ms a1 answer allow
+          3 ms a2 asked
+        628 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1037 ms a2 asked again after 408 ms
+       2176 ms a2 answer deny
+[overflow-5] 548 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        644 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1059 ms a1 asked again after 414 ms
+       2192 ms a1 answer allow
+          4 ms a2 asked
+        638 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1053 ms a2 asked again after 414 ms
+       2188 ms a2 answer deny
+== abort
+[abort-1] 747 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        837 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1240 ms a1 asked again after 403 ms
+       2377 ms a1 answer allow
+          3 ms a2 asked
+        833 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1237 ms a2 asked again after 403 ms
+       2376 ms a2 answer deny
+[abort-2] 659 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        739 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1155 ms a1 asked again after 415 ms
+       2304 ms a1 answer allow
+          2 ms a2 asked
+        733 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1150 ms a2 asked again after 415 ms
+       2301 ms a2 answer deny
+[abort-3] 689 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          3 ms a1 asked
+        771 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1182 ms a1 asked again after 410 ms
+       2324 ms a1 answer allow
+          3 ms a2 asked
+        764 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1175 ms a2 asked again after 410 ms
+       2319 ms a2 answer deny
+[abort-4] 633 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        720 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1130 ms a1 asked again after 408 ms
+       2266 ms a1 answer allow
+          3 ms a2 asked
+        714 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1124 ms a2 asked again after 408 ms
+       2261 ms a2 answer deny
+[abort-5] 631 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          3 ms a1 asked
+        713 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1126 ms a1 asked again after 411 ms
+       2262 ms a1 answer allow
+          2 ms a2 asked
+        705 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1118 ms a2 asked again after 411 ms
+       2255 ms a2 answer deny
+
+== 爆栈，只加了一道
+== 直接结束进程
+== 界面线程崩了
+== 显卡一直找不到
+== 写坏内存
+== 爆栈
+[overflow-1] 6764 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+       6716 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       7120 ms a1 asked again after 402 ms
+       8529 ms a1 answer allow
+          4 ms a2 asked
+       6697 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       7101 ms a2 asked again after 403 ms
+       8516 ms a2 answer deny
+[overflow-2] 778 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        867 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1278 ms a1 asked again after 410 ms
+       2459 ms a1 answer allow
+          2 ms a2 asked
+        852 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1264 ms a2 asked again after 411 ms
+       2448 ms a2 answer deny
+[overflow-3] 1468 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+       1091 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1511 ms a1 asked again after 419 ms
+       3117 ms a1 answer allow
+          5 ms a2 asked
+       1066 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1488 ms a2 asked again after 421 ms
+       3096 ms a2 answer deny
+[overflow-4] 719 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        682 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1098 ms a1 asked again after 415 ms
+       2355 ms a1 answer allow
+          3 ms a2 asked
+        674 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1089 ms a2 asked again after 414 ms
+       2349 ms a2 answer deny
+[overflow-5] 6107 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          4 ms a1 asked
+       6372 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       6789 ms a1 asked again after 416 ms
+       7840 ms a1 answer allow
+          2 ms a2 asked
+       6250 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       6667 ms a2 asked again after 416 ms
+       7722 ms a2 answer deny
+[overflow-6] 968 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+       1002 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1412 ms a1 asked again after 410 ms
+       2622 ms a1 answer allow
+          4 ms a2 asked
+       1000 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1410 ms a2 asked again after 409 ms
+       2622 ms a2 answer deny
+[overflow-7] 564 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        641 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1053 ms a1 asked again after 411 ms
+       2207 ms a1 answer allow
+          3 ms a2 asked
+        636 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1048 ms a2 asked again after 411 ms
+       2204 ms a2 answer deny
+[overflow-8] 562 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        645 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1055 ms a1 asked again after 409 ms
+       2210 ms a1 answer allow
+          2 ms a2 asked
+        639 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1048 ms a2 asked again after 408 ms
+       2207 ms a2 answer deny
+[overflow-9] 537 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          3 ms a1 asked
+        638 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1042 ms a1 asked again after 404 ms
+       2168 ms a1 answer allow
+          2 ms a2 asked
+        629 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1033 ms a2 asked again after 403 ms
+       2161 ms a2 answer deny
+[overflow-10] 1830 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+       1888 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       2291 ms a1 asked again after 402 ms
+       3447 ms a1 answer allow
+          3 ms a2 asked
+       1883 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       2286 ms a2 asked again after 402 ms
+       3445 ms a2 answer deny
+[overflow-11] 3403 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+       3481 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       3888 ms a1 asked again after 406 ms
+       5034 ms a1 answer allow
+          2 ms a2 asked
+       3469 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       3876 ms a2 asked again after 406 ms
+       5024 ms a2 answer deny
+[overflow-12] 2138 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+       2222 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       2630 ms a1 asked again after 407 ms
+       3774 ms a1 answer allow
+          2 ms a2 asked
+       2210 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       2618 ms a2 asked again after 407 ms
+       3763 ms a2 answer deny
+== abort
+
+== 写坏内存和爆栈，两道都加了
+== 直接结束进程
+== 界面线程崩了
+== 显卡一直找不到
+== 写坏内存
+[fault-1] 327 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        677 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1086 ms a1 asked again after 407 ms
+       2041 ms a1 answer allow
+          2 ms a2 asked
+        667 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1077 ms a2 asked again after 409 ms
+       2035 ms a2 answer deny
+[fault-2] 297 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        633 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1043 ms a1 asked again after 409 ms
+       1945 ms a1 answer allow
+          2 ms a2 asked
+        629 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1040 ms a2 asked again after 409 ms
+       1945 ms a2 answer deny
+[fault-3] 303 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        613 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1030 ms a1 asked again after 415 ms
+       1932 ms a1 answer allow
+          2 ms a2 asked
+        609 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1011 ms a2 asked again after 401 ms
+       1932 ms a2 answer deny
+[fault-4] 537 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        631 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1038 ms a1 asked again after 406 ms
+       2191 ms a1 answer allow
+          2 ms a2 asked
+        621 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1029 ms a2 asked again after 406 ms
+       2183 ms a2 answer deny
+[fault-5] 323 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        628 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1039 ms a1 asked again after 410 ms
+       1962 ms a1 answer allow
+          2 ms a2 asked
+        623 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1034 ms a2 asked again after 410 ms
+       1960 ms a2 answer deny
+[fault-6] 530 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          3 ms a1 asked
+        613 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1019 ms a1 asked again after 403 ms
+       2144 ms a1 answer allow
+          4 ms a2 asked
+        606 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1011 ms a2 asked again after 404 ms
+       2138 ms a2 answer deny
+[fault-7] 293 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          4 ms a1 asked
+        631 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1041 ms a1 asked again after 409 ms
+       1932 ms a1 answer allow
+          2 ms a2 asked
+        626 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1036 ms a2 asked again after 408 ms
+       1929 ms a2 answer deny
+[fault-8] 335 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          3 ms a1 asked
+        844 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1250 ms a1 asked again after 405 ms
+       2186 ms a1 answer allow
+          2 ms a2 asked
+        630 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1036 ms a2 asked again after 404 ms
+       1975 ms a2 answer deny
+[fault-9] 259 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        621 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1033 ms a1 asked again after 410 ms
+       1901 ms a1 answer allow
+          2 ms a2 asked
+        617 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1028 ms a2 asked again after 409 ms
+       1897 ms a2 answer deny
+[fault-10] 292 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          1 ms a1 asked
+        614 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1019 ms a1 asked again after 404 ms
+       1917 ms a1 answer allow
+          3 ms a2 asked
+        612 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1017 ms a2 asked again after 404 ms
+       1917 ms a2 answer deny
+[fault-11] 280 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        621 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1032 ms a1 asked again after 409 ms
+       1919 ms a1 answer allow
+          2 ms a2 asked
+        619 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1029 ms a2 asked again after 409 ms
+       1917 ms a2 answer deny
+[fault-12] 250 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          1 ms a1 asked
+        620 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1036 ms a1 asked again after 415 ms
+       1895 ms a1 answer allow
+          1 ms a2 asked
+        616 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1032 ms a2 asked again after 415 ms
+       1892 ms a2 answer deny
+== 爆栈
+[overflow-1] 297 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        646 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1056 ms a1 asked again after 410 ms
+       1959 ms a1 answer allow
+          2 ms a2 asked
+        637 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1047 ms a2 asked again after 410 ms
+       1951 ms a2 answer deny
+[overflow-2] 536 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        632 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1037 ms a1 asked again after 404 ms
+       2181 ms a1 answer allow
+          2 ms a2 asked
+        626 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1031 ms a2 asked again after 404 ms
+       2177 ms a2 answer deny
+[overflow-3] 535 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        621 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1027 ms a1 asked again after 405 ms
+       2175 ms a1 answer allow
+          3 ms a2 asked
+        614 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1020 ms a2 asked again after 405 ms
+       2171 ms a2 answer deny
+[overflow-4] 538 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        628 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1031 ms a1 asked again after 402 ms
+       2185 ms a1 answer allow
+          2 ms a2 asked
+        623 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1025 ms a2 asked again after 401 ms
+       2184 ms a2 answer deny
+[overflow-5] 532 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        637 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1043 ms a1 asked again after 405 ms
+       2181 ms a1 answer allow
+          2 ms a2 asked
+        631 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1038 ms a2 asked again after 405 ms
+       2177 ms a2 answer deny
+[overflow-6] 551 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        638 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1044 ms a1 asked again after 405 ms
+       2187 ms a1 answer allow
+          2 ms a2 asked
+        632 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1039 ms a2 asked again after 405 ms
+       2185 ms a2 answer deny
+[overflow-7] 537 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        637 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1042 ms a1 asked again after 403 ms
+       2179 ms a1 answer allow
+          2 ms a2 asked
+        630 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1035 ms a2 asked again after 403 ms
+       2175 ms a2 answer deny
+[overflow-8] 538 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          3 ms a1 asked
+        618 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1029 ms a1 asked again after 410 ms
+       2172 ms a1 answer allow
+          3 ms a2 asked
+        613 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1023 ms a2 asked again after 410 ms
+       2170 ms a2 answer deny
+[overflow-9] 643 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a2:true,a1:true 之后 a2:true,a1:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        693 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1105 ms a1 asked again after 411 ms
+       2275 ms a1 answer allow
+          3 ms a2 asked
+        710 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1121 ms a2 asked again after 410 ms
+       2293 ms a2 answer deny
+[overflow-10] 539 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        639 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1049 ms a1 asked again after 408 ms
+       2186 ms a1 answer allow
+          2 ms a2 asked
+        635 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1044 ms a2 asked again after 408 ms
+       2183 ms a2 answer deny
+[overflow-11] 532 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        638 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1048 ms a1 asked again after 408 ms
+       2186 ms a1 answer allow
+          4 ms a2 asked
+        633 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1042 ms a2 asked again after 408 ms
+       2183 ms a2 answer deny
+[overflow-12] 534 毫秒回来，位置一样 True，mode=revived，front=false；审批 之前 a1:true,a2:true 之后 a1:true,a2:true；答复 ok,ok；换色 2 次，屏幕跟上 2 次（30a46c/30a46c 3e63dd/3e63dd）
+          2 ms a1 asked
+        632 ms a1 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1040 ms a1 asked again after 408 ms
+       2169 ms a1 answer allow
+          3 ms a2 asked
+        627 ms a2 lost: 远程主机强迫关闭了一个现有的连接。 (os error 10054)
+       1036 ms a2 asked again after 408 ms
+       2166 ms a2 answer deny
+== abort

@@ -1,0 +1,43 @@
+[page]
+list = "Issues"
+filter = "Filter by title or number"
+total = "{n} open"
+refresh = "Refresh"
+refreshing = "Refreshing…"
+settings = "Manage repositories & settings"
+empty = "No repositories yet."
+setupHint = "Add a repository to follow"
+openSettings = "Add in settings"
+sample = "This is a sample repository. Adding your own replaces it."
+changeRepo = "Change repository"
+
+[repo]
+list = "Watched repositories"
+input = "Repository"
+hint = "owner/repo or a GitHub link"
+add = "Add"
+checking = "Checking…"
+remove = "Remove {repo}"
+full = "You can watch up to 20 repositories."
+load = "Load the sample"
+
+[group]
+loading = "Loading…"
+none = "No open issues"
+unmatched = "No issue matches the filter"
+more = "{n} more"
+less = "Show less"
+
+[problem]
+missing = "Repository not found, or it is private"
+rate = "GitHub's hourly limit is used up; try again later"
+failed = "Couldn't load: {why}"
+format = "Use owner/repo, for example TixXin/fuyu."
+duplicate = "That repository is already on the list."
+unchecked = "Couldn't check: {why}"
+
+[notice]
+title = "New issue in {repo}"
+
+[bar]
+name = "GitHub Issues · {n} open"

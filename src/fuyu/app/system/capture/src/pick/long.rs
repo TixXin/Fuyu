@@ -1,0 +1,129 @@
+use std::{
+    sync::{
+        Arc,
+        mpsc::{self, Receiver, RecvTimeoutError},
+    },
+    thread,
+    time::Instant,
+};
+
+use app_system_base::{Error, Result};
+use fuyu_system_capture::{
+    pick::{LongShot, Opened, SAVE, Shot, What},
+    screen::{Rect, Source},
+};
+
+use super::{Order, Picks};
+use crate::{
+    long::{LEAD, Progress, Roll, Steer, TICK, Wheel},
+    screen::{Picture, encode},
+};
+
+const SMALLEST: i32 = 16;
+const MOST_DOTS: i64 = 40_000_000;
+
+impl Picks {
+    pub fn scrolling(&self, wheel: Arc<dyn Wheel>) {
+        drop(self.wheel.set(wheel));
+    }
+
+    pub fn long(&self, owner: &str, request: LongShot) -> Result<Opened> {
+        let area = request.area;
+        if area.width < SMALLEST || area.height < SMALLEST || i64::from(area.width) * i64::from(area.height) > MOST_DOTS {
+            return Err(Error::invalid("that area cannot be scrolled"));
+        }
+        let Some(me) = self.me.upgrade() else { return Err(Error::failed("the screen is closing")) };
+        let session = self.reserve(owner)?;
+        let (steer, orders) = mpsc::channel();
+        if let Some(active) = self.lock().of(session) {
+            active.long = Some(steer);
+            active.wants_escape = true;
+        }
+        self.grab_escape(session);
+        self.stage.order(Order::Long { session, area, ear: self.ear(session) });
+        let work = move || me.roll(session, area, &orders);
+        if let Err(error) = thread::Builder::new().name("fuyu-long".into()).spawn(work) {
+            self.over(session, What::Failed { reason: error.to_string(), open: false });
+        }
+        Ok(Opened { session })
+    }
+
+    fn grab(&self, area: Rect) -> Option<Picture> {
+        self.screens.take(&Source::Region(area)).ok().map(|(_, picture)| picture)
+    }
+
+    fn show(&self, session: u64, progress: Progress) {
+        if self.lock().of(session).is_some() {
+            self.stage.order(Order::Progress { session, progress: Box::new(progress) });
+        }
+    }
+
+    fn over(&self, session: u64, what: What) {
+        let ended = self.end(session);
+        if let Some(ended) = &ended {
+            self.stage.order(Order::Close { session });
+            self.tell(&ended.owner, session, what);
+        }
+        drop(ended);
+    }
+
+    fn roll(&self, session: u64, area: Rect, orders: &Receiver<Steer>) {
+        thread::sleep(LEAD);
+        let Some(mut roll) = self.grab(area).and_then(Roll::new) else {
+            return self.over(session, What::Failed { reason: "the area could not be read".to_owned(), open: false });
+        };
+        self.show(session, roll.progress(true));
+        let centre = (area.x + area.width / 2, area.y + area.height / 2);
+        let started = Instant::now();
+        let save = loop {
+            match orders.recv_timeout(TICK) {
+                Ok(Steer::Toggle) => self.show(session, roll.toggle()),
+                Ok(Steer::Turn) => {
+                    if let Some(progress) = roll.turn() {
+                        self.show(session, progress);
+                    }
+                }
+                Ok(Steer::Copy) => break false,
+                Ok(Steer::Save) => break true,
+                Ok(Steer::Cancel) => return self.over(session, What::Cancelled),
+                Err(RecvTimeoutError::Disconnected) => return,
+                Err(RecvTimeoutError::Timeout) => {
+                    let Some(frame) = self.grab(area) else { continue };
+                    let mut tick = roll.frame(started.elapsed(), frame);
+                    if let Some(amount) = tick.wheel
+                        && let Some(wheel) = self.wheel.get()
+                        && !wheel.scroll(centre, amount, roll.progress(false).sideways)
+                    {
+                        tick.progress = Some(roll.barred());
+                    }
+                    if let Some(progress) = tick.progress {
+                        self.show(session, progress);
+                    }
+                }
+            }
+        };
+        self.hand_over(session, area, save, roll.finish());
+    }
+
+    fn hand_over(&self, session: u64, area: Rect, save: bool, picture: Picture) {
+        let Some(owner) = self.lock().of(session).map(|active| active.owner.clone()) else { return };
+        self.stage.order(Order::Close { session });
+        let blob = encode(&picture).and_then(|png| self.blobs.put(&owner, png));
+        let blob = match blob {
+            Ok(blob) => blob,
+            Err(error) => return self.over(session, What::Failed { reason: error.message, open: false }),
+        };
+        let middle = (area.x + area.width / 2, area.y + area.height / 2);
+        let display = self.screens.displays().ok().and_then(|found| {
+            let holds = |bounds: Rect| middle.0 >= bounds.x && middle.0 < bounds.x + bounds.width && middle.1 >= bounds.y && middle.1 < bounds.y + bounds.height;
+            found.displays.into_iter().find(|display| holds(display.bounds)).map(|display| display.id)
+        });
+        let shot = Shot { blob, area, display: display.unwrap_or_default(), window: None };
+        let what = if save { What::Button { button: SAVE.to_owned(), shot } } else { What::Done(shot) };
+        if self.lock().of(session).is_none() {
+            self.blobs.remove(&owner, blob);
+            return;
+        }
+        self.over(session, what);
+    }
+}

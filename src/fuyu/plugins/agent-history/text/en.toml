@@ -1,0 +1,29 @@
+[page]
+searchLabel = "Search session history"
+searchPlaceholder = "Search title, folder or host"
+clearSearch = "Clear search"
+agentFilter = "Filter by agent"
+allAgents = "All agents"
+settings = "Settings"
+listName = "Session history list"
+loading = "Loading session history…"
+loadFail = "Couldn't load the history."
+retry = "Try again"
+off = "Recording is off. Turn it on in the plugin settings."
+empty = "No sessions recorded yet. Sessions the island sees from now on will show up here."
+noMatch = "Nothing matches"
+settingsLost = "The history settings can't be read, so nothing is recorded or cleaned up for now. Choose how long to keep history again in the plugin settings."
+saveFail = "Some records couldn't be saved yet and will be retried."
+today = "Today"
+yesterday = "Yesterday"
+countOne = "1 session"
+count = "{n} sessions"
+
+[row]
+untitled = "Untitled session"
+remote = "Remote"
+remoteHost = "Remote · {host}"
+
+[focus]
+miss = "That session is no longer open."
+fail = "Couldn't jump to the session."

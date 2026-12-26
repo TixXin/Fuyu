@@ -1,0 +1,4 @@
+//! The installed plugins, their commands and the backups of all the data, provided by the main program.
+
+pub mod backup;
+pub mod commands;

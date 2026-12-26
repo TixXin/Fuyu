@@ -1,0 +1,93 @@
+[package]
+name = "world-clock"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-island.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-legacy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/world-clock"
+title = { zh = "世界时钟", en = "World clock" }
+summary = { zh = "同时看几个城市的时间和时差，收起条也能放本机或关注城市时钟", en = "See the time and offset in several cities at once, with local or starred city clock on the collapsed bar" }
+icon = "assets/icon.svg"
+categories = ["productivity"]
+keywords = ["world clock", "time zone", "timezone", "time difference", "clock", "UTC", "世界时钟", "时区", "时差", "时间", "时钟", "城市时间"]
+uses = ["fs/v1", "island/v1", "legacy/v1", "timer/v1"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "世界时钟", en = "World clock" }, height = 420 },
+  { kind = "island.collapsed/v2", id = "bar", title = { zh = "关注城市", en = "Starred city" } },
+  { kind = "island.collapsed/v2", id = "clock", title = { zh = "收起条时钟", en = "Collapsed bar clock" } },
+  { kind = "widget/v2", id = "world-clock", title = { zh = "世界时钟", en = "World clock" }, sizes = ["s", "m", "l", "w"], settings = true },
+  { kind = "island.hover/v2", id = "hover", title = { zh = "世界时钟", en = "World clock" } },
+  { kind = "settings.page/v2", id = "manage", title = { zh = "城市管理", en = "Manage cities" } },
+]
+commands = [
+  { id = "open", title = { zh = "打开世界时钟", en = "Open World clock" }, opens_island = true, view = "main" },
+]
+settings = [
+  { key = "showPage", kind = "toggle", title = { zh = "在岛上显示世界时钟页面", en = "Show the World clock page on the island" }, default = true },
+  { key = "timeFormat", kind = "choice", title = { zh = "时间格式", en = "Time format" }, default = "system", options = [
+    { value = "system", zh = "跟随系统", en = "System" },
+    { value = "24", zh = "24 小时", en = "24-hour" },
+    { value = "12", zh = "12 小时", en = "12-hour" },
+  ] },
+  { key = "showSeconds", kind = "toggle", title = { zh = "显示秒", en = "Show seconds" }, default = false },
+  { key = "dateMode", kind = "choice", title = { zh = "日期", en = "Date" }, default = "relative", options = [
+    { value = "relative", zh = "只标明天 / 昨天", en = "Only Tomorrow / Yesterday" },
+    { value = "always", zh = "总是显示", en = "Always" },
+    { value = "none", zh = "不显示", en = "Hide" },
+  ] },
+  { key = "diffMode", kind = "choice", title = { zh = "与本机的时差", en = "Offset from local" }, default = "long", options = [
+    { value = "long", zh = "快 3 小时", en = "3h ahead" },
+    { value = "short", zh = "+3", en = "+3" },
+    { value = "none", zh = "不显示", en = "Hide" },
+  ] },
+  { key = "showDayNight", kind = "toggle", title = { zh = "昼夜图标", en = "Day / night icon" }, default = true },
+  { key = "showTimeZone", kind = "toggle", title = { zh = "时区名和 UTC 偏移", en = "Time zone name and UTC offset" }, default = false },
+  { key = "showLocal", kind = "toggle", title = { zh = "在最上面显示本机时间", en = "Show a local time row at the top" }, default = false },
+  { key = "showInBar", kind = "toggle", title = { zh = "在收起条显示关注城市", en = "Show the ★ city on the collapsed bar" }, default = true },
+  { key = "barStyle", kind = "choice", title = { zh = "收起条样式", en = "Bar style" }, default = "name", show_if = { key = "showInBar", is = true }, options = [
+    { value = "name", zh = "城市名 + 时间", en = "City + time" },
+    { value = "code", zh = "三字码 + 时间", en = "Code + time" },
+    { value = "time", zh = "只有时间", en = "Time only" },
+  ] },
+  { key = "showHover", kind = "toggle", title = { zh = "悬停卡显示世界时钟", en = "Show World clock on hover card" }, default = false },
+  { key = "clockShowInBar", kind = "toggle", title = { zh = "在收起条显示本机时钟", en = "Show local clock on the collapsed bar" }, default = false },
+  { key = "clockFormat", kind = "choice", title = { zh = "本机时钟格式", en = "Local clock format" }, default = "24h", show_if = { key = "clockShowInBar", is = true }, options = [
+    { value = "system", zh = "跟随系统", en = "System" },
+    { value = "24h", zh = "24 小时", en = "24-hour" },
+    { value = "12h", zh = "12 小时", en = "12-hour" },
+  ] },
+  { key = "clockShowSeconds", kind = "toggle", title = { zh = "本机时钟显示秒", en = "Show seconds on local clock" }, default = false, show_if = { key = "clockShowInBar", is = true } },
+  { key = "clockDateMode", kind = "choice", title = { zh = "本机时钟日期", en = "Local clock date" }, default = "none", show_if = { key = "clockShowInBar", is = true }, options = [
+    { value = "none", zh = "不显示", en = "Hide" },
+    { value = "short", zh = "月/日", en = "MM/DD" },
+    { value = "weekday", zh = "星期", en = "Weekday" },
+    { value = "dateWeekday", zh = "月/日 星期", en = "MM/DD Weekday" },
+  ] },
+  { key = "clockClickAction", kind = "choice", title = { zh = "点击本机时钟", en = "Clicking local clock" }, default = "calendar", show_if = { key = "clockShowInBar", is = true }, options = [
+    { value = "calendar", zh = "打开日历页", en = "Open calendar page" },
+    { value = "none", zh = "无操作", en = "Do nothing" },
+  ] },
+  { key = "clockPeriodSize", kind = "choice", title = { zh = "12 小时制上午/下午字号", en = "12-hour AM/PM size" }, default = "same", show_if = { key = "clockShowInBar", is = true }, options = [
+    { value = "same", zh = "与数字同大", en = "Same as digits" },
+    { value = "medium", zh = "稍小", en = "Medium" },
+    { value = "small", zh = "较小", en = "Small" },
+  ] },
+]

@@ -12,6 +12,8 @@ node_modules
 dist
 dist-ssr
 src/desktop/tauri/target
+src/fuyu/target
+src/fuyu/app/target
 src/desktop/tauri/gen
 src/desktop/tauri/tauri.release.conf.json
 /src-tauri/

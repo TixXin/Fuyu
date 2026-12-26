@@ -1,0 +1,200 @@
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::surface::Point;
+
+/// 中英两份的字。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Words {
+    pub zh: String,
+    pub en: String,
+}
+
+impl Words {
+    pub fn get(&self, locale: &str) -> &str {
+        if locale.starts_with("zh") { &self.zh } else { &self.en }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PointEntry {
+    pub kind: Point,
+    pub id: String,
+    pub title: Words,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// 能换掉谁的哪一项，例如 `@fuyu/todos/todos`。装上不自动换。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaces: Option<String>,
+    /// 页的默认高度，以及随接入点不同的其他键。组件（`widget/v2`）认两个：`sizes` 是支持的大小
+    /// （`s`、`m`、`l`、`w`，不写是全部），`settings = true` 表示它有设置。
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Command {
+    pub id: String,
+    pub title: Words,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    /// macOS 上代替 `key` 当默认快捷键，别的系统不看它。用户自己设过的键仍然优先。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mac_key: Option<String>,
+    #[serde(default)]
+    pub opens_island: bool,
+    #[serde(default)]
+    pub takes_selection: bool,
+    /// 快捷键只在这些程序在前台时生效；写程序名（`Code`、`code.exe`、`Safari.app`），比较时忽略大小写和后缀。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub only_in: Vec<String>,
+    /// 出现在托盘菜单里。全部插件加起来最多 8 条。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub in_tray: bool,
+    /// 能接的 `fuyu://` 链接，写 `fuyu://` 后面、`?` 前面那一段（例如 `"action/import"`），比较时忽略大小写和末尾 `/`；不可信，只能展示给用户确认。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub opens_links: Vec<String>,
+    /// 能接的文件名后缀，每项以 `.` 开头（例如 `".fuyuaction"`），比较时忽略大小写；主程序保留插件包后缀；不可信，只能展示给用户确认。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub opens_files: Vec<String>,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SettingKind {
+    Toggle,
+    Number,
+    Slider,
+    Choice,
+    Multi,
+    Select,
+    Text,
+    Multiline,
+    Password,
+    Color,
+    File,
+    Folder,
+    Hotkey,
+    Time,
+    Weekday,
+    Date,
+    List,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Setting {
+    pub key: String,
+    pub kind: SettingKind,
+    pub title: Words,
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub default: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub help: Option<Words>,
+    /// 每项是数字，或带 `value`、`zh`、`en` 的表。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<f64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub systems: Vec<String>,
+    /// `page`、`section`、`show_if`（见 [`Setting::show_if`]）、`since`、`restart`、`sync` 等。
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
+}
+
+/// 插件没起来，浮屿也要知道的事。打包后是包里的 `plugin.toml`。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Manifest {
+    pub id: String,
+    pub version: String,
+    pub license: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub repository: String,
+    pub title: Words,
+    pub summary: Words,
+    pub icon: String,
+    #[serde(default)]
+    pub categories: Vec<String>,
+    #[serde(default)]
+    pub keywords: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub systems: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub provides: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uses: Vec<String>,
+    #[serde(default = "Manifest::default_memory_mb")]
+    pub memory_mb: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub points: Vec<PointEntry>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub commands: Vec<Command>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings: Vec<Setting>,
+    /// `screenshots`、`min_fuyu`、`start_if`、`listens`、`cache`、`files`、`themes` 等。
+    ///
+    /// `start_if` 写插件要配合的软件放在哪，一个或几个，有一个在就启动插件，都没有就先不启动，
+    /// 装上以后一分钟内会自己启动。能写 `~/.tea`、`{config}/tea`、环境变量 `$TEA_HOME` 或
+    /// `$TEA_HOME/in`，还有 `setting:键名`：用户在这个设置项里填了东西就算有。
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
+}
+
+impl Manifest {
+    pub const fn default_memory_mb() -> u32 {
+        64
+    }
+
+    /// 每个设置项的默认值。
+    pub fn defaults(&self) -> BTreeMap<String, Value> {
+        self.settings.iter().map(|setting| (setting.key.clone(), setting.default.clone())).collect()
+    }
+
+    /// 随浮屿发的插件在 `[package.metadata.fuyu]` 里写 `off_at_first = true`：装上时是关着的，用户在设置里打开。
+    pub fn off_at_first(&self) -> bool {
+        self.extra.get("off_at_first").and_then(Value::as_bool).unwrap_or(false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn command_opens_fields_are_optional_and_omitted_when_empty() {
+        let old = json!({
+            "id": "open",
+            "title": { "zh": "开", "en": "Open" }
+        });
+        let parsed: Command = serde_json::from_value(old).unwrap();
+        assert!(parsed.opens_links.is_empty());
+        assert!(parsed.opens_files.is_empty());
+        let written = serde_json::to_value(&parsed).unwrap();
+        assert!(written.get("opens_links").is_none());
+        assert!(written.get("opens_files").is_none());
+
+        let with = json!({
+            "id": "import",
+            "title": { "zh": "导", "en": "Import" },
+            "opens_island": true,
+            "opens_links": ["action/import"],
+            "opens_files": [".fuyuaction", ".fuyu-action.json"]
+        });
+        let parsed: Command = serde_json::from_value(with).unwrap();
+        assert_eq!(parsed.opens_links, ["action/import"]);
+        assert_eq!(parsed.opens_files, [".fuyuaction", ".fuyu-action.json"]);
+        let written = serde_json::to_value(&parsed).unwrap();
+        assert_eq!(written["opens_links"], json!(["action/import"]));
+        assert_eq!(written["opens_files"], json!([".fuyuaction", ".fuyu-action.json"]));
+    }
+}

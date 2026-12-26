@@ -1,0 +1,109 @@
+[package]
+name = "clipboard-history"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-clipboard.workspace = true
+fuyu-contracts-island.workspace = true
+fuyu-contracts-search.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-image.workspace = true
+fuyu-system-input.workspace = true
+fuyu-system-legacy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/clipboard-history"
+title = { zh = "剪贴板历史", en = "Clipboard history" }
+summary = { zh = "记下复制过的文字、图片和文件，随时搜出来再用", en = "Keeps the text, pictures and files you copy, ready to find and reuse" }
+icon = "assets/icon.svg"
+categories = ["productivity"]
+keywords = ["clipboard", "history", "copy", "paste", "剪贴板", "复制", "粘贴"]
+provides = ["clipboard-history/v1"]
+uses = ["legacy/v1", "clipboard/v1", "paste/v1", "blob/v1", "fs/v1", "db/v1", "image/v1", "ocr/v1", "timer/v1", "search.source/v1", "island/v1", "text/v1"]
+listens = ["clipboard"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "剪贴板", en = "Clipboard" }, height = 420 },
+  { kind = "plugin-window/v1", id = "popup", title = { zh = "剪贴板历史", en = "Clipboard history" }, window = "popup", at_setting = "popupPosition" },
+  { kind = "island.collapsed/v2", id = "copied", title = { zh = "刚复制的", en = "Just copied" } },
+  { kind = "widget/v2", id = "recent", title = { zh = "最近复制的", en = "Recently copied" }, sizes = ["m", "l"] },
+]
+commands = [
+  { id = "open", title = { zh = "打开剪贴板历史", en = "Open clipboard history" }, key = "Ctrl+Shift+W", mac_key = "Shift+Win+V", opens_island = true, view = "popup", view_setting = "openIn", win_v_setting = "winV" },
+  { id = "pause", title = { zh = "暂停或继续记录剪贴板", en = "Pause or resume recording the clipboard" } },
+]
+settings = [
+  { key = "openIn", kind = "choice", title = { zh = "快捷键打开的是", en = "The shortcut opens" }, default = "popup", options = [
+    { value = "popup", zh = "独立小窗", en = "Its own window" },
+    { value = "main", zh = "岛上的剪贴板页", en = "The page on the island" },
+  ] },
+  { key = "popupPosition", kind = "choice", title = { zh = "小窗出现在", en = "The window comes up" }, default = "pointer", options = [
+    { value = "pointer", zh = "鼠标旁边", en = "Beside the pointer" },
+    { value = "center", zh = "屏幕中间", en = "In the middle of the screen" },
+  ], help = { zh = "钉住以后总在你放的地方", en = "Once pinned, it always comes up where you put it" }, show_if = { key = "openIn", is = "popup" } },
+  { key = "winV", kind = "toggle", title = { zh = "按 Win+V 也打开", en = "Open with Win+V too" }, default = false, systems = ["windows"], help = { zh = "开着时，按 Win+V 打开的是浮屿，不是 Windows 自带的剪贴板；关掉或退出浮屿就还给 Windows", en = "While this is on, Win+V opens Fuyu instead of the clipboard of Windows. Switch it off or quit Fuyu to give the key back" } },
+  { key = "enabled", kind = "toggle", title = { zh = "记录复制的内容", en = "Record what you copy" }, default = true },
+  { key = "autoPaste", kind = "toggle", title = { zh = "选中后自动粘贴", en = "Paste what you pick" }, default = true, help = { zh = "关掉时只复制，回到原来的窗口自己按 Ctrl+V（Mac 上是 ⌘V）。Mac 上自动粘贴要在辅助功能里允许浮屿", en = "Off: it is only copied, and you press Ctrl+V (⌘V on a Mac) back in your window. On a Mac, pasting needs Fuyu allowed under Accessibility" } },
+  { key = "terminalImagePath", kind = "toggle", title = { zh = "粘贴图片到终端时贴文件路径", en = "Paste images into terminals as their path" }, default = true },
+  { key = "flattenTerminalCommands", kind = "toggle", title = { zh = "多行命令贴到终端时合成一行", en = "Paste multi-line commands into terminals as one line" }, default = false },
+  { key = "captureImages", kind = "toggle", title = { zh = "记录图片", en = "Record pictures" }, default = true },
+  { key = "captureFiles", kind = "toggle", title = { zh = "记录复制的文件", en = "Record copied files" }, default = true },
+  { key = "captureHtml", kind = "toggle", title = { zh = "保留格式（HTML）", en = "Keep formatting (HTML)" }, default = true },
+  { key = "ocr", kind = "toggle", title = { zh = "认出图片里的字", en = "Read the words in pictures" }, default = true, help = { zh = "只在这台电脑上认，不上传。能按图里的字搜，图里有密钥时也会打码", en = "Read on this computer and never uploaded. Lets you search by those words, and masks a picture that holds a secret" } },
+  { key = "maxItems", kind = "number", title = { zh = "最多保留几条", en = "Entries to keep" }, default = 30, min = 5, max = 500, help = { zh = "收藏的不算在内", en = "Favorites do not count" } },
+  { key = "retentionDays", kind = "choice", title = { zh = "自动清理", en = "Clean up" }, default = 0, options = [
+    { value = 0, zh = "不清理", en = "Never" },
+    { value = 1, zh = "1 天", en = "1 day" },
+    { value = 7, zh = "7 天", en = "7 days" },
+    { value = 30, zh = "30 天", en = "30 days" },
+    { value = 90, zh = "90 天", en = "90 days" },
+  ] },
+  { key = "secrets", kind = "choice", title = { zh = "像密钥、卡号的内容", en = "Text that looks like a secret" }, default = "mask", options = [
+    { value = "mask", zh = "自动遮罩", en = "Mask" },
+    { value = "skip", zh = "跳过不记录", en = "Do not record" },
+    { value = "keep", zh = "原样保留", en = "Keep as is" },
+  ], help = { zh = "密码管理器标了「不要记录」的内容永远不记，和这一项无关", en = "What a password manager marks as not to be recorded is never recorded, whatever this says" } },
+  { key = "secretExpiryMinutes", kind = "choice", title = { zh = "疑似密钥多久后删掉", en = "Remove secrets after" }, default = 0, options = [
+    { value = 0, zh = "不删", en = "Never" },
+    { value = 10, zh = "10 分钟", en = "10 minutes" },
+    { value = 60, zh = "1 小时", en = "1 hour" },
+    { value = 1440, zh = "1 天", en = "1 day" },
+    { value = 10080, zh = "7 天", en = "7 days" },
+  ] },
+  { key = "maxTextKb", kind = "choice", title = { zh = "单条文字上限", en = "Longest text" }, default = 1024, options = [
+    { value = 256, zh = "256 KB", en = "256 KB" },
+    { value = 1024, zh = "1 MB", en = "1 MB" },
+    { value = 4096, zh = "4 MB", en = "4 MB" },
+    { value = 0, zh = "不限（最多 8 MB）", en = "No limit (8 MB at most)" },
+  ] },
+  { key = "excludedApps", kind = "list", title = { zh = "不记录这些程序复制的内容", en = "Never record from these programs" }, default = [], help = { zh = "写程序的名字，例如 keepass.exe 或 1Password.app，不写后面的 .exe、.app 也行", en = "Names of programs, such as keepass.exe or 1Password.app; .exe and .app can be left out" } },
+  { key = "recordRemote", kind = "toggle", title = { zh = "记录从别的设备复制来的内容", en = "Record what was copied on another device" }, default = true, systems = ["macos"] },
+  { key = "forgetCleared", kind = "toggle", title = { zh = "别的程序清空剪贴板时，删掉刚记下的那条", en = "Drop the latest entry when a program clears the clipboard" }, default = true },
+  { key = "copyCardSeconds", kind = "choice", title = { zh = "复制后在收起的岛上闪一下", en = "Flash what was copied on the closed island" }, default = 3, options = [
+    { value = 0, zh = "不闪", en = "Off" },
+    { value = 3, zh = "3 秒", en = "3 seconds" },
+    { value = 5, zh = "5 秒", en = "5 seconds" },
+    { value = 8, zh = "8 秒", en = "8 seconds" },
+    { value = 15, zh = "15 秒", en = "15 seconds" },
+    { value = 30, zh = "30 秒", en = "30 seconds" },
+  ] },
+  { key = "copyCardContent", kind = "toggle", title = { zh = "小卡上显示复制的内容", en = "Show what was copied on that card" }, default = false, help = { zh = "关掉时只写「复制了一条」", en = "Off: it only says that something was copied" } },
+  { key = "pinFavorites", kind = "toggle", title = { zh = "收藏的排在最上面", en = "Favorites on top" }, default = true },
+]
+
+[dev-dependencies]
+serde_json.workspace = true

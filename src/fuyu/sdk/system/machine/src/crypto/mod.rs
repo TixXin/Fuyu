@@ -1,0 +1,290 @@
+//! `crypto/v1`: keys the host holds and what they lock, open and sign.
+//!
+//! A plugin never sees a private or a session key, only its number. A number
+//! belongs to the plugin that got it and answers `gone` to every other one.
+//!
+//! Every key goes when the run of the plugin that made it ends: when it
+//! crashes, is replaced or is put away. Only the keys last named with
+//! [`Crypto::hold`] stay, so that a connection can go on; turning the plugin
+//! off drops these too.
+
+mod fake;
+
+use std::fmt;
+
+use fuyu_api::service;
+use fuyu_system_base::Bytes;
+use serde::{Deserialize, Serialize};
+
+pub use fake::{FakeCrypto, Fakes, derive, lock, public_of, shared, unlock};
+
+/// The service name.
+pub const SERVICE: &str = "crypto/v1";
+
+/// How many keys one plugin can have at a time.
+pub const MAX_KEYS: usize = 256;
+
+/// How many bytes can be sealed, opened or signed at once.
+pub const MAX_DATA: usize = 1024 * 1024;
+
+/// How many agreements one key comes from, and how many keys one agreement
+/// gives.
+pub const MAX_PARTS: usize = 4;
+
+/// How long a salt, an info text and each half of a [`Bound`] can be.
+pub const MAX_CONTEXT: usize = 16 * 1024;
+
+/// The first number a [`Use::Send`] key no longer gives out.
+pub const LAST_SEQ: u64 = 1 << 53;
+
+/// The code when the text was not sealed with this key, or was changed.
+pub const FORGED: &str = "forged";
+
+/// The code when a frame carries a number that is not above the last one.
+pub const REPLAYED: &str = "replayed";
+
+/// How long a P-256 public key is: the uncompressed point.
+pub const PUBLIC_LENGTH: usize = 65;
+
+/// The nonce of a numbered frame: the prefix, then the number.
+pub fn frame_iv(prefix: u32, seq: u64) -> [u8; 12] {
+    let mut iv = [0; 12];
+    iv[..4].copy_from_slice(&prefix.to_be_bytes());
+    iv[4..].copy_from_slice(&seq.to_be_bytes());
+    iv
+}
+
+/// Which kept key to load.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Load {
+    /// The name it is kept under; the same letters `secrets/v1` allows.
+    pub name: String,
+    /// Makes and keeps a new key when there is none. A damaged one is never
+    /// replaced.
+    pub create: bool,
+}
+
+/// A private key the host holds, with its public half.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Pair {
+    /// The number of the private key.
+    pub key: u64,
+    /// The public key, [`PUBLIC_LENGTH`] bytes.
+    pub public: Bytes,
+}
+
+/// Keeps a private key in the system credential store.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Keep {
+    /// The private key.
+    pub key: u64,
+    /// The name to keep it under.
+    pub name: String,
+}
+
+/// Which kept key to forget for good.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Erase {
+    /// The name it is kept under.
+    pub name: String,
+}
+
+/// One agreement: a private key of ours and a public key of theirs.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct With {
+    /// Our private key.
+    pub key: u64,
+    /// Their public key.
+    pub peer: Bytes,
+}
+
+/// What an agreed key is good for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum Use {
+    /// Opens one text and seals one text, under random nonces.
+    #[default]
+    Once,
+    /// Seals frames. The host numbers them and never gives a number twice.
+    Send {
+        /// The first four bytes of every nonce.
+        prefix: u32,
+    },
+    /// Opens frames, each with a higher number than the one before.
+    Receive {
+        /// The first four bytes of every nonce.
+        prefix: u32,
+    },
+}
+
+/// P-256 agreements, one after the other, turned into AES-256 keys with
+/// HKDF-SHA256.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Agree {
+    /// The agreements, in the order they are put together.
+    pub with: Vec<With>,
+    /// The salt.
+    pub salt: Bytes,
+    /// The info text.
+    pub info: String,
+    /// The keys to make, in the order they are cut from the result.
+    ///
+    /// An agreement uses up every private key in it that [`Crypto::make`] gave
+    /// and that was never kept. Numbered keys need at least one of these, so
+    /// that no key comes twice: neither one that starts at 0 again, nor one
+    /// for another use.
+    pub keys: Vec<Use>,
+}
+
+/// The text a sealed one is bound to. For numbered frames the number stands
+/// between the two halves, in decimal.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Bound {
+    /// What comes before the number.
+    pub before: String,
+    /// What comes after it.
+    pub after: String,
+}
+
+impl Bound {
+    /// The whole text; `seq` is `None` for a key used once.
+    pub fn whole(&self, seq: Option<u64>) -> String {
+        let number = seq.map(|seq| seq.to_string()).unwrap_or_default();
+        format!("{}{number}{}", self.before, self.after)
+    }
+}
+
+/// Something to seal with AES-256-GCM.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Seal {
+    /// The agreed key.
+    pub key: u64,
+    /// The plain text.
+    pub data: Bytes,
+    /// What it is bound to.
+    pub bound: Bound,
+}
+
+impl fmt::Debug for Seal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Seal")
+            .field("key", &self.key)
+            .field("bound", &self.bound)
+            .finish_non_exhaustive()
+    }
+}
+
+/// A sealed text.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Sealed {
+    /// The number of the frame; 0 for a key used once.
+    pub seq: u64,
+    /// The nonce.
+    pub iv: Bytes,
+    /// The cipher text with its tag.
+    pub data: Bytes,
+}
+
+/// A sealed text to open.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Open {
+    /// The agreed key.
+    pub key: u64,
+    /// The number of the frame; not looked at for a key used once.
+    pub seq: u64,
+    /// The nonce.
+    pub iv: Bytes,
+    /// The cipher text with its tag.
+    pub data: Bytes,
+    /// What it is bound to.
+    pub bound: Bound,
+}
+
+/// Something to sign.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Sign {
+    /// The private key.
+    pub key: u64,
+    /// The message itself, not its hash.
+    pub data: Bytes,
+}
+
+impl fmt::Debug for Sign {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Sign")
+            .field("key", &self.key)
+            .finish_non_exhaustive()
+    }
+}
+
+service! {
+    /// Keys the host holds and what they lock, open and sign.
+    pub trait Crypto as CryptoV1 = "crypto/v1" {
+        /// Loads a kept private key; `None` when there is none and `create` is
+        /// off. Answers `damaged` when what is kept is not a key. A key the
+        /// plugin has in `secrets/v1` under this name is copied first and
+        /// stays there.
+        async fn load(Load) -> Option<Pair>;
+        /// A new private key, held only in memory.
+        async fn make(()) -> Pair;
+        /// Keeps a private key, replacing the one of the same name.
+        async fn keep(Keep) -> ();
+        /// Forgets a kept key, the one in `secrets/v1` too. Forgetting one that
+        /// is not there succeeds.
+        async fn erase(Erase) -> ();
+        /// Agrees on keys with someone.
+        async fn agree(Agree) -> Vec<u64>;
+        /// Seals a text.
+        async fn seal(Seal) -> Sealed;
+        /// Opens a sealed text. Answers [`FORGED`] or [`REPLAYED`]; neither
+        /// moves the last number on.
+        async fn open(Open) -> Bytes;
+        /// Signs with ECDSA P-256 and SHA-256; 64 bytes, `r` then `s`.
+        async fn sign(Sign) -> Bytes;
+        /// The only keys that stay when this run of the plugin ends. Each call
+        /// replaces the list; numbers that are gone are left out.
+        async fn hold(Vec<u64>) -> ();
+        /// Drops keys from memory. A kept key stays kept.
+        async fn forget(Vec<u64>) -> ();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_nonce_is_the_prefix_and_the_number() {
+        assert_eq!(frame_iv(2, 258), [0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 1, 2]);
+    }
+
+    #[test]
+    fn plain_text_never_shows_when_printed() {
+        let data = Bytes(b"hunter2".to_vec());
+        let seal = Seal {
+            key: 7,
+            data: data.clone(),
+            bound: Bound::default(),
+        };
+        let printed = format!(
+            "{seal:?} {:?}",
+            Sign {
+                key: 8,
+                data: data.clone()
+            }
+        );
+        assert!(printed.contains('7') && printed.contains('8'));
+        assert!(!printed.contains(&format!("{data:?}")));
+    }
+}

@@ -1,0 +1,34 @@
+mod comfort;
+mod desktop;
+mod panel;
+mod rules;
+mod screen;
+mod shape;
+mod taskbar;
+mod toast;
+mod toast_gone;
+mod tray;
+
+#[cfg(target_os = "macos")]
+mod mac;
+#[cfg(windows)]
+mod win;
+
+#[cfg(target_os = "macos")]
+use mac as system;
+#[cfg(windows)]
+use win as system;
+
+pub use comfort::Comfort;
+pub use desktop::{Desk, Seen};
+#[cfg(target_os = "macos")]
+pub use mac::{haptic, menu, space};
+pub use panel::{Kind, Moment, Tint, Told};
+pub use rules::{focus::Reason, front::{Front, FrontApp, FrontKind}, fullscreen::Fullscreen, topmost::Note};
+pub use screen::{Pixels, Point, Screen, Spot, nearest};
+pub use shape::Outline;
+pub use system::{Panel, Signals, comfort, covered, cursor, desks, front, front_spot, in_dock, left_button_down, screens, shift_down, taskbars, to_front};
+pub use taskbar::{Taskbar, TaskbarPart};
+pub use toast::{Toast, ToastButton, ToastIdentity, ToastPermission, ToastTold, Toasts, shows_words_when_locked, toast_permission};
+pub use toast_gone::forget as forget_toast_identity;
+pub use tray::{Icon, Row, Tray, TrayTold, context_menu};

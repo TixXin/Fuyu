@@ -1,0 +1,58 @@
+[tab]
+phrases = "Snippets"
+links = "Bookmarks"
+
+[page]
+tabs = "Snippets and bookmarks"
+loading = "Reading"
+
+[phrase]
+search = "Search snippets"
+add = "New snippet"
+editing = "Edit snippet"
+edit = "Edit {name}"
+remove = "Delete {name}"
+titleName = "Name"
+titlePlaceholder = "Name (the first line if empty)"
+textName = "Text"
+textPlaceholder = "Text, such as: Weekly report {date}"
+hint = "When copied, these are filled in: {date}, {time}, {datetime}, {weekday} and {clipboard} (the text on the clipboard now)."
+save = "Save"
+cancel = "Cancel"
+empty = "No snippets saved yet."
+noMatch = "No snippet matches"
+
+[link]
+empty = "No bookmarks yet"
+emptyHint = "After copying a link, press Bookmark on the island."
+remove = "Delete bookmark {name}"
+import = "Import bookmarks"
+importHint = "Reads a JSON export from Fuyu, or a text file with one address per line; saved addresses are skipped. A file can also be dropped on the list."
+export = "Export bookmarks"
+exported = "Bookmarks exported: {path}"
+showFolder = "Open the folder"
+
+[offer]
+title = "Link copied"
+save = "Bookmark"
+saved = "Bookmarked"
+known = "Already bookmarked"
+failed = "The bookmark wasn't saved"
+
+[notice]
+copied = "Copied"
+notCopied = "Could not copy"
+tooLong = "Too long once filled in; nothing was copied"
+blank = "A snippet needs some text"
+fullPhrases = "At most 100 snippets"
+fullLinks = "At most 1000 bookmarks"
+notRead = "Snippets and bookmarks could not be read, so they cannot be changed now"
+notWritten = "Could not save to the file; it will be tried again"
+notOpened = "Could not open it"
+oldUnread = "Some old snippets or bookmarks could not be read; it is tried again at the next start"
+setAside = "The data file was damaged and is kept as {file}"
+imported = "Imported {n} bookmarks"
+nothingNew = "No new bookmarks"
+noAddresses = "No web addresses were found in this file"
+notImported = "Could not import"
+notExported = "Could not export"

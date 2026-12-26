@@ -1,17 +1,20 @@
 import { existsSync, lstatSync, readdirSync, rmSync, statfsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readPackages } from "../check/cargo-manifest.mjs";
+import { RUST_WORKSPACES } from "../check/rust-roots.mjs";
 import { mainCheckout, PUBLISH_DIR, targetDir } from "./build-dirs.mjs";
+
+const REPO = fileURLToPath(new URL("../..", import.meta.url));
 
 export const MAX_AGE_DAYS = 3;
 export const KEEP = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const OWN_UNIT = /^(?:lib)?(fuyu|fuyu_lib)-([0-9a-z]+)(?:\.|$)/;
 const INCREMENTAL_UNIT = /^(.+)-([0-9a-z]+)$/;
 const TEMP_ARCHIVE = /^\.tmp.*\.temp-archive$/;
 const LANE_DIR = /^lane-(\d+|build)$/;
-const KNOWN_DIRS = new Set(["debug", "release", "agents", PUBLISH_DIR]);
+const KNOWN_DIRS = new Set(["debug", "release", "agents", PUBLISH_DIR, "wasm32-wasip1", "wasm32-wasip2", "package", "tmp"]);
 
 export function staleUnits(units, cutoff, keep = KEEP) {
   const byCrate = new Map();
@@ -83,8 +86,6 @@ export function profileDirs(target, depth = PROFILE_DEPTH) {
 export const RECENT_MS = 60 * 60 * 1000;
 export const MAX_UNITS = 8;
 export const LOW_FREE_BYTES = 40 * 1024 ** 3;
-const MEMBER_UNIT = /^(?:lib)?(plugin_base|plugin_base_macros|sherpa_runtime|fuyu_cli)-([0-9a-z]+)(?:\.|$)/;
-const WORKSPACE_CRATE = /^(?:fuyu|fuyu-base|fuyu-cli|fuyu-kernel|fuyu-platform|plugin-base|plugin-base-macros|sherpa-runtime)$/;
 const OBJECT_FILE = /\.rcgu\.o$/;
 const FINGERPRINT_EXTRA = /^(?:dep-|output-|invoked\.)|\.json$/;
 
@@ -139,7 +140,17 @@ export function freeBytes(dir) {
   }
 }
 
-function profileItems(profile, rules) {
+export function crateNames(workspace = RUST_WORKSPACES[0], root = REPO) {
+  return readPackages(root, workspace).flatMap((found) => [found.name, found.lib].filter(Boolean));
+}
+
+function cratePatterns(names) {
+  const units = names.map((name) => name.replaceAll("-", "_"));
+  const unit = units.length ? new RegExp(`^(?:lib)?(${units.join("|")})-([0-9a-z]+)(?:\\.|$)`) : /(?!)/;
+  return { unit, dirs: new Set(names) };
+}
+
+function profileItems(profile, rules, own) {
   const cutoff = rules[0].cutoff;
   const items = [];
   const incremental = path.join(profile, "incremental");
@@ -147,9 +158,9 @@ function profileItems(profile, rules) {
   for (const unit of staleByRules(caches.units, rules)) items.push({ path: path.join(incremental, unit), kind: "incremental" });
   for (const sub of ["deps", "build", ".fingerprint"]) {
     const dir = path.join(profile, sub);
-    const names = list(dir).filter((name) => !(sub === "build" && WORKSPACE_CRATE.test(name)));
+    const names = list(dir).filter((name) => !(sub === "build" && own.dirs.has(name)));
     if (sub === "build") {
-      for (const crate of list(dir).filter((name) => WORKSPACE_CRATE.test(name))) {
+      for (const crate of list(dir).filter((name) => own.dirs.has(name))) {
         const units = crateBuildUnits(path.join(dir, crate));
         const stale = new Set(staleByRules(units, rules));
         for (const { unit } of units) {
@@ -158,11 +169,9 @@ function profileItems(profile, rules) {
         }
       }
     }
-    for (const pattern of [OWN_UNIT, MEMBER_UNIT]) {
-      const own = groupUnits(names, pattern, (name) => mtime(path.join(dir, name)));
-      for (const unit of staleByRules(own.units, rules)) {
-        for (const name of own.entriesOf.get(unit)) items.push({ path: path.join(dir, name), kind: "own" });
-      }
+    const built = groupUnits(names, own.unit, (name) => mtime(path.join(dir, name)));
+    for (const unit of staleByRules(built.units, rules)) {
+      for (const name of built.entriesOf.get(unit)) items.push({ path: path.join(dir, name), kind: "own" });
     }
     for (const name of names) {
       if (TEMP_ARCHIVE.test(name) && mtime(path.join(dir, name)) < cutoff) items.push({ path: path.join(dir, name), kind: "temp" });
@@ -171,9 +180,10 @@ function profileItems(profile, rules) {
   return items;
 }
 
-export function plan(target, { now = Date.now(), maxAgeDays = MAX_AGE_DAYS, pressure = freeBytes(target) < LOW_FREE_BYTES } = {}) {
+export function plan(target, { now = Date.now(), maxAgeDays = MAX_AGE_DAYS, pressure = freeBytes(target) < LOW_FREE_BYTES, crates = crateNames() } = {}) {
   const rules = pruneRules({ now, maxAgeDays, pressure });
-  const items = profileDirs(target).flatMap((profile) => profileItems(profile, rules));
+  const own = cratePatterns(crates);
+  const items = profileDirs(target).flatMap((profile) => profileItems(profile, rules, own));
   const unknown = [];
   for (const name of list(target)) {
     const dir = path.join(target, name);
@@ -248,9 +258,14 @@ export function parseArgs(argv) {
 export function pruneMainTarget(options = {}) {
   try {
     const main = mainCheckout();
-    const result = prune(targetDir(main), options);
-    if (options.quiet && !result.bytes && !result.failed) return;
-    console.log(`[prune] ${summary(result, options.dryRun)}`);
+    for (const workspace of RUST_WORKSPACES) {
+      const desktop = workspace === RUST_WORKSPACES[0];
+      const target = desktop ? targetDir(main) : path.join(main, workspace.target);
+      if (!desktop && !existsSync(target)) continue;
+      const result = prune(target, { ...options, crates: crateNames(workspace) });
+      if (options.quiet && !result.bytes && !result.failed) continue;
+      console.log(`[prune] ${desktop ? "" : `${workspace.target}: `}${summary(result, options.dryRun)}`);
+    }
   } catch (error) {
     console.warn(`[prune] skipped: ${error.message}`);
   }

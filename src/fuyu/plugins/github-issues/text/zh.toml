@@ -1,0 +1,43 @@
+[page]
+list = "issue 列表"
+filter = "按标题或编号筛选"
+total = "{n} 条未关闭"
+refresh = "刷新"
+refreshing = "正在刷新…"
+settings = "管理仓库与设置"
+empty = "还没有关注的仓库。"
+setupHint = "添加要关注的仓库"
+openSettings = "去设置里添加"
+sample = "当前为示例仓库，添加你自己的仓库就会换掉它。"
+changeRepo = "更换仓库"
+
+[repo]
+list = "关注的仓库"
+input = "仓库"
+hint = "owner/repo 或 GitHub 链接"
+add = "添加"
+checking = "正在核对…"
+remove = "删除 {repo}"
+full = "最多关注 20 个仓库。"
+load = "载入示例"
+
+[group]
+loading = "加载中…"
+none = "没有未关闭的 issue"
+unmatched = "没有符合筛选的 issue"
+more = "还有 {n} 条"
+less = "收起"
+
+[problem]
+missing = "找不到这个仓库，或它是私有仓库"
+rate = "GitHub 每小时的请求额度用完了，过一会儿再试"
+failed = "加载失败：{why}"
+format = "格式是 owner/repo，例如 TixXin/fuyu。"
+duplicate = "这个仓库已经在列表里了。"
+unchecked = "没能核对：{why}"
+
+[notice]
+title = "{repo} 有新 issue"
+
+[bar]
+name = "GitHub Issues · {n} 条未关闭"

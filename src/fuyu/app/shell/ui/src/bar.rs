@@ -1,0 +1,485 @@
+use std::{cell::RefCell, rc::Rc};
+
+use app_kit::{
+    Amount, Lang, Radius, Size, Theme, Tone,
+    icon::Icon,
+    progress::{Progress, ProgressStyle},
+    time_text::TimeText,
+    timed_text::{Sung, SungText},
+    unit,
+};
+use app_shell_core::{
+    bar::{
+        items::{Offered, Zone},
+        lanes::Side,
+        line::{LineSize, plan_around, plan_beside},
+        plan::{Measured, Plan, PlanRules, plan},
+        room::{BarRoom, WidthMode},
+    },
+    open::linger::Bounds,
+    place::{NOTCH_DROP_HEIGHT, Notch},
+    settings::{BarTextAlign, IslandSettings},
+};
+use gpui::{
+    AnyElement, App, AvailableSpace, BoxShadow, Context, FontWeight, Hsla, InteractiveElement,
+    IntoElement, ParentElement, Pixels, Role, SharedString, StatefulInteractiveElement, Styled,
+    Window, canvas, div, point, prelude::FluentBuilder, px, size,
+};
+
+use crate::{
+    host::TrailEntry,
+    island::{Buttons, Island},
+    letters::lettered,
+    words::{Word, hidden_items, named},
+};
+
+pub const PADDING: f64 = 14.0;
+pub const GAP: f64 = 10.0;
+pub const CHIP: f64 = 30.0;
+const ITEM_HEIGHT: f32 = 26.0;
+const DOT: f32 = 7.0;
+const AFTER_THE_REST: u32 = 1 << 16;
+
+pub(crate) type ItemSpots = Rc<RefCell<Vec<(SharedString, Bounds)>>>;
+
+fn outlined(color: Hsla) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color,
+        offset: point(px(0.0), px(0.0)),
+        blur_radius: px(0.0),
+        spread_radius: px(1.0),
+        inset: false,
+    }]
+}
+
+fn entry_text(entry: &TrailEntry) -> SharedString {
+    if !entry.text.is_empty() {
+        entry.text.clone()
+    } else {
+        entry.sung.as_ref().map(Sung::text).unwrap_or_default()
+    }
+}
+
+fn item_contents(entry: &TrailEntry, theme: &Theme, live: bool, says: bool) -> gpui::Div {
+    let id = |part: &'static str| SharedString::from(format!("{}-{part}", entry.key));
+    let tone = entry.tone;
+    let text = if says {
+        entry_text(entry)
+    } else {
+        SharedString::default()
+    };
+    lettered(theme)
+        .relative()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(unit(5.0))
+        .h(unit(ITEM_HEIGHT))
+        .whitespace_nowrap()
+        .text_size(theme.text_size(Size::S))
+        .line_height(theme.line_height(Size::S))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme.tone(tone))
+        .children(
+            entry
+                .icon
+                .clone()
+                .map(|icon| Icon::new(icon).size(Size::S).paint(tone)),
+        )
+        .children(entry.progress.clone().map(|amount| {
+            let paint = if tone == Tone::Plain {
+                Tone::Accent
+            } else {
+                tone
+            };
+            let amount = if live { amount } else { Amount::Value(0.0) };
+            Progress::new(id("progress"), entry.name.clone(), amount)
+                .style(ProgressStyle::Ring)
+                .size(Size::Xs)
+                .paint(paint)
+        }))
+        .children(entry.time.clone().map(|clock| {
+            TimeText::new(id("time"), clock)
+                .size(Size::S)
+                .paint(tone)
+                .measured(!live)
+        }))
+        .when(!text.is_empty(), |made| match (&entry.sung, live) {
+            (Some(sung), true) => {
+                let mut sung = sung.clone();
+                if sung.line.text.is_empty() && sung.line.words.is_empty() {
+                    sung.line.text = text;
+                }
+                made.child(
+                    SungText::new(id("sung"), sung)
+                        .paint(tone)
+                        .max_width(unit(200.0)),
+                )
+            }
+            _ => made.child(div().max_w(unit(200.0)).truncate().child(text)),
+        })
+}
+
+pub(crate) fn contents(entry: &TrailEntry, theme: &Theme) -> gpui::Div {
+    item_contents(entry, theme, true, true)
+}
+
+fn name(theme: &Theme) -> gpui::Div {
+    lettered(theme)
+        .flex_none()
+        .whitespace_nowrap()
+        .text_size(theme.text_size(Size::S))
+        .line_height(theme.line_height(Size::S))
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(Word::Island.shared(theme.lang))
+}
+
+fn says(entry: &TrailEntry, settings: &IslandSettings) -> bool {
+    settings.shows_text && !entry_text(entry).is_empty()
+}
+
+fn is_among_the_words(entry: &TrailEntry, settings: &IslandSettings) -> bool {
+    let has_own_place = || {
+        let mut placed = settings.bar_items.iter();
+        placed.any(|placed| placed.id == entry.key.as_ref())
+    };
+    says(entry, settings) && !entry.center && !has_own_place()
+}
+
+fn shows_name(settings: &IslandSettings, notch: Option<Notch>) -> bool {
+    settings.shows_name && settings.shows_text && notch.is_none()
+}
+
+impl TrailEntry {
+    pub(crate) fn label(&self, lang: Lang) -> SharedString {
+        if self.text.is_empty() || self.text == self.name {
+            self.name.clone()
+        } else {
+            named(&self.name, &self.text, lang)
+        }
+    }
+}
+
+pub struct Plans {
+    pub with_line: Plan,
+    pub bare_width: f64,
+}
+
+pub fn measured_plan(
+    trail: &[TrailEntry],
+    settings: &IslandSettings,
+    (screen_width, notch): (f64, Option<Notch>),
+    line: Option<LineSize>,
+    theme: &Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> Plans {
+    let items: Vec<Measured> = trail
+        .iter()
+        .map(|entry| {
+            let is_words = notch.is_none() && is_among_the_words(entry, settings);
+            let after = match entry.side {
+                _ if !is_words => 0,
+                Side::Left => AFTER_THE_REST,
+                Side::Right => 2 * AFTER_THE_REST,
+            };
+            let rank = entry.rank.saturating_add(after);
+            let zone = match entry.side {
+                _ if entry.center => Zone::Center,
+                _ if is_words => Zone::Left,
+                Side::Left => Zone::Left,
+                Side::Right => Zone::Right,
+            };
+            let room = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
+            let drawn = item_contents(entry, theme, false, settings.shows_text)
+                .into_any_element()
+                .layout_as_root(room, window, cx);
+            Measured {
+                offered: Offered::new(&entry.key, zone, rank),
+                width: f64::from(f32::from(drawn.width)),
+            }
+        })
+        .collect();
+    let room = BarRoom {
+        width_extra: settings.bar_width_extra,
+        screen_width,
+        ..BarRoom::default()
+    };
+    let cap = room.cap(settings.bar_mode);
+    let fixed = match settings.bar_mode {
+        WidthMode::Auto => None,
+        WidthMode::Fixed => Some(settings.bar_fixed_width.min(cap)),
+        WidthMode::Strip => Some((cap * settings.bar_strip_percent / 100.0).round()),
+    };
+    let lead = if shows_name(settings, notch) {
+        let room = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
+        let drawn = name(theme)
+            .into_any_element()
+            .layout_as_root(room, window, cx);
+        f64::from(f32::from(drawn.width))
+    } else {
+        0.0
+    };
+    let rules = PlanRules {
+        padding: PADDING,
+        gap: GAP,
+        chip: CHIP,
+        cap,
+        fixed,
+        width_extra: settings.bar_width_extra,
+        shows_more: settings.shows_more,
+        lead,
+    };
+    let saved = &settings.bar_items;
+    let made = |line: Option<LineSize>| match (notch, line) {
+        (Some(notch), line) => {
+            let sides = (notch.width, room.max_wing_width(notch.width));
+            plan_around(&items, saved, rules, sides, line)
+        }
+        (None, Some(line)) => plan_beside(&items, saved, rules, line),
+        (None, None) => plan(&items, saved, rules),
+    };
+    let bare = made(None);
+    Plans {
+        bare_width: bare.width,
+        with_line: line.map_or(bare, |line| made(Some(line))),
+    }
+}
+
+pub struct Bar<'a> {
+    pub trail: &'a [TrailEntry],
+    pub plan: &'a Plan,
+    pub settings: &'a IslandSettings,
+    pub height: f64,
+    pub notch: Option<Notch>,
+    pub line: Option<AnyElement>,
+    pub buttons: &'a Buttons,
+    pub items: &'a ItemSpots,
+}
+
+impl Bar<'_> {
+    fn side(
+        &self,
+        zone: &[usize],
+        name: Option<gpui::Div>,
+        theme: &Theme,
+        cx: &mut Context<Island>,
+    ) -> gpui::Div {
+        let item = |index: &usize| {
+            let entry = &self.trail[*index];
+            let key = entry.key.clone();
+            let ring = theme.colors.focus;
+            item_contents(entry, theme, true, self.settings.shows_text)
+                .id(entry.key.clone())
+                .role(Role::Button)
+                .aria_label(entry.label(theme.lang))
+                .tab_index(0)
+                .rounded(theme.radius(Radius::Small))
+                .focus_visible(move |style| style.shadow(outlined(ring)))
+                .cursor_pointer()
+                .child(self.spot(entry.key.clone()))
+                .when(entry.page.is_none(), |made| made.child(self.place()))
+                .on_click(cx.listener(move |island, _, window, cx| {
+                    cx.stop_propagation();
+                    island.trail_pressed(&key, window, cx);
+                }))
+        };
+        let says = |index: &usize| says(&self.trail[*index], self.settings);
+        let at = zone.iter().position(says);
+        let (before, after) = zone.split_at(at.unwrap_or(zone.len()));
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(GAP as f32))
+            .children(before.iter().map(item))
+            .children(name)
+            .children(after.iter().map(item))
+    }
+
+    fn around_the_words(
+        &self,
+        row: gpui::Div,
+        more: Option<AnyElement>,
+        theme: &Theme,
+        cx: &mut Context<Island>,
+    ) -> gpui::Div {
+        let (words, left): (Vec<usize>, Vec<usize>) = self
+            .plan
+            .left
+            .iter()
+            .copied()
+            .partition(|index| is_among_the_words(&self.trail[*index], self.settings));
+        let right = &self.plan.right;
+        let middle = self.side(&words, self.name(theme), theme, cx).mx_auto();
+        row.gap(px(GAP as f32))
+            .when(!left.is_empty(), |made| {
+                made.child(self.side(&left, None, theme, cx))
+            })
+            .child(div().flex_1().min_w_0().flex().child(middle))
+            .when(!right.is_empty() || more.is_some(), |made| {
+                made.child(self.side(right, None, theme, cx).children(more))
+            })
+    }
+
+    fn name(&self, theme: &Theme) -> Option<gpui::Div> {
+        shows_name(self.settings, self.notch).then(|| name(theme))
+    }
+
+    fn has_words_in_the_middle(&self) -> bool {
+        let mut shown = self.plan.left.iter();
+        self.settings.text_align == BarTextAlign::Center
+            && self.plan.center.is_empty()
+            && self.notch.is_none()
+            && self.line.is_none()
+            && (shows_name(self.settings, None)
+                || shown.any(|index| is_among_the_words(&self.trail[*index], self.settings)))
+    }
+
+    fn spot(&self, key: SharedString) -> impl IntoElement + use<> {
+        let items = Rc::clone(self.items);
+        let note = move |place: gpui::Bounds<Pixels>, _: &mut Window, _: &mut App| {
+            let side = |length: Pixels| f64::from(f32::from(length));
+            items.borrow_mut().push((
+                key.clone(),
+                Bounds {
+                    left: side(place.left()),
+                    top: side(place.top()),
+                    right: side(place.right()),
+                    bottom: side(place.bottom()),
+                },
+            ));
+        };
+        canvas(note, |_, _, _, _| {}).absolute().size_full()
+    }
+
+    fn place(&self) -> impl IntoElement + use<> {
+        let buttons = Rc::clone(self.buttons);
+        let note = move |place: gpui::Bounds<Pixels>, _: &mut Window, _: &mut App| {
+            let side = |length: Pixels| f64::from(f32::from(length));
+            buttons.borrow_mut().push(Bounds {
+                left: side(place.left()),
+                top: side(place.top()),
+                right: side(place.right()),
+                bottom: side(place.bottom()),
+            });
+        };
+        canvas(note, |_, _, _, _| {}).absolute().size_full()
+    }
+
+    fn more(&self, theme: &Theme, cx: &mut Context<Island>) -> Option<AnyElement> {
+        let count = self.plan.more.len();
+        let ring = theme.colors.focus;
+        (count > 0).then(|| {
+            div()
+                .id("more")
+                .relative()
+                .role(Role::Button)
+                .aria_label(hidden_items(count, theme.lang))
+                .tab_index(0)
+                .focus_visible(move |style| style.shadow(outlined(ring)))
+                .cursor_pointer()
+                .child(self.place())
+                .on_click(cx.listener(|island, _, window, cx| {
+                    cx.stop_propagation();
+                    island.list_more(window, cx);
+                }))
+                .w(px(CHIP as f32))
+                .h(unit(20.0))
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .rounded_full()
+                .border_1()
+                .border_color(theme.colors.edge)
+                .bg(theme.colors.hover)
+                .text_size(theme.text_size(Size::Xs))
+                .text_color(theme.colors.dim)
+                .child(format!("+{count}"))
+                .into_any_element()
+        })
+    }
+
+    pub fn draw(self, theme: &Theme, cx: &mut Context<Island>) -> AnyElement {
+        self.buttons.borrow_mut().clear();
+        self.items.borrow_mut().clear();
+        let (more, plan) = (self.more(theme, cx), self.plan);
+        let row = div()
+            .w(px(plan.width as f32))
+            .h(px(self.height as f32))
+            .px(px(PADDING as f32))
+            .flex()
+            .items_center();
+        if self.has_words_in_the_middle() {
+            let made = self.around_the_words(row, more, theme, cx);
+            return lettered(theme).child(made).into_any_element();
+        }
+        let (on_left, on_right) = if plan.chip_on_left {
+            (more, None)
+        } else {
+            (None, more)
+        };
+        let name = self.name(theme);
+        let has_left = !plan.left.is_empty() || name.is_some();
+        let left = self.side(&plan.left, name, theme, cx).children(on_left);
+        let center = self.side(&plan.center, None, theme, cx);
+        let right = self
+            .side(&plan.right, None, theme, cx)
+            .children(on_right);
+        let has_center = !plan.center.is_empty();
+        let is_beside = self.notch.is_none();
+        let (beside, below) = if is_beside {
+            (self.line, None)
+        } else {
+            (None, self.line)
+        };
+        let row = match (beside, self.notch) {
+            (Some(line), _) => row
+                .gap(px(GAP as f32))
+                .when(has_left, |made| made.child(left))
+                .child(div().flex().flex_none().w(px(plan.line as f32)).child(line))
+                .when(has_center, |made| made.child(center))
+                .when(!plan.right.is_empty() || !plan.more.is_empty(), |made| {
+                    made.child(right.ml_auto())
+                }),
+            (None, None) if plan.is_empty() => row.justify_center().child(if has_left {
+                left.into_any_element()
+            } else {
+                div()
+                    .flex_none()
+                    .size(unit(DOT))
+                    .rounded_full()
+                    .bg(theme.colors.pulse)
+                    .into_any_element()
+            }),
+            (None, Some(notch)) => {
+                let wing = || div().flex_1().min_w_0().flex();
+                let camera = notch.width + 2.0 * GAP;
+                row.child(wing().justify_end().child(left))
+                    .child(div().flex_none().w(px(camera as f32)))
+                    .child(wing().child(right))
+            }
+            (None, None) if has_center => {
+                let wing = || div().flex_1().min_w_0().flex();
+                row.child(wing().child(left))
+                    .child(center)
+                    .child(wing().justify_end().child(right))
+            }
+            (None, None) => row.justify_between().child(left).child(right),
+        };
+        lettered(theme)
+            .child(row)
+            .children(below.map(|line| {
+                div()
+                    .w(px(plan.width as f32))
+                    .h(px(NOTCH_DROP_HEIGHT as f32))
+                    .px(px(PADDING as f32))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(line)
+            }))
+            .into_any_element()
+    }
+}

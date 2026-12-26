@@ -1,0 +1,102 @@
+[page]
+title = "System monitor"
+reading = "Reading system status…"
+readingHint = "CPU, memory, network speed and top programs appear as soon as the first sample arrives."
+unavailable = "System status is unavailable"
+unavailableHint = "This version can't read this computer's system status yet."
+failed = "Couldn't read system status"
+unreadable = "Unavailable"
+refresh = "Refresh"
+settings = "Monitor settings"
+
+[cpu]
+title = "Processor"
+fallback = "CPU"
+oneCore = "1 core"
+cores = "{count} cores"
+temperature = "CPU temperature"
+recent = "Last 5 minutes: average {average}, peak {peak}"
+
+[gpu]
+title = "Graphics"
+fallback = "GPU"
+vram = "VRAM"
+vramUsed = "used"
+shared = "Shared"
+power = "GPU power"
+temperature = "GPU temperature"
+engine3d = "3D"
+engineCopy = "Copy"
+engineDecode = "Decode"
+engineEncode = "Encode"
+
+[memory]
+title = "Memory"
+line = "{used} / {total} GB"
+
+[network]
+title = "Network"
+download = "Download"
+upload = "Upload"
+
+[battery]
+title = "Battery"
+charging = "charging"
+pluggedIn = "plugged in"
+onBattery = "on battery"
+
+[disk]
+title = "System disk"
+hoverMount = "System disk ({mount}) {free} free / {total}"
+hoverRoot = "System disk {free} free / {total}"
+
+[uptime]
+title = "Up"
+days = "{days}d {hours}h {minutes}m"
+hours = "{hours}h {minutes}m"
+minutes = "{minutes}m"
+
+[programs]
+byCpu = "Top programs by CPU"
+byMemory = "Top programs by memory"
+sortLabel = "Sort programs by"
+sortCpu = "CPU"
+sortMemory = "Memory"
+oneProcess = "1 process"
+processCount = "{count} processes"
+empty = "No running programs"
+openWindows = "Open Task Manager"
+openMac = "Open Activity Monitor"
+openFailedWindows = "Couldn't open Task Manager: {why}"
+openFailedMac = "Couldn't open Activity Monitor: {why}"
+selfName = "Fuyu"
+
+[bar]
+name = "System monitor live metrics"
+cpu = "CPU"
+memory = "RAM"
+gpu = "GPU"
+vram = "VRAM"
+disk = "DISK"
+battery = "BAT"
+
+[chart]
+cpu = "CPU usage over the last 5 minutes"
+cores = "Per-core usage"
+gpu = "GPU usage over the last 5 minutes"
+network = "Download and upload speed over the last 5 minutes"
+widgetNetwork = "Recent network download speed"
+
+[widget]
+systemStatus = "System status"
+network = "Network speed"
+placeholder = "–"
+memoryTopTitle = "Top memory apps"
+openMemoryTop = "View top memory apps"
+back = "Back"
+emptyApps = "No apps to show"
+
+[notice]
+oldTooLarge = "The previous configuration file is larger than 4 MB and was skipped."
+oldDamaged = "The previous configuration file is damaged and could not be imported."
+dismiss = "Dismiss notice"

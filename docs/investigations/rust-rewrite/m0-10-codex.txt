@@ -1,0 +1,13 @@
+real codex-cli 0.167.0-alpha.4.1 exec, local fake model, isolated CODEX_HOME, --dangerously-bypass-hook-trust
+plain = the readable powershell form (w114), install folder with space & $ () quote and %TEMP% in its name; probe only records how hooks are started
+
+none-none            exit=0 hooks=[] files=[]
+probe-present        exit=0 hooks=[SessionStart Completed; UserPromptSubmit Completed; Stop Completed] files=[]
+probe-deleted        exit=0 hooks=[SessionStart Completed; UserPromptSubmit Completed; Stop Completed] files=[]
+plain-present        exit=0 hooks=[SessionStart Completed; UserPromptSubmit Completed; Stop Completed] files=[agent-codex-running-hold.flag, agent-sessions, agent-status.json]
+plain-deleted        exit=0 hooks=[SessionStart Completed; UserPromptSubmit Completed; Stop Completed] files=[]
+
+how this Codex starts a hook (command line of the hook process and its two parents):
+    powershell.exe: "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "C:\Users...
+    pwsh.exe: "C:\Program Files\PowerShell\7\pwsh.exe" -NoProfile -Command "powershell.exe -NoProfile -ExecutionPolicy Bypas...
+    codex.exe: %USERPROFILE%\AppData\Local\OpenAI\Codex\bin\9e1da79431da526b\codex.exe exec --skip-git-repo-check --dangero...

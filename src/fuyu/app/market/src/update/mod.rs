@@ -1,0 +1,16 @@
+mod get;
+mod kept;
+mod manifest;
+mod resume;
+mod signed;
+mod swap;
+
+#[cfg(test)]
+mod tests;
+
+pub use get::{Channel, Endpoints, Fetch, check, download};
+pub use manifest::Offer;
+pub use signed::{check_comment, verify};
+pub use kept::{INSTALLED, PREVIOUS, keep_previous, restore};
+pub use resume::{Resume, confirm, pending, resume, safe_to_change, turn_back, waits_to_be_confirmed};
+pub use swap::{HEALTHY, Outcome, PENDING, Plan, Runs, Seen, Start, Setback, failed_version, finish, last_failure, news_of_failure};

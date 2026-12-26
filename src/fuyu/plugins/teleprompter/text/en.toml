@@ -1,0 +1,87 @@
+[page]
+switchScript = "Switch script"
+manageTitle = "Manage scripts"
+
+[sample]
+notice = "Sample script"
+edit = "Edit"
+
+[meta]
+noScroll = "No scrolling"
+words = "{n} words"
+est = "~{dur}"
+active = "Active"
+speed = "{n} px/s"
+font = "{n}px"
+
+[stage]
+starting = "Starting soon"
+hoverPaused = "Paused on hover"
+ended = "End of script"
+progress = "Script progress"
+
+[window]
+away = "The script is scrolling in its own window"
+popIn = "Bring it back to the island"
+popOut = "Open in its own window"
+
+[action]
+play = "Play"
+pause = "Pause"
+reset = "Restart"
+prevLine = "Previous line"
+nextLine = "Next line"
+slower = "Slower"
+faster = "Faster"
+smallerFont = "Smaller text"
+largerFont = "Larger text"
+manageScripts = "Manage scripts"
+settings = "Open Teleprompter settings"
+back = "Back to prompter"
+addScript = "New script"
+editActive = "Edit active script"
+edit = "Edit"
+remove = "Delete"
+moveUp = "Move up"
+moveDown = "Move down"
+setActive = "Set active"
+save = "Save"
+cancel = "Cancel"
+restoreSample = "Restore samples"
+retry = "Retry reading"
+
+[empty]
+loading = "Loading scripts…"
+title = "No scripts yet"
+note = "Create a script here or in settings to scroll smoothly right below the notch while presenting or recording."
+goSettings = "Add in settings"
+loadSample = "Load sample scripts"
+
+[scripts]
+listName = "Scripts"
+hint = "Store multiple scripts and pick any item to make it active. Click Save to apply edits."
+max = "Up to {max} scripts"
+defaultTitle = "Script {n}"
+
+[form]
+titleLabel = "Script title"
+titlePlaceholder = "Script title, e.g. Product demo intro"
+bodyLabel = "Script body"
+bodyPlaceholder = "Type or paste your script here. Blank lines create paragraphs…"
+needContent = "Enter a title or script text"
+
+[voice]
+title = "Voice follow"
+note = "Manual positioning and timed auto-scrolling are supported now. Speech-following scroll will be added once the plugin platform exposes a voice recognition service."
+
+[bar]
+ready = "Prompt"
+
+[error]
+unreadableTitle = "Scripts file could not be read"
+unreadableHint = "Writing is paused so your scripts stay safe. Reading will be retried automatically."
+saveFailed = "Could not save: {reason}"
+tooLarge = "The scripts file is too large to read"
+recoveredBackup = "The scripts file was damaged and was restored from backup."
+corruptEmpty = "The scripts file was damaged with no usable backup; the damaged copy was kept aside."
+legacyUnreadable = "The previous version's scripts could not be read yet; it will be retried next time."

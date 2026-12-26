@@ -1,0 +1,99 @@
+[package]
+name = "system-monitor"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-island.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-desktop.workspace = true
+fuyu-system-image.workspace = true
+fuyu-system-legacy.workspace = true
+fuyu-system-machine.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/system-monitor"
+title = { zh = "系统监控", en = "System monitor" }
+summary = { zh = "在岛上看处理器、内存、显卡、网速、电池和最占资源的程序，读数偏高时收起条会变色提醒", en = "CPU, GPU, memory, network, battery and the busiest programs on the island; the bar changes color when readings run high" }
+icon = "assets/icon.svg"
+categories = ["system", "utilities"]
+keywords = [
+  "系统监控",
+  "性能",
+  "任务管理器",
+  "活动监视器",
+  "处理器",
+  "CPU",
+  "GPU",
+  "显卡",
+  "显存",
+  "内存",
+  "网速",
+  "电池",
+  "磁盘",
+  "温度",
+  "system monitor",
+  "performance",
+  "memory",
+  "RAM",
+  "network speed",
+  "battery",
+  "disk",
+  "task manager",
+]
+uses = [
+  "apps/v1",
+  "blob/v1",
+  "fs/v1",
+  "image/v1",
+  "island/v1",
+  "legacy/v1",
+  "power/v1",
+  "timer/v1",
+]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "系统监控", en = "System monitor" }, height = 400 },
+  { kind = "island.collapsed/v2", id = "bar", title = { zh = "实时指标", en = "Live metrics" } },
+  { kind = "widget/v2", id = "system-status", title = { zh = "系统状态", en = "System status" }, sizes = ["s", "m"], settings = true },
+  { kind = "widget/v2", id = "network", title = { zh = "实时网速", en = "Network speed" }, sizes = ["s", "m"], settings = true },
+]
+commands = [
+  { id = "open", title = { zh = "打开系统监控", en = "Open System monitor" }, opens_island = true, view = "main" },
+  { id = "refresh", title = { zh = "刷新系统监控", en = "Refresh System monitor" } },
+]
+settings = [
+  { key = "layout", kind = "choice", title = { zh = "排版", en = "Layout" }, default = "auto", options = [
+    { value = "auto", zh = "自动（窄时一栏）", en = "Auto (one column when narrow)" },
+    { value = "single", zh = "一栏", en = "One column" },
+    { value = "double", zh = "两栏", en = "Two columns" },
+  ] },
+  { key = "backgroundHistory", kind = "toggle", title = { zh = "后台记录网速和 GPU 曲线", en = "Record network and GPU charts in the background" }, default = false, systems = ["windows"], sync = "local", help = { zh = "页面关着时默认只每 5 秒记一次 CPU。打开后监控页和窗口都关着时也每 5 秒记一次网速和 GPU。", en = "With the page closed, CPU is recorded every 5 seconds. Turn this on to also record network and GPU every 5 seconds while every window is closed." } },
+  { key = "showOnBar", kind = "toggle", title = { zh = "在收起条显示实时指标", en = "Show live metrics on collapsed bar" }, default = true },
+  { key = "barCpu", kind = "toggle", title = { zh = "收起条显示 CPU 占用率", en = "Show CPU usage on collapsed bar" }, default = true },
+  { key = "barMemory", kind = "toggle", title = { zh = "收起条显示内存占用率", en = "Show memory usage on collapsed bar" }, default = true },
+  { key = "barCpuTemperature", kind = "toggle", title = { zh = "收起条显示 CPU 温度", en = "Show CPU temperature on collapsed bar" }, default = false, systems = ["windows"], sync = "local", help = { zh = "优先读硬件传感器；只有主板温区且读数长期固定不变的电脑上会自动隐藏。", en = "Reads the CPU temperature sensor first; hidden automatically on PCs whose motherboard thermal zone never changes." } },
+  { key = "barGpuTemperature", kind = "toggle", title = { zh = "收起条显示 GPU 温度", en = "Show GPU temperature on collapsed bar" }, default = false, systems = ["windows"], sync = "local" },
+  { key = "barVram", kind = "toggle", title = { zh = "收起条显示显存占用", en = "Show VRAM usage on collapsed bar" }, default = false, help = { zh = "Mac 的显卡与系统共用内存，这里显示 GPU 正在占用的那部分内存。", en = "On a Mac the GPU shares system memory; this shows the part the GPU is using." } },
+  { key = "barNetwork", kind = "toggle", title = { zh = "收起条显示网速", en = "Show network speed on collapsed bar" }, default = false },
+  { key = "barDisk", kind = "toggle", title = { zh = "收起条显示系统盘剩余空间", en = "Show system disk free space on collapsed bar" }, default = false },
+  { key = "barBattery", kind = "toggle", title = { zh = "收起条显示电池电量", en = "Show battery level on collapsed bar" }, default = false, help = { zh = "没有电池的台式机不会显示。", en = "Hidden on desktops without a battery." } },
+  { key = "intervalMs", kind = "choice", title = { zh = "收起条刷新间隔", en = "Collapsed bar refresh interval" }, default = 2000, options = [
+    { value = 1000, zh = "1 秒", en = "1s" },
+    { value = 2000, zh = "2 秒", en = "2s" },
+    { value = 5000, zh = "5 秒", en = "5s" },
+    { value = 10000, zh = "10 秒", en = "10s" },
+  ], help = { zh = "监控页开着时固定每秒刷新。", en = "The monitor page always refreshes every second while it is open." } },
+]

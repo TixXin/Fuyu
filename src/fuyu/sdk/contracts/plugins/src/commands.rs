@@ -1,0 +1,128 @@
+//! `commands/v1`: the commands of every plugin that is on, and how to run one.
+
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use fuyu_api::{BoxFuture, Caller, Failure, service};
+use serde::{Deserialize, Serialize};
+
+/// The service name.
+pub const SERVICE: &str = "commands/v1";
+
+/// One command of a plugin that is on.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Command {
+    /// The plugin that has it.
+    pub plugin: String,
+    /// Its id, unique within the plugin.
+    pub id: String,
+    /// Its name in the user's language.
+    pub title: String,
+    /// The plugin's name in the user's language.
+    pub plugin_title: String,
+    /// Other words to find it by: both names in the other language and the plugin's keywords.
+    pub words: Vec<String>,
+    /// The shortcut that runs it now.
+    pub key: Option<String>,
+    /// Running it opens the island.
+    pub opens_island: bool,
+    /// It works on the selected text, so it does little when run from a list.
+    pub takes_selection: bool,
+    /// It works on a link or file handed in from outside, so it does little when run from a list.
+    pub takes_handed: bool,
+}
+
+/// One installed plugin.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Plugin {
+    /// Its id.
+    pub id: String,
+    /// Its name in the user's language.
+    pub title: String,
+    /// Whether it is on; a plugin that sleeps until it is needed is on.
+    pub on: bool,
+}
+
+/// Which command to run.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Run {
+    /// The plugin that has it.
+    pub plugin: String,
+    /// Its id.
+    pub id: String,
+}
+
+service! {
+    /// Commands of the plugins that are on.
+    pub trait Commands as CommandsV1 = "commands/v1" {
+        /// Every command, the plugin installed first at the front.
+        async fn list(()) -> Vec<Command>;
+        /// Every installed plugin.
+        async fn plugins(()) -> Vec<Plugin>;
+        /// Run a command, as if its shortcut was pressed. Fails with `not-found` when there is no
+        /// such command or its plugin is off.
+        async fn run(Run) -> ();
+        /// A plugin was installed, removed, turned on or off, or a shortcut changed.
+        event changed -> ();
+    }
+}
+
+#[derive(Default)]
+struct Held {
+    commands: Vec<Command>,
+    plugins: Vec<Plugin>,
+    ran: Vec<Run>,
+}
+
+/// Commands for plugin tests: it lists what the test put in and remembers what was run.
+#[derive(Default)]
+pub struct FakeCommands(Mutex<Held>);
+
+impl FakeCommands {
+    /// What `list` answers from here on.
+    pub fn set_commands(&self, commands: Vec<Command>) {
+        self.lock().commands = commands;
+    }
+
+    /// What `plugins` answers from here on.
+    pub fn set_plugins(&self, plugins: Vec<Plugin>) {
+        self.lock().plugins = plugins;
+    }
+
+    /// What was run so far, in order.
+    pub fn ran(&self) -> Vec<Run> {
+        self.lock().ran.clone()
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Held> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn start(&self, run: Run) -> Result<(), Failure> {
+        let mut held = self.lock();
+        let known = held.commands.iter().any(|one| one.plugin == run.plugin && one.id == run.id);
+        if !known {
+            return Err(Failure::new("not-found", format!("{} has no command {}", run.plugin, run.id)));
+        }
+        held.ran.push(run);
+        Ok(())
+    }
+}
+
+impl Commands for FakeCommands {
+    fn list(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Vec<Command>, Failure>> {
+        let commands = self.lock().commands.clone();
+        Box::pin(std::future::ready(Ok(commands)))
+    }
+
+    fn plugins(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Vec<Plugin>, Failure>> {
+        let plugins = self.lock().plugins.clone();
+        Box::pin(std::future::ready(Ok(plugins)))
+    }
+
+    fn run(&self, _caller: Caller, request: Run) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(std::future::ready(self.start(request)))
+    }
+}

@@ -13,9 +13,12 @@ export const TROUBLE_FILE = "peer-trouble.json";
 export const AWAY_FILE = "peer-away.json";
 export const CLASH_FILE = "peer-claims.json";
 const REMIND_MS = 6 * 60 * 60_000;
+const cargoUpdate = (manifest) => `pnpm heavy -- cargo update --workspace --manifest-path ${manifest}`;
 const REMAKE = [
   [/(^|\/)pnpm-lock\.yaml$/, "pnpm install --lockfile-only"],
-  [/(^|\/)Cargo\.lock$/, "pnpm heavy -- cargo update --workspace --manifest-path src/desktop/tauri/Cargo.toml"],
+  [/^src\/fuyu\/app\/Cargo\.lock$/, cargoUpdate("src/fuyu/app/Cargo.toml")],
+  [/^src\/fuyu\/Cargo\.lock$/, cargoUpdate("src/fuyu/Cargo.toml")],
+  [/(^|\/)Cargo\.lock$/, cargoUpdate("src/desktop/tauri/Cargo.toml")],
   [/(^|\/)searchIndex\.json$/, "pnpm settings:index"],
   [/^packages\/plugin-services\/src\/generated\//, "pnpm gen:rust-types"],
 ];

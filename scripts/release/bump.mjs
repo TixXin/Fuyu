@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { betaTags, mergeBetaNotes } from "./beta-notes.mjs";
-import { baseTag, draftNotes } from "./notes-draft.mjs";
+import { baseTag, draftNotes, isNewAppCommit } from "./notes-draft.mjs";
 import { isPrerelease } from "./channel.mjs";
 import { sourceNextSinceProblem, stampNextSince } from "./since.mjs";
 import { bumpProblem, VERSION_FILES, writeVersion } from "./versions.mjs";
@@ -56,14 +56,15 @@ if (existsSync(notes)) {
   const merged = mergeBetaNotes(betas.map((tag) => readFileSync(`docs/releases/${tag}.md`, "utf8")));
   const since = merged ? betas[0] : base;
   const range = since ? `${since}..HEAD` : "HEAD";
-  const commits = git(["log", "--no-merges", "--format=%h%x1f%s%x1f%b%x1e", range])
+  const commits = git(["log", "--no-merges", "--format=%h%x1f%s%x1f%b%x1e", range, "--", ".", ":(exclude)src/fuyu"])
     .split("\x1e")
     .map((entry) => entry.trim())
     .filter(Boolean)
     .map((entry) => {
       const [hash, subject = "", body = ""] = entry.split("\x1f");
       return { hash, subject, body };
-    });
+    })
+    .filter((commit) => !isNewAppCommit(commit));
   writeFileSync(notes, draftNotes(version, base, commits, merged, since));
   if (merged) console.log(`✓ ${notes}: the notes of ${betas.join(", ")} merged in, and ${commits.length} commits since ${since}.`);
   else console.log(`✓ ${notes}: a draft with ${commits.length} commits since ${since ?? "the first commit"} to rewrite for users.`);

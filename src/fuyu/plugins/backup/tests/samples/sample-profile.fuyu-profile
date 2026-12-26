@@ -1,0 +1,62 @@
+{
+  "format": "fuyu-profile",
+  "version": 1,
+  "exportedAt": "2026-12-20T09:00:00Z",
+  "from": {
+    "app": "0.4.2",
+    "platform": "windows"
+  },
+  "plugins": [
+    {
+      "id": "@fuyu/weather",
+      "source": "market",
+      "enabled": true,
+      "version": "^1.4.2",
+      "config": {
+        "city": "Hangzhou",
+        "server": "https://weather.example.com",
+        "apiKey": "must-be-scrubbed",
+        "cliPath": "C:\\Tools\\weather.exe"
+      }
+    },
+    {
+      "id": "@alice/handcrafted",
+      "source": "manual",
+      "enabled": true
+    }
+  ],
+  "builtins": {
+    "calendar": {
+      "enabled": false
+    },
+    "cc-connect": {
+      "enabled": true,
+      "config": {
+        "path": "C:\\Tools\\cc.exe",
+        "run": true,
+        "theme": "compact"
+      }
+    }
+  },
+  "settings": {
+    "fuyu-locale": "zh-CN",
+    "fuyu-settings": {
+      "appearanceMode": "dark",
+      "islandMonitor": "\\\\.\\DISPLAY2",
+      "islandExpandShortcut": "Ctrl+Alt+Space"
+    },
+    "fuyu-save-directory": "D:\\Backups"
+  },
+  "shortcuts": {
+    "plugins": {
+      "@fuyu/weather": {
+        "refresh": "Ctrl+Alt+W"
+      }
+    }
+  },
+  "machineSpecific": [],
+  "signature": {
+    "alg": "ed25519",
+    "value": "sample-sig"
+  }
+}

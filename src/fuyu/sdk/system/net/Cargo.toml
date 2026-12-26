@@ -1,0 +1,15 @@
+[package]
+name = "fuyu-system-net"
+description = "Fuyu system contracts: Outgoing connections and the local HTTP server"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+repository.workspace = true
+
+[dependencies]
+fuyu-api.workspace = true
+fuyu-system-base.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true

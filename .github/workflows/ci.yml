@@ -36,6 +36,13 @@ jobs:
       rust: ${{ steps.scope.outputs.rust }}
       rust_macos: ${{ steps.scope.outputs.rust_macos }}
       mobile: ${{ steps.scope.outputs.mobile }}
+      next: ${{ steps.scope.outputs.next }}
+      next_compile: ${{ steps.scope.outputs.next_compile }}
+      next_app: ${{ steps.scope.outputs.next_app }}
+      next_app_macos: ${{ steps.scope.outputs.next_app_macos }}
+      next_cli: ${{ steps.scope.outputs.next_cli }}
+      next_plugins: ${{ steps.scope.outputs.next_plugins }}
+      next_publish: ${{ steps.scope.outputs.next_publish }}
     steps:
       - uses: actions/checkout@v4
 
@@ -170,6 +177,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src/desktop/tauri
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - uses: taiki-e/install-action@nextest
 
@@ -253,6 +261,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src/desktop/tauri
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - uses: taiki-e/install-action@nextest
 
@@ -328,9 +337,143 @@ jobs:
       - name: Export the web build
         run: pnpm export:web
 
+  next:
+    needs: scope
+    if: needs.scope.outputs.next == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Crate boundaries
+        run: node scripts/check/check-rust-crates.mjs
+
+      - name: File size
+        run: node scripts/check/check-file-size.mjs
+
+      - uses: dtolnay/rust-toolchain@master
+        if: needs.scope.outputs.next_compile == 'true'
+        with:
+          toolchain: 1.100.0
+          components: clippy
+          targets: wasm32-wasip1
+
+      - uses: Swatinem/rust-cache@v2
+        if: needs.scope.outputs.next_compile == 'true'
+        with:
+          workspaces: src/fuyu
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Plugin and SDK tests
+        if: needs.scope.outputs.next_compile == 'true'
+        run: cargo test --manifest-path src/fuyu/Cargo.toml --workspace --no-fail-fast
+
+      - name: Clippy
+        if: ${{ !cancelled() && needs.scope.outputs.next_compile == 'true' }}
+        run: cargo clippy --manifest-path src/fuyu/Cargo.toml --workspace --all-targets --keep-going -- -D warnings
+
+      - name: Changed plugins as wasm
+        if: ${{ !cancelled() && needs.scope.outputs.next_plugins != '' }}
+        env:
+          PICKS: ${{ needs.scope.outputs.next_plugins }}
+        run: |
+          for name in $PICKS; do
+            [ "$name" = "-p" ] && continue
+            cargo run --manifest-path src/fuyu/Cargo.toml -p fuyu-command -- plugin build "src/fuyu/plugins/$name"
+          done
+          node scripts/check/check-rust-crates.mjs --wasm src/fuyu/target/fuyu
+
+      - name: SDK packages can be published
+        if: ${{ !cancelled() && needs.scope.outputs.next_publish != '' }}
+        env:
+          PICKS: ${{ needs.scope.outputs.next_publish }}
+        run: cargo publish --dry-run --manifest-path src/fuyu/Cargo.toml $PICKS
+
+  next-app:
+    needs: scope
+    if: needs.scope.outputs.next_app == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.0
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            src/fuyu/app
+            src/fuyu
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: App tests
+        run: cargo test --manifest-path src/fuyu/app/Cargo.toml --workspace --no-fail-fast
+
+      - name: App clippy
+        if: ${{ !cancelled() }}
+        run: cargo clippy --manifest-path src/fuyu/app/Cargo.toml --workspace --all-targets --keep-going -- -D warnings
+
+      - name: Command line
+        if: ${{ !cancelled() && needs.scope.outputs.next_cli == 'true' }}
+        shell: bash
+        run: |
+          cargo test --manifest-path src/fuyu/Cargo.toml -p fuyu-command
+          FUYU_RELEASE_NAME=com.tixxin.fuyu cargo test --manifest-path src/fuyu/Cargo.toml -p fuyu-command --test old_settings
+          cargo clippy --manifest-path src/fuyu/Cargo.toml -p fuyu-command --all-targets -- -D warnings
+
+  next-app-macos:
+    needs: scope
+    if: needs.scope.outputs.next_app_macos == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.0
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            src/fuyu/app
+            src/fuyu
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: App tests
+        run: cargo test --manifest-path src/fuyu/app/Cargo.toml --workspace --no-fail-fast
+
+      - name: App clippy
+        if: ${{ !cancelled() }}
+        run: cargo clippy --manifest-path src/fuyu/app/Cargo.toml --workspace --all-targets --keep-going -- -D warnings
+
+      - name: Command line
+        if: ${{ !cancelled() }}
+        run: |
+          cargo test --manifest-path src/fuyu/Cargo.toml -p fuyu-command
+          FUYU_RELEASE_NAME=com.tixxin.fuyu cargo test --manifest-path src/fuyu/Cargo.toml -p fuyu-command --test old_settings
+          cargo clippy --manifest-path src/fuyu/Cargo.toml -p fuyu-command --all-targets -- -D warnings
+
   check:
     if: always()
-    needs: [scope, docs, frontend, regression, rust, rust-macos, mobile]
+    needs: [scope, docs, frontend, regression, rust, rust-macos, mobile, next, next-app, next-app-macos]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -343,12 +486,18 @@ jobs:
           RUN_RUST: ${{ needs.scope.outputs.rust }}
           RUN_RUST_MACOS: ${{ needs.scope.outputs.rust_macos }}
           RUN_MOBILE: ${{ needs.scope.outputs.mobile }}
+          RUN_NEXT: ${{ needs.scope.outputs.next }}
+          RUN_NEXT_APP: ${{ needs.scope.outputs.next_app }}
+          RUN_NEXT_APP_MACOS: ${{ needs.scope.outputs.next_app_macos }}
           DOCS: ${{ needs.docs.result }}
           FRONTEND: ${{ needs.frontend.result }}
           REGRESSION: ${{ needs.regression.result }}
           RUST: ${{ needs.rust.result }}
           RUST_MACOS: ${{ needs.rust-macos.result }}
           MOBILE: ${{ needs.mobile.result }}
+          NEXT: ${{ needs.next.result }}
+          NEXT_APP: ${{ needs.next-app.result }}
+          NEXT_APP_MACOS: ${{ needs.next-app-macos.result }}
           MAC_VERIFIED: ${{ contains(github.event.pull_request.labels.*.name, 'mac-verified') }}
         run: |
           echo "scope=$SCOPE run-docs=$RUN_DOCS run-frontend=$RUN_FRONTEND run-regression=$RUN_REGRESSION run-rust=$RUN_RUST run-rust-macos=$RUN_RUST_MACOS run-mobile=$RUN_MOBILE mac-verified=$MAC_VERIFIED docs=$DOCS frontend=$FRONTEND regression=$REGRESSION rust=$RUST rust-macos=$RUST_MACOS mobile=$MOBILE"
@@ -366,6 +515,10 @@ jobs:
           need_ok "$RUN_REGRESSION" "$REGRESSION" || exit 1
           need_ok "$RUN_RUST" "$RUST" || exit 1
           need_ok "$RUN_MOBILE" "$MOBILE" || exit 1
+          echo "run-next=$RUN_NEXT run-next-app=$RUN_NEXT_APP run-next-app-macos=$RUN_NEXT_APP_MACOS next=$NEXT next-app=$NEXT_APP next-app-macos=$NEXT_APP_MACOS"
+          need_ok "$RUN_NEXT" "${NEXT:-skipped}" || exit 1
+          need_ok "$RUN_NEXT_APP" "${NEXT_APP:-skipped}" || exit 1
+          need_ok "$RUN_NEXT_APP_MACOS" "${NEXT_APP_MACOS:-skipped}" || exit 1
           if [ "$RUN_RUST_MACOS" = true ] && [ "$MAC_VERIFIED" != true ]; then
             [ "$RUST_MACOS" = success ] || exit 1
           else

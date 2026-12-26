@@ -1,0 +1,4 @@
+real codex-cli 0.167.0-alpha.4.1 app-server, approvals on, hook trust recorded in the isolated CODEX_HOME from hooks/list
+
+plain-present    requests=2 turnCompleted=true approvalsAsked=[item/commandExecution/requestApproval] listed=5 hooks=[sessionStart:completed,userPromptSubmit:completed,permissionRequest:completed,stop:completed] files=[agent-sessions,agent-status.json] sessions=[ended=true]
+plain-deleted    requests=2 turnCompleted=true approvalsAsked=[item/commandExecution/requestApproval] listed=5 hooks=[sessionStart:completed,userPromptSubmit:completed,permissionRequest:completed,stop:completed] files=[] sessions=[]

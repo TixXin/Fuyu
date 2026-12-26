@@ -1,0 +1,58 @@
+[package]
+name = "center-pattern"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-agents.workspace = true
+fuyu-contracts-media.workspace = true
+fuyu-contracts-plugins.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-image.workspace = true
+fuyu-system-legacy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/center-pattern"
+off_at_first = true
+title = { zh = "中心图案", en = "Center pattern" }
+summary = { zh = "在收起的岛中间显示图案或像素宠物，跟着 AI 代理和音乐变样子", en = "Shows a pattern or pixel pet in the middle of the closed island that reacts to AI agents and music" }
+icon = "assets/icon.svg"
+categories = ["media"]
+keywords = ["center pattern", "pet", "mascot", "jellyfish", "mood", "中心图案", "宠物", "水母", "心情"]
+uses = ["agents/v1", "media/v1", "commands/v1", "fs/v1", "image/v1", "blob/v1", "timer/v1", "legacy/v1"]
+points = [
+  { kind = "island.center/v2", id = "center", title = { zh = "中心图案", en = "Center pattern" } },
+  { kind = "settings.page/v2", id = "manage", title = { zh = "中心图案和宠物", en = "Center pattern and pets" } },
+]
+commands = [
+  { id = "rescan", title = { zh = "重新扫描宠物", en = "Rescan pets" } },
+]
+settings = [
+  { key = "pattern", kind = "choice", title = { zh = "图案", en = "Pattern" }, default = "eyes", options = [
+    { value = "eyes", zh = "眼睛", en = "Eyes" },
+    { value = "bird", zh = "小鸟", en = "Bird" },
+    { value = "orb", zh = "光点", en = "Light" },
+    { value = "cat", zh = "小猫", en = "Cat" },
+    { value = "mark", zh = "水母", en = "Jellyfish" },
+    { value = "pet", zh = "宠物", en = "Pet" },
+  ] },
+  { key = "pet", kind = "text", title = { zh = "宠物编号", en = "Pet id" }, default = "xiaoba", help = { zh = "图案选「宠物」时显示哪一只，默认 xiaoba；留空显示眼睛。也可以在下方宠物列表直接点选。", en = "Which pet the Pet pattern shows; xiaoba by default. Leave empty to show the eyes, or pick one from the pet list below." } },
+  { key = "size", kind = "slider", title = { zh = "大小（像素）", en = "Size (px)" }, default = 24, min = 16, max = 30, step = 1, help = { zh = "图案的高度，默认 24，和收起的岛上的环一样高；宠物比它高 4。", en = "How tall the pattern is; 24 by default, as tall as the rings on the collapsed bar. A pet is 4 taller." } },
+  { key = "jellyfishNightDoze", kind = "toggle", title = { zh = "夜间打瞌睡", en = "Doze at night" }, default = false, help = { zh = "23:00 到次日 06:00 没有更急的事时进入打瞌睡状态。", en = "Doze between 23:00 and 06:00 when nothing busier is going on." } },
+]

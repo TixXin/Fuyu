@@ -1,0 +1,289 @@
+# 改完以后在正式主程序里重量，提交 edb262f88，2026-12-25 00:14Z 起
+# 列：秒,在做什么,插件进程 MB,主程序 MB,插件进程个数
+
+## 第一次开，第 1 遍
+4,启动中,101.1,102.4,1
+5,启动中,81.4,98.8,1
+6,启动中,85.0,99.0,1
+6,启动中,84.9,91.5,1
+7,启动中,85.0,90.7,1
+7,启动中,84.0,89.8,1
+8,启动中,85.0,89.8,1
+8,启动中,84.0,89.8,1
+9,启动中,85.0,89.9,1
+9,启动中,85.0,93.7,1
+10,启动中,85.0,94.8,1
+10,启动中,71.2,90.3,1
+11,启动中,71.2,90.3,1
+11,启动中,71.2,86.8,1
+12,启动中,71.2,86.9,1
+12,启动中,71.2,86.8,1
+13,启动中,71.2,86.8,1
+13,启动中,71.2,86.7,1
+14,启动中,71.2,86.7,1
+14,启动中,71.2,86.7,1
+15,启动中,71.2,86.7,1
+15,启动中,71.2,86.7,1
+16,启动中,71.2,86.8,1
+16,启动中,71.2,86.7,1
+17,启动中,71.2,86.7,1
+17,启动中,71.2,86.7,1
+18,启动中,71.2,86.7,1
+18,启动中,71.2,86.7,1
+19,启动中,71.2,86.7,1
+20,启动中,71.2,86.7,1
+20,启动中,71.2,86.7,1
+21,启动中,70.8,86.6,1
+21,启动中,70.8,86.6,1
+22,启动中,70.8,86.6,1
+22,启动中,70.8,86.6,1
+22,启动中,70.8,86.6,1
+23,刚开,70.8,86.6,1
+27,页 @fuyu/todos#main,71.1,91.0,1
+29,页 @fuyu/timer#main,71.2,96.7,1
+31,页 @fuyu/snippets#main,71.3,96.8,1
+33,页 @fuyu/search#main,71.5,96.3,1
+36,页 @fuyu/screenshot#main,71.7,96.3,1
+38,页 @fuyu/notes#main,71.8,96.5,1
+41,页 @fuyu/music#main,71.9,96.6,1
+43,页 @fuyu/messages#main,72.1,96.9,1
+46,页 @fuyu/lyrics#main,72.1,96.6,1
+48,页 @fuyu/launcher#main,72.8,97.4,1
+51,页 @fuyu/github-issues#main,73.0,102.3,1
+53,页 @fuyu/file-shelf#main,73.2,101.6,1
+55,页 @fuyu/file-search#main,73.7,102.6,1
+58,页 @fuyu/clipboard-history#main,73.9,103.6,1
+60,页 @fuyu/calendar#main,74.3,104.0,1
+63,页 @fuyu/agent-usage#usage,74.4,103.8,1
+65,页 @fuyu/agent-codex#sessions,74.5,103.5,1
+68,页 @fuyu/agent-claude#sessions,74.6,103.3,1
+70,页 @fuyu/actions#main,74.7,103.7,1
+73,页 fuyu#home,74.8,104.0,1
+77,每页画过，收起,74.8,103.2,1
+77,最后,74.8,103.3,1
+
+## 第一次开，第 2 遍
+4,启动中,85.2,99.6,1
+5,启动中,85.3,99.4,1
+5,启动中,85.2,94.2,1
+6,启动中,85.3,90.4,1
+7,启动中,85.3,94.9,1
+7,启动中,85.3,91.1,1
+8,启动中,85.3,90.2,1
+8,启动中,85.3,94.2,1
+9,启动中,85.3,91.6,1
+9,启动中,85.3,90.9,1
+10,启动中,76.1,96.1,1
+10,启动中,76.1,96.1,1
+11,启动中,71.4,87.1,1
+11,启动中,71.4,87.1,1
+12,启动中,71.4,87.0,1
+12,启动中,71.4,87.0,1
+13,启动中,71.4,86.9,1
+13,启动中,71.4,87.0,1
+14,启动中,71.4,86.9,1
+14,启动中,71.4,86.9,1
+15,启动中,71.4,86.9,1
+15,启动中,71.4,87.0,1
+16,启动中,71.4,86.9,1
+16,启动中,71.4,87.0,1
+17,启动中,71.4,87.0,1
+17,启动中,71.4,86.9,1
+18,启动中,71.4,86.9,1
+18,启动中,71.4,86.9,1
+19,启动中,71.4,86.9,1
+19,启动中,71.4,86.9,1
+20,启动中,70.7,86.8,1
+20,启动中,70.7,86.8,1
+21,启动中,70.7,86.8,1
+21,启动中,70.7,86.8,1
+22,启动中,70.7,86.8,1
+22,刚开,70.7,86.8,1
+27,页 @fuyu/todos#main,71.1,91.1,1
+28,页 @fuyu/timer#main,71.2,96.7,1
+30,页 @fuyu/snippets#main,71.2,96.8,1
+33,页 @fuyu/search#main,71.4,96.1,1
+35,页 @fuyu/screenshot#main,71.6,96.2,1
+38,页 @fuyu/notes#main,71.8,96.6,1
+40,页 @fuyu/music#main,71.9,96.7,1
+43,页 @fuyu/messages#main,72.0,96.9,1
+45,页 @fuyu/lyrics#main,72.1,96.6,1
+47,页 @fuyu/launcher#main,72.7,97.1,1
+50,页 @fuyu/github-issues#main,72.9,102.1,1
+52,页 @fuyu/file-shelf#main,73.0,101.4,1
+55,页 @fuyu/file-search#main,73.5,102.3,1
+57,页 @fuyu/clipboard-history#main,73.7,103.3,1
+60,页 @fuyu/calendar#main,74.0,103.7,1
+62,页 @fuyu/agent-usage#usage,74.2,103.7,1
+65,页 @fuyu/agent-codex#sessions,74.3,103.4,1
+67,页 @fuyu/agent-claude#sessions,74.4,103.2,1
+70,页 @fuyu/actions#main,74.6,103.5,1
+72,页 fuyu#home,74.7,103.6,1
+76,每页画过，收起,74.7,103.2,1
+77,最后,74.7,103.1,1
+
+## 平时开，第 1 遍
+4,启动中,69.7,87.9,1
+5,启动中,69.7,81.8,1
+5,启动中,69.7,81.8,1
+6,启动中,69.7,81.8,1
+6,启动中,69.7,81.8,1
+7,启动中,69.7,81.8,1
+7,启动中,69.7,81.8,1
+8,启动中,69.7,81.8,1
+8,启动中,69.7,81.8,1
+9,启动中,69.7,81.8,1
+9,启动中,69.7,81.7,1
+10,启动中,69.7,81.7,1
+10,启动中,69.7,81.7,1
+11,启动中,69.7,81.7,1
+11,启动中,69.7,81.7,1
+12,启动中,69.4,81.5,1
+12,启动中,69.4,81.5,1
+13,启动中,69.1,81.5,1
+13,启动中,69.1,81.5,1
+14,启动中,69.1,81.5,1
+14,启动中,69.1,81.5,1
+15,启动中,69.1,81.5,1
+15,启动中,69.1,81.5,1
+16,启动中,69.1,81.5,1
+16,启动中,69.1,81.5,1
+17,刚开,69.1,81.5,1
+21,页 @fuyu/todos#main,69.4,85.6,1
+23,页 @fuyu/timer#main,69.2,91.3,1
+25,页 @fuyu/snippets#main,69.4,91.4,1
+27,页 @fuyu/search#main,69.5,91.3,1
+30,页 @fuyu/screenshot#main,69.6,91.3,1
+32,页 @fuyu/notes#main,69.8,91.1,1
+35,页 @fuyu/music#main,69.8,91.3,1
+37,页 @fuyu/messages#main,70.0,91.4,1
+40,页 @fuyu/lyrics#main,70.1,91.2,1
+42,页 @fuyu/launcher#main,70.8,96.3,1
+44,页 @fuyu/github-issues#main,70.9,102.7,1
+47,页 @fuyu/file-shelf#main,71.0,102.5,1
+49,页 @fuyu/file-search#main,71.5,103.1,1
+52,页 @fuyu/clipboard-history#main,71.8,104.3,1
+54,页 @fuyu/calendar#main,72.4,104.7,1
+57,页 @fuyu/agent-usage#usage,72.5,104.5,1
+59,页 @fuyu/agent-codex#sessions,72.6,104.2,1
+62,页 @fuyu/agent-claude#sessions,72.7,104.0,1
+64,页 @fuyu/actions#main,72.8,104.3,1
+66,页 fuyu#home,72.9,104.6,1
+71,每页画过，收起,73.0,103.9,1
+71,最后,73.0,103.9,1
+
+## 平时开，第 2 遍
+4,启动中,69.8,88.2,1
+5,启动中,69.8,82.3,1
+5,启动中,69.8,82.3,1
+6,启动中,69.8,82.3,1
+6,启动中,69.8,82.2,1
+7,启动中,69.8,82.2,1
+7,启动中,69.8,82.2,1
+8,启动中,69.8,82.3,1
+8,启动中,69.8,82.3,1
+9,启动中,69.8,82.1,1
+9,启动中,69.8,82.2,1
+10,启动中,69.8,82.1,1
+10,启动中,69.8,82.1,1
+11,启动中,69.8,82.1,1
+11,启动中,69.8,81.6,1
+12,启动中,69.5,81.5,1
+12,启动中,69.5,81.5,1
+13,启动中,69.3,81.5,1
+13,启动中,69.3,81.5,1
+14,启动中,69.3,81.5,1
+14,启动中,69.3,81.5,1
+15,启动中,69.3,81.5,1
+15,启动中,69.3,81.5,1
+16,启动中,69.3,81.5,1
+16,启动中,69.3,81.5,1
+17,刚开,69.3,81.5,1
+21,页 @fuyu/todos#main,69.6,85.3,1
+23,页 @fuyu/timer#main,69.4,91.2,1
+25,页 @fuyu/snippets#main,69.5,91.4,1
+27,页 @fuyu/search#main,69.7,91.0,1
+30,页 @fuyu/screenshot#main,70.0,91.0,1
+32,页 @fuyu/notes#main,69.6,91.7,1
+35,页 @fuyu/music#main,69.7,91.0,1
+37,页 @fuyu/messages#main,69.8,91.4,1
+40,页 @fuyu/lyrics#main,69.9,91.4,1
+42,页 @fuyu/launcher#main,70.5,96.4,1
+45,页 @fuyu/github-issues#main,70.7,103.0,1
+47,页 @fuyu/file-shelf#main,70.8,102.6,1
+49,页 @fuyu/file-search#main,71.3,103.4,1
+52,页 @fuyu/clipboard-history#main,71.7,104.5,1
+54,页 @fuyu/calendar#main,72.3,105.1,1
+57,页 @fuyu/agent-usage#usage,72.4,104.8,1
+59,页 @fuyu/agent-codex#sessions,72.5,104.5,1
+62,页 @fuyu/agent-claude#sessions,72.6,104.6,1
+64,页 @fuyu/actions#main,72.8,104.5,1
+67,页 fuyu#home,72.8,104.7,1
+71,每页画过，收起,72.9,104.2,1
+71,最后,72.9,104.2,1
+
+# 内存涨的耗时和搬旧数据的总时长（GROW=0 翻倍，1 一点不多要，8 多要 1/8），毫秒
+
+## 平常份量，待办、笔记、剪贴板（带 42 张图）
+0 todos 343  notes 160  clipboard-history 7285  total 7788 ms
+1 todos 368  notes 163  clipboard-history 7324  total 7855 ms
+8 todos 348  notes 159  clipboard-history 7368  total 7874 ms
+0 todos 340  notes 158  clipboard-history 7384  total 7882 ms
+1 todos 358  notes 162  clipboard-history 7332  total 7851 ms
+8 todos 352  notes 165  clipboard-history 7313  total 7830 ms
+0 todos 341  notes 156  clipboard-history 7360  total 7857 ms
+1 todos 362  notes 165  clipboard-history 7720  total 8247 ms
+8 todos 349  notes 155  clipboard-history 7642  total 8146 ms
+0 todos 348  notes 161  clipboard-history 7442  total 7950 ms
+1 todos 364  notes 166  clipboard-history 7381  total 7911 ms
+8 todos 351  notes 161  clipboard-history 7686  total 8198 ms
+0 todos 352  notes 162  clipboard-history 7772  total 8286 ms
+1 todos 386  notes 168  clipboard-history 7415  total 7969 ms
+8 todos 350  notes 160  clipboard-history 7486  total 7996 ms
+0 todos 342  notes 162  clipboard-history 7395  total 7898 ms
+1 todos 383  notes 165  clipboard-history 7303  total 7852 ms
+8 todos 344  notes 155  clipboard-history 7326  total 7825 ms
+
+## 待办 2160 条归档；笔记 800 条
+0 todos todos 488  total 488 ms
+0 notes notes 451  total 451 ms
+1 todos todos 564  total 564 ms
+1 notes notes 737  total 737 ms
+8 todos todos 578  total 578 ms
+8 notes notes 465  total 465 ms
+0 todos todos 502  total 502 ms
+0 notes notes 448  total 448 ms
+1 todos todos 554  total 554 ms
+1 notes notes 731  total 731 ms
+8 todos todos 537  total 537 ms
+8 notes notes 471  total 471 ms
+0 todos todos 520  total 520 ms
+0 notes notes 466  total 466 ms
+1 todos todos 624  total 624 ms
+1 notes notes 735  total 735 ms
+8 todos todos 503  total 503 ms
+8 notes notes 460  total 460 ms
+0 todos todos 485  total 485 ms
+0 notes notes 446  total 446 ms
+1 todos todos 560  total 560 ms
+1 notes notes 739  total 739 ms
+8 todos todos 510  total 510 ms
+8 notes notes 462  total 462 ms
+0 todos todos 491  total 491 ms
+0 notes notes 450  total 450 ms
+1 todos todos 572  total 572 ms
+1 notes notes 704  total 704 ms
+8 todos todos 497  total 497 ms
+8 notes notes 465  total 465 ms
+0 todos todos 561  total 561 ms
+0 notes notes 444  total 444 ms
+1 todos todos 573  total 573 ms
+1 notes notes 736  total 736 ms
+8 todos todos 492  total 492 ms
+8 notes notes 452  total 452 ms
+0 todos todos 488  total 488 ms
+0 notes notes 451  total 451 ms
+1 todos todos 560  total 560 ms
+1 notes notes 736  total 736 ms
+8 todos todos 496  total 496 ms
+8 notes notes 454  total 454 ms

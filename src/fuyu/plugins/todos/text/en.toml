@@ -1,0 +1,229 @@
+loading = "Reading your to-dos"
+retry = "Try again"
+back = "Back"
+saved_to = "Saved to {path}"
+
+[problem]
+open = "The to-dos cannot be read; nothing is written for now"
+damaged = "The to-do file was damaged; it was set aside and a new one started"
+skipped = "Some records could not be read and were left as they are"
+write = "The changes are not saved yet; saving is tried again in a while"
+export = "The Markdown file was not saved"
+old = "The to-dos of the old version were not read. The old file is left as it is"
+no_folder = "No save folder is set"
+
+[tab]
+today = "Today"
+upcoming = "Later"
+history = "History"
+
+[today]
+add = "Add a to-do"
+placeholder = "Type and press Enter"
+pick_date = "Pick a date"
+clear_date = "Back to today"
+progress = "{done}/{total}"
+empty = "Nothing on today yet"
+all_done = "All done"
+done = "Done {n}"
+clear = "Clear done"
+clear_confirm = "Clear them?"
+
+[upcoming]
+empty = "Nothing scheduled for later"
+
+[filter]
+name = "Project"
+all = "All"
+inbox = "Inbox"
+
+[project]
+manage = "Projects"
+new = "New project"
+placeholder = "Name, then Enter"
+pin = "Pin project {name}"
+unpin = "Unpin project {name}"
+up = "Move {name} up"
+remove = "Remove project {name}"
+reset = "Reset projects"
+reset_confirm = "Reset all projects?"
+
+[menu]
+more = "More"
+expand = "Show subtasks"
+export = "Save as Markdown"
+digest = "Write digest"
+sort = "Sort"
+done = "Done to-dos"
+
+[sort]
+manual = "Manual"
+priority = "By priority"
+newest = "Newest first"
+
+[done]
+fold = "Folded"
+inline = "In place"
+hide = "Hidden"
+
+[priority]
+none = "None"
+high = "High"
+medium = "Medium"
+low = "Low"
+
+[color]
+none = "None"
+red = "Red"
+orange = "Orange"
+yellow = "Yellow"
+green = "Green"
+blue = "Blue"
+purple = "Purple"
+
+[deadline]
+past = "{n}d overdue"
+today = "Due today"
+tomorrow = "Due tomorrow"
+on = "Due {date}"
+
+[row]
+check = "Complete {title}"
+uncheck = "Reopen {title}"
+start = "Start {title}"
+stop = "Stop {title}"
+menu = "More for {title}"
+rename = "Rename"
+tomorrow = "Move to tomorrow"
+today = "Do it today"
+delete = "Delete"
+carried = "{n}d carried"
+focus = "{n}m focus"
+repeats = "Repeats"
+has_note = "Has a note"
+
+[field]
+title = "To-do"
+done = "Done"
+project = "Project"
+priority = "Priority"
+color = "Color"
+date = "Day"
+time = "Remind at"
+deadline = "Deadline"
+note = "Note"
+repeat = "Repeat"
+interval = "Every"
+remaining = "Times left"
+remaining_help = "0 repeats forever"
+weekdays = "Weekdays"
+month = "Month"
+month_day = "Day of month"
+carried_from = "Carried over from {date}"
+
+[repeat]
+none = "No repeat"
+daily = "Daily"
+workdays = "Workdays"
+weekly = "Weekly"
+monthly = "Monthly"
+yearly = "Yearly"
+lunarYearly = "Yearly (lunar)"
+
+[subtask]
+title = "Subtasks"
+empty = "No subtasks"
+add = "Add a subtask"
+placeholder = "Press Enter to add"
+remove = "Remove {title}"
+
+[action]
+start = "Start"
+stop = "Stop"
+delete_confirm = "Delete it?"
+
+[toast]
+removed = "Deleted {title}"
+
+[history]
+note = "Note of the day"
+empty = "No history yet"
+no_record = "Nothing was recorded this day"
+done = "Done"
+open = "Not done"
+clear = "Clear all history"
+clear_confirm = "Clear all history?"
+
+[week]
+title = "This week"
+done = "{n} done this week"
+focus = "{time} of focus"
+1 = "Mon"
+2 = "Tue"
+3 = "Wed"
+4 = "Thu"
+5 = "Fri"
+6 = "Sat"
+7 = "Sun"
+
+[time]
+minutes = "{m} min"
+hours = "{h} h {m} min"
+
+[notice]
+done = "Done"
+ahead = "In {n} min"
+due = "Due now"
+overdue = "{n} min overdue"
+deadline_today = "Task due today"
+deadline_tomorrow = "Task due tomorrow"
+deadline_in = "Task due in {n} days"
+deadline_past = "Task {n}d overdue"
+scheduled_high = "High-priority task due today"
+scheduled = "Scheduled task due today"
+wrap_title = "Before you wrap up"
+wrap = "{n} tasks still open today"
+wrap_one = "1 task still open today"
+focus = "Focus time is up"
+
+[export]
+high = "[!High]"
+medium = "[!Medium]"
+low = "[!Low]"
+focus = "focus {n}m"
+deadline = "due {date}"
+
+[bar]
+doing = "Doing: {title}"
+left = "{n} left"
+
+[digest]
+skipped = "Everything is done, so nothing was written"
+failed = "The digest was not written to today's note"
+notify_title = "To-do digest written"
+notify_written = "Open to-dos added to today's note: {open}"
+notify_replaced = "Today's digest updated, still open: {open}"
+notify_done = "Wrote to today's note: all to-dos done"
+done_suffix = " (done)"
+header_open = "[{clock}] To-do digest: {open} open"
+header_count = "[{clock}] To-do digest: {open} open, {done} done"
+none = "No to-dos today"
+all_done = "All to-dos done for today"
+
+[search]
+title = "Todos"
+due = "Due {date}"
+planned = "Planned for {date}"
+gone = "This to-do is no longer there"
+
+[shot]
+todo = "Make a todo"
+added = "Todo added"
+from = "Screenshot: {name}"
+at = "Screenshot {time}"
+unread = "The to-dos cannot be read right now, so none was made"
+failed = "No todo was made"
+
+[widget]
+open = "Open to-dos"
+more = "{n} more"

@@ -1,0 +1,279 @@
+use std::sync::{Arc, Mutex};
+
+use app_kernel::Preferences;
+use app_kit::{Lang, Spec, Theme, Tone, form::Control, form::Field, install};
+use fuyu_system_desktop::permission::{
+    ACCESSIBILITY, AUTOMATION, KEYCHAIN, NAMES, PASTEBOARD, SCREEN_RECORDING, State,
+};
+use gpui::{Role, TestAppContext};
+
+use super::{
+    lock,
+    source::{Said, facts},
+    window::{has, press, show_with, wait},
+};
+use crate::{
+    Desk, Facts, Grants, Source, Target, Tell, Watching, pages::PERMISSIONS, permissions,
+};
+
+const PAGE: &str = "System permissions";
+const OPEN: &str = "Open System Settings";
+
+fn with(granted: &[(&'static str, State)]) -> Facts {
+    Facts {
+        permissions: granted.to_vec(),
+        ..facts()
+    }
+}
+
+fn rows(granted: &[(&'static str, State)], lang: Lang) -> Vec<Field> {
+    permissions::sections(granted, lang)
+        .into_iter()
+        .flat_map(|section| section.fields)
+        .collect()
+}
+
+fn says(field: &Field) -> (String, Option<Tone>) {
+    match &field.control {
+        Control::Status { text, tone } => (text.to_string(), Some(*tone)),
+        Control::Button { label, .. } => (label.to_string(), None),
+        _ => panic!("neither words nor a button"),
+    }
+}
+
+#[test]
+fn only_a_missing_permission_has_a_button_and_every_row_says_how_it_stands() {
+    let granted = [
+        (ACCESSIBILITY, State::Granted),
+        (SCREEN_RECORDING, State::Missing),
+        (AUTOMATION, State::Unknown),
+    ];
+    for (lang, allowed, open, asks, lacking, reopen) in [
+        (
+            Lang::Zh,
+            "已允许",
+            "去系统设置",
+            "用到时系统会问",
+            "现在没有允许。没有它用不了：截图",
+            "重开浮屿",
+        ),
+        (
+            Lang::En,
+            "Allowed",
+            OPEN,
+            "macOS asks when needed",
+            "Not allowed. Needed for screenshots",
+            "reopen Fuyu",
+        ),
+    ] {
+        let rows = rows(&granted, lang);
+        let said: Vec<_> = rows.iter().map(says).collect();
+        assert_eq!(
+            said,
+            [
+                (allowed.to_owned(), Some(Tone::Good)),
+                (open.to_owned(), None),
+                (asks.to_owned(), Some(Tone::Dim)),
+            ]
+        );
+        assert!(rows[1].help.starts_with(lacking), "{}", rows[1].help);
+        assert!(rows[1].help.contains(reopen), "{}", rows[1].help);
+        assert!(!rows[0].help.is_empty() && !rows[0].help.contains(reopen));
+        assert!(rows.iter().all(|row| !row.changed()));
+    }
+}
+
+#[test]
+fn every_permission_has_a_row_of_its_own_in_both_languages() {
+    let all: Vec<_> = NAMES.map(|name| (name, State::Missing)).to_vec();
+    let (zh, en) = (rows(&all, Lang::Zh), rows(&all, Lang::En));
+    assert_eq!((zh.len(), en.len()), (NAMES.len(), NAMES.len()));
+    for ((zh, en), name) in zh.iter().zip(&en).zip(NAMES) {
+        assert_eq!(zh.key, format!("permission/{name}"));
+        assert_ne!(zh.title, en.title);
+        assert_ne!(zh.help, en.help);
+    }
+    assert!(permissions::sections(&[], Lang::Zh).is_empty());
+}
+
+#[test]
+fn a_missing_permission_says_what_to_do_when_fuyu_is_not_on_the_list() {
+    let missing = [ACCESSIBILITY, SCREEN_RECORDING, PASTEBOARD].map(|name| (name, State::Missing));
+    let granted = missing.map(|(name, _)| (name, State::Granted));
+    for (lang, not_listed) in [
+        (Lang::Zh, "列表里没有浮屿"),
+        (Lang::En, "If Fuyu is not on the list"),
+    ] {
+        for row in rows(&missing, lang) {
+            assert!(row.help.contains(not_listed), "{}", row.help);
+        }
+        for row in rows(&granted, lang) {
+            assert!(!row.help.contains(not_listed), "{}", row.help);
+        }
+    }
+}
+
+struct System(Mutex<Vec<String>>, State);
+
+impl Grants for System {
+    fn state(&self, name: &str) -> State {
+        match name {
+            PASTEBOARD => State::NotNeeded,
+            KEYCHAIN => State::Unknown,
+            _ => self.1,
+        }
+    }
+
+    fn open(&self, name: &str) -> Result<(), String> {
+        lock(&self.0).push(name.to_owned());
+        Ok(())
+    }
+
+    fn watch(&self, tell: Tell) -> Watching {
+        tell();
+        Box::new(())
+    }
+}
+
+#[test]
+fn the_desk_lists_what_this_system_has_and_nothing_where_none_is_needed() {
+    let path = std::env::temp_dir().join(format!("fuyu-permissions-{}.json", std::process::id()));
+    let kept = || Preferences::open(path.clone()).0;
+    let desk = Desk::new(kept());
+    assert!(desk.facts().permissions.is_empty());
+    assert!(desk.open_permission(ACCESSIBILITY).is_err());
+    let heard = Arc::new(Mutex::new(0));
+    let tell = || -> Tell {
+        let heard = Arc::clone(&heard);
+        Box::new(move || *lock(&heard) += 1)
+    };
+    assert!(desk.watch_permissions(tell()).is_none());
+    let system = Arc::new(System(Mutex::default(), State::Missing));
+    desk.permissions_ready(system.clone());
+    let listed = desk.facts().permissions;
+    assert_eq!(listed.len(), NAMES.len() - 1);
+    assert!(listed.iter().all(|(name, _)| *name != PASTEBOARD));
+    desk.open_permission(ACCESSIBILITY).unwrap();
+    assert_eq!(*lock(&system.0), [ACCESSIBILITY]);
+    assert!(desk.watch_permissions(tell()).is_some());
+    assert_eq!(*lock(&heard), 1);
+
+    struct Windows;
+    impl Grants for Windows {
+        fn state(&self, _: &str) -> State {
+            State::NotNeeded
+        }
+
+        fn open(&self, _: &str) -> Result<(), String> {
+            Err("no such page".into())
+        }
+
+        fn watch(&self, _: Tell) -> Watching {
+            Box::new(())
+        }
+    }
+    let desk = Desk::new(kept());
+    desk.permissions_ready(Arc::new(Windows));
+    assert!(desk.facts().permissions.is_empty());
+}
+
+#[gpui::test]
+fn the_button_opens_the_page_of_the_permission_that_is_missing(cx: &mut TestAppContext) {
+    let granted = [
+        (ACCESSIBILITY, State::Granted),
+        (SCREEN_RECORDING, State::Missing),
+    ];
+    let (told, _, cx) = show_with(cx, with(&granted), Target::Page(PERMISSIONS), 980.0);
+    assert!(has(cx, "Allowed"));
+    press(cx, Role::Button, OPEN);
+    assert_eq!(told.take(), [Said::Permission(SCREEN_RECORDING.into())]);
+    *lock(&told.refuses) = true;
+    wait(cx);
+    press(cx, Role::Button, OPEN);
+    assert!(has(cx, "It did not work: disk full"));
+}
+
+#[gpui::test]
+fn coming_back_from_the_system_settings_shows_the_new_state(cx: &mut TestAppContext) {
+    let granted = [(ACCESSIBILITY, State::Missing)];
+    let (told, _, cx) = show_with(cx, with(&granted), Target::Page(PERMISSIONS), 980.0);
+    assert!(has(cx, OPEN) && !has(cx, "Allowed"));
+    lock(&told.facts).permissions = vec![(ACCESSIBILITY, State::Granted)];
+    cx.deactivate_window();
+    cx.run_until_parked();
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    assert!(!has(cx, OPEN) && has(cx, "Allowed"));
+}
+
+#[gpui::test]
+fn the_open_page_speaks_the_language_that_was_just_chosen(cx: &mut TestAppContext) {
+    let granted = [
+        (ACCESSIBILITY, State::Granted),
+        (SCREEN_RECORDING, State::Missing),
+    ];
+    let (told, _, cx) = show_with(cx, with(&granted), Target::Page(PERMISSIONS), 980.0);
+    assert!(has(cx, OPEN) && has(cx, "Allowed"));
+    let spec = Spec {
+        lang: Lang::Zh,
+        ..Spec::default()
+    };
+    cx.update(|window, cx| {
+        install(Theme::new(&spec), cx);
+        window.refresh();
+    });
+    cx.run_until_parked();
+    assert!(has(cx, "系统权限") && has(cx, "已允许") && !has(cx, OPEN) && !has(cx, "Allowed"));
+    press(cx, Role::Button, "去系统设置");
+    assert_eq!(told.take(), [Said::Permission(SCREEN_RECORDING.into())]);
+}
+
+#[gpui::test]
+fn a_change_is_shown_while_the_window_stays_behind_the_system_settings(cx: &mut TestAppContext) {
+    let granted = [(ACCESSIBILITY, State::Missing)];
+    let (told, _, cx) = show_with(cx, with(&granted), Target::Page(PERMISSIONS), 980.0);
+    cx.deactivate_window();
+    cx.run_until_parked();
+    lock(&told.facts).permissions = vec![(ACCESSIBILITY, State::Granted)];
+    lock(&told.listener).as_ref().expect("somebody listens")();
+    cx.run_until_parked();
+    assert!(!has(cx, OPEN) && has(cx, "Allowed"));
+}
+
+#[gpui::test]
+fn only_the_page_of_the_permissions_listens_for_changes(cx: &mut TestAppContext) {
+    let granted = [(ACCESSIBILITY, State::Missing)];
+    let (told, _, cx) = show_with(cx, with(&granted), Target::Overview, 980.0);
+    let listens = || lock(&told.listener).is_some();
+    assert!(!listens());
+    for _ in 0..2 {
+        press(cx, Role::Tab, PAGE);
+        assert!(listens());
+        press(cx, Role::Tab, "Network");
+        assert!(!listens());
+    }
+    press(cx, Role::Tab, PAGE);
+    assert!(listens());
+    cx.update(|window, _| window.remove_window());
+    cx.run_until_parked();
+    assert!(!listens());
+}
+
+#[gpui::test]
+fn where_nothing_has_to_be_granted_there_is_no_page_and_no_search_result(cx: &mut TestAppContext) {
+    let (told, shown, cx) = show_with(cx, with(&[]), Target::Overview, 980.0);
+    assert!(!has(cx, PAGE));
+    cx.simulate_keystrokes("secondary-f");
+    cx.simulate_input("permissions");
+    wait(cx);
+    let found = |cx: &gpui::VisualTestContext| {
+        shown.read_with(cx, |shown, _| {
+            shown.hits.iter().any(|hit| hit.page == PERMISSIONS)
+        })
+    };
+    assert!(!found(cx));
+    lock(&told.facts).permissions = vec![(ACCESSIBILITY, State::Missing)];
+    cx.update(|window, cx| shown.update(cx, |shown, cx| shown.reload(window, cx)));
+    cx.run_until_parked();
+    assert!(found(cx) && has(cx, PAGE));
+}

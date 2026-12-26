@@ -5,9 +5,9 @@ import { fileURLToPath } from "node:url";
 import { parseFrontMatter } from "./check-doc-age.mjs";
 
 const ALLOWLIST = "scripts/check/doc-paths-allowlist.json";
-const SCOPES = ["AGENTS.md", "src/desktop/ui/AGENTS.md", "src/desktop/tauri/AGENTS.md", ".claude/skills/", "docs/README.md", "docs/THIRD_PARTY_NOTICES.md", "docs/architecture/", "docs/design/", "docs/features/", "docs/tasks/README.md"];
+const SCOPES = ["AGENTS.md", "src/desktop/ui/AGENTS.md", "src/desktop/tauri/AGENTS.md", "src/fuyu/AGENTS.md", "src/fuyu/app/AGENTS.md", "src/fuyu/README.md", ".claude/skills/", "docs/README.md", "docs/THIRD_PARTY_NOTICES.md", "docs/architecture/", "docs/design/", "docs/features/", "docs/tasks/README.md"];
 const SKIPPED = ["docs/architecture/history/", "docs/architecture/workflow/land-log.md", "docs/architecture/workflow/release-retro-", "docs/architecture/plugins/v3-progress/"];
-const ROOTS = ["src/desktop/", "src-tauri/", "scripts/", "tests/", "docs/", ".claude/", ".github/", "packages/plugin-", "packages/create-plugin/", "plugins/v3/official/"];
+const ROOTS = ["src/desktop/", "src/fuyu/", "src-tauri/", "scripts/", "tests/", "docs/", ".claude/", ".github/", "packages/plugin-", "packages/create-plugin/", "plugins/v3/official/"];
 const GENERATED = /(^|\/)(target|gen|dist|build|node_modules)(\/|$)/;
 const CODE = /`([^`\n]+)`/g;
 const PATH = /(?<![\w/.~@<*{-])((?:\.claude|\.github|src-tauri|src|scripts|tests|docs|packages|plugins)\/[\w@.+/-]*[\w/])(?![\w@+-]|\.\w|\.?[*<{[…])/g;

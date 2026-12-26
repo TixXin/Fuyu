@@ -1,0 +1,58 @@
+[page]
+input = "搜索文件和文件夹"
+placeholder = "搜索文件和文件夹…"
+clear = "清空搜索"
+settings = "文件搜索设置"
+results = "搜索结果"
+recent = "最近修改"
+idle = "输入文件名关键字，或点击上方快捷筛选。"
+searching = "正在搜索…"
+none = "没有找到匹配的文件。"
+more = "已显示前 {count} 项 · 多输几个字可缩小范围"
+keys = "↵ 打开 · Ctrl+↵ 文件夹 · ↑↓ 选择"
+keysMac = "↵ 打开 · ⌘↵ 访达 · ↑↓ 选择"
+
+[chip]
+pdf = "PDF"
+doc = "文档"
+image = "图片"
+note = "笔记"
+sheet = "表格"
+
+[row]
+open = "打开"
+reveal = "打开所在文件夹"
+revealMac = "在访达中显示"
+menu = "文件操作"
+
+[missing]
+everything = "Windows 上的快速文件搜索要用 Everything（voidtools 出品，免费）。"
+lite = "Everything Lite 版不能给其他程序用，请换成完整版。"
+es = "浮屿通过 Everything 的命令行工具 es.exe 来搜索，它需要另外安装。"
+stopped = "Everything 已安装，但没有在运行。"
+start = "启动 Everything"
+unsupported = "文件搜索支持 Windows（Everything）和 macOS（Spotlight）。"
+failed = "搜索出错"
+timeout = "搜索太久没有结果，换个长一点的名字试试。"
+download = "打开下载页"
+retry = "重新搜索"
+
+[notice]
+network = "这个程序在网络位置上，能改那个共享文件夹的人都能换掉它。信得过就再选一次，以后不再问。"
+gone = "这个文件已经不在了。"
+failed = "没能打开：{why}"
+download = "没能打开下载页：{why}"
+
+[search]
+title = "文件"
+
+[tools]
+windows = "Windows 上通过 Everything（es.exe）实时检索。"
+mac = "macOS 上通过 Spotlight（mdfind）检索。"
+looking = "正在查找…"
+using = "{tool} 正在用：{path}"
+fallback = "填的 {tool} 路径下找不到，先用自动找到的：{path}"
+wrong = "填的 {tool} 路径下找不到。"
+noEverything = "没找到 Everything。"
+noEs = "没找到 es.exe，搜索时会再到 PATH 里找。"
+again = "重新查找"

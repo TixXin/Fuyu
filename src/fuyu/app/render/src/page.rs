@@ -1,0 +1,179 @@
+use std::{cell::RefCell, rc::Rc, sync::Arc};
+
+use app_kit::{Live, grid::Grid, image::Trouble, input::Input, list::List, table::Table, textarea::Pasted, timeline::Timeline, toast::Toasts};
+use fuyu_api::Edit;
+use fuyu_view::{Node, Row};
+use gpui::{App, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled, Task, Window, div};
+
+use crate::{at::{At, Drawn, Shared}, draw, event::Event, kept::{Kept, Renew}};
+
+const TALLEST_LIST: f32 = 360.0;
+
+pub struct Page {
+    pub(crate) shared: Rc<Shared>,
+    pub(crate) tree: Option<Rc<Node>>,
+    pub(crate) kept: Kept,
+    pub(crate) tallest: f32,
+    box_waits: bool,
+}
+
+impl Page {
+    pub fn new(send: impl Fn(Event) + 'static) -> Self {
+        let shared = Shared { send: Box::new(send), svgs: RefCell::new(None), pictures: RefCell::new(None), keeps: RefCell::new(None), drawn: RefCell::new(Drawn::default()), typing: RefCell::default(), typed: RefCell::default(), unread: Default::default() };
+        Self { shared: Rc::new(shared), tree: None, kept: Kept::default(), tallest: TALLEST_LIST, box_waits: false }
+    }
+
+    pub fn svgs(self, find: impl Fn(&str) -> Option<Arc<[u8]>> + 'static) -> Self {
+        *self.shared.svgs.borrow_mut() = Some(Box::new(find));
+        self
+    }
+
+    pub fn pictures(self, find: impl Fn(&str) -> Option<SharedString> + 'static) -> Self {
+        *self.shared.pictures.borrow_mut() = Some(Box::new(find));
+        self
+    }
+
+    pub fn keeps(self, keep: impl Fn(Pasted, &mut App) -> Task<Result<u64, Trouble>> + 'static) -> Self {
+        *self.shared.keeps.borrow_mut() = Some(Rc::new(keep));
+        self
+    }
+
+    pub fn unread(self) -> Self {
+        self.shared.unread.set(true);
+        self
+    }
+
+    pub fn set_read(&mut self, read: bool, cx: &mut Context<Self>) {
+        if self.shared.unread.replace(!read) == read {
+            cx.notify();
+        }
+    }
+
+    pub fn list_height(mut self, tallest: f32) -> Self {
+        self.tallest = tallest;
+        self
+    }
+
+    pub fn set(&mut self, tree: Node, window: &mut Window, cx: &mut Context<Self>) {
+        self.tree = Some(Rc::new(tree));
+        self.keep_lists(window, cx);
+        self.keep_data(cx);
+        self.keep(&Renew::All, window, cx);
+        cx.notify();
+    }
+
+    pub fn put_rows(&mut self, list: &str, from: u32, rows: Vec<Row>, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let from = from as usize;
+        let Some(end) = self.take_rows(list, from, rows, cx) else {
+            return false;
+        };
+        self.keep(&Renew::Rows(SharedString::from(list.to_owned()), from..end), window, cx);
+        cx.notify();
+        true
+    }
+
+    pub fn rows_changed(&mut self, list: &str, cx: &mut Context<Self>) -> bool {
+        self.mark_stale(list, cx)
+    }
+
+    pub fn edit(&mut self, key: &str, edit: Edit, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let inserted = matches!(edit, Edit::Insert(_));
+        let text = if let Some(kept) = self.kept.inputs.get(key) {
+            kept.entity.update(cx, |input, cx| {
+                match edit {
+                    Edit::Clear => input.set_text("", window, cx),
+                    Edit::Set(text) => input.set_text(text, window, cx),
+                    Edit::Insert(text) => input.insert(text, window, cx),
+                }
+                input.text(cx)
+            })
+        } else if let Some(kept) = self.kept.areas.get(key) {
+            kept.entity.update(cx, |area, cx| {
+                match edit {
+                    Edit::Clear => area.set_text("", window, cx),
+                    Edit::Set(text) => area.set_text(text, window, cx),
+                    Edit::Insert(text) => area.insert(text, window, cx),
+                }
+                area.text(cx)
+            })
+        } else {
+            return false;
+        };
+        if let Some(typing) = self.shared.typing.borrow_mut().get_mut(key) {
+            typing.edited(text, inserted);
+        }
+        true
+    }
+
+    pub fn channels(&self) -> Vec<String> {
+        let mut channels: Vec<_> = self.kept.lives.keys().cloned().collect();
+        channels.sort();
+        channels
+    }
+
+    pub fn set_live(&mut self, channel: &str, live: Live, cx: &mut Context<Self>) -> bool {
+        let Some(kept) = self.kept.lives.get(channel) else {
+            return false;
+        };
+        if *kept.read(cx) != live {
+            kept.update(cx, |kept, cx| {
+                *kept = live;
+                cx.notify();
+            });
+            cx.notify();
+        }
+        true
+    }
+
+    pub fn toasts(&self) -> Option<Entity<Toasts>> {
+        self.kept.toasts.as_ref().map(|toasted| toasted.entity.clone())
+    }
+
+    pub fn focus_box_once_drawn(&mut self, cx: &mut Context<Self>) {
+        self.box_waits = true;
+        cx.notify();
+    }
+
+    fn focus_box(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if let Some(kept) = self.kept.inputs.values().find(|kept| kept.entity.read(cx).wants_focus()) {
+            kept.entity.update(cx, |input, cx| input.focus(window, cx));
+            return true;
+        }
+        if let Some(kept) = self.kept.areas.values().find(|kept| kept.entity.read(cx).wants_focus()) {
+            kept.entity.update(cx, |area, cx| area.focus(window, cx));
+            return true;
+        }
+        false
+    }
+
+    pub fn input(&self, key: &str) -> Option<Entity<Input>> {
+        self.kept.inputs.get(key).map(|kept| kept.entity.clone())
+    }
+
+    pub fn list(&self, id: &str) -> Option<Entity<List>> {
+        self.kept.lists.get(id).and_then(|kept| kept.entity.list())
+    }
+
+    pub fn grid(&self, id: &str) -> Option<Entity<Grid>> {
+        self.kept.lists.get(id).and_then(|kept| kept.entity.grid())
+    }
+
+    pub fn table(&self, id: &str) -> Option<Entity<Table>> {
+        self.kept.tables.get(id).map(|kept| kept.entity.clone())
+    }
+
+    pub fn timeline(&self, id: &str) -> Option<Entity<Timeline>> {
+        self.kept.timelines.get(id).map(|kept| kept.entity.clone())
+    }
+}
+
+impl Render for Page {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.tree.is_some() && std::mem::take(&mut self.box_waits) {
+            cx.defer_in(window, |page, window, cx| _ = page.focus_box(window, cx));
+        }
+        let at = At::top(&self.shared);
+        let tree = self.tree.clone().map(|tree| draw::node(&tree, "root".into(), &at, window, cx));
+        div().id(("page", cx.entity_id())).w_full().min_w_0().flex().flex_col().children(tree)
+    }
+}

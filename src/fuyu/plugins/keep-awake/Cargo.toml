@@ -1,0 +1,51 @@
+[package]
+name = "keep-awake"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-agents.workspace = true
+fuyu-contracts-plugins.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-machine.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/keep-awake"
+title = { zh = "防休眠", en = "Keep awake" }
+summary = { zh = "定个时间，或者有 AI 代理在跑时，不让电脑睡过去", en = "Keeps the computer from sleeping, for a while or while an AI agent runs" }
+icon = "assets/icon.svg"
+categories = ["system", "ai"]
+keywords = ["keep awake", "sleep", "caffeine", "防休眠", "防睡眠", "不睡", "息屏"]
+provides = ["keep-awake/v1"]
+uses = ["power/v1", "timer/v1", "agents/v1", "commands/v1"]
+points = [
+  { kind = "island.header/v2", id = "button", title = { zh = "防休眠", en = "Keep awake" }, pages = ["agents"] },
+  { kind = "settings.page/v2", id = "timer", title = { zh = "手动限时防休眠", en = "Manual keep awake timer" } },
+  { kind = "island.banner/v2", id = "toggled", title = { zh = "按命令开关后说一声", en = "Tell when a command switched it" } },
+]
+commands = [
+  { id = "hour", title = { zh = "防休眠 1 小时，再按一次关掉", en = "Keep awake for 1 hour, again to turn off" } },
+]
+settings = [
+  { key = "agentKeepAwake", kind = "toggle", title = { zh = "有代理运行时保持电脑唤醒", en = "Keep computer awake while an agent is running" }, default = true, sync = "local", help = { zh = "任一 AI 代理正在运行、等你回复或待审批时阻止电脑进入睡眠（屏幕照常可以关），空闲后自动恢复。合上笔记本的盖子时，系统仍然可能休眠。", en = "Keeps the computer from sleeping while any AI agent runs, waits for your reply or needs approval. The screen may still turn off. Ends when they are idle. The system may still sleep when a laptop's lid is closed." } },
+  { key = "agentKeepAwakeScope", kind = "choice", title = { zh = "生效范围", en = "When to keep awake" }, default = "mobileConnected", options = [
+    { value = "mobileConnected", zh = "有手机连着时", en = "Phone connected & agent running" },
+    { value = "always", zh = "只要有代理在跑", en = "Whenever an agent runs" },
+  ], sync = "local", help = { zh = "默认只在手机连着、代理又在跑时保持唤醒。手机远控还没做好，在那之前默认设置下只有手动限时管用；想现在就用，选「只要有代理在跑」。", en = "By default only while a phone is connected and an agent runs. Phone remote control is not here yet, so until then only the manual timer works with the defaults. To use it now, pick Whenever an agent runs." } },
+  { key = "agentKeepAwakeOnBattery", kind = "toggle", title = { zh = "笔记本用电池时也保持唤醒", en = "Also keep awake on battery" }, default = false, sync = "local", help = { zh = "默认关。笔记本不插电源时允许电脑照常休眠，避免离开后把电耗光。只管代理那一份，手动限时不受影响。合上盖子时，系统仍然可能休眠。", en = "Off by default, so a laptop without its charger may sleep and does not run flat. Only for agents; the manual timer is not affected. The system may still sleep when the lid is closed." } },
+  { key = "agentKeepAwakeDisplay", kind = "toggle", title = { zh = "同时保持屏幕常亮", en = "Also keep display awake" }, default = false, sync = "local", help = { zh = "默认允许息屏，仅保持系统与网络运行；开启后同时阻止自动息屏。", en = "By default the screen may turn off while the system and network keep running. On: the screen stays on too." } },
+]

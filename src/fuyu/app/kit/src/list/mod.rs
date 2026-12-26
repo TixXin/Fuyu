@@ -1,0 +1,656 @@
+pub(crate) mod carry;
+mod fed;
+mod glide;
+pub(crate) mod pick;
+pub(crate) mod row_acts;
+pub(crate) mod rows;
+
+use std::{collections::{HashMap, HashSet}, ops::Range, rc::Rc};
+
+use gpui::{AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, EventEmitter, ExternalDragPayload, ExternalPaths, FileDragPaths, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, ListAlignment, ListState, MouseButton, MouseDownEvent, ParentElement, Render, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
+
+use gpui_base::input::Escape;
+
+use crate::{badge::{Badge, BadgeKind}, button::Button, control::{Draw, Edged, FADED, Lettered, Outlined, Ring, clock}, drag_out::leave, fit::{Tall, fitted}, empty::{Empty, EmptyKind, bone}, icon::Icon, stack::bar, text::{Span, Text}, theme::{lively, Radius, Size, Theme, Tone, over, unit}, words::Word};
+
+use carry::{Carried, Carry, Ghost, stroke};
+use fed::Fed;
+use glide::{Glide, Rest};
+use pick::{How, Picks};
+pub use row_acts::{RowFiles, RowMenu};
+use row_acts::Acts;
+use rows::{Held, Item, items};
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Group {
+    pub id: SharedString,
+    pub title: SharedString,
+    pub count: usize,
+    pub collapsed: bool,
+}
+
+#[derive(Clone, Default)]
+pub struct Row {
+    pub id: SharedString,
+    pub lead: Option<Draw>,
+    pub title: Vec<Span>,
+    pub meta: Vec<Draw>,
+    pub extra: Option<Draw>,
+    pub trail: Vec<Draw>,
+    pub buttons: Vec<Draw>,
+    pub presses: bool,
+    pub inside: Option<Draw>,
+}
+
+impl Row {
+    pub fn new(id: impl Into<SharedString>, title: impl Into<SharedString>) -> Self {
+        Self { id: id.into(), title: vec![Span::new(title)], ..Self::default() }
+    }
+
+    pub(crate) fn name(&self) -> SharedString {
+        self.title.iter().map(|span| span.text.as_ref()).collect::<String>().into()
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct ListSpec {
+    pub name: SharedString,
+    pub total: usize,
+    pub groups: Vec<Group>,
+    pub picks: bool,
+    pub tallest: Option<f32>,
+    pub empty: Option<Draw>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum ListEvent {
+    Need(Range<usize>),
+    Press { id: SharedString, at: usize },
+    Pick { id: SharedString, at: usize },
+    Fold { group: SharedString, open: bool },
+    Open { id: SharedString, open: bool },
+}
+
+#[derive(Clone, Default)]
+pub struct Ways {
+    pub many: bool,
+    pub sorts: bool,
+    pub digits: Option<usize>,
+    pub renames: bool,
+    pub peeks: bool,
+    pub menu: Option<RowMenu>,
+    pub files: Option<RowFiles>,
+    pub crosses: bool,
+    pub takes: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum ListDone {
+    Picks(Vec<SharedString>),
+    Move { id: SharedString, group: SharedString, before: Option<SharedString> },
+    Menu { rows: Vec<SharedString>, item: SharedString },
+    Rename { id: SharedString, name: SharedString },
+    Peek { id: SharedString, on: bool },
+    Files(Vec<std::path::PathBuf>),
+    Dragged(Vec<SharedString>),
+}
+
+pub struct List {
+    spec: ListSpec,
+    ways: Ways,
+    badges: HashMap<SharedString, SharedString>,
+    items: Vec<Item>,
+    held: Held,
+    closed: HashSet<SharedString>,
+    opened: HashSet<SharedString>,
+    picked: Option<SharedString>,
+    picks: Picks,
+    carry: Option<Carry>,
+    acts: Acts,
+    glide: Glide,
+    rest: Rest,
+    at: usize,
+    state: ListState,
+    tall: Tall,
+    handle: FocusHandle,
+    keyboard: bool,
+    asking: bool,
+    fed: Option<Fed>,
+}
+
+impl EventEmitter<ListEvent> for List {}
+
+impl EventEmitter<ListDone> for List {}
+
+impl Focusable for List {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.handle.clone()
+    }
+}
+
+const SPARE: f32 = 300.0;
+
+impl List {
+    pub fn new(spec: ListSpec, cx: &mut Context<Self>) -> Self {
+        let closed = spec.groups.iter().filter(|group| group.collapsed).map(|group| group.id.clone()).collect();
+        let items = items(spec.total, &spec.groups, &closed);
+        let state = ListState::new(items.len(), ListAlignment::Top, px(SPARE));
+        Self { spec, ways: Ways::default(), badges: HashMap::new(), items, held: Held::default(), closed, opened: HashSet::new(), picked: None, picks: Picks::default(), carry: None, acts: Acts::default(), glide: Glide::default(), rest: Rest::default(), at: 0, state, tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, asking: false, fed: None }
+    }
+
+    pub fn respec(&mut self, spec: ListSpec, cx: &mut Context<Self>) {
+        if self.hold_spec(&spec, cx) {
+            self.held.stale(self.spec.total);
+        } else {
+            self.take_spec(spec, cx);
+        }
+    }
+
+    fn take_spec(&mut self, spec: ListSpec, cx: &mut Context<Self>) {
+        self.remember();
+        for group in &spec.groups {
+            let before = self.spec.groups.iter().find(|old| old.id == group.id);
+            if before.is_none_or(|old| old.collapsed != group.collapsed) {
+                if group.collapsed { self.closed.insert(group.id.clone()) } else { self.closed.remove(&group.id) };
+            }
+        }
+        if spec.total != self.spec.total || spec.groups != self.spec.groups {
+            self.carry = None;
+        }
+        self.held.stale(spec.total);
+        self.spec = spec;
+        self.arrange(cx);
+    }
+
+    pub fn set_ways(&mut self, ways: Ways, cx: &mut Context<Self>) {
+        if !ways.many {
+            self.picks = Picks::default();
+        }
+        self.ways = ways;
+        cx.notify();
+    }
+
+    pub fn set_badges(&mut self, badges: HashMap<SharedString, SharedString>, cx: &mut Context<Self>) {
+        if self.badges != badges {
+            self.badges = badges;
+            cx.notify();
+        }
+    }
+
+    pub fn put_rows(&mut self, from: usize, rows: Vec<Row>, cx: &mut Context<Self>) {
+        if !self.hold_rows(from, &rows, cx) {
+            self.take_rows(from, rows, cx);
+        }
+    }
+
+    fn take_rows(&mut self, from: usize, rows: Vec<Row>, cx: &mut Context<Self>) {
+        self.remember();
+        let end = from + rows.len();
+        if !self.held.same(from, &rows) {
+            self.carry = None;
+        }
+        self.held.put(from, rows, self.spec.total);
+        let place = |at: usize| self.items.iter().position(|item| matches!(item, Item::Row(row) if *row >= at)).unwrap_or(self.items.len());
+        self.state.remeasure_items(place(from)..place(end));
+        self.settle(cx);
+        self.finish_picks(cx);
+        cx.notify();
+    }
+
+    pub fn pick(&mut self, id: Option<SharedString>, cx: &mut Context<Self>) {
+        self.picked = id;
+        cx.notify();
+    }
+
+    pub fn picked(&self) -> Option<&SharedString> {
+        self.picked.as_ref()
+    }
+
+    pub fn show(&mut self, row: usize, cx: &mut Context<Self>) {
+        if let Some(at) = self.items.iter().position(|item| *item == Item::Row(row)) {
+            self.at = at;
+            self.stand(at);
+            self.state.scroll_to_reveal_item(at);
+            cx.notify();
+        }
+    }
+
+    pub fn top(&self) -> usize {
+        let first = self.state.logical_scroll_top().item_ix;
+        self.items.iter().skip(first).find_map(|item| if let Item::Row(row) = item { Some(*row) } else { None }).unwrap_or(self.spec.total)
+    }
+
+    fn arrange(&mut self, cx: &mut Context<Self>) {
+        let new = items(self.spec.total, &self.spec.groups, &self.closed);
+        let same = self.items.iter().zip(&new).take_while(|(old, new)| old == new).count();
+        let rest = self.items[same..].iter().rev().zip(new[same..].iter().rev()).take_while(|(old, new)| old == new).count();
+        self.state.splice(same..self.items.len() - rest, new.len() - rest - same);
+        self.items = new;
+        let old = self.at;
+        self.at = old.min(self.items.len().saturating_sub(1));
+        self.follow_place(old);
+        cx.notify();
+    }
+
+    fn fold(&mut self, group: usize, cx: &mut Context<Self>) {
+        let Some(id) = self.spec.groups.get(group).map(|group| group.id.clone()) else {
+            return;
+        };
+        let open = self.closed.remove(&id);
+        if !open {
+            self.closed.insert(id.clone());
+        }
+        cx.emit(ListEvent::Fold { group: id, open });
+        self.arrange(cx);
+    }
+
+    fn unfold_row(&mut self, item: usize, open: bool, cx: &mut Context<Self>) {
+        let Some(Item::Row(at)) = self.items.get(item) else {
+            return;
+        };
+        let Some(id) = self.held.find(*at).filter(|row| row.inside.is_some()).map(|row| row.id.clone()) else {
+            return;
+        };
+        let changed = if open { self.opened.insert(id.clone()) } else { self.opened.remove(&id) };
+        if changed {
+            self.state.remeasure_items(item..item + 1);
+            cx.emit(ListEvent::Open { id, open });
+            cx.notify();
+        }
+    }
+
+    fn digit(&mut self, digit: usize, cx: &mut Context<Self>) -> bool {
+        let Some(row) = self.ways.digits.map(|first| first + digit - 1).filter(|row| self.held.find(*row).is_some()) else {
+            return false;
+        };
+        if let Some(item) = self.items.iter().position(|item| *item == Item::Row(row)) {
+            self.act(item, How::Plain, cx);
+        }
+        true
+    }
+
+    fn act(&mut self, item: usize, how: How, cx: &mut Context<Self>) {
+        self.at = item;
+        self.glide.moved = true;
+        if how != How::Reach {
+            self.stand(item);
+        }
+        match self.items.get(item).copied() {
+            Some(Item::Head(group)) => self.fold(group, cx),
+            Some(Item::Row(at)) => {
+                let Some(row) = self.held.find(at) else {
+                    return;
+                };
+                let (id, presses, folds) = (row.id.clone(), row.presses, row.inside.is_some());
+                if self.ways.many && (how != How::Plain || !presses) {
+                    self.choose_one(at, how, cx);
+                    return;
+                }
+                if self.spec.picks && self.picked.as_ref() != Some(&id) {
+                    self.picked = Some(id.clone());
+                    cx.emit(ListEvent::Pick { id: id.clone(), at });
+                }
+                if presses {
+                    cx.emit(ListEvent::Press { id, at });
+                } else if folds {
+                    let open = !self.opened.contains(&id);
+                    self.unfold_row(item, open, cx);
+                }
+            }
+            None => {}
+        }
+        cx.notify();
+    }
+
+    pub fn steer(&mut self, stroke: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.row_key(stroke, window, cx) {
+            return true;
+        }
+        let held = stroke.modifiers;
+        let key = stroke.key.as_str();
+        if held.secondary(cx) && !held.shift && !held.alt && key == "a" && self.ways.many {
+            self.choose_all(cx);
+            return true;
+        }
+        if held.alt && !held.control && !held.platform && self.ways.sorts && matches!(key, "up" | "down") {
+            self.nudge(key == "down", cx);
+            return true;
+        }
+        if held.control || held.alt || held.platform || held.function {
+            return false;
+        }
+        if let Some(digit) = key.parse::<usize>().ok().filter(|digit| (1..=9).contains(digit) && !held.shift) {
+            return self.digit(digit, cx);
+        }
+        let Some(last) = self.items.len().checked_sub(1) else {
+            return false;
+        };
+        let here = self.items[self.at.min(last)];
+        let next = match key {
+            "down" => (self.at + 1).min(last),
+            "up" => self.at.saturating_sub(1),
+            "pagedown" => (self.at + 10).min(last),
+            "pageup" => self.at.saturating_sub(10),
+            "home" => 0,
+            "end" => last,
+            "escape" => return self.choose_none(cx),
+            "space" if self.ways.peeks => {
+                self.space_down(Theme::of(cx).motion.hold, cx);
+                return true;
+            }
+            "space" if self.ways.many && matches!(here, Item::Row(_)) => {
+                self.act(self.at, How::Toggle, cx);
+                return true;
+            }
+            "enter" | "space" => {
+                self.act(self.at, How::Plain, cx);
+                return true;
+            }
+            "right" | "left" => {
+                let open = key == "right";
+                match here {
+                    Item::Head(group) if self.closed.contains(&self.spec.groups[group].id) == open => self.fold(group, cx),
+                    Item::Head(_) => {}
+                    Item::Row(_) => self.unfold_row(self.at, open, cx),
+                }
+                return true;
+            }
+            _ => return false,
+        };
+        self.at = next;
+        self.glide.moved = true;
+        if !held.shift {
+            self.stand(next);
+        } else if self.ways.many && let Item::Row(row) = self.items[next] {
+            self.choose_one(row, How::Reach, cx);
+        }
+        self.state.scroll_to_reveal_item(next);
+        cx.notify();
+        true
+    }
+
+    fn badge(&self, group: &SharedString, count: usize) -> SharedString {
+        self.badges.get(group).cloned().unwrap_or_else(|| count.to_string().into())
+    }
+
+    fn heading(&self, item: usize, group: usize, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let Group { id, title, count, .. } = self.spec.groups[group].clone();
+        heading(group, title, self.badge(&id, count), !self.closed.contains(&id), theme)
+            .when(item == self.at, |made| made.aria_active_descendant())
+            .ring_when(self.keyboard && item == self.at, theme)
+            .when(self.lands_on(group), |made| made.bg(theme.wash(Tone::Accent)).chosen(true, theme))
+            .on_click(cx.listener(move |this, _, _, cx| this.act(item, How::Plain, cx)))
+            .into_any_element()
+    }
+
+    fn row(&mut self, item: usize, at: usize, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let colors = theme.colors;
+        let total = self.spec.total;
+        let Some(row) = self.held.row(at).cloned() else {
+            return div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .gap(theme.space(Size::S))
+                .p(theme.space(Size::M))
+                .child(bone(theme, [0.62, 0.48, 0.70][at % 3], 11.0))
+                .child(bone(theme, [0.38, 0.56, 0.44][at % 3], 9.0))
+                .into_any_element();
+        };
+        let here = item == self.at;
+        let id = row.id.clone();
+        let picked = if self.ways.many { self.picks.ids.contains(&row.id) } else { self.picked.as_ref() == Some(&row.id) };
+        let open = self.opened.contains(&row.id);
+        let folds = row.inside.is_some();
+        let acts = row.presses || folds || self.spec.picks || self.ways.many;
+        let name = row.name();
+        let renaming = self.acts.renaming.as_ref().filter(|renaming| renaming.id == row.id).map(|renaming| renaming.input.clone());
+        let off = self.off_by(&row.id, cx);
+        let mut draw = |one: &Draw| one(window, cx);
+        let lead = row.lead.as_ref().map(&mut draw);
+        let meta: Vec<_> = row.meta.iter().map(&mut draw).collect();
+        let extra = row.extra.as_ref().map(&mut draw);
+        let trail: Vec<_> = row.trail.iter().map(&mut draw).collect();
+        let buttons: Vec<_> = row.buttons.iter().map(&mut draw).collect();
+        let inside = row.inside.as_ref().filter(|_| open).map(&mut draw);
+        let ground = over(colors.hover, over(colors.card, colors.base));
+        let shown = here && self.keyboard;
+        let tick = self.ways.many.then(|| self.tick(item, picked, &name, theme, cx));
+        let digit = self.ways.digits.and_then(|first| at.checked_sub(first)).filter(|step| *step < 9).map(|step| Badge::new(BadgeKind::Key((step + 1).to_string().into())));
+        let line_at = self.line(at);
+        let faded = self.carried(at);
+
+        let more = self.ways.menu.is_some().then(|| {
+            let this = cx.entity().downgrade();
+            Button::icon_only("row-more", "ellipsis", format!("{} {name}", Word::Others.text(theme.lang))).size(Size::Xs).on_press(move |window, cx| {
+                let point = window.mouse_position();
+                let _ = this.update(cx, |this, cx| this.open_menu_at(item, point, window, cx));
+            })
+        });
+
+        let hover = (!buttons.is_empty() || more.is_some()).then(|| {
+            let made = div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .flex()
+                .items_center()
+                .child(div().flex().items_center().gap(unit(2.0)).p(unit(2.0)).rounded(theme.radius(Radius::Medium)).bg(ground).children(buttons).children(more));
+            let made = if digit.is_some() { made.right_full().mr(theme.space(Size::S)) } else { made.right(if folds { theme.space(Size::M) + theme.control_height(Size::Xs) } else { theme.space(Size::S) }) };
+            if shown { made } else { made.invisible().group_hover("row", |style| style.visible()) }
+        });
+        let (over_digit, over_row) = if digit.is_some() { (hover, None) } else { (None, hover) };
+
+        let middle = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(unit(2.0))
+            .child(match renaming.clone() {
+                Some(input) => input.into_any_element(),
+                None => Text::new("title", row.title.clone()).lines(1).into_any_element(),
+            })
+            .when(!meta.is_empty(), |made| made.child(div().min_w_0().flex().flex_wrap().items_center().gap(theme.space(Size::S)).sized(theme, Size::S).text_color(colors.dim).children(meta)))
+            .children(extra.map(|extra| div().min_w_0().child(extra)));
+        let line = div()
+            .group("row")
+            .relative()
+            .w_full()
+            .flex()
+            .items_center()
+            .gap(theme.space(Size::M))
+            .p(theme.space(Size::M))
+            .children(tick)
+            .children(lead.map(|lead| div().flex_none().child(lead)))
+            .child(middle)
+            .when(!trail.is_empty() || digit.is_some(), |made| made.child(div().flex_none().flex().items_center().whitespace_nowrap().gap(theme.space(Size::S)).sized(theme, Size::S).text_color(colors.dim).children(trail).children(digit.map(|digit| div().relative().self_stretch().flex().items_center().child(digit).children(over_digit)))))
+            .when(folds, |made| {
+                let this = cx.entity().downgrade();
+                let word = if open { Word::Less } else { Word::More };
+                made.child(Button::icon_only("unfold", if open { "chevron-up" } else { "chevron-down" }, format!("{} {name}", word.text(theme.lang))).size(Size::Xs).expanded(open).on_press(move |_, cx| {
+                    let _ = this.update(cx, |this, cx| this.unfold_row(item, !open, cx));
+                }))
+            })
+            .children(over_row);
+        div()
+            .id(SharedString::from(format!("row-{}", row.id)))
+            .role(Role::ListItem)
+            .aria_label(name.clone())
+            .aria_position_in_set(at + 1)
+            .aria_size_of_set(total)
+            .when(self.spec.picks || self.ways.many, |made| made.aria_selected(picked))
+            .when(folds, |made| made.aria_expanded(open))
+            .when(here, |made| made.aria_active_descendant())
+            .relative()
+            .w_full()
+            .flex()
+            .flex_col()
+            .rounded(theme.radius(Radius::Medium))
+            .when(faded, |made| made.opacity(FADED))
+            .when(off != px(0.0), |made| made.top(off))
+            .when(renaming.is_none() && (self.ways.sorts || self.ways.files.is_some()), |made| {
+                let (carried, theme) = (Carried { list: cx.entity_id(), id: row.id.clone(), name }, Rc::clone(theme));
+                let made = made.on_drag(carried, move |carried, grip, _, cx| Ghost::of(carried, grip, &theme, cx));
+                match self.ways.files.clone() {
+                    Some(files) => {
+                        let about = self.about(at);
+                        let list = cx.weak_entity();
+                        made.external_drag_payload(move |_: &Carried, window, cx| {
+                            let payload = outside(files(&about, window, cx))?;
+                            let (list, rows) = (list.clone(), about.clone());
+                            leave(window, cx, move |cx| {
+                                let _ = list.update(cx, |_, cx| cx.emit(ListDone::Dragged(rows.clone())));
+                            });
+                            Some(payload)
+                        })
+                    }
+                    None => made,
+                }
+            })
+            .on_hover(cx.listener(move |this, on: &bool, _, _| this.pointed(&id, *on)))
+            .when(self.ways.menu.is_some(), |made| {
+                made.on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.open_menu_at(item, event.position, window, cx);
+                }))
+            })
+            .children(line_at.map(|line| stroke(&line, theme)))
+            .ring_when(shown, theme)
+            .when(picked, |made| made.bg(theme.wash(Tone::Accent)))
+            .chosen(picked, theme)
+            .child(line)
+            .children(inside.map(|inside| div().w_full().px(theme.space(Size::M)).pb(theme.space(Size::M)).child(inside)))
+            .when(acts && renaming.is_none(), |made| {
+                made.cursor_pointer().when(!picked, |made| made.hover(move |style| style.bg(colors.hover).edged(colors.edge_over))).on_click(cx.listener(move |this, event: &ClickEvent, _, cx| this.act(item, How::from(event.modifiers(), cx), cx)))
+            })
+            .into_any_element()
+    }
+
+    fn ask_later(&mut self, cx: &mut Context<Self>) {
+        if self.held.lacks() && !std::mem::replace(&mut self.asking, true) {
+            let this = cx.entity().downgrade();
+            cx.defer(move |cx| {
+                let _ = this.update(cx, |this, cx| this.ask(cx));
+            });
+        }
+    }
+
+    fn ask(&mut self, cx: &mut Context<Self>) {
+        self.asking = false;
+        for range in self.held.wanted(self.spec.total) {
+            cx.emit(ListEvent::Need(range));
+        }
+    }
+}
+
+pub(crate) fn heading(group: usize, title: SharedString, badge: SharedString, open: bool, theme: &Theme) -> Stateful<Div> {
+    let colors = theme.colors;
+    div()
+        .id(("head", group))
+        .role(Role::Button)
+        .aria_label(title.clone())
+        .aria_expanded(open)
+        .w_full()
+        .flex()
+        .items_center()
+        .gap(theme.space(Size::S))
+        .px(theme.space(Size::S))
+        .py(theme.space(Size::Xs))
+        .rounded(theme.radius(Radius::Small))
+        .sized(theme, Size::S)
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(colors.dim)
+        .cursor_pointer()
+        .hover(move |style| style.text_color(colors.text).edged(colors.edge_over))
+        .child(Icon::new(if open { "chevron-down" } else { "chevron-right" }).size(Size::Xs).paint(Tone::Dim))
+        .child(div().min_w_0().truncate().child(title))
+        .when(!badge.is_empty(), |made| made.child(Badge::text(badge)))
+}
+
+pub(crate) fn takes_files(made: Stateful<Div>, theme: &Theme, take: impl Fn(&ExternalPaths, &mut Window, &mut App) + 'static) -> Stateful<Div> {
+    let over = theme.colors.accent;
+    made.border(unit(1.5)).border_color(gpui::transparent_black()).rounded(theme.radius(Radius::Medium)).drag_over::<ExternalPaths>(move |style, _, _, _| style.border_color(over)).on_drop(take)
+}
+
+pub(crate) fn outside(paths: Vec<std::path::PathBuf>) -> Option<ExternalDragPayload> {
+    let there: Vec<_> = paths.into_iter().filter_map(|path| path.metadata().ok().map(|about| (path, about.is_dir()))).collect();
+    (!there.is_empty()).then(|| ExternalDragPayload::Files(FileDragPaths::new(there)))
+}
+
+impl Render for List {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Theme::of(cx);
+        let fed = self.is_fed(window);
+        let inner = fed || self.handle.contains_focused(window, cx);
+        if fed {
+            self.off_heads();
+        }
+        self.carry_on(window, cx);
+        self.glide_on(window, cx);
+        if !inner {
+            self.space_gone(cx);
+        }
+        self.keyboard = fed || inner && window.last_input_was_keyboard();
+        let whole = div().id(("list", cx.entity_id())).role(Role::List).aria_label(self.spec.name.clone()).aria_size_of_set(self.spec.total).relative().w_full().min_w_0().when(self.ways.takes, |made| takes_files(made, &theme, cx.listener(|_, paths: &ExternalPaths, _, cx| cx.emit(ListDone::Files(paths.paths().to_vec())))));
+        if self.spec.total == 0 && self.spec.groups.is_empty() {
+            let empty = match &self.spec.empty {
+                Some(empty) => empty(window, cx),
+                None => Empty::new("empty", EmptyKind::Nothing, Word::Nothing.shared(theme.lang)).into_any_element(),
+            };
+            return whole.child(empty);
+        }
+        let this = cx.entity().downgrade();
+        let given = Rc::clone(&theme);
+        let rows = gpui::list(self.state.clone(), move |item, window, cx| {
+            this.update(cx, |this, cx| {
+                let made = match this.items.get(item).copied() {
+                    Some(Item::Head(group)) => this.heading(item, group, &given, cx),
+                    Some(Item::Row(at)) => this.row(item, at, &given, window, cx),
+                    None => div().into_any_element(),
+                };
+                this.ask_later(cx);
+                div().w_full().pb(unit(2.0)).child(made).into_any_element()
+            })
+            .unwrap_or_else(|_| div().into_any_element())
+        });
+        whole
+            .map(|made| match self.spec.tallest {
+                None => made.h_full().child(rows.size_full()),
+                Some(tallest) => made.child(fitted(&self.state, rows, tallest, &self.tall)),
+            })
+            .child(bar(&theme, &self.state))
+            .children(self.menu())
+            .on_hover(cx.listener(|this, inside: &bool, _, cx| this.pointer(*inside, cx)))
+            .capture_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, _, cx| this.rest.acted = Some(clock(cx))))
+            .capture_action(cx.listener(|this, _: &Escape, window, cx| {
+                if this.acts.renaming.is_some() {
+                    cx.stop_propagation();
+                    this.renamed(false, window, cx);
+                }
+            }))
+            .on_key_up(cx.listener(|this, event: &KeyUpEvent, _, cx| {
+                if event.keystroke.key == "space" {
+                    this.space_up(cx);
+                }
+            }))
+            .when(self.ways.sorts, |made| {
+                made.on_drag_move(cx.listener(|this, event: &DragMoveEvent<Carried>, _, cx| this.carry_over(event, cx))).on_drop(cx.listener(|this, carried: &Carried, window, cx| this.carry_down(carried, window.mouse_position(), cx)))
+            })
+            .when(self.fed.is_none(), |made| made.track_focus(&self.handle.clone().tab_stop(lively(cx))))
+            .when(self.fed.is_some(), |made| made.on_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, window, cx| this.keep_box(window, cx))))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.handle.is_focused(window) && this.steer(&event.keystroke, window, cx) {
+                    this.rest.acted = Some(clock(cx));
+                    cx.stop_propagation();
+                }
+            }))
+    }
+}
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+mod fed_tests;

@@ -1,0 +1,73 @@
+[page]
+empty = "Nothing is playing"
+emptyHint = "Play a song and its lyrics appear here"
+looking = "Looking for lyrics…"
+name = "Lyrics of {song}"
+source = "from {name}"
+pure = "Instrumental"
+
+[bar]
+name = "Lyrics: {song}"
+
+[missing]
+title = "No lyrics found"
+hint = "Put an .lrc file in the lyrics folder and look again"
+folder = "You can choose a lyrics folder in the settings and put .lrc files in it"
+chinese = "Chinese sources were not searched. Turn on “Also ask Kugou, QQ Music and NetEase” in the settings"
+nowhere = "Choose a lyrics folder or turn on online lyrics in the settings"
+offline = "This song is not in the lyrics folder. You can turn on online lyrics in the settings"
+
+[failed]
+title = "Could not look for lyrics"
+hint = "The network may be down, or the lyrics sites do not answer"
+soon = "Trying again in a few seconds"
+
+[action]
+again = "Look again"
+settings = "Open settings"
+
+[align]
+counted = "This player reports no position. If the lyrics are off, click the line being sung"
+lost = "The start of this song was missed, so the lyrics may be off. Click the line being sung"
+
+[offset]
+scope = "What to adjust"
+song = "This song"
+player = "This player"
+sooner = "Lyrics 0.5 s sooner"
+behind = "Lyrics 0.5 s later"
+none = "Not adjusted"
+earlier = "{n} s sooner"
+later = "{n} s later"
+reset = "Reset to not adjusted"
+players = "Remembered players"
+forget = "Reset {name} to not adjusted"
+
+[inflink]
+text = "For exact timing with NetEase, install these yourself:"
+first = "BetterNCM"
+then = "InfLink-rs"
+
+[apple]
+title = "Apple Music token"
+how = "Sign in at music.apple.com in a browser, open the cookies in the developer tools and paste the value of media-user-token here. It is kept only in the system's credential store; paste it again when it runs out"
+token = "Token"
+enter = "Value of media-user-token"
+replace = "Paste a new one"
+kept = "A token is kept"
+forget = "Remove"
+
+[notice]
+notMoved = "Could not go to this line"
+tokenKept = "Token saved, looking for lyrics again"
+tokenGone = "Token removed"
+tokenRefused = "The token was not saved; check what you pasted"
+
+[source]
+local = "your folder"
+kugou-local = "Kugou's cache on this computer"
+apple-music = "Apple Music"
+kugou = "Kugou"
+qq = "QQ Music"
+netease = "NetEase Music"
+lrclib = "LRCLIB"

@@ -1,0 +1,94 @@
+[plugin]
+title = "自选股"
+
+[page]
+refresh = "刷新"
+refreshing = "正在刷新…"
+manage = "自定义"
+sampleTag = "示例"
+settingsTip = "编辑自选股与设置"
+loadSample = "载入示例"
+empty = "还没有自选股。"
+emptyHint = "在「设置 → 插件 → 自选股」里添加。"
+goSettings = "去设置里添加"
+watchlist = "自选股列表"
+table = "行情表格"
+
+[status]
+live = "交易中"
+closed = "已休市"
+holiday = "今天像是休市"
+offline = "暂时取不到行情，显示的是上次的"
+offlineEmpty = "暂时取不到行情"
+quoteTime = "行情时间 {clock}"
+sourceNote = "数据来自{name}，可能有延时，不构成投资建议。"
+
+[source]
+eastmoney = "东方财富"
+tencent = "腾讯"
+
+[quote]
+open = "今开"
+high = "最高"
+low = "最低"
+preClose = "昨收"
+dayRange = "日内区间"
+none = "暂无行情"
+
+[chart]
+intraday = "{name} 日内分时"
+spark = "{name} 走势"
+
+[view]
+menu = "视图与外观"
+layoutGroup = "页面布局"
+colorGroup = "涨跌颜色"
+
+[layout]
+split = "左图右表"
+table = "终端表格"
+
+[color]
+redUp = "红涨绿跌"
+greenUp = "绿涨红跌"
+
+[filter]
+all = "全部"
+cn = "A 股"
+hk = "港股"
+us = "美股"
+
+[column]
+symbol = "标的"
+trend = "日内分时"
+price = "最新价"
+change = "涨跌额"
+percent = "涨跌幅"
+range = "日内振幅"
+
+[widget]
+empty = "添加自选股"
+
+[settings]
+watchlist = "自选股"
+watchlistHint = "按代码、名称或拼音首字母搜索，支持 A 股、港股、美股、指数和 ETF，最多 20 只。"
+searchPlaceholder = "600519、腾讯、AAPL…"
+search = "搜索"
+searching = "正在搜索…"
+results = "搜索结果"
+noResults = "没有找到。"
+searchFailed = "搜索失败，检查网络后再试。"
+add = "添加"
+added = "已添加"
+remove = "删除"
+moveUp = "上移"
+moveDown = "下移"
+removeItem = "删除 {name}"
+moveUpItem = "上移 {name}"
+moveDownItem = "下移 {name}"
+invalid = "这一项加不了。"
+duplicate = "已经在自选股里了。"
+full = "最多 20 只。"
+oldDamaged = "旧版保存的自选股文件已损坏，请重新添加。"
+oldUnread = "旧版自选股刚才读不出来，下次启动会再试。"
+oldTooLarge = "旧版自选股文件过大，未能导入。"

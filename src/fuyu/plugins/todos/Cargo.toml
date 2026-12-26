@@ -1,0 +1,168 @@
+[package]
+name = "todos"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-capture.workspace = true
+fuyu-contracts-island.workspace = true
+fuyu-contracts-planner.workspace = true
+fuyu-contracts-search.workspace = true
+fuyu-contracts-sync.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+fuyu-system-legacy.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/todos"
+title = { zh = "待办", en = "To-dos" }
+summary = { zh = "今天要做的事，带项目、重复和提醒", en = "Today's to-dos with projects, repeats and reminders" }
+icon = "assets/icon.svg"
+categories = ["productivity"]
+keywords = ["todo", "task", "待办", "todo-ring", "todo-digest"]
+provides = ["todos/v1"]
+uses = ["db/v1", "fs/v1", "legacy/v1", "timer/v1", "holidays/v1", "notes/v1", "search.source/v1", "screenshot.actions/v1", "island/v1", "sync.data/v1"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "待办", en = "To-dos" }, height = 520 },
+  { kind = "island.collapsed/v2", id = "todo", title = { zh = "待办", en = "To-dos" } },
+  { kind = "island.banner/v2", id = "digest", title = { zh = "待办摘要", en = "To-do digest" } },
+  { kind = "widget/v2", id = "today", title = { zh = "待办", en = "To-dos" }, sizes = ["m", "l"], settings = true },
+]
+commands = [
+  { id = "add", title = { zh = "快速记一件待办", en = "Quick add a to-do" }, opens_island = true, view = "main" },
+  { id = "digest", title = { zh = "写入待办摘要", en = "Write to-do digest" } },
+]
+settings = [
+  { key = "carryOverIncompleteTodos", kind = "toggle", title = { zh = "没做完的带到第二天", en = "Carry unfinished to-dos over" }, default = false },
+  { key = "inlineSyntax", kind = "toggle", title = { zh = "认 #项目 !1 @明天 这类写法", en = "Read #project !1 @tomorrow while typing" }, default = true },
+  { key = "insertPosition", kind = "choice", title = { zh = "新待办放在", en = "Put new to-dos at" }, options = [
+    { value = "top", zh = "最前面", en = "The top" },
+    { value = "bottom", zh = "最后面", en = "The bottom" },
+  ], default = "bottom" },
+  { key = "dayStartHour", kind = "choice", title = { zh = "一天从几点开始", en = "A day starts at" }, options = [
+    { value = "0", zh = "0 点", en = "0:00" },
+    { value = "2", zh = "2 点", en = "2:00" },
+    { value = "3", zh = "3 点", en = "3:00" },
+    { value = "4", zh = "4 点", en = "4:00" },
+    { value = "5", zh = "5 点", en = "5:00" },
+    { value = "6", zh = "6 点", en = "6:00" },
+  ], default = "0" },
+  { key = "enableTodoReorder", kind = "toggle", title = { zh = "能拖动排序", en = "Drag to reorder" }, default = false },
+  { key = "defaultProject", kind = "text", title = { zh = "默认项目", en = "Default project" }, default = "" },
+  { key = "defaultPriority", kind = "choice", title = { zh = "默认优先级", en = "Default priority" }, options = [
+    { value = "none", zh = "无", en = "None" },
+    { value = "high", zh = "高", en = "High" },
+    { value = "medium", zh = "中", en = "Medium" },
+    { value = "low", zh = "低", en = "Low" },
+  ], default = "none" },
+  { key = "autoCompleteFromSubtasks", kind = "toggle", title = { zh = "子任务全勾完就算做完", en = "Finish a to-do when its subtasks are all done" }, default = false },
+  { key = "recurrenceHolidayAware", kind = "toggle", title = { zh = "工作日重复跟着法定节假日和调休", en = "Workday repeats follow public holidays" }, default = true },
+  { key = "archiveRetentionDays", kind = "choice", title = { zh = "归档保留", en = "Keep history for" }, options = [
+    { value = "0", zh = "一直保留", en = "Forever" },
+    { value = "90", zh = "90 天", en = "90 days" },
+    { value = "180", zh = "180 天", en = "180 days" },
+    { value = "365", zh = "365 天", en = "365 days" },
+  ], default = "0" },
+  { key = "showElapsed", kind = "toggle", title = { zh = "显示做了多久", en = "Show time spent" }, default = true },
+  { key = "showCarriedDays", kind = "toggle", title = { zh = "显示顺延了几天", en = "Show how long a to-do was carried" }, default = true },
+  { key = "showWeekSummary", kind = "toggle", title = { zh = "归档页显示本周小结", en = "Weekly summary in history" }, default = true },
+  { key = "showIdleTodoCount", kind = "toggle", title = { zh = "收起时显示还剩几件", en = "Show the open count on the bar" }, default = true },
+  { key = "barStyle", kind = "choice", title = { zh = "收起条样式", en = "Bar style" }, options = [
+    { value = "count", zh = "数字", en = "Count" },
+    { value = "ring", zh = "进度圈", en = "Ring" },
+    { value = "left", zh = "还有几件", en = "Left" },
+  ], default = "count" },
+  { key = "ringScope", kind = "choice", title = { zh = "收起条计数", en = "The bar counts" }, options = [
+    { value = "today", zh = "只算今天的", en = "Today only" },
+    { value = "overdue", zh = "加上近 7 天逾期的", en = "Plus 7 days overdue" },
+  ], default = "today" },
+  { key = "rotateTodos", kind = "toggle", title = { zh = "收起时轮播未完成的待办", en = "Rotate open to-dos on the bar" }, default = false },
+  { key = "todoRotationSeconds", kind = "number", title = { zh = "轮播间隔（秒）", en = "Rotation interval (seconds)" }, min = 1, max = 3600, default = 5 },
+  { key = "focusTimerEnabled", kind = "toggle", title = { zh = "开始做时启动专注倒计时", en = "Start a focus countdown with a to-do" }, default = false },
+  { key = "focusTimerMinutes", kind = "number", title = { zh = "专注时长（分钟）", en = "Focus length (minutes)" }, min = 5, max = 120, default = 25 },
+  { key = "timedReminderEnabled", kind = "toggle", title = { zh = "带时间的待办到点提醒", en = "Remind to-dos that have a time" }, default = true },
+  { key = "timedApproachingMinutes", kind = "choice", title = { zh = "提前多久算快到了", en = "Coming up this long before" }, options = [
+    { value = "5", zh = "5 分钟", en = "5 min" },
+    { value = "10", zh = "10 分钟", en = "10 min" },
+    { value = "15", zh = "15 分钟", en = "15 min" },
+    { value = "30", zh = "30 分钟", en = "30 min" },
+    { value = "60", zh = "60 分钟", en = "60 min" },
+  ], default = "15" },
+  { key = "timedOverdueMinutes", kind = "choice", title = { zh = "过了多久算超时", en = "Overdue this long after" }, options = [
+    { value = "5", zh = "5 分钟", en = "5 min" },
+    { value = "10", zh = "10 分钟", en = "10 min" },
+    { value = "15", zh = "15 分钟", en = "15 min" },
+    { value = "30", zh = "30 分钟", en = "30 min" },
+    { value = "60", zh = "60 分钟", en = "60 min" },
+  ], default = "15" },
+  { key = "approachingAlertLevel", kind = "choice", title = { zh = "快到时", en = "When coming up" }, options = [
+    { value = "off", zh = "不提醒", en = "Off" },
+    { value = "weak", zh = "只变色", en = "Colour only" },
+    { value = "strong", zh = "弹出提醒", en = "Notify" },
+  ], default = "weak" },
+  { key = "dueAlertLevel", kind = "choice", title = { zh = "到点时", en = "When due" }, options = [
+    { value = "off", zh = "不提醒", en = "Off" },
+    { value = "weak", zh = "只变色", en = "Colour only" },
+    { value = "strong", zh = "弹出提醒", en = "Notify" },
+  ], default = "strong" },
+  { key = "overdueAlertLevel", kind = "choice", title = { zh = "超时后", en = "When overdue" }, options = [
+    { value = "off", zh = "不提醒", en = "Off" },
+    { value = "weak", zh = "只变色", en = "Colour only" },
+    { value = "strong", zh = "弹出提醒", en = "Notify" },
+  ], default = "weak" },
+  { key = "deadlineReminderEnabled", kind = "toggle", title = { zh = "截止日期提醒", en = "Deadline reminders" }, default = true },
+  { key = "deadlineApproachingDays", kind = "choice", title = { zh = "截止前几天开始", en = "Start this many days before a deadline" }, options = [
+    { value = "1", zh = "1 天", en = "1 d" },
+    { value = "2", zh = "2 天", en = "2 d" },
+    { value = "3", zh = "3 天", en = "3 d" },
+    { value = "7", zh = "7 天", en = "7 d" },
+  ], default = "1" },
+  { key = "deadlineOverdueDays", kind = "choice", title = { zh = "逾期几天后再提", en = "Remind again this long after" }, options = [
+    { value = "1", zh = "1 天", en = "1 d" },
+    { value = "2", zh = "2 天", en = "2 d" },
+    { value = "3", zh = "3 天", en = "3 d" },
+    { value = "7", zh = "7 天", en = "7 d" },
+  ], default = "1" },
+  { key = "dueReminderScope", kind = "choice", title = { zh = "排到今天的待办，哪些提醒一下", en = "Which scheduled to-dos are announced" }, options = [
+    { value = "off", zh = "都不提醒", en = "None" },
+    { value = "high", zh = "高优先级", en = "High" },
+    { value = "highMedium", zh = "高和中", en = "High and medium" },
+    { value = "all", zh = "全部", en = "All" },
+  ], default = "high" },
+  { key = "wrapUpReminderEnabled", kind = "toggle", title = { zh = "下班前提醒没做完的", en = "Remind unfinished to-dos before the day ends" }, default = false },
+  { key = "wrapUpReminderTime", kind = "text", title = { zh = "提醒时间", en = "At" }, help = { zh = "写成 18:00", en = "As 18:00" }, default = "18:00" },
+  { key = "saveDirectory", kind = "text", title = { zh = "Markdown 保存目录", en = "Markdown folder" }, help = { zh = "相对路径从用户主目录算起，留空不保存", en = "Relative to the home folder; empty saves nothing" }, default = "todo" },
+  { key = "markdownPriority", kind = "toggle", title = { zh = "导出带优先级", en = "Export priority" }, default = true },
+  { key = "markdownProject", kind = "toggle", title = { zh = "导出带项目", en = "Export project" }, default = true },
+  { key = "markdownSubtasks", kind = "toggle", title = { zh = "导出带子任务", en = "Export subtasks" }, default = true },
+  { key = "markdownNote", kind = "toggle", title = { zh = "导出带备注", en = "Export notes" }, default = true },
+  { key = "markdownElapsed", kind = "toggle", title = { zh = "导出带耗时", en = "Export time spent" }, default = false },
+  { key = "digestAuto", kind = "toggle", title = { zh = "每天自动写待办摘要", en = "Write a digest every day" }, default = false },
+  { key = "digestTime", kind = "text", title = { zh = "写摘要的时间", en = "Write the digest at" }, help = { zh = "写成 22:00", en = "As 22:00" }, default = "22:00" },
+  { key = "digestScope", kind = "choice", title = { zh = "摘要写什么", en = "The digest lists" }, options = [
+    { value = "open", zh = "只写未完成", en = "Open only" },
+    { value = "openCount", zh = "未完成 + 已完成数", en = "Open + done count" },
+    { value = "all", zh = "全部", en = "All" },
+  ], default = "open" },
+  { key = "digestFormat", kind = "choice", title = { zh = "摘要格式", en = "Digest item style" }, options = [
+    { value = "list", zh = "列表", en = "List" },
+    { value = "checkbox", zh = "复选框", en = "Checkbox" },
+  ], default = "list" },
+  { key = "digestReplace", kind = "toggle", title = { zh = "当天再写时替换上一份", en = "Replace the earlier digest of the day" }, default = true },
+  { key = "digestWhenDone", kind = "toggle", title = { zh = "全部完成时也写一句", en = "Write a line when everything is done" }, default = true },
+  { key = "digestNotify", kind = "toggle", title = { zh = "写完弹提示", en = "Show a notice after writing" }, default = true },
+]

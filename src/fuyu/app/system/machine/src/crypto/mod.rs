@@ -1,0 +1,223 @@
+mod cipher;
+mod held;
+mod kept;
+mod service;
+
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use app_system_base::{Code, Error, Result, contract::Failure};
+use fuyu_system_base::Bytes;
+use fuyu_system_machine::crypto::{
+    Agree, Bound, MAX_CONTEXT, MAX_DATA, MAX_PARTS, Open, Pair, Seal, Sealed, Sign,
+};
+
+pub use service::CryptoService;
+
+use crate::secrets::{Secrets, room_for_keys};
+
+use self::{cipher::Private, held::Book};
+
+type Done<T> = std::result::Result<T, Failure>;
+
+struct Inner {
+    book: Mutex<Book>,
+    secrets: Secrets,
+    store: Mutex<()>,
+}
+
+#[derive(Clone)]
+pub struct Crypto {
+    inner: Arc<Inner>,
+}
+
+impl Crypto {
+    pub fn new(secrets: Secrets) -> Self {
+        let inner = Inner {
+            book: Mutex::default(),
+            secrets,
+            store: Mutex::new(()),
+        };
+        Self {
+            inner: Arc::new(inner),
+        }
+    }
+
+    pub fn end_run(&self, plugin: &str) {
+        self.book().end_run(plugin);
+    }
+
+    pub fn release(&self, plugin: &str) {
+        self.book().release(plugin);
+    }
+
+    pub fn purge(&self, plugin: &str) -> Result<()> {
+        self.release(plugin);
+        let _store = self.store();
+        self.inner.secrets.purge(&room_for_keys(plugin))
+    }
+
+    pub fn count(&self, plugin: &str) -> usize {
+        self.book().count(plugin)
+    }
+
+    pub(crate) fn run(&self, plugin: &str) -> u64 {
+        self.book().run(plugin)
+    }
+
+    pub(crate) fn load(
+        &self,
+        plugin: &str,
+        run: u64,
+        name: &str,
+        create: bool,
+    ) -> Done<Option<Pair>> {
+        let key = {
+            let _store = self.store();
+            self.still(plugin, run)?;
+            match self.read(plugin, name)? {
+                Some(key) => key,
+                None if create => {
+                    let key = Private::new()?;
+                    self.write(plugin, name, &key)?;
+                    key
+                }
+                None => return Ok(None),
+            }
+        };
+        let mut book = self.book();
+        if book.run(plugin) != run {
+            return Err(stopped().into());
+        }
+        book.add_private(plugin, key, false).map(Some)
+    }
+
+    pub(crate) fn make(&self, plugin: &str) -> Done<Pair> {
+        let key = Private::new()?;
+        self.book().add_private(plugin, key, true)
+    }
+
+    pub(crate) fn keep(&self, plugin: &str, key: u64, name: &str) -> Done<()> {
+        let _store = self.store();
+        let text = kept::write(self.book().stale(plugin, key)?)?;
+        Ok(self
+            .inner
+            .secrets
+            .set(&room_for_keys(plugin), name, &text)?)
+    }
+
+    pub(crate) fn erase(&self, plugin: &str, name: &str) -> Done<()> {
+        let _store = self.store();
+        self.inner.secrets.remove(&room_for_keys(plugin), name)?;
+        if self
+            .text(plugin, name)?
+            .is_some_and(|text| kept::read(&text).is_some())
+        {
+            self.inner.secrets.remove(plugin, name)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn agree(&self, plugin: &str, agree: &Agree) -> Done<Vec<u64>> {
+        let fits = |count: usize| (1..=MAX_PARTS).contains(&count);
+        if !fits(agree.with.len()) || !fits(agree.keys.len()) {
+            return Err(Error::invalid(format!("1 to {MAX_PARTS} agreements and keys")).into());
+        }
+        short(agree.salt.0.len().max(agree.info.len()))?;
+        self.book().agree(plugin, agree)
+    }
+
+    pub(crate) fn seal(&self, plugin: &str, seal: Seal) -> Done<Sealed> {
+        fits(&seal.data, &seal.bound)?;
+        self.book().seal(plugin, seal)
+    }
+
+    pub(crate) fn open(&self, plugin: &str, open: Open) -> Done<Bytes> {
+        fits(&open.data, &open.bound)?;
+        self.book().open(plugin, open)
+    }
+
+    pub(crate) fn sign(&self, plugin: &str, sign: &Sign) -> Done<Bytes> {
+        fits(&sign.data, &Bound::default())?;
+        let signed = self.book().private(plugin, sign.key)?.sign(&sign.data.0)?;
+        Ok(Bytes(signed))
+    }
+
+    pub(crate) fn hold(&self, plugin: &str, keys: Vec<u64>) {
+        self.book().hold(plugin, keys);
+    }
+
+    pub(crate) fn forget(&self, plugin: &str, keys: &[u64]) {
+        self.book().forget(plugin, keys);
+    }
+
+    fn still(&self, plugin: &str, run: u64) -> Result<()> {
+        if self.book().run(plugin) == run {
+            Ok(())
+        } else {
+            Err(stopped())
+        }
+    }
+
+    fn read(&self, plugin: &str, name: &str) -> Result<Option<Private>> {
+        let damaged = || Error::damaged("what is kept under that name is not a key");
+        if let Some(text) = self.text(&room_for_keys(plugin), name)? {
+            return kept::read(&text).map(Some).ok_or_else(damaged);
+        }
+        let Some(text) = self.text(plugin, name)? else {
+            return Ok(None);
+        };
+        let key = kept::read(&text).ok_or_else(damaged)?;
+        self.write(plugin, name, &key)?;
+        Ok(Some(key))
+    }
+
+    fn write(&self, plugin: &str, name: &str, key: &Private) -> Result<()> {
+        let text = kept::write(key)?;
+        self.inner.secrets.set(&room_for_keys(plugin), name, &text)
+    }
+
+    fn text(&self, owner: &str, name: &str) -> Result<Option<zeroize::Zeroizing<String>>> {
+        match self.inner.secrets.get(owner, None, name) {
+            Ok(text) => Ok(Some(zeroize::Zeroizing::new(text))),
+            Err(error) if error.code == Code::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn book(&self) -> MutexGuard<'_, Book> {
+        self.inner
+            .book
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn store(&self) -> MutexGuard<'_, ()> {
+        self.inner
+            .store
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+fn stopped() -> Error {
+    Error::gone("the plugin stopped meanwhile")
+}
+
+fn short(length: usize) -> Result<()> {
+    if length > MAX_CONTEXT {
+        return Err(Error::invalid(format!(
+            "at most {MAX_CONTEXT} bytes of context"
+        )));
+    }
+    Ok(())
+}
+
+fn fits(data: &Bytes, bound: &Bound) -> Result<()> {
+    if data.0.len() > MAX_DATA {
+        return Err(Error::invalid(format!("at most {MAX_DATA} bytes at once")));
+    }
+    short(bound.before.len().max(bound.after.len()))
+}
+
+#[cfg(test)]
+mod tests;

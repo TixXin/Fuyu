@@ -1,0 +1,52 @@
+[page]
+input = "Search"
+placeholder = "Apps, commands, to-dos, notes, clipboard, AI sessions"
+clear = "Clear"
+results = "Results"
+recent = "Recently used"
+opening = "Opening…"
+idle = "Type a few letters; pinyin initials work too"
+looking = "Still looking…"
+none = "Nothing found for “{text}”"
+only = "Only {source}"
+
+[row]
+menu = "Search item actions"
+run = "Run"
+
+[pins]
+title = "Pinned"
+edit = "Arrange pinned items"
+pin = "Pin to quick bar"
+unpin = "Unpin"
+left = "Move left"
+right = "Move right"
+
+[fallback]
+title = "Use with"
+empty = "Fallback search"
+web = "Search web for “{text}”"
+webHint = "Open search results in your browser"
+with = "Run with “{text}”"
+add = "Add to fallbacks"
+remove = "Remove from fallbacks"
+restore = "Restore default fallbacks"
+
+[notice]
+failed = "Could not run it: {why}"
+full = "You can pin up to 9 items; unpin one first"
+fallbacksFull = "You can keep up to 20 fallbacks; remove one first"
+notOpened = "The search file could not be opened. Pins and recent items will not be remembered this time"
+notSaved = "Could not save. Pins and recent items may be lost after a restart"
+added = "Added “{title}” to fallbacks"
+removed = "Removed “{title}” from fallbacks"
+restored = "Restored default fallbacks"
+setAside = "The search file was damaged. Pins and recent items start over; the old file was kept beside it"
+
+[why]
+timeout = "no answer within 10 seconds"
+gone = "it is gone, or its plugin is off"
+
+[source]
+apps = "Apps"
+commands = "Commands"

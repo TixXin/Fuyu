@@ -1,0 +1,175 @@
+use super::settings::TrayStyle;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum IslandNow {
+    #[default]
+    Shown,
+    Behind,
+    Hidden,
+    Off,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Asker {
+    Card,
+    Menu,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IslandStep {
+    Hide,
+    Raise,
+    Show { focused: bool },
+    TurnOn,
+}
+
+impl IslandNow {
+    pub fn is_shown(self) -> bool {
+        matches!(self, Self::Shown | Self::Behind)
+    }
+}
+
+impl IslandStep {
+    pub fn leads_to(self) -> IslandNow {
+        match self {
+            Self::Hide => IslandNow::Hidden,
+            Self::Raise | Self::Show { .. } | Self::TurnOn => IslandNow::Shown,
+        }
+    }
+}
+
+pub fn island_step(now: IslandNow, asker: Asker) -> IslandStep {
+    match (now, asker) {
+        (IslandNow::Behind, Asker::Card) => IslandStep::Raise,
+        (IslandNow::Shown | IslandNow::Behind, _) => IslandStep::Hide,
+        (IslandNow::Hidden, _) => IslandStep::Show {
+            focused: asker == Asker::Menu,
+        },
+        (IslandNow::Off, _) => IslandStep::TurnOn,
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Deed {
+    Island(IslandStep),
+    Quiet(bool),
+    StartWithSystem(bool),
+    Switch {
+        plugin: String,
+        id: String,
+        on: bool,
+    },
+    Feature {
+        plugin: String,
+        id: String,
+        choice: Option<String>,
+    },
+    TurnOnFeature {
+        plugin: String,
+        id: String,
+    },
+    Page {
+        key: String,
+    },
+    Command {
+        plugin: String,
+        id: String,
+    },
+    Retry {
+        plugin: String,
+    },
+    Settings,
+    PluginSettings,
+    Update,
+    Restart,
+    Quit,
+}
+
+impl Deed {
+    pub fn keeps_card(&self) -> bool {
+        matches!(
+            self,
+            Self::Island(_)
+                | Self::Quiet(_)
+                | Self::StartWithSystem(_)
+                | Self::Switch { .. }
+                | Self::Retry { .. }
+        )
+    }
+
+    pub fn needs_clear_screen(&self) -> bool {
+        matches!(self, Self::Feature { .. } | Self::Command { .. })
+    }
+}
+
+pub fn feature_deed(plugin: &str, id: &str, on: bool, choice: Option<&str>) -> Deed {
+    let (plugin, id) = (plugin.to_owned(), id.to_owned());
+    if on {
+        let choice = choice.map(str::to_owned);
+        Deed::Feature { plugin, id, choice }
+    } else {
+        Deed::TurnOnFeature { plugin, id }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Contents {
+    pub pages: usize,
+    pub switches: usize,
+    pub cards: usize,
+    pub commands: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Head,
+    Main,
+    Pages,
+    Switches,
+    Cards,
+    Calm,
+    Commands,
+    Rows,
+    Foot,
+}
+
+impl TrayStyle {
+    pub fn features(self) -> usize {
+        match self {
+            Self::Entry | Self::Compact => 3,
+            Self::Status => 2,
+        }
+    }
+}
+
+pub fn parts(style: TrayStyle, has: Contents) -> Vec<Part> {
+    let when = |part: Part, count: usize| (count > 0).then_some(part);
+    let cards = when(Part::Cards, has.cards);
+    let commands = when(Part::Commands, has.commands);
+    let order = match style {
+        TrayStyle::Entry => vec![
+            Some(Part::Head),
+            Some(Part::Main),
+            when(Part::Pages, has.pages),
+            when(Part::Switches, has.switches),
+            cards,
+            commands,
+            Some(Part::Foot),
+        ],
+        TrayStyle::Status => vec![
+            Some(Part::Head),
+            cards.or(Some(Part::Calm)),
+            Some(Part::Main),
+            commands,
+            Some(Part::Foot),
+        ],
+        TrayStyle::Compact => vec![
+            Some(Part::Head),
+            Some(Part::Main),
+            cards,
+            commands,
+            Some(Part::Rows),
+        ],
+    };
+    order.into_iter().flatten().collect()
+}

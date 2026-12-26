@@ -1,0 +1,59 @@
+the readable powershell form under cmd, Windows PowerShell, PowerShell 7 and Git Bash, with fuyu relay approval
+present = exit 0, stdin and stdout byte for byte; deleted = exit 0, no output, nothing sent
+
+command for the plain folder:
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "if (Test-Path -LiteralPath 'C:/dir/plain/bin/fuyu.exe') { & 'C:/dir/plain/bin/fuyu.exe' relay approval claudeCode }"
+stdin 300095 bytes, expected stdout 120099 bytes
+folders: plain | with spaces | 中文 目录 | R&D | R & D | a$HOME | x^y | a(1) | a (1) | a!b! | it's | it’s | a%b | a%TEMP%b | m &^(1)!'’ $x `y %TEMP% 中 | a`n
+
+cmd         present ok 16/16  deleted ok 16/16
+powershell  present ok 16/16  deleted ok 16/16
+pwsh        present ok 16/16  deleted ok 16/16
+bash        present ok 16/16  deleted ok 16/16
+
+approval: connection dropped while waiting for the answer
+
+ok   new port, same token: answered (3.8 s, asked again 1)
+ok   new port, new token written too: read again and answered (3.7 s, asked again 1)
+ok   reply signed with a token that is not in the own folder: refused (3.7 s, asked again 1)
+ok   own folder has a new token, the server still signs with the old one: refused (3.8 s, asked again 1)
+ok   reply without a signature: refused (3.7 s, asked again 1)
+ok   answered with {}: hand back to the agent (3.7 s, asked again 1)
+ok   island back after 8 s: still answered (10.3 s, asked again 1)
+ok   nothing comes back: give up after about 10 s (12.1 s, asked again 0)
+ok   island back after 13 s: too late (12.1 s, asked again 0)
+ok   dropped within 1 s of the question, then restarted: answered (2.1 s, asked again 1)
+ok   no island at all: give up at once (0.4 s)
+ok   a port that hangs up on every request: give up after about 10 s (10.1 s, 51 requests)
+12/12 passed
+
+time per hook
+
+relay alone
+  running   1 at once: median 17 ms  p95 61 ms  max 61 ms  (20 runs)
+  running   8 at once: median 22 ms  p95 69 ms  max 71 ms  (80 runs)
+  status    1 at once: median 17 ms  p95 61 ms  max 61 ms  (20 runs)
+  status    8 at once: median 36 ms  p95 70 ms  max 77 ms  (80 runs)
+  approval  1 at once: median 18 ms  p95 62 ms  max 62 ms  (20 runs)
+  approval  8 at once: median 26 ms  p95 69 ms  max 72 ms  (80 runs)
+Git Bash, no PowerShell in between
+  running   1 at once: median 47 ms  p95 108 ms  max 108 ms  (20 runs)
+  running   8 at once: median 58 ms  p95 144 ms  max 189 ms  (80 runs)
+  status    1 at once: median 46 ms  p95 92 ms  max 92 ms  (20 runs)
+  status    8 at once: median 71 ms  p95 123 ms  max 140 ms  (80 runs)
+  approval  1 at once: median 46 ms  p95 93 ms  max 93 ms  (20 runs)
+  approval  8 at once: median 88 ms  p95 115 ms  max 119 ms  (80 runs)
+full command from PowerShell 7
+  running   1 at once: median 411 ms  p95 560 ms  max 560 ms  (20 runs)
+  running   8 at once: median 629 ms  p95 713 ms  max 764 ms  (80 runs)
+  status    1 at once: median 587 ms  p95 758 ms  max 758 ms  (20 runs)
+  status    8 at once: median 821 ms  p95 944 ms  max 959 ms  (80 runs)
+  approval  1 at once: median 454 ms  p95 609 ms  max 609 ms  (20 runs)
+  approval  8 at once: median 664 ms  p95 741 ms  max 769 ms  (80 runs)
+full command from Windows PowerShell
+  running   1 at once: median 348 ms  p95 416 ms  max 416 ms  (20 runs)
+  running   8 at once: median 554 ms  p95 699 ms  max 752 ms  (80 runs)
+  status    1 at once: median 383 ms  p95 430 ms  max 430 ms  (20 runs)
+  status    8 at once: median 628 ms  p95 740 ms  max 803 ms  (80 runs)
+  approval  1 at once: median 386 ms  p95 434 ms  max 434 ms  (20 runs)
+  approval  8 at once: median 605 ms  p95 673 ms  max 700 ms  (80 runs)

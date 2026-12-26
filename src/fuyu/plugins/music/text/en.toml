@@ -1,0 +1,50 @@
+[page]
+empty = "Nothing is playing"
+empty-hint = "Play a song in a music app and it shows up here"
+off = "Music is off"
+off-hint = "Turn it on in the music settings"
+unclear = "Can't tell which player this is"
+unclear-hint = "Something is making sound. Add it under Players to control it here"
+no-control = "This player can't be controlled from here right now"
+no-artist = "Unknown artist"
+cover = "Cover of {title}"
+
+[control]
+play = "Play"
+pause = "Pause"
+next = "Next"
+previous = "Previous"
+
+[place]
+name = "Progress"
+seek = "Seek"
+counted = "This player reports no position, so Fuyu keeps the time itself"
+guessed = "This player reports no position. The time is a guess and may be off"
+
+[problem]
+gone = "This player is gone"
+refused = "The player does not take this"
+failed = "Control failed: {why}"
+
+[players]
+title = "Players"
+back = "Back"
+hint = "Click to switch, drag to sort. When several play, the top one is shown"
+empty = "No players yet"
+empty-hint = "Play a song in a music app and it appears here"
+playing = "Playing"
+paused = "Paused"
+away = "Not running"
+remove = "Remove {name}"
+add = "Add a music app"
+add-hint = "Add by program name, like xtMusic.exe"
+add-hint-mac = "Add by app ID, like com.example.player"
+sounding = "Other programs with sound:"
+add-this = "Add {name}"
+
+[trail]
+title = "Playing: {title}"
+name = "Playing: {title}, {artist}"
+
+[widget]
+open = "Open the music page"

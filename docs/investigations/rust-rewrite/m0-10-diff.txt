@@ -1,0 +1,111 @@
+old scripts vs fuyu relay, both sides' actual results (timestamps masked)
+
+27/27 same
+
+same  running
+  old   {"codes":[0],"stdout":[""],"requests":[],"files":["agent-codex-running.flag"],"filesDigest":"1eff23fe3dad"}
+  relay {"codes":[0],"stdout":[""],"requests":[],"files":["agent-codex-running.flag"],"filesDigest":"1eff23fe3dad"}
+
+same  running-notification
+  old   {"codes":[0],"stdout":[""],"requests":[],"files":["agent-notifications/claudeCode-<stamp>.json"],"filesDigest":"748a8ab3a47e"}
+  relay {"codes":[0],"stdout":[""],"requests":[],"files":["agent-notifications/claudeCode-<stamp>.json"],"filesDigest":"748a8ab3a47e"}
+
+same  running-trae
+  old   {"codes":[0],"stdout":[""],"requests":[],"files":["agent-trae-running.flag","agent-trae/running-<stamp>.json"],"filesDigest":"4d054942eac2"}
+  relay {"codes":[0],"stdout":[""],"requests":[],"files":["agent-trae-running.flag","agent-trae/running-<stamp>.json"],"filesDigest":"4d054942eac2"}
+
+same  running-antigravity
+  old   {"codes":[0],"stdout":[""],"requests":[],"files":["agent-antigravity/running-<stamp>.json"],"filesDigest":"2b9ee1a928fc"}
+  relay {"codes":[0],"stdout":[""],"requests":[],"files":["agent-antigravity/running-<stamp>.json"],"filesDigest":"2b9ee1a928fc"}
+
+same  running-orca
+  old   {"codes":[0],"stdout":[""],"requests":[],"files":["agent-notifications/claudeCode-<stamp>.json","agent-orca-chats/chat-1.json"],"filesDigest":"5be8809a0de4"}
+  relay {"codes":[0],"stdout":[""],"requests":[],"files":["agent-notifications/claudeCode-<stamp>.json","agent-orca-chats/chat-1.json"],"filesDigest":"5be8809a0de4"}
+
+same  running-terminal
+  old   {"codes":[0],"stdout":[""],"requests":[],"files":["agent-terminals/term-1.json"],"filesDigest":"d72f0dce1621"}
+  relay {"codes":[0],"stdout":[""],"requests":[],"files":["agent-terminals/term-1.json"],"filesDigest":"d72f0dce1621"}
+
+same  running-off
+  old   {"codes":[0],"stdout":[""],"requests":[],"files":[],"filesDigest":"44136fa355b3"}
+  relay {"codes":[0],"stdout":[""],"requests":[],"files":[],"filesDigest":"44136fa355b3"}
+
+same  status-completed
+  old   {"codes":[0,0],"stdout":["",""],"requests":[],"files":["agent-codex-running-hold.flag","agent-status.json"],"filesDigest":"b924e89aa1b0"}
+  relay {"codes":[0,0],"stdout":["",""],"requests":[],"files":["agent-codex-running-hold.flag","agent-status.json"],"filesDigest":"b924e89aa1b0"}
+
+same  status-task
+  old   {"codes":[0],"stdout":[""],"requests":[],"files":["agent-status.json"],"filesDigest":"06c13d051662"}
+  relay {"codes":[0],"stdout":[""],"requests":[],"files":["agent-status.json"],"filesDigest":"06c13d051662"}
+
+same  status-keeps-others
+  old   {"codes":[0,0],"stdout":["",""],"requests":[],"files":["agent-myAgent-running.flag","agent-status.json"],"filesDigest":"9ba5129b55f8"}
+  relay {"codes":[0,0],"stdout":["",""],"requests":[],"files":["agent-myAgent-running.flag","agent-status.json"],"filesDigest":"9ba5129b55f8"}
+
+same  session
+  old   {"codes":[0,0],"stdout":["",""],"requests":[],"files":["agent-sessions/s-1.json"],"filesDigest":"929d4a66871d"}
+  relay {"codes":[0,0],"stdout":["",""],"requests":[],"files":["agent-sessions/s-1.json"],"filesDigest":"929d4a66871d"}
+
+same  statusline
+  old   {"codes":[0],"stdout":[""],"requests":[],"files":["claude-statusline.json"],"filesDigest":"5a23ea82a061"}
+  relay {"codes":[0],"stdout":[""],"requests":[],"files":["claude-statusline.json"],"filesDigest":"5a23ea82a061"}
+
+same  statusline-chain
+  old   {"codes":[0],"stdout":["{\"rate_limits\":{\"five_hour\":{\"used_percentage\":12}},\"model\":\"模型\"} 尾巴"],"requests":[],"files":["claude-statusline-next.txt","claude-statusline.json"],"filesDigest":"a319f4c52695"}
+  relay {"codes":[0],"stdout":["{\"rate_limits\":{\"five_hour\":{\"used_percentage\":12}},\"model\":\"模型\"} 尾巴"],"requests":[],"files":["claude-statusline-next.txt","claude-statusline.json"],"filesDigest":"a319f4c52695"}
+
+same  running-activity
+  old   {"codes":[0],"stdout":[""],"requests":["/claude/activity"],"files":[],"filesDigest":"44136fa355b3"}
+  relay {"codes":[0],"stdout":[""],"requests":["/claude/activity"],"files":[],"filesDigest":"44136fa355b3"}
+
+same  status-hook-response
+  old   {"codes":[0],"stdout":["{\"continue\":true,\"suppressOutput\":true}"],"requests":[],"files":["agent-status.json"],"filesDigest":"623875699a55"}
+  relay {"codes":[0],"stdout":["{\"continue\":true,\"suppressOutput\":true}"],"requests":[],"files":["agent-status.json"],"filesDigest":"623875699a55"}
+
+same  status-hook-response-off
+  old   {"codes":[0],"stdout":["{\"continue\":true,\"suppressOutput\":true}"],"requests":[],"files":[],"filesDigest":"44136fa355b3"}
+  relay {"codes":[0],"stdout":["{\"continue\":true,\"suppressOutput\":true}"],"requests":[],"files":[],"filesDigest":"44136fa355b3"}
+
+same  status-env-dir
+  old   {"codes":[0],"stdout":[""],"requests":[],"files":["agent-status.json"],"filesDigest":"623875699a55"}
+  relay {"codes":[0],"stdout":[""],"requests":[],"files":["agent-status.json"],"filesDigest":"623875699a55"}
+
+same  status-env-path
+  old   {"codes":[0],"stdout":[""],"requests":[],"files":["elsewhere/s.json"],"filesDigest":"195bc6be6dab"}
+  relay {"codes":[0],"stdout":[""],"requests":[],"files":["elsewhere/s.json"],"filesDigest":"195bc6be6dab"}
+
+same  status-lock-busy
+  old   {"codes":[0],"stdout":[""],"requests":[],"files":["agent-status-pending/codex-<stamp>.json"],"filesDigest":"7c1987c2d89c"}
+  relay {"codes":[0],"stdout":[""],"requests":[],"files":["agent-status-pending/codex-<stamp>.json"],"filesDigest":"7c1987c2d89c"}
+
+same  approval-allow
+  old   {"codes":[0],"stdout":["{\"decision\":\"允许\"}"],"requests":["/claude/permission-request signed=true"],"strangerRequests":0}
+  relay {"codes":[0],"stdout":["{\"decision\":\"允许\"}"],"requests":["/claude/permission-request signed=true"],"strangerRequests":0}
+
+same  approval-no-opinion
+  old   {"codes":[0],"stdout":[""],"requests":["/codex/permission-request signed=true"],"strangerRequests":0}
+  relay {"codes":[0],"stdout":[""],"requests":["/codex/permission-request signed=true"],"strangerRequests":0}
+
+same  approval-cursor-no-opinion
+  old   {"codes":[0],"stdout":["{\"permission\":\"ask\"}"],"requests":["/cursor/permission signed=true"],"strangerRequests":0}
+  relay {"codes":[0],"stdout":["{\"permission\":\"ask\"}"],"requests":["/cursor/permission signed=true"],"strangerRequests":0}
+
+same  approval-question
+  old   {"codes":[0],"stdout":["{\"a\":1}"],"requests":["/zcode/ask-user-question signed=true"],"strangerRequests":0}
+  relay {"codes":[0],"stdout":["{\"a\":1}"],"requests":["/zcode/ask-user-question signed=true"],"strangerRequests":0}
+
+same  approval-forged-reply
+  old   {"codes":[0],"stdout":[""],"requests":["/codex/permission-request signed=true"],"strangerRequests":0}
+  relay {"codes":[0],"stdout":[""],"requests":["/codex/permission-request signed=true"],"strangerRequests":0}
+
+same  approval-claude-question
+  old   {"codes":[0],"stdout":["{\"answers\":[\"好\"]}"],"requests":["/claude/ask-user-question signed=true"],"strangerRequests":0}
+  relay {"codes":[0],"stdout":["{\"answers\":[\"好\"]}"],"requests":["/claude/ask-user-question signed=true"],"strangerRequests":0}
+
+same  approval-claude-activity
+  old   {"codes":[0],"stdout":[""],"requests":["/claude/activity signed=true"],"strangerRequests":0}
+  relay {"codes":[0],"stdout":[""],"requests":["/claude/activity signed=true"],"strangerRequests":0}
+
+same  approval-env-dir-ignored
+  old   {"codes":[0],"stdout":["{\"decision\":\"allow\"}"],"requests":["/claude/permission-request signed=true"],"strangerRequests":0}
+  relay {"codes":[0],"stdout":["{\"decision\":\"allow\"}"],"requests":["/claude/permission-request signed=true"],"strangerRequests":0}

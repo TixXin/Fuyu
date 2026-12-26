@@ -1,0 +1,38 @@
+[package]
+name = "daily-widgets"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-legacy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/daily-widgets"
+title = { zh = "日常组件", en = "Daily widgets" }
+summary = { zh = "今天、喝水、习惯、打卡、便签、日出日落和年进度小卡片", en = "Today, water, habits, check-in streak, note, sunrise & sunset and year progress cards" }
+icon = "assets/icon.svg"
+categories = ["productivity"]
+keywords = ["daily", "widgets", "today", "water", "habits", "streak", "checkin", "note", "sunrise", "sunset", "year", "日常", "今日", "喝水", "习惯", "打卡", "便签", "日出", "日落", "年进度"]
+uses = ["legacy/v1", "timer/v1"]
+points = [
+  { kind = "widget/v2", id = "today", title = { zh = "今日", en = "Today" }, icon = "sun", sizes = ["l"] },
+  { kind = "widget/v2", id = "streak", title = { zh = "打卡", en = "Check-in" }, icon = "flame", sizes = ["s"] },
+  { kind = "widget/v2", id = "habits", title = { zh = "习惯", en = "Habits" }, icon = "repeat", sizes = ["m"] },
+  { kind = "widget/v2", id = "water", title = { zh = "喝水", en = "Water" }, icon = "droplets", sizes = ["s"] },
+  { kind = "widget/v2", id = "note", title = { zh = "便签", en = "Note" }, icon = "sticky-note", sizes = ["m", "l"] },
+  { kind = "widget/v2", id = "sun", title = { zh = "日出日落", en = "Sunrise & sunset" }, icon = "sunrise", sizes = ["s"] },
+  { kind = "widget/v2", id = "year-progress", title = { zh = "年进度", en = "Year progress" }, icon = "hourglass", sizes = ["s"] },
+]

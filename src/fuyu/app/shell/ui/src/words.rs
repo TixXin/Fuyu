@@ -1,0 +1,105 @@
+use app_kit::Lang;
+use gpui::SharedString;
+
+macro_rules! words {
+    ($($name:ident: $zh:literal, $en:literal;)*) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum Word { $($name),* }
+
+        impl Word {
+            pub const ALL: &'static [Self] = &[$(Self::$name),*];
+
+            pub const fn text(self, lang: app_kit::Lang) -> &'static str {
+                match (self, lang) {
+                    $((Self::$name, app_kit::Lang::Zh) => $zh, (Self::$name, app_kit::Lang::En) => $en,)*
+                }
+            }
+
+            pub fn shared(self, lang: app_kit::Lang) -> gpui::SharedString {
+                self.text(lang).into()
+            }
+        }
+    };
+}
+
+words! {
+    Island: "浮屿", "Fuyu";
+    Pages: "页面", "Pages";
+    MorePages: "更多页面", "More pages";
+    MoreItems: "没放下的项目", "Items that did not fit";
+    Open: "展开浮屿", "Open Fuyu";
+    Fold: "收起", "Close";
+    Settings: "设置", "Settings";
+    Tuck: "收到屏幕边上", "Hide at the edge";
+    Close: "关闭", "Close";
+    Pin: "固定在桌面上", "Keep open";
+    Unpin: "取消固定", "Stop keeping open";
+    Dismiss: "知道了", "Dismiss";
+    MoreBelow: "往下还有", "More below";
+    Starting: "加载中", "Loading";
+    Stuck: "没反应", "Not responding";
+    StuckHint: "这个插件停下了，重试会重新启动它", "This plugin has stopped. Retry starts it again.";
+    Retry: "重试", "Retry";
+    NoPages: "还没有插件", "No plugins yet";
+    NoPagesHint: "装上插件以后，它们的页会出现在这里", "Pages from your plugins will show up here";
+    NoWingPages: "这一侧还没有页面", "Nothing on this side yet";
+    NoWingPagesHint: "在设置里选几个插件的页面放到这里", "Pick the plugin pages to keep here in Settings";
+    ChoosePages: "选页面", "Choose pages";
+    HoverPreview: "悬停预览", "Hover preview";
+    TodaySummary: "今日一切就绪 · 点击展开", "All clear today - click to open";
+}
+
+pub fn turn_to(forward: bool, page: &str, lang: Lang) -> SharedString {
+    match (lang, forward) {
+        (Lang::Zh, true) => format!("下一页：{page}").into(),
+        (Lang::Zh, false) => format!("上一页：{page}").into(),
+        (Lang::En, true) => format!("Next page: {page}").into(),
+        (Lang::En, false) => format!("Previous page: {page}").into(),
+    }
+}
+
+pub fn goes_behind(keys: &str, lang: Lang) -> SharedString {
+    match lang {
+        Lang::Zh => format!("岛退到窗口下面，再按 {keys} 回来").into(),
+        Lang::En => format!("Going behind windows; press {keys} to bring it back").into(),
+    }
+}
+
+pub fn more_banners(count: usize, lang: Lang) -> SharedString {
+    match lang {
+        Lang::Zh => format!("还有 {count} 条").into(),
+        Lang::En => format!("{count} more").into(),
+    }
+}
+
+pub fn named(name: &str, text: &str, lang: Lang) -> SharedString {
+    match lang {
+        _ if name.is_empty() => text.to_owned().into(),
+        Lang::Zh => format!("{name}：{text}").into(),
+        Lang::En => format!("{name}: {text}").into(),
+    }
+}
+
+pub fn hidden_items(count: usize, lang: Lang) -> SharedString {
+    match lang {
+        Lang::Zh => format!("还有 {count} 项没放下").into(),
+        Lang::En if count == 1 => "1 more item".into(),
+        Lang::En => format!("{count} more items").into(),
+    }
+}
+
+pub fn date_text(month: u32, day: u32, weekday: usize, lang: Lang) -> SharedString {
+    const ZH_DAYS: [&str; 7] = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+    const EN_DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const EN_MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let day_index = weekday.min(6);
+    match lang {
+        Lang::Zh => format!("{month}月{day}日 {}", ZH_DAYS[day_index]).into(),
+        Lang::En => {
+            let month_index = month.saturating_sub(1).min(11) as usize;
+            format!("{}, {} {day}", EN_DAYS[day_index], EN_MONTHS[month_index]).into()
+        }
+    }
+}

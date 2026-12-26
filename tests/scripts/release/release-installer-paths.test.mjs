@@ -26,6 +26,11 @@ test("a change the installer ships still throws the prebuild away", () => {
   assert.equal(matchingPrebuild(record, { version: "0.3.18", tree: "t-pr" }), null);
 });
 
+test("a change to the unreleased rewrite keeps the prebuild", () => {
+  const changed = ["src/fuyu/app/kernel/src/lib.rs", "src/fuyu/plugins/todos/Cargo.toml"];
+  assert.equal(matchingPrebuild(record, { version: "0.3.17-beta.4", tree: "t-merge", changed }), record);
+});
+
 test("the diff lists both ends of a rename and keeps non-ASCII paths readable", () => {
   const asked = [];
   const run = (command, args) => {

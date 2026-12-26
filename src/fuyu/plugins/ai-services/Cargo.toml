@@ -1,0 +1,37 @@
+[package]
+name = "ai-services"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-ai.workspace = true
+fuyu-contracts-plugins.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-legacy.workspace = true
+fuyu-system-machine.workspace = true
+fuyu-system-net.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/ai-services"
+title = { zh = "AI 服务", en = "AI services" }
+summary = { zh = "翻译、问答和改写用哪一家、哪个模型、哪个密钥，都在这里设", en = "Which service, model and key translation, questions and rewriting use" }
+icon = "assets/icon.svg"
+categories = ["ai"]
+keywords = ["ai", "llm", "model", "provider", "key", "api", "deepseek", "volcengine", "qwen", "kimi", "siliconflow", "openai", "ollama", "lm studio", "大模型", "模型", "服务商", "密钥", "火山方舟", "通义千问", "硅基流动", "自定义接口", "本机模型"]
+provides = ["ai/v1", "translator/v1", "translator.engines/v1"]
+uses = ["net/v1", "secrets/v1", "blob/v1", "timer/v1", "commands/v1", "legacy/v1"]
+points = [
+  { kind = "settings.page/v2", id = "services", title = { zh = "AI 服务", en = "AI services" } },
+]

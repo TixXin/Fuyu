@@ -1,0 +1,7 @@
+[package]
+name = "fuyu-libs-lunar"
+description = "The Chinese lunar calendar, shared by Fuyu plugins"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+repository.workspace = true

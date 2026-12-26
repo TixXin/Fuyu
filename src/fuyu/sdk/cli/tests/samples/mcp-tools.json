@@ -1,0 +1,423 @@
+[
+  {
+    "description": "Show a short message on the Fuyu floating island, for example when a long task finishes. Needs \"Allow messages\" in Fuyu > Settings > Local API.",
+    "inputSchema": {
+      "properties": {
+        "body": {
+          "description": "Optional message body (up to 500 characters).",
+          "maxLength": 500,
+          "type": "string"
+        },
+        "durationMs": {
+          "description": "How long it stays, in milliseconds (default 5000).",
+          "maximum": 30000,
+          "minimum": 1000,
+          "type": "integer"
+        },
+        "title": {
+          "description": "Message title (up to 120 characters).",
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "type": "object"
+    },
+    "name": "notify",
+    "title": "Show a message on the Fuyu island"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "List Fuyu's todos (today's list and the later scheduled list). Pass date (YYYY-MM-DD) for a specific future or archived day, or source (and optional externalId) to filter synced todos. Read only.",
+    "inputSchema": {
+      "properties": {
+        "date": {
+          "description": "Optional YYYY-MM-DD for a specific future or archived day.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "type": "string"
+        },
+        "externalId": {
+          "description": "Optional external id filter (requires source).",
+          "maxLength": 128,
+          "type": "string"
+        },
+        "source": {
+          "description": "Optional external sync source filter.",
+          "pattern": "^[a-z0-9-]{1,32}$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "list_todos",
+    "title": "List todos in Fuyu"
+  },
+  {
+    "description": "Add a todo to the top of today's list in Fuyu, or to the later list when date is after today. When both source and externalId are given, updates the matching active todo in place if it already exists. Needs \"Allow changes\" in Fuyu > Settings > Local API.",
+    "inputSchema": {
+      "properties": {
+        "date": {
+          "description": "Optional YYYY-MM-DD; a later date puts it on the later list.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "type": "string"
+        },
+        "deadline": {
+          "description": "Optional deadline date (YYYY-MM-DD).",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "type": "string"
+        },
+        "externalId": {
+          "description": "Optional external sync id (must be paired with source).",
+          "maxLength": 128,
+          "type": "string"
+        },
+        "note": {
+          "description": "Optional todo note (up to 1000 characters).",
+          "maxLength": 1000,
+          "type": "string"
+        },
+        "project": {
+          "description": "Optional project name.",
+          "type": "string"
+        },
+        "source": {
+          "description": "Optional external sync source (must be paired with externalId).",
+          "pattern": "^[a-z0-9-]{1,32}$",
+          "type": "string"
+        },
+        "title": {
+          "description": "Todo title.",
+          "maxLength": 500,
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "type": "object"
+    },
+    "name": "add_todo",
+    "title": "Add a todo in Fuyu"
+  },
+  {
+    "description": "Update a todo in Fuyu (today's list or later scheduled list) by id: rename, mark completed or incomplete, reschedule with date, change or clear project/note/deadline, or add focus minutes. Needs \"Allow changes\" in Fuyu > Settings > Local API.",
+    "inputSchema": {
+      "properties": {
+        "addFocusMinutes": {
+          "description": "Focus minutes to add (1-600, today's list only).",
+          "maximum": 600,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "completed": {
+          "description": "Completion state (today's list, or pair with date=today for a scheduled todo).",
+          "type": "boolean"
+        },
+        "date": {
+          "description": "Move to today or reschedule to a later YYYY-MM-DD.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "type": "string"
+        },
+        "deadline": {
+          "description": "Deadline YYYY-MM-DD, or null/empty to clear.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Todo id from list_todos or add_todo.",
+          "maxLength": 64,
+          "type": "string"
+        },
+        "note": {
+          "description": "Todo note, or null/empty to clear.",
+          "maxLength": 1000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "project": {
+          "description": "Project name, or null/empty to clear.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "New todo title.",
+          "maxLength": 500,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "name": "update_todo",
+    "title": "Update a todo in Fuyu"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true
+    },
+    "description": "Delete a todo from today's list or the later scheduled list in Fuyu by id. Needs \"Allow changes\" in Fuyu > Settings > Local API.",
+    "inputSchema": {
+      "properties": {
+        "id": {
+          "description": "Todo id from list_todos or add_todo.",
+          "maxLength": 64,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "name": "delete_todo",
+    "title": "Delete a todo in Fuyu"
+  },
+  {
+    "description": "Append one line to today's daily note in Fuyu. Needs \"Allow changes\" in Fuyu > Settings > Local API.",
+    "inputSchema": {
+      "properties": {
+        "text": {
+          "description": "The line to append.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "name": "append_note",
+    "title": "Append to today's note in Fuyu"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "Recent text entries of Fuyu's clipboard history, newest first, each with an id for change_clipboard; masked secrets stay masked. Read only. Needs \"Allow the local API to read history\" in Fuyu > Settings > Clipboard.",
+    "inputSchema": {
+      "properties": {
+        "limit": {
+          "description": "How many entries (default 20).",
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "query": {
+          "description": "Only entries containing this text (case-insensitive).",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "read_clipboard",
+    "title": "Read Fuyu's clipboard history"
+  },
+  {
+    "description": "Put a long-running task (build, download, test run, deploy) on the Fuyu floating island as a live activity with progress and up to 3 buttons, update it, end it, or wait for the user to press one of its buttons. Use one id per task. Needs \"Allow live activities\" in Fuyu > Settings > Local API.",
+    "inputSchema": {
+      "properties": {
+        "action": {
+          "description": "start creates it (title needed); update changes the given fields; end marks it success or failed and clears the buttons; wait blocks until a button is pressed, it ends, or timeoutSeconds pass; remove takes it off the island at once.",
+          "enum": [
+            "start",
+            "update",
+            "end",
+            "wait",
+            "remove"
+          ],
+          "type": "string"
+        },
+        "body": {
+          "description": "Detail shown on hover; null clears it.",
+          "maxLength": 500,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "buttons": {
+          "items": {
+            "properties": {
+              "id": {
+                "pattern": "^[a-z0-9_-]{1,32}$",
+                "type": "string"
+              },
+              "label": {
+                "maxLength": 24,
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "label"
+            ],
+            "type": "object"
+          },
+          "maxItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "icon": {
+          "enum": [
+            "download",
+            "upload",
+            "build",
+            "test",
+            "deploy",
+            "sync",
+            "terminal",
+            "bell",
+            null
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Your id for this activity, e.g. build-main.",
+          "pattern": "^[A-Za-z0-9._-]{1,64}$",
+          "type": "string"
+        },
+        "progress": {
+          "description": "0 to 1; null when unknown.",
+          "maximum": 1,
+          "minimum": 0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "state": {
+          "description": "For end: success (default) or failed.",
+          "enum": [
+            "running",
+            "waiting",
+            "success",
+            "failed"
+          ],
+          "type": "string"
+        },
+        "timeoutSeconds": {
+          "description": "For wait: how long to wait (default 60).",
+          "maximum": 300,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "title": {
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "id"
+      ],
+      "type": "object"
+    },
+    "name": "activity",
+    "title": "Show ongoing work on the Fuyu island"
+  },
+  {
+    "description": "Ask the user a short question on the Fuyu floating island and wait for the answer, so they do not have to come back to the terminal. Give 2 to 4 options, or none for yes / no; set allowText to let them write a reply. The first time, Fuyu asks the user whether you may ask questions at all. If nobody answers before the timeout the result says the question went unanswered: decide for yourself what to do then, and never treat it as a yes.",
+    "inputSchema": {
+      "properties": {
+        "allowText": {
+          "description": "Let the user write a reply instead of picking an option.",
+          "type": "boolean"
+        },
+        "detail": {
+          "description": "Optional context shown under the question.",
+          "maxLength": 1000,
+          "type": "string"
+        },
+        "options": {
+          "description": "2 to 4 choices. Leave out for yes / no (ids yes and no).",
+          "items": {
+            "properties": {
+              "id": {
+                "pattern": "^[a-z0-9_-]{1,32}$",
+                "type": "string"
+              },
+              "label": {
+                "maxLength": 40,
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "label"
+            ],
+            "type": "object"
+          },
+          "maxItems": 4,
+          "minItems": 2,
+          "type": "array"
+        },
+        "question": {
+          "description": "The question, one sentence.",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "timeoutSeconds": {
+          "description": "How long to wait for an answer (default 300).",
+          "maximum": 600,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "question"
+      ],
+      "type": "object"
+    },
+    "name": "ask_user",
+    "title": "Ask the user a question on the Fuyu island"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true
+    },
+    "description": "Put an entry from Fuyu's clipboard history back on the clipboard, star or unstar it, or delete it. Take the id from read_clipboard. Every call asks the user on the Fuyu island first and waits up to two minutes; if they decline or nobody answers, nothing changes, so do not retry without asking them. Needs \"Allow the local API to read history\" in Fuyu > Settings > Clipboard.",
+    "inputSchema": {
+      "properties": {
+        "action": {
+          "description": "copy puts it back on the clipboard; pin / unpin stars it; delete removes it.",
+          "enum": [
+            "copy",
+            "pin",
+            "unpin",
+            "delete"
+          ],
+          "type": "string"
+        },
+        "id": {
+          "description": "Entry id from read_clipboard.",
+          "maxLength": 128,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "action"
+      ],
+      "type": "object"
+    },
+    "name": "change_clipboard",
+    "title": "Change an entry in Fuyu's clipboard history"
+  }
+]

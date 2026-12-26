@@ -1,0 +1,29 @@
+[page]
+searchLabel = "搜索会话历史"
+searchPlaceholder = "搜索标题、目录或主机"
+clearSearch = "清空搜索"
+agentFilter = "按代理筛选"
+allAgents = "全部代理"
+settings = "设置"
+listName = "会话历史列表"
+loading = "正在读取会话历史…"
+loadFail = "读不到会话历史。"
+retry = "重试"
+off = "记录已关闭，在插件设置里打开。"
+empty = "还没有记录。从现在起岛上看到的会话会出现在这里。"
+noMatch = "没有匹配的会话"
+settingsLost = "会话历史的设置读不出来，先暂停记录，也不清理。请到插件设置里重新选一次保留多久。"
+saveFail = "部分记录暂时没存上，稍后会自动重试。"
+today = "今天"
+yesterday = "昨天"
+countOne = "1 个会话"
+count = "{n} 个会话"
+
+[row]
+untitled = "未命名会话"
+remote = "远程"
+remoteHost = "远程 · {host}"
+
+[focus]
+miss = "这个会话已经不在打开状态。"
+fail = "没能跳到这个会话。"

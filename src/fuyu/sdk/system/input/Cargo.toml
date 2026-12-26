@@ -1,0 +1,18 @@
+[package]
+name = "fuyu-system-input"
+description = "Fuyu system contracts: Input, hotkeys, clipboard and selection"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+repository.workspace = true
+
+[dependencies]
+fuyu-api.workspace = true
+fuyu-system-desktop.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

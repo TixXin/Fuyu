@@ -1,0 +1,61 @@
+[package]
+name = "notes"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-ai.workspace = true
+fuyu-contracts-capture.workspace = true
+fuyu-contracts-planner.workspace = true
+fuyu-contracts-search.workspace = true
+fuyu-contracts-sync.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-image.workspace = true
+fuyu-system-legacy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/notes"
+title = { zh = "每日笔记", en = "Daily notes" }
+summary = { zh = "每天一篇笔记，也能另写几篇、置顶", en = "A note for each day, and more you can keep and pin" }
+icon = "assets/icon.svg"
+categories = ["productivity"]
+keywords = ["notes", "daily", "journal", "笔记", "便签", "日记"]
+provides = ["notes/v1"]
+uses = ["blob/v1", "db/v1", "fs/v1", "image/v1", "legacy/v1", "timer/v1", "search.source/v1", "ai/v1", "screenshot.actions/v1", "sync.data/v1"]
+
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "笔记", en = "Notes" }, height = 420 },
+]
+
+commands = [
+  { id = "open", title = { zh = "打开笔记", en = "Open notes" }, opens_island = true, view = "main" },
+  { id = "today", title = { zh = "写今天的笔记", en = "Write today's note" }, opens_island = true, view = "main" },
+]
+
+settings = [
+  { key = "noteTemplate", kind = "multiline", title = { zh = "每日笔记的开头", en = "Daily note starter" }, default = "", help = { zh = "新的一天开始时先填进每日笔记，从下一个新的一天起生效。只有这段、没写别的内容的笔记不算写过。最多 2000 字", en = "Fills the daily note when a new day starts, from the next new day on. A note with only this text counts as not written. 2000 characters at most" } },
+  { key = "dayStartHour", kind = "choice", title = { zh = "一天从几点开始", en = "A new day starts at" }, default = 0, options = [
+    { value = 0, zh = "零点", en = "Midnight" },
+    { value = 2, zh = "凌晨 2 点", en = "2 am" },
+    { value = 3, zh = "凌晨 3 点", en = "3 am" },
+    { value = 4, zh = "凌晨 4 点", en = "4 am" },
+    { value = 5, zh = "早上 5 点", en = "5 am" },
+    { value = 6, zh = "早上 6 点", en = "6 am" },
+  ], help = { zh = "在这之前写的算前一天", en = "What is written before this belongs to the day before" } },
+]
+
+[dev-dependencies]
+serde_json.workspace = true

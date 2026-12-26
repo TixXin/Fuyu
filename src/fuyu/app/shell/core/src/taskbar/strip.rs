@@ -1,0 +1,102 @@
+use std::ops::RangeInclusive;
+
+use serde::{Deserialize, Serialize};
+
+use super::{Bar, arrange, free, gap, tray_start};
+use crate::place::Rect;
+
+pub const LOOK_AGAIN_MS: f64 = 500.0;
+pub const LEAVES_AFTER_MS: f64 = 120_000.0;
+pub const SLOT_WIDTH_RANGE: RangeInclusive<f64> = 40.0..=480.0;
+
+const LONGEST_KEY: usize = 200;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TaskbarSettings {
+    pub off: bool,
+    pub picked: Option<String>,
+}
+
+impl TaskbarSettings {
+    #[must_use]
+    pub fn cleaned(mut self) -> Self {
+        self.picked = self
+            .picked
+            .filter(|key| !key.is_empty() && key.len() <= LONGEST_KEY);
+        self
+    }
+
+    pub fn chosen<'a>(&self, offered: &[&'a str]) -> Option<&'a str> {
+        if self.off {
+            return None;
+        }
+        match &self.picked {
+            Some(picked) => offered.iter().copied().find(|key| key == picked),
+            None => offered.first().copied(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Want {
+    pub width: f64,
+    pub screen: Option<Rect>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum State {
+    Shown,
+    BarHidden,
+    Covered,
+    Upright,
+    NoRoom,
+    #[default]
+    NoBar,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Seat {
+    pub state: State,
+    pub bar: Option<isize>,
+    pub at: Option<Rect>,
+    pub light: bool,
+}
+
+fn bar_for(bars: &[Bar], screen: Option<Rect>) -> Option<&Bar> {
+    match screen {
+        Some(screen) => bars.iter().find(|bar| bar.screen == screen),
+        None => bars.iter().find(|bar| bar.primary).or(bars.first()),
+    }
+}
+
+pub fn seat(bars: &[Bar], want: Want) -> Seat {
+    let Some(bar) = bar_for(bars, want.screen) else {
+        return Seat::default();
+    };
+    let width = want
+        .width
+        .clamp(*SLOT_WIDTH_RANGE.start(), *SLOT_WIDTH_RANGE.end());
+    let size = (width * bar.scale).round() as i32;
+    let gap = gap(bar);
+    let span = arrange(&free(bar, gap), tray_start(bar), &[size], gap)[0];
+    let state = if bar.is_hidden() {
+        State::BarHidden
+    } else if bar.covered {
+        State::Covered
+    } else if !bar.edge().lies_flat() {
+        State::Upright
+    } else if span.is_none() {
+        State::NoRoom
+    } else {
+        State::Shown
+    };
+    Seat {
+        state,
+        bar: Some(bar.id),
+        at: span
+            .filter(|_| state == State::Shown)
+            .map(|span| bar.place(span)),
+        light: bar.light,
+    }
+}

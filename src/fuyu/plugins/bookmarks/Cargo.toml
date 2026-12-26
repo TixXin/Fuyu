@@ -1,0 +1,43 @@
+[package]
+name = "bookmarks"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-island.workspace = true
+fuyu-contracts-search.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-input.workspace = true
+fuyu-system-integration.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/bookmarks"
+title = { zh = "浏览器书签", en = "Browser bookmarks" }
+summary = { zh = "搜 Chrome、Edge 和 Brave 的书签，回车打开、复制链接或看详情", en = "Search your Chrome, Edge and Brave bookmarks; press Enter to open, copy links or view details" }
+icon = "assets/icon.svg"
+categories = ["productivity", "utilities"]
+keywords = ["bookmark", "bookmarks", "browser", "chrome", "edge", "brave", "书签", "收藏", "浏览器", "shuqian"]
+uses = ["fs/v1", "shell-integration/v1", "clipboard/v1", "timer/v1", "island/v1", "search.source/v1"]
+
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "书签", en = "Bookmarks" }, height = 420 },
+]
+
+commands = [
+  { id = "search", title = { zh = "搜索书签", en = "Search bookmarks" }, opens_island = true, view = "main" },
+]

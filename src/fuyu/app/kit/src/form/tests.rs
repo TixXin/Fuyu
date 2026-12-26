@@ -1,0 +1,497 @@
+use std::{cell::RefCell, rc::Rc};
+
+use gpui::{TestAppContext, VisualTestContext};
+
+use super::*;
+use crate::{Opt, input::Limits, testing::{Log, Seen, show}};
+
+fn spec() -> FormSpec {
+    let tones = vec![Opt::new("bell", "铃声"), Opt::new("wood", "木鱼")];
+    let limits = Limits { min: 1.0, max: 60.0, step: 1.0 };
+    FormSpec {
+        name: "计时设置".into(),
+        search: true,
+        sections: vec![
+            Section {
+                title: "提醒".into(),
+                hint: "到点时怎么叫你".into(),
+                fields: vec![
+                    Field::new("sound", "响一声", Control::Toggle(true)).default(Value::Flag(true)),
+                    Field::new("tone", "声音", Control::Choice { options: tones, value: "bell".into(), cards: false }).default(Value::Text("bell".into())),
+                    Field::new("again", "再响一次", Control::Toggle(false)).blocked("先打开「响一声」"),
+                ],
+            },
+            Section {
+                title: "时长".into(),
+                hint: SharedString::default(),
+                fields: vec![
+                    Field::new("length", "默认分钟", Control::Number { value: 25.0, limits }).default(Value::Number(25.0)).newly(),
+                    Field::new("names", "常用", Control::Items { items: vec!["茶".into(), "饭".into()], most: 3, placeholder: SharedString::default() }),
+                    Field::new("clear", "记录", Control::Button { label: "清掉".into(), tone: Tone::Danger, confirm: Some("真的清掉？".into()) }),
+                ],
+            },
+        ],
+    }
+}
+
+fn form(cx: &mut TestAppContext) -> (Entity<Form>, Log<FormEvent>, &mut VisualTestContext) {
+    form_of(cx, spec)
+}
+
+fn form_of(cx: &mut TestAppContext, spec: fn() -> FormSpec) -> (Entity<Form>, Log<FormEvent>, &mut VisualTestContext) {
+    let log = Log::default();
+    let given = log.clone();
+    let made = Rc::new(RefCell::new(None));
+    let kept = Rc::clone(&made);
+    let cx = show(cx, move |_, cx| {
+        let form = kept
+            .borrow_mut()
+            .get_or_insert_with(|| {
+                let form = cx.new(|cx| Form::new(spec(), cx));
+                let log = given.clone();
+                cx.subscribe(&form, move |_, event: &FormEvent, _| log.add(event.clone())).detach();
+                form
+            })
+            .clone();
+        div().child(form)
+    });
+    cx.simulate_resize(gpui::size(gpui::px(420.0), gpui::px(900.0)));
+    cx.run_until_parked();
+    let form = made.borrow().clone().expect("the form was drawn");
+    (form, log, cx)
+}
+
+fn change(key: &str, value: Value) -> FormEvent {
+    FormEvent::Change { key: key.to_owned().into(), value }
+}
+
+#[test]
+fn a_search_looks_at_titles_help_and_options() {
+    let sections = spec().sections;
+    assert_eq!(found(&sections, ""), [(0, vec![0, 1, 2]), (1, vec![0, 1, 2])]);
+    assert_eq!(found(&sections, "木鱼"), [(0, vec![1])]);
+    assert_eq!(found(&sections, "时长 分钟"), [(1, vec![0])]);
+    assert!(found(&sections, "没有的").is_empty());
+}
+
+#[gpui::test]
+fn a_change_is_told_and_can_be_put_back(cx: &mut TestAppContext) {
+    let (form, log, cx) = form(cx);
+    assert!(cx.node(Role::Button, "恢复默认 响一声").is_none());
+    cx.press(Role::Switch, "响一声");
+    assert_eq!(log.take(), [change("sound", Value::Flag(false))]);
+    cx.need(Role::Image, "改过");
+    cx.press(Role::Button, "恢复默认 响一声");
+    assert_eq!(log.take(), [change("sound", Value::Flag(true))]);
+    cx.press(Role::RadioButton, "木鱼");
+    assert_eq!(log.take(), [change("tone", Value::Text("wood".into()))]);
+    assert_eq!(cx.update(|_, cx| form.read(cx).value("tone")), Some(Value::Text("wood".into())));
+}
+
+#[gpui::test]
+fn a_number_is_put_back_in_the_box_too(cx: &mut TestAppContext) {
+    let (_, log, cx) = form(cx);
+    cx.press(Role::Button, "加 默认分钟");
+    cx.wait(400);
+    assert_eq!(log.take(), [change("length", Value::Number(26.0))]);
+    cx.press(Role::Button, "恢复默认 默认分钟");
+    assert_eq!(log.take(), [change("length", Value::Number(25.0))]);
+    assert!(cx.nodes().iter().any(|node| node.role() == Role::TextInput && node.value() == Some("25")));
+}
+
+#[gpui::test]
+fn a_blocked_field_says_why_and_stays(cx: &mut TestAppContext) {
+    let (_, log, cx) = form(cx);
+    cx.press(Role::Switch, "再响一次");
+    assert!(log.take().is_empty());
+    assert!(cx.need(Role::Switch, "再响一次").is_disabled());
+}
+
+#[gpui::test]
+fn a_short_list_is_reordered_shortened_and_added_to(cx: &mut TestAppContext) {
+    let (form, log, cx) = form(cx);
+    let many = |items: &[&'static str]| change("names", Value::Many(items.iter().map(|item| SharedString::from(*item)).collect()));
+    cx.press(Role::Button, "下移 茶");
+    assert_eq!(log.take(), [many(&["饭", "茶"])]);
+    cx.press(Role::Button, "删除 饭");
+    assert_eq!(log.take(), [many(&["茶"])]);
+    let add = cx.update(|_, cx| form.read(cx).inputs[&SharedString::from("names")].0.clone().read(cx).text(cx));
+    assert_eq!(add, "");
+    cx.press(Role::TextInput, "添加 常用");
+    cx.simulate_input("面");
+    cx.keys("enter");
+    assert_eq!(log.take(), [many(&["茶", "面"])]);
+    cx.simulate_input("面");
+    cx.keys("enter");
+    assert!(log.take().is_empty());
+}
+
+#[gpui::test]
+fn a_button_in_the_form_asks_first(cx: &mut TestAppContext) {
+    let (_, log, cx) = form(cx);
+    cx.press(Role::Button, "清掉");
+    cx.wait(300);
+    cx.press(Role::Button, "真的清掉？");
+    assert_eq!(log.take(), [FormEvent::Press("clear".into())]);
+}
+
+#[gpui::test]
+fn searching_hides_the_rest(cx: &mut TestAppContext) {
+    let (_, _, cx) = form(cx);
+    cx.press(Role::TextInput, "搜索");
+    cx.simulate_input("木鱼");
+    assert!(cx.node(Role::Switch, "响一声").is_none());
+    cx.need(Role::RadioGroup, "声音");
+}
+
+#[gpui::test]
+fn a_slider_on_a_live_number_tells_its_moves_and_can_be_put_back(cx: &mut TestAppContext) {
+    let (moved, changed) = (Log::default(), Log::default());
+    let (tell_moved, tell_changed) = (moved.clone(), changed.clone());
+    let kept = RefCell::new(None);
+    let live: Rc<RefCell<Option<Entity<crate::Live>>>> = Rc::default();
+    let given = Rc::clone(&live);
+    let cx = show(cx, move |_, cx| {
+        let mut kept = kept.borrow_mut();
+        let form = kept.get_or_insert_with(|| {
+            let number = cx.new(|_| crate::Live::number(40.0));
+            *given.borrow_mut() = Some(number.clone());
+            let control = Control::Slider { value: 0.0, limits: Limits { min: 0.0, max: 100.0, step: 10.0 }, unit: "%".into(), bound: Some(number) };
+            let fields = vec![Field::new("volume", "音量", control).default(Value::Number(40.0))];
+            let form = cx.new(|cx| Form::new(FormSpec { sections: vec![Section { fields, ..Section::default() }], ..FormSpec::default() }, cx));
+            let (moved, changed) = (tell_moved.clone(), tell_changed.clone());
+            cx.subscribe(&form, move |_, event: &FormMoved, _| moved.add(event.value)).detach();
+            cx.subscribe(&form, move |_, event: &FormEvent, _| changed.add(event.clone())).detach();
+            form
+        });
+        div().child(form.clone())
+    });
+    assert!(cx.node(Role::Button, "恢复默认 音量").is_none());
+    cx.keys("tab right");
+    cx.wait(300);
+    assert_eq!(moved.take(), [50.0]);
+    assert_eq!(changed.take(), [change("volume", Value::Number(50.0))]);
+    let live = live.borrow().clone().expect("the number was made");
+    cx.update(|_, cx| live.update(cx, |live, cx| {
+        live.value = Some(70.0);
+        cx.notify();
+    }));
+    cx.redraw();
+    cx.press(Role::Button, "恢复默认 音量");
+    assert_eq!(changed.take(), [change("volume", Value::Number(40.0))]);
+}
+
+fn keyed(cx: &mut TestAppContext) -> (Entity<Form>, Log<FormEvent>, Log<FormListening>, &mut VisualTestContext) {
+    let (form, log, cx) = form(cx);
+    let heard = Log::default();
+    let given = heard.clone();
+    cx.update(|window, cx| {
+        cx.subscribe(&form, move |_, event: &FormListening, _| given.add(event.clone())).detach();
+        form.update(cx, |form, cx| form.respec(keys("Ctrl+K", ""), window, cx));
+    });
+    cx.run_until_parked();
+    (form, log, heard, cx)
+}
+
+fn keys(value: &'static str, trouble: &'static str) -> FormSpec {
+    let fields = vec![Field::new("open", "打开", Control::Shortcut { value: value.into(), trouble: trouble.into() }), Field::new("note", "备注", Control::Long { value: "一".into(), placeholder: "".into(), lines: 4 })];
+    FormSpec { sections: vec![Section { fields, ..Section::default() }], ..FormSpec::default() }
+}
+
+#[gpui::test]
+fn only_real_shortcuts_are_caught(cx: &mut TestAppContext) {
+    use catch::{Caught, caught};
+    let press = |keys: &'static str| cx.update(|cx| caught(&gpui::Keystroke::parse(keys).expect("keys"), cx));
+    let wanted = |keys: &str| Caught::Keys(keys.into());
+    assert_eq!(press("alt-shift-v"), wanted("Alt+Shift+V"));
+    assert_eq!(press("alt-pageup"), wanted("Alt+PageUp"));
+    assert_eq!(press("f5"), wanted("F5"));
+    assert_eq!(press("alt-right"), wanted("Alt+Right"));
+    assert_eq!([press("a"), press("shift-a"), press("enter"), press("f")], [Caught::NeedsMore, Caught::NeedsMore, Caught::NeedsMore, Caught::NeedsMore]);
+    assert_eq!([press("alt-;"), press("ctrl-["), press("%")], [Caught::NotThis, Caught::NotThis, Caught::NeedsMore]);
+    assert_eq!([press("escape"), press("tab"), press("backspace")], [Caught::Leave, Caught::Leave, Caught::Clear]);
+}
+
+#[gpui::test]
+fn a_recorded_shortcut_is_drawn_as_it_was_pressed(cx: &mut TestAppContext) {
+    use catch::{Caught, caught, drawn, naming};
+    let recorded = |keys: &'static str| match cx.update(|cx| caught(&gpui::Keystroke::parse(keys).expect("keys"), cx)) {
+        Caught::Keys(keys) => drawn(&keys),
+        other => panic!("{keys} is {other:?}"),
+    };
+    #[cfg(target_os = "macos")]
+    {
+        assert_eq!([recorded("ctrl-alt-y"), recorded("shift-cmd-v"), recorded("ctrl-tab")], ["⌃⌥Y", "⇧⌘V", "⌃Tab"]);
+        assert_eq!([recorded("ctrl-%"), recorded("ctrl-!"), recorded("alt-)"), recorded("cmd-#")], ["⌃⇧5", "⌃⇧1", "⌥⇧0", "⇧⌘3"]);
+        assert_eq!([drawn("Ctrl+Shift+W"), drawn("Ctrl+Tab"), drawn("Alt+J")], ["⌃⇧W", "⌃Tab", "⌥J"]);
+        assert_eq!(naming("Ctrl or Alt"), "⌃ or ⌥");
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        assert_eq!([recorded("ctrl-alt-y"), recorded("shift-win-v"), recorded("ctrl-tab")], ["Ctrl+Alt+Y", "Shift+Win+V", "Ctrl+Tab"]);
+        assert_eq!([recorded("ctrl-%"), recorded("ctrl-!"), recorded("alt-)"), recorded("ctrl-5")], ["Ctrl+Shift+5", "Ctrl+Shift+1", "Alt+Shift+0", "Ctrl+5"]);
+        assert_eq!([drawn("Ctrl+Shift+W"), drawn("Alt+J")], ["Ctrl+Shift+W", "Alt+J"]);
+        assert_eq!(naming("Ctrl or Alt"), "Ctrl or Alt");
+    }
+}
+
+#[gpui::test]
+fn a_shortcut_is_set_by_pressing_it(cx: &mut TestAppContext) {
+    let (_, log, heard, cx) = keyed(cx);
+    cx.press(Role::Button, "打开, Ctrl+K");
+    cx.need(Role::Button, "打开, 按下新的快捷键");
+    cx.keys("a");
+    assert!(log.take().is_empty());
+    cx.need(Role::Button, "打开, 按下新的快捷键");
+    cx.keys("alt-j");
+    assert_eq!(log.take(), [change("open", Value::Text("Alt+J".into()))]);
+    assert_eq!(heard.take(), [FormListening { key: "open".into(), on: true }, FormListening { key: "open".into(), on: false }]);
+    cx.keys("alt-m");
+    assert!(log.take().is_empty());
+    cx.press(Role::Button, "清空 打开");
+    assert_eq!(log.take(), [change("open", Value::Text("".into()))]);
+    cx.need(Role::Button, "打开, 没有设");
+}
+
+#[gpui::test]
+fn it_stops_listening_when_left_or_told(cx: &mut TestAppContext) {
+    let (form, log, heard, cx) = keyed(cx);
+    cx.press(Role::Button, "打开, Ctrl+K");
+    cx.keys("escape");
+    cx.need(Role::Button, "打开, Ctrl+K");
+    cx.press(Role::Button, "打开, Ctrl+K");
+    cx.update(|window, cx| form.update(cx, |form, cx| form.respec(keys("Win+J", "被占了"), window, cx)));
+    cx.need(Role::Button, "打开, Win+J");
+    assert_eq!(heard.take().iter().map(|event| event.on).collect::<Vec<_>>(), [true, false, true, false]);
+    assert!(log.take().is_empty());
+}
+
+#[gpui::test]
+fn a_long_text_is_told_once_it_rests(cx: &mut TestAppContext) {
+    let (_, log, _, cx) = keyed(cx);
+    cx.press(Role::MultilineTextInput, "备注");
+    cx.simulate_input("二");
+    cx.wait(2_000);
+    let told = log.take();
+    assert!(matches!(told.as_slice(), [FormEvent::Change { key, value: Value::Text(text) }] if key == "note" && text.contains('二')), "{told:?}");
+}
+
+#[gpui::test]
+fn words_not_yet_told_are_known_at_once(cx: &mut TestAppContext) {
+    let (form, log, cx) = form(cx);
+    let typed = Log::default();
+    let given = typed.clone();
+    cx.update(|_, cx| cx.subscribe(&form, move |_, event: &FormTyped, _| given.add((event.key.clone(), event.value.clone()))).detach());
+    cx.press(Role::Button, "加 默认分钟");
+    let told = |value: Option<f64>| (SharedString::from("length"), value.map(Value::Number));
+    assert_eq!(typed.take(), [told(Some(26.0))]);
+    assert!(log.take().is_empty());
+    cx.wait(400);
+    assert_eq!(log.take(), [change("length", Value::Number(26.0))]);
+    assert_eq!(typed.take(), [told(None)]);
+}
+
+fn picking() -> FormSpec {
+    let shown = |id: &'static str, label: &'static str| Opt::new(id, label);
+    let options = vec![shown("time", "时间"), shown("music", "歌"), shown("power", "电量")];
+    let fields = vec![
+        Field::new("bar", "显示哪些", Control::Switches { options, on: vec!["music".into(), "time".into()], least: 1 }),
+        Field::new("color", "强调色", Control::Color { value: "#3b82f6".into() }).default(Value::Text("".into())),
+        Field::new("until", "到哪天", Control::Date { value: "2027-01-15".into() }),
+        Field::new("token", "令牌", Control::Secret { kept: true, placeholder: "".into() }),
+        Field::new("folder", "保存到", Control::Path { value: "/pictures/shots".into(), folder: true }),
+        Field::new("days", "哪几天", Control::weekdays(vec!["1".into()], crate::Lang::Zh)),
+    ];
+    FormSpec { name: "挑东西".into(), search: false, sections: vec![Section { title: "".into(), hint: "".into(), fields }] }
+}
+
+fn list(items: &[&'static str]) -> Value {
+    Value::Many(items.iter().map(|item| SharedString::from(*item)).collect())
+}
+
+#[gpui::test]
+fn switches_keep_what_is_on_in_the_order_shown(cx: &mut TestAppContext) {
+    let (_, log, cx) = form_of(cx, picking);
+    cx.press(Role::Switch, "电量");
+    let first = log.take();
+    assert_eq!(first, [change("bar", list(&["time", "music", "power"]))]);
+    cx.press(Role::Button, "上移 电量");
+    assert_eq!(log.take(), [change("bar", list(&["time", "power", "music"]))]);
+}
+
+#[gpui::test]
+fn the_last_switch_cannot_be_turned_off(cx: &mut TestAppContext) {
+    let (_, log, cx) = form_of(cx, picking);
+    cx.press(Role::Switch, "歌");
+    assert_eq!(log.take(), [change("bar", list(&["time"]))]);
+    cx.press(Role::Switch, "时间");
+    assert!(log.take().is_empty());
+}
+
+#[gpui::test]
+fn a_colour_and_a_day_are_picked_and_cleared(cx: &mut TestAppContext) {
+    let (_, log, cx) = form_of(cx, picking);
+    cx.press(Role::Button, "强调色 #3b82f6");
+    cx.press(Role::Button, "#22C55E");
+    assert_eq!(log.take(), [change("color", Value::Text("#22C55E".into()))]);
+    cx.keys("escape");
+    cx.press(Role::Button, "清空 强调色");
+    assert_eq!(log.take(), [change("color", Value::Text("".into()))]);
+    cx.press(Role::Button, "清空 到哪天");
+    assert_eq!(log.take(), [change("until", Value::Text("".into()))]);
+}
+
+#[gpui::test]
+fn a_secret_is_never_shown_only_replaced(cx: &mut TestAppContext) {
+    let (form, log, cx) = form_of(cx, picking);
+    assert_eq!(cx.update(|_, cx| form.read(cx).value("token")), None);
+    cx.press(Role::PasswordInput, "令牌");
+    cx.simulate_input("new-one");
+    cx.wait(600);
+    assert!(log.take().is_empty());
+    cx.keys("enter");
+    assert_eq!(log.take(), [change("token", Value::Text("new-one".into()))]);
+    assert!(cx.nodes().iter().all(|node| node.value() != Some("new-one")));
+    cx.press(Role::Button, "清空 令牌");
+    assert_eq!(log.take(), [change("token", Value::Text("".into()))]);
+}
+
+#[gpui::test]
+fn a_secret_typed_without_enter_is_kept_once_the_field_is_left(cx: &mut TestAppContext) {
+    let (_, log, cx) = form_of(cx, picking);
+    cx.update(|window, _| window.activate_window());
+    cx.press(Role::PasswordInput, "令牌");
+    cx.simulate_input("new-one");
+    cx.wait(600);
+    assert!(log.take().is_empty());
+    cx.keys("tab");
+    cx.wait(50);
+    assert_eq!(log.take(), [change("token", Value::Text("new-one".into()))]);
+}
+
+#[gpui::test]
+fn choosing_a_folder_is_asked_of_whoever_shows_the_form(cx: &mut TestAppContext) {
+    let (form, log, cx) = form_of(cx, picking);
+    let asked = Log::default();
+    let told = asked.clone();
+    cx.update(|_, cx| cx.subscribe(&form, move |_, event: &FormBrowse, _| told.add(event.clone())).detach());
+    cx.press(Role::Button, "选择… 保存到");
+    assert_eq!(asked.take(), [FormBrowse { key: "folder".into(), folder: true }]);
+    assert!(log.take().is_empty());
+    cx.press(Role::CheckBox, "周二");
+    assert_eq!(log.take(), [change("days", list(&["1", "2"]))]);
+}
+
+#[cfg(target_os = "macos")]
+fn program_and_folder() -> FormSpec {
+    let fields = vec![Field::new("program", "应用", Control::Path { value: "".into(), folder: false }), Field::new("folder", "保存到", Control::Path { value: "".into(), folder: true })];
+    FormSpec { name: "快捷启动".into(), search: false, sections: vec![Section { title: "".into(), hint: "".into(), fields }] }
+}
+
+#[cfg(target_os = "macos")]
+fn drop_on(cx: &mut VisualTestContext, button: &str, path: &std::path::Path) {
+    let node = cx.need(Role::Button, button).bounds().expect("it has a place");
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    let at = gpui::point(gpui::px(((node.x0 + node.x1) / 2.0 / scale) as f32), gpui::px(((node.y0 + node.y1) / 2.0 / scale) as f32));
+    let mut paths = gpui::ExternalPaths::default();
+    paths.0.push(path.to_path_buf());
+    cx.simulate_event(gpui::FileDropEvent::Entered { position: at, paths });
+    cx.run_until_parked();
+    cx.simulate_event(gpui::FileDropEvent::Submit { position: at });
+    cx.run_until_parked();
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn a_mac_app_is_dropped_where_a_file_is_asked_for_and_not_where_a_folder_is(cx: &mut TestAppContext) {
+    let base = std::env::temp_dir().join(format!("fuyu-kit-drop-{}", std::process::id()));
+    let app = base.join("A.app");
+    std::fs::create_dir_all(&app).expect("a folder");
+    let (_, log, cx) = form_of(cx, program_and_folder);
+    drop_on(cx, "选择… 保存到", &app);
+    let on_folder = log.take();
+    drop_on(cx, "选择… 应用", &app);
+    let on_file = log.take();
+    drop_on(cx, "选择… 保存到", &base);
+    let plain = log.take();
+    let taken = [picks::takes(&app, false), picks::takes(&app, true), picks::takes(&base, false), picks::takes(&base, true)];
+    std::fs::remove_dir_all(&base).expect("removed");
+    assert_eq!(taken, [true, false, false, true]);
+    assert_eq!(on_file, [change("program", Value::Text(app.to_string_lossy().into_owned().into()))]);
+    assert!(on_folder.is_empty(), "{on_folder:?}");
+    assert_eq!(plain, [change("folder", Value::Text(base.to_string_lossy().into_owned().into()))]);
+}
+
+#[test]
+fn colours_and_paths_are_read_and_written() {
+    assert_eq!(picks::parse("#3B82F6").map(picks::write), Some("#3B82F6".into()));
+    assert!(picks::parse("#3B82").is_none() && picks::parse("blue").is_none() && picks::parse("").is_none());
+    assert_eq!(picks::end_of("shots"), "shots");
+    assert_eq!(picks::end_of("C:\\a\\b\\c"), format!("b{}c", std::path::MAIN_SEPARATOR));
+    assert_eq!(picks::end_of(""), "");
+}
+
+#[gpui::test]
+fn a_row_pointed_at_is_scrolled_to_and_the_mark_goes_away(cx: &mut TestAppContext) {
+    let made = Rc::new(RefCell::new(None));
+    let kept = Rc::clone(&made);
+    let scroll = gpui::ScrollHandle::new();
+    let given = scroll.clone();
+    let cx = show(cx, move |_, cx| {
+        let form = kept.borrow_mut().get_or_insert_with(|| cx.new(|cx| Form::new(spec(), cx))).clone();
+        div().flex().flex_col().h(gpui::px(200.0)).child(crate::stack::Stack::new("box").scrolls_by(given.clone()).child(form))
+    });
+    cx.run_until_parked();
+    let form: Entity<Form> = made.borrow().clone().expect("the form was drawn");
+    assert_eq!(scroll.offset().y, gpui::px(0.0));
+
+    cx.update(|_, cx| form.update(cx, |form, cx| form.point("sound", Some(scroll.clone()), cx)));
+    cx.run_until_parked();
+    assert_eq!(scroll.offset().y, gpui::px(0.0));
+
+    cx.update(|_, cx| form.update(cx, |form, cx| form.point("clear", Some(scroll.clone()), cx)));
+    cx.run_until_parked();
+    assert!(scroll.offset().y < gpui::px(0.0));
+    let row = cx.need(Role::Button, "清掉").bounds().expect("it is somewhere");
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    assert!(row.y0 >= 0.0 && row.y1 <= 200.0 * scale, "{row:?}");
+    assert!(form.read_with(cx, |form, _| form.pointed.is_some()));
+
+    cx.executor().advance_clock(std::time::Duration::from_secs(2));
+    cx.run_until_parked();
+    assert!(form.read_with(cx, |form, _| form.pointed.is_none()));
+}
+
+#[gpui::test]
+fn the_colour_in_use_and_a_short_list_are_told_to_a_screen_reader(cx: &mut TestAppContext) {
+    let (_, _, cx) = form(cx);
+    assert_eq!(cx.need(Role::List, "常用").size_of_set(), Some(2));
+    assert_eq!(cx.need(Role::ListItem, "饭").position_in_set(), Some(1));
+    let (_, _, cx) = form_of(cx, picking);
+    cx.press(Role::Button, "强调色 #3b82f6");
+    assert_eq!(cx.need(Role::Button, "#3B82F6").toggled(), Some(gpui::Toggled::True));
+    assert_eq!(cx.need(Role::Button, "#22C55E").toggled(), Some(gpui::Toggled::False));
+}
+
+#[gpui::test]
+fn a_number_changed_elsewhere_reaches_the_box_once_it_is_left(cx: &mut TestAppContext) {
+    let (form, log, cx) = form(cx);
+    let shown = |cx: &mut VisualTestContext, value: &str| cx.nodes().iter().any(|node| node.role() == Role::TextInput && node.value() == Some(value));
+    cx.press(Role::TextInput, "默认分钟");
+    let mut other = spec();
+    other.sections[1].fields[0].control.set(&Value::Number(30.0));
+    let given = other.clone();
+    cx.update(|window, cx| form.update(cx, |form, cx| form.respec(given, window, cx)));
+    cx.run_until_parked();
+    cx.press(Role::Button, "加 默认分钟");
+    cx.wait(400);
+    assert_eq!(log.take(), [change("length", Value::Number(31.0))]);
+    cx.press(Role::TextInput, "默认分钟");
+    cx.keys("end backspace");
+    cx.simulate_input("5");
+    cx.update(|window, cx| form.update(cx, |form, cx| form.respec(other, window, cx)));
+    cx.update(|window, cx| window.blur(cx));
+    cx.wait(400);
+    assert_eq!(log.take(), [change("length", Value::Number(35.0))]);
+    assert!(shown(cx, "35"));
+}

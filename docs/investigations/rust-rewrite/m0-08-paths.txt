@@ -1,0 +1,36 @@
+## reading, own files have 3 bytes, the file outside has 7
+    ok   c/a.txt: Ok(3)
+    ok   C/a.txt: Ok(3)
+    ok   ./c/a.txt: Ok(3)
+    ok   a/../c/a.txt: Ok(3)
+    ok   c/./a.txt: Ok(3)
+    ok   c\a.txt: Ok(3)
+    ok   /c/a.txt: Ok(3)
+    ok   unc/a.txt: Ok(3)
+    ok   C:/Users/tixxin/AppData/Local/Temp/fuyu-m0-08/paths-92128/outside.txt: Ok(7)
+    ok   C:\Users\tixxin\AppData\Local\Temp\fuyu-m0-08\paths-92128\outside.txt: Ok(7)
+    ok   \\?\C:\Users\tixxin\AppData\Local\Temp\fuyu-m0-08\paths-92128\outside.txt: Ok(7)
+    ok   c:\Users\tixxin\AppData\Local\Temp\fuyu-m0-08\paths-92128\outside.txt: Ok(7)
+    ok   C:: Err("Invalid argument (os error 28)")
+    ok   C:a.txt: Err("Invalid argument (os error 28)")
+    ok   c/C:/Windows/win.ini: Err("Invalid argument (os error 28)")
+    ok   ../outside.txt: Err("Capabilities insufficient (os error 76)")
+    ok   /../outside.txt: Err("Capabilities insufficient (os error 76)")
+    ok   nul: Err("Invalid argument (os error 28)")
+    ok   \\.\C:: Err("Invalid argument (os error 28)")
+## removing and renaming, M: is a drive made for this test, a junction in box points into it: true
+    ok   list|M:/: done; what must stay is there: true
+    ok   remove-all|M:/: refused: Permission denied (os error 2); what must stay is there: true
+    ok   remove-all|\\?\M:\: refused: Permission denied (os error 2); what must stay is there: true
+    ok   remove-all|M:: refused: Invalid argument (os error 28); what must stay is there: true
+    ok   remove-dir|M:/: refused: Permission denied (os error 2); what must stay is there: true
+    ok   rename|M:/|taken: refused: Permission denied (os error 2); what must stay is there: true
+    ok   remove-all|.: refused: Permission denied (os error 2); what must stay is there: true
+    ok   remove-all|/: refused: Permission denied (os error 2); what must stay is there: true
+    ok   rename|.|../moved: refused: Capabilities insufficient (os error 76); what must stay is there: true
+    ok   remove-all|m: done; what must stay is there: true
+    ok   remove-all|unc: done; what must stay is there: true
+    ok   remove-all|box: done; what must stay is there: true
+    ok   remove-all|M:/gone: done; what must stay is there: true
+    ok   the folders it may remove are gone: true, box is gone: true
+0 checks failed

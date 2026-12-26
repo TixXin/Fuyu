@@ -1,0 +1,167 @@
+use std::any::Any;
+
+use app_kit::{
+    Lang, Tone,
+    form::{Control, Field, Section},
+};
+use fuyu_system_desktop::permission::{
+    ACCESSIBILITY, AUTOMATION, FILES_AND_FOLDERS, KEYCHAIN, NOTIFICATIONS, PASTEBOARD,
+    SCREEN_RECORDING, State,
+};
+use gpui::SharedString;
+
+use crate::row::{Say, say};
+
+pub const PREFIX: &str = "permission/";
+
+pub type Tell = Box<dyn Fn() + Send + Sync>;
+pub type Watching = Box<dyn Any + Send>;
+
+pub trait Grants: Send + Sync + 'static {
+    fn state(&self, name: &str) -> State;
+
+    fn open(&self, name: &str) -> Result<(), String>;
+
+    fn watch(&self, tell: Tell) -> Watching;
+}
+
+struct Row {
+    name: &'static str,
+    title: Say,
+    needed_for: Say,
+    after: Say,
+}
+
+const fn row(name: &'static str, title: Say, needed_for: Say) -> Row {
+    Row {
+        name,
+        title,
+        needed_for,
+        after: ("", ""),
+    }
+}
+
+const ROWS: [Row; 7] = [
+    Row {
+        name: ACCESSIBILITY,
+        title: ("辅助功能", "Accessibility"),
+        needed_for: (
+            "没有它用不了：自动粘贴、取选中的文字、挑中具体的终端窗口、聊天软件的未读数",
+            "Needed to paste for you, read the selected text, pick one terminal window and count unread chat messages",
+        ),
+        after: (
+            "。列表里没有浮屿，就点「+」加上",
+            ". If Fuyu is not on the list, add it with +",
+        ),
+    },
+    Row {
+        name: SCREEN_RECORDING,
+        title: ("屏幕录制", "Screen Recording"),
+        needed_for: (
+            "没有它用不了：截图、框选翻译、取色",
+            "Needed for screenshots, translating part of the screen and picking colours",
+        ),
+        after: (
+            "。列表里没有浮屿，就点「+」加上。允许以后要重开浮屿才生效",
+            ". If Fuyu is not on the list, add it with +. After allowing it, reopen Fuyu",
+        ),
+    },
+    row(
+        AUTOMATION,
+        ("自动化", "Automation"),
+        (
+            "没有它用不了：控制「音乐」和 Spotify、切换终端标签",
+            "Needed to control Music and Spotify and to switch terminal tabs",
+        ),
+    ),
+    Row {
+        name: PASTEBOARD,
+        title: ("从其他 App 粘贴", "Paste from Other Apps"),
+        needed_for: (
+            "没有它用不了：剪贴板历史",
+            "Needed for the clipboard history",
+        ),
+        after: (
+            "。列表里没有浮屿，就先用一次剪贴板历史，等 macOS 问过再来",
+            ". If Fuyu is not on the list, use the clipboard history once so that macOS asks, then come back",
+        ),
+    },
+    row(
+        NOTIFICATIONS,
+        ("通知", "Notifications"),
+        (
+            "没有它用不了：岛关着、全屏时的提醒",
+            "Needed for reminders while the island is off or an app is full screen",
+        ),
+    ),
+    row(
+        KEYCHAIN,
+        ("钥匙串", "Keychain"),
+        (
+            "没有它用不了：读旧版存下的密码",
+            "Needed to read the passwords the old version saved",
+        ),
+    ),
+    row(
+        FILES_AND_FOLDERS,
+        ("文件与文件夹", "Files and Folders"),
+        (
+            "没有它用不了：读桌面、下载、文稿里的文件",
+            "Needed to read files on the Desktop, in Downloads and in Documents",
+        ),
+    ),
+];
+
+const NOT_ALLOWED: Say = ("现在没有允许。", "Not allowed. ");
+
+pub fn asked(grants: &dyn Grants) -> Vec<(&'static str, State)> {
+    ROWS.iter()
+        .map(|row| (row.name, grants.state(row.name)))
+        .filter(|(_, state)| *state != State::NotNeeded)
+        .collect()
+}
+
+fn field(row: &Row, state: State, lang: Lang) -> Field {
+    let status = |words: Say, tone: Tone| Control::Status {
+        text: say(words, lang),
+        tone,
+    };
+    let needed_for = say(row.needed_for, lang);
+    let (control, help) = match state {
+        State::Missing => {
+            let button = Control::Button {
+                label: say(("去系统设置", "Open System Settings"), lang),
+                tone: Tone::Accent,
+                confirm: None,
+            };
+            let before = say(NOT_ALLOWED, lang);
+            let after = say(row.after, lang);
+            (button, format!("{before}{needed_for}{after}").into())
+        }
+        State::Granted => (status(("已允许", "Allowed"), Tone::Good), needed_for),
+        State::Unknown | State::NotNeeded => {
+            let asks = ("用到时系统会问", "macOS asks when needed");
+            (status(asks, Tone::Dim), needed_for)
+        }
+    };
+    let key = format!("{PREFIX}{}", row.name);
+    Field::new(key, say(row.title, lang), control).help(help)
+}
+
+pub fn sections(granted: &[(&'static str, State)], lang: Lang) -> Vec<Section> {
+    let fields: Vec<Field> = ROWS
+        .iter()
+        .filter_map(|row| {
+            let (_, state) = granted.iter().find(|(name, _)| *name == row.name)?;
+            Some(field(row, *state, lang))
+        })
+        .collect();
+    if fields.is_empty() {
+        return Vec::new();
+    }
+    vec![Section {
+        title: SharedString::default(),
+        hint: SharedString::default(),
+        fields,
+    }]
+}

@@ -1,0 +1,70 @@
+[package]
+name = "file-shelf"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-capture.workspace = true
+fuyu-contracts-clipboard.workspace = true
+fuyu-contracts-island.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-image.workspace = true
+fuyu-system-input.workspace = true
+fuyu-system-integration.workspace = true
+fuyu-system-legacy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/file-shelf"
+title = { zh = "文件中转", en = "File shelf" }
+summary = { zh = "文件先拖进来放着，要用时再拖出去", en = "Drop files here, drag them out when you need them" }
+icon = "assets/icon.svg"
+categories = ["productivity"]
+keywords = ["files", "drag", "shelf", "文件", "中转", "暂存"]
+provides = ["file-shelf/v1"]
+uses = [
+  "fs/v1",
+  "archive/v1",
+  "image/v1",
+  "clipboard/v1",
+  "shell-integration/v1",
+  "timer/v1",
+  "island/v1",
+  "screenshot.actions/v1",
+  "legacy/v1",
+]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "文件中转", en = "File shelf" }, height = 400, takes_files = true },
+  { kind = "island.collapsed/v2", id = "count", title = { zh = "文件数量", en = "File count" } },
+  { kind = "widget/v2", id = "shelf", title = { zh = "文件中转", en = "File shelf" }, sizes = ["s", "m", "l", "w"], settings = true },
+]
+commands = [
+  { id = "open", title = { zh = "打开文件中转", en = "Open the file shelf" }, opens_island = true, view = "main" },
+]
+settings = [
+  { key = "showCount", kind = "toggle", title = { zh = "收起时显示文件数量", en = "Show the file count on the closed island" }, default = true },
+  { key = "autoCleanupDays", kind = "choice", title = { zh = "自动清理", en = "Clean up" }, default = 0, options = [
+    { value = 0, zh = "从不", en = "Never" },
+    { value = 1, zh = "1 天后", en = "After 1 day" },
+    { value = 7, zh = "7 天后", en = "After 7 days" },
+    { value = 30, zh = "30 天后", en = "After 30 days" },
+  ], help = { zh = "只从列表里拿掉，不会删你的文件。置顶的不清理", en = "Only the list changes, your files are never deleted. Pinned ones stay" } },
+  { key = "removeAfterDragOut", kind = "toggle", title = { zh = "拖出后从列表移除", en = "Remove after dragging out" }, default = true, help = { zh = "只从列表里拿掉，不会删你的文件。置顶的留着", en = "Only the list changes, your files are never deleted. Pinned ones stay" } },
+  { key = "removeMissing", kind = "toggle", title = { zh = "自动拿掉已经不在的文件", en = "Take out files that are gone" }, default = true, help = { zh = "被移走或删除的才算。磁盘连不上的会留着", en = "Only files that were moved or deleted. Those on a disk that does not answer stay" } },
+  { key = "maxItems", kind = "number", title = { zh = "最多保留几个", en = "Files to keep" }, default = 100, min = 20, max = 200, help = { zh = "置顶的不算在内", en = "Pinned ones do not count" } },
+]

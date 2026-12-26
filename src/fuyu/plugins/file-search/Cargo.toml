@@ -1,0 +1,62 @@
+[package]
+name = "file-search"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-island.workspace = true
+fuyu-contracts-search.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-base.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-integration.workspace = true
+fuyu-system-machine.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/file-search"
+title = { zh = "文件搜索", en = "File search" }
+summary = { zh = "按名字找电脑里的文件：Windows 用 Everything，Mac 用 Spotlight", en = "Find files on your computer by name: Everything on Windows, Spotlight on macOS" }
+icon = "assets/icon.svg"
+categories = ["productivity"]
+keywords = ["file", "search", "find", "everything", "spotlight", "文件", "搜索", "查找"]
+uses = ["fs/v1", "scan/v1", "process/v1", "shell-integration/v1", "island/v1", "timer/v1", "search.source/v1"]
+
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "文件搜索", en = "File search" }, height = 420 },
+  { kind = "settings.page/v2", id = "tools", title = { zh = "搜索引擎", en = "Search engine" } },
+]
+
+commands = [
+  { id = "open", title = { zh = "打开文件搜索", en = "Open File search" }, key = "Ctrl+Alt+F", opens_island = true, view = "main" },
+]
+
+settings = [
+  { key = "resultLimit", kind = "choice", title = { zh = "结果数量上限", en = "Max results" }, default = 50, options = [
+    { value = 20, zh = "20", en = "20" },
+    { value = 50, zh = "50", en = "50" },
+    { value = 100, zh = "100", en = "100" },
+  ] },
+  { key = "showRecent", kind = "toggle", title = { zh = "输入前显示桌面、下载与文档的最近文件", en = "Show recent files before typing" }, default = true },
+  { key = "rememberQuery", kind = "toggle", title = { zh = "重新打开时保留上次搜索词", en = "Remember the last search" }, default = true },
+  { key = "autoCollapse", kind = "toggle", title = { zh = "打开文件后自动收起悬浮岛", en = "Collapse the island after opening a file" }, default = true },
+  { key = "macScope", kind = "choice", title = { zh = "Spotlight 搜索范围", en = "Spotlight scope" }, default = "home", systems = ["macos"], options = [
+    { value = "home", zh = "用户目录", en = "Home folder" },
+    { value = "common", zh = "桌面、下载与文档", en = "Desktop, Downloads & Documents" },
+    { value = "all", zh = "全盘", en = "Whole Mac" },
+  ] },
+  { key = "everythingPath", kind = "text", title = { zh = "Everything 路径", en = "Everything path" }, default = "", systems = ["windows"], sync = "local", help = { zh = "留空会自动查找。装在别的盘或用便携版时，填 exe 文件或它所在的文件夹", en = "Leave blank to find it automatically. If it is on another drive or portable, enter the .exe file or its folder" } },
+  { key = "esPath", kind = "text", title = { zh = "es.exe 路径", en = "es.exe path" }, default = "", systems = ["windows"], sync = "local", help = { zh = "留空会自动查找。填 es.exe 或它所在的文件夹", en = "Leave blank to find it automatically. Enter es.exe or its folder" } },
+]

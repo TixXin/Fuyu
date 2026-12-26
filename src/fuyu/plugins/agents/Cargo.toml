@@ -1,0 +1,81 @@
+[package]
+name = "agents"
+version = "0.1.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+fuyu-contracts-agents.workspace = true
+fuyu-contracts-island.workspace = true
+fuyu-contracts-plugins.workspace = true
+fuyu-contracts-search.workspace = true
+fuyu-libs-agents.workspace = true
+fuyu-plugin.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-input.workspace = true
+fuyu-system-integration.workspace = true
+fuyu-system-machine.workspace = true
+fuyu-system-relay.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[package.metadata.fuyu]
+id = "@fuyu/agents"
+title = { zh = "AI 会话", en = "AI sessions" }
+summary = { zh = "把各家 AI 代理的会话合成一张清单，点一下跳回它的窗口", en = "One list of the sessions of every AI agent, one click back to each" }
+icon = "assets/icon.svg"
+categories = ["ai"]
+keywords = ["agent", "session", "claude", "codex", "会话", "代理"]
+provides = ["agents/v1", "agents.harness/v1", "agents.control/v1", "agents.transcript/v1", "agents.approvals/v1"]
+uses = ["terminals/v1", "search.source/v1", "commands/v1", "relay/v1", "fs/v1", "process/v1", "clipboard/v1", "shell-integration/v1", "island/v1", "windows/v1"]
+
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "AI 会话", en = "AI sessions" }, height = 460 },
+  { kind = "island.collapsed/v2", id = "status", title = { zh = "AI 会话状态", en = "AI session status" } },
+  { kind = "island.banner/v2", id = "jump", title = { zh = "跳转提示", en = "Jump notices" } },
+]
+
+commands = [
+  { id = "next-waiting", title = { zh = "跳到下一个等你的会话", en = "Jump to the next session waiting for you" }, key = "Alt+Shift+W" },
+]
+
+settings = [
+  { key = "sessionHours", kind = "choice", title = { zh = "列出多久以内的会话", en = "List sessions of the last" }, help = { zh = "等你的会话一直列着", en = "Sessions waiting for you always stay" }, options = [
+    { value = 1, zh = "1 小时", en = "1 hour" },
+    { value = 2, zh = "2 小时", en = "2 hours" },
+    { value = 6, zh = "6 小时", en = "6 hours" },
+    { value = 24, zh = "24 小时", en = "24 hours" },
+  ], default = 24 },
+  { key = "hiddenAgents", kind = "multi", title = { zh = "不列这些代理", en = "Leave out these agents" }, options = [
+    { value = "claudeCode", zh = "Claude Code", en = "Claude Code" },
+    { value = "codex", zh = "Codex", en = "Codex" },
+    { value = "antigravity", zh = "Antigravity", en = "Antigravity" },
+    { value = "workbuddy", zh = "WorkBuddy", en = "WorkBuddy" },
+    { value = "dsh", zh = "DeepSeek Harness", en = "DeepSeek Harness" },
+    { value = "opencode", zh = "opencode", en = "opencode" },
+    { value = "qoder", zh = "Qoder", en = "Qoder" },
+    { value = "codebuddy", zh = "CodeBuddy", en = "CodeBuddy" },
+    { value = "qwen", zh = "Qwen Code", en = "Qwen Code" },
+    { value = "trae", zh = "TRAE", en = "TRAE" },
+    { value = "traeCn", zh = "TRAE CN", en = "TRAE CN" },
+    { value = "zcode", zh = "ZCode", en = "ZCode" },
+    { value = "kimiCode", zh = "Kimi Code", en = "Kimi Code" },
+    { value = "mimo", zh = "MiMo Code", en = "MiMo Code" },
+    { value = "grok", zh = "Grok CLI", en = "Grok CLI" },
+    { value = "copilot", zh = "GitHub Copilot CLI", en = "GitHub Copilot CLI" },
+    { value = "droid", zh = "Droid", en = "Droid" },
+    { value = "pi", zh = "pi", en = "pi" },
+    { value = "cursor", zh = "Cursor", en = "Cursor" },
+    { value = "hermes", zh = "Hermes", en = "Hermes" },
+  ], default = [] },
+  { key = "hiddenFolders", kind = "list", title = { zh = "不列这些文件夹里的会话", en = "Leave out sessions in these folders" }, help = { zh = "连子文件夹一起，可以用 *", en = "Subfolders too; * stands for anything" }, default = [] },
+  { key = "hiddenPrompts", kind = "list", title = { zh = "不列标题含这些字的会话", en = "Leave out sessions whose title has these words" }, default = [] },
+]

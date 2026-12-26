@@ -1,0 +1,366 @@
+mod gate;
+#[cfg(target_os = "macos")]
+mod mac;
+mod program;
+mod service;
+mod state;
+#[cfg(test)]
+mod tests;
+
+use std::{
+    collections::BTreeSet,
+    path::PathBuf,
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, mpsc::Receiver},
+    thread::{self, Thread},
+    time::{Duration, Instant},
+};
+
+use app_system_base::events::Events;
+use fuyu_relay::{Card, Decision, Desk, Endpoint, Event, Refusal, Request, drain};
+use fuyu_system_base::{MESSAGE_LIMIT, Caller, Failure};
+use fuyu_system_relay::{Ancestor, Asked, Gone, Listen, Reply, Respond, SERVICE, Told, Vouch, code, event};
+use serde_json::Value;
+
+pub use gate::{Gate, Noted};
+pub use service::RelayService;
+use state::{Dropped, State, agent_of};
+
+const LARGEST_ASKED: usize = MESSAGE_LIMIT - (64 << 10);
+
+pub struct Setup {
+    pub home: PathBuf,
+    pub program: PathBuf,
+    pub bundled: Option<PathBuf>,
+    pub patience: Duration,
+    pub grace: Duration,
+}
+
+#[derive(Clone)]
+pub struct Relay(Arc<Inner>);
+
+struct Inner {
+    home: PathBuf,
+    desk: Desk,
+    events: Arc<dyn Events>,
+    gate: Arc<dyn Gate>,
+    choosing: Mutex<()>,
+    state: Mutex<State>,
+    opened: Instant,
+    grace: Duration,
+    sweeper: OnceLock<Thread>,
+}
+
+impl Relay {
+    pub fn open(setup: Setup, events: Arc<dyn Events>, gate: Arc<dyn Gate>) -> Result<Relay, String> {
+        let endpoint = Endpoint::new(&setup.home);
+        if let Some(bundled) = &setup.bundled {
+            let placed = program::path(&setup.home);
+            if let Err(error) = program::place(bundled, &placed)
+                && !placed.is_file()
+            {
+                return Err(format!("the relay was not put in place: {error}"));
+            }
+        }
+        let (desk, received) = Desk::open(&endpoint, setup.patience).map_err(|error| format!("the relay pipe was not opened: {error}"))?;
+        if let Err(error) = endpoint.record_program(&setup.program)
+            && endpoint.program().as_ref() != Some(&setup.program)
+        {
+            desk.hand_back_all(Duration::ZERO);
+            return Err(format!("the relay record was not written: {error}"));
+        }
+        let mut state = State::default();
+        for request in drain(&setup.home) {
+            state.keep_report(told(request, 0));
+        }
+        let (opened, grace) = (Instant::now(), setup.grace);
+        let (choosing, state) = (Mutex::new(()), Mutex::new(state));
+        let sweeper = OnceLock::new();
+        let relay = Relay(Arc::new(Inner { home: setup.home, desk, events, gate, choosing, state, opened, grace, sweeper }));
+        let pumping = relay.clone();
+        thread::Builder::new().name("relay-pump".to_owned()).spawn(move || pumping.pump(&received)).map_err(|error| error.to_string())?;
+        let sweeping = relay.clone();
+        let sweeper = thread::Builder::new()
+            .name("relay-unclaimed".to_owned())
+            .spawn(move || loop {
+                let due = sweeping.state().unclaimed_due(sweeping.0.grace);
+                match due {
+                    Some(at) => thread::park_timeout(at.saturating_duration_since(Instant::now())),
+                    None => thread::park(),
+                }
+                sweeping.drop_unclaimed();
+            })
+            .map_err(|error| error.to_string())?;
+        let _ = relay.0.sweeper.set(sweeper.thread().clone());
+        Ok(relay)
+    }
+
+    pub fn hand_back_all(&self, within: Duration) {
+        self.0.desk.hand_back_all(within);
+    }
+
+    pub fn release(&self, owner: &str) {
+        let dropped = self.state().release(owner);
+        for held in dropped {
+            self.let_go(&held);
+        }
+    }
+
+    pub fn listen(&self, owner: &str, listen: Listen) -> Result<(), Failure> {
+        let choosing = self.choosing();
+        let new = self.state().want(owner, &listen);
+        let named = self.name(&listen.agent);
+        self.settle();
+        drop(choosing);
+        let (agent, channels) = (listen.agent, listen.channels);
+        if named.as_deref() != Some(owner) {
+            if new {
+                self.0.gate.note(owner, &Noted::TakeRefused { agent, channels });
+            }
+            return Err(Failure::new(code::TAKEN, "another plugin takes these hooks"));
+        }
+        if new {
+            self.0.gate.note(owner, &Noted::Took { agent, channels });
+        }
+        self.flush(owner);
+        Ok(())
+    }
+
+    pub fn rechoose(&self) {
+        let choosing = self.choosing();
+        let agents = self.state().agents();
+        let takers: BTreeSet<String> = agents.iter().filter_map(|agent| self.name(agent)).collect();
+        self.settle();
+        drop(choosing);
+        takers.iter().for_each(|taker| self.flush(taker));
+    }
+
+    pub fn holds(&self, vouch: Vouch) -> bool {
+        self.0.gate.taker(&vouch.agent).is_some_and(|taker| taker == vouch.plugin)
+    }
+
+    pub fn vouch(&self, caller: &str, vouch: Vouch) -> bool {
+        let may = self.0.gate.taker(&vouch.agent).is_none_or(|taker| taker == vouch.plugin);
+        if !may {
+            let Vouch { agent, plugin } = vouch;
+            self.0.gate.note(caller, &Noted::ReportRefused { agent, plugin });
+        }
+        may
+    }
+
+    fn name(&self, agent: &str) -> Option<String> {
+        let named = self.0.gate.taker(agent);
+        self.state().name(agent, named.clone());
+        named
+    }
+
+    fn settle(&self) {
+        let moves = self.state().settle(Instant::now());
+        for (owner, id) in moves.gone {
+            self.emit(&owner, event::GONE, &Gone { id });
+        }
+        for (owner, asked) in moves.asked {
+            self.emit(&owner, event::ASKED, &asked);
+        }
+        for dropped in moves.dropped {
+            self.let_go(&dropped);
+        }
+        self.wake_sweeper();
+    }
+
+    pub fn pending(&self, owner: &str) -> Vec<Asked> {
+        self.state().owned(owner)
+    }
+
+    pub fn respond(&self, caller: &Caller, respond: Respond) -> Result<(), Failure> {
+        let owner = caller.plugin().unwrap_or_default();
+        let held = self.state().of(&respond.id, owner);
+        let held = held.filter(|(_, agent)| self.0.gate.taker(agent).as_deref() == Some(owner));
+        let Some((channel, agent)) = held else {
+            return Err(Failure::new(code::UNKNOWN, "nothing of this id is waiting"));
+        };
+        let allowed = respond.reply.allows();
+        let direct = caller.path.len() == 1;
+        let answering = if direct { &caller.path[..] } else { &caller.path[..caller.path.len() - 1] };
+        let from = answering.first().map_or(owner, AsRef::as_ref);
+        let proxy = self.0.gate.proxy();
+        let chosen = answering.iter().all(|one| proxy.as_deref() == Some(one.as_ref()));
+        let clicked = direct
+            && if allowed {
+                caller.click.as_ref().is_some_and(|click| click.take(&respond.seal()))
+            } else {
+                self.0.gate.by_user(caller)
+            };
+        let proxied = !matches!(respond.reply, Reply::HandBack | Reply::Silent) && !clicked;
+        if allowed && proxied && !chosen {
+            self.0.gate.note(from, &Noted::ProxyRefused { channel, agent });
+            return Err(Failure::new(code::NOT_USER, "only the user, or the plugin they chose, can allow"));
+        }
+        let decision = match respond.reply {
+            Reply::HandBack => Decision::HandBack,
+            Reply::Silent => Decision::Silent,
+            Reply::Allow => Decision::Allow,
+            Reply::Deny(reason) => Decision::Deny(reason),
+            Reply::Answer(answer) => Decision::Answer(answer.into_bytes()),
+        };
+        let (code, over) = match self.0.desk.decide(&respond.id, &respond.digest, decision) {
+            Ok(()) => {
+                self.state().remove(&respond.id);
+                if proxied {
+                    self.0.gate.note(from, &Noted::Proxied { channel, agent, allowed });
+                }
+                return Ok(());
+            }
+            Err(Refusal::OtherContent) => (code::CHANGED, false),
+            Err(Refusal::Away) => (code::AWAY, false),
+            Err(Refusal::Late) => (code::LATE, true),
+            Err(Refusal::Unsupported) => (code::UNSUPPORTED, false),
+            Err(Refusal::Settled) => (code::SETTLED, true),
+            Err(Refusal::Unknown) => (code::UNKNOWN, true),
+        };
+        if over {
+            self.state().remove(&respond.id);
+        }
+        Err(Failure::new(code, "the answer was not given to the agent"))
+    }
+
+    pub(crate) fn flush(&self, owner: &str) {
+        let reports = self.state().reports_for(owner);
+        for report in reports {
+            if !self.emit(owner, event::TOLD, &report) {
+                self.state().keep_report(report);
+            }
+        }
+    }
+
+    pub(crate) fn home(&self) -> &std::path::Path {
+        &self.0.home
+    }
+
+    fn pump(&self, received: &Receiver<Event>) {
+        for event in received {
+            match event {
+                Event::Card(card) => self.arrived(*card),
+                Event::Note(request) => self.reported(told(*request, now_ms())),
+                Event::Closed(id) => self.closed(&id),
+            }
+        }
+    }
+
+    fn arrived(&self, card: Card) {
+        let unreadable = std::str::from_utf8(&card.request.body).is_err();
+        if unreadable || card.request.channel == "approval" && !card.show {
+            self.answer(&card.request.id, &card.digest, Decision::Silent);
+            return;
+        }
+        let asked = asked(card);
+        if serde_json::to_vec(&asked).map_or(true, |bytes| bytes.len() > LARGEST_ASKED) {
+            self.answer(&asked.id, &asked.digest, Decision::Silent);
+            return;
+        }
+        let _choosing = self.choosing();
+        let named = self.name(&agent_of(&asked.args));
+        if self.state().passes_over(&asked.channel, &asked.args) {
+            self.answer(&asked.id, &asked.digest, Decision::Silent);
+            return;
+        }
+        let owner = self.state().hold(asked.clone(), Instant::now());
+        match owner {
+            Some(owner) => {
+                self.emit(&owner, event::ASKED, &asked);
+            }
+            None if named.is_none() && self.0.opened.elapsed() >= self.0.grace => {
+                self.state().remove(&asked.id);
+                self.answer(&asked.id, &asked.digest, Decision::Silent);
+            }
+            None => self.wake_sweeper(),
+        }
+    }
+
+    fn reported(&self, told: Told) {
+        let _choosing = self.choosing();
+        self.name(&agent_of(&told.args));
+        let owner = self.state().taker(&told.channel, &told.args);
+        match owner {
+            Some(owner) if self.emit(&owner, event::TOLD, &told) => {}
+            _ => self.state().keep_report(told),
+        }
+    }
+
+    fn closed(&self, id: &str) {
+        let owner = self.state().remove(id).and_then(|held| held.owner);
+        if let Some(owner) = owner {
+            self.emit(&owner, event::GONE, &Gone { id: id.to_owned() });
+        }
+    }
+
+    fn wake_sweeper(&self) {
+        if let Some(sweeper) = self.0.sweeper.get() {
+            sweeper.unpark();
+        }
+    }
+
+    fn drop_unclaimed(&self) {
+        let unclaimed = self.state().unclaimed(Instant::now(), self.0.grace);
+        for dropped in unclaimed {
+            self.let_go(&dropped);
+        }
+    }
+
+    fn let_go(&self, dropped: &Dropped) {
+        let decision = if dropped.was_given { Decision::HandBack } else { Decision::Silent };
+        self.answer(&dropped.id, &dropped.digest, decision);
+    }
+
+    fn answer(&self, id: &str, digest: &str, decision: Decision) {
+        let _ = self.0.desk.decide(id, digest, decision);
+    }
+
+    fn emit<T: serde::Serialize>(&self, owner: &str, event: &str, body: &T) -> bool {
+        let body = serde_json::to_value(body).unwrap_or(Value::Null);
+        self.0.events.emit(owner, SERVICE, event, body)
+    }
+
+    fn choosing(&self) -> MutexGuard<'_, ()> {
+        self.0.choosing.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.0.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+fn asked(card: Card) -> Asked {
+    let Request { id, channel, args, body, cwd, env, ancestors: above, .. } = card.request;
+    Asked {
+        id,
+        channel,
+        args,
+        body: String::from_utf8_lossy(&body).into_owned(),
+        cwd,
+        env,
+        ancestors: ancestors(above),
+        arrived_ms: card.arrived_ms,
+        deadline_ms: card.deadline_ms,
+        digest: card.digest,
+    }
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_millis() as u64)
+}
+
+fn told(request: Request, arrived_ms: u64) -> Told {
+    Told {
+        channel: request.channel,
+        args: request.args,
+        body: String::from_utf8_lossy(&request.body).into_owned(),
+        cwd: request.cwd,
+        env: request.env,
+        ancestors: ancestors(request.ancestors),
+        arrived_ms,
+    }
+}
+
+fn ancestors(above: Vec<fuyu_relay::Ancestor>) -> Vec<Ancestor> {
+    above.into_iter().map(|one| Ancestor { pid: one.pid, name: one.name, started: one.started }).collect()
+}

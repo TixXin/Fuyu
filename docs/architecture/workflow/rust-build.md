@@ -2,7 +2,7 @@
 
 [开发与合入流程](../workflow.md) 的细则：构建目录怎么分、重任务排队（`pnpm heavy`）、转到 Windows 远程机器跑、拦编译命令的钩子、会话数。
 
-都在主工作区的 `src/desktop/tauri/target` 下（`scripts/build/build-dirs.mjs`）：
+新版的两个工作区各用各的：`src/fuyu/target/agents`、`src/fuyu/app/target/agents`，`pnpm heavy` 按 `--manifest-path` 选，`pnpm prune:target` 一起清；仓库外小样的清单用它自己旁边的 `target`。下表是旧版的，都在主工作区的 `src/desktop/tauri/target` 下（`scripts/build/build-dirs.mjs`）：
 
 | 目录 | 谁用 |
 |---|---|

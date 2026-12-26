@@ -1,0 +1,358 @@
+//! `db/v1`: a SQLite database per file.
+
+use std::{
+    collections::VecDeque,
+    sync::{Mutex, PoisonError},
+};
+
+use base64::{Engine, engine::general_purpose::STANDARD};
+use fuyu_api::{BoxFuture, Caller, Failure, Out, service};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
+
+/// The service name.
+pub const SERVICE: &str = "db/v1";
+
+/// Rows in one page of a query unless the request says otherwise.
+pub const PAGE_ROWS: u32 = 200;
+/// The most rows in one page.
+pub const MAX_PAGE_ROWS: u32 = 2_000;
+/// The most databases one plugin can hold open.
+pub const MAX_OPEN: usize = 16;
+
+/// A value of one column or parameter.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Value {
+    /// SQL NULL.
+    Null,
+    /// A 64 bit integer.
+    Integer(i64),
+    /// A floating point number.
+    Real(f64),
+    /// Text.
+    Text(String),
+    /// Bytes, sent as `{"base64": "..."}`.
+    Blob(Vec<u8>),
+}
+
+impl Serialize for Value {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Null => serializer.serialize_unit(),
+            Self::Integer(value) => serializer.serialize_i64(*value),
+            Self::Real(value) => serializer.serialize_f64(*value),
+            Self::Text(value) => serializer.serialize_str(value),
+            Self::Blob(value) => {
+                use serde::ser::SerializeMap;
+                let mut map = serializer.serialize_map(Some(1))?;
+                map.serialize_entry("base64", &STANDARD.encode(value))?;
+                map.end()
+            }
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Value {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Visit;
+        impl<'de> de::Visitor<'de> for Visit {
+            type Value = Value;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("null, a number, a string or {\"base64\": ...}")
+            }
+
+            fn visit_unit<E>(self) -> Result<Value, E> {
+                Ok(Value::Null)
+            }
+
+            fn visit_bool<E>(self, value: bool) -> Result<Value, E> {
+                Ok(Value::Integer(value.into()))
+            }
+
+            fn visit_i64<E>(self, value: i64) -> Result<Value, E> {
+                Ok(Value::Integer(value))
+            }
+
+            fn visit_u64<E: de::Error>(self, value: u64) -> Result<Value, E> {
+                i64::try_from(value)
+                    .map(Value::Integer)
+                    .map_err(|_| E::custom("the integer is too large"))
+            }
+
+            fn visit_f64<E>(self, value: f64) -> Result<Value, E> {
+                Ok(Value::Real(value))
+            }
+
+            fn visit_str<E>(self, value: &str) -> Result<Value, E> {
+                Ok(Value::Text(value.to_owned()))
+            }
+
+            fn visit_string<E>(self, value: String) -> Result<Value, E> {
+                Ok(Value::Text(value))
+            }
+
+            fn visit_map<A: de::MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
+                match map.next_entry::<String, String>()? {
+                    Some((key, text)) if key == "base64" => STANDARD
+                        .decode(text)
+                        .map(Value::Blob)
+                        .map_err(de::Error::custom),
+                    _ => Err(de::Error::custom(
+                        "an object value must be {\"base64\": ...}",
+                    )),
+                }
+            }
+        }
+        deserializer.deserialize_any(Visit)
+    }
+}
+
+/// Open a database.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Open {
+    /// Relative to the plugin's data folder, or absolute; `:memory:` for a private one in memory.
+    pub path: String,
+    /// Open an existing file without being able to change it. Use it for another program's database.
+    pub read_only: bool,
+    /// When the file is damaged, move it aside and start an empty one instead of failing.
+    pub reset_if_damaged: bool,
+}
+
+/// An open database.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Opened {
+    /// The handle for every later call.
+    pub db: u64,
+    /// Where the damaged file went, when it was moved aside.
+    pub set_aside: Option<String>,
+}
+
+/// One SQL statement and its parameters.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Statement {
+    /// Exactly one statement, with `?` placeholders.
+    pub sql: String,
+    /// One per placeholder.
+    pub params: Vec<Value>,
+}
+
+/// Run one statement.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Execute {
+    /// The database.
+    pub db: u64,
+    /// The statement.
+    #[serde(flatten)]
+    pub statement: Statement,
+}
+
+/// What a statement changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Changes {
+    /// Rows inserted, updated or deleted.
+    pub changes: u64,
+    /// The rowid of the last inserted row.
+    pub last_insert_rowid: i64,
+}
+
+/// Read rows, a page at a time.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Query {
+    /// The database.
+    pub db: u64,
+    /// The statement.
+    #[serde(flatten)]
+    pub statement: Statement,
+    /// Rows per page; 0 means [`PAGE_ROWS`].
+    #[serde(default)]
+    pub page_rows: u32,
+}
+
+/// Some of the rows of a query. A query always sends at least one page.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Page {
+    /// Column names.
+    pub columns: Vec<String>,
+    /// Rows, each in column order.
+    pub rows: Vec<Vec<Value>>,
+}
+
+/// Run several statements as one: all of them or none.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Transaction {
+    /// The database.
+    pub db: u64,
+    /// In order.
+    pub statements: Vec<Statement>,
+}
+
+/// Close a database.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Close {
+    /// The database.
+    pub db: u64,
+}
+
+/// Which database to hear about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Watch {
+    /// The database.
+    pub db: u64,
+}
+
+/// The rows of one table that changed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TableChange {
+    /// The table.
+    pub table: String,
+    /// Rowids, in the order first seen.
+    pub rows: Vec<i64>,
+    /// There were more than are listed; read the table again.
+    #[serde(default)]
+    pub truncated: bool,
+}
+
+/// Something was committed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Changed {
+    /// Your handle of the database.
+    pub db: u64,
+    /// Per table.
+    pub tables: Vec<TableChange>,
+}
+
+service! {
+    /// A SQLite database per file.
+    pub trait Db as DbV1 = "db/v1" {
+        /// Open a database.
+        async fn open(Open) -> Opened;
+        /// Run one statement.
+        async fn execute(Execute) -> Changes;
+        /// Run several statements as one.
+        async fn transaction(Transaction) -> Vec<Changes>;
+        /// Close a database.
+        async fn close(Close) -> ();
+        /// Read rows.
+        stream fn query(Query) -> Page;
+        /// Rows changed. `WITHOUT ROWID` tables are not reported.
+        event changed(Watch) -> Changed;
+    }
+}
+
+const PAGE_BYTES: usize = 1 << 20;
+
+/// A database for plugin tests: it records what was run and answers queries with the pages queued
+/// by [`FakeDb::answer`].
+#[derive(Default)]
+pub struct FakeDb {
+    ran: Mutex<Vec<Statement>>,
+    pages: Mutex<VecDeque<Page>>,
+}
+
+impl FakeDb {
+    /// Queue the answer of the next query.
+    pub fn answer(&self, page: Page) {
+        self.pages
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push_back(page);
+    }
+
+    /// Every statement run so far.
+    pub fn ran(&self) -> Vec<Statement> {
+        self.ran
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    fn record(&self, statement: Statement) -> Changes {
+        self.ran
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(statement);
+        Changes {
+            changes: 1,
+            last_insert_rowid: 1,
+        }
+    }
+}
+
+impl Db for FakeDb {
+    fn open(&self, _caller: Caller, _request: Open) -> BoxFuture<'_, Result<Opened, Failure>> {
+        Box::pin(async move {
+            Ok(Opened {
+                db: 1,
+                set_aside: None,
+            })
+        })
+    }
+
+    fn execute(
+        &self,
+        _caller: Caller,
+        request: Execute,
+    ) -> BoxFuture<'_, Result<Changes, Failure>> {
+        Box::pin(async move { Ok(self.record(request.statement)) })
+    }
+
+    fn transaction(
+        &self,
+        _caller: Caller,
+        request: Transaction,
+    ) -> BoxFuture<'_, Result<Vec<Changes>, Failure>> {
+        Box::pin(async move {
+            Ok(request
+                .statements
+                .into_iter()
+                .map(|one| self.record(one))
+                .collect())
+        })
+    }
+
+    fn close(&self, _caller: Caller, _request: Close) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(async move { Ok(()) })
+    }
+
+    fn query(
+        &self,
+        _caller: Caller,
+        request: Query,
+        out: Out<Page>,
+    ) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(async move {
+            self.record(request.statement);
+            let page = self
+                .pages
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .pop_front();
+            let Page { columns, rows } = page.unwrap_or(Page {
+                columns: Vec::new(),
+                rows: Vec::new(),
+            });
+            let (mut held, mut bytes) = (Vec::new(), 0);
+            for row in rows {
+                let size = serde_json::to_vec(&row).map_or(0, |row| row.len());
+                if !held.is_empty() && bytes + size > PAGE_BYTES {
+                    bytes = 0;
+                    out.send(&Page {
+                        columns: columns.clone(),
+                        rows: std::mem::take(&mut held),
+                    })?;
+                }
+                bytes += size;
+                held.push(row);
+            }
+            out.send(&Page {
+                columns,
+                rows: held,
+            })
+        })
+    }
+}

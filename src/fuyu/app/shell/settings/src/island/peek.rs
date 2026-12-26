@@ -1,0 +1,212 @@
+use app_kit::{
+    Lang, Opt,
+    form::{Control, Field, Value},
+};
+use app_shell_core::{open::collapse::Trigger, settings::IslandSettings};
+
+use crate::{
+    Facts,
+    row::{Choice, Item, Kind, Own, Part, key, row, say},
+};
+
+const AUTO_EXPAND: &str = "peek_auto_expand_ms";
+
+const AUTO_EXPANDS: &[(f64, Choice)] = &[
+    (0.0, ("0", "关闭", "Off")),
+    (1_000.0, ("1000", "1 秒", "1 s")),
+    (1_500.0, ("1500", "1.5 秒", "1.5 s")),
+    (2_500.0, ("2500", "2.5 秒", "2.5 s")),
+];
+
+fn is_preview(now: &IslandSettings) -> bool {
+    now.trigger == Trigger::Preview
+}
+
+pub const PART: Part = Part {
+    title: ("悬停预览", "Hover preview"),
+    items: &[
+        row(
+            "peek.layout",
+            ("预览布局", "Preview layout"),
+            Kind::Pick(&[
+                ("single", "单卡", "Single card"),
+                ("dual", "双卡并排", "Side by side"),
+            ]),
+        )
+        .help(
+            "单卡更紧凑；双卡并排可在有多个活跃项时一次看两条",
+            "Single card stays compact; side by side shows two cards when multiple items are active",
+        )
+        .when(is_preview)
+        .item(),
+        row(
+            "peek.rotates",
+            ("多卡自动轮播", "Auto-rotate cards"),
+            Kind::Toggle,
+        )
+        .help(
+            "有多个预览项时每隔几秒自动切换；鼠标停在预览卡上时自动暂停",
+            "Cycles through multiple preview cards automatically; pauses while hovered",
+        )
+        .when(is_preview)
+        .item(),
+        row(
+            "peek.follows_item",
+            ("悬停项目显示详情", "Preview hovered bar item"),
+            Kind::Toggle,
+        )
+        .help(
+            "鼠标停在收起的岛上的项目时，优先显示它所属插件的预览卡",
+            "Hovering an item on the closed island shows its plugin card first",
+        )
+        .when(is_preview)
+        .item(),
+        row(
+            "peek.empty",
+            ("没有活跃内容时", "When nothing is active"),
+            Kind::Pick(&[
+                ("summary", "今日概览", "Today overview"),
+                ("clock", "显示时间", "Clock & date"),
+                ("hide", "不弹出预览", "Stay closed"),
+            ]),
+        )
+        .help(
+            "没有卡片可显示时，悬停预览显示什么",
+            "What hover preview shows when no card is active",
+        )
+        .when(is_preview)
+        .item(),
+        Item::Own(Own {
+            fields: auto_expand,
+            store: store_auto_expand,
+        }),
+    ],
+};
+
+fn auto_expand(now: &IslandSettings, _: &Facts, lang: Lang) -> Vec<Field> {
+    if !is_preview(now) {
+        return Vec::new();
+    }
+    let options: Vec<Opt> = AUTO_EXPANDS
+        .iter()
+        .map(|(_, (id, zh, en))| Opt::new(*id, say((zh, en), lang)))
+        .collect();
+    let chosen = AUTO_EXPANDS
+        .iter()
+        .find(|(millis, _)| (*millis - now.peek_auto_expand_ms).abs() < 0.5)
+        .map_or("0", |(_, (id, _, _))| *id);
+    let control = Control::Choice {
+        options,
+        value: chosen.into(),
+        cards: false,
+    };
+    let title = say(
+        ("预览时继续停留自动展开", "Auto-open while hovering preview"),
+        lang,
+    );
+    let help = say(
+        (
+            "默认关闭；开启后，继续停留满设定时间后自动展开面板",
+            "Off by default; when enabled, resting on the island expands the full panel after the chosen time",
+        ),
+        lang,
+    );
+    vec![
+        Field::new(key(AUTO_EXPAND), title, control)
+            .help(help)
+            .default(Value::Text("0".into())),
+    ]
+}
+
+fn store_auto_expand(now: &mut IslandSettings, _: &Facts, path: &str, value: &Value) -> bool {
+    if path != AUTO_EXPAND {
+        return false;
+    }
+    let Value::Text(chosen) = value else {
+        return false;
+    };
+    let Some((millis, _)) = AUTO_EXPANDS
+        .iter()
+        .find(|(_, (id, _, _))| *id == chosen.as_ref())
+    else {
+        return false;
+    };
+    now.peek_auto_expand_ms = *millis;
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use app_shell_core::bar::peek::{PeekLayout, WhenEmpty};
+
+    use super::*;
+
+    #[test]
+    fn preview_rows_appear_only_when_preview_is_chosen_and_keep_every_choice() {
+        let facts = Facts::default();
+        let mut settings = IslandSettings::default();
+        assert!(PART.fields(&settings, &facts, Lang::En).is_empty());
+        assert!(super::super::store(
+            &mut settings,
+            &facts,
+            &key("trigger"),
+            &Value::Text("preview".into()),
+        ));
+        assert_eq!(settings.trigger, Trigger::Preview);
+        let en = PART.fields(&settings, &facts, Lang::En);
+        let zh = PART.fields(&settings, &facts, Lang::Zh);
+        assert_eq!((en.len(), zh.len()), (5, 5));
+        assert!(
+            en.iter()
+                .all(|field| !field.changed() && field.title.is_ascii() && field.help.is_ascii())
+        );
+        assert!(
+            zh.iter()
+                .all(|field| !field.title.is_ascii() && !field.help.is_ascii())
+        );
+
+        assert!(super::super::store(
+            &mut settings,
+            &facts,
+            &key("peek.layout"),
+            &Value::Text("dual".into())
+        ));
+        assert!(super::super::store(
+            &mut settings,
+            &facts,
+            &key("peek.rotates"),
+            &Value::Flag(false)
+        ));
+        assert!(super::super::store(
+            &mut settings,
+            &facts,
+            &key("peek.follows_item"),
+            &Value::Flag(false)
+        ));
+        assert!(super::super::store(
+            &mut settings,
+            &facts,
+            &key("peek.empty"),
+            &Value::Text("clock".into())
+        ));
+        assert!(super::super::store(
+            &mut settings,
+            &facts,
+            &key("peek_auto_expand_ms"),
+            &Value::Text("1500".into())
+        ));
+        assert!(!super::super::store(
+            &mut settings,
+            &facts,
+            &key("peek_auto_expand_ms"),
+            &Value::Text("999".into())
+        ));
+
+        assert_eq!(settings.peek.layout, PeekLayout::Dual);
+        assert!(!settings.peek.rotates && !settings.peek.follows_item);
+        assert_eq!(settings.peek.empty, WhenEmpty::Clock);
+        assert_eq!(settings.peek_auto_expand_ms, 1_500.0);
+        let after = PART.fields(&settings, &facts, Lang::En);
+        assert!(after.iter().all(Field::changed));
+    }
+}

@@ -1,0 +1,28 @@
+[page]
+input = "时长"
+hint = "输入时长，例如 10、1:30、1h30m"
+stopwatch = "开秒表"
+recent = "最近"
+empty = "输入时长开始倒计时，或开一个秒表"
+list = "正在计时"
+
+[row]
+countdown = "倒计时 · {length}"
+stopwatch = "秒表"
+over = "时间到"
+pause = "暂停"
+resume = "继续"
+remove = "删除"
+more = "再加 5 分钟"
+done = "知道了"
+
+[preset]
+minutes = "{n} 分钟"
+
+[problem]
+unreadable = "看不懂这个时长，试试 10、1:30、1h30m（1 秒到 24 小时）"
+full = "最多同时 12 个计时"
+unset = "没能登记到点提醒：{why}"
+
+[notice]
+title = "{length} 的计时到了"

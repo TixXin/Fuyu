@@ -1,0 +1,21 @@
+use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::{Plugin, Surface};
+use {{crate}}::Counter;
+
+const CARGO: &str = include_str!("../Cargo.toml");
+
+#[test]
+fn counts_keeps_the_number_and_starts_over() {
+    assert_texts(Counter::TEXT);
+    let page = Surface::page("main");
+    let mut fake = Fake::<Counter>::new().manifest(CARGO).start();
+    fake.click(&page, "加一");
+    fake.click(&page, "加一");
+    assert!(fake.texts(&page).contains(&"2".to_owned()));
+    let saved = fake.stop();
+
+    let mut again = Fake::<Counter>::new().manifest(CARGO).state(saved).start();
+    assert_eq!(again.plugin().count, 2);
+    again.click(&page, "清零");
+    assert_eq!(again.plugin().count, 0);
+}

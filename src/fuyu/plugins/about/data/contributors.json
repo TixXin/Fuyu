@@ -1,0 +1,764 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-23",
+  "stats": {
+    "stars": 613,
+    "forks": 13,
+    "officialPlugins": 28,
+    "totalCommits": 10278,
+    "totalIssues": 120
+  },
+  "codeContributors": [
+    {
+      "id": "flyl1u",
+      "login": "flyl1u",
+      "tier": "origin",
+      "commits": 142,
+      "issues": 0,
+      "firstDate": "2026-07-04",
+      "avatar": "gh-flyl1u.png",
+      "types": [
+        "code",
+        "design"
+      ],
+      "role": {
+        "zh-CN": "起源",
+        "en": "Origin"
+      },
+      "summary": {
+        "zh-CN": "上游项目 fly-island 的作者，写下第一行代码，为浮屿种下最初的灵感与骨架。",
+        "en": "Creator of upstream fly-island who wrote the first line of code and inspired Fuyu."
+      }
+    },
+    {
+      "id": "TixXin",
+      "login": "TixXin",
+      "tier": "maintainer",
+      "commits": 9868,
+      "issues": 0,
+      "firstDate": "2026-11-03",
+      "avatar": "gh-TixXin.png",
+      "types": [
+        "code",
+        "design",
+        "docs",
+        "plugin",
+        "test",
+        "i18n"
+      ],
+      "role": {
+        "zh-CN": "主创 / 维护者",
+        "en": "Creator & Maintainer"
+      },
+      "summary": {
+        "zh-CN": "浮屿主创与日常维护者，推进悬浮岛交互、插件平台第 3 版「万物皆插件」与多平台打磨。",
+        "en": "Creator and maintainer driving the island UX, Plugin Platform v3, and cross-platform craft."
+      }
+    },
+    {
+      "id": "ShengLin1001",
+      "login": "ShengLin1001",
+      "tier": "core",
+      "commits": 237,
+      "issues": 79,
+      "firstDate": "2026-11-06",
+      "avatar": "gh-ShengLin1001.png",
+      "types": [
+        "code",
+        "design",
+        "plugin",
+        "test",
+        "feedback"
+      ],
+      "role": {
+        "zh-CN": "核心协作者",
+        "en": "Core Collaborator"
+      },
+      "summary": {
+        "zh-CN": "参与待办、岛内视图切换胶囊等核心体验，并长期提交议题与细节反馈。",
+        "en": "Built Todo and in-island view switcher pills, plus extensive design and QA feedback."
+      }
+    },
+    {
+      "id": "yiumanlenong",
+      "login": "yiumanlenong",
+      "tier": "code",
+      "commits": 17,
+      "issues": 0,
+      "firstDate": "2026-10-28",
+      "avatar": "gh-yiumanlenong.png",
+      "types": [
+        "code",
+        "test"
+      ],
+      "summary": {
+        "zh-CN": "剪贴板快捷键支持与任务栏遮挡修复。",
+        "en": "Clipboard shortcuts and taskbar overlap fixes."
+      }
+    },
+    {
+      "id": "abramovathekla621",
+      "login": "abramovathekla621",
+      "tier": "code",
+      "commits": 5,
+      "issues": 0,
+      "firstDate": "2026-12-14",
+      "avatar": "gh-abramovathekla621.png",
+      "types": [
+        "code",
+        "plugin"
+      ],
+      "summary": {
+        "zh-CN": "插件权限模型与运行安全加固。",
+        "en": "Plugin permission boundaries and security hardening."
+      }
+    },
+    {
+      "id": "feiyu-labs",
+      "login": "feiyu-labs",
+      "tier": "code",
+      "commits": 5,
+      "issues": 0,
+      "firstDate": "",
+      "avatar": "gh-feiyu-labs.png",
+      "types": [
+        "code"
+      ],
+      "summary": {
+        "zh-CN": "AI 代理状态监控链路性能优化。",
+        "en": "Agent status tracking performance improvements."
+      }
+    },
+    {
+      "id": "Toastaspiring",
+      "login": "Toastaspiring",
+      "tier": "code",
+      "commits": 3,
+      "issues": 0,
+      "firstDate": "2026-10-28",
+      "avatar": "gh-Toastaspiring.png",
+      "types": [
+        "code"
+      ],
+      "summary": {
+        "zh-CN": "音乐播放器卡片交互与播放体验改进。",
+        "en": "Music player card interaction and playback fixes."
+      }
+    },
+    {
+      "id": "Chenxuan-Xie",
+      "login": "Chenxuan-Xie",
+      "tier": "code",
+      "commits": 1,
+      "issues": 0,
+      "firstDate": "2026-12-09",
+      "avatar": "gh-Chenxuan-Xie.png",
+      "types": [
+        "code"
+      ],
+      "summary": {
+        "zh-CN": "列表菜单交互与边界状态修复。",
+        "en": "List menu interaction and edge-case fixes."
+      }
+    }
+  ],
+  "reporters": [
+    {
+      "id": "QinqianFR",
+      "login": "QinqianFR",
+      "issues": 11,
+      "firstDate": "2026-12-09",
+      "avatar": "gh-QinqianFR.png",
+      "types": [
+        "feedback"
+      ]
+    },
+    {
+      "id": "leonsong09",
+      "login": "leonsong09",
+      "issues": 4,
+      "firstDate": "2026-12-06",
+      "avatar": "gh-leonsong09.png",
+      "types": [
+        "feedback"
+      ]
+    },
+    {
+      "id": "lisiwen",
+      "login": "lisiwen",
+      "issues": 3,
+      "firstDate": "2026-12-04",
+      "avatar": "gh-lisiwen.png",
+      "types": [
+        "feedback"
+      ]
+    },
+    {
+      "id": "pengtao0809-ui",
+      "login": "pengtao0809-ui",
+      "issues": 3,
+      "firstDate": "2026-12-08",
+      "avatar": "gh-pengtao0809-ui.png",
+      "types": [
+        "feedback"
+      ]
+    },
+    {
+      "id": "Boomkalaki",
+      "login": "Boomkalaki",
+      "issues": 2,
+      "firstDate": "2026-12-10",
+      "avatar": "gh-Boomkalaki.png",
+      "types": [
+        "feedback"
+      ]
+    },
+    {
+      "id": "chenzean",
+      "login": "chenzean",
+      "issues": 2,
+      "firstDate": "2026-11-11",
+      "avatar": "gh-chenzean.png",
+      "types": [
+        "feedback"
+      ]
+    },
+    {
+      "id": "011584651",
+      "login": "011584651",
+      "issues": 1,
+      "firstDate": "2026-11-15",
+      "avatar": "gh-011584651.png",
+      "types": [
+        "feedback"
+      ]
+    },
+    {
+      "id": "100730088",
+      "login": "100730088",
+      "issues": 1,
+      "firstDate": "2026-12-03",
+      "avatar": "gh-100730088.png",
+      "types": [
+        "feedback"
+      ]
+    },
+    {
+      "id": "cslaaaa",
+      "login": "cslaaaa",
+      "issues": 1,
+      "firstDate": "2026-11-20",
+      "avatar": "gh-cslaaaa.png",
+      "types": [
+        "feedback"
+      ]
+    },
+    {
+      "id": "czxdsg",
+      "login": "czxdsg",
+      "issues": 1,
+      "firstDate": "2026-11-10",
+      "avatar": "gh-czxdsg.png",
+      "types": [
+        "feedback"
+      ]
+    },
+    {
+      "id": "gaowqspace",
+      "login": "gaowqspace",
+      "issues": 1,
+      "firstDate": "2026-11-16",
+      "avatar": "gh-gaowqspace.png",
+      "types": [
+        "feedback"
+      ]
+    },
+    {
+      "id": "hudie486",
+      "login": "hudie486",
+      "issues": 1,
+      "firstDate": "2026-11-20",
+      "avatar": "gh-hudie486.png",
+      "types": [
+        "feedback"
+      ]
+    },
+    {
+      "id": "Jazzzy126",
+      "login": "Jazzzy126",
+      "issues": 1,
+      "firstDate": "2026-11-16",
+      "avatar": "gh-Jazzzy126.png",
+      "types": [
+        "feedback"
+      ]
+    },
+    {
+      "id": "jyzhiyu",
+      "login": "jyzhiyu",
+      "issues": 1,
+      "firstDate": "2026-11-15",
+      "avatar": "gh-jyzhiyu.png",
+      "types": [
+        "feedback"
+      ]
+    },
+    {
+      "id": "leliu",
+      "login": "leliu",
+      "issues": 1,
+      "firstDate": "2026-12-09",
+      "avatar": "gh-leliu.png",
+      "types": [
+        "feedback"
+      ]
+    },
+    {
+      "id": "lingruoying1012-code",
+      "login": "lingruoying1012-code",
+      "issues": 1,
+      "firstDate": "2026-12-11",
+      "avatar": "gh-lingruoying1012-code.png",
+      "types": [
+        "feedback"
+      ]
+    },
+    {
+      "id": "Litge001",
+      "login": "Litge001",
+      "issues": 1,
+      "firstDate": "2026-11-19",
+      "avatar": "gh-Litge001.png",
+      "types": [
+        "feedback"
+      ]
+    },
+    {
+      "id": "Loong-ljl95",
+      "login": "Loong-ljl95",
+      "issues": 1,
+      "firstDate": "2026-11-25",
+      "avatar": "gh-Loong-ljl95.png",
+      "types": [
+        "feedback"
+      ]
+    },
+    {
+      "id": "PDDP258",
+      "login": "PDDP258",
+      "issues": 1,
+      "firstDate": "2026-11-19",
+      "avatar": "gh-PDDP258.png",
+      "types": [
+        "feedback"
+      ]
+    },
+    {
+      "id": "root-firefly",
+      "login": "root-firefly",
+      "issues": 1,
+      "firstDate": "2026-11-17",
+      "avatar": "gh-root-firefly.png",
+      "types": [
+        "feedback"
+      ]
+    },
+    {
+      "id": "zg327aa",
+      "login": "zg327aa",
+      "issues": 1,
+      "firstDate": "2026-12-03",
+      "avatar": "gh-zg327aa.png",
+      "types": [
+        "feedback"
+      ]
+    },
+    {
+      "id": "zhu2452761862",
+      "login": "zhu2452761862",
+      "issues": 1,
+      "firstDate": "2026-11-17",
+      "avatar": "gh-zhu2452761862.png",
+      "types": [
+        "feedback"
+      ]
+    }
+  ],
+  "groupMembers": [
+    {
+      "id": "g-5fbf1ab18618",
+      "name": "李斯文",
+      "feedback": 50,
+      "firstDate": "2026-12-06",
+      "avatar": "wx-g-5fbf1ab18618.jpg"
+    },
+    {
+      "id": "g-6c55e137cf77",
+      "name": "Lucifer",
+      "feedback": 30,
+      "firstDate": "2026-11-25",
+      "avatar": "wx-g-6c55e137cf77.jpg"
+    },
+    {
+      "id": "g-6b53176fe998",
+      "name": "zhanchen",
+      "feedback": 13,
+      "firstDate": "2026-12-01",
+      "avatar": "wx-g-6b53176fe998.jpg"
+    },
+    {
+      "id": "g-2f87ab985f7e",
+      "name": "俊",
+      "feedback": 12,
+      "firstDate": "2026-11-26",
+      "avatar": "wx-g-2f87ab985f7e.jpg"
+    },
+    {
+      "id": "g-8da59556fa3f",
+      "name": "冠絕一世",
+      "feedback": 8,
+      "firstDate": "2026-11-25",
+      "avatar": "wx-g-8da59556fa3f.jpg"
+    },
+    {
+      "id": "g-b909d3818c04",
+      "name": "一路向北",
+      "feedback": 8,
+      "firstDate": "2026-12-23",
+      "avatar": "wx-g-b909d3818c04.jpg"
+    },
+    {
+      "id": "g-a9066f896208",
+      "name": "Wyy",
+      "feedback": 6,
+      "firstDate": "2026-11-25",
+      "avatar": "wx-g-a9066f896208.jpg"
+    },
+    {
+      "id": "g-a4ff1d2a005d",
+      "name": "漫天星河",
+      "feedback": 5,
+      "firstDate": "2026-11-26",
+      "avatar": "wx-g-a4ff1d2a005d.jpg"
+    },
+    {
+      "id": "g-ff56cf104238",
+      "name": "元気小埋",
+      "feedback": 5,
+      "firstDate": "2026-11-26",
+      "avatar": "wx-g-ff56cf104238.jpg"
+    },
+    {
+      "id": "g-938e481f501f",
+      "name": "Cloud",
+      "feedback": 5,
+      "firstDate": "2026-12-07",
+      "avatar": "wx-g-938e481f501f.jpg"
+    },
+    {
+      "id": "g-84cc30dfef90",
+      "name": "FFFCX",
+      "feedback": 4,
+      "firstDate": "2026-12-14",
+      "avatar": "wx-g-84cc30dfef90.jpg"
+    },
+    {
+      "id": "g-9ae0280a57c4",
+      "name": "Yunjl",
+      "feedback": 4,
+      "firstDate": "2026-12-02",
+      "avatar": "wx-g-9ae0280a57c4.jpg"
+    },
+    {
+      "id": "g-a3643a3dd996",
+      "name": "金山彭于晏",
+      "feedback": 3,
+      "firstDate": "2026-12-08",
+      "avatar": "wx-g-a3643a3dd996.jpg"
+    },
+    {
+      "id": "g-e628246f54df",
+      "name": "阳城",
+      "feedback": 3,
+      "firstDate": "2026-12-11",
+      "avatar": "wx-g-e628246f54df.jpg"
+    },
+    {
+      "id": "g-5eff374855b4",
+      "name": "一两风",
+      "feedback": 3,
+      "firstDate": "2026-11-26",
+      "avatar": "wx-g-5eff374855b4.jpg"
+    },
+    {
+      "id": "g-000e7ef5345f",
+      "name": "M.(½)",
+      "feedback": 3,
+      "firstDate": "2026-12-08",
+      "avatar": "wx-g-000e7ef5345f.jpg"
+    },
+    {
+      "id": "g-38a88bb026c6",
+      "name": "仿生兽医会治好电子羊吗",
+      "feedback": 2,
+      "firstDate": "2026-12-18",
+      "avatar": "wx-g-38a88bb026c6.jpg"
+    },
+    {
+      "id": "g-f01e32166883",
+      "name": "傻逼",
+      "feedback": 2,
+      "firstDate": "2026-12-11",
+      "avatar": "wx-g-f01e32166883.jpg"
+    },
+    {
+      "id": "g-bc777026db72",
+      "name": "十一",
+      "feedback": 2,
+      "firstDate": "2026-11-25",
+      "avatar": "wx-g-bc777026db72.jpg"
+    },
+    {
+      "id": "g-984b696c0074",
+      "name": "跃马争春",
+      "feedback": 2,
+      "firstDate": "2026-12-12",
+      "avatar": "wx-g-984b696c0074.jpg"
+    },
+    {
+      "id": "g-8543323552de",
+      "name": "张益",
+      "feedback": 2,
+      "firstDate": "2026-12-12",
+      "avatar": "wx-g-8543323552de.jpg"
+    },
+    {
+      "id": "g-a9ba7b9ba373",
+      "name": "郑志煜",
+      "feedback": 2,
+      "firstDate": "2026-11-28",
+      "avatar": "wx-g-a9ba7b9ba373.jpg"
+    },
+    {
+      "id": "g-974c728f92e3",
+      "name": "Loong_ljl",
+      "feedback": 2,
+      "firstDate": "2026-11-27",
+      "avatar": "wx-g-974c728f92e3.jpg"
+    },
+    {
+      "id": "g-9dff40528b51",
+      "name": "渡津",
+      "feedback": 1,
+      "firstDate": "2026-12-01",
+      "avatar": "wx-g-9dff40528b51.jpg"
+    },
+    {
+      "id": "g-a8b6f572141f",
+      "name": "海波",
+      "feedback": 1,
+      "firstDate": "2026-12-23",
+      "avatar": "wx-g-a8b6f572141f.jpg"
+    },
+    {
+      "id": "g-e452d7fd2a94",
+      "name": "洪.JuF",
+      "feedback": 1,
+      "firstDate": "2026-12-18",
+      "avatar": "wx-g-e452d7fd2a94.jpg"
+    },
+    {
+      "id": "g-075a6a0384c2",
+      "name": "老小子",
+      "feedback": 1,
+      "firstDate": "2026-11-25",
+      "avatar": "wx-g-075a6a0384c2.jpg"
+    },
+    {
+      "id": "g-50655c0d489a",
+      "name": "昵称不再换啦",
+      "feedback": 1,
+      "firstDate": "2026-11-25",
+      "avatar": "wx-g-50655c0d489a.jpg"
+    },
+    {
+      "id": "g-ef95b46fb2d7",
+      "name": "浅",
+      "feedback": 1,
+      "firstDate": "2026-12-18",
+      "avatar": "wx-g-ef95b46fb2d7.jpg"
+    },
+    {
+      "id": "g-c827c6593f44",
+      "name": "逸",
+      "feedback": 1,
+      "firstDate": "2026-12-21",
+      "avatar": "wx-g-c827c6593f44.jpg"
+    },
+    {
+      "id": "g-c75641652c8d",
+      "name": "CCC",
+      "feedback": 1,
+      "firstDate": "2026-12-08",
+      "avatar": "wx-g-c75641652c8d.jpg"
+    },
+    {
+      "id": "g-4540834bad49",
+      "name": "CHAUNCY",
+      "feedback": 1,
+      "firstDate": "2026-12-15",
+      "avatar": "wx-g-4540834bad49.jpg"
+    },
+    {
+      "id": "g-d47777ab90f0",
+      "name": "H",
+      "feedback": 1,
+      "firstDate": "2026-12-04",
+      "avatar": "wx-g-d47777ab90f0.jpg"
+    },
+    {
+      "id": "g-5aeb06ba3d98",
+      "name": "none",
+      "feedback": 1,
+      "firstDate": "2026-11-25",
+      "avatar": "wx-g-5aeb06ba3d98.jpg"
+    },
+    {
+      "id": "g-035bb6256572",
+      "name": "xzheng",
+      "feedback": 1,
+      "firstDate": "2026-12-05",
+      "avatar": "wx-g-035bb6256572.jpg"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "origin",
+      "date": "2026-07-04",
+      "tone": "origin",
+      "title": {
+        "zh-CN": "第一行代码（fly-island）",
+        "en": "First Line of Code (fly-island)"
+      },
+      "desc": {
+        "zh-CN": "一切从上游项目 fly-island 开始，桌面顶部浮起第一块小小的灵动区域。",
+        "en": "Everything began with upstream fly-island — the first floating pill at the top of the screen."
+      },
+      "peopleIds": [
+        "flyl1u"
+      ]
+    },
+    {
+      "id": "first-prs",
+      "date": "2026-10-28",
+      "tone": "normal",
+      "title": {
+        "zh-CN": "第一批外部贡献者合入",
+        "en": "First External Contributors Merged"
+      },
+      "desc": {
+        "zh-CN": "不再是一个人的自留地：待办、剪贴板快捷键、代理性能优化陆续落地。",
+        "en": "No longer a solo journey: Todo, clipboard shortcuts, and agent status optimizations landed."
+      },
+      "peopleIds": [
+        "ShengLin1001",
+        "yiumanlenong",
+        "feiyu-labs"
+      ]
+    },
+    {
+      "id": "open-source",
+      "date": "2026-11-03",
+      "tone": "accent",
+      "title": {
+        "zh-CN": "仓库正式开源登陆 GitHub",
+        "en": "Open-Sourced on GitHub"
+      },
+      "desc": {
+        "zh-CN": "向所有人敞开代码与议题，开启高频迭代与社区共创。",
+        "en": "Opened the repository and issues to the community, kicking off rapid collaboration."
+      },
+      "peopleIds": [
+        "TixXin"
+      ]
+    },
+    {
+      "id": "rename-fuyu",
+      "date": "2026-11-10",
+      "tone": "normal",
+      "title": {
+        "zh-CN": "正式改名「浮屿 Fuyu」",
+        "en": "Renamed to Fuyu"
+      },
+      "desc": {
+        "zh-CN": "小水母成为新徽章，插件安全、音乐播放器与菜单细节不断完善。",
+        "en": "The glowing jellyfish debuted alongside plugin security, music player, and menu refinements."
+      },
+      "peopleIds": [
+        "abramovathekla621",
+        "Toastaspiring",
+        "Chenxuan-Xie"
+      ]
+    },
+    {
+      "id": "plugin-v3",
+      "date": "2026-12",
+      "tone": "normal",
+      "title": {
+        "zh-CN": "插件平台第 3 版「万物皆插件」",
+        "en": "Plugin Platform v3: Everything is a Plugin"
+      },
+      "desc": {
+        "zh-CN": "社区测试与反馈者提交了大量真实场景线索，帮新平台站稳脚跟。",
+        "en": "Community testers and reporters surfaced real-world edge cases that hardened v3."
+      },
+      "showReporters": true
+    },
+    {
+      "id": "growing",
+      "date": "2026-12",
+      "tone": "accent",
+      "title": {
+        "zh-CN": "浮屿持续生长",
+        "en": "Fuyu Keeps Growing"
+      },
+      "desc": {
+        "zh-CN": "微信群里的每一条声音，加上两位勤快的机器人伙伴，一起托住日常迭代。",
+        "en": "Every voice in the WeChat community — plus two tireless bot companions — keeps the island thriving."
+      },
+      "showCommunityAndBots": true
+    }
+  ],
+  "bots": [
+    {
+      "id": "fuxi-autopilot",
+      "name": "Fuxi Autopilot",
+      "role": {
+        "zh-CN": "浮汐自动驾驶",
+        "en": "Fuxi Autopilot"
+      },
+      "desc": {
+        "zh-CN": "收集群里反馈并自动推进修复与整理。",
+        "en": "Collects community feedback and helps turn reports into fixes."
+      },
+      "url": "https://github.com/TixXin/fuyu"
+    },
+    {
+      "id": "dependabot",
+      "name": "dependabot",
+      "role": {
+        "zh-CN": "依赖看门人",
+        "en": "Dependency Keeper"
+      },
+      "desc": {
+        "zh-CN": "按时提醒更新依赖与安全补丁。",
+        "en": "Keeps dependencies tidy and security patches up to date."
+      },
+      "url": "https://github.com/dependabot"
+    }
+  ],
+  "community": {
+    "zh-CN": "谢谢微信群里每一位截图、报 bug、提脑洞的你——浮屿很多打磨细节，都始于群里一句「这里好像有点怪」。",
+    "en": "Thank you to everyone in our WeChat community who shared screenshots, bug reports, and ideas — so many refinements began with a casual note."
+  }
+}

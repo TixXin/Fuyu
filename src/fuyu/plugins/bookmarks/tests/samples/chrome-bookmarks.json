@@ -1,0 +1,64 @@
+{
+  "checksum": "fake-checksum-0000",
+  "roots": {
+    "bookmark_bar": {
+      "children": [
+        {
+          "date_added": "13370000000000000",
+          "guid": "a",
+          "id": "1",
+          "name": "Fuyu docs",
+          "type": "url",
+          "url": "https://fuyu.tix.xin/docs"
+        },
+        {
+          "children": [
+            {
+              "date_added": "13380000000000000",
+              "guid": "b",
+              "id": "2",
+              "name": "Issue tracker",
+              "type": "url",
+              "url": "https://github.com/TixXin/fuyu/issues"
+            }
+          ],
+          "id": "3",
+          "name": "Work",
+          "type": "folder"
+        },
+        {
+          "guid": "c",
+          "name": "Local script",
+          "type": "url",
+          "url": "javascript:alert(1)"
+        },
+        {
+          "guid": "c2",
+          "name": "Chrome settings",
+          "type": "url",
+          "url": "chrome://settings"
+        }
+      ],
+      "name": "Bookmarks bar",
+      "type": "folder"
+    },
+    "other": {
+      "children": [
+        {
+          "guid": "d",
+          "name": "",
+          "type": "url",
+          "url": "https://www.example.com/x"
+        }
+      ],
+      "name": "Other",
+      "type": "folder"
+    },
+    "synced": {
+      "children": [],
+      "name": "Mobile bookmarks",
+      "type": "folder"
+    }
+  },
+  "version": 1
+}

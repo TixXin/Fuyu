@@ -1,0 +1,113 @@
+[page]
+search = "搜索剪贴记录"
+searchHint = "搜索内容、备注或 #标签；/ 筛选"
+filters = "筛选"
+list = "剪贴记录"
+off = "记录已关闭，不会记下新的内容。"
+paused = "已暂停记录"
+removed = "已删除 {n} 条"
+
+[filter]
+all = "全部"
+favorites = "收藏"
+images = "图片"
+files = "文件"
+links = "链接"
+colors = "颜色"
+
+[group]
+pinned = "收藏"
+today = "今天"
+yesterday = "昨天"
+earlier = "更早"
+
+[row]
+image = "图片 {w}×{h}"
+secret = "疑似密钥"
+missing = "源文件已不在"
+lost = "图片丢了"
+
+[action]
+favorite = "收藏"
+unfavorite = "取消收藏"
+details = "详情"
+delete = "删除"
+back = "返回"
+copy = "复制"
+copyPlain = "复制纯文本"
+copyPath = "复制路径"
+copyWords = "复制图里的字"
+edit = "编辑文字"
+annotate = "备注和标签"
+save = "保存"
+cancel = "取消"
+paste = "粘贴"
+pasteEnter = "粘贴并回车"
+pastePlain = "粘贴为纯文本"
+clear = "清空"
+confirmClear = "确认清空"
+pause = "暂停记录"
+resume = "继续记录"
+undo = "撤销"
+
+[detail]
+secret = "疑似密钥，已打码；复制出去的是原文"
+more = "内容太长，这里只显示开头"
+truncated = "超过单条文字上限，记录时已截断"
+note = "备注和标签"
+notePlaceholder = "备注这是什么，#词 是标签"
+files = "文件"
+words = "图里的字"
+secretPicture = "图里有疑似密钥，已打码；复制出去的是原图"
+edit = "记录的文字"
+
+[empty]
+loading = "正在读取记录…"
+all = "还没有剪贴记录"
+hint = "复制文本或图片后会出现在这里"
+search = "没有匹配的剪贴记录"
+favorites = "还没有收藏剪贴记录"
+
+[notice]
+copied = "已复制"
+missing = "源文件已不在"
+notCopied = "没能复制到剪贴板"
+notRead = "有一次复制没读到，没有记下"
+tooLarge = "刚复制的图太大，没有记下"
+notOpened = "历史文件暂时打不开，新复制的内容先记在内存里"
+notWritten = "历史还没存上，过一会儿会自动再试"
+saveAgain = "再试一次"
+tooLong = "这条太长，不能在这里改"
+blank = "没有可保存的内容"
+oldUnread = "旧版的剪贴板历史没读进来，旧文件没有动"
+setAside = "历史数据损坏，原文件留在 {file}，已重新开始记录"
+
+[source]
+otherDevice = "其他设备"
+
+[search]
+title = "剪贴板历史"
+gone = "这条已经不在了"
+
+[card]
+name = "刚复制的内容"
+copied = "已复制 · {summary}"
+copiedImage = "已复制图片"
+copiedFiles = "已复制 {name}"
+copiedMoreFiles = "已复制 {name} 等 {n} 个文件"
+copiedMasked = "已复制（已打码）"
+copiedOne = "复制了一条"
+pastedOne = "粘贴了一条"
+pasted = "已粘贴 · {summary}"
+pastedImage = "已粘贴图片"
+pastedFiles = "已粘贴 {name}"
+pastedMoreFiles = "已粘贴 {name} 等 {n} 个文件"
+pastedMasked = "已粘贴（已打码）"
+elevated = "已复制，没能粘贴：那个窗口以管理员身份运行，请自己按 Ctrl+V"
+unpermitted = "已复制，没能粘贴：要在辅助功能里允许浮屿"
+noTarget = "已复制，没能粘贴：窗口换了或关了"
+unfinished = "没有贴完：窗口换了或关了，内容还在剪贴板里"
+failed = "已复制，没能粘贴"
+
+[widget]
+more = "还有 {n} 条"

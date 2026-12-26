@@ -3,3 +3,7 @@ if grep -qiE '^(Co-Authored-By: Claude|🤖 Generated with \[Claude Code\])' "$1
   echo "commit-msg: remove the Claude attribution line; this repo's commits carry none (AGENTS.md)." >&2
   exit 1
 fi
+checklist="$(dirname "$0")/../mq/checklistNote.mjs"
+if [ -f "$checklist" ]; then
+  node "$checklist" "$1" || exit 1
+fi

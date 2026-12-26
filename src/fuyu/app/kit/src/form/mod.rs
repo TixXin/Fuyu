@@ -1,0 +1,454 @@
+mod catch;
+mod items;
+mod order;
+mod picks;
+mod point;
+mod spec;
+
+use std::{collections::HashMap, rc::Rc};
+
+use gpui::{AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder};
+
+pub use spec::{Control, Field, FormSpec, Section, Value};
+
+use crate::{badge::Badge, button::Button, choice::Choice, control::{FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, popup::watch_bounds, select::Select, slider::Slider, textarea::{Textarea, TextareaSent, TextareaSpec}, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::Word};
+
+use catch::Listening;
+use items::Items;
+use order::Switches;
+use point::Pointed;
+use spec::found;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum FormEvent {
+    Change { key: SharedString, value: Value },
+    Press(SharedString),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FormMoved {
+    pub key: SharedString,
+    pub value: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FormListening {
+    pub key: SharedString,
+    pub on: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FormTyped {
+    pub key: SharedString,
+    pub value: Option<Value>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FormBrowse {
+    pub key: SharedString,
+    pub folder: bool,
+}
+
+pub struct Form {
+    spec: FormSpec,
+    query: SharedString,
+    search: Option<(Entity<Input>, Subscription)>,
+    inputs: HashMap<SharedString, (Entity<Input>, [Subscription; 2])>,
+    longs: HashMap<SharedString, (Entity<Textarea>, [Subscription; 2])>,
+    listening: Option<Listening>,
+    pointed: Option<Pointed>,
+    unsent: HashMap<SharedString, Value>,
+}
+
+impl EventEmitter<FormEvent> for Form {}
+
+impl EventEmitter<FormMoved> for Form {}
+
+impl EventEmitter<FormListening> for Form {}
+
+impl EventEmitter<FormTyped> for Form {}
+
+impl EventEmitter<FormBrowse> for Form {}
+
+impl Form {
+    pub fn new(spec: FormSpec, _: &mut Context<Self>) -> Self {
+        Self { spec, query: SharedString::default(), search: None, inputs: HashMap::new(), longs: HashMap::new(), listening: None, pointed: None, unsent: HashMap::new() }
+    }
+
+    pub fn respec(&mut self, spec: FormSpec, window: &mut Window, cx: &mut Context<Self>) {
+        let heard = self.listening.as_ref().map(|listening| (listening.key.clone(), self.value(&listening.key)));
+        self.spec = spec;
+        if let Some((key, before)) = heard && (self.value(&key) != before || self.field(&key).is_none_or(|field| !field.blocked.is_empty())) {
+            self.unlisten(window, cx);
+        }
+        let fields: HashMap<_, _> = self.spec.sections.iter().flat_map(|section| &section.fields).map(|field| (field.key.clone(), typed(&field.control))).collect();
+        self.inputs.retain(|key, _| fields.contains_key(key));
+        for (key, (input, _)) in &self.inputs {
+            let Some(Some(text)) = fields.get(key) else {
+                continue;
+            };
+            let busy = gpui::Focusable::focus_handle(input.read(cx), cx).is_focused(window);
+            if busy {
+                input.update(cx, |input, cx| input.offer(text.clone(), cx));
+            } else if input.read(cx).text(cx) != *text {
+                input.update(cx, |input, cx| input.set_text(text.clone(), window, cx));
+            }
+        }
+        self.longs.retain(|key, _| fields.contains_key(key));
+        let gone: Vec<_> = self.unsent.keys().filter(|key| !fields.contains_key(*key)).cloned().collect();
+        for key in gone {
+            self.note(&key, None, cx);
+        }
+        for (key, (long, _)) in &self.longs {
+            let Some(Some(text)) = fields.get(key) else {
+                continue;
+            };
+            let busy = gpui::Focusable::focus_handle(long.read(cx), cx).is_focused(window);
+            if busy {
+                long.update(cx, |long, cx| long.offer(text.clone(), cx));
+            } else if long.read(cx).text(cx) != *text {
+                long.update(cx, |long, cx| long.set_text(text.clone(), window, cx));
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn value(&self, key: &str) -> Option<Value> {
+        self.field(key)?.control.value()
+    }
+
+    fn field(&self, key: &str) -> Option<&Field> {
+        self.spec.sections.iter().flat_map(|section| &section.fields).find(|field| field.key == key)
+    }
+
+    fn change(&mut self, key: &SharedString, value: Value, cx: &mut Context<Self>) {
+        let field = self.spec.sections.iter_mut().flat_map(|section| &mut section.fields).find(|field| field.key == *key);
+        let Some(field) = field.filter(|field| field.blocked.is_empty() && (field.control.follows() || field.control.value().as_ref() != Some(&value))) else {
+            return;
+        };
+        field.control.set(&value);
+        cx.emit(FormEvent::Change { key: key.clone(), value });
+        cx.notify();
+    }
+
+    fn note(&mut self, key: &SharedString, text: Option<SharedString>, cx: &mut Context<Self>) {
+        let value = text.and_then(|text| match self.field(key)?.control {
+            Control::Number { .. } => text.parse().ok().map(Value::Number),
+            Control::Text { .. } | Control::Long { .. } | Control::Time { .. } => Some(Value::Text(text)),
+            _ => None,
+        });
+        if self.unsent.get(key) == value.as_ref() {
+            return;
+        }
+        match &value {
+            Some(value) => self.unsent.insert(key.clone(), value.clone()),
+            None => self.unsent.remove(key),
+        };
+        cx.emit(FormTyped { key: key.clone(), value });
+    }
+
+    fn reset(&mut self, key: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(value) = self.field(key).and_then(|field| field.default.clone()) else {
+            return;
+        };
+        self.change(key, value, cx);
+        if let (Some((input, _)), Some(text)) = (self.inputs.get(key), self.field(key).and_then(|field| typed(&field.control))) {
+            input.update(cx, |input, cx| input.set_text(text, window, cx));
+        }
+        if let (Some((long, _)), Some(text)) = (self.longs.get(key), self.field(key).and_then(|field| typed(&field.control))) {
+            long.update(cx, |long, cx| long.set_text(text, window, cx));
+        }
+    }
+
+    fn long(&mut self, field: &Field, placeholder: &SharedString, lines: usize, window: &mut Window, cx: &mut Context<Self>) -> Entity<Textarea> {
+        let spec = TextareaSpec { name: field.title.clone(), value: typed(&field.control).unwrap_or_default(), placeholder: placeholder.clone(), most: lines.max(2), disabled: !field.blocked.is_empty(), ..TextareaSpec::default() };
+        if let Some((long, _)) = self.longs.get(&field.key) {
+            let long = long.clone();
+            long.update(cx, |long, cx| long.respec(spec, window, cx));
+            return long;
+        }
+        let long = cx.new(|cx| Textarea::new(spec, window, cx));
+        let key = field.key.clone();
+        let heard = cx.subscribe(&long, move |this, _, sent: &TextareaSent, cx| match sent {
+            TextareaSent::Text(text) | TextareaSent::Entered { text, .. } => this.change(&key, Value::Text(text.clone()), cx),
+            TextareaSent::Pictures(_) | TextareaSent::Given(_) => {}
+        });
+        let key = field.key.clone();
+        let seen = cx.observe(&long, move |this, long, cx| this.note(&key, long.read(cx).unsent(cx), cx));
+        self.longs.insert(field.key.clone(), (long.clone(), [heard, seen]));
+        long
+    }
+
+    fn input(&mut self, field: &Field, window: &mut Window, cx: &mut Context<Self>) -> Entity<Input> {
+        let mut spec = InputSpec { name: field.title.clone(), value: typed(&field.control).unwrap_or_default(), disabled: !field.blocked.is_empty(), ..InputSpec::default() };
+        match &field.control {
+            Control::Number { limits, .. } => {
+                spec.kind = InputKind::Number;
+                spec.limits = *limits;
+            }
+            Control::Text { placeholder, .. } => spec.placeholder = placeholder.clone(),
+            Control::Time { .. } => spec.kind = InputKind::Time,
+            Control::Secret { kept, placeholder } => {
+                spec.kind = InputKind::Password;
+                spec.send = SendWhen::Leave;
+                spec.placeholder = if *kept { Word::Kept.shared(Theme::of(cx).lang) } else { placeholder.clone() };
+            }
+            Control::Items { placeholder, .. } => {
+                let add = Word::Add.shared(Theme::of(cx).lang);
+                spec.name = format!("{add} {}", field.title).into();
+                spec.placeholder = if placeholder.is_empty() { add } else { placeholder.clone() };
+                spec.send = SendWhen::Enter;
+            }
+            _ => {}
+        }
+        if let Some((input, _)) = self.inputs.get(&field.key) {
+            let input = input.clone();
+            input.update(cx, |input, cx| input.respec(spec, window, cx));
+            return input;
+        }
+        let input = cx.new(|cx| Input::new(spec, window, cx));
+        let key = field.key.clone();
+        let heard = cx.subscribe_in(&input, window, move |this, input, sent: &InputSent, window, cx| {
+            let (text, entered) = match sent {
+                InputSent::Text(text) => (text.clone(), false),
+                InputSent::Entered(text) => (text.clone(), true),
+            };
+            match this.field(&key).map(|field| &field.control) {
+                Some(Control::Number { .. }) => {
+                    if let Ok(value) = text.parse() {
+                        this.change(&key, Value::Number(value), cx);
+                    }
+                }
+                Some(Control::Text { .. } | Control::Time { .. }) => this.change(&key, Value::Text(text), cx),
+                Some(Control::Secret { .. }) if !text.is_empty() => {
+                    this.change(&key, Value::Text(text), cx);
+                    input.update(cx, |input, cx| input.set_text("", window, cx));
+                }
+                Some(Control::Items { items, .. }) if entered => {
+                    let text = text.trim().to_owned();
+                    let mut items = items.clone();
+                    if !text.is_empty() && !items.iter().any(|item| *item == text) {
+                        items.push(text.into());
+                        this.change(&key, Value::Many(items), cx);
+                    }
+                    input.update(cx, |input, cx| input.set_text("", window, cx));
+                }
+                _ => {}
+            }
+        });
+        let key = field.key.clone();
+        let seen = cx.observe(&input, move |this, input, cx| this.note(&key, input.read(cx).unsent(cx), cx));
+        self.inputs.insert(field.key.clone(), (input.clone(), [heard, seen]));
+        input
+    }
+
+    fn search(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> Entity<Input> {
+        let word = Word::Search.shared(theme.lang);
+        let (input, _) = self.search.get_or_insert_with(|| {
+            let look = crate::input::draw(|_, _| Icon::new("search").size(Size::S).paint(Tone::Dim).into_any_element());
+            let input = cx.new(|cx| Input::new(InputSpec { name: word.clone(), placeholder: word, send: SendWhen::Every, before: Some(look), ..InputSpec::default() }, window, cx));
+            let heard = cx.subscribe(&input, |this: &mut Self, _, sent, cx| {
+                let (InputSent::Text(text) | InputSent::Entered(text)) = sent;
+                this.query = text.clone();
+                cx.notify();
+            });
+            (input, heard)
+        });
+        input.clone()
+    }
+
+    fn control(&mut self, field: &Field, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let off = !field.blocked.is_empty();
+        let (key, name) = (field.key.clone(), field.title.clone());
+        let this = cx.entity().downgrade();
+        let tell = move |value: Value, cx: &mut gpui::App| {
+            let _ = this.update(cx, |this, cx| this.change(&key, value, cx));
+        };
+        match &field.control {
+            Control::Toggle(value) => Toggle::new("control", name, *value).bare().hint(field.help.clone()).disabled(off).on_change(move |value, _, cx| tell(Value::Flag(value), cx)).into_any_element(),
+            Control::Number { .. } | Control::Text { .. } | Control::Time { .. } => self.input(field, window, cx).into_any_element(),
+            Control::Secret { kept, .. } => {
+                let input = self.input(field, window, cx);
+                let clear = (*kept && !off).then(|| Self::clear(field, theme, cx));
+                div().w_full().flex().items_center().gap(theme.space(Size::Xs)).children(clear).child(div().flex_1().min_w_0().child(input)).into_any_element()
+            }
+            Control::Color { value } => Self::color(field, value, theme, cx),
+            Control::Date { value } => Self::date(field, value, theme, cx),
+            Control::Path { value, folder } => Self::path(field, value, *folder, theme, cx),
+            Control::Switches { options, on, least } => Self::switches(field, &Switches { options, on, least: *least }, theme, cx),
+            Control::Long { placeholder, lines, .. } => self.long(field, placeholder, *lines, window, cx).into_any_element(),
+            Control::Shortcut { value, .. } => self.shortcut(field, value, theme, cx),
+            Control::Slider { value, limits, unit, bound } => Slider::new("control", name, limits.min, limits.max, *value)
+                .step(limits.step)
+                .unit(unit.clone())
+                .reading(true)
+                .wheel(false)
+                .disabled(off)
+                .when_some(bound.clone(), Slider::bound)
+                .on_move({
+                    let (this, key) = (cx.entity().downgrade(), field.key.clone());
+                    move |value, _, cx| {
+                        let _ = this.update(cx, |_, cx| cx.emit(FormMoved { key: key.clone(), value }));
+                    }
+                })
+                .on_change(move |value, _, cx| tell(Value::Number(value), cx))
+                .into_any_element(),
+            Control::Choice { options, value, cards } => Choice::new("control", name, options.clone())
+                .picked([value.clone()])
+                .cards(*cards)
+                .disabled(off)
+                .on_pick(move |picks, _, cx| {
+                    if let Some(pick) = picks.into_iter().next() {
+                        tell(Value::Text(pick), cx);
+                    }
+                })
+                .into_any_element(),
+            Control::Multi { options, values } => {
+                Choice::new("control", name, options.clone()).picked(values.clone()).multiple(true).disabled(off).on_pick(move |picks, _, cx| tell(Value::Many(picks), cx)).into_any_element()
+            }
+            Control::Select { options, value, search } => {
+                Select::new("control", name, options.clone()).value(value.clone()).search(*search).disabled(off).on_pick(move |pick, _, cx| tell(Value::Text(pick), cx)).into_any_element()
+            }
+            Control::Items { items, most, .. } => {
+                let add = self.input(field, window, cx);
+                self.items(Items { key: field.key.clone(), name, items, most: *most, off, add: Some(add) }, theme, cx)
+            }
+            Control::Status { text, tone } => div()
+                .id("control")
+                .role(Role::Status)
+                .aria_label(text.clone())
+                .flex()
+                .items_center()
+                .gap(theme.space(Size::S))
+                .child(Badge::new(crate::badge::BadgeKind::Dot).paint(*tone))
+                .child(div().min_w_0().truncate().child(text.clone()))
+                .into_any_element(),
+            Control::Button { label, tone, confirm } => {
+                let (this, key) = (cx.entity().downgrade(), field.key.clone());
+                let button = Button::new("control", label.clone()).tone(*tone).disabled(off).on_press(move |_, cx| {
+                    let _ = this.update(cx, |_, cx| cx.emit(FormEvent::Press(key.clone())));
+                });
+                match confirm {
+                    Some(words) => button.confirm(words.clone()),
+                    None => button,
+                }
+                .into_any_element()
+            }
+            Control::Custom(draw) => draw(window, cx),
+        }
+    }
+
+    fn row(&mut self, field: &Field, first: bool, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let colors = theme.colors;
+        let off = !field.blocked.is_empty();
+        let changed = field.changed() && !off;
+        let control = self.control(field, theme, window, cx);
+        let reset = changed.then(|| {
+            let (this, key) = (cx.entity().downgrade(), field.key.clone());
+            Button::icon_only("reset", "rotate-ccw", format!("{} {}", Word::Reset.text(theme.lang), field.title)).size(Size::Xs).on_press(move |window, cx| {
+                let _ = this.update(cx, |this, cx| this.reset(&key, window, cx));
+            })
+        });
+        let title = div()
+            .flex()
+            .items_center()
+            .gap(theme.space(Size::S))
+            .min_h(theme.control_height(Size::Xs))
+            .child(div().min_w_0().child(field.title.clone()))
+            .when(field.new, |made| made.child(Badge::text(Word::New.text(theme.lang)).paint(Tone::Accent)))
+            .when(changed, |made| made.child(div().id("changed").role(Role::Image).aria_label(Word::Changed.shared(theme.lang)).child(Badge::new(crate::badge::BadgeKind::Dot).paint(Tone::Accent))))
+            .children(reset);
+        let note = |words: &SharedString, color| (!words.is_empty()).then(|| div().sized(theme, Size::S).text_color(color).child(words.clone()));
+        let label = div()
+            .flex_1()
+            .min_w(unit(120.0))
+            .flex()
+            .flex_col()
+            .child(title.when(off, |made| made.opacity(FADED + 0.25)))
+            .children(note(&field.help, colors.dim))
+            .children(note(&field.blocked, colors.warn))
+            .children(note(&self.trouble(field, theme), colors.danger));
+        let wide = match &field.control {
+            Control::Slider { .. } => Some(200.0),
+            Control::Secret { .. } => Some(220.0),
+            Control::Text { .. } | Control::Select { .. } => Some(180.0),
+            Control::Number { .. } | Control::Time { .. } => Some(132.0),
+            _ => None,
+        };
+        let holder = div().max_w_full().map(|made| match wide {
+            Some(width) => made.w(unit(width)),
+            None => made.flex_none(),
+        });
+        div()
+            .id(SharedString::from(format!("field-{}", field.key)))
+            .w_full()
+            .when(self.pointed.as_ref().is_some_and(|pointed| pointed.key == field.key), |made| {
+                let this = cx.entity().downgrade();
+                made.relative().rounded(theme.radius(Radius::Large)).bg(if theme.contrast { theme.wash(Tone::Accent) } else { colors.selection }).chosen(true, theme).child(watch_bounds(move |row, cx| {
+                    let _ = this.update(cx, |this, cx| this.reach(row, cx));
+                }))
+            })
+            .px(theme.space(Size::L))
+            .py(unit(9.0))
+            .when(!first, |made| made.border_t_1().border_color(colors.line))
+            .flex()
+            .map(|made| if field.control.below() { made.flex_col().gap(theme.space(Size::S)).child(label.w_full()).child(div().w_full().child(control)) } else { made.flex_wrap().items_center().gap(theme.space(Size::M)).child(label).child(holder.child(control)) })
+            .into_any_element()
+    }
+}
+
+fn typed(control: &Control) -> Option<SharedString> {
+    match control {
+        Control::Number { value, .. } => Some(number_text(*value).into()),
+        Control::Text { value, .. } | Control::Long { value, .. } | Control::Time { value } => Some(value.clone()),
+        _ => None,
+    }
+}
+
+impl Render for Form {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Theme::of(cx);
+        let search = self.spec.search.then(|| self.search(&theme, window, cx));
+        let query = if self.spec.search { self.query.clone() } else { SharedString::default() };
+        for field in self.spec.sections.iter_mut().flat_map(|section| &mut section.fields) {
+            field.control.follow(cx);
+        }
+        let shown = found(&self.spec.sections, &query);
+        let nothing = shown.is_empty() && !query.is_empty();
+        let mut sections = Vec::with_capacity(shown.len());
+        for (at, fields) in shown {
+            let Section { title, hint, .. } = &self.spec.sections[at];
+            let (title, hint) = (title.clone(), hint.clone());
+            let given: Vec<_> = fields.into_iter().map(|field| self.spec.sections[at].fields[field].clone()).collect();
+            let rows: Vec<_> = given.iter().enumerate().map(|(place, field)| self.row(field, place == 0, &theme, window, cx)).collect();
+            sections.push(
+                div()
+                    .id(("section", at))
+                    .role(Role::Group)
+                    .aria_label(title.clone())
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .gap(theme.space(Size::S))
+                    .when(!title.is_empty(), |made| made.child(div().px(theme.space(Size::Xs)).sized(&theme, Size::S).font_weight(FontWeight::MEDIUM).text_color(theme.colors.dim).child(title)))
+                    .when(!hint.is_empty(), |made| made.child(div().px(theme.space(Size::Xs)).sized(&theme, Size::S).text_color(theme.colors.dim).child(hint)))
+                    .when(!rows.is_empty(), |made| made.child(div().w_full().flex().flex_col().rounded(theme.radius(Radius::Large)).bg(theme.colors.card).children(rows))),
+            );
+        }
+        div()
+            .id(("form", cx.entity_id()))
+            .role(Role::Form)
+            .aria_label(self.spec.name.clone())
+            .w_full()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(theme.space(Size::Xl))
+            .children(search)
+            .children(sections)
+            .when(nothing, |made| made.child(Empty::new("none", EmptyKind::NoMatch, "")))
+    }
+}
+
+#[cfg(test)]
+mod tests;

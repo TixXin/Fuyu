@@ -1,0 +1,249 @@
+mod author;
+mod choose;
+mod fetch;
+mod index;
+mod kept;
+mod keeping;
+mod place;
+mod putting;
+mod revoked;
+mod seal;
+mod shelf;
+pub(crate) mod sign;
+
+use std::{
+    collections::BTreeMap,
+    path::Path,
+    sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
+};
+
+use app_kernel::Kernel;
+use app_system_net::Net;
+use semver::Version;
+use tokio::sync::Notify;
+
+pub use author::Moved;
+pub use index::Hosts;
+pub use kept::{Chosen, FOLDER};
+pub use place::Place;
+pub use putting::Agreed;
+pub use shelf::{Item, Shelf, State};
+pub use sign::{Key, Trust};
+
+use choose::{Choice, Host, choose};
+use fetch::Fetcher;
+use index::{Index, Listing};
+use kept::{Kept, Known, Seen};
+use revoked::{List, Revoked};
+use seal::{Document, Unsealed, unseal};
+
+const INDEX: &str = "index.v4.json";
+const REVOKED: &str = "revoked.v4.json";
+const SYSTEM: &str = if cfg!(windows) { "windows" } else { "macos" };
+
+pub fn is_older(version: &str, than: &str) -> bool {
+    match (Version::parse(version), Version::parse(than)) {
+        (Ok(version), Ok(than)) => version.cmp_precedence(&than).is_lt(),
+        _ => false,
+    }
+}
+
+pub struct Setup<'a> {
+    pub kernel: Arc<Kernel>,
+    pub net: Net,
+    pub data: &'a Path,
+    pub place: Place,
+    pub version: &'a str,
+    pub now: fn() -> i64,
+    pub locale: Box<dyn Fn() -> String + Send + Sync>,
+    pub tell: Box<dyn Fn() + Send + Sync>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Stuck {
+    Offline(String),
+    NotTrusted(String),
+    Behind(String),
+    Expired,
+    Withdrawn(String),
+    NothingNewer,
+    Moved(Moved),
+    Busy,
+    Damaged(String),
+    Refused(String),
+    Disk(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Doing {
+    Waiting,
+    Downloading { have: u64, all: u64 },
+    Installing,
+}
+
+#[derive(Default)]
+struct Now {
+    index: Option<Arc<Index>>,
+    revoked: Arc<Revoked>,
+    known: BTreeMap<String, Known>,
+    chosen: Chosen,
+    doing: BTreeMap<String, Doing>,
+    stuck: BTreeMap<String, Stuck>,
+    trouble: Option<Stuck>,
+    is_checking: bool,
+    checked: Option<i64>,
+}
+
+impl Now {
+    fn needed(&self) -> u64 {
+        self.index.as_ref().map_or(0, |index| index.revoked_serial)
+    }
+}
+
+pub struct Market {
+    kernel: Arc<Kernel>,
+    fetcher: Fetcher,
+    kept: Kept,
+    place: Place,
+    version: Version,
+    clock: fn() -> i64,
+    locale: Box<dyn Fn() -> String + Send + Sync>,
+    tell: Box<dyn Fn() + Send + Sync>,
+    now: Mutex<Now>,
+    again: Notify,
+    me: Weak<Self>,
+}
+
+impl std::fmt::Display for Stuck {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Offline(why) => write!(f, "it did not come: {why}"),
+            Self::NotTrusted(why) => write!(f, "the market is not trusted: {why}"),
+            Self::Behind(why) => write!(f, "the list of the market is behind: {why}"),
+            Self::Expired => f.write_str("the list of the market is too old"),
+            Self::Withdrawn(why) => write!(f, "it was withdrawn: {why}"),
+            Self::NothingNewer => f.write_str("there is nothing newer"),
+            Self::Moved(Moved::Repository) => f.write_str("it comes from another repository now"),
+            Self::Moved(Moved::Signer) => f.write_str("somebody else signs it now"),
+            Self::Busy => f.write_str("it is already being installed"),
+            Self::Damaged(why) | Self::Refused(why) | Self::Disk(why) => f.write_str(why),
+        }
+    }
+}
+
+impl Market {
+    pub fn open(setup: Setup<'_>) -> Result<Arc<Self>, String> {
+        if !setup.place.trust.is_sound() {
+            return Err("the keys of the market cannot be used".into());
+        }
+        let version = Version::parse(setup.version).map_err(|error| error.to_string())?;
+        let (kept, trouble) = Kept::open(setup.data);
+        if let Some(trouble) = trouble {
+            log::warn!("the market: {trouble}");
+        }
+        let market = Arc::new_cyclic(|me| Self {
+            me: me.clone(),
+            kernel: setup.kernel,
+            fetcher: Fetcher::new(setup.net, &setup.place),
+            place: setup.place,
+            version,
+            clock: setup.now,
+            locale: setup.locale,
+            tell: setup.tell,
+            now: Mutex::new(Now {
+                revoked: Arc::new(kept.revoked()),
+                known: kept.known(),
+                chosen: kept.chosen(),
+                ..Now::default()
+            }),
+            again: Notify::new(),
+            kept,
+        });
+        if let Some(index) = market.last_time() {
+            let mut now = market.now();
+            now.index = Some(Arc::new(index));
+            now.checked = Some(market.kept.seen().at);
+        }
+        Ok(market)
+    }
+
+    fn now(&self) -> MutexGuard<'_, Now> {
+        self.now.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn last_time(&self) -> Option<Index> {
+        let (text, signature) = self.kept.sealed(INDEX)?;
+        let seen = self.kept.seen().serial;
+        let read = unseal::<Index>(&text, &signature, &self.place.trust.index, seen, self.place.hosts);
+        read.inspect_err(|why| log::warn!("the last list of the market is not used: {why}")).ok()
+    }
+
+    fn index(&self) -> Result<(Arc<Index>, Arc<Revoked>), Stuck> {
+        let (index, revoked) = {
+            let now = self.now();
+            (now.index.clone(), Arc::clone(&now.revoked))
+        };
+        let time = (self.clock)();
+        let index = index.filter(|index| index.head().is_fresh(time, Index::DAYS)).ok_or(Stuck::Expired)?;
+        if !revoked.is_fresh(time) || revoked.is_behind(index.revoked_serial) {
+            return Err(Stuck::Expired);
+        }
+        Ok((index, revoked))
+    }
+
+    pub fn allows(&self, id: &str, version: &str) -> Result<(), Stuck> {
+        let (revoked, needed) = {
+            let now = self.now();
+            (Arc::clone(&now.revoked), now.needed())
+        };
+        if !revoked.is_fresh((self.clock)()) || revoked.is_behind(needed) {
+            return Err(Stuck::Expired);
+        }
+        let stopped = revoked.stops(id, version);
+        stopped.map_or(Ok(()), |entry| Err(Stuck::Withdrawn(entry.reason.get(&(self.locale)()).to_owned())))
+    }
+
+    fn installed(&self, id: &str) -> Option<app_kernel::Plugin> {
+        self.kernel.plugins().into_iter().find(|plugin| *plugin.id == *id)
+    }
+
+    fn choice<'l>(&self, listing: &'l Listing, revoked: &Revoked, installed: Option<&str>, beta: bool) -> Choice<'l> {
+        let host = Host {
+            version: &self.version,
+            system: SYSTEM,
+            offers: &|contract| self.kernel.offers(contract),
+        };
+        let version = installed.map(Version::parse).transpose();
+        let Ok(version) = version else {
+            return Choice::default();
+        };
+        choose(listing, &host, revoked, version.as_ref(), beta, (self.clock)())
+    }
+
+    pub fn trusted(&self) -> &[Key] {
+        &self.place.trust.index
+    }
+
+    pub fn chosen(&self) -> Chosen {
+        self.now().chosen.clone()
+    }
+
+    pub fn choose(&self, change: impl FnOnce(&mut Chosen)) -> Result<(), String> {
+        let chosen = {
+            let mut now = self.now();
+            let mut chosen = now.chosen.clone();
+            change(&mut chosen);
+            self.kept.choose(&chosen)?;
+            now.chosen = chosen.clone();
+            chosen
+        };
+        if chosen.by_itself {
+            self.again.notify_one();
+        }
+        (self.tell)();
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests;

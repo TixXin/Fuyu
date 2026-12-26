@@ -20,6 +20,7 @@ const IGNORED_PATHS = [
   "tests/regression/snapshots/settings/settings-feature-off.html",
   "tests/regression/snapshots/settings/settings-feature-off.light.html",
   "src/desktop/tauri/src/agent_approval/decision.rs",
+  "src/fuyu/app/kernel/src/lib.rs",
   "docs/tasks/G/G2.3.md",
   "src/video/package.json",
   ".claude/skills/fuyu-task/SKILL.md",
@@ -39,6 +40,7 @@ const WATCHED_PATHS = [
 test("WATCH_IGNORED_GLOBS covers non-runtime workspace directories", () => {
   assert.deepEqual(WATCH_IGNORED_GLOBS, [
     "**/src/desktop/tauri/**",
+    "**/src/fuyu/**",
     "**/plugins/**",
     "**/tests/regression/snapshots/**",
     "**/docs/**",

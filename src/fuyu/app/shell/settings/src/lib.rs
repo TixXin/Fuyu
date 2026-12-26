@@ -1,0 +1,50 @@
+mod commands;
+mod deputy;
+mod desk;
+mod desktop;
+mod island;
+pub mod island_keys;
+mod language;
+mod look;
+mod mac;
+mod pages;
+mod permissions;
+mod place;
+mod proxy;
+mod row;
+mod shop;
+mod source;
+mod spec;
+mod startup;
+mod store;
+mod tray;
+mod trouble;
+mod updates;
+mod window;
+mod wings;
+mod words;
+
+pub use commands::{Command, NoKeys, NotFree};
+pub use deputy::{Deputy, Hook};
+pub use desktop::OLD as OLD_DESKTOP;
+pub use desk::Desk;
+pub use mac::MacSettings;
+pub use pages::{PLUGIN_SETTINGS, TRAY, TROUBLE, WINGS, ids as pages};
+pub use permissions::{Grants, Tell, Watching};
+pub use place::Place;
+pub use proxy::{Proxy, ProxyMode, ProxyPassword, ProxyRoute, ProxyScheme};
+pub use shop::{Going, Good, Hitch, Moved, Seller, Shop, Stock, good_icon};
+pub use source::{Act, Card, Doing, Facts, Offer, Source};
+pub use startup::{AtLogin, LoginItem};
+pub use store::{Entry, Store};
+pub use trouble::{
+    Answer, Helper, Level, Reopen, Reporting, Safe, Searching, Step, Trouble,
+};
+pub use updates::{Last, News, Stage, Undone, Updater};
+pub use window::{
+    CloseWindow, MinimizeWindow, OpenSettings, SettingsWindow, Target, ZoomWindow, open,
+};
+pub use words::Word;
+
+#[cfg(test)]
+mod tests;

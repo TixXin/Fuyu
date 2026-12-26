@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { lex, shellCommands } from "../gate/shell.mjs";
 import { emitHookResult, normalizeHookInput } from "../gate/protocol.mjs";
+import { isPluginBuild } from "./queue.mjs";
 import { remoteConfig } from "./remote.mjs";
 
 const SHELL_TOOLS = ["Bash", "PowerShell"];
@@ -119,6 +120,7 @@ function isHeavy(words) {
     }
     return i < words.length && CARGO_HEAVY.has(words[i]);
   }
+  if (isPluginBuild(words.slice(0, 3))) return true;
   if (name === "tauri") return firstNonFlag(words) === "build";
   const pnpm = pnpmSubcommand(words);
   if (pnpm?.sub === "tauri") return firstNonFlag(pnpm.rest, 0) === "build";
@@ -280,13 +282,13 @@ export function heavyGate(command, env = process.env, remote = () => remoteConfi
   if (summary.heavy) {
     const own = ownTargets(text, { powershell });
     if (own.length) {
-      return `这条命令把 Rust 编译结果放进了自己的目录（${own.join("、")}），会从零编译、和别的会话抢 CPU。改用共用的 src/desktop/tauri/target/agents（不写 CARGO_TARGET_DIR 时 pnpm heavy -- cargo … 和 pnpm verify 默认就用它；build:exe 用 target/release），见 docs/architecture/workflow/rust-build.md。`;
+      return `这条命令把 Rust 编译结果放进了自己的目录（${own.join("、")}），会从零编译、和别的会话抢 CPU。改用共用的 src/desktop/tauri/target/agents（新版是 src/fuyu/target/agents 和 src/fuyu/app/target/agents；不写 CARGO_TARGET_DIR 时 pnpm heavy -- cargo … 按 --manifest-path 自己选，pnpm verify 默认也用旧版那个；build:exe 用 target/release），见 docs/architecture/workflow/rust-build.md。`;
     }
     if (summary.tempCopy) {
       return "不要在临时目录里的仓库副本上跑 cargo / tauri build：副本没有 rust-toolchain.toml、编译缓存也用不上，每份都从零编译。在主工作区里用 pnpm heavy -- <命令> 跑，别的会话没提交的改动让检查报错时，在交接里写明哪些失败不是你造成的。";
     }
     if (summary.unqueuedHeavy) {
-      return "cargo build/test/check/clippy 和 tauri build 要排队跑：改成 pnpm heavy -- <原来的命令>（这台机器同时最多跑两个重任务，其余的排队，轮到了自动开始）。pnpm build:exe、pnpm verify、pnpm test:regression 已经自带排队，直接用。";
+      return "cargo build/test/check/clippy、fuyu plugin build/dev 和 tauri build 要排队跑：改成 pnpm heavy -- <原来的命令>（这台机器同时最多跑两个重任务，其余的排队，轮到了自动开始）。pnpm build:exe、pnpm verify、pnpm test:regression 已经自带排队，直接用。";
     }
   }
   if (summary.unqueuedLocalTest) {

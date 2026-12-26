@@ -1,0 +1,54 @@
+[package]
+name = "app-system-input"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+app-system-base.workspace = true
+fuyu-system-desktop.workspace = true
+base64.workspace = true
+fuyu-system-input.workspace = true
+image = { workspace = true, features = ["bmp"] }
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+clipboard-win.workspace = true
+windows = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Com",
+  "Win32_System_DataExchange",
+  "Win32_System_Memory",
+  "Win32_System_Threading",
+  "Win32_UI_Accessibility",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2.workspace = true
+global-hotkey.workspace = true
+libc.workspace = true
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = ["NSEvent", "NSPasteboard", "NSRunningApplication", "block2", "libc"] }
+objc2-foundation = { workspace = true, features = ["NSArray", "NSData"] }
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+windows = { workspace = true, features = [
+  "Win32_Graphics_Gdi",
+  "Win32_Security",
+  "Win32_System_Console",
+  "Win32_System_StationsAndDesktops",
+] }
+
+[[test]]
+name = "mac"
+harness = false

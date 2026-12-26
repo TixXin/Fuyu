@@ -1,0 +1,525 @@
+use std::{
+    path::{Component, Path, PathBuf},
+    sync::{Arc, Mutex, PoisonError},
+};
+
+use app_kernel::{About, Kernel, Plugin, Preferences, Status, Verdict, Why};
+use app_kit::{has_icon, icon::IconSource};
+use app_shell_core::{
+    settings::{IslandSettings, Language, LookSettings},
+    desktop::settings::Saved,
+    tray::TraySettings,
+    wing::{Side, WingEdge, WingSettings},
+};
+use fuyu_api::{Manifest, Point, Words};
+use fuyu_system_desktop::permission::State;
+use serde_json::Value;
+
+use crate::{
+    desktop,
+    Act, Answer, Card, Doing, Facts, Grants, Helper, LoginItem, MacSettings, Offer, Reopen,
+    Reporting, Searching, Seller, Source, Step, Store, Tell, Trouble, Updater, Watching,
+    commands::{Command, NotFree, not_free},
+    island_keys, permissions,
+    place::Place,
+    proxy::{Proxy, ProxyPassword},
+};
+
+const ISLAND: &str = "island";
+const LOOK: &str = "look";
+const LANGUAGE: &str = "language";
+const DESKTOP: &str = "desktop";
+const TRAY: &str = "tray";
+const WINGS: &str = "wings";
+const MAC: &str = "mac";
+const PROXY: &str = "proxy";
+const WINDOW: &str = "settings-window";
+const BIGGEST_ICON: u64 = 1 << 20;
+const NO_MARKET: &str = "this copy has no market";
+const NOT_READY: &str = "the plugins are not running";
+const NO_LOGIN_ITEM: &str = "this copy cannot open at login";
+const NO_HELPER: &str = "this copy cannot reopen itself";
+const NO_PASSWORDS: &str = "there is nowhere to keep a password";
+const NO_GRANTS: &str = "this copy cannot open the system settings";
+
+pub struct Desk {
+    kept: Preferences,
+    kernel: Mutex<Option<Arc<Kernel>>>,
+    password: Mutex<Option<Arc<dyn ProxyPassword>>>,
+    not_free: Mutex<Vec<NotFree>>,
+    login: Mutex<Option<Arc<dyn LoginItem>>>,
+    grants: Mutex<Option<Arc<dyn Grants>>>,
+    helper: Mutex<Option<Arc<dyn Helper>>>,
+    seller: Mutex<Option<Arc<dyn Seller>>>,
+    updater: Mutex<Option<Arc<dyn Updater>>>,
+}
+
+impl Desk {
+    pub fn new(kept: Preferences) -> Self {
+        Self {
+            kept,
+            kernel: Mutex::new(None),
+            password: Mutex::new(None),
+            not_free: Mutex::default(),
+            login: Mutex::new(None),
+            grants: Mutex::new(None),
+            helper: Mutex::new(None),
+            seller: Mutex::new(None),
+            updater: Mutex::new(None),
+        }
+    }
+
+    pub fn passwords_ready(&self, password: Arc<dyn ProxyPassword>) {
+        *self.password.lock().unwrap_or_else(PoisonError::into_inner) = Some(password);
+    }
+
+    fn password(&self) -> Option<Arc<dyn ProxyPassword>> {
+        let password = self.password.lock().unwrap_or_else(PoisonError::into_inner);
+        password.clone()
+    }
+
+    pub fn login_ready(&self, item: Arc<dyn LoginItem>) {
+        *self.login.lock().unwrap_or_else(PoisonError::into_inner) = Some(item);
+    }
+
+    fn login(&self) -> Option<Arc<dyn LoginItem>> {
+        let item = self.login.lock().unwrap_or_else(PoisonError::into_inner);
+        item.clone()
+    }
+
+    pub fn permissions_ready(&self, grants: Arc<dyn Grants>) {
+        *self.grants.lock().unwrap_or_else(PoisonError::into_inner) = Some(grants);
+    }
+
+    fn grants(&self) -> Option<Arc<dyn Grants>> {
+        let grants = self.grants.lock().unwrap_or_else(PoisonError::into_inner);
+        grants.clone()
+    }
+
+    fn granted(&self) -> Vec<(&'static str, State)> {
+        self.grants()
+            .map(|grants| permissions::asked(grants.as_ref()))
+            .unwrap_or_default()
+    }
+
+    pub fn helper_ready(&self, helper: Arc<dyn Helper>) {
+        *self.helper.lock().unwrap_or_else(PoisonError::into_inner) = Some(helper);
+    }
+
+    fn helper(&self) -> Option<Arc<dyn Helper>> {
+        let helper = self.helper.lock().unwrap_or_else(PoisonError::into_inner);
+        helper.clone()
+    }
+
+    pub fn updates_ready(&self, updater: Arc<dyn Updater>) {
+        *self.updater.lock().unwrap_or_else(PoisonError::into_inner) = Some(updater);
+    }
+
+    fn updater(&self) -> Option<Arc<dyn Updater>> {
+        self.updater.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    pub fn market_ready(&self, seller: Arc<dyn Seller>) {
+        *self.seller.lock().unwrap_or_else(PoisonError::into_inner) = Some(seller);
+    }
+
+    fn seller(&self) -> Result<Arc<dyn Seller>, String> {
+        let seller = self.seller.lock().unwrap_or_else(PoisonError::into_inner);
+        seller.clone().ok_or_else(|| NO_MARKET.to_owned())
+    }
+
+    pub fn keys_not_free(&self, all: Vec<NotFree>) {
+        *self.not_free.lock().unwrap_or_else(PoisonError::into_inner) = all;
+    }
+
+    pub fn ready(&self, kernel: Arc<Kernel>) {
+        *self.kernel.lock().unwrap_or_else(PoisonError::into_inner) = Some(kernel);
+    }
+
+    fn kernel(&self) -> Result<Arc<Kernel>, String> {
+        let kernel = self.kernel.lock().unwrap_or_else(PoisonError::into_inner);
+        kernel.clone().ok_or_else(|| NOT_READY.to_owned())
+    }
+}
+
+fn named(id: &str) -> Words {
+    Words {
+        zh: id.to_owned(),
+        en: id.to_owned(),
+    }
+}
+
+fn icon(folder: &Path, manifest: &Manifest) -> Option<IconSource> {
+    if has_icon(&manifest.icon) {
+        return Some(IconSource::Name(manifest.icon.clone().into()));
+    }
+    let relative = Path::new(&manifest.icon);
+    let inside = relative
+        .components()
+        .all(|part| matches!(part, Component::Normal(_)));
+    let file = folder.join(relative);
+    let small =
+        std::fs::metadata(&file).is_ok_and(|meta| meta.is_file() && meta.len() <= BIGGEST_ICON);
+    let is_svg = relative
+        .extension()
+        .is_some_and(|ending| ending.eq_ignore_ascii_case("svg"));
+    (inside && small && is_svg)
+        .then(|| std::fs::read(file).ok())
+        .flatten()
+        .map(|bytes| IconSource::Svg(bytes.into()))
+}
+
+fn card(kernel: &Kernel, plugin: Plugin) -> Card {
+    let manifest = plugin.manifest.as_deref();
+    let is_on = !matches!(plugin.status, Status::Off { .. });
+    Card {
+        title: manifest.map_or_else(|| named(&plugin.id), |manifest| manifest.title.clone()),
+        summary: manifest.map_or_else(Words::default, |manifest| manifest.summary.clone()),
+        icon: manifest.and_then(|manifest| icon(&plugin.folder, manifest)),
+        settings: is_on && manifest.is_some_and(|manifest| !manifest.settings.is_empty()),
+        traces: kernel.traces(&plugin.id),
+        plugin: plugin.id.to_string(),
+        version: plugin.version,
+        status: plugin.status,
+        slowed: plugin.slowed,
+    }
+}
+
+fn offers(plugins: &[Plugin], point: Point) -> Vec<Offer> {
+    let on = plugins
+        .iter()
+        .filter(|plugin| !matches!(plugin.status, Status::Off { .. }));
+    on.filter_map(|plugin| Some((&plugin.id, plugin.manifest.as_ref()?)))
+        .flat_map(|(id, manifest)| {
+            let of_kind = manifest.points.iter().filter(move |one| one.kind == point);
+            of_kind.map(move |one| Offer {
+                key: format!("{id}#{}", one.id),
+                title: one.title.clone(),
+                from: manifest.title.clone(),
+            })
+        })
+        .collect()
+}
+
+fn commands(kernel: &Kernel, plugins: &[Plugin], refused: &[NotFree]) -> Vec<Command> {
+    let title = |id: &str| {
+        if id == island_keys::OWNER {
+            return island_keys::title();
+        }
+        let manifest = plugins
+            .iter()
+            .find(|plugin| *plugin.id == *id)
+            .and_then(|plugin| plugin.manifest.as_ref());
+        manifest.map_or_else(|| named(id), |manifest| manifest.title.clone())
+    };
+    let all = kernel.commands();
+    let holder = |key: &str| {
+        let same = app_kernel::same_key(key);
+        all.iter()
+            .find(|one| one.holds_key && one.key.as_deref().and_then(app_kernel::same_key) == same)
+            .map(|one| one.command.title.clone())
+    };
+    all.iter()
+        .map(|one| Command {
+            plugin: one.plugin.to_string(),
+            plugin_title: title(&one.plugin),
+            id: one.command.id.clone(),
+            title: one.command.title.clone(),
+            hint: island_keys::hint(&one.plugin, &one.command.id),
+            key: one.key.clone().unwrap_or_default(),
+            usual: one.command.key.clone().unwrap_or_default(),
+            held_by: one
+                .key
+                .as_deref()
+                .filter(|_| !one.holds_key)
+                .and_then(holder),
+            not_free: one
+                .key
+                .as_deref()
+                .and_then(|key| not_free(refused, &one.plugin, &one.command.id, key)),
+        })
+        .collect()
+}
+
+fn tray_offers(plugins: &[Plugin]) -> Vec<Offer> {
+    let on = plugins
+        .iter()
+        .filter(|plugin| !matches!(plugin.status, Status::Off { .. }));
+    on.filter_map(|plugin| {
+        let manifest = plugin.manifest.as_ref()?;
+        let point = manifest.points.iter().find(|one| one.kind == Point::Tray)?;
+        Some(Offer {
+            key: plugin.id.to_string(),
+            title: point.title.clone(),
+            from: manifest.title.clone(),
+        })
+    })
+    .collect()
+}
+
+impl Source for Desk {
+    fn island(&self) -> (IslandSettings, Option<String>) {
+        let (kept, trouble) = self.kept.read::<IslandSettings>(ISLAND);
+        (kept.cleaned(), trouble)
+    }
+
+    fn set_island(&self, settings: &IslandSettings) -> Result<Option<PathBuf>, String> {
+        self.kept.replace(ISLAND, settings)
+    }
+
+    fn look(&self) -> (LookSettings, Option<String>) {
+        let (kept, trouble) = self.kept.read::<LookSettings>(LOOK);
+        (kept.cleaned(), trouble)
+    }
+
+    fn set_look(&self, settings: &LookSettings) -> Result<Option<PathBuf>, String> {
+        self.kept.replace(LOOK, settings)
+    }
+
+    fn desktop(&self) -> (Saved, Option<String>) {
+        let (kept, trouble) = self.kept.read::<Saved>(DESKTOP);
+        (kept.cleaned(), trouble)
+    }
+
+    fn set_desktop(&self, settings: &Saved) -> Result<Option<PathBuf>, String> {
+        self.kept.replace(DESKTOP, settings)
+    }
+
+    fn tray(&self) -> (TraySettings, Option<String>) {
+        let (kept, trouble) = self.kept.read::<TraySettings>(TRAY);
+        (kept.cleaned(), trouble)
+    }
+
+    fn set_tray(&self, settings: &TraySettings) -> Result<Option<PathBuf>, String> {
+        self.kept.replace(TRAY, settings)
+    }
+
+    fn wings(&self) -> (WingSettings, Option<String>) {
+        let (kept, trouble) = self.kept.read::<WingSettings>(WINGS);
+        (kept.cleaned(), trouble)
+    }
+
+    fn set_wings(&self, settings: &WingSettings) -> Result<Option<PathBuf>, String> {
+        let (kept, _) = self.wings();
+        let mut settings = settings.clone();
+        for edge in WingEdge::BOTH {
+            let on = settings.side(edge).on;
+            *settings.side_mut(edge) = Side {
+                on,
+                ..kept.side(edge).clone()
+            };
+        }
+        self.kept.replace(WINGS, &settings)
+    }
+
+    fn tray_cards(&self) -> Vec<Offer> {
+        let Ok(kernel) = self.kernel() else {
+            return Vec::new();
+        };
+        tray_offers(&kernel.plugins())
+    }
+
+    fn language(&self) -> (Language, Option<String>) {
+        self.kept.read(LANGUAGE)
+    }
+
+    fn mac(&self) -> (MacSettings, Option<String>) {
+        self.kept.read(MAC)
+    }
+
+    fn set_mac(&self, settings: &MacSettings) -> Result<Option<PathBuf>, String> {
+        self.kept.replace(MAC, settings)
+    }
+
+    fn set_language(&self, language: Language) -> Result<Option<PathBuf>, String> {
+        self.kept.replace(LANGUAGE, &language)
+    }
+
+    fn proxy(&self) -> (Proxy, Option<String>) {
+        self.kept.read(PROXY)
+    }
+
+    fn set_proxy(&self, settings: &Proxy) -> Result<Option<PathBuf>, String> {
+        self.kept.replace(PROXY, settings)
+    }
+
+    fn set_proxy_password(&self, password: Option<&str>) -> Result<(), String> {
+        self.password().ok_or(NO_PASSWORDS)?.keep(password)
+    }
+
+    fn set_at_login(&self, on: bool) -> Result<(), String> {
+        self.login().ok_or(NO_LOGIN_ITEM)?.set(on)
+    }
+
+    fn open_permission(&self, name: &str) -> Result<(), String> {
+        self.grants().ok_or(NO_GRANTS)?.open(name)
+    }
+
+    fn watch_permissions(&self, tell: Tell) -> Option<Watching> {
+        Some(self.grants()?.watch(tell))
+    }
+
+    fn place(&self) -> Option<Place> {
+        self.kept.get(WINDOW).ok().flatten()
+    }
+
+    fn set_place(&self, place: Place) {
+        let _ = self.kept.set(WINDOW, &place);
+    }
+
+    fn facts(&self) -> Facts {
+        let proxy_password = self.password().map(|password| password.is_kept());
+        let at_login = self.login().and_then(|item| item.now());
+        let permissions = self.granted();
+        let waiting_cards = self.kept.read::<desktop::Waiting>(desktop::OLD).0.waiting;
+        let safe = self.helper().and_then(|helper| helper.safe());
+        let Ok(kernel) = self.kernel() else {
+            return Facts {
+                proxy_password,
+                at_login,
+                permissions,
+                trouble: Trouble {
+                    safe,
+                    ..Trouble::default()
+                },
+                waiting_cards,
+                ..Facts::default()
+            };
+        };
+        let plugins = kernel.plugins();
+        let refused = self
+            .not_free
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        Facts {
+            entries: kernel.read(),
+            deputy: Store::deputy(&*kernel),
+            hooks: Store::hooks(&*kernel),
+            commands: commands(&kernel, &plugins, &refused),
+            pages: offers(&plugins, Point::IslandPage),
+            bar: offers(&plugins, Point::Collapsed),
+            widgets: offers(&plugins, Point::Widget),
+            waiting_cards,
+            cards: plugins
+                .into_iter()
+                .map(|plugin| card(&kernel, plugin))
+                .collect(),
+            fonts: Vec::new(),
+            proxy_password,
+            at_login,
+            permissions,
+            trouble: Trouble {
+                safe,
+                is_running: true,
+                step: kernel.hunt().map(|hunt| hunt.step),
+            },
+            shop: self.seller().ok().map(|seller| seller.shop()),
+            updates: self.updater().map(|updater| updater.news()),
+        }
+    }
+
+    fn set(&self, plugin: &str, key: &str, value: Option<Value>) -> Result<(), String> {
+        self.kernel()?.set(plugin, key, value)
+    }
+
+    fn choose_deputy(&self, plugin: Option<&str>) -> Result<(), String> {
+        Kernel::choose_deputy(&*self.kernel()?, plugin)
+    }
+
+    fn choose_hooks(&self, agent: &str, plugin: &str) -> Result<(), String> {
+        Store::choose_hooks(&*self.kernel()?, agent, plugin)
+    }
+
+    fn set_key(&self, plugin: &str, command: &str, key: Option<&str>) -> Result<(), String> {
+        self.kernel()?.set_key(plugin, command, key)
+    }
+
+    fn act(&self, plugin: &str, act: Act) -> Doing {
+        let (kernel, seller, plugin) = (self.kernel(), self.seller(), plugin.to_owned());
+        Box::pin(async move {
+            let kernel = kernel?;
+            match act {
+                Act::Put { also_moved } => seller?.put(&plugin, also_moved).await,
+                Act::TurnOn => {
+                    kernel.turn_on(&plugin).await?;
+                    if let Ok(seller) = seller {
+                        seller.turned_on();
+                    }
+                    Ok(())
+                }
+                Act::TurnOff => kernel.turn_off(&plugin, Why::User).await,
+                Act::Uninstall { keep_data } => kernel.uninstall(&plugin, keep_data).await,
+            }
+        })
+    }
+
+    fn check_market(&self) -> Doing {
+        let seller = self.seller();
+        Box::pin(async move { seller?.check().await })
+    }
+
+    fn update_by_itself(&self, on: bool) -> Result<(), String> {
+        self.seller()?.update_by_itself(on)
+    }
+
+    fn pick_update(&self) {
+        if let Some(updater) = self.updater() {
+            updater.pick();
+        }
+    }
+
+    fn take_beta_updates(&self, on: bool) -> Result<(), String> {
+        self.updater().map_or(Ok(()), |updater| updater.take_betas(on))
+    }
+
+    fn take_betas(&self, plugin: &str, on: bool) -> Result<(), String> {
+        self.seller()?.take_betas(plugin, on)
+    }
+
+    fn search(&self, step: Step) -> Searching {
+        let kernel = self.kernel();
+        Box::pin(async move {
+            let kernel = kernel?;
+            let verdict = match step {
+                Step::Begin => return kernel.begin_hunt().await.map(|_| Answer::Looking),
+                Step::Stop => return kernel.end_hunt().await.map(|()| Answer::Stopped),
+                Step::StillThere => kernel.answer_hunt(true).await?,
+                Step::Gone => kernel.answer_hunt(false).await?,
+            };
+            Ok(match verdict {
+                Verdict::Again(_) => Answer::Looking,
+                Verdict::Found(plugin) => Answer::Found(plugin),
+                Verdict::NoPlugin => Answer::NoPlugin,
+            })
+        })
+    }
+
+    fn report(&self, touched: bool) -> Reporting {
+        let (kernel, helper) = (self.kernel().ok(), self.helper());
+        Box::pin(async move {
+            let version = helper.as_ref().map(|helper| helper.version());
+            let log = helper.map(|helper| helper.log());
+            let logs: Vec<&Path> = log.iter().map(PathBuf::as_path).collect();
+            let about = About {
+                version: version.as_deref().unwrap_or_default(),
+                logs: &logs,
+                touched,
+            };
+            match kernel {
+                Some(kernel) => kernel.diagnostics(about).await,
+                None => about.without_plugins(),
+            }
+        })
+    }
+
+    fn copy_unrecorded(&self, text: &str) -> bool {
+        self.helper()
+            .is_some_and(|helper| helper.copy_unrecorded(text))
+    }
+
+    fn reopen(&self, how: Reopen) -> Result<(), String> {
+        self.helper().ok_or(NO_HELPER)?.reopen(how);
+        Ok(())
+    }
+}
