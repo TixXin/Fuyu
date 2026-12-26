@@ -2,12 +2,17 @@ mod changes;
 mod ground;
 mod home;
 mod known;
+mod layout;
+mod place;
 mod pages;
 mod panels;
 mod plugins;
 mod size;
 #[cfg(test)]
 mod tests;
+
+pub use layout::SettingsLayout;
+pub use place::SettingsPlace;
 
 use std::{
     collections::HashMap,
@@ -77,6 +82,7 @@ pub struct FreshSettings {
     form: Entity<Form>,
     bare: bool,
     scroll: ScrollHandle,
+    pending_scroll: Option<(f32, f32)>,
     busy: HashMap<String, bool>,
     problem: Option<SharedString>,
     changes: u64,
@@ -138,6 +144,7 @@ impl FreshSettings {
             form,
             bare: true,
             scroll: ScrollHandle::new(),
+            pending_scroll: None,
             busy: HashMap::new(),
             problem: None,
             changes: 0,
@@ -178,6 +185,7 @@ impl FreshSettings {
                     this.loaded = true;
                     this.fill(window, cx);
                     this.panels.look_again(&this.known, cx);
+                    this.restore_scroll(cx);
                 })
             });
         })
@@ -190,6 +198,7 @@ impl FreshSettings {
         if self.at != to {
             let deeper = f32::from(u8::from(after != to)) - f32::from(u8::from(before != self.at));
             self.send_typed(window, cx);
+            self.pending_scroll = None;
             self.at = to;
             self.problem = None;
             self.arrive.start(deeper, cx);
@@ -287,7 +296,7 @@ impl Render for FreshSettings {
         let capsules = [false, true].map(|on_right| self.panels.capsule(on_right, cx));
         let sidebar = self.panels.sidebar(window, cx);
         let this = cx.entity().downgrade();
-        let trail = pages::trail(&self.at, &self.known.facts.cards, theme.lang);
+        let trail = pages::trail(&self.at, &self.known.facts.cards, theme.lang, &self.panels.layout);
         let trail = trail.into_iter().fold(Crumbs::new("trail", Word::Whereabouts.shared(theme.lang)), |made, (id, label)| made.crumb(id, label));
         let trail = trail.on_pick(move |id, window, cx| {
             let _ = this.update(cx, |this, cx| this.enter(id, window, cx));
@@ -311,6 +320,7 @@ impl Render for FreshSettings {
             });
         let ground = self.ground_button(lang, cx);
         let shell = SideShell::new(&self.sides, self.ground)
+            .appearance(self.panels.layout.style)
             .strip(Strip::new().right(sizes).right(ground))
             .tabs(Panels::wide(), capsules)
             .trail(trail)

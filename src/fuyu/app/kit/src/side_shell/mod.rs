@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, App, Bounds, Entity, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, point, prelude::FluentBuilder, px};
 
-use crate::{glow::Glows, strip::{Strip, StripButton}, theme::{Ground, Theme, scope, unit}, tween::Tween, words::Word};
+use crate::{glow::Glows, strip::{Strip, StripButton}, theme::{Ground, Palette, Spec, Theme, scope, unit}, tween::Tween, words::Word};
 
 pub use icon::SideIcon;
 pub use sides::{Sides, SidesChanged};
@@ -15,6 +15,37 @@ const GAP: f32 = 6.0;
 const BESIDE_TABS: f32 = 6.5;
 const OVER_SIDEBAR: f32 = 6.0;
 const BEFORE_WORDS: f32 = 6.5;
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ShellStyle {
+    pub radius: Option<f32>,
+    pub gap: Option<f32>,
+    pub font_scale: Option<f32>,
+    pub accent: Option<u32>,
+    pub ink: Option<u32>,
+    pub sidebar: Option<u32>,
+    pub sheet: Option<u32>,
+}
+
+impl ShellStyle {
+    fn apply(self, mut theme: Theme, ground: Ground, sheet: bool) -> Theme {
+        if let Some(scale) = self.font_scale {
+            theme.font_scale = scale;
+        }
+        let base = if sheet { self.sheet } else { self.sidebar };
+        if base.is_some() || self.accent.is_some() || self.ink.is_some() {
+            theme.colors = Palette::new(&Spec {
+                look: theme.look,
+                contrast: theme.contrast,
+                base: Some(base.unwrap_or_else(|| if sheet { ground.sheet() } else { ground.base() })),
+                accent: self.accent,
+                ink: self.ink,
+                ..Spec::default()
+            });
+        }
+        theme
+    }
+}
 
 struct Shift {
     from: Ground,
@@ -29,6 +60,7 @@ type Tabs = (f32, [AnyElement; 2]);
 pub struct SideShell {
     sides: Entity<Sides>,
     ground: Ground,
+    style: ShellStyle,
     strip: Strip,
     tabs: Option<Tabs>,
     trail: Option<AnyElement>,
@@ -42,7 +74,12 @@ impl SideShell {
     pub const INSET: f32 = 28.0;
 
     pub fn new(sides: &Entity<Sides>, ground: Ground) -> Self {
-        Self { sides: sides.clone(), ground, strip: Strip::new(), tabs: None, trail: None, name: SharedString::default(), sidebar: None, sheet: None }
+        Self { sides: sides.clone(), ground, style: ShellStyle::default(), strip: Strip::new(), tabs: None, trail: None, name: SharedString::default(), sidebar: None, sheet: None }
+    }
+
+    pub fn appearance(mut self, style: ShellStyle) -> Self {
+        self.style = style;
+        self
     }
 
     pub fn strip(mut self, strip: Strip) -> Self {
@@ -91,7 +128,9 @@ fn button(sides: Entity<Sides>, on_right: bool, bar: f32, theme: &Theme, cx: &Ap
 
 impl RenderOnce for SideShell {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { sides, ground, strip, tabs, trail, name, sidebar, sheet } = self;
+        let Self { sides, ground, style, strip, tabs, trail, name, sidebar, sheet } = self;
+        let radius = style.radius.unwrap_or(ROUND);
+        let gap = style.gap.unwrap_or(GAP);
         let around = Theme::of(cx);
         let shift = window.use_keyed_state(("side-ground", sides.entity_id()), cx, |_, _| Shift { from: ground, to: ground, along: Tween::new(1.0) });
         shift.update(cx, |shift, cx| {
@@ -102,28 +141,28 @@ impl RenderOnce for SideShell {
             }
         });
         let (from, part) = (shift.read(cx).from, shift.read(cx).along.now(window, cx));
-        let worn = |on: fn(&Theme, Ground) -> Theme| {
+        let worn = |on: fn(&Theme, Ground) -> Theme, sheet| {
             let there = on(&around, ground);
-            Rc::new(if part < 1.0 { on(&around, from).between(&there, part) } else { there })
+            Rc::new(style.apply(if part < 1.0 { on(&around, from).between(&there, part) } else { there }, ground, sheet))
         };
-        let (theme, inner) = (worn(Theme::on), worn(Theme::on_sheet));
+        let (theme, inner) = (worn(Theme::on, false), worn(Theme::on_sheet, true));
         let glows = (part * 2.0 - 1.0).abs();
         let one = f32::from(window.rem_size()) / 16.0;
         let kept = window.use_keyed_state(("side-glow", sides.entity_id()), cx, |_, _| Glows::default());
         let paint = kept.update(cx, |kept, cx| {
-            kept.want(ground, ROUND * one, window, cx);
+            kept.want(ground, radius * one, window, cx);
             kept.paint(if part < 0.5 { from } else { ground })
         });
         let (on_left, on_right) = sides.read(cx).shown(window, cx);
         let (hop, bar) = sides.read(cx).button(window, cx);
-        let margin = |shown: f32| GAP * (1.0 - shown);
+        let margin = move |shown: f32| gap * (1.0 - shown);
         let taken = move |shown: f32| Self::SIDE * shown + margin(shown);
         let glow = canvas(
             |_, _, _| {},
             move |whole, (), window, _| {
                 let Some(paint) = paint else { return };
                 let from = whole.origin + point(px(taken(on_left) * one), px(Strip::HEIGHT * one));
-                let to = whole.bottom_right() - point(px(taken(on_right) * one), px(GAP * one));
+                let to = whole.bottom_right() - point(px(taken(on_right) * one), px(gap * one));
                 paint(Bounds::from_corners(from, to), window);
             },
         );
@@ -148,12 +187,12 @@ impl RenderOnce for SideShell {
             .id("sheet")
             .role(Role::Main)
             .size_full()
-            .rounded(unit(ROUND))
+            .rounded(unit(radius))
             .bg(inner.colors.base)
             .shadow(vec![inner.sheet_rim()])
             .overflow_hidden()
             .children(sheet);
-        let sheet = div().flex_1().min_w_0().h_full().pl(unit(margin(on_left))).pr(unit(margin(on_right))).pb(unit(GAP)).child(scope(inner, card));
+        let sheet = div().flex_1().min_w_0().h_full().pl(unit(margin(on_left))).pr(unit(margin(on_right))).pb(unit(gap)).child(scope(inner, card));
         let strip = strip.roaming(hop, [false, true].map(|right| button(sides.clone(), right, bar, &theme, cx)));
         let strip = match tabs {
             Some((wide, [left, right])) => {
