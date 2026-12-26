@@ -24,7 +24,7 @@ icon = "assets/icon.svg"
 categories = ["tools"]
 uses = ["island/v1"]
 points = [
-  { kind = "plugin-window/v1", id = "bar", title = { zh = "计数条", en = "Counter" }, window = "small", edge = { side = "bottom", thickness = 56, length = 328, display = "primary", auto_hide = true } },
+  { kind = "plugin-window/v1", id = "bar", title = { zh = "计数条", en = "Counter" }, window = "small", edge = { side = "bottom", thickness = 56, length = 328, display = "primary", auto_hide = true, resizable = true } },
 ]
 commands = [
   { id = "open", title = { zh = "打开计数条", en = "Open counter" }, view = "bar", in_tray = true },

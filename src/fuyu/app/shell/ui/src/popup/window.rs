@@ -74,6 +74,7 @@ impl Popup {
         let (host, name) = (Rc::clone(&self.host), self.spec.name.clone());
         let normal = self.style.is_some_and(|style| style.normal);
         let docked = self.is_edge();
+        let edge_handle = self.edge_handle();
         let (barred, stays) = (self.fitted.is_none() && !normal && !docked, self.spec.stays);
         let resizable = barred && self.style.is_some();
         let kept: Rc<RefCell<Option<Panel>>> = Rc::default();
@@ -87,6 +88,9 @@ impl Popup {
             cx.new(|cx| {
                 let mut sheet = Sheet::new(popup, host, name, barred, stays, window, cx);
                 sheet.docked = docked;
+                if let Some(side) = edge_handle {
+                    sheet.enable_edge_drag(side, window, cx);
+                }
                 sheet.resizable = resizable;
                 sheet
             })

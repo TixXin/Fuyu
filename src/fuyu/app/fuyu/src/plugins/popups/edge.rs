@@ -19,12 +19,14 @@ pub(super) fn fixed() -> Failure {
     Failure::new(Failure::UNSUPPORTED, "edge controls window position and size, omit at and bounds")
 }
 
+#[derive(Clone, PartialEq, Eq)]
 pub(super) struct Plan {
     pub(super) stays: Stays,
     pub(super) aim: Anchor,
     edge: Option<EdgeBar>,
     display: Option<String>,
     auto_hide: bool,
+    resizable: bool,
 }
 
 impl Plan {
@@ -32,7 +34,7 @@ impl Plan {
         let edge = EdgeWindow::of(point)?;
         let stays = stays(point).ok_or_else(unsupported)?;
         let Some(edge) = edge else {
-            return Ok(Self { stays, aim: anchor(stays), edge: None, display: None, auto_hide: false });
+            return Ok(Self { stays, aim: anchor(stays), edge: None, display: None, auto_hide: false, resizable: false });
         };
         if at.is_some() {
             return Err(fixed());
@@ -43,6 +45,7 @@ impl Plan {
             edge: Some(layout(&edge)?),
             display: edge.display.filter(|id| id != "primary"),
             auto_hide: edge.auto_hide,
+            resizable: edge.resizable,
         })
     }
 
@@ -72,13 +75,16 @@ impl Plan {
         let popup = cx.new(|cx| {
             let popup = Popup::new(spec, host.clone(), cx).managed(style, native);
             let Some((bar, kernel)) = dock else { return popup };
-            let waiting = self.display.is_some();
-            let popup = popup.on_edge(bar, waiting);
-            let popup = if self.auto_hide {
-                popup.auto_hide_edge(owner(Arc::clone(&kernel), host.at.clone(), bar, self.display.clone()))
-            } else {
-                popup
-            };
+            let mut popup = popup.on_edge(bar, self.display.is_some());
+            if self.auto_hide || self.resizable {
+                let check = owner(Arc::clone(&kernel), host.at.clone(), self.clone());
+                if self.auto_hide {
+                    popup = popup.auto_hide_edge(check.clone());
+                }
+                if self.resizable {
+                    popup = popup.resizable_edge(check);
+                }
+            }
             watch(kernel, self.display, cx);
             popup
         });
@@ -90,13 +96,13 @@ impl Plan {
     }
 }
 
-fn owner(kernel: Arc<Kernel>, at: At, bar: EdgeBar, display: Option<String>) -> impl Fn(bool) -> EdgeOwner {
+fn owner(kernel: Arc<Kernel>, at: At, declared: Plan) -> impl Fn(bool) -> EdgeOwner + Clone {
     let current = {
         let kernel = Arc::clone(&kernel);
         let plugin = at.plugin.clone();
         move || kernel.plugins().into_iter().find(|one| one.id == plugin).and_then(|one| one.manifest)
     };
-    let previous = RefCell::new(current().map(|manifest| Arc::downgrade(&manifest)));
+    let previous = Rc::new(RefCell::new(current().map(|manifest| Arc::downgrade(&manifest))));
     move |confirm| {
         match kernel.status(&at.plugin) {
             Some(Status::Idle | Status::Running) => {}
@@ -114,7 +120,7 @@ fn owner(kernel: Arc<Kernel>, at: At, bar: EdgeBar, display: Option<String>) -> 
         let id = at.surface.id.split('#').next().unwrap_or_default();
         let plan = manifest.points.iter().find(|point| point.kind == fuyu_api::Point::Window && point.id == id)
             .and_then(|point| Plan::new(point, None, |_| Anchor::Center).ok());
-        if plan.is_some_and(|plan| plan.auto_hide && plan.edge == Some(bar) && plan.display == display) {
+        if plan.as_ref() == Some(&declared) {
             *previous.borrow_mut() = Some(next);
             EdgeOwner::Paused
         } else {
@@ -236,6 +242,7 @@ mod tests {
         point.extra.insert("edge".into(), json!({"side":"right", "thickness":28, "length":1200, "display":"21"}));
         let plan = Plan::new(&point, None, |_| panic!("free placement")).unwrap();
         assert!(!plan.auto_hide);
+        assert!(!plan.resizable);
         assert_eq!(plan.size(&point), (28, 1200));
         assert_eq!(plan.stays, Stays::UntilClosed);
         assert_eq!(plan.display.as_deref(), Some("21"));
@@ -243,6 +250,13 @@ mod tests {
         let auto = Plan::new(&point, None, |_| panic!("free placement")).unwrap();
         assert!(auto.auto_hide);
         assert_eq!(auto.size(&point), (28, 1200));
+        point.extra.get_mut("edge").unwrap()["resizable"] = json!(true);
+        let adjustable = Plan::new(&point, None, |_| panic!("free placement")).unwrap();
+        assert!(adjustable.auto_hide && adjustable.resizable && adjustable != auto);
+        assert_eq!(adjustable.size(&point), (28, 1200));
+        point.extra.get_mut("edge").unwrap()["auto_hide"] = json!(false);
+        let always = Plan::new(&point, None, |_| panic!("free placement")).unwrap();
+        assert!(always.resizable && !always.auto_hide && always != adjustable);
         for at in [WindowAt::Center, WindowAt::Pointer] {
             let error = Plan::new(&point, Some(at), |_| Anchor::Pointer).err().unwrap();
             assert!(error.is(Failure::UNSUPPORTED) && error.message.contains("edge"));

@@ -1,4 +1,5 @@
 mod edge;
+mod edge_drag;
 mod look;
 mod managed;
 mod reveal;

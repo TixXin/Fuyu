@@ -23,7 +23,7 @@
         "id": "bar",
         "title": { "zh": "计数栏", "en": "Counter" },
         "window": "small",
-        "edge": { "side": "right", "thickness": 112, "auto_hide": true }
+        "edge": { "side": "right", "thickness": 112, "auto_hide": true, "resizable": true }
       }
     ],
     "commands": [
