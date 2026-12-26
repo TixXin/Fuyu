@@ -1,0 +1,201 @@
+mod state;
+
+use gpui::{App, ElementId, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, transparent_black};
+
+use crate::{control::{Lettered, by_keyboard}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}};
+
+pub use state::{NavPicked, NavState};
+
+pub(crate) const ROW: f32 = 30.0;
+pub(crate) const TITLE: f32 = 28.0;
+pub(crate) const APART: f32 = 12.0;
+const SIDE: f32 = 8.0;
+const ROUND: f32 = 8.0;
+
+#[derive(Clone, Debug)]
+pub struct NavItem {
+    pub id: SharedString,
+    pub label: SharedString,
+    pub icon: Option<IconSource>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct NavSection {
+    pub title: SharedString,
+    pub items: Vec<NavItem>,
+    pub empty: SharedString,
+}
+
+#[derive(IntoElement)]
+pub struct SideNav {
+    id: ElementId,
+    state: Entity<NavState>,
+    sections: Vec<NavSection>,
+    foot: Vec<NavItem>,
+}
+
+impl NavItem {
+    pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
+        Self { id: id.into(), label: label.into(), icon: None }
+    }
+
+    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+}
+
+impl NavSection {
+    pub fn new(items: impl IntoIterator<Item = NavItem>) -> Self {
+        Self { items: items.into_iter().collect(), ..Self::default() }
+    }
+
+    pub fn titled(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = title.into();
+        self
+    }
+
+    pub fn empty(mut self, words: impl Into<SharedString>) -> Self {
+        self.empty = words.into();
+        self
+    }
+
+    pub(crate) fn rows(&self) -> usize {
+        if self.items.is_empty() { usize::from(!self.empty.is_empty()) } else { self.items.len() }
+    }
+}
+
+impl SideNav {
+    pub fn new(id: impl Into<ElementId>, state: &Entity<NavState>) -> Self {
+        Self { id: id.into(), state: state.clone(), sections: Vec::new(), foot: Vec::new() }
+    }
+
+    pub fn section(mut self, section: NavSection) -> Self {
+        self.sections.push(section);
+        self
+    }
+
+    pub fn foot(mut self, item: NavItem) -> Self {
+        self.foot.push(item);
+        self
+    }
+}
+
+fn row(item: &NavItem, picked: bool, filled: bool, state: &Entity<NavState>, theme: &Theme) -> impl IntoElement + use<> {
+    let colors = theme.colors;
+    let (id, press) = (item.id.clone(), state.clone());
+    let tone = if picked { Tone::Plain } else { Tone::Dim };
+    div()
+        .id(ElementId::from(item.id.clone()))
+        .role(Role::Tab)
+        .aria_label(item.label.clone())
+        .aria_selected(picked)
+        .w_full()
+        .h(unit(ROW))
+        .px(unit(10.0))
+        .rounded(unit(ROUND))
+        .flex()
+        .items_center()
+        .gap(unit(9.0))
+        .cursor_pointer()
+        .text_color(theme.tone(tone))
+        .when(filled, |made| made.bg(colors.hover))
+        .when(!picked, |made| made.hover(move |style| style.bg(colors.hover.opacity(0.5)).text_color(colors.text)))
+        .on_click(move |_, _, cx| press.update(cx, |state, cx| state.pick(&id, cx)))
+        .children(item.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(tone)))
+        .child(div().flex_1().min_w_0().truncate().sized(theme, Size::M).child(item.label.clone()))
+}
+
+impl RenderOnce for SideNav {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self { id, state, sections, foot } = self;
+        let theme = Theme::of(cx);
+        let colors = theme.colors;
+        let order = state::order(&sections, &foot, state.read(cx));
+        state.update(cx, |state, cx| state.settle(&sections, cx));
+        let now = state.read(cx);
+        let (picked, handle, scroll) = (now.picked().clone(), now.handle.clone(), now.scroll.clone());
+        let ringed = by_keyboard(&handle, window);
+        let (pill_at, pill_shown) = now.pill(window, cx);
+        let pill = div()
+            .absolute()
+            .left(unit(SIDE))
+            .right(unit(SIDE))
+            .top(unit(pill_at))
+            .h(unit(ROW))
+            .rounded(unit(ROUND))
+            .bg(colors.hover)
+            .border(px(1.5))
+            .border_color(if ringed { colors.focus } else { transparent_black() })
+            .opacity(pill_shown);
+        let mut list = div().relative().w_full().px(unit(SIDE)).pb(unit(SIDE)).child(pill);
+        for (at, section) in sections.iter().enumerate() {
+            let open = now.open(&section.title, window, cx);
+            let rows = section.rows() as f32;
+            let title = (!section.title.is_empty()).then(|| {
+                let (fold, name) = (state.clone(), section.title.clone());
+                let is_open = !now.is_folded(&section.title);
+                div()
+                    .id(ElementId::from((ElementId::from("title"), section.title.clone())))
+                    .role(Role::Button)
+                    .aria_label(section.title.clone())
+                    .aria_expanded(is_open)
+                    .w_full()
+                    .h(unit(TITLE))
+                    .px(unit(10.0))
+                    .flex()
+                    .items_center()
+                    .gap(unit(4.0))
+                    .cursor_pointer()
+                    .text_color(colors.faint)
+                    .hover(move |style| style.text_color(colors.dim))
+                    .on_click(move |_, _, cx| fold.update(cx, |state, cx| state.fold(&name, cx)))
+                    .child(div().flex_1().min_w_0().truncate().sized(&theme, Size::S).child(section.title.clone()))
+                    .child(Icon::new(if is_open { "chevron-down" } else { "chevron-right" }).size(Size::S).paint(Tone::Dim))
+            });
+            let nothing = (section.items.is_empty() && !section.empty.is_empty()).then(|| {
+                div().h(unit(ROW)).px(unit(10.0)).flex().items_center().text_color(colors.faint).sized(&theme, Size::S).child(div().truncate().child(section.empty.clone()))
+            });
+            let items = section.items.iter().map(|item| row(item, item.id == picked, false, &state, &theme));
+            list = list.child(
+                div()
+                    .w_full()
+                    .when(at > 0, |made| made.pt(unit(APART)))
+                    .children(title)
+                    .child(div().w_full().h(unit(ROW * rows * open)).overflow_hidden().opacity(open).children(items).children(nothing)),
+            );
+        }
+        let keys = state.clone();
+        let foot = (!foot.is_empty()).then(|| div().flex_none().w_full().p(unit(SIDE)).children(foot.iter().map(|item| row(item, item.id == picked, item.id == picked, &state, &theme))));
+        div()
+            .id(id)
+            .role(Role::TabList)
+            .track_focus(&handle.tab_index(0).tab_stop(lively(cx)))
+            .size_full()
+            .flex()
+            .flex_col()
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                let at = order.iter().position(|id| *id == picked);
+                let last = order.len().saturating_sub(1);
+                let to = match event.keystroke.key.as_str() {
+                    "up" => at.map_or(0, |at| at.saturating_sub(1)),
+                    "down" => at.map_or(0, |at| (at + 1).min(last)),
+                    "home" => 0,
+                    "end" => last,
+                    _ => return,
+                };
+                cx.stop_propagation();
+                if let Some(id) = order.get(to) {
+                    keys.update(cx, |state, cx| {
+                        state.pick(id, cx);
+                        state.show(window, cx);
+                    });
+                }
+            })
+            .child(div().id("rows").flex_1().min_h_0().w_full().overflow_y_scroll().track_scroll(&scroll).child(list))
+            .children(foot)
+    }
+}
+
+#[cfg(test)]
+mod tests;

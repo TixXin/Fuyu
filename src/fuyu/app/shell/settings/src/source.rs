@@ -51,6 +51,7 @@ pub struct Card {
     pub icon: Option<IconSource>,
     pub status: Status,
     pub slowed: bool,
+    pub official: bool,
     pub settings: bool,
     pub traces: Vec<Trace>,
 }

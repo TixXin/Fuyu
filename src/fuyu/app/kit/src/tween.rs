@@ -28,6 +28,10 @@ impl Tween {
         self.from + (self.to - self.from) * if self.far { travel(part) } else { slide(part) }
     }
 
+    pub const fn target(&self) -> f32 {
+        self.to
+    }
+
     pub fn aim(&mut self, to: f32, cx: &App) {
         self.turn(to, false, cx);
     }

@@ -22,6 +22,7 @@ pub mod preview;
 pub mod progress;
 pub mod screen_pick;
 pub mod select;
+pub mod side_nav;
 pub mod side_shell;
 pub mod slider;
 pub mod stack;

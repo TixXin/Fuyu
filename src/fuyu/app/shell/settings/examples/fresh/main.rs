@@ -1,6 +1,11 @@
+#[path = "../settings/demo.rs"]
+mod demo;
+
+use std::sync::Arc;
+
 use app_kernel::Preferences;
 use app_kit::{Assets, Lang, Look, Spec, Theme, install};
-use app_shell_settings::{CloseWindow, MinimizeWindow, open_fresh};
+use app_shell_settings::{CloseWindow, MinimizeWindow, OpenFresh, open_fresh};
 use gpui::{App, Application, KeyBinding};
 
 fn main() {
@@ -21,7 +26,11 @@ fn main() {
             ]);
             cx.on_window_closed(|cx, _| cx.quit()).detach();
             let kept = std::env::temp_dir().join("fuyu-fresh-settings.json");
-            let opening = open_fresh(Preferences::open(kept).0, cx);
+            let source = Arc::new(demo::Demo {
+                empty: has("empty"),
+            });
+            let kept = Preferences::open(kept).0;
+            let opening = open_fresh(OpenFresh { source, kept }, cx);
             cx.spawn(async move |cx| match opening.await {
                 Ok(_) => cx.update(|cx| cx.activate(true)),
                 Err(error) => {

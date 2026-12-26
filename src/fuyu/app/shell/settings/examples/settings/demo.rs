@@ -46,15 +46,27 @@ fn clipboard() -> Words {
     words("剪贴板历史", "Clipboard history")
 }
 
+fn drawing(plugin: &str) -> &'static str {
+    let known = [
+        ("timer", "timer"),
+        ("clipboard", "clipboard-list"),
+        ("weather", "cloud-sun"),
+        ("issues", "circle-dot"),
+    ];
+    let found = known.into_iter().find(|(part, _)| plugin.contains(part));
+    found.map_or("puzzle", |(_, icon)| icon)
+}
+
 fn card(plugin: &str, title: Words, summary: Words, status: Status) -> Card {
     Card {
         plugin: plugin.into(),
         title,
         summary,
         version: "0.3.1".into(),
-        icon: None,
+        icon: Some(drawing(plugin).into()),
         settings: !matches!(status, Status::Off { .. }),
         status,
+        official: !plugin.contains("weather"),
         slowed: false,
         traces: Vec::new(),
     }

@@ -2,7 +2,7 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 use app_kernel::Preferences;
 use app_shell_native::{in_dock, to_front};
-use app_shell_settings::{Desk, FreshSettings, OpenSettings, SettingsWindow, Target, open, open_fresh};
+use app_shell_settings::{Desk, FreshSettings, OpenFresh, OpenSettings, SettingsWindow, Target, open, open_fresh};
 use gpui::{App, Context, Render, Window, WindowHandle, WindowId};
 
 #[derive(Default)]
@@ -93,7 +93,7 @@ impl Settings {
         }
         self.fresh.replace(Fresh::Opening);
         in_dock(true);
-        let opening = open_fresh(self.kept.clone(), cx);
+        let opening = open_fresh(OpenFresh { source: self.desk(), kept: self.kept.clone() }, cx);
         let here = self.clone();
         cx.spawn(async move |cx| match opening.await {
             Ok(window) => {
@@ -130,6 +130,9 @@ impl Settings {
     pub fn reload(&self, cx: &mut App) {
         if let Some(window) = self.window() {
             drop(window.update(cx, |settings, window, cx| settings.reload(window, cx)));
+        }
+        if let Some(window) = self.fresh_window() {
+            drop(window.update(cx, |settings, _, cx| settings.reload(cx)));
         }
     }
 }

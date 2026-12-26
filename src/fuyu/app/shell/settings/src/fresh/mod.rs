@@ -1,12 +1,18 @@
+mod pages;
 #[cfg(test)]
 mod tests;
 
+use std::sync::Arc;
+
 use app_kernel::Preferences;
 use app_kit::{
-    Ground, Theme,
+    Ground, Size, Theme,
+    side_nav::{NavState, SideNav},
     side_shell::{SideShell, Sides, SidesChanged},
     stage,
     strip::{Strip, StripSlot},
+    text::Text,
+    unit,
 };
 use gpui::{
     App, AppContext, Bounds, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
@@ -15,7 +21,7 @@ use gpui::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{CloseWindow, MinimizeWindow, Word, ZoomWindow};
+use crate::{Card, CloseWindow, MinimizeWindow, Source, Word, ZoomWindow};
 
 const USUAL: (f32, f32) = (1120.0, 760.0);
 const LEAST: (f32, f32) = (560.0, 420.0);
@@ -38,8 +44,17 @@ impl Default for Side {
     }
 }
 
+pub struct OpenFresh {
+    pub source: Arc<dyn Source>,
+    pub kept: Preferences,
+}
+
 pub struct FreshSettings {
+    source: Arc<dyn Source>,
     kept: Preferences,
+    cards: Vec<Card>,
+    nav: Entity<NavState>,
+    reading: Task<()>,
     ground: Ground,
     sides: Entity<Sides>,
     saving: Task<()>,
@@ -48,7 +63,8 @@ pub struct FreshSettings {
 }
 
 impl FreshSettings {
-    fn new(kept: Preferences, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(opened: OpenFresh, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let OpenFresh { source, kept } = opened;
         let handle = cx.focus_handle();
         window.focus(&handle, cx);
         let ground = kept.get::<String>(GROUND).ok().flatten();
@@ -61,7 +77,11 @@ impl FreshSettings {
             };
             this.keep(SIDEBAR, side, cx);
         });
-        Self {
+        let mut made = Self {
+            source,
+            cards: Vec::new(),
+            nav: cx.new(|cx| NavState::new(pages::HOME, cx)),
+            reading: Task::ready(()),
             ground: ground
                 .and_then(|id| Ground::find(&id))
                 .unwrap_or_default(),
@@ -70,7 +90,20 @@ impl FreshSettings {
             saving: Task::ready(()),
             handle,
             _moved: moved,
-        }
+        };
+        made.reload(cx);
+        made
+    }
+
+    pub fn reload(&mut self, cx: &mut Context<Self>) {
+        let source = Arc::clone(&self.source);
+        self.reading = cx.spawn(async move |this, cx| {
+            let facts = cx.background_spawn(async move { source.facts() }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.cards = facts.cards;
+                cx.notify();
+            });
+        });
     }
 
     pub const fn ground(&self) -> Ground {
@@ -112,9 +145,25 @@ impl Render for FreshSettings {
             .left(StripSlot)
             .right(StripSlot)
             .right(StripSlot);
+        let sections = pages::sections(&self.cards, theme.lang);
+        let about = pages::about(theme.lang);
+        let title = pages::title(self.nav.read(cx).picked(), &self.cards, theme.lang);
+        let nav = self.nav.clone();
         let shell = SideShell::new(&self.sides, self.ground)
             .strip(strip)
-            .sidebar(Word::Pages.shared(theme.lang), |_, _, _| div());
+            .sidebar(Word::Pages.shared(theme.lang), move |on_right, _, _| {
+                let mut made = SideNav::new(("nav", usize::from(on_right)), &nav);
+                for section in &sections {
+                    made = made.section(section.clone());
+                }
+                made.foot(about.clone())
+            })
+            .sheet(
+                div()
+                    .px(unit(28.0))
+                    .py(unit(24.0))
+                    .child(Text::plain("title", title).size(Size::Xl).bold(true)),
+            );
         div()
             .id("fresh-settings")
             .track_focus(&self.handle)
@@ -127,7 +176,7 @@ impl Render for FreshSettings {
 }
 
 pub fn open_fresh(
-    kept: Preferences,
+    opened: OpenFresh,
     cx: &mut App,
 ) -> Task<gpui::Result<WindowHandle<FreshSettings>>> {
     let bounds = Bounds::centered(None, size(px(USUAL.0), px(USUAL.1)), cx);
@@ -144,6 +193,6 @@ pub fn open_fresh(
         ..WindowOptions::default()
     };
     cx.open_window(options, move |window, cx| {
-        cx.new(|cx| FreshSettings::new(kept, window, cx))
+        cx.new(|cx| FreshSettings::new(opened, window, cx))
     })
 }

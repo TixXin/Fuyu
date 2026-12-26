@@ -1,8 +1,11 @@
+use std::sync::Arc;
+
 use app_kernel::Preferences;
 use app_kit::{Spec, Theme};
 use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
 
-use super::{FreshSettings, SIDEBAR, Side};
+use super::{FreshSettings, OpenFresh, SIDEBAR, Side};
+use crate::tests::source::Told;
 
 const IN_LEFT_SLOT: f32 = if cfg!(target_os = "macos") {
     100.0
@@ -17,7 +20,11 @@ fn opened<'a>(
     let kept = Preferences::open(folder.join("settings.json")).0;
     cx.update(|cx| app_kit::install(Theme::new(&Spec::default()), cx));
     let given = kept.clone();
-    let (_, cx) = cx.add_window_view(move |window, cx| FreshSettings::new(given, window, cx));
+    let opened = OpenFresh {
+        source: Arc::new(Told::default()),
+        kept: given,
+    };
+    let (_, cx) = cx.add_window_view(move |window, cx| FreshSettings::new(opened, window, cx));
     cx.run_until_parked();
     (kept, cx)
 }
