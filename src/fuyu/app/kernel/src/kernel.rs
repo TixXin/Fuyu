@@ -9,7 +9,7 @@ use std::{
 };
 
 use fuyu_api::{
-    BoxFuture, Caller, Command, Contract, Failure, Frame, Manifest, Parts, Point, Signal, Surface,
+    BoxFuture, Caller, Command, Contract, Failure, Frame, Manifest, Parts, PluginRuntime, Point, Signal, Surface,
     UserAct, Wire, decode, encode,
 };
 use serde::{Serialize, de::DeserializeOwned};
@@ -74,6 +74,7 @@ pub struct Options {
 
 #[derive(Debug, Clone)]
 pub struct Plugin {
+    pub runtime: PluginRuntime,
     pub id: Arc<str>,
     pub version: String,
     pub official: bool,
@@ -244,13 +245,7 @@ impl Kernel {
                 .map_or_else(Vec::new, |hunt| hunt.paused.clone())
         };
         for (id, entry) in entries {
-            let read = Package::read(&self.0.packages().join(&entry.folder)).and_then(|package| {
-                if *package.id == *id {
-                    Ok(package)
-                } else {
-                    Err(format!("its folder holds {}", package.id))
-                }
-            });
+            let read = Package::installed(&self.0.packages().join(&entry.folder), &id, entry.runtime);
             let Some(unit) = self.0.unit(&id) else { return };
             match read {
                 Ok(package) => {
@@ -347,6 +342,7 @@ impl Kernel {
             .iter()
             .map(|(id, entry)| Plugin {
                 id: Arc::from(id.as_str()),
+                runtime: entry.runtime,
                 version: entry.version.clone(),
                 official: entry.official,
                 source: entry.source(),

@@ -50,7 +50,7 @@ impl SettingsWindow {
         let cards = &self.facts.cards;
         let on = cards
             .iter()
-            .filter(|card| !matches!(card.status, Status::Off { .. }))
+            .filter(|card| app_kernel::supports_runtime(card.runtime) && !matches!(card.status, Status::Off { .. }))
             .count();
         let troubled = cards.iter().filter(|card| in_trouble(&card.status)).count();
         let changed = pages::find(CHANGED).map_or(0, |page| {

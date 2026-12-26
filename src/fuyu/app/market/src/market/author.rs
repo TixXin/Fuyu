@@ -7,7 +7,8 @@ use super::{
     sign::{Key, Signature, signer},
 };
 
-const COMMIT: &str = "fuyu-plugin-commit/1";
+const OLD_COMMIT: &str = "fuyu-plugin-commit/1";
+const COMMIT: &str = "fuyu-plugin-commit/2";
 const ENDORSED: &str = "fuyu-plugin-key/1";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,14 +35,13 @@ pub enum Moved {
 }
 
 pub fn commit_text(id: &str, release: &Release) -> String {
-    [
-        COMMIT,
-        id,
-        release.version_text(),
-        &release.repository,
-        &release.commit,
-    ]
-    .join("\n")
+    let domain = if release.legacy_signature { OLD_COMMIT } else { COMMIT };
+    let mut text = [domain, id, release.version_text(), &release.repository, &release.commit].join("\n");
+    if !release.legacy_signature {
+        text.push('\n');
+        text.push_str(release.runtime.as_str());
+    }
+    text
 }
 
 pub fn endorsement_text(id: &str, key: &Key) -> String {

@@ -151,6 +151,13 @@ impl Market {
                 release.version_text()
             )));
         }
+        if package.manifest.runtime != release.runtime {
+            return Err(Stuck::Damaged(format!(
+                "{id}: 插件类型和目录不符 / runtime mismatch: plugin.toml = {}, index = {}",
+                package.manifest.runtime.as_str(),
+                release.runtime.as_str()
+            )));
+        }
         let now = self.installed(id).and_then(|plugin| semver::Version::parse(&plugin.version).ok());
         if now.is_some_and(|now| release.version.cmp_precedence(&now).is_le()) {
             return Err(Stuck::NothingNewer);

@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use app_kernel::{Kernel, Status};
+use app_kernel::Kernel;
 use fuyu_api::{Setting, Words};
 use serde_json::Value;
 
@@ -34,7 +34,7 @@ impl Store for Kernel {
     fn read(&self) -> Vec<Entry> {
         self.plugins()
             .into_iter()
-            .filter(|plugin| !matches!(plugin.status, Status::Off { .. }))
+            .filter(crate::desk::available)
             .filter_map(|plugin| {
                 let manifest = plugin.manifest?;
                 if manifest.settings.is_empty() {
@@ -67,7 +67,7 @@ impl Store for Kernel {
             able: self
                 .plugins()
                 .into_iter()
-                .filter(|plugin| !matches!(plugin.status, Status::Off { .. }))
+                .filter(crate::desk::available)
                 .filter_map(|plugin| {
                     let manifest = plugin.manifest?;
                     manifest

@@ -111,7 +111,7 @@ impl Shared {
                 .collect();
             let resume: Vec<Arc<str>> = before
                 .difference(now)
-                .filter(|id| book.roster.on(id))
+                .filter(|id| book.roster.enabled(id))
                 .map(|id| id.as_str().into())
                 .collect();
             (stop, resume)
@@ -129,7 +129,7 @@ impl Shared {
             let Some(unit) = self.unit(&id) else { continue };
             let _one_at_a_time = unit.gate.lock_owned().await;
             let off = matches!(self.status(&id), Some(Status::Off { .. }));
-            if off && lock(&self.book).roster.on(&id) {
+            if off && lock(&self.book).roster.enabled(&id) {
                 self.wake(&id);
             }
         }
@@ -192,7 +192,7 @@ impl Kernel {
                 let mut book = lock(&shared.book);
                 let on = book.roster.plugins.iter();
                 let suspects: Vec<String> = on
-                    .filter(|(_, entry)| entry.off.is_none())
+                    .filter(|(_, entry)| entry.off.is_none() && crate::supports_runtime(entry.runtime))
                     .map(|(id, _)| id.clone())
                     .collect();
                 if suspects.is_empty() {

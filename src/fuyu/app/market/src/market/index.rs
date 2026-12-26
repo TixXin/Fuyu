@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use app_kernel::is_plugin_id;
-use fuyu_api::Words;
+use fuyu_api::{PluginRuntime, Words};
 use jiff::Timestamp;
 use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -45,6 +45,10 @@ pub struct Release {
     text: String,
     #[serde(skip, default = "nothing")]
     pub version: Version,
+    #[serde(default)]
+    pub runtime: PluginRuntime,
+    #[serde(skip)]
+    pub(super) legacy_signature: bool,
     pub repository: String,
     pub commit: String,
     #[serde(default)]
@@ -138,7 +142,9 @@ impl Release {
     }
 
     fn read(value: Value, id: &str, official: bool, hosts: Hosts) -> Result<Self, String> {
+        let legacy_signature = value.get("runtime").is_none();
         let mut release: Self = serde_json::from_value(value).map_err(|error| error.to_string())?;
+        release.legacy_signature = legacy_signature;
         release.version = Version::parse(&release.text).map_err(|error| error.to_string())?;
         let scope = id.trim_start_matches('@').split('/').next().unwrap_or_default();
         let owner = owner(&release.repository).ok_or("its repository is not one on GitHub")?;

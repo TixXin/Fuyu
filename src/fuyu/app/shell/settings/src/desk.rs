@@ -183,8 +183,9 @@ fn icon(folder: &Path, manifest: &Manifest) -> Option<IconSource> {
 
 fn card(kernel: &Kernel, plugin: Plugin) -> Card {
     let manifest = plugin.manifest.as_deref();
-    let is_on = !matches!(plugin.status, Status::Off { .. });
+    let is_on = available(&plugin);
     Card {
+        runtime: plugin.runtime,
         title: manifest.map_or_else(|| named(&plugin.id), |manifest| manifest.title.clone()),
         summary: manifest.map_or_else(Words::default, |manifest| manifest.summary.clone()),
         icon: manifest.and_then(|manifest| icon(&plugin.folder, manifest)),
@@ -197,10 +198,12 @@ fn card(kernel: &Kernel, plugin: Plugin) -> Card {
     }
 }
 
+pub(crate) fn available(plugin: &Plugin) -> bool {
+    app_kernel::supports_runtime(plugin.runtime) && !matches!(plugin.status, Status::Off { .. })
+}
+
 fn offers(plugins: &[Plugin], point: Point) -> Vec<Offer> {
-    let on = plugins
-        .iter()
-        .filter(|plugin| !matches!(plugin.status, Status::Off { .. }));
+    let on = plugins.iter().filter(|plugin| available(plugin));
     on.filter_map(|plugin| Some((&plugin.id, plugin.manifest.as_ref()?)))
         .flat_map(|(id, manifest)| {
             let of_kind = manifest.points.iter().filter(move |one| one.kind == point);
@@ -254,9 +257,7 @@ fn commands(kernel: &Kernel, plugins: &[Plugin], refused: &[NotFree]) -> Vec<Com
 }
 
 fn tray_offers(plugins: &[Plugin]) -> Vec<Offer> {
-    let on = plugins
-        .iter()
-        .filter(|plugin| !matches!(plugin.status, Status::Off { .. }));
+    let on = plugins.iter().filter(|plugin| available(plugin));
     on.filter_map(|plugin| {
         let manifest = plugin.manifest.as_ref()?;
         let point = manifest.points.iter().find(|one| one.kind == Point::Tray)?;

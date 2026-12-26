@@ -23,6 +23,9 @@ macro_rules! words {
 }
 
 words! {
+    RustPlugin: "Rust 插件", "Rust plugin";
+    NodePlugin: "Node 插件", "Node plugin";
+    NodeUnavailable: "这一版还跑不了 Node 插件", "This version cannot run Node plugins yet";
     PluginSettings: "插件设置", "Plugin settings";
     PluginNames: "哪个插件", "Which plugin";
     Nothing: "没有可改的设置", "Nothing to set up";

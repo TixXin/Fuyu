@@ -660,7 +660,11 @@ impl Unit {
         };
         self.memory_before = None;
         self.faults.clear();
-        if self.copy.is_none() {
+        if let Some(status) = self.package.as_ref().and_then(|now| Status::unavailable(now.manifest.runtime)) {
+            self.package = None;
+            self.off(None);
+            self.show(status);
+        } else if self.copy.is_none() {
             self.phase = Phase::Idle;
             self.show(Status::Idle);
         } else {

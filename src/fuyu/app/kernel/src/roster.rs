@@ -4,6 +4,7 @@ use std::{
     path::PathBuf,
 };
 
+use fuyu_api::PluginRuntime;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -23,6 +24,8 @@ pub enum Why {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Entry {
+    #[serde(default)]
+    pub runtime: PluginRuntime,
     pub version: String,
     pub folder: String,
     #[serde(default)]
@@ -113,6 +116,10 @@ impl Roster {
     }
 
     pub fn on(&self, id: &str) -> bool {
+        self.enabled(id) && crate::supports_runtime(self.plugins[id].runtime)
+    }
+
+    pub fn enabled(&self, id: &str) -> bool {
         self.plugins
             .get(id)
             .is_some_and(|entry| entry.off.is_none() && !self.paused.contains(id))

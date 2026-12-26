@@ -32,6 +32,8 @@ pub enum Patience {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Snapshot {
+    #[serde(default)]
+    pub runtime: fuyu_api::PluginRuntime,
     pub name: String,
     pub version: String,
     pub folder: String,
@@ -92,15 +94,12 @@ impl Shared {
             let book = lock(&self.book);
             let unread = !book.packages.contains_key(id);
             let entry = book.roster.plugins.get(&**id).filter(|_| unread);
-            entry.map(|entry| self.folder_of(&entry.folder))
+            entry.map(|entry| (self.folder_of(&entry.folder), entry.runtime))
         };
-        let Some(folder) = folder else {
+        let Some((folder, runtime)) = folder else {
             return Ok(());
         };
-        let package = Package::read(&folder)?;
-        if package.id != *id {
-            return Err(format!("its folder holds {}", package.id));
-        }
+        let package = Package::installed(&folder, id, runtime)?;
         lock(&self.book)
             .packages
             .insert(Arc::clone(id), Arc::new(package));
@@ -159,6 +158,9 @@ impl Shared {
     }
 
     fn joined(roster: &mut crate::roster::Roster, package: &Package) {
+        if !crate::supports_runtime(package.manifest.runtime) {
+            return;
+        }
         for service in &package.manifest.provides {
             roster.join(service, None, &package.id);
         }
@@ -206,6 +208,7 @@ impl Shared {
     fn first(&self, package: Package, folder: String, source: Source, off: Option<Why>) -> Result<(), String> {
         let id = Arc::clone(&package.id);
         let mut entry = Entry {
+            runtime: package.manifest.runtime,
             version: package.manifest.version.clone(),
             folder,
             official: false,
@@ -323,6 +326,7 @@ impl Shared {
         };
         let entry = entry.ok_or_else(|| format!("{id} is not installed"))?;
         let snapshot = Snapshot {
+            runtime: entry.runtime,
             name: files::unused_name(),
             source: Some(entry.source()),
             version: entry.version,
@@ -456,7 +460,7 @@ impl Shared {
                 }
                 let forgiven = self.forgive(id);
                 if (forgiven || matches!(status, Some(Status::NotNeeded | Status::Broken { .. })))
-                    && lock(&self.book).roster.on(id)
+                    && lock(&self.book).roster.enabled(id)
                 {
                     self.wake(id);
                 }
@@ -531,6 +535,7 @@ impl Shared {
         let written = book.roster.change(|roster| {
             let mut same = false;
             if let Some(entry) = roster.plugins.get_mut(&**id) {
+                entry.runtime = target.package.manifest.runtime;
                 entry.version.clone_from(&target.package.manifest.version);
                 entry.folder.clone_from(&target.folder);
                 same = entry.comes_from(target.source.clone());
@@ -585,7 +590,7 @@ impl Shared {
             .into_iter()
             .find(|snapshot| snapshot.name == name);
         let chosen = chosen.ok_or_else(|| "that copy is not there any more".to_owned())?;
-        let package = Arc::new(Package::read(&self.folder_of(&chosen.folder))?);
+        let package = Arc::new(Package::installed(&self.folder_of(&chosen.folder), id, chosen.runtime)?);
         let (before, state) = self
             .pause_and_copy(id, Some(self.limits.update_wait))
             .await?;
@@ -743,6 +748,7 @@ impl Shared {
                     if let Some(before) = version {
                         let _ = lock(&self.book).roster.change(|roster| {
                             if let Some(entry) = roster.plugins.get_mut(&*id) {
+                                entry.runtime = before.runtime;
                                 entry.version = before.version;
                                 entry.folder = before.folder;
                                 entry.updating = None;

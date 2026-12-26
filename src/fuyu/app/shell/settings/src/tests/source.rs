@@ -99,6 +99,7 @@ pub fn offer(key: &str) -> Offer {
 
 pub fn card(plugin: &str, status: Status) -> Card {
     Card {
+        runtime: fuyu_api::PluginRuntime::Rust,
         plugin: plugin.into(),
         title: words(&format!("中{plugin}"), plugin),
         summary: words("简介", "About it"),

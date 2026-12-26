@@ -422,6 +422,12 @@ impl Shared {
         let (Some(package), Some(unit)) = (package, self.unit(id)) else {
             return;
         };
+        if let Some(status) = Status::unavailable(package.manifest.runtime) {
+            lock(&unit.status).clone_from(&status);
+            self.tell(News::Status { plugin: Arc::clone(id), status });
+            self.holder_changed();
+            return;
+        }
         if !self.is_needed(&package) {
             *lock(&unit.status) = Status::NotNeeded;
             self.holder_changed();

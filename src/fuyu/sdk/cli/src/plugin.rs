@@ -59,7 +59,7 @@ fn command(mut args: Vec<String>) -> Result<(), Failed> {
         }
         "build" => {
             let done = build(&options)?;
-            println!("编好了 / built: {}（{} 字节 / bytes）", done.folder.display(), done.wasm_bytes);
+            println!("{done}");
             Ok(())
         }
         "dev" => dev(&options, app.as_deref()),
