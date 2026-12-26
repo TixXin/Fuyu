@@ -3,17 +3,7 @@ mod capture;
 mod changes;
 mod general;
 mod ground;
-mod home {
-    include!("home.rs");
-
-    pub(super) fn drawn(real: Option<&Entity<Island>>, cx: &mut Context<FreshSettings>) -> Stage {
-        Stage {
-            island: real.map(|real| Island::picture_of(real, cx)),
-            wall: Wall::Drawn,
-            _reading: Task::ready(()),
-        }
-    }
-}
+mod home;
 mod known;
 mod layout;
 mod notices;
@@ -150,7 +140,7 @@ impl FreshSettings {
         if !hidden {
             heard.push(cx.observe_window_activation(window, |this, window, cx| {
                 if this.loaded && window.is_window_active()
-                    && matches!(this.at.as_ref(), crate::pages::GENERAL | crate::pages::NOTICES)
+                    && matches!(this.at.as_ref(), pages::HOME | crate::pages::GENERAL | crate::pages::NOTICES)
                 {
                     this.reload(cx);
                 }
@@ -175,7 +165,7 @@ impl FreshSettings {
             panels: Panels::new(window, cx),
             at: pages::HOME.into(),
             arrive: Arrive::default(),
-            stage: if hidden { home::drawn(island.as_ref(), cx) } else { Stage::new(island.as_ref(), cx) },
+            stage: Stage::new(island.as_ref(), hidden, window, cx),
             shelf: Shelf::new(Theme::of(cx).lang, window, cx),
             form,
             rows: Vec::new(),
@@ -216,7 +206,9 @@ impl FreshSettings {
         self.reading.set(request);
         cx.spawn(async move |this, cx| {
             writing.await;
-            let known = cx.background_spawn(async move { Known::read(&*source).checked(&kept) }).await;
+            let (known, bar_error) = cx.background_spawn(async move {
+                (Known::read(&*source).checked(&kept), source.island().1.is_some())
+            }).await;
             let _ = window.update(cx, |_, window, cx| {
                 this.update(cx, |this, cx| {
                     if request != this.reading.get() {
@@ -230,6 +222,7 @@ impl FreshSettings {
                     this.notices.reloaded(&known.notices);
                     this.known = known;
                     this.loaded = true;
+                    this.home_reloaded(bar_error, window, cx);
                     this.fill(window, cx);
                     this.panels.look_again(&this.known, cx);
                     this.restore_scroll(cx);
@@ -243,6 +236,9 @@ impl FreshSettings {
         let top = |page: &SharedString| pages::above(page, cards).map_or_else(|| page.clone(), SharedString::from);
         let (before, after) = (top(&self.at), top(&to));
         if self.at != to {
+            if self.at == pages::HOME {
+                self.leave_home(window, cx);
+            }
             let deeper = f32::from(u8::from(after != to)) - f32::from(u8::from(before != self.at));
             self.send_typed(window, cx);
             self.pending_scroll = None;
@@ -250,6 +246,9 @@ impl FreshSettings {
             self.problem = None;
             self.arrive.start(deeper, cx);
             self.scroll = ScrollHandle::new();
+            if self.at == pages::HOME {
+                self.sync_home(window, cx);
+            }
             self.fill(window, cx);
             if self.loaded && self.at == crate::pages::NOTICES {
                 self.reload(cx);
@@ -342,6 +341,7 @@ impl Render for FreshSettings {
         if self.panels.speak(&self.known, window, cx) {
             window.set_window_title(Word::Settings.text(theme.lang));
             self.shelf.speak(theme.lang, window, cx);
+            self.translate_home(window, cx);
             self.fill(window, cx);
         }
         let capsules = [false, true].map(|on_right| self.panels.capsule(on_right, cx));

@@ -1,4 +1,5 @@
 mod find;
+mod home;
 mod plan;
 
 use std::{
@@ -15,7 +16,7 @@ use app_shell_settings::{FreshSettings, OpenFresh, Source};
 use fuyu_api::PluginRuntime;
 use gpui::{App, AppContext, Application, AsyncApp, BgraImage, InputEvent, KeyUpEvent, QuitMode, WindowHandle, px, size};
 
-use crate::{demo::Demo, island, sixty};
+use crate::{demo::Demo, items, sixty};
 use plan::Shot;
 
 type Done<T> = Result<T, Box<dyn std::error::Error>>;
@@ -33,16 +34,18 @@ fn start(words: &[String]) -> Done<()> {
     let temp = tempfile::tempdir_in(&folder)?;
     let mut jobs = Vec::with_capacity(shots.len());
     for (index, shot) in shots.into_iter().enumerate() {
-        let (kept, trouble) = Preferences::open(temp.path().join(format!("{index}.json")));
+        let path = temp.path().join(format!("{index}.json"));
+        let (kept, trouble) = Preferences::open(path.clone());
         if let Some(why) = trouble {
             return Err(why.into());
         }
         kept.set("settings-ground", &shot.ground.id())?;
+        items::seed(shot.page, &kept)?;
         kept.set("settings-sidebar", &serde_json::json!({
             "open": shot.side.ends_with("-open"),
             "on_right": shot.side.starts_with("right-"),
         }))?;
-        jobs.push((shot, kept));
+        jobs.push((shot, kept, path));
     }
     let result = Rc::new(Cell::new(None));
     let finished = Rc::clone(&result);
@@ -74,16 +77,35 @@ fn draw(shown: WindowHandle<FreshSettings>, cx: &mut App) -> Done<()> {
     Ok(())
 }
 
-async fn all(folder: &Path, jobs: Vec<(Shot, Preferences)>, cx: &mut AsyncApp) -> Done<()> {
-    for (shot, kept) in jobs {
-        let picture = capture(shot, kept, cx).await.map_err(|error| format!("{}: {error}", shot.page))?;
+async fn all(folder: &Path, jobs: Vec<(Shot, Preferences, std::path::PathBuf)>, cx: &mut AsyncApp) -> Done<()> {
+    for (shot, kept, file) in jobs {
+        let bar = if shot.page == "home-failed" {
+            let blocked = file.join("bar.json");
+            cx.background_spawn(async move { Preferences::open(blocked).0 }).await
+        } else {
+            kept.clone()
+        };
+        let picture = capture(shot, kept, bar, cx).await.map_err(|error| format!("{}: {error}", shot.page))?;
         let path = folder.to_owned();
-        cx.background_spawn(async move { save(&path, shot, picture).map_err(|error| error.to_string()) }).await?;
+        cx.background_spawn(async move {
+            if shot.page.starts_with("home-") && shot.page != "home-failed" {
+                let (reopened, error) = Preferences::open(file);
+                if let Some(error) = error {
+                    return Err(error);
+                }
+                let island = reopened.get::<serde_json::Value>("island")?;
+                println!("{} · reopened island = {island:?}", shot.page);
+            }
+            save(&path, shot, picture).map_err(|error| error.to_string())
+        }).await?;
     }
     Ok(())
 }
 
 fn target(shot: Shot, source: &Demo) -> Done<String> {
+    if shot.page.starts_with("home-") {
+        return Ok("home".to_owned());
+    }
     if shot.sixty {
         return Ok(sixty::target(shot.page).to_owned());
     }
@@ -99,24 +121,36 @@ fn target(shot: Shot, source: &Demo) -> Done<String> {
     Ok(format!("plugin:{}", card.plugin))
 }
 
-async fn capture(shot: Shot, kept: Preferences, cx: &mut AsyncApp) -> Done<BgraImage> {
+async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut AsyncApp) -> Done<BgraImage> {
     let Shot { lang, ground, size: (width, height), .. } = shot;
-    let source = Arc::new(if shot.find {
+    let mut source = if shot.find {
         find::demo(shot.page)?
     } else if shot.sixty {
         sixty::demo(shot.page)
     } else {
         Demo::new(false, shot.page != "node")
-    });
+    };
+    let samples = if shot.page.starts_with("home") {
+        items::setup(&mut source, shot.page, &bar)
+    } else {
+        Vec::new()
+    };
+    let source = Arc::new(source);
     let target = (!shot.find).then(|| target(shot, &source)).transpose()?;
+    let prefs = kept.clone();
     let opening = cx.update(|cx| {
         let initial = match (shot.find, shot.page, lang) {
             (true, "blocks", Lang::En) => Lang::Zh,
             (true, "blocks", Lang::Zh) => Lang::En,
             _ => lang,
         };
-        Theme::new(&Spec { lang: initial, look: ground.look(), ..Spec::default() }).install(cx);
-        let island = Some(island::made(lang, cx));
+        let font_scale = if shot.page == "home-long" { 1.25 } else { 1.0 };
+        Theme::new(&Spec { lang: initial, look: ground.look(), font_scale, ..Spec::default() }).install(cx);
+        let island = match shot.page {
+            "home-offline" => None,
+            "home-conflict" => Some(crate::island::made(lang, &samples, source.island().0, cx)),
+            _ => Some(items::make(&source, &samples, &bar, lang, cx)),
+        };
         let opened = OpenFresh { source, kept, island };
         FreshSettings::open_hidden(opened, size(px(width.into()), px(height.into())), cx)
     });
@@ -158,6 +192,9 @@ async fn capture(shot: Shot, kept: Preferences, cx: &mut AsyncApp) -> Done<BgraI
     for _ in 0..frames {
         cx.update(|cx| draw(shown, cx))?;
         cx.background_executor().timer(frame).await;
+    }
+    if shot.page.starts_with("home-") {
+        home::prepare(shown, shot, prefs, cx).await?;
     }
     if let Some(key) = shot.key {
         cx.update(|cx| find::press(shown, key, cx))?;

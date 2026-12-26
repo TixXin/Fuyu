@@ -1,6 +1,7 @@
 #[path = "../settings/demo.rs"]
 mod demo;
 mod island;
+mod items;
 mod shoot;
 mod sixty;
 
@@ -32,13 +33,15 @@ fn main() {
             ]);
             cx.on_window_closed(|cx, _| cx.quit()).detach();
             let kept = std::env::temp_dir().join("fuyu-fresh-settings.json");
-            let source = Arc::new(if has("sixty") && !has("empty") {
+            let mut source = if has("sixty") && !has("empty") {
                 sixty::demo("")
             } else {
                 demo::Demo::new(has("empty"), true)
-            });
+            };
             let kept = Preferences::open(kept).0;
-            let island = Some(island::made(spec.lang, cx));
+            let samples = items::setup(&mut source, if has("empty") { "empty" } else { "home" }, &kept);
+            let island = Some(items::make(&source, &samples, &kept, spec.lang, cx));
+            let source = Arc::new(source);
             let opening = open_fresh(OpenFresh { source, kept, island }, cx);
             cx.spawn(async move |cx| match opening.await {
                 Ok(_) => cx.update(|cx| cx.activate(true)),
