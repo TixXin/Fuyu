@@ -8,6 +8,7 @@ use super::{
     space,
 };
 use crate::{
+    desktop::{Desk, Seen},
     rules::{
         fullscreen::{
             Fullscreen,
@@ -96,6 +97,13 @@ pub(super) fn front_window() -> Option<Pixels> {
     let own = windows(&[]).into_iter().filter(|window| window.process == i64::from(pid)).collect::<Vec<_>>();
     let displays = screens().iter().map(|screen| Display { area: screen.area, full_space: false }).collect::<Vec<_>>();
     pick_front_window(&own, &displays)
+}
+
+#[must_use]
+pub fn desks() -> Vec<Desk> {
+    let full = covered();
+    let seen = |area: &Pixels| if full.contains(area) { Seen::Fullscreen } else { Seen::Open };
+    screens().into_iter().map(|screen| Desk { seen: seen(&screen.area), screen }).collect()
 }
 
 #[must_use]

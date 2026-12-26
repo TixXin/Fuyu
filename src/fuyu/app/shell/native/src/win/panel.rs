@@ -17,7 +17,7 @@ use windows::Win32::{
     },
 };
 
-use super::{front, fullscreen, glass::Glass, order, screens::PLAIN_DPI, taskbar};
+use super::{desktop, front, fullscreen, glass::Glass, order, screens::PLAIN_DPI, taskbar};
 use crate::{
     panel::{Kind, Moment, Tint, Told},
     rules::{
@@ -71,6 +71,14 @@ unsafe extern "system" fn watch(window: HWND, message: u32, w: WPARAM, l: LPARAM
     if message == SOON {
         inner.catch_up();
         return LRESULT(0);
+    }
+    if inner.kind == Kind::Desktop {
+        if message == WM_WINDOWPOSCHANGING && l.0 != 0 {
+            desktop::hold(window, unsafe { &mut *(l.0 as *mut WINDOWPOS) });
+        }
+        if message == WM_SYSCOMMAND && w.0 & 0xfff0 == SC_MINIMIZE as usize {
+            return LRESULT(0);
+        }
     }
     let answer = unsafe { DefSubclassProc(window, message, w, l) };
     match message {
@@ -209,7 +217,7 @@ impl Panel {
         Self::adopt_raw(HWND(handle.hwnd.get() as *mut _), kind, told)
     }
 
-    fn adopt_raw(window: HWND, kind: Kind, told: Told) -> std::io::Result<Self> {
+    pub(super) fn adopt_raw(window: HWND, kind: Kind, told: Told) -> std::io::Result<Self> {
         let inner = Rc::new(Inner {
             window,
             kind,
@@ -239,7 +247,11 @@ impl Panel {
         let panel = Self(Rc::new(Held(inner)));
         panel.soon(move |_| {
             drop(unsafe { SetWindowPos(window, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED) });
-            order::set_topmost(window, true);
+            if kind == Kind::Desktop {
+                desktop::sit(window);
+            } else {
+                order::set_topmost(window, true);
+            }
         });
         Ok(panel)
     }
@@ -284,6 +296,10 @@ impl Panel {
 
     pub fn sit_on(&self, bar: Option<isize>) {
         taskbar::sit_on(self.0.0.window, bar);
+    }
+
+    pub fn settle(&self) -> bool {
+        self.alive() && desktop::settle(self.0.0.window)
     }
 
     pub fn show(&self, on: bool) {

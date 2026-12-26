@@ -12,6 +12,7 @@ fn labels(island: IslandNow, lang: Lang) -> Vec<String> {
             label
         }
         Row::Line => "-".to_owned(),
+        Row::More { label, .. } => label,
     };
     let rows = menu_rows(&[command("tidy", "Tidy up")], island, lang);
     rows.into_iter().map(label).collect()
@@ -36,7 +37,7 @@ fn a_row_comes_back_as_what_it_stands_for() {
         .iter()
         .filter_map(|row| match row {
             Row::Command { id, .. } => MenuPick::read(id),
-            Row::Line => None,
+            Row::Line | Row::More { .. } => None,
         })
         .collect();
     let tidy = MenuPick::Command {

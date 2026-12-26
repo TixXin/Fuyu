@@ -26,7 +26,7 @@ unsafe extern "system" fn keep(window: HWND, list: LPARAM) -> BOOL {
     BOOL(1)
 }
 
-fn report() -> Report {
+pub(super) fn report() -> Report {
     match unsafe { SHQueryUserNotificationState() } {
         Ok(QUNS_NOT_PRESENT) => Report::Away,
         Ok(QUNS_BUSY) => Report::Busy,
@@ -74,7 +74,7 @@ fn read(window: HWND, never: &[String]) -> Option<Look> {
     Some(look)
 }
 
-fn all(never: &[String]) -> Vec<Look> {
+pub(super) fn all(never: &[String]) -> Vec<Look> {
     let mut found: Vec<HWND> = Vec::new();
     drop(unsafe { EnumWindows(Some(keep), LPARAM((&raw mut found) as isize)) });
     found.into_iter().filter_map(|window| read(window, never)).collect()

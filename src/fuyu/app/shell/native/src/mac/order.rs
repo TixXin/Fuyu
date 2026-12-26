@@ -1,6 +1,6 @@
 use objc2::{MainThreadMarker, msg_send, runtime::AnyObject, sel};
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationOptions, NSColorSpace, NSFloatingWindowLevel, NSMainMenuWindowLevel, NSPanel, NSRunningApplication, NSView, NSWindow,
+    NSApplication, NSApplicationActivationOptions, NSColorSpace, NSFloatingWindowLevel, NSMainMenuWindowLevel, NSPanel, NSRunningApplication, NSView, NSWindow, NSWindowLevel,
     NSWindowAnimationBehavior, NSWindowCollectionBehavior, NSWindowStyleMask,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize};
@@ -15,6 +15,7 @@ use crate::{
     screen::Pixels,
 };
 
+const DESKTOP_ICONS: NSWindowLevel = -2_147_483_603;
 const ABOVE_THE_MENU_BAR: isize = 3;
 const WITH_A_TITLE_BAR: NSWindowStyleMask = NSWindowStyleMask::Titled
     .union(NSWindowStyleMask::Closable)
@@ -26,6 +27,7 @@ pub(super) fn level_of(kind: Kind) -> isize {
         Kind::Island => NSMainMenuWindowLevel + ABOVE_THE_MENU_BAR,
         Kind::Popup => NSMainMenuWindowLevel + ABOVE_THE_MENU_BAR + 1,
         Kind::Pin | Kind::Taskbar => NSFloatingWindowLevel,
+        Kind::Desktop => DESKTOP_ICONS + 1,
     }
 }
 

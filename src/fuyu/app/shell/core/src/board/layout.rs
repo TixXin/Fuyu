@@ -40,13 +40,13 @@ pub struct Layout {
 
 #[derive(Deserialize)]
 #[serde(untagged)]
-pub(super) enum Maybe<Value> {
+pub(crate) enum Maybe<Value> {
     Good(Value),
     Bad(IgnoredAny),
 }
 
 impl<Value> Maybe<Value> {
-    pub(super) fn good(self) -> Option<Value> {
+    pub(crate) fn good(self) -> Option<Value> {
         match self {
             Self::Good(value) => Some(value),
             Self::Bad(_) => None,

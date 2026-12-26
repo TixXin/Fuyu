@@ -3,12 +3,12 @@ use gpui::{
     Pixels, Window,
 };
 
-pub(super) struct Scaled {
+pub(crate) struct Scaled {
     scale: f32,
     child: AnyElement,
 }
 
-pub(super) fn scaled(scale: f32, child: AnyElement) -> Scaled {
+pub(crate) fn scaled(scale: f32, child: AnyElement) -> Scaled {
     Scaled { scale, child }
 }
 

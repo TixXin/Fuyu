@@ -3,7 +3,7 @@ use std::{cell::RefCell, sync::Arc};
 use raw_window_handle::HasWindowHandle;
 use tray_icon::{
     MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
-    menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem},
+    menu::{CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu},
 };
 
 use crate::screen::Pixels;
@@ -19,6 +19,7 @@ pub struct Icon {
 pub enum Row {
     Command { id: String, label: String, on: Option<bool>, enabled: bool },
     Line,
+    More { label: String, rows: Vec<Row> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,17 +41,31 @@ fn image(icon: Icon) -> std::io::Result<tray_icon::Icon> {
     tray_icon::Icon::from_rgba(icon.rgba, icon.width, icon.height).map_err(other)
 }
 
-fn menu(rows: &[Row]) -> std::io::Result<Menu> {
-    let menu = Menu::new();
+fn fill(rows: &[Row], put: &dyn Fn(&dyn IsMenuItem) -> tray_icon::menu::Result<()>) -> std::io::Result<()> {
     for row in rows {
         match row {
-            Row::Line => menu.append(&PredefinedMenuItem::separator()),
-            Row::Command { id, label, on: Some(on), enabled } => menu.append(&CheckMenuItem::with_id(id, label, *enabled, *on, None)),
-            Row::Command { id, label, on: None, enabled } => menu.append(&MenuItem::with_id(id, label, *enabled, None)),
+            Row::Line => put(&PredefinedMenuItem::separator()),
+            Row::Command { id, label, on: Some(on), enabled } => put(&CheckMenuItem::with_id(id, label, *enabled, *on, None)),
+            Row::Command { id, label, on: None, enabled } => put(&MenuItem::with_id(id, label, *enabled, None)),
+            Row::More { label, rows } => {
+                let inside = Submenu::new(label, !rows.is_empty());
+                fill(rows, &|item| inside.append(item))?;
+                put(&inside)
+            }
         }
         .map_err(other)?;
     }
+    Ok(())
+}
+
+fn menu(rows: &[Row]) -> std::io::Result<Menu> {
+    let menu = Menu::new();
+    fill(rows, &|item| menu.append(item))?;
     Ok(menu)
+}
+
+pub fn context_menu(rows: &[Row], window: &impl HasWindowHandle) -> std::io::Result<Option<Box<dyn FnOnce() -> bool>>> {
+    Ok(crate::system::pop_up_menu(menu(rows)?, window))
 }
 
 fn area(rect: tray_icon::Rect) -> Pixels {

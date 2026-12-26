@@ -8,6 +8,7 @@ pub enum Kind {
     Popup,
     Pin,
     Taskbar,
+    Desktop,
 }
 
 impl Kind {

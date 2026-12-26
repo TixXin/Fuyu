@@ -289,6 +289,10 @@ impl Panel {
         }
     }
 
+    pub fn settle(&self) -> bool {
+        false
+    }
+
     pub fn show(&self, on: bool) {
         if !self.alive() {
             return;

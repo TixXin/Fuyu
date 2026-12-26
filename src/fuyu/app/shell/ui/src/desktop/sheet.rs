@@ -1,0 +1,294 @@
+use std::rc::Rc;
+
+use app_kit::{
+    Radius, Size, Theme, Tone,
+    button::Button,
+    icon::{Icon, IconSource},
+    stage,
+};
+use app_shell_core::{
+    board::size::{PADDING_X, PADDING_Y},
+    desktop::{
+        frame::Frame,
+        resize::{Grip, Side},
+    },
+};
+use gpui::{
+    AnyElement, Context, CursorStyle, DispatchPhase, Div, InteractiveElement, IntoElement,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Render, Role,
+    StatefulInteractiveElement, Styled, WeakEntity, Window, canvas, div, prelude::FluentBuilder,
+    px,
+};
+
+use super::{Desktop, DesktopDeed, DesktopHost, hand::Act, words::Word};
+use crate::{
+    board::{Piece, WidgetKind, scaled::scaled},
+    host::Standing,
+    letters::lettered,
+    words::Word as Shared,
+};
+
+const EDGE: f32 = 6.0;
+const CORNER: f32 = 12.0;
+const LOW: f64 = 112.0;
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Shown {
+    pub(super) piece: Piece,
+    pub(super) frame: Frame,
+    pub(super) kind: Option<WidgetKind>,
+    pub(super) is_ready: bool,
+    pub(super) is_carried: bool,
+    pub(super) is_locked: bool,
+}
+
+impl Shown {
+    fn standing(&self) -> Option<Standing> {
+        match &self.kind {
+            Some(kind) => Some(kind.standing),
+            None => (!self.is_ready).then_some(Standing::Starting),
+        }
+    }
+
+    pub(super) fn is_drawn(&self) -> bool {
+        self.kind.is_some()
+    }
+}
+
+pub struct Sheet {
+    desktop: WeakEntity<Desktop>,
+    host: Rc<dyn DesktopHost>,
+    shown: Shown,
+}
+
+const GRIPS: [(Option<Side>, Option<Side>, CursorStyle); 8] = {
+    use CursorStyle::{
+        ResizeLeftRight as Flat, ResizeUpDown as Tall, ResizeUpLeftDownRight as Down,
+        ResizeUpRightDownLeft as Up,
+    };
+    use Side::{End, Start};
+    [
+        (Some(Start), None, Flat),
+        (Some(End), None, Flat),
+        (None, Some(Start), Tall),
+        (None, Some(End), Tall),
+        (Some(Start), Some(Start), Down),
+        (Some(End), Some(End), Down),
+        (Some(End), Some(Start), Up),
+        (Some(Start), Some(End), Up),
+    ]
+};
+
+fn edge(across: Option<Side>, down: Option<Side>) -> Div {
+    let long = |side: Option<Side>, other: Option<Side>| match (side, other) {
+        (Some(_), Some(_)) => Some(CORNER),
+        (Some(_), None) => Some(EDGE),
+        (None, _) => None,
+    };
+    let made = div().absolute();
+    let made = match (across, long(across, down)) {
+        (Some(Side::Start), Some(wide)) => made.left_0().w(px(wide)),
+        (Some(Side::End), Some(wide)) => made.right_0().w(px(wide)),
+        _ => made.left(px(CORNER)).right(px(CORNER)),
+    };
+    match (down, long(down, across)) {
+        (Some(Side::Start), Some(tall)) => made.top_0().h(px(tall)),
+        (Some(Side::End), Some(tall)) => made.bottom_0().h(px(tall)),
+        _ => made.top(px(CORNER)).bottom(px(CORNER)),
+    }
+}
+
+impl Sheet {
+    pub(super) fn new(
+        desktop: WeakEntity<Desktop>,
+        host: Rc<dyn DesktopHost>,
+        shown: Shown,
+    ) -> Self {
+        Self {
+            desktop,
+            host,
+            shown,
+        }
+    }
+
+    pub(super) fn set(&mut self, shown: Shown, cx: &mut Context<Self>) {
+        self.shown = shown;
+        cx.notify();
+    }
+
+    fn grab(&self, act: Act, cx: &mut Context<Self>) {
+        let id = self.shown.piece.id.clone();
+        drop(
+            self.desktop
+                .update(cx, |desktop, cx| desktop.grab(&id, act, cx)),
+        );
+    }
+
+    fn ask_menu(&mut self, _: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        cx.stop_propagation();
+        let (id, lang) = (self.shown.piece.id.clone(), Theme::of(cx).lang);
+        let asked = self.desktop.update(cx, |desktop, _| {
+            desktop.hold = None;
+            (desktop.rows(&id, lang), Rc::clone(&desktop.eyes.menu))
+        });
+        if let Ok((rows, menu)) = asked {
+            menu(rows, window, cx);
+        }
+    }
+
+    fn grips(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        if self.shown.is_locked {
+            return Vec::new();
+        }
+        let grip = |(at, (across, down, cursor))| {
+            let act = Act::Resize(Grip { across, down });
+            let press = cx.listener(move |sheet, _: &MouseDownEvent, _, cx| {
+                cx.stop_propagation();
+                sheet.grab(act, cx);
+            });
+            edge(across, down)
+                .id(("grip", at))
+                .cursor(cursor)
+                .block_mouse_except_scroll()
+                .on_mouse_down(MouseButton::Left, press)
+                .into_any_element()
+        };
+        GRIPS.into_iter().enumerate().map(grip).collect()
+    }
+
+    fn content(&self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let standing = self.shown.standing();
+        let text = match standing {
+            Some(Standing::Ready) => {
+                let (piece, scale) = (&self.shown.piece, f64::from(self.shown.piece.scale));
+                let inside = scaled(piece.scale, self.host.widget(piece, window, cx));
+                let (wide, tall) = (piece.room.width, piece.room.height);
+                return div()
+                    .absolute()
+                    .left(px((PADDING_X - 1.0) as f32))
+                    .top(px((PADDING_Y - 1.0) as f32))
+                    .w(px((f64::from(wide) * scale) as f32))
+                    .h(px((f64::from(tall) * scale) as f32))
+                    .overflow_hidden()
+                    .child(inside)
+                    .into_any_element();
+            }
+            Some(Standing::Starting) => Shared::Starting.text(theme.lang),
+            Some(Standing::Stuck) => Shared::Stuck.text(theme.lang),
+            None => Word::Gone.text(theme.lang),
+        };
+        let kind = self.shown.kind.as_ref();
+        let is_starting = standing == Some(Standing::Starting);
+        let icon = match kind {
+            _ if is_starting => IconSource::Name("loader-circle".into()),
+            Some(kind) => kind.icon.clone(),
+            None => IconSource::Name("unplug".into()),
+        };
+        let stuck = kind.filter(|kind| kind.standing == Standing::Stuck);
+        let retry = stuck.map(|kind| {
+            let (desktop, plugin) = (self.desktop.clone(), kind.plugin.clone());
+            Button::new("retry", Shared::Retry.text(theme.lang))
+                .size(Size::Xs)
+                .on_press(move |_, cx| {
+                    let plugin = plugin.clone();
+                    let deed = DesktopDeed::Retry { plugin };
+                    drop(desktop.update(cx, |desktop, cx| desktop.tell(deed, cx)));
+                })
+        });
+        let line = div().max_w_full().truncate();
+        div()
+            .absolute()
+            .size_full()
+            .p(theme.space(Size::S))
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(theme.space(Size::Xs))
+            .text_center()
+            .when(self.shown.frame.height >= LOW, |made| {
+                let icon = Icon::new(icon).size(Size::M).paint(Tone::Dim);
+                made.child(icon.spin(is_starting))
+            })
+            .children(kind.map(|kind| line.child(kind.title.clone())))
+            .child(
+                div()
+                    .max_w_full()
+                    .truncate()
+                    .text_size(theme.text_size(Size::Xs))
+                    .line_height(theme.line_height(Size::Xs))
+                    .text_color(theme.colors.dim)
+                    .child(text),
+            )
+            .children(retry)
+            .into_any_element()
+    }
+}
+
+fn followed(desktop: &WeakEntity<Desktop>) -> impl IntoElement {
+    let (moving, ending) = (desktop.clone(), desktop.clone());
+    canvas(
+        |_, _, _| {},
+        move |_, (), window, _| {
+            window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                if phase == DispatchPhase::Capture {
+                    let is_down = event.pressed_button == Some(MouseButton::Left);
+                    drop(moving.update(cx, |desktop, cx| match is_down {
+                        true => desktop.carry(cx),
+                        false => desktop.drop_it(cx),
+                    }));
+                }
+            });
+            window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                if phase == DispatchPhase::Bubble && event.button == MouseButton::Left {
+                    drop(ending.update(cx, |desktop, cx| desktop.drop_it(cx)));
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_full()
+}
+
+impl Render for Sheet {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Theme::of(cx);
+        let colors = theme.colors;
+        let is_carried = self.shown.is_carried;
+        let kind = self.shown.kind.as_ref();
+        let name = kind.map_or_else(|| Word::Card.shared(theme.lang), |kind| kind.title.clone());
+        let border = if is_carried {
+            colors.accent
+        } else {
+            colors.line
+        };
+        let press = cx.listener(|sheet, _: &MouseDownEvent, _, cx| sheet.grab(Act::Move, cx));
+        let shield = || {
+            div()
+                .absolute()
+                .size_full()
+                .block_mouse_except_scroll()
+                .cursor_grabbing()
+        };
+        let content = self.content(&theme, window, cx);
+        let grips = self.grips(cx);
+        let card = lettered(&theme)
+            .id("desktop widget")
+            .role(Role::Group)
+            .aria_label(name)
+            .size_full()
+            .relative()
+            .overflow_hidden()
+            .rounded(theme.radius(Radius::Large))
+            .border_1()
+            .border_color(border)
+            .bg(colors.card)
+            .on_mouse_down(MouseButton::Left, press)
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::ask_menu))
+            .child(content)
+            .children(grips)
+            .when(is_carried, |made| made.child(shield()))
+            .child(followed(&self.desktop));
+        stage(theme, card)
+    }
+}

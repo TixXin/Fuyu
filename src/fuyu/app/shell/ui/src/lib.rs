@@ -5,6 +5,7 @@ mod banner;
 mod bar;
 pub mod board;
 mod covers;
+pub mod desktop;
 mod drag;
 mod follow;
 mod host;

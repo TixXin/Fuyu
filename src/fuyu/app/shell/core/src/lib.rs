@@ -1,6 +1,7 @@
 pub mod arbiter;
 pub mod bar;
 pub mod board;
+pub mod desktop;
 pub mod motion;
 mod number;
 pub mod open;

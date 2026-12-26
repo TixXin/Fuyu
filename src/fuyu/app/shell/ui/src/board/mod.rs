@@ -5,7 +5,7 @@ mod choices;
 mod hand;
 mod host;
 mod keys;
-mod scaled;
+pub(crate) mod scaled;
 mod view;
 mod words;
 
