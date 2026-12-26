@@ -3,12 +3,12 @@ use std::{
     rc::{Rc, Weak},
 };
 
-use app_kernel::{Kernel, Plugin, Preferences, Status};
+use app_kernel::{Kernel, Plugin, Preferences, Status, Why};
 use app_kit::{button::Button, icon::IconSource};
 use app_shell_core::board::{layout::Layout, old::OldBoard, size::WidgetSize};
 use app_shell_ui::{
     HeaderEntry, Island, PageEntry, Standing,
-    board::{Board, BoardDeed, BoardHost, Piece, WidgetKind},
+    board::{Board, BoardDeed, BoardHost, Piece, WidgetKind, welcome::{Action, Inventory, Welcome}},
 };
 use fuyu_api::{Point, PointEntry};
 use futures::{
@@ -74,7 +74,7 @@ pub struct Kept {
 
 pub(super) struct Home {
     board: Entity<Board>,
-    save: UnboundedSender<Layout>,
+    save: Option<UnboundedSender<Layout>>,
     old: Option<String>,
     chosen: bool,
 }
@@ -133,17 +133,54 @@ fn sizes(point: &PointEntry) -> Vec<WidgetSize> {
     named.filter_map(Value::as_str).filter_map(WidgetSize::named).collect()
 }
 
+fn inventory(plugins: &[Plugin]) -> Inventory {
+    if plugins.is_empty() {
+        Inventory::None
+    } else if plugins.iter().all(|one| matches!(one.status, Status::Off { why: None | Some(Why::User | Why::Paused) })) {
+        Inventory::Disabled
+    } else if plugins.iter().all(|one| matches!(one.status, Status::Off { .. } | Status::Broken { .. })) {
+        Inventory::Broken
+    } else {
+        Inventory::Active
+    }
+}
+
 impl Bridge {
+    fn new_board(&self, window: &mut Window, cx: &mut App) -> Entity<Board> {
+        let host = Rc::new(Shelf(self.me.clone()));
+        cx.new(|cx| {
+            let mut board = Board::new(host, Layout::default(), window, cx);
+            board.set_shown(false, cx);
+            board
+        })
+    }
+
+    #[cfg_attr(test, allow(dead_code))]
+    pub fn begin_home(&self, send: impl Fn(Action) + 'static, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
+        let board = self.new_board(window, cx);
+        board.update(cx, |board, _| board.on_welcome(send));
+        *self.home.borrow_mut() = Some(Home { board, save: None, old: None, chosen: false });
+        island.set_pages(vec![self.home_entry()], cx);
+    }
+
+    #[cfg_attr(test, allow(dead_code))]
+    pub fn welcome(&self, welcome: Welcome, cx: &mut App) {
+        if let Some(board) = self.board() {
+            board.update(cx, |board, cx| board.welcome(welcome, cx));
+        }
+    }
+
+    #[cfg_attr(test, allow(dead_code))]
+    pub fn open_home(&self, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
+        island.open_at(Some(HOME), app_shell_core::open::session::OpenedBy::Click, window, cx);
+    }
+
     pub(super) fn kept(&self, kept: Kept, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
         let Kept { layout, old, save } = kept;
         let chosen = layout.is_some();
-        let host = Rc::new(Shelf(self.me.clone()));
-        let board = cx.new(|cx| {
-            let mut board = Board::new(host, layout.unwrap_or_default(), window, cx);
-            board.set_shown(false, cx);
-            board
-        });
-        *self.home.borrow_mut() = Some(Home { board, save, old, chosen });
+        let board = self.board().unwrap_or_else(|| self.new_board(window, cx));
+        board.update(cx, |board, cx| board.set_layout(layout.unwrap_or_default(), cx));
+        *self.home.borrow_mut() = Some(Home { board, save: Some(save), old, chosen });
         self.book(island, cx);
     }
 
@@ -179,16 +216,25 @@ impl Bridge {
     pub(super) fn furnish(&self, kernel: &Kernel, plugins: &[Plugin], pages: &mut Vec<PageEntry>, headers: &mut Vec<HeaderEntry>, cx: &mut App) {
         let kinds = self.kinds(kernel, plugins);
         self.furnish_desktop(&kinds, cx);
-        let found = self.home.borrow().as_ref().map(|home| (home.board.clone(), home.chosen, home.old.clone()));
-        let Some((board, chosen, old)) = found else { return };
+        let found = self.home.borrow().as_ref().map(|home| (home.board.clone(), home.chosen, home.old.clone(), home.save.is_some()));
+        let Some((board, chosen, old, ready)) = found else { return };
+        pages.push(self.home_entry());
+        if !ready {
+            return;
+        }
         let first = (!chosen).then(|| first_layout(old.as_deref(), &kinds));
         board.update(cx, |board, cx| {
+            board.inventory(inventory(plugins), chosen, cx);
             board.set_kinds(kinds, cx);
             if let Some(first) = first.filter(|_| !board.is_editing()) {
                 board.set_layout(first, cx);
             }
         });
-        pages.push(PageEntry {
+        headers.push(HeaderEntry { key: ADJUST.into(), plugin: SharedString::default(), pages: vec![HOME.into()] });
+    }
+
+    fn home_entry(&self) -> PageEntry {
+        PageEntry {
             key: HOME.into(),
             plugin: SharedString::default(),
             title: if self.chinese.get() { "首页" } else { "Home" }.into(),
@@ -197,8 +243,7 @@ impl Bridge {
             height: None,
             takes_files: false,
             standing: Standing::Ready,
-        });
-        headers.push(HeaderEntry { key: ADJUST.into(), plugin: SharedString::default(), pages: vec![HOME.into()] });
+        }
     }
 
     pub(super) fn home_page(&self, size: Size<Pixels>, cx: &mut App) -> AnyElement {
@@ -232,7 +277,9 @@ impl Bridge {
                 self.keep_faces(Place::Home, |id| layout.item(id).is_some());
                 if let Some(home) = self.home.borrow_mut().as_mut() {
                     home.chosen = true;
-                    drop(home.save.unbounded_send(layout));
+                    if let Some(save) = &home.save {
+                        drop(save.unbounded_send(layout));
+                    }
                 }
             }
             BoardDeed::Showing(pieces) => self.showing(Place::Home, pieces, cx),

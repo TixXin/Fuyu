@@ -1,6 +1,7 @@
 mod edit;
 mod hand;
 mod shown;
+mod welcome;
 
 use std::{cell::RefCell, rc::Rc, time::Duration};
 

@@ -18,6 +18,9 @@ impl Board {
         if layout == self.layout {
             return;
         }
+        if let Some(here) = &mut self.arrival {
+            here.chosen = true;
+        }
         let before = std::mem::replace(&mut self.layout, layout);
         self.past.push(before);
         if self.past.len() > UNDO_MOST {

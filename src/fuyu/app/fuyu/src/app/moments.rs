@@ -20,6 +20,7 @@ impl Front {
     pub(super) fn moment(&self, moment: Moment, cx: &mut AsyncApp) {
         if let Some(engine) = self.engine.get().filter(|_| matches!(moment, Moment::Resumed)) {
             engine.network_changed();
+            self.first.resumed();
         }
         if matches!(moment, Moment::ScreensChanged | Moment::Resumed) {
             self.pins.screens_changed();

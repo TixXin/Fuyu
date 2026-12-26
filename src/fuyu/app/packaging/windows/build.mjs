@@ -1,12 +1,11 @@
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createZip } from "../../../../../packages/plugin-manifest/src/zip.mjs";
 import { askAboutDataFormat } from "../format.mjs";
 import { refuseOlder } from "../newer.mjs";
 import { copy, filesUnder, packaging, root } from "../package.mjs";
 import { hooks, IDENTITIES, portableMarker, stubManifest, tauriConfig } from "./identity.mjs";
 
-const { identity, targets, out, stage, source, run, cargo, takeCommit, buildPlugins, workspaceVersion, stampOf, keepTwo, refuseLeaks } =
+const { identity, targets, out, stage, source, run, cargo, takeCommit, workspaceVersion, stampOf, keepTwo, refuseLeaks } =
   packaging(IDENTITIES);
 const payload = join(stage, "payload");
 const compiling = { flags: ["-Ctarget-feature=+crt-static", "-Clink-arg=/PDBALTPATH:%_PDB%"] };
@@ -23,12 +22,12 @@ const cli = join(cargo("src/fuyu/Cargo.toml", "fuyu-command", join(targets, "sdk
 rmSync(stage, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
-buildPlugins(cli, join(payload, "bundled"));
 copy(cli, join(payload, "bin", "fuyu.exe"));
 
 const version = workspaceVersion();
 writeFileSync(join(payload, "files.txt"), `${filesUnder(payload).join("\n")}\n`);
 const shipped = filesUnder(payload);
+if (shipped.join("\n") !== "bin/fuyu.exe\nfiles.txt") throw new Error("Windows 包里多了文件或缺了命令行程序");
 refuseLeaks([app, cli, ...shipped.map((file) => join(payload, file))]);
 const resources = Object.fromEntries(shipped.map((file) => [`payload/${file}`, file]));
 const built = join(stage, "target");
@@ -55,13 +54,12 @@ const stamp = stampOf(version, commit);
 const installer = join(out, `${stamp}_x64-setup.exe`);
 copy(join(bundles, installers[0]), installer);
 
-const entries = [
-  { path: `${folder}/${identity.binary}.exe`, data: readFileSync(app) },
-  ...shipped.map((file) => ({ path: `${folder}/${file}`, data: readFileSync(join(payload, file)) })),
-  { path: `${folder}/fuyu-portable.txt`, data: Buffer.from(portableMarker(identity), "utf8") },
-];
 const portable = join(out, `${stamp}_x64-portable.zip`);
-writeFileSync(portable, createZip(entries));
+const tree = join(stage, folder);
+copy(app, join(tree, `${identity.binary}.exe`));
+for (const file of shipped) copy(join(payload, file), join(tree, file));
+writeFileSync(join(tree, "fuyu-portable.txt"), portableMarker(identity));
+run("tar.exe", ["-a", "-cf", portable, folder], { cwd: stage });
 for (const suffix of ["_x64-setup.exe", "_x64-portable.zip"]) keepTwo(suffix);
 
 for (const file of [app, cli, installer, portable]) console.log(`${(statSync(file).size / 1048576).toFixed(2)} MB  ${file}`);

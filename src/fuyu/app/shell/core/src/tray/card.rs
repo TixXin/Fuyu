@@ -21,9 +21,18 @@ pub enum IslandStep {
     Raise,
     Show { focused: bool },
     TurnOn,
+    TurnOff,
 }
 
 impl IslandNow {
+    pub fn at_start(off: bool) -> Self {
+        if off { Self::Off } else { Self::Shown }
+    }
+
+    pub fn after_fold(self, off: bool, open: bool) -> Self {
+        if off && !open { Self::Off } else { self }
+    }
+
     pub fn is_shown(self) -> bool {
         matches!(self, Self::Shown | Self::Behind)
     }
@@ -33,6 +42,7 @@ impl IslandStep {
     pub fn leads_to(self) -> IslandNow {
         match self {
             Self::Hide => IslandNow::Hidden,
+            Self::TurnOff => IslandNow::Off,
             Self::Raise | Self::Show { .. } | Self::TurnOn => IslandNow::Shown,
         }
     }

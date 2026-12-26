@@ -13,7 +13,6 @@ export function places(identity) {
   return {
     program: `Contents/MacOS/${identity.binary}`,
     command: "Contents/MacOS/fuyu-cli",
-    plugins: "Contents/Resources/bundled",
     adapter: "Contents/Frameworks/MediaRemoteAdapter.framework",
     icon: "Contents/Resources/icon.icns",
     description: "Contents/Info.plist",

@@ -5,16 +5,15 @@ use std::{
     time::{Duration, Instant},
 };
 
-use app_kit::{Assets, Spec, Theme, badge::Keys, toast::Toast};
+use app_kit::{Assets, Spec, Theme, toast::Toast};
 use app_sandbox::Sandbox;
 use app_shell_core::{
     arbiter::desk::{Desk, Wishes},
-    open::session::OpenedBy,
     tray::{Deed, IslandNow, IslandStep, MenuPick, icon_shown, reopened},
 };
 use app_shell_native::{Moment, Signals, TrayTold, comfort};
-use app_shell_settings::{Desk as SettingsDesk, LoginItem, Reopen, TRAY, TROUBLE, Target, WINGS, island_keys};
-use app_shell_ui::{Island, OpenIsland, tray::TrayCard};
+use app_shell_settings::{LoginItem, Reopen, TRAY, TROUBLE, Target, WINGS};
+use app_shell_ui::{Island, OpenIsland, board::welcome::{Action, Welcome}, tray::TrayCard};
 use futures::{
     StreamExt,
     channel::{
@@ -40,14 +39,11 @@ use crate::{
     handed::{self, Hander},
     helper::Help,
     offer::{self, Offers, Told},
-    old, old_desktop,
-    permissions::Grants,
+    old,
     pick::{self, Picking},
     pins,
     places::{self, Places},
     plugins::Bridge,
-    phones::Allowed,
-    proxy::Password,
     revival::Mood,
     ring::{self, Bells, Desktop, FUYU, Ring},
     settings::Settings,
@@ -59,12 +55,16 @@ use crate::{
     words::{Lang, Word},
 };
 
+mod first;
+mod launch;
 mod leaving;
 #[cfg(target_os = "macos")]
 mod mac;
 mod moments;
+mod rescue;
 mod tray;
 
+use launch::start_engine;
 use leaving::{goodbye, say_goodbye};
 use moments::look_above;
 
@@ -101,6 +101,11 @@ pub enum Event {
     Wanted,
     Pick(app_system_all::Order),
     Plugins,
+    PluginsFailed,
+    Guide(Action),
+    Welcome(Welcome),
+    IslandOff(Result<bool, String>),
+    Folded,
     Market,
     Settings(String),
     Overview,
@@ -153,6 +158,9 @@ struct Front {
     tray_card: Entity<TrayCard>,
     login: Option<Arc<dyn LoginItem>>,
     shown: Cell<IslandNow>,
+    off: Rc<Cell<bool>>,
+    saving_off: Cell<bool>,
+    first: first::First,
     said_who: Cell<bool>,
     slips: Arc<Slips>,
     updates: Option<Updates>,
@@ -212,63 +220,14 @@ impl Front {
         }
     }
 
-    fn unfold(&self, cx: &mut AsyncApp) {
-        drop(self.island.update(cx, |island, window, cx| island.unfold(OpenedBy::Click, window, cx)));
-    }
-
-    fn step(&self, step: IslandStep, cx: &mut AsyncApp) {
-        self.turn_to(step.leads_to(), cx);
-        if step == (IslandStep::Show { focused: true }) {
-            self.unfold(cx);
-        }
-    }
-
-    fn turn_to(&self, now: IslandNow, cx: &mut AsyncApp) {
-        let before = self.shown.replace(now);
-        if before == now {
-            return;
-        }
-        let keys = if now == IslandNow::Behind { self.layer_keys() } else { String::new() };
-        drop(self.island.update(cx, |island, window, cx| {
-            if before.is_shown() != now.is_shown() {
-                island.show(now.is_shown(), window, cx);
-            }
-            if now == IslandNow::Behind {
-                island.go_behind(&keys, window, cx);
-            } else {
-                island.come_front(window, cx);
-            }
-        }));
-        self.list_in_tray();
-        cx.update(|cx| self.tray_card.update(cx, |card, cx| card.update_state(|state| state.island = now, cx)));
-        self.apply_tray_settings(cx);
-    }
-
-    fn layer_keys(&self) -> String {
-        let commands = self.engine.get().map(|engine| engine.kernel().commands()).unwrap_or_default();
-        let key = commands.into_iter().find(|listed| *listed.plugin == *island_keys::OWNER && listed.command.id == island_keys::LAYER).and_then(|listed| listed.key);
-        Keys::system_wide(&key.unwrap_or_default()).shown().to_string()
-    }
-
-    fn island_key(&self, command: &str, cx: &mut AsyncApp) {
-        let now = self.shown.get();
-        match (command, now) {
-            (island_keys::OPEN, _) => {
-                self.step(IslandStep::Show { focused: false }, cx);
-                drop(self.island.update(cx, |island, window, cx| island.open_key_pressed(now != IslandNow::Shown, window, cx)));
-            }
-            (island_keys::LAYER, IslandNow::Shown) => self.turn_to(IslandNow::Behind, cx),
-            (island_keys::LAYER, IslandNow::Behind) => self.turn_to(IslandNow::Shown, cx),
-            _ => {}
-        }
-    }
-
     fn speak(&self, lang: Lang, cx: &mut AsyncApp) {
         if self.lang.replace(lang) == lang {
             return;
         }
         cx.update(|cx| dress(self.tastes.look(), lang, cx));
         self.plugins.speak(lang == Lang::Zh);
+        self.first.language(lang);
+        self.tray_actions(cx);
         self.slips.speak(lang);
         if let Some(engine) = self.engine.get() {
             engine.speak(lang);
@@ -367,7 +326,7 @@ impl Front {
             }
             Event::Handed(asks) => {
                 if asks.files.is_empty() && asks.links.is_empty() {
-                    let action = reopened(self.tastes.tray().visible, self.shown.get() != IslandNow::Off);
+                    let action = reopened(self.tastes.tray().visible, !self.off.get());
                     if action.shows_island {
                         self.step(IslandStep::Show { focused: true }, cx);
                     }
@@ -425,7 +384,29 @@ impl Front {
             Event::Slip(slip) => self.slip(slip, cx),
             Event::Wanted => self.step(IslandStep::Show { focused: false }, cx),
             Event::Pick(order) => self.picking.hear(order, cx),
+            Event::PluginsFailed => cx.update(|cx| self.plugins.welcome(Welcome::Failed, cx)),
+            Event::Welcome(card) => {
+                let reveal = matches!(card, Welcome::Hello | Welcome::Changes(_));
+                cx.update(|cx| self.plugins.welcome(card, cx));
+                if reveal && self.shown.get() == IslandNow::Shown && !self.off.get() {
+                    drop(self.island.update(cx, |island, window, cx| self.plugins.open_home(island, window, cx)));
+                }
+            }
+            Event::Guide(action) => self.guide(action, cx),
+            Event::IslandOff(result) => {
+                self.saving_off.set(false);
+                match result {
+                    Ok(off) => self.island_off(off, cx),
+                    Err(error) => {
+                        log::error!("island visibility: {error}");
+                        self.tray_actions(cx);
+                        cx.update(|cx| self.settings.show(Target::Page(TROUBLE), cx));
+                    }
+                }
+            }
+            Event::Folded => self.after_fold(cx),
             Event::Plugins => {
+                self.first.plugins();
                 if let Some(engine) = self.engine.get() {
                     engine.speak(self.lang.get());
                 }
@@ -437,7 +418,10 @@ impl Front {
                     self.arm_handed_timer(cx);
                 }
             }
-            Event::Market => cx.update(|cx| self.settings.reload(cx)),
+            Event::Market => {
+                self.first.market();
+                cx.update(|cx| self.settings.reload(cx));
+            }
             Event::Settings(plugin) => cx.update(|cx| self.settings.show(Target::Plugin(plugin), cx)),
             Event::Overview => cx.update(|cx| self.settings.show(Target::Overview, cx)),
             Event::CardKey(key) => {
@@ -468,6 +452,9 @@ impl Front {
     }
 
     fn offer(&self, told: Told, cx: &mut AsyncApp) {
+        if self.off.get() && matches!(told, Told::Read(_) | Told::Unread { .. }) {
+            self.step(IslandStep::Show { focused: true }, cx);
+        }
         let notice = match told {
             Told::Read(offer) => {
                 let now = self.engine.get().and_then(|engine| engine.version_of(&offer.id));
@@ -484,7 +471,12 @@ impl Front {
                 }
                 return;
             }
-            Told::Installed { title, well } => offer::installed(&title, well, self.lang.get()),
+            Told::Installed { title, well } => {
+                if well {
+                    self.first.plugins();
+                }
+                offer::installed(&title, well, self.lang.get())
+            }
         };
         drop(self.island.update(cx, |island, window, cx| log::info!("asked about a package: {:?}", island.notify_user(notice, window, cx))));
     }
@@ -542,31 +534,7 @@ impl Front {
     }
 }
 
-fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) {
-    let running = Arc::clone(engine);
-    let (changed, events) = (Arc::clone(&setup.changed), setup.events.clone());
-    let work = move || match Engine::start(setup) {
-        Ok(engine) => {
-            settings.ready(engine.kernel());
-            if let Some(secrets) = engine.secrets() {
-                settings.passwords_ready(Arc::new(Password { secrets, events }));
-            }
-            if let Some(stall) = engine.stall() {
-                settings.market_ready(Arc::new(stall));
-            }
-            settings.phones_ready(Arc::new(Allowed(engine.phones())));
-            settings.permissions_ready(Arc::new(Grants(engine.permissions())));
-            drop(running.set(engine));
-            changed();
-        }
-        Err(error) => log::error!("plugins cannot run: {error}"),
-    };
-    if let Err(error) = std::thread::Builder::new().name("engine-start".into()).spawn(work) {
-        log::error!("plugins cannot run: {error}");
-    }
-}
-
-async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: Arc<Again>, slips: Arc<Slips>, cx: &mut AsyncApp) -> Result<(), String> {
+async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: Arc<Again>, slips: Arc<Slips>, cx: &mut AsyncApp) {
     let Boot { begun, mood, backed_up, lang, asks, places, sandbox, events, mut inbox, .. } = boot;
     let (bridge, teller) = Bridge::new(lang == Lang::Zh);
     let data = places.data.clone();
@@ -580,9 +548,11 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let tray_menus = events.clone();
     bridge.on_tray_menu(move |_| drop(tray_menus.unbounded_send(Event::TrayMenu)));
     let chime = Arc::new(Chime::new(places.sounds()));
-    let tastes = Tastes::open(places.settings(), events.clone());
-    old::bring_island(tastes.kept());
-    old_desktop::bring(tastes.kept());
+    let opening = places.clone();
+    let preferences = events.clone();
+    let (tastes, returning, off) = cx.background_executor().spawn(async move {
+        launch::preferences(opening, preferences)
+    }).await;
     cx.update(|cx| dress(tastes.look(), lang, cx));
     let settings = cx.update(|cx| Settings::new(tastes.kept(), cx));
     settings.desk().helper_ready(Arc::new(Help { mood, log: places.log(), engine: Arc::clone(&engine), events: events.clone() }));
@@ -623,9 +593,32 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         last.hear(moment);
         drop(moments.unbounded_send(Event::Moment(moment)));
     });
-    let signals = Signals::listen(told.clone()).map_err(|error| format!("system messages: {error}"))?;
-    let asked = OpenIsland { host: Rc::new(Desktop { plugins: bridge.clone(), engine: Arc::clone(&engine), events: events.clone(), card_keys, last_page, position: tastes.position(), slips: Arc::clone(&slips) }), settings: tastes.island(), desk: Desk::new(Wishes::default(), []), signals, told };
-    let island = app_shell_ui::open(asked, cx).await.map_err(|error| format!("the island window: {error:#}"))?;
+    let open = async {
+        let signals = Signals::listen(told.clone()).map_err(|error| format!("system messages: {error}"))?;
+        let asked = OpenIsland { host: Rc::new(Desktop { plugins: bridge.clone(), engine: Arc::clone(&engine), events: events.clone(), card_keys, last_page, position: tastes.position(), slips: Arc::clone(&slips) }), settings: tastes.island(), desk: Desk::new(Wishes::default(), []), signals, told };
+        let island = app_shell_ui::open(asked, cx).await.map_err(|error| format!("the island window: {error:#}"))?;
+        let ready = island.update(cx, |island, window, cx| {
+            if off {
+                island.show(false, window, cx);
+            }
+            island.has_panel()
+        }).unwrap_or(false);
+        if !ready {
+            drop(island.update(cx, |_, window, _| window.remove_window()));
+            return Err("the system could not attach the island".to_owned());
+        }
+        Ok(island)
+    };
+    let island = match open.await {
+        Ok(island) => island,
+        Err(why) => {
+            drop(bridge);
+            start_engine(&engine, setup, settings.desk());
+            let rescue = rescue::Rescue { settings, lang, events, inbox, engine, goodbye, restart };
+            return rescue.run(why, cx).await;
+        }
+    };
+    let first = first::First::start(tastes.kept(), Arc::clone(&engine), returning, mood.level().is_some(), lang, events.clone(), cx);
     let seen = see_through(&tastes.look(), comfort().less_see_through);
     drop(island.update(cx, |island, window, cx| island.set_see_through(seen, window, cx)));
     #[cfg(target_os = "macos")]
@@ -650,11 +643,13 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         };
         bridge.keeps_desktop(app_shell_ui::desktop::Eyes::default(), save, cx);
         bridge.set_desktop(tastes.desktop(), cx);
-        bridge.feed(island, cx);
-        drop(island.update(cx, |island, window, _| {
+        let guide = events.clone();
+        drop(island.update(cx, |island, window, cx| {
+            bridge.begin_home(move |action| drop(guide.unbounded_send(Event::Guide(action))), island, window, cx);
             window.observe_window_appearance(move |_, _| drop(shaded.unbounded_send(Event::Look))).detach();
             island.remember_last_page(begins_at.map(Into::into));
         }));
+        bridge.feed(island, cx);
     });
     let login = autostart::offered(places::BESIDE_THE_INSTALLED);
     if let Some(item) = &login {
@@ -669,7 +664,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     }
     let initial_island = tastes.island();
     let initial_tray = tastes.tray();
-    let icon_on = icon_shown(initial_tray.visible, true);
+    let icon_on = icon_shown(initial_tray.visible, !off);
     let tray_card = cx.update(|cx| {
         bridge.set_tray_layout(initial_island.layout, cx);
         let host = bridge.clone();
@@ -679,7 +674,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
             card.update_state(
                 |state| {
                     state.version = env!("CARGO_PKG_VERSION").into();
-                    state.island = IslandNow::Shown;
+                    state.island = IslandNow::at_start(off);
                     state.quiet = Some(initial_island.scenes.quiet_in_fullscreen);
                 },
                 cx,
@@ -728,12 +723,22 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         tray: RefCell::new(tray),
         tray_card,
         login,
-        shown: Cell::default(),
+        shown: Cell::new(IslandNow::at_start(off)),
+        off: Rc::new(Cell::new(off)),
+        saving_off: Cell::new(false),
+        first,
         said_who: Cell::new(false),
         slips,
         updates,
     };
+    front.tray_actions(cx);
+    front.list_in_tray();
+    if off && front.tray.borrow().is_none() {
+        front.island_off(false, cx);
+    }
     front.wanted(asks, cx);
+    let folded = front.events.clone();
+    let background = Rc::clone(&front.off);
     cx.spawn(async move |cx| {
         loop {
             cx.background_executor().timer(LOOK_AROUND).await;
@@ -741,7 +746,10 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
                 return;
             }
             beside::look(&wings, island, begun, cx);
-            let is_quiet = island.update(cx, |island, _, _| island.desk().is_quiet()).unwrap_or(true);
+            let (is_quiet, closed) = island.update(cx, |island, _, _| (island.desk().is_quiet(), !island.is_open() && !island.is_hidden())).unwrap_or((true, false));
+            if closed && background.get() {
+                drop(folded.unbounded_send(Event::Folded));
+            }
             covers.look(is_quiet, Instant::now());
         }
     })
@@ -749,9 +757,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     while let Some(event) = inbox.next().await {
         front.hear(event, cx);
     }
-    Ok(())
 }
-
 
 pub fn run(mut boot: Boot) {
     let application = gpui_platform::application().with_assets(Assets).with_quit_mode(QuitMode::Explicit);
@@ -771,9 +777,7 @@ pub fn run(mut boot: Boot) {
         let goodbye = goodbye(boot.shut.take(), &engine, &sandbox, &restart, &slips);
         say_goodbye(cx, &goodbye, &restart);
         cx.spawn(async move |cx| {
-            if let Err(error) = run_desk(boot, engine, goodbye, restart, slips, cx).await {
-                panic!("Fuyu cannot start without {error}");
-            }
+            run_desk(boot, engine, goodbye, restart, slips, cx).await;
         })
         .detach();
     });
