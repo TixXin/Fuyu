@@ -313,6 +313,13 @@ pub async fn change_passphrase(
 ) -> Result<RateBudget, ErrorInfo> {
     check_passphrase_strength(&new_passphrase).map_err(map_crypto_err)?;
     let config = load_config(&*deps.fs).await.map_err(|_| ErrorInfo::ConfigUnreadable)?;
+    let ready = match deps.keys.load().await {
+        Ok(Some(kept)) => {
+            let wrapped = deps.keys.wrap(&kept, &new_passphrase, kdf).await.map_err(map_crypto_err)?;
+            Some((wrapped, kept.key_id()))
+        }
+        _ => None,
+    };
     let (mut remote, target) = open_remote_for_config(&deps, &config, now_ms, budget).await?;
     let mut pace = Pace::new(Arc::clone(&deps.timer));
     remote.check(&mut pace).await.map_err(map_transport_err)?;
@@ -323,11 +330,10 @@ pub async fn change_passphrase(
     let enc_meta = meta.encryption.as_ref().ok_or(ErrorInfo::NotEncrypted)?;
     let data_key =
         deps.keys.unwrap(enc_meta, &current_secret).await.map_err(map_crypto_err)?;
-    let next_enc = deps
-        .keys
-        .wrap(&data_key, &new_passphrase, kdf)
-        .await
-        .map_err(map_crypto_err)?;
+    let next_enc = match ready {
+        Some((wrapped, id)) if id == data_key.key_id() => wrapped,
+        _ => deps.keys.wrap(&data_key, &new_passphrase, kdf).await.map_err(map_crypto_err)?,
+    };
 
     meta.encryption = Some(next_enc);
     let meta_bytes = encode_plain(&meta).map_err(|why| ErrorInfo::IoFailed { why })?;

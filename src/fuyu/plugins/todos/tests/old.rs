@@ -5,7 +5,7 @@ use std::task::{Context, Poll, Waker};
 
 use fuyu_contracts_planner::holidays::{FakeHolidays, HolidaysV1};
 use fuyu_contracts_planner::notes::{FakeNotes, NotesV1};
-use fuyu_contracts_sync::data::Entry;
+use fuyu_contracts_sync::data::{Asked, Entry, SyncDataV1, TODOS, Write};
 use fuyu_plugin::api::{BoxFuture, Caller, Failure, Out};
 use fuyu_plugin::fake::Fake;
 use fuyu_plugin::{Point, Surface};
@@ -564,4 +564,19 @@ fn what_could_not_be_saved_yet_is_saved_when_the_plugin_stops() {
     assert!(world.db.items().is_empty());
     fake.stop();
     assert_eq!(world.db.items().len(), 1);
+}
+
+#[test]
+fn a_deletion_brought_over_by_the_upgrade_outlasts_what_another_computer_sends() {
+    let world = World::new();
+    world.fs.put(FILE, r#"{"version":2,"date":"2026-11-01","todos":[{"id":"here","title":"还在","createdAt":1}],"scheduled":[],"archives":[],"tombstones":[{"id":"removed","deletedAt":"1-0-a","deviceId":"a"}]}"#);
+    world.legacy.put("fuyu-settings", "{}");
+    let mut fake = world.start();
+    let remote = |id: &str, title: &str| Entry { id: id.into(), at_ms: NOW, deleted: false, value: serde_json::json!({ "title": title }) };
+    let entries = vec![remote("removed", "删掉过的"), remote("fresh", "别处新加的")];
+    let heard = fake.emit(SyncDataV1::asked(), &Asked::Write(Write { ask: 1, store: TODOS.into(), entries }));
+    assert_eq!(heard, 1);
+    let listed = rows(&mut fake);
+    assert!(listed.contains("还在") && listed.contains("别处新加的"), "{listed}");
+    assert!(!listed.contains("删掉过的"), "{listed}");
 }
