@@ -313,3 +313,28 @@ fn windows_on_screen_can_be_listed() {
     assert!(windows.iter().all(|w| !w.maximized));
     assert!(System.front().is_none_or(|w| !w.minimized));
 }
+
+#[test]
+fn nothing_is_moved_when_there_is_no_such_window() {
+    let bounds = Bounds {
+        x: 0,
+        y: 0,
+        width: 400,
+        height: 300,
+    };
+    for id in [0, u64::MAX] {
+        assert_eq!(System.place(id, bounds).unwrap_err().code, Code::Gone);
+    }
+}
+
+#[test]
+fn a_position_goes_into_the_shape_the_system_wants_and_back() {
+    let pair = [-800f64, 40.0];
+    let mut back = [0f64; 2];
+    for kind in [super::POINT, super::SIZE] {
+        let value = unsafe { super::AXValueCreate(kind, pair.as_ptr().cast()) };
+        let value = unsafe { CFRetained::from_raw(std::ptr::NonNull::new(value).unwrap()) };
+        let read = unsafe { super::AXValueGetValue(&*value, kind, back.as_mut_ptr().cast()) };
+        assert!(read != 0 && back == pair);
+    }
+}

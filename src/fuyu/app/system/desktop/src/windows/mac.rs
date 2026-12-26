@@ -1,6 +1,6 @@
 use std::{
     collections::HashMap,
-    ffi::c_int,
+    ffi::{c_int, c_void},
     process::{Command, Stdio},
     ptr::NonNull,
 };
@@ -18,12 +18,14 @@ use objc2_core_foundation::{
 use objc2_foundation::NSString;
 
 mod forward;
+mod place;
 mod sight;
 #[cfg(test)]
 mod tests;
 
 use self::{
     forward::{Reach, WindowStep, activate_window, bring_forward, lift_window, may_reopen},
+    place::{Movable, put},
     sight::{Found, Known, in_order, in_sight, out_of_sight},
 };
 use super::{Desk, flash::Told};
@@ -34,6 +36,10 @@ const WITHOUT_THE_DESKTOP: u32 = 1 << 4;
 const ALL_ITS_WINDOWS: usize = 1;
 const WITH_A_DOCK_ICON: isize = 0;
 const ANSWER_SECONDS: f32 = 0.3;
+const MOVE_SECONDS: f32 = 0.6;
+const POINT: u32 = 1;
+const SIZE: u32 = 2;
+const FOR_SCREEN_READERS: &str = "AXEnhancedUserInterface";
 
 type Facts = CFDictionary<CFString, CFType>;
 
@@ -66,6 +72,9 @@ unsafe extern "C" {
         attribute: *const CFString,
         value: *const CFType,
     ) -> c_int;
+    fn AXValueCreate(kind: u32, value: *const c_void) -> *mut CFType;
+    fn AXValueGetValue(value: *const CFType, kind: u32, into: *mut c_void) -> u8;
+    fn AXValueGetTypeID() -> usize;
     fn AXUIElementPerformAction(element: *const CFType, action: *const CFString) -> c_int;
     fn _AXUIElementGetWindow(element: *const CFType, window: *mut u32) -> c_int;
 }
@@ -106,10 +115,33 @@ impl Element {
         Some(self.copy(name)?.downcast_ref::<CFString>()?.to_string())
     }
 
-    fn set(&self, name: &str, value: bool) -> bool {
+    fn set_value(&self, name: &str, value: &CFType) -> bool {
         let name = CFString::from_str(name);
-        let flag: &CFType = CFBoolean::new(value);
-        unsafe { AXUIElementSetAttributeValue(&*self.0, &*name, flag) == 0 }
+        unsafe { AXUIElementSetAttributeValue(&*self.0, &*name, value) == 0 }
+    }
+
+    fn set(&self, name: &str, value: bool) -> bool {
+        self.set_value(name, CFBoolean::new(value))
+    }
+
+    fn set_pair(&self, name: &str, kind: u32, pair: [i32; 2]) -> bool {
+        let pair = pair.map(f64::from);
+        let value = unsafe { AXValueCreate(kind, pair.as_ptr().cast()) };
+        let Some(value) = NonNull::new(value) else {
+            return false;
+        };
+        let value = unsafe { CFRetained::from_raw(value) };
+        self.set_value(name, &value)
+    }
+
+    fn pair(&self, name: &str, kind: u32) -> Option<[i32; 2]> {
+        let value = self.copy(name)?;
+        let mut pair = [0f64; 2];
+        let read = unsafe {
+            CFGetTypeID(&*value) == AXValueGetTypeID()
+                && AXValueGetValue(&*value, kind, pair.as_mut_ptr().cast()) != 0
+        };
+        read.then(|| pair.map(|side| side.round() as i32))
     }
 
     fn raise(&self) -> bool {
@@ -139,6 +171,56 @@ impl WindowStep for Element {
 
     fn raise(&self) -> bool {
         Element::raise(self)
+    }
+}
+
+impl Movable for Element {
+    fn is_full_screen(&self) -> bool {
+        self.flag("AXFullScreen") == Some(true)
+    }
+
+    fn is_minimized(&self) -> bool {
+        WindowStep::is_minimized(self)
+    }
+
+    fn unminimize(&self) -> bool {
+        WindowStep::unminimize(self)
+    }
+
+    fn move_to(&self, x: i32, y: i32) -> bool {
+        self.set_pair("AXPosition", POINT, [x, y])
+    }
+
+    fn resize_to(&self, width: i32, height: i32) -> bool {
+        self.set_pair("AXSize", SIZE, [width, height])
+    }
+
+    fn bounds(&self) -> Option<Bounds> {
+        let [x, y] = self.pair("AXPosition", POINT)?;
+        let [width, height] = self.pair("AXSize", SIZE)?;
+        Some(Bounds {
+            x,
+            y,
+            width,
+            height,
+        })
+    }
+}
+
+struct Plain(Option<Element>);
+
+impl Plain {
+    fn of(pid: u32) -> Self {
+        let app = application(pid).filter(|app| app.flag(FOR_SCREEN_READERS) == Some(true));
+        Self(app.filter(|app| app.set(FOR_SCREEN_READERS, false)))
+    }
+}
+
+impl Drop for Plain {
+    fn drop(&mut self) {
+        if let Some(app) = &self.0 {
+            app.set(FOR_SCREEN_READERS, true);
+        }
     }
 }
 
@@ -251,6 +333,21 @@ pub(crate) fn first_other_pid() -> Option<c_int> {
         .and_then(|window| c_int::try_from(window.pid).ok())
 }
 
+fn element(pid: u32, id: u64) -> Option<Element> {
+    elements(pid).into_iter().find(|one| one.number() == Some(id))
+}
+
+fn owner(id: u64) -> Result<(u32, bool)> {
+    let find = |windows: &[Window]| windows.iter().find(|one| one.id == id).map(|one| one.pid);
+    let seen = on_screen();
+    let found = find(&seen)
+        .map(|pid| (pid, true))
+        .or_else(|| find(&away(&seen)).map(|pid| (pid, false)));
+    found
+        .filter(|_| id != 0)
+        .ok_or_else(|| Error::gone("there is no such window"))
+}
+
 fn exposed(pid: u32) -> HashMap<u64, Known> {
     elements(pid)
         .into_iter()
@@ -322,9 +419,7 @@ impl Reach for Target {
     }
 
     fn raise(&mut self) -> Option<bool> {
-        let one = elements(self.pid)
-            .into_iter()
-            .find(|one| one.number() == Some(self.id))?;
+        let one = element(self.pid, self.id)?;
         self.raised = lift_window(&one);
         self.window = Some(one);
         Some(self.raised)
@@ -360,34 +455,33 @@ impl Desk for System {
     }
 
     fn focus(&self, id: u64) -> Result<()> {
-        if id == 0 {
-            return Err(Error::gone("there is no such window"));
-        }
-        let seen = on_screen();
-        let here = seen.iter().find(|window| window.id == id).map(|w| w.pid);
-        let pid = here
-            .or_else(|| {
-                let unseen = away(&seen);
-                unseen.iter().find(|window| window.id == id).map(|w| w.pid)
-            })
-            .ok_or_else(|| Error::gone("there is no such window"))?;
+        let (pid, in_sight) = owner(id)?;
         let mut target = Target {
             pid,
             id,
             raised: false,
             window: None,
         };
-        bring_forward(here.is_some(), &mut target)
+        bring_forward(in_sight, &mut target)
     }
 
     fn owner(&self, id: u64) -> Option<u32> {
-        let seen = on_screen();
-        let here = seen.iter().find(|window| window.id == id).map(|window| window.pid);
-        here.or_else(|| away(&seen).iter().find(|window| window.id == id).map(|window| window.pid))
+        owner(id).ok().map(|(pid, _)| pid)
     }
 
-    fn place(&self, _id: u64, _bounds: Bounds) -> Result<Bounds> {
-        Err(Error::unsupported("macOS does not move windows yet"))
+    fn place(&self, id: u64, bounds: Bounds) -> Result<Bounds> {
+        let (pid, _) = owner(id)?;
+        if !trusted() {
+            return Err(Error::os_permission(
+                "accessibility",
+                "macOS needs it to move windows",
+            ));
+        }
+        let window = element(pid, id)
+            .ok_or_else(|| Error::failed("the program does not let its window be reached"))?;
+        unsafe { AXUIElementSetMessagingTimeout(&*window.0, MOVE_SECONDS) };
+        let _plain = Plain::of(pid);
+        put(&window, bounds)
     }
 
     fn watch_flashes(&self, _: Told) -> Result<Subscription> {
