@@ -1,10 +1,10 @@
 mod support;
 
-use agent_usage::antigravity::server::{lsof_owns, netstat_owns};
+use agent_usage::antigravity::server::{lsof_owns, listeners_own};
 use agent_usage::claude::magpie::loopback;
 use agent_usage::codex::account;
 use agent_usage::codex::local::tail;
-use agent_usage::host::{mac_proxy, proxy_url, windows_proxy};
+use agent_usage::host::{proxy_url};
 use agent_usage::parse::iso_ms;
 use serde_json::json;
 use support::{Stage, program};
@@ -91,11 +91,6 @@ fn the_codex_address_never_sends_the_login_over_plain_http_to_another_computer()
 
 #[test]
 fn proxies_are_read_the_way_the_system_prints_them() {
-    let many = "    ProxyEnable    REG_DWORD    0x1\r\n    ProxyServer    REG_SZ    http=a:1;https=b:2\r\n";
-    assert_eq!(windows_proxy(many).as_deref(), Some("http://b:2"));
-    assert_eq!(windows_proxy("    ProxyServer    REG_SZ    a:1\r\n"), None);
-    let mac = "<dictionary> {\n  HTTPSEnable : 1\n  HTTPSPort : 7890\n  HTTPSProxy : 127.0.0.1\n}";
-    assert_eq!(mac_proxy(mac).as_deref(), Some("http://127.0.0.1:7890"));
     assert_eq!(proxy_url("socks5://a:1"), None);
     assert_eq!(
         proxy_url(" 127.0.0.1:7890/ ").as_deref(),
@@ -140,8 +135,7 @@ fn a_daemon_file_left_by_a_dead_server_is_ignored() {
     stage
         .process
         .add_process(program(2, "language_server", &[]));
-    stage.process.set_output("cmd", support::printed("SystemRoot=C:\\Windows\r\n"));
-    stage.process.set_output("C:/Windows/System32/netstat.exe", support::listening(4002, 2));
+    stage.sockets.set(4002, vec![support::listener(2, "127.0.0.1")]);
     let world = stage.start();
     assert!(!world.urls().is_empty());
     assert!(
@@ -156,13 +150,14 @@ fn a_daemon_file_left_by_a_dead_server_is_ignored() {
 
 #[test]
 fn only_the_process_of_the_daemon_file_may_listen_on_its_port() {
-    let line = |address: &str, pid: u32| format!("  TCP    {address}     0.0.0.0:0      LISTENING       {pid}\r\n");
-    assert!(netstat_owns(&line("127.0.0.1:4200", 9), 9, 4200));
-    assert!(netstat_owns(&line("0.0.0.0:4200", 9), 9, 4200));
-    assert!(!netstat_owns(&line("[::1]:4200", 9), 9, 4200));
-    assert!(!netstat_owns(&line("127.0.0.1:4200", 5), 9, 4200));
-    assert!(!netstat_owns(&line("127.0.0.1:42000", 9), 9, 4200));
-    assert!(!netstat_owns(&(line("127.0.0.1:4200", 9) + &line("0.0.0.0:4200", 5)), 9, 4200));
+    let on = support::listener;
+    assert!(listeners_own(&[on(9, "127.0.0.1")], 9));
+    assert!(listeners_own(&[on(9, "0.0.0.0")], 9));
+    assert!(listeners_own(&[on(9, "127.0.0.1"), on(5, "192.168.1.2")], 9));
+    assert!(!listeners_own(&[on(9, "192.168.1.2")], 9));
+    assert!(!listeners_own(&[on(5, "127.0.0.1")], 9));
+    assert!(!listeners_own(&[on(9, "127.0.0.1"), on(5, "0.0.0.0")], 9));
+    assert!(!listeners_own(&[], 9));
     assert!(lsof_owns("p9\nn127.0.0.1:4200\n", 9, 4200));
     assert!(!lsof_owns("p9\nn127.0.0.1:4200\np5\nn*:4200\n", 9, 4200));
     assert!(!lsof_owns("p9\nn[::1]:4200\n", 9, 4200));

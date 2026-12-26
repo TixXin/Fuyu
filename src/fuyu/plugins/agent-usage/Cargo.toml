@@ -36,7 +36,7 @@ summary = { zh = "Claude、Codex、Antigravity 的额度用了多少、什么时
 icon = "assets/icon.svg"
 categories = ["ai"]
 keywords = ["claude", "codex", "antigravity", "usage", "quota", "额度", "用量"]
-uses = ["clipboard/v1", "db/v1", "fs/v1", "net/v1", "process/v1", "secrets/v1", "shell-integration/v1", "timer/v1", "legacy/v1", "text/v1"]
+uses = ["clipboard/v1", "db/v1", "fs/v1", "net/v1", "process/v1", "secrets/v1", "shell-integration/v1", "sockets/v1", "timer/v1", "legacy/v1", "text/v1"]
 provides = ["agent-usage/v1"]
 
 points = [

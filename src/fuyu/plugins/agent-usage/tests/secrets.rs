@@ -1,9 +1,7 @@
 mod support;
 
 use serde_json::json;
-use support::{
-    CREDENTIALS, NOW, Stage, World, credentials, listening, printed, program, usage_body,
-};
+use support::{CREDENTIALS, NOW, Stage, World, credentials, listener, printed, program, usage_body, env_of};
 
 const SECRETS: [&str; 5] = [
     "sk-ant-FAKE-claude",
@@ -39,7 +37,7 @@ fn stage() -> Stage {
         .process
         .add_process(program(77, "language_server_windows.exe", &[]));
     stage.process.set_output("agy", printed("{}"));
-    stage.process.set_output("netstat", listening(4100, 77));
+    stage.sockets.set(4100, vec![listener(77, "127.0.0.1")]);
     stage
 }
 
@@ -190,12 +188,9 @@ fn process_env_secrets_never_leak_to_page_state_or_wrong_hosts() {
         .set("kimi", true)
         .set("glm", true)
         .answer("coding/v1/usages", 200, &json!({ "usages": { "limit_5h": { "used_ratio": 0.1 } } }).to_string());
-    stage.process.set_output(
-        "cmd",
-        printed(&format!(
+    stage.process.set_login_env(env_of(&format!(
             "ANTHROPIC_BASE_URL=https://api.kimi.com/coding/\r\nANTHROPIC_AUTH_TOKEN={secret}\r\n"
-        )),
-    );
+        )));
     let mut world = stage.start();
     assert!(world.shows("10%"), "{:?}", world.texts());
     let asked = world.asked();

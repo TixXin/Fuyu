@@ -12,7 +12,10 @@ use fuyu_system_machine::{
     process::{Entry, Output, Run, Which},
     secrets::{Get, List, Names, Remove, Secret, Set},
 };
-use fuyu_system_net::net::{Chunk, Request};
+use fuyu_system_net::{
+    net::{Chunk, Request},
+    sockets::Listener,
+};
 use serde_json::Value;
 
 service! {
@@ -50,6 +53,13 @@ service! {
 service! {
     pub trait Net as NetV1 = "net/v1" {
         stream fn request(Request) -> Chunk, within 3600;
+        async fn proxy_for(String) -> Option<String>;
+    }
+}
+
+service! {
+    pub trait Sockets as SocketsV1 = "sockets/v1" {
+        async fn listeners(u16) -> Vec<Listener>;
     }
 }
 

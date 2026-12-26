@@ -4,7 +4,7 @@ use agent_usage::plan::{Plan, glm, kimi, route};
 use fuyu_contracts_ai::usage::Problem;
 use fuyu_system_net::net::ProxyChoice;
 use serde_json::json;
-use support::{Stage, World};
+use support::{Stage, World, env_of};
 
 const MINUTE: u64 = 60_000;
 const BIGMODEL: &str = "https://open.bigmodel.cn/api/monitor/usage/quota/limit";
@@ -209,12 +209,7 @@ fn glm_and_kimi_read_keys_from_process_env_when_settings_has_none() {
             settings("https://api.anthropic.com", "FAKE-ant"),
         )
         .answer("quota/limit", 200, &glm_answer(33.0));
-    stage.process.set_output(
-        "cmd",
-        support::printed(
-            "ANTHROPIC_BASE_URL=https://open.bigmodel.cn/api/anthropic\r\nANTHROPIC_AUTH_TOKEN=FAKE-env-glm\r\n",
-        ),
-    );
+    stage.process.set_login_env(env_of("ANTHROPIC_BASE_URL=https://open.bigmodel.cn/api/anthropic\r\nANTHROPIC_AUTH_TOKEN=FAKE-env-glm\r\n"));
     let mut world = stage.start();
     assert!(world.shows("33%"), "{:?}", world.texts());
     assert_eq!(world.asked()[0].url, BIGMODEL);

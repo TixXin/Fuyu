@@ -1,4 +1,4 @@
-use crate::services::{Fs, Net, Process, Text};
+use crate::services::{Fs, Net, Process, Sockets, Text};
 use std::{collections::BTreeMap, fmt, sync::Arc};
 
 use fuyu_plugin::api::Caller;
@@ -30,6 +30,7 @@ pub struct Host {
     pub net: Arc<dyn Net>,
     pub process: Arc<dyn Process>,
     pub parser: Arc<dyn Text>,
+    pub sockets: Arc<dyn Sockets>,
 }
 
 impl Host {
@@ -304,53 +305,7 @@ pub fn proxy_url(text: &str) -> Option<String> {
     }
 }
 
-pub fn windows_proxy(listing: &str) -> Option<String> {
-    let value = |name: &str| {
-        listing.lines().find_map(|line| {
-            let mut words = line.split_whitespace();
-            (words.next()? == name).then(|| words.nth(1)).flatten()
-        })
-    };
-    if value("ProxyEnable")? != "0x1" {
-        return None;
-    }
-    let server = value("ProxyServer")?;
-    if !server.contains('=') {
-        return proxy_url(server);
-    }
-    let of = |kind: &str| {
-        server
-            .split(';')
-            .find_map(|part| part.trim().strip_prefix(kind))
-    };
-    of("https=").or_else(|| of("http=")).and_then(proxy_url)
-}
-
-pub fn mac_proxy(listing: &str) -> Option<String> {
-    let value = |name: &str| {
-        listing.lines().find_map(|line| {
-            let (key, value) = line.split_once(':')?;
-            (key.trim() == name).then(|| value.trim().to_owned())
-        })
-    };
-    ["HTTPS", "HTTP"].into_iter().find_map(|kind| {
-        if value(&format!("{kind}Enable"))? != "1" {
-            return None;
-        }
-        let host = value(&format!("{kind}Proxy"))?;
-        let port = value(&format!("{kind}Port"))?;
-        proxy_url(&format!("{host}:{port}"))
-    })
-}
-
-fn asked(program: &str, args: &[&str]) -> Run {
-    Run {
-        program: program.to_owned(),
-        args: args.iter().map(|arg| (*arg).to_owned()).collect(),
-        timeout_ms: Some(10_000),
-        ..Run::default()
-    }
-}
+const PROXY_PROBE: &str = "https://api.anthropic.com";
 
 pub async fn gather(host: Host, mac: bool, data: String) -> Facts {
     let known = host
@@ -358,41 +313,16 @@ pub async fn gather(host: Host, mac: bool, data: String) -> Facts {
         .known_dirs(Caller::default(), ())
         .await
         .unwrap_or_default();
-    let (env, secrets) = if mac {
-        let env = host
-            .process
-            .login_env(Caller::default(), ())
-            .await
-            .unwrap_or_default();
-        collect_env(env)
-    } else {
-        let printed = host
-            .run(asked("cmd", &["/d", "/c", "set"]))
-            .await
-            .map(|output| output.stdout);
-        let lines = printed.unwrap_or_default();
-        collect_env(
-            lines
-                .lines()
-                .filter_map(|line| line.split_once('='))
-                .map(|(name, value)| (name.to_owned(), value.to_owned())),
-        )
-    };
-    let listing = if mac {
-        asked("/usr/sbin/scutil", &["--proxy"])
-    } else {
-        asked(
-            "reg",
-            &[
-                "query",
-                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings",
-            ],
-        )
-    };
-    let listing = host
-        .run(listing)
+    let env = host
+        .process
+        .login_env(Caller::default(), ())
         .await
-        .map(|output| output.stdout)
+        .unwrap_or_default();
+    let (env, secrets) = collect_env(env);
+    let system_proxy = host
+        .net
+        .proxy_for(Caller::default(), PROXY_PROBE.to_owned())
+        .await
         .unwrap_or_default();
     Facts {
         home: known.home.as_deref().map(slashes).unwrap_or_default(),
@@ -401,10 +331,6 @@ pub async fn gather(host: Host, mac: bool, data: String) -> Facts {
         mac,
         env,
         secrets,
-        system_proxy: if mac {
-            mac_proxy(&listing)
-        } else {
-            windows_proxy(&listing)
-        },
+        system_proxy,
     }
 }

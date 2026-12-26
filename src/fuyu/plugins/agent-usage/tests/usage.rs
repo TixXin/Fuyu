@@ -5,7 +5,7 @@ use fuyu_plugin::fake::assert_texts;
 use fuyu_plugin::{Plugin, view::Tone};
 use fuyu_system_net::net::ProxyChoice;
 use serde_json::{Value, json};
-use support::{CREDENTIALS, NOW, Stage, World, credentials, printed, rollout, usage_body};
+use support::{CREDENTIALS, NOW, Stage, World, credentials, printed, rollout, usage_body, env_of};
 
 const MINUTES: u64 = 60_000;
 
@@ -52,7 +52,7 @@ fn a_fresh_snapshot_is_shown_without_asking_anyone() {
             .process
             .runs()
             .iter()
-            .all(|run| run.program == "cmd" || run.program == "reg")
+            .all(|run| run.program != "cmd" && run.program != "reg")
     );
 }
 
@@ -122,7 +122,7 @@ fn claude_code_is_asked_first_with_its_hooks_off() {
 #[test]
 fn the_proxy_in_settings_reaches_claude_whatever_the_environment_holds() {
     let stage = only_claude().set("proxy", "127.0.0.1:1080").file(CREDENTIALS, credentials("sk-ant-FAKE", NOW + 3_600_000));
-    stage.process.set_output("cmd", printed("HTTPS_PROXY=http://10.0.0.1:8080\r\n"));
+    stage.process.set_login_env(env_of("HTTPS_PROXY=http://10.0.0.1:8080\r\n"));
     stage.process.set_output("claude", printed(&control(json!({ "limits": [] }))));
     let world = stage.start();
     let run = world.stage.process.runs().into_iter().find(|run| run.program == "claude").expect("asked claude");
@@ -178,9 +178,7 @@ fn without_a_proxy_nothing_is_sent_to_anthropic() {
     let stage = only_claude()
         .set("askAnthropic", true)
         .file(CREDENTIALS, credentials("sk-ant-FAKE", NOW + 3_600_000));
-    stage
-        .process
-        .set_output("reg", printed("    ProxyEnable    REG_DWORD    0x0\r\n"));
+    stage.net.go_through(None);
     let mut world = stage
         .answer("api/oauth/usage", 200, &usage_body(5.0, 6.0))
         .start();
@@ -731,10 +729,7 @@ fn magpie_reads_anthropic_variables_from_process_env() {
         { "name": "5 hours", "used": 18 }, { "name": "7 days", "used": 29 },
     ] }] });
     let stage = only_claude().answer("magpie/quotas", 200, &quotas.to_string());
-    stage.process.set_output(
-        "cmd",
-        printed("ANTHROPIC_BASE_URL=http://127.0.0.1:8317\r\nANTHROPIC_AUTH_TOKEN=FAKE-env-magpie\r\n"),
-    );
+    stage.process.set_login_env(env_of("ANTHROPIC_BASE_URL=http://127.0.0.1:8317\r\nANTHROPIC_AUTH_TOKEN=FAKE-env-magpie\r\n"));
     let mut world = stage.start();
     assert!(world.shows("18%") && world.shows("来自 magpie"), "{:?}", world.texts());
     assert_eq!(world.urls(), ["http://127.0.0.1:8317/v1/magpie/quotas"]);

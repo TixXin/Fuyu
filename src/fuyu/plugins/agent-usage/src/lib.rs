@@ -20,7 +20,7 @@ mod services;
 pub mod show;
 pub mod workbuddy;
 
-use crate::services::{ClipboardV1, FsV1, NetV1, ProcessV1, ShellIntegrationV1, TextV1, TimerV1};
+use crate::services::{ClipboardV1, FsV1, NetV1, ProcessV1, ShellIntegrationV1, SocketsV1, TextV1, TimerV1};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use fuyu_contracts_ai::usage::{Account, AgentUsage, AgentUsageV1, Ask, Report, Usage};
@@ -189,6 +189,7 @@ pub(crate) fn host(cx: &Cx<Act>) -> Host {
         net: cx.service::<NetV1>(),
         process: cx.service::<ProcessV1>(),
         parser: cx.service::<TextV1>(),
+        sockets: cx.service::<SocketsV1>(),
     }
 }
 

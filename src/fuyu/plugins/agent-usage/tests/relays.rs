@@ -23,7 +23,7 @@ use fuyu_system_machine::process::{FakeProcess, ProcessV1};
 use fuyu_system_machine::secrets::{FakeSecrets, Get, List, Names, Remove, Secret, Secrets, SecretsV1, Set};
 use fuyu_system_net::net::{Chunk, Net, NetV1, Request, Validators};
 use serde_json::json;
-use support::{CARGO, PROXY, Stage, World, printed};
+use support::{CARGO, PROXY, Stage, World};
 
 const MINUTE: u64 = 60_000;
 
@@ -295,7 +295,7 @@ impl Net for Sub2ApiNet {
         _caller: Caller,
         _url: String,
     ) -> BoxFuture<'_, Result<Option<String>, Failure>> {
-        Box::pin(async { Ok(None) })
+        Box::pin(async { Ok(Some(PROXY.to_owned())) })
     }
 }
 
@@ -335,8 +335,7 @@ fn sub2api_refreshes_on_401_writes_new_tokens_and_retries_auth_me() {
         ..KnownDirs::default()
     });
     let process = Arc::new(FakeProcess::default());
-    process.set_output("cmd", printed(""));
-    process.set_output("reg", printed(PROXY));
+    process.set_login_env(Default::default());
     let secrets = Arc::new(FakeSecrets::default());
     let net = Arc::new(Sub2ApiNet {
         secrets: secrets.clone(),
@@ -395,8 +394,7 @@ fn sub2api_refresh_follows_the_login_still_in_use() {
         ..KnownDirs::default()
     });
     let process = Arc::new(FakeProcess::default());
-    process.set_output("cmd", printed(""));
-    process.set_output("reg", printed(PROXY));
+    process.set_login_env(Default::default());
     let secrets = Arc::new(FakeSecrets::default());
     let net = Arc::new(Sub2ApiNet {
         secrets: secrets.clone(),
@@ -480,8 +478,7 @@ fn missing_relay_key_is_remembered_for_five_minutes_without_rechecking_secrets()
         ..KnownDirs::default()
     });
     let process = Arc::new(FakeProcess::default());
-    process.set_output("cmd", printed(""));
-    process.set_output("reg", printed(PROXY));
+    process.set_login_env(Default::default());
     let secrets = Arc::new(CountingSecrets {
         inner: FakeSecrets::default(),
         lists: AtomicUsize::new(0),
@@ -500,7 +497,11 @@ fn missing_relay_key_is_remembered_for_five_minutes_without_rechecking_secrets()
         .serve::<TimerV1>(Arc::new(FakeTimer::default()))
         .serve::<ClipboardV1>(Arc::new(FakeClipboard::default()))
         .serve::<LegacyV1>(Arc::new(FakeLegacy::default()))
-        .serve::<NetV1>(Arc::new(support::Web::default()))
+        .serve::<NetV1>({
+            let web = support::Web::default();
+            web.go_through(Some(PROXY));
+            Arc::new(web)
+        })
         .start();
 
     assert_eq!(secrets.lists.load(Ordering::SeqCst), 1);

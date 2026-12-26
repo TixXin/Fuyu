@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use agent_usage::Limits;
@@ -16,13 +17,15 @@ use fuyu_system_integration::shell::{FakeShellIntegration, ShellIntegrationV1};
 use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use fuyu_system_machine::process::{FakeProcess, Info, Output, ProcessV1};
 use fuyu_system_machine::secrets::{FakeSecrets, SecretsV1};
-use fuyu_system_net::net::{Chunk, Net, NetV1, Request, Validators};
+use fuyu_system_net::{
+    net::{Chunk, Net, NetV1, Request, Validators},
+    sockets::{FakeSockets, Listener, SocketsV1},
+};
 use serde_json::{Value, json};
 
 pub const CARGO: &str = include_str!("../../Cargo.toml");
 pub const NOW: i64 = 1_800_000_000_000;
-pub const PROXY: &str =
-    "    ProxyEnable    REG_DWORD    0x1\r\n    ProxyServer    REG_SZ    127.0.0.1:7890\r\n";
+pub const PROXY: &str = "http://127.0.0.1:7890";
 pub const HUD: &str = "C:/home/.claude/plugins/claude-hud/config.json";
 pub const SNAPSHOT: &str = "C:/home/hud.json";
 pub const CREDENTIALS: &str = "C:/home/.claude/.credentials.json";
@@ -31,6 +34,7 @@ pub const CREDENTIALS: &str = "C:/home/.claude/.credentials.json";
 pub struct Web {
     routes: Mutex<Vec<(String, u16, String)>>,
     asked: Mutex<Vec<Request>>,
+    proxy: Mutex<Option<String>>,
 }
 
 impl Web {
@@ -42,6 +46,10 @@ impl Web {
 
     pub fn asked(&self) -> Vec<Request> {
         self.asked.lock().expect("asked").clone()
+    }
+
+    pub fn go_through(&self, proxy: Option<&str>) {
+        *self.proxy.lock().expect("proxy") = proxy.map(str::to_owned);
     }
 }
 
@@ -81,7 +89,8 @@ impl Net for Web {
         _caller: Caller,
         _url: String,
     ) -> BoxFuture<'_, Result<Option<String>, Failure>> {
-        Box::pin(async { Ok(None) })
+        let proxy = self.proxy.lock().expect("proxy").clone();
+        Box::pin(async move { Ok(proxy) })
     }
 }
 
@@ -90,6 +99,7 @@ pub struct Stage {
     pub db: Arc<FakeDb>,
     pub net: Arc<Web>,
     pub process: Arc<FakeProcess>,
+    pub sockets: Arc<FakeSockets>,
     pub shell: Arc<FakeShellIntegration>,
     pub secrets: Arc<FakeSecrets>,
     pub timer: Arc<FakeTimer>,
@@ -111,12 +121,14 @@ impl Stage {
             ..KnownDirs::default()
         });
         let process = Arc::new(FakeProcess::default());
-        process.set_output("cmd", printed(""));
-        process.set_output("reg", printed(PROXY));
+        process.set_login_env(BTreeMap::new());
+        let net = Arc::new(Web::default());
+        net.go_through(Some(PROXY));
         Self {
             fs,
             db: Arc::default(),
-            net: Arc::default(),
+            net,
+            sockets: Arc::default(),
             process,
             shell: Arc::default(),
             secrets: Arc::default(),
@@ -185,6 +197,7 @@ impl Stage {
             .serve::<FsV1>(self.fs.clone())
             .serve::<DbV1>(self.db.clone())
             .serve::<ProcessV1>(self.process.clone())
+            .serve::<SocketsV1>(self.sockets.clone())
             .serve::<ShellIntegrationV1>(self.shell.clone())
             .serve::<SecretsV1>(self.secrets.clone())
             .serve::<TimerV1>(self.timer.clone())
@@ -276,10 +289,19 @@ impl World {
     }
 }
 
-pub fn listening(port: u16, pid: u32) -> Output {
-    printed(&format!(
-        "  TCP    127.0.0.1:{port}     0.0.0.0:0      LISTENING       {pid}\r\n"
-    ))
+pub fn listener(pid: u32, address: &str) -> Listener {
+    Listener {
+        pid,
+        address: address.to_owned(),
+    }
+}
+
+pub fn env_of(printed: &str) -> BTreeMap<String, String> {
+    printed
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .collect()
 }
 
 pub fn printed(stdout: &str) -> Output {
