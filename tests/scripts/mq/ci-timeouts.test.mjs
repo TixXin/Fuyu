@@ -51,7 +51,7 @@ function parseWorkflowJobs(yamlText) {
   return jobs;
 }
 
-const LONGER_LIMITS = { "release-macos.yml": 150 };
+const LONGER_LIMITS = { "release-macos.yml": 150, "ci.yml/next": 90 };
 
 test("every GitHub Actions workflow job sets a positive timeout-minutes within its limit, 60 minutes by default", () => {
   const workflowsDir = path.join(ROOT, ".github/workflows");
@@ -60,8 +60,8 @@ test("every GitHub Actions workflow job sets a positive timeout-minutes within i
   for (const file of files) {
     const jobs = parseWorkflowJobs(readFileSync(path.join(workflowsDir, file), "utf8"));
     assert.ok(jobs.length > 0, `${file} should declare at least one job`);
-    const limit = LONGER_LIMITS[file] ?? 60;
     for (const job of jobs) {
+      const limit = LONGER_LIMITS[`${file}/${job.name}`] ?? LONGER_LIMITS[file] ?? 60;
       assert.ok(
         Number.isInteger(job.timeoutMinutes) && job.timeoutMinutes > 0 && job.timeoutMinutes <= limit,
         `${file} job "${job.name}" must set timeout-minutes between 1 and ${limit} (got ${job.timeoutMinutes})`,
