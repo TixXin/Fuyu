@@ -1,4 +1,7 @@
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use app_shell_core::place::Rect;
 use app_shell_native::{Kind, Moment, Panel, Pixels};
@@ -12,6 +15,18 @@ use super::{SideWing, Which};
 pub struct Made {
     pub window: AnyWindowHandle,
     pub panel: Option<Panel>,
+    turn: Rc<Cell<u64>>,
+}
+
+impl Made {
+    pub(super) fn invalidate(&self) {
+        self.turn.set(self.turn.get().wrapping_add(1));
+    }
+
+    pub(super) fn current(&self) -> impl Fn() -> bool + 'static + use<> {
+        let (turn, at) = (self.turn.clone(), self.turn.get());
+        move || turn.get() == at
+    }
 }
 
 pub fn pixels(at: Rect) -> Pixels {
@@ -48,46 +63,95 @@ impl SideWing {
         cx: &mut Context<Self>,
     ) {
         let (wing, app) = (cx.weak_entity(), cx.to_async());
-        let told = Rc::new(move |moment: Moment| {
-            let wing = wing.clone();
-            app.spawn(async move |cx| {
-                drop(wing.update(cx, |wing, cx| wing.hear(which, moment, cx)));
-            })
-            .detach();
-        });
-        let kept: Rc<RefCell<Option<Panel>>> = Rc::default();
+        let needs_panel = self.needs_panel;
+        let pane = self.pane_mut(which);
+        let pending = Rc::downgrade(pane.making.insert(Rc::new(())));
+        let kept = Rc::new(RefCell::new(None));
         let slot = Rc::clone(&kept);
+        let active = pending.clone();
         let opening = cx.open_window(options(size), move |window: &mut Window, cx| {
+            let handle = window.window_handle();
+            let turn = Rc::new(Cell::new(0));
+            let (owner, events) = (wing.clone(), turn.clone());
+            let told = Rc::new(move |moment: Moment| {
+                let (wing, events, at) = (owner.clone(), events.clone(), events.get());
+                app.spawn(async move |cx| {
+                    drop(wing.update(cx, |wing, cx| {
+                        if events.get() == at && wing.pane_mut(which).window() == Some(handle) {
+                            wing.hear(which, moment, cx);
+                        }
+                    }));
+                })
+                .detach();
+            });
             let closing = Rc::clone(&told);
             window.on_window_should_close(cx, move |_, _| {
                 closing(Moment::AskedToClose);
                 false
             });
-            let panel = Panel::adopt(window, Kind::Popup, told);
-            *slot.borrow_mut() = panel
-                .inspect_err(|error| log::error!("nobody can look after the side wing: {error}"))
-                .ok();
-            cx.new(|cx| view(window, cx))
+            let panel = if needs_panel && active.upgrade().is_some() {
+                Panel::adopt(window, Kind::Popup, told)
+                    .inspect_err(|error| {
+                        log::error!("nobody can look after the side wing: {error}")
+                    })
+                    .ok()
+            } else {
+                None
+            };
+            *slot.borrow_mut() = Some(Made {
+                window: handle,
+                panel,
+                turn,
+            });
+            cx.new(|cx| {
+                cx.on_release(move |_, cx| {
+                    cx.defer(move |cx| {
+                        drop(wing.update(cx, |wing, cx| {
+                            if wing.pane_mut(which).window() == Some(handle) {
+                                wing.failed(which, cx);
+                            }
+                        }));
+                    });
+                })
+                .detach();
+                view(window, cx)
+            })
         });
-        self.pane_mut(which).making = true;
-        cx.spawn(async move |wing, cx| {
-            match opening.await {
-                Ok(window) => {
-                    let panel = kept.borrow_mut().take();
-                    let made = Made {
-                        window: window.into(),
-                        panel,
-                    };
-                    if wing.update(cx, |wing, cx| wing.ready(which, made, cx)).is_err() {
-                        drop(window.update(cx, |_, window, _| window.remove_window()));
-                    }
-                }
-                Err(error) => {
-                    log::error!("the side wing did not open: {error:#}");
-                    drop(wing.update(cx, |wing, _| wing.pane_mut(which).making = false));
+        cx.spawn(async move |wing, cx| match opening.await {
+            Ok(window) => {
+                if pending.upgrade().is_none()
+                    || !wing
+                        .update(cx, |wing, cx| wing.ready(which, kept.take(), cx))
+                        .unwrap_or(false)
+                {
+                    drop(window.update(cx, |_, window, _| window.remove_window()));
                 }
             }
+            Err(error) if pending.upgrade().is_some() => {
+                log::error!("the side wing did not open: {error:#}");
+                drop(wing.update(cx, |wing, cx| wing.failed(which, cx)));
+            }
+            Err(_) => {}
         })
         .detach();
+    }
+
+    fn ready(&mut self, which: Which, made: Option<Made>, cx: &mut Context<Self>) -> bool {
+        let needs_panel = self.needs_panel;
+        let pane = self.pane_mut(which);
+        if pane.making.take().is_none() || pane.made.is_some() {
+            return false;
+        }
+        let Some(made) = made.filter(|made| {
+            cx.windows().contains(&made.window)
+                && made.panel.as_ref().map_or(!needs_panel, Panel::alive)
+        }) else {
+            self.failed(which, cx);
+            return false;
+        };
+        pane.made = Some(made);
+        pane.at = None;
+        self.sync(cx);
+        true
     }
 }

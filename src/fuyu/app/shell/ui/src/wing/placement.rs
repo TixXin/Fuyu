@@ -5,27 +5,79 @@ use app_shell_core::{
     place::Rect,
     wing::{View, handle_size, pieces, seat},
 };
-use app_shell_native::{Fullscreen, Outline, Reason};
+use app_shell_native::{Fullscreen, Outline, Panel, Reason};
 use gpui::{AnyWindowHandle, Context};
 
 use super::{Ground, Pane, SideWing, Which, window::pixels};
+use crate::desktop::recovery::deliver;
 
-impl Pane {
-    fn hide(&mut self) {
-        if std::mem::take(&mut self.shown)
-            && let Some(panel) = self.panel()
-        {
-            panel.soon(|panel| {
-                panel.give_back_keyboard(Reason::Asked);
-                panel.show(false);
-            });
+#[derive(Clone, PartialEq)]
+pub(super) enum Placement {
+    Locate(Rect, bool),
+    Show(Rect, Vec<Outline>),
+    Hide,
+}
+
+impl Placement {
+    fn apply(self, panel: &Panel) -> bool {
+        match self {
+            Self::Locate(at, hide) => {
+                if hide {
+                    Self::hide(panel);
+                }
+                panel.fit(pixels(at));
+                panel.alive()
+                    && panel.inside().overlap(&pixels(at)).is_some()
+                    && (!hide || !panel.visible())
+            }
+            Self::Show(at, outlines) => {
+                if panel.inside() != pixels(at) {
+                    panel.fit(pixels(at));
+                }
+                if !outlines.is_empty() {
+                    panel.outline(&outlines);
+                }
+                if !panel.visible() {
+                    panel.show(true);
+                }
+                panel.alive() && panel.visible() && panel.inside().overlap(&pixels(at)).is_some()
+            }
+            Self::Hide => {
+                Self::hide(panel);
+                panel.alive() && !panel.visible()
+            }
         }
     }
 
-    fn park(&mut self) {
-        self.at = None;
-        self.positioning = false;
-        self.hide();
+    fn hide(panel: &Panel) {
+        if panel.in_front() {
+            panel.give_back_keyboard(Reason::Asked);
+        }
+        panel.show(false);
+    }
+}
+
+impl Pane {
+    fn positioning(&self) -> bool {
+        matches!(self.placing, Some((Placement::Locate(..), _)))
+    }
+
+    fn stop_showing(&mut self, cx: &mut Context<SideWing>) {
+        if std::mem::take(&mut self.shown)
+            && let Some(made) = &self.made
+        {
+            made.invalidate();
+            let (window, current) = (made.window, made.current());
+            let panel = self.panel();
+            cx.defer(move |cx| {
+                if current() {
+                    if let Some(panel) = panel.filter(|panel| panel.alive() && panel.in_front()) {
+                        panel.give_back_keyboard(Reason::Asked);
+                    }
+                    drop(window.update(cx, |_, window, cx| window.blur(cx)));
+                }
+            });
+        }
     }
 }
 
@@ -53,11 +105,25 @@ impl SideWing {
             return;
         }
         let pane = self.current();
-        if self.ground.is_none() || pane.made.is_none() && !pane.making {
+        if self.ground.is_none() || pane.made.is_none() && pane.making.is_none() && !pane.failed {
             self.sync(cx);
         }
         let pane = self.current();
-        if pane.positioning || pane.at.is_none() {
+        let dead = pane
+            .made
+            .as_ref()
+            .and_then(|made| made.panel.as_ref())
+            .is_some_and(|panel| !panel.alive() || (pane.shown && !panel.visible()));
+        if dead {
+            let which = if self.is_open() {
+                Which::Drawer
+            } else {
+                Which::Handle
+            };
+            self.failed(which, cx);
+            return;
+        }
+        if pane.placing.is_some() || pane.at.is_none() {
             return;
         }
         let Some(panel) = pane.panel() else { return };
@@ -78,6 +144,7 @@ impl SideWing {
     }
 
     pub fn screens_changed(&mut self, cx: &mut Context<Self>) {
+        self.retry_failed();
         self.handle.at = None;
         self.drawer.at = None;
         self.ground = None;
@@ -105,13 +172,13 @@ impl SideWing {
         }
         let open = self.on && self.is_open();
         if open {
-            self.handle.park();
+            self.park(Which::Handle, cx);
             if self.settings.side(self.edge).pinned && self.handle.made.is_some() {
                 self.drop_pane(Which::Handle, cx);
             }
             self.leaving = None;
         } else {
-            self.drawer.park();
+            self.park(Which::Drawer, cx);
             if self.on && self.drawer.made.is_some() && self.leaving.is_none() {
                 self.leave_later(cx);
             }
@@ -124,8 +191,8 @@ impl SideWing {
             self.grab = None;
         }
         if !self.on || self.hidden {
-            self.handle.park();
-            self.drawer.park();
+            self.park(Which::Handle, cx);
+            self.park(Which::Drawer, cx);
         } else if let Some(ground) = self.ground {
             let room = (
                 f64::from(ground.work.width) / ground.scale,
@@ -139,6 +206,13 @@ impl SideWing {
                 (Which::Handle, handle_size(&self.settings))
             };
             self.put(which, self.position(ground, size), size, cx);
+        } else {
+            let which = if open { Which::Drawer } else { Which::Handle };
+            if !self.visible() || !self.current().visible() {
+                self.park(which, cx);
+            } else {
+                self.pane_mut(which).placing = None;
+            }
         }
         self.report_page(cx);
         if !self.on {
@@ -156,76 +230,149 @@ impl SideWing {
         cx.notify();
     }
 
+    fn park(&mut self, which: Which, cx: &mut Context<Self>) {
+        let pane = self.pane_mut(which);
+        if pane
+            .made
+            .as_ref()
+            .and_then(|made| made.panel.as_ref())
+            .is_some_and(|panel| !panel.alive())
+        {
+            self.drop_pane(which, cx);
+            return;
+        }
+        pane.making = None;
+        pane.at = None;
+        self.hide(which, cx);
+    }
+
+    fn hide(&mut self, which: Which, cx: &mut Context<Self>) {
+        let pane = self.pane_mut(which);
+        pane.stop_showing(cx);
+        if let Some(panel) = pane
+            .panel()
+            .filter(|panel| panel.visible() || panel.in_front())
+        {
+            self.send(which, Placement::Hide, &panel, cx);
+        } else {
+            pane.placing = None;
+        }
+    }
+
     fn put(&mut self, which: Which, at: Rect, size: (f64, f64), cx: &mut Context<Self>) {
         let visible = self.visible();
         let check = self.settings.hides_in_fullscreen;
         let pane = self.pane_mut(which);
         let Some(made) = pane.made.as_ref() else {
-            if !pane.making {
+            if pane.making.is_none() && !pane.failed {
                 self.make_pane(which, size, cx);
             }
             return;
         };
-        let window = made.window;
-        let panel = pane.panel();
+        let native = made.panel.is_some();
         let before = pane.at.replace(at);
-        let locate = check && panel.is_some() && (before.is_none() || pane.positioning);
-        pane.positioning = locate;
         if !visible {
-            pane.hide();
+            pane.stop_showing(cx);
         }
-        if locate {
-            if before != Some(at)
-                && let Some(panel) = panel
-            {
-                let (wing, app) = (cx.weak_entity(), cx.to_async());
-                panel.soon(move |panel| {
-                    panel.fit(pixels(at));
-                    app.spawn(async move |cx| {
-                        drop(wing.update(cx, |wing, cx| wing.positioned(which, window, at, cx)));
-                    })
-                    .detach();
-                });
+        let Some(panel) = pane.panel() else {
+            if native {
+                self.failed(which, cx);
+            } else if visible {
+                self.mark_shown(which);
             }
             return;
-        }
-        if !visible {
-            return;
-        }
-        let turned_on = !std::mem::replace(&mut pane.shown, true);
-        if turned_on && which == Which::Drawer {
-            self.openings += 1;
-            self.swipe = Swipe::default();
-        }
-        if let Some(panel) = panel {
+        };
+        if check && (before.is_none() || pane.positioning()) {
+            self.send(which, Placement::Locate(at, !visible), &panel, cx);
+        } else if visible {
             let outlines = self.outlines(which);
-            panel.soon(move |panel| {
-                if before != Some(at) || panel.inside() != pixels(at) {
-                    panel.fit(pixels(at));
-                }
-                if !outlines.is_empty() {
-                    panel.outline(&outlines);
-                }
-                if !panel.visible() {
-                    panel.show(true);
-                }
-            });
+            let pane = self.pane_mut(which);
+            if pane.placing.is_none()
+                && pane.visible()
+                && pane.outlines == outlines
+                && before == Some(at)
+                && panel.inside() == pixels(at)
+            {
+                return;
+            }
+            self.send(which, Placement::Show(at, outlines), &panel, cx);
+        } else {
+            self.hide(which, cx);
         }
     }
 
-    fn positioned(&mut self, which: Which, window: AnyWindowHandle, at: Rect, cx: &mut Context<Self>) {
+    fn send(&mut self, which: Which, work: Placement, panel: &Panel, cx: &mut Context<Self>) {
         let pane = self.pane_mut(which);
-        if !pane.positioning
-            || pane.at != Some(at)
-            || pane.made.as_ref().map(|made| made.window) != Some(window)
+        let Some(window) = pane.window() else { return };
+        if pane
+            .placing
+            .as_ref()
+            .is_some_and(|(pending, _)| *pending == work)
         {
             return;
         }
-        pane.positioning = false;
-        if let Some(panel) = pane.panel() {
-            self.full = panel.fullscreen(&self.never, self.full);
+        let request = work.clone();
+        let ticket = deliver(
+            panel,
+            cx,
+            move |panel| request.apply(panel),
+            move |wing, ok, cx| {
+                wing.delivered(which, window, ok, cx);
+            },
+        );
+        pane.placing = Some((work, ticket));
+    }
+
+    pub(super) fn delivered(
+        &mut self,
+        which: Which,
+        window: AnyWindowHandle,
+        ok: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let pane = self.pane_mut(which);
+        if pane.window() != Some(window) {
+            return;
         }
-        self.sync(cx);
+        let Some((work, _)) = pane.placing.take() else {
+            return;
+        };
+        let Some(panel) = pane.panel().filter(|_| ok) else {
+            self.failed(which, cx);
+            return;
+        };
+        match work {
+            Placement::Locate(..) => {
+                self.full = panel.fullscreen(&self.never, self.full);
+                self.sync(cx);
+            }
+            Placement::Show(..) if !panel.visible() => self.failed(which, cx),
+            Placement::Show(_, outlines) => {
+                pane.outlines = outlines;
+                self.mark_shown(which);
+                self.report_page(cx);
+                if self.wants_keyboard {
+                    self.take_keyboard();
+                }
+                self.watch(cx);
+                self.wait(cx);
+                cx.notify();
+            }
+            Placement::Hide => {}
+        }
+    }
+
+    fn mark_shown(&mut self, which: Which) {
+        let pane = self.pane_mut(which);
+        if !std::mem::replace(&mut pane.shown, true) {
+            if let Some(made) = &pane.made {
+                made.invalidate();
+            }
+            if which == Which::Drawer {
+                self.openings += 1;
+                self.swipe = Swipe::default();
+            }
+        }
     }
 
     fn outlines(&self, which: Which) -> Vec<Outline> {

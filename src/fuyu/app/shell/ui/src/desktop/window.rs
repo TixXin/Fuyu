@@ -1,4 +1,7 @@
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::RefCell,
+    rc::{Rc, Weak},
+};
 
 use app_shell_native::{Kind, Moment, Panel, Told};
 use gpui::{
@@ -7,7 +10,7 @@ use gpui::{
 };
 
 use super::{
-    Desktop,
+    Desktop, DesktopHost,
     sheet::{Sheet, Shown},
 };
 
@@ -36,38 +39,89 @@ fn options(shown: &Shown) -> WindowOptions {
 }
 
 impl Desktop {
-    fn ears(id: &str, cx: &Context<Self>) -> Told {
-        let (desktop, app, id) = (cx.weak_entity(), cx.to_async(), id.to_owned());
-        Rc::new(move |moment: Moment| {
-            let (desktop, id) = (desktop.clone(), id.clone());
-            app.spawn(async move |cx| {
-                drop(desktop.update(cx, |desktop, cx| desktop.hear(&id, moment, cx)));
-            })
-            .detach();
-        })
-    }
-
-    pub(super) fn make(&self, id: &str, shown: Shown, cx: &mut Context<Self>) -> gpui::Task<()> {
-        let (desktop, host) = (cx.weak_entity(), Rc::clone(&self.host));
-        let (told, id) = (Self::ears(id, cx), id.to_owned());
-        let kept: Rc<RefCell<Option<Panel>>> = Rc::default();
+    pub(super) fn make(
+        id: &str,
+        shown: Shown,
+        host: Rc<dyn DesktopHost>,
+        needs_panel: bool,
+        pending: Weak<()>,
+        cx: &mut Context<Self>,
+    ) {
+        let (desktop, app) = (cx.weak_entity(), cx.to_async());
+        let (id, card) = (id.to_owned(), id.to_owned());
+        let kept = Rc::new(RefCell::new(None));
         let slot = Rc::clone(&kept);
+        let active = pending.clone();
         let opening = cx.open_window(options(&shown), move |window: &mut Window, cx| {
-            let panel = Panel::adopt(window, Kind::Desktop, told);
-            *slot.borrow_mut() = panel
-                .inspect_err(|error| log::error!("nobody can look after the widget: {error}"))
-                .ok();
-            cx.new(|_| Sheet::new(desktop, host, shown))
-        });
-        cx.spawn(async move |desktop, cx| {
-            let made = opening.await;
-            drop(desktop.update(cx, |desktop, cx| match made {
-                Ok(window) => {
-                    let panel = kept.borrow_mut().take();
-                    desktop.ready(&id, Made { window, panel }, cx);
+            let handle = window.window_handle();
+            if needs_panel && active.upgrade().is_some() {
+                let (owner, key) = (desktop.clone(), card.clone());
+                let told: Told = Rc::new(move |moment: Moment| {
+                    let (owner, key) = (owner.clone(), key.clone());
+                    app.spawn(async move |cx| {
+                        drop(owner.update(cx, |desktop, cx| {
+                            if desktop
+                                .seats
+                                .get(&key)
+                                .is_some_and(|seat| seat.owns(handle))
+                            {
+                                desktop.hear(&key, moment, cx);
+                            }
+                        }));
+                    })
+                    .detach();
+                });
+                *slot.borrow_mut() = Panel::adopt(window, Kind::Desktop, told)
+                    .inspect_err(|error| log::error!("nobody can look after the widget: {error}"))
+                    .ok();
+            }
+            cx.new(|cx| {
+                let owner = desktop.clone();
+                cx.on_release(move |_, cx| {
+                    cx.defer(move |cx| {
+                        drop(owner.update(cx, |desktop, cx| {
+                            if desktop
+                                .seats
+                                .get(&card)
+                                .is_some_and(|seat| seat.owns(handle))
+                            {
+                                desktop.failed(&card, cx);
+                            }
+                        }));
+                    });
+                })
+                .detach();
+                if active.upgrade().is_none() || (needs_panel && slot.borrow().is_none()) {
+                    let placeholder = Shown {
+                        kind: None,
+                        ..shown
+                    };
+                    Sheet::new(gpui::WeakEntity::new_invalid(), host, placeholder)
+                } else {
+                    Sheet::new(desktop, host, shown)
                 }
-                Err(error) => log::error!("a widget did not open on the desktop: {error:#}"),
-            }));
+            })
+        });
+        cx.spawn(async move |desktop, cx| match opening.await {
+            Ok(window) => {
+                let made = Made {
+                    window,
+                    panel: kept.take(),
+                };
+                if pending.upgrade().is_none()
+                    || !desktop
+                        .update(cx, |desktop, cx| desktop.ready(&id, made, cx))
+                        .unwrap_or(false)
+                {
+                    drop(window.update(cx, |_, window, _| window.remove_window()));
+                }
+            }
+            Err(error) if pending.upgrade().is_some() => {
+                log::error!("a widget did not open on the desktop: {error:#}");
+                drop(desktop.update(cx, |desktop, cx| desktop.failed(&id, cx)));
+            }
+            Err(_) => {}
         })
+        .detach();
     }
 }
