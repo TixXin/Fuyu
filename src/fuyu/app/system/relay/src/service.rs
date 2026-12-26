@@ -59,6 +59,10 @@ impl Contract for RelayService {
     fn vouch(&self, caller: Caller, request: Vouch) -> BoxFuture<'_, Result<bool, Failure>> {
         answer(Ok(self.relay.vouch(owner(&caller), request)))
     }
+
+    fn holds(&self, caller: Caller, request: Vouch) -> BoxFuture<'_, Result<bool, Failure>> {
+        answer(Ok(self.relay.holds(owner(&caller), request)))
+    }
 }
 
 fn owner(caller: &Caller) -> &str {

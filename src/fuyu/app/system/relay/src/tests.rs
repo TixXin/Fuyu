@@ -507,8 +507,13 @@ fn only_the_plugin_that_takes_an_agents_hooks_may_speak_for_it() {
     assert!(relay.listen("@c/d", hooks_of("claudeCode")).is_err());
     assert!(!may("@c/d"));
     assert!(may("@a/b"));
+    let holds = |plugin: &str| {
+        let vouch = Vouch { agent: "claudeCode".to_owned(), plugin: plugin.to_owned() };
+        relay.holds("@a/b", vouch)
+    };
+    assert!(holds("@a/b"));
     gate.name(None);
-    assert!(may("@c/d"));
+    assert!(may("@c/d") && !holds("@c/d") && !holds("@a/b"));
     gate.name(Some("@c/d"));
     assert!(may("@c/d") && !may("@a/b"));
     let noted = gate.noted.lock().unwrap().clone();

@@ -134,6 +134,10 @@ impl Relay {
         takers.iter().for_each(|taker| self.flush(taker));
     }
 
+    pub fn holds(&self, caller: &str, vouch: Vouch) -> bool {
+        self.0.gate.taker(&vouch.agent).is_some() && self.vouch(caller, vouch)
+    }
+
     pub fn vouch(&self, caller: &str, vouch: Vouch) -> bool {
         let may = self.0.gate.taker(&vouch.agent).is_none_or(|taker| taker == vouch.plugin);
         if !may {

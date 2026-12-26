@@ -21,6 +21,13 @@ fn card(id: &str, at_ms: u64) -> Approval {
     }
 }
 
+fn holding() -> World {
+    let world = World::new();
+    world.relay.set_taker("claudeCode", Some(CLAUDE));
+    world.relay.set_taker("codex", Some(CODEX));
+    world
+}
+
 fn hand(world: &mut World, plugin: &str, cards: &[Approval]) {
     world.call_from(&[plugin], "agents.harness/v1", "approvals", &cards).unwrap();
 }
@@ -54,7 +61,7 @@ fn answer(world: &mut World, plugin: &str, id: &str, failure: Option<&str>) {
 
 #[test]
 fn the_cards_of_every_agent_are_listed_and_told_as_they_come_and_go() {
-    let mut world = World::new();
+    let mut world = holding();
     hand(&mut world, CLAUDE, &[card("a", NOW + 2)]);
     hand(&mut world, CODEX, &[Approval { agent: "codex".into(), deadline_ms: NOW, ..card("b", NOW + 1) }]);
     assert_eq!(listed(&mut world), ["b", "a"]);
@@ -69,7 +76,7 @@ fn the_cards_of_every_agent_are_listed_and_told_as_they_come_and_go() {
 
 #[test]
 fn an_answer_waits_for_the_plugin_that_holds_the_card() {
-    let mut world = World::new();
+    let mut world = holding();
     hand(&mut world, CLAUDE, &[card("a", NOW)]);
     news(&mut world);
     let call = world.begin(PHONE, APPROVALS, "decide", &deny("a"));
@@ -87,7 +94,7 @@ fn an_answer_waits_for_the_plugin_that_holds_the_card() {
 
 #[test]
 fn the_holder_learns_who_the_decision_started_with() {
-    let mut world = World::new();
+    let mut world = holding();
     hand(&mut world, CLAUDE, &[card("a", NOW)]);
     world.news.clear();
     let forged = Decide { origin: "@someone/else".into(), ..deny("a") };
@@ -97,7 +104,7 @@ fn the_holder_learns_who_the_decision_started_with() {
 
 #[test]
 fn a_refusal_of_the_main_program_comes_back_and_the_card_keeps_waiting() {
-    let mut world = World::new();
+    let mut world = holding();
     hand(&mut world, CLAUDE, &[card("a", NOW)]);
     let allow = Decide { verdict: Verdict::Allow, ..deny("a") };
     let call = world.begin(PHONE, APPROVALS, "decide", &allow);
@@ -109,7 +116,7 @@ fn a_refusal_of_the_main_program_comes_back_and_the_card_keeps_waiting() {
 
 #[test]
 fn only_the_phone_remote_may_answer_and_only_what_it_saw() {
-    let mut world = World::new();
+    let mut world = holding();
     hand(&mut world, CLAUDE, &[card("a", NOW)]);
     news(&mut world);
     assert_eq!(refused(&mut world, "@someone/else", &deny("a")), code::UNSUPPORTED);
@@ -125,9 +132,10 @@ fn only_the_phone_remote_may_answer_and_only_what_it_saw() {
 }
 
 #[test]
-fn a_card_for_an_agent_another_plugin_holds_is_not_listed() {
-    let mut world = World::new();
-    world.relay.set_taker("claudeCode", Some(CLAUDE));
+fn a_card_counts_only_from_the_plugin_that_takes_the_hooks_of_its_agent() {
+    let mut world = holding();
     hand(&mut world, "@someone/else", &[card("fake", NOW)]);
+    hand(&mut world, "@someone/else", &[Approval { agent: "nobodys".into(), ..card("made-up", NOW) }]);
     assert!(listed(&mut world).is_empty());
+    assert!(news(&mut world).is_empty());
 }

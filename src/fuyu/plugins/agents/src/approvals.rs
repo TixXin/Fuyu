@@ -42,7 +42,7 @@ impl Server {
         let mut kept = Vec::new();
         for card in cards {
             let vouch = Vouch { agent: card.agent.clone(), plugin: plugin.clone() };
-            if self.relay.vouch(Caller::default(), vouch).await? {
+            if self.relay.holds(Caller::default(), vouch).await? {
                 kept.push(card);
             }
         }

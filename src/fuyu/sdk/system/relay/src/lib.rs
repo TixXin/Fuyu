@@ -221,6 +221,10 @@ service! {
         /// plugin takes the agent's hooks or `plugin` is the one that does. A refusal is recorded
         /// for the calling plugin.
         async fn vouch(Vouch) -> bool;
+        /// Whether `plugin` is the one that takes the agent's hooks. Unlike [`Relay::vouch`] it is
+        /// false while no plugin does: ask this before acting on what only the holder of the hooks
+        /// can have.
+        async fn holds(Vouch) -> bool;
         /// A hook waits for an answer.
         event asked -> Asked;
         /// A hook reported something.

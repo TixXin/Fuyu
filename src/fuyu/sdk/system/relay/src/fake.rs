@@ -123,6 +123,11 @@ impl Relay for FakeRelay {
         Box::pin(async { Ok(Program { path, installed: true }) })
     }
 
+    fn holds(&self, _caller: Caller, request: Vouch) -> BoxFuture<'_, Result<bool, Failure>> {
+        let held = lock(&self.takers).get(&request.agent).is_some_and(|taker| *taker == request.plugin);
+        Box::pin(async move { Ok(held) })
+    }
+
     fn vouch(&self, _caller: Caller, request: Vouch) -> BoxFuture<'_, Result<bool, Failure>> {
         let may = lock(&self.takers).get(&request.agent).is_none_or(|taker| *taker == request.plugin);
         lock(&self.vouched).push(request);
