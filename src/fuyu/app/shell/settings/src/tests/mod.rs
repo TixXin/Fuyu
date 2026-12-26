@@ -13,7 +13,7 @@ mod permissions;
 mod place;
 mod proxy;
 mod shop;
-mod source;
+pub(crate) mod source;
 mod spec;
 mod startup;
 mod tray;

@@ -26,8 +26,8 @@
         "en": "Origin"
       },
       "summary": {
-        "zh-CN": "上游项目 fly-island 的作者，写下第一行代码，为浮屿种下最初的灵感与骨架。",
-        "en": "Creator of upstream fly-island who wrote the first line of code and inspired Fuyu."
+        "zh-CN": "原项目作者，写下了第一行代码，搭起了屏幕顶端那座小岛的雏形。",
+        "en": "Created the original project and built the first version of the island at the top of the screen."
       }
     },
     {
@@ -637,12 +637,12 @@
       "date": "2026-07-04",
       "tone": "origin",
       "title": {
-        "zh-CN": "第一行代码（fly-island）",
-        "en": "First Line of Code (fly-island)"
+        "zh-CN": "第一行代码",
+        "en": "First Line of Code"
       },
       "desc": {
-        "zh-CN": "一切从上游项目 fly-island 开始，桌面顶部浮起第一块小小的灵动区域。",
-        "en": "Everything began with upstream fly-island — the first floating pill at the top of the screen."
+        "zh-CN": "2026 年夏天，flyl1u 写下第一行代码，屏幕顶端浮起了一座小岛。",
+        "en": "In July 2026, flyl1u wrote the first line of code and a little island appeared at the top of the screen."
       },
       "peopleIds": [
         "flyl1u"
@@ -687,12 +687,12 @@
       "date": "2026-11-10",
       "tone": "normal",
       "title": {
-        "zh-CN": "正式改名「浮屿 Fuyu」",
-        "en": "Renamed to Fuyu"
+        "zh-CN": "浮屿与小水母",
+        "en": "Fuyu and the Jellyfish"
       },
       "desc": {
-        "zh-CN": "小水母成为新徽章，插件安全、音乐播放器与菜单细节不断完善。",
-        "en": "The glowing jellyfish debuted alongside plugin security, music player, and menu refinements."
+        "zh-CN": "「浮屿 Fuyu」正式启用，小水母成为新徽章。插件安全、音乐播放器与菜单细节也有了改进。",
+        "en": "The project adopted the name Fuyu and a jellyfish emblem, alongside improvements to plugin security, the music player and menus."
       },
       "peopleIds": [
         "abramovathekla621",

@@ -2,6 +2,7 @@ mod commands;
 mod deputy;
 mod desk;
 mod desktop;
+mod fresh;
 mod island;
 pub mod island_keys;
 mod language;
@@ -29,6 +30,7 @@ pub use commands::{Command, NoKeys, NotFree};
 pub use deputy::{Deputy, Hook};
 pub use desktop::OLD as OLD_DESKTOP;
 pub use desk::Desk;
+pub use fresh::{FreshSettings, OpenFresh, open_fresh};
 pub use mac::MacSettings;
 pub use pages::{
     DEVELOPER, LAYOUT, MARKET, PLUGIN_SETTINGS, PLUGINS, PROVIDERS, SHORTCUTS, TRAY, TROUBLE,

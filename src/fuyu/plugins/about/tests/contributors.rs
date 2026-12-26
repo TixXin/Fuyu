@@ -44,7 +44,7 @@ fn english_dataset_json() -> String {
                 "firstDate": "2026-07-04",
                 "avatar": "gh-flyl1u.png",
                 "role": { "zh-CN": "起源", "en": "Origin" },
-                "summary": { "zh-CN": "上游项目作者", "en": "Creator of upstream fly-island." },
+                "summary": { "zh-CN": "原项目作者", "en": "Creator of the original project." },
                 "types": ["code", "design"]
             },
             {

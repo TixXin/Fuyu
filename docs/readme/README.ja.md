@@ -4,9 +4,15 @@
 
   <h1>Fuyu</h1>
 
-  <p><b>デスクトップの細々したものを、ひとつの島に</b></p>
+  <p><b>余白のある小さな島。どんな島にするかは、あなた次第。</b></p>
 
-  <p>これひとつ入れておけば十分です。ToDo、クリップボード、Telegram・Discord・WhatsApp などのメッセージ、翻訳、音楽、AI の状態といったふだん使う小さなツールが、画面上端の小さな島にまとまっていて、バックグラウンドで何かあれば島のほうから知らせに来ます。Windows と macOS に対応し、iPhone・Android 用のコンパニオンアプリもあります。無料のオープンソースです。</p>
+  <p>
+    Fuyu は海に浮かぶ、余白のある小さな島です。<br>
+    私たちが土台をしっかりと築き、さまざまな資材を載せた船が四方から次々と岸に着きます。<br>
+    好きなものを選んで、少しずつ、思い描いた島をつくってください。
+  </p>
+
+  <p>Fuyu は Windows と macOS で使える無料のオープンソースのデスクトップツールです。iPhone と Android 向けの連携アプリもあります。画面上部の小さな島に、ToDo、クリップボード、メッセージ、翻訳、音楽、AI エージェントの状態表示、コミュニティのプラグインなどを自由に組み合わせられます。</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Windows 版をダウンロード（x64）" width="156" height="38"></a>
@@ -251,7 +257,7 @@ Fuyu はみんなで作っています。あなたもぜひ参加してくださ
 [AGPL-3.0](../../LICENSE)。プラグインの作者はライセンスを自由に選べます。サードパーティの依存関係と同梱リソースはそれぞれのライセンスに従います。出典と表記は[サードパーティ表記](../THIRD_PARTY_NOTICES.md)、同梱フォントは[フォントについて](../../src/desktop/ui/assets/fonts/README.md)をご覧ください。
 
 > [!NOTE]
-> 本プロジェクトは [TixXin](https://github.com/TixXin) と [ShengLin1001](https://github.com/ShengLin1001) が共同でメンテナンスしており、2026 年 11 月に fly-island から Fuyu（浮屿）に改名しました。原作者の [flyl1u](https://github.com/flyl1u/fly-island) はシンプルなダイナミックアイランドの画面を志向しています。島の機能をさらに充実させ、より多くの人が自作の機能を島に載せられるように、本プロジェクトは別の系統として独立し、みんなで共同メンテナンスする形でプラグインマーケットを育ててきました。PR によるコードの貢献（[コントリビュート](../../.github/CONTRIBUTING.md)を参照）、自作コンポーネントの[プラグインマーケット](https://github.com/TixXin/fuyu-plugins)への公開、自作プラグインのローカルへのインストール（[プラグインのドキュメント](../plugins/README.md)を参照）を歓迎します。
+> Fuyu は [TixXin](https://github.com/TixXin) と [ShengLin1001](https://github.com/ShengLin1001) が共同でメンテナンスしています。[開発に参加する](../../.github/CONTRIBUTING.md)ほか、[自分の端末でプラグインを作ってインストール](../plugins/README.md)したり、[プラグインマーケット](https://github.com/TixXin/fuyu-plugins)で公開したりできます。
 
 <p align="center">
   <a href="#readme-top"><img src="../assets/readme/island-tuck.svg" alt="トップに戻る" width="480" height="64"></a>

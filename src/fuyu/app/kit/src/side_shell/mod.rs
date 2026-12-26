@@ -1,0 +1,165 @@
+mod icon;
+mod sides;
+
+use std::rc::Rc;
+
+use gpui::{AnyElement, App, Bounds, Entity, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, point, prelude::FluentBuilder, px};
+
+use crate::{glow::Glow, strip::{Strip, StripButton}, theme::{Ground, Theme, scope, unit}, words::Word};
+
+pub use icon::SideIcon;
+pub use sides::{Sides, SidesChanged};
+
+const ROUND: f32 = 14.0;
+const GAP: f32 = 6.0;
+const BESIDE_TABS: f32 = 6.5;
+const OVER_SIDEBAR: f32 = 6.0;
+const BEFORE_WORDS: f32 = 6.5;
+
+type Drawn = Box<dyn Fn(bool, &mut Window, &mut App) -> AnyElement>;
+type Tabs = (f32, [AnyElement; 2]);
+
+#[derive(IntoElement)]
+pub struct SideShell {
+    sides: Entity<Sides>,
+    ground: Ground,
+    strip: Strip,
+    tabs: Option<Tabs>,
+    trail: Option<AnyElement>,
+    name: SharedString,
+    sidebar: Option<Drawn>,
+    sheet: Option<AnyElement>,
+}
+
+impl SideShell {
+    pub const SIDE: f32 = 252.0;
+    pub const INSET: f32 = 28.0;
+
+    pub fn new(sides: &Entity<Sides>, ground: Ground) -> Self {
+        Self { sides: sides.clone(), ground, strip: Strip::new(), tabs: None, trail: None, name: SharedString::default(), sidebar: None, sheet: None }
+    }
+
+    pub fn strip(mut self, strip: Strip) -> Self {
+        self.strip = strip;
+        self
+    }
+
+    pub fn tabs(mut self, wide: f32, sides: [impl IntoElement; 2]) -> Self {
+        self.tabs = Some((wide, sides.map(IntoElement::into_any_element)));
+        self
+    }
+
+    pub fn trail(mut self, trail: impl IntoElement) -> Self {
+        self.trail = Some(trail.into_any_element());
+        self
+    }
+
+    pub fn sidebar<E: IntoElement>(mut self, name: impl Into<SharedString>, draw: impl Fn(bool, &mut Window, &mut App) -> E + 'static) -> Self {
+        self.name = name.into();
+        self.sidebar = Some(Box::new(move |on_right, window, cx| draw(on_right, window, cx).into_any_element()));
+        self
+    }
+
+    pub fn sheet(mut self, sheet: impl IntoElement) -> Self {
+        self.sheet = Some(sheet.into_any_element());
+        self
+    }
+}
+
+fn button(sides: Entity<Sides>, on_right: bool, bar: f32, theme: &Theme, cx: &App) -> StripButton {
+    let shown = sides.read(cx);
+    let (open, now_on_right) = (shown.is_open(), shown.is_on_right());
+    let words = if open { Word::SideHide } else { Word::SideShow };
+    let other = if now_on_right { Word::SideToLeft } else { Word::SideToRight };
+    let tip = format!("{}\n{}", words.text(theme.lang), other.text(theme.lang));
+    let (pressed, moved, turned) = (sides.clone(), sides.clone(), sides.clone());
+    let made = StripButton::new(("side-button", usize::from(on_right)), words.shared(theme.lang), move |scale| SideIcon::new(bar, on_right).scale(scale))
+        .tip(tip)
+        .expanded(open)
+        .on_press(move |_, cx| pressed.update(cx, Sides::toggle))
+        .on_second_press(move |_, cx| moved.update(cx, |sides, cx| sides.put(!sides.is_on_right(), cx)))
+        .on_arrow(move |to_right, _, cx| turned.update(cx, |sides, cx| sides.put(to_right, cx)));
+    let made = if on_right == now_on_right { made.focus(shown.handle.clone()) } else { made };
+    made.on_hover(move |hovered, _, cx| sides.update(cx, |sides, cx| sides.hover(hovered, cx)))
+}
+
+impl RenderOnce for SideShell {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self { sides, ground, strip, tabs, trail, name, sidebar, sheet } = self;
+        let around = Theme::of(cx);
+        let (theme, inner) = (Rc::new(around.on(ground)), Rc::new(around.on_sheet(ground)));
+        let one = f32::from(window.rem_size()) / 16.0;
+        let kept = window.use_keyed_state(("side-glow", sides.entity_id()), cx, |_, _| None::<Glow>);
+        let paint = kept.update(cx, |kept, cx| {
+            Glow::keep(kept, ground, ROUND * one, window, cx);
+            kept.as_ref().map(Glow::paint)
+        });
+        let (on_left, on_right) = sides.read(cx).shown(window, cx);
+        let (hop, bar) = sides.read(cx).button(window, cx);
+        let margin = |shown: f32| GAP * (1.0 - shown);
+        let taken = move |shown: f32| Self::SIDE * shown + margin(shown);
+        let glow = canvas(
+            |_, _, _| {},
+            move |whole, (), window, _| {
+                let Some(paint) = paint else { return };
+                let from = whole.origin + point(px(taken(on_left) * one), px(Strip::HEIGHT * one));
+                let to = whole.bottom_right() - point(px(taken(on_right) * one), px(GAP * one));
+                paint(Bounds::from_corners(from, to), window);
+            },
+        );
+        let mut beside = |right: bool, shown: f32| {
+            let inside = (shown > 0.0).then(|| {
+                div()
+                    .id(("sidebar", usize::from(right)))
+                    .role(Role::Navigation)
+                    .aria_label(name.clone())
+                    .absolute()
+                    .top(unit(OVER_SIDEBAR))
+                    .bottom_0()
+                    .map(|made| if right { made.right_0() } else { made.left_0() })
+                    .w(unit(Self::SIDE))
+                    .opacity(shown)
+                    .children(sidebar.as_ref().map(|draw| draw(right, window, cx)))
+            });
+            div().relative().flex_none().w(unit(Self::SIDE * shown)).h_full().overflow_hidden().children(inside)
+        };
+        let (left_side, right_side) = (beside(false, on_left), beside(true, on_right));
+        let card = div()
+            .id("sheet")
+            .role(Role::Main)
+            .size_full()
+            .rounded(unit(ROUND))
+            .bg(inner.colors.base)
+            .shadow(vec![inner.sheet_rim()])
+            .overflow_hidden()
+            .children(sheet);
+        let sheet = div().flex_1().min_w_0().h_full().pl(unit(margin(on_left))).pr(unit(margin(on_right))).pb(unit(GAP)).child(scope(inner, card));
+        let strip = strip.roaming(hop, [false, true].map(|right| button(sides.clone(), right, bar, &theme, cx)));
+        let strip = match tabs {
+            Some((wide, [left, right])) => {
+                let edge = || div().w_full().flex();
+                strip.coming(wide + BESIDE_TABS, [on_left, on_right], [edge().child(left), edge().justify_end().child(right)])
+            }
+            None => strip,
+        };
+        let strip = match trail {
+            Some(trail) => strip.trail(taken(on_left) + Self::INSET - BEFORE_WORDS, trail),
+            None => strip,
+        };
+        let frame = div()
+            .relative()
+            .size_full()
+            .overflow_hidden()
+            .flex()
+            .flex_col()
+            .bg(theme.colors.base)
+            .text_color(theme.colors.text)
+            .child(glow.absolute().inset_0())
+            .child(strip)
+            .child(div().flex_1().min_h_0().w_full().flex().child(left_side).child(sheet).child(right_side));
+        scope(theme, frame)
+    }
+}
+
+#[cfg(test)]
+mod tests;

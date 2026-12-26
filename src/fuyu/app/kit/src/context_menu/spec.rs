@@ -7,6 +7,7 @@ pub struct MenuItem {
     pub id: SharedString,
     pub label: SharedString,
     pub hint: SharedString,
+    pub note: SharedString,
     pub icon: Option<IconSource>,
     pub shortcut: SharedString,
     pub checked: Option<bool>,
@@ -41,6 +42,11 @@ impl MenuItem {
 
     pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
         self.hint = hint.into();
+        self
+    }
+
+    pub fn note(mut self, note: impl Into<SharedString>) -> Self {
+        self.note = note.into();
         self
     }
 

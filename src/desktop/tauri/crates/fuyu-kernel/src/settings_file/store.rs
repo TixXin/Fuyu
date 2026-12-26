@@ -16,6 +16,7 @@ use super::{
 use crate::{
     settings::UPDATE_CHANNEL_KEY,
     sync::{
+        categories::daily_widgets,
         clock,
         settings_meta::{self, SettingsMeta},
     },
@@ -33,6 +34,8 @@ pub struct SettingChange {
     pub after: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tidied: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub found: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -89,6 +92,17 @@ fn shown(keys: &Map<String, Value>) -> SavedSettings {
     SavedSettings { keys: Some(texts.collect()) }
 }
 
+fn with_what_the_page_already_had(old: &Map<String, Value>, changes: &[SettingChange]) -> Map<String, Value> {
+    let mut from = old.clone();
+    for change in changes.iter().filter(|change| change.key == daily_widgets::KEY) {
+        let had = if change.found { &change.after } else { &change.before };
+        if let Some(had) = had {
+            from.entry(change.key.clone()).or_insert_with(|| Value::String(had.clone()));
+        }
+    }
+    from
+}
+
 pub fn commit(
     home: &Path,
     changes: &[SettingChange],
@@ -127,8 +141,9 @@ pub fn commit(
     let meta_path = home.join(settings_meta::FILE_NAME);
     let meta = settings_meta::load(&meta_path)?;
     clock::observe(settings_meta::all(&meta));
+    let times_from = old.as_ref().map(|old| with_what_the_page_already_had(old, changes));
     let next = clock::with(|clock, wall| {
-        settings_meta::restamp(settings_meta::whitelist(), old.as_ref(), &keys, &meta, clock, wall)
+        settings_meta::restamp(settings_meta::whitelist(), times_from.as_ref(), &keys, &meta, clock, wall)
     });
     let seen = changes.iter().filter_map(|change| Some((change.key.clone(), Value::String(change.before.clone()?)))).collect();
     newer_values::let_go(&mut file, &seen, &keys);

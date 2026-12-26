@@ -3,6 +3,7 @@ use std::borrow::Cow;
 use gpui::{AssetSource, Result, SharedString};
 
 const ICONS: &str = include_str!("../../assets/icons/lucide.tsv");
+const OURS: [(&str, &str); 1] = [("two-corners", r#"<path d="M10 3.5h7.5a3 3 0 0 1 3 3V14"/><path d="M3.5 15v2.5a3 3 0 0 0 3 3H9"/>"#)];
 const FOLDER: &str = "icons/";
 const ENDING: &str = ".svg";
 
@@ -21,6 +22,9 @@ pub(crate) fn icon_path(name: &str) -> SharedString {
 }
 
 fn shapes(name: &str) -> Option<&'static str> {
+    if let Some((_, shapes)) = OURS.iter().find(|(ours, _)| *ours == name) {
+        return Some(shapes);
+    }
     let bytes = ICONS.as_bytes();
     let (mut low, mut high) = (0, bytes.len());
     while low < high {
@@ -61,6 +65,7 @@ mod tests {
         assert!(names.len() > 1500, "{}", names.len());
         assert!(names.is_sorted());
         assert!(names.iter().all(|name| has_icon(name)));
+        assert!(OURS.iter().all(|(name, _)| has_icon(name) && !names.contains(name)));
     }
 
     #[test]

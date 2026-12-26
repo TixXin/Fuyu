@@ -4,9 +4,15 @@
 
   <h1>浮嶼 Fuyu</h1>
 
-  <p><b>一座島，收納桌面上的零碎</b></p>
+  <p><b>一座留白的小島，由你定義它的模樣。</b></p>
 
-  <p>裝這一個就夠了：待辦、剪貼簿、訊息、翻譯、音樂和 AI 狀態這些常用的小工具，都在螢幕頂端的這座島裡，背景有事它會來找你。Windows 和 macOS 都有，還有搭配的 iPhone 和 Android 手機 App，免費開源。</p>
+  <p>
+    浮嶼，是海上一座留白的小島。<br>
+    我們為它打下穩固的地基，四面八方駛來的船隻，載著各式物資陸續靠岸。<br>
+    你可以挑選自己喜歡的東西，一點一點，把這座小島打造成心目中的樣子。
+  </p>
+
+  <p>浮嶼是一款免費開源的桌面懸浮島，支援 Windows 和 macOS，另有搭配使用的 iPhone 和 Android 應用程式。待辦事項、剪貼簿、訊息、翻譯、音樂、AI 助手狀態，以及來自社群的各式外掛，都可以成為螢幕頂端這座小島的一部分。</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="下載 Windows 版（x64）" width="156" height="38"></a>
@@ -250,7 +256,7 @@ pnpm tauri build    # 打包安裝程式
 [AGPL-3.0](../../LICENSE)。外掛作者可以自行選擇授權條款。第三方相依套件和內建資源遵循各自的授權：來源和聲明請見[第三方聲明](../THIRD_PARTY_NOTICES.md)，內建字型請見[字型說明](../../src/desktop/ui/assets/fonts/README.md)。
 
 > [!NOTE]
-> 本專案由 [TixXin](https://github.com/TixXin) 和 [ShengLin1001](https://github.com/ShengLin1001) 共同維護，2026 年 11 月由 fly-island 更名為浮嶼。原作者 [flyl1u](https://github.com/flyl1u/fly-island) 偏好精簡的動態島介面；為了進一步豐富動態島的功能，讓更多使用者把自己 DIY 的功能放上島，本專案另闢一支，由大家共同維護，並發展出了外掛市集模式。歡迎大家提 PR 貢獻程式碼（請見[參與貢獻](../../.github/CONTRIBUTING.md)），把自己的元件上傳到[外掛市集](https://github.com/TixXin/fuyu-plugins)，或者在本機安裝自己的外掛（請見[外掛文件](../plugins/README.md)）。
+> 浮嶼由 [TixXin](https://github.com/TixXin) 和 [ShengLin1001](https://github.com/ShengLin1001) 共同維護。歡迎[參與開發](../../.github/CONTRIBUTING.md)、在本機[撰寫及安裝外掛](../plugins/README.md)，也可以將作品分享到[外掛市集](https://github.com/TixXin/fuyu-plugins)。
 
 <p align="center">
   <a href="#readme-top"><img src="../assets/readme/island-tuck.svg" alt="回到頂端" width="480" height="64"></a>

@@ -290,6 +290,15 @@ fn general(now: &Now) -> Vec<Section> {
     sections
 }
 
+pub fn by_plugin(now: &Now) -> Vec<(String, Section)> {
+    let facts = now.facts;
+    deputy::section(&facts.deputy, &facts.phones, &facts.hooks, now.lang)
+        .map(|section| (deputy::KEY.to_owned(), section))
+        .into_iter()
+        .chain(spec::sections(&facts.entries, now.lang))
+        .collect()
+}
+
 fn changed(now: &Now) -> Vec<Section> {
     let pages = all().filter(|page| page.id != CHANGED);
     let sections = pages.flat_map(|page| {

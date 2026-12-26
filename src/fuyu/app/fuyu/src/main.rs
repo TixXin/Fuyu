@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+#![cfg_attr(all(target_os = "macos", debug_assertions), allow(linker_messages))]
 
 mod again;
 mod app;

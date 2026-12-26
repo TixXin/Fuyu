@@ -1,0 +1,65 @@
+use app_kit::Lang;
+use app_shell_core::{
+    desktop::settings::Saved,
+    settings::{IslandSettings, Language, LookSettings},
+    tray::TraySettings,
+    wing::WingSettings,
+};
+
+use crate::{
+    Facts, MacSettings, Offer, Source,
+    pages::Now,
+    proxy::{Draft, Proxy},
+};
+
+#[derive(Default)]
+pub(super) struct Known {
+    pub(super) facts: Facts,
+    island: IslandSettings,
+    look: LookSettings,
+    language: Language,
+    desktop: Saved,
+    tray: TraySettings,
+    tray_cards: Vec<Offer>,
+    wings: WingSettings,
+    mac: MacSettings,
+    proxy: Proxy,
+    draft: Draft,
+}
+
+impl Known {
+    pub(super) fn read(source: &dyn Source) -> Self {
+        let proxy = source.proxy().0;
+        Self {
+            facts: source.facts(),
+            island: source.island().0,
+            look: source.look().0,
+            language: source.language().0,
+            desktop: source.desktop().0,
+            tray: source.tray().0,
+            tray_cards: source.tray_cards(),
+            wings: source.wings().0,
+            mac: source.mac().0,
+            draft: Draft::of(&proxy),
+            proxy,
+        }
+    }
+
+    pub(super) const fn now(&self, lang: Lang) -> Now<'_> {
+        Now {
+            island: &self.island,
+            look: &self.look,
+            language: self.language,
+            desktop: &self.desktop,
+            tray: &self.tray,
+            tray_cards: self.tray_cards.as_slice(),
+            wings: &self.wings,
+            mac: &self.mac,
+            is_mac: cfg!(target_os = "macos"),
+            proxy: &self.proxy,
+            draft: &self.draft,
+            facts: &self.facts,
+            lang,
+        }
+    }
+}

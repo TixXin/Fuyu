@@ -387,6 +387,21 @@ pub(crate) fn edit_records(entry: &Entry, s: &Setting, edit: &RecordEdit) -> Opt
     Some(Json::Array(rows))
 }
 
+pub fn change(
+    entries: &mut [Entry],
+    key: &str,
+    value: &Value,
+) -> Option<(String, String, Option<Json>)> {
+    let (plugin, name) = parts(key)?;
+    let entry = entries.iter_mut().find(|entry| entry.plugin == plugin)?;
+    let setting = entry.settings.iter().find(|setting| setting.key == name)?;
+    if !entry.editable(setting) { return None; }
+    let value = stored(setting, value)?;
+    let kept = (!same(&value, &setting.default)).then(|| value.clone());
+    entry.values.insert(name.to_owned(), value);
+    Some((plugin.to_owned(), name.to_owned(), kept))
+}
+
 pub fn stored(s: &Setting, value: &Value) -> Option<Json> {
     let result = converted(s, value)?;
     s.accepts(&result).then_some(result)

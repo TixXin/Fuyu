@@ -4,9 +4,15 @@
 
   <h1>Fuyu</h1>
 
-  <p><b>Una isla que recoge el desorden de tu escritorio</b></p>
+  <p><b>Una pequeña isla. Tú le das forma.</b></p>
 
-  <p>Con instalar solo esta aplicación te basta: las herramientas de todos los días (tareas, portapapeles, mensajes de Telegram, Discord, WhatsApp y más, traducción, música y el estado de tus agentes de IA) viven en una pequeña isla en la parte superior de la pantalla, y si pasa algo en segundo plano, es la isla la que viene a avisarte. Para Windows y macOS, con una app complementaria para iPhone y Android, gratis y de código abierto.</p>
+  <p>
+    Fuyu es una pequeña isla en el mar con espacio para tus ideas.<br>
+    Nosotros ponemos los cimientos. De todos los rumbos llegan barcos con nuevos materiales.<br>
+    Elige lo que te guste y construye, poco a poco, la isla que imaginas.
+  </p>
+
+  <p>Fuyu es una isla de escritorio gratuita y de código abierto para Windows y macOS, con una app complementaria para iPhone y Android. En la parte superior de la pantalla hay sitio para tus tareas, el portapapeles, los mensajes, la traducción, la música, el estado de tus agentes de IA y los complementos de la comunidad.</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="../assets/readme/download-windows.svg" alt="Descargar para Windows (x64)" width="156" height="38"></a>
@@ -251,7 +257,7 @@ Cada estrella ayuda a que Fuyu siga avanzando.
 [AGPL-3.0](../../LICENSE). Quienes escriben plugins pueden elegir su propia licencia. Las dependencias de terceros y los recursos incluidos conservan sus propias licencias: su origen y avisos están en los [avisos de terceros](../THIRD_PARTY_NOTICES.md), y las fuentes incluidas, en las [notas sobre fuentes](../../src/desktop/ui/assets/fonts/README.md).
 
 > [!NOTE]
-> Este proyecto lo mantienen en conjunto [TixXin](https://github.com/TixXin) y [ShengLin1001](https://github.com/ShengLin1001); en noviembre de 2026 cambió su nombre de fly-island a Fuyu. El autor original, [flyl1u](https://github.com/flyl1u/fly-island), prefiere una isla dinámica sencilla y minimalista. Para darle más funciones a la isla y que más personas puedan poner en ella sus propias funciones hechas a mano, este proyecto tomó su propio camino, mantenido entre todos, y desarrolló un mercado de plugins. Los pull requests son bienvenidos (consulta [cómo contribuir](../../.github/CONTRIBUTING.md)), y también subir tus componentes al [mercado de plugins](https://github.com/TixXin/fuyu-plugins) o instalar tus propios plugins localmente (consulta la [documentación de plugins](../plugins/README.md)).
+> [TixXin](https://github.com/TixXin) y [ShengLin1001](https://github.com/ShengLin1001) mantienen Fuyu en conjunto. Puedes [contribuir con código](../../.github/CONTRIBUTING.md), [crear e instalar plugins en tu equipo](../plugins/README.md) o compartirlos en el [mercado de plugins](https://github.com/TixXin/fuyu-plugins).
 
 <p align="center">
   <a href="#readme-top"><img src="../assets/readme/island-tuck.svg" alt="Volver arriba" width="480" height="64"></a>

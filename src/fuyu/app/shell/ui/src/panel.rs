@@ -204,6 +204,10 @@ impl Panel<'_> {
         let ask = move |_: &mut Window, cx: &mut App| {
             drop(asking.update(cx, |island, cx| island.ask_settings(cx)));
         };
+        let asking = island.clone();
+        let ask_fresh = move |_: &mut Window, cx: &mut App| {
+            drop(asking.update(cx, |island, cx| island.ask_fresh_settings(cx)));
+        };
         let half = || {
             div()
                 .relative()
@@ -228,6 +232,15 @@ impl Panel<'_> {
                     .overflow_hidden()
                     .child(made)
             }))
+            .child(
+                Button::icon_only(
+                    "fresh-settings",
+                    "sliders-horizontal",
+                    Word::FreshSettings.text(theme.lang),
+                )
+                .size(Size::S)
+                .on_press(ask_fresh),
+            )
             .child(
                 Button::icon_only("settings", "settings", Word::Settings.text(theme.lang))
                     .size(Size::S)

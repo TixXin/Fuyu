@@ -4,9 +4,15 @@
 
   <h1>浮屿 Fuyu</h1>
 
-  <p><b>一座岛，收下桌面的零碎</b></p>
+  <p><b>一座留白的小岛，由你定义它的模样。</b></p>
 
-  <p>装这一个就够了：待办、剪贴板、消息、翻译、音乐和 AI 状态这些常用的小工具，都在屏幕顶上这座岛里，后台有事它来找你。Windows 和 macOS 都有，还有配套的 iPhone 和 Android 手机 App，免费开源。</p>
+  <p>
+    浮屿，是海上一座留白的小岛。<br>
+    我们为它打下稳固的地基，四面八方驶来的船只，载着各色物资陆续靠岸。<br>
+    你可以挑选自己喜欢的东西，一点一点，把这座小岛搭成心目中的样子。
+  </p>
+
+  <p>浮屿是一款免费开源的桌面悬浮岛，支持 Windows 和 macOS，另有配套的 iPhone 和 Android 应用。待办、剪贴板、消息、翻译、音乐、AI 助手状态，以及来自社区的各式插件，都可以成为屏幕顶端这座小岛的一部分。</p>
 
   <p>
     <a href="https://github.com/TixXin/fuyu/releases/latest"><img src="docs/assets/readme/download-windows.svg" alt="下载 Windows 版（x64）" width="156" height="38"></a>
@@ -249,7 +255,7 @@ pnpm tauri build    # 打包安装程序
 [AGPL-3.0](LICENSE)。插件作者可以自己选协议。第三方依赖和内置资源遵循各自的许可证：来源和声明见[第三方声明](docs/THIRD_PARTY_NOTICES.md)，内置字体见[字体说明](src/desktop/ui/assets/fonts/README.md)，Windows 代码签名与联网隐私披露见[代码签名政策](docs/CODE_SIGNING_POLICY.md)。
 
 > [!NOTE]
-> 本项目由 [TixXin](https://github.com/TixXin) 和 [ShengLin1001](https://github.com/ShengLin1001) 共同维护，2026 年 11 月由 fly-island 改名为浮屿。原作者 [flyl1u](https://github.com/flyl1u/fly-island) 偏向于精简的灵动岛界面；为了进一步丰富灵动岛的功能，让更多用户把自己 DIY 的功能放上岛，本项目另起一支，由大家共同维护，并发展出了插件市场模式。欢迎大家提 PR 贡献代码（见[参与贡献](.github/CONTRIBUTING.md)），把自己的组件上传到[插件市场](https://github.com/TixXin/fuyu-plugins)，或者在本地安装自己的插件（见[插件文档](docs/plugins/README.md)）。
+> 浮屿由 [TixXin](https://github.com/TixXin) 和 [ShengLin1001](https://github.com/ShengLin1001) 共同维护。欢迎[参与开发](.github/CONTRIBUTING.md)、在本地[编写和安装插件](docs/plugins/README.md)，也可以把作品分享至[插件市场](https://github.com/TixXin/fuyu-plugins)。
 
 <p align="center">
   <a href="#readme-top"><img src="docs/assets/readme/island-tuck.svg" alt="回到顶部" width="480" height="64"></a>

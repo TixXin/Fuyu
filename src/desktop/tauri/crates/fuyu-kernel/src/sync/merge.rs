@@ -2,6 +2,7 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 
 use super::{
+    categories::daily_widgets,
     layout::{Doc, Entry, Note},
     record::TOMBSTONE_KEEP_MS,
     Hlc,
@@ -55,7 +56,8 @@ pub fn restamp_edits(local: &mut Doc, base: &Doc, uploaded: Option<&Doc>, device
     for (id, entry) in &mut local.entries {
         let Some((known, value)) = last_known(id, docs) else { continue };
         let reset_not_carried_out = value.is_none() && id.starts_with("key:") && known.ms <= now_ms;
-        if value != Some(&entry.value) && !reset_not_carried_out && made_here(&entry.updated_at, known) {
+        let never_timed = entry.updated_at.ms == 0 && daily_widgets::holds(id);
+        if value != Some(&entry.value) && !reset_not_carried_out && !never_timed && made_here(&entry.updated_at, known) {
             entry.updated_at = known.just_after(device);
         }
     }
@@ -71,10 +73,11 @@ fn merge_entries(local: &Doc, remote: &Doc, rules: &Rules, merged: &mut Doc) {
     let ids: BTreeSet<&String> = local.entries.keys().chain(remote.entries.keys()).chain(local.tombstones.keys()).chain(remote.tombstones.keys()).collect();
     for id in ids {
         let (kept, theirs) = (local.entries.get(id), remote.entries.get(id));
+        let joined = daily_widgets::join_untimed(id, kept, theirs);
         let entry = match ((rules.pinned)(id), rules.first && !rules.keeps_pinned) {
             (true, true) => theirs.or(kept),
             (true, false) => kept.or(theirs),
-            (false, _) => pick(kept, theirs, rules.first),
+            (false, _) => joined.as_ref().or_else(|| pick(kept, theirs, rules.first)),
         };
         let tombstone = newer(local.tombstones.get(id), remote.tombstones.get(id));
         match (entry, tombstone) {
@@ -135,7 +138,7 @@ pub fn merge(local: &Doc, remote: &Doc, base: Option<&Doc>, rules: &Rules, tick:
 
 pub fn prune(doc: &mut Doc, now_ms: u64) {
     doc.tombstones.retain(|_, deleted_at| deleted_at.ms.saturating_add(TOMBSTONE_KEEP_MS) >= now_ms);
-    super::categories::daily_widgets::prune(doc, now_ms);
+    daily_widgets::prune(doc, now_ms);
 }
 
 pub fn removed(local: &Doc, merged: &Doc) -> usize {

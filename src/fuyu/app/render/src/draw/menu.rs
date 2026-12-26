@@ -21,6 +21,7 @@ fn item(made: &view::MenuItem, at: &At) -> MenuItem {
         id: made.id.clone().into(),
         label: made.label.clone().into(),
         hint: made.hint.clone().into(),
+        note: SharedString::default(),
         icon: made.icon.as_ref().map(|source| convert::icon(source, at)),
         shortcut: made.shortcut.clone().into(),
         checked: made.checked,

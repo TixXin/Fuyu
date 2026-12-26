@@ -1,6 +1,6 @@
 # Third-party notices / 第三方声明
 
-Fuyu (浮屿, formerly FocuSD Island) includes material derived from the following projects. Their licenses apply to that material.
+Fuyu (浮屿) includes material derived from the following projects. Their licenses apply to that material.
 
 本项目包含源自以下项目的内容，这些内容适用各自的许可证。
 

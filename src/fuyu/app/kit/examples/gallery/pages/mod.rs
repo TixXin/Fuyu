@@ -2,13 +2,16 @@ mod badge;
 mod button;
 mod calendar_month;
 mod canvas;
+mod capsule;
 mod chart;
 mod chat;
 mod choice;
 mod code;
 mod context_menu;
+mod crumbs;
 mod diff;
 mod empty;
+mod entry;
 mod form;
 mod grid;
 mod icon;
@@ -25,9 +28,12 @@ mod preview;
 mod progress;
 mod screen_pick;
 mod select;
+mod side_nav;
+mod side_shell;
 mod slider;
 mod sprite;
 mod stack;
+mod strip;
 mod table;
 mod tabs;
 mod text;
@@ -94,6 +100,12 @@ pub const ALL: &[Page] = &[
     page("table", table::states, &["tab", "down"]),
     page("timeline", timeline::states, &["tab", "down"]),
     page("tabs", tabs::states, &["tab"]),
+    page("capsule", capsule::states, &["tab"]),
+    page("crumbs", crumbs::states, &["tab"]),
+    page("entry", entry::states, &["tab"]),
+    page("strip", strip::states, &["tab"]),
+    page("side_nav", side_nav::states, &["tab", "down"]),
+    page("side_shell", side_shell::states, &[]),
     page("metric", metric::states, &[]),
     page("preview", preview::states, &[]),
     page("form_picks", form::picks, &["tab"]),

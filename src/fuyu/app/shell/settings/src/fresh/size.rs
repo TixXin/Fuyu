@@ -1,0 +1,204 @@
+use app_kit::{
+    Lang, Tween,
+    context_menu::{MenuGroup, MenuItem, MenuSpec},
+};
+use gpui::{App, Bounds, Context, Pixels, SharedString, Size, Window, WindowBounds, point, px, size};
+use serde::{Deserialize, Serialize};
+
+use super::{FreshSettings, SIZES};
+use crate::Word;
+
+pub(super) const LEAST: (f32, f32) = (600.0, 420.0);
+const USUAL: (f32, f32) = (1120.0, 760.0);
+const BUILT_IN: [(Word, (f32, f32)); 4] = [
+    (Word::SizeSmall, (840.0, 580.0)),
+    (Word::SizeUsual, USUAL),
+    (Word::SizeLarge, (1360.0, 900.0)),
+    (Word::SizeHuge, (1600.0, 1000.0)),
+];
+const MOST: usize = 8;
+const NEAR: f32 = 1.0;
+const TO: &str = "to ";
+const DROP: &str = "drop ";
+const SAVE: &str = "save";
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(super) struct Sizes {
+    last: Option<(f32, f32)>,
+    saved: Vec<(f32, f32)>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Stretch {
+    from: Bounds<Pixels>,
+    to: Bounds<Pixels>,
+    along: Tween,
+}
+
+fn same(one: (f32, f32), other: (f32, f32)) -> bool {
+    (one.0 - other.0).abs() <= NEAR && (one.1 - other.1).abs() <= NEAR
+}
+
+fn shown((wide, high): (f32, f32)) -> SharedString {
+    format!("{wide:.0} × {high:.0}").into()
+}
+
+fn key(before: &str, (wide, high): (f32, f32)) -> SharedString {
+    format!("{before}{wide:.0} {high:.0}").into()
+}
+
+fn read(sides: &str) -> Option<(f32, f32)> {
+    let (wide, high) = sides.split_once(' ')?;
+    Some((wide.parse().ok()?, high.parse().ok()?))
+}
+
+fn sides(size: Size<Pixels>) -> (f32, f32) {
+    (f32::from(size.width).round(), f32::from(size.height).round())
+}
+
+fn moved(now: Bounds<Pixels>, to: (f32, f32), area: Option<Bounds<Pixels>>) -> Bounds<Pixels> {
+    let size = size(px(to.0), px(to.1));
+    let mut origin = now.center() - point(size.width / 2.0, size.height / 2.0);
+    if let Some(area) = area {
+        origin.x = origin.x.min(area.right() - size.width).max(area.left());
+        origin.y = origin.y.min(area.bottom() - size.height).max(area.top());
+    }
+    Bounds::new(origin, size)
+}
+
+impl Sizes {
+    pub(super) fn first(&self, cx: &App) -> Bounds<Pixels> {
+        let (mut wide, mut high) = self.last.filter(|(wide, high)| wide.is_finite() && high.is_finite()).unwrap_or(USUAL);
+        if let Some(display) = cx.primary_display() {
+            let room = display.visible_bounds().size;
+            (wide, high) = (wide.min(room.width.into()), high.min(room.height.into()));
+        }
+        Bounds::centered(None, size(px(wide.max(LEAST.0)), px(high.max(LEAST.1))), cx)
+    }
+
+    fn is_listed(&self, sides: (f32, f32)) -> bool {
+        BUILT_IN.iter().any(|(_, one)| same(*one, sides)) || self.saved.iter().any(|one| same(*one, sides))
+    }
+
+    fn menu(&self, now: (f32, f32), room: Option<(f32, f32)>, is_full: bool, lang: Lang) -> MenuSpec {
+        let to = |label: SharedString, sides: (f32, f32)| {
+            let made = MenuItem::new(key(TO, sides), label).checked(!is_full && same(now, sides));
+            if is_full {
+                made.disabled(true)
+            } else if room.is_some_and(|room| sides.0 > room.0 || sides.1 > room.1) {
+                made.disabled(true).hint(Word::SizeTooBig.shared(lang))
+            } else {
+                made
+            }
+        };
+        let built_in = BUILT_IN.map(|(word, sides)| to(word.shared(lang), sides).note(shown(sides)));
+        let mut groups = vec![MenuGroup::new(built_in.into())];
+        if !self.saved.is_empty() {
+            let saved = self.saved.iter().map(|sides| to(shown(*sides), *sides));
+            groups.push(MenuGroup::titled(Word::SizeMine.shared(lang), saved.collect()));
+        }
+        let save = MenuItem::new(SAVE, Word::SizeSave.shared(lang)).icon("bookmark-plus").note(shown(now));
+        let mut last = vec![if is_full {
+            save.disabled(true).hint(Word::SizeFull.shared(lang))
+        } else if self.is_listed(now) {
+            save.disabled(true).hint(Word::SizeListed.shared(lang))
+        } else {
+            save
+        }];
+        if !self.saved.is_empty() {
+            let drop = self.saved.iter().map(|sides| MenuItem::new(key(DROP, *sides), shown(*sides)).icon("trash-2").danger());
+            let drop = vec![MenuGroup::new(drop.collect())];
+            last.push(MenuItem::new("drop", Word::SizeDrop.shared(lang)).icon("trash-2").inside(drop));
+        }
+        groups.push(MenuGroup::new(last));
+        MenuSpec::new(Word::SizeName.shared(lang), groups)
+    }
+}
+
+impl FreshSettings {
+    pub(super) fn size_menu(&self, lang: Lang, window: &Window, cx: &App) -> MenuSpec {
+        let room = window.display(cx).map(|display| sides(display.visible_bounds().size));
+        self.sizes.menu(sides(window.bounds().size), room, window.is_fullscreen(), lang)
+    }
+
+    pub(super) fn size_picked(&mut self, id: &str, window: &Window, cx: &mut Context<Self>) {
+        if let Some(to) = id.strip_prefix(TO).and_then(read) {
+            let now = window.bounds();
+            let area = window.display(cx).map(|display| display.visible_bounds());
+            let mut along = Tween::new(0.0);
+            along.aim(1.0, cx);
+            self.stretch = Some(Stretch { from: now, to: moved(now, to, area), along });
+            self.sizes.last = Some(to);
+            cx.notify();
+        } else if let Some(gone) = id.strip_prefix(DROP).and_then(read) {
+            self.sizes.saved.retain(|one| !same(*one, gone));
+        } else if id == SAVE {
+            let now = sides(window.bounds().size);
+            if !self.sizes.is_listed(now) {
+                self.sizes.saved.push(now);
+                let extra = self.sizes.saved.len().saturating_sub(MOST);
+                self.sizes.saved.drain(..extra);
+            }
+        }
+        self.keep(SIZES, self.sizes.clone(), cx);
+    }
+
+    pub(super) fn stretch(&mut self, window: &mut Window, cx: &App) {
+        let Some(Stretch { from, to, along }) = self.stretch else { return };
+        let part = along.now(window, cx);
+        let is_there = part >= 1.0;
+        let between = |from: Pixels, to: Pixels| if is_there { to } else { (from + (to - from) * part).round() };
+        let origin = point(between(from.origin.x, to.origin.x), between(from.origin.y, to.origin.y));
+        let size = size(between(from.size.width, to.size.width), between(from.size.height, to.size.height));
+        window.set_bounds(Bounds::new(origin, size), None);
+        if is_there {
+            self.stretch = None;
+        }
+    }
+
+    pub(super) fn sized(&mut self, window: &Window) {
+        if let WindowBounds::Windowed(bounds) = window.window_bounds() {
+            let now = sides(bounds.size);
+            if !same(self.sizes.last.unwrap_or(USUAL), now) {
+                self.sizes.last = Some(now);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn labels(menu: &MenuSpec, group: usize) -> Vec<(String, bool, bool)> {
+        let items = menu.groups[group].items.iter();
+        items.map(|item| (item.id.to_string(), item.checked == Some(true), item.disabled)).collect()
+    }
+
+    #[test]
+    fn the_size_now_is_ticked_and_one_that_does_not_fit_can_not_be_picked() {
+        let menu = Sizes::default().menu(USUAL, Some((1500.0, 950.0)), false, Lang::Zh);
+        let expected = [("to 840 580", false, false), ("to 1120 760", true, false), ("to 1360 900", false, false), ("to 1600 1000", false, true)];
+        assert_eq!(labels(&menu, 0), expected.map(|(id, on, off)| (id.to_owned(), on, off)));
+        assert!(menu.groups[1].items[0].disabled);
+    }
+
+    #[test]
+    fn a_saved_size_is_listed_and_can_be_deleted() {
+        let sizes = Sizes { last: None, saved: vec![(900.0, 700.0)] };
+        let menu = sizes.menu((903.0, 640.0), None, false, Lang::Zh);
+        assert_eq!(labels(&menu, 1), [("to 900 700".to_owned(), false, false)]);
+        assert!(!menu.groups[2].items[0].disabled);
+        assert_eq!(menu.groups[2].items[1].inside[0].items[0].id, "drop 900 700");
+        assert_eq!(read("900 700"), Some((900.0, 700.0)));
+    }
+
+    #[test]
+    fn a_window_grows_around_its_middle_but_stays_on_the_screen() {
+        let at = |x: f32, y: f32, wide: f32, high: f32| Bounds::new(point(px(x), px(y)), size(px(wide), px(high)));
+        let screen = Some(at(0.0, 30.0, 1500.0, 900.0));
+        assert_eq!(moved(at(400.0, 200.0, 600.0, 400.0), (800.0, 600.0), screen), at(300.0, 100.0, 800.0, 600.0));
+        assert_eq!(moved(at(900.0, 40.0, 600.0, 400.0), (800.0, 600.0), screen), at(700.0, 30.0, 800.0, 600.0));
+    }
+}
