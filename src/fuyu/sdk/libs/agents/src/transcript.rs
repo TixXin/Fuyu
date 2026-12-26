@@ -20,7 +20,7 @@ fn said(format: Format, chunk: &[u8], start: u64) -> Option<Said> {
         _ => chunk.iter().position(|byte| *byte == b'\n').filter(|at| at + 1 < chunk.len())? + 1,
     };
     let mut reader = Reader::new(format);
-    let mut found: Vec<(u64, Entry)> = Vec::new();
+    let mut found: Vec<Entry> = Vec::new();
     let mut at = start + skipped as u64;
     for line in chunk[skipped..].split_inclusive(|byte| *byte == b'\n') {
         if let Ok(text) = std::str::from_utf8(line) {
@@ -32,9 +32,9 @@ fn said(format: Format, chunk: &[u8], start: u64) -> Option<Said> {
                 if body.text.is_empty() {
                     continue;
                 }
-                let entry = Entry { who, text: mask(&body.text), at_ms, cut: body.truncated };
-                if found.last().is_none_or(|(_, last)| (last.who, &last.text) != (entry.who, &entry.text)) {
-                    found.push((at, entry));
+                let entry = Entry { pos: at + 1, who, text: mask(&body.text), at_ms, cut: body.truncated };
+                if found.last().is_none_or(|last| (last.who, &last.text) != (entry.who, &entry.text)) {
+                    found.push(entry);
                 }
             }
         }
@@ -44,9 +44,10 @@ fn said(format: Format, chunk: &[u8], start: u64) -> Option<Said> {
     let before = match dropped {
         0 if start == 0 => 0,
         0 => start + skipped as u64,
-        _ => found[dropped].0,
+        _ => found[dropped].pos - 1,
     };
-    Some(Said { entries: found.into_iter().skip(dropped).map(|(_, entry)| entry).collect(), before })
+    found.drain(..dropped);
+    Some(Said { entries: found, before })
 }
 
 /// The page of the record at `path` that ends before the byte `before`, or the newest one when

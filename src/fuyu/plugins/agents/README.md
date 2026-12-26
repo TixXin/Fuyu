@@ -16,6 +16,13 @@ cx.run(async move { harness.put(Caller::default(), sessions).await }, Act::Told)
 - 启动时给一次，清单变了再给；收到 `wanted` 时重给。停用或卸载后清单会被撤掉。
 - 每个插件最多 100 条，全部最多 240 条，超了先丢结束得久的。
 
+## 读正文和发消息：`agents.transcript/v1`、`agents.control/v1`
+
+- `page(Ask)`：一页最多 40 条，`before` 给 0 是最新一页，给 `Page::before` 或任意一条的 `pos` 是更早的。现在读得了 Claude Code 和 Codex 的记录。
+- 发之前先问 `can(Key)`：`send` 有值才发得出去，没有时 `no_send` 说为什么；打断看 `no_interrupt`。
+- `send`、`interrupt` 只在用户刚点的那一下调用。
+- `archive`、`pin`、`seen` 改清单。
+
 ## 给别的插件用：`agents/v1`
 
 - `sessions`、状态 `sessions`：所有插件交来的会话合成的清单，最近的在前，有变化才发；`status`、`stale`、`remote`、`ended` 原样。归档、设置里不列的、超出时间范围和条数上限的也在里面，只是 `listed` 为假；`unseen` 是还没看过。

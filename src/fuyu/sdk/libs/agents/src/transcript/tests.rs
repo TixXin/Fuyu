@@ -96,6 +96,18 @@ fn what_the_program_adds_is_left_out_keys_are_hidden_and_a_half_written_line_wai
 }
 
 #[test]
+fn an_entry_keeps_its_place_while_the_record_grows_and_asks_for_what_is_older() {
+    let mut record = user("一") + &agent("二") + &user("三");
+    let first = read(&record, 0).entries;
+    record += &agent("四");
+    let later = read(&record, 0).entries;
+    assert_eq!(later[..3], first[..]);
+    assert!(later[0].pos > 0 && later.windows(2).all(|pair| pair[0].pos < pair[1].pos));
+    let older: Vec<String> = read(&record, later[2].pos).entries.into_iter().map(|one| one.text).collect();
+    assert_eq!(older, ["一", "二"]);
+}
+
+#[test]
 fn a_file_that_is_not_there_says_so() {
     let found = now(page(&FakeFs::default(), PATH, Format::Claude, 0));
     assert_eq!(found.missing, Some(Missing::Gone));

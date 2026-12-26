@@ -19,6 +19,7 @@ const FOLDER: usize = 520;
 const DETAIL: usize = 200;
 const PROMPT: usize = 200;
 const LINK: usize = 256;
+const RECORD: usize = 1_024;
 const PROCESSES: usize = 16;
 const WORD: usize = 520;
 
@@ -48,6 +49,7 @@ pub struct Book {
     pub lists: BTreeMap<String, List>,
     seen: Vec<(String, u64)>,
     hidden: Vec<(String, u64)>,
+    pinned: Vec<(String, u64)>,
     since: u64,
     #[serde(skip)]
     order: u64,
@@ -88,7 +90,10 @@ fn clean(mut session: Session) -> Option<Session> {
     short(&mut session.folder, FOLDER);
     short(&mut session.detail, DETAIL);
     short(&mut session.last_prompt, PROMPT);
-    (session.listed, session.unseen) = (false, false);
+    (session.listed, session.unseen, session.archived, session.pinned) = (false, false, false, false);
+    if long(&session.record, RECORD) {
+        session.record.clear();
+    }
     if long(&session.link, LINK) {
         session.link.clear();
     }
@@ -288,8 +293,11 @@ impl Book {
         let known = merged.into_iter().zip(fits).map(|(kept, fits)| {
             let mut session = kept.session.clone();
             session.unseen = self.unseen(kept);
-            session.listed = fits && session.remote;
-            if fits && !session.remote {
+            session.archived = self.is_archived(kept);
+            session.pinned = at(&self.pinned, &name(&session)).is_some();
+            let held = session.pinned && !session.archived;
+            session.listed = held || (fits && session.remote);
+            if fits && !held && !session.remote {
                 let left = if busy(&session) {
                     &mut busy_left
                 } else {
@@ -323,6 +331,15 @@ impl Book {
     pub fn restore(&mut self, key: &Key) {
         let name = named(key);
         self.hidden.retain(|(known, _)| *known != name);
+    }
+
+    pub fn pin(&mut self, key: &Key, on: bool) {
+        let name = named(key);
+        if !on {
+            self.pinned.retain(|(known, _)| *known != name);
+        } else if self.find(key).is_some() {
+            remember(&mut self.pinned, name, 0, MOST_HIDDEN);
+        }
     }
 
     pub fn see(&mut self, key: &Key) {

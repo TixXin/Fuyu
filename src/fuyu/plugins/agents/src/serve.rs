@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use fuyu_contracts_agents::{
@@ -9,6 +9,8 @@ use fuyu_contracts_agents::{
 };
 use fuyu_plugin::api::{BoxFuture, Caller};
 use fuyu_plugin::{Failure, Handle};
+use fuyu_system_data::fs::Fs;
+use fuyu_system_machine::process::Process;
 use fuyu_system_relay::Relay;
 
 use crate::{Act, jump, vouch};
@@ -17,6 +19,7 @@ use crate::{Act, jump, vouch};
 pub struct Mirror {
     pub known: Vec<Session>,
     pub choices: u64,
+    pub resuming: BTreeSet<Key>,
     puts: u64,
     newest: BTreeMap<String, u64>,
 }
@@ -39,6 +42,8 @@ pub struct Server {
     pub shared: Shared,
     pub terminals: Arc<dyn Terminals>,
     pub relay: Arc<dyn Relay>,
+    pub process: Arc<dyn Process>,
+    pub fs: Arc<dyn Fs>,
     pub handle: Handle<Act>,
 }
 

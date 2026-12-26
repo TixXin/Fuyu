@@ -1,0 +1,221 @@
+use fuyu_contracts_agents::{
+    Session, Status,
+    agents::Key,
+    control::{Can, Control, MAX_TEXT, Mark, No, Outcome, Say, Via},
+    jump::{Line, Wire, Words},
+    transcript::{Ask, Missing, Page, Transcripts},
+};
+use fuyu_libs_agents::record::Format;
+use fuyu_plugin::Failure;
+use fuyu_plugin::api::{BoxFuture, Caller};
+use fuyu_system_machine::process::{MAX_TIMEOUT_MS, Run, Which};
+
+use crate::serve::{Server, found, lock};
+use crate::{Act, jump};
+
+const ID: usize = 128;
+const KEPT_OUTPUT: u64 = 4 * 1024;
+
+pub fn format_of(agent: &str) -> Option<Format> {
+    match agent {
+        "claudeCode" => Some(Format::Claude),
+        "codex" => Some(Format::Codex),
+        _ => None,
+    }
+}
+
+fn via(wire: Wire) -> Via {
+    match wire {
+        Wire::Tmux => Via::Tmux,
+        Wire::Wezterm => Via::Wezterm,
+        Wire::Editor => Via::Editor,
+    }
+}
+
+fn at_work(session: &Session) -> bool {
+    !session.ended && matches!(session.status, Status::Working | Status::Waiting)
+}
+
+fn over(session: &Session, line: &Line) -> bool {
+    session.ended || (!session.host.processes.is_empty() && !line.alive)
+}
+
+fn plain(id: &str) -> bool {
+    (1..=ID).contains(&id.len())
+        && !id.starts_with(['-', '_'])
+        && !id.starts_with("local_")
+        && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+}
+
+fn can_resume(session: &Session) -> bool {
+    format_of(&session.agent).is_some()
+        && session.link.is_empty()
+        && !session.folder.is_empty()
+        && !matches!(session.status, Status::Working | Status::Waiting if !session.ended)
+        && plain(&session.id)
+}
+
+pub fn judge(session: &Session, line: &Line) -> Can {
+    if session.remote {
+        return Can { send: None, no_send: Some(No::Remote), no_interrupt: Some(No::Remote) };
+    }
+    let unreached = if line.needs_extension { No::NoExtension } else { No::NoChannel };
+    let send = match line.wire {
+        _ if session.status == Status::Waiting && !session.ended => Err(No::Busy),
+        _ if at_work(session) && format_of(&session.agent).is_none() => Err(No::Working),
+        Some(wire) => Ok(via(wire)),
+        None if over(session, line) && can_resume(session) => Ok(Via::CommandLine),
+        None => Err(unreached),
+    };
+    let no_interrupt = match line.wire {
+        _ if !at_work(session) => Some(No::Idle),
+        Some(Wire::Tmux | Wire::Wezterm) => None,
+        Some(Wire::Editor) => Some(No::NoChannel),
+        None => Some(unreached),
+    };
+    Can { send: send.ok(), no_send: send.err(), no_interrupt }
+}
+
+pub fn tidied(text: &str) -> Result<String, No> {
+    let text = text.replace("\r\n", "\n");
+    let text = text.trim_end_matches('\n');
+    if text.len() > MAX_TEXT {
+        return Err(No::TooLong);
+    }
+    let odd = text.chars().any(|c| c.is_control() && !matches!(c, '\n' | '\t'));
+    if odd || text.trim().is_empty() {
+        return Err(No::BadText);
+    }
+    Ok(text.to_owned())
+}
+
+pub fn resume(session: &Session, text: &str) -> Run {
+    let (program, args): (&str, Vec<&str>) = match session.agent.as_str() {
+        "codex" => ("codex", vec!["exec", "resume", "--", &session.id, "-"]),
+        _ => ("claude", vec!["--resume", &session.id, "-p"]),
+    };
+    Run {
+        program: program.to_owned(),
+        args: args.into_iter().map(str::to_owned).collect(),
+        cwd: Some(session.folder.clone()),
+        stdin: Some(text.to_owned()),
+        timeout_ms: Some(MAX_TIMEOUT_MS),
+        max_output: Some(KEPT_OUTPUT),
+        ..Run::default()
+    }
+}
+
+fn refused(no: No) -> Outcome {
+    Outcome { via: None, no: Some(no) }
+}
+
+fn went(via: Via) -> Outcome {
+    Outcome { via: Some(via), no: None }
+}
+
+impl Server {
+    async fn line(&self, session: &Session) -> Line {
+        let line = self.terminals.line(Caller::default(), jump::goto(session)).await;
+        line.unwrap_or_else(|_| Line { alive: !session.ended, ..Line::default() })
+    }
+
+    pub async fn what_can(&self, key: &Key) -> Can {
+        let Some(session) = found(&self.shared, key) else {
+            return Can { send: None, no_send: Some(No::Unknown), no_interrupt: Some(No::Unknown) };
+        };
+        let mut can = judge(&session, &self.line(&session).await);
+        if can.send == Some(Via::CommandLine) && lock(&self.shared).resuming.contains(key) {
+            (can.send, can.no_send) = (None, Some(No::Working));
+        }
+        can
+    }
+
+    pub async fn say(&self, say: Say) -> Outcome {
+        let key = Key { agent: say.agent, id: say.id };
+        let text = match tidied(&say.text) {
+            Ok(text) => text,
+            Err(no) => return refused(no),
+        };
+        let can = self.what_can(&key).await;
+        let (Some(way), Some(session)) = (can.send, found(&self.shared, &key)) else {
+            return refused(can.no_send.unwrap_or(No::Unknown));
+        };
+        if way != Via::CommandLine {
+            let words = Words { goto: jump::goto(&session), text };
+            let typed = self.terminals.type_words(Caller::default(), words).await;
+            return typed.ok().flatten().map_or_else(|| refused(No::Failed), |wire| went(via(wire)));
+        }
+        let run = resume(&session, &text);
+        let program = self.process.which(Caller::default(), Which { name: run.program.clone() }).await;
+        if program.ok().flatten().is_none() {
+            return refused(No::Failed);
+        }
+        if !lock(&self.shared).resuming.insert(key.clone()) {
+            return refused(No::Working);
+        }
+        self.handle.post(Act::Resume(key, run));
+        went(Via::CommandLine)
+    }
+
+    pub async fn stop(&self, key: &Key) -> Outcome {
+        let can = self.what_can(key).await;
+        if let Some(no) = can.no_interrupt {
+            return refused(no);
+        }
+        let Some(session) = found(&self.shared, key) else { return refused(No::Unknown) };
+        let pressed = self.terminals.escape(Caller::default(), jump::goto(&session)).await;
+        pressed.ok().flatten().map_or_else(|| refused(No::Failed), |wire| went(via(wire)))
+    }
+
+    pub async fn read(&self, ask: Ask) -> Page {
+        let missing = |why| Page { missing: Some(why), ..Page::default() };
+        let Some(session) = found(&self.shared, &Key { agent: ask.agent, id: ask.id }) else {
+            return missing(Missing::Unknown);
+        };
+        let record = &session.record;
+        match format_of(&session.agent) {
+            Some(format) if !session.remote && record.ends_with(".jsonl") => {
+                fuyu_libs_agents::page(self.fs.as_ref(), record, format, ask.before).await
+            }
+            _ => missing(Missing::Unreadable),
+        }
+    }
+}
+
+type Reply<'a, T> = BoxFuture<'a, Result<T, Failure>>;
+
+impl Control for Server {
+    fn can(&self, _caller: Caller, key: Key) -> Reply<'_, Can> {
+        Box::pin(async move { Ok(self.what_can(&key).await) })
+    }
+
+    fn send(&self, _caller: Caller, say: Say) -> Reply<'_, Outcome> {
+        Box::pin(async move { Ok(self.say(say).await) })
+    }
+
+    fn interrupt(&self, _caller: Caller, key: Key) -> Reply<'_, Outcome> {
+        Box::pin(async move { Ok(self.stop(&key).await) })
+    }
+
+    fn archive(&self, _caller: Caller, mark: Mark) -> Reply<'_, ()> {
+        let key = Key { agent: mark.agent, id: mark.id };
+        self.handle.post(if mark.on { Act::Archive(key) } else { Act::Restore(key) });
+        Box::pin(std::future::ready(Ok(())))
+    }
+
+    fn pin(&self, _caller: Caller, mark: Mark) -> Reply<'_, ()> {
+        self.handle.post(Act::Pin(Key { agent: mark.agent, id: mark.id }, mark.on));
+        Box::pin(std::future::ready(Ok(())))
+    }
+
+    fn seen(&self, _caller: Caller, key: Key) -> Reply<'_, ()> {
+        self.handle.post(Act::Seen(key));
+        Box::pin(std::future::ready(Ok(())))
+    }
+}
+
+impl Transcripts for Server {
+    fn page(&self, _caller: Caller, ask: Ask) -> Reply<'_, Page> {
+        Box::pin(async move { Ok(self.read(ask).await) })
+    }
+}

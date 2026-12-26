@@ -32,6 +32,9 @@ pub enum Who {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Entry {
+    /// Where it lies in the record: above 0, larger the newer, and the same on every page and
+    /// after the record has grown. As [`Ask::before`] it asks for what is older than this entry.
+    pub pos: u64,
     /// Who said it.
     pub who: Who,
     /// The words, as Markdown; what the agent's program adds for itself is left out.
@@ -50,7 +53,8 @@ pub struct Ask {
     pub agent: String,
     /// [`crate::Session::id`].
     pub id: String,
-    /// 0 for the newest page; else [`Page::before`] of the page after the one wanted.
+    /// 0 for the newest page; else [`Page::before`] of the page after the one wanted, or the
+    /// [`Entry::pos`] of any entry to get what is older than it.
     pub before: u64,
 }
 

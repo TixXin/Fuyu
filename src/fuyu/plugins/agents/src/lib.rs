@@ -1,4 +1,5 @@
 pub mod book;
+pub mod control;
 pub mod jump;
 pub mod rules;
 mod search;
@@ -11,14 +12,18 @@ use std::sync::Arc;
 use fuyu_contracts_agents::{
     Session,
     agents::{AgentsV1, Key},
+    control::ControlV1,
     harness::HarnessV1,
     jump::{Landed, TerminalsV1},
+    transcript::TranscriptV1,
 };
 use fuyu_contracts_plugins::commands::{CommandsV1, Plugin as Installed};
 use fuyu_contracts_search::source::{Run, SearchSourceV1};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::view::text;
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Surface, Texts};
+use fuyu_system_data::fs::FsV1;
+use fuyu_system_machine::process::{Output, ProcessV1, Run as Command};
 use fuyu_system_relay::RelayV1;
 use serde::{Deserialize, Serialize};
 
@@ -47,6 +52,12 @@ pub struct Agents {
 pub enum Act {
     Archive(Key),
     Restore(Key),
+    #[serde(skip)]
+    Pin(Key, bool),
+    #[serde(skip)]
+    Resume(Key, Command),
+    #[serde(skip)]
+    Resumed(Key, Result<Output, Failure>),
     #[serde(skip)]
     Put(String, Vec<Session>),
     #[serde(skip)]
@@ -110,10 +121,14 @@ impl Plugin for Agents {
             shared: self.shared.clone(),
             terminals: cx.service::<TerminalsV1>(),
             relay: cx.service::<RelayV1>(),
+            process: cx.service::<ProcessV1>(),
+            fs: cx.service::<FsV1>(),
             handle: cx.handle(),
         });
         cx.provide::<HarnessV1>(server.clone());
-        cx.provide::<AgentsV1>(server);
+        cx.provide::<AgentsV1>(server.clone());
+        cx.provide::<ControlV1>(server.clone());
+        cx.provide::<TranscriptV1>(server);
         cx.watch(RelayV1::holders(), (), |()| Act::Holders);
         cx.watch(CommandsV1::changed(), (), |()| Act::PluginsChanged);
         cx.watch(SearchSourceV1::wanted(), (), |()| Act::Wanted);
@@ -136,6 +151,19 @@ impl Plugin for Agents {
             Act::Restore(key) => {
                 self.book.restore(&key);
                 self.refresh(cx);
+            }
+            Act::Pin(key, on) => {
+                self.book.pin(&key, on);
+                self.refresh(cx);
+            }
+            Act::Resume(key, command) => {
+                let process = cx.service::<ProcessV1>();
+                cx.run(async move { process.run(Caller::default(), command).await }, move |done| {
+                    Act::Resumed(key, done)
+                });
+            }
+            Act::Resumed(key, _) => {
+                lock(&self.shared).resuming.remove(&key);
             }
             Act::Put(plugin, sessions) => {
                 self.book.put(&plugin, sessions);

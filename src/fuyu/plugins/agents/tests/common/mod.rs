@@ -16,6 +16,8 @@ use fuyu_plugin::api::{
     raw, read_batch,
 };
 use fuyu_plugin::view::Action;
+use fuyu_system_data::fs::{FakeFs, FsV1};
+use fuyu_system_machine::process::{FakeProcess, ProcessV1};
 use fuyu_system_relay::{FakeRelay, RelayV1};
 use serde::Serialize;
 use serde_json::Value;
@@ -56,9 +58,13 @@ pub struct Set {
     pub search: Arc<FakeSources>,
     pub commands: Arc<FakeCommands>,
     pub relay: Arc<FakeRelay>,
+    pub fs: Arc<FakeFs>,
+    pub process: Arc<FakeProcess>,
 }
 
 pub struct World {
+    pub fs: Arc<FakeFs>,
+    pub process: Arc<FakeProcess>,
     pub relay: Arc<FakeRelay>,
     pub terminals: Arc<FakeTerminals>,
     pub search: Arc<FakeSources>,
@@ -103,6 +109,8 @@ impl World {
             wire::<SearchSourceV1>(set.search.clone()),
             wire::<CommandsV1>(set.commands.clone()),
             wire::<RelayV1>(set.relay.clone()),
+            wire::<FsV1>(set.fs.clone()),
+            wire::<ProcessV1>(set.process.clone()),
         ];
         let mut runtime = Runtime::<Agents>::default();
         runtime.set_clock(NOW);
@@ -111,6 +119,8 @@ impl World {
             search: set.search,
             commands: set.commands,
             relay: set.relay,
+            fs: set.fs,
+            process: set.process,
             runtime,
             services: all
                 .into_iter()

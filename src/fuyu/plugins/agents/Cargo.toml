@@ -16,7 +16,10 @@ workspace = true
 fuyu-contracts-agents.workspace = true
 fuyu-contracts-plugins.workspace = true
 fuyu-contracts-search.workspace = true
+fuyu-libs-agents.workspace = true
 fuyu-plugin.workspace = true
+fuyu-system-data.workspace = true
+fuyu-system-machine.workspace = true
 fuyu-system-relay.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -28,8 +31,8 @@ summary = { zh = "把各家 AI 代理的会话合成一张清单，点一下跳�
 icon = "assets/icon.svg"
 categories = ["ai"]
 keywords = ["agent", "session", "claude", "codex", "会话", "代理"]
-provides = ["agents/v1", "agents.harness/v1"]
-uses = ["terminals/v1", "search.source/v1", "commands/v1", "relay/v1"]
+provides = ["agents/v1", "agents.harness/v1", "agents.control/v1", "agents.transcript/v1"]
+uses = ["terminals/v1", "search.source/v1", "commands/v1", "relay/v1", "fs/v1", "process/v1"]
 
 settings = [
   { key = "sessionHours", kind = "choice", title = { zh = "列出多久以内的会话", en = "List sessions of the last" }, help = { zh = "等你的会话一直列着", en = "Sessions waiting for you always stay" }, options = [
