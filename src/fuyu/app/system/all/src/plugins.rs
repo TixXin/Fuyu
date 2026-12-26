@@ -1,7 +1,10 @@
+mod intents;
+mod services;
+
 use std::sync::Arc;
 
 use app_kernel::{Kernel, KernelRef, Listed, Plugin as Installed, Status};
-use app_system_base::flow::PerPlugin;
+use app_system_base::{blob::Blobs, flow::PerPlugin};
 use fuyu_contracts_island::{CloseWindow, Hold, Island, IslandV1, Open, OpenWindow, Settings, Stay, WindowAt};
 use fuyu_contracts_plugins::commands::{Command, Commands, CommandsV1, Plugin, Run};
 use fuyu_system_base::{BoxFuture, Caller, Failure};
@@ -59,6 +62,15 @@ impl Commands for Desk {
             let (plugins, locale) = (kernel.plugins(), kernel.locale());
             let of_plugin = |listed: &Listed| plugins.iter().any(|plugin| plugin.id == listed.plugin);
             let all = kernel.commands().into_iter().filter(of_plugin);
+            Ok(all.map(|listed| told(listed, &plugins, &locale)).collect())
+        })
+    }
+
+    fn fallback(&self, _: Caller, (): ()) -> Answer<'_, Vec<Command>> {
+        Box::pin(async move {
+            let kernel = self.kernel()?;
+            let (plugins, locale) = (kernel.plugins(), kernel.locale());
+            let all = kernel.commands().into_iter().filter(|listed| listed.command.fallback);
             Ok(all.map(|listed| told(listed, &plugins, &locale)).collect())
         })
     }
@@ -156,14 +168,22 @@ impl Island for Desk {
 }
 
 pub fn plugins(kernel: &Kernel) -> Result<(), String> {
+    plugins_with_blobs(kernel, None)
+}
+
+pub fn plugins_with_blobs(kernel: &Kernel, blobs: Option<Blobs>) -> Result<(), String> {
     let desk = Arc::new(Desk {
         kernel: kernel.downgrade(),
     });
     let changes = PerPlugin::default();
+    let intents = Arc::new(intents::Delivery::new(desk.clone(), blobs));
+    let release = Arc::clone(&intents);
     kernel.system(
         "plugins",
-        |_| {},
+        move |plugin| release.forget(plugin),
         move |ctx| {
+            services::register(ctx, desk.clone());
+            ctx.provide::<intents::IntentsV1>(intents);
             let telling = changes.clone();
             ctx.holders_changed(move || {
                 telling.send("", &());
@@ -184,6 +204,7 @@ mod tests {
 
     use app_kernel::{Hears, Launch, Launching, Limits, News, Options, Patience, Runner, Why};
     use app_system_base::test_dir::TestDir;
+    use fuyu_contracts_plugins::services::{Phase, ServicesV1};
 
     use super::*;
 
@@ -195,9 +216,10 @@ icon = "i.svg"
 title = { zh = "甲", en = "One" }
 summary = { zh = "甲", en = "One" }
 keywords = ["uno"]
+provides = ["demo/v1"]
 points = [{ kind = "island.page/v2", id = "main", title = { zh = "页", en = "Page" } }, { kind = "plugin-window/v1", id = "pop", title = { zh = "窗", en = "Window" }, window = "popup" }]
 commands = [
-  { id = "go", title = { zh = "走", en = "Go" }, key = "Alt+Q" },
+  { id = "go", title = { zh = "走", en = "Go" }, key = "Alt+Q", fallback = true },
   { id = "imp", title = { zh = "导", en = "Import" }, opens_links = ["action/import"] },
 ]
 "#;
@@ -242,7 +264,19 @@ commands = [
             runtime: tokio::runtime::Handle::current(),
         });
         plugins(&kernel).unwrap();
+        let directory = kernel.service::<ServicesV1>();
+        let (send, mut receive) = tokio::sync::mpsc::unbounded_channel();
+        let _watch = kernel.listen(ServicesV1::changed(), &(), move |change| { let _ = send.send(change); }).unwrap();
+        let limit = std::time::Duration::from_secs(3);
+        let initial = tokio::time::timeout(limit, receive.recv()).await.unwrap().unwrap();
+        assert!(initial.names.is_empty());
         kernel.install(package, false, Patience::Background).await.unwrap();
+        let changed = tokio::time::timeout(limit, receive.recv()).await.unwrap().unwrap();
+        assert!(changed.revision > initial.revision);
+        assert!(changed.names.iter().any(|name| name == "demo/v1"));
+        let starting = directory.resolve(Caller::default(), vec!["demo/v1".into()]).await.unwrap().remove(0);
+        assert_eq!(starting.phase, Phase::Starting);
+        assert_eq!(starting.methods, "unknown");
 
         let commands = kernel.service::<CommandsV1>();
         let nobody = Caller::default;
@@ -256,6 +290,7 @@ commands = [
         assert!(!one.takes_handed);
         assert_eq!(all[1].id, "imp");
         assert!(all[1].takes_handed);
+        assert_eq!(commands.fallback(nobody(), ()).await.unwrap().as_slice(), std::slice::from_ref(one));
         let run = |id: &str| Run {
             plugin: "@a/one".into(),
             id: id.into(),
@@ -297,6 +332,9 @@ commands = [
         assert_eq!(*news.lock().unwrap(), ["@a/one/main", "fold", "settings @a/one", "settings @a/one", "close @a/one/pop", "window @a/one/pop Some(Center)", "hold @a/one/main true", "hold @a/one/main false", "stay @a/one true", "stay @a/one false"]);
 
         kernel.turn_off("@a/one", Why::User).await.unwrap();
+        let off = directory.resolve(Caller::default(), vec!["demo/v1".into()]).await.unwrap().remove(0);
+        assert_eq!(off.phase, Phase::Off);
+        assert!(off.revision > starting.revision);
         assert!(commands.list(nobody(), ()).await.unwrap().is_empty());
         let known = commands.plugins(nobody(), ()).await.unwrap();
         assert_eq!((known.len(), known[0].on), (1, false));

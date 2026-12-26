@@ -62,6 +62,7 @@ pub(crate) struct Core<A> {
     pub watches: SmallMap<u64, OnSignal<A>>,
     pub served: SmallMap<&'static str, Arc<dyn Wire>>,
     pub posted: Handle<A>,
+    pub delivery_revision: Option<u64>,
     pub user: Option<(Option<Surface>, UserAct)>,
 }
 
@@ -75,6 +76,7 @@ impl<A> Default for Core<A> {
             tasks: Vec::new(),
             watches: SmallMap::default(),
             served: SmallMap::default(),
+            delivery_revision: None,
             user: None,
         }
     }
@@ -233,7 +235,12 @@ impl<A: Movable + 'static> Cx<'_, A> {
         self.remove(Point::Hover, id);
     }
 
-    /// 弹一条横幅；同一个 `id` 再弹一次就是改它。
+    /// 收横幅回执时，返回主程序给这次提交的修订号。
+    pub fn delivery_revision(&self) -> Option<u64> {
+        self.core.delivery_revision
+    }
+
+    /// 弹一条横幅。同一个 `id` 再弹一次就是改它。
     pub fn banner(&mut self, id: &str, banner: &Banner) {
         self.put(Surface::new(Point::Banner, id), banner);
     }

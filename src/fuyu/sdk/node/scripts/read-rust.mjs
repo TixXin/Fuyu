@@ -35,7 +35,7 @@ function attributes(source) {
   for (const [, list] of source.matchAll(/#\[serde\(([^)]*)\)\]/g)) {
     for (const item of split(list)) {
       const [, key, value] = item.match(/^(\w+)(?:\s*=\s*"([^"]+)")?$/) ?? []
-      if (!['rename_all', 'rename', 'default', 'tag', 'skip_serializing_if', 'flatten', 'deserialize_with'].includes(key)) {
+      if (!['rename_all', 'rename', 'default', 'tag', 'skip_serializing_if', 'flatten', 'deserialize_with', 'other', 'try_from'].includes(key)) {
         throw Error('Unknown serde attribute: ' + item)
       }
       attrs[key] = value ?? true
@@ -93,6 +93,9 @@ for (const root of roots) {
 const keys = [...items.keys()]
 function resolve(ctx, source) {
   const t = source.replace(/\s/g, '')
+  if (t === 'PathBuf') return 'String'
+  if (t === 'BlobId' && ctx.prefix === 'contracts.plugins.intents') return 'u64'
+  if (t === 'DeliveryState') return 'api.DeliveryState'
   if (t === 'usize') return 'u32'
   if (primitive.test(t)) return t
   if (t === 'Bytes') return 'bytes'
@@ -173,7 +176,7 @@ export const contracts = {}
 for (const [symbol, ctx] of services) {
   const contract = { name: ctx.name, methods: {}, states: {}, events: {} }
   for (const raw of ctx.members.split(';').map(s => s.trim()).filter(Boolean)) {
-    const member = raw.replace(/\s+/g, ' ')
+    const member = raw.replace(/,\s*split\s+\w+$/, '').replace(/\s+/g, ' ')
     const call = member.match(/^(async|stream) fn (\w+)\((.*)\) -> (.*?)(?:, within ([\d_]+))?$/)
     if (call) {
       const [, kind, name, input, output, seconds = '30'] = call

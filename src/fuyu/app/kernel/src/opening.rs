@@ -4,14 +4,14 @@ use std::{
     sync::{Arc, Weak},
 };
 
-use fuyu_api::{Command, Failure, Manifest, Point, PointEntry};
+use fuyu_api::{Caller, Command, Failure, Manifest, Point, PointEntry};
 use serde_json::Value;
 
 use crate::{
-    Kernel, lock,
+    Kernel, Status, cause::Cause, lock,
     news::{News, WindowAt},
     shared::Shared,
-    unit::Msg,
+    unit::{Msg, Question},
 };
 
 const LINK_SCHEME: &str = "fuyu://";
@@ -49,6 +49,10 @@ impl KernelRef {
     pub fn upgrade(&self) -> Option<Kernel> {
         self.0.upgrade().map(Kernel)
     }
+}
+
+fn available(status: &Status) -> bool {
+    matches!(status, Status::Idle | Status::Starting | Status::Running | Status::Off { why: None })
 }
 
 fn missing(what: String) -> Failure {
@@ -212,6 +216,95 @@ impl Kernel {
         Ok(())
     }
 
+    pub async fn command(
+        &self,
+        plugin: &str,
+        command: &str,
+        input: Option<Value>,
+    ) -> Result<Vec<u8>, Failure> {
+        self.open_for(plugin, command);
+        self.question(
+            plugin,
+            Question::Command {
+                command: command.to_owned(),
+                input,
+                cause: Cause::by_the_user(),
+                accepts: None,
+            },
+        )
+        .await
+    }
+
+    pub fn receivers(&self, accepts: impl Fn(&Command) -> bool) -> Vec<(Arc<str>, Command)> {
+        let book = lock(&self.0.book);
+        let mut enabled: Vec<_> = book.roster.plugins.iter()
+            .filter(|(id, _)| book.roster.on(id))
+            .filter_map(|(id, entry)| {
+                let unit = book.units.get(id.as_str())?;
+                let package = book.packages.get(id.as_str())?;
+                available(&lock(&unit.status)).then(|| (entry.since, Arc::clone(package)))
+            }).collect();
+        drop(book);
+        enabled.sort_by_key(|(since, _)| *since);
+        let mut matches = Vec::new();
+        for (_, package) in enabled {
+            for command in &package.manifest.commands {
+                if accepts(command) {
+                    matches.push((package.id.clone(), command.clone()));
+                }
+            }
+        }
+        matches
+    }
+
+    pub async fn dispatch(
+        &self,
+        plugin: &str,
+        command: &str,
+        kind: &str,
+        input: Value,
+        caller: Caller,
+    ) -> Result<(), Failure> {
+        if caller.path.iter().any(|id| &**id == plugin) || caller.path.len() >= self.0.limits.depth {
+            return Err(Failure::new(Failure::BAD_PARAMS, "circular command"));
+        }
+        let cause = Cause {
+            path: caller.path,
+            by_user: caller.by_user.then(tokio::time::Instant::now),
+            ..Cause::default()
+        };
+        self.question(plugin, Question::Command {
+            command: command.to_owned(),
+            input: Some(input),
+            cause,
+            accepts: Some(kind.to_owned()),
+        }).await.map(drop)
+    }
+
+    pub(crate) fn question_target(
+        &self,
+        plugin: &str,
+        question: &Question,
+    ) -> Result<Option<tokio::sync::mpsc::UnboundedSender<Msg>>, Failure> {
+        let book = lock(&self.0.book);
+        let unit = book.units.get(plugin);
+        let sender = unit.map(|unit| unit.tx.clone());
+        if let Question::Command { command, accepts: Some(kind), cause, .. } = question {
+            let enabled = unit.is_some_and(|unit| available(&lock(&unit.status)));
+            let package = book.packages.get(plugin);
+            if !enabled || !book.roster.on(plugin) || !package.is_some_and(|p| {
+                p.manifest.commands.iter().any(|c| c.id == *command && c.accepts.contains(kind))
+            }) {
+                return Err(Failure::new(Failure::PEER_GONE, "this target is no longer available"));
+            }
+            drop(book);
+            if cause.is_by_user() {
+                self.open_for(plugin, command);
+            }
+        }
+        Ok(sender)
+    }
+
     pub(crate) fn open_for(&self, plugin: &str, command: &str) {
         let opened = self.manifest_of(plugin).and_then(|(_, manifest)| {
             let known = manifest.commands.iter().find(|known| known.id == command)?;
@@ -234,30 +327,30 @@ impl Kernel {
 
     pub fn command_for_link(&self, link: &str) -> Option<(Arc<str>, String)> {
         let wanted = link_target(link)?;
-        self.commands().into_iter().find_map(|listed| {
-            let matched = listed
-                .command
-                .opens_links
-                .iter()
-                .any(|pattern| pattern.trim_end_matches('/').to_lowercase() == wanted);
-            matched.then_some((listed.plugin, listed.command.id))
-        })
+        self.receivers(|command| {
+            command.opens_links.iter().any(|pattern| pattern.trim_end_matches('/').to_lowercase() == wanted)
+        }).into_iter().next().map(|(plugin, command)| (plugin, command.id))
     }
 
     pub fn command_for_file(&self, name: &str) -> Option<(Arc<str>, String)> {
-        let file_name = Path::new(name).file_name()?.to_str()?;
+        self.commands_for_file(name).into_iter().next()
+    }
+
+    pub fn commands_for_file(&self, name: &str) -> Vec<(Arc<str>, String)> {
+        let Some(file_name) = Path::new(name).file_name().and_then(|part| part.to_str()) else {
+            return Vec::new();
+        };
         let lower = file_name.to_lowercase();
         if reserved_file(&lower) {
-            return None;
+            return Vec::new();
         }
-        self.commands().into_iter().find_map(|listed| {
-            let matched = listed.command.opens_files.iter().any(|suffix| {
+        self.receivers(|command| {
+            command.opens_files.iter().any(|suffix| {
                 let suffix = suffix.to_lowercase();
                 !RESERVED_FILES.contains(&suffix.as_str())
                     && lower.len() > suffix.len()
                     && lower.ends_with(&suffix)
-            });
-            matched.then_some((listed.plugin, listed.command.id))
-        })
+            })
+        }).into_iter().map(|(plugin, command)| (plugin, command.id)).collect()
     }
 }

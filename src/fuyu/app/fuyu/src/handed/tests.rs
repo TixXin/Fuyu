@@ -27,9 +27,9 @@ impl Lookup for MapLookup {
         self.links.get(&path).cloned()
     }
 
-    fn file(&self, name: &str) -> Option<(Arc<str>, String)> {
+    fn files(&self, name: &str) -> Vec<(Arc<str>, String)> {
         let lower = name.to_lowercase();
-        self.files.iter().find_map(|(suffix, hit)| lower.ends_with(suffix).then(|| hit.clone()))
+        self.files.iter().filter(|(suffix, _)| lower.ends_with(suffix.as_str())).map(|(_, hit)| hit.clone()).collect()
     }
 }
 
@@ -392,4 +392,84 @@ commands = [{ id = "import", title = { zh = "导", en = "Import" }, opens_files 
     );
     assert_eq!(kernel.plugins().len(), 1, "opening a .fuyu file never auto-installs a plugin");
     runtime.block_on(kernel.close());
+}
+
+#[test]
+fn choosing_one_command_consumes_the_whole_offer_and_never_retries_another_target() {
+    use fuyu_api::{Caller, Failure};
+    use fuyu_contracts_plugins::{
+        intents::{Dispatch, Find, IntentsV1, Kind, Payload},
+        services::{Phase, ServicesV1},
+    };
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_time().build().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let received: Received = Arc::default();
+    let kernel = Arc::new(Kernel::new(Options {
+        home: dir.path().join("home"),
+        runner: Arc::new(RecordingRunner { received: received.clone() }),
+        tells: Arc::new(|_| {}),
+        locale: "en".into(),
+        utc_offset_min: Box::new(|| 0),
+        fallback: BTreeSet::new(),
+        limits: Limits::default(),
+        runtime: runtime.handle().clone(),
+    }));
+    app_system_all::plugins(&kernel).unwrap();
+    let services = kernel.service::<ServicesV1>();
+    let intents = kernel.service::<IntentsV1>();
+    let caller = || Caller::of(&Arc::from("@a/send"));
+    let find = Find { kind: Kind::Files, count: 2 };
+    let names = || vec!["intents/v1".to_owned(), "only-used/v1".to_owned()];
+    runtime.block_on(async {
+        let initial = services.resolve(caller(), names()).await.unwrap();
+        assert_eq!(initial[0].phase, Phase::Ready);
+        assert_eq!(initial[0].provider.as_deref(), Some("fuyu"));
+        assert!(intents.find(caller(), find).await.unwrap().is_empty());
+        for name in ["one", "two"] {
+            let pkg = dir.path().join(name);
+            fs::create_dir_all(&pkg).unwrap();
+            let text = r#"
+id = "@a/NAME"
+version = "1.0.0"
+license = "MIT"
+icon = "i.svg"
+title = { zh = "收", en = "Recv" }
+summary = { zh = "收", en = "Recv" }
+uses = ["only-used/v1"]
+commands = [{ id = "NAME", title = { zh = "导", en = "Import" }, opens_files = [".note"], accepts = ["files"] }]
+"#;
+            fs::write(pkg.join("plugin.toml"), text.replace("NAME", name)).unwrap();
+            fs::write(pkg.join("plugin.wasm"), "x").unwrap();
+            let id = kernel.install(pkg, false, Patience::User).await.unwrap();
+            kernel.command(&id, name, None).await.unwrap();
+        }
+        received.lock().unwrap().clear();
+        let status = services.resolve(caller(), names()).await.unwrap();
+        assert_eq!(status[1].phase, Phase::Missing);
+        assert!(intents.find(caller(), Find { count: 0, ..find }).await.is_err());
+        let targets = intents.find(caller(), find).await.unwrap();
+        assert_eq!(targets.len(), 2);
+        let payload = Payload::Files(vec!["b.note".into(), "a.note".into()]);
+        let mut request = Dispatch { target: targets[1].clone(), payload: payload.clone() };
+        let wrong = Dispatch { payload: Payload::Files(vec!["only.note".into()]), ..request.clone() };
+        assert!(intents.dispatch(caller(), wrong).await.unwrap_err().is(Failure::BAD_PARAMS));
+        assert_eq!(intents.dispatch(caller(), request.clone()).await.unwrap().command, targets[1].command);
+        request.target = targets[0].clone();
+        assert!(intents.dispatch(caller(), request.clone()).await.is_err());
+        assert_eq!(received.lock().unwrap().as_slice(), [
+            (targets[1].command.clone(), Some(serde_json::json!({"files":["b.note","a.note"]})))
+        ]);
+        let (tx, _rx) = futures::channel::mpsc::unbounded();
+        let mut hander = Hander::new(tx, Instant::now());
+        assert!(hander.take(Vec::new(), vec!["x.note".into()], Some(kernel.clone())).is_empty());
+        assert_eq!(hander.choice(Lang::Zh).unwrap().banner.buttons.len(), 2);
+        hander.cancel_choice();
+        hander.choose(1, Some(0));
+        assert!(hander.waiting.is_empty());
+        request.target = intents.find(caller(), find).await.unwrap().remove(0);
+        kernel.uninstall(&request.target.plugin, false).await.unwrap();
+        assert!(intents.dispatch(caller(), request).await.unwrap_err().is(Failure::PEER_GONE));
+        assert_eq!(received.lock().unwrap().len(), 1);
+        kernel.close().await;
+    });
 }

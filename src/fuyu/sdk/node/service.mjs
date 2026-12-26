@@ -142,6 +142,13 @@ export class Services {
     }
   }
 
+  watchFailed({ watch: id, failure, retrying }) {
+    const watch = this.#watching.get(id)
+    if (!watch) return
+    if (!retrying) this.#watching.delete(id)
+    this.watchError(watch, failure)
+  }
+
   watchError(watch, problem) {
     if (!watch.failed) return this.diagnostic(problem)
     const act = watch.failed(problem)

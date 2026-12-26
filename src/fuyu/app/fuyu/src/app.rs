@@ -46,18 +46,20 @@ use crate::{
     settings::Settings,
     start::Asks,
     tastes::Tastes,
-    toasts::{self, Slip, Slips},
+    toasts::{Slip, Slips},
     tray::Menu,
     update::{self, Said as Updated, Updates},
     words::{Lang, Word},
 };
 
+mod files;
 mod first;
 mod leaving;
 #[cfg(target_os = "macos")]
 mod mac;
 mod moments;
 mod rescue;
+mod slips;
 mod tray;
 
 use leaving::{goodbye, say_goodbye};
@@ -94,6 +96,8 @@ pub enum Event {
     Offer(Told),
     HandedFailed(Vec<handed::Failed>),
     HandedTick,
+    FileChoice(u64, Option<usize>),
+    MayNotify(String, oneshot::Sender<bool>),
     Slip(Slip),
     Wanted,
     Pick(app_system_all::Order),
@@ -177,32 +181,6 @@ impl Front {
         }
         let toast = Toast::new("in-use", Word::NewInUse.text(self.lang.get())).icon("info").stay(SAYS_WHO);
         drop(self.island.update(cx, |island, window, cx| island.say(toast, window, cx)));
-    }
-
-    fn show_handed_failures(&self, failed: Vec<handed::Failed>, cx: &mut AsyncApp) {
-        for notice in handed::notices(&failed, self.lang.get()) {
-            drop(self.island.update(cx, |island, window, cx| {
-                let _ = island.notify_user(notice, window, cx);
-            }));
-        }
-    }
-
-    fn arm_handed_timer(&self, cx: &mut AsyncApp) {
-        let Some(deadline) = self.handed.borrow().next_deadline() else {
-            self.handed_armed.set(None);
-            return;
-        };
-        if self.handed_armed.get().is_some_and(|armed| armed <= deadline) {
-            return;
-        }
-        self.handed_armed.set(Some(deadline));
-        let wait = deadline.saturating_duration_since(Instant::now());
-        let events = self.events.clone();
-        cx.spawn(async move |cx| {
-            cx.background_executor().timer(wait).await;
-            drop(events.unbounded_send(Event::HandedTick));
-        })
-        .detach();
     }
 
     fn wanted(&self, asks: Asks, cx: &mut AsyncApp) {
@@ -379,12 +357,22 @@ impl Front {
             }
             Event::Offer(told) => self.offer(told, cx),
             Event::HandedFailed(failed) => self.show_handed_failures(failed, cx),
+            Event::FileChoice(index, at) => {
+                self.handed.borrow_mut().choose(index, at);
+                self.show_handed_failures(Vec::new(), cx);
+            }
             Event::HandedTick => {
                 self.handed_armed.set(None);
                 let kernel = self.engine.get().map(Engine::kernel);
                 let failed = self.handed.borrow_mut().expire(kernel);
                 self.show_handed_failures(failed, cx);
                 self.arm_handed_timer(cx);
+            }
+            Event::MayNotify(plugin, answer) => {
+                let allowed = self.island.update(cx, |island, _, _| {
+                    !island.desk().is_quiet() && island.desk().switches(&plugin).interrupts
+                }).unwrap_or(false);
+                let _ = answer.send(allowed);
             }
             Event::Slip(slip) => self.slip(slip, cx),
             Event::Wanted => self.step(IslandStep::Show { focused: false }, cx),
@@ -503,43 +491,6 @@ impl Front {
             }
         }));
     }
-
-    fn slip(&self, slip: Slip, cx: &mut AsyncApp) {
-        let Some(slip) = self.slips.sorted(slip, Instant::now(), |plugin, id| self.is_unseen(plugin, id, cx)) else { return };
-        match slip {
-            Slip::Unread { plugin, id } => {
-                drop(self.island.update(cx, |island, window, cx| island.bring_up(&plugin, &id, window, cx)));
-                self.step(IslandStep::Show { focused: false }, cx);
-                self.open_for(plugin, &id, cx);
-            }
-            Slip::Pressed { plugin, id, action } => drop(self.island.update(cx, |island, window, cx| island.toast_pressed(&plugin, &id, action.as_deref(), window, cx))),
-            Slip::Shown { plugin, id } => drop(self.island.update(cx, |island, _, _| island.toast_shown(&plugin, &id))),
-            Slip::Refused { plugin, id } => {
-                self.slips.refused(&plugin, &id);
-                drop(self.island.update(cx, |island, _, _| island.toast_refused(&plugin, &id)));
-            }
-            Slip::NeverShown { plugin, id } => drop(self.island.update(cx, |island, window, cx| island.toast_never_shown(&plugin, &id, window, cx))),
-            Slip::More => {
-                drop(self.island.update(cx, |island, _, _| island.more_pressed()));
-                self.step(IslandStep::Show { focused: true }, cx);
-            }
-            Slip::MoreRefused => self.slips.more_refused(),
-            Slip::Opened { plugin, id } => self.open_for(plugin, &id, cx),
-        }
-    }
-
-    fn is_unseen(&self, plugin: &str, id: &str, cx: &mut AsyncApp) -> bool {
-        self.island.update(cx, |island, _, _| island.desk().toast_unseen(plugin, id)).unwrap_or(false)
-    }
-
-    fn open_for(&self, plugin: String, id: &str, cx: &mut AsyncApp) {
-        let owner = toasts::owner(&plugin, id).unwrap_or(plugin);
-        if self.island.update(cx, |island, _, cx| island.open_beside(&owner, cx)).unwrap_or(false) {
-            return;
-        }
-        self.step(IslandStep::Show { focused: false }, cx);
-        drop(self.island.update(cx, |island, window, cx| island.open_page_of(&owner, window, cx)));
-    }
 }
 
 fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) -> mpsc::Receiver<()> {
@@ -612,7 +563,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     cx.update(|cx| pins::run(pinned, cx));
     let setup = Setup {
         places, lang, safe: mood.level(), asks: asks.clone(),
-        sandbox: Arc::clone(&sandbox), teller,
+        sandbox: Arc::clone(&sandbox), teller, slips: Some(Arc::clone(&slips)),
         bells: Arc::new(Bells { events: events.clone(), chime: Arc::clone(&chime) }),
         chime, card_keys: Arc::clone(&card_keys), stage: pick::stage(events.clone()),
         pins: pins.clone(), kept: tastes.kept(),

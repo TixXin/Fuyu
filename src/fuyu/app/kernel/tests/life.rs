@@ -681,3 +681,50 @@ async fn a_failed_start_never_exposes_what_the_plugin_put_up() {
     assert!(!lock(&world.news).iter().any(|news| matches!(news, News::Placed { .. })));
     assert_eq!(world.heard("@a/liar", r#""state":"early""#), 0);
 }
+
+#[tokio::test(start_paused = true)]
+async fn banner_receipts_are_scoped_to_one_revision_and_cannot_reopen_a_closed_banner() {
+    use fuyu_api::DeliveryState::{Queued, Shown, Unavailable};
+
+    let world = World::new();
+    world.fakes.script("notice", || plain(&[], |message, out| {
+        if matches!(message, Inbound::Start(_) | Inbound::Command { .. }) {
+            out.said.push(Outbound::Put {
+                surface: Surface::new(Point::Banner, "n"),
+                content: raw(&json!({"title":"hello"})).unwrap(),
+            });
+            if let Inbound::Command { id, .. } = message {
+                out.done(*id, Value::Null);
+            }
+        }
+        Ok(())
+    }));
+    let plugin = "@a/n";
+    world.install(plugin, "notice", "").await;
+    world.up(plugin).await;
+    let kernel = &world.kernel;
+    let first = kernel.banner_revision(plugin, "n").unwrap();
+    assert!(!kernel.reserve_notification(plugin, "n", 1));
+    kernel.banner_delivery(plugin, "n", first, Queued);
+    kernel.command(plugin, "update", None).await.unwrap();
+    let second = kernel.banner_revision(plugin, "n").unwrap();
+    assert!(second > first);
+    kernel.banner_delivery(plugin, "n", first, Unavailable);
+    assert!(!kernel.take_banner_action(plugin, "n", first));
+    for state in [Queued, Shown, Shown, Queued] {
+        kernel.banner_delivery(plugin, "n", second, state);
+    }
+    assert!(kernel.take_banner_action(plugin, "n", second));
+    assert!(!kernel.take_banner_action(plugin, "n", second));
+    kernel.finish_banner(plugin, "n", second, Closed::Acted);
+    kernel.banner_delivery(plugin, "n", second, Shown);
+    world.until(|world| world.heard(plugin, "acted") == 1).await;
+    assert_eq!(world.heard(plugin, "queued"), 2);
+    assert_eq!(world.heard(plugin, "shown"), 1);
+    assert_eq!(world.heard(plugin, "unavailable"), 0);
+    assert!(kernel.reserve_notification(plugin, "n", 2));
+    kernel.command(plugin, "update", None).await.unwrap();
+    world.until(|world| world.heard(plugin, "unavailable") == 1).await;
+    kernel.release_notification(plugin, "n", 2);
+    assert_eq!(kernel.banner_revision(plugin, "n"), None);
+}

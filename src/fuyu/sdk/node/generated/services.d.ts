@@ -123,9 +123,21 @@ export declare const BackupsV1: Service<"backup/v1",
   {  },
   { changed: Signal<null, null, "event"> }>
 export declare const CommandsV1: Service<"commands/v1",
-  { list: Method<null, Array<import('./contracts.js').PluginsCommandsCommand>, false>; plugins: Method<null, Array<import('./contracts.js').PluginsCommandsPlugin>, false>; run: Method<import('./contracts.js').PluginsCommandsRun, null, false> },
+  { list: Method<null, Array<import('./contracts.js').PluginsCommandsCommand>, false>; fallback: Method<null, Array<import('./contracts.js').PluginsCommandsCommand>, false>; plugins: Method<null, Array<import('./contracts.js').PluginsCommandsPlugin>, false>; run: Method<import('./contracts.js').PluginsCommandsRun, null, false> },
   {  },
   { changed: Signal<null, null, "event"> }>
+export declare const IntentsV1: Service<"intents/v1",
+  { find: Method<import('./contracts.js').PluginsIntentsFind, Array<import('./contracts.js').PluginsIntentsTarget>, false>; dispatch: Method<import('./contracts.js').PluginsIntentsDispatch, import('./contracts.js').PluginsIntentsReceipt, false> },
+  {  },
+  {  }>
+export declare const NotificationsV1: Service<"notifications/v1",
+  { show: Method<import('./contracts.js').PluginsNotificationsShow, import('./contracts.js').PluginsNotificationsDelivery, false>; close: Method<string, null, false> },
+  {  },
+  { acted: Signal<null, import('./contracts.js').PluginsNotificationsActed, "event"> }>
+export declare const ServicesV1: Service<"services/v1",
+  { resolve: Method<Array<string>, Array<import('./contracts.js').PluginsServicesServiceStatus>, false> },
+  {  },
+  { changed: Signal<null, import('./contracts.js').PluginsServicesChanged, "event"> }>
 export declare const SearchV1: Service<"search/v1",
   { open: Method<import('./contracts.js').SearchSearchOpen, null, false>; sources: Method<null, Array<import('./contracts.js').SearchSearchListed>, false>; query: Method<import('./contracts.js').SearchSearchQuery, Array<import('./contracts.js').SearchSearchHit>, false>; run: Method<import('./contracts.js').SearchSearchPick, import('./contracts.js').SearchSearchDone, false> },
   {  },

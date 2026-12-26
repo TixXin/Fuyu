@@ -69,6 +69,13 @@ Keep lifecycle callbacks synchronous. Route Promise results through `cx.run` and
 - 在 `start` 用 `cx.provide(契约, 实现)` 注册服务，并写入 `fuyu.provides`。实现接收请求和上下文，可以返回 Promise。分段方法用 `cx.part(value)`，调用方传 `{ onPart, signal }`。停止工作时监听 `cx.signal`。用 `cx.publish` 发布无参数的状态或事件。 / Register providers in `start` and list them in `fuyu.provides`. Implementations receive a request and context and may return a Promise. Send stream parts with `cx.part`. Callers pass `onPart` and an optional abort signal. Publishing currently accepts unfiltered signals only.
 - 64 位字段和编号都用 `bigint`。数据库的 `1n` 是整数，`1` 是浮点数。图片和二进制用 `Uint8Array`。`await cx.blobs.read({ blob: id }, { release: true })` 分段读完并释放自己持有的 blob，默认限 64 MiB。借来的不要释放。 / Use `bigint` for 64-bit fields and ids. SQL distinguishes integer `1n` from real `1`. Use `Uint8Array` for binary data. The blob reader fetches chunks and optionally releases owned blobs, even on failure. Its default limit is 64 MiB. Keep release off for borrowed blobs.
 
+### 投递和回执
+
+- 在 `fuyu.commands` 的命令里写 `accepts: ["text", "files", "image", "url"]`。只写支持的种类。发送方先调 `cx.service(IntentsV1).find({ kind, count })`。选中后把原样的 `target` 和 `payload` 传给 `dispatch`。一次查询只投一个目标。接收方用 `command(state, name, cx)` 读 `cx.value`。图片用 `cx.run(cx.blobs.read({ blob: cx.value.image }), onRead)` 读，不要释放借来的图片。
+- 先订阅 `ServicesV1.events.changed`，再用 `cx.service(ServicesV1).resolve(names)` 取快照。只对 `ready` 开按钮。收到空名字列表、修订号跳过或 `eventsMissed` 时重新取全量。
+- 横幅用 `cx.banner` 和 `cx.hideBanner`。在 `bannerDelivery(state, id, delivery, cx)` 读 `cx.deliveryRevision` 和 `queued`、`shown`、`unavailable`。关闭另走 `bannerClosed`。
+- 发系统通知先订阅 `NotificationsV1.events.acted`。调用 `cx.service(NotificationsV1).show({ id, title, body, actions, replace })` 后，点击事件的 `seq` 等于回执的 `revision`。测试时从 `@fuyu/plugin/fake` 导入 `FakeBus`，在 `host.start()` 前调用 `new FakeBus(host)`。
+
 ## 4. 测试和打包 / Test and bundle
 
 在项目里保存 `test/counter.test.mjs`。Node 22.12 开发机先执行 `fuyu plugin build`，再执行 `node --test`。假主程序也能直接接收用 ESM 写的插件。异步回调可用 `await host.settle()` 等当前事件循环的工作结束。文件读写等外部任务要等它们自己的完成信号。

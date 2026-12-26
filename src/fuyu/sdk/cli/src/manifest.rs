@@ -57,6 +57,7 @@ pub fn problems(manifest: &Manifest, dir: &Path) -> Vec<String> {
         }
         found.extend(condition_problems(&manifest.settings, setting));
     }
+    found.extend(manifest.delivery_problems());
     for command in &manifest.commands {
         for link in &command.opens_links {
             if !valid_link(link) {

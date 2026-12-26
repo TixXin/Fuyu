@@ -119,6 +119,7 @@ impl Plugin for Counter {
 | `command(&mut self, id, cx)` | 用户按了清单里的命令 |
 | `rows(&self, surface, list, from, to, env)` | 长列表要行 |
 | `stop(&mut self, cx)` | 要停了 |
+| `banner_delivery(&mut self, id, state, cx)` | 横幅显示了、还在排队，或无处显示 |
 | `banner_closed(&mut self, id, why, cx)` | 一条横幅没了 |
 
 `cx` 能做的事（读的那几样 `env` 也有）：
@@ -716,7 +717,7 @@ points = [
 |---|---|---|
 | `island.page/v2` | `view` 返回内容。`height` 是默认高度 | 2 页 |
 | `island.collapsed/v2` | `cx.trail(id, &Trail { … })` | 2 项 |
-| `island.banner/v2` | `cx.banner(id, &Banner { … })` | 不限 |
+| `island.banner/v2` | `cx.banner(id, &Banner { … })` | 最多同时占用 8 个不同的 id |
 | `widget/v2` | `view` 返回内容，见「首页组件」 | 8 个 |
 
 超过上限的包能打出来、测试能过，但浮屿装不上。
@@ -780,6 +781,26 @@ cx.banner("remind", &banner);
 - `content: Some(Box::new(节点))` 可以放一根滑条或进度条；要更新内容就重新 `cx.banner`。
 - 点横幅本身：写了 `on` 就把这个动作交回来，没写就打开插件的第一页，没有页的点不动。点完横幅收走，`why` 是 `Acted`；等用户回答的只打开，不收走，也不算回答：`Urgent` 又带按钮的，或者有按钮标了危险、要等一会或要读完才能按的。点按钮和 `content` 里的控件不算点横幅。
 - 横幅没了会调 `banner_closed(id, why, cx)`。`why` 是 `fuyu_plugin::Closed`：`Dismissed` 用户点了叉，`Expired` 到时间，`Acted` 按了上面的按钮（按钮的动作另外送到），`Withdrawn` 插件自己收的或插件停用，`HandedBack` 要用户回答但开着勿扰。同一个 `id` 再放一次是改它，不算没了。插件正收着的时候，只有用户点叉会把它叫起来。测试里用 `fake.close_banner(id, Closed::Dismissed)`。
+
+每次交横幅，主程序都会给这次提交一个修订号。用 `banner_delivery` 收去向，关闭原因仍在 `banner_closed` 里收。示例放在 `impl Plugin` 里。
+
+```rust
+fn banner_delivery(&mut self, id: &str, state: fuyu_plugin::DeliveryState, cx: &mut Cx<Self::Act>) {
+    use fuyu_plugin::DeliveryState::{Queued, Shown, Unavailable};
+    let Some(revision) = cx.delivery_revision() else { return };
+    let message = match state {
+        Queued => "还在排队",
+        Shown => "已显示",
+        Unavailable => "这次显示不了",
+    };
+    eprintln!("{id} #{revision} {message}");
+}
+```
+
+- `Queued` 后可能再来同一修订号的 `Shown`。排队时可以撤回。更新同名横幅后，只认最新一次。未送达就被更新的旧内容会收到 `Unavailable`。
+- `Shown` 表示岛已展示，或系统确认展示。用户有没有读、有没有按按钮，要另看动作和关闭事件。
+- 无处显示或请求被拒时，收到 `Unavailable` 后自行决定怎么办。要用户答复的横幅交还时还会收到 `Closed::HandedBack`。不要因为排队就另发系统通知。
+- Node 插件用 `bannerDelivery(state, id, delivery, cx)` 读 `cx.deliveryRevision`，值为 `bigint`。结果是 `shown`、`queued` 或 `unavailable`。撤回用 `cx.hideBanner(id)`。假主程序用 `deliver_banner(id, revision, state)` 或 `deliverBanner(id, revision, state)`。
 
 ### 岛下浮条
 
@@ -910,6 +931,26 @@ points = [
 
 上一次还没取完时再按，这次什么都不发生。
 
+### 在插件间递东西
+
+接收方给命令加 `accepts = ["text", "files", "image", "url"]`，只写自己能接的种类。没写就不接投递。给搜索没找到结果时用的命令加 `fallback = true`，每个插件最多两条。`commands/v1` 的 `fallback(())` 只列出这些兜底命令。能接什么用下面的 `find` 查。原来的快捷键、选中文字、外部文件和深链输入格式都照旧。
+
+发送方在 `uses` 写 `intents/v1`，用 `fuyu_contracts_plugins::intents` 的 `IntentsV1`。先查，选好再发。下面在异步任务里发送用户选好的那一项。`target` 要原样取自这次查询，不能自己拼。
+
+```rust
+let targets = intents.find(Caller::default(), Find { kind: Kind::Files, count: 2 }).await?;
+if let Some(target) = targets.get(selected_index).cloned() {
+    let payload = Payload::Files(vec![first, second]);
+    let receipt = intents.dispatch(Caller::default(), Dispatch { target, payload }).await?;
+    eprintln!("交给了 {} 的 {}", receipt.plugin, receipt.command);
+}
+```
+
+- `files` 按原顺序传 1 到 256 条路径，其他种类的 `count` 固定是 1。查不到目标就隐藏按钮。用户取消就不调 `dispatch`。
+- 每次查询的所有候选共用一张票。每个发送者只保留最近 32 组非空候选。选过、目标停用或票过期后不能再投。只确认交到了哪个命令。超时或收到 `peer-gone` 时别自动重发。
+- 接收方在 `command` 里读 `cx.value::<Payload>()`。图片只传自己的 blob 编号。用 `cx.run` 在这次命令里读完。命令结束、超时或取消就收回借用。接收方不释放原图。
+- Node 插件从 `@fuyu/plugin` 引入 `IntentsV1`。用 `cx.service(IntentsV1).find({ kind: 'files', count: paths.length })` 和 `dispatch({ target, payload: { files: paths } })`。接收方的 `cx.value` 只有一个键，分别为 `text`、`files`、`image` 或 `url`。图片编号是 `bigint`。
+
 ### 接链接和文件
 
 命令可以声明自己接 `fuyu://` 链接或双击打开的文件，不需要设快捷键，通常同时写 `opens_island = true` 和 `view`：
@@ -922,7 +963,8 @@ commands = [
 
 - `opens_links` 写 `fuyu://` 后面、`?` 前面那一段，整段对上才算，不分大小写，末尾的 `/` 和 `#` 后面的部分忽略；不能写空的，也不能带 `?`、`#` 或空白。
 - `opens_files` 写文件名的后缀，必须以 `.` 开头，不分大小写；插件包后缀（`.fuyu` 等）归浮屿自己，写了也不会交给插件。
-- 几个插件都认同一段链接或后缀时，归先装的；主程序自己读文件，只收不超过 64 KB 的 UTF-8 普通文件，只交文件名（不带路径）和正文。
+- 同一段深链由先装的处理。多个命令都能打开同一文件时，主程序列出前六个供用户选。关掉就取消。选中的命令不在了，不会自动换一家。每个插件的 `opens_files` 合计最多八项。
+- 主程序自己读外部文件，只收不超过 64 KB 的 UTF-8 普通文件，只交文件名（不带路径）和正文。
 - 网页和别人发来的文件都不可信：**只打开预览页给用户看，绝不能不经界面确认就自动执行、导入或安装。**
 
 收到的值是 `fuyu-contracts-island` 里的 `Handed`，用 `cx.value::<Handed>()` 读：
@@ -1198,9 +1240,41 @@ let notice = Notice {
 
 类型都在 `fuyu_system_<组>::<模块>` 里，例如 `fuyu_system_integration::shell::{Open, ShellIntegrationV1}`。下面是每个方法收什么、给什么；`()` 是直接传 `()`。两个 `Open`（打开网址、打开数据库）和联网的 `Request`、定时的 `Notice` 带 `Default`，可以只填要的字段，其余 `..Default::default()`。
 
+### 先查服务，再决定要不要显示按钮
+
+把 `services/v1` 写进 `uses`。Rust 用 `fuyu_contracts_plugins::services::ServicesV1`。先 `cx.watch(ServicesV1::changed(), (), Act::Changed)`，再调 `resolve(Caller::default(), vec!["example/v1".into()])` 取快照。Node 用 `cx.watch(ServicesV1.events.changed, null, onChange)` 和 `cx.service(ServicesV1).resolve(['example/v1'])`。
+
+每项按请求顺序返回 `name`、`provider`、`phase`、`revision` 和 `methods`。系统提供的写 `fuyu`。查不到方法表时写 `unknown`。只有完整名字和版本都对得上才算提供。`uses` 只说明想用。
+
+| phase | 建议 |
+|---|---|
+| missing | 没有这个版本，隐藏按钮或提示安装 |
+| off | 提供方未启用，提示去插件列表启用 |
+| starting | 等启动完成或更新完成 |
+| ready | 可调用，包括能按需唤醒的插件 |
+| failed | 提供方出错，提示查看插件详情 |
+
+`changed` 带 `revision` 和可能变化的 `names`。空列表、跳号或漏事件时重取整个快照。旧快照晚到就丢掉。查询不会唤醒目标。真正调用时仍要处理 `not-ready`、目标离开和方法缺失，主页面照常打开。
+
 ### 通知和消息
 
 `fuyu-system-integration` 的 `notify/v1` 可以查看通知访问状态、列来源和订阅其他程序的通知。用 `FUYU plugin docs notify` 看参数。要把消息交给浮屿的消息插件，用 `messages/v1` 的 `post(Post)`。定时弹横幅见第 8 节。
+
+只想发系统通知时，在 `uses` 加 `notifications/v1`。Rust 从 `fuyu_contracts_plugins::notifications` 引入 `NotificationsV1`、`Show`、`Action`。先订阅 `NotificationsV1::acted()`，再调 `show(Caller::default(), show)`。Node 写法如下。
+
+```js
+const notices = cx.service(NotificationsV1)
+cx.watch(NotificationsV1.events.acted, null, ({ id, action, seq }) =>
+  ({ type: 'pressed', id, action, seq }))
+cx.run(notices.show({
+  id: 'finished', title, body, actions: [{ label, action: 'open' }], replace: true
+}), result => ({ type: 'delivery', result }))
+```
+
+- 每次最多两个按钮。`replace` 默认关，同名仍在就回 `conflict`。开了会先撤旧通知。关闭自己的通知用 `close(Caller::default(), id)` 或 `notices.close(id)`。
+- 系统确认后回 `shown`。勿扰、关了打扰、锁屏、无法确认锁屏状态、系统拒绝或迟迟没有回音时回 `unavailable`。同一插件的同一 id 同时只走一个出口。每个插件最多保留 50 条活动通知和待确认点击，合计到上限时先关闭不用的通知。岛内仍用 `cx.banner`。普通定时继续用 `timer.due` 和 `timer.acted`。
+- `acted` 只给原插件。点正文时 `action` 为空，按钮给原来的动作名。`seq` 对应回执的 `revision`。晚到的旧按钮会被丢弃。插件没收完就退出，下次订阅时补送。要跨崩溃去重，请随业务状态记下已处理的 `seq`。
+- Rust 测试挂 `FakeServices`、`FakeIntents`、`FakeNotifications`，用 `fake.emit` 发变化和点击。Node 测试用 `const bus = new FakeBus(host)`，在 `host.start()` 前设置 `bus.targets` 和 `bus.setService(...)`，用 `bus.press(id, seq, action)` 模拟点击。
 
 ### 打开网址和文件 `ShellIntegrationV1`
 

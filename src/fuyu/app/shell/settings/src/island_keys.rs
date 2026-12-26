@@ -28,6 +28,8 @@ fn command(id: &str, title: Words) -> Command {
         in_tray: false,
         opens_links: Vec::new(),
         opens_files: Vec::new(),
+        accepts: Vec::new(),
+        fallback: false,
         extra: Default::default(),
     }
 }

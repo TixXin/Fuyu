@@ -101,6 +101,7 @@ export function createRuntime(plugin, options = {}) {
     if (value.content) checkView(value.content)
     send({ put: { surface: s, content: value } })
   }
+  const images = new Map()
   function context(during, user = {}) {
     const cx = {
       env, ...user, signal: life.signal,
@@ -112,7 +113,15 @@ export function createRuntime(plugin, options = {}) {
           const act = callback(value)
           if (act !== undefined) post(act, during)
         }
-        Promise.resolve(task).then(value => finish(then, value), e => finish(failed, e)).catch(e => diagnostic(failure(e)))
+        const image = images.get(during)
+        if (image) image.pending++
+        Promise.resolve(task).then(value => finish(then, value), e => finish(failed, e))
+          .catch(e => diagnostic(failure(e))).finally(() => {
+            if (image && images.has(during) && --image.pending === 0) {
+              images.delete(during)
+              done(during, null)
+            }
+          })
       },
       onDispose(cleanup) { if (!stopped) cleanups.push(cleanup) },
       service: contract => services.client(contract, during),
@@ -129,6 +138,7 @@ export function createRuntime(plugin, options = {}) {
       trail: (id, content) => put(surface(points.Collapsed, id), content),
       line: (id, content) => put(surface(points.Line, id), content),
       banner: (id, content) => put(surface(points.Banner, id), content),
+      hideBanner: id => send({ remove: { surface: surface(points.Banner, id) } }),
       hover: (id, content) => put(surface(points.Hover, id), content),
       get memory() { return memory },
       remember(value) { memory = json(value, false); dirty = true; schedule() }
@@ -194,6 +204,7 @@ export function createRuntime(plugin, options = {}) {
     if (stopped) return
     stopped = true
     life.abort()
+    images.clear()
     services.dispose()
     posted.length = 0
     for (const fn of cleanups.reverse()) {
@@ -208,7 +219,9 @@ export function createRuntime(plugin, options = {}) {
     switch (tag) {
       case 'call': return services.serve(m)
       case 'done': case 'part': case 'failed': return services.answer(tag, m)
-      case 'cancel': return services.cancel(m.id)
+      case 'cancel': images.delete(m.id); return services.cancel(m.id)
+      case 'watch-failed': return services.watchFailed(m)
+      case 'gap': return update('eventsMissed', [m.watch, m.from, m.to])
       case 'signal': return services.signal(m)
       case 'render':
         env.frame = m.frame
@@ -225,13 +238,25 @@ export function createRuntime(plugin, options = {}) {
         if (m.visible) visible.set(keyOf(m.surface), m.surface)
         else visible.delete(keyOf(m.surface))
         return update('visible', [m.surface, m.visible], undefined, {}, false)
+      case 'delivery':
+        if (m.surface.point === points.Banner) update('bannerDelivery', [m.surface.id, m.state], undefined, { deliveryRevision: m.revision })
+        return
       case 'closed': return update('bannerClosed', [m.surface.id, m.why])
       case 'settings':
         env.settings = m.values
         return update('settingsChanged', [])
-      case 'command':
-        update('command', [m.command], m.id, Object.hasOwn(m, 'input') ? { value: m.input } : {})
+      case 'command': {
+        const value = m.input
+        const loan = value && typeof value === 'object' && Object.keys(value).length === 1 && (typeof value.image === 'bigint' || Number.isSafeInteger(value.image))
+        if (loan) {
+          value.image = decode('u64', value.image)
+          images.set(m.id, { pending: 0 })
+        }
+        update('command', [m.command], m.id, Object.hasOwn(m, 'input') ? { value } : {})
+        if (images.get(m.id)?.pending) return
+        images.delete(m.id)
         return done(m.id, null)
+      }
       case 'saved':
         update('stateSaved', [m.saved])
         retrySave = !m.saved
@@ -258,6 +283,7 @@ export function createRuntime(plugin, options = {}) {
     const [[tag, body]] = Object.entries(message)
     try { dispatch(tag, body) }
     catch (e) {
+      if (tag === 'command') images.delete(body.id)
       if (['start', 'render', 'rows', 'call', 'command', 'stop'].includes(tag)) send({ failed: { id: body.id, failure: failure(e) } })
       else diagnostic(failure(e))
     } finally {

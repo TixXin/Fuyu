@@ -189,6 +189,7 @@ fn card(kernel: &Kernel, plugin: Plugin) -> Card {
         summary: manifest.map_or_else(Words::default, |manifest| manifest.summary.clone()),
         icon: manifest.and_then(|manifest| icon(&plugin.folder, manifest)),
         settings: manifest.is_some_and(|manifest| !manifest.settings.is_empty()),
+        services: manifest.map_or_else(Vec::new, |m| kernel.resolve_services(&m.uses)),
         traces: kernel.traces(&plugin.id),
         plugin: plugin.id.to_string(),
         version: plugin.version,

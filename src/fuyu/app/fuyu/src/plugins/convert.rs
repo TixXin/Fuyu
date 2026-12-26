@@ -126,6 +126,7 @@ pub fn notice(plugin: &str, id: &str, banner: &view::Banner, page: Option<Shared
     let buttons = banner.buttons.iter().map(button).collect();
     Notice {
         banner: Banner {
+            revision: 0,
             plugin: plugin.to_owned(),
             id: id.to_owned(),
             lane: lane(banner.level),

@@ -49,6 +49,15 @@ pub struct UserAct {
     pub value: Option<Value>,
 }
 
+/// 一次提交的当前去向。排队后还可能收到显示回执。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DeliveryState {
+    Shown,
+    Queued,
+    Unavailable,
+}
+
 /// 一条横幅是怎么没的。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -96,6 +105,8 @@ pub enum Inbound {
     Command { id: u64, command: String, #[serde(default, skip_serializing_if = "Option::is_none")] input: Option<Value> },
     /// 某一块开始显示、不再显示。
     Visible { surface: Surface, visible: bool },
+    /// 只对应同一块的这次提交。
+    Delivery { surface: Surface, revision: u64, state: DeliveryState },
     /// 一条横幅没了。
     Closed { surface: Surface, why: Closed },
     /// 设置改了，给全部当前值。

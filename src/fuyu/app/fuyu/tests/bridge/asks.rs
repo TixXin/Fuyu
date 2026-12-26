@@ -390,12 +390,18 @@ fn pressing_a_plugin_banner_or_its_toast_acts_or_opens_its_page(cx: &mut TestApp
     let mut rig = Rig::with(cx, notifying, &[("@a/paged", &paged), ("@a/bare", &bare)], move |bridge| bridge.on_wanted(move || counted.set(counted.get() + 1)));
     rig.ready(cx);
     rig.see(cx, "the banner on the island", |frame, _| frame.contains("acted card"));
+    rig.see(cx, "one delivery per posted banner", |_, world| world.heard("@a/paged", r#""delivery""#) == 3);
+    assert_eq!(rig.world.heard("@a/paged", r#""shown""#), 1);
+    assert_eq!(rig.world.heard("@a/paged", r#""queued""#), 2);
     rig.press(cx, "acted card");
     rig.see(cx, "the banner press reaching the plugin", |_, world| world.heard("@a/paged", "CardOpened") == 1);
 
     rig.island.update(cx, |island, window, cx| island.show(false, window, cx)).expect("the island");
     rig.frame(cx);
-    rig.island.update(cx, |island, window, cx| island.toast_pressed("@a/paged", "toasted", None, window, cx)).expect("the island");
+    rig.island.update(cx, |island, window, cx| {
+        island.toast_pressed("@a/paged", "toasted", None, window, cx);
+        island.toast_pressed("@a/paged", "toasted", None, window, cx);
+    }).expect("the island");
     rig.see(cx, "the toast press delivering the same action", |_, world| world.heard("@a/paged", "ToastActed") == 1);
     assert_eq!((rig.is_open(cx), wanted.get()), (false, 0));
 

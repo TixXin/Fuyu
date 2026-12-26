@@ -20,6 +20,7 @@ pub enum Errand {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Stamp {
+    revision: u64,
     title: String,
     body: String,
     buttons: Vec<Button>,
@@ -28,6 +29,7 @@ struct Stamp {
 impl Stamp {
     fn of(banner: &Banner) -> Self {
         Self {
+            revision: banner.revision,
             title: banner.title.clone(),
             body: banner.body.clone(),
             buttons: banner.buttons.clone(),
@@ -40,7 +42,7 @@ enum Sent {
     Handed(Stamp),
     Shown(Stamp),
     Folded(Stamp),
-    Refused,
+    Refused(u64),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -106,8 +108,9 @@ impl Outlet {
     pub(crate) fn refused(&mut self, plugin: &str, id: &str) {
         let key = (plugin.to_owned(), id.to_owned());
         self.hanging.retain(|held| *held != key);
-        if let Some(sent @ (Sent::Handed(_) | Sent::Shown(_))) = self.sent.get_mut(&key) {
-            *sent = Sent::Refused;
+        if let Some(Sent::Handed(stamp) | Sent::Shown(stamp)) = self.sent.get(&key) {
+            let revision = stamp.revision;
+            self.sent.insert(key, Sent::Refused(revision));
         }
     }
 
@@ -244,7 +247,7 @@ impl Outlet {
             Some(Sent::Handed(prev) | Sent::Shown(prev) | Sent::Folded(prev)) => {
                 *prev != Stamp::of(banner)
             }
-            Some(Sent::Refused) => false,
+            Some(Sent::Refused(revision)) => *revision != banner.revision,
         }
     }
 

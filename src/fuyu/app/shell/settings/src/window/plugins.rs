@@ -194,6 +194,23 @@ impl SettingsWindow {
             .name(title)
             .gap(Size::L)
             .child(line)
+            .children(card.services.iter().enumerate().filter_map(|(at, service)| {
+                use app_kernel::ServicePhase;
+                let (word, tone) = match service.phase {
+                    ServicePhase::Ready if !is_open => return None,
+                    ServicePhase::Ready => (Word::ServiceReady, Tone::Good),
+                    ServicePhase::Starting => (Word::StateStarting, Tone::Info),
+                    ServicePhase::Missing => (Word::ServiceMissing, Tone::Warn),
+                    ServicePhase::Off => (Word::ServiceOff, Tone::Warn),
+                    ServicePhase::Failed => (Word::ServiceFailed, Tone::Danger),
+                };
+                let provider = service.provider.as_deref().map(|id| {
+                    self.facts.card(id).map_or_else(|| id.to_owned(), |p| format!("{} ({id})", said(&p.title, lang)))
+                });
+                let detail = [Some(service.name.clone()), provider, Some(word.text(lang).to_owned())]
+                    .into_iter().flatten().collect::<Vec<_>>().join(" · ");
+                Some(Text::plain(("service", at), detail).size(Size::S).paint(tone).lines(4))
+            }))
             .when(is_open, |made| made.child(self.more(card, theme, cx)))
             .into_any_element()
     }

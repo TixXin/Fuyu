@@ -243,6 +243,16 @@ impl Host for Desktop {
                 let last_page = self.last_page.clone();
                 cx.background_executor().spawn(async move { last_page.save() }).detach();
             }
+            Deed::BannerPressed { plugin, id, action } if plugin == FUYU && id.starts_with(crate::handed::CHOOSE) => {
+                if let Ok(index) = id[crate::handed::CHOOSE.len()..].parse() {
+                    drop(self.events.unbounded_send(Event::FileChoice(index, action.parse().ok())));
+                }
+            }
+            Deed::BannerClosed { plugin, id, .. } if plugin == FUYU && id.starts_with(crate::handed::CHOOSE) => {
+                if let Ok(index) = id[crate::handed::CHOOSE.len()..].parse() {
+                    drop(self.events.unbounded_send(Event::FileChoice(index, None)));
+                }
+            }
             Deed::BannerPressed { plugin, id, action } if plugin == FUYU && offer::is_key(&id) => {
                 drop(self.events.unbounded_send(Event::Offer(Told::Pressed { key: id, action })));
             }

@@ -100,6 +100,10 @@ words! {
     StateRevoked: "已被撤下", "Withdrawn";
     StateNotNeeded: "没装它配合的软件", "Its program is not installed";
     StateIdle: "待命", "Ready";
+    ServiceMissing: "没有这个版本。到插件市场查找提供它的插件", "Version missing. Find a provider in the market.";
+    ServiceOff: "在插件列表中启用它", "Enable it in the plugin list";
+    ServiceReady: "可用", "Ready";
+    ServiceFailed: "启动失败。请查看提供方的插件详情", "Failed to start. Check the provider’s details.";
     StateStarting: "正在启动", "Starting";
     StateRunning: "在运行", "Running";
     StateWaiting: "在等别的插件", "Waiting for another plugin";

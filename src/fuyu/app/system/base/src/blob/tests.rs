@@ -376,3 +376,20 @@ fn a_loan_has_a_limited_length_and_a_blob_limited_borrowers() {
     assert_eq!(spilled(&dir), 0);
     assert!(blobs.lock().lent.is_empty());
 }
+
+#[test]
+fn a_command_loan_ends_on_drop_without_cancelling_other_loans() {
+    let dir = TestDir::new("blob-command");
+    let (blobs, _, _) = timed(&dir);
+    let id = blobs.put("owner", vec![7]).unwrap();
+    let first = blobs.lend_for_command("owner", id, "reader").unwrap();
+    let other = blobs.lend_for_command("owner", id, "reader").unwrap();
+    drop(first);
+    assert_eq!(blobs.copy("reader", id, 1).unwrap(), [7]);
+    drop(other);
+    assert!(blobs.size("reader", id).is_err());
+    blobs.lend("owner", id, "reader", 60).unwrap();
+    drop(blobs.lend_for_command("owner", id, "reader").unwrap());
+    assert_eq!(blobs.copy("reader", id, 1).unwrap(), [7]);
+    assert!(blobs.lend_for_command("reader", id, "third").is_err());
+}

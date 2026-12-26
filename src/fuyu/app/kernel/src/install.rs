@@ -177,6 +177,8 @@ impl Shared {
                 .chain(before);
             all.cloned().collect()
         };
+        let services: Vec<_> = services.into_iter().collect();
+        self.services_changed(&services);
         for service in services {
             let now = self.publisher(&service);
             let nudged = self
@@ -347,6 +349,7 @@ impl Shared {
             let status = Status::Off { why: off };
             lock(&unit.status).clone_from(&status);
             self.tell(News::Status { plugin: id, status });
+            self.holder_changed();
         }
         Ok(())
     }
@@ -712,7 +715,7 @@ impl Shared {
             .await??;
         self.close_files(id).await?;
         self.put_back(Some(id), Undo::Everything).await;
-        {
+        let removed = {
             let mut book = lock(&self.book);
             let written = book.roster.change(|roster| {
                 roster.plugins.remove(&**id);
@@ -720,9 +723,9 @@ impl Shared {
             });
             written.map_err(described)?;
             book.roster.missing_runtime.remove(&**id);
-            book.packages.remove(id);
             let _ = unit.tx.send(Msg::Quit);
-        }
+            book.packages.remove(id)
+        };
         let mut folders = vec![self.packages().join(&**id), self.tapes(id)];
         if keep_data {
             self.store.flush().await;
@@ -755,7 +758,7 @@ impl Shared {
         for trouble in left? {
             self.trouble(Some(id), format!("something was left behind: {trouble}"));
         }
-        self.holder_changed();
+        self.holder_changed_after(removed.as_ref().map_or(&[], |p| p.manifest.provides.as_slice()));
         self.tell(News::Plugins);
         Ok(())
     }

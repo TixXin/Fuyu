@@ -192,6 +192,7 @@ pub fn problems(manifest: &Manifest) -> Vec<String> {
     if let Some(id) = twice(manifest.commands.iter().map(|command| command.id.as_str())) {
         found.push(format!("two commands are called {id}"));
     }
+    found.extend(manifest.delivery_problems());
     for command in &manifest.commands {
         for link in &command.opens_links {
             if !valid_link(link) {

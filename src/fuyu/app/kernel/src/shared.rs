@@ -221,11 +221,14 @@ impl Shared {
                 let package = book.packages.get(id.as_str()).ok_or_else(|| off(&id))?;
                 if !package.manifest.provides.iter().any(|name| name == service) {
                     return Err(Failure::new(
-                        Failure::UNSUPPORTED,
+                        Failure::NOT_READY,
                         format!("{id} does not provide {service}"),
                     ));
                 }
                 let unit = book.units.get(id.as_str()).ok_or_else(|| off(&id))?;
+                if matches!(*lock(&unit.status), Status::Broken { .. } | Status::Waiting { .. } | Status::NotNeeded) {
+                    return Err(off(&id));
+                }
                 Ok(Provider::Plugin(unit.tx.clone()))
             }
         }

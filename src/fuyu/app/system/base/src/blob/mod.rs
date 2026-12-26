@@ -27,6 +27,7 @@ use crate::{
 
 use quota::{Limits, Used, charge};
 
+pub use lend::Loan;
 pub use service::BlobService;
 
 const SPILL: usize = 8 * 1024 * 1024;
@@ -89,7 +90,7 @@ impl Data {
 #[derive(Default)]
 struct Book {
     held: HashMap<u64, (String, Data)>,
-    lent: HashMap<u64, HashMap<String, i64>>,
+    lent: HashMap<u64, HashMap<String, lend::Access>>,
     used: Used,
     in_memory: u64,
 }

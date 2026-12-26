@@ -7,7 +7,7 @@ const READY = 16, PONG = 17, PUSH = 18, STOPPING = 19
 const LIMIT = 4 << 20, ROOM = 8 << 20, COST = 1024, VERSION = 1
 const tokens = /"[^"\\]*(?:\\.[^"\\]*)*"\s*:?|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g
 const known = new Set(["start", "call", "done", "failed", "part", "cancel", "signal",
-  "render", "rows", "act", "command", "visible", "closed", "settings", "stop", "saved"])
+  "render", "rows", "act", "command", "visible", "delivery", "closed", "watch-failed", "gap", "settings", "stop", "saved"])
 
 function decode(text) {
   const marked = text.replace(tokens, token => {

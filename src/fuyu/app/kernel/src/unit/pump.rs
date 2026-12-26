@@ -361,8 +361,8 @@ impl Unit {
                 }
             }
             Queued::Ask(ask) => {
-                if matches!(ask.question, Question::Command { .. }) {
-                    self.causes.remember(id, Cause::by_the_user());
+                if let Question::Command { cause, .. } = ask.question {
+                    self.causes.remember(id, cause);
                 }
                 Waiting::Ask { ticket: ask.ticket, reply: ask.reply }
             }
@@ -401,7 +401,7 @@ impl Queued {
                     Question::Rows { surface, list, from, to } => Inbound::Rows {
                         id, surface, list, from, to,
                     },
-                    Question::Command { command, input } => Inbound::Command { id, command, input },
+                    Question::Command { command, input, .. } => Inbound::Command { id, command, input },
                 }
             }
             _ => unreachable!(),

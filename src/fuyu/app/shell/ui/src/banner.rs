@@ -136,6 +136,7 @@ impl Card<'_> {
         cx: &mut Context<Island>,
     ) -> AnyElement {
         let banner = &self.notice.banner;
+        let revision = banner.revision;
         let tone = self.notice.tone;
         let words = if banner.body.is_empty() {
             SharedString::from(banner.title.clone())
@@ -150,7 +151,9 @@ impl Card<'_> {
                 .size(Size::S)
                 .on_press(move |window, cx| {
                     drop(island.update(cx, |island, cx| {
-                        island.dismiss(&plugin, &id, window, cx);
+                        if island.matches_banner(&plugin, &id, revision) {
+                            island.dismiss(&plugin, &id, window, cx);
+                        }
                     }));
                 });
             div()
@@ -195,7 +198,9 @@ impl Card<'_> {
                     .size(Size::S)
                     .on_press(move |window, cx| {
                         drop(island.update(cx, |island, cx| {
-                            island.answer(&plugin, &id, &action, window, cx);
+                            if island.matches_banner(&plugin, &id, revision) {
+                                island.answer(&plugin, &id, &action, window, cx);
+                            }
                         }));
                     })
             })
@@ -353,7 +358,9 @@ impl Card<'_> {
                             return;
                         }
                         cx.stop_propagation();
-                        island.open_banner(&plugin, &id, window, cx);
+                        if island.matches_banner(&plugin, &id, revision) {
+                            island.open_banner(&plugin, &id, window, cx);
+                        }
                     }))
             })
             .children(icon)

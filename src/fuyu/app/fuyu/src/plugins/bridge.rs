@@ -11,7 +11,7 @@ use app_render::{Event, Page};
 use app_shell_core::{pages::layout::PageLayout, tray::Deed as TrayDeed};
 use app_shell_ui::{Deed, HeaderEntry, Host, Island, PageEntry, board::Piece, tray::TrayCard};
 use app_system_base::blob::Blobs;
-use fuyu_api::{Closed, Point, Surface, UserAct};
+use fuyu_api::{Closed, DeliveryState, Point, Surface, UserAct};
 use fuyu_view::{Action, Node, Rows};
 use futures::{
     StreamExt,
@@ -367,18 +367,33 @@ impl Host for Bridge {
             Deed::HoverSeen { keys } => self.hovers_seen(&keys),
             Deed::HoverPressed { key, action } => self.hover_pressed(&key, action),
             Deed::BannerPressed { plugin, id, action } => {
-                let (action, seal) = convert::unpacked(action);
-                self.act(&At::new(&plugin, Point::Banner, &id), action, seal);
+                let at = At::new(&plugin, Point::Banner, &id);
+                let revision = self.drawn.borrow().get(&at).copied();
+                if let (Some(kernel), Some(revision)) = (self.kernel(), revision)
+                    && kernel.take_banner_action(&plugin, &id, revision)
+                {
+                    let (action, seal) = convert::unpacked(action);
+                    self.act(&at, action, seal);
+                }
             }
             Deed::Retry { plugin } => self.retry(plugin.to_string(), cx),
             Deed::BannerClosed { plugin, id, why } => {
                 self.mark_read(At::new(&plugin, Point::Banner, &id), false, cx);
-                if let Some(kernel) = self.kernel() {
-                    kernel.closed(&plugin, Surface::new(Point::Banner, &id), convert::closed(why));
+                let at = At::new(&plugin, Point::Banner, &id);
+                let revision = self.drawn.borrow_mut().remove(&at);
+                if let (Some(kernel), Some(revision)) = (self.kernel(), revision) {
+                    kernel.finish_banner(&plugin, &id, revision, convert::closed(why));
                 }
             }
             Deed::ToastOpened { plugin, .. } => drop(self.inbox.unbounded_send(Msg::ToastOpened { plugin })),
-            Deed::BannerShown { .. } | Deed::LastPage { .. } | Deed::Toast(_) => {}
+            Deed::BannerShown { plugin, id } => {
+                if let Some(revision) = self.banner_revision(&plugin, &id)
+                    && let Some(kernel) = self.kernel()
+                {
+                    kernel.banner_delivery(&plugin, &id, revision, DeliveryState::Shown);
+                }
+            }
+            Deed::LastPage { .. } | Deed::Toast(_) => {}
         }
     }
 }

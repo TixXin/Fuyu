@@ -61,6 +61,12 @@ pub struct Command {
     /// 能接的文件名后缀，每项以 `.` 开头（例如 `".fuyuaction"`），比较时忽略大小写；主程序保留插件包后缀；不可信，只能展示给用户确认。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub opens_files: Vec<String>,
+    /// 接受的投递类型。空列表只接原来的命令输入。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub accepts: Vec<String>,
+    /// 搜索没有结果时可以列出这条命令。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fallback: bool,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }
@@ -185,6 +191,25 @@ pub struct Manifest {
 }
 
 impl Manifest {
+    /// 打包和安装共用的命令检查。
+    pub fn delivery_problems(&self) -> Vec<String> {
+        let mut found = Vec::new();
+        if self.commands.iter().map(|c| c.opens_files.len()).sum::<usize>() > 8 {
+            found.push("opens_files 合计最多 8 项 / at most 8 file suffixes".to_owned());
+        }
+        if self.commands.iter().filter(|c| c.fallback).count() > 2 {
+            found.push("fallback 最多 2 条 / at most 2 fallback commands".to_owned());
+        }
+        for command in &self.commands {
+            for kind in &command.accepts {
+                if !matches!(kind.as_str(), "text" | "files" | "image" | "url") {
+                    found.push(format!("命令 {} 的 accepts 类型不认识 / unknown input kind {kind:?}", command.id));
+                }
+            }
+        }
+        found
+    }
+
     pub const fn default_memory_mb() -> u32 {
         64
     }
@@ -225,6 +250,26 @@ mod tests {
             old["runtime"] = bad;
             let why = read(old.clone()).unwrap_err().to_string();
             assert!(why.contains("runtime") && why.contains("rust") && why.contains("node"));
+        }
+    }
+
+    #[test]
+    fn delivery_limits_are_per_plugin() {
+        let mut manifest: Manifest = serde_json::from_value(json!({
+            "id": "@a/b", "version": "1.0.0", "license": "MIT", "icon": "i",
+            "title": { "zh": "甲", "en": "A" }, "summary": { "zh": "乙", "en": "B" }
+        })).unwrap();
+        let command: Command = serde_json::from_value(json!({
+            "id": "a", "title": { "zh": "甲", "en": "A" }, "accepts": ["text", "files"],
+            "fallback": true, "opens_files": [".a", ".b", ".c", ".d"]
+        })).unwrap();
+        manifest.commands = vec![command.clone(), command.clone()];
+        assert!(manifest.delivery_problems().is_empty());
+        manifest.commands.push(command);
+        manifest.commands[2].accepts.push("wrong".into());
+        let errors = manifest.delivery_problems();
+        for field in ["accepts", "fallback", "opens_files"] {
+            assert!(errors.iter().any(|line| line.contains(field)));
         }
     }
 
