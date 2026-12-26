@@ -34,7 +34,7 @@ fn common_byte_reader_respects_limits_and_releases_both_owned_blobs_on_failure()
     let failed = now(blob::with_owned(&blobs, [first, first, second], read)).unwrap_err();
     assert!(failed.is(Failure::TOO_LARGE));
     for id in [first, second] {
-        assert!(now(blobs.size(Caller::default(), Id { id })).is_err());
+        assert!(now(blobs.size(Caller::default(), Id::new(id))).is_err());
     }
 }
 

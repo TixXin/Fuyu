@@ -93,10 +93,7 @@ fn text(path: &str, content: &str) -> Put {
 }
 
 fn range(path: &str) -> Range {
-    Range {
-        path: path.into(),
-        ..Range::default()
-    }
+    Range::new(path.into())
 }
 
 fn link_dir(at: &Path, to: &Path) {
@@ -128,17 +125,10 @@ fn files_are_written_appended_and_read_whole_or_in_part() {
     let all = fs.read("a", &range("notes.txt")).unwrap();
     assert_eq!(all.size, 11);
     assert_eq!(all.content, Content::Bytes(Bytes(b"hello world".to_vec())));
-    let part = Range {
-        offset: 6,
-        length: Some(3),
-        ..range("notes.txt")
-    };
+    let part = range("notes.txt").with_offset(6).with_length(Some(3));
     let got = fs.read("a", &part).unwrap().content;
     assert_eq!(got, Content::Bytes(Bytes(b"wor".to_vec())));
-    let past = Range {
-        offset: 99,
-        ..range("notes.txt")
-    };
+    let past = range("notes.txt").with_offset(99);
     let got = fs.read("a", &past).unwrap().content;
     assert_eq!(got, Content::Bytes(Bytes(Vec::new())));
     assert!(setup.noted().is_empty());
@@ -154,10 +144,7 @@ fn files_are_written_appended_and_read_whole_or_in_part() {
     )
     .unwrap();
     assert_eq!(code(fs.read("a", &range(&written))), Code::Invalid);
-    let held = Range {
-        blob: true,
-        ..range(&written)
-    };
+    let held = range(&written).with_blob(true);
     let Content::Blob(id) = fs.read("a", &held).unwrap().content else {
         panic!("not a blob");
     };

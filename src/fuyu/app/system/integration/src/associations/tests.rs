@@ -4,10 +4,7 @@ use fuyu_system_integration::shell::{FakeShellIntegration, ShellIntegrationV1};
 use super::*;
 
 fn caller(by_user: bool) -> Caller {
-    Caller {
-        by_user,
-        ..Caller::of(&Arc::from("reader"))
-    }
+    Caller::of(&Arc::from("reader")).with_by_user(by_user)
 }
 
 #[test]
