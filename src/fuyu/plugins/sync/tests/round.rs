@@ -2,11 +2,12 @@ mod world;
 
 use std::sync::Arc;
 
-use fuyu_contracts_sync::data::{NOTES, SNIPPETS, SyncDataV1, TODOS};
+use fuyu_contracts_sync::data::{Entry, NOTES, SNIPPETS, SyncDataV1, TODOS, UNKNOWN_AT};
 use fuyu_plugin::Surface;
 use fuyu_plugin::api::{Contract, Inbound, raw};
 use fuyu_plugin::fake::Fake;
-use sync::feed::{Got, to_write};
+use sync::feed::{GATHER_TIMER, Got, to_write};
+use sync::planner::keep;
 use fuyu_plugin::api::Point;
 use fuyu_system_base::timer::Due;
 use fuyu_system_data::fs::{At, Fs};
@@ -686,4 +687,57 @@ fn a_removed_to_do_is_removed_elsewhere_and_a_new_day_does_not_erase_its_note() 
     assert!(!shared.to_string().contains("Water"));
     assert!(shared["tombstones"].to_string().contains("t1"));
     assert!(!shared["notes"].to_string().contains("2027-01-15"));
+}
+
+#[test]
+fn an_unknown_change_time_counts_as_new_only_when_something_differs() {
+    let world = TestWorld::default();
+    let entry = |title: &str| Entry {
+        id: "t1".into(),
+        at_ms: UNKNOWN_AT,
+        deleted: false,
+        value: json!({ "title": title, "completed": false, "scheduled": false }),
+    };
+    let kept = |title: &str, now_ms: u64| {
+        let got = Got::from([(TODOS.to_owned(), vec![entry(title)])]);
+        futures_poll(keep(&*world.slim_fs(), &got, "deva000000000001", now_ms)).unwrap();
+        let mirror = world.own_file("sync-local/todos.json").unwrap();
+        serde_json::from_slice::<Value>(&mirror).unwrap()["todos"][0]["updatedAt"].clone()
+    };
+
+    let first = kept("Water", 1_000);
+    assert_eq!(kept("Water", 2_000), first);
+    assert_ne!(kept("Water the plants", 3_000), first);
+    assert_ne!(kept("Water", 500), first);
+
+    let older = Entry {
+        id: "2027-01-15".into(),
+        at_ms: 1,
+        deleted: false,
+        value: json!({ "text": "stale" }),
+    };
+    let newer = Entry { at_ms: 4_000, value: json!({ "text": "fresh" }), ..older.clone() };
+    for note in [newer, older] {
+        let got = Got::from([(NOTES.to_owned(), vec![note])]);
+        futures_poll(keep(&*world.slim_fs(), &got, "deva000000000001", 5_000)).unwrap();
+    }
+    let mirror = world.own_file("sync-local/todos.json").unwrap();
+    assert_eq!(serde_json::from_slice::<Value>(&mirror).unwrap()["dailyNote"], "fresh");
+}
+
+#[test]
+fn a_round_goes_on_when_a_data_plugin_never_answers() {
+    let cloud = "/cloud/FuyuSync";
+    let world = TestWorld::default();
+    setup_cloud_dir(&world, cloud);
+    device(cloud, &world, "deva000000000001");
+    let mut fake = world.boot("en");
+    call(&mut fake, "offer", json!({ "store": TODOS }));
+    fire_timer(&mut fake, STARTUP_TIMER);
+    assert!(fake.plugin().screen.busy);
+
+    fire_timer(&mut fake, GATHER_TIMER);
+    assert!(!fake.plugin().screen.busy);
+    assert_eq!(fake.plugin().status.phase, SyncPhase::Idle);
+    assert!(world.own_file("sync-local/todos.json").is_none());
 }
