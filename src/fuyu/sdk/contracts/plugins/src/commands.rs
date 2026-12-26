@@ -94,6 +94,8 @@ service! {
     pub trait Commands as CommandsV1 = "commands/v1" {
         /// Every command, the plugin installed first at the front.
         async fn list(()) -> Vec<Command>, items;
+        /// 搜索没有结果时可列出的命令，顺序和 list 一样。
+        async fn fallback(()) -> Vec<Command>, items;
         /// Every installed plugin.
         async fn plugins(()) -> Vec<Plugin>, items;
         /// Run a command, as if its shortcut was pressed. Fails with `not-found` when there is no
@@ -109,6 +111,7 @@ struct Held {
     commands: Vec<Command>,
     plugins: Vec<Plugin>,
     ran: Vec<Run>,
+    fallback: Vec<Run>,
 }
 
 /// Commands for plugin tests: it lists what the test put in and remembers what was run.
@@ -119,6 +122,11 @@ impl FakeCommands {
     /// What `list` answers from here on.
     pub fn set_commands(&self, commands: Vec<Command>) {
         self.lock().commands = commands;
+    }
+
+    /// 指定哪些命令在搜索没有结果时列出。
+    pub fn set_fallback(&self, commands: Vec<Run>) {
+        self.lock().fallback = commands;
     }
 
     /// What `plugins` answers from here on.
@@ -149,6 +157,14 @@ impl FakeCommands {
 impl Commands for FakeCommands {
     fn list(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Vec<Command>, Failure>> {
         let commands = self.lock().commands.clone();
+        Box::pin(std::future::ready(Ok(commands)))
+    }
+
+    fn fallback(&self, _: Caller, (): ()) -> BoxFuture<'_, Result<Vec<Command>, Failure>> {
+        let held = self.lock();
+        let commands = held.commands.iter().filter(|c| {
+            held.fallback.iter().any(|key| key.plugin == c.plugin && key.id == c.id)
+        }).cloned().collect();
         Box::pin(std::future::ready(Ok(commands)))
     }
 

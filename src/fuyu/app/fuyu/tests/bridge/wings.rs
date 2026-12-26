@@ -112,9 +112,16 @@ fn a_reminder_opens_a_page_beside_without_the_island_and_never_a_hidden_one_firs
     assert!(!has_beside(&rig, cx, "@a/two"), "its page is on the island");
     assert!(!has_beside(&rig, cx, "@a/nobody"));
     assert_eq!(cx.windows().len(), windows);
-    assert!(has_beside(&rig, cx, "@a/one"));
+    let wanted = Rc::new(std::cell::Cell::new(false));
+    let counted = wanted.clone();
+    bridge.on_wanted(move || counted.set(true));
+    rig.island.update(cx, |island, window, cx| {
+        island.show(false, window, cx);
+        island.toast_pressed("@a/one", "notice", None, window, cx);
+    }).expect("the island is there");
     rig.see(cx, "the page being drawn beside", |_, world| world.heard("@a/one", SHOWN) == 1);
     assert_eq!(cx.windows().len(), windows + 1);
-    assert!(!rig.island.read_with(cx, |island, _| island.is_open()).expect("the island is there"));
+    assert!(!wanted.get());
+    assert!(rig.island.read_with(cx, |island, _| island.is_hidden() && !island.is_open()).expect("the island is there"));
     rig.close(cx);
 }

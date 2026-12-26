@@ -23,6 +23,7 @@ pub enum Room {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Banner {
+    pub revision: u64,
     pub plugin: String,
     pub id: String,
     pub lane: Lane,

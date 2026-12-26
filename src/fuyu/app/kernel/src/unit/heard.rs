@@ -130,15 +130,26 @@ impl Unit {
                     .board
                     .put(&self.id, &surface, content.into(), self.run, by_user)
                 {
-                    Ok(()) => self.shared.tell(News::Placed {
-                        plugin: Arc::clone(&self.id),
-                        surface,
-                    }),
-                    Err(why) => self.log(why),
+                    Ok(before) => {
+                        if let Some(revision) = before {
+                            self.unavailable(&surface, revision);
+                        }
+                        self.shared.tell(News::Placed { plugin: Arc::clone(&self.id), surface });
+                    }
+                    Err((revision, why)) => {
+                        self.log(why);
+                        self.unavailable(&surface, revision);
+                    }
                 }
             }
             Outbound::Remove { surface } => {
-                if self.shared.board.remove(&self.id, &surface) {
+                if let Some((revision, delivered)) = self.shared.board.remove(&self.id, &surface) {
+                    if surface.point == fuyu_api::Point::Banner {
+                        if !delivered {
+                            self.unavailable(&surface, revision);
+                        }
+                        self.say(&Inbound::Closed { surface: surface.clone(), why: fuyu_api::Closed::Withdrawn });
+                    }
                     self.shared.tell(News::Placed {
                         plugin: Arc::clone(&self.id),
                         surface,
@@ -162,6 +173,14 @@ impl Unit {
                     (_, false) => Afresh::Unasked,
                 };
             }
+        }
+    }
+
+    fn unavailable(&mut self, surface: &fuyu_api::Surface, revision: u64) {
+        if surface.point == fuyu_api::Point::Banner {
+            self.say(&Inbound::Delivery {
+                surface: surface.clone(), revision, state: fuyu_api::DeliveryState::Unavailable,
+            });
         }
     }
 

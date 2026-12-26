@@ -121,7 +121,9 @@ fn validate(doc: &Document, manifest: &Manifest, dir: &Path, report: &mut Report
         if let Some(index) = manifest.settings.iter().position(|setting| problem.starts_with(&format!("设置 {} 的 show_if", setting.key))) {
             doc.issue(report, &format!("settings.{index}.show_if"), problem, "引用已有的其他设置和值，避免循环 / use an existing key and valid value without cycles");
         } else if let Some(index) = manifest.commands.iter().position(|command| problem.starts_with(&format!("命令 {} 的 ", command.id))) {
-            let (key, fix) = if problem.contains("opens_files") {
+            let (key, fix) = if problem.contains("accepts") {
+                ("accepts", "只写 text、files、image 或 url / use text, files, image or url")
+            } else if problem.contains("opens_files") {
                 ("opens_files", "写以点开头的文件后缀 / use a suffix such as .txt")
             } else {
                 ("opens_links", "只写链接路径 / use a path such as action/import")

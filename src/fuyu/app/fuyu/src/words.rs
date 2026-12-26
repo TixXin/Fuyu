@@ -74,6 +74,7 @@ words! {
     OpenNormally: "正常打开", "Open normally";
     WhatHappened: "看看怎么回事", "See what is wrong";
     Later: "5 分钟后再提醒", "Remind me in 5 minutes";
+    ChooseHandler: "用哪个命令打开？关闭即可取消", "Open with which command? Close to cancel";
     Reminder: "提醒", "Reminder";
     OneReminder: "有一条新提醒", "1 new reminder";
     MoreWait: "还有 {} 条未处理的提醒", "{} more reminders are waiting";

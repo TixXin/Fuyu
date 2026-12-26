@@ -655,10 +655,10 @@ impl Kernel {
         self.0.board.at(point)
     }
 
-    async fn question(&self, plugin: &str, question: Question) -> Result<Vec<u8>, Failure> {
+    pub(crate) async fn question(&self, plugin: &str, question: Question) -> Result<Vec<u8>, Failure> {
         let (reply, answer) = oneshot::channel();
         let ticket = self.0.tickets.fetch_add(1, Ordering::Relaxed);
-        let unit = lock(&self.0.book).units.get(plugin).map(|unit| unit.tx.clone());
+        let unit = self.question_target(plugin, &question)?;
         let missing = || Failure::new(Failure::NOT_READY, format!("{plugin} is not installed"));
         let unit = unit.ok_or_else(missing)?;
         unit.send(Msg::Ask(Ask {
@@ -721,23 +721,6 @@ impl Kernel {
                 list,
                 from,
                 to,
-            },
-        )
-        .await
-    }
-
-    pub async fn command(
-        &self,
-        plugin: &str,
-        command: &str,
-        input: Option<Value>,
-    ) -> Result<Vec<u8>, Failure> {
-        self.open_for(plugin, command);
-        self.question(
-            plugin,
-            Question::Command {
-                command: command.to_owned(),
-                input,
             },
         )
         .await

@@ -108,6 +108,7 @@ pub fn card(plugin: &str, status: Status) -> Card {
         status,
         slowed: false,
         settings: true,
+        services: Vec::new(),
         traces: Vec::new(),
     }
 }

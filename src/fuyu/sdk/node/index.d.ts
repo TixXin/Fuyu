@@ -1,4 +1,4 @@
-import type { Closed, Edit, Failure, Frame, Inbound, Outbound, Point, Surface, UserAct } from './generated/api.js'
+import type { Closed, DeliveryState, Edit, Failure, Frame, Inbound, Outbound, Point, Surface, UserAct } from './generated/api.js'
 import type { Action, Banner, Button, Hover, Line, Node, Row, Stack, Text, Trail } from './generated/view.js'
 import type { nodes, points } from './generated/services.js'
 import type { Blobs, Json, ServiceContext, Stored } from './service.js'
@@ -54,6 +54,7 @@ type Contents = Record<typeof points.Collapsed, Trail> & Record<typeof points.Li
 export interface Context<A> extends ServiceContext<A>, Omit<UserAct, 'action'> {
   readonly env: Env
   readonly signal: AbortSignal
+  readonly deliveryRevision?: bigint
   readonly surface?: Surface
   readonly memory: Stored
   readonly blobs: Blobs
@@ -67,6 +68,7 @@ export interface Context<A> extends ServiceContext<A>, Omit<UserAct, 'action'> {
   put<P extends keyof Contents>(surface: { point: P; id: string }, content: Contents[NoInfer<P>]): void
   remove(surface: Surface): void
   banner(id: string, content: Banner): void
+  hideBanner(id: string): void
   hover(id: string, content: Hover): void
   line(id: string, content: Line): void
   trail(id: string, content: Trail): void
@@ -79,8 +81,10 @@ export interface Plugin<S, A> {
   start?(state: S, cx: Context<A>): void
   rows?(state: Readonly<S>, surface: Surface, list: string, from: number, to: number, env: Env): Row[]
   visible?(state: S, surface: Surface, visible: boolean, cx: Context<A>): void
+  bannerDelivery?(state: S, id: string, delivery: DeliveryState, cx: Context<A>): void
   bannerClosed?(state: S, id: string, why: Closed, cx: Context<A>): void
   command?(state: S, command: string, cx: Context<A>): void
+  eventsMissed?(state: S, watch: bigint, from: bigint, to: bigint, cx: Context<A>): void
   settingsChanged?(state: S, cx: Context<A>): void
   stateSaved?(state: S, saved: boolean, cx: Context<A>): void
   stop?(state: S, cx: Context<A>): void

@@ -302,7 +302,11 @@ impl<P: Plugin> Fake<P> {
                 }
                 self.placed.insert(surface, value(&content));
             }
-            Outbound::Remove { surface } => drop(self.placed.remove(&surface)),
+            Outbound::Remove { surface } => {
+                if self.placed.remove(&surface).is_some() && surface.point == Point::Banner {
+                    self.inbox.push_back(Inbound::Closed { surface, why: Closed::Withdrawn });
+                }
+            }
             Outbound::Changed { surface, list } => self.changed.push((surface, list)),
             Outbound::Edit { surface, key, edit } => self.edits.push((surface, key, edit)),
             Outbound::State { body } => self.save(&body),
@@ -403,22 +407,10 @@ impl<P: Plugin> Fake<P> {
         self.run_command(command, None);
     }
 
-    /// 让一条横幅没了：用户点叉（`Closed::Dismissed`）、到时间等。
-    pub fn close_banner(&mut self, id: &str, why: Closed) {
-        let surface = Surface::new(Point::Banner, id);
-        assert!(self.placed.remove(&surface).is_some(), "没有叫 {id} 的横幅");
-        self.send(Inbound::Closed { surface, why });
-    }
-
     /// 带着输入按一下命令：`takes_selection` 的命令，插件用 `cx.value()` 读到它。
     pub fn command_with(&mut self, command: &str, input: &impl Serialize) {
         let input = serde_json::to_value(input).unwrap_or_else(|error| panic!("命令的输入写不成 JSON：{error}"));
         self.run_command(command, Some(input));
-    }
-
-    fn run_command(&mut self, command: &str, input: Option<Value>) {
-        let command = command.to_owned();
-        self.ask::<()>(|id| Inbound::Command { id, command, input });
     }
 
     pub fn show(&mut self, surface: &Surface) {

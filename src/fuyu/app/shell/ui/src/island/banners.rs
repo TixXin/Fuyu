@@ -34,6 +34,13 @@ fn waits_for_answer(banner: &Banner) -> bool {
 }
 
 impl Island {
+    pub(crate) fn matches_banner(&self, plugin: &str, id: &str, revision: u64) -> bool {
+        if revision == 0 && self.said_is(plugin, id) {
+            return true;
+        }
+        self.desk.banners().banner(plugin, id).is_some_and(|banner| banner.revision == revision)
+    }
+
     pub fn notify_user(
         &mut self,
         notice: Notice,
@@ -107,6 +114,11 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.desk.banners().banner(plugin, id).is_some_and(|banner| {
+            banner.buttons.iter().any(|button| button.action == action)
+        }) {
+            return;
+        }
         let deed = Deed::BannerPressed {
             plugin: plugin.to_owned(),
             id: id.to_owned(),

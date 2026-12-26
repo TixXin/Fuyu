@@ -14,16 +14,6 @@ pub fn title() -> Words {
 
 fn command(id: &str, title: Words) -> Command {
     Command::new(id.to_owned(), title)
-        .with_icon(None)
-        .with_key(None)
-        .with_mac_key(None)
-        .with_opens_island(false)
-        .with_takes_selection(false)
-        .with_only_in(Vec::new())
-        .with_in_tray(false)
-        .with_opens_links(Vec::new())
-        .with_opens_files(Vec::new())
-        .with_extra(Default::default())
 }
 
 pub fn commands() -> Vec<Command> {

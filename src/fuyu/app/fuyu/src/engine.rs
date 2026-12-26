@@ -62,6 +62,7 @@ pub struct Setup {
     pub asks: Asks,
     pub sandbox: Arc<Sandbox>,
     pub teller: Teller,
+    pub slips: Option<Arc<crate::toasts::Slips>>,
     pub bells: Arc<dyn DueSink>,
     pub chime: Arc<Chime>,
     pub card_keys: Arc<CardKeys>,
@@ -243,6 +244,9 @@ impl Engine {
             let root = root.clone();
             Arc::new(move |plugin: &str| root.join(plugin))
         };
+        if let Some(slips) = setup.slips {
+            usable("plugin notifications", slips.register(&kernel, home.join("notification-actions.json"), setup.events.clone()));
+        }
         let timer = usable("timers", system::timer(&kernel, home.join("timers.json"), setup.bells));
         usable("archives", system::archive(&kernel, folder.clone()));
         usable("notifications", system::notify(&kernel, Arc::clone(&setup.main)));
@@ -277,7 +281,7 @@ impl Engine {
         usable("the data of the old version", old::serve(&kernel, secrets.as_ref()));
         let relay = usable("agent hooks", relay_setup(&setup.places, setup.safe, phones.clone()).and_then(|setup| system::relay(&kernel, setup)));
         let clipboard = blobs.clone().and_then(|blobs| usable("the clipboard", system::clipboard(&kernel, home.join("clipboard"), blobs)));
-        usable("commands", system::plugins(&kernel));
+        usable("commands", system::plugins_with_blobs(&kernel, blobs.clone()));
         let net = usable("the network", system::net(&kernel, AGENT, folder, blobs.clone(), secrets.clone()));
         if let Some(net) = &net {
             usable("links to phones", system::links(&kernel, net, places::phones()));
@@ -573,6 +577,7 @@ mod tests {
             asks: Asks::default(),
             sandbox: Arc::new(sandbox),
             teller: crate::plugins::Bridge::new(false).1,
+            slips: None,
             bells: Arc::new(Bells { events: futures::channel::mpsc::unbounded().0, chime: Arc::clone(&chime) }),
             chime,
             card_keys: Arc::new(CardKeys::new(futures::channel::mpsc::unbounded().0)),

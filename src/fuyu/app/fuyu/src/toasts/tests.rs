@@ -3,7 +3,7 @@ use app_shell_core::arbiter::{attention::Cause, banner::Button, lane::Lane};
 use super::*;
 
 #[derive(Default)]
-struct Sent(Mutex<Vec<Toast>>, Mutex<Vec<String>>);
+pub(super) struct Sent(pub(super) Mutex<Vec<Toast>>, Mutex<Vec<String>>);
 
 impl Post for Arc<Sent> {
     fn show(&self, toast: Toast) {
@@ -31,7 +31,7 @@ fn under(lang: Lang, cover: Cover) -> (Slips, Arc<Sent>, tempfile::TempDir) {
     beneath(lang, Arc::new(Mutex::new(Some(cover))))
 }
 
-fn beneath(lang: Lang, cover: Arc<Mutex<Option<Cover>>>) -> (Slips, Arc<Sent>, tempfile::TempDir) {
+pub(super) fn beneath(lang: Lang, cover: Arc<Mutex<Option<Cover>>>) -> (Slips, Arc<Sent>, tempfile::TempDir) {
     let (sent, folder) = (Arc::new(Sent::default()), tempfile::tempdir().unwrap());
     let titles = |plugin: &str, lang| (plugin == "@a/tea").then(|| if lang == Lang::Zh { "茶" } else { "Tea" }.to_owned());
     let slips = Slips::with(Box::new(Arc::clone(&sent)), Box::new(titles), Box::new(move || *cover.lock().unwrap()), lang, folder.path().join("made").join("fuyu.png"));
@@ -298,4 +298,19 @@ fn what_a_crash_left_behind_is_swept_away_but_not_on_the_way_out() {
 fn a_development_build_does_not_pass_for_the_installed_one() {
     assert_eq!(shown_name("com.tixxin.fuyu-next.dev", Lang::Zh), "浮屿 dev");
     assert_eq!(shown_name("com.tixxin.fuyu", Lang::Zh), "浮屿");
+}
+
+#[test]
+fn replacing_a_banner_closes_the_original_native_id_and_marks_late_presses() {
+    let (slips, sent, _folder) = slips(Lang::En);
+    let tell = |revision| slips.send(Errand::Show(Banner {
+        revision, ..banner("@a/tea", "cup", "Ready")
+    }));
+    tell(1);
+    tell(2);
+    let shown = sent.0.lock().unwrap();
+    assert_ne!(shown[0].id, shown[1].id);
+    assert_eq!(sent.1.lock().unwrap().as_slice(), std::slice::from_ref(&shown[0].id));
+    let late = heard(ToastTold::Pressed { id: shown[0].id.clone(), action: None });
+    assert!(matches!(late, Some(Slip::Stamped { revision: 1, .. })));
 }

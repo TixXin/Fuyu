@@ -1,12 +1,9 @@
 use std::{collections::HashMap, sync::Arc};
 
 use app_kernel::{Kernel, Placed, Plugin};
-use app_shell_core::{
-    bar::{line::pieces, text::text_units},
-    open::session::OpenedBy,
-};
+use app_shell_core::bar::{line::pieces, text::text_units};
 use app_shell_ui::{Island, LineEntry};
-use fuyu_api::{Point, Surface};
+use fuyu_api::{Closed, DeliveryState, Point, Surface};
 use fuyu_view::{BYTE_LIMIT, Banner, Broken, Line, Node, Trail, check};
 use gpui::{App, Context, SharedString, Window};
 use serde::de::DeserializeOwned;
@@ -142,6 +139,12 @@ impl Bridge {
         }
     }
 
+    pub fn banner_revision(&self, plugin: &str, id: &str) -> Option<u64> {
+        let at = At::new(plugin, Point::Banner, id);
+        let revision = self.drawn.borrow().get(&at).copied()?;
+        (self.kernel()?.banner_revision(plugin, id) == Some(revision)).then_some(revision)
+    }
+
     fn banner_placed(&self, at: &At, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
         let Some(kernel) = self.kernel() else { return };
         let there = kernel.placed(Point::Banner).into_iter().find(|placed| placed.plugin == at.plugin && placed.surface == at.surface);
@@ -153,10 +156,10 @@ impl Bridge {
             }
             return;
         };
-        if self.drawn.borrow().get(at) == Some(&there.revision) {
-            return;
-        }
-        if self.pending_banners.borrow_mut().insert(at.clone(), there.revision) == Some(there.revision) {
+        let revision = there.revision;
+        if self.drawn.borrow().get(at) == Some(&revision)
+            || self.pending_banners.borrow_mut().insert(at.clone(), revision) == Some(revision)
+        {
             return;
         }
         let (me, at) = (self.me.clone(), at.clone());
@@ -167,47 +170,72 @@ impl Bridge {
         cx.spawn_in(window, async move |island, cx| {
             let (there, banner) = decoded.await;
             let Some(bridge) = me.upgrade() else { return };
-            if bridge.pending_banners.borrow().get(&at) != Some(&there.revision) {
+            if bridge.pending_banners.borrow().get(&at) != Some(&revision) {
                 return;
             }
             bridge.pending_banners.borrow_mut().remove(&at);
-            let Some(banner) = banner else { return };
-            if !kernel.placed(Point::Banner).iter().any(|one| one.revision == there.revision) {
+            if kernel.banner_revision(&at.plugin, &at.surface.id) != Some(revision)
+                || bridge.drawn.borrow().get(&at) == Some(&revision)
+            {
                 return;
             }
-            drop(island.update_in(cx, |island, window, cx| {
+            let report = |state| kernel.banner_delivery(&at.plugin, &at.surface.id, revision, state);
+            let result = island.update_in(cx, |island, window, cx| {
+                use app_shell_core::arbiter::desk::Reply;
+                let Some(banner) = banner else {
+                    report(DeliveryState::Unavailable);
+                    bridge.release_banner(&at, cx);
+                    island.withdraw(&at.plugin, &at.surface.id, window, cx);
+                    return;
+                };
                 let page = first_page(&kernel, &at.plugin);
                 let now = cx.background_executor().utc_now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
                 let arrival = convert::Arrival { by_user: there.by_user, at: now.as_secs_f64() * 1000.0 };
                 let (svg, picture) = bridge.finders(&kernel, &there, cx);
-                let notice = convert::notice(&at.plugin, &at.surface.id, &banner, page, arrival, Assets { svg: &svg, picture: &picture });
+                let mut notice = convert::notice(&at.plugin, &at.surface.id, &banner, page, arrival, Assets { svg: &svg, picture: &picture });
+                notice.banner.revision = revision;
+                let request = notice.banner.is_request();
+                bridge.drawn.borrow_mut().insert(at.clone(), revision);
                 let reply = island.notify_user(notice, window, cx);
-                if matches!(reply, app_shell_core::arbiter::desk::Reply::Shown | app_shell_core::arbiter::desk::Reply::Queued { .. }) {
-                    bridge.views.borrow_mut().remove(&at);
-                    bridge.refresh.borrow_mut().cancel(&at);
-                    bridge.unbind(&at, cx);
-                    bridge.drawn.borrow_mut().insert(at.clone(), there.revision);
-                    if let Some(content) = banner.content {
-                        bridge.draw(&at, *content, window, cx);
-                    }
-                } else {
-                    bridge.release_banner(&at, cx);
-                    island.withdraw(&at.plugin, &at.surface.id, window, cx);
-                }
                 log::debug!("plugins: banner {} of {}: {reply:?}", at.surface.id, at.plugin);
-            }));
+                match reply {
+                    Reply::Shown | Reply::Queued { .. } => {
+                        bridge.views.borrow_mut().remove(&at);
+                        bridge.refresh.borrow_mut().cancel(&at);
+                        bridge.unbind(&at, cx);
+                        if let Some(content) = banner.content {
+                            bridge.draw(&at, *content, window, cx);
+                        }
+                        report(if reply == Reply::Shown { DeliveryState::Shown } else { DeliveryState::Queued });
+                    }
+                    Reply::Nowhere | Reply::Refused(_) => {
+                        bridge.release_banner(&at, cx);
+                        if request {
+                            kernel.finish_banner(&at.plugin, &at.surface.id, revision, Closed::HandedBack);
+                        } else {
+                            report(DeliveryState::Unavailable);
+                        }
+                        island.withdraw(&at.plugin, &at.surface.id, window, cx);
+                    }
+                }
+            });
+            if result.is_err() {
+                report(DeliveryState::Unavailable);
+            }
         }).detach();
     }
 
     pub(super) fn toast_opened(&self, plugin: &str, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
         let Some(kernel) = self.kernel() else { return };
-        let Some(key) = first_page(&kernel, plugin) else { return };
+        if first_page(&kernel, plugin).is_none() || island.open_beside(plugin, cx) {
+            return;
+        }
         if island.is_hidden()
             && let Some(show) = &*self.wanted.borrow()
         {
             show();
         }
-        island.open_at(Some(&key), OpenedBy::Click, window, cx);
+        island.open_page_of(plugin, window, cx);
     }
 
     pub(super) fn draw(&self, at: &At, tree: Node, window: &mut Window, cx: &mut App) {
@@ -320,9 +348,9 @@ mod tests {
 
     #[gpui::test]
     fn invalid_replacements_are_rejected_and_closed_banners_lose_their_page(cx: &mut gpui::TestAppContext) {
-        let bad = Banner { title: "new".into(), content: Some(Box::new(fuyu_view::button("").into())), ..Banner::default() };
+        let bad = Banner::new().with_title("new".into()).with_content(Some(Box::new(button("").into())));
         assert!(bad.validate().is_err());
-        let bad_button = Banner { buttons: vec![button("")], ..Banner::default() };
+        let bad_button = Banner::new().with_buttons(vec![button("")]);
         assert!(bad_button.validate().is_err());
         let (bridge, _) = Bridge::new(false);
         let at = At::new("one", Point::Banner, "question");

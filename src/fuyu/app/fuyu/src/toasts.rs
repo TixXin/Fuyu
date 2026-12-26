@@ -1,9 +1,11 @@
+mod direct;
+
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs,
     path::PathBuf,
     sync::{
-        Arc, Mutex, MutexGuard, Once, PoisonError,
+        Arc, Mutex, MutexGuard, Once, OnceLock, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
@@ -30,6 +32,7 @@ const LATELY: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Slip {
+    Stamped { revision: u64, slip: Box<Slip> },
     Pressed { plugin: String, id: String, action: Option<String> },
     Shown { plugin: String, id: String },
     Refused { plugin: String, id: String },
@@ -82,6 +85,7 @@ type Covered = Box<dyn Fn() -> Option<Cover> + Send + Sync>;
 type Titles = Box<dyn Fn(&str, Lang) -> Option<String> + Send + Sync>;
 
 pub struct Slips {
+    direct: Arc<OnceLock<direct::Mailbox>>,
     post: Box<dyn Post>,
     titles: Titles,
     covered: Covered,
@@ -89,6 +93,7 @@ pub struct Slips {
     picture: PathBuf,
     drawn: Once,
     swept: Once,
+    revisions: Mutex<HashMap<String, u64>>,
     sounding: Mutex<HashSet<String>>,
     unnoticed: Mutex<HashSet<String>>,
     under_cover: Mutex<Vec<(String, Errand)>>,
@@ -106,15 +111,30 @@ fn unpacked(id: &str) -> Option<(String, String)> {
     Some((plugin.to_owned(), id.to_owned()))
 }
 
-pub fn heard(told: ToastTold) -> Option<Slip> {
-    match told {
+pub fn heard(mut told: ToastTold) -> Option<Slip> {
+    let key = match &mut told {
+        ToastTold::Pressed { id, .. } | ToastTold::Shown { id } |
+        ToastTold::Refused { id } | ToastTold::NeverShown { id } => id,
+    };
+    let revision = if let Some((number, raw)) = key.strip_prefix("banner ").and_then(|key| key.split_once(' ')) {
+        let revision = number.parse().ok()?;
+        *key = raw.to_owned();
+        Some(revision)
+    } else {
+        None
+    };
+    let slip = match told {
         ToastTold::Pressed { id, .. } if id == MORE => Some(Slip::More),
         ToastTold::Pressed { id, action } => unpacked(&id).map(|(plugin, id)| Slip::Pressed { plugin, id, action }),
         ToastTold::Shown { id } => unpacked(&id).map(|(plugin, id)| Slip::Shown { plugin, id }),
         ToastTold::Refused { id } if id == MORE => Some(Slip::MoreRefused),
         ToastTold::Refused { id } => unpacked(&id).map(|(plugin, id)| Slip::Refused { plugin, id }),
         ToastTold::NeverShown { id } => unpacked(&id).map(|(plugin, id)| Slip::NeverShown { plugin, id }),
-    }
+    }?;
+    Some(match revision {
+        Some(revision) => Slip::Stamped { revision, slip: Box::new(slip) },
+        None => slip,
+    })
 }
 
 pub fn owner(plugin: &str, id: &str) -> Option<String> {
@@ -128,18 +148,28 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Slips {
     pub fn open(engine: Running, lang: Lang, picture: PathBuf, events: UnboundedSender<Event>) -> Self {
         let identity = ToastIdentity { id: places::NAME.to_owned(), name: shown_name(places::NAME, lang), icon: Some(picture.clone()) };
+        let direct = Arc::new(OnceLock::<direct::Mailbox>::new());
+        let mailbox = Arc::clone(&direct);
         let told = move |told| {
+            if let Some(desk) = mailbox.get()
+                && desk.heard(&told)
+            {
+                return;
+            }
             if let Some(slip) = heard(told) {
                 drop(events.unbounded_send(Event::Slip(slip)));
             }
         };
         let post = Toasts::open(identity, Arc::new(told));
-        let titles = move |plugin: &str, lang| engine.get()?.title_of(plugin, lang);
-        Self::with(Box::new(post), Box::new(titles), Box::new(Cover::now), lang, picture)
+        let engine = Arc::downgrade(&engine);
+        let titles = move |plugin: &str, lang| engine.upgrade()?.get()?.title_of(plugin, lang);
+        let mut slips = Self::with(Box::new(post), Box::new(titles), Box::new(Cover::now), lang, picture);
+        slips.direct = direct;
+        slips
     }
 
     pub fn with(post: Box<dyn Post>, titles: Titles, covered: Covered, lang: Lang, picture: PathBuf) -> Self {
-        Self { post, titles, covered, lang: Mutex::new(lang), picture, drawn: Once::new(), swept: Once::new(), sounding: Mutex::default(), unnoticed: Mutex::default(), under_cover: Mutex::default(), lifted: Mutex::default(), refused: AtomicBool::new(false), over: AtomicBool::new(false) }
+        Self { direct: Arc::default(), post, titles, covered, lang: Mutex::new(lang), picture, drawn: Once::new(), swept: Once::new(), revisions: Mutex::default(), sounding: Mutex::default(), unnoticed: Mutex::default(), under_cover: Mutex::default(), lifted: Mutex::default(), refused: AtomicBool::new(false), over: AtomicBool::new(false) }
     }
 
     pub fn speak(&self, lang: Lang) {
@@ -228,6 +258,13 @@ impl Slips {
                 self.draw();
                 let cover = (self.covered)().unwrap_or_default();
                 let Some(toast) = self.written(&errand, cover) else { return };
+                if let Errand::Show(banner) | Errand::PutBack(banner) = &errand
+                    && banner.revision != 0
+                    && let Some(old) = lock(&self.revisions).insert(toast.id.clone(), banner.revision)
+                    && old != banner.revision
+                {
+                    self.post.close(&format!("banner {old} {}", toast.id));
+                }
                 self.uncover(&toast.id);
                 if self.written(&errand, Cover::default()).as_ref() != Some(&toast) {
                     lock(&self.under_cover).push((toast.id.clone(), errand));
@@ -242,14 +279,20 @@ impl Slips {
     fn close(&self, id: &str) {
         self.uncover(id);
         lock(&self.unnoticed).remove(id);
-        self.post.close(id);
+        match lock(&self.revisions).remove(id) {
+            Some(seq) => self.post.close(&format!("banner {seq} {id}")),
+            None => self.post.close(id),
+        }
     }
 
-    fn hand_over(&self, toast: Toast) {
+    fn hand_over(&self, mut toast: Toast) {
         if toast.passive {
             lock(&self.unnoticed).insert(toast.id.clone());
         } else {
             lock(&self.unnoticed).remove(&toast.id);
+        }
+        if let Some(seq) = lock(&self.revisions).get(&toast.id) {
+            toast.id = format!("banner {seq} {}", toast.id);
         }
         self.post.show(toast);
     }
@@ -326,6 +369,9 @@ impl Slips {
 
     pub fn finish(&self) {
         self.stop();
+        if let Some(desk) = self.direct.get() {
+            desk.finish();
+        }
         self.post.finish(PATIENCE);
     }
 }

@@ -24,6 +24,7 @@ type Source = Arc<
         + Send
         + Sync,
 >;
+type ServicesChanged = Arc<dyn Fn(&[String]) + Send + Sync>;
 type Heard = Arc<dyn Fn() + Send + Sync>;
 type PerPlugin = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
 pub(crate) type Steps = Vec<(String, PerPlugin)>;
@@ -46,6 +47,7 @@ struct Module {
     forget: Vec<PerPlugin>,
     undoes: Option<Undoes>,
     holders_changed: Vec<Heard>,
+    services_changed: Vec<ServicesChanged>,
 }
 
 #[derive(Default)]
@@ -74,6 +76,7 @@ impl Systems {
             forget: ctx.forget,
             undoes: ctx.undoes,
             holders_changed: ctx.holders_changed,
+            services_changed: ctx.services_changed,
         };
         Ok(Self {
             wires: ctx.wires,
@@ -144,11 +147,25 @@ impl Kernel {
         start: impl FnOnce(&mut Ctx) -> Result<(), String>,
     ) -> Result<(), String> {
         let module = Systems::of(name, Arc::new(release), start)?;
-        lock(&self.0.systems).join(module)
+        let names: Vec<_> = module.wires.keys().map(|key| (*key).to_owned()).collect();
+        lock(&self.0.systems).join(module)?;
+        self.0.services_changed(&names);
+        Ok(())
     }
 }
 
 impl Shared {
+    pub(crate) fn services_changed(&self, names: &[String]) {
+        if names.is_empty() {
+            return;
+        }
+        let listeners: Vec<_> = lock(&self.systems).modules.iter()
+            .flat_map(|module| module.services_changed.iter().cloned()).collect();
+        for listener in listeners {
+            listener(names);
+        }
+    }
+
     pub async fn clean(&self, id: &Arc<str>, steps: &mut Steps) -> Result<(), String> {
         let mut errors = Vec::new();
         for (name, step) in std::mem::take(steps) {
@@ -190,6 +207,7 @@ pub struct Ctx {
     forget: Vec<PerPlugin>,
     undoes: Option<Undoes>,
     holders_changed: Vec<Heard>,
+    services_changed: Vec<ServicesChanged>,
 }
 
 impl Ctx {
@@ -227,6 +245,10 @@ impl Ctx {
 
     pub fn forget(&mut self, forget: impl Fn(&str) -> Result<(), String> + Send + Sync + 'static) {
         self.forget.push(Arc::new(forget));
+    }
+
+    pub fn services_changed(&mut self, hear: impl Fn(&[String]) + Send + Sync + 'static) {
+        self.services_changed.push(Arc::new(hear));
     }
 
     pub fn holders_changed(&mut self, hear: impl Fn() + Send + Sync + 'static) {

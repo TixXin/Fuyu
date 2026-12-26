@@ -21,7 +21,7 @@ pub use contract::{
 };
 pub use manifest::{Command, Manifest, PluginRuntime, PointEntry, Setting, SettingKind, Words};
 pub use message::{
-    Closed, Edit, Inbound, Outbound, PROTOCOL, LiveValue, Ready, Start, Unknown, UserAct, raw, read_batch,
+    Closed, DeliveryState, Edit, Inbound, Outbound, PROTOCOL, LiveValue, Ready, Start, Unknown, UserAct, raw, read_batch,
 };
 pub use settings_blocks::{
     BlockKind, SettingDetails, SettingsBlock, SettingsGroup, SettingsOptions, SettingsQuery,

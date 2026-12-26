@@ -41,9 +41,10 @@ impl Unit {
         self.failed_launches = 0;
         self.phase = Phase::Idle;
         self.unopened = true;
-        self.show(Status::Idle);
-        if start {
+        if start && self.package.as_ref().is_some_and(|p| p.code.is_some()) {
             self.launch();
+        } else {
+            self.show(Status::Idle);
         }
     }
 

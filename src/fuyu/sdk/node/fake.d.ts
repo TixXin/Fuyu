@@ -1,5 +1,5 @@
 import type {
-  Answer, Banner, Closed, Failure, Frame, Hover, Inbound, Json, Line, Method, Node, Outbound,
+  Answer, Banner, Closed, DeliveryState, Failure, Frame, Hover, Inbound, Json, Line, Method, Node, Outbound,
   Plugin, Request, Row, RuntimeOptions, Service, Signal, SignalValue, Stored, Surface, Trail, UserAct, WatchParam
 } from './index.js'
 
@@ -54,6 +54,7 @@ export declare class Fake<S, A> {
   act(surface: Surface, act: UserAct): void
   command(command: string, input?: Json): void
   changeSettings(values: Record<string, Json>): void
+  deliverBanner(id: string, revision: bigint, state: DeliveryState): void
   closeBanner(id: string, why: Closed): void
   click(surface: Surface, label: string): void
   tap(surface: Surface, id: string): void
@@ -66,3 +67,14 @@ export declare class Fake<S, A> {
   stop(): S
 }
 export declare function fake<S, A>(plugin: Plugin<S, A>, options?: Options): Fake<S, A>
+
+type Contracts = typeof import('./generated/services.js')
+type Target = import('./generated/contracts.js').PluginsIntentsTarget
+export declare class FakeBus<S, A> {
+  constructor(host: Fake<S, A>)
+  targets: Array<Omit<Target, 'ticket'> & { kind: import('./generated/contracts.js').PluginsIntentsKind }>
+  sent: Array<Request<Contracts['IntentsV1']['methods']['dispatch']>>
+  delivery: DeliveryState
+  setService(name: string, provider: string | null, phase: import('./generated/contracts.js').PluginsServicesPhase): void
+  press(id: string, seq: bigint, action?: string | null): boolean
+}

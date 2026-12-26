@@ -11,7 +11,7 @@ use std::{
 };
 
 use app_kernel::Kernel;
-use app_shell_core::arbiter::{attention::Cause, banner::Banner};
+use app_shell_core::arbiter::{attention::Cause, banner::{Banner, Button}, lane::Lane};
 use app_shell_ui::Notice;
 use futures::channel::mpsc::UnboundedSender;
 use fuyu_contracts_island::Handed;
@@ -23,6 +23,8 @@ use crate::{
 };
 
 const MAX_FILE_BYTES: usize = 64 * 1024;
+pub const CHOOSE: &str = "file-choice ";
+const MAX_CHOICES: usize = 6;
 const MAX_PENDING: usize = 8;
 const WAIT_PLUGINS: Duration = Duration::from_secs(10);
 const MAX_LINKS_PER_SECOND: usize = 5;
@@ -120,6 +122,7 @@ pub struct Ready {
     pub plugin: Arc<str>,
     pub command: String,
     pub item: Item,
+    choices: Vec<(Arc<str>, String)>,
 }
 
 #[derive(Default, Debug)]
@@ -131,7 +134,7 @@ pub struct Outcome {
 
 pub trait Lookup {
     fn link(&self, link: &str) -> Option<(Arc<str>, String)>;
-    fn file(&self, name: &str) -> Option<(Arc<str>, String)>;
+    fn files(&self, name: &str) -> Vec<(Arc<str>, String)>;
 }
 
 impl Lookup for Kernel {
@@ -139,8 +142,8 @@ impl Lookup for Kernel {
         self.command_for_link(link)
     }
 
-    fn file(&self, name: &str) -> Option<(Arc<str>, String)> {
-        self.command_for_file(name)
+    fn files(&self, name: &str) -> Vec<(Arc<str>, String)> {
+        self.commands_for_file(name)
     }
 }
 
@@ -277,11 +280,14 @@ impl Router {
         self.next_index
     }
 
-    fn lookup(item: &Item, lookup: &dyn Lookup) -> Option<(Arc<str>, String)> {
-        match item {
-            Item::Link(link) => lookup.link(link),
-            Item::File(path) => lookup.file(&file_name(path)),
-        }
+    fn lookup(index: u64, item: &Item, lookup: &dyn Lookup) -> Option<Ready> {
+        let mut choices = match item {
+            Item::Link(link) => vec![lookup.link(link)?],
+            Item::File(path) => lookup.files(&file_name(path)),
+        };
+        choices.truncate(MAX_CHOICES);
+        let (plugin, command) = choices.first()?.clone();
+        Some(Ready { index, plugin, command, item: item.clone(), choices })
     }
 
     fn queue(&mut self, index: u64, item: Item, now: Instant, out: &mut Outcome) {
@@ -318,8 +324,8 @@ impl Router {
 
     fn route(&mut self, index: u64, item: Item, lookup: Option<&dyn Lookup>, now: Instant, out: &mut Outcome) {
         if let Some(lookup) = lookup {
-            if let Some((plugin, command)) = Self::lookup(&item, lookup) {
-                out.ready.push(Ready { index, plugin, command, item });
+            if let Some(ready) = Self::lookup(index, &item, lookup) {
+                out.ready.push(ready);
                 return;
             }
             if now < self.settled_at {
@@ -345,8 +351,8 @@ impl Router {
         let mut out = Outcome::default();
         let queued = std::mem::take(&mut self.pending);
         for pending in queued {
-            if let Some((plugin, command)) = lookup.and_then(|lookup| Self::lookup(&pending.item, lookup)) {
-                out.ready.push(Ready { index: pending.index, plugin, command, item: pending.item });
+            if let Some(ready) = lookup.and_then(|lookup| Self::lookup(pending.index, &pending.item, lookup)) {
+                out.ready.push(ready);
             } else if now >= pending.deadline {
                 out.logs.push(log_line(pending.index, pending.item.kind(), Reason::TimedOut));
                 out.failed.push(pending.item.failed(pending.index, Reason::NoHandler));
@@ -369,33 +375,36 @@ struct Job {
 
 fn deliver_one(kernel: &Kernel, ready: Ready) -> Result<(), (Failed, String)> {
     let kind = ready.item.kind();
-    let payload = match ready.item {
-        Item::Link(link) => Handed::link(link),
-        Item::File(path) => match read_file(&path) {
+    let matches = match &ready.item {
+        Item::File(path) => kernel.commands_for_file(&file_name(path)).contains(&(ready.plugin.clone(), ready.command.clone())),
+        Item::Link(link) => kernel.command_for_link(link).is_some_and(|(id, cmd)| id == ready.plugin && cmd == ready.command),
+    };
+    let failed = || (ready.item.failed(ready.index, Reason::CommandFailed), log_line(ready.index, kind, Reason::CommandFailed));
+    if !matches {
+        return Err(failed());
+    }
+    let payload = match &ready.item {
+        Item::Link(link) => Handed::link(link.clone()),
+        Item::File(path) => match read_file(path) {
             Ok(handed) => handed,
             Err(why) => {
                 let log = log_line(ready.index, Kind::File, why);
-                let failed = Failed::File { index: ready.index, name: file_name(&path), why };
+                let failed = Failed::File { index: ready.index, name: file_name(path), why };
                 return Err((failed, log));
             }
         },
     };
-    let value = match serde_json::to_value(payload) {
-        Ok(value) => value,
-        Err(_) => {
-            let log = log_line(ready.index, kind, Reason::CommandFailed);
-            let failed = Failed::Link { index: ready.index, why: Reason::CommandFailed };
-            return Err((failed, log));
-        }
-    };
+    let value = serde_json::to_value(payload).map_err(|_| failed())?;
     if futures::executor::block_on(kernel.command(&ready.plugin, &ready.command, Some(value))).is_err() {
-        log::warn!("{}", log_line(ready.index, kind, Reason::CommandFailed));
+        return Err(failed());
     }
     Ok(())
 }
 
 pub struct Hander {
     router: Router,
+    waiting: VecDeque<Job>,
+    asking: Option<u64>,
     queue: Option<Sender<Job>>,
 }
 
@@ -423,19 +432,91 @@ impl Hander {
                 None
             }
         };
-        Self { router: Router::new(begun), queue }
+        Self { router: Router::new(begun), queue, waiting: VecDeque::new(), asking: None }
     }
 
-    fn finish(&self, kernel: Option<&Arc<Kernel>>, out: Outcome) -> Vec<Failed> {
+    fn flush(&mut self) {
+        while self.waiting.front().is_some_and(|job| job.ready.choices.len() == 1) {
+            if let Some(job) = self.waiting.pop_front()
+                && let Some(queue) = &self.queue
+            {
+                drop(queue.send(job));
+            }
+        }
+    }
+
+    pub fn choice(&mut self, lang: Lang) -> Option<Notice> {
+        if self.asking.is_some() {
+            return None;
+        }
+        let job = self.waiting.front()?;
+        let ready = &job.ready;
+        let Item::File(path) = &ready.item else { return None };
+        self.asking = Some(ready.index);
+        let plugins = job.kernel.plugins();
+        let buttons = ready.choices.iter().enumerate().map(|(at, (plugin, command))| {
+            let manifest = plugins.iter().find(|one| one.id == *plugin).and_then(|p| p.manifest.as_ref());
+            let name = manifest.map_or(&**plugin, |m| m.title.get(lang.locale()));
+            let title = manifest.and_then(|m| m.commands.iter().find(|c| c.id == *command))
+                .map_or(command.as_str(), |c| c.title.get(lang.locale()));
+            Button {
+                action: at.to_string(),
+                label: format!("{}. {name} · {title} · {plugin}", at + 1),
+                ..Button::default()
+            }
+        }).collect();
+        let banner = Banner {
+            plugin: FUYU.to_owned(),
+            id: format!("{CHOOSE}{}", ready.index),
+            lane: Lane::NeedsYou,
+            cause: Cause::NeedsAnswer,
+            sealed: true,
+            title: Word::ChooseHandler.text(lang).to_owned(),
+            body: file_name(path),
+            buttons,
+            ..Banner::default()
+        };
+        Some(Notice { banner, ..Notice::default() })
+    }
+
+    pub fn cancel_choice(&mut self) {
+        if let Some(index) = self.asking {
+            self.choose(index, None);
+        }
+    }
+
+    pub fn choose(&mut self, index: u64, at: Option<usize>) {
+        if self.asking != Some(index) {
+            return;
+        }
+        self.asking = None;
+        if let Some(mut job) = self.waiting.pop_front()
+            && let Some((plugin, command)) = at.and_then(|at| job.ready.choices.get(at)).cloned()
+        {
+            job.ready.plugin = plugin;
+            job.ready.command = command;
+            job.ready.choices.truncate(1);
+            self.waiting.push_front(job);
+        }
+        self.flush();
+    }
+
+    fn finish(&mut self, kernel: Option<&Arc<Kernel>>, out: Outcome) -> Vec<Failed> {
         for line in out.logs {
             log::warn!("{line}");
         }
-        if let (Some(kernel), Some(queue)) = (kernel, &self.queue) {
+        let mut failed = out.failed;
+        if let Some(kernel) = kernel {
             for ready in out.ready {
-                drop(queue.send(Job { kernel: Arc::clone(kernel), ready }));
+                if self.waiting.len() >= MAX_PENDING || self.queue.is_none() {
+                    failed.push(ready.item.failed(ready.index, Reason::QueueFull));
+                    continue;
+                }
+                self.waiting.push_back(Job { kernel: Arc::clone(kernel), ready });
+                self.flush();
             }
         }
-        out.failed
+        failed
     }
 
     pub fn take(&mut self, links: Vec<String>, files: Vec<String>, kernel: Option<Arc<Kernel>>) -> Vec<Failed> {

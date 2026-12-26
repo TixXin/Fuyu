@@ -99,6 +99,7 @@ pub fn problems(manifest: &Manifest, dir: &Path) -> Vec<String> {
         }
         format!("Cargo.toml [package.metadata.fuyu].{why}")
     }));
+    found.extend(manifest.delivery_problems());
     for command in &manifest.commands {
         for link in &command.opens_links {
             if !valid_link(link) {

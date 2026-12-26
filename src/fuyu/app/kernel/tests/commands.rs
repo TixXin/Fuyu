@@ -160,7 +160,10 @@ opens_files = [".fuyuaction", ".note"]
     assert_eq!(world.kernel.command_for_link("https://action/import?d=abc"), None);
     assert_eq!(world.kernel.command_for_link("fuyu://"), None);
 
-    assert_eq!(world.kernel.command_for_file("demo.fuyuaction"), hit("@b/first", "import"));
+    assert_eq!(world.kernel.commands_for_file("demo.fuyuaction"), [
+        (std::sync::Arc::from("@b/first"), "import".to_owned()),
+        (std::sync::Arc::from("@a/second"), "also".to_owned()),
+    ]);
     assert_eq!(world.kernel.command_for_file("C:/dir/DEMO.FUYU-ACTION.JSON"), hit("@b/first", "import"));
     assert_eq!(world.kernel.command_for_file("memo.NOTE"), hit("@a/second", "also"));
     assert_eq!(world.kernel.command_for_file("plugin.fuyu"), None);

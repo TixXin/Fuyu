@@ -54,6 +54,7 @@ fn card(plugin: &str, title: Words, summary: Words, status: Status) -> Card {
         settings: true,
         status,
         slowed: false,
+        services: Vec::new(),
         traces: Vec::new(),
     }
 }

@@ -20,11 +20,12 @@ pub struct Runtime<P: Plugin> {
     kept: Vec<u8>,
     dirty: bool,
     stopping: Option<u64>,
+    images: Vec<u64>,
 }
 
 impl<P: Plugin> Default for Runtime<P> {
     fn default() -> Self {
-        Self { plugin: P::default(), core: Core::default(), saved: None, kept: Vec::new(), dirty: false, stopping: None }
+        Self { plugin: P::default(), core: Core::default(), saved: None, kept: Vec::new(), dirty: false, stopping: None, images: Vec::new() }
     }
 }
 
@@ -48,6 +49,13 @@ impl<P: Plugin> Runtime<P> {
             }
         }
         self.settle();
+        for id in std::mem::take(&mut self.images) {
+            if self.core.tasks.iter().any(|task| task.during == Some(id)) {
+                self.images.push(id);
+            } else {
+                self.done(id, &());
+            }
+        }
         if let Some(id) = self.stopping
             && !self.core.tasks.iter().any(|task| task.during == Some(id))
         {
@@ -129,6 +137,10 @@ impl<P: Plugin> Runtime<P> {
                 }
             }
             Inbound::Cancel { id } => {
+                if self.images.contains(&id) {
+                    self.images.retain(|pending| *pending != id);
+                    self.core.tasks.retain(|task| task.during != Some(id));
+                }
                 if let Some(at) = self.core.tasks.iter().position(|task| task.serves == Some(id)) {
                     drop(self.core.tasks.swap_remove(at));
                 }
@@ -170,6 +182,17 @@ impl<P: Plugin> Runtime<P> {
                 plugin.visible(&surface, visible, &mut cx);
                 self.dirty = true;
             }
+            Inbound::Delivery { surface, revision, state } => {
+                if surface.point != Point::Banner {
+                    return;
+                }
+                self.core.delivery_revision = Some(revision);
+                let (plugin, mut cx) = self.cx();
+                plugin.banner_delivery(&surface.id, state, &mut cx);
+                self.core.delivery_revision = None;
+                self.changed();
+                self.dirty = true;
+            }
             Inbound::Closed { surface, why } => {
                 let (plugin, mut cx) = self.cx();
                 plugin.banner_closed(&surface.id, why, &mut cx);
@@ -190,6 +213,8 @@ impl<P: Plugin> Runtime<P> {
                 self.dirty = true;
             }
             Inbound::Command { id, command, input } => {
+                let image = input.as_ref().and_then(|v| v.as_object())
+                    .is_some_and(|fields| fields.len() == 1 && fields.get("image").is_some_and(|id| id.is_u64()));
                 let act = UserAct::default().with_value(input);
                 self.core.user = Some((None, act));
                 let (plugin, mut cx) = self.cx();
@@ -197,7 +222,11 @@ impl<P: Plugin> Runtime<P> {
                 self.core.user = None;
                 self.changed();
                 self.dirty = true;
-                self.done(id, &());
+                if image {
+                    self.images.push(id);
+                } else {
+                    self.done(id, &());
+                }
             }
             Inbound::Stop { id } => {
                 let (plugin, mut cx) = self.cx();

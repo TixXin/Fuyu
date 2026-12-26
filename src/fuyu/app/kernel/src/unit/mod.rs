@@ -77,6 +77,8 @@ pub(crate) enum Question {
     Command {
         command: String,
         input: Option<Value>,
+        cause: Cause,
+        accepts: Option<String>,
     },
 }
 
@@ -103,6 +105,11 @@ pub(crate) enum Msg {
     Visible {
         surface: Surface,
         visible: bool,
+    },
+    Delivery {
+        surface: Surface,
+        revision: u64,
+        state: fuyu_api::DeliveryState,
     },
     Closed {
         surface: Surface,
@@ -441,6 +448,9 @@ impl Unit {
             changed
         };
         if changed {
+            if let Some(package) = &self.package {
+                self.shared.services_changed(&package.manifest.provides);
+            }
             self.shared.tell(News::Status {
                 plugin: Arc::clone(&self.id),
                 status,
@@ -465,7 +475,7 @@ impl Unit {
             Msg::Call(incoming) => self.called(incoming),
             Msg::CancelCall(ticket) => self.call_cancelled(ticket),
             Msg::Ask(ask) => {
-                if matches!(ask.question, Question::Command { .. }) {
+                if matches!(&ask.question, Question::Command { cause, .. } if cause.is_by_user()) {
                     self.user_at = Some(Instant::now());
                     self.unopened = false;
                 }
@@ -480,6 +490,14 @@ impl Unit {
                 self.user_at = Some(Instant::now());
                 self.unopened = false;
                 self.user(surface, act, seal);
+            }
+            Msg::Delivery { surface, revision, state } => {
+                if !matches!(self.phase, Phase::Off) {
+                    self.say(&fuyu_api::Inbound::Delivery { surface, revision, state });
+                    if matches!(self.phase, Phase::Idle) {
+                        self.launch();
+                    }
+                }
             }
             Msg::Closed { surface, why } => {
                 let message = fuyu_api::Inbound::Closed { surface, why };

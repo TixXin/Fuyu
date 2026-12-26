@@ -1,4 +1,4 @@
-use fuyu_api::Inbound;
+use fuyu_api::{Closed, Inbound, Point, Surface};
 use serde_json::Value;
 
 use super::Fake;
@@ -20,6 +20,32 @@ impl<P: Plugin> Fake<P> {
     /// 插件现在交给主程序拿着的、只留内存的那一份。
     pub fn in_memory(&self) -> Option<&Value> {
         self.memory.as_ref()
+    }
+
+    pub(super) fn run_command(&mut self, command: &str, input: Option<Value>) {
+        let command = command.to_owned();
+        if input.as_ref().and_then(|v| v.get("image")).is_some_and(Value::is_u64) {
+            let id = self.id();
+            self.send(Inbound::Command { id, command, input });
+            if let Some(answer) = self.answers.remove(&id) {
+                answer.expect("插件回了失败");
+            }
+        } else {
+            self.ask::<()>(|id| Inbound::Command { id, command, input });
+        }
+    }
+
+    /// 让一条横幅没了：用户点叉（`Closed::Dismissed`）、到时间等。
+    pub fn close_banner(&mut self, id: &str, why: Closed) {
+        let surface = Surface::new(Point::Banner, id);
+        assert!(self.placed.remove(&surface).is_some(), "没有叫 {id} 的横幅");
+        self.send(Inbound::Closed { surface, why });
+    }
+
+    /// 交回一次横幅的去向。排队后显示用同一个修订号。
+    pub fn deliver_banner(&mut self, id: &str, revision: u64, state: fuyu_api::DeliveryState) {
+        let surface = Surface::new(Point::Banner, id);
+        self.send(Inbound::Delivery { surface, revision, state });
     }
 
     /// 告诉插件状态没存进磁盘（假），或者又存进去了（真）。
