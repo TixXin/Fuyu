@@ -126,7 +126,7 @@ impl Plugin for Counter {
 | `visible(&mut self, surface, visible, cx)` | 某一页开始显示、不再显示 |
 | `settings_changed(&mut self, cx)` | 用户改了设置 |
 | `command(&mut self, id, cx)` | 用户按了清单里的命令 |
-| `rows(&self, surface, list, from, to, env)` | 长列表要行 |
+| `fn rows(&self, request: RowsRequest<'_>) -> Vec<Row>` | 长列表要行。`request` 带 `surface`、`list`、`from`、`to` 和 `env`，见[自画设置块](#自画设置块) |
 | `stop(&mut self, cx)` | 要停了 |
 | `banner_delivery(&mut self, id, state, cx)` | 横幅显示了、还在排队，或无处显示 |
 | `banner_closed(&mut self, id, why, cx)` | 一条横幅没了 |
@@ -771,7 +771,7 @@ points = [
 ]
 ```
 
-先看四种常用接入点。悬停卡、岛下浮条、托盘卡和侧边翼见本节后面，插件窗口见第 6 节。
+先看四种常用接入点。悬停卡、岛下浮条、托盘卡和侧边翼见本节后面，插件窗口见第 6 节。`settings.page/v2` 见[自画设置块](#自画设置块)。
 
 | 接入点 | 怎么放 | 每个插件最多 |
 |---|---|---|
@@ -1301,6 +1301,95 @@ settings = [
 ```
 
 `key` 是同一个插件里的另一项。`is` 可以是数组，对上一个就算；那一项是 `multi`、`list`、`weekday` 时，值里有一个对上就算；不写 `is` 等于 `is = true`。几个条件要同时成立就写成数组 `show_if = [{ … }, { … }]`。那一项自己没显示，这一项也不显示。藏起来的项值还在，插件照样读得到。写错了打包时会报，已经装上的则照样显示。
+
+### 自画设置块
+
+只要保存文字、开关等选项，用上面的 `settings` 就够了。要让用户边改文字边试颜色，可以在同一组加一块插件画的内容。在旧设置窗打开「插件」，选「标签预览」。运行 `fuyu plugin docs settings.page/v2` 或 `fuyu plugin docs settings.page` 可查两种插件的完整例子。
+
+#### 在同一组放文字和预览
+
+把下面的项合进 `Cargo.toml` 已有的 `[package.metadata.fuyu]`，保留其他接入点。对照[完整清单](examples/settings-view/rust/Cargo.toml)、[入口](examples/settings-view/rust/src/lib.rs)和 [Node 写法](node/GUIDE.md#自画设置块)。
+
+```toml
+[package.metadata.fuyu]
+runtime = "rust"
+points = [
+  { kind = "settings.page/v2", id = "sample", title = { zh = "预览", en = "Preview" } },
+]
+settings_groups = [{ id = "labels", title = { zh = "标签", en = "Label" } }]
+settings = [
+  { key = "caption", kind = "text", section = "labels", title = { zh = "文字", en = "Text" }, default = "Fuyu", max_length = 32 },
+]
+settings_blocks = [
+  { id = "swatch", kind = "preview", section = "labels", order = 1, view_id = "sample", watch = ["caption"], height = 144, fallback = { zh = "预览暂时不可用，上面仍能改文字。", en = "Preview unavailable. You can still edit the text above." } },
+]
+```
+
+- **只画一块**时，上例只留 `points` 就能声明入口。旧窗自动补一个 `kind = "view"` 的块，`id` 和 `view_id` 都是 `sample`。插件仍要实现 `view`。旧清单没写 `runtime` 也按 Rust 插件读。
+- **指定位置**时，保留分组，把上例的 `settings_blocks` 换成 `settings_blocks = [{ id = "swatch", kind = "view", view_id = "sample", section = "labels", order = 1 }]`。`section` 指向组 id。组内普通项和块按 `order` 从小到大排，默认 0。`height` 是 80 到 360 之间的整数逻辑像素，默认 160。`fallback` 可省，写时中英文都要有字。
+- **要看普通表单的草稿**时，按上例用 `preview`。`watch` 默认空，填本插件已有的非密码设置键。`view` 也可以用 `watch` 跟踪变化，但没有下面的文字替换。
+
+普通表单负责校验和保存 `caption`。插件从 `env` 读到已生效的值，收到设置变更时走 `settings_changed`。**草稿不会传给插件**。自画块没有写回普通设置或丢弃表单草稿的接口。
+
+旧窗拿到插件返回的树后，只在本地把 `watch` 中当前可编辑、校验通过的字符串填入同名 `Field` 的 `Control::Status` 文字。比如 `caption` 能替换，颜色仍由插件定。普通 `text` 节点和输入框不变。密码、文件、文件夹、隐藏或禁用的项不参与，数字、布尔值和数组也不会转成文字。
+
+#### 画面、输入和离页
+
+下面的三个方法放进示例的 `impl Plugin for Label`。`Label` 的 `accent: bool` 标 `#[serde(skip)]`，动作是 `Act::Toggle`。`sample(s)` 检查 `s.point == Point::Settings && s.id == "sample" && s.instance.is_none()`。中英文键见 [zh.toml](examples/settings-view/rust/text/zh.toml) 和 [en.toml](examples/settings-view/rust/text/en.toml)。
+
+```rust
+fn view(&self, _: &Surface, env: &Env) -> Node {
+    let caption = env.try_setting::<String>("caption").ok().flatten().unwrap_or_default();
+    let tone = if self.accent { Tone::Accent } else { Tone::Plain };
+    if !["stack", "form", "button"].into_iter().all(|kind| env.supports_node(kind)) {
+        return text(caption).tone(tone).into();
+    }
+    let field = Field::new("caption", env.t("label"), Control::status(caption, tone));
+    let title = env.t(if self.accent { "restore" } else { "highlight" });
+    column([
+        Node::from(form([Section::new(vec![field])])),
+        button(title).on(Act::Toggle).into(),
+    ]).into()
+}
+
+fn act(&mut self, Act::Toggle: Act, cx: &mut Cx<Act>) {
+    let Some(surface) = cx.surface().filter(|s| sample(s) && cx.is_visible(s)).cloned() else { return };
+    self.accent = !self.accent;
+    cx.redraw(&surface);
+}
+
+fn visible(&mut self, surface: &Surface, visible: bool, _: &mut Cx<Act>) {
+    if sample(surface) && !visible { self.accent = false; }
+}
+```
+
+示例只有一个入口。有多页时，在 `view` 里也按 `sample(surface)` 分流。用 `env.frame()` 的 `width`、`height` 和 `dark` 适配当前区域。缺控件时上例退回纯文字，只显示插件读到的值。读设置失败时可单独处理 `Err`，提示用户检查类型。
+
+按钮通过 `.on(Act::Toggle)` 送动作。另做临时筛选时可用 `fuyu_plugin::view::input("filter", env.t("filter")).on(Act::Filter)`，补齐文案和枚举分支，改用 `match` 分派动作。通过同样的来源和可见性检查后，用 `cx.value::<String>()` 取输入，缺值或类型不对就忽略。给每个输入框独立的键。旧窗会关掉输入框的自动聚焦。
+
+开始显示时 `visible` 收到 `true`。离页或关窗收到 `false` 时清掉试色和筛选，用 `cx.unwatch(watch)` 撤掉该页的订阅。异步任务要记下原 `Surface`，结果回来再查可见性，丢掉上次打开时的过期结果。重画用动作所属的 `sample`，即使块显示在其他插件页也一样。重新打开时，保存过的文字还在，试色已经清掉。
+
+#### 在块里分页取行
+
+例如 `self.log` 是 `Vec<(String, String)>`，每项放稳定的行 id 和标题。引入 `fuyu_plugin::{Row, RowsRequest}` 和 `fuyu_plugin::view::{list, row_item}`。在 `view` 里用 `list("log", self.log.len() as u32)` 报总数，在同一个 `impl` 里加下面的方法。
+
+```rust
+fn rows(&self, request: RowsRequest<'_>) -> Vec<Row> {
+    if !sample(request.surface) || request.list != "log" { return Vec::new(); }
+    request.range().take(60)
+        .filter_map(|i| self.log.get(i as usize))
+        .map(|(id, title)| row_item(id.as_str(), title.as_str()))
+        .collect()
+}
+```
+
+从 `from` 开始，不含 `to`，一次最多 60 行。按请求顺序返回，别用页内下标当行 id。只改行内容时用 `cx.only_rows_changed(&surface, "log")`。总数或页头变了就用 `cx.redraw(&surface)`。旧的 `cx.rows_changed` 仍允许其他可见页自动重画。
+
+#### 找不到块或加载失败
+
+1. 运行 `fuyu plugin check <dir>`，按报错下标查 `points` 和 `settings_blocks`。每插件最多 4 个 `settings.page/v2`，接入点 id 各不相同。块的 `view_id` 必须指向本插件的设置接入点，每个点最多配一个块。`swatch` 是块 id，不能与普通设置键、其他块或自动补出的块重名。名字不能为空，也不能带空白或控制字符。
+2. 在旧窗核对插件、分组和显示条件。插件没运行时点「启动并重试」。加载失败时看 `fallback` 并点「重试」。先查返回的树有没有重复的输入键、未知根节点或超限内容。分页出错再核对列表 id、区间和行 id。
+3. Windows 和 macOS 共用这套接口。这里核对的是旧设置窗。新窗、动态选项和热更新后能否原地刷新要分别确认。[离屏示例](examples/settings-view/README.md)画的是 Node 回包，不能证明两端原生窗口的布局、键盘和焦点正常。
 
 ## 8. 时间和定时
 
@@ -2036,7 +2125,7 @@ for locale in LOCALES {
 | `keywords` | 搜索词 |
 | `systems` | 只支持一个系统时写 `["windows"]` 或 `["macos"]` |
 | `memory_mb` | 内存上限，默认 64，最多 512，超了装不上 |
-| `points`、`commands`、`settings`、`settings_groups`、`settings_blocks` | 见第 5 至 7 节。命令里的 `mac_menu_item` 和 `mac_menu_anchor` 见[点 Mac 菜单栏项目打开弹窗](#点-mac-菜单栏项目打开弹窗) |
+| `points`、`commands`、`settings`、`settings_groups`、`settings_blocks` | 见第 5 至 7 节。`settings.page/v2` 的声明和取行见[自画设置块](#自画设置块)。命令里的 `mac_menu_item` 和 `mac_menu_anchor` 见[点 Mac 菜单栏项目打开弹窗](#点-mac-菜单栏项目打开弹窗) |
 | `listens` | 浮屿一启动就要替插件听着的东西，插件没在跑也记得住。现在只有 `["clipboard"]` |
 | `hooks` | 这个插件要接哪几家 AI 的钩子（审批、提问和状态），例如 `["claudeCode"]`，和 `relay/v1` 的 `agent` 写法一样。几个插件都写了同一家，默认给先装的，用户在设置里能换 |
 
@@ -2113,7 +2202,7 @@ cx.run(async move {
 
 ## 16. 现在还没有的
 
-- 设置窗口能读 `settings.page/v2` 和 `settings_blocks`，没查到主程序挂载自绘区、查询动态选项或编辑密码的调用。普通设置用第 7 节的清单。中心图案和引导页也没查到主程序展示入口。
+- 旧设置窗已接入[自画设置块](#自画设置块)。新窗和 `options_from` 动态选项的支持范围还没核定。中心图案和引导页也没查到主程序展示入口。
 - 单行输入框没有日期选择和手动标红。日期可以用表单的 `Date` 或月历。
 - Markdown 不会替插件下载网络图片。单独的 `image` 节点支持符合第 4 节要求的 HTTPS 网址。
 - 插件不能主动开关弹层。提示条跟着页面显示。没查到全岛共用的提示条，也没查到任意块的右键菜单。
