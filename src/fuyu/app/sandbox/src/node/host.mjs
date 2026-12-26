@@ -7,7 +7,7 @@ const READY = 16, PONG = 17, PUSH = 18, STOPPING = 19
 const LIMIT = 4 << 20, ROOM = 8 << 20, COST = 1024, VERSION = 1
 const tokens = /"[^"\\]*(?:\\.[^"\\]*)*"\s*:?|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g
 const known = new Set(["start", "call", "done", "failed", "part", "cancel", "signal",
-  "render", "rows", "act", "command", "visible", "delivery", "closed", "watch-failed", "gap", "settings", "stop", "saved"])
+  "watch-failed", "gap", "render", "rows", "act", "command", "visible", "delivery", "closed", "settings", "stop", "saved"])
 
 function decode(text) {
   const marked = text.replace(tokens, token => {
@@ -53,6 +53,7 @@ async function plugin() {
   delete workerData.port
   delete workerData.credit
   let turn, pending, busy = 0, failed = false
+  let parse = decode, stringify = encode
   function fail(why) {
     if (failed) return
     failed = true
@@ -64,7 +65,7 @@ async function plugin() {
     let part = [], size = 2
     const pieces = []
     for (const message of compact(batch)) {
-      const item = encode(message)
+      const item = stringify(message)
       const bytes = Buffer.byteLength(item)
       if (bytes + 2 > LIMIT) return fail("Oversize")
       if (size + bytes + (part.length ? 1 : 0) > LIMIT) {
@@ -104,7 +105,7 @@ async function plugin() {
   }
   function handle(raw) {
     const bytes = Buffer.from(raw.buffer, raw.byteOffset, raw.length)
-    const input = decode(bytes.toString("utf8", 4))
+    const input = parse(bytes.toString("utf8", 4))
     if (!Array.isArray(input) || input.length !== bytes.readUInt32LE()) return fail("Code")
     const batch = [], replies = []
     for (const message of input) {
@@ -138,8 +139,15 @@ async function plugin() {
     }
   })
   try {
-    const entry = (await import(pathToFileURL(code).href)).default
-    turn = typeof entry === "function" ? entry : entry.turn.bind(entry)
+    const { default: entry, parseWire, stringifyWire } = await import(pathToFileURL(code).href)
+    if (typeof entry?.createRuntime === "function") {
+      parse = parseWire ?? decode
+      stringify = stringifyWire ?? encode
+      const runtime = entry.createRuntime({ push })
+      turn = runtime.turn.bind(runtime)
+    } else {
+      turn = typeof entry === "function" ? entry : entry.turn.bind(entry)
+    }
     port.postMessage({ op: READY })
   } catch {
     return fail("Load")

@@ -79,7 +79,9 @@ for (const root of roots) {
       if (items.has(id)) throw Error('Duplicate Rust type: ' + id)
       const at = m.index + m[0].length
       const body = open === '{' ? block(text, at) : text.slice(at, text.indexOf(')', at))
-      items.set(id, { id, crate, prefix, kind, open, body, attrs: attributes(annotations) })
+      const attrs = attributes(annotations)
+      if (attrs.try_from && !(id === 'api.Edit' && attrs.try_from === 'Value')) throw Error('Custom serde: ' + id)
+      items.set(id, { id, crate, prefix, kind, open, body, attrs })
     }
     if (root === 'system/base' && path === 'compatible.rs') continue
     for (const m of text.matchAll(/\b(compatible_)?service!\s*\{/g)) {
@@ -166,10 +168,10 @@ function describe(id) {
   if (kind === 'struct') return fields(ctx, body, attrs)
   const variants = {}
   for (const v of split(body)) {
-    const [, annotations, name, tail] = v.match(/^((?:#\[[^\]]+\]\s*)*)(\w+)\s*([\s\S]*)$/) ?? []
+    const [, annotations, name, tail] = v.match(/^((?:#\[[^\]]+\]\s*)*)(\w+)\s*(?:=\s*\d+\s*)?([\s\S]*)$/) ?? []
     if (!name || (tail && !/^[({]/.test(tail))) throw Error('Unknown variant: ' + id + ' ' + v)
     const attr = attributes(annotations)
-    if (attr.untagged && name === 'Unknown') continue
+    if (attr.other || (name === 'Unknown' && (attr.untagged || id === 'api.Edit'))) continue
     const label = attr.rename ?? rename(name, attrs.rename_all, true)
     variants[label] = !tail ? null : tail[0] === '{'
       ? fields(ctx, tail.slice(1, -1), attr, label)
@@ -199,7 +201,9 @@ for (const [symbol, ctx] of services) {
     const call = member.match(/^(async|stream) fn (\w+)\((.*)\) -> (.*?)(?:, within ([\d_]+))?(?:, split (\w+))?$/)
     if (call) {
       const [, kind, name, input, output, seconds = '30', codec] = call
-      if (codec && !['pending_parts', 'output_parts'].includes(codec)) throw Error('Unknown split codec: ' + codec)
+      if (codec && (kind !== 'async' || !['output_parts', 'pending_parts'].includes(codec))) {
+        throw Error('Unsupported split answer: ' + symbol + '.' + name + ' ' + codec)
+      }
       contract.methods[name] = {
         input: resolve(ctx, input), output: result(output), stream: kind === 'stream', ...(codec && { split: codec }),
         budget_ms: Math.min(4294967295, Number(seconds.replaceAll('_', '')) * 1000)

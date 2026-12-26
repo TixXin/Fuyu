@@ -1,27 +1,40 @@
 import { decode, encode, error, failure, size } from './codec.mjs'
 import { BlobV1 } from './generated/services.mjs'
 
-function join(job, part) {
-  if (job.spec.split === 'pending_parts') {
-    job.whole ??= []
-    if (job.whole.length + part.length > 64) throw TypeError('Too many pending requests')
-    job.whole.push(...part)
-  } else if (job.spec.split === 'output_parts') {
-    const output = job.whole ??= { stdout: '', stderr: '', truncated: false }
-    for (const key of ['stdout', 'stderr']) {
-      job.bytes[key] += size(part[key])
-      if (job.bytes[key] > 12 << 20) throw TypeError('Too much process output')
-      output[key] += part[key]
-    }
-    output.truncated ||= part.truncated
-    output.code = part.code ?? null
-  } else throw TypeError('Unexpected part')
-  job.count++
-}
-
 const cancelled = () => error('cancelled', 'Cancelled')
 const route = ({ service, signal, kind }) => ({ service, signal, kind })
 const cause = during => during === undefined ? {} : { during }
+const maxOutputBytes = 3 * (4 << 20)
+const maxWaiting = 64
+
+function collect(job, body) {
+  const parts = job.parts ??= { count: 0 }
+  switch (job.spec.split) {
+    case 'output_parts': {
+      const part = decode(job.spec.output, body)
+      const output = parts.value ??= { stdout: '', stderr: '', truncated: false }
+      for (const key of ['stdout', 'stderr']) {
+        const bytes = (parts[key] ?? 0) + size(part[key])
+        if (bytes > maxOutputBytes) throw error('too-large', 'Too much process output')
+        parts[key] = bytes
+        output[key] += part[key]
+      }
+      output.code = part.code ?? null
+      output.truncated ||= part.truncated
+      break
+    }
+    case 'pending_parts': {
+      const waiting = parts.value ??= []
+      if (Array.isArray(body) && waiting.length + body.length > maxWaiting) {
+        throw error('too-large', 'Too many pending requests')
+      }
+      waiting.push(...decode(job.spec.output, body))
+      break
+    }
+    default: throw TypeError('Unexpected part')
+  }
+  parts.count++
+}
 
 export class Services {
   #next = 0n
@@ -112,7 +125,7 @@ export class Services {
         this.#pending.delete(id)
         signal?.removeEventListener('abort', onAbort)
       }
-      this.#pending.set(id, { spec, onPart, finish, resolve, reject, abort, count: 0, bytes: { stdout: 0, stderr: 0 } })
+      this.#pending.set(id, { spec, onPart, finish, resolve, reject, abort })
       signal?.addEventListener('abort', onAbort, { once: true })
       try {
         this.send({ call: { id, service, method, body, budget_ms: spec.budget_ms, ...cause(during) } })
@@ -121,56 +134,66 @@ export class Services {
   }
 
   answer(tag, { id, failure: problem, body }) {
-    const watch = this.#watching.get(id)
-    if (watch && tag === 'failed') {
-      this.#watching.delete(id)
-      this.watchError(watch, problem)
-      return
+    if (tag === 'failed' && this.#watching.has(id)) {
+      return this.watchFailed({ watch: id, failure: problem, retrying: false })
     }
     const job = this.#pending.get(id)
     if (!job) return
     const { spec } = job
     if (tag === 'part') {
       try {
-        const part = decode(spec.output, body)
-        if (spec.stream) job.onPart(part)
-        else join(job, part)
-      } catch (e) { job.abort(error('bad-result', e.message)) }
+        if (spec.stream) job.onPart(decode(spec.output, body))
+        else collect(job, body)
+      } catch (e) {
+        job.abort(spec.split && e?.code === 'too-large' ? e : error('bad-result', e?.message ?? String(e)))
+      }
       return
     }
     job.finish()
     if (tag === 'failed') job.reject(error(problem.code, problem.message, problem.permission))
     else {
       try {
-        if (job.count && body !== job.count) throw TypeError('Incomplete answer')
-        const result = job.count ? job.whole : decode(spec.stream ? '()' : spec.output, body)
+        if (job.parts && body !== job.parts.count) throw TypeError('Incomplete answer')
+        const result = job.parts ? job.parts.value : decode(spec.stream ? '()' : spec.output, body)
         this.clock(spec.output, result)
         job.resolve(result)
       } catch (e) { job.reject(error('bad-result', e.message)) }
     }
   }
 
-  watch(spec, param, then, failed) {
+  watch(spec, param, then, failed, gap) {
     if (this.#closed) throw cancelled()
     const id = ++this.#next
     const body = encode(spec.input, param)
     this.send({ watch: { id, ...route(spec), body } })
-    this.#watching.set(id, { spec, then, failed })
-    return () => {
-      if (this.#watching.delete(id)) this.send({ unwatch: { id } })
-    }
+    this.#watching.set(id, { spec, then, failed, gap })
+    return () => this.unwatch(id)
   }
 
-  watchFailed({ watch: id, failure, retrying }) {
+  unwatch(id) {
+    if (this.#watching.delete(id)) this.send({ unwatch: { id } })
+  }
+
+  watchFailed({ watch: id, failure: problem, retrying }) {
     const watch = this.#watching.get(id)
     if (!watch) return
-    if (!retrying) this.#watching.delete(id)
-    this.watchError(watch, failure)
+    if (!retrying) this.unwatch(id)
+    this.watchError(watch, problem, { watch: id, retrying })
   }
 
-  watchError(watch, problem) {
+  watchError(watch, problem, meta) {
     if (!watch.failed) return this.diagnostic(problem)
-    const act = watch.failed(problem)
+    const act = watch.failed(problem, meta)
+    if (act !== undefined) this.post(act)
+  }
+
+  gap(message) {
+    const watch = this.#watching.get(message.watch)
+    if (!watch) return
+    if (!watch.gap) return this.diagnostic({
+      code: 'gap', message: `Watch ${message.watch} missed events ${message.from}..${message.to}`
+    })
+    const act = watch.gap(message)
     if (act !== undefined) this.post(act)
   }
 
@@ -179,7 +202,7 @@ export class Services {
     if (!watch) return
     let value
     try { value = decode(watch.spec.output, body) }
-    catch (e) { this.watchError(watch, failure(e)); return }
+    catch (e) { this.watchError(watch, failure(e), { watch: id }); return }
     this.clock(watch.spec.output, value)
     const act = watch.then(value, { watch: id, seq })
     if (act !== undefined) this.post(act, seq)

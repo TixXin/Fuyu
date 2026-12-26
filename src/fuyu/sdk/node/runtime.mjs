@@ -223,6 +223,8 @@ export function createRuntime(plugin, options = {}) {
       case 'watch-failed': return services.watchFailed(m)
       case 'gap': return update('eventsMissed', [m.watch, m.from, m.to])
       case 'signal': return services.signal(m)
+      case 'watch-failed': return services.watchFailed(m)
+      case 'gap': return services.gap(m)
       case 'render':
         env.frame = m.frame
         return done(m.id, checkView(synced(plugin.view(state, m.surface, env))))

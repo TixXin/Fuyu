@@ -88,7 +88,7 @@ const contents = [
   'import plugin from ' + JSON.stringify(entry),
   'const definition = Object.assign(plugin, { texts: JSON.parse(' + JSON.stringify(JSON.stringify(texts)) + ') })',
   'export default definition',
-  "export { stringifyWire } from '@fuyu/plugin'",
+  "export { parseWire, stringifyWire } from '@fuyu/plugin'",
   'export const createRuntime = options => definition.createRuntime(options)'
 ].join('\n')
 const result = await esbuild.build({

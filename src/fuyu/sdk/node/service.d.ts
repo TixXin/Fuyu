@@ -1,4 +1,4 @@
-import type { Failure } from './generated/api.js'
+import type { Failure, Inbound } from './generated/api.js'
 import type { Context } from './index.js'
 
 export type Json = null | boolean | number | bigint | string | Json[] | { [key: string]: Json }
@@ -66,6 +66,7 @@ export interface ServiceContext<A> {
   provide<C extends Service>(contract: C, implementation: Provider<NoInfer<C>, A>): void
   watch<S extends Signal>(spec: S, param: WatchParam<S>,
     then: (value: SignalValue<S>, meta: { watch: bigint; seq: bigint }) => A | undefined,
-    failed?: (failure: Failure) => A | undefined): () => void
+    failed?: (failure: Failure, meta: { watch: bigint; retrying?: boolean }) => A | undefined,
+    gap?: (gap: Extract<Inbound, { gap: unknown }>['gap']) => A | undefined): () => void
   publish<S extends Signal<null>>(spec: S, value: SignalValue<S>): void
 }
