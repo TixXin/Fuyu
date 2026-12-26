@@ -355,6 +355,55 @@ fn an_urgent_card_leads_until_it_expires_and_auto_expand_opens_the_panel(cx: &mu
 }
 
 #[gpui::test]
+fn long_actions_and_confirmation_stay_on_their_own_preview(cx: &mut TestAppContext) {
+    let mut settings = preview_settings();
+    settings.peek.layout = PeekLayout::Dual;
+    let mut bench = bench_with(cx, settings);
+    let left = "Keep both recordings and rename the incoming one";
+    let right = "Open the recording library in a separate window";
+    let confirm = "Confirm keeping both the incoming and the original recordings";
+    let first = HoverEntry {
+        badge: "9,876,543,210".into(),
+        buttons: vec![HoverButton {
+            confirm: Some(confirm.into()),
+            ..button("keep", left)
+        }],
+        ..card("a", "Take 1")
+    };
+    let second = HoverEntry {
+        buttons: vec![button("open", right)],
+        ..card("b", "Take 2")
+    };
+    bench.ask(|island, _, cx| island.set_hovers(vec![first, second], cx));
+    bench.move_to(BAR);
+    bench.wait(600);
+    bench.deeds();
+    for scale in [1.25, 1.5] {
+        bench.cx.simulate_scale_factor_change(scale);
+        bench.redraw();
+        let a = bench.sides("Take 1 9,876,543,210：detail a").unwrap();
+        let b = bench.sides("Take 2：detail b").unwrap();
+        let first = bench.sides(left).unwrap();
+        let second = bench.sides(right).unwrap();
+        let region = bench.sides("悬停预览").unwrap();
+        assert!(a.0 >= region.0 && a.2 <= first.0 && first.2 <= b.0);
+        assert!(b.2 <= second.0 && second.2 <= region.2);
+        assert!(first.0 < first.2 && second.0 < second.2);
+    }
+    bench.press(left);
+    assert!(bench.sides(confirm).unwrap().2 <= bench.sides("Take 2：detail b").unwrap().0);
+    bench.press(right);
+    assert_eq!(bench.face(), Face::Peek);
+    assert_eq!(
+        bench.deeds(),
+        [Deed::HoverPressed {
+            key: "b#card".into(),
+            action: Some("open".to_owned()),
+        }]
+    );
+}
+
+#[gpui::test]
 fn dual_layout_empty_states_notch_clamping_and_sung_lyrics_work_during_peek(
     cx: &mut TestAppContext,
 ) {
