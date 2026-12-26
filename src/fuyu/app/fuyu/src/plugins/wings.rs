@@ -81,15 +81,21 @@ impl WingHost for Beside {
     }
 
     fn seen(&self, page: &SharedString, size: Option<Size<Pixels>>, window: &mut Window, cx: &mut App) {
-        let (Some(bridge), Some(at)) = (self.0.upgrade(), At::of(Point::IslandPage, page)) else { return };
+        let Some(bridge) = self.0.upgrade() else { return };
+        let window = window.window_handle();
         if let Some(size) = size {
-            let room = whole(size);
-            bridge.bind_window(&at, window.window_handle(), cx);
-            bridge.wings.shown.borrow_mut().insert(at, Shown { window: window.window_handle(), room });
+            let Some(at) = At::of(Point::IslandPage, page) else { return };
+            bridge.bind_window(&at, window, cx);
+            bridge.wings.shown.borrow_mut().insert(at, Shown { window, room: whole(size) });
             bridge.seen(page, true, cx);
-        } else if bridge.wings.window_of(&at) == Some(window.window_handle()) {
-            bridge.seen(page, false, cx);
-            bridge.wings.shown.borrow_mut().remove(&at);
+        } else {
+            bridge.hide_wing_page(page, window, cx);
+        }
+    }
+
+    fn window_lost(&self, page: &SharedString, window: AnyWindowHandle, cx: &mut App) {
+        if let Some(bridge) = self.0.upgrade() {
+            bridge.hide_wing_page(page, window, cx);
         }
     }
 
@@ -258,7 +264,8 @@ impl Bridge {
             return self.home_page(size, cx);
         }
         let Some(at) = At::of(Point::IslandPage, &page.key) else { return div().into_any_element() };
-        if self.wings.window_of(&at) != Some(window.window_handle()) {
+        let handle = window.window_handle();
+        if self.wings.window_of(&at) != Some(handle) || self.owners.borrow().get(&at) != Some(&handle) {
             return div().into_any_element();
         }
         let made = self.page(page, size, window, cx);
@@ -270,19 +277,50 @@ impl Bridge {
         div().id(SharedString::from(format!("wing-page {}", page.key))).size_full().overflow_y_scroll().child(made).into_any_element()
     }
 
+    fn hide_wing_page(&self, page: &str, window: AnyWindowHandle, cx: &mut App) {
+        let Some(at) = At::of(Point::IslandPage, page) else { return };
+        if self.wings.window_of(&at) != Some(window) {
+            return;
+        }
+        self.wings.shown.borrow_mut().remove(&at);
+        let owner = self.owners.borrow().get(&at).copied();
+        match owner {
+            Some(owner) if owner == window => {
+                self.owners.borrow_mut().remove(&at);
+                self.forget_window_controls(&at);
+                self.seen(page, false, cx);
+            }
+            None => {
+                self.shown.borrow_mut().remove(&at);
+                self.escape_forgotten(&at);
+            }
+            Some(_) => {}
+        }
+    }
+
+    fn forget_window_controls(&self, at: &At) {
+        self.views.borrow_mut().remove(at);
+        self.rooms.borrow_mut().remove(at);
+        self.takes.borrow_mut().remove(at);
+    }
+
     pub(super) fn bind_window(&self, at: &At, window: AnyWindowHandle, cx: &mut App) {
+        if self.wings.window_of(at).is_some_and(|wing| wing != window) {
+            self.wings.shown.borrow_mut().remove(at);
+        }
         let before = self.owners.borrow_mut().insert(at.clone(), window);
         if before.is_some_and(|before| before != window) {
-            self.views.borrow_mut().remove(at);
+            self.forget_window_controls(at);
             self.refresh.borrow_mut().cancel(at);
             self.pictures.forget(at, cx);
-            self.rooms.borrow_mut().remove(at);
             self.escape_forgotten(at);
-            self.takes.borrow_mut().remove(at);
             self.unbind(at, cx);
         }
     }
 }
+
+#[cfg(test)]
+mod window_loss;
 
 #[cfg(test)]
 mod tests {
@@ -291,7 +329,7 @@ mod tests {
 
     use super::*;
 
-    fn page(key: &str) -> PageEntry {
+    pub(super) fn page(key: &str) -> PageEntry {
         PageEntry {
             key: key.to_owned().into(),
             plugin: "@a/one".into(),
@@ -384,6 +422,7 @@ mod tests {
                 drop(host.page(&entry, room(300.0), window, cx));
                 host.seen(&entry.key, None, window, cx);
             }).unwrap();
+            host.window_lost(&entry.key, old.into(), cx);
             assert_eq!(bridge.wings.window_of(&at), Some(new.into()));
             assert_eq!(bridge.wings.room_of(&at), Some((400, 340)));
             assert_eq!(bridge.owners.borrow().get(&at).copied(), Some(new.into()));
