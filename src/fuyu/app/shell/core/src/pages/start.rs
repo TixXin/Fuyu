@@ -47,7 +47,6 @@ impl<'a> Opening<'a> {
             .or(chosen)
             .or_else(|| shown(self.home))
             .or_else(|| book.order().first().copied())
-            .or(self.last)
     }
 }
 

@@ -17,6 +17,7 @@ mod look;
 pub(crate) mod mac;
 mod more;
 mod notices;
+mod page_return;
 mod peek;
 mod paging;
 mod picture;
@@ -380,13 +381,13 @@ impl Island {
     }
 
     pub fn set_sides(&mut self, sides: Sides, cx: &mut Context<Self>) {
-        self.sides = sides;
-        let active = self.active.as_deref();
-        if active.is_some_and(|page| !self.book().order().contains(&page)) {
-            self.active = self.first_page();
-            self.refresh_waits(cx);
+        if self.sides == sides {
+            return;
         }
-        self.report_page(cx);
+        let previous = std::mem::replace(&mut self.sides, sides);
+        if self.is_open() {
+            self.refresh_side_pages(previous, cx);
+        }
         cx.notify();
     }
 
