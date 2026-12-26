@@ -15,6 +15,9 @@ use app_shell_core::{
 };
 use gpui::{AnyElement, App, IntoElement, Pixels, SharedString, Size, Window, div};
 
+mod card_keys;
+pub use card_keys::CardKeyTarget;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Standing {
     #[default]
@@ -277,6 +280,13 @@ pub trait Host {
     fn banner_read(&self, _plugin: &str, _id: &str, _read: bool, _cx: &mut App) {}
 
     fn card_keys(&self, _keys: &[String], _cx: &mut App) {}
+
+    fn card_targets(&self, targets: &[CardKeyTarget], keys_changed: bool, cx: &mut App) {
+        if keys_changed {
+            let keys = targets.iter().map(|target| target.key().to_owned()).collect::<Vec<_>>();
+            self.card_keys(&keys, cx);
+        }
+    }
 
     fn bar_gesture(&self, _gesture: &Gesture, _cx: &mut App) {}
 

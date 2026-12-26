@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use app_shell_core::{
     arbiter::banner::{Banner, Button},
@@ -7,18 +7,31 @@ use app_shell_core::{
 use gpui::{Bounds, Context, Pixels, Task, Window, point, px};
 
 use super::{Island, now};
-use crate::banner::CardScroll;
+use crate::{CardKeyTarget, banner::CardScroll};
+
+#[cfg(test)]
+mod tests;
+
+#[derive(Default)]
+struct Published {
+    serial: Option<u64>,
+    targets: Vec<CardKeyTarget>,
+    measured: bool,
+}
 
 #[derive(Default)]
 pub(super) struct Shown {
-    of: Option<(String, String, u64)>,
+    of: Option<Banner>,
     pub scroll: CardScroll,
     reading: Reading,
     page_step: f64,
-    keys: Vec<String>,
+    published: Published,
+    shown_at: Option<Instant>,
+    read_at: Option<Instant>,
+    ignore_through: Option<Instant>,
     pub has_more: bool,
     pub asking: Option<Button>,
-    asked_at: f64,
+    asked_at: Option<Instant>,
     forget: Option<Task<()>>,
     unlock: Option<(f64, Task<()>)>,
 }
@@ -29,8 +42,39 @@ impl Shown {
     }
 
     pub fn is_card(&self, banner: &Banner) -> bool {
-        self.of.as_ref().is_some_and(|(plugin, id, revision)| {
-            banner.is(plugin, id) && banner.revision == *revision
+        self.of.as_ref().is_some_and(|shown| {
+            banner.is(&shown.plugin, &shown.id) && banner.revision == shown.revision
+        })
+    }
+
+    fn same_request(&self, banner: &Banner) -> bool {
+        self.is_card(banner) && self.of.as_ref().is_some_and(|old| {
+            banner.title == old.title && banner.body == old.body
+                && banner.has_view == old.has_view && banner.sealed == old.sealed
+                && banner.buttons == old.buttons
+        })
+    }
+
+    fn end_confirmation(&mut self, at: Instant) {
+        if self.asking.is_none() && self.asked_at.take().is_some() {
+            self.ignore_through = Some(at);
+        }
+    }
+
+    fn accept_hit(&mut self, pressed_at: Instant, at: Instant, button: &Button) -> bool {
+        self.end_confirmation(at);
+        if !self.published.measured || pressed_at > at
+            || self.ignore_through.is_some_and(|last| pressed_at <= last)
+        {
+            return false;
+        }
+        self.ignore_through = Some(pressed_at);
+        if button.after_reading && !self.is_read() {
+            return true;
+        }
+        let start = if button.after_reading { self.read_at } else { self.shown_at };
+        start.is_some_and(|start| {
+            pressed_at > start && pressed_at - start >= Duration::from_millis(button.delay_ms.into())
         })
     }
 
@@ -83,16 +127,46 @@ impl Island {
         let Some(button) = banner.buttons.iter().find(|button| button.shortcut == key) else {
             return false;
         };
-        if button.disabled || button.busy || self.measured_card().is_none() {
-            return true;
-        }
-        let button = button.clone();
-        if button.after_reading && !self.shown.is_read() {
-            self.page_card(cx);
-            return true;
-        }
-        self.press_answer(&button, window, cx);
+        self.press_card_button(button.clone(), None, window, cx);
         true
+    }
+
+    pub fn press_card_hit(
+        &mut self,
+        target: &CardKeyTarget,
+        pressed_at: Instant,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.picture.is_some() || !self.shown.published.targets.contains(target) {
+            return false;
+        }
+        let Some(banner) = self.measured_card().filter(|banner| self.shown.same_request(banner)) else {
+            return false;
+        };
+        let Some(button) = target.button(banner, self.shown.scroll.serial) else { return false };
+        self.press_card_button(button.clone(), Some(pressed_at), window, cx)
+    }
+
+    fn press_card_button(
+        &mut self,
+        button: Button,
+        pressed_at: Option<Instant>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if button.disabled || button.busy {
+            return false;
+        }
+        if let Some(pressed) = pressed_at
+            && !self.shown.accept_hit(pressed, cx.background_executor().now(), &button)
+        {
+            return false;
+        }
+        if button.after_reading && !self.shown.is_read() {
+            return self.page_card(cx);
+        }
+        self.try_answer(&button, pressed_at, window, cx)
     }
 
     pub(crate) fn press_answer(
@@ -101,63 +175,78 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(banner) = self.measured_card() else { return };
-        let at = now(cx);
-        if button.disabled || button.busy || !self.shown.scroll.is_ready(button, at)
+        self.try_answer(button, None, window, cx);
+    }
+
+    fn try_answer(
+        &mut self,
+        button: &Button,
+        pressed_at: Option<Instant>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(banner) = self.measured_card() else { return false };
+        if button.disabled || button.busy || !self.shown.scroll.is_ready(button, now(cx))
             || !banner.buttons.contains(button)
         {
-            return;
+            return false;
         }
         if !button.confirm.is_empty() {
             let motion = app_kit::Theme::of(cx).motion;
             let patience = motion.confirm;
-            let elapsed = at - self.shown.asked_at;
-            if self.shown.asking.as_ref() != Some(button) || elapsed >= patience.as_secs_f64() * 1000.0 {
+            let at = cx.background_executor().now();
+            let pressed = pressed_at.unwrap_or(at);
+            if self.shown.asking.as_ref() == Some(button)
+                && let Some(start) = self.shown.asked_at
+                && pressed.saturating_duration_since(start) < patience
+            {
+                if pressed.saturating_duration_since(start) < motion.press_gap || at - start >= patience {
+                    return false;
+                }
+            } else {
                 let serial = self.shown.scroll.serial;
                 self.shown.asking = Some(button.clone());
-                self.shown.asked_at = at;
+                self.shown.asked_at = Some(at);
+                self.shown.ignore_through = Some(at);
                 self.shown.forget = Some(cx.spawn(async move |island, cx| {
                     cx.background_executor().timer(patience).await;
                     drop(island.update(cx, |island, cx| {
-                        if island.shown.scroll.serial == serial && island.shown.asked_at == at
+                        if island.shown.scroll.serial == serial && island.shown.asked_at == Some(at)
                             && island.shown.asking.take().is_some()
                         {
+                            island.shown.end_confirmation(cx.background_executor().now());
                             cx.notify();
                         }
                     }));
                 }));
                 cx.notify();
-                return;
-            }
-            if elapsed < motion.press_gap.as_secs_f64() * 1000.0 {
-                return;
+                return true;
             }
         }
         let (plugin, id) = (banner.plugin.clone(), banner.id.clone());
         self.answer(&plugin, &id, &button.action, window, cx);
+        true
     }
 
     pub(super) fn reset_card(&mut self, cx: &mut Context<Self>) {
         if self.shown.is_read()
-            && let Some((plugin, id, _)) = &self.shown.of
-            && self.desk.banners().banner(plugin, id).is_some()
+            && let Some(old) = &self.shown.of
+            && self.desk.banners().banner(&old.plugin, &old.id).is_some()
         {
-            self.host.banner_read(plugin, id, false, cx);
+            self.host.banner_read(&old.plugin, &old.id, false, cx);
         }
         let serial = self.shown.scroll.serial.wrapping_add(1);
         self.shown = Shown {
-            of: self.desk.banners().shown().map(|banner| {
-                (banner.plugin.clone(), banner.id.clone(), banner.revision)
-            }),
+            of: self.desk.banners().shown().cloned(),
             scroll: CardScroll { serial, ..CardScroll::default() },
-            keys: std::mem::take(&mut self.shown.keys),
+            published: std::mem::take(&mut self.shown.published),
             ..Shown::default()
         };
     }
 
     fn sync_card(&mut self, cx: &mut Context<Self>) {
         let same = match self.desk.banners().shown() {
-            Some(banner) => self.shown.is_card(banner),
+            Some(banner) => self.shown.same_request(banner),
             None => self.shown.of.is_none(),
         };
         if !same {
@@ -169,25 +258,49 @@ impl Island {
         self.sync_card(cx);
         let shown = self.visible_banner();
         self.host.banner_seen(shown.map(|banner| (banner.plugin.as_str(), banner.id.as_str())), cx);
-        let keys: Vec<String> = shown
-            .into_iter()
-            .flat_map(|banner| &banner.buttons)
-            .filter(|button| !button.disabled && !button.busy && !button.shortcut.is_empty())
-            .map(|button| button.shortcut.clone())
-            .collect();
-        if keys != self.shown.keys {
-            self.host.card_keys(&keys, cx);
-            self.shown.keys = keys;
+        self.publish_targets(cx);
+    }
+
+    fn publish_targets(&mut self, cx: &mut Context<Self>) {
+        if self.picture.is_some() {
+            return;
+        }
+        let visible = self.visible_banner();
+        let serial = visible.map(|_| self.shown.scroll.serial);
+        if serial == self.shown.published.serial {
+            return;
+        }
+        let mut targets = Vec::new();
+        if let Some(banner) = visible {
+            for (index, button) in banner.buttons.iter().enumerate() {
+                if !button.disabled && !button.busy && !button.shortcut.is_empty() {
+                    targets.push(CardKeyTarget::new(banner, self.shown.scroll.serial, index));
+                }
+            }
+        }
+        let previous = &self.shown.published.targets;
+        if !targets.is_empty() || !previous.is_empty() {
+            let keys_changed = previous.iter().map(CardKeyTarget::key)
+                .ne(targets.iter().map(CardKeyTarget::key));
+            self.host.card_targets(&targets, keys_changed, cx);
+        }
+        self.shown.published = Published { serial, targets, measured: false };
+        if serial.is_none() {
+            self.shown.asking = None;
+            self.shown.asked_at = None;
+            self.shown.forget = None;
         }
     }
 
     pub(super) fn turn_to_card(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.sync_card(cx);
+        self.publish_targets(cx);
         let Some(banner) = self.desk.banners().shown() else { return };
         if self.shown.asking.as_ref().is_some_and(|asked| !banner.buttons.contains(asked)) {
             self.shown.asking = None;
             self.shown.forget = None;
         }
+        self.shown.end_confirmation(cx.background_executor().now());
         let at = now(cx);
         let next = banner.buttons.iter()
             .filter_map(|button| self.shown.scroll.ready_at(button))
@@ -243,14 +356,21 @@ impl Island {
         let first = self.shown.scroll.shown_at.is_none();
         let at = now(cx);
         self.shown.scroll.shown_at.get_or_insert(at);
+        let measured = cx.background_executor().now();
+        self.shown.shown_at.get_or_insert(measured);
+        if !self.shown.published.measured {
+            self.shown.published.measured = true;
+            self.shown.ignore_through = Some(measured);
+        }
         let has_more = view.height > 0.0 && view.next_page().is_some();
         let changed = std::mem::replace(&mut self.shown.has_more, has_more) != has_more;
         if needs_reading && visible && !self.shown.is_read() && !has_more
             && self.shown.reading.look(view)
         {
             self.shown.scroll.read_at = Some(at);
-            if let Some((plugin, id, _)) = &self.shown.of {
-                self.host.banner_read(plugin, id, true, cx);
+            self.shown.read_at = Some(measured);
+            if let Some(shown) = &self.shown.of {
+                self.host.banner_read(&shown.plugin, &shown.id, true, cx);
             }
             cx.notify();
         } else if first || changed {
