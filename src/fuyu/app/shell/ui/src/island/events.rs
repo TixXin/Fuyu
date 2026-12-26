@@ -684,9 +684,17 @@ impl Island {
         if self.entry(page).is_none_or(|page| page.plugin != plugin) {
             return Err(Refused::NotItsPage);
         }
-        self.desk.own_page(plugin, cause.clone(), now(cx))?;
+        let at = now(cx);
+        self.desk.own_page(plugin, cause.clone(), at)?;
         if !self.is_open() {
-            self.desk.pulled_out(plugin, cause, now(cx));
+            self.desk.pulled_out(plugin, cause, at);
+        } else if self.collapse_rules().held
+            && !matches!(cause.checked(|_| false, at), Cause::UserEvent { .. })
+        {
+            if self.host.opens_beside(page, false, cx) || self.active.as_deref() == Some(page) {
+                return Ok(());
+            }
+            return Err(Refused::CurrentPageHeld);
         }
         self.open_at(Some(page), OpenedBy::Plugin, window, cx);
         Ok(())
