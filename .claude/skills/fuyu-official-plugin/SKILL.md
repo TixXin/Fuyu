@@ -48,11 +48,11 @@ pnpm plugin:dev <名>
    ```bash
    node packages/plugin-cli/bin/fuyu-plugin.mjs shots plugins/v3/official/<名> --no-cover
    ```
-3. **验证命令**（全过再提交）。改了权限、注入或 `package.json` 清单的，先 `grep -rln <插件名> tests/unit/plugin/`：那里有写死期望列表的测试，`test:changed` 不一定挑得到，要一起改、一起跑。
+3. **验证命令**（开发中和提交前不跑，推手上架市场前跑，全过再上架）。改了权限、注入或 `package.json` 清单的，先 `grep -rln <插件名> tests/unit/plugin/`：那里有写死期望列表的测试，`test:changed` 不一定挑得到，要一起改、一起跑。
    - 插件目录内：`pnpm typecheck && pnpm lint`（0 错误、0 警告；本机配了远程机器时门禁拦本机 lint 和 tsc，在插件目录写成 `node ../../../../scripts/heavy/heavy.mjs -- pnpm lint`，插件的 `package.json` 没有 `heavy` 脚本）
    - 严格上架校验（插件目录内）：`node ../../../../packages/plugin-cli/bin/fuyu-plugin.mjs check --official --market --strict`（0 错误、0 告警）
    - 仓库根单测与行数：`pnpm heavy -- node --test tests/unit/plugin/official-plugins-v3.test.mjs tests/unit/plugin/plugin-cli-lint.test.mjs <该插件单测>` + `pnpm check:size`
-   - 提交前跑 `pnpm test:changed`；一个 ESLint 进程跨多个插件目录（如在仓库根 `eslint plugins/v3/official`）会报 `tsconfigRootDir` 冲突，以各插件目录内的 `pnpm lint` 为准。
+   - 一个 ESLint 进程跨多个插件目录（如在仓库根 `eslint plugins/v3/official`）会报 `tsconfigRootDir` 冲突，以各插件目录内的 `pnpm lint` 为准。
 4. **确认 DEV 岛热重载输出**：核对后台 `pnpm plugin:dev <名>` 最近一次重编无报错，告知用户 DEV 岛已实时生效。
 5. **合入 `main` 后由推手上架市场（用户定）**：干活的会话提交后就停，在汇报里写明哪个插件升到了哪个版本。改动合入 `TixXin/fuyu` `main` 后，推手不用再问用户，直接运行：
    ```bash

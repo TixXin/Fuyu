@@ -25,15 +25,14 @@
 
 - **不开 worktree、不切分支、不跑破坏性命令**：主工作区和用户的 `pnpm tauri dev` 及其他会话共用，禁用 `git stash`、`git reset --hard`、`git checkout -- <文件>`（除非用户明确要求）。例外仅两个 detached worktree：`../Fuyu-release`（发版，见 `fuyu-release` skill）和 `../Fuyu-verify`（推前验证）。会让开发版编不过或起不来的大改（搬模块、换依赖、几路同时改 Rust）在独立克隆里做，验过再用 `pnpm mq:bring` 搬回本地 `main`，做法见 `docs/architecture/workflow/shared-workspace.md`「在独立克隆里做大改」；克隆不算 worktree。
 - **只提交自己的文件**：修改前先看 `git status --short`，保留他人未提交改动；提交必须显式指定文件（`git add <文件>` 或 `git commit -- <文件>`），禁用 `git add -A` / `git add .`；同一文件有他人改动时用 `pnpm mq:commit-part`，不手写 `GIT_INDEX_FILE`。认领任务写 `--scope`，热点文件（清单见 `docs/architecture/workflow/shared-workspace.md`「没提交的文件」）改完单独提交；停下时 `pnpm tasks note` 记清自己的未提交文件。
-- **完成可验证功能单元即主动提交，无需再次确认**：同一功能单元的改动合在一个提交里，提交前跑 `pnpm test:changed`。用户可感知的提交在正文末尾写一行 `Release note: <中文一句>` 和一行 `Release note (en): <英文一句>`（写法见 `docs/releases/README.md`），正文写清行为、契约和默认值的变化，需真机确认的加 `Manual check: <在哪台机器上看什么>`。汇报时给出提交号，并写明跑了 `test:changed`、全量没跑。
+- **完成可验证功能单元即主动提交，无需再次确认**：同一功能单元的改动合在一个提交里，提交前不跑测试（见「验证」）。用户可感知的提交在正文末尾写一行 `Release note: <中文一句>` 和一行 `Release note (en): <英文一句>`（写法见 `docs/releases/README.md`），正文写清行为、契约和默认值的变化，需真机确认的加 `Manual check: <在哪台机器上看什么>`。汇报时给出提交号，并写明没跑测试。
 - **修补未推提交**：`HEAD` 是自己刚做的提交就 `git commit --amend -- <文件>`，否则新开小提交写明补哪个提交；主工作区禁止 `git rebase`（独立克隆里可以对自己没搬回的提交用）；已合入 `main` 或另一台机器已经有的提交（钩子会拦）不再改写（仅用户明确要求去 Claude 署名行时按 `docs/architecture/workflow/land.md`「改写已推送的提交」处理）。
-- **只有推手推 PR，而且只从 Mac 推**（用户定；Windows 上提交后报提交号，由 Mac 来取：配过对的 `pnpm mq:peer` 自动带，没配对的总管手动取）：干活的会话提交并跑完 `pnpm test:changed` 就算完成，汇报提交号后停下，不跑 `mq:verify`、不 `mq:land`、不等合入，也不关 issue；每台机器只有一个推手（总管指定，没指定时总管自己推）整批推（平时由定时任务 `pnpm mq:autoland` 自动推，推手处理报警和受保护路径），合入后由推手核实并关 issue，细则见 `docs/architecture/workflow/land.md`「谁来推：每台一个推手」。几个会话各自 land 会抢同一条 land 分支、互相顶掉 PR，还要排队等同一把验证锁。用户明确说先不推的除外。`main` 不手动直推，紧急时管理员可 `gh pr merge --admin`。
+- **只有推手推 PR，而且只从 Mac 推**（用户定；Windows 上提交后报提交号，由 Mac 来取：配过对的 `pnpm mq:peer` 自动带，没配对的总管手动取）：干活的会话提交就算完成，汇报提交号后停下，不跑 `mq:verify`、不 `mq:land`、不等合入，也不关 issue；每台机器只有一个推手（总管指定，没指定时总管自己推）整批推（平时由定时任务 `pnpm mq:autoland` 自动推，推手处理报警和受保护路径），合入后由推手核实并关 issue，细则见 `docs/architecture/workflow/land.md`「谁来推：每台一个推手」。几个会话各自 land 会抢同一条 land 分支、互相顶掉 PR，还要排队等同一把验证锁。用户明确说先不推的除外。`main` 不手动直推，紧急时管理员可 `gh pr merge --admin`。
 - **Rust 构建与重任务**：代理用共用的构建目录（旧版 `src/desktop/tauri/target/agents`，新版 `src/fuyu/target/agents`、`src/fuyu/app/target/agents`，`pnpm heavy` 按 `--manifest-path` 选），不碰 `debug`、不另建缓存目录、不跑 `pnpm tauri dev`；`cargo build/test/check/clippy`、`tauri build` 统一走 `pnpm heavy -- <命令>`。测试一律转远程：别的会话在用远程不是本机跑的理由（那边自己排队），不加 `FUYU_HEAVY_REMOTE=off` / `FUYU_HEAVY_LOCAL_TESTS=1`，远程连不上就告诉用户（用户定）。唯一例外（用户定，只指旧版；新版的 Mac 代码交给 CI 的 Mac 机器）：改了只在 macOS 上编的 Rust（`cfg(target_os = "macos")` 的代码），远程 Windows 编不到它，提交前在 Mac 上跑一次 `FUYU_HEAVY_REMOTE=off pnpm heavy -- cargo clippy --manifest-path src/desktop/tauri/Cargo.toml -p fuyu --all-targets -- -D warnings`。
 
 ## 验证
 
-- **开发中不跑全量**（用户定）：`pnpm test`、`pnpm check`、`pnpm verify`、全量 `pnpm test:regression`、`pnpm build`、`pnpm build:exe`、`cargo test`、`pnpm mq:try` 交给 PR 的 CI 或推手的 `mq:verify` 跑，除非用户点名。
-- **例外：提交前跑 `pnpm test:changed`**（用户定）：按覆盖率表 / import 关系只跑碰到的回归页、单元测试与 Rust 模块，改了文档、任务或搬了文件时连带查任务文件、断链、索引，以及文档里写的路径和节名（`pnpm check:doc-paths`）；挂了当场修，断言随新行为改的写进提交说明。
+- **开发中不跑任何测试，推 PR 时才跑**（用户定，Windows 和 Mac 一样）：改代码时、提交前都不跑 `pnpm test:changed`、`pnpm test`、`pnpm test:regression`、`cargo test`，也不跑 `pnpm check`、`pnpm verify`、`pnpm build`、`pnpm build:exe`、`pnpm mq:try`，除非用户点名。测试会占满机器，用户自己开 `pnpm dev:next` 都要排队。测试由 PR 的 CI 跑，下一条列的几种情况再由推手跑 `pnpm mq:verify`。子目录规则、skill、文档和简报里写的「提交前跑测试」都以这条为准。
 - **常规改动靠 PR 的 CI 把关**（用户定）：推手用 `pnpm mq:land --yes --unverified --upto <提交>` 推，不先跑本地全量验证。这一批改了旧版（`src/desktop/tauri/`）的 Rust、Tauri 命令、窗口、托盘、注册表或受保护路径（`.github`、`scripts/mq|heavy|release|gate|githooks`、capabilities），或者是发版时，才先跑 `pnpm mq:verify`（在 `../Fuyu-verify` 跑 `pnpm verify`、回归页、`build:exe` 与 try CI；挂了修好再验，可 `--only <项>`、`--pages <词…>` 重跑挂项）。本地验证一台只能排一个、一次 20–40 分钟，是合入卡住的主因。
 - **等结果在前台等**：等 `pnpm heavy`、CI、`mq:wait` 时用前台命令或 Monitor 等到出结果，不放后台后结束回合；每结束一个回合都会叫醒派活的会话，白耗额度。
 - **推时修了别的会话的提交**，用 SendMessage 告知对方改了什么、为什么（找不到就 `pnpm tasks note <任务> "<内容>"`）。
@@ -89,7 +88,7 @@
 
 | 用途 | 命令 |
 |---|---|
-| 提交前定向测试 | `pnpm test:changed [--dry-run]` |
+| 定向测试（用户点名才跑） | `pnpm test:changed [--dry-run]` |
 | 推前全套验证 / 合入 | `pnpm mq:verify [<提交>] [--only …] [--pages …]`；`pnpm mq:pending` / `mq:land --yes --body <文件>` / `mq:wait` / `mq:sync` / `mq:try` / `mq:commit-part` |
 | 重任务排队 / 清缓存 | `pnpm heavy [--label <名>] -- <命令>`；`pnpm prune:target [--dry-run]` |
 | 全量检查 / 回归页 | `pnpm check`（含颜色、动效、CSS 括号、密钥字段、行数、Rust 生成类型、任务、单测）；`pnpm test:regression [词] [--update-snapshots]` |
