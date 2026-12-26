@@ -17,12 +17,13 @@ pub fn states(_: &mut Window, cx: &mut App) -> Vec<State> {
                 NavItem::new("timer", say(cx, "计时器", "Timer")).icon("timer"),
                 NavItem::new("long", say(cx, "一个名字特别长、侧栏里放不下的插件", "A plugin with a name far too long for the sidebar")).icon("puzzle"),
             ])
-            .titled(say(cx, "核心插件", "Core plugins"));
+            .titled(say(cx, "核心插件", "Core plugins"))
+            .icon("blocks");
             let nav = SideNav::new("nav", &nav).section(pages).section(core).foot(NavItem::new("about", say(cx, "关于", "About")).icon("info"));
             div().w(unit(200.0)).h(unit(320.0)).child(nav)
         }),
         state("a group with nothing in it", move |_, cx| {
-            let empty = NavSection::default().titled(say(cx, "第三方插件", "Community plugins")).empty(say(cx, "还没有", "Nothing yet"));
+            let empty = NavSection::default().titled(say(cx, "第三方插件", "Community plugins")).icon("puzzle").empty(say(cx, "还没有", "Nothing yet"));
             let nav = SideNav::new("bare", &bare).section(empty).foot(NavItem::new("about", say(cx, "关于", "About")).icon("info"));
             div().w(unit(200.0)).h(unit(140.0)).child(nav)
         }),

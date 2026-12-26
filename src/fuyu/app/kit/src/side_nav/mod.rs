@@ -8,10 +8,13 @@ pub use state::{NavPicked, NavState};
 
 pub(crate) const ROW: f32 = 30.0;
 pub(crate) const GAP: f32 = 2.0;
-pub(crate) const TITLE: f32 = 28.0;
-pub(crate) const APART: f32 = 12.0;
+pub(crate) const TITLE: f32 = ROW + GAP;
+pub(crate) const APART: f32 = 10.0;
 const SIDE: f32 = 8.0;
 const ROUND: f32 = 8.0;
+const INSIDE: f32 = 10.0;
+const LINE_AT: f32 = INSIDE + 8.0;
+const INDENT: f32 = LINE_AT + 7.0;
 
 #[derive(Clone, Debug)]
 pub struct NavItem {
@@ -23,6 +26,7 @@ pub struct NavItem {
 #[derive(Clone, Debug, Default)]
 pub struct NavSection {
     pub title: SharedString,
+    pub icon: Option<IconSource>,
     pub items: Vec<NavItem>,
     pub empty: SharedString,
 }
@@ -53,6 +57,11 @@ impl NavSection {
 
     pub fn titled(mut self, title: impl Into<SharedString>) -> Self {
         self.title = title.into();
+        self
+    }
+
+    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.icon = Some(icon.into());
         self
     }
 
@@ -95,7 +104,7 @@ fn row(item: &NavItem, picked: bool, filled: bool, state: &Entity<NavState>, the
         .flex_none()
         .w_full()
         .h(unit(ROW))
-        .px(unit(10.0))
+        .px(unit(INSIDE))
         .rounded(unit(ROUND))
         .flex()
         .items_center()
@@ -119,10 +128,10 @@ impl RenderOnce for SideNav {
         let now = state.read(cx);
         let (picked, handle, scroll) = (now.picked().clone(), now.handle.clone(), now.scroll.clone());
         let ringed = by_keyboard(&handle, window);
-        let (pill_at, pill_shown) = now.pill(window, cx);
+        let (pill_at, pill_in, pill_shown) = now.pill(window, cx);
         let pill = div()
             .absolute()
-            .left(unit(SIDE))
+            .left(unit(SIDE + INDENT * pill_in))
             .right(unit(SIDE))
             .top(unit(pill_at))
             .h(unit(ROW))
@@ -143,20 +152,25 @@ impl RenderOnce for SideNav {
                     .aria_label(section.title.clone())
                     .aria_expanded(is_open)
                     .w_full()
-                    .h(unit(TITLE))
-                    .px(unit(10.0))
+                    .h(unit(ROW))
+                    .mb(unit(GAP))
+                    .px(unit(INSIDE))
+                    .rounded(unit(ROUND))
                     .flex()
                     .items_center()
-                    .gap(unit(4.0))
+                    .gap(unit(9.0))
                     .cursor_pointer()
-                    .text_color(colors.faint)
-                    .hover(move |style| style.text_color(colors.dim))
+                    .text_color(colors.text)
+                    .hover(move |style| style.bg(colors.hover.opacity(0.5)))
                     .on_click(move |_, _, cx| fold.update(cx, |state, cx| state.fold(&name, cx)))
-                    .child(div().flex_1().min_w_0().truncate().sized(&theme, Size::S).child(section.title.clone()))
+                    .children(section.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(Tone::Dim)))
+                    .child(div().flex_1().min_w_0().truncate().sized(&theme, Size::M).child(section.title.clone()))
                     .child(Icon::new(if is_open { "chevron-down" } else { "chevron-right" }).size(Size::S).paint(Tone::Dim))
             });
+            let is_group = title.is_some();
+            let line = is_group.then(|| div().absolute().left(unit(LINE_AT)).top(unit(GAP)).bottom(unit(GAP)).w(px(1.0)).bg(colors.line_strong));
             let nothing = (section.items.is_empty() && !section.empty.is_empty()).then(|| {
-                div().h(unit(ROW)).px(unit(10.0)).flex().items_center().text_color(colors.faint).sized(&theme, Size::S).child(div().truncate().child(section.empty.clone()))
+                div().h(unit(ROW)).px(unit(INSIDE)).flex().items_center().text_color(colors.faint).sized(&theme, Size::S).child(div().truncate().child(section.empty.clone()))
             });
             let items = section.items.iter().map(|item| row(item, item.id == picked, false, &state, &theme));
             list = list.child(
@@ -164,7 +178,21 @@ impl RenderOnce for SideNav {
                     .w_full()
                     .when(at > 0, |made| made.pt(unit(APART)))
                     .children(title)
-                    .child(div().w_full().h(unit(section.height() * open)).overflow_hidden().opacity(open).flex().flex_col().gap(unit(GAP)).children(items).children(nothing)),
+                    .child(
+                        div()
+                            .relative()
+                            .w_full()
+                            .h(unit(section.height() * open))
+                            .when(is_group, |made| made.pl(unit(INDENT)))
+                            .overflow_hidden()
+                            .opacity(open)
+                            .flex()
+                            .flex_col()
+                            .gap(unit(GAP))
+                            .children(line)
+                            .children(items)
+                            .children(nothing),
+                    ),
             );
         }
         let keys = state.clone();

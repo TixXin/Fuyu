@@ -25,10 +25,10 @@ fn item((id, icon, word): (&'static str, &'static str, Word), lang: Lang) -> Nav
 }
 
 fn of_plugins(cards: &[Card], official: bool, lang: Lang) -> NavSection {
-    let word = if official {
-        Word::TabCorePlugins
+    let (word, icon) = if official {
+        (Word::TabCorePlugins, "blocks")
     } else {
-        Word::TabOtherPlugins
+        (Word::TabOtherPlugins, "puzzle")
     };
     let mut items: Vec<_> = cards
         .iter()
@@ -41,6 +41,7 @@ fn of_plugins(cards: &[Card], official: bool, lang: Lang) -> NavSection {
     items.sort_by_key(|item| item.label.to_lowercase());
     NavSection::new(items)
         .titled(word.shared(lang))
+        .icon(icon)
         .empty(Word::NoPluginSettings.shared(lang))
 }
 

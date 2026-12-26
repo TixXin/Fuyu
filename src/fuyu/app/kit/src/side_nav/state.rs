@@ -11,6 +11,7 @@ pub struct NavState {
     folded: Vec<SharedString>,
     folds: Vec<(SharedString, Tween)>,
     at: Tween,
+    inside: Tween,
     shown: Tween,
     settled: bool,
     wanted: bool,
@@ -25,7 +26,7 @@ pub(super) fn order(sections: &[NavSection], foot: &[NavItem], state: &NavState)
     open.flat_map(|section| &section.items).chain(foot).map(|item| item.id.clone()).collect()
 }
 
-fn top(sections: &[NavSection], picked: &SharedString, state: &NavState) -> Option<f32> {
+fn top(sections: &[NavSection], picked: &SharedString, state: &NavState) -> Option<(f32, f32)> {
     let mut y = 0.0;
     for (at, section) in sections.iter().enumerate() {
         y += if at > 0 { APART } else { 0.0 } + if section.title.is_empty() { 0.0 } else { TITLE };
@@ -33,7 +34,7 @@ fn top(sections: &[NavSection], picked: &SharedString, state: &NavState) -> Opti
             continue;
         }
         if let Some(row) = section.items.iter().position(|item| item.id == *picked) {
-            return Some(y + (ROW + GAP) * row as f32);
+            return Some((y + (ROW + GAP) * row as f32, if section.title.is_empty() { 0.0 } else { 1.0 }));
         }
         y += section.height();
     }
@@ -47,6 +48,7 @@ impl NavState {
             folded: Vec::new(),
             folds: Vec::new(),
             at: Tween::new(0.0),
+            inside: Tween::new(0.0),
             shown: Tween::new(0.0),
             settled: false,
             wanted: false,
@@ -96,14 +98,16 @@ impl NavState {
     }
 
     pub(super) fn settle(&mut self, sections: &[NavSection], cx: &App) {
-        let Some(top) = top(sections, &self.picked, self) else {
+        let Some((top, inside)) = top(sections, &self.picked, self) else {
             self.shown.aim(0.0, cx);
             return;
         };
         if self.settled && self.shown.target() > 0.0 {
             self.at.aim(top, cx);
+            self.inside.aim(inside, cx);
         } else {
             self.at = Tween::new(top);
+            self.inside = Tween::new(inside);
         }
         if self.settled {
             self.shown.aim(1.0, cx);
@@ -116,8 +120,8 @@ impl NavState {
         }
     }
 
-    pub(super) fn pill(&self, window: &Window, cx: &App) -> (f32, f32) {
-        (self.at.now(window, cx), self.shown.now(window, cx))
+    pub(super) fn pill(&self, window: &Window, cx: &App) -> (f32, f32, f32) {
+        (self.at.now(window, cx), self.inside.now(window, cx), self.shown.now(window, cx))
     }
 
     pub(super) fn show(&mut self, _: &Window, cx: &mut Context<Self>) {
