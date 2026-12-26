@@ -1,14 +1,13 @@
 mod state;
 
-use gpui::{App, ElementId, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, transparent_black};
+use gpui::{App, ElementId, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
-use crate::{control::{Lettered, by_keyboard}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}};
+use crate::{control::{Lettered, Tip, by_keyboard, plain_key, ring_width}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}};
 
 pub use state::{NavPicked, NavState};
 
 pub(crate) const ROW: f32 = 30.0;
 pub(crate) const GAP: f32 = 2.0;
-pub(crate) const TITLE: f32 = ROW + GAP;
 pub(crate) const APART: f32 = 10.0;
 pub(crate) const SIDE: f32 = 8.0;
 const ROUND: f32 = 8.0;
@@ -36,7 +35,7 @@ pub struct NavSection {
 pub struct SideNav {
     id: ElementId,
     state: Entity<NavState>,
-    sections: Vec<NavSection>,
+    sections: Vec<(ElementId, NavSection)>,
     foot: Vec<NavItem>,
 }
 
@@ -75,11 +74,6 @@ impl NavSection {
         self.empty = words.into();
         self
     }
-
-    pub(crate) fn height(&self) -> f32 {
-        let rows = if self.items.is_empty() { usize::from(!self.empty.is_empty()) } else { self.items.len() };
-        ((ROW + GAP) * rows as f32 - GAP).max(0.0)
-    }
 }
 
 impl SideNav {
@@ -88,7 +82,19 @@ impl SideNav {
     }
 
     pub fn section(mut self, section: NavSection) -> Self {
-        self.sections.push(section);
+        let key = if let Some(id) = &section.id {
+            ElementId::from((ElementId::from("page"), id.clone()))
+        } else if let Some(id) = section.items.iter().map(|item| &item.id).min() {
+            ElementId::from((ElementId::from("item"), id.clone()))
+        } else {
+            ElementId::from(("empty", self.sections.len()))
+        };
+        self.sections.push((key, section));
+        self
+    }
+
+    pub fn keyed_section(mut self, key: impl Into<SharedString>, section: NavSection) -> Self {
+        self.sections.push((ElementId::from((ElementId::from("group"), key.into())), section));
         self
     }
 
@@ -98,15 +104,12 @@ impl SideNav {
     }
 }
 
-fn row(item: &NavItem, picked: bool, state: &Entity<NavState>, theme: &Theme) -> impl IntoElement + use<> {
+fn row(item: &NavItem, picked: bool, live: bool, state: &Entity<NavState>, theme: &Theme) -> impl IntoElement + use<> {
     let colors = theme.colors;
     let (id, press) = (item.id.clone(), state.clone());
     let tone = if picked { Tone::Plain } else { Tone::Dim };
     div()
         .id(ElementId::from(item.id.clone()))
-        .role(Role::Tab)
-        .aria_label(item.label.clone())
-        .aria_selected(picked)
         .flex_none()
         .w_full()
         .h(unit(ROW))
@@ -115,12 +118,21 @@ fn row(item: &NavItem, picked: bool, state: &Entity<NavState>, theme: &Theme) ->
         .flex()
         .items_center()
         .gap(unit(9.0))
-        .cursor_pointer()
         .text_color(theme.tone(tone))
-        .when(!picked, |made| made.hover(move |style| style.bg(colors.hover.opacity(0.5)).text_color(colors.text)))
-        .on_click(move |_, _, cx| press.update(cx, |state, cx| state.pick(&id, cx)))
+        .when(live, |made| {
+            made.role(Role::Tab)
+                .aria_label(item.label.clone())
+                .aria_selected(picked)
+                .cursor_pointer()
+                .when(!picked, |made| made.hover(move |style| style.bg(colors.hover.opacity(0.5)).text_color(colors.text)))
+                .on_click(move |_, _, cx| press.update(cx, |state, cx| state.pick(&id, cx)))
+        })
         .children(item.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(tone)))
         .child(div().flex_1().min_w_0().truncate().sized(theme, Size::M).child(item.label.clone()))
+}
+
+fn divider(top: f32, inset: f32, theme: &Theme) -> impl IntoElement + use<> {
+    div().absolute().top(unit(top)).left(unit(inset)).right(unit(inset)).h(px(1.0)).bg(theme.colors.line)
 }
 
 impl RenderOnce for SideNav {
@@ -128,43 +140,43 @@ impl RenderOnce for SideNav {
         let Self { id, state, sections, foot } = self;
         let theme = Theme::of(cx);
         let colors = theme.colors;
-        let order = state::order(&sections, &foot, state.read(cx));
-        state.update(cx, |state, cx| state.settle(&sections, &foot, cx));
+        let metrics = state::Metrics::new(window);
+        let (bodies, keys) = state.update(cx, |state, cx| state.settle(&sections, &foot, metrics, window, cx));
         let now = state.read(cx);
         let (picked, handle, scroll) = (now.picked().clone(), now.handle.clone(), now.scroll.clone());
         let ringed = by_keyboard(&handle, window);
-        let one = f32::from(window.rem_size()) / 16.0;
-        let seen = f32::from(scroll.bounds().size.height) / one;
-        if seen <= 0.0 {
-            window.request_animation_frame();
-        }
-        let above = f32::from(scroll.offset().y) / one;
-        let foot_height = if foot.is_empty() { 0.0 } else { SIDE * 2.0 + (ROW + GAP) * foot.len() as f32 - GAP };
+        let seen = f32::from(scroll.bounds().size.height);
+        let above = f32::from(scroll.offset().y);
+        let foot_height = if foot.is_empty() { 0.0 } else { metrics.side * 2.0 + metrics.height(foot.len()) };
         let pill = now.pill(window, cx);
         let reach = foot_height * pill.as_ref().map_or(0.0, |pill| pill.in_foot);
         let pill = pill.map(|state::Pill { at, inside, in_foot }| div()
             .absolute()
             .left(unit(SIDE + INDENT * inside))
             .right(unit(SIDE))
-            .top(unit(at + above * (1.0 - in_foot) + seen * in_foot))
+            .top(px(at + above * (1.0 - in_foot) + seen * in_foot))
             .h(unit(ROW))
             .rounded(unit(ROUND))
             .bg(colors.hover)
-            .border(px(1.5))
-            .border_color(if ringed { colors.focus } else { transparent_black() }));
-        let under = div().absolute().top_0().left_0().right_0().h(unit(seen + reach)).overflow_hidden().children(pill);
+            .border(ring_width(&theme))
+            .border_color(if ringed { colors.focus } else { colors.edge_on }));
+        let under = div().absolute().top_0().left_0().right_0().h(px(seen + reach)).overflow_hidden().children(pill);
         let mut list = div().w_full().px(unit(SIDE)).pb(unit(SIDE));
-        for (at, section) in sections.iter().enumerate() {
-            let open = now.open(&section.title, window, cx);
+        for (at, ((key, section), body)) in sections.iter().zip(bodies).enumerate() {
+            let is_open = body.expanded;
+            let empty = section.items.is_empty() && !section.empty.is_empty();
             let title = (!section.title.is_empty()).then(|| {
                 let (press, fold) = (state.clone(), state.clone());
-                let (name, also, id) = (section.title.clone(), section.title.clone(), section.id.clone());
-                let is_open = !now.is_folded(&section.title);
+                let (title_key, arrow_key, id) = (key.clone(), key.clone(), section.id.clone());
+                let focused = body.focus.as_ref().is_some_and(|handle| by_keyboard(handle, window));
                 div()
-                    .id(ElementId::from((ElementId::from("title"), section.title.clone())))
+                    .id(key.clone())
                     .role(Role::Button)
                     .aria_label(section.title.clone())
                     .aria_expanded(is_open)
+                    .when(is_open && empty, |made| made.aria_description(section.empty.clone()))
+                    .when_some(body.focus, |made, handle| made.track_focus(&handle.tab_index(0).tab_stop(lively(cx))))
+                    .relative()
                     .w_full()
                     .h(unit(ROW))
                     .mb(unit(GAP))
@@ -176,7 +188,12 @@ impl RenderOnce for SideNav {
                     .cursor_pointer()
                     .text_color(colors.text)
                     .hover(move |style| style.bg(colors.hover.opacity(0.5)))
-                    .on_click(move |_, _, cx| press.update(cx, |state, cx| state.press_title(&name, id.as_ref(), cx)))
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        press.update(cx, |state, cx| state.press_title(&title_key, id.as_ref(), cx));
+                    })
+                    .tip(section.title.clone(), &theme)
+                    .when(focused, |made| made.child(div().absolute().inset_0().rounded(unit(ROUND)).border(ring_width(&theme)).border_color(colors.focus)))
                     .children(section.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(Tone::Dim)))
                     .child(div().flex_1().min_w_0().truncate().sized(&theme, Size::M).child(section.title.clone()))
                     .child(
@@ -188,71 +205,90 @@ impl RenderOnce for SideNav {
                             .hover(move |style| style.bg(colors.hover))
                             .on_click(move |_, _, cx| {
                                 cx.stop_propagation();
-                                fold.update(cx, |state, cx| state.set_folded(&also, is_open, cx));
+                                fold.update(cx, |state, cx| state.expand(&arrow_key, None, cx));
                             })
                             .child(Icon::new(if is_open { "chevron-down" } else { "chevron-right" }).size(Size::S).paint(Tone::Dim)),
                     )
             });
             let is_group = title.is_some();
             let line = is_group.then(|| div().absolute().left(unit(LINE_AT)).top(unit(GAP)).bottom(unit(GAP)).w(px(1.0)).bg(colors.line_strong));
-            let nothing = (section.items.is_empty() && !section.empty.is_empty()).then(|| {
-                div().h(unit(ROW)).px(unit(INSIDE)).flex().items_center().text_color(colors.faint).sized(&theme, Size::S).child(div().truncate().child(section.empty.clone()))
+            let drawn = is_open || body.height > 0.0;
+            let nothing = (drawn && empty).then(|| {
+                div()
+                    .id((key.clone(), "hint"))
+                    .when(is_open, |made| made.role(Role::Label).aria_label(section.empty.clone()))
+                    .flex_none()
+                    .h(unit(ROW))
+                    .px(unit(INSIDE))
+                    .flex()
+                    .items_center()
+                    .text_color(colors.faint)
+                    .sized(&theme, Size::S)
+                    .child(div().min_w_0().truncate().child(section.empty.clone()))
             });
-            let items = section.items.iter().map(|item| row(item, item.id == picked, &state, &theme));
+            let items = if drawn { &section.items[..] } else { &[] };
             list = list.child(
                 div()
                     .w_full()
-                    .when(at > 0, |made| made.pt(unit(APART)))
+                    .relative()
+                    .when(at > 0, |made| made.pt(unit(APART)).child(divider(APART * 0.5, INSIDE, &theme)))
                     .children(title)
                     .child(
                         div()
                             .relative()
                             .w_full()
-                            .h(unit(section.height() * open))
+                            .h(px(body.height))
                             .when(is_group, |made| made.pl(unit(INDENT)))
                             .overflow_hidden()
-                            .opacity(open)
+                            .opacity(body.open)
                             .flex()
                             .flex_col()
                             .gap(unit(GAP))
                             .children(line)
-                            .children(items)
+                            .children(items.iter().map(|item| row(item, item.id == picked, is_open, &state, &theme)))
                             .children(nothing),
                     ),
             );
         }
-        let keys = state.clone();
-        let groups: Vec<_> = sections.iter().filter_map(|section| Some((section.id.clone()?, section.title.clone()))).collect();
-        let foot = (!foot.is_empty()).then(|| div().flex_none().w_full().p(unit(SIDE)).flex().flex_col().gap(unit(GAP)).children(foot.iter().map(|item| row(item, item.id == picked, &state, &theme))));
+        let has_pages = keys.has_pages();
+        let foot = (!foot.is_empty()).then(|| {
+            div()
+                .relative()
+                .flex_none()
+                .w_full()
+                .p(unit(SIDE))
+                .flex()
+                .flex_col()
+                .gap(unit(GAP))
+                .when(!sections.is_empty(), |made| made.child(divider(SIDE * 0.5, SIDE + INSIDE, &theme)))
+                .children(foot.iter().map(|item| row(item, item.id == picked, true, &state, &theme)))
+        });
+        let measured = scroll.clone();
         div()
+            .on_children_prepainted(move |_, window, _| {
+                if f32::from(measured.bounds().size.height) != seen {
+                    window.request_animation_frame();
+                }
+            })
             .id(id)
             .role(Role::TabList)
             .relative()
             .overflow_hidden()
-            .track_focus(&handle.tab_index(0).tab_stop(lively(cx)))
+            .track_focus(&handle.tab_index(0).tab_stop(lively(cx) && has_pages))
             .size_full()
             .flex()
             .flex_col()
-            .on_key_down(move |event: &KeyDownEvent, _, cx| {
-                let at = order.iter().position(|id| *id == picked);
-                let last = order.len().saturating_sub(1);
-                let to = match event.keystroke.key.as_str() {
-                    "up" => at.map_or(0, |at| at.saturating_sub(1)),
-                    "down" => at.map_or(0, |at| (at + 1).min(last)),
-                    way @ ("left" | "right") => {
-                        if let Some(title) = groups.iter().find(|(id, _)| *id == picked).map(|(_, title)| title) {
-                            cx.stop_propagation();
-                            keys.update(cx, |state, cx| state.set_folded(title, way == "left", cx));
-                        }
-                        return;
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                let Some(key) = plain_key(event) else { return };
+                if matches!(key, "left" | "right") {
+                    if let Some(group) = &keys.group {
+                        cx.stop_propagation();
+                        state.update(cx, |state, cx| state.expand(group, Some(key == "right"), cx));
                     }
-                    "home" => 0,
-                    "end" => last,
-                    _ => return,
-                };
-                cx.stop_propagation();
-                if let Some(id) = order.get(to) {
-                    keys.update(cx, |state, cx| {
+                } else if let Some(id) = keys.page(key) {
+                    cx.stop_propagation();
+                    state.update(cx, |state, cx| {
+                        state.focus(window, cx);
                         state.pick(id, cx);
                         state.show(cx);
                     });
