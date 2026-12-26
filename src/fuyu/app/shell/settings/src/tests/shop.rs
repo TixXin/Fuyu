@@ -46,7 +46,8 @@ fn a_plugin_is_installed_and_updated_from_the_market(cx: &mut TestAppContext) {
     let goods = vec![good("have", Some("2.0.0")), fresh, good("old", Some("1.0.0"))];
     let (told, _, cx) = show_with(cx, stocked(goods), Target::Page(MARKET), 980.0);
     assert!(has(cx, "Rust plugin") && has(cx, "Node plugin"));
-    assert!(has(cx, "This version cannot run Node plugins yet"));
+    assert!(!has(cx, "This version cannot run Node plugins yet"));
+    assert!(!has(cx, "Download Node to run this plugin"));
     assert!(has(cx, "1.0.0 → 2.0.0"));
     assert!(!has(cx, "have: Update") && !has(cx, "have: Install"));
     press(cx, Role::Button, "fresh: Install");
@@ -103,7 +104,7 @@ fn the_page_of_installed_plugins_updates_too(cx: &mut TestAppContext) {
     facts.cards = vec![card("first", Status::Running), second];
     let (told, _, cx) = show_with(cx, facts, Target::Page(PLUGINS), 980.0);
     assert!(has(cx, "Rust plugin") && has(cx, "Node plugin"));
-    assert!(has(cx, "This version cannot run Node plugins yet"));
+    assert!(has(cx, "Download Node to run this plugin"));
     press(cx, Role::Button, "first: Update");
     assert_eq!(told.take(), [Said::Act("first".into(), Act::Put { also_moved: false })]);
     assert!(!has(cx, "second: Update"));

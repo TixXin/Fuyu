@@ -619,19 +619,24 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
     ) {
         let (InputSent::Text(text) | InputSent::Entered(text)) = event;
-        if *text != self.query {
-            self.results = None;
-            let start = self.query.is_empty();
-            self.query = text.clone();
-            self.look_up(cx);
+        let text = text.clone();
+        let enter = matches!(event, InputSent::Entered(_));
+        cx.defer_in(window, move |this, window, cx| {
+            if this.search.read(cx).text(cx) != text {
+                return;
+            }
+            let start = this.query.is_empty();
+            this.results = None;
+            this.query = text;
+            this.look_up(cx);
             if start {
-                self.found.update(cx, |list, cx| list.show(0, cx));
+                this.found.update(cx, |list, cx| list.show(0, cx));
+            }
+            if enter {
+                this.follow(0, window, cx);
             }
             cx.notify();
-        }
-        if matches!(event, InputSent::Entered(_)) {
-            self.follow(0, window, cx);
-        }
+        });
     }
 
     fn chosen(

@@ -352,52 +352,29 @@ async fn a_killed_process_is_told_at_once_and_only_the_busy_one_is_set_apart() {
     let bench = Bench::new();
     let mut idle = bench.run("@t/idle", plugins::ECHO).await;
     let mut busy = bench.run("@t/busy", &plugins::sleeps(0, 4000, 1)).await;
-    let Ok(mut other) = bench.start("@x/other", plugins::ECHO, false).await else {
-        panic!("the other process did not start")
-    };
+    let lost = |running, alone| Heard::Ended(Ending::ProcessLost { running, alone });
     assert_eq!(idle.ask("[1]").await, answer("[1]"));
     busy.spin();
     assert_eq!(idle.ask("[2]").await, answer("[2]"));
     let began = Instant::now();
     bench.sandbox.kill_all();
-    assert_eq!(
-        idle.next().await,
-        Heard::Ended(Ending::ProcessLost {
-            running: false,
-            alone: false
-        })
-    );
-    assert_eq!(
-        busy.next().await,
-        Heard::Ended(Ending::ProcessLost {
-            running: true,
-            alone: false
-        })
-    );
-    assert_eq!(
-        other.next().await,
-        Heard::Ended(Ending::ProcessLost {
-            running: false,
-            alone: false
-        })
-    );
-    assert!(
-        began.elapsed() < Duration::from_millis(500),
-        "{:?}",
-        began.elapsed()
-    );
+    assert_eq!(idle.next().await, lost(false, false));
+    assert_eq!(busy.next().await, lost(true, false));
+    assert!(began.elapsed() < Duration::from_millis(500), "{:?}", began.elapsed());
+
     let mut idle = bench.run("@t/idle", plugins::ECHO).await;
     let mut busy = bench.run("@t/busy", &plugins::sleeps(0, 4000, 1)).await;
+    let Ok(mut other) = bench.start("@x/other", plugins::ECHO, false).await else {
+        panic!("the other process did not start")
+    };
     busy.spin();
     assert_eq!(idle.ask("[3]").await, answer("[3]"));
+    let began = Instant::now();
     bench.sandbox.kill_all();
-    assert_eq!(
-        busy.next().await,
-        Heard::Ended(Ending::ProcessLost {
-            running: true,
-            alone: true
-        })
-    );
+    assert_eq!(idle.next().await, lost(false, false));
+    assert_eq!(busy.next().await, lost(true, true));
+    assert_eq!(other.next().await, lost(false, false));
+    assert!(began.elapsed() < Duration::from_millis(500), "{:?}", began.elapsed());
 }
 
 #[tokio::test(flavor = "multi_thread")]

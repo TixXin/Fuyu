@@ -119,7 +119,6 @@ impl SettingsWindow {
         let title = said(&card.title, lang);
         let (word, tone, detail) = state(card);
         let is_open = self.opened.as_ref() == Some(&card.plugin);
-        let supported = app_kernel::supports_runtime(card.runtime);
         let good = self.facts.shop.as_ref().and_then(|shop| shop.goods.iter().find(|good| good.id == card.plugin && good.can_update));
         let icon = card
             .icon
@@ -147,7 +146,7 @@ impl SettingsWindow {
                     .paint(Tone::Dim)
                     .lines(2),
             )
-            .when(!supported, |about| {
+            .when(word == Word::NodeUnavailable, |about| {
                 about.child(Text::plain("runtime-state", Word::NodeUnavailable.shared(lang)).size(Size::S).paint(Tone::Warn).lines(3))
             })
             .children(detail.map(|why| {

@@ -232,16 +232,17 @@ fn caches_that_every_version_names_are_left_out() {
         )
     };
     let world = World::new(&BEFORE);
-    world.fill(&[
-        ("engine/data/@a/x/thumbs/1.png", "picture"),
-        (
-            "engine/packages/@a/x/one/plugin.toml",
-            &about("cache = [\"thumbs/\"]"),
-        ),
-    ]);
     let cached = "engine/data/@a/x/thumbs/1.png";
+    world.fill(&[
+        (cached, "picture"),
+        ("engine/packages/@a/x/one/plugin.wasm", "quiet"),
+        ("engine/packages/@a/x/one/plugin.toml", &about("cache = [\"thumbs/\"]")),
+    ]);
     assert_eq!(world.sum_in(&world.make(), cached), None);
-    world.fill(&[("engine/packages/@a/x/two/plugin.toml", &about(""))]);
+    world.fill(&[
+        ("engine/packages/@a/x/two/plugin.wasm", "quiet"),
+        ("engine/packages/@a/x/two/plugin.toml", &about("")),
+    ]);
     assert!(world.sum_in(&world.make(), cached).is_some());
 }
 

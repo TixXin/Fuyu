@@ -214,17 +214,17 @@ impl Market {
         self.kernel.plugins().into_iter().find(|plugin| *plugin.id == *id)
     }
 
-    fn choice<'l>(&self, listing: &'l Listing, revoked: &Revoked, installed: Option<&str>, beta: bool) -> Choice<'l> {
+    fn choice<'l>(&self, listing: &'l Listing, revoked: &Revoked, installed: Option<&app_kernel::Plugin>, beta: bool) -> Choice<'l> {
         let host = Host {
             version: &self.version,
             system: SYSTEM,
             offers: &|contract| self.kernel.offers(contract),
         };
-        let version = installed.map(Version::parse).transpose();
+        let version = installed.map(|plugin| Version::parse(&plugin.version).map(|v| (v, plugin.runtime))).transpose();
         let Ok(version) = version else {
             return Choice::default();
         };
-        choose(listing, &host, revoked, version.as_ref(), beta, (self.clock)())
+        choose(listing, &host, revoked, version, beta, (self.clock)())
     }
 
     pub fn trusted(&self) -> &[Key] {

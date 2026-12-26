@@ -1,3 +1,4 @@
+use fuyu_api::PluginRuntime;
 use semver::Version;
 
 use super::{
@@ -40,7 +41,7 @@ pub fn choose<'l>(
     listing: &'l Listing,
     host: &Host,
     revoked: &Revoked,
-    installed: Option<&Version>,
+    installed: Option<(Version, PluginRuntime)>,
     beta: bool,
     now: i64,
 ) -> Choice<'l> {
@@ -55,19 +56,19 @@ pub fn choose<'l>(
         .filter(|release| revoked.stops(id, release.version_text()).is_none())
         .collect();
     let quiet = |release: &&&Release| revoked.of(id, release.version_text()).is_none();
-    let supported = |release: &&&Release| app_kernel::supports_runtime(release.runtime);
     let cooled = |release: &&&Release| release.has_cooled(listing.official, now);
-    let Some(installed) = installed else {
+    let Some((installed, runtime)) = installed else {
         let first = all.iter().filter(quiet).find(|release| listing.official || cooled(release));
         return Choice {
             install: first.or_else(|| all.iter().find(quiet)).copied(),
             ..Choice::default()
         };
     };
-    let newer = |release: &&&Release| release.version.cmp_precedence(installed).is_gt();
+    let same_runtime = |release: &&&Release| release.runtime == runtime;
+    let newer = |release: &&&Release| release.version.cmp_precedence(&installed).is_gt();
     Choice {
         install: None,
         update: all.iter().filter(quiet).find(newer).copied(),
-        by_itself: all.iter().filter(quiet).filter(supported).filter(cooled).find(newer).copied(),
+        by_itself: all.iter().filter(quiet).filter(same_runtime).filter(cooled).find(newer).copied(),
     }
 }

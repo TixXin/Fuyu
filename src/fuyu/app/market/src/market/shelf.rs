@@ -70,7 +70,7 @@ impl Market {
             }
             let beta = now.chosen.beta.contains(id);
             let installed = plugin.map(|plugin| plugin.version.clone());
-            let choice = self.choice(listing, &revoked, installed.as_deref(), beta);
+            let choice = self.choice(listing, &revoked, plugin, beta);
             let offered = choice.install.or(choice.update);
             let current = || listing.releases.iter().find(|release| Some(release.version_text()) == installed.as_deref());
             let Some(shown) = offered.or_else(current).or_else(|| listing.releases.first().filter(|_| plugin.is_some())) else {

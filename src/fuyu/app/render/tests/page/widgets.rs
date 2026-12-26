@@ -167,14 +167,15 @@ fn rows_that_arrive_later_bring_their_menus(cx: &mut TestAppContext) {
     cx.press(Role::MenuItem, "置顶");
     assert_eq!(told.take(), [json!({ "action": "\"pin\"", "list": "history", "row": "a", "value": ["a"] })]);
     right_click(cx, Role::ListItem, "第二条");
-    put(&page, cx, "history", vec![with_menu("a", "第一条"), with_menu("c", "第三条")]);
+    put(&page, cx, "history", vec![with_menu("c", "第三条"), with_menu("a", "第一条")]);
     cx.press(Role::MenuItem, "置顶");
     assert!(told.take().is_empty());
     set(&page, cx, column([list("history", 2)]));
     put(&page, cx, "history", vec![with_menu("b", "第二条"), with_menu("a", "第一条")]);
+    assert!(told.take().iter().all(|event| event.get("rows").is_some()));
     right_click(cx, Role::ListItem, "第二条");
     cx.press(Role::MenuItem, "置顶");
-    assert!(told.take().contains(&json!({ "action": "\"pin\"", "list": "history", "row": "b", "value": ["b"] })));
+    assert_eq!(told.take(), [json!({ "action": "\"pin\"", "list": "history", "row": "b", "value": ["b"] })]);
 }
 
 fn card() -> fuyu_view::Popover {

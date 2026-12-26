@@ -218,13 +218,17 @@ fn an_address_is_https_unless_it_is_for_trying() {
 }
 
 fn picked(versions: &[serde_json::Value], revoked: &Revoked, installed: Option<&str>, beta: bool, day: i64) -> [Option<String>; 3] {
+    picked_for(versions, revoked, installed, PluginRuntime::Rust, beta, day)
+}
+
+fn picked_for(versions: &[serde_json::Value], revoked: &Revoked, installed: Option<&str>, runtime: PluginRuntime, beta: bool, day: i64) -> [Option<String>; 3] {
     let read = index(&json!([official(versions)]));
     assert_eq!(read.unread, Vec::<String>::new());
     let one = read.get("@fuyu/b").unwrap();
     let host = Host { version: &Version::new(1, 2, 0), system: "windows", offers: &|name| name == "net/v1" };
-    let installed = installed.map(|version| Version::parse(version).unwrap());
+    let installed = installed.map(|version| (Version::parse(version).unwrap(), runtime));
     let start = "2026-12-01T00:00:00Z".parse::<jiff::Timestamp>().unwrap().as_millisecond();
-    let choice = choose(one, &host, revoked, installed.as_ref(), beta, start + day * DAY);
+    let choice = choose(one, &host, revoked, installed, beta, start + day * DAY);
     [choice.install, choice.update, choice.by_itself].map(|one| one.map(|one| one.version_text().to_owned()))
 }
 
@@ -233,7 +237,7 @@ fn some(version: &str) -> Option<String> {
 }
 
 #[test]
-fn runtimes_are_checked_per_version_and_node_is_never_an_automatic_update() {
+fn runtimes_are_checked_per_version_and_never_switched_automatically() {
     let versions = [
         version("1.0.0", json!({})),
         version("2.0.0", json!({ "runtime": "node", "urgent": true })),
@@ -249,6 +253,11 @@ fn runtimes_are_checked_per_version_and_node_is_never_an_automatic_update() {
     assert!(read.unread.iter().all(|why| why.contains("runtime")));
     let picked = picked(&versions[..2], &Revoked::default(), Some("1.0.0"), false, 30);
     assert_eq!(picked, [None, some("2.0.0"), None]);
+    let node = |items: &[serde_json::Value]| {
+        picked_for(items, &Revoked::default(), Some("1.0.0"), PluginRuntime::Node, false, 30)
+    };
+    assert_eq!(node(&versions[1..2]), [None, some("2.0.0"), some("2.0.0")]);
+    assert_eq!(node(&[version("2.0.0", json!({}))]), [None, some("2.0.0"), None]);
 }
 
 #[test]

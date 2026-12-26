@@ -54,7 +54,6 @@ fn is_between(window: HWND) -> bool {
         && !is_card(window)
         && order::frame(window).is_some_and(|area| !area.is_empty())
         && !HELPERS.contains(&order::class(window).as_str())
-        && !order::is_cloaked(window)
 }
 
 fn walk(from: HWND, way: GET_WINDOW_CMD) -> impl Iterator<Item = HWND> {

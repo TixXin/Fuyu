@@ -54,7 +54,7 @@ impl Market {
             let now = self.now();
             (now.chosen.beta.contains(&listing.id), now.known.get(&listing.id).cloned())
         };
-        let choice = self.choice(listing, &revoked, installed.map(|plugin| plugin.version.as_str()), beta);
+        let choice = self.choice(listing, &revoked, installed, beta);
         let by_itself = agreed == Agreed::OnlyByItself;
         if by_itself && !matches!(installed.map(|plugin| &plugin.source), Some(Source::Official | Source::Market)) {
             return Err(Stuck::NothingNewer);
