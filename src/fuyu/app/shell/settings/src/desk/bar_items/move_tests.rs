@@ -13,6 +13,8 @@ use crate::{
 const A: &str = "rust#clock";
 const B: &str = "node#clock";
 const C: &str = "third#clock";
+const D: &str = "z#clock";
+const X: &str = "x#clock";
 
 fn trio() -> [Offered; 3] {
     [Offered::new(A, Right, 1), Offered::new(B, Right, 2), Offered::new(C, Right, 3)]
@@ -448,4 +450,93 @@ fn a_move_that_would_require_pinning_an_unrelated_zone_is_rejected() {
     let offered = [Offered::new(A, Center, 1), Offered::new(B, Left, 2), Offered::new(C, Right, 3)];
     assert_eq!(ids(&arrange(&offered, &original)), [A, C, B]);
     assert!(BarMove::plan(&original, &offered, C, Left, None).is_err());
+}
+
+#[test]
+fn moving_the_first_right_item_keeps_the_center_automatic_after_reopening() {
+    let (home, _kept, desk) = setup();
+    let original = [Placement::new(X, Right), Placement::new(B, Left)];
+    let mut offered = [
+        Offered::new(X, Right, 0), Offered::new(A, Center, 1),
+        Offered::new(D, Right, 2), Offered::new(B, Left, 3),
+    ];
+    assert_eq!(desk.set_bar_items(&[], &original), Ok(Saved));
+    assert_eq!(ids(&arrange(&offered, &original)), [A, X, D, B]);
+    let mut plan = BarMove::plan(&original, &offered, X, Left, None).unwrap().unwrap();
+    assert_eq!(ids(plan.items()), [A, D, B, X]);
+    assert_eq!(plan.proposed(), [
+        Placement::new(D, Right), Placement::new(B, Left), Placement::new(X, Left),
+    ]);
+    offered.reverse();
+    assert!(!plan.refresh_preview(&offered).unwrap());
+    let mut receipt = save(&desk, &plan, &offered);
+    assert!(matches!(desk.save_bar_move(&plan, &offered), Ok(BarMoveSave::Unchanged)));
+    let reopened = Desk::new(Preferences::open(home.path().join("settings.json")).0);
+    let saved = reopened.island().0.bar_items;
+    assert_eq!(saved, plan.proposed());
+    assert_eq!(arrange(&offered, &saved), plan.items());
+    assert_eq!(receipt.undo(), Ok(Saved));
+    assert_eq!(desk.island().0.bar_items, original);
+}
+
+#[test]
+fn tied_center_items_stay_automatic_before_the_remaining_right_item() {
+    let prefix = "prefix#clock";
+    let side = "side#clock";
+    let original = [Placement::new(prefix, Left), Placement::new(X, Right), Placement::new(B, Left)];
+    let offered = [
+        Offered::new(D, Right, 1), Offered::new(B, Left, 2), Offered::new(C, Center, 1),
+        Offered::new(A, Center, 1), Offered::new(X, Right, 0), Offered::new(prefix, Left, 1),
+        Offered::new(side, Left, 1),
+    ];
+    assert_eq!(ids(&arrange(&offered, &original)), [prefix, side, A, C, X, D, B]);
+    let plan = BarMove::plan(&original, &offered, X, Left, Some(B)).unwrap().unwrap();
+    assert_eq!(ids(plan.proposed()), [prefix, D, X, B]);
+    assert_eq!(ids(&arrange(&offered, plan.proposed())), [prefix, side, A, C, D, X, B]);
+    let reverse = BarMove::plan(&original, &offered, B, Right, None).unwrap().unwrap();
+    assert_eq!(reverse.proposed(), [
+        Placement::new(prefix, Left), Placement::new(X, Right), Placement::new(B, Right),
+    ]);
+    assert_eq!(ids(&arrange(&offered, reverse.proposed())), [prefix, side, A, C, X, D, B]);
+}
+
+#[test]
+fn interleaved_groups_release_redundant_anchors_and_keep_hidden_more_and_missing_items() {
+    let (_home, kept, desk) = setup();
+    let hidden = "hidden#bar";
+    let more = "more#bar";
+    let away = "away#bar";
+    let raw = json!({"bar_items":[
+        {"id":X,"zone":"right"}, {"id":B,"zone":"left","extra":8},
+        {"id":more,"zone":"right","in_more":true}, {"id":away,"zone":"right","extra":9}
+    ]});
+    kept.set("island", &raw).unwrap();
+    let original = desk.island().0.bar_items;
+    let offered = [
+        Offered::new(A, Center, 0), Offered::new(D, Right, 1), Offered::new(more, Right, 2),
+        Offered::new(X, Right, 3), Offered::new(C, Right, 4), Offered::new(hidden, Left, 4).off(),
+        Offered::new(B, Left, 5),
+    ];
+    assert_eq!(ids(&arrange(&offered, &original)), [A, D, X, C, hidden, B, more, away]);
+    let plan = BarMove::plan(&original, &offered, X, Left, None).unwrap().unwrap();
+    assert_eq!(ids(plan.proposed()), [C, hidden, B, X, more, away]);
+    assert_eq!(ids(plan.items()), [A, D, C, hidden, B, X, more, away]);
+    let mut receipt = save(&desk, &plan, &offered);
+    let saved = desk.island().0.bar_items;
+    assert!(saved[1].hidden);
+    assert!(saved[4].in_more);
+    assert_eq!(arrange(&offered, &saved), plan.items());
+    assert_eq!(receipt.undo(), Ok(Saved));
+    assert_eq!(kept.get::<Value>("island").unwrap(), Some(raw));
+}
+
+#[test]
+fn a_later_right_item_cannot_put_the_center_before_a_saved_left_item() {
+    let original = [Placement::new(X, Right), Placement::new(B, Left), Placement::new(C, Right)];
+    let offered = [
+        Offered::new(X, Right, 0), Offered::new(A, Center, 1), Offered::new(C, Right, 2),
+        Offered::new(D, Right, 3), Offered::new(B, Left, 4),
+    ];
+    assert_eq!(ids(&arrange(&offered, &original)), [A, X, B, C, D]);
+    assert!(BarMove::plan(&original, &offered, X, Left, None).is_err());
 }

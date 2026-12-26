@@ -21,12 +21,34 @@ pub struct BarMove {
     preview: Preview,
 }
 
-fn first_misplaced<'a>(
-    target: &[Placement],
+fn anchor_for_empty_zone<'a>(
+    target: &'a [Placement],
+    item: &Offered,
+    seen: &BTreeSet<&str>,
+    zones: &[Zone; 2],
+) -> Option<&'a str> {
+    let known = |entry: &Placement| seen.contains(entry.id.as_str());
+    if target.iter().any(|entry| entry.zone == item.zone && known(entry)) {
+        return None;
+    }
+    for anchor in target.iter().filter(|entry| zones.contains(&entry.zone) && !known(entry)) {
+        let keep = |entry: &Placement| entry.id == anchor.id || known(entry);
+        let draft: Vec<_> = target.iter().filter(|entry| keep(entry)).cloned().collect();
+        let expected = target.iter().filter(|entry| entry.id == item.id || keep(entry));
+        if arrange(std::slice::from_ref(item), &draft).iter().eq(expected) {
+            return Some(anchor.id.as_str());
+        }
+    }
+    None
+}
+
+fn next_anchor<'a>(
+    target: &'a [Placement],
     replay: &[Placement],
     arrivals: &'a [Offered],
     fixed: &BTreeSet<&'a str>,
-) -> Option<&'a Offered> {
+    zones: &[Zone; 2],
+) -> Option<&'a str> {
     let mut seen = fixed.clone();
     for item in arrivals {
         let id = item.id.as_str();
@@ -39,7 +61,10 @@ fn first_misplaced<'a>(
                 .count()
         };
         if position(replay) != position(target) {
-            return Some(item);
+            if zones.contains(&item.zone) {
+                return Some(id);
+            }
+            return anchor_for_empty_zone(target, item, &seen, zones);
         }
         seen.insert(id);
     }
@@ -131,19 +156,26 @@ impl BarMove {
                 .collect::<Vec<_>>()
         };
         let replay = |ids: &BTreeSet<&str>| arrange(&self.candidates.for_draft(ids), &draft(ids));
+        let arrivals = self.candidates.arrivals();
         let mut added = Vec::new();
-        loop {
-            let items = replay(&fixed);
+        let mut items = replay(&fixed);
+        for _ in 0..arrivals.len() {
             if items == self.target {
                 break;
             }
-            let next = first_misplaced(&self.target, &items, self.candidates.arrivals(), &fixed)
-                .filter(|item| self.zones.contains(&item.zone))
-                .ok_or("cannot reproduce the full bar item order in these zones")?;
-            fixed.insert(next.id.as_str());
-            added.push(next.id.as_str());
+            let Some(next) = next_anchor(&self.target, &items, arrivals, &fixed, &self.zones) else {
+                break;
+            };
+            if !fixed.insert(next) {
+                break;
+            }
+            added.push(next);
+            items = replay(&fixed);
         }
-        loop {
+        if items != self.target {
+            return Err("cannot reproduce the full bar item order in these zones".to_owned());
+        }
+        for _ in 0..added.len() {
             let count = fixed.len();
             for &id in &added {
                 if fixed.remove(id) && replay(&fixed) != self.target {
@@ -151,9 +183,10 @@ impl BarMove {
                 }
             }
             if fixed.len() == count {
-                return Ok(draft(&fixed));
+                break;
             }
         }
+        Ok(draft(&fixed))
     }
 
     pub fn refresh_preview(&mut self, offered: &[Offered]) -> Result<bool, String> {
