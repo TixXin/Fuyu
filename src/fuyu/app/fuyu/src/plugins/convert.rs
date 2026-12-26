@@ -237,12 +237,44 @@ fn button_style(style: view::ButtonStyle) -> ButtonStyle {
     }
 }
 
+fn hover_text(text: &str) -> String {
+    if text.len() > view::BYTE_LIMIT {
+        return String::new();
+    }
+    let mut flat = String::with_capacity(text.len());
+    let mut space = false;
+    for ch in text.chars() {
+        if ch.is_whitespace() || ch.is_control() {
+            space = !flat.is_empty();
+            continue;
+        }
+        if matches!(ch, '\u{061c}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}') {
+            continue;
+        }
+        if space {
+            flat.push(' ');
+            space = false;
+        }
+        flat.push(ch);
+    }
+    if flat.chars().all(|ch| matches!(ch, ' ' | '\u{200c}' | '\u{200d}' | '\u{fe0e}' | '\u{fe0f}')) {
+        flat.clear();
+    }
+    flat
+}
+
 fn hover_button(button: &view::Button, assets: Assets) -> HoverButton {
+    let icon = button.icon.as_ref().and_then(|source| icon(source, assets));
+    let label = hover_text(&button.label);
+    let name = hover_text(&button.name);
+    let visible = if label.is_empty() && icon.is_none() { &name } else { &label };
+    let short = cut(visible, BUTTON_MAX);
+    let name = if name.is_empty() { label } else { name };
     HoverButton {
         action: packed(button),
-        label: cut(&button.label, BUTTON_MAX).into(),
-        name: cut(&button.name, TITLE_MAX).into(),
-        icon: button.icon.as_ref().and_then(|source| icon(source, assets)),
+        label: short.into(),
+        name: name.into(),
+        icon,
         style: button_style(button.style),
         tone: tone(button.tone),
         busy: button.busy,
@@ -259,6 +291,8 @@ pub fn hover(plugin: &str, id: &str, hover: &view::Hover, page: Option<SharedStr
     HoverEntry {
         key: key(plugin, id),
         plugin: plugin.to_owned().into(),
+        revision: 0,
+        press_id: None,
         title: cut(&hover.title, TITLE_MAX).into(),
         body: cut(&hover.body, BODY_MAX).into(),
         badge: cut(&hover.badge, BUTTON_MAX).into(),

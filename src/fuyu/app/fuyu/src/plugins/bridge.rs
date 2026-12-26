@@ -125,7 +125,7 @@ pub struct Bridge {
     pub(super) held: RefCell<HashSet<At>>,
     pub(super) widest: RefCell<HashMap<SharedString, String>>,
     lined: RefCell<Option<At>>,
-    pub(super) hovered: RefCell<Vec<At>>,
+    pub(super) hovered: RefCell<super::hovers::Hovers>,
     pub(super) takes: RefCell<HashMap<At, Takes>>,
     pub(super) dropped: RefCell<HashMap<At, Vec<PathBuf>>>,
     pub(super) escapes: RefCell<HashMap<At, Action>>,
@@ -242,6 +242,7 @@ impl Bridge {
                 let mut deliver = |island: &mut app_shell_ui::Island, window: &mut Window, cx: &mut gpui::Context<app_shell_ui::Island>| {
                     if let Some(msg) = pending.take() {
                         bridge.invalidate_previews(&msg, cx);
+                        bridge.refresh_hovers(&msg, cx);
                         bridge.take(msg, island, window, cx);
                     }
                 };

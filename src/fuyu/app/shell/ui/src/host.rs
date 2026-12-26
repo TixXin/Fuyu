@@ -124,6 +124,8 @@ pub struct HoverButton {
 pub struct HoverEntry {
     pub key: SharedString,
     pub plugin: SharedString,
+    pub revision: u64,
+    pub press_id: Option<String>,
     pub title: SharedString,
     pub body: SharedString,
     pub badge: SharedString,
@@ -135,6 +137,15 @@ pub struct HoverEntry {
     pub urgent_ms: Option<f64>,
     pub has_action: bool,
     pub page: Option<SharedString>,
+}
+
+impl HoverEntry {
+    pub fn body_press(&self) -> Option<Deed> {
+        self.has_action.then(|| Deed::HoverPressed {
+            key: self.key.clone(),
+            action: self.press_id.clone(),
+        })
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
