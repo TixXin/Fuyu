@@ -17,7 +17,7 @@
 - [ ] 远端已同步过但 `meta.json` 消失或设备数据被清空时暂停确认（`RemoteCleared`），确认前不覆盖
 - [ ] 远端加密头丢失、曾加密的位置变成明文、或明文位置出现加密文件时立即停下询问（`EncryptionRemoved`），确认前不读不写
 - [ ] 远端 `meta.json` 的 `schemaVersion` 大于 1 时整轮停下提示升级；单个类别文件 `schemaVersion` 大于 1 时仅跳过该类别并提示升级
-- [ ] 端到端加密格式与旧版完全一致：Argon2id（64 MiB、3 轮、1 并行）派生密钥封装 32 字节随机数据密钥（AAD 为 `fuyu-sync/meta.json:wrap:v1`），类别文件用 XChaCha20-Poly1305 加密（AAD 为 `fuyu-sync:v1:<schemaVersion>:<path>`），能直接解开旧版写出的密文并写出旧版可读的密文
+- [x] 端到端加密格式与旧版完全一致：Argon2id（64 MiB、3 轮、1 并行）派生密钥封装 32 字节随机数据密钥（AAD 为 `fuyu-sync/meta.json:wrap:v1`），类别文件用 XChaCha20-Poly1305 加密（AAD 为 `fuyu-sync:v1:<schemaVersion>:<path>`），能直接解开旧版写出的密文并写出旧版可读的密文
 - [ ] 加密口令至少 10 个字符；修改口令只重包 `meta.json` 数据密钥，不重写全部设备文件；关闭加密把远端迁回明文并清理 `plugin-secrets` 远端文件；支持用本机数据重置远端（可选明文或新口令）
 - [ ] 恢复密钥以 `FUYU-` 开头（8 组 7 位自定义 Base32，含 3 字节校验，容忍大小写、空格与连字符，拒绝错字）；复制时写 `unrecorded: true` 不进剪贴板历史，60 秒后若剪贴板仍是该恢复密钥则自动清掉；支持导出为下载目录下的 `fuyu-sync-recovery-key-*.txt`（重名自动加 ` (2)`）
 - [ ] 口令与数据密钥、WebDAV 应用密码只走 `secrets/v1`（`webdav-password`、`encryption-data-key`），绝不写入插件持久化状态、配置或日志，报错信息自动脱敏密码
