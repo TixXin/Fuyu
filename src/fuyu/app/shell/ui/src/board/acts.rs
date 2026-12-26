@@ -15,7 +15,7 @@ use super::{
 
 impl Board {
     pub(super) fn change(&mut self, layout: Layout, said: SharedString, cx: &mut Context<Self>) {
-        if layout == self.layout {
+        if self.is_picture() || layout == self.layout {
             return;
         }
         if let Some(here) = &mut self.arrival {
@@ -69,6 +69,9 @@ impl Board {
     }
 
     pub fn undo(&mut self, cx: &mut Context<Self>) {
+        if self.is_picture() {
+            return;
+        }
         let Some(before) = self.past.pop() else {
             return;
         };
@@ -86,6 +89,9 @@ impl Board {
         size: Option<WidgetSize>,
         cx: &mut Context<Self>,
     ) -> Option<String> {
+        if self.is_picture() {
+            return None;
+        }
         let offered = self
             .kind(plugin, widget)
             .map(|kind| kind.offered().to_vec());

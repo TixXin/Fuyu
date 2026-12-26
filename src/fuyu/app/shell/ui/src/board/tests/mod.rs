@@ -1,5 +1,6 @@
 mod edit;
 mod hand;
+mod picture;
 mod shown;
 mod welcome;
 

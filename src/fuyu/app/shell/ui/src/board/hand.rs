@@ -59,6 +59,9 @@ impl Board {
     }
 
     pub(super) fn grab(&mut self, id: &str, at: Point<Pixels>, cx: &mut Context<Self>) {
+        if self.is_picture() {
+            return;
+        }
         let at = self.within(at);
         let Some(spot) = self.spots.get(id) else {
             return;
@@ -88,7 +91,9 @@ impl Board {
             return;
         };
         self.edit(true, cx);
-        self.pick_up(press.id, press.grip, press.at, cx);
+        if self.is_editing {
+            self.pick_up(press.id, press.grip, press.at, cx);
+        }
     }
 
     fn pick_up(
