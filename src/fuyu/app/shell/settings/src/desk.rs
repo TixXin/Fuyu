@@ -57,6 +57,7 @@ const NO_GRANTS: &str = "this copy cannot open the system settings";
 
 pub struct Desk {
     kept: Preferences,
+    widget_targets: crate::widget_target::Openings,
     kernel: Mutex<Option<Arc<Kernel>>>,
     password: Mutex<Option<Arc<dyn ProxyPassword>>>,
     phones: Mutex<Option<Arc<dyn Phones>>>,
@@ -72,6 +73,7 @@ impl Desk {
     pub fn new(kept: Preferences) -> Self {
         Self {
             kept,
+            widget_targets: Default::default(),
             kernel: Mutex::new(None),
             password: Mutex::new(None),
             phones: Mutex::new(None),
@@ -318,6 +320,10 @@ impl Desk {
 }
 
 impl Source for Desk {
+    fn widget_targets(&self) -> Option<&crate::widget_target::Openings> {
+        Some(&self.widget_targets)
+    }
+
     fn notices(&self) -> (Notices, Option<String>) {
         let (mut notices, trouble) = self.kept.read::<Notices>(NOTICES);
         let saved = self.kept.get::<Value>(NOTICES).ok().flatten();

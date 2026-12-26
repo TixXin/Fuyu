@@ -6,6 +6,7 @@ use std::{
 use app_kernel::{Kernel, Plugin, Preferences, Status, Why};
 use app_kit::{button::Button, icon::IconSource};
 use app_shell_core::board::{layout::Layout, old::OldBoard, size::WidgetSize};
+use app_shell_settings::widget_target::Place as WidgetPlace;
 use app_shell_ui::{
     HeaderEntry, Island, PageEntry, Standing,
     board::{Board, BoardDeed, BoardHost, Piece, WidgetKind, welcome::{Action, Inventory, Welcome}},
@@ -292,12 +293,7 @@ impl Bridge {
             BoardDeed::Showing(pieces) => self.showing(Place::Home, pieces, cx),
             BoardDeed::Editing(editing) => drop(self.inbox.unbounded_send(Msg::Editing(editing))),
             BoardDeed::Retry { plugin } => self.retry(plugin.to_string(), cx),
-            BoardDeed::Settings { id } => {
-                let plugin = self.board().and_then(|board| Some(board.read(cx).layout().item(&id)?.plugin.clone()));
-                if let (Some(plugin), Some(open)) = (plugin, self.settings.borrow().as_ref()) {
-                    open(&plugin);
-                }
-            }
+            BoardDeed::Settings { id } => self.widget_settings(WidgetPlace::Home, &id, cx),
         }
     }
 }

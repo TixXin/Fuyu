@@ -21,6 +21,7 @@ mod settings_view;
 mod takes;
 mod tray_cards;
 mod widget;
+mod widget_target;
 mod wings;
 
 pub use bridge::{Bridge, Teller};
