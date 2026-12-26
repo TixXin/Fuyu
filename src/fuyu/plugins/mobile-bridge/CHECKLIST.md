@@ -55,7 +55,7 @@
 
 ## 手机点「允许」
 
-开关在主程序的设置里，按手机一台一台勾，默认全关。放不放行由主程序判，插件只转交。
+开关在主程序的设置里，按手机一台一台勾，默认全关；现在还没露出来（`app/fuyu/src/phones.rs` 的 `OFFERED`）。放不放行由主程序判，插件只转交。
 
 - [x] 点的那一下由主程序自己从加密帧里读出来，帧要由那台手机的长期公钥和这次现做的钥匙一起协商出的编号钥匙解开（`crypto::tests::whoever_listens_hears_only_numbered_frames_with_the_keys_a_fresh_one_was_agreed_with`、`tests::phones::only_a_frame_of_the_phone_remote_counts_as_a_tap`）
 - [x] 没勾、没点、点了别的、已用过、过了 10 秒、内容变了、请求没了、丢了钥匙、插件停了、手机吊销了，都不放行（`app/system/relay/src/tests/phones.rs`）

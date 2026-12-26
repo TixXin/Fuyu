@@ -1,6 +1,8 @@
 use app_shell_settings::Phone;
 use app_system_all::{Paired, Phones};
 
+pub const OFFERED: bool = false;
+
 pub struct Allowed(pub Phones);
 
 fn day(ms: u64) -> String {
