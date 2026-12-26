@@ -509,7 +509,7 @@ fn only_the_plugin_that_takes_an_agents_hooks_may_speak_for_it() {
     assert!(may("@a/b"));
     let holds = |plugin: &str| {
         let vouch = Vouch { agent: "claudeCode".to_owned(), plugin: plugin.to_owned() };
-        relay.holds("@a/b", vouch)
+        relay.holds(vouch)
     };
     assert!(holds("@a/b"));
     gate.name(None);
