@@ -1,6 +1,7 @@
 #[path = "../settings/demo.rs"]
 mod demo;
 mod island;
+mod shoot;
 
 use std::sync::Arc;
 
@@ -11,6 +12,9 @@ use gpui::{App, Application, KeyBinding};
 
 fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
+    if words.iter().any(|word| !matches!(word.as_str(), "zh" | "en" | "dark" | "light" | "empty")) {
+        return shoot::run(&words);
+    }
     Application::with_platform(gpui_platform::current_platform(false))
         .with_assets(Assets)
         .run(move |cx: &mut App| {

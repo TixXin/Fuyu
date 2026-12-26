@@ -1,6 +1,17 @@
+mod capture;
 mod changes;
 mod ground;
-mod home;
+mod home {
+    include!("home.rs");
+
+    pub(super) fn drawn(real: Option<&Entity<Island>>, cx: &mut Context<FreshSettings>) -> Stage {
+        Stage {
+            island: real.map(|real| Island::picture_of(real, cx)),
+            wall: Wall::Drawn,
+            _reading: Task::ready(()),
+        }
+    }
+}
 mod known;
 mod layout;
 mod place;
@@ -101,6 +112,10 @@ pub struct FreshSettings {
 
 impl FreshSettings {
     fn new(opened: OpenFresh, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::make(opened, false, window, cx)
+    }
+
+    fn make(opened: OpenFresh, hidden: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let OpenFresh { source, kept, island } = opened;
         let handle = cx.focus_handle();
         window.focus(&handle, cx);
@@ -116,22 +131,24 @@ impl FreshSettings {
             this.keep(SIDEBAR, side, cx);
         });
         let form = cx.new(|cx| Form::new(FormSpec::default(), cx));
-        let heard = vec![
+        let mut heard = vec![
             moved,
             cx.subscribe_in(&form, window, Self::hear),
             cx.subscribe_in(&form, window, Self::browse),
             cx.subscribe(&form, Self::note_typed),
             cx.observe_window_bounds(window, |this, window, cx| this.sized(window, cx)),
-            cx.on_release(|this, cx| {
+        ];
+        if !hidden {
+            heard.push(cx.on_release(|this, cx| {
                 this.stage.let_go(cx);
                 let rest = this.rest();
                 cx.background_spawn(async move { rest() }).detach();
-            }),
-            cx.on_app_quit(|this, _| {
+            }));
+            heard.push(cx.on_app_quit(|this, _| {
                 this.rest()();
                 async {}
-            }),
-        ];
+            }));
+        }
         let made = Self {
             source,
             known: Known::default(),
@@ -139,7 +156,7 @@ impl FreshSettings {
             panels: Panels::new(window, cx),
             at: pages::HOME.into(),
             arrive: Arrive::default(),
-            stage: Stage::new(island.as_ref(), cx),
+            stage: if hidden { home::drawn(island.as_ref(), cx) } else { Stage::new(island.as_ref(), cx) },
             shelf: Shelf::new(Theme::of(cx).lang, window, cx),
             form,
             bare: true,
@@ -351,20 +368,26 @@ pub fn open_fresh(
 ) -> Task<gpui::Result<WindowHandle<FreshSettings>>> {
     let sizes = opened.kept.get::<Sizes>(SIZES).ok().flatten().unwrap_or_default();
     let (bounds, display_id) = sizes.first(cx);
-    let (x, y) = Strip::LIGHTS_AT;
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
+        display_id,
+        ..window_options(cx)
+    };
+    cx.open_window(options, move |window, cx| {
+        cx.new(|cx| FreshSettings::new(opened, window, cx))
+    })
+}
+
+fn window_options(cx: &App) -> WindowOptions {
+    let (x, y) = Strip::LIGHTS_AT;
+    WindowOptions {
         titlebar: Some(TitlebarOptions {
             title: Some(Word::Settings.shared(Theme::of(cx).lang)),
             appears_transparent: cfg!(target_os = "macos"),
             traffic_light_position: Some(point(px(x), px(y))),
         }),
-        display_id,
         app_owns_titlebar_drag: true,
         window_min_size: Some(size(px(LEAST.0), px(LEAST.1))),
         ..WindowOptions::default()
-    };
-    cx.open_window(options, move |window, cx| {
-        cx.new(|cx| FreshSettings::new(opened, window, cx))
-    })
+    }
 }
