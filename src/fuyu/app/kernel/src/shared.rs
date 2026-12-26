@@ -83,7 +83,8 @@ pub(crate) struct Shared {
     pub book: Mutex<Book>,
     pub runtime: Handle,
     pub setting: Mutex<()>,
-    pub launched: Mutex<HashMap<Arc<str>, Arc<Package>>>,
+    pub launched: Mutex<HashMap<Arc<str>, Arc<crate::copy::Run>>>,
+    pub verify_market: OnceLock<crate::copy::Verify>,
     pub tickets: AtomicU64,
     pub me: Weak<Shared>,
 }

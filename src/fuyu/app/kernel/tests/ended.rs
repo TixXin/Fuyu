@@ -151,7 +151,11 @@ async fn a_failed_release_is_reported_and_only_that_step_is_retried() {
     world.kernel.system_with_result("timer", move |_| {
         let mut count = lock(&count);
         *count += 1;
-        if *count == 1 { Err("not saved".into()) } else { Ok(()) }
+        match *count {
+            1 => Err("not saved".into()),
+            2 => panic!("interrupted cleanup"),
+            _ => Ok(()),
+        }
     }, |_| Ok(())).unwrap();
     world.fakes.script("echo", echo);
     world.install("@a/echo", "echo", ECHO).await;
@@ -160,6 +164,36 @@ async fn a_failed_release_is_reported_and_only_that_step_is_retried() {
     assert!(error.contains("timer: not saved"));
     assert!(matches!(world.kernel.status("@a/echo"), Some(Status::Broken { .. })));
     world.until(|world| matches!(world.kernel.status("@a/echo"), Some(Status::Off { .. }))).await;
-    assert_eq!(*lock(&attempts), 2);
+    assert!(world.trouble("interrupted cleanup"));
+    assert_eq!(*lock(&attempts), 3);
     assert_eq!(*lock(&seen), ["ended @a/echo", "released @a/echo"]);
+}
+
+#[tokio::test]
+async fn a_timed_out_release_must_finish_before_reenable_or_uninstall_and_is_never_started_twice() {
+    let world = World::with(app_kernel::Limits {
+        stop: Duration::from_millis(150),
+        ..fake::quick()
+    });
+    let (free, wait) = std::sync::mpsc::channel();
+    let wait = Mutex::new(wait);
+    let runs = Arc::new(Mutex::new(0));
+    let seen = Arc::clone(&runs);
+    world.kernel.system_with_result("timer", move |_| {
+        *lock(&seen) += 1;
+        lock(&wait).recv_timeout(Duration::from_secs(10)).map_err(|error| error.to_string())
+    }, |_| Ok(())).unwrap();
+    let id = "@a/echo";
+    world.fakes.script("echo", echo);
+    world.install(id, "echo", ECHO).await;
+    world.up(id).await;
+    assert!(world.kernel.uninstall(id, false).await.unwrap_err().contains("cleanup timed out"));
+    assert!(world.kernel.uninstall(id, false).await.is_err());
+    assert!(world.kernel.turn_on(id).await.is_err());
+    assert_eq!(world.fakes.running(id), 0);
+    assert_eq!(world.kernel.plugins().len(), 1);
+    free.send(()).unwrap();
+    world.kernel.uninstall(id, false).await.unwrap();
+    assert_eq!(*lock(&runs), 1);
+    assert!(world.kernel.plugins().is_empty());
 }

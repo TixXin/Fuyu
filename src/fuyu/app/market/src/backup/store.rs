@@ -38,6 +38,8 @@ pub struct Manifest {
     pub reason: Reason,
     pub note: String,
     pub files: Vec<Kept>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub empty: Vec<String>,
     #[serde(default)]
     pub left_out: Vec<String>,
     pub sum: String,
@@ -48,10 +50,13 @@ enum Plan {
     Database { path: String },
 }
 
-fn sum_of(files: &[Kept]) -> String {
+fn sum_of(files: &[Kept], empty: &[String]) -> String {
     let mut all = String::new();
     for file in files {
         all.push_str(&format!("{}\n{}\n{}\n", file.path, file.size, file.sha256));
+    }
+    for path in empty {
+        all.push_str(&format!("directory\n{path}\n"));
     }
     files::sum_of(all.as_bytes())
 }
@@ -68,14 +73,17 @@ impl Manifest {
         if self.format != FORMAT {
             return Err(Trouble::Refused(format!("format {}", self.format)));
         }
-        let paths = self.files.iter().map(|file| file.path.as_str());
+        if let Some(path) = self.empty.iter().find(|path| !super::scan::snapshot_folder(path)) {
+            return Err(Trouble::Refused(format!("the directory {path:?}")));
+        }
+        let paths = self.files.iter().map(|file| file.path.as_str()).chain(self.empty.iter().map(String::as_str));
         if let Some(odd) = paths.clone().find(|path| !is_sound(path)) {
             return Err(Trouble::Refused(format!("the path {odd:?}")));
         }
         if let Some(twice) = first_clash(paths) {
             return Err(Trouble::Refused(format!("{twice:?} is there twice")));
         }
-        if self.files.iter().any(|file| !is_sum(&file.sha256)) || self.sum != sum_of(&self.files) {
+        if self.files.iter().any(|file| !is_sum(&file.sha256)) || self.sum != sum_of(&self.files, &self.empty) {
             return Err(Trouble::Damaged(MANIFEST.into()));
         }
         Ok(())
@@ -331,7 +339,8 @@ impl Backups<'_> {
             made_ms,
             reason,
             note: NOTE.to_owned(),
-            sum: sum_of(&files),
+            sum: sum_of(&files, &scene.empty),
+            empty: scene.empty,
             files,
             left_out: scene.odd,
         };

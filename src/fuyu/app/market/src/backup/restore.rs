@@ -168,7 +168,7 @@ impl Backups<'_> {
         }
         let scene = scan(self.data).map_err(at(self.data))?;
         self.is_saved(&before, &scene)?;
-        let mut out: BTreeSet<String> = scene.files.into_keys().collect();
+        let mut out: BTreeSet<String> = scene.files.into_keys().chain(scene.empty).collect();
         for path in &r#in {
             if self.data.join(path).is_file() {
                 out.insert(path.clone());
@@ -189,6 +189,9 @@ impl Backups<'_> {
 
     fn is_saved(&self, before: &str, scene: &Scene) -> Result<(), Trouble> {
         let saved = self.manifest(before)?;
+        if saved.empty != scene.empty {
+            return Err(Trouble::Failed("the snapshot directories changed while saving".into()));
+        }
         let sizes = saved.files.iter().map(|file| (&file.path, file.size));
         let saved: BTreeMap<&String, u64> = sizes.collect();
         for (path, size) in &scene.files {
@@ -220,6 +223,11 @@ impl Backups<'_> {
                 return Err(Trouble::Damaged(file.path.clone()));
             }
             staged.push(file.path.clone());
+        }
+        for path in &manifest.empty {
+            let to = fresh.join(path);
+            files::folder(&to).map_err(at(&to))?;
+            staged.push(path.clone());
         }
         Ok(staged)
     }

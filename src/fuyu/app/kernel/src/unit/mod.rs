@@ -146,6 +146,7 @@ pub(crate) enum Msg {
         why: Option<Why>,
         done: Told<Result<(), String>>,
     },
+    Released(Told<Result<(), String>>),
     Rest {
         patience: Option<Duration>,
         done: Told<State>,
@@ -534,6 +535,17 @@ impl Unit {
             Msg::Reply { .. } | Msg::ReplyPart { .. } | Msg::Ended { .. } => {}
             Msg::On { package, start } => self.turn_on(package, start),
             Msg::Off { why, done } => self.turn_off(why, done).await,
+            Msg::Released(done) => {
+                let result = match self.retry.take() {
+                    Some((_, why)) => self.release(why).await,
+                    None => Ok(()),
+                };
+                let result = match result {
+                    Ok(()) => self.shared.finish_cleanup(&self.id).await.map(drop),
+                    Err(error) => Err(error),
+                };
+                let _ = done.send(result);
+            }
             Msg::Rest { patience, done } => self.rest(patience, done),
             Msg::CancelBackground => {
                 self.rest.take_if(|(by, _)| by.is_none());

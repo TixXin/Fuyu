@@ -141,40 +141,21 @@ impl Shared {
     async fn answer_hunt(self: &Arc<Self>, still_bad: bool) -> Result<Verdict, String> {
         let _one_at_a_time = self.hunting.lock().await;
         let verdict = {
-            let mut book = lock(&self.book);
-            let hunt = book
-                .hunting
-                .now()
-                .cloned()
-                .ok_or("nothing is being searched")?;
-            let verdict = hunt.answered(still_bad, |id| book.roster.plugins.contains_key(id));
-            if let Verdict::Found(id) = &verdict {
-                let detail = "it was found while searching for the plugin that makes trouble";
-                let written = book.roster.change(|roster| {
-                    let detail = detail.into();
-                    roster.turn_off(id, Why::Faults { detail });
-                });
-                written.map_err(|error| error.to_string())?;
-            }
-            book.hunting.set(match &verdict {
-                Verdict::Again(next) => Some(next.clone()),
-                _ => None,
-            })?;
-            verdict
+            let book = lock(&self.book);
+            let hunt = book.hunting.now().cloned().ok_or("nothing is being searched")?;
+            hunt.answered(still_bad, |id| book.roster.plugins.contains_key(id))
         };
+        if let Verdict::Found(id) = &verdict {
+            let detail = "it was found while searching for the plugin that makes trouble".into();
+            self.turn_off(&Arc::from(id.as_str()), Why::Faults { detail }).await?;
+        }
+        lock(&self.book).hunting.set(match &verdict {
+            Verdict::Again(next) => Some(next.clone()),
+            _ => None,
+        })?;
         match &verdict {
             Verdict::Again(next) => self.pause_only(&next.paused).await?,
-            Verdict::NoPlugin => self.pause_only(&[]).await?,
-            Verdict::Found(id) => {
-                let id: Arc<str> = id.as_str().into();
-                let why = lock(&self.book)
-                    .roster
-                    .plugins
-                    .get(&*id)
-                    .and_then(|entry| entry.off.clone());
-                self.ask_unit(&id, |done| Msg::Off { why, done }).await??;
-                self.pause_only(&[]).await?;
-            }
+            Verdict::NoPlugin | Verdict::Found(_) => self.pause_only(&[]).await?,
         }
         Ok(verdict)
     }

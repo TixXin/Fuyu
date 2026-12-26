@@ -249,7 +249,7 @@ fn open(begun: Instant, why: Why, safe: Option<Level>, mut asks: Asks, watched: 
         return ExitCode::SUCCESS;
     }
     let on_trial = update::waits_to_be_confirmed(&places.data.join("update"));
-    let mut backed_up = match backup::while_busy(Word::BackingUp.text(lang), || backup::before_opening(&places)) {
+    let backup::Startup { notices: mut backed_up, may_move } = match backup::while_busy(Word::BackingUp.text(lang), || backup::before_opening(&places)) {
         Ok(said) => said,
         Err((message, error)) => {
             log::error!("a backup or restore stopped and Fuyu stays closed: {error}");
@@ -268,7 +268,7 @@ fn open(begun: Instant, why: Why, safe: Option<Level>, mut asks: Asks, watched: 
         return ExitCode::FAILURE;
     }
     goodbye::hold(turn, heartbeat);
-    if mood == Mood::Usual && backed_up.is_empty() && !on_trial {
+    if mood == Mood::Usual && may_move && !on_trial {
         match moving::before_opening(&places, program.as_deref().and_then(Path::parent)) {
             moving::Opening::Here(said) => backed_up.extend(said),
             moving::Opening::Again => {

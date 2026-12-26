@@ -35,6 +35,8 @@ pub struct Entry {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub market: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub market_digest: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub developer: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub off: Option<Why>,

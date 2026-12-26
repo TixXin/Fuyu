@@ -166,11 +166,12 @@ fn unchanged(root: &Path, file: &Kept) -> bool {
 }
 
 fn check_names(to: &Path, scene: &Scene) -> Result<(), Trouble> {
-    if first_clash(scene.files.keys().map(String::as_str)).is_none() {
+    let paths = scene.files.keys().chain(&scene.empty);
+    if first_clash(paths.clone().map(String::as_str)).is_none() {
         return Ok(());
     }
     let probe = tempfile::Builder::new().prefix(PASSING).tempdir_in(to).map_err(at(to))?;
-    for name in scene.files.keys() {
+    for name in paths {
         let path = probe.path().join(name);
         if let Some(parent) = path.parent() {
             files::folder(parent).map_err(at(parent))?;
@@ -323,8 +324,9 @@ impl Moves<'_> {
             (self.beat)("pointer");
         } else {
             let mut written = Vec::new();
-            if let Err(error) = self.copy_all(to, ready, &mut written) {
-                self.clear_half(to, &written, ready);
+            let mut folders = Vec::new();
+            if let Err(error) = self.copy_all(to, ready, &mut written, &mut folders) {
+                self.clear_half(to, &written, &folders, ready);
                 return Err(error);
             }
         }
@@ -339,7 +341,7 @@ impl Moves<'_> {
         Ok(())
     }
 
-    fn copy_all(&self, to: &Path, ready: Ready, written: &mut Vec<Kept>) -> Result<(), Trouble> {
+    fn copy_all(&self, to: &Path, ready: Ready, written: &mut Vec<Kept>, folders: &mut Vec<String>) -> Result<(), Trouble> {
         let scene = scan_for(self.data, &takes).map_err(at(self.data))?;
         self.needs(to, &scene)?;
         check_names(to, &scene)?;
@@ -354,6 +356,14 @@ impl Moves<'_> {
                 (self.beat)("file");
                 kept.push(self.copy_one(to, path, written)?);
             }
+        }
+        for path in &scene.empty {
+            if leads_through_a_link(to, path)? {
+                return Err(Trouble::Linked);
+            }
+            let folder = to.join(path);
+            files::folder(&folder).map_err(at(&folder))?;
+            folders.push(path.clone());
         }
         (self.beat)("record");
         let record = Record {
@@ -373,6 +383,7 @@ impl Moves<'_> {
         let again = scan_for(self.data, &takes).map_err(at(self.data))?;
         let there = scan_for(to, &takes).map_err(at(to))?;
         if again.files != scene.files
+            || again.empty != scene.empty || there.empty != scene.empty
             || there.files.keys().ne(record.files.iter().map(|file| &file.path))
             || record.files.iter().any(|file| !unchanged(self.data, file) || !unchanged(to, file))
         {
@@ -419,7 +430,7 @@ impl Moves<'_> {
         Ok(file)
     }
 
-    fn clear_half(&self, to: &Path, written: &[Kept], ready: Ready) {
+    fn clear_half(&self, to: &Path, written: &[Kept], folders: &[String], ready: Ready) {
         if overlap(to, self.data) || self.points_to(to) || !self.is_half(to) {
             return;
         }
@@ -429,7 +440,12 @@ impl Moves<'_> {
             gone &= unchanged(to, file) && files::remove(&to.join(&file.path)).is_ok();
         }
         if gone && ready == Ready::Empty {
-            drop_empty(to, written.iter().map(|file| &file.path));
+            for path in folders {
+                if matches!(leads_through_a_link(to, path), Ok(false)) {
+                    let _ = fs::remove_dir(to.join(path));
+                }
+            }
+            drop_empty(to, written.iter().map(|file| &file.path).chain(folders));
             let _ = files::remove(&to.join(MARKER));
         }
     }

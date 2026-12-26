@@ -55,6 +55,11 @@ pub enum Source {
     File,
 }
 
+pub(crate) struct Origin {
+    pub source: Source,
+    pub market_digest: Option<String>,
+}
+
 impl Source {
     pub fn developer(folder: &Path) -> Self {
         Self::Developer(folder.display().to_string())
@@ -75,6 +80,17 @@ impl Source {
 }
 
 impl Shared {
+    pub(crate) async fn origin(&self, source: Source, package: &crate::Package, from_market: bool) -> Origin {
+        let verify = self.verify_market.get().filter(|_| from_market && source == Source::Official);
+        let market_digest = if let Some(verify) = verify.cloned() {
+            let staged = package.clone();
+            tokio::task::spawn_blocking(move || verify(&staged)).await.ok().flatten()
+        } else {
+            None
+        };
+        Origin { source, market_digest }
+    }
+
     pub(crate) async fn update_guard(
         &self,
         expected: Option<&Plugin>,
@@ -147,7 +163,20 @@ impl Kernel {
     }
 
     pub async fn install_from(&self, folder: PathBuf, source: Source, patience: Patience) -> Result<Arc<str>, String> {
-        self.install_checked(folder, source, patience, None).await.map_err(InstallError::message)
+        self.install_local(folder, source, patience, false).await
+    }
+
+    pub async fn install_local(
+        &self,
+        folder: PathBuf,
+        source: Source,
+        patience: Patience,
+        off: bool,
+    ) -> Result<Arc<str>, String> {
+        self.steadily(move |shared| async move {
+            shared.install(folder, source, patience, off.then_some(Why::User), None, false)
+                .await.map_err(InstallError::message)
+        }).await
     }
 
     pub async fn install_checked(
@@ -158,7 +187,7 @@ impl Kernel {
         expected: Option<Plugin>,
     ) -> Result<Arc<str>, InstallError> {
         self.steadily(move |shared| async move {
-            Ok(shared.install(folder, source, patience, None, expected).await)
+            Ok(shared.install(folder, source, patience, None, expected, true).await)
         })
         .await?
     }
@@ -171,7 +200,7 @@ impl Kernel {
     ) -> Result<Arc<str>, String> {
         let source = if official { Source::Official } else { Source::File };
         self.steadily(move |shared| async move {
-            shared.install(folder, source, patience, Some(Why::User), None).await.map_err(InstallError::message)
+            shared.install(folder, source, patience, Some(Why::User), None, true).await.map_err(InstallError::message)
         })
         .await
     }

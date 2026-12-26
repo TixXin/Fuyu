@@ -35,9 +35,12 @@ struct Bundle {
 
 impl Shipped for Bundle {
     fn is_shipped(&self, plugin: &str) -> bool {
-        let name = plugin.rsplit_once('/').map(|(_, name)| name);
-        let folder = self.folder.as_ref().zip(name);
-        folder.is_some_and(|(folder, name)| self.launched.is_copy_of(plugin, &folder.join(name)))
+        if cfg!(debug_assertions) && let Some(folder) = &self.folder {
+            return plugin.rsplit_once('/').is_some_and(|(_, name)| {
+                self.launched.is_copy_of(plugin, &folder.join(name))
+            });
+        }
+        self.launched.is_verified_market_copy(plugin)
     }
 }
 
