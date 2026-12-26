@@ -1,6 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createZip } from "../../../../../packages/plugin-manifest/src/zip.mjs";
+import { refuseOlder } from "../newer.mjs";
 import { copy, filesUnder, packaging, root } from "../package.mjs";
 import { hooks, IDENTITIES, portableMarker, stubManifest, tauriConfig } from "./identity.mjs";
 
@@ -10,6 +11,7 @@ const payload = join(stage, "payload");
 const compiling = { flags: ["-Ctarget-feature=+crt-static", "-Clink-arg=/PDBALTPATH:%_PDB%"] };
 
 const commit = takeCommit();
+if (identity.replacesOld) await refuseOlder(workspaceVersion());
 
 const app = join(cargo("src/fuyu/app/Cargo.toml", "app-fuyu", join(targets, "app"), compiling), "fuyu.exe");
 const cli = join(cargo("src/fuyu/Cargo.toml", "fuyu-command", join(targets, "sdk"), compiling), "fuyu.exe");

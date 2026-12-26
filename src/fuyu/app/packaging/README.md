@@ -88,8 +88,20 @@ FUYU_HEAVY_REMOTE=off pnpm heavy -- node src/fuyu/app/packaging/mac/build.mjs
 
 `windows/installer.nsi` 抄自旧版的 `src/desktop/tauri/windows/installer.nsi`（Tauri CLI 2.12.4 的模板加浮屿的改动），去掉注释，改了两处：快捷方式名可以从外面给；卸载时的 `--uninstall-cleanup` 要定义了 `FUYU_UNINSTALL_CLEANUP` 才跑（已在 `hooks.nsh` 中打开）。`/P` `/UPDATE` `/R` `/ARGS` 没动。
 
+## 版本号
+
+`release` 身份打包前先问线上的正式版和测试版清单（`fuyu.tix.xin/api/update/…` 和 GitHub 的两处，地址在 `newer.mjs`）。版本号不严格高于问到的每一个就不出包：新版和旧版读同一个更新地址，版本低了会把自己「更新」回旧版。每个通道至少要问到一处，都问不到也不出包。`dev` 身份不查。
+
+## 正式发版前要核
+
+- `src/fuyu/app/Cargo.toml` 和 `src/fuyu/Cargo.toml` 的版本号高于线上最新（打包脚本会拦）。
+- 新版发出去以后，旧版那条线不再往同一个更新地址发更高的版本号，不然装了新版的人会被拉回旧版。
+- 用真的安装包走一遍自更新和退回（现在只用假安装器走过）。
+- 下载太慢时换线路还没做，只有断了接着下。
+- MSI 没有。装着旧版 MSI 的人怎么升没做。
+- 界面里没有「退回旧版」的入口。
+
 ## 正式发版前还缺
 
 - 提供本机接口（`/v1/…`）的插件 `local-api` 还没有，两个系统都缺。没有它，AI 工具列得出浮屿的工具，但一用就说连不上浮屿，`fuyu health` 和 `fuyu activity` 也一样。这个插件做好之前不发 `release`。命令行这头已经好了：`fuyu mcp`、`health`、`activity`、`--version` 都有，名字、选项、输出和退出码照旧版。旧版在 Claude Code、Codex、Cursor 的配置里写的是 `<命令行> mcp`（`bin\fuyu.exe`，Mac 上是 `Contents/MacOS/fuyu-cli`），不用改就能启动，由 `src/fuyu/sdk/cli/tests/old_settings/` 守着。
-- Windows 上 `.fuyuaction` 的打开方式和 `fuyu://` 链接。便携版默认不写注册表。
 - 代码签名、MSI。这两样要用户在场，之前不做。
