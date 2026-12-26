@@ -2,6 +2,7 @@
 mod demo;
 mod island;
 mod shoot;
+mod sixty;
 
 use std::sync::Arc;
 
@@ -12,7 +13,7 @@ use gpui::{App, Application, KeyBinding};
 
 fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
-    if words.iter().any(|word| !matches!(word.as_str(), "zh" | "en" | "dark" | "light" | "empty")) {
+    if words.iter().any(|word| !matches!(word.as_str(), "zh" | "en" | "dark" | "light" | "empty" | "sixty")) {
         return shoot::run(&words);
     }
     Application::with_platform(gpui_platform::current_platform(false))
@@ -31,7 +32,11 @@ fn main() {
             ]);
             cx.on_window_closed(|cx, _| cx.quit()).detach();
             let kept = std::env::temp_dir().join("fuyu-fresh-settings.json");
-            let source = Arc::new(demo::Demo::new(has("empty"), true));
+            let source = Arc::new(if has("sixty") && !has("empty") {
+                sixty::demo("")
+            } else {
+                demo::Demo::new(has("empty"), true)
+            });
             let kept = Preferences::open(kept).0;
             let island = Some(island::made(spec.lang, cx));
             let opening = open_fresh(OpenFresh { source, kept, island }, cx);

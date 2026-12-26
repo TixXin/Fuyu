@@ -26,13 +26,14 @@ type Kept = Arc<Mutex<BTreeMap<String, Value>>>;
 pub struct Demo {
     empty: bool,
     fresh: bool,
+    pub fresh_plugins: Option<(Vec<Card>, Vec<Entry>)>,
     set: Kept,
     on: Kept,
 }
 
 impl Demo {
     pub fn new(empty: bool, fresh: bool) -> Self {
-        Self { empty, fresh, set: Kept::default(), on: Kept::default() }
+        Self { empty, fresh, fresh_plugins: None, set: Kept::default(), on: Kept::default() }
     }
 }
 
@@ -397,7 +398,7 @@ fn shop() -> Shop {
 impl Demo {
     fn entries(&self) -> Vec<Entry> {
         let set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut all = entries();
+        let mut all = self.fresh_plugins.as_ref().map_or_else(entries, |(_, entries)| entries.clone());
         for entry in &mut all {
             for setting in &entry.settings {
                 let value = match set.get(&format!("{} {}", entry.plugin, setting.key)) {
@@ -413,7 +414,7 @@ impl Demo {
 
     fn cards(&self) -> Vec<Card> {
         let on = self.on.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut all = cards(self.fresh);
+        let mut all = self.fresh_plugins.as_ref().map_or_else(|| cards(self.fresh), |(cards, _)| cards.clone());
         for card in &mut all {
             match on.get(&card.plugin) {
                 Some(Value::Bool(true)) => card.status = Status::Running,
@@ -542,7 +543,9 @@ impl Source for Demo {
 
     fn facts(&self) -> Facts {
         if self.empty {
-            return Facts::default();
+            let mut facts = Facts::default();
+            facts.trouble.is_running = self.fresh;
+            return facts;
         }
         let history = "demo/clipboard-history";
         Facts {

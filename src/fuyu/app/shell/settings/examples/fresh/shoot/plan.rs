@@ -3,8 +3,9 @@ use std::path::PathBuf;
 use app_kit::{Ground, Lang};
 
 use super::Done;
+use crate::sixty;
 
-const USAGE: &str = "fresh --shoot <目录 / folder> [<page> [zh|en] [dark|soft-dark|soft-light|light] [600x420|1120x760|1600x1000] [left-open|right-open|left-closed|right-closed]]";
+const USAGE: &str = "fresh --shoot <目录 / folder> [sixty] [<page> [zh|en] [dark|soft-dark|soft-light|light] [600x420|1120x760|1600x1000] [left-open|right-open|left-closed|right-closed]]";
 const PAGES: [&str; 13] = [
     "home", "general", "look", "behavior", "notices", "shortcuts", "core-plugins", "other-plugins",
     "about", "rust", "node", "search", "changed",
@@ -32,6 +33,7 @@ const SAMPLES: [&str; 18] = [
 
 #[derive(Clone, Copy)]
 pub struct Shot {
+    pub sixty: bool,
     pub page: &'static str,
     pub lang: Lang,
     pub ground: Ground,
@@ -40,10 +42,11 @@ pub struct Shot {
 }
 
 impl Shot {
-    fn parse<'a>(mut args: impl Iterator<Item = &'a str>) -> Done<Self> {
+    fn parse<'a>(sixty: bool, mut args: impl Iterator<Item = &'a str>) -> Done<Self> {
         let name = args.next().ok_or(USAGE)?;
-        let page = PAGES.into_iter().find(|id| *id == name).ok_or_else(|| {
-            format!("未知页面 / unknown page {name}\n{}\n{USAGE}", PAGES.join(", "))
+        let pages = if sixty { sixty::PAGES } else { &PAGES };
+        let page = pages.iter().copied().find(|id| *id == name).ok_or_else(|| {
+            format!("未知页面 / unknown page {name}\n{}\n{USAGE}", pages.join(", "))
         })?;
         let (mut lang, mut ground, mut size, mut side) = (None, None, None, None);
         let sides = ["left-open", "right-open", "left-closed", "right-closed"];
@@ -63,6 +66,7 @@ impl Shot {
             }
         }
         Ok(Self {
+            sixty,
             page,
             lang: lang.unwrap_or_default(),
             ground: ground.unwrap_or_default(),
@@ -79,7 +83,8 @@ impl Shot {
         } else {
             format!("from-{w}x{h}-")
         };
-        format!("{}-{lang}-{}-{requested}{width}x{height}-{}.png", self.page, self.ground.id(), self.side)
+        let prefix = if self.sixty { "sixty-" } else { "" };
+        format!("{prefix}{}-{lang}-{}-{requested}{width}x{height}-{}.png", self.page, self.ground.id(), self.side)
     }
 }
 
@@ -88,10 +93,13 @@ pub fn plan(words: &[String]) -> Done<(PathBuf, Vec<Shot>)> {
     if flag != "--shoot" || folder.trim().is_empty() || folder.starts_with('-') {
         return Err(USAGE.into());
     }
+    let sixty = rest.first().is_some_and(|word| word == "sixty");
+    let rest = &rest[usize::from(sixty)..];
     let shots = if rest.is_empty() {
-        SAMPLES.iter().map(|line| Shot::parse(line.split_whitespace())).collect::<Done<_>>()?
+        let samples = if sixty { sixty::SAMPLES } else { &SAMPLES };
+        samples.iter().map(|line| Shot::parse(sixty, line.split_whitespace())).collect::<Done<_>>()?
     } else {
-        vec![Shot::parse(rest.iter().map(String::as_str))?]
+        vec![Shot::parse(sixty, rest.iter().map(String::as_str))?]
     };
     Ok((PathBuf::from(folder), shots))
 }

@@ -1,26 +1,26 @@
-use std::{rc::Rc, sync::Arc};
+mod row;
 
-use app_kernel::Status;
+use std::{collections::hash_map::Entry, sync::Arc};
+
+use app_kernel::{Status, supports_runtime};
 use app_kit::{
-    Lang, Opt, Size, Tone,
+    Lang, Opt, Theme,
     button::Button,
     choice::Choice,
     empty::{Empty, EmptyKind},
-    entry::Entry,
-    icon::IconSource,
     input::{Input, InputSent},
+    select::Select,
     side_shell::SideShell,
-    text::Text,
-    toggle::Toggle,
     unit,
 };
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, SharedString, Styled,
-    Subscription, UniformListScrollHandle, WeakEntity, Window, div, uniform_list,
+    Subscription, UniformListScrollHandle, Window, canvas, div, prelude::FluentBuilder, uniform_list,
 };
 
-use super::{FreshSettings, pages, panels::looks};
-use crate::{Act, Card, Word, spec::said, window::plugins::state};
+use super::{FreshSettings, panels::looks};
+use crate::{Act, Card, Word, spec::said};
+use row::Row;
 
 const OUTDENT: f32 = 13.5;
 const BETWEEN: f32 = 2.0;
@@ -31,22 +31,32 @@ pub(super) enum Shown {
     All,
     On,
     Settings,
+    Off,
 }
 
 impl Shown {
-    const EVERY: [(Self, &str, Word); 3] = [
+    const EVERY: [(Self, &str, Word); 4] = [
         (Self::All, "all", Word::ShownAll),
         (Self::On, "on", Word::ShownOn),
+        (Self::Off, "off", Word::StateOff),
         (Self::Settings, "settings", Word::ShownSettings),
     ];
 
     fn takes(self, card: &Card) -> bool {
         match self {
             Self::All => true,
-            Self::On => is_on(card),
+            Self::On => enabled(card),
+            Self::Off => matches!(card.status, Status::Off { .. }),
             Self::Settings => card.settings,
         }
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Room {
+    Narrow,
+    Medium,
+    Wide,
 }
 
 pub(super) struct Shelf {
@@ -54,17 +64,26 @@ pub(super) struct Shelf {
     pub(super) query: SharedString,
     pub(super) shown: Shown,
     pub(super) scroll: UniformListScrollHandle,
+    selected: Option<String>,
+    room: Room,
     _heard: Subscription,
 }
 
-const fn is_on(card: &Card) -> bool {
-    !matches!(card.status, Status::Off { .. })
+fn enabled(card: &Card) -> bool {
+    supports_runtime(card.runtime) && !matches!(card.status, Status::Off { .. })
 }
 
-fn matches(card: &Card, words: &[String]) -> bool {
+fn matches(card: &Card, words: &[&str]) -> bool {
+    if words.is_empty() {
+        return true;
+    }
     let (title, about) = (&card.title, &card.summary);
-    let texts = [&title.zh, &title.en, &about.zh, &about.en, &card.plugin].map(|text| text.to_lowercase());
-    words.iter().all(|word| texts.iter().any(|text| text.contains(word)))
+    let runtime = Word::runtime(card.runtime);
+    let texts = [
+        title.zh.as_str(), &title.en, &about.zh, &about.en, &card.plugin,
+        runtime.text(Lang::Zh), runtime.text(Lang::En),
+    ].map(str::to_lowercase);
+    words.iter().all(|word| texts.iter().any(|text| text.contains(*word)))
 }
 
 impl Shelf {
@@ -72,14 +91,19 @@ impl Shelf {
         let search = cx.new(|cx| Input::new(looks(Word::SearchPlugins, lang), window, cx));
         let heard = cx.subscribe(&search, |this, _, sent: &InputSent, cx| {
             let (InputSent::Text(text) | InputSent::Entered(text)) = sent;
-            this.shelf.query = text.clone();
-            cx.notify();
+            if this.shelf.query != *text {
+                this.shelf.query = text.clone();
+                this.shelf.first();
+                cx.notify();
+            }
         });
         Self {
             search,
             query: SharedString::default(),
             shown: Shown::default(),
             scroll: UniformListScrollHandle::new(),
+            selected: None,
+            room: Room::Narrow,
             _heard: heard,
         }
     }
@@ -88,142 +112,176 @@ impl Shelf {
         self.search.update(cx, |search, cx| search.respec(looks(Word::SearchPlugins, lang), window, cx));
     }
 
-    pub(super) fn reset(&mut self, window: &mut Window, cx: &mut App) {
-        self.query = SharedString::default();
-        self.shown = Shown::default();
+    fn first(&mut self) {
         self.scroll = UniformListScrollHandle::new();
+        self.selected = None;
+    }
+
+    fn clear(&mut self, window: &mut Window, cx: &mut App) {
+        self.query = SharedString::default();
+        self.first();
         self.search.update(cx, |search, cx| search.set_text("", window, cx));
     }
-}
 
-struct Row {
-    plugin: String,
-    title: SharedString,
-    note: SharedString,
-    icon: IconSource,
-    badge: Option<(SharedString, Tone)>,
-    settings: bool,
-    on: bool,
-    busy: bool,
-}
+    pub(super) fn reset(&mut self, window: &mut Window, cx: &mut App) {
+        self.shown = Shown::default();
+        self.clear(window, cx);
+    }
 
-impl Row {
-    fn draw(&self, whole: bool, this: &WeakEntity<FreshSettings>, lang: Lang) -> Entry {
-        let (to, page) = (this.clone(), SharedString::from(pages::plugin_page(&self.plugin)));
-        let open = move |window: &mut Window, cx: &mut App| {
-            let _ = to.update(cx, |this, cx| this.enter(page.clone(), window, cx));
-        };
-        let (this, plugin) = (this.clone(), self.plugin.clone());
-        let toggle = Toggle::new("on", format!("{}: {}", self.title, Word::PluginOpen.text(lang)), self.on)
-            .bare()
-            .disabled(self.busy)
-            .on_change(move |on, _, cx| {
-                let _ = this.update(cx, |this, cx| this.turn(plugin.clone(), on, cx));
+    fn filter(&self, lang: Lang, cx: &Context<FreshSettings>) -> AnyElement {
+        let options = Shown::EVERY.map(|(_, id, word)| Opt::new(id, word.shared(lang)));
+        let value = Shown::EVERY.iter().find(|one| one.0 == self.shown).map_or("all", |one| one.1);
+        let name = Word::ShownName.shared(lang);
+        let this = cx.entity().downgrade();
+        let pick = move |id: SharedString, cx: &mut App| {
+            let Some(&(shown, _, _)) = Shown::EVERY.iter().find(|one| id == one.1) else { return };
+            let _ = this.update(cx, |this, cx| {
+                this.shelf.shown = shown;
+                this.shelf.first();
+                cx.notify();
             });
-        let mut made = Entry::new(SharedString::from(self.plugin.clone()), self.title.clone())
-            .icon(self.icon.clone())
-            .note(self.note.clone());
-        if let Some((words, tone)) = self.badge.clone() {
-            made = made.badge(words, tone);
+        };
+        if self.room == Room::Wide {
+            let choice = Choice::new("shown", name, options).picked([value]).on_pick(move |picks, _, cx| {
+                if let Some(id) = picks.into_iter().next() {
+                    pick(id, cx);
+                }
+            });
+            return div().flex_none().child(choice).into_any_element();
         }
-        if whole {
-            return made.after(toggle);
-        }
-        if self.settings {
-            let name = format!("{}: {}", self.title, Word::PluginSettingsOpen.text(lang));
-            made = made.after(Button::icon_only("gear", "settings", name).on_press(open.clone()));
-        }
-        made.after(toggle).on_press(open)
-    }
-}
-
-impl FreshSettings {
-    fn row(&self, card: &Card, lang: Lang) -> Row {
-        let (word, tone, _) = state(card);
-        let wanted = self.busy.get(&card.plugin).copied();
-        let is_odd = matches!(tone, Tone::Warn | Tone::Danger);
-        Row {
-            plugin: card.plugin.clone(),
-            title: said(&card.title, lang),
-            note: said(&card.summary, lang),
-            icon: card.icon.clone().unwrap_or_else(|| "puzzle".into()),
-            badge: is_odd.then(|| (word.shared(lang), tone)),
-            settings: card.settings,
-            on: wanted.unwrap_or_else(|| is_on(card)),
-            busy: wanted.is_some(),
-        }
-    }
-
-    pub(super) fn plugin_head(&self, card: &Card, lang: Lang, cx: &Context<Self>) -> AnyElement {
-        let made = self.row(card, lang).draw(true, &cx.entity().downgrade(), lang);
-        let (_, tone, why) = state(card);
-        let why = why.map(|why| Text::plain("why", why.to_owned()).size(Size::S).paint(tone).lines(4));
+        let select = Select::new("shown", name, options).value(value).on_pick(move |id, _, cx| pick(id, cx));
         div()
             .flex_none()
-            .child(div().mx(unit(-OUTDENT)).child(made))
-            .children(why)
+            .map(|made| if self.room == Room::Narrow { made.w_full() } else { made.w(unit(154.0)) })
+            .child(select)
             .into_any_element()
     }
 
-    pub(super) fn plugin_list(&self, official: bool, lang: Lang, cx: &Context<Self>) -> AnyElement {
-        let mut cards: Vec<&Card> = self.known.facts.cards.iter().filter(|card| card.official == official).collect();
-        let empty = |kind, title: Word, hint: Word| Empty::new("nothing", kind, title.shared(lang)).hint(hint.shared(lang)).into_any_element();
-        if cards.is_empty() {
-            return if self.loaded {
-                empty(EmptyKind::Nothing, Word::PluginsNothing, Word::PluginsHint)
-            } else {
-                Empty::new("loading", EmptyKind::Loading, "").rows(6).into_any_element()
-            };
-        }
-        let words: Vec<_> = self.shelf.query.to_lowercase().split_whitespace().map(str::to_owned).collect();
-        cards.retain(|card| self.shelf.shown.takes(card) && matches(card, &words));
-        cards.sort_by_cached_key(|card| said(&card.title, lang).to_lowercase());
+    fn toolbar(&self, lang: Lang, cx: &Context<FreshSettings>) -> impl IntoElement + use<> {
         let this = cx.entity().downgrade();
-        let rows: Rc<Vec<Row>> = Rc::new(cards.into_iter().map(|card| self.row(card, lang)).collect());
-        let list = if rows.is_empty() {
-            empty(EmptyKind::NoMatch, Word::SearchNothing, Word::SearchHint)
-        } else {
-            let (count, to) = (rows.len(), this.clone());
-            let draw = move |range: std::ops::Range<usize>, _: &mut Window, _: &mut App| {
-                let rows = rows[range].iter().map(|row| div().w_full().pb(unit(BETWEEN)).child(row.draw(false, &to, lang)));
-                rows.collect::<Vec<_>>()
-            };
-            uniform_list("plugins", count, draw).track_scroll(&self.shelf.scroll).size_full().into_any_element()
-        };
-        let options = Shown::EVERY.map(|(_, id, word)| Opt::new(id, word.shared(lang)));
-        let picked = Shown::EVERY.into_iter().find(|one| one.0 == self.shelf.shown).map(|one| one.1);
-        let shown = Choice::new("shown", Word::ShownName.shared(lang), options).picked(picked).on_pick(move |picks, _, cx| {
-            let _ = this.update(cx, |this, cx| {
-                let found = Shown::EVERY.into_iter().find(|one| picks.iter().any(|id| id == one.1));
-                this.shelf.shown = found.map(|one| one.0).unwrap_or_default();
-                this.shelf.scroll = UniformListScrollHandle::new();
-                cx.notify();
-            });
+        let clear = (!self.query.is_empty()).then(|| {
+            Button::icon_only("clear", "x", Word::ClearSearch.shared(lang)).on_press(move |window, cx| {
+                let _ = this.update(cx, |this, cx| {
+                    this.shelf.clear(window, cx);
+                    this.shelf.search.update(cx, |search, cx| search.focus(window, cx));
+                    cx.notify();
+                });
+            })
         });
-        let above = div()
+        let (this, room) = (cx.entity().downgrade(), self.room);
+        let measure = canvas(move |bounds, window, cx| {
+            let width = bounds.size.width / window.rem_size() * 16.0;
+            let scale = Theme::of(cx).font_scale.max(1.0);
+            let next = if width < 360.0 * scale {
+                Room::Narrow
+            } else if width < 500.0 * scale {
+                Room::Medium
+            } else {
+                Room::Wide
+            };
+            if room != next {
+                cx.defer(move |cx| {
+                    let _ = this.update(cx, |this, cx| {
+                        this.shelf.room = next;
+                        cx.notify();
+                    });
+                });
+            }
+        }, |_, (), _, _| {}).absolute().size_full();
+        let narrow = self.room == Room::Narrow;
+        let search = div()
+            .flex()
+            .items_center()
+            .gap(unit(4.0))
+            .map(|made| if narrow { made.w_full() } else { made.flex_1().min_w_0() })
+            .child(div().flex_1().min_w_0().child(self.search.clone()))
+            .children(clear);
+        div()
+            .relative()
             .flex_none()
             .w_full()
             .pb(unit(12.0))
             .flex()
             .items_center()
-            .gap(unit(12.0))
-            .child(div().flex_1().min_w_0().child(self.shelf.search.clone()))
-            .child(div().flex_none().child(shown));
+            .gap(unit(if narrow { 8.0 } else { 12.0 }))
+            .when(narrow, |made| made.flex_col())
+            .child(measure)
+            .child(search)
+            .child(self.filter(lang, cx))
+    }
+}
+
+impl FreshSettings {
+    fn no_match(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {
+        let this = cx.entity().downgrade();
+        let clear = Button::new("reset", Word::PluginReset.shared(lang)).on_press(move |window, cx| {
+            let _ = this.update(cx, |this, cx| {
+                this.shelf.reset(window, cx);
+                this.shelf.search.update(cx, |search, cx| search.focus(window, cx));
+                cx.notify();
+            });
+        });
+        Empty::new("nothing", EmptyKind::NoMatch, Word::SearchNothing.shared(lang))
+            .action(clear)
+            .into_any_element()
+    }
+
+    pub(super) fn plugin_list(&self, official: bool, lang: Lang, cx: &Context<Self>) -> AnyElement {
+        if !self.loaded {
+            return Empty::new("loading", EmptyKind::Loading, "").rows(6).into_any_element();
+        }
+        let facts = &self.known.facts;
+        if !facts.trouble.is_running && facts.cards.is_empty() {
+            return Empty::new("error", EmptyKind::Failed, Word::PluginsNotRunning.shared(lang)).into_any_element();
+        }
+        let mut cards: Vec<_> = facts.cards.iter().filter(|card| card.official == official).collect();
+        if cards.is_empty() {
+            let title = if facts.cards.is_empty() {
+                Word::PluginsNothing
+            } else if official {
+                Word::NoCorePlugins
+            } else {
+                Word::NoOtherPlugins
+            };
+            return Empty::new("nothing", EmptyKind::Nothing, title.shared(lang))
+                .hint(Word::PluginsHint.shared(lang))
+                .into_any_element();
+        }
+        let query = self.shelf.query.to_lowercase();
+        let words: Vec<_> = query.split_whitespace().collect();
+        cards.retain(|card| self.shelf.shown.takes(card) && matches(card, &words));
+        cards.sort_by_cached_key(|card| (said(&card.title, lang).to_lowercase(), card.plugin.as_str()));
+        let list = if cards.is_empty() {
+            self.no_match(lang, cx)
+        } else {
+            let rows: Vec<_> = cards.into_iter().map(|card| Row::new(self, card, lang)).collect();
+            let (count, to, room) = (rows.len(), cx.entity().downgrade(), self.shelf.room);
+            let draw = move |range: std::ops::Range<usize>, _: &mut Window, cx: &mut App| {
+                let theme = Theme::of(cx);
+                rows[range].iter().map(|row| {
+                    div().w_full().pb(unit(BETWEEN)).child(row.draw(&to, lang, room, &theme))
+                }).collect::<Vec<_>>()
+            };
+            uniform_list("plugins", count, draw).track_scroll(&self.shelf.scroll).size_full().into_any_element()
+        };
         div()
             .size_full()
             .px(unit(SideShell::INSET))
             .pt(unit(20.0))
             .flex()
             .flex_col()
-            .child(above)
+            .child(self.shelf.toolbar(lang, cx))
             .child(div().flex_1().min_h_0().mx(unit(-OUTDENT)).child(list))
             .into_any_element()
     }
 
     fn turn(&mut self, plugin: String, on: bool, cx: &mut Context<Self>) {
-        if self.busy.insert(plugin.clone(), on).is_some() {
+        let Some(card) = self.known.facts.card(&plugin) else { return };
+        if !supports_runtime(card.runtime) {
             return;
         }
+        let Entry::Vacant(slot) = self.busy.entry(plugin.clone()) else { return };
+        slot.insert(on);
         self.problem = None;
         cx.notify();
         let source = Arc::clone(&self.source);
@@ -232,8 +290,9 @@ impl FreshSettings {
             let doing = source.act(&plugin, act);
             let done = cx.background_spawn(doing).await;
             let read = this.update(cx, |this, cx| {
+                this.changes += 1;
                 if let Err(why) = done {
-                    this.say_problem(Word::NotDone, &why, cx);
+                    this.say_problem(Word::NotDone, &format!("{plugin} · {why}"), cx);
                 }
                 this.read(cx)
             });
