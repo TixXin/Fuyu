@@ -23,7 +23,6 @@ use app_kit::{
     stage,
     strip::Strip,
     text::Text,
-    toggle::Toggle,
     unit,
 };
 use gpui::{
@@ -104,7 +103,6 @@ impl FreshSettings {
                 on_right: now.on_right,
             };
             this.keep(SIDEBAR, side, cx);
-            cx.notify();
         });
         let form = cx.new(|cx| Form::new(FormSpec::default(), cx));
         let heard = vec![
@@ -233,32 +231,12 @@ impl FreshSettings {
         self.send(Box::new(write), cx);
     }
 
-    fn more(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
-        let sides = self.sides.read(cx);
-        let (show, move_side) = (self.sides.clone(), self.sides.clone());
-        let open = Toggle::new("sidebar-open", Word::ShowSidebar.shared(theme.lang), sides.is_open())
-            .on_change(move |_, _, cx| show.update(cx, Sides::toggle));
-        let right = Toggle::new("sidebar-right", Word::SidebarOnRight.shared(theme.lang), sides.is_on_right())
-            .disabled(!sides.is_open())
-            .on_change(move |right, _, cx| move_side.update(cx, |sides, cx| sides.put(right, cx)));
-        div()
-            .size_full()
-            .p(unit(SideShell::INSET))
-            .flex()
-            .flex_col()
-            .gap(unit(14.0))
-            .child(open)
-            .child(right)
-            .into_any_element()
-    }
-
     fn page(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let cards = &self.known.facts.cards;
         match self.at.as_ref() {
             pages::CORE => return self.plugin_list(true, lang, cx),
             pages::OTHER => return self.plugin_list(false, lang, cx),
-            pages::MORE => return self.more(theme, cx),
             _ => {}
         }
         let Some(plugin) = pages::plugin_of(&self.at) else {

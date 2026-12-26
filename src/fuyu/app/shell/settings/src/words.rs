@@ -51,10 +51,9 @@ words! {
     TabShortcuts: "快捷键", "Shortcuts";
     TabCorePlugins: "核心插件", "Core plugins";
     TabOtherPlugins: "第三方插件", "Community plugins";
-    TabMore: "更多", "More";
+    GroupMore: "更多", "More";
+    MoreEmpty: "暂无选项", "No options yet";
     TabAbout: "关于", "About";
-    ShowSidebar: "显示侧栏", "Show sidebar";
-    SidebarOnRight: "侧栏放在右侧", "Show sidebar on the right";
     PanelMenu: "菜单", "Menu";
     PanelSearch: "搜索", "Search";
     PanelChanged: "改过的设置", "Changed settings";
