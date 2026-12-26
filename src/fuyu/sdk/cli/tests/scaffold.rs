@@ -46,11 +46,58 @@ fn the_manifest_is_read_back_the_way_it_was_written() {
     let written = to_toml(&manifest).unwrap();
     assert_eq!(toml::from_str::<fuyu_api::Manifest>(&written).unwrap(), manifest);
 
+    assert_eq!(toml::from_str::<toml::Value>(&written).unwrap()["runtime"].as_str(), Some("rust"));
+    let mut package = package;
+    package["metadata"]["fuyu"]["runtime"] = json!("node");
+    let node = to_toml(&manifest_of(&package).unwrap()).unwrap();
+    assert_eq!(toml::from_str::<toml::Value>(&node).unwrap()["runtime"].as_str(), Some("node"));
+    package["metadata"]["fuyu"]["runtime"] = json!("python");
+    let why = manifest_of(&package).unwrap_err().to_string();
+    assert!(why.contains("runtime") && why.contains("python"));
+
     let mut bad = manifest;
     bad.id = "water".into();
     bad.icon = "missing.svg".into();
     bad.settings.push(bad.settings[0].clone());
     assert_eq!(problems(&bad, &dir).len(), 3);
+}
+
+#[test]
+fn a_node_package_needs_no_rust_target_and_drops_old_wasm() {
+    let dir = scratch("node-package");
+    let out = dir.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::create_dir_all(dir.join("dist")).unwrap();
+    std::fs::write(out.join("plugin.wasm"), "old").unwrap();
+    std::fs::create_dir_all(dir.join("assets")).unwrap();
+    std::fs::write(dir.join("assets/icon.svg"), "<svg/>").unwrap();
+    std::fs::write(dir.join("package.json"), r#"{"type":"module"}"#).unwrap();
+    std::fs::write(dir.join("dist/host.js"), "export default {}").unwrap();
+    std::fs::write(dir.join("Cargo.toml"), r#"
+[package]
+name = "tea"
+version = "1.0.0"
+license = "MIT"
+[package.metadata.fuyu]
+id = "@me/tea"
+runtime = "node"
+title = { zh = "茶", en = "Tea" }
+summary = { zh = "泡茶", en = "Tea timer" }
+icon = "assets/icon.svg"
+categories = ["tools"]
+"#).unwrap();
+    let options = fuyu_command::Options { dir, out: Some(out.clone()), ..Default::default() };
+    let built = fuyu_command::build(&options).unwrap();
+    assert_eq!(built.runtime, fuyu_api::PluginRuntime::Node);
+    assert!(!out.join("plugin.wasm").exists());
+    assert!(out.join("dist/host.js").is_file());
+    assert!(out.join("package.json").is_file());
+    assert!(out.join("assets/icon.svg").is_file());
+    std::fs::write(out.join("dist/old.js"), "old").unwrap();
+    fuyu_command::build(&options).unwrap();
+    assert!(!out.join("dist/old.js").exists());
+    let text = std::fs::read_to_string(out.join("plugin.toml")).unwrap();
+    assert_eq!(toml::from_str::<fuyu_api::Manifest>(&text).unwrap().runtime, built.runtime);
 }
 
 #[test]

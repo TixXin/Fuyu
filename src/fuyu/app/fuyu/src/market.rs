@@ -89,6 +89,7 @@ fn good(item: Item) -> Good {
         publisher: item.publisher,
         official: item.official,
         version: item.version,
+        runtime: item.runtime,
         size: item.size,
         installed: item.installed,
         can_update: item.can_update,

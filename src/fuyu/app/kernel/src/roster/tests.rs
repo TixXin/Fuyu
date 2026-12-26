@@ -3,6 +3,7 @@ use std::fs;
 
 fn entry(version: &str) -> Entry {
     Entry {
+        runtime: PluginRuntime::Rust,
         version: version.into(),
         folder: format!("x/{version}"),
         official: false,
@@ -24,6 +25,22 @@ fn with(ids: &[&str]) -> (tempfile::TempDir, Roster) {
         roster.join("todos/v1", None, id);
     }
     (home, roster)
+}
+
+#[test]
+fn an_old_entry_is_rust_and_an_unknown_runtime_is_never_enabled() {
+    let bytes = br#"{"plugins":{
+        "@a/old":{"version":"1.0.0","folder":"old"},
+        "@a/node":{"version":"1.0.0","folder":"node","runtime":"node"},
+        "@a/other":{"version":"1.0.0","folder":"other","runtime":"other"}
+    }}"#;
+    let roster = parse(bytes).unwrap();
+    assert_eq!(roster.plugins["@a/old"].runtime, PluginRuntime::Rust);
+    assert!(roster.on("@a/old"));
+    assert_eq!(roster.plugins["@a/node"].runtime, PluginRuntime::Node);
+    assert!(!roster.on("@a/node"));
+    assert!(!roster.on("@a/other"));
+    assert_eq!(roster.skipped(), ["@a/other"]);
 }
 
 #[test]

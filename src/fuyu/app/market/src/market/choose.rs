@@ -55,6 +55,7 @@ pub fn choose<'l>(
         .filter(|release| revoked.stops(id, release.version_text()).is_none())
         .collect();
     let quiet = |release: &&&Release| revoked.of(id, release.version_text()).is_none();
+    let supported = |release: &&&Release| app_kernel::supports_runtime(release.runtime);
     let cooled = |release: &&&Release| release.has_cooled(listing.official, now);
     let Some(installed) = installed else {
         let first = all.iter().filter(quiet).find(|release| listing.official || cooled(release));
@@ -67,6 +68,6 @@ pub fn choose<'l>(
     Choice {
         install: None,
         update: all.iter().filter(quiet).find(newer).copied(),
-        by_itself: all.iter().filter(quiet).filter(cooled).find(newer).copied(),
+        by_itself: all.iter().filter(quiet).filter(supported).filter(cooled).find(newer).copied(),
     }
 }

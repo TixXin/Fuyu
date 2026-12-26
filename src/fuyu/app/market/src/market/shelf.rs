@@ -1,5 +1,5 @@
 use app_kernel::Source;
-use fuyu_api::Words;
+use fuyu_api::{PluginRuntime, Words};
 
 use super::{Doing, Market, Stuck, author::{self, Moved}};
 
@@ -14,6 +14,7 @@ pub enum State {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Item {
     pub id: String,
+    pub runtime: PluginRuntime,
     pub title: Words,
     pub summary: Words,
     pub icon: String,
@@ -78,6 +79,7 @@ impl Market {
             let pin = now.known.get(id).map(|known| &known.pin).filter(|pin| !pin.repository.is_empty());
             shelf.items.push(Item {
                 id: id.clone(),
+                runtime: shown.runtime,
                 title: shown.title.clone(),
                 summary: shown.summary.clone(),
                 icon: shown.icon.clone(),

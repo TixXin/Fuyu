@@ -8,7 +8,7 @@ use app_shell_core::{
     tray::TraySettings,
     wing::WingSettings,
 };
-use fuyu_api::Words;
+use fuyu_api::{PluginRuntime, Words};
 use fuyu_system_desktop::permission::State;
 use gpui::SharedString;
 use serde_json::Value;
@@ -44,6 +44,7 @@ impl Offer {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Card {
+    pub runtime: PluginRuntime,
     pub plugin: String,
     pub title: Words,
     pub summary: Words,

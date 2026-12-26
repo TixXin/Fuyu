@@ -4,7 +4,7 @@ use std::{
     sync::Arc,
 };
 
-use fuyu_api::{Manifest, Point};
+use fuyu_api::{Manifest, PluginRuntime, Point};
 use serde_json::Value;
 
 use crate::{board::most, files, names, needed};
@@ -34,13 +34,31 @@ impl Package {
         if !found.is_empty() {
             return Err(found.join("; "));
         }
-        let code = folder.join(CODE);
+        let code = match manifest.runtime {
+            PluginRuntime::Rust => Some(folder.join(CODE)).filter(|path| path.is_file()),
+            PluginRuntime::Node => None,
+        };
         Ok(Self {
             id: Arc::from(manifest.id.as_str()),
-            code: code.is_file().then_some(code),
+            code,
             manifest: Arc::new(manifest),
             folder: folder.to_owned(),
         })
+    }
+
+    pub(crate) fn installed(folder: &Path, id: &str, runtime: PluginRuntime) -> Result<Self, String> {
+        let package = Self::read(folder)?;
+        if *package.id != *id {
+            return Err(format!("its folder holds {}", package.id));
+        }
+        if package.manifest.runtime != runtime {
+            return Err(format!(
+                "{id}: 已装名单与清单的插件类型不符 / runtime mismatch: {} vs {}",
+                runtime.as_str(),
+                package.manifest.runtime.as_str()
+            ));
+        }
+        Ok(package)
     }
 
     pub fn runs_here(&self) -> bool {

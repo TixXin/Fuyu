@@ -110,10 +110,44 @@ pub struct Setting {
     pub extra: BTreeMap<String, Value>,
 }
 
+/// 插件用哪种宿主。旧清单没写时按 Rust 插件读取。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PluginRuntime {
+    #[default]
+    Rust,
+    Node,
+}
+
+impl PluginRuntime {
+    /// 清单和市场签名里的写法。
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Rust => "rust",
+            Self::Node => "node",
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for PluginRuntime {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(deserializer)?;
+        match value.as_str() {
+            Some("rust") => Ok(Self::Rust),
+            Some("node") => Ok(Self::Node),
+            _ => Err(serde::de::Error::custom(format!(
+                "不认识的插件类型 / unknown runtime {value}, expected \"rust\" or \"node\""
+            ))),
+        }
+    }
+}
+
 /// 插件没起来，浮屿也要知道的事。打包后是包里的 `plugin.toml`。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Manifest {
     pub id: String,
+    #[serde(default)]
+    pub runtime: PluginRuntime,
     pub version: String,
     pub license: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -169,6 +203,28 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn only_an_absent_runtime_defaults_to_rust() {
+        let mut old = json!({
+            "id": "@a/b", "version": "1.0.0", "license": "MIT", "icon": "i",
+            "title": { "zh": "甲", "en": "A" }, "summary": { "zh": "乙", "en": "B" }
+        });
+        let read = serde_json::from_value::<Manifest>;
+        assert_eq!(read(old.clone()).unwrap().runtime, PluginRuntime::Rust);
+        for runtime in [PluginRuntime::Rust, PluginRuntime::Node] {
+            old["runtime"] = json!(runtime.as_str());
+            let parsed = read(old.clone()).unwrap();
+            assert_eq!(parsed.runtime, runtime);
+            assert!(!parsed.extra.contains_key("runtime"));
+            assert_eq!(serde_json::to_value(parsed).unwrap()["runtime"], runtime.as_str());
+        }
+        for bad in [json!("Node"), json!(""), json!(null), json!(true), json!({"rust": null})] {
+            old["runtime"] = bad;
+            let why = read(old.clone()).unwrap_err().to_string();
+            assert!(why.contains("runtime") && why.contains("rust") && why.contains("node"));
+        }
+    }
 
     #[test]
     fn command_opens_fields_are_optional_and_omitted_when_empty() {

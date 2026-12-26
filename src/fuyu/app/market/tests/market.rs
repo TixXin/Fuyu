@@ -19,7 +19,7 @@ use app_system_net::{Changed, DataFolder, Net, OsProxy, PacSource, SystemSource}
 use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use fake::{World, lock, plain, quiet};
-use fuyu_api::Inbound;
+use fuyu_api::{Inbound, PluginRuntime};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -224,7 +224,12 @@ fn official(id: &str, versions: &[Value]) -> Value {
 fn by(pen: &Pen, id: &str, mut versions: Vec<Value>) -> Value {
     for version in &mut versions {
         let text = ["version", "repository", "commit"].map(|key| version[key].as_str().unwrap().to_owned());
-        version["authorSignature"] = pen.sign(&format!("fuyu-plugin-commit/1\n{id}\n{}", text.join("\n")));
+        let text = text.join("\n");
+        let signed = match version.get("runtime").and_then(Value::as_str) {
+            Some(runtime) => format!("fuyu-plugin-commit/2\n{id}\n{text}\n{runtime}"),
+            None => format!("fuyu-plugin-commit/1\n{id}\n{text}"),
+        };
+        version["authorSignature"] = pen.sign(&signed);
     }
     let owner = id[1..].split('/').next().unwrap();
     json!({ "id": id, "publisher": { "github": owner, "official": false }, "authorKeys": [pen.key()], "versions": versions })
@@ -346,6 +351,12 @@ async fn a_list_that_is_not_signed_was_changed_or_is_older_is_not_used() {
         assert_eq!(market.shelf().items, good.items, "{what}");
         assert_eq!(market.shelf().trouble, Some(why), "{what}");
     };
+    let mut changed = bench.shop.document(6, &one);
+    changed["plugins"][0]["versions"][0]["runtime"] = "rust".into();
+    bench.shop.sealed("index.v4.json", &bench.shop.index, &changed);
+    changed["plugins"][0]["versions"][0]["runtime"] = "node".into();
+    bench.shop.put("index.v4.json", changed.to_string());
+    not_used("a changed runtime").await;
     bench.shop.list(4, &[]);
     not_used("an older list").await;
     let newer = bench.shop.document(6, &[]);
@@ -429,6 +440,39 @@ async fn a_part_from_before_is_used_and_a_spoiled_one_is_thrown_away() {
         assert_eq!(bench.shop.asked("b-1.0.0.fuyu"), asked);
         bench.world.kernel.uninstall(B, false).await.unwrap();
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_author_and_the_package_must_agree_with_the_listed_runtime() {
+    let bench = Bench::new();
+    let market = bench.market();
+    let id = "@ann/b";
+    let pen = Pen::new(5);
+    let mut wrong = bench.release(id, "1.0.0");
+    wrong["runtime"] = "node".into();
+    let mut listing = by(&pen, id, vec![wrong]);
+    listing["versions"][0]["runtime"] = "rust".into();
+    bench.shop.list(1, std::slice::from_ref(&listing));
+    market.refresh().await.unwrap();
+    assert!(market.shelf().items.is_empty());
+
+    listing["versions"][0]["runtime"] = "node".into();
+    bench.shop.list(2, &[listing]);
+    market.refresh().await.unwrap();
+    assert_eq!(market.shelf().items[0].runtime, PluginRuntime::Node);
+    assert!(matches!(pressed(&market, id).await, Err(Stuck::Damaged(why)) if why.contains("runtime")));
+    assert_eq!(bench.version(id), None);
+
+    let folder = bench.world.package(id, "2.0.0", "quiet", r#"runtime = "node""#);
+    std::fs::remove_file(folder.join("plugin.wasm")).unwrap();
+    let bytes = packed(&folder, &[("dist/host.js", b"export default {}".to_vec())]);
+    let mut release = bench.shop.release(id, "2.0.0", &bytes);
+    release["runtime"] = "node".into();
+    bench.shop.list(3, &[by(&pen, id, vec![release])]);
+    market.refresh().await.unwrap();
+    assert_eq!(pressed(&market, id).await, Ok("2.0.0".into()));
+    assert_eq!(bench.world.kernel.plugins()[0].runtime, PluginRuntime::Node);
+    assert_eq!(bench.world.fakes.launches.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]

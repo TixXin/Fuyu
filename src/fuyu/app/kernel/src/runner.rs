@@ -2,6 +2,13 @@ use std::{future::Future, path::PathBuf, pin::Pin, sync::Arc};
 
 pub const BATCH_LIMIT: usize = fuyu_api::MESSAGE_LIMIT;
 
+pub const fn supports_runtime(runtime: fuyu_api::PluginRuntime) -> bool {
+    match runtime {
+        fuyu_api::PluginRuntime::Rust => true,
+        fuyu_api::PluginRuntime::Node => false,
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Launch {
     pub plugin: Arc<str>,

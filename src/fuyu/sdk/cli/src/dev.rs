@@ -7,7 +7,7 @@ use crate::package::{attempt, id_of};
 use crate::{Failed, Options};
 
 const LOOK_EVERY: Duration = Duration::from_millis(500);
-const WATCHED: [&str; 4] = ["Cargo.toml", "src", "text", "assets"];
+const WATCHED: [&str; 6] = ["Cargo.toml", "src", "text", "assets", "dist", "package.json"];
 
 pub fn stamp(dir: &Path) -> (u64, Option<SystemTime>) {
     WATCHED.iter().fold((0, None), |seen, name| visit(&dir.join(name), seen))
@@ -55,7 +55,7 @@ fn once(options: &Options) -> Option<Outcome> {
     let mut said = String::new();
     match attempt(options, Some(&mut said)) {
         Ok(done) => {
-            println!("编好了 / built: {}（{} 字节 / bytes）", done.folder.display(), done.wasm_bytes);
+            println!("{done}");
             Some(Outcome::Built(done.folder))
         }
         Err(failed) => {

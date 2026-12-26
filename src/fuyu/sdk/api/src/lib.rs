@@ -12,7 +12,7 @@ mod surface;
 pub use contract::{
     BoxFuture, Caller, Click, Contract, Failure, Give, Out, Parts, Shared, Signal, SignalKind, Wire, decode, encode,
 };
-pub use manifest::{Command, Manifest, PointEntry, Setting, SettingKind, Words};
+pub use manifest::{Command, Manifest, PluginRuntime, PointEntry, Setting, SettingKind, Words};
 pub use message::{
     Closed, Edit, Inbound, Outbound, PROTOCOL, Ready, Start, Unknown, UserAct, raw, read_batch,
 };

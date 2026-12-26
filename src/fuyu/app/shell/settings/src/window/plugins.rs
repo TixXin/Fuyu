@@ -11,8 +11,10 @@ use app_kit::{
     toggle::Toggle,
     unit,
 };
+use fuyu_api::PluginRuntime;
 use gpui::{
-    AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div,
+    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
+    StatefulInteractiveElement, Styled, div,
     prelude::FluentBuilder,
 };
 
@@ -34,6 +36,9 @@ fn state(card: &Card) -> (Word, Tone, Option<&str>) {
         Status::Running => (Word::StateRunning, Tone::Good, None),
         Status::Waiting { why } => (Word::StateWaiting, Tone::Warn, Some(why)),
         Status::Updating => (Word::StateUpdating, Tone::Info, None),
+        Status::Broken { why } if why == Status::NODE_UNAVAILABLE => {
+            (Word::NodeUnavailable, Tone::Warn, None)
+        }
         Status::Broken { why } => (Word::StateBroken, Tone::Danger, Some(why)),
     }
 }
@@ -54,6 +59,20 @@ fn did(did: Did) -> Word {
 }
 
 impl SettingsWindow {
+    pub(super) fn runtime_badge(&self, runtime: PluginRuntime) -> AnyElement {
+        let word = match runtime {
+            PluginRuntime::Rust => Word::RustPlugin,
+            PluginRuntime::Node => Word::NodePlugin,
+        };
+        let label = word.shared(self.lang);
+        div()
+            .id("runtime")
+            .role(Role::Label)
+            .aria_label(label.clone())
+            .child(Badge::text(label))
+            .into_any_element()
+    }
+
     pub(super) fn plugins(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         if self.facts.cards.is_empty() {
             return if self.loaded {
@@ -83,7 +102,8 @@ impl SettingsWindow {
         let title = said(&card.title, lang);
         let (word, tone, detail) = state(card);
         let is_open = self.opened.as_ref() == Some(&card.plugin);
-        let is_on = !matches!(card.status, Status::Off { .. });
+        let supported = app_kernel::supports_runtime(card.runtime);
+        let is_on = supported && !matches!(card.status, Status::Off { .. });
         let good = self.facts.shop.as_ref().and_then(|shop| shop.goods.iter().find(|good| good.id == card.plugin && good.can_update));
         let icon = card
             .icon
@@ -95,12 +115,13 @@ impl SettingsWindow {
             .wrap(true)
             .gap(Size::S)
             .child(Text::plain("title", title.clone()).bold(true))
+            .child(self.runtime_badge(card.runtime))
             .child(
                 Text::plain("version", card.version.clone())
                     .size(Size::Xs)
                     .paint(Tone::Dim),
             )
-            .child(Badge::text(word.shared(lang)).paint(tone));
+            .when(word != Word::NodeUnavailable, |heading| heading.child(Badge::text(word.shared(lang)).paint(tone)));
         let about = Stack::new("about")
             .gap(Size::Xs)
             .child(heading)
@@ -110,6 +131,9 @@ impl SettingsWindow {
                     .paint(Tone::Dim)
                     .lines(2),
             )
+            .when(!supported, |about| {
+                about.child(Text::plain("runtime-state", Word::NodeUnavailable.shared(lang)).size(Size::S).paint(Tone::Warn).lines(3))
+            })
             .children(detail.map(|why| {
                 Text::plain("why", SharedString::from(why.to_owned()))
                     .size(Size::S)
@@ -125,7 +149,7 @@ impl SettingsWindow {
             is_on,
         )
         .bare()
-        .disabled(self.busy.contains(&card.plugin))
+        .disabled(!supported || self.busy.contains(&card.plugin))
         .on_change(move |on, window, cx| {
             let act = if on { Act::TurnOn } else { Act::TurnOff };
             let _ = this.update(cx, |this, cx| this.act(plugin.clone(), act, window, cx));

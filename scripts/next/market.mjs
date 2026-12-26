@@ -82,11 +82,19 @@ function iconOf(files, manifest) {
   return drawn.startsWith("<svg") && Buffer.byteLength(drawn) <= MOST_ICON ? drawn : "puzzle";
 }
 
+function runtimeOf({ runtime = "rust" }) {
+  if (runtime !== "rust" && runtime !== "node") {
+    throw new Error(`不认识的插件类型 runtime = ${JSON.stringify(runtime)}，只能写 "rust" 或 "node"`);
+  }
+  return runtime;
+}
+
 export function packed(folder, key) {
   const files = collectFiles(folder).filter((file) => file.path !== SIGNATURE);
   const manifestFile = files.find((file) => file.path === "plugin.toml");
   if (!manifestFile) throw new Error(`${folder} 里没有 plugin.toml`);
   const manifest = parseToml(manifestFile.data.toString("utf8"));
+  runtimeOf(manifest);
   const digest = packageDigest(files);
   const subject = { role: "market", name: manifest.id, version: manifest.version, digest };
   const signature = signatureFileFor({ name: manifest.id, version: manifest.version }, digest, [signDigest(subject, key)]);
@@ -99,6 +107,7 @@ export function releaseOf({ bytes, manifest, icon }, { packagesUrl, commit, now,
   const kinds = (manifest.points ?? []).map((point) => point.kind);
   return {
     version: manifest.version,
+    runtime: runtimeOf(manifest),
     repository: REPOSITORY,
     commit,
     ...(about.minFuyu ? { minFuyu: about.minFuyu } : {}),
@@ -128,6 +137,9 @@ export function withRelease(plugins, id, release) {
 }
 
 export function indexAfter(old, { now, revokedSerial, plugins }) {
+  for (const plugin of plugins) {
+    for (const version of plugin.versions) runtimeOf(version);
+  }
   return {
     format: 4,
     serial: (old?.serial ?? 0) + 1,

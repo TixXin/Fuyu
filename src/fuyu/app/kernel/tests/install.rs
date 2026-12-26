@@ -9,7 +9,7 @@ use std::{
 
 use app_kernel::{Ctx, Limits, News, Patience, Status, Which, Why};
 use fake::{Heard, World, crash, files_below, lock, plain, quiet};
-use fuyu_api::{Failure, Inbound, Outbound, Point, Surface, UserAct};
+use fuyu_api::{Failure, Inbound, Outbound, PluginRuntime, Point, Surface, UserAct};
 use serde_json::json;
 
 const COUNT: &str = "provides = [\"count/v1\"]\ncache = [\"cache/\"]";
@@ -65,6 +65,53 @@ fn version(world: &World) -> String {
 
 fn todos(world: &World) -> String {
     fs::read_to_string(world.inside("data/@a/count/todos.db")).unwrap()
+}
+
+#[tokio::test(start_paused = true)]
+async fn node_is_listed_but_never_launched_even_if_wasm_is_present() {
+    let world = World::new();
+    let id = "@a/count";
+    let package = world.package(id, "1.0.0", "old", "runtime = \"python\"");
+    let why = world.kernel.install(package, false, Patience::User).await.unwrap_err();
+    assert!(why.contains("runtime") && why.contains("python"));
+    assert!(world.kernel.plugins().is_empty());
+
+    let more = r#"runtime = "node"
+provides = ["count/v1"]
+commands = [{ id = "go", title = { zh = "走", en = "Go" } }]"#;
+    let folder = world.package(id, "1.0.0", "old", more);
+    assert!(app_kernel::Package::read(&folder).unwrap().code.is_none());
+    world.kernel.install(folder, false, Patience::User).await.unwrap();
+    let check = |world: &World| {
+        let plugin = &world.kernel.plugins()[0];
+        assert_eq!(plugin.runtime, PluginRuntime::Node);
+        assert!(matches!(&plugin.status, Status::Broken { why } if why.contains("这一版还跑不了 Node 插件")));
+        assert!(world.kernel.commands().is_empty());
+        assert!(!matches!(world.kernel.holder("count/v1"), app_kernel::Holder::Plugin(_)));
+        assert_eq!(world.fakes.launches.load(std::sync::atomic::Ordering::SeqCst), 0);
+    };
+    check(&world);
+    world.kernel.turn_off(id, Why::User).await.unwrap();
+    world.kernel.turn_on(id).await.unwrap();
+    check(&world);
+    let world = world.again().await;
+    check(&world);
+}
+
+#[tokio::test(start_paused = true)]
+async fn changing_runtime_and_rolling_back_restores_the_correct_host() {
+    let world = world(fake::quick()).await;
+    let id = "@a/count";
+    update(&world, "2.0.0", "new", "runtime = \"node\"").await.unwrap();
+    assert_eq!(world.fakes.running(id), 0);
+    assert_eq!(world.kernel.plugins()[0].runtime, PluginRuntime::Node);
+    assert!(matches!(world.kernel.status(id), Some(Status::Broken { why }) if why.contains("Node")));
+    let old = &world.kernel.snapshots(id)[0];
+    assert_eq!(old.runtime, PluginRuntime::Rust);
+    world.kernel.go_back_to(id, &old.name).await.unwrap();
+    world.up(id).await;
+    assert_eq!(world.kernel.plugins()[0].runtime, PluginRuntime::Rust);
+    assert_eq!(add(&world).await, json!(["old", 2]));
 }
 
 #[tokio::test(start_paused = true)]

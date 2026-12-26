@@ -48,6 +48,7 @@ fn clipboard() -> Words {
 
 fn card(plugin: &str, title: Words, summary: Words, status: Status) -> Card {
     Card {
+        runtime: fuyu_api::PluginRuntime::Rust,
         plugin: plugin.into(),
         title,
         summary,
@@ -311,6 +312,7 @@ fn commands() -> Vec<Command> {
 
 fn good(name: &str, icon: &str, title: Words, summary: Words, installed: Option<&str>) -> Good {
     Good {
+        runtime: fuyu_api::PluginRuntime::Rust,
         id: format!("@fuyu/{name}"),
         title,
         summary,

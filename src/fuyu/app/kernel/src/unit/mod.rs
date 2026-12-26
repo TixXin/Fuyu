@@ -42,6 +42,14 @@ pub enum Status {
     Broken { why: String },
 }
 
+impl Status {
+    pub const NODE_UNAVAILABLE: &str = "这一版还跑不了 Node 插件 / This version cannot run Node plugins yet";
+
+    pub(crate) fn unavailable(runtime: fuyu_api::PluginRuntime) -> Option<Self> {
+        (!crate::supports_runtime(runtime)).then(|| Self::Broken { why: Self::NODE_UNAVAILABLE.into() })
+    }
+}
+
 pub(crate) struct Incoming {
     pub ticket: u64,
     pub service: String,

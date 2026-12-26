@@ -2,6 +2,7 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use fuyu_api::{Manifest, PluginRuntime};
 use serde_json::Value;
 
 use crate::{Failed, manifest_of, problems, to_toml};
@@ -29,7 +30,18 @@ pub struct Options {
 #[derive(Debug)]
 pub struct Built {
     pub folder: PathBuf,
+    pub runtime: PluginRuntime,
     pub wasm_bytes: u64,
+}
+
+impl std::fmt::Display for Built {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "打包好了 / built: {} ({})", self.folder.display(), self.runtime.as_str())?;
+        if self.runtime == PluginRuntime::Rust {
+            write!(f, "（{} 字节 / bytes）", self.wasm_bytes)?;
+        }
+        Ok(())
+    }
 }
 
 fn cargo() -> Command {
@@ -37,6 +49,20 @@ fn cargo() -> Command {
 }
 
 fn described(manifest_path: &Path) -> Result<(Value, PathBuf), Failed> {
+    let text = std::fs::read_to_string(manifest_path)?;
+    let raw: Value = toml::from_str(&text).map_err(|error| Failed(format!("Cargo.toml: {error}")))?;
+    let package = &raw["package"];
+    if let Some(runtime) = package["metadata"]["fuyu"].get("runtime") {
+        let runtime: PluginRuntime = serde_json::from_value(runtime.clone())
+            .map_err(|error| Failed(format!("Cargo.toml [package.metadata.fuyu]: {error}")))?;
+        if runtime == PluginRuntime::Node {
+            let name = package["name"].as_str().unwrap_or_default();
+            if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')) {
+                return Err(Failed(format!("插件包名不对 / invalid package name: {name:?}")));
+            }
+            return Ok((package.clone(), manifest_path.with_file_name("target")));
+        }
+    }
     let output = cargo().args(["metadata", "--no-deps", "--format-version", "1", "--manifest-path"]).arg(manifest_path).output()?;
     if !output.status.success() {
         return Err(Failed(String::from_utf8_lossy(&output.stderr).into_owned()));
@@ -102,6 +128,12 @@ pub(crate) fn attempt(options: &Options, said: Option<&mut String>) -> Result<Bu
     }
 
     let target_dir = options.target_dir.clone().unwrap_or(default_target);
+    let folder = options.out.clone().unwrap_or_else(|| target_dir.join("fuyu").join(&name));
+    let runtime = manifest.runtime;
+    if runtime == PluginRuntime::Node {
+        fill(&folder, &options.dir, None, &manifest)?;
+        return Ok(Built { folder, runtime, wasm_bytes: 0 });
+    }
     let mut command = cargo();
     command.args(["build", "--release", "--lib", "--target", TARGET, "--manifest-path"]).arg(&manifest_path);
     command.arg("--target-dir").arg(&target_dir);
@@ -117,13 +149,33 @@ pub(crate) fn attempt(options: &Options, said: Option<&mut String>) -> Result<Bu
     if !wasm.is_file() {
         return Err(Failed(format!("没编出 {}：[lib] 里要写 crate-type = [\"cdylib\", \"rlib\"] / no wasm; add the cdylib crate type", wasm.display())));
     }
-    let folder = options.out.clone().unwrap_or_else(|| target_dir.join("fuyu").join(&name));
-    fill(&folder, &options.dir, &wasm, &to_toml(&manifest)?)?;
-    Ok(Built { wasm_bytes: std::fs::metadata(folder.join("plugin.wasm"))?.len(), folder })
+    fill(&folder, &options.dir, Some(&wasm), &manifest)?;
+    Ok(Built { runtime, wasm_bytes: std::fs::metadata(folder.join("plugin.wasm"))?.len(), folder })
 }
 
-fn fill(folder: &Path, source: &Path, wasm: &Path, manifest: &str) -> Result<(), Failed> {
+fn fill(folder: &Path, source: &Path, wasm: Option<&Path>, manifest: &Manifest) -> Result<(), Failed> {
+    let written = to_toml(manifest)?;
     std::fs::create_dir_all(folder)?;
+    let output = folder.canonicalize()?;
+    let input = source.canonicalize()?;
+    if input.starts_with(&output) || ["assets", "dist"].iter().any(|part| output.starts_with(input.join(part))) {
+        return Err(Failed("输出目录和源码重叠 / choose a separate output folder".into()));
+    }
+    let dist = folder.join("dist");
+    let package = folder.join("package.json");
+    if dist.exists() || package.exists() {
+        let before = std::fs::read_to_string(folder.join("plugin.toml")).ok()
+            .and_then(|text| toml::from_str::<Manifest>(&text).ok());
+        if !before.is_some_and(|old| old.id == manifest.id && old.runtime == PluginRuntime::Node) {
+            return Err(Failed("输出目录已有其他文件 / choose an empty output folder".into()));
+        }
+        if dist.exists() {
+            std::fs::remove_dir_all(&dist)?;
+        }
+        if package.is_file() {
+            std::fs::remove_file(&package)?;
+        }
+    }
     let assets = folder.join("assets");
     if assets.exists() {
         std::fs::remove_dir_all(&assets)?;
@@ -135,8 +187,20 @@ fn fill(folder: &Path, source: &Path, wasm: &Path, manifest: &str) -> Result<(),
             std::fs::copy(from, folder.join(name))?;
         }
     }
-    replace(&folder.join("plugin.wasm"), &std::fs::read(wasm)?)?;
-    replace(&folder.join("plugin.toml"), manifest.as_bytes())
+    let code = folder.join("plugin.wasm");
+    if let Some(wasm) = wasm {
+        replace(&code, &std::fs::read(wasm)?)?;
+    } else {
+        if code.is_file() {
+            std::fs::remove_file(code)?;
+        }
+        copy_tree(&source.join("dist"), &dist)?;
+        let json = source.join("package.json");
+        if json.is_file() {
+            std::fs::copy(json, package)?;
+        }
+    }
+    replace(&folder.join("plugin.toml"), written.as_bytes())
 }
 
 fn replace(path: &Path, bytes: &[u8]) -> Result<(), Failed> {

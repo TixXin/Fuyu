@@ -58,6 +58,7 @@ pub use redact::{redact_sensitive, redacted};
 pub use roster::{Holder, Why};
 pub use runner::{
     BATCH_LIMIT, Crowded, Ending, Fault, Hears, Launch, Launching, Refusal, Runner, Running,
+    supports_runtime,
 };
 pub use source::Source;
 pub use system::{Ctx, Provided};
