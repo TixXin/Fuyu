@@ -80,6 +80,10 @@ pub enum Inbound {
     Cancel { id: u64 },
     /// 订阅的状态或事件。`watch` 是订阅时给的编号。
     Signal { watch: u64, seq: u64, body: Box<RawValue> },
+    /// 这一路订阅出了错。`retrying` 为真时主程序会自动重连。
+    WatchFailed { watch: u64, failure: Failure, retrying: bool },
+    /// 这一路有事件已无法补送。首尾都是这一路的事件序号，包含两端，和调用链用的 `Signal.seq` 分开。
+    Gap { watch: u64, from: u64, to: u64 },
     /// 要这一块的界面树，用 `Done` 回一个节点。
     Render { id: u64, surface: Surface, frame: Frame },
     /// 要列表的第 `from` 到 `to` 行（不含 `to`），用 `Done` 回。
@@ -123,8 +127,19 @@ pub enum Outbound {
     /// 订阅一路状态或事件。
     Watch { id: u64, service: String, signal: String, kind: SignalKind, body: Box<RawValue> },
     Unwatch { id: u64 },
-    /// 本插件提供的服务有新状态或新事件。
-    Publish { service: String, signal: String, kind: SignalKind, body: Box<RawValue>, #[serde(default, skip_serializing_if = "Option::is_none")] during: Option<u64> },
+    /// `param` 和订阅时的参数相同，省略等于 `null`。状态一律发全量，旧消息没写 `full` 也按全量读。
+    Publish {
+        service: String,
+        signal: String,
+        kind: SignalKind,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        param: Option<Box<RawValue>>,
+        #[serde(default = "whole")]
+        full: bool,
+        body: Box<RawValue>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        during: Option<u64>,
+    },
     /// 某一块要重画；`list` 有值时只是那个列表的行变了。
     Changed { surface: Surface, #[serde(default, skip_serializing_if = "Option::is_none")] list: Option<String> },
     /// 放一个收起条项目、岛下浮条或横幅，内容是 `view::Trail`、`view::Line` 或 `view::Banner`。同一块再放一次就是改它。
@@ -137,6 +152,10 @@ pub enum Outbound {
     Memory { body: Box<RawValue> },
     /// 请主程序等没有画面开着、手上也没事时，把本插件停一次马上再开，好还掉撑大的内存。`wanted` 是假就是收回。主程序每次打开只照做一次。
     Afresh { wanted: bool },
+}
+
+fn whole() -> bool {
+    true
 }
 
 /// 启动完成时用 `Done` 回的内容。

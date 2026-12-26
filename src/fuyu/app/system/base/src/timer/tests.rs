@@ -585,6 +585,50 @@ fn a_ring_waits_for_its_plugin_to_listen_and_then_reaches_only_it() {
 }
 
 #[test]
+fn a_queued_ring_stays_on_disk_until_the_reader_confirms_it() {
+    use fuyu_system_base::{Out, Parts};
+
+    let dir = TestDir::new("timer-confirm");
+    let clock = Arc::new(ManualClock::starting_at(START));
+    let streams = Streams::default();
+    let open_timer = || Arc::new(Timer::new(Setup {
+        file: Some(dir.join("timer.json")),
+        clock: clock.clone(),
+        events: Arc::new(streams.clone()),
+        due: Arc::new(Shown::default()),
+        threaded: false,
+        #[cfg(windows)]
+        messages: None,
+    }));
+    let timer = open_timer();
+    timer.after("a", after("tea", 1_000)).unwrap();
+    let service = |timer| TimerService {
+        timer,
+        streams: streams.clone(),
+        sleep: Arc::new(|_| Box::pin(std::future::ready(()))),
+    };
+    let caller = Caller::of(&Arc::from("a"));
+    let waiting = Arc::new(Mutex::new(Vec::new()));
+    let pending = Arc::clone(&waiting);
+    let out = Out::new(Parts::confirming(move |_, done| {
+        pending.lock().unwrap().push(done.unwrap());
+    }));
+    let mut flow = service(timer.clone()).due(caller.clone(), out);
+    assert!(begin(&mut flow).is_pending());
+    clock.pass(1_000);
+    timer.step();
+    timer.resume();
+    assert_eq!(waiting.lock().unwrap().len(), 1);
+    drop((flow, timer));
+    let heard = Heard::default();
+    for expected in [1, 0] {
+        let mut flow = service(open_timer()).due(caller.clone(), heard.out());
+        assert!(begin(&mut flow).is_pending());
+        assert_eq!(heard.take().len(), expected);
+    }
+}
+
+#[test]
 fn a_missed_ring_survives_the_same_id_being_set_again_at_start() {
     for stepped in [false, true] {
         let mut rig = Rig::new(&format!("timer-again-{stepped}"));

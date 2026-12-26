@@ -277,7 +277,7 @@ impl Inner {
         self.wake.notify_all();
     }
 
-    fn step(&self) -> Option<Duration> {
+    fn step(self: &Arc<Self>) -> Option<Duration> {
         let now = instant(self.setup.clock.as_ref());
         let step = {
             let mut state = self.lock();
@@ -318,42 +318,44 @@ impl Inner {
             .map(|ms| Duration::from_millis(ms.unsigned_abs()))
     }
 
-    fn deliver(&self) {
+    fn deliver(self: &Arc<Self>) {
         let _one_at_a_time = self
             .delivering
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        let waiting = self.lock().core.waiting.clone();
+        let waiting: Vec<_> = self.lock().core.waiting.iter_mut().filter_map(|item| {
+            if item.sending.strong_count() != 0 {
+                return None;
+            }
+            let ticket = Arc::new(());
+            item.sending = Arc::downgrade(&ticket);
+            Some((item.clone(), ticket))
+        }).collect();
         let mut refused = Vec::new();
-        let mut told = Vec::new();
-        for item in waiting {
+        for (item, ticket) in waiting {
             if refused.contains(&item.owner) {
                 continue;
             }
-            if self
-                .setup
-                .events
-                .emit(&item.owner, SERVICE, &item.event, item.body.clone())
-            {
-                told.push(item);
-            } else {
+            let inner = Arc::downgrade(self);
+            let done = Arc::new(move || {
+                if let Some(inner) = inner.upgrade() {
+                    inner.confirm(&ticket);
+                }
+            });
+            if !self.setup.events.emit_confirmed(&item.owner, SERVICE, &item.event, item.body, done) {
                 refused.push(item.owner);
             }
         }
-        if told.is_empty() {
-            return;
-        }
+    }
+
+    fn confirm(&self, ticket: &Arc<()>) {
         let mut state = self.lock();
-        for item in told {
-            let found = state.core.waiting.iter().position(|held| {
-                held.owner == item.owner && held.event == item.event && held.body == item.body
-            });
-            if let Some(at) = found {
-                state.core.waiting.remove(at);
+        let sent = Arc::downgrade(ticket);
+        if let Some(at) = state.core.waiting.iter().position(|item| item.sending.ptr_eq(&sent)) {
+            state.core.waiting.remove(at);
+            if !state.unread {
+                let _ = self.write(&state.core);
             }
-        }
-        if !state.unread {
-            let _ = self.write(&state.core);
         }
     }
 }

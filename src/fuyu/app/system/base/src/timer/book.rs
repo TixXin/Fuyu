@@ -65,6 +65,8 @@ struct SavedRinging {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Waiting {
+    #[serde(skip)]
+    pub sending: std::sync::Weak<()>,
     pub owner: String,
     pub id: String,
     pub event: String,
@@ -480,6 +482,7 @@ impl Core {
             return;
         };
         let waiting = Waiting {
+            sending: std::sync::Weak::new(),
             owner: owner.to_owned(),
             id: id.to_owned(),
             event: event.to_owned(),

@@ -89,6 +89,16 @@ pub trait Plugin: Default + Serialize + DeserializeOwned + 'static {
     /// 状态没存进磁盘时叫一次，`saved` 是假；后来存进去了再叫一次，`saved` 是真。
     fn state_saved(&mut self, _saved: bool, _cx: &mut Cx<Self::Act>) {}
 
+    /// 订阅出错。主程序会重连时 `retrying` 为真，否则这次订阅已结束。
+    fn watch_failed(&mut self, watch: Watch, failure: Failure, retrying: bool, _cx: &mut Cx<Self::Act>) {
+        eprintln!("{watch:?}: {failure} (retrying: {retrying})");
+    }
+
+    /// 这一路从 `from` 到 `to` 的事件已经缺失，包含两端。可以在这里重新读取服务的当前数据。
+    fn events_missed(&mut self, watch: Watch, from: u64, to: u64, _cx: &mut Cx<Self::Act>) {
+        eprintln!("{watch:?}: missed events {from}..={to}");
+    }
+
     /// 要停了。
     fn stop(&mut self, _cx: &mut Cx<Self::Act>) {}
 }

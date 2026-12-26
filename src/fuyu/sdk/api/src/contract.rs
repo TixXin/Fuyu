@@ -113,18 +113,30 @@ pub type Give = Arc<dyn Fn(Vec<u8>) + Send + Sync>;
 #[cfg(target_family = "wasm")]
 pub type Give = Arc<dyn Fn(Vec<u8>)>;
 
+/// 接收方处理完事件后，主程序通知来源清掉待送记录。
+pub type Confirmation = Arc<dyn Fn() + Send + Sync>;
+
+type Tracked = Arc<dyn Fn(Vec<u8>, Option<Confirmation>) + Send + Sync>;
+
 /// 分段答复的出口。
 #[derive(Clone, Default)]
-pub struct Parts(Option<Give>);
+pub struct Parts(Option<Give>, Option<Tracked>);
 
 impl Parts {
     pub fn new(give: Give) -> Self {
-        Self(Some(give))
+        Self(Some(give), None)
+    }
+
+    /// 系统订阅用这个出口把确认留到插件处理完。
+    pub fn confirming(give: impl Fn(Vec<u8>, Option<Confirmation>) + Send + Sync + 'static) -> Self {
+        Self(None, Some(Arc::new(give)))
     }
 
     pub fn give(&self, body: Vec<u8>) {
         if let Some(give) = &self.0 {
             give(body);
+        } else if let Some(give) = &self.1 {
+            give(body, None);
         }
     }
 }
@@ -142,6 +154,20 @@ impl<T: Serialize> Out<T> {
 
     pub fn send(&self, part: &T) -> Result<(), Failure> {
         self.parts.give(encode(part)?);
+        Ok(())
+    }
+
+    /// 发送主程序已保存的事件。只有收到确认才能删掉原记录。同步出口在回调返回时确认。
+    pub fn send_confirmed(&self, part: &T, done: Confirmation) -> Result<(), Failure> {
+        let body = encode(part)?;
+        if let Some(give) = &self.parts.1 {
+            give(body, Some(done));
+        } else if let Some(give) = &self.parts.0 {
+            give(body);
+            done();
+        } else {
+            return Err(Failure::new(Failure::NOT_READY, "no subscriber"));
+        }
         Ok(())
     }
 
@@ -171,7 +197,7 @@ pub trait Contract: 'static {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SignalKind {
-    /// 先给一份全量，之后给增量；换了提供方重新从全量开始。
+    /// 状态一律发全量。每份都能独立使用，慢订阅者和换了提供方的订阅者直接收最新一份。
     State,
     /// 一次性的事，带序号，断开再接上时补没收到的。
     Event,

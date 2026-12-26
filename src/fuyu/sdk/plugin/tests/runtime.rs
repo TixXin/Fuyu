@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use fuyu_plugin::api::{BoxFuture, Caller, Inbound, read_batch};
+use fuyu_plugin::api::{BoxFuture, Caller, Inbound, Outbound, read_batch};
 use fuyu_plugin::fake::Fake;
 use fuyu_plugin::view::{Trail, button, column, input, text};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Surface, Texts, parse_texts, service};
@@ -11,6 +11,7 @@ service! {
     pub trait Well as WellV1 = "well/v1" {
         async fn draw(u32) -> u32;
         event rained -> u32;
+        state level(u32) -> u32;
     }
 }
 
@@ -51,6 +52,20 @@ impl Plugin for Water {
     fn start(&mut self, cx: &mut Cx<Act>) {
         cx.watch(WellV1::rained(), (), Act::Rain);
         self.mark(cx);
+    }
+
+    fn watch_failed(&mut self, _: fuyu_plugin::Watch, failure: Failure, _: bool, _: &mut Cx<Act>) {
+        self.last_error = failure.code;
+    }
+
+    fn events_missed(&mut self, _: fuyu_plugin::Watch, from: u64, to: u64, _: &mut Cx<Act>) {
+        self.note = format!("{from}-{to}");
+    }
+
+    fn command(&mut self, _: &str, cx: &mut Cx<Act>) {
+        cx.watch(WellV1::level(), 1, Act::Rain);
+        cx.watch(WellV1::level(), 2, Act::Rain);
+        cx.publish_for(WellV1::level(), 2, &self.cups);
     }
 
     fn view(&self, _surface: &Surface, env: &Env) -> Node {
@@ -153,6 +168,38 @@ fn a_subscription_turns_into_acts() {
     let mut fake = Fake::<Water>::new().start();
     assert_eq!(fake.emit(WellV1::rained(), &5), 1);
     assert_eq!(fake.plugin().cups, 5);
+}
+
+#[test]
+fn a_subscription_has_its_own_failure_and_gap_callbacks_and_survives_a_retry() {
+    let mut fake = Fake::<Water>::new().start();
+    fake.send(Inbound::WatchFailed {
+        watch: 1,
+        failure: Failure::new("offline", "lost"),
+        retrying: true,
+    });
+    assert_eq!(fake.plugin().last_error, "offline");
+    fake.send(Inbound::Gap { watch: 1, from: 3, to: 8 });
+    assert_eq!(fake.plugin().note, "3-8");
+    fake.emit(WellV1::rained(), &4);
+    assert_eq!(fake.plugin().cups, 4);
+    fake.send(Inbound::Failed { id: 1, failure: Failure::new("no-method", "old host") });
+    assert_eq!(fake.plugin().last_error, "no-method");
+    assert_eq!(fake.emit(WellV1::rained(), &9), 0);
+    assert_eq!(fake.plugin().cups, 4);
+}
+
+#[test]
+fn a_parameterized_publication_carries_its_parameter_and_the_fake_filters_by_it() {
+    let mut fake = Fake::<Water>::new().start();
+    fake.command("level");
+    assert_eq!(fake.emit_for(WellV1::level(), 2, &5), 1);
+    assert_eq!(fake.plugin().cups, 5);
+    let mut runtime = fuyu_plugin::Runtime::<Water>::default();
+    let out = runtime.turn(vec![Ok(Inbound::Command { id: 1, command: "level".into(), input: None })]);
+    assert!(out.iter().any(|message| matches!(message,
+        Outbound::Publish { param: Some(param), full: true, body, .. } if param.get() == "2" && body.get() == "0"
+    )));
 }
 
 #[test]

@@ -62,7 +62,10 @@ impl Link {
         let fits = match &message {
             Outbound::Done { body, .. } => queue.room(format_args!("an answer"), body.get().len()),
             Outbound::Part { body, .. } => queue.room(format_args!("one part of an answer"), body.get().len()),
-            Outbound::Publish { service, signal, body, .. } => queue.room(format_args!("{service} {signal}"), body.get().len()),
+            Outbound::Publish { service, signal, param, body, .. } => {
+                let size = body.get().len() + param.as_ref().map_or(0, |param| param.get().len());
+                queue.room(format_args!("{service} {signal}"), size)
+            }
             Outbound::Put { surface, content } => queue.room(format_args!("{} {}", surface.point.name(), surface.id), content.get().len()),
             Outbound::State { body } => queue.room(format_args!("the state of the plugin"), body.get().len()),
             _ => Ok(()),

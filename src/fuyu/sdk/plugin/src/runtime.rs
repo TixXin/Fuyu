@@ -6,7 +6,7 @@ use fuyu_api::{
 use fuyu_view::Rows;
 use serde_json::value::RawValue;
 
-use crate::cx::{Core, Cx, Task};
+use crate::cx::{Core, Cx, Task, Watch};
 use crate::link::{bytes_of, text_of};
 use crate::Plugin;
 
@@ -72,7 +72,17 @@ impl<P: Plugin> Runtime<P> {
             Inbound::Start(start) => self.start(*start),
             Inbound::Call { id, service, method, body, caller } => self.serve(id, service, method, body, caller),
             Inbound::Done { id, body } => drop(self.core.link.lock().answers.insert(id, Ok(bytes_of(body)))),
+            Inbound::Failed { id, failure } if self.core.watches.get(&id).is_some() => self.watch_failed(id, failure, false),
             Inbound::Failed { id, failure } => drop(self.core.link.lock().answers.insert(id, Err(failure))),
+            Inbound::WatchFailed { watch, failure, retrying } => self.watch_failed(watch, failure, retrying),
+            Inbound::Gap { watch, from, to } => {
+                if self.core.watches.get(&watch).is_some() {
+                    let (plugin, mut cx) = self.cx();
+                    plugin.events_missed(Watch(watch), from, to, &mut cx);
+                    self.changed();
+                    self.dirty = true;
+                }
+            }
             Inbound::Part { id, body } => {
                 let listener = self.core.link.lock().listeners.get(&id).cloned();
                 if let Some(listener) = listener {
@@ -147,6 +157,19 @@ impl<P: Plugin> Runtime<P> {
                 self.dirty = true;
             }
         }
+    }
+
+    fn watch_failed(&mut self, id: u64, failure: Failure, retrying: bool) {
+        if self.core.watches.get(&id).is_none() {
+            return;
+        }
+        let (plugin, mut cx) = self.cx();
+        if !retrying {
+            cx.unwatch(Watch(id));
+        }
+        plugin.watch_failed(Watch(id), failure, retrying, &mut cx);
+        self.changed();
+        self.dirty = true;
     }
 
     fn start(&mut self, start: Start) {
