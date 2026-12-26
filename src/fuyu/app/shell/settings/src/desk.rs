@@ -1,12 +1,14 @@
 mod bar_items;
 mod desktop_edit;
 mod general_edit;
+mod look_edit;
 mod notice_edit;
 #[cfg(test)]
 mod plugin_state;
 
 pub use bar_items::{BarMove, BarMoveReceipt};
 pub use desktop_edit::DesktopSave;
+pub use look_edit::{LookError, LookReceipt, LookSave, LookSnapshot, LookUndo};
 
 use std::{
     path::{Component, Path, PathBuf},
@@ -438,6 +440,23 @@ impl Source for Desk {
 
     fn set_look(&self, settings: &LookSettings) -> Result<Option<PathBuf>, String> {
         self.kept.replace(LOOK, settings)
+    }
+
+    fn read_look(&self) -> Result<LookSnapshot, LookError> {
+        look_edit::read(&self.kept)
+    }
+
+    fn edit_look(
+        &self,
+        original: &LookSnapshot,
+        key: &str,
+        value: &app_kit::form::Value,
+    ) -> LookReceipt {
+        look_edit::save(&self.kept, original, key, Some(value))
+    }
+
+    fn reset_look(&self, original: &LookSnapshot, key: &str) -> LookReceipt {
+        look_edit::save(&self.kept, original, key, None)
     }
 
     fn desktop(&self) -> (Saved, Option<String>) {
