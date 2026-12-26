@@ -27,6 +27,7 @@ pub enum Said {
     Ready(String),
     NotUpdated(String),
     PutBack(String, String),
+    NoBackup(String, u64),
     Latest,
     NotChecked,
     NotStarted,
@@ -121,10 +122,11 @@ impl Updates {
                 std::thread::sleep(desk.setup.settled);
                 confirm(&desk.setup.work);
             }
-            if let Some((version, kept)) = news_of_failure(&desk.setup.work) {
-                desk.outside.say(match kept {
-                    Some(aside) => Said::PutBack(version, aside.display().to_string()),
-                    None => Said::NotUpdated(version),
+            if let Some(setback) = news_of_failure(&desk.setup.work) {
+                desk.outside.say(match (setback.short, setback.kept) {
+                    (Some(short), _) => Said::NoBackup(setback.version, short.div_ceil(1 << 20)),
+                    (None, Some(aside)) => Said::PutBack(setback.version, aside.display().to_string()),
+                    (None, None) => Said::NotUpdated(setback.version),
                 });
             }
             let mut next = Instant::now() + desk.setup.first;

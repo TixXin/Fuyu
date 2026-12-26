@@ -214,6 +214,13 @@ fn open(begun: Instant, why: Why, safe: Option<Level>, asks: Asks) -> ExitCode {
         }
     };
     let lang = Lang::chosen(tastes::language_in(&places.settings()));
+    if on_trial && let update::Untouched::Close { alone } = update::keep_data_safe(&places.data) {
+        if alone {
+            dialog::tell(Word::Name.text(lang), Word::NotStarted.text(lang), lang);
+        }
+        log::logger().flush();
+        return ExitCode::FAILURE;
+    }
     goodbye::hold(turn);
     if mood == Mood::Usual && backed_up.is_empty() && !on_trial {
         match moving::before_opening(&places, program.as_deref().and_then(Path::parent)) {

@@ -1,5 +1,6 @@
 use std::{
     fs::{File, TryLockError},
+    io,
     path::{Path, PathBuf},
 };
 
@@ -7,10 +8,11 @@ use super::{
     kept::restore,
     swap::{HEALTHY, PENDING, Plan, clear, note_failure},
 };
-use crate::backup::{Backups, Reason, files, scan};
+use crate::backup::{Backups, Reason, Trouble, files, scan};
 
 pub const TRIES: &str = "tries";
 pub const FORMAT: &str = "format";
+pub const SHORT: &str = "no-backup";
 const WATCHING: &str = "watching.lock";
 const MOST_STARTS: u32 = 2;
 const ASIDE: &str = "newer-data-";
@@ -58,7 +60,7 @@ fn number(at: &Path) -> Option<u32> {
 }
 
 pub fn resume(work: &Path, version: &str, install: &Path, format: u32, process: u32) -> Resume {
-    let Some(mut plan) = pending(work).filter(|plan| plan.install == install) else { return Resume::Open };
+    let Some(plan) = pending(work).filter(|plan| plan.install == install) else { return Resume::Open };
     if work.join(HEALTHY).is_file() {
         let _ = clear(&work.join(PENDING));
         return Resume::Open;
@@ -73,14 +75,7 @@ pub fn resume(work: &Path, version: &str, install: &Path, format: u32, process: 
     if is_new {
         let starts = number(&work.join(TRIES)).unwrap_or(0) + 1;
         let _ = std::fs::write(work.join(TRIES), starts.to_string());
-        if starts <= MOST_STARTS {
-            return Resume::Open;
-        }
-        (plan.give_up, plan.waits_for) = (true, process);
-        return match files::write(&work.join(PENDING), &plan) {
-            Ok(()) => Resume::HandBack(plan),
-            Err(_) => Resume::Open,
-        };
+        return if starts <= MOST_STARTS { Resume::Open } else { give_up(work, plan, process) };
     }
     if plan.from == version {
         let _ = restore(&plan);
@@ -90,6 +85,42 @@ pub fn resume(work: &Path, version: &str, install: &Path, format: u32, process: 
     }
     let _ = clear(&work.join(PENDING));
     Resume::Open
+}
+
+fn give_up(work: &Path, mut plan: Plan, process: u32) -> Resume {
+    (plan.give_up, plan.waits_for) = (true, process);
+    match files::write(&work.join(PENDING), &plan) {
+        Ok(()) => Resume::HandBack(plan),
+        Err(_) => Resume::Open,
+    }
+}
+
+pub fn safe_to_change(work: &Path, version: &str, format: u32, room: &dyn Fn(&Path) -> io::Result<u64>) -> Result<(), Trouble> {
+    let Some(plan) = pending(work).filter(|plan| plan.to == version && plan.format < format) else { return Ok(()) };
+    let Some(data) = work.parent() else { return Ok(()) };
+    if scan::scan(data)?.files.is_empty() {
+        return Ok(());
+    }
+    let backups = Backups::new(data, room);
+    let is_this_one = |backup: &crate::backup::Backup| {
+        backup.reason == Reason::Update && backup.version == version && backup.made_ms >= plan.made_ms
+    };
+    if backups.list().iter().any(is_this_one) {
+        return Ok(());
+    }
+    backups.make(version, Reason::Update, None).map(drop)
+}
+
+pub fn turn_back(work: &Path, short: u64, process: u32) -> Resume {
+    let _ = std::fs::write(work.join(SHORT), short.to_string());
+    match pending(work) {
+        Some(plan) if !is_watched(work) => give_up(work, plan, process),
+        _ => Resume::Open,
+    }
+}
+
+pub(super) fn no_backup(work: &Path) -> Option<u64> {
+    std::fs::read_to_string(work.join(SHORT)).ok()?.trim().parse().ok()
 }
 
 fn unused(work: &Path, version: &str) -> PathBuf {

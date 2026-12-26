@@ -71,6 +71,8 @@ pub fn about_update(said: &Said, lang: Lang, at: f64) -> Option<Notice> {
         Said::Portable(version) => (Word::UpdateFound, Some(Word::UpdateByHand), version.as_str()),
         Said::NotUpdated(version) => (Word::NotUpdated, Some(Word::StillTheOld), version.as_str()),
         Said::PutBack(version, _) => (Word::NotUpdated, Some(Word::DataPutBack), version.as_str()),
+        Said::NoBackup(version, 0) => (Word::NotUpdated, Some(Word::NoBackupFirst), version.as_str()),
+        Said::NoBackup(version, _) => (Word::NotUpdated, Some(Word::NoRoomToBackUp), version.as_str()),
         Said::Latest => (Word::UpToDate, None, ""),
         Said::NotChecked => (Word::NotChecked, Some(Word::SeeLog), ""),
         Said::NotStarted => (Word::NotStarted, Some(Word::SeeLog), ""),
@@ -90,6 +92,7 @@ pub fn about_update(said: &Said, lang: Lang, at: f64) -> Option<Notice> {
         body: body
             .map(|body| match said {
                 Said::PutBack(_, aside) => body.text(lang).replacen("{}", aside, 1),
+                Said::NoBackup(_, short) => body.text(lang).replacen("{}", &short.to_string(), 1),
                 _ => body.text(lang).to_owned(),
             })
             .unwrap_or_default(),

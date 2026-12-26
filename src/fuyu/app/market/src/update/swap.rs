@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     kept::restore,
-    resume::{put_data_back, watch_over},
+    resume::{no_backup, put_data_back, watch_over},
 };
 use crate::backup::files;
 
@@ -79,6 +79,15 @@ struct Failed {
     installed: bool,
     #[serde(default)]
     kept: Option<PathBuf>,
+    #[serde(default)]
+    short: Option<u64>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Setback {
+    pub version: String,
+    pub kept: Option<PathBuf>,
+    pub short: Option<u64>,
 }
 
 fn failure(work: &Path) -> Option<Failed> {
@@ -93,10 +102,10 @@ pub fn last_failure(work: &Path) -> Option<(String, bool)> {
     failure(work).map(|failed| (failed.version, failed.installed))
 }
 
-pub fn news_of_failure(work: &Path) -> Option<(String, Option<PathBuf>)> {
+pub fn news_of_failure(work: &Path) -> Option<Setback> {
     let failed = failure(work).filter(|failed| !failed.told)?;
     let _ = files::write(&work.join(FAILED), &Failed { told: true, version: failed.version.clone(), kept: failed.kept.clone(), ..failed });
-    Some((failed.version, failed.kept))
+    Some(Setback { version: failed.version, kept: failed.kept, short: failed.short })
 }
 
 pub(super) fn clear(path: &Path) -> io::Result<()> {
@@ -108,7 +117,8 @@ pub(super) fn clear(path: &Path) -> io::Result<()> {
 }
 
 pub(super) fn note_failure(plan: &Plan, installed: bool, kept: Option<PathBuf>) {
-    let failed = Failed { version: plan.to.clone(), told: false, installed, kept };
+    let short = no_backup(&plan.work);
+    let failed = Failed { version: plan.to.clone(), told: false, installed, kept, short };
     let _ = files::write(&plan.work.join(FAILED), &failed);
 }
 

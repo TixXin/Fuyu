@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { dataFormat } from "../../src/fuyu/app/packaging/format.mjs";
 import { PUBLISHED, refuseOlder } from "../../src/fuyu/app/packaging/newer.mjs";
 
 const answering = (stable, beta) => async (url) => {
@@ -22,4 +23,10 @@ test("no release package is made when a channel cannot be asked", async () => {
     if (url.startsWith("https://fuyu.tix.xin/")) throw new Error("down");
     return "0.4.2";
   });
+});
+
+test("the packaging can read the form of the data it asks about", () => {
+  assert.ok(dataFormat() >= 1);
+  assert.equal(dataFormat("pub const DATA_FORMAT: u32 = 7;\n"), 7);
+  assert.throws(() => dataFormat(""));
 });

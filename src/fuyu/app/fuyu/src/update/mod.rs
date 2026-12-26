@@ -13,7 +13,10 @@ pub use wire::Wire;
 
 use std::path::Path;
 
-use app_market::update::{Fetch, Resume, finish};
+use app_market::{
+    backup::Trouble,
+    update::{Fetch, Resume, finish},
+};
 use app_migrate::{keys::UPDATE_CHANNEL, settings};
 use futures::channel::mpsc::UnboundedSender;
 
@@ -21,7 +24,7 @@ pub const DATA_FORMAT: u32 = 1;
 
 use crate::{
     app::{Event, Running},
-    journal, old,
+    backup, journal, old,
 };
 
 struct InApp {
@@ -71,6 +74,31 @@ pub fn resume(data: &Path) -> bool {
             handed.inspect_err(|error| log::error!("the updater cannot be started: {error}")).is_err()
         }
     }
+}
+
+pub enum Untouched {
+    Carry,
+    Close { alone: bool },
+}
+
+pub fn keep_data_safe(data: &Path) -> Untouched {
+    let work = work(data);
+    let Err(trouble) = app_market::update::safe_to_change(&work, VERSION, DATA_FORMAT, &backup::room) else {
+        return Untouched::Carry;
+    };
+    log::error!("the data cannot be backed up and this version would change it, going back: {trouble}");
+    let short = match trouble {
+        Trouble::NoRoom { short } => short,
+        _ => 0,
+    };
+    let alone = match app_market::update::turn_back(&work, short, std::process::id()) {
+        Resume::Open => false,
+        Resume::HandBack(plan) => {
+            let handed = runs::hand_over(&plan);
+            handed.inspect_err(|error| log::error!("the updater cannot be started: {error}")).is_err()
+        }
+    };
+    Untouched::Close { alone }
 }
 
 pub fn waits_to_be_confirmed(work: &Path) -> bool {

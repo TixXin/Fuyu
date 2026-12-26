@@ -9,7 +9,7 @@ use std::{
 use semver::Version;
 
 use super::*;
-use crate::backup::{Backups, Reason};
+use crate::backup::{Backups, Reason, Trouble};
 
 const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDIyREEwNDQwMzcwNjEzNTMKUldSVEV3WTNRQVRhSXFKYUtsVHNLRTFBaGVtZnBsa3hBLzdrTFh6bnBnVHk5ZDFtdm1ENERNUkgK";
 const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSVEV3WTNRQVRhSW5DdWptODRIWTB1NXlrcytVYmZTbUtzY2tGSzdaaUY1aklDNnhNcXFFZjgxd3NRbm1mTnVPSWtQLzIyV3kzaGRtVnpYSmk0bzh3QjdBcUEyclJEc3dBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjU1Nzg2CWZpbGU6cGtnXzEuMi4wLmV4ZQl2ZXJzaW9uOjEuMi4wCjdJckhhOVNnSWxhY2FydTlycm03V3ZFcGlHVUxjRld0Y2VqTzFtcEE1c2pnMG9aVGVDUXRIR1pob0FJc2Z3UFdZcnBHQ2lnZjRrY0s0dEVPMEtlWkN3PT0K";
@@ -252,7 +252,7 @@ fn an_install_that_fails_or_a_new_version_that_dies_goes_back_to_the_old_one() {
         assert_eq!(machine.started.borrow().len(), starts);
         assert_eq!(failed_version(&plan.work).as_deref(), Some("1.2.0"));
         assert!(!plan.work.join(PENDING).exists());
-        assert_eq!(news_of_failure(&plan.work), Some(("1.2.0".into(), None)));
+        assert_eq!(news_of_failure(&plan.work), Some(Setback { version: "1.2.0".into(), kept: None, short: None }));
         assert_eq!(news_of_failure(&plan.work), None);
     }
 }
@@ -386,12 +386,49 @@ fn data_goes_back_only_when_its_form_changed() {
         put(note.clone(), "after");
         put(plan.work.join("format"), &form.to_string());
         assert_eq!(finish(&plan, &machine), Outcome::DidNotStart { restored: true });
-        let (_, aside) = news_of_failure(&plan.work).unwrap();
+        let aside = news_of_failure(&plan.work).unwrap().kept;
         assert_eq!(aside.is_some(), goes_back);
         assert_eq!(aside.and_then(|aside| read(aside.join("engine").join("settings.json"))), goes_back.then(|| "after".into()));
         backups.before_opening("1.1.0").unwrap();
         assert_eq!(read(note).as_deref(), Some(if goes_back { "before" } else { "after" }));
     }
+}
+
+#[test]
+fn a_version_that_changes_the_data_does_not_run_without_a_backup() {
+    let full = |_: &Path| Ok(0);
+    let (folder, plan, machine) = updating(true, Seen::Gone);
+    let note = folder.path().join("engine").join("settings.json");
+    put(note.clone(), "before");
+    assert!(safe_to_change(&plan.work, "1.2.0", 1, &full).is_ok(), "the form is the same");
+    assert!(matches!(safe_to_change(&plan.work, "1.2.0", 2, &full), Err(Trouble::NoRoom { .. })));
+    put(plan.work.join("format"), "2");
+    let watching = std::fs::File::create(plan.work.join("watching.lock")).unwrap();
+    watching.lock().unwrap();
+    assert_eq!(turn_back(&plan.work, 5, 7), Resume::Open);
+    drop(watching);
+    assert_eq!(finish(&plan, &machine), Outcome::DidNotStart { restored: true });
+    assert_eq!(held(&plan), ["old", "old"]);
+    assert_eq!(read(note).as_deref(), Some("before"));
+    assert_eq!(machine.started.borrow().len(), 2);
+    assert_eq!(news_of_failure(&plan.work), Some(Setback { version: "1.2.0".into(), kept: None, short: Some(5) }));
+}
+
+#[test]
+fn a_version_nobody_watches_hands_itself_back_when_it_cannot_back_up() {
+    let (folder, plan, _machine) = updating(true, Seen::Still);
+    put(folder.path().join("engine").join("settings.json"), "before");
+    let Resume::HandBack(told) = turn_back(&plan.work, 1, 7) else { panic!("nobody is watching") };
+    assert_eq!((told.give_up, told.waits_for), (true, 7));
+}
+
+#[test]
+fn a_backup_that_is_there_or_can_be_made_lets_the_new_form_in() {
+    let roomy = |_: &Path| Ok(u64::MAX);
+    let (folder, plan, _machine) = updating(true, Seen::Still);
+    put(folder.path().join("engine").join("settings.json"), "before");
+    assert!(safe_to_change(&plan.work, "1.2.0", 2, &roomy).is_ok());
+    assert!(safe_to_change(&plan.work, "1.2.0", 2, &|_| Ok(0)).is_ok(), "it was made already");
 }
 
 #[cfg(windows)]

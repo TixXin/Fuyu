@@ -86,7 +86,7 @@ pub fn keep_previous(plan: &Plan) -> io::Result<()> {
     } else {
         copy_each(&plan.install, &previous, &ours(&plan.install, &plan.program)?)?;
     }
-    for left in [HEALTHY, super::resume::TRIES, super::resume::FORMAT] {
+    for left in [HEALTHY, super::resume::TRIES, super::resume::FORMAT, super::resume::SHORT] {
         clear(&plan.work.join(left))?;
     }
     files::write(&plan.work.join(PENDING), plan)
