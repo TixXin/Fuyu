@@ -34,11 +34,13 @@ fn waits_for_answer(banner: &Banner) -> bool {
 }
 
 impl Island {
-    pub(crate) fn matches_banner(&self, plugin: &str, id: &str, revision: u64) -> bool {
+    pub(crate) fn matches_banner(&self, plugin: &str, id: &str, revision: u64, serial: u64) -> bool {
         if revision == 0 && self.said_is(plugin, id) {
             return true;
         }
-        self.desk.banners().banner(plugin, id).is_some_and(|banner| banner.revision == revision)
+        self.shown.scroll.serial == serial && self.measured_card().is_some_and(|banner| {
+            banner.is(plugin, id) && banner.revision == revision
+        })
     }
 
     pub fn notify_user(
@@ -75,7 +77,14 @@ impl Island {
                 self.lights.offer(&cleaned, &self.reminders.settings, now(cx));
             }
             match place {
-                Some(at) => self.notices[at] = cleaned,
+                Some(at) => {
+                    if self.shown.is_card(&banner) && banner.revision == 0
+                        && self.notices[at].banner != banner
+                    {
+                        self.reset_card(cx);
+                    }
+                    self.notices[at] = cleaned;
+                }
                 None => self.notices.push(cleaned),
             }
             let key = (banner.plugin.clone(), banner.id.clone());
@@ -343,7 +352,7 @@ impl Island {
                     if let Some(notice) = &gone {
                         self.reminders.closed(notice, now(cx));
                     }
-                    if self.shown.is_card(&banner.plugin, &banner.id) && self.face != super::Face::Bar {
+                    if self.shown.is_card(&banner) && self.face != super::Face::Bar {
                         self.leaving = gone;
                     }
                     why_closed(banner.plugin, banner.id, why)
