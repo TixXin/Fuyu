@@ -214,7 +214,8 @@ impl FreshSettings {
         };
         let confirm = matches!(event, OrderEvent::Confirm(_));
         let valid = self.current(cx) && self.stage.drag.as_ref().is_none_or(|drag| drag.id == to.id);
-        match valid.then(|| self.stage.plan(to, cx)).unwrap_or(Err(())) {
+        let result = if valid { self.stage.plan(to, cx) } else { Err(()) };
+        match result {
             Ok(Some((plan, now))) if confirm => {
                 self.stage.drag = None;
                 self.move_item(plan, now, to, window, cx);
