@@ -80,7 +80,26 @@ fn a_card_on_the_desktop_is_drawn_seen_and_kept_beside_the_home_page(cx: &mut Te
     rig.see(cx, "the same widget at home", |frame, _| frame.contains("drawn:quick"));
     rig.fold(cx);
     cx.run_until_parked();
-    assert_eq!((seen(&rig.world, owner(), "quick", true), seen(&rig.world, owner(), "quick", false)), (1, 0));
+    rig.see(cx, "only the home instance hidden", |_, world| seen(world, owner(), "quick", false) == 1);
+    assert_eq!(seen(&rig.world, owner(), "quick", true), 2);
+    {
+        let heard = crate::fake::lock(&rig.world.fakes.heard);
+        let mut live = std::collections::HashSet::new();
+        for (_, text) in heard.iter().filter(|(plugin, _)| &**plugin == owner()) {
+            if let Ok(fuyu_api::Inbound::Visible { surface, visible }) = serde_json::from_str(text)
+                && surface.id == "quick"
+            {
+                let id = surface.instance.expect("a card");
+                if visible {
+                    live.insert(id);
+                } else {
+                    live.remove(&id);
+                }
+            }
+        }
+        assert_eq!(live.len(), 1);
+        assert!(live.iter().all(|id| id.starts_with("desktop/")));
+    }
 
     rig.runtime.block_on(rig.world.kernel.turn_off(owner(), Why::User)).expect("turned off");
     on_card(&mut rig, cx, "the card without its plugin", |card| card.contains("插件没装或关着"));

@@ -377,7 +377,10 @@ impl Unit {
                     self.causes.remember(id, Cause::by_the_user());
                 }
                 let text = self.text(&match ask.question {
-                    Question::Render { surface, frame } => Inbound::Render { id, surface, frame },
+                    Question::Render { surface, frame, widget: None } => Inbound::Render { id, surface, frame },
+                    Question::Render { surface, frame, widget } => Inbound::RenderWidget {
+                        id, surface, frame: fuyu_api::ViewFrame { area: frame, widget },
+                    },
                     Question::Rows {
                         surface,
                         list,

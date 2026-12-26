@@ -19,11 +19,10 @@ use app_shell_ui::{
     wing::{SideWing, WingButton, WingDeed, WingHost},
 };
 use fuyu_api::Point;
-use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, IntoElement, Pixels, SharedString, Size, Window, div};
+use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, SharedString, Size, StatefulInteractiveElement, Styled, Window, div};
 use serde_json::Value;
 
 use super::{
-    assets,
     bridge::{At, Bridge},
     convert,
     pages::pictured,
@@ -84,9 +83,10 @@ impl WingHost for Beside {
         let (Some(bridge), Some(at)) = (self.0.upgrade(), At::of(Point::IslandPage, page)) else { return };
         if seen {
             let room = bridge.wings.room();
+            bridge.bind_window(&at, window.window_handle(), cx);
             bridge.wings.shown.borrow_mut().insert(at, Shown { window: window.window_handle(), room });
             bridge.seen(page, true, cx);
-        } else {
+        } else if bridge.wings.window_of(&at) == Some(window.window_handle()) {
             bridge.seen(page, false, cx);
             bridge.wings.shown.borrow_mut().remove(&at);
         }
@@ -225,10 +225,10 @@ impl Bridge {
         }
     }
 
-    fn wing_buttons(&self, kernel: &Kernel, plugins: &[Plugin]) -> Vec<WingButton> {
+    fn wing_buttons(&self, _kernel: &Kernel, plugins: &[Plugin]) -> Vec<WingButton> {
         let up = plugins.iter().filter(|plugin| !matches!(plugin.status, Status::Off { .. } | Status::Broken { .. }));
         let buttons = up.flat_map(|plugin| {
-            let assets = assets::of(kernel, &plugin.id);
+            let assets = self.svgs.of(plugin);
             let points = plugin.manifest.iter().flat_map(|manifest| manifest.points.iter().map(move |point| (manifest, point)));
             let buttons = points.filter(|(_, point)| point.kind == Point::SideDock).filter_map(move |(manifest, point)| {
                 let command = point.extra.get("command").and_then(Value::as_str)?;
@@ -245,16 +245,27 @@ impl Bridge {
     }
 
     fn beside_page(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
-        let kept = self.room.get();
         let made = self.page(page, size, window, cx);
-        self.room.set(kept);
         let Some(at) = At::of(Point::IslandPage, &page.key) else { return made };
         let room = whole(size);
         let other = self.wings.shown.borrow_mut().get_mut(&at).is_some_and(|shown| std::mem::replace(&mut shown.room, room) != room);
         if other {
             self.render(at, cx);
         }
-        made
+        div().id(SharedString::from(format!("wing-page {}", page.key))).size_full().overflow_y_scroll().child(made).into_any_element()
+    }
+
+    pub(super) fn bind_window(&self, at: &At, window: AnyWindowHandle, cx: &mut App) {
+        let before = self.owners.borrow_mut().insert(at.clone(), window);
+        if before.is_some_and(|before| before != window) {
+            self.views.borrow_mut().remove(at);
+            self.refresh.borrow_mut().cancel(at);
+            self.pictures.forget(at, cx);
+            self.rooms.borrow_mut().remove(at);
+            self.escape_forgotten(at);
+            self.takes.borrow_mut().remove(at);
+            self.unbind(at, cx);
+        }
     }
 }
 

@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::{MOST, frame::Frame, ground::Home};
-use crate::board::layout::Maybe;
+use crate::board::layout::{Maybe, Settings, zero};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Card {
@@ -13,6 +13,10 @@ pub struct Card {
     pub widget: String,
     #[serde(default)]
     pub home: Home,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub settings: Settings,
+    #[serde(default, skip_serializing_if = "zero")]
+    pub revision: u64,
     #[serde(flatten)]
     pub frame: Frame,
 }
@@ -81,6 +85,7 @@ impl Cards {
             widget: widget.to_owned(),
             home,
             frame,
+            ..Card::default()
         });
         Some(id)
     }

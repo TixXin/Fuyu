@@ -73,3 +73,25 @@ fn a_command_opens_the_view_the_user_chose(cx: &mut TestAppContext) {
     rig.see(cx, "the chosen window being drawn", |_, world| world.heard("@a/one", r#""small""#) > 0);
     rig.close(cx);
 }
+
+#[gpui::test]
+fn the_frame_fits_below_the_bar_and_inside_the_padding(cx: &mut TestAppContext) {
+    let mut rig = rig(cx, "");
+    rig.world.kernel.open_window("@a/one", "small", Some(WindowAt::Center), true).unwrap();
+    rig.see(cx, "the content measured", |_, world| {
+        fake::lock(&world.fakes.heard).iter().any(|(_, text)| {
+            matches!(serde_json::from_str(text), Ok(Inbound::Render { surface, .. }) if surface.id == "small")
+        })
+    });
+    let popup = cx.windows().into_iter().find(|window| *window != rig.island.into()).unwrap();
+    let mut window = gpui::VisualTestContext::from_window(popup, cx);
+    window.simulate_resize(gpui::size(gpui::px(460.0), gpui::px(400.0)));
+    window.run_until_parked();
+    rig.see(cx, "the resized content below the bar", |_, world| {
+        fake::lock(&world.fakes.heard).iter().any(|(_, text)| {
+            let Ok(Inbound::Render { surface, frame, .. }) = serde_json::from_str(text) else { return false };
+            surface.id == "small" && (400..460).contains(&frame.width) && (320..368).contains(&frame.height)
+        })
+    });
+    rig.close(cx);
+}

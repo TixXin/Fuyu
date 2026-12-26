@@ -1,4 +1,4 @@
-use std::{cell::{Cell, RefCell}, collections::{BTreeMap, HashMap}, rc::Rc, sync::Arc};
+use std::{cell::{Cell, RefCell}, collections::{BTreeMap, HashMap}, rc::Rc};
 
 use app_kit::{Live, form::Form, image::Trouble, image_viewer::ImageViewer, input::Input, table::Table, textarea::{Pasted, Textarea}, timeline::Timeline};
 use fuyu_api::UserAct;
@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::{event::Event, kept::{Shown, Typed, Typing}};
 
-type Svgs = Box<dyn Fn(&str) -> Option<Arc<[u8]>>>;
+type Svgs = Box<dyn Fn(&str) -> Option<app_kit::icon::IconSource>>;
 type Pictures = Box<dyn Fn(&str) -> Option<SharedString>>;
 pub(crate) type Keeps = Rc<dyn Fn(Pasted, &mut App) -> Task<Result<u64, Trouble>>>;
 
@@ -93,9 +93,9 @@ impl At {
         }
     }
 
-    pub fn drive(&self, channel: &str, value: f64) {
+    pub fn drive(&self, channel: &str, value: f64, final_value: bool) {
         if !self.still {
-            (self.shared.send)(Event::Drive { channel: channel.to_owned(), value });
+            (self.shared.send)(Event::Drive { channel: channel.to_owned(), value, final_value });
         }
     }
 
@@ -113,7 +113,7 @@ impl At {
         self.shared.pictures.borrow().as_ref().and_then(|find| find(path))
     }
 
-    pub fn svg(&self, path: &str) -> Option<Arc<[u8]>> {
+    pub fn svg(&self, path: &str) -> Option<app_kit::icon::IconSource> {
         self.shared.svgs.borrow().as_ref().and_then(|find| find(path))
     }
 }

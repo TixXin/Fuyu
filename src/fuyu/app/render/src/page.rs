@@ -1,4 +1,4 @@
-use std::{cell::RefCell, rc::Rc, sync::Arc};
+use std::{cell::RefCell, rc::Rc};
 
 use app_kit::{Live, grid::Grid, image::Trouble, input::Input, list::List, table::Table, textarea::Pasted, timeline::Timeline, toast::Toasts};
 use fuyu_api::Edit;
@@ -23,7 +23,7 @@ impl Page {
         Self { shared: Rc::new(shared), tree: None, kept: Kept::default(), tallest: TALLEST_LIST, box_waits: false }
     }
 
-    pub fn svgs(self, find: impl Fn(&str) -> Option<Arc<[u8]>> + 'static) -> Self {
+    pub fn svgs(self, find: impl Fn(&str) -> Option<app_kit::icon::IconSource> + 'static) -> Self {
         *self.shared.svgs.borrow_mut() = Some(Box::new(find));
         self
     }

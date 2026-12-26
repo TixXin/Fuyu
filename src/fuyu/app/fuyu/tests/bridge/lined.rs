@@ -24,7 +24,7 @@ pub fn furnishing() -> fake::Act {
                 pressed.fetch_add(1, Ordering::SeqCst);
                 out.said.push(Outbound::Changed { surface: surface.clone(), list: None });
             }
-            Inbound::Render { id, surface, frame } => {
+            Inbound::Render { id, surface, frame } | Inbound::RenderWidget { id, surface, frame: fuyu_api::ViewFrame { area: frame, .. } } => {
                 let tree: Node = if surface.point == Point::Widget {
                     fuyu_view::button(format!("drawn:{}:{}:{}", surface.id, frame.width, pressed.load(Ordering::SeqCst))).on("Pressed").into()
                 } else {

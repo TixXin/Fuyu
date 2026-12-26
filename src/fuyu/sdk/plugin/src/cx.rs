@@ -222,14 +222,26 @@ impl<A: Movable + 'static> Cx<'_, A> {
         self.core.link.push(Outbound::Afresh { wanted });
     }
 
+    pub fn live_put(&mut self, name: &str, seq: u64, value: fuyu_api::LiveValue) {
+        self.core.link.push(Outbound::LivePut { name: name.to_owned(), seq, value });
+    }
+
+    pub fn update_widget(&mut self, instance: &str, expected_revision: u64, patch: std::collections::BTreeMap<String, serde_json::Value>) {
+        self.core.link.push(Outbound::WidgetUpdate { instance: instance.to_owned(), expected_revision, patch });
+    }
+
+    fn target(&self, surface: &Surface) -> Surface {
+        self.core.env.current.as_ref().filter(|one| surface.instance.is_none() && one.point == surface.point && one.id == surface.id).unwrap_or(surface).clone()
+    }
+
     /// 只有这个列表的行变了，不用重画整块。
     pub fn rows_changed(&mut self, surface: &Surface, list: &str) {
-        self.core.link.push(Outbound::Changed { surface: surface.clone(), list: Some(list.to_owned()) });
+        self.core.link.push(Outbound::Changed { surface: self.target(surface), list: Some(list.to_owned()) });
     }
 
     /// 改某个输入框里的字。
     pub fn edit(&mut self, surface: &Surface, key: &str, edit: Edit) {
-        self.core.link.push(Outbound::Edit { surface: surface.clone(), key: key.to_owned(), edit });
+        self.core.link.push(Outbound::Edit { surface: self.target(surface), key: key.to_owned(), edit });
     }
 
     /// 当前动作是用户在哪一块上做的；任务和订阅来的动作是 `None`。

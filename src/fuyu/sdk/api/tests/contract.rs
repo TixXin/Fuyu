@@ -109,6 +109,18 @@ fn every_kind_of_message_from_the_host_reads_back_as_written() {
         Inbound::Cancel { id: 6 },
         Inbound::Signal { watch: 7, seq: 8, body: body.clone() },
         Inbound::Render { id: 9, surface: surface.clone(), frame },
+        Inbound::RenderWidget {
+            id: 15,
+            surface: Surface { instance: Some("desktop/2".into()), ..Surface::new(Point::Widget, "city") },
+            frame: fuyu_api::ViewFrame {
+                area: frame,
+                widget: Some(Box::new(fuyu_api::WidgetContext {
+                    instance: "desktop/2".into(), place: "desktop".into(), size: "s".into(), revision: 1,
+                    config: [("city".to_owned(), json!("Paris"))].into(),
+                })),
+            },
+        },
+        Inbound::Drive { name: "position".into(), value: 0.5, final_value: true },
         Inbound::Rows { id: 10, surface: surface.clone(), list: "l".into(), from: 0, to: 60 },
         Inbound::Act { seq: 11, surface: surface.clone(), act },
         Inbound::Visible { surface: surface.clone(), visible: false },

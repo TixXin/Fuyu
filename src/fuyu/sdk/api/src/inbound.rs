@@ -4,7 +4,7 @@ use serde::{Deserialize, Deserializer, de::DeserializeOwned, de::Error};
 use serde_json::value::RawValue;
 
 use crate::message::{Inbound, Start, UserAct};
-use crate::surface::Frame;
+use crate::surface::{Frame, ViewFrame};
 use crate::small_map::SmallMap;
 use crate::view::Action;
 
@@ -52,9 +52,10 @@ fn user_act(body: &RawValue) -> Option<UserAct> {
     })
 }
 
-fn frame(body: &RawValue) -> Option<Frame> {
+fn frame(body: &RawValue) -> Option<ViewFrame> {
     let fields = Fields::of(body)?;
-    Some(Frame { width: fields.need("width")?, height: fields.need("height")?, dark: fields.need("dark")? })
+    let area = Frame { width: fields.need("width")?, height: fields.need("height")?, dark: fields.need("dark")? };
+    Some(ViewFrame { area, widget: fields.or_default("widget")? })
 }
 
 fn read(kind: &str, body: &RawValue) -> Option<Inbound> {
@@ -67,7 +68,15 @@ fn read(kind: &str, body: &RawValue) -> Option<Inbound> {
         "part" => Inbound::Part { id: f.need("id")?, body: f.take("body")? },
         "cancel" => Inbound::Cancel { id: f.need("id")? },
         "signal" => Inbound::Signal { watch: f.need("watch")?, seq: f.need("seq")?, body: f.take("body")? },
-        "render" => Inbound::Render { id: f.need("id")?, surface: f.need("surface")?, frame: frame(&f.take("frame")?)? },
+        "render" => {
+            let (id, surface, frame) = (f.need("id")?, f.need("surface")?, frame(&f.take("frame")?)?);
+            if frame.widget.is_some() {
+                Inbound::RenderWidget { id, surface, frame }
+            } else {
+                Inbound::Render { id, surface, frame: frame.area }
+            }
+        }
+        "drive" => Inbound::Drive { name: f.need("name")?, value: f.need("value")?, final_value: f.need("final_value")? },
         "rows" => Inbound::Rows { id: f.need("id")?, surface: f.need("surface")?, list: f.need("list")?, from: f.need("from")?, to: f.need("to")? },
         "act" => Inbound::Act { seq: f.or_default("seq")?, surface: f.need("surface")?, act: user_act(&f.take("act")?)? },
         "visible" => Inbound::Visible { surface: f.need("surface")?, visible: f.need("visible")? },

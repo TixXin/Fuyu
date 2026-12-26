@@ -17,7 +17,7 @@ impl Bridge {
         let mut presses = Vec::new();
         for placed in kernel.placed(Point::Hover) {
             let Some(hover) = read::<Hover>(&placed) else { continue };
-            let (svg, picture) = self.finders(&kernel, &placed.plugin);
+            let (svg, picture) = self.finders(&kernel, &placed, cx);
             let page = first_page(&kernel, &placed.plugin);
             let entry = convert::hover(&placed.plugin, &placed.surface.id, &hover, page, Assets { svg: &svg, picture: &picture });
             presses.push((entry.key.clone(), hover.on));

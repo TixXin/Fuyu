@@ -1,4 +1,4 @@
-use std::{collections::HashMap, rc::{Rc, Weak}, sync::Arc, time::Duration};
+use std::{collections::{HashMap, HashSet}, rc::{Rc, Weak}, sync::Arc, time::Duration};
 
 use gpui::{App, EntityId, Global, ImageFrame, RenderImage, SharedString, Task};
 
@@ -127,6 +127,9 @@ pub(crate) fn picture(wanted: &Wanted, token: &Rc<()>, reader: EntityId, cx: &mu
     }
     let pictures = cx.global_mut::<Pictures>();
     pictures.turn += 1;
+    if pictures.kept.get(wanted).is_some_and(|kept| matches!(kept.got, Got::Failed(_)) && !kept.is_held()) {
+        pictures.kept.remove(wanted);
+    }
     if let Some(kept) = pictures.kept.get_mut(wanted) {
         kept.turn = pictures.turn;
         kept.hold(token);
@@ -141,7 +144,21 @@ pub(crate) fn picture(wanted: &Wanted, token: &Rc<()>, reader: EntityId, cx: &mu
     let work = cx.spawn(async move |cx| {
         let decoded = coming.await;
         cx.update(|cx| {
-            let (got, bytes) = match decoded.and_then(drawn) {
+            let pictures = cx.global::<Pictures>();
+            let Some(waiting) = pictures.kept.get(&name) else { return };
+            if !waiting.is_held() {
+                cx.global_mut::<Pictures>().kept.remove(&name);
+                return;
+            }
+            let held: usize = pictures.kept.values().filter(|entry| entry.is_held()).map(|entry| entry.bytes).sum();
+            let admitted = decoded.and_then(|decoded| {
+                let bytes: usize = decoded.frames.iter().map(|frame| frame.bgra.len()).sum();
+                if bytes > pictures.most.saturating_sub(held) {
+                    return Err(Trouble::NoRoom);
+                }
+                drawn(decoded)
+            });
+            let (got, bytes) = match admitted {
                 Ok((shown, bytes)) => (Got::Here(shown), bytes),
                 Err(trouble) => (Got::Failed(trouble), 0),
             };
@@ -158,6 +175,25 @@ pub(crate) fn picture(wanted: &Wanted, token: &Rc<()>, reader: EntityId, cx: &mu
     });
     cx.global_mut::<Pictures>().kept.insert(wanted.clone(), Kept { got: Got::Coming, bytes: 0, turn, held: vec![Rc::downgrade(token)], readers: vec![reader], _work: Some(work) });
     Got::Coming
+}
+
+pub fn forget_pictures(keys: &HashSet<SharedString>, cx: &mut App) {
+    if keys.is_empty() || !cx.has_global::<Pictures>() {
+        return;
+    }
+    let mut gone = Vec::new();
+    cx.global_mut::<Pictures>().kept.retain(|wanted, kept| {
+        if !keys.contains(&wanted.key) {
+            return true;
+        }
+        if let Got::Here(shown) = &kept.got {
+            gone.push(shown.image.clone());
+        }
+        false
+    });
+    for image in gone {
+        cx.drop_image(image, None);
+    }
 }
 
 pub(crate) fn any_size(key: &SharedString, token: &Rc<()>, cx: &mut App) -> Option<Shown> {

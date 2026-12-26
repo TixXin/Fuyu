@@ -66,6 +66,8 @@ pub trait Plugin: Default + Serialize + DeserializeOwned + 'static {
     /// 某一块开始显示、不再显示。
     fn visible(&mut self, _surface: &Surface, _visible: bool, _cx: &mut Cx<Self::Act>) {}
 
+    fn drive(&mut self, _name: &str, _value: f64, _final_value: bool, _cx: &mut Cx<Self::Act>) {}
+
     /// 一条横幅没了。`id` 是弹它时给的那个，`why` 说是用户点叉、到时间还是别的。
     fn banner_closed(&mut self, _id: &str, _why: Closed, _cx: &mut Cx<Self::Act>) {}
 

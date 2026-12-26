@@ -321,12 +321,19 @@ impl Island {
         self.host.told(deed, cx);
     }
 
+    pub(crate) fn stop_showing(&mut self, cx: &mut Context<Self>) {
+        self.set_hidden(true);
+        self.report_page(cx);
+        self.turn_lines(cx);
+        self.report_keys(cx);
+    }
+
     fn report_page(&mut self, cx: &mut App) {
         self.report_headers(cx);
         let showing = self
             .active
             .clone()
-            .filter(|key| self.session.is_open() && self.entry(key).is_some());
+            .filter(|key| !self.is_hidden() && self.session.is_open() && self.entry(key).is_some());
         if showing == self.seen {
             return;
         }

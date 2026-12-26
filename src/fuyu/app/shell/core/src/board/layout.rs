@@ -17,6 +17,10 @@ pub enum Setting {
 
 pub type Settings = BTreeMap<String, Setting>;
 
+pub(crate) fn zero(revision: &u64) -> bool {
+    *revision == 0
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Item {
     #[serde(default)]
@@ -28,6 +32,8 @@ pub struct Item {
     pub new_page: bool,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub settings: Settings,
+    #[serde(default, skip_serializing_if = "zero")]
+    pub revision: u64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

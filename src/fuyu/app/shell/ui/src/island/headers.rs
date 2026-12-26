@@ -50,7 +50,7 @@ impl Island {
     }
 
     pub(super) fn report_headers(&mut self, cx: &mut App) {
-        let showing: Vec<_> = if self.session.is_open() {
+        let showing: Vec<_> = if !self.is_hidden() && self.session.is_open() {
             let here = self.headers_here().into_iter();
             here.map(|entry| entry.key.clone()).collect()
         } else {

@@ -221,7 +221,7 @@ impl Island {
 
     pub(super) fn turn_lines(&mut self, cx: &mut Context<Self>) {
         let at = now(cx);
-        let visible = self.wanted_face() == Face::Bar;
+        let visible = !self.is_hidden() && self.wanted_face() == Face::Bar;
         let desk = &self.desk;
         let lane_of = |plugin: &str, lane| desk.lane(plugin, lane);
         let ended = self.lines.book.turn(visible, desk.order(), lane_of, at);

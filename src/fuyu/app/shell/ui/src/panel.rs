@@ -266,14 +266,19 @@ impl Panel<'_> {
             .hint(Word::NoPagesHint.text(theme.lang));
             return centered(empty).into_any_element();
         };
-        let inside = match page.standing {
-            Standing::Ready => {
-                let room = size(
-                    px(self.width - 2.0 * SIDE),
-                    px(self.height - self.above_page() - SIDE),
-                );
-                host.page(page, room, window, cx)
+        let initial = size(px(self.width - 2.0 * SIDE), px(self.height - self.above_page() - SIDE));
+        let bounds = window.use_keyed_state(SharedString::from(format!("page-room-{}", page.key)), cx, move |_, _| initial);
+        let room = *bounds.read(cx);
+        let measure = canvas(move |area, _, cx| {
+            if *bounds.read(cx) != area.size {
+                bounds.update(cx, |room, cx| {
+                    *room = area.size;
+                    cx.notify();
+                });
             }
+        }, |_, (), _, _| {}).absolute().size_full();
+        let inside = match page.standing {
+            Standing::Ready => host.page(page, room, window, cx),
             Standing::Starting => centered(Empty::new(
                 "starting",
                 EmptyKind::Loading,
@@ -322,6 +327,7 @@ impl Panel<'_> {
             .w_full()
             .flex_1()
             .min_h_0()
+            .child(measure)
             .child(shown)
             .children(self.arrow(false, theme, cx))
             .children(self.arrow(true, theme, cx))

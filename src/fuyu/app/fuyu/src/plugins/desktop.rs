@@ -43,7 +43,7 @@ impl Bridge {
         *self.desktop.borrow_mut() = Some(Desk { desktop, save: Rc::new(save), saving: Vec::new(), seen: None });
     }
 
-    fn desktop(&self) -> Option<Entity<Desktop>> {
+    pub(super) fn desktop(&self) -> Option<Entity<Desktop>> {
         self.desktop.borrow().as_ref().map(|desk| desk.desktop.clone())
     }
 
@@ -126,7 +126,7 @@ impl Bridge {
         }
     }
 
-    fn save_desktop(&self, desktop: &Entity<Desktop>, cx: &App) {
+    pub(super) fn save_desktop(&self, desktop: &Entity<Desktop>, cx: &App) {
         let now = desktop.read(cx);
         let saved = Saved { settings: now.settings(), cards: now.cards().clone() };
         let save = self.desktop.borrow_mut().as_mut().map(|desk| {

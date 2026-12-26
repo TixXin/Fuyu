@@ -88,6 +88,12 @@ impl Unit {
             } => {
                 self.publishes(&service, &signal, kind, body, during);
             }
+            Outbound::LivePut { name, seq, value } => {
+                self.shared.tell(News::Live { plugin: self.id.clone(), name, seq, value });
+            }
+            Outbound::WidgetUpdate { instance, expected_revision, patch } => {
+                self.shared.tell(News::WidgetUpdate { plugin: self.id.clone(), instance, expected_revision, patch });
+            }
             Outbound::Changed { surface, list } => {
                 self.shared.tell(News::Changed {
                     plugin: Arc::clone(&self.id),

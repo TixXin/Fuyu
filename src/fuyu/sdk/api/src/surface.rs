@@ -40,12 +40,14 @@ points! {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct Surface {
     pub point: Point,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance: Option<String>,
     pub id: String,
 }
 
 impl Surface {
     pub fn new(point: Point, id: impl Into<String>) -> Self {
-        Self { point, id: id.into() }
+        Self { point, id: id.into(), instance: None }
     }
 
     pub fn page(id: impl Into<String>) -> Self {
@@ -59,4 +61,31 @@ pub struct Frame {
     pub width: u32,
     pub height: u32,
     pub dark: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WidgetContext {
+    pub instance: String,
+    pub place: String,
+    pub size: String,
+    #[serde(default)]
+    pub config: std::collections::BTreeMap<String, serde_json::Value>,
+    #[serde(default)]
+    pub revision: u64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct ViewFrame {
+    #[serde(flatten)]
+    pub area: Frame,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub widget: Option<Box<WidgetContext>>,
+}
+
+impl std::ops::Deref for ViewFrame {
+    type Target = Frame;
+
+    fn deref(&self) -> &Frame {
+        &self.area
+    }
 }

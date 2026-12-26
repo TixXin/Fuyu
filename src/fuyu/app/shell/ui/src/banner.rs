@@ -55,6 +55,7 @@ pub struct Card<'a> {
     pub scroll: &'a ScrollHandle,
     pub has_more: bool,
     pub is_read: bool,
+    pub asking: Option<&'a app_shell_core::arbiter::banner::Button>,
     pub can_open: bool,
 }
 
@@ -174,19 +175,23 @@ impl Card<'_> {
                 let (plugin, id) = (plugin.clone(), id.clone());
                 let action = button.action.clone();
                 let first = !one_is_primary && at == 0 && !button.danger;
-                let locked = button.after_reading && !self.is_read;
+                let locked = button.disabled || (button.after_reading && !self.is_read);
+                let asking = self.asking == Some(button);
                 let style = if button.primary || first {
                     ButtonStyle::Primary
                 } else {
                     ButtonStyle::Plain
                 };
-                let tone = if button.danger {
+                let tone = if button.danger || asking {
                     Tone::Danger
                 } else {
                     Tone::Plain
                 };
                 let name = SharedString::from(format!("answer {plugin} {id} {action} {locked}"));
-                Button::new((name, at), button.label.clone())
+                let label = if asking { &button.confirm } else { &button.label };
+                let offered = button.clone();
+                Button::new((name, at), label.clone())
+                    .busy(button.busy)
                     .style(style)
                     .tone(tone)
                     .shortcut(Keys::system_wide(&button.shortcut).shown())
@@ -195,7 +200,7 @@ impl Card<'_> {
                     .size(Size::S)
                     .on_press(move |window, cx| {
                         drop(island.update(cx, |island, cx| {
-                            island.answer(&plugin, &id, &action, window, cx);
+                            island.press_answer(&plugin, &id, &offered, window, cx);
                         }));
                     })
             })

@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{rc::Rc, time::Duration};
 
 use gpui::{App, Entity, SharedString, Window};
 
@@ -13,6 +13,9 @@ pub struct Live {
     pub value: Option<f64>,
     pub text: SharedString,
     pub pace: Option<Pace>,
+    pub samples: Option<Rc<[f32]>>,
+    pub read_only: bool,
+    pub unknown: bool,
 }
 
 impl Live {
@@ -108,7 +111,15 @@ impl Amount {
                 wake_in(id, span_wait(*from, *until, now), window, cx);
                 Some(span_share(*from, *until, now))
             }
-            Self::Live(live) => live.read(cx).value.map(share),
+            Self::Live(live) => {
+                let live = live.read(cx);
+                let amount = live.at(now_ms(cx)).map(share);
+                if live.pace.is_some() {
+                    let wait = amount.filter(|value| *value < 1.0).map(|_| FEWEST);
+                    wake_in(id, wait, window, cx);
+                }
+                amount
+            }
             Self::Unknown => None,
         }
     }

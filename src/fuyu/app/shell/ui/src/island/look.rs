@@ -55,6 +55,7 @@ impl Island {
             scroll: &self.shown.scroll,
             has_more: self.shown.has_more,
             is_read: self.shown.is_read(),
+            asking: self.shown.asking.as_ref(),
             can_open: self.can_open_notice(notice),
         };
         card.draw(self.host.as_ref(), &theme, window, cx)
@@ -95,6 +96,7 @@ impl Island {
                 scroll: &self.shown.scroll,
                 has_more: self.shown.has_more,
                 is_read: self.shown.is_read(),
+                asking: self.shown.asking.as_ref(),
                 can_open: self.can_open_notice(notice),
             }),
             headers: self.draw_headers(window, cx),

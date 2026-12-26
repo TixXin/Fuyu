@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use app_kit::{
     Amount, Live, Tone,
     button::ButtonStyle,
@@ -25,7 +23,7 @@ const SEALED: &str = "sealed ";
 
 #[derive(Clone, Copy)]
 pub struct Assets<'a> {
-    pub svg: &'a dyn Fn(&str) -> Option<Arc<[u8]>>,
+    pub svg: &'a dyn Fn(&str) -> Option<IconSource>,
     pub picture: &'a dyn Fn(&str) -> Option<SharedString>,
 }
 
@@ -57,7 +55,7 @@ pub fn icon(source: &view::IconSource, assets: Assets) -> Option<IconSource> {
     match source {
         view::IconSource::Name(name) => Some(IconSource::Name(name.clone().into())),
         view::IconSource::Emoji(emoji) => Some(IconSource::Emoji(emoji.clone().into())),
-        view::IconSource::Asset(path) if view::IconSource::is_svg(path) => (assets.svg)(path).map(IconSource::Svg),
+        view::IconSource::Asset(path) if view::IconSource::is_svg(path) => (assets.svg)(path),
         view::IconSource::Asset(path) => (assets.picture)(path).map(IconSource::Key),
         view::IconSource::FileType(ending) => Some(IconSource::FileType(ending.clone().into())),
         view::IconSource::Swatch(color) => u32::from_str_radix(color.trim_start_matches('#'), 16).ok().map(IconSource::Swatch),
@@ -122,7 +120,7 @@ pub fn closed(why: Closed) -> fuyu_api::Closed {
 }
 
 pub fn notice(plugin: &str, id: &str, banner: &view::Banner, page: Option<SharedString>, arrival: Arrival, assets: Assets) -> Notice {
-    let button = |button: &view::Button| Button { action: packed(button), label: button.label.clone(), delay_ms: button.waits_ms(), danger: button.tone == view::Tone::Danger, primary: button.style == view::ButtonStyle::Primary, after_reading: button.after_reading, shortcut: button.shortcut.clone() };
+    let button = |button: &view::Button| Button { action: packed(button), label: button.label.clone(), delay_ms: button.waits_ms(), danger: button.tone == view::Tone::Danger, primary: button.style == view::ButtonStyle::Primary, after_reading: button.after_reading, disabled: button.disabled, busy: button.busy, confirm: button.confirm.clone(), shortcut: button.shortcut.clone() };
     let buttons = banner.buttons.iter().map(button).collect();
     Notice {
         banner: Banner {
@@ -270,6 +268,7 @@ pub fn hover(plugin: &str, id: &str, hover: &view::Hover, page: Option<SharedStr
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
     use super::*;
 
     const NONE: Assets<'static> = Assets { svg: &|_| None, picture: &|_| None };
@@ -283,7 +282,7 @@ mod tests {
 
     #[test]
     fn a_picture_stands_where_an_icon_does_and_an_svg_stays_a_line_drawing() {
-        let finds = Assets { svg: &|path| (path == "a.svg").then(|| Arc::from(&b"<svg/>"[..])), picture: &|path| (path == "blob:7").then(|| "key".into()) };
+        let finds = Assets { svg: &|path| (path == "a.svg").then(|| IconSource::Svg(Arc::from(&b"<svg/>"[..]))), picture: &|path| (path == "blob:7").then(|| "key".into()) };
         let of = |path: &str| Some(view::IconSource::Asset(path.into()));
         let trail = |path| entry("@a/b", "c", &view::Trail { icon: of(path), ..view::Trail::default() }, 0, None, finds).icon;
         assert_eq!(trail("blob:7"), Some(IconSource::Key("key".into())));
@@ -307,9 +306,11 @@ mod tests {
 
     #[test]
     fn a_button_keeps_its_wait_and_its_warning() {
-        let allow = view::Button { delay_ms: 500, ..view::button("allow") };
+        let allow = view::Button { delay_ms: 500, disabled: true, busy: true, confirm: "Sure?".into(), ..view::button("allow") };
         let banner = view::Banner { title: "t".into(), buttons: vec![allow, view::button("deny").danger()], ..view::Banner::default() };
         let made = notice("@a/b", "c", &banner, None, Arrival { by_user: false, at: 0.0 }, NONE).banner.buttons;
+        assert!(made[0].disabled && made[0].busy && made[0].confirm == "Sure?");
+        assert!(!made[0].travels());
         let kept: Vec<_> = made.iter().map(|button| (button.label.as_str(), button.delay_ms, button.danger)).collect();
         assert_eq!(kept, [("allow", 500, false), ("deny", 0, true)]);
     }

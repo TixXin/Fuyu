@@ -6,7 +6,7 @@ use gpui::{App, Bounds, Context, Corners, DevicePixels, ElementId, Entity, Inter
 
 use crate::{control::{Press, Ring, Tip, clock}, icon::Icon, popup::notify_later, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
-pub use store::{Decoded, Frame, LoadPicture, Shown, Trouble, Wanted, serve_pictures};
+pub use store::{Decoded, Frame, LoadPicture, Shown, Trouble, Wanted, forget_pictures, serve_pictures};
 pub(crate) use store::{Got, any_size, left, picture};
 
 const SHORTEST: Duration = Duration::from_millis(20);

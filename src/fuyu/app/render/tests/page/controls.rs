@@ -75,7 +75,11 @@ fn a_bound_slider_drives_the_channel_while_it_moves(cx: &mut TestAppContext) {
     cx.keys("tab home");
     assert_eq!(told.take(), [json!({ "drive": "volume/output", "value": 0.0 })]);
     cx.wait(1000);
-    assert_eq!(told.take(), [act("volume", 0.0)]);
+    assert_eq!(told.take(), [json!({ "drive": "volume/output", "value": 0.0, "final": true }), act("volume", 0.0)]);
+    cx.keys("right left");
+    told.take();
+    cx.wait(1000);
+    assert_eq!(told.take(), [json!({ "drive": "volume/output", "value": 0.0, "final": true }), act("volume", 0.0)]);
     set(&page, cx, column([toggle("静音", false).on("mute")]));
     assert!(cx.update(|_, cx| page.read(cx).channels()).is_empty());
 }
