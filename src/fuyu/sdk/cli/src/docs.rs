@@ -3,6 +3,7 @@ use fuyu_api::Point;
 use crate::Failed;
 
 mod menu;
+mod settings;
 
 struct Service {
     id: &'static str,
@@ -127,6 +128,9 @@ fn point_docs(point: Point) -> String {
             format!("Plugin::{signature}")
         }
     };
+    if point == Point::Settings {
+        return format!("{id}  Point::{point:?}\n  {method}\n{}", settings::HELP);
+    }
     let more = if point == Point::Window {
         format!("\n窗口服务 / Window service: fuyu plugin docs island/v1\n\n{}", menu::HELP)
     } else {
