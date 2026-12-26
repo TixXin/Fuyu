@@ -98,6 +98,8 @@ pub struct Fakes {
     pub kept: BTreeMap<String, Vec<u8>>,
     /// Makes loading fail, as a locked credential store does.
     pub unreadable: bool,
+    /// Makes loading fail, as when the user tells the system not to allow it.
+    pub refused: bool,
     /// Makes loading answer `damaged`.
     pub damaged: bool,
     /// Makes keeping fail.
@@ -282,6 +284,9 @@ impl Crypto for FakeCrypto {
         let mut all = self.all();
         if all.unreadable {
             return ready(Err(Failure::new("failed", "the store does not answer")));
+        }
+        if all.refused {
+            return ready(Err(Failure::new("os-permission", "the user said no")));
         }
         if all.damaged {
             return ready(Err(Failure::new("damaged", "not a key")));

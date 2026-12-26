@@ -1,6 +1,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
+    sync::{Mutex, MutexGuard, PoisonError},
 };
 
 use app_system_base::{
@@ -12,20 +13,21 @@ use serde_json::Value;
 const FILE: &str = "plugin-secrets.json";
 const CARRIED: &str = "carried-secrets.json";
 
-pub(super) struct Index(PathBuf);
+pub(super) struct Index(PathBuf, Mutex<()>);
 
 type All = BTreeMap<String, Value>;
 
 impl Index {
     pub fn new(folder: &Path) -> Self {
-        Self(folder.join(FILE))
+        Self(folder.join(FILE), Mutex::default())
     }
 
     pub fn carried(folder: &Path) -> Self {
-        Self(folder.join(CARRIED))
+        Self(folder.join(CARRIED), Mutex::default())
     }
 
     pub fn names(&self, plugin: &str) -> Result<BTreeSet<String>> {
+        let _turn = self.turn();
         Ok(listed(&self.all()?, plugin))
     }
 
@@ -46,6 +48,7 @@ impl Index {
     }
 
     fn change(&self, plugin: &str, edit: impl FnOnce(&mut BTreeSet<String>)) -> Result<bool> {
+        let _turn = self.turn();
         let mut all = self.all()?;
         let before = listed(&all, plugin);
         let mut names = before.clone();
@@ -60,6 +63,10 @@ impl Index {
         }
         store::save(&self.0, &all)?;
         Ok(true)
+    }
+
+    fn turn(&self) -> MutexGuard<'_, ()> {
+        self.1.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn all(&self) -> Result<All> {

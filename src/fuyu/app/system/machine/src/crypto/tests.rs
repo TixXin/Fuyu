@@ -1,13 +1,16 @@
+use std::sync::mpsc;
+
 use app_system_base::{contract::Caller, oneshot, test_dir::TestDir, trace::Tracer};
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use fuyu_system_machine::crypto::{
     Crypto as Contract, FORGED, Keep, LAST_SEQ, Load, MAX_KEYS, REPLAYED, Use, With, frame_iv,
 };
+use fuyu_system_machine::secrets::{Get, Secrets as _};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::secrets::{MemoryVault, RELEASE_SPACE};
+use crate::secrets::{MemoryVault, RELEASE_SPACE, SecretsService, Vault};
 
 const PHONE: &str = "@test/phone";
 const SPY: &str = "@test/spy";
@@ -278,6 +281,111 @@ fn keys_the_old_app_kept_are_copied_to_a_place_no_plugin_reads_and_stay_for_the_
         bench.load("identity", true).unwrap().unwrap().public.0,
         public
     );
+}
+
+#[test]
+fn a_private_key_is_read_by_no_other_plugin_and_by_its_own_only_until_it_is_taken_over() {
+    let (bench, sample) = (bench(), sample());
+    let text = sample["room"]["secret"].as_str().unwrap();
+    bench.secrets.set(PHONE, "identity", text).unwrap();
+    bench.secrets.set(PHONE, "token", "not a key").unwrap();
+    let service = SecretsService(bench.secrets.clone());
+    let get = |caller: &str, plugin: Option<&str>, name: &str| {
+        let get = Get {
+            name: name.to_owned(),
+            plugin: plugin.map(str::to_owned),
+        };
+        oneshot::wait(service.get(Caller::of(&Arc::from(caller)), get)).map(|secret| secret.value)
+    };
+    assert_eq!(code(get(SPY, Some(PHONE), "identity")), "protected");
+    assert_eq!(get(SPY, Some(PHONE), "token").unwrap(), "not a key");
+    assert_eq!(get(PHONE, None, "identity").unwrap(), text);
+    bench.load("identity", false).unwrap().unwrap();
+    for (caller, named) in [(PHONE, None), (PHONE, Some(PHONE)), (SPY, Some(PHONE))] {
+        assert_eq!(code(get(caller, named, "identity")), "protected");
+    }
+    assert_eq!(bench.secrets.get(PHONE, None, "identity").unwrap(), text);
+}
+
+struct Asks {
+    kept: MemoryVault,
+    asked: Mutex<mpsc::Sender<()>>,
+    answers: Mutex<mpsc::Receiver<bool>>,
+}
+
+impl Vault for Asks {
+    fn room(&self) -> usize {
+        self.kept.room()
+    }
+
+    fn read(&self, service: &str, account: &str) -> Result<Option<String>> {
+        if service.ends_with(PHONE) {
+            self.asked.lock().unwrap().send(()).unwrap();
+            if !self.answers.lock().unwrap().recv().unwrap() {
+                return Err(Error::os_permission("keychain", "the user said no"));
+            }
+        }
+        self.kept.read(service, account)
+    }
+
+    fn write(&self, service: &str, account: &str, value: &str) -> Result<()> {
+        self.kept.write(service, account, value)
+    }
+
+    fn delete(&self, service: &str, account: &str) -> Result<()> {
+        self.kept.delete(service, account)
+    }
+
+    fn accounts(&self, service: &str) -> Result<Option<Vec<String>>> {
+        self.kept.accounts(service)
+    }
+}
+
+#[test]
+fn while_the_system_asks_only_that_plugin_waits_and_a_no_makes_no_new_key() {
+    let folder = TestDir::new("crypto");
+    let kept = MemoryVault::default();
+    let sample = sample();
+    let old = format!("{RELEASE_SPACE}plugin.{PHONE}");
+    kept.write(&old, "identity", sample["room"]["secret"].as_str().unwrap())
+        .unwrap();
+    let (asked, asks) = mpsc::channel();
+    let (answer, answers) = mpsc::channel();
+    let vault = Arc::new(Asks {
+        kept,
+        asked: Mutex::new(asked),
+        answers: Mutex::new(answers),
+    });
+    let secrets = Secrets::new(
+        vault.clone(),
+        folder.path(),
+        RELEASE_SPACE,
+        Arc::new(|_| {}),
+    );
+    let crypto = Crypto::new(secrets.clone());
+    let load = || {
+        let crypto = crypto.clone();
+        std::thread::spawn(move || crypto.load(PHONE, crypto.run(PHONE), "identity", true))
+    };
+    let first = load();
+    asks.recv().unwrap();
+    secrets.set(SPY, "token", "x").unwrap();
+    assert!(
+        crypto
+            .load(SPY, crypto.run(SPY), "own", true)
+            .unwrap()
+            .is_some()
+    );
+    assert!(!first.is_finished());
+    answer.send(false).unwrap();
+    assert_eq!(code(first.join().unwrap()), "os-permission");
+    let inside = format!("{old}/keys");
+    assert_eq!(vault.kept.read(&inside, "identity").unwrap(), None);
+    let again = load();
+    asks.recv().unwrap();
+    answer.send(true).unwrap();
+    let loaded = again.join().unwrap().unwrap().unwrap();
+    assert_eq!(loaded.public.0, unb64(&sample["room"]["proof"]["pk"]));
 }
 
 #[test]

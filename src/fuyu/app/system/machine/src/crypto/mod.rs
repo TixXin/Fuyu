@@ -13,7 +13,10 @@ use fuyu_system_machine::crypto::{
 
 pub use service::CryptoService;
 
-use crate::secrets::{Secrets, room_for_keys};
+use crate::{
+    secrets::{Secrets, room_for_keys},
+    turns::{Turn, Turns},
+};
 
 use self::{cipher::Private, held::Book};
 
@@ -22,7 +25,7 @@ type Done<T> = std::result::Result<T, Failure>;
 struct Inner {
     book: Mutex<Book>,
     secrets: Secrets,
-    store: Mutex<()>,
+    stores: Turns,
 }
 
 #[derive(Clone)]
@@ -35,7 +38,7 @@ impl Crypto {
         let inner = Inner {
             book: Mutex::default(),
             secrets,
-            store: Mutex::new(()),
+            stores: Turns::default(),
         };
         Self {
             inner: Arc::new(inner),
@@ -52,7 +55,8 @@ impl Crypto {
 
     pub fn purge(&self, plugin: &str) -> Result<()> {
         self.release(plugin);
-        let _store = self.store();
+        let store = self.store(plugin);
+        let _store = store.take();
         self.inner.secrets.purge(&room_for_keys(plugin))
     }
 
@@ -72,7 +76,8 @@ impl Crypto {
         create: bool,
     ) -> Done<Option<Pair>> {
         let key = {
-            let _store = self.store();
+            let store = self.store(plugin);
+            let _store = store.take();
             self.still(plugin, run)?;
             match self.read(plugin, name)? {
                 Some(key) => key,
@@ -97,7 +102,8 @@ impl Crypto {
     }
 
     pub(crate) fn keep(&self, plugin: &str, key: u64, name: &str) -> Done<()> {
-        let _store = self.store();
+        let store = self.store(plugin);
+        let _store = store.take();
         let text = kept::write(self.book().stale(plugin, key)?)?;
         Ok(self
             .inner
@@ -106,7 +112,8 @@ impl Crypto {
     }
 
     pub(crate) fn erase(&self, plugin: &str, name: &str) -> Done<()> {
-        let _store = self.store();
+        let store = self.store(plugin);
+        let _store = store.take();
         self.inner.secrets.remove(&room_for_keys(plugin), name)?;
         if self
             .text(plugin, name)?
@@ -191,12 +198,13 @@ impl Crypto {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn store(&self) -> MutexGuard<'_, ()> {
-        self.inner
-            .store
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+    fn store(&self, plugin: &str) -> Turn {
+        self.inner.stores.of(plugin)
     }
+}
+
+pub fn is_key(text: &str) -> bool {
+    kept::read(text).is_some()
 }
 
 fn stopped() -> Error {

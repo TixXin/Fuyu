@@ -90,7 +90,6 @@ pub enum Act {
     OldTidied(bool),
     #[serde(skip)]
     OldFetched(Result<Found, Trouble>),
-    #[serde(skip)]
     Retry,
     #[serde(skip)]
     IdentityLoaded(Result<Option<Pair>, Failure>),

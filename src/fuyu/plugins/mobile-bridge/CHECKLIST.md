@@ -96,6 +96,7 @@
 ## 界面和迁移
 
 - [x] 9.1 设置页每种状态、中英文（`flow::screens::every_page_passes_the_checks_in_both_languages`）
+- [x] 系统不让读密钥：报出原因，不自动反复弹框，不新建，点「再试一次」再读（`flow::old::keys_that_cannot_be_read_are_asked_for_again_and_never_made_anew`）
 - [x] M9 M23 旧设置分不清的一律当关（`config::tests`）
 - [x] 旧版名单、设置、房间密钥搬过来，手机不用重新配对（`flow::old::a_phone_of_the_old_app_needs_no_new_pairing`、`the_old_settings_and_rooms_come_along`、`a_locked_keychain_puts_the_move_off`）
 
@@ -121,6 +122,7 @@
 - [ ] 手机 App 0.1 和 0.2 不改就能扫码配对、重连、重启电脑后接着连
 - [ ] iOS 和安卓在同一 Wi-Fi 下能搜到电脑，两边数字一致
 - [ ] 局域网、Tailscale、自建中继三条路各连一次，切 Wi-Fi 和蜂窝网能换路（G82、G83、G101–G104）
+- [ ] Mac 上第一次打开：正式包弹不弹钥匙串的框，选拒绝和不理时是什么样
 - [ ] 旧版升级上来的电脑，手机不重新配对就能连
 - [ ] 手机连着时更新插件，真手机也不掉线
 - [ ] 手机上点审批，代理真的继续；手机断网时代理不放行

@@ -132,6 +132,24 @@ fn keys_that_cannot_be_read_are_asked_for_again_and_never_made_anew() {
     world.crypto.all().unreadable = false;
     world.waits(RETRY);
     assert!(says(&mut world, "运行中"));
+    let mut refused = World::with(|world| {
+        world.crypto.all().refused = true;
+        world.fake = std::mem::take(&mut world.fake).setting("enabled", true);
+    });
+    assert!(says(&mut refused, "没读到密钥"));
+    assert!(refused.pending("wait").is_empty() && refused.crypto.all().kept.is_empty());
+    refused.fake.click(&page(), "再试一次");
+    assert!(says(&mut refused, "没读到密钥"));
+    refused.crypto.all().refused = false;
+    refused.fake.click(&page(), "再试一次");
+    assert!(says(&mut refused, "运行中"));
+    let mut unanswered = World::with(|world| {
+        world.secrets_silent = true;
+        world.fake = std::mem::take(&mut world.fake).setting("enabled", true);
+    });
+    let (read, _) = unanswered.pending("get").pop().unwrap();
+    unanswered.fake.fail(read, "timeout", "nobody answered");
+    assert!(says(&mut unanswered, "没读到密钥") && unanswered.pending("wait").is_empty());
     let mut damaged = World::with(|world| {
         world.crypto.all().damaged = true;
         world.fake = std::mem::take(&mut world.fake).setting("enabled", true);
@@ -147,8 +165,9 @@ fn a_locked_keychain_puts_the_move_off() {
         world.legacy.set_refusing(true);
         world.fake = std::mem::take(&mut world.fake).setting("enabled", true);
     });
-    assert!(says(&mut world, "暂时读不到系统里存的密钥"));
+    assert!(says(&mut world, "没读到密钥"));
+    assert!(world.pending("wait").is_empty() && world.crypto.all().kept.is_empty());
     world.legacy.set_refusing(false);
-    world.waits(RETRY);
+    world.fake.click(&page(), "再试一次");
     assert!(says(&mut world, "运行中"));
 }

@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 
 use fuyu_contracts_agents::keep_awake::Phone;
 use fuyu_plugin::Watch;
+use fuyu_plugin::api::Failure;
 use fuyu_system_net::lan::{Announce, Here};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -188,12 +189,21 @@ pub enum Trouble {
     PortInUse,
     ListenFailed,
     Keys,
+    KeysRefused,
     KeysDamaged,
     BookUnreadable,
     BookDamaged,
 }
 
 impl Trouble {
+    pub fn with_keys(failure: &Failure) -> Self {
+        match failure.code.as_str() {
+            "damaged" => Trouble::KeysDamaged,
+            "os-permission" | "timeout" => Trouble::KeysRefused,
+            _ => Trouble::Keys,
+        }
+    }
+
     pub fn refuses(self) -> bool {
         matches!(self, Trouble::BookUnreadable | Trouble::BookDamaged)
     }
@@ -215,6 +225,7 @@ pub struct Run {
     pub access_code: Option<String>,
     pub access_known: bool,
     pub access_code_lost: bool,
+    pub access_unread: bool,
     pub here: Here,
     pub announced: Option<Announce>,
     pub told_phone: Phone,

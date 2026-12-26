@@ -21,7 +21,6 @@ pub const BEAT: &str = "beat";
 pub const IDENTITY: &str = "identity";
 pub const ACCESS_CODE: &str = "relayAccessCode";
 
-const DAMAGED: &str = "damaged";
 const BEAT_MS: u64 = 60_000;
 const RETRY_MS: u64 = 15_000;
 const MAX_LINKS: u32 = 16;
@@ -137,7 +136,7 @@ impl MobileBridge {
                 self.run.trouble = Some(trouble);
                 if trouble == Trouble::BookDamaged {
                     self.skip_old_book = true;
-                } else {
+                } else if trouble != Trouble::KeysRefused {
                     self.retry_later(cx);
                 }
             }
@@ -156,14 +155,14 @@ impl MobileBridge {
         self.run.retrying = false;
         if !self.imported {
             self.fetch_old(cx);
-        } else if self.run.trouble == Some(Trouble::Keys) {
+        } else if matches!(self.run.trouble, Some(Trouble::Keys | Trouble::KeysRefused)) {
             self.run.trouble = None;
             self.refresh(cx);
         }
     }
 
     fn load_identity(&mut self, cx: &mut Cx<Act>) {
-        let stuck = matches!(self.run.trouble, Some(Trouble::Keys | Trouble::KeysDamaged));
+        let stuck = matches!(self.run.trouble, Some(Trouble::Keys | Trouble::KeysRefused | Trouble::KeysDamaged));
         if stuck || std::mem::replace(&mut self.run.loading, true) {
             return;
         }
@@ -178,7 +177,7 @@ impl MobileBridge {
             Ok(Some(pair)) if still => self.live.identity = Some(Identity { key: pair.key, public: b64(&pair.public.0) }),
             Ok(pair) => forget(cx, pair.into_iter().map(|pair| pair.key).collect()),
             Err(failure) if self.run.trouble.is_none() => {
-                self.run.trouble = Some(if failure.code == DAMAGED { Trouble::KeysDamaged } else { Trouble::Keys });
+                self.run.trouble = Some(Trouble::with_keys(&failure));
                 if self.run.trouble == Some(Trouble::Keys) {
                     self.retry_later(cx);
                 }
@@ -197,6 +196,7 @@ impl MobileBridge {
     }
 
     pub fn access_code_read(&mut self, read: Result<Secret, Failure>, cx: &mut Cx<Act>) {
+        self.run.access_unread = read.as_ref().is_err_and(|failure| failure.code != "not-found");
         let now = read.ok().map(|secret| secret.value).filter(|code| !code.is_empty());
         let before = std::mem::replace(&mut self.run.access_code, now);
         if std::mem::replace(&mut self.run.access_known, true) && before != self.run.access_code {

@@ -13,11 +13,7 @@ mod mac;
 #[cfg(target_os = "macos")]
 pub use mac::System;
 
-use std::{
-    collections::BTreeSet,
-    path::Path,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
-};
+use std::{collections::BTreeSet, path::Path, sync::Arc};
 
 use app_system_base::{
     Code, Error, Result,
@@ -29,6 +25,7 @@ pub use memory::MemoryVault;
 pub use service::SecretsService;
 
 use self::{chunk::Pieces, index::Index};
+use crate::turns::Turns;
 
 pub const RELEASE_SPACE: &str = "com.tixxin.fuyu.";
 
@@ -53,7 +50,7 @@ struct Inner {
     carried: Index,
     space: String,
     trace: Tracer,
-    turn: Mutex<()>,
+    turns: Turns,
 }
 
 #[derive(Clone)]
@@ -69,7 +66,7 @@ impl Secrets {
             carried: Index::carried(folder),
             space: space.to_owned(),
             trace,
-            turn: Mutex::new(()),
+            turns: Turns::default(),
         };
         Self {
             inner: Arc::new(inner),
@@ -82,7 +79,8 @@ impl Secrets {
         let service = self.service(target)?;
         check_name(name)?;
         let value = {
-            let _turn = self.turn();
+            let turn = self.inner.turns.of(target);
+            let _turn = turn.take();
             self.whole(&service, name)?
         };
         let value = value.ok_or_else(|| Error::not_found("no secret of that name"))?;
@@ -98,7 +96,8 @@ impl Secrets {
         let target = reachable(caller, plugin)?;
         let service = self.service(target)?;
         let names = {
-            let _turn = self.turn();
+            let turn = self.inner.turns.of(target);
+            let _turn = turn.take();
             self.names(target, &service)?
         };
         if target != caller && !names.is_empty() {
@@ -115,7 +114,8 @@ impl Secrets {
                 "a secret holds 1 to {MAX_VALUE_LENGTH} characters"
             )));
         }
-        let _turn = self.turn();
+        let turn = self.inner.turns.of(plugin);
+        let _turn = turn.take();
         let names = self.names(plugin, &service)?;
         let known = names.contains(name);
         if !known {
@@ -142,7 +142,8 @@ impl Secrets {
     pub fn remove(&self, plugin: &str, name: &str) -> Result<()> {
         let service = self.service(plugin)?;
         check_name(name)?;
-        let _turn = self.turn();
+        let turn = self.inner.turns.of(plugin);
+        let _turn = turn.take();
         let mut accounts = BTreeSet::new();
         if let Some(pieces) = self.pieces(&service, name)? {
             accounts.extend(pieces.accounts(name));
@@ -160,7 +161,8 @@ impl Secrets {
 
     pub fn was_carried(&self, plugin: &str, place: &str, name: &str) -> Result<bool> {
         check_plugin(plugin)?;
-        let _turn = self.turn();
+        let turn = self.inner.turns.of(plugin);
+        let _turn = turn.take();
         Ok(self.inner.carried.names(plugin)?.contains(&format!("{place}/{name}")))
     }
 
@@ -168,14 +170,16 @@ impl Secrets {
         check_plugin(plugin)?;
         check_name(place)?;
         check_name(name)?;
-        let _turn = self.turn();
+        let turn = self.inner.turns.of(plugin);
+        let _turn = turn.take();
         self.inner.carried.add(plugin, &format!("{place}/{name}")).map(drop)
     }
 
     pub fn inherit(&self, plugin: &str, name: &str) -> Result<()> {
         check_plugin(plugin)?;
         check_name(name)?;
-        let _turn = self.turn();
+        let turn = self.inner.turns.of(plugin);
+        let _turn = turn.take();
         if self.inner.carried.names(plugin)?.contains(name) {
             return Ok(());
         }
@@ -185,7 +189,8 @@ impl Secrets {
 
     pub fn purge(&self, plugin: &str) -> Result<()> {
         let service = self.service(plugin)?;
-        let _turn = self.turn();
+        let turn = self.inner.turns.of(plugin);
+        let _turn = turn.take();
         let mut kept = BTreeSet::new();
         let mut failure = None;
         let held = self.accounts(&service)?;
@@ -229,13 +234,6 @@ impl Secrets {
             None if listed => forgotten.map(drop),
             None => saved.and(forgotten).map(drop),
         }
-    }
-
-    fn turn(&self) -> MutexGuard<'_, ()> {
-        self.inner
-            .turn
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn service(&self, plugin: &str) -> Result<String> {
