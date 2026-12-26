@@ -9,6 +9,7 @@ mod plugin_state;
 pub use bar_items::{BarMove, BarMoveReceipt};
 pub use desktop_edit::DesktopSave;
 pub use look_edit::{LookError, LookReceipt, LookSave, LookSnapshot, LookUndo};
+pub use notice_edit::{NoticeSnapshot, NoticeSourceState};
 
 use std::{
     path::{Component, Path, PathBuf},
@@ -314,7 +315,10 @@ impl Desk {
         self.kept.edit(|parts| {
             let settings = parts.entry(NOTICES).or_insert_with(|| Value::Object(Default::default()));
             let settings = settings.as_object_mut().ok_or("invalid notice settings")?;
-            let paused = settings.get("paused").and_then(Value::as_bool).unwrap_or_default();
+            let paused = match settings.get("paused") {
+                Some(value) => value.as_bool().ok_or("invalid notice pause")?,
+                None => false,
+            };
             settings.insert("paused".to_owned(), Value::Bool(!paused));
             Ok(())
         })
@@ -327,12 +331,7 @@ impl Source for Desk {
     }
 
     fn notices(&self) -> (Notices, Option<String>) {
-        let (mut notices, trouble) = self.kept.read::<Notices>(NOTICES);
-        let saved = self.kept.get::<Value>(NOTICES).ok().flatten();
-        if saved.as_ref().and_then(|value| value.get("wishes")).is_none() {
-            notices.wishes = self.island().0.wishes;
-        }
-        (notices.cleaned(), trouble)
+        notice_edit::notices(&self.kept)
     }
 
     fn set_notices(&self, notices: &Notices) -> Result<Option<PathBuf>, String> {
@@ -344,7 +343,19 @@ impl Source for Desk {
         original: &Notices,
         edit: &crate::NoticeEdit,
     ) -> Result<crate::NoticeSave, crate::NoticeSaveError> {
-        notice_edit::save(&self.kept, original, edit)
+        notice_edit::legacy(self, original, edit)
+    }
+
+    fn notice_snapshot(&self) -> Option<NoticeSnapshot> {
+        notice_edit::snapshot(self)
+    }
+
+    fn edit_notices_from(
+        &self,
+        original: &NoticeSnapshot,
+        edit: &crate::NoticeEdit,
+    ) -> Result<crate::NoticeSave, crate::NoticeSaveError> {
+        notice_edit::guarded(self, original, edit)
     }
 
     fn notice_sources(&self) -> Vec<Offer> {
