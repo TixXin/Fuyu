@@ -110,3 +110,18 @@ fn a_hidden_folder_stays_hidden_until_it_is_brought_back() {
     page_act(&mut world, PageAct::ClearMutedFolders);
     assert!(world.page().contains("task a"));
 }
+
+#[test]
+fn the_command_goes_round_what_waits_and_says_when_nothing_does() {
+    let mut idle = world(&[("a", Status::Done)]);
+    idle.command("next-waiting");
+    assert!(idle.terminals.jumped().is_empty());
+    let mut waiting = world(&[("late", Status::Waiting), ("early", Status::Failed), ("runs", Status::Working)]);
+    for _ in 0..3 {
+        waiting.command("next-waiting");
+    }
+    let went: Vec<String> = waiting.terminals.jumped().into_iter().map(|goto| goto.session).collect();
+    assert_eq!(went.len(), 3);
+    assert_eq!(went[0], went[2]);
+    assert_ne!(went[0], went[1]);
+}

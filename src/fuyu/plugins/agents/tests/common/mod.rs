@@ -380,6 +380,17 @@ impl World {
         });
     }
 
+    pub fn command(&mut self, command: &str) {
+        self.next += 1;
+        let id = self.next;
+        self.send(Inbound::Command {
+            id,
+            command: command.to_owned(),
+            input: None,
+        });
+        self.done.remove(&id);
+    }
+
     pub fn page(&mut self) -> String {
         self.next += 1;
         let id = self.next;

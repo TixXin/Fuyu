@@ -121,6 +121,7 @@ impl Agents {
             lock(&self.shared).known.clone_from(&known);
             cx.publish(AgentsV1::sessions(), &known);
             self.sent = Some(known);
+            self.place_bar(cx);
         }
         self.index(cx);
         self.follow(cx);
@@ -181,6 +182,10 @@ impl Plugin for Agents {
         self.ask_plugins(cx);
         self.recheck(cx);
         self.refresh(cx);
+    }
+
+    fn command(&mut self, id: &str, cx: &mut Cx<Act>) {
+        self.run_command(id, cx);
     }
 
     fn settings_changed(&mut self, cx: &mut Cx<Act>) {

@@ -9,10 +9,11 @@ use std::sync::Arc;
 use fuyu_contracts_agents::{
     Session,
     agents::Key,
-    jump::{Landed, TerminalsV1},
+    jump::{Landed, Reach, TerminalsV1},
 };
 use fuyu_plugin::api::{Caller, Edit};
-use fuyu_plugin::view::Tone;
+use fuyu_contracts_island::Open as OpenIsland;
+use fuyu_plugin::view::{Banner, Level, Tone, icon};
 use fuyu_plugin::{Cx, Env, Failure, Node, Row};
 use fuyu_system_input::clipboard::{Content, Write as WriteClipboard};
 use fuyu_system_integration::shell::Reveal;
@@ -24,10 +25,15 @@ use crate::serve::Server;
 use crate::{Act, Agents, book};
 
 pub use crate::page::arrange::Store;
-use crate::page::arrange::{FilterTab, GroupBy, Sort, ViewMode, arrange as arrange_list, prepare};
-use crate::page::services::{ClipboardV1, ShellIntegrationV1};
+use crate::page::arrange::{FilterTab, GroupBy, Sort, ViewMode, arrange as arrange_list, next_waiting, prepare};
+use crate::page::services::{ClipboardV1, IslandV1, ShellIntegrationV1};
 
 pub const LIST: &str = "sessions";
+pub const BAR: &str = "status";
+pub const JUMP_BANNER: &str = "jump";
+pub const NEXT_WAITING: &str = "next-waiting";
+const PAGE: &str = "main";
+const BANNER_TTL_MS: u64 = 4_000;
 pub const SEARCH_INPUT: &str = "search";
 const UNDO_MS: u64 = 5_000;
 const UNDO_SECONDS: u32 = 5;
@@ -74,6 +80,8 @@ pub struct Screen {
     undo: Option<UndoState>,
     toast: Option<(u64, String)>,
     seq: u64,
+    last_waiting: Option<String>,
+    asked_by_command: Option<Key>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -115,6 +123,23 @@ pub enum PageAct {
 pub enum BgAct {
     Copied(Result<(), Failure>),
     Revealed(Result<(), Failure>),
+}
+
+fn open_page(cx: &mut Cx<Act>) {
+    let island = cx.service::<IslandV1>();
+    cx.send(async move { island.open(Caller::default(), OpenIsland { page: PAGE.to_owned() }).await });
+}
+
+fn show_banner(title: String, tone: Tone, cx: &mut Cx<Act>) {
+    let banner = Banner {
+        title,
+        icon: Some(icon("bot").source),
+        tone,
+        level: Level::Active,
+        ttl_ms: BANNER_TTL_MS,
+        ..Banner::default()
+    };
+    cx.banner(JUMP_BANNER, &banner);
 }
 
 fn target_keys(cx: &Cx<Act>) -> Vec<Key> {
@@ -192,6 +217,8 @@ impl Agents {
     }
 
     pub(crate) fn jumped(&mut self, key: Key, landed: Result<Landed, Failure>, cx: &mut Cx<Act>) {
+        let by_command = self.screen.asked_by_command.take_if(|asked| *asked == key).is_some();
+        let nowhere = !matches!(&landed, Ok(landed) if landed.reach != Reach::Nowhere);
         let said = match landed {
             Ok(landed) => jump::said(&landed, cx),
             Err(_) => Said::Problem(cx.t("jump.noTerminals").to_owned()),
@@ -205,7 +232,38 @@ impl Agents {
             self.screen.problem = words.clone().map(|words| (words, tone));
         }
         self.note_on_session(&key, words.clone());
+        if by_command {
+            if let Some(words) = words.clone() {
+                show_banner(words, tone, cx);
+            }
+            if nowhere {
+                open_page(cx);
+            }
+        }
         self.screen.row_problem = words.map(|words| (key, words, tone));
+    }
+
+    pub(crate) fn run_command(&mut self, command: &str, cx: &mut Cx<Act>) {
+        if command != NEXT_WAITING {
+            return;
+        }
+        let entries = prepare(self.sent.as_deref().unwrap_or_default());
+        let Some(next) = next_waiting(&entries, self.screen.last_waiting.as_deref()) else {
+            self.screen.last_waiting = None;
+            show_banner(cx.t("jump.noneWaiting").to_owned(), Tone::Plain, cx);
+            return;
+        };
+        self.screen.last_waiting = Some(next.id);
+        self.screen.asked_by_command = Some(next.key.clone());
+        self.jump_to(next.key, cx);
+    }
+
+    pub(crate) fn place_bar(&self, cx: &mut Cx<Act>) {
+        let entries = prepare(self.sent.as_deref().unwrap_or_default());
+        match detail::trail(&entries, cx) {
+            Some(trail) => cx.trail(BAR, &trail),
+            None => cx.hide_trail(BAR),
+        }
     }
 
     fn archive_keys(&mut self, keys: Vec<Key>, cx: &mut Cx<Act>) {

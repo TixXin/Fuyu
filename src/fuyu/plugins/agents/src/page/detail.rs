@@ -1,12 +1,15 @@
 use fuyu_plugin::Env;
 use fuyu_plugin::view::{
-    Button, Clock, Node, Size, Tone, badge, button, column, row, text, time_text,
+    Button, Clock, Level, Node, Size, Tone, Trail, badge, button, column, icon, row, text, time_text,
 };
 
-use crate::page::arrange::{Entry, one_line};
-use crate::page::view::{shown_agent, shown_title, status_icon};
+use fuyu_contracts_agents::Status;
+use crate::page::arrange::{Entry, Light, one_line};
+use crate::page::view::{short, shown_agent, shown_title, status_icon};
 use crate::page::PageAct;
 use crate::{Act, Agents};
+
+const TRAIL_TITLE: usize = 28;
 
 pub fn peek_card(entry: &Entry, env: &Env) -> Node {
     let mut lines: Vec<Node> = vec![
@@ -183,4 +186,97 @@ pub fn detail_card(agents: &Agents, entry: &Entry, env: &Env) -> Node {
     blocks.push(row(actions).gap(Size::S).wrap().into());
 
     column(blocks).gap(Size::S).into()
+}
+
+pub fn trail(entries: &[Entry], env: &Env) -> Option<Trail> {
+    let waiting: Vec<&Entry> = entries
+        .iter()
+        .filter(|one| !one.session.ended && one.light == Light::Waiting)
+        .collect();
+    if !waiting.is_empty() {
+        let count = waiting.len();
+        let first = short(shown_title(waiting[0], env), TRAIL_TITLE);
+        let (words, name) = if count == 1 {
+            let name = env.tf("bar.waitingOne", &[("title", &first)]);
+            (first, name)
+        } else {
+            let text = env.tf("bar.waiting", &[("n", &count)]);
+            (text.clone(), text)
+        };
+        return Some(Trail {
+            icon: Some(icon("hand").source),
+            text: words,
+            name,
+            tone: Tone::Warn,
+            level: Level::Urgent,
+            ..Trail::default()
+        });
+    }
+
+    let failed: Vec<&Entry> = entries
+        .iter()
+        .filter(|one| one.session.unseen && one.session.status == Status::Failed)
+        .collect();
+    if !failed.is_empty() {
+        let count = failed.len();
+        let first = short(shown_title(failed[0], env), TRAIL_TITLE);
+        let (words, name) = if count == 1 {
+            let name = env.tf("bar.failedOne", &[("title", &first)]);
+            (first, name)
+        } else {
+            let text = env.tf("bar.failed", &[("n", &count)]);
+            (text.clone(), text)
+        };
+        return Some(Trail {
+            icon: Some(icon("circle-x").source),
+            text: words,
+            name,
+            tone: Tone::Danger,
+            level: Level::Urgent,
+            ..Trail::default()
+        });
+    }
+
+    let working: Vec<&Entry> = entries
+        .iter()
+        .filter(|one| one.light == Light::Working)
+        .collect();
+    if !working.is_empty() {
+        let count = working.len();
+        let first = short(shown_title(working[0], env), TRAIL_TITLE);
+        let (words, name) = if count == 1 {
+            let name = env.tf("bar.workingOne", &[("title", &first)]);
+            (first, name)
+        } else {
+            let text = count.to_string();
+            let name = env.tf("bar.working", &[("n", &count)]);
+            (text, name)
+        };
+        return Some(Trail {
+            icon: Some(icon("bot").source),
+            text: words,
+            name,
+            tone: Tone::Accent,
+            level: Level::Active,
+            ..Trail::default()
+        });
+    }
+
+    let stale = entries
+        .iter()
+        .filter(|one| one.light == Light::Stale)
+        .count();
+    if stale > 0 {
+        let name = env.tf("bar.stale", &[("n", &stale)]);
+        return Some(Trail {
+            icon: Some(icon("clock").source),
+            text: stale.to_string(),
+            name,
+            tone: Tone::Warn,
+            level: Level::Active,
+            ..Trail::default()
+        });
+    }
+
+    None
 }
