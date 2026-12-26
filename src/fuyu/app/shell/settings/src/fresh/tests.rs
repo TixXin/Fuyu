@@ -7,7 +7,7 @@ use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px}
 use super::{
     FreshSettings, OpenFresh, SIDEBAR, Side,
     known::Known,
-    pages::{changed, page_of, search},
+    pages::{above, changed, page_of, plugin_page, search, trail},
 };
 use crate::tests::{lock, source::Told};
 
@@ -63,6 +63,15 @@ fn the_button_hides_the_sidebar_and_a_right_click_moves_it_to_the_other_side(cx:
     assert_eq!(press(right, second, &kept, cx), (true, false));
     assert_eq!(press(right, main, &kept, cx), (true, false));
     assert_eq!(press(beside, main, &kept, cx), (false, false));
+}
+
+#[test]
+fn a_plugin_is_one_level_below_the_page_that_lists_it() {
+    let page = plugin_page("someone/unknown");
+    assert_eq!(above("look", &[]), None);
+    assert_eq!(above(&page, &[]), Some("other-plugins"));
+    let ids: Vec<_> = trail(&page, &[], Lang::Zh).into_iter().map(|(id, _)| id.to_string()).collect();
+    assert_eq!(ids, ["home", "other-plugins", page.as_str()]);
 }
 
 fn listed(sections: &[NavSection]) -> Vec<(String, Vec<String>)> {

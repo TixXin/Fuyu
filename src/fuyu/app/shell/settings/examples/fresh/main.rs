@@ -26,9 +26,7 @@ fn main() {
             ]);
             cx.on_window_closed(|cx, _| cx.quit()).detach();
             let kept = std::env::temp_dir().join("fuyu-fresh-settings.json");
-            let source = Arc::new(demo::Demo {
-                empty: has("empty"),
-            });
+            let source = Arc::new(demo::Demo::new(has("empty")));
             let kept = Preferences::open(kept).0;
             let opening = open_fresh(OpenFresh { source, kept }, cx);
             cx.spawn(async move |cx| match opening.await {

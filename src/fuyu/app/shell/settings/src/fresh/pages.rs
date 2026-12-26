@@ -23,11 +23,11 @@ const PAGES: [(&str, &str, Word); 8] = [
     ("behavior", "mouse-pointer-click", Word::TabBehavior),
     ("notices", "bell", Word::TabNotices),
     ("shortcuts", "keyboard", Word::TabShortcuts),
-    ("core-plugins", "blocks", Word::TabCorePlugins),
-    ("other-plugins", "puzzle", Word::TabOtherPlugins),
+    (CORE, "blocks", Word::TabCorePlugins),
+    (OTHER, "puzzle", Word::TabOtherPlugins),
 ];
-const CORE_SETTINGS: &str = "core-settings";
-const OTHER_SETTINGS: &str = "other-settings";
+pub(super) const CORE: &str = "core-plugins";
+pub(super) const OTHER: &str = "other-plugins";
 const PLACES: [(&str, &[&str]); 4] = [
     ("general", &[GENERAL, NETWORK, PERMISSIONS, UPDATES, TROUBLE]),
     ("look", &[LOOK, "motion", "bar", "panel"]),
@@ -40,34 +40,29 @@ fn item((id, icon, word): (&'static str, &'static str, Word), lang: Lang) -> Nav
     NavItem::new(id, word.shared(lang)).icon(icon)
 }
 
-fn of_plugins(cards: &[Card], official: bool, lang: Lang) -> NavSection {
-    let (id, word, icon) = if official {
-        (CORE_SETTINGS, Word::TabCorePlugins, "blocks")
-    } else {
-        (OTHER_SETTINGS, Word::TabOtherPlugins, "puzzle")
-    };
-    let mut items: Vec<_> = cards
-        .iter()
-        .filter(|card| card.settings && card.official == official)
-        .map(|card| {
-            let made = NavItem::new(format!("{PLUGIN}{}", card.plugin), said(&card.title, lang));
-            made.icon(card.icon.clone().unwrap_or_else(|| "puzzle".into()))
-        })
-        .collect();
-    items.sort_by_key(|item| item.label.to_lowercase());
-    NavSection::new(items)
-        .titled(word.shared(lang))
-        .icon(icon)
-        .picks(id)
-        .empty(Word::NoPluginSettings.shared(lang))
+pub(super) fn menu(lang: Lang) -> NavSection {
+    NavSection::new(PAGES.map(|page| item(page, lang)))
 }
 
-pub(super) fn sections(cards: &[Card], lang: Lang) -> [NavSection; 3] {
-    [
-        NavSection::new(PAGES.map(|page| item(page, lang))),
-        of_plugins(cards, true, lang),
-        of_plugins(cards, false, lang),
-    ]
+pub(super) fn plugin_page(plugin: &str) -> String {
+    format!("{PLUGIN}{plugin}")
+}
+
+pub(super) fn plugin_of(page: &str) -> Option<&str> {
+    page.strip_prefix(PLUGIN)
+}
+
+pub(super) fn above<'a>(page: &str, cards: &[Card]) -> Option<&'a str> {
+    let plugin = plugin_of(page)?;
+    let card = cards.iter().find(|card| card.plugin == plugin);
+    Some(if card.is_some_and(|card| card.official) { CORE } else { OTHER })
+}
+
+pub(super) fn trail(page: &str, cards: &[Card], lang: Lang) -> Vec<(SharedString, SharedString)> {
+    let mut trail = vec![(HOME.into(), Word::Settings.shared(lang))];
+    trail.extend(above(page, cards).map(|above| (above.into(), title(above, cards, lang))));
+    trail.push((page.to_owned().into(), title(page, cards, lang)));
+    trail
 }
 
 pub(super) fn about(lang: Lang) -> NavItem {
@@ -78,11 +73,6 @@ pub(super) fn title(id: &str, cards: &[Card], lang: Lang) -> SharedString {
     if let Some(plugin) = id.strip_prefix(PLUGIN) {
         let card = cards.iter().find(|card| card.plugin == plugin);
         return card.map_or_else(|| plugin.to_owned().into(), |card| said(&card.title, lang));
-    }
-    match id {
-        CORE_SETTINGS => return Word::TabCoreSettings.shared(lang),
-        OTHER_SETTINGS => return Word::TabOtherSettings.shared(lang),
-        _ => {}
     }
     let mut pages = PAGES.into_iter().chain([ABOUT]);
     let page = pages.find(|page| page.0 == id);
@@ -99,6 +89,10 @@ pub(super) fn page_of(found: &str) -> &str {
     found.split_once('|').map_or(found, |(page, _)| page)
 }
 
+pub(super) fn field_of(found: &str) -> Option<&str> {
+    found.split_once('|').map(|(_, field)| field)
+}
+
 fn place(page: &str) -> Option<&'static str> {
     let mut places = PLACES.iter();
     places.find(|(_, all)| all.contains(&page)).map(|(id, _)| *id)
@@ -106,9 +100,7 @@ fn place(page: &str) -> Option<&'static str> {
 
 fn of_plugin(plugin: &str, cards: &[Card]) -> String {
     match cards.iter().find(|card| card.plugin == plugin) {
-        Some(card) if card.settings => format!("{PLUGIN}{plugin}"),
-        Some(card) if card.official => "core-plugins".into(),
-        Some(_) => "other-plugins".into(),
+        Some(_) => plugin_page(plugin),
         None => "general".into(),
     }
 }

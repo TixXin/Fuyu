@@ -14,6 +14,7 @@ const ROUND: f32 = 14.0;
 const GAP: f32 = 6.0;
 const BESIDE_TABS: f32 = 6.5;
 const OVER_SIDEBAR: f32 = 6.0;
+const BEFORE_WORDS: f32 = 6.5;
 
 type Drawn = Box<dyn Fn(bool, &mut Window, &mut App) -> AnyElement>;
 type Tabs = (f32, [AnyElement; 2]);
@@ -24,6 +25,7 @@ pub struct SideShell {
     ground: Ground,
     strip: Strip,
     tabs: Option<Tabs>,
+    trail: Option<AnyElement>,
     name: SharedString,
     sidebar: Option<Drawn>,
     sheet: Option<AnyElement>,
@@ -31,9 +33,10 @@ pub struct SideShell {
 
 impl SideShell {
     pub const SIDE: f32 = 252.0;
+    pub const INSET: f32 = 28.0;
 
     pub fn new(sides: &Entity<Sides>, ground: Ground) -> Self {
-        Self { sides: sides.clone(), ground, strip: Strip::new(), tabs: None, name: SharedString::default(), sidebar: None, sheet: None }
+        Self { sides: sides.clone(), ground, strip: Strip::new(), tabs: None, trail: None, name: SharedString::default(), sidebar: None, sheet: None }
     }
 
     pub fn strip(mut self, strip: Strip) -> Self {
@@ -43,6 +46,11 @@ impl SideShell {
 
     pub fn tabs(mut self, wide: f32, sides: [impl IntoElement; 2]) -> Self {
         self.tabs = Some((wide, sides.map(IntoElement::into_any_element)));
+        self
+    }
+
+    pub fn trail(mut self, trail: impl IntoElement) -> Self {
+        self.trail = Some(trail.into_any_element());
         self
     }
 
@@ -77,7 +85,7 @@ fn button(sides: Entity<Sides>, on_right: bool, bar: f32, theme: &Theme, cx: &Ap
 
 impl RenderOnce for SideShell {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { sides, ground, strip, tabs, name, sidebar, sheet } = self;
+        let Self { sides, ground, strip, tabs, trail, name, sidebar, sheet } = self;
         let around = Theme::of(cx);
         let (theme, inner) = (Rc::new(around.on(ground)), Rc::new(around.on_sheet(ground)));
         let one = f32::from(window.rem_size()) / 16.0;
@@ -132,6 +140,10 @@ impl RenderOnce for SideShell {
                 let edge = || div().w_full().flex();
                 strip.coming(wide + BESIDE_TABS, [on_left, on_right], [edge().child(left), edge().justify_end().child(right)])
             }
+            None => strip,
+        };
+        let strip = match trail {
+            Some(trail) => strip.trail(taken(on_left) + Self::INSET - BEFORE_WORDS, trail),
             None => strip,
         };
         let frame = div()

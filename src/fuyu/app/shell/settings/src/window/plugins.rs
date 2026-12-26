@@ -19,7 +19,7 @@ use gpui::{
 use super::SettingsWindow;
 use crate::{Act, Card, Word, pages::PLUGIN_SETTINGS, spec::said};
 
-fn state(card: &Card) -> (Word, Tone, Option<&str>) {
+pub(crate) fn state(card: &Card) -> (Word, Tone, Option<&str>) {
     match &card.status {
         Status::Off { why } => match why {
             None | Some(Why::User) => (Word::StateOff, Tone::Dim, None),

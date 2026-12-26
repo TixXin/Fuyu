@@ -13,7 +13,7 @@ fn a_button_in_the_strip_hears_both_mouse_buttons_and_the_arrows(cx: &mut TestAp
             .on_press(move |_, _| first.add("press"))
             .on_second_press(move |_, _| second.add("second"))
             .on_arrow(move |to_right, _, _| arrow.add(if to_right { "right" } else { "left" }));
-        Strip::new().left(button).left(StripSlot)
+        Strip::new().left(button)
     });
     cx.press(Role::Button, "提醒");
     assert_eq!(log.take(), ["press"]);

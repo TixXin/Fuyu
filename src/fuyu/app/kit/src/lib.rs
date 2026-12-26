@@ -6,8 +6,10 @@ pub mod chart;
 pub mod choice;
 pub mod code;
 pub mod context_menu;
+pub mod crumbs;
 pub mod diff;
 pub mod empty;
+pub mod entry;
 pub mod form;
 pub mod grid;
 pub mod icon;
@@ -39,6 +41,7 @@ pub mod toast;
 pub mod toggle;
 pub mod waveform;
 
+mod arrive;
 mod assets;
 mod control;
 mod drag_out;
@@ -54,6 +57,7 @@ mod theme;
 mod tween;
 mod words;
 
+pub use arrive::Arrive;
 pub use assets::{Assets, has_icon, icon_names};
 pub use control::{Choose, Draw, Opt, Press};
 pub use drag_out::DragOut;

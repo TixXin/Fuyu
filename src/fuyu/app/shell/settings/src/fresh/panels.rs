@@ -1,5 +1,5 @@
 use app_kit::{
-    Lang, Size, Theme, Tone, Tween,
+    Arrive, Lang, Size, Theme, Tone,
     capsule::Capsule,
     empty::{Empty, EmptyKind},
     icon::Icon,
@@ -14,8 +14,6 @@ use gpui::{
 
 use super::{FreshSettings, known::Known, pages};
 use crate::Word;
-
-const AWAY: f32 = 14.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Panel {
@@ -43,7 +41,7 @@ impl Panel {
 
 pub(super) struct Panels {
     pub(super) panel: Panel,
-    pub(super) menu: Entity<NavState>,
+    menu: Entity<NavState>,
     search: Entity<Input>,
     query: SharedString,
     found: Entity<NavState>,
@@ -51,15 +49,14 @@ pub(super) struct Panels {
     changed: Entity<NavState>,
     changes: Vec<NavSection>,
     lang: Lang,
-    came: Tween,
-    from: f32,
+    arrive: Arrive,
     _heard: [Subscription; 4],
 }
 
-fn looks(lang: Lang) -> InputSpec {
+pub(super) fn looks(word: Word, lang: Lang) -> InputSpec {
     InputSpec {
-        name: Word::Search.shared(lang),
-        placeholder: Word::Search.shared(lang),
+        name: word.shared(lang),
+        placeholder: word.shared(lang),
         send: SendWhen::Every,
         max_chars: 100,
         before: Some(draw(|_, _| Icon::new("search").size(Size::S).paint(Tone::Dim).into_any_element())),
@@ -72,20 +69,11 @@ impl Panels {
         let lang = Theme::of(cx).lang;
         let menu = cx.new(|cx| NavState::new(pages::HOME, cx));
         let [found, changed] = [(), ()].map(|()| cx.new(|cx| NavState::new("", cx)));
-        let search = cx.new(|cx| Input::new(looks(lang), window, cx));
+        let search = cx.new(|cx| Input::new(looks(Word::Search, lang), window, cx));
         let heard = [
-            cx.subscribe(&menu, |this, _, NavPicked(page): &NavPicked, cx| {
-                for list in [&this.panels.found, &this.panels.changed] {
-                    list.update(cx, |list, cx| {
-                        if pages::page_of(list.picked()) != page.as_ref() {
-                            list.clear(cx);
-                        }
-                    });
-                }
-                cx.notify();
-            }),
-            cx.subscribe(&found, FreshSettings::follow),
-            cx.subscribe(&changed, FreshSettings::follow),
+            cx.subscribe_in(&menu, window, |this, _, NavPicked(page): &NavPicked, window, cx| this.go(page.clone(), window, cx)),
+            cx.subscribe_in(&found, window, FreshSettings::follow),
+            cx.subscribe_in(&changed, window, FreshSettings::follow),
             cx.subscribe_in(&search, window, |this, _, sent: &InputSent, _, cx| {
                 let (InputSent::Text(text) | InputSent::Entered(text)) = sent;
                 if this.panels.query != *text {
@@ -107,8 +95,7 @@ impl Panels {
             changed,
             changes: Vec::new(),
             lang,
-            came: Tween::new(1.0),
-            from: 0.0,
+            arrive: Arrive::default(),
             _heard: heard,
         }
     }
@@ -119,12 +106,25 @@ impl Panels {
         cx.notify();
     }
 
-    pub(super) fn speak(&mut self, known: &Known, window: &mut Window, cx: &mut Context<FreshSettings>) {
+    pub(super) fn speak(&mut self, known: &Known, window: &mut Window, cx: &mut Context<FreshSettings>) -> bool {
         let lang = Theme::of(cx).lang;
-        if self.lang != lang {
+        let is_new = self.lang != lang;
+        if is_new {
             self.lang = lang;
-            self.search.update(cx, |search, cx| search.respec(looks(lang), window, cx));
+            self.search.update(cx, |search, cx| search.respec(looks(Word::Search, lang), window, cx));
             self.look_again(known, cx);
+        }
+        is_new
+    }
+
+    pub(super) fn point(&self, page: &str, top: &SharedString, cx: &mut App) {
+        self.menu.update(cx, |menu, cx| menu.point(top, cx));
+        for list in [&self.found, &self.changed] {
+            list.update(cx, |list, cx| {
+                if pages::page_of(list.picked()) != page {
+                    list.clear(cx);
+                }
+            });
         }
     }
 
@@ -153,12 +153,11 @@ impl Panels {
         Capsule::wide(3)
     }
 
-    pub(super) fn sidebar(&self, known: &Known, window: &Window, cx: &App) -> impl Fn(bool, &mut Window, &mut App) -> AnyElement + use<> {
+    pub(super) fn sidebar(&self, window: &Window, cx: &App) -> impl Fn(bool, &mut Window, &mut App) -> AnyElement + use<> {
         let (panel, lang) = (self.panel, self.lang);
-        let came = self.came.now(window, cx);
-        let along = self.from * AWAY * (1.0 - came);
+        let dress = self.arrive.dress(window, cx);
         let (sections, state) = match panel {
-            Panel::Menu => (pages::sections(&known.facts.cards, lang).into(), self.menu.clone()),
+            Panel::Menu => (vec![pages::menu(lang)], self.menu.clone()),
             Panel::Search => (self.finds.clone(), self.found.clone()),
             Panel::Changed => (self.changes.clone(), self.changed.clone()),
         };
@@ -206,11 +205,8 @@ impl Panels {
                     .into_any_element(),
                 None => nav.into_any_element(),
             };
-            div()
-                .relative()
-                .left(unit(along))
+            dress(div())
                 .size_full()
-                .opacity(came)
                 .flex()
                 .flex_col()
                 .children(search)
@@ -221,18 +217,20 @@ impl Panels {
 }
 
 impl FreshSettings {
-    fn follow(&mut self, _: Entity<NavState>, NavPicked(id): &NavPicked, cx: &mut Context<Self>) {
-        let page = SharedString::from(pages::page_of(id).to_owned());
-        self.panels.menu.update(cx, |menu, cx| menu.pick(&page, cx));
+    fn follow(&mut self, _: &Entity<NavState>, NavPicked(id): &NavPicked, window: &mut Window, cx: &mut Context<Self>) {
+        self.go(pages::page_of(id).to_owned().into(), window, cx);
+        if let Some(field) = pages::field_of(id).filter(|_| pages::plugin_of(&self.at).is_some()) {
+            let (field, scroll) = (field.to_owned(), self.scroll.clone());
+            self.form.update(cx, |form, cx| form.point(field, Some(scroll), cx));
+        }
     }
 
     pub(super) fn show(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
         let before = self.panels.panel;
         if before != panel {
             self.panels.panel = panel;
-            self.panels.from = if panel as usize > before as usize { 1.0 } else { -1.0 };
-            self.panels.came = Tween::new(0.0);
-            self.panels.came.aim(1.0, cx);
+            let from = if panel as usize > before as usize { 1.0 } else { -1.0 };
+            self.panels.arrive.start(from, cx);
             self.reload(cx);
         }
         if panel == Panel::Search {

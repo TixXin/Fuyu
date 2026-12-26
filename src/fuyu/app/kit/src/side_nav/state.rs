@@ -92,12 +92,15 @@ impl NavState {
     }
 
     pub fn pick(&mut self, id: &SharedString, cx: &mut Context<Self>) {
-        if self.picked == *id {
-            return;
-        }
-        self.picked = id.clone();
+        self.point(id, cx);
         cx.emit(NavPicked(id.clone()));
-        cx.notify();
+    }
+
+    pub fn point(&mut self, id: &SharedString, cx: &mut Context<Self>) {
+        if self.picked != *id {
+            self.picked = id.clone();
+            cx.notify();
+        }
     }
 
     pub fn clear(&mut self, cx: &mut Context<Self>) {

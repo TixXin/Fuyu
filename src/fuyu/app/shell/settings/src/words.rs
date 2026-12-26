@@ -55,9 +55,13 @@ words! {
     PanelMenu: "菜单", "Menu";
     PanelSearch: "搜索", "Search";
     PanelChanged: "改过的设置", "Changed settings";
-    TabCoreSettings: "核心插件的设置", "Core plugin settings";
-    TabOtherSettings: "第三方插件的设置", "Community plugin settings";
-    NoPluginSettings: "还没有", "Nothing yet";
+    NoPluginSettings: "这个插件没有可以调的设置", "This plugin has no settings";
+    SearchPlugins: "搜索插件", "Search plugins";
+    ShownName: "列出哪些", "What to list";
+    ShownAll: "全部", "All";
+    ShownOn: "已开启", "On";
+    ShownSettings: "有设置", "With settings";
+    Whereabouts: "现在的位置", "Where you are";
     Search: "搜索设置", "Search settings";
     SearchNothing: "没有找到", "Nothing found";
     SearchHint: "换个词试试，中文英文都行", "Try another word, in Chinese or English";

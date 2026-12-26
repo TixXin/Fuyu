@@ -11,10 +11,10 @@ use gpui::{Context, Entity, Window};
 use super::SettingsWindow;
 use crate::Source;
 
-pub(super) type Write = Box<dyn FnOnce(&dyn Source) -> Result<Option<PathBuf>, String> + Send>;
+pub(crate) type Write = Box<dyn FnOnce(&dyn Source) -> Result<Option<PathBuf>, String> + Send>;
 
 #[derive(Default)]
-pub(super) struct Writes {
+pub(crate) struct Writes {
     waiting: Mutex<VecDeque<Write>>,
     writing: Mutex<()>,
 }
@@ -34,7 +34,7 @@ impl Writes {
         write.map_or(Ok(None), |write| write(source))
     }
 
-    fn rest(&self, source: &dyn Source) {
+    pub fn rest(&self, source: &dyn Source) {
         while !lock(&self.waiting).is_empty() {
             match self.next(source) {
                 Ok(None) => {}

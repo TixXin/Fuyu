@@ -157,6 +157,20 @@ fn control(setting: &Setting, now: &Json, lang: Lang) -> Control {
     }
 }
 
+pub fn change(
+    entries: &mut [Entry],
+    key: &str,
+    value: &Value,
+) -> Option<(String, String, Option<Json>)> {
+    let (plugin, name) = parts(key)?;
+    let entry = entries.iter_mut().find(|entry| entry.plugin == plugin)?;
+    let setting = entry.settings.iter().find(|setting| setting.key == name)?;
+    let value = stored(setting, value)?;
+    let kept = (!same(&value, &setting.default)).then(|| value.clone());
+    entry.values.insert(name.to_owned(), value);
+    Some((plugin.to_owned(), name.to_owned(), kept))
+}
+
 pub fn stored(setting: &Setting, value: &Value) -> Option<Json> {
     Some(match value {
         Value::Flag(flag) => Json::Bool(*flag),

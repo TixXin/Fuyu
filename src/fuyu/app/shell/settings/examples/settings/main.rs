@@ -69,7 +69,7 @@ async fn shoot(
             ..WindowOptions::default()
         };
         cx.open_window(options, move |window, cx| {
-            cx.new(|cx| SettingsWindow::new(Arc::new(demo::Demo { empty }), target, window, cx))
+            cx.new(|cx| SettingsWindow::new(Arc::new(demo::Demo::new(empty)), target, window, cx))
         })
     });
     let shown = opening.await?;

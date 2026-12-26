@@ -8,6 +8,7 @@ const WIDE: f32 = 28.0;
 const HIGH: f32 = 26.0;
 const APART: f32 = 2.0;
 const EDGE: f32 = 8.0;
+const BESIDE: f32 = 8.0;
 const AFTER_LIGHTS: f32 = 90.0;
 const ROUND: f32 = 4.0;
 const PRESSED: f32 = 0.86;
@@ -21,6 +22,7 @@ pub struct Strip {
     clear: f32,
     left: Vec<Item>,
     right: Vec<Item>,
+    trail: Option<(f32, AnyElement)>,
 }
 
 struct Item {
@@ -43,9 +45,6 @@ pub struct StripButton {
     on_hover: Option<Choose<bool>>,
 }
 
-#[derive(Default, IntoElement)]
-pub struct StripSlot;
-
 fn between(from: f32, to: f32, at: f32) -> f32 {
     ((at - from) / (to - from)).clamp(0.0, 1.0)
 }
@@ -63,7 +62,7 @@ impl Strip {
 
     pub const fn new() -> Self {
         let clear = if cfg!(target_os = "macos") { AFTER_LIGHTS } else { EDGE };
-        Self { clear, left: Vec::new(), right: Vec::new() }
+        Self { clear, left: Vec::new(), right: Vec::new(), trail: None }
     }
 
     pub fn left(mut self, item: impl IntoElement) -> Self {
@@ -73,6 +72,11 @@ impl Strip {
 
     pub fn right(mut self, item: impl IntoElement) -> Self {
         self.right.push(Item::still(item));
+        self
+    }
+
+    pub fn trail(mut self, from: f32, trail: impl IntoElement) -> Self {
+        self.trail = Some((from, trail.into_any_element()));
         self
     }
 
@@ -99,11 +103,19 @@ fn room(shown: f32, steps_away: usize) -> f32 {
     between(from, from + 0.5, shown)
 }
 
+fn taken(sizes: &[(f32, f32)]) -> f32 {
+    let taken = sizes.iter().rev().enumerate().map(|(away, (wide, shown))| (wide + APART) * room(*shown, away));
+    taken.sum()
+}
+
+fn sizes(items: &[Item]) -> Vec<(f32, f32)> {
+    items.iter().map(|item| (item.wide, item.shown)).collect()
+}
+
 fn row(on_right: bool, start: f32, items: Vec<Item>) -> impl Iterator<Item = AnyElement> {
-    let sizes: Vec<_> = items.iter().map(|item| (item.wide, item.shown)).collect();
+    let sizes = sizes(&items);
     items.into_iter().enumerate().filter(|(_, item)| item.shown > 0.5).map(move |(at, item)| {
-        let before = sizes[..at].iter().enumerate().map(|(other, (wide, shown))| (wide + APART) * room(*shown, at - other - 1));
-        let along = start + before.sum::<f32>();
+        let along = start + taken(&sizes[..at]);
         let landed = between(0.5, 1.0, item.shown);
         div()
             .absolute()
@@ -122,7 +134,12 @@ fn row(on_right: bool, start: f32, items: Vec<Item>) -> impl Iterator<Item = Any
 
 impl RenderOnce for Strip {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        let Self { clear, left, right } = self;
+        let Self { clear, left, right, trail } = self;
+        let trail = trail.map(|(from, trail)| {
+            let left = from.max(clear + taken(&sizes(&left)) + BESIDE);
+            let right = EDGE + taken(&sizes(&right)) + BESIDE;
+            div().absolute().top_0().left(unit(left)).right(unit(right)).h_full().flex().items_center().overflow_hidden().child(trail)
+        });
         let grip = div().id("grip").window_control_area(WindowControlArea::Drag).absolute().inset_0().when(cfg!(target_os = "macos"), |made| {
             made.on_mouse_down(MouseButton::Left, |event, window, _| {
                 if event.click_count == 2 {
@@ -132,7 +149,7 @@ impl RenderOnce for Strip {
                 }
             })
         });
-        div().relative().flex_none().w_full().h(unit(Self::HEIGHT)).overflow_hidden().child(grip).children(row(false, clear, left)).children(row(true, EDGE, right))
+        div().relative().flex_none().w_full().h(unit(Self::HEIGHT)).overflow_hidden().child(grip).children(trail).children(row(false, clear, left)).children(row(true, EDGE, right))
     }
 }
 
@@ -244,13 +261,6 @@ impl RenderOnce for StripButton {
             .tip(self.tip, &theme)
             .group("strip-button")
             .child(div().opacity(RESTING).group_hover("strip-button", |style| style.opacity(1.0)).child((self.draw)(scale)))
-    }
-}
-
-impl RenderOnce for StripSlot {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let (wide, high) = Strip::ICON;
-        div().w(unit(wide)).h(unit(high)).rounded(unit(ROUND)).border_1().border_dashed().border_color(Theme::of(cx).colors.line_strong.opacity(0.6))
     }
 }
 

@@ -1,29 +1,36 @@
+mod changes;
 mod known;
 mod pages;
 mod panels;
+mod plugins;
 #[cfg(test)]
 mod tests;
 
-use std::sync::Arc;
+use std::{
+    collections::HashMap,
+    sync::Arc,
+};
 
 use app_kernel::Preferences;
 use app_kit::{
-    Ground, Size, Theme,
+    Arrive, Ground, Size, Theme, Tone,
+    crumbs::Crumbs,
+    form::{Form, FormSpec, Value},
     side_shell::{SideShell, Sides, SidesChanged},
     stage,
-    strip::{Strip, StripSlot},
+    strip::Strip,
     text::Text,
     unit,
 };
 use gpui::{
-    App, AppContext, Bounds, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, Render, Styled, Subscription, Task, TitlebarOptions, Window, WindowBounds,
+    AnyElement, AnyWindowHandle, App, AppContext, Bounds, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
+    KeyDownEvent, MouseButton, NavigationDirection, ParentElement, Render, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, TitlebarOptions, Window, WindowBounds,
     WindowHandle, WindowOptions, div, point, px, size,
 };
 use serde::{Deserialize, Serialize};
 
-use self::{known::Known, panels::Panels};
-use crate::{CloseWindow, MinimizeWindow, Source, Word, ZoomWindow};
+use self::{known::Known, panels::Panels, plugins::Shelf};
+use crate::{CloseWindow, MinimizeWindow, Source, Word, ZoomWindow, window::writes::Writes};
 
 const USUAL: (f32, f32) = (1120.0, 760.0);
 const LEAST: (f32, f32) = (600.0, 420.0);
@@ -55,13 +62,26 @@ pub struct FreshSettings {
     source: Arc<dyn Source>,
     kept: Preferences,
     known: Known,
+    loaded: bool,
     panels: Panels,
-    reading: Task<()>,
+    at: SharedString,
+    arrive: Arrive,
+    shelf: Shelf,
+    form: Entity<Form>,
+    bare: bool,
+    scroll: ScrollHandle,
+    busy: HashMap<String, bool>,
+    problem: Option<SharedString>,
+    changes: u64,
+    half_typed: HashMap<SharedString, Value>,
+    asking: Task<()>,
+    writes: Arc<Writes>,
+    writing: Task<()>,
     ground: Ground,
     sides: Entity<Sides>,
-    saving: Task<()>,
     handle: FocusHandle,
-    _moved: Subscription,
+    window: AnyWindowHandle,
+    _heard: Vec<Subscription>,
 }
 
 impl FreshSettings {
@@ -79,33 +99,104 @@ impl FreshSettings {
             };
             this.keep(SIDEBAR, side, cx);
         });
-        let mut made = Self {
+        let form = cx.new(|cx| Form::new(FormSpec::default(), cx));
+        let heard = vec![
+            moved,
+            cx.subscribe_in(&form, window, Self::hear),
+            cx.subscribe_in(&form, window, Self::browse),
+            cx.subscribe(&form, Self::note_typed),
+            cx.on_release(|this, cx| {
+                let rest = this.rest();
+                cx.background_spawn(async move { rest() }).detach();
+            }),
+            cx.on_app_quit(|this, _| {
+                this.rest()();
+                async {}
+            }),
+        ];
+        let made = Self {
             source,
             known: Known::default(),
+            loaded: false,
             panels: Panels::new(window, cx),
-            reading: Task::ready(()),
+            at: pages::HOME.into(),
+            arrive: Arrive::default(),
+            shelf: Shelf::new(Theme::of(cx).lang, window, cx),
+            form,
+            bare: true,
+            scroll: ScrollHandle::new(),
+            busy: HashMap::new(),
+            problem: None,
+            changes: 0,
+            half_typed: HashMap::new(),
+            asking: Task::ready(()),
+            writes: Arc::default(),
+            writing: Task::ready(()),
+            window: window.window_handle(),
             ground: ground
                 .and_then(|id| Ground::find(&id))
                 .unwrap_or_default(),
             kept,
             sides,
-            saving: Task::ready(()),
             handle,
-            _moved: moved,
+            _heard: heard,
         };
         made.reload(cx);
         made
     }
 
-    pub fn reload(&mut self, cx: &mut Context<Self>) {
-        let source = Arc::clone(&self.source);
-        self.reading = cx.spawn(async move |this, cx| {
+    pub fn reload(&self, cx: &Context<Self>) {
+        self.read(cx).detach();
+    }
+
+    fn read(&self, cx: &Context<Self>) -> Task<()> {
+        let (source, asked, window) = (Arc::clone(&self.source), self.changes, self.window);
+        cx.spawn(async move |this, cx| {
             let known = cx.background_spawn(async move { Known::read(&*source) }).await;
-            let _ = this.update(cx, |this, cx| {
-                this.known = known;
-                this.panels.look_again(&this.known, cx);
+            let _ = window.update(cx, |_, window, cx| {
+                this.update(cx, |this, cx| {
+                    if this.changes != asked {
+                        this.reload(cx);
+                        return;
+                    }
+                    this.known = known;
+                    this.loaded = true;
+                    this.fill(window, cx);
+                    this.panels.look_again(&this.known, cx);
+                })
             });
-        });
+        })
+    }
+
+    pub fn go(&mut self, to: SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        let cards = &self.known.facts.cards;
+        let top = |page: &SharedString| pages::above(page, cards).map_or_else(|| page.clone(), SharedString::from);
+        let (before, after) = (top(&self.at), top(&to));
+        if self.at != to {
+            let deeper = f32::from(u8::from(after != to)) - f32::from(u8::from(before != self.at));
+            self.send_typed(window, cx);
+            self.at = to;
+            self.problem = None;
+            self.arrive.start(deeper, cx);
+            self.scroll = ScrollHandle::new();
+            self.fill(window, cx);
+            cx.notify();
+        }
+        if before != after {
+            self.shelf.reset(window, cx);
+        }
+        self.panels.point(&self.at, &after, cx);
+    }
+
+    pub(super) fn enter(&mut self, to: SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.handle, cx);
+        self.go(to, window, cx);
+    }
+
+    fn up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(above) = pages::above(&self.at, &self.known.facts.cards) {
+            self.enter(above.into(), window, cx);
+        }
     }
 
     pub const fn ground(&self) -> Ground {
@@ -125,46 +216,87 @@ impl FreshSettings {
         &mut self,
         part: &'static str,
         value: impl Serialize + Send + 'static,
-        cx: &Context<Self>,
+        cx: &mut Context<Self>,
     ) {
         let kept = self.kept.clone();
-        let before = std::mem::replace(&mut self.saving, Task::ready(()));
-        self.saving = cx.background_spawn(async move {
-            before.await;
-            if let Err(error) = kept.set(part, &value) {
-                log::warn!("{part} was not kept: {error}");
-            }
-        });
+        let write = move |_: &dyn Source| kept.set(part, &value).map(|()| None).map_err(|error| error.to_string());
+        self.send(Box::new(write), cx);
+    }
+
+    fn page(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+        let lang = theme.lang;
+        let cards = &self.known.facts.cards;
+        match self.at.as_ref() {
+            pages::CORE => return self.plugin_list(true, lang, cx),
+            pages::OTHER => return self.plugin_list(false, lang, cx),
+            _ => {}
+        }
+        let Some(plugin) = pages::plugin_of(&self.at) else {
+            return div().into_any_element();
+        };
+        let card = cards.iter().find(|card| card.plugin == plugin);
+        let settings = if self.bare && self.loaded {
+            Text::plain("none", Word::NoPluginSettings.shared(lang)).paint(Tone::Dim).into_any_element()
+        } else {
+            self.form.clone().into_any_element()
+        };
+        div()
+            .id("page")
+            .size_full()
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
+            .child(
+                div()
+                    .px(unit(SideShell::INSET))
+                    .pt(unit(14.0))
+                    .pb(unit(SideShell::INSET))
+                    .flex()
+                    .flex_col()
+                    .gap(unit(14.0))
+                    .children(card.map(|card| self.plugin_head(card, lang, cx)))
+                    .child(settings),
+            )
+            .into_any_element()
     }
 }
 
 impl Render for FreshSettings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::of(cx);
-        let strip = Strip::new()
-            .left(StripSlot)
-            .left(StripSlot)
-            .left(StripSlot)
-            .right(StripSlot)
-            .right(StripSlot);
-        self.panels.speak(&self.known, window, cx);
-        let title = pages::title(self.panels.menu.read(cx).picked(), &self.known.facts.cards, theme.lang);
+        if self.panels.speak(&self.known, window, cx) {
+            self.shelf.speak(theme.lang, window, cx);
+            self.fill(window, cx);
+        }
         let capsules = [false, true].map(|on_right| self.panels.capsule(on_right, cx));
-        let sidebar = self.panels.sidebar(&self.known, window, cx);
+        let sidebar = self.panels.sidebar(window, cx);
+        let this = cx.entity().downgrade();
+        let trail = pages::trail(&self.at, &self.known.facts.cards, theme.lang);
+        let trail = trail.into_iter().fold(Crumbs::new("trail", Word::Whereabouts.shared(theme.lang)), |made, (id, label)| made.crumb(id, label));
+        let trail = trail.on_pick(move |id, window, cx| {
+            let _ = this.update(cx, |this, cx| this.enter(id, window, cx));
+        });
+        let problem = self.problem.clone().map(|problem| {
+            let words = Text::plain("problem", problem).size(Size::S).paint(Tone::Danger).lines(3);
+            div().flex_none().px(unit(SideShell::INSET)).pt(unit(14.0)).child(words)
+        });
+        let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(self.page(&theme, cx));
         let shell = SideShell::new(&self.sides, self.ground)
-            .strip(strip)
             .tabs(Panels::wide(), capsules)
+            .trail(trail)
             .sidebar(Word::Pages.shared(theme.lang), sidebar)
-            .sheet(
-                div()
-                    .px(unit(28.0))
-                    .py(unit(24.0))
-                    .child(Text::plain("title", title).size(Size::Xl).bold(true)),
-            );
+            .sheet(div().size_full().flex().flex_col().children(problem).child(page));
         div()
             .id("fresh-settings")
             .track_focus(&self.handle)
             .size_full()
+            .on_mouse_down(MouseButton::Navigate(NavigationDirection::Back), cx.listener(|this, _, window, cx| this.up(window, cx)))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                let (key, held) = (event.keystroke.key.as_str(), event.keystroke.modifiers);
+                if key == "[" && held.platform || key == "left" && held.alt {
+                    cx.stop_propagation();
+                    this.up(window, cx);
+                }
+            }))
             .on_action(|_: &CloseWindow, window, _| window.remove_window())
             .on_action(|_: &MinimizeWindow, window, _| window.minimize_window())
             .on_action(|_: &ZoomWindow, window, _| window.zoom_window())

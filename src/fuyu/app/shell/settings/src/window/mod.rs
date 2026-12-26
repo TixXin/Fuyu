@@ -4,12 +4,12 @@ pub(crate) mod hits;
 mod names;
 mod open;
 mod overview;
-mod plugins;
+pub(crate) mod plugins;
 mod proxy;
 mod shop;
 mod trouble;
 mod turn;
-mod writes;
+pub(crate) mod writes;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -461,15 +461,7 @@ impl SettingsWindow {
                 Box::new(move |source: &dyn Source| source.set_mac(&settings)) as Write
             });
         }
-        let (plugin, name) = spec::parts(key)?;
-        let (plugin, name) = (plugin.to_owned(), name.to_owned());
-        let entries = &mut self.facts.entries;
-        let entry = entries.iter_mut().find(|entry| entry.plugin == plugin)?;
-        let mut settings = entry.settings.iter();
-        let setting = settings.find(|setting| setting.key == name)?;
-        let value = spec::stored(setting, value)?;
-        let kept = (!spec::same(&value, &setting.default)).then(|| value.clone());
-        entry.values.insert(name.clone(), value);
+        let (plugin, name, kept) = spec::change(&mut self.facts.entries, key, value)?;
         Some(Box::new(move |source| {
             source.set(&plugin, &name, kept).map(|()| None)
         }))

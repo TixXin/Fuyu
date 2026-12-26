@@ -1,4 +1,8 @@
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::PathBuf,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 use app_kernel::{Did, Status, Trace, Why};
 use app_kit::{Spec, Theme};
@@ -17,8 +21,22 @@ use fuyu_api::{Setting, SettingKind, Words};
 use fuyu_system_desktop::permission;
 use serde_json::{Value, json};
 
+type Kept = Arc<Mutex<BTreeMap<String, Value>>>;
+
 pub struct Demo {
-    pub empty: bool,
+    empty: bool,
+    set: Kept,
+    on: Kept,
+}
+
+impl Demo {
+    pub fn new(empty: bool) -> Self {
+        Self { empty, set: Kept::default(), on: Kept::default() }
+    }
+}
+
+fn keep(kept: &Kept, key: String, value: Value) {
+    kept.lock().unwrap_or_else(PoisonError::into_inner).insert(key, value);
 }
 
 fn words(zh: &str, en: &str) -> Words {
@@ -64,7 +82,7 @@ fn card(plugin: &str, title: Words, summary: Words, status: Status) -> Card {
         summary,
         version: "0.3.1".into(),
         icon: Some(drawing(plugin).into()),
-        settings: !matches!(status, Status::Off { .. }),
+        settings: !plugin.contains("issues"),
         status,
         official: !plugin.contains("weather"),
         slowed: false,
@@ -111,7 +129,7 @@ fn cards() -> Vec<Card> {
             detail: "panicked at src/lib.rs:41: index out of bounds".into(),
         }),
     };
-    vec![
+    let mut all = vec![
         history,
         card(
             "demo/timer",
@@ -137,7 +155,13 @@ fn cards() -> Vec<Card> {
             words("今天和明后天的天气", "The weather today and the days after"),
             broken,
         ),
-    ]
+    ];
+    all.extend(MORE.iter().enumerate().map(|(at, (zh, en))| {
+        let about = words("演示用的插件，不会真的运行", "A plugin for the preview. It does not run");
+        let status = if at % 3 == 1 { Status::Off { why: None } } else { Status::Running };
+        card(&format!("demo/more-{at}"), words(zh, en), about, status)
+    }));
+    all
 }
 
 fn setting(key: &str, kind: SettingKind, title: Words, default: Value) -> Setting {
@@ -360,6 +384,37 @@ fn shop() -> Shop {
     }
 }
 
+impl Demo {
+    fn entries(&self) -> Vec<Entry> {
+        let set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut all = entries();
+        for entry in &mut all {
+            for setting in &entry.settings {
+                let value = match set.get(&format!("{} {}", entry.plugin, setting.key)) {
+                    Some(Value::Null) => setting.default.clone(),
+                    Some(value) => value.clone(),
+                    None => continue,
+                };
+                entry.values.insert(setting.key.clone(), value);
+            }
+        }
+        all
+    }
+
+    fn cards(&self) -> Vec<Card> {
+        let on = self.on.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut all = cards();
+        for card in &mut all {
+            match on.get(&card.plugin) {
+                Some(Value::Bool(true)) => card.status = Status::Running,
+                Some(_) => card.status = Status::Off { why: None },
+                None => {}
+            }
+        }
+        all
+    }
+}
+
 impl Source for Demo {
     fn island(&self) -> (IslandSettings, Option<String>) {
         let mut settings = IslandSettings::default();
@@ -505,7 +560,7 @@ impl Source for Demo {
                 is_running: true,
                 step: Some(2),
             },
-            entries: entries(),
+            entries: self.entries(),
             deputy: Deputy::default(),
             hooks: Vec::new(),
             phones: ["8B2F-11C0-9D4E-73A6-52F1", "04CD-6A97-E1B3-2F58-90D4"]
@@ -517,7 +572,7 @@ impl Source for Demo {
                     may_allow: false,
                 })
                 .into(),
-            cards: cards(),
+            cards: self.cards(),
             commands: commands(),
             pages: vec![
                 offer(&format!("{history}#main"), clipboard(), clipboard()),
@@ -535,7 +590,8 @@ impl Source for Demo {
         }
     }
 
-    fn set(&self, _: &str, _: &str, _: Option<Value>) -> Result<(), String> {
+    fn set(&self, plugin: &str, key: &str, value: Option<Value>) -> Result<(), String> {
+        keep(&self.set, format!("{plugin} {key}"), value.unwrap_or_default());
         Ok(())
     }
 
@@ -551,7 +607,10 @@ impl Source for Demo {
         Ok(())
     }
 
-    fn act(&self, _: &str, _: Act) -> Doing {
+    fn act(&self, plugin: &str, act: Act) -> Doing {
+        if let Act::TurnOn | Act::TurnOff = act {
+            keep(&self.on, plugin.to_owned(), json!(act == Act::TurnOn));
+        }
         Box::pin(async { Ok(()) })
     }
 

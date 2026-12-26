@@ -1,4 +1,4 @@
-use app_kit::{Ground, side_shell::{SideShell, Sides}, strip::{Strip, StripSlot}, text::Text, unit};
+use app_kit::{Ground, side_shell::{SideShell, Sides}, crumbs::Crumbs, text::Text, unit};
 use gpui::{App, AppContext, Entity, IntoElement, ParentElement, Styled, Window, div};
 
 use super::{State, say, state};
@@ -6,7 +6,7 @@ use super::{State, say, state};
 fn shell(sides: &Entity<Sides>, ground: Ground, cx: &App) -> impl IntoElement + use<> {
     let (item, inside) = (say(cx, "侧栏里的一项", "An item in the sidebar"), say(cx, "卡片里的内容", "Inside the card"));
     let made = SideShell::new(sides, ground)
-        .strip(Strip::new().left(StripSlot).left(StripSlot).right(StripSlot))
+        .trail(Crumbs::new("trail", say(cx, "位置", "Where you are")).crumb("home", say(cx, "设置", "Settings")).crumb("look", say(cx, "外观", "Appearance")))
         .sidebar(say(cx, "页面", "Pages"), move |_, _, _| div().p(unit(12.0)).child(Text::plain("item", item.clone())))
         .sheet(div().p(unit(16.0)).child(Text::plain("words", inside)));
     div().w_full().h(unit(260.0)).child(made)
