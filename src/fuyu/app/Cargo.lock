@@ -458,6 +458,7 @@ name = "app-system-capture"
 version = "0.1.0"
 dependencies = [
  "app-system-base",
+ "app-system-image",
  "block2 0.6.2",
  "fuyu-system-capture",
  "image",

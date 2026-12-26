@@ -4,7 +4,7 @@ use app_system_base::{
     contract::{BoxFuture, Caller, Failure},
     reply::{in_background, owner, reply},
 };
-use fuyu_system_capture::pick::{Finish, Open, Opened, Redact, ScreenPick as Contract};
+use fuyu_system_capture::pick::{Finish, LongShot, Open, Opened, Redact, ScreenPick as Contract};
 
 use super::Picks;
 
@@ -14,6 +14,11 @@ impl Contract for ScreenPickService {
     fn open(&self, caller: Caller, request: Open) -> BoxFuture<'_, Result<Opened, Failure>> {
         let picks = Arc::clone(&self.0);
         in_background(move || picks.open(owner(&caller), request))
+    }
+
+    fn long(&self, caller: Caller, request: LongShot) -> BoxFuture<'_, Result<Opened, Failure>> {
+        let picks = Arc::clone(&self.0);
+        in_background(move || picks.long(owner(&caller), request))
     }
 
     fn redact(&self, caller: Caller, request: Redact) -> BoxFuture<'_, Result<(), Failure>> {

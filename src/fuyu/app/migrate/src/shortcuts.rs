@@ -47,13 +47,14 @@ const fn shot(pointer: &'static str, command: &'static str, usual: &'static [&'s
     row(At::Stored(SCREENSHOT, pointer), "@fuyu/screenshot", command, usual)
 }
 
-const TABLE: [Row; 21] = [
+const TABLE: [Row; 22] = [
     row(At::Stored(TRANSLATION, "/shortcut"), "@fuyu/translation", "open", &["Ctrl+Shift+F", "Alt+Space", "Alt+C"]),
     row(At::Stored(TRANSLATION, "/selectionShortcut"), "@fuyu/translation", "selection", &["Ctrl+Alt+T"]),
     row(At::Stored(SCREENSHOT, "/shortcuts/translate"), "@fuyu/translation", "region", &["Ctrl+Shift+4"]),
     shot("/shortcuts/region", "region", &["Ctrl+Shift+1"]),
     shot("/shortcuts/copy", "copy", &["Ctrl+Shift+2"]),
     shot("/shortcuts/text", "text", &["Ctrl+Shift+3"]),
+    shot("/shortcuts/long", "long", &["Ctrl+Shift+5"]),
     shot("/shortcuts/fullscreen", "fullscreen", &["Ctrl+Shift+7"]),
     shot("/shortcuts/last", "last", &[""]),
     shot("/shortcuts/delayed", "delayed", &[""]),

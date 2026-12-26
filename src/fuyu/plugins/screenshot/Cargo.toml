@@ -30,7 +30,7 @@ serde_json.workspace = true
 [package.metadata.fuyu]
 id = "@fuyu/screenshot"
 title = { zh = "截图", en = "Screenshot" }
-summary = { zh = "框选截图、标注、保存、识别文字和打码，历史里随时找回来", en = "Capture a region, annotate, save, read its text and hide secrets, with a history to get it back" }
+summary = { zh = "框选截图、长截图、标注、保存、识别文字和打码，历史里随时找回来", en = "Capture a region or a long picture, annotate, save, read its text and hide secrets, with a history to get it back" }
 icon = "assets/icon.svg"
 categories = ["productivity"]
 keywords = ["screenshot", "capture", "snip", "annotate", "ocr", "截图", "截屏", "标注", "识字", "取色"]
@@ -47,6 +47,7 @@ commands = [
   { id = "text", title = { zh = "框选识别文字", en = "Capture and read text" }, key = "Ctrl+Shift+3" },
   { id = "fullscreen", title = { zh = "截整个屏幕", en = "Capture the whole screen" }, key = "Ctrl+Shift+7" },
   { id = "last", title = { zh = "再截上一次的区域", en = "Capture the last region again" } },
+  { id = "long", title = { zh = "长截图", en = "Long screenshot" }, key = "Ctrl+Shift+5" },
   { id = "delayed", title = { zh = "延时截图", en = "Delayed capture" } },
 ]
 settings = [

@@ -1,3 +1,4 @@
+mod long;
 mod window;
 
 use std::collections::BTreeMap;
@@ -14,6 +15,10 @@ use gpui::{
 };
 
 use window::{Made, Sheet, make};
+
+pub use long::Longs;
+#[cfg(test)]
+pub(crate) use long::bar_place;
 
 #[cfg(test)]
 pub(crate) use window::same_place;

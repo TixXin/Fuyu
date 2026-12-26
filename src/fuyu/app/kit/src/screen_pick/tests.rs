@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    AppContext, Bounds, Entity, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Role, ScrollDelta, ScrollEvent, Styled, TestAppContext, VisualTestContext, div, point, px,
+    AppContext, Bounds, Entity, Focusable, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Role, ScrollDelta, ScrollEvent, Styled, TestAppContext, VisualTestContext, div, point, px,
 };
 
 use super::{
@@ -470,4 +470,53 @@ fn arrow_keys_move_the_box_by_a_pixel_and_resize_it_with_shift(cx: &mut TestAppC
     assert_eq!(stage.selection().map(|cut| cut.x), Some(start.x + 1), "holding the key keeps moving it");
     stage.cx.keys("enter");
     assert!(matches!(&stage.told.take()[..], [PickEvent::Done(picked)] if picked.area.x == start.x + 1));
+}
+
+fn long_bar(cx: &mut TestAppContext) -> (Entity<LongBar>, Log<LongAct>, &mut VisualTestContext) {
+    let held: Log<Entity<LongBar>> = Log::default();
+    let told: Log<LongAct> = Log::default();
+    let (keep, hear) = (held.clone(), told.clone());
+    let cx = show(cx, move |window, cx| {
+        let (keep, hear) = (keep.clone(), hear.clone());
+        let state = window.use_keyed_state("long", cx, |window, cx| {
+            let bar = cx.new(LongBar::new);
+            cx.subscribe(&bar, move |_, _, act: &LongAct, _| hear.add(*act)).detach();
+            window.focus(&bar.focus_handle(cx), cx);
+            keep.add(bar.clone());
+            bar
+        });
+        div().child(state.read(cx).clone())
+    });
+    cx.run_until_parked();
+    (held.take().remove(0), told, cx)
+}
+
+#[gpui::test]
+fn the_long_bar_answers_keys_and_buttons(cx: &mut TestAppContext) {
+    let (_, told, cx) = long_bar(cx);
+    cx.need(Role::Button, "开始自动滚动");
+    cx.need(Role::Button, "改成横向拼接");
+    cx.keys("space h enter ctrl-s escape");
+    assert_eq!(told.take(), [LongAct::Toggle, LongAct::Turn, LongAct::Copy, LongAct::Save, LongAct::Cancel]);
+    cx.press(Role::Button, "完成");
+    cx.press(Role::Button, "保存");
+    assert_eq!(told.take(), [LongAct::Copy, LongAct::Save]);
+}
+
+#[gpui::test]
+fn the_long_bar_shows_what_happens_and_stops_turning_after_the_first_step(cx: &mut TestAppContext) {
+    let (bar, told, cx) = long_bar(cx);
+    let preview = Some((4, 2, vec![200; 32]));
+    cx.update(|_, cx| bar.update(cx, |bar, cx| bar.show(LongShown { phase: LongPhase::Scrolling, length: 12345, frames: 3, paused: false, preview, ..LongShown::default() }, cx)));
+    cx.run_until_parked();
+    cx.redraw();
+    cx.need(Role::Status, "正在往下滚动拼接……");
+    cx.need(Role::Button, "暂停自动滚动");
+    assert!(cx.node(Role::Button, "改成横向拼接").is_none());
+    cx.keys("h");
+    assert!(told.take().is_empty());
+    cx.update(|_, cx| bar.update(cx, |bar, cx| bar.show(LongShown { phase: LongPhase::End, length: 12345, frames: 3, paused: true, ..LongShown::default() }, cx)));
+    cx.run_until_parked();
+    cx.need(Role::Button, "继续自动滚动");
+    assert_eq!(super::words::length(12345, false, crate::words::Lang::Zh), "高 12,345 px");
 }

@@ -22,7 +22,7 @@ pub mod tray;
 mod window;
 
 pub use app_shell_core::popup::NotBack;
-pub use covers::{CoverScreen, Covers, CoversEvent};
+pub use covers::{CoverScreen, Covers, CoversEvent, Longs};
 pub use drag::Ground;
 pub use host::{Deed, HeaderEntry, Host, HoverButton, HoverCover, HoverEntry, LineEntry, Notice, PageEntry, Standing, TrailEntry};
 pub use island::{Face, Island, Room};

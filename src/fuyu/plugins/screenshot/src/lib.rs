@@ -233,6 +233,7 @@ impl Plugin for Screenshot {
             "text" => Mode::Text,
             "fullscreen" => Mode::Fullscreen,
             "last" => Mode::Last,
+            "long" => Mode::Long,
             "delayed" => return self.delayed(cx),
             _ => return,
         };

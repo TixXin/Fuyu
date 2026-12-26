@@ -3,10 +3,11 @@ use std::sync::Arc;
 use app_kernel::Kernel;
 use app_system_base::{Error, Result as SystemResult, blob::Blobs, reply::owner, subscription::Subscription};
 use app_system_capture::{
+    long::Wheel,
     pick::{Keys, Picks, Pressed, ScreenPickService, Stage},
     screen::Screens,
 };
-use app_system_input::hotkey::Hotkeys;
+use app_system_input::{hotkey::Hotkeys, wheel};
 use fuyu_system_capture::pick::ScreenPickV1;
 use fuyu_system_input::hotkey::Unregister;
 
@@ -25,8 +26,17 @@ impl Keys for Escape {
     }
 }
 
+struct Scrolls;
+
+impl Wheel for Scrolls {
+    fn scroll(&self, centre: (i32, i32), amount: i32, sideways: bool) {
+        wheel::scroll(centre, amount, sideways);
+    }
+}
+
 pub fn screen_pick(kernel: &Kernel, screens: Arc<Screens>, blobs: Blobs, stage: Arc<dyn Stage>, hotkeys: Option<Arc<Hotkeys>>) -> Result<(), String> {
     let picks = Picks::new(screens, blobs, stage, Arc::new(Escape(hotkeys)));
+    picks.scrolling(Arc::new(Scrolls));
     let released = Arc::clone(&picks);
     let served = Arc::clone(&picks);
     kernel.system(

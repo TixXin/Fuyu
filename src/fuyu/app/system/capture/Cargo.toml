@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 app-system-base.workspace = true
+app-system-image.workspace = true
 fuyu-system-capture.workspace = true
 image.workspace = true
 

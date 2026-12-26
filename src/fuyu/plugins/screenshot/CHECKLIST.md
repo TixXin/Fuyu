@@ -12,7 +12,8 @@
 - [x] 上一次区域每块屏幕各记一个（最多 8 块）：用最近截过、屏幕还在、又没超出屏幕的那一个；都不合适时提示「这块屏幕上还没有」（`tests/last.rs`）
 - [ ] 托盘「截图」、岛头部剪刀（含右键延时）：要主程序或接入点，没做
 - [ ] 小键盘数字也算 Ctrl+Shift+数字：归 `hotkey`
-- [ ] 翻译、长截图、录屏三个入口：翻译和长截图是第 3 批，录屏是别的插件
+- [ ] 翻译、录屏两个入口：翻译是第 3 批，录屏是别的插件
+- [x] 长截图入口：命令（默认 Ctrl+Shift+5）和工具条按钮，选好区域就开始（`tests/long.rs`）
 
 ## 选区和标注
 
@@ -70,5 +71,10 @@
 - [x] Mac 没有屏幕录制权限时说缺的是它、在系统设置哪里打开、可能要重开浮屿（弹系统授权框和打开设置页归主程序）
 - [ ] 功能开关的提示（`screenshot.off`）：归主程序
 - [x] 旧版设置与同步过来的设置项（`fuyu-screenshot-settings`、`fuyu-screenshot-annotation`、`fuyu-settings.screenshotGuides` 及 `settings.json` 的 `newerValues.noScreenshotHistory`）经 `adopt_settings` 和插件状态带过来，新版已选过的不盖 —— 有测试（`tests/old.rs`：`old_and_synced_settings_are_adopted_and_applied`、`newer_values_no_screenshot_history_beats_old_fallback_seven`、`choices_already_made_in_new_version_are_not_overwritten`）
-- [x] 旧版改过的 `shortcuts.*` 由主程序搬给对应命令，默认键不搬；长截图和录屏新版没有对应命令（`app/migrate/src/shortcuts/tests.rs`）
-- [ ] 第 3 批：长截图、图上原位翻译
+- [x] 旧版改过的 `shortcuts.*` 由主程序搬给对应命令，默认键不搬；录屏新版没有对应命令（`app/migrate/src/shortcuts/tests.rs`）
+- [x] 长截图：滚动拼接，竖着横着都行，横竖只能在拼第二屏之前换；固定的页头页脚只留一份；标注不进长图（`app/system/capture` 的 `long` 测试、`app/system/image` 的拼接测试）
+- [x] 长截图控制条：空格开始暂停、H 换方向、Enter 和 Ctrl+C 复制、Ctrl+S 保存、Esc 取消，边上有预览和状态字；控制条和边框不进画面，选区里能照常点（`app/kit` 的 `screen_pick` 测试、`app/shell/ui` 的 `longs` 测试）
+- [x] 长截图接不上时说出来、退回一半重来，不出错图；两轮没动算到底，2 万像素自动暂停（`app/system/capture` 的 `long` 测试）
+- [x] 长截图存不上时进历史并提示，历史设为不保留就放进剪贴板（`tests/long.rs`）
+- [ ] 长截图在真屏上滚一遍：等用户在场。Mac 上自动滚动还没做（只能自己滚）
+- [ ] 第 3 批：图上原位翻译

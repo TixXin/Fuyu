@@ -16,13 +16,16 @@ use app_system_base::{
     test_dir::TestDir,
 };
 use fuyu_system_capture::{
-    pick::{Button, Chosen, Fill, Finish, Level, Open, Redact, Then},
+    pick::{Button, Chosen, Fill, Finish, Level, LongShot, Open, Redact, SAVE, Then},
     screen::{Brightness, Display, Rect},
 };
 use serde_json::{Value, json};
 
 use super::*;
-use crate::screen::{Camera, Changed, Monitors, Reader};
+use crate::{
+    long::{Phase, Steer},
+    screen::{Camera, Changed, Monitors, Reader},
+};
 
 const PATIENCE: Duration = Duration::from_secs(10);
 
@@ -64,8 +67,11 @@ struct Glass {
 }
 
 impl Camera for Glass {
-    fn region(&self, _: Rect) -> Result<Picture> {
-        Err(Error::failed("not asked for here"))
+    fn region(&self, area: Rect) -> Result<Picture> {
+        if lock(&self.broken).iter().any(|id| id == "region") {
+            return Err(Error::failed("the screen is locked"));
+        }
+        Ok(picture(area.width, area.height))
     }
 
     fn display(&self, display: &Display) -> Result<Picture> {
@@ -100,6 +106,8 @@ fn named(order: &Order) -> &'static str {
         Order::GoOn { .. } => "go on",
         Order::Close { .. } => "close",
         Order::Escape { .. } => "escape",
+        Order::Long { .. } => "long",
+        Order::Progress { .. } => "progress",
     }
 }
 
@@ -331,4 +339,52 @@ fn buttons_need_their_own_ids() {
     let twice = vec![Button { id: "a".into(), icon: "pin".into(), name: "A".into(), key: None }; 2];
     assert_eq!(rig.picks.open("@a/b", Open { buttons: twice, ..quiet() }).unwrap_err().code, Code::Invalid);
     assert!(rig.picks.open("@a/b", quiet()).is_ok());
+}
+
+fn started(rig: &Rig) -> u64 {
+    let session = rig.picks.long("@a/b", LongShot { area: rect(-12, -8, 32, 24) }).expect("started").session;
+    assert!(matches!(rig.order(), Order::Long { session: told, area, .. } if told == session && area == rect(-12, -8, 32, 24)));
+    match rig.order() {
+        Order::Progress { progress, .. } => assert_eq!((progress.length, progress.phase), (24, Phase::Ready)),
+        other => panic!("{}", named(&other)),
+    }
+    session
+}
+
+#[test]
+fn a_long_picture_arrives_copied_or_to_be_saved_and_ends_the_session() {
+    let rig = rig();
+    for (steer, what) in [(Steer::Copy, "done"), (Steer::Save, "button")] {
+        let session = started(&rig);
+        assert_eq!(rig.escapes.held.load(Ordering::SeqCst), 1);
+        assert_eq!(rig.picks.long("@c/d", LongShot { area: rect(-12, -8, 32, 24) }).unwrap_err().code, Code::Busy);
+        rig.picks.heard(session, Heard::Steer(steer));
+        assert!(matches!(rig.order(), Order::Close { session: closed } if closed == session));
+        let event = rig.event();
+        assert_eq!(event["session"], session);
+        let shot = if what == "button" {
+            assert_eq!(event["what"]["button"]["button"], SAVE);
+            &event["what"]["button"]["shot"]
+        } else {
+            &event["what"]["done"]
+        };
+        assert_eq!((&shot["area"]["height"], &shot["display"]), (&json!(24), &json!("main")), "{event}");
+        assert!(matches!(rig.order(), Order::Close { .. }));
+        assert_eq!(rig.escapes.held.load(Ordering::SeqCst), 0);
+    }
+}
+
+#[test]
+fn a_long_picture_is_given_up_with_escape_and_when_the_area_cannot_be_read() {
+    let rig = rig();
+    started(&rig);
+    let pressed = lock(&rig.escapes.pressed).clone().unwrap();
+    pressed();
+    assert!(matches!(rig.order(), Order::Close { .. }));
+    assert_eq!(rig.event()["what"], "cancelled");
+    lock(&rig.camera.broken).push("region".to_owned());
+    rig.picks.long("@a/b", LongShot { area: rect(-12, -8, 32, 24) }).expect("started");
+    assert_eq!(rig.event()["what"]["failed"]["open"], false);
+    assert!(rig.picks.open("@a/b", quiet()).is_ok(), "the screen is free again");
+    assert_eq!(rig.picks.long("@a/b", LongShot { area: rect(0, 0, 4, 4) }).unwrap_err().code, Code::Invalid);
 }

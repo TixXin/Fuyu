@@ -2,7 +2,7 @@ mod canvas;
 mod effects;
 mod encode;
 mod icon;
-mod scroll;
+pub(crate) mod scroll;
 mod service;
 mod stitch;
 

@@ -2,12 +2,12 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 use app_kit::{
     image_annotate::{Cut, Fill, Level, Mark, Picture, Span, Style, Tool},
-    screen_pick::{PickButton, PickEvent, PickScreen, PickSpec, PickWindow, Picked},
+    screen_pick::{LongAct, LongPhase, LongShown, PickButton, PickEvent, PickScreen, PickSpec, PickWindow, Picked},
 };
 use app_shell_core::place::Rect;
 use app_shell_native::{Screen, Spot, cursor, nearest, screens};
-use app_shell_ui::{CoverScreen, Covers, CoversEvent};
-use app_system_all::{Area, Ear, Found, Frozen, Grab, Heard, Order, Selection, Stage, picking as contract};
+use app_shell_ui::{CoverScreen, Covers, CoversEvent, Longs};
+use app_system_all::{Area, Ear, Found, Frozen, Grab, Heard, Order, Phase, Progress, Selection, Stage, Steer, picking as contract};
 use futures::channel::mpsc::UnboundedSender;
 use gpui::{AsyncApp, Entity, Subscription};
 
@@ -31,8 +31,14 @@ struct Shown {
     _heard: Subscription,
 }
 
+struct Scrolled {
+    session: u64,
+    longs: Entity<Longs>,
+    _heard: Subscription,
+}
+
 #[derive(Default)]
-pub struct Picking(Rc<RefCell<Option<Shown>>>);
+pub struct Picking(Rc<RefCell<Option<Shown>>>, RefCell<Option<Scrolled>>);
 
 impl Picking {
     pub fn hear(&self, order: Order, cx: &mut AsyncApp) {
@@ -41,8 +47,34 @@ impl Picking {
             Order::Windows { session, screen, windows } => self.on(session, cx, |covers, cx| covers.set_windows(screen, windows.into_iter().map(window).collect(), cx)),
             Order::Mark { session, areas } => self.on(session, cx, |covers, cx| covers.add(areas.into_iter().map(redaction).collect(), cx)),
             Order::GoOn { session, notice } => self.on(session, cx, |covers, cx| covers.go_on(notice, cx)),
-            Order::Close { session } => self.on(session, cx, |covers, cx| covers.close(cx).detach()),
+            Order::Close { session } => {
+                self.on(session, cx, |covers, cx| covers.close(cx).detach());
+                let done = self.1.borrow_mut().take_if(|shown| shown.session == session);
+                if let Some(done) = done {
+                    done.longs.update(cx, |longs, cx| longs.close(cx));
+                }
+            }
             Order::Escape { session } => self.on(session, cx, |covers, cx| covers.escape(false, cx)),
+            Order::Long { session, area, ear } => self.scroll(session, area, ear, cx),
+            Order::Progress { session, progress } => {
+                let longs = self.1.borrow().as_ref().filter(|shown| shown.session == session).map(|shown| shown.longs.clone());
+                if let Some(longs) = longs {
+                    longs.update(cx, |longs, cx| longs.show(shown_of(*progress), cx));
+                }
+            }
+        }
+    }
+
+    fn scroll(&self, session: u64, area: Area, ear: Ear, cx: &mut AsyncApp) {
+        let area = Rect::new(area.x, area.y, area.width, area.height);
+        let shown = cx.update(|cx| {
+            let longs = Longs::open(area, cx);
+            let heard = cx.subscribe(&longs, move |_, act: &LongAct, _| ear(Heard::Steer(steer_of(*act))));
+            Scrolled { session, longs, _heard: heard }
+        });
+        let before = self.1.borrow_mut().replace(shown);
+        if let Some(before) = before {
+            before.longs.update(cx, |longs, cx| longs.close(cx));
         }
     }
 
@@ -77,6 +109,34 @@ impl Picking {
         if let Some(before) = before {
             before.covers.update(cx, |covers, cx| covers.close(cx).detach());
         }
+    }
+}
+
+fn steer_of(act: LongAct) -> Steer {
+    match act {
+        LongAct::Toggle => Steer::Toggle,
+        LongAct::Turn => Steer::Turn,
+        LongAct::Copy => Steer::Copy,
+        LongAct::Save => Steer::Save,
+        LongAct::Cancel => Steer::Cancel,
+    }
+}
+
+fn shown_of(progress: Progress) -> LongShown {
+    LongShown {
+        phase: match progress.phase {
+            Phase::Ready => LongPhase::Ready,
+            Phase::Scrolling => LongPhase::Scrolling,
+            Phase::Paused => LongPhase::Paused,
+            Phase::End => LongPhase::End,
+            Phase::Fast => LongPhase::Fast,
+            Phase::Full => LongPhase::Full,
+        },
+        length: progress.length,
+        frames: progress.frames,
+        sideways: progress.sideways,
+        paused: progress.paused,
+        preview: progress.preview.map(|picture| (picture.width, picture.height, picture.rgba.to_vec())),
     }
 }
 

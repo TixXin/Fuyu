@@ -1,5 +1,6 @@
 mod chrome;
 mod geometry;
+mod long;
 mod overlays;
 mod session;
 mod surface;
@@ -31,6 +32,7 @@ use geometry::{Grip, Hit};
 use surface::Layers;
 
 pub use geometry::PickWindow;
+pub use long::{LongAct, LongBar, LongPhase, LongShown};
 pub use session::{PickEvent, PickSession, Picked};
 
 const REACH: f32 = 6.0;

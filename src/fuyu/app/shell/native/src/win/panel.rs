@@ -327,6 +327,10 @@ impl Panel {
         self.0.0.cut();
     }
 
+    pub fn keep_out_of_pictures(&self) {
+        drop(unsafe { SetWindowDisplayAffinity(self.0.0.window, WDA_EXCLUDEFROMCAPTURE) });
+    }
+
     pub fn pass_through(&self, on: bool) {
         let through = WS_EX_TRANSPARENT | WS_EX_LAYERED;
         if on { order::restyle(self.0.0.window, through, WINDOW_EX_STYLE(0)) } else { order::restyle(self.0.0.window, WINDOW_EX_STYLE(0), through) }

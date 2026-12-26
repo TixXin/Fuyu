@@ -1,6 +1,6 @@
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Env, Failure};
-use fuyu_system_capture::pick::{Button, Chosen, Fill, Level, Open, Picked, ScreenPickV1, Shot, Style, Then, Tool, What};
+use fuyu_system_capture::pick::{Button, Chosen, Fill, Finish, Level, LongShot, Open, Picked, SAVE, ScreenPickV1, Shot, Style, Then, Tool, What};
 use fuyu_system_capture::screen::{Displays, ScreenV1};
 use fuyu_system_desktop::windows::{Window, WindowsV1};
 use fuyu_system_input::clipboard::{ClipboardV1, Content, Write};
@@ -34,12 +34,21 @@ pub enum Mode {
     Text,
     Fullscreen,
     Last,
+    Long,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Long {
+    No,
+    Choosing,
+    Rolling,
 }
 
 #[derive(Clone, Debug)]
 pub struct Want {
     pub quick: bool,
     pub done: Job,
+    pub long: Long,
     pub origin: Origin,
 }
 
@@ -51,11 +60,12 @@ pub fn want(after: &str, mode: Mode) -> Want {
         _ => None,
     };
     let (quick, done) = match mode {
-        Mode::Copy => (true, Job::Copy),
+        Mode::Copy | Mode::Long => (true, Job::Copy),
         Mode::Text => (true, Job::Text),
         _ => (chosen.is_some(), chosen.unwrap_or(Job::Copy)),
     };
-    Want { quick, done, origin: Origin::default() }
+    let long = if mode == Mode::Long { Long::Choosing } else { Long::No };
+    Want { quick, done, long, origin: Origin::default() }
 }
 
 fn origin(window: Window) -> Origin {
@@ -70,7 +80,7 @@ fn origin(window: Window) -> Origin {
 }
 
 fn built_in_buttons(env: &Env) -> Vec<Button> {
-    [("save", "download", Some("ctrl-s")), ("text", "scan-text", None), ("redact", "eye-off", None)]
+    [(SAVE, "download", Some("ctrl-s")), ("text", "scan-text", None), ("redact", "eye-off", None), ("long", "square-bottom-dashed-scissors", None)]
         .into_iter()
         .map(|(id, icon, key)| Button {
             id: id.to_owned(),
@@ -217,13 +227,13 @@ impl Screenshot {
                 }
             }
             Err(failure) => {
-                self.opening = None;
+                let long = self.opening.take().is_some_and(|want| want.long == Long::Rolling);
                 if failure.code != "busy" {
                     eprintln!("the screen was not covered: {failure}");
                     if failure.code == NO_PERMISSION {
                         self.no_permission(cx);
                     } else {
-                        self.notice("notice.noCover", cx);
+                        self.notice(if long { "notice.noLong" } else { "notice.noCover" }, cx);
                     }
                 }
             }
@@ -239,7 +249,7 @@ impl Screenshot {
 
     pub(crate) fn finish(&self, session: u64, then: Then, cx: &mut Cx<Act>) {
         let pick = cx.service::<ScreenPickV1>();
-        cx.send(async move { pick.finish(Caller::default(), fuyu_system_capture::pick::Finish { session, then }).await });
+        cx.send(async move { pick.finish(Caller::default(), Finish { session, then }).await });
     }
 
     pub(crate) fn go_on(&self, session: u64, notice: String, cx: &mut Cx<Act>) {
@@ -261,9 +271,12 @@ impl Screenshot {
             return;
         };
         match picked.what {
+            What::Done(shot) if want.long == Long::Choosing => self.roll(session, shot, want.origin, cx),
             What::Done(shot) => self.take(session, want.done, shot, want.origin, cx),
             What::Button { button, shot } => match button.as_str() {
-                "save" => self.take(session, Job::Save { copy: false }, shot, want.origin, cx),
+                SAVE if want.long == Long::Rolling => self.take(session, Job::Stitched, shot, want.origin, cx),
+                SAVE => self.take(session, Job::Save { copy: false }, shot, want.origin, cx),
+                "long" => self.roll(session, shot, want.origin, cx),
                 "text" => self.take(session, Job::Text, shot, want.origin, cx),
                 "redact" => self.redact(session, shot, cx),
                 other => match other.rsplit_once('/') {
@@ -283,7 +296,7 @@ impl Screenshot {
                 if !open {
                     self.current = None;
                 }
-                self.notice("notice.noCover", cx);
+                self.notice(if want.long == Long::Rolling { "notice.noLong" } else { "notice.noCover" }, cx);
             }
         }
     }
@@ -294,6 +307,22 @@ impl Screenshot {
             self.close(session, cx);
         }
         self.deliver(session, job, shot, origin, cx);
+    }
+
+    fn roll(&mut self, session: u64, shot: Shot, origin: Origin, cx: &mut Cx<Act>) {
+        self.last.remember(&shot.display, shot.area);
+        self.release(shot.blob, cx);
+        self.current = None;
+        self.opening = Some(Want { quick: true, done: Job::Copy, long: Long::Rolling, origin });
+        let pick = cx.service::<ScreenPickV1>();
+        let area = shot.area;
+        cx.run(
+            async move {
+                pick.finish(Caller::default(), Finish { session, then: Then::Close }).await?;
+                pick.long(Caller::default(), LongShot { area }).await
+            },
+            |opened| Act::Opened(opened.map(|opened| opened.session)),
+        );
     }
 
     fn color(&mut self, session: u64, color: String, cx: &mut Cx<Act>) {

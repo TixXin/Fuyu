@@ -18,6 +18,7 @@ use crate::{Act, Screenshot, redact, save};
 pub enum Job {
     Copy,
     Save { copy: bool },
+    Stitched,
     Text,
 }
 
@@ -26,6 +27,7 @@ pub enum Success {
     Copied { file: Option<String> },
     Saved { path: String, file: Option<String>, copied: Option<bool> },
     Text { line: Option<String>, latin_missing: bool },
+    NotSaved { failure: Failure, copied: bool },
 }
 
 #[derive(Debug)]
@@ -119,6 +121,21 @@ async fn run(services: Services, mut plan: Plan) -> Delivered {
                 Ok(Success::Saved { path, file: kept.clone(), copied })
             }
             Err(failure) => Err(failure),
+        },
+        Job::Stitched => match save::to_folder(&*services.fs, &*services.image, &*services.blobs, blob, &plan.wanted).await {
+            Ok(path) => {
+                if let Some(wanted) = &entry {
+                    kept = keep(&services, blob, wanted, &plan.data_dir).await;
+                }
+                Ok(Success::Saved { path, file: kept.clone(), copied: None })
+            }
+            Err(failure) => {
+                if let Some(wanted) = &entry {
+                    kept = keep(&services, blob, wanted, &plan.data_dir).await;
+                }
+                let copied = kept.is_none() && services.clipboard.write(Caller::default(), picture(Data::Blob(blob), None)).await.is_ok();
+                Ok(Success::NotSaved { failure, copied })
+            }
         },
         Job::Copy => {
             if let Some(wanted) = &entry {

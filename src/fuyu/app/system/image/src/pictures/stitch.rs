@@ -5,7 +5,7 @@ use fuyu_system_image::{
 };
 use image::{RgbaImage, imageops};
 
-use super::scroll::Scroller;
+use super::scroll::{Scroller, Step};
 use crate::load::check_size;
 
 pub(crate) type Load<'a> = dyn FnMut(&Source) -> Result<RgbaImage> + 'a;
@@ -74,7 +74,7 @@ fn scrolled(first: RgbaImage, wanted: &Stitch, load: &mut Load<'_>) -> Result<Rg
                 "views of a scrolled thing are all the same size",
             ));
         }
-        if !scroller.push(next.into_raw()) {
+        if scroller.push(next.into_raw()) == Step::Lost {
             return Err(Error::not_found(format!(
                 "view {} does not follow on from the one before",
                 index + 2

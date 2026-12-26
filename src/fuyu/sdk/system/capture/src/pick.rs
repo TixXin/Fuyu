@@ -168,6 +168,22 @@ pub struct Shot {
     pub window: Option<String>,
 }
 
+/// Scroll an area of the live screen and join what passes by into one long picture, down or to
+/// the right.
+///
+/// The main program frames the area, leaves it usable and shows a control bar beside it. It can
+/// scroll by itself; scrolling by hand also counts. The picture arrives as [`What::Done`], or as
+/// [`What::Button`] with [`SAVE`] when the user asked to save it. Either one ends the session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LongShot {
+    /// A rectangle of the virtual desktop, such as [`Shot::area`].
+    pub area: Rect,
+}
+
+/// The [`What::Button::button`] of a long picture the user wants saved.
+pub const SAVE: &str = "save";
+
 /// What the user did on the cover.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -262,6 +278,9 @@ service! {
         /// `os-permission` when Screen Recording is not allowed. The first such failure brings up
         /// the system's question, a later one the page in System Settings.
         async fn open(Open) -> Opened;
+        /// Take a long picture of a scrolled area. Fails with `busy` while a cover or another
+        /// long picture is open.
+        async fn long(LongShot) -> Opened;
         /// Black out parts of the picked picture.
         async fn redact(Redact) -> ();
         /// Close the cover or let the user go on.
@@ -276,6 +295,7 @@ service! {
 #[derive(Default)]
 pub struct FakeScreenPick {
     opens: Mutex<Vec<Open>>,
+    longs: Mutex<Vec<LongShot>>,
     redactions: Mutex<Vec<Redact>>,
     finishes: Mutex<Vec<Finish>>,
     busy: Mutex<bool>,
@@ -285,6 +305,11 @@ impl FakeScreenPick {
     /// The covers asked for, oldest first. Their sessions count from 1.
     pub fn opens(&self) -> Vec<Open> {
         lock(&self.opens).clone()
+    }
+
+    /// The long pictures asked for, oldest first. Their sessions count from 1001.
+    pub fn longs(&self) -> Vec<LongShot> {
+        lock(&self.longs).clone()
     }
 
     /// The redactions asked for, oldest first.
@@ -320,6 +345,17 @@ impl ScreenPick for FakeScreenPick {
         opens.push(request);
         done(Ok(Opened {
             session: opens.len() as u64,
+        }))
+    }
+
+    fn long(&self, _caller: Caller, request: LongShot) -> BoxFuture<'_, Result<Opened, Failure>> {
+        if *lock(&self.busy) {
+            return done(Err(Failure::new("busy", "the screen is being picked")));
+        }
+        let mut longs = lock(&self.longs);
+        longs.push(request);
+        done(Ok(Opened {
+            session: 1000 + longs.len() as u64,
         }))
     }
 

@@ -283,6 +283,8 @@ impl Panel {
         taskbar::sit_on(bar);
     }
 
+    pub fn keep_out_of_pictures(&self) {}
+
     pub fn show(&self, on: bool) {
         if !self.alive() {
             return;

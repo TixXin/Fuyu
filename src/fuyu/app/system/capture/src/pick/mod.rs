@@ -1,8 +1,9 @@
 mod frozen;
+mod long;
 mod service;
 
 use std::{
-    sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak, mpsc::Sender},
     thread,
 };
 
@@ -18,7 +19,10 @@ use fuyu_system_capture::{
     screen::{Display, Rect},
 };
 
-use crate::screen::{Picture, Screens, encode};
+use crate::{
+    long::{Progress, Steer, Wheel},
+    screen::{Picture, Screens, encode},
+};
 
 pub use frozen::{Found, Frozen};
 pub use service::ScreenPickService;
@@ -30,6 +34,8 @@ pub enum Order {
     GoOn { session: u64, notice: String },
     Close { session: u64 },
     Escape { session: u64 },
+    Long { session: u64, area: Rect, ear: Ear },
+    Progress { session: u64, progress: Box<Progress> },
 }
 
 pub trait Stage: Send + Sync + 'static {
@@ -56,6 +62,7 @@ pub enum Heard {
     Color(String),
     Hints(bool),
     Styled(Style),
+    Steer(Steer),
     Cancelled,
     NeedsEscape(bool),
     Closed,
@@ -70,6 +77,7 @@ struct Active {
     delivered: Option<Rect>,
     wants_escape: bool,
     escape: Option<Subscription>,
+    long: Option<Sender<Steer>>,
 }
 
 #[derive(Default)]
@@ -93,6 +101,7 @@ pub struct Picks {
     blobs: Blobs,
     stage: Arc<dyn Stage>,
     keys: Arc<dyn Keys>,
+    wheel: OnceLock<Arc<dyn Wheel>>,
     sinks: PerPlugin<Picked>,
     state: Mutex<State>,
     me: Weak<Self>,
@@ -105,6 +114,7 @@ impl Picks {
             blobs,
             stage,
             keys,
+            wheel: OnceLock::new(),
             sinks: PerPlugin::default(),
             state: Mutex::default(),
             me: me.clone(),
@@ -188,6 +198,11 @@ impl Picks {
             Heard::Color(color) => self.tell(&active.owner, session, What::Color { color }),
             Heard::Hints(shown) => self.tell(&active.owner, session, What::Hints { shown }),
             Heard::Styled(style) => self.tell(&active.owner, session, What::Styled { style }),
+            Heard::Steer(steer) => {
+                if let Some(long) = &active.long {
+                    _ = long.send(steer);
+                }
+            }
             Heard::Cancelled | Heard::Closed => {
                 let ended = state.active.take();
                 if let Some(ended) = &ended {
@@ -229,8 +244,10 @@ impl Picks {
 
     fn escape(&self, session: u64) {
         let mut state = self.lock();
-        if state.of(session).is_some() {
-            self.stage.order(Order::Escape { session });
+        match state.of(session).map(|active| active.long.clone()) {
+            Some(Some(long)) => _ = long.send(Steer::Cancel),
+            Some(None) => self.stage.order(Order::Escape { session }),
+            None => {}
         }
     }
 
@@ -341,6 +358,7 @@ impl Picks {
             delivered: None,
             wants_escape: false,
             escape: None,
+            long: None,
         });
         Ok(session)
     }

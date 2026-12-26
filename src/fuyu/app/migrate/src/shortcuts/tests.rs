@@ -135,11 +135,11 @@ async fn every_changed_shortcut_reaches_its_plugin_once_and_old_files_stay() {
     everything_changed(&computer);
     let before = computer.old_files();
     let kernel = computer.kernel();
-    assert_eq!(bring(&kernel, &computer.install()), Ok(19));
+    assert_eq!(bring(&kernel, &computer.install()), Ok(20));
     let expected = json!({
         "@fuyu/translation": { "open": "Ctrl+Alt+Y", "selection": "Alt+Q", "region": "Ctrl+Alt+4" },
         "@fuyu/screenshot": {
-            "region": "Ctrl+Alt+1", "copy": "Ctrl+Alt+2", "text": "Ctrl+Alt+3",
+            "region": "Ctrl+Alt+1", "copy": "Ctrl+Alt+2", "text": "Ctrl+Alt+3", "long": "Ctrl+Alt+5",
             "fullscreen": "Ctrl+Alt+7", "last": "Ctrl+Alt+8", "delayed": "Ctrl+Alt+9"
         },
         "@fuyu/pins": { "toggle": "Ctrl+Alt+P" },

@@ -189,6 +189,16 @@ impl Screenshot {
                 let chosen = file.or_else(|| Some(full_path(cx.data_dir(), &path)));
                 self.card(key, path, chosen, history_name, Some(folder), width, height, origin, cx);
             }
+            Ok(Success::NotSaved { failure, copied }) => {
+                let key = if history_name.is_some() {
+                    "notice.longKept"
+                } else if copied {
+                    "notice.longCopied"
+                } else {
+                    "notice.notSaved"
+                };
+                self.failed(key, &failure, cx);
+            }
             Ok(Success::Text { line: None, .. }) => self.notice("notice.noText", cx),
             Ok(Success::Text { line: Some(line), latin_missing }) => {
                 self.card = None;
@@ -201,7 +211,7 @@ impl Screenshot {
                 self.show(title, body, Vec::new(), READ_MS, Tone::Plain, cx);
             }
             Err(failure) => match job {
-                Job::Save { .. } => self.save_failed(session, &failure, cx),
+                Job::Save { .. } | Job::Stitched => self.save_failed(session, &failure, cx),
                 Job::Copy => self.failed("notice.notCopied", &failure, cx),
                 Job::Text if failure.code == Failure::UNSUPPORTED => self.failed("notice.noLanguage", &failure, cx),
                 Job::Text if failure.code == "text-not-copied" => self.failed("notice.textNotCopied", &failure, cx),

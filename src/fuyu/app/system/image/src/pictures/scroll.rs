@@ -7,7 +7,14 @@ struct Row {
     detail: bool,
 }
 
-pub(crate) struct Scroller {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    Unchanged,
+    Added(u32),
+    Lost,
+}
+
+pub struct Scroller {
     width: u32,
     height: u32,
     edge: u32,
@@ -97,7 +104,7 @@ fn find_shift(before: &[Row], after: &[Row], top: u32, bottom: u32) -> Option<u3
 }
 
 impl Scroller {
-    pub(crate) fn new(width: u32, height: u32, first: Vec<u8>) -> Self {
+    pub fn new(width: u32, height: u32, first: Vec<u8>) -> Self {
         let edge = (width / 40).clamp(24, 48);
         Self {
             width,
@@ -110,7 +117,49 @@ impl Scroller {
         }
     }
 
-    pub(crate) fn height(&self) -> u32 {
+    pub fn band(&self) -> u32 {
+        let (top, bottom) = self.fixed.unwrap_or((0, 0));
+        self.height.saturating_sub(top + bottom)
+    }
+
+    pub fn tail(&self, width: u32, max_height: u32) -> (u32, u32, Vec<u8>) {
+        let total = self.height();
+        if self.width == 0 || total == 0 {
+            return (0, 0, Vec::new());
+        }
+        let width = width.clamp(1, self.width);
+        let scale = f64::from(width) / f64::from(self.width);
+        let height = ((f64::from(total) * scale).round() as u32).clamp(1, max_height.max(1));
+        let first = f64::from(total) - f64::from(height) / scale;
+        let mut out = Vec::with_capacity(width as usize * height as usize * 4);
+        for y in 0..height {
+            let source = ((first + (f64::from(y) + 0.5) / scale).max(0.0) as u32).min(total - 1);
+            let row = self.line(source);
+            for x in 0..width {
+                let across = (((f64::from(x) + 0.5) / scale) as usize).min(self.width as usize - 1);
+                out.extend_from_slice(row.get(across * 4..across * 4 + 4).unwrap_or(&[0; 4]));
+            }
+        }
+        (width, height, out)
+    }
+
+    fn line(&self, y: u32) -> &[u8] {
+        let row = self.width as usize * 4;
+        let (from, at) = if self.body.is_empty() {
+            (&self.last, y as usize)
+        } else {
+            let body = self.body.len() / row;
+            if (y as usize) < body {
+                (&self.body, y as usize)
+            } else {
+                let bottom = self.fixed.map_or(0, |(_, bottom)| bottom);
+                (&self.last, (self.height - bottom) as usize + y as usize - body)
+            }
+        };
+        from.get(at * row..(at + 1) * row).unwrap_or(&[])
+    }
+
+    pub fn height(&self) -> u32 {
         if self.body.is_empty() {
             return self.height;
         }
@@ -118,19 +167,19 @@ impl Scroller {
         (self.body.len() / (self.width as usize * 4)) as u32 + footer
     }
 
-    pub(crate) fn push(&mut self, frame: Vec<u8>) -> bool {
+    pub fn push(&mut self, frame: Vec<u8>) -> Step {
         if frame.len() != self.last.len() {
-            return false;
+            return Step::Lost;
         }
         let next = rows(&frame, self.width, self.edge);
         if next == self.rows {
-            return true;
+            return Step::Unchanged;
         }
         let Some((top, bottom)) = self.fixed.or_else(|| fixed_bands(&self.rows, &next)) else {
-            return true;
+            return Step::Unchanged;
         };
         let Some(shift) = find_shift(&self.rows, &next, top, bottom) else {
-            return false;
+            return Step::Lost;
         };
         let row_bytes = self.width as usize * 4;
         if self.fixed.is_none() {
@@ -143,10 +192,10 @@ impl Scroller {
             .extend_from_slice(&frame[(end - shift as usize) * row_bytes..end * row_bytes]);
         self.rows = next;
         self.last = frame;
-        true
+        Step::Added(shift)
     }
 
-    pub(crate) fn finish(self) -> (u32, Vec<u8>) {
+    pub fn finish(self) -> (u32, Vec<u8>) {
         let Some((_, bottom)) = self.fixed else {
             return (self.height, self.last);
         };
