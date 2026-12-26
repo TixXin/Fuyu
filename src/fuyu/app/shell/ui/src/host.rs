@@ -209,6 +209,10 @@ pub trait Host {
         cx: &mut App,
     ) -> AnyElement;
 
+    fn page_picture(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
+        self.page(page, size, window, cx)
+    }
+
     fn banner(&self, plugin: &str, id: &str, window: &mut Window, cx: &mut App) -> AnyElement;
 
     fn told(&self, deed: Deed, cx: &mut App);

@@ -401,6 +401,8 @@ dependencies = [
  "app-kernel",
  "app-kit",
  "app-shell-core",
+ "app-shell-native",
+ "app-shell-ui",
  "futures",
  "fuyu-api",
  "fuyu-system-desktop",

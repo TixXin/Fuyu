@@ -3,7 +3,8 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 use app_kernel::Preferences;
 use app_shell_native::{in_dock, to_front};
 use app_shell_settings::{Desk, FreshSettings, OpenFresh, OpenSettings, SettingsWindow, Target, open, open_fresh};
-use gpui::{App, Context, Render, Window, WindowHandle, WindowId};
+use app_shell_ui::Island;
+use gpui::{App, Context, Entity, Render, Window, WindowHandle, WindowId};
 
 #[derive(Default)]
 enum Shown {
@@ -27,11 +28,24 @@ pub struct Settings {
     desk: Arc<Desk>,
     shown: Rc<RefCell<Shown>>,
     fresh: Rc<RefCell<Fresh>>,
+    #[cfg(debug_assertions)]
+    layout: Rc<RefCell<Option<app_shell_settings::SettingsLayout>>>,
+    #[cfg(debug_assertions)]
+    place: Rc<RefCell<Option<app_shell_settings::SettingsPlace>>>,
 }
 
 impl Settings {
     pub fn new(kept: Preferences, cx: &mut App) -> Self {
-        let settings = Self { desk: Arc::new(Desk::new(kept.clone())), kept, shown: Rc::default(), fresh: Rc::default() };
+        let settings = Self {
+            desk: Arc::new(Desk::new(kept.clone())),
+            kept,
+            shown: Rc::default(),
+            fresh: Rc::default(),
+            #[cfg(debug_assertions)]
+            layout: Rc::default(),
+            #[cfg(debug_assertions)]
+            place: Rc::default(),
+        };
         let here = settings.clone();
         cx.on_window_closed(move |_, id| here.closed(id)).detach();
         settings
@@ -89,7 +103,7 @@ impl Settings {
         }
     }
 
-    pub fn show_fresh(&self, cx: &mut App) {
+    pub fn show_fresh(&self, island: Option<Entity<Island>>, cx: &mut App) {
         if matches!(&*self.fresh.borrow(), Fresh::Opening) {
             return;
         }
@@ -98,11 +112,22 @@ impl Settings {
         }
         self.fresh.replace(Fresh::Opening);
         in_dock(true);
-        let opening = open_fresh(OpenFresh { source: self.desk(), kept: self.kept.clone() }, cx);
+        let opening = open_fresh(OpenFresh { source: self.desk(), kept: self.kept.clone(), island }, cx);
         let here = self.clone();
         cx.spawn(async move |cx| match opening.await {
             Ok(window) => {
                 here.fresh.replace(Fresh::Open(window));
+                #[cfg(debug_assertions)]
+                cx.update(|cx| {
+                    let _ = window.update(cx, |view, window, cx| {
+                        if let Some(layout) = here.layout.borrow().clone() {
+                            view.arrange(layout, cx);
+                        }
+                        if let Some(place) = here.place.take() {
+                            view.resume(place, window, cx);
+                        }
+                    });
+                });
                 cx.update(|cx| to_the_front(window, |_, _, _| {}, cx));
             }
             Err(error) => {
@@ -112,6 +137,28 @@ impl Settings {
             }
         })
         .detach();
+    }
+
+    #[cfg(debug_assertions)]
+    pub fn preview(&self, layout: app_shell_settings::SettingsLayout, cx: &mut App) {
+        self.layout.replace(Some(layout.clone()));
+        if let Some(window) = self.fresh_window() {
+            let _ = window.update(cx, |view, _, cx| view.arrange(layout, cx));
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    pub fn bookmark(&self, cx: &mut App) -> Option<app_shell_settings::SettingsPlace> {
+        self.fresh_window()?.update(cx, |view, window, cx| view.bookmark(window, cx)).ok()
+    }
+
+    #[cfg(debug_assertions)]
+    pub fn resume(&self, place: app_shell_settings::SettingsPlace, cx: &mut App) {
+        if let Some(window) = self.fresh_window() {
+            let _ = window.update(cx, |view, window, cx| view.resume(place, window, cx));
+        } else {
+            self.place.replace(Some(place));
+        }
     }
 
     fn leave_dock(&self) {

@@ -1,5 +1,6 @@
 #[path = "../settings/demo.rs"]
 mod demo;
+mod island;
 
 use std::sync::Arc;
 
@@ -28,7 +29,8 @@ fn main() {
             let kept = std::env::temp_dir().join("fuyu-fresh-settings.json");
             let source = Arc::new(demo::Demo::new(has("empty"), true));
             let kept = Preferences::open(kept).0;
-            let opening = open_fresh(OpenFresh { source, kept }, cx);
+            let island = Some(island::made(spec.lang, cx));
+            let opening = open_fresh(OpenFresh { source, kept, island }, cx);
             cx.spawn(async move |cx| match opening.await {
                 Ok(_) => cx.update(|cx| cx.activate(true)),
                 Err(error) => {

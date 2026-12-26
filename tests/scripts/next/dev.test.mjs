@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { environment, route, stampOf, staleOnes } from "../../../scripts/next/dev.mjs";
+import { environment, publish, route, stampOf, staleOnes } from "../../../scripts/next/dev.mjs";
+import { classify, combine } from "../../../scripts/next/watch.mjs";
 
 test("a stamp follows what a plugin is built from, not its tests or build output", (t) => {
   const base = mkdtempSync(join(tmpdir(), "dev-next-"));
@@ -43,4 +44,38 @@ test("a Mac builds what it is about to open, and only --win hands the build to W
   assert.deepEqual(route({ ...mac, buildOnly: true }), { env: { FUYU_HEAVY_REMOTE: "off" }, launch: false });
   assert.deepEqual(route({ ...mac, win: true, env: { FUYU_HEAVY_REMOTE: "off" } }), { env: {}, launch: false });
   assert.deepEqual(route({ win: true, env: {}, platform: "win32" }), { env: {}, launch: true });
+});
+
+test("saving the settings layout or a selected plugin does not restart the host", () => {
+  const route = (path) => classify(path, new Set(["clock"]));
+  assert.equal(route("src/fuyu/app/shell/settings/live.json"), "layout");
+  assert.equal(route("src\\fuyu\\plugins\\clock\\text\\zh.toml"), "plugins");
+  assert.equal(route("src/fuyu/plugins/other/src/lib.rs"), null);
+  assert.equal(route("src/fuyu/app/target/dev/watch-123/result"), null);
+  assert.equal(route("src/fuyu/app/shell/settings/src/fresh/pages.rs"), "host");
+  assert.equal(route("src/fuyu/sdk/view/src/lib.rs"), "all");
+  assert.equal(combine("plugins", "plugins"), "plugins");
+  assert.equal(combine("plugins", "host"), "all");
+  assert.equal(combine("all", "plugins"), "all");
+});
+
+test("a failed switch restores the previous executable and plugins together", (t) => {
+  const dev = mkdtempSync(join(tmpdir(), "dev-next-"));
+  t.after(() => rmSync(dev, { recursive: true, force: true }));
+  const stage = join(dev, "stage");
+  const name = process.platform === "win32" ? "fuyu-next.exe" : "fuyu-next";
+  for (const [dir, version] of [[dev, "old"], [stage, "new"]]) {
+    mkdirSync(join(dir, "develop", "clock"), { recursive: true });
+    writeFileSync(join(dir, "develop", "clock", "plugin.wasm"), version);
+    writeFileSync(join(dir, name), version);
+  }
+  const plan = { names: [], develop: ["clock"], stamps: [["develop", "clock", "1"]] };
+  writeFileSync(join(stage, "packages.json"), JSON.stringify(plan));
+  writeFileSync(join(dev, "stamps"), "blocked");
+  assert.throws(() => publish(stage, false, dev));
+  assert.equal(readFileSync(join(dev, "develop", "clock", "plugin.wasm"), "utf8"), "old");
+  assert.equal(readFileSync(join(dev, name), "utf8"), "old");
+  rmSync(join(dev, "stamps"));
+  assert.deepEqual(publish(stage, false, dev), { bundled: [], develop: ["clock"] });
+  assert.equal(readFileSync(join(dev, name), "utf8"), "new");
 });

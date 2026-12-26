@@ -450,6 +450,23 @@ impl Engine {
         self.timer.as_deref()
     }
 
+    #[cfg(debug_assertions)]
+    pub fn replace_local(&self, folder: PathBuf, bundled: bool) -> Result<(), String> {
+        if self.safe {
+            return Err("Plugin reload is off in safe mode".into());
+        }
+        let handle = self.runtime.lock().unwrap_or_else(PoisonError::into_inner)
+            .as_ref().map(|runtime| runtime.handle().clone()).ok_or("Runtime has stopped")?;
+        let package = Package::read(&folder)?;
+        let result = if bundled {
+            handle.block_on(self.kernel.install(folder, true, Patience::User))
+        } else {
+            handle.block_on(self.kernel.develop(folder))
+        };
+        self.teller.built(&package.id, result.as_ref().err().cloned());
+        result.map(|_| ())
+    }
+
     pub fn develop(&self, asks: &Asks) {
         if !cfg!(debug_assertions) || self.safe {
             return;

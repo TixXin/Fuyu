@@ -22,7 +22,7 @@ use gpui::{
 
 use super::{Desktop, DesktopDeed, DesktopHost, hand::Act, words::Word};
 use crate::{
-    board::{Piece, WidgetKind, scaled::scaled},
+    board::{Piece, WidgetKind},
     host::Standing,
     letters::lettered,
     words::Word as Shared,
@@ -162,7 +162,7 @@ impl Sheet {
         let standing = self.shown.standing();
         let Some(text) = said(standing, theme.lang) else {
             let (piece, scale) = (&self.shown.piece, f64::from(self.shown.piece.scale));
-            let inside = scaled(piece.scale, self.host.widget(piece, window, cx));
+            let inside = app_kit::smaller(piece.scale, self.host.widget(piece, window, cx));
             let (wide, tall) = (piece.room.width, piece.room.height);
             return div()
                 .absolute()

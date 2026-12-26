@@ -23,6 +23,10 @@ impl Island {
         cx.notify();
     }
 
+    pub(super) fn copy_headers(&mut self, other: &Self) {
+        self.headers.entries.clone_from(&other.headers.entries);
+    }
+
     fn headers_here(&self) -> Vec<&HeaderEntry> {
         let entries = &self.headers.entries;
         let here = |entry: &&HeaderEntry| {
@@ -45,7 +49,7 @@ impl Island {
     fn visible_slots(&self) -> usize {
         let size = self.panel_size();
         let usable = self.lines.notch().map_or(size.width, |notch| (size.width - notch.width) / 2.0);
-        let width = usable / self.settings.expanded_scale - if self.lines.notch().is_some() { 116.0 } else { 180.0 };
+        let width = usable / self.panel_scale() - if self.lines.notch().is_some() { 116.0 } else { 180.0 };
         ((width / 42.0).floor() as usize).min(MOST)
     }
 

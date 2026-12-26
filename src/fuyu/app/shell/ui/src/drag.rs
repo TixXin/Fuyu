@@ -145,6 +145,20 @@ impl Put {
         self.stage.attached_edge == Some(app_shell_core::place::Edge::Top)
     }
 
+    pub fn picture_of(&mut self, stage: &Stage) {
+        self.stage.attached_edge = stage.attached_edge.or(Some(app_shell_core::place::Edge::Top));
+        self.stage.position = stage.side().map(|edge| Position {
+            edge: Some(edge),
+            along: stage.placed_position().and_then(|position| position.along),
+            ..Position::at(0, 0)
+        });
+    }
+
+    pub fn picture_room(&mut self, width: f32, height: f32) {
+        self.stage.align.work_height = f64::from(height);
+        self.drawn_in(width, height);
+    }
+
     pub fn drawn_in(&mut self, width: f32, height: f32) {
         self.drawn_in = (f64::from(width), f64::from(height));
     }

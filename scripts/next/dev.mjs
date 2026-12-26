@@ -1,9 +1,10 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { requireIdle, watchDevelopment } from "./watch.mjs";
 
 const HERE = fileURLToPath(import.meta.url);
 const ROOT = resolve(dirname(HERE), "..", "..");
@@ -14,9 +15,12 @@ const DEV = join(NEXT, "app", "target", "dev");
 const EXE = process.platform === "win32" ? ".exe" : "";
 const BUILD_ENV = { CARGO_PROFILE_DEV_DEBUG: "0", CARGO_PROFILE_TEST_DEBUG: "0", CARGO_INCREMENTAL: "0" };
 
-const HELP = `pnpm dev:next [--no-plugins] [--build-only] [--win]
+const HELP = `pnpm dev:next [--no-watch] [--plugin <id>] [--no-plugins] [--build-only] [--win]
 
   在本机编译并启动新版浮屿的开发版，只重编改过的部分。按 Ctrl+C 退出。
+  默认监听源码，设置布局和插件就地刷新，主程序编译成功后自动重启。
+  --no-watch     只启动一次，关闭自动刷新
+  --plugin <id>  同时开发指定插件（文件夹名，可重复）
   --no-plugins   只编主程序，插件用上次编好的
   --build-only   只编译，不启动
   --win          Mac 上用：转到远程 Windows 编译；编出来的是 Windows 版，留在那边，不启动`;
@@ -42,14 +46,14 @@ export function staleOnes(names, { stampFor, builtStamp }) {
   return names.filter((name) => builtStamp(name) !== stampFor(name));
 }
 
-function run(command, args, env = process.env) {
-  const result = spawnSync(command, args, { cwd: ROOT, stdio: "inherit", env: { ...env, ...BUILD_ENV } });
+function run(command, args, env = process.env, incremental = false) {
+  const result = spawnSync(command, args, { cwd: ROOT, stdio: "inherit", env: { ...env, ...BUILD_ENV, ...(incremental ? { CARGO_INCREMENTAL: "1" } : {}) } });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} 没成功（${result.status}）`);
 }
 
 function cargo(manifest, name, target) {
-  run("cargo", ["build", "--manifest-path", manifest, "-p", name, "--target-dir", target]);
+  run("cargo", ["build", "--manifest-path", manifest, "-p", name, "--target-dir", target], process.env, target === APP_TARGET);
 }
 
 function put(from, to) {
@@ -62,42 +66,113 @@ function put(from, to) {
   }
 }
 
-function buildPlugins(cli) {
-  const names = JSON.parse(readFileSync(join(NEXT, "app", "packaging", "bundled.json"), "utf8")).plugins;
-  const bundled = join(DEV, "bundled");
-  const stamps = join(DEV, "stamps");
-  const changed = join(DEV, "changed");
-  mkdirSync(stamps, { recursive: true });
-  rmSync(changed, { recursive: true, force: true });
-  mkdirSync(changed, { recursive: true });
-  if (existsSync(bundled)) {
-    for (const name of readdirSync(bundled)) if (!names.includes(name)) rmSync(join(bundled, name), { recursive: true, force: true });
+function validPlugin(name) {
+  if (!/^[a-zA-Z0-9_-]+$/.test(name) || !existsSync(join(NEXT, "plugins", name, "Cargo.toml"))) {
+    throw new Error(`未知插件 / Unknown plugin: ${name}`);
   }
-  const shared = stampOf([join(NEXT, "sdk"), join(NEXT, "Cargo.toml"), join(NEXT, "Cargo.lock"), join(ROOT, "rust-toolchain.toml")], ROOT);
-  const wanted = new Map(names.map((name) => [name, `${shared}\n${stampOf([join(NEXT, "plugins", name)], ROOT)}`]));
-  const record = (name) => join(stamps, name);
-  const stale = staleOnes(names, {
-    stampFor: (name) => wanted.get(name),
-    builtStamp: (name) => (existsSync(record(name)) && existsSync(join(bundled, name, "plugin.wasm")) ? readFileSync(record(name), "utf8") : null),
-  });
-  for (const [index, name] of stale.entries()) {
-    const folder = join(bundled, name);
-    const before = existsSync(join(folder, "plugin.wasm")) ? stampOf([folder], folder) : null;
-    console.log(`[dev:next] 插件 ${index + 1}/${stale.length}：${name}`);
-    run(cli, ["plugin", "build", join("src", "fuyu", "plugins", name), "--out", folder, "--target-dir", SDK_TARGET]);
-    if (before && before !== stampOf([folder], folder)) cpSync(folder, join(changed, name), { recursive: true });
-    writeFileSync(record(name), wanted.get(name));
-  }
-  console.log(stale.length ? `[dev:next] 编了 ${stale.length} 个插件，共 ${names.length} 个` : `[dev:next] ${names.length} 个插件都没变`);
+  return name;
 }
 
-function build({ plugins }) {
-  cargo(join("src", "fuyu", "app", "Cargo.toml"), "app-fuyu", APP_TARGET);
-  cargo(join("src", "fuyu", "Cargo.toml"), "fuyu-command", SDK_TARGET);
-  const cli = join(SDK_TARGET, "debug", `fuyu${EXE}`);
-  put(join(APP_TARGET, "debug", `fuyu${EXE}`), join(DEV, `fuyu-next${EXE}`));
-  put(cli, join(DEV, "bin", `fuyu${EXE}`));
-  if (plugins) buildPlugins(cli);
+function buildPlugins(cli, stage, selected) {
+  const names = JSON.parse(readFileSync(join(NEXT, "app", "packaging", "bundled.json"), "utf8")).plugins.map(validPlugin);
+  const develop = selected.filter((name) => !names.includes(name));
+  const all = [...names, ...develop];
+  const shared = stampOf([join(NEXT, "sdk"), join(NEXT, "Cargo.toml"), join(NEXT, "Cargo.lock"), join(ROOT, "rust-toolchain.toml")], ROOT);
+  const wanted = new Map(all.map((name) => [name, `${shared}\n${stampOf([join(NEXT, "plugins", name)], ROOT)}`]));
+  const group = (name) => names.includes(name) ? "bundled" : "develop";
+  const record = (name) => join(DEV, "stamps", group(name), name);
+  const stale = staleOnes(all, {
+    stampFor: (name) => wanted.get(name),
+    builtStamp: (name) => existsSync(record(name)) && existsSync(join(DEV, group(name), name, "plugin.wasm")) ? readFileSync(record(name), "utf8") : null,
+  });
+  for (const [index, name] of stale.entries()) {
+    const folder = join(stage, group(name), name);
+    console.log(`[dev:next] 插件 ${index + 1}/${stale.length}：${name}`);
+    mkdirSync(dirname(folder), { recursive: true });
+    run(cli, ["plugin", "build", join("src", "fuyu", "plugins", name), "--out", folder, "--target-dir", SDK_TARGET]);
+  }
+  const stamps = stale.map((name) => [group(name), name, wanted.get(name)]);
+  writeFileSync(join(stage, "packages.json"), JSON.stringify({ names, develop, stamps }));
+  console.log(`[dev:next] 编了 ${stale.length} 个插件，共 ${all.length} 个`);
+}
+
+function build({ plugins, stage, part, selected }) {
+  mkdirSync(stage, { recursive: true });
+  if (part !== "plugins") {
+    cargo(join("src", "fuyu", "app", "Cargo.toml"), "app-fuyu", APP_TARGET);
+    put(join(APP_TARGET, "debug", `fuyu${EXE}`), join(stage, `fuyu-next${EXE}`));
+  }
+  if (part === "all" || !existsSync(join(DEV, "bin", `fuyu${EXE}`))) {
+    cargo(join("src", "fuyu", "Cargo.toml"), "fuyu-command", SDK_TARGET);
+    put(join(SDK_TARGET, "debug", `fuyu${EXE}`), join(stage, "bin", `fuyu${EXE}`));
+  }
+  if (plugins && part !== "host") {
+    const cli = join("bin", `fuyu${EXE}`);
+    buildPlugins(existsSync(join(stage, cli)) ? join(stage, cli) : join(DEV, cli), stage, selected);
+  }
+}
+
+export function publish(stage, first, dev = DEV) {
+  const plan = { bundled: [], develop: [] };
+  const packages = join(stage, "packages.json");
+  const manifest = existsSync(packages) ? JSON.parse(readFileSync(packages, "utf8")) : null;
+  const backups = [];
+  const replace = (name) => {
+    const from = join(stage, name);
+    const to = join(dev, name);
+    const old = join(stage, "old", name);
+    mkdirSync(dirname(to), { recursive: true });
+    if (existsSync(to)) {
+      mkdirSync(dirname(old), { recursive: true });
+      renameSync(to, old);
+    }
+    backups.push(() => {
+      if (existsSync(to)) renameSync(to, from);
+      if (existsSync(old)) renameSync(old, to);
+    });
+    if (existsSync(from)) renameSync(from, to);
+  };
+  try {
+    if (manifest) {
+      const bundled = join(dev, "bundled");
+      if (existsSync(bundled)) {
+        for (const name of readdirSync(bundled)) if (!manifest.names.includes(name)) replace(join("bundled", name));
+      }
+      for (const [group, name, stamp] of manifest.stamps) {
+        const path = join(group, name);
+        const before = join(dev, path);
+        if (!first || existsSync(before)) plan[group].push(name);
+        replace(path);
+        const record = join("stamps", group, name);
+        mkdirSync(dirname(join(stage, record)), { recursive: true });
+        writeFileSync(join(stage, record), stamp);
+        replace(record);
+      }
+      if (first) plan.develop = manifest.develop;
+    }
+    for (const file of [join("bin", `fuyu${EXE}`), `fuyu-next${EXE}`]) {
+      if (existsSync(join(stage, file))) replace(file);
+    }
+  } catch (error) {
+    for (const undo of backups.reverse()) undo();
+    throw error;
+  }
+  rmSync(stage, { recursive: true, force: true });
+  return plan;
+}
+
+function once(options) {
+  mkdirSync(DEV, { recursive: true });
+  const stage = mkdtempSync(join(DEV, "build-"));
+  try {
+    build({ ...options, stage, part: "all" });
+    const plan = publish(stage, true);
+    const changed = join(DEV, "changed");
+    rmSync(changed, { recursive: true, force: true });
+    for (const name of plan.bundled) cpSync(join(DEV, "bundled", name), join(changed, name), { recursive: true });
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
+  }
 }
 
 export function environment(env, own) {
@@ -126,15 +201,36 @@ function start() {
   child.on("exit", (code) => process.exit(code ?? 0));
 }
 
-function main() {
+async function main() {
   const { values } = parseArgs({
-    options: { "no-plugins": { type: "boolean" }, "build-only": { type: "boolean" }, win: { type: "boolean" }, inside: { type: "boolean" }, help: { type: "boolean", short: "h" } },
+    options: {
+      watch: { type: "boolean" }, stage: { type: "string" }, part: { type: "string" },
+      plugin: { type: "string", multiple: true, default: [] }, "no-watch": { type: "boolean" },
+      "no-plugins": { type: "boolean" }, "build-only": { type: "boolean" }, win: { type: "boolean" }, inside: { type: "boolean" }, help: { type: "boolean", short: "h" } },
   });
   if (values.help) return console.log(HELP);
-  if (values.inside) return build({ plugins: !values["no-plugins"] });
+  if (values.watch && (values["no-watch"] || values.win || values["build-only"])) throw new Error("--watch 与其他模式冲突 / Conflicting options");
+  const selected = [...new Set(values.plugin.map(validPlugin))];
+  const plugins = !values["no-plugins"];
+  if (selected.length && (!plugins || values["no-watch"] || values.win || values["build-only"])) throw new Error("--plugin 只能用于本机监听模式 / --plugin needs watch mode");
+  if (values.inside) {
+    if (!values.stage) return once({ plugins, selected });
+    const stage = resolve(values.stage);
+    if (dirname(dirname(stage)) !== DEV || !["host", "all", "plugins"].includes(values.part)) throw new Error("Invalid development build");
+    return build({ plugins, selected, stage, part: values.part });
+  }
+  if ((values["build-only"] || values["no-watch"]) && !values.win) requireIdle(DEV);
   const args = ["scripts/heavy/heavy.mjs", "--label", "dev-next", "--", "node", "scripts/next/dev.mjs", "--inside"];
   if (values["no-plugins"]) args.push("--no-plugins");
   const { env, launch } = route({ win: values.win, buildOnly: values["build-only"], env: process.env, platform: process.platform });
+  if (launch && !values["no-watch"]) {
+    const own = process.platform === "win32" ? process.env.USERPROFILE : process.env.HOME;
+    return watchDevelopment({
+      root: ROOT, dev: DEV, program: join(DEV, `fuyu-next${EXE}`),
+      env: environment(process.env, own), buildEnv: { ...env, ...BUILD_ENV },
+      args, plugins, selected, publish,
+    });
+  }
   try {
     run(process.execPath, args, env);
   } catch (error) {
@@ -146,7 +242,7 @@ function main() {
 
 if (process.argv[1] && resolve(process.argv[1]) === HERE) {
   try {
-    main();
+    await main();
   } catch (error) {
     console.error(`[dev:next] ${error.message}`);
     process.exit(1);

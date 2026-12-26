@@ -15,7 +15,7 @@ use gpui::{
 use super::{FreshSettings, known::Known, pages};
 use crate::Word;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) enum Panel {
     Menu,
     Search,
@@ -41,9 +41,10 @@ impl Panel {
 
 pub(super) struct Panels {
     pub(super) panel: Panel,
+    pub(super) layout: super::SettingsLayout,
     menu: Entity<NavState>,
-    search: Entity<Input>,
-    query: SharedString,
+    pub(super) search: Entity<Input>,
+    pub(super) query: SharedString,
     found: Entity<NavState>,
     finds: Vec<NavSection>,
     changed: Entity<NavState>,
@@ -87,6 +88,7 @@ impl Panels {
         ];
         Self {
             panel: Panel::Menu,
+            layout: super::SettingsLayout::default(),
             menu,
             search,
             query: SharedString::default(),
@@ -101,8 +103,8 @@ impl Panels {
     }
 
     pub(super) fn look_again(&mut self, known: &Known, cx: &mut Context<FreshSettings>) {
-        self.finds = pages::search(&self.query, known, self.lang);
-        self.changes = pages::changed(known, self.lang);
+        self.finds = pages::search(&self.query, known, self.lang, &self.layout);
+        self.changes = pages::changed(known, self.lang, &self.layout);
         cx.notify();
     }
 
@@ -157,7 +159,7 @@ impl Panels {
         let (panel, lang) = (self.panel, self.lang);
         let dress = self.arrive.dress(window, cx);
         let (sections, state) = match panel {
-            Panel::Menu => (pages::menu(lang), self.menu.clone()),
+            Panel::Menu => (pages::menu(lang, &self.layout), self.menu.clone()),
             Panel::Search => (self.finds.clone(), self.found.clone()),
             Panel::Changed => (self.changes.clone(), self.changed.clone()),
         };
@@ -170,13 +172,14 @@ impl Panels {
         };
         let first = sections.first().and_then(|section| section.items.first()).map(|item| item.id.clone());
         let search = (panel == Panel::Search).then(|| self.search.clone());
+        let about = pages::about(lang, &self.layout);
         move |on_right, _, _| {
             let mut nav = SideNav::new((panel.id(), usize::from(on_right)), &state);
             for section in &sections {
                 nav = nav.section(section.clone());
             }
             if panel == Panel::Menu {
-                nav = nav.foot(pages::about(lang));
+                nav = nav.foot(about.clone());
             }
             let (down, first) = (state.clone(), first.clone());
             let search = search.clone().map(|search| {
