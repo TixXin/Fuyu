@@ -43,7 +43,7 @@ impl Bench {
         };
         let (send, heard) = mpsc::unbounded_channel();
         let (log, lines) = mpsc::unbounded_channel();
-        let copy = match self.sandbox.launch(launch, Arc::new(Ear(send, log))).await {
+        let copy = match self.sandbox.launch(launch, Arc::new(Ear(send, log, None))).await {
             Ok(copy) => copy,
             Err(Refusal::Failed(why)) => panic!("Node launch failed: {why}"),
             Err(_) => panic!("Node was not ready"),

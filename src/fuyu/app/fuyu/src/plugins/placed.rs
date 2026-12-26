@@ -84,6 +84,7 @@ fn said(line: &Line) -> String {
 
 type Svgs = Box<dyn Fn(&str) -> Option<Arc<[u8]>>>;
 type Pictures = Box<dyn Fn(&str) -> Option<SharedString>>;
+type PlacedItems<T> = Vec<(Placed, T)>;
 
 impl Bridge {
     pub(super) fn finders(&self, kernel: &Arc<Kernel>, plugin: &Arc<str>) -> (Svgs, Pictures) {
@@ -104,7 +105,7 @@ impl Bridge {
     pub(super) fn read_all<T: Reply + Send + 'static>(
         &self,
         point: Point,
-        show: fn(&Self, Vec<(Placed, T)>, &mut Island, &mut Context<Island>),
+        show: fn(&Self, PlacedItems<T>, &mut Island, &mut Context<Island>),
         cx: &mut Context<Island>,
     ) {
         let Some(kernel) = self.kernel() else { return };
@@ -199,7 +200,7 @@ impl Bridge {
         self.escape_now(at, escape);
     }
 
-    pub(super) fn trails(&self, items: Vec<(Placed, Trail)>, island: &mut Island, cx: &mut Context<Island>) {
+    pub(super) fn trails(&self, items: PlacedItems<Trail>, island: &mut Island, cx: &mut Context<Island>) {
         let Some(kernel) = self.kernel() else { return };
         let mut entries = Vec::new();
         let mut presses = Vec::new();
@@ -214,7 +215,7 @@ impl Bridge {
         island.set_trail(entries, cx);
     }
 
-    pub(super) fn lines(&self, items: Vec<(Placed, Line)>, island: &mut Island, cx: &mut Context<Island>) {
+    pub(super) fn lines(&self, items: PlacedItems<Line>, island: &mut Island, cx: &mut Context<Island>) {
         let Some(kernel) = self.kernel() else { return };
         let plugins = kernel.plugins();
         let before = self.widest.take();

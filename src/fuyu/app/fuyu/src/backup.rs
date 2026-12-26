@@ -119,8 +119,7 @@ impl Return {
         });
         let daily = Arc::downgrade(&work);
         runtime.spawn(async move {
-            loop {
-                let Some(today) = daily.upgrade() else { break };
+            while let Some(today) = daily.upgrade() {
                 let delay = tokio::task::spawn_blocking(move || today.save(false)).await.unwrap_or_else(|error| {
                     log::warn!("daily rollback backup stopped: {error}");
                     Duration::from_secs(60 * 60)
