@@ -150,3 +150,37 @@ fn a_picture_too_long_for_the_screen_card_is_never_asked_for_whole(cx: &mut Test
     let asked: Vec<_> = log.take().into_iter().filter(|wanted| wanted.key == "strip").map(|wanted| wanted.longest).collect();
     assert!(asked.contains(&Some(16_384)) && !asked.contains(&None), "{asked:?}");
 }
+
+#[test]
+fn overlaid_text_is_legible_on_its_own_background() {
+    for look in [crate::Look::Dark, crate::Look::Light] {
+        for contrast in [true, false] {
+            let theme = Theme::new(&crate::Spec { look, contrast, ..crate::Spec::default() });
+            for color in [0, 0xffffff, 0x777777] {
+                let laid = Laid { front: Some(color), back: Some(color), ..Laid::default() };
+                let (ink, back) = laid.colors(&theme);
+                assert!(crate::contrast(ink, back) >= 4.5);
+                assert_eq!(back, crate::hex(color));
+            }
+        }
+    }
+}
+
+#[gpui::test]
+fn changing_type_and_theme_remeasures_the_same_overlay(cx: &mut TestAppContext) {
+    let (viewer, _, cx) = viewer(cx);
+    cx.update(|_, cx| viewer.update(cx, |viewer, cx| {
+        let mut spec = viewer.spec.clone();
+        spec.words.push(Laid { text: "abc".into(), width: 90.0, height: 30.0, ..Laid::default() });
+        viewer.respec(spec, cx);
+    }));
+    cx.redraw();
+    let next = Theme::new(&crate::Spec { look: crate::Look::Light, font_scale: 1.2, ..crate::Spec::default() });
+    cx.update(|_, cx| next.clone().install(cx));
+    cx.redraw();
+    cx.update(|_, cx| {
+        let (key, measured) = viewer.read(cx).letters.as_ref().unwrap();
+        assert_eq!(key.theme.as_ref(), &next);
+        assert_eq!(measured.len(), 1);
+    });
+}

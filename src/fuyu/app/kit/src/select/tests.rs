@@ -141,3 +141,23 @@ fn a_blocked_one_says_so(cx: &mut TestAppContext) {
     assert!(node.is_disabled());
     assert_eq!(node.is_expanded(), Some(false));
 }
+
+#[gpui::test]
+fn choosing_a_candidate_does_not_pick_or_close_a_select(cx: &mut TestAppContext) {
+    use gpui::EntityInputHandler;
+    let cx = show(cx, |_, _| div());
+    cx.update(|window, cx| {
+        let state = cx.new(|cx| Opened {
+            open: false, at: 0, target: Bounds::default(), handle: cx.focus_handle(),
+            scroll: ScrollHandle::new(), search: None, _heard: None,
+        });
+        let hand = Hand { state, options: Rc::new(tongues()), shown: Rc::new(tongues()), value: "zh".into(), search: true, on_pick: None };
+        hand.open(window, cx);
+        let search = hand.state.read(cx).search.clone().unwrap();
+        search.update(cx, |search, cx| search.replace_and_mark_text_in_range(None, "ni", None, window, cx));
+        for key in ["up", "down", "enter", "escape"] {
+            assert!(!hand.key(key, window, cx));
+        }
+        assert!(hand.state.read(cx).open);
+    });
+}

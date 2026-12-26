@@ -116,6 +116,10 @@ impl Editor {
         }
     }
 
+    pub(super) fn has_settled(&self) -> bool {
+        self.marks.len() > usize::from(self.drag.is_some())
+    }
+
     pub fn settled(&self) -> Vec<Mark> {
         let dragged = self.drag.as_ref().map(|drag| drag.index);
         self.marks.iter().enumerate().filter(|(index, _)| Some(*index) != dragged).map(|(_, mark)| mark.clone()).collect()

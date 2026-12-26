@@ -116,14 +116,19 @@ impl Pin {
                 window,
                 |pin, view, event: &Annotated, window, cx| match event {
                     Annotated::Done => {
-                        let made = view
-                            .read(cx)
-                            .dirty()
-                            .then(|| view.read(cx).export())
-                            .flatten();
+                        let made = view.read(cx).dirty().then(|| view.read(cx).export(cx));
                         pin.leave(window, cx);
                         if let Some(made) = made {
-                            cx.emit(PinDeed::Annotated(made));
+                            pin.ink = Ink::Reading(cx.spawn(async move |pin, cx| {
+                                let picture = made.await;
+                                drop(pin.update(cx, |pin, cx| {
+                                    pin.ink = Ink::Off;
+                                    if let Some(picture) = picture {
+                                        cx.emit(PinDeed::Annotated(picture));
+                                    }
+                                    cx.notify();
+                                }));
+                            }));
                         }
                     }
                     Annotated::Left => pin.leave(window, cx),

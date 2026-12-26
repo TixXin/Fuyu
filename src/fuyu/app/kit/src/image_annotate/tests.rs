@@ -350,7 +350,7 @@ fn annotate(cx: &mut TestAppContext) -> (Entity<ImageAnnotate>, Log<Annotated>, 
 }
 
 #[gpui::test]
-fn a_mark_is_drawn_with_the_mouse_and_taken_back_with_keys(cx: &mut TestAppContext) {
+async fn a_mark_is_drawn_with_the_mouse_and_taken_back_with_keys(cx: &mut TestAppContext) {
     let (view, told, cx) = annotate(cx);
     cx.press(Role::Button, "矩形 (R)");
     let shown = cx.need(Role::Image, "正在标注的图片").bounds().unwrap();
@@ -364,7 +364,7 @@ fn a_mark_is_drawn_with_the_mouse_and_taken_back_with_keys(cx: &mut TestAppConte
     cx.run_until_parked();
     assert_eq!(cx.update(|_, cx| view.read(cx).marks().len()), 1);
     assert_eq!(told.take(), [Annotated::Changed]);
-    assert!(cx.update(|_, cx| view.read(cx).export()).is_some());
+    assert!(cx.update(|_, cx| view.read(cx).export(cx)).await.is_some());
     cx.keys("ctrl-z");
     assert_eq!(cx.update(|_, cx| view.read(cx).marks().len()), 0);
     cx.keys("ctrl-y escape escape");
@@ -579,4 +579,42 @@ fn laid_text_takes_the_colour_around_it_shrinks_to_fit_and_cannot_be_picked() {
     assert_eq!(pixel(21, 21), dark);
     assert!((20..60).any(|y| (20..120).any(|x| pixel(x, y) == [255, 255, 255, 255])), "light ink on a dark ground");
     assert_eq!(mark_at(&[one], Dot::new(60.0, 40.0), 6.0), None);
+}
+
+#[gpui::test]
+fn dragging_waits_for_the_newest_frame_without_painting_inline(cx: &mut TestAppContext) {
+    let (view, _, cx) = annotate(cx);
+    let last = cx.update(|window, cx| view.update(cx, |view, cx| {
+        view.editor.choose(Tool::Blur);
+        view.editor.down(Dot::new(12.0, 10.0));
+        for x in [45.0, 65.0, 125.0] {
+            view.editor.moved(Dot::new(x, 60.0), false);
+            view.layers.refresh(&view.editor, Some(view.picture.whole()), window, cx, |this| &mut this.layers);
+            assert!(view.layers.over.is_none());
+        }
+        cx.notify();
+        view.editor.live().unwrap().clone()
+    }));
+    cx.run_until_parked();
+    cx.redraw();
+    cx.update(|_, cx| {
+        let view = view.read(cx);
+        let (_, _, live, cut, image) = view.layers.over.as_ref().expect("the latest frame");
+        assert_eq!(live, &last);
+        let mut rgba = compose(&view.picture, &[last], view.picture.whole(), *cut, &Blocks).unwrap().rgba();
+        rgba.as_chunks_mut::<4>().0.iter_mut().for_each(|pixel| pixel.swap(0, 2));
+        assert_eq!(image.as_bytes(0).unwrap(), rgba.as_slice());
+    });
+}
+
+#[test]
+fn large_frames_are_processed_in_bounded_contiguous_strips() {
+    let area = Cut { x: 123, y: 41, width: 7680, height: 4320 };
+    let mut y = area.y;
+    for strip in paint::strips(area) {
+        assert_eq!((strip.x, strip.y, strip.width), (area.x, y, area.width));
+        assert!(strip.height > 0 && strip.width * strip.height <= paint::STRIP_PIXELS);
+        y += strip.height as i32;
+    }
+    assert_eq!(y, area.y + area.height as i32);
 }

@@ -6,7 +6,7 @@ use gpui::{
 
 use super::{Drag, ScreenPick, geometry};
 use crate::{
-    image_annotate::{Cut, Dot, Kind, Mark, Span, compose, texture},
+    image_annotate::{Cut, Dot, Span},
     theme::Theme,
 };
 
@@ -14,25 +14,6 @@ const DIM: f32 = 0.42;
 const HANDLE: f32 = 8.0;
 const DASH: f32 = 6.0;
 const SPACE: f32 = 4.0;
-
-#[derive(Default)]
-pub(super) struct Layers {
-    pub(super) base: Option<Arc<RenderImage>>,
-    marked: Option<(u64, Cut, Arc<RenderImage>)>,
-    pub(super) over: Option<(u64, Mark, Cut, Arc<RenderImage>)>,
-    gone: Vec<Arc<RenderImage>>,
-}
-
-impl Layers {
-    pub(super) fn gone_all(&mut self) {
-        self.gone.extend(self.marked.take().map(|held| held.2).into_iter().chain(self.over.take().map(|held| held.3)));
-    }
-
-    pub(super) fn held(&mut self) -> Vec<Arc<RenderImage>> {
-        let held = std::mem::take(self);
-        held.base.into_iter().chain(held.marked.map(|held| held.2)).chain(held.over.map(|held| held.3)).chain(held.gone).collect()
-    }
-}
 
 struct Sheet {
     base: Option<Arc<RenderImage>>,
@@ -46,60 +27,6 @@ struct Sheet {
 }
 
 impl ScreenPick {
-    pub(super) fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.layers.base.is_none() {
-            self.layers.base = texture(&self.picture);
-        }
-        let version = self.editor.version();
-        let area = self.chosen();
-        let settled = self.editor.settled();
-        match area.filter(|_| !settled.is_empty()) {
-            None => {
-                if let Some(old) = self.layers.marked.take() {
-                    self.layers.gone.push(old.2);
-                }
-            }
-            Some(area) => {
-                if self.layers.marked.as_ref().is_none_or(|held| held.0 != version || held.1 != area) {
-                    let made = compose(&self.picture, &settled, area, area, self.letters.as_ref()).and_then(|picture| texture(&picture));
-                    if let Some(made) = made
-                        && let Some(old) = self.layers.marked.replace((version, area, made))
-                    {
-                        self.layers.gone.push(old.2);
-                    }
-                }
-            }
-        }
-        let live = self.editor.live().zip(area).and_then(|(live, area)| {
-            let cut = if matches!(live.kind, Kind::Spotlight { .. }) { Some(area) } else { Cut::around(live.bounds().grown(live.size * 4.0 + 2.0)).overlap(area) };
-            Some((live, area, cut?))
-        });
-        match live {
-            None => {
-                if let Some(old) = self.layers.over.take() {
-                    self.layers.gone.push(old.3);
-                }
-            }
-            Some((live, area, cut)) => {
-                let same = self.layers.over.as_ref().is_some_and(|held| held.0 == version && held.1 == *live && held.2 == cut);
-                if !same {
-                    let live = live.clone();
-                    let mut marks = settled;
-                    marks.push(live.clone());
-                    let made = compose(&self.picture, &marks, area, cut, self.letters.as_ref()).and_then(|picture| texture(&picture));
-                    if let Some(made) = made
-                        && let Some(old) = self.layers.over.replace((version, live, cut, made))
-                    {
-                        self.layers.gone.push(old.3);
-                    }
-                }
-            }
-        }
-        for image in self.layers.gone.drain(..) {
-            cx.drop_image(image, Some(window));
-        }
-    }
-
     fn sheet(&self) -> Sheet {
         let resting = self.drag.is_none();
         let picked = self.editor.picked().map(|mark| (mark.bounds(), if self.editor.tool().is_none() { mark.handles().into_iter().map(|(_, at)| at).collect() } else { Vec::new() }));
@@ -109,7 +36,7 @@ impl ScreenPick {
         Sheet {
             base: self.layers.base.clone(),
             marked: self.layers.marked.as_ref().map(|held| (held.1, Arc::clone(&held.2))),
-            over: self.layers.over.as_ref().map(|held| (held.2, Arc::clone(&held.3))),
+            over: self.layers.over.as_ref().map(|held| (held.3, Arc::clone(&held.4))),
             lit,
             handles: self.selection.is_some() && resting && !self.spec.quick,
             picked,

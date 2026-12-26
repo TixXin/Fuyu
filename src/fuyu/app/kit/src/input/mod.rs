@@ -7,6 +7,7 @@ use gpui_base::input::{Escape, Input as Editor, InputAccessibility, InputEditorS
 
 use crate::{button::Button, control::{Draw, Edged, FADED, Lettered, even_digits, ring_width}, icon::Icon, paste_hold::InTurn, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
+pub use crate::shortcut::{EditorFocus, editor_focus};
 pub use words::{InputKind, Limits, number_text};
 pub(crate) use words::Past;
 
@@ -53,8 +54,44 @@ pub(crate) enum Told {
     Reset,
 }
 
+#[derive(Clone)]
+pub struct Autofocus(Rc<Cell<bool>>);
+
+impl Default for Autofocus {
+    fn default() -> Self {
+        Self(Rc::new(Cell::new(true)))
+    }
+}
+
+impl Autofocus {
+    pub fn request(&self) {
+        self.0.set(true);
+    }
+
+    pub(crate) fn pending(&self) -> bool {
+        self.0.get()
+    }
+
+    pub(crate) fn when_visible<M: gpui_base::input::InputModeKind>(&self, state: &Entity<gpui_base::input::InputBaseState<M>>) -> impl IntoElement + use<M> {
+        let pending = self.clone();
+        let state = state.downgrade();
+        gpui::canvas(|_, _, _| (), move |bounds, (), window, cx| {
+            if crate::theme::lively(cx) && !bounds.intersect(&window.content_mask().bounds).is_empty() && pending.0.replace(false) {
+                window.defer(cx, move |window, cx| {
+                    let _ = state.update(cx, |state, cx| {
+                        if state.focus_handle(cx).is_rendered(window) {
+                            state.focus(window, cx);
+                        }
+                    });
+                });
+            }
+        }).absolute().inset_0()
+    }
+}
+
 pub struct Input {
     spec: InputSpec,
+    autofocus: Autofocus,
     state: Entity<InputState>,
     past: Past,
     sent: SharedString,
@@ -83,6 +120,12 @@ pub(crate) fn looks(theme: &Theme, role: Role, name: &SharedString, placeholder:
     (accessibility, InputEditorStyle { foreground: colors.text, muted_foreground: colors.faint, selection: colors.selection, caret: colors.accent, ..InputEditorStyle::default() })
 }
 
+pub(crate) fn search_state(window: &mut Window, cx: &mut Context<InputState>) -> InputState {
+    let state = InputState::new(window, cx);
+    shortcut::input(&state, true, window, cx);
+    state
+}
+
 pub(crate) fn dress(state: &Entity<InputState>, theme: &Theme, name: &SharedString, placeholder: &SharedString, secret: bool, cx: &mut gpui::App) {
     let (accessibility, style) = looks(theme, if secret { Role::PasswordInput } else { Role::TextInput }, name, placeholder);
     state.update(cx, |state, _| {
@@ -107,8 +150,6 @@ impl Input {
         let limit = Rc::clone(&most);
         let long = Rc::new(Cell::new(spec.value.chars().count()));
         let before = Rc::clone(&long);
-        let me = cx.weak_entity();
-        shortcut::input(Rc::new(move |window, cx| Some(me.upgrade()?.read(cx).composing(window, cx))), window, cx);
         let state = cx.new(|cx| {
             InputState::new(window, cx)
                 .placeholder(spec.placeholder.clone())
@@ -123,12 +164,8 @@ impl Input {
                 cx.notify();
             }),
         ];
-        if spec.autofocus {
-            let state = state.clone();
-            window.defer(cx, move |window, cx| state.update(cx, |state, cx| state.focus(window, cx)));
-        }
         let (sent, applied) = (spec.value.clone(), (false, spec.kind == InputKind::Password));
-        Self { spec, state, past: Past::default(), sent, offered: None, waiting: None, problem: None, shown: false, applied, most, _heard: heard }
+        Self { spec, autofocus: Autofocus::default(), state, past: Past::default(), sent, offered: None, waiting: None, problem: None, shown: false, applied, most, _heard: heard }
     }
 
     pub fn text(&self, cx: &gpui::App) -> SharedString {
@@ -136,7 +173,7 @@ impl Input {
     }
 
     pub(crate) fn unsent(&self, cx: &gpui::App) -> Option<SharedString> {
-        if matches!(self.spec.send, SendWhen::Enter | SendWhen::Leave) || self.state.read(cx).is_composing() {
+        if self.spec.disabled || matches!(self.spec.send, SendWhen::Enter | SendWhen::Leave) || self.state.read(cx).is_composing() {
             return None;
         }
         self.spec.kind.tidy(&self.text(cx), &self.spec.limits).ok().filter(|text| *text != self.sent.as_ref()).map(Into::into)
@@ -174,6 +211,9 @@ impl Input {
     }
 
     pub fn respec(&mut self, spec: InputSpec, window: &mut Window, cx: &mut Context<Self>) {
+        if spec.disabled || self.spec.send != spec.send {
+            self.waiting = None;
+        }
         if spec.placeholder != self.spec.placeholder {
             let placeholder = spec.placeholder.clone();
             self.state.update(cx, |state, cx| state.set_placeholder(placeholder, window, cx));
@@ -185,6 +225,11 @@ impl Input {
 
     pub fn settled(&self, cx: &gpui::App) -> Option<SharedString> {
         (!self.state.read(cx).is_composing()).then(|| self.text(cx))
+    }
+
+    pub fn with_autofocus(mut self, request: Autofocus) -> Self {
+        self.autofocus = request;
+        self
     }
 
     pub fn wants_focus(&self) -> bool {
@@ -218,6 +263,7 @@ impl Input {
                 self.changed(window, cx);
             }
             InputEvent::PressEnter { .. } => self.enter(window, cx),
+            InputEvent::Blur if self.spec.disabled || self.state.read(cx).is_composing() => {}
             InputEvent::Blur => {
                 if self.spec.send != SendWhen::Enter {
                     self.hand_over(cx);
@@ -232,7 +278,7 @@ impl Input {
     fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.problem = None;
         self.offered = None;
-        if self.state.read(cx).is_composing() {
+        if self.spec.disabled || self.state.read(cx).is_composing() {
             return;
         }
         self.waiting = None;
@@ -244,6 +290,9 @@ impl Input {
                     loop {
                         cx.background_executor().timer(pause).await;
                         let waits = this.update(cx, |this, cx| {
+                            if this.spec.disabled || this.spec.send != SendWhen::Pause {
+                                return false;
+                            }
                             let composing = this.state.read(cx).is_composing();
                             if !composing {
                                 this.hand_over(cx);
@@ -262,6 +311,9 @@ impl Input {
     }
 
     fn hand_over(&mut self, cx: &mut Context<Self>) {
+        if self.spec.disabled || self.spec.send == SendWhen::Enter || self.state.read(cx).is_composing() {
+            return;
+        }
         self.waiting = None;
         match self.spec.kind.tidy(&self.text(cx), &self.spec.limits) {
             Ok(text) => {
@@ -277,7 +329,7 @@ impl Input {
     }
 
     fn enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.state.read(cx).is_composing() {
+        if self.spec.disabled || self.state.read(cx).is_composing() {
             return;
         }
         self.waiting = None;
@@ -356,6 +408,23 @@ impl Render for Input {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::of(cx);
         let colors = theme.colors;
+        if !crate::theme::lively(cx) {
+            let text = self.text(cx);
+            let empty = text.is_empty();
+            let secret = self.spec.kind == InputKind::Password;
+            let shown = if empty { self.spec.placeholder.clone() } else if secret { "•".repeat(text.chars().count()).into() } else { text };
+            return div()
+                .w_full().min_w_0().flex().items_center().gap(theme.space(Size::S))
+                .rounded(theme.radius(Radius::Medium)).bg(colors.sunken).px(theme.space(Size::M)).h(theme.control_height(Size::M))
+                .when(self.spec.disabled, |made| made.opacity(FADED))
+                .when_some(self.spec.before.clone(), |made, before| made.child(before(window, cx)))
+                .child(div().flex_1().min_w_0().truncate().when(empty, |made| made.text_color(colors.faint)).child(shown))
+                .when(secret, |made| made.child(Icon::new("eye").size(Size::Xs)))
+                .when(self.spec.kind == InputKind::Number, |made| made.child(self.steppers(&theme, cx)))
+                .when_some(self.spec.after.clone(), |made, after| made.child(after(window, cx)))
+                .into_any_element();
+        }
+        self.state.update(cx, |state, cx| shortcut::input(state, false, window, cx));
         let secret = self.spec.kind == InputKind::Password;
         dress(&self.state, &theme, &self.spec.name, &self.spec.placeholder, secret, cx);
         let off = self.spec.disabled;
@@ -390,6 +459,8 @@ impl Render for Input {
 
         div()
             .id(("input", cx.entity_id()))
+            .relative()
+            .when(self.wants_focus() && self.autofocus.pending(), |made| made.child(self.autofocus.when_visible(&self.state)))
             .w_full()
             .min_w_0()
             .flex()
@@ -457,6 +528,7 @@ impl Render for Input {
                         .child(words),
                 )
             })
+            .into_any_element()
     }
 }
 

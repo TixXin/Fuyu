@@ -72,8 +72,7 @@ impl RenderOnce for Toggle {
         let change = self.on_change;
         div()
             .id(self.id)
-            .role(Role::Switch)
-            .aria_label(self.label.clone())
+            .when(lively(cx), |made| made.role(Role::Switch).aria_label(self.label.clone()))
             .aria_toggled(if value { Toggled::True } else { Toggled::False })
             .aria_disabled(self.disabled)
             .when(!self.hint.is_empty(), |made| made.aria_description(self.hint.clone()))
@@ -93,9 +92,9 @@ impl RenderOnce for Toggle {
             .when(self.bare, |made| made.flex_none().rounded_full())
             .child(track)
             .when(self.disabled, |made| made.opacity(FADED))
-            .when(!self.disabled, |made| {
+            .when(!self.disabled && lively(cx), |made| {
                 made.focusable()
-                    .tab_stop(lively(cx))
+                    .tab_stop(true)
                     .cursor_pointer()
                     .on_click(move |_, window, cx| {
                         cx.stop_propagation();

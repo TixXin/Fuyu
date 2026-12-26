@@ -250,3 +250,22 @@ fn the_lines_of_a_stopped_plugin_go_away(cx: &mut TestAppContext) {
     bench.wait(1_000);
     assert!(bench.shows("正在播放：others") && !bench.shows("正在播放：words"));
 }
+
+#[gpui::test]
+fn tab_and_enter_activate_the_line_without_opening_the_island(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    put(&mut bench, &[line("a", "words", None)]);
+    for _ in 0..10 {
+        bench.keys("tab");
+        if bench.cx.update(|window, _| {
+            let tree = window.last_a11y_tree_update().unwrap();
+            tree.nodes.iter().any(|(id, node)| *id == tree.focus && node.label() == Some("正在播放：words") && node.supports_action(gpui::accesskit::Action::Click))
+        }) {
+            bench.press_key("enter");
+            assert_eq!(bench.host.line_pressed.take(), ["a"]);
+            assert_eq!(bench.face(), Face::Bar);
+            return;
+        }
+    }
+    panic!("the line was skipped");
+}

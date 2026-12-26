@@ -357,7 +357,7 @@ fn a_secret_is_never_shown_only_replaced(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_secret_typed_without_enter_is_kept_once_the_field_is_left(cx: &mut TestAppContext) {
+fn a_secret_is_only_sent_on_enter_even_after_leaving_the_field(cx: &mut TestAppContext) {
     let (_, log, cx) = form_of(cx, picking);
     cx.update(|window, _| window.activate_window());
     cx.press(Role::PasswordInput, "令牌");
@@ -366,6 +366,9 @@ fn a_secret_typed_without_enter_is_kept_once_the_field_is_left(cx: &mut TestAppC
     assert!(log.take().is_empty());
     cx.keys("tab");
     cx.wait(50);
+    assert!(log.take().is_empty());
+    cx.press(Role::PasswordInput, "令牌");
+    cx.keys("enter");
     assert_eq!(log.take(), [change("token", Value::Text("new-one".into()))]);
 }
 

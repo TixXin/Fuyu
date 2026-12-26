@@ -65,7 +65,7 @@ impl Page {
         }
         let given = spec(made, keeps);
         let first: SharedString = given.value.clone();
-        let entity = cx.new(|cx| Textarea::new(given, window, cx));
+        let entity = cx.new(|cx| Textarea::new(given, window, cx).with_autofocus(self.autofocus.clone()));
         let key = made.key.clone();
         let heard = cx.subscribe(&entity, move |page, _, sent: &TextareaSent, _| page.hear_area(&key, sent));
         let key = made.key.clone();

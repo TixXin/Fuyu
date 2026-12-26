@@ -2,6 +2,7 @@ mod cells;
 mod editor;
 mod held;
 mod keys;
+mod layers;
 mod letters;
 mod mark;
 mod paint;
@@ -27,6 +28,7 @@ use crate::{
 };
 
 pub use editor::{Down, Editor, Escape, Typing};
+pub(crate) use layers::Layers;
 pub use letters::{Letters, Mask, system as system_letters};
 pub use mark::{Change, Dot, Fill, Handle, INKS, Kind, Level, Mark, Span, Style, Tool, mark_at};
 pub use paint::{Cut, Picture, compose};
@@ -68,13 +70,6 @@ struct Writing {
     _heard: Subscription,
 }
 
-#[derive(Default)]
-struct Layers {
-    base: Option<(u64, Arc<RenderImage>)>,
-    over: Option<(u64, Mark, Cut, Arc<RenderImage>)>,
-    gone: Vec<Arc<RenderImage>>,
-}
-
 #[derive(Clone, Copy, Default)]
 struct Placed {
     offset: Point<Pixels>,
@@ -85,7 +80,6 @@ pub struct ImageAnnotate {
     picture: Arc<Picture>,
     editor: Editor,
     extra: Vec<Extra>,
-    letters: Rc<dyn Letters>,
     focus: FocusHandle,
     layers: Layers,
     placed: Placed,
@@ -117,18 +111,15 @@ impl ImageAnnotate {
         let focus = cx.focus_handle();
         let first = focus.clone();
         window.defer(cx, move |window, cx| window.focus(&first, cx));
-        let released = cx.on_release(|this, cx| {
-            let layers = std::mem::take(&mut this.layers);
-            let held = layers.base.map(|held| held.1).into_iter().chain(layers.over.map(|held| held.3)).chain(layers.gone);
-            held.for_each(|image| cx.drop_image(image, None));
-        });
+        let released = cx.on_release(|this, cx| this.layers.release(cx));
+        let picture = Arc::new(picture);
+        let layers = Layers::new(&picture, letters, cx);
         Self {
-            picture: Arc::new(picture),
+            picture,
             editor: Editor::new(&setup.tools, setup.style, setup.marks, scale),
             extra: setup.extra,
-            letters,
             focus,
-            layers: Layers::default(),
+            layers,
             placed: Placed::default(),
             writing: None,
             asking: None,
@@ -161,9 +152,9 @@ impl ImageAnnotate {
         }
     }
 
-    pub fn export(&self) -> Option<Picture> {
-        let whole = self.picture.whole();
-        compose(&self.picture, self.editor.marks(), whole, whole, self.letters.as_ref())
+    pub fn export(&self, cx: &App) -> Task<Option<Picture>> {
+        let made = self.layers.export(self.editor.marks().to_vec(), self.picture.whole(), cx);
+        cx.spawn(async move |_| made.await.map(|(picture, _)| picture))
     }
 
     fn changed(&mut self, cx: &mut Context<Self>) {
@@ -348,50 +339,12 @@ impl ImageAnnotate {
         }
     }
 
-    fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let whole = self.picture.whole();
-        let version = self.editor.version();
-        if self.layers.base.as_ref().is_none_or(|held| held.0 != version) {
-            let made = compose(&self.picture, &self.editor.settled(), whole, whole, self.letters.as_ref()).and_then(|picture| texture(&picture));
-            if let Some(made) = made
-                && let Some(old) = self.layers.base.replace((version, made))
-            {
-                self.layers.gone.push(old.1);
-            }
-        }
-        match self.editor.live() {
-            None => {
-                if let Some(old) = self.layers.over.take() {
-                    self.layers.gone.push(old.3);
-                }
-            }
-            Some(live) => {
-                let cut = if matches!(live.kind, Kind::Spotlight { .. }) { Some(whole) } else { Cut::around(live.bounds().grown(live.size * 4.0 + 2.0)).overlap(whole) };
-                let same = self.layers.over.as_ref().is_some_and(|held| held.0 == version && held.1 == *live && Some(held.2) == cut);
-                if !same && let Some(cut) = cut {
-                    let live = live.clone();
-                    let mut marks = self.editor.settled();
-                    marks.push(live.clone());
-                    let made = compose(&self.picture, &marks, whole, cut, self.letters.as_ref()).and_then(|picture| texture(&picture));
-                    if let Some(made) = made
-                        && let Some(old) = self.layers.over.replace((version, live, cut, made))
-                    {
-                        self.layers.gone.push(old.3);
-                    }
-                }
-            }
-        }
-        for image in self.layers.gone.drain(..) {
-            cx.drop_image(image, Some(window));
-        }
-    }
-
     fn surface(&self, theme: &Rc<Theme>, cx: &mut Context<Self>) -> impl IntoElement {
         let this = cx.entity();
         let painter = this.clone();
         let (wide, tall) = (self.picture.width() as f32, self.picture.height() as f32);
-        let base = self.layers.base.as_ref().map(|held| Arc::clone(&held.1));
-        let over = self.layers.over.as_ref().map(|held| (held.2.span(), Arc::clone(&held.3)));
+        let base = self.layers.marked.as_ref().map(|held| Arc::clone(&held.2)).or_else(|| self.layers.base.clone());
+        let over = self.layers.over.as_ref().map(|held| (held.3.span(), Arc::clone(&held.4)));
         let picked = self.editor.picked().map(|mark| (mark.bounds(), if self.editor.tool().is_none() { mark.handles() } else { Vec::new() }));
         let busy = self.editor.busy();
         let framed = self.framed.is_some();
@@ -457,7 +410,7 @@ impl ImageAnnotate {
 
 impl Render for ImageAnnotate {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.refresh(window, cx);
+        self.layers.refresh(&self.editor, Some(self.picture.whole()), window, cx, |this| &mut this.layers);
         let theme = Theme::of(cx);
         let lang = theme.lang;
         let this = cx.weak_entity();

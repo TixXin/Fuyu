@@ -188,12 +188,13 @@ impl RenderOnce for Button {
         let theme = Theme::of(cx);
         let state = window.use_keyed_state((self.id.clone(), "press"), cx, |_, _| Pressing::default());
         let now = clock(cx);
+        let interactive = lively(cx);
         let delay = self.delay;
         state.update(cx, |state, cx| {
             let born = *state.born.get_or_insert(now);
             let left = (born + delay).saturating_sub(now);
             state.ready = left.is_zero();
-            if !state.ready && state.waiting.is_none() {
+            if interactive && !state.ready && state.waiting.is_none() {
                 state.waiting = Some(cx.spawn(async move |state, cx| {
                     cx.background_executor().timer(left).await;
                     let _ = state.update(cx, |state, cx| {
@@ -206,10 +207,15 @@ impl RenderOnce for Button {
         let asking = state.read(cx).asking.is_some();
         let ready = state.read(cx).ready;
         let off = self.disabled || !ready;
-        let live = !off && !self.busy;
+        let live = interactive && !off && !self.busy;
 
         let pressed = self.pressed(state.downgrade(), &theme);
         let fresh = state.update(cx, |state, _| {
+            if !interactive {
+                state.shortcut = None;
+                state.press = None;
+                return false;
+            }
             let fresh = state.shortcut.is_none() && !self.shortcut.is_empty();
             if state.shortcut.as_ref().map_or("", |(words, _)| words.as_ref()) != self.shortcut.as_ref() {
                 state.shortcut = shortcut::read(&self.shortcut).map(|keys| (self.shortcut.clone(), keys));
@@ -266,8 +272,7 @@ impl RenderOnce for Button {
 
         div()
             .id(self.id)
-            .role(Role::Button)
-            .aria_label(said)
+            .when(interactive, |made| made.role(Role::Button).aria_label(said))
             .aria_disabled(off)
             .when(self.busy, |made| made.aria_description(Word::Busy.shared(theme.lang)))
             .when(!self.shortcut.is_empty(), |made| made.aria_keyshortcuts(self.shortcut.clone()))
@@ -294,9 +299,9 @@ impl RenderOnce for Button {
                 Tone::Plain => Tone::Accent,
                 tone => tone,
             }).solid() } else { keys })))
-            .tip(tip, &theme)
+            .when(interactive, |made| made.tip(tip, &theme))
             .when(off, |made| made.opacity(FADED))
-            .when(!off, |made| made.focusable().tab_stop(lively(cx)))
+            .when(interactive && !off, |made| made.focusable().tab_stop(true))
             .when(live, |made| {
                 let calm = state.clone();
                 made.cursor_pointer()

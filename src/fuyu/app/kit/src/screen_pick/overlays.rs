@@ -77,9 +77,15 @@ impl ScreenPick {
             return place.child(label).into_any_element();
         }
         let name = SharedString::from(format!("{} {text}", Word::PickSize.text(theme.lang)));
+        let focus = theme.colors.focus;
+        let accessible = cx.weak_entity();
         place
             .occlude()
-            .child(label.role(Role::Button).aria_label(name).cursor_pointer().on_click(cx.listener(|this, _, window, cx| this.resize_by_typing(window, cx))))
+            .child(label.role(Role::Button).aria_label(name).tab_index(1).focus_visible(move |style| style.border_color(focus)).cursor_pointer()
+                .on_a11y_action(gpui::accesskit::Action::Click, move |_, window, cx| {
+                    drop(accessible.update(cx, |this, cx| this.resize_by_typing(window, cx)));
+                })
+                .on_click(cx.listener(|this, _, window, cx| this.resize_by_typing(window, cx))))
             .into_any_element()
     }
 

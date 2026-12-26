@@ -114,7 +114,7 @@ struct Hand {
 
 impl Hand {
     fn open(&self, window: &mut Window, cx: &mut App) {
-        let search = self.search.then(|| cx.new(|cx| InputState::new(window, cx)));
+        let search = self.search.then(|| cx.new(|cx| crate::input::search_state(window, cx)));
         let heard = search.as_ref().map(|search| {
             let state = self.state.downgrade();
             cx.subscribe(search, move |_, event: &InputEvent, cx| {
@@ -178,6 +178,9 @@ impl Hand {
     fn key(&self, key: &str, window: &mut Window, cx: &mut App) -> bool {
         let (open, at) = {
             let state = self.state.read(cx);
+            if state.search.as_ref().is_some_and(|search| search.read(cx).is_composing()) {
+                return false;
+            }
             (state.open, state.at)
         };
         if !open {
@@ -217,12 +220,13 @@ impl RenderOnce for Select {
         });
         let (open, at, target, handle, scroll, search) = {
             let state = state.read(cx);
-            (state.open && !self.disabled, state.at, state.target, state.handle.clone(), state.scroll.clone(), state.search.clone())
+            (state.open && !self.disabled && lively(cx), state.at, state.target, state.handle.clone(), state.scroll.clone(), state.search.clone())
         };
         let picked = self.options.iter().find(|opt| opt.id == self.value).cloned();
         let query = search.as_ref().map(|search| search.read(cx).value()).unwrap_or_default();
         let shown = Rc::new(matching(&self.options, &query));
         let hand = Hand { state: state.clone(), options: Rc::new(self.options), shown: Rc::clone(&shown), value: self.value.clone(), search: self.search, on_pick: self.on_pick };
+        let interactive = lively(cx);
         let off = self.disabled;
         let ringed = by_keyboard(&handle, window) || open;
         let placeholder = if self.placeholder.is_empty() { Word::Choose.shared(theme.lang) } else { self.placeholder };
@@ -310,7 +314,7 @@ impl RenderOnce for Select {
                     .child(div().flex_1().min_w_0().truncate().when(picked.is_none(), |made| made.text_color(colors.faint)).child(said.clone()))
                     .child(Icon::new("chevrons-up-down").size(Size::Xs).paint(crate::Tone::Dim)),
             })
-            .when(!off, |made| {
+            .when(interactive && !off, |made| {
                 made.cursor_pointer().hover(move |style| style.bg(colors.press).edged(colors.edge_over)).on_click(move |_, window, cx| {
                     cx.stop_propagation();
                     if press.state.read(cx).open { press.close(window, cx) } else { press.open(window, cx) }
@@ -328,7 +332,7 @@ impl RenderOnce for Select {
             .child(trigger)
             .children(menu)
             .when(off, |made| made.opacity(FADED));
-        if off {
+        if off || !interactive {
             return whole;
         }
         let (up, down, enter, escape, next, previous) = (hand.clone(), hand.clone(), hand.clone(), hand.clone(), hand.clone(), hand.clone());

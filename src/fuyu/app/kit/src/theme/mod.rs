@@ -108,6 +108,7 @@ impl Default for Spec {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Theme {
+    source: Spec,
     pub look: Look,
     pub skin: Skin,
     pub lang: Lang,
@@ -123,6 +124,7 @@ pub struct Theme {
 impl Theme {
     pub fn new(spec: &Spec) -> Self {
         Self {
+            source: spec.clone(),
             look: spec.look,
             skin: spec.skin,
             lang: spec.lang,
@@ -134,6 +136,16 @@ impl Theme {
             zone: spec.zone.clone(),
             contrast: spec.contrast,
         }
+    }
+
+    pub fn with_look(&self, look: Look) -> Self {
+        let mut made = self.clone();
+        if look != self.look {
+            made.look = look;
+            made.source.look = look;
+            made.colors = Palette::new(&made.source);
+        }
+        made
     }
 
     pub fn of(cx: &App) -> Rc<Self> {

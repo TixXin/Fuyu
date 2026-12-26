@@ -314,10 +314,18 @@ impl Island {
             let text = Text::new("line-text", entry.spans.iter().cloned());
             text.lines(1).size(Size::S).into_any_element()
         });
+        let focus = theme.colors.focus;
+        let accessible = key.clone();
+        let island = cx.weak_entity();
         let made = row(theme)
             .id(SharedString::from(format!("line {key}")))
             .role(Role::Button)
             .aria_label(named(&entry.name, &written(entry), theme.lang))
+            .tab_index(0)
+            .focus_visible(move |style| style.bg(focus.opacity(0.25)))
+            .on_a11y_action(gpui::accesskit::Action::Click, move |_, window, cx| {
+                drop(island.update(cx, |island, cx| island.line_pressed(&accessible, window, cx)));
+            })
             .min_w_0()
             .max_w_full()
             .overflow_hidden()

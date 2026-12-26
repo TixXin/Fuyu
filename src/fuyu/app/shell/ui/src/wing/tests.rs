@@ -26,10 +26,14 @@ struct Heard {
     seen: RefCell<Vec<(String, bool)>>,
     deeds: RefCell<Vec<WingDeed>>,
     takes_escape: Cell<bool>,
+    select: Cell<bool>,
 }
 
 impl WingHost for Rc<Heard> {
     fn page(&self, _: &PageEntry, _: Size<Pixels>, _: &mut Window, _: &mut App) -> AnyElement {
+        if self.select.get() {
+            return app_kit::select::Select::new("pick", "选择", [app_kit::Opt::new("a", "甲")]).into_any_element();
+        }
         div().into_any_element()
     }
 
@@ -295,4 +299,52 @@ fn a_page_that_goes_away_leaves_its_neighbour_in_the_drawer(cx: &mut TestAppCont
     bench.ask(|wing, cx| wing.set_pages(Vec::new(), Vec::new(), cx));
     assert!(bench.open());
     assert_eq!(bench.heard.seen.take(), [seen("notes", false)]);
+}
+
+#[gpui::test]
+fn the_handle_opens_once_from_the_keyboard(cx: &mut TestAppContext) {
+    let bench = bench(on(Side::default()), cx);
+    let handle = bench.cx.windows()[0];
+    let mut there = VisualTestContext::from_window(handle, bench.cx);
+    there.simulate_accessibility_activation();
+    there.update(|window, _| window.refresh());
+    there.run_until_parked();
+    there.update(|window, _| {
+        let tree = window.last_a11y_tree_update().unwrap();
+        let (_, button) = tree.nodes.iter().find(|(_, node)| node.role() == gpui::Role::Button).unwrap();
+        assert!(button.supports_action(gpui::accesskit::Action::Click));
+        assert!(button.supports_action(gpui::accesskit::Action::Focus));
+    });
+    there.simulate_keystrokes("tab enter");
+    there.simulate_event(gpui::KeyUpEvent { keystroke: gpui::Keystroke::parse("enter").unwrap() });
+    there.run_until_parked();
+    assert!(bench.open());
+    assert_eq!(bench.heard.seen.take(), [seen("notes", true)]);
+}
+
+#[gpui::test]
+fn an_arrow_inside_a_select_does_not_turn_the_drawer_page(cx: &mut TestAppContext) {
+    let mut bench = bench(on(Side::default()), cx);
+    bench.heard.select.set(true);
+    bench.ask(|wing, cx| wing.open_page(&"notes".into(), true, cx));
+    bench.heard.seen.take();
+    let window = bench.drawer().unwrap();
+    let mut there = VisualTestContext::from_window(window, bench.cx);
+    there.simulate_accessibility_activation();
+    there.update(|window, _| window.refresh());
+    there.run_until_parked();
+    for _ in 0..20 {
+        there.simulate_keystrokes("tab");
+        there.run_until_parked();
+        if there.update(|window, _| {
+            let tree = window.last_a11y_tree_update().unwrap();
+            tree.nodes.iter().any(|(id, node)| *id == tree.focus && node.role() == gpui::Role::ComboBox)
+        }) {
+            there.simulate_keystrokes("right");
+            there.run_until_parked();
+            assert!(bench.heard.seen.take().is_empty());
+            return;
+        }
+    }
+    panic!("the select was skipped");
 }

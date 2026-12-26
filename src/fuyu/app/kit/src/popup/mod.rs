@@ -31,15 +31,19 @@ fn below(target: Bounds<Pixels>, area: Bounds<Pixels>, scale: f32) -> (bool, Pix
     let (under, over) = (area.bottom() - target.bottom() - gap, target.top() - area.top() - gap);
     let most = px(TALLEST) * scale;
     let below = under >= over || under >= most;
-    (below, if below { under } else { over }.min(most).max(px(48.0)))
+    (below, if below { under } else { over }.min(most).max(px(48.0)).min(within::available(area).height))
 }
 
 pub(crate) fn room(target: Bounds<Pixels>, window: &Window, cx: &App) -> Pixels {
     below(target, area(window, cx), window.rem_size() / px(16.0)).1
 }
 
+pub(crate) fn inner_width(window: &Window, cx: &App) -> Pixels {
+    (within::available(area(window, cx)).width - px(2.0)).max(px(0.0))
+}
+
 pub(crate) fn height(window: &Window, cx: &App) -> Pixels {
-    (area(window, cx).size.height - px(EDGE * 2.0)).max(px(48.0))
+    within::available(area(window, cx)).height
 }
 
 pub(crate) fn give_back(handle: FocusHandle, window: &mut Window, cx: &mut App) {
@@ -74,7 +78,9 @@ pub(crate) fn raise(theme: &Rc<Theme>, place: impl ParentElement + IntoElement, 
 pub(crate) fn popup(theme: &Rc<Theme>, target: Bounds<Pixels>, widest: f32, child: impl IntoElement, window: &Window, cx: &App) -> Deferred {
     let area = area(window, cx);
     let (below, _) = below(target, area, window.rem_size() / px(16.0));
-    let shell = sheet(theme).min_w(target.size.width.min(unit(widest).to_pixels(window.rem_size()))).max_w(unit(widest)).child(child);
+    let available = within::available(area);
+    let width = unit(widest).to_pixels(window.rem_size()).clamp(px(0.0), available.width);
+    let shell = sheet(theme).min_w(target.size.width.min(width)).max_w(width).max_h(available.height).child(child);
     raise(theme, within(target, area, below), shell, cx)
 }
 
@@ -141,7 +147,7 @@ pub(crate) fn options(theme: &Theme, given: Options) -> AnyElement {
         .role(Role::ListBox)
         .aria_size_of_set(count)
         .p(unit(4.0))
-        .max_h(given.tallest)
+        .max_h(given.tallest.max(px(0.0)))
         .overflow_y_scroll()
         .track_scroll(&given.scroll)
         .children(rows)

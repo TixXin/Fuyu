@@ -1,6 +1,7 @@
 use std::{cell::RefCell, collections::HashMap, rc::Rc, time::Duration};
 
-use gpui::{App, FocusHandle, Global, KeyContext, Keystroke, Modifiers, SharedString, Subscription, WeakEntity, Window, WindowId};
+use gpui_base::input::{InputBaseState, InputModeKind};
+use gpui::{App, Context, EntityId, FocusHandle, Focusable, Global, KeyContext, Keystroke, Modifiers, SharedString, Subscription, WeakEntity, Window, WindowId};
 
 use crate::{button::Pressing, control::clock};
 
@@ -9,7 +10,18 @@ const EDITING: [&str; 13] = ["a", "c", "v", "x", "y", "z", "left", "right", "up"
 const MOVING: [&str; 10] = ["enter", "space", "tab", "escape", "left", "right", "up", "down", "home", "end"];
 const STUCK: Duration = Duration::from_millis(1200);
 
-pub(crate) type Composing = Rc<dyn Fn(&Window, &App) -> Option<bool>>;
+type Editing = Box<dyn Fn(&Window, &App) -> Option<EditorFocus>>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EditorFocus {
+    Floor,
+    Control,
+    Empty,
+    Filled,
+    Arrows,
+    Composing,
+}
+
 pub(crate) type Catch = Rc<dyn Fn(&Keystroke, &mut Window, &mut App) -> bool>;
 pub(crate) type Shortcut = (SharedString, Keystroke);
 
@@ -17,7 +29,7 @@ pub(crate) type Shortcut = (SharedString, Keystroke);
 struct Room {
     floor: Option<FocusHandle>,
     buttons: Vec<WeakEntity<Pressing>>,
-    inputs: Vec<Composing>,
+    inputs: HashMap<EntityId, Editing>,
     held: Option<(Keystroke, Duration)>,
     catch: Option<Catch>,
     measuring: bool,
@@ -79,8 +91,52 @@ pub fn measuring<R>(window: &mut Window, cx: &mut App, work: impl FnOnce(&mut Wi
     made
 }
 
-pub(crate) fn input(composing: Composing, window: &Window, cx: &App) {
-    within(window, cx, |room| room.inputs.push(composing));
+pub(crate) fn input<M: InputModeKind>(state: &InputBaseState<M>, arrows: bool, window: &Window, cx: &mut Context<InputBaseState<M>>) {
+    let id = cx.entity_id();
+    if !crate::theme::lively(cx) || within(window, cx, |room| room.measuring || room.inputs.contains_key(&id)) != Some(false) {
+        return;
+    }
+    let focus = state.focus_handle(cx);
+    let editor = cx.weak_entity();
+    let read: Editing = Box::new(move |window, cx| {
+        if !focus.is_focused(window) {
+            return None;
+        }
+        let editor = editor.upgrade()?;
+        let state = editor.read(cx);
+        Some(if state.is_composing() {
+            EditorFocus::Composing
+        } else if arrows {
+            EditorFocus::Arrows
+        } else if state.text().len() == 0 {
+            EditorFocus::Empty
+        } else {
+            EditorFocus::Filled
+        })
+    });
+    within(window, cx, |room| room.inputs.insert(id, read));
+    let window = window.window_handle().window_id();
+    cx.on_release(move |_, cx| {
+        if let Some(all) = cx.try_global::<Shortcuts>()
+            && let Some(room) = all.rooms.borrow_mut().get_mut(&window)
+        {
+            room.inputs.remove(&id);
+        }
+    }).detach();
+}
+
+pub fn editor_focus(window: &Window, cx: &App) -> EditorFocus {
+    if on_floor(window, cx) {
+        return EditorFocus::Floor;
+    }
+    if let Some(focus) = within(window, cx, |room| room.inputs.values().find_map(|read| read(window, cx))).flatten() {
+        return focus;
+    }
+    if window.context_stack().iter().any(|context| context.contains(TYPING) || context.contains("Input")) {
+        EditorFocus::Arrows
+    } else {
+        EditorFocus::Control
+    }
 }
 
 pub(crate) fn catch(catch: Option<Catch>, window: &Window, cx: &App) {
@@ -350,12 +406,14 @@ fn belongs_elsewhere(pressed: &Keystroke, contexts: &[KeyContext], on_floor: boo
 }
 
 fn hear(pressed: &Keystroke, contexts: &[KeyContext], window: &mut Window, cx: &mut App) -> bool {
-    if let Some(catch) = within(window, cx, |room| room.catch.clone()).flatten() && catch(pressed, window, cx) {
+    if let Some(catch) = within(window, cx, |room| room.catch.clone()).flatten()
+        && editor_focus(window, cx) != EditorFocus::Composing && catch(pressed, window, cx)
+    {
         return true;
     }
-    let Some((floor, buttons, inputs)) = within(window, cx, |room| {
+    let Some((floor, buttons)) = within(window, cx, |room| {
         room.buttons.retain(|kept| kept.upgrade().is_some());
-        (room.floor.clone(), room.buttons.clone(), room.inputs.clone())
+        (room.floor.clone(), room.buttons.clone())
     }) else {
         return false;
     };
@@ -365,15 +423,7 @@ fn hear(pressed: &Keystroke, contexts: &[KeyContext], window: &mut Window, cx: &
         return false;
     };
     let on_floor = floor.is_none_or(|floor| floor.is_focused(window)) || window.focused(cx).is_none();
-    let (mut there, mut composing) = (Vec::new(), false);
-    for input in inputs {
-        if let Some(busy) = input(window, cx) {
-            composing |= busy;
-            there.push(input);
-        }
-    }
-    within(window, cx, |room| room.inputs = there);
-    if belongs_elsewhere(pressed, contexts, on_floor) || composing {
+    if belongs_elsewhere(pressed, contexts, on_floor) || editor_focus(window, cx) == EditorFocus::Composing {
         return false;
     }
     let now = clock(cx);
@@ -391,6 +441,25 @@ fn hear(pressed: &Keystroke, contexts: &[KeyContext], window: &mut Window, cx: &
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[gpui::test]
+    fn released_editors_leave_no_keyboard_checks(cx: &mut gpui::TestAppContext) {
+        use gpui::ParentElement;
+        use crate::{input::{Input, InputSpec}, testing::Seen};
+        let visible = Rc::new(std::cell::Cell::new(true));
+        let shown = Rc::clone(&visible);
+        let cx = crate::testing::show(cx, move |window, cx| {
+            let count = if shown.get() { 8 } else { 0 };
+            gpui::div().children((0..count).map(|index: usize| window.use_keyed_state(("input", index), cx, |window, cx| Input::new(InputSpec::default(), window, cx))))
+        });
+        let count = |cx: &mut gpui::VisualTestContext| cx.update(|window, cx| within(window, cx, |room| room.inputs.len()));
+        assert_eq!(count(cx), Some(8));
+        visible.set(false);
+        cx.redraw();
+        cx.redraw();
+        cx.simulate_keystrokes("a");
+        assert_eq!(count(cx), Some(0));
+    }
 
     #[test]
     fn a_shortcut_is_read_into_keys() {

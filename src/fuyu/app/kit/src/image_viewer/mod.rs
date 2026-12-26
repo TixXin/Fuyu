@@ -2,7 +2,7 @@ mod look;
 
 use std::{rc::Rc, sync::Arc};
 
-use gpui::{App, AppContext, Bounds, Context, Corners, Entity, EventEmitter, FocusHandle, Focusable, ImageFrame, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, PinchEvent, Pixels, Point, Render, RenderImage, Role, ScrollDelta, ScrollEvent, SharedString, StatefulInteractiveElement, Styled, Task, Window, canvas, div, point, prelude::FluentBuilder, px, rgb};
+use gpui::{App, AppContext, Bounds, Context, Corners, Entity, EventEmitter, FocusHandle, Focusable, ImageFrame, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, PinchEvent, Pixels, Point, Render, RenderImage, Role, ScrollDelta, ScrollEvent, SharedString, StatefulInteractiveElement, Styled, Task, Window, canvas, div, point, prelude::FluentBuilder, px};
 
 use crate::{button::{Button, ButtonStyle}, control::{Lettered, Ring, by_keyboard, plain_key}, icon::Icon, image::{Got, Seen, Shown, Source, Trouble, Wanted, any_size, left, natural, picture, playing, waited}, popup::{notify_later, sheet}, theme::{lively, Radius, Size, Theme, Tone}, words::Word};
 
@@ -23,6 +23,29 @@ pub struct Laid {
     pub height: f32,
     pub back: Option<u32>,
     pub front: Option<u32>,
+}
+
+impl Laid {
+    fn colors(&self, theme: &Theme) -> (gpui::Hsla, gpui::Hsla) {
+        let back = self.back.map_or(theme.colors.popup, crate::hex);
+        let front = self.front.map_or(theme.colors.text, crate::hex);
+        let wanted = if theme.contrast { 7.0 } else { 4.5 };
+        let ink = crate::legible(front, back, wanted);
+        if crate::contrast(ink, back) >= wanted {
+            (ink, back)
+        } else {
+            (crate::theme::best_on(back), back)
+        }
+    }
+}
+
+#[derive(PartialEq)]
+struct LetterKey {
+    quarter: u8,
+    size: (f32, f32),
+    style: gpui::TextStyle,
+    theme: Rc<Theme>,
+    scale: f32,
 }
 
 #[derive(Clone)]
@@ -63,7 +86,7 @@ pub struct ImageViewer {
     drawn: Option<Drawn>,
     work: Option<(Arc<RenderImage>, u8, Task<()>)>,
     grip: Option<Point<Pixels>>,
-    letters: Option<(u8, Vec<f32>)>,
+    letters: Option<(LetterKey, Vec<f32>)>,
     handle: FocusHandle,
 }
 
@@ -298,15 +321,16 @@ impl ImageViewer {
         }
     }
 
-    fn letters(&mut self, quarter: u8, size: (f32, f32), window: &Window) -> Vec<f32> {
-        if let Some((_, letters)) = self.letters.as_ref().filter(|(made, _)| *made == quarter) {
+    fn letters(&mut self, quarter: u8, size: (f32, f32), theme: &Rc<Theme>, window: &Window) -> Vec<f32> {
+        let key = LetterKey { quarter, size, style: window.text_style(), theme: Rc::clone(theme), scale: window.scale_factor() };
+        if let Some((_, letters)) = self.letters.as_ref().filter(|(made, _)| *made == key) {
             return letters.clone();
         }
         let letters: Vec<_> = self.spec.words.iter().map(|laid| {
             let [_, _, wide, tall] = turned_box([laid.x, laid.y, laid.width, laid.height], size, quarter);
             letter_size(&laid.text, wide, tall, window)
         }).collect();
-        self.letters = Some((quarter, letters.clone()));
+        self.letters = Some((key, letters.clone()));
         letters
     }
 
@@ -370,9 +394,10 @@ impl Render for ImageViewer {
             (Some(drawn), Some(place)) if !self.spec.words.is_empty() && self.spec.words_opacity > 0.0 => {
                 let (quarter, size) = (drawn.quarter, drawn.size);
                 let step = zoom / window.scale_factor();
-                let letters = self.letters(quarter, size, window);
+                let letters = self.letters(quarter, size, &theme, window);
                 let corner = place.origin - self.area.origin;
                 self.spec.words.iter().zip(letters).map(|(laid, letter)| {
+                    let (front, back) = laid.colors(&theme);
                     let [x, y, wide, tall] = turned_box([laid.x, laid.y, laid.width, laid.height], size, quarter).map(|side| px(side * step));
                     div()
                         .absolute()
@@ -383,8 +408,8 @@ impl Render for ImageViewer {
                         .overflow_hidden()
                         .flex()
                         .items_center()
-                        .bg(laid.back.map_or(theme.colors.popup, |back| rgb(back).into()))
-                        .text_color(laid.front.map_or(theme.colors.text, |front| rgb(front).into()))
+                        .bg(back)
+                        .text_color(front)
                         .text_size(px(letter * step))
                         .line_height(px(letter * step * LINE))
                         .child(div().w_full().child(laid.text.clone()))
