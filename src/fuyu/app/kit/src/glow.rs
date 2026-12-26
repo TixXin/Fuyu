@@ -1,15 +1,58 @@
 use std::{f32::consts::SQRT_2, sync::Arc, time::Duration};
 
-use gpui::{App, Bounds, Corners, ImageFrame, Pixels, RenderImage, Window, point, px, size};
+use gpui::{AppContext, Bounds, Context, Corners, ImageFrame, Pixels, RenderImage, Task, Window, point, px, size};
 
 use crate::theme::{Ground, Look};
 
 const REACH: f32 = 64.0;
 const LONG: usize = 256;
+const KEPT: usize = 2;
 const LOBES: [(f32, f32); 2] = [(9.0, 0.55), (22.0, 0.45)];
 
-pub struct Glow {
-    worn: (Ground, f32, f32),
+type Worn = (Ground, f32, f32);
+
+#[derive(Default)]
+pub struct Glows {
+    made: Vec<Glow>,
+    coming: Option<(Worn, Task<()>)>,
+}
+
+impl Glows {
+    pub fn want(&mut self, ground: Ground, radius: f32, window: &Window, cx: &mut Context<Self>) {
+        let wanted = (ground, radius, window.scale_factor());
+        let is_coming = self.coming.as_ref().is_some_and(|(worn, _)| *worn == wanted);
+        if is_coming || self.made.iter().any(|glow| glow.worn == wanted) {
+            return;
+        }
+        if self.made.is_empty() {
+            self.made.extend(Glow::new(wanted));
+            return;
+        }
+        let making = cx.background_spawn(async move { Glow::new(wanted) });
+        let coming = cx.spawn(async move |this, cx| {
+            let glow = making.await;
+            let _ = this.update(cx, |this, cx| {
+                this.coming = None;
+                this.made.extend(glow);
+                let extra = this.made.len().saturating_sub(KEPT);
+                for old in this.made.drain(..extra) {
+                    for image in old.corners.into_iter().chain(old.sides) {
+                        cx.drop_image(image, None);
+                    }
+                }
+                cx.notify();
+            });
+        });
+        self.coming = Some((wanted, coming));
+    }
+
+    pub fn paint(&self, ground: Ground) -> Option<impl Fn(Bounds<Pixels>, &mut Window) + use<>> {
+        self.made.iter().rev().find(|glow| glow.worn.0 == ground).map(Glow::paint)
+    }
+}
+
+struct Glow {
+    worn: Worn,
     reach: usize,
     inner: usize,
     corners: [Arc<RenderImage>; 4],
@@ -82,7 +125,7 @@ fn drawn(width: usize, height: usize, shade: &Shade, alpha: impl Fn(usize, usize
 }
 
 impl Glow {
-    fn new(ground: Ground, radius: f32, scale: f32) -> Option<Self> {
+    fn new((ground, radius, scale): Worn) -> Option<Self> {
         let shade = match ground.look() {
             Look::Dark => Shade { base: parts(ground.base()), dark: parts(ground.sheet()), strength: 0.75 },
             Look::Light => Shade { base: parts(ground.base()), dark: [0.0; 3], strength: 0.055 },
@@ -109,19 +152,7 @@ impl Glow {
         })
     }
 
-    pub fn keep(kept: &mut Option<Self>, ground: Ground, radius: f32, window: &mut Window, cx: &mut App) {
-        let wanted = (ground, radius, window.scale_factor());
-        if kept.as_ref().is_some_and(|glow| glow.worn == wanted) {
-            return;
-        }
-        if let Some(old) = std::mem::replace(kept, Self::new(ground, radius, wanted.2)) {
-            for image in old.corners.into_iter().chain(old.sides) {
-                cx.drop_image(image, Some(window));
-            }
-        }
-    }
-
-    pub fn paint(&self) -> impl Fn(Bounds<Pixels>, &mut Window) + use<> {
+    fn paint(&self) -> impl Fn(Bounds<Pixels>, &mut Window) + use<> {
         let (corners, sides, scale) = (self.corners.clone(), self.sides.clone(), self.worn.2);
         let (reach, inner) = (self.reach as f32, self.inner as f32);
         move |sheet, window| {

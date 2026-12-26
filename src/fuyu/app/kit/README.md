@@ -42,13 +42,13 @@
 | `capsule` | 一条胶囊里几个图标选一个，选中的是一块圆玻璃，会滑过去 | 放标题栏用。`Capsule::wide(几个)` 是它有多宽，给 `strip` 留位置用；← → 能换 |
 | `strip` | 窗口顶上那一排：左右各放一组图标，空白处能拖窗口、双击放大 | `Strip::new().left(…).right(…)`，右边的从边上往里数。`roaming` 放一个能换边的，走的时候向上滑出、从另一头落下，旁边的挨个补位和让位；一整块东西要进进出出用 `coming`，给宽度和露出多少（0 到 1）。按钮用 `StripButton`（按下缩一下，左键、右键、悬停、← → 都能接）；`trail` 放一条说明在哪一层的 `crumbs`，两边的图标挪动时它跟着让 |
 | `side_nav` | 侧栏里的导航：几组项，有组名的往里缩一格、左边一条竖线串起来，组名能点开收起；选中的底色会滑过去，最下面可以固定几项 | `cx.new` 建一个 `NavState` 记着选了谁、哪组收着，选了发 `NavPicked`。`SideNav::new(id, &state)` 每次重画新建，一组用 `NavSection`，一项用 `NavItem`；空的组写 `empty` 说一句。组名自己也是一页时用 `picks(id)`：点一下选中并展开，再点收起，箭头只管收展；收起时选中的项在里面，底色停在组名上。什么都没选时没有底色，`clear` 取消选中。再点一次已经选中的也会发 `NavPicked`；程序自己换选中的用 `point`，不发。↑ ↓ Home End 能换，选中组名时 ← → 收展 |
-| `side_shell` | 带侧栏的窗口骨架：侧栏和底色连成一片，右边一张带柔影的卡片，收展按钮自带 | `cx.new` 建一个 `Sides` 记着开没开、在哪边，变了发 `SidesChanged`，要存就存这个。`SideShell::new(&sides, ground)` 每次重画新建，`sidebar` 画侧栏、`sheet` 放卡片里的内容、`strip` 加标题栏图标，`tabs` 在标题栏里、侧栏正上方放一条（一般是 `capsule`），跟着侧栏收展和换边；`trail` 放 `crumbs`，和卡片里的内容对齐（里面左右留 `SideShell::INSET`）。底色用 `Ground` 四选一 |
+| `side_shell` | 带侧栏的窗口骨架：侧栏和底色连成一片，右边一张带柔影的卡片，收展按钮自带 | `cx.new` 建一个 `Sides` 记着开没开、在哪边，变了发 `SidesChanged`，要存就存这个。`SideShell::new(&sides, ground)` 每次重画新建，`sidebar` 画侧栏、`sheet` 放卡片里的内容、`strip` 加标题栏图标，`tabs` 在标题栏里、侧栏正上方放一条（一般是 `capsule`），跟着侧栏收展和换边；`trail` 放 `crumbs`，和卡片里的内容对齐（里面左右留 `SideShell::INSET`）。底色用 `Ground` 四选一，换的时候整个窗口的颜色一起渐变 |
 | `metric` | 一个大数字，带单位、说明、涨跌 | 放不下时单位和涨跌先换行，再放不下才省略 |
 | `progress` | 条、圈、格子 | 不知道多久用 `Amount::Unknown`；按时间走的用 `Amount::Span`，不用一直喂数 |
 | `image` | 图片：编号或现成的画面，比例、圆角、铺满还是放全 | 按画多大去要多大的缩略图，同一张只要一次，动图自己走。先用 `serve_pictures` 交进来取图的办法和缓存上限；没人画的图过 20 秒放掉，超了上限马上放 |
 | `image_annotate` | 在图上画标注：12 种工具、选中和改动、撤销重做、额外按钮、出图 | `ImageAnnotate::new(Picture, Setup)` 建一次；改动、按钮、完成、离开由 `Annotated` 报，`export` 出图。预览和出图走同一份 CPU 画法。打码的格子不小于框里字高的一半；`Mark::redaction` 给自动打码用。有没保存的标注时 Esc 要按两次 |
 | `screen_pick` | 冻住的屏幕上选一块或点一个窗口：拖框、改大小、放大镜、量距离、取色、画标注 | 每块屏一个 `ScreenPick`，共用一个 `PickSession`；完成、按钮、取消、取色从会话发出（`PickEvent`），完成时带着裁好画好的 `Picture`。窗口和控件的框由外面给（`PickWindow`，屏幕像素，最上面的排前）。Esc 是热键时外面调 `PickSession::escape`；做失败了调 `retry` 和 `notice` |
-| `context_menu` | 菜单：分组、勾选、危险、停用、右边一截小字、快捷键、子页、搜索 | `ContextMenu` 包住一块，管右键、Shift+F10 和里面的快捷键；`MenuButton` 是「更多」按钮，放标题栏里的加 `in_the_strip`；`Menu` 给自己定位置的用 |
+| `context_menu` | 菜单：分组、勾选、危险、停用、右边一截小字、快捷键、子页、搜索 | `ContextMenu` 包住一块，管右键、Shift+F10 和里面的快捷键；`MenuButton` 是「更多」按钮，放标题栏里的加 `in_the_strip`，开着的时候内容会跟着变，写了 `on_press` 就是左键做事、右键开菜单，`swaps` 让两个图标转着换；`Menu` 给自己定位置的用 |
 | `popover` | 弹层：点开、鼠标停一会儿开、按住才开，挂在旁边或放在正中 | 开关自己管，要从外面管就给 `open`，关掉的时候走 `on_open(false)`。点外面、按 Esc 都会关，焦点回原处；停和按住开的不抢焦点 |
 | `preview` | 把一块界面按原来的大小画好再整体缩小，给设置页做预览 | 给原来的宽高，按放得下的宽度缩，不会放大过原来的大小；`most` 再压小。里面按不动、焦点也进不去；读屏只当一张图，`name` 要写清画的是什么。要看另一套颜色就给 `theme` |
 | `toast` | 底下冒出来的一句话，可以带「撤销」 | `cx.new(Toasts::new)` 建一个放在岛里，用 `push` 加；同时最多三条，其余排队；鼠标停在上面不计时；Ctrl+Z 撤最新的一条。结果由 `ToastEvent` 报，`Gone` 之后才真的删。只说一句、不能点也不碍着下面的，用 `Toast::show_over(窗口, cx)`：谁的窗口都行，用了 `stage` 就画得出来，到时间自己收；窗口太小画不下回 `false`。自己决定画在哪一层的用 `laid_over` |
@@ -71,7 +71,7 @@
 | `Arrive` | `src/arrive.rs` | 换一页内容时淡入，再从一边滑进来一点。`start(1.0)` 从右边来，`-1.0` 从左边，`0.0` 只淡入 |
 | `Tween` | `src/tween.rs` | 一个会滑到新值的数。`aim` 快起慢收，走近处；`travel` 慢起慢收，走远处。滑到一半改主意，从当前位置接着走；系统开了「减少动态效果」就直接到 |
 | `Ground` | `src/theme/ground.rs` | 窗口底色四种：深色、柔和深色、柔和浅色、浅色，各带一个卡片色。`theme.on(ground)` 得到底色上用的主题，`theme.on_sheet(ground)` 得到卡片里用的 |
-| `Glow` | `src/glow.rs` | 卡片外面那圈柔影。颜色只差几级时普通阴影会断成一道道台阶，它把台阶打散 |
+| `Glows` | `src/glow.rs` | 卡片外面那圈柔影，第一张当场画，换颜色时在后台画。颜色只差几级时普通阴影会断成一道道台阶，它把台阶打散 |
 | `Smooth` | `src/smooth.rs` | 圆角块和圆角框，边能停在半个像素上。普通方块会对齐到整像素，几个点的小动画会一格一格跳，这种就用它画 |
 | `Tip` | `src/control.rs` | 悬停提示，写 `.tip(字, &theme)`。离鼠标尖有一段距离，不会被挡住 |
 

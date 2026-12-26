@@ -1,4 +1,5 @@
 mod changes;
+mod ground;
 mod known;
 mod pages;
 mod panels;
@@ -111,7 +112,7 @@ impl FreshSettings {
             cx.subscribe_in(&form, window, Self::hear),
             cx.subscribe_in(&form, window, Self::browse),
             cx.subscribe(&form, Self::note_typed),
-            cx.observe_window_bounds(window, |this, window, _| this.sized(window)),
+            cx.observe_window_bounds(window, |this, window, cx| this.sized(window, cx)),
             cx.on_release(|this, cx| {
                 let rest = this.rest();
                 cx.background_spawn(async move { rest() }).detach();
@@ -322,8 +323,9 @@ impl Render for FreshSettings {
             .on_pick(move |id, window, cx| {
                 let _ = picked.update(cx, |this, cx| this.size_picked(&id, window, cx));
             });
+        let ground = self.ground_button(lang, cx);
         let shell = SideShell::new(&self.sides, self.ground)
-            .strip(Strip::new().right(sizes))
+            .strip(Strip::new().right(sizes).right(ground))
             .tabs(Panels::wide(), capsules)
             .trail(trail)
             .sidebar(Word::Pages.shared(theme.lang), sidebar)
@@ -352,7 +354,7 @@ pub fn open_fresh(
     cx: &mut App,
 ) -> Task<gpui::Result<WindowHandle<FreshSettings>>> {
     let sizes = opened.kept.get::<Sizes>(SIZES).ok().flatten().unwrap_or_default();
-    let bounds = sizes.first(cx);
+    let (bounds, display_id) = sizes.first(cx);
     let (x, y) = Strip::LIGHTS_AT;
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -361,6 +363,7 @@ pub fn open_fresh(
             appears_transparent: cfg!(target_os = "macos"),
             traffic_light_position: Some(point(px(x), px(y))),
         }),
+        display_id,
         app_owns_titlebar_drag: true,
         window_min_size: Some(size(px(LEAST.0), px(LEAST.1))),
         ..WindowOptions::default()

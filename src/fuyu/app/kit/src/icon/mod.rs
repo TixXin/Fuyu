@@ -84,12 +84,13 @@ pub struct Icon {
     badge: Option<BadgeKind>,
     spin: bool,
     scale: f32,
+    turn: f32,
     name: SharedString,
 }
 
 impl Icon {
     pub fn new(source: impl Into<IconSource>) -> Self {
-        Self { source: source.into(), size: Size::M, paint: None, badge: None, spin: false, scale: 1.0, name: SharedString::default() }
+        Self { source: source.into(), size: Size::M, paint: None, badge: None, spin: false, scale: 1.0, turn: 0.0, name: SharedString::default() }
     }
 
     pub fn size(mut self, size: Size) -> Self {
@@ -117,6 +118,11 @@ impl Icon {
         self
     }
 
+    pub fn turn(mut self, turn: f32) -> Self {
+        self.turn = turn;
+        self
+    }
+
     pub fn name(mut self, name: impl Into<SharedString>) -> Self {
         self.name = name.into();
         self
@@ -129,8 +135,9 @@ impl Icon {
             let shape = shape.size(size).flex_none().text_color(color);
             if self.spin {
                 shape.with_timed_transformation(TimedTransformation::rotation(theme.motion.spin, Transformation::default()).with_max_fps(SPIN_FPS)).into_any_element()
-            } else if (self.scale - 1.0).abs() > f32::EPSILON {
-                shape.with_transformation(Transformation::scale(gpui::size(self.scale, self.scale))).into_any_element()
+            } else if (self.scale - 1.0).abs() > f32::EPSILON || self.turn.abs() > f32::EPSILON {
+                let made = Transformation::scale(gpui::size(self.scale, self.scale)).with_rotation(gpui::percentage(self.turn.rem_euclid(1.0)));
+                shape.with_transformation(made).into_any_element()
             } else {
                 shape.into_any_element()
             }

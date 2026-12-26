@@ -34,6 +34,15 @@ impl Ground {
         }
     }
 
+    pub const fn flipped(self) -> Self {
+        match self {
+            Self::Dark => Self::Light,
+            Self::SoftDark => Self::SoftLight,
+            Self::SoftLight => Self::SoftDark,
+            Self::Light => Self::Dark,
+        }
+    }
+
     pub const fn base(self) -> u32 {
         match self {
             Self::Dark => 0x1a_191e,
@@ -60,6 +69,11 @@ impl Theme {
 
     pub fn on_sheet(&self, ground: Ground) -> Self {
         self.over(ground.look(), ground.sheet())
+    }
+
+    pub(crate) fn between(&self, other: &Self, part: f32) -> Self {
+        let nearer = if part < 0.5 { self } else { other };
+        Self { colors: self.colors.between(&other.colors, part), ..nearer.clone() }
     }
 
     pub fn glass_bed(&self) -> Hsla {
