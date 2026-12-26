@@ -129,6 +129,41 @@ pub struct Landed {
     pub extension: String,
 }
 
+/// A way words can be typed where a session runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Wire {
+    /// Its tmux pane.
+    Tmux,
+    /// Its WezTerm pane.
+    Wezterm,
+    /// Its editor terminal, through the Fuyu extension.
+    Editor,
+}
+
+/// Whether words can be typed where a session runs.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Line {
+    /// The way there; none when nothing reaches it.
+    pub wire: Option<Wire>,
+    /// A program of the session still runs on this computer.
+    pub alive: bool,
+    /// The editor it runs in lacks the Fuyu extension, which would be the way there.
+    pub needs_extension: bool,
+}
+
+/// Words to type into a session.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Words {
+    /// The session.
+    pub goto: Goto,
+    /// Typed as it is and followed by Enter; lines are separated by `\n`, and there are no other
+    /// control characters but tabs.
+    pub text: String,
+}
+
 /// Sessions to look at.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sessions {
@@ -143,6 +178,14 @@ service! {
         async fn jump(Goto) -> Landed;
         /// The ids of those sessions whose window is in front right now.
         async fn in_front(Sessions) -> Vec<String>;
+        /// Whether words can be typed where the session runs.
+        async fn line(Goto) -> Line;
+        /// Type the words there and press Enter. Answers the way they took, none when they did
+        /// not arrive. Call it for something the user just did, and not for a session that waits
+        /// for an answer or an approval.
+        async fn type_words(Words) -> Option<Wire>;
+        /// Press Escape there. Answers the way it took, none when it did not arrive.
+        async fn escape(Goto) -> Option<Wire>;
     }
 }
 
@@ -180,6 +223,10 @@ struct Held {
     jumped: Vec<Goto>,
     answer: Landed,
     front: Vec<String>,
+    line: Line,
+    typed: Vec<Words>,
+    escaped: Vec<Goto>,
+    refuses: bool,
 }
 
 impl FakeTerminals {
@@ -196,6 +243,26 @@ impl FakeTerminals {
     /// The sessions that are in front from here on.
     pub fn set_front(&self, sessions: Vec<String>) {
         self.lock().front = sessions;
+    }
+
+    /// What [`Terminals::line`] answers from here on; typing and Escape take its way.
+    pub fn set_line(&self, line: Line) {
+        self.lock().line = line;
+    }
+
+    /// Typing and Escape do not arrive from here on, though the way is told.
+    pub fn refuse_words(&self) {
+        self.lock().refuses = true;
+    }
+
+    /// Everything asked to be typed.
+    pub fn typed(&self) -> Vec<Words> {
+        self.lock().typed.clone()
+    }
+
+    /// Every Escape asked for.
+    pub fn escaped(&self) -> Vec<Goto> {
+        self.lock().escaped.clone()
     }
 
     fn lock(&self) -> MutexGuard<'_, Held> {
@@ -216,6 +283,25 @@ impl Terminals for FakeTerminals {
         let asked = request.sessions.into_iter().map(|one| one.session);
         let answer: Vec<String> = asked.filter(|id| front.contains(id)).collect();
         Box::pin(async move { Ok(answer) })
+    }
+
+    fn line(&self, _caller: Caller, _request: Goto) -> BoxFuture<'_, Result<Line, Failure>> {
+        let line = self.lock().line.clone();
+        Box::pin(async move { Ok(line) })
+    }
+
+    fn type_words(&self, _caller: Caller, request: Words) -> BoxFuture<'_, Result<Option<Wire>, Failure>> {
+        let mut held = self.lock();
+        held.typed.push(request);
+        let wire = held.line.wire.filter(|_| !held.refuses);
+        Box::pin(async move { Ok(wire) })
+    }
+
+    fn escape(&self, _caller: Caller, request: Goto) -> BoxFuture<'_, Result<Option<Wire>, Failure>> {
+        let mut held = self.lock();
+        held.escaped.push(request);
+        let wire = held.line.wire.filter(|_| !held.refuses);
+        Box::pin(async move { Ok(wire) })
     }
 }
 

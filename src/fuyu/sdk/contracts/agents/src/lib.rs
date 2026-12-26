@@ -1,8 +1,10 @@
 //! Data shared by the plugins about AI agents.
 
 pub mod agents;
+pub mod control;
 pub mod harness;
 pub mod jump;
+pub mod transcript;
 
 use serde::{Deserialize, Serialize};
 
@@ -68,4 +70,10 @@ pub struct Session {
     /// It asks, failed or finished, and the user has not looked at it yet. Filled like
     /// [`Session::listed`].
     pub unseen: bool,
+    /// The file the agent records the conversation in; empty when not known.
+    pub record: String,
+    /// The user put it away. Filled like [`Session::listed`].
+    pub archived: bool,
+    /// The user keeps it at the top. Filled like [`Session::listed`].
+    pub pinned: bool,
 }

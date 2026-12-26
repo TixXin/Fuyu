@@ -12,7 +12,7 @@ use crate::{Session, jump::Landed};
 pub const SERVICE: &str = "agents/v1";
 
 /// One session, named across agents.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Key {
     /// [`Session::agent`].
