@@ -218,6 +218,10 @@ pub trait Source: Send + Sync + 'static {
 
     fn set_desktop(&self, settings: &Saved) -> Result<Option<PathBuf>, String>;
 
+    fn set_desktop_from(&self, _original: &Saved, _proposed: &Saved) -> Result<crate::DesktopSave, String> {
+        Err("desktop editing unavailable".to_owned())
+    }
+
     fn tray(&self) -> (TraySettings, Option<String>);
 
     fn set_tray(&self, settings: &TraySettings) -> Result<Option<PathBuf>, String>;

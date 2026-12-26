@@ -1,5 +1,6 @@
 pub mod arrange;
 pub mod cards;
+pub mod edit;
 pub mod fit;
 pub mod frame;
 pub mod ground;

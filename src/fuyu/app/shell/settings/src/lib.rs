@@ -30,6 +30,7 @@ pub use commands::{Command, NoKeys, NotFree};
 pub use deputy::{Deputy, Hook};
 pub use desktop::OLD as OLD_DESKTOP;
 pub use desk::Desk;
+pub use desk::DesktopSave;
 pub use fresh::{FreshSettings, SettingsLayout, SettingsPlace, OpenFresh, open_fresh};
 pub use mac::MacSettings;
 pub use pages::{

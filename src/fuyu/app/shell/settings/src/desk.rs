@@ -1,5 +1,8 @@
 mod bar_items;
+mod desktop_edit;
 mod notice_edit;
+
+pub use desktop_edit::DesktopSave;
 
 use std::{
     path::{Component, Path, PathBuf},
@@ -424,6 +427,10 @@ impl Source for Desk {
 
     fn set_desktop(&self, settings: &Saved) -> Result<Option<PathBuf>, String> {
         self.kept.replace(DESKTOP, settings)
+    }
+
+    fn set_desktop_from(&self, original: &Saved, proposed: &Saved) -> Result<DesktopSave, String> {
+        desktop_edit::save(&self.kept, original, proposed)
     }
 
     fn tray(&self) -> (TraySettings, Option<String>) {
