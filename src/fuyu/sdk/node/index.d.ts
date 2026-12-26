@@ -9,6 +9,7 @@ export type * from './generated/view.js'
 export type * from './service.js'
 export type * as Contracts from './generated/contracts.js'
 export type * as System from './generated/system.js'
+export * from './transfer.js'
 
 export declare function action(value: Stored): Action
 export declare function surface<P extends Point>(point: P, id: string): { point: P; id: string }
