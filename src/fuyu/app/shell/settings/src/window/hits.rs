@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use app_kit::{
     Keys, Lang,
-    form::{Control, Field},
+    form::{Control, Field, Section},
 };
 use fuyu_api::SettingKind;
 use gpui::SharedString;
@@ -30,13 +30,19 @@ pub struct Hit {
     pub toggle: Option<bool>,
 }
 
-const MOST: usize = 80;
-pub(super) type Ranked = (u8, Hit);
+pub(crate) const MOST: usize = 80;
+pub(crate) type Ranked = (u8, Hit, Option<Hidden>);
 
-pub(super) struct Query<'a> {
+pub(crate) struct Hidden {
+    pub key: SharedString,
+    pub section: SharedString,
+}
+
+pub(crate) struct Query<'a> {
     words: Vec<String>,
     exact: String,
     initials: &'a mut HashMap<String, String>,
+    pub(super) indexed: bool,
 }
 
 fn spell(title: &str) -> String {
@@ -52,8 +58,18 @@ fn spell(title: &str) -> String {
     syllables.iter().filter_map(|syllable| syllable.chars().next()).collect()
 }
 
-impl Query<'_> {
-    pub(super) fn rank(&mut self, zh: &str, en: &str, other: &[&str]) -> Option<u8> {
+impl<'a> Query<'a> {
+    pub(crate) fn new(text: &str, initials: &'a mut HashMap<String, String>, indexed: bool) -> Option<Self> {
+        let exact = text.trim().to_lowercase();
+        (!exact.is_empty()).then(|| Self {
+            words: exact.split_whitespace().map(str::to_owned).collect(),
+            exact,
+            initials,
+            indexed,
+        })
+    }
+
+    pub(crate) fn rank(&mut self, zh: &str, en: &str, other: &[&str]) -> Option<u8> {
         let (zh, en) = (zh.to_lowercase(), en.to_lowercase());
         if self.exact == zh || self.exact == en {
             return Some(0);
@@ -99,7 +115,7 @@ fn plugin(query: &mut Query, lang: Lang, listing: Listing) -> Option<Ranked> {
         title: said(title, lang),
         help: format!("{} · {}", label.text(lang), said(summary, lang)).into(),
         toggle: None,
-    }))
+    }, None))
 }
 
 fn blocks(query: &mut Query, lang: Lang) -> Vec<Ranked> {
@@ -113,7 +129,7 @@ fn blocks(query: &mut Query, lang: Lang) -> Vec<Ranked> {
             title: title.shared(lang),
             help: help.shared(lang),
             toggle: None,
-        }))
+        }, None))
     }).collect()
 }
 
@@ -144,11 +160,17 @@ fn caption(field: &Field) -> SharedString {
     }
 }
 
-fn searchable(field: &Field) -> bool {
+pub(crate) fn searchable(field: &Field) -> bool {
     !matches!(field.control, Control::Secret { .. })
         && !field.key.starts_with(phones::PREFIX)
         && !field.key.starts_with("island/scenes.apps.")
         && field.key != "update-trouble"
+}
+
+pub(super) fn translations(sections: &[Section]) -> HashMap<&SharedString, (&Section, &Field)> {
+    sections.iter().flat_map(|section| {
+        section.fields.iter().map(move |field| (&field.key, (section, field)))
+    }).collect()
 }
 
 fn fields(page: &'static Page, query: &mut Query, now: &Now) -> Vec<Ranked> {
@@ -162,23 +184,33 @@ fn fields(page: &'static Page, query: &mut Query, now: &Now) -> Vec<Ranked> {
     let sections = page.sections(now);
     let mut hits = conditions::island(query, page, &sections, now);
     hits.extend(conditions::additional(query, page, &sections, now));
-    for (section, same) in sections.iter().zip(page.sections(&other)) {
-        for (field, twin) in section.fields.iter().zip(&same.fields) {
-            if !searchable(field) {
+    let other = page.sections(&other);
+    let keyed = query.indexed.then(|| translations(&other));
+    for (i, section) in sections.iter().enumerate() {
+        for (j, field) in section.fields.iter().enumerate() {
+            if !searchable(field) || query.indexed && matches!(field.control, Control::Credential { .. }) {
                 continue;
             }
-            let mut texts: Vec<&str> = vec![
-                &field.key, &field.help, &twin.help, &section.title, &same.title,
-            ];
-            texts.extend(options(field).iter().chain(options(twin)).map(|opt| opt.label.as_ref()));
+            let (same, twin) = if let Some(keyed) = &keyed {
+                keyed.get(&field.key).copied().unwrap_or((section, field))
+            } else {
+                let Some(same) = other.get(i) else { continue };
+                let Some(twin) = same.fields.get(j) else { continue };
+                (same, twin)
+            };
+            let mut texts: Vec<&str> = vec![&field.key, &section.title, &same.title];
+            if !query.indexed || !field.key.starts_with("desktop/click_through/") {
+                texts.extend([field.help.as_ref(), twin.help.as_ref()]);
+            }
+            let mut dynamic = page.id == pages::PROVIDERS;
             let mut plugin = None;
             if page.id == PLUGINS && let Some((id, key)) = spec::parts(&field.key) {
                 let entry = now.facts.entries.iter().find(|entry| entry.plugin == id);
-                if entry.and_then(|entry| entry.settings.iter().find(|item| item.key == key))
-                    .is_some_and(|item| item.kind == SettingKind::Password)
-                {
+                let setting = entry.and_then(|entry| entry.settings.iter().find(|item| item.key == key));
+                if setting.is_some_and(|item| item.kind == SettingKind::Password) {
                     continue;
                 }
+                dynamic = setting.is_some_and(|item| item.extra.contains_key("options_from"));
                 plugin = Some(id.to_owned());
                 texts.push(id);
                 if let Some(card) = now.facts.card(id) {
@@ -186,25 +218,33 @@ fn fields(page: &'static Page, query: &mut Query, now: &Now) -> Vec<Ranked> {
                     texts.extend([label.text(Lang::Zh), label.text(Lang::En)]);
                 }
             }
+            if !query.indexed || !dynamic {
+                texts.extend(options(field).iter().chain(options(twin)).map(|opt| opt.label.as_ref()));
+            }
             if let Some((id, command)) = commands::parts(&field.key) {
                 texts.extend([id, command]);
             }
+            let mut exact_shortcut = false;
             let shown;
             if let Control::Shortcut { value, .. } = &field.control {
                 shown = Keys::system_wide(value).shown();
+                exact_shortcut = query.indexed && (query.exact == value.to_lowercase() || query.exact == shown.to_lowercase());
                 texts.extend([value.as_ref(), shown.as_ref()]);
             }
             let (zh, en) = if now.lang == Lang::Zh { (field, twin) } else { (twin, field) };
             if let Some(rank) = query.rank(&zh.title, &en.title, &texts) {
+                let rank = if exact_shortcut { 0 } else { rank };
                 let toggle = match field.control {
-                    Control::Toggle(on) if field.blocked.is_empty() && field.key != "tray/visible" => Some(on),
+                    Control::Toggle(on) if !query.indexed && field.blocked.is_empty() && field.key != "tray/visible" => Some(on),
                     _ => None,
                 };
-                let help = caption(field);
-                let help = if plugin.is_some() && !section.title.is_empty() {
+                let help = if query.indexed {
+                    SharedString::default()
+                } else if plugin.is_some() && !section.title.is_empty() {
+                    let help = caption(field);
                     if help.is_empty() { section.title.clone() } else { format!("{} · {help}", section.title).into() }
                 } else {
-                    help
+                    caption(field)
                 };
                 hits.push((rank, Hit {
                     page: page.id,
@@ -213,25 +253,18 @@ fn fields(page: &'static Page, query: &mut Query, now: &Now) -> Vec<Ranked> {
                     title: field.title.clone(),
                     help,
                     toggle,
-                }));
+                }, None));
             }
         }
     }
     hits
 }
 
-pub fn look(text: &str, now: &Now, initials: &mut HashMap<String, String>) -> Vec<Hit> {
-    let exact = text.trim().to_lowercase();
-    if exact.is_empty() {
-        return Vec::new();
-    }
-    let mut query = Query {
-        words: exact.split_whitespace().map(str::to_owned).collect(),
-        exact,
-        initials,
-    };
-    let mut found = Vec::new();
-    for page in pages::all().filter(|page| page.is_listed(now.facts)) {
+pub(crate) fn candidates<'a>(query: &'a mut Query<'_>, now: &'a Now) -> impl Iterator<Item = Vec<Ranked>> + 'a {
+    pages::all().filter_map(move |page| {
+        if !page.is_listed(now.facts) || query.indexed && matches!(page.id, MARKET | CHANGED) {
+            return None;
+        }
         let mut hits = Vec::new();
         let (zh, en) = (page.title(Lang::Zh), page.title(Lang::En));
         let (group_zh, group_en) = (page.group().title(Lang::Zh), page.group().title(Lang::En));
@@ -245,30 +278,38 @@ pub fn look(text: &str, now: &Now, initials: &mut HashMap<String, String>) -> Ve
                 title: page.title(now.lang),
                 help: page.group().title(now.lang),
                 toggle: None,
-            }));
+            }, None));
         }
         match page.id {
             PLUGINS => {
                 hits.extend(now.facts.cards.iter().filter_map(|card| {
-                    plugin(&mut query, now.lang, Listing::Installed(card))
+                    plugin(query, now.lang, Listing::Installed(card))
                 }));
-                hits.extend(fields(page, &mut query, now));
-                hits.extend(conditions::plugins(&mut query, now));
+                hits.extend(fields(page, query, now));
+                hits.extend(conditions::plugins(query, now));
             }
             MARKET => {
                 for good in now.facts.shop.iter().flat_map(|shop| &shop.goods) {
-                    hits.extend(plugin(&mut query, now.lang, Listing::Catalog(good)));
+                    hits.extend(plugin(query, now.lang, Listing::Catalog(good)));
                 }
             }
             CHANGED => {}
-            TROUBLE => hits.extend(blocks(&mut query, now.lang)),
-            _ => hits.extend(fields(page, &mut query, now)),
+            TROUBLE => hits.extend(blocks(query, now.lang)),
+            _ => hits.extend(fields(page, query, now)),
         }
-        hits.sort_by_key(|(rank, _)| *rank);
-        if let Some((best, _)) = hits.first() {
+        Some(hits)
+    })
+}
+
+pub fn look(text: &str, now: &Now, initials: &mut HashMap<String, String>) -> Vec<Hit> {
+    let Some(mut query) = Query::new(text, initials, false) else { return Vec::new() };
+    let mut found = Vec::new();
+    for mut hits in candidates(&mut query, now) {
+        hits.sort_by_key(|(rank, ..)| *rank);
+        if let Some((best, ..)) = hits.first() {
             found.push((*best, hits));
         }
     }
     found.sort_by_key(|(best, _)| *best);
-    found.into_iter().flat_map(|(_, hits)| hits).take(MOST).map(|(_, hit)| hit).collect()
+    found.into_iter().flat_map(|(_, hits)| hits).take(MOST).map(|(_, hit, _)| hit).collect()
 }

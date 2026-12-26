@@ -1,45 +1,50 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, hash_map::Entry};
 
 use app_kit::{
     Lang,
     form::{Control, Section},
     side_nav::{NavItem, NavSection},
 };
-use fuyu_api::SettingKind;
 use gpui::SharedString;
-use serde_json::{Value, json};
 
 use super::{ABOUT, SettingsLayout, category, item, listed, plugin_of, plugin_page};
 use crate::{
     Facts, Word,
     fresh::{general, known::Known},
     language, startup,
-    pages::{self as old, Now, PLUGINS},
-    phones, spec,
+    pages::{self as old, PLUGINS},
+    spec,
     window::hits,
 };
 
 #[derive(Default)]
 pub(in crate::fresh) struct Index {
     pages: Vec<NavItem>,
-    names: Vec<(usize, [String; 2])>,
+    names: Vec<(usize, [SharedString; 2])>,
     sources: HashMap<&'static str, Vec<usize>>,
     plugins: HashMap<String, usize>,
-    fields: HashMap<(&'static str, SharedString), usize>,
-    general: Vec<(usize, SharedString, SharedString, String)>,
+    fields: HashMap<(&'static str, SharedString), Row>,
+    general: Vec<(SharedString, Word, String)>,
+    redirects: HashMap<SharedString, SharedString>,
     initials: HashMap<String, String>,
-    dynamic_options: bool,
+}
+
+struct Row {
+    at: usize,
+    title: SharedString,
+    group: SharedString,
+    off: bool,
 }
 
 #[derive(Default)]
-struct Groups {
+struct Changes {
     items: BTreeMap<usize, Vec<NavItem>>,
     seen: HashSet<SharedString>,
 }
 
-impl Groups {
-    fn push(&mut self, at: usize, page: &NavItem, key: Option<&str>, label: SharedString) {
-        let id = key.map_or_else(|| page.id.clone(), |key| format!("{}|{key}", page.id).into());
+impl Changes {
+    fn push(&mut self, at: usize, page: &NavItem, key: &str, label: SharedString) {
+        let id: SharedString = format!("{}|{key}", page.id).into();
         if self.seen.insert(id.clone()) {
             self.items.entry(at).or_default().push(NavItem::new(id, label));
         }
@@ -71,53 +76,134 @@ fn plugin_pages(facts: &Facts, lang: Lang) -> BTreeMap<&str, (&'static str, NavI
     pages
 }
 
-fn dynamic(setting: &fuyu_api::Setting) -> bool {
-    matches!(setting.kind, SettingKind::Choice | SettingKind::Select | SettingKind::Multi)
-        && setting.extra.contains_key("options_from")
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Rank {
+    SystemField,
+    PluginField,
+    Page,
+    Plugin,
+    TitlePart,
+    Related,
 }
 
-fn without_dynamic_labels(facts: &Facts) -> Facts {
-    let mut entries = facts.entries.clone();
-    for entry in &mut entries {
-        for setting in entry.settings.iter_mut().filter(|setting| dynamic(setting)) {
-            let selected = entry.values.get(&setting.key).unwrap_or(&setting.default);
-            let values = match (setting.kind, selected) {
-                (SettingKind::Multi, Value::Array(many)) => many.as_slice(),
-                _ => std::slice::from_ref(selected),
-            };
-            setting.options = values.iter().map(|value| json!({"value": value, "zh": "", "en": ""})).collect();
+impl Rank {
+    fn from_match(score: u8, exact: Self) -> Self {
+        match score {
+            0 => exact,
+            1 => Self::TitlePart,
+            _ => Self::Related,
         }
     }
-    Facts {
-        entries,
-        cards: facts.cards.clone(),
-        commands: facts.commands.clone(),
-        pages: facts.pages.clone(),
-        bar: facts.bar.clone(),
-        widgets: facts.widgets.clone(),
-        deputy: facts.deputy.clone(),
-        hooks: facts.hooks.clone(),
-        at_login: facts.at_login,
-        permissions: facts.permissions.clone(),
-        updates: facts.updates.clone(),
-        ..Facts::default()
+}
+
+struct Match {
+    at: usize,
+    rank: Rank,
+    label: SharedString,
+    group: SharedString,
+    hint: SharedString,
+    redirect: Option<SharedString>,
+}
+
+#[derive(Default)]
+struct Matches {
+    seen: HashMap<SharedString, usize>,
+    rows: Vec<(SharedString, Match)>,
+}
+
+impl Matches {
+    fn push(&mut self, id: SharedString, item: Match) {
+        if item.label.trim().is_empty() {
+            return;
+        }
+        match self.seen.entry(id.clone()) {
+            Entry::Occupied(entry) => {
+                let previous = &mut self.rows[*entry.get()].1;
+                if item.rank < previous.rank {
+                    *previous = item;
+                }
+            }
+            Entry::Vacant(entry) => {
+                entry.insert(self.rows.len());
+                self.rows.push((id, item));
+            }
+        }
+    }
+
+    fn page(&mut self, at: usize, page: &NavItem, rank: u8, hint: SharedString) {
+        let kind = if plugin_of(&page.id).is_some() { Rank::Plugin } else { Rank::Page };
+        self.push(page.id.clone(), Match {
+            at, rank: Rank::from_match(rank, kind), label: page.label.clone(),
+            group: SharedString::default(), hint, redirect: None,
+        });
+    }
+
+    fn field(&mut self, page: &NavItem, row: &Row, key: &SharedString, rank: u8, hidden: Option<(hits::Hidden, hits::Hit)>, lang: Lang) {
+        let kind = if plugin_of(&page.id).is_some() { Rank::PluginField } else { Rank::SystemField };
+        let (source, label, group, hint, redirect) = if let Some((origin, hit)) = hidden {
+            let hint = match (row.off, lang) {
+                (true, Lang::Zh) => format!("先开启「{}」", row.title).into(),
+                (true, Lang::En) => format!("Turn on “{}” first", row.title).into(),
+                _ => hit.help,
+            };
+            (origin.key, hit.title, origin.section, hint, Some(key.clone()))
+        } else {
+            (key.clone(), row.title.clone(), row.group.clone(), SharedString::default(), None)
+        };
+        let id = format!("{}|{source}", page.id).into();
+        self.push(id, Match { at: row.at, rank: Rank::from_match(rank, kind), label, group, hint, redirect });
+    }
+
+    fn finish(self, pages: &[NavItem], redirects: &mut HashMap<SharedString, SharedString>) -> Vec<NavSection> {
+        let mut rows = self.rows;
+        rows.sort_by_key(|(_, row)| (row.rank, row.at));
+        rows.truncate(hits::MOST);
+        let mut labels = HashSet::new();
+        let mut repeated = HashSet::new();
+        for (_, row) in &rows {
+            if !labels.insert((row.at, row.label.clone())) {
+                repeated.insert((row.at, row.label.clone()));
+            }
+        }
+        let mut groups = Vec::new();
+        let mut positions = HashMap::new();
+        for (id, row) in rows {
+            let at = *positions.entry(row.at).or_insert_with(|| {
+                let page = &pages[row.at];
+                let mut section = NavSection::default().titled(page.label.clone());
+                section.icon = page.icon.clone();
+                groups.push(section);
+                groups.len() - 1
+            });
+            if let Some(key) = row.redirect {
+                redirects.insert(id.clone(), key);
+            }
+            let mut label = row.label.to_string();
+            if !row.group.is_empty() && row.group != row.label && repeated.contains(&(row.at, row.label)) {
+                label.push('\n');
+                label.push_str(&row.group);
+            }
+            if !row.hint.is_empty() {
+                label.push('\n');
+                label.push_str(&row.hint);
+            }
+            groups[at].items.push(NavItem::new(id, label));
+        }
+        groups
     }
 }
 
 impl Index {
     pub(in crate::fresh) fn read(known: &Known, lang: Lang, layout: &SettingsLayout) -> (Self, Vec<NavSection>) {
         let now = known.now(lang);
-        let mut index = Self {
-            dynamic_options: now.facts.entries.iter().flat_map(|entry| &entry.settings).any(dynamic),
-            ..Self::default()
-        };
-        let mut changes = Groups::default();
+        let mut index = Self::default();
+        let mut changes = Changes::default();
         let plugins = plugin_pages(now.facts, lang);
         let menu = layout.menu.iter().chain(&layout.more).filter_map(|id| listed(id));
         for page @ (id, _, word, sources) in menu.chain([ABOUT]) {
             let at = index.pages.len();
             index.pages.push(item(page, lang, layout));
-            let names = [Lang::Zh, Lang::En].map(|lang| layout.label(id, word, lang).to_lowercase());
+            let names = [Lang::Zh, Lang::En].map(|lang| layout.label(id, word, lang));
             index.names.push((at, names));
             for source in sources.iter().filter_map(|id| old::find(id)) {
                 if !source.is_listed(now.facts) {
@@ -148,6 +234,11 @@ impl Index {
                 index.rows(PLUGINS, at, section, &mut changes);
             }
         }
+        for entry in &now.facts.entries {
+            if let Some(&at) = index.plugins.get(&entry.plugin) && now.facts.card(&entry.plugin).is_none() {
+                index.names.push((at, [Lang::Zh, Lang::En].map(|lang| spec::said(&entry.title, lang))));
+            }
+        }
         index.distinguish_plugins();
         let changes = changes.finish(&index.pages);
         (index, changes)
@@ -168,13 +259,14 @@ impl Index {
         }
     }
 
-    fn rows(&mut self, source: &'static str, at: usize, section: Section, changes: &mut Groups) {
+    fn rows(&mut self, source: &'static str, at: usize, section: Section, changes: &mut Changes) {
+        let mut group = section.title;
         for field in section.fields {
-            if field.key.is_empty() || field.key.starts_with(phones::PREFIX)
-                || field.key.starts_with("island/scenes.apps.") || field.key == "update-trouble"
-                || matches!(field.control, Control::Secret { .. } | Control::Credential { .. })
-            {
+            if field.key.is_empty() || !hits::searchable(&field) || matches!(field.control, Control::Credential { .. }) {
                 continue;
+            }
+            if matches!(field.control, Control::Group { .. }) {
+                group = field.title.clone();
             }
             if source == old::GENERAL {
                 let (name, aliases) = match field.key.as_ref() {
@@ -183,59 +275,196 @@ impl Index {
                     language::KEY => (Word::AppLanguage, "英文"),
                     _ => continue,
                 };
-                let mut terms = format!("{} {aliases} {} {}", field.key, name.text(Lang::Zh), name.text(Lang::En));
+                let mut terms = format!("{} {aliases}", field.key);
                 if field.key != language::KEY {
                     for lang in [Lang::Zh, Lang::En] {
                         terms.push(' ');
                         terms.push_str(Word::StartupDisplay.text(lang));
                     }
                 }
-                self.general.push((at, field.key.clone(), field.title.clone(), terms.to_lowercase()));
+                self.general.push((field.key.clone(), name, terms));
             }
             if field.changed() {
-                changes.push(at, &self.pages[at], Some(&field.key), field.title);
+                changes.push(at, &self.pages[at], &field.key, field.title.clone());
             }
-            self.fields.insert((source, field.key), at);
+            let off = matches!(field.control, Control::Toggle(false)) && field.blocked.is_empty();
+            self.fields.insert((source, field.key), Row { at, title: field.title, group: group.clone(), off });
         }
     }
 
-    pub(in crate::fresh) fn search(&mut self, query: &str, known: &Known, lang: Lang) -> Vec<NavSection> {
-        let query = query.trim();
-        if query.is_empty() {
-            return Vec::new();
-        }
-        let lower = query.to_lowercase();
-        let mut found = Groups::default();
-        for (at, names) in &self.names {
-            if lower.split_whitespace().all(|word| names.iter().any(|name| name.contains(word))) {
-                let page = &self.pages[*at];
-                found.push(*at, page, None, page.label.clone());
+    pub(in crate::fresh) fn target<'a>(&'a self, id: &'a str) -> Option<&'a str> {
+        self.redirects.get(id).map(AsRef::as_ref).or_else(|| super::field_of(id))
+    }
+
+    pub(in crate::fresh) fn search(&mut self, text: &str, known: &Known, lang: Lang) -> Vec<NavSection> {
+        self.redirects.clear();
+        let Some(mut query) = hits::Query::new(text, &mut self.initials, true) else { return Vec::new() };
+        let mut found = Matches::default();
+        for (at, [zh, en]) in &self.names {
+            if let Some(rank) = query.rank(zh, en, &[]) {
+                found.page(*at, &self.pages[*at], rank, SharedString::default());
             }
         }
-        for (at, key, title, terms) in &self.general {
-            if lower.split_whitespace().all(|word| terms.contains(word)) {
-                found.push(*at, &self.pages[*at], Some(key), title.clone());
+        for (key, name, terms) in &self.general {
+            if let Some(rank) = query.rank(name.text(Lang::Zh), name.text(Lang::En), &[terms])
+                && let Some(row) = self.fields.get(&(old::GENERAL, key.clone()))
+            {
+                found.field(&self.pages[row.at], row, key, rank, None, lang);
             }
         }
         let now = known.now(lang);
-        let filtered = self.dynamic_options.then(|| without_dynamic_labels(now.facts));
-        let now = Now { facts: filtered.as_ref().unwrap_or(now.facts), ..now };
-        for hit in hits::look(query, &now, &mut self.initials) {
-            if let Some(key) = hit.field {
-                if let Some(&at) = self.fields.get(&(hit.page, key.clone())) {
-                    found.push(at, &self.pages[at], Some(&key), hit.title);
+        for (rank, hit, hidden) in hits::candidates(&mut query, &now).flatten() {
+            if let Some(key) = hit.field.clone() {
+                if let Some(row) = self.fields.get(&(hit.page, key.clone())) {
+                    found.field(&self.pages[row.at], row, &key, rank, hidden.map(|origin| (origin, hit)), lang);
                 }
             } else if let Some(plugin) = hit.plugin {
                 if hit.page == PLUGINS && let Some(&at) = self.plugins.get(&plugin) {
-                    found.push(at, &self.pages[at], None, hit.title);
+                    let runtime = now.facts.card(&plugin).map(|card| Word::runtime(card.runtime).shared(lang));
+                    found.page(at, &self.pages[at], rank, runtime.unwrap_or_default());
                 }
             } else if let Some(destinations) = self.sources.get(hit.page) {
                 for &at in destinations {
-                    let page = &self.pages[at];
-                    found.push(at, page, None, page.label.clone());
+                    found.page(at, &self.pages[at], rank, SharedString::default());
                 }
             }
         }
-        found.finish(&self.pages)
+        found.finish(&self.pages, &mut self.redirects)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use app_kernel::Status;
+    use fuyu_api::{PluginRuntime, SettingKind};
+    use serde_json::json;
+
+    use super::*;
+    use crate::tests::{entry, setting, source::{card, command, offer}, words};
+
+    fn results(known: &Known, lang: Lang, text: &str) -> Vec<NavItem> {
+        let mut index = Index::read(known, lang, &SettingsLayout::default()).0;
+        index.search(text, known, lang).into_iter().flat_map(|group| group.items).collect()
+    }
+
+    #[test]
+    fn titles_and_system_fields_win_even_after_rearranging_the_menu() {
+        let known = Known::default();
+        for lang in [Lang::Zh, Lang::En] {
+            let mut layout = SettingsLayout::default();
+            let mut index = Index::read(&known, lang, &layout).0;
+            for (query, first) in [
+                (" behavior ", "behavior"), ("行为", "behavior"), ("behaviorMotion", "look"),
+                ("界面语言", "general|language"), ("App language", "general|language"),
+                ("显示浮屿", "general|show-island"), ("Show Fuyu", "general|show-island"),
+            ] {
+                assert_eq!(index.search(query, &known, lang)[0].items[0].id, first, "{query}");
+            }
+            let mut file: serde_json::Value = serde_json::from_slice(include_bytes!("../../../live.json")).unwrap();
+            file["labels"]["home"] = json!(["语言", "Language"]);
+            layout = SettingsLayout::parse(&serde_json::to_vec(&file).unwrap()).unwrap();
+            let mut index = Index::read(&known, lang, &layout).0;
+            for query in ["语言", "language"] {
+                let groups = index.search(query, &known, lang);
+                assert_eq!(groups[0].items[0].id, "general|language");
+                assert!(groups.iter().flat_map(|group| &group.items).any(|row| row.id == "home"));
+            }
+        }
+    }
+
+    #[test]
+    fn exact_fields_survive_the_limit_and_duplicate_routes_only_count_once() {
+        let mut known = Known::default();
+        for i in 0..60 {
+            let id = format!("sample/{i}");
+            let mut plugin = card(&id, Status::Running);
+            plugin.title = words("语言", "Language");
+            let mut field = setting("locale", SettingKind::Toggle, json!(false));
+            field.title = plugin.title.clone();
+            known.facts.entries.push(entry(&id, vec![field]));
+            known.facts.cards.push(plugin);
+        }
+        for (lang, query) in [(Lang::Zh, "language"), (Lang::En, "语言")] {
+            let rows = results(&known, lang, query);
+            assert_eq!(rows[0].id, "general|language");
+            assert_eq!(rows.len(), 80);
+            assert_eq!(rows.iter().map(|row| &row.id).collect::<HashSet<_>>().len(), 80);
+            assert!(rows.iter().any(|row| row.id == "plugin:sample/59|sample/59 locale"));
+        }
+    }
+
+    #[test]
+    fn translated_blocks_follow_the_owner_and_fall_back_when_the_target_disappears() {
+        let mut known = Known::default();
+        for (id, owner, title) in [
+            ("cloud", words("云", "Zen"), words("云端归档", "Cloud archive")),
+            ("star", words("星", "Atlas"), words("本地备份", "Local backup")),
+        ] {
+            let mut source = entry(id, vec![]);
+            source.title = owner;
+            source.values.blocks.push(serde_json::from_value(json!({
+                "id": "same", "kind": "note", "title": title, "target": "shared"
+            })).unwrap());
+            known.facts.entries.push(source);
+        }
+        known.facts.entries.push(entry("shared", vec![]));
+        for (lang, query) in [(Lang::Zh, "Cloud archive"), (Lang::En, "云端归档")] {
+            let rows = results(&known, lang, query);
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].id, "plugin:shared|cloud block same");
+        }
+        known.facts.entries.pop();
+        assert_eq!(results(&known, Lang::Zh, "Cloud archive")[0].id, "plugin:cloud|cloud block same");
+    }
+
+    #[test]
+    fn two_matches_can_point_to_one_switch_and_two_identical_titles_keep_their_context() {
+        let mut known = Known::default();
+        let mut settings = vec![setting("power", SettingKind::Toggle, json!(false))];
+        for key in ["copies", "photos"] {
+            let mut child = setting(key, SettingKind::Toggle, json!(false));
+            child.title = words(&format!("归档{key}"), &format!("Archive {key}"));
+            child.extra.insert("show_if".into(), json!({"key": "power", "is": true}));
+            settings.push(child);
+        }
+        known.facts.entries.push(entry("sample", settings));
+        known.facts.pages.push(offer("clipboard"));
+        for lang in [Lang::Zh, Lang::En] {
+            let mut index = Index::read(&known, lang, &SettingsLayout::default()).0;
+            let groups = index.search("archive", &known, lang);
+            let children = &groups[0].items;
+            assert_eq!(children.len(), 2);
+            assert_ne!(children[0].id, children[1].id);
+            for row in children {
+                assert_eq!(index.target(&row.id), Some("sample power"));
+                assert!(row.label.contains("power"));
+            }
+            let rows = results(&known, lang, "clipboard");
+            assert_eq!(rows.len(), 2);
+            assert_ne!(rows[0].label, rows[1].label);
+        }
+    }
+
+    #[test]
+    fn match_static_metadata_and_shortcuts_without_searching_private_values() {
+        let mut known = Known::default();
+        let mut plugin = card("sample", Status::Running);
+        plugin.runtime = PluginRuntime::Node;
+        known.facts.cards.push(plugin);
+        let mut dynamic = setting("device", SettingKind::Choice, json!("private-value"));
+        dynamic.options = vec![json!({"value": "private-value", "zh": "private-label", "en": "private-label"})];
+        dynamic.extra.insert("options_from".into(), json!("devices"));
+        known.facts.entries.push(entry("sample", vec![
+            dynamic, setting("private-field", SettingKind::Password, json!(null)),
+            setting("folder", SettingKind::Folder, json!("private-path")),
+        ]));
+        known.facts.commands.push(command("launch", "Ctrl+Shift+W"));
+        known.facts.commands.push(command("send", "Cmd+K"));
+        assert!(results(&known, Lang::Zh, "private-").is_empty());
+        assert_eq!(results(&known, Lang::En, "node device")[0].id, "plugin:sample|sample device");
+        assert!(results(&known, Lang::Zh, "rust device").is_empty());
+        assert_eq!(results(&known, Lang::Zh, "Ctrl+Shift+W")[0].id, "shortcuts|command/first launch");
+        let displayed = if cfg!(target_os = "macos") { "⌘K" } else { "Win+K" };
+        assert_eq!(results(&known, Lang::En, displayed)[0].id, "shortcuts|command/first send");
     }
 }

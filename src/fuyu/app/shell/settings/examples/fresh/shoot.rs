@@ -1,3 +1,4 @@
+mod find;
 mod plan;
 
 use std::{
@@ -100,10 +101,21 @@ fn target(shot: Shot, source: &Demo) -> Done<String> {
 
 async fn capture(shot: Shot, kept: Preferences, cx: &mut AsyncApp) -> Done<BgraImage> {
     let Shot { lang, ground, size: (width, height), .. } = shot;
-    let source = Arc::new(if shot.sixty { sixty::demo(shot.page) } else { Demo::new(false, shot.page != "node") });
-    let target = target(shot, &source)?;
+    let source = Arc::new(if shot.find {
+        find::demo(shot.page)?
+    } else if shot.sixty {
+        sixty::demo(shot.page)
+    } else {
+        Demo::new(false, shot.page != "node")
+    });
+    let target = (!shot.find).then(|| target(shot, &source)).transpose()?;
     let opening = cx.update(|cx| {
-        Theme::new(&Spec { lang, look: ground.look(), ..Spec::default() }).install(cx);
+        let initial = match (shot.find, shot.page, lang) {
+            (true, "blocks", Lang::En) => Lang::Zh,
+            (true, "blocks", Lang::Zh) => Lang::En,
+            _ => lang,
+        };
+        Theme::new(&Spec { lang: initial, look: ground.look(), ..Spec::default() }).install(cx);
         let island = Some(island::made(lang, cx));
         let opened = OpenFresh { source, kept, island };
         FreshSettings::open_hidden(opened, size(px(width.into()), px(height.into())), cx)
@@ -119,6 +131,9 @@ async fn capture(shot: Shot, kept: Preferences, cx: &mut AsyncApp) -> Done<BgraI
         cx.background_executor().timer(frame).await;
     }
     cx.update(|cx| shown.update(cx, |view, window, cx| -> Done<()> {
+        let Some(target) = target else {
+            return find::search(shot, view, window, cx);
+        };
         view.go(target.into(), window, cx);
         if shot.sixty && let Some((filter, query)) = sixty::filter(shot.page) {
             let mut place = serde_json::to_value(view.bookmark(window, cx))?;
@@ -136,10 +151,20 @@ async fn capture(shot: Shot, kept: Preferences, cx: &mut AsyncApp) -> Done<BgraI
         }
         Ok(())
     }))??;
+    if shot.find && shot.page == "blocks" {
+        cx.update(|cx| Theme::new(&Spec { lang, look: ground.look(), ..Spec::default() }).install(cx));
+    }
     let frames = if loading { 0 } else { 5 };
     for _ in 0..frames {
         cx.update(|cx| draw(shown, cx))?;
         cx.background_executor().timer(frame).await;
+    }
+    if let Some(key) = shot.key {
+        cx.update(|cx| find::press(shown, key, cx))?;
+        for _ in 0..3 {
+            cx.update(|cx| draw(shown, cx))?;
+            cx.background_executor().timer(frame).await;
+        }
     }
     if shot.sixty && let Some((tabs, keys)) = sixty::keys(shot.page) {
         cx.update(|cx| cx.update_window(shown.into(), |_, window, cx| window.focus_next(cx)))?;
