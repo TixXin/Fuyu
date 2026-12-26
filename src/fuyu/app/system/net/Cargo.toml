@@ -13,6 +13,7 @@ bytes.workspace = true
 encoding_rs.workspace = true
 fuyu-system-base.workspace = true
 fuyu-system-net.workspace = true
+futures-util.workspace = true
 getrandom.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
@@ -25,15 +26,21 @@ serde_json.workspace = true
 socket2 = { workspace = true, features = ["all"] }
 tokio = { workspace = true, features = ["io-util", "net"] }
 tokio-rustls.workspace = true
+tokio-tungstenite.workspace = true
 
 [dev-dependencies]
 rcgen.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
   "Networking_Connectivity",
   "Win32_Foundation",
   "Win32_NetworkManagement_IpHelper",
+  "Win32_NetworkManagement_Ndis",
   "Win32_Networking_WinSock",
   "Win32_Networking_WinHttp",
+  "Win32_System_SystemInformation",
 ] }
