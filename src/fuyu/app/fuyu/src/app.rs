@@ -104,6 +104,7 @@ pub enum Event {
     Market,
     Settings(String),
     Overview,
+    FreshSettings,
     Trouble,
     Reopen(Reopen),
     CardKey(String),
@@ -440,6 +441,7 @@ impl Front {
             Event::Market => cx.update(|cx| self.settings.reload(cx)),
             Event::Settings(plugin) => cx.update(|cx| self.settings.show(Target::Plugin(plugin), cx)),
             Event::Overview => cx.update(|cx| self.settings.show(Target::Overview, cx)),
+            Event::FreshSettings => cx.update(|cx| self.settings.show_fresh(cx)),
             Event::CardKey(key) => {
                 let known = self.island.update(cx, |island, window, cx| island.press_card_key(&key, window, cx));
                 log::info!("{key} was pressed for the card: {known:?}");

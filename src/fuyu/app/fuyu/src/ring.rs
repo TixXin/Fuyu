@@ -126,6 +126,10 @@ impl Host for Desktop {
         drop(self.events.unbounded_send(Event::Overview));
     }
 
+    fn fresh_settings_wanted(&self, _: &mut App) {
+        drop(self.events.unbounded_send(Event::FreshSettings));
+    }
+
     fn header(&self, entry: &HeaderEntry, window: &mut Window, cx: &mut App) -> AnyElement {
         self.plugins.header(entry, window, cx)
     }

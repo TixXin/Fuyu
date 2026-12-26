@@ -2,8 +2,8 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 use app_kernel::Preferences;
 use app_shell_native::{in_dock, to_front};
-use app_shell_settings::{Desk, OpenSettings, SettingsWindow, Target, open};
-use gpui::{App, Context, Window, WindowHandle, WindowId};
+use app_shell_settings::{Desk, FreshSettings, OpenSettings, SettingsWindow, Target, open, open_fresh};
+use gpui::{App, Context, Render, Window, WindowHandle, WindowId};
 
 #[derive(Default)]
 enum Shown {
@@ -13,17 +13,26 @@ enum Shown {
     Open(WindowHandle<SettingsWindow>),
 }
 
+#[derive(Default)]
+enum Fresh {
+    #[default]
+    Closed,
+    Opening,
+    Open(WindowHandle<FreshSettings>),
+}
+
 #[derive(Clone)]
 pub struct Settings {
     desk: Arc<Desk>,
     shown: Rc<RefCell<Shown>>,
+    fresh: Rc<RefCell<Fresh>>,
 }
 
 impl Settings {
     pub fn new(kept: Preferences, cx: &mut App) -> Self {
-        let settings = Self { desk: Arc::new(Desk::new(kept)), shown: Rc::default() };
-        let shown = Rc::clone(&settings.shown);
-        cx.on_window_closed(move |_, id| closed(&shown, id)).detach();
+        let settings = Self { desk: Arc::new(Desk::new(kept)), shown: Rc::default(), fresh: Rc::default() };
+        let here = settings.clone();
+        cx.on_window_closed(move |_, id| here.closed(id)).detach();
         settings
     }
 
@@ -51,20 +60,70 @@ impl Settings {
         self.shown.replace(Shown::Opening(target.clone()));
         in_dock(true);
         let opening = open(OpenSettings { source: self.desk(), target: target.clone() }, cx);
-        let shown = Rc::clone(&self.shown);
+        let here = self.clone();
         cx.spawn(async move |cx| match opening.await {
             Ok(window) => {
-                let before = shown.replace(Shown::Open(window));
+                let before = here.shown.replace(Shown::Open(window));
                 let wanted = if let Shown::Opening(wanted) = before { wanted } else { target };
                 cx.update(|cx| turn_to(window, wanted, cx));
             }
             Err(error) => {
-                shown.replace(Shown::Closed);
-                in_dock(false);
+                here.shown.replace(Shown::Closed);
+                here.leave_dock();
                 log::error!("the settings window did not open: {error:#}");
             }
         })
         .detach();
+    }
+
+    fn fresh_window(&self) -> Option<WindowHandle<FreshSettings>> {
+        match &*self.fresh.borrow() {
+            Fresh::Open(window) => Some(*window),
+            Fresh::Closed | Fresh::Opening => None,
+        }
+    }
+
+    pub fn show_fresh(&self, cx: &mut App) {
+        if matches!(&*self.fresh.borrow(), Fresh::Opening) {
+            return;
+        }
+        if self.fresh_window().is_some_and(|window| to_the_front(window, |_, _, _| {}, cx)) {
+            return;
+        }
+        self.fresh.replace(Fresh::Opening);
+        in_dock(true);
+        let opening = open_fresh(cx);
+        let here = self.clone();
+        cx.spawn(async move |cx| match opening.await {
+            Ok(window) => {
+                here.fresh.replace(Fresh::Open(window));
+                cx.update(|cx| to_the_front(window, |_, _, _| {}, cx));
+            }
+            Err(error) => {
+                here.fresh.replace(Fresh::Closed);
+                here.leave_dock();
+                log::error!("the new settings window did not open: {error:#}");
+            }
+        })
+        .detach();
+    }
+
+    fn leave_dock(&self) {
+        let nothing_open = matches!(&*self.shown.borrow(), Shown::Closed) && matches!(&*self.fresh.borrow(), Fresh::Closed);
+        if nothing_open {
+            in_dock(false);
+        }
+    }
+
+    fn closed(&self, id: WindowId) {
+        if self.window().is_some_and(|window| window.window_id() == id) {
+            self.shown.replace(Shown::Closed);
+        } else if self.fresh_window().is_some_and(|window| window.window_id() == id) {
+            self.fresh.replace(Fresh::Closed);
+        } else {
+            return;
+        }
+        self.leave_dock();
     }
 
     pub fn reload(&self, cx: &mut App) {
@@ -92,7 +151,7 @@ fn turn_to(window: WindowHandle<SettingsWindow>, target: Target, cx: &mut App) -
     to_the_front(window, |settings, window, cx| settings.go(target, window, cx), cx)
 }
 
-fn to_the_front(window: WindowHandle<SettingsWindow>, first: impl FnOnce(&mut SettingsWindow, &mut Window, &mut Context<SettingsWindow>), cx: &mut App) -> bool {
+fn to_the_front<V: Render>(window: WindowHandle<V>, first: impl FnOnce(&mut V, &mut Window, &mut Context<V>), cx: &mut App) -> bool {
     cx.activate(true);
     let turned = window.update(cx, |settings, window, cx| {
         first(settings, window, cx);
@@ -107,14 +166,6 @@ fn to_the_front(window: WindowHandle<SettingsWindow>, first: impl FnOnce(&mut Se
         return true;
     }
     turned.is_ok()
-}
-
-fn closed(shown: &RefCell<Shown>, id: WindowId) {
-    let ours = matches!(&*shown.borrow(), Shown::Open(window) if window.window_id() == id);
-    if ours {
-        shown.replace(Shown::Closed);
-        in_dock(false);
-    }
 }
 
 #[cfg(test)]

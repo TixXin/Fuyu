@@ -36,6 +36,10 @@ impl Island {
         self.host.settings_wanted(cx);
     }
 
+    pub(crate) fn ask_fresh_settings(&self, cx: &mut App) {
+        self.host.fresh_settings_wanted(cx);
+    }
+
     pub(super) fn draw_headers(&self, window: &mut Window, cx: &mut App) -> Vec<AnyElement> {
         let draw = |entry: &HeaderEntry| {
             let name = SharedString::from(format!("header {}", entry.key));
