@@ -1,7 +1,7 @@
 use std::task::{Context, Poll, Waker};
 
 use fuyu_api::{
-    Caller, Failure, Inbound, Outbound, PROTOCOL, Parts, Point, Ready, Start, Surface, Unknown, UserAct, raw,
+    Caller, Closed, Failure, Inbound, Outbound, PROTOCOL, Parts, Point, Ready, Start, Surface, Unknown, UserAct, ViewFrame, raw,
 };
 use fuyu_view::Rows;
 use serde_json::value::RawValue;
@@ -60,6 +60,7 @@ impl<P: Plugin> Runtime<P> {
             && !self.core.tasks.iter().any(|task| task.during == Some(id))
         {
             self.stopping = None;
+            self.core.env.clear_surfaces();
             self.dirty = false;
             self.keep();
             match raw(&self.plugin) {
@@ -90,20 +91,14 @@ impl<P: Plugin> Runtime<P> {
             _ => None,
         };
         self.core.link.origin.set(cause);
-        let current = match &message {
-            Inbound::RenderWidget { surface, .. } | Inbound::Rows { surface, .. }
-            | Inbound::Act { surface, .. } | Inbound::Visible { surface, .. } => Some(surface.clone()),
+        self.core.env.current = match &message {
+            Inbound::Render { surface, .. } | Inbound::RenderWidget { surface, .. }
+            | Inbound::Rows { surface, .. } | Inbound::Act { surface, .. }
+            | Inbound::Visible { surface, .. } => Some(surface.clone()),
             _ => None,
         };
-        if let Some(surface) = current.as_ref().filter(|surface| surface.instance.is_some()) {
-            self.core.env.frame = self.core.env.widgets.get(surface).cloned().unwrap_or_default();
-        }
-        self.core.env.current = current;
         self.dispatch(message);
         self.core.env.current = None;
-        if self.core.env.frame.widget.is_some() {
-            self.core.env.frame = Default::default();
-        }
         self.core.link.origin.set(None);
     }
 
@@ -151,16 +146,9 @@ impl<P: Plugin> Runtime<P> {
                 }
             }
             Inbound::Render { id, surface, frame } => {
-                self.core.env.frame = fuyu_api::ViewFrame { area: frame, widget: None };
-                let node = self.plugin.view(&surface, &self.core.env);
-                self.done(id, &node);
+                self.render(id, &surface, ViewFrame { area: frame, widget: None });
             }
-            Inbound::RenderWidget { id, surface, frame } => {
-                self.core.env.widgets.insert(surface.clone(), frame.clone());
-                self.core.env.frame = frame;
-                let node = self.plugin.view(&surface, &self.core.env);
-                self.done(id, &node);
-            }
+            Inbound::RenderWidget { id, surface, frame } => self.render(id, &surface, frame),
             Inbound::Drive { name, value, final_value } => {
                 let (plugin, mut cx) = self.cx();
                 plugin.drive(&name, value, final_value, &mut cx);
@@ -176,10 +164,12 @@ impl<P: Plugin> Runtime<P> {
                     self.core.env.visible.insert(surface.clone(), ());
                 } else {
                     self.core.env.visible.remove(&surface);
-                    self.core.env.widgets.remove(&surface);
                 }
                 let (plugin, mut cx) = self.cx();
                 plugin.visible(&surface, visible, &mut cx);
+                if !visible {
+                    self.core.env.frames.remove(&surface);
+                }
                 self.dirty = true;
             }
             Inbound::Delivery { surface, revision, state } => {
@@ -194,6 +184,10 @@ impl<P: Plugin> Runtime<P> {
                 self.dirty = true;
             }
             Inbound::Closed { surface, why } => {
+                let refused = surface.point == Point::Window && why == Closed::HandedBack;
+                if !refused || self.core.env.visible.get(&surface).is_none() {
+                    self.core.env.frames.remove(&surface);
+                }
                 let (plugin, mut cx) = self.cx();
                 plugin.banner_closed(&surface.id, why, &mut cx);
                 self.changed();
@@ -243,6 +237,18 @@ impl<P: Plugin> Runtime<P> {
         }
     }
 
+    fn render(&mut self, id: u64, surface: &Surface, frame: ViewFrame) {
+        if let Some(widget) = &frame.widget
+            && (surface.point != Point::Widget || surface.instance.as_deref() != Some(widget.instance.as_str()))
+        {
+            self.core.env.frames.remove(surface);
+            return self.failed(id, Failure::new(Failure::BAD_PARAMS, "widget frame does not match its surface"));
+        }
+        self.core.env.remember_frame(surface, frame);
+        let node = self.plugin.view(surface, &self.core.env);
+        self.done(id, &node);
+    }
+
     fn watch_failed(&mut self, id: u64, failure: Failure, retrying: bool) {
         if self.core.watches.get(&id).is_none() {
             return;
@@ -273,6 +279,7 @@ impl<P: Plugin> Runtime<P> {
             }
         }
         let env = &mut self.core.env;
+        env.clear_surfaces();
         env.texts = P::TEXT.pick(&start.locale);
         env.locale = start.locale;
         env.settings = start.settings;

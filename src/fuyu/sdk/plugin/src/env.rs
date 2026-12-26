@@ -4,6 +4,8 @@ use fuyu_api::{SmallMap, Surface, ViewFrame};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+const EXTRA_FRAMES: usize = 128;
+
 /// 画界面时读得到的东西。
 #[derive(Debug, Default)]
 pub struct Env {
@@ -14,8 +16,8 @@ pub struct Env {
     pub(crate) system: String,
     pub(crate) view_nodes: Vec<String>,
     pub(crate) texts: SmallMap<String, String>,
-    pub(crate) frame: ViewFrame,
-    pub(crate) widgets: BTreeMap<Surface, ViewFrame>,
+    pub(crate) frames: BTreeMap<Surface, (u64, ViewFrame)>,
+    pub(crate) frame_order: u64,
     pub(crate) current: Option<Surface>,
     pub(crate) visible: SmallMap<Surface, ()>,
     pub(crate) clock: crate::clock::Clock,
@@ -103,9 +105,36 @@ impl Env {
         if self.system == "macos" { crate::keys::on_mac(keys) } else { keys.to_owned() }
     }
 
-    /// 要画的这一块有多大、深色还是浅色。
+    pub(crate) fn remember_frame(&mut self, surface: &Surface, frame: ViewFrame) {
+        self.frame_order += 1;
+        if let Some(saved) = self.frames.get_mut(surface) {
+            *saved = (self.frame_order, frame);
+            return;
+        }
+        if self.frames.len() >= self.visible.entries().len() + EXTRA_FRAMES {
+            let oldest = self.frames.iter()
+                .filter(|(key, _)| self.visible.get(*key).is_none())
+                .min_by_key(|(_, (order, _))| *order)
+                .map(|(key, _)| key.clone());
+            if let Some(key) = oldest {
+                self.frames.remove(&key);
+            }
+        }
+        self.frames.insert(surface.clone(), (self.frame_order, frame));
+    }
+
+    pub(crate) fn clear_surfaces(&mut self) {
+        self.frames.clear();
+        self.frame_order = 0;
+        self.visible = SmallMap::default();
+    }
+
+    /// 当前界面最近一次渲染的尺寸、亮暗和组件信息。隐藏回调还能读到这一帧，回调结束后清除。
+    /// 主程序未通知显示的界面只保留最近渲染的若干帧，不挤掉可见界面的帧。
+    /// 没收到首帧时，或在命令、订阅、延迟动作等没有当前界面的回调里，宽高为零，浅色，无组件信息。
     pub fn frame(&self) -> ViewFrame {
-        self.frame.clone()
+        self.current.as_ref().and_then(|surface| self.frames.get(surface))
+            .map(|(_, frame)| frame.clone()).unwrap_or_default()
     }
 
     pub fn widget_instance(&self) -> Option<&str> {
