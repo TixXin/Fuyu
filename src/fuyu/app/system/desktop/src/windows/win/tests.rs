@@ -23,6 +23,9 @@ use windows::{
 
 use super::*;
 
+#[path = "../../../../../tests/desktop/win.rs"]
+mod desktop;
+
 fn open(extra: WINDOW_EX_STYLE, title: PCWSTR, owner: Option<HWND>) -> HWND {
     let window = unsafe {
         CreateWindowExW(
@@ -56,6 +59,7 @@ fn ordinary_windows_are_listed_and_a_minimized_one_is_restored() {
             "windows::win::tests::on_a_hidden_desktop",
             "--exact",
             "--ignored",
+            "--nocapture",
         ])
         .spawn()
         .unwrap();
@@ -77,7 +81,8 @@ fn ordinary_windows_are_listed_and_a_minimized_one_is_restored() {
 #[ignore = "run by the test above in a process of its own: it activates windows, which hangs \
             beside the UI Automation tests when they are destroyed"]
 fn on_a_hidden_desktop() {
-    thread::spawn(|| {
+    let interactive = desktop::available("枚举可见窗口、切换前台和最大化窗口");
+    thread::spawn(move || {
         let name = HSTRING::from(format!("fuyu-windows-{}", std::process::id()));
         let desktop = unsafe {
             CreateDesktopW(
@@ -97,10 +102,14 @@ fn on_a_hidden_desktop() {
         open(WINDOW_EX_STYLE(0), w!(""), None);
         open(WS_EX_TOOLWINDOW, w!("tool"), None);
         open(WINDOW_EX_STYLE(0), w!("owned"), Some(above));
-        let all = System.list().unwrap();
-        let titles: Vec<&str> = all.iter().map(|window| window.title.as_str()).collect();
-        assert_eq!(titles, ["浮屿 above", "below"]);
-        let first = &all[0];
+        let first = if interactive {
+            let all = System.list().unwrap();
+            let titles: Vec<&str> = all.iter().map(|window| window.title.as_str()).collect();
+            assert_eq!(titles, ["浮屿 above", "below"]);
+            all.into_iter().next().unwrap()
+        } else {
+            describe(above, title(above))
+        };
         assert_eq!(
             (first.id, first.pid, first.minimized, first.maximized),
             (id(above), std::process::id(), false, false)
@@ -109,13 +118,18 @@ fn on_a_hidden_desktop() {
         assert_eq!(first.bounds, bounds);
         assert!(first.app.as_ref().is_some_and(|app| app.own));
         let _ = unsafe { ShowWindow(below, SW_SHOWMINNOACTIVE) };
-        let all = System.list().unwrap();
-        let small = all.iter().find(|window| window.id == id(below)).unwrap();
+        let small = if interactive {
+            System.list().unwrap().into_iter().find(|window| window.id == id(below)).unwrap()
+        } else {
+            describe(below, title(below))
+        };
         assert!(small.minimized);
         assert_eq!(small.bounds, bounds);
-        let _ = System.focus(id(below));
-        assert!(!unsafe { IsIconic(below) }.as_bool());
-        windows_go_where_they_are_told();
+        if interactive {
+            let _ = System.focus(id(below));
+            assert!(!unsafe { IsIconic(below) }.as_bool());
+        }
+        windows_go_where_they_are_told(interactive);
         std::process::exit(0);
     })
     .join()
@@ -139,7 +153,7 @@ unsafe extern "system" fn grows_when_moved(
     unsafe { DefWindowProcW(window, message, wparam, lparam) }
 }
 
-fn windows_go_where_they_are_told() {
+fn windows_go_where_they_are_told(interactive: bool) {
     let class = WNDCLASSW {
         lpfnWndProc: Some(grows_when_moved),
         lpszClassName: w!("fuyu-place"),
@@ -164,13 +178,17 @@ fn windows_go_where_they_are_told() {
     }
     .unwrap();
     let above = open(WINDOW_EX_STYLE(0), w!("above the framed one"), None);
-    let _ = System.focus(id(above));
+    if interactive {
+        let _ = System.focus(id(above));
+    }
     let placed = |x, y, width, height| {
         let wanted = Bounds::new(x, y, width, height);
         assert_eq!(System.place(id(framed), wanted), Ok(wanted));
         assert_eq!(bounds(framed, false), wanted);
-        let front = unsafe { GetForegroundWindow() };
-        assert_ne!(front, framed, "it came forward");
+        if interactive {
+            let front = unsafe { GetForegroundWindow() };
+            assert_ne!(front, framed, "it came forward");
+        }
     };
     let _ = unsafe { ShowWindow(framed, SW_SHOWNA) };
     placed(40, 50, 640, 480);
@@ -178,14 +196,16 @@ fn windows_go_where_they_are_told() {
     assert_eq!(unsafe { GetWindowLongPtrW(framed, GWLP_USERDATA) }, 1);
     let _ = unsafe { ShowWindow(framed, SW_SHOWMINNOACTIVE) };
     placed(60, 70, 701, 503);
-    let _ = unsafe { ShowWindow(framed, SW_MAXIMIZE) };
-    assert!(unsafe { IsZoomed(framed) }.as_bool());
-    let _ = System.focus(id(above));
-    placed(0, 0, 803, 601);
-    let _ = unsafe { ShowWindow(framed, SW_MAXIMIZE) };
-    let _ = unsafe { ShowWindow(framed, SW_SHOWMINNOACTIVE) };
-    placed(5, 6, 700, 500);
-    assert!(!unsafe { IsZoomed(framed) }.as_bool());
+    if interactive {
+        let _ = unsafe { ShowWindow(framed, SW_MAXIMIZE) };
+        assert!(unsafe { IsZoomed(framed) }.as_bool());
+        let _ = System.focus(id(above));
+        placed(0, 0, 803, 601);
+        let _ = unsafe { ShowWindow(framed, SW_MAXIMIZE) };
+        let _ = unsafe { ShowWindow(framed, SW_SHOWMINNOACTIVE) };
+        placed(5, 6, 700, 500);
+        assert!(!unsafe { IsZoomed(framed) }.as_bool());
+    }
     let least = System.place(id(framed), Bounds::new(5, 6, 1, 1)).unwrap();
     assert!(least.width > 1 && (least.x, least.y) == (5, 6), "{least:?}");
     for window in [framed, above] {
