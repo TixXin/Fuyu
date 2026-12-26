@@ -161,7 +161,7 @@ impl<P: Plugin> Runtime<P> {
         }
         if let Some(memory) = start.memory {
             self.kept = bytes_of(memory);
-            if let Ok(kept) = serde_json::from_slice(&self.kept) {
+            if let Some(kept) = std::str::from_utf8(&self.kept).ok().and_then(|kept| serde_json::from_str(kept).ok()) {
                 self.plugin.bring_back(kept);
             }
         }
