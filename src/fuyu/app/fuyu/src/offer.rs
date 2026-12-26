@@ -1,3 +1,5 @@
+mod preview;
+
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -13,6 +15,7 @@ use app_shell_core::arbiter::{
     lane::Lane,
 };
 use app_shell_ui::Notice;
+use fuyu_api::PluginRuntime;
 use futures::channel::mpsc::UnboundedSender;
 use tempfile::TempDir;
 
@@ -33,6 +36,8 @@ pub struct Offer {
     pub id: Arc<str>,
     pub title: String,
     pub version: String,
+    runtime: PluginRuntime,
+    preview: preview::Preview,
     file: String,
     folder: TempDir,
     pub official: bool,
@@ -51,8 +56,16 @@ pub enum Told {
     Installed { title: String, well: bool, off: bool },
 }
 
+struct Pending {
+    request: String,
+    offer: Offer,
+}
+
 #[derive(Default)]
-pub struct Offers(HashMap<String, Offer>);
+pub struct Offers {
+    pending: HashMap<String, Pending>,
+    next: u64,
+}
 
 pub fn is_package(file: &str) -> bool {
     Path::new(file).extension().is_some_and(|ending| ending.eq_ignore_ascii_case(ENDING))
@@ -103,6 +116,8 @@ fn unpacked(folder: TempDir, vouched: Option<&Vouched>, file: String, lang: Lang
         id: package.id,
         title: package.manifest.title.get(lang.locale()).to_owned(),
         version: package.manifest.version.clone(),
+        runtime: package.manifest.runtime,
+        preview: preview::Preview::default(),
         file,
         folder,
         official,
@@ -122,9 +137,7 @@ fn wait_for(engine: &Running) {
 
 fn inspect(files: Vec<String>, lang: Lang, engine: &Running, mut tell: impl FnMut(Told)) {
     for file in files.into_iter().map(PathBuf::from) {
-        let market = engine.get().map(|engine| engine.trusted()).unwrap_or_default();
-        let fits = |offer: Offer| engine.get().map_or(Ok(()), |engine| engine.fits(&offer)).map(|()| offer);
-        match read(&file, market, lang).and_then(fits) {
+        match preview::inspect(&file, lang, engine.get()) {
             Ok(offer) => tell(Told::Read(offer)),
             Err(why) => tell(Told::Unread { file: shown(&file), why }),
         }
@@ -148,7 +161,7 @@ fn say(id: String, title: String, body: String) -> Notice {
 }
 
 pub fn unread(file: &str, why: &Unfit, lang: Lang) -> Notice {
-    say(format!("unread {file}"), Word::NotAPlugin.text(lang).to_owned(), format!("{file} · {}", why.word.text(lang)))
+    say(format!("unread {file}"), Word::NotAPlugin.text(lang).to_owned(), format!("{} · {file}", why.word.text(lang)))
 }
 
 pub fn installed(title: &str, well: bool, off: bool, lang: Lang) -> Notice {
@@ -163,32 +176,35 @@ pub fn installed(title: &str, well: bool, off: bool, lang: Lang) -> Notice {
 impl Offers {
     pub fn ask(&mut self, offer: Offer, now: Option<&str>, lang: Lang) -> Notice {
         let key = key(&offer.id);
-        let title = match now {
-            Some(_) => Word::Replace,
-            None => Word::Install,
+        self.next += 1;
+        let request = format!("{:x}-{}", app_system_base::clock::wall_ms(), self.next);
+        let button = |choice: &str, word: Word| Button {
+            action: format!("{choice}:{request}"),
+            label: word.text(lang).to_owned(),
+            ..Button::default()
         };
-        let versions = match now {
-            Some(now) if now != offer.version => format!("{now} → {}", offer.version),
-            _ => offer.version.clone(),
-        };
-        let button = |action: &str, word: Word| Button { action: action.to_owned(), label: word.text(lang).to_owned(), ..Button::default() };
-        let checked = if offer.official { Word::Checked } else { Word::Unchecked };
+        let (title, body) = offer.question(now, lang);
         let banner = Banner {
             plugin: FUYU.to_owned(),
             id: key.clone(),
             lane: Lane::NeedsYou,
             cause: Cause::NeedsAnswer,
-            title: title.text(lang).replace("{}", &offer.title),
-            body: format!("{} {versions} · {}", offer.id, checked.text(lang).replace("{}", &offer.file)),
+            title,
+            body,
             buttons: vec![button(YES, Word::InstallIt), button(NO, Word::NotNow)],
             ..Banner::default()
         };
-        self.0.insert(key, offer);
+        self.pending.insert(key, Pending { request, offer });
         Notice { banner, ..Notice::default() }
     }
 
     pub fn answered(&mut self, key: &str, action: &str) -> Option<Offer> {
-        self.0.remove(key).filter(|_| action == YES)
+        let (choice, request) = action.split_once(':')?;
+        if !matches!(choice, YES | NO) || self.pending.get(key)?.request != request {
+            return None;
+        }
+        let pending = self.pending.remove(key)?;
+        (choice == YES).then_some(pending.offer)
     }
 }
 

@@ -428,6 +428,10 @@ impl Engine {
         Arc::clone(&self.kernel)
     }
 
+    pub(crate) fn in_safe_mode(&self) -> bool {
+        self.safe
+    }
+
     pub fn stall(&self) -> Option<Stall> {
         let runtime = self.runtime.lock().unwrap_or_else(PoisonError::into_inner);
         Some(Stall { market: Arc::clone(self.market.as_ref()?), runtime: runtime.as_ref()?.handle().clone() })
