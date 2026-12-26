@@ -14,6 +14,16 @@ use crate::{
 const STATE_LIMIT: usize = 1 << 20;
 const UNSAID: Duration = Duration::from_secs(30);
 
+fn first_page(body: Box<RawValue>) -> Result<(), Failure> {
+    use fuyu_api::view::{BYTE_LIMIT, Node, check};
+
+    if body.get().len() > BYTE_LIMIT {
+        return Err(Failure::new(Failure::TOO_LARGE, "page exceeds 256 KiB"));
+    }
+    let tree: Node = fuyu_api::decode(body.get().as_bytes())?;
+    check(&tree).map_err(|error| Failure::new(Failure::BAD_RESULT, error.to_string()))
+}
+
 impl Unit {
     pub(super) fn heard(&mut self, bytes: &[u8], last: bool) {
         if last && let Some(turn) = self.turn.take() {
@@ -193,7 +203,7 @@ impl Unit {
                     self.stopped_with(result);
                 }
             }
-            Some(Waiting::FirstLook) => match result {
+            Some(Waiting::FirstLook) => match result.and_then(first_page) {
                 Ok(_) if self.still_looking() => {}
                 Ok(_) => self.trial_passed(),
                 Err(failure) => self.fault(format!("its page could not be drawn: {failure}")),

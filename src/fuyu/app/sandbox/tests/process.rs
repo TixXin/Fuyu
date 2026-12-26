@@ -1,4 +1,6 @@
 mod last_words;
+#[path = "node/process.rs"]
+mod node;
 mod plugins;
 
 use std::{
@@ -114,6 +116,7 @@ impl Bench {
         let (say, lines) = mpsc::unbounded_channel();
         let data = self.folder.path().join(plugin.replace('/', "-"));
         let launch = Launch {
+            runtime: fuyu_api::PluginRuntime::Rust,
             plugin: plugin.into(),
             code: path,
             data,
@@ -131,7 +134,8 @@ impl Bench {
     async fn run(&self, plugin: &str, code: &str) -> One {
         match self.start(plugin, code, true).await {
             Ok(one) => one,
-            Err(Refusal::Failed(why)) => panic!("{plugin}: {why}"),
+            Err(Refusal::Failed(why) | Refusal::Suspended(why)) => panic!("{plugin}: {why}"),
+            Err(Refusal::MissingRuntime) => panic!("{plugin}: missing runtime"),
             Err(Refusal::Later { why, .. }) => panic!("{plugin}: {why:?}"),
         }
     }
@@ -393,6 +397,7 @@ async fn a_program_that_is_not_there_is_an_error_and_not_a_hang() {
     let (tell, _heard) = mpsc::unbounded_channel();
     let (say, _lines) = mpsc::unbounded_channel();
     let launch = Launch {
+        runtime: fuyu_api::PluginRuntime::Rust,
         plugin: "@t/any".into(),
         code: "a.wasm".into(),
         data: "a".into(),

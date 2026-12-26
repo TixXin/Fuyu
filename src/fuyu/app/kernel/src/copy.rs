@@ -3,7 +3,7 @@ use std::{
     sync::{Arc, Weak},
 };
 
-use crate::{CODE, Kernel, MANIFEST, News, files, lock, shared::Shared};
+use crate::{Kernel, MANIFEST, News, files, lock, shared::Shared};
 
 #[derive(Clone)]
 pub struct Launched(Weak<Shared>);
@@ -23,7 +23,10 @@ impl Launched {
         let Some(package) = lock(&shared.launched).get(plugin).cloned() else {
             return false;
         };
-        [MANIFEST, CODE].iter().all(|name| {
+        let Some(code) = package.code.as_deref().and_then(Path::file_name) else {
+            return false;
+        };
+        [std::ffi::OsStr::new(MANIFEST), code].into_iter().all(|name| {
             let ours = files::read(&folder.join(name)).ok().flatten();
             ours.is_some() && ours == files::read(&package.folder.join(name)).ok().flatten()
         })

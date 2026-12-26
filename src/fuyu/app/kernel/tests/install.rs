@@ -68,7 +68,7 @@ fn todos(world: &World) -> String {
 }
 
 #[tokio::test(start_paused = true)]
-async fn node_is_listed_but_never_launched_even_if_wasm_is_present() {
+async fn node_requires_its_own_entry_and_waits_for_a_runtime_without_retrying() {
     let world = World::new();
     let id = "@a/count";
     let package = world.package(id, "1.0.0", "old", "runtime = \"python\"");
@@ -80,12 +80,21 @@ async fn node_is_listed_but_never_launched_even_if_wasm_is_present() {
 provides = ["count/v1"]
 commands = [{ id = "go", title = { zh = "走", en = "Go" } }]"#;
     let folder = world.package(id, "1.0.0", "old", more);
-    assert!(app_kernel::Package::read(&folder).unwrap().code.is_none());
+    let wasm = folder.join("plugin.wasm");
+    let module = folder.join("plugin.mjs");
+    assert!(app_kernel::Package::read(&folder).is_err());
+    fs::remove_file(&wasm).unwrap();
+    assert!(app_kernel::Package::read(&folder).unwrap_err().contains("plugin.mjs"));
+    fs::write(&wasm, "old").unwrap();
+    fs::write(&module, "old").unwrap();
+    assert!(app_kernel::Package::read(&folder).is_err());
+    fs::remove_file(&wasm).unwrap();
+    assert_eq!(app_kernel::Package::read(&folder).unwrap().code, Some(module));
     world.kernel.install(folder, false, Patience::User).await.unwrap();
     let check = |world: &World| {
         let plugin = &world.kernel.plugins()[0];
         assert_eq!(plugin.runtime, PluginRuntime::Node);
-        assert!(matches!(&plugin.status, Status::Broken { why } if why.contains("这一版还跑不了 Node 插件")));
+        assert!(matches!(&plugin.status, Status::Broken { why } if why.contains("要先下载 Node")));
         assert!(world.kernel.commands().is_empty());
         assert!(!matches!(world.kernel.holder("count/v1"), app_kernel::Holder::Plugin(_)));
         assert_eq!(world.fakes.launches.load(std::sync::atomic::Ordering::SeqCst), 0);
@@ -95,17 +104,47 @@ commands = [{ id = "go", title = { zh = "走", en = "Go" } }]"#;
     world.kernel.turn_on(id).await.unwrap();
     check(&world);
     let world = world.again().await;
+    tokio::time::advance(Duration::from_secs(120)).await;
     check(&world);
+    world.fakes.script("old", || counter("node"));
+    world.fakes.node.store(true, std::sync::atomic::Ordering::SeqCst);
+    world.kernel.turn_on(id).await.unwrap();
+    world.up(id).await;
+    assert_eq!(add(&world).await, json!(["node", 1]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_declared_resources_can_omit_code_and_node_has_a_size_limit() {
+    let world = World::new();
+    let folder = world.package("@a/empty", "1.0.0", "old", "");
+    fs::remove_file(folder.join("plugin.wasm")).unwrap();
+    assert!(app_kernel::Package::read(&folder).unwrap_err().contains("plugin.wasm"));
+    fs::write(folder.join("plugin.mjs"), "script").unwrap();
+    assert!(app_kernel::Package::read(&folder).is_err());
+    let folder = world.package("@a/large", "1.0.0", "large", "runtime = \"node\"");
+    fs::remove_file(folder.join("plugin.wasm")).unwrap();
+    fs::File::create(folder.join("plugin.mjs")).unwrap().set_len((5 << 20) + 1).unwrap();
+    assert!(app_kernel::Package::read(&folder).unwrap_err().contains("5 MiB"));
 }
 
 #[tokio::test(start_paused = true)]
 async fn changing_runtime_and_rolling_back_restores_the_correct_host() {
     let world = world(fake::quick()).await;
     let id = "@a/count";
-    update(&world, "2.0.0", "new", "runtime = \"node\"").await.unwrap();
-    assert_eq!(world.fakes.running(id), 0);
+    let folder = world.package(id, "2.0.0", "new", &format!("runtime = \"node\"\n{COUNT}"));
+    fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
+    let error = world.kernel.install(folder.clone(), false, Patience::User).await.unwrap_err();
+    assert!(error.contains(Status::NODE_UNAVAILABLE));
+    world.up(id).await;
+    assert_eq!(world.kernel.plugins()[0].runtime, PluginRuntime::Rust);
+    world.fakes.node.store(true, std::sync::atomic::Ordering::SeqCst);
+    let automatic = world.kernel.install(folder.clone(), false, Patience::Background).await;
+    assert!(automatic.unwrap_err().contains("手动更新"));
+    assert_eq!(world.kernel.plugins()[0].runtime, PluginRuntime::Rust);
+    world.kernel.install(folder.clone(), false, Patience::User).await.unwrap();
     assert_eq!(world.kernel.plugins()[0].runtime, PluginRuntime::Node);
-    assert!(matches!(world.kernel.status(id), Some(Status::Broken { why }) if why.contains("Node")));
+    assert!(world.kernel.launched().is_copy_of(id, &folder));
+    assert_eq!(add(&world).await, json!(["new", 2]));
     let old = &world.kernel.snapshots(id)[0];
     assert_eq!(old.runtime, PluginRuntime::Rust);
     world.kernel.go_back_to(id, &old.name).await.unwrap();
@@ -669,7 +708,7 @@ async fn every_declared_page_must_draw_before_an_update_is_accepted() {
             match message {
                 Inbound::Start(start) => out.done(start.id, json!({ "serves": ["count/v1"] })),
                 Inbound::Render { id, surface, .. } if surface.id == "p1" => {
-                    out.done(*id, json!("ok"));
+                    out.done(*id, json!({"text": {"spans": []}}));
                 }
                 _ => {}
             }
@@ -711,7 +750,7 @@ async fn what_cannot_be_written_down_or_read_leaves_everything_as_it_was() {
         serde_json::from_slice(&fs::read(world.inside("roster.json")).unwrap()).unwrap();
     assert_eq!(disk["plugins"]["@a/off"]["off"], json!("user"));
 
-    let nocode_v1 = world.package("@a/nocode", "1.0.0", "quiet", "");
+    let nocode_v1 = world.package("@a/nocode", "1.0.0", "quiet", r#"themes = [{id = "day"}]"#);
     fs::remove_file(nocode_v1.join("plugin.wasm")).unwrap();
     world
         .kernel

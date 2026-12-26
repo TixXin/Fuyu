@@ -79,10 +79,16 @@ impl Shared {
         make: impl FnOnce(oneshot::Sender<T>) -> Msg,
     ) -> Result<T, String> {
         let (tx, rx) = oneshot::channel();
-        if !self.send(id, make(tx)) {
+        let msg = make(tx);
+        let stopping = matches!(msg, Msg::Off { .. } | Msg::Rest { .. });
+        if !self.send(id, msg) {
             return Err(format!("{id} is not installed"));
         }
-        rx.await.map_err(|_| GONE.to_owned())
+        let result = rx.await.map_err(|_| GONE.to_owned())?;
+        if stopping {
+            self.runner.wait_stopped(id).await;
+        }
+        Ok(result)
     }
 
     fn folder_of(&self, name: &str) -> PathBuf {
@@ -158,9 +164,6 @@ impl Shared {
     }
 
     fn joined(roster: &mut crate::roster::Roster, package: &Package) {
-        if !crate::supports_runtime(package.manifest.runtime) {
-            return;
-        }
         for service in &package.manifest.provides {
             roster.join(service, None, &package.id);
         }
@@ -189,14 +192,14 @@ impl Shared {
             let _ = files::discard(&self.packages().join(&name), &self.trash());
             return Err(refusal);
         }
-        let unit = self.unit(&id).ok_or(GONE)?;
-        let _one_at_a_time = unit.gate.lock_owned().await;
+        let _one_at_a_time = self.unit(&id).ok_or(GONE)?.gate.lock_owned().await;
         let name = name.to_string_lossy().replace('\\', "/");
-        let result = if lock(&self.book).roster.plugins.contains_key(&*id) {
-            self.update(Arc::new(package), name.clone(), source, patience)
-                .await
-        } else {
-            self.first(package, name.clone(), source, off)
+        let old = lock(&self.book).roster.plugins.get(&*id).map(|entry| entry.runtime);
+        let result = match old {
+            Some(runtime) if patience == Patience::Background && runtime != package.manifest.runtime =>
+                Err("插件类型变了，请手动更新 / Update manually to change runtime".into()),
+            Some(_) => self.update(Arc::new(package), name.clone(), source, patience).await,
+            None => self.first(package, name.clone(), source, off),
         };
         if result.is_err() {
             let _ = files::discard(&self.folder_of(&name), &self.trash());
@@ -679,6 +682,7 @@ impl Shared {
                 roster.leave(id, &|thing| self.falls_back(thing));
             });
             written.map_err(described)?;
+            book.roster.missing_runtime.remove(&**id);
             book.packages.remove(id);
             if let Some(unit) = book.units.remove(id) {
                 let _ = unit.tx.send(Msg::Quit);

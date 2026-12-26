@@ -327,7 +327,7 @@ async fn the_page_is_asked_for_and_told_again_after_a_restart() {
             .render("@a/page", page.clone(), Frame::default())
             .await
             .unwrap(),
-        b"\"page\""
+        br#"{"text":{"spans":[]}}"#
     );
     world.kernel.visible("@a/page", page.clone(), true);
     world.kernel.act(

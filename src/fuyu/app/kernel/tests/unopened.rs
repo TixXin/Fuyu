@@ -94,7 +94,7 @@ async fn the_first_opening_of_a_resting_plugin_draws_and_keeps_it_for_the_usual_
         .kernel
         .render("@a/page", Surface::page("p"), Frame::default())
         .await;
-    assert_eq!(drawn.unwrap(), b"\"page\"");
+    assert_eq!(drawn.unwrap(), br#"{"text":{"spans":[]}}"#);
     world.kernel.visible("@a/page", Surface::page("p"), false);
     stays(&world, "@a/page").await;
 }

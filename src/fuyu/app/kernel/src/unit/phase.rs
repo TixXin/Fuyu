@@ -119,6 +119,7 @@ impl Unit {
         let tapes = self.shared.tapes(&self.id);
         self.tape = records.then(|| tapes::new_run(&tapes));
         let launch = Launch {
+            runtime: package.manifest.runtime,
             tape: self.tape.clone(),
             plugin: Arc::clone(&self.id),
             code,
@@ -138,7 +139,7 @@ impl Unit {
             run,
         });
         let runner = Arc::clone(&self.shared.runner);
-        tokio::spawn(async move {
+        let task = tokio::spawn(async move {
             let folder = launch.data.clone();
             let own = launch.tape.clone();
             let made = tokio::task::spawn_blocking(move || {
@@ -147,6 +148,7 @@ impl Unit {
             })
             .await;
             let result = match made {
+                Ok(Ok(())) if !runner.available(launch.runtime) => Err(Refusal::MissingRuntime),
                 Ok(Ok(())) => runner.launch(launch, ears).await,
                 Ok(Err(error)) => Err(Refusal::Failed(format!(
                     "its folder could not be made: {error}"
@@ -161,6 +163,7 @@ impl Unit {
                 copy.stop();
             }
         });
+        self.launching = Some(task.abort_handle());
     }
 
     pub(super) fn launched(&mut self, run: u64, result: Result<Arc<dyn Running>, Refusal>) {
@@ -170,6 +173,7 @@ impl Unit {
             }
             return;
         }
+        self.launching = None;
         match result {
             Ok(copy) => {
                 self.copy = Some(copy);
@@ -210,6 +214,8 @@ impl Unit {
                     let _ = tx.send(Msg::Room { run });
                 });
             }
+            Err(Refusal::MissingRuntime) => self.unavailable(Status::NODE_UNAVAILABLE),
+            Err(Refusal::Suspended(why)) => self.unavailable(&why),
             Err(Refusal::Failed(why)) => {
                 if self.give_up_trial(&why) {
                     return;
@@ -348,7 +354,7 @@ impl Unit {
         }
     }
 
-    fn give_up_trial(&mut self, why: &str) -> bool {
+    pub(super) fn give_up_trial(&mut self, why: &str) -> bool {
         let trying = self.trial.is_some() || self.held.is_some();
         if trying {
             self.end_run(false);
@@ -444,6 +450,9 @@ impl Unit {
 
     pub(super) fn end_run(&mut self, by_itself: bool) {
         self.run += 1;
+        if let Some(task) = self.launching.take() {
+            task.abort();
+        }
         self.next = 0;
         if let Some(copy) = self.copy.take() {
             copy.stop();
@@ -501,7 +510,7 @@ impl Unit {
         }
     }
 
-    fn off(&mut self, why: Option<Why>) {
+    pub(super) fn off(&mut self, why: Option<Why>) {
         self.phase = Phase::Off;
         self.shared.hub.leave(&self.id);
         self.memory = None;
@@ -660,11 +669,7 @@ impl Unit {
         };
         self.memory_before = None;
         self.faults.clear();
-        if let Some(status) = self.package.as_ref().and_then(|now| Status::unavailable(now.manifest.runtime)) {
-            self.package = None;
-            self.off(None);
-            self.show(status);
-        } else if self.copy.is_none() {
+        if self.copy.is_none() {
             self.phase = Phase::Idle;
             self.show(Status::Idle);
         } else {
