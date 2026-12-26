@@ -373,14 +373,14 @@ jobs:
 
       - name: Plugin and SDK tests
         if: needs.scope.outputs.next_compile == 'true'
-        run: cargo test --manifest-path src/fuyu/Cargo.toml --workspace
+        run: cargo test --manifest-path src/fuyu/Cargo.toml --workspace --no-fail-fast
 
       - name: Clippy
-        if: needs.scope.outputs.next_compile == 'true'
-        run: cargo clippy --manifest-path src/fuyu/Cargo.toml --workspace --all-targets -- -D warnings
+        if: ${{ !cancelled() && needs.scope.outputs.next_compile == 'true' }}
+        run: cargo clippy --manifest-path src/fuyu/Cargo.toml --workspace --all-targets --keep-going -- -D warnings
 
       - name: Changed plugins as wasm
-        if: needs.scope.outputs.next_plugins != ''
+        if: ${{ !cancelled() && needs.scope.outputs.next_plugins != '' }}
         env:
           PICKS: ${{ needs.scope.outputs.next_plugins }}
         run: |
@@ -391,7 +391,7 @@ jobs:
           node scripts/check/check-rust-crates.mjs --wasm src/fuyu/target/fuyu
 
       - name: SDK packages can be published
-        if: needs.scope.outputs.next_publish != ''
+        if: ${{ !cancelled() && needs.scope.outputs.next_publish != '' }}
         env:
           PICKS: ${{ needs.scope.outputs.next_publish }}
         run: cargo publish --dry-run --manifest-path src/fuyu/Cargo.toml $PICKS
@@ -420,13 +420,14 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: App tests
-        run: cargo test --manifest-path src/fuyu/app/Cargo.toml --workspace
+        run: cargo test --manifest-path src/fuyu/app/Cargo.toml --workspace --no-fail-fast
 
       - name: App clippy
-        run: cargo clippy --manifest-path src/fuyu/app/Cargo.toml --workspace --all-targets -- -D warnings
+        if: ${{ !cancelled() }}
+        run: cargo clippy --manifest-path src/fuyu/app/Cargo.toml --workspace --all-targets --keep-going -- -D warnings
 
       - name: Command line
-        if: needs.scope.outputs.next_cli == 'true'
+        if: ${{ !cancelled() && needs.scope.outputs.next_cli == 'true' }}
         shell: bash
         run: |
           cargo test --manifest-path src/fuyu/Cargo.toml -p fuyu-command
@@ -457,10 +458,11 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: App tests
-        run: cargo test --manifest-path src/fuyu/app/Cargo.toml --workspace
+        run: cargo test --manifest-path src/fuyu/app/Cargo.toml --workspace --no-fail-fast
 
       - name: App clippy
-        run: cargo clippy --manifest-path src/fuyu/app/Cargo.toml --workspace --all-targets -- -D warnings
+        if: ${{ !cancelled() }}
+        run: cargo clippy --manifest-path src/fuyu/app/Cargo.toml --workspace --all-targets --keep-going -- -D warnings
 
       - name: Command line
         if: ${{ !cancelled() }}

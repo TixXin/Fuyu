@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { classifyNextScope, formatNextOutputs } from "../../../scripts/ci/next-scope.mjs";
 import { classifyCiScope, formatGithubOutputs, fullCiScope, isCommentOnlyPatch } from "../../../scripts/ci/scope.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -12,6 +13,8 @@ const CI_YML = path.join(ROOT, ".github/workflows/ci.yml");
 
 const DOCS_ONLY = { docs: true, frontend: false, regression: false, rust: false, rustMacos: false, mobile: false };
 const FRONTEND_REG = { docs: false, frontend: true, regression: true, rust: false, rustMacos: false, mobile: false };
+
+const printed = (scope, full = false) => `${formatGithubOutputs(scope)}\n${formatNextOutputs(classifyNextScope([], { full, root: ROOT }))}`;
 
 function findBash() {
   const candidates = process.platform === "win32" ? ["C:\\Program Files\\Git\\bin\\bash.exe", "bash"] : ["bash"];
@@ -108,10 +111,10 @@ test("ci.yml scope step passes the ci.yml patch from the PR files API to scope.m
     const ciFile = (patch, status = "modified") => ({ filename: ".github/workflows/ci.yml", status, patch });
     const docFile = { filename: "docs/tasks/F/F78.md", status: "modified", patch: "@@ -1 +1 @@\n-a\n+b" };
 
-    assert.equal(run([[ciFile(CI_COMMENT_PATCH)], [docFile]]), formatGithubOutputs(DOCS_ONLY));
-    assert.equal(run([[ciFile(CI_RUST_MACOS_PATCH), docFile]]), formatGithubOutputs(fullCiScope()));
-    assert.equal(run([[{ ...ciFile(CI_COMMENT_PATCH, "renamed"), previous_filename: ".github/workflows/old.yml" }]]), formatGithubOutputs(fullCiScope()));
-    assert.equal(run([[{ filename: ".github/workflows/ci.yml", status: "modified" }]]), formatGithubOutputs(fullCiScope()));
+    assert.equal(run([[ciFile(CI_COMMENT_PATCH)], [docFile]]), printed(DOCS_ONLY));
+    assert.equal(run([[ciFile(CI_RUST_MACOS_PATCH), docFile]]), printed(fullCiScope(), true));
+    assert.equal(run([[{ ...ciFile(CI_COMMENT_PATCH, "renamed"), previous_filename: ".github/workflows/old.yml" }]]), printed(fullCiScope(), true));
+    assert.equal(run([[{ filename: ".github/workflows/ci.yml", status: "modified" }]]), printed(fullCiScope(), true));
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

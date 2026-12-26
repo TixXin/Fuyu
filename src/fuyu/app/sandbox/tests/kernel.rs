@@ -55,6 +55,7 @@ impl World {
             utc_offset_min: Box::new(|| 480),
             fallback: Default::default(),
             limits: Limits {
+                unopened: Duration::from_secs(600),
                 start: Duration::from_secs(60),
                 ..Limits::default()
             },
