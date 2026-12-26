@@ -15,6 +15,7 @@ mod empty;
 mod entry;
 mod form;
 mod grid;
+mod group_order;
 mod icon;
 mod image;
 mod image_annotate;
@@ -98,6 +99,7 @@ pub const ALL: &[Page] = &[
     page("form", form::states, &[]),
     page("list", list::states, &["tab", "down", "f2"]),
     page("grid", grid::states, &["tab", "right"]),
+    page("group_order", group_order::states, &["tab", "down"]),
     page("table", table::states, &["tab", "down"]),
     page("timeline", timeline::states, &["tab", "down"]),
     page("tabs", tabs::states, &["tab"]),

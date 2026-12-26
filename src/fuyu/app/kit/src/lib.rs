@@ -15,6 +15,7 @@ pub mod empty;
 pub mod entry;
 pub mod form;
 pub mod grid;
+pub mod group_order;
 pub mod icon;
 pub mod image;
 pub mod image_annotate;
