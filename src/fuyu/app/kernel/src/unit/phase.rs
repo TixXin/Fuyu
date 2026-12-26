@@ -455,6 +455,10 @@ impl Unit {
         {
             self.shared.hub.crashed_on(&self.id, &turn.events);
         }
+        let failed = lock(&self.shared.systems).run_ended(&self.id);
+        for trouble in failed {
+            self.shared.trouble(Some(&self.id), trouble);
+        }
         self.shared.hub.park(&self.id);
         self.watches.clear();
         self.causes.clear();

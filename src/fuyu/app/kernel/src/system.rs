@@ -38,6 +38,7 @@ pub(crate) struct Sourced {
 struct Module {
     name: String,
     release: Option<PerPlugin>,
+    run_ended: Vec<PerPlugin>,
     close_files: Vec<PerPlugin>,
     forget: Vec<Forget>,
     undoes: Option<Undoes>,
@@ -65,6 +66,7 @@ impl Systems {
         let module = Module {
             name: name.to_owned(),
             release: Some(release),
+            run_ended: ctx.run_ended,
             close_files: ctx.close_files,
             forget: ctx.forget,
             undoes: ctx.undoes,
@@ -95,6 +97,10 @@ impl Systems {
 
     pub fn release(&self, plugin: &str) -> Vec<String> {
         self.each(|module| module.release.iter().for_each(|release| release(plugin)))
+    }
+
+    pub fn run_ended(&self, plugin: &str) -> Vec<String> {
+        self.each(|module| module.run_ended.iter().for_each(|end| end(plugin)))
     }
 
     pub fn close_files(&self, plugin: &str) -> Vec<String> {
@@ -144,6 +150,7 @@ pub struct Ctx {
     wires: HashMap<&'static str, Arc<dyn Wire>>,
     sources: HashMap<(&'static str, &'static str), Sourced>,
     listeners: HashMap<&'static str, Listener>,
+    run_ended: Vec<PerPlugin>,
     close_files: Vec<PerPlugin>,
     forget: Vec<Forget>,
     undoes: Option<Undoes>,
@@ -158,6 +165,10 @@ impl Ctx {
             last: None,
             contract: PhantomData,
         }
+    }
+
+    pub fn run_ended(&mut self, end: impl Fn(&str) + Send + Sync + 'static) {
+        self.run_ended.push(Box::new(end));
     }
 
     pub fn close_files(&mut self, close: impl Fn(&str) + Send + Sync + 'static) {
