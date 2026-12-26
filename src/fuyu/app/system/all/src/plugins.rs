@@ -1,11 +1,14 @@
 mod intents;
 mod services;
+mod window_host;
+#[cfg(test)]
+mod window_tests;
 
 use std::sync::Arc;
 
 use app_kernel::{Kernel, KernelRef, Listed, Plugin as Installed, Status};
 use app_system_base::{blob::Blobs, flow::PerPlugin};
-use fuyu_contracts_island::{CloseWindow, Hold, Island, IslandV1, Open, OpenWindow, Settings, Stay, WindowAt};
+use fuyu_contracts_island::{CloseWindow, Hold, Island, IslandV1, Open, OpenWindow, Settings, Stay, WindowAt, WindowHost};
 use fuyu_contracts_plugins::commands::{Command, Commands, CommandsV1, Plugin, Run};
 use fuyu_system_base::{BoxFuture, Caller, Failure};
 
@@ -13,6 +16,7 @@ type Answer<'a, T> = BoxFuture<'a, Result<T, Failure>>;
 
 struct Desk {
     kernel: KernelRef,
+    windows: Option<Arc<dyn WindowHost>>,
 }
 
 fn missing(what: String) -> Failure {
@@ -105,6 +109,10 @@ impl Commands for Desk {
 }
 
 impl Island for Desk {
+    fn window_host(&self) -> Option<&dyn WindowHost> {
+        self.windows.as_deref()
+    }
+
     fn open(&self, caller: Caller, open: Open) -> Answer<'_, ()> {
         Box::pin(async move {
             let (plugin, page) = match open.page.rsplit_once('/') {
@@ -171,8 +179,17 @@ pub fn plugins(kernel: &Kernel) -> Result<(), String> {
 }
 
 pub fn plugins_with_blobs(kernel: &Kernel, blobs: Option<Blobs>) -> Result<(), String> {
+    plugins_with_windows(kernel, blobs, None)
+}
+
+pub fn plugins_with_windows(
+    kernel: &Kernel,
+    blobs: Option<Blobs>,
+    windows: Option<Arc<dyn WindowHost>>,
+) -> Result<(), String> {
     let desk = Arc::new(Desk {
         kernel: kernel.downgrade(),
+        windows,
     });
     let changes = PerPlugin::default();
     let intents = Arc::new(intents::Delivery::new(desk.clone(), blobs));
@@ -187,7 +204,7 @@ pub fn plugins_with_blobs(kernel: &Kernel, blobs: Option<Blobs>) -> Result<(), S
             ctx.holders_changed(move || {
                 telling.send("", &());
             });
-            ctx.provide::<IslandV1>(desk.clone());
+            window_host::register(ctx, desk.clone());
             ctx.provide::<CommandsV1>(desk)
                 .event(CommandsV1::changed(), move |_, (), out| {
                     changes.listen("", out)
