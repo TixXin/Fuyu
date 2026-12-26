@@ -19,6 +19,7 @@ pub mod store;
 mod summary;
 pub mod syntax;
 mod upkeep;
+pub mod widget;
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -178,6 +179,7 @@ pub struct Todos {
 #[derive(Serialize, Deserialize)]
 pub enum Act {
     Retry,
+    Page(Option<String>),
     Tab,
     Filter,
     PickDate,
@@ -370,6 +372,7 @@ impl Todos {
             Act::Start(id) => change(&self.core, &|core| {
                 core.book.toggle_started(&id, at);
             }),
+            Act::Page(todo) => widget::open_page(self, todo, cx),
             Act::Open(id) => self.screen.open = Some(id),
             Act::Back => {
                 self.screen.open = None;
@@ -595,6 +598,9 @@ impl Plugin for Todos {
     }
 
     fn view(&self, surface: &Surface, env: &Env) -> Node {
+        if surface.point == Point::Widget {
+            return widget::widget(self, env.frame().height, env);
+        }
         page::view(self, surface, env)
     }
 

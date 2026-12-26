@@ -223,3 +223,7 @@ from = "截图: {name}"
 at = "截图 {time}"
 unread = "待办文件现在读不出来，没建成"
 failed = "没建成待办"
+
+[widget]
+open = "打开待办"
+more = "还有 {n} 条"

@@ -276,7 +276,7 @@ mod tests {
         assert_eq!(widgets(Some("not json")), ["quick", "levels"]);
         assert_eq!(widgets(Some(r#"{"version":1,"panels":[]}"#)), ["quick", "levels"]);
         assert!(widgets(Some(r#"{"version":1,"panels":[{"id":"fuyu","items":[]}]}"#)).is_empty());
-        let carried = r#"{"version":1,"panels":[{"id":"fuyu","items":[{"widget":"levels","size":"s"},{"widget":"todos","size":"m"}]}]}"#;
+        let carried = r#"{"version":1,"panels":[{"id":"fuyu","items":[{"widget":"levels","size":"s"},{"widget":"battery","size":"m"}]}]}"#;
         assert_eq!(widgets(Some(carried)), ["levels"]);
     }
 }

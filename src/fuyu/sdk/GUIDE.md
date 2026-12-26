@@ -787,7 +787,7 @@ cx.put_line("peek", &line);
 
 ### 首页组件
 
-首页上用户自己摆的小卡片。`points` 里写一条 `widget/v2`，`view` 里看 `surface.point == Point::Widget` 和 `surface.id` 分开画。
+首页和桌面上用户自己摆的小卡片，两处画的是同一个组件。桌面上的卡片不抢键盘，里面的输入框打不了字，别把必须打字的事放进去。`points` 里写一条 `widget/v2`，`view` 里看 `surface.point == Point::Widget` 和 `surface.id` 分开画。
 
 ```toml
 { kind = "widget/v2", id = "cups", title = { zh = "杯数", en = "Cups" }, sizes = ["s", "m"], settings = true }
@@ -1627,7 +1627,7 @@ for locale in LOCALES {
 
 - 开发包还没发到 crates.io。
 - `plugin dev` 只重编并打出错误。它的 `--app <主程序>` 用来把新包交给正在跑的浮屿，主程序那头还没接。
-- 桌面组件（`widget/v2` 现在只在首页画）、引导页、插件自己画的设置页等接入点：清单能写，主程序还不画。
+- 引导页、插件自己画的设置页等接入点：清单能写，主程序还不画。
 - 命令不能打开岛或某一页；没有命令列表。
 - 绑活数据（滑条的 `bind`、`Figure::Live`、`Amount::Live`、`Sound::Live`、`Playhead::Live`）。
 - 页上单独的日期输入框（表单的 `Date` 和月历可以用）；把输入框标红。

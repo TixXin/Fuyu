@@ -223,3 +223,7 @@ from = "Screenshot: {name}"
 at = "Screenshot {time}"
 unread = "The to-dos cannot be read right now, so none was made"
 failed = "No todo was made"
+
+[widget]
+open = "Open to-dos"
+more = "{n} more"

@@ -1,4 +1,4 @@
-const TABLE: [(&str, &str, &str); 18] = [
+const TABLE: [(&str, &str, &str); 20] = [
     ("actions", "@fuyu/actions", "picked"),
     ("clipboard-recent", "@fuyu/clipboard-history", "recent"),
     ("launcher", "@fuyu/launcher", "quick"),
@@ -17,6 +17,8 @@ const TABLE: [(&str, &str, &str); 18] = [
     ("year-progress", "@fuyu/daily-widgets", "year-progress"),
     ("countdown", "@fuyu/countdown", "card"),
     ("world-clock", "@fuyu/world-clock", "world-clock"),
+    ("todos", "@fuyu/todos", "today"),
+    ("weather", "@fuyu/weather", "card"),
 ];
 
 pub fn owner(old: &str) -> Option<(&'static str, &'static str)> {
@@ -62,11 +64,13 @@ mod tests {
             ("year-progress", "@fuyu/daily-widgets", "year-progress"),
             ("countdown", "@fuyu/countdown", "card"),
             ("world-clock", "@fuyu/world-clock", "world-clock"),
+            ("todos", "@fuyu/todos", "today"),
+            ("weather", "@fuyu/weather", "card"),
         ];
         for (old, plugin, widget) in expected {
             assert_eq!(owner(old), Some((plugin, widget)), "{old}");
         }
-        for gone in ["todos", "battery", "network", "pomodoro", "focus-stats", "next-meeting", "timer"] {
+        for gone in ["battery", "network", "pomodoro", "focus-stats", "next-meeting", "timer"] {
             assert_eq!(owner(gone), None, "{gone}");
         }
     }

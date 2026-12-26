@@ -14,6 +14,7 @@ workspace = true
 
 [dependencies]
 fuyu-contracts-capture.workspace = true
+fuyu-contracts-island.workspace = true
 fuyu-contracts-planner.workspace = true
 fuyu-contracts-search.workspace = true
 fuyu-plugin.workspace = true
@@ -33,11 +34,12 @@ icon = "assets/icon.svg"
 categories = ["productivity"]
 keywords = ["todo", "task", "待办", "todo-ring", "todo-digest"]
 provides = ["todos/v1"]
-uses = ["db/v1", "fs/v1", "legacy/v1", "timer/v1", "holidays/v1", "notes/v1", "search.source/v1", "screenshot.actions/v1"]
+uses = ["db/v1", "fs/v1", "legacy/v1", "timer/v1", "holidays/v1", "notes/v1", "search.source/v1", "screenshot.actions/v1", "island/v1"]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "待办", en = "To-dos" }, height = 520 },
   { kind = "island.collapsed/v2", id = "todo", title = { zh = "待办", en = "To-dos" } },
   { kind = "island.banner/v2", id = "digest", title = { zh = "待办摘要", en = "To-do digest" } },
+  { kind = "widget/v2", id = "today", title = { zh = "待办", en = "To-dos" }, sizes = ["m", "l"], settings = true },
 ]
 commands = [
   { id = "add", title = { zh = "快速记一件待办", en = "Quick add a to-do" }, opens_island = true, view = "main" },

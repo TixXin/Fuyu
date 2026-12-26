@@ -50,9 +50,8 @@ fn rank(priority: Option<Priority>) -> u8 {
     }
 }
 
-fn arranged(todos: &Todos) -> Vec<Todo> {
+pub(crate) fn arranged(todos: &Todos, filter: Option<&str>) -> Vec<Todo> {
     let core = lock(&todos.core);
-    let filter = todos.screen.filter.as_deref();
     let mut list: Vec<Todo> = core.book.live.iter().filter(|todo| matches(filter, todo)).cloned().collect();
     match todos.sort {
         Sort::Manual => {}
@@ -213,7 +212,7 @@ fn today_grouped(todos: &Todos, env: &Env, done_only: bool) -> (Vec<Row>, Vec<(S
         let core = lock(&todos.core);
         (core.rules.clone(), core.book.today.clone(), core.book.projects.clone())
     };
-    let shown: Vec<Todo> = arranged(todos)
+    let shown: Vec<Todo> = arranged(todos, todos.screen.filter.as_deref())
         .into_iter()
         .filter(|todo| match todos.done {
             DoneShown::Inline => !done_only,

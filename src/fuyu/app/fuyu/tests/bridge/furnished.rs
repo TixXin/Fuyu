@@ -58,7 +58,7 @@ fn right_press(rig: &mut Rig, cx: &mut TestAppContext, label: &str) {
 fn the_old_board_comes_over_is_drawn_and_is_kept_once_the_user_changes_it(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().expect("a folder");
     let file = folder.path().join("board.json");
-    let items = [("levels", "s"), ("launcher", "m"), ("todos", "m")].map(|(widget, size)| json!({ "widget": widget, "size": size }));
+    let items = [("levels", "s"), ("launcher", "m"), ("battery", "m")].map(|(widget, size)| json!({ "widget": widget, "size": size }));
     let old = json!({ "version": 1, "panels": [{ "id": "fuyu", "items": items }] }).to_string();
     let mut rig = furnished(cx, &file, Some(old));
     rig.open(cx, HOME);

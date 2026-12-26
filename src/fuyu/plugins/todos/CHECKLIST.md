@@ -73,7 +73,9 @@
 
 ## 3.5 里还没做的
 
-- [ ] 桌面组件（中、大）、侧边翼、悬停卡、岛面一行（主程序画不出这些接入点）
+- [x] 组件「待办」（中、大），首页和桌面上都能摆：没做完的在前，做完的在后变淡；点圆圈勾选，点标题打开那一条，点右上角打开待办页；放不下时最后一行是「还有 N 条」（只放得下两行时不写）；旧版桌面和首页上的待办卡片搬过来（`widget::the_card_shows_what_fits_checks_off_and_opens_the_page`）；空列表的中号在 Windows 桌面上看过，有待办时没看过
+- [ ] 组件里直接添加待办：桌面上的卡片不抢键盘，输入框打不了字；添加先到待办页
+- [ ] 侧边翼、悬停卡、岛面一行（主程序画不出这些接入点）
 - [ ] 同步数据（`sync.data/v1` 没有可用契约）
 - [x] 截图上的「建成待办」（`screenshot.actions/v1`，卡片和历史）：标题和备注取图里的字，规则照旧版；没字时标题写窗口名或时间（`shots::the_title_and_the_note_come_from_the_text`、`shots::without_text_the_title_says_where_or_when_it_was_taken`）
 - [x] 待办还没读完时按下不丢，也不先写；读不出来就说没建成；同一次按下只做一次（`shots::a_press_before_the_todos_are_read_waits_for_them`、`shots::a_shot_becomes_one_todo_without_the_path_of_the_picture`）
