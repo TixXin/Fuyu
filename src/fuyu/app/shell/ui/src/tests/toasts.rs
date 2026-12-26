@@ -145,6 +145,26 @@ fn pressing_its_words_opens_it_and_keeps_what_only_the_island_can_answer(cx: &mu
 }
 
 #[gpui::test]
+fn a_waiting_toast_can_fall_back_to_the_page_but_cannot_replay_a_withdrawn_action(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    show(&mut bench, false);
+    let mut card = careful("one");
+    card.banner.revision = 4;
+    card.on = "drop".into();
+    put(&mut bench, card);
+    bench.deeds();
+    bench.ask(|island, window, cx| island.toast_pressed("a", "one", None, window, cx));
+    assert_eq!(bench.deeds(), [Deed::ToastOpened { plugin: "a".into(), id: "one".into() }]);
+    bench.ask(|island, window, cx| island.withdraw("a", "one", window, cx));
+    assert!(bench.deeds().contains(&closed("one", Closed::Withdrawn)));
+    bench.ask(|island, window, cx| {
+        island.toast_pressed("a", "one", None, window, cx);
+        island.toast_pressed("a", "one", Some("go"), window, cx);
+    });
+    assert!(bench.deeds().is_empty());
+}
+
+#[gpui::test]
 fn it_opens_on_the_page_of_the_one_that_reminded(cx: &mut TestAppContext) {
     let mut bench = bench(cx);
     bench.ask(|island, window, cx| island.open_page_of("b", window, cx));

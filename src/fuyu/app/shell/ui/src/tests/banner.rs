@@ -13,6 +13,7 @@ use gpui::TestAppContext;
 use super::{AWAY, BAR, Bench, bench, notice};
 use crate::{Deed, Face, Notice};
 
+mod intent;
 mod revision;
 mod room;
 

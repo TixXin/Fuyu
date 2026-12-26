@@ -186,12 +186,19 @@ impl Card<'_> {
         let close = {
             let island = cx.entity().downgrade();
             let (plugin, id) = (plugin.clone(), id.clone());
-            let button = Button::icon_only("dismiss", "x", Word::Dismiss.text(theme.lang))
+            let action = host.and_then(|host| host.dismiss_action(banner));
+            let answers = action.is_some();
+            let name = SharedString::from(format!("dismiss {key} {action:?}"));
+            let button = Button::icon_only(name, "x", Word::Dismiss.text(theme.lang))
                 .size(Size::S)
                 .on_press(move |window, cx| {
                     drop(island.update(cx, |island, cx| {
-                        if island.matches_banner(&plugin, &id, revision, serial) {
-                            island.dismiss(&plugin, &id, window, cx);
+                        if !island.matches_banner(&plugin, &id, revision, serial) {
+                            return;
+                        }
+                        match &action {
+                            Some(action) => island.answer(&plugin, &id, action, window, cx),
+                            None => island.dismiss(&plugin, &id, window, cx),
                         }
                     }));
                 });
@@ -199,6 +206,11 @@ impl Card<'_> {
                 .id("close")
                 .flex_none()
                 .cursor_default()
+                .when(answers, |close| close.capture_any_mouse_down(|event, _, cx| {
+                    if event.button == MouseButton::Left && event.click_count > 1 {
+                        cx.stop_propagation();
+                    }
+                }))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(|_, _, cx| cx.stop_propagation())
                 .child(button)
