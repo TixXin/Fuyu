@@ -2,62 +2,48 @@ use std::collections::BTreeSet;
 
 use app_shell_core::bar::items::{Offered, Placement, Zone, arrange, set_zone};
 
-use super::{check_ids, check_keys};
+use super::{candidates::Candidates, check_ids, check_keys};
+
+enum Preview {
+    Pending,
+    Ready,
+    Invalid,
+}
 
 pub struct BarMove {
     original: Vec<Placement>,
-    offered: Vec<Offered>,
+    candidates: Candidates,
     target: Vec<Placement>,
     proposed: Vec<Placement>,
+    moved: String,
+    before: Option<String>,
     zones: [Zone; 2],
+    preview: Preview,
 }
 
-fn same_zone(a: &[Placement], b: &[Placement], zone: Zone) -> bool {
-    let here = |item: &&Placement| item.zone == zone;
-    a.iter().filter(here).eq(b.iter().filter(here))
-}
-
-fn reproduces(offered: &[Offered], proposed: &[Placement], target: &[Placement]) -> bool {
-    let replay = arrange(offered, proposed);
-    [Zone::Left, Zone::Center, Zone::Right]
-        .into_iter()
-        .all(|zone| same_zone(&replay, target, zone))
-}
-
-fn compact(
+fn first_misplaced<'a>(
     target: &[Placement],
-    saved: &[Placement],
-    offered: &[Offered],
-    zones: [Zone; 2],
-) -> Result<Vec<Placement>, String> {
-    let fixed: BTreeSet<_> = saved.iter().map(|item| item.id.as_str()).collect();
-    let mut kept = target.to_vec();
-    let mut pending = offered.to_vec();
-    pending.sort_unstable_by(|a, b| (a.rank, &a.id).cmp(&(b.rank, &b.id)));
-    for index in (0..pending.len()).rev() {
-        let candidate = &pending[index];
-        if fixed.contains(candidate.id.as_str()) {
+    replay: &[Placement],
+    arrivals: &'a [Offered],
+    fixed: &BTreeSet<&'a str>,
+) -> Option<&'a Offered> {
+    let mut seen = fixed.clone();
+    for item in arrivals {
+        let id = item.id.as_str();
+        if seen.contains(id) {
             continue;
         }
-        let at = kept.iter().position(|item| item.id == candidate.id)
-            .ok_or("bar item no longer available")?;
-        if kept[at].zone != candidate.zone {
-            continue;
+        let position = |list: &[Placement]| {
+            list.iter().take_while(|entry| entry.id != id)
+                .filter(|entry| seen.contains(entry.id.as_str()))
+                .count()
+        };
+        if position(replay) != position(target) {
+            return Some(item);
         }
-        if zones.contains(&candidate.zone) {
-            let mut trial = kept.clone();
-            trial.remove(at);
-            if !same_zone(&arrange(&pending, &trial), &kept, candidate.zone) {
-                continue;
-            }
-        }
-        kept.remove(at);
-        pending.remove(index);
+        seen.insert(id);
     }
-    if !reproduces(offered, &kept, target) {
-        return Err("cannot reproduce bar item order".to_owned());
-    }
-    Ok(kept)
+    None
 }
 
 impl BarMove {
@@ -104,14 +90,21 @@ impl BarMove {
                 .ok_or("missing bar item zone")?;
             target.insert(last + 1, moved);
         }
-        let proposed = compact(&target, original, offered, zones)?;
-        Ok(Some(Self {
+        let mut plan = Self {
             original: original.to_vec(),
-            offered: offered.to_vec(),
+            candidates: Candidates::new(original, offered),
             target,
-            proposed,
+            proposed: Vec::new(),
+            moved: id.to_owned(),
+            before: before.map(str::to_owned),
             zones,
-        }))
+            preview: Preview::Pending,
+        };
+        plan.proposed = plan.compact()?;
+        if !plan.candidates.needs_preview(&plan.proposed) {
+            plan.preview = Preview::Ready;
+        }
+        Ok(Some(plan))
     }
 
     pub fn items(&self) -> &[Placement] {
@@ -126,53 +119,69 @@ impl BarMove {
         &self.original
     }
 
-    fn revised(&self, offered: &[Offered]) -> Result<Option<Vec<Placement>>, String> {
-        check_keys(offered.iter().map(|item| item.id.as_str()))?;
-        if offered.len() != self.offered.len() {
-            return Ok(None);
+    fn compact(&self) -> Result<Vec<Placement>, String> {
+        let mut fixed: BTreeSet<_> = self.original.iter().map(|item| item.id.as_str()).collect();
+        if self.zones[0] != self.zones[1] {
+            fixed.insert(self.moved.as_str());
         }
-        let mut fixed = self.original.clone();
-        let mut shifted = Vec::new();
-        for (index, item) in offered.iter().enumerate() {
-            let Some(old) = self.offered.iter().find(|old| old.id == item.id) else {
-                return Ok(None);
-            };
-            if old == item {
-                continue;
+        let draft = |ids: &BTreeSet<&str>| {
+            self.target.iter()
+                .filter(|item| ids.contains(item.id.as_str()))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        let replay = |ids: &BTreeSet<&str>| arrange(&self.candidates.for_draft(ids), &draft(ids));
+        let mut added = Vec::new();
+        loop {
+            let items = replay(&fixed);
+            if items == self.target {
+                break;
             }
-            let Some(added) = self.proposed.iter().find(|p| p.id == item.id) else {
-                return Ok(None);
-            };
-            if old.off_by_default != item.off_by_default || self.original.iter().any(|p| p.id == item.id) {
-                return Ok(None);
-            }
-            fixed.push(added.clone());
-            shifted.push((index, old));
+            let next = first_misplaced(&self.target, &items, self.candidates.arrivals(), &fixed)
+                .filter(|item| self.zones.contains(&item.zone))
+                .ok_or("cannot reproduce the full bar item order in these zones")?;
+            fixed.insert(next.id.as_str());
+            added.push(next.id.as_str());
         }
-        let mut next = compact(&self.target, &fixed, offered, self.zones)?;
-        let mut trial = offered.to_vec();
-        for (index, old) in shifted {
-            trial[index] = old.clone();
-            let fewer: Vec<_> = next.iter().filter(|item| item.id != old.id).cloned().collect();
-            if reproduces(&trial, &fewer, &self.target) {
-                next = fewer;
-            } else {
-                trial[index] = offered[index].clone();
+        loop {
+            let count = fixed.len();
+            for &id in &added {
+                if fixed.remove(id) && replay(&fixed) != self.target {
+                    fixed.insert(id);
+                }
+            }
+            if fixed.len() == count {
+                return Ok(draft(&fixed));
             }
         }
-        Ok(Some(next))
     }
 
     pub fn refresh_preview(&mut self, offered: &[Offered]) -> Result<bool, String> {
-        let next = self.revised(offered)?.ok_or("bar item candidates changed")?;
-        if self.proposed == next {
-            return Ok(false);
+        if matches!(self.preview, Preview::Invalid) {
+            return Err("bar item move is no longer valid".to_owned());
         }
-        self.proposed = next;
-        Ok(true)
+        self.preview = Preview::Invalid;
+        let learned = self.candidates.observe(
+            &self.proposed, offered, &self.moved, self.before.as_deref(),
+        )?;
+        if learned {
+            let next = self.compact()?;
+            if self.proposed != next {
+                self.proposed = next;
+                self.preview = Preview::Pending;
+                return Ok(true);
+            }
+        }
+        if arrange(offered, &self.proposed) != self.target {
+            return Err("preview does not match the full bar item order".to_owned());
+        }
+        self.preview = Preview::Ready;
+        Ok(false)
     }
 
     pub(super) fn ready(&self, offered: &[Offered]) -> Result<bool, String> {
-        Ok(self.revised(offered)?.as_deref() == Some(self.proposed()))
+        Ok(matches!(self.preview, Preview::Ready)
+            && self.candidates.matches_latest(offered)?
+            && arrange(offered, &self.proposed) == self.target)
     }
 }
