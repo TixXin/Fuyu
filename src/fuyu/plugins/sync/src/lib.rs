@@ -123,6 +123,7 @@ pub struct Screen {
     pub pending_round: Option<RoundOptions>,
     pub dismissed_confirm: bool,
     pub dismissed_locked: bool,
+    pub loaded: bool,
 }
 
 #[derive(Default, Serialize, Deserialize)]

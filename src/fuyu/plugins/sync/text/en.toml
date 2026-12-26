@@ -1,4 +1,5 @@
 [syncStatus]
+reading = "Reading…"
 group = "Sync status"
 syncNow = "Sync now"
 syncing = "Syncing…"

@@ -446,16 +446,19 @@ impl Sync {
             }
             Act::OldImported(res) => {
                 self.screen.importing = false;
-                if res.is_ok() {
-                    self.imported = true;
-                    self.trigger_overview_refresh(cx);
-                } else {
+                if let Err(why) = res {
+                    self.screen.loaded = true;
+                    self.screen.local_error = Some(ErrorInfo::IoFailed { why });
                     self.screen.failures = self.screen.failures.saturating_add(1);
                     let delay = retry_after(self.screen.failures);
                     self.schedule_after(cx, RETRY_TIMER, delay);
+                } else {
+                    self.imported = true;
+                    self.trigger_overview_refresh(cx);
                 }
             }
             Act::Refreshed((next_status, retry)) => {
+                self.screen.loaded = true;
                 self.status = next_status;
                 self.sync_drafts_from_status();
                 self.refresh_slots(cx);

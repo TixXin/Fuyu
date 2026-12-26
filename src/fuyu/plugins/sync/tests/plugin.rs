@@ -12,8 +12,8 @@ use sync::{
     BAR_ID, CLEAR_RECOVERY_TIMER, CONFIRM_BANNER, LOCKED_BANNER, PAGE, PULL_TIMER, PUSH_TIMER,
     SETTINGS_PAGE, STARTUP_TIMER, Sync,
     config::{
-        ConfirmReason, EncryptionState, SyncBackendKind, SyncConfig,
-        SyncConfirm, SyncDevice, SyncPhase, WEBDAV_PASSWORD_SECRET,
+        EncryptionState, SyncBackendKind, SyncConfig,
+        SyncPhase, WEBDAV_PASSWORD_SECRET,
     },
     crypto::KdfStrength,
     e2ee::enable_encryption,
@@ -145,30 +145,6 @@ fn texts_match_and_all_surfaces_pass_audit_across_locales_and_narrow_frame() {
         }
 
         let world_confirm = TestWorld::default();
-        let confirm_state = json!({
-            "imported": true,
-            "status": {
-                "phase": "needsConfirm",
-                "backend": "folder",
-                "folder": "/cloud/ConfirmDir",
-                "confirm": SyncConfirm {
-                    reason: ConfirmReason::EncryptionRemoved,
-                    category: None,
-                    removed: 0,
-                    total: 0,
-                },
-                "devices": [
-                    SyncDevice {
-                        device_id: "deva000000000001".into(),
-                        name: String::new(),
-                        platform: "windows".into(),
-                        app_version: "0.1.0".into(),
-                        last_sync_at: FIXED_NOW_MS,
-                        this_device: true,
-                    }
-                ]
-            }
-        });
         world_confirm.put_own_file(
             "sync-config.json",
             serde_json::to_vec(&SyncConfig {
@@ -179,7 +155,7 @@ fn texts_match_and_all_surfaces_pass_audit_across_locales_and_narrow_frame() {
             })
             .unwrap(),
         );
-        let mut fake_confirm = world_confirm.boot_with_state(locale, confirm_state);
+        let mut fake_confirm = world_confirm.boot_with_state(locale, json!({ "imported": true }));
         world_confirm.put_own_file(
             "sync-encrypted.json",
             br#"{"folder:/cloud/ConfirmDir":"0123456789ab"}"#.to_vec(),
@@ -191,6 +167,7 @@ fn texts_match_and_all_surfaces_pass_audit_across_locales_and_narrow_frame() {
             },
         ));
         fire_timer(&mut fake_confirm, STARTUP_TIMER);
+        assert_eq!(fake_confirm.plugin().status.phase, SyncPhase::NeedsConfirm);
         fake_confirm.audit(&main_page);
         fake_confirm.audit(&settings_page);
         fake_confirm.audit(&bar_surface);
@@ -377,4 +354,35 @@ fn timers_stopped_credentials_reveal_and_recovery_key_export_and_clipboard_clear
     world.round(&mut fake, |fake| {
         fake.command("open");
     });
+}
+
+fn folder_config(world: &TestWorld, folder: &str) {
+    let config = SyncConfig {
+        version: 1,
+        backend: Some(SyncBackendKind::Folder),
+        folder: Some(folder.into()),
+        ..SyncConfig::default()
+    };
+    world.put_own_file("sync-config.json", serde_json::to_vec(&config).unwrap());
+}
+
+#[test]
+fn until_the_first_round_the_device_list_says_it_is_being_read() {
+    let world = TestWorld::default();
+    folder_config(&world, "/cloud/FuyuSync");
+    let mut fake = world.boot_with_state("en", json!({ "imported": true }));
+    let shown = fake.texts(&Surface::new(Point::Settings, SETTINGS_PAGE)).join("\n");
+    assert!(shown.contains("Reading…"), "{shown}");
+}
+
+#[test]
+fn a_round_that_cannot_read_the_folder_says_why_and_offers_to_sync_now() {
+    let world = TestWorld::default();
+    folder_config(&world, "/unmounted/CloudDrive");
+    let mut fake = world.boot_with_state("en", json!({ "imported": true }));
+    fire_timer(&mut fake, STARTUP_TIMER);
+    let shown = fake.texts(&Surface::new(Point::Settings, SETTINGS_PAGE)).join("\n");
+    assert!(!shown.contains("Reading…"), "{shown}");
+    assert!(shown.contains("Sync folder is temporarily unavailable"), "{shown}");
+    assert!(shown.matches("Sync now").count() >= 2, "{shown}");
 }

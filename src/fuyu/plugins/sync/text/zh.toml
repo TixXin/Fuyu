@@ -1,4 +1,5 @@
 [syncStatus]
+reading = "正在读取"
 group = "同步状态"
 syncNow = "立即同步"
 syncing = "正在同步…"

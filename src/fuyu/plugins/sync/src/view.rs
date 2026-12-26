@@ -417,6 +417,27 @@ fn render_unlock_card(plugin: &Sync, env: &Env) -> Node {
 }
 
 fn render_devices_section(plugin: &Sync, env: &Env) -> Node {
+    let rounds = matches!(
+        plugin.status.backend,
+        SyncBackendKind::Folder | SyncBackendKind::Webdav
+    );
+    if rounds && plugin.status.devices.is_empty() {
+        let waiting = matches!(plugin.status.phase, SyncPhase::Idle | SyncPhase::Syncing);
+        let body: Node = if waiting {
+            text(env.t("syncStatus.reading")).dim().into()
+        } else {
+            wrapped_row([
+                Node::from(text(phase_headline(plugin, env).0).dim()),
+                Node::from(button(env.t("syncStatus.syncNow")).on(Act::SyncNow)),
+            ])
+            .gap(Size::S)
+            .into()
+        };
+        return column([Node::from(text(env.t("syncDevs.group")).bold()), body])
+            .card()
+            .gap(Size::S)
+            .into();
+    }
     let total = u32::try_from(plugin.status.devices.len()).unwrap_or(u32::MAX);
     let dev_list = list(DEVICES_LIST, total)
         .name(env.t("syncDevs.listName"))
@@ -492,6 +513,10 @@ pub fn rows(plugin: &Sync, list_id: &str, from: u32, to: u32, env: &Env) -> Vec<
 
 pub fn view(plugin: &Sync, surface: &Surface, env: &Env) -> Node {
     let is_settings = surface.point == Point::Settings || surface.id == SETTINGS_PAGE;
+
+    if !plugin.screen.loaded {
+        return text(env.t("syncStatus.reading")).dim().into();
+    }
 
     if !is_settings
         && plugin.status.backend == SyncBackendKind::Off
