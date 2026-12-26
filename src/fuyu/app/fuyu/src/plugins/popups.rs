@@ -456,16 +456,16 @@ impl Bridge {
         let point = self.declaration(&at)?;
         let (width, height) = wanted(&point);
         let info = WindowInfo::declared(&point, request.id(), self.locale(), width as u32, height as u32)?;
-        if info.kind == WindowKind::Taskbar && (request.instance.is_some() || request.at.is_some()) {
-            return Err(unsupported());
-        }
+        let asked = match request.at {
+            at if info.kind == WindowKind::Taskbar && (request.instance.is_some() || at.is_some()) => return Err(unsupported()),
+            Some(AskedAt::Pointer) => Some(Anchor::Pointer),
+            Some(AskedAt::Center) => Some(Anchor::Center),
+            Some(_) => return Err(unsupported()),
+            None => None,
+        };
         let stays = stays(&point).ok_or_else(unsupported)?;
         let kernel = self.kernel().ok_or_else(missing)?;
         let aim = anchor(&kernel, plugin, &point, stays);
-        let asked = request.at.map(|at| match at {
-            AskedAt::Pointer => Anchor::Pointer,
-            AskedAt::Center => Anchor::Center,
-        });
         let existing = self.popups.borrow().get(&at).cloned();
         let held = match existing {
             Some(held) => held,

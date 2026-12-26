@@ -264,10 +264,10 @@ impl Bridge {
 
 async fn write(kernel: &Kernel, channel: &Key, (value, final_value): (f64, bool), from: Option<f32>) -> bool {
     let level = value.clamp(0.0, 1.0) as f32;
-    let caller = Caller { by_user: true, ..Caller::default() };
+    let caller = Caller::new().with_by_user(true);
     match channel.1.as_str() {
-        AUDIO => kernel.service::<AudioV1>().set_volume(caller, SetVolume { level, from }).await.is_ok(),
-        SCREEN => kernel.service::<ScreenV1>().set_brightness(caller, SetBrightness { level }).await.is_ok(),
+        AUDIO => kernel.service::<AudioV1>().set_volume(caller, SetVolume::new(level).with_from(from)).await.is_ok(),
+        SCREEN => kernel.service::<ScreenV1>().set_brightness(caller, SetBrightness::new(level)).await.is_ok(),
         _ => {
             kernel.drive(&channel.0, channel.1.clone(), value, final_value);
             true

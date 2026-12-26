@@ -47,35 +47,29 @@ fn short(chinese: bool) -> &'static str {
 
 impl Fallback for Trail {
     fn missing(chinese: bool) -> Self {
-        Self {
-            name: short(chinese).into(),
-            text: retry(chinese).into(),
-            icon: Some(fuyu_view::IconSource::Name("triangle-alert".into())),
-            tone: Tone::Warn,
-            on: Action::of(&AGAIN),
-            ..Self::default()
-        }
+        Self::new()
+            .with_name(short(chinese).into())
+            .with_text(retry(chinese).into())
+            .with_icon(Some(fuyu_view::IconSource::Name("triangle-alert".into())))
+            .with_tone(Tone::Warn)
+            .with_on(Action::of(&AGAIN))
     }
 }
 
 impl Fallback for Line {
     fn missing(chinese: bool) -> Self {
-        Self {
-            spans: vec![Span::new(short(chinese)).tone(Tone::Warn)],
-            on: Action::of(&AGAIN),
-            ..Self::default()
-        }
+        Self::new()
+            .with_spans(vec![Span::new(short(chinese)).tone(Tone::Warn)])
+            .with_on(Action::of(&AGAIN))
     }
 }
 
 impl Fallback for Hover {
     fn missing(chinese: bool) -> Self {
-        Self {
-            title: short(chinese).into(),
-            tone: Tone::Warn,
-            on: Action::of(&AGAIN),
-            ..Self::default()
-        }
+        Self::new()
+            .with_title(short(chinese).into())
+            .with_tone(Tone::Warn)
+            .with_on(Action::of(&AGAIN))
     }
 }
 
@@ -100,13 +94,11 @@ impl Bridge {
 
     pub(super) fn failed_banner(&self, at: &At) -> Banner {
         let chinese = self.chinese.get();
-        Banner {
-            title: Issue::Invalid.title(chinese).into(),
-            body: hint(chinese).into(),
-            tone: Tone::Warn,
-            content: Some(Box::new(self.failed_tree(at, Issue::Invalid))),
-            ..Banner::default()
-        }
+        Banner::new()
+            .with_title(Issue::Invalid.title(chinese).into())
+            .with_body(hint(chinese).into())
+            .with_tone(Tone::Warn)
+            .with_content(Some(Box::new(self.failed_tree(at, Issue::Invalid))))
     }
 
     pub(super) fn missing_page(&self, at: &At) -> AnyElement {

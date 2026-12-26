@@ -254,7 +254,7 @@ fn selection(button: Option<String>, picked: &Picked) -> Box<Selection> {
     Box::new(Selection {
         button,
         screen: picked.screen,
-        area: Area { x: area.x, y: area.y, width: area.width as i32, height: area.height as i32 },
+        area: Area::new(area.x, area.y, area.width as i32, area.height as i32),
         window: picked.window,
         picture: Grab { width: picked.picture.width(), height: picked.picture.height(), rgba },
     })

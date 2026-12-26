@@ -473,9 +473,10 @@ fn the_shortcut_folds_search_when_it_is_already_there() {
 }
 
 fn programs(world: &World, names: impl IntoIterator<Item = String>) {
-    let app = |name: String| App::new(name, format!("C:/Start/{name}.lnk"), From::StartMenu)
-        .with_folder(String::new())
-        .with_aliases(Vec::new());
+    let app = |name: String| {
+        let path = format!("C:/Start/{name}.lnk");
+        App::new(name, path, From::StartMenu)
+    };
     world.apps.set_installed(names.into_iter().map(app).collect());
 }
 

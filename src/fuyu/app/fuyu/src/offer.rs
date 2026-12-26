@@ -235,7 +235,7 @@ mod tests;
 
 #[cfg(test)]
 #[path = "../../kernel/tests/fake/mod.rs"]
-mod approval_runner;
+pub(crate) mod fake;
 
 #[cfg(test)]
 #[tokio::test]
@@ -243,7 +243,7 @@ async fn phone_approvals_follow_the_verified_running_market_copy_without_a_bundl
     use app_system_all::{Roles, phones};
     use fuyu_api::Caller;
 
-    let world = approval_runner::World::new();
+    let world = fake::World::new();
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/samples/offer/signed.fuyu");
     let trusted = [Key {
         key_id: "64535b77842aa11f".into(),
@@ -252,7 +252,7 @@ async fn phone_approvals_follow_the_verified_running_market_copy_without_a_bundl
     let offer = read(&file, &trusted, Lang::En).unwrap();
     let id = &offer.id;
     let script = std::fs::read_to_string(offer.folder().join(app_kernel::CODE)).unwrap();
-    world.fakes.script(&script, approval_runner::quiet);
+    world.fakes.script(&script, fake::quiet);
     world.kernel.verify_market_packages(move |package| Vouched::installed_digest(package, &trusted));
     let roles = Roles { phone: id.to_string(), list: id.to_string() };
     let phones = phones(&world.kernel, None, roles, None);

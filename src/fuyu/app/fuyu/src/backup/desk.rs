@@ -145,10 +145,6 @@ pub fn serve(kernel: &Kernel, data: PathBuf, doors: Doors) -> Result<(), String>
 }
 
 #[cfg(test)]
-#[path = "../../../kernel/tests/fake/mod.rs"]
-mod fake;
-
-#[cfg(test)]
 mod tests {
     use std::{
         fs,
@@ -156,6 +152,7 @@ mod tests {
     };
 
     use super::*;
+    use crate::offer::fake;
 
     struct World {
         home: tempfile::TempDir,

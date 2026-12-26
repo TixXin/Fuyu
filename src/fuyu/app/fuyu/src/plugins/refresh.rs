@@ -164,7 +164,7 @@ mod tests {
     }
 
     fn request(width: u32) -> Request {
-        Request { frame: Frame { width, height: 300, dark: false }, widget: None, escaped: 0, retry: false }
+        Request { frame: Frame::new(width, 300, false), widget: None, escaped: 0, retry: false }
     }
 
     #[test]
@@ -202,7 +202,7 @@ mod tests {
         let version = refresh.version(&page(), "results");
         let source = first.entity_id();
         let range = Range { source, version, list: "results".into(), from: 4, to: 5 };
-        let mut rows = Rows { from: 4, rows: vec![fuyu_view::row_item("a", "A")] };
+        let mut rows = Rows::new().with_from(4).with_rows(vec![fuyu_view::row_item("a", "A")]);
         assert!(range.accepts(source, version, &rows));
         assert!(!range.accepts(second.entity_id(), version, &rows));
         refresh.change(&page(), Some("results"));

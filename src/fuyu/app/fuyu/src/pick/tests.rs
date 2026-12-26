@@ -15,9 +15,10 @@ fn frozen(mut picture: Grab, paint: impl Fn(usize) -> [u8; 4]) -> Frozen {
     for (at, dot) in picture.rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         *dot = paint(at);
     }
-    let bounds = Area { x: 0, y: 0, width: picture.width as i32 / 2, height: picture.height as i32 / 2 };
+    let bounds = Area::new(0, 0, picture.width as i32 / 2, picture.height as i32 / 2);
     let display = Display::new("1".into(), bounds, bounds, 2.0, true);
-    Frozen { screen: 1, display, picture, windows: Vec::new(), chosen: Some(Area { x: 0, y: 0, width: bounds.width * 2, height: bounds.height * 2 }) }
+    let chosen = Area::new(0, 0, bounds.width * 2, bounds.height * 2);
+    Frozen { screen: 1, display, picture, windows: Vec::new(), chosen: Some(chosen) }
 }
 
 fn picked(shown: &CoverScreen, marks: Vec<Mark>) -> Picked {
