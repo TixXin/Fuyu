@@ -60,18 +60,24 @@ test("a paired phone that reconnects under a new name renames itself on the desk
   const { token } = gateway.createPairingToken();
   const first = await pair(gateway, desktop, memoryLink(gateway, { id: "r1" }), { token });
   const before = changes.length;
-  await pair(gateway, desktop, memoryLink(gateway, { id: "r2" }), { identity: first.mobile });
+  const same = memoryLink(gateway, { id: "r2" });
+  await call(same, (await pair(gateway, desktop, same, { identity: first.mobile })).channel, "echo", { n: 1 });
   assert.equal(changes.length, before);
-  await pair(gateway, desktop, memoryLink(gateway, { id: "r3" }), { identity: first.mobile, deviceName: "Work phone" });
+  const renamed = memoryLink(gateway, { id: "r3" });
+  const { channel } = await pair(gateway, desktop, renamed, { identity: first.mobile, deviceName: "Work phone" });
+  assert.equal(changes.length, before);
+  await call(renamed, channel, "echo", { n: 2 });
   assert.equal(gateway.listDevices()[0].name, "Work phone");
   assert.equal(changes.at(-1)[0].name, "Work phone");
 });
 
 test("a replayed hello is refused and a cloned device id without the private key cannot talk", async () => {
-  const { gateway, desktop } = await memoryDesktop();
+  const { gateway, desktop, changes } = await memoryDesktop();
   const { token } = gateway.createPairingToken();
   const link = memoryLink(gateway);
   const first = await pair(gateway, desktop, link, { token });
+  const [{ name: pairedName }] = gateway.listDevices();
+  const listed = changes.length;
   const replayLink = memoryLink(gateway, { id: "r" });
   await replayLink.conn.receive(first.hello.envelope);
   await assert.rejects(finishHello(first.hello.state, replayLink.sent.at(-1)), /replayed/);
@@ -84,6 +90,8 @@ test("a replayed hello is refused and a cloned device id without the private key
   await imposterLink.conn.receive(hello.envelope);
   await assert.rejects(finishHello(hello.state, imposterLink.sent.at(-1)), (error) => error.code === "BAD_WELCOME");
   assert.equal(gateway.activeSessions().filter((session) => session.link.id === "imp").length, 0);
+  assert.equal(gateway.listDevices()[0].name, pairedName);
+  assert.equal(changes.length, listed);
 });
 
 test("a hello for another desktop key or with a stale clock is rejected", async () => {
