@@ -35,6 +35,10 @@ pub fn config_file(configured: &str, from_env: &str, home: &str, dir: &str, name
     format!("{}/{name}", folder.trim_end_matches('/'))
 }
 
+pub(crate) fn names(content: &str, program: &str) -> bool {
+    content.replace("\\\\", "/").replace('\\', "/").contains(program)
+}
+
 /// The text of a file, `None` when there is none. Anything that cannot be read as text is an error.
 pub async fn read(fs: &dyn Fs, path: &str) -> Result<Option<String>, String> {
     let found = fs.stat(Caller::default(), Stat { paths: vec![path.to_owned()] }).await.map_err(|failure| failure.to_string())?;

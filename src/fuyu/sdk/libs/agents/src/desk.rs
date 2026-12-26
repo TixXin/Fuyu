@@ -49,6 +49,7 @@ pub struct Place {
 pub struct Desk<H> {
     pub(crate) sessions: Vec<Session>,
     wanted: bool,
+    wrote_for: String,
     config_env: String,
     pub(crate) kept: Vec<String>,
     pub(crate) heard: bool,
@@ -267,8 +268,15 @@ impl<H: Harness> Plugin for Desk<H> {
             Act::Listened(taken) => self.taken = taken,
             Act::Checked(found) => {
                 self.hooks = found;
-                if std::mem::take(&mut self.resume) && self.wanted && found == Found::Missing {
-                    self.resume_where_the_folder_is(cx);
+                if found == Found::Ours && self.wanted {
+                    self.wrote_for.clone_from(&self.place.program);
+                }
+                if std::mem::take(&mut self.resume) && self.wanted {
+                    match found {
+                        Found::Missing => self.resume_where_the_folder_is(cx),
+                        Found::Partial => self.follow_the_relay(cx),
+                        _ => {}
+                    }
                 }
             }
             Act::Resume(there) => {
@@ -284,6 +292,7 @@ impl<H: Harness> Plugin for Desk<H> {
                     Ok(taken) => {
                         self.trouble.clear();
                         self.wanted = true;
+                        self.wrote_for.clone_from(&self.place.program);
                         if !taken.is_empty() {
                             self.kept = taken;
                         }
@@ -472,6 +481,20 @@ impl<H: Harness> Desk<H> {
             async move {
                 let found = fs.stat(Caller::default(), Stat { paths: vec![folder] }).await;
                 found.is_ok_and(|found| found.first().is_some_and(|status| status.state == State::Present))
+            },
+            Act::Resume,
+        );
+    }
+
+    fn follow_the_relay(&mut self, cx: &mut Cx<Act>) {
+        if self.wrote_for.is_empty() || self.wrote_for == self.place.program {
+            return;
+        }
+        let (fs, path, before) = (cx.service::<FsV1>(), self.place.path.clone(), self.wrote_for.clone());
+        cx.run(
+            async move {
+                let content = crate::files::read(&*fs, &path).await;
+                content.is_ok_and(|content| content.is_some_and(|content| crate::files::names(&content, &before)))
             },
             Act::Resume,
         );

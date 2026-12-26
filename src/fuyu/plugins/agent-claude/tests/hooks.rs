@@ -306,6 +306,29 @@ fn hooks_that_went_missing_are_put_back_at_the_next_start() {
 }
 
 #[test]
+fn hooks_follow_the_relay_program_when_the_data_folder_has_moved() {
+    let mut world = World::new(None);
+    world.click("安装钩子");
+    let state = world.fake.stop();
+    world.relay.set_program("D:/moved data/bin/fuyu.exe");
+    let mut again = restart(&world.relay, &world.fs, state);
+    assert!(again.file().contains("D:/moved data/bin/fuyu.exe") && !again.file().contains("C:/fuyu-home"));
+    assert!(again.shows("已接上"));
+}
+
+#[test]
+fn hooks_another_copy_wrote_are_not_taken_back_by_themselves() {
+    let mut world = World::new(None);
+    world.click("安装钩子");
+    let state = world.fake.stop();
+    let theirs = world.file().replace("C:/fuyu-home", "E:/another-copy");
+    world.fs.put(SETTINGS, theirs.as_str());
+    world.relay.set_program("D:/moved/bin/fuyu.exe");
+    let again = restart(&world.relay, &world.fs, state);
+    assert_eq!(again.file(), theirs);
+}
+
+#[test]
 fn hooks_written_where_nothing_was_taken_promise_nothing_to_give_back() {
     let mut world = World::new(None);
     world.click("安装钩子");
