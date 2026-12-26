@@ -18,7 +18,7 @@ use objc2::{
 };
 use objc2_app_kit::{
     NSApplicationActivationPolicy, NSBackingStoreType, NSColorSpace, NSEvent, NSPanel, NSPopUpMenuWindowLevel, NSResponder, NSScreen, NSSystemColorsDidChangeNotification, NSView, NSWindow,
-    NSWindowDidChangeBackingPropertiesNotification, NSWindowSharingType, NSWindowStyleMask, NSWorkspace, NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification, NSWorkspaceActiveSpaceDidChangeNotification,
+    NSWindowDidChangeBackingPropertiesNotification, NSWindowCollectionBehavior, NSWindowSharingType, NSWindowStyleMask, NSWorkspace, NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification, NSWorkspaceActiveSpaceDidChangeNotification,
     NSWorkspaceWillPowerOffNotification,
 };
 use objc2_foundation::{NSNotificationCenter, NSPoint, NSRect, NSSize};
@@ -167,6 +167,20 @@ fn pop_ups_and_pins_stay_on_their_own_level() {
         let _panel = adopt(&bench, kind);
         assert_eq!(bench.window.level(), level, "{kind:?}");
     }
+}
+
+fn a_card_on_the_desktop_stays_above_the_icons_and_out_of_full_screen() {
+    let bench = made_like_gpui(at_the_top());
+    let panel = adopt(&bench, Kind::Desktop);
+    let level = bench.window.level();
+    assert!(level > -2_147_483_603 && level < -1_000_000, "{level}");
+    let spaces = bench.window.collectionBehavior();
+    assert!(spaces.contains(NSWindowCollectionBehavior::CanJoinAllSpaces | NSWindowCollectionBehavior::Stationary));
+    assert!(!spaces.contains(NSWindowCollectionBehavior::FullScreenAuxiliary));
+    assert!(!panel.settle());
+    bench.window.setLevel(0);
+    assert!(panel.settle() && bench.window.level() == level);
+    assert!(!panel.settle());
 }
 
 fn a_panel_can_be_kept_out_of_pictures() {
@@ -333,7 +347,8 @@ fn other_colours_and_other_comforts_of_the_system_are_told_at_once() {
 extern "C" fn main() -> i32 {
     keyboard::application().setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
     stand_in_for_the_user();
-    let tests: [(&str, fn()); 26] = [
+    let tests: [(&str, fn()); 27] = [
+        ("a_card_on_the_desktop_stays_above_the_icons_and_out_of_full_screen", a_card_on_the_desktop_stays_above_the_icons_and_out_of_full_screen),
         ("a_panel_can_be_kept_out_of_pictures", a_panel_can_be_kept_out_of_pictures),
         ("pop_ups_and_pins_stay_on_their_own_level", pop_ups_and_pins_stay_on_their_own_level),
         ("the_accent_colour_of_the_system_can_be_read", the_accent_colour_of_the_system_can_be_read),

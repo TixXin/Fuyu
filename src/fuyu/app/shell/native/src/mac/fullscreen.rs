@@ -8,7 +8,7 @@ use super::{
     space,
 };
 use crate::{
-    desktop::{Desk, Seen},
+    desktop::{Desk, Seen, hides},
     rules::{
         fullscreen::{
             Fullscreen,
@@ -16,7 +16,7 @@ use crate::{
         },
         mac::bundle_stem,
     },
-    screen::Pixels,
+    screen::{Pixels, Screen},
 };
 
 const ON_SCREEN_ONLY: u32 = 1;
@@ -101,9 +101,19 @@ pub(super) fn front_window() -> Option<Pixels> {
 
 #[must_use]
 pub fn desks() -> Vec<Desk> {
-    let full = covered();
-    let seen = |area: &Pixels| if full.contains(area) { Seen::Fullscreen } else { Seen::Open };
-    screens().into_iter().map(|screen| Desk { seen: seen(&screen.area), screen }).collect()
+    let displays = displays();
+    let windows = windows(&[]);
+    let full: Vec<_> = covered_all(&windows, &displays).into_iter().map(|at| displays[at].area).collect();
+    let seen = |screen: &Screen| {
+        if full.contains(&screen.area) {
+            Seen::Fullscreen
+        } else if windows.iter().any(|window| !window.clear && hides(&window.area, &screen.work)) {
+            Seen::Covered
+        } else {
+            Seen::Open
+        }
+    };
+    screens().into_iter().map(|screen| Desk { seen: seen(&screen), screen }).collect()
 }
 
 #[must_use]

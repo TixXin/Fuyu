@@ -31,14 +31,19 @@ pub(super) fn level_of(kind: Kind) -> isize {
     }
 }
 
+pub(super) fn spaces_of(kind: Kind) -> NSWindowCollectionBehavior {
+    let everywhere = NSWindowCollectionBehavior::CanJoinAllSpaces
+        | NSWindowCollectionBehavior::Stationary
+        | NSWindowCollectionBehavior::IgnoresCycle;
+    match kind {
+        Kind::Desktop => everywhere | NSWindowCollectionBehavior::FullScreenNone,
+        _ => everywhere | NSWindowCollectionBehavior::FullScreenAuxiliary,
+    }
+}
+
 pub(super) fn dress(window: &NSWindow, view: &NSView, kind: Kind) {
     window.setLevel(level_of(kind));
-    window.setCollectionBehavior(
-        NSWindowCollectionBehavior::CanJoinAllSpaces
-            | NSWindowCollectionBehavior::Stationary
-            | NSWindowCollectionBehavior::FullScreenAuxiliary
-            | NSWindowCollectionBehavior::IgnoresCycle,
-    );
+    window.setCollectionBehavior(spaces_of(kind));
     if let Some(panel) = window.downcast_ref::<NSPanel>() {
         panel.setBecomesKeyOnlyIfNeeded(kind.is_quiet());
         let _ = window.makeFirstResponder(Some(view));

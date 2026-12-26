@@ -290,7 +290,14 @@ impl Panel {
     }
 
     pub fn settle(&self) -> bool {
-        false
+        let Inner { window, level, kind, .. } = &*self.0.inner;
+        let spaces = order::spaces_of(*kind);
+        if !self.alive() || (window.level() == *level && window.collectionBehavior() == spaces) {
+            return false;
+        }
+        window.setLevel(*level);
+        window.setCollectionBehavior(spaces);
+        true
     }
 
     pub fn show(&self, on: bool) {
