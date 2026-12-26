@@ -1,9 +1,10 @@
+mod cleanup;
 mod preview;
 
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Weak},
     time::{Duration, Instant},
 };
 
@@ -12,11 +13,13 @@ use app_market::{Refused, Vouched, is_older, market::{Key, Stuck}};
 use app_shell_core::arbiter::{
     attention::Cause,
     banner::{Banner, Button},
+    desk::Reply,
     lane::Lane,
 };
-use app_shell_ui::Notice;
+use app_shell_ui::{Island, Notice};
 use fuyu_api::PluginRuntime;
 use futures::channel::mpsc::UnboundedSender;
+use gpui::{AsyncApp, WindowHandle};
 use tempfile::TempDir;
 
 use crate::{
@@ -39,7 +42,7 @@ pub struct Offer {
     runtime: PluginRuntime,
     preview: preview::Preview,
     file: String,
-    folder: TempDir,
+    folder: cleanup::Folder,
     pub official: bool,
 }
 
@@ -50,6 +53,7 @@ pub struct Unfit {
 }
 
 pub enum Told {
+    Files { files: Vec<String>, lang: Lang, engine: Running },
     Read(Offer),
     Unread { file: String, why: Unfit },
     Pressed { key: String, action: String },
@@ -65,6 +69,7 @@ struct Pending {
 pub struct Offers {
     pending: HashMap<String, Pending>,
     next: u64,
+    folders: Weak<cleanup::Folders>,
 }
 
 pub fn is_package(file: &str) -> bool {
@@ -77,6 +82,27 @@ pub fn is_key(id: &str) -> bool {
 
 fn key(id: &str) -> String {
     format!("{HEAD}{id}")
+}
+
+pub fn dismiss_action(banner: &Banner) -> Option<String> {
+    if banner.plugin != FUYU || !is_key(&banner.id) || banner.id == HEAD
+        || banner.lane != Lane::NeedsYou || banner.cause != Cause::NeedsAnswer || banner.is_request()
+        || banner.buttons.len() != 2
+    {
+        return None;
+    }
+    let action = |choice: &str| {
+        banner.buttons.iter().find_map(|button| {
+            let (name, request) = button.action.split_once(':')?;
+            (name == choice).then_some((&button.action, request))
+        })
+    };
+    let (cancel, request) = action(NO)?;
+    let (_, confirm) = action(YES)?;
+    let (stamp, number) = request.split_once('-')?;
+    (request == confirm && !stamp.is_empty() && stamp.bytes().all(|b| b.is_ascii_hexdigit())
+        && !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| cancel.clone())
 }
 
 impl From<Refused> for Unfit {
@@ -119,7 +145,7 @@ fn unpacked(folder: TempDir, vouched: Option<&Vouched>, file: String, lang: Lang
         runtime: package.manifest.runtime,
         preview: preview::Preview::default(),
         file,
-        folder,
+        folder: cleanup::Folder::new(folder),
         official,
     })
 }
@@ -128,14 +154,14 @@ fn shown(file: &Path) -> String {
     file.file_name().map_or_else(|| file.display().to_string(), |name| name.to_string_lossy().into_owned())
 }
 
-fn wait_for(engine: &Running) {
+fn wait_for(engine: &Running, stopped: impl Fn() -> bool) {
     let begun = Instant::now();
-    while engine.get().is_none() && begun.elapsed() < UP_BY {
+    while engine.get().is_none() && begun.elapsed() < UP_BY && !stopped() {
         std::thread::sleep(Duration::from_millis(50));
     }
 }
 
-fn inspect(files: Vec<String>, lang: Lang, engine: &Running, mut tell: impl FnMut(Told)) {
+fn inspect(files: impl IntoIterator<Item = String>, lang: Lang, engine: &Running, mut tell: impl FnMut(Told)) {
     for file in files.into_iter().map(PathBuf::from) {
         match preview::inspect(&file, lang, engine.get()) {
             Ok(offer) => tell(Told::Read(offer)),
@@ -144,14 +170,23 @@ fn inspect(files: Vec<String>, lang: Lang, engine: &Running, mut tell: impl FnMu
     }
 }
 
-pub fn look(files: Vec<String>, lang: Lang, engine: Running, events: UnboundedSender<Event>) {
-    let work = move || {
-        wait_for(&engine);
-        inspect(files, lang, &engine, |told| drop(events.unbounded_send(Event::Offer(told))));
-    };
-    if let Err(error) = std::thread::Builder::new().name("offers".into()).spawn(work) {
-        log::error!("the packages were not read: {error}");
+impl Told {
+    fn post(mut self, folders: &Arc<cleanup::Folders>, events: &UnboundedSender<Event>) {
+        if let Self::Read(offer) = &mut self && !offer.folder.hold(folders) {
+            return;
+        }
+        drop(events.unbounded_send(Event::Offer(self)));
     }
+}
+
+pub fn look(files: Vec<String>, lang: Lang, engine: Running, events: UnboundedSender<Event>) {
+    drop(events.unbounded_send(Event::Offer(Told::Files { files, lang, engine })));
+}
+
+pub fn notify(island: WindowHandle<Island>, notice: Notice, cx: &mut AsyncApp) -> Option<Reply> {
+    let result = island.update(cx, |island, window, cx| island.notify_user(notice, window, cx));
+    log::info!("asked about a package: {result:?}");
+    result.ok()
 }
 
 fn say(id: String, title: String, body: String) -> Notice {
@@ -174,7 +209,24 @@ pub fn installed(title: &str, well: bool, off: bool, lang: Lang) -> Notice {
 }
 
 impl Offers {
-    pub fn ask(&mut self, offer: Offer, now: Option<&str>, lang: Lang) -> Notice {
+    pub fn read_files(&mut self, files: Vec<String>, lang: Lang, engine: Running, events: UnboundedSender<Event>, cx: &mut AsyncApp) {
+        let folders = self.folders.upgrade().unwrap_or_else(|| {
+            let folders = cx.update(cleanup::Folders::start);
+            self.folders = Arc::downgrade(&folders);
+            folders
+        });
+        let work = move || {
+            let stopped = || events.is_closed() || folders.stopped();
+            wait_for(&engine, stopped);
+            let files = files.into_iter().take_while(|_| !stopped());
+            inspect(files, lang, &engine, |told| told.post(&folders, &events));
+        };
+        if let Err(error) = std::thread::Builder::new().name("offers".into()).spawn(work) {
+            log::error!("the packages were not read: {error}");
+        }
+    }
+
+    pub fn present(&mut self, offer: Offer, now: Option<&str>, lang: Lang, show: impl FnOnce(Notice) -> Option<Reply>) {
         let key = key(&offer.id);
         self.next += 1;
         let request = format!("{:x}-{}", app_system_base::clock::wall_ms(), self.next);
@@ -194,8 +246,10 @@ impl Offers {
             buttons: vec![button(YES, Word::InstallIt), button(NO, Word::NotNow)],
             ..Banner::default()
         };
-        self.pending.insert(key, Pending { request, offer });
-        Notice { banner, ..Notice::default() }
+        let reply = show(Notice { banner, ..Notice::default() });
+        if matches!(reply, Some(Reply::Shown | Reply::Queued { .. })) {
+            self.pending.insert(key, Pending { request, offer });
+        }
     }
 
     pub fn answered(&mut self, key: &str, action: &str) -> Option<Offer> {
@@ -203,8 +257,43 @@ impl Offers {
         if !matches!(choice, YES | NO) || self.pending.get(key)?.request != request {
             return None;
         }
-        let pending = self.pending.remove(key)?;
-        (choice == YES).then_some(pending.offer)
+        let mut offer = self.pending.remove(key)?.offer;
+        (choice == YES && offer.folder.claim()).then_some(offer)
+    }
+
+    pub fn refresh_notices(&mut self, island: &mut Island, refresh: impl FnOnce(&mut Island)) {
+        let before: Vec<_> = self.pending.keys().filter_map(|key| {
+            let banner = island.desk().banners().banner(FUYU, key)?;
+            Some((key.clone(), dismiss_action(banner)?))
+        }).collect();
+        refresh(island);
+        for (key, cancel) in before {
+            if island.desk().banners().position(FUYU, &key).is_none() {
+                drop(self.answered(&key, &cancel));
+            }
+        }
+    }
+
+    pub fn lost(&mut self, relay: WindowHandle<Island>, cx: &mut AsyncApp) {
+        if self.pending.is_empty() {
+            return;
+        }
+        let pending = std::mem::take(&mut self.pending);
+        drop(relay.update(cx, |island, window, cx| {
+            for (key, preview) in &pending {
+                let banner = island.desk().banners().banner(FUYU, key);
+                if banner.and_then(dismiss_action).is_some_and(|action| action == format!("{NO}:{}", preview.request)) {
+                    island.withdraw(FUYU, key, window, cx);
+                }
+            }
+        }));
+    }
+
+    pub fn stop(&mut self) {
+        if let Some(folders) = self.folders.upgrade() {
+            folders.stop();
+        }
+        self.pending.clear();
     }
 }
 
@@ -216,7 +305,7 @@ impl Offer {
     }
 
     pub fn folder(&self) -> PathBuf {
-        self.folder.path().to_owned()
+        self.folder.path.clone()
     }
 
     pub fn fits(&self, now: Option<&str>, allowed: impl FnOnce() -> Result<(), Stuck>) -> Result<(), Unfit> {
@@ -237,7 +326,7 @@ impl Offer {
 #[test]
 fn all_six_files_reach_confirmation_or_report_their_own_error() {
     let folder = tempfile::tempdir().unwrap();
-    let files = (1..=6).map(|i| folder.path().join(format!("{i}.fuyu")).display().to_string()).collect();
+    let files = (1..=6).map(|i| folder.path().join(format!("{i}.fuyu")).display().to_string());
     let mut failed = Vec::new();
     inspect(files, Lang::En, &Running::default(), |told| match told {
         Told::Unread { file, .. } => failed.push(file),

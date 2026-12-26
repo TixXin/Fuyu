@@ -215,6 +215,10 @@ pub trait Host {
 
     fn banner(&self, plugin: &str, id: &str, window: &mut Window, cx: &mut App) -> AnyElement;
 
+    fn dismiss_action(&self, _banner: &Banner) -> Option<String> {
+        None
+    }
+
     fn told(&self, deed: Deed, cx: &mut App);
 
     fn utc_offset_minutes(&self) -> i32;

@@ -257,6 +257,7 @@ impl Front {
             return;
         }
         drop(self.tray.take());
+        self.offers.borrow_mut().stop();
         self.slips.stop();
         drop(self.island().update(cx, |island, window, cx| island.close_up(window, cx)));
         let (said, heard) = oneshot::channel::<()>();
@@ -344,7 +345,7 @@ impl Front {
             Event::Notices => {
                 let desk = self.settings.desk();
                 drop(self.island().update(cx, |island, window, cx| {
-                    island.configure_notices(desk.notices().0, desk.notice_demotions(), window, cx);
+                    self.offers.borrow_mut().refresh_notices(island, |island| island.configure_notices(desk.notices().0, desk.notice_demotions(), window, cx));
                 }));
                 cx.update(|cx| self.settings.reload(cx));
             }
@@ -355,7 +356,7 @@ impl Front {
                 let layout = settings.layout.clone();
                 drop(self.island().update(cx, |island, window, cx| {
                     island.set_settings(settings, cx);
-                    island.configure_notices(desk.notices().0, desk.notice_demotions(), window, cx);
+                    self.offers.borrow_mut().refresh_notices(island, |island| island.configure_notices(desk.notices().0, desk.notice_demotions(), window, cx));
                 }));
                 cx.update(|cx| {
                     self.plugins.set_tray_layout(layout, cx);
@@ -461,6 +462,7 @@ impl Front {
             Event::IslandLost => {
                 log::warn!(target: "app_island_visibility", "window lost");
                 self.windows.lost(cx);
+                self.offers.borrow_mut().lost(self.island(), cx);
                 self.turn_to(if self.off.get() { IslandNow::Off } else { IslandNow::Hidden }, cx);
             }
             Event::WindowGone | Event::Reopen(_) => {}
@@ -480,13 +482,19 @@ impl Front {
     }
 
     fn offer(&self, told: Told, cx: &mut AsyncApp) {
+        if self.leaving.get() {
+            return;
+        }
         if self.off.get() && matches!(told, Told::Read(_) | Told::Unread { .. }) {
             self.step(IslandStep::Show { focused: true }, cx);
         }
         let notice = match told {
+            Told::Files { files, lang, engine } => return self.offers.borrow_mut().read_files(files, lang, engine, self.events.clone(), cx),
             Told::Read(offer) => {
                 let now = self.engine.get().and_then(|engine| engine.version_of(&offer.id));
-                self.offers.borrow_mut().ask(offer, now.as_deref(), self.lang.get())
+                return self.offers.borrow_mut().present(offer, now.as_deref(), self.lang.get(), |notice| {
+                    offer::notify(self.island(), notice, cx)
+                });
             }
             Told::Unread { file, why } => {
                 log::warn!("{file} cannot be installed: {}", why.detail);
@@ -506,7 +514,7 @@ impl Front {
                 offer::installed(&title, well, off, self.lang.get())
             }
         };
-        drop(self.island().update(cx, |island, window, cx| log::info!("asked about a package: {:?}", island.notify_user(notice, window, cx))));
+        _ = offer::notify(self.island(), notice, cx);
     }
 
     fn ring(&self, ring: Ring, cx: &mut AsyncApp) {
@@ -754,7 +762,11 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     while let Some(event) = inbox.next().await {
         front.hear(event, cx);
         if !front.leaving.get() {
+            let showing = front.shown.get().is_shown();
             front.sync_island(cx).await;
+            if showing && !front.windows.attached() {
+                front.offers.borrow_mut().lost(front.island(), cx);
+            }
         }
     }
 }
