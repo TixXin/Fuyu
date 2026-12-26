@@ -2,7 +2,7 @@ import { BACKUP_KEYS, SETTINGS_SWITCH_PLUGINS, type BackupKey } from "./backup.t
 import type { SettingsKeys } from "./settingsFile.ts";
 import { settingTidying } from "./settingTidying.ts";
 
-export type SettingChange = { key: BackupKey; before: string | null; after: string | null; tidied?: string[] };
+export type SettingChange = { key: BackupKey; before: string | null; after: string | null; tidied?: string[]; found?: boolean };
 
 const SWITCH_ONLY_KEYS: readonly BackupKey[] = ["fuyu-qq-notifications-enabled", "fuyu-wechat-reminders-enabled"];
 const SWITCH_FIELDS: Partial<Record<BackupKey, readonly string[]>> = {

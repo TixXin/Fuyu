@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{zero, settings::Local};
 use crate::sync::{
-    layout::Doc,
+    layout::{Doc, Entry},
     record,
     settings_meta::{record_name, RecordStamps, SettingsMeta},
     Clock, Hlc, Tombstone,
@@ -53,6 +53,29 @@ pub fn is_expired(id: &str, now_ms: u64) -> bool {
 pub fn prune(doc: &mut Doc, now_ms: u64) {
     doc.entries.retain(|id, _| !is_expired(id, now_ms));
     doc.tombstones.retain(|id, _| !is_expired(id, now_ms));
+}
+
+pub fn holds(id: &str) -> bool {
+    id.starts_with(ITEM_PREFIX_ROOT) || id.starts_with(FIELD_PREFIX)
+}
+
+pub fn join_untimed(id: &str, local: Option<&Entry>, remote: Option<&Entry>) -> Option<Entry> {
+    let (local, remote) = (local?, remote?);
+    if !holds(id) || local.updated_at.ms != 0 || remote.updated_at.ms != 0 {
+        return None;
+    }
+    let remote_wins = (&remote.updated_at, remote.value.to_string()) > (&local.updated_at, local.value.to_string());
+    let (kept, other) = if remote_wins { (remote, local) } else { (local, remote) };
+    let field = id.strip_prefix(ITEM_PREFIX_ROOT).and_then(|rest| rest.split_once(':')).map(|(field, _)| field);
+    let value = match field {
+        Some("water" | "focus") if other.value.as_f64() > kept.value.as_f64() => other.value.clone(),
+        Some("habits") => {
+            let both = [&kept.value, &other.value].into_iter().filter_map(Value::as_array).flatten().cloned().collect();
+            sanitize_habit_indices(&Value::Array(both)).unwrap_or_else(|| kept.value.clone())
+        }
+        _ => kept.value.clone(),
+    };
+    Some(Entry { value, updated_at: kept.updated_at.clone() })
 }
 
 fn daily_object(keys: Option<&Map<String, Value>>) -> Option<Map<String, Value>> {
@@ -342,17 +365,12 @@ pub fn to_doc(local: &Local, device: &str, doc: &mut Doc) {
 }
 
 fn has_daily_entries(doc: &Doc) -> bool {
-    doc.entries
-        .keys()
-        .any(|id| id.starts_with(ITEM_PREFIX_ROOT) || id.starts_with(FIELD_PREFIX))
+    doc.entries.keys().any(|id| holds(id))
 }
 
 fn has_daily_data(doc: &Doc) -> bool {
     has_daily_entries(doc)
-        || doc
-            .tombstones
-            .keys()
-            .any(|id| id.starts_with(ITEM_PREFIX_ROOT) || id.starts_with(FIELD_PREFIX))
+        || doc.tombstones.keys().any(|id| holds(id))
 }
 
 fn default_pomodoro() -> Value {

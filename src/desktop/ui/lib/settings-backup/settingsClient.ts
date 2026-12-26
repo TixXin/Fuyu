@@ -137,7 +137,7 @@ export function createSettingsClient(options: SettingsClientOptions) {
     }
     const unsaved = unsavedChanges(currentKeys(options.read), file).filter(
       ({ key, before }) => !pending.has(key) && (!newer || before === null),
-    );
+    ).map((change) => (change.before === null ? { ...change, found: true } : change));
     if (unsaved.length > 0) await submit(unsaved, false);
     else settle(file, []);
   };

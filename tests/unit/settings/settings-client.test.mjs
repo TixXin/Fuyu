@@ -325,6 +325,20 @@ test("the built-in switches in the file are the kernel's, so a page with old one
   assert.equal(sameSetting("fuyu-locale", "en", "zh-CN"), false);
 });
 
+test("a setting the page had before the file did is sent as found there, a new one as written", async () => {
+  const DAILY = "fuyu-daily-widgets";
+  const home = kernel({ [SETTINGS]: text({ opacity: 60 }) });
+  const store = new Map([[SETTINGS, text({ opacity: 60 })], [DAILY, text({ version: 1, note: "old" })]]);
+  const machine = computer(store, home);
+  machine.setSynced(fingerprint(home.keys()));
+  const window = machine.open();
+  await window.client.start();
+  assert.deepEqual(home.state.saves.flat().map(({ key, found }) => [key, found]), [[DAILY, true]]);
+  window.write("fuyu-locale", "en");
+  await window.elapse();
+  assert.equal(home.state.saves.at(-1)[0].found, undefined);
+});
+
 test("a sync for daily widgets updates synced fields and resets while keeping local pomodoro running", async () => {
   const DAILY = "fuyu-daily-widgets";
   const base = { version: 1, water: { "2026-12-25": 4 }, habits: {}, checkins: ["2026-12-25"], focus: {}, note: "", pomodoro: { endsAt: null, leftMs: 1_500_000, minutes: 25 }, waterGoal: 10 };
