@@ -5,7 +5,6 @@ pub const PAD_Y: f64 = 6.0;
 pub const FRESH_MS: f64 = 260.0;
 pub const LEAST_STEP: f64 = 2.0;
 pub const PROBE_MS: f64 = 220.0;
-pub const RECHECK_MS: f64 = 100.0;
 const NEARER_BY: f64 = 4.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -21,6 +20,22 @@ pub enum Intent {
     Heading,
     Probing,
     Body,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum HoverWait {
+    Delay(f64),
+    Direction(f64),
+    Button,
+}
+
+impl HoverWait {
+    pub fn due_at(self) -> Option<f64> {
+        match self {
+            Self::Delay(at) | Self::Direction(at) => Some(at),
+            Self::Button => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -102,10 +117,19 @@ impl Heading {
             Intent::OnButton
         } else if self.is_toward(buttons, now) {
             Intent::Heading
-        } else if entered.is_some_and(|entered| now - entered < PROBE_MS) {
+        } else if entered.is_some_and(|entered| now < entered + PROBE_MS) {
             Intent::Probing
         } else {
             Intent::Body
+        }
+    }
+
+    pub fn wait(&self, buttons: &[Bounds], entered: Option<f64>, now: f64) -> Option<HoverWait> {
+        match self.intent(buttons, entered, now) {
+            Intent::OnButton => Some(HoverWait::Button),
+            Intent::Heading => Some(HoverWait::Direction(self.current?.at + FRESH_MS + 1.0)),
+            Intent::Probing => Some(HoverWait::Direction(entered? + PROBE_MS)),
+            Intent::Body => None,
         }
     }
 }

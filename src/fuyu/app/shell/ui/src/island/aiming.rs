@@ -1,13 +1,14 @@
 use std::{cell::RefCell, rc::Rc};
 
 use app_shell_core::open::{
-    heading::{Heading, Intent, RECHECK_MS, Sample, open_delay},
+    collapse::Trigger,
+    heading::{Heading, HoverWait, Sample, is_on, open_delay},
     linger::Bounds,
 };
 
-use gpui::{Pixels, Point};
+use gpui::{App, Context, Pixels, Point, Window};
 
-use super::{Face, Island};
+use super::{Face, Island, now};
 
 pub(crate) type Buttons = Rc<RefCell<Vec<Bounds>>>;
 
@@ -41,20 +42,57 @@ impl Island {
         open_delay(self.settings.open_delay_ms, has_buttons, 0.0)
     }
 
-    pub(super) fn aiming_holds(&self, at: f64) -> bool {
+    pub(super) fn aim_wait(&self, at: f64) -> Option<HoverWait> {
+        if self.face != Face::Bar {
+            return None;
+        }
         let Aiming {
             heading,
             entered,
             buttons,
         } = &self.aiming;
-        self.face == Face::Bar && heading.intent(&buttons.borrow(), *entered, at) != Intent::Body
+        heading.wait(&buttons.borrow(), *entered, at)
     }
 
-    pub(super) fn is_aiming(&self, at: f64) -> bool {
-        self.session.opens_at().is_some_and(|due| at >= due) && self.aiming_holds(at)
+    pub(crate) fn aim_changed(&self, cx: &App) -> bool {
+        if self.picture.is_some() || self.face != Face::Bar || !self.session.is_hovering() {
+            return false;
+        }
+        let waiting = match self.settings.trigger {
+            Trigger::Hover => self.session.opening(),
+            Trigger::Preview => self.peek.opening,
+            Trigger::Click => None,
+        };
+        match waiting {
+            Some(HoverWait::Button) => self.aiming.heading.current().is_some_and(|at| {
+                !is_on(&self.aiming.buttons.borrow(), at.x, at.y)
+            }),
+            Some(HoverWait::Direction(_)) => {
+                !matches!(self.aim_wait(now(cx)), Some(HoverWait::Direction(_)))
+            }
+            _ => false,
+        }
     }
 
-    pub(super) fn looks_again_at(&self, at: f64) -> f64 {
-        at + self.settings.open_delay_ms.max(RECHECK_MS)
+    pub(crate) fn resume_aim(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !self.aim_changed(cx) {
+            return false;
+        }
+        if !self.pointer_is_inside() {
+            self.pointer_moved(self.spot, window, cx);
+            return true;
+        }
+        let at = now(cx);
+        let due = HoverWait::Delay(at);
+        match self.settings.trigger {
+            Trigger::Hover => self.session.wait_to_open(due),
+            Trigger::Preview => {
+                self.peek_moved(self.spot, true, at);
+                self.peek.opening = Some(due);
+            }
+            Trigger::Click => return false,
+        }
+        self.tick(window, cx);
+        true
     }
 }

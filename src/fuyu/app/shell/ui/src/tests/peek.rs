@@ -308,17 +308,78 @@ fn pointing_at_a_bar_item_shows_its_plugin_card_while_bar_buttons_hold_back_peek
     bench.wait(1_500);
     assert_eq!(bench.face(), Face::Bar);
 
-    bench.move_to(AWAY);
     let item_b = middle(&mut bench, "trail b：some words");
     bench.move_to(item_b);
-    bench.wait(600);
     assert_eq!(bench.face(), Face::Peek);
+    bench.move_to(AWAY);
+    bench.wait(500);
+    bench.wait(500);
+    bench.move_to(item_b);
+    bench.wait(600);
     assert!(bench.shows("Beta：detail b"));
 
     let beta_card = middle(&mut bench, "Beta：detail b");
     bench.move_to(beta_card);
     bench.wait(200);
     assert!(bench.shows("Beta：detail b"));
+}
+
+#[gpui::test]
+fn removing_the_last_button_under_a_still_pointer_opens_one_preview(cx: &mut TestAppContext) {
+    let mut settings = IslandSettings {
+        bar_mode: WidthMode::Fixed,
+        open_delay_ms: 900.0,
+        ..preview_settings()
+    };
+    settings.peek.empty = WhenEmpty::Hide;
+    let mut bench = bench_with(cx, settings);
+    bench.ask(|island, _, cx| {
+        island.set_trail(vec![trail("node", None)], cx);
+        island.set_hovers(vec![card("rust", "Waiting")], cx);
+    });
+    let at = middle(&mut bench, "trail node：some words");
+    bench.move_to(at);
+    bench.wait(60_000);
+    bench.ask(|island, _, cx| island.set_hovers(vec![], cx));
+    bench.ask(|island, _, cx| island.set_hovers(vec![card("rust", "Ready")], cx));
+    bench.redraw();
+    assert_eq!(bench.face(), Face::Bar);
+    assert!(bench.deeds().is_empty());
+    bench.ask(|island, _, cx| island.set_trail(vec![], cx));
+    bench.redraw();
+    bench.wait(50);
+    assert_eq!(bench.face(), Face::Peek);
+    bench.wait(1_000);
+    assert_eq!(bench.deeds(), [Deed::HoverSeen { keys: vec!["rust#card".into()] }]);
+    bench.move_to(AWAY);
+    bench.wait(240);
+    assert_eq!(bench.face(), Face::Bar);
+}
+
+#[gpui::test]
+fn switching_hover_modes_keeps_only_the_selected_action(cx: &mut TestAppContext) {
+    let settings = |trigger| IslandSettings {
+        trigger,
+        bar_mode: WidthMode::Fixed,
+        open_delay_ms: 900.0,
+        ..IslandSettings::default()
+    };
+    let mut bench = bench_with(cx, settings(Trigger::Hover));
+    bench.ask(|island, _, cx| island.set_trail(vec![trail("rust", None)], cx));
+    let at = middle(&mut bench, "trail rust：some words");
+    for (trigger, face) in [(Trigger::Preview, Face::Peek), (Trigger::Hover, Face::Panel)] {
+        bench.move_to(at);
+        bench.wait(1_000);
+        bench.ask(|island, _, cx| island.set_settings(settings(trigger), cx));
+        bench.redraw();
+        assert_eq!(bench.face(), Face::Bar);
+        bench.move_to(BAR);
+        assert_eq!(bench.face(), face);
+        bench.move_to(AWAY);
+        bench.wait(1_000);
+        bench.wait(500);
+        assert_eq!(bench.face(), Face::Bar);
+    }
 }
 
 #[gpui::test]

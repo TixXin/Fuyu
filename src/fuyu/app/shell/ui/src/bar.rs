@@ -528,6 +528,22 @@ impl Bar<'_> {
         canvas(note, |_, _, _, _| {}).absolute().size_full()
     }
 
+    fn buttons_measured(cx: &Context<Island>) -> impl IntoElement + use<> {
+        let island = cx.weak_entity();
+        canvas(
+            |_, _, _| {},
+            move |_, _, window, cx| {
+                if island.upgrade().is_some_and(|view| view.read(cx).aim_changed(cx)) {
+                    window.defer(cx, move |window, cx| {
+                        drop(island.update(cx, |view, cx| view.resume_aim(window, cx)));
+                    });
+                }
+            },
+        )
+        .absolute()
+        .size_full()
+    }
+
     fn more(&self, theme: &Theme, cx: &mut Context<Island>) -> Option<AnyElement> {
         let count = self.plan.more.len();
         let ring = theme.colors.focus;
@@ -588,7 +604,8 @@ impl Bar<'_> {
             .when(self.plan.is_empty(), |made| made.child(
                 div().size(unit(DOT)).rounded_full().bg(theme.colors.pulse)
             ))
-            .children(rows).children(self.more(theme, cx)).into_any_element()
+            .children(rows).children(self.more(theme, cx))
+            .child(Self::buttons_measured(cx)).into_any_element()
     }
 
     pub fn draw(self, theme: &Theme, cx: &mut Context<Island>) -> AnyElement {
@@ -601,7 +618,7 @@ impl Bar<'_> {
             .items_center();
         if self.has_words_in_the_middle() {
             let made = self.around_the_words(row, more, theme, cx);
-            return lettered(theme).child(made).into_any_element();
+            return lettered(theme).child(made).child(Self::buttons_measured(cx)).into_any_element();
         }
         self.record(&plan.left, &plan.center, false);
         let camera = self.notch_space();
@@ -659,6 +676,7 @@ impl Bar<'_> {
         };
         lettered(theme)
             .child(row)
+            .child(Self::buttons_measured(cx))
             .children(below.map(|line| {
                 div()
                     .w(px(plan.width as f32))
