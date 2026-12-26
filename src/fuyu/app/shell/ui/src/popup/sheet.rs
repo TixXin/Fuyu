@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use app_shell_core::{place::Rect, popup::{Anchor, Grip, resized}};
+use app_shell_core::{place::{Edge, Rect}, popup::{Anchor, Grip, edge_grip, resized}};
 use app_shell_native::{Point, cursor};
 use app_kit::{Radius, Size, Theme, button::Button, stage};
 use gpui::{
@@ -23,6 +23,7 @@ pub struct Sheet {
     pinned: bool,
     pub(super) resizable: bool,
     pub(super) docked: bool,
+    edge_handle: Option<Edge>,
     resizing: Option<(Point, Rect)>,
 }
 
@@ -55,6 +56,7 @@ impl Sheet {
             pinned: false,
             resizable: false,
             docked: false,
+            edge_handle: None,
             resizing: None,
         }
     }
@@ -62,6 +64,21 @@ impl Sheet {
     pub fn rename(&mut self, name: SharedString, cx: &mut Context<Self>) {
         self.name = name;
         cx.notify();
+    }
+
+    pub(super) fn enable_edge_drag(&mut self, side: Edge, window: &mut Window, cx: &mut Context<Self>) {
+        self.edge_handle = Some(side);
+        cx.observe_window_activation(window, |sheet, window, cx| {
+            if !window.is_window_active() {
+                sheet.cancel_edge(window, cx);
+            }
+        }).detach();
+    }
+
+    fn cancel_edge(&self, window: &Window, cx: &mut Context<Self>) -> bool {
+        self.popup.update(cx, |popup, cx| {
+            popup.owns_edge_drag(window) && popup.cancel_edge_drag(cx)
+        }).unwrap_or(false)
     }
 
     fn grip(&self, cx: &mut Context<Self>) -> gpui::Div {
@@ -79,7 +96,13 @@ impl Sheet {
             }))
     }
 
-    fn drag(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn drag(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.edge_handle.is_some() {
+            if event.pressed_button == Some(MouseButton::Left) {
+                self.edge_motion(window, false, cx);
+            }
+            return;
+        }
         let Some((from, start)) = self.resizing else { return };
         if event.pressed_button != Some(MouseButton::Left) {
             self.resizing = None;
@@ -93,6 +116,14 @@ impl Sheet {
         drop(self.popup.update(cx, |popup, cx| {
             popup.move_resize(app_shell_core::popup::logical(frame, spot.scale as f32), cx);
         }));
+    }
+
+    fn edge_motion(&self, window: &Window, released: bool, cx: &mut Context<Self>) {
+        if self.popup.update(cx, |popup, cx| {
+            popup.owns_edge_drag(window) && popup.follow_edge(released, cx)
+        }).unwrap_or(false) {
+            cx.stop_propagation();
+        }
     }
 
     pub fn pin(&mut self, pinned: bool, cx: &mut Context<Self>) {
@@ -173,7 +204,44 @@ impl Render for Sheet {
             .flex_col()
             .overflow_hidden()
             .bg(theme.colors.base);
-        let sheet = if self.docked {
+        let sheet = if let Some(side) = self.edge_handle {
+            let room = window.viewport_size();
+            let area = edge_grip(side, f32::from(room.width).into(), f32::from(room.height).into());
+            let cursor = if side.is_side() { CursorStyle::ResizeLeftRight } else { CursorStyle::ResizeUpDown };
+            let grip = div().absolute()
+                .left(px(area.left as f32)).top(px(area.top as f32))
+                .w(px(area.width as f32)).h(px(area.height as f32))
+                .cursor(cursor);
+            sheet
+                .capture_any_mouse_down(cx.listener(move |sheet, event: &MouseDownEvent, window, cx| {
+                    let x = f64::from(f32::from(event.position.x));
+                    let y = f64::from(f32::from(event.position.y));
+                    if event.button == MouseButton::Left
+                        && (area.left..area.right()).contains(&x)
+                        && (area.top..area.bottom()).contains(&y)
+                        && sheet.popup.update(cx, |popup, cx| popup.press_edge(window, cx)).unwrap_or(false)
+                    {
+                        cx.stop_propagation();
+                    }
+                }))
+                .capture_any_mouse_up(cx.listener(|sheet, event: &MouseUpEvent, window, cx| {
+                    if event.button == MouseButton::Left {
+                        sheet.edge_motion(window, true, cx);
+                    }
+                }))
+                .on_mouse_up_out(MouseButton::Left, cx.listener(|sheet, _, window, cx| {
+                    sheet.edge_motion(window, true, cx);
+                }))
+                .capture_key_down(cx.listener(|sheet, event: &KeyDownEvent, window, cx| {
+                    if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified()
+                        && sheet.cancel_edge(window, cx)
+                    {
+                        cx.stop_propagation();
+                    }
+                }))
+                .child(content)
+                .child(grip)
+        } else if self.docked {
             sheet.child(content)
         } else {
             sheet

@@ -4,7 +4,9 @@
 
 两个示例都打开了自动隐藏。先用命令打开一次，点「加一」，再把鼠标移开。等条或栏收起后，把鼠标停在原来那一段边上，数字还在。也可以再执行一次打开命令。只启用插件不会在屏幕边上放入口。
 
-条和栏都覆盖工作区，不预留桌面空间。其他应用最大化后仍会铺到它们下面。不能拖宽，也不会自动避让其他插件。
+按住 Rust 底条的上沿往上拉，条会变高。按住 Node 右栏的左沿往左拉，栏会变宽。拖到窗外也可以松手。再试一次移开鼠标、靠边唤出，看看数字和新尺寸是否都保留了。
+
+条和栏都覆盖工作区，不预留桌面空间。其他应用最大化后仍会铺到它们下面。条和栏不会自动避让其他插件。
 
 ## 清单怎么写
 
@@ -14,7 +16,7 @@
 
 ```toml
 points = [
-  { kind = "plugin-window/v1", id = "bar", title = { zh = "计数条", en = "Counter" }, window = "small", edge = { side = "bottom", thickness = 56, length = 328, display = "primary", auto_hide = true } },
+  { kind = "plugin-window/v1", id = "bar", title = { zh = "计数条", en = "Counter" }, window = "small", edge = { side = "bottom", thickness = 56, length = 328, display = "primary", auto_hide = true, resizable = true } },
 ]
 commands = [
   { id = "open", title = { zh = "打开计数条", en = "Open counter" }, view = "bar", in_tray = true },
@@ -32,7 +34,7 @@ commands = [
       "id": "bar",
       "title": { "zh": "计数栏", "en": "Counter" },
       "window": "small",
-      "edge": { "side": "right", "thickness": 112, "auto_hide": true }
+      "edge": { "side": "right", "thickness": 112, "auto_hide": true, "resizable": true }
     }
   ],
   "commands": [
@@ -41,7 +43,7 @@ commands = [
 }
 ```
 
-命令的 `view` 要和窗口 id 相同。旧包没写 `edge` 时沿用普通小窗规则。只支持常驻条的旧主程序会拒绝陌生的 `edge` 子键，要兼容它就删掉 `auto_hide`。
+命令的 `view` 要和窗口 id 相同。旧包没写 `edge` 时沿用普通小窗规则。旧主程序会拒绝陌生的 `edge` 子键。要兼容不支持拖动的版本就删掉 `resizable`。只支持常驻条的版本还要删掉 `auto_hide`。
 
 | 字段 | 写法 |
 | --- | --- |
@@ -50,8 +52,16 @@ commands = [
 | `length` | 可省。整数 1 到 16384。写了就沿边居中，省略就铺满工作区。 |
 | `display` | 可省。省略或填 `"primary"` 都跟随主屏。指定屏幕时填 `screen/v1.displays` 返回的 `displays[].id` 原字符串，最长 512 字节。 |
 | `auto_hide` | 可省。写布尔值 `true` 开启，省略或写 `false` 就常驻。`"true"`、`1`、`null` 都会被拒绝。 |
+| `resizable` | 可省。写布尔值 `true` 允许拖动内沿。省略或写 `false` 就固定厚度，四角也都交给插件。和 `auto_hide` 可分别开关。 |
 
 不要写空值、数字字符串或额外的 `edge` 子键。窗口上不要再写 `width`、`height`、`x`、`y`、`at`、`at_setting`、`beside` 或 `remember = true`。运行时打开省略 `at`，更新省略 `bounds`。旧的自由窗口坐标不会挪动贴边条。
+
+## 拖动内沿
+
+- 开启后，朝向桌面的那条边最多留 5 个逻辑像素给鼠标左键拖动。左栏往右拉、右栏往左拉、顶条往下拉、底条往上拉都会变厚。反向拉就变薄。窗口仍贴在原边，长度和居中方式不变。右键和文件拖入仍交给插件。
+- 拖动时不会自动收起。窗口收到 Esc 时会取消这次拖动。松手后保留新厚度，范围为 1 到 1024 个逻辑像素，也受工作区限制。临时换到小屏只裁切显示。回到大屏后，原来的厚度还能恢复。
+- 每个实例单独记住厚度。自动暂收或用 `update_window` 隐藏后再显示，仍用这个实例的厚度。关闭后重开从清单的 `thickness` 开始。主程序不写入设置。
+- 主程序通过 `window_changed` 回报新尺寸，并按新尺寸请求重画。Rust 读 `env.frame()`，Node 读 `env.frame`。把按钮留在拖动区之外。即使允许拖动，也不能用 `update_window` 的 `bounds` 改位置和大小。
 
 ## 收起后怎么找回
 
@@ -73,7 +83,7 @@ commands = [
 - 尺寸按逻辑像素填。Windows 按目标屏的 DPI 换算，在扣掉任务栏的工作区内定位。Mac 直接按点算，使用菜单栏和系统 Dock 之外的可见工作区。
 - 指定屏幕暂时找不到时先用主屏。屏幕恢复后重新定位。系统给的 id 只保证在连接期间稳定，换接口或换机器时要重新核对。别用屏幕列表的顺序当编号。
 - 放不下时按工作区截短。画图时读 Rust 的 `env.frame()` 或 Node 的 `env.frame`。这里的宽高是整块可画区域，逻辑尺寸取整。两个示例都会按实际宽高选择横排或竖排。
-- 宿主不加标题栏、拖把或边距，不主动取键盘焦点。按钮、列表行的右键菜单和关闭动作仍交给原来的控件。建议保留看得见的关闭按钮。点穿打开后按住 Shift 或再次打开可以恢复点击。
+- 宿主不加标题栏或边距，不主动取键盘焦点。按钮、列表行的右键菜单和关闭动作仍交给原来的控件。建议保留看得见的关闭按钮。点穿打开后按住 Shift 或再次打开可以恢复点击。
 
 ## 在 Windows 离屏看布局
 

@@ -148,6 +148,7 @@ impl Popup {
     }
 
     pub(super) fn stop_reveal(&mut self) {
+        self.stop_edge_drag();
         let Some(auto) = self.auto_mut() else { return };
         auto.cancel();
         auto.tucked.set(false);
@@ -156,7 +157,7 @@ impl Popup {
     }
 
     pub(super) fn restore_edge(&mut self, cx: &mut Context<Self>) {
-        if !self.is_open() {
+        if !self.is_open() || self.dragging_edge() {
             return;
         }
         self.realign(cx);
@@ -206,11 +207,13 @@ impl Popup {
     fn poll_edge(&mut self, at: Option<(i32, i32)>, refresh: bool, cx: &mut Context<Self>) -> bool {
         let Some(auto) = self.auto() else { return false };
         if !self.is_open() || self.window.is_none() || !self.panel.as_ref().is_some_and(Panel::alive) {
+            self.stop_edge_drag();
             return false;
         }
         match (auto.owner)(refresh) {
             EdgeOwner::Active => {}
             EdgeOwner::Paused => {
+                self.cancel_edge_drag(cx);
                 if let Some(auto) = self.auto_mut() {
                     auto.cancel();
                 }
@@ -220,6 +223,10 @@ impl Popup {
                 self.close(cx);
                 return false;
             }
+        }
+        if self.dragging_edge() {
+            self.edge_interaction();
+            return true;
         }
         let tucked = auto.tucked.get();
         if refresh && (tucked || auto.layout.is_none()) {
@@ -258,7 +265,7 @@ impl Popup {
         self.aim_edge();
         if self.edge_bounds().is_some_and(|bounds| Some(bounds) != before) {
             if !self.edge_tucked() {
-                self.put(cx);
+                self.put_edge(cx);
             }
             self.report(cx);
         }
@@ -270,7 +277,7 @@ mod tests {
     use std::cell::RefCell;
 
     use app_kit::{Spec, install};
-    use app_shell_core::{place::Edge, popup::{Anchor, EdgeBar, WindowStyle}};
+    use app_shell_core::{place::Edge, popup::{Anchor, EdgeBar, EdgeDrag, WindowStyle}};
     use gpui::{AnyElement, App, IntoElement, TestAppContext, Window, div, size};
 
     use super::*;
@@ -300,6 +307,28 @@ mod tests {
         auto.change(false).unwrap().apply(OUT, false, &mut show);
         auto.change(true).unwrap().apply(OUT, false, &mut show);
         assert_eq!(calls, [(false, BAR.frame), (true, BAR.frame), (false, BAR.frame), (true, BAR.frame)]);
+    }
+
+    #[test]
+    fn a_thinner_bar_rejects_a_pending_hide_and_only_wakes_inside_the_new_strip() {
+        let screen = Rect::new(-1000, 0, 1000, 900);
+        let bar = EdgeBar { side: Edge::Bottom, thickness: 40, length: Some(200) };
+        let mut auto = AutoHide::new(|_| EdgeOwner::Active);
+        let region = EdgeRegion::new(bar, screen, screen, 1.0).unwrap();
+        auto.layout(Some((region, 1.0)));
+        let pending = auto.change(false).unwrap();
+        let pull = EdgeDrag::new(bar, (-500, 858), screen, 1.0, Some(screen)).unwrap();
+        let bar = EdgeBar { thickness: pull.thickness((-500, 896)), ..bar };
+        let resized = EdgeRegion::new(bar, screen, screen, 1.0).unwrap();
+        auto.layout(Some((resized, 1.0)));
+        pending.apply(OUT, false, |_, _| panic!("obsolete hide"));
+        auto.change(false).unwrap().apply(OUT, false, |visible, _| visible);
+        auto.change(false).unwrap().apply(Some((-500, 894)), false, |_, _| panic!("old trigger"));
+        auto.change(false).unwrap().apply(Some((-500, 897)), false, |visible, frame| {
+            assert_eq!(frame, Rect::new(-600, 896, 200, 2));
+            visible
+        });
+        assert!(!auto.tucked.get());
     }
 
     #[test]

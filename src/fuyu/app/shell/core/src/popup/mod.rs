@@ -1,4 +1,5 @@
 mod edge;
+mod edge_drag;
 mod hold;
 mod managed;
 mod menu_anchor;
@@ -10,6 +11,7 @@ mod side_view;
 mod tests;
 
 pub use edge::{EdgeBar, edge_frame};
+pub use edge_drag::{EdgeDrag, edge_grip};
 pub use hold::{
     COMES_BACK_MS, Front, Hold, LOOK_AGAIN_MS, NotBack, Now, Press, WayBack, looks_again,
     opens_with, pressed, stays,
