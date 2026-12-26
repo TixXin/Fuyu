@@ -7,6 +7,7 @@ mod picture;
 mod search;
 mod serve;
 pub mod shots;
+mod synced;
 pub mod store;
 pub mod title;
 
@@ -16,6 +17,7 @@ use fuyu_contracts_ai::ai::AiV1;
 use fuyu_contracts_capture::actions::{Run as Press, ScreenshotActionsV1};
 use fuyu_contracts_planner::notes::{Changed, NotesV1};
 use fuyu_contracts_search::source::{Ran, Run, SearchSourceV1, Source};
+use fuyu_contracts_sync::data::{Asked, NOTES, Offer, SyncDataV1};
 use fuyu_plugin::api::{Caller, Edit};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Row, Surface, Texts};
 use fuyu_system_base::blob::BlobV1;
@@ -106,6 +108,10 @@ pub struct Notes {
 
 #[derive(Serialize, Deserialize)]
 pub enum Act {
+    #[serde(skip)]
+    Synced(Box<Asked>),
+    #[serde(skip)]
+    Offer,
     Today,
     New,
     Open(String),
@@ -152,6 +158,12 @@ pub enum Act {
 
 fn now(cx: &Cx<Act>) -> i64 {
     i64::try_from(cx.now_ms()).unwrap_or(0)
+}
+
+fn offer(cx: &mut Cx<Act>) {
+    let sync = cx.service::<SyncDataV1>();
+    let store = Offer { store: NOTES.to_owned() };
+    cx.send(async move { sync.offer(Caller::default(), store).await.map(drop) });
 }
 
 fn timer_after(cx: &mut Cx<Act>, id: &str, millis: u64) {
@@ -470,6 +482,12 @@ impl Notes {
             }
             TOLD_TIMER => {
                 let dates: Vec<String> = std::mem::take(&mut lock(&self.book).told).into_iter().collect();
+                let today = lock(&self.book).today(now(cx));
+                if dates.contains(&today) {
+                    let sync = cx.service::<SyncDataV1>();
+                    let store = Offer { store: NOTES.to_owned() };
+                    cx.send(async move { sync.changed(Caller::default(), store).await.map(drop) });
+                }
                 if !dates.is_empty() {
                     cx.publish(NotesV1::changed(), &Changed { dates });
                 }
@@ -564,6 +582,9 @@ impl Plugin for Notes {
         cx.provide::<NotesV1>(Arc::new(self.server(cx)));
         cx.watch(TimerV1::due(), (), Act::Due);
         cx.watch(TimerV1::clock(), (), Act::Clock);
+        cx.watch(SyncDataV1::asked(), (), |asked| Act::Synced(Box::new(asked)));
+        cx.watch(SyncDataV1::wanted(), (), |()| Act::Offer);
+        offer(cx);
         cx.watch(SearchSourceV1::wanted(), (), |()| Act::Wanted);
         cx.watch(SearchSourceV1::run(), (), Act::Picked);
         cx.watch(ScreenshotActionsV1::wanted(), (), |()| Act::ButtonWanted);
@@ -575,6 +596,8 @@ impl Plugin for Notes {
     fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
         match act {
             Act::Loaded(loaded) => self.loaded(loaded, cx),
+            Act::Synced(asked) => self.synced(*asked, cx),
+            Act::Offer => offer(cx),
             Act::Wrote(result, keys) => {
                 self.writing = false;
                 match result {

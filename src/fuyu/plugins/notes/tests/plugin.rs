@@ -1,3 +1,4 @@
+use fuyu_contracts_sync::data::{Asked as Wanted, Entry, FakeSyncData, NOTES, Since, SyncDataV1, Write};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -65,6 +66,7 @@ struct World {
     image: Arc<FakeImage>,
     search: Arc<FakeSources>,
     ai: Arc<FakeAi>,
+    sync: Arc<FakeSyncData>,
 }
 
 impl World {
@@ -77,6 +79,7 @@ impl World {
             .serve::<ImageV1>(self.image.clone())
             .serve::<SearchSourceV1>(self.search.clone())
             .serve::<AiV1>(self.ai.clone())
+            .serve::<SyncDataV1>(self.sync.clone())
     }
 
     fn start(&self) -> Fake<Notes> {
@@ -425,4 +428,28 @@ fn a_title_can_be_asked_for_once_there_is_text() {
     fake.click(&page(), "用 AI 生成标题");
     assert_eq!(lock(&fake.plugin().book).notes[0].title.as_deref(), Some("写作风格与 AI 交互"));
     assert_eq!(world.ai.asked().last().map(|ask| ask.messages[0].text.as_str()), Some("周末去公园野餐"));
+}
+
+#[test]
+fn the_note_of_today_goes_to_sync_and_what_it_writes_back_is_kept() {
+    let world = World::default();
+    let mut fake = world.start();
+    let at = i64::try_from(fake.now()).unwrap();
+    world.timer.set_now(Now { unix_ms: at, utc_offset_minutes: 480 });
+    assert!(world.sync.offers().iter().any(|offer| offer.store == NOTES));
+    let ask = |number| Wanted::Changes(Since { ask: number, store: NOTES.to_owned(), since: 0 });
+
+    fake.emit(SyncDataV1::asked(), &ask(1));
+    let first = world.sync.pages().pop().unwrap().entries.remove(0);
+    assert!(first.value.get("text").is_none());
+
+    let value = serde_json::json!({ "text": "from the other one" });
+    let entry = Entry { id: first.id.clone(), value, ..Entry::default() };
+    let write = Write { ask: 2, store: NOTES.to_owned(), entries: vec![entry] };
+    fake.emit(SyncDataV1::asked(), &Wanted::Write(write));
+    assert_eq!(contents(&fake), ["from the other one"]);
+
+    fake.emit(SyncDataV1::asked(), &ask(3));
+    let kept = world.sync.pages().pop().unwrap().entries.remove(0);
+    assert_eq!(kept.value["text"], "from the other one");
 }

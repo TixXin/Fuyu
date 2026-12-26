@@ -17,6 +17,7 @@ pub mod settings;
 pub mod shots;
 pub mod store;
 mod summary;
+pub mod synced;
 pub mod syntax;
 mod upkeep;
 pub mod widget;
@@ -29,6 +30,8 @@ use fuyu_contracts_planner::holidays::{Days, HolidaysV1};
 use fuyu_contracts_planner::notes::{Ask, Daily, NotesV1};
 use fuyu_contracts_planner::todos::TodosV1;
 use fuyu_contracts_search::source::{Run, SearchSourceV1};
+use fuyu_contracts_sync::data::{Asked, SyncDataV1, TODOS, Written};
+use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Row, Surface, Texts};
 use fuyu_system_base::timer::{Acted, Due, Now, TimerV1};
 use fuyu_system_data::db::{DbV1, Statement};
@@ -178,6 +181,10 @@ pub struct Todos {
 
 #[derive(Serialize, Deserialize)]
 pub enum Act {
+    #[serde(skip)]
+    Synced(Box<Asked>),
+    #[serde(skip)]
+    Offer,
     Retry,
     Page(Option<String>),
     Tab,
@@ -338,11 +345,39 @@ impl Todos {
         }
     }
 
+    fn synced(&mut self, asked: Asked, cx: &mut Cx<Act>) {
+        let sync = cx.service::<SyncDataV1>();
+        match asked {
+            Asked::Changes(since) if since.store == TODOS => {
+                let pages = synced::pages(&lock(&self.core).book, since.ask);
+                cx.send(async move {
+                    for page in pages {
+                        sync.give(Caller::default(), page).await?;
+                    }
+                    Ok::<(), Failure>(())
+                });
+            }
+            Asked::Write(write) if write.store == TODOS => {
+                let at = now(cx);
+                {
+                    let mut guard = lock(&self.core);
+                    let core = &mut *guard;
+                    synced::write(&mut core.book, &write.entries, &core.rules, &core.marks, at);
+                }
+                let written = Written { ask: write.ask, store: write.store, mark: 0, failed: None };
+                cx.send(async move { sync.wrote(Caller::default(), written).await.map(drop) });
+            }
+            _ => {}
+        }
+    }
+
     fn apply(&mut self, act: Act, cx: &mut Cx<Act>) {
         let at = now(cx);
         let change = |core: &Shared, change: &dyn Fn(&mut Core)| change(&mut lock(core));
         match act {
             Act::Retry => self.saving.waiting = false,
+            Act::Synced(asked) => self.synced(*asked, cx),
+            Act::Offer => upkeep::offer(cx),
             Act::Tab => {
                 self.screen.tab = match cx.value::<String>().as_deref() {
                     Some("upcoming") => Tab::Upcoming,
@@ -549,6 +584,9 @@ impl Plugin for Todos {
         self.offset = startup_offset(cx);
         lock(&self.core).rules = Rules::read(cx);
         cx.watch(TimerV1::due(), (), Act::Due);
+        cx.watch(SyncDataV1::asked(), (), |asked| Act::Synced(Box::new(asked)));
+        cx.watch(SyncDataV1::wanted(), (), |()| Act::Offer);
+        upkeep::offer(cx);
         cx.watch(TimerV1::acted(), (), Act::Acted);
         cx.watch(TimerV1::clock(), (), Act::Clock);
         cx.watch(HolidaysV1::changed(), (), |_| Act::Calendar);

@@ -405,6 +405,11 @@ impl Snippets {
             return;
         }
         cx.run(store::flush(Arc::clone(&self.book), self.services(cx).db), Act::Flushed);
+        for store in synced::STORES {
+            let sync = cx.service::<SyncDataV1>();
+            let offer = Offer { store: store.to_owned() };
+            cx.send(async move { sync.changed(Caller::default(), offer).await.map(drop) });
+        }
         cx.publish(SnippetsV1::changed(), &changed);
         self.hand_over(cx);
     }

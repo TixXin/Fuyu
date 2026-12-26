@@ -1,3 +1,5 @@
+use fuyu_contracts_sync::data::{Offer, SyncDataV1, TODOS};
+use fuyu_plugin::api::Caller;
 use std::sync::Arc;
 
 use fuyu_contracts_planner::holidays::{Between, HolidaysV1};
@@ -10,6 +12,12 @@ use fuyu_system_data::db::DbV1;
 use crate::item::{self, RepeatKind};
 use crate::remind::{self, Wanted};
 use crate::{Act, DIGEST_TIMER, FOCUS_TIMER, Focus, HOLIDAY_DAYS, MINUTE, SPIN_TIMER, SAVE_TIMER, Todos, bar, day, export, lock, now, store};
+
+pub(crate) fn offer(cx: &mut Cx<Act>) {
+    let sync = cx.service::<SyncDataV1>();
+    let store = Offer { store: TODOS.to_owned() };
+    cx.send(async move { sync.offer(Caller::default(), store).await.map(drop) });
+}
 
 impl Todos {
     pub(crate) fn roll(&mut self, cx: &mut Cx<Act>) {
@@ -210,6 +218,9 @@ impl Todos {
     }
 
     fn tell(&mut self, cx: &mut Cx<Act>, today: String) {
+        let sync = cx.service::<SyncDataV1>();
+        let store = Offer { store: TODOS.to_owned() };
+        cx.send(async move { sync.changed(Caller::default(), store).await.map(drop) });
         cx.publish(TodosV1::changed(), &Changed { date: today });
         self.index(cx);
     }

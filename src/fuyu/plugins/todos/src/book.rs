@@ -388,11 +388,13 @@ impl Book {
         };
         let todo = if scheduled { self.later.remove(at) } else { self.live.remove(at) };
         self.gone.insert(todo.id.clone(), self.today.clone());
+        self.gone.insert(crate::synced::sync_id(&todo).to_owned(), self.today.clone());
         Some(Removed { todo, scheduled, at })
     }
 
     pub fn restore(&mut self, removed: Removed) {
         self.gone.remove(&removed.todo.id);
+        self.gone.remove(crate::synced::sync_id(&removed.todo));
         if self.find(&removed.todo.id).is_some() {
             return;
         }
