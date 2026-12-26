@@ -123,7 +123,9 @@ impl Desktop {
     }
 
     fn place_new(&mut self, cx: &mut Context<Self>) {
-        let waits = |card: &&Card| !card.frame.is_good();
+        let waits = |card: &&Card| {
+            !card.frame.is_good() && self.kind(&card.plugin, &card.widget).is_some()
+        };
         let new: Vec<Card> = self.cards.items.iter().filter(waits).cloned().collect();
         if new.is_empty() || !self.is_ready || self.grounds.is_empty() {
             return;

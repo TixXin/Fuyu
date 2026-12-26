@@ -348,7 +348,11 @@ fn a_new_card_waits_for_a_place_and_gets_one_on_the_screen_of_the_pointer(cx: &m
     some.add("@a/daily", "sun", Home::default(), Frame::default());
     some.add("@a/daily", "sun", Home::default(), Frame::default());
     bench.cursor.set(Point { x: 2000, y: 40 });
+    bench.does(|desktop, cx| desktop.set_kinds(Vec::new(), cx));
     bench.does(|desktop, cx| desktop.set(on(), some, cx));
+    assert_eq!(bench.windows(), 0);
+    let sun = kind("sun", Standing::Ready);
+    bench.does(|desktop, cx| desktop.set_kinds(vec![sun], cx));
     assert_eq!(bench.windows(), 2);
     let (one, other) = (bench.stored("1"), bench.stored("2"));
     assert_eq!((one.0.as_str(), other.0.as_str()), ("side", "side"));
