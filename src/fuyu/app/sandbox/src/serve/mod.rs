@@ -137,11 +137,11 @@ async fn run() -> Result<()> {
                     }));
                 }
             }
-            STOP => stop(&up, guests.remove(&copy), copy),
+            STOP => stop(guests.remove(&copy)),
             OVERSIZE => {
                 let detail = frame.oversize("what it was given in one turn");
                 refuse(&up, copy, Why::Oversize, &detail);
-                stop(&up, guests.remove(&copy), copy);
+                stop(guests.remove(&copy));
             }
             _ => {}
         }
@@ -154,12 +154,9 @@ fn refuse(up: &std_mpsc::Sender<Frame>, copy: u32, why: Why, detail: &str) {
     drop(up.send(Frame::new(GONE, copy, gone)));
 }
 
-fn stop(up: &std_mpsc::Sender<Frame>, guest: Option<Guest>, copy: u32) {
-    match guest {
-        Some(guest) => {
-            guest.seat.stop.leave();
-            tokio::spawn(wake(guest.seat));
-        }
-        None => drop(up.send(Frame::new(ENDED, copy, Vec::new()))),
+fn stop(guest: Option<Guest>) {
+    if let Some(guest) = guest {
+        guest.seat.stop.leave();
+        tokio::spawn(wake(guest.seat));
     }
 }

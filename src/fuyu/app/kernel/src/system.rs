@@ -14,6 +14,9 @@ use serde_json::Value;
 use crate::{
     ahead::{Held, Listener},
     caught::words,
+    kernel::Kernel,
+    lock,
+    shared::Shared,
 };
 
 type Source = Arc<
@@ -22,8 +25,8 @@ type Source = Arc<
         + Sync,
 >;
 type Heard = Arc<dyn Fn() + Send + Sync>;
-type PerPlugin = Box<dyn Fn(&str) + Send + Sync>;
-type Forget = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
+type PerPlugin = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
+pub(crate) type Steps = Vec<(String, PerPlugin)>;
 type Undoes = Arc<dyn Fn(&str, &str, &Value) -> Result<(), String> + Send + Sync>;
 
 #[derive(Clone)]
@@ -40,7 +43,7 @@ struct Module {
     release: Option<PerPlugin>,
     run_ended: Vec<PerPlugin>,
     close_files: Vec<PerPlugin>,
-    forget: Vec<Forget>,
+    forget: Vec<PerPlugin>,
     undoes: Option<Undoes>,
     holders_changed: Vec<Heard>,
 }
@@ -95,25 +98,20 @@ impl Systems {
         Ok(())
     }
 
-    pub fn release(&self, plugin: &str) -> Vec<String> {
-        self.each(|module| module.release.iter().for_each(|release| release(plugin)))
+    pub fn releases(&self) -> Steps {
+        self.each(|module| module.release.as_slice())
     }
 
-    pub fn run_ended(&self, plugin: &str) -> Vec<String> {
-        self.each(|module| module.run_ended.iter().for_each(|end| end(plugin)))
+    pub fn run_ended(&self) -> Steps {
+        self.each(|module| &module.run_ended)
     }
 
-    pub fn close_files(&self, plugin: &str) -> Vec<String> {
-        self.each(|module| module.close_files.iter().for_each(|close| close(plugin)))
+    pub fn close_files(&self) -> Steps {
+        self.each(|module| &module.close_files)
     }
 
-    pub fn forgets(&self) -> Vec<(String, Forget)> {
-        let modules = self.modules.iter().rev();
-        let all = modules.flat_map(|module| {
-            let forgets = module.forget.iter();
-            forgets.map(|forget| (module.name.clone(), Arc::clone(forget)))
-        });
-        all.collect()
+    pub fn forgets(&self) -> Steps {
+        self.each(|module| &module.forget)
     }
 
     pub fn holders_changed(&self) -> Vec<Heard> {
@@ -127,22 +125,59 @@ impl Systems {
         module.undoes.clone()
     }
 
-    fn each(&self, run: impl Fn(&Module)) -> Vec<String> {
-        let failed = self.modules.iter().rev().filter_map(|module| {
-            let panic = catch_unwind(AssertUnwindSafe(|| run(module))).err()?;
-            Some(format!("{}: {}", module.name, words(&*panic)))
-        });
-        failed.collect()
+    fn each(&self, steps: impl Fn(&Module) -> &[PerPlugin]) -> Steps {
+        let mut all = Vec::new();
+        for module in self.modules.iter().rev() {
+            for step in steps(module).iter().rev() {
+                all.push((module.name.clone(), Arc::clone(step)));
+            }
+        }
+        all
     }
 }
 
-pub(crate) fn forget_all(forgets: Vec<(String, Forget)>, plugin: &str) -> Vec<String> {
-    let failed = forgets.into_iter().filter_map(|(name, forget)| {
-        let done = catch_unwind(AssertUnwindSafe(|| forget(plugin)))
-            .unwrap_or_else(|panic| Err(words(&*panic)));
-        Some(format!("{name}: {}", done.err()?))
-    });
-    failed.collect()
+impl Kernel {
+    pub fn system_with_result(
+        &self,
+        name: &str,
+        release: impl Fn(&str) -> Result<(), String> + Send + Sync + 'static,
+        start: impl FnOnce(&mut Ctx) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let module = Systems::of(name, Arc::new(release), start)?;
+        lock(&self.0.systems).join(module)
+    }
+}
+
+impl Shared {
+    pub async fn clean(&self, id: &Arc<str>, steps: &mut Steps) -> Result<(), String> {
+        let mut errors = Vec::new();
+        for (name, step) in std::mem::take(steps) {
+            let plugin = Arc::clone(id);
+            let run = Arc::clone(&step);
+            let mut task = tokio::task::spawn_blocking(move || run(&plugin));
+            let error = match tokio::time::timeout(self.limits.stop, &mut task).await {
+                Ok(Ok(Ok(()))) => continue,
+                Ok(Ok(Err(error))) => {
+                    steps.push((name.clone(), step));
+                    error
+                }
+                Ok(Err(error)) if error.is_panic() => words(&*error.into_panic()),
+                Ok(Err(error)) => error.to_string(),
+                Err(_) => {
+                    task.abort();
+                    "cleanup timed out".to_owned()
+                }
+            };
+            let detail = format!("{name}: {error}");
+            self.trouble(Some(id), &detail);
+            errors.push(detail);
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors.join("; "))
+        }
+    }
 }
 
 #[derive(Default)]
@@ -152,7 +187,7 @@ pub struct Ctx {
     listeners: HashMap<&'static str, Listener>,
     run_ended: Vec<PerPlugin>,
     close_files: Vec<PerPlugin>,
-    forget: Vec<Forget>,
+    forget: Vec<PerPlugin>,
     undoes: Option<Undoes>,
     holders_changed: Vec<Heard>,
 }
@@ -168,11 +203,17 @@ impl Ctx {
     }
 
     pub fn run_ended(&mut self, end: impl Fn(&str) + Send + Sync + 'static) {
-        self.run_ended.push(Box::new(end));
+        self.run_ended.push(Arc::new(move |plugin| {
+            end(plugin);
+            Ok(())
+        }));
     }
 
     pub fn close_files(&mut self, close: impl Fn(&str) + Send + Sync + 'static) {
-        self.close_files.push(Box::new(close));
+        self.close_files.push(Arc::new(move |plugin| {
+            close(plugin);
+            Ok(())
+        }));
     }
 
     pub fn listens<G: Send + 'static>(

@@ -193,6 +193,18 @@ async fn when_a_process_dies_its_plugins_come_back_and_the_official_ones_never_n
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn turning_off_waits_for_a_timed_out_guest_to_leave() {
+    let world = World::new().await;
+    let sleepy = OVERSLEEPS.replace("6000000000", "4000000000");
+    world.install("@a/slow", "1.0.0", &sleepy, false).await.unwrap();
+    world.up("@a/slow").await;
+    world.kernel.turn_off("@a/slow", Why::User).await.unwrap();
+    assert!(world.news.lock().unwrap().iter().any(|line| line.contains("did not stop in time")));
+    assert_eq!(world.sandbox.left_behind(), 0);
+    world.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_real_plugin_is_replaced_and_taken_away() {
     let world = World::new().await;
     world.install("@a/one", "1.0.0", "", false).await.unwrap();

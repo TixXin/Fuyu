@@ -310,3 +310,42 @@ fn texts_read_the_flat_form_and_refuse_anything_else() {
     assert!(parse_texts("x = 1").is_err());
     assert!(parse_texts("x = \"a\"\nx = \"b\"").is_err());
 }
+
+#[derive(Default, Serialize, Deserialize)]
+struct Closing(u32);
+
+impl Plugin for Closing {
+    type Act = u32;
+
+    fn view(&self, _: &Surface, _: &Env) -> Node {
+        text("closing").into()
+    }
+
+    fn act(&mut self, amount: u32, cx: &mut Cx<u32>) {
+        self.0 += amount;
+        let well = cx.service::<WellV1>();
+        cx.send(async move { well.draw(Caller::default(), 1).await.map(drop) });
+    }
+
+    fn stop(&mut self, cx: &mut Cx<u32>) {
+        let well = cx.service::<WellV1>();
+        cx.run(async move { well.draw(Caller::default(), 2).await }, Result::unwrap);
+    }
+}
+
+#[test]
+fn stopping_waits_for_the_action_and_the_call_it_sends() {
+    use fuyu_plugin::api::{Outbound, raw};
+
+    let mut guest = fuyu_plugin::Runtime::<Closing>::default();
+    let mut out = guest.turn(vec![Ok(Inbound::Stop { id: 42 })]);
+    for value in [4, 2] {
+        assert!(!out.iter().any(|msg| matches!(msg, Outbound::Done { id: 42, .. })));
+        let call = out.iter().find_map(|msg| match msg {
+            Outbound::Call { id, .. } => Some(*id),
+            _ => None,
+        }).unwrap();
+        out = guest.turn(vec![Ok(Inbound::Done { id: call, body: raw(&value).unwrap() })]);
+    }
+    assert!(matches!(out.last(), Some(Outbound::Done { id: 42, body }) if body.get() == "4"));
+}

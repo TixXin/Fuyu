@@ -44,6 +44,9 @@ pub trait Hears: Send + Sync + 'static {
 pub trait Running: Send + Sync + 'static {
     fn turn(&self, messages: u32, batch: Vec<u8>);
     fn stop(&self);
+    fn stopped(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        Box::pin(std::future::ready(()))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

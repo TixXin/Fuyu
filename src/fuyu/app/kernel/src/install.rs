@@ -21,7 +21,6 @@ use crate::{
     roster::{Entry, Roster, Why},
     shared::{Shared, UnitHandle},
     source::Source,
-    system::forget_all,
     unit::{Msg, Status, Unit},
     version::rank,
 };
@@ -405,11 +404,9 @@ impl Shared {
         }
     }
 
-    fn close_files(&self, id: &Arc<str>) {
-        let failed = lock(&self.systems).close_files(id);
-        for trouble in failed {
-            self.trouble(Some(id), trouble);
-        }
+    async fn close_files(&self, id: &Arc<str>) -> Result<(), String> {
+        let mut steps = lock(&self.systems).close_files();
+        self.clean(id, &mut steps).await
     }
 
     fn mark(&self, id: &str, snapshot: Option<&str>) -> Result<(), String> {
@@ -670,7 +667,8 @@ impl Shared {
             return Err(format!("{id} is not installed"));
         }
         self.ask_unit(id, |done| Msg::Off { why: None, done })
-            .await?;
+            .await??;
+        self.close_files(id).await?;
         self.put_back(Some(id), Undo::Everything).await;
         {
             let mut book = lock(&self.book);
@@ -682,7 +680,6 @@ impl Shared {
             book.packages.remove(id);
             let _ = unit.tx.send(Msg::Quit);
         }
-        self.close_files(id);
         let mut folders = vec![self.packages().join(&**id), self.tapes(id)];
         if keep_data {
             self.store.flush().await;
@@ -691,12 +688,8 @@ impl Shared {
             if let Err(error) = forgotten {
                 self.trouble(Some(id), format!("its shortcuts were left behind: {error}"));
             }
-            let forgets = lock(&self.systems).forgets();
-            let plugin = Arc::clone(id);
-            let failed = blocking(move || Ok(forget_all(forgets, &plugin))).await;
-            for trouble in failed.unwrap_or_else(|error| vec![error]) {
-                self.trouble(Some(id), format!("something was left behind: {trouble}"));
-            }
+            let mut forgets = lock(&self.systems).forgets();
+            let _ = self.clean(id, &mut forgets).await;
             self.store.forget(&self.kept(id, "")).await;
             folders.extend([self.data(id), self.kept(id, ""), self.snapshots(id)]);
             let log = self.log_of(id);

@@ -258,6 +258,12 @@ impl Core {
         Ok(self.forget(&(owner.to_owned(), id.to_owned())))
     }
 
+    pub fn holds(&self, owner: &str) -> bool {
+        self.slips.keys().chain(self.repeats.keys()).chain(self.ringing.keys())
+            .any(|key| key.0 == owner)
+            || self.waiting.iter().any(|item| item.owner == owner)
+    }
+
     pub fn release(&mut self, owner: &str) -> Vec<String> {
         let ringing: Vec<String> = self
             .ringing

@@ -300,7 +300,15 @@ impl Runner for Sandbox {
                     shared.sweep_later();
                 }
             });
-            let running = Arc::new(Copy::new(&lane, copy, leaving));
+            let me = Arc::downgrade(shared);
+            let id = Arc::clone(&launch.plugin);
+            let stuck = Box::new(move || {
+                if let Some(shared) = me.upgrade() {
+                    lock(&shared.alone).insert(Arc::clone(&id), Instant::now());
+                    (shared.options.note)(format!("{id} did not exit, restarting its process"));
+                }
+            });
+            let running = Arc::new(Copy::new(&lane, copy, leaving, stuck, alive.until_gone()));
             lane.load(copy, &launch.plugin, &load, hears, alive);
             Ok(running as Arc<dyn Running>)
         })

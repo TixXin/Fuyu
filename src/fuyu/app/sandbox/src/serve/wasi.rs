@@ -310,7 +310,7 @@ fn through(
     let (bytes, state): (&mut [u8], &mut State) = memory.data_and_store_mut(&mut *caller);
     let stop = Arc::clone(&state.wasi.stop);
     let halt = || {
-        if stop.forced() {
+        if stop.leaving() {
             Err(Error::new("stopped"))
         } else {
             Ok(())

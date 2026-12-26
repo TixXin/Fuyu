@@ -35,7 +35,7 @@ use crate::{
     package::Package,
     roster::{Holder, Roster, Why},
     runner::Runner,
-    shared::{Book, Shared},
+    shared::{Book, CancelOnDrop, Shared},
     source::Source,
     store::Store,
     system::{Ctx, Systems},
@@ -206,8 +206,11 @@ impl Kernel {
         release: impl Fn(&str) + Send + Sync + 'static,
         start: impl FnOnce(&mut Ctx) -> Result<(), String>,
     ) -> Result<(), String> {
-        let module = Systems::of(name, Box::new(release), start)?;
-        lock(&self.0.systems).join(module)
+        let release = move |plugin: &str| {
+            release(plugin);
+            Ok(())
+        };
+        self.system_with_result(name, release, start)
     }
 
     pub async fn start(&self, which: Which) {
@@ -369,6 +372,16 @@ impl Kernel {
         all
     }
 
+    pub fn disabled_plugins(&self) -> BTreeSet<String> {
+        let book = lock(&self.0.book);
+        book.roster
+            .plugins
+            .iter()
+            .filter(|(_, entry)| entry.off.is_some())
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
     pub fn status(&self, plugin: &str) -> Option<Status> {
         self.0.status(plugin)
     }
@@ -461,7 +474,7 @@ impl Kernel {
             if !there.map_err(|error| error.to_string())? {
                 return Err(format!("{id} is not installed"));
             }
-            shared
+            let released = shared
                 .ask_unit(&id, |done| Msg::Off {
                     why: Some(why),
                     done,
@@ -469,7 +482,7 @@ impl Kernel {
                 .await?;
             shared.put_back(Some(&id), undo).await;
             shared.holder_changed();
-            Ok(())
+            released
         })
         .await
     }
@@ -628,28 +641,30 @@ impl Kernel {
 
     async fn question(&self, plugin: &str, question: Question) -> Result<Vec<u8>, Failure> {
         let (reply, answer) = oneshot::channel();
-        if !self.0.send(
-            plugin,
-            Msg::Ask(Ask {
-                question,
-                reply,
-                since: Instant::now(),
-            }),
-        ) {
-            return Err(Failure::new(
-                Failure::NOT_READY,
-                format!("{plugin} is not installed"),
-            ));
-        }
+        let ticket = self.0.tickets.fetch_add(1, Ordering::Relaxed);
+        let unit = lock(&self.0.book).units.get(plugin).map(|unit| unit.tx.clone());
+        let missing = || Failure::new(Failure::NOT_READY, format!("{plugin} is not installed"));
+        let unit = unit.ok_or_else(missing)?;
+        unit.send(Msg::Ask(Ask {
+            ticket,
+            question,
+            reply,
+            since: Instant::now(),
+        }))
+        .map_err(|_| missing())?;
+        let mut cancel = CancelOnDrop::new(unit, ticket);
         let limit = self.0.limits.ask;
         let answer = async { tokio::time::timeout(limit, answer).await };
         match within(&self.0.runtime, answer).await {
-            Ok(answer) => answer.unwrap_or_else(|_| {
-                Err(Failure::new(
-                    Failure::PEER_GONE,
-                    format!("{plugin} went away"),
-                ))
-            }),
+            Ok(answer) => {
+                cancel.answered();
+                answer.unwrap_or_else(|_| {
+                    Err(Failure::new(
+                        Failure::PEER_GONE,
+                        format!("{plugin} went away"),
+                    ))
+                })
+            }
             Err(_) => Err(Failure::new(
                 Failure::TIMEOUT,
                 format!("{plugin} did not answer in time"),

@@ -24,7 +24,7 @@ fn first_look(body: &RawValue) -> Result<(), Failure> {
 }
 
 impl Unit {
-    pub(super) fn heard(&mut self, bytes: &[u8], last: bool) {
+    pub(super) async fn heard(&mut self, bytes: &[u8], last: bool) {
         if last && let Some(turn) = self.turn.take() {
             for watch in self.shared.hub.received(&self.id, &turn.events) {
                 self.unwatch(watch);
@@ -37,10 +37,9 @@ impl Unit {
                 return;
             }
             match message {
-                Ok(message)
-                    if self.held.is_some()
-                        && !matches!(message, Outbound::Done { .. } | Outbound::Failed { .. }) =>
-                {
+                Ok(Outbound::Done { id, body }) => self.answered(id, Ok(body)).await,
+                Ok(Outbound::Failed { id, failure }) => self.answered(id, Err(failure)).await,
+                Ok(message) if self.held.is_some() => {
                     self.held.get_or_insert_default().push(message);
                 }
                 Ok(message) => self.obey(message),
@@ -56,8 +55,7 @@ impl Unit {
 
     pub(super) fn obey(&mut self, message: Outbound) {
         match message {
-            Outbound::Done { id, body } => self.answered(id, Ok(body)),
-            Outbound::Failed { id, failure } => self.answered(id, Err(failure)),
+            Outbound::Done { .. } | Outbound::Failed { .. } => unreachable!(),
             Outbound::Part { id, body } => {
                 if let Some(Waiting::Call { parts, .. }) = self.waiting.get(&id) {
                     parts.give(body.get().as_bytes().to_vec());
@@ -195,23 +193,23 @@ impl Unit {
         }
     }
 
-    fn answered(&mut self, id: u64, result: Result<Box<RawValue>, Failure>) {
+    async fn answered(&mut self, id: u64, result: Result<Box<RawValue>, Failure>) {
         let whole = |result: Result<Box<RawValue>, Failure>| {
             result.map(|body| body.get().as_bytes().to_vec())
         };
         match self.waiting.remove(&id) {
-            Some(Waiting::Start) => self.started(result),
+            Some(Waiting::Start) => self.started(result).await,
             Some(Waiting::Stop) => {
                 if matches!(self.phase, Phase::Stopping { .. }) {
-                    self.stopped_with(result);
+                    self.stopped_with(result).await;
                 }
             }
             Some(Waiting::FirstLook) => match result.and_then(|body| first_look(&body)) {
                 Ok(()) if self.still_looking() => {}
                 Ok(()) => self.trial_passed(),
-                Err(failure) => self.fault(format!("its page could not be drawn: {failure}")),
+                Err(failure) => self.fault(format!("its page could not be drawn: {failure}")).await,
             },
-            Some(Waiting::Call { reply, .. } | Waiting::Ask(reply)) => {
+            Some(Waiting::Call { reply, .. } | Waiting::Ask { reply, .. }) => {
                 drop(reply.send(whole(result)))
             }
             None => {}
@@ -281,7 +279,7 @@ impl Unit {
             let result = work.await;
             let _ = tx.send(Msg::Reply { run, id, result });
         });
-        self.outgoing.insert(id, task.abort_handle());
+        self.outgoing.insert(id, task);
     }
 
     fn unwatch(&mut self, id: u64) {

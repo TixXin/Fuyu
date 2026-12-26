@@ -693,3 +693,63 @@ fn ensure_sets_only_what_is_not_there_any_more() {
     assert!(!rig.timer.ensure("a", after("egg", 20)).unwrap());
     assert!(rig.shown.take().is_empty());
 }
+
+#[test]
+fn a_failed_release_stops_ringing_and_retries_without_reviving_old_timers() {
+    let mut rig = Rig::new("timer-release-retry");
+    rig.events.refuse(true);
+    let bell = |id, at_ms| At { notice: notice(id), ..at(id, at_ms) };
+    rig.timer.at("a", bell("shown", START)).unwrap();
+    rig.timer.at("a", bell("soon", START + MINUTE)).unwrap();
+    rig.timer.at("a", bell("later", START + 3 * MINUTE)).unwrap();
+    rig.timer.at("b", at("other", START + MINUTE)).unwrap();
+    assert_eq!(rig.shown.take(), ["show a shown shown"]);
+    let blocked = rig.dir.join("timer.json.tmp");
+    fs::create_dir(&blocked).unwrap();
+    assert_eq!(rig.timer.release("a").unwrap_err().code, Code::Failed);
+    assert_eq!(rig.shown.take(), ["dismiss a shown"]);
+    rig.events.refuse(false);
+    rig.timer.resume();
+    assert_eq!(rig.pass(MINUTE), ["b other"]);
+    assert!(rig.shown.take().is_empty());
+    fs::remove_dir(blocked).unwrap();
+    rig.timer.step();
+    rig.restart();
+    assert!(rig.pass(3 * MINUTE).is_empty());
+    assert!(rig.shown.take().is_empty());
+}
+
+#[test]
+fn a_release_while_unreadable_also_discards_the_saved_timers_when_the_file_returns() {
+    let mut rig = Rig::new("timer-release-unreadable");
+    rig.timer.at("a", at("silenced", START + MINUTE)).unwrap();
+    rig.timer.at("b", at("other", START + MINUTE)).unwrap();
+    let file = rig.dir.join("timer.json");
+    let aside = rig.dir.join("aside");
+    fs::rename(&file, &aside).unwrap();
+    fs::create_dir(&file).unwrap();
+    rig.restart();
+    assert!(rig.timer.release("a").is_err());
+    fs::remove_dir(&file).unwrap();
+    fs::rename(&aside, &file).unwrap();
+    assert_eq!(rig.pass(MINUTE), ["b other"]);
+}
+
+#[test]
+fn disabled_plugins_cannot_fire_overdue_timers_on_startup() {
+    let rig = Rig::new("timer-disabled");
+    rig.timer.at("a", at("silenced", START + MINUTE)).unwrap();
+    rig.timer.at("b", at("other", START + MINUTE)).unwrap();
+    rig.clock.pass(2 * MINUTE);
+    let timer = Timer::excluding(Setup {
+        file: Some(rig.dir.join("timer.json")),
+        clock: rig.clock.clone(),
+        events: rig.events.clone(),
+        due: rig.shown.clone(),
+        threaded: false,
+        #[cfg(windows)]
+        messages: None,
+    }, BTreeSet::from(["a".to_owned()]));
+    timer.step();
+    assert_eq!(rig.rang(), ["b other"]);
+}

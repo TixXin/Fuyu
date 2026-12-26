@@ -702,3 +702,42 @@ async fn replies_parts_and_inputs_near_or_above_the_batch_limit_fail_cleanly() {
     assert!(big_cmd.is("too-large"), "{big_cmd:?}");
     assert_eq!(world.call("echo/v1", "ok", json!(1)).await.unwrap(), "ok");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_cancelled_call_that_did_not_fit_the_batch_never_runs() {
+    let world = World::new();
+    let pending = Arc::new(Mutex::new(None));
+    let cancel = Arc::clone(&pending);
+    world.fakes.script("cancel", move || {
+        let cancel = Arc::clone(&cancel);
+        plain(&["echo/v1"], move |message, out| {
+            if let Inbound::Call { id, method, .. } = message {
+                if method == "first" {
+                    drop(lock(&cancel).take().unwrap());
+                }
+                out.done(*id, json!(null));
+            }
+            Ok(())
+        })
+    });
+    world.install("@a/echo", "cancel", ECHO).await;
+    world.up("@a/echo").await;
+    let call = |method, size| {
+        let body = serde_json::to_vec(&"x".repeat(size)).unwrap();
+        world.kernel.call("echo/v1", method, body, Duration::from_secs(10))
+    };
+    let mut first = call("first", 512 << 10);
+    let mut later = call("cancelled", app_kernel::BATCH_LIMIT - 8192);
+    world.kernel.act("@a/echo", Surface::page("p"), UserAct::default());
+    std::future::poll_fn(|cx| {
+        assert!(first.as_mut().poll(cx).is_pending());
+        assert!(later.as_mut().poll(cx).is_pending());
+        std::task::Poll::Ready(())
+    })
+    .await;
+    *lock(&pending) = Some(later);
+    first.await.unwrap();
+    world.call("echo/v1", "last", json!(null)).await.unwrap();
+    assert_eq!(world.heard("@a/echo", "cancelled"), 0);
+    assert_eq!(world.heard("@a/echo", "\"cancel\""), 0);
+}

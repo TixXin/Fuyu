@@ -10,7 +10,7 @@ use fuyu_system_base::timer::TimerV1;
 
 pub fn timer(kernel: &Kernel, file: PathBuf, due: Arc<dyn DueSink>) -> Result<Arc<Timer>, String> {
     let streams = Streams::default();
-    let timer = Arc::new(Timer::new(Setup {
+    let setup = Setup {
         file: Some(file),
         clock: Arc::new(SystemClock),
         events: Arc::new(streams.clone()),
@@ -18,18 +18,17 @@ pub fn timer(kernel: &Kernel, file: PathBuf, due: Arc<dyn DueSink>) -> Result<Ar
         threaded: true,
         #[cfg(windows)]
         messages: Some(Default::default()),
-    }));
+    };
+    let timer = Arc::new(Timer::excluding(setup, kernel.disabled_plugins()));
     let service = Arc::new(TimerService {
         timer: Arc::clone(&timer),
         streams,
         sleep: Arc::new(|time| Box::pin(tokio::time::sleep(time))),
     });
     let released = Arc::clone(&timer);
-    kernel.system(
+    kernel.system_with_result(
         "timer",
-        move |plugin| {
-            let _ = released.release(plugin);
-        },
+        move |plugin| released.release(plugin).map_err(|error| error.to_string()),
         move |ctx| {
             let (ringing, pressed, moved) = (service.clone(), service.clone(), service.clone());
             ctx.provide::<TimerV1>(service)

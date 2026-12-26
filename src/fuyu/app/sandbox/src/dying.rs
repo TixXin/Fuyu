@@ -6,6 +6,8 @@ use std::{
 
 use tokio::sync::watch;
 
+use crate::{leftover::Alive, lock};
+
 pub const DYING: usize = 2;
 const FAREWELL: Duration = Duration::from_secs(3);
 const PATIENCE: Duration = Duration::from_millis(500);
@@ -31,21 +33,33 @@ fn leaves(child: &mut Child) -> bool {
 }
 
 impl Dying {
-    pub fn see_off(self: &Arc<Self>, mut child: Child, politely: bool) {
+    pub fn see_off(
+        self: &Arc<Self>,
+        child: Child,
+        politely: bool,
+        active: std::collections::HashMap<u32, Alive>,
+    ) {
         self.0.send_modify(|count| *count += 1);
         let own = Arc::clone(self);
+        let held = Arc::new(std::sync::Mutex::new(Some((child, active))));
         let wait = move || {
+            let Some((mut child, active)) = lock(&held).take() else {
+                return;
+            };
             if !politely || !leaves(&mut child) {
                 drop(child.kill());
             }
-            drop(child.wait());
+            while child.wait().is_err() {
+                std::thread::sleep(LOOK_AGAIN);
+            }
+            drop(active);
             own.0.send_modify(|count| *count -= 1);
         };
         let started = std::thread::Builder::new()
             .name("sandbox-reap".into())
-            .spawn(wait);
+            .spawn(wait.clone());
         if started.is_err() {
-            self.0.send_modify(|count| *count -= 1);
+            wait();
         }
     }
 
@@ -86,14 +100,14 @@ mod tests {
         let children: Vec<Child> = (0..DYING).map(|_| endless()).collect();
         let began = Instant::now();
         for child in children {
-            dying.see_off(child, true);
+            dying.see_off(child, true, Default::default());
         }
         assert!(dying.full().await);
         Arc::clone(&dying).room().await;
         assert!((3..20).contains(&began.elapsed().as_secs()));
         let child = endless();
         let began = Instant::now();
-        dying.see_off(child, false);
+        dying.see_off(child, false, Default::default());
         while *dying.0.borrow() > 0 {
             tokio::time::sleep(LOOK_AGAIN).await;
         }

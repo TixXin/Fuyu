@@ -8,7 +8,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use super::{GONE, Snapshot, blocking, described};
-use crate::{News, Package, Status, files, lock, shared::Shared};
+use crate::{News, Status, files, lock, shared::Shared};
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct Record {
@@ -77,7 +77,7 @@ impl Part {
 
 impl Shared {
     pub(super) async fn copy_data(&self, id: &Arc<str>) -> Result<Record, String> {
-        self.close_files(id);
+        self.close_files(id).await?;
         let kept = self.kept(id, "");
         self.store.flush_for(&kept).await?;
         let (entry, package, positions) = {
@@ -90,6 +90,7 @@ impl Shared {
         };
         let entry = entry.ok_or_else(|| format!("{id} is not installed"))?;
         let about = Snapshot {
+            runtime: entry.runtime,
             name: files::unused_name(),
             source: Some(entry.source()),
             version: entry.version,
@@ -130,7 +131,7 @@ impl Shared {
     }
 
     pub(super) async fn restore(&self, id: &Arc<str>, record: &Record) -> Result<(), String> {
-        self.close_files(id);
+        self.close_files(id).await?;
         let from = self.snapshots(id).join(&record.about.name);
         let work = self.trash().join(files::unused_name());
         let data = self.data(id);
@@ -207,21 +208,19 @@ impl Shared {
     async fn recover(&self, id: &Arc<str>, name: &str) -> Result<(), String> {
         let record = self.record(id, name)?;
         let before = &record.about;
-        let package = Package::read(&self.folder_of(&before.folder))?;
-        if package.id != *id || package.manifest.version != before.version {
-            return Err("the previous package does not match its snapshot".into());
-        }
+        let package = self.snapshot_package(id, before)?;
         self.restore(id, &record).await?;
         lock(&self.book)
             .roster
             .change(|roster| {
                 if let Some(entry) = roster.plugins.get_mut(&**id) {
+                    entry.runtime = before.runtime;
                     entry.version.clone_from(&before.version);
                     entry.folder.clone_from(&before.folder);
                     entry.comes_from(before.source.clone());
                     entry.updating = None;
                 }
-                roster.sync_holders(&package, Some(&record.positions), &|key| self.falls_back(key));
+                self.sync_holders(roster, &package, Some(&record));
             })
             .map_err(described)
     }

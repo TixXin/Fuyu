@@ -123,7 +123,7 @@ impl Shared {
                 why: Some(Why::Paused),
                 done,
             })
-            .await?;
+            .await??;
         }
         for id in resume {
             let Some(unit) = self.unit(&id) else { continue };
@@ -172,7 +172,7 @@ impl Shared {
                     .plugins
                     .get(&*id)
                     .and_then(|entry| entry.off.clone());
-                self.ask_unit(&id, |done| Msg::Off { why, done }).await?;
+                self.ask_unit(&id, |done| Msg::Off { why, done }).await??;
                 self.pause_only(&[]).await?;
             }
         }
