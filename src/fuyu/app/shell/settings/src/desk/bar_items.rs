@@ -1,12 +1,15 @@
+mod plan;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use app_kernel::Preferences;
-use app_shell_core::bar::items::Placement;
+use app_shell_core::bar::items::{Offered, Placement};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::ISLAND;
-use crate::BarItemsSave;
+use crate::{BarItemsSave, BarMoveSave};
+pub use plan::BarMove;
 
 const ITEMS: &str = "bar_items";
 
@@ -18,10 +21,14 @@ fn check_id(id: &str) -> Result<(), String> {
 }
 
 fn check_ids(items: &[Placement]) -> Result<(), String> {
+    check_keys(items.iter().map(|item| item.id.as_str()))
+}
+
+fn check_keys<'a>(ids: impl Iterator<Item = &'a str>) -> Result<(), String> {
     let mut seen = BTreeSet::new();
-    for item in items {
-        check_id(&item.id)?;
-        if !seen.insert(item.id.as_str()) {
+    for id in ids {
+        check_id(id)?;
+        if !seen.insert(id) {
             return Err("duplicate bar item ID".to_owned());
         }
     }
@@ -50,6 +57,7 @@ fn placement(value: &Value) -> Result<Placement, String> {
 enum Removal<'a> {
     None,
     Only(&'a str),
+    Added(&'a BTreeSet<&'a str>),
     All,
 }
 
@@ -86,14 +94,41 @@ fn reordered(
         match removal {
             Removal::All => {}
             Removal::Only(target) if target == id => {}
+            Removal::Added(added) if added.contains(id) => {}
             _ => return Err("incomplete arrangement omits saved bar items".to_owned()),
         }
         let fields = value.as_object().ok_or("invalid bar item")?;
         if fields.keys().any(|key| !matches!(key.as_str(), "id" | "zone" | "hidden" | "in_more")) {
+            if matches!(removal, Removal::Added(_)) {
+                return Err("undo would discard unknown bar item fields".to_owned());
+            }
             return Err("reset would discard unknown bar item fields".to_owned());
         }
     }
     Ok(Value::Array(next))
+}
+
+fn apply(
+    parts: &mut Map<String, Value>,
+    original: &[Placement],
+    proposed: &[Placement],
+    removal: Removal<'_>,
+) -> Result<BarItemsSave, String> {
+    check_ids(original)?;
+    check_ids(proposed)?;
+    let raw = stored(parts)?;
+    let current = raw.iter().map(placement).collect::<Result<Vec<_>, _>>()?;
+    check_ids(&current)?;
+    if current.as_slice() == proposed && !matches!(removal, Removal::Added(_)) {
+        return Ok(BarItemsSave::Unchanged);
+    }
+    if current.as_slice() != original {
+        return Ok(BarItemsSave::Conflict);
+    }
+    let next = reordered(raw, &current, proposed, removal)?;
+    let island = parts.entry(ISLAND).or_insert_with(|| json!({}));
+    island[ITEMS] = next;
+    Ok(BarItemsSave::Saved)
 }
 
 fn edit(
@@ -102,23 +137,7 @@ fn edit(
     proposed: &[Placement],
     removal: Removal<'_>,
 ) -> Result<BarItemsSave, String> {
-    check_ids(original)?;
-    check_ids(proposed)?;
-    kept.edit(|parts| {
-        let raw = stored(parts)?;
-        let current = raw.iter().map(placement).collect::<Result<Vec<_>, _>>()?;
-        check_ids(&current)?;
-        if current.as_slice() == proposed {
-            return Ok(BarItemsSave::Unchanged);
-        }
-        if current.as_slice() != original {
-            return Ok(BarItemsSave::Conflict);
-        }
-        let next = reordered(raw, &current, proposed, removal)?;
-        let island = parts.entry(ISLAND).or_insert_with(|| json!({}));
-        island[ITEMS] = next;
-        Ok(BarItemsSave::Saved)
-    })
+    kept.edit(|parts| apply(parts, original, proposed, removal))
 }
 
 pub(super) fn save(
@@ -162,6 +181,79 @@ pub(super) fn undo_move(
     edit(kept, saved, before, Removal::Only(id))
 }
 
+enum Previous {
+    NoIsland,
+    NoItems,
+    List,
+}
+
+struct WrittenMove {
+    kept: Preferences,
+    previous: Previous,
+    original: Vec<Placement>,
+    saved: Vec<Placement>,
+}
+
+pub struct BarMoveReceipt(Option<WrittenMove>);
+
+pub(super) fn confirm(
+    kept: &Preferences,
+    plan: &BarMove,
+    offered: &[Offered],
+) -> Result<BarMoveSave, String> {
+    if !plan.ready(offered)? {
+        return Ok(BarMoveSave::Conflict);
+    }
+    let (result, previous) = kept.edit(|parts| {
+        let previous = match parts.get(ISLAND) {
+            None => Previous::NoIsland,
+            Some(island) if island.get(ITEMS).is_none() => Previous::NoItems,
+            Some(_) => Previous::List,
+        };
+        let result = apply(parts, plan.original(), plan.proposed(), Removal::None)?;
+        Ok((result, previous))
+    })?;
+    Ok(match result {
+        BarItemsSave::Saved => BarMoveSave::Saved(BarMoveReceipt(Some(WrittenMove {
+            kept: kept.clone(),
+            previous,
+            original: plan.original().to_vec(),
+            saved: plan.proposed().to_vec(),
+        }))),
+        BarItemsSave::Unchanged => BarMoveSave::Unchanged,
+        BarItemsSave::Conflict => BarMoveSave::Conflict,
+    })
+}
+
+impl BarMoveReceipt {
+    pub fn undo(&mut self) -> Result<BarItemsSave, String> {
+        let Some(written) = &self.0 else {
+            return Ok(BarItemsSave::Unchanged);
+        };
+        let added: BTreeSet<_> = written.saved.iter()
+            .filter(|item| !written.original.iter().any(|old| old.id == item.id))
+            .map(|item| item.id.as_str())
+            .collect();
+        let result = written.kept.edit(|parts| {
+            let result = apply(parts, &written.saved, &written.original, Removal::Added(&added))?;
+            if result == BarItemsSave::Saved && !matches!(written.previous, Previous::List) {
+                let island = parts.get_mut(ISLAND).and_then(Value::as_object_mut)
+                    .ok_or("invalid island settings")?;
+                island.remove(ITEMS);
+                if island.is_empty() && matches!(written.previous, Previous::NoIsland) {
+                    parts.remove(ISLAND);
+                }
+            }
+            Ok(result)
+        })?;
+        self.0 = None;
+        Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod move_tests;
+
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc;
@@ -171,14 +263,14 @@ mod tests {
     use super::{Placement, Preferences, Value, json};
     use crate::{BarItemsSave::{Conflict, Saved, Unchanged}, Desk, Source};
 
-    fn setup() -> (tempfile::TempDir, Preferences, Desk) {
+    pub(super) fn setup() -> (tempfile::TempDir, Preferences, Desk) {
         let home = tempfile::tempdir().unwrap();
         let kept = Preferences::open(home.path().join("settings.json")).0;
         let desk = Desk::new(kept.clone());
         (home, kept, desk)
     }
 
-    fn notifications(kept: &Preferences) -> mpsc::Receiver<String> {
+    pub(super) fn notifications(kept: &Preferences) -> mpsc::Receiver<String> {
         let (send, heard) = mpsc::channel();
         kept.on_change(move |part| send.send(part.to_owned()).unwrap());
         heard

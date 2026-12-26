@@ -2,6 +2,7 @@ mod bar_items;
 mod desktop_edit;
 mod notice_edit;
 
+pub use bar_items::{BarMove, BarMoveReceipt};
 pub use desktop_edit::DesktopSave;
 
 use std::{
@@ -409,6 +410,14 @@ impl Source for Desk {
         id: &str,
     ) -> Result<crate::BarItemsSave, String> {
         bar_items::undo_move(&self.kept, saved, before, id)
+    }
+
+    fn save_bar_move(
+        &self,
+        plan: &BarMove,
+        offered: &[app_shell_core::bar::items::Offered],
+    ) -> Result<crate::BarMoveSave, String> {
+        bar_items::confirm(&self.kept, plan, offered)
     }
 
     fn look(&self) -> (LookSettings, Option<String>) {

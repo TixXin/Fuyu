@@ -1,0 +1,295 @@
+use app_kernel::Preferences;
+use app_shell_core::bar::items::{
+    Offered, Placement, Zone::{Center, Left, Right}, arrange, ids_in_zone,
+};
+use serde_json::{Value, json};
+
+use super::tests::{notifications, setup};
+use crate::{
+    BarItemsSave::{Conflict, Saved, Unchanged},
+    BarMove, BarMoveReceipt, BarMoveSave, Desk, Source,
+};
+
+const A: &str = "rust#clock";
+const B: &str = "node#clock";
+const C: &str = "third#clock";
+
+fn trio() -> [Offered; 3] {
+    [Offered::new(A, Right, 1), Offered::new(B, Right, 2), Offered::new(C, Right, 3)]
+}
+
+fn ids(items: &[Placement]) -> Vec<&str> {
+    items.iter().map(|item| item.id.as_str()).collect()
+}
+
+fn save(source: &dyn Source, plan: &BarMove, offered: &[Offered]) -> BarMoveReceipt {
+    let BarMoveSave::Saved(receipt) = source.save_bar_move(plan, offered).unwrap() else {
+        panic!("expected a saved move")
+    };
+    receipt
+}
+
+#[test]
+fn first_swap_survives_reopening_and_only_the_writer_can_undo_once() {
+    let (home, kept, desk) = setup();
+    let source: &dyn Source = &desk;
+    let heard = notifications(&kept);
+    let offered = &trio()[..2];
+    let plan = BarMove::plan(&[], offered, B, Right, Some(A)).unwrap().unwrap();
+    assert_eq!(ids(plan.proposed()), [B, A]);
+    assert!(heard.try_recv().is_err());
+    let mut receipt = save(source, &plan, offered);
+    assert!(matches!(source.save_bar_move(&plan, offered), Ok(BarMoveSave::Unchanged)));
+    let reopened = Desk::new(Preferences::open(home.path().join("settings.json")).0);
+    assert_eq!(arrange(offered, &reopened.island().0.bar_items), plan.items());
+    assert_eq!(heard.try_iter().collect::<Vec<_>>(), ["island"]);
+    assert_eq!(receipt.undo(), Ok(Saved));
+    assert_eq!(kept.get::<Value>("island").unwrap(), None);
+    assert_eq!(ids(&arrange(offered, &source.island().0.bar_items)), [A, B]);
+    assert_eq!(source.set_bar_items(&[], plan.proposed()), Ok(Saved));
+    assert!(matches!(source.save_bar_move(&plan, offered), Ok(BarMoveSave::Unchanged)));
+    assert_eq!(receipt.undo(), Ok(Unchanged));
+    assert_eq!(source.island().0.bar_items, plan.proposed());
+    assert_eq!(heard.try_iter().collect::<Vec<_>>(), ["island", "island"]);
+}
+
+#[test]
+fn partial_order_restores_the_original_record_and_keeps_later_settings() {
+    let (_home, kept, desk) = setup();
+    let offered = trio();
+    let mut raw = json!({"bar_items":[{"id":B, "zone":"right", "extra":{"v":1}}]});
+    kept.set("island", &raw).unwrap();
+    let original = desk.island().0.bar_items;
+    let plan = BarMove::plan(&original, &offered, C, Right, Some(A)).unwrap().unwrap();
+    assert_eq!(ids(plan.proposed()), [C, A, B]);
+    raw["bar_fixed_width"] = json!(634);
+    raw["bar_items"][0]["extra"]["v"] = json!(2);
+    kept.set("island", &raw).unwrap();
+    let mut receipt = save(&desk, &plan, &offered);
+    assert!(desk.undo_bar_item_move(plan.proposed(), &original, C).is_err());
+    let mut after = kept.get::<Value>("island").unwrap().unwrap();
+    assert_eq!(after["bar_items"][2], raw["bar_items"][0]);
+    after["layout"] = json!({"order":["other#page"]});
+    after["page_sizes"] = json!({"other#page":{"width":760,"height":310}});
+    after["bar_items"][2]["extra"]["v"] = json!(3);
+    kept.set("island", &after).unwrap();
+    assert_eq!(receipt.undo(), Ok(Saved));
+    raw["layout"] = after["layout"].clone();
+    raw["page_sizes"] = after["page_sizes"].clone();
+    raw["bar_items"][0]["extra"]["v"] = json!(3);
+    assert_eq!(kept.get::<Value>("island").unwrap(), Some(raw));
+}
+
+#[test]
+fn moving_one_slot_in_either_direction_and_to_the_end_keeps_defaults_where_possible() {
+    let mut offered = trio();
+    offered.reverse();
+    for (id, before, expected) in [
+        (A, Some(C), [B, A, C]),
+        (C, Some(B), [A, C, B]),
+        (A, None, [B, C, A]),
+        (C, Some(A), [C, A, B]),
+    ] {
+        let plan = BarMove::plan(&[], &offered, id, Right, before).unwrap().unwrap();
+        assert_eq!(ids(plan.items()), expected);
+        assert_eq!(ids(&arrange(&offered, plan.proposed())), expected);
+        for index in 0..plan.proposed().len() {
+            let mut fewer = plan.proposed().to_vec();
+            fewer.remove(index);
+            assert_ne!(ids(&arrange(&offered, &fewer)), expected);
+        }
+    }
+    let equal = [Offered::new("p#b", Right, 0), Offered::new("p#a", Right, 0)];
+    let plan = BarMove::plan(&[], &equal, "p#b", Right, Some("p#a")).unwrap().unwrap();
+    assert_eq!(ids(plan.proposed()), ["p#b"]);
+    assert_eq!(ids(&arrange(&equal, plan.proposed())), ["p#b", "p#a"]);
+}
+
+#[test]
+fn inserting_between_defaults_needs_one_anchor_and_never_pins_another_zone() {
+    let (_home, kept, desk) = setup();
+    let offered = [
+        Offered::new(A, Left, 1), Offered::new(B, Left, 2), Offered::new(C, Right, 3),
+        Offered::new("other#auto", Center, 4),
+    ];
+    for original in [vec![], vec![Placement::new(B, Left)], vec![Placement::new("away#bar", Center)]] {
+        kept.set("island", &json!({"bar_items":original})).unwrap();
+        let plan = BarMove::plan(&original, &offered, C, Left, Some(B)).unwrap().unwrap();
+        let mut expected = vec![Placement::new(C, Left), Placement::new(B, Left)];
+        expected.extend(original.iter().filter(|p| p.zone == Center).cloned());
+        assert_eq!(plan.proposed(), expected);
+        let mut receipt = save(&desk, &plan, &offered);
+        let items = arrange(&offered, &desk.island().0.bar_items);
+        assert_eq!(ids_in_zone(&items, Left, &offered), [A, C, B]);
+        assert_eq!(receipt.undo(), Ok(Saved));
+        assert_eq!(kept.get::<Value>("island").unwrap(), Some(json!({"bar_items":original})));
+    }
+}
+
+#[test]
+fn leaving_a_zone_can_require_an_anchor_there_too() {
+    let offered = trio();
+    let original = [Placement::new(C, Right), Placement::new(A, Right)];
+    let plan = BarMove::plan(&original, &offered, A, Center, None).unwrap().unwrap();
+    let items = arrange(&offered, plan.proposed());
+    assert_eq!(ids_in_zone(&items, Center, &offered), [A]);
+    assert_eq!(ids_in_zone(&items, Right, &offered), [C, B]);
+    let plan = BarMove::plan(&[], &offered, B, Left, None).unwrap().unwrap();
+    assert_eq!(plan.proposed(), [Placement::new(B, Left)]);
+}
+
+#[test]
+fn hidden_overflow_and_absent_items_keep_their_order_and_flags() {
+    let (_home, kept, desk) = setup();
+    let raw = json!({"bar_items":[
+        {"id":A,"zone":"right"},
+        {"id":"hidden#bar","zone":"right","hidden":true,"in_more":true},
+        {"id":"more#bar","zone":"right","in_more":true},
+        {"id":"away#bar","zone":"right","extra":9},
+        {"id":B,"zone":"right","extra":8}
+    ]});
+    kept.set("island", &raw).unwrap();
+    let original = desk.island().0.bar_items;
+    let offered = [
+        Offered::new(A, Right, 1), Offered::new(B, Right, 2),
+        Offered::new("hidden#bar", Right, 3), Offered::new("more#bar", Right, 4),
+    ];
+    assert!(BarMove::plan(&original, &offered, A, Right, Some(B)).unwrap().is_none());
+    assert!(BarMove::plan(&original, &offered, A, Right, Some("away#bar")).is_err());
+    assert!(BarMove::plan(&original, &offered, "away#bar", Left, None).is_err());
+    let plan = BarMove::plan(&original, &offered, B, Right, Some(A)).unwrap().unwrap();
+    let mut receipt = save(&desk, &plan, &offered);
+    let mut expected = raw.clone();
+    expected["bar_items"].as_array_mut().unwrap().rotate_right(1);
+    assert_eq!(kept.get::<Value>("island").unwrap(), Some(expected));
+    assert_eq!(receipt.undo(), Ok(Saved));
+    assert_eq!(kept.get::<Value>("island").unwrap(), Some(raw));
+}
+
+#[test]
+fn no_move_bad_candidates_and_lost_successors_cannot_write() {
+    let (home, kept, desk) = setup();
+    let offered = trio();
+    let heard = notifications(&kept);
+    for (id, before) in [(A, Some(A)), (B, Some(C)), (C, None)] {
+        assert!(BarMove::plan(&[], &offered, id, Right, before).unwrap().is_none());
+    }
+    assert!(BarMove::plan(&[], &[], A, Left, None).is_err());
+    assert!(BarMove::plan(&[], &offered, A, Left, Some(B)).is_err());
+    assert!(BarMove::plan(&[], &offered, C, Right, Some("gone#clock")).is_err());
+    let duplicate = [offered[0].clone(), offered[0].clone()];
+    assert!(BarMove::plan(&[], &duplicate, A, Center, None).is_err());
+    let plan = BarMove::plan(&[], &offered, C, Right, Some(A)).unwrap().unwrap();
+    assert!(matches!(desk.save_bar_move(&plan, &offered[1..]), Ok(BarMoveSave::Conflict)));
+    assert!(matches!(desk.save_bar_move(&plan, &[]), Ok(BarMoveSave::Conflict)));
+    assert!(!home.path().join("settings.json").exists());
+    assert!(heard.try_recv().is_err());
+}
+
+#[test]
+fn a_newly_placed_text_item_can_change_rank_in_the_picture() {
+    let (_home, _kept, desk) = setup();
+    let mut offered = [
+        Offered::new(A, Left, 0), Offered::new(B, Left, 2), Offered::new(C, Left, 131073),
+    ];
+    let mut plan = BarMove::plan(&[], &offered, C, Left, Some(A)).unwrap().unwrap();
+    assert_eq!(ids(plan.proposed()), [C, A]);
+    offered[2] = Offered::new(C, Right, 1);
+    assert!(matches!(desk.save_bar_move(&plan, &offered), Ok(BarMoveSave::Conflict)));
+    assert!(plan.refresh_preview(&offered).unwrap());
+    assert!(!plan.refresh_preview(&offered).unwrap());
+    assert_eq!(ids(&arrange(&offered, plan.proposed())), [C, A, B]);
+    let mut receipt = save(&desk, &plan, &offered);
+    assert_eq!(receipt.undo(), Ok(Saved));
+    assert!(desk.island().0.bar_items.is_empty());
+}
+
+#[test]
+fn the_preview_can_release_an_anchor_when_the_new_rank_already_orders_the_pair() {
+    let mut offered = [Offered::new(A, Left, 1), Offered::new(C, Left, 131072)];
+    let mut plan = BarMove::plan(&[], &offered, C, Left, Some(A)).unwrap().unwrap();
+    assert_eq!(ids(plan.proposed()), [C, A]);
+    offered[1] = Offered::new(C, Right, 0);
+    assert!(plan.refresh_preview(&offered).unwrap());
+    assert_eq!(plan.proposed(), [Placement::new(C, Left)]);
+    assert_eq!(ids(&arrange(&offered, plan.proposed())), [C, A]);
+    assert!(!plan.refresh_preview(&offered).unwrap());
+}
+
+#[test]
+fn undo_removes_only_the_new_field_when_the_island_already_had_other_settings() {
+    let (_home, kept, desk) = setup();
+    let offered = trio();
+    let before = json!({"bar_fixed_width":450});
+    kept.set("island", &before).unwrap();
+    let plan = BarMove::plan(&[], &offered, C, Right, Some(A)).unwrap().unwrap();
+    let mut receipt = save(&desk, &plan, &offered);
+    kept.edit(|parts| {
+        parts.get_mut("island").unwrap()["bar_fixed_width"] = json!(512);
+        Ok(())
+    }).unwrap();
+    assert_eq!(receipt.undo(), Ok(Saved));
+    assert_eq!(kept.get::<Value>("island").unwrap(), Some(json!({"bar_fixed_width":512})));
+}
+
+#[test]
+fn concurrent_order_changes_block_both_commit_and_undo_even_if_back_at_the_original() {
+    let (_home, kept, desk) = setup();
+    let offered = trio();
+    let one = BarMove::plan(&[], &offered, C, Right, Some(A)).unwrap().unwrap();
+    let other = BarMove::plan(&[], &offered, C, Right, Some(B)).unwrap().unwrap();
+    let mut receipt = save(&desk, &one, &offered);
+    let heard = notifications(&kept);
+    assert!(matches!(desk.save_bar_move(&other, &offered), Ok(BarMoveSave::Conflict)));
+    let mut changed = one.proposed().to_vec();
+    changed.swap(0, 1);
+    assert_eq!(desk.set_bar_items(one.proposed(), &changed), Ok(Saved));
+    assert_eq!(receipt.undo(), Ok(Conflict));
+    assert_eq!(desk.island().0.bar_items, changed);
+    assert_eq!(desk.reset_all_bar_items(&changed), Ok(Saved));
+    let mut receipt = save(&desk, &one, &offered);
+    assert_eq!(desk.reset_all_bar_items(one.proposed()), Ok(Saved));
+    assert_eq!(receipt.undo(), Ok(Conflict));
+    assert_eq!(heard.try_iter().collect::<Vec<_>>(), ["island"; 4]);
+}
+
+#[test]
+fn an_extra_field_on_a_new_anchor_blocks_the_whole_undo() {
+    let (_home, kept, desk) = setup();
+    let offered = trio();
+    let plan = BarMove::plan(&[], &offered, C, Right, Some(A)).unwrap().unwrap();
+    let mut receipt = save(&desk, &plan, &offered);
+    let mut raw = kept.get::<Value>("island").unwrap().unwrap();
+    raw["bar_items"][1]["future"] = json!({"data":"private-value"});
+    kept.set("island", &raw).unwrap();
+    let heard = notifications(&kept);
+    let error = receipt.undo().unwrap_err();
+    assert!(error.contains("unknown"));
+    assert!(!error.contains("private-value"));
+    assert_eq!(kept.get::<Value>("island").unwrap(), Some(raw));
+    assert!(heard.try_recv().is_err());
+}
+
+#[test]
+fn failed_writes_neither_publish_changes_nor_spend_the_receipt() {
+    let (home, kept, desk) = setup();
+    let offered = trio();
+    let plan = BarMove::plan(&[], &offered, C, Right, Some(A)).unwrap().unwrap();
+    let path = home.path().join("settings.json");
+    let heard = notifications(&kept);
+    std::fs::create_dir(&path).unwrap();
+    assert!(desk.save_bar_move(&plan, &offered).is_err());
+    assert_eq!(kept.get::<Value>("island").unwrap(), None);
+    assert!(heard.try_recv().is_err());
+    std::fs::remove_dir(&path).unwrap();
+    let mut receipt = save(&desk, &plan, &offered);
+    assert_eq!(heard.try_iter().collect::<Vec<_>>(), ["island"]);
+    std::fs::rename(&path, home.path().join("saved.json")).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    assert!(receipt.undo().is_err());
+    assert_eq!(desk.island().0.bar_items, plan.proposed());
+    assert!(heard.try_recv().is_err());
+    std::fs::remove_dir(&path).unwrap();
+    assert_eq!(receipt.undo(), Ok(Saved));
+    assert_eq!(heard.try_iter().collect::<Vec<_>>(), ["island"]);
+}
