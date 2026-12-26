@@ -696,6 +696,111 @@ fn a_key_asked_for_before_the_run_ended_is_neither_held_nor_kept_afterwards() {
     assert!(bench.vault.entries().is_empty());
 }
 
+#[derive(Default)]
+struct Heard(Mutex<Vec<String>>);
+
+impl Heard {
+    fn take(&self) -> Vec<String> {
+        std::mem::take(&mut *self.0.lock().unwrap())
+    }
+}
+
+impl Hears for Heard {
+    fn opened(&self, plugin: &str, key: u64, peers: &[Vec<u8>], plain: &[u8]) {
+        let peers: Vec<u8> = peers.iter().map(|peer| peer[1]).collect();
+        let plain = String::from_utf8_lossy(plain);
+        let line = format!("opened {plugin} {key} {peers:?} {plain}");
+        self.0.lock().unwrap().push(line);
+    }
+
+    fn dropped(&self, plugin: &str, keys: &[u64]) {
+        self.0
+            .lock()
+            .unwrap()
+            .push(format!("dropped {plugin} {keys:?}"));
+    }
+
+    fn stopped(&self, plugin: &str) {
+        self.0.lock().unwrap().push(format!("stopped {plugin}"));
+    }
+}
+
+#[test]
+fn whoever_listens_hears_only_numbered_frames_with_the_keys_a_fresh_one_was_agreed_with() {
+    let heard = Arc::new(Heard::default());
+    let crypto = Crypto::heard_by(bench().secrets, Some(heard.clone()));
+    let make = || crypto.make(PHONE).unwrap();
+    let (fresh, once, lasting, kept) = (make(), make(), make(), make());
+    crypto.keep(PHONE, kept.key, "identity").unwrap();
+    let with = |key: u64, peer: &Pair| With {
+        key,
+        peer: peer.public.clone(),
+    };
+    let agree = |with: Vec<With>, keys: Vec<Use>| {
+        let agree = Agree {
+            with,
+            salt: Bytes(b"salt".to_vec()),
+            info: "info".to_owned(),
+            keys,
+        };
+        crypto.agree(PHONE, &agree).unwrap()
+    };
+    let one = |peer: &Pair| peer.public.0[1];
+    let mine = agree(
+        vec![
+            with(fresh.key, &once),
+            with(kept.key, &once),
+            with(fresh.key, &lasting),
+        ],
+        vec![TO_DESKTOP],
+    )[0];
+    let theirs = agree(
+        vec![
+            with(once.key, &fresh),
+            with(once.key, &kept),
+            with(lasting.key, &fresh),
+        ],
+        vec![Use::Send { prefix: 1 }],
+    )[0];
+    assert_eq!(heard.take(), Vec::<String>::new());
+    let sealed = crypto.seal(PHONE, seal(theirs, "a tap")).unwrap();
+    crypto.open(PHONE, open(mine, &sealed)).unwrap();
+    let peers = [one(&once), one(&lasting)];
+    assert_eq!(
+        heard.take(),
+        [format!("opened {PHONE} {mine} {peers:?} a tap")]
+    );
+    let again = code(crypto.open(PHONE, open(mine, &sealed)));
+    assert_eq!(again, REPLAYED);
+    let mut broken = crypto.seal(PHONE, seal(theirs, "a tap")).unwrap();
+    broken.data.0[0] ^= 1;
+    assert_eq!(code(crypto.open(PHONE, open(mine, &broken))), FORGED);
+    assert_eq!(heard.take(), Vec::<String>::new());
+
+    let lasting_only = |peer: &Pair| agree(vec![with(kept.key, peer)], vec![Use::Once, Use::Once]);
+    let used_once = lasting_only(&kept)[0];
+    let sealed = crypto.seal(PHONE, seal(used_once, "a greeting")).unwrap();
+    crypto.open(PHONE, open(used_once, &sealed)).unwrap();
+    assert_eq!(
+        heard.take(),
+        [format!("opened {PHONE} {used_once} [] a greeting")]
+    );
+
+    crypto.hold(PHONE, vec![mine]);
+    crypto.end_run(PHONE);
+    assert_eq!(crypto.count(PHONE), 1);
+    crypto.forget(PHONE, &[mine]);
+    crypto.release(PHONE);
+    assert_eq!(
+        heard.take(),
+        [
+            format!("stopped {PHONE}"),
+            format!("dropped {PHONE} [{mine}]"),
+            format!("stopped {PHONE}")
+        ]
+    );
+}
+
 #[test]
 fn there_are_limits() {
     let bench = bench();

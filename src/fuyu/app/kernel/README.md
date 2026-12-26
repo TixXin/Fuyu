@@ -78,7 +78,9 @@ kernel.system("data", move |plugin| owned.release(plugin), |ctx| {
 
 ## 插件动过什么
 
-插件碰到这几样时，能力要记一笔，**只记不拦**：`kernel.trail().note(插件, Did::…, 名字)`。`OtherSecret` 是读了别人的密钥，`Program` 是起了程序，`Clipboard` 是借用剪贴板、读了标着「别记」的内容，`OutsideRead`、`OutsideWrite`、`OutsideDelete` 是读、写、删了自己文件夹以外的文件（`Did::outside("read 路径")` 分得出是哪种），`Domain` 是连了哪个域名，`Approval` 是接了哪家的审批、替用户答了什么（`take`、`allow`、`deny`，被挡的是 `take-refused`、`allow-refused`）。只写名字，不写内容和密钥的值。插件自己用 `std::fs` 开的文件由插件进程报上来，不用能力管。
+插件碰到这几样时，能力要记一笔，**只记不拦**：`kernel.trail().note(插件, Did::…, 名字)`。`OtherSecret` 是读了别人的密钥，`Program` 是起了程序，`Clipboard` 是借用剪贴板、读了标着「别记」的内容，`OutsideRead`、`OutsideWrite`、`OutsideDelete` 是读、写、删了自己文件夹以外的文件（`Did::outside("read 路径")` 分得出是哪种），`Domain` 是连了哪个域名，`Approval` 是接了哪家的审批、替用户答了什么（`take`、`allow`、`deny`，被挡的是 `take-refused`、`allow-refused`；手机上点的记在手机远控名下，带手机名和指纹：`phone-allow`，被挡的是 `phone-allow-refused`，放行了却没送到的是 `phone-allow-missed`）。只写名字，不写内容和密钥的值。插件自己用 `std::fs` 开的文件由插件进程报上来，不用能力管。`note` 攒一会儿再写盘；写不进去就不该往下做的事用 `write_down`，它当场写，没写成就报错。
+
+要问「正在跑的这个插件是不是随程序带的那一份」用 `kernel.launched().is_copy_of(插件, 随程序带的文件夹)`：比的是清单和代码的内容，不看名字和来源。
 
 ## 还原单
 

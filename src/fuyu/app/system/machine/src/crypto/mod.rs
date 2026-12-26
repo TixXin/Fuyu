@@ -22,7 +22,14 @@ use self::{cipher::Private, held::Book};
 
 type Done<T> = std::result::Result<T, Failure>;
 
+pub trait Hears: Send + Sync {
+    fn opened(&self, plugin: &str, key: u64, peers: &[Vec<u8>], plain: &[u8]);
+    fn dropped(&self, plugin: &str, keys: &[u64]);
+    fn stopped(&self, plugin: &str);
+}
+
 struct Inner {
+    hears: Option<Arc<dyn Hears>>,
     book: Mutex<Book>,
     secrets: Secrets,
     stores: Turns,
@@ -35,7 +42,12 @@ pub struct Crypto {
 
 impl Crypto {
     pub fn new(secrets: Secrets) -> Self {
+        Self::heard_by(secrets, None)
+    }
+
+    pub fn heard_by(secrets: Secrets, hears: Option<Arc<dyn Hears>>) -> Self {
         let inner = Inner {
+            hears,
             book: Mutex::default(),
             secrets,
             stores: Turns::default(),
@@ -46,11 +58,15 @@ impl Crypto {
     }
 
     pub fn end_run(&self, plugin: &str) {
-        self.book().end_run(plugin);
+        let mut book = self.book();
+        book.end_run(plugin);
+        self.tell(|hears| hears.stopped(plugin));
     }
 
     pub fn release(&self, plugin: &str) {
-        self.book().release(plugin);
+        let mut book = self.book();
+        book.release(plugin);
+        self.tell(|hears| hears.stopped(plugin));
     }
 
     pub fn purge(&self, plugin: &str) -> Result<()> {
@@ -140,7 +156,11 @@ impl Crypto {
 
     pub(crate) fn open(&self, plugin: &str, open: Open) -> Done<Bytes> {
         fits(&open.data, &open.bound)?;
-        self.book().open(plugin, open)
+        let key = open.key;
+        let mut book = self.book();
+        let plain = book.open(plugin, open)?;
+        self.tell(|hears| hears.opened(plugin, key, book.peers(plugin, key), &plain.0));
+        Ok(plain)
     }
 
     pub(crate) fn sign(&self, plugin: &str, sign: &Sign) -> Done<Bytes> {
@@ -154,7 +174,15 @@ impl Crypto {
     }
 
     pub(crate) fn forget(&self, plugin: &str, keys: &[u64]) {
-        self.book().forget(plugin, keys);
+        let mut book = self.book();
+        book.forget(plugin, keys);
+        self.tell(|hears| hears.dropped(plugin, keys));
+    }
+
+    fn tell(&self, say: impl FnOnce(&dyn Hears)) {
+        if let Some(hears) = &self.inner.hears {
+            say(&**hears);
+        }
     }
 
     fn still(&self, plugin: &str, run: u64) -> Result<()> {

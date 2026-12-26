@@ -10,6 +10,7 @@ mod seal;
 use std::collections::BTreeMap;
 
 use fuyu_api::service;
+use fuyu_system_base::Bytes;
 use serde::{Deserialize, Serialize};
 
 pub use fake::FakeRelay;
@@ -48,7 +49,12 @@ pub mod code {
     pub const TAKEN: &str = "taken";
     /// The reply would allow, but the user did not just press the button sealed for exactly this
     /// answer, and this plugin was not chosen to answer for them. The request keeps waiting.
+    /// `by_phone`: no paired phone the user ticked asked for just this.
     pub const NOT_USER: &str = "not-user";
+    /// `by_phone`: the request is longer than a phone shows, so it is answered at the computer.
+    pub const TOO_LONG: &str = "too-long";
+    /// The answer of a phone could not be written down, so it was not given.
+    pub const NOT_NOTED: &str = "not-noted";
 }
 
 /// Which hooks a plugin takes. The main program names one plugin per agent: of those whose
@@ -141,7 +147,8 @@ pub struct Gone {
 
 /// What to tell the agent. Everything but `HandBack`, `Silent` and `Deny` counts as allowing, and is taken
 /// only when the user pressed the button that carries [`Respond::seal`] of this very answer, or
-/// when the plugin is the one the user chose to answer for them.
+/// when the plugin is the one the user chose to answer for them. `Allow`, and only that, is also
+/// taken after [`Relay::by_phone`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Reply {
@@ -177,6 +184,32 @@ pub struct Respond {
     pub digest: String,
     /// The answer.
     pub reply: Reply,
+}
+
+/// The longest request a phone may allow, in bytes.
+pub const LONGEST_BY_PHONE: usize = 60_000;
+
+/// Numbers for phones stay below this.
+pub const NUMBERS_BELOW: u64 = 1_000_000_000_000;
+
+/// A phone that is paired.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Phone {
+    /// Its lasting public key, 65 bytes. Another key is another phone.
+    pub public: Bytes,
+    /// What it calls itself.
+    pub name: String,
+}
+
+/// One request, by its content.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Shown {
+    /// The request.
+    pub id: String,
+    /// The digest that came with it.
+    pub digest: String,
 }
 
 /// The arguments of a hook command, such as `approval claudeCode`.
@@ -225,6 +258,21 @@ service! {
         /// false while no plugin does: ask this before acting on what only the holder of the hooks
         /// can have.
         async fn holds(Vouch) -> bool;
+        /// The phones that are paired now, all of them. Only for the phone remote that came with
+        /// Fuyu, when nobody else set it off. The user ticks at the computer which of them may
+        /// allow; a phone left out here loses its tick.
+        async fn phones(Vec<Phone>) -> ();
+        /// The number a phone answers this request by. Only for the phone remote that came with
+        /// Fuyu. The same request keeps its number until Fuyu is started again.
+        async fn number(Shown) -> u64;
+        /// Whether this very call was set off by the phone remote that came with Fuyu calling the
+        /// plugin that asks, and by nobody else. Ask it inside the call that came in.
+        async fn is_phone(()) -> bool;
+        /// Let the plugin that holds this request answer it once with [`Reply::Allow`], within ten
+        /// seconds. It takes a tap the main program itself read from a ticked phone, and the calls
+        /// have to come one after the other: the phone remote, the plugin that lists the requests,
+        /// then the plugin that holds it. The answer is the name of the phone.
+        async fn by_phone(Shown) -> String;
         /// A hook waits for an answer.
         event asked -> Asked;
         /// A hook reported something.

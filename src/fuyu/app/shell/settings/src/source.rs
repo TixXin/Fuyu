@@ -14,7 +14,7 @@ use gpui::SharedString;
 use serde_json::Value;
 
 use crate::{
-    AtLogin, Deputy, Entry, Hook, MacSettings, News, Reopen, Reporting, Searching, Step, Tell, Trouble,
+    AtLogin, Deputy, Entry, Hook, MacSettings, News, Phone, Reopen, Reporting, Searching, Step, Tell, Trouble,
     Watching, commands::Command, place::Place, proxy::Proxy, shop::Shop, spec::said,
 };
 
@@ -60,6 +60,7 @@ pub struct Facts {
     pub entries: Vec<Entry>,
     pub deputy: Deputy,
     pub hooks: Vec<Hook>,
+    pub phones: Vec<Phone>,
     pub cards: Vec<Card>,
     pub commands: Vec<Command>,
     pub pages: Vec<Offer>,
@@ -147,6 +148,10 @@ pub trait Source: Send + Sync + 'static {
     fn choose_deputy(&self, plugin: Option<&str>) -> Result<(), String>;
 
     fn choose_hooks(&self, agent: &str, plugin: &str) -> Result<(), String>;
+
+    fn let_phone_allow(&self, _public: &str, _may: bool) -> Result<(), String> {
+        Ok(())
+    }
 
     fn set_key(&self, plugin: &str, command: &str, key: Option<&str>) -> Result<(), String>;
 

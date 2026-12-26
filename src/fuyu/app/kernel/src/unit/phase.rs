@@ -105,6 +105,7 @@ impl Unit {
         let Some(code) = package.code.clone() else {
             return;
         };
+        lock(&self.shared.launched).insert(Arc::clone(&self.id), Arc::clone(&package));
         self.run += 1;
         self.unsaved.told = false;
         self.unsaved.too_large = false;

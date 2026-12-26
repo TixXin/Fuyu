@@ -17,7 +17,7 @@ use serde_json::Value;
 
 use crate::{
     desktop,
-    Act, Answer, Card, Doing, Facts, Grants, Helper, LoginItem, MacSettings, Offer, Reopen,
+    Act, Answer, Card, Doing, Facts, Grants, Helper, LoginItem, MacSettings, Offer, Phones, Reopen,
     Reporting, Searching, Seller, Source, Step, Store, Tell, Trouble, Updater, Watching,
     commands::{Command, NotFree, not_free},
     island_keys, permissions,
@@ -40,12 +40,14 @@ const NOT_READY: &str = "the plugins are not running";
 const NO_LOGIN_ITEM: &str = "this copy cannot open at login";
 const NO_HELPER: &str = "this copy cannot reopen itself";
 const NO_PASSWORDS: &str = "there is nowhere to keep a password";
+const NO_PHONES: &str = "there is nowhere to keep which phones may allow";
 const NO_GRANTS: &str = "this copy cannot open the system settings";
 
 pub struct Desk {
     kept: Preferences,
     kernel: Mutex<Option<Arc<Kernel>>>,
     password: Mutex<Option<Arc<dyn ProxyPassword>>>,
+    phones: Mutex<Option<Arc<dyn Phones>>>,
     not_free: Mutex<Vec<NotFree>>,
     login: Mutex<Option<Arc<dyn LoginItem>>>,
     grants: Mutex<Option<Arc<dyn Grants>>>,
@@ -60,6 +62,7 @@ impl Desk {
             kept,
             kernel: Mutex::new(None),
             password: Mutex::new(None),
+            phones: Mutex::new(None),
             not_free: Mutex::default(),
             login: Mutex::new(None),
             grants: Mutex::new(None),
@@ -76,6 +79,15 @@ impl Desk {
     fn password(&self) -> Option<Arc<dyn ProxyPassword>> {
         let password = self.password.lock().unwrap_or_else(PoisonError::into_inner);
         password.clone()
+    }
+
+    pub fn phones_ready(&self, phones: Arc<dyn Phones>) {
+        *self.phones.lock().unwrap_or_else(PoisonError::into_inner) = Some(phones);
+    }
+
+    fn phones(&self) -> Option<Arc<dyn Phones>> {
+        let phones = self.phones.lock().unwrap_or_else(PoisonError::into_inner);
+        phones.clone()
     }
 
     pub fn login_ready(&self, item: Arc<dyn LoginItem>) {
@@ -396,6 +408,10 @@ impl Source for Desk {
             entries: kernel.read(),
             deputy: Store::deputy(&*kernel),
             hooks: Store::hooks(&*kernel),
+            phones: self
+                .phones()
+                .map(|phones| phones.list())
+                .unwrap_or_default(),
             commands: commands(&kernel, &plugins, &refused),
             pages: offers(&plugins, Point::IslandPage),
             bar: offers(&plugins, Point::Collapsed),
@@ -429,6 +445,10 @@ impl Source for Desk {
 
     fn choose_hooks(&self, agent: &str, plugin: &str) -> Result<(), String> {
         Store::choose_hooks(&*self.kernel()?, agent, plugin)
+    }
+
+    fn let_phone_allow(&self, public: &str, may: bool) -> Result<(), String> {
+        self.phones().ok_or(NO_PHONES)?.let_allow(public, may)
     }
 
     fn set_key(&self, plugin: &str, command: &str, key: Option<&str>) -> Result<(), String> {

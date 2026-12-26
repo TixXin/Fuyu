@@ -5,7 +5,7 @@ use std::{
 
 use fuyu_api::{BoxFuture, Caller, Failure};
 
-use crate::{Asked, HookCommand, HookLine, Listen, Program, Relay, Respond, Vouch, code};
+use crate::{Asked, HookCommand, HookLine, Listen, Phone, Program, Relay, Respond, Shown, Vouch, code};
 
 /// A relay for plugin tests: it keeps what was answered and never sends by itself. Like the real
 /// one it lets a reply that allows through only after a press of the button sealed for it, unless
@@ -22,9 +22,40 @@ pub struct FakeRelay {
     takers: Mutex<BTreeMap<String, String>>,
     vouched: Mutex<Vec<Vouch>>,
     program: Mutex<Option<String>>,
+    phone: Mutex<bool>,
+    tapped: Mutex<Option<String>>,
+    passed: Mutex<Vec<Shown>>,
+    phones: Mutex<Vec<Phone>>,
+    numbered: Mutex<Vec<Shown>>,
+    no_numbers: Mutex<bool>,
 }
 
 impl FakeRelay {
+    /// What `is_phone` answers from here on.
+    pub fn set_phone(&self, is_phone: bool) {
+        *lock(&self.phone) = is_phone;
+    }
+
+    /// A ticked phone of this name taps from here on; none lets no `by_phone` through.
+    pub fn tap(&self, phone: Option<&str>) {
+        *lock(&self.tapped) = phone.map(str::to_owned);
+    }
+
+    /// Every request `by_phone` let through.
+    pub fn passed(&self) -> Vec<Shown> {
+        lock(&self.passed).clone()
+    }
+
+    /// `number` fails from here on.
+    pub fn gives_no_numbers(&self) {
+        *lock(&self.no_numbers) = true;
+    }
+
+    /// The phones last told.
+    pub fn phones_told(&self) -> Vec<Phone> {
+        lock(&self.phones).clone()
+    }
+
     /// Where the relay program is, with forward slashes, in place of the usual fake path.
     pub fn set_program(&self, path: &str) {
         *lock(&self.program) = Some(path.to_owned());
@@ -121,6 +152,36 @@ impl Relay for FakeRelay {
     fn program(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Program, Failure>> {
         let path = self.placed();
         Box::pin(async { Ok(Program { path, installed: true }) })
+    }
+
+    fn phones(&self, _caller: Caller, phones: Vec<Phone>) -> BoxFuture<'_, Result<(), Failure>> {
+        *lock(&self.phones) = phones;
+        Box::pin(async { Ok(()) })
+    }
+
+    fn number(&self, _caller: Caller, shown: Shown) -> BoxFuture<'_, Result<u64, Failure>> {
+        if *lock(&self.no_numbers) {
+            return Box::pin(async { Err(Failure::new(code::UNKNOWN, "no such request")) });
+        }
+        let mut numbered = lock(&self.numbered);
+        let at = numbered.iter().position(|one| *one == shown).unwrap_or_else(|| {
+            numbered.push(shown);
+            numbered.len() - 1
+        });
+        Box::pin(async move { Ok(700_000_000_001 + at as u64) })
+    }
+
+    fn is_phone(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<bool, Failure>> {
+        let is_phone = *lock(&self.phone);
+        Box::pin(async move { Ok(is_phone) })
+    }
+
+    fn by_phone(&self, _caller: Caller, shown: Shown) -> BoxFuture<'_, Result<String, Failure>> {
+        let phone = lock(&self.tapped).clone();
+        if phone.is_some() {
+            lock(&self.passed).push(shown);
+        }
+        Box::pin(async move { phone.ok_or_else(|| Failure::new(code::NOT_USER, "no ticked phone asked for this")) })
     }
 
     fn holds(&self, _caller: Caller, request: Vouch) -> BoxFuture<'_, Result<bool, Failure>> {

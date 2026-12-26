@@ -496,6 +496,15 @@ impl Source for Demo {
             entries: entries(),
             deputy: Deputy::default(),
             hooks: Vec::new(),
+            phones: ["8B2F-11C0-9D4E-73A6-52F1", "04CD-6A97-E1B3-2F58-90D4"]
+                .map(|fingerprint| app_shell_settings::Phone {
+                    public: fingerprint.into(),
+                    name: "iPhone".into(),
+                    fingerprint: fingerprint.into(),
+                    since: "2026-12-20".into(),
+                    may_allow: false,
+                })
+                .into(),
             cards: cards(),
             commands: commands(),
             pages: vec![

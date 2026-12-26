@@ -133,3 +133,26 @@ async fn what_the_kernel_offers_is_what_was_registered_and_the_points() {
     assert!(world.kernel.offers("island.page/v2"));
     assert!(!world.kernel.offers("no-such-thing/v1"));
 }
+
+#[tokio::test(start_paused = true)]
+async fn only_what_was_started_from_the_very_files_of_a_folder_is_a_copy_of_it() {
+    let world = world();
+    let folder = world.package("@a/asks", "1.0.0", "quiet", "");
+    let launched = world.kernel.launched();
+    assert!(!launched.is_copy_of("@a/asks", &folder));
+    let install = |folder: &std::path::Path, official| {
+        let folder = folder.to_owned();
+        world.kernel.install(folder, official, Patience::User)
+    };
+    install(&folder, true).await.unwrap();
+    assert!(launched.is_copy_of("@a/asks", &folder));
+    assert!(!launched.is_copy_of("@a/other", &folder));
+    assert!(!launched.is_copy_of("@a/asks", &folder.join("nothing")));
+    let newer = world.package("@a/asks", "1.1.0", "quiet", "");
+    assert!(!launched.is_copy_of("@a/asks", &newer));
+    install(&newer, true).await.unwrap();
+    assert!(!launched.is_copy_of("@a/asks", &folder));
+    assert!(launched.is_copy_of("@a/asks", &newer));
+    std::fs::write(newer.join(app_kernel::CODE), "another").unwrap();
+    assert!(!launched.is_copy_of("@a/asks", &newer));
+}

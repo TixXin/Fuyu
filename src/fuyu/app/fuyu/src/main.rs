@@ -30,6 +30,7 @@ mod old;
 mod old_desktop;
 mod parting;
 mod permissions;
+mod phones;
 mod pick;
 mod pins;
 mod places;

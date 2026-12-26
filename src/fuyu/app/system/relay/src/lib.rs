@@ -1,6 +1,7 @@
 mod gate;
 #[cfg(target_os = "macos")]
 mod mac;
+mod phones;
 mod program;
 mod service;
 mod state;
@@ -18,10 +19,11 @@ use std::{
 use app_system_base::events::Events;
 use fuyu_relay::{Card, Decision, Desk, Endpoint, Event, Refusal, Request, drain};
 use fuyu_system_base::{MESSAGE_LIMIT, Caller, Failure};
-use fuyu_system_relay::{Ancestor, Asked, Gone, Listen, Reply, Respond, SERVICE, Told, Vouch, code, event};
+use fuyu_system_relay::{Ancestor, Asked, Gone, LONGEST_BY_PHONE, Listen, Reply, Respond, SERVICE, Shown, Told, Vouch, code, event};
 use serde_json::Value;
 
 pub use gate::{Gate, Noted};
+pub use phones::{Kept, Paired, Phones, Roles, Shipped};
 pub use service::RelayService;
 use state::{Dropped, State, agent_of};
 
@@ -33,6 +35,7 @@ pub struct Setup {
     pub bundled: Option<PathBuf>,
     pub patience: Duration,
     pub grace: Duration,
+    pub phones: Phones,
 }
 
 #[derive(Clone)]
@@ -43,6 +46,7 @@ struct Inner {
     desk: Desk,
     events: Arc<dyn Events>,
     gate: Arc<dyn Gate>,
+    phones: Phones,
     choosing: Mutex<()>,
     state: Mutex<State>,
     opened: Instant,
@@ -75,7 +79,7 @@ impl Relay {
         let (opened, grace) = (Instant::now(), setup.grace);
         let (choosing, state) = (Mutex::new(()), Mutex::new(state));
         let sweeper = OnceLock::new();
-        let relay = Relay(Arc::new(Inner { home: setup.home, desk, events, gate, choosing, state, opened, grace, sweeper }));
+        let relay = Relay(Arc::new(Inner { home: setup.home, desk, events, gate, phones: setup.phones, choosing, state, opened, grace, sweeper }));
         let pumping = relay.clone();
         thread::Builder::new().name("relay-pump".to_owned()).spawn(move || pumping.pump(&received)).map_err(|error| error.to_string())?;
         let sweeping = relay.clone();
@@ -99,6 +103,7 @@ impl Relay {
     }
 
     pub fn release(&self, owner: &str) {
+        self.0.phones.stopped(owner);
         let dropped = self.state().release(owner);
         for held in dropped {
             self.let_go(&held);
@@ -156,6 +161,7 @@ impl Relay {
     fn settle(&self) {
         let moves = self.state().settle(Instant::now());
         for (owner, id) in moves.gone {
+            self.0.phones.moved(&id);
             self.emit(&owner, event::GONE, &Gone { id });
         }
         for (owner, asked) in moves.asked {
@@ -169,6 +175,44 @@ impl Relay {
 
     pub fn pending(&self, owner: &str) -> Vec<Asked> {
         self.state().owned(owner)
+    }
+
+    pub fn number(&self, caller: &Caller, shown: Shown) -> Result<u64, Failure> {
+        let id = shown.id.clone();
+        let number = self.0.phones.number(caller, &shown)?;
+        if self.state().waiting(&id, &shown.digest).is_none() {
+            self.0.phones.over(&id);
+            return Err(Failure::new(code::UNKNOWN, "nothing of this id is waiting"));
+        }
+        Ok(number)
+    }
+
+    pub fn by_phone(&self, caller: &Caller, shown: &Shown) -> Result<String, Failure> {
+        let waiting = self.state().waiting(&shown.id, &shown.digest).map(|asked| (asked.channel.clone(), agent_of(&asked.args), asked.body.len()));
+        let Some((channel, agent, length)) = waiting else {
+            return Err(Failure::new(code::UNKNOWN, "nothing of this id is waiting"));
+        };
+        let passed = self.0.phones.pass(caller, shown);
+        let refused = match &passed {
+            Ok(phone) if length > LONGEST_BY_PHONE => {
+                self.0.phones.moved(&shown.id);
+                Some((Some(phone), Failure::new(code::TOO_LONG, "this is answered at the computer")))
+            }
+            Ok(_) => None,
+            Err((phone, why)) => Some((phone.as_ref(), phones::not_allowed(why))),
+        };
+        if let Some((phone, failure)) = refused {
+            let whose = if self.0.phones.is_phone(caller) { self.0.phones.remote() } else { caller.plugin().unwrap_or_default() };
+            self.0.gate.note(whose, &Noted::PhoneRefused { channel, agent, phone: phone.map(Paired::shown) });
+            return Err(failure);
+        }
+        Ok(passed.map(|phone| self.0.phones.called(&phone)).unwrap_or_default())
+    }
+
+    fn redeem(&self, caller: &Caller, owner: &str, respond: &Respond) -> Option<String> {
+        let shown = Shown { id: respond.id.clone(), digest: respond.digest.clone() };
+        let phone = self.0.phones.redeem(caller, owner, &shown)?;
+        (respond.reply == Reply::Allow).then(|| phone.shown())
     }
 
     pub fn respond(&self, caller: &Caller, respond: Respond) -> Result<(), Failure> {
@@ -191,10 +235,26 @@ impl Relay {
                 self.0.gate.by_user(caller)
             };
         let proxied = !matches!(respond.reply, Reply::HandBack | Reply::Silent) && !clicked;
-        if allowed && proxied && !chosen {
+        let phone = if allowed && proxied && !chosen { self.redeem(caller, owner, &respond) } else { None };
+        if let Some(phone) = phone.clone() {
+            let (channel, agent) = (channel.clone(), agent.clone());
+            if self.0.gate.write_down(self.0.phones.remote(), &Noted::PhoneAllowed { channel, agent, phone }).is_err() {
+                return Err(Failure::new(code::NOT_NOTED, "what the phone allowed could not be written down"));
+            }
+        } else if allowed && proxied && !chosen {
             self.0.gate.note(from, &Noted::ProxyRefused { channel, agent });
             return Err(Failure::new(code::NOT_USER, "only the user, or the plugin they chose, can allow"));
         }
+        let given = self.give(respond);
+        match (&given, phone) {
+            (Ok(()), None) if proxied => self.0.gate.note(from, &Noted::Proxied { channel, agent, allowed }),
+            (Err(_), Some(phone)) => self.0.gate.note(self.0.phones.remote(), &Noted::PhoneMissed { channel, agent, phone }),
+            _ => {}
+        }
+        given
+    }
+
+    fn give(&self, respond: Respond) -> Result<(), Failure> {
         let decision = match respond.reply {
             Reply::HandBack => Decision::HandBack,
             Reply::Silent => Decision::Silent,
@@ -204,10 +264,7 @@ impl Relay {
         };
         let (code, over) = match self.0.desk.decide(&respond.id, &respond.digest, decision) {
             Ok(()) => {
-                self.state().remove(&respond.id);
-                if proxied {
-                    self.0.gate.note(from, &Noted::Proxied { channel, agent, allowed });
-                }
+                self.forget(&respond.id);
                 return Ok(());
             }
             Err(Refusal::OtherContent) => (code::CHANGED, false),
@@ -218,9 +275,15 @@ impl Relay {
             Err(Refusal::Unknown) => (code::UNKNOWN, true),
         };
         if over {
-            self.state().remove(&respond.id);
+            self.forget(&respond.id);
         }
         Err(Failure::new(code, "the answer was not given to the agent"))
+    }
+
+    fn forget(&self, id: &str) -> Option<state::Held> {
+        let held = self.state().remove(id);
+        self.0.phones.over(id);
+        held
     }
 
     pub(crate) fn flush(&self, owner: &str) {
@@ -287,7 +350,7 @@ impl Relay {
     }
 
     fn closed(&self, id: &str) {
-        let owner = self.state().remove(id).and_then(|held| held.owner);
+        let owner = self.forget(id).and_then(|held| held.owner);
         if let Some(owner) = owner {
             self.emit(&owner, event::GONE, &Gone { id: id.to_owned() });
         }
@@ -308,6 +371,7 @@ impl Relay {
 
     fn let_go(&self, dropped: &Dropped) {
         let decision = if dropped.was_given { Decision::HandBack } else { Decision::Silent };
+        self.0.phones.over(&dropped.id);
         self.answer(&dropped.id, &dropped.digest, decision);
     }
 

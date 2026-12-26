@@ -38,6 +38,10 @@ words! {
     DeputyLapsed: "「{}」不再替你点「允许」了", "{} no longer presses Allow for you";
     DeputyLapsedHelp: "它换成了别处来的版本。还想让它代答，就在上面重新选它", "It was replaced by a version from another source. To let it answer again, choose it above";
     DeputySeen: "知道了", "Got it";
+    PhoneAsk: "允许「{}」点「允许」", "Let {} press Allow";
+    PhoneSameName: "{name}（有重名，指纹 {print} 开头）", "{name} (same name twice, fingerprint starts with {print})";
+    PhoneHelp: "指纹 {print}，{since} 起配对", "Fingerprint {print}, paired since {since}";
+    PhonesHint: "手机上看到的命令由手机远控插件转过去。手机每次点「允许」都有记录，写明是哪台手机", "The command a phone shows is passed on by the phone remote plugin. Every Allow from a phone is noted, with the name of the phone";
     Settings: "设置", "Settings";
     Search: "搜索设置", "Search settings";
     SearchNothing: "没有找到", "Nothing found";

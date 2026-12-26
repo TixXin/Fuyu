@@ -86,6 +86,7 @@ embed-resource.workspace = true
 
 [dev-dependencies]
 app-system-machine.workspace = true
+fuyu-relay.workspace = true
 fuyu-system-legacy.workspace = true
 fuyu-system-machine.workspace = true
 gpui = { workspace = true, features = ["test-support"] }

@@ -5,7 +5,7 @@ use app_kit::{
 use fuyu_api::Words;
 use gpui::SharedString;
 
-use crate::Word;
+use crate::{Phone, Word, phones};
 
 pub const KEY: &str = "deputy";
 pub const OFF: &str = "deputy-off";
@@ -84,16 +84,21 @@ fn taking(hook: &Hook, lang: Lang) -> Field {
     )
 }
 
-pub fn section(deputy: &Deputy, hooks: &[Hook], lang: Lang) -> Option<Section> {
+pub fn section(deputy: &Deputy, paired: &[Phone], hooks: &[Hook], lang: Lang) -> Option<Section> {
     let shared = hooks.iter().filter(|hook| hook.able.len() > 1);
     let mut fields = answering(deputy, lang);
+    fields.extend(phones::fields(paired, lang));
     fields.extend(shared.map(|hook| taking(hook, lang)));
     if fields.is_empty() {
         return None;
     }
     Some(Section {
         title: Word::Approvals.shared(lang),
-        hint: SharedString::default(),
+        hint: if paired.is_empty() {
+            SharedString::default()
+        } else {
+            Word::PhonesHint.shared(lang)
+        },
         fields,
     })
 }
