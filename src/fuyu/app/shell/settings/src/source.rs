@@ -4,7 +4,7 @@ use app_kernel::{Status, Trace};
 use app_kit::{Lang, Opt, icon::IconSource};
 use app_shell_core::{
     arbiter::notices::{Demotions, Mode, Notices},
-    bar::items::Placement,
+    bar::items::{Offered, Placement},
     settings::{IslandSettings, Language, LookSettings},
     desktop::settings::Saved,
     tray::TraySettings,
@@ -109,6 +109,13 @@ pub enum BarItemsSave {
     Conflict,
 }
 
+#[must_use]
+pub enum BarMoveSave {
+    Saved(crate::BarMoveReceipt),
+    Unchanged,
+    Conflict,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct NoticeSourceEdit {
     pub enabled: Option<Option<bool>>,
@@ -207,6 +214,14 @@ pub trait Source: Send + Sync + 'static {
         _before: &[Placement],
         _id: &str,
     ) -> Result<BarItemsSave, String> {
+        Err("bar item settings unavailable".to_owned())
+    }
+
+    fn save_bar_move(
+        &self,
+        _plan: &crate::BarMove,
+        _offered: &[Offered],
+    ) -> Result<BarMoveSave, String> {
         Err("bar item settings unavailable".to_owned())
     }
 

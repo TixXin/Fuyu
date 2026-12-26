@@ -1,6 +1,8 @@
 mod bar_items;
 mod notice_edit;
 
+pub use bar_items::{BarMove, BarMoveReceipt};
+
 use std::{
     path::{Component, Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
@@ -406,6 +408,14 @@ impl Source for Desk {
         id: &str,
     ) -> Result<crate::BarItemsSave, String> {
         bar_items::undo_move(&self.kept, saved, before, id)
+    }
+
+    fn save_bar_move(
+        &self,
+        plan: &BarMove,
+        offered: &[app_shell_core::bar::items::Offered],
+    ) -> Result<crate::BarMoveSave, String> {
+        bar_items::confirm(&self.kept, plan, offered)
     }
 
     fn look(&self) -> (LookSettings, Option<String>) {

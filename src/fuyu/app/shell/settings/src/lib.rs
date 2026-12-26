@@ -30,6 +30,7 @@ pub use commands::{Command, NoKeys, NotFree};
 pub use deputy::{Deputy, Hook};
 pub use desktop::OLD as OLD_DESKTOP;
 pub use desk::Desk;
+pub use desk::{BarMove, BarMoveReceipt};
 pub use fresh::{FreshSettings, SettingsLayout, SettingsPlace, OpenFresh, open_fresh};
 pub use mac::MacSettings;
 pub use pages::{
@@ -42,6 +43,7 @@ pub use place::Place;
 pub use proxy::{Proxy, ProxyMode, ProxyPassword, ProxyRoute, ProxyScheme};
 pub use shop::{Going, Good, Hitch, Moved, Seller, Shop, Stock, good_icon};
 pub use source::{Act, BarItemsSave, Card, Doing, Facts, Offer, Source};
+pub use source::BarMoveSave;
 pub use source::{NoticeEdit, NoticeSave, NoticeSaveError, NoticeSourceEdit, NoticeSwitchEdit};
 pub use startup::{AtLogin, LoginItem};
 pub use store::{Entry, Store};
