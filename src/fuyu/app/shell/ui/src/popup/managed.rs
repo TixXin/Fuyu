@@ -32,7 +32,7 @@ impl Popup {
 
     pub fn bounds(&self) -> Option<Rect> {
         let scale = self.panel.as_ref().map_or(1.0, Panel::scale);
-        self.frame().filter(Rect::is_usable).map(|frame| logical(frame, scale))
+        self.frame().filter(|frame| frame.is_usable()).map(|frame| logical(frame, scale))
     }
 
     pub fn move_resize(&mut self, bounds: Rect, cx: &mut Context<Self>) {
@@ -59,7 +59,7 @@ impl Popup {
     }
 
     pub fn frame_on_screen(&self) -> Option<Rect> {
-        self.frame().filter(Rect::is_usable).or(self.at)
+        self.frame().filter(|frame| frame.is_usable()).or(self.at)
     }
 
     pub(super) fn preview(&self, parent: Rect) -> Option<Rect> {
@@ -180,7 +180,7 @@ impl Popup {
             return;
         }
         self.report(cx);
-        let now = self.frame().filter(Rect::is_usable).map(|frame| (frame.left, frame.top));
+        let now = self.frame().filter(|frame| frame.is_usable()).map(|frame| (frame.left, frame.top));
         if self.lasts() && self.parent.is_none() && now.is_some() && now != self.spec.pinned {
             self.spec.pinned = now;
             self.tell(PopupDeed::Pinned(now), cx);

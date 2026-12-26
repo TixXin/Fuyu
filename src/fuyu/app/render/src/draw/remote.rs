@@ -102,7 +102,7 @@ fn decode(kind: ImageFormat, bytes: Vec<u8>) -> Result<Decoded, Trouble> {
     let (width, height) = (image.width(), image.height());
     let small = if width.max(height) > DISPLAY { image.thumbnail(DISPLAY, DISPLAY) } else { image };
     let mut bgra = small.to_rgba8().into_raw();
-    for pixel in bgra.chunks_exact_mut(4) {
+    for pixel in bgra.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     let frame = Frame { width: small.width(), height: small.height(), bgra, delay: Duration::ZERO };

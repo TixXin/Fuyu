@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use fuyu_api::{Frame, Inbound, Point, Surface};
 use fuyu_view::{
-    BadgeKind, Broken, Button, Control, Figure, List, Menu, MenuGroup, Node, OpenOn, Opt, Row, Rows, Section,
+    BadgeKind, Broken, Button, CanvasOp, Control, Figure, List, Menu, MenuGroup, Node, OpenOn, Opt, Row, Rows, Section,
     Selection, Span, Sung, check, check_rows,
 };
 
@@ -616,6 +616,20 @@ impl Auditor {
                     self.copy(&np, &note.text);
                     self.copy_at(&np, "提示", &note.hint);
                 }
+            }
+            Node::Canvas(canvas) => {
+                let where_ = self.named_spot(place, "画布", &canvas.name, &canvas.name);
+                for (i, op) in canvas.ops.iter().enumerate() {
+                    if let CanvasOp::Text { text, .. } = op {
+                        self.copy_at(&where_, &format!("文字#{i}"), text);
+                    }
+                }
+            }
+            Node::Chat(chat) => {
+                self.named_spot(place, "对话", &chat.id, &chat.name);
+            }
+            Node::Sprite(sprite) => {
+                self.named_spot(place, "雪碧图", &sprite.atlas, &sprite.name);
             }
             Node::Chart(chart) => {
                 let where_ = self.named_spot(place, "图表", &chart.name, &chart.name);
