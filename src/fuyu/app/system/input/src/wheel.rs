@@ -1,15 +1,20 @@
+use std::time::Duration;
 #[cfg(windows)]
-use std::{thread, time::Duration};
+use std::thread;
 
-#[cfg(windows)]
 const SETTLE: Duration = Duration::from_millis(30);
 
 fn delta(amount: i32, sideways: bool) -> i32 {
     if sideways { amount } else { amount.saturating_neg() }
 }
 
+#[cfg(target_os = "macos")]
+mod mac;
+#[cfg(target_os = "macos")]
+pub use mac::scroll;
+
 #[cfg(windows)]
-pub fn scroll(at: (i32, i32), amount: i32, sideways: bool) {
+pub fn scroll(at: (i32, i32), amount: i32, sideways: bool) -> bool {
     use windows::Win32::{
         Foundation::POINT,
         UI::{
@@ -21,7 +26,7 @@ pub fn scroll(at: (i32, i32), amount: i32, sideways: bool) {
     let mut back = POINT::default();
     let had = unsafe { GetCursorPos(&mut back) }.is_ok();
     if unsafe { SetCursorPos(at.0, at.1) }.is_err() {
-        return;
+        return true;
     }
     let input = INPUT {
         r#type: INPUT_MOUSE,
@@ -41,11 +46,7 @@ pub fn scroll(at: (i32, i32), amount: i32, sideways: bool) {
     if had {
         drop(unsafe { SetCursorPos(back.x, back.y) });
     }
-}
-
-#[cfg(not(windows))]
-pub fn scroll(_at: (i32, i32), amount: i32, sideways: bool) {
-    let _ = delta(amount, sideways);
+    true
 }
 
 #[cfg(test)]

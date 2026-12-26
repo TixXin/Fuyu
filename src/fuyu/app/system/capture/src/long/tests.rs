@@ -129,3 +129,20 @@ fn a_view_of_another_size_is_passed_over_and_an_empty_one_refused() {
     assert_eq!(roll.frame(TICK, Picture::blank(10, 10)), Tick::default());
     assert!(Roll::new(Picture::blank(0, 0)).is_none());
 }
+
+#[test]
+fn when_it_may_not_scroll_it_says_so_and_joins_what_is_scrolled_by_hand() {
+    let mut roll = Roll::new(view(0)).expect("a picture");
+    let mut clock = Clock(Duration::ZERO);
+    roll.toggle();
+    assert_eq!(clock.feed(&mut roll, view(0)).wheel, Some(360));
+    let told = roll.barred();
+    assert_eq!((told.phase, told.paused), (Phase::Barred, true));
+    for _ in 0..40 {
+        assert_eq!(clock.feed(&mut roll, view(0)), Tick::default(), "it does not end by itself");
+    }
+    let added = clock.settle(&mut roll, || view(30)).progress.expect("told");
+    assert_eq!((added.phase, added.frames), (Phase::Paused, 2));
+    assert_eq!(roll.toggle().phase, Phase::Scrolling, "it can be tried again");
+    assert_eq!(clock.feed(&mut roll, view(30)).wheel, Some(360));
+}

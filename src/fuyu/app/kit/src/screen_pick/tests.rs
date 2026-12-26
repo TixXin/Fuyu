@@ -518,6 +518,10 @@ fn the_long_bar_shows_what_happens_and_stops_turning_after_the_first_step(cx: &m
     cx.update(|_, cx| bar.update(cx, |bar, cx| bar.show(LongShown { phase: LongPhase::End, length: 12345, frames: 3, paused: true, ..LongShown::default() }, cx)));
     cx.run_until_parked();
     cx.need(Role::Button, "继续自动滚动");
+    cx.update(|_, cx| bar.update(cx, |bar, cx| bar.show(LongShown { phase: LongPhase::Barred, frames: 1, paused: true, ..LongShown::default() }, cx)));
+    cx.run_until_parked();
+    cx.need(Role::Status, "自动滚动要先在系统设置里给浮屿开「辅助功能」。也可以自己在框里滚");
+    cx.need(Role::Button, "继续自动滚动");
     assert_eq!(super::words::length(12345, false, crate::words::Lang::Zh), "高 12,345 px");
 }
 

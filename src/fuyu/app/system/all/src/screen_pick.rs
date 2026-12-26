@@ -29,8 +29,8 @@ impl Keys for Escape {
 struct Scrolls;
 
 impl Wheel for Scrolls {
-    fn scroll(&self, centre: (i32, i32), amount: i32, sideways: bool) {
-        wheel::scroll(centre, amount, sideways);
+    fn scroll(&self, centre: (i32, i32), amount: i32, sideways: bool) -> bool {
+        wheel::scroll(centre, amount, sideways)
     }
 }
 

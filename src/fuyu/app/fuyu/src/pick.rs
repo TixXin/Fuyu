@@ -132,6 +132,7 @@ fn shown_of(progress: Progress) -> LongShown {
             Phase::End => LongPhase::End,
             Phase::Fast => LongPhase::Fast,
             Phase::Full => LongPhase::Full,
+            Phase::Barred => LongPhase::Barred,
         },
         length: progress.length,
         frames: progress.frames,

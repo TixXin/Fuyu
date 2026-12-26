@@ -266,6 +266,16 @@ pub(super) fn window_entries(list: u32, window: u32) -> Vec<WindowEntry> {
         .collect()
 }
 
+fn is_private(entry: &WindowEntry, own: u32) -> bool {
+    entry.sharing == 0 && u32::try_from(entry.pid) == Ok(own)
+}
+
+fn private_windows() -> Vec<u32> {
+    let own = std::process::id();
+    let all = window_entries(ON_SCREEN, 0);
+    all.iter().filter(|entry| is_private(entry, own)).map(|entry| entry.id).collect()
+}
+
 fn pickable(entry: &WindowEntry, own: bool, displays: &[Display]) -> bool {
     let bounds = rect_from_cg(entry.area);
     let is_cover = || displays.iter().any(|display| display.bounds == bounds);

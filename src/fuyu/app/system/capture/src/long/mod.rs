@@ -25,6 +25,7 @@ pub enum Phase {
     End,
     Fast,
     Full,
+    Barred,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,7 +38,7 @@ pub enum Steer {
 }
 
 pub trait Wheel: Send + Sync + 'static {
-    fn scroll(&self, centre: (i32, i32), amount: i32, sideways: bool);
+    fn scroll(&self, centre: (i32, i32), amount: i32, sideways: bool) -> bool;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -137,6 +138,13 @@ impl Roll {
             self.wheeled = None;
             self.phase = Phase::Scrolling;
         }
+        self.progress(false)
+    }
+
+    pub fn barred(&mut self) -> Progress {
+        self.paused = true;
+        self.wheeled = None;
+        self.phase = Phase::Barred;
         self.progress(false)
     }
 

@@ -24,6 +24,7 @@ pub enum LongPhase {
     End,
     Fast,
     Full,
+    Barred,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -145,6 +146,7 @@ impl Render for LongBar {
             LongPhase::End => Word::LongEnd,
             LongPhase::Fast => Word::LongFast,
             LongPhase::Full => Word::LongFull,
+            LongPhase::Barred => Word::LongBarred,
         };
         let (toggle, mark) = if shown.phase == LongPhase::Ready {
             (Word::LongStart, "play")

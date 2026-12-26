@@ -7,7 +7,7 @@ use std::{
 use block2::RcBlock;
 use objc2::{MainThreadMarker, rc::Retained, runtime::AnyObject};
 use objc2_app_kit::{
-    NSApplicationDidChangeScreenParametersNotification, NSEvent, NSView, NSWindow, NSWindowDidBecomeKeyNotification,
+    NSApplicationDidChangeScreenParametersNotification, NSEvent, NSView, NSWindow, NSWindowSharingType, NSWindowDidBecomeKeyNotification,
     NSWindowDidChangeBackingPropertiesNotification, NSWindowDidResignKeyNotification, NSWindowDidResizeNotification, NSWindowWillCloseNotification,
     NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification, NSWorkspaceDidWakeNotification,
 };
@@ -283,7 +283,11 @@ impl Panel {
         taskbar::sit_on(bar);
     }
 
-    pub fn keep_out_of_pictures(&self) {}
+    pub fn keep_out_of_pictures(&self) {
+        if self.alive() {
+            self.0.inner.window.setSharingType(NSWindowSharingType::None);
+        }
+    }
 
     pub fn show(&self, on: bool) {
         if !self.alive() {

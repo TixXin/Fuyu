@@ -18,7 +18,7 @@ use objc2::{
 };
 use objc2_app_kit::{
     NSApplicationActivationPolicy, NSBackingStoreType, NSColorSpace, NSEvent, NSPanel, NSPopUpMenuWindowLevel, NSResponder, NSScreen, NSSystemColorsDidChangeNotification, NSView, NSWindow,
-    NSWindowDidChangeBackingPropertiesNotification, NSWindowStyleMask, NSWorkspace, NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification, NSWorkspaceActiveSpaceDidChangeNotification,
+    NSWindowDidChangeBackingPropertiesNotification, NSWindowSharingType, NSWindowStyleMask, NSWorkspace, NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification, NSWorkspaceActiveSpaceDidChangeNotification,
     NSWorkspaceWillPowerOffNotification,
 };
 use objc2_foundation::{NSNotificationCenter, NSPoint, NSRect, NSSize};
@@ -167,6 +167,14 @@ fn pop_ups_and_pins_stay_on_their_own_level() {
         let _panel = adopt(&bench, kind);
         assert_eq!(bench.window.level(), level, "{kind:?}");
     }
+}
+
+fn a_panel_can_be_kept_out_of_pictures() {
+    let bench = made_like_gpui(at_the_top());
+    let panel = adopt(&bench, Kind::Popup);
+    assert_ne!(bench.window.sharingType(), NSWindowSharingType::None);
+    panel.keep_out_of_pictures();
+    assert_eq!(bench.window.sharingType(), NSWindowSharingType::None);
 }
 
 fn a_panel_beside_the_menu_bar_is_not_pushed_below_it() {
@@ -325,7 +333,8 @@ fn other_colours_and_other_comforts_of_the_system_are_told_at_once() {
 extern "C" fn main() -> i32 {
     keyboard::application().setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
     stand_in_for_the_user();
-    let tests: [(&str, fn()); 25] = [
+    let tests: [(&str, fn()); 26] = [
+        ("a_panel_can_be_kept_out_of_pictures", a_panel_can_be_kept_out_of_pictures),
         ("pop_ups_and_pins_stay_on_their_own_level", pop_ups_and_pins_stay_on_their_own_level),
         ("the_accent_colour_of_the_system_can_be_read", the_accent_colour_of_the_system_can_be_read),
         ("other_colours_and_other_comforts_of_the_system_are_told_at_once", other_colours_and_other_comforts_of_the_system_are_told_at_once),

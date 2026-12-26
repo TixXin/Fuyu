@@ -11,7 +11,7 @@ use fuyu_system_capture::screen::Rect;
 use super::{
     Owned, Ref,
     compose::{self, SlicePlan},
-    draw_cg_image,
+    draw_cg_image, private_windows,
     patience::{Missed, Patience},
 };
 use crate::screen::{
@@ -217,6 +217,7 @@ pub(super) fn selectors_available() -> bool {
             filter,
             c"initWithDisplay:excludingApplications:exceptingWindows:",
         )
+        && instances_respond(filter, c"initWithDisplay:excludingWindows:")
         && instances_respond(filter, c"initWithDesktopIndependentWindow:")
         && instances_respond(filter, c"contentRect")
         && instances_respond(filter, c"pointPixelScale")
@@ -458,28 +459,34 @@ fn hidden() -> Missed {
     Error::failed("this window cannot be captured").into()
 }
 
-fn shoot_slice(displays: Id, slice: &SlicePlan) -> Answer<(Shooting, [Obj; 2])> {
-    let array_cls = class(c"NSArray").ok_or_else(unread)?;
-    let filter_cls = class(c"SCContentFilter").ok_or(Missed::NotHere)?;
-    let empty = send_id(array_cls, c"array");
-    if empty.is_null() {
-        return Err(unread());
+fn listed(windows: Id, wanted: &[u32]) -> Option<Obj> {
+    let list = Obj::owned(send_id(class(c"NSMutableArray")?, c"new"))?;
+    let add: unsafe extern "C" fn(Id, Id, Id) = unsafe { msg_send_fn() };
+    for id in wanted {
+        if let Some(window) = find_in_array(windows, c"windowID", *id) {
+            unsafe { add(list.0, sel(c"addObject:"), window) };
+        }
     }
-    let init_display: unsafe extern "C" fn(Id, Id, Id, Id, Id) -> Id = unsafe { msg_send_fn() };
+    Some(list)
+}
+
+fn whole_display(display: Id, left_out: &Obj) -> Option<Obj> {
+    let allocated = send_id(class(c"SCContentFilter")?, c"alloc");
+    if send_usize(left_out.0, c"count") == 0 {
+        let init: unsafe extern "C" fn(Id, Id, Id, Id, Id) -> Id = unsafe { msg_send_fn() };
+        let selector = sel(c"initWithDisplay:excludingApplications:exceptingWindows:");
+        return Obj::owned(unsafe { init(allocated, selector, display, left_out.0, left_out.0) });
+    }
+    let init: unsafe extern "C" fn(Id, Id, Id, Id) -> Id = unsafe { msg_send_fn() };
+    let selector = sel(c"initWithDisplay:excludingWindows:");
+    Obj::owned(unsafe { init(allocated, selector, display, left_out.0) })
+}
+
+fn shoot_slice(displays: Id, left_out: &Obj, slice: &SlicePlan) -> Answer<(Shooting, [Obj; 2])> {
     let sc_display = find_in_array(displays, c"displayID", slice.display_id).ok_or_else(unread)?;
     let frame = send_rect(sc_display, c"frame");
     let source = source_rect_in_display(slice.sample_rect, frame).ok_or_else(unread)?;
-    let allocated = send_id(filter_cls, c"alloc");
-    let filter = Obj::owned(unsafe {
-        init_display(
-            allocated,
-            sel(c"initWithDisplay:excludingApplications:exceptingWindows:"),
-            sc_display,
-            empty,
-            empty,
-        )
-    })
-    .ok_or_else(unread)?;
+    let filter = whole_display(sc_display, left_out).ok_or_else(unread)?;
     let config =
         make_config(slice.native_pixels.0, slice.native_pixels.1).ok_or(Missed::NotHere)?;
     set_rect(config.0, c"setSourceRect:", source);
@@ -498,11 +505,12 @@ pub(super) fn capture_slices(
     let _pool = Pool::enter();
     let content = shareable_content(patience, deadline)?;
     let displays = send_id(content.0, c"displays");
+    let left_out = listed(send_id(content.0, c"windows"), &private_windows()).ok_or_else(unread)?;
     let mut held = Vec::with_capacity(slices.len());
     let shooting = slices
         .iter()
         .map(|slice| {
-            let (shooting, objects) = shoot_slice(displays, slice)?;
+            let (shooting, objects) = shoot_slice(displays, &left_out, slice)?;
             held.push(objects);
             Ok(shooting)
         })

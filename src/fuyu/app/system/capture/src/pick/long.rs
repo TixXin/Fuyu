@@ -89,11 +89,12 @@ impl Picks {
                 Err(RecvTimeoutError::Disconnected) => return,
                 Err(RecvTimeoutError::Timeout) => {
                     let Some(frame) = self.grab(area) else { continue };
-                    let tick = roll.frame(started.elapsed(), frame);
+                    let mut tick = roll.frame(started.elapsed(), frame);
                     if let Some(amount) = tick.wheel
                         && let Some(wheel) = self.wheel.get()
+                        && !wheel.scroll(centre, amount, roll.progress(false).sideways)
                     {
-                        wheel.scroll(centre, amount, roll.progress(false).sideways);
+                        tick.progress = Some(roll.barred());
                     }
                     if let Some(progress) = tick.progress {
                         self.show(session, progress);

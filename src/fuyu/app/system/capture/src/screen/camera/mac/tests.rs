@@ -715,6 +715,8 @@ fn our_own_pins_and_popups_can_be_picked_but_not_the_island_or_a_cover() {
         ..shown(3, small)
     };
     assert!(!offered(&hidden, true) && !offered(&kept_out, true));
+    assert!(is_private(&kept_out, 1) && !is_private(&kept_out, 2));
+    assert!(!is_private(&shown(3, small), 1));
     assert!(!offered(&shown(3, cg(0.0, 0.0, 7.0, 300.0)), true));
 }
 

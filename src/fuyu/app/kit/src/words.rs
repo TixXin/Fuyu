@@ -241,6 +241,7 @@ words! {
     LongEnd: "到底了，点完成就复制", "Reached the end. Press Done to copy";
     LongFast: "这一下滚太多，接不上了。往回滚一点就好", "That scroll went too far to join up. Scroll back a little";
     LongFull: "已到 2 万像素上限", "Reached the 20,000 px limit";
+    LongBarred: "自动滚动要先在系统设置里给浮屿开「辅助功能」。也可以自己在框里滚", "To scroll by itself, Fuyu needs Accessibility in System Settings. You can also scroll inside the frame yourself";
     LongKeys: "空格 开始 / 暂停 · H 横向 / 竖向 · Enter 完成 · Esc 取消", "Space start / pause, H sideways / down, Enter done, Esc cancel";
     PickShortcuts: "快捷键", "Shortcuts";
     PickDrag: "拖动", "Drag";
