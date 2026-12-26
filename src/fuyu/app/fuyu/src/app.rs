@@ -160,6 +160,7 @@ struct Front {
     first: first::First,
     said_who: Cell<bool>,
     slips: Arc<Slips>,
+    queued: ring::Queued,
     updates: Option<Updates>,
 }
 
@@ -487,13 +488,16 @@ impl Front {
 
     fn ring(&self, ring: Ring, cx: &mut AsyncApp) {
         drop(self.island.update(cx, |island, window, cx| match ring {
-            Ring::Rang { owner, id, notice } => {
+            Ring::Rang { owner, id, notice, ticket } => self.queued.offer(ring::key(&owner, &id), ticket, || {
                 let shown = ring::banner(&owner, &id, &notice, self.lang.get());
                 self.slips.sounds_by_itself(FUYU, &shown.banner.id, notice.sound.is_some());
-                log::info!("a timer of {owner} rang: {:?}", island.notify_user(shown, window, cx));
-            }
+                let answer = island.notify_user(shown, window, cx);
+                log::info!("a timer of {owner} rang: {answer:?}");
+                answer
+            }),
             Ring::Over { owner, id } => {
                 let key = ring::key(&owner, &id);
+                self.queued.forget(&key);
                 self.slips.sounds_by_itself(FUYU, &key, false);
                 island.withdraw(FUYU, &key, window, cx);
             }
@@ -628,9 +632,11 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         last.hear(moment);
         drop(moments.unbounded_send(Event::Moment(moment)));
     });
+    let queued = ring::Queued::default();
     let open = async {
         let signals = Signals::listen(told.clone()).map_err(|error| format!("system messages: {error}"))?;
-        let asked = OpenIsland { host: Rc::new(Desktop { plugins: bridge.clone(), engine: Arc::clone(&engine), events: events.clone(), card_keys, last_page, position: tastes.position(), slips: Arc::clone(&slips) }), settings: tastes.island(), desk: Desk::new(Wishes::default(), []), signals, told };
+        let host = Rc::new(Desktop { plugins: bridge.clone(), engine: Arc::clone(&engine), events: events.clone(), card_keys, last_page, position: tastes.position(), slips: Arc::clone(&slips), queued: queued.clone() });
+        let asked = OpenIsland { host, settings: tastes.island(), desk: Desk::new(Wishes::default(), []), signals, told };
         let island = app_shell_ui::open(asked, cx).await.map_err(|error| format!("the island window: {error:#}"))?;
         let ready = island.update(cx, |island, window, cx| {
             if off {
@@ -743,7 +749,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         tray: RefCell::new(tray), tray_card, login,
         shown: Cell::new(IslandNow::at_start(off)),
         off: Rc::new(Cell::new(off)), saving_off: Cell::new(false),
-        first, said_who: Cell::new(false), slips, updates,
+        first, said_who: Cell::new(false), slips, queued, updates,
     };
     front.tray_actions(cx);
     front.list_in_tray();

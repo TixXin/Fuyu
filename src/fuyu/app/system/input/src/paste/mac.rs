@@ -58,18 +58,26 @@ fn other_in_front(
 
 pub struct System;
 
+fn target(own: u32, process: u32, path: &str, number: Option<u32>) -> Option<Window> {
+    Some(Window {
+        id: number? as isize,
+        own: process == own,
+        elevated: false,
+        remote: is_remote_app(path),
+    })
+}
+
 impl Desk for System {
+    fn unlocked(&self) -> bool {
+        matches!(app_system_machine::power::is_locked(), Ok(false))
+    }
+
     fn front(&self) -> Option<Window> {
         let own = std::process::id();
         let rest = || thread::sleep(LOOKS_AGAIN_AFTER);
         let process = other_in_front(own, mac::front_process, rest)?;
         let path = mac::path_of(process).unwrap_or_default();
-        Some(Window {
-            id: process as isize,
-            own: process == own,
-            elevated: false,
-            remote: is_remote_app(&path),
-        })
+        target(own, process, &path, mac::focused_window(process))
     }
 
     fn paste(&self) {
@@ -81,7 +89,7 @@ impl Desk for System {
     }
 
     fn may_send_keys(&self) -> bool {
-        mac::may_post_events()
+        mac::may_post_events() && mac::can_read_focus()
     }
 
     fn pause(&self, duration: Duration) {
@@ -92,6 +100,13 @@ impl Desk for System {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_windows_of_the_same_process_are_different_targets() {
+        let window = |number| target(7, 42, "/Applications/Editor.app", number);
+        assert_ne!(window(Some(17)), window(Some(18)));
+        assert_eq!(window(None), None);
+    }
 
     #[test]
     fn mac_remote_desktop_and_vm_apps_are_recognized() {

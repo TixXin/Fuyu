@@ -1,4 +1,4 @@
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Weak, mpsc};
 
 use app_system_base::{Error, contract::Out};
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -8,14 +8,14 @@ use super::{
     Shared,
     content::{Held, Picture},
     kept::{Entry, Stamp, State},
-    lock, picture,
+    lock, pending::Pending, picture,
 };
 
 pub struct Fresh {
     pub stamp: Stamp,
     pub private: bool,
     pub version: u64,
-    pub held: Held,
+    pub held: Pending,
 }
 
 pub enum Job {
@@ -25,6 +25,7 @@ pub enum Job {
         owner: String,
         after: Option<u64>,
         out: Out<Change>,
+        live: Weak<()>,
     },
     Leave(u64),
     Stop,
@@ -36,18 +37,25 @@ struct Sink {
     id: u64,
     owner: String,
     out: Out<Change>,
+    live: Weak<()>,
 }
 
 pub fn run(shared: &Arc<Shared>, jobs: mpsc::Receiver<Job>) {
     let mut sinks: Vec<Sink> = Vec::new();
     for job in jobs {
+        let _ = lock(&shared.gate).flush();
+        sinks.retain(|sink| sink.live.strong_count() > 0);
         match job {
-            Job::Entry(fresh) => {
+            Job::Entry(mut fresh) => {
                 let version = fresh.version;
-                let entry = Arc::new(ready(*fresh));
-                keep(shared, &entry, version);
+                let data = fresh.held.take();
+                let lost = data.is_err();
+                let entry = Arc::new(ready(fresh.stamp, fresh.private, data.unwrap_or_default()));
+                if !lost {
+                    keep(shared, &entry, version);
+                }
                 for sink in &sinks {
-                    send(shared, sink, &entry);
+                    send(shared, sink, &entry, lost);
                 }
             }
             Job::Join {
@@ -55,8 +63,12 @@ pub fn run(shared: &Arc<Shared>, jobs: mpsc::Receiver<Job>) {
                 owner,
                 after,
                 out,
+                live,
             } => {
-                let sink = Sink { id, owner, out };
+                if live.strong_count() == 0 {
+                    continue;
+                }
+                let sink = Sink { id, owner, out, live };
                 if let Some(after) = after {
                     let missed = {
                         let mut kept = lock(&shared.kept);
@@ -65,7 +77,7 @@ pub fn run(shared: &Arc<Shared>, jobs: mpsc::Receiver<Job>) {
                         kept.after(after)
                     };
                     for entry in missed {
-                        send(shared, &sink, &entry);
+                        send(shared, &sink, &entry, false);
                     }
                 }
                 sinks.push(sink);
@@ -85,16 +97,16 @@ pub fn png_of(picture: Picture) -> Option<Vec<u8>> {
     }
 }
 
-fn ready(fresh: Fresh) -> Entry {
+fn ready(stamp: Stamp, private: bool, held: Held) -> Entry {
     let Held {
         text,
         html,
         picture,
         files,
-    } = fresh.held;
+    } = held;
     Entry {
-        stamp: fresh.stamp,
-        private: fresh.private,
+        stamp,
+        private,
         text,
         html,
         png: picture.and_then(png_of),
@@ -153,7 +165,10 @@ pub fn hand_over(shared: &Shared, owner: &str, entry: &Entry) -> (Content, Vec<(
     (content, missing)
 }
 
-fn send(shared: &Shared, sink: &Sink, entry: &Entry) {
+fn send(shared: &Shared, sink: &Sink, entry: &Entry, lost: bool) {
+    if sink.live.strong_count() == 0 {
+        return;
+    }
     let (content, missing) = hand_over(shared, &sink.owner, entry);
     let change = Change {
         seq: entry.stamp.seq,
@@ -163,7 +178,11 @@ fn send(shared: &Shared, sink: &Sink, entry: &Entry) {
         written_by: entry.stamp.written_by.clone(),
         program: entry.stamp.program.clone(),
         kinds: entry.stamp.kinds.clone(),
-        missing: missing.into_iter().map(|(kind, _)| kind).collect(),
+        missing: if lost {
+            entry.stamp.kinds.clone()
+        } else {
+            missing.into_iter().map(|(kind, _)| kind).collect()
+        },
         content,
     };
     let _ = sink.out.send(&change);

@@ -1,24 +1,22 @@
 use std::{
     ptr::NonNull,
     sync::{
-        Once,
+        Arc,
         atomic::{AtomicI32, Ordering},
     },
 };
 
 use block2::RcBlock;
-use objc2::rc::autoreleasepool;
+use objc2::{rc::{Retained, autoreleasepool}, runtime::ProtocolObject};
 use objc2_app_kit::{
     NSRunningApplication, NSWorkspace, NSWorkspaceApplicationKey,
     NSWorkspaceDidActivateApplicationNotification, NSWorkspaceDidDeactivateApplicationNotification,
 };
-use objc2_foundation::{NSNotification, NSNotificationName};
+use objc2_foundation::{NSNotification, NSNotificationName, NSObjectProtocol};
 
 const NOT_KNOWN: i32 = 0;
 
 struct Front(AtomicI32);
-
-static FRONT: Front = Front(AtomicI32::new(NOT_KNOWN));
 
 impl Front {
     fn came(&self, process: i32) {
@@ -45,33 +43,56 @@ impl Front {
     }
 }
 
-fn hear(name: &NSNotificationName, heard: fn(&Front, i32)) {
+struct Token(Retained<ProtocolObject<dyn NSObjectProtocol>>);
+
+unsafe impl Send for Token {}
+
+impl Drop for Token {
+    fn drop(&mut self) {
+        autoreleasepool(|_| {
+            let center = NSWorkspace::sharedWorkspace().notificationCenter();
+            unsafe { center.removeObserver((*self.0).as_ref()) };
+        });
+    }
+}
+
+fn hear(front: Arc<Front>, name: &NSNotificationName, heard: fn(&Front, i32)) -> Token {
     let block = RcBlock::new(move |told: NonNull<NSNotification>| {
         let info = unsafe { told.as_ref() }.userInfo();
         let app = info.and_then(|info| info.objectForKey(unsafe { NSWorkspaceApplicationKey }));
         if let Some(app) = app.and_then(|app| app.downcast::<NSRunningApplication>().ok()) {
-            heard(&FRONT, app.processIdentifier());
+            heard(&front, app.processIdentifier());
         }
     });
     let center = NSWorkspace::sharedWorkspace().notificationCenter();
     let token = unsafe {
         center.addObserverForName_object_queue_usingBlock(Some(name), None, None, &block)
     };
-    std::mem::forget(token);
+    Token(token)
 }
 
-fn follow() {
-    static FOLLOWED: Once = Once::new();
-    FOLLOWED.call_once(|| {
-        hear(
-            unsafe { NSWorkspaceDidActivateApplicationNotification },
-            Front::came,
-        );
-        hear(
-            unsafe { NSWorkspaceDidDeactivateApplicationNotification },
-            Front::went,
-        );
+pub struct Watch {
+    front: Arc<Front>,
+    _tokens: [Token; 2],
+}
+
+impl Watch {
+    pub fn process(&self) -> Option<i32> {
+        self.front.process(process)
+    }
+}
+
+pub fn follow() -> Watch {
+    let front = Arc::new(Front(AtomicI32::new(NOT_KNOWN)));
+    let tokens = autoreleasepool(|_| {
+        let came = unsafe { NSWorkspaceDidActivateApplicationNotification };
+        let went = unsafe { NSWorkspaceDidDeactivateApplicationNotification };
+        [
+            hear(front.clone(), came, Front::came),
+            hear(front.clone(), went, Front::went),
+        ]
     });
+    Watch { front, _tokens: tokens }
 }
 
 fn ask_everyone() -> Option<i32> {
@@ -83,10 +104,7 @@ fn ask_everyone() -> Option<i32> {
 }
 
 pub fn process() -> Option<i32> {
-    autoreleasepool(|_| {
-        follow();
-        FRONT.process(ask_everyone)
-    })
+    autoreleasepool(|_| ask_everyone())
 }
 
 #[cfg(test)]
@@ -95,6 +113,18 @@ mod tests {
 
     fn nobody_is_asked() -> Option<i32> {
         panic!("the answer is known")
+    }
+
+    #[test]
+    fn the_last_user_releases_both_workspace_callbacks() {
+        let front = autoreleasepool(|_| {
+            let watch = follow();
+            let front = Arc::downgrade(&watch.front);
+            assert!(front.strong_count() >= 3);
+            drop(watch);
+            front
+        });
+        assert!(front.upgrade().is_none());
     }
 
     #[test]

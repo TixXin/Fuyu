@@ -1,6 +1,7 @@
 mod book;
 #[cfg(target_os = "macos")]
 mod mac;
+mod presentation;
 mod service;
 
 use std::{
@@ -24,6 +25,7 @@ use crate::{
 #[cfg(windows)]
 use crate::window::Messages;
 
+pub use presentation::Presentation;
 pub use service::TimerService;
 
 const PATIENT_CAP: Duration = Duration::from_secs(30);
@@ -32,6 +34,13 @@ const BLIND_CAP: Duration = Duration::from_secs(1);
 pub trait DueSink: Send + Sync {
     fn due(&self, owner: &str, due: &Due, notice: &Notice);
     fn dismiss(&self, owner: &str, id: &str);
+
+    fn present(&self, owner: &str, due: &Due, notice: &Notice, ticket: Presentation) {
+        ticket.show(|| {
+            self.due(owner, due, notice);
+            true
+        });
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,12 +62,23 @@ pub struct Setup {
 
 struct State {
     core: Core,
-    pending: BTreeSet<String>,
     unread: bool,
+    released: BTreeSet<String>,
+    dirty: bool,
     problem: Option<Problem>,
     running: bool,
     poked: bool,
     stopped: bool,
+}
+
+impl State {
+    fn needs_save(&self) -> bool {
+        self.dirty || !self.released.is_empty()
+    }
+
+    fn idle(&self) -> bool {
+        !self.needs_save() && !self.unread && self.core.is_idle()
+    }
 }
 
 struct Inner {
@@ -107,8 +127,9 @@ impl Timer {
         }
         let state = State {
             core,
-            pending: disabled,
             unread,
+            released: disabled,
+            dirty: false,
             problem,
             running: false,
             poked: false,
@@ -138,7 +159,8 @@ impl Timer {
     }
 
     pub fn at(&self, owner: &str, at: At) -> Result<()> {
-        self.inner.step();
+        let _turn = self.inner.turn();
+        self.inner.tick();
         let id = at.id.clone();
         let replaced = self.inner.change(|core, _| core.at(owner, at))?;
         self.dismiss_if(replaced, owner, &id);
@@ -146,7 +168,8 @@ impl Timer {
     }
 
     pub fn after(&self, owner: &str, after: After) -> Result<()> {
-        self.inner.step();
+        let _turn = self.inner.turn();
+        self.inner.tick();
         let id = after.id.clone();
         let replaced = self
             .inner
@@ -156,21 +179,32 @@ impl Timer {
     }
 
     pub fn ensure(&self, owner: &str, after: After) -> Result<bool> {
-        self.inner.step();
+        let _turn = self.inner.turn();
+        self.inner.tick();
         self.inner
             .change(|core, now| core.ensure(owner, after, now))
     }
 
     pub fn every(&self, owner: &str, every: Every) -> Result<()> {
-        self.inner.step();
-        let now = instant(self.inner.setup.clock.as_ref());
-        let mut state = self.inner.lock();
-        state.core.every(owner, every, now)?;
-        self.inner.rouse(&mut state);
+        let _turn = self.inner.turn();
+        self.inner.tick();
+        {
+            let mut state = self.inner.lock();
+            if !state.unread && !state.core.persistent(owner, &every.id) {
+                let now = instant(self.inner.setup.clock.as_ref());
+                state.core.every(owner, every, now)?;
+                self.inner.rouse(&mut state);
+                return Ok(());
+            }
+        }
+        let id = every.id.clone();
+        let replaced = self.inner.change(|core, now| core.every(owner, every, now))?;
+        self.dismiss_if(replaced, owner, &id);
         Ok(())
     }
 
     pub fn cancel(&self, owner: &str, cancel: &Cancel) -> Result<bool> {
+        let _turn = self.inner.turn();
         let removed = self
             .inner
             .change(|core, _| core.cancel(owner, &cancel.id))?;
@@ -179,6 +213,7 @@ impl Timer {
     }
 
     pub fn snooze(&self, owner: &str, id: &str, millis: u64) -> Result<()> {
+        let _turn = self.inner.turn();
         self.inner
             .change(|core, now| core.snooze(owner, id, millis, now))?;
         self.inner.setup.due.dismiss(owner, id);
@@ -187,6 +222,7 @@ impl Timer {
     }
 
     pub fn acted(&self, owner: &str, id: &str, action: &str) -> Result<()> {
+        let _turn = self.inner.turn();
         self.inner.change(|core, _| core.acted(owner, id, action))?;
         self.inner.setup.due.dismiss(owner, id);
         self.inner.deliver();
@@ -194,28 +230,29 @@ impl Timer {
     }
 
     pub fn resume(&self) {
+        let _turn = self.inner.turn();
         self.inner.deliver();
     }
 
     pub fn release(&self, owner: &str) -> Result<()> {
-        let (ringing, saved) = {
-            let _delivery = self.inner.delivering.lock().unwrap_or_else(PoisonError::into_inner);
-            let now = instant(self.inner.setup.clock.as_ref());
+        let _turn = self.inner.turn();
+        let ringing = {
             let mut state = self.inner.lock();
-            let read = self.inner.reread(&mut state, now);
-            if read.is_ok() && !state.core.holds(owner) && !state.pending.contains(owner) {
+            if !state.unread && !state.core.holds(owner) && !state.released.contains(owner) {
                 return Ok(());
             }
-            let ringing = state.core.release(owner);
-            state.pending.insert(owner.to_owned());
-            let saved = read.and_then(|()| self.inner.save(&mut state));
-            self.inner.rouse(&mut state);
-            (ringing, saved)
+            state.released.insert(owner.to_owned());
+            state.core.release(owner)
         };
         for id in ringing {
             self.inner.setup.due.dismiss(owner, &id);
         }
-        saved
+        let now = instant(self.inner.setup.clock.as_ref());
+        let mut state = self.inner.lock();
+        let result = self.inner.reread(&mut state, now)
+            .and_then(|()| self.inner.save(&mut state));
+        self.inner.rouse(&mut state);
+        result
     }
 
     pub fn poke(&self) {
@@ -249,6 +286,10 @@ impl Inner {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn turn(&self) -> MutexGuard<'_, ()> {
+        self.delivering.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn change<R>(
         self: &Arc<Self>,
         edit: impl FnOnce(&mut Core, Instant) -> Result<R>,
@@ -275,7 +316,7 @@ impl Inner {
             Some(Loaded::Unreadable(error)) => return Err(error),
             _ => {}
         }
-        for owner in &state.pending {
+        for owner in &state.released {
             state.core.release(owner);
         }
         state.unread = false;
@@ -287,14 +328,14 @@ impl Inner {
         if let Some(file) = &self.setup.file {
             store::save(file, &state.core.save())?;
         }
-        state.pending.clear();
+        state.released.clear();
+        state.dirty = false;
         Ok(())
     }
 
     fn rouse(self: &Arc<Self>, state: &mut State) {
         state.poked = true;
-        let needed = !state.core.is_idle() || !state.pending.is_empty();
-        if self.setup.threaded && !state.running && needed {
+        if self.setup.threaded && !state.running && !state.idle() {
             let inner = Arc::clone(self);
             let started = thread::Builder::new()
                 .name("fuyu-timer".into())
@@ -310,17 +351,32 @@ impl Inner {
     }
 
     fn step(self: &Arc<Self>) -> Option<Duration> {
-        let delivery = self.delivering.lock().unwrap_or_else(PoisonError::into_inner);
+        let _turn = self.turn();
+        self.tick()
+    }
+
+    fn tick(self: &Arc<Self>) -> Option<Duration> {
         let now = instant(self.setup.clock.as_ref());
-        let step = {
+        let (step, offers) = {
             let mut state = self.lock();
-            let caught_up = self.reread(&mut state, now).is_ok();
-            let step = state.core.step(now);
-            if (step.save || !state.pending.is_empty()) && caught_up {
-                let _ = self.save(&mut state);
+            if state.stopped {
+                return None;
             }
-            step
+            if self.reread(&mut state, now).is_err() {
+                return Some(BLIND_CAP);
+            }
+            let step = state.core.step(now);
+            state.dirty |= step.save;
+            let offers = if state.needs_save() && self.save(&mut state).is_err() {
+                Vec::new()
+            } else {
+                state.core.presentations(self)
+            };
+            (step, offers)
         };
+        for (owner, id) in step.expired {
+            self.setup.due.dismiss(&owner, &id);
+        }
         if !step.clock_changed.is_empty() {
             let body = Now {
                 unix_ms: now.wall,
@@ -334,40 +390,43 @@ impl Inner {
                 }
             }
         }
-        for ring in &step.rings {
-            if let Some(notice) = &ring.notice {
-                self.setup.due.due(&ring.owner, &ring.due, notice);
-            }
-            if ring.repeating
-                && let Ok(body) = serde_json::to_value(&ring.due)
-            {
-                self.setup
-                    .events
-                    .emit(&ring.owner, SERVICE, event::DUE, body);
+        for (owner, due, notice, ticket) in offers {
+            self.setup.due.present(&owner, &due, &notice, ticket);
+        }
+        for (owner, due) in step.repeats {
+            if let Ok(body) = serde_json::to_value(due) {
+                self.setup.events.emit(&owner, SERVICE, event::DUE, body);
             }
         }
-        drop(delivery);
         self.deliver();
-        step.wait_ms
-            .map(|ms| Duration::from_millis(ms.unsigned_abs()))
+        let wait = step.wait_ms.map(|ms| Duration::from_millis(ms.unsigned_abs()));
+        let state = self.lock();
+        if state.needs_save() || state.core.pending() {
+            Some(wait.map_or(BLIND_CAP, |wait| wait.min(BLIND_CAP)))
+        } else {
+            wait
+        }
     }
 
     fn deliver(self: &Arc<Self>) {
-        let _one_at_a_time = self
-            .delivering
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let waiting: Vec<_> = self.lock().core.waiting.iter_mut().filter_map(|item| {
-            if item.sending.strong_count() != 0 {
-                return None;
+        let waiting: Vec<_> = {
+            let mut state = self.lock();
+            if state.dirty || state.unread {
+                return;
             }
-            let ticket = Arc::new(());
-            item.sending = Arc::downgrade(&ticket);
-            Some((item.clone(), ticket))
-        }).collect();
-        let mut refused = Vec::new();
+            state.core.waiting.iter_mut().filter_map(|item| {
+                if item.sending.strong_count() != 0 {
+                    return None;
+                }
+                let ticket = Arc::new(());
+                item.sending = Arc::downgrade(&ticket);
+                Some((item.clone(), ticket))
+            }).collect()
+        };
+        let mut refused = BTreeSet::new();
         for (item, ticket) in waiting {
-            if refused.contains(&item.owner) {
+            let stream = (item.owner.clone(), item.event.clone());
+            if refused.contains(&stream) {
                 continue;
             }
             let inner = Arc::downgrade(self);
@@ -377,19 +436,29 @@ impl Inner {
                 }
             });
             if !self.setup.events.emit_confirmed(&item.owner, SERVICE, &item.event, item.body, done) {
-                refused.push(item.owner);
+                refused.insert(stream);
             }
+        }
+        let mut state = self.lock();
+        if state.core.confirm() {
+            self.save_or_retry(&mut state);
         }
     }
 
-    fn confirm(&self, ticket: &Arc<()>) {
+    fn confirm(self: &Arc<Self>, ticket: &Arc<()>) {
         let mut state = self.lock();
         let sent = Arc::downgrade(ticket);
         if let Some(at) = state.core.waiting.iter().position(|item| item.sending.ptr_eq(&sent)) {
             state.core.waiting.remove(at);
-            if !state.unread {
-                let _ = self.save(&mut state);
-            }
+            state.core.confirm();
+            self.save_or_retry(&mut state);
+        }
+    }
+
+    fn save_or_retry(self: &Arc<Self>, state: &mut State) {
+        if state.unread || self.save(state).is_err() {
+            state.dirty = true;
+            self.rouse(state);
         }
     }
 }
@@ -412,12 +481,11 @@ fn run(inner: &Arc<Inner>) {
     loop {
         let wait = inner.step().map_or(cap, |wait| wait.min(cap));
         let mut state = inner.lock();
-        if state.stopped || (state.core.is_idle() && state.pending.is_empty()) {
+        if state.stopped || state.idle() {
             state.running = false;
             break;
         }
         if !state.poked {
-            let wait = if state.pending.is_empty() { wait } else { wait.min(BLIND_CAP) };
             state = inner
                 .wake
                 .wait_timeout(state, wait)

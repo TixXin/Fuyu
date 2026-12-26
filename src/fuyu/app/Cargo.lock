@@ -543,6 +543,7 @@ name = "app-system-input"
 version = "0.1.0"
 dependencies = [
  "app-system-base",
+ "app-system-machine",
  "base64 0.22.1",
  "block2 0.6.2",
  "clipboard-win",
@@ -556,6 +557,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "serde",
  "serde_json",
+ "tempfile",
  "windows",
 ]
 

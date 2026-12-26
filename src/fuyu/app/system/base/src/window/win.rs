@@ -102,21 +102,60 @@ impl Window {
         &self,
         work: impl FnOnce(HWND) -> R + Send + 'static,
     ) -> Result<R> {
+        self.run_for(PATIENCE, work)
+    }
+
+    fn run_for<R: Send + 'static>(
+        &self,
+        patience: Duration,
+        work: impl FnOnce(HWND) -> R + Send + 'static,
+    ) -> Result<R> {
         let window = self.core.window;
         if unsafe { GetCurrentThreadId() } == self.core.thread {
             return Ok(work(handle(window)));
         }
         let (give, take) = mpsc::channel();
-        lock(&self.core.shared.work).push_back(Box::new(move || {
-            let _ = give.send(work(handle(window)));
-        }));
-        unsafe { PostMessageW(Some(handle(window)), RUN, WPARAM(0), LPARAM(0)) }.os()?;
-        take.recv_timeout(PATIENCE).map_err(|error| match error {
+        {
+            let mut queue = lock(&self.core.shared.work);
+            unsafe { PostMessageW(Some(handle(window)), RUN, WPARAM(0), LPARAM(0)) }.os()?;
+            queue.push_back(Box::new(move || {
+                let _ = give.send(work(handle(window)));
+            }));
+        }
+        take.recv_timeout(patience).map_err(|error| match error {
             mpsc::RecvTimeoutError::Timeout => Error::timeout("the message thread is stuck"),
             mpsc::RecvTimeoutError::Disconnected => {
                 Error::failed("the work on the message thread panicked")
             }
         })
+    }
+
+    pub fn register<T: Send + 'static>(
+        &self,
+        acquire: impl FnOnce(HWND) -> Result<T> + Send + 'static,
+        release: impl FnOnce(HWND, T) + Send + 'static,
+    ) -> Result<Subscription> {
+        self.register_for(PATIENCE, acquire, release)
+    }
+
+    pub(super) fn register_for<T: Send + 'static>(
+        &self,
+        patience: Duration,
+        acquire: impl FnOnce(HWND) -> Result<T> + Send + 'static,
+        release: impl FnOnce(HWND, T) + Send + 'static,
+    ) -> Result<Subscription> {
+        let waiting = Arc::new(());
+        let wanted = Arc::downgrade(&waiting);
+        let window = self.clone();
+        self.run_for(patience, move |handle| {
+            if wanted.strong_count() == 0 {
+                return Err(Error::timeout("the registration was cancelled"));
+            }
+            let token = acquire(handle)?;
+            Ok(Subscription::new(move || {
+                let _ = window.run(move |handle| release(handle, token));
+            }))
+        })?
     }
 
     pub fn listen(

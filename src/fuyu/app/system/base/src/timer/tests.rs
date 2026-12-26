@@ -702,6 +702,7 @@ fn a_failed_release_stops_ringing_and_retries_without_reviving_old_timers() {
     rig.timer.at("a", bell("shown", START)).unwrap();
     rig.timer.at("a", bell("soon", START + MINUTE)).unwrap();
     rig.timer.at("a", bell("later", START + 3 * MINUTE)).unwrap();
+    rig.timer.at("b", at("saved", START)).unwrap();
     rig.timer.at("b", at("other", START + MINUTE)).unwrap();
     assert_eq!(rig.shown.take(), ["show a shown shown"]);
     let blocked = rig.dir.join("timer.json.tmp");
@@ -710,10 +711,11 @@ fn a_failed_release_stops_ringing_and_retries_without_reviving_old_timers() {
     assert_eq!(rig.shown.take(), ["dismiss a shown"]);
     rig.events.refuse(false);
     rig.timer.resume();
-    assert_eq!(rig.pass(MINUTE), ["b other"]);
+    assert_eq!(rig.rang(), ["b saved"]);
+    assert!(rig.pass(MINUTE).is_empty());
     assert!(rig.shown.take().is_empty());
     fs::remove_dir(blocked).unwrap();
-    rig.timer.step();
+    assert_eq!(rig.pass(0), ["b other"]);
     rig.restart();
     assert!(rig.pass(3 * MINUTE).is_empty());
     assert!(rig.shown.take().is_empty());
@@ -753,3 +755,5 @@ fn disabled_plugins_cannot_fire_overdue_timers_on_startup() {
     timer.step();
     assert_eq!(rig.rang(), ["b other"]);
 }
+
+mod reliability;

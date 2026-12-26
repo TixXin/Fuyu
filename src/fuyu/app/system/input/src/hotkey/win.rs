@@ -46,8 +46,8 @@ impl System {
         }
     }
 
-    fn register(&self, window: &Window, id: i32, accelerator: Accelerator) -> Result<()> {
-        window.run(move |handle: HWND| {
+    fn register(&self, window: &Window, id: i32, accelerator: Accelerator) -> Result<Subscription> {
+        window.register(move |handle: HWND| {
             let modifiers = HOT_KEY_MODIFIERS(accelerator.modifiers) | MOD_NOREPEAT;
             unsafe { RegisterHotKey(Some(handle), id, modifiers, accelerator.key) }.map_err(
                 |error| {
@@ -61,7 +61,9 @@ impl System {
                     }
                 },
             )
-        })?
+        }, move |handle, ()| {
+            let _ = unsafe { UnregisterHotKey(Some(handle), id) };
+        })
     }
 }
 
@@ -111,10 +113,10 @@ impl Keyboard for System {
             }
             None
         });
-        self.register(&window, id, accelerator)?;
+        let registration = self.register(&window, id, accelerator)?;
         Ok(Subscription::new(move || {
-            let _ = window.run(move |handle| unsafe { UnregisterHotKey(Some(handle), id) }.os());
             drop(listener);
+            drop(registration);
         }))
     }
 

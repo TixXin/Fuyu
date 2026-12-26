@@ -441,6 +441,12 @@ impl Reach for Target {
 #[derive(Default)]
 pub struct System;
 
+fn front_window(process: i32) -> Option<Window> {
+    let front = u32::try_from(process).ok()?;
+    let window = on_screen().into_iter().find(|window| window.pid == front)?;
+    describe(vec![window], Vec::new()).pop()
+}
+
 impl Desk for System {
     fn list(&self) -> Result<Vec<Window>> {
         let seen = on_screen();
@@ -449,9 +455,12 @@ impl Desk for System {
     }
 
     fn front(&self) -> Option<Window> {
-        let front = u32::try_from(front_process()?).ok()?;
-        let window = on_screen().into_iter().find(|window| window.pid == front)?;
-        describe(vec![window], Vec::new()).pop()
+        front_process().and_then(front_window)
+    }
+
+    fn follow(self: std::sync::Arc<Self>) -> Box<dyn Fn() -> Option<Window> + Send> {
+        let watch = app_system_base::front::follow();
+        Box::new(move || watch.process().and_then(front_window))
     }
 
     fn focus(&self, id: u64) -> Result<()> {

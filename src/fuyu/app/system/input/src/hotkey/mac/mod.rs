@@ -249,8 +249,11 @@ fn reconcile(state: &Mutex<State>, backend: &dyn Backend) -> Vec<(u64, Error)> {
 }
 
 fn follow_layout(state: &Arc<Mutex<State>>, backend: &Arc<dyn Backend>) {
-    if lock(state).layout_observer.is_some() {
-        return;
+    {
+        let guard = lock(state);
+        if guard.claims.is_empty() || guard.layout_observer.is_some() {
+            return;
+        }
     }
     let weak_state = Arc::downgrade(state);
     let weak_backend = Arc::downgrade(backend);
@@ -259,7 +262,10 @@ fn follow_layout(state: &Arc<Mutex<State>>, backend: &Arc<dyn Backend>) {
             reconcile(&state, &*backend);
         }
     }));
-    lock(state).layout_observer = observer;
+    let mut guard = lock(state);
+    if !guard.claims.is_empty() && guard.layout_observer.is_none() {
+        guard.layout_observer = observer;
+    }
 }
 
 fn dispatch_to(state: &Mutex<State>, id: u32, press: Press) {
@@ -283,13 +289,6 @@ pub struct System {
     state: Arc<Mutex<State>>,
     next_token: AtomicU64,
     patience: Duration,
-}
-
-impl Drop for System {
-    fn drop(&mut self) {
-        let observer = lock(&self.state).layout_observer.take();
-        drop(observer);
-    }
 }
 
 impl System {
@@ -320,10 +319,8 @@ impl System {
     fn dispatch_event(&self, id: u32, press: Press) {
         dispatch_to(&self.state, id, press);
     }
-}
 
-impl Keyboard for System {
-    fn claim(&self, accelerator: Accelerator, _: bool, on: OnPress) -> Result<Subscription> {
+    fn hold(&self, accelerator: Accelerator, on: OnPress, follow: bool) -> Result<Subscription> {
         if !layout::is_supported(accelerator.key) {
             return Err(Error::unsupported("this key cannot be a shortcut on Mac"));
         }
@@ -347,14 +344,25 @@ impl Keyboard for System {
             drop(removed);
             dispatch_on_main(&main, move || {
                 reconcile(&state, &*backend);
+                let observer = {
+                    let mut guard = lock(&state);
+                    if guard.claims.is_empty() {
+                        guard.layout_observer.take()
+                    } else {
+                        None
+                    }
+                };
+                drop(observer);
             });
         });
         let state = Arc::clone(&self.state);
         let backend = Arc::clone(&self.backend);
         run_on_main(&self.main, self.patience, move || {
-            follow_layout(&state, &backend);
             let refused = reconcile(&state, &*backend);
             if lock(&state).holds(token) {
+                if follow {
+                    follow_layout(&state, &backend);
+                }
                 return Ok(());
             }
             Err(refused
@@ -366,6 +374,20 @@ impl Keyboard for System {
                 ))
         })??;
         Ok(held)
+    }
+}
+
+impl Keyboard for System {
+    fn can_force(&self, _: Accelerator) -> bool {
+        false
+    }
+
+    fn claim(&self, accelerator: Accelerator, _: bool, on: OnPress) -> Result<Subscription> {
+        self.hold(accelerator, on, true)
+    }
+
+    fn probe(&self, accelerator: Accelerator) -> Result<()> {
+        self.hold(accelerator, Arc::new(|_| {}), false).map(drop)
     }
 
     fn record(&self, done: OnRecorded) -> Result<Subscription> {
@@ -402,3 +424,56 @@ impl Keyboard for System {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod lifetime {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    #[derive(Default)]
+    struct Layouts {
+        watched: AtomicUsize,
+        live: Arc<()>,
+    }
+
+    impl Backend for Layouts {
+        fn current_layout(&self) -> Layout {
+            Layout::qwerty()
+        }
+
+        fn register(&self, _: HotKey) -> Result<()> {
+            Ok(())
+        }
+
+        fn unregister(&self, _: HotKey) -> Result<()> {
+            Ok(())
+        }
+
+        fn watch_layout(&self, _: Arc<dyn Fn() + Send + Sync>) -> Option<Box<dyn Send>> {
+            self.watched.fetch_add(1, Ordering::Relaxed);
+            Some(Box::new(self.live.clone()))
+        }
+
+        fn watch_keys(&self, _: OnKey) -> Result<Box<dyn Send>> {
+            unreachable!()
+        }
+    }
+
+    #[test]
+    fn probing_needs_no_observer_and_the_last_claim_releases_it() {
+        let layouts = Arc::new(Layouts::default());
+        let main: MainThread = Arc::new(|work| work());
+        let keyboard = System::with_backend(main, layouts.clone(), PATIENCE);
+        let first = Accelerator::parse("Ctrl+Alt+Y").unwrap();
+        let second = Accelerator::parse("Ctrl+Alt+Z").unwrap();
+        keyboard.probe(first).unwrap();
+        assert_eq!(layouts.watched.load(Ordering::Relaxed), 0);
+        let a = keyboard.claim(first, false, Arc::new(|_| {})).unwrap();
+        let b = keyboard.claim(second, false, Arc::new(|_| {})).unwrap();
+        assert_eq!(layouts.watched.load(Ordering::Relaxed), 1);
+        drop(a);
+        assert_eq!(Arc::strong_count(&layouts.live), 2);
+        drop(b);
+        assert_eq!(Arc::strong_count(&layouts.live), 1);
+    }
+}

@@ -30,6 +30,10 @@ const FRONT_POLL: Duration = Duration::from_millis(250);
 
 pub trait Programs: Send + Sync + 'static {
     fn front(&self) -> Option<App>;
+
+    fn follow(self: Arc<Self>) -> Box<dyn Fn() -> Option<App> + Send> {
+        Box::new(move || self.front())
+    }
 }
 
 pub struct Apps {
@@ -50,10 +54,11 @@ impl Apps {
         let programs = Arc::clone(&self.programs);
         let poller = self.poller.clone();
         hold(move || {
+            let front = programs.follow();
             let latest = Latest::new(out);
-            latest.publish(programs.front());
+            latest.publish(front());
             Ok(poller.add(FRONT_POLL, move || {
-                latest.publish(programs.front());
+                latest.publish(front());
                 Some(FRONT_POLL)
             }))
         })

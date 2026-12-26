@@ -13,6 +13,7 @@ struct Fake {
     window: Option<Window>,
     after: Option<(&'static str, Option<Window>)>,
     refused: bool,
+    locked_after: Option<&'static str>,
     done: Arc<Mutex<Vec<String>>>,
 }
 
@@ -61,6 +62,10 @@ impl Desk for Fake {
 
     fn may_send_keys(&self) -> bool {
         !self.refused
+    }
+
+    fn unlocked(&self) -> bool {
+        !self.locked_after.is_some_and(|step| self.done().iter().any(|one| one == step))
     }
 
     fn pause(&self, duration: Duration) {
@@ -112,6 +117,19 @@ fn keys_stay_away_from_a_window_the_user_moved_to() {
         };
         assert_eq!(Paster::new(desk.clone()).send(true), Pasted::NoTarget);
         assert_eq!(desk.done(), expected);
+    }
+}
+
+#[test]
+fn locking_before_either_keystroke_stops_the_paste() {
+    for (step, pasted) in [("wait 70", false), ("let go", false), ("paste", true)] {
+        let desk = Fake {
+            locked_after: Some(step),
+            ..Fake::facing(Window::default())
+        };
+        assert_eq!(Paster::new(desk.clone()).send(true), Pasted::NoTarget);
+        assert_eq!(desk.done().iter().any(|one| one == "paste"), pasted);
+        assert!(!desk.done().iter().any(|one| one == "enter"));
     }
 }
 
