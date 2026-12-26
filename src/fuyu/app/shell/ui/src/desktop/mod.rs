@@ -3,6 +3,7 @@ mod hand;
 mod host;
 mod keys;
 mod menu;
+mod placement;
 pub(crate) mod recovery;
 mod sheet;
 mod through;
@@ -14,11 +15,11 @@ use std::{collections::BTreeMap, rc::Rc, sync::Arc, time::Duration};
 use app_shell_core::{
     board::size::WidgetSize,
     desktop::{
-        cards::{Card, Cards},
+        cards::Cards,
         fit::fit,
         frame::Frame,
-        ground::{Ground, first, own, under},
-        plan::{Spot, fresh, on, plan},
+        ground::Ground,
+        plan::{Spot, plan},
         settings::DesktopSettings,
     },
 };
@@ -70,6 +71,7 @@ pub struct Desktop {
     showing: Vec<Piece>,
     reporting: bool,
     looking: Option<Task<()>>,
+    awaiting_desks: bool,
     writing: Option<String>,
     temporary: Option<String>,
 }
@@ -100,6 +102,7 @@ impl Desktop {
             showing: Vec::new(),
             reporting: false,
             looking: None,
+            awaiting_desks: false,
             writing: None,
             temporary: None,
         }
@@ -149,38 +152,14 @@ impl Desktop {
         ground: Option<usize>,
         cx: &mut Context<Self>,
     ) {
-        let home = ground.map(|at| self.grounds[at].home()).unwrap_or_default();
+        let home = ground
+            .and_then(|at| self.grounds.get(at))
+            .map(Ground::home)
+            .unwrap_or_default();
         let added = self.cards.add(plugin, widget, home, Frame::default());
         if added.is_some() {
             self.wake(cx);
         }
-    }
-
-    fn place_new(&mut self, cx: &mut Context<Self>) {
-        let waits = |card: &&Card| {
-            !card.frame.is_good() && self.kind(&card.plugin, &card.widget).is_some()
-        };
-        let new: Vec<Card> = self.cards.items.iter().filter(waits).cloned().collect();
-        if new.is_empty() || !self.is_ready || self.grounds.is_empty() {
-            return;
-        }
-        for card in new {
-            let here = || {
-                let at = (self.eyes.cursor)()?;
-                under(&self.grounds, at.x, at.y)
-            };
-            let known = own(&card.home, &self.grounds).or_else(here);
-            let Some(ground) = known.or_else(|| first(&self.grounds)) else {
-                return;
-            };
-            let kind = self.kind(&card.plugin, &card.widget);
-            let size = kind.and_then(|kind| WidgetSize::usual(kind.offered()));
-            let taken = on(&plan(&self.cards, &self.grounds), ground, None);
-            let place = &self.grounds[ground];
-            let frame = fresh(size.unwrap_or_default(), &taken, place.canvas());
-            self.cards.put(&card.id, place.home(), frame);
-        }
-        self.tell(DesktopDeed::Changed(self.cards.clone()), cx);
     }
 
     pub fn remove(&mut self, card: &str, cx: &mut Context<Self>) {
@@ -235,6 +214,7 @@ impl Desktop {
             return;
         }
         let eyes = Arc::clone(&self.eyes.desks);
+        self.awaiting_desks = true;
         self.looking = Some(cx.spawn(async move |desktop, cx| {
             let mut first = true;
             loop {
@@ -244,7 +224,11 @@ impl Desktop {
                     desktop.settle(first, cx);
                     desktop.check_shift();
                     desktop.see(desks);
+                    desktop.awaiting_desks = false;
                     desktop.sync(cx);
+                    if desktop.hold.as_ref().is_some_and(|hold| hold.released) {
+                        desktop.drop_it(cx);
+                    }
                 });
                 first = false;
                 if there.is_err() {
@@ -297,7 +281,10 @@ impl Desktop {
                     Self::place(card, seat, seat.through, cx);
                 }
             }
-            Moment::ScreensChanged | Moment::Resumed => self.look(cx),
+            Moment::ScreensChanged | Moment::Resumed => {
+                self.hold = None;
+                self.look(cx);
+            }
             Moment::Deactivated => self.left(card, cx),
             _ => {}
         }
@@ -329,6 +316,9 @@ impl Desktop {
     fn sync(&mut self, cx: &mut Context<Self>) {
         if !self.is_awake() {
             (self.looking, self.hold) = (None, None);
+            self.awaiting_desks = false;
+            self.desks.clear();
+            self.grounds.clear();
             self.spots.clear();
             self.close_all(cx);
             self.report(cx);

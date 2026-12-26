@@ -1,3 +1,5 @@
+mod placement;
+
 use std::{
     cell::{Cell, RefCell},
     sync::Mutex,

@@ -1,9 +1,9 @@
 use app_shell_core::desktop::{
     GAP, SLOP,
-    arrange::{carried, cleared, landed},
+    arrange::{cleared, landed},
     frame::Frame,
     ground::under,
-    plan::{Spot, on},
+    plan::{Spot, moving, on},
     resize::{Grip, resized},
 };
 use app_shell_native::Point;
@@ -19,6 +19,7 @@ pub(super) enum Act {
 
 pub(super) struct Hold {
     pub(super) now: Spot,
+    pub(super) released: bool,
     act: Act,
     from: Point,
     start: Spot,
@@ -41,6 +42,7 @@ impl Desktop {
         };
         self.hold = Some(Hold {
             now: spot.clone(),
+            released: false,
             act,
             from,
             start: spot,
@@ -50,7 +52,12 @@ impl Desktop {
     }
 
     pub(super) fn carry(&mut self, cx: &mut Context<Self>) {
-        let (Some(hold), Some(at)) = (&self.hold, (self.eyes.cursor)()) else {
+        let Some(hold) = self.hold.as_mut().filter(|hold| !hold.released) else {
+            return;
+        };
+        let Some(at) = (self.eyes.cursor)() else {
+            self.hold = None;
+            self.sync(cx);
             return;
         };
         let start = &self.grounds[hold.start.ground];
@@ -58,26 +65,37 @@ impl Desktop {
             f64::from(at.x - hold.from.x) / start.unit,
             f64::from(at.y - hold.from.y) / start.unit,
         );
-        if !hold.moved && by.0.hypot(by.1) < SLOP {
+        if by.0.hypot(by.1) < SLOP {
+            if hold.moved {
+                hold.moved = false;
+                hold.now.clone_from(&hold.start);
+                self.sync(cx);
+            }
             return;
         }
         let frame = hold.start.frame;
         let (ground, frame) = match hold.act {
             Act::Resize(grip) => (hold.start.ground, resized(frame, grip, by, start.canvas())),
             Act::Move => {
-                let ground = under(&self.grounds, at.x, at.y).unwrap_or(hold.start.ground);
+                let Some(ground) = under(&self.grounds, at.x, at.y) else {
+                    self.hold = None;
+                    self.sync(cx);
+                    return;
+                };
+                let Some(card) = self.cards.get(&hold.now.id) else {
+                    return;
+                };
+                let canvas = self.grounds[ground].canvas();
                 let from = start.point(hold.from.x, hold.from.y);
                 let here = self.grounds[ground].point(at.x, at.y);
-                let raw = frame.at(
+                let wanted = card.frame.at(
                     here.0 - (from.0 - frame.left),
                     here.1 - (from.1 - frame.top),
                 );
                 let others = on(&self.spots, ground, Some(&hold.now.id));
-                let canvas = self.grounds[ground].canvas();
-                (ground, carried(raw, &others, canvas))
+                (ground, moving(wanted, &others, canvas))
             }
         };
-        let Some(hold) = &mut self.hold else { return };
         if hold.moved && (hold.now.ground, hold.now.frame) == (ground, frame) {
             return;
         }
@@ -86,20 +104,41 @@ impl Desktop {
         self.sync(cx);
     }
 
-    fn rests(&self, hold: &Hold) -> Option<Frame> {
+    fn dropped_frame(&self, hold: &Hold) -> Option<Frame> {
+        if hold.now == hold.start {
+            return None;
+        }
         let others = on(&self.spots, hold.now.ground, Some(&hold.now.id));
         let canvas = self.grounds.get(hold.now.ground)?.canvas();
-        match hold.act {
+        let shown = match hold.act {
             Act::Move => landed(hold.now.frame, &others, canvas),
             Act::Resize(_) => cleared(hold.now.frame, &others, canvas, GAP),
+        }?;
+        if hold.start.ground == hold.now.ground && hold.start.frame == shown {
+            return None;
         }
+        let mut saved = self.cards.get(&hold.now.id)?.frame.at(shown.left, shown.top);
+        if let Act::Resize(grip) = hold.act {
+            if grip.across.is_some() {
+                saved.width = shown.width;
+            }
+            if grip.down.is_some() {
+                saved.height = shown.height;
+            }
+        }
+        Some(saved)
     }
 
     pub(super) fn drop_it(&mut self, cx: &mut Context<Self>) {
-        let Some(hold) = self.hold.take().filter(|hold| hold.moved) else {
+        let Some(mut hold) = self.hold.take().filter(|hold| hold.moved) else {
             return;
         };
-        let has_changed = self.rests(&hold).is_some_and(|frame| {
+        if self.awaiting_desks {
+            hold.released = true;
+            self.hold = Some(hold);
+            return;
+        }
+        let has_changed = self.dropped_frame(&hold).is_some_and(|frame| {
             let home = self.grounds[hold.now.ground].home();
             self.cards.put(&hold.now.id, home, frame)
         });
