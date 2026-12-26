@@ -19,6 +19,12 @@ pub struct Canvas {
     pub height: f64,
 }
 
+impl Canvas {
+    pub(super) fn is_good(self) -> bool {
+        self.width.is_finite() && self.width > 0.0 && self.height.is_finite() && self.height > 0.0
+    }
+}
+
 pub(super) fn grid(value: f64) -> f64 {
     (value / STEP).round() * STEP
 }
@@ -66,5 +72,11 @@ impl Frame {
             && other.left < self.right() + gap - ALMOST
             && self.top < other.bottom() + gap - ALMOST
             && other.top < self.bottom() + gap - ALMOST
+    }
+
+    pub(super) fn overlap(&self, other: &Self) -> f64 {
+        let width = self.right().min(other.right()) - self.left.max(other.left);
+        let height = self.bottom().min(other.bottom()) - self.top.max(other.top);
+        width.max(0.0) * height.max(0.0)
     }
 }

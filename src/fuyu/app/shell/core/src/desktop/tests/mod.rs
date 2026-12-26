@@ -4,6 +4,7 @@ mod fit;
 mod ground;
 mod old;
 mod resize;
+mod workarea;
 
 use super::{
     frame::{Canvas, Frame},
