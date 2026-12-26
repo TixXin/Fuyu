@@ -8,10 +8,11 @@ const WIDE: f32 = 28.0;
 const HIGH: f32 = 26.0;
 const APART: f32 = 2.0;
 const EDGE: f32 = 8.0;
-const AFTER_LIGHTS: f32 = 84.0;
+const AFTER_LIGHTS: f32 = 90.0;
 const ROUND: f32 = 4.0;
 const PRESSED: f32 = 0.86;
 const IN_TURN: f32 = 0.12;
+pub(crate) const RESTING: f32 = 0.62;
 
 type Drawn = Rc<dyn Fn(f32) -> AnyElement>;
 
@@ -56,9 +57,9 @@ impl Default for Strip {
 }
 
 impl Strip {
-    pub const HEIGHT: f32 = 42.0;
+    pub const HEIGHT: f32 = 52.0;
     pub const ICON: (f32, f32) = (17.0, 14.0);
-    pub const LIGHTS_AT: (f32, f32) = (15.0, 14.0);
+    pub const LIGHTS_AT: (f32, f32) = (20.0, 19.0);
 
     pub const fn new() -> Self {
         let clear = if cfg!(target_os = "macos") { AFTER_LIGHTS } else { EDGE };
@@ -241,14 +242,15 @@ impl RenderOnce for StripButton {
             .when_some(self.on_hover, |made, hover| made.on_hover(move |hovered, window, cx| hover(*hovered, window, cx)))
             .when_some(self.on_press, |made, press| made.on_click(move |_, window, cx| press(window, cx)))
             .tip(self.tip, &theme)
-            .child((self.draw)(scale))
+            .group("strip-button")
+            .child(div().opacity(RESTING).group_hover("strip-button", |style| style.opacity(1.0)).child((self.draw)(scale)))
     }
 }
 
 impl RenderOnce for StripSlot {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let (wide, high) = Strip::ICON;
-        div().w(unit(wide)).h(unit(high)).rounded(unit(ROUND)).border_1().border_dashed().border_color(Theme::of(cx).colors.line_strong)
+        div().w(unit(wide)).h(unit(high)).rounded(unit(ROUND)).border_1().border_dashed().border_color(Theme::of(cx).colors.line_strong.opacity(0.6))
     }
 }
 

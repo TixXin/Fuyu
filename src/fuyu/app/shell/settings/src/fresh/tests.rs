@@ -12,12 +12,12 @@ use super::{
 use crate::tests::{lock, source::Told};
 
 const IN_LEFT_SLOT: f32 = if cfg!(target_os = "macos") {
-    100.0
+    104.0
 } else {
-    24.0
+    22.0
 };
 
-const CAPSULE: f32 = 98.0;
+const CAPSULE: f32 = 124.5;
 
 fn opened<'a>(
     folder: &std::path::Path,
@@ -36,7 +36,7 @@ fn opened<'a>(
 }
 
 fn press(x: f32, button: MouseButton, kept: &Preferences, cx: &mut VisualTestContext) -> (bool, bool) {
-    let at = point(px(x), px(21.0));
+    let at = point(px(x), px(26.0));
     cx.simulate_mouse_down(at, button, Modifiers::none());
     cx.simulate_mouse_up(at, button, Modifiers::none());
     let travel = Theme::new(&Spec::default()).motion.travel;
@@ -52,7 +52,7 @@ fn the_button_hides_the_sidebar_and_a_right_click_moves_it_to_the_other_side(cx:
     let folder = tempfile::tempdir().unwrap();
     let (kept, cx) = opened(folder.path(), cx);
     let wide = cx.update(|window, _| f32::from(window.viewport_size().width));
-    let right = wide - 24.0;
+    let right = wide - 22.0;
     let (main, second) = (MouseButton::Left, MouseButton::Right);
     let beside = IN_LEFT_SLOT + CAPSULE;
     assert_eq!(press(beside, main, &kept, cx), (false, false));

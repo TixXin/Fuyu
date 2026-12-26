@@ -63,7 +63,7 @@ impl Theme {
     }
 
     pub fn glass_bed(&self) -> Hsla {
-        if self.look == Look::Dark { white().opacity(0.035) } else { black().opacity(0.04) }
+        if self.look == Look::Dark { white().opacity(0.022) } else { black().opacity(0.03) }
     }
 
     pub fn glass(&self) -> Hsla {

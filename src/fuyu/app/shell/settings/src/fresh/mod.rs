@@ -26,7 +26,7 @@ use self::{known::Known, panels::Panels};
 use crate::{CloseWindow, MinimizeWindow, Source, Word, ZoomWindow};
 
 const USUAL: (f32, f32) = (1120.0, 760.0);
-const LEAST: (f32, f32) = (560.0, 420.0);
+const LEAST: (f32, f32) = (600.0, 420.0);
 const GROUND: &str = "settings-ground";
 const SIDEBAR: &str = "settings-sidebar";
 

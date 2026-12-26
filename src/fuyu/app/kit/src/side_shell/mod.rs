@@ -12,7 +12,8 @@ pub use sides::{Sides, SidesChanged};
 
 const ROUND: f32 = 14.0;
 const GAP: f32 = 6.0;
-const BESIDE_TABS: f32 = 4.0;
+const BESIDE_TABS: f32 = 6.5;
+const OVER_SIDEBAR: f32 = 6.0;
 
 type Drawn = Box<dyn Fn(bool, &mut Window, &mut App) -> AnyElement>;
 type Tabs = (f32, [AnyElement; 2]);
@@ -29,7 +30,7 @@ pub struct SideShell {
 }
 
 impl SideShell {
-    pub const SIDE: f32 = 220.0;
+    pub const SIDE: f32 = 252.0;
 
     pub fn new(sides: &Entity<Sides>, ground: Ground) -> Self {
         Self { sides: sides.clone(), ground, strip: Strip::new(), tabs: None, name: SharedString::default(), sidebar: None, sheet: None }
@@ -105,7 +106,7 @@ impl RenderOnce for SideShell {
                     .role(Role::Navigation)
                     .aria_label(name.clone())
                     .absolute()
-                    .top_0()
+                    .top(unit(OVER_SIDEBAR))
                     .bottom_0()
                     .map(|made| if right { made.right_0() } else { made.left_0() })
                     .w(unit(Self::SIDE))
@@ -127,7 +128,10 @@ impl RenderOnce for SideShell {
         let sheet = div().flex_1().min_w_0().h_full().pl(unit(margin(on_left))).pr(unit(margin(on_right))).pb(unit(GAP)).child(scope(inner, card));
         let strip = strip.roaming(hop, [false, true].map(|right| button(sides.clone(), right, bar, &theme, cx)));
         let strip = match tabs {
-            Some((wide, tabs)) => strip.coming(wide + BESIDE_TABS, [on_left, on_right], tabs),
+            Some((wide, [left, right])) => {
+                let edge = || div().w_full().flex();
+                strip.coming(wide + BESIDE_TABS, [on_left, on_right], [edge().child(left), edge().justify_end().child(right)])
+            }
             None => strip,
         };
         let frame = div()
