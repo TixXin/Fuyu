@@ -10,12 +10,17 @@ use crate::BarItemsSave;
 
 const ITEMS: &str = "bar_items";
 
+fn check_id(id: &str) -> Result<(), String> {
+    if id.trim().is_empty() {
+        return Err("empty bar item ID".to_owned());
+    }
+    Ok(())
+}
+
 fn check_ids(items: &[Placement]) -> Result<(), String> {
     let mut seen = BTreeSet::new();
     for item in items {
-        if item.id.trim().is_empty() {
-            return Err("empty bar item ID".to_owned());
-        }
+        check_id(&item.id)?;
         if !seen.insert(item.id.as_str()) {
             return Err("duplicate bar item ID".to_owned());
         }
@@ -42,16 +47,18 @@ fn placement(value: &Value) -> Result<Placement, String> {
     Placement::deserialize(value).map_err(|_| "invalid bar item".to_owned())
 }
 
-fn reordered(raw: &[Value], current: &[Placement], proposed: &[Placement]) -> Result<Value, String> {
-    if proposed.is_empty() {
-        for value in raw {
-            let fields = value.as_object().ok_or("invalid bar item")?;
-            if fields.keys().any(|key| !matches!(key.as_str(), "id" | "zone" | "hidden" | "in_more")) {
-                return Err("reset would discard unknown bar item fields".to_owned());
-            }
-        }
-        return Ok(Value::Array(Vec::new()));
-    }
+enum Removal<'a> {
+    None,
+    Only(&'a str),
+    All,
+}
+
+fn reordered(
+    raw: &[Value],
+    current: &[Placement],
+    proposed: &[Placement],
+    removal: Removal<'_>,
+) -> Result<Value, String> {
     let mut previous: BTreeMap<_, _> = current
         .iter()
         .zip(raw)
@@ -75,16 +82,25 @@ fn reordered(raw: &[Value], current: &[Placement], proposed: &[Placement]) -> Re
         }
         next.push(value);
     }
-    if !previous.is_empty() {
-        return Err("incomplete arrangement omits saved bar items".to_owned());
+    for (id, (_, value)) in previous {
+        match removal {
+            Removal::All => {}
+            Removal::Only(target) if target == id => {}
+            _ => return Err("incomplete arrangement omits saved bar items".to_owned()),
+        }
+        let fields = value.as_object().ok_or("invalid bar item")?;
+        if fields.keys().any(|key| !matches!(key.as_str(), "id" | "zone" | "hidden" | "in_more")) {
+            return Err("reset would discard unknown bar item fields".to_owned());
+        }
     }
     Ok(Value::Array(next))
 }
 
-pub(super) fn save(
+fn edit(
     kept: &Preferences,
     original: &[Placement],
     proposed: &[Placement],
+    removal: Removal<'_>,
 ) -> Result<BarItemsSave, String> {
     check_ids(original)?;
     check_ids(proposed)?;
@@ -98,52 +114,86 @@ pub(super) fn save(
         if current.as_slice() != original {
             return Ok(BarItemsSave::Conflict);
         }
-        let next = reordered(raw, &current, proposed)?;
+        let next = reordered(raw, &current, proposed, removal)?;
         let island = parts.entry(ISLAND).or_insert_with(|| json!({}));
         island[ITEMS] = next;
         Ok(BarItemsSave::Saved)
     })
 }
 
+pub(super) fn save(
+    kept: &Preferences,
+    original: &[Placement],
+    proposed: &[Placement],
+) -> Result<BarItemsSave, String> {
+    edit(kept, original, proposed, Removal::None)
+}
+
+pub(super) fn reset_item(
+    kept: &Preferences,
+    original: &[Placement],
+    id: &str,
+) -> Result<BarItemsSave, String> {
+    check_id(id)?;
+    let proposed: Vec<_> = original.iter().filter(|item| item.id != id).cloned().collect();
+    edit(kept, original, &proposed, Removal::Only(id))
+}
+
+pub(super) fn reset_all(
+    kept: &Preferences,
+    original: &[Placement],
+) -> Result<BarItemsSave, String> {
+    edit(kept, original, &[], Removal::All)
+}
+
+pub(super) fn undo_move(
+    kept: &Preferences,
+    saved: &[Placement],
+    before: &[Placement],
+    id: &str,
+) -> Result<BarItemsSave, String> {
+    check_id(id)?;
+    let other = |item: &&Placement| item.id != id;
+    if !saved.iter().any(|item| item.id == id)
+        || saved.iter().filter(other).ne(before.iter().filter(other))
+    {
+        return Err("expected snapshots of a single bar item move".to_owned());
+    }
+    edit(kept, saved, before, Removal::Only(id))
+}
+
 #[cfg(test)]
 mod tests {
-    use std::sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    };
+    use std::sync::mpsc;
 
-    use app_kernel::Preferences;
-    use app_shell_core::bar::items::{Placement, Zone};
-    use serde_json::{Value, json};
+    use app_shell_core::bar::items::Zone;
 
-    use crate::{
-        BarItemsSave::{Conflict, Saved, Unchanged},
-        Desk, Source,
-    };
+    use super::{Placement, Preferences, Value, json};
+    use crate::{BarItemsSave::{Conflict, Saved, Unchanged}, Desk, Source};
 
-    fn notifications(kept: &Preferences) -> Arc<AtomicUsize> {
-        let count = Arc::new(AtomicUsize::new(0));
-        let heard = Arc::clone(&count);
-        kept.on_change(move |part| {
-            assert_eq!(part, "island");
-            heard.fetch_add(1, Ordering::Relaxed);
-        });
-        count
+    fn setup() -> (tempfile::TempDir, Preferences, Desk) {
+        let home = tempfile::tempdir().unwrap();
+        let kept = Preferences::open(home.path().join("settings.json")).0;
+        let desk = Desk::new(kept.clone());
+        (home, kept, desk)
+    }
+
+    fn notifications(kept: &Preferences) -> mpsc::Receiver<String> {
+        let (send, heard) = mpsc::channel();
+        kept.on_change(move |part| send.send(part.to_owned()).unwrap());
+        heard
     }
 
     #[test]
-    fn a_drop_keeps_later_sizes_absent_items_and_extra_fields_by_id() {
-        let home = tempfile::tempdir().unwrap();
-        let path = home.path().join("settings.json");
-        let kept = Preferences::open(path.clone()).0;
+    fn moves_and_single_resets_keep_later_sizes_absent_items_and_extra_fields_by_id() {
+        let (home, kept, desk) = setup();
         let items = json!([
-            {"id":"first#bar", "zone":"left", "extra":{"mark":1}},
-            {"id":"away#bar", "zone":"left"},
-            {"id":"second#bar", "zone":"right", "hidden":true, "in_more":true},
-            {"id":"third#bar", "zone":"right", "in_more":true}
+            {"id":"rust#bar", "zone":"left", "extra":{"mark":1}},
+            {"id":"node#bar", "zone":"left"},
+            {"id":"away#bar", "zone":"right", "hidden":true, "in_more":true},
+            {"id":"other#bar", "zone":"right", "in_more":true}
         ]);
         kept.set("island", &json!({"bar_items":items})).unwrap();
-        let desk = Desk::new(kept.clone());
         let source: &dyn Source = &desk;
         let original = source.island().0.bar_items;
         let mut proposed = original.clone();
@@ -153,62 +203,76 @@ mod tests {
             "bar_items":items, "bar_mode":"fixed", "bar_fixed_width":631,
             "panel":{"width":900, "height":400},
             "page_sizes":{"other#page":{"width":710, "height":330}},
-            "future":{"enabled":true}
+            "layout":{"order":["other#page"]}, "future":{"enabled":true}
         });
         latest["bar_items"][0]["extra"]["mark"] = json!(2);
         kept.set("island", &latest).unwrap();
-        let count = notifications(&kept);
+        let heard = notifications(&kept);
         assert_eq!(source.set_bar_items(&original, &proposed), Ok(Saved));
         assert_eq!(source.set_bar_items(&original, &proposed), Ok(Unchanged));
-        assert_eq!(source.set_bar_items(&original, &[]), Ok(Conflict));
-        assert_eq!(count.load(Ordering::Relaxed), 1);
+        let id = "node#bar";
+        assert_eq!(source.reset_bar_item(&original, id), Ok(Conflict));
+        assert_eq!(source.reset_all_bar_items(&original), Ok(Conflict));
+        assert_eq!(heard.try_iter().collect::<Vec<_>>(), ["island"]);
+        assert_eq!(source.undo_bar_item_move(&proposed, &original, "rust#bar"), Ok(Saved));
+        assert_eq!(source.set_bar_items(&original, &proposed), Ok(Saved));
         latest["bar_items"].as_array_mut().unwrap().swap(0, 1);
         latest["bar_items"][1]["zone"] = json!("center");
-        let again = Preferences::open(path).0;
+        let again = Preferences::open(home.path().join("settings.json")).0;
+        assert_eq!(again.get::<Value>("island").unwrap(), Some(latest.clone()));
+        let reopened = Desk::new(again.clone());
+        latest["bar_items"].as_array_mut().unwrap().remove(0);
+        assert_eq!(reopened.reset_bar_item(&proposed, id), Ok(Saved));
+        assert_eq!(reopened.reset_bar_item(&proposed, id), Ok(Unchanged));
+        assert_eq!(again.get::<Value>("island").unwrap(), Some(latest.clone()));
+        let before = reopened.island().0.bar_items;
+        assert_eq!(reopened.set_bar_items(&before, &proposed), Ok(Saved));
+        let heard = notifications(&again);
+        assert!(reopened.undo_bar_item_move(&proposed, &[], id).is_err());
+        assert_eq!(reopened.undo_bar_item_move(&proposed, &before, id), Ok(Saved));
+        assert_eq!(reopened.undo_bar_item_move(&proposed, &before, id), Ok(Unchanged));
+        assert_eq!(heard.try_iter().collect::<Vec<_>>(), ["island"]);
         assert_eq!(again.get::<Value>("island").unwrap(), Some(latest));
-        let reopened = Desk::new(again);
-        let mut visible = reopened.island().0.bar_items;
-        assert_eq!(visible, proposed);
-        visible[2].hidden = false;
-        visible[3].in_more = false;
-        assert_eq!(reopened.set_bar_items(&proposed, &visible), Ok(Saved));
+        let mut visible = before.clone();
+        visible[1].hidden = false;
+        visible[2].in_more = false;
+        assert_eq!(reopened.set_bar_items(&before, &visible), Ok(Saved));
+        assert_eq!(reopened.undo_bar_item_move(&proposed, &before, id), Ok(Conflict));
         assert_eq!(reopened.island().0.bar_items, visible);
     }
 
     #[test]
     fn missing_settings_are_auto_and_only_an_explicit_reset_clears_the_order() {
-        let home = tempfile::tempdir().unwrap();
-        let path = home.path().join("settings.json");
-        let kept = Preferences::open(path.clone()).0;
-        let desk = Desk::new(kept.clone());
+        let (home, kept, desk) = setup();
         let first = [Placement::new("one#bar", Zone::Left)];
-        let other = [Placement::new("one#bar", Zone::Right)];
+        let other = [first[0].clone(), Placement::new("two#bar", Zone::Right)];
         assert_eq!(desk.set_bar_items(&[], &[]), Ok(Unchanged));
         assert_eq!(desk.set_bar_items(&first, &other), Ok(Conflict));
-        assert!(!path.exists());
+        assert!(!home.path().join("settings.json").exists());
         assert_eq!(desk.set_bar_items(&[], &first), Ok(Saved));
         assert_eq!(kept.get::<Value>("island").unwrap(), Some(json!({"bar_items":first})));
         assert_eq!(desk.set_bar_items(&[], &other), Ok(Conflict));
-        assert_eq!(desk.set_bar_items(&first, &[]), Ok(Saved));
+        assert!(desk.set_bar_items(&first, &[]).is_err());
+        assert_eq!(desk.reset_bar_item(&first, "missing#bar"), Ok(Unchanged));
+        assert_eq!(desk.reset_bar_item(&first, "one#bar"), Ok(Saved));
         assert!(desk.island().0.bar_items.is_empty());
         kept.set("island", &json!({"future":42})).unwrap();
         assert_eq!(desk.set_bar_items(&[], &[]), Ok(Unchanged));
         assert_eq!(kept.get::<Value>("island").unwrap(), Some(json!({"future":42})));
         assert_eq!(desk.set_bar_items(&[], &other), Ok(Saved));
         assert_eq!(kept.get::<Value>("island").unwrap(), Some(json!({"future":42, "bar_items":other})));
+        assert_eq!(desk.reset_all_bar_items(&other), Ok(Saved));
+        assert_eq!(desk.reset_all_bar_items(&other), Ok(Unchanged));
+        assert_eq!(kept.get::<Value>("island").unwrap(), Some(json!({"future":42, "bar_items":[]})));
     }
 
     #[test]
     fn bad_data_and_incomplete_drafts_never_replace_the_original() {
-        let home = tempfile::tempdir().unwrap();
-        let kept = Preferences::open(home.path().join("settings.json")).0;
-        let desk = Desk::new(kept.clone());
+        let (_home, kept, desk) = setup();
         let item = Placement::new("one#bar", Zone::Left);
         let duplicate = [item.clone(), item.clone()];
         for bad in [
-            Value::Null,
-            json!({"bar_items":null}),
-            json!({"bar_items":{}}),
+            Value::Null, json!({"bar_items":null}), json!({"bar_items":{}}),
             json!({"bar_items":[["one#bar", "left"]]}),
             json!({"bar_items":[{"zone":"left"}]}),
             json!({"bar_items":[{"id":" ", "zone":"left"}]}),
@@ -224,26 +288,27 @@ mod tests {
         let before = json!({"bar_items":[item, {"id":"away#bar","zone":"right","custom":1}]});
         kept.set("island", &before).unwrap();
         let original = desk.island().0.bar_items;
-        let count = notifications(&kept);
+        let heard = notifications(&kept);
         assert!(desk.set_bar_items(&duplicate, &original).is_err());
         assert!(desk.set_bar_items(&original, &duplicate).is_err());
         assert!(desk.set_bar_items(&original, &original[..1]).is_err());
-        assert!(desk.set_bar_items(&original, &[]).is_err());
+        assert!(desk.reset_all_bar_items(&duplicate).is_err());
+        assert!(desk.reset_all_bar_items(&original).is_err());
+        assert!(desk.reset_bar_item(&original, " ").is_err());
+        assert!(desk.reset_bar_item(&original, "away#bar").is_err());
+        assert!(desk.undo_bar_item_move(&original, &original[..1], "away#bar").is_err());
         assert_eq!(kept.get::<Value>("island").unwrap(), Some(before));
-        assert_eq!(count.load(Ordering::Relaxed), 0);
+        assert!(heard.try_recv().is_err());
     }
 
     #[test]
     fn failed_write_leaves_memory_and_listeners_untouched() {
-        let home = tempfile::tempdir().unwrap();
-        let path = home.path().join("settings.json");
-        let kept = Preferences::open(path.clone()).0;
-        let count = notifications(&kept);
-        std::fs::create_dir(path).unwrap();
-        let desk = Desk::new(kept.clone());
+        let (home, kept, desk) = setup();
+        let heard = notifications(&kept);
+        std::fs::create_dir(home.path().join("settings.json")).unwrap();
         let proposed = [Placement::new("one#bar", Zone::Right)];
         assert!(desk.set_bar_items(&[], &proposed).is_err());
         assert_eq!(kept.get::<Value>("island").unwrap(), None);
-        assert_eq!(count.load(Ordering::Relaxed), 0);
+        assert!(heard.try_recv().is_err());
     }
 }

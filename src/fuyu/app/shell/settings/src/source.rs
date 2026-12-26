@@ -142,6 +142,23 @@ pub trait Source: Send + Sync + 'static {
         Err("bar item settings unavailable".to_owned())
     }
 
+    fn reset_bar_item(&self, _original: &[Placement], _id: &str) -> Result<BarItemsSave, String> {
+        Err("bar item settings unavailable".to_owned())
+    }
+
+    fn reset_all_bar_items(&self, _original: &[Placement]) -> Result<BarItemsSave, String> {
+        Err("bar item settings unavailable".to_owned())
+    }
+
+    fn undo_bar_item_move(
+        &self,
+        _saved: &[Placement],
+        _before: &[Placement],
+        _id: &str,
+    ) -> Result<BarItemsSave, String> {
+        Err("bar item settings unavailable".to_owned())
+    }
+
     fn look(&self) -> (LookSettings, Option<String>);
 
     fn set_look(&self, settings: &LookSettings) -> Result<Option<PathBuf>, String>;
