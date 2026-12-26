@@ -1,30 +1,187 @@
 use super::*;
+use app_market::node::{Failure, Phase, Program, Progress, State};
+use app_shell_core::arbiter::limits::{BODY_MAX, TITLE_MAX};
 
 fn offer(version: &str) -> Offer {
-    Offer { id: "@a/b".into(), title: "Tea".into(), version: version.into(), file: "tea.fuyu".into(), folder: tempfile::tempdir().unwrap(), official: false }
+    package("@a/b", version, None, None).unwrap()
+}
+
+fn node(version: &str) -> Offer {
+    package("@a/b", version, Some(PluginRuntime::Node), None).unwrap()
+}
+
+fn actions(banner: &Banner, lang: Lang) -> (&str, &str) {
+    let action = |word: Word| banner.buttons.iter().find(|button| button.label == word.text(lang)).unwrap().action.as_str();
+    (action(Word::InstallIt), action(Word::NotNow))
 }
 
 #[test]
-fn it_says_what_it_is_and_waits_for_a_yes() {
+fn cancelling_discards_the_folder_and_cannot_answer_a_reopened_file() {
     let mut offers = Offers::default();
-    let shown = offers.ask(offer("1.2.0"), Some("1.0.0"), Lang::En).banner;
+    let first = offer("1.2.0");
+    let place = first.folder();
+    let shown = offers.ask(first, None, Lang::En).banner;
     assert_eq!((shown.lane, shown.cause.clone()), (Lane::NeedsYou, Cause::NeedsAnswer));
-    assert!(shown.title.contains("Tea") && shown.body.contains("@a/b 1.0.0 → 1.2.0") && shown.body.contains("tea.fuyu"), "{shown:?}");
+    assert!(shown.title.contains("Tea") && shown.title.contains("@a/b"));
+    assert!(shown.body.contains("Rust plugin 1.2.0") && shown.body.contains("tea.fuyu"));
+    assert!(shown.body.contains("Unreviewed") && !shown.body.contains("Node"));
     assert!(is_key(&shown.id));
-    let place = offers.0[&shown.id].folder();
-    assert!(offers.answered(&shown.id, NO).is_none());
+    let (yes, no) = actions(&shown, Lang::En);
+    assert!(offers.answered(&shown.id, no).is_none());
     assert!(!place.exists(), "what was not wanted is thrown away");
-    assert!(offers.answered(&shown.id, YES).is_none(), "an answer counts once");
-    offers.ask(offer("1.2.0"), None, Lang::En);
-    assert_eq!(offers.answered(&shown.id, YES).unwrap().version, "1.2.0");
+    assert!(offers.answered(&shown.id, yes).is_none());
+    let again = offers.ask(offer("1.2.0"), None, Lang::En).banner;
+    assert!(offers.answered(&shown.id, no).is_none());
+    assert!(offers.answered(&shown.id, yes).is_none());
+    assert_eq!(offers.answered(&again.id, actions(&again, Lang::En).0).unwrap().version, "1.2.0");
 }
 
 #[test]
-fn a_newer_file_of_the_same_plugin_takes_the_place_of_the_older() {
+fn replacing_the_card_never_transfers_consent_even_for_identical_versions() {
+    let different = offer("1.0.0");
+    std::fs::write(different.folder().join(app_kernel::CODE), "different code").unwrap();
+    for next in [offer("2.0.0"), node("1.0.0"), different] {
+        let mut offers = Offers::default();
+        let prior = offer("1.0.0");
+        let (old_folder, wanted) = (prior.folder(), next.folder());
+        let first = offers.ask(prior, None, Lang::Zh).banner;
+        let second = offers.ask(next, None, Lang::Zh).banner;
+        assert_eq!(first.id, second.id);
+        assert!(!old_folder.exists());
+        let (old_yes, old_no) = actions(&first, Lang::Zh);
+        let (yes, no) = actions(&second, Lang::Zh);
+        assert_ne!(old_yes, yes);
+        assert_ne!(old_no, no);
+        for action in [old_yes, old_no, "", "yes", "no", &format!("invalid-{yes}"), &format!("{no} ")] {
+            assert!(offers.answered(&first.id, action).is_none());
+            assert!(wanted.exists());
+        }
+        let chosen = offers.answered(&second.id, yes).unwrap();
+        assert_eq!(chosen.folder(), wanted);
+        assert!(offers.answered(&second.id, yes).is_none());
+        assert!(offers.answered(&second.id, no).is_none());
+        let third = offers.ask(offer("3.0.0"), None, Lang::Zh).banner;
+        assert!(offers.answered(&second.id, yes).is_none());
+        assert_eq!(offers.answered(&third.id, actions(&third, Lang::Zh).0).unwrap().version, "3.0.0");
+        drop(chosen);
+        assert!(!wanted.exists());
+    }
+}
+
+#[test]
+fn each_open_file_has_its_own_answer() {
     let mut offers = Offers::default();
-    let first = offers.ask(offer("1.0.0"), None, Lang::Zh).banner.id;
-    assert_eq!(offers.ask(offer("2.0.0"), None, Lang::Zh).banner.id, first);
-    assert_eq!(offers.answered(&first, YES).unwrap().version, "2.0.0");
+    let first = offers.ask(offer("1.0.0"), None, Lang::Zh).banner;
+    let other = named("@a/other", None).unwrap();
+    let other_folder = other.folder();
+    let second = offers.ask(other, None, Lang::Zh).banner;
+    let (yes, _) = actions(&first, Lang::Zh);
+    let (_, no) = actions(&second, Lang::Zh);
+    assert!(offers.answered(&second.id, yes).is_none());
+    assert!(offers.answered(&first.id, no).is_none());
+    assert!(other_folder.exists());
+    assert!(offers.answered(&second.id, no).is_none());
+    assert!(!other_folder.exists());
+    assert_eq!(&*offers.answered(&first.id, yes).unwrap().id, "@a/b");
+}
+
+fn previewed(kernel: &Arc<Kernel>, mut offer: Offer, safe: bool, state: Option<State>) -> Offer {
+    offer.preview = preview::Preview::new(kernel, &offer, safe, state);
+    offer
+}
+
+#[tokio::test]
+async fn a_replacement_shows_the_installed_and_incoming_types_even_at_the_same_version() {
+    let world = fake::World::new();
+    let kernel = &world.kernel;
+    let mut offers = Offers::default();
+    let now = Some("1.0.0");
+    offer("1.0.0").install(kernel, true).await.unwrap();
+
+    let upgrade = previewed(kernel, offer("2.0.0"), false, None);
+    let shown = offers.ask(upgrade, now, Lang::En).banner;
+    assert!(shown.title.contains("Replace"));
+    assert!(shown.body.contains("Rust plugin 1.0.0 → 2.0.0") && !shown.body.contains("Node"));
+
+    let to_node = previewed(kernel, node("1.0.0"), false, Some(State::Missing));
+    let shown = offers.ask(to_node, now, Lang::Zh).banner;
+    assert!(shown.body.contains("Rust 插件 1.0.0 → Node 插件 1.0.0"));
+    assert!(shown.body.contains("下载") && shown.body.contains("未审核"));
+
+    let changed_version = previewed(kernel, node("3.0.0"), false, Some(State::Missing));
+    let shown = offers.ask(changed_version, Some("2.0.0"), Lang::En).banner;
+    assert!(shown.body.contains("2.0.0 → Node plugin 3.0.0") && !shown.body.contains("Rust"));
+    let stale = previewed(kernel, node("2.0.0"), false, Some(State::Missing));
+    node("1.0.0").install(kernel, true).await.unwrap();
+    let shown = offers.ask(stale, now, Lang::En).banner;
+    assert!(!shown.body.contains("Rust") && shown.body.contains("Node plugin 2.0.0"));
+
+    let to_rust = previewed(kernel, offer("2.0.0"), false, None);
+    let shown = offers.ask(to_rust, now, Lang::En).banner;
+    assert!(shown.body.contains("Node plugin 1.0.0 → Rust plugin 2.0.0"));
+    assert!(!shown.body.contains("setup") && !shown.body.contains("download"));
+    kernel.close().await;
+}
+
+#[tokio::test]
+async fn node_setup_is_described_from_the_existing_state_in_both_languages() {
+    let world = fake::World::new();
+    let ready = State::Ready(Program { path: PathBuf::new(), version: "22".into(), protocol: 1 });
+    let busy = State::Downloading(Progress { phase: Phase::Verify, have: 456, all: 789 });
+    let mut offers = Offers::default();
+    for (safe, state, zh, en) in [
+        (false, Some(ready), "复用", "reuse"),
+        (false, Some(busy), "正在准备", "Preparing"),
+        (false, Some(State::Missing), "确认后", "may download"),
+        (false, Some(State::Broken(Failure::Network("offline".into()))), "不确定", "unknown"),
+        (false, None, "市场未启动", "Market unavailable"),
+        (true, None, "安全模式", "Safe mode"),
+    ] {
+        for (lang, kind, hint) in [(Lang::Zh, "Node 插件", zh), (Lang::En, "Node plugin", en)] {
+            let next = previewed(&world.kernel, node("1.2.3"), safe, state.clone());
+            let shown = offers.ask(next, None, lang).banner.cleaned();
+            assert!(shown.body.contains(kind) && shown.body.contains(hint), "{shown:?}");
+            assert!(shown.body.contains("1.2.3") && !shown.body.contains("Rust"));
+            assert!(!shown.body.contains("789") && !shown.body.contains("offline"));
+        }
+    }
+    let old = previewed(&world.kernel, offer("1.2.3"), true, None);
+    let shown = offers.ask(old, None, Lang::Zh).banner;
+    assert!(shown.body.contains("Rust 插件") && shown.body.contains("停用"));
+    assert!(world.kernel.plugins().is_empty());
+    world.kernel.close().await;
+}
+
+#[tokio::test]
+async fn a_long_file_name_keeps_its_ends_without_hiding_the_warning_or_the_change() {
+    let world = fake::World::new();
+    offer("1.0.0").install(&world.kernel, true).await.unwrap();
+    for lang in [Lang::Zh, Lang::En] {
+        let mut next = previewed(&world.kernel, node("2.0.0"), false, Some(State::Missing));
+        next.title = "Tea茶".repeat(30);
+        next.file = format!("茶包{}新.fuyu", "🌿".repeat(170));
+        let shown = Offers::default().ask(next, Some("1.0.0"), lang).banner.cleaned();
+        assert!(shown.title.chars().count() <= TITLE_MAX && shown.title.contains("@a/b"));
+        assert!(shown.body.chars().count() <= BODY_MAX && shown.body.contains("茶包"));
+        assert!(shown.body.contains('…') && shown.body.ends_with("新.fuyu"));
+        for word in [Word::RustPlugin, Word::NodePlugin, Word::NodeMissing, Word::Unchecked] {
+            assert!(shown.body.contains(word.text(lang)), "{shown:?}");
+        }
+        assert!(shown.body.contains("1.0.0") && shown.body.contains("2.0.0"));
+    }
+    world.kernel.close().await;
+}
+
+#[test]
+fn the_official_source_and_the_reason_for_an_unavailable_preview_are_visible() {
+    for lang in [Lang::Zh, Lang::En] {
+        let shown = Offers::default().ask(signed(), None, lang).banner.cleaned();
+        assert!(shown.body.contains(Word::Checked.text(lang)) && shown.body.contains("signed.fuyu"));
+        assert!(!shown.body.contains(Word::Unchecked.text(lang)));
+        let why = preview::inspect(Path::new("tea.fuyu"), lang, None).err().unwrap();
+        let error = unread(&"茶".repeat(200), &why, lang).banner.cleaned();
+        assert!(error.body.contains(Word::InstallUnavailable.text(lang)));
+    }
 }
 
 #[test]
@@ -102,14 +259,20 @@ fn it_tells_withdrawn_from_not_looked_up() {
 }
 
 fn named(id: &str, vouched: Option<(&str, &str)>) -> Result<Offer, Unfit> {
+    package(id, "9.9.9", None, vouched)
+}
+
+fn package(id: &str, version: &str, runtime: Option<PluginRuntime>, vouched: Option<(&str, &str)>) -> Result<Offer, Unfit> {
     let folder = tempfile::tempdir().unwrap();
+    let kind = runtime.map(|kind| format!("runtime = \"{}\"\n", kind.as_str())).unwrap_or_default();
     let manifest = format!(
-        "id = \"{id}\"\nversion = \"9.9.9\"\nlicense = \"MIT\"\nicon = \"i.svg\"\n[title]\nzh = \"甲\"\nen = \"A\"\n[summary]\nzh = \"甲\"\nen = \"A\"\n"
+        "{kind}id = \"{id}\"\nversion = \"{version}\"\nlicense = \"MIT\"\nicon = \"i.svg\"\n[title]\nzh = \"茶\"\nen = \"Tea\"\n[summary]\nzh = \"茶\"\nen = \"Tea\"\n"
     );
     std::fs::write(folder.path().join(app_kernel::MANIFEST), manifest).unwrap();
-    std::fs::write(folder.path().join(app_kernel::CODE), "").unwrap();
+    let entry = if runtime == Some(PluginRuntime::Node) { "plugin.mjs" } else { app_kernel::CODE };
+    std::fs::write(folder.path().join(entry), "").unwrap();
     let vouched = vouched.map(|(id, version)| Vouched { id: id.into(), version: version.into() });
-    unpacked(folder, vouched.as_ref(), "asks.fuyu".into(), Lang::En)
+    unpacked(folder, vouched.as_ref(), "tea.fuyu".into(), Lang::En)
 }
 
 #[tokio::test]
