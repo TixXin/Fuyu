@@ -1,0 +1,34 @@
+[package]
+name = "rust-counter"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+fuyu-plugin = { path = "../../../plugin" }
+serde = { version = "1", features = ["derive"] }
+
+[workspace]
+
+[package.metadata.fuyu]
+id = "@demo/rust-counter"
+runtime = "rust"
+title = { zh = "Rust 计数器", en = "Rust counter" }
+summary = { zh = "执行加一命令时更新计数", en = "Count each Add command" }
+icon = "assets/icon.svg"
+categories = ["tools"]
+points = [{ kind = "island.page/v2", id = "main", title = { zh = "Rust 计数器", en = "Rust counter" } }]
+
+[[package.metadata.fuyu.commands]]
+id = "add"
+title = { zh = "加一", en = "Add one" }
+opens_island = true
+view = "main"
+action_targets = [
+  { owner = "@demo/node-bar", name = "toolbar", version = 1 },
+  { owner = "@demo/rust-bar", name = "toolbar", version = 1 },
+]
