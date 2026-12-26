@@ -7,6 +7,7 @@ use crate::{control::{Lettered, by_keyboard}, icon::{Icon, IconSource}, theme::{
 pub use state::{NavPicked, NavState};
 
 pub(crate) const ROW: f32 = 30.0;
+pub(crate) const GAP: f32 = 2.0;
 pub(crate) const TITLE: f32 = 28.0;
 pub(crate) const APART: f32 = 12.0;
 const SIDE: f32 = 8.0;
@@ -60,8 +61,9 @@ impl NavSection {
         self
     }
 
-    pub(crate) fn rows(&self) -> usize {
-        if self.items.is_empty() { usize::from(!self.empty.is_empty()) } else { self.items.len() }
+    pub(crate) fn height(&self) -> f32 {
+        let rows = if self.items.is_empty() { usize::from(!self.empty.is_empty()) } else { self.items.len() };
+        ((ROW + GAP) * rows as f32 - GAP).max(0.0)
     }
 }
 
@@ -90,6 +92,7 @@ fn row(item: &NavItem, picked: bool, filled: bool, state: &Entity<NavState>, the
         .role(Role::Tab)
         .aria_label(item.label.clone())
         .aria_selected(picked)
+        .flex_none()
         .w_full()
         .h(unit(ROW))
         .px(unit(10.0))
@@ -131,7 +134,6 @@ impl RenderOnce for SideNav {
         let mut list = div().relative().w_full().px(unit(SIDE)).pb(unit(SIDE)).child(pill);
         for (at, section) in sections.iter().enumerate() {
             let open = now.open(&section.title, window, cx);
-            let rows = section.rows() as f32;
             let title = (!section.title.is_empty()).then(|| {
                 let (fold, name) = (state.clone(), section.title.clone());
                 let is_open = !now.is_folded(&section.title);
@@ -162,11 +164,11 @@ impl RenderOnce for SideNav {
                     .w_full()
                     .when(at > 0, |made| made.pt(unit(APART)))
                     .children(title)
-                    .child(div().w_full().h(unit(ROW * rows * open)).overflow_hidden().opacity(open).children(items).children(nothing)),
+                    .child(div().w_full().h(unit(section.height() * open)).overflow_hidden().opacity(open).flex().flex_col().gap(unit(GAP)).children(items).children(nothing)),
             );
         }
         let keys = state.clone();
-        let foot = (!foot.is_empty()).then(|| div().flex_none().w_full().p(unit(SIDE)).children(foot.iter().map(|item| row(item, item.id == picked, item.id == picked, &state, &theme))));
+        let foot = (!foot.is_empty()).then(|| div().flex_none().w_full().p(unit(SIDE)).flex().flex_col().gap(unit(GAP)).children(foot.iter().map(|item| row(item, item.id == picked, item.id == picked, &state, &theme))));
         div()
             .id(id)
             .role(Role::TabList)

@@ -1,6 +1,6 @@
 use gpui::{App, Context, EventEmitter, FocusHandle, ScrollHandle, SharedString, Window, px};
 
-use super::{APART, NavItem, NavSection, ROW, TITLE};
+use super::{APART, GAP, NavItem, NavSection, ROW, TITLE};
 use crate::tween::Tween;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,9 +33,9 @@ fn top(sections: &[NavSection], picked: &SharedString, state: &NavState) -> Opti
             continue;
         }
         if let Some(row) = section.items.iter().position(|item| item.id == *picked) {
-            return Some(y + ROW * row as f32);
+            return Some(y + (ROW + GAP) * row as f32);
         }
-        y += ROW * section.rows() as f32;
+        y += section.height();
     }
     None
 }
