@@ -50,7 +50,7 @@ fn programs(kernel: &Kernel) -> Result<(), String> {
         let kernel = weak.upgrade();
         Box::pin(async move {
             let image = kernel?.service::<ImageV1>();
-            let request = IconOf { path, side: 64, output: Output::Blob };
+            let request = IconOf::new(path, 64).with_output(Output::Blob);
             image.icon_of(caller, request).await.ok()?.blob
         })
     });

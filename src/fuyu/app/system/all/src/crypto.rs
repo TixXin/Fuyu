@@ -19,12 +19,15 @@ fn reader(weak: KernelRef) -> ReadPart {
             match input {
                 Input::Blob(id) => {
                     let blobs = kernel.service::<BlobV1>();
-                    let size = blobs.size(caller.clone(), blob::Id { id }).await?;
-                    let ask = blob::Read { id, offset, length: Some(PIECE) };
+                    let size = blobs.size(caller.clone(), blob::Id::new(id)).await?;
+                    let ask = blob::Read::new(id).with_offset(offset).with_length(Some(PIECE));
                     Ok((blobs.read(caller, ask).await?, size))
                 }
                 Input::Path(path) => {
-                    let ask = fs::Read { path, offset, length: Some(PIECE), blob: false };
+                    let ask = fs::Read::new(path)
+                        .with_offset(offset)
+                        .with_length(Some(PIECE))
+                        .with_blob(false);
                     let part = kernel.service::<FsV1>().read(caller, ask).await?;
                     let Content::Bytes(data) = part.content else {
                         return Err(Failure::new("bad-result", "expected file bytes"));

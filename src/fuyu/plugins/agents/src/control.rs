@@ -73,7 +73,7 @@ pub fn judge(session: &Session, line: &Line) -> Can {
     let no_interrupt = match line.wire {
         _ if !at_work(session) => Some(No::Idle),
         Some(Wire::Tmux | Wire::Wezterm) => None,
-        Some(Wire::Editor) => Some(No::NoChannel),
+        Some(_) => Some(No::NoChannel),
         None => Some(unreached),
     };
     Can::new().with_send(send.ok()).with_no_send(send.err()).with_no_interrupt(no_interrupt)

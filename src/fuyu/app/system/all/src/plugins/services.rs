@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use app_kernel::{Ctx, ServicePhase};
 use app_system_base::events::{Events, Streams};
 use fuyu_contracts_plugins::services::{Changed, Phase, SERVICE, ServiceStatus, Services, ServicesV1};
-use fuyu_system_base::{Caller, Failure};
+use fuyu_system_base::Caller;
 
 use super::{Answer, Desk};
 
