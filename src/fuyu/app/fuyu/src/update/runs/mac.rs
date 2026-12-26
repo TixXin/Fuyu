@@ -210,6 +210,7 @@ impl Runs for Here {
     }
 
     fn install(&self, plan: &Plan) -> io::Result<bool> {
+        super::checkpoint(plan)?;
         let done = install(plan);
         if let Err(error) = &done {
             log::error!("the new version is not put in place: {error}");

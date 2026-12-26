@@ -27,7 +27,7 @@ fn list(version: &str, url: &str) -> String {
 }
 
 fn offer() -> Offer {
-    Offer { version: version("1.2.0"), notes: String::new(), url: URL.into(), signature: SIGNATURE.into() }
+    Offer { version: version("1.2.0"), notes: String::new(), url: URL.into(), signature: SIGNATURE.into(), companions: Default::default() }
 }
 
 #[derive(Default)]
@@ -95,6 +95,9 @@ fn the_newest_of_both_places_is_taken_and_nothing_older_or_equal() {
     assert_eq!(offered(Channel::Beta, "1.0.0", &no_beta), Ok(Some("1.3.0".into())));
     let one = Endpoints { stable: vec!["gone".into(), "site".into()], ..both.clone() };
     assert_eq!(offered(Channel::Stable, "1.0.0", &one), Ok(Some("1.2.0".into())));
+    assert!(offered(Channel::Stable, "1.3.0", &one).is_err());
+    assert!(check_again(&web, &one, Channel::Stable, &version("1.0.0"), &PLATFORMS, Some(&version("1.3.0"))).is_err());
+    assert!(offered(Channel::Beta, "1.3.0", &no_beta).is_err());
     let beta_on_stable = Endpoints { stable: vec!["beta".into()], ..both };
     assert_eq!(offered(Channel::Stable, "1.0.0", &beta_on_stable), Ok(None));
     assert!(check(&web, &Endpoints::default(), Channel::Stable, &version("1.0.0"), &PLATFORMS).is_err());
@@ -666,4 +669,46 @@ fn a_version_that_ended_is_judged_by_what_it_left_and_not_by_how_it_ended() {
     assert_eq!(Seen::once_ended(&healthy), Seen::Still);
     std::fs::write(&healthy, "").unwrap();
     assert_eq!(Seen::once_ended(&healthy), Seen::Healthy);
+}
+
+#[test]
+fn the_final_checkpoint_restores_data_even_when_the_format_did_not_change() {
+    let (folder, plan, machine) = updating(true, Seen::Gone);
+    let note = folder.path().join("engine/settings.json");
+    put(note.clone(), "before");
+    put(plan.installer.clone(), "installer");
+    assert!(matches!(preflight(&plan, &|_| Ok(0)), Err(Trouble::NoRoom { .. })));
+    assert!(preflight(&plan, &|_| Ok(u64::MAX)).is_ok());
+    checkpoint(&plan, &|_| Ok(u64::MAX)).unwrap();
+    put(note.clone(), "trial");
+    put(plan.work.join("format"), "1");
+    let backups = Backups::new(folder.path(), &|_| Ok(u64::MAX));
+    backups.make(&plan.to, Reason::Update, None).unwrap();
+    assert_eq!(finish(&plan, &machine), Outcome::DidNotStart { restored: true });
+    assert!(backups.before_opening(&plan.from).unwrap().restored.unwrap().is_ok());
+    assert_eq!(read(note).as_deref(), Some("before"));
+}
+
+#[test]
+fn a_pending_restore_precedes_an_update_and_a_cancelled_restore_allows_retry() {
+    let (folder, plan, _) = updating(true, Seen::Gone);
+    put(plan.installer.clone(), "installer");
+    let space = |_: &Path| Ok(u64::MAX);
+    let backups = Backups::new(folder.path(), &space);
+    let name = backups.make(&plan.from, Reason::Asked, None).unwrap();
+    backups.ask_restore(&name).unwrap();
+    assert!(matches!(preflight(&plan, &space), Err(Trouble::Refused(_))));
+    assert!(matches!(checkpoint(&plan, &space), Err(Trouble::Refused(_))));
+    backups.cancel_restore().unwrap();
+    assert!(preflight(&plan, &space).is_ok());
+}
+
+#[test]
+fn an_update_list_can_require_companion_versions_without_changing_old_lists() {
+    let mut doc: serde_json::Value = serde_json::from_str(&list("1.2.0", URL)).unwrap();
+    assert!(manifest::offer(&doc.to_string(), &PLATFORMS).unwrap().companions.is_empty());
+    doc["companions"] = serde_json::json!({"@example/one":"1.4.0"});
+    assert_eq!(manifest::offer(&doc.to_string(), &PLATFORMS).unwrap().companions["@example/one"], version("1.4.0"));
+    doc["companions"] = serde_json::json!({"@example/one":"bad"});
+    assert!(manifest::offer(&doc.to_string(), &PLATFORMS).is_err());
 }

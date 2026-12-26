@@ -237,7 +237,12 @@ pub(crate) fn stored(install: &Install, wanted: &[String]) -> Settings {
 }
 
 pub fn host_settings(install: &Install, wanted: &[&str]) -> io::Result<Option<BTreeMap<String, String>>> {
-    let Some(home) = install.home() else { return Ok(None) };
+    let home = install.home();
+    let web_only = home.is_none();
+    if web_only && install.self_contained() {
+        return Ok(None);
+    }
+    let Some(home) = home.or_else(|| install.app_data.clone()) else { return Ok(None) };
     let file = settings::read(&home);
     let loaded = match &file {
         Ok(settings::State::Loaded(document)) => document.keys(),
@@ -247,6 +252,7 @@ pub fn host_settings(install: &Install, wanted: &[&str]) -> io::Result<Option<BT
         .and_then(|stores| source::read_old(&home, &stores, OLD_ORIGIN, &install.version));
     let mut keys = match page {
         Ok(Old::Found { keys, .. }) => keys,
+        Ok(Old::NeverRan) if web_only && loaded.is_empty() => return Ok(None),
         Ok(Old::NeverRan) | Err(Trouble::EmptyButSynced) => BTreeMap::new(),
         Err(_) if wanted.iter().all(|key| loaded.contains_key(*key)) => BTreeMap::new(),
         Err(_) => return Err(io::Error::other("cannot read the old web storage")),

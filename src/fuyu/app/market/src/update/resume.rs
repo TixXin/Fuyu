@@ -13,7 +13,7 @@ use crate::backup::{Backups, Reason, Trouble, files, scan};
 pub const TRIES: &str = "tries";
 pub const FORMAT: &str = "format";
 pub const SHORT: &str = "no-backup";
-const ASKED: &str = "put-back";
+pub(super) const ASKED: &str = "put-back";
 const WATCHING: &str = "watching.lock";
 const MOST_STARTS: u32 = 2;
 const ASIDE: &str = "newer-data-";
@@ -211,16 +211,29 @@ pub(super) enum PutBack {
 pub(super) fn put_data_back(plan: &Plan) -> PutBack {
     let asked = plan.work.join(ASKED);
     let is_done = std::fs::read_to_string(&asked).is_ok_and(|text| text.trim() == plan.made_ms.to_string());
-    if is_done || number(&plan.work.join(FORMAT)) == Some(plan.format) {
+    let saved = match super::preflight::saved(plan) {
+        Ok(saved) => saved,
+        Err(error) => {
+            log::error!("cannot identify the pre-install backup: {error}");
+            return PutBack::Failed;
+        }
+    };
+    if is_done || (saved.is_none() && number(&plan.work.join(FORMAT)) == Some(plan.format)) {
         return PutBack::Unneeded;
     }
     let Some(data) = plan.work.parent() else { return PutBack::Unneeded };
     let unasked = |_: &Path| Ok(u64::MAX);
     let backups = Backups::new(data, &unasked);
     let before = backups.list().into_iter().find(|backup| {
-        backup.reason == Reason::Update && backup.version == plan.to && backup.made_ms >= plan.made_ms
+        backup.reason == Reason::Update && backup.version == plan.to
+            && saved.as_ref().map_or(backup.made_ms >= plan.made_ms, |name| name == &backup.name)
     });
-    let Some(before) = before else { return PutBack::Unneeded };
+    let Some(before) = before else {
+        return if saved.is_some() { PutBack::Failed } else { PutBack::Unneeded };
+    };
+    if saved.is_some() && backups.verify_backup(&before.name).is_err() {
+        return PutBack::Failed;
+    }
     let aside = unused(&plan.work, &plan.to);
     let put = set_aside(data, &aside)
         .map_err(Trouble::from)

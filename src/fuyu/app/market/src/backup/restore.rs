@@ -57,6 +57,10 @@ impl Backups<'_> {
         self.root.join(RESTORING).join("old")
     }
 
+    pub fn restoring(&self) -> Result<bool, Trouble> {
+        Ok(files::is_there(&self.root.join(WANTED))? || files::is_there(&self.root.join(SWAP))?)
+    }
+
     pub fn ask_restore(&self, name: &str) -> Result<(), Trouble> {
         self.manifest(name)?;
         let mut id = [0; 16];

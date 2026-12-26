@@ -9,7 +9,7 @@ use std::{
 };
 
 use app_market::update::{
-    Channel, Fetch, Offer, Plan, cancel_handoff, check, download, failed_version, keep_previous,
+    Channel, Fetch, Offer, Plan, cancel_handoff, check_again, download, failed_version, keep_previous,
     last_failure, news_of_failure, verify,
 };
 use app_shell_settings::{Last, News, Stage, Undone, Updater};
@@ -21,11 +21,11 @@ use super::{DATA_FORMAT, confirm, runs, setup::{Setup, VERSION}, waits_to_be_con
 const EVERY: Duration = Duration::from_secs(3600);
 const AGAIN: [Duration; 3] = [Duration::from_secs(60), Duration::from_secs(300), Duration::from_secs(900)];
 #[cfg(windows)]
-const PLATFORMS: [&str; 2] = ["windows-x86_64-nsis", "windows-x86_64"];
+pub(super) const PLATFORMS: [&str; 2] = ["windows-x86_64-nsis", "windows-x86_64"];
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-const PLATFORMS: [&str; 2] = ["darwin-aarch64-app", "darwin-aarch64"];
+pub(super) const PLATFORMS: [&str; 2] = ["darwin-aarch64-app", "darwin-aarch64"];
 #[cfg(all(target_os = "macos", not(target_arch = "aarch64")))]
-const PLATFORMS: [&str; 2] = ["darwin-x86_64-app", "darwin-x86_64"];
+pub(super) const PLATFORMS: [&str; 2] = ["darwin-x86_64-app", "darwin-x86_64"];
 const RELEASES: &str = "https://github.com/TixXin/fuyu/releases/tag/v";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,6 +59,7 @@ pub trait Outside: Send + 'static {
     fn fetch(&self) -> Option<Box<dyn Fetch>>;
     fn say(&self, said: Said);
     fn confirmed(&self);
+    fn prepare(&self, offer: &Offer, plan: &Plan) -> Result<Option<super::guard::Held>, String>;
     fn hand_over(&self, plan: &Plan) -> io::Result<()> {
         runs::hand_over(plan)
     }
@@ -252,7 +253,12 @@ impl<O: Outside> Desk<O> {
             return self.failed(before, asked, Last::NotChecked("the network is not up".into()));
         };
         let current = Version::parse(VERSION).expect("cargo checks the version");
-        let found = check(fetch.as_ref(), &self.setup.endpoints, self.setup.channel, &current, &PLATFORMS);
+        let platforms = super::guard::platforms(&self.setup.install, &PLATFORMS);
+        let waiting = match &before {
+            State::Ready(held, _) => Some(&held.version),
+            _ => None,
+        };
+        let found = check_again(fetch.as_ref(), &self.setup.endpoints, self.setup.channel, &current, platforms, waiting);
         let offer = match found {
             Ok(Some(offer)) => offer,
             Ok(None) => {
@@ -265,11 +271,14 @@ impl<O: Outside> Desk<O> {
             }
             Err(error) => return self.failed(before, asked, Last::NotChecked(error)),
         };
+        if !self.setup.portable && !super::guard::matches_install(&self.setup.install, &offer) {
+            return self.failed(before, asked, Last::NotDownloaded("安装包类型不符 / Wrong installer type".into()));
+        }
         let version = offer.version.to_string();
         let known = matches!(&before, State::Ready(held, _) if held.version == offer.version)
             || before == State::Portable(version.clone());
         lock(&self.shown).last = Last::Never;
-        if matches!(&before, State::Ready(held, _) if held.version == offer.version && held.signature == offer.signature) {
+        if matches!(&before, State::Ready(held, _) if held.version == offer.version && held.signature == offer.signature && held.companions == offer.companions) {
             self.set(before);
             return EVERY;
         }
@@ -295,14 +304,14 @@ impl<O: Outside> Desk<O> {
                 }
                 EVERY
             }
-            Err(error) => self.failed(State::Idle, asked, Last::NotDownloaded(error)),
+            Err(error) => self.failed(before, asked, Last::NotDownloaded(error)),
         }
     }
 
-    fn install(&self, version: String, installer: PathBuf) -> Result<(), String> {
+    fn install(&self, offer: &Offer, installer: PathBuf) -> Result<(), String> {
         let plan = Plan {
             from: VERSION.to_owned(),
-            to: version,
+            to: offer.version.to_string(),
             install: self.setup.install.clone(),
             program: self.setup.program.clone(),
             installer,
@@ -312,6 +321,7 @@ impl<O: Outside> Desk<O> {
             format: DATA_FORMAT,
             give_up: false,
         };
+        let _held = self.outside.prepare(offer, &plan)?;
         keep_previous(&plan).map_err(|error| format!("the old version cannot be kept: {error}"))?;
         self.outside.hand_over(&plan).map_err(|error| {
             if let Err(why) = cancel_handoff(&plan) {
@@ -338,7 +348,7 @@ impl<O: Outside> Desk<O> {
                 self.set(State::Installing(version.clone()));
                 if let Err(error) = verify(&installer, &offer.signature, &self.setup.key, &version) {
                     self.not_started(State::Idle, error);
-                } else if let Err(error) = self.install(version, installer.clone()) {
+                } else if let Err(error) = self.install(&offer, installer.clone()) {
                     self.not_started(State::Ready(offer, installer), error);
                 } else {
                     self.outside.say(Said::Leaving);

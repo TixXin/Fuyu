@@ -84,6 +84,25 @@ fn copy_each(from: &Path, to: &Path, those: &BTreeSet<PathBuf>) -> io::Result<()
     Ok(())
 }
 
+pub(super) fn bytes(plan: &Plan) -> io::Result<u64> {
+    let paths = if cfg!(target_os = "macos") {
+        let mut all = BTreeSet::new();
+        walk(&plan.install, Path::new(""), &mut all)?;
+        all
+    } else {
+        ours(&plan.install, &plan.program)?
+    };
+    let mut size = 0u64;
+    for name in paths {
+        match std::fs::metadata(plan.install.join(&name)) {
+            Ok(file) => size = size.saturating_add(file.len()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound && name != Path::new(&plan.program) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(size)
+}
+
 pub fn keep_previous(plan: &Plan) -> io::Result<()> {
     let previous = plan.work.join(PREVIOUS);
     if plan.work.starts_with(&plan.install) || plan.install.starts_with(&plan.work) {
@@ -103,7 +122,10 @@ pub fn keep_previous(plan: &Plan) -> io::Result<()> {
     } else {
         copy_each(&plan.install, &previous, &ours(&plan.install, &plan.program)?)?;
     }
-    for left in [HEALTHY, CLOSED, super::resume::TRIES, super::resume::FORMAT, super::resume::SHORT] {
+    for left in [
+        HEALTHY, CLOSED, super::resume::TRIES, super::resume::FORMAT, super::resume::SHORT,
+        super::preflight::CHECKPOINT, super::resume::ASKED,
+    ] {
         clear(&plan.work.join(left))?;
     }
     files::write(&plan.work.join(PENDING), plan)

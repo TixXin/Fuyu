@@ -93,3 +93,19 @@ fn a_broken_desktop_needs_its_own_mirror_or_a_valid_install_snapshot() {
     computer.settings("me/.fuyu", &[(key, "{")]);
     assert_eq!(read().unwrap().unwrap()[key], r#"{"widgets":[]}"#);
 }
+
+#[test]
+fn a_web_only_install_keeps_its_language_layout_and_market_choices() {
+    let computer = Computer::new();
+    let roster = r#"[{"id":"@fuyu/stock","enabled":false},{"id":"@sample/local","enabled":true}]"#;
+    computer.web(&[("fuyu-locale", "en-US"), ("fuyu-custom-panels", "{}"), ("fuyu-market-plugins", roster)]);
+    let before = computer.everything();
+    let install = computer.install();
+    assert_eq!(install.home(), None);
+    assert_eq!(crate::island::read_language(&install).unwrap(), Some("english"));
+    assert_eq!(crate::legacy::host_settings(&install, &["fuyu-custom-panels"]).unwrap().unwrap()["fuyu-custom-panels"], "{}");
+    let switches = crate::switches::read(&install).unwrap().unwrap();
+    assert_eq!(switches.wanted("@fuyu/stock"), Some(false));
+    assert!(switches.plugins().any(|entry| entry == ("@sample/local", true)));
+    assert_eq!(before, computer.everything());
+}

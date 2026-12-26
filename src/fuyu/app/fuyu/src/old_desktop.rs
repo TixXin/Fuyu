@@ -78,11 +78,9 @@ fn bring_from(kept: &Preferences, read: impl FnOnce() -> Result<Option<Value>, S
 }
 
 pub fn bring(kept: Preferences) {
-    std::thread::spawn(move || {
-        if let Err(error) = bring_from(&kept, || read(&old::current())) {
-            log::warn!("the desktop of the old version did not come over: {error}");
-        }
-    });
+    if let Err(error) = bring_from(&kept, || read(&old::current())) {
+        log::warn!("the desktop of the old version did not come over: {error}");
+    }
 }
 
 #[cfg(test)]

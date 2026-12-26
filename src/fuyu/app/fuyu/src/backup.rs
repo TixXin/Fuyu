@@ -21,6 +21,7 @@ use tokio::runtime::Handle;
 use crate::{old, places::{self, Places}, words::{Lang, Word}};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+const LEGACY_RETURN: &str = "backups/legacy-return";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Said {
@@ -77,6 +78,11 @@ fn opening(places: &Places, install: &Install) -> Result<Vec<Said>, (Word, Strin
         log::info!("the backup took {} ms", begun.elapsed().as_millis());
     }
     let mut notices = said(&opening);
+    if matches!(opening.restored, Some(Err(_))) && Backups::new(&places.data, &os::room).restoring()
+        .map_err(|error| (Word::HalfRestored, error.to_string()))?
+    {
+        return Err((Word::NotRestored, "the pending restore must finish before migration".into()));
+    }
     let needs_copy = install.self_contained() && !history::portable_saved(&places.data);
     match history::record(install, &places.data) {
         Ok(changed) if !changed.is_empty() => {
@@ -92,17 +98,40 @@ fn opening(places: &Places, install: &Install) -> Result<Vec<Said>, (Word, Strin
         }
         _ => {}
     }
+    if let Some(home) = install.home() {
+        match rollback::review_return(&places.data.join(LEGACY_RETURN), &home, &places.data) {
+            Ok(Some(review)) if !review.changed.is_empty() => {
+                log::warn!("changes since rollback: {:?}, both copies changed: {:?}", review.changed, review.both);
+                if !notices.iter().any(|said| said.title == Word::OldChanged) {
+                    notices.push(Said { title: Word::OldChanged, body: None });
+                }
+            }
+            Err(error) => {
+                log::warn!("could not compare the rollback copy: {error}");
+                if !notices.iter().any(|said| said.title == Word::OldUnchecked) {
+                    notices.push(Said { title: Word::OldUnchecked, body: Some(Word::SeeLog) });
+                }
+            }
+            _ => {}
+        }
+    }
     if let Some(home) = install.home()
         && let Err(error) = legacy_backup::available(&home)
         && error.kind() == std::io::ErrorKind::AlreadyExists
     {
         notices.push(Said { title: Word::OldRestoring, body: None });
     }
+    if !matches!(opening.restored, Some(Err(_))) && !matches!(opening.made, Some(Err(_)))
+        && (install.home().is_some() || install.web_data.as_ref().is_some_and(|path| path.is_dir()))
+    {
+        old::before_display(places.settings(), install);
+    }
     Ok(notices)
 }
 
 pub struct Return {
     home: PathBuf,
+    data: PathBuf,
     destination: PathBuf,
     busy: Mutex<()>,
 }
@@ -114,7 +143,8 @@ impl Return {
         }
         let work = Arc::new(Self {
             home: old::home()?,
-            destination: places.data.join("backups/legacy-return"),
+            data: places.data.clone(),
+            destination: places.data.join(LEGACY_RETURN),
             busy: Mutex::new(()),
         });
         let daily = Arc::downgrade(&work);
@@ -130,6 +160,26 @@ impl Return {
         Some(work)
     }
 
+    fn prepare_at(&self, now: jiff::Timestamp, now_ms: u64) -> std::io::Result<rollback::Prepared> {
+        let snapshot = legacy_backup::taken_for(&self.home, VERSION)?;
+        let keys = snapshot.map(|(_, keys)| keys).unwrap_or_default();
+        let plan = rollback::Plan {
+            old_version: &legacy_backup::old_version(&self.home, VERSION),
+            new_version: VERSION,
+            now_ms,
+            exported_at: &now.to_string(),
+            upgrade_day: &keys,
+        };
+        rollback::stage_current(&self.home, &self.data, &self.destination, &plan)
+    }
+
+    #[allow(dead_code)]
+    pub fn prepare(&self) -> std::io::Result<rollback::Prepared> {
+        let _turn = self.busy.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = jiff::Timestamp::now();
+        self.prepare_at(now, now.as_millisecond().max(0) as u64)
+    }
+
     pub fn save(&self, leaving: bool) -> Duration {
         let _turn = self.busy.lock().unwrap_or_else(PoisonError::into_inner);
         let now = jiff::Timestamp::now();
@@ -140,17 +190,7 @@ impl Return {
                 return Duration::from_millis(remaining);
             }
         }
-        let staged = legacy_backup::taken_for(&self.home, VERSION).and_then(|snapshot| {
-            let keys = snapshot.map(|(_, keys)| keys).unwrap_or_default();
-            let plan = rollback::Plan {
-                old_version: &legacy_backup::old_version(&self.home, VERSION),
-                new_version: VERSION,
-                now_ms,
-                exported_at: &now.to_string(),
-                upgrade_day: &keys,
-            };
-            rollback::stage(&self.home, &self.destination, &plan, &rollback::NoExports)
-        });
+        let staged = self.prepare_at(now, now_ms);
         match staged {
             Ok(_) => Duration::from_secs(24 * 60 * 60),
             Err(error) => {
@@ -183,11 +223,37 @@ mod tests {
     }
 
     #[test]
+    fn the_first_window_uses_the_restored_language_ahead_of_the_old_language() {
+        use app_shell_core::settings::Language;
+        use app_market::backup::Reason;
+        let folder = tempfile::tempdir().unwrap();
+        let home = tempfile::tempdir().unwrap();
+        let places = Places { data: folder.path().to_path_buf(), plugins: None };
+        let install = Install { asked: Some(home.path().to_string_lossy().into_owned()), ..Install::default() };
+        let mut document = app_migrate::settings::Document::empty("");
+        document.set("fuyu-locale", "en");
+        let old = home.path().join("settings.json");
+        let bytes = document.to_bytes().unwrap();
+        std::fs::write(&old, &bytes).unwrap();
+        opening(&places, &install).unwrap();
+        assert_eq!(crate::tastes::language_in(&places.settings()), Language::English);
+        std::fs::write(places.settings(), r#"{"language":"chinese"}"#).unwrap();
+        let backups = Backups::new(&places.data, &os::room);
+        let name = backups.make(VERSION, Reason::Asked, None).unwrap();
+        backups.ask_restore(&name).unwrap();
+        std::fs::write(places.settings(), "{}").unwrap();
+        opening(&places, &install).unwrap();
+        assert_eq!(crate::tastes::language_in(&places.settings()), Language::Chinese);
+        assert_eq!(std::fs::read(&old).unwrap(), bytes);
+    }
+
+    #[test]
     fn daily_and_exit_copies_stay_out_of_the_old_restore_queue() {
         let home = tempfile::tempdir().unwrap();
         let destination = tempfile::tempdir().unwrap();
         let work = Return {
             home: home.path().to_owned(),
+            data: destination.path().to_owned(),
             destination: destination.path().to_owned(),
             busy: Mutex::new(()),
         };

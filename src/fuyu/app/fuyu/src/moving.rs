@@ -27,9 +27,17 @@ fn theirs(read: impl Fn(&str) -> Option<OsString>, beside: Option<&Path>) -> Vec
     known.chain(mac).chain(beside).filter(|path| path.is_absolute()).collect()
 }
 
-fn turn(places: &Places, read: impl Fn(&str) -> Option<OsString>, beside: Option<&Path>) -> Option<Result<Turned, Trouble>> {
-    let located = Places::locate(&read, beside).ok()?;
-    let notes = Places::usual(&read)?;
+fn with_moves<T>(
+    places: &Places,
+    read: impl Fn(&str) -> Option<OsString>,
+    beside: Option<&Path>,
+    work: impl FnOnce(&Moves<'_>) -> T,
+) -> Result<T, Trouble> {
+    let located = Places::locate(&read, beside).map_err(|_| Trouble::Fixed)?;
+    let notes = Places::usual(&read).ok_or(Trouble::Fixed)?;
+    if located.places.data != places.data {
+        return Err(Trouble::InUse);
+    }
     let moves = Moves {
         data: &places.data,
         notes: &notes,
@@ -40,7 +48,20 @@ fn turn(places: &Places, read: impl Fn(&str) -> Option<OsString>, beside: Option
         room: &backup::room,
         beat: &|_| {},
     };
-    moves.before_opening()
+    Ok(work(&moves))
+}
+
+#[allow(dead_code)]
+pub fn request(places: &Places, target: Option<(&Path, app_market::moving::Agreed)>) -> Result<(), Trouble> {
+    let program = std::env::current_exe().map_err(|error| Trouble::Failed(error.to_string()))?;
+    with_moves(places, |name| std::env::var_os(name), program.parent(), |moves| match target {
+        Some((path, agreed)) => moves.ask(path, agreed),
+        None => moves.cancel(),
+    })?
+}
+
+fn turn(places: &Places, read: impl Fn(&str) -> Option<OsString>, beside: Option<&Path>) -> Option<Result<Turned, Trouble>> {
+    with_moves(places, read, beside, |moves| moves.before_opening()).ok().flatten()
 }
 
 pub enum Opening {
