@@ -19,6 +19,7 @@ const RELAY_STEPS = [
   { maxWidth: 480, quality: 35 },
 ];
 const NOT_GRANTED = new Set(["forbidden", "permission-undeclared"]);
+const NO_WINDOW = 0x7fffffff;
 const SECRET_ROLE = /secure|password/i;
 
 type Action = (typeof ACTIONS)[number];
@@ -113,8 +114,17 @@ export function desktopSurface(computer: DesktopClient | null, now: () => number
     return Boolean(status?.controlDeclared && status.controlGranted);
   };
 
+  const requireUnlocked = async () => {
+    try {
+      await client().snapshot({ windowId: NO_WINDOW, interactiveOnly: true });
+    } catch (error) {
+      if (codeOf(error) !== "WINDOW_GONE") throw translate(error);
+    }
+  };
+
   const capture = async (params: Record<string, unknown>, caller: SurfaceCaller) => {
     const windowId = windowOf(params);
+    await requireUnlocked();
     const limit = captureLimit(caller.link);
     for (const step of caller.link === "relay" || caller.link === null ? RELAY_STEPS : DIRECT_STEPS) {
       const shot = await guarded(() => client().captureWindow({ windowId, ...step }));
@@ -122,6 +132,11 @@ export function desktopSurface(computer: DesktopClient | null, now: () => number
       if (bytes <= limit) return { windowId, mime: shot.mime, width: shot.width, height: shot.height, bytes, data: shot.base64, at: now() };
     }
     throw surfaceError("TOO_LARGE", `the window does not fit in ${limit} bytes on this connection`);
+  };
+
+  const windows = async () => {
+    await requireUnlocked();
+    return phoneWindows((await guarded(() => client().listWindows())).windows);
   };
 
   const snapshot = async (params: Record<string, unknown>) => {
@@ -159,7 +174,7 @@ export function desktopSurface(computer: DesktopClient | null, now: () => number
     events: [],
     methods: {
       status: { level: "control", bucket: "continuous", quiet: true, run: async () => ({ available: computer !== null, canAct: computer ? await canAct() : false, stoppedMs: Math.max(0, stoppedUntil - now()) }) },
-      windows: { level: "control", bucket: "continuous", run: async () => phoneWindows((await guarded(() => client().listWindows())).windows) },
+      windows: { level: "control", bucket: "continuous", run: () => windows() },
       snapshot: { level: "control", bucket: "continuous", run: (params) => snapshot(params) },
       capture: { level: "control", bucket: "continuous", run: (params, caller) => capture(params, caller) },
       act: { level: "control", bucket: "discrete", run: (params) => act(params) },
