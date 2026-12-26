@@ -8,6 +8,7 @@ mod names;
 mod navigation;
 mod open;
 mod overview;
+mod plugin_view;
 pub(crate) mod plugins;
 mod preview;
 mod providers;
@@ -91,6 +92,7 @@ pub struct SettingsWindow {
     busy: HashSet<String>,
     changes: u64,
     writes: Arc<Writes>,
+    plugin_views: plugin_view::Views,
     half_typed: HashMap<SharedString, Value>,
     queue: Task<()>,
     asking: Task<()>,
@@ -170,6 +172,7 @@ impl SettingsWindow {
             busy: HashSet::new(),
             changes: 0,
             writes: Arc::default(),
+            plugin_views: plugin_view::Views::default(),
             half_typed: HashMap::new(),
             queue: Task::ready(()),
             asking: Task::ready(()),
@@ -226,7 +229,7 @@ impl SettingsWindow {
                 }
                 this.read_kept();
                 this.rebuild(window, cx);
-                this.land(window, cx);
+                this.land_when_ready(window, cx);
                 this.watch_permissions(window, cx);
             });
         });
@@ -321,10 +324,7 @@ impl SettingsWindow {
 
     fn rebuild(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.name_plugins(cx);
-        let plugin = self.chosen.as_deref();
-        let made = self.shown().form(&self.now(), plugin);
-        self.form
-            .update(cx, |form, cx| form.respec(made, window, cx));
+        self.respec_form(window, cx);
         self.look_up(cx);
         cx.notify();
     }

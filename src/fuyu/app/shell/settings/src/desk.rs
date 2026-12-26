@@ -153,6 +153,10 @@ impl Desk {
         *self.kernel.lock().unwrap_or_else(PoisonError::into_inner) = Some(kernel);
     }
 
+    pub fn plugin_kernel(&self) -> Option<Arc<Kernel>> {
+        self.kernel().ok()
+    }
+
     fn kernel(&self) -> Result<Arc<Kernel>, String> {
         let kernel = self.kernel.lock().unwrap_or_else(PoisonError::into_inner);
         kernel.clone().ok_or_else(|| NOT_READY.to_owned())

@@ -184,7 +184,7 @@ impl Bridge {
         }
     }
 
-    fn heard(&self, at: At, source: EntityId, version: u64, event: Event, cx: &mut App) {
+    pub(super) fn heard(&self, at: At, source: EntityId, version: u64, event: Event, cx: &mut App) {
         if self.face(&at).is_none_or(|(view, _)| view.entity_id() != source) {
             return;
         }

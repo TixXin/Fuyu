@@ -134,6 +134,7 @@ pub struct Bridge {
     pub(super) desktop: RefCell<Option<Desk>>,
     keeping: RefCell<Option<Keeping>>,
     pub(super) settings: RefCell<Option<OpenSettings>>,
+    pub(super) settings_views: super::settings_view::Views,
     pub(super) wanted: RefCell<Option<Box<dyn Fn()>>>,
     pub(super) tray_card: RefCell<Option<Entity<TrayCard>>>,
     pub(super) tray_window: Cell<Option<AnyWindowHandle>>,
@@ -185,6 +186,7 @@ impl Bridge {
             desktop: RefCell::default(),
             keeping: RefCell::default(),
             settings: RefCell::default(),
+            settings_views: super::settings_view::Views::default(),
             wanted: RefCell::default(),
             tray_card: RefCell::default(),
             tray_window: Cell::default(),
@@ -210,19 +212,31 @@ impl Bridge {
     }
 
     pub fn feed(self: &Rc<Self>, island: impl Into<IslandRoute>, cx: &mut App) {
-        let route = island.into();
+        self.feed_route(Some(island.into()), cx);
+    }
+
+    pub fn feed_settings(self: &Rc<Self>, cx: &mut App) {
+        self.feed_route(None, cx);
+    }
+
+    fn feed_route(self: &Rc<Self>, route: Option<IslandRoute>, cx: &mut App) {
         let Some(mut messages) = self.messages.borrow_mut().take() else { return };
-        if self.places.connected.get() {
+        if route.is_some() && self.places.connected.get() {
             self.windows.get_or_init(|| self.window_host(cx));
         }
         self.pictures.serve(cx);
-        self.watch_previews(cx);
-        if let Some((file, old)) = self.keeping.borrow_mut().take() {
+        if route.is_some() { self.watch_previews(cx); }
+        if route.is_some() && let Some((file, old)) = self.keeping.borrow_mut().take() {
             home::keep(file, old, self.inbox.clone(), cx);
         }
         let bridge = self.clone();
         cx.spawn(async move |cx| {
             while let Some(msg) = messages.next().await {
+                let Some(msg) = bridge.route_settings(msg, cx) else { continue };
+                let Some(route) = &route else {
+                    cx.update(|cx| bridge.without_island(msg, cx));
+                    continue;
+                };
                 let mut pending = Some(msg);
                 let mut deliver = |island: &mut app_shell_ui::Island, window: &mut Window, cx: &mut gpui::Context<app_shell_ui::Island>| {
                     if let Some(msg) = pending.take() {
@@ -233,6 +247,7 @@ impl Bridge {
                 if route.handle().update(cx, &mut deliver).is_err()
                     && route.relay().update(cx, deliver).is_err()
                 {
+                    if let Some(msg) = pending { cx.update(|cx| bridge.without_island(msg, cx)); }
                     log::warn!("the plugin UI is unavailable");
                 }
             }
@@ -315,6 +330,7 @@ impl Bridge {
     }
 
     pub(super) fn element(&self, at: &At) -> Option<Entity<Page>> {
+        if at.surface.point == Point::Settings { return self.settings_views.page(at); }
         self.views.borrow().get(at).cloned()
     }
 

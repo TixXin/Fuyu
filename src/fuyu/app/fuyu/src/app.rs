@@ -590,6 +590,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     }).await;
     cx.update(|cx| dress(tastes.look(), lang, cx));
     let settings = cx.update(|cx| Settings::new(tastes.kept(), cx));
+    settings.use_plugins(&bridge);
     settings.desk().helper_ready(Arc::new(Help { mood, log: places.log(), engine: Arc::clone(&engine), events: events.clone() }));
     let changes = events.clone();
     let card_keys = Arc::new(CardKeys::new(events.clone()));
@@ -637,7 +638,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let windows = match open.await {
         Ok(windows) => windows,
         Err(why) => {
-            drop(bridge);
+            cx.update(|cx| bridge.feed_settings(cx));
             drop(start_engine(&engine, setup, settings.desk()));
             let rescue = rescue::Rescue { settings, lang, events, inbox, engine, goodbye, restart };
             return rescue.run(why, cx).await;
