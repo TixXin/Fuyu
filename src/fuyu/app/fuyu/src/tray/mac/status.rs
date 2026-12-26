@@ -56,8 +56,9 @@ mod tests {
     fn only_built_in_shapes_supply_a_template() {
         let icon = template("hash").unwrap();
         assert_eq!((icon.width, icon.height, icon.rgba.len()), (32, 32, 32 * 32 * 4));
-        assert!(icon.rgba.chunks_exact(4).any(|p| p[3] == 255));
-        assert!(icon.rgba.chunks_exact(4).any(|p| p[3] == 0));
+        let (pixels, _) = icon.rgba.as_chunks::<4>();
+        assert!(pixels.iter().any(|p| p[3] == 255));
+        assert!(pixels.iter().any(|p| p[3] == 0));
         assert!(template("assets/icon.svg").is_none());
     }
 }
