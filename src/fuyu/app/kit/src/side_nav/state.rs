@@ -100,6 +100,17 @@ impl NavState {
         cx.notify();
     }
 
+    pub fn clear(&mut self, cx: &mut Context<Self>) {
+        if !self.picked.is_empty() {
+            self.picked = SharedString::default();
+            cx.notify();
+        }
+    }
+
+    pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.handle, cx);
+    }
+
     pub(super) fn is_folded(&self, title: &SharedString) -> bool {
         self.folded.contains(title)
     }
@@ -139,7 +150,10 @@ impl NavState {
     }
 
     pub(super) fn settle(&mut self, sections: &[NavSection], foot: &[NavItem], cx: &App) {
-        let Some(spot) = spot(sections, foot, self) else { return };
+        let Some(spot) = spot(sections, foot, self) else {
+            self.settled = false;
+            return;
+        };
         let targets = [(&mut self.at, spot.at), (&mut self.inside, flag(spot.inside)), (&mut self.in_foot, flag(spot.in_foot))];
         for (tween, to) in targets {
             if self.settled {
@@ -154,8 +168,8 @@ impl NavState {
         }
     }
 
-    pub(super) fn pill(&self, window: &Window, cx: &App) -> Pill {
-        Pill { at: self.at.now(window, cx), inside: self.inside.now(window, cx), in_foot: self.in_foot.now(window, cx) }
+    pub(super) fn pill(&self, window: &Window, cx: &App) -> Option<Pill> {
+        self.settled.then(|| Pill { at: self.at.now(window, cx), inside: self.inside.now(window, cx), in_foot: self.in_foot.now(window, cx) })
     }
 
     pub(super) fn show(&mut self, cx: &mut Context<Self>) {

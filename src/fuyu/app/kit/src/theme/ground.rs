@@ -1,4 +1,4 @@
-use gpui::{BoxShadow, black, px, white};
+use gpui::{BoxShadow, Hsla, black, px, white};
 
 use super::{Look, Spec, Theme};
 
@@ -60,6 +60,22 @@ impl Theme {
 
     pub fn on_sheet(&self, ground: Ground) -> Self {
         self.over(ground.look(), ground.sheet())
+    }
+
+    pub fn glass_bed(&self) -> Hsla {
+        if self.look == Look::Dark { white().opacity(0.035) } else { black().opacity(0.04) }
+    }
+
+    pub fn glass(&self) -> Hsla {
+        if self.look == Look::Dark { white().opacity(0.0625) } else { white().opacity(0.95) }
+    }
+
+    pub fn glass_edge(&self) -> Vec<BoxShadow> {
+        if self.look == Look::Light {
+            return vec![BoxShadow::new(px(0.0), px(0.0), black().opacity(0.12)).blur_radius(px(2.0))];
+        }
+        let lit = |x: f32, y: f32, share: f32| BoxShadow::new(px(x), px(y), white().opacity(share)).blur_radius(px(1.0)).spread_radius(px(-1.0)).inset();
+        vec![BoxShadow::new(px(0.0), px(8.0), white().opacity(0.025)).blur_radius(px(8.0)).inset(), lit(0.875, 1.625, 0.2625), lit(-0.875, -1.625, 0.1875)]
     }
 
     pub fn sheet_rim(&self) -> BoxShadow {

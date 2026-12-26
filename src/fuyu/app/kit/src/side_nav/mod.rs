@@ -138,10 +138,11 @@ impl RenderOnce for SideNav {
         if seen <= 0.0 {
             window.request_animation_frame();
         }
-        let state::Pill { at, inside, in_foot } = now.pill(window, cx);
         let above = f32::from(scroll.offset().y) / one;
         let foot_height = if foot.is_empty() { 0.0 } else { SIDE * 2.0 + (ROW + GAP) * foot.len() as f32 - GAP };
-        let pill = div()
+        let pill = now.pill(window, cx);
+        let reach = foot_height * pill.as_ref().map_or(0.0, |pill| pill.in_foot);
+        let pill = pill.map(|state::Pill { at, inside, in_foot }| div()
             .absolute()
             .left(unit(SIDE + INDENT * inside))
             .right(unit(SIDE))
@@ -150,8 +151,8 @@ impl RenderOnce for SideNav {
             .rounded(unit(ROUND))
             .bg(colors.hover)
             .border(px(1.5))
-            .border_color(if ringed { colors.focus } else { transparent_black() });
-        let under = div().absolute().top_0().left_0().right_0().h(unit(seen + foot_height * in_foot)).overflow_hidden().child(pill);
+            .border_color(if ringed { colors.focus } else { transparent_black() }));
+        let under = div().absolute().top_0().left_0().right_0().h(unit(seen + reach)).overflow_hidden().children(pill);
         let mut list = div().w_full().px(unit(SIDE)).pb(unit(SIDE));
         for (at, section) in sections.iter().enumerate() {
             let open = now.open(&section.title, window, cx);

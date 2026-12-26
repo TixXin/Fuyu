@@ -1,6 +1,7 @@
 mod badge;
 mod button;
 mod calendar_month;
+mod capsule;
 mod chart;
 mod choice;
 mod code;
@@ -94,6 +95,7 @@ pub const ALL: &[Page] = &[
     page("table", table::states, &["tab", "down"]),
     page("timeline", timeline::states, &["tab", "down"]),
     page("tabs", tabs::states, &["tab"]),
+    page("capsule", capsule::states, &["tab"]),
     page("strip", strip::states, &["tab"]),
     page("side_nav", side_nav::states, &["tab", "down"]),
     page("side_shell", side_shell::states, &[]),

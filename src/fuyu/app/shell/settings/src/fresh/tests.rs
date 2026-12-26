@@ -1,17 +1,23 @@
 use std::sync::Arc;
 
 use app_kernel::Preferences;
-use app_kit::{Spec, Theme};
+use app_kit::{Lang, Spec, Theme, side_nav::NavSection};
 use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
 
-use super::{FreshSettings, OpenFresh, SIDEBAR, Side};
-use crate::tests::source::Told;
+use super::{
+    FreshSettings, OpenFresh, SIDEBAR, Side,
+    known::Known,
+    pages::{changed, page_of, search},
+};
+use crate::tests::{lock, source::Told};
 
 const IN_LEFT_SLOT: f32 = if cfg!(target_os = "macos") {
     100.0
 } else {
     24.0
 };
+
+const CAPSULE: f32 = 98.0;
 
 fn opened<'a>(
     folder: &std::path::Path,
@@ -48,12 +54,46 @@ fn the_button_hides_the_sidebar_and_a_right_click_moves_it_to_the_other_side(cx:
     let wide = cx.update(|window, _| f32::from(window.viewport_size().width));
     let right = wide - 24.0;
     let (main, second) = (MouseButton::Left, MouseButton::Right);
-    assert_eq!(press(IN_LEFT_SLOT, main, &kept, cx), (false, false));
+    let beside = IN_LEFT_SLOT + CAPSULE;
+    assert_eq!(press(beside, main, &kept, cx), (false, false));
     assert_eq!(press(IN_LEFT_SLOT, main, &kept, cx), (true, false));
-    assert_eq!(press(IN_LEFT_SLOT, second, &kept, cx), (true, true));
-    assert_eq!(press(IN_LEFT_SLOT, main, &kept, cx), (true, true));
-    assert_eq!(press(right, main, &kept, cx), (false, true));
+    assert_eq!(press(beside, second, &kept, cx), (true, true));
+    assert_eq!(press(beside, main, &kept, cx), (true, true));
+    assert_eq!(press(right - CAPSULE, main, &kept, cx), (false, true));
     assert_eq!(press(right, second, &kept, cx), (true, false));
     assert_eq!(press(right, main, &kept, cx), (true, false));
-    assert_eq!(press(IN_LEFT_SLOT, main, &kept, cx), (false, false));
+    assert_eq!(press(beside, main, &kept, cx), (false, false));
+}
+
+fn listed(sections: &[NavSection]) -> Vec<(String, Vec<String>)> {
+    let made = sections.iter().map(|section| {
+        let ids = section.items.iter().map(|item| item.id.to_string());
+        (section.title.to_string(), ids.collect())
+    });
+    made.collect()
+}
+
+#[test]
+fn a_changed_setting_is_listed_under_the_page_it_belongs_to() {
+    let source = Told::default();
+    assert!(changed(&Known::read(&source), Lang::Zh).is_empty());
+    lock(&source.island).open_delay_ms += 50.0;
+    let made = listed(&changed(&Known::read(&source), Lang::Zh));
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].0, "行为");
+    assert_eq!(made[0].1.len(), 1);
+    assert_eq!(page_of(&made[0].1[0]), "behavior");
+}
+
+#[test]
+fn a_search_finds_pages_and_settings_in_both_languages() {
+    let known = Known::read(&Told::default());
+    assert!(search(" ", &known, Lang::Zh).is_empty());
+    assert!(search("nothing like this", &known, Lang::Zh).is_empty());
+    for query in ["关于", "about"] {
+        let made = listed(&search(query, &known, Lang::Zh));
+        assert!(made.iter().any(|(_, ids)| ids.iter().any(|id| page_of(id) == "about")));
+    }
+    let made = listed(&search("animation", &known, Lang::Zh));
+    assert!(made.iter().any(|(title, _)| title == "外观"));
 }

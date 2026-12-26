@@ -12,28 +12,36 @@ pub use sides::{Sides, SidesChanged};
 
 const ROUND: f32 = 14.0;
 const GAP: f32 = 6.0;
+const BESIDE_TABS: f32 = 4.0;
 
 type Drawn = Box<dyn Fn(bool, &mut Window, &mut App) -> AnyElement>;
+type Tabs = (f32, [AnyElement; 2]);
 
 #[derive(IntoElement)]
 pub struct SideShell {
     sides: Entity<Sides>,
     ground: Ground,
     strip: Strip,
+    tabs: Option<Tabs>,
     name: SharedString,
     sidebar: Option<Drawn>,
     sheet: Option<AnyElement>,
 }
 
 impl SideShell {
-    pub const SIDE: f32 = 200.0;
+    pub const SIDE: f32 = 220.0;
 
     pub fn new(sides: &Entity<Sides>, ground: Ground) -> Self {
-        Self { sides: sides.clone(), ground, strip: Strip::new(), name: SharedString::default(), sidebar: None, sheet: None }
+        Self { sides: sides.clone(), ground, strip: Strip::new(), tabs: None, name: SharedString::default(), sidebar: None, sheet: None }
     }
 
     pub fn strip(mut self, strip: Strip) -> Self {
         self.strip = strip;
+        self
+    }
+
+    pub fn tabs(mut self, wide: f32, sides: [impl IntoElement; 2]) -> Self {
+        self.tabs = Some((wide, sides.map(IntoElement::into_any_element)));
         self
     }
 
@@ -68,7 +76,7 @@ fn button(sides: Entity<Sides>, on_right: bool, bar: f32, theme: &Theme, cx: &Ap
 
 impl RenderOnce for SideShell {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { sides, ground, strip, name, sidebar, sheet } = self;
+        let Self { sides, ground, strip, tabs, name, sidebar, sheet } = self;
         let around = Theme::of(cx);
         let (theme, inner) = (Rc::new(around.on(ground)), Rc::new(around.on_sheet(ground)));
         let one = f32::from(window.rem_size()) / 16.0;
@@ -118,6 +126,10 @@ impl RenderOnce for SideShell {
             .children(sheet);
         let sheet = div().flex_1().min_w_0().h_full().pl(unit(margin(on_left))).pr(unit(margin(on_right))).pb(unit(GAP)).child(scope(inner, card));
         let strip = strip.roaming(hop, [false, true].map(|right| button(sides.clone(), right, bar, &theme, cx)));
+        let strip = match tabs {
+            Some((wide, tabs)) => strip.coming(wide + BESIDE_TABS, [on_left, on_right], tabs),
+            None => strip,
+        };
         let frame = div()
             .relative()
             .size_full()

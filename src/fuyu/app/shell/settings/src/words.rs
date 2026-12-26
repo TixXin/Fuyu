@@ -52,6 +52,9 @@ words! {
     TabCorePlugins: "核心插件", "Core plugins";
     TabOtherPlugins: "第三方插件", "Community plugins";
     TabAbout: "关于", "About";
+    PanelMenu: "菜单", "Menu";
+    PanelSearch: "搜索", "Search";
+    PanelChanged: "改过的设置", "Changed settings";
     TabCoreSettings: "核心插件的设置", "Core plugin settings";
     TabOtherSettings: "第三方插件的设置", "Community plugin settings";
     NoPluginSettings: "还没有", "Nothing yet";

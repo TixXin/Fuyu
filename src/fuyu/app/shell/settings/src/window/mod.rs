@@ -1,6 +1,6 @@
 mod find;
 mod frame;
-mod hits;
+pub(crate) mod hits;
 mod names;
 mod open;
 mod overview;

@@ -1,4 +1,6 @@
+mod known;
 mod pages;
+mod panels;
 #[cfg(test)]
 mod tests;
 
@@ -7,7 +9,6 @@ use std::sync::Arc;
 use app_kernel::Preferences;
 use app_kit::{
     Ground, Size, Theme,
-    side_nav::{NavState, SideNav},
     side_shell::{SideShell, Sides, SidesChanged},
     stage,
     strip::{Strip, StripSlot},
@@ -21,7 +22,8 @@ use gpui::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{Card, CloseWindow, MinimizeWindow, Source, Word, ZoomWindow};
+use self::{known::Known, panels::Panels};
+use crate::{CloseWindow, MinimizeWindow, Source, Word, ZoomWindow};
 
 const USUAL: (f32, f32) = (1120.0, 760.0);
 const LEAST: (f32, f32) = (560.0, 420.0);
@@ -52,8 +54,8 @@ pub struct OpenFresh {
 pub struct FreshSettings {
     source: Arc<dyn Source>,
     kept: Preferences,
-    cards: Vec<Card>,
-    nav: Entity<NavState>,
+    known: Known,
+    panels: Panels,
     reading: Task<()>,
     ground: Ground,
     sides: Entity<Sides>,
@@ -79,8 +81,8 @@ impl FreshSettings {
         });
         let mut made = Self {
             source,
-            cards: Vec::new(),
-            nav: cx.new(|cx| NavState::new(pages::HOME, cx)),
+            known: Known::default(),
+            panels: Panels::new(window, cx),
             reading: Task::ready(()),
             ground: ground
                 .and_then(|id| Ground::find(&id))
@@ -98,10 +100,10 @@ impl FreshSettings {
     pub fn reload(&mut self, cx: &mut Context<Self>) {
         let source = Arc::clone(&self.source);
         self.reading = cx.spawn(async move |this, cx| {
-            let facts = cx.background_spawn(async move { source.facts() }).await;
+            let known = cx.background_spawn(async move { Known::read(&*source) }).await;
             let _ = this.update(cx, |this, cx| {
-                this.cards = facts.cards;
-                cx.notify();
+                this.known = known;
+                this.panels.look_again(&this.known, cx);
             });
         });
     }
@@ -137,7 +139,7 @@ impl FreshSettings {
 }
 
 impl Render for FreshSettings {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::of(cx);
         let strip = Strip::new()
             .left(StripSlot)
@@ -145,19 +147,14 @@ impl Render for FreshSettings {
             .left(StripSlot)
             .right(StripSlot)
             .right(StripSlot);
-        let sections = pages::sections(&self.cards, theme.lang);
-        let about = pages::about(theme.lang);
-        let title = pages::title(self.nav.read(cx).picked(), &self.cards, theme.lang);
-        let nav = self.nav.clone();
+        self.panels.speak(&self.known, window, cx);
+        let title = pages::title(self.panels.menu.read(cx).picked(), &self.known.facts.cards, theme.lang);
+        let capsules = [false, true].map(|on_right| self.panels.capsule(on_right, cx));
+        let sidebar = self.panels.sidebar(&self.known, window, cx);
         let shell = SideShell::new(&self.sides, self.ground)
             .strip(strip)
-            .sidebar(Word::Pages.shared(theme.lang), move |on_right, _, _| {
-                let mut made = SideNav::new(("nav", usize::from(on_right)), &nav);
-                for section in &sections {
-                    made = made.section(section.clone());
-                }
-                made.foot(about.clone())
-            })
+            .tabs(Panels::wide(), capsules)
+            .sidebar(Word::Pages.shared(theme.lang), sidebar)
             .sheet(
                 div()
                     .px(unit(28.0))

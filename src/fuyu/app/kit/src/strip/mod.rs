@@ -6,7 +6,7 @@ use crate::{control::{Choose, Press, Tip}, icon::Icon, theme::{Size, Theme, Tone
 
 const WIDE: f32 = 28.0;
 const HIGH: f32 = 26.0;
-const STEP: f32 = WIDE + 2.0;
+const APART: f32 = 2.0;
 const EDGE: f32 = 8.0;
 const AFTER_LIGHTS: f32 = 84.0;
 const ROUND: f32 = 4.0;
@@ -14,14 +14,18 @@ const PRESSED: f32 = 0.86;
 const IN_TURN: f32 = 0.12;
 
 type Drawn = Rc<dyn Fn(f32) -> AnyElement>;
-type Roaming = (f32, [AnyElement; 2]);
 
 #[derive(IntoElement)]
 pub struct Strip {
     clear: f32,
-    left: Vec<AnyElement>,
-    right: Vec<AnyElement>,
-    roaming: Option<Roaming>,
+    left: Vec<Item>,
+    right: Vec<Item>,
+}
+
+struct Item {
+    wide: f32,
+    shown: f32,
+    inside: AnyElement,
 }
 
 #[derive(IntoElement)]
@@ -58,60 +62,66 @@ impl Strip {
 
     pub const fn new() -> Self {
         let clear = if cfg!(target_os = "macos") { AFTER_LIGHTS } else { EDGE };
-        Self { clear, left: Vec::new(), right: Vec::new(), roaming: None }
+        Self { clear, left: Vec::new(), right: Vec::new() }
     }
 
     pub fn left(mut self, item: impl IntoElement) -> Self {
-        self.left.push(item.into_any_element());
+        self.left.push(Item::still(item));
         self
     }
 
     pub fn right(mut self, item: impl IntoElement) -> Self {
-        self.right.push(item.into_any_element());
+        self.right.push(Item::still(item));
         self
     }
 
-    pub fn roaming(mut self, hop: f32, sides: [impl IntoElement; 2]) -> Self {
-        self.roaming = Some((hop, sides.map(IntoElement::into_any_element)));
+    pub fn roaming(self, hop: f32, sides: [impl IntoElement; 2]) -> Self {
+        self.coming(WIDE, [1.0 - hop, hop], sides)
+    }
+
+    pub fn coming(mut self, wide: f32, shown: [f32; 2], sides: [impl IntoElement; 2]) -> Self {
+        let [on_left, on_right] = sides.map(IntoElement::into_any_element);
+        self.left.insert(0, Item { wide, shown: shown[0], inside: on_left });
+        self.right.insert(0, Item { wide, shown: shown[1], inside: on_right });
         self
     }
 }
 
-fn place(on_right: bool, along: f32, landed: f32, item: AnyElement) -> impl IntoElement {
-    div()
-        .absolute()
-        .top(unit(Strip::HEIGHT * (landed - 1.0) + (Strip::HEIGHT - HIGH) / 2.0))
-        .map(|made| if on_right { made.right(unit(along)) } else { made.left(unit(along)) })
-        .w(unit(WIDE))
-        .h(unit(HIGH))
-        .opacity(landed)
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(item)
+impl Item {
+    fn still(inside: impl IntoElement) -> Self {
+        Self { wide: WIDE, shown: 1.0, inside: inside.into_any_element() }
+    }
+}
+
+fn room(shown: f32, steps_away: usize) -> f32 {
+    let from = 0.25 - IN_TURN * steps_away.min(2) as f32;
+    between(from, from + 0.5, shown)
+}
+
+fn row(on_right: bool, start: f32, items: Vec<Item>) -> impl Iterator<Item = AnyElement> {
+    let sizes: Vec<_> = items.iter().map(|item| (item.wide, item.shown)).collect();
+    items.into_iter().enumerate().filter(|(_, item)| item.shown > 0.5).map(move |(at, item)| {
+        let before = sizes[..at].iter().enumerate().map(|(other, (wide, shown))| (wide + APART) * room(*shown, at - other - 1));
+        let along = start + before.sum::<f32>();
+        let landed = between(0.5, 1.0, item.shown);
+        div()
+            .absolute()
+            .top(unit(Strip::HEIGHT * (landed - 1.0)))
+            .map(|made| if on_right { made.right(unit(along)) } else { made.left(unit(along)) })
+            .w(unit(item.wide))
+            .h(unit(Strip::HEIGHT))
+            .opacity(landed)
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(item.inside)
+            .into_any_element()
+    })
 }
 
 impl RenderOnce for Strip {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        let Self { clear, left, right, roaming } = self;
-        let last = right.len().saturating_sub(1);
-        let hop = roaming.as_ref().map(|(hop, _)| *hop);
-        let closed = |from: f32| hop.map_or(1.0, |hop| between(from, from + 0.5, hop));
-        let opened = |from: f32| hop.map_or(0.0, |hop| between(from, from + 0.5, hop));
-        let on_left = left.into_iter().enumerate().map(|(at, item)| {
-            let at = at as f32;
-            place(false, clear + STEP * (at + 1.0 - closed(0.25 + IN_TURN * at)), 1.0, item)
-        });
-        let on_right = right.into_iter().enumerate().map(|(at, item)| {
-            let turn = 0.1 + IN_TURN * last.saturating_sub(at) as f32;
-            place(true, EDGE + STEP * (at as f32 + opened(turn)), 1.0, item)
-        });
-        let moving = roaming.into_iter().flat_map(|(hop, [on_left, on_right])| {
-            let (gone, come) = (between(0.0, 0.5, hop), between(0.5, 1.0, hop));
-            let left = (gone < 1.0).then(|| place(false, clear, 1.0 - gone, on_left));
-            let right = (come > 0.0).then(|| place(true, EDGE, come, on_right));
-            left.into_iter().chain(right)
-        });
+        let Self { clear, left, right } = self;
         let grip = div().id("grip").window_control_area(WindowControlArea::Drag).absolute().inset_0().when(cfg!(target_os = "macos"), |made| {
             made.on_mouse_down(MouseButton::Left, |event, window, _| {
                 if event.click_count == 2 {
@@ -121,7 +131,7 @@ impl RenderOnce for Strip {
                 }
             })
         });
-        div().relative().flex_none().w_full().h(unit(Self::HEIGHT)).overflow_hidden().child(grip).children(on_left).children(on_right).children(moving)
+        div().relative().flex_none().w_full().h(unit(Self::HEIGHT)).overflow_hidden().child(grip).children(row(false, clear, left)).children(row(true, EDGE, right))
     }
 }
 
@@ -197,7 +207,8 @@ impl RenderOnce for StripButton {
                 None => made.tab_index(0),
             })
             .occlude()
-            .size_full()
+            .w_full()
+            .h(unit(HIGH))
             .rounded(unit(ROUND * 2.0))
             .border(px(1.5))
             .border_color(transparent_black())
