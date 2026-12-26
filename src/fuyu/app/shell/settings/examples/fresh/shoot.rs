@@ -12,9 +12,9 @@ use app_kernel::Preferences;
 use app_kit::{Assets, Lang, Spec, Theme, install};
 use app_shell_settings::{FreshSettings, OpenFresh, Source};
 use fuyu_api::PluginRuntime;
-use gpui::{App, AppContext, Application, AsyncApp, BgraImage, QuitMode, WindowHandle, px, size};
+use gpui::{App, AppContext, Application, AsyncApp, BgraImage, InputEvent, KeyUpEvent, QuitMode, WindowHandle, px, size};
 
-use crate::{demo::Demo, island};
+use crate::{demo::Demo, island, sixty};
 use plan::Shot;
 
 type Done<T> = Result<T, Box<dyn std::error::Error>>;
@@ -83,6 +83,9 @@ async fn all(folder: &Path, jobs: Vec<(Shot, Preferences)>, cx: &mut AsyncApp) -
 }
 
 fn target(shot: Shot, source: &Demo) -> Done<String> {
+    if shot.sixty {
+        return Ok(sixty::target(shot.page).to_owned());
+    }
     let runtime = match shot.page {
         "node" => PluginRuntime::Node,
         "rust" | "changed" | "search" => PluginRuntime::Rust,
@@ -97,7 +100,7 @@ fn target(shot: Shot, source: &Demo) -> Done<String> {
 
 async fn capture(shot: Shot, kept: Preferences, cx: &mut AsyncApp) -> Done<BgraImage> {
     let Shot { lang, ground, size: (width, height), .. } = shot;
-    let source = Arc::new(Demo::new(false, shot.page != "node"));
+    let source = Arc::new(if shot.sixty { sixty::demo(shot.page) } else { Demo::new(false, shot.page != "node") });
     let target = target(shot, &source)?;
     let opening = cx.update(|cx| {
         Theme::new(&Spec { lang, look: ground.look(), ..Spec::default() }).install(cx);
@@ -108,14 +111,21 @@ async fn capture(shot: Shot, kept: Preferences, cx: &mut AsyncApp) -> Done<BgraI
     let shown = opening.await?;
     let frame = cx.update(|cx| Theme::of(cx).motion.frame);
     let start = Instant::now();
-    while !cx.update(|cx| shown.update(cx, |view, _, _| view.loaded()))? {
+    let loading = shot.sixty && shot.page == "loading";
+    while !loading && !cx.update(|cx| shown.update(cx, |view, _, _| view.loaded()))? {
         if start.elapsed() > Duration::from_secs(15) {
             return Err("等待设置数据超时 / timed out waiting for settings data".into());
         }
         cx.background_executor().timer(frame).await;
     }
-    cx.update(|cx| shown.update(cx, |view, window, cx| {
+    cx.update(|cx| shown.update(cx, |view, window, cx| -> Done<()> {
         view.go(target.into(), window, cx);
+        if shot.sixty && let Some((filter, query)) = sixty::filter(shot.page) {
+            let mut place = serde_json::to_value(view.bookmark(window, cx))?;
+            place["filter"] = filter.into();
+            place["plugins"] = query.into();
+            view.resume(serde_json::from_value(place)?, window, cx);
+        }
         match shot.page {
             "search" => {
                 let query = if lang == Lang::Zh { "剪贴板" } else { "clipboard" };
@@ -124,19 +134,37 @@ async fn capture(shot: Shot, kept: Preferences, cx: &mut AsyncApp) -> Done<BgraI
             "changed" => view.capture_results(None, window, cx),
             _ => {}
         }
-    }))?;
-    for _ in 0..5 {
+        Ok(())
+    }))??;
+    let frames = if loading { 0 } else { 5 };
+    for _ in 0..frames {
         cx.update(|cx| draw(shown, cx))?;
         cx.background_executor().timer(frame).await;
     }
+    if shot.sixty && let Some((tabs, keys)) = sixty::keys(shot.page) {
+        cx.update(|cx| cx.update_window(shown.into(), |_, window, cx| window.focus_next(cx)))?;
+        cx.update(|cx| draw(shown, cx))?;
+        for key in std::iter::repeat_n("tab", tabs).chain(keys.iter().copied()) {
+            let keystroke = gpui::Keystroke::parse(key)?;
+            cx.update(|cx| cx.update_window(shown.into(), |_, window, cx| {
+                window.dispatch_keystroke(keystroke.clone(), cx);
+                window.dispatch_event(KeyUpEvent { keystroke }.to_platform_input(), cx);
+            }))?;
+            cx.update(|cx| draw(shown, cx))?;
+            cx.background_executor().timer(frame).await;
+        }
+    }
     cx.update(|cx| {
         draw(shown, cx)?;
-        let picture = shown.update(cx, |_, window, _| {
+        let picture = shown.update(cx, |view, window, _| -> Done<_> {
+            if loading && view.loaded() {
+                return Err("已错过加载画面 / data arrived before capture".into());
+            }
             let scale = window.scale_factor();
             let viewport = window.viewport_size();
             let (w, h) = (f32::from(viewport.width), f32::from(viewport.height));
             println!("{}: {width}x{height}, viewport {w}x{h}, scale {scale}", shot.page);
-            window.render_to_image()
+            Ok(window.render_to_image()?)
         })??;
         shown.update(cx, |_, window, _| window.remove_window())?;
         Done::Ok(picture)

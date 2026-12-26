@@ -235,6 +235,17 @@ words! {
     HitchNotTrusted: "内容和签名对不上，没有用它", "It does not match its signature and was not used";
     HitchTooOld: "市场的目录太旧了，连上网再试", "The list of the market is too old. Try again when you are online";
     HitchDamaged: "这个包坏了，没有装", "This package is damaged and was not installed";
+    PluginEnabled: "允许启用", "Enabled";
+    PluginRetry: "重试", "Retry";
+    PluginReset: "清空搜索和筛选", "Clear search and filters";
+    NoCorePlugins: "还没有装核心插件", "No core plugins installed";
+    NoOtherPlugins: "还没有装第三方插件", "No community plugins installed";
+    PluginNeedsNode: "缺少 Node", "Needs Node";
+    PluginNeedsApp: "缺少应用", "App missing";
+    PluginWaiting: "等待依赖", "Waiting";
+    PluginFailed: "运行异常", "Failed";
+    PluginSlowed: "已放慢", "Slowed";
+    PluginStopped: "出错停用", "Stopped on error";
 }
 
 
