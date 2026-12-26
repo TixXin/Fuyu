@@ -75,3 +75,9 @@ fn only_what_points_at_this_program_is_taken_away() {
     forget(&kept, program).unwrap();
     assert_eq!(kept.all(), [r"Software\Classes\.json\OpenWithProgids|Other.Program|"]);
 }
+
+#[test]
+fn a_walk_with_a_pretend_home_leaves_the_registry_alone() {
+    assert!(pretending(|name| (name == USER_HOME).then(|| "C:/fake".into())));
+    assert!(!pretending(|_| None) && !pretending(|_| Some(OsString::new())));
+}

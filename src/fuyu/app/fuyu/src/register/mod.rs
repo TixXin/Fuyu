@@ -3,7 +3,9 @@ mod win;
 #[cfg(test)]
 mod tests;
 
-use std::{io, path::Path};
+use std::{ffi::OsString, io, path::Path};
+
+use app_system_base::confine::USER_HOME;
 
 const LINKS: &str = r"Software\Classes\fuyu";
 const LINKS_COMMAND: &str = r"Software\Classes\fuyu\shell\open\command";
@@ -54,7 +56,15 @@ pub fn forget(classes: &dyn Classes, program: &Path) -> io::Result<()> {
     Ok(())
 }
 
+fn pretending(read: impl Fn(&str) -> Option<OsString>) -> bool {
+    read(USER_HOME).is_some_and(|home| !home.is_empty())
+}
+
 pub fn offer_later() {
+    if pretending(|name| std::env::var_os(name)) {
+        log::info!("a pretend home is set, so nothing is registered");
+        return;
+    }
     let offer = || match std::env::current_exe().and_then(|program| offer(&win::CurrentUser, &program)) {
         Ok(()) => log::info!("links and action files open with this program"),
         Err(error) => log::warn!("links and action files are not registered: {error}"),
@@ -65,6 +75,9 @@ pub fn offer_later() {
 }
 
 pub fn forget_this_program() {
+    if pretending(|name| std::env::var_os(name)) {
+        return;
+    }
     if let Err(error) = std::env::current_exe().and_then(|program| forget(&win::CurrentUser, &program)) {
         log::warn!("links stay registered: {error}");
     }
