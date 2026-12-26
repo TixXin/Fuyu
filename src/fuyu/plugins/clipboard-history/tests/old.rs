@@ -172,7 +172,7 @@ fn old_settings_are_carried_and_already_count_for_this_import() {
     let settings = json!({
         "enabled": false, "captureImages": true, "maxItems": 9000, "retentionDays": 14, "secretExpiryMinutes": 0,
         "maxTextKb": 8000, "copyCardSeconds": 7, "secrets": "skip", "excludedApps": ["keepass.exe", 3],
-        "popupLayout": "compact", "skipSensitive": false,
+        "popupLayout": "compact", "openIn": "island", "popupPosition": "cursor", "winV": true, "skipSensitive": false,
     });
     world.fs.put(FILE, json!({ "version": 3, "settings": settings, "items": items }).to_string().as_str());
     let old = legacy();
@@ -180,7 +180,7 @@ fn old_settings_are_carried_and_already_count_for_this_import() {
     let told = serde_json::to_value(old.carried()).unwrap();
     let expected = json!({
         "enabled": false, "captureImages": true, "maxItems": 500, "retentionDays": 30, "secretExpiryMinutes": 0,
-        "maxTextKb": 0, "copyCardSeconds": 8, "secrets": "skip", "excludedApps": ["keepass.exe"],
+        "maxTextKb": 0, "copyCardSeconds": 8, "secrets": "skip", "excludedApps": ["keepass.exe"], "openIn": "main", "popupPosition": "pointer",
     });
     assert_eq!(told, expected);
     assert_eq!(ids(&mut fake).len(), 40);

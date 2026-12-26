@@ -211,6 +211,12 @@ fn choices(old: &Value) -> BTreeMap<String, Value> {
     }
     let secrets = old["secrets"].as_str().filter(|word| ["mask", "skip", "keep"].contains(word));
     put("secrets", secrets.map(Value::from));
+    let named = |key: &str, names: [(&str, &'static str); 2]| {
+        let old = old[key].as_str();
+        names.into_iter().find(|(name, _)| old == Some(name)).map(|(_, now)| Value::from(now))
+    };
+    put("openIn", named("openIn", [("window", "popup"), ("island", "main")]));
+    put("popupPosition", named("popupPosition", [("cursor", "pointer"), ("center", "center")]));
     let excluded = old["excludedApps"].as_array();
     put("excludedApps", excluded.map(|names| names.iter().filter(|name| name.is_string()).cloned().collect()));
     choices
