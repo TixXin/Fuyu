@@ -2,15 +2,12 @@ use std::{
     collections::{HashMap, HashSet},
     fs, io,
     path::{Component, Path, PathBuf},
-    sync::{
-        Arc, Mutex, MutexGuard, PoisonError,
-        mpsc::{self, Sender},
-    },
+    sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc},
     thread,
     time::{Duration, Instant},
 };
 
-use app_system_base::{Error, Result, path::to_slash, trace::Touch};
+use app_system_base::{Error, Result, path::to_slash, subscription::Subscription, trace::Touch};
 use fuyu_system_data::fs::{MAX_STAT, State, Status};
 
 use super::{
@@ -26,27 +23,32 @@ type Look = Arc<dyn Fn(&Path) -> Status + Send + Sync>;
 type Alive = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
 type Follow = Arc<dyn Fn(&Path, &mut Plain) -> Leads + Send + Sync>;
 
+const WORKERS_PER_KIND: usize = 2;
+const MAX_WORKERS: usize = 32;
+
 enum Told {
     Led(usize, Leads),
-    Reached(PathBuf),
-    Looked(PathBuf, usize, Status),
+    Looked(usize, Status),
 }
 
-struct Rest {
-    until: Instant,
-    links: bool,
-}
-
-struct Disk {
-    look: bool,
-    links: bool,
-    wanted: Vec<(usize, PathBuf)>,
+#[derive(Clone, Hash, PartialEq, Eq)]
+enum Probe {
+    Root(PathBuf),
+    File(PathBuf),
+    Link(PathBuf),
 }
 
 #[derive(Default)]
-pub(super) struct Disks {
-    stuck: Mutex<HashMap<PathBuf, Rest>>,
+struct Book {
+    workers: HashMap<(PathBuf, bool), usize>,
+    probing: HashSet<Probe>,
+    rest: HashMap<Probe, Instant>,
 }
+
+#[derive(Clone, Default)]
+pub(super) struct Disks(Arc<Mutex<Book>>);
+
+type Wanted = Vec<(usize, PathBuf)>;
 
 impl Fs {
     pub fn stat(&self, owner: &str, paths: &[String]) -> Result<Vec<Status>> {
@@ -95,56 +97,79 @@ impl Disks {
     ) -> Vec<Status> {
         let mut answers = vec![unknown(State::Unreachable); paths.len()];
         let mut led: Vec<Option<Leads>> = vec![None; paths.len()];
-        let mut disks: HashMap<PathBuf, Disk> = HashMap::new();
-        {
-            let now = Instant::now();
-            let mut stuck = self.stuck();
-            stuck.retain(|_, rest| rest.until > now);
-            for (index, path) in paths.iter().enumerate() {
-                let root = volume_root(path);
-                let rest = stuck.get(&root);
-                let (look, links) = (rest.is_none(), rest.is_none_or(|rest| rest.links));
-                let disk = disks.entry(root).or_insert_with(|| Disk {
-                    look,
-                    links,
-                    wanted: Vec::new(),
-                });
-                disk.wanted.push((index, path.clone()));
-            }
+        let deadline = Instant::now() + wait;
+        let mut disks = HashMap::<PathBuf, Wanted>::new();
+        for (index, path) in paths.iter().enumerate() {
+            disks
+                .entry(volume_root(path))
+                .or_default()
+                .push((index, path.clone()));
         }
         let (send, receive) = mpsc::channel::<Told>();
-        let deadline = Instant::now() + wait;
-        for (root, disk) in &disks {
-            if disk.links {
-                read_links(disk.wanted.clone(), Arc::clone(&follow), send.clone());
+        for (root, wanted) in disks {
+            if Instant::now() >= deadline {
+                break;
             }
-            if disk.look {
-                let (look, alive) = (Arc::clone(&look), Arc::clone(&alive));
-                look_at(root.clone(), disk.wanted.clone(), look, alive, send.clone());
+            if let Some(slot) = self.worker(&root, &wanted, true) {
+                let (disks, wanted) = (self.clone(), wanted.clone());
+                let (send, follow) = (send.clone(), follow.clone());
+                let _ = thread::Builder::new()
+                    .name("fuyu-stat-links".into())
+                    .spawn(move || {
+                        let _slot = slot;
+                        let mut plain = Plain::new();
+                        for (index, path) in wanted {
+                            let Some(led) =
+                                disks.probe(Probe::Link(path.clone()), deadline, || {
+                                    follow(&path, &mut plain)
+                                })
+                            else {
+                                continue;
+                            };
+                            if send.send(Told::Led(index, led)).is_err() {
+                                break;
+                            }
+                        }
+                    });
+            }
+            if let Some(slot) = self.worker(&root, &wanted, false) {
+                let (disks, send) = (self.clone(), send.clone());
+                let (look, alive) = (look.clone(), alive.clone());
+                let _ = thread::Builder::new()
+                    .name("fuyu-stat".into())
+                    .spawn(move || {
+                        let _slot = slot;
+                        let reached =
+                            || disks.probe(Probe::Root(root.clone()), deadline, || alive(&root));
+                        if reached() != Some(true) {
+                            return;
+                        }
+                        for (index, path) in wanted {
+                            let Some(status) =
+                                disks.probe(Probe::File(path.clone()), deadline, || look(&path))
+                            else {
+                                continue;
+                            };
+                            if status.state == State::Missing && reached() != Some(true) {
+                                break;
+                            }
+                            if send.send(Told::Looked(index, status)).is_err() {
+                                break;
+                            }
+                        }
+                    });
             }
         }
         drop(send);
-        let mut silent: HashSet<PathBuf> = disks
-            .iter()
-            .filter(|(_, disk)| disk.look)
-            .map(|(root, _)| root.clone())
-            .collect();
         while let Some(left) = deadline.checked_duration_since(Instant::now()) {
             let Ok(told) = receive.recv_timeout(left) else {
                 break;
             };
             match told {
                 Told::Led(index, leads) => led[index] = Some(leads),
-                Told::Reached(root) => {
-                    silent.remove(&root);
-                }
-                Told::Looked(root, index, status) => {
-                    silent.remove(&root);
-                    answers[index] = status;
-                }
+                Told::Looked(index, status) => answers[index] = status,
             }
         }
-        self.leave_alone(&disks, &silent, &led);
         for (answer, leads) in answers.iter_mut().zip(led) {
             match leads {
                 Some(leads) => {
@@ -157,70 +182,73 @@ impl Disks {
         answers
     }
 
-    fn leave_alone(
+    fn worker(
         &self,
-        disks: &HashMap<PathBuf, Disk>,
-        silent: &HashSet<PathBuf>,
-        led: &[Option<Leads>],
-    ) {
-        let until = Instant::now() + BACKOFF;
-        let mut stuck = self.stuck();
-        for (root, disk) in disks {
-            let links = disk.wanted.iter().all(|(index, _)| led[*index].is_some());
-            if silent.contains(root) {
-                stuck.insert(root.clone(), Rest { until, links });
-            } else if !disk.look && !links {
-                stuck
-                    .entry(root.clone())
-                    .and_modify(|rest| rest.links = false);
-            }
+        root: &Path,
+        wanted: &[(usize, PathBuf)],
+        links: bool,
+    ) -> Option<Subscription> {
+        let key = (root.to_owned(), links);
+        let mut book = self.lock();
+        let now = Instant::now();
+        book.rest.retain(|_, until| *until > now);
+        let blocked =
+            |probe: Probe| book.probing.contains(&probe) || book.rest.contains_key(&probe);
+        if (!links && blocked(Probe::Root(root.to_owned())))
+            || wanted.iter().all(|(_, path)| {
+                blocked(if links {
+                    Probe::Link(path.clone())
+                } else {
+                    Probe::File(path.clone())
+                })
+            })
+            || book.workers.values().sum::<usize>() >= MAX_WORKERS
+            || book.workers.get(&key).copied().unwrap_or_default() >= WORKERS_PER_KIND
+        {
+            return None;
         }
+        *book.workers.entry(key.clone()).or_default() += 1;
+        let disks = self.clone();
+        Some(Subscription::new(move || {
+            let mut book = disks.lock();
+            if let Some(active) = book.workers.get_mut(&key) {
+                *active -= 1;
+                if *active == 0 {
+                    book.workers.remove(&key);
+                }
+            }
+        }))
     }
 
-    fn stuck(&self) -> MutexGuard<'_, HashMap<PathBuf, Rest>> {
-        self.stuck.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
-
-fn read_links(wanted: Vec<(usize, PathBuf)>, follow: Follow, send: Sender<Told>) {
-    let _ = thread::Builder::new()
-        .name("fuyu-stat-links".into())
-        .spawn(move || {
-            let mut plain = Plain::new();
-            for (index, path) in wanted {
-                let led = Told::Led(index, follow(&path, &mut plain));
-                if send.send(led).is_err() {
-                    return;
+    fn probe<T>(&self, key: Probe, deadline: Instant, read: impl FnOnce() -> T) -> Option<T> {
+        {
+            let mut book = self.lock();
+            let now = Instant::now();
+            if now >= deadline
+                || book.probing.contains(&key)
+                || book.rest.get(&key).is_some_and(|end| *end > now)
+            {
+                return None;
+            }
+            book.probing.insert(key.clone());
+        }
+        let _done = Subscription::new({
+            let disks = self.clone();
+            move || {
+                let mut book = disks.lock();
+                book.probing.remove(&key);
+                let now = Instant::now();
+                if now >= deadline {
+                    book.rest.insert(key, now + BACKOFF);
                 }
             }
         });
-}
+        Some(read())
+    }
 
-fn look_at(
-    root: PathBuf,
-    wanted: Vec<(usize, PathBuf)>,
-    look: Look,
-    alive: Alive,
-    send: Sender<Told>,
-) {
-    let _ = thread::Builder::new()
-        .name("fuyu-stat".into())
-        .spawn(move || {
-            let there = alive(&root);
-            if send.send(Told::Reached(root.clone())).is_err() || !there {
-                return;
-            }
-            for (index, path) in wanted {
-                let status = look(&path);
-                if status.state == State::Missing && !alive(&root) {
-                    return;
-                }
-                let told = Told::Looked(root.clone(), index, status);
-                if send.send(told).is_err() {
-                    return;
-                }
-            }
-        });
+    fn lock(&self) -> MutexGuard<'_, Book> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 pub(super) fn volume_root(path: &Path) -> PathBuf {

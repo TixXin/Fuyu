@@ -559,11 +559,15 @@ fn the_text_is_looked_at_again_just_before_the_new_file_takes_its_place() {
     let setup = Setup::new("fs-edit-late");
     let (path, _) = setup.outside("settings.json");
     std::fs::write(&path, "outside").unwrap();
-    let late = super::edit::write(&path, "ours", Some("read earlier")).unwrap_err();
+    let late =
+        super::edit::write(&path, "ours", Some("read earlier"), &Call::default()).unwrap_err();
     assert_eq!(late.code, Code::Busy);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "outside");
-    assert_eq!(std::fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
-    super::edit::write(&path, "ours", Some("outside")).unwrap();
+    assert_eq!(
+        std::fs::read_dir(path.parent().unwrap()).unwrap().count(),
+        1
+    );
+    super::edit::write(&path, "ours", Some("outside"), &Call::default()).unwrap();
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "ours");
 }
 
@@ -600,4 +604,92 @@ fn an_edit_that_fails_owes_nothing() {
     std::fs::write(&path, "{ broken by hand").unwrap();
     assert_eq!(code(fs.undo("a", &written)), Code::Invalid);
     assert_eq!(setup.owed.rows().len(), 1, "it is still owed");
+}
+
+#[test]
+fn stale_restoration_of_an_identical_edit_leaves_the_new_edit_owed() {
+    let setup = Setup::new("fs-edit-revision");
+    let (path, written) = setup.outside("settings.json");
+    let before = r#"{"a":1}"#;
+    fs::write(&path, before).unwrap();
+    let edit = hooked(&written, OURS);
+    setup.fs.edit("a", &edit).unwrap();
+    let old = setup.owed.rows().remove(0);
+    assert!(setup.fs.undo("a", &written).unwrap());
+    setup.fs.edit("a", &edit).unwrap();
+    setup.fs.put_back(&old.0, &old.1, &old.3).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), OURS);
+    assert!(setup.fs.undo("a", &written).unwrap());
+    assert_eq!(fs::read_to_string(path).unwrap(), before);
+}
+
+#[test]
+fn moving_across_volumes_does_not_remove_a_replacement_source() {
+    let setup = Setup::new("fs-move-changed");
+    let path = setup.own("source");
+    fs::write(&path, b"one").unwrap();
+    let file = File::open(&path).unwrap();
+    let original = files::file_identity(&file).unwrap();
+    fs::rename(&path, setup.own("previous")).unwrap();
+    fs::write(&path, b"two").unwrap();
+    let found = fs::metadata(&path).unwrap();
+    assert!(remove_original(&path, original, &found, &Call::default()).is_err());
+    assert_eq!(fs::read(path).unwrap(), b"two");
+}
+
+#[test]
+fn a_different_directory_with_the_same_folded_name_uses_the_bin() {
+    let setup = Setup::new("fs-case-volume");
+    let other = setup.dir.join("data").join("A");
+    match fs::create_dir(&other) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            let alias = other.join("file");
+            fs::write(&alias, "mine").unwrap();
+            let remove = Remove {
+                path: to_slash(&alias),
+                ..Remove::default()
+            };
+            setup.fs.remove("a", &remove).unwrap();
+            assert_eq!(setup.binned(), 0);
+            return;
+        }
+        Err(error) => panic!("{error}"),
+    }
+    let path = other.join("file");
+    fs::write(&path, "keep").unwrap();
+    let remove = Remove {
+        path: to_slash(&path),
+        ..Remove::default()
+    };
+    setup.fs.remove("a", &remove).unwrap();
+    assert_eq!(setup.binned(), 1);
+}
+
+#[test]
+fn releasing_a_plugin_stops_a_write_delayed_while_resolving_its_destination() {
+    use std::sync::mpsc;
+
+    let dir = TestDir::new("fs-release-write");
+    let path = dir.join("outside");
+    fs::write(&path, b"original").unwrap();
+    let data = dir.join("data");
+    let (ready, reached) = mpsc::channel();
+    let (resume, paused) = mpsc::channel();
+    let paused = Mutex::new(paused);
+    let places = Places::new(
+        Arc::new(move |owner| data.join(owner)),
+        Arc::new(move |_| {
+            ready.send(()).unwrap();
+            paused.lock().unwrap().recv().unwrap();
+        }),
+    );
+    let blobs = Blobs::new(dir.join("spill"), places.clone());
+    let service = FsService(Fs::new(places, blobs, Arc::new(InMemory::default())));
+    let pending = service.write(Caller::of(&Arc::from("a")), text(&to_slash(&path), "late"));
+    reached.recv_timeout(Duration::from_secs(10)).unwrap();
+    service.0.release("a");
+    resume.send(()).unwrap();
+    assert_eq!(wait(pending).unwrap_err().code, "gone");
+    assert_eq!(fs::read(path).unwrap(), b"original");
 }

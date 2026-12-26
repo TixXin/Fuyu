@@ -14,10 +14,11 @@ pub fn image(kernel: &Kernel, data_dir: DataDir, blobs: Blobs) -> Result<(), Str
     let loader = Loader::new(places(kernel, data_dir.clone()), blobs);
     let pictures = Pictures::new(loader.clone(), data_dir, tracer(kernel));
     let pictures = Arc::new(ImageService(Arc::new(pictures)));
+    let released = Arc::clone(&pictures);
     let reader = Arc::new(OcrService(Arc::new(Reader::new(loader))));
     kernel.system(
         "image",
-        |_| {},
+        move |plugin| released.release(plugin),
         move |ctx| {
             ctx.provide::<ImageV1>(pictures);
             ctx.provide::<OcrV1>(reader);

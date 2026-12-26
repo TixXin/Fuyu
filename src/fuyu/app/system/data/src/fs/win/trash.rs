@@ -8,7 +8,7 @@ use std::{
     thread,
 };
 
-use app_system_base::{Error, Result};
+use app_system_base::{Error, Result, reply::Call};
 use windows::{
     Win32::{
         Foundation::E_ABORT,
@@ -30,13 +30,14 @@ use windows::{
 };
 use windows_core::implement;
 
-pub fn trash(path: &Path) -> Result<()> {
+pub fn trash(path: &Path, call: &Call) -> Result<()> {
     if !on_a_drive_with_a_bin(path) {
         return Err(no_bin(path));
     }
+    call.check()?;
     thread::scope(|scope| {
         scope
-            .spawn(|| in_apartment(path))
+            .spawn(|| in_apartment(path, call))
             .join()
             .unwrap_or_else(|_| Err(Error::failed("the recycle bin call crashed")))
     })
@@ -60,12 +61,12 @@ fn no_bin(path: &Path) -> Error {
     ))
 }
 
-fn in_apartment(path: &Path) -> Result<()> {
+fn in_apartment(path: &Path, call: &Call) -> Result<()> {
     let started =
         unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
     started.ok().map_err(|error| failed(path, &error))?;
     let refused = Arc::new(AtomicBool::new(false));
-    let done = recycle(path, Arc::clone(&refused));
+    let done = recycle(path, Arc::clone(&refused), call);
     unsafe { CoUninitialize() };
     if refused.load(Ordering::SeqCst) {
         return Err(no_bin(path));
@@ -77,15 +78,22 @@ fn in_apartment(path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn recycle(path: &Path, refused: Arc<AtomicBool>) -> windows::core::Result<()> {
+fn recycle(path: &Path, refused: Arc<AtomicBool>, call: &Call) -> windows::core::Result<()> {
     unsafe {
         let operation: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
         operation.SetOperationFlags(
             FOF_ALLOWUNDO | FOF_NO_UI | FOFX_RECYCLEONDELETE | FOFX_EARLYFAILURE,
         )?;
         let item: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(path.as_os_str()), None)?;
-        let sink: IFileOperationProgressSink = OnlyRecycle { refused }.into();
+        let sink: IFileOperationProgressSink = OnlyRecycle {
+            refused,
+            call: call.clone(),
+        }
+        .into();
         operation.DeleteItem(&item, &sink)?;
+        if call.check().is_err() {
+            return Err(E_ABORT.into());
+        }
         operation.PerformOperations()
     }
 }
@@ -96,12 +104,16 @@ fn failed(path: &Path, error: &windows::core::Error) -> Error {
 
 #[implement(IFileOperationProgressSink)]
 struct OnlyRecycle {
+    call: Call,
     refused: Arc<AtomicBool>,
 }
 
 #[allow(non_snake_case)]
 impl IFileOperationProgressSink_Impl for OnlyRecycle_Impl {
     fn PreDeleteItem(&self, flags: u32, _: Ref<IShellItem>) -> windows::core::Result<()> {
+        if self.call.check().is_err() {
+            return Err(E_ABORT.into());
+        }
         if flags & TSF_DELETE_RECYCLE_IF_POSSIBLE.0 as u32 == 0 {
             self.refused.store(true, Ordering::SeqCst);
             return Err(E_ABORT.into());
@@ -231,7 +243,7 @@ mod tests {
             r"\\?\UNC\server\share\file",
             "relative",
         ] {
-            let refused = trash(Path::new(path)).unwrap_err();
+            let refused = trash(Path::new(path), &Call::default()).unwrap_err();
             assert_eq!(refused.code, app_system_base::Code::Unsupported, "{path}");
         }
         assert!(on_a_drive_with_a_bin(&std::env::temp_dir()));

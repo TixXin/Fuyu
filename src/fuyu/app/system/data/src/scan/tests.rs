@@ -343,3 +343,34 @@ fn lines_near_the_beginning_are_found_by_rule() {
     });
     assert!(near[0].found.is_empty());
 }
+
+#[test]
+fn a_match_past_eight_mebibytes_uses_the_actual_line_end() {
+    let setup = setup("scan-unbroken");
+    let mut bytes = vec![b'X'; 9 * 1024 * 1024];
+    bytes.extend_from_slice(b"tail\r\nlater");
+    let file = outside(&setup, "large", &bytes);
+    let request = Lines {
+        files: vec![file],
+        head_bytes: 1,
+        ..Lines::default()
+    };
+    let mut hits = Vec::new();
+    setup
+        .scan
+        .find(OWNER, &request, &AtomicBool::new(false), |page| {
+            hits.extend(page.found);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(hits.len(), 1);
+    let line = &hits[0].line;
+    let length = (bytes.len() - b"\r\nlater".len()) as u64;
+    assert_eq!(line.bytes, length);
+    let id = line.blob.unwrap();
+    assert_eq!(setup.blobs.size(OWNER, id).unwrap(), length);
+    assert_eq!(
+        setup.blobs.read(OWNER, id, length - 4, None).unwrap(),
+        b"tail"
+    );
+}

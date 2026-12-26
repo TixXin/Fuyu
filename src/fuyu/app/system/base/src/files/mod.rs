@@ -25,6 +25,16 @@ pub struct Identity {
     pub links: u64,
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) use mac::rename_new;
+#[cfg(windows)]
+pub(crate) use win::rename_new;
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub(crate) fn rename_new(_: &Path, _: &Path) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
 #[cfg(windows)]
 pub fn identity(path: &Path) -> io::Result<Identity> {
     win::identity(path)
@@ -32,14 +42,28 @@ pub fn identity(path: &Path) -> io::Result<Identity> {
 
 #[cfg(unix)]
 pub fn identity(path: &Path) -> io::Result<Identity> {
-    use std::os::unix::fs::MetadataExt;
-
     let found = fs::metadata(path)?;
-    Ok(Identity {
+    Ok(identified(&found))
+}
+
+#[cfg(unix)]
+fn identified(found: &fs::Metadata) -> Identity {
+    use std::os::unix::fs::MetadataExt;
+    Identity {
         volume: found.dev(),
         file: found.ino(),
         links: found.nlink(),
-    })
+    }
+}
+
+#[cfg(unix)]
+pub fn file_identity(file: &fs::File) -> io::Result<Identity> {
+    Ok(identified(&file.metadata()?))
+}
+
+#[cfg(windows)]
+pub fn file_identity(file: &fs::File) -> io::Result<Identity> {
+    win::file_identity(file)
 }
 
 pub fn real(path: &Path) -> io::Result<PathBuf> {

@@ -214,3 +214,25 @@ fn a_script_that_cannot_be_reached_holds_up_one_site_and_not_each() {
     }
     assert_eq!(source.evaluated.load(Ordering::SeqCst), 1);
 }
+
+#[test]
+fn old_and_excessive_pac_answers_and_failures_are_discarded() {
+    let system = Arc::new(Scripted {
+        answer: Some("DIRECT"),
+        ..Scripted::default()
+    });
+    let proxies = Proxies::new(system);
+    for n in 0..=MAX_ANSWERS {
+        proxies
+            .answer(PacSource::Discover, format!("https://{n}.test/"))
+            .unwrap();
+    }
+    let mut answers = lock(&proxies.answers);
+    assert_eq!(answers.routes.len(), MAX_ANSWERS);
+    let now = Instant::now();
+    answers
+        .failures
+        .insert(PacSource::Script("old".into()), now);
+    answers.prune(now + ANSWER_TTL);
+    assert!(answers.routes.is_empty() && answers.failures.is_empty());
+}

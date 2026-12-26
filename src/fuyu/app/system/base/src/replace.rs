@@ -1,11 +1,12 @@
 use std::{
-    fs, io,
+    fs,
+    io::{self, Read, Write},
     path::{Path, PathBuf},
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use crate::{Error, Result};
+use crate::{Error, Result, files, reply::Call};
 
 const WAITS: [Duration; 3] = [
     Duration::from_millis(50),
@@ -58,16 +59,62 @@ pub fn whole(
     private: bool,
     fill: impl FnOnce(&mut fs::File) -> io::Result<()>,
 ) -> io::Result<()> {
+    publish(path, private, true, &Call::default(), fill)
+}
+
+pub fn copy(reader: &mut impl Read, file: &mut fs::File, call: &Call) -> io::Result<()> {
+    let mut buffer = vec![0; 64 * 1024];
+    loop {
+        call.check_io()?;
+        let n = match reader.read(&mut buffer) {
+            Ok(0) => return Ok(()),
+            Ok(n) => n,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        };
+        call.check_io()?;
+        file.write_all(&buffer[..n])?;
+    }
+}
+
+pub fn publish(
+    path: &Path,
+    private: bool,
+    replace: bool,
+    call: &Call,
+    fill: impl FnOnce(&mut fs::File) -> io::Result<()>,
+) -> io::Result<()> {
+    call.check_io()?;
     let (temporary, mut file) = temporary_beside(path, private)?;
-    let done = fill(&mut file)
-        .and_then(|()| keep_mode(path, &file))
+    let done = call
+        .check_io()
+        .and_then(|()| fill(&mut file))
+        .and_then(|()| call.check_io())
+        .and_then(|()| {
+            if replace {
+                keep_mode(path, &file)
+            } else {
+                Ok(())
+            }
+        })
         .and_then(|()| reach_disk(&file));
     drop(file);
-    let done = done.and_then(|()| retrying(|| fs::rename(&temporary, path)));
+    let done = done.and_then(|()| move_to(&temporary, path, replace, call));
     if done.is_err() {
         let _ = fs::remove_file(&temporary);
     }
     done
+}
+
+pub fn move_to(from: &Path, to: &Path, replace: bool, call: &Call) -> io::Result<()> {
+    retrying(|| {
+        call.check_io()?;
+        if replace {
+            fs::rename(from, to)
+        } else {
+            files::rename_new(from, to)
+        }
+    })
 }
 
 fn temporary_beside(path: &Path, private: bool) -> io::Result<(PathBuf, fs::File)> {
@@ -110,7 +157,20 @@ fn keep_mode(path: &Path, file: &fs::File) -> io::Result<()> {
 mod tests {
     use super::*;
     use crate::test_dir::TestDir;
-    use std::io::Write;
+
+    #[cfg(any(windows, target_os = "macos"))]
+    #[test]
+    fn a_file_created_during_copy_wins_without_replacement() {
+        let dir = TestDir::new("publish-new");
+        let path = dir.join("arrived");
+        let result = publish(&path, false, false, &Call::default(), |file| {
+            file.write_all(b"copy")?;
+            fs::write(&path, b"new")
+        });
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(path).unwrap(), b"new");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
 
     #[test]
     fn a_file_is_replaced_whole_or_left_as_it_was() {

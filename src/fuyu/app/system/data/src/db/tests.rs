@@ -640,3 +640,42 @@ fn a_plugin_that_goes_away_while_it_waits_for_another_one_leaves_nothing_open() 
     assert_eq!(second.join().unwrap().unwrap_err().code, Code::Gone);
     assert_eq!(locked.db.inner.lock().handles.len(), 1);
 }
+
+#[test]
+fn a_query_limits_each_encoded_row_and_splits_before_overflow() {
+    let rig = rig("db-wide");
+    let db = rig.open("a", ":memory:");
+    for sql in [
+        "SELECT zeroblob(800000)",
+        "SELECT hex(zeroblob(600000))",
+        "SELECT CAST(zeroblob(180000) AS TEXT)",
+        "SELECT zeroblob(400000), zeroblob(400000)",
+        "SELECT zeroblob(8000000)",
+    ] {
+        let error = rig.pages(db, sql, 0).unwrap_err();
+        assert_eq!(error.code, Code::Invalid, "{sql}: {error}");
+    }
+    let sql = "SELECT zeroblob(400000) UNION ALL SELECT zeroblob(400000)";
+    let pages = rig.pages(db, sql, 0).unwrap();
+    assert_eq!(pages.len(), 2);
+    for page in pages {
+        assert_eq!(page.rows.len(), 1);
+        assert!(serde_json::to_vec(&page).unwrap().len() <= 1024 * 1024);
+    }
+}
+
+#[test]
+fn only_live_database_paths_remain_shared_after_close_and_release() {
+    let rig = rig("db-forget");
+    let first = rig.open("a", "shared.db");
+    let second = rig.open("a", "shared.db");
+    rig.db.close("a", first).unwrap();
+    for n in 0..8 {
+        let db = rig.open("a", &format!("another-{n}.db"));
+        rig.db.close("a", db).unwrap();
+        assert_eq!(rig.db.inner.lock().files.len(), 1);
+    }
+    assert!(rig.pages(second, "SELECT 1", 0).is_ok());
+    rig.db.release("a");
+    assert!(rig.db.inner.lock().files.is_empty());
+}

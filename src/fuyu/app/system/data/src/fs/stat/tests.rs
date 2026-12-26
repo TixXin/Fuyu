@@ -387,3 +387,32 @@ fn a_substituted_drive_is_followed_through_the_links_in_its_target() {
         assert_eq!(led.remote, far, "{path}");
     }
 }
+
+#[test]
+fn a_hung_file_on_a_live_disk_is_not_probed_twice_or_allowed_to_block_its_neighbour() {
+    let disks = Disks::default();
+    let [near, _] = paths();
+    let slow = near.join("slow");
+    let (release, held) = mpsc::channel::<()>();
+    let held = Mutex::new(held);
+    let count = Arc::new(AtomicUsize::new(0));
+    let tries = count.clone();
+    let look: Look = Arc::new(move |path| {
+        if path.ends_with("slow") {
+            tries.fetch_add(1, Ordering::SeqCst);
+            let _ = held.lock().unwrap().recv();
+        }
+        unknown(State::Present)
+    });
+    let ask =
+        |wanted: &[PathBuf]| disks.ask(wanted, WAIT, look.clone(), Arc::new(|_| true), nowhere());
+    assert_eq!(
+        ask(std::slice::from_ref(&slow))[0].state,
+        State::Unreachable
+    );
+    let found = ask(&[slow, near]);
+    assert_eq!(found[0].state, State::Unreachable);
+    assert_eq!(found[1].state, State::Present);
+    assert_eq!(count.load(Ordering::SeqCst), 1);
+    drop(release);
+}
