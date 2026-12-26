@@ -1,99 +1,19 @@
-use std::{
-    cell::RefCell,
-    collections::{BTreeMap, HashMap},
-    hash::{DefaultHasher, Hash, Hasher},
-    rc::{Rc, Weak},
-    sync::Arc,
-};
+use std::{collections::BTreeMap, sync::Arc};
 
 use app_kernel::Kernel;
-use app_kit::{Draw, Lang, form::{Control, Form, FormSpec}};
-use fuyu_api::{BlockKind, Frame, Point, SettingKind, SettingsBlock, Surface, view::{self, Node}};
-use gpui::{Context, SharedString, Subscription, Task, WeakEntity, Window};
+use app_kit::form::FormSpec;
+use fuyu_api::{BlockKind, SettingKind, SettingsBlock};
+use gpui::{Context, SharedString, Window};
 use serde_json::Value;
 
 use super::SettingsWindow;
-use crate::{Entry, pages::PLUGINS, spec};
-
-type Slot = RefCell<Option<Task<()>>>;
-
-struct Displayed {
-    surface: String,
-    version: String,
-    revision: u64,
-    inputs: u64,
-}
-
-fn inputs(entry: &Entry, block: &SettingsBlock, lang: Lang) -> u64 {
-    let mut state = DefaultHasher::new();
-    std::mem::discriminant(&lang).hash(&mut state);
-    for field in &entry.settings {
-        if field.kind != SettingKind::Password && block.watch.contains(&field.key) {
-            field.key.hash(&mut state);
-            entry.draft(field).hash(&mut state);
-            entry.editable(field).hash(&mut state);
-        }
-    }
-    state.finish()
-}
+use crate::{Entry, pages::PLUGINS, spec, view_mount::ViewMount};
 
 #[derive(Default)]
 pub(super) struct Views {
-    pub(super) heard: Option<Subscription>,
+    pub(super) mount: ViewMount,
     kernel: std::sync::Weak<Kernel>,
     waiting: bool,
-    displayed: HashMap<SharedString, Displayed>,
-    slots: Rc<RefCell<HashMap<SharedString, Rc<Slot>>>>,
-}
-
-impl Views {
-    pub(super) fn active(&self, key: &SharedString) -> bool {
-        self.slots.borrow().contains_key(key)
-    }
-
-    pub(super) fn slot(&self, key: &SharedString) -> Rc<Slot> {
-        self.slots.borrow_mut().entry(key.clone()).or_default().clone()
-    }
-
-    pub(super) fn leave(&self, key: SharedString) -> impl FnOnce() + 'static {
-        let slots = Rc::downgrade(&self.slots);
-        move || {
-            if let Some(slots) = slots.upgrade() {
-                slots.borrow_mut().remove(&key);
-            }
-        }
-    }
-}
-
-pub(super) fn while_shown(draw: Draw, key: SharedString, form: WeakEntity<Form>, active: Weak<Slot>) -> Draw {
-    Rc::new(move |window, cx| {
-        let marker = window.use_keyed_state((gpui::ElementId::from("settings-view"), key.clone()), cx, |_, cx| {
-            let (form, key) = (form.clone(), key.clone());
-            cx.on_release(move |slot: &mut Weak<Slot>, cx| {
-                if slot.upgrade().is_some() {
-                    let _ = form.update(cx, |form, cx| form.retry(&key, cx));
-                }
-            }).detach();
-            Weak::new()
-        });
-        marker.update(cx, |slot, _| *slot = active.clone());
-        draw(window, cx)
-    })
-}
-
-pub(super) async fn render(kernel: Arc<Kernel>, plugin: String, surface: Surface, frame: Frame) -> Option<Node> {
-    let package = kernel.plugins().into_iter().find(|one| *one.id == *plugin)?;
-    let declared = package.manifest?.points.iter().any(|point| point.kind == Point::Settings && point.id == surface.id);
-    if !declared || surface.point != Point::Settings || surface.instance.is_some() { return None; }
-    let bytes = kernel.render(&plugin, surface, frame).await.ok()?;
-    decode(&bytes)
-}
-
-fn decode(bytes: &[u8]) -> Option<Node> {
-    if bytes.len() > view::BYTE_LIMIT { return None; }
-    let node = serde_json::from_slice::<Node>(bytes).ok()?;
-    view::check(&node).ok()?;
-    (!matches!(node, Node::Unknown(_))).then_some(node)
 }
 
 impl Entry {
@@ -149,42 +69,18 @@ impl SettingsWindow {
     }
 
     pub(super) fn respec_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let mut made = self.form_with_plugin_views(self.chosen.as_deref());
-        let previous = std::mem::take(&mut self.plugin_views.displayed);
-        let mut redraw = Vec::new();
-        for field in made.sections.iter_mut().flat_map(|s| &mut s.fields) {
-            let Control::Embed { revision, .. } = &mut field.control else { continue };
-            let Some((plugin, name)) = spec::parts(&field.key) else { continue };
-            let Some(entry) = self.facts.entries.iter().find(|e| e.plugin == plugin) else { continue };
-            let Some(block) = entry.values.blocks.iter().find(|b| name.strip_prefix(spec::BLOCK) == Some(&b.id)) else { continue };
-            let current = inputs(entry, block, self.lang);
-            if let Some(old) = previous.get(&field.key)
-                && self.plugin_views.active(&field.key)
-                && old.surface == block.view_id && old.version == entry.values.version {
-                *revision = old.revision;
-                if old.inputs != current { redraw.push(field.key.clone()); }
-            }
-            self.plugin_views.displayed.insert(field.key.clone(), Displayed {
-                surface: block.view_id.clone(), version: entry.values.version.clone(), revision: *revision, inputs: current,
-            });
-        }
-        self.form.update(cx, |form, cx| {
-            form.respec(made, window, cx);
-            for key in redraw { form.redraw(&key, cx); }
-        });
+        let made = self.form_with_plugin_views(self.chosen.as_deref());
+        self.plugin_views.mount.respec(&self.form, made, &self.facts.entries, self.lang, window, cx);
     }
 
     pub(super) fn plugin_form_visible(&self, window: &Window) -> bool {
         self.query.is_empty() && (self.page != PLUGINS || self.detail || f32::from(window.viewport_size().width) > 760.0)
     }
 
-    pub(super) fn begin_plugin_pages(&mut self, kernel: &Arc<Kernel>, cx: &mut Context<Self>) -> bool {
+    pub(super) fn begin_plugin_pages(&mut self, kernel: &Arc<Kernel>) -> bool {
         let next = Arc::downgrade(kernel);
         if self.plugin_views.kernel.ptr_eq(&next) { return false; }
         self.plugin_views.kernel = next;
-        self.form.update(cx, |form, cx| {
-            for key in self.plugin_views.displayed.keys() { form.retry(key, cx); }
-        });
         true
     }
 
@@ -202,16 +98,17 @@ impl SettingsWindow {
 mod tests {
     use app_kernel::Status;
     use app_kit::{Spec, Theme, install};
-    use fuyu_api::view::{column, input, text};
+    use fuyu_api::view::{self, Node, column, input, text};
     use gpui::TestAppContext;
     use serde_json::json;
 
     use super::*;
+    use crate::view_mount::decode;
     use crate::{Target, tests::{entry, lock, setting, source::{Told, card}}};
 
     fn preview() -> SettingsBlock {
         serde_json::from_value(json!({
-            "id": "swatch", "kind": "preview", "view_id": "sample", "watch": ["caption", "other", "path"]
+            "id": "swatch", "kind": "preview", "view_id": "sample", "watch": ["caption", "other", "path", "file", "password", "number"]
         })).unwrap()
     }
 
@@ -223,9 +120,12 @@ mod tests {
             setting("caption", SettingKind::Text, json!("saved")),
             setting("unwatched", SettingKind::Text, json!("")),
             setting("path", SettingKind::Folder, json!("")),
+            setting("file", SettingKind::File, json!("")),
+            setting("password", SettingKind::Password, Value::Null),
+            setting("number", SettingKind::Number, json!(1)),
             hidden,
         ]);
-        let draft = ["caption", "unwatched", "path", "other"].into_iter()
+        let draft = ["caption", "unwatched", "path", "file", "password", "number", "other"].into_iter()
             .map(|key| (key.to_owned(), json!("typed"))).collect::<BTreeMap<_, _>>();
         let mut block = preview();
         assert_eq!(owner.preview_values(&block, draft.clone()), Some(BTreeMap::from([("caption".into(), json!("typed"))])));

@@ -2,17 +2,17 @@ use std::{
     collections::{BTreeMap, VecDeque},
     mem,
     path::{Path, PathBuf},
-    rc::Rc,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
 use app_kernel::{Kernel, Status};
-use app_kit::{Draw, form::{Form, FormAction, FormTyped, RecordEdit, Request, Value}};
-use fuyu_api::{BlockKind, BoxFuture, Failure, Frame, Point, Setting, SettingKind, SettingsOptions, SettingsQuery, Surface, view::Node};
+use app_kit::{Draw, form::{Form, FormAction, FormTyped, RecordEdit, Value}};
+use fuyu_api::{BlockKind, BoxFuture, Failure, Setting, SettingKind, SettingsOptions, SettingsQuery, Surface, view::Node};
 use gpui::{App, AppContext, Context, Entity, PathPromptOptions, SharedString, Window};
 use serde_json::Value as Json;
 
 use super::SettingsWindow;
+use crate::view_mount::{ViewForm, ViewHost};
 use crate::{Act, Entry, Source, Store, commands, pages, spec};
 
 pub(crate) type Write = Box<dyn FnOnce(&dyn Source) -> Result<Option<PathBuf>, String> + Send>;
@@ -74,14 +74,6 @@ impl SettingsWindow {
             Some(value) => self.half_typed.insert(event.key.clone(), value.clone()),
             None => self.half_typed.remove(&event.key),
         };
-        if let Some((plugin, name)) = spec::parts(&event.key)
-            && let Some(entry) = self.plugin_entry(plugin) {
-            for block in &entry.values.blocks {
-                if block.kind == BlockKind::Preview && block.watch.iter().any(|key| key == name) {
-                    self.plugin_view_changed(plugin, &block.view_id, cx);
-                }
-            }
-        }
     }
 
     pub(super) fn send_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -139,7 +131,6 @@ fn running(kernel: &Kernel, plugin: &str) -> bool {
 }
 
 type Draft = BTreeMap<String, Json>;
-type Mount = Rc<dyn Fn(&str, &Surface, Node, Option<Draft>, &mut Window, &mut App) -> Option<Draw>>;
 
 impl SettingsWindow {
     fn plugin_entry(&self, plugin: &str) -> Option<&Entry> {
@@ -330,81 +321,22 @@ impl SettingsWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.begin_plugin_pages(&kernel, cx) { return; }
-        *lock(&self.writes.kernel) = Some(kernel);
-        let mount: Mount = Rc::new(mount);
-        self.plugin_views.heard = Some(cx.subscribe_in(&self.form, window, move |this, _, event: &FormAction, window, cx| {
-            if let FormAction::Load { key, request } = event
-                && spec::parts(key).is_some_and(|(_, name)| name.starts_with(spec::BLOCK)) {
-                this.load_view(key.clone(), *request, mount.clone(), window, cx);
-            }
-        }));
+        let host = ViewHost::new(kernel, move |slot, node, draft, window, cx| {
+            mount(&slot.plugin, &slot.surface, node, draft, window, cx)
+        });
+        self.connect_view_host(host, window, cx);
     }
 
-    fn load_view(&mut self, key: SharedString, request: Request, mount: Mount, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.form.read(cx).current(&key, request) { return; }
-        let Some(kernel) = lock(&self.writes.kernel).clone() else { return };
-        let Some((plugin, id)) = spec::parts(&key) else { return };
-        let Some(entry) = self.plugin_entry(plugin) else { return };
-        let Some(block) = entry.values.blocks.iter().find(|b| Some(b.id.as_str()) == id.strip_prefix(spec::BLOCK)) else { return };
-        if !matches!(block.kind, BlockKind::View | BlockKind::Preview) { return; }
-        let Some(mut draft) = entry.watching(&block.watch) else {
-            self.form.update(cx, |form, cx| form.loaded(&key, request, None, cx));
-            return;
-        };
-        for (name, value) in &entry.values.drafts {
-            if let Some(watched) = draft.get_mut(name) { watched.clone_from(value); }
-        }
-        for field in &entry.settings {
-            if draft.contains_key(&field.key)
-                && let Some(value) = self.half_typed.get(&spec::key(plugin, &field.key))
-                && let Some(value) = spec::stored(field, value) {
-                draft.insert(field.key.clone(), value);
-            }
-        }
-        let preview = entry.preview_values(block, draft);
-        let surface = Surface::new(Point::Settings, block.view_id.clone());
-        let plugin = plugin.to_owned();
-        if !running(&kernel, &plugin) {
-            self.form.update(cx, |form, cx| form.loaded(&key, request, None, cx));
-            return;
-        }
-        let frame = Frame::new(request.width, request.height, request.dark);
-        let (close, owner, at) = (kernel.clone(), plugin.clone(), surface.clone());
-        let slot = self.plugin_views.slot(&key);
-        let leave = self.plugin_views.leave(key.clone());
-        let appeared = self.form.update(cx, |form, _| {
-            form.on_leave(&key, request, move || {
-                leave();
-                close.visible(&owner, at, false);
-            })
-        });
-        if appeared { kernel.visible(&plugin, surface.clone(), true); }
-        let active = Rc::downgrade(&slot);
-        slot.replace(Some(cx.spawn_in(window, async move |this, cx| {
-            let node = cx.background_spawn(super::plugin_view::render(kernel.clone(), plugin.clone(), surface.clone(), frame)).await;
-            let _ = this.update_in(cx, |this, window, cx| {
-                if !this.form.read(cx).current(&key, request) { return; }
-                if !this.plugin_form_visible(window) {
-                    this.form.update(cx, |form, cx| form.retry(&key, cx));
-                    return;
-                }
-                let draw = node.filter(|_| running(&kernel, &plugin))
-                    .and_then(|node| mount(&plugin, &surface, node, preview, window, cx))
-                    .map(|draw| super::plugin_view::while_shown(draw, key.clone(), this.form.downgrade(), active));
-                this.form.update(cx, |form, cx| form.loaded(&key, request, draw, cx));
-            });
-        })));
+    pub fn connect_view_host(&mut self, host: ViewHost, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.begin_plugin_pages(host.kernel()) { return; }
+        *lock(&self.writes.kernel) = Some(host.kernel().clone());
+        self.plugin_views.mount.listen(&self.form, window, cx, |this, window| {
+            this.plugin_form_visible(window).then(|| ViewForm::new(&this.form, &this.facts.entries, &this.half_typed))
+        }, Some(host));
     }
 
     pub fn plugin_view_changed(&self, plugin: &str, view: &str, cx: &mut Context<Self>) {
-        if let Some(entry) = self.plugin_entry(plugin) {
-            for (key, block) in entry.plugin_views() {
-                if block.view_id == view && self.plugin_views.active(&key) {
-                    self.form.update(cx, |form, cx| form.redraw(&key, cx));
-                }
-            }
-        }
+        self.plugin_views.mount.redraw(plugin, view, cx);
     }
 
     pub fn focus_plugin_key(&self, plugin: &str, name: &str, cx: &mut Context<Self>) {

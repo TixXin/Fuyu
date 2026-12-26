@@ -22,6 +22,7 @@ mod store;
 mod tray;
 mod trouble;
 mod updates;
+pub mod view_mount;
 mod window;
 mod wings;
 mod words;
