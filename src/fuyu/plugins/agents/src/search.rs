@@ -61,6 +61,7 @@ fn status(session: &Session) -> &'static str {
         Status::Idle => "status.idle",
         Status::Working => "status.working",
         Status::Waiting => "status.waiting",
+        Status::Done if session.your_turn => "status.yourTurn",
         Status::Done => "status.done",
         Status::Failed => "status.failed",
     }

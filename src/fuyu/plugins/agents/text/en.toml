@@ -36,6 +36,7 @@ run = "Running"
 done = "Done"
 
 [status]
+yourTurn = "Your turn"
 idle = "Idle"
 working = "Working"
 waiting = "Waiting for you"
@@ -45,6 +46,7 @@ failed = "Failed"
 ended = "Closed"
 
 [light]
+yourTurn = "Your turn"
 idle = "Idle"
 working = "Running"
 waiting = "Waiting for your approval"

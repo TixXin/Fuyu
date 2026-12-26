@@ -36,6 +36,7 @@ run = "运行中"
 done = "已完成"
 
 [status]
+yourTurn = "轮到你"
 idle = "空闲"
 working = "工作中"
 waiting = "等你"
@@ -45,6 +46,7 @@ failed = "出错了"
 ended = "已关闭"
 
 [light]
+yourTurn = "轮到你"
 idle = "空闲"
 working = "运行中"
 waiting = "等你确认"

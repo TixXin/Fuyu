@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use fuyu_contracts_agents::{Session, Status, agents::Key, jump::ENV};
 use serde::{Deserialize, Serialize};
 
+use crate::nest;
 use crate::rules::Rules;
 
 pub const MOST_PER_PLUGIN: usize = 100;
@@ -23,8 +24,12 @@ const RECORD: usize = 1_024;
 const PROCESSES: usize = 16;
 const WORD: usize = 520;
 
+fn waits(session: &Session) -> bool {
+    session.status == Status::Waiting || (session.status == Status::Done && session.your_turn)
+}
+
 fn busy(session: &Session) -> bool {
-    !session.ended && !session.stale && matches!(session.status, Status::Working | Status::Waiting)
+    !session.ended && !session.stale && (session.status == Status::Working || waits(session))
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -92,6 +97,10 @@ fn clean(mut session: Session) -> Option<Session> {
     short(&mut session.last_prompt, PROMPT);
     short(&mut session.last_reply, PROMPT);
     (session.listed, session.unseen, session.archived, session.pinned) = (false, false, false, false);
+    if long(&session.parent_id, ID) {
+        session.parent_id.clear();
+    }
+    session.your_turn &= session.status == Status::Done;
     if long(&session.record, RECORD) {
         session.record.clear();
     }
@@ -113,7 +122,7 @@ fn clean(mut session: Session) -> Option<Session> {
 
 fn worth(kept: &Kept) -> (bool, bool, u64) {
     let session = &kept.session;
-    let busy = matches!(session.status, Status::Working | Status::Waiting);
+    let busy = session.status == Status::Working || waits(session);
     (busy && !session.ended, !session.ended, session.updated_ms)
 }
 
@@ -284,32 +293,44 @@ impl Book {
             .iter()
             .map(|kept| !self.is_archived(kept) && !rules.hides(&kept.session, now))
             .collect();
-        let waiting = merged
-            .iter()
-            .zip(&fits)
-            .filter(|(kept, fits)| **fits && !kept.session.remote && busy(&kept.session))
-            .count();
+        let sessions: Vec<&Session> = merged.iter().map(|kept| &kept.session).collect();
+        let parents = nest::parents(&sessions, &fits);
+        let roots: Vec<usize> = (0..merged.len()).map(|at| nest::root(&parents, at)).collect();
+        let mut active = vec![false; merged.len()];
+        for (at, session) in sessions.iter().enumerate() {
+            active[roots[at]] |= busy(session);
+        }
+        let waiting = (0..merged.len()).filter(|&at| roots[at] == at && fits[at] && !sessions[at].remote && active[at]).count();
         let mut busy_left = MOST_LOCAL;
         let mut idle_left = MOST_LOCAL.saturating_sub(waiting);
-        let known = merged.into_iter().zip(fits).map(|(kept, fits)| {
+        let mut listed = vec![false; merged.len()];
+        let mut known = Vec::with_capacity(merged.len());
+        for at in nest::order(&parents) {
+            let kept = merged[at];
             let mut session = kept.session.clone();
             session.unseen = self.unseen(kept);
             session.archived = self.is_archived(kept);
-            session.pinned = at(&self.pinned, &name(&session)).is_some();
+            session.pinned = self.is_pinned(&session);
             let held = session.pinned && !session.archived;
-            session.listed = held || (fits && session.remote);
-            if fits && !held && !session.remote {
-                let left = if busy(&session) {
-                    &mut busy_left
+            listed[at] = held || (fits[at] && session.remote);
+            if fits[at] && !held && !session.remote {
+                listed[at] = if parents[at].is_some() {
+                    listed[roots[at]]
                 } else {
-                    &mut idle_left
+                    let left = if active[at] { &mut busy_left } else { &mut idle_left };
+                    let room = *left > 0;
+                    *left = left.saturating_sub(1);
+                    room
                 };
-                session.listed = *left > 0;
-                *left = left.saturating_sub(1);
             }
-            session
-        });
-        known.collect()
+            session.listed = listed[at];
+            known.push(session);
+        }
+        known
+    }
+
+    fn is_pinned(&self, session: &Session) -> bool {
+        at(&self.pinned, &name(session)).is_some()
     }
 
     fn find(&self, key: &Key) -> Option<&Kept> {
@@ -367,7 +388,11 @@ impl Book {
 
     fn unseen(&self, kept: &Kept) -> bool {
         let session = &kept.session;
-        let asks = matches!(session.status, Status::Waiting | Status::Failed);
+        let over = session.ended && session.link.is_empty() && session.status == Status::Done && !session.your_turn;
+        if over && !session.parent_id.is_empty() {
+            return false;
+        }
+        let asks = waits(session) || session.status == Status::Failed;
         let done = session.status == Status::Done && session.updated_ms > self.since;
         (asks || done) && at(&self.seen, &name(session)) != Some(seen_as(kept))
     }

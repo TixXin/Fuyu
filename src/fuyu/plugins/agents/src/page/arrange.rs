@@ -3,6 +3,7 @@ use fuyu_plugin::{Env, sort_few};
 use fuyu_plugin::view::Tone;
 use serde::{Deserialize, Serialize};
 
+use crate::nest;
 use crate::rules::{MOST_FILTERS, Rules, folder_key, folder_name};
 use crate::{book, jump, label};
 
@@ -99,6 +100,7 @@ impl FilterTab {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Light {
     Waiting,
+    YourTurn,
     Failed,
     Working,
     Stale,
@@ -117,6 +119,7 @@ impl Light {
             Status::Failed => Self::Failed,
             Status::Working if session.stale => Self::Stale,
             Status::Working => Self::Working,
+            Status::Done if session.your_turn => Self::YourTurn,
             Status::Done => Self::Done,
             Status::Idle => Self::Idle,
         }
@@ -124,7 +127,7 @@ impl Light {
 
     pub fn icon(self) -> &'static str {
         match self {
-            Self::Waiting => "hand",
+            Self::Waiting | Self::YourTurn => "hand",
             Self::Failed => "circle-x",
             Self::Working => "loader",
             Self::Stale => "clock",
@@ -138,7 +141,7 @@ impl Light {
         match self {
             Self::Waiting | Self::Stale => Tone::Warn,
             Self::Failed => Tone::Danger,
-            Self::Working => Tone::Accent,
+            Self::Working | Self::YourTurn => Tone::Accent,
             Self::Done if unseen => Tone::Good,
             Self::Done | Self::Idle | Self::Ended => Tone::Dim,
         }
@@ -147,6 +150,7 @@ impl Light {
     pub fn status_key(self) -> &'static str {
         match self {
             Self::Waiting => "status.waiting",
+            Self::YourTurn => "status.yourTurn",
             Self::Failed => "status.failed",
             Self::Working => "status.working",
             Self::Stale => "status.stale",
@@ -159,6 +163,7 @@ impl Light {
     pub fn light_key(self) -> &'static str {
         match self {
             Self::Waiting => "light.waiting",
+            Self::YourTurn => "light.yourTurn",
             Self::Failed => "light.failed",
             Self::Working => "light.working",
             Self::Stale => "light.stale",
@@ -266,7 +271,7 @@ pub fn one_line(raw: &str, most: usize) -> String {
 }
 
 pub fn is_urgent(session: &Session) -> bool {
-    (!session.ended && matches!(session.status, Status::Waiting | Status::Failed))
+    (!session.ended && (matches!(session.status, Status::Waiting | Status::Failed) || (session.status == Status::Done && session.your_turn)))
         || (session.ended && session.status == Status::Failed && session.unseen)
 }
 
@@ -588,7 +593,9 @@ pub fn arrange(
         .filter(|entry| matches_tab(entry, filter))
         .collect();
     sort_entries(&mut found, store.sort);
-    let filtered: Vec<Entry> = found.into_iter().cloned().collect();
+    let sessions: Vec<&Session> = found.iter().map(|entry| &entry.session).collect();
+    let parents = nest::parents(&sessions, &vec![true; sessions.len()]);
+    let filtered: Vec<Entry> = nest::order(&parents).into_iter().map(|at| found[at].clone()).collect();
 
     let effective_group = if store.view == ViewMode::Projects {
         GroupBy::Project
@@ -619,8 +626,7 @@ pub fn next_waiting(entries: &[Entry], last: Option<&str>) -> Option<Entry> {
     let mut waiting: Vec<&Entry> = entries
         .iter()
         .filter(|entry| {
-            !entry.session.ended
-                && matches!(entry.session.status, Status::Waiting | Status::Failed)
+            !entry.session.ended && is_urgent(&entry.session)
         })
         .collect();
     if waiting.is_empty() {

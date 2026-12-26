@@ -86,7 +86,9 @@ impl Rules {
     }
 
     pub fn hides(&self, session: &Session, now: u64) -> bool {
+        let turn = !session.ended && session.status == Status::Done && session.your_turn;
         let old = session.status != Status::Waiting
+            && !turn
             && now.saturating_sub(session.updated_ms) > self.window_ms;
         let folder = folder_key(&session.folder);
         let words = [&session.title, &session.last_prompt].map(|text| text.to_lowercase());

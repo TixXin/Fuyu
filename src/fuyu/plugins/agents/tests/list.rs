@@ -125,3 +125,41 @@ fn the_command_goes_round_what_waits_and_says_when_nothing_does() {
     assert_eq!(went[0], went[2]);
     assert_ne!(went[0], went[1]);
 }
+
+#[test]
+fn a_child_follows_its_parent_and_takes_no_place_of_its_own() {
+    let mut world = World::new();
+    let made = |id: &str, parent: &str, ago: u64| Session {
+        parent_id: parent.into(),
+        ..session("claudeCode", id, Status::Working, NOW + 100 - ago)
+    };
+    world.put(CLAUDE, vec![made("orphan", "gone", 0), made("kid", "root", 1), made("other", "", 2), made("root", "", 3)]);
+    world.show(true);
+    assert_eq!(world.ids(), ["orphan", "other", "root", "kid"]);
+    assert!(world.sessions().iter().all(|one| one.listed));
+    assert!(order(&world.page(), "task root", "task kid"));
+}
+
+#[test]
+fn a_reply_that_hands_the_turn_back_needs_the_user() {
+    let mut world = World::new();
+    let back = Session { your_turn: true, ..session("claudeCode", "a", Status::Done, NOW + 2) };
+    world.put(CLAUDE, vec![back, session("claudeCode", "b", Status::Done, NOW + 1)]);
+    world.show(true);
+    assert!(world.page().contains("轮到你"));
+    world.act_with(&Act::Page(PageAct::Filter), json!("need"));
+    let page = world.page();
+    assert!(page.contains("task a") && !page.contains("task b"), "{page}");
+    world.command("next-waiting");
+    assert_eq!(world.terminals.jumped().len(), 1);
+}
+
+#[test]
+fn the_session_in_the_front_window_counts_as_seen() {
+    let mut world = World::new();
+    world.put(CLAUDE, vec![session("claudeCode", "a", Status::Waiting, NOW + 1)]);
+    assert!(world.sessions()[0].unseen);
+    world.terminals.set_front(vec!["a".into()]);
+    world.emit("windows/v1 front", &json!({ "id": 7, "title": "claude" }));
+    assert!(!world.sessions()[0].unseen);
+}

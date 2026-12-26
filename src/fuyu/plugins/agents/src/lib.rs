@@ -1,6 +1,8 @@
 mod approvals;
 pub mod book;
 pub mod control;
+mod front;
+mod nest;
 pub mod jump;
 pub mod page;
 pub mod rules;
@@ -54,6 +56,10 @@ pub struct Agents {
     screen: Screen,
     #[serde(skip)]
     ending: BTreeMap<Key, fuyu_plugin::Watch>,
+    #[serde(skip)]
+    watching: Option<fuyu_plugin::Watch>,
+    #[serde(skip)]
+    front: Option<(u64, String)>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -92,6 +98,10 @@ pub enum Act {
     Resume(Key, u32),
     #[serde(skip)]
     Resumed(Key),
+    #[serde(skip)]
+    Front(Option<(u64, String)>),
+    #[serde(skip)]
+    InFront(Vec<Key>, Vec<String>),
     #[serde(skip)]
     Going(Vec<(Key, u32)>),
     #[serde(skip)]
@@ -140,6 +150,7 @@ impl Agents {
             cx.publish(AgentsV1::sessions(), &known);
             self.sent = Some(known);
             self.place_bar(cx);
+            self.watch_front(cx);
         }
         self.index(cx);
         self.follow(cx);
@@ -243,6 +254,8 @@ impl Plugin for Agents {
             Act::Sent(key, outcome) => self.sent(&key, outcome, cx),
             Act::Stopped(key, outcome) => self.stopped(&key, outcome, cx),
             Act::Jumped(key, landed) => self.jumped(key, landed, cx),
+            Act::Front(window) => self.front_changed(window, cx),
+            Act::InFront(asked, front) => self.in_front(asked, front, cx),
             Act::Resume(key, pid) => self.await_end(key, pid, cx),
             Act::Resumed(key) => {
                 if let Some(watch) = self.ending.remove(&key) {
