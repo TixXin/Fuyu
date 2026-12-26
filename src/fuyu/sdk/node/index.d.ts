@@ -1,18 +1,21 @@
-import type { Closed, DeliveryState, Edit, Failure, Frame, Inbound, Outbound, Point, Surface, UserAct } from './generated/api.js'
+import type { Closed, DeliveryState, Edit, Failure, Inbound, Outbound, Point, Surface, UserAct } from './generated/api.js'
 import type { Action, Banner, Button, Hover, Line, Node, Row, Stack, Text, Trail } from './generated/view.js'
 import type { nodes, points } from './generated/services.js'
 import type { Blobs, Json, ServiceContext, Stored } from './service.js'
+import type { WidgetControls, WidgetFrame } from './widgets.js'
 
 export * from './generated/services.js'
 export type * from './generated/api.js'
 export type * from './generated/view.js'
 export type * from './service.js'
+export type * from './widgets.js'
 export type * as Contracts from './generated/contracts.js'
 export type * as System from './generated/system.js'
 export * from './transfer.js'
 
 export declare function action(value: Stored): Action
-export declare function surface<P extends Point>(point: P, id: string): { point: P; id: string }
+export declare function surface<P extends Point>(point: P, id: string, instance: string): { point: P; id: string; instance: string }
+export declare function surface<P extends Point>(point: P, id: string, instance?: string | null): { point: P; id: string; instance?: string }
 export declare function page(id?: string): { point: typeof points.IslandPage; id: string }
 export declare function checkView(node: Node): Node
 export declare function base64(value: Uint8Array): string
@@ -44,7 +47,8 @@ export interface Env {
   readonly system: string
   readonly dataDir: string
   readonly settings: Readonly<Record<string, Json>>
-  readonly frame: Readonly<Frame>
+  readonly frame: WidgetFrame
+  readonly widgetInstance?: string
   readonly utcOffsetMinutes: number
   time(): Time
   text(key: string): string
@@ -54,7 +58,7 @@ declare const syncOnly: unique symbol
 type SyncResult = void | { readonly [syncOnly]: never }
 type Contents = Record<typeof points.Collapsed, Trail> & Record<typeof points.Line, Line> &
   Record<typeof points.Hover, Hover> & Record<typeof points.Banner, Banner>
-export interface Context<A> extends ServiceContext<A>, Omit<UserAct, 'action'> {
+export interface Context<A> extends ServiceContext<A>, WidgetControls, Omit<UserAct, 'action'> {
   readonly env: Env
   readonly signal: AbortSignal
   readonly deliveryRevision?: bigint
@@ -68,7 +72,7 @@ export interface Context<A> extends ServiceContext<A>, Omit<UserAct, 'action'> {
   rowsChanged(surface: Surface, list: string): void
   edit(surface: Surface, key: string, edit: Edit): void
   startAfresh(wanted: boolean): void
-  put<P extends keyof Contents>(surface: { point: P; id: string }, content: Contents[NoInfer<P>]): void
+  put<P extends keyof Contents>(surface: Surface & { point: P }, content: Contents[NoInfer<P>]): void
   remove(surface: Surface): void
   banner(id: string, content: Banner): void
   hideBanner(id: string): void

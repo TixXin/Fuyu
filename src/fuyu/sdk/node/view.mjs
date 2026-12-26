@@ -3,7 +3,7 @@ import { nodes, points } from './generated/services.mjs'
 import { encode, error, json, size, stringifyWire } from './codec.mjs'
 
 export const page = (id = 'main') => ({ point: points.IslandPage, id })
-export const surface = (point, id) => ({ point, id })
+export const surface = (point, id, instance) => instance == null ? { point, id } : { point, id, instance }
 export const action = value => stringifyWire(json(value, false))
 export const view = {
   ...Object.fromEntries(Object.entries(nodes).map(([name, key]) => [name, props => ({ [key]: props })])),

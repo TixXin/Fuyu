@@ -2,9 +2,9 @@ import { decode, encode, error, failure, json, messageLimit, parseWire, size, st
 import { points, protocol } from './generated/services.mjs'
 import { Services, blobs } from './service.mjs'
 import { checkRows, checkView, surface } from './view.mjs'
+import { keyOf, Surfaces } from './widgets.mjs'
 
 const slots = { [points.Collapsed]: 'Trail', [points.Line]: 'Line', [points.Banner]: 'Banner', [points.Hover]: 'Hover' }
-const keyOf = s => JSON.stringify([s.point, s.id])
 const synced = result => {
   if (typeof result?.then === 'function') {
     Promise.resolve(result).catch(() => {})
@@ -39,7 +39,8 @@ function snapshot(value) {
 export function createRuntime(plugin, options = {}) {
   const { push, diagnostic = problem => console.warn(problem.code, problem.message), now = () => BigInt(Date.now()) } = options
   const texts = options.texts ?? plugin.texts ?? {}
-  const visible = new Map(), cleanups = [], posted = []
+  const surfaces = new Surfaces(send, changed)
+  const cleanups = [], posted = []
   const life = new AbortController()
   let state, saved, kept, memory, started = false, stopped = false
   let dirty = false, retrySave = false, queued = false, busy = false, out = []
@@ -52,7 +53,7 @@ export function createRuntime(plugin, options = {}) {
       const table = texts[env.locale.startsWith('zh') ? 'zh' : 'en']
       return table && Object.hasOwn(table, key) ? table[key] : key
     },
-    isVisible: s => visible.has(keyOf(s)),
+    isVisible: s => surfaces.isVisible(s),
     time() {
       const unixMs = now()
       const { utcOffsetMinutes } = env
@@ -125,7 +126,8 @@ export function createRuntime(plugin, options = {}) {
     schedule()
   }
   function changed(s, list) {
-    const same = m => m.changed && keyOf(m.changed.surface) === keyOf(s)
+    const key = keyOf(s)
+    const same = m => m.changed && keyOf(m.changed.surface) === key
     if (out.some(m => same(m) && (m.changed.list === undefined || m.changed.list === list))) return
     if (list === undefined) out = out.filter(m => !same(m))
     send({ changed: list === undefined ? { surface: s } : { surface: s, list } })
@@ -138,9 +140,9 @@ export function createRuntime(plugin, options = {}) {
     send({ put: { surface: s, content: value } })
   }
   const images = new Map()
-  function context(during, user = {}) {
+  function context(during, user = {}, changes = surfaces.changes(user.surface)) {
     const cx = {
-      env, ...user, signal: life.signal,
+      env, ...user, ...changes.controls, signal: life.signal,
       post: act => post(act, during),
       run(task, then, failed) {
         const finish = (callback, value) => {
@@ -167,9 +169,7 @@ export function createRuntime(plugin, options = {}) {
       },
       watch: (...args) => services.watch(...args),
       publish: (spec, value) => services.publish(spec, value, during),
-      rowsChanged: (s, list) => changed(s, list),
       startAfresh: wanted => send({ afresh: { wanted } }),
-      edit: (surface, key, edit) => send({ edit: { surface, key, edit } }),
       put, remove: surface => send({ remove: { surface } }),
       trail: (id, content) => put(surface(points.Collapsed, id), content),
       line: (id, content) => put(surface(points.Line, id), content),
@@ -189,12 +189,10 @@ export function createRuntime(plugin, options = {}) {
       saved = undefined
     }
     dirty = true
-    const cx = context(during, user)
-    const partial = new Set()
-    const rowsChanged = (s, list) => { partial.add(keyOf(s)); changed(s, list) }
-    cx.rowsChanged = rowsChanged
+    const changes = surfaces.changes(user?.surface)
+    const cx = context(during, user, changes)
     synced(plugin[name]?.(state, ...args, cx))
-    if (redraw) for (const [key, s] of visible) if (!partial.has(key)) changed(s)
+    if (redraw) changes.refresh()
   }
   function start(m) {
     if (started || m.protocol !== protocol) throw error('unsupported', 'Start protocol ' + m.protocol)
@@ -242,6 +240,7 @@ export function createRuntime(plugin, options = {}) {
     clearTimeout(retry)
     pending.length = 0
     pendingBytes = 0
+    surfaces.clear()
     life.abort()
     images.clear()
     services.dispose()
@@ -259,26 +258,29 @@ export function createRuntime(plugin, options = {}) {
       case 'call': return services.serve(m)
       case 'done': case 'part': case 'failed': return services.answer(tag, m)
       case 'cancel': images.delete(m.id); return services.cancel(m.id)
-      case 'watch-failed': return services.watchFailed(m)
-      case 'gap': return update('eventsMissed', [m.watch, m.from, m.to])
       case 'signal': return services.signal(m)
       case 'watch-failed': return services.watchFailed(m)
-      case 'gap': return services.gap(m)
-      case 'render':
-        env.frame = m.frame
-        return done(m.id, checkView(synced(plugin.view(state, m.surface, env))))
+      case 'gap': return services.gap(m, plugin.eventsMissed
+        ? () => update('eventsMissed', [m.watch, m.from, m.to])
+        : undefined)
+      case 'render': {
+        const current = surfaces.render(env, m.surface, m.frame)
+        return done(m.id, checkView(synced(plugin.view(state, m.surface, current))))
+      }
       case 'rows': {
-        const rows = synced(plugin.rows?.(state, m.surface, m.list, m.from, m.to, env)) ?? []
+        const current = surfaces.env(env, m.surface)
+        const rows = synced(plugin.rows?.(state, m.surface, m.list, m.from, m.to, current)) ?? []
         return done(m.id, checkRows(m.from, rows))
       }
       case 'act': {
         const { action, ...user } = m.act
-        return update('act', [json(parseWire(action))], m.seq || undefined, { ...user, surface: m.surface })
+        const current = surfaces.env(env, m.surface)
+        return update('act', [json(parseWire(action))], m.seq || undefined, { ...user, surface: m.surface, env: current })
       }
-      case 'visible':
-        if (m.visible) visible.set(keyOf(m.surface), m.surface)
-        else visible.delete(keyOf(m.surface))
-        return update('visible', [m.surface, m.visible], undefined, {}, false)
+      case 'visible': {
+        const current = surfaces.visible(env, m.surface, m.visible)
+        return update('visible', [m.surface, m.visible], undefined, { surface: m.surface, env: current }, false)
+      }
       case 'delivery':
         if (m.surface.point === points.Banner) update('bannerDelivery', [m.surface.id, m.state], undefined, { deliveryRevision: m.revision })
         return

@@ -187,14 +187,19 @@ export class Services {
     if (act !== undefined) this.post(act)
   }
 
-  gap(message) {
+  gap(message, eventsMissed) {
     const watch = this.#watching.get(message.watch)
     if (!watch) return
-    if (!watch.gap) return this.diagnostic({
+    if (!watch.gap && !eventsMissed) return this.diagnostic({
       code: 'gap', message: `Watch ${message.watch} missed events ${message.from}..${message.to}`
     })
-    const act = watch.gap(message)
-    if (act !== undefined) this.post(act)
+    if (watch.gap) {
+      try {
+        const act = watch.gap({ ...message })
+        if (act !== undefined) this.post(act)
+      } catch (e) { this.diagnostic(failure(e)) }
+    }
+    eventsMissed?.()
   }
 
   signal({ watch: id, seq, body }) {

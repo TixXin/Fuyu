@@ -1,6 +1,6 @@
 import type {
-  Answer, Banner, Closed, DeliveryState, Failure, Frame, Hover, Inbound, Json, Line, Method, Node, Outbound,
-  Plugin, Request, Row, RuntimeOptions, Service, Signal, SignalValue, Stored, Surface, Trail, UserAct, WatchParam
+  Answer, Banner, Closed, DeliveryState, Failure, Hover, Inbound, Json, Line, Method, Node, Outbound,
+  Plugin, Request, Row, RuntimeOptions, Service, Signal, SignalValue, Stored, Surface, Trail, UserAct, ViewFrame, WatchParam
 } from './index.js'
 
 type Item<K extends string> = Extract<Outbound, Record<K, unknown>> extends Record<K, infer V> ? V : never
@@ -39,23 +39,24 @@ export declare class Fake<S, A> {
   wantsAfresh(): boolean
   takeChanged(): Item<'changed'>[]
   takeEdits(): Item<'edit'>[]
-  trail(id: string): Trail | undefined
-  banner(id: string): Banner | undefined
-  line(id: string): Line | undefined
-  hover(id: string): Hover | undefined
+  takeWidgetUpdates(): Item<'widget.update'>[]
+  trail(id: string, instance?: string | null): Trail | undefined
+  banner(id: string, instance?: string | null): Banner | undefined
+  line(id: string, instance?: string | null): Line | undefined
+  hover(id: string, instance?: string | null): Hover | undefined
   reply(id: bigint, body: unknown): void
   part(id: bigint, body: unknown): void
   fail(id: bigint, code: string, message: string): void
   emit<T extends Signal>(spec: T, value: SignalValue<T>, ...args: [WatchParam<T>] extends [null] ? [param?: null] : [param: WatchParam<T>]): number
-  render(surface?: Surface, frame?: Frame): Node
+  render(surface?: Surface, frame?: ViewFrame): Node
   rows(surface: Surface, list: string, from: number, to: number): Row[]
   show(surface?: Surface): void
   hide(surface?: Surface): void
   act(surface: Surface, act: UserAct): void
   command(command: string, input?: Json): void
   changeSettings(values: Record<string, Json>): void
-  deliverBanner(id: string, revision: bigint, state: DeliveryState): void
-  closeBanner(id: string, why: Closed): void
+  deliverBanner(id: string, revision: bigint, state: DeliveryState, instance?: string | null): void
+  closeBanner(id: string, why: Closed, instance?: string | null): void
   click(surface: Surface, label: string): void
   tap(surface: Surface, id: string): void
   toggle(surface: Surface, label: string, value: boolean): void

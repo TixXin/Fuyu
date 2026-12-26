@@ -1,0 +1,5 @@
+celsius = "摄氏 °C"
+fahrenheit = "华氏 °F"
+change = "切换单位"
+refresh = "刷新"
+legacy = "请升级浮屿后再设置单位"
