@@ -45,6 +45,7 @@ pub(super) struct Panels {
     menu: Entity<NavState>,
     pub(super) search: Entity<Input>,
     pub(super) query: SharedString,
+    index: pages::Index,
     found: Entity<NavState>,
     finds: Vec<NavSection>,
     changed: Entity<NavState>,
@@ -79,7 +80,7 @@ impl Panels {
                 let (InputSent::Text(text) | InputSent::Entered(text)) = sent;
                 if this.panels.query != *text {
                     this.panels.query = text.clone();
-                    this.panels.look_again(&this.known, cx);
+                    this.panels.find(&this.known, cx);
                 }
                 if matches!(sent, InputSent::Entered(_)) {
                     this.panels.pick_first(cx);
@@ -92,6 +93,7 @@ impl Panels {
             menu,
             search,
             query: SharedString::default(),
+            index: pages::Index::default(),
             found,
             finds: Vec::new(),
             changed,
@@ -103,8 +105,12 @@ impl Panels {
     }
 
     pub(super) fn look_again(&mut self, known: &Known, cx: &mut Context<FreshSettings>) {
-        self.finds = pages::search(&self.query, known, self.lang, &self.layout);
-        self.changes = pages::changed(known, self.lang, &self.layout);
+        (self.index, self.changes) = pages::Index::read(known, self.lang, &self.layout);
+        self.find(known, cx);
+    }
+
+    fn find(&mut self, known: &Known, cx: &mut Context<FreshSettings>) {
+        self.finds = self.index.search(&self.query, known, self.lang);
         cx.notify();
     }
 

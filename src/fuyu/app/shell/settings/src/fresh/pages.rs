@@ -1,47 +1,52 @@
+mod index;
+
 use app_kit::{
     Lang,
-    form::Field,
-    icon::IconSource,
     side_nav::{NavItem, NavSection},
 };
 use gpui::SharedString;
 
-use super::{SettingsLayout, known::Known};
+use super::SettingsLayout;
+#[cfg(test)]
+use super::known::Known;
 use crate::{
     Card, Word,
-    pages::{self as old, CHANGED, DESKTOP, GENERAL, LOOK, MARKET, NETWORK, OVERVIEW, PERMISSIONS, PLUGINS, PROVIDERS, SHORTCUTS, TRAY, TROUBLE, UPDATES, WINGS},
+    pages::{
+        DESKTOP, DEVELOPER, GENERAL, LAYOUT, LOOK, NETWORK, NOTICES, OVERVIEW, PERMISSIONS,
+        PLUGINS, PROVIDERS, SHORTCUTS, TRAY, TROUBLE, UPDATES, WINGS,
+    },
     spec::said,
-    window::hits,
 };
+
+pub(super) use index::Index;
 
 pub(super) const HOME: &str = "home";
 const PLUGIN: &str = "plugin:";
-pub(super) const PAGES: [(&str, &str, Word); 8] = [
-    (HOME, "house", Word::TabHome),
-    ("general", "sliders-horizontal", Word::TabGeneral),
-    ("look", "palette", Word::TabLook),
-    ("behavior", "mouse-pointer-click", Word::TabBehavior),
-    ("notices", "bell", Word::TabNotices),
-    ("shortcuts", "keyboard", Word::TabShortcuts),
-    (CORE, "blocks", Word::TabCorePlugins),
-    (OTHER, "puzzle", Word::TabOtherPlugins),
-];
 pub(super) const CORE: &str = "core-plugins";
 pub(super) const OTHER: &str = "other-plugins";
-const PLACES: [(&str, &[&str]); 4] = [
-    ("general", &[GENERAL, NETWORK, PERMISSIONS, UPDATES, TROUBLE]),
-    ("look", &[LOOK, "motion", "bar", "panel"]),
-    ("behavior", &["opening", "tuck", "yielding", WINGS, DESKTOP, TRAY]),
-    ("shortcuts", &["keys", SHORTCUTS]),
+type Page = (&'static str, &'static str, Word, &'static [&'static str]);
+pub(super) const PAGES: [Page; 8] = [
+    (HOME, "house", Word::TabHome, &[OVERVIEW, LAYOUT]),
+    (GENERAL, "sliders-horizontal", Word::TabGeneral, &[GENERAL, NETWORK, PERMISSIONS, PROVIDERS, DEVELOPER, TROUBLE]),
+    (LOOK, "palette", Word::TabLook, &[LOOK, "motion", "bar", "panel"]),
+    ("behavior", "mouse-pointer-click", Word::TabBehavior, &["opening", "tuck", "yielding", WINGS, DESKTOP, TRAY]),
+    (NOTICES, "bell", Word::TabNotices, &[NOTICES]),
+    (SHORTCUTS, "keyboard", Word::TabShortcuts, &[SHORTCUTS]),
+    (CORE, "blocks", Word::TabCorePlugins, &[PLUGINS]),
+    (OTHER, "puzzle", Word::TabOtherPlugins, &[PLUGINS]),
 ];
-pub(super) const ABOUT: (&str, &str, Word) = ("about", "info", Word::TabAbout);
+pub(super) const ABOUT: Page = ("about", "info", Word::TabAbout, &[UPDATES]);
 
-fn item((id, icon, word): (&'static str, &'static str, Word), lang: Lang, layout: &SettingsLayout) -> NavItem {
+fn item((id, icon, word, _): Page, lang: Lang, layout: &SettingsLayout) -> NavItem {
     NavItem::new(id, layout.label(id, word, lang)).icon(layout.icon(id, icon))
 }
 
+fn listed(id: &str) -> Option<Page> {
+    PAGES.iter().find(|page| page.0 == id).copied()
+}
+
 pub(super) fn menu(lang: Lang, layout: &SettingsLayout) -> Vec<NavSection> {
-    let row = |id: &String| PAGES.iter().find(|page| page.0 == id).map(|page| item(*page, lang, layout));
+    let row = |id: &String| listed(id).map(|page| item(page, lang, layout));
     vec![
         NavSection::new(layout.menu.iter().filter_map(row)),
         NavSection::new(layout.more.iter().filter_map(row))
@@ -59,10 +64,14 @@ pub(super) fn plugin_of(page: &str) -> Option<&str> {
     page.strip_prefix(PLUGIN)
 }
 
-pub(super) fn above<'a>(page: &str, cards: &[Card]) -> Option<&'a str> {
+fn category(card: Option<&Card>) -> &'static str {
+    if card.is_some_and(|card| card.official) { CORE } else { OTHER }
+}
+
+pub(super) fn above(page: &str, cards: &[Card]) -> Option<&'static str> {
     let plugin = plugin_of(page)?;
     let card = cards.iter().find(|card| card.plugin == plugin);
-    Some(if card.is_some_and(|card| card.official) { CORE } else { OTHER })
+    Some(category(card))
 }
 
 pub(super) fn trail(page: &str, cards: &[Card], lang: Lang, layout: &SettingsLayout) -> Vec<(SharedString, SharedString)> {
@@ -86,116 +95,23 @@ pub(super) fn title(id: &str, cards: &[Card], lang: Lang, layout: &SettingsLayou
     layout.label(id, page.map_or(Word::TabHome, |page| page.2), lang)
 }
 
-struct Find {
-    page: String,
-    key: String,
-    label: SharedString,
-}
-
 pub(super) fn page_of(found: &str) -> &str {
     found.split_once('|').map_or(found, |(page, _)| page)
 }
 
 pub(super) fn field_of(found: &str) -> Option<&str> {
-    found.split_once('|').map(|(_, field)| field)
+    found.split_once('|').map(|(_, field)| field).filter(|field| !field.is_empty())
 }
 
-fn place(page: &str) -> Option<&'static str> {
-    let mut places = PLACES.iter();
-    places.find(|(_, all)| all.contains(&page)).map(|(id, _)| *id)
-}
-
-fn of_plugin(plugin: &str, cards: &[Card]) -> String {
-    match cards.iter().find(|card| card.plugin == plugin) {
-        Some(_) => plugin_page(plugin),
-        None => "general".into(),
-    }
-}
-
-fn icon(id: &str, cards: &[Card], layout: &SettingsLayout) -> IconSource {
-    if let Some(plugin) = id.strip_prefix(PLUGIN) {
-        let card = cards.iter().find(|card| card.plugin == plugin);
-        return card.and_then(|card| card.icon.clone()).unwrap_or_else(|| "puzzle".into());
-    }
-    let mut pages = PAGES.into_iter().chain([ABOUT]);
-    layout.icon(id, pages.find(|page| page.0 == id).map_or("puzzle", |page| page.1))
-}
-
-fn grouped(finds: Vec<Find>, cards: &[Card], lang: Lang, layout: &SettingsLayout) -> Vec<NavSection> {
-    let mut groups: Vec<(String, Vec<NavItem>)> = Vec::new();
-    for Find { page, key, label } in finds {
-        let item = NavItem::new(format!("{page}|{key}"), label);
-        match groups.iter_mut().find(|(id, _)| *id == page) {
-            Some((_, items)) if items.iter().any(|one| one.id == item.id) => {}
-            Some((_, items)) => items.push(item),
-            None => groups.push((page, vec![item])),
-        }
-    }
-    let made = groups.into_iter().map(|(page, items)| {
-        NavSection::new(items)
-            .titled(title(&page, cards, lang, layout))
-            .icon(icon(&page, cards, layout))
-    });
-    made.collect()
-}
-
+#[cfg(test)]
 pub(super) fn changed(known: &Known, lang: Lang, layout: &SettingsLayout) -> Vec<NavSection> {
-    let (now, cards) = (known.now(lang), &known.facts.cards);
-    let mut finds = Vec::new();
-    for page in old::all().filter(|page| page.id != CHANGED) {
-        let sections: Vec<_> = if page.id == PLUGINS {
-            let made = old::by_plugin(&now).into_iter();
-            made.map(|(plugin, section)| (of_plugin(&plugin, cards), section)).collect()
-        } else {
-            let Some(id) = place(page.id) else { continue };
-            page.sections(&now).into_iter().map(|section| (id.to_owned(), section)).collect()
-        };
-        for (page, section) in sections {
-            finds.extend(section.fields.into_iter().filter(Field::changed).map(|field| Find {
-                page: page.clone(),
-                key: field.key.to_string(),
-                label: field.title,
-            }));
-        }
-    }
-    let first = |find: &Find| layout.menu.iter().chain(&layout.more).position(|page| *page == find.page).unwrap_or(PAGES.len());
-    finds.sort_by_key(first);
-    grouped(finds, cards, lang, layout)
+    Index::read(known, lang, layout).1
 }
 
+#[cfg(test)]
 pub(super) fn search(query: &str, known: &Known, lang: Lang, layout: &SettingsLayout) -> Vec<NavSection> {
-    let words: Vec<_> = query.to_lowercase().split_whitespace().map(str::to_owned).collect();
-    if words.is_empty() {
+    if query.trim().is_empty() {
         return Vec::new();
     }
-    let cards = &known.facts.cards;
-    let named = |id: &str, word: Word| {
-        let names = [Lang::Zh, Lang::En].map(|lang| layout.label(id, word, lang).to_lowercase());
-        words.iter().all(|word| names.iter().any(|name| name.contains(word)))
-    };
-    let pages = PAGES.into_iter().chain([ABOUT]).filter(|page| named(page.0, page.2));
-    let mut finds: Vec<_> = pages
-        .map(|(id, _, word)| Find {
-            page: id.to_owned(),
-            key: String::new(),
-            label: layout.label(id, word, lang),
-        })
-        .collect();
-    for hit in hits::look(query, &known.now(lang), &mut Default::default()) {
-        let page = match (hit.page, &hit.plugin) {
-            (MARKET | OVERVIEW, _) => continue,
-            (PLUGINS, Some(plugin)) => of_plugin(plugin, cards),
-            (PLUGINS, None) => continue,
-            (PROVIDERS, _) if hit.field.is_some() => "general".into(),
-            (page, _) => match place(page) {
-                Some(page) => page.to_owned(),
-                None => continue,
-            },
-        };
-        let key = hit.field.map_or_else(|| format!("{}:{}", hit.page, hit.title), String::from);
-        if hit.title != title(&page, cards, lang, layout) || page.starts_with(PLUGIN) {
-            finds.push(Find { page, key, label: hit.title });
-        }
-    }
-    grouped(finds, cards, lang, layout)
+    Index::read(known, lang, layout).0.search(query, known, lang)
 }
