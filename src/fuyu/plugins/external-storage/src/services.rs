@@ -8,7 +8,7 @@ use fuyu_system_base::timer::{self, TURN_BYTES, Wait};
 use fuyu_system_data::fs;
 use fuyu_system_integration::shell;
 use fuyu_system_legacy as legacy;
-use fuyu_system_machine::process;
+use fuyu_system_machine::{process, volumes};
 use serde_json::Value;
 
 service! {
@@ -29,9 +29,15 @@ service! {
 }
 
 service! {
+    pub trait Volumes as VolumesV1 = "volumes/v1" {
+        async fn external(()) -> Vec<volumes::Volume>;
+        event changed -> ();
+    }
+}
+
+service! {
     pub trait Timer as TimerV1 = "timer/v1" {
         async fn after(timer::After) -> ();
-        async fn every(timer::Every) -> ();
         async fn cancel(timer::Cancel) -> bool;
         async fn wait(timer::Wait) -> (), within 3600;
         event due -> timer::Due;
@@ -106,6 +112,7 @@ mod tests {
     fn slim_contracts_match_sdk() {
         part_of::<super::FsV1, super::fs::FsV1>();
         part_of::<super::ProcessV1, super::process::ProcessV1>();
+        part_of::<super::VolumesV1, super::volumes::VolumesV1>();
         part_of::<super::TimerV1, super::timer::TimerV1>();
         part_of::<super::ShellIntegrationV1, super::shell::ShellIntegrationV1>();
         part_of::<super::IslandV1, super::island::IslandV1>();

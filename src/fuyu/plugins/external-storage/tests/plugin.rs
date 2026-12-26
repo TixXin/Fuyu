@@ -5,16 +5,18 @@ use std::collections::BTreeMap;
 use external_storage::model::PromptAnswer;
 use external_storage::page::{BANNER_ID, LIST_ID, TRAIL_ID};
 use external_storage::{
-    Act, ExternalStorage, IDLE_STOP_TIMER, POLL_TIMER, PROMPT_TIMEOUT_TIMER, RETRY_TIMER, SNOOZE_PREFIX,
+    Act, ExternalStorage, IDLE_STOP_TIMER, PROMPT_TIMEOUT_TIMER, RETRY_TIMER, SETTLE_TIMER, SNOOZE_PREFIX,
 };
-use fuyu_plugin::api::{Contract, Inbound, UserAct};
+use fuyu_plugin::api::{Contract, Failure, Inbound, UserAct};
 use fuyu_plugin::fake::{LOCALES, assert_texts};
 use fuyu_plugin::view::{Action, Node, Tone, check};
 use fuyu_plugin::{Closed, Frame, Plugin, Point, Surface};
 use fuyu_system_base::timer::{Due, TimerV1};
+use fuyu_system_data::fs::{Changed, FsV1};
 use fuyu_system_machine::process::{Output, ProcessV1};
+use fuyu_system_machine::volumes::{Volume, VolumesV1};
 use serde_json::json;
-use support::{World, mac_plist, page, row_titles, says, win_drive_json};
+use support::{World, mac_plist, page, row_titles, says, win_drive};
 
 fn due(id: &str) -> Due {
     Due { id: id.to_owned(), seq: 1, due_ms: 0, fired_ms: 0, missed: false }
@@ -34,23 +36,23 @@ fn shared_audit_passes_across_locales_states_and_narrow_windows() {
 
     for locale in LOCALES {
         let empty_world = World::default();
-        empty_world.process.set_win_drives(&[]);
+        empty_world.plug(&[]);
         let mut empty_app = empty_world.fake().locale(locale).start();
         empty_app.show(&page());
         empty_app.audit(&page());
 
         let loading_world = World::default();
-        let mut loading_app = loading_world.fake_without_process().locale(locale).start();
+        let mut loading_app = loading_world.fake_without_volumes().locale(locale).start();
         loading_app.show(&page());
         loading_app.audit(&page());
-        let call = loading_app.calls().iter().find(|c| c.service == ProcessV1::NAME).unwrap().id;
-        loading_app.reply(call, &Output { code: Some(1), stdout: String::new(), stderr: "err".into(), truncated: false });
+        let call = loading_app.calls().iter().find(|c| c.service == VolumesV1::NAME).unwrap().id;
+        loading_app.fail(call, Failure::TIMEOUT, "slow");
         loading_app.audit(&page());
 
         let world = World::default();
-        world.process.set_win_drives(&[
-            win_drive_json("E", "BackupUSB", "A1", 64_000_000_000, 40_000_000_000),
-            win_drive_json("F", "CameraSD", "B2", 128_000_000_000, 80_000_000_000),
+        world.plug(&[
+            win_drive("E", "BackupUSB", "A1", 64_000_000_000, 40_000_000_000),
+            win_drive("F", "CameraSD", "B2", 128_000_000_000, 80_000_000_000),
         ]);
         world.fs.put_dir("E:/Projects/2026/Reports/Q4");
         world.fs.put_file("E:/Projects/2026/Reports/Q4/summary.pdf", b"pdf");
@@ -74,13 +76,13 @@ fn shared_audit_passes_across_locales_states_and_narrow_windows() {
         app.pick_row(&page(), LIST_ID, &["E:/Projects/2026/Reports/Q4/photo.png"], delete_label);
         app.audit(&page());
 
-        world.process.set_win_drives(&[
-            win_drive_json("E", "BackupUSB", "A1", 64_000_000_000, 40_000_000_000),
-            win_drive_json("F", "CameraSD", "B2", 128_000_000_000, 80_000_000_000),
-            win_drive_json("G", "NewDrive", "C3", 16_000_000_000, 8_000_000_000),
+        world.plug(&[
+            win_drive("E", "BackupUSB", "A1", 64_000_000_000, 40_000_000_000),
+            win_drive("F", "CameraSD", "B2", 128_000_000_000, 80_000_000_000),
+            win_drive("G", "NewDrive", "C3", 16_000_000_000, 8_000_000_000),
         ]);
         world.fs.put_file("G:/readme.txt", b"hi");
-        app.emit(TimerV1::due(), &due(POLL_TIMER));
+        app.emit(VolumesV1::changed(), &());
         app.audit(&page());
         app.audit(&banner_surface());
 
@@ -97,52 +99,51 @@ fn shared_audit_passes_across_locales_states_and_narrow_windows() {
 #[test]
 fn initial_scan_loading_failure_retry_and_preserving_existing_drives() {
     let world = World::default();
-    let mut loading = world.fake_without_process().start();
+    let mut loading = world.fake_without_volumes().start();
     loading.show(&page());
     says(&mut loading, "正在查找外部存储");
 
-    let call = loading.calls().iter().find(|c| c.service == ProcessV1::NAME).unwrap().id;
-    loading.reply(call, &Output { code: Some(1), stdout: String::new(), stderr: "err".into(), truncated: false });
+    let call = loading.calls().iter().find(|c| c.service == VolumesV1::NAME).unwrap().id;
+    loading.fail(call, Failure::TIMEOUT, "slow");
     says(&mut loading, "无法读取外部存储");
     assert!(world.timer.set_ids().contains(&RETRY_TIMER.to_owned()));
 
     loading.emit(TimerV1::due(), &due(RETRY_TIMER));
-    let retry_call = loading.calls().iter().find(|c| c.service == ProcessV1::NAME).unwrap().id;
-    let payload = serde_json::to_string(&[win_drive_json("E", "Later", "S1", 100, 50)]).unwrap();
+    let retry_call = loading.calls().iter().find(|c| c.service == VolumesV1::NAME).unwrap().id;
+    let payload = [win_drive("E", "Later", "S1", 100, 50)];
     world.fs.put_file("E:/hello.txt", b"hi");
-    loading.reply(retry_call, &Output { code: Some(0), stdout: payload, stderr: String::new(), truncated: false });
+    loading.reply(retry_call, &payload);
     assert_eq!(loading.plugin().drives.len(), 1);
     assert!(loading.banner(BANNER_ID).is_none());
 
     loading.click(&page(), "刷新");
-    let fail_call = loading.calls().iter().find(|c| c.service == ProcessV1::NAME).unwrap().id;
-    loading.reply(fail_call, &Output { code: Some(1), stdout: String::new(), stderr: "fail".into(), truncated: false });
+    let fail_call = loading.calls().iter().find(|c| c.service == VolumesV1::NAME).unwrap().id;
+    loading.fail(fail_call, Failure::TIMEOUT, "slow");
     assert_eq!(loading.plugin().drives.len(), 1);
 }
 
 #[test]
-fn scan_coalesces_change_during_scan_and_ignores_redundant_polls() {
+fn a_change_during_a_scan_leads_to_one_more_scan() {
     let world = World::default();
-    let mut fake = world.fake_without_process().start();
-    let first = fake.calls().iter().find(|c| c.service == ProcessV1::NAME).unwrap().id;
-    fake.reply(first, &Output { code: Some(0), stdout: "[]".into(), stderr: String::new(), truncated: false });
+    let mut fake = world.fake_without_volumes().start();
+    let first = fake.calls().iter().find(|c| c.service == VolumesV1::NAME).unwrap().id;
+    fake.reply(first, &Vec::<Volume>::new());
 
     fake.click(&page(), "刷新");
-    let second = fake.calls().iter().find(|c| c.service == ProcessV1::NAME).unwrap().id;
-    fake.emit(TimerV1::due(), &due(POLL_TIMER));
+    let second = fake.calls().iter().find(|c| c.service == VolumesV1::NAME).unwrap().id;
     assert!(!fake.plugin().scan_again);
-
+    fake.emit(VolumesV1::changed(), &());
     fake.command("refresh");
     assert!(fake.plugin().scan_again);
 
-    fake.reply(second, &Output { code: Some(0), stdout: "[]".into(), stderr: String::new(), truncated: false });
-    assert_eq!(fake.calls().iter().filter(|c| c.service == ProcessV1::NAME).count(), 1);
+    fake.reply(second, &Vec::<Volume>::new());
+    assert_eq!(fake.calls().iter().filter(|c| c.service == VolumesV1::NAME).count(), 1);
 }
 
 #[test]
-fn idle_monitor_stops_after_fifteen_seconds_and_mac_skips_diskutil_when_volumes_unchanged() {
+fn watching_stops_after_fifteen_seconds_and_a_mac_asks_diskutil_only_when_told() {
     let world = World::default();
-    world.process.set_win_drives(&[]);
+    world.plug(&[]);
     let mut fake = world.fake().setting("promptOnInsert", false).start();
     assert!(!fake.plugin().watching);
     fake.show(&page());
@@ -167,8 +168,9 @@ fn idle_monitor_stops_after_fifteen_seconds_and_mac_skips_diskutil_when_volumes_
     let mut mac = mac_world.fake().system("macos").start();
     assert_eq!(mac.plugin().drives.len(), 1);
     mac_world.process.clear_runs();
-    mac.emit(TimerV1::due(), &due(POLL_TIMER));
+    mac.pass(60_000);
     assert!(mac_world.process.runs().is_empty());
+    assert!(mac_world.timer.set_ids().is_empty());
     mac_world.fs.put_dir("/Volumes/SD");
     mac_world.process.set_mac_plist(
         "/Volumes/SD",
@@ -179,23 +181,87 @@ fn idle_monitor_stops_after_fifteen_seconds_and_mac_skips_diskutil_when_volumes_
             truncated: false,
         },
     );
-    mac.emit(TimerV1::due(), &due(POLL_TIMER));
+    let mounted = Changed { path: "/Volumes".to_owned(), changes: Vec::new(), gone: false };
+    mac.emit(FsV1::changed(), &mounted);
     assert_eq!(mac.plugin().drives.len(), 2);
+    assert!(mac_world.timer.set_ids().contains(&SETTLE_TIMER.to_owned()));
+    assert_eq!(mac_world.volumes.asked(), 0);
+}
+
+#[test]
+fn behind_a_closed_page_it_only_waits_to_be_told_and_never_reads_a_folder() {
+    let world = World::default();
+    world.plug(&[win_drive("E", "Old", "A1", 100, 50)]);
+    world.fs.put_file("E:/a.txt", b"a");
+    let mut fake = world.fake().start();
+    assert_eq!((world.volumes.asked(), fake.plugin().drives.len()), (1, 1));
+    assert!(world.timer.set_ids().is_empty());
+    fake.pass(600_000);
+    assert_eq!(world.volumes.asked(), 1);
+
+    fake.emit(VolumesV1::changed(), &());
+    assert_eq!(world.volumes.asked(), 2);
+    world.plug(&[win_drive("E", "Old", "A1", 100, 50), win_drive("F", "Slow", "B2", 100, 50)]);
+    fake.emit(TimerV1::due(), &due(SETTLE_TIMER));
+    assert_eq!(world.volumes.asked(), 3);
+    assert_eq!(fake.plugin().prompts.pending().unwrap().drive_id, "win:F:B2");
+    assert!(fake.plugin().entries.is_empty());
+    assert!(world.process.runs().is_empty());
+
+    fake.show(&page());
+    assert_eq!(row_titles(&mut fake), ["a.txt"]);
+    assert!(world.process.runs().is_empty());
+}
+
+#[test]
+fn a_drive_plugged_in_while_it_rested_is_asked_about_and_the_ones_before_are_not() {
+    let world = World::default();
+    let old = win_drive("E", "Old", "A1", 100, 50);
+    world.plug(std::slice::from_ref(&old));
+    world.fs.put_file("E:/Docs/a.txt", b"a");
+    let mut fake = world.fake().start();
+    fake.show(&page());
+    fake.tap(&page(), "E:/Docs");
+    fake.pick_row(&page(), LIST_ID, &["E:/Docs/a.txt"], "剪切");
+    fake.hide(&page());
+    let kept = fake.in_memory().cloned().unwrap();
+    let saved = fake.stop();
+
+    let new = win_drive("F", "New", "B2", 100, 50);
+    world.plug(&[old.clone(), new.clone()]);
+    let mut woken = world.fake().state(saved.clone()).memory(kept).start();
+    assert_eq!(woken.plugin().prompts.pending().unwrap().drive_id, "win:F:B2");
+    woken.show(&page());
+    assert_eq!(woken.plugin().current_path, "E:/Docs");
+    assert_eq!(woken.plugin().clipboard.as_ref().unwrap().path, "E:/Docs/a.txt");
+
+    woken.click(&banner_surface(), "稍候提醒");
+    woken.pass(5 * 60_000);
+    let (kept, now) = (woken.in_memory().cloned().unwrap(), woken.now());
+    let mut late = world.fake_without_volumes().state(saved.clone()).memory(kept).at(now).start();
+    late.emit(TimerV1::due(), &due(&format!("{SNOOZE_PREFIX}win:F:B2")));
+    assert!(late.banner(BANNER_ID).is_none());
+    let call = late.calls().iter().find(|c| c.service == VolumesV1::NAME).unwrap().id;
+    late.reply(call, &[old, new]);
+    assert!(late.banner(BANNER_ID).unwrap().title.contains("New"));
+
+    let fresh = world.fake().state(saved).start();
+    assert!(fresh.plugin().prompts.pending().is_none());
 }
 
 #[test]
 fn insert_prompt_queue_snooze_timeout_and_stale_banner_guard() {
     let world = World::default();
-    world.process.set_win_drives(&[]);
+    world.plug(&[]);
     let mut fake = world.fake().start();
     fake.show(&page());
 
-    let d1 = win_drive_json("E", "Part A", "A1", 100, 50);
-    let d2 = win_drive_json("F", "Part B", "B2", 200, 100);
+    let d1 = win_drive("E", "Part A", "A1", 100, 50);
+    let d2 = win_drive("F", "Part B", "B2", 200, 100);
     world.fs.put_file("E:/a.txt", b"a");
     world.fs.put_file("F:/b.txt", b"b");
-    world.process.set_win_drives(&[d1.clone(), d2.clone()]);
-    fake.emit(TimerV1::due(), &due(POLL_TIMER));
+    world.plug(&[d1.clone(), d2.clone()]);
+    fake.emit(VolumesV1::changed(), &());
 
     assert_eq!(fake.plugin().prompts.pending().unwrap().drive_id, "win:E:A1");
     assert!(fake.banner(BANNER_ID).unwrap().title.contains("Part A"));
@@ -225,10 +291,10 @@ fn insert_prompt_queue_snooze_timeout_and_stale_banner_guard() {
     fake.emit(TimerV1::due(), &due(&snooze_id));
     assert_eq!(fake.plugin().prompts.pending().unwrap().drive_id, "win:F:B2");
 
-    let d3 = win_drive_json("G", "Part C", "C3", 300, 150);
+    let d3 = win_drive("G", "Part C", "C3", 300, 150);
     world.fs.put_file("G:/c.txt", b"c");
-    world.process.set_win_drives(&[d1, d2, d3]);
-    fake.emit(TimerV1::due(), &due(POLL_TIMER));
+    world.plug(&[d1, d2, d3]);
+    fake.emit(VolumesV1::changed(), &());
     fake.close_banner(BANNER_ID, Closed::Expired);
     assert_eq!(fake.plugin().prompts.pending().unwrap().drive_id, "win:G:C3");
 
@@ -239,7 +305,7 @@ fn insert_prompt_queue_snooze_timeout_and_stale_banner_guard() {
 #[test]
 fn eject_outcomes_mutual_exclusion_and_no_double_eject() {
     let world = World::default();
-    world.process.set_win_drives(&[win_drive_json("E", "Backup", "A1", 100, 50)]);
+    world.plug(&[win_drive("E", "Backup", "A1", 100, 50)]);
     world.fs.put_file("E:/doc.txt", b"hi");
     world.process.set_eject(Output { code: Some(2), stdout: "BUSY".into(), stderr: String::new(), truncated: false });
 
@@ -253,18 +319,18 @@ fn eject_outcomes_mutual_exclusion_and_no_double_eject() {
     says(&mut fake, "弹出「Backup」失败");
 
     world.process.set_eject(Output { code: Some(0), stdout: "OK".into(), stderr: String::new(), truncated: false });
-    world.process.set_win_drives(&[]);
+    world.plug(&[]);
     fake.click(&page(), "安全弹出");
     says(&mut fake, "已安全弹出「Backup」");
     assert!(fake.plugin().drives.is_empty());
 
     let slow_world = World::default();
     slow_world.fs.put_file("E:/doc.txt", b"hi");
-    let mut slow = slow_world.fake_without_process().start();
+    let mut slow = slow_world.fake_without_answers().start();
     slow.show(&page());
-    let scan_id = slow.calls().iter().find(|c| c.service == ProcessV1::NAME).unwrap().id;
-    let payload = serde_json::to_string(&[win_drive_json("E", "Slow", "A1", 100, 50)]).unwrap();
-    slow.reply(scan_id, &Output { code: Some(0), stdout: payload, stderr: String::new(), truncated: false });
+    let scan_id = slow.calls().iter().find(|c| c.service == VolumesV1::NAME).unwrap().id;
+    let payload = [win_drive("E", "Slow", "A1", 100, 50)];
+    slow.reply(scan_id, &payload);
     slow.click(&page(), "安全弹出");
     assert_eq!(slow.plugin().ejecting_drive_id.as_deref(), Some("win:E:A1"));
     slow.act(&page(), UserAct { action: Action::of(&Act::Eject("win:E:A1".into())), ..UserAct::default() });
@@ -277,7 +343,7 @@ fn eject_outcomes_mutual_exclusion_and_no_double_eject() {
 #[test]
 fn drive_swap_invalidates_clipboard_and_confirm_delete_and_blocks_mutations() {
     let world = World::default();
-    world.process.set_win_drives(&[win_drive_json("E", "OldUSB", "OLD1", 100, 50)]);
+    world.plug(&[win_drive("E", "OldUSB", "OLD1", 100, 50)]);
     world.fs.put_file("E:/report.txt", b"report");
     world.fs.put_dir("E:/Docs");
 
@@ -288,22 +354,18 @@ fn drive_swap_invalidates_clipboard_and_confirm_delete_and_blocks_mutations() {
     fake.pick_row(&page(), LIST_ID, &["E:/report.txt"], "删除");
     assert!(fake.plugin().pending_delete.is_some());
 
-    world.process.set_win_drives(&[win_drive_json("E", "NewUSB", "NEW2", 100, 50)]);
+    world.plug(&[win_drive("E", "NewUSB", "NEW2", 100, 50)]);
     fake.click(&page(), "刷新");
     assert!(fake.plugin().clipboard.is_none());
     assert!(fake.plugin().pending_delete.is_none());
 
-    world.process.set_win_verify_raw(Some(Output {
-        code: Some(0),
-        stdout: serde_json::to_string(&[win_drive_json("E", "SwappedAgain", "SWAP3", 100, 50)]).unwrap(),
-        stderr: String::new(),
-        truncated: false,
-    }));
+    world.plug(&[win_drive("E", "SwappedAgain", "SWAP3", 100, 50)]);
     fake.pick_row(&page(), LIST_ID, &["E:/report.txt"], "删除");
     fake.click(&page(), "确认删除");
     says(&mut fake, "这块盘刚才换过或拔掉了");
     assert!(world.fs.has_entry("E:/report.txt"));
 
+    world.plug(&[win_drive("E", "AndAgain", "SWAP4", 100, 50)]);
     fake.rename(&page(), LIST_ID, "E:/report.txt", "changed.txt");
     says(&mut fake, "这块盘刚才换过或拔掉了");
     assert!(world.fs.has_entry("E:/report.txt"));
@@ -317,9 +379,9 @@ fn file_actions_confirm_delete_cross_drive_refusal_open_reveal_shelf_drag_and_le
         "C:/Users/me/.fuyu/plugins-v3/data/@fuyu/external-storage/config.json",
         br#"{"showOnBar":true,"snoozeMinutes":10,"sortBy":"size"}"#,
     );
-    world.process.set_win_drives(&[
-        win_drive_json("E", "Work", "W1", 1000, 500),
-        win_drive_json("F", "Other", "O2", 1000, 500),
+    world.plug(&[
+        win_drive("E", "Work", "W1", 1000, 500),
+        win_drive("F", "Other", "O2", 1000, 500),
     ]);
     world.fs.put_file("E:/R&D, 100%.txt", b"notes");
     world.fs.put_file("E:/tool.exe", b"mz");
@@ -391,7 +453,7 @@ fn file_actions_confirm_delete_cross_drive_refusal_open_reveal_shelf_drag_and_le
 #[test]
 fn large_five_thousand_entry_folder_pages_cleanly_and_shows_truncation_notice() {
     let world = World::default();
-    world.process.set_win_drives(&[win_drive_json("E", "BigUSB", "BIG1", 64_000, 32_000)]);
+    world.plug(&[win_drive("E", "BigUSB", "BIG1", 64_000, 32_000)]);
     for i in 0..5_000 {
         world.fs.put_file(&format!("E:/file_{i:05}.txt"), b"x");
     }

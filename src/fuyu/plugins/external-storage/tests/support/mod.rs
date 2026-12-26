@@ -16,12 +16,12 @@ use fuyu_contracts_island::{FakeIsland, IslandV1};
 use fuyu_plugin::api::{BoxFuture, Caller};
 use fuyu_plugin::fake::Fake;
 use fuyu_plugin::{Failure, Surface};
-use fuyu_system_base::timer::{After, Cancel, Every, FakeTimer, Timer as WholeTimer, TimerV1, Wait};
+use fuyu_system_base::timer::{After, Cancel, FakeTimer, Timer as WholeTimer, TimerV1, Wait};
 use fuyu_system_data::fs::FsV1;
 use fuyu_system_integration::shell::{FakeShellIntegration, ShellIntegrationV1};
 use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use fuyu_system_machine::process::{Entry as ProcEntry, Info, Named, Output, Pid, Process, ProcessV1, Run, Which};
-use serde_json::{Value, json};
+use fuyu_system_machine::volumes::{FakeVolumes, Volume, VolumesV1};
 
 pub use self::fs::MockFs;
 
@@ -41,18 +41,15 @@ pub fn run_now<T>(future: impl Future<Output = T>) -> T {
     }
 }
 
-pub fn win_drive_json(letter: &str, label: &str, serial: &str, total: u64, free: u64) -> Value {
-    json!({
-        "letter": letter,
-        "root": format!("{letter}:\\"),
-        "label": label,
-        "driveType": 2,
-        "busType": "Removable",
-        "fileSystem": "exFAT",
-        "totalBytes": total,
-        "freeBytes": free,
-        "serial": serial,
-    })
+pub fn win_drive(letter: &str, label: &str, serial: &str, total: u64, free: u64) -> Volume {
+    Volume {
+        root: format!("{letter}:/"),
+        label: label.to_owned(),
+        file_system: "exFAT".to_owned(),
+        serial: serial.to_owned(),
+        total_bytes: Some(total),
+        free_bytes: Some(free),
+    }
 }
 
 pub fn mac_plist(name: &str, mount: &str, uuid: &str, total: u64, free: u64) -> String {
@@ -84,10 +81,6 @@ impl SlimTimer for SlimFakeTimer {
         self.0.after(caller, request)
     }
 
-    fn every(&self, caller: Caller, request: Every) -> BoxFuture<'_, Result<(), Failure>> {
-        self.0.every(caller, request)
-    }
-
     fn cancel(&self, caller: Caller, request: Cancel) -> BoxFuture<'_, Result<bool, Failure>> {
         self.0.cancel(caller, request)
     }
@@ -99,8 +92,6 @@ impl SlimTimer for SlimFakeTimer {
 
 #[derive(Default)]
 struct ProcState {
-    win_list: Option<Output>,
-    win_verify: Option<Output>,
     mac_plists: BTreeMap<String, Output>,
     eject: Option<Output>,
     runs: Vec<Run>,
@@ -114,15 +105,6 @@ pub struct ScriptProcess {
 impl ScriptProcess {
     fn lock(&self) -> std::sync::MutexGuard<'_, ProcState> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    pub fn set_win_drives(&self, drives: &[Value]) {
-        let stdout = serde_json::to_string(drives).unwrap();
-        self.lock().win_list = Some(Output { code: Some(0), stdout, stderr: String::new(), truncated: false });
-    }
-
-    pub fn set_win_verify_raw(&self, output: Option<Output>) {
-        self.lock().win_verify = output;
     }
 
     pub fn set_mac_plist(&self, mount: &str, output: Output) {
@@ -155,19 +137,8 @@ impl Process for ScriptProcess {
                     stderr: String::new(),
                     truncated: false,
                 })
-            } else if script.contains("-Filter \"DeviceID=") {
-                state
-                    .win_verify
-                    .clone()
-                    .or_else(|| state.win_list.clone())
-                    .unwrap_or(Output { code: Some(0), stdout: "[]".to_owned(), stderr: String::new(), truncated: false })
             } else {
-                state.win_list.clone().unwrap_or(Output {
-                    code: Some(0),
-                    stdout: "[]".to_owned(),
-                    stderr: String::new(),
-                    truncated: false,
-                })
+                return Box::pin(async { Err(Failure::new(Failure::NOT_FOUND, "unknown script")) });
             }
         } else if request.program == "diskutil" {
             if request.args.first().map(String::as_str) == Some("eject") {
@@ -251,6 +222,7 @@ impl FileShelf for MockShelf {
 pub struct World {
     pub fs: Arc<MockFs>,
     pub process: Arc<ScriptProcess>,
+    pub volumes: Arc<FakeVolumes>,
     pub timer: Arc<FakeTimer>,
     pub shell: Arc<FakeShellIntegration>,
     pub island: Arc<FakeIsland>,
@@ -260,9 +232,12 @@ pub struct World {
 
 impl Default for World {
     fn default() -> Self {
+        let volumes = FakeVolumes::default();
+        volumes.set(Some(Vec::new()));
         Self {
             fs: Arc::new(MockFs::default()),
             process: Arc::new(ScriptProcess::default()),
+            volumes: Arc::new(volumes),
             timer: Arc::new(FakeTimer::default()),
             shell: Arc::new(FakeShellIntegration::default()),
             island: Arc::new(FakeIsland::default()),
@@ -273,19 +248,19 @@ impl Default for World {
 }
 
 impl World {
-    pub fn fake(&self) -> Fake<ExternalStorage> {
-        Fake::<ExternalStorage>::new()
-            .manifest(CARGO)
-            .serve::<FsV1>(self.fs.clone())
-            .serve::<ProcessV1>(self.process.clone())
-            .serve::<TimerV1>(self.timer.clone())
-            .serve::<ShellIntegrationV1>(self.shell.clone())
-            .serve::<IslandV1>(self.island.clone())
-            .serve::<LegacyV1>(self.legacy.clone())
-            .serve::<FileShelfV1>(self.shelf.clone())
+    pub fn plug(&self, drives: &[Volume]) {
+        self.volumes.set(Some(drives.to_vec()));
     }
 
-    pub fn fake_without_process(&self) -> Fake<ExternalStorage> {
+    pub fn fake(&self) -> Fake<ExternalStorage> {
+        self.fake_without_volumes().serve::<VolumesV1>(self.volumes.clone())
+    }
+
+    pub fn fake_without_volumes(&self) -> Fake<ExternalStorage> {
+        self.fake_without_answers().serve::<ProcessV1>(self.process.clone())
+    }
+
+    pub fn fake_without_answers(&self) -> Fake<ExternalStorage> {
         Fake::<ExternalStorage>::new()
             .manifest(CARGO)
             .serve::<FsV1>(self.fs.clone())

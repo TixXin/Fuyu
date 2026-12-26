@@ -1,5 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use serde::{Deserialize, Serialize};
+
 use crate::model::{ExternalDrive, PendingPrompt, PromptAnswer};
 
 pub const PROMPT_DURATION_MS: u64 = 15_000;
@@ -19,12 +21,15 @@ pub struct RespondEffect {
     pub hide_banner: bool,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct PromptTracker {
     known: BTreeSet<String>,
     dismissed: BTreeSet<String>,
     snoozed_until: BTreeMap<String, u64>,
+    #[serde(skip)]
     current: Option<PendingPrompt>,
+    #[serde(skip)]
     waiting: VecDeque<ExternalDrive>,
 }
 

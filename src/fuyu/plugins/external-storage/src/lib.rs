@@ -16,7 +16,6 @@ use fuyu_contracts_island::Settings as IslandSettings;
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Closed, Cx, Env, Failure, Node, Plugin, Row, Surface, Texts, Watch};
 use fuyu_system_base::timer::Due;
-use fuyu_system_data::fs::Changed;
 use serde::{Deserialize, Serialize};
 
 use crate::drives::EjectOutcome;
@@ -30,13 +29,13 @@ use crate::paths::{base_name, find_owning_drive, is_inside_root, is_same_path, i
 use crate::prompts::PromptTracker;
 use crate::services::{FsV1, IslandV1, LegacyV1, TimerV1};
 
-pub const POLL_TIMER: &str = "poll";
+pub const SETTLE_TIMER: &str = "settle";
 pub const IDLE_STOP_TIMER: &str = "idle-stop";
 pub const RETRY_TIMER: &str = "retry-scan";
 pub const PROMPT_TIMEOUT_TIMER: &str = "prompt-timeout";
 pub const SNOOZE_PREFIX: &str = "snooze:";
 
-pub const POLL_MS: u64 = 5_000;
+pub const SETTLE_MS: u64 = 2_000;
 pub const IDLE_STOP_MS: u64 = 15_000;
 pub const RETRY_MS: u64 = 8_000;
 pub const MAX_RETRIES: u32 = 3;
@@ -90,15 +89,25 @@ pub struct ExternalStorage {
     #[serde(skip)]
     pub idle_stop_armed: bool,
     #[serde(skip)]
-    pub mac_watch: Option<Watch>,
+    pub drive_watch: Option<Watch>,
     #[serde(skip)]
-    pub last_mac_volumes: Option<Vec<String>>,
+    pub remembered: bool,
+    #[serde(skip)]
+    pub(crate) late_snoozes: Vec<String>,
     #[serde(skip)]
     pub prompts: PromptTracker,
     #[serde(skip)]
     pub(crate) dir_gen: u64,
     #[serde(skip)]
     pub(crate) op_gen: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Kept {
+    prompts: PromptTracker,
+    drive: String,
+    path: String,
+    clipboard: Option<ClipboardItem>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -127,8 +136,6 @@ pub enum Act {
     },
     #[serde(skip)]
     Scanned(Option<Vec<ExternalDrive>>),
-    #[serde(skip)]
-    MacVolumesChecked(Option<Vec<String>>),
     #[serde(skip)]
     DirLoaded {
         seq: u64,
@@ -173,7 +180,7 @@ pub enum Act {
     #[serde(skip)]
     Due(Due),
     #[serde(skip)]
-    VolumesChanged(Changed),
+    DrivesChanged,
 }
 
 impl ExternalStorage {
@@ -226,7 +233,9 @@ impl Plugin for ExternalStorage {
             let fs = cx.service::<FsV1>();
             cx.run(old::import_old_settings(legacy, fs), Act::LegacyDone);
         }
-        self.sync_trail(cx);
+        if !self.config.show_on_bar {
+            self.sync_trail(cx);
+        }
         self.sync_monitor(cx);
     }
 
@@ -236,9 +245,14 @@ impl Plugin for ExternalStorage {
         }
         self.visible = visible;
         self.sync_monitor(cx);
-        if visible && !self.initialized && !self.scanning {
-            self.request_scan(false, cx);
-        } else if !visible {
+        if visible {
+            if self.initialized {
+                self.reload_current_dir(cx);
+            }
+            if !self.scanning {
+                self.request_scan(cx);
+            }
+        } else {
             self.pending_delete = None;
         }
     }
@@ -260,12 +274,12 @@ impl Plugin for ExternalStorage {
         match command {
             "open" => {
                 if !self.initialized {
-                    self.request_scan(false, cx);
+                    self.request_scan(cx);
                 }
             }
             "refresh" => {
                 self.notice = None;
-                self.request_scan(false, cx);
+                self.request_scan(cx);
             }
             _ => {}
         }
@@ -284,11 +298,34 @@ impl Plugin for ExternalStorage {
         }
     }
 
-    fn stop(&mut self, cx: &mut Cx<Act>) {
+    fn stop(&mut self, _cx: &mut Cx<Act>) {
         if let Some(busy) = &self.busy {
             busy.cancel.store(true, Ordering::Relaxed);
         }
-        self.stop_watching(cx);
+    }
+
+    fn in_memory(&self) -> Option<serde_json::Value> {
+        if !self.initialized && !self.remembered {
+            return None;
+        }
+        let kept = Kept {
+            prompts: self.prompts.clone(),
+            drive: self.active_drive_id.clone(),
+            path: self.current_path.clone(),
+            clipboard: self.clipboard.clone(),
+        };
+        serde_json::to_value(kept).ok()
+    }
+
+    fn bring_back(&mut self, kept: serde_json::Value) {
+        let Ok(kept) = serde_json::from_value::<Kept>(kept) else {
+            return;
+        };
+        self.prompts = kept.prompts;
+        self.active_drive_id = kept.drive;
+        self.current_path = kept.path;
+        self.clipboard = kept.clipboard;
+        self.remembered = true;
     }
 
     fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
@@ -296,7 +333,7 @@ impl Plugin for ExternalStorage {
             Act::Refresh => {
                 if !self.is_locked() {
                     self.notice = None;
-                    self.request_scan(false, cx);
+                    self.request_scan(cx);
                 }
             }
             Act::OpenSettings => {
@@ -411,14 +448,6 @@ impl Plugin for ExternalStorage {
             Act::Eject(drive_id) => self.start_eject(drive_id, cx),
             Act::PromptAnswer { drive_id, answer } => self.handle_prompt_answer(drive_id, answer, cx),
             Act::Scanned(found) => self.on_scanned(found, cx),
-            Act::MacVolumesChecked(names) => {
-                if let Some(next) = names
-                    && self.last_mac_volumes.as_ref() != Some(&next)
-                {
-                    self.last_mac_volumes = Some(next);
-                    self.request_scan(false, cx);
-                }
-            }
             Act::DirLoaded { seq, drive_id, view } => {
                 if seq != self.dir_gen || drive_id != self.active_drive_id {
                     return;
@@ -473,7 +502,7 @@ impl Plugin for ExternalStorage {
                     }
                     Err(OpError::DriveChanged) => {
                         self.notice = Some(Notice::Error(OpError::DriveChanged));
-                        self.request_scan(false, cx);
+                        self.request_scan(cx);
                     }
                     Err(err) => self.notice = Some(Notice::Error(err)),
                 }
@@ -488,11 +517,11 @@ impl Plugin for ExternalStorage {
                             self.clipboard = None;
                         }
                         self.notice = Some(Notice::Moved(base_name(&dest_path).to_owned()));
-                        self.request_scan(false, cx);
+                        self.request_scan(cx);
                     }
                     Err(OpError::DriveChanged) => {
                         self.notice = Some(Notice::Error(OpError::DriveChanged));
-                        self.request_scan(false, cx);
+                        self.request_scan(cx);
                     }
                     Err(err) => {
                         self.notice = Some(Notice::Error(err));
@@ -515,7 +544,7 @@ impl Plugin for ExternalStorage {
                             self.clipboard = None;
                         }
                         self.notice = Some(Notice::Deleted(name));
-                        self.request_scan(false, cx);
+                        self.request_scan(cx);
                     }
                     Err(OpError::Cancelled) => {
                         self.notice = Some(Notice::Stopped);
@@ -523,7 +552,7 @@ impl Plugin for ExternalStorage {
                     }
                     Err(OpError::DriveChanged) => {
                         self.notice = Some(Notice::Error(OpError::DriveChanged));
-                        self.request_scan(false, cx);
+                        self.request_scan(cx);
                     }
                     Err(err) => {
                         self.notice = Some(Notice::Error(err));
@@ -538,7 +567,7 @@ impl Plugin for ExternalStorage {
                 match outcome {
                     EjectOutcome::Ok => {
                         self.notice = Some(Notice::Ejected(name));
-                        self.request_scan(false, cx);
+                        self.request_scan(cx);
                     }
                     EjectOutcome::Busy => self.notice = Some(Notice::EjectBusy(name)),
                     EjectOutcome::Failed => self.notice = Some(Notice::EjectFailed(name)),
@@ -550,9 +579,10 @@ impl Plugin for ExternalStorage {
                 }
             }
             Act::Due(due) => self.handle_due(due, cx),
-            Act::VolumesChanged(_) => {
+            Act::DrivesChanged => {
                 if self.watching {
-                    self.request_scan(false, cx);
+                    self.request_scan(cx);
+                    self.schedule_after(SETTLE_TIMER, SETTLE_MS, cx);
                 }
             }
         }

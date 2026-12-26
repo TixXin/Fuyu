@@ -1,4 +1,4 @@
-use external_storage::drives::{decode_xml, parse_mac_disk_info, parse_windows_drives_json, windows_eject_script};
+use external_storage::drives::{decode_xml, drives_of, parse_mac_disk_info, windows_eject_script};
 use external_storage::model::{
     ExternalDrive, FileKind, PromptAnswer, SortBy, StorageEntry, classify_kind, format_bytes, is_hidden_entry,
     natural_cmp, sort_entries,
@@ -9,6 +9,7 @@ use external_storage::paths::{
     pick_unique_name, split_stem_ext, validate_new_name,
 };
 use external_storage::prompts::PromptTracker;
+use fuyu_system_machine::volumes::Volume;
 use serde_json::json;
 
 fn sample_drive(id: &str, root: &str, name: &str) -> ExternalDrive {
@@ -22,31 +23,19 @@ fn sample_drive(id: &str, root: &str, name: &str) -> ExternalDrive {
 }
 
 #[test]
-fn windows_drive_parser_filters_usb_removable_and_empty_card_readers() {
-    let payload = json!([
-        { "letter": "C", "label": "System", "driveType": 3, "busType": "NVMe", "totalBytes": 500, "freeBytes": 200, "serial": "1111" },
-        { "letter": "Z", "label": "NAS", "driveType": 4, "busType": "Network", "totalBytes": 500, "freeBytes": 200, "serial": "" },
-        { "letter": "H", "label": "", "driveType": 2, "busType": "Removable", "totalBytes": null, "freeBytes": null, "serial": "" },
-        { "letter": "J", "label": "Zero", "driveType": 2, "busType": "Removable", "totalBytes": 0, "freeBytes": 0, "serial": "" },
-        { "letter": "F", "label": "备份硬盘", "driveType": 3, "busType": "USB", "totalBytes": 2000, "freeBytes": 1200, "serial": "B2" },
-        { "letter": "E", "label": "", "driveType": 2, "busType": "Removable", "totalBytes": 1000, "freeBytes": 500, "serial": "A1" },
-        { "letter": "E", "label": "Duplicate", "driveType": 2, "busType": "Removable", "totalBytes": 1000, "freeBytes": 500, "serial": "A1" }
-    ]);
-    let drives = parse_windows_drives_json(&payload.to_string()).unwrap();
-    assert_eq!(drives.len(), 2);
+fn a_listed_drive_is_known_by_its_letter_and_serial_and_named_by_its_letter_without_a_label() {
+    let one = |root: &str, label: &str, serial: &str, total_bytes| Volume {
+        root: root.to_owned(),
+        label: label.to_owned(),
+        serial: serial.to_owned(),
+        total_bytes,
+        ..Volume::default()
+    };
+    let drives = drives_of(vec![one("E:/", "", "A1", Some(1000)), one("F:/", "备份硬盘", "", None)]);
     assert_eq!((drives[0].id.as_str(), drives[0].root.as_str(), drives[0].name.as_str()), ("win:E:A1", "E:/", "E:"));
-    assert_eq!((drives[1].id.as_str(), drives[1].root.as_str(), drives[1].name.as_str()), ("win:F:B2", "F:/", "备份硬盘"));
-}
-
-#[test]
-fn windows_drive_parser_handles_single_object_and_distinguishes_invalid_from_empty() {
-    assert_eq!(parse_windows_drives_json("[]"), Some(Vec::new()));
-    assert_eq!(parse_windows_drives_json(""), None);
-    assert_eq!(parse_windows_drives_json("not json"), None);
-    let single = json!({ "letter": "g", "label": "Card", "driveType": 2, "busType": "Removable", "totalBytes": 64, "freeBytes": 32, "serial": "" });
-    let drives = parse_windows_drives_json(&single.to_string()).unwrap();
-    assert_eq!(drives.len(), 1);
-    assert_eq!((drives[0].id.as_str(), drives[0].root.as_str(), drives[0].name.as_str()), ("win:G", "G:/", "Card"));
+    assert_eq!((drives[1].id.as_str(), drives[1].root.as_str(), drives[1].name.as_str()), ("win:F", "F:/", "备份硬盘"));
+    assert_eq!((drives[0].total_bytes, drives[1].total_bytes), (Some(1000), None));
+    assert!(drives.iter().all(|drive| drive.file_system.is_none()));
 }
 
 #[test]

@@ -34,7 +34,7 @@ summary = { zh = "插上 U 盘或移动硬盘时提醒，在岛内浏览、管�
 icon = "assets/icon.svg"
 categories = ["productivity", "utilities"]
 keywords = ["外部存储", "U盘", "优盘", "移动硬盘", "可移动磁盘", "安全弹出", "挂载", "USB", "external storage", "removable drive", "flash drive", "eject", "disk", "volumes"]
-uses = ["fs/v1", "process/v1", "shell-integration/v1", "timer/v1", "island/v1", "file-shelf/v1", "legacy/v1"]
+uses = ["fs/v1", "process/v1", "volumes/v1", "shell-integration/v1", "timer/v1", "island/v1", "file-shelf/v1", "legacy/v1"]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "外部存储", en = "External storage" }, height = 420 },
   { kind = "island.collapsed/v2", id = "drives", title = { zh = "外部存储", en = "External storage" } },

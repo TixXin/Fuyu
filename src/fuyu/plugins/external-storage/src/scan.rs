@@ -1,19 +1,19 @@
 use fuyu_contracts_island::Open as IslandOpen;
 use fuyu_plugin::Cx;
 use fuyu_plugin::api::Caller;
-use fuyu_system_base::timer::{After, Cancel, Due, Every};
+use fuyu_system_base::timer::{After, Cancel, Due};
 use fuyu_system_data::fs::Watch as FsWatch;
 
-use crate::drives::{list_external_drives, mac_volume_names};
+use crate::drives::list_external_drives;
 use crate::model::{ExternalDrive, PendingPrompt, PromptAnswer};
 use crate::ops::list_directory;
 use crate::page::{BANNER_ID, PAGE_ID, TRAIL_ID, build_banner, build_trail};
-use crate::paths::{base_name, is_inside_root, normalize_path};
+use crate::paths::{is_inside_root, normalize_path};
 use crate::prompts::PROMPT_DURATION_MS;
-use crate::services::{FsV1, IslandV1, ProcessV1, TimerV1};
+use crate::services::{FsV1, IslandV1, ProcessV1, TimerV1, VolumesV1};
 use crate::{
-    Act, ExternalStorage, IDLE_STOP_MS, IDLE_STOP_TIMER, MAX_RETRIES, POLL_MS, POLL_TIMER, PROMPT_TIMEOUT_TIMER,
-    RETRY_MS, RETRY_TIMER, SNOOZE_PREFIX,
+    Act, ExternalStorage, IDLE_STOP_MS, IDLE_STOP_TIMER, MAX_RETRIES, PROMPT_TIMEOUT_TIMER, RETRY_MS,
+    RETRY_TIMER, SETTLE_TIMER, SNOOZE_PREFIX,
 };
 
 impl ExternalStorage {
@@ -48,29 +48,22 @@ impl ExternalStorage {
 
     fn start_watching(&mut self, cx: &mut Cx<Act>) {
         self.watching = true;
-        let timer = cx.service::<TimerV1>();
-        cx.send(async move {
-            timer
-                .every(Caller::default(), Every { id: POLL_TIMER.to_owned(), millis: POLL_MS })
-                .await
-        });
-        if self.is_mac() && self.mac_watch.is_none() {
-            let watch = cx.watch(
-                FsV1::changed(),
-                FsWatch { path: "/Volumes".to_owned(), recursive: false },
-                Act::VolumesChanged,
-            );
-            self.mac_watch = Some(watch);
-        }
-        self.request_scan(false, cx);
+        let watch = if self.is_mac() {
+            let mounts = FsWatch { path: "/Volumes".to_owned(), recursive: false };
+            cx.watch(FsV1::changed(), mounts, |_| Act::DrivesChanged)
+        } else {
+            cx.watch(VolumesV1::changed(), (), |()| Act::DrivesChanged)
+        };
+        self.drive_watch = Some(watch);
+        self.request_scan(cx);
     }
 
     pub(crate) fn stop_watching(&mut self, cx: &mut Cx<Act>) {
         self.watching = false;
         self.idle_stop_armed = false;
-        self.cancel_timer(POLL_TIMER, cx);
+        self.cancel_timer(SETTLE_TIMER, cx);
         self.cancel_timer(IDLE_STOP_TIMER, cx);
-        if let Some(watch) = self.mac_watch.take() {
+        if let Some(watch) = self.drive_watch.take() {
             cx.unwatch(watch);
         }
     }
@@ -94,20 +87,19 @@ impl ExternalStorage {
         });
     }
 
-    pub(crate) fn request_scan(&mut self, polled: bool, cx: &mut Cx<Act>) {
+    pub(crate) fn request_scan(&mut self, cx: &mut Cx<Act>) {
         if self.scanning {
-            if !polled {
-                self.scan_again = true;
-            }
+            self.scan_again = true;
             return;
         }
         self.scanning = true;
         self.scan_again = false;
         let system = self.system.clone();
         let process = cx.service::<ProcessV1>();
+        let volumes = cx.service::<VolumesV1>();
         let fs = cx.service::<FsV1>();
         cx.run(
-            async move { list_external_drives(&system, &*process, &*fs).await },
+            async move { list_external_drives(&system, &*process, &*volumes, &*fs).await },
             Act::Scanned,
         );
     }
@@ -122,7 +114,7 @@ impl ExternalStorage {
             }
             if self.scan_again {
                 self.scan_again = false;
-                self.request_scan(false, cx);
+                self.request_scan(cx);
             }
             return;
         };
@@ -140,16 +132,7 @@ impl ExternalStorage {
             self.pending_delete = None;
         }
         self.drives = next_drives;
-        if self.is_mac() {
-            let mut names: Vec<String> = self
-                .drives
-                .iter()
-                .map(|drive| base_name(&drive.root).to_owned())
-                .collect();
-            names.sort();
-            self.last_mac_volumes = Some(names);
-        }
-        let initial = !self.initialized;
+        let initial = !self.initialized && !self.remembered;
         self.initialized = true;
         let effect = self
             .prompts
@@ -162,11 +145,18 @@ impl ExternalStorage {
         } else if effect.hide_banner {
             self.hide_prompt(cx);
         }
+        for drive_id in std::mem::take(&mut self.late_snoozes) {
+            self.snooze_over(&drive_id, cx);
+        }
         self.sync_trail(cx);
-        self.reload_current_dir(cx);
+        if self.visible {
+            self.reload_current_dir(cx);
+        } else if !self.drives.iter().any(|drive| drive.id == self.active_drive_id) {
+            self.forget_dir();
+        }
         if self.scan_again {
             self.scan_again = false;
-            self.request_scan(false, cx);
+            self.request_scan(cx);
         }
     }
 
@@ -180,14 +170,25 @@ impl ExternalStorage {
         self.cancel_timer(PROMPT_TIMEOUT_TIMER, cx);
     }
 
+    fn forget_dir(&mut self) {
+        self.active_drive_id.clear();
+        self.current_path.clear();
+        self.can_go_up = false;
+        self.breadcrumbs.clear();
+        self.entries.clear();
+        self.safe_for_drag = false;
+    }
+
+    fn snooze_over(&mut self, drive_id: &str, cx: &mut Cx<Act>) {
+        let ask = self.config.prompt_on_insert;
+        if let Some(prompt) = self.prompts.due_snooze(drive_id, &self.drives, ask, cx.now_ms()) {
+            self.show_prompt(&prompt, cx);
+        }
+    }
+
     pub(crate) fn reload_current_dir(&mut self, cx: &mut Cx<Act>) {
         let Some(drive) = self.active_drive().cloned() else {
-            self.active_drive_id.clear();
-            self.current_path.clear();
-            self.can_go_up = false;
-            self.breadcrumbs.clear();
-            self.entries.clear();
-            self.safe_for_drag = false;
+            self.forget_dir();
             return;
         };
         let windows = self.windows();
@@ -242,15 +243,9 @@ impl ExternalStorage {
     }
 
     pub(crate) fn handle_due(&mut self, due: Due, cx: &mut Cx<Act>) {
-        if due.id == POLL_TIMER {
-            if !self.watching {
-                return;
-            }
-            if self.is_mac() {
-                let fs = cx.service::<FsV1>();
-                cx.run(async move { mac_volume_names(&*fs).await }, Act::MacVolumesChecked);
-            } else {
-                self.request_scan(true, cx);
+        if due.id == SETTLE_TIMER {
+            if self.watching {
+                self.request_scan(cx);
             }
             return;
         }
@@ -262,7 +257,7 @@ impl ExternalStorage {
         }
         if due.id == RETRY_TIMER {
             if !self.initialized {
-                self.request_scan(false, cx);
+                self.request_scan(cx);
             }
             return;
         }
@@ -275,12 +270,12 @@ impl ExternalStorage {
             }
             return;
         }
-        if let Some(drive_id) = due.id.strip_prefix(SNOOZE_PREFIX)
-            && let Some(prompt) =
-                self.prompts
-                    .due_snooze(drive_id, &self.drives, self.config.prompt_on_insert, cx.now_ms())
-        {
-            self.show_prompt(&prompt, cx);
+        if let Some(drive_id) = due.id.strip_prefix(SNOOZE_PREFIX) {
+            if self.initialized {
+                self.snooze_over(drive_id, cx);
+            } else {
+                self.late_snoozes.push(drive_id.to_owned());
+            }
         }
     }
 }

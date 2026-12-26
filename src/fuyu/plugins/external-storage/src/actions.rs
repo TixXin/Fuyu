@@ -10,7 +10,7 @@ use crate::drives::{eject_external_drive, verify_same_drive};
 use crate::model::{BusyKind, BusyState, ClipboardItem, Notice, OpError, PendingDelete};
 use crate::ops::{MoveRequest, delete_entry, move_entry, rename_entry};
 use crate::paths::{base_name, find_owning_drive, is_same_path, normalize_path};
-use crate::services::{FileShelfV1, FsV1, ProcessV1, ShellIntegrationV1, TimerV1};
+use crate::services::{FileShelfV1, FsV1, ProcessV1, ShellIntegrationV1, TimerV1, VolumesV1};
 use crate::{Act, ExternalStorage};
 
 impl ExternalStorage {
@@ -113,7 +113,7 @@ impl ExternalStorage {
         };
         if drive.id != self.active_drive_id {
             self.notice = Some(Notice::Error(OpError::DriveChanged));
-            self.request_scan(false, cx);
+            self.request_scan(cx);
             return;
         }
         self.op_gen = self.op_gen.wrapping_add(1);
@@ -128,9 +128,10 @@ impl ExternalStorage {
         let system = self.system.clone();
         let fs = cx.service::<FsV1>();
         let process = cx.service::<ProcessV1>();
+        let volumes = cx.service::<VolumesV1>();
         cx.run(
             async move {
-                if !verify_same_drive(&drive, &system, &*process).await {
+                if !verify_same_drive(&drive, &system, &*process, &*volumes).await {
                     return Err(OpError::DriveChanged);
                 }
                 rename_entry(&*fs, &drives, &path, &new_name, windows).await
@@ -158,7 +159,7 @@ impl ExternalStorage {
         if src_drive.id != clip.drive_id {
             self.clipboard = None;
             self.notice = Some(Notice::Error(OpError::DriveChanged));
-            self.request_scan(false, cx);
+            self.request_scan(cx);
             return;
         }
         let Some(dest_drive) = find_owning_drive(&self.current_path, &self.drives, windows).cloned() else {
@@ -167,7 +168,7 @@ impl ExternalStorage {
         };
         if dest_drive.id != self.active_drive_id {
             self.notice = Some(Notice::Error(OpError::DriveChanged));
-            self.request_scan(false, cx);
+            self.request_scan(cx);
             return;
         }
         if src_drive.id != dest_drive.id {
@@ -191,9 +192,10 @@ impl ExternalStorage {
         let system = self.system.clone();
         let fs = cx.service::<FsV1>();
         let process = cx.service::<ProcessV1>();
+        let volumes = cx.service::<VolumesV1>();
         cx.run(
             async move {
-                if !verify_same_drive(&src_drive, &system, &*process).await {
+                if !verify_same_drive(&src_drive, &system, &*process, &*volumes).await {
                     return Err(OpError::DriveChanged);
                 }
                 move_entry(&*fs, &request).await
@@ -214,7 +216,7 @@ impl ExternalStorage {
         };
         if drive.id != self.active_drive_id {
             self.notice = Some(Notice::Error(OpError::DriveChanged));
-            self.request_scan(false, cx);
+            self.request_scan(cx);
             return;
         }
         let full = normalize_path(&path, windows);
@@ -249,7 +251,7 @@ impl ExternalStorage {
         if drive.id != target.drive_id {
             self.pending_delete = None;
             self.notice = Some(Notice::Error(OpError::DriveChanged));
-            self.request_scan(false, cx);
+            self.request_scan(cx);
             return;
         }
         self.pending_delete = None;
@@ -270,9 +272,10 @@ impl ExternalStorage {
         let fs = cx.service::<FsV1>();
         let timer = cx.service::<TimerV1>();
         let process = cx.service::<ProcessV1>();
+        let volumes = cx.service::<VolumesV1>();
         cx.run(
             async move {
-                if !verify_same_drive(&drive, &system, &*process).await {
+                if !verify_same_drive(&drive, &system, &*process, &*volumes).await {
                     return Err(OpError::DriveChanged);
                 }
                 delete_entry(&*fs, timer, &drives, &path_run, windows, &cancel).await
