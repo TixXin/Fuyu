@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use app_shell_core::{
     arbiter::desk::{Desk, Wishes},
-    bar::items::{Placement, arrange},
+    bar::items::{Offered, Placement, arrange},
     open::{collapse::CollapseMode, session::OpenedBy},
     settings::IslandSettings,
 };
@@ -10,7 +10,7 @@ use gpui::{AnyElement, App, AppContext, Bounds, Context, Entity, Pixels, SharedS
 
 use super::{Face, Island, Room};
 use crate::{
-    bar::{BarLayout, offer},
+    bar::{BarLayout, offer, original},
     host::{Deed, HeaderEntry, Host, PageEntry},
     outline::SHOULDER,
 };
@@ -108,13 +108,20 @@ impl Island {
         }
     }
 
+    pub fn bar_originals(&self) -> Vec<Offered> {
+        self.trail.iter().map(original).collect()
+    }
+
+    pub fn bar_offers_for(&self, placements: &[Placement]) -> Vec<Offered> {
+        let group_words = self.settings.shows_text && self.lines.notch().is_none() && !self.shows_column();
+        self.trail.iter().map(|entry| offer(entry, placements, group_words)).collect()
+    }
+
     pub fn bar_layout(&self) -> BarLayout {
         let saved = self.picture.as_ref().and_then(|p| p.saved_bar_items.as_ref());
         let notch = self.lines.notch();
         let vertical = self.shows_column();
-        let offered: Vec<_> = self.trail.iter()
-            .map(|entry| offer(entry, &self.settings, notch.is_none() && !vertical))
-            .collect();
+        let offered = self.bar_offers_for(&self.settings.bar_items);
         let items = arrange(&offered, &self.settings.bar_items);
         let visible = self.cut.is_some()
             && self.room.width > 0.0

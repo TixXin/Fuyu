@@ -255,32 +255,34 @@ fn name(theme: &Theme) -> gpui::Div {
         .child(Word::Island.shared(theme.lang))
 }
 
-fn says(entry: &TrailEntry, settings: &IslandSettings) -> bool {
-    settings.shows_text && !entry_text(entry).is_empty()
+fn says(entry: &TrailEntry, shows_text: bool) -> bool {
+    shows_text && !entry_text(entry).is_empty()
 }
 
-fn is_among_the_words(entry: &TrailEntry, settings: &IslandSettings) -> bool {
-    let has_own_place = || {
-        let mut placed = settings.bar_items.iter();
-        placed.any(|placed| placed.id == entry.key.as_ref())
-    };
-    says(entry, settings) && !entry.center && !has_own_place()
+fn is_among_the_words(entry: &TrailEntry, placements: &[Placement], shows_text: bool) -> bool {
+    !entry.center && says(entry, shows_text) && !placements.iter().any(|item| item.id == entry.key.as_ref())
 }
 
-pub(crate) fn offer(entry: &TrailEntry, settings: &IslandSettings, group_words: bool) -> Offered {
-    let is_words = group_words && is_among_the_words(entry, settings);
-    let after = match entry.side {
-        _ if !is_words => 0,
-        Side::Left => AFTER_THE_REST,
-        Side::Right => 2 * AFTER_THE_REST,
-    };
+pub(crate) fn original(entry: &TrailEntry) -> Offered {
     let zone = match entry.side {
         _ if entry.center => Zone::Center,
-        _ if is_words => Zone::Left,
         Side::Left => Zone::Left,
         Side::Right => Zone::Right,
     };
-    Offered::new(&entry.key, zone, entry.rank.saturating_add(after))
+    Offered::new(&entry.key, zone, entry.rank)
+}
+
+pub(crate) fn offer(entry: &TrailEntry, placements: &[Placement], group_words: bool) -> Offered {
+    let mut item = original(entry);
+    if is_among_the_words(entry, placements, group_words) {
+        let after = match entry.side {
+            Side::Left => AFTER_THE_REST,
+            Side::Right => 2 * AFTER_THE_REST,
+        };
+        item.zone = Zone::Left;
+        item.rank = item.rank.saturating_add(after);
+    }
+    item
 }
 
 fn shows_name(settings: &IslandSettings, notch: Option<Notch>) -> bool {
@@ -319,7 +321,7 @@ pub fn measured_plan(
                 .into_any_element()
                 .layout_as_root(room, window, cx);
             Measured {
-                offered: offer(entry, settings, notch.is_none()),
+                offered: offer(entry, &settings.bar_items, settings.shows_text && notch.is_none()),
                 width: f64::from(f32::from(drawn.width)),
             }
         })
@@ -444,7 +446,7 @@ impl Bar<'_> {
                     island.trail_pressed(&key, window, cx);
                 }))
         };
-        let says = |index: &usize| says(&self.trail[*index], self.settings);
+        let says = |index: &usize| says(&self.trail[*index], self.settings.shows_text);
         let at = zone.iter().position(says);
         let (before, after) = zone.split_at(at.unwrap_or(zone.len()));
         div()
@@ -469,7 +471,7 @@ impl Bar<'_> {
             .left
             .iter()
             .copied()
-            .partition(|index| is_among_the_words(&self.trail[*index], self.settings));
+            .partition(|index| self.among_the_words(*index));
         self.record(&left, &words, false);
         let right = &self.plan.right;
         let middle = self.side(&words, self.name(theme), theme, cx).mx_auto();
@@ -487,14 +489,17 @@ impl Bar<'_> {
         shows_name(self.settings, self.notch).then(|| name(theme))
     }
 
+    fn among_the_words(&self, index: usize) -> bool {
+        is_among_the_words(&self.trail[index], &self.settings.bar_items, self.settings.shows_text)
+    }
+
     fn has_words_in_the_middle(&self) -> bool {
         let mut shown = self.plan.left.iter();
         self.settings.text_align == BarTextAlign::Center
             && self.plan.center.is_empty()
             && self.notch.is_none()
             && self.line.is_none()
-            && (shows_name(self.settings, None)
-                || shown.any(|index| is_among_the_words(&self.trail[*index], self.settings)))
+            && (shows_name(self.settings, None) || shown.any(|index| self.among_the_words(*index)))
     }
 
     fn spot(&self, key: SharedString) -> impl IntoElement + use<> {
