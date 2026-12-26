@@ -252,6 +252,9 @@ impl Engine {
             usable("the local server", system::http_server(&kernel, blobs.clone(), SERVER_PORT));
         }
         let secrets = usable("passwords", system::secrets(&kernel, &home, &places::passwords()));
+        if let Some(secrets) = &secrets {
+            usable("keys", system::crypto(&kernel, secrets.clone()));
+        }
         let (lang, reopens) = (setup.lang, setup.events.clone());
         let doors = backup::Doors {
             ask: Box::new(move |found| dialog::ask(Word::Name.text(lang), &backup::question(found, lang), lang)),

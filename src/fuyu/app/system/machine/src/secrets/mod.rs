@@ -33,6 +33,11 @@ use self::{chunk::Pieces, index::Index};
 pub const RELEASE_SPACE: &str = "com.tixxin.fuyu.";
 
 const MAX_PLUGIN_LENGTH: usize = 214;
+const KEYS: &str = "/keys";
+
+pub fn room_for_keys(plugin: &str) -> String {
+    format!("{plugin}{KEYS}")
+}
 
 pub trait Vault: Send + Sync {
     fn room(&self) -> usize;
@@ -73,7 +78,7 @@ impl Secrets {
 
     pub fn get(&self, caller: &str, plugin: Option<&str>, name: &str) -> Result<String> {
         check_plugin(caller)?;
-        let target = plugin.unwrap_or(caller);
+        let target = reachable(caller, plugin)?;
         let service = self.service(target)?;
         check_name(name)?;
         let value = {
@@ -90,7 +95,7 @@ impl Secrets {
 
     pub fn list(&self, caller: &str, plugin: Option<&str>) -> Result<Vec<String>> {
         check_plugin(caller)?;
-        let target = plugin.unwrap_or(caller);
+        let target = reachable(caller, plugin)?;
         let service = self.service(target)?;
         let names = {
             let _turn = self.turn();
@@ -327,6 +332,15 @@ fn refused(error: Error) -> Error {
         Error::failed(error.message)
     } else {
         error
+    }
+}
+
+fn reachable<'a>(caller: &'a str, plugin: Option<&'a str>) -> Result<&'a str> {
+    match plugin {
+        Some(other) if other != caller && other.matches('/').count() > 1 => {
+            Err(Error::protected("that is not the id of a plugin"))
+        }
+        other => Ok(other.unwrap_or(caller)),
     }
 }
 

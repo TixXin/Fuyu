@@ -25,6 +25,21 @@
 - [ ] Windows 真机上存一次长密钥、读回、列出、卸载，凭据管理器里不留条目
 - [x] Mac 的实现写好了，已在 Mac 上编过并跑通纯逻辑与假后端测试（未碰真钥匙串）
 
+# machine：钥匙（crypto/v1）
+
+- [x] 插件只拿到编号，看不到私钥和会话钥匙；别的插件拿着编号也用不了、删不掉、不能替它存（`another_plugin_cannot_use_drop_or_keep_a_key`）
+- [x] 和旧版逐字节一致：用旧版代码写下的一次打招呼，读得出，回的密文、随机数、序号都一样（`a_greeting_of_the_old_code_is_read_and_answered_byte_for_byte`）
+- [x] 旧版存的两种写法都认；抄到插件读不到的一格，旧的那条不动，退回旧版照常用（`keys_the_old_app_kept_are_copied_to_a_place_no_plugin_reads_and_stay_for_the_old_app`）
+- [x] 存着但坏了回 `damaged`，不拿新的盖掉（`a_damaged_key_is_told_and_never_replaced`）
+- [x] 发送的序号由主程序数，只增不重；收到旧序号、改过的密文、对不上的随机数都不开，也不推进序号（`numbers_only_go_up_and_an_old_frame_is_never_opened_again`）
+- [x] 带序号的钥匙要有一把刚生成、没存过的私钥参与，用完即作废，同一次协商不会又从 0 数起（`numbered_keys_never_come_twice_from_the_same_agreement`）
+- [x] 只用一次的钥匙封一段、开一段就不再能用（`a_key_used_once_opens_one_text_and_seals_one`）
+- [x] 对方的公钥不在曲线上、写法不对都拒（`a_public_key_that_is_not_on_the_curve_is_refused`）
+- [x] 插件崩溃、换新、闲置收起：只留它点名要留的，序号接着数；停用一把不留；卸载连存着的一起删（`when_a_run_ends_only_the_keys_it_holds_stay_and_the_numbers_go_on`、`turning_the_plugin_off_drops_the_keys_it_holds_too`、`a_key_asked_for_before_the_run_ended_is_neither_held_nor_kept_afterwards`，内核一侧 `kernel/tests/ended.rs`）
+- [x] 一个插件最多 256 把，一次最多 1 MB（`there_are_limits`）
+- [ ] Windows 真机上建一把、重开浮屿读回、卸载，凭据管理器里不留条目
+- [ ] Mac 上编一次、跑一次
+
 # machine：进程
 
 - [x] `run`：时限（默认 30 秒，最长 10 分钟）、每路输出上限（默认 1 MB，最大 4 MB，切在整字上）、非 UTF-8 按系统编码读

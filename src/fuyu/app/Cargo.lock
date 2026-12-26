@@ -566,7 +566,10 @@ name = "app-system-machine"
 version = "0.1.0"
 dependencies = [
  "app-system-base",
+ "aws-lc-rs",
+ "base64 0.22.1",
  "block2 0.6.2",
+ "fuyu-system-base",
  "fuyu-system-machine",
  "libc",
  "objc2 0.6.5",
@@ -576,6 +579,7 @@ dependencies = [
  "security-framework",
  "serde_json",
  "windows",
+ "zeroize",
 ]
 
 [[package]]
@@ -2447,6 +2451,7 @@ name = "fuyu-system-machine"
 version = "0.1.0"
 dependencies = [
  "fuyu-api",
+ "fuyu-system-base",
  "serde",
 ]
 

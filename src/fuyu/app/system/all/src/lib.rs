@@ -1,6 +1,7 @@
 mod archive;
 mod blob;
 mod clipboard;
+mod crypto;
 mod data;
 mod desktop;
 mod fs;
@@ -34,6 +35,7 @@ pub use app_system_sound::audio::Audio;
 pub use archive::archive;
 pub use blob::blob;
 pub use clipboard::clipboard;
+pub use crypto::crypto;
 pub use data::data;
 pub use app_system_desktop::windows::Covering;
 pub use desktop::{desktop, desktop_with};

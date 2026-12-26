@@ -8,8 +8,12 @@ publish = false
 
 [dependencies]
 app-system-base.workspace = true
+aws-lc-rs = { workspace = true, features = ["prebuilt-nasm"] }
+base64.workspace = true
+fuyu-system-base.workspace = true
 fuyu-system-machine.workspace = true
 serde_json.workspace = true
+zeroize.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
