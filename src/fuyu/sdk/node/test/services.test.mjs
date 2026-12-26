@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  AccessibilityV1, AgentsV1, AppsV1, BlobV1, ClipboardV1, DbV1, HistoryV1, NetV1, SelectionV1, TimerV1,
+  AccessibilityV1, AgentsV1, AppsV1, BlobV1, ClipboardV1, DbV1, HistoryV1, HttpServerV1, NetV1, ProcessV1, SelectionV1, TimerV1,
   action, base64, bytes, definePlugin, page, stringifyWire, view
 } from '@fuyu/plugin'
 import { Fake } from '@fuyu/plugin/fake'
@@ -42,6 +42,46 @@ test('streaming request uses serde tags and the action sequence, and cancels on 
   assert.equal(parts[0].notModified, false)
   assert.deepEqual(parts[1].data, new Uint8Array([0, 1]))
   assert.equal(host.saved().last, 'cancelled')
+})
+
+test('split system replies resolve once per call and reject missing or oversized parts', async () => {
+  let results
+  const host = new Fake(plugin({
+    start(_, cx) {
+      const run = () => cx.service(ProcessV1).run({ program: 'sample', maxOutput: 4n << 20n })
+      const pending = () => cx.service(HttpServerV1).pending()
+      results = Promise.allSettled([run(), pending(), run(), pending(), pending(), run()])
+    }
+  })).start()
+  const [output, waiting, direct, incomplete, crowded, oversized] = host.calls()
+  assert.equal(output.budget_ms, 3600000)
+  const block = '浮'.repeat(Math.floor((512 << 10) / 3)) + 'ab'
+  const empty = { code: 5, stdout: '', stderr: '', truncated: false }
+  host.part(waiting.id, [{ id: 99, path: '/first' }])
+  for (let i = 0; i < 6; i++) host.part(output.id, { ...empty, stdout: block, truncated: i === 0 })
+  host.part(waiting.id, [{ id: 7, path: '/second' }])
+  host.reply(waiting.id, 2)
+  for (let i = 0; i < 4; i++) host.part(output.id, { ...empty, stderr: block })
+  host.reply(output.id, 10)
+  host.reply(direct.id, empty)
+  host.part(incomplete.id, [{ id: 1 }])
+  host.reply(incomplete.id, 2)
+  for (let id = 1; id <= 65; id++) host.part(crowded.id, [{ id }])
+  for (let i = 0; i < 25; i++) host.part(oversized.id, { ...empty, stderr: block })
+  host.reply(crowded.id, 65)
+  host.reply(oversized.id, 25)
+  const [run, pending, small, missing, tooMany, tooLarge] = await results
+  assert.equal(run.status, 'fulfilled')
+  assert.equal(run.value.code, 5)
+  assert.equal(run.value.truncated, true)
+  assert.ok(run.value.stdout === block.repeat(6))
+  assert.ok(run.value.stderr === block.repeat(4))
+  assert.deepEqual(pending.value, [{ id: 99n, path: '/first' }, { id: 7n, path: '/second' }])
+  assert.deepEqual(small.value, empty)
+  assert.equal(missing.reason.code, 'bad-result')
+  assert.equal(tooMany.reason.code, 'too-large')
+  assert.equal(tooLarge.reason.code, 'too-large')
+  assert.deepEqual(host.messages.filter(m => m.cancel).map(m => m.cancel.id), [crowded.id, oversized.id])
 })
 
 test('SQLite values keep signed integers, integral reals, nulls and bytes through both directions', () => {

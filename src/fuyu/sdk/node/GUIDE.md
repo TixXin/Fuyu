@@ -65,8 +65,11 @@ export default definePlugin<{ time: string }, string>({
 
 Keep lifecycle callbacks synchronous. Route Promise results through `cx.run` and enqueue actions with `cx.post`. Stop aborts `cx.signal` and runs disposal callbacks in reverse order. `cx.env.time()` samples the clock once. The UTC offset starts with the host value and updates on timer replies or clock signals. Use `unixMs` for instants, `localMs` for calendar calculations and milliseconds for durations.
 
-- `methods`、`states`、`events` 互相独立。`cx.service(TimerV1).now()` 也能调用方法。`cx.watch` 返回撤销函数，回调第二个参数有 `watch` 和 `seq`。订阅失败后可以重试。 / Queries, state and events have separate namespaces. `watch` returns an unsubscribe function. Callbacks get the subscription and sequence numbers. A failed subscription can be retried.
-- 在 `start` 用 `cx.provide(契约, 实现)` 注册服务，并写入 `fuyu.provides`。实现接收请求和上下文，可以返回 Promise。分段方法用 `cx.part(value)`，调用方传 `{ onPart, signal }`。停止工作时监听 `cx.signal`。用 `cx.publish` 发布无参数的状态或事件。 / Register providers in `start` and list them in `fuyu.provides`. Implementations receive a request and context and may return a Promise. Send stream parts with `cx.part`. Callers pass `onPart` and an optional abort signal. Publishing currently accepts unfiltered signals only.
+- `methods`、`states`、`events` 互相独立。`cx.service(TimerV1).now()` 也能调用方法。`cx.watch` 返回撤销函数，接收事件的回调第二个参数有 `watch` 和 `seq`。 / Queries, state and events have separate namespaces. `watch` returns an unsubscribe function. Callbacks get the subscription and sequence numbers.
+- `cx.watch` 的第四个参数是失败回调 `(failure, { watch, retrying }) => 动作`。`retrying` 为 `true` 时主程序会重连，保留原订阅。为 `false` 时订阅已结束。单条消息解码失败时没有这个字段，订阅仍在。
+- 第五个参数是缺失事件的回调 `({ watch, from, to }) => 动作`。缺失范围包含两端。可以重新读取当前数据，后续事件仍会送达。两个回调都可以省略，或返回 `undefined` 跳过动作。
+- 在 `start` 用 `cx.provide(契约, 实现)` 注册服务，并写入 `fuyu.provides`。实现接收请求和上下文，可以返回 Promise。流式方法用 `cx.part(value)`，调用方传 `{ onPart, signal }`。停止工作时监听 `cx.signal`。用 `cx.publish` 发布无参数的状态或事件。 / Register providers in `start` and list them in `fuyu.provides`. Implementations receive a request and context and may return a Promise. Send stream parts with `cx.part`. Callers pass `onPart` and an optional abort signal. Publishing currently accepts unfiltered signals only.
+- `ProcessV1.run` 和 `HttpServerV1.pending` 按普通方法调用。答复较大时，开发包会收齐各段并核对段数。直接 `await` 就能拿到完整结果。
 - 64 位字段和编号都用 `bigint`。数据库的 `1n` 是整数，`1` 是浮点数。图片和二进制用 `Uint8Array`。`await cx.blobs.read({ blob: id }, { release: true })` 分段读完并释放自己持有的 blob，默认限 64 MiB。借来的不要释放。 / Use `bigint` for 64-bit fields and ids. SQL distinguishes integer `1n` from real `1`. Use `Uint8Array` for binary data. The blob reader fetches chunks and optionally releases owned blobs, even on failure. Its default limit is 64 MiB. Keep release off for borrowed blobs.
 
 ## 4. 测试和打包 / Test and bundle
@@ -96,6 +99,6 @@ test('count', () => {
 
 ## 5. 宿主接线 / Host integration
 
-从 `plugin.mjs` 取默认导出，每个实例调用一次 `definition.createRuntime({ push, diagnostic })`。`runtime.turnJson(text, piece)` 接收原始 UTF-8 JSON 文本。`piece(text)` 收到前面的批次，返回值是最后一批，空批返回 `[]`。异步的 `push(batch)` 接收对象数组，先用入口导出的 `stringifyWire(batch)` 编码，再交给管道。传输整数是十进制 JSON 数字。保留原文，普通 JSON 解析会丢失大整数和 SQLite 的浮点标记。关闭实例时调用 `runtime.dispose()`。
+从 `plugin.mjs` 取默认导出，每个 Worker 调用一次 `definition.createRuntime({ push, diagnostic })`。用入口导出的 `parseWire(text)` 读取消息，再交给 `runtime.turn(batch)`。同步返回的消息和异步 `push(batch)` 都用 `stringifyWire` 编码，保留大整数和 SQLite 的浮点标记。也可以把原始 UTF-8 JSON 文本交给 `runtime.turnJson(text, piece)`。`piece(text)` 收到前面的批次，返回值是最后一批，空批返回 `[]`。关闭实例时调用 `runtime.dispose()`。
 
 Import the default definition from `plugin.mjs`. Create one runtime per instance. Pass original JSON text to `turnJson`. Send any earlier pieces before its returned final array. Encode asynchronous pushes using the entry's `stringifyWire` before crossing a worker boundary. Keep decimal integers and SQL real literals intact. `turn(batch)` is also available for in-process callers. Dispose the runtime when unloading.

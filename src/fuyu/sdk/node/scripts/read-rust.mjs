@@ -35,7 +35,7 @@ function attributes(source) {
   for (const [, list] of source.matchAll(/#\[serde\(([^)]*)\)\]/g)) {
     for (const item of split(list)) {
       const [, key, value] = item.match(/^(\w+)(?:\s*=\s*"([^"]+)")?$/) ?? []
-      if (!['rename_all', 'rename', 'default', 'tag', 'skip_serializing_if', 'flatten', 'deserialize_with'].includes(key)) {
+      if (!['rename_all', 'rename', 'default', 'tag', 'skip_serializing_if', 'flatten', 'deserialize_with', 'other', 'try_from'].includes(key)) {
         throw Error('Unknown serde attribute: ' + item)
       }
       attrs[key] = value ?? true
@@ -79,7 +79,9 @@ for (const root of roots) {
       if (items.has(id)) throw Error('Duplicate Rust type: ' + id)
       const at = m.index + m[0].length
       const body = open === '{' ? block(text, at) : text.slice(at, text.indexOf(')', at))
-      items.set(id, { id, crate, prefix, kind, open, body, attrs: attributes(annotations) })
+      const attrs = attributes(annotations)
+      if (attrs.try_from && !(id === 'api.Edit' && attrs.try_from === 'Value')) throw Error('Custom serde: ' + id)
+      items.set(id, { id, crate, prefix, kind, open, body, attrs })
     }
     for (const m of text.matchAll(/\bservice!\s*\{/g)) {
       const body = block(text, m.index + m[0].length)
@@ -156,6 +158,7 @@ function describe(id) {
     const [, annotations, name, tail] = v.match(/^((?:#\[[^\]]+\]\s*)*)(\w+)\s*([\s\S]*)$/) ?? []
     if (!name || (tail && !/^[({]/.test(tail))) throw Error('Unknown variant: ' + id + ' ' + v)
     const attr = attributes(annotations)
+    if (attr.other || (id === 'api.Edit' && name === 'Unknown')) continue
     const label = attr.rename ?? rename(name, attrs.rename_all, true)
     variants[label] = !tail ? null : tail[0] === '{'
       ? fields(ctx, tail.slice(1, -1), attr, label)
@@ -174,11 +177,15 @@ for (const [symbol, ctx] of services) {
   const contract = { name: ctx.name, methods: {}, states: {}, events: {} }
   for (const raw of ctx.members.split(';').map(s => s.trim()).filter(Boolean)) {
     const member = raw.replace(/\s+/g, ' ')
-    const call = member.match(/^(async|stream) fn (\w+)\((.*)\) -> (.*?)(?:, within ([\d_]+))?$/)
+    const call = member.match(/^(async|stream) fn (\w+)\((.*)\) -> (.*?)(?:, within ([\d_]+))?(?:, split (\w+))?$/)
     if (call) {
-      const [, kind, name, input, output, seconds = '30'] = call
+      const [, kind, name, input, output, seconds = '30', codec] = call
+      if (codec && (kind !== 'async' || !['output_parts', 'pending_parts'].includes(codec))) {
+        throw Error('Unsupported split answer: ' + symbol + '.' + name + ' ' + codec)
+      }
       contract.methods[name] = {
         input: resolve(ctx, input), output: resolve(ctx, output), stream: kind === 'stream',
+        ...(codec ? { split: codec } : {}),
         budget_ms: Math.min(4294967295, Number(seconds.replaceAll('_', '')) * 1000)
       }
       continue

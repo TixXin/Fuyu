@@ -59,7 +59,8 @@ file('services.mjs', [
 function members(entries, type) {
   return '{ ' + Object.entries(entries).map(([key, spec]) =>
     key + ': ' + type + '<' + ts(spec.input) + ', ' + ts(spec.output) +
-    (type === 'Method' ? ', ' + spec.stream : ', ' + quote(spec.kind)) + '>'
+    (type === 'Method' ? ', ' + spec.stream : ', ' + quote(spec.kind)) + '>' +
+    (spec.split ? ' & { readonly split: ' + quote(spec.split) + ' }' : '')
   ).join('; ') + ' }'
 }
 file('services.d.ts', [
