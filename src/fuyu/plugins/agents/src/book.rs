@@ -90,6 +90,7 @@ fn clean(mut session: Session) -> Option<Session> {
     short(&mut session.folder, FOLDER);
     short(&mut session.detail, DETAIL);
     short(&mut session.last_prompt, PROMPT);
+    short(&mut session.last_reply, PROMPT);
     (session.listed, session.unseen, session.archived, session.pinned) = (false, false, false, false);
     if long(&session.record, RECORD) {
         session.record.clear();

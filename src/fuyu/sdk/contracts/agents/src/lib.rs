@@ -63,6 +63,9 @@ pub struct Session {
     pub turn_ms: u64,
     /// The latest prompt, shortened; empty when not known.
     pub last_prompt: String,
+    /// The first line of the answer that ended the latest turn, shortened; empty while a turn
+    /// runs or when not known.
+    pub last_reply: String,
     /// The AI sessions plugin lists it: not archived, not left out by its settings, recent enough
     /// and within the count it shows. That plugin fills this in `agents/v1`; what is handed over
     /// with [`harness::Harness::put`] is ignored.

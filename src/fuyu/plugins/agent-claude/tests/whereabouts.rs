@@ -53,8 +53,10 @@ fn a_session_keeps_where_it_runs_and_its_turn() {
     let kept: Vec<&str> = first.host.env.keys().map(String::as_str).collect();
     assert_eq!(kept, ["ORCA_PANE_KEY", "TERM_PROGRAM"]);
     world.fake.pass(1000);
-    hook(&mut world, "Stop", json!({}), &[], &[]);
+    let reply = json!({ "last_assistant_message": "\n改好了，token sk-abcdefghij1234567890\n下面是细节" });
+    hook(&mut world, "Stop", reply, &[], &[]);
     let after = session(&world);
+    assert_eq!(after.last_reply, "改好了，token [REDACTED]");
     assert_eq!((after.host, after.turn_ms), (first.host, first.turn_ms));
 }
 

@@ -3,6 +3,7 @@ use fuyu_contracts_agents::{Session, Status};
 use serde::{Deserialize, Serialize};
 
 use crate::hook::{Body, first_line, one_line, tool_text, typed};
+use crate::mask::mask;
 
 const KEPT: usize = 50;
 pub const TITLE: usize = 60;
@@ -83,6 +84,7 @@ pub fn apply(sessions: &mut Vec<Session>, body: &Body, now: u64, late_results: b
         "UserPromptSubmit" => {
             session.status = Status::Working;
             session.turn_ms = now;
+            session.last_reply.clear();
             let prompt = typed(&body.prompt);
             if !prompt.trim().is_empty() {
                 session.last_prompt = first_line(&prompt, PROMPT);
@@ -132,6 +134,7 @@ pub fn apply(sessions: &mut Vec<Session>, body: &Body, now: u64, late_results: b
             Happened::Nothing
         }
         "Stop" => {
+            session.last_reply = mask(&first_line(&body.last_assistant_message, PROMPT));
             session.status = Status::Done;
             Happened::Done
         }
