@@ -19,7 +19,7 @@ pub struct Page {
 
 impl Page {
     pub fn new(send: impl Fn(Event) + 'static) -> Self {
-        let shared = Shared { send: Box::new(send), svgs: RefCell::new(None), pictures: RefCell::new(None), keeps: RefCell::new(None), drawn: RefCell::new(Drawn::default()), typing: RefCell::default(), typed: RefCell::default(), unread: Default::default() };
+        let shared = Shared { send: Box::new(send), svgs: RefCell::new(None), pictures: RefCell::new(None), remote: draw::remote_loader(), keeps: RefCell::new(None), drawn: RefCell::new(Drawn::default()), typing: RefCell::default(), typed: RefCell::default(), unread: Default::default() };
         Self { shared: Rc::new(shared), tree: None, kept: Kept::default(), tallest: TALLEST_LIST, box_waits: false }
     }
 

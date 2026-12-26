@@ -1,4 +1,5 @@
 mod area;
+mod chat;
 mod form;
 mod input;
 mod list;
@@ -25,6 +26,7 @@ use viewer::{ViewerKept, ViewerKey};
 
 #[derive(Default)]
 pub(crate) struct Kept {
+    chats: HashMap<String, chat::ChatKept>,
     page_ids: HashSet<String>,
     pub inputs: HashMap<String, InputKept>,
     pub forms: HashMap<FormKey, FormKept>,
@@ -104,6 +106,7 @@ impl Page {
         let popovers = popped.iter().map(|(one, _, _)| (one.of, Rc::clone(&one.content))).collect();
         let mut toasts = Vec::new();
 
+        let mut chats = HashSet::new();
         let mut inputs = HashSet::new();
         let mut forms = HashSet::new();
         let mut lives = HashSet::new();
@@ -139,6 +142,12 @@ impl Page {
                     let entity = self.keep_form(key, form, &at, new, window, cx);
                     self.shared.drawn.borrow_mut().forms.insert(std::ptr::from_ref(form).addr(), entity);
                 }
+                Found::Chat(chat) => {
+                    chats.insert(chat.id.clone());
+                    if new {
+                        self.keep_chat(chat, cx);
+                    }
+                }
                 Found::Channel(channel) => {
                     lives.insert(channel.to_owned());
                     self.kept.lives.entry(channel.to_owned()).or_insert_with(|| cx.new(|_| Live::default()));
@@ -159,6 +168,7 @@ impl Page {
                 Found::List(_) | Found::Table(_) | Found::Timeline(_) | Found::Popover(_) | Found::Toast(_) => {}
             }
         }
+        self.kept.chats.retain(|key, _| chats.contains(key));
         self.keep_toasts(&toasts, cx);
         self.kept.inputs.retain(|key, _| inputs.contains(key));
         self.feed_lists(cx);
@@ -175,6 +185,7 @@ impl Page {
         });
         self.kept.lives.retain(|channel, _| lives.contains(channel));
         let mut drawn = self.shared.drawn.borrow_mut();
+        drawn.chats = self.kept.chats.iter().map(|(key, kept)| (key.clone(), kept.entity.clone())).collect();
         drawn.inputs = self.kept.inputs.iter().map(|(key, kept)| (key.clone(), kept.entity.clone())).collect();
         drawn.lists = self.kept.lists.iter().map(|(name, kept)| (name.clone(), kept.entity.clone())).collect();
         drawn.tables = self.kept.tables.iter().map(|(name, kept)| (name.clone(), kept.entity.clone())).collect();

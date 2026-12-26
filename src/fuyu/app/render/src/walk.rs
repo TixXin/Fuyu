@@ -8,6 +8,7 @@ pub(crate) enum Found<'a> {
     List(&'a List),
     Table(&'a Table),
     Timeline(&'a Timeline),
+    Chat(&'a fuyu_view::Chat),
     Channel(&'a str),
     Popover(&'a Popover),
     Toast(&'a Toast),
@@ -35,6 +36,7 @@ pub(crate) fn walk<'a>(node: &'a Node, found: &mut impl FnMut(Found<'a>)) {
             let cells = table.rows.iter().flat_map(|row| &row.cells).chain(&table.totals);
             cells.filter_map(|cell| cell.node.as_deref()).for_each(|node| walk(node, found));
         }
+        Node::Chat(chat) => found(Found::Chat(chat)),
         Node::Timeline(timeline) => found(Found::Timeline(timeline)),
         Node::Preview(preview) => walk(&preview.content, found),
         Node::Waveform(wave) => {

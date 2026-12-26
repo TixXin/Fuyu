@@ -11,6 +11,9 @@ app-kit.workspace = true
 fuyu-api.workspace = true
 fuyu-view.workspace = true
 gpui.workspace = true
+image = { workspace = true, features = ["jpeg", "webp"] }
+reqwest.workspace = true
+tokio = { workspace = true, features = ["net"] }
 serde_json.workspace = true
 
 [dev-dependencies]

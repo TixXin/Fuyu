@@ -6,7 +6,7 @@ use gpui::{AnyElement, IntoElement, SharedString};
 
 use crate::{at::At, convert};
 
-pub(super) fn code(made: &view::Code, id: SharedString) -> AnyElement {
+pub(crate) fn code(made: &view::Code, id: SharedString) -> AnyElement {
     Code::new(id, made.source.clone()).language(made.language.clone()).lines(made.lines as usize).wrap(!made.nowrap).into_any_element()
 }
 
@@ -20,7 +20,7 @@ fn row(made: &view::DiffRow) -> DiffRow {
     }
 }
 
-pub(super) fn diff(made: &view::Diff, id: SharedString) -> AnyElement {
+pub(crate) fn diff(made: &view::Diff, id: SharedString) -> AnyElement {
     let diff = if made.rows.is_empty() {
         Diff::new(id, made.before.clone(), made.after.clone())
     } else {

@@ -1,5 +1,6 @@
 mod controls;
 mod data;
+mod drawing;
 mod forms;
 mod inputs;
 mod lists;

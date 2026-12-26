@@ -40,6 +40,10 @@ pub enum Broken {
     InvalidColumns,
     ChartTooLarge,
     InvalidTime,
+    InvalidCanvas,
+    InvalidChat,
+    InvalidSprite,
+    InvalidImage,
     /// 列表的行里放了提示条。
     ToastInRow,
     TooManyLines,
@@ -60,6 +64,10 @@ impl std::fmt::Display for Broken {
             Broken::TooManyFormItems => write!(f, "表单小列表超过 {FORM_ITEMS} 项"),
             Broken::InvalidColumns => write!(f, "宫格须设置 1 到 {GRID_COLUMNS} 列，或指定有限的正列宽"),
             Broken::ChartTooLarge => write!(f, "图表最多 {CHART_SERIES} 组，每组最多 {CHART_POINTS} 点，组数乘最长点数不能超过 {CHART_CELLS}"),
+            Broken::InvalidImage => write!(f, "图片网址或二维码内容不合要求"),
+            Broken::InvalidSprite => write!(f, "雪碧图的图集、格子或动作帧不合要求"),
+            Broken::InvalidChat => write!(f, "对话的轮次、内容块或追加片段不合要求"),
+            Broken::InvalidCanvas => write!(f, "画布尺寸、绘图指令或裁剪范围不合要求"),
             Broken::InvalidTime => write!(f, "走字时刻超过 {LAST_MILLIS} 毫秒"),
             Broken::ToastInRow => write!(f, "列表的行里不能放提示条"),
             Broken::TooManyLines => write!(f, "表格超过 {TABLE_LIMIT} 行"),
@@ -114,6 +122,7 @@ fn stateful(node: &Node) -> Option<&'static str> {
         Node::Form(_) => "表单",
         Node::List(_) => "列表",
         Node::Table(_) => "表格",
+        Node::Chat(_) => "对话",
         Node::Timeline(_) => "时间线",
         Node::Viewer(_) => "看图框",
         Node::Popover(_) => "弹层",
@@ -367,7 +376,7 @@ impl Walk {
                 unique(fields().map(|field| field.key.as_str()))
             }
             Node::List(list) => self.list(list, depth, in_row),
-            Node::Image(image) if image.name.trim().is_empty() => Err(Broken::Unnamed("图片")),
+            Node::Image(image) => image.check(),
             Node::Menu(made) => menu(made),
             Node::Popover(popover) => {
                 if popover.name.trim().is_empty() {
@@ -384,6 +393,13 @@ impl Walk {
             Node::Table(table) => self.table(table, depth, in_row),
             Node::Timeline(timeline) => self.timeline(timeline, depth, in_row),
             Node::Calendar(calendar) if calendar.name.trim().is_empty() => Err(Broken::Unnamed("月历")),
+            Node::Chat(_) if in_row => Err(Broken::Misplaced("对话", ROW)),
+            Node::Chat(chat) => {
+                chat.check()?;
+                self.id(&chat.id)
+            }
+            Node::Sprite(sprite) => sprite.check(),
+            Node::Canvas(board) => board.check(),
             Node::Chart(chart) if chart.name.trim().is_empty() => Err(Broken::Unnamed("图表")),
             Node::Chart(chart) => {
                 let groups = chart.series.len();

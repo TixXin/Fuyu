@@ -106,3 +106,37 @@ fn a_low_picture_leaves_no_gap_below(cx: &mut TestAppContext) {
     assert!(((first.x1 - first.x0) / (first.y1 - first.y0) - 2.0).abs() < 0.05, "{first:?}");
     assert!((next.y0 - first.y1).abs() < 1.5, "{first:?} {next:?}");
 }
+
+#[test]
+fn the_qr_has_a_quiet_border_and_scans_as_the_original_utf8() {
+    let text = "浮屿 https://example.org/ask?x=1";
+    let image = qr::render(text).unwrap();
+    let side = image.width as usize;
+    let pixels = &image.frames[0].bgra;
+    assert_eq!(image.width, image.height);
+    assert!(pixels[..side * 4 * 16].iter().all(|v| *v == 255));
+    let mut reader = rqrr::PreparedImage::prepare_from_greyscale(side, side, |x, y| pixels[(y * side + x) * 4]);
+    let codes = reader.detect_grids();
+    assert_eq!(codes.len(), 1);
+    assert_eq!(codes[0].decode().unwrap().1, text);
+}
+
+#[gpui::test]
+fn a_url_uses_the_dedicated_loader_only_once_and_keeps_the_keyboard_action(cx: &mut TestAppContext) {
+    let files = serve(cx, usize::MAX);
+    let urls = Log::default();
+    let clicks = Log::default();
+    let (asked, sent) = (urls.clone(), clicks.clone());
+    let cx = show(cx, move |_, _| {
+        let (asked, sent) = (asked.clone(), sent.clone());
+        Image::loaded("cover", "https://example.org/cover.png", "封面", Rc::new(move |wanted, _| {
+            asked.add(wanted.key);
+            Task::ready(Ok(plain(64)))
+        })).width(60.0).on_press(move |_, _| sent.add(true))
+    });
+    cx.need(Role::Button, "封面");
+    cx.keys("tab enter");
+    assert_eq!(clicks.take(), [true]);
+    assert_eq!(urls.take().len(), 1);
+    assert!(files.take().is_empty());
+}
