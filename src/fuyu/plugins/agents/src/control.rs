@@ -8,13 +8,15 @@ use fuyu_contracts_agents::{
 use fuyu_libs_agents::record::Format;
 use fuyu_plugin::Failure;
 use fuyu_plugin::api::{BoxFuture, Caller};
-use fuyu_system_machine::process::{MAX_TIMEOUT_MS, Run, Which};
+use fuyu_system_machine::process::{Keep, KeptId, Which};
 
-use crate::serve::{Server, found, lock};
+use crate::serve::{Server, found};
 use crate::{Act, jump};
 
 const ID: usize = 128;
-const KEPT_OUTPUT: u64 = 4 * 1024;
+const NAME_BYTES: usize = 128;
+const BUSY: &str = "busy";
+const RESUMING: &str = "resume ";
 
 pub fn format_of(agent: &str) -> Option<Format> {
     match agent {
@@ -89,19 +91,26 @@ pub fn tidied(text: &str) -> Result<String, No> {
     Ok(text.to_owned())
 }
 
-pub fn resume(session: &Session, text: &str) -> Run {
+fn runner(session: &Session) -> String {
+    let mut name = format!("{RESUMING}{}/{}", session.agent, session.id);
+    while name.len() > NAME_BYTES {
+        name.pop();
+    }
+    name
+}
+
+pub fn resume(session: &Session, text: &str) -> Keep {
     let (program, args): (&str, Vec<&str>) = match session.agent.as_str() {
         "codex" => ("codex", vec!["exec", "resume", "--", &session.id, "-"]),
         _ => ("claude", vec!["--resume", &session.id, "-p"]),
     };
-    Run {
+    Keep {
+        id: runner(session),
         program: program.to_owned(),
         args: args.into_iter().map(str::to_owned).collect(),
         cwd: Some(session.folder.clone()),
-        stdin: Some(text.to_owned()),
-        timeout_ms: Some(MAX_TIMEOUT_MS),
-        max_output: Some(KEPT_OUTPUT),
-        ..Run::default()
+        input: Some(text.to_owned()),
+        ..Keep::default()
     }
 }
 
@@ -124,8 +133,8 @@ impl Server {
             return Can { send: None, no_send: Some(No::Unknown), no_interrupt: Some(No::Unknown) };
         };
         let mut can = judge(&session, &self.line(&session).await);
-        if can.send == Some(Via::CommandLine) && lock(&self.shared).resuming.contains(key) {
-            (can.send, can.no_send) = (None, Some(No::Working));
+        if can.send == Some(Via::CommandLine) && self.resuming(&session).await {
+            (can.send, can.no_send, can.no_interrupt) = (None, Some(No::Working), None);
         }
         can
     }
@@ -145,16 +154,31 @@ impl Server {
             let typed = self.terminals.type_words(Caller::default(), words).await;
             return typed.ok().flatten().map_or_else(|| refused(No::Failed), |wire| went(via(wire)));
         }
-        let run = resume(&session, &text);
-        let program = self.process.which(Caller::default(), Which { name: run.program.clone() }).await;
+        self.go_on(key, resume(&session, &text)).await
+    }
+
+    async fn resuming(&self, session: &Session) -> bool {
+        let name = runner(session);
+        let kept = self.process.kept(Caller::default(), ()).await.unwrap_or_default();
+        kept.iter().any(|one| one.id == name && one.ended.is_none())
+    }
+
+    async fn go_on(&self, key: Key, keep: Keep) -> Outcome {
+        let program = self.process.which(Caller::default(), Which { name: keep.program.clone() }).await;
         if program.ok().flatten().is_none() {
             return refused(No::Failed);
         }
-        if !lock(&self.shared).resuming.insert(key.clone()) {
-            return refused(No::Working);
+        let kept = self.process.kept(Caller::default(), ()).await.unwrap_or_default();
+        for over in kept.into_iter().filter(|one| one.ended.is_some() && one.id.starts_with(RESUMING)) {
+            let _ = self.process.let_go(Caller::default(), KeptId { id: over.id }).await;
         }
-        self.handle.post(Act::Resume(key, run));
-        went(Via::CommandLine)
+        match self.process.keep(Caller::default(), keep).await {
+            Ok(kept) => {
+                self.handle.post(Act::Resume(key, kept.pid));
+                went(Via::CommandLine)
+            }
+            Err(failure) => refused(if failure.code == BUSY { No::Working } else { No::Failed }),
+        }
     }
 
     pub async fn stop(&self, key: &Key) -> Outcome {
@@ -163,6 +187,10 @@ impl Server {
             return refused(no);
         }
         let Some(session) = found(&self.shared, key) else { return refused(No::Unknown) };
+        if self.resuming(&session).await {
+            let gone = self.process.let_go(Caller::default(), KeptId { id: runner(&session) }).await;
+            return if gone.unwrap_or_default() { went(Via::CommandLine) } else { refused(No::Failed) };
+        }
         let pressed = self.terminals.escape(Caller::default(), jump::goto(&session)).await;
         pressed.ok().flatten().map_or_else(|| refused(No::Failed), |wire| went(via(wire)))
     }

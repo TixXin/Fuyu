@@ -94,7 +94,7 @@ fn nothing_is_sent_while_it_asks_from_elsewhere_or_with_words_that_would_act() {
 }
 
 #[test]
-fn a_closed_session_goes_on_through_the_command_line_with_the_words_on_stdin() {
+fn a_closed_session_goes_on_in_a_kept_command_line_with_the_words_on_stdin() {
     let mut world = World::new();
     world.process.set_output("claude", Output::default());
     world.process.set_output("codex", Output::default());
@@ -106,9 +106,9 @@ fn a_closed_session_goes_on_through_the_command_line_with_the_words_on_stdin() {
     assert_eq!(send(&mut world, "claudeCode", "-x", "好"), refused(No::NoChannel));
     let runs: Vec<_> = world
         .process
-        .runs()
+        .keeps()
         .into_iter()
-        .map(|run| (run.program, run.args.join(" "), run.cwd.unwrap_or_default(), run.stdin.unwrap_or_default()))
+        .map(|run| (run.program, run.args.join(" "), run.cwd.unwrap_or_default(), run.input.unwrap_or_default()))
         .collect();
     assert_eq!(
         runs,
@@ -117,7 +117,15 @@ fn a_closed_session_goes_on_through_the_command_line_with_the_words_on_stdin() {
             ("codex".into(), "exec resume -- b -".into(), "E:\\work\\b".into(), "继续".into()),
         ]
     );
+    let going = can(&mut world, "claudeCode", "a");
+    assert_eq!((going.no_send, going.no_interrupt), (Some(No::Working), None));
+    assert_eq!(send(&mut world, "claudeCode", "a", "again"), refused(No::Working));
+    world.process.end_kept("resume claudeCode/a", Some(0));
+    world.emit("process/v1 exit", &json!({ "pid": 10_001, "code": 0 }));
     assert_eq!(can(&mut world, "claudeCode", "a").send, Some(Via::CommandLine));
+    assert_eq!(send(&mut world, "claudeCode", "a", "again").via, Some(Via::CommandLine));
+    assert_eq!(interrupt(&mut world, "claudeCode", "a").via, Some(Via::CommandLine));
+    assert_eq!(interrupt(&mut world, "claudeCode", "a"), refused(No::Idle));
 }
 
 #[test]

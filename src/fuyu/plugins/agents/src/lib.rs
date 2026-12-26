@@ -8,7 +8,7 @@ mod search;
 mod serve;
 mod vouch;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use fuyu_contracts_agents::{
@@ -25,7 +25,7 @@ use fuyu_contracts_search::source::{Run, SearchSourceV1};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Row, Surface, Texts};
 use fuyu_system_data::fs::FsV1;
-use fuyu_system_machine::process::{Output, ProcessV1, Run as Command};
+use fuyu_system_machine::process::{ProcessV1, Watch as ExitOf};
 use fuyu_system_relay::RelayV1;
 use serde::{Deserialize, Serialize};
 
@@ -52,6 +52,8 @@ pub struct Agents {
     index: Index,
     #[serde(skip)]
     screen: Screen,
+    #[serde(skip)]
+    ending: BTreeMap<Key, fuyu_plugin::Watch>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -87,9 +89,9 @@ pub enum Act {
     #[serde(skip)]
     Jumped(Key, Result<Landed, Failure>),
     #[serde(skip)]
-    Resume(Key, Command),
+    Resume(Key, u32),
     #[serde(skip)]
-    Resumed(Key, Result<Output, Failure>),
+    Resumed(Key),
     #[serde(skip)]
     Put(String, Vec<Session>),
     #[serde(skip)]
@@ -115,6 +117,14 @@ pub enum Act {
 }
 
 impl Agents {
+    fn await_end(&mut self, key: Key, pid: u32, cx: &mut Cx<Act>) {
+        let ended = key.clone();
+        let watch = cx.watch(ProcessV1::exit(), ExitOf { pid, started: None }, move |_| Act::Resumed(ended.clone()));
+        if let Some(old) = self.ending.insert(key, watch) {
+            cx.unwatch(old);
+        }
+    }
+
     fn refresh(&mut self, cx: &mut Cx<Act>) {
         let known = self.book.known(&self.effective_rules(cx), cx.now_ms());
         if self.sent.as_ref() != Some(&known) {
@@ -224,14 +234,12 @@ impl Plugin for Agents {
             Act::Sent(key, outcome) => self.sent(&key, outcome, cx),
             Act::Stopped(key, outcome) => self.stopped(&key, outcome, cx),
             Act::Jumped(key, landed) => self.jumped(key, landed, cx),
-            Act::Resume(key, command) => {
-                let process = cx.service::<ProcessV1>();
-                cx.run(async move { process.run(Caller::default(), command).await }, move |done| {
-                    Act::Resumed(key, done)
-                });
-            }
-            Act::Resumed(key, _) => {
-                lock(&self.shared).resuming.remove(&key);
+            Act::Resume(key, pid) => self.await_end(key, pid, cx),
+            Act::Resumed(key) => {
+                if let Some(watch) = self.ending.remove(&key) {
+                    cx.unwatch(watch);
+                }
+                self.ask_can(cx);
             }
             Act::Put(plugin, sessions) => {
                 self.book.put(&plugin, sessions);

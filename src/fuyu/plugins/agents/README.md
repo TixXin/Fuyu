@@ -21,6 +21,7 @@ cx.run(async move { harness.put(Caller::default(), sessions).await }, Act::Told)
 - `page(Ask)`：一页最多 40 条，`before` 给 0 是最新一页，给 `Page::before` 或任意一条的 `pos` 是更早的。现在读得了 Claude Code 和 Codex 的记录。
 - 发之前先问 `can(Key)`：`send` 有值才发得出去，没有时 `no_send` 说为什么；打断看 `no_interrupt`。
 - `send`、`interrupt` 只在用户刚点的那一下调用。
+- 关掉的会话由本插件起命令行续聊（`via` 是 `CommandLine`），跑着时 `can` 说在忙，`interrupt` 停掉它。
 - `archive`、`pin`、`seen` 改清单。
 
 ## 从别处处理审批：`agents.approvals/v1`

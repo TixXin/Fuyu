@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use fuyu_contracts_agents::{
@@ -21,7 +21,6 @@ use crate::{Act, jump, vouch};
 pub struct Mirror {
     pub known: Vec<Session>,
     pub choices: u64,
-    pub resuming: BTreeSet<Key>,
     pub cards: BTreeMap<String, Vec<Approval>>,
     pub waiting: BTreeMap<String, Waiting>,
     pub decided: BTreeMap<String, Verdict>,

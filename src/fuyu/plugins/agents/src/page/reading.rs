@@ -206,7 +206,7 @@ impl Agents {
         cx.run(async move { server.read(ask).await }, move |page| Act::Read(key, before, page));
     }
 
-    fn ask_can(&mut self, cx: &mut Cx<Act>) {
+    pub(crate) fn ask_can(&mut self, cx: &mut Cx<Act>) {
         let (Some(server), Some(open)) = (self.screen.server.clone(), self.screen.open.as_ref()) else { return };
         let key = open.key.clone();
         let asked = key.clone();
@@ -318,5 +318,6 @@ impl Agents {
             open.stopping = false;
             open.note = Some(cx.t(outcome.no.map_or("page.stopped", refusal)).to_owned());
         }
+        self.ask_can(cx);
     }
 }
