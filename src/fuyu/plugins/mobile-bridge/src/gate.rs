@@ -202,6 +202,10 @@ impl MobileBridge {
             Err(error) => {
                 take(&mut self.run.greeting, &(link, device));
                 self.close_direct(link, 4401, error.code(), cx);
+                if error == HelloError::KeyGone {
+                    self.live.identity = None;
+                    self.refresh(cx);
+                }
                 return;
             }
         };

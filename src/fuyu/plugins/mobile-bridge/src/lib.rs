@@ -23,6 +23,7 @@ pub mod view;
 pub mod wanted;
 pub mod wire;
 
+use fuyu_contracts_agents::approvals::{self, Approval, Grant};
 use fuyu_contracts_agents::control::Outcome;
 use fuyu_contracts_agents::transcript::Page;
 use fuyu_contracts_agents::{Session, keep_awake};
@@ -31,6 +32,7 @@ use fuyu_plugin::api::{Caller, Failure};
 use fuyu_plugin::{Closed, Cx, Env, Node, Plugin, Surface, Texts};
 use fuyu_system_base::timer::Due;
 use fuyu_system_image::image::Made;
+use fuyu_system_machine::crypto::Pair;
 use fuyu_system_machine::secrets::{Secret, SecretsV1};
 use serde::{Deserialize, Serialize};
 
@@ -44,10 +46,8 @@ use crate::rooms::{Room, Rooms};
 use crate::rpc::Reply;
 use crate::services::LinksV1;
 use crate::state::{Live, Run, Trouble};
-use crate::wanted::approvals::{Approval, Grant};
-use crate::wanted::crypto::Pair;
+use crate::wanted::lan;
 use crate::wanted::links::{Happened, Listening};
-use crate::wanted::{approvals, lan};
 use crate::wire::Envelope;
 
 #[derive(Default, Serialize, Deserialize)]
@@ -259,15 +259,18 @@ impl Plugin for MobileBridge {
         }
         self.refresh(cx);
         self.tidy_pair_room(cx);
+        self.sync_held(cx);
     }
 
     fn settings_changed(&mut self, cx: &mut Cx<Act>) {
         self.refresh(cx);
+        self.sync_held(cx);
     }
 
     fn banner_closed(&mut self, id: &str, why: Closed, cx: &mut Cx<Act>) {
         if id == PAIR_BANNER {
             self.pair_banner_closed(why, cx);
+            self.sync_held(cx);
         }
     }
 
@@ -339,6 +342,7 @@ impl Plugin for MobileBridge {
             Act::Locked(locked) => self.locked(locked, cx),
             Act::ReadOn { key, page } => self.read(key, page, cx),
         }
+        self.sync_held(cx);
     }
 }
 

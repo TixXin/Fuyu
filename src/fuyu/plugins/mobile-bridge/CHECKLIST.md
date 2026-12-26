@@ -2,7 +2,7 @@
 
 编号（G、M）出自 `docs/architecture/rust-rewrite/checklists/mobile-bridge.md`。测试名里 `flow` 是 `tests/flow/`（假手机、假中继），`wire` 是 `tests/wire.rs`（旧版代码生成的样本逐字节对照），其余是 `src/` 里的内联测试。
 
-「主程序」指 `crypto/v1`、`links/v1`、`lan/v1` 的提供方，现在还没有：约好的样子在 `src/wanted.rs`，测试用假的。标了「待主程序」的条目，插件这一半有测试，另一半要那边照做。
+「主程序」指 `crypto/v1`、`links/v1`、`lan/v1` 的提供方。`crypto/v1` 已经有了；另外两个还没有，约好的样子在 `src/wanted.rs`，测试用假的。标了「待主程序」的条目，插件这一半有测试，另一半要那边照做。
 
 ## 密钥和存什么
 
@@ -96,10 +96,10 @@
 
 ## 等主程序
 
-- [ ] `crypto/v1`：私钥、会话密钥、帧序号都在主程序；`tests/samples/old-wire.json` 里有原始密钥和密文，可以直接拿来验
+- [x] `crypto/v1`：私钥、会话密钥、帧序号都在主程序，用旧版样本对过（`app/system/machine/CHECKLIST.md`「钥匙」一节）；插件崩溃后只留在用的钥匙，主程序没有身份钥匙了就重新读（`flow::pairing::only_the_keys_in_use_outlive_a_crash`、`an_identity_the_main_program_no_longer_holds_is_read_again`）
 - [ ] `links/v1`：监听（G86–G90、M11、M14、M30）、拨中继（G97 1 秒翻倍到 30 秒、G98 每 25 秒一次心跳、M28）
 - [ ] `lan/v1`：网卡列表、mDNS 广播（G91–G93）
-- [ ] `agents.approvals/v1`：AI 会话插件提供；G41 的限频、G66「岛关着时等不等手机」在那一侧
+- [x] `agents.approvals/v1`：换成 AI 会话插件的正式契约；G41 的限频、G66「岛关着时等不等手机」在那一侧
 - [ ] 进随包名单，默认关
 
 ## 要真手机验

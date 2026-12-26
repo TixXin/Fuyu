@@ -102,7 +102,7 @@ fn no_secret_is_kept_with_the_plugin() {
     world.says_ready(link, &mut phone);
     let kept = format!("{}{}", world.fake.saved().unwrap(), world.fake.in_memory().unwrap());
     assert!(!kept.contains(&token));
-    let held: Vec<Vec<u8>> = world.crypto.held().kept.values().cloned().collect();
+    let held: Vec<Vec<u8>> = world.crypto.all().kept.values().cloned().collect();
     assert!(!held.is_empty());
     for secret in held {
         assert!(!kept.contains(&b64(&secret)));

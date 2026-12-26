@@ -1,3 +1,4 @@
+use fuyu_contracts_agents::approvals::{Approval, Closed, Grant, Kind, Reason, Verdict};
 use fuyu_contracts_agents::control::{Can, No, Outcome, Via};
 use fuyu_contracts_agents::transcript::{Entry, Who};
 use fuyu_contracts_agents::{Session, Status, keep_awake};
@@ -5,7 +6,6 @@ use fuyu_contracts_planner::todos::{Listing, Priority, Todo};
 use serde::Serialize;
 use serde_json::value::RawValue;
 
-use crate::wanted::approvals::{Approval, Closed, Grant, Kind, Reason, Verdict};
 use crate::wire::{b64, sha256};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -347,7 +347,7 @@ fn questions(approval: &Approval) -> Option<Vec<PhoneQuestion>> {
         if repeated || one.options.len() > MAX_OPTIONS || (!one.custom && one.options.is_empty()) {
             return None;
         }
-        let option = |choice: &crate::wanted::approvals::Choice| {
+        let option = |choice: &fuyu_contracts_agents::approvals::Choice| {
             Some(PhoneOption { label: bounded(&choice.label, 500)?, description: bounded(&choice.description, 2000) })
         };
         let options = one.options.iter().map(option).collect::<Option<Vec<_>>>()?;

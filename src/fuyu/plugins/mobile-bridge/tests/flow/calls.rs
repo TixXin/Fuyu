@@ -1,4 +1,5 @@
 use fuyu_contracts_agents::agents::{AgentsV1, Key};
+use fuyu_contracts_agents::approvals::Approval;
 use fuyu_contracts_agents::control::{Can, No, Outcome, Via};
 use fuyu_contracts_agents::keep_awake::{KeepAwakeV1, Status as Awake};
 use fuyu_contracts_agents::transcript::{Entry, Page, Who};
@@ -6,7 +7,6 @@ use fuyu_contracts_agents::{Session, Status};
 use fuyu_contracts_planner::todos::{Listing, Todo, TodosV1};
 use fuyu_system_machine::power::PowerV1;
 use mobile_bridge::calls::METHODS;
-use mobile_bridge::wanted::approvals::Approval;
 use serde_json::{Value, json};
 
 use crate::world::phone::Phone;

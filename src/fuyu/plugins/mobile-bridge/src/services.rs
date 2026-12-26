@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use fuyu_contracts_agents::{Session, agents, control, keep_awake, transcript};
+use fuyu_contracts_agents::{Session, agents, approvals, control, keep_awake, transcript};
 use fuyu_contracts_planner::todos;
 use fuyu_plugin::api::service;
 use fuyu_system_base::{Bytes, blob, timer};
@@ -8,19 +8,22 @@ use fuyu_system_data::fs;
 use fuyu_system_image::image;
 use fuyu_system_input::clipboard;
 use fuyu_system_legacy as legacy;
+use fuyu_system_machine::crypto;
 use serde_json::Value;
 
-use crate::wanted::{approvals, crypto, lan, links};
+use crate::wanted::{lan, links};
 
 service! {
     pub trait Crypto as CryptoV1 = "crypto/v1" {
         async fn load(crypto::Load) -> Option<crypto::Pair>;
         async fn make(()) -> crypto::Pair;
         async fn keep(crypto::Keep) -> ();
+        async fn erase(crypto::Erase) -> ();
         async fn agree(crypto::Agree) -> Vec<u64>;
         async fn seal(crypto::Seal) -> crypto::Sealed;
         async fn open(crypto::Open) -> Bytes;
         async fn sign(crypto::Sign) -> Bytes;
+        async fn hold(Vec<u64>) -> ();
         async fn forget(Vec<u64>) -> ();
     }
 }
@@ -162,6 +165,8 @@ mod tests {
 
     #[test]
     fn every_slim_service_matches_its_full_contract() {
+        part_of::<super::CryptoV1, super::crypto::CryptoV1>();
+        part_of::<super::ApprovalsV1, super::approvals::ApprovalsV1>();
         part_of::<super::AgentsV1, super::agents::AgentsV1>();
         part_of::<super::TranscriptV1, super::transcript::TranscriptV1>();
         part_of::<super::ControlV1, super::control::ControlV1>();

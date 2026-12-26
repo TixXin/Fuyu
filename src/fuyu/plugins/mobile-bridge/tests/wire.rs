@@ -5,13 +5,13 @@ use std::task::{Context, Poll, Waker};
 
 use fuyu_plugin::api::{BoxFuture, Caller, Failure};
 use fuyu_system_base::Bytes;
+use fuyu_system_machine::crypto::{Agree, Erase, Keep, Load, Open, Pair, Seal, Sealed, Sign, Use, With};
 use mobile_bridge::address::announce;
 use mobile_bridge::hello::{Asks, Hello, HelloError, Keys, MAX_CLOCK_SKEW_MS, deny, greet_with, open, read_hello, seal};
 use mobile_bridge::pairing::{Desktop, Endpoints, check_code, code, commit, commit_holds};
 use mobile_bridge::qr::matrix;
 use mobile_bridge::rooms::{proof_text, read_old, room_of, secret_name};
 use mobile_bridge::services::Crypto;
-use mobile_bridge::wanted::crypto::{Agree, Keep, Load, Open, Pair, Seal, Sealed, Sign, Use, With};
 use mobile_bridge::wire::{Envelope, fingerprint, frame_iv, unb64};
 use serde_json::Value;
 
@@ -137,6 +137,14 @@ impl Crypto for Recorded {
 
     fn sign(&self, _caller: Caller, _sign: Sign) -> BoxFuture<'_, Result<Bytes, Failure>> {
         ready(Ok(Bytes::default()))
+    }
+
+    fn erase(&self, _caller: Caller, _erase: Erase) -> BoxFuture<'_, Result<(), Failure>> {
+        ready(Ok(()))
+    }
+
+    fn hold(&self, _caller: Caller, _keys: Vec<u64>) -> BoxFuture<'_, Result<(), Failure>> {
+        ready(Ok(()))
     }
 
     fn forget(&self, _caller: Caller, keys: Vec<u64>) -> BoxFuture<'_, Result<(), Failure>> {

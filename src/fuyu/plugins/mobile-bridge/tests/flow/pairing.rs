@@ -180,6 +180,35 @@ fn numbers_go_on_when_the_plugin_is_opened_again() {
 }
 
 #[test]
+fn only_the_keys_in_use_outlive_a_crash() {
+    let mut world = World::new();
+    let mut phone = Phone::new("phone-0001", "A");
+    world.paired(&mut phone);
+    let identity_and_talk = 3;
+    assert_eq!(world.crypto.count(), identity_and_talk);
+    let lost = fuyu_system_machine::crypto::Crypto::make(&*world.crypto, Default::default(), ());
+    drop(lost);
+    assert_eq!(world.crypto.count(), identity_and_talk + 1);
+    world.reopen(&[]);
+    assert_eq!(world.crypto.count(), identity_and_talk);
+}
+
+#[test]
+fn an_identity_the_main_program_no_longer_holds_is_read_again() {
+    let mut world = World::new();
+    let mut phone = Phone::new("phone-0001", "A");
+    let link = world.paired(&mut phone);
+    let before = world.desktop_public();
+    world.crypto.turn_off();
+    world.drops(link);
+    let link = world.joins(&phone);
+    assert!(world.greets(link, &mut phone, With::Nothing).is_err());
+    let link = world.joins(&phone);
+    assert!(world.greets(link, &mut phone, With::Nothing).is_ok());
+    assert_eq!(world.desktop_public(), before);
+}
+
+#[test]
 fn a_link_that_closed_meanwhile_is_forgotten_and_an_unknown_one_is_closed() {
     let mut world = World::new();
     let mut phone = Phone::new("phone-0001", "A");

@@ -120,16 +120,16 @@ fn a_damaged_list_is_left_alone_until_the_next_start() {
 #[test]
 fn keys_that_cannot_be_read_are_asked_for_again_and_never_made_anew() {
     let mut world = World::with(|world| {
-        world.crypto.held().unreadable = true;
+        world.crypto.all().unreadable = true;
         world.fake = std::mem::take(&mut world.fake).setting("enabled", true);
     });
     assert!(says(&mut world, "暂时读不到系统里存的密钥"));
-    assert!(world.net.net().listening.is_none() && world.crypto.held().kept.is_empty());
-    world.crypto.held().unreadable = false;
+    assert!(world.net.net().listening.is_none() && world.crypto.all().kept.is_empty());
+    world.crypto.all().unreadable = false;
     world.waits(RETRY);
     assert!(says(&mut world, "运行中"));
     let mut damaged = World::with(|world| {
-        world.crypto.held().damaged = true;
+        world.crypto.all().damaged = true;
         world.fake = std::mem::take(&mut world.fake).setting("enabled", true);
     });
     assert!(says(&mut damaged, "系统里存的手机远控密钥损坏了"));

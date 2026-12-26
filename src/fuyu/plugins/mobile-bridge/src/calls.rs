@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use fuyu_contracts_agents::agents::Key;
+use fuyu_contracts_agents::approvals::{Approval, Grant};
 use fuyu_contracts_agents::control::{Outcome, Say};
 use fuyu_contracts_agents::transcript::{Ask, Missing, Page};
 use fuyu_contracts_planner::todos;
@@ -15,7 +16,6 @@ use crate::phone::{self, Approvals, Day, Message, PhoneTodo, Tail, fit};
 use crate::rpc::{Params, Refused, Reply, Request, whole};
 use crate::services::{AgentsV1, ApprovalsV1, ControlV1, TodosV1, TranscriptV1, Transcripts};
 use crate::state::{Numbered, Out, SentOnce};
-use crate::wanted::approvals::{Approval, Grant};
 use crate::{Act, MobileBridge};
 
 pub const METHODS: [&str; 16] = [

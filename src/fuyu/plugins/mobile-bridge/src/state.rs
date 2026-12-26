@@ -194,6 +194,7 @@ pub struct Run {
     pub no_address: bool,
     pub importing: bool,
     pub loading: bool,
+    pub held: Option<Vec<u64>>,
     pub retrying: bool,
     pub beating: bool,
     pub asked_port: Option<u16>,

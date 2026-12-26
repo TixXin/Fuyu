@@ -1,12 +1,12 @@
 #![allow(dead_code)]
 
-pub mod keys;
 pub mod phone;
 
 use std::pin::pin;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::{Context, Poll, Waker};
 
+use fuyu_contracts_agents::approvals::{Approval, Decide, Grant};
 use fuyu_contracts_agents::control::{ControlV1, FakeControl};
 use fuyu_contracts_agents::keep_awake::{FakeKeepAwake, KeepAwakeV1};
 use fuyu_contracts_agents::transcript::{FakeTranscripts, TranscriptV1};
@@ -16,16 +16,15 @@ use fuyu_plugin::{Point, Surface};
 use fuyu_system_base::timer::{Due, TimerV1};
 use fuyu_system_data::fs::{FakeFs, FsV1};
 use fuyu_system_legacy::{FakeLegacy, LegacyV1};
+use fuyu_system_machine::crypto::{CryptoV1, FakeCrypto, public_of};
 use fuyu_system_machine::secrets::{FakeSecrets, Get, Secrets, SecretsV1};
 use mobile_bridge::MobileBridge;
-use mobile_bridge::services::{Approvals, ApprovalsV1, CryptoV1, Lan, LanV1, Links, LinksV1};
-use mobile_bridge::wanted::approvals::{Approval, Decide, Grant};
+use mobile_bridge::services::{Approvals, ApprovalsV1, Lan, LanV1, Links, LinksV1};
 use mobile_bridge::wanted::lan::{Announce, Card, Here};
 use mobile_bridge::wanted::links::{Close, Dial, Happened, HangUp, Hold, Listen, Listening, Send, TAKEN};
 use mobile_bridge::wire::{b64, decode_json};
 use serde_json::{Value, json};
 
-use self::keys::{FakeCrypto, public_of};
 use self::phone::{Phone, With};
 
 pub const CARGO: &str = include_str!("../../../Cargo.toml");
@@ -245,6 +244,7 @@ impl World {
 
     pub fn loses_everything(&mut self) {
         self.net.net().open.clear();
+        self.crypto.turn_off();
         self.fake = Fake::new().manifest(CARGO).at(self.fake.now()).setting("enabled", true);
         self.open_plugin(None);
         self.fake.emit(LanV1::here(), &here());
@@ -258,12 +258,13 @@ impl World {
         for (key, value) in settings {
             self.fake = std::mem::take(&mut self.fake).setting(key, value.clone());
         }
+        self.crypto.end_run();
         self.open_plugin(Some((state, memory)));
         self.fake.emit(LanV1::here(), &here());
     }
 
     pub fn desktop_public(&self) -> String {
-        b64(&public_of(&self.crypto.held().kept["identity"]))
+        b64(&public_of(&self.crypto.all().kept["identity"]))
     }
 
     pub fn desktop_id(&self) -> String {

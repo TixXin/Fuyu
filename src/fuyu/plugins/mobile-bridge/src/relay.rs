@@ -1,14 +1,13 @@
 use fuyu_plugin::Cx;
 use fuyu_plugin::api::{Caller, Failure};
 use fuyu_system_base::timer::Wait;
-use fuyu_system_machine::secrets::{Remove, SecretsV1};
+use fuyu_system_machine::crypto::{Erase, Pair};
 
 use crate::gate::{forget, send};
 use crate::map::{add, take};
 use crate::rooms::{Entering, Room, RoomKey, join, new_room, room_of};
 use crate::services::{CryptoV1, LinksV1, TimerV1};
 use crate::state::{Link, LinkKind, PairRoom, RelayState};
-use crate::wanted::crypto::Pair;
 use crate::wanted::links::{Dial, HangUp};
 use crate::{Act, MobileBridge};
 
@@ -225,8 +224,8 @@ impl MobileBridge {
     fn forget_rooms(&self, before: &[String], cx: &mut Cx<Act>) {
         let now = self.rooms.secrets();
         for name in before.iter().filter(|name| !now.contains(name)).cloned() {
-            let secrets = cx.service::<SecretsV1>();
-            cx.send(async move { secrets.remove(Caller::default(), Remove { name }).await });
+            let crypto = cx.service::<CryptoV1>();
+            cx.send(async move { crypto.erase(Caller::default(), Erase { name }).await });
         }
     }
 

@@ -54,7 +54,7 @@ fn it_enters_its_room_with_a_proof_and_the_access_code() {
     let room = active(&world);
     let dial = world.net.net().dials[0].clone();
     assert_eq!((dial.name.as_str(), dial.url.as_str(), dial.ping_ms), (room.as_str(), "wss://relay.example/ws", 25_000));
-    assert!(world.crypto.held().kept.contains_key(&format!("room.{room}")));
+    assert!(world.crypto.all().kept.contains_key(&format!("room.{room}")));
     assert!(says(&mut world, "正在连接中继…"));
     world.dialed(&room);
     let join = world.sent().remove(0).1;
@@ -181,7 +181,7 @@ fn the_old_room_stays_when_the_new_one_cannot_be_kept() {
     let link = world.dialed(&old);
     world.greets(link, &mut goes, With::Nothing).unwrap();
     world.says_ready(link, &mut goes);
-    world.crypto.held().refuses_to_keep = true;
+    world.crypto.all().refuses_to_keep = true;
     world.ask(link, &mut goes, "device.unpair", json!({}));
     for millis in [0, 300, 1500] {
         world.waits(millis);
@@ -189,7 +189,7 @@ fn the_old_room_stays_when_the_new_one_cannot_be_kept() {
     assert_eq!(active(&world), old);
     assert_eq!(world.fake.saved().unwrap()["turn_due"], true);
     assert!(says(&mut world, "新的房间没换成，先继续用旧的，过一会儿再试。"));
-    world.crypto.held().refuses_to_keep = false;
+    world.crypto.all().refuses_to_keep = false;
     world.beats();
     assert_ne!(active(&world), old);
     assert_eq!(kept_rooms(&world), [old]);

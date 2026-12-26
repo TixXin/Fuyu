@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use fuyu_contracts_agents::approvals::code::{CHANGED, NOT_USER, SETTLED, UNKNOWN, UNSUPPORTED};
+use fuyu_contracts_agents::approvals::{Decide, Grant, Kind, Verdict};
 use fuyu_plugin::api::{Caller, Failure};
 use serde_json::{Value, json};
 
@@ -9,7 +11,6 @@ use crate::phone::{MAX_INPUT, always, can_answer, decision};
 use crate::rpc::{Params, Refused, Reply, whole};
 use crate::services::Approvals;
 use crate::state::Numbered;
-use crate::wanted::approvals::{CHANGED, Decide, Grant, Kind, NOT_USER, SETTLED, UNKNOWN, Verdict};
 
 const MAX_ANSWERS: usize = 32;
 const MAX_MESSAGE: usize = 500;
@@ -96,7 +97,7 @@ pub async fn decide(approvals: Arc<dyn Approvals>, known: Numbered, choice: Choi
     if choice.verdict == Verdict::Always && always(one).is_none_or(|always| always.id != choice.scope) {
         return Err(Refused::new("SCOPE_MISMATCH", "The approval scope no longer matches the active request."));
     }
-    let said = Decide { id: known.id, digest: known.digest, verdict: choice.verdict, message: choice.message, answers: choice.answers };
+    let said = Decide { id: known.id, digest: known.digest, verdict: choice.verdict, message: choice.message, answers: choice.answers, ..Decide::default() };
     approvals.decide(Caller::default(), said).await.map_err(refused)?;
     whole(&json!({ "accepted": true, "id": choice.number, "decision": decision(choice.verdict) }))
 }
@@ -108,8 +109,8 @@ fn refused(failure: Failure) -> Refused {
         NOT_USER | "permission-denied" => "PERMISSION_DENIED",
         "not-permitted" => "NOT_PERMITTED",
         "rate-limited" => "RATE_LIMITED",
-        "invalid" => "BAD_PARAMS",
-        "unsupported" => "UNSUPPORTED_KIND",
+        Failure::BAD_PARAMS => "BAD_PARAMS",
+        UNSUPPORTED => "UNSUPPORTED_KIND",
         _ => "FAILED",
     };
     Refused::new(code, failure.message)

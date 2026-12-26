@@ -2,6 +2,7 @@ use fuyu_contracts_agents::keep_awake::Phone;
 use fuyu_plugin::Cx;
 use fuyu_plugin::api::{Caller, Failure};
 use fuyu_system_base::timer::{Cancel, Every, Wait};
+use fuyu_system_machine::crypto::{Load, Pair};
 use fuyu_system_machine::secrets::{Get, Remove, Secret, SecretsV1, Set};
 
 use crate::address::announce;
@@ -11,7 +12,6 @@ use crate::old::{Found, fetch};
 use crate::relay::MAX_FRAME;
 use crate::services::{AgentsV1, ApprovalsV1, CryptoV1, FsV1, KeepAwakeV1, LanV1, LegacyV1, LinksV1, PowerV1, TimerV1, TodosV1};
 use crate::state::{Identity, Listen, Live, Trouble};
-use crate::wanted::crypto::{DAMAGED, Load, Pair};
 use crate::wanted::links::{self, Listening, TAKEN};
 use crate::wire::b64;
 use crate::{Act, MobileBridge};
@@ -20,6 +20,7 @@ pub const BEAT: &str = "beat";
 pub const IDENTITY: &str = "identity";
 pub const ACCESS_CODE: &str = "relayAccessCode";
 
+const DAMAGED: &str = "damaged";
 const BEAT_MS: u64 = 60_000;
 const RETRY_MS: u64 = 15_000;
 const MAX_LINKS: u32 = 16;
@@ -94,6 +95,19 @@ impl MobileBridge {
         self.run.greeting.clear();
         self.run.sending.clear();
         self.run.no_address = false;
+    }
+
+    pub fn sync_held(&mut self, cx: &mut Cx<Act>) {
+        let mut keys: Vec<u64> = self.live.talks.iter().flat_map(|talk| [talk.keys.send, talk.keys.receive]).collect();
+        keys.extend(self.live.identity.iter().map(|identity| identity.key));
+        keys.extend(self.live.pair_room.iter().map(|room| room.key));
+        let told = self.run.held.as_ref();
+        if told == Some(&keys) || (told.is_none() && !self.config.enabled) {
+            return;
+        }
+        self.run.held = Some(keys.clone());
+        let crypto = cx.service::<CryptoV1>();
+        cx.send(async move { crypto.hold(Caller::default(), keys).await });
     }
 
     pub fn fetch_old(&mut self, cx: &mut Cx<Act>) {

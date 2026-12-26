@@ -1,3 +1,4 @@
+use fuyu_contracts_agents::approvals::{Approval, Closed, Grant};
 use fuyu_contracts_agents::transcript::{Ask, Page};
 use fuyu_contracts_agents::{Session, keep_awake};
 use fuyu_contracts_planner::todos::Changed;
@@ -9,7 +10,6 @@ use crate::map::{add, take};
 use crate::phone::{Arrived, KeptAwake, Message, PhoneSession, Tail, approval, counts, ended, fit};
 use crate::services::{ApprovalsV1, TranscriptV1};
 use crate::state::Watching;
-use crate::wanted::approvals::{Approval, Closed, Grant};
 use crate::{Act, MobileBridge};
 
 const MAX_WATCHED: usize = 8;

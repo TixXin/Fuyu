@@ -1,14 +1,15 @@
 use fuyu_plugin::api::{Caller, Failure};
 use fuyu_system_base::Bytes;
+use fuyu_system_machine::crypto::{Agree, Bound, Open, Seal, Use, With};
 use serde::{Deserialize, Serialize};
 
 use crate::services::Crypto;
-use crate::wanted::crypto::{Agree, Bound, Open, Seal, Use, With};
 use crate::wire::{Envelope, FRAME_ALG, HELLO_ALG, Header, TO_DESKTOP, TO_MOBILE, b64, cut, encode_json, is_id, is_public, read_json, unb64};
 
 pub const MAX_CLOCK_SKEW_MS: u64 = 10 * 60 * 1000;
 pub const MAX_NAME: usize = 64;
 
+const GONE: &str = "gone";
 const HELLO_INFO: &str = "fuyu-mobile/v1 hello";
 const SESSION_INFO: &str = "fuyu-mobile/v1 session";
 
@@ -17,13 +18,14 @@ pub enum HelloError {
     BadFrame,
     BadHello,
     Stale,
+    KeyGone,
 }
 
 impl HelloError {
     pub fn code(self) -> &'static str {
         match self {
             HelloError::BadFrame => "BAD_FRAME",
-            HelloError::BadHello => "BAD_HELLO",
+            HelloError::BadHello | HelloError::KeyGone => "BAD_HELLO",
             HelloError::Stale => "STALE",
         }
     }
@@ -98,7 +100,9 @@ pub async fn read_hello(crypto: &dyn Crypto, identity: u64, envelope: &Envelope,
         info: HELLO_INFO.to_owned(),
         keys: vec![Use::Once],
     };
-    let key = one(crypto.agree(Caller::default(), agree).await).ok_or(HelloError::BadHello)?;
+    let agreed = crypto.agree(Caller::default(), agree).await;
+    let agreed = agreed.map_err(|failure| if failure.code == GONE { HelloError::KeyGone } else { HelloError::BadHello })?;
+    let key = agreed.first().copied().ok_or(HelloError::BadHello)?;
     let read = read_body(crypto, key, envelope, now_ms).await;
     let body = match read {
         Ok(body) => body,
@@ -141,10 +145,6 @@ async fn read_body(crypto: &dyn Crypto, key: u64, envelope: &Envelope, now_ms: u
         return Err(HelloError::Stale);
     }
     Ok(body)
-}
-
-fn one(keys: Result<Vec<u64>, Failure>) -> Option<u64> {
-    keys.ok()?.into_iter().next()
 }
 
 #[derive(Serialize)]

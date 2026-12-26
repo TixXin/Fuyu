@@ -1,8 +1,7 @@
+use fuyu_system_machine::crypto::{derive, lock, public_of, shared, unlock};
 use mobile_bridge::pairing::{check_code, commit};
 use mobile_bridge::wire::{b64, encode_json, frame_iv, sha256, unb64};
 use serde_json::{Value, json};
-
-use super::keys::{derive, lock, public_of, shared, unlock};
 
 pub struct Phone {
     pub id: String,

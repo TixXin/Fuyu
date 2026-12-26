@@ -1,6 +1,6 @@
+use fuyu_contracts_agents::approvals::{Approval, Choice, Closed, Grant, Kind, Question, Reason, Verdict};
 use fuyu_contracts_agents::control::{Outcome, Via};
 use mobile_bridge::services::ApprovalsV1;
-use mobile_bridge::wanted::approvals::{Approval, Choice, Closed, Grant, Kind, Question, Reason, Verdict};
 use serde_json::{Value, json};
 
 use crate::world::phone::Phone;
