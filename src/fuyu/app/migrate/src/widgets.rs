@@ -1,4 +1,4 @@
-const TABLE: [(&str, &str, &str); 20] = [
+const TABLE: [(&str, &str, &str); 27] = [
     ("actions", "@fuyu/actions", "picked"),
     ("clipboard-recent", "@fuyu/clipboard-history", "recent"),
     ("launcher", "@fuyu/launcher", "quick"),
@@ -19,6 +19,13 @@ const TABLE: [(&str, &str, &str); 20] = [
     ("world-clock", "@fuyu/world-clock", "world-clock"),
     ("todos", "@fuyu/todos", "today"),
     ("weather", "@fuyu/weather", "card"),
+    ("world-clock-desktop", "@fuyu/world-clock", "world-clock"),
+    ("system-status", "@fuyu/system-monitor", "system-status"),
+    ("network", "@fuyu/system-monitor", "network"),
+    ("stock", "@fuyu/stock", "main"),
+    ("@fuyu/stock", "@fuyu/stock", "main"),
+    ("@fuyu/weather", "@fuyu/weather", "card"),
+    ("@fuyu/world-clock", "@fuyu/world-clock", "world-clock"),
 ];
 
 pub fn owner(old: &str) -> Option<(&'static str, &'static str)> {
@@ -66,11 +73,18 @@ mod tests {
             ("world-clock", "@fuyu/world-clock", "world-clock"),
             ("todos", "@fuyu/todos", "today"),
             ("weather", "@fuyu/weather", "card"),
+            ("world-clock-desktop", "@fuyu/world-clock", "world-clock"),
+            ("system-status", "@fuyu/system-monitor", "system-status"),
+            ("network", "@fuyu/system-monitor", "network"),
+            ("stock", "@fuyu/stock", "main"),
+            ("@fuyu/stock", "@fuyu/stock", "main"),
+            ("@fuyu/weather", "@fuyu/weather", "card"),
+            ("@fuyu/world-clock", "@fuyu/world-clock", "world-clock"),
         ];
         for (old, plugin, widget) in expected {
             assert_eq!(owner(old), Some((plugin, widget)), "{old}");
         }
-        for gone in ["battery", "network", "pomodoro", "focus-stats", "next-meeting", "timer"] {
+        for gone in ["battery", "pomodoro", "focus-stats", "next-meeting", "timer"] {
             assert_eq!(owner(gone), None, "{gone}");
         }
     }
