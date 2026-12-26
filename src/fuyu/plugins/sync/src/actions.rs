@@ -429,10 +429,15 @@ impl Sync {
                 _ => {}
             },
             Act::OldImported(res) => {
+                self.screen.importing = false;
                 if res.is_ok() {
                     self.imported = true;
+                    self.trigger_overview_refresh(cx);
+                } else {
+                    self.screen.failures = self.screen.failures.saturating_add(1);
+                    let delay = retry_after(self.screen.failures);
+                    self.schedule_after(cx, RETRY_TIMER, delay);
                 }
-                self.trigger_overview_refresh(cx);
             }
             Act::Refreshed((next_status, retry)) => {
                 self.status = next_status;

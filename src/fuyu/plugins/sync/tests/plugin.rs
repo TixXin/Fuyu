@@ -307,15 +307,14 @@ fn timers_stopped_credentials_reveal_and_recovery_key_export_and_clipboard_clear
 
     world.todos.put_local("bg-1", "Background wake sync", false);
     fake.emit(fuyu_system_machine::power::PowerV1::wake(), &());
-    assert!(
-        world
-            .raw_fs
-            .file(&format!(
-                "{sync_dir}/fuyu-sync/devices/{}/todos.json",
-                fake.plugin().status.device_id.as_ref().unwrap()
-            ))
-            .is_some()
+    let own_todos = format!(
+        "{sync_dir}/fuyu-sync/devices/{}/todos.json",
+        fake.plugin().status.device_id.as_ref().unwrap()
     );
+    assert_eq!(fake.plugin().status.phase, SyncPhase::NeedsConfirm);
+    assert!(world.raw_fs.file(&own_todos).is_none());
+    fake.click(&settings, "Continue unencrypted");
+    assert!(world.raw_fs.file(&own_todos).is_some());
 
     futures_poll(enable_encryption(
         world.e2ee_deps(),

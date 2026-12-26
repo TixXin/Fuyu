@@ -184,6 +184,13 @@ fn webdav_transport_propfind_paginate_etags_rate_limit_and_url_guards() {
             <d:response><d:href>/sync/fuyu-sync/devices/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
         </d:multistatus>"#,
     ));
+    world.net.answer(net_reply(
+        207,
+        vec![],
+        r#"<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">
+            <d:response><d:href>/sync/fuyu-sync/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+        </d:multistatus>"#,
+    ));
     let listed = futures_poll(dav.list("fuyu-sync", &mut pace)).unwrap();
     assert_eq!(listed.len(), 2);
 

@@ -185,9 +185,7 @@ pub async fn prepare_remote_and_devices(
                         status.error = Some(info);
                         return Err(PrepareStop::Done { retry_needed: true });
                     }
-                    Err(TransportError::Failed(_)) => {
-                        status.skipped_files += 1;
-                    }
+                    Err(TransportError::Failed(_)) => {}
                 }
             }
         }

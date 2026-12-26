@@ -95,6 +95,7 @@ pub enum NoticeKind {
 #[derive(Default)]
 pub struct Screen {
     pub busy: bool,
+    pub importing: bool,
     pub testing_webdav: bool,
     pub managing: bool,
     pub draft_backend: SyncBackendKind,
@@ -274,6 +275,10 @@ impl Sync {
         options: RoundOptions,
         notice: Option<NoticeKind>,
     ) {
+        if !self.imported {
+            self.import(cx);
+            return;
+        }
         if self.screen.busy {
             self.screen.pending_round = Some(options);
             return;
@@ -306,7 +311,25 @@ impl Sync {
         );
     }
 
-    pub(crate) fn trigger_overview_refresh(&self, cx: &mut Cx<Act>) {
+    pub(crate) fn import(&mut self, cx: &mut Cx<Act>) {
+        if self.screen.importing {
+            return;
+        }
+        self.screen.importing = true;
+        let fs = cx.service::<FsV1>();
+        let legacy = cx.service::<LegacyV1>();
+        let timer = cx.service::<TimerV1>();
+        cx.run(
+            async move { old::import_old(fs, legacy, timer).await },
+            Act::OldImported,
+        );
+    }
+
+    pub(crate) fn trigger_overview_refresh(&mut self, cx: &mut Cx<Act>) {
+        if !self.imported {
+            self.import(cx);
+            return;
+        }
         let fs = cx.service::<FsV1>();
         let secrets = cx.service::<SecretsV1>();
         let prev = self.status.clone();
@@ -520,17 +543,7 @@ impl Plugin for Sync {
         });
         self.schedule_after(cx, STARTUP_TIMER, STARTUP_DELAY_MS);
 
-        if !self.imported {
-            let fs = cx.service::<FsV1>();
-            let legacy = cx.service::<LegacyV1>();
-            let timer = cx.service::<TimerV1>();
-            cx.run(
-                async move { old::import_old(fs, legacy, timer).await },
-                Act::OldImported,
-            );
-        } else {
-            self.trigger_overview_refresh(cx);
-        }
+        self.trigger_overview_refresh(cx);
     }
 
     fn visible(&mut self, _surface: &Surface, visible: bool, cx: &mut Cx<Act>) {

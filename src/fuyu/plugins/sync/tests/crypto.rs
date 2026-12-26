@@ -76,7 +76,7 @@ fn xchacha20_poly1305_draft_irtf_cfrg_vector_and_authentication() {
 
     let encrypted = xchacha20_poly1305_encrypt(&key, &nonce, &aad, plaintext);
     let expected = decode_hex(
-        "bd6d179d3e83d43b9576579493c0e939572a1700252bfaccbed2902c21396cbb731c7f1b0b4aa6440bf3a82f4eda7e39ae64c6708c54c216cb96b72e1213b4522f8c9ba40db5d945b11b69b982c1bb9e3f3f1bc369488f76b2383565d3fff921f9664c97637da9768812f615c68b13b52e875592b022b64e71ffd3f941ac9b5a02",
+        "bd6d179d3e83d43b9576579493c0e939572a1700252bfaccbed2902c21396cbb731c7f1b0b4aa6440bf3a82f4eda7e39ae64c6708c54c216cb96b72e1213b4522f8c9ba40db5d945b11b69b982c1bb9e3f3fac2bc369488f76b2383565d3fff921f9664c97637da9768812f615c68b13b52ec0875924c1c7987947deafd8780acf49",
     );
     assert_eq!(encrypted, expected);
 
