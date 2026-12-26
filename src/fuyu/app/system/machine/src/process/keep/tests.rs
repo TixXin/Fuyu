@@ -178,3 +178,54 @@ fn lines_are_put_together_from_pieces_and_long_ones_are_cut() {
     assert!(told[4].len() <= MAX_LINE && told[4].ends_with('浮'));
     assert_eq!(told[5..], ["end"]);
 }
+
+fn with(input: &str, keep: Keep) -> Keep {
+    Keep { input: Some(input.into()), ..keep }
+}
+
+#[test]
+fn the_text_for_the_input_arrives_as_it_is_and_is_not_kept() {
+    let (processes, _, _) = processes();
+    let text = "第一行 \"带引号\" 'x' %PATH% $HOME\r\n第二行\n";
+    let asked = with(text, staying("one", "repeat"));
+    assert!(!format!("{asked:?}").contains("第一行"));
+    let kept = keep(&processes, asked).unwrap();
+    let (_flow, heard) = follow(&processes, &kept, 0);
+    let all = hear(&heard, is_over);
+    assert_eq!(lines(&all), [(format!("line {text:?}").as_str(), false)]);
+    let all = lock(&processes.residents.all);
+    assert!(all.values().all(|resident| resident.keep.input.is_none()));
+    drop(all);
+    assert!(keep(&processes, with("再来", staying("one", "repeat"))).unwrap().run > kept.run);
+    processes.release("a");
+}
+
+#[test]
+fn a_program_that_does_not_read_its_input_holds_nothing_up() {
+    let (processes, _, _) = processes();
+    let long = "x".repeat(MAX_INPUT);
+    let since = Instant::now();
+    let kept = keep(&processes, with(&long, staying("one", "stay"))).unwrap();
+    let (_flow, heard) = follow(&processes, &kept, 0);
+    hear(&heard, |all| lines(all).len() == 2);
+    assert!(processes.residents.let_go("a", "one"));
+    assert!(ended(kept.pid) && since.elapsed() < Duration::from_secs(20));
+    let too_long = with(&(long + "x"), staying("one", "stay"));
+    assert_eq!(keep(&processes, too_long).unwrap_err().code, Failure::BAD_PARAMS);
+}
+
+#[test]
+fn a_text_for_a_program_that_still_runs_is_refused_and_that_one_goes_on() {
+    let (processes, _, _) = processes();
+    let kept = keep(&processes, with("第一句", staying("one", "stay"))).unwrap();
+    for act in ["stay", "sleep"] {
+        let second = with("第二句", staying("one", act));
+        let refused = keep(&processes, second).unwrap_err();
+        assert_eq!(refused.code, "busy");
+        assert!(!refused.message.contains("第二句"));
+    }
+    assert_eq!(processes.residents.kept("a"), std::slice::from_ref(&kept));
+    assert!(processes.residents.kept("a")[0].ended.is_none());
+    assert_eq!(keep(&processes, staying("one", "stay")).unwrap(), kept, "no text, no second one");
+    processes.release("a");
+}

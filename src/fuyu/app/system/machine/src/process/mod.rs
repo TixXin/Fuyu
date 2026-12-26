@@ -94,15 +94,16 @@ impl Processes {
         self.residents.release(plugin);
     }
 
-    pub fn keep(&self, plugin: &str, keep: Keep) -> Answer<'static, Kept> {
+    pub fn keep(&self, plugin: &str, mut keep: Keep) -> Answer<'static, Kept> {
         let residents = Arc::clone(&self.residents);
         let tracer = Arc::clone(&self.tracer);
         let login = Arc::clone(&self.login);
         let owner = plugin.to_owned();
         let turn = residents.turn(plugin);
         in_background(move || {
+            let input = keep.input.take();
             let search = || search(&login, path_of(&keep.env));
-            residents.keep(&owner, turn, &keep, search, |program| {
+            residents.keep(&owner, turn, &keep, input, search, |program| {
                 record(&tracer, &owner, What::Program, to_slash(program));
             })
         })

@@ -1,8 +1,8 @@
 use std::{
     collections::{HashMap, VecDeque},
-    io::{ErrorKind, Read},
+    io::{ErrorKind, Read, Write},
     path::PathBuf,
-    process::{Child, Stdio},
+    process::{Child, ChildStdin, Stdio},
     sync::{
         Arc, Condvar, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
@@ -20,7 +20,7 @@ use app_system_base::{
     subscription::Subscription,
 };
 use fuyu_system_machine::process::{
-    Ended, Follow, KEPT_LINES, Keep, Kept, MAX_KEPT, MAX_LINE, MAX_LINES_A_SECOND, Said,
+    Ended, Follow, KEPT_LINES, Keep, Kept, MAX_INPUT, MAX_KEPT, MAX_LINE, MAX_LINES_A_SECOND, Said,
 };
 
 use super::{run, system, which::Search};
@@ -74,17 +74,24 @@ impl Residents {
         plugin: &str,
         turn: u64,
         keep: &Keep,
+        input: Option<String>,
         search: impl FnOnce() -> Search,
         starting: impl FnOnce(&PathBuf),
     ) -> Result<Kept> {
         if keep.id.is_empty() || keep.id.len() > LONGEST_NAME {
             return Err(Error::invalid("a kept program needs a name of at most 128 bytes"));
         }
+        if input.as_ref().is_some_and(|text| text.len() > MAX_INPUT) {
+            return Err(Error::invalid("the text for the input is too long"));
+        }
         let _alone = lock(&self.one_at_a_time);
         let name = (plugin.to_owned(), keep.id.clone());
         let before = lock(&self.all).get(&name).cloned();
         if let Some(before) = &before {
             let kept = lock(&before.told).kept.clone();
+            if kept.ended.is_none() && input.is_some() {
+                return Err(Error::busy("a program of that name still runs"));
+            }
             if kept.ended.is_none() && before.keep == *keep {
                 return Ok(kept);
             }
@@ -102,10 +109,17 @@ impl Residents {
             env: &keep.env,
             env_remove: &keep.env_remove,
         };
-        let (child, tree) = run::launch(&what, &search(), Stdio::null(), |program| {
+        let stdin = if input.is_some() { Stdio::piped() } else { Stdio::null() };
+        let (mut child, tree) = run::launch(&what, &search(), stdin, |program| {
             starting(program);
             Ok(())
         })?;
+        if let Some((text, pipe)) = input.zip(child.stdin.take())
+            && let Err(error) = tell(text, pipe)
+        {
+            tree.kill();
+            return Err(error);
+        }
         let resident = Resident::start(keep.clone(), child, tree, self.next_run())?;
         lock(&self.all).insert(name.clone(), Arc::clone(&resident));
         if self.turn(plugin) != turn {
@@ -373,6 +387,12 @@ impl Pace {
         }
         self.lines += 1;
     }
+}
+
+fn tell(text: String, mut pipe: ChildStdin) -> Result<()> {
+    small("fuyu-kept-input", move || {
+        let _ = pipe.write_all(text.as_bytes());
+    })
 }
 
 fn small(name: &str, work: impl FnOnce() + Send + 'static) -> Result<()> {

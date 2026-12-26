@@ -51,6 +51,11 @@ fn helper() {
             eprintln!("line side");
             thread::sleep(Duration::from_secs(60));
         }
+        "repeat" => {
+            let mut heard = String::new();
+            std::io::stdin().read_to_string(&mut heard).unwrap();
+            println!("line {heard:?}");
+        }
         "count" => {
             (1..=700).for_each(|at| println!("line {at}"));
             std::process::exit(5);
