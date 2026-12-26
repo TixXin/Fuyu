@@ -12,6 +12,17 @@ use crate::Plugin;
 
 const ROUNDS: usize = 32;
 
+/// 查询动态选项时可用的服务。设置依赖只从本次 SettingsQuery 取。
+#[non_exhaustive]
+pub struct SettingsContext<'a, A>(Cx<'a, A>);
+
+impl<A: crate::Movable + 'static> SettingsContext<'_, A> {
+    /// 先取出客户端，再带进异步任务。
+    pub fn service<C: fuyu_api::Contract>(&self) -> std::sync::Arc<C::Api> {
+        self.0.service::<C>()
+    }
+}
+
 /// 一个插件实例：吃一批消息，吐一批消息，从不等待。
 pub struct Runtime<P: Plugin> {
     plugin: P,
@@ -105,6 +116,11 @@ impl<P: Plugin> Runtime<P> {
     fn dispatch(&mut self, message: Inbound) {
         match message {
             Inbound::Start(start) => self.start(*start),
+            Inbound::Call { id, service, method, body, caller }
+                if service == Inbound::SETTINGS_SERVICE && method == Inbound::SETTINGS_OPTIONS && caller.is_empty() =>
+            {
+                self.settings_options(id, &body);
+            }
             Inbound::Call { id, service, method, body, caller } => self.serve(id, service, method, body, caller),
             Inbound::Done { id, body } => {
                 let mut queue = self.core.link.lock();
@@ -295,6 +311,23 @@ impl<P: Plugin> Runtime<P> {
         self.dirty = true;
     }
 
+    fn settings_options(&mut self, id: u64, body: &RawValue) {
+        let Ok(query) = serde_json::from_str(body.get()) else {
+            return self.failed(id, Failure::new(Failure::BAD_PARAMS, "settings.options"));
+        };
+        let (plugin, cx) = self.cx();
+        let answer = plugin.settings_options(query, SettingsContext(cx));
+        let link = self.core.link.clone();
+        let future = Box::pin(async move {
+            match answer.await.and_then(|options| raw(&options)) {
+                Ok(body) => link.push(Outbound::Done { id, body }),
+                Err(failure) => link.push(Outbound::Failed { id, failure }),
+            }
+            None
+        });
+        self.core.tasks.push(Task { serves: Some(id), during: Some(id), future });
+    }
+
     fn serve(&mut self, id: u64, service: String, method: String, body: Box<RawValue>, caller: Vec<String>) {
         let wire = self.core.served.get(service.as_str()).cloned();
         let link = self.core.link.clone();
@@ -412,5 +445,75 @@ impl<P: Plugin> Runtime<P> {
             self.keep();
         }
         self.core.link.lock().take()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Env, Node, api::{BoxFuture, SettingsOptions, SettingsQuery}};
+    use serde::{Deserialize, Serialize};
+    use serde_json::json;
+
+    #[derive(Default, Serialize, Deserialize)]
+    struct Older;
+
+    impl Plugin for Older {
+        type Act = ();
+        fn view(&self, _: &Surface, _: &Env) -> Node { unreachable!() }
+        fn act(&mut self, _: (), _: &mut Cx<()>) { unreachable!() }
+    }
+
+    #[derive(Default, Serialize, Deserialize)]
+    struct Screens(u32);
+
+    impl Plugin for Screens {
+        type Act = ();
+        fn view(&self, _: &Surface, _: &Env) -> Node { unreachable!() }
+        fn act(&mut self, _: (), _: &mut Cx<()>) { unreachable!() }
+        fn command(&mut self, _: &str, _: &mut Cx<()>) { unreachable!() }
+        fn settings_changed(&mut self, _: &mut Cx<()>) { self.0 += 1; }
+        fn settings_options(
+            &self, query: SettingsQuery, _: SettingsContext<'_, ()>,
+        ) -> BoxFuture<'static, Result<SettingsOptions, Failure>> {
+            let version = self.0;
+            Box::pin(async move {
+                Ok(SettingsOptions { key: query.key, items: vec![query.values["screen"].clone(), json!(version)] })
+            })
+        }
+    }
+
+    fn ask() -> Inbound {
+        Inbound::settings_options(67, &SettingsQuery {
+            key: "layout".into(), options_from: "layouts".into(),
+            values: [("screen".into(), json!("left"))].into(),
+        }).unwrap()
+    }
+
+    #[test]
+    fn options_read_state_without_changing_it_or_sending_a_command() {
+        let mut runtime = Runtime::<Screens>::default();
+        runtime.turn(vec![Ok(Inbound::Start(Box::new(Start::new(1))))]);
+        runtime.turn(vec![Ok(Inbound::Settings { values: Default::default() })]);
+        let wire = serde_json::to_vec(&[ask()]).unwrap();
+        let answer = runtime.turn(fuyu_api::read_batch(&wire));
+        let [Outbound::Done { id: 67, body }] = answer.as_slice() else { panic!() };
+        let answer: SettingsOptions = serde_json::from_str(body.get()).unwrap();
+        assert_eq!(answer.key, "layout");
+        assert_eq!(answer.items, [json!("left"), json!(1)]);
+        assert_eq!(runtime.plugin().0, 1);
+        assert!(runtime.turn(vec![Ok(ask()), Ok(Inbound::Cancel { id: 67 })]).is_empty());
+    }
+
+    #[test]
+    fn missing_callback_and_foreign_callers_never_run_the_query() {
+        let reply = Runtime::<Older>::default().turn(vec![Ok(ask())]);
+        assert!(matches!(&reply[..], [Outbound::Failed { id: 67, failure }] if failure.is(Failure::UNSUPPORTED)));
+        let mut other = ask();
+        if let Inbound::Call { caller, .. } = &mut other {
+            caller.push("@other/demo".into());
+        }
+        let reply = Runtime::<Screens>::default().turn(vec![Ok(other)]);
+        assert!(matches!(&reply[..], [Outbound::Failed { id: 67, failure }] if failure.is(Failure::NOT_READY)));
     }
 }

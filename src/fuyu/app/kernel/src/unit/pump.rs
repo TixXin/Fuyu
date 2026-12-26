@@ -1,6 +1,6 @@
 use std::sync::{Arc, atomic::Ordering};
 
-use fuyu_api::{Failure, Inbound, Surface, UserAct};
+use fuyu_api::{Failure, Inbound, SettingsQuery, Surface, UserAct};
 use serde_json::value::RawValue;
 use tokio::time::Instant;
 
@@ -115,9 +115,44 @@ impl Unit {
     }
 
     pub(super) fn asked(&mut self, ask: Ask) {
+        if let Question::SettingsOptions { package, query } = &ask.question {
+            if ask.reply.is_closed() {
+                return;
+            }
+            if self.closing || !self.package.as_ref().is_some_and(|now| Arc::ptr_eq(now, package)) {
+                let _ = ask.reply.send(Err(not_ready(&self.id, "is not available")));
+                return;
+            }
+            if query.values.iter().any(|(k, v)| self.settings.get(k) != Some(v)) {
+                let _ = ask.reply.send(Err(Failure::new(Failure::CANCELLED, "settings changed")));
+                return;
+            }
+            self.cancel_options(|old| old.key == query.key);
+        }
         match self.refusal() {
             Some(failure) => drop(ask.reply.send(Err(failure))),
             None => self.queue.push_back(Queued::Ask(ask)),
+        }
+    }
+
+    pub(super) fn cancel_options(&mut self, stale: impl Fn(&SettingsQuery) -> bool) {
+        let cancelled = || Failure::new(Failure::CANCELLED, "settings query superseded");
+        for queued in std::mem::take(&mut self.queue) {
+            if matches!(&queued, Queued::Ask(Ask { question: Question::SettingsOptions { query, .. }, .. }) if stale(query)) {
+                queued.refuse(&cancelled());
+            } else {
+                self.queue.push_back(queued);
+            }
+        }
+        let sent: Vec<_> = self.waiting.iter().filter_map(|(&id, waiting)| match waiting {
+            Waiting::Ask { options: Some(query), .. } if stale(query) => Some(id),
+            _ => None,
+        }).collect();
+        for id in sent {
+            if let Some(Waiting::Ask { reply, .. }) = self.waiting.remove(&id) {
+                let _ = reply.send(Err(cancelled()));
+                self.say(&Inbound::Cancel { id });
+            }
         }
     }
 
@@ -266,7 +301,7 @@ impl Unit {
                 }
                 request => {
                     let id = self.number();
-                    let text = match request.encode(id) {
+                    let text = match request.encode(id, self.package.as_ref()) {
                         Ok(Some(text)) => text,
                         Ok(None) => continue,
                         Err(failure) => {
@@ -361,10 +396,15 @@ impl Unit {
                 }
             }
             Queued::Ask(ask) => {
-                if let Question::Command { cause, .. } = ask.question {
-                    self.causes.remember(id, cause);
-                }
-                Waiting::Ask { ticket: ask.ticket, reply: ask.reply }
+                let options = match ask.question {
+                    Question::Command { cause, .. } => {
+                        self.causes.remember(id, cause);
+                        None
+                    }
+                    Question::SettingsOptions { query, .. } => Some(query),
+                    _ => None,
+                };
+                Waiting::Ask { ticket: ask.ticket, reply: ask.reply, options }
             }
             _ => unreachable!(),
         };
@@ -373,7 +413,7 @@ impl Unit {
 }
 
 impl Queued {
-    fn encode(&self, id: u64) -> Result<Option<String>, Failure> {
+    fn encode(&self, id: u64, active: Option<&Arc<super::Package>>) -> Result<Option<String>, Failure> {
         let message = match self {
             Self::Call(incoming) => {
                 if incoming.reply.is_closed() {
@@ -404,6 +444,12 @@ impl Queued {
                     Question::Rows { surface, list, from, to } => Inbound::Rows {
                         id, surface, list, from, to,
                     },
+                    Question::SettingsOptions { package, query } => {
+                        if !active.is_some_and(|now| Arc::ptr_eq(now, &package)) {
+                            return Err(Failure::new(Failure::PEER_GONE, "the plugin was replaced"));
+                        }
+                        Inbound::settings_options(id, &query)?
+                    }
                     Question::Command { command, input, .. } => Inbound::Command { id, command, input },
                 }
             }

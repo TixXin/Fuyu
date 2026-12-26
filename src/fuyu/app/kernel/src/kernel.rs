@@ -1,3 +1,5 @@
+mod settings_options;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,

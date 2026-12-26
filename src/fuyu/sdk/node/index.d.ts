@@ -3,6 +3,7 @@ import type { Action, Banner, Button, Hover, Line, Node, Row, Stack, Text, Trail
 import type { nodes, points } from './generated/services.js'
 import type { Blobs, Json, ServiceContext, Stored } from './service.js'
 import type { WidgetControls, WidgetFrame } from './widgets.js'
+import type { SettingsOptions, SettingsQuery } from './generated/api.js'
 
 export * from './generated/services.js'
 export type * from './generated/api.js'
@@ -93,6 +94,7 @@ export interface Plugin<S, A> {
   command?(state: S, command: string, cx: Context<A>): SyncResult
   eventsMissed?(state: S, watch: bigint, from: bigint, to: bigint, cx: Context<A>): SyncResult
   settingsChanged?(state: S, cx: Context<A>): SyncResult
+  settingsOptions?(state: Readonly<S>, query: SettingsQuery, cx: Pick<Context<A>, 'service' | 'signal'>): SettingsOptions | Promise<SettingsOptions>
   stateSaved?(state: S, saved: boolean, cx: Context<A>): SyncResult
   stop?(state: S, cx: Context<A>): SyncResult
 }

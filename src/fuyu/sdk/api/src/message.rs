@@ -168,6 +168,23 @@ pub enum Inbound {
     Saved { saved: bool },
 }
 
+impl Inbound {
+    /// 只供主程序直接问某个插件。这里借用 Call 的格式，不登记为服务。
+    pub const SETTINGS_SERVICE: &'static str = "$fuyu.settings";
+    pub const SETTINGS_OPTIONS: &'static str = "options";
+
+    /// 用同一编号回 SettingsOptions 或 Failed。旧开发包会回服务未就绪。
+    pub fn settings_options(id: u64, query: &crate::SettingsQuery) -> Result<Self, Failure> {
+        Ok(Self::Call {
+            id,
+            service: Self::SETTINGS_SERVICE.into(),
+            method: Self::SETTINGS_OPTIONS.into(),
+            body: raw(query)?,
+            caller: Vec::new(),
+        })
+    }
+}
+
 /// 插件改输入框里的字。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", try_from = "Value")]

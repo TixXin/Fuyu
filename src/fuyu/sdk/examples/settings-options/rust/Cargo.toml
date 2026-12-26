@@ -1,0 +1,36 @@
+[package]
+name = "settings-options-rust"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+fuyu-plugin = { path = "../../../plugin" }
+fuyu-system-capture = { path = "../../../system/capture" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[package.metadata.fuyu]
+id = "@sample/settings-options-rust"
+runtime = "rust"
+title = { zh = "选屏与布局 · Rust", en = "Display and layout · Rust" }
+summary = { zh = "按屏幕方向选择分栏或分行。", en = "Choose columns or rows to fit a display." }
+icon = "assets/icon.svg"
+categories = ["tools"]
+uses = ["screen/v1"]
+points = [
+  { kind = "settings.page/v2", id = "current", title = { zh = "当前效果", en = "Current layout" } },
+]
+settings = [
+  { key = "screen", kind = "select", title = { zh = "屏幕", en = "Display" }, default = "primary", options = [{ value = "primary", zh = "跟随主屏", en = "Follow primary" }], options_from = "screens" },
+  { key = "layout", kind = "select", order = 1, title = { zh = "布局（列 × 行）", en = "Layout (columns × rows)" }, default = "1 × 1", options = ["1 × 1"], options_from = "layouts", depends_on = ["screen"] },
+]
+settings_blocks = [
+  { id = "result", kind = "preview", order = 2, view_id = "current", watch = ["screen", "layout"], height = 100, fallback = { zh = "预览暂不可用，保留当前选择。", en = "Preview unavailable. Your selection is kept." } },
+]
