@@ -1,19 +1,17 @@
-use std::{collections::BTreeMap, sync::Arc};
+use std::sync::Arc;
 
 use fuyu_contracts_planner::todos;
-use fuyu_plugin::{Failure, api::Caller};
-use fuyu_system_machine::secrets::{Get as SecretGet, List as SecretList};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
     categories::{
-        SecretStamps, SyncCategory, reconcile_plugin_secrets_doc, records_doc, records_from,
-        secret_entry_id, tombstone_list,
+        SyncCategory, records_doc, records_from,
+        tombstone_list,
     },
     clock::{Clock, Tombstone},
     config::{
-        CategoryState, ENCRYPTION_DATA_KEY_SECRET, ErrorInfo, LOCAL_MIRROR_DIR, STAMPS_FILE,
+        CategoryState, ENCRYPTION_DATA_KEY_SECRET, ErrorInfo, LOCAL_MIRROR_DIR,
         SyncPhase, SyncStatus, WEBDAV_PASSWORD_SECRET, load_config, load_or_create_device_id,
     },
     crypto::DataKey,
@@ -22,7 +20,7 @@ use crate::{
     round::RoundDeps,
     services::{Fs, Pace, Secrets},
     store::{
-        LoadProblem, load_json_typed, load_lan_peers, read_bytes_chunked, set_aside_file,
+        LoadProblem, load_lan_peers, read_bytes_chunked, set_aside_file,
         write_bytes_atomic,
     },
     todos_sync::{TodosLoad, load_todos_local, save_todos_local},
@@ -41,9 +39,6 @@ pub enum LocalPayload {
     Todos {
         mirror: Value,
         live: Option<todos::Listing>,
-    },
-    PluginSecrets {
-        stamps: SecretStamps,
     },
     MirrorRecords(Vec<Value>),
     MirrorDoc,
@@ -149,104 +144,6 @@ pub async fn load_category_local(
                 TodosLoad::Error(why) => LocalLoad::Error(why),
             }
         }
-        SyncCategory::PluginSecrets => {
-            let mut stamps = match load_json_typed::<SecretStamps>(&*deps.fs, STAMPS_FILE).await {
-                Ok(Some(s)) => s,
-                Ok(None) => SecretStamps::default(),
-                Err(LoadProblem::Unreadable(why)) => return LocalLoad::Error(why),
-                Err(LoadProblem::Damaged(_)) | Err(LoadProblem::TooLarge(_)) => {
-                    set_aside_file(&*deps.fs, STAMPS_FILE, &format!("bad-{now_ms}")).await;
-                    SecretStamps::default()
-                }
-            };
-            let mut listed_map: BTreeMap<String, String> = BTreeMap::new();
-            let mirror = mirror_path(cat);
-            match read_bytes_chunked(&*deps.fs, &mirror, Some(pace)).await {
-                Ok(Some(bytes)) => {
-                    let stripped = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
-                    if let Ok(map) = serde_json::from_slice::<BTreeMap<String, String>>(stripped) {
-                        listed_map.extend(map);
-                    }
-                }
-                Ok(None) => {}
-                Err(LoadProblem::Unreadable(why)) => return LocalLoad::Error(why),
-                Err(LoadProblem::TooLarge(s)) => {
-                    return LocalLoad::Error(format!("{mirror} too large ({s})"));
-                }
-                Err(LoadProblem::Damaged(_)) => {
-                    set_aside_file(&*deps.fs, &mirror, &format!("bad-{now_ms}")).await;
-                }
-            }
-            if let Ok(names) = deps
-                .secrets
-                .list(Caller::default(), SecretList { plugin: None })
-                .await
-            {
-                for name in names.names {
-                    if name == WEBDAV_PASSWORD_SECRET || name == ENCRYPTION_DATA_KEY_SECRET {
-                        continue;
-                    }
-                    if let Ok(sec) = deps
-                        .secrets
-                        .get(
-                            Caller::default(),
-                            SecretGet {
-                                name: name.clone(),
-                                plugin: None,
-                            },
-                        )
-                        .await
-                        && !sec.value.is_empty()
-                    {
-                        listed_map.insert(secret_entry_id("@fuyu/sync", &name), sec.value);
-                    }
-                }
-            }
-            let mut vault_cache: BTreeMap<String, Option<String>> = BTreeMap::new();
-            for id in stamps.entries.keys() {
-                if listed_map.contains_key(id) {
-                    continue;
-                }
-                if let Some((plugin, name)) = id.split_once('#') {
-                    let plugin_opt = (plugin != "@fuyu/sync").then(|| plugin.to_owned());
-                    match deps
-                        .secrets
-                        .get(
-                            Caller::default(),
-                            SecretGet {
-                                name: name.to_owned(),
-                                plugin: plugin_opt,
-                            },
-                        )
-                        .await
-                    {
-                        Ok(sec) => {
-                            vault_cache.insert(id.clone(), Some(sec.value));
-                        }
-                        Err(f) if f.code == Failure::NOT_FOUND => {
-                            vault_cache.insert(id.clone(), None);
-                        }
-                        Err(f) => return LocalLoad::Error(f.message),
-                    }
-                }
-            }
-            let doc = match reconcile_plugin_secrets_doc(
-                &listed_map,
-                &|plugin, name| {
-                    let key = secret_entry_id(plugin, name);
-                    Ok(vault_cache.get(&key).cloned().flatten())
-                },
-                &mut stamps,
-                &mut || clock.tick(now_ms),
-            ) {
-                Ok(doc) => doc,
-                Err(why) => return LocalLoad::Error(why),
-            };
-            if doc.entries.is_empty() && doc.tombstones.is_empty() && !remote_has_cat && !has_base {
-                return LocalLoad::NotReady;
-            }
-            LocalLoad::Ready(doc, LocalPayload::PluginSecrets { stamps })
-        }
         _ => {
             let path = mirror_path(cat);
             let bytes = match read_bytes_chunked(&*deps.fs, &path, Some(pace)).await {
@@ -312,36 +209,6 @@ pub async fn save_category_local(
                 pace,
             )
             .await
-        }
-        LocalPayload::PluginSecrets { mut stamps } => {
-            stamps.tombstones.clone_from(&merged.tombstones);
-            let mut mirror_secrets: BTreeMap<String, String> = BTreeMap::new();
-            let salt = stamps.salt.clone();
-            for (id, entry) in &merged.entries {
-                if let Some(val) = entry.value.get("value").and_then(Value::as_str) {
-                    mirror_secrets.insert(id.clone(), val.to_owned());
-                    if !salt.is_empty() {
-                        stamps.entries.insert(
-                            id.clone(),
-                            crate::categories::SecretStamp {
-                                digest: crate::categories::salted_digest(&salt, val),
-                                updated_at: entry.updated_at.clone(),
-                            },
-                        );
-                    }
-                }
-            }
-            stamps
-                .entries
-                .retain(|id, _| merged.entries.contains_key(id));
-            let stamps_bytes = serde_json::to_vec(&stamps).map_err(|e| e.to_string())?;
-            write_bytes_atomic(&*deps.fs, STAMPS_FILE, &stamps_bytes, Some(pace))
-                .await
-                .map_err(|e| e.message)?;
-            let mirror_bytes = serde_json::to_vec(&mirror_secrets).map_err(|e| e.to_string())?;
-            write_bytes_atomic(&*deps.fs, &mirror_path(cat), &mirror_bytes, Some(pace))
-                .await
-                .map_err(|e| e.message)
         }
         LocalPayload::MirrorRecords(local_items) => {
             let next_items = records_from(merged, &local_items);

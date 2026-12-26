@@ -379,24 +379,6 @@ impl Sync {
                     true,
                 );
             }
-            Act::ToggleOptionalGroup(group) => {
-                let on = cx.value::<bool>().unwrap_or(false);
-                self.update_config_async(
-                    cx,
-                    move |cfg| {
-                        if on {
-                            if !cfg.optional_groups.contains(&group) {
-                                cfg.optional_groups.push(group);
-                            }
-                        } else {
-                            cfg.optional_groups.retain(|g| *g != group);
-                        }
-                        Ok(())
-                    },
-                    None,
-                    true,
-                );
-            }
             Act::LocalChanged => {
                 if matches!(
                     self.status.backend,

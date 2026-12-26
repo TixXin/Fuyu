@@ -15,7 +15,6 @@ use crate::{
     },
     settings_view::{
         render_backend_section, render_categories_section, render_encryption_section,
-        render_optional_section,
     },
 };
 
@@ -545,7 +544,6 @@ pub fn view(plugin: &Sync, surface: &Surface, env: &Env) -> Node {
         page = page.push(render_backend_section(plugin, env));
         page = page.push(render_encryption_section(plugin, env));
         page = page.push(render_categories_section(plugin, env));
-        page = page.push(render_optional_section(plugin, env));
     }
 
     if plugin.status.backend != SyncBackendKind::Off || is_settings {

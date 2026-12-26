@@ -6,7 +6,7 @@ use fuyu_plugin::view::{
 
 use crate::{
     Act, CryptoPanel, Sync,
-    categories::{OPTIONAL_GROUPS, SyncCategory},
+    categories::SyncCategory,
     config::{CategoryState, EncryptionState, SyncBackendKind},
 };
 
@@ -448,43 +448,6 @@ pub fn render_categories_section(plugin: &Sync, env: &Env) -> Node {
             sw.disabled = true;
         }
         col = col.push(sw);
-    }
-    col.into()
-}
-
-fn optional_group_label<'a>(group: &'a str, env: &'a Env) -> &'a str {
-    match group {
-        "translationProvider" => env.t("syncOpt.translationProvider"),
-        "screenshotCapture" => env.t("syncOpt.screenshotCapture"),
-        "agentSoundOutput" => env.t("syncOpt.agentSoundOutput"),
-        "agentPushDelivery" => env.t("syncOpt.agentPushDelivery"),
-        "qqMail" => env.t("syncOpt.qqMail"),
-        "collapsedItems" => env.t("syncOpt.collapsedItems"),
-        _ => group,
-    }
-}
-
-pub fn render_optional_section(plugin: &Sync, env: &Env) -> Node {
-    let enabled_count = plugin.status.optional_groups.len();
-    let title = format!(
-        "{} ({})",
-        env.t("syncOpt.group"),
-        env.tf(
-            "syncOpt.summary",
-            &[("on", &enabled_count), ("total", &OPTIONAL_GROUPS.len())],
-        )
-    );
-    let mut col = column(std::iter::empty::<Node>())
-        .card()
-        .gap(Size::S)
-        .title(title)
-        .foldable("optional-groups", false);
-    for group in OPTIONAL_GROUPS {
-        let on = plugin.status.optional_groups.iter().any(|g| g == group);
-        col = col.push(
-            toggle(optional_group_label(group, env), on)
-                .on(Act::ToggleOptionalGroup(group.to_owned())),
-        );
     }
     col.into()
 }

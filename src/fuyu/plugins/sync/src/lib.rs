@@ -154,7 +154,6 @@ pub enum Act {
     CopyRecovery,
     SaveRecovery,
     ToggleCategory(SyncCategory),
-    ToggleOptionalGroup(String),
     LocalChanged,
     Woke,
     #[serde(skip)]

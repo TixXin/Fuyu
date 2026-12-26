@@ -3,9 +3,7 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 use sync::{
     categories::{
-        SecretStamps, SyncCategory, checked_pin_key, looks_like_secret,
-        reconcile_plugin_secrets_doc, secret_entry_id, text_sha256, tidy_clip_favorites,
-        tidy_links, todos_apply, todos_to_doc,
+        SyncCategory, tidy_links, todos_apply, todos_to_doc,
     },
     clock::{Clock, Hlc, MAX_FORWARD_DRIFT_MS, TOMBSTONE_KEEP_MS},
     layout::{Doc, Entry, Note},
@@ -279,7 +277,7 @@ fn first_merge_only_backup_restore_default_reset_and_unlimited_presets() {
 }
 
 #[test]
-fn links_clip_favorites_plugin_secrets_vault_fallback_and_v4_isolation() {
+fn links_keep_their_order_and_other_kinds_keep_their_own_files() {
     assert_eq!(SyncCategory::Todos.remote_name(), "todos");
     assert_eq!(SyncCategory::Snippets.remote_name(), "snippets");
     assert_eq!(SyncCategory::Links.remote_name(), "links");
@@ -318,74 +316,6 @@ fn links_clip_favorites_plugin_secrets_vault_fallback_and_v4_isolation() {
         links.entries["b2"].value["sortKey"],
         links.entries["b3"].value["sortKey"]
     );
-
-    assert_eq!(checked_pin_key("E"), None);
-    assert_eq!(checked_pin_key("i"), None);
-    assert_eq!(checked_pin_key("n"), None);
-    assert_eq!(checked_pin_key("U"), None);
-    assert_eq!(checked_pin_key("k").as_deref(), Some("K"));
-    assert!(looks_like_secret("token sk-abcdefghijklmnopqrstuvwxyz123456"));
-
-    let mut clips = Doc::default();
-    let good_a = "Hello team, meeting at 15:00";
-    let good_b = "Project roadmap summary";
-    let secret_txt = "ghp_1234567890abcdefghijklmnopqrstuvwx";
-    clips.put(
-        text_sha256(good_a),
-        json!({ "text": good_a, "pinKey": "K" }),
-        Hlc::from_millis(NOW_MS - 500, "deva000000000001"),
-    );
-    clips.put(
-        text_sha256(good_b),
-        json!({ "text": good_b, "pinKey": "K" }),
-        Hlc::from_millis(NOW_MS, "devb000000000002"),
-    );
-    clips.put(
-        text_sha256(secret_txt),
-        json!({ "text": secret_txt }),
-        Hlc::from_millis(NOW_MS, "deva000000000001"),
-    );
-    clips.put(
-        "wrong-hash",
-        json!({ "text": "tampered" }),
-        Hlc::from_millis(NOW_MS, "deva000000000001"),
-    );
-    tidy_clip_favorites(&mut clips, &mut || clock.tick(NOW_MS + 20));
-    assert_eq!(clips.entries.len(), 2);
-    assert!(clips.entries[&text_sha256(good_a)].value.get("pinKey").is_none());
-    assert_eq!(clips.entries[&text_sha256(good_b)].value["pinKey"], "K");
-
-    let mut stamps = SecretStamps::default();
-    let id = secret_entry_id("@fuyu/ai-services", "openai-key");
-    let initial = BTreeMap::from([(id.clone(), "secret-val-1".to_owned())]);
-    let doc1 = reconcile_plugin_secrets_doc(
-        &initial,
-        &|_, _| Ok(None),
-        &mut stamps,
-        &mut || clock.tick(NOW_MS + 30),
-    )
-    .unwrap();
-    assert!(doc1.entries.contains_key(&id));
-
-    let empty_index = BTreeMap::new();
-    let doc2 = reconcile_plugin_secrets_doc(
-        &empty_index,
-        &|plugin, name| {
-            if plugin == "@fuyu/ai-services" && name == "openai-key" {
-                Ok(Some("secret-val-1".into()))
-            } else {
-                Ok(None)
-            }
-        },
-        &mut stamps,
-        &mut || clock.tick(NOW_MS + 40),
-    )
-    .unwrap();
-    assert!(doc2.entries.contains_key(&id));
-    assert!(doc2.tombstones.is_empty());
-
-    let stripped = SyncCategory::PluginSecrets.base_doc(&doc2);
-    assert!(stripped.entries[&id].value.get("value").is_none());
 
     let raw_todos = json!({
         "date": "2027-01-15",

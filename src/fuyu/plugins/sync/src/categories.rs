@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::{
@@ -9,15 +9,6 @@ use crate::{
     layout::Doc,
 };
 pub use crate::todos_sync::{todos_apply, todos_to_doc};
-
-pub const OPTIONAL_GROUPS: [&str; 6] = [
-    "translationProvider",
-    "screenshotCapture",
-    "agentSoundOutput",
-    "agentPushDelivery",
-    "qqMail",
-    "collapsedItems",
-];
 
 const FIRST_MERGE_ONLY_FIELDS: [&str; 12] = [
     "field:fuyu-settings/todoEnabled",
@@ -47,23 +38,9 @@ pub enum SyncCategory {
 }
 
 impl SyncCategory {
-    pub const ALL: [Self; 7] = [
-        Self::Todos,
-        Self::Snippets,
-        Self::Links,
-        Self::Settings,
-        Self::Presets,
-        Self::ClipFavorites,
-        Self::PluginSecrets,
-    ];
+    pub const ALL: [Self; 3] = [Self::Todos, Self::Snippets, Self::Links];
 
-    pub const DEFAULT_ON: [Self; 5] = [
-        Self::Todos,
-        Self::Snippets,
-        Self::Links,
-        Self::Settings,
-        Self::Presets,
-    ];
+    pub const DEFAULT_ON: [Self; 3] = Self::ALL;
 
     pub fn id(self) -> &'static str {
         match self {
@@ -150,19 +127,13 @@ impl SyncCategory {
     }
 
     pub fn tidy(self, doc: &mut Doc, tick: &mut dyn FnMut() -> Hlc) {
-        match self {
-            Self::Links => tidy_links(doc, tick),
-            Self::ClipFavorites => tidy_clip_favorites(doc, tick),
-            _ => {}
+        if self == Self::Links {
+            tidy_links(doc, tick);
         }
     }
 
     pub fn base_doc(self, merged: &Doc) -> Doc {
-        if self == Self::PluginSecrets {
-            strip_secret_values_for_base(merged)
-        } else {
-            merged.clone()
-        }
+        merged.clone()
     }
 }
 
@@ -367,211 +338,4 @@ pub fn text_sha256(text: &str) -> String {
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect()
-}
-
-pub fn looks_like_secret(text: &str) -> bool {
-    let trimmed = text.trim();
-    if trimmed.contains("-----BEGIN ") && trimmed.contains("PRIVATE KEY-----") {
-        return true;
-    }
-    for token in trimmed.split_whitespace() {
-        if (token.starts_with("sk-") && token.len() >= 24)
-            || (token.starts_with("ghp_") && token.len() >= 30)
-            || (token.starts_with("github_pat_") && token.len() >= 30)
-            || (token.starts_with("AKIA")
-                && token.len() == 20
-                && token
-                    .bytes()
-                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()))
-            || (token.starts_with("FUYU-") && token.len() >= 60)
-        {
-            return true;
-        }
-    }
-    false
-}
-
-pub fn checked_pin_key(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    if trimmed.len() != 1 {
-        return None;
-    }
-    let ch = trimmed.chars().next()?.to_ascii_uppercase();
-    if !ch.is_ascii_alphanumeric() || matches!(ch, 'E' | 'I' | 'N' | 'U') {
-        return None;
-    }
-    Some(ch.to_string())
-}
-
-pub fn tidy_clip_favorites(doc: &mut Doc, tick: &mut dyn FnMut() -> Hlc) {
-    doc.entries.retain(|hash, entry| {
-        entry
-            .value
-            .get("text")
-            .and_then(Value::as_str)
-            .is_some_and(|text| {
-                !text.trim().is_empty() && !looks_like_secret(text) && text_sha256(text) == *hash
-            })
-    });
-
-    let mut winners: BTreeMap<String, (Hlc, String)> = BTreeMap::new();
-    let mut losers: Vec<String> = Vec::new();
-    let mut invalid_keys: Vec<String> = Vec::new();
-
-    for (hash, entry) in &doc.entries {
-        let Some(raw_key) = entry.value.get("pinKey").and_then(Value::as_str) else {
-            continue;
-        };
-        let Some(key) = checked_pin_key(raw_key) else {
-            invalid_keys.push(hash.clone());
-            continue;
-        };
-        match winners.get(&key) {
-            Some((kept_at, kept_hash))
-                if (kept_at, kept_hash.as_str()) >= (&entry.updated_at, hash.as_str()) =>
-            {
-                losers.push(hash.clone());
-            }
-            _ => {
-                if let Some((_, previous_hash)) =
-                    winners.insert(key, (entry.updated_at.clone(), hash.clone()))
-                {
-                    losers.push(previous_hash);
-                }
-            }
-        }
-    }
-
-    for hash in invalid_keys {
-        if let Some(entry) = doc.entries.get_mut(&hash)
-            && let Some(object) = entry.value.as_object_mut()
-        {
-            object.remove("pinKey");
-        }
-    }
-
-    for hash in losers {
-        if let Some(entry) = doc.entries.get_mut(&hash) {
-            if let Some(object) = entry.value.as_object_mut() {
-                object.remove("pinKey");
-            }
-            entry.updated_at = tick();
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SecretStamp {
-    pub digest: String,
-    pub updated_at: Hlc,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct SecretStamps {
-    pub salt: String,
-    pub entries: BTreeMap<String, SecretStamp>,
-    pub tombstones: BTreeMap<String, Hlc>,
-}
-
-impl SecretStamps {
-    pub fn ensure_salt(&mut self) -> Result<(), String> {
-        if !self.salt.is_empty() {
-            return Ok(());
-        }
-        let mut bytes = [0u8; 16];
-        getrandom::fill(&mut bytes).map_err(|e| format!("Could not generate salt: {e}"))?;
-        self.salt = bytes.iter().map(|b| format!("{b:02x}")).collect();
-        Ok(())
-    }
-}
-
-pub fn secret_entry_id(plugin: &str, name: &str) -> String {
-    format!("{plugin}#{name}")
-}
-
-pub fn salted_digest(salt: &str, value: &str) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(salt.as_bytes());
-    hasher.update([0]);
-    hasher.update(value.as_bytes());
-    hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
-
-pub fn strip_secret_values_for_base(merged: &Doc) -> Doc {
-    let mut base = merged.clone();
-    for entry in base.entries.values_mut() {
-        if let Some(object) = entry.value.as_object_mut() {
-            object.remove("value");
-        }
-    }
-    base
-}
-
-pub type VaultFallback<'a> = dyn Fn(&str, &str) -> Result<Option<String>, String> + 'a;
-
-pub fn reconcile_plugin_secrets_doc(
-    listed_secrets: &BTreeMap<String, String>,
-    vault_fallback: &VaultFallback<'_>,
-    stamps: &mut SecretStamps,
-    tick: &mut dyn FnMut() -> Hlc,
-) -> Result<Doc, String> {
-    stamps.ensure_salt()?;
-    let mut current = listed_secrets.clone();
-    let known_ids: Vec<String> = stamps.entries.keys().cloned().collect();
-    for id in known_ids {
-        if current.contains_key(&id) {
-            continue;
-        }
-        if let Some((plugin, name)) = id.split_once('#')
-            && let Some(val) = vault_fallback(plugin, name)?.filter(|v| !v.is_empty())
-        {
-            current.insert(id, val);
-        }
-    }
-    let salt = stamps.salt.clone();
-    let mut doc = Doc::default();
-    for (id, secret_val) in &current {
-        let Some((plugin, name)) = id.split_once('#') else {
-            continue;
-        };
-        let print = salted_digest(&salt, secret_val);
-        let updated_at = match stamps.entries.get(id) {
-            Some(stamp) if stamp.digest == print => stamp.updated_at.clone(),
-            _ => {
-                let updated_at = tick();
-                stamps.entries.insert(
-                    id.clone(),
-                    SecretStamp {
-                        digest: print,
-                        updated_at: updated_at.clone(),
-                    },
-                );
-                stamps.tombstones.remove(id);
-                updated_at
-            }
-        };
-        doc.put(
-            id.clone(),
-            json!({ "plugin": plugin, "name": name, "value": secret_val }),
-            updated_at,
-        );
-    }
-    let gone: Vec<String> = stamps
-        .entries
-        .keys()
-        .filter(|id| !current.contains_key(*id))
-        .cloned()
-        .collect();
-    for id in gone {
-        stamps.entries.remove(&id);
-        stamps.tombstones.insert(id, tick());
-    }
-    doc.tombstones.clone_from(&stamps.tombstones);
-    Ok(doc)
 }

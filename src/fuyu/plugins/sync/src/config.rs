@@ -3,7 +3,7 @@ use fuyu_system_data::fs::Rename;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    categories::{OPTIONAL_GROUPS, SyncCategory},
+    categories::SyncCategory,
     clock::is_valid_device_id,
     services::Fs,
     store::{
@@ -127,8 +127,6 @@ impl SyncConfig {
         }
         self.categories.sort_unstable();
         self.categories.dedup();
-        self.optional_groups
-            .retain(|group| OPTIONAL_GROUPS.contains(&group.as_str()));
         self.optional_groups.sort_unstable();
         self.optional_groups.dedup();
         self
