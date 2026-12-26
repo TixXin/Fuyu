@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use app_shell_settings::Level;
+use app_system_all::OCR_HELPER;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
@@ -86,6 +87,7 @@ impl Asks {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Start {
     Plugins,
+    Ocr,
     Uninstall { delete_data: bool },
     FinishUpdate { plan: PathBuf },
     Main { why: Why, safe: Option<Level>, asks: Asks, watched: bool },
@@ -112,6 +114,7 @@ pub fn read(words: impl IntoIterator<Item = String>, from: &Path) -> Start {
     while let Some((at, word)) = words.next() {
         match word.as_str() {
             PLUGINS if at == 0 => return Start::Plugins,
+            OCR_HELPER if at == 0 => return Start::Ocr,
             UNINSTALL_CLEANUP if at == 0 => {
                 let delete_data = words.any(|(_, next)| next == DELETE_DATA);
                 return Start::Uninstall { delete_data };
@@ -167,7 +170,7 @@ mod tests {
     fn main(words: &[&str]) -> (Why, Option<Level>, Asks) {
         match read(words.iter().map(|word| (*word).to_owned()), Path::new("here")) {
             Start::Main { why, safe, asks, .. } => (why, safe, asks),
-            Start::Plugins | Start::Uninstall { .. } | Start::FinishUpdate { .. } => panic!("not the main program"),
+            Start::Plugins | Start::Ocr | Start::Uninstall { .. } | Start::FinishUpdate { .. } => panic!("not the main program"),
         }
     }
 
@@ -211,6 +214,12 @@ mod tests {
     fn the_plugin_process_is_only_the_first_word() {
         assert_eq!(read([PLUGINS.to_owned()], Path::new("")), Start::Plugins);
         assert_eq!(main(&[SAFE, PLUGINS]).0, Why::Asked);
+    }
+
+    #[test]
+    fn only_the_first_word_can_start_the_text_recognition_helper() {
+        assert_eq!(read([OCR_HELPER.to_owned()], Path::new("")), Start::Ocr);
+        assert_eq!(main(&[SAFE, OCR_HELPER]).0, Why::Asked);
     }
 
     #[test]

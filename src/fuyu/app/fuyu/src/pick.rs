@@ -56,7 +56,11 @@ impl Picking {
                 }
             }
             Order::Escape { session } => self.on(session, cx, |covers, cx| covers.escape(false, cx)),
-            Order::Long { session, area, ear } => self.scroll(session, area, ear, cx),
+            Order::Long { session, area, ear, live } => {
+                if live.upgrade().is_some() {
+                    self.scroll(session, area, ear, cx);
+                }
+            }
             Order::Progress { session, progress } => {
                 let longs = self.1.borrow().as_ref().filter(|shown| shown.session == session).map(|shown| shown.longs.clone());
                 if let Some(longs) = longs {

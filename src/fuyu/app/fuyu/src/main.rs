@@ -81,6 +81,7 @@ fn main() -> ExitCode {
     let words = std::env::args_os().skip(1).map(|word| word.to_string_lossy().into_owned());
     match start::read(words, &std::env::current_dir().unwrap_or_default()) {
         Start::Plugins => app_sandbox::serve().map_or(ExitCode::FAILURE, |()| ExitCode::SUCCESS),
+        Start::Ocr => if app_system_all::run_ocr() { ExitCode::SUCCESS } else { ExitCode::FAILURE },
         Start::Uninstall { delete_data } => parting::run(begun, delete_data),
         Start::FinishUpdate { plan } => if update::watch(&plan) { ExitCode::SUCCESS } else { ExitCode::FAILURE },
         Start::Main { why, safe, asks, watched } => {

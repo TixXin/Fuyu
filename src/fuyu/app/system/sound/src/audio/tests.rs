@@ -218,6 +218,33 @@ fn a_finished_sound_frees_its_place_but_not_its_replacement() {
 }
 
 #[test]
+fn finishing_and_replacing_the_same_sound_together_keeps_the_new_generation() {
+    let playing = Owned::default();
+    let entry = |generation| Playing { generation, _sound: None };
+    let together = std::sync::Barrier::new(2);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            for old in 0..1024 {
+                together.wait();
+                forget(&playing, "a", "one", old);
+                together.wait();
+            }
+        });
+        let mut missing = Vec::new();
+        for old in 0..1024 {
+            playing.insert("a", "one", entry(old));
+            together.wait();
+            playing.insert("a", "one", entry(old + 1));
+            together.wait();
+            if playing.with("a", "one", |sound| sound.generation) != Some(old + 1) {
+                missing.push(old + 1);
+            }
+        }
+        assert!(missing.is_empty(), "lost replacements: {missing:?}");
+    });
+}
+
+#[test]
 fn sounds_that_cannot_play_are_refused_and_not_kept() {
     let fake = Fake::heard(0.5, false);
     let audio = audio(&fake);

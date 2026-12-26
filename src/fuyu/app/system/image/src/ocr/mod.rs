@@ -1,3 +1,4 @@
+mod helper;
 mod layout;
 #[cfg(any(windows, test))]
 mod merge;
@@ -11,7 +12,13 @@ mod mac;
 #[cfg(windows)]
 mod win;
 
-use std::sync::{Mutex, PoisonError};
+use std::{
+    sync::{
+        Arc, Mutex, PoisonError, Weak,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
+};
 
 use app_system_base::{Error, Result};
 use fuyu_system_image::{
@@ -20,10 +27,15 @@ use fuyu_system_image::{
 };
 use image::{RgbaImage, imageops};
 
-use crate::{load::Loader, pictures};
+use crate::{
+    load::{Loader, decode},
+    pictures,
+};
 
+pub use helper::{OCR_HELPER, read_picture};
 pub use service::OcrService;
 
+const TEXT: Duration = Duration::from_secs(30);
 const MAX_PIXELS: u64 = 16_000_000;
 const MAX_LONG_SIDE: u32 = 16_000;
 
@@ -74,8 +86,30 @@ impl Engine for System {
 
 pub struct Reader {
     loader: Loader,
-    engine: Box<dyn Engine>,
-    one_at_a_time: Mutex<()>,
+    engine: Option<Box<dyn Engine>>,
+    active: Mutex<Weak<Job>>,
+}
+
+struct Job {
+    owner: String,
+    until: Instant,
+    cancelled: AtomicBool,
+}
+
+impl Job {
+    fn check(&self) -> Result<()> {
+        if self.cancelled.load(Ordering::Acquire) {
+            return Err(Error::gone("text recognition was cancelled"));
+        }
+        if Instant::now() >= self.until {
+            return Err(Error::timeout("text recognition took too long"));
+        }
+        Ok(())
+    }
+
+    fn cancel(&self) {
+        self.cancelled.store(true, Ordering::Release);
+    }
 }
 
 struct Part {
@@ -86,23 +120,53 @@ struct Part {
 
 impl Reader {
     pub fn new(loader: Loader) -> Self {
-        Self::with_engine(loader, Box::new(System))
+        Self { loader, engine: None, active: Mutex::default() }
     }
 
     pub fn with_engine(loader: Loader, engine: Box<dyn Engine>) -> Self {
-        Self {
-            loader,
-            engine,
-            one_at_a_time: Mutex::new(()),
+        Self { engine: Some(engine), ..Self::new(loader) }
+    }
+
+    fn reserve(&self, owner: &str) -> Result<Arc<Job>> {
+        let mut active = self.active.lock().unwrap_or_else(PoisonError::into_inner);
+        if active.upgrade().is_some() {
+            return Err(Error::busy("text recognition is already in progress"));
+        }
+        let job = Arc::new(Job {
+            owner: owner.to_owned(),
+            until: Instant::now() + TEXT,
+            cancelled: AtomicBool::new(false),
+        });
+        *active = Arc::downgrade(&job);
+        Ok(job)
+    }
+
+    pub fn release(&self, owner: &str) {
+        let active = self.active.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(job) = active.upgrade().filter(|job| job.owner == owner) {
+            job.cancel();
         }
     }
 
     pub fn recognize(&self, owner: &str, request: Look) -> Result<Recognized> {
-        let _one = self
-            .one_at_a_time
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let part = self.part(owner, &request)?;
+        let job = self.reserve(owner)?;
+        self.run(&job, request)
+    }
+
+    fn run(&self, job: &Job, request: Look) -> Result<Recognized> {
+        job.check()?;
+        let bytes = self.loader.bytes(&job.owner, &request.source)?;
+        job.check()?;
+        let result = match &self.engine {
+            Some(engine) => Self::read(engine.as_ref(), &bytes, request.region),
+            None => helper::recognize(job, &bytes, request.region),
+        };
+        job.check()?;
+        result
+    }
+
+    fn read(engine: &dyn Engine, bytes: &Arc<Vec<u8>>, region: Option<Rect>) -> Result<Recognized> {
+        let part = Self::part(decode(bytes)?, region)?;
         let (width, height) = part.picture.dimensions();
         let (across, down) = readable_size(width, height);
         let picture = if (across, down) == (width, height) {
@@ -110,7 +174,7 @@ impl Reader {
         } else {
             imageops::resize(&part.picture, across, down, imageops::FilterType::Triangle)
         };
-        let mut reading = self.engine.read(picture)?;
+        let mut reading = engine.read(picture)?;
         let scale_x = width as f32 / across as f32;
         let scale_y = height as f32 / down as f32;
         for word in reading.lines.iter_mut().flatten() {
@@ -125,7 +189,7 @@ impl Reader {
     }
 
     pub fn read_qr(&self, owner: &str, request: Look) -> Result<Codes> {
-        let part = self.part(owner, &request)?;
+        let part = Self::part(self.loader.picture(owner, &request.source)?, request.region)?;
         let mut codes = qr::read(&part.picture);
         for code in &mut codes {
             code.bounds = Rect {
@@ -137,9 +201,8 @@ impl Reader {
         Ok(Codes { codes })
     }
 
-    fn part(&self, owner: &str, request: &Look) -> Result<Part> {
-        let picture = self.loader.picture(owner, &request.source)?;
-        let Some(region) = request.region else {
+    fn part(picture: RgbaImage, region: Option<Rect>) -> Result<Part> {
+        let Some(region) = region else {
             return Ok(Part {
                 picture,
                 x: 0,
