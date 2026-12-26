@@ -16,6 +16,7 @@ use crate::{
 #[derive(Default)]
 pub(super) struct Known {
     pub(super) facts: Facts,
+    pub(super) notices: super::notices::Snapshot,
     island: IslandSettings,
     look: LookSettings,
     pub(super) language: Language,
@@ -37,6 +38,7 @@ impl Known {
         let (language, language_error) = source.language();
         Self {
             facts: source.facts(),
+            notices: super::notices::Snapshot::read(source),
             island: source.island().0,
             look: source.look().0,
             language,

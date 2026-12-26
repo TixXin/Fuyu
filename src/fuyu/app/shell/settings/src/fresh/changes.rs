@@ -65,7 +65,9 @@ impl FreshSettings {
     }
 
     pub(super) fn hear(&mut self, _: &Entity<Form>, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if pages::plugin_of(&self.at).is_none() {
+        if self.at == old::NOTICES {
+            self.notice_event(event, window, cx);
+        } else if pages::plugin_of(&self.at).is_none() {
             self.body_event(event, window, cx);
         } else if let FormEvent::Change { key, value } = event {
             self.change(key, value, window, cx);
@@ -110,6 +112,9 @@ impl FreshSettings {
             for section in &mut made.sections {
                 section.title = SharedString::default();
             }
+        } else if self.at == old::NOTICES {
+            made.name = pages::title(&self.at, &self.known.facts.cards, lang, &self.panels.layout);
+            made.sections = self.notices.sections(&self.known.notices, lang);
         } else if let Some(spec) = self.body_spec(lang) {
             made = spec;
         }

@@ -16,6 +16,7 @@ mod home {
 }
 mod known;
 mod layout;
+mod notices;
 mod place;
 mod pages;
 mod panels;
@@ -89,6 +90,7 @@ pub struct FreshSettings {
     kept: Preferences,
     known: Known,
     general: general::General,
+    notices: notices::Page,
     reading: Cell<u64>,
     loaded: bool,
     panels: Panels,
@@ -147,7 +149,9 @@ impl FreshSettings {
         ];
         if !hidden {
             heard.push(cx.observe_window_activation(window, |this, window, cx| {
-                if this.loaded && window.is_window_active() && this.at == crate::pages::GENERAL {
+                if this.loaded && window.is_window_active()
+                    && matches!(this.at.as_ref(), crate::pages::GENERAL | crate::pages::NOTICES)
+                {
                     this.reload(cx);
                 }
             }));
@@ -165,6 +169,7 @@ impl FreshSettings {
             source,
             known: Known::default(),
             general: general::General::default(),
+            notices: notices::Page::default(),
             reading: Cell::new(0),
             loaded: false,
             panels: Panels::new(window, cx),
@@ -222,6 +227,7 @@ impl FreshSettings {
                         return;
                     }
                     this.general.reloaded(&known);
+                    this.notices.reloaded(&known.notices);
                     this.known = known;
                     this.loaded = true;
                     this.fill(window, cx);
@@ -245,6 +251,9 @@ impl FreshSettings {
             self.arrive.start(deeper, cx);
             self.scroll = ScrollHandle::new();
             self.fill(window, cx);
+            if self.loaded && self.at == crate::pages::NOTICES {
+                self.reload(cx);
+            }
             cx.notify();
         }
         if before != after {
