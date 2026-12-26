@@ -3,6 +3,7 @@ use std::{path::PathBuf, pin::Pin};
 use app_kernel::{Status, Trace};
 use app_kit::{Lang, Opt, icon::IconSource};
 use app_shell_core::{
+    arbiter::notices::{Demotions, Notices},
     settings::{IslandSettings, Language, LookSettings},
     desktop::settings::Saved,
     tray::TraySettings,
@@ -99,6 +100,26 @@ pub enum Act {
 pub type Doing = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
 
 pub trait Source: Send + Sync + 'static {
+    fn notices(&self) -> (Notices, Option<String>) {
+        (Notices::default(), None)
+    }
+
+    fn set_notices(&self, _notices: &Notices) -> Result<Option<PathBuf>, String> {
+        Err("notice settings unavailable".to_owned())
+    }
+
+    fn notice_sources(&self) -> Vec<Offer> {
+        Vec::new()
+    }
+
+    fn notice_demotions(&self) -> Demotions {
+        Demotions::default()
+    }
+
+    fn restore_notice(&self, _plugin: &str) -> Result<(), String> {
+        Err("notice settings unavailable".to_owned())
+    }
+
     fn island(&self) -> (IslandSettings, Option<String>);
 
     fn set_island(&self, settings: &IslandSettings) -> Result<Option<PathBuf>, String>;

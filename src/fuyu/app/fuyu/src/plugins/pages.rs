@@ -73,14 +73,11 @@ impl Bridge {
             Msg::Level(level) => self.level(level, cx),
             Msg::Editing(editing) => island.hold_page(HOME, editing, cx),
             Msg::ToastOpened { plugin } => self.toast_opened(&plugin, island, window, cx),
+            Msg::RetryView(at) => self.retry_view(at, island, window, cx),
             Msg::Drawn { at, serial, request, tree } => {
-                let tree = tree.filter(|tree| {
-                    fuyu_view::check(tree)
-                        .inspect_err(|error| log::warn!("plugins: {} drew {} wrongly: {error}", at.plugin, at.surface.id))
-                        .is_ok()
-                });
-                let Some(request) = self.completed(&at, serial, *request, tree.is_none(), cx) else { return };
-                let Some(tree) = tree else { return };
+                let Some(request) = self.completed(&at, serial, *request, tree.is_err(), cx) else { return };
+                self.failed.borrow_mut().remove(&at);
+                let tree = tree.unwrap_or_else(|issue| Box::new(self.failed_tree(&at, issue)));
                 if let Some((piece, _)) = request.widget {
                     self.drew_widget(&piece, *tree, window, cx);
                 } else {
@@ -155,6 +152,8 @@ impl Bridge {
                 }
                 if matches!(status, Status::Off { .. } | Status::Broken { .. } | Status::NotNeeded) {
                     self.refresh.borrow_mut().stop(&plugin);
+                    self.failed.borrow_mut().retain(|at| at.plugin != plugin);
+                    self.failures.borrow_mut().remove(&plugin);
                     self.pictures.stop(&plugin, cx);
                     self.svgs.forget(&plugin);
                     self.stop_live(&plugin, cx);
@@ -187,6 +186,12 @@ impl Bridge {
 
     fn heard(&self, at: At, source: EntityId, version: u64, event: Event, cx: &mut App) {
         if self.face(&at).is_none_or(|(view, _)| view.entity_id() != source) {
+            return;
+        }
+        if self.failed.borrow().contains(&at) {
+            if let Event::Press { act, .. } | Event::Act(act) = event {
+                self.retry_failed(&at, &act.action);
+            }
             return;
         }
         let Some(kernel) = self.kernel() else { return };

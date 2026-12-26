@@ -40,7 +40,8 @@ pub(super) enum Msg {
     Seen { key: SharedString, seen: bool },
     Headers { keys: Vec<SharedString> },
     TrayCards { plugins: Vec<SharedString> },
-    Drawn { at: At, serial: u64, request: Box<Request>, tree: Option<Box<Node>> },
+    Drawn { at: At, serial: u64, request: Box<Request>, tree: Result<Box<Node>, super::failed::Issue> },
+    RetryView(At),
     Rows { at: At, range: Range, rows: Option<Rows> },
     Built { plugin: Arc<str>, failure: Option<String> },
     Stores { blobs: Blobs, data: PathBuf },
@@ -102,6 +103,7 @@ pub struct Bridge {
     messages: RefCell<Option<UnboundedReceiver<Msg>>>,
     windows: Arc<OnceLock<Arc<dyn WindowHost>>>,
     pub(super) views: RefCell<HashMap<At, Entity<Page>>>,
+    pub(super) failed: RefCell<HashSet<At>>,
     pub(super) failures: RefCell<HashMap<Arc<str>, Entity<Page>>>,
     pub(super) shown: RefCell<HashSet<At>>,
     read: RefCell<HashSet<At>>,
@@ -152,6 +154,7 @@ impl Bridge {
             messages: RefCell::new(Some(messages)),
             windows: Arc::clone(&teller.windows),
             views: RefCell::default(),
+            failed: RefCell::default(),
             failures: RefCell::default(),
             read: RefCell::default(),
             banner_visible: RefCell::default(),
@@ -270,12 +273,13 @@ impl Bridge {
     }
 
     pub(super) fn release_banner(&self, at: &At, cx: &mut App) {
+        self.failed.borrow_mut().remove(at);
         self.mark_read(at.clone(), false, cx);
+        self.drawn.borrow_mut().remove(at);
         let pending = self.pending_banners.borrow().get(at).copied();
         if pending.is_some() && pending != self.kernel().and_then(|kernel| kernel.banner_revision(&at.plugin, &at.surface.id)) {
             self.pending_banners.borrow_mut().remove(at);
         }
-        self.drawn.borrow_mut().remove(at);
         self.views.borrow_mut().remove(at);
         self.refresh.borrow_mut().cancel(at);
         self.pictures.forget(at, cx);
@@ -286,7 +290,7 @@ impl Bridge {
     }
 
     fn mark_read(&self, at: At, read: bool, cx: &mut App) {
-        if !self.drawn.borrow().contains_key(&at) {
+        if read && !self.drawn.borrow().contains_key(&at) {
             return;
         }
         if let Some(view) = self.element(&at) {
@@ -319,7 +323,9 @@ impl Bridge {
 
     pub(super) fn pressed(&self, point: Point, key: &SharedString) {
         let action = self.presses.borrow().get(&(point, key.clone())).cloned();
-        if let (Some(action), Some(at)) = (action, At::of(point, key)) {
+        if let (Some(action), Some(at)) = (action, At::of(point, key))
+            && !self.retry_failed(&at, &action)
+        {
             self.act(&at, action, String::new());
         }
     }
@@ -342,9 +348,10 @@ impl Host for Bridge {
             }
         }
         let failure = at.as_ref().and_then(|at| self.failures.borrow().get(&at.plugin).cloned());
-        let inside = at.and_then(|at| self.element(&at));
+        let inside = at.as_ref().and_then(|at| self.element(at));
+        let missing = at.as_ref().filter(|_| inside.is_none()).map(|at| self.missing_page(at));
         let toasts = inside.as_ref().and_then(|view| view.read(cx).toasts());
-        div().relative().w(size.width).min_h(size.height).children(failure).children(inside).children(toasts).into_any_element()
+        div().relative().w(size.width).min_h(size.height).children(failure).children(missing).children(inside).children(toasts).into_any_element()
     }
 
     fn banner(&self, plugin: &str, id: &str, _: &mut Window, _: &mut App) -> AnyElement {
@@ -443,10 +450,10 @@ impl Host for Bridge {
             Deed::BannerClosed { plugin, id, why } => {
                 let at = At::new(&plugin, Point::Banner, &id);
                 let revision = self.drawn.borrow().get(&at).copied();
-                self.release_banner(&at, cx);
                 if let (Some(kernel), Some(revision)) = (self.kernel(), revision) {
                     kernel.finish_banner(&plugin, &id, revision, convert::closed(why));
                 }
+                self.release_banner(&at, cx);
             }
             Deed::ToastOpened { plugin, .. } => drop(self.inbox.unbounded_send(Msg::ToastOpened { plugin })),
             Deed::BannerShown { plugin, id } => {

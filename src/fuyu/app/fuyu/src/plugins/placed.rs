@@ -10,11 +10,14 @@ use serde::de::DeserializeOwned;
 
 use super::{
     assets,
+    failed::Fallback,
     convert::{self, Assets},
     pages::first_page,
     bridge::{At, Bridge},
     takes::Takes,
 };
+
+const _: () = assert!(app_kernel::most(Point::Banner) == app_shell_core::arbiter::banner::PER_PLUGIN);
 
 pub(super) trait Reply: DeserializeOwned {
     fn validate(&self) -> Result<(), Broken> {
@@ -106,7 +109,7 @@ impl Bridge {
         }
     }
 
-    pub(super) fn read_all<T: Reply + Send + 'static>(
+    pub(super) fn read_all<T: Reply + Fallback + Send + 'static>(
         &self,
         point: Point,
         show: fn(&Self, PlacedItems<T>, &mut Island, &mut Context<Island>),
@@ -116,9 +119,9 @@ impl Bridge {
         let placed = kernel.placed(point);
         let revisions: Vec<_> = placed.iter().map(|one| one.revision).collect();
         let decoded = cx.background_executor().spawn(async move {
-            placed.into_iter().filter_map(|one| {
-                let value = read::<T>(&one)?;
-                Some((one, value))
+            placed.into_iter().map(|one| {
+                let value = read::<T>(&one);
+                (one, value)
             }).collect::<Vec<_>>()
         });
         let me = self.me.clone();
@@ -126,6 +129,14 @@ impl Bridge {
             let items = decoded.await;
             let Some(bridge) = me.upgrade() else { return };
             if kernel.placed(point).iter().map(|one| one.revision).eq(revisions) {
+                bridge.failed.borrow_mut().retain(|at| at.surface.point != point);
+                let items = items.into_iter().map(|(one, value)| {
+                    let drawn = value.unwrap_or_else(|| {
+                        bridge.failed.borrow_mut().insert(At { plugin: one.plugin.clone(), surface: one.surface.clone() });
+                        T::missing(bridge.chinese.get())
+                    });
+                    (one, drawn)
+                }).collect();
                 drop(island.update(cx, |island, cx| show(&bridge, items, island, cx)));
             }
         }).detach();
@@ -145,6 +156,10 @@ impl Bridge {
         (self.kernel()?.banner_revision(plugin, id) == Some(revision)).then_some(revision)
     }
 
+    fn banner_drawn(&self, at: &At, revision: u64) -> bool {
+        self.drawn.borrow().get(at) == Some(&revision) && !self.failed.borrow().contains(at)
+    }
+
     fn banner_placed(&self, at: &At, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
         let Some(kernel) = self.kernel() else { return };
         let there = kernel.placed(Point::Banner).into_iter().find(|placed| placed.plugin == at.plugin && placed.surface == at.surface);
@@ -157,7 +172,7 @@ impl Bridge {
             return;
         };
         let revision = there.revision;
-        if self.drawn.borrow().get(at) == Some(&revision)
+        if self.banner_drawn(at, revision)
             || self.pending_banners.borrow_mut().insert(at.clone(), revision) == Some(revision)
         {
             return;
@@ -175,20 +190,26 @@ impl Bridge {
             }
             bridge.pending_banners.borrow_mut().remove(&at);
             if kernel.banner_revision(&at.plugin, &at.surface.id) != Some(revision)
-                || bridge.drawn.borrow().get(&at) == Some(&revision)
+                || bridge.banner_drawn(&at, revision)
             {
                 return;
             }
-            let report = |state| kernel.banner_delivery(&at.plugin, &at.surface.id, revision, state);
+            let failed = banner.is_none();
+            if failed {
+                kernel.banner_failed(&at.plugin, &at.surface.id, revision);
+            }
+            let report = |state| {
+                if !failed {
+                    kernel.banner_delivery(&at.plugin, &at.surface.id, revision, state);
+                } else if state == DeliveryState::Unavailable {
+                    kernel.retire_banner(&at.plugin, &at.surface.id, revision);
+                }
+            };
             let result = island.update_in(cx, |island, window, cx| {
                 use app_shell_core::arbiter::desk::Reply;
-                let Some(banner) = banner else {
-                    report(DeliveryState::Unavailable);
-                    bridge.release_banner(&at, cx);
-                    island.withdraw(&at.plugin, &at.surface.id, window, cx);
-                    return;
-                };
-                let page = first_page(&kernel, &at.plugin);
+                bridge.failed.borrow_mut().remove(&at);
+                let page = banner.as_ref().and_then(|_| first_page(&kernel, &at.plugin));
+                let banner = banner.unwrap_or_else(|| bridge.failed_banner(&at));
                 let now = cx.background_executor().utc_now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
                 let arrival = convert::Arrival { by_user: there.by_user, at: now.as_secs_f64() * 1000.0 };
                 let (svg, picture) = bridge.finders(&kernel, &there, cx);
@@ -209,12 +230,12 @@ impl Bridge {
                         report(if reply == Reply::Shown { DeliveryState::Shown } else { DeliveryState::Queued });
                     }
                     Reply::Nowhere | Reply::Refused(_) => {
-                        bridge.release_banner(&at, cx);
                         if request {
                             kernel.finish_banner(&at.plugin, &at.surface.id, revision, Closed::HandedBack);
                         } else {
                             report(DeliveryState::Unavailable);
                         }
+                        bridge.release_banner(&at, cx);
                         island.withdraw(&at.plugin, &at.surface.id, window, cx);
                     }
                 }
@@ -227,13 +248,16 @@ impl Bridge {
 
     pub(super) fn toast_opened(&self, plugin: &str, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
         let Some(kernel) = self.kernel() else { return };
-        if first_page(&kernel, plugin).is_none() || island.open_beside(plugin, cx) {
+        if first_page(&kernel, plugin).is_none() {
             return;
         }
-        if island.is_hidden()
-            && let Some(show) = &*self.wanted.borrow()
-        {
-            show();
+        if island.is_hidden() {
+            if island.open_beside(plugin, cx) {
+                return;
+            }
+            if let Some(show) = &*self.wanted.borrow() {
+                show();
+            }
         }
         island.open_page_of(plugin, window, cx);
     }
@@ -357,12 +381,15 @@ mod tests {
         cx.update(|cx| {
             bridge.views.borrow_mut().insert(at.clone(), cx.new(|_| app_render::Page::new(|_| {})));
             bridge.drawn.borrow_mut().insert(at.clone(), 1);
+            bridge.failed_banner(&at);
+            assert!(!bridge.banner_drawn(&at, 1));
             bridge.pending_banners.borrow_mut().insert(at.clone(), 2);
             bridge.told(Deed::BannerClosed {
                 plugin: "one".into(), id: "question".into(),
                 why: app_shell_core::arbiter::banner::Closed::Dismissed,
             }, cx);
             assert!(bridge.element(&at).is_none());
+            assert!(!bridge.failed.borrow().contains(&at));
             assert!(!bridge.drawn.borrow().contains_key(&at));
             assert!(!bridge.pending_banners.borrow().contains_key(&at));
         });

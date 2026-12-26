@@ -4,6 +4,7 @@ mod desk;
 mod fuzz;
 mod gate;
 mod hold;
+mod notices;
 mod outlet;
 mod slot;
 

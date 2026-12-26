@@ -15,6 +15,7 @@ mod longs;
 #[cfg(target_os = "macos")]
 mod mac;
 mod notch;
+mod notices;
 mod open;
 mod pages;
 mod peek;

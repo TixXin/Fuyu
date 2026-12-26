@@ -90,6 +90,7 @@ impl Bridge {
         for gone in old.difference(&new) {
             kernel.visible(&gone.plugin, gone.surface.clone(), false);
             self.refresh.borrow_mut().cancel(gone);
+            self.failed.borrow_mut().remove(gone);
             self.unbind(gone, cx);
             self.pictures.forget(gone, cx);
             self.takes.borrow_mut().remove(gone);

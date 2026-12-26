@@ -130,6 +130,7 @@ fn press(timer: &Timer, key: &str, action: &str) {
 }
 
 pub struct Desktop {
+    pub notices: Arc<app_shell_settings::Desk>,
     pub plugins: Rc<dyn Host>,
     pub engine: Running,
     pub events: UnboundedSender<Event>,
@@ -153,6 +154,24 @@ impl Desktop {
 }
 
 impl Host for Desktop {
+    fn toggle_notices(&self, cx: &mut App) {
+        let desk = self.notices.clone();
+        cx.background_executor().spawn(async move {
+            if let Err(error) = desk.toggle_notices() {
+                log::warn!("could not change notice pause: {error}");
+            }
+        }).detach();
+    }
+
+    fn demoted(&self, plugin: String, demotion: app_shell_core::arbiter::attention::Demotion, cx: &mut App) {
+        let desk = self.notices.clone();
+        cx.background_executor().spawn(async move {
+            if let Err(error) = desk.remember_demotion(&plugin, demotion) {
+                log::warn!("could not keep notice demotion: {error}");
+            }
+        }).detach();
+    }
+
     fn page(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
         self.plugins.page(page, size, window, cx)
     }

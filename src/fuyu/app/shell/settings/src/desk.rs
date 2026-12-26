@@ -6,6 +6,7 @@ use std::{
 use app_kernel::{About, Kernel, Plugin, Preferences, Status, Verdict, Why};
 use app_kit::{has_icon, icon::IconSource};
 use app_shell_core::{
+    arbiter::{attention::Demotion, notices::{DEMOTIONS, Demotions, NOTICES, Notices}},
     settings::{IslandSettings, Language, LookSettings},
     desktop::settings::Saved,
     tray::TraySettings,
@@ -267,7 +268,54 @@ fn tray_offers(plugins: &[Plugin]) -> Vec<Offer> {
     .collect()
 }
 
+impl Desk {
+    pub fn remember_demotion(&self, plugin: &str, demotion: Demotion) -> Result<(), String> {
+        self.kept.edit(|parts| {
+            let records = parts.entry(DEMOTIONS).or_insert_with(|| Value::Object(Default::default()));
+            let records = records.as_object_mut().ok_or("invalid notice demotions")?;
+            records.insert(plugin.to_owned(), serde_json::to_value(demotion).map_err(|e| e.to_string())?);
+            Ok(())
+        })
+    }
+
+    pub fn toggle_notices(&self) -> Result<(), String> {
+        self.kept.edit(|parts| {
+            let settings = parts.entry(NOTICES).or_insert_with(|| Value::Object(Default::default()));
+            let settings = settings.as_object_mut().ok_or("invalid notice settings")?;
+            let paused = settings.get("paused").and_then(Value::as_bool).unwrap_or_default();
+            settings.insert("paused".to_owned(), Value::Bool(!paused));
+            Ok(())
+        })
+    }
+}
+
 impl Source for Desk {
+    fn notices(&self) -> (Notices, Option<String>) {
+        let (notices, trouble) = self.kept.read::<Notices>(NOTICES);
+        (notices.cleaned(), trouble)
+    }
+
+    fn set_notices(&self, notices: &Notices) -> Result<Option<PathBuf>, String> {
+        self.kept.replace(NOTICES, &notices.clone().cleaned())
+    }
+
+    fn notice_sources(&self) -> Vec<Offer> {
+        self.kernel().map(|kernel| offers(&kernel.plugins(), Point::Banner)).unwrap_or_default()
+    }
+
+    fn notice_demotions(&self) -> Demotions {
+        self.kept.read::<Demotions>(DEMOTIONS).0
+    }
+
+    fn restore_notice(&self, plugin: &str) -> Result<(), String> {
+        self.kept.edit(|parts| {
+            if let Some(records) = parts.get_mut(DEMOTIONS) {
+                records.as_object_mut().ok_or("invalid notice demotions")?.remove(plugin);
+            }
+            Ok(())
+        })
+    }
+
     fn island(&self) -> (IslandSettings, Option<String>) {
         let (kept, trouble) = self.kept.read::<IslandSettings>(ISLAND);
         (kept.cleaned(), trouble)
