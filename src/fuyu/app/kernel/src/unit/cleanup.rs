@@ -8,6 +8,12 @@ use crate::{ledger::Undo, lock, roster::Why};
 
 impl Unit {
     pub(super) async fn end_run(&mut self, by_itself: bool) {
+        if let Some(package) = &self.package {
+            let mut launched = lock(&self.shared.launched);
+            if launched.get(&self.id).is_some_and(|run| std::sync::Arc::ptr_eq(package, &run.package)) {
+                launched.remove(&self.id);
+            }
+        }
         self.run += 1;
         self.next = 0;
         if let Some(beginning) = self.beginning.take() {
@@ -55,8 +61,11 @@ impl Unit {
             if tokio::time::timeout(self.shared.limits.stop, cancelled).await.is_err() {
                 self.shared.trouble(Some(&self.id), "cancelling calls timed out");
             }
-            let mut steps = lock(&self.shared.systems).run_ended();
-            let _ = self.shared.clean(&self.id, &mut steps).await;
+            self.shared.run_ended(&self.id).await;
+        }
+        if let Some(done) = self.trial.take() {
+            let error = crate::InstallError::Failed("the trial was interrupted".into());
+            let _ = done.send(Err(error));
         }
     }
 

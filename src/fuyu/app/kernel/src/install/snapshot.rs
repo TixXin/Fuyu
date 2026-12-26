@@ -14,6 +14,8 @@ use crate::{News, Status, files, lock, shared::Shared};
 pub(super) struct Record {
     #[serde(flatten)]
     pub about: Snapshot,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub market_digest: Option<String>,
     #[serde(default)]
     parts: Option<[bool; 2]>,
     #[serde(default)]
@@ -116,6 +118,7 @@ impl Shared {
                 }
                 let record = Record {
                     about,
+                    market_digest: entry.market_digest,
                     parts: Some([has_data, has_kept]),
                     positions,
                 };
@@ -218,6 +221,7 @@ impl Shared {
                     entry.version.clone_from(&before.version);
                     entry.folder.clone_from(&before.folder);
                     entry.comes_from(before.source.clone());
+                    entry.market_digest.clone_from(&record.market_digest);
                     entry.updating = None;
                 }
                 self.sync_holders(roster, &package, Some(&record));

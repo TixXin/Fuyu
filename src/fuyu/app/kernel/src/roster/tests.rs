@@ -8,6 +8,7 @@ fn entry(version: &str) -> Entry {
         folder: format!("x/{version}"),
         official: false,
         market: false,
+        market_digest: None,
         developer: None,
         off: None,
         since: 0,

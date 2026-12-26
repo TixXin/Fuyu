@@ -27,7 +27,15 @@ type Source = Arc<
 type ServicesChanged = Arc<dyn Fn(&[String]) + Send + Sync>;
 type Heard = Arc<dyn Fn() + Send + Sync>;
 type PerPlugin = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
-pub(crate) type Steps = Vec<(String, PerPlugin)>;
+pub(crate) type Steps = Vec<Step>;
+
+pub(crate) struct Step {
+    name: String,
+    run: PerPlugin,
+    task: Option<tokio::task::JoinHandle<Result<(), String>>>,
+    best_effort: bool,
+}
+
 type Undoes = Arc<dyn Fn(&str, &str, &Value) -> Result<(), String> + Send + Sync>;
 
 #[derive(Clone)]
@@ -50,8 +58,16 @@ struct Module {
     services_changed: Vec<ServicesChanged>,
 }
 
+#[derive(PartialEq, Eq)]
+pub(crate) enum Cleanup {
+    Run,
+    Files,
+    Forget,
+}
+
 #[derive(Default)]
 pub(crate) struct Systems {
+    pending: HashMap<Arc<str>, (Cleanup, Steps)>,
     pub wires: HashMap<&'static str, Arc<dyn Wire>>,
     pub sources: HashMap<(&'static str, &'static str), Sourced>,
     pub listeners: HashMap<&'static str, Listener>,
@@ -83,6 +99,7 @@ impl Systems {
             sources: ctx.sources,
             listeners: ctx.listeners,
             modules: vec![module],
+            pending: HashMap::new(),
         })
     }
 
@@ -105,16 +122,12 @@ impl Systems {
         self.each(|module| module.release.as_slice())
     }
 
-    pub fn run_ended(&self) -> Steps {
-        self.each(|module| &module.run_ended)
+    pub fn pending(&self, id: &str) -> bool {
+        self.pending.contains_key(id)
     }
 
-    pub fn close_files(&self) -> Steps {
-        self.each(|module| &module.close_files)
-    }
-
-    pub fn forgets(&self) -> Steps {
-        self.each(|module| &module.forget)
+    pub fn forgetting(&self, id: &str) -> bool {
+        matches!(self.pending.get(id), Some((Cleanup::Forget, _)))
     }
 
     pub fn holders_changed(&self) -> Vec<Heard> {
@@ -132,7 +145,12 @@ impl Systems {
         let mut all = Vec::new();
         for module in self.modules.iter().rev() {
             for step in steps(module).iter().rev() {
-                all.push((module.name.clone(), Arc::clone(step)));
+                all.push(Step {
+                    name: module.name.clone(),
+                    run: Arc::clone(step),
+                    task: None,
+                    best_effort: false,
+                });
             }
         }
         all
@@ -166,26 +184,66 @@ impl Shared {
         }
     }
 
+    pub async fn finish_cleanup(&self, id: &Arc<str>) -> Result<Option<Cleanup>, String> {
+        let pending = lock(&self.systems).pending.remove(id);
+        let Some((kind, steps)) = pending else { return Ok(None) };
+        self.finish_steps(id, kind, steps).await.map(Some)
+    }
+
+    async fn finish_steps(&self, id: &Arc<str>, kind: Cleanup, mut steps: Steps) -> Result<Cleanup, String> {
+        if let Err(error) = self.clean(id, &mut steps).await {
+            lock(&self.systems).pending.insert(Arc::clone(id), (kind, steps));
+            return Err(error);
+        }
+        Ok(kind)
+    }
+
+    pub async fn run_ended(&self, id: &Arc<str>) {
+        let steps = lock(&self.systems).each(|module| &module.run_ended);
+        let _ = self.finish_steps(id, Cleanup::Run, steps).await;
+    }
+
+    pub async fn close_files(&self, id: &Arc<str>) -> Result<(), String> {
+        if self.finish_cleanup(id).await? == Some(Cleanup::Files) {
+            return Ok(());
+        }
+        let steps = lock(&self.systems).each(|module| &module.close_files);
+        self.finish_steps(id, Cleanup::Files, steps).await.map(drop)
+    }
+
+    pub async fn forget_elsewhere(&self, id: &Arc<str>) -> Result<(), String> {
+        let mut steps = lock(&self.systems).each(|module| &module.forget);
+        for step in &mut steps {
+            step.best_effort = true;
+        }
+        self.finish_steps(id, Cleanup::Forget, steps).await.map(drop)
+    }
+
     pub async fn clean(&self, id: &Arc<str>, steps: &mut Steps) -> Result<(), String> {
         let mut errors = Vec::new();
-        for (name, step) in std::mem::take(steps) {
-            let plugin = Arc::clone(id);
-            let run = Arc::clone(&step);
-            let mut task = tokio::task::spawn_blocking(move || run(&plugin));
+        for mut step in std::mem::take(steps) {
+            let mut task = step.task.take().unwrap_or_else(|| {
+                let plugin = Arc::clone(id);
+                let run = Arc::clone(&step.run);
+                tokio::task::spawn_blocking(move || run(&plugin))
+            });
             let error = match tokio::time::timeout(self.limits.stop, &mut task).await {
                 Ok(Ok(Ok(()))) => continue,
-                Ok(Ok(Err(error))) => {
-                    steps.push((name.clone(), step));
-                    error
+                Ok(Ok(Err(error))) if step.best_effort => {
+                    self.trouble(Some(id), format!("{}: {error}", step.name));
+                    continue;
                 }
+                Ok(Ok(Err(error))) => error,
                 Ok(Err(error)) if error.is_panic() => words(&*error.into_panic()),
                 Ok(Err(error)) => error.to_string(),
                 Err(_) => {
-                    task.abort();
+                    step.task = Some(task);
                     "cleanup timed out".to_owned()
                 }
             };
-            let detail = format!("{name}: {error}");
+            let detail = format!("{}: {error}", step.name);
+            step.best_effort = false;
+            steps.push(step);
             self.trouble(Some(id), &detail);
             errors.push(detail);
         }

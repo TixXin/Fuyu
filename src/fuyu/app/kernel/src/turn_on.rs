@@ -1,8 +1,41 @@
 use std::sync::Arc;
 
-use crate::{hunt::Hunt, kernel::Kernel, lock, roster::Why};
+use crate::{hunt::Hunt, kernel::Kernel, ledger::Undo, lock, roster::Why, shared::Shared, unit::Msg};
+
+impl Shared {
+    pub(crate) async fn turn_off(&self, id: &Arc<str>, why: Why) -> Result<(), String> {
+        let unit = self.unit(id).ok_or("Fuyu is closing")?;
+        let _one_at_a_time = unit.gate.lock_owned().await;
+        let prior = {
+            let book = lock(&self.book);
+            if !book.units.get(id).is_some_and(|now| now.tx.same_channel(&unit.tx)) {
+                return Err(format!("{id} was uninstalled"));
+            }
+            book.roster.plugins.get(&**id).and_then(|entry| entry.off.clone())
+        };
+        let why = if matches!(why, Why::Faults { .. }) { prior.unwrap_or(why) } else { why };
+        self.turn_off_locked(id, why).await
+    }
+
+    pub(crate) async fn turn_off_locked(&self, id: &Arc<str>, why: Why) -> Result<(), String> {
+        let undo = Undo::after(Some(&why));
+        let there = lock(&self.book).roster.change(|roster| roster.turn_off(id, why.clone()));
+        if !there.map_err(|error| error.to_string())? {
+            return Err(format!("{id} is not installed"));
+        }
+        let released = self.ask_unit(id, |done| Msg::Off { why: Some(why), done }).await?;
+        self.put_back(Some(id), undo).await;
+        self.holder_changed();
+        released
+    }
+}
 
 impl Kernel {
+    pub async fn turn_off(&self, plugin: &str, why: Why) -> Result<(), String> {
+        let id: Arc<str> = plugin.into();
+        self.steadily(move |shared| async move { shared.turn_off(&id, why).await }).await
+    }
+
     pub async fn turn_on(&self, plugin: &str) -> Result<(), String> {
         self.turn_on_after(plugin, false).await
     }
@@ -29,6 +62,7 @@ impl Kernel {
                 _ if was_revoked => return Ok(()),
                 _ => {}
             }
+            shared.ask_unit(&id, Msg::Released).await??;
             shared.read_again(&id)?;
             let there = lock(&shared.book).roster.change(|roster| {
                 roster.paused.remove(&*id);

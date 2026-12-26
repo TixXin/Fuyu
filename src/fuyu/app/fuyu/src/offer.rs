@@ -194,13 +194,9 @@ impl Offers {
 
 impl Offer {
     pub async fn install(&self, kernel: &Kernel, safe: bool) -> Result<bool, String> {
-        if safe {
-            let id = kernel.install_off(self.folder(), self.official, Patience::User).await?;
-            Ok(matches!(kernel.status(&id), Some(Status::Off { .. })))
-        } else {
-            kernel.install(self.folder(), self.official, Patience::User).await?;
-            Ok(false)
-        }
+        let source = if self.official { Source::Official } else { Source::File };
+        let id = kernel.install_local(self.folder(), source, Patience::User, safe).await?;
+        Ok(safe && matches!(kernel.status(&id), Some(Status::Off { .. })))
     }
 
     pub fn folder(&self) -> PathBuf {
@@ -236,3 +232,51 @@ fn all_six_files_reach_confirmation_or_report_their_own_error() {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../kernel/tests/fake/mod.rs"]
+mod approval_runner;
+
+#[cfg(test)]
+#[tokio::test]
+async fn phone_approvals_follow_the_verified_running_market_copy_without_a_bundle() {
+    use app_system_all::{Roles, phones};
+    use fuyu_api::Caller;
+
+    let world = approval_runner::World::new();
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/samples/offer/signed.fuyu");
+    let trusted = [Key {
+        key_id: "64535b77842aa11f".into(),
+        public_key: "G4QP2PoICD8sAXWrOA+7QO6pMqNvc3fQsibH/Z6YPrc=".into(),
+    }];
+    let offer = read(&file, &trusted, Lang::En).unwrap();
+    let id = &offer.id;
+    let script = std::fs::read_to_string(offer.folder().join(app_kernel::CODE)).unwrap();
+    world.fakes.script(&script, approval_runner::quiet);
+    world.kernel.verify_market_packages(move |package| Vouched::installed_digest(package, &trusted));
+    let roles = Roles { phone: id.to_string(), list: id.to_string() };
+    let phones = phones(&world.kernel, None, roles, None);
+    let mut caller = Caller::of(id);
+    caller.path.push(Arc::clone(id));
+
+    offer.install(&world.kernel, false).await.unwrap();
+    world.up(id).await;
+    assert!(!phones.is_phone(&caller));
+    world.kernel.install_checked(offer.folder(), Source::Official, Patience::User, None).await.unwrap();
+    world.up(id).await;
+    assert!(phones.is_phone(&caller));
+    let local = world.kernel.snapshots(id).remove(0).name;
+    offer.install(&world.kernel, false).await.unwrap();
+    assert!(!phones.is_phone(&caller));
+    let market = world.kernel.snapshots(id).into_iter().find(|copy| copy.name != local).unwrap();
+    world.kernel.go_back_to(id, &market.name).await.unwrap();
+    assert!(phones.is_phone(&caller));
+    let installed = world.kernel.plugins().remove(0).folder;
+    let code = installed.join(app_kernel::CODE);
+    std::fs::write(&code, "changed").unwrap();
+    assert!(!phones.is_phone(&caller));
+    std::fs::write(&code, script).unwrap();
+    std::fs::remove_file(installed.join("fuyu-signature.json")).unwrap();
+    assert!(!phones.is_phone(&caller));
+    world.kernel.close().await;
+}

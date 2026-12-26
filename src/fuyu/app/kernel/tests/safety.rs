@@ -212,3 +212,70 @@ async fn a_plugin_installed_again_while_plugins_are_paused_runs() {
         "spare"
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn installing_off_in_safe_mode_does_not_forgive_a_fault_or_try_the_update() {
+    let world = World::new();
+    let id = "@a/faulty";
+    world.fakes.script("quiet", quiet);
+    world.install(id, "quiet", "").await;
+    world.up(id).await;
+    let why = Why::Faults { detail: "frequent crashes".into() };
+    world.kernel.turn_off(id, why.clone()).await.unwrap();
+    let world = world.again_with(Which::Nothing).await;
+    let before = lock(&world.fakes.official).len();
+    let next = world.package(id, "2.0.0", "quiet", "");
+    world.kernel.install_off(next, false, app_kernel::Patience::User).await.unwrap();
+    assert_eq!(world.kernel.status(id), Some(Status::Off { why: Some(why.clone()) }));
+    let world = world.again().await;
+    assert_eq!(world.kernel.plugins()[0].version, "2.0.0");
+    assert_eq!(world.kernel.status(id), Some(Status::Off { why: Some(why) }));
+    assert_eq!(lock(&world.fakes.official).len(), before);
+    world.kernel.turn_on(id).await.unwrap();
+    world.up(id).await;
+    let starts = lock(&world.fakes.official).len();
+    let next = world.package(id, "3.0.0", "quiet", "");
+    world.kernel.install_off(next, false, app_kernel::Patience::User).await.unwrap();
+    assert_eq!(world.kernel.status(id), Some(Status::Off { why: Some(Why::User) }));
+    assert_eq!(lock(&world.fakes.official).len(), starts);
+}
+
+#[tokio::test(start_paused = true)]
+async fn finding_a_plugin_during_its_trial_finishes_rollback_and_releases_the_backup_lock() {
+    use std::{sync::Arc, time::Duration};
+
+    let world = World::new();
+    world.fakes.script("quiet", quiet);
+    let trying = Arc::new(tokio::sync::Notify::new());
+    let seen = Arc::clone(&trying);
+    world.fakes.script("silent", move || {
+        let seen = Arc::clone(&seen);
+        Box::new(move |message, _| {
+            if matches!(message, fuyu_api::Inbound::Start(_)) {
+                seen.notify_one();
+            }
+            Ok(())
+        })
+    });
+    let id = "@a/two";
+    for name in ["@a/one", id] {
+        world.install(name, "quiet", "").await;
+        world.up(name).await;
+    }
+    world.kernel.begin_hunt().await.unwrap();
+    assert!(matches!(world.kernel.answer_hunt(false).await.unwrap(), Verdict::Again(_)));
+    world.up(id).await;
+    let next = world.package(id, "2.0.0", "silent", "");
+    let kernel = Arc::clone(&world.kernel);
+    let updating = tokio::spawn(async move { kernel.install(next, false, app_kernel::Patience::User).await });
+    let finish = async {
+        trying.notified().await;
+        assert_eq!(world.kernel.answer_hunt(true).await.unwrap(), Verdict::Found(id.into()));
+        assert!(updating.await.unwrap().unwrap_err().contains("old one is back"));
+    };
+    tokio::time::timeout(Duration::from_secs(30), finish).await.unwrap();
+    assert!(world.kernel.prepare_backup().await.unwrap().is_some());
+    assert_eq!(world.kernel.plugins().iter().find(|p| &*p.id == id).unwrap().version, "1.0.0");
+    assert!(matches!(world.kernel.status(id), Some(Status::Off { why: Some(Why::Faults { .. }) })));
+    assert_eq!(world.fakes.running(id), 0);
+}

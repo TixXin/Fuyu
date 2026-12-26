@@ -705,10 +705,18 @@ async fn a_second_stuck_copy_ends_the_process_and_the_others_come_back() {
     let bench = Bench::new();
     let mut idle = bench.run("@t/idle", plugins::ECHO).await;
     assert_eq!(idle.ask("[1]").await, answer("[1]"));
+    let mut sleeping = bench.runs_on("@t/spin", plugins::FOUR_SECONDS).await;
+    while !line(&mut sleeping).await.contains("poll_oneoff") {}
+    sleeping.copy.stop();
+    assert_eq!(bench.left(), 1);
+    let reply = tokio::time::timeout(Duration::from_secs(1), idle.ask("[2]")).await;
+    assert_eq!(reply.unwrap(), answer("[2]"));
+    assert_eq!(bench.left(), 1, "the reply must arrive before the sleeping copy exits");
+    tokio::time::timeout(STUCK, sleeping.copy.stopped()).await.unwrap();
+
     let held = bench.hold_exit("@t/spin").await;
     let second = bench.run("@t/spin", plugins::ECHO).await;
     assert_eq!(bench.left(), 1);
-    assert!(idle.heard.try_recv().is_err());
     second.copy.stop();
     assert_eq!(bench.left(), 2);
     let mut third = bench.run("@t/spin", plugins::ECHO).await;

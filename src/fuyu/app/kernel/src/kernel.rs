@@ -188,6 +188,7 @@ impl Kernel {
             runtime: options.runtime.clone(),
             setting: Mutex::new(()),
             launched: Mutex::default(),
+            verify_market: Default::default(),
             tickets: AtomicU64::new(1),
             me: me.clone(),
         });
@@ -475,31 +476,6 @@ impl Kernel {
     pub fn offers(&self, contract: &str) -> bool {
         Point::ALL.iter().any(|point| point.name() == contract)
             || lock(&self.0.systems).wires.contains_key(contract)
-    }
-
-    pub async fn turn_off(&self, plugin: &str, why: Why) -> Result<(), String> {
-        let id: Arc<str> = plugin.into();
-        self.steadily(move |shared| async move {
-            let unit = shared.unit(&id).ok_or("Fuyu is closing")?;
-            let _one_at_a_time = unit.gate.lock_owned().await;
-            let undo = Undo::after(Some(&why));
-            let there = lock(&shared.book)
-                .roster
-                .change(|roster| roster.turn_off(&id, why.clone()));
-            if !there.map_err(|error| error.to_string())? {
-                return Err(format!("{id} is not installed"));
-            }
-            let released = shared
-                .ask_unit(&id, |done| Msg::Off {
-                    why: Some(why),
-                    done,
-                })
-                .await?;
-            shared.put_back(Some(&id), undo).await;
-            shared.holder_changed();
-            released
-        })
-        .await
     }
 
     pub fn holder(&self, thing: &str) -> Holder {

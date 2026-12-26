@@ -20,7 +20,7 @@ use crate::{
     package::Package,
     roster::{Entry, Roster, Why},
     shared::{Shared, UnitHandle},
-    source::{InstallError, Source},
+    source::{InstallError, Origin, Source},
     unit::{Msg, Status, Unit},
     version::rank,
 };
@@ -48,12 +48,19 @@ const CANCELLED: &str = "the background update was cancelled by another operatio
 
 type InstallGuard = (OwnedMutexGuard<()>, Option<watch::Receiver<()>>);
 
+struct InstallCheck<'a> {
+    expected: Option<&'a crate::Plugin>,
+    missing_only: bool,
+    from_market: bool,
+}
+
 impl crate::Kernel {
     pub async fn install_missing(
         &self, folder: PathBuf, source: Source, patience: Patience, off: bool,
     ) -> Result<Arc<str>, InstallError> {
         self.steadily(move |shared| async move {
-            Ok(shared.install_if(folder, source, patience, off.then_some(Why::User), None, true).await)
+            let check = InstallCheck { expected: None, missing_only: true, from_market: true };
+            Ok(shared.install_if(folder, source, patience, off.then_some(Why::User), check).await)
         }).await?
     }
 }
@@ -143,10 +150,7 @@ impl Shared {
 
     fn may_update(&self, id: &str) -> Result<(), String> {
         let book = lock(&self.book);
-        let entry = book
-            .roster
-            .plugins
-            .get(id)
+        let entry = book.roster.plugins.get(id)
             .ok_or_else(|| format!("{id} is not installed"))?;
         if entry.updating.is_some() {
             return Err(format!("{id} is waiting for its data to be restored"));
@@ -166,9 +170,7 @@ impl Shared {
             return Ok(());
         };
         let package = Package::installed(&folder, id, runtime)?;
-        lock(&self.book)
-            .packages
-            .insert(Arc::clone(id), Arc::new(package));
+        lock(&self.book).packages.insert(Arc::clone(id), Arc::new(package));
         self.tell(News::Plugins);
         Ok(())
     }
@@ -180,9 +182,7 @@ impl Shared {
     fn holder_changed_after(&self, before: &[String]) {
         let services: BTreeSet<String> = {
             let book = lock(&self.book);
-            let all = book
-                .packages
-                .values()
+            let all = book.packages.values()
                 .flat_map(|package| &package.manifest.provides)
                 .chain(before);
             all.cloned().collect()
@@ -191,9 +191,7 @@ impl Shared {
         self.services_changed(&services);
         for service in services {
             let now = self.publisher(&service);
-            let nudged = self
-                .hub
-                .provider_changed(&|name| name == service, now.as_deref());
+            let nudged = self.hub.provider_changed(&|name| name == service, now.as_deref());
             self.nudge(nudged);
         }
         self.listen_ahead();
@@ -232,39 +230,32 @@ impl Shared {
     }
 
     pub async fn install(
-        &self,
-        from: PathBuf,
-        source: Source,
-        patience: Patience,
-        off: Option<Why>,
-        expected: Option<crate::Plugin>,
+        &self, from: PathBuf, source: Source, patience: Patience, off: Option<Why>,
+        expected: Option<crate::Plugin>, from_market: bool,
     ) -> Result<Arc<str>, InstallError> {
-        self.install_if(from, source, patience, off, expected, false).await
+        let check = InstallCheck { expected: expected.as_ref(), missing_only: false, from_market };
+        self.install_if(from, source, patience, off, check).await
     }
 
     async fn install_if(
         &self, from: PathBuf, source: Source, patience: Patience, off: Option<Why>,
-        expected: Option<crate::Plugin>, missing_only: bool,
+        check: InstallCheck<'_>,
     ) -> Result<Arc<str>, InstallError> {
         let _changing = self.changes.read().await;
-        let checked = match (&expected, patience) {
+        let checked = match (check.expected, patience) {
             (Some(was), Patience::Background) => {
-                let unit = lock(&self.book)
-                    .units
-                    .get(&was.id)
-                    .cloned()
+                let unit = lock(&self.book).units.get(&was.id).cloned()
                     .ok_or(InstallError::Changed)?;
                 let held = unit.gate.background().await?;
                 self.installed_for(&was.id, Some(was))?;
                 Some(held)
             }
-            _ => self.update_guard(expected.as_ref()).await?.map(|held| (held, None)),
+            _ => self.update_guard(check.expected).await?.map(|held| (held, None)),
         };
         let package = self.staged(from).await?;
         let staging = package.folder.clone();
-        let result = self
-            .put_staged(package, source, patience, off, (expected.as_ref(), missing_only), checked)
-            .await;
+        let origin = self.origin(source, &package, check.from_market).await;
+        let result = self.put_staged(package, origin, patience, off, check, checked).await;
         if result.is_err() {
             let _ = files::discard(&staging, &self.trash());
         }
@@ -272,16 +263,11 @@ impl Shared {
     }
 
     async fn put_staged(
-        &self,
-        package: Package,
-        source: Source,
-        patience: Patience,
-        off: Option<Why>,
-        (expected, missing_only): (Option<&crate::Plugin>, bool),
-        checked: Option<InstallGuard>,
+        &self, package: Package, origin: Origin, patience: Patience, off: Option<Why>,
+        check: InstallCheck<'_>, checked: Option<InstallGuard>,
     ) -> Result<Arc<str>, InstallError> {
         let id = Arc::clone(&package.id);
-        source.may_bring(&id).map_err(InstallError::Refused)?;
+        origin.source.may_bring(&id).map_err(InstallError::Refused)?;
         if !package.runs_here() {
             return Err(InstallError::Refused(format!("{id} does not run on this system")));
         }
@@ -300,12 +286,15 @@ impl Shared {
             }
             held
         };
-        let installed = self.installed_for(&id, expected)?;
-        if installed && missing_only {
+        let installed = self.installed_for(&id, check.expected)?;
+        if installed && check.missing_only {
             return Err(InstallError::Changed);
         }
         if installed {
             self.may_update(&id)?;
+            self.ask_unit(&id, Msg::Released).await??;
+        } else {
+            self.finish_cleanup(&id).await?;
         }
         let name = format!("{id}/{}-{}", package.manifest.version, files::unused_name());
         let folder = self.folder_of(&name);
@@ -324,11 +313,8 @@ impl Shared {
                     "插件类型变了，请手动更新 / Update manually to change runtime".into(),
                 ))
             }
-            Ok(package) if installed => {
-                self.update(Arc::new(package), name.clone(), source, interrupt)
-                    .await
-            }
-            Ok(package) => self.first(package, name.clone(), source, off).map_err(InstallError::from),
+            Ok(package) if installed => self.update(Arc::new(package), name.clone(), origin, interrupt, off).await,
+            Ok(package) => self.first(package, name.clone(), origin, off).map_err(InstallError::from),
             Err(error) => Err(error),
         };
         if result.is_err() {
@@ -338,7 +324,7 @@ impl Shared {
         result.map(|()| id)
     }
 
-    fn first(&self, package: Package, folder: String, source: Source, off: Option<Why>) -> Result<(), String> {
+    fn first(&self, package: Package, folder: String, origin: Origin, off: Option<Why>) -> Result<(), String> {
         let id = Arc::clone(&package.id);
         let mut entry = Entry {
             runtime: package.manifest.runtime,
@@ -346,13 +332,14 @@ impl Shared {
             folder,
             official: false,
             market: false,
+            market_digest: origin.market_digest,
             developer: None,
             off: off.clone(),
             since: files::now_ms(),
             updating: None,
             extra: Default::default(),
         };
-        entry.comes_from(Some(source));
+        entry.comes_from(Some(origin.source));
         let mut book = lock(&self.book);
         let written = book.roster.change(|roster| {
             roster.plugins.insert(id.to_string(), entry);
@@ -375,24 +362,29 @@ impl Shared {
     }
 
     async fn update(
-        &self,
-        new: Arc<Package>,
-        folder: String,
-        source: Source,
-        interrupt: Option<watch::Receiver<()>>,
+        &self, new: Arc<Package>, folder: String, origin: Origin,
+        interrupt: Option<watch::Receiver<()>>, off: Option<Why>,
     ) -> Result<(), InstallError> {
         let id = Arc::clone(&new.id);
+        if let Some(why) = off.as_ref()
+            && !matches!(self.status(&id), Some(Status::Off { why: Some(_) }))
+        {
+            let prior = lock(&self.book).roster.plugins.get(&*id).and_then(|entry| entry.off.clone());
+            self.turn_off_locked(&id, prior.unwrap_or_else(|| why.clone())).await?;
+        }
         let (before, state) = self.pause_and_copy(&id, interrupt).await?;
         self.swap(
             &id,
             Target {
                 package: new,
                 folder,
-                source: Some(source),
+                source: Some(origin.source),
+                market_digest: origin.market_digest,
                 restore: None,
                 state,
             },
             &before,
+            off.is_some(),
         )
         .await?;
         self.tidy_snapshots(&id);
@@ -462,11 +454,6 @@ impl Shared {
         }
     }
 
-    async fn close_files(&self, id: &Arc<str>) -> Result<(), String> {
-        let mut steps = lock(&self.systems).close_files();
-        self.clean(id, &mut steps).await
-    }
-
     fn mark(&self, id: &str, snapshot: Option<&str>) -> Result<(), String> {
         let written = lock(&self.book).roster.change(|roster| {
             if let Some(entry) = roster.plugins.get_mut(id) {
@@ -476,7 +463,7 @@ impl Shared {
         written.map_err(described)
     }
 
-    async fn swap(&self, id: &Arc<str>, mut target: Target, before: &Record) -> Result<(), InstallError> {
+    async fn swap(&self, id: &Arc<str>, mut target: Target, before: &Record, keep_off: bool) -> Result<(), InstallError> {
         let old_state = self.saved_state(id);
         let provided = lock(&self.book)
             .packages
@@ -484,7 +471,7 @@ impl Shared {
             .map(|package| package.manifest.provides.clone())
             .unwrap_or_default();
         let status = self.status(id);
-        let trying = matches!(status, Some(Status::Updating));
+        let trying = !keep_off && matches!(status, Some(Status::Updating));
         if let Err(error) = self.mark(id, Some(&before.about.name)) {
             if trying {
                 self.back(id, old_state).await;
@@ -492,6 +479,7 @@ impl Shared {
             let _ = files::discard(&self.snapshots(id).join(&before.about.name), &self.trash());
             return Err(format!("nothing was changed: {error}").into());
         }
+        let mut must_stop = false;
         let tried = async {
             if let Some(record) = &target.restore {
                 self.restore(id, record).await?;
@@ -512,6 +500,7 @@ impl Shared {
                     done,
                 })
                 .await??;
+                must_stop = true;
                 self.ask_unit(id, |done| Msg::Accept {
                     target: Box::new(target),
                     done,
@@ -528,8 +517,8 @@ impl Shared {
         .await;
         match tried {
             Ok(()) => {
-                let forgiven = self.forgive(id);
-                if (forgiven || matches!(status, Some(Status::NotNeeded | Status::Broken { .. })))
+                let forgiven = !keep_off && self.forgive(id);
+                if !keep_off && (forgiven || matches!(status, Some(Status::NotNeeded | Status::Broken { .. })))
                     && lock(&self.book).roster.enabled(id)
                 {
                     self.wake(id);
@@ -537,7 +526,7 @@ impl Shared {
                 self.holder_changed_after(&provided);
                 Ok(())
             }
-            Err(error) => Err(self.give_up(id, before, old_state, trying, error).await),
+            Err(error) => Err(self.give_up(id, before, old_state, trying, must_stop, error).await),
         }
     }
 
@@ -566,10 +555,11 @@ impl Shared {
         before: &Record,
         state: Option<Box<RawValue>>,
         trying: bool,
+        must_stop: bool,
         error: InstallError,
     ) -> InstallError {
         let restored = async {
-            if trying {
+            if must_stop {
                 let _ = self
                     .ask_unit(id, |done| Msg::Rest {
                         patience: Some(Duration::ZERO),
@@ -609,6 +599,7 @@ impl Shared {
                 entry.version.clone_from(&target.package.manifest.version);
                 entry.folder.clone_from(&target.folder);
                 same = entry.comes_from(target.source.clone());
+                entry.market_digest.clone_from(&target.market_digest);
                 entry.updating = None;
             }
             self.sync_holders(roster, &target.package, target.restore.as_ref());
@@ -649,6 +640,7 @@ impl Shared {
         let unit = self.unit(id).ok_or(GONE)?;
         let _one_at_a_time = unit.gate.lock_owned().await;
         self.may_update(id)?;
+        self.ask_unit(id, Msg::Released).await??;
         let chosen = self.record(id, name)?;
         let package = Arc::new(self.snapshot_package(id, &chosen.about)?);
         let (before, state) = self.pause_and_copy(id, None).await?;
@@ -656,10 +648,11 @@ impl Shared {
             package,
             folder: chosen.about.folder.clone(),
             source: chosen.about.source.clone(),
+            market_digest: chosen.market_digest.clone(),
             restore: Some(chosen),
             state,
         };
-        self.swap(id, target, &before).await.map_err(InstallError::message)?;
+        self.swap(id, target, &before, false).await.map_err(InstallError::message)?;
         self.tidy_snapshots(id);
         self.tell(News::Plugins);
         Ok(())
@@ -729,6 +722,9 @@ impl Shared {
             self.may_update(id)?;
         }
         if !lock(&self.book).roster.plugins.contains_key(&**id) {
+            if lock(&self.systems).forgetting(id) {
+                return self.finish_cleanup(id).await.map(drop);
+            }
             return Err(format!("{id} is not installed"));
         }
         self.ask_unit(id, |done| Msg::Off { why: None, done })
@@ -747,6 +743,7 @@ impl Shared {
             book.packages.remove(id)
         };
         let mut folders = vec![self.packages().join(&**id), self.tapes(id)];
+        let mut forgotten_elsewhere = Ok(());
         if keep_data {
             self.store.flush().await;
         } else {
@@ -754,8 +751,7 @@ impl Shared {
             if let Err(error) = forgotten {
                 self.trouble(Some(id), format!("its shortcuts were left behind: {error}"));
             }
-            let mut forgets = lock(&self.systems).forgets();
-            let _ = self.clean(id, &mut forgets).await;
+            forgotten_elsewhere = self.forget_elsewhere(id).await;
             self.store.forget(&self.kept(id, "")).await;
             folders.extend([self.data(id), self.kept(id, ""), self.snapshots(id)]);
             let log = self.log_of(id);
@@ -780,7 +776,7 @@ impl Shared {
         }
         self.holder_changed_after(removed.as_ref().map_or(&[], |p| p.manifest.provides.as_slice()));
         self.tell(News::Plugins);
-        Ok(())
+        forgotten_elsewhere
     }
 
     pub fn status(&self, id: &str) -> Option<Status> {
@@ -794,6 +790,7 @@ pub(crate) struct Target {
     package: Arc<Package>,
     folder: String,
     source: Option<Source>,
+    market_digest: Option<String>,
     restore: Option<Record>,
     state: Option<Box<RawValue>>,
 }

@@ -53,11 +53,17 @@ pub fn question(backup: &Backup, lang: Lang) -> String {
     Word::GoBack.text(lang).replacen("{}", &at, 1).replacen("{}", &backup.version, 1)
 }
 
-pub fn before_opening(places: &Places) -> Result<Vec<Said>, (Word, String)> {
+#[derive(Debug, PartialEq, Eq)]
+pub struct Startup {
+    pub notices: Vec<Said>,
+    pub may_move: bool,
+}
+
+pub fn before_opening(places: &Places) -> Result<Startup, (Word, String)> {
     opening(places, &old::current())
 }
 
-fn opening(places: &Places, install: &Install) -> Result<Vec<Said>, (Word, String)> {
+fn opening(places: &Places, install: &Install) -> Result<Startup, (Word, String)> {
     let begun = std::time::Instant::now();
     let opening = Backups::new(&places.data, &os::room).before_opening(VERSION)
         .map_err(|stuck| (Word::HalfRestored, stuck.0))?;
@@ -77,6 +83,7 @@ fn opening(places: &Places, install: &Install) -> Result<Vec<Said>, (Word, Strin
     if opening != Opening::default() {
         log::info!("the backup took {} ms", begun.elapsed().as_millis());
     }
+    let mut may_move = opening.restored.is_none() && !matches!(opening.made, Some(Err(_)));
     let mut notices = said(&opening);
     if matches!(opening.restored, Some(Err(_))) && Backups::new(&places.data, &os::room).restoring()
         .map_err(|error| (Word::HalfRestored, error.to_string()))?
@@ -119,6 +126,7 @@ fn opening(places: &Places, install: &Install) -> Result<Vec<Said>, (Word, Strin
         && let Err(error) = legacy_backup::available(&home)
         && error.kind() == std::io::ErrorKind::AlreadyExists
     {
+        may_move = false;
         notices.push(Said { title: Word::OldRestoring, body: None });
     }
     if !matches!(opening.restored, Some(Err(_))) && !matches!(opening.made, Some(Err(_)))
@@ -126,7 +134,7 @@ fn opening(places: &Places, install: &Install) -> Result<Vec<Said>, (Word, Strin
     {
         old::before_display(places.settings(), install);
     }
-    Ok(notices)
+    Ok(Startup { notices, may_move })
 }
 
 pub struct Return {
@@ -248,6 +256,25 @@ mod tests {
     }
 
     #[test]
+    fn repeated_legacy_warnings_do_not_block_a_pending_move() {
+        let old = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let places = Places { data: data.path().to_owned(), plugins: None };
+        let install = Install { asked: Some(old.path().display().to_string()), ..Install::default() };
+        let todo = old.path().join("todos.json");
+        std::fs::write(&todo, "[1]").unwrap();
+        opening(&places, &install).unwrap();
+        std::fs::write(todo, "[2]").unwrap();
+        for _ in 0..2 {
+            let start = opening(&places, &install).unwrap();
+            assert!(start.may_move && start.notices.iter().any(|note| note.title == Word::OldChanged));
+        }
+        std::fs::write(places.data.join("backups/legacy-sources/sources.json"), "{").unwrap();
+        let start = opening(&places, &install).unwrap();
+        assert!(start.may_move && start.notices.iter().any(|note| note.title == Word::OldUnchecked));
+    }
+
+    #[test]
     fn daily_and_exit_copies_stay_out_of_the_old_restore_queue() {
         let home = tempfile::tempdir().unwrap();
         let destination = tempfile::tempdir().unwrap();
@@ -291,13 +318,13 @@ mod tests {
     fn a_new_folder_opens_without_a_word_and_data_of_before_is_backed_up_once() {
         let folder = tempfile::tempdir().unwrap();
         let places = Places { data: folder.path().to_owned(), plugins: None };
-        assert_eq!(opening(&places, &Install::default()), Ok(Vec::new()));
+        assert_eq!(opening(&places, &Install::default()), Ok(Startup { notices: Vec::new(), may_move: true }));
         assert!(Backups::new(&places.data, &os::room).list().is_empty());
         std::fs::remove_dir_all(places.data.join("backups")).unwrap();
         std::fs::create_dir_all(places.engine()).unwrap();
         std::fs::write(places.settings(), "{}").unwrap();
         for _ in 0..2 {
-            assert_eq!(opening(&places, &Install::default()), Ok(Vec::new()));
+            assert_eq!(opening(&places, &Install::default()), Ok(Startup { notices: Vec::new(), may_move: true }));
             assert_eq!(Backups::new(&places.data, &os::room).list().len(), 1);
         }
     }

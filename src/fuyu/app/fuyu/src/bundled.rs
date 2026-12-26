@@ -108,7 +108,7 @@ pub async fn install(kernel: &Kernel, folder: &Path, record: &Path, old: Option<
             Step::Install => {
                 let first = now.is_none();
                 let done = if first && !starts_on(old, &id, off_at_first) {
-                    kernel.install_off(package, true, Patience::Background).await
+                    kernel.install_local(package, app_kernel::Source::Official, Patience::Background, true).await
                 } else {
                     kernel.install(package, true, Patience::Background).await
                 };

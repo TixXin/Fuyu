@@ -106,9 +106,11 @@ fn usable<T>(name: &str, made: Result<T, String>) -> Option<T> {
 
 const ROLES: &str = include_str!("../../packaging/phone-approvals.json");
 
-fn phones_that_may_allow(kernel: &Kernel, secrets: Option<Secrets>, places: &Places) -> std::io::Result<Phones> {
+fn phones_that_may_allow(kernel: &Kernel, secrets: Option<Secrets>) -> std::io::Result<Phones> {
     let roles = serde_json::from_str(ROLES)?;
-    Ok(system::phones(kernel, secrets, roles, places.fresh_plugins().or_else(bundled::plugins)))
+    let trusted = app_market::market::Place::default().trust.index;
+    kernel.verify_market_packages(move |package| app_market::Vouched::installed_digest(package, &trusted));
+    Ok(system::phones(kernel, secrets, roles, None))
 }
 
 fn relay_setup(places: &Places, safe: Option<Level>, phones: Phones) -> Result<RelaySetup, String> {
@@ -287,7 +289,7 @@ impl Engine {
             usable("the local server", system::http_server(&kernel, blobs.clone(), SERVER_PORT));
         }
         let secrets = usable("passwords", system::secrets(&kernel, &home, &places::passwords()));
-        let phones = phones_that_may_allow(&kernel, secrets.clone(), &setup.places)?;
+        let phones = phones_that_may_allow(&kernel, secrets.clone())?;
         if let Some(secrets) = &secrets {
             usable("keys", system::crypto(&kernel, secrets.clone(), phones.clone()));
         }

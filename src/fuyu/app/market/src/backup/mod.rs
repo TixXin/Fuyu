@@ -1,6 +1,7 @@
 pub(crate) mod files;
 mod live;
 pub(crate) mod names;
+mod package;
 mod restore;
 pub(crate) mod scan;
 pub(crate) mod store;

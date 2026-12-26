@@ -29,7 +29,7 @@ const LAUNCH_AGAIN: [Duration; 4] = [
 
 impl Unit {
     pub(super) fn turn_on(&mut self, package: Arc<Package>, start: bool) {
-        if !matches!(self.phase, Phase::Off) {
+        if !matches!(self.phase, Phase::Off) || self.retry.is_some() {
             return;
         }
         self.settings = package.settings(&self.stored_settings());
@@ -97,6 +97,10 @@ impl Unit {
     }
 
     pub(super) fn launch(&mut self) {
+        if lock(&self.shared.systems).pending(&self.id) {
+            self.phase = Phase::Pausing { until: Some(Instant::now()) };
+            return;
+        }
         self.launch_from(None);
     }
 
@@ -107,7 +111,8 @@ impl Unit {
         let Some(code) = package.code.clone() else {
             return;
         };
-        lock(&self.shared.launched).insert(Arc::clone(&self.id), Arc::clone(&package));
+        let active = Arc::new(crate::copy::Run::new(Arc::clone(&package)));
+        lock(&self.shared.launched).insert(Arc::clone(&self.id), Arc::clone(&active));
         self.run += 1;
         self.unsaved.told = false;
         self.unsaved.too_large = false;
@@ -145,20 +150,27 @@ impl Unit {
         });
         let runner = Arc::clone(&self.shared.runner);
         let (cancel, cancelled) = tokio::sync::oneshot::channel();
+        let verify = self.shared.verify_market.get().filter(|_| launch.official).cloned();
         let task = tokio::spawn(async move {
             let folder = launch.data.clone();
             let own = launch.tape.clone();
             let made = tokio::task::spawn_blocking(move || {
                 tapes::tidy(&tapes, own.as_deref());
-                std::fs::create_dir_all(folder)
+                std::fs::create_dir_all(folder)?;
+                Ok::<_, std::io::Error>(verify.and_then(|verify| verify(&package)))
             })
             .await;
             let result = match made {
-                Ok(Ok(())) if !runner.available(launch.runtime) => Err(Refusal::MissingRuntime),
-                Ok(Ok(())) => tokio::select! {
+                Ok(Ok(_)) if !runner.available(launch.runtime) => Err(Refusal::MissingRuntime),
+                Ok(Ok(digest)) => tokio::select! {
                     biased;
                     _ = cancelled => return Err(Refusal::Failed("launch cancelled".into())),
-                    result = runner.launch(launch, ears) => result,
+                    result = runner.launch(launch, ears) => {
+                        if result.is_ok() && let Some(digest) = digest {
+                            let _ = active.digest.set(digest);
+                        }
+                        result
+                    },
                 },
                 Ok(Err(error)) => Err(Refusal::Failed(format!(
                     "its folder could not be made: {error}"
@@ -376,9 +388,10 @@ impl Unit {
         let trying = self.trial.is_some()
             || (self.held.is_some() && !matches!(self.phase, Phase::Starting { .. }));
         if trying {
+            let trial = self.trial.take();
             self.end_run(false).await;
             self.phase = Phase::Resting;
-            if let Some(done) = self.trial.take() {
+            if let Some(done) = trial {
                 let _ = done.send(Err(error));
             }
         }
@@ -577,7 +590,7 @@ impl Unit {
         forgets: bool,
         done: Told<Result<(), InstallError>>,
     ) {
-        if !matches!(self.phase, Phase::Resting) {
+        if self.closing || !matches!(self.phase, Phase::Resting) {
             let _ = done.send(Err(InstallError::Failed("it is not at rest".into())));
             return;
         }
@@ -637,8 +650,11 @@ impl Unit {
         state: Option<Box<RawValue>>,
         done: Told<()>,
     ) {
-        self.trial = None;
         self.end_run(false).await;
+        if self.closing || matches!(self.phase, Phase::Off) {
+            let _ = done.send(());
+            return;
+        }
         self.settings = package.settings(&self.stored_settings());
         self.package = Some(package);
         self.state = state;
@@ -667,7 +683,12 @@ impl Unit {
             return self.fault("its pages were not drawn in time".into()).await;
         }
         match &self.phase {
-            Phase::Pausing { until: Some(until) } if *until <= now => self.launch(),
+            Phase::Pausing { until: Some(until) } if *until <= now => {
+                match self.shared.finish_cleanup(&self.id).await {
+                    Ok(_) => self.launch(),
+                    Err(error) => self.launch_later(error),
+                }
+            }
             Phase::Starting { by } if *by <= now => {
                 self.fault("it did not finish starting in time".into()).await
             }

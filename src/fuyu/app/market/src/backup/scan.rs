@@ -17,6 +17,7 @@ const JOURNALS: [&str; 2] = ["-wal", "-journal"];
 pub struct Scene {
     pub files: BTreeMap<String, u64>,
     pub odd: Vec<String>,
+    pub empty: Vec<String>,
 }
 
 struct Caches(Vec<(String, Vec<Package>)>);
@@ -61,6 +62,11 @@ impl Caches {
     }
 }
 
+pub fn snapshot_folder(path: &str) -> bool {
+    matches!(path.split('/').collect::<Vec<_>>().as_slice(),
+        ["engine", "snapshots", _, _, _, "data" | "kept", ..])
+}
+
 pub fn scan(data: &Path) -> io::Result<Scene> {
     scan_for(data, &is_ours)
 }
@@ -70,7 +76,12 @@ pub fn scan_for(data: &Path, takes: &dyn Fn(&str) -> bool) -> io::Result<Scene> 
     let mut scene = Scene::default();
     let mut left = vec![String::new()];
     while let Some(folder) = left.pop() {
-        for entry in fs::read_dir(data.join(&folder))? {
+        let mut entries = fs::read_dir(data.join(&folder))?.peekable();
+        let name = folder.trim_end_matches('/');
+        if entries.peek().is_none() && snapshot_folder(name) {
+            scene.empty.push(name.to_owned());
+        }
+        for entry in entries {
             let entry = entry?;
             let name = entry.file_name();
             let path = format!("{folder}{}", name.to_string_lossy());
@@ -90,6 +101,7 @@ pub fn scan_for(data: &Path, takes: &dyn Fn(&str) -> bool) -> io::Result<Scene> 
         }
     }
     scene.odd.sort();
+    scene.empty.sort();
     Ok(scene)
 }
 

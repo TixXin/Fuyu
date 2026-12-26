@@ -141,6 +141,66 @@ fn is_clean(folder: &Path) -> bool {
             .all(|entry| !entry.file_name().to_string_lossy().starts_with(PASSING))
 }
 
+#[path = "../../../kernel/tests/fake/mod.rs"]
+mod fake;
+
+#[tokio::test]
+async fn moving_and_restoring_keep_empty_snapshot_parts_without_inventing_missing_ones() {
+    use std::sync::Arc;
+    use app_kernel::{Kernel, Options, Patience, Which};
+    use crate::backup::{Backups, Reason};
+
+    let world = World::new();
+    let mock = fake::World::new();
+    mock.fakes.script("quiet", fake::quiet);
+    let open = |data: &Path| Kernel::new(Options {
+        home: data.join("engine"),
+        runner: Arc::new(fake::FakeRunner(Arc::clone(&mock.fakes))),
+        tells: Arc::new(|_| {}),
+        locale: "en".into(),
+        utc_offset_min: Box::new(|| 0),
+        fallback: Default::default(),
+        limits: fake::quick(),
+        runtime: tokio::runtime::Handle::current(),
+    });
+    let id = "@a/empty";
+    let old = world.old();
+    let kernel = open(&old);
+    kernel.start(Which::All).await;
+    fs::create_dir_all(old.join("engine/kept").join(id)).unwrap();
+    fill(&old, &[("engine/data/@a/empty/thumbs/cache", "omitted")]);
+    for version in ["1.0.0", "2.0.0"] {
+        let package = mock.package(id, version, "quiet", r#"cache = ["thumbs/"]"#);
+        kernel.install(package, false, Patience::User).await.unwrap();
+    }
+    let name = kernel.snapshots(id).remove(0).name;
+    kernel.close().await;
+    let root = Path::new("engine/snapshots").join(id).join(&name);
+    let missing = "engine/snapshots/@a/x/two/snapshot.json";
+    fill(&old, &[(missing, r#"{"parts":[true,false]}"#)]);
+    let to = world.new_place();
+    let backup = Backups::new(&old, &plenty).make("1", Reason::Asked, None).unwrap();
+    world.ask(&to).unwrap();
+    assert_eq!(world.open(), Some(Ok(Turned::OpenAgain)));
+    let check = || {
+        for part in ["data", "kept"] {
+            assert!(to.join(&root).join(part).read_dir().unwrap().next().is_none());
+        }
+        assert!(!to.join(missing).with_file_name("data").exists());
+    };
+    check();
+    fs::remove_dir_all(to.join(&root)).unwrap();
+    let backups = Backups::new(&to, &plenty);
+    backups.ask_restore(&backup).unwrap();
+    assert_eq!(backups.before_opening("1").unwrap().restored, Some(Ok(backup)));
+    check();
+    let restored = open(&to);
+    restored.start(Which::Nothing).await;
+    restored.go_back_to(id, &name).await.unwrap();
+    assert_eq!(restored.plugins()[0].version, "1.0.0");
+    restored.close().await;
+}
+
 #[test]
 fn it_moves_at_the_next_start_and_leaves_the_old_folder_as_it_was() {
     let world = World::new();
