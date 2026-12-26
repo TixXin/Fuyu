@@ -942,31 +942,103 @@ fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
 
 自己决定什么时候开，用 `island/v1`（包 `fuyu-contracts-island`）：`open(Open { page })` 填自己的页 id，或 `<插件>/<页>`；`close(())` 收起。只有用户动过手引出来的打开才会抢键盘。测试用 `FakeIsland`，`asked()` 看要过哪些页。
 
-同一个服务还能：`settings(Settings { plugin })` 打开设置窗口、停在某个插件那一页，空串是你自己，别的插件填编号（比如要用户先去配好 `@fuyu/ai-services`）；只有用户动过手引出来的才开，否则失败；`close_window(CloseWindow { window })` 关掉自己的弹窗（`plugin-window/v1` 的 id，比如用户在里面点了“复制”之后）。测试用 `settings_asked()`（按顺序的插件编号）、`closed()` 看。
+同一个服务还能打开设置窗口。用户操作里调 `island.settings(Caller::default(), Settings::new()).await` 打开自己的设置。要打开别的插件的设置，把请求换成 `Settings::new().with_plugin("@fuyu/ai-services".into())`。测试用 `settings_asked()` 看顺序。关自己的窗口用下文的 `close_window`。
 
 页里有事没做完（比如字写到一半）就 `hold(Hold { page, held: true })`：停在这一页时鼠标移开、切去别的程序，岛都不收，页头出一个「收起」给用户自己收；做完 `held: false`，插件停了也自动解除。`page` 填自己的页 id，空串是第一页。测试用 `held()` 看。
 
 有事在进行（在放歌、有进行中的待办）就 `stay(Stay { on: true })`：岛闲着时不自动贴边收起；不会把已经收起的岛叫出来，用户自己收照样收。完了 `on: false`，插件停了也自动解除。测试用 `stays()` 看。
 
-**自己的窗口**：清单里写一个 `plugin-window/v1`，界面照画页那样在 `view` 里按 `Point::Window` 和 id 分。
+### 自己的窗口
+
+用 `FUYU plugin docs island` 查。换成 `island/v1`、`Island` 或 `IslandV1` 也行。查清单接入点用 `FUYU plugin docs plugin-window/v1`。这套接口只管自己插件的窗口。
+
+把下面的字段合进 Rust 的 `[package.metadata.fuyu]`。Node 在 `package.json` 的 `fuyu` 里写[同名的 JSON 字段](node/GUIDE.md#自己的窗口)。保留原有的岛页和按钮。
 
 ```toml
+uses = ["island/v1"]
 points = [
-  { kind = "plugin-window/v1", id = "popup", title = { zh = "剪贴板历史", en = "Clipboard history" }, window = "popup", at_setting = "place" },
-  { kind = "plugin-window/v1", id = "reader", title = { zh = "讲稿", en = "Script" }, window = "small", width = 560, height = 300 },
+  { kind = "plugin-window/v1", id = "doc", title = { zh = "文档", en = "Document" } },
 ]
 ```
 
-- `window = "popup"`：弹窗。点别处就收，标题栏有图钉，钉住后一直开着，下次也开在钉的地方。
-- `window = "small"`：小窗。一直开着，按 Esc、点关闭或在它前面再按一次快捷键才关；开着但不在最前时，按快捷键是叫到最前。
-- 弹窗和小窗的 `width`、`height` 是 240 到 900，不写是 380 × 559。两种默认置顶。省略 `window` 是普通窗口，默认 760 × 540，可缩放，默认不置顶。
-- `at = "pointer"`（鼠标旁边）或 `"center"`（屏幕中间）。弹窗不写是鼠标旁边。小窗不写就先开在中间，以后记住用户放的地方；写了就每次重开都照写的来。
-- 想让用户挑，写 `at_setting = "<设置键>"`，那个设置的值是 `pointer` 或 `center`。
-- 开它：命令写 `view = "<窗口的 id>"`，按快捷键、从托盘和搜索里点都直接开，按快捷键时不经过你的 `command`。或者自己调 `island/v1` 的 `open_window(OpenWindow { window, at })`，只有用户动过手引出来的才开，否则是 `unsupported`。关它用 `close_window`。
-- 让用户挑快捷键开的是窗口还是岛上的页，命令再写 `opens_island = true, view_setting = "<设置键>"`，那个设置的值是窗口或页的 id。
-- 命令写 `win_v_setting = "<开关的键>"`，那个开关打开时，按 Win+V 也算按了这条命令的快捷键（只有 Windows）。
-- 开着、关上都会调 `visible`。关上一分钟后窗口就销毁，界面的状态要自己存。
-- 测试用 `FakeIsland` 的 `windows_asked()`、`closed()` 看，界面用 `fake.show(&Surface::new(Point::Window, "popup"))`。
+#### 一份声明开两扇窗
+
+用户点岛页按钮时，在 `act` 里执行下面一段。先开默认的 `doc`，再开 `doc#two`。重复请求会唤起同一份。打开时 `window` 只填清单 id，不能带 `#`。`instance` 可省，填了就用 1 到 64 个 ASCII 字母、数字、短横线或下划线。
+
+**Rust 插件**依赖 `fuyu-contracts-island`。从[包根](contracts/island/src/lib.rs#L12)取 `IslandV1`，`cx.service` 返回的服务实现了 [`Island`](contracts/island/src/protocol.rs#L39)。默认窗口用 `OpenWindow::new`，具名窗口用 `OpenInstance`。下面用 `cx.send`，失败会记日志。
+
+```rust
+use fuyu_contracts_island::{IslandV1, OpenInstance, OpenWindow};
+use fuyu_plugin::api::Caller;
+
+let island = cx.service::<IslandV1>();
+cx.send(async move {
+    island.open_window(Caller::default(), OpenWindow::new("doc".into())).await?;
+    let second = OpenInstance { window: "doc".into(), instance: Some("two".into()), at: None };
+    island.open_instance(Caller::default(), second).await
+});
+```
+
+**Node 插件**在文件顶部加 `import { IslandV1 } from '@fuyu/plugin'`。两次都调 [`open_window`](node/generated/services.d.ts#L81)。生命周期回调保持同步。
+
+```ts
+const island = cx.service(IslandV1)
+async function openBoth() {
+  await island.open_window({ window: 'doc' })
+  await island.open_window({ window: 'doc', instance: 'two' })
+}
+cx.run(openBoth(), () => undefined)
+```
+
+画窗口时，Rust 看 `surface.point == Point::Window`，Node 从 `@fuyu/plugin` 导入 `points`，看 `surface.point === points.Window`。两边都用 `surface.id` 区分 `doc` 和 `doc#two`，按这个编号分别保存草稿。Rust 可以在调用 `open_instance` 前用 `second.id()` 取完整编号。
+
+#### 只改第二扇窗
+
+先在 `start` 订阅，再查一次列表。每次查询或修改都从当前 `cx` 取 `island`。在 `act` 里按编号处理变动，用查询结果刷新列表。
+
+- Rust 从 `fuyu_contracts_island` 再引入 `UpdateWindow`、`WindowBounds`、`WindowInfo` 和 `CloseWindow`。给 `Act` 加 `Changed(WindowInfo)` 和 `Listed(Result<Vec<WindowInfo>, fuyu_plugin::Failure>)`。
+- Node 用 `import type { Contracts } from '@fuyu/plugin'` 和 `type Info = Contracts.IslandWindowsWindowInfo`。给动作类型加上 `{ changed: Info } | { listed: Info[] } | { error: string }`。
+
+| 操作 | Rust 插件 | Node 插件 |
+|---|---|---|
+| 订阅 | `let watch = cx.watch(IslandV1::window_changed(), (), Act::Changed);` | `const off = cx.watch(IslandV1.events.window_changed, null, changed => ({ changed }))` |
+| 查询 | `cx.run(async move { island.windows(Caller::default(), ()).await }, Act::Listed);` | `cx.run(island.windows(), listed => ({ listed }), e => ({ error: String(e) }))` |
+| 退订 | 保存 `watch`，停用时 `cx.unwatch(watch)` | 订阅后 `cx.onDispose(off)` |
+
+要修改窗口，把上面异步块里的开窗代码换成更新请求。只传要改的字段。
+
+- Rust 每次先写 `let mut change = UpdateWindow { id: "doc#two".into(), ..Default::default() };`。按下表赋值，最后返回 `island.update_window(Caller::default(), change).await`。
+- Node 在异步函数里写 `const id = 'doc#two'`。例如隐藏时写 `await island.update_window({ id, visible: false })`。
+
+| 操作 | Rust 赋值 | Node 请求 |
+|---|---|---|
+| 移动和缩放 | `change.bounds = Some(WindowBounds { x: 100, y: 80, width: 500, height: 320 });` | `{ id, bounds: { x: 100, y: 80, width: 500, height: 320 } }` |
+| 隐藏 | `change.visible = Some(false);` | `{ id, visible: false }` |
+| 开启点穿 | `change.click_through = Some(true);` | `{ id, click_through: true }` |
+| 显示并恢复点击 | `change.visible = Some(true); change.click_through = Some(false);` | `{ id, visible: true, click_through: false }` |
+
+关一份用 `window` 填完整编号。Rust 写 `island.close_window(Caller::default(), CloseWindow::new("doc#two".into())).await`，Node 写 `await island.close_window({ window: 'doc#two' })`。默认的 `doc` 仍开着。只收起岛用 `close`。
+
+完整的按钮、错误处理和查询见 [window-control](examples/window-control/) 的 [Rust 入口](examples/window-control/src/lib.rs) 和 [Node 入口](examples/window-control/src/index.ts)。Rust 的 `FakeIsland` 可以用 `windows_asked()` 和 `closed()` 看请求。界面可用 `fake.show(&Surface::new(Point::Window, "doc#two"))`。
+
+#### 什么时候算生效
+
+- 开窗、传 `visible: true` 或 `click_through: true` 要由用户操作触发。主程序判断来源，后台请求可能得到 `unsupported`。开启点穿前，在岛页留一个恢复按钮。也可以按住 Shift 或再次唤起这扇窗恢复点击。
+- 接入窗口管理器时，开窗和恢复隐藏窗口会等到显示才回成功。更新成功只说明请求已处理，位置还可能变化。看 `window_changed` 里最新的 `WindowInfo.bounds`，刚移动就查可能还是旧值。只想移动时，先取最近的宽高，传完整的 `bounds`。
+- `windows` 只列自己的实例，包含隐藏的。`visible` 回调告诉你界面是否可见。事件里 `visible = false` 不一定关了，`closed = true` 才能从列表删掉。隐藏仍占名额，关闭才释放。当前每个插件最多 8 扇，全局最多 24 扇，满了会报 `busy`。
+- 取消等待不会撤销已执行的操作。Rust 丢弃等待中的调用会发出取消请求。Node 可在第二个参数传 `{ signal }`，重查时别复用已取消的信号。遇到 `cancelled`、超时或漏事件（Rust 的 `events_missed`、Node 的 `eventsMissed`），重新调 `windows`，按完整编号核对后再决定要不要重试。
+- 岛启动失败进入救援模式时，没有窗口管理器。默认实例仍可走旧开关窗入口，成功只说明请求已发出，窗口可能根本没显示。具名开窗、修改、查询和订阅会报 `unsupported`。订阅失败看 Rust 的 `watch_failed` 或 Node 的 `cx.watch` 第四个参数。保留不依赖窗口的命令，别反复开窗。
+
+#### 窗口种类和平台
+
+- 省略 `window` 或写 `"normal"` 是普通窗口，默认 760 × 540，可缩放，默认不置顶。`"popup"` 是弹窗，点别处就收，能用图钉固定。`"small"` 是小窗，持续打开，在前台再按快捷键可关。弹窗和小窗默认置顶，清单宽高各 240 到 900，默认 380 × 559。
+- `at = "pointer"` 在鼠标旁，`"center"` 在屏幕中间。弹窗默认在鼠标旁，小窗默认先居中，以后记住位置。用 `at_setting = "place"` 让用户通过设置选。侧预览 `"side"` 用 `beside` 指向已显示的主窗，位置跟随主窗。贴边小窗用 `edge`，打开省略 `at`，更新省略 `bounds`，见 [edge-bar](examples/edge-bar/)。
+- `x`、`y` 是窗口左上角相对主屏左上角的桌面坐标。Windows 用物理像素，左边或上方的副屏可以为负。Mac 用点。两边的 `width`、`height` 都是逻辑尺寸，不要再乘缩放倍数。
+- Windows 横向任务栏用 `window = "taskbar"`。所有插件和屏幕共用一个位置，每个插件只取第一条任务栏声明。位置被占或用户选了别的插件时会报 `busy`。不能传 `instance` 或 `at`。改尺寸只改宽度（40 到 480），保留原位置和高度，别传置顶或点穿。隐藏仍占位，见 [taskbar-screen](examples/taskbar-screen/)。
+- Mac 开任务栏小条会报 `unsupported`。要放独立菜单栏项目，在命令里写 `mac_menu_item`。每个插件只取第一条有效声明，左键点击走快捷键的路径。它和浮屿托盘菜单的 `in_tray` 各自独立。Windows 忽略 `mac_menu_item`，见 [menu-item](examples/menu-item/)。
+- 只想用快捷键开默认窗口时，命令写 `view = "doc"`。快捷键直接处理窗口，跳过 `command`。要在回调里开两份，就别让这条命令的 `view` 指向窗口。让用户在窗口和岛页之间选，用 `opens_island = true` 和 `view_setting = "<设置键>"`。Windows 还可用 `win_v_setting = "<开关的键>"` 让开关打开时用 Win+V 触发。
+
+### 查插件命令和主程序备份
 
 别的插件有哪些命令，问 `commands/v1`（包 `fuyu-contracts-plugins`）：`list(())` 是所有开着的插件的命令，`plugins(())` 是装着的插件，`run(Run { plugin, id })` 等于按了它的快捷键，变了来 `changed`。测试用 `FakeCommands`。
 
