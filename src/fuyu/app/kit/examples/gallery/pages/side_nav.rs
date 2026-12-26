@@ -21,9 +21,9 @@ pub fn states(_: &mut Window, cx: &mut App) -> Vec<State> {
             let nav = SideNav::new("nav", &nav).section(pages).section(core).foot(NavItem::new("about", say(cx, "关于", "About")).icon("info"));
             div().w(unit(200.0)).h(unit(320.0)).child(nav)
         }),
-        state("on the right, with nothing in the group", move |_, cx| {
+        state("a group with nothing in it", move |_, cx| {
             let empty = NavSection::default().titled(say(cx, "第三方插件", "Community plugins")).empty(say(cx, "还没有", "Nothing yet"));
-            let nav = SideNav::new("bare", &bare).mirrored(true).section(empty).foot(NavItem::new("about", say(cx, "关于", "About")).icon("info"));
+            let nav = SideNav::new("bare", &bare).section(empty).foot(NavItem::new("about", say(cx, "关于", "About")).icon("info"));
             div().w(unit(200.0)).h(unit(140.0)).child(nav)
         }),
     ]

@@ -32,7 +32,6 @@ pub struct SideNav {
     state: Entity<NavState>,
     sections: Vec<NavSection>,
     foot: Vec<NavItem>,
-    mirrored: bool,
 }
 
 impl NavItem {
@@ -68,12 +67,7 @@ impl NavSection {
 
 impl SideNav {
     pub fn new(id: impl Into<ElementId>, state: &Entity<NavState>) -> Self {
-        Self { id: id.into(), state: state.clone(), sections: Vec::new(), foot: Vec::new(), mirrored: false }
-    }
-
-    pub fn mirrored(mut self, mirrored: bool) -> Self {
-        self.mirrored = mirrored;
-        self
+        Self { id: id.into(), state: state.clone(), sections: Vec::new(), foot: Vec::new() }
     }
 
     pub fn section(mut self, section: NavSection) -> Self {
@@ -87,7 +81,7 @@ impl SideNav {
     }
 }
 
-fn row(item: &NavItem, picked: bool, filled: bool, mirrored: bool, state: &Entity<NavState>, theme: &Theme) -> impl IntoElement + use<> {
+fn row(item: &NavItem, picked: bool, filled: bool, state: &Entity<NavState>, theme: &Theme) -> impl IntoElement + use<> {
     let colors = theme.colors;
     let (id, press) = (item.id.clone(), state.clone());
     let tone = if picked { Tone::Plain } else { Tone::Dim };
@@ -101,7 +95,6 @@ fn row(item: &NavItem, picked: bool, filled: bool, mirrored: bool, state: &Entit
         .px(unit(10.0))
         .rounded(unit(ROUND))
         .flex()
-        .when(mirrored, |made| made.flex_row_reverse().text_right())
         .items_center()
         .gap(unit(9.0))
         .cursor_pointer()
@@ -115,7 +108,7 @@ fn row(item: &NavItem, picked: bool, filled: bool, mirrored: bool, state: &Entit
 
 impl RenderOnce for SideNav {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, state, sections, foot, mirrored } = self;
+        let Self { id, state, sections, foot } = self;
         let theme = Theme::of(cx);
         let colors = theme.colors;
         let order = state::order(&sections, &foot, state.read(cx));
@@ -151,7 +144,6 @@ impl RenderOnce for SideNav {
                     .h(unit(TITLE))
                     .px(unit(10.0))
                     .flex()
-                    .when(mirrored, |made| made.flex_row_reverse().text_right())
                     .items_center()
                     .gap(unit(4.0))
                     .cursor_pointer()
@@ -159,12 +151,12 @@ impl RenderOnce for SideNav {
                     .hover(move |style| style.text_color(colors.dim))
                     .on_click(move |_, _, cx| fold.update(cx, |state, cx| state.fold(&name, cx)))
                     .child(div().flex_1().min_w_0().truncate().sized(&theme, Size::S).child(section.title.clone()))
-                    .child(Icon::new(if is_open { "chevron-down" } else if mirrored { "chevron-left" } else { "chevron-right" }).size(Size::S).paint(Tone::Dim))
+                    .child(Icon::new(if is_open { "chevron-down" } else { "chevron-right" }).size(Size::S).paint(Tone::Dim))
             });
             let nothing = (section.items.is_empty() && !section.empty.is_empty()).then(|| {
-                div().h(unit(ROW)).px(unit(10.0)).flex().when(mirrored, Styled::flex_row_reverse).items_center().text_color(colors.faint).sized(&theme, Size::S).child(div().truncate().child(section.empty.clone()))
+                div().h(unit(ROW)).px(unit(10.0)).flex().items_center().text_color(colors.faint).sized(&theme, Size::S).child(div().truncate().child(section.empty.clone()))
             });
-            let items = section.items.iter().map(|item| row(item, item.id == picked, false, mirrored, &state, &theme));
+            let items = section.items.iter().map(|item| row(item, item.id == picked, false, &state, &theme));
             list = list.child(
                 div()
                     .w_full()
@@ -174,7 +166,7 @@ impl RenderOnce for SideNav {
             );
         }
         let keys = state.clone();
-        let foot = (!foot.is_empty()).then(|| div().flex_none().w_full().p(unit(SIDE)).children(foot.iter().map(|item| row(item, item.id == picked, item.id == picked, mirrored, &state, &theme))));
+        let foot = (!foot.is_empty()).then(|| div().flex_none().w_full().p(unit(SIDE)).children(foot.iter().map(|item| row(item, item.id == picked, item.id == picked, &state, &theme))));
         div()
             .id(id)
             .role(Role::TabList)
