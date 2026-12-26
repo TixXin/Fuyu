@@ -196,8 +196,9 @@ impl MobileBridge {
     }
 
     pub fn access_code_read(&mut self, read: Result<Secret, Failure>, cx: &mut Cx<Act>) {
-        self.run.access_code = read.ok().map(|secret| secret.value).filter(|code| !code.is_empty());
-        if std::mem::replace(&mut self.run.access_known, true) {
+        let now = read.ok().map(|secret| secret.value).filter(|code| !code.is_empty());
+        let before = std::mem::replace(&mut self.run.access_code, now);
+        if std::mem::replace(&mut self.run.access_known, true) && before != self.run.access_code {
             self.redial(cx);
         } else {
             self.sync_dials(cx);

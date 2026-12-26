@@ -87,6 +87,7 @@ pub struct World {
     pub transcripts: Arc<FakeTranscripts>,
     pub awake: Arc<FakeKeepAwake>,
     pub fs_silent: bool,
+    pub secrets_silent: bool,
     last_link: u64,
     read: usize,
 }
@@ -132,6 +133,7 @@ impl World {
             transcripts: Arc::default(),
             awake: Arc::default(),
             fs_silent: false,
+            secrets_silent: false,
             last_link: 0,
             read: 0,
         };
@@ -147,11 +149,13 @@ impl World {
             .serve::<LinksV1>(self.links.clone())
             .serve::<LanV1>(self.lan.clone())
             .serve::<ApprovalsV1>(self.net.clone())
-            .serve::<SecretsV1>(self.secrets.clone())
             .serve::<LegacyV1>(self.legacy.clone())
             .serve::<ControlV1>(self.control.clone())
             .serve::<TranscriptV1>(self.transcripts.clone())
             .serve::<KeepAwakeV1>(self.awake.clone());
+        if !self.secrets_silent {
+            fake = fake.serve::<SecretsV1>(self.secrets.clone());
+        }
         if !self.fs_silent {
             fake = fake.serve::<FsV1>(self.fs.clone());
         }

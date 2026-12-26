@@ -241,3 +241,24 @@ fn a_phone_goes_on_over_the_relay_when_the_plugin_opens_again() {
     assert_eq!(world.links.seen().dials.len(), dials);
     assert_eq!(world.ask(link, &mut phone, "desktop.about", json!({}))["ok"], true);
 }
+
+#[test]
+fn reading_the_access_code_late_and_twice_does_not_cut_the_relay() {
+    let mut world = World::relayed();
+    let mut phone = over_relay("phone-0001");
+    pairs(&mut world, &mut phone);
+    let room = active(&world);
+    let link = world.dialed(&room);
+    world.greets(link, &mut phone, With::Nothing).unwrap();
+    world.says_ready(link, &mut phone);
+    let dials = world.links.seen().dials.len();
+    world.secrets_silent = true;
+    world.reopen(&[("relay", json!(true)), ("relayUrl", json!("wss://relay.example/ws"))]);
+    let reads = world.pending("get");
+    assert!(reads.len() > 1, "{reads:?}");
+    for (read, _) in reads {
+        world.fake.fail(read, "not-found", "no code");
+    }
+    assert_eq!(world.links.seen().dials.len(), dials);
+    assert_eq!(world.ask(link, &mut phone, "desktop.about", json!({}))["ok"], true);
+}
