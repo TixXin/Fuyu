@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     hash::{DefaultHasher, Hash, Hasher},
     ops::{Deref, DerefMut},
@@ -6,7 +7,7 @@ use std::{
     sync::Arc,
 };
 
-use app_kernel::{Kernel, Status};
+use app_kernel::{Kernel, Plugin, Status};
 use fuyu_api::{
     BlockKind, Manifest, Point, Setting, SettingKind, SettingsBlock, SettingsGroup, SettingsOptions,
     SettingsQuery, Words, conditions_hold, is_wanted,
@@ -14,6 +15,9 @@ use fuyu_api::{
 use serde_json::Value;
 
 use crate::{Deputy, Hook};
+
+#[cfg(test)]
+mod tests;
 
 const ANSWERS_THROUGH: &str = "relay/v1";
 
@@ -102,6 +106,15 @@ fn blocks(manifest: &Manifest) -> Vec<SettingsBlock> {
 
 impl Entry {
     pub fn from_manifest(manifest: &Manifest, values: Result<BTreeMap<String, Value>, String>, running: bool) -> Self {
+        Self::with_blocks(manifest, values, running, blocks(manifest))
+    }
+
+    fn with_blocks(
+        manifest: &Manifest,
+        values: Result<BTreeMap<String, Value>, String>,
+        running: bool,
+        blocks: Vec<SettingsBlock>,
+    ) -> Self {
         let failed = values.is_err();
         let mut settings = if failed { Vec::new() } else { manifest.settings.clone() };
         let mut current = values.unwrap_or_default();
@@ -114,7 +127,7 @@ impl Entry {
         Self {
             plugin: manifest.id.clone(), title: manifest.title.clone(), settings,
             values: FormValues {
-                current, read_at: Some(std::time::Instant::now()), groups: manifest.settings_groups.clone(), blocks: blocks(manifest), running, failed,
+                current, read_at: Some(std::time::Instant::now()), groups: manifest.settings_groups.clone(), blocks, running, failed,
                 version: manifest.version.clone(), ..FormValues::default()
             },
         }
@@ -207,37 +220,116 @@ pub trait Store: Send + Sync + 'static {
     fn choose_hooks(&self, agent: &str, plugin: &str) -> Result<(), String>;
 }
 
+fn target(block: &SettingsBlock) -> Option<&str> {
+    block.extra.get("target").and_then(Value::as_str).filter(|id| *id != "self")
+}
+
+pub(crate) fn read_entries(
+    plugins: &[Plugin],
+    mut read: impl FnMut(&str) -> Result<BTreeMap<String, Value>, String>,
+) -> Vec<Entry> {
+    let mut targets = BTreeSet::new();
+    let declared: Vec<_> = plugins.iter().filter_map(|plugin| {
+        let manifest = plugin.manifest.as_deref()?;
+        let blocks = blocks(manifest);
+        targets.extend(blocks.iter().filter_map(target).map(str::to_owned));
+        Some((plugin, manifest, blocks))
+    }).collect();
+    declared.into_iter().filter_map(|(plugin, manifest, blocks)| {
+        if manifest.settings.is_empty() && blocks.is_empty() && !targets.contains(&manifest.id) {
+            return None;
+        }
+        let running = crate::desk::available(plugin)
+            && matches!(plugin.status, Status::Running | Status::Idle | Status::Starting);
+        let mut entry = Entry::with_blocks(manifest, read(&plugin.id), running, blocks);
+        entry.values.previews = previews(&plugin.folder, manifest);
+        Some(entry)
+    }).collect()
+}
+
+fn lists_field(entry: &Entry) -> bool {
+    let mut visible = Cow::Borrowed(entry.settings.as_slice());
+    for (index, field) in entry.settings.iter().enumerate() {
+        if !field.systems.is_empty() && !crate::spec::shown(field) {
+            visible.to_mut()[index].extra.insert("hidden".into(), Value::Bool(true));
+        }
+    }
+    entry.settings.iter().any(|field| {
+        crate::spec::shown(field) && (!field.condition_problems(&entry.settings).is_empty()
+            || is_wanted(&visible, &field.key, &|s| entry.now(s).clone()))
+    })
+}
+
+fn lists_block(owner: &Entry, block: &SettingsBlock) -> bool {
+    let Ok(tests) = block.show_if() else { return true };
+    tests.iter().any(|test| {
+        !owner.settings.iter().any(|s| s.key == test.key && s.kind != SettingKind::Password)
+    }) || conditions_hold(&owner.settings, &tests, &|s| owner.now(s).clone())
+}
+
+pub(crate) fn settings_pages(entries: &[Entry]) -> BTreeSet<String> {
+    let readable: BTreeSet<_> = entries.iter().filter(|e| !e.values.failed)
+        .map(|e| e.plugin.as_str()).collect();
+    let mut pages = BTreeSet::new();
+    for owner in entries {
+        if owner.values.failed || lists_field(owner) {
+            pages.insert(owner.plugin.clone());
+        }
+        if owner.values.failed { continue; }
+        for block in &owner.values.blocks {
+            if !lists_block(owner, block) { continue; }
+            let page = target(block).filter(|id| readable.contains(*id)).unwrap_or(&owner.plugin);
+            pages.insert(page.to_owned());
+        }
+    }
+    pages
+}
+
+fn paths_fit(field: &Setting, value: &Value) -> bool {
+    if !matches!(field.kind, SettingKind::File | SettingKind::Folder) { return true; }
+    let Ok(details) = field.details() else { return false };
+    let fits = |item: &Value| {
+        let Some(text) = item.as_str() else { return false };
+        if text.is_empty() { return true; }
+        let path = Path::new(text);
+        match path.metadata() {
+            Ok(meta) => {
+                let bundle = cfg!(target_os = "macos") && path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("app"));
+                if field.kind == SettingKind::Folder { meta.is_dir() && !bundle } else { meta.is_file() || bundle }
+            }
+            Err(why) => !details.must_exist && why.kind() == std::io::ErrorKind::NotFound,
+        }
+    };
+    if details.multiple { value.as_array().is_some_and(|paths| paths.iter().all(fits)) } else { fits(value) }
+}
+
+fn check_write(plugins: &[Plugin], plugin: &str, key: &str, value: Option<&Value>) -> Result<(), &'static str> {
+    let installed = plugins.iter().find(|p| p.id.as_ref() == plugin)
+        .ok_or("插件未安装 / Plugin not installed")?;
+    let manifest = installed.manifest.as_deref().ok_or("读不到插件清单 / Plugin manifest unavailable")?;
+    if matches!(installed.status, Status::Updating) || manifest.id != plugin || manifest.version != installed.version {
+        return Err("插件正在变更，请刷新后重试 / Plugin changed. Refresh and retry.");
+    }
+    let field = manifest.settings.iter().find(|s| s.key == key).ok_or("未知设置 / Unknown setting")?;
+    if matches!(field.kind, SettingKind::Password | SettingKind::Unknown)
+        || value.is_some_and(|v| !field.accepts(v)) {
+        return Err("设置值不符合当前清单 / Invalid value for the current setting");
+    }
+    if value.is_some_and(|v| !paths_fit(field, v)) {
+        return Err("路径不符合要求 / Invalid path");
+    }
+    Ok(())
+}
+
 impl Store for Kernel {
     fn read(&self) -> Vec<Entry> {
-        let plugins = self.plugins();
-        let targets: BTreeSet<_> = plugins.iter().filter_map(|p| p.manifest.as_ref())
-            .flat_map(|manifest| &manifest.points)
-            .filter(|point| point.kind == Point::Settings)
-            .filter_map(|p| p.extra.get("target").and_then(Value::as_str).map(str::to_owned))
-            .collect();
-        plugins.into_iter()
-            .filter_map(|plugin| {
-                let running = crate::desk::available(&plugin)
-                    && matches!(plugin.status, Status::Running | Status::Idle | Status::Starting);
-                let manifest = plugin.manifest?;
-                if !targets.contains(&manifest.id) && manifest.settings.is_empty() && manifest.settings_blocks.is_empty()
-                    && !manifest.points.iter().any(|p| p.kind == Point::Settings) { return None; }
-                let mut entry = Entry::from_manifest(&manifest, self.settings(&plugin.id), running);
-                entry.values.previews = previews(&plugin.folder, &manifest);
-                Some(entry)
-            })
-            .collect()
+        read_entries(&self.plugins(), |id| self.settings(id))
     }
 
     fn write(&self, plugin: &str, key: &str, value: Option<Value>) -> Result<(), String> {
-        let manifest = self.plugins().into_iter().find(|p| p.id.as_ref() == plugin)
-            .and_then(|p| p.manifest).ok_or("插件未安装 / plugin not installed")?;
-        let field = manifest.settings.iter().find(|s| s.key == key).ok_or("未知设置 / unknown setting")?;
-        if matches!(field.kind, SettingKind::Password | SettingKind::Unknown)
-            || value.as_ref().is_some_and(|v| !field.accepts(v)) {
-            return Err("设置值不对 / invalid setting value".into());
-        }
-        self.set(plugin, key, value)
+        check_write(&self.plugins(), plugin, key, value.as_ref())?;
+        Kernel::set(self, plugin, key, value)
+            .map_err(|_| "插件设置保存失败，请刷新后重试 / Could not save plugin settings. Refresh and retry.".to_owned())
     }
 
     fn deputy(&self) -> Deputy {
