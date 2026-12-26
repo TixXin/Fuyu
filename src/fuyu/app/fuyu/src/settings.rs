@@ -1,10 +1,16 @@
-use std::{cell::RefCell, rc::Rc, sync::Arc};
+use std::{
+    cell::{OnceCell, RefCell},
+    rc::{Rc, Weak},
+    sync::Arc,
+};
 
 use app_kernel::Preferences;
 use app_shell_native::{in_dock, to_front};
 use app_shell_settings::{Desk, FreshSettings, OpenFresh, OpenSettings, SettingsWindow, Target, open, open_fresh};
 use app_shell_ui::Island;
 use gpui::{App, Context, Entity, Render, Window, WindowHandle, WindowId};
+
+use crate::plugins::Bridge;
 
 #[derive(Default)]
 enum Shown {
@@ -26,6 +32,7 @@ enum Fresh {
 pub struct Settings {
     kept: Preferences,
     desk: Arc<Desk>,
+    plugins: Rc<OnceCell<Weak<Bridge>>>,
     shown: Rc<RefCell<Shown>>,
     fresh: Rc<RefCell<Fresh>>,
     #[cfg(debug_assertions)]
@@ -38,6 +45,7 @@ impl Settings {
     pub fn new(kept: Preferences, cx: &mut App) -> Self {
         let settings = Self {
             desk: Arc::new(Desk::new(kept.clone())),
+            plugins: Rc::default(),
             kept,
             shown: Rc::default(),
             fresh: Rc::default(),
@@ -47,12 +55,25 @@ impl Settings {
             place: Rc::default(),
         };
         let here = settings.clone();
-        cx.on_window_closed(move |_, id| here.closed(id)).detach();
+        cx.on_window_closed(move |cx, id| here.closed(id, cx)).detach();
         settings
     }
 
     pub fn desk(&self) -> Arc<Desk> {
         Arc::clone(&self.desk)
+    }
+
+    pub fn use_plugins(&self, plugins: &Rc<Bridge>) {
+        self.plugins.get_or_init(|| Rc::downgrade(plugins));
+    }
+
+    fn connect_pages(&self, settings: &mut SettingsWindow, window: &mut Window, cx: &mut Context<SettingsWindow>) {
+        let Some(bridge) = self.plugins.get().and_then(Weak::upgrade) else { return };
+        let Some(kernel) = self.desk.plugin_kernel() else {
+            settings.wait_for_plugin_pages();
+            return;
+        };
+        bridge.connect_settings(kernel, settings, window, cx);
     }
 
     fn window(&self) -> Option<WindowHandle<SettingsWindow>> {
@@ -67,13 +88,23 @@ impl Settings {
             *wanted = target;
             return;
         }
-        if let Some(window) = self.window()
-            && turn_to(window, target.clone(), cx)
-        {
+        if let Some(window) = self.window() && to_the_front(window, |settings, window, cx| {
+            self.connect_pages(settings, window, cx);
+            settings.go(target.clone(), window, cx);
+        }, cx) {
             return;
         }
         self.shown.replace(Shown::Opening(target.clone()));
         in_dock(true);
+        let waiting = self.plugins.get().is_some() && self.desk.plugin_kernel().is_none();
+        let wants_plugin = matches!(target, Target::Plugin(_) | Target::Field {
+            page: app_shell_settings::PLUGINS, plugin: Some(_), ..
+        });
+        let target = if waiting && wants_plugin {
+            Target::Page(app_shell_settings::PLUGINS)
+        } else {
+            target
+        };
         let opening = open(OpenSettings { source: self.desk(), target: target.clone() }, cx);
         let here = self.clone();
         cx.spawn(async move |cx| match opening.await {
@@ -81,7 +112,9 @@ impl Settings {
                 let before = here.shown.replace(Shown::Open(window));
                 cx.update(|cx| {
                     to_the_front(window, |settings, window, cx| {
-                        if let Shown::Opening(wanted) = before && wanted != target {
+                        here.connect_pages(settings, window, cx);
+                        let started = waiting && here.desk.plugin_kernel().is_some();
+                        if let Shown::Opening(wanted) = before && (wanted != target || started) {
                             settings.go(wanted, window, cx);
                         }
                     }, cx);
@@ -168,8 +201,11 @@ impl Settings {
         }
     }
 
-    fn closed(&self, id: WindowId) {
+    fn closed(&self, id: WindowId, cx: &mut App) {
         if self.window().is_some_and(|window| window.window_id() == id) {
+            if let Some(bridge) = self.plugins.get().and_then(Weak::upgrade) {
+                bridge.settings_closed(id, cx);
+            }
             self.shown.replace(Shown::Closed);
         } else if self.fresh_window().is_some_and(|window| window.window_id() == id) {
             self.fresh.replace(Fresh::Closed);
@@ -181,7 +217,10 @@ impl Settings {
 
     pub fn reload(&self, cx: &mut App) {
         if let Some(window) = self.window() {
-            drop(window.update(cx, |settings, window, cx| settings.reload(window, cx)));
+            drop(window.update(cx, |settings, window, cx| {
+                self.connect_pages(settings, window, cx);
+                settings.reload(window, cx);
+            }));
         }
         if let Some(window) = self.fresh_window() {
             drop(window.update(cx, |settings, _, cx| settings.reload(cx)));
@@ -201,10 +240,6 @@ impl Settings {
     pub fn is_open(&self) -> bool {
         self.window().is_some()
     }
-}
-
-fn turn_to(window: WindowHandle<SettingsWindow>, target: Target, cx: &mut App) -> bool {
-    to_the_front(window, |settings, window, cx| settings.go(target, window, cx), cx)
 }
 
 fn to_the_front<V: Render>(window: WindowHandle<V>, first: impl FnOnce(&mut V, &mut Window, &mut Context<V>), cx: &mut App) -> bool {

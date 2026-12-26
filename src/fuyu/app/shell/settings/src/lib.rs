@@ -45,6 +45,7 @@ pub use source::{Act, BarItemsSave, Card, Doing, Facts, Offer, Source};
 pub use source::BarMoveSave;
 pub use source::GeneralSave;
 pub use source::{NoticeEdit, NoticeSave, NoticeSaveError, NoticeSourceEdit, NoticeSwitchEdit};
+pub use spec::sections as plugin_sections;
 pub use startup::{AtLogin, LoginItem};
 pub use store::{Entry, Store};
 pub use trouble::{

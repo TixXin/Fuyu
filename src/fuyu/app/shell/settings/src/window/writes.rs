@@ -330,9 +330,10 @@ impl SettingsWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.begin_plugin_pages(&kernel, cx) { return; }
         *lock(&self.writes.kernel) = Some(kernel);
         let mount: Mount = Rc::new(mount);
-        self._heard.push(cx.subscribe_in(&self.form, window, move |this, _, event: &FormAction, window, cx| {
+        self.plugin_views.heard = Some(cx.subscribe_in(&self.form, window, move |this, _, event: &FormAction, window, cx| {
             if let FormAction::Load { key, request } = event
                 && spec::parts(key).is_some_and(|(_, name)| name.starts_with(spec::BLOCK)) {
                 this.load_view(key.clone(), *request, mount.clone(), window, cx);
@@ -361,7 +362,7 @@ impl SettingsWindow {
                 draft.insert(field.key.clone(), value);
             }
         }
-        let preview = (block.kind == BlockKind::Preview).then_some(draft);
+        let preview = entry.preview_values(block, draft);
         let surface = Surface::new(Point::Settings, block.view_id.clone());
         let plugin = plugin.to_owned();
         if !running(&kernel, &plugin) {
@@ -370,27 +371,38 @@ impl SettingsWindow {
         }
         let frame = Frame::new(request.width, request.height, request.dark);
         let (close, owner, at) = (kernel.clone(), plugin.clone(), surface.clone());
+        let slot = self.plugin_views.slot(&key);
+        let leave = self.plugin_views.leave(key.clone());
         let appeared = self.form.update(cx, |form, _| {
-            form.on_leave(&key, request, move || close.visible(&owner, at, false))
+            form.on_leave(&key, request, move || {
+                leave();
+                close.visible(&owner, at, false);
+            })
         });
         if appeared { kernel.visible(&plugin, surface.clone(), true); }
-        cx.spawn_in(window, async move |this, cx| {
-            let answer = kernel.render(&plugin, surface.clone(), frame).await;
-            let node = answer.ok().and_then(|bytes| serde_json::from_slice::<Node>(&bytes).ok());
+        let active = Rc::downgrade(&slot);
+        slot.replace(Some(cx.spawn_in(window, async move |this, cx| {
+            let node = cx.background_spawn(super::plugin_view::render(kernel.clone(), plugin.clone(), surface.clone(), frame)).await;
             let _ = this.update_in(cx, |this, window, cx| {
                 if !this.form.read(cx).current(&key, request) { return; }
+                if !this.plugin_form_visible(window) {
+                    this.form.update(cx, |form, cx| form.retry(&key, cx));
+                    return;
+                }
                 let draw = node.filter(|_| running(&kernel, &plugin))
-                    .and_then(|node| mount(&plugin, &surface, node, preview, window, cx));
+                    .and_then(|node| mount(&plugin, &surface, node, preview, window, cx))
+                    .map(|draw| super::plugin_view::while_shown(draw, key.clone(), this.form.downgrade(), active));
                 this.form.update(cx, |form, cx| form.loaded(&key, request, draw, cx));
             });
-        }).detach();
+        })));
     }
 
     pub fn plugin_view_changed(&self, plugin: &str, view: &str, cx: &mut Context<Self>) {
         if let Some(entry) = self.plugin_entry(plugin) {
-            for block in entry.values.blocks.iter().filter(|b| b.view_id == view) {
-                let key = spec::key(plugin, &format!("{}{}", spec::BLOCK, block.id));
-                self.form.update(cx, |form, cx| form.redraw(&key, cx));
+            for (key, block) in entry.plugin_views() {
+                if block.view_id == view && self.plugin_views.active(&key) {
+                    self.form.update(cx, |form, cx| form.redraw(&key, cx));
+                }
             }
         }
     }
