@@ -1,5 +1,6 @@
 use std::time::{Duration, Instant};
 
+use app_kit::Theme;
 use app_shell_native::{Panel, Reason};
 use gpui::{App, Context, KeyDownEvent, Window};
 
@@ -9,7 +10,6 @@ use super::{
 };
 
 const FRESH: Duration = Duration::from_secs(1);
-const HANDED_OVER: Duration = Duration::from_millis(80);
 
 fn is_writing(window: &Window) -> bool {
     window.context_stack().iter().any(|on| on.contains("Input"))
@@ -108,8 +108,9 @@ pub(super) fn close(seat: Seat, cx: &mut App) {
         panel.give_back_keyboard(Reason::Asked);
         panel.show(false);
     });
+    let handed_over = Theme::of(cx).motion.echo;
     cx.spawn(async move |cx| {
-        cx.background_executor().timer(HANDED_OVER).await;
+        cx.background_executor().timer(handed_over).await;
         drop(panel);
         cx.update(remove);
     })

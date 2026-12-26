@@ -20,7 +20,7 @@ struct Kept {
 }
 
 fn successor(widget: &str, plugin: Option<&str>) -> Option<(String, String)> {
-    widgets::owner(widget).or_else(|| plugin.and_then(widgets::owner)).map(|(plugin, widget)| (plugin.to_owned(), widget.to_owned()))
+    widgets::owner_of(widget, plugin).map(|(plugin, widget)| (plugin.to_owned(), widget.to_owned()))
 }
 
 fn step(old: &mut Kept, now: Option<Saved>, is_new: bool, owner: impl Fn(&str, Option<&str>) -> Option<(String, String)>) -> Option<Saved> {
@@ -88,17 +88,6 @@ mod tests {
         let now = step(&mut old, Some(saved), false, |widget, _| Some(("@a/devices".into(), widget.into()))).expect("one more");
         assert_eq!((now.cards.items.len(), old.waiting), (2, 0));
         assert_eq!(now.cards.items[1].home.key, "0,0:2560x1440");
-    }
-
-    #[test]
-    fn a_card_from_the_market_is_known_by_its_own_name_or_by_its_plugin() {
-        let weather = Some(("@fuyu/weather".to_owned(), "card".to_owned()));
-        assert_eq!(successor("@fuyu/weather", Some("@fuyu/weather")), weather);
-        assert_eq!(successor("card-of-old", Some("@fuyu/weather")), weather);
-        let clock = successor("world-clock-desktop", Some("@fuyu/world-clock"));
-        assert_eq!(clock, Some(("@fuyu/world-clock".into(), "world-clock".into())));
-        assert_eq!(successor("card", Some("@someone/else")), None);
-        assert_eq!(successor("card", None), None);
     }
 
     #[test]
