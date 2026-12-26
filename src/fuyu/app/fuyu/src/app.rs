@@ -1,7 +1,7 @@
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
-    sync::{Arc, OnceLock},
+    sync::{Arc, OnceLock, mpsc},
     time::{Duration, Instant},
 };
 
@@ -76,7 +76,8 @@ pub enum Event {
     Moment(Moment),
     Tray(TrayTold),
     Update(Updated),
-    UpdatePicked,
+    UpdatePicked(String),
+    UpdateProbe(mpsc::Sender<()>),
     TrayDeed(Deed),
     TrayMenu,
     TraySettings,
@@ -287,9 +288,9 @@ impl Front {
         }
     }
 
-    fn pick_update(&self) {
+    fn pick_update(&self, version: Option<String>) {
         if let Some(updates) = &self.updates {
-            updates.pick();
+            updates.pick(version);
         }
     }
 
@@ -314,9 +315,6 @@ impl Front {
             return;
         }
         drop(self.tray.take());
-        if let Some(updates) = &self.updates {
-            updates.confirm();
-        }
         self.slips.stop();
         drop(self.island.update(cx, |island, window, cx| island.close_up(window, cx)));
         let (said, heard) = oneshot::channel::<()>();
@@ -344,15 +342,21 @@ impl Front {
                 tray::ask_login(self.login.as_ref(), &self.events, cx);
                 cx.update(|cx| self.tray_card.update(cx, |card, cx| card.clicked(icon, cx)));
             }
-            Event::Tray(TrayTold::Picked(id)) if id == crate::tray::UPDATE => self.pick_update(),
-            Event::Tray(TrayTold::Picked(id)) => match MenuPick::read(&id) {
-                Some(pick) => self.tray_deed(pick.deed(self.shown.get()), cx),
-                None if cx.update(|cx| self.plugins.desktop_picked(&id, cx)) => {}
-                None => log::warn!("no menu has a row called {id}"),
+            Event::Tray(TrayTold::Picked(id)) if id == crate::tray::UPDATE => self.pick_update(None),
+            Event::Tray(TrayTold::Picked(id)) => match (id.strip_prefix(crate::tray::UPDATE_VERSION), MenuPick::read(&id)) {
+                (Some(version), _) => self.pick_update(Some(version.to_owned())),
+                (_, Some(pick)) => self.tray_deed(pick.deed(self.shown.get()), cx),
+                _ if cx.update(|cx| self.plugins.desktop_picked(&id, cx)) => {}
+                _ => log::warn!("no menu has a row called {id}"),
             },
             Event::TrayDeed(deed) => self.tray_deed(deed, cx),
             Event::Update(said) => self.updated(said, cx),
-            Event::UpdatePicked => self.pick_update(),
+            Event::UpdatePicked(version) => self.pick_update(Some(version)),
+            Event::UpdateProbe(reply) => {
+                if !self.leaving.get() && self.engine.get().is_some() && self.island.update(cx, |_, _, _| ()).is_ok() {
+                    let _ = reply.send(());
+                }
+            }
             Event::TrayMenu => self.tray_menu(cx),
             Event::TraySettings => self.apply_tray_settings(cx),
             Event::Desktop => cx.update(|cx| {
@@ -542,7 +546,8 @@ impl Front {
     }
 }
 
-fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) {
+fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) -> mpsc::Receiver<()> {
+    let (ready, started) = mpsc::channel();
     let running = Arc::clone(engine);
     let (changed, events) = (Arc::clone(&setup.changed), setup.events.clone());
     let work = move || match Engine::start(setup) {
@@ -558,12 +563,14 @@ fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) {
             settings.permissions_ready(Arc::new(Grants(engine.permissions())));
             drop(running.set(engine));
             changed();
+            let _ = ready.send(());
         }
         Err(error) => log::error!("plugins cannot run: {error}"),
     };
     if let Err(error) = std::thread::Builder::new().name("engine-start".into()).spawn(work) {
         log::error!("plugins cannot run: {error}");
     }
+    started
 }
 
 async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: Arc<Again>, slips: Arc<Slips>, cx: &mut AsyncApp) -> Result<(), String> {
@@ -661,7 +668,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         settings.desk().login_ready(Arc::clone(item));
     }
     tray::ask_login(login.as_ref(), &events, cx);
-    start_engine(&engine, setup, settings.desk());
+    let started = start_engine(&engine, setup, settings.desk());
     let now = app_system_base::clock::wall_ms() as f64;
     let backed_up = backed_up.into_iter().map(|said| about_backup(said, lang, now));
     for notice in greeting(mood, lang, now).into_iter().chain(backed_up) {
@@ -697,7 +704,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let tray = cx.update(|_| Menu::show(lang, mark, icon_on, Arc::new(move |told| drop(picks.unbounded_send(Event::Tray(told))))));
     let tray = tray.inspect_err(|error| log::error!("there is no tray icon: {error}")).ok();
     log::info!("the island is up after {} ms", begun.elapsed().as_millis());
-    let updates = update::start(&data, Arc::clone(&engine), events.clone());
+    let updates = update::start(&data, Arc::clone(&engine), started, events.clone());
     if let Some(updates) = &updates {
         settings.desk().updates_ready(Arc::new(updates.clone()));
     }

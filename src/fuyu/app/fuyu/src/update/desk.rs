@@ -8,7 +8,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use app_market::update::{Channel, Fetch, Offer, Plan, check, download, failed_version, keep_previous, last_failure, news_of_failure, verify};
+use app_market::update::{
+    Channel, Fetch, Offer, Plan, cancel_handoff, check, download, failed_version, keep_previous,
+    last_failure, news_of_failure, verify,
+};
 use app_shell_settings::{Last, News, Stage, Undone, Updater};
 use app_system_base::clock::wall_ms;
 use semver::Version;
@@ -48,9 +51,11 @@ pub enum State {
     Downloading(String),
     Ready(Offer, PathBuf),
     Portable(String),
+    Installing(String),
 }
 
 pub trait Outside: Send + 'static {
+    fn ready(&self) -> bool;
     fn fetch(&self) -> Option<Box<dyn Fetch>>;
     fn say(&self, said: Said);
     fn hand_over(&self, plan: &Plan) -> io::Result<()> {
@@ -62,7 +67,9 @@ pub trait Outside: Send + 'static {
 }
 
 enum Ask {
-    Pick,
+    Check,
+    Install(String),
+    Browse(String),
     Channel(Channel),
 }
 
@@ -98,12 +105,13 @@ impl Updater for Updates {
             State::Downloading(version) => Stage::Downloading(version.clone()),
             State::Ready(offer, _) => Stage::Ready(offer.version.to_string()),
             State::Portable(version) => Stage::Portable(version.clone()),
+            State::Installing(version) => Stage::Installing(version.clone()),
         };
         News { stage, beta: shown.beta, last: shown.last.clone(), undone }
     }
 
-    fn pick(&self) {
-        Updates::pick(self);
+    fn pick(&self, version: Option<String>) {
+        Updates::pick(self, version);
     }
 
     fn take_betas(&self, on: bool) -> Result<(), String> {
@@ -124,9 +132,8 @@ impl Updates {
         let work = setup.work.clone();
         let mut desk = Desk { setup, outside, shown: Arc::clone(&shown), failures: 0 };
         let run = move || {
-            if waits_to_be_confirmed(&desk.setup.work) {
-                std::thread::sleep(desk.setup.settled);
-                confirm(&desk.setup.work);
+            if !desk.settle() {
+                return;
             }
             if let Some(setback) = news_of_failure(&desk.setup.work) {
                 desk.outside.say(match (setback.short, setback.kept) {
@@ -139,8 +146,14 @@ impl Updates {
             let mut next = Instant::now() + desk.setup.first;
             loop {
                 match asked.recv_timeout(next.saturating_duration_since(Instant::now())) {
-                    Ok(Ask::Pick) => desk.picked(),
-                    Ok(Ask::Channel(channel)) => next = Instant::now() + desk.turn_to(channel),
+                    Ok(ask) => {
+                        if let Some(wait) = desk.picked(ask) {
+                            next = Instant::now() + wait;
+                        }
+                        if matches!(desk.state(), State::Installing(_)) {
+                            return;
+                        }
+                    }
                     Err(RecvTimeoutError::Timeout) => next = Instant::now() + desk.look(false),
                     Err(RecvTimeoutError::Disconnected) => return,
                 }
@@ -154,10 +167,6 @@ impl Updates {
         lock(&self.shown).state.clone()
     }
 
-    pub fn confirm(&self) {
-        confirm(&self.work);
-    }
-
     pub fn waiting(&self) -> Option<String> {
         match self.state() {
             State::Ready(offer, _) => Some(offer.version.to_string()),
@@ -166,8 +175,14 @@ impl Updates {
         }
     }
 
-    pub fn pick(&self) {
-        let _ = self.asks.send(Ask::Pick);
+    pub fn pick(&self, version: Option<String>) {
+        let ask = match (version, self.state()) {
+            (None, State::Idle) => Ask::Check,
+            (Some(version), State::Ready(offer, _)) if offer.version.to_string() == version => Ask::Install(version),
+            (Some(version), State::Portable(shown)) if shown == version => Ask::Browse(version),
+            _ => return,
+        };
+        let _ = self.asks.send(ask);
     }
 }
 
@@ -179,6 +194,18 @@ struct Desk<O> {
 }
 
 impl<O: Outside> Desk<O> {
+    fn settle(&self) -> bool {
+        if !waits_to_be_confirmed(&self.setup.work) {
+            return true;
+        }
+        std::thread::sleep(self.setup.settled);
+        if !self.outside.ready() {
+            return false;
+        }
+        confirm(&self.setup.work);
+        !waits_to_be_confirmed(&self.setup.work)
+    }
+
     fn state(&self) -> State {
         lock(&self.shown).state.clone()
     }
@@ -267,9 +294,7 @@ impl<O: Outside> Desk<O> {
         }
     }
 
-    fn install(&self, offer: &Offer, installer: PathBuf) -> Result<(), String> {
-        let version = offer.version.to_string();
-        verify(&installer, &offer.signature, &self.setup.key, &version)?;
+    fn install(&self, version: String, installer: PathBuf) -> Result<(), String> {
         let plan = Plan {
             from: VERSION.to_owned(),
             to: version,
@@ -283,29 +308,45 @@ impl<O: Outside> Desk<O> {
             give_up: false,
         };
         keep_previous(&plan).map_err(|error| format!("the old version cannot be kept: {error}"))?;
-        self.outside.hand_over(&plan).map_err(|error| format!("the updater cannot be started: {error}"))
+        self.outside.hand_over(&plan).map_err(|error| {
+            if let Err(why) = cancel_handoff(&plan) {
+                log::error!("the pending update could not be cancelled: {why}");
+            }
+            format!("the updater cannot be started: {error}")
+        })
     }
 
-    fn picked(&mut self) {
-        match self.state() {
-            State::Idle => {
+    fn not_started(&self, state: State, error: String) {
+        log::error!("{error}");
+        self.end(state, Last::NotStarted(error));
+        self.outside.say(Said::NotStarted);
+    }
+
+    fn picked(&mut self, ask: Ask) -> Option<Duration> {
+        match (ask, self.state()) {
+            (_, State::Installing(_)) => {}
+            (Ask::Channel(channel), _) => return Some(self.turn_to(channel)),
+            (Ask::Check, State::Idle) => {
                 self.look(true);
             }
-            State::Ready(offer, installer) => match self.install(&offer, installer) {
-                Ok(()) => self.outside.say(Said::Leaving),
-                Err(error) => {
-                    log::error!("{error}");
-                    self.end(State::Idle, Last::NotStarted(error));
-                    self.outside.say(Said::NotStarted);
+            (Ask::Install(version), State::Ready(offer, installer)) if offer.version.to_string() == version => {
+                self.set(State::Installing(version.clone()));
+                if let Err(error) = verify(&installer, &offer.signature, &self.setup.key, &version) {
+                    self.not_started(State::Idle, error);
+                } else if let Err(error) = self.install(version, installer.clone()) {
+                    self.not_started(State::Ready(offer, installer), error);
+                } else {
+                    self.outside.say(Said::Leaving);
                 }
-            },
-            State::Portable(version) => {
+            }
+            (Ask::Browse(version), State::Portable(shown)) if version == shown => {
                 if let Err(error) = self.outside.browse(&format!("{RELEASES}{version}")) {
                     log::warn!("the download page does not open: {error}");
                 }
             }
-            State::Checking | State::Downloading(_) => {}
+            _ => {}
         }
+        None
     }
 }
 

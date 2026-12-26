@@ -18,7 +18,7 @@ const ID: &str = "mood";
 const USUAL: &str = "usual";
 const LOOK: &str = "look";
 const UPDATE: &str = "update";
-const INSTALL: &str = "install";
+const INSTALL: &str = "install:";
 const REOPENED_MS: f64 = 8_000.0;
 
 fn safely(safe: Safe) -> (Word, Option<Word>) {
@@ -81,8 +81,8 @@ pub fn about_update(said: &Said, lang: Lang, at: f64) -> Option<Notice> {
     };
     let button = |action: &str, word: Word| Button { action: action.to_owned(), label: word.text(lang).to_owned(), ..Button::default() };
     let buttons = match said {
-        Said::Ready(_) => vec![button(INSTALL, Word::UpdateNow)],
-        Said::Portable(_) => vec![button(INSTALL, Word::OpenDownload)],
+        Said::Ready(_) => vec![button(&format!("{INSTALL}{version}"), Word::UpdateNow)],
+        Said::Portable(_) => vec![button(&format!("{INSTALL}{version}"), Word::OpenDownload)],
         _ => Vec::new(),
     };
     let banner = Banner {
@@ -108,7 +108,7 @@ pub fn pressed(id: &str, action: &str) -> Option<Event> {
     match (id, action) {
         (ID, USUAL) => Some(Event::Reopen(Reopen::Usual)),
         (ID, LOOK) => Some(Event::Trouble),
-        (UPDATE, INSTALL) => Some(Event::UpdatePicked),
+        (UPDATE, action) => action.strip_prefix(INSTALL).map(|version| Event::UpdatePicked(version.to_owned())),
         _ => None,
     }
 }

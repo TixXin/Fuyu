@@ -150,12 +150,14 @@ pub fn download(
         }
         take_away(&done)?;
     }
-    let wanted = About { url: offer.url.clone(), signature: offer.signature.clone() };
-    if files::read::<About>(&about).ok().flatten().as_ref() != Some(&wanted) {
-        take_away(&part)?;
-        files::write(&about, &wanted).map_err(|error| format!("{}: {error}", about.display()))?;
+    if !part.is_file() || checked(&part).is_err() {
+        let wanted = About { url: offer.url.clone(), signature: offer.signature.clone() };
+        if files::read::<About>(&about).ok().flatten().as_ref() != Some(&wanted) {
+            take_away(&part)?;
+            files::write(&about, &wanted).map_err(|error| format!("{}: {error}", about.display()))?;
+        }
+        from_somewhere(fetch, offer, mirrors, &part, &checked)?;
     }
-    from_somewhere(fetch, offer, mirrors, &part, &checked)?;
     std::fs::rename(&part, &done).map_err(|error| format!("{}: {error}", done.display()))?;
     Ok(done)
 }

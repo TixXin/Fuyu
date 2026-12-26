@@ -483,9 +483,9 @@ impl Source for Desk {
         self.seller()?.update_by_itself(on)
     }
 
-    fn pick_update(&self) {
+    fn pick_update(&self, version: Option<String>) {
         if let Some(updater) = self.updater() {
-            updater.pick();
+            updater.pick(version);
         }
     }
 

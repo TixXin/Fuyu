@@ -113,6 +113,19 @@ fn a_download_that_broke_goes_on_where_it_stopped() {
 }
 
 #[test]
+fn a_complete_part_is_promoted_without_contacting_the_server() {
+    let folder = tempfile::tempdir().unwrap();
+    let done = download(&Web::holding(PACKAGE), &offer(), &[], KEY, folder.path()).unwrap();
+    let part = done.with_file_name("part");
+    std::fs::rename(&done, &part).unwrap();
+    let offline = Web { dead: vec![URL], ..Web::default() };
+    assert_eq!(download(&offline, &offer(), &[], KEY, folder.path()), Ok(done.clone()));
+    assert!(offline.asked.borrow().is_empty());
+    assert!(!part.exists());
+    assert_eq!(std::fs::read(done).unwrap(), PACKAGE);
+}
+
+#[test]
 fn a_part_that_does_not_fit_is_taken_again_from_the_start() {
     let folder = tempfile::tempdir().unwrap();
     let broken = Web { drops: RefCell::new(vec![7]), ..Web::holding(b"something else entirely") };
@@ -258,6 +271,24 @@ fn an_install_that_fails_or_a_new_version_that_dies_goes_back_to_the_old_one() {
 }
 
 #[test]
+fn a_second_helper_cannot_replace_files_or_replay_a_finished_plan() {
+    let (_folder, plan, machine) = updating(true, Seen::Healthy);
+    let watching = std::fs::File::create(plan.work.join("watching.lock")).unwrap();
+    watching.lock().unwrap();
+    assert!(keep_previous(&plan).is_err());
+    assert!(cancel_handoff(&plan).is_err());
+    assert_eq!(finish(&plan, &machine), Outcome::Skipped);
+    assert_eq!(held(&plan), ["old", "old"]);
+    assert_eq!(pending(&plan.work).as_ref(), Some(&plan));
+    assert_eq!(machine.waited.get(), 0);
+    drop(watching);
+    assert!(keep_previous(&plan).is_err());
+    assert_eq!(finish(&plan, &machine), Outcome::Updated);
+    assert_eq!(finish(&plan, &machine), Outcome::Skipped);
+    assert_eq!(machine.started.borrow().len(), 1);
+}
+
+#[test]
 fn a_new_version_that_says_it_is_well_stays_and_one_that_is_slow_is_left_running() {
     let (_folder, plan, machine) = updating(true, Seen::Healthy);
     assert_eq!(finish(&plan, &machine), Outcome::Updated);
@@ -324,6 +355,7 @@ fn going_back_touches_only_what_was_installed() {
         put(file.clone(), "theirs");
     }
     put(plan.install.join(INSTALLED), "bundled/a\n../escaped\n");
+    cancel_handoff(&plan).unwrap();
     keep_previous(&plan).unwrap();
     let kept = plan.work.join(PREVIOUS);
     assert!(!kept.join("notes.txt").exists() && !kept.join("photos").exists() && !kept.join("bundled").join("mine").exists());
@@ -377,6 +409,48 @@ fn an_update_cut_off_before_the_end_is_put_right_at_the_next_start() {
 }
 
 #[test]
+fn a_blocked_rollback_stops_before_data_and_retries_before_the_next_launch() {
+    let (folder, plan, machine) = updating(true, Seen::Gone);
+    let note = changed_data(folder.path(), &plan);
+    let previous = plan.work.join(PREVIOUS);
+    put(previous.join("z"), "old");
+    let blocked = plan.install.join("z");
+    std::fs::create_dir(&blocked).unwrap();
+    assert_eq!(finish(&plan, &machine), Outcome::DidNotStart { restored: false });
+    assert_eq!(machine.started.borrow().len(), 1);
+    assert_eq!(read(plan.install.join("fuyu.exe")).as_deref(), Some("new"));
+    assert_eq!(read(previous.join("fuyu.exe")).as_deref(), Some("old"));
+    assert!(!folder.path().join("backups/wanted.json").exists());
+    assert_eq!(copies_of_newer_data(&plan), 0);
+    assert!(pending(&plan.work).unwrap().give_up);
+    confirm(&plan.work, &plan.to).unwrap();
+    assert!(!plan.work.join(HEALTHY).exists());
+    std::fs::remove_dir(blocked).unwrap();
+    let Resume::HandBack(retry) = resume(&plan.work, &plan.to, &plan.install, 2, 7) else { panic!("the rollback was lost") };
+    assert_eq!(finish(&retry, &machine), Outcome::DidNotStart { restored: true });
+    assert_eq!(held(&plan), ["old", "old"]);
+    assert_eq!(machine.started.borrow().len(), 2);
+    assert!(!plan.work.join(PENDING).exists());
+    Backups::new(folder.path(), &|_| Ok(u64::MAX)).before_opening(&plan.from).unwrap();
+    assert_eq!(read(note).as_deref(), Some("before"));
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn an_interrupted_update_cannot_open_the_old_version_with_missing_files() {
+    let (folder, plan, _machine) = updating(true, Seen::Still);
+    changed_data(folder.path(), &plan);
+    let program = plan.work.join(PREVIOUS).join(&plan.program);
+    std::fs::remove_file(&program).unwrap();
+    assert_eq!(resume(&plan.work, &plan.from, &plan.install, 1, 7), Resume::Stop);
+    assert_eq!(pending(&plan.work).as_ref(), Some(&plan));
+    assert!(!folder.path().join("backups/wanted.json").exists());
+    put(program, "old");
+    assert_eq!(resume(&plan.work, &plan.from, &plan.install, 1, 7), Resume::Open);
+    assert!(folder.path().join("backups/wanted.json").is_file());
+}
+
+#[test]
 fn data_goes_back_only_when_its_form_changed() {
     for (form, goes_back) in [(1, false), (2, true)] {
         let (folder, plan, machine) = updating(true, Seen::Gone);
@@ -387,10 +461,13 @@ fn data_goes_back_only_when_its_form_changed() {
         put(note.clone(), "after");
         put(plan.work.join("format"), &form.to_string());
         assert_eq!(finish(&plan, &machine), Outcome::DidNotStart { restored: true });
+        let opening = backups.before_opening("1.1.0").unwrap();
+        if let Some(result) = &opening.restored {
+            record_restore(&plan.work, result);
+        }
         let aside = news_of_failure(&plan.work).unwrap().kept;
         assert_eq!(aside.is_some(), goes_back);
         assert_eq!(aside.and_then(|aside| read(aside.join("engine").join("settings.json"))), goes_back.then(|| "after".into()));
-        backups.before_opening("1.1.0").unwrap();
         assert_eq!(read(note).as_deref(), Some(if goes_back { "before" } else { "after" }));
     }
 }
@@ -462,6 +539,22 @@ fn a_copy_of_the_newer_data_that_stops_halfway_does_not_stay() {
 }
 
 #[test]
+fn a_listed_backup_with_missing_or_changed_content_cannot_allow_a_format_change() {
+    let (folder, plan, _machine) = updating(true, Seen::Still);
+    put(folder.path().join("engine/settings.json"), "before");
+    let backups = Backups::new(folder.path(), &|_| Ok(u64::MAX));
+    backups.make(&plan.to, Reason::Update, None).unwrap();
+    let sum = crate::backup::files::sum_of(b"before");
+    let content = folder.path().join("backups/contents").join(&sum[..2]).join(&sum);
+    std::fs::remove_file(&content).unwrap();
+    let safe = || safe_to_change(&plan.work, &plan.to, 2, &|_| Ok(0));
+    assert_eq!(backups.list().len(), 1);
+    assert!(matches!(safe(), Err(Trouble::Damaged(_))));
+    std::fs::write(content, "broken").unwrap();
+    assert!(matches!(safe(), Err(Trouble::Damaged(_))));
+}
+
+#[test]
 fn a_backup_that_is_there_or_can_be_made_lets_the_new_form_in() {
     let roomy = |_: &Path| Ok(u64::MAX);
     let (folder, plan, _machine) = updating(true, Seen::Still);
@@ -497,6 +590,31 @@ fn data_is_asked_back_once_even_when_the_update_stays_on_the_books() {
 }
 
 #[test]
+fn a_restore_request_that_runs_out_of_space_is_not_announced_as_completed() {
+    let (folder, plan, machine) = updating(true, Seen::Gone);
+    let note = changed_data(folder.path(), &plan);
+    assert_eq!(finish(&plan, &machine), Outcome::DidNotStart { restored: true });
+    let opening = Backups::new(folder.path(), &|_| Ok(0)).before_opening(&plan.from).unwrap();
+    let result = opening.restored.unwrap();
+    assert!(matches!(result, Err(Trouble::NoRoom { .. })));
+    record_restore(&plan.work, &result);
+    let setback = news_of_failure(&plan.work).unwrap();
+    assert!(setback.stuck && setback.kept.is_none());
+    assert_eq!(read(note).as_deref(), Some("after"));
+}
+
+#[test]
+fn only_the_requested_backup_can_confirm_a_rollback() {
+    let (folder, plan, machine) = updating(true, Seen::Gone);
+    changed_data(folder.path(), &plan);
+    assert_eq!(finish(&plan, &machine), Outcome::DidNotStart { restored: true });
+    record_restore(&plan.work, &Ok("another backup".into()));
+    assert!(news_of_failure(&plan.work).unwrap().kept.is_none());
+    put(plan.work.join("failed.json"), r#"{"version":"1.2.0","kept":"aside"}"#);
+    assert!(news_of_failure(&plan.work).unwrap().kept.is_none());
+}
+
+#[test]
 fn data_that_cannot_be_put_back_is_said() {
     let (folder, plan, machine) = updating(true, Seen::Gone);
     let note = changed_data(folder.path(), &plan);
@@ -522,7 +640,7 @@ fn a_restore_that_was_called_off_needs_no_copy_of_the_newer_data() {
 
 #[cfg(windows)]
 #[test]
-fn a_file_that_is_held_does_not_keep_the_others_from_going_back() {
+fn a_file_that_is_held_keeps_the_program_in_place_until_the_last_step() {
     use std::os::windows::fs::OpenOptionsExt;
     let (_folder, plan, _machine) = updating(true, Seen::Healthy);
     let (held_one, other) = (plan.install.join("bundled").join("a"), plan.install.join("fuyu.exe"));
@@ -530,7 +648,7 @@ fn a_file_that_is_held_does_not_keep_the_others_from_going_back() {
     std::fs::write(&held_one, "new").unwrap();
     let open = std::fs::OpenOptions::new().read(true).share_mode(1).open(&held_one).unwrap();
     assert!(restore(&plan).is_err());
-    assert_eq!(held(&plan), ["old", "new"]);
+    assert_eq!(held(&plan), ["new", "new"]);
     drop(open);
     assert!(restore(&plan).is_ok());
     let unchanged = std::fs::OpenOptions::new().read(true).share_mode(1).open(&other).unwrap();

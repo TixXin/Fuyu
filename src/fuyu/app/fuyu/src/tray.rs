@@ -21,6 +21,7 @@ const PICTURE: &[u8] = include_bytes!("../icons/tray.png");
 
 pub const STOP_WAITING: &str = "stop-waiting";
 pub const UPDATE: &str = "update";
+pub const UPDATE_VERSION: &str = "update:";
 
 pub fn wait(lang: Lang, told: Arc<dyn Fn(TrayTold) + Send + Sync>) -> std::io::Result<Tray> {
     let tray = Tray::show(picture(kept_mark())?, Word::WaitingHint.text(lang), told)?;
@@ -44,8 +45,10 @@ pub fn update_row(state: &State, lang: Lang) -> Row {
         State::Downloading(version) => (Word::Downloading, version.clone(), false),
         State::Ready(offer, _) => (Word::UpdateTo, offer.version.to_string(), true),
         State::Portable(version) => (Word::GetPortable, version.clone(), true),
+        State::Installing(version) => (Word::Installing, version.clone(), false),
     };
-    Row::Command { id: UPDATE.to_owned(), label: word.text(lang).replacen("{}", &version, 1), on: None, enabled }
+    let id = if version.is_empty() { UPDATE.to_owned() } else { format!("{UPDATE_VERSION}{version}") };
+    Row::Command { id, label: word.text(lang).replacen("{}", &version, 1), on: None, enabled }
 }
 
 pub fn rows(commands: Vec<Listed>, island: IslandNow, lang: Lang) -> Vec<Row> {
