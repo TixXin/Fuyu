@@ -135,6 +135,7 @@ pub fn merge(local: &Doc, remote: &Doc, base: Option<&Doc>, rules: &Rules, tick:
 
 pub fn prune(doc: &mut Doc, now_ms: u64) {
     doc.tombstones.retain(|_, deleted_at| deleted_at.ms.saturating_add(TOMBSTONE_KEEP_MS) >= now_ms);
+    super::categories::daily_widgets::prune(doc, now_ms);
 }
 
 pub fn removed(local: &Doc, merged: &Doc) -> usize {

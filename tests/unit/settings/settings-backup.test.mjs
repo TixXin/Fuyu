@@ -31,6 +31,7 @@ test("a backup carries the AI Agent approval and phone push choices and lyrics o
     "fuyu-collapsed-items",
     "fuyu-screenshot-annotation",
     "fuyu-voice-input",
+    "fuyu-daily-widgets",
   ]) {
     assert.ok(BACKUP_KEYS.includes(key), key);
   }
