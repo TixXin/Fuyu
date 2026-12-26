@@ -65,7 +65,7 @@ words! {
     Uninstall: "卸载，留着数据", "Uninstall, keep its data";
     UninstallAsk: "再点一次卸载", "Press again to uninstall";
     UninstallAll: "卸载，数据也删掉", "Uninstall and delete its data";
-    UninstallAllAsk: "再点一次，数据找不回来，之后要重新输口令", "Press again; data is lost and passphrases must be typed again";
+    UninstallAllAsk: "再点一次，数据和存着的密码都找不回来", "Press again; its data and saved passwords cannot be recovered";
     NotDone: "没有做成", "It did not work";
     Times: "次", "times";
     StateOff: "已停用", "Off";

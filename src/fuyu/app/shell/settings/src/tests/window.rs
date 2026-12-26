@@ -248,17 +248,21 @@ fn plugins_are_turned_on_and_off(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn uninstalling_asks_first_and_says_what_goes(cx: &mut TestAppContext) {
-    let (told, _, cx) = show(cx, Target::Page(PLUGINS), 980.0);
+    let (told, _, cx) = show(cx, Target::Page(PLUGINS), 480.0);
     press(cx, Role::Button, "first: Details");
     assert!(has(cx, "It has not touched anything outside itself"));
     press(cx, Role::Button, "Uninstall and delete its data");
     assert!(told.take().is_empty());
     wait(cx);
-    press(
-        cx,
-        Role::Button,
-        "Press again; data is lost and passphrases must be typed again",
-    );
+    let ask = "Press again; its data and saved passwords cannot be recovered";
+    let wide = cx.update(|window, _| f64::from(window.scale_factor())) * 480.0;
+    let asking = nodes(cx)
+        .into_iter()
+        .find(|node| node.label() == Some(ask))
+        .expect("the second press is asked for");
+    let right = asking.bounds().map_or(f64::MAX, |bounds| bounds.x1);
+    assert!(right <= wide + 1.0, "the question ends at {right}");
+    press(cx, Role::Button, ask);
     let act = Act::Uninstall { keep_data: false };
     assert_eq!(told.take(), [Said::Act("first".into(), act)]);
 }
