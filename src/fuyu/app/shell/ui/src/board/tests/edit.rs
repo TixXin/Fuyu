@@ -1,7 +1,12 @@
 use app_kit::{Lang, Theme};
+use app_shell_core::board::{
+    UNDO_MOST,
+    layout::{Layout, Setting},
+    size::WidgetSize,
+};
 use gpui::TestAppContext;
 
-use super::{bench, kind};
+use super::{Bench, bench, kind, layout};
 use crate::board::{BoardDeed, words::Word};
 
 const THREE: &[(&str, &str)] = &[("a", "m"), ("b", "m"), ("c", "m")];
@@ -63,6 +68,198 @@ fn every_change_is_handed_out_to_be_saved(cx: &mut TestAppContext) {
     assert_eq!(saved.len(), 3);
     let last = bench.ask(|board, _| board.layout().clone());
     assert_eq!(saved.last(), Some(&last));
+}
+
+fn city(layout: &mut Layout, id: &str, name: &str, revision: u64) {
+    let at = layout.index(id).unwrap();
+    layout.items[at].settings = [("city".into(), Setting::Text(name.into()))].into();
+    layout.items[at].revision = revision;
+}
+
+fn update(bench: &mut Bench<'_>, change: impl FnOnce(&mut Layout)) {
+    bench.ask(|board, cx| {
+        let mut next = board.layout().clone();
+        change(&mut next);
+        board.set_layout(next, cx);
+    });
+}
+
+#[gpui::test]
+fn two_undos_keep_updates_to_each_copy_even_between_undos(cx: &mut TestAppContext) {
+    let copies = &[("a", "m"), ("a", "m")];
+    let mut bench = bench(cx, copies);
+    bench.edit();
+    bench.keys("alt-right space");
+    assert_eq!(bench.sizes(), "ml");
+    assert_eq!(bench.saved().len(), 2);
+    update(&mut bench, |next| city(next, "1", "Oslo", 1));
+    update(&mut bench, |next| city(next, "2", "Tokyo", 1));
+    assert!(bench.deeds().is_empty());
+    bench.keys("secondary-z");
+    let mut expected = layout(copies);
+    city(&mut expected, "1", "Oslo", 1);
+    city(&mut expected, "2", "Tokyo", 1);
+    expected.items.swap(0, 1);
+    assert_eq!(bench.saved(), [expected.clone()]);
+    update(&mut bench, |next| city(next, "1", "Rome", 2));
+    update(&mut bench, |next| city(next, "2", "Tokyo", 2));
+    assert!(bench.deeds().is_empty());
+    bench.keys("secondary-z secondary-z");
+    expected.items.swap(0, 1);
+    city(&mut expected, "1", "Rome", 2);
+    city(&mut expected, "2", "Tokyo", 2);
+    assert_eq!(bench.saved(), [expected]);
+    bench.keys("delete");
+    assert_eq!(bench.saved()[0].items[0].id, "2");
+}
+
+#[gpui::test]
+fn restoring_a_removed_copy_keeps_the_page_break_and_the_other_update(cx: &mut TestAppContext) {
+    let copies = &[("a", "m"), ("a", "m")];
+    let mut bench = bench(cx, copies);
+    bench.edit();
+    bench.keys("alt-pagedown");
+    assert_eq!(bench.page(), 1);
+    update(&mut bench, |next| city(next, "1", "Lima", 1));
+    bench.keys("delete");
+    assert_eq!(bench.saved().len(), 2);
+    update(&mut bench, |next| city(next, "2", "Kyoto", 1));
+    bench.ask(|board, cx| board.set_kinds(Vec::new(), cx));
+    assert_eq!(bench.showing(), Some(Vec::new()));
+    bench.keys("secondary-z");
+    let mut expected = layout(copies);
+    city(&mut expected, "1", "Lima", 1);
+    city(&mut expected, "2", "Kyoto", 1);
+    let mut split = expected.clone();
+    split.items.swap(0, 1);
+    split.items[1].new_page = true;
+    assert_eq!(bench.deeds(), [BoardDeed::Changed(split)]);
+    bench.ask(|board, cx| board.set_kinds(vec![kind("a", &["m"])], cx));
+    assert_eq!(bench.showing().unwrap()[0].id, "2");
+    bench.keys("secondary-z");
+    assert_eq!(bench.saved(), [expected]);
+}
+
+#[gpui::test]
+fn undoing_an_addition_does_not_reuse_the_id_or_restore_a_cleared_setting(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, &[("a", "s")]);
+    bench.edit();
+    update(&mut bench, |next| city(next, "1", "Lima", 1));
+    let add = |bench: &mut Bench<'_>| bench.ask(|board, cx| board.add("maker", "a", None, cx));
+    assert_eq!(add(&mut bench).as_deref(), Some("2"));
+    update(&mut bench, |next| {
+        next.items[0].settings.clear();
+        next.items[0].revision = 2;
+        city(next, "2", "Oslo", 1);
+    });
+    bench.keys("secondary-z");
+    let mut expected = layout(&[("a", "s")]);
+    expected.made = 2;
+    expected.items[0].revision = 2;
+    assert_eq!(bench.saved().last(), Some(&expected));
+    assert_eq!(add(&mut bench).as_deref(), Some("3"));
+    assert!(bench.saved()[0].items[1].settings.is_empty());
+}
+
+#[gpui::test]
+fn an_old_or_conflicting_revision_cannot_replace_a_new_setting(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, THREE);
+    bench.edit();
+    update(&mut bench, |next| city(next, "1", "Tokyo", 2));
+    for revision in [1, 2] {
+        bench.keys("space");
+        let saved = bench.saved().pop().unwrap();
+        update(&mut bench, |next| city(next, "1", "Oslo", revision));
+        bench.keys("secondary-z");
+        assert!(bench.deeds().is_empty());
+        assert_eq!(bench.ask(|board, _| board.layout().clone()), saved);
+    }
+}
+
+#[gpui::test]
+fn replacing_a_layout_or_an_instance_retires_its_undo_history(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, THREE);
+    bench.edit();
+    let changes: [fn(&mut Layout); 5] = [
+        |next| next.items.swap(0, 1),
+        |next| next.items[1].new_page = true,
+        |next| next.items[0].size = WidgetSize::S,
+        |next| next.made += 1,
+        |next| next.items.clear(),
+    ];
+    for replace in changes {
+        bench.ask(|board, cx| board.set_layout(layout(THREE), cx));
+        bench.keys("home alt-right");
+        let mut replaced = bench.saved().pop().unwrap();
+        replace(&mut replaced);
+        bench.ask(|board, cx| board.set_layout(replaced.clone(), cx));
+        bench.keys("secondary-z");
+        assert!(bench.saved().is_empty());
+        assert_eq!(bench.ask(|board, _| board.layout().clone()), replaced);
+    }
+}
+
+#[gpui::test]
+fn replacing_any_part_of_the_identity_cannot_inherit_settings(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, THREE);
+    bench.edit();
+    for (id, plugin, widget) in [("2", "other", "b"), ("2", "maker", "d"), ("x", "maker", "b")] {
+        let mut start = layout(THREE);
+        city(&mut start, "2", "Oslo", 3);
+        bench.ask(|board, cx| board.set_layout(start, cx));
+        bench.keys("home alt-right");
+        let mut replaced = layout(THREE);
+        replaced.items.swap(0, 1);
+        let item = &mut replaced.items[0];
+        item.id = id.into();
+        item.plugin = plugin.into();
+        item.widget = widget.into();
+        bench.ask(|board, cx| board.set_layout(replaced.clone(), cx));
+        bench.keys("secondary-z");
+        assert_eq!(bench.saved().len(), 1);
+        assert_eq!(bench.ask(|board, _| board.layout().clone()), replaced);
+    }
+}
+
+#[gpui::test]
+fn a_repaired_id_never_claims_the_settings_of_an_existing_copy(cx: &mut TestAppContext) {
+    let copies = &[("a", "m"), ("a", "m")];
+    let mut bench = bench(cx, copies);
+    bench.edit();
+    update(&mut bench, |next| city(next, "2", "Oslo", 3));
+    bench.keys("space");
+    update(&mut bench, |next| {
+        next.made = 1;
+        next.items[1] = next.items[0].clone();
+    });
+    bench.keys("secondary-z");
+    assert_eq!(bench.saved().len(), 1);
+    let repaired = bench.ask(|board, _| board.layout().clone());
+    assert_eq!(repaired.items[1].id, "3");
+    assert!(repaired.items[1].settings.is_empty());
+}
+
+#[gpui::test]
+fn updates_neither_extend_the_undo_limit_nor_carry_history_into_the_next_edit(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, THREE);
+    bench.edit();
+    bench.ask(|board, cx| {
+        for _ in 0..=UNDO_MOST {
+            board.next_size("1", cx);
+        }
+    });
+    assert_eq!(bench.saved().len(), UNDO_MOST + 1);
+    update(&mut bench, |next| city(next, "1", "Paris", 1));
+    bench.ask(|board, cx| {
+        for _ in 0..=UNDO_MOST {
+            board.undo(cx);
+        }
+    });
+    let saved = bench.saved();
+    assert_eq!(saved.len(), UNDO_MOST);
+    assert!(saved.iter().all(|layout| layout.items[0].revision == 1));
+    bench.keys("space escape f2 secondary-z");
+    assert_eq!(bench.saved().len(), 1);
 }
 
 #[gpui::test]

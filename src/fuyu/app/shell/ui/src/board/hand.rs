@@ -4,6 +4,7 @@ use app_shell_core::{
     board::{
         HOLD_MS, SLOP,
         edge::{EdgeFlip, Seen},
+        layout::Layout,
         target::{Lifted, Spot as Aim, Target, lift},
     },
     pages::layout::Step,
@@ -41,6 +42,16 @@ pub(super) struct Hand {
 impl Hand {
     pub fn carried(&self) -> Option<&str> {
         self.carry.as_ref().map(|carry| carry.id.as_str())
+    }
+
+    pub(super) fn refresh(&mut self, layout: &Layout) {
+        if let Some(carry) = &mut self.carry {
+            let Some(lifted) = lift(layout, &carry.id) else {
+                *self = Self::default();
+                return;
+            };
+            carry.lifted = lifted;
+        }
     }
 }
 

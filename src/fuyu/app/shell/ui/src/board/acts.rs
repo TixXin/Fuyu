@@ -10,6 +10,8 @@ use gpui::{Context, SharedString};
 
 use super::{
     Board, BoardDeed,
+    hand::Hand,
+    history,
     words::{Word, added, place, removed},
 };
 
@@ -21,6 +23,7 @@ impl Board {
         if let Some(here) = &mut self.arrival {
             here.chosen = true;
         }
+        self.hand = Hand::default();
         let before = std::mem::replace(&mut self.layout, layout);
         self.past.push(before);
         if self.past.len() > UNDO_MOST {
@@ -72,11 +75,12 @@ impl Board {
         if self.is_picture() {
             return;
         }
-        let Some(before) = self.past.pop() else {
+        let Some(mut before) = self.past.pop() else {
             return;
         };
-        let made = self.layout.made.max(before.made);
-        self.layout = Layout { made, ..before };
+        self.hand = Hand::default();
+        history::keep_latest(&self.layout, &mut before);
+        self.layout = before;
         self.said = Word::Undone.shared(Theme::of(cx).lang);
         self.tell(BoardDeed::Changed(self.layout.clone()), cx);
         self.settle(cx);
