@@ -508,6 +508,7 @@ impl Front {
         match slip {
             Slip::Unread { plugin, id } => {
                 drop(self.island.update(cx, |island, window, cx| island.bring_up(&plugin, &id, window, cx)));
+                self.step(IslandStep::Show { focused: false }, cx);
                 self.open_for(plugin, &id, cx);
             }
             Slip::Pressed { plugin, id, action } => drop(self.island.update(cx, |island, window, cx| island.toast_pressed(&plugin, &id, action.as_deref(), window, cx))),
@@ -531,8 +532,11 @@ impl Front {
     }
 
     fn open_for(&self, plugin: String, id: &str, cx: &mut AsyncApp) {
-        self.step(IslandStep::Show { focused: false }, cx);
         let owner = toasts::owner(&plugin, id).unwrap_or(plugin);
+        if self.island.update(cx, |island, _, cx| island.open_beside(&owner, cx)).unwrap_or(false) {
+            return;
+        }
+        self.step(IslandStep::Show { focused: false }, cx);
         drop(self.island.update(cx, |island, window, cx| island.open_page_of(&owner, window, cx)));
     }
 }
