@@ -64,6 +64,8 @@ mod moments;
 mod rescue;
 mod slips;
 mod tray;
+#[path = "plugins/widget_target/host.rs"]
+mod widget_settings;
 
 use leaving::{goodbye, say_goodbye};
 
@@ -115,6 +117,7 @@ pub enum Event {
     IslandPreference,
     Market,
     Settings(String),
+    WidgetSettings(Box<app_shell_settings::widget_target::Pending>),
     Overview,
     FreshSettings,
     Trouble,
@@ -155,7 +158,7 @@ struct Front {
     mac: Cell<app_shell_settings::MacSettings>,
     #[cfg(target_os = "macos")]
     spaces: app_shell_native::space::Spaces,
-    settings: Settings,
+    settings: widget_settings::Host,
     plugins: Rc<Bridge>,
     offers: RefCell<Offers>,
     handed: RefCell<Hander>,
@@ -448,6 +451,7 @@ impl Front {
                 cx.update(|cx| self.settings.reload(cx));
             }
             Event::Settings(plugin) => cx.update(|cx| self.settings.show(Target::Plugin(plugin), cx)),
+            Event::WidgetSettings(request) => cx.update(|cx| self.settings.widget(&self.plugins, *request, cx)),
             Event::Overview => cx.update(|cx| self.settings.show(Target::Overview, cx)),
             Event::FreshSettings => cx.update(|cx| self.settings.show_fresh(self.island().entity(cx).ok(), cx)),
             Event::CardKey(key) => {
@@ -575,8 +579,6 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let (bridge, teller) = Bridge::new(lang == Lang::Zh);
     let data = places.data.clone();
     bridge.keeps_board(places.engine().join("board.json"), old::board);
-    let asked_for = events.clone();
-    bridge.on_settings(move |plugin| drop(asked_for.unbounded_send(Event::Settings(plugin.to_owned()))));
     let wanted_by = events.clone();
     bridge.on_wanted(move || drop(wanted_by.unbounded_send(Event::Wanted)));
     let tray_deeds = events.clone();
@@ -651,6 +653,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
             return rescue.run(why, cx).await;
         }
     };
+    let settings = widget_settings::Host::new(settings, &bridge, events.clone());
     let island = windows.route.relay();
     let route = windows.route.clone();
     let first = first::First::start(tastes.kept(), Arc::clone(&engine), returning, mood.level().is_some(), lang, events.clone(), cx);

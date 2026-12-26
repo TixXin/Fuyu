@@ -160,6 +160,10 @@ pub enum NoticeSaveError {
 }
 
 pub trait Source: Send + Sync + 'static {
+    fn widget_targets(&self) -> Option<&crate::widget_target::Openings> {
+        None
+    }
+
     fn notices(&self) -> (Notices, Option<String>) {
         (Notices::default(), None)
     }

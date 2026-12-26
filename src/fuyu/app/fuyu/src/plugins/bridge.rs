@@ -9,6 +9,7 @@ use std::{
 use app_kernel::{Kernel, News};
 use app_render::{Event, Page};
 use app_shell_core::{pages::layout::PageLayout, tray::Deed as TrayDeed};
+use app_shell_settings::widget_target::Selection;
 use app_shell_ui::{Deed, HeaderEntry, Host, IslandRoute, PageEntry, tray::TrayCard};
 use app_system_base::blob::Blobs;
 use fuyu_api::{Closed, DeliveryState, Point, Surface, UserAct};
@@ -29,7 +30,7 @@ use super::{
 };
 
 type Keeping = (PathBuf, home::OldLayout);
-type OpenSettings = Box<dyn Fn(&str)>;
+type OpenSettings = Box<dyn Fn(Selection)>;
 type OnTrayDeed = Box<dyn Fn(TrayDeed, &mut App)>;
 type OnTrayMenu = Box<dyn Fn(&mut App)>;
 
@@ -201,7 +202,7 @@ impl Bridge {
         *self.keeping.borrow_mut() = Some((file, Box::new(old)));
     }
 
-    pub fn on_settings(&self, open: impl Fn(&str) + 'static) {
+    pub(crate) fn on_widget_settings(&self, open: impl Fn(Selection) + 'static) {
         *self.settings.borrow_mut() = Some(Box::new(open));
     }
 

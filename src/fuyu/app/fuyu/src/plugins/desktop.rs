@@ -8,7 +8,7 @@ use std::{
 };
 
 use app_shell_core::desktop::settings::Saved;
-use app_shell_settings::Source;
+use app_shell_settings::{Source, widget_target::Place as WidgetPlace};
 use app_shell_ui::{
     board::{Piece, WidgetKind},
     desktop::{Desktop, DesktopDeed, DesktopHost, Eyes},
@@ -180,12 +180,7 @@ impl Bridge {
                 self.showing(Place::Desktop, ours.collect(), cx);
             }
             DesktopDeed::Retry { plugin } => self.retry(plugin.to_string(), cx),
-            DesktopDeed::Settings { id } => {
-                let plugin = desktop.read(cx).cards().get(&id).map(|card| card.plugin.clone());
-                if let (Some(plugin), Some(open)) = (plugin, self.settings.borrow().as_ref()) {
-                    open(&plugin);
-                }
-            }
+            DesktopDeed::Settings { id } => self.widget_settings(WidgetPlace::Desktop, &id, cx),
         }
     }
 }
