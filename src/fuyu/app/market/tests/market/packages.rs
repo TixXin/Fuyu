@@ -30,8 +30,10 @@ async fn the_author_and_the_package_must_agree_with_the_listed_runtime() {
     release["runtime"] = "node".into();
     bench.shop.list(3, &[by(&pen, id, vec![release])]);
     market.refresh().await.unwrap();
-    assert_eq!(pressed(&market, id).await, Ok("2.0.0".into()));
-    assert_eq!(bench.world.kernel.plugins()[0].runtime, PluginRuntime::Node);
+    let failure = pressed(&market, id).await.unwrap_err();
+    assert!(matches!(&failure, Stuck::Refused(why) if why.contains("Node")));
+    assert_eq!(market.shelf().items[0].stuck.as_ref(), Some(&failure));
+    assert_eq!(bench.version(id), None);
     assert_eq!(bench.world.fakes.launches.load(Ordering::SeqCst), 0);
 }
 

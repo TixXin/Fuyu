@@ -218,6 +218,25 @@ fn follow(news: &Receiver<News>, teller: &Teller, kernel: &Weak<Kernel>, shortcu
     }
 }
 
+pub(crate) async fn connect_node(market: &Arc<Market>, sandbox: &Arc<Sandbox>) {
+    let host = Arc::downgrade(sandbox);
+    let running = move || host.upgrade().is_none_or(|sandbox| !sandbox.node_usage().is_empty());
+    if let Err(why) = market.connect_node(running).await {
+        log::warn!("Node: {why}");
+        return;
+    }
+    let provider = Arc::downgrade(market);
+    let verifier = provider.clone();
+    sandbox.set_checked_node_provider(
+        move || Some(provider.upgrade()?.node_program()?.path),
+        move |path| {
+            let market = verifier.upgrade().ok_or("Fuyu is closing")?;
+            let program = market.verify_node(path).map_err(|why| why.to_string())?;
+            Ok((program.version, program.protocol))
+        },
+    );
+}
+
 impl Engine {
     pub fn start(setup: Setup) -> io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(WORKERS).thread_name("engine").enable_time().build()?;
@@ -226,7 +245,7 @@ impl Engine {
         let home = setup.places.engine();
         let kernel = Arc::new(Kernel::new(Options {
             home: home.clone(),
-            runner: setup.sandbox,
+            runner: setup.sandbox.clone(),
             tells: Arc::new(move |news| drop(tell.lock().unwrap_or_else(PoisonError::into_inner).send(news))),
             locale: setup.lang.locale().to_owned(),
             utc_offset_min: Box::new(utc_offset),
@@ -336,16 +355,19 @@ impl Engine {
             let (teller, changed, not_free, events) = (setup.teller, setup.changed, setup.not_free, setup.events);
             move || follow(&news, &teller, &me, shortcuts.as_ref(), &*changed, &*not_free, &events)
         })?;
-        let which = started_with(setup.safe);
-        runtime.block_on(kernel.start(which));
-        log::info!("{} plugins are installed, starting {which:?}", kernel.plugins().len());
-        teller.ready(Arc::clone(&kernel));
         let speaks = Arc::new(Mutex::new(setup.lang));
         let market = net.clone().filter(|_| setup.safe.is_none()).and_then(|net| {
             let speaks = Arc::clone(&speaks);
             let locale = Box::new(move || speaks.lock().unwrap_or_else(PoisonError::into_inner).locale().to_owned());
             usable("the market", market::open(Arc::clone(&kernel), net, &setup.places.data, locale, market_events))
         });
+        if let Some(market) = &market {
+            runtime.block_on(connect_node(market, &setup.sandbox));
+        }
+        let which = started_with(setup.safe);
+        runtime.block_on(kernel.start(which));
+        log::info!("{} plugins are installed, starting {which:?}", kernel.plugins().len());
+        teller.ready(Arc::clone(&kernel));
         if let Some(market) = &market {
             runtime.spawn(Arc::clone(market).run());
         }
@@ -485,10 +507,13 @@ impl Engine {
         }
         let safe = self.safe;
         let work = async move {
-            let result = offer.install(&kernel, safe).await;
-            if let Some(market) = market {
+            let result = if let Some(market) = market {
+                let result = market.install_file(offer.folder(), offer.official).await.map_err(|why| why.to_string());
                 market.apply_revoked().await;
-            }
+                result
+            } else {
+                offer.install(&kernel, safe).await
+            };
             log::info!("{} from a file: {}", offer.id, result.as_ref().err().map_or("installed", String::as_str));
             let told = Told::Installed { title: offer.title, well: result.is_ok(), off: result.unwrap_or(false) };
             drop(events.unbounded_send(Event::Offer(told)));

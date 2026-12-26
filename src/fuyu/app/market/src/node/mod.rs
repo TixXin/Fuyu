@@ -42,6 +42,7 @@ pub enum Failure {
     Archive,
     Program,
     Signature,
+    DiskFull,
     Disk(String),
     Worker(String),
 }
@@ -50,6 +51,7 @@ impl fmt::Display for Failure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unpinned(name) => write!(f, "{name} 缺少大小或 SHA-256 / incomplete Node pins. Run scripts/next/node-runtime.mjs"),
+            Self::DiskFull => f.write_str("磁盘空间不足 / Not enough disk space"),
             Self::Network(why) | Self::Disk(why) | Self::Worker(why) => f.write_str(why),
             Self::Status(code) => write!(f, "the Node server returned HTTP {code}"),
             Self::Revoked(version) => write!(f, "Node {version} has been withdrawn"),
@@ -62,7 +64,11 @@ impl std::error::Error for Failure {}
 
 impl From<io::Error> for Failure {
     fn from(error: io::Error) -> Self {
-        Self::Disk(error.to_string())
+        if error.kind() == io::ErrorKind::StorageFull {
+            Self::DiskFull
+        } else {
+            Self::Disk(error.to_string())
+        }
     }
 }
 
@@ -138,6 +144,7 @@ struct Inner {
     sources: Vec<String>,
     usage: Box<dyn Fn() -> Usage + Send + Sync>,
     state: watch::Sender<State>,
+    active: Mutex<Option<Program>>,
     job: Mutex<Option<Job>>,
 }
 
@@ -173,13 +180,26 @@ impl NodeRuntime {
         net: Net,
         usage: impl Fn() -> Usage + Send + Sync + 'static,
     ) -> Result<Self, Failure> {
-        let pins = pins::for_platform(include_str!("pins.json"), std::env::consts::OS, std::env::consts::ARCH)?;
-        let runtime = Self::new(data, net, usage, pins, pins::SOURCES.map(String::from).into())?;
+        let runtime = Self::configured(data, net, usage, None)?;
         runtime.refresh().await?;
         Ok(runtime)
     }
 
-    async fn refresh(&self) -> Result<(), Failure> {
+    pub(crate) fn configured(
+        data: &Path,
+        net: Net,
+        usage: impl Fn() -> Usage + Send + Sync + 'static,
+        local: Option<(&str, &str)>,
+    ) -> Result<Self, Failure> {
+        let (table, sources) = match local {
+            Some((table, server)) => (table, vec![server.to_owned()]),
+            None => (include_str!("pins.json"), pins::SOURCES.map(String::from).into()),
+        };
+        let pins = pins::for_platform(table, std::env::consts::OS, std::env::consts::ARCH)?;
+        Self::new(data, net, usage, pins, sources)
+    }
+
+    pub(crate) async fn refresh(&self) -> Result<(), Failure> {
         let inner = Arc::clone(&self.0);
         blocking(move || {
             if let Err(why) = inner.retry_removal() {
@@ -203,6 +223,7 @@ impl NodeRuntime {
         Ok(Self(Arc::new(Inner {
             home: data.join("runtime"), net, pins, sources, usage: Box::new(usage),
             state: watch::channel(State::Missing).0,
+            active: Mutex::new(None),
             job: Mutex::new(None),
         })))
     }
@@ -213,6 +234,18 @@ impl NodeRuntime {
 
     pub fn status(&self) -> State {
         self.0.state.borrow().clone()
+    }
+
+    pub fn active(&self) -> Option<Program> {
+        self.0.active.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    pub(crate) fn verify_launch(&self, path: &Path) -> Answer {
+        let current = self.0.current()?;
+        if current.path != path || self.active().as_ref() != Some(&current) {
+            return Err(Failure::Program);
+        }
+        Ok(current)
     }
 
     pub fn subscribe(&self) -> watch::Receiver<State> {
@@ -309,6 +342,7 @@ impl Inner {
     }
 
     fn show(&self, result: &Answer) {
+        *self.active.lock().unwrap_or_else(PoisonError::into_inner) = result.as_ref().ok().cloned();
         let state = match result {
             Ok(program) => State::Ready(program.clone()),
             Err(Failure::Missing | Failure::Cancelled | Failure::NoPlugins) => State::Missing,

@@ -14,7 +14,7 @@ use app_system_net::Net;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use fuyu_system_net::net::{Chunk, Receive, Request};
 
-use super::{index::Hosts, place::Place, sign::sha256};
+use super::{Stuck, index::Hosts, place::Place, sign::sha256};
 
 const OWNER: &str = "fuyu";
 const CONNECT: Duration = Duration::from_secs(10);
@@ -29,7 +29,7 @@ const GITHUB: [&str; 5] = [
     "codeload.github.com",
 ];
 pub const PART: &str = "part";
-pub const NOT_IT: &str = "what came is not the package that was listed";
+const NOT_IT: &str = "what came is not the package that was listed";
 
 #[derive(Clone)]
 pub struct Fetcher {
@@ -68,10 +68,18 @@ fn failed(error: impl std::fmt::Display) -> Error {
     Error::failed(error.to_string())
 }
 
-async fn read(file: PathBuf) -> Result<Vec<u8>, String> {
+fn disk(error: std::io::Error) -> Stuck {
+    if error.kind() == std::io::ErrorKind::StorageFull {
+        Stuck::Disk("磁盘空间不足，请腾出空间后重试。 / Free some disk space and try again.".into())
+    } else {
+        Stuck::Disk(error.to_string())
+    }
+}
+
+async fn read(file: PathBuf) -> Result<Vec<u8>, Stuck> {
     let read = tokio::task::spawn_blocking(move || fs::read(file));
-    let read = read.await.map_err(|error| error.to_string())?;
-    read.map_err(|error| error.to_string())
+    let read = read.await.map_err(|error| Stuck::Disk(error.to_string()))?;
+    read.map_err(disk)
 }
 
 impl Fetcher {
@@ -134,50 +142,62 @@ impl Fetcher {
         part: &Path,
         size: u64,
         told: Arc<dyn Fn(u64) + Send + Sync>,
-    ) -> Result<(), String> {
+    ) -> Result<(), Stuck> {
         let mut file = fs::OpenOptions::new()
             .create(true)
             .truncate(false)
             .read(true)
             .write(true)
             .open(part)
-            .map_err(|error| error.to_string())?;
-        let mut length = file.seek(SeekFrom::End(0)).map_err(|error| error.to_string())?;
+            .map_err(disk)?;
+        let mut length = file.seek(SeekFrom::End(0)).map_err(disk)?;
         if length >= size {
             return Ok(());
         }
         let from = length;
         told(length);
-        let send = move |chunk| match chunk {
-            Chunk::Head { status: 200, .. } => {
-                file.set_len(0).map_err(failed)?;
-                length = file.seek(SeekFrom::Start(0)).map_err(failed)?;
-                told(length);
-                Ok(())
-            }
-            Chunk::Head { status: 206, headers, .. } if from > 0 && begins_at(&headers) == Some(from) => Ok(()),
-            Chunk::Head { status, .. } => {
-                if matches!(status, 206 | 416) {
-                    file.set_len(0).map_err(failed)?;
-                }
-                Err(failed(format!("the server answered {status}")))
-            }
-            Chunk::Bytes { data, .. } => {
-                let bytes = STANDARD.decode(data).map_err(failed)?;
-                length += bytes.len() as u64;
-                if length > size {
-                    file.set_len(0).map_err(failed)?;
-                    return Err(failed("the package is longer than it should be"));
-                }
-                file.write_all(&bytes).map_err(failed)?;
-                told(length);
-                Ok(())
-            }
-            Chunk::End { .. } => file.sync_all().map_err(failed),
-            Chunk::Unknown(_) => Ok(()),
-            _ => Err(failed("the answer came in another form")),
+        let failure = Arc::new(Mutex::new(None));
+        let failed_at = Arc::clone(&failure);
+        let reject = move |why: Stuck| {
+            let error = failed(&why);
+            *failed_at.lock().unwrap_or_else(PoisonError::into_inner) = Some(why);
+            error
         };
-        self.ask(url, from, WHOLE, send).await
+        let send = move |chunk| {
+            let writing = |error| reject(disk(error));
+            match chunk {
+                Chunk::Head { status: 200, .. } => {
+                    file.set_len(0).map_err(writing)?;
+                    length = file.seek(SeekFrom::Start(0)).map_err(writing)?;
+                    told(length);
+                    Ok(())
+                }
+                Chunk::Head { status: 206, headers, .. } if from > 0 && begins_at(&headers) == Some(from) => Ok(()),
+                Chunk::Head { status, .. } => {
+                    if matches!(status, 206 | 416) {
+                        file.set_len(0).map_err(writing)?;
+                    }
+                    Err(reject(Stuck::Refused(format!("插件下载失败 / Plugin download failed (HTTP {status})"))))
+                }
+                Chunk::Bytes { data, .. } => {
+                    let bytes = STANDARD.decode(data).map_err(failed)?;
+                    length += bytes.len() as u64;
+                    if length > size {
+                        file.set_len(0).map_err(writing)?;
+                        return Err(reject(Stuck::NotTrusted(NOT_IT.into())));
+                    }
+                    file.write_all(&bytes).map_err(writing)?;
+                    told(length);
+                    Ok(())
+                }
+                Chunk::End { .. } => file.sync_all().map_err(writing),
+                Chunk::Unknown(_) => Ok(()),
+                _ => Err(failed("the answer came in another form")),
+            }
+        };
+        let result = self.ask(url, from, WHOLE, send).await.map_err(Stuck::Offline);
+        let error = failure.lock().unwrap_or_else(PoisonError::into_inner).take();
+        error.map_or(result, Err)
     }
 
     pub async fn package(
@@ -185,14 +205,17 @@ impl Fetcher {
         wanted: Wanted<'_>,
         folder: &Path,
         told: Arc<dyn Fn(u64) + Send + Sync>,
-    ) -> Result<Vec<u8>, String> {
-        fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+    ) -> Result<Vec<u8>, Stuck> {
+        fs::create_dir_all(folder).map_err(disk)?;
         let part = part_of(folder, wanted.sha256);
-        let mut why = String::new();
+        let mut why = Stuck::Offline(String::new());
         for (way, url) in self.ways(wanted.url) {
             for _ in 0..2 {
                 let had = fs::metadata(&part).map_or(0, |about| about.len());
                 if let Err(error) = self.rest_of(url.clone(), &part, wanted.size, Arc::clone(&told)).await {
+                    if matches!(error, Stuck::Disk(_)) {
+                        return Err(error);
+                    }
                     let has = fs::metadata(&part).map_or(0, |about| about.len());
                     why = error;
                     if has == had {
@@ -202,7 +225,7 @@ impl Fetcher {
                 }
                 let bytes = read(part.clone()).await?;
                 if (bytes.len() as u64) < wanted.size {
-                    why = "the package was cut off".into();
+                    why = Stuck::Offline("the package was cut off".into());
                     if bytes.len() as u64 == had {
                         break;
                     }
@@ -212,8 +235,8 @@ impl Fetcher {
                     self.first.store(way, Ordering::Relaxed);
                     return Ok(bytes);
                 }
-                why = NOT_IT.into();
-                fs::remove_file(&part).map_err(|error| error.to_string())?;
+                why = Stuck::NotTrusted(NOT_IT.into());
+                fs::remove_file(&part).map_err(disk)?;
                 if had == 0 {
                     break;
                 }

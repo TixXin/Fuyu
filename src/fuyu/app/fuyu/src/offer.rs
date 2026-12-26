@@ -26,7 +26,6 @@ const HEAD: &str = "install ";
 const YES: &str = "yes";
 const NO: &str = "no";
 const ENDING: &str = "fuyu";
-const AT_ONCE: usize = 5;
 const UP_BY: Duration = Duration::from_secs(15);
 const SAID_MS: f64 = 8_000.0;
 
@@ -121,18 +120,21 @@ fn wait_for(engine: &Running) {
     }
 }
 
+fn inspect(files: Vec<String>, lang: Lang, engine: &Running, mut tell: impl FnMut(Told)) {
+    for file in files.into_iter().map(PathBuf::from) {
+        let market = engine.get().map(|engine| engine.trusted()).unwrap_or_default();
+        let fits = |offer: Offer| engine.get().map_or(Ok(()), |engine| engine.fits(&offer)).map(|()| offer);
+        match read(&file, market, lang).and_then(fits) {
+            Ok(offer) => tell(Told::Read(offer)),
+            Err(why) => tell(Told::Unread { file: shown(&file), why }),
+        }
+    }
+}
+
 pub fn look(files: Vec<String>, lang: Lang, engine: Running, events: UnboundedSender<Event>) {
     let work = move || {
         wait_for(&engine);
-        for file in files.iter().map(PathBuf::from).take(AT_ONCE) {
-            let market = engine.get().map(|engine| engine.trusted()).unwrap_or_default();
-            let fits = |offer: Offer| engine.get().map_or(Ok(()), |engine| engine.fits(&offer)).map(|()| offer);
-            let told = match read(&file, market, lang).and_then(fits) {
-                Ok(offer) => Told::Read(offer),
-                Err(why) => Told::Unread { file: shown(&file), why },
-            };
-            drop(events.unbounded_send(Event::Offer(told)));
-        }
+        inspect(files, lang, &engine, |told| drop(events.unbounded_send(Event::Offer(told))));
     };
     if let Err(error) = std::thread::Builder::new().name("offers".into()).spawn(work) {
         log::error!("the packages were not read: {error}");
@@ -218,6 +220,18 @@ impl Offer {
     pub fn refused(&self, why: Unfit) -> Told {
         Told::Unread { file: self.file.clone(), why }
     }
+}
+
+#[test]
+fn all_six_files_reach_confirmation_or_report_their_own_error() {
+    let folder = tempfile::tempdir().unwrap();
+    let files = (1..=6).map(|i| folder.path().join(format!("{i}.fuyu")).display().to_string()).collect();
+    let mut failed = Vec::new();
+    inspect(files, Lang::En, &Running::default(), |told| match told {
+        Told::Unread { file, .. } => failed.push(file),
+        _ => panic!("no file exists"),
+    });
+    assert_eq!(failed, ["1.fuyu", "2.fuyu", "3.fuyu", "4.fuyu", "5.fuyu", "6.fuyu"]);
 }
 
 #[cfg(test)]

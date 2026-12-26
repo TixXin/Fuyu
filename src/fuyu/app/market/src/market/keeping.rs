@@ -13,6 +13,7 @@ const SIGNATURE_MOST: usize = 64 << 10;
 const FIRST: Duration = Duration::from_secs(20);
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 const AFTER_TROUBLE: Duration = Duration::from_secs(10 * 60);
+const RETRY_BATCH: Duration = Duration::from_secs(30);
 const FOR_THE_OTHERS: Duration = Duration::from_secs(5);
 
 enum Came<T> {
@@ -218,22 +219,39 @@ impl Market {
     }
 
     pub fn look_again(&self) {
-        if self.now().trouble.is_some() {
+        if self.now().trouble.is_some() || self.pending().is_ok_and(|items| !items.is_empty()) {
             self.again.notify_one();
         }
     }
 
     pub async fn run(self: Arc<Self>) {
         self.apply_revoked().await;
-        tokio::time::sleep(FIRST).await;
+        if self.pending().is_ok_and(|items| items.is_empty()) {
+            tokio::select! {
+                () = tokio::time::sleep(FIRST) => {}
+                () = self.again.notified() => {}
+            }
+        }
         let mut wait = AFTER_TROUBLE;
         loop {
             let went_well = self.refresh().await;
             if let Err(why) = &went_well {
                 log::info!("the market: {why}");
             }
+            let retry = if went_well.is_err() && self.index().is_err() {
+                matches!(went_well, Err(Stuck::Offline(_))) && self.pending().is_ok_and(|items| !items.is_empty())
+            } else {
+                self.resume_pending(|item, outcome| {
+                    if let super::Outcome::Failed(why) = outcome {
+                        log::warn!("{} was not installed: {why}", item.id);
+                    }
+                }).await.unwrap_or_else(|why| {
+                    log::warn!("the pending installation list could not be saved or read: {why}");
+                    false
+                })
+            };
             self.keep_up().await;
-            let rest = if went_well.is_ok() { EVERY } else { wait };
+            let rest = if retry { RETRY_BATCH } else if went_well.is_ok() { EVERY } else { wait };
             wait = if went_well.is_ok() { AFTER_TROUBLE } else { (wait * 2).min(EVERY) };
             tokio::select! {
                 () = tokio::time::sleep(rest) => {}
