@@ -1,4 +1,4 @@
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 
 const LONG_SPACES: &str = "        ";
@@ -10,6 +10,7 @@ pub struct Body {
     pub session_id: String,
     pub hook_event_name: String,
     pub cwd: String,
+    #[serde(deserialize_with = "or_empty")]
     pub transcript_path: String,
     pub prompt: String,
     pub tool_name: String,
@@ -20,9 +21,14 @@ pub struct Body {
     pub permission_suggestions: Value,
     pub background_tasks: Option<Vec<Value>>,
     pub session_crons: Vec<Value>,
+    #[serde(deserialize_with = "or_empty")]
     pub last_assistant_message: String,
     /// The name the agent gives the conversation; a [`Harness::body`](crate::Harness::body) fills it.
     pub given_title: String,
+}
+
+fn or_empty<'de, D: Deserializer<'de>>(told: D) -> Result<String, D::Error> {
+    Ok(Option::<String>::deserialize(told)?.unwrap_or_default())
 }
 
 impl Body {

@@ -108,6 +108,18 @@ fn an_entry_keeps_its_place_while_the_record_grows_and_asks_for_what_is_older() 
 }
 
 #[test]
+fn a_codex_record_reads_the_same_way() {
+    let line = |kind: &str, text: &str| {
+        json!({"type": "event_msg", "payload": {"type": kind, "message": text}}).to_string() + "\n"
+    };
+    let fs = FakeFs::default();
+    fs.put(PATH, line("user_message", "修一下") + &line("agent_message", "改好了"));
+    let found = now(page(&fs, PATH, Format::Codex, 0));
+    let said: Vec<(Who, &str)> = found.entries.iter().map(|one| (one.who, one.text.as_str())).collect();
+    assert_eq!(said, [(Who::User, "修一下"), (Who::Agent, "改好了")]);
+}
+
+#[test]
 fn a_file_that_is_not_there_says_so() {
     let found = now(page(&FakeFs::default(), PATH, Format::Claude, 0));
     assert_eq!(found.missing, Some(Missing::Gone));

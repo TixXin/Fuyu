@@ -61,3 +61,15 @@ fn a_session_with_a_card_is_handed_over_as_waiting_until_the_card_is_over() {
     world.says("Stop", json!({}));
     assert_eq!(reported(&world).status, Status::Done);
 }
+
+#[test]
+fn the_record_file_goes_along_and_a_turn_without_one_or_without_a_reply_still_counts() {
+    let mut world = World::new(None);
+    world.says("UserPromptSubmit", json!({ "prompt": "走", "transcript_path": null }));
+    assert_eq!((reported(&world).status, reported(&world).record.as_str()), (Status::Working, ""));
+    world.says("Stop", json!({ "transcript_path": null, "last_assistant_message": null }));
+    assert_eq!(reported(&world).status, Status::Done);
+    let path = "C:\\u\\.codex\\sessions\\rollout-1.jsonl";
+    world.says("UserPromptSubmit", json!({ "prompt": "再走", "transcript_path": path }));
+    assert_eq!(reported(&world).record, "C:/u/.codex/sessions/rollout-1.jsonl");
+}
