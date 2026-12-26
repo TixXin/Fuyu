@@ -1,21 +1,20 @@
+mod targets;
+
 use std::collections::HashMap;
 
-use app_kit::{Theme, Tone, icon::IconSource};
+use app_kit::{Tone, icon::IconSource};
 use app_shell_core::{
     arbiter::{lane::Lane, limits::Part},
     bar::peek::{self, Peek, PeekLayout, WhenEmpty, day_clock},
     open::{collapse::Trigger, heading::HoverWait, session::OpenedBy},
 };
-use gpui::{
-    AnyElement, App, Context, ModifiersChangedEvent, Pixels, Point, ScrollEvent, SharedString,
-    Window,
-};
+use gpui::{Context, ModifiersChangedEvent, Pixels, Point, ScrollEvent, SharedString, Window};
 
 use super::{Face, Island, now};
 use crate::{
     bar::ItemSpots,
-    host::{Deed, HoverEntry},
-    peek::{Dot, PeekDrawer},
+    host::HoverEntry,
+    peek::Dot,
     words::{Word, date_text},
 };
 
@@ -25,6 +24,7 @@ pub(super) struct PeekState {
     entries: Vec<HoverEntry>,
     since: HashMap<SharedString, (bool, f64)>,
     seen: Vec<SharedString>,
+    targets: targets::Targets,
     pub(super) item_spots: ItemSpots,
     hovered_item: Option<SharedString>,
     open: bool,
@@ -45,6 +45,7 @@ impl Default for PeekState {
             entries: Vec::new(),
             since: HashMap::new(),
             seen: Vec::new(),
+            targets: targets::Targets::default(),
             item_spots: ItemSpots::default(),
             hovered_item: None,
             open: false,
@@ -70,6 +71,7 @@ struct Chosen<'a> {
 impl Island {
     pub fn set_hovers(&mut self, hovers: Vec<HoverEntry>, cx: &mut Context<Self>) {
         let at = now(cx);
+        let before = self.peek_due_at(at);
         let mut next_since = HashMap::with_capacity(hovers.len());
         for entry in &hovers {
             let asks_urgent = self.desk.lane(&entry.plugin, entry.lane) == Lane::NeedsYou;
@@ -81,9 +83,8 @@ impl Island {
         }
         self.peek.since = next_since;
         self.peek.entries = hovers;
-        let before = self.peek.opening.and_then(HoverWait::due_at);
         self.peek_sync(at);
-        if self.peek.opening.and_then(HoverWait::due_at) != before {
+        if self.peek_due_at(at) != before {
             self.refresh_waits(cx);
         }
         self.report_hovers(cx);
@@ -350,27 +351,6 @@ impl Island {
         (width, height)
     }
 
-    pub(super) fn draw_peek(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let at = now(cx);
-        let (width, height) = self.peek_size();
-        let drawer_height = peek::DRAWER.min(height);
-        let top = (height - drawer_height).max(0.0);
-        let chosen = self.choose_peeks(at, theme.lang);
-        let cards: Vec<HoverEntry> = if chosen.entries.is_empty() {
-            self.empty_card(at, theme.lang).into_iter().collect()
-        } else {
-            chosen.entries.into_iter().cloned().collect()
-        };
-        PeekDrawer {
-            width: width as f32,
-            height: height as f32,
-            top: top as f32,
-            cards,
-            dots: chosen.dots,
-        }
-        .draw(theme, cx)
-    }
-
     fn open_peek_now(&mut self, at: f64) {
         self.peek.opening = None;
         self.peek.close_at = None;
@@ -378,12 +358,11 @@ impl Island {
         self.peek.rotate_from = at;
         self.peek.paused_elapsed = None;
         self.peek.manual_turn = None;
-        self.peek.expand_at = (self.settings.peek_auto_expand_ms > 0.0
-            && self.session.is_hovering())
-        .then_some(at + self.settings.peek_auto_expand_ms);
+        self.peek.expand_at = None;
     }
 
     pub(super) fn close_peek(&mut self, disarm: bool) {
+        self.peek.targets.clear();
         self.peek.open = false;
         self.peek.opening = None;
         self.peek.close_at = None;
@@ -419,6 +398,7 @@ impl Island {
 
     pub(super) fn peek_sync(&mut self, at: f64) {
         self.sync_hover_trigger();
+        self.sync_peek_expand(at);
         if !self.peek.open
             && self.settings.trigger == Trigger::Preview
             && self.session.is_hovering()
@@ -449,6 +429,30 @@ impl Island {
         }
     }
 
+    fn should_expand_peek(&self) -> bool {
+        self.settings.peek_auto_expand_ms > 0.0
+            && self.peek.open
+            && self.wanted_face() == Face::Peek
+            && self.session.is_hovering()
+            && !self.hover_blocked()
+            && self.spot.is_some_and(|(x, y)| {
+                !app_shell_core::open::heading::is_on(&self.aiming.buttons.borrow(), x, y)
+            })
+    }
+
+    pub(super) fn peek_expand_changed(&self) -> bool {
+        self.should_expand_peek() != self.peek.expand_at.is_some()
+    }
+
+    pub(super) fn sync_peek_expand(&mut self, at: f64) -> bool {
+        let expand = self.should_expand_peek();
+        if expand == self.peek.expand_at.is_some() {
+            return false;
+        }
+        self.peek.expand_at = expand.then_some(at + self.settings.peek_auto_expand_ms);
+        true
+    }
+
     pub(super) fn peek_hover(&mut self, inside: bool, at: f64) {
         if !inside {
             self.peek.opening = None;
@@ -463,19 +467,13 @@ impl Island {
             return;
         }
         self.peek.close_at = None;
-        if self.peek.open {
-            if self.settings.peek_auto_expand_ms > 0.0 && self.peek.expand_at.is_none() {
-                self.peek.expand_at = Some(at + self.settings.peek_auto_expand_ms);
-            }
-        } else {
-            self.peek_sync(at);
-        }
+        self.peek_sync(at);
     }
 
     pub(super) fn peek_moved(&mut self, spot: Option<(f64, f64)>, inside: bool, at: f64) -> bool {
         let in_drawer =
             inside && self.shows_peek() && spot.is_some_and(|spot| self.in_peek_drawer_spot(spot));
-        let mut changed = false;
+        let mut changed = inside && self.sync_peek_expand(at);
         if in_drawer && !self.peek.card_hovered {
             self.peek.card_hovered = true;
             self.peek.paused_elapsed = Some((at - self.peek.rotate_from).max(0.0));
@@ -593,6 +591,7 @@ impl Island {
         {
             self.close_peek(false);
         }
+        self.sync_peek_expand(at);
         if let Some(due) = self.peek.expand_at
             && at >= due
         {
@@ -649,78 +648,10 @@ impl Island {
         .min_by(f64::total_cmp)
     }
 
-    pub(super) fn report_hovers(&mut self, cx: &mut App) {
-        let showing: Vec<SharedString> = if self.wanted_face() == Face::Peek {
-            let chosen = self.choose_peeks(now(cx), app_kit::Lang::En);
-            chosen
-                .entries
-                .into_iter()
-                .map(|entry| entry.key.clone())
-                .filter(|key| !key.is_empty())
-                .collect()
-        } else {
-            Vec::new()
-        };
-        if showing != self.peek.seen {
-            self.peek.seen = showing.clone();
-            self.tell(Deed::HoverSeen { keys: showing }, cx);
-        }
-    }
-
-    pub(crate) fn hover_card_pressed(
-        &mut self,
-        key: &SharedString,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if key.is_empty() {
-            self.close_peek(true);
-            self.unfold(OpenedBy::Click, window, cx);
-            return;
-        }
-        let Some(entry) = self
-            .peek
-            .entries
-            .iter()
-            .find(|entry| entry.key == *key)
-            .cloned()
-        else {
-            return;
-        };
-        self.close_peek(true);
-        if entry.has_action {
-            self.tell(
-                Deed::HoverPressed {
-                    key: entry.key,
-                    action: None,
-                },
-                cx,
-            );
-            self.changed(window, cx);
-        } else if let Some(page) = entry.page {
-            self.open_at(Some(&page), OpenedBy::Click, window, cx);
-        } else {
-            self.open_page_of(&entry.plugin, window, cx);
-        }
-    }
-
-    pub(crate) fn hover_button_pressed(
-        &mut self,
-        key: &SharedString,
-        action: &str,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.tell(
-            Deed::HoverPressed {
-                key: key.clone(),
-                action: Some(action.to_owned()),
-            },
-            cx,
-        );
-    }
-
     pub(crate) fn select_peek(&mut self, turn: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.picture.is_some() || self.wanted_face() != Face::Peek {
+            return;
+        }
         let at = now(cx);
         let chosen = self.choose_peeks(at, app_kit::Lang::En);
         let together = match self.settings.peek.layout {

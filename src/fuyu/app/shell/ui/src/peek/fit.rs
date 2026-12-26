@@ -1,10 +1,15 @@
-use app_kit::{Size, Theme, badge::Badge, button::Button, measuring};
+use app_kit::{
+    Size, Theme,
+    badge::{Badge, BadgeKind},
+    button::Button,
+    measuring,
+};
 use gpui::{
     App, AvailableSpace, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window,
     prelude::FluentBuilder, size,
 };
 
-use super::{COVER, HoverButton, HoverEntry, ICON_BOX, lettered};
+use super::{COVER, HoverButton, ICON_BOX, lettered};
 
 pub(super) const GAP: f32 = 4.0;
 pub(super) const BADGE_GAP: f32 = 6.0;
@@ -15,12 +20,15 @@ pub(super) struct Action {
     pub name: SharedString,
     pub label: SharedString,
     pub width: f32,
+    pub scale: f32,
     pub bare: bool,
     pub icon: bool,
     pub tip: SharedString,
 }
 
 pub(super) struct Layout {
+    pub caption: SharedString,
+    pub height: f32,
     pub padding: f32,
     pub gap: f32,
     pub leading: bool,
@@ -95,6 +103,7 @@ impl Measure<'_> {
             name,
             label,
             width,
+            scale: 1.0,
             bare,
             icon: spec.icon.is_some(),
             tip: SharedString::default(),
@@ -112,8 +121,8 @@ impl Action {
             self.icon = false;
         }
         self.width = self.width.max(square).min(limit);
-        if clipped || self.bare && !spec.shortcut.is_empty() {
-            let mut tip = self.label.to_string();
+        if clipped || self.name != self.label || self.bare && !spec.shortcut.is_empty() {
+            let mut tip = self.name.to_string();
             if !spec.shortcut.is_empty() {
                 tip.push_str(&format!(
                     " ({})",
@@ -130,15 +139,15 @@ impl Action {
 }
 
 pub(super) fn layout(
-    card: &HoverEntry,
+    cell: &super::Card,
     title: &SharedString,
-    width: f32,
-    dual: bool,
     theme: &Theme,
     window: &mut Window,
     cx: &mut App,
 ) -> Layout {
-    let count = card.buttons.len().min(if dual { 1 } else { 2 });
+    let card = &cell.entry;
+    let (width, dual, has_dots) = (cell.width, cell.dual, cell.has_dots);
+    let count = super::button_count(card, dual);
     let buttons = &card.buttons[..count];
     let square = f32::from(theme.control_height(Size::Xs).to_pixels(window.rem_size())).ceil();
     let mut actions: Vec<_> = measuring(window, cx, |window, cx| {
@@ -152,19 +161,54 @@ pub(super) fn layout(
     let mut measure = Measure { theme, window, cx };
     let head = measure.text(title, Size::S, FontWeight::SEMIBOLD);
     let body = measure.text(&card.body, Size::Xs, FontWeight::NORMAL);
-    let stacked = count > 0 && width < 68.0 + count as f32 * 38.0;
+    let height = if has_dots { 38.0 } else { 42.0 };
+    let available = if has_dots { height } else { 50.0 };
+    let line = f32::from(
+        theme
+            .line_height(Size::Xs)
+            .to_pixels(measure.window.rem_size()),
+    );
+    let keys: Vec<_> = buttons
+        .iter()
+        .map(|spec| {
+            if spec.shortcut.is_empty() || spec.icon.is_some() && spec.confirm.is_none() {
+                return 0.0;
+            }
+            let caps = measure.width(Badge::new(BadgeKind::Key(spec.shortcut.clone())));
+            caps + 21.0 + line * 2.5
+        })
+        .collect();
+    let keyed = keys.iter().any(|width| *width > 0.0);
+    let key_space = keys
+        .iter()
+        .zip(&actions)
+        .map(|(&least, action)| least.min(action.width).max(square))
+        .sum::<f32>();
+    let stack_height = (line + square + 2.0).ceil();
+    let long_prompt = cell.same_title
+        && buttons
+            .iter()
+            .zip(&actions)
+            .any(|(button, action)| button.confirm.is_some() && action.width > width * 0.54);
+    let stacked = count > 0
+        && stack_height <= available
+        && (width < 68.0 + count as f32 * 38.0 || keyed && key_space > width * 0.54 || long_prompt);
+    let height = if stacked {
+        height.max(stack_height)
+    } else {
+        height
+    };
     let compact = dual || width < 300.0;
     let padding = if compact { 2.0 } else { 6.0 };
     let gap = if compact { 5.0 } else { 8.0 };
-    let keys = buttons
-        .iter()
-        .any(|b| b.icon.is_none() && !b.shortcut.is_empty());
     let inline_icon = card.cover.is_none()
         && card.icon.is_some()
         && !card.body.is_empty()
         && !stacked
-        && (head > width || keys);
+        && (head > width || keyed);
     let leading = !inline_icon
+        && !stacked
+        && (!keyed || key_space + 100.0 <= width)
         && (card.cover.is_some() || card.icon.is_some())
         && width >= 120.0 + count as f32 * 56.0;
     let picture = if card.cover.is_some() {
@@ -186,8 +230,8 @@ pub(super) fn layout(
     };
     let budget = if stacked {
         (width - GAP * count.saturating_sub(1) as f32).max(0.0)
-    } else if keys {
-        (width * 0.54).min(space)
+    } else if keyed {
+        (width * 0.54).max(key_space).min((space - 38.0).max(0.0))
     } else {
         let reserved = head.max(body).clamp(space * 0.51, space * 0.59);
         space - reserved
@@ -197,9 +241,24 @@ pub(super) fn layout(
         .iter()
         .map(|action| (share - action.width.max(square)).max(0.0))
         .sum();
-    let limit = (share + spare).floor().min(MAX_ACTION);
-    for (action, spec) in actions.iter_mut().zip(buttons) {
-        action.fit(spec, limit, square);
+    let limit = (share + spare).floor();
+    for ((action, spec), least) in actions.iter_mut().zip(buttons).zip(keys) {
+        let cap = if stacked {
+            limit
+        } else {
+            limit.min(MAX_ACTION.max(least))
+        };
+        let needed = least.min(action.width);
+        action.fit(spec, cap, square);
+        if cell.same_title {
+            action.name = crate::words::named(&card.plugin, &action.name, theme.lang);
+            if !action.tip.is_empty() {
+                action.tip = crate::words::named(&card.plugin, &action.tip, theme.lang);
+            }
+        }
+        if action.width < needed {
+            action.scale = (action.width / needed).max(0.8);
+        }
     }
     let text = if stacked || count == 0 {
         width - inset
@@ -214,7 +273,24 @@ pub(super) fn layout(
         || body > text
         || stacked && !card.body.is_empty()
         || !badge && !card.badge.is_empty();
+    let caption = if cell.same_title
+        && stacked
+        && let Some((button, action)) = buttons.first().zip(actions.first())
+        && !button.name.is_empty()
+        && button.name != button.label
+    {
+        let both = format!("{} · {}", action.name, card.title).into();
+        if !card.title.is_empty() && measure.text(&both, Size::Xs, FontWeight::SEMIBOLD) <= text {
+            both
+        } else {
+            action.name.clone()
+        }
+    } else {
+        title.clone()
+    };
     Layout {
+        caption,
+        height,
         padding,
         gap,
         leading,
