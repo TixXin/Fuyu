@@ -231,7 +231,7 @@ impl Runs for Here {
             told.push(value);
             open.arg("--env").arg(told);
         }
-        open.arg(app).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        open.arg(app).args(["--args", crate::start::WATCHED]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         Ok(Box::new(Started { open: open.spawn()?, was_seen: false }))
     }
 }

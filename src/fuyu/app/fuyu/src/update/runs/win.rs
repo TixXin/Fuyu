@@ -55,7 +55,7 @@ impl Runs for Here {
     }
 
     fn start(&self, program: &Path) -> io::Result<Box<dyn Start>> {
-        Ok(Box::new(Started(Command::new(program).spawn()?)))
+        Ok(Box::new(Started(Command::new(program).arg(crate::start::WATCHED).spawn()?)))
     }
 }
 

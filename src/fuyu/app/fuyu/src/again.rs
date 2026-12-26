@@ -72,7 +72,7 @@ mod tests {
         for (how, safe) in [(Reopen::Usual, None), (Reopen::Safe, Some(Level::Official))] {
             for asks in [Asks::default(), Asks { links: vec!["fuyu://one".into()], ..Asks::default() }] {
                 let read = read(words(safely(how), &asks).into_iter().map(str::to_owned), Path::new(""));
-                assert_eq!(read, Start::Main { why: Why::Restarted, safe, asks });
+                assert_eq!(read, Start::Main { why: Why::Restarted, safe, asks, watched: false });
             }
         }
     }

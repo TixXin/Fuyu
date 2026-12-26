@@ -10,6 +10,7 @@ const MOST_FILES: usize = 200;
 
 pub const PLUGINS: &str = "--plugins";
 pub const FINISH_UPDATE: &str = "--finish-update";
+pub const WATCHED: &str = "--watched";
 pub const UNINSTALL_CLEANUP: &str = "--uninstall-cleanup";
 pub const DELETE_DATA: &str = "--delete-data";
 pub const REVIVED: &str = "--revived";
@@ -67,7 +68,7 @@ pub enum Start {
     Plugins,
     Uninstall { delete_data: bool },
     FinishUpdate { plan: PathBuf },
-    Main { why: Why, safe: Option<Level>, asks: Asks },
+    Main { why: Why, safe: Option<Level>, asks: Asks, watched: bool },
 }
 
 pub fn safely(level: Level) -> &'static str {
@@ -86,7 +87,7 @@ fn sound(link: &str) -> bool {
 }
 
 pub fn read(words: impl IntoIterator<Item = String>, from: &Path) -> Start {
-    let (mut why, mut safe, mut asks) = (Why::Asked, None, Asks::default());
+    let (mut why, mut safe, mut asks, mut watched) = (Why::Asked, None, Asks::default(), false);
     let mut words = words.into_iter().enumerate();
     while let Some((at, word)) = words.next() {
         match word.as_str() {
@@ -106,6 +107,7 @@ pub fn read(words: impl IntoIterator<Item = String>, from: &Path) -> Start {
                     into.extend(named);
                 }
             }
+            WATCHED => watched = true,
             REVIVED => why = Why::Revived,
             RESTARTED => why = Why::Restarted,
             AUTOSTART => why = Why::Autostart,
@@ -116,7 +118,7 @@ pub fn read(words: impl IntoIterator<Item = String>, from: &Path) -> Start {
             _ => asks.files.push(from.join(&word).to_string_lossy().into_owned()),
         }
     }
-    Start::Main { why, safe, asks }
+    Start::Main { why, safe, asks, watched }
 }
 
 fn file_of(url: &str) -> Option<String> {
@@ -144,7 +146,7 @@ mod tests {
 
     fn main(words: &[&str]) -> (Why, Option<Level>, Asks) {
         match read(words.iter().map(|word| (*word).to_owned()), Path::new("here")) {
-            Start::Main { why, safe, asks } => (why, safe, asks),
+            Start::Main { why, safe, asks, .. } => (why, safe, asks),
             Start::Plugins | Start::Uninstall { .. } | Start::FinishUpdate { .. } => panic!("not the main program"),
         }
     }

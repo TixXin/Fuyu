@@ -4,6 +4,8 @@ mod runs;
 mod desk;
 mod setup;
 mod wire;
+#[cfg(all(test, windows))]
+mod tests;
 
 pub use desk::{Outside, Said, State, Updates};
 
@@ -69,10 +71,14 @@ fn work(data: &Path) -> PathBuf {
 
 static ON_TRIAL: OnceLock<PathBuf> = OnceLock::new();
 
-pub fn note_a_trial(data: &Path) {
+fn closing_note(data: &Path, watched: bool) -> Option<PathBuf> {
     let work = work(data);
-    if waits_to_be_confirmed(&work) {
-        let _ = ON_TRIAL.set(work.join(CLOSED));
+    (watched && waits_to_be_confirmed(&work)).then(|| work.join(CLOSED))
+}
+
+pub fn note_a_trial(data: &Path, watched: bool) {
+    if let Some(note) = closing_note(data, watched) {
+        let _ = ON_TRIAL.set(note);
     }
 }
 

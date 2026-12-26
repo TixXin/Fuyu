@@ -148,7 +148,7 @@ fn a_new_version_that_dies_is_taken_back_and_one_that_closes_by_itself_or_is_wel
     for (does, outcome) in [
         ("exit 3".to_owned(), Outcome::DidNotStart { restored: true }),
         ("kill -9 $$".to_owned(), Outcome::DidNotStart { restored: true }),
-        (format!("touch \"{work}/closed\"; exit 0"), Outcome::NotConfirmed),
+        (format!("[ \"$1\" = --watched ] && touch \"{work}/closed\"; exit 0"), Outcome::NotConfirmed),
         (format!("touch \"{work}/healthy\"; sleep 5"), Outcome::Updated),
     ] {
         let folder = tempfile::tempdir().unwrap();
