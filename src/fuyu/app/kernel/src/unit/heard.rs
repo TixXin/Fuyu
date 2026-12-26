@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use fuyu_api::{Failure, Inbound, Outbound, Parts, SignalKind, Unknown, read_batch};
+use fuyu_api::{Failure, Inbound, Outbound, Parts, SignalKind, Unknown, read_batch, view};
 use serde_json::value::RawValue;
 use tokio::time::{Duration, Instant};
 
@@ -13,6 +13,15 @@ use crate::{
 
 const STATE_LIMIT: usize = 1 << 20;
 const UNSAID: Duration = Duration::from_secs(30);
+
+fn first_look(body: &RawValue) -> Result<(), Failure> {
+    let invalid = |why: String| Failure::new(Failure::BAD_RESULT, why);
+    if body.get().len() > view::BYTE_LIMIT {
+        return Err(invalid(format!("the page exceeds {} bytes", view::BYTE_LIMIT)));
+    }
+    let tree: view::Node = serde_json::from_str(body.get()).map_err(|e| invalid(e.to_string()))?;
+    view::check(&tree).map_err(|e| invalid(e.to_string()))
+}
 
 impl Unit {
     pub(super) fn heard(&mut self, bytes: &[u8], last: bool) {
@@ -193,9 +202,9 @@ impl Unit {
                     self.stopped_with(result);
                 }
             }
-            Some(Waiting::FirstLook) => match result {
-                Ok(_) if self.still_looking() => {}
-                Ok(_) => self.trial_passed(),
+            Some(Waiting::FirstLook) => match result.and_then(|body| first_look(&body)) {
+                Ok(()) if self.still_looking() => {}
+                Ok(()) => self.trial_passed(),
                 Err(failure) => self.fault(format!("its page could not be drawn: {failure}")),
             },
             Some(Waiting::Call { reply, .. } | Waiting::Ask(reply)) => {

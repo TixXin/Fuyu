@@ -58,7 +58,7 @@ pub(crate) struct UnitHandle {
     pub tx: mpsc::UnboundedSender<Msg>,
     pub status: Arc<Mutex<Status>>,
     pub slowed: Arc<AtomicBool>,
-    pub gate: Arc<tokio::sync::Mutex<()>>,
+    pub gate: Arc<crate::install::Gate>,
 }
 
 pub(crate) struct Shared {

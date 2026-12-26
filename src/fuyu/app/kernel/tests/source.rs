@@ -25,6 +25,27 @@ fn version(world: &World, id: &str) -> Option<String> {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_trial_runs_in_the_process_of_its_source_even_when_it_fails() {
+    let world = world();
+    let id = "@a/asks";
+    put(&world, id, "1.0.0", true).await.unwrap();
+    world.up(id).await;
+    world.fakes.script("dies", || Box::new(|_, _| fake::crash()));
+    let bad = world.package(id, "1.1.0", "dies", "");
+    assert!(world.kernel.develop(bad).await.is_err());
+    world.up(id).await;
+    assert_eq!(world.kernel.plugins()[0].source, Source::Official);
+    assert_eq!(*fake::lock(&world.fakes.official), [true, false, true]);
+
+    let next = world.package(id, "2.0.0", "quiet", "");
+    world.kernel.develop(next).await.unwrap();
+    let before = world.kernel.snapshots(id).remove(0);
+    world.kernel.go_back_to(id, &before.name).await.unwrap();
+    assert_eq!(*fake::lock(&world.fakes.official), [true, false, true, false, true]);
+    assert_eq!(world.kernel.plugins()[0].source, Source::Official);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_package_from_a_file_cannot_take_an_official_name() {
     let world = world();
     let refused = put(&world, "@fuyu/asks", "9.9.9", false).await.unwrap_err();

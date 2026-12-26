@@ -244,6 +244,9 @@ impl Kernel {
                 .map_or_else(Vec::new, |hunt| hunt.paused.clone())
         };
         for (id, entry) in entries {
+            if entry.updating.is_some() {
+                continue;
+            }
             let read = Package::read(&self.0.packages().join(&entry.folder)).and_then(|package| {
                 if *package.id == *id {
                     Ok(package)

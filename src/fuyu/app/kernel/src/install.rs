@@ -1,16 +1,18 @@
+mod snapshot;
+
 use std::{
     collections::BTreeSet,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{Arc, Mutex},
     time::Duration,
 };
 
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
-use tokio::sync::oneshot;
+use snapshot::Record;
+use tokio::sync::{oneshot, watch};
 
 use crate::{
-    chosen::hooks_of,
     files,
     ledger::Undo,
     lock,
@@ -41,6 +43,33 @@ pub struct Snapshot {
 }
 
 const GONE: &str = "Fuyu is closing";
+const CANCELLED: &str = "the background update was cancelled by another operation";
+
+pub(crate) struct Gate {
+    serial: Arc<tokio::sync::Mutex<()>>,
+    interrupt: watch::Sender<()>,
+}
+
+impl Default for Gate {
+    fn default() -> Self {
+        Self {
+            serial: Arc::default(),
+            interrupt: watch::channel(()).0,
+        }
+    }
+}
+
+impl Gate {
+    pub async fn lock_owned(&self) -> tokio::sync::OwnedMutexGuard<()> {
+        let mut waiting = std::pin::pin!(Arc::clone(&self.serial).lock_owned());
+        std::future::poll_fn(|cx| {
+            let guard = waiting.as_mut().poll(cx);
+            self.interrupt.send_replace(());
+            guard
+        })
+        .await
+    }
+}
 
 fn described(error: impl std::fmt::Display) -> String {
     error.to_string()
@@ -58,17 +87,13 @@ impl Shared {
     }
 
     pub fn unit(&self, id: &Arc<str>) -> Option<UnitHandle> {
-        if let Some(unit) = lock(&self.book).units.get(id) {
+        let mut book = lock(&self.book);
+        if let Some(unit) = book.units.get(id) {
             return Some(unit.clone());
         }
         let unit = Unit::spawn(Arc::clone(id), &self.arc()?);
-        Some(
-            lock(&self.book)
-                .units
-                .entry(Arc::clone(id))
-                .or_insert(unit)
-                .clone(),
-        )
+        book.units.insert(Arc::clone(id), unit.clone());
+        Some(unit)
     }
 
     pub async fn ask_unit<T>(
@@ -87,7 +112,21 @@ impl Shared {
         self.packages().join(name)
     }
 
+    fn may_update(&self, id: &str) -> Result<(), String> {
+        let book = lock(&self.book);
+        let entry = book
+            .roster
+            .plugins
+            .get(id)
+            .ok_or_else(|| format!("{id} is not installed"))?;
+        if entry.updating.is_some() {
+            return Err(format!("{id} is waiting for its data to be restored"));
+        }
+        Ok(())
+    }
+
     pub fn read_again(&self, id: &Arc<str>) -> Result<(), String> {
+        self.may_update(id)?;
         let folder = {
             let book = lock(&self.book);
             let unread = !book.packages.contains_key(id);
@@ -109,15 +148,18 @@ impl Shared {
     }
 
     pub fn holder_changed(&self) {
-        let services: Vec<String> = {
+        self.holder_changed_after(&[]);
+    }
+
+    fn holder_changed_after(&self, before: &[String]) {
+        let services: BTreeSet<String> = {
             let book = lock(&self.book);
             let all = book
                 .packages
                 .values()
-                .flat_map(|package| package.manifest.provides.iter().cloned());
-            all.collect::<std::collections::BTreeSet<_>>()
-                .into_iter()
-                .collect()
+                .flat_map(|package| &package.manifest.provides)
+                .chain(before);
+            all.cloned().collect()
         };
         for service in services {
             let now = self.publisher(&service);
@@ -136,42 +178,22 @@ impl Shared {
         self.tell(News::Commands);
     }
 
-    async fn staged(&self, from: PathBuf) -> Result<(Package, PathBuf), String> {
-        let packages = self.packages();
+    async fn staged(&self, from: PathBuf) -> Result<Package, String> {
+        let staging = self.packages().join(".staging").join(files::unused_name());
         blocking(move || {
             let found = Package::read(&from)?;
             if !found.runs_here() {
                 return Err(format!("{} does not run on this system", found.id));
             }
-            let name = format!(
-                "{}/{}-{}",
-                found.id,
-                found.manifest.version,
-                files::unused_name()
-            );
-            let folder = packages.join(&name);
-            let staging = packages.join(".staging").join(files::unused_name());
-            files::copy_tree(&from, &staging, &|_| false).map_err(described)?;
-            files::rename(&staging, &folder).map_err(described)?;
-            Ok((Package::read(&folder)?, PathBuf::from(name)))
+            let copied = files::copy_tree(&from, &staging, &|_| false)
+                .map_err(described)
+                .and_then(|()| Package::read(&staging));
+            if copied.is_err() {
+                let _ = std::fs::remove_dir_all(&staging);
+            }
+            copied
         })
         .await
-    }
-
-    fn joined(roster: &mut crate::roster::Roster, package: &Package) {
-        for service in &package.manifest.provides {
-            roster.join(service, None, &package.id);
-        }
-        for agent in package.hooks() {
-            roster.join(&hooks_of(agent), None, &package.id);
-        }
-        for entry in &package.manifest.points {
-            if let Some(replaced) = &entry.replaces {
-                let base = replaced.rsplit_once('/').map(|(base, _)| base.to_owned());
-                let base = base.filter(|base| roster.plugins.contains_key(base));
-                roster.join(replaced, base.as_deref(), &package.id);
-            }
-        }
     }
 
     pub async fn install(
@@ -181,20 +203,64 @@ impl Shared {
         patience: Patience,
         off: Option<Why>,
     ) -> Result<Arc<str>, String> {
-        let (package, name) = self.staged(from).await?;
+        let package = self.staged(from).await?;
+        let staging = package.folder.clone();
+        let result = self.put_staged(package, source, patience, off).await;
+        if result.is_err() {
+            let _ = files::discard(&staging, &self.trash());
+        }
+        result
+    }
+
+    async fn put_staged(
+        &self,
+        package: Package,
+        source: Source,
+        patience: Patience,
+        off: Option<Why>,
+    ) -> Result<Arc<str>, String> {
         let id = Arc::clone(&package.id);
-        if let Err(refusal) = source.may_bring(&id) {
-            let _ = files::discard(&self.packages().join(&name), &self.trash());
-            return Err(refusal);
+        source.may_bring(&id)?;
+        if !package.runs_here() {
+            return Err(format!("{id} does not run on this system"));
         }
         let unit = self.unit(&id).ok_or(GONE)?;
-        let _one_at_a_time = unit.gate.lock_owned().await;
-        let name = name.to_string_lossy().replace('\\', "/");
-        let result = if lock(&self.book).roster.plugins.contains_key(&*id) {
-            self.update(Arc::new(package), name.clone(), source, patience)
-                .await
-        } else {
-            self.first(package, name.clone(), source, off)
+        let mut interrupt =
+            (patience == Patience::Background).then(|| unit.gate.interrupt.subscribe());
+        let _one_at_a_time = match &mut interrupt {
+            Some(cancel) => tokio::select! {
+                biased;
+                _ = cancel.changed() => return Err(CANCELLED.into()),
+                guard = Arc::clone(&unit.gate.serial).lock_owned() => guard,
+            },
+            None => unit.gate.lock_owned().await,
+        };
+        let installed = {
+            let book = lock(&self.book);
+            let current = book.units.get(&id);
+            if !current.is_some_and(|now| now.tx.same_channel(&unit.tx)) {
+                return Err(format!("{id} was uninstalled"));
+            }
+            book.roster.plugins.contains_key(&*id)
+        };
+        if installed {
+            self.may_update(&id)?;
+        }
+        let name = format!("{id}/{}-{}", package.manifest.version, files::unused_name());
+        let folder = self.folder_of(&name);
+        let placed = blocking(move || {
+            files::rename(&package.folder, &folder).map_err(described)?;
+            Ok(Package::read(&folder))
+        })
+        .await?;
+        let result = match placed {
+            Ok(package) if package.id != id => Err("the staged plugin changed".into()),
+            Ok(package) if installed => {
+                self.update(Arc::new(package), name.clone(), source, interrupt)
+                    .await
+            }
+            Ok(package) => self.first(package, name.clone(), source, off),
+            Err(error) => Err(error),
         };
         if result.is_err() {
             let _ = files::discard(&self.folder_of(&name), &self.trash());
@@ -222,7 +288,7 @@ impl Shared {
             roster.plugins.insert(id.to_string(), entry);
             roster.paused.remove(&*id);
             roster.dismiss(&id);
-            Self::joined(roster, &package);
+            roster.sync_holders(&package, None, &|key| self.falls_back(key));
         });
         written.map_err(described)?;
         book.packages.insert(Arc::clone(&id), Arc::new(package));
@@ -242,12 +308,10 @@ impl Shared {
         new: Arc<Package>,
         folder: String,
         source: Source,
-        patience: Patience,
+        interrupt: Option<watch::Receiver<()>>,
     ) -> Result<(), String> {
         let id = Arc::clone(&new.id);
-        let patience = (patience == Patience::User).then_some(self.limits.update_wait);
-        let snapshot = self.pause_and_copy(&id, patience).await?;
-        let state = snapshot.1;
+        let (before, state) = self.pause_and_copy(&id, interrupt).await?;
         self.swap(
             &id,
             Target {
@@ -257,7 +321,7 @@ impl Shared {
                 restore: None,
                 state,
             },
-            &snapshot.0,
+            &before,
         )
         .await?;
         self.tidy_snapshots(&id);
@@ -267,15 +331,30 @@ impl Shared {
     async fn pause_and_copy(
         &self,
         id: &Arc<str>,
-        patience: Option<Duration>,
-    ) -> Result<(Snapshot, Option<Box<RawValue>>), String> {
-        let running = !matches!(
-            self.status(id),
-            None | Some(Status::Off { .. } | Status::NotNeeded | Status::Broken { .. })
-        );
+        interrupt: Option<watch::Receiver<()>>,
+    ) -> Result<(Record, Option<Box<RawValue>>), String> {
+        let running = match self.status(id) {
+            Some(Status::Off { why: None }) => lock(&self.book).roster.on(id),
+            None | Some(Status::Off { .. } | Status::NotNeeded | Status::Broken { .. }) => false,
+            _ => true,
+        };
         let state = if running {
-            self.ask_unit(id, |done| Msg::Rest { patience, done })
-                .await?
+            let patience = interrupt.is_none().then_some(self.limits.update_wait);
+            let (done, mut rested) = oneshot::channel();
+            if !self.send(id, Msg::Rest { patience, done }) {
+                return Err(GONE.into());
+            }
+            if let Some(mut interrupt) = interrupt {
+                tokio::select! {
+                    state = &mut rested => state.map_err(|_| GONE)?,
+                    _ = interrupt.changed() => {
+                        self.send(id, Msg::CancelBackground);
+                        rested.await.map_err(|_| CANCELLED)?
+                    }
+                }
+            } else {
+                rested.await.map_err(|_| GONE)?
+            }
         } else {
             self.saved_state(id)
         };
@@ -283,7 +362,7 @@ impl Shared {
         match copied {
             Ok(snapshot) => Ok((snapshot, state)),
             Err(error) => {
-                if running {
+                if matches!(self.status(id), Some(Status::Updating)) {
                     self.back(id, state).await;
                 }
                 Err(format!(
@@ -311,77 +390,11 @@ impl Shared {
         }
     }
 
-    async fn copy_data(&self, id: &Arc<str>) -> Result<Snapshot, String> {
-        self.close_files(id);
-        self.store.flush().await;
-        let (entry, package) = {
-            let book = lock(&self.book);
-            (
-                book.roster.plugins.get(&**id).cloned(),
-                book.packages.get(id).cloned(),
-            )
-        };
-        let entry = entry.ok_or_else(|| format!("{id} is not installed"))?;
-        let snapshot = Snapshot {
-            name: files::unused_name(),
-            source: Some(entry.source()),
-            version: entry.version,
-            folder: entry.folder,
-            at: files::now_ms(),
-        };
-        let folder = self.snapshots(id).join(&snapshot.name);
-        let (data, kept, about) = (self.data(id), self.kept(id, ""), snapshot.clone());
-        blocking(move || {
-            let copy = || -> std::io::Result<()> {
-                let skip = |inner: &Path| {
-                    package
-                        .as_ref()
-                        .is_some_and(|package| package.is_cache(inner))
-                };
-                if data.is_dir() {
-                    files::copy_tree(&data, &folder.join("data"), &skip)?;
-                }
-                if kept.is_dir() {
-                    files::copy_tree(&kept, &folder.join("kept"), &|_| false)?;
-                }
-                files::write(&folder.join("snapshot.json"), &serde_json::to_vec(&about)?)
-            };
-            copy().map_err(|error| {
-                let _ = std::fs::remove_dir_all(&folder);
-                described(error)
-            })
-        })
-        .await?;
-        Ok(snapshot)
-    }
-
     fn close_files(&self, id: &Arc<str>) {
         let failed = lock(&self.systems).close_files(id);
         for trouble in failed {
             self.trouble(Some(id), trouble);
         }
-    }
-
-    async fn restore(&self, id: &Arc<str>, name: &str) -> Result<(), String> {
-        self.close_files(id);
-        self.store.forget(&self.kept(id, "")).await;
-        let (from, trash) = (self.snapshots(id).join(name), self.trash());
-        let places = [("data", self.data(id)), ("kept", self.kept(id, ""))];
-        blocking(move || {
-            for (part, place) in places {
-                let source = from.join(part);
-                let ready = trash.join(files::unused_name());
-                if source.is_dir() {
-                    files::copy_tree(&source, &ready, &|_| false).map_err(described)?;
-                }
-                files::discard(&place, &trash).map_err(described)?;
-                if ready.is_dir() {
-                    files::rename(&ready, &place).map_err(described)?;
-                }
-            }
-            Ok(())
-        })
-        .await
     }
 
     fn mark(&self, id: &str, snapshot: Option<&str>) -> Result<(), String> {
@@ -393,74 +406,61 @@ impl Shared {
         written.map_err(described)
     }
 
-    async fn swap(&self, id: &Arc<str>, target: Target, before: &Snapshot) -> Result<(), String> {
+    async fn swap(&self, id: &Arc<str>, mut target: Target, before: &Record) -> Result<(), String> {
         let old_state = self.saved_state(id);
+        let provided = lock(&self.book)
+            .packages
+            .get(id)
+            .map(|package| package.manifest.provides.clone())
+            .unwrap_or_default();
         let status = self.status(id);
         let trying = matches!(status, Some(Status::Updating));
-        if let Err(error) = self.mark(id, Some(&before.name)) {
+        if let Err(error) = self.mark(id, Some(&before.about.name)) {
             if trying {
                 self.back(id, old_state).await;
             }
-            let _ = files::discard(&self.snapshots(id).join(&before.name), &self.trash());
+            let _ = files::discard(&self.snapshots(id).join(&before.about.name), &self.trash());
             return Err(format!("nothing was changed: {error}"));
         }
         let tried = async {
-            if let Some(name) = &target.restore {
-                self.restore(id, name).await?;
+            if let Some(record) = &target.restore {
+                self.restore(id, record).await?;
             }
             if trying {
                 let state = if target.restore.is_some() {
                     self.saved_state(id)
                 } else {
-                    target.state.clone()
+                    target.state.take()
                 };
                 let package = Arc::clone(&target.package);
                 let forgets = self.is_elsewhere(id, target.source.as_ref());
                 self.ask_unit(id, |done| Msg::Try {
                     package,
+                    source: target.source.clone(),
                     state,
                     forgets,
                     done,
                 })
                 .await??;
+                self.ask_unit(id, |done| Msg::Accept {
+                    target: Box::new(target),
+                    done,
+                })
+                .await?
+            } else {
+                self.commit(id, &target)
             }
-            self.commit(id, &target)
         }
         .await;
         match tried {
-            Ok(old) => {
-                if trying
-                    && !self
-                        .ask_unit(id, |done| Msg::Accept { done })
-                        .await
-                        .unwrap_or(false)
-                {
-                    if let Some(old) = old {
-                        self.uncommit(id, old);
-                    }
-                    return Err(self
-                        .give_up(
-                            id,
-                            before,
-                            old_state,
-                            trying,
-                            "it stopped just after it was started".into(),
-                        )
-                        .await);
-                }
-                if let Err(error) = self.mark(id, None) {
-                    self.trouble(
-                        Some(id),
-                        format!("the update could not be marked as finished: {error}"),
-                    );
-                }
+            Ok(()) => {
                 let forgiven = self.forgive(id);
                 if (forgiven || matches!(status, Some(Status::NotNeeded | Status::Broken { .. })))
                     && lock(&self.book).roster.on(id)
                 {
                     self.wake(id);
                 }
-                self.holder_changed();
+                self.holder_changed_after(&provided);
                 Ok(())
             }
             Err(error) => Err(self.give_up(id, before, old_state, trying, error).await),
@@ -489,77 +489,61 @@ impl Shared {
     async fn give_up(
         &self,
         id: &Arc<str>,
-        before: &Snapshot,
+        before: &Record,
         state: Option<Box<RawValue>>,
         trying: bool,
         error: String,
     ) -> String {
-        if trying {
-            let _ = self
-                .ask_unit(id, |done| Msg::Rest {
-                    patience: Some(Duration::ZERO),
-                    done,
-                })
-                .await;
+        let restored = async {
+            if trying {
+                let _ = self
+                    .ask_unit(id, |done| Msg::Rest {
+                        patience: Some(Duration::ZERO),
+                        done,
+                    })
+                    .await?;
+            }
+            self.restore(id, before).await?;
+            self.mark(id, None)
         }
-        let restored = self.restore(id, &before.name).await;
-        if trying {
-            self.back(id, state).await;
-        }
+        .await;
         match restored {
             Ok(()) => {
-                if let Err(error) = self.mark(id, None) {
-                    self.trouble(Some(id), error);
+                if trying {
+                    self.back(id, state).await;
                 }
-                let _ = files::discard(&self.snapshots(id).join(&before.name), &self.trash());
+                let _ = files::discard(&self.snapshots(id).join(&before.about.name), &self.trash());
                 format!("the new version did not work, so the old one is back: {error}")
             }
-            Err(trouble) => format!(
-                "the new version did not work ({error}), and its data could not be put back: {trouble}"
-            ),
+            Err(trouble) => {
+                let why = format!(
+                    "the new version did not work ({error}), and its data could not be put back: {trouble}"
+                );
+                self.blocked(id, why.clone());
+                why
+            }
         }
     }
 
-    fn commit(
-        &self,
-        id: &Arc<str>,
-        target: &Target,
-    ) -> Result<Option<Before>, String> {
+    pub(crate) fn commit(&self, id: &Arc<str>, target: &Target) -> Result<(), String> {
         let mut book = lock(&self.book);
-        let old = book.roster.plugins.get(&**id).cloned();
-        let old = old.zip(book.packages.get(id).cloned());
+        let positions = target.restore.as_ref().map(|record| &record.positions);
         let written = book.roster.change(|roster| {
             let mut same = false;
             if let Some(entry) = roster.plugins.get_mut(&**id) {
                 entry.version.clone_from(&target.package.manifest.version);
                 entry.folder.clone_from(&target.folder);
                 same = entry.comes_from(target.source.clone());
+                entry.updating = None;
             }
-            Self::joined(roster, &target.package);
-            !same && roster.lapse(id)
+            roster.sync_holders(&target.package, positions, &|key| self.falls_back(key));
+            if !same {
+                roster.lapse(id);
+            }
         });
-        let dismissed = written.map_err(described)?;
-        book.packages
-            .insert(Arc::clone(id), Arc::clone(&target.package));
-        Ok(old.map(|(entry, package)| Before {
-            entry,
-            package,
-            dismissed,
-        }))
-    }
-
-    fn uncommit(&self, id: &Arc<str>, old: Before) {
-        let mut book = lock(&self.book);
-        let again = old.dismissed && book.roster.deputy().is_none();
-        let written = book.roster.change(|roster| {
-            roster.plugins.insert(id.to_string(), old.entry);
-            again && roster.choose_deputy(Some(id))
-        });
-        book.packages.insert(Arc::clone(id), old.package);
-        drop(book);
-        if let Err(error) = written {
-            self.trouble(Some(id), described(error));
-        }
+        written.map_err(described)?;
+        book.packages.insert(Arc::clone(id), Arc::clone(&target.package));
+        Ok(())
     }
 
     pub fn list_snapshots(&self, id: &str) -> Vec<Snapshot> {
@@ -580,20 +564,18 @@ impl Shared {
     pub async fn go_back_to(&self, id: &Arc<str>, name: &str) -> Result<(), String> {
         let unit = self.unit(id).ok_or(GONE)?;
         let _one_at_a_time = unit.gate.lock_owned().await;
-        let chosen = self
-            .list_snapshots(id)
-            .into_iter()
-            .find(|snapshot| snapshot.name == name);
-        let chosen = chosen.ok_or_else(|| "that copy is not there any more".to_owned())?;
-        let package = Arc::new(Package::read(&self.folder_of(&chosen.folder))?);
-        let (before, state) = self
-            .pause_and_copy(id, Some(self.limits.update_wait))
-            .await?;
+        self.may_update(id)?;
+        let chosen = self.record(id, name)?;
+        let package = Arc::new(Package::read(&self.folder_of(&chosen.about.folder))?);
+        if package.id != *id || package.manifest.version != chosen.about.version {
+            return Err("the previous package does not match its snapshot".into());
+        }
+        let (before, state) = self.pause_and_copy(id, None).await?;
         let target = Target {
             package,
-            folder: chosen.folder,
-            source: chosen.source,
-            restore: Some(chosen.name),
+            folder: chosen.about.folder.clone(),
+            source: chosen.about.source.clone(),
+            restore: Some(chosen),
             state,
         };
         self.swap(id, target, &before).await?;
@@ -661,6 +643,9 @@ impl Shared {
     pub async fn uninstall(&self, id: &Arc<str>, keep_data: bool) -> Result<(), String> {
         let unit = self.unit(id).ok_or(GONE)?;
         let _one_at_a_time = unit.gate.lock_owned().await;
+        if keep_data {
+            self.may_update(id)?;
+        }
         if !lock(&self.book).roster.plugins.contains_key(&**id) {
             return Err(format!("{id} is not installed"));
         }
@@ -675,9 +660,7 @@ impl Shared {
             });
             written.map_err(described)?;
             book.packages.remove(id);
-            if let Some(unit) = book.units.remove(id) {
-                let _ = unit.tx.send(Msg::Quit);
-            }
+            let _ = unit.tx.send(Msg::Quit);
         }
         self.close_files(id);
         let mut folders = vec![self.packages().join(&**id), self.tapes(id)];
@@ -711,61 +694,14 @@ impl Shared {
             });
             Ok(failed.collect::<Vec<_>>())
         })
-        .await?;
-        for trouble in left {
+        .await;
+        lock(&self.book).units.remove(id);
+        for trouble in left? {
             self.trouble(Some(id), format!("something was left behind: {trouble}"));
         }
         self.holder_changed();
         self.tell(News::Plugins);
         Ok(())
-    }
-
-    pub async fn finish_interrupted(&self) {
-        let interrupted: Vec<(Arc<str>, String)> = {
-            let book = lock(&self.book);
-            let marked =
-                book.roster.plugins.iter().filter_map(|(id, entry)| {
-                    Some((Arc::from(id.as_str()), entry.updating.clone()?))
-                });
-            marked.collect()
-        };
-        for (id, name) in interrupted {
-            let version = self
-                .list_snapshots(&id)
-                .into_iter()
-                .find(|snapshot| snapshot.name == name);
-            let result = match &version {
-                Some(_) => self.restore(&id, &name).await,
-                None => Err("the copy made before the update is gone".into()),
-            };
-            match result {
-                Ok(()) => {
-                    if let Some(before) = version {
-                        let _ = lock(&self.book).roster.change(|roster| {
-                            if let Some(entry) = roster.plugins.get_mut(&*id) {
-                                entry.version = before.version;
-                                entry.folder = before.folder;
-                                entry.updating = None;
-                                entry.comes_from(before.source);
-                            }
-                        });
-                    }
-                    self.trouble(
-                        Some(&id),
-                        "an update was cut off, so the version before it is back",
-                    );
-                }
-                Err(error) => {
-                    let _ = self.mark(&id, None);
-                    self.trouble(
-                        Some(&id),
-                        format!(
-                            "an update was cut off, and its data could not be put back: {error}"
-                        ),
-                    );
-                }
-            }
-        }
     }
 
     pub fn status(&self, id: &str) -> Option<Status> {
@@ -775,16 +711,10 @@ impl Shared {
     }
 }
 
-struct Target {
+pub(crate) struct Target {
     package: Arc<Package>,
     folder: String,
     source: Option<Source>,
-    restore: Option<String>,
+    restore: Option<Record>,
     state: Option<Box<RawValue>>,
-}
-
-struct Before {
-    entry: Entry,
-    package: Arc<Package>,
-    dismissed: bool,
 }

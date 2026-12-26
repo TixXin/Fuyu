@@ -240,9 +240,14 @@ async fn old_copies_are_cleared_only_when_there_are_enough_and_they_are_old() {
 #[tokio::test(start_paused = true)]
 async fn power_lost_in_the_middle_of_an_update_means_the_old_version() {
     let world = world(fake::quick()).await;
-    update(&world, "2.0.0", "new", COUNT).await.unwrap();
+    world.fakes.script("other", || plain(&["other/v1"], |_, _| Ok(())));
+    update(&world, "2.0.0", "other", "provides = [\"other/v1\"]")
+        .await
+        .unwrap();
     let copy = world.kernel.snapshots("@a/count").remove(0);
     world.kernel.close().await;
+    let legacy = world.inside("snapshots/@a/count").join(&copy.name).join("snapshot.json");
+    fs::write(legacy, serde_json::to_vec(&copy).unwrap()).unwrap();
     let roster = world.inside("roster.json");
     let mut all: serde_json::Value = serde_json::from_slice(&fs::read(&roster).unwrap()).unwrap();
     all["plugins"]["@a/count"]["updating"] = json!(copy.name);
@@ -254,7 +259,60 @@ async fn power_lost_in_the_middle_of_an_update_means_the_old_version() {
         ("1.0.0", "one")
     );
     assert_eq!(add(&world).await, json!(["old", 2]));
+    assert!(world.kernel.holders("other/v1").is_empty());
+    assert_eq!(world.kernel.holders("count/v1"), ["@a/count"]);
     assert!(world.trouble("cut off"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn neither_version_starts_until_both_snapshot_folders_can_be_restored() {
+    let world = world(fake::quick()).await;
+    let id = "@a/count";
+    let kept = world.inside("kept/@a");
+    let parent = kept.clone();
+    let live = world.inside("data/@a/count/todos.db");
+    world.fakes.script("damaged", move || {
+        let parent = parent.clone();
+        let live = live.clone();
+        plain(&["count/v1"], move |message, _| {
+            if matches!(message, Inbound::Start(_)) {
+                fs::write(&live, "trial").unwrap();
+                fs::rename(&parent, parent.with_file_name("aside")).unwrap();
+                fs::write(&parent, "blocked").unwrap();
+                return crash();
+            }
+            Ok(())
+        })
+    });
+    let error = update(&world, "2.0.0", "damaged", COUNT).await.unwrap_err();
+    assert!(error.contains("could not be put back"), "{error}");
+    let copy = world.kernel.snapshots(id).remove(0);
+    let marked = |world: &World| {
+        let all: serde_json::Value =
+            serde_json::from_slice(&fs::read(world.inside("roster.json")).unwrap()).unwrap();
+        all["plugins"][id]["updating"].clone()
+    };
+    let blocked = |world: &World| {
+        assert_eq!(marked(world), json!(copy.name));
+        assert_eq!(todos(world), "trial");
+        assert!(matches!(world.kernel.status(id), Some(Status::Broken { .. })));
+        assert_eq!(world.fakes.running(id), 0);
+        assert_eq!(world.heard(id, "\"start\""), 2);
+    };
+    blocked(&world);
+    assert!(world.kernel.turn_on(id).await.is_err());
+    assert!(update(&world, "3.0.0", "new", COUNT).await.is_err());
+    fs::remove_file(&kept).unwrap();
+    fs::rename(kept.with_file_name("aside"), &kept).unwrap();
+    let folder = world.inside("snapshots/@a/count").join(&copy.name);
+    fs::rename(folder.join("kept"), folder.join("aside")).unwrap();
+    let world = world.again().await;
+    blocked(&world);
+    fs::rename(folder.join("aside"), folder.join("kept")).unwrap();
+    let world = world.again().await;
+    assert!(marked(&world).is_null());
+    assert_eq!(todos(&world), "one");
+    assert_eq!(add(&world).await, json!(["old", 2]));
 }
 
 #[tokio::test(start_paused = true)]
@@ -622,7 +680,7 @@ async fn every_declared_page_must_draw_before_an_update_is_accepted() {
             match message {
                 Inbound::Start(start) => out.done(start.id, json!({ "serves": ["count/v1"] })),
                 Inbound::Render { id, surface, .. } if surface.id == "p1" => {
-                    out.done(*id, json!("ok"));
+                    out.done(*id, fake::page());
                 }
                 _ => {}
             }
@@ -636,6 +694,33 @@ async fn every_declared_page_must_draw_before_an_update_is_accepted() {
     assert!(err.contains("in time"), "{err}");
     assert_eq!(version(&world), "1.0.0");
     assert_eq!(add(&world).await, json!(["old", 2]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unsaved_state_blocks_only_its_own_snapshot_and_is_retried() {
+    let world = world(Limits {
+        save_after: Duration::from_secs(3600),
+        ..fake::quick()
+    })
+    .await;
+    let state = world.inside("kept/@a/count/state.json");
+    fs::create_dir_all(&state).unwrap();
+    let error = update(&world, "2.0.0", "new", COUNT).await.unwrap_err();
+    assert!(error.contains("state could not be saved"), "{error}");
+    assert!(world.kernel.snapshots("@a/count").is_empty());
+    assert_eq!(add(&world).await, json!(["old", 2]));
+
+    world.fakes.script("quiet", quiet);
+    world.install("@a/other", "quiet", "").await;
+    world.up("@a/other").await;
+    let other = world.package("@a/other", "2.0.0", "quiet", "");
+    world.kernel.install(other, false, Patience::User).await.unwrap();
+    fs::remove_dir(&state).unwrap();
+    update(&world, "2.0.0", "new", COUNT).await.unwrap();
+    let copy = world.kernel.snapshots("@a/count").remove(0);
+    let kept = world.inside("snapshots/@a/count").join(copy.name).join("kept/state.json");
+    assert_eq!(fs::read(kept).unwrap(), b"2");
+    assert_eq!(add(&world).await, json!(["new", 3]));
 }
 
 #[tokio::test(start_paused = true)]

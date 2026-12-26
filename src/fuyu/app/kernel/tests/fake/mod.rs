@@ -110,6 +110,7 @@ pub struct Fakes {
     scripts: Mutex<HashMap<String, Makes>>,
     copies: Mutex<Vec<(Arc<str>, Weak<Copy>)>>,
     pub launches: AtomicUsize,
+    pub official: Mutex<Vec<bool>>,
     pub refuse: Mutex<Vec<Refusal>>,
     pub heard: Mutex<Vec<(Arc<str>, String)>>,
 }
@@ -176,6 +177,7 @@ impl Runner for FakeRunner {
         let fakes = Arc::clone(&self.0);
         Box::pin(async move {
             fakes.launches.fetch_add(1, Ordering::SeqCst);
+            lock(&fakes.official).push(launch.official);
             if let Some(refusal) = lock(&fakes.refuse).pop() {
                 return Err(refusal);
             }
@@ -259,11 +261,15 @@ pub fn plain(
                 let state = out.state.clone();
                 out.done(*id, state);
             }
-            Inbound::Render { id, .. } => out.done(*id, json!("page")),
+            Inbound::Render { id, .. } => out.done(*id, page()),
             _ => {}
         }
         extra(message, out)
     })
+}
+
+pub fn page() -> Value {
+    json!(fuyu_api::view::Node::Text(fuyu_api::view::text("page")))
 }
 
 pub fn quiet() -> Act {
