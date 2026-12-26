@@ -16,10 +16,12 @@ test("calculator: typing on a page opened by the Open on setting stays on that p
   const dataDir = mkdtempSync(join(tmpdir(), "fuyu-calculator-"));
   t.after(() => rmSync(dataDir, { recursive: true, force: true }));
   writeFileSync(join(dataDir, "prefs.json"), JSON.stringify({ tab: "calc", settings: { openOn: "currency" } }));
-  const host = runOfficialHost(t, applyCalculator, { dataDir });
+  const host = runOfficialHost(t, applyCalculator, { dataDir, extras: { effect: () => {} } });
   const opened = await host.call("calculator.prefs");
   assert.equal(opened.tab, "currency");
-  const saved = await host.call("calculator.setPrefs", { fields: { "currency.amount": "1" } });
+  const saving = host.call("calculator.setPrefs", { fields: { "currency.amount": "1" } });
+  await host.advance(500);
+  const saved = await saving;
   const shown = calculatorModel.adoptSaved(opened, saved);
   assert.equal(shown.tab, "currency");
   assert.equal(shown.fields["currency.amount"], "1");

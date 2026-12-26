@@ -1,11 +1,15 @@
 import type { Context } from "@fuyu/plugin-base";
 import { Fragment, useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { bindLocale, currentLocale, onLocaleChange } from "./locale.ts";
-import { commitConfigPatch, DEFAULT_CONFIG, METHODS, MODES, normalizePrefixes, TOPICS, type ApprovalConfig, type ApprovalState } from "./model.ts";
+import { commitConfigPatch, DEFAULT_CONFIG, mergePrefixes, METHODS, MODES, normalizePrefixes, TOPICS, type ApprovalConfig, type ApprovalState } from "./model.ts";
 import { TEXT } from "./text.ts";
 import "./styles.css";
 
-const INITIAL: ApprovalState = { config: DEFAULT_CONFIG, ai: null, installed: false, problem: null, recent: [], updatedAt: 0 };
+type PrefixDraft = { seen: string[]; text: string };
+
+const linesOf = (text: string) => normalizePrefixes(text.split(/\r?\n/)) ?? [];
+
+const INITIAL: ApprovalState = { config: DEFAULT_CONFIG, settingsLost: false, ai: null, installed: false, problem: null, recent: [], updatedAt: 0 };
 
 function Check({ label, hint, checked, disabled, radio, onChange }: { label: string; hint?: string; checked: boolean; disabled?: boolean; radio?: string; onChange: (on: boolean) => void }) {
   return (
@@ -34,11 +38,17 @@ export default function apply(ctx: Context) {
     const copy = TEXT[locale];
     const [state, setState] = useState<ApprovalState>(INITIAL);
     const [saveError, setSaveError] = useState<string | null>(null);
-    const [prefixDraft, setPrefixDraft] = useState<string | null>(null);
+    const [prefixDraft, setPrefixDraft] = useState<PrefixDraft | null>(null);
     const take = useCallback((next: ApprovalState) => {
       setState((prev) => (next.updatedAt >= prev.updatedAt ? next : prev));
     }, []);
-    const refreshState = useCallback(() => ctx.host.call<ApprovalState>(METHODS.state).then(take, () => undefined), [take]);
+    const refreshState = useCallback(() => ctx.host.call<ApprovalState>(METHODS.state).then(
+      (next) => {
+        take(next);
+        return next.config;
+      },
+      () => null,
+    ), [take]);
 
     useEffect(() => {
       const off = ctx.host.on(TOPICS.state, take);
@@ -48,19 +58,23 @@ export default function apply(ctx: Context) {
       };
     }, [take, refreshState]);
 
-    const patch = (next: Partial<ApprovalConfig>, clearDraft = false) => {
+    const patch = (next: Partial<ApprovalConfig>, draft: PrefixDraft | null = null) => {
       const before = state.config;
       setSaveError(null);
       setState((prev) => ({ ...prev, config: { ...prev.config, ...next } }));
       void commitConfigPatch((method, params) => ctx.host.call<ApprovalState>(method, params), before, next).then((result) => {
         if (result.ok) {
           take(result.state);
-          if (clearDraft) setPrefixDraft(null);
+          if (draft) setPrefixDraft((shown) => (shown === draft ? null : shown));
           return;
         }
         setState((prev) => ({ ...prev, config: result.config }));
         setSaveError(result.error);
-        void refreshState();
+        void refreshState().then((saved) => {
+          if (!draft || !saved) return;
+          const seen = saved.allowPrefixes;
+          setPrefixDraft((shown) => (shown === draft ? { seen, text: mergePrefixes(draft.seen, linesOf(draft.text), seen).join("\n") } : shown));
+        });
       });
     };
 
@@ -69,7 +83,7 @@ export default function apply(ctx: Context) {
     const aiReady = state.ai?.ready === true;
     const savePrefixes = () => {
       if (prefixDraft === null) return;
-      patch({ allowPrefixes: normalizePrefixes(prefixDraft.split(/\r?\n/)) ?? [] }, true);
+      patch({ allowPrefixes: mergePrefixes(prefixDraft.seen, linesOf(prefixDraft.text), config.allowPrefixes) }, prefixDraft);
     };
     const status = state.problem ? copy.problems[state.problem] : state.installed ? copy.statusOn : copy.statusOff;
 
@@ -79,6 +93,11 @@ export default function apply(ctx: Context) {
           <h3 className="fuyu-agy-approval__title">{copy.title}</h3>
           <p className="fuyu-agy-approval__hint">{copy.hint}</p>
           <p className={state.problem ? "fuyu-agy-approval__status is-error" : "fuyu-agy-approval__status"}>{status}</p>
+          {state.settingsLost && (
+            <p role="alert" className="fuyu-agy-approval__status is-error">
+              {copy.settingsLost}
+            </p>
+          )}
           {saveError && (
             <p role="alert" className="fuyu-agy-approval__status is-error">
               {copy.saveFailed(saveError)}
@@ -94,7 +113,7 @@ export default function apply(ctx: Context) {
                 radio="fuyu-agy-approval-mode"
                 label={copy.modes[mode].label}
                 hint={copy.modes[mode].hint}
-                checked={config.mode === mode}
+                checked={!state.settingsLost && config.mode === mode}
                 disabled={mode === "triage" && !aiReady && config.mode !== "triage"}
                 onChange={(on) => on && patch({ mode })}
               />
@@ -122,8 +141,8 @@ export default function apply(ctx: Context) {
               spellCheck={false}
               disabled={!checking}
               placeholder={copy.prefixesPlaceholder}
-              value={prefixDraft ?? config.allowPrefixes.join("\n")}
-              onChange={(event) => setPrefixDraft(event.target.value)}
+              value={prefixDraft?.text ?? config.allowPrefixes.join("\n")}
+              onChange={(event) => setPrefixDraft({ seen: prefixDraft?.seen ?? config.allowPrefixes, text: event.target.value })}
               onBlur={savePrefixes}
             />
             <span className="fuyu-agy-approval__hint">{copy.prefixesHint}</span>

@@ -3,9 +3,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
-
-use crate::message::hex;
 
 const RECORD: &str = "relay.json";
 
@@ -57,11 +54,13 @@ impl Endpoint {
         serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()
     }
 
+    #[cfg(any(windows, target_os = "macos"))]
     pub(crate) fn key(&self, user: &str) -> String {
+        use sha2::{Digest, Sha256};
         let home = self.home.to_string_lossy().replace('\\', "/");
         let home = home.trim_end_matches('/').to_lowercase();
         let digest = Sha256::digest(format!("{user}\n{home}").as_bytes());
-        hex(&digest.as_slice()[..16])
+        crate::message::hex(&digest.as_slice()[..16])
     }
 }
 

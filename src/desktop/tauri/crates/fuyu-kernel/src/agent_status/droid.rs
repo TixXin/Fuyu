@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use super::claude_compat::{Compat, Home, Records, Reply, Waiting};
 use super::droid_hooks;
 use super::harness::{Harness, Hooks, ScanRoots, StatusLight};
+use super::hook_shell::HookShell;
 use super::markers::{file_modified_unix_millis, AGENT_RUNNING_STALE_AFTER_MS};
 use super::session_scan::{pick_title, read_tail};
 use super::sessions::{parse_claude_tail, session_phase, AgentSessionSummary, SessionTail};
@@ -29,6 +30,7 @@ pub const SPEC: Compat = Compat {
     prompt_file: "AGENTS.md",
     waiting: Waiting::PermissionPrompt,
     hooks_file: "settings.json",
+    shell: HookShell::Cmd,
     reply: Reply::PreToolUse(APPROVED_TOOLS),
     aliases: &[],
 };

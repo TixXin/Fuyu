@@ -5,7 +5,7 @@ use windows::{
         System::Variant::VARIANT,
         UI::Accessibility::{
             IUIAutomationCondition, IUIAutomationElement, IUIAutomationElementArray, TreeScope_Children,
-            TreeScope_Descendants, UIA_AutomationIdPropertyId,
+            TreeScope_Descendants, UIA_AutomationIdPropertyId, UIA_GroupControlTypeId, UIA_PaneControlTypeId,
         },
     },
 };
@@ -13,6 +13,8 @@ use windows::{
 use super::{com::ComApartment, uia_list::automation};
 
 const FRAME_ID: &str = "TaskbarFrame";
+const REPEATER_ID: &str = "TaskbarFrameRepeater";
+pub const COVER_PERCENT: i64 = 90;
 const START_ID: &str = "StartButton";
 const WIDGETS_ID: &str = "WidgetsButton";
 const TASK_BUTTON_CLASS: &str = "Taskbar.TaskListButtonAutomationPeer";
@@ -27,10 +29,11 @@ pub enum PartKind {
     Tray,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct TaskbarPart {
     pub kind: PartKind,
     pub rect: RECT,
+    pub class: String,
 }
 
 pub fn taskbar_parts(taskbar: HWND) -> Option<Vec<TaskbarPart>> {
@@ -59,13 +62,8 @@ fn read(taskbar: HWND) -> windows::core::Result<Option<Vec<TaskbarPart>>> {
             },
         };
         let mut parts = Vec::new();
-        let buttons = frame.FindAll(TreeScope_Children, &everything)?;
-        for index in 0..buttons.Length()? {
-            let element = buttons.GetElement(index)?;
-            if let Some(rect) = visible_rect(&element) {
-                parts.push(TaskbarPart { kind: frame_part_kind(&element), rect });
-            }
-        }
+        let bar = root.CurrentBoundingRectangle()?;
+        collect_buttons(&frame.FindAll(TreeScope_Children, &everything)?, &everything, bar, &mut parts)?;
         let mut has_tray = false;
         if let Some(host) = host {
             let siblings = host.FindAll(TreeScope_Children, &everything)?;
@@ -79,6 +77,44 @@ fn read(taskbar: HWND) -> windows::core::Result<Option<Vec<TaskbarPart>>> {
     }
 }
 
+unsafe fn collect_buttons(
+    elements: &IUIAutomationElementArray,
+    everything: &IUIAutomationCondition,
+    bar: RECT,
+    parts: &mut Vec<TaskbarPart>,
+) -> windows::core::Result<()> {
+    for index in 0..unsafe { elements.Length() }? {
+        let element = unsafe { elements.GetElement(index) }?;
+        if unsafe { holds_buttons(&element, bar) } {
+            let inside = unsafe { element.FindAll(TreeScope_Children, everything) }?;
+            if unsafe { inside.Length() }? > 0 {
+                unsafe { collect_buttons(&inside, everything, bar, parts) }?;
+                continue;
+            }
+        }
+        if let Some(rect) = unsafe { visible_rect(&element) } {
+            parts.push(TaskbarPart { kind: unsafe { frame_part_kind(&element) }, rect, class: unsafe { class_of(&element) } });
+        }
+    }
+    Ok(())
+}
+
+unsafe fn holds_buttons(element: &IUIAutomationElement, bar: RECT) -> bool {
+    unsafe { element.CurrentAutomationId() }.is_ok_and(|id| id == REPEATER_ID)
+        || unsafe { element.CurrentControlType() }.is_ok_and(|kind| kind == UIA_GroupControlTypeId || kind == UIA_PaneControlTypeId)
+            && unsafe { element.CurrentBoundingRectangle() }.is_ok_and(|rect| is_as_long_as(rect, bar))
+}
+
+fn is_as_long_as(rect: RECT, bar: RECT) -> bool {
+    let (width, height) = (bar.right - bar.left, bar.bottom - bar.top);
+    let (length, whole) = if width >= height { (rect.right - rect.left, width) } else { (rect.bottom - rect.top, height) };
+    i64::from(length) * 100 >= i64::from(whole) * COVER_PERCENT
+}
+
+unsafe fn class_of(element: &IUIAutomationElement) -> String {
+    unsafe { element.CurrentClassName() }.map(|name| name.to_string()).unwrap_or_default()
+}
+
 unsafe fn collect_trays(
     elements: &IUIAutomationElementArray,
     parts: &mut Vec<TaskbarPart>,
@@ -86,10 +122,10 @@ unsafe fn collect_trays(
     let mut found = false;
     for index in 0..unsafe { elements.Length() }? {
         let element = unsafe { elements.GetElement(index) }?;
-        let class = unsafe { element.CurrentClassName() }.map(|name| name.to_string()).unwrap_or_default();
+        let class = unsafe { class_of(&element) };
         if class.starts_with(TRAY_CLASS_PREFIX) {
             if let Some(rect) = unsafe { visible_rect(&element) } {
-                parts.push(TaskbarPart { kind: PartKind::Tray, rect });
+                parts.push(TaskbarPart { kind: PartKind::Tray, rect, class });
                 found = true;
             }
         }
@@ -112,7 +148,7 @@ unsafe fn find_frame(
 
 unsafe fn frame_part_kind(element: &IUIAutomationElement) -> PartKind {
     let id = unsafe { element.CurrentAutomationId() }.map(|id| id.to_string()).unwrap_or_default();
-    let class = unsafe { element.CurrentClassName() }.map(|name| name.to_string()).unwrap_or_default();
+    let class = unsafe { class_of(element) };
     match (id.as_str(), class.as_str()) {
         (START_ID, _) => PartKind::Start,
         (WIDGETS_ID, _) => PartKind::Widgets,

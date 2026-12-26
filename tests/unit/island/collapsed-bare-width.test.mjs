@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { collapsedWidth } from "../../../src/desktop/ui/windows/island/collapsedWidth.ts";
+import { collapsedWidth, noticeWidthText } from "../../../src/desktop/ui/windows/island/collapsedWidth.ts";
 import { contentNeed } from "../../../src/desktop/ui/windows/island/collapsedContent.ts";
+import { reminderText } from "../../../src/desktop/ui/features/timer/noticeText.ts";
 import { MIN_BARE_COLLAPSED_WIDTH, MIN_COLLAPSED_ISLAND_WIDTH } from "../../../src/desktop/ui/windows/island/layout.ts";
 
 const base = { lines: [], noticeText: null, appName: "Fuyu", showTitle: false, widthExtra: 0, peeking: false, center: false, centerWidth: 0, sideWidth: 0, viewportWidth: 820, devicePixelRatio: 1 };
@@ -29,6 +30,21 @@ test("a todo line, a title, a message preview, an alert or a notice keep today's
     { ...base, alerted: true },
     { ...base, noticeText: "已复制" },
   ]) assert.equal(collapsedWidth({ ...input, contentWidth: 150 }), before(input));
+});
+
+test("a notice that reports no text still gets the full bar, not the width of its buttons", () => {
+  const noticeText = noticeWidthText({ measure: null }, [null, undefined]);
+  assert.ok(collapsedWidth({ ...base, noticeText, contentWidth: 150 }) >= MIN_COLLAPSED_ISLAND_WIDTH);
+  assert.equal(noticeWidthText(null, ["left over"]), null);
+  assert.equal(noticeWidthText({ measure: null }, [null, "tip"]), "tip");
+  assert.equal(noticeWidthText({ measure: "own" }, ["tip"]), "own");
+});
+
+test("a failing mailbox reminder leaves room for what it says beside its settings button", () => {
+  const current = { title: "邮箱 连接异常", detail: "网络连接失败（已连续失败 3 次）" };
+  const measure = reminderText({ current, more: 1 }, { more: (count) => `还有 ${count} 条` });
+  assert.equal(measure, "邮箱 连接异常 · 网络连接失败（已连续失败 3 次） · 还有 1 条");
+  assert.ok(collapsedWidth({ ...base, noticeText: noticeWidthText({ measure }, []), contentWidth: 150 }) > MIN_COLLAPSED_ISLAND_WIDTH + 100);
 });
 
 test("before the bar has been measured the width falls back to the old formula", () => {

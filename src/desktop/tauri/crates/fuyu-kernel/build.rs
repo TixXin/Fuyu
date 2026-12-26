@@ -138,6 +138,10 @@ fn compat_harness(path: &Path, harness: &Value) -> String {
         "/hooks/waitingKind",
         &[("permissionRequest", "PermissionRequest"), ("permissionPrompt", "PermissionPrompt")],
     );
+    let shell = match field("/hooks/windowsShell") {
+        Some(_) => one_of("/hooks/windowsShell", &[("any", "Any"), ("unquoted", "Unquoted")]),
+        None => "Any".to_string(),
+    };
     let reply = one_of(
         "/approval/reply",
         &[("permissionRequest", "PermissionRequest"), ("behavior", "Behavior"), ("none", "None")],
@@ -174,6 +178,7 @@ fn compat_harness(path: &Path, harness: &Value) -> String {
          prompt_file: {prompt_file:?},\n    \
          waiting: super::claude_compat::Waiting::{waiting},\n    \
          hooks_file: {hooks_file:?},\n    \
+         shell: super::hook_shell::HookShell::{shell},\n    \
          reply: super::claude_compat::Reply::{reply},\n    \
          aliases: &[{aliases}],\n\
          }});\n",

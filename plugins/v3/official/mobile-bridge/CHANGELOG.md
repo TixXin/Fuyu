@@ -1,5 +1,25 @@
 # 更新记录 · Changelog
 
+## 0.39.8
+
+- 手机重新配对或重新连接时，等新的连接正常通信了，电脑才更新名单、换掉原来的连接。
+- 电脑锁屏时，手机上的桌面视图只显示「已锁屏」，解锁后再看。
+
+- When a phone pairs again or reconnects, the computer updates its list and replaces the earlier connection only once the new one is talking normally.
+- While the computer is locked, the desktop view on the phone only says so; look again after unlocking.
+
+## 0.39.7
+
+- 已配对的手机改了名字后，等它在这次连接里正常通信了，电脑上的名单才跟着更新。
+
+- When a paired phone has a new name, the list on the computer now picks it up once the phone is talking normally on that connection.
+
+## 0.39.6
+
+- 电脑上读到 WorkBuddy 国内版的可用积分后，用量里一起带给手机；手机不会让电脑为此多查一次。
+
+- When the computer has read the credits left in WorkBuddy (China edition), they now reach the phone with the usage; the phone never makes the computer ask for them.
+
 ## 0.39.5
 
 - 已配对手机的记录有一次读不出时，不再换新的电脑编号、清空配对：先重试，仍读不出就保留原文件、不覆盖，能读到后自动恢复；文件损坏时改名留底，重启浮屿后可以重新配对。这段时间里走直连的手机会收到「电脑暂时读不到配对记录」，不会被当成取消了配对。

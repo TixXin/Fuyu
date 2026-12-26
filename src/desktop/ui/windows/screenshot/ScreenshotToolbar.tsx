@@ -84,7 +84,9 @@ export function ScreenshotToolbar({
 }) {
   const t = useTranslation().screenshot;
   const box = useRef<HTMLDivElement>(null);
+  const noticeBox = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+  const [noticeSpace, setNoticeSpace] = useState(0);
   const [qrOpen, setQrOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   const [beautifying, setBeautifying] = useState(false);
@@ -97,11 +99,15 @@ export function ScreenshotToolbar({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+  useLayoutEffect(() => {
+    const height = noticeBox.current?.offsetHeight ?? 0;
+    setNoticeSpace(height > 0 ? height + EDGE : 0);
+  }, [notice, width]);
   const left = Math.min(Math.max(EDGE, area.x + area.width - width), Math.max(EDGE, view.width - width - EDGE));
   const picked = select.selected;
   const parts = picked ? toolStyles(picked.kind) : annotations.tool ? toolStyles(annotations.tool) : { color: false, level: false, fill: false, box: false };
   const styling = picked !== null || parts.color || parts.level;
-  const space = styling ? TWO_ROWS : ONE_ROW;
+  const space = (styling ? TWO_ROWS : ONE_ROW) + noticeSpace;
   const activeColor = picked ? picked.color : annotations.style.color;
   const activeLevel = picked ? select.level : annotations.style.level;
   const place = area.y + area.height + space <= view.height ? { top: area.y + area.height + 8 }
@@ -224,7 +230,7 @@ export function ScreenshotToolbar({
         )}
         {beautifying && <BeautifyPanel style={beautify} onChange={onBeautify} picture={picture} selection={selection} windowShadow={canWindowShadow && windowShadow} />}
         {qrOpen && qrCodes.length > 0 && <QrCodePanel codes={qrCodes} onCopy={onCopyText} onOpen={onOpenLink} />}
-        {notice && <div className="screenshot-overlay__notice">{notice}</div>}
+        {notice && <div ref={noticeBox} className="screenshot-overlay__notice" title={notice}>{notice}</div>}
       </div>
       {askable && asking && <ScreenshotAskPanel area={area} view={view} avoid={{ left, top: barTop, right: left + width, bottom: barTop + space }} picture={picture} selection={selection} items={annotations.items} onClose={() => setAsking(false)} onEndScreenshot={onCancel} />}
     </>

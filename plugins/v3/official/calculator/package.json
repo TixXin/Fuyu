@@ -67,6 +67,7 @@
     },
     "inject": {
       "optional": [
+        "http",
         "island",
         "search.sources"
       ]

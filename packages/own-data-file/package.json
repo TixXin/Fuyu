@@ -10,6 +10,10 @@
       "types": "./src/index.d.mts",
       "default": "./src/index.mjs"
     },
+    "./refusal": {
+      "types": "./src/refusal.d.mts",
+      "default": "./src/refusal.mjs"
+    },
     "./package.json": "./package.json"
   },
   "engines": {

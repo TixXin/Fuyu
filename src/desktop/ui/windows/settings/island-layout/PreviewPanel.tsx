@@ -8,7 +8,7 @@ import { useLayoutAvailability } from "../../../features/plugin-kernel/useLayout
 import { useTranslation } from "../../../i18n";
 import { GRID_UNIT_PX, itemBoxPx, placeFreeItem, stretchFreeItem, type CustomPanel } from "../../../lib/settings/customPanels";
 import { applyPanelTemplate } from "../../../lib/settings/panelTemplates";
-import { stripGeometry, type StripRoom } from "../../island/custom-panels/stripGeometry";
+import { overflowsRoom, stripGeometry, type StripRoom } from "../../island/custom-panels/stripGeometry";
 import "./pluginLayoutPreview";
 import "./PreviewPanel.css";
 
@@ -61,7 +61,7 @@ export function PreviewPanel({ panel: stored, room, zoom, library, selected, onW
   const shift: CSSProperties | undefined = pages > 1 ? { transform: `translateX(${-page * pageStepPx}px)` } : undefined;
   return (
     <>
-      <div className="expanded-preview__viewport" data-mode={panel.mode} style={{ width: room.width, height: room.height }}>
+      <div className="expanded-preview__viewport" data-mode={panel.mode} style={{ width: room.width, height: room.height, ...(overflowsRoom(height, scale, room) ? { overflowY: "auto" } : null) }}>
         <div className="expanded-preview__zoom" style={{ zoom: scale }}>
           <div className="expanded-preview__grid" data-mode={panel.mode} data-pages={pages || undefined} style={{ width, height, ...shift }}>
             {panel.items.map((item, index) => {

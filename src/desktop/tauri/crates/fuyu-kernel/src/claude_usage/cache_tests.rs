@@ -80,6 +80,7 @@ fn sample_hover_usage(provider: &str, updated_at: i64) -> HoverUsage {
         wallets: vec![sample_wallet("USD", "12.50")],
         plan: None,
         editions: Vec::new(),
+        balance: None,
         error: None,
     }
 }
@@ -167,6 +168,27 @@ fn relay_cached_invalidates_on_key_change_deletion_and_ttl_expiry() {
 }
 
 #[test]
+fn a_background_read_of_hidden_antigravity_usage_stays_out_of_what_is_shown() {
+    let _guard = cache_test_lock();
+    let now = 1_800_000_000_000_i64;
+    let incomplete = AgentUsage { seven_day: None, ..sample_agent_usage(UsageSource::AntigravityCloud, now) };
+    let shown = AgentUsage { plan: Some("shown".into()), ..incomplete.clone() };
+
+    antigravity::set_cache_entry_for_test(now, None, None);
+    antigravity::store(true, now, None, incomplete.clone());
+    assert_eq!(antigravity::recent(now + 30_000, false, false), None);
+    assert_eq!(antigravity::cached_with(now + 30_000, || None), None);
+    assert_eq!(antigravity::recent(now + 30_000, false, true), Some(incomplete.clone()));
+    assert_eq!(antigravity::recent(now + 60_000, false, true), None);
+
+    antigravity::store(false, now, None, shown.clone());
+    antigravity::store(true, now, None, incomplete);
+    assert_eq!(antigravity::recent(now + 30_000, false, false), Some(shown.clone()));
+    assert_eq!(antigravity::recent(now + 30_000, false, true), Some(shown));
+    antigravity::set_cache_entry_for_test(now, None, None);
+}
+
+#[test]
 fn dsh_antigravity_cursor_and_workbuddy_caches_respect_credentials_and_ttl() {
     let _guard = cache_test_lock();
     let now = 1_800_000_000_000_i64;
@@ -211,6 +233,7 @@ fn dsh_antigravity_cursor_and_workbuddy_caches_respect_credentials_and_ttl() {
         wallets: Vec::new(),
         plan: None,
         editions: Vec::new(),
+        balance: None,
         error: None,
     };
     workbuddy::set_cache_entry_for_test(now, Some(wb_usage.clone()));

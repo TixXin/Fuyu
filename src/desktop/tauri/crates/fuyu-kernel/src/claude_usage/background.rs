@@ -61,6 +61,7 @@ impl Background for Poller {
     }
 
     fn configure(&self, config: &Map<String, Value>) {
+        super::workbuddy_balance::configure(config);
         if self.on.load(Ordering::SeqCst) {
             if let Err(error) = apply(config) {
                 eprintln!("the Claude usage poller did not take the new settings: {error}");

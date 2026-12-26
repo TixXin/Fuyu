@@ -1,7 +1,7 @@
 import { IslandHoverCard } from "../../components/IslandHoverCard";
 import { useTranslation } from "../../i18n";
 import type { AgentUsageRingStyle, AgentUsageSource } from "./agentSettings";
-import { creditParts, peakCell, SourceIcon, usagePercentLabel, UsageValue, useLineHover, useWindowCells, type UsageToggle } from "./UsageBits";
+import { briefCells, creditParts, CreditUnit, peakCell, SourceIcon, usagePercentLabel, UsageValue, useLineHover, useWindowCells, type UsageToggle } from "./UsageBits";
 import { isStale, USAGE_SOURCE_LABELS, type UsageLine, type UsageView } from "./usage";
 import { creditRingColor, creditRingSpec, ringArcColor, ringArcSpecs, ringExtraCount, ringGeometry, type RingArcSpec } from "./usageRings";
 import "./AgentUsageRings.css";
@@ -69,7 +69,7 @@ export function AgentUsageRings({ lines, now, view, onToggle }: { lines: readonl
         const label = text.of(USAGE_SOURCE_LABELS[line.source]);
         if (!line.usage) {
           const parts = creditParts(line.credit, text, show);
-          const arcs = [creditRingSpec(line.credit, ringStyle)];
+          const arcs = [creditRingSpec(line.credit, ringStyle, show)];
           const itemClass = [
             "agent-usage-ring",
             "agent-usage-ring--credit",
@@ -88,14 +88,14 @@ export function AgentUsageRings({ lines, now, view, onToggle }: { lines: readonl
                 {ringStyle === "withNumber" && (
                   <span className="agent-usage-ring__credit-num">
                     <strong className="agent-usage-ring__money">{parts.value}</strong>
-                    {line.credit.kind === "credits" && <span className="agent-usage-ring__unit">{parts.unit}</span>}
+                    {line.credit.kind === "credits" && <CreditUnit parts={parts} className="agent-usage-ring__unit" />}
                   </span>
                 )}
                 {ringStyle === "hoverExpand" && (
                   <span className="agent-usage-ring__expand-clip" aria-hidden="true">
                     <span className="agent-usage-ring__expand">
                       <strong className="agent-usage-ring__money">{parts.value}</strong>
-                      <span className="agent-usage-ring__expand-label">{parts.unit}</span>
+                      <CreditUnit parts={parts} className="agent-usage-ring__expand-label" />
                     </span>
                   </span>
                 )}
@@ -108,6 +108,7 @@ export function AgentUsageRings({ lines, now, view, onToggle }: { lines: readonl
         const peak = peakCell(cells, line.usage);
         if (!peak) return null;
         const stale = isStale(line.usage, now);
+        const brief = briefCells(cells, line.usage);
         const arcs = ringArcSpecs(cells.map((cell) => cell.window.used), ringStyle, show === "remaining");
         const extra = ringExtraCount(cells.length, ringStyle);
         const itemClass = [
@@ -131,14 +132,14 @@ export function AgentUsageRings({ lines, now, view, onToggle }: { lines: readonl
               {ringStyle === "hoverExpand" && (
                 <span className="agent-usage-ring__expand-clip" aria-hidden="true">
                   <span className="agent-usage-ring__expand">
-                    {cells.slice(0, 2).map((cell, index) => (
+                    {brief.map((cell, index) => (
                       <span key={cell.key} className="agent-usage-ring__expand-cell">
                         {index > 0 && <span className="agent-usage-ring__expand-sep">·</span>}
                         <span className="agent-usage-ring__expand-label">{cell.label}</span>
                         <UsageValue used={cell.window.used} show={show} />
                       </span>
                     ))}
-                    {cells.length > 2 && <span className="agent-usage-ring__expand-more">+{cells.length - 2}</span>}
+                    {cells.length > brief.length && <span className="agent-usage-ring__expand-more">+{cells.length - brief.length}</span>}
                   </span>
                 </span>
               )}

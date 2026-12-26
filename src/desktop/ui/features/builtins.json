@@ -118,6 +118,7 @@
       "kind": "builtin",
       "guarded": true,
       "defaultOff": true,
+      "offWhenUnread": ["workbuddyBalance"],
       "root": "claude-usage",
       "host": "host/index.mjs",
       "background": ["poller"],

@@ -332,16 +332,22 @@ fn cancelling_while_speech_is_recognized_drops_the_result() {
     assert!(newer_kept);
 }
 
-#[derive(Default)]
-struct HandClock(Mutex<Moment>);
+struct HandClock {
+    now: Mutex<Moment>,
+    pausing: mpsc::Sender<()>,
+    turns: Mutex<mpsc::Receiver<Moment>>,
+}
 
 impl Clock for HandClock {
     fn now(&self) -> Moment {
-        *self.0.lock().unwrap()
+        *self.now.lock().unwrap()
     }
 
     fn pause(&self, _length: Duration) {
-        std::thread::sleep(Duration::from_millis(1));
+        let _ = self.pausing.send(());
+        if let Ok(next) = self.turns.lock().unwrap().recv() {
+            *self.now.lock().unwrap() = next;
+        }
     }
 }
 
@@ -350,19 +356,23 @@ fn a_recording_ends_after_sleep_or_two_minutes_even_without_any_sound() {
     let _one_at_a_time = RECORDER.lock().unwrap_or_else(PoisonError::into_inner);
     let seconds = Duration::from_secs;
     for (real, awake) in [(session::MAX_SECONDS, session::MAX_SECONDS), (5, 1)] {
-        let clock = Arc::new(HandClock::default());
+        let (pausing, paused) = mpsc::channel();
+        let (turn, turns) = mpsc::channel();
+        let clock = Arc::new(HandClock { now: Mutex::default(), pausing, turns: Mutex::new(turns) });
         let phases = Arc::new(Phases::default());
-        let used = Arc::clone(&clock);
         record(phases.clone(), None, |id, events| {
-            session::begin(id, PathBuf::from("absent"), events, used, |chunks| Ok((Box::new(chunks), 48_000)))
+            session::begin(id, PathBuf::from("absent"), events, clock, |chunks| Ok((Box::new(chunks), 48_000)))
         });
-        *clock.0.lock().unwrap() = Moment { real: seconds(session::MAX_SECONDS - 1), awake: seconds(session::MAX_SECONDS - 1) };
-        std::thread::sleep(Duration::from_millis(50));
-        let went_on = session::is_recording();
-        *clock.0.lock().unwrap() = Moment { real: seconds(real), awake: seconds(awake) };
-        let seen = phases.wait_for("result");
+        let watched = paused.recv().is_ok();
+        let _ = turn.send(Moment { real: seconds(session::MAX_SECONDS - 1), awake: seconds(session::MAX_SECONDS - 1) });
+        let went_on = paused.recv().is_ok() && session::is_recording();
+        let _ = turn.send(Moment { real: seconds(real), awake: seconds(awake) });
+        let ended = paused.recv().is_err();
+        let seen = phases.seen();
         session::cancel(None, None);
+        assert!(watched, "nobody watched the time");
         assert!(went_on, "ended before its time");
+        assert!(ended, "still recording after {real} s, {awake} s of them awake");
         assert_eq!(seen, ["recording", "result"], "after {real} s, {awake} s of them awake");
     }
 }

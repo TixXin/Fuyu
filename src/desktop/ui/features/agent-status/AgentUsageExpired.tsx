@@ -21,6 +21,8 @@ function sourceLabel(usage: AgentUsage, sources: ClaudeUsageText): string {
       return sources.fromAntigravity;
     case "antigravityCloud":
       return sources.fromAntigravityCloud;
+    case "claudeDesktop":
+      return sources.fromClaudeDesktop;
     case "cursor":
       return sources.fromCursor;
     case "glm":
@@ -34,6 +36,7 @@ function sourceLabel(usage: AgentUsage, sources: ClaudeUsageText): string {
 
 function errorText(source: AgentUsageSource, usage: AgentUsage, sources: ClaudeUsageText): string | null {
   if (!usage.error) return null;
+  if (usage.source === "claudeDesktop" && usage.error.kind === "noCredentials") return sources.staleReason.claudeDesktop ?? null;
   if (source === "claudeCode") return sources.errors[usage.error.kind];
   if (source === "antigravity") return sources.antigravityErrors[usage.error.kind];
   if (source === "cursor") return sources.cursorErrors[usage.error.kind];
@@ -48,12 +51,12 @@ export function AgentUsageExpired({ lines, now, onToggle }: { lines: readonly Ex
     <div className="agent-usage-expired">
       {lines.map(({ source, usage, updatedAt }) => {
         const failure = errorText(source, usage, sources);
-        const failureLines = failure ? [{ text: failure }] : [];
+        const failureLines = failure ? [{ text: failure, wrap: true }] : [];
         const expiredAuth = usage.error?.kind === "tokenExpired" || usage.error?.kind === "loginRequired";
         const ago = updatedAt !== null ? formatAge(Math.max(0, now - updatedAt), sources.ago) : null;
         const label = ago !== null ? text.expired(ago) : expiredAuth ? text.expiredShort : text.unavailable;
-        const detail = ago !== null ? [{ text: text.expiredDetail(ago, sourceLabel(usage, sources)) }] : [];
-        const hover = [{ text: USAGE_SOURCE_LABELS[source] }, ...detail, ...failureLines, ...(source === "claudeCode" ? [{ text: text.expiredFix, muted: true }] : [])];
+        const detail = ago !== null ? [{ text: text.expiredDetail(ago, sourceLabel(usage, sources)), wrap: true }] : [];
+        const hover = [{ text: USAGE_SOURCE_LABELS[source] }, ...detail, ...failureLines, ...(source === "claudeCode" ? [{ text: text.expiredFix, muted: true, wrap: true }] : [])];
         return (
           <Fragment key={source}>
             <IslandHoverCard lines={hover} alignTo=":scope" anchorClassName="agent-usage-chip__hover">

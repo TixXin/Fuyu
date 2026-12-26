@@ -3,8 +3,12 @@
 ## 1.1.4
 
 - 修复：文件一时读不出或损坏时，你的讲稿会在下次保存时丢掉；现在读不出就不写，坏了会留底，有备份就从备份恢复。
+- 「加载示例讲稿」和「恢复示例讲稿」不会再盖掉刚读回来的内容。
+- 讲稿没存上时，编辑框会留着你写的内容，不再直接关掉。
 
 - Fixed: your scripts could be lost on the next save when the file couldn't be read or was damaged. An unreadable file is now left alone, and a damaged one is kept aside and restored from the backup if there is one.
+- “Load sample scripts” and “Restore samples” no longer replace what was just read back.
+- When a script can't be saved, the editor keeps what you wrote instead of closing.
 
 ## 1.1.3
 

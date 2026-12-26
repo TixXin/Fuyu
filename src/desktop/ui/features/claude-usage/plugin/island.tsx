@@ -60,7 +60,7 @@ function UsageGaugeSlot({ provider, listenIslandHover }: { provider: UsageProvid
   const raw = useBuiltinConfig(OWNER);
   const [{ show }] = useUsageConfig();
   const hoverProviders = useMemo(() => shownHoverProviders(raw), [raw]);
-  const { items, now, refresh } = useHoverUsages(hoverProviders);
+  const { items, now, refresh, askBalance } = useHoverUsages(hoverProviders);
   const extraLines = useMemo(
     () => hoverProviders.flatMap((hp) => hoverProviderLines(items[hp.id], hp, now, t.claudeUsage)),
     [hoverProviders, items, now, t],
@@ -72,6 +72,7 @@ function UsageGaugeSlot({ provider, listenIslandHover }: { provider: UsageProvid
       showRemaining={show === "remaining"}
       extraLines={extraLines}
       onRefreshExtra={hoverProviders.length > 0 ? refresh : undefined}
+      onOpen={askBalance}
     />
   );
 }

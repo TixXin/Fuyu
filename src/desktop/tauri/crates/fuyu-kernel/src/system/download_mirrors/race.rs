@@ -19,6 +19,7 @@ pub const CLAIM_BYTES: usize = 64 * 1024;
 pub const WATCH: Duration = Duration::from_secs(15);
 pub const SLOW_BYTES: u64 = 100 * 1024;
 pub const PATIENT: Duration = Duration::from_secs(6);
+pub const PAUSED: Duration = Duration::from_secs(5);
 
 struct Board {
     last_move: Instant,
@@ -26,6 +27,7 @@ struct Board {
     missing: Vec<usize>,
     begun: HashMap<usize, (Instant, u64)>,
     watched: (Instant, u64),
+    stays: bool,
 }
 
 fn per_second(bytes: u64, elapsed: Duration) -> u64 {
@@ -59,6 +61,7 @@ impl Lane {
         let mut board = self.board();
         if board.holder == Some(self.id) {
             board.watched.1 += bytes as u64;
+            board.last_move = now;
             return;
         }
         let (since, total) = board.begun.entry(self.id).or_insert((now, 0));
@@ -67,6 +70,10 @@ impl Lane {
         if waited < SILENT || per_second(*total, waited) >= SLOW_BYTES {
             board.last_move = now;
         }
+    }
+
+    pub fn stay(&self) {
+        self.board().stays = true;
     }
 
     pub fn missing(&self) {
@@ -90,7 +97,7 @@ impl Lane {
 
 fn new_board() -> Arc<Mutex<Board>> {
     let now = Instant::now();
-    Arc::new(Mutex::new(Board { last_move: now, holder: None, missing: Vec::new(), begun: HashMap::new(), watched: (now, 0) }))
+    Arc::new(Mutex::new(Board { last_move: now, holder: None, missing: Vec::new(), begun: HashMap::new(), watched: (now, 0), stays: false }))
 }
 
 struct Entry {
@@ -180,14 +187,14 @@ where
                     return Poll::Ready(Event::Ended(at, result));
                 }
             }
-            let (holder, last_move, watched_from) = {
+            let (holder, last_move, watched_from, stays) = {
                 let board = lock();
-                (board.holder, board.last_move, board.watched.0)
+                (board.holder, board.last_move, board.watched.0, board.stays)
             };
             if let Some(holder) = holder {
                 return match running.iter().position(|one| one.lane.id == holder) {
                     Some(at) if running.len() > 1 => Poll::Ready(Event::Claimed(at)),
-                    Some(at) if hedge && !line.settled => {
+                    Some(at) if hedge && !line.settled && !stays => {
                         watch.as_mut().reset(watched_from + WATCH);
                         watch.as_mut().poll(cx).map(|()| Event::Watched(at))
                     }
@@ -209,9 +216,12 @@ where
             }
             Event::Watched(at) => {
                 let now = Instant::now();
-                let (since, bytes) = std::mem::replace(&mut lock().watched, (now, 0));
-                let speed = per_second(bytes, now - since);
-                if speed >= SLOW_BYTES {
+                let ((since, bytes), last_move) = {
+                    let mut board = lock();
+                    (std::mem::replace(&mut board.watched, (now, 0)), board.last_move)
+                };
+                let speed = per_second(bytes, last_move.saturating_duration_since(since));
+                if speed >= SLOW_BYTES || now - last_move >= PAUSED {
                     continue;
                 }
                 if line.queue.is_empty() {
@@ -295,6 +305,7 @@ pub async fn claim_body(response: &mut reqwest::Response, lane: &Lane) -> Result
 pub async fn fetch_alone(client: &reqwest::Client, url: &str, limit: u64, lane: &Lane) -> Result<Vec<u8>, Failure> {
     let too_large = || Failure::new(FailureKind::TooLarge, format!("larger than {limit} bytes"));
     let failed = |error: reqwest::Error| Failure::from_reqwest(&error);
+    lane.stay();
     let mut response = client.get(url).send().await.map_err(failed)?;
     lane.moved();
     if !response.status().is_success() {

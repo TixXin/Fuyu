@@ -6,4 +6,6 @@ export const AGENT_SESSIONS_WIDGET: BuiltinWidget = { id: "session-count", icon:
 
 export const OPEN_AGENTS_ACTION = "agents.open-page";
 
+export const OPEN_BALANCE_SETTINGS_ACTION = "agents.open-balance-settings";
+
 export const islandWidgets: readonly BuiltinWidget[] = [AGENT_SESSIONS_WIDGET];

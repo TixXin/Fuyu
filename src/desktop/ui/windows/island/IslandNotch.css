@@ -96,6 +96,7 @@
   overflow: visible;
 }
 
+:root[data-island-notch="on"] .island__header .icon-button:has(.panel-text-icon),
 :root[data-island-notch="on"] .island__header .dot-button:has(.panel-text-icon) {
   padding: 0 10px;
 }
@@ -111,7 +112,7 @@
   min-width: 0;
 }
 
-:root[data-island-notch="on"] .island__header .icon-button,
+:root[data-island-notch="on"] .island__header .icon-button:not(:has(.panel-text-icon)),
 :root[data-island-notch="on"] .island__header .island__agent-button,
 :root[data-island-notch="on"] .island__header .dot-button:not(:has(.panel-text-icon)) {
   width: 28px;

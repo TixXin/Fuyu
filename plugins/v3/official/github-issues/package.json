@@ -81,6 +81,7 @@
         "messages/v1"
       ],
       "optional": [
+        "http",
         "settings"
       ]
     },

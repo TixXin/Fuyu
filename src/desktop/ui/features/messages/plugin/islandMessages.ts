@@ -15,6 +15,7 @@ const MESSAGE_ARRIVALS_CHROME_HEIGHT = 86;
 
 export type MessagesIslandFlags = {
   showsMessage: boolean;
+  iconsOnly?: boolean;
   grow?: SummaryGrow | null;
   hold: boolean;
   arrivalsHeight: number | null;
@@ -41,6 +42,7 @@ export function messagesContributions(state: MessagesIsland, flags: MessagesIsla
       label: t.messages.openPreview(messagePreviewText(preview, t.messages), t.messages.sourceLabels[preview.source]),
       hot: preview.source === "qqMail" ? "mail" : "unread",
       action: "messages.preview",
+      ...(flags.iconsOnly && preview.source !== "plugin" && { iconsOnly: true }),
       ...(preview.source !== "plugin" && { open: "messages.open-preview" }),
     }, { kind: "glow", color: messageGlowColor(preview.source), priority: GLOW_PRIORITY.message, reason: `messages.${preview.source}` });
   }

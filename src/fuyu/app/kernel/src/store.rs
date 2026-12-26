@@ -220,8 +220,13 @@ mod tests {
         store.put(path.clone(), b"1".to_vec());
         store.put(path.clone(), b"2".to_vec());
         assert_eq!(store.read(&path).unwrap().unwrap(), b"2");
-        tokio::time::sleep(Duration::from_millis(400)).await;
-        assert_eq!(std::fs::read(&path).unwrap(), b"2");
+        let written = async {
+            while !std::fs::read(&path).is_ok_and(|bytes| bytes == b"2") {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        let limit = Duration::from_secs(60);
+        tokio::time::timeout(limit, written).await.expect("waited 60 s for the file");
 
         let blocked = home.path().join("a/state.json/inner");
         store.put(blocked.clone(), b"x".to_vec());

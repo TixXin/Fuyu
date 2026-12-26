@@ -7,7 +7,7 @@ export const LOCKFILES = ["pnpm-lock.yaml"];
 export const EMERGENCY_ENV = "CLAUDE_CODE_MERGE_QUEUE_EMERGENCY_PUSH";
 
 export function git(args, cwd = process.cwd()) {
-  return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  return execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] }).trim();
 }
 
 export function tryGit(args, cwd = process.cwd()) {

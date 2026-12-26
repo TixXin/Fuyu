@@ -29,6 +29,7 @@ export interface Breadcrumb {
 
 export interface ClipboardItem {
   mode: "copy" | "cut";
+  driveId: string;
   path: string;
   name: string;
   isDir: boolean;

@@ -1,3 +1,5 @@
+import { ISLAND_SETTINGS_KEY, islandRanBefore } from "../settings/installState.ts";
+import { skipOneTimeMigrations } from "../settings/storage.ts";
 import { readString } from "../storage.ts";
 import { confirmSettingsPutBack, keepOriginalSettings, onSettingsSyncApplied, onUpdateRollbackFailed, readSettingsFile, saveSettingsChanges } from "./api.ts";
 import { createSettingsClient } from "./settingsClient.ts";
@@ -24,6 +26,7 @@ export function connectSettingsClient() {
   const client = createSettingsClient({
     read: readString,
     write(keys, removed) {
+      if (!islandRanBefore() && keys[ISLAND_SETTINGS_KEY] !== undefined) skipOneTimeMigrations();
       restoreBackup(keys);
       removeSettings(removed);
     },

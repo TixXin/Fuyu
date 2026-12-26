@@ -699,3 +699,35 @@ fn the_next_source_carries_on_from_what_a_dropped_one_left() {
         }
     }
 }
+
+#[test]
+fn a_whole_package_is_not_written_behind_a_part_left_while_it_was_asked_for() {
+    use std::io::{Read, Write};
+
+    const LEFT: usize = 200 * 1024;
+    let payload = make_payload(512 * 1024);
+    let (pubkey, signature) = make_keypair_and_signature(&payload, "timestamp:1700000000\tversion:1.2.3", true);
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let late_url = format!("http://{}/update.tar.gz", listener.local_addr().unwrap());
+    let dir = temp_staged_dir("left-behind");
+    let kept = KeptPart::default();
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let staged = thread::scope(|scope| {
+        scope.spawn(|| {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0u8; 4096]);
+            let (_, mut file) = kept.open(&dir, "1.2.3").unwrap();
+            file.write_all(&payload[..LEFT]).unwrap();
+            drop(file);
+            let _ = stream.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", payload.len()).as_bytes());
+            let _ = stream.write_all(&payload);
+        });
+        let lane = Lane::solo();
+        runtime.block_on(super::download_to_disk(request(&late_url, &signature, &pubkey, "1.2.3", MAX_PACKAGE_BYTES, &dir), &lane, &kept, |_, _| {}, || {}))
+    })
+    .unwrap();
+    assert_eq!(staged.package.read_verified().unwrap(), payload);
+    assert_eq!(part_file_sizes(&dir), vec![payload.len() as u64]);
+    drop(staged);
+    let _ = fs::remove_dir_all(&dir);
+}

@@ -8,6 +8,7 @@ use serde_json::Value;
 use super::claude_compat::{Compat, Home, Records, Reply, Waiting};
 use super::copilot_hooks;
 use super::harness::{Harness, Hooks, ScanRoots, StatusLight};
+use super::hook_shell::HookShell;
 use super::markers::{file_modified_unix_millis, AGENT_RUNNING_STALE_AFTER_MS};
 use super::session_scan::{pick_title, read_tail};
 use super::sessions::{parse_timestamp_ms, session_phase, AgentSessionSummary, SessionTail, TurnState};
@@ -32,6 +33,7 @@ pub const SPEC: Compat = Compat {
     prompt_file: "copilot-instructions.md",
     waiting: Waiting::PermissionRequest,
     hooks_file: copilot_hooks::HOOKS_FILE,
+    shell: HookShell::Any,
     reply: Reply::Behavior,
     aliases: &[("sessionId", "session_id"), ("toolName", "tool_name"), ("toolArgs", "tool_input")],
 };

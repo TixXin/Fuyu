@@ -336,3 +336,208 @@ fn hooks_run_from_a_folder_named_like_an_environment_variable() {
         fs::remove_dir_all(&dir).unwrap();
     }
 }
+
+fn as_codex_runs_it(shell: &str, command: &str) -> Command {
+    let mut started = Command::new(shell);
+    if shell == "cmd.exe" {
+        started.raw_arg(format!("/C \"{command}\""));
+    } else {
+        started.args(["-NoProfile", "-Command", &format!("{command}\nif ($?) {{ exit 0 }}\nif ($LASTEXITCODE) {{ exit $LASTEXITCODE }}\nexit 1")]);
+    }
+    started
+}
+
+fn echo_scripts(dir: &Path) -> (PathBuf, PathBuf) {
+    fs::create_dir_all(dir).unwrap();
+    let running = dir.join(AGENT_RUNNING_SCRIPT_FILE_NAME);
+    let status = dir.join(AGENT_STATUS_SCRIPT_FILE_NAME);
+    let echo = "[IO.File]::WriteAllText($env:FUYU_TEST_ARGS, $args -join ' ')\n$out = [Console]::OpenStandardOutput()\n[Console]::OpenStandardInput().CopyTo($out)\n$out.Flush()\n";
+    for script in [&status, &dir.join(super::AGENT_APPROVAL_SCRIPT_FILE_NAME)] {
+        fs::write(script, echo).unwrap();
+    }
+    fs::write(&running, "@echo off\r\n>\"%FUYU_TEST_ARGS%\" echo %*\r\nfindstr \"^\"\r\n").unwrap();
+    (running, status)
+}
+
+fn assert_each_runs(root: &Path, shell: &str, commands: &[(String, String)], start: impl Fn(&str) -> Command) {
+    let input = json!({ "session_id": "s-1", "cwd": "D:\\项目😀", "note": "a & b | \"c\" 'd' %TEMP%" }).to_string();
+    let started: Vec<_> = commands
+        .iter()
+        .enumerate()
+        .map(|(at, (command, args))| {
+            let saved = root.join(format!("ran-{at}.txt"));
+            let _ = fs::remove_file(&saved);
+            let mut run = start(command);
+            run.env("FUYU_TEST_ARGS", &saved);
+            (feed(quiet(&mut run, CREATE_NO_WINDOW).spawn().unwrap(), &input), saved, command, args)
+        })
+        .collect();
+    for (child, saved, command, args) in started {
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success(), "{shell}: {command}: {out:?}");
+        assert_eq!(fs::read_to_string(&saved).unwrap_or_default().trim(), *args, "{shell}: {command}: {out:?}");
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim_end(), input, "{shell}: {command}");
+    }
+}
+
+fn assert_silent(shell: &str, mut run: Command) {
+    let out = quiet(&mut run, CREATE_NO_WINDOW).output().unwrap();
+    assert!(out.status.success() && out.stdout.is_empty() && out.stderr.is_empty(), "{shell}: a missing script stays silent: {out:?}");
+}
+
+fn installed_shells() -> Vec<String> {
+    let found = |name: &str| {
+        let out = Command::new("where.exe").arg(name).output().unwrap();
+        String::from_utf8_lossy(&out.stdout).lines().next().map(|line| line.trim().to_string()).filter(|_| out.status.success())
+    };
+    let git_bash = found("git.exe").and_then(|git| {
+        Path::new(&git).ancestors().map(|dir| dir.join("bin").join("bash.exe")).find(|bash| bash.is_file())
+    });
+    ["cmd.exe", "powershell.exe"]
+        .map(String::from)
+        .into_iter()
+        .chain(found("pwsh.exe").map(|_| "pwsh.exe".to_string()))
+        .chain(git_bash.map(|bash| bash.to_string_lossy().into_owned()))
+        .collect()
+}
+
+fn as_agents_run_it(shell: &str, command: &str) -> Command {
+    if !shell.ends_with("bash.exe") {
+        return as_codex_runs_it(shell, command);
+    }
+    let mut run = Command::new(shell);
+    run.args(["-c", command]);
+    run
+}
+
+const AWKWARD_FOLDERS: [&str; 4] = ["plain", "R&D$HOME", "a(1)b^c!d!", "R & D it's 中文 %TEMP% (1)"];
+
+#[test]
+fn codex_and_cursor_hooks_run_in_every_shell_that_may_start_them() {
+    use super::codex_hooks::{any_shell_script_command, build_codex_hook_block};
+
+    let root = std::env::temp_dir().join(format!("fuyu-any-shell-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let shells = installed_shells();
+    for name in AWKWARD_FOLDERS {
+        let (running, status) = echo_scripts(&root.join(name));
+        let block: toml::Table = build_codex_hook_block(&running, &status, false).parse().unwrap();
+        let hook = |event: &str, at: usize| block["hooks"][event][0]["hooks"][at]["command_windows"].as_str().unwrap().to_string();
+        let commands = [
+            (hook("UserPromptSubmit", 0), "codex"),
+            (hook("Stop", 0), "codex completed"),
+            (hook("PermissionRequest", 0), "codex notification"),
+            (hook("PermissionRequest", 1), "codex permission"),
+            (any_shell_script_command(&status, &["cursor", "running"]), "cursor running"),
+        ]
+        .map(|(command, args)| (command, args.to_string()));
+        for shell in &shells {
+            assert_each_runs(&root, shell, &commands, |command| as_agents_run_it(shell, command));
+        }
+        fs::remove_file(&running).unwrap();
+        for shell in &shells {
+            assert_silent(shell, as_agents_run_it(shell, &commands[0].0));
+        }
+    }
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn hooks_of_agents_that_do_not_use_cmd_run_in_the_shells_they_use() {
+    use super::harness::HookEnv;
+    use super::{claude_compat, codebuddy, droid, grok, qoder, qwen, trae, workbuddy, zcode};
+
+    let root = std::env::temp_dir().join(format!("fuyu-agent-shells-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let shells = installed_shells();
+    for name in AWKWARD_FOLDERS {
+        let dir = root.join(name);
+        let (running, status) = echo_scripts(&dir);
+        let env = HookEnv { home_dir: &dir, running_script: &running, status_script: &status };
+        let compat = |spec| claude_compat::hook_entries(spec, &env);
+        let hooks = |entries: Vec<(&'static str, Value)>| entries.into_iter().map(|(_, entry)| entry["hooks"][0].clone()).collect::<Vec<_>>();
+        let text = |hook: &Value| hook["command"].as_str().unwrap().to_string();
+        let expected = |provider: &str, hooks: &[Value]| -> Vec<(String, String)> {
+            let mut seen = HashSet::new();
+            hooks
+                .iter()
+                .map(text)
+                .filter(|command| seen.insert(command.clone()))
+                .map(|command| {
+                    let rest = command.rsplit_once(provider).unwrap().1;
+                    let args = format!("{provider}{}", rest.split(['"', '\'', ')', '}']).next().unwrap().trim_end());
+                    (command, args)
+                })
+                .collect()
+        };
+
+        let any = [
+            ("codebuddy", hooks(compat(&codebuddy::SPEC))),
+            ("workbuddy", hooks(workbuddy::hook_entries(&env))),
+            ("qoder", hooks(compat(&qoder::SPEC))),
+            ("trae", hooks(trae::hook_entries(&trae::TRAE, &env))),
+            ("traeCn", hooks(trae::hook_entries(&trae::TRAE_CN, &env))),
+            ("grok", hooks(grok::hook_entries(&env))),
+        ];
+        let mut commands = Vec::new();
+        for (provider, hooks) in &any {
+            assert!(hooks.iter().all(|hook| hook.get("shell").is_none()), "{provider}");
+            let found = expected(provider, hooks);
+            assert!(found.iter().any(|(_, args)| args == provider || args.ends_with(" running")), "{provider}: {found:?}");
+            assert!(found.iter().any(|(_, args)| *args == format!("{provider} completed")), "{provider}: {found:?}");
+            commands.extend(found);
+        }
+        for shell in shells.iter().filter(|_| name == "plain") {
+            for some in commands.chunks(8) {
+                assert_each_runs(&root, shell, some, |command| as_agents_run_it(shell, command));
+            }
+        }
+
+        let qwen = hooks(compat(&qwen::SPEC));
+        assert!(qwen.iter().all(|hook| hook.get("shell").is_none()));
+        assert!(name != "plain" || qwen.iter().all(|hook| !text(hook).contains(['"', '\''])), "{qwen:?}");
+        for shell in &shells {
+            assert_each_runs(&root, shell, &expected("qwen", &qwen), |command| as_agents_run_it(shell, command));
+        }
+
+        for hook in hooks(zcode::hook_entries(&env)).into_iter().chain(hooks(compat(&droid::SPEC))) {
+            assert!(text(&hook).contains(r"\cmd.exe /d ") && hook.get("shell").is_none(), "{hook}");
+        }
+    }
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn hook_commands_name_windows_programs_by_their_full_path() {
+    use super::harness::HookEnv;
+    use super::{antigravity_plugin, claude_compat, codebuddy, codex_hooks, cursor, droid_hooks, grok, kimi_hooks, qoder, qwen, trae, workbuddy, zcode};
+
+    for dir in [r"C:\data", r"C:\a%TEMP%b"].map(Path::new) {
+        let running = dir.join(AGENT_RUNNING_SCRIPT_FILE_NAME);
+        let status = dir.join(AGENT_STATUS_SCRIPT_FILE_NAME);
+        let env = HookEnv { home_dir: dir, running_script: &running, status_script: &status };
+        let written = [
+            ("codex", codex_hooks::build_codex_hook_block(&running, &status, false)),
+            ("kimi", kimi_hooks::hook_block(&running, &status)),
+            ("antigravity", antigravity_plugin::hook_group(&env).to_string()),
+            ("cursor", json!(cursor::entries(&env)).to_string()),
+            ("zcode", json!(zcode::hook_entries(&env)).to_string()),
+            ("droid", json!(droid_hooks::hook_entries(&env)).to_string()),
+            ("workbuddy", json!(workbuddy::hook_entries(&env)).to_string()),
+            ("trae", json!(trae::hook_entries(&trae::TRAE, &env)).to_string()),
+            ("trae cn", json!(trae::hook_entries(&trae::TRAE_CN, &env)).to_string()),
+            ("grok", json!(grok::hook_entries(&env)).to_string()),
+            ("codebuddy", json!(claude_compat::hook_entries(&codebuddy::SPEC, &env)).to_string()),
+            ("qoder", json!(claude_compat::hook_entries(&qoder::SPEC, &env)).to_string()),
+            ("qwen", json!(claude_compat::hook_entries(&qwen::SPEC, &env)).to_string()),
+        ];
+        for (agent, text) in written {
+            for program in ["cmd.exe", "powershell.exe"] {
+                for (at, _) in text.match_indices(program) {
+                    assert!(text[..at].ends_with(['\\', '/']), "{agent}: {}", &text[at.saturating_sub(40)..at + 40]);
+                }
+            }
+            assert!(text.contains("powershell.exe"), "{agent}: {text}");
+        }
+    }
+}

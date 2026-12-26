@@ -1,5 +1,6 @@
 import { AlarmClockPlus, Check, X } from "lucide-react";
 import { useTranslation } from "../../i18n";
+import { reminderText } from "./noticeText";
 import { REMINDER_ICONS } from "./reminderIcons";
 import { actOnIslandReminder, canCompleteReminder } from "./reminders";
 import type { ShownReminder } from "./useIslandReminder";
@@ -9,9 +10,8 @@ const PUT_BACK_SCREENSHOTS = "update:put-back-screenshots";
 
 export function ReminderNotice({ reminder }: { reminder: ShownReminder }) {
   const t = useTranslation().timer.breaks;
-  const { current, more } = reminder;
-  const Icon = REMINDER_ICONS[current.icon];
-  const text = [current.title, current.detail, more > 0 ? t.more(more) : null].filter(Boolean).join(" · ");
+  const Icon = REMINDER_ICONS[reminder.current.icon];
+  const text = reminderText(reminder, t);
   return (
     <span className="screenshot-notice reminder-notice" role="alert" title={text}>
       <Icon size={14} strokeWidth={2.2} aria-hidden="true" />

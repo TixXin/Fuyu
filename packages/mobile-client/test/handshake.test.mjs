@@ -60,18 +60,24 @@ test("a paired phone that reconnects under a new name renames itself on the desk
   const { token } = gateway.createPairingToken();
   const first = await pair(gateway, desktop, memoryLink(gateway, { id: "r1" }), { token });
   const before = changes.length;
-  await pair(gateway, desktop, memoryLink(gateway, { id: "r2" }), { identity: first.mobile });
+  const same = memoryLink(gateway, { id: "r2" });
+  await call(same, (await pair(gateway, desktop, same, { identity: first.mobile })).channel, "echo", { n: 1 });
   assert.equal(changes.length, before);
-  await pair(gateway, desktop, memoryLink(gateway, { id: "r3" }), { identity: first.mobile, deviceName: "Work phone" });
+  const renamed = memoryLink(gateway, { id: "r3" });
+  const { channel } = await pair(gateway, desktop, renamed, { identity: first.mobile, deviceName: "Work phone" });
+  assert.equal(changes.length, before);
+  await call(renamed, channel, "echo", { n: 2 });
   assert.equal(gateway.listDevices()[0].name, "Work phone");
   assert.equal(changes.at(-1)[0].name, "Work phone");
 });
 
 test("a replayed hello is refused and a cloned device id without the private key cannot talk", async () => {
-  const { gateway, desktop } = await memoryDesktop();
+  const { gateway, desktop, changes } = await memoryDesktop();
   const { token } = gateway.createPairingToken();
   const link = memoryLink(gateway);
   const first = await pair(gateway, desktop, link, { token });
+  const [{ name: pairedName }] = gateway.listDevices();
+  const listed = changes.length;
   const replayLink = memoryLink(gateway, { id: "r" });
   await replayLink.conn.receive(first.hello.envelope);
   await assert.rejects(finishHello(first.hello.state, replayLink.sent.at(-1)), /replayed/);
@@ -84,6 +90,104 @@ test("a replayed hello is refused and a cloned device id without the private key
   await imposterLink.conn.receive(hello.envelope);
   await assert.rejects(finishHello(hello.state, imposterLink.sent.at(-1)), (error) => error.code === "BAD_WELCOME");
   assert.equal(gateway.activeSessions().filter((session) => session.link.id === "imp").length, 0);
+  assert.equal(gateway.listDevices()[0].name, pairedName);
+  assert.equal(changes.length, listed);
+});
+
+async function relayPhone(gateway, desktop, conn, sent, options) {
+  const { envelope, state } = await createHello({ desktop, deviceId: "phone-0001", deviceName: "Pixel", ...options });
+  await conn.receive({ ...envelope, from: "phone-0001" });
+  return { state, reply: sent.at(-1) };
+}
+
+const fromPhone = async (channel, message) => ({ ...(await channel.seal(message)), from: "phone-0001" });
+
+test("a phone that is already on the list changes only after it has spoken", async () => {
+  const { gateway, desktop, changes } = await memoryDesktop();
+  const first = await pair(gateway, desktop, memoryLink(gateway, { id: "k1" }), { token: gateway.createPairingToken().token });
+  const before = changes.length;
+
+  const other = await createIdentity();
+  const hello = await createHello({ identity: { ...other, publicKey: first.mobile.publicKey }, desktop, deviceId: "phone-0001", deviceName: "Other", pairingToken: gateway.createPairingToken().token });
+  await memoryLink(gateway, { id: "k2" }).conn.receive(hello.envelope);
+  const fresh = await createIdentity();
+  const link = memoryLink(gateway, { id: "k3" });
+  const again = await pair(gateway, desktop, link, { identity: fresh, deviceName: "Again", token: gateway.createPairingToken().token });
+  assert.equal(changes.length, before);
+  assert.equal(gateway.listDevices()[0].publicKey, first.mobile.publicKey);
+  assert.equal(gateway.listDevices()[0].name, "Pixel");
+
+  assert.equal((await call(link, again.channel, "echo", { n: 1 })).r.n, 1);
+  assert.equal(gateway.listDevices().length, 1);
+  assert.equal(gateway.listDevices()[0].publicKey, fresh.publicKey);
+  assert.equal(gateway.listDevices()[0].name, "Again");
+});
+
+test("a phone removed before it has spoken does not come back by itself", async () => {
+  const { gateway, desktop } = await memoryDesktop();
+  await pair(gateway, desktop, memoryLink(gateway, { id: "g1" }), { token: gateway.createPairingToken().token });
+  const link = memoryLink(gateway, { id: "g2", shared: true });
+  const mobile = await createIdentity();
+  const { state, reply } = await relayPhone(gateway, desktop, link.conn, link.sent, { identity: mobile, pairingToken: gateway.createPairingToken().token });
+  const { channel } = await finishHello(state, reply);
+  gateway.revoke("phone-0001");
+  await link.conn.receive(await fromPhone(channel, { t: "ready" }));
+  assert.deepEqual(gateway.listDevices(), []);
+  assert.equal(gateway.activeSessions().length, 0);
+});
+
+test("on a shared link the running session stays until the next one has spoken", async () => {
+  const { gateway, desktop } = await memoryDesktop();
+  const link = memoryLink(gateway, { id: "relay", kind: "relay", shared: true });
+  const mobile = await createIdentity();
+  const opened = await relayPhone(gateway, desktop, link.conn, link.sent, { identity: mobile, pairingToken: gateway.createPairingToken().token });
+  const { channel } = await finishHello(opened.state, opened.reply);
+  const ask = async (on, id) => {
+    await link.conn.receive(await fromPhone(on, { t: "req", id, m: "echo", p: { id } }));
+    return (await on.open(link.sent.at(-1))).r.id;
+  };
+  assert.equal(await ask(channel, 1), 1);
+  const running = gateway.activeSessions()[0];
+
+  const other = await createIdentity();
+  await relayPhone(gateway, desktop, link.conn, link.sent, { identity: { ...other, publicKey: mobile.publicKey } });
+  assert.equal(gateway.activeSessions()[0], running);
+  assert.equal(await ask(channel, 2), 2);
+
+  const next = await relayPhone(gateway, desktop, link.conn, link.sent, { identity: mobile });
+  const { channel: newer } = await finishHello(next.state, next.reply);
+  const sent = link.sent.length;
+  const frames = [await fromPhone(newer, { t: "ready" }), await fromPhone(newer, { t: "req", id: 3, m: "echo", p: { id: 3 } })];
+  await Promise.all(frames.map((frame) => link.conn.receive(frame)));
+  assert.equal(link.sent.length, sent + 1);
+  assert.equal((await newer.open(link.sent.at(-1))).r.id, 3);
+  assert.equal(gateway.activeSessions().length, 1);
+  assert.notEqual(gateway.activeSessions()[0], running);
+  await link.conn.receive(await fromPhone(channel, { t: "req", id: 4, m: "echo", p: { id: 4 } }));
+  assert.equal(link.sent.length, sent + 1);
+});
+
+test("a phone that reconnects right after joining loses none of the messages it sends together", async () => {
+  const { gateway, desktop } = await memoryDesktop();
+  const link = memoryLink(gateway, { id: "relay", kind: "relay", shared: true });
+  const mobile = await createIdentity();
+  const opened = await relayPhone(gateway, desktop, link.conn, link.sent, { identity: mobile, pairingToken: gateway.createPairingToken().token });
+  const { channel } = await finishHello(opened.state, opened.reply);
+  await link.conn.receive(await fromPhone(channel, { t: "ready" }));
+  for (let round = 0; round < 20; round += 1) {
+    const next = await relayPhone(gateway, desktop, link.conn, link.sent, { identity: mobile });
+    const { channel: newer } = await finishHello(next.state, next.reply);
+    const sent = link.sent.length;
+    const frames = [await fromPhone(newer, { t: "ready" })];
+    for (const id of [1, 2, 3]) frames.push(await fromPhone(newer, { t: "req", id, m: "echo", p: { pad: "x".repeat(id === 1 ? 10 : 20_000) } }));
+    await Promise.all(frames.map((frame) => link.conn.receive(frame)));
+    assert.equal(link.sent.length, sent + 3, `round ${round}`);
+    const again = await relayPhone(gateway, desktop, link.conn, link.sent, { identity: mobile });
+    const { channel: idle } = await finishHello(again.state, again.reply);
+    await link.conn.receive(await fromPhone(idle, { t: "ready" }));
+  }
+  assert.equal(gateway.opening.size, 0);
+  assert.equal(gateway.arrivals.size, 0);
 });
 
 test("a hello for another desktop key or with a stale clock is rejected", async () => {

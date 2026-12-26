@@ -4,7 +4,7 @@ import { MAX_CITIES, coordsId, type SavedCity } from "./config.ts";
 import { placeDetail } from "./format.ts";
 import { LocateIcon, StarIcon, XIcon } from "./icons.tsx";
 import { problemText, type textFor } from "./text.ts";
-import type { CitySearch, FetchProblem, WeatherPlace } from "./types.ts";
+import type { CityLocation, CitySearch, FetchProblem, WeatherPlace } from "./types.ts";
 
 type Copy = ReturnType<typeof textFor>;
 
@@ -27,7 +27,7 @@ export function CityManager({
   cities: readonly SavedCity[];
   copy: Copy;
   searchCities: (query: string) => Promise<CitySearch>;
-  locateCity: () => Promise<WeatherPlace>;
+  locateCity: () => Promise<CityLocation>;
   addCity: (place: WeatherPlace) => void;
   removeCity: (id: string) => void;
   setPrimaryCity: (id: string) => void;
@@ -38,7 +38,7 @@ export function CityManager({
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<FetchProblem | "noAnswer" | null>(null);
   const [locating, setLocating] = useState(false);
-  const [locateError, setLocateError] = useState<string | null>(null);
+  const [locateError, setLocateError] = useState<FetchProblem | "noAnswer" | null>(null);
   const seqRef = useRef(0);
   const aliveRef = useRef(true);
   const debounceRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
@@ -106,6 +106,7 @@ export function CityManager({
   }, [clearDebounce, composing, draft, runSearch]);
 
   const searchTrouble = searchError && problemText(searchError === "noAnswer" ? null : searchError, searchError === "noAnswer", copy, copy.searchProblems);
+  const locateTrouble = locateError && problemText(locateError === "noAnswer" ? null : locateError, locateError === "noAnswer", copy, copy.locateProblems);
   const savedIds = new Set(cities.map((item) => item.id));
   const atLimit = cities.length >= MAX_CITIES;
 
@@ -124,12 +125,13 @@ export function CityManager({
     setLocateError(null);
     setSearchError(null);
     try {
-      const place = await locateCity();
+      const { place, problem } = await locateCity();
       if (!aliveRef.current) return;
-      pickCandidate(place);
+      if (place) pickCandidate(place);
+      else setLocateError(problem ?? "noAnswer");
     } catch {
       if (!aliveRef.current) return;
-      setLocateError(copy.locateFailed);
+      setLocateError("noAnswer");
     } finally {
       if (aliveRef.current) setLocating(false);
     }
@@ -181,7 +183,7 @@ export function CityManager({
 
       <p className="fuyu-weather-set__hint">{copy.locateHint}</p>
       {locating && <Spinner size="sm" label={copy.locating} />}
-      {locateError && <p className="fuyu-weather-set__hint">{locateError}</p>}
+      {locateTrouble && <p className="fuyu-weather-set__hint" title={locateTrouble.detail}>{locateTrouble.text}</p>}
       {searching && <Spinner size="sm" label={copy.searching} />}
       {searchTrouble && <p className="fuyu-weather-set__hint" title={searchTrouble.detail}>{searchTrouble.text}</p>}
 

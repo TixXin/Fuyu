@@ -152,6 +152,30 @@ export async function translateWithEngineDirection(text, direction, run) {
 }
 
 const MAX_REQUEST_LENGTH = 5000;
+const MAX_PARALLEL = 3;
+
+function takeTurns(run, parallel, wanted) {
+  const waiting = [];
+  let running = 0;
+  const next = () => {
+    if (running >= parallel || waiting.length === 0) return;
+    running += 1;
+    waiting.shift()();
+  };
+  return async (...args) => {
+    await new Promise((start) => {
+      waiting.push(start);
+      next();
+    });
+    try {
+      if (!wanted()) throw Object.assign(new Error("The translation is no longer wanted."), { code: "canceled" });
+      return await run(...args);
+    } finally {
+      running -= 1;
+      next();
+    }
+  };
+}
 const BREAK_RE = /[\s，。！？；,.!?;]/u;
 
 function splitLongText(text) {
@@ -192,7 +216,8 @@ function batchBlocks(entries) {
   return batches;
 }
 
-export async function translateBlocksWithAutoDirection(texts, direction, run) {
+export async function translateBlocksWithAutoDirection(texts, direction, ask, { parallel = MAX_PARALLEL, wanted = () => true } = {}) {
+  const run = takeTurns(ask, parallel, wanted);
   const groups = new Map();
   texts.forEach((text, index) => {
     const dir = direction === "auto" ? resolveAutoSegmentDirection(text) : direction;

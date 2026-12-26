@@ -1,8 +1,9 @@
 import { liveUsage, walletAmount } from "../../lib/agent-usage/usage.ts";
 import type { AgentCost, AgentUsage, CostTotals, HoverUsage, UsageWindow } from "./api";
-import type { WorkbuddyEdition } from "../../lib/agent-usage/types";
+import type { WorkbuddyBalance, WorkbuddyEdition } from "../../lib/agent-usage/types";
 import { AGENT_USAGE_SOURCES, type AgentUsageItem, type AgentUsageLayout, type AgentUsageReset, type AgentUsageRingStyle, type AgentUsageShow, type AgentUsageSource, type AgentUsageStyle } from "./agentSettings.ts";
 
+export { formatCredit } from "../../lib/agent-usage/balance.ts";
 export { isStale, liveUsage, untilReset, USAGE_STALE_MS, usageSourceLines } from "../../lib/agent-usage/usage.ts";
 
 export type UsageLevel = "low" | "medium" | "high";
@@ -61,7 +62,7 @@ export const USAGE_SOURCE_ICONS: Record<AgentUsageSource, string> = { ...Object.
 
 export const PLAN_SOURCES: readonly AgentUsageSource[] = ["glm", "kimi"];
 
-export type CreditFigures = { kind: "credits"; today: number; sevenDay: number; plan?: string | null; editions?: readonly WorkbuddyEdition[] } | { kind: "balance"; currency: string; total: string };
+export type CreditFigures = { kind: "credits"; today: number; sevenDay: number; plan?: string | null; editions?: readonly WorkbuddyEdition[]; balance?: WorkbuddyBalance } | { kind: "balance"; currency: string; total: string };
 
 export type UsageLine = { source: AgentUsageSource; usage: AgentUsage; credit?: undefined; cost?: CostTotals } | { source: CreditSource; credit: CreditFigures; usage?: undefined; cost?: undefined };
 
@@ -72,7 +73,7 @@ export function costOf(usages: AgentUsages, source: AgentUsageSource): CostTotal
 
 export function creditFigures(usage: HoverUsage | undefined): CreditFigures | null {
   if (!usage) return null;
-  if (usage.credits) return { kind: "credits", today: usage.credits.today, sevenDay: usage.credits.sevenDay, ...(usage.plan ? { plan: usage.plan } : {}), ...(usage.editions?.length ? { editions: usage.editions } : {}) };
+  if (usage.credits) return { kind: "credits", today: usage.credits.today, sevenDay: usage.credits.sevenDay, ...(usage.plan ? { plan: usage.plan } : {}), ...(usage.editions?.length ? { editions: usage.editions } : {}), ...(usage.balance ? { balance: usage.balance } : {}) };
   const wallet = usage.wallets[0];
   return wallet ? { kind: "balance", currency: wallet.currency, total: walletAmount(wallet.total) } : null;
 }
@@ -185,11 +186,6 @@ export const LAYOUT_CONTROLS: Record<AgentUsageLayout, { style: boolean; ringSty
   ruler: { style: false, ringStyle: false, reset: false, tightest: false },
   table: { style: true, ringStyle: false, reset: true, tightest: true },
 };
-
-export function formatCredit(value: number): string {
-  const digits = Math.abs(value) >= 100 ? 0 : 2;
-  return value.toLocaleString("en-US", { maximumFractionDigits: digits });
-}
 
 export function rulerSpots(values: readonly number[], gap = 13): number[] {
   const order = values.map((value, index) => ({ value: Math.max(0, Math.min(100, value)), index })).sort((a, b) => a.value - b.value || a.index - b.index);

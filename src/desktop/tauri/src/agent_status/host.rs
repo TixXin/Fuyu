@@ -98,7 +98,7 @@ async fn usage_for_host(refresh: Option<bool>) -> Result<AgentUsages, ServeError
     let agent_dir = dirs().ok().map(|(_, agent_dir)| agent_dir);
     let (prefs, ask_codex_openai) = read_usage_prefs();
     if force {
-        let _ = fuyu_kernel::claude_usage::refresh_claude_usage().await;
+        fuyu_kernel::claude_usage::refresh_claude_usage_within(fuyu_kernel::claude_usage::REFRESH_WAIT).await;
     }
     let claude_home = home_dir.clone();
     let claude_dir = agent_dir.clone();

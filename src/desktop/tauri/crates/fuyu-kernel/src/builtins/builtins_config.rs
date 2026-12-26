@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Number, Value};
 
-use super::{items, join, lines, newline, shape, Item, Line, Shape, ID};
+use super::{ignorable, items, join, lines, newline, shape, Item, Line, Shape, ID};
 
 const CONFIG: &str = "config";
 const INDENT: &str = "    ";
@@ -108,6 +108,23 @@ pub fn configs(text: &str) -> BTreeMap<String, Map<String, Value>> {
         }
     }
     found
+}
+
+pub fn unread_configs(text: &str) -> BTreeSet<String> {
+    if shape(text) != Shape::Block {
+        return BTreeSet::new();
+    }
+    let rows = lines(text);
+    let unread = |item: &Item| match block(&rows, item) {
+        Err(()) => true,
+        Ok(None) => false,
+        Ok(Some(found)) => rows[found.row + 1..=item.end]
+            .iter()
+            .map(|line| line.text)
+            .take_while(|text| ignorable(text) || text.starts_with("   "))
+            .any(|text| !ignorable(text) && entry(text).is_none_or(|(_, raw)| scalar(&raw).is_none())),
+    };
+    items(&rows).iter().filter(|item| unread(item)).filter_map(|item| item.id().map(str::to_owned)).collect()
 }
 
 fn ended(out: &mut [(String, String)], at: usize, eol: &str) {

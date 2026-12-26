@@ -1,5 +1,6 @@
 import { act, StrictMode, useState, type CSSProperties } from "react";
 import { mirrorDiffers } from "./mirrorCheck";
+import { checkLightDrag } from "./lightDragChecks";
 import { createRoot } from "react-dom/client";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import "../../../src/desktop/ui/styles/tokens.css";
@@ -58,6 +59,7 @@ const DEMO: State = {
 };
 let change: (next: Partial<State>) => void;
 let openedPage: string | null = null;
+let [drags, opens] = [0, 0];
 
 function Fixture() {
   const [state, setState] = useState<State>(automated ? { task: "剩余3个待办", agents: false, count: 0 } : DEMO);
@@ -76,8 +78,8 @@ function Fixture() {
       centerConflict={state.centerConflict}
       textAlign={state.textAlign}
       showQuietButton={state.showQuietButton}
-      onOpenPage={(page) => { openedPage = page; }}
-      onPageChange={() => {}} onWindowDragStart={() => {}} onCollapse={() => {}}
+      onOpenPage={(page) => { openedPage = page; opens += 1; }}
+      onPageChange={() => {}} onWindowDragStart={() => { drags += 1; }} onCollapse={() => {}}
       onResetPosition={() => {}} minimizesToTray onMinimize={() => {}} onOpenSettings={() => {}} onOpenTranslator={() => {}} onTuck={() => {}} onReveal={() => {}} pageDigitModifiers="Alt" hoverSwitchPage={false} hoverSwitchDelayMs={0}>
       <span>待办清单</span>
     </IslandShell>
@@ -93,6 +95,7 @@ const bar = () => document.querySelector<HTMLElement>(".island__collapsed")!;
 const set = (next: Partial<State>) => act(async () => {
   change(next);
 });
+const lightDrag = (selector: string, name: string) => checkLightDrag({ check, bar, seen: () => ({ drags, opens }) }, selector, name);
 async function frameUntil(ready: () => boolean) {
   const deadline = performance.now() + 1500;
   while (!ready() && performance.now() < deadline) await act(async () => { await new Promise(requestAnimationFrame); });
@@ -197,6 +200,7 @@ async function runChecks() {
     openedPage = null;
     await act(async () => bar().querySelector<HTMLElement>(".island__pulse")!.click());
     check(openedPage === "todo", "点状态灯和点小岛一样打开页面");
+    await lightDrag(".island__pulse", "状态灯圆点");
     const island = bar().closest(".island--collapsed")!;
     check(getComputedStyle(island).backgroundImage === "none", "纯色模式下收起的岛只有底色，没有明暗渐变（D14）");
     await set({ slots: { statusLight: <span className="test-mark-light" style={{ display: "block", width: 54, height: 25 }} /> } });
@@ -205,6 +209,7 @@ async function runChecks() {
     openedPage = null;
     await act(async () => bar().querySelector<HTMLElement>(".island__mark-light")!.click());
     check(openedPage === "todo", "点悬岛状态灯和点小岛一样打开页面");
+    await lightDrag(".island__mark-light", "水母");
     await set({ slots: { agentCount: <span className="test-sessions" /> } });
     check(bar().querySelector(".test-sessions") && !bar().querySelector(".island-agent-count"), "AI Agent 开启时会话槽位替换蓝色数字");
     await set({ agents: false });

@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 1.6.3
+
+- 番茄钟的文件读不出或坏了时，不再当成全新的盖掉：有备份就从备份恢复，坏文件会留底；一时读不出就先不写，读得出后把这期间的几轮并回去，正在走的一轮也不会中断。
+
+- When the pomodoro file can't be read or is damaged, it is no longer treated as new and overwritten: it comes back from the backup and the damaged file is kept aside. If it can't be read for a moment, nothing is written until it can, the rounds finished meanwhile are added, and a running round goes on.
+
 ## 1.6.2
 
 - 修复在较旧版本浮屿上因打包了新版宿主导出而无法启动的问题。

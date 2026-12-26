@@ -93,7 +93,7 @@ function guarded(main, work, started = false) {
 
 export const bringUp = (main, upstream, label = upstream) => guarded(main, () => syncAround(main, upstream, label));
 export const replaceWith = (main, rev, label, expect) => guarded(main, () => syncAround(main, rev, label, { replace: true, expect }));
-export const finishLeftover = (main) => guarded(main, () => resume(main), true);
+export const finishLeftover = (main, deps) => guarded(main, () => resume(main, deps), true);
 
 function finishLast(main) {
   const last = finishLeftover(main);

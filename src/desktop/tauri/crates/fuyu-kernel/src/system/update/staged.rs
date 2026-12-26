@@ -395,10 +395,12 @@ where
             .verify(&head.chunks.concat(), &signature, true)
             .map_err(|error| StageError::Signature(error.to_string()))?;
         lane.claim().await;
-        kept.clear();
         have = 0;
     } else if head.whole {
         lane.claim().await;
+    }
+    if have == 0 {
+        kept.clear();
     }
     let (path, file) = kept.open(request.staged_dir, request.announced_version)?;
     let mut writer = BufWriter::with_capacity(WRITE_BUFFER_BYTES, file);

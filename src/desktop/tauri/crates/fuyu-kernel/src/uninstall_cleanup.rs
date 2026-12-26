@@ -26,6 +26,7 @@ const MANAGED_HOME_ITEMS: &[&str] = &[
     "frontend-errors.log",
     "island-frames.log",
     crate::home_dir::zorder_log::FILE_NAME,
+    crate::home_dir::crash_notice::FILE_NAME,
     crate::home_dir::visibility_log::FILE_NAME,
     "plugin-host-errors.log",
     "window-open-trace.log",

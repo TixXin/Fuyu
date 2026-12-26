@@ -145,6 +145,7 @@ export default function apply(ctx: Context) {
     const [toneTouched, setToneTouched] = useState(false);
     const [composerOpen, setComposerOpen] = useState(false);
     const [optionsOpen, setOptionsOpen] = useState(false);
+    const [adding, setAdding] = useState(false);
     const [editing, setEditing] = useState<string | null>(null);
     const current = toneTouched ? draft : { ...draft, tone: state.settings.defaultTone };
     const next = nextScheduledAlarm(state.alarms, Date.now() || state.at);
@@ -153,13 +154,20 @@ export default function apply(ctx: Context) {
       setDraft({ ...current, ...nextDraft });
     };
 
-    function handleAdd() {
-      if (!current.time) return;
-      invoke(METHODS.add, { ...current, label: current.label.trim() });
+    async function handleAdd() {
+      if (!current.time || adding) return;
+      setAdding(true);
+      const saved = await invoke(METHODS.add, { ...current, label: current.label.trim() });
+      setAdding(false);
+      if (!saved) return;
       setDraft({ ...current, label: "" });
       setComposerOpen(false);
       setOptionsOpen(false);
     }
+
+    const closeOnce = async (id: string, saved: Promise<boolean>) => {
+      if (await saved) setEditing((open) => (open === id ? null : open));
+    };
 
     return (
       <div className="fuyu-alarm">
@@ -209,7 +217,7 @@ export default function apply(ctx: Context) {
           <div className="fuyu-alarm__form">
             <div className="fuyu-alarm__form-top">
               <TimeAndLabel draft={current} patch={patch} />
-              <button type="button" className="fuyu-alarm__button" onClick={handleAdd}>
+              <button type="button" className="fuyu-alarm__button" disabled={adding} onClick={() => void handleAdd()}>
                 {text.add}
               </button>
             </div>
@@ -249,14 +257,8 @@ export default function apply(ctx: Context) {
                     initial={{ time: alarm.time, label: alarm.label, days: alarm.days, tone: alarm.tone }}
                     order={view.order}
                     onCancel={() => setEditing(null)}
-                    onDelete={() => {
-                      setEditing(null);
-                      invoke(METHODS.remove, { id: alarm.id });
-                    }}
-                    onSave={(nextDraft) => {
-                      setEditing(null);
-                      invoke(METHODS.update, { id: alarm.id, ...nextDraft });
-                    }}
+                    onDelete={() => void closeOnce(alarm.id, invoke(METHODS.remove, { id: alarm.id }))}
+                    onSave={(nextDraft) => void closeOnce(alarm.id, invoke(METHODS.update, { id: alarm.id, ...nextDraft }))}
                   />
                 </li>
               ) : (

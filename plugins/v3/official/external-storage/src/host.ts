@@ -7,10 +7,11 @@ import { defaultCommandRunner, ejectExternalDrive, listExternalDrives, stopChild
 import { registerClientHandlers } from "./hostHandlers.ts";
 import { bindLocale, currentLocale } from "./locale.ts";
 import { openWithSystem } from "./openLocal.ts";
-import { findOwningDrive, isInsideRoot, listDirectory } from "./ops.ts";
+import { isInsideRoot, listDirectory } from "./ops.ts";
 import { watchStoragePresence } from "./presence.ts";
 import { PromptQueue } from "./promptQueue.ts";
 import { DrivePromptTracker } from "./prompts.ts";
+import { deviceOf, systemDriveCheck, type DriveCheck } from "./sameDrive.ts";
 import { createScanLoop } from "./scanLoop.ts";
 import { promptAnswer, textFor } from "./text.ts";
 import {
@@ -46,6 +47,7 @@ export interface HostDeps {
   platform?: string;
   listDrives?: () => Promise<ExternalDrive[] | null>;
   ejectDrive?: (drive: ExternalDrive) => Promise<EjectResult>;
+  checkDrive?: DriveCheck;
   watchDrives?: (onChange: () => void, onLost?: () => void) => () => void;
   readVolumeNames?: () => string[];
   openPath?: (targetPath: string, reveal: boolean) => void;
@@ -74,11 +76,13 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
     defaultCommandRunner(cmd, args, timeoutMs, schedule, activeChildren);
   const fetchDrives = deps.listDrives ?? (() => listExternalDrives(platform, runCmd));
   const doEject = deps.ejectDrive ?? ((drive: ExternalDrive) => ejectExternalDrive(drive, platform, runCmd));
+  const checkDrive = deps.checkDrive ?? systemDriveCheck(platform, runCmd);
   const openLocal = deps.openPath ?? ((targetPath: string, reveal: boolean) => openWithSystem(targetPath, platform, reveal));
 
   const dataDir = ctx.dataDir;
   let config = readConfig(dataDir);
   let drives: ExternalDrive[] = [];
+  let devices = new Map<string, number | null>();
   let activeDriveId = "";
   let currentPath = "";
   let canGoUp = false;
@@ -219,14 +223,17 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
       }
       return;
     }
+    const nextDevices = new Map(nextDrives.map((drive) => [drive.id, deviceOf(drive.root)]));
+    const kept = clipboard?.driveId;
+    if (kept !== undefined && (!nextDevices.has(kept) || nextDevices.get(kept) !== devices.get(kept))) clipboard = null;
     drives = nextDrives;
+    devices = nextDevices;
     const sync = tracker.sync(drives, { initial: !initialized, promptOnInsert: config.promptOnInsert, now: now() });
     initialized = true;
     for (const id of sync.removedIds) {
       cancelSnooze(id);
       prompts.finish(id);
     }
-    if (clipboard && !findOwningDrive(clipboard.path, drives, platform)) clipboard = null;
     loadCurrentEntries();
     publish();
     prompts.push(sync.toPrompt);
@@ -305,6 +312,13 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
   if (typeof effectHost.effect === "function") effectHost.effect(() => cleanup);
   else effectHost.on?.("dispose", cleanup);
 
+  const requireSameDrive = async (drive: ExternalDrive) => {
+    const device = devices.get(drive.id) ?? null;
+    if (device !== null && deviceOf(drive.root) === device && (await checkDrive(drive))) return;
+    void scanDrives();
+    throw new Error("drive-changed");
+  };
+
   const runOp = async (fn: () => Promise<void> | void) => {
     busy = true;
     notice = null;
@@ -349,6 +363,7 @@ export function apply(ctx: Context, deps: HostDeps = {}) {
       syncMonitor();
     },
     getDrives: () => drives,
+    requireSameDrive,
     getActiveDrive: activeDrive,
     getCurrentPath: () => currentPath,
     setLocation: (driveId, path) => {

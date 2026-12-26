@@ -43,3 +43,12 @@ test("single-language notes are shown in every locale", () => {
   assert.deepEqual(releaseNoteLines(notes, "en"), expected);
   assert.deepEqual(releaseNoteLines(notes, "zh-CN"), expected);
 });
+
+test("notes without the rule between the languages still split at the English heading", () => {
+  const zh = "## 关于这个版本\n\n第三个测试版。\n\n## 更新内容\n\n- 修好了闪退\n\n";
+  const en = "## About this release\n\nThird beta.\n\n## What's New\n\n- Fixed a crash\n";
+  for (const notes of [zh + en, `${zh}---\n\n${en}`, (zh + en).replaceAll("\n", "\r\n")]) {
+    assert.deepEqual(releaseNoteLines(notes, "zh-CN").map((line) => line.text), ["关于这个版本", "第三个测试版。", "更新内容", "修好了闪退"]);
+    assert.deepEqual(releaseNoteLines(notes, "en").map((line) => line.text), ["About this release", "Third beta.", "What's New", "Fixed a crash"]);
+  }
+});

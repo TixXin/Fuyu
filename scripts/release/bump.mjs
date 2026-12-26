@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { betaTags, mergeBetaNotes } from "./beta-notes.mjs";
-import { baseTag, draftNotes } from "./notes-draft.mjs";
+import { baseTag, draftNotes, isNewAppCommit } from "./notes-draft.mjs";
 import { isPrerelease } from "./channel.mjs";
 import { sourceNextSinceProblem, stampNextSince } from "./since.mjs";
 import { bumpProblem, VERSION_FILES, writeVersion } from "./versions.mjs";
@@ -63,7 +63,8 @@ if (existsSync(notes)) {
     .map((entry) => {
       const [hash, subject = "", body = ""] = entry.split("\x1f");
       return { hash, subject, body };
-    });
+    })
+    .filter((commit) => !isNewAppCommit(commit));
   writeFileSync(notes, draftNotes(version, base, commits, merged, since));
   if (merged) console.log(`✓ ${notes}: the notes of ${betas.join(", ")} merged in, and ${commits.length} commits since ${since}.`);
   else console.log(`✓ ${notes}: a draft with ${commits.length} commits since ${since ?? "the first commit"} to rewrite for users.`);

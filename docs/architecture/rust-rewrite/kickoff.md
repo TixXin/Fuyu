@@ -38,8 +38,8 @@ last_reviewed: 2026-12-23
 ## 在哪干活
 
 - **仓库用独立克隆 `E:\Projects\fuyu-next`**，本地 `main`。不碰 `E:\Projects\fuyu`，旧版在那边修 bug。克隆里第一次用先 `pnpm install`。
-- **小样放仓库外**：`C:\Users\tixxin\fuyu-aitest\m0\<两位数编号>\`。12 月的 GPUI 小样在 `C:\Users\tixxin\fuyu-aitest\gpui\spike`，插件内核小样在 `C:\Users\tixxin\fuyu-aitest\plugin-kernel-spike\spike7`，拷一份再改，原来的不动。
-- **每次编译、跑测试、开浏览器之前，先看 `C:\Users\tixxin\fuyu-aitest\m0\machine.txt`**：里面写着现在能不能编、轮到谁。没轮到就接着读代码、写代码。
+- **小样放仓库外**：`%USERPROFILE%\fuyu-aitest\m0\<两位数编号>\`。12 月的 GPUI 小样在 `%USERPROFILE%\fuyu-aitest\gpui\spike`，插件内核小样在 `%USERPROFILE%\fuyu-aitest\plugin-kernel-spike\spike7`，拷一份再改，原来的不动。
+- **每次编译、跑测试、开浏览器之前，先看 `%USERPROFILE%\fuyu-aitest\m0\machine.txt`**：里面写着现在能不能编、轮到谁。没轮到就接着读代码、写代码。
 - 编译和测试都走 `pnpm heavy -- cargo …`，全机排一条队，和旧版共用。编译目录就用小样自己的 `target`，不设 `CARGO_TARGET_DIR`。
 - **要动屏幕、鼠标、键盘，或者要量数字时，先占锁**：`%USERPROFILE%\.fuyu-dispatch\island-win.lock`，写会话名、第几样、开始时间，用完删。别人占着就先做别的。合成点击前先确认前台是自己的窗口。
 - 量帧数、CPU、内存时，这台机器上不能有别的在编译。量之前看一眼 `pnpm heavy` 的队列，有人在排就先写代码。

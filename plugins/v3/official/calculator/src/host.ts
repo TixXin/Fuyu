@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import type { Context } from "@fuyu/plugin-base";
 import { openOwnFile, storedObject } from "../../../../../packages/own-data-file/src/index.mjs";
-import { fetchLatestRates } from "./currency.ts";
+import { fetchLatestRates, resolveFetcher } from "./currency.ts";
 import { islandApi } from "./island-api.ts";
 import { bindLocale, currentLocale } from "./locale.ts";
 import { EMPTY_RATES, METHODS, PAGE_ID, PLUGIN_NAME, TOPICS, defaultPrefs, mergePrefs, normalizePrefs, openingTab, type Prefs, type RatesSnapshot } from "./model.ts";
@@ -10,7 +10,7 @@ import { calculatorSearchSource, withSearchSources } from "./searchSource.ts";
 import { COMMAND_TITLES } from "./text.ts";
 
 export const name = PLUGIN_NAME;
-export const inject = { clients: null, commands: null, island: { required: false } };
+export const inject = { clients: null, commands: null, island: { required: false }, http: { required: false } };
 
 function readJson(file: string): unknown {
   try {
@@ -39,14 +39,16 @@ export function apply(ctx: Context) {
     parse: (raw) => normalizePrefs(storedObject(raw)),
     locale: currentLocale,
     every: (run, ms) => ctx.setInterval(run, ms),
+    later: (run, ms) => ctx.setTimeout(run, ms),
     back: ({ value }) => {
-      if (value) prefs = value;
-      ctx.clients.publish(TOPICS.settings, prefs.settings);
+      if (value) saved = prefs = value;
+      ctx.clients.publish(TOPICS.prefs, prefs);
     },
   });
   const edit = file.editing(ctx.clients);
   const ratesFile = join(ctx.dataDir, "rates.json");
   let prefs: Prefs = file.load().value ?? defaultPrefs();
+  let saved = prefs;
   let rates = readRates(ratesFile);
   let fetching: Promise<RatesSnapshot> | null = null;
   let writeSeq = 0;
@@ -84,7 +86,7 @@ export function apply(ctx: Context) {
     rates = { ...rates, loading: true, error: null };
     publishRates();
     try {
-      const parsed = await fetchLatestRates();
+      const parsed = await fetchLatestRates(resolveFetcher(ctx));
       rates = { base: "USD", rates: parsed.rates, updatedAt: parsed.updatedAt, fetchedAt: Date.now(), loading: false, error: null };
       write(ratesFile, { base: rates.base, rates: rates.rates, updatedAt: rates.updatedAt, fetchedAt: rates.fetchedAt });
     } catch (reason) {
@@ -104,19 +106,26 @@ export function apply(ctx: Context) {
   }
 
   ctx.clients.handle(METHODS.prefs, () => ({ ...prefs, tab: openingTab(prefs) }));
-  edit(METHODS.setSettings, (patch: unknown) => {
-    const next = mergePrefs(prefs, { settings: patch });
-    file.save(next);
-    prefs = next;
-    ctx.clients.publish(TOPICS.settings, prefs.settings);
-    return prefs;
-  });
-  edit(METHODS.setPrefs, (patch: unknown) => {
+  const change = async (patch: unknown) => {
     const next = mergePrefs(prefs, patch);
-    file.save(next);
     prefs = next;
+    try {
+      await file.saveSoon(next);
+      saved = next;
+    } catch (error) {
+      prefs = saved;
+      ctx.clients.publish(TOPICS.settings, prefs.settings);
+      throw error;
+    }
     return prefs;
+  };
+  (ctx as unknown as { effect: (run: () => () => void) => void }).effect(() => () => file.flush());
+  edit(METHODS.setSettings, (patch: unknown) => {
+    const done = change({ settings: patch });
+    ctx.clients.publish(TOPICS.settings, prefs.settings);
+    return done;
   });
+  edit(METHODS.setPrefs, change);
   ctx.clients.handle(METHODS.rates, () => {
     void refresh(false);
     return rates;

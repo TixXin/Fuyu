@@ -9,7 +9,7 @@ import { installPackage, pack } from "../../../packages/plugin-cli/src/index.mjs
 import { ageOf, lunarOf, signIndex, zodiacIndex } from "../../../plugins/v3/official/calculator/src/age.ts";
 import { bmiLevel, bmiOf, healthyRange } from "../../../plugins/v3/official/calculator/src/bmi.ts";
 import { toChineseDigits, toChineseLower, toChineseUpper, toRmbUpper } from "../../../plugins/v3/official/calculator/src/chinese.ts";
-import { FALLBACK_RATES_URL, RATES_URL, convertCurrency, fetchLatestRates, parseCurrencyApiResponse, parseRatesResponse } from "../../../plugins/v3/official/calculator/src/currency.ts";
+import { FALLBACK_RATES_URL, RATES_URL, convertCurrency, fetchLatestRates, parseCurrencyApiResponse, parseRatesResponse, resolveFetcher } from "../../../plugins/v3/official/calculator/src/currency.ts";
 import { addMonths, addWorkdays, dateSpan, formatDate, parseDate } from "../../../plugins/v3/official/calculator/src/dates.ts";
 import { tryEvaluate } from "../../../plugins/v3/official/calculator/src/expr.ts";
 import { formatNumber, parseNumber, parseValue } from "../../../plugins/v3/official/calculator/src/format.ts";
@@ -111,6 +111,29 @@ test("currency rates fall back to jsDelivr CDN when primary fails and preserve p
     /primary offline/,
   );
   assert.deepEqual(calls, [RATES_URL, FALLBACK_RATES_URL]);
+});
+
+test("exchange rates go through ctx.http and move on when a source never answers", async (t) => {
+  t.mock.method(globalThis, "fetch", async (url) => {
+    throw new Error(`global fetch used for ${url}`);
+  });
+  t.mock.method(AbortSignal, "timeout", () => {
+    const stop = new AbortController();
+    setImmediate(() => stop.abort(new DOMException("timed out", "TimeoutError")));
+    return stop.signal;
+  });
+  const calls = [];
+  const fetcher = resolveFetcher({
+    http: {
+      fetch: (url) => {
+        calls.push(url);
+        return url === RATES_URL ? new Promise(() => {}) : Promise.resolve({ ok: true, status: 200, json: async () => ({ date: "2026-12-08", usd: { usd: 1, cny: 7.1 } }) });
+      },
+    },
+  });
+  assert.equal((await fetchLatestRates(fetcher)).rates.CNY, 7.1);
+  assert.deepEqual(calls, [RATES_URL, FALLBACK_RATES_URL]);
+  await assert.rejects(resolveFetcher({})(RATES_URL), /global fetch used/, "older versions of Fuyu without ctx.http keep working");
 });
 
 test("C149 Chinese numerals and RMB in words", () => {

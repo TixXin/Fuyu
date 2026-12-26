@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mock, test } from "node:test";
-import { MAX_RACING, PATIENT_MS, raceSources, SILENT_MS, SLOW_BYTES, WATCH_MS } from "../../../src/desktop/ui/features/updater/host/sourceRace.mjs";
+import { MAX_RACING, PATIENT_MS, PAUSED_MS, raceSources, SILENT_MS, SLOW_BYTES, WATCH_MS } from "../../../src/desktop/ui/features/updater/host/sourceRace.mjs";
 
 const shared = JSON.parse(readFileSync(new URL("../../fixtures/source-race.json", import.meta.url), "utf8"));
 const STEP_MS = 50;
@@ -12,6 +12,7 @@ test("the race uses the waits and the limits written in the shared cases", () =>
   assert.equal(WATCH_MS, shared.watchMs);
   assert.equal(SLOW_BYTES, shared.slowKbPerSecond * 1024);
   assert.equal(PATIENT_MS, shared.patientMs);
+  assert.equal(PAUSED_MS, shared.pausedMs);
 });
 
 for (const item of shared.cases) {

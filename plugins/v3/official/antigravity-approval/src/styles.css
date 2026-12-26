@@ -126,7 +126,8 @@
   color: var(--fuyu-plugin-on-accent);
 }
 
-.fuyu-agy-approval__badge.is-deny {
+.fuyu-agy-approval__badge.is-deny,
+.fuyu-agy-approval__badge.is-unanswered {
   color: var(--fuyu-plugin-danger);
 }
 

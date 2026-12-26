@@ -41,6 +41,12 @@ const fail = (status: 400 | 404, error: string): TodoApiOutcome => ({
   result: { ok: false, status, error },
 });
 
+function withLine(note: string, line: string): string {
+  if (!line) return note;
+  if (!note.trim()) return line;
+  return note.endsWith("\n") ? `${note}${line}` : `${note}\n${line}`;
+}
+
 function asRecord(params: unknown): Record<string, unknown> {
   return params && typeof params === "object" && !Array.isArray(params)
     ? (params as Record<string, unknown>)
@@ -344,7 +350,7 @@ export function runTodoApiCall(
       }
       const dailyNote = hasNote
         ? (input.note as string)
-        : [state.dailyNote, input.append as string].filter(Boolean).join("\n");
+        : withLine(state.dailyNote, input.append as string);
       return { result: ok({ date: state.date, note: dailyNote }), change: { dailyNote } };
     }
   }

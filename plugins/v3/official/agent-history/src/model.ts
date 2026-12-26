@@ -32,9 +32,12 @@ export interface HistoryRecord {
 
 export interface HistoryState {
   settings: HistorySettings;
+  settingsLost: boolean;
   records: HistoryRecord[];
   at: number;
 }
+
+export const LOST_SETTINGS: HistorySettings = { ...DEFAULT_SETTINGS, retentionDays: Math.max(...RETENTION_OPTIONS) };
 
 export const METHODS = {
   getState: "getState",

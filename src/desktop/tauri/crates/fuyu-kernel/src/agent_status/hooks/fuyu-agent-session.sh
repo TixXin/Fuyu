@@ -1,4 +1,12 @@
 #!/bin/sh
+rest="$PATH:"
+PATH=
+while [ -n "$rest" ]; do
+  case "$rest" in /*) PATH="$PATH:${rest%%:*}" ;; esac
+  rest=${rest#*:}
+done
+PATH=${PATH#:}
+[ -n "$PATH" ] || PATH=/usr/bin:/bin
 [ "$FUYU_AGENT_STATUS" = off ] && exit 0
 provider=$1
 event=$2
@@ -6,7 +14,7 @@ case "$provider" in codex|claudeCode) ;; *) exit 0 ;; esac
 case "$event" in start|end) ;; *) exit 0 ;; esac
 [ "$provider" = claudeCode ] && [ -n "$CURSOR_VERSION" ] && exit 0
 
-dir=${FOCUSD_AGENT_STATUS_DIR:-$(cd "$(dirname "$0")" && pwd)}/agent-sessions
+dir=$(cd "$(dirname "$0")" && pwd)/agent-sessions
 mkdir -p "$dir" 2>/dev/null || exit 0
 input="$dir/.input-$$"
 trap 'rm -f "$input"' EXIT

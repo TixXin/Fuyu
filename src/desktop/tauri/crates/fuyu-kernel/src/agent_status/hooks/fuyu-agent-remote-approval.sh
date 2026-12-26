@@ -1,4 +1,12 @@
 #!/bin/sh
+rest="$PATH:"
+PATH=
+while [ -n "$rest" ]; do
+  case "$rest" in /*) PATH="$PATH:${rest%%:*}" ;; esac
+  rest=${rest#*:}
+done
+PATH=${PATH#:}
+[ -n "$PATH" ] || PATH=/usr/bin:/bin
 route=$1
 remote=$2
 limit=$3

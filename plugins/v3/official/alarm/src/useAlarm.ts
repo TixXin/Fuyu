@@ -28,12 +28,15 @@ export function useAlarm(ctx: Context) {
   }, [ctx]);
 
   const invoke = useCallback(
-    (method: string, params?: unknown) => {
+    async (method: string, params?: unknown): Promise<boolean> => {
       setError(null);
-      ctx.host
-        .call<AlarmSnapshot>(method, params)
-        .then((next) => setState(next))
-        .catch((reason: unknown) => setError(errorText(reason)));
+      try {
+        setState(await ctx.host.call<AlarmSnapshot>(method, params));
+        return true;
+      } catch (reason) {
+        setError(errorText(reason));
+        return false;
+      }
     },
     [ctx],
   );

@@ -14,7 +14,7 @@ use tauri::{path::PathResolver, Runtime};
 pub(crate) use fuyu_base::home_dir::{
     app_data_dir, current, lock, portable_in, portable_marked, resolve, source, Portable, Source, ENV, POINTER_FILE,
 };
-use fuyu_kernel::home_dir::{migration, privacy};
+use fuyu_kernel::home_dir::{crash_notice, migration, privacy};
 pub(crate) use fuyu_kernel::home_dir::migration::has_island_data;
 
 pub(crate) fn fuyu_home<R: Runtime>(paths: &PathResolver<R>) -> tauri::Result<PathBuf> {
@@ -94,6 +94,7 @@ pub(crate) fn init(identifier: &str) {
         }
     };
     keep_private(&chosen.0, chosen.1, &app_data);
+    crash_notice::mark_start(&chosen.0, env!("CARGO_PKG_VERSION"));
     let _ = fuyu_base::home_dir::set_home(chosen.0, chosen.1);
     panic_log::install();
 }

@@ -20,10 +20,17 @@ export interface PhoneUsageCredits {
   sessions: number;
 }
 
+export interface PhoneUsageCreditsLeft {
+  remaining?: number;
+  unlimited: boolean;
+  updatedAt: number;
+}
+
 export interface PhoneUsageBalance {
   available?: boolean;
   wallets?: PhoneUsageWallet[];
   credits?: PhoneUsageCredits;
+  creditsLeft?: PhoneUsageCreditsLeft;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -71,17 +78,28 @@ function cleanCredits(raw: unknown): PhoneUsageCredits | undefined {
   };
 }
 
+function cleanCreditsLeft(raw: unknown): PhoneUsageCreditsLeft | undefined {
+  if (!isRecord(raw)) return undefined;
+  const remaining = finiteNonNegative(raw.remaining);
+  const updatedAt = finiteNonNegative(raw.updatedAt);
+  const unlimited = raw.unlimited === true;
+  if (updatedAt === null || (!unlimited && remaining === null)) return undefined;
+  return { ...(remaining === null ? {} : { remaining: Math.round(remaining * 100) / 100 }), unlimited, updatedAt: Math.round(updatedAt) };
+}
+
 export function cleanBalance(raw: unknown): PhoneUsageBalance | undefined {
   if (!isRecord(raw)) return undefined;
   const wallets = Array.isArray(raw.wallets)
     ? raw.wallets.map(cleanWallet).filter((item): item is PhoneUsageWallet => item !== null)
     : [];
   const credits = cleanCredits(raw.credits);
+  const creditsLeft = credits && cleanCreditsLeft(raw.creditsLeft);
   if (wallets.length === 0 && !credits) return undefined;
   return {
     ...(typeof raw.available === "boolean" ? { available: raw.available } : {}),
     ...(wallets.length > 0 ? { wallets } : {}),
     ...(credits ? { credits } : {}),
+    ...(creditsLeft ? { creditsLeft } : {}),
   };
 }
 
@@ -127,5 +145,6 @@ export function balanceDigest(balance: PhoneUsageBalance | undefined): unknown {
     balance.available ?? null,
     (balance.wallets ?? []).map((wallet) => [wallet.currency, wallet.total, wallet.toppedUp ?? null, wallet.granted ?? null]),
     balance.credits ? [balance.credits.today, balance.credits.sevenDay, balance.credits.total, balance.credits.totalTokens, balance.credits.sessions] : null,
+    balance.creditsLeft ? [balance.creditsLeft.remaining ?? null, balance.creditsLeft.unlimited] : null,
   ];
 }

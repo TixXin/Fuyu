@@ -30,6 +30,11 @@ export type CollapsedWidthInput = {
   devicePixelRatio: number;
 };
 
+export function noticeWidthText(notice: { measure?: string | null } | null, fallbacks: readonly (string | null | undefined)[]): string | null {
+  if (notice === null) return null;
+  return [notice.measure, ...fallbacks].find((text) => text != null) ?? "";
+}
+
 export function collapsedWidth({ lines, noticeText, appName, showTitle, widthExtra, peeking, center, centerWidth, sideWidth, fitWidth = 0, contentWidth = 0, overflowHeld = false, alerted = false, collapsedScale = 1, widthMode = "auto", fixedWidth = 480, stripPercent = 85, roomWidth, cap = maxCollapsedIslandWidth(collapsedScale, { widthExtra, roomWidth }, widthMode), viewportWidth, devicePixelRatio }: CollapsedWidthInput) {
   const modeTarget = resolveCollapsedModeWidth({ mode: widthMode, fixedWidth, stripPercent, scale: collapsedScale, roomWidth, cap });
   if (modeTarget !== null) {

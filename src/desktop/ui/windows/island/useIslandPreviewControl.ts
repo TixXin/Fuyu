@@ -11,7 +11,7 @@ export function useIslandPreviewControl({
   settings,
   mode,
   side,
-  quiet,
+  blocksInput,
   onTaskbarPlaced,
   isTucked,
   homePage,
@@ -23,7 +23,7 @@ export function useIslandPreviewControl({
   settings: IslandSettings;
   mode: IslandMode;
   side: string | null;
-  quiet: boolean;
+  blocksInput: boolean;
   onTaskbarPlaced: boolean;
   isTucked: boolean;
   homePage: IslandPage;
@@ -34,7 +34,7 @@ export function useIslandPreviewControl({
 }) {
   const contributed = useIslandContributed();
   const [pauseAutoExpand, setPauseAutoExpand] = useState(false);
-  const previewEnabled = settings.expandTrigger === "preview" && side === null && !quiet && !onTaskbarPlaced;
+  const previewEnabled = settings.expandTrigger === "preview" && side === null && !blocksInput && !onTaskbarPlaced;
   const paused = contributed.reveal.pauseHover || contributed.preview !== null || hasActiveIslandBanner();
 
   const summaryCards = buildPreviewCards(contributed.lines, {

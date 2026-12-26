@@ -1,3 +1,5 @@
+import type { WorkbuddyBalance, WorkbuddyEdition } from "../../../src/desktop/ui/lib/agent-usage/types";
+
 type ErrorKind = "noCredentials" | "network";
 
 const live = () => ({
@@ -15,3 +17,5 @@ export function claudeUsageMock(command: "get_agent_usage" | "refresh_claude_usa
   const { error } = claudeUsageState;
   return error ? { updatedAt: null, plan: null, fiveHour: null, sevenDay: null, models: [], source: "hud", error: { kind: error, message: "" } } : live();
 }
+
+export const workbuddyState: { editions?: WorkbuddyEdition[]; answer: WorkbuddyBalance | null } = { answer: null };

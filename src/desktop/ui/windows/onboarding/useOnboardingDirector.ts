@@ -4,6 +4,7 @@ import type { IslandDockEdge } from "../../lib/settings/api";
 import type { IslandForm } from "../../lib/settings/types";
 import { useReducedMotion } from "../../lib/theme/useReducedMotion";
 import type { IslandPage } from "../island/types";
+import { takeUpDemoOriginal } from "./demoOriginal";
 import {
   restoreSavedAnchor,
   runDirectorScene,
@@ -62,7 +63,8 @@ export function useOnboardingDirector({
   const [status, setStatus] = useState<DirectorStatus>("paused");
   const [sceneIndex, setSceneIndex] = useState<number>(0);
   const [runToken, setRunToken] = useState<number>(0);
-  const [anchorDirty, setAnchorDirty] = useState<boolean>(false);
+  const [takenUp] = useState(takeUpDemoOriginal);
+  const [anchorDirty, setAnchorDirty] = useState<boolean>(takenUp.savedAnchor !== null);
   const [wingsPreview, setWingsPreview] = useState<boolean>(false);
 
   const timerRef = useRef<number>(0);
@@ -75,8 +77,8 @@ export function useOnboardingDirector({
     lastCommandAt: 0,
     lastKind: "collapsed",
     virtualDocked: false,
-    savedAnchor: null,
-    savedSideDocks: null,
+    savedAnchor: takenUp.savedAnchor,
+    savedSideDocks: takenUp.savedSideDocks,
     wingsPreviewOpen: false,
     noticeSeq: 0,
   });

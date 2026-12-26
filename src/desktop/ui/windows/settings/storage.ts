@@ -138,8 +138,8 @@ export const ISLAND_POSITION_RESET_STORAGE_KEY = "fuyu-position-reset";
 
 const POSITION_RESET_MAX_AGE_MS = 5_000;
 
-export function requestIslandPositionReset() {
-  writeJson(ISLAND_POSITION_RESET_STORAGE_KEY, { requestedAt: Date.now() });
+export function requestIslandPositionReset(marginY?: number) {
+  writeJson(ISLAND_POSITION_RESET_STORAGE_KEY, { requestedAt: Date.now(), marginY });
 }
 
 export function requestNotchRecenter() {
@@ -155,6 +155,15 @@ export function keepsSettingsOnReset(stored: string | null) {
     return (JSON.parse(stored ?? "null") as { keepSettings?: unknown } | null)?.keepSettings === true;
   } catch {
     return false;
+  }
+}
+
+export function marginOnReset(stored: string | null): number | undefined {
+  try {
+    const marginY = (JSON.parse(stored ?? "null") as { marginY?: unknown } | null)?.marginY;
+    return typeof marginY === "number" && Number.isFinite(marginY) ? marginY : undefined;
+  } catch {
+    return undefined;
   }
 }
 

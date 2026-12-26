@@ -42,6 +42,8 @@ pub struct Builtin {
     pub default_off: bool,
     #[serde(default)]
     pub guarded: bool,
+    #[serde(default, rename = "offWhenUnread")]
+    pub off_when_unread: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -525,9 +527,10 @@ impl BuiltinRegistry {
             .and_then(Path::parent)
             .map(|dir| builtin_migration::prepare_before_host(dir, std::env::var(STAGE_ENV_VAR).ok().as_deref(), builtin_migration::now_unix_ms()))
             .unwrap_or_default();
-        let reading = file.as_deref().map_or_else(|| recovery::read(""), |file| read_switches(file).0);
+        let (reading, text) = file.as_deref().map_or_else(|| (recovery::read(""), String::new()), read_switches);
         let mut known = file.as_deref().map(|file| recovery::load(&file.with_file_name(SWITCHES_FILE))).unwrap_or_default();
-        let Resolved { switches, guessed } = recovery::resolve(&catalog, &reading, &known);
+        let Resolved { mut switches, guessed } = recovery::resolve(&catalog, &reading, &known);
+        recovery::keep_off(&catalog, &mut switches, &known, &text);
         if reading.intact && !guessed {
             for (id, switch) in &switches {
                 known.entry(id.clone()).or_insert_with(|| switch.clone());
@@ -593,6 +596,11 @@ impl BuiltinRegistry {
         self.slot.lock().unwrap_or_else(PoisonError::into_inner).table.config(id)
     }
 
+    pub fn settled_config(&self, id: &str) -> Option<Map<String, Value>> {
+        let slot = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
+        (slot.ready && !slot.guessed).then(|| slot.table.config(id))
+    }
+
     fn wait_until_ready(&self) {
         let guard = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
         if !guard.ready {
@@ -637,7 +645,8 @@ impl BuiltinRegistry {
             }
             let intact = seen.intact;
             let reading = if intact && own.intact { own } else { seen };
-            let Resolved { switches, guessed } = recovery::resolve(&slot.table.catalog, &reading, &slot.fallback());
+            let Resolved { mut switches, guessed } = recovery::resolve(&slot.table.catalog, &reading, &slot.fallback());
+            recovery::keep_off(&slot.table.catalog, &mut switches, &slot.known, &text);
             let mut changes = slot.table.adopt(&switches);
             if let Some(dir) = file.parent() {
                 let snap = builtin_migration::snapshot_in(dir, std::env::var(STAGE_ENV_VAR).ok().as_deref());
@@ -741,6 +750,10 @@ pub fn sync_migration() -> bool {
 
 pub fn config(id: &str) -> Map<String, Value> {
     global().config(id)
+}
+
+pub fn settled_config(id: &str) -> Option<Map<String, Value>> {
+    global().settled_config(id)
 }
 
 pub fn list() -> Vec<BuiltinPlugin> {

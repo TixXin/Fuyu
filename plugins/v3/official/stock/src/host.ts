@@ -326,9 +326,10 @@ export function apply(ctx: Context) {
   });
 
   edit(METHODS.restoreSample, async () => {
+    if (settings.stocks.length > 0 && !settings.sample) return snapshot();
     persist({ ...settings, stocks: sampleStocks(zh()), sample: true });
     return refresh();
-  });
+  }, { whole: true });
 
   ctx.clients.handle(METHODS.refresh, async (params?: { soft?: unknown }) => refresh(params?.soft === true));
 

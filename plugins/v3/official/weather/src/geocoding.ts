@@ -1,10 +1,13 @@
 import type { HttpFetch } from "@fuyu/plugin-base";
 import { coordsId } from "./config.ts";
+import { pause, within } from "./deadline.ts";
 import { SourcesFailed, failureOf, httpError } from "./failures.ts";
-import { REQUEST_TIMEOUT_MS, geocodeLanguage } from "./openMeteo.ts";
-import type { WeatherPlace } from "./types.ts";
+import { geocodeLanguage } from "./openMeteo.ts";
+import type { FetchFailure, WeatherPlace } from "./types.ts";
 
 const USER_AGENT = "FuyuWeather/1.4 (fuyu-desktop)";
+const SEARCH_LIMIT_MS = 7_000;
+const SECOND_SOURCE_GRACE_MS = 1_500;
 
 interface GeoResult {
   name?: string;
@@ -34,22 +37,12 @@ interface PhotonFeature {
 
 const defaultFetch: HttpFetch = (input, init) => fetch(input, init);
 
-function timeoutSignal(): AbortSignal | undefined {
-  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
-    return AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-  }
-  return undefined;
-}
-
-async function fetchJson<T>(url: URL, fetcher: HttpFetch, headers: Record<string, string> = {}): Promise<T> {
-  const signal = timeoutSignal();
-  const init: Record<string, unknown> = {
-    headers: { Accept: "application/json", "User-Agent": USER_AGENT, ...headers },
-  };
-  if (signal) init.signal = signal;
-  const response = await fetcher(url, init);
-  if (!response.ok) throw httpError("", response.status);
-  return (await response.json()) as T;
+function fetchJson<T>(url: URL, fetcher: HttpFetch): Promise<T> {
+  return within(SEARCH_LIMIT_MS, async (signal) => {
+    const response = await fetcher(url, { headers: { Accept: "application/json", "User-Agent": USER_AGENT }, signal });
+    if (!response.ok) throw httpError("", response.status);
+    return (await response.json()) as T;
+  });
 }
 
 function toOpenMeteoPlace(candidate: GeoResult, fallbackName: string): WeatherPlace | null {
@@ -146,6 +139,31 @@ function scorePlace(place: WeatherPlace, queryName: string, hint: string): numbe
   return score;
 }
 
+interface SearchAnswer {
+  places: WeatherPlace[];
+  failure: FetchFailure | null;
+  message: string;
+}
+
+const NOT_YET: SearchAnswer = { places: [], failure: null, message: "" };
+
+async function answerOf(source: string, search: Promise<WeatherPlace[]>): Promise<SearchAnswer> {
+  try {
+    return { ...NOT_YET, places: await search };
+  } catch (error) {
+    return { ...NOT_YET, failure: failureOf(source, error), message: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+async function collectAnswers(asked: [Promise<SearchAnswer>, Promise<SearchAnswer>]): Promise<[SearchAnswer, SearchAnswer]> {
+  const all = Promise.all(asked);
+  const earliest = await Promise.race(asked);
+  if (earliest.places.length === 0) return all;
+  await Promise.race([all, pause(SECOND_SOURCE_GRACE_MS)]);
+  const soFar = (answer: Promise<SearchAnswer>) => Promise.race([answer, NOT_YET]);
+  return Promise.all([soFar(asked[0]), soFar(asked[1])]);
+}
+
 export async function searchPlacesMulti(cityInput: string, fetcher: HttpFetch = defaultFetch): Promise<WeatherPlace[]> {
   const trimmed = cityInput.trim();
   if (!trimmed) return [];
@@ -154,28 +172,17 @@ export async function searchPlacesMulti(cityInput: string, fetcher: HttpFetch = 
   if (!queryName) return [];
   const hint = parts.length > 1 ? parts[1].trim().toLowerCase() : "";
 
-  const [omRes, photonRes] = await Promise.allSettled([
-    searchOpenMeteo(queryName, fetcher),
-    searchPhoton(trimmed, queryName, fetcher),
+  const answers = await collectAnswers([
+    answerOf("Open-Meteo", searchOpenMeteo(queryName, fetcher)),
+    answerOf("Photon", searchPhoton(trimmed, queryName, fetcher)),
   ]);
-
-  const combined: WeatherPlace[] = [];
-  const isZh = geocodeLanguage(queryName) === "zh";
-  const first = isZh ? photonRes : omRes;
-  const second = isZh ? omRes : photonRes;
-
-  if (first.status === "fulfilled") combined.push(...first.value);
-  if (second.status === "fulfilled") combined.push(...second.value);
+  const ordered = geocodeLanguage(queryName) === "zh" ? [answers[1], answers[0]] : answers;
+  const combined = ordered.flatMap((answer) => answer.places);
 
   if (combined.length === 0) {
-    if (omRes.status === "rejected" && photonRes.status === "rejected") {
-      const reason: unknown = omRes.reason;
-      throw new SourcesFailed(reason instanceof Error ? reason.message : String(reason), [
-        failureOf("Open-Meteo", reason),
-        failureOf("Photon", photonRes.reason),
-      ]);
-    }
-    return [];
+    const failed = answers.filter((answer) => answer.failure !== null);
+    if (failed.length === 0) return [];
+    throw new SourcesFailed(failed[0].message, failed.flatMap((answer) => answer.failure ?? []));
   }
 
   const ranked = combined

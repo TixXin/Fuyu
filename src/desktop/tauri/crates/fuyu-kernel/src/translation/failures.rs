@@ -86,7 +86,7 @@ impl Service<'_> {
             Kind::Busy => UserError::new("translation.rateLimited", format!("{name} is limiting requests, or the quota is used up; try again later.")),
             Kind::Long => UserError::new("translation.inputTooLong", format!("The content is too long for this model of {name}; shorten it and try again.")),
             Kind::Down => UserError::new("translation.serviceDown", format!("{name} has a problem of its own right now; try again later.")),
-            Kind::Other => match status {
+            Kind::Other => match status.filter(|&status| status != 403) {
                 Some(status) => UserError::new("translation.status", format!("{name} answered HTTP {status}; check the key, the model name or the quota.")),
                 None => UserError::new("translation.refused", format!("{name} answered with an error.")),
             },
@@ -129,11 +129,22 @@ fn kind_of(status: Option<u16>, error: &Value, message: &str) -> Kind {
     let words = format!("{} {}", named.join(" "), message.to_ascii_lowercase());
     let says = |signs: &[&str]| signs.iter().any(|sign| words.contains(sign));
     match status {
-        Some(401 | 403) => return Kind::Key,
+        Some(401) => return Kind::Key,
         Some(429) => return Kind::Busy,
         Some(413) => return Kind::Long,
         Some(500..=599) => return Kind::Down,
         _ => {}
+    }
+    if status == Some(403) {
+        return if says(&["region", "country", "territory", "your location", "地区", "国家"]) {
+            Kind::Other
+        } else if says(&["quota", "insufficient balance", "insufficient_balance", "account balance", "insufficient credit", "insufficient fund", "billing", "payment", "arrear", "overdue", "rate limit", "rate_limit", "too many requests", "余额", "额度", "欠费"]) {
+            Kind::Busy
+        } else if message.is_empty() || says(&["api key", "api_key", "apikey", "api-key", "authentication", "unauthorized", "credential", "invalid token", "密钥", "令牌"]) {
+            Kind::Key
+        } else {
+            Kind::Other
+        };
     }
     if says(&["context_length", "context length", "context window", "maximum context", "too many tokens", "prompt is too long", "input is too long", "string_above_max_length"]) {
         Kind::Long
@@ -205,6 +216,17 @@ mod tests {
     }
 
     #[test]
+    fn a_403_goes_by_what_the_service_says() {
+        let said = |message: &str| code(403, json!({ "error": { "message": message } }));
+        assert_eq!(code(403, Value::Null), "translation.keyRejected");
+        assert_eq!(said("Your API key has no access to this model"), "translation.keyRejected");
+        assert_eq!(said("用户额度不足，剩余额度 0"), "translation.rateLimited");
+        assert_eq!(said("Account in arrears, please top up"), "translation.rateLimited");
+        assert_eq!(said("Country, region, or territory not supported"), "translation.refused");
+        assert_eq!(said("The model is not open to you yet"), "translation.refused");
+    }
+
+    #[test]
     fn an_error_inside_a_successful_answer_counts_unless_it_is_empty() {
         let said = |answer: Value| ENGINE.said(&answer).map(|error| error.code());
         assert_eq!(said(json!({ "error": { "code": 429, "message": "slow down" } })), Some("translation.rateLimited"));
@@ -222,5 +244,20 @@ mod tests {
         assert_eq!(ENGINE.shown("key: ****cret, or sk-ab1 is\n wrong"), "key: [REDACTED], or *** is wrong");
         assert_eq!(ENGINE.shown("POST /v1/chat?key=zzz failed. Why?"), "POST /v1/chat failed. Why?");
         assert_eq!(ENGINE.shown(&"字".repeat(500)).chars().count(), MAX_REASON + 1);
+    }
+
+    #[test]
+    fn a_connection_that_cannot_be_made_in_time_is_unreachable_not_slow() {
+        struct NoAnswer;
+        impl reqwest::dns::Resolve for NoAnswer {
+            fn resolve(&self, _: reqwest::dns::Name) -> reqwest::dns::Resolving {
+                Box::pin(std::future::pending())
+            }
+        }
+        let error = tokio::runtime::Runtime::new().unwrap().block_on(async {
+            let client = reqwest::Client::builder().no_proxy().dns_resolver(std::sync::Arc::new(NoAnswer)).connect_timeout(Duration::from_millis(50)).timeout(Duration::from_secs(5)).build().unwrap();
+            client.get("http://engine.example/").send().await.unwrap_err()
+        });
+        assert_eq!(ENGINE.unsent(error).code(), "net.unreachable");
     }
 }

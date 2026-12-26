@@ -15,10 +15,12 @@ import { checkAgentNoticeSettings } from "./settings-agent-notice";
 import { checkAgentConfigDirs } from "./settings-agent-config-dirs";
 import { checkClaudeGap } from "./settings-claude-gap";
 import { checkUsageRingsRecovery } from "./settings-usage-rings";
+import { checkWorkbuddyBalance } from "./settings-workbuddy-balance";
 import { checkCostBreakdown } from "./settings-cost-breakdown";
 import { checkMessageNotice, checkMessageSources } from "./settings-im-sources";
 import { checkThemeMarket } from "./settings-theme-market";
 import { checkTopBarPlacement } from "./settings-top-bar";
+import { checkDockSettings } from "./settings-dock";
 import { checkDesktopWidgetsSettings } from "./settings-desktop-widgets";
 
 type Helpers = {
@@ -35,6 +37,7 @@ export async function checkPanelSettings({ check, click, element, openPage, sett
   const storedSettings = () => JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { opacity?: number; carryOverIncompleteTodos?: boolean; autoTuckHoldMusic?: boolean; autoTuckHoldMessages?: boolean; lyricsIslandCenter?: boolean; maximizedAutoTuck?: boolean };
   await openPage("appearance"); check(document.querySelector(".position-diagram__screen--active .position-diagram__island") && !document.querySelector(".preset-name-input"), "Appearance > Position and size draws the screens and sizes; the look and the saved themes are in their own tabs");
   await checkTopBarPlacement(check, openPage);
+  await checkDockSettings(check, openPage);
   await checkDesktopWidgetsSettings(check, openPage);
   const layoutReset = () => [...document.querySelectorAll<HTMLButtonElement>(".appearance-reset")].find((button) => button.textContent === "恢复默认外观");
   const stored = () => JSON.parse(localStorage.getItem("fuyu-settings") ?? "{}") as { opacity?: number; showTitle?: boolean };
@@ -47,7 +50,7 @@ export async function checkPanelSettings({ check, click, element, openPage, sett
   await click(".appearance-reset"); await click(".appearance-reset--danger");
   check(storedSettings().opacity === DEFAULT_SETTINGS.opacity && storedSettings().carryOverIncompleteTodos === false, "Confirming resets the appearance and keeps todo settings");
   await openPage("themeStyle"); await checkPanelFadeSettings(check); await checkIdleDimSettings(check); await checkGlassLooks(check); await checkNotchPreview(check);
-  await openPage("agentRings"); await checkClaudeGap(check, openPage); await checkUsageRingsRecovery(check); await checkCostBreakdown(check);
+  await openPage("agentRings"); await checkClaudeGap(check, openPage); await checkUsageRingsRecovery(check); await checkCostBreakdown(check); await checkWorkbuddyBalance(check, settingRow);
   await openPage("agentAlerts"); await checkAgentNoticeSettings(check);
   await openPage("islandLayout"); await checkIslandLayout(check); await checkIslandPages(check); await checkCustomPanels(check);
   await checkCollapsedLanes(check);

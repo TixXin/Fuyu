@@ -19,7 +19,7 @@ const MACHINE_FIELDS: [(&str, &[&str]); 3] = [
 
 const LOCAL_ONLY_BUILTIN_KEYS: [(&str, &[&str]); 4] = [
     ("cc-connect", &["path", "run"]),
-    ("claude-usage", &["proxy", "askAnthropic"]),
+    ("claude-usage", &["proxy", "askAnthropic", "workbuddyBalance"]),
     ("local-api", &["allowWrite", "allowNotify", "allowActivities", "toolsOff", "toolsOn"]),
     ("ssh-tunnel", &["localProxy", "customPort"]),
 ];

@@ -1,5 +1,11 @@
 # 更新记录 · Changelog
 
+## 0.4.1
+
+- 设置文件读不出或坏了时，不再当成只保留 7 天去清理历史：有备份就从备份恢复，没有就先暂停记录、不清理，并提醒你重新选保留多久；某一天的历史一时读不出，也不会被新记录整份盖掉。
+
+- When the settings file can't be read or is damaged, history is no longer cleaned up as if it were kept for 7 days: the settings come back from the backup, or, without one, recording and clean-up pause and you are asked to choose again. A day that can't be read for a moment is no longer overwritten by new records.
+
 ## 0.4.0
 
 - 清单声明「读取 AI 会话内容」权限（`agents:transcript`）：之后的浮屿版本只把会话标题和工作目录给你授权过的插件。装好或更新后到插件详情打开这个开关，历史里才有标题和目录；不打开照常按代理和时间记录。已经记下的标题和目录保留。

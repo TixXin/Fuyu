@@ -125,7 +125,7 @@ fn ask(child: &mut Child) -> Result<Limits, FetchError> {
     }
 }
 
-fn finish(child: &mut Child) {
+pub(super) fn finish(child: &mut Child) {
     let deadline = Instant::now() + EXIT_GRACE;
     while Instant::now() < deadline {
         if !matches!(child.try_wait(), Ok(None)) {

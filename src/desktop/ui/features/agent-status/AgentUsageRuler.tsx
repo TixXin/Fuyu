@@ -1,6 +1,6 @@
 import { useTranslation } from "../../i18n";
 import { IslandHoverCard } from "../../components/IslandHoverCard";
-import { creditParts, peakCell, SourceIcon, usagePercentLabel, UsageValue, useLineHover, useWindowCells, type UsageToggle } from "./UsageBits";
+import { creditParts, CreditUnit, peakCell, SourceIcon, usagePercentLabel, UsageValue, useLineHover, useWindowCells, type UsageToggle } from "./UsageBits";
 import { rulerSpots, shownUsagePercent, USAGE_SOURCE_LABELS, type UsageLine, type UsageView } from "./usage";
 
 const TICKS = [0, 50, 85, 100];
@@ -45,7 +45,7 @@ export function AgentUsageRuler({ lines, now, view, onToggle }: { lines: readonl
                 <span className="agent-usage-chip" role="status" aria-label={`${text.of(USAGE_SOURCE_LABELS[line.source])} ${parts?.full ?? ""}`}>
                   <SourceIcon source={line.source} onToggle={onToggle} />
                   <strong className="agent-usage-chip__money">{parts?.value}</strong>
-                  <span className="agent-usage-chip__label">{parts?.unit}</span>
+                  {parts && <CreditUnit parts={parts} className="agent-usage-chip__label" />}
                 </span>
               </IslandHoverCard>
             );

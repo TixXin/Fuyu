@@ -1,6 +1,6 @@
 # 浮屿 Fuyu 隐私政策 / Privacy Policy
 
-生效日期：2026-11-20
+生效日期：2026-12-23
 
 ## 中文
 
@@ -8,7 +8,7 @@
 
 **只在本机处理的数据**：待办、笔记、设置、剪贴板历史、截图和录屏、系统通知（QQ、微信、即时通讯消息提醒）、媒体播放信息、AI 代理（如 Claude Code、Codex）的会话状态。这些数据保存在你电脑上的 `%USERPROFILE%\.fuyu` 和应用数据目录里，不会上传给我们。
 
-**你开启或填写后才会联网的功能**：下面的功能只有在你开启、填写账号或主动使用时才会连接对应的服务。传输的只是该功能需要的内容，适用对方服务的隐私政策：
+**你开启或填写后才会联网的功能**：下面的功能只有在你开启、填写账号或主动使用时才会连接对应的服务（「WorkBuddy 可用积分」默认开，单独写明）。传输的只是该功能需要的内容，适用对方服务的隐私政策：
 
 - 邮箱提醒：用你填写的账号连接你的邮箱服务器（IMAP）。
 - 日历：连接你填写的 CalDAV 服务或日历订阅链接。
@@ -19,6 +19,13 @@
 - 跨设备同步：把加密后的数据写到你指定的文件夹或 WebDAV 服务，加密密码只保存在你的设备上。
 - 手机推送：通过你填写的 Bark 设备地址发送提醒。
 - AI 用量：在你开启后，用本机已有的凭据向 Anthropic、智谱、Kimi 查询你的用量。
+- WorkBuddy 可用积分（默认开，从 0.4.2-beta.2 起；只对用过 WorkBuddy 国内版的电脑有效）：
+  - 读什么：可用积分、已用积分、总量、按来源分的几个小计和套餐名；查不到个人积分时，会再查一次企业用量。浮屿把查询交给本机正在运行的 WorkBuddy，由它用自己的登录去查，再把结果交回来。为了和它建立连接，浮屿会读取 WorkBuddy 留在本机的连接密钥，只用来查积分，不保存、不外传；不读取你的 WorkBuddy 登录令牌。账号、订单编号这些一起返回的内容直接丢掉。
+  - 什么时候读：只在你打开 Agent 页，或鼠标停在收起条的用量环上、卡片正要显示这一项时，后台不查；岛自己弹出的提醒卡和审批卡不算打开 Agent 页，也不查。自动查询 5 分钟内不重复；点用量环手动刷新，至少隔 1 分钟；WorkBuddy 没开或没登录时，Agent 页开着就每分钟再看一次。电脑上没有 WorkBuddy 国内版会话记录时，完全不连接。
+  - 存不存：电脑上只留在内存里，不写进文件，也不发给我们。你配对过手机的话，这个数会和其他用量一起发到手机，手机会加密存一份，断开时也能看到。
+  - 谁还看得到：你装的插件里，能读用量的也看得到剩余积分。插件不能直接叫浮屿去查，但可以替你打开 Agent 页；页面开着时，浮屿照常会查。
+  - 怎么关：设置 → AI Agent → 用量与会话环，关掉「显示 WorkBuddy 可用积分」。关掉后立刻不再连接，电脑内存里的结果也清掉；手机上那份要等手机下次连上电脑才会更新。
+  - 风险：这不是 WorkBuddy 公开的接口，它更新后可能失效；也可能不符合它的用户协议，最重可能封号甚至注销账号，目前没查到有人因为只查积分被处理。
 - 插件和主题市场：从 GitHub 下载插件、主题和列表。
 
 **账号和密钥**：你填写的密码、授权码和 API 密钥保存在 Windows 凭据管理器里，只用于连接对应的服务。
@@ -37,7 +44,7 @@ Fuyu is a desktop tool that runs on your computer. We do not run servers that co
 
 **Data processed only on your device**: todos, notes, settings, clipboard history, screenshots and recordings, system notifications (QQ, WeChat and messenger alerts), media playback information, and the session status of AI agents such as Claude Code and Codex. This data is stored on your computer in `%USERPROFILE%\.fuyu` and the app data folder and is never uploaded to us.
 
-**Features that go online only when you turn them on or fill them in**: each of the following connects to its service only after you enable it, enter an account, or use it. Only the content the feature needs is sent, and that service's own privacy policy applies:
+**Features that go online only when you turn them on or fill them in**: each of the following connects to its service only after you enable it, enter an account, or use it ("WorkBuddy credits left" is on by default and explained separately). Only the content the feature needs is sent, and that service's own privacy policy applies:
 
 - Mail alerts: connect to your mail server (IMAP) with the account you enter.
 - Calendar: connect to the CalDAV service or calendar subscription link you enter.
@@ -47,6 +54,13 @@ Fuyu is a desktop tool that runs on your computer. We do not run servers that co
 - Cross-device sync: write encrypted data to the folder or WebDAV service you choose; the encryption password stays on your devices.
 - Phone push: send alerts through the Bark device address you enter.
 - AI usage: after you turn it on, query your usage from Anthropic, Zhipu or Kimi with credentials already on your computer.
+- WorkBuddy credits left (on by default, from 0.4.2-beta.2; only on computers where the China edition of WorkBuddy has been used):
+  - What is read: the credits left, the credits used, the total, the subtotals by source, and the plan name; if there are no personal credits, the usage of your company plan is looked up once more. Fuyu hands the query to the WorkBuddy running on your computer, which looks it up with its own sign-in and passes the result back. To connect, Fuyu reads the connection key WorkBuddy keeps on your computer; it is used only to look up the credits and is never saved or sent elsewhere. Fuyu does not read your WorkBuddy sign-in token. Anything else in the answer, such as account or order numbers, is dropped.
+  - When: only while the Agent page is open, or when you hover the usage ring on the collapsed island and the card is about to show it, and never in the background; alert and approval cards that pop up by themselves do not count as opening the Agent page and trigger no lookup. Automatic lookups are at least 5 minutes apart; clicking the usage ring refreshes at most once a minute; while WorkBuddy is closed or signed out and the Agent page is open, Fuyu tries again once a minute. If the computer has no session records from the China edition of WorkBuddy, Fuyu never connects.
+  - Whether it is stored: on your computer it stays in memory, is not written to a file and is not sent to us. If you paired a phone, the number is sent there with your other usage, and the phone keeps an encrypted copy so you can see it while disconnected.
+  - Who else can see it: plugins you installed that can read your usage also see the credits left. A plugin cannot ask Fuyu to look them up directly, but it can open the Agent page for you, and Fuyu looks them up as usual while that page is open.
+  - How to turn it off: Settings > AI Agent > Usage and session rings, switch off "Show WorkBuddy credits left". Fuyu stops connecting at once and clears the result from the computer's memory; the copy on your phone is updated the next time it connects.
+  - Risks: this is not a public WorkBuddy interface, so an update may break it. It may also not comply with WorkBuddy's terms, and in the worst case the account could be banned or even deleted; we have found no case of anyone being penalized just for checking credits.
 - Plugin and theme market: download plugins, themes and lists from GitHub.
 
 **Accounts and keys**: passwords, authorization codes and API keys you enter are kept in Windows Credential Manager and used only to connect to the matching service.

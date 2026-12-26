@@ -164,12 +164,14 @@ test("S-08 (TS rename trace): renaming a paired phone preserves pairedName/previ
   assert.equal(gateway.listDevices()[0].pairedName, undefined);
 
   clock += 5000;
-  await handshakeOn(gateway, desktop, makeLink(gateway, { id: "l2", kind: "lan" }), {
+  const secondLink = makeLink(gateway, { id: "l2", kind: "lan" });
+  const second = await handshakeOn(gateway, desktop, secondLink, {
     identity: phoneIdentity,
     deviceId: "phone-rename-9f3a1c",
     deviceName: "Alice's iPhone",
     now: clock,
   });
+  await rpcCall(desktop, secondLink, second.channel, 1, "surfaces.call", { plugin: "builtin:test", surface: "panel", method: "act" });
   const afterFirst = gateway.listDevices()[0];
   assert.equal(afterFirst.name, "Alice's iPhone");
   assert.equal(afterFirst.pairedName, "Bob's iPhone");
@@ -191,12 +193,11 @@ test("S-08 (TS rename trace): renaming a paired phone preserves pairedName/previ
     deviceName: "Work Phone",
     now: clock,
   });
+  await rpcCall(desktop, thirdLink, channel, 1, "surfaces.call", { plugin: "builtin:test", surface: "panel", method: "act" });
   const afterSecond = gateway.listDevices()[0];
   assert.equal(afterSecond.name, "Work Phone");
   assert.equal(afterSecond.pairedName, "Bob's iPhone");
   assert.equal(afterSecond.previousName, "Alice's iPhone");
-
-  await rpcCall(desktop, thirdLink, channel, 1, "surfaces.call", { plugin: "builtin:test", surface: "panel", method: "act" });
   assert.equal(authorized.at(-1).deviceId, "phone-rename-9f3a1c");
   assert.ok(authorized.at(-1).device.includes("Work Phone") && authorized.at(-1).device.includes("Bob's iPhone"));
 

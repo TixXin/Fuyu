@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getIslandEdge, listenIslandEdge, type IslandEdge } from "./api.ts";
+import { followNative } from "./followNative.ts";
 
 export type IslandSide = Extract<IslandEdge, "left" | "right">;
 
@@ -13,26 +14,9 @@ export function useIslandEdge() {
 
   useEffect(() => {
     if (!isTauri()) return;
-    let didCancel = false;
-    let unlisten: (() => void) | null = null;
-    void listenIslandEdge((next) => setEdge(next))
-      .then((nextUnlisten) => {
-        if (didCancel) {
-          nextUnlisten();
-          return;
-        }
-        unlisten = nextUnlisten;
-        return getIslandEdge().then((current) => {
-          if (!didCancel) setEdge(current);
-        });
-      })
-      .catch((error) => {
-        console.error("Failed to track the island side", error);
-      });
-    return () => {
-      didCancel = true;
-      unlisten?.();
-    };
+    return followNative(listenIslandEdge, getIslandEdge, setEdge, (error) => {
+      console.error("Failed to track the island side", error);
+    });
   }, []);
 
   return edge;

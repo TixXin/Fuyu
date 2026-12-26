@@ -24,7 +24,7 @@
 
 ## 记什么、存在哪
 
-每个会话每天一条：代理、会话号、标题（可关）、目录、阶段、第一次看到和最后更新时间、远程主机。按天存成 `history/<日期>.jsonl`，放在插件自己的数据目录里，不跨设备同步，不联网。
+每个会话每天一条：代理、会话号、标题（可关）、目录、阶段、第一次看到和最后更新时间、远程主机。按天存成 `history/<日期>.jsonl`，放在插件自己的数据目录里，不跨设备同步，不联网。设置在同一目录的 `config.json`（另有 `.bak` 备份）；读不出设置又没有备份时，先暂停记录，也不清理，等你重新选保留多久。
 
 ## 限制
 
@@ -61,7 +61,7 @@ Keeps a record of the AI agent sessions the island has seen, so you can browse a
 
 ## What is recorded and where
 
-One entry per session per day: agent, session id, title (optional), model (optional), folder, phase, first-seen and last-update time, remote host. Stored as `history/<date>.jsonl` in the plugin's own data folder; never synced or sent anywhere.
+One entry per session per day: agent, session id, title (optional), model (optional), folder, phase, first-seen and last-update time, remote host. Stored as `history/<date>.jsonl` in the plugin's own data folder; never synced or sent anywhere. Settings are in `config.json` there, with a `.bak` copy. If they can't be read and there is no copy, recording and clean-up pause until you choose how long to keep history again.
 
 ## Limits
 

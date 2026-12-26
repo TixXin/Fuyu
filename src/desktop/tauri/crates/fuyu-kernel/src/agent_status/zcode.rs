@@ -5,6 +5,7 @@ use serde_json::{json, Map, Value};
 use super::claude_hooks::{command_hook_entry, install_claude_code_hook_events, turn_hook_entries, APPROVAL_HOOK_TIMEOUT_SECONDS};
 use super::codex_hooks::{agent_running_command_with, agent_status_command};
 use super::harness::{Harness, HookEnv, Hooks, StatusLight};
+use super::hook_shell::HookShell;
 use super::hooks_state::{hook_entries_state, HookInstallState};
 use super::markers::AGENT_RUNNING_STALE_AFTER_MS;
 use super::opencode;
@@ -68,7 +69,7 @@ fn database_path(home_dir: &Path, env: impl Fn(&str) -> Option<std::ffi::OsStrin
 
 pub fn hook_entries(env: &HookEnv) -> Vec<(&'static str, Value)> {
     let approval_script = env.status_script.with_file_name(AGENT_APPROVAL_SCRIPT_FILE_NAME);
-    let mut entries = turn_hook_entries(env.running_script, env.status_script, PROVIDER);
+    let mut entries = turn_hook_entries(HookShell::Cmd, env.running_script, env.status_script, PROVIDER);
     entries.push((
         "PermissionRequest",
         command_hook_entry(agent_running_command_with(env.running_script, PROVIDER, AGENT_RUNNING_NOTIFICATION_ARG), 5),

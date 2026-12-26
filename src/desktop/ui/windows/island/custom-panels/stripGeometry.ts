@@ -1,5 +1,5 @@
 import { cellsToPx, fitFreeItems, GRID_CELL_PX, GRID_GAP_PX, GRID_UNIT_PX, layoutStrip, sizeCells, stripRightPx, type CustomPanel } from "../../../lib/settings/customPanels.ts";
-import { MAX_MAX_PANEL_HEIGHT } from "../../../lib/settings/settingsLimits.ts";
+import { MAX_MAX_PANEL_HEIGHT, MAX_PANEL_WIDTH } from "../../../lib/settings/settingsLimits.ts";
 import { FUYU_BOARD_TOP_PX, FUYU_COLUMNS, FUYU_ROWS } from "./panelSize.ts";
 
 export const STRIP_STEP_PX = GRID_CELL_PX + GRID_GAP_PX;
@@ -12,7 +12,7 @@ type Grid = { columns: number; rows: number; scale: number };
 const fitting = (px: number) => Math.floor((px + GRID_GAP_PX) / STRIP_STEP_PX);
 
 export const MAX_GRID_ROWS = fitting(MAX_MAX_PANEL_HEIGHT / MIN_CELL_SCALE);
-const MAX_GRID_COLUMNS = 16;
+const MAX_GRID_COLUMNS = fitting(MAX_PANEL_WIDTH / MIN_CELL_SCALE);
 
 function needs(panel: CustomPanel) {
   return panel.items.reduce((least, item) => {
@@ -28,6 +28,11 @@ function scored(room: StripRoom, columns: number, rows: number) {
   return { columns, rows, scale, score: fill - Math.abs(1 - scale) };
 }
 
+function tallerThanRoom(room: StripRoom, least: { columns: number; rows: number }): Grid {
+  const columns = Math.max(least.columns, Math.min(MAX_GRID_COLUMNS, fitting(room.width / MIN_CELL_SCALE)));
+  return { columns, rows: least.rows, scale: Math.min(MAX_CELL_SCALE, room.width / cellsToPx(columns)) };
+}
+
 export function gridFor(room: StripRoom, least: { columns: number; rows: number }): Grid {
   let best = scored(room, least.columns, least.rows);
   for (let columns = least.columns; columns <= MAX_GRID_COLUMNS; columns += 1) {
@@ -38,8 +43,11 @@ export function gridFor(room: StripRoom, least: { columns: number; rows: number 
       if (best.scale < MIN_CELL_SCALE || option.score > best.score) best = option;
     }
   }
-  return { columns: best.columns, rows: best.rows, scale: best.scale > 0 ? best.scale : 1 };
+  const grid = best.scale < MIN_CELL_SCALE ? tallerThanRoom(room, least) : best;
+  return { columns: grid.columns, rows: grid.rows, scale: grid.scale > 0 ? grid.scale : 1 };
 }
+
+export const overflowsRoom = (height: number, scale: number, room: StripRoom) => (height + FUYU_BOARD_TOP_PX) * scale > room.height + 1;
 
 const fallbackGrid: Grid = { columns: FUYU_COLUMNS, rows: FUYU_ROWS, scale: 1 };
 

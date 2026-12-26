@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, RefreshCw, Sparkles } from "lucide-react";
 import { useErrorText, useTranslation } from "../../i18n";
 import {
@@ -8,6 +8,7 @@ import {
   type TopMemoryAppsSnapshot,
 } from "./api";
 import { formatMemoryBytes } from "./memoryFormat";
+import { useWholeRows } from "./useWholeRows";
 import "./memoryTopApps.css";
 
 type PendingConfirm = { kind: "all" } | { kind: "app"; key: string; name: string };
@@ -15,6 +16,9 @@ type PendingConfirm = { kind: "all" } | { kind: "app"; key: string; name: string
 export function MemoryTopApps({ onBack }: { onBack?: () => void }) {
   const t = useTranslation().islandWidgets.system.memoryTop;
   const errorText = useErrorText();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  useWholeRows(rootRef, listRef);
   const [snapshot, setSnapshot] = useState<TopMemoryAppsSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState<PendingConfirm | null>(null);
@@ -64,7 +68,7 @@ export function MemoryTopApps({ onBack }: { onBack?: () => void }) {
   const canTrimAny = Boolean(snapshot?.trimSupported && (snapshot.reclaimableCount > 0 || apps.some((app) => app.canTrim)));
 
   return (
-    <div className="sys-mem-top" data-memory-top="open">
+    <div ref={rootRef} className="sys-mem-top" data-memory-top="open">
       <div className="sys-mem-top__bar">
         {onBack ? (
           <button className="sys-mem-top__icon-btn" type="button" data-action="close-memory-top" aria-label={t.back} title={t.back} onClick={onBack}>
@@ -132,7 +136,7 @@ export function MemoryTopApps({ onBack }: { onBack?: () => void }) {
       ) : apps.length === 0 ? (
         <p className="sys-mem-top__empty">{t.empty}</p>
       ) : (
-        <ul className="sys-mem-top__list">
+        <ul ref={listRef} className="sys-mem-top__list">
           {apps.map((app) => {
             const own = app.protected === "selfApp";
             const name = own ? t.selfName : app.name;

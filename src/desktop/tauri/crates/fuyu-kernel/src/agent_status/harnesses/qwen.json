@@ -34,7 +34,8 @@
       "waiting": "PermissionRequest",
       "approval": "PermissionRequest"
     },
-    "waitingKind": "permissionRequest"
+    "waitingKind": "permissionRequest",
+    "windowsShell": "unquoted"
   },
   "approval": {
     "reply": "permissionRequest"

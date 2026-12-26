@@ -21,6 +21,7 @@ export const FEATURE_FIELDS: readonly SettingField[] = [
   toggle("calendarShowTitle", "calendarAlerts", (s) => s.calendar.showTitle),
   amount("calendarRemindMinutes", "calendarAlerts", (s) => s.calendar.remind, (minutes, s) => s.calendar.remindOption(minutes)),
   choice("messageNotice", "messages", (s) => s.messageSources.noticeLabel, (s) => ({ line: s.messageSources.noticeLine, banner: s.messageSources.noticeBanner, panel: s.messageSources.noticePanel })),
+  choice("messageBarContent", "messages", (s) => s.messageSources.barContent, (s) => s.messageSources.barContentOptions),
   amount("messagePanelSeconds", "messages", (s) => s.messageSources.panelSeconds, (seconds, s) => s.messageSources.panelSecondsValue(seconds), { offIndex: true }),
   toggle("peripheralLowBatteryAlert", "behaviorAlerts", (s) => s.deviceAlerts.lowBatteryAlert),
   amount("peripheralLowBatteryThreshold", "behaviorAlerts", (s) => s.deviceAlerts.lowBatteryThreshold, percent),

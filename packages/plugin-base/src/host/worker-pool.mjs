@@ -16,6 +16,7 @@ import {
 import { dispatchWorkerCall, dispatchWorkerNotify } from "./worker-messages.mjs";
 import {
   WORKER_CHILD_URL,
+  askWorkerToStop,
   createWorkerSlot,
   isWorkerSlotSaturated,
   mergeReportedStatus,
@@ -42,6 +43,7 @@ export const DEFAULT_WORKER_YOUNG_SPACE_MB = 4;
 export const DEFAULT_WORKER_STACK_MB = 1;
 export const DEFAULT_WORKER_HEARTBEAT_MS = 250;
 export const DEFAULT_WORKER_HANG_MS = 4_500;
+export const WORKER_STOP_WAIT_MS = 1_000;
 
 export class WorkerPoolHub {
   constructor(opts) {
@@ -285,6 +287,7 @@ export class WorkerPoolHub {
     }
     for (const call of slot.pending.values()) call.reject(serviceError("peer-gone", "the plugin worker stopped"));
     slot.pending.clear();
+    if (this.stopped) await askWorkerToStop(slot.worker, WORKER_STOP_WAIT_MS);
     await slot.worker.terminate().catch(() => null);
     for (const gone of left) gone();
   }

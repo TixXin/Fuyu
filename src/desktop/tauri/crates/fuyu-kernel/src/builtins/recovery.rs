@@ -96,12 +96,26 @@ pub fn resolve(catalog: &[Builtin], reading: &Reading, known: &Switches) -> Reso
             let config = match found.and_then(|found| found.config.as_ref()) {
                 Some(config) => config.clone().into_iter().collect(),
                 None if found.is_none() && reading.intact => Map::new(),
+                None if known.is_none() && (found.is_some() || !reading.certain) => plugin.off_when_unread.iter().map(|key| (key.clone(), Value::Bool(false))).collect(),
                 None => known.map(|known| known.config.clone()).unwrap_or_default(),
             };
             (plugin.id.clone(), Switch { enabled, config })
         })
         .collect();
     Resolved { switches, guessed }
+}
+
+pub fn keep_off(catalog: &[Builtin], switches: &mut Switches, known: &Switches, text: &str) {
+    let unread = builtins_file::unread_configs(without_mark(text));
+    for plugin in catalog.iter().filter(|plugin| !plugin.off_when_unread.is_empty()) {
+        let Some(switch) = switches.get_mut(&plugin.id) else { continue };
+        for key in &plugin.off_when_unread {
+            let was_off = known.get(&plugin.id).is_some_and(|known| known.config.get(key) == Some(&Value::Bool(false)));
+            if !switch.config.contains_key(key) && (was_off || unread.contains(&plugin.id)) {
+                switch.config.insert(key.clone(), Value::Bool(false));
+            }
+        }
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]

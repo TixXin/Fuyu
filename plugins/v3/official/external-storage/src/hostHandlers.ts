@@ -13,6 +13,7 @@ export interface HostController {
   getConfig(): ExternalStorageConfig;
   setConfig(next: ExternalStorageConfig): void;
   getDrives(): readonly ExternalDrive[];
+  requireSameDrive(drive: ExternalDrive): Promise<void>;
   getActiveDrive(): ExternalDrive | null;
   getCurrentPath(): string;
   setLocation(driveId: string, path: string): void;
@@ -32,7 +33,33 @@ export interface HostController {
   respondPrompt(driveId: string, answer: PromptAnswer): Promise<ExternalStorageState>;
 }
 
+interface EntryParams {
+  path?: string;
+  driveId?: string;
+  isDir?: boolean;
+}
+
 export function registerClientHandlers(ctx: Context, ctrl: HostController): void {
+  const ownDrive = (params?: EntryParams): ExternalDrive => {
+    const drive = findOwningDrive(String(params?.path ?? ""), ctrl.getDrives(), ctrl.platform);
+    if (params?.driveId && params.driveId !== drive?.id) throw new Error("drive-changed");
+    if (!drive) throw new Error("outside-drive");
+    return drive;
+  };
+
+  const pick = (mode: ClipboardItem["mode"], params?: EntryParams) => {
+    const copy = textFor(currentLocale());
+    try {
+      const path = String(params?.path ?? "");
+      const name = basename(path);
+      ctrl.setClipboard({ mode, driveId: ownDrive(params).id, path, name, isDir: Boolean(params?.isDir) });
+      ctrl.setNotice(mode === "cut" ? copy.cutTip(name) : copy.copiedTip(name));
+    } catch (error) {
+      ctrl.setNotice(copy.opError((error as Error).message));
+    }
+    return ctrl.reloadAndPublish();
+  };
+
   ctx.clients.handle(METHODS.getState, async () => {
     await ctrl.ensureInitialized();
     return ctrl.snapshot();
@@ -90,51 +117,45 @@ export function registerClientHandlers(ctx: Context, ctrl: HostController): void
     }),
   );
 
-  ctx.clients.handle(METHODS.renameEntry, async (params?: { path?: string; newName?: string }) =>
-    ctrl.wrapOp(() => {
+  ctx.clients.handle(METHODS.renameEntry, async (params?: EntryParams & { newName?: string }) =>
+    ctrl.wrapOp(async () => {
+      await ctrl.requireSameDrive(ownDrive(params));
       const next = renameEntryOnDisk(String(params?.path ?? ""), String(params?.newName ?? ""), ctrl.getDrives(), ctrl.platform);
       ctrl.setNotice(textFor(currentLocale()).renamedTip(basename(next)));
     }),
   );
 
-  ctx.clients.handle(METHODS.copyEntry, async (params?: { path?: string; isDir?: boolean }) => {
-    const target = typeof params?.path === "string" ? params.path : "";
-    if (!findOwningDrive(target, ctrl.getDrives(), ctrl.platform)) return ctrl.snapshot();
-    const itemName = basename(target);
-    ctrl.setClipboard({ mode: "copy", path: target, name: itemName, isDir: Boolean(params?.isDir) });
-    ctrl.setNotice(textFor(currentLocale()).copiedTip(itemName));
-    return ctrl.reloadAndPublish();
-  });
+  ctx.clients.handle(METHODS.copyEntry, async (params?: EntryParams) => pick("copy", params));
 
-  ctx.clients.handle(METHODS.cutEntry, async (params?: { path?: string; isDir?: boolean }) => {
-    const target = typeof params?.path === "string" ? params.path : "";
-    if (!findOwningDrive(target, ctrl.getDrives(), ctrl.platform)) return ctrl.snapshot();
-    const itemName = basename(target);
-    ctrl.setClipboard({ mode: "cut", path: target, name: itemName, isDir: Boolean(params?.isDir) });
-    ctrl.setNotice(textFor(currentLocale()).cutTip(itemName));
-    return ctrl.reloadAndPublish();
-  });
+  ctx.clients.handle(METHODS.cutEntry, async (params?: EntryParams) => pick("cut", params));
 
   ctx.clients.handle(METHODS.clearClipboard, async () => {
     ctrl.setClipboard(null);
     return ctrl.reloadAndPublish();
   });
 
-  ctx.clients.handle(METHODS.paste, async () =>
+  ctx.clients.handle(METHODS.paste, async (params?: { driveId?: string }) =>
     ctrl.wrapOp(async () => {
       const clip = ctrl.getClipboard();
       const dir = ctrl.getCurrentPath();
       if (!clip || !dir) return;
+      const from = ownDrive(clip);
+      const to = ownDrive({ path: dir, driveId: params?.driveId });
+      await ctrl.requireSameDrive(from);
+      if (to.id !== from.id) await ctrl.requireSameDrive(to);
       const done = await pasteEntryOnDisk(clip, dir, ctrl.getDrives(), ctrl.platform);
       if (clip.mode === "cut") ctrl.setClipboard(null);
-      ctrl.setNotice(textFor(currentLocale()).pastedTip(basename(done)));
+      const copy = textFor(currentLocale());
+      const itemName = basename(done.path);
+      ctrl.setNotice(done.left > 0 ? copy.pastedPartly(itemName, done.left) : copy.pastedTip(itemName));
     }),
   );
 
-  ctx.clients.handle(METHODS.deleteEntry, async (params?: { path?: string }) =>
+  ctx.clients.handle(METHODS.deleteEntry, async (params?: EntryParams) =>
     ctrl.wrapOp(async () => {
-      const target = typeof params?.path === "string" ? params.path : "";
+      const target = String(params?.path ?? "");
       const itemName = basename(target);
+      await ctrl.requireSameDrive(ownDrive(params));
       await deleteEntryOnDisk(target, ctrl.getDrives(), ctrl.platform);
       if (ctrl.getClipboard()?.path === target) ctrl.setClipboard(null);
       ctrl.setNotice(textFor(currentLocale()).deletedTip(itemName));

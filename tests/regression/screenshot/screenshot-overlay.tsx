@@ -5,6 +5,7 @@ import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import "../../../src/desktop/ui/styles/tokens.css";
 import { I18nProvider } from "../../../src/desktop/ui/i18n";
 import { ScreenshotOverlay } from "../../../src/desktop/ui/windows/screenshot/ScreenshotOverlay";
+import { checkTranslationFailures } from "./inPlaceFailures";
 import { drag, key, overlay, pointer, typeInto } from "./screenshotOverlayInput";
 
 Object.assign(globalThis, { isTauri: true, IS_REACT_ACT_ENVIRONMENT: true });
@@ -14,11 +15,12 @@ const HEIGHT = window.innerHeight;
 const calls: { command: string; payload: unknown; headers: Record<string, string> }[] = [];
 let qrCodes: { text: string; x: number; y: number; width: number; height: number }[] = [];
 let ocrWords: { text: string; x: number; y: number; width: number; height: number }[][] = [];
-mockIPC((command) => {
+let translateAnswer = (_text: string): string => "你好，世界";
+mockIPC((command, payload) => {
   switch (command) {
     case "screenshot_find_words": return ocrWords;
     case "has_translation_secret": return true;
-    case "translate_text": return "你好，世界";
+    case "translate_text": return translateAnswer((payload as { text: string }).text);
     case "screenshot_read_qr": return qrCodes;
     case "screenshot_session": return { id: 1, mode: "region", width: WIDTH, height: HEIGHT, underPointer: true };
     case "screenshot_frame": return new Uint8Array(WIDTH * HEIGHT * 4).map((_, index) => (index % 4 === 3 ? 255 : 128)).buffer;
@@ -118,7 +120,7 @@ async function runChecks() {
     await typeSize("200", "160", "Enter");
     check(selectionStyle().includes("width: 200px") && selectionStyle().includes("height: 160px"), "…and the typed size puts it back");
     ocrWords = [[{ text: "Hello", x: 60, y: 80, width: 60, height: 20 }, { text: "world", x: 126, y: 80, width: 60, height: 20 }]];
-    const inPlaceButton = () => document.querySelector<HTMLButtonElement>('.screenshot-overlay__toolbar button[aria-label^="原位翻译"], .screenshot-overlay__toolbar button[aria-label="显示原图对照"], .screenshot-overlay__toolbar button[aria-label="显示译文"]');
+    const inPlaceButton = () => document.querySelector<HTMLButtonElement>('.screenshot-overlay__toolbar button[aria-label^="原位翻译"], .screenshot-overlay__toolbar button[aria-label="显示原图对照"], .screenshot-overlay__toolbar button[aria-label="显示译文"], .screenshot-overlay__toolbar button[aria-label="再译没译出来的几段"], .screenshot-overlay__toolbar button[aria-label="正在翻译…"]');
     check(inPlaceButton()?.getAttribute("aria-label") === "原位翻译（只发识别出的文字）", "The toolbar offers translating in place and says only the text is sent");
     await act(async () => { inPlaceButton()!.click(); });
     for (let tries = 0; tries < 50 && inPlaceButton()?.getAttribute("aria-label") !== "显示原图对照"; tries += 1) await wait(20);
@@ -134,6 +136,7 @@ async function runChecks() {
     check(calls.filter((call) => call.command === "translate_text").length === 1, "…so it is sent only once");
     await key({ key: "z", ctrlKey: true });
     check(inPlaceButton()?.getAttribute("aria-label") === "原位翻译（只发识别出的文字）" && layerPixel(184, 79)[3] === 0, "Undo removes the translation like any annotation");
+    await checkTranslationFailures({ calls, check, wait, inPlaceButton, show: (words, answer) => { ocrWords = words ?? ocrWords; translateAnswer = answer; } });
     check(sheet()!.textContent === sheetBefore.text && sheet()!.offsetWidth === sheetBefore.width && sheet()!.offsetHeight === sheetBefore.height, "Choosing a region leaves the cheat sheet's content and size as they were");
     const head = sheet()!.querySelector<HTMLElement>(".screenshot-sheet__head")!;
     const grab = head.getBoundingClientRect();

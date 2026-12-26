@@ -16,6 +16,7 @@ import type { CollapsedSlots, IslandMode, IslandPage, NativeGlassState } from ".
 import { useGlassPointer } from "./useGlassPointer";
 import { PREWARM_HOLD_MS, PREWARM_LEAVE_MS } from "./panelAwake";
 import { useIslandPreparing } from "./useIslandPreparing";
+import { wasIslandDragged } from "./useWindowDragGesture";
 import { usePageSwitchMotion } from "./usePageSwitchMotion";
 import { FADE_PAGE_SWITCH, type PageSwitchMotion } from "../../lib/theme/pageSwitch";
 import "./IslandShell.css";
@@ -66,7 +67,7 @@ export type IslandShellProps = {
   showTitle: boolean;
   showCollapsedText: boolean;
   overflowMore?: boolean;
-  notchWingMax?: number; notchWingAlign?: NotchWingAlign; barCap?: number; collapsedWidthPx?: number;
+  notchWingMax?: number; notchWingAlign?: NotchWingAlign; barCap?: number; iconOnly?: boolean; collapsedWidthPx?: number;
   centerConflict?: CollapsedCenterConflict; textAlign?: CollapsedTextAlign; showQuietButton?: boolean;
   notchText?: boolean; notchRim?: NotchRimView | null; notchRing?: NotchRingView | null; noticePulse?: boolean;
   features: IslandFeatures;
@@ -163,7 +164,7 @@ export function IslandShell({
   tuckStyle = "edge", tuckLipHeight = 0, tuckLipWidth = 0, tuckHint,
   isDetached, side = null, sideHeight = null,
   showTitle, showCollapsedText, overflowMore = true,
-  notchWingMax, notchWingAlign, barCap, collapsedWidthPx, centerConflict, textAlign, showQuietButton, notchText = false, notchRim = null, notchRing = null, noticePulse = true,
+  notchWingMax, notchWingAlign, barCap, iconOnly, collapsedWidthPx, centerConflict, textAlign, showQuietButton, notchText = false, notchRim = null, notchRing = null, noticePulse = true,
   features,
   onOpenPage,
   onWindowDragStart,
@@ -270,7 +271,7 @@ export function IslandShell({
         } as CSSProperties}
         aria-label={collapsedLabel}
         onClick={(event) => {
-          if (!isExpanded && event.target === event.currentTarget) {
+          if (!isExpanded && !wasIslandDragged() && event.target === event.currentTarget) {
             onOpenPage(homePage);
           }
         }}
@@ -316,7 +317,7 @@ export function IslandShell({
               onWindowDragStart={onWindowDragStart}
             />
           )}
-          {taskbarHandle && !isExpanded && part !== "panel" && <IslandTaskbarHandle show={taskbarHandle} />}
+          {taskbarHandle && !isExpanded && part !== "panel" && <IslandTaskbarHandle show={taskbarHandle} slim={iconOnly} />}
           {part !== "panel" && <IslandCollapsedBar
             slots={collapsedSlots} replaced={side !== null}
             page={page}
@@ -326,7 +327,7 @@ export function IslandShell({
             showTitle={showTitle}
             showCollapsedText={showCollapsedText}
             overflowMore={overflowMore}
-            notchWingMax={notchWingMax} notchWingAlign={notchWingAlign} barCap={barCap} collapsedWidthPx={collapsedWidthPx}
+            notchWingMax={notchWingMax} notchWingAlign={notchWingAlign} barCap={barCap} iconOnly={iconOnly} collapsedWidthPx={collapsedWidthPx}
             centerConflict={centerConflict} textAlign={textAlign} showQuietButton={showQuietButton} notchText={notchText}
             collapsedLabel={collapsedLabel}
             agentVisualState={agentVisualState}

@@ -4,6 +4,7 @@ import { LEGACY_SECRET_WORDS, declaredLocalKeys, listedKeys, looksSecret, takeLo
 
 export const ROSTER_KEY = "fuyu-market-plugins";
 const ROSTER_LOCAL_FILE = "roster-local.json";
+const ROSTER_LOCAL_VERSION = 2;
 const MAX_ROSTER_CONFIG_BYTES = 16 * 1024;
 const CONFIG_UNREAD = new Set(["file-unreadable", "file-damaged"]);
 const PLUGIN_ID = /^@[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -144,7 +145,9 @@ export function reconcileRoster(roster, local, installed, unread = new Set()) {
 function readLocalFile(file) {
   if (!existsSync(file)) return { seen: {}, dismissed: [] };
   try {
-    return normalizeRosterLocal(JSON.parse(readFileSync(file, "utf8")));
+    const raw = JSON.parse(readFileSync(file, "utf8"));
+    const local = normalizeRosterLocal(raw);
+    return raw?.version === ROSTER_LOCAL_VERSION ? local : { seen: {}, dismissed: local.dismissed, outdated: true };
   } catch {
     return { seen: {}, dismissed: [] };
   }
@@ -154,14 +157,14 @@ function writeLocalFile(file, local) {
   try {
     mkdirSync(dirname(file), { recursive: true });
     const tmp = `${file}.tmp`;
-    writeFileSync(tmp, `${JSON.stringify(local)}\n`, "utf8");
+    writeFileSync(tmp, `${JSON.stringify({ version: ROSTER_LOCAL_VERSION, ...local })}\n`, "utf8");
     renameSync(tmp, file);
   } catch {
     return;
   }
 }
 
-export function createHostRosterMirror({ readKey, writeKey, installed, config, loadLocal, saveLocal }) {
+export function createHostRosterMirror({ readKey, writeKey, installed, config, loadLocal, saveLocal, onError = () => undefined }) {
   let running = null;
   let again = false;
 
@@ -182,7 +185,8 @@ export function createHostRosterMirror({ readKey, writeKey, installed, config, l
         }
         plugins.push({ id, source, enabled, config: entry?.values ?? null, localKeys: declaredLocalKeys(entry?.schema) });
       }
-    } catch {
+    } catch (error) {
+      onError(error);
       return;
     }
     let before = null;
@@ -200,7 +204,7 @@ export function createHostRosterMirror({ readKey, writeKey, installed, config, l
         return;
       }
     }
-    if (next.localChanged) saveLocal(next.local);
+    if (next.localChanged || local.outdated) saveLocal(next.local);
   };
 
   const run = () => {
@@ -250,6 +254,7 @@ export function startRosterMirror(ctx, market, pluginConfig, options = {}) {
     config: async (id) => (await pluginConfig.get({ id })) ?? { values: {} },
     loadLocal: () => readLocalFile(localFile),
     saveLocal: (local) => writeLocalFile(localFile, local),
+    onError: (error) => ctx.logger?.("updater").warn(error),
   });
   const trigger = () => void sync.run();
   const onLoaderEntry = (entry) => {

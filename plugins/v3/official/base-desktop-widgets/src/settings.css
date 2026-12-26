@@ -57,6 +57,10 @@
   line-height: 1.35;
 }
 
+.fuyu-base-dw__hint.is-error {
+  color: var(--fuyu-plugin-danger);
+}
+
 .fuyu-base-dw__divider {
   height: 1px;
   background: var(--fuyu-plugin-border);

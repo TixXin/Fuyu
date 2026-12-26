@@ -5,7 +5,7 @@ import { IM_SOURCE_IDS, type ImSourceId } from "../../../src/desktop/ui/features
 import type { MailSnapshot } from "../../../src/desktop/ui/features/messages/mail/api";
 import { BUILTIN_PLUGINS_CHANGED, type BuiltinPlugin } from "../../../src/desktop/ui/features/plugin-kernel/api";
 import { DEMO_CURRENT_VERSION } from "./updateDemo";
-import { claudeUsageMock, claudeUsageState } from "./claudeUsageMock";
+import { claudeUsageMock, claudeUsageState, workbuddyState } from "./claudeUsageMock";
 import { agentConfigDirsMock } from "./agentConfigDirsMock";
 import { githubMirrorsMock } from "./githubMirrorsMock";
 import { mobileNewSessionMock } from "./mobileNewSessionMock";
@@ -81,7 +81,7 @@ export const replyMarkerCalls: boolean[] = [];
 export const desktopMonitors = { value: [{ key: "0,0:1920x1080", name: "DISPLAY1", width: 1920, height: 1080, scaleFactor: 1.5, isPrimary: true, workWidth: 1280, workHeight: 688 },
   { key: "1920,0:2560x1440", name: "DISPLAY2", width: 2560, height: 1440, scaleFactor: 1.25, isPrimary: false, workWidth: 2048, workHeight: 1112 }] };
 export const desktopWidgetsCalls: { enabled: boolean; monitorKey: string | null }[] = [];
-export const openedUrls: string[] = [], themeMarket: { offline: boolean; savedAt: number | null } = { offline: false, savedAt: null };
+export const openedUrls: string[] = [], themeMarket: { offline: boolean; savedAt: number | null } = { offline: false, savedAt: null }, islandDock: { edge: string | null; taskbar: boolean; docked: string[] } = { edge: null, taskbar: false, docked: [] };
 export const islandNotch: { value: { width: number; height: number } | null } = { value: new URLSearchParams(location.search).has("notch") ? { width: 200, height: 32 } : null };
 export const islandTopInset: { value: boolean } = { value: new URLSearchParams(location.search).get("state") === "on" || new URLSearchParams(location.search).has("topBar") };
 mockIPC((command, payload) => {
@@ -132,8 +132,8 @@ mockIPC((command, payload) => {
     }
     case "get_reply_marker_state": return replyMarker();
     case "set_hide_native_osd": return null;
-    case "get_island_notch": return islandNotch.value;
-    case "get_island_top_inset": return islandTopInset.value;
+    case "get_island_notch": return islandNotch.value; case "get_island_top_inset": return islandTopInset.value; case "set_island_edge": islandDock.docked.push(String(args.edge)); return null;
+    case "get_island_edge": return islandDock.edge; case "get_island_taskbar": return { docked: islandDock.taskbar, placed: islandDock.taskbar, light: false }; case "get_taskbar_layout": return islandDock.taskbar ? [{ edge: "bottom" }] : [];
     case "get_island_expand_shortcut_problem": return null;
     case "get_editor_extension_states":
       return [
@@ -319,7 +319,7 @@ mockIPC((command, payload) => {
     case "get_antigravity_usage": return { updatedAt: Date.now(), plan: null, source: "antigravity", fiveHour: null, sevenDay: null, models: [{ name: "Gemini 3 Pro", used: 30, resetsAt: Date.now() + 4 * 3_600_000 + 1_800_000 }] };
     case "get_official_reset_feed": return { events: [], checkedAt: null, lastOkAt: null, source: null, error: null };
     case "check_official_reset_feed": return { snapshot: { events: [], checkedAt: Date.now(), lastOkAt: Date.now(), source: "allresets.com", error: null }, freshEvents: [], baselineInitialized: true };
-    case "get_hover_usage": return args.provider === "workbuddy" ? { provider: "workbuddy", updatedAt: Date.now(), source: null, available: true, credits: { today: 1240, sevenDay: 8930, total: 20000, totalTokens: 0, sessions: 3 }, wallets: [], error: null } : null;
+    case "get_hover_usage": return args.provider === "workbuddy" ? { provider: "workbuddy", updatedAt: Date.now(), source: null, available: true, credits: { today: 1240, sevenDay: 8930, total: 20000, totalTokens: 0, sessions: 3 }, wallets: [], ...(workbuddyState.editions ? { editions: workbuddyState.editions } : {}), error: null } : null; case "get_workbuddy_balance": return workbuddyState.answer;
     case "get_agent_cost": return {
       claude: { fiveHour: 6.4, blockStart: Date.now() - 3_600_000, blockEnd: Date.now() + 4 * 3_600_000, today: 12.35, week: 88.2, unpriced: [] },
       codex: { fiveHour: 0, blockStart: null, blockEnd: null, today: 0.42, week: 6.08, unpriced: ["gpt-9-preview"] },

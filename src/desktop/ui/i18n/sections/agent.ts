@@ -1,3 +1,4 @@
+import { workbuddyBalanceEn, workbuddyBalanceZhCN, type WorkbuddyBalanceText } from "./workbuddyBalance.ts";
 export type AgentText = {
   running: (provider: string) => string;
   failed: (provider: string) => string;
@@ -168,6 +169,7 @@ export type AgentText = {
     creditsUnit: string;
     creditsToday: (today: string) => string;
     noBalance: string;
+    available: WorkbuddyBalanceText;
     viewCredits: string;
     viewCreditsOf: Record<"cn" | "ai", string>;
     viewCreditsHint: (site: string) => string;
@@ -207,7 +209,11 @@ export type AgentText = {
     models: string;
     tightest: string;
     reset: string;
-    cost: (parts: { fiveHour: string; today: string; week: string }) => string;
+    costTitle: string;
+    thisWeek: string;
+    today: string;
+    creditsTitle: string;
+    balanceTitle: string;
     overview: string;
     overviewShort: string;
     overviewOpen: string;
@@ -549,6 +555,7 @@ export const zhCN: AgentText = {
     creditsUnit: "已用积分 · 7 天",
     creditsToday: (today) => `今日已用 ${today}`,
     noBalance: "读不到余额",
+    available: workbuddyBalanceZhCN,
     viewCredits: "查看积分",
     viewCreditsOf: { cn: "查看国内版积分", ai: "查看国际版积分" },
     viewCreditsHint: (site) => `在浏览器里打开 ${site} 的用量页，可能要先登录`,
@@ -589,7 +596,11 @@ export const zhCN: AgentText = {
     models: "其他额度",
     tightest: "只看最紧的一项",
     reset: "重置时间",
-    cost: ({ fiveHour, today, week }) => `估算花费：5 小时 ${fiveHour} · 今天 ${today} · 本周 ${week}`,
+    costTitle: "估算花费",
+    thisWeek: "本周",
+    today: "今天",
+    creditsTitle: "已用积分",
+    balanceTitle: "余额",
     overview: "用量总览",
     overviewShort: "总览",
     overviewOpen: "打开用量总览",
@@ -936,6 +947,7 @@ export const en: AgentText = {
     creditsUnit: "used credits · 7d",
     creditsToday: (today) => `${today} used today`,
     noBalance: "Balance n/a",
+    available: workbuddyBalanceEn,
     viewCredits: "View credits",
     viewCreditsOf: { cn: "View credits (China)", ai: "View credits (global)" },
     viewCreditsHint: (site) => `Opens the usage page on ${site} in your browser; you may need to sign in`,
@@ -975,7 +987,11 @@ export const en: AgentText = {
     models: "Other limits",
     tightest: "Only the tightest",
     reset: "Reset time",
-    cost: ({ fiveHour, today, week }) => `Estimated spend: 5-hour ${fiveHour} · today ${today} · this week ${week}`,
+    costTitle: "Estimated spend",
+    thisWeek: "This week",
+    today: "Today",
+    creditsTitle: "Used credits",
+    balanceTitle: "Balance",
     overview: "Quota overview",
     overviewShort: "Overview",
     overviewOpen: "Open quota overview",

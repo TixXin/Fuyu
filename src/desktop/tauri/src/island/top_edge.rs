@@ -138,7 +138,7 @@ pub(crate) fn snap_to_top(window: &WebviewWindow, position: IslandPosition) -> I
     let scale = screen::monitor_scale(&monitor);
     let snapped = IslandPosition::at(position.x, snapped_y(position.y, top, SNAP_DISTANCE * scale));
 
-    if snapped.y == top.y && cfg!(target_os = "macos") && is_home_monitor(window, &monitor) {
+    if snapped.y == top.y && returns_home(cfg!(target_os = "macos"), read_window_state().margin_y) && is_home_monitor(window, &monitor) {
         let (left, width) = (screen::monitor_origin(&monitor).x, screen::monitor_size(&monitor).width as i32);
         if near_home(snapped.x, stage_width() * scale, (left, width), HOME_DISTANCE * scale) {
             go_home(window);
@@ -156,6 +156,10 @@ pub(crate) fn snap_to_top(window: &WebviewWindow, position: IslandPosition) -> I
 
     set_attached(window, snapped.y == top.y);
     snapped
+}
+
+fn returns_home(mac: bool, margin_y: f64) -> bool {
+    mac || margin_y > 0.0
 }
 
 fn is_home_monitor(window: &WebviewWindow, monitor: &Monitor) -> bool {
@@ -228,6 +232,13 @@ mod tests {
         assert!(!is_top_attached(at(1), 0.0, 0));
         assert!(!is_top_attached(at(180), 0.0, 0));
         assert!(!is_top_attached(at(0), 0.0, 48));
+    }
+
+    #[test]
+    fn an_island_with_a_top_gap_returns_home_on_both_platforms() {
+        assert!(returns_home(false, 10.0));
+        assert!(!returns_home(false, 0.0));
+        assert!(returns_home(true, 0.0));
     }
 
     #[test]

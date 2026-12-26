@@ -16,7 +16,7 @@ import { RAIN_QUIET_MS, RAINING_QUIET_MS, rainDecision } from "./rain.ts";
 import { fetchWeatherWithFallback } from "./sources.ts";
 import { loadCacheStore, lookupCityCache, placeToSaved, pruneCacheEntries, readJson, savedToPlace, writeJson, type CityCache } from "./store.ts";
 import { SETUP_HINT, textFor } from "./text.ts";
-import { METHODS, TOPICS, type CitySearch, type WeatherForecast, type WeatherPlace, type WeatherProblem, type WeatherState } from "./types.ts";
+import { METHODS, TOPICS, type CityLocation, type CitySearch, type WeatherForecast, type WeatherPlace, type WeatherProblem, type WeatherState } from "./types.ts";
 import { registerWeatherService, reportSetup, resolveFetcher } from "./weatherService.ts";
 
 export const name = "@fuyu/weather";
@@ -105,8 +105,9 @@ export function apply(ctx: Context) {
   const weatherService = registerWeatherService(ctx, snapshot);
   const toPhone = shareOnPhone(ctx, snapshot);
   const toMacWidget = shareOnMacosWidget(ctx, snapshot);
-  const saveConfigFile = () => {
-    if (!disposed) file.save(config);
+  const keepConfig = (next: WeatherConfig) => {
+    if (!disposed) file.save(next);
+    config = next;
   };
   const saveCacheFile = () => {
     if (!disposed) writeJson(dataDir, CACHE_FILE, store);
@@ -185,7 +186,11 @@ export function apply(ctx: Context) {
       store.entries[upgraded.id] = store.entries[oldId];
       delete store.entries[oldId];
     }
-    if (!file.waiting()) saveConfigFile();
+    try {
+      if (!file.waiting()) keepConfig(config);
+    } catch (error) {
+      console.warn("[weather] could not save the city's place", error);
+    }
     return upgraded;
   }
 
@@ -298,8 +303,7 @@ export function apply(ctx: Context) {
 
   async function setConfig(patch: Partial<WeatherConfig> | undefined): Promise<WeatherState> {
     const prev = config;
-    config = normalizeConfig((patch ?? {}) as Record<string, unknown>, config);
-    saveConfigFile();
+    keepConfig(normalizeConfig((patch ?? {}) as Record<string, unknown>, config));
     reportCity();
 
     const prevPrimary = prev.cities[0]?.id ?? "";
@@ -349,13 +353,11 @@ export function apply(ctx: Context) {
     const baseCities = config.sample ? [] : config.cities;
     const existing = baseCities.find((item) => item.id === entry.id);
     if (existing) {
-      config = normalizeConfig({ activeCityId: existing.id, sample: false }, config);
-      saveConfigFile();
+      keepConfig(normalizeConfig({ activeCityId: existing.id, sample: false }, config));
       return updateCity(existing, false);
     }
     if (baseCities.length >= MAX_CITIES) return snapshot();
-    config = normalizeConfig({ cities: [...baseCities, entry], activeCityId: entry.id, sample: false }, config);
-    saveConfigFile();
+    keepConfig(normalizeConfig({ cities: [...baseCities, entry], activeCityId: entry.id, sample: false }, config));
     reportCity();
     syncSchedule();
     return updateCity(entry, true);
@@ -363,8 +365,7 @@ export function apply(ctx: Context) {
 
   async function removeCity(id: string | undefined): Promise<WeatherState> {
     if (!id) return snapshot();
-    config = normalizeConfig({ cities: config.cities.filter((item) => item.id !== id) }, config);
-    saveConfigFile();
+    keepConfig(normalizeConfig({ cities: config.cities.filter((item) => item.id !== id) }, config));
     if (pruneCacheEntries(store, config.cities)) saveCacheFile();
     reportCity();
     syncSchedule();
@@ -383,8 +384,7 @@ export function apply(ctx: Context) {
     if (!id) return snapshot();
     const picked = config.cities.find((item) => item.id === id);
     if (!picked) return snapshot();
-    config = normalizeConfig({ cities: [picked, ...config.cities.filter((item) => item.id !== id)] }, config);
-    saveConfigFile();
+    keepConfig(normalizeConfig({ cities: [picked, ...config.cities.filter((item) => item.id !== id)] }, config));
     syncSchedule();
     if (!lookupCityCache(store, picked)) return updateCity(picked, true);
     publish();
@@ -395,8 +395,7 @@ export function apply(ctx: Context) {
     if (!id) return snapshot();
     const picked = config.cities.find((item) => item.id === id);
     if (!picked) return snapshot();
-    config = normalizeConfig({ activeCityId: picked.id }, config);
-    saveConfigFile();
+    keepConfig(normalizeConfig({ activeCityId: picked.id }, config));
     if (!isFresh(picked)) return updateCity(picked, false);
     publish();
     return snapshot();
@@ -423,9 +422,9 @@ export function apply(ctx: Context) {
   }
 
   async function restoreSample(): Promise<WeatherState> {
+    if (config.cities.length > 0 && !config.sample) return snapshot();
     const city = sampleCityFor(currentLocale() === "zh-CN");
-    config = normalizeConfig({ cities: [city], activeCityId: city.id, sample: true }, config);
-    saveConfigFile();
+    keepConfig(normalizeConfig({ cities: [city], activeCityId: city.id, sample: true }, config));
     reportCity();
     syncSchedule();
     return updateCity(city, true);
@@ -439,11 +438,15 @@ export function apply(ctx: Context) {
       (results): CitySearch => ({ results, problem: null }),
       (error: unknown): CitySearch => ({ results: [], problem: problemFrom(error) }),
     ));
-  ctx.clients.handle(METHODS.locateCity, async () => ({ place: await locateCurrentCity(fetcher) }));
+  ctx.clients.handle(METHODS.locateCity, () =>
+    locateCurrentCity(fetcher).then(
+      (place): CityLocation => ({ place, problem: null }),
+      (error: unknown): CityLocation => ({ place: null, problem: problemFrom(error) }),
+    ));
   edit(METHODS.addCity, async (params?: { place?: WeatherPlace }) => addCity(params?.place));
   edit(METHODS.removeCity, async (params?: { id?: string }) => removeCity(params?.id));
   edit(METHODS.setPrimaryCity, async (params?: { id?: string }) => setPrimaryCity(params?.id));
   edit(METHODS.selectCity, async (params?: { id?: string }) => selectCity(params?.id));
-  edit(METHODS.restoreSample, async () => restoreSample());
+  edit(METHODS.restoreSample, async () => restoreSample(), { whole: true });
   ctx.commands.register("refresh", () => refreshAll(), { title: { "zh-CN": "立即刷新天气", en: "Refresh weather now" } });
 }

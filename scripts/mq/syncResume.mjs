@@ -1,11 +1,12 @@
 import { rmSync } from "node:fs";
 import path from "node:path";
+import { clearDeadLock } from "./deadLock.mjs";
 import { whyHalted } from "./headState.mjs";
 import { waitForIndex } from "./indexLock.mjs";
 import { tryGit } from "./settings.mjs";
 import { changedBetween, checkout, dirtyEntries, halfDone, ignoredInTheWay, keepEdits, overlapping, planFor, refused, setIndex, stillHas, takeBack, treeWith } from "./syncAround.mjs";
 import { NOT_A_FILE, indexEntries, onDisk, readBlob, shaIn, standsIn, startsAs, treeEntries, workBlob, workTreeForm } from "./syncFiles.mjs";
-import { claimJournal, closeJournal, journalBusy, readJournal } from "./syncJournal.mjs";
+import { claimJournal, closeJournal, journalBusy, markTakenBack, readJournal } from "./syncJournal.mjs";
 import { noteUndone } from "./syncUndone.mjs";
 
 function cutOff(cwd, file, next) {
@@ -49,7 +50,7 @@ function survey(cwd, { head, merged, label, edits }) {
   return found;
 }
 
-export function resume(cwd) {
+export function resume(cwd, deps) {
   const journal = readJournal(cwd);
   if (!journal) return { ok: true };
   const halted = whyHalted(cwd);
@@ -62,8 +63,13 @@ export function resume(cwd) {
   const mainMoved = () => tryGit(["merge-base", "--is-ancestor", journal.merged, "HEAD"], cwd).ok;
   if (!waitForIndex(cwd)) return { ok: false, unfinished: mainMoved(), busy: "index.lock" };
   if (!mainMoved()) {
-    const back = takeBack(cwd, journal);
+    const back = journal.takenBack ? { ok: true, left: [] } : takeBack(cwd, journal);
     if (!back.ok) return back;
+    const cleared = clearDeadLock(cwd, journal, deps);
+    if (!cleared.ok) {
+      if (!journal.takenBack && !back.left.length) markTakenBack(cwd, journal);
+      return { undid: true, left: back.left, ...cleared };
+    }
     closeJournal(cwd);
     return { ok: true };
   }

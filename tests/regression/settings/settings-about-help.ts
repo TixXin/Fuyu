@@ -1,6 +1,6 @@
 import { act } from "react";
 import { until } from "../shared/pollUntil";
-import { SAMPLE_QR } from "./onboardingFetch";
+import { isCommunityAsset, SAMPLE_QR, showSampleCommunityImages } from "./onboardingFetch";
 
 const LIST = {
   version: 1,
@@ -12,12 +12,9 @@ const LIST = {
 };
 
 const HOSTS = ["raw.githubusercontent.com", "api.github.com", "fuyu.tix.xin"];
-const isCommunityAsset = (url: string) => /\/(docs\/assets|lists)\/community\//.test(url);
 
 function stubCommunity(firstReachable = 0) {
   const originalFetch = window.fetch;
-  const originalSetAttribute = Element.prototype.setAttribute;
-  const originalSrc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!;
   const clipboard = navigator.clipboard;
   const originalWrite = clipboard.write;
   const written: ClipboardItem[] = [];
@@ -30,19 +27,11 @@ function stubCommunity(firstReachable = 0) {
     if (isCommunityAsset(url)) return originalFetch(SAMPLE_QR);
     return originalFetch(input, init);
   }) as typeof window.fetch;
-  Element.prototype.setAttribute = function (name: string, value: string) {
-    const swapped = this instanceof HTMLImageElement && name === "src" && isCommunityAsset(value) ? SAMPLE_QR : value;
-    originalSetAttribute.call(this, name, swapped);
-  };
-  Object.defineProperty(HTMLImageElement.prototype, "src", {
-    ...originalSrc,
-    set(this: HTMLImageElement, value: string) { originalSrc.set!.call(this, isCommunityAsset(value) ? SAMPLE_QR : value); },
-  });
+  const restoreImages = showSampleCommunityImages();
   clipboard.write = async (items: ClipboardItems) => { written.push(...items); };
   const restore = () => {
     window.fetch = originalFetch;
-    Element.prototype.setAttribute = originalSetAttribute;
-    Object.defineProperty(HTMLImageElement.prototype, "src", originalSrc);
+    restoreImages();
     clipboard.write = originalWrite;
   };
   return { written, asked, restore };

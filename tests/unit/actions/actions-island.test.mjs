@@ -16,6 +16,13 @@ test("a confirmation keeps the input and the answered parameters so the rerun do
   assert.equal(asked.surface, "clipboard");
 });
 
+test("a question about something that is not text remembers that it cannot be sent again", () => {
+  const ask = (input) => promptOf(result({ state: "needs-secrets", secrets: ["token"], input }), { title: "T", surface: "island" }, "en");
+  assert.equal(ask({ type: "file", path: "C:/a.pdf" }).inputLost, true);
+  assert.equal(ask("text").inputLost, undefined);
+  assert.equal(ask(undefined).inputLost, undefined);
+});
+
 test("parameter fields take the label in the island language and fall back to the id", () => {
   const asked = promptOf(
     result({ state: "needs-params", params: [{ id: "lang", label: { "zh-CN": "语言", en: "Language" }, type: "select", options: ["en", "ja"], value: "ja" }, { id: "n", type: "number", value: 2 }, { id: "bad", type: "date" }] }),

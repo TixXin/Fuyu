@@ -270,6 +270,14 @@
   gap: 3px 6px;
 }
 
+.agent-usage-tile__sub--credit > span {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .agent-usage-tile__more {
   margin-left: auto;
   padding-left: 4px;

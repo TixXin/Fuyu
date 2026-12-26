@@ -4,6 +4,7 @@ import type { IslandPage } from "../island/types";
 export const ONBOARDING_WELCOME_STORAGE_KEY = "fuyu-onboarding-welcome";
 export const ONBOARDING_DEMO_STORAGE_KEY = "fuyu-onboarding-demo";
 export const ONBOARDING_DIRECTOR_STORAGE_KEY = "fuyu-onboarding-director";
+export const ONBOARDING_ORIGINAL_STORAGE_KEY = "fuyu-onboarding-original";
 export const ONBOARDING_MODE_STORAGE_KEY = "fuyu-onboarding-mode";
 export const ONBOARDING_GUIDE_VERSION_STORAGE_KEY = "fuyu-onboarding-guide-version";
 

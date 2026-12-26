@@ -294,15 +294,16 @@ export function apply(ctx: Context) {
     return emit();
   });
 
-  edit(METHODS.restoreSample, () =>
-    mutateScripts(() => {
+  edit(METHODS.restoreSample, () => {
+    if (stored.scripts.length > 0 && !stored.sample) return snapshot();
+    return mutateScripts(() => {
       const samples = sampleScripts(currentLocale() === "zh-CN");
       stored.scripts = samples;
       stored.activeId = samples[0]?.id ?? null;
       stored.sample = true;
       playback = { activeId: stored.activeId, playing: false, progress: 0, revision: playback.revision + 1 };
-    }),
-  );
+    });
+  }, { whole: true });
 
   const island = (ctx as unknown as { island?: IslandHandle }).island;
   if (typeof island?.open === "function") {

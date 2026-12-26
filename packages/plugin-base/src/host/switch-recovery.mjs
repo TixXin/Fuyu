@@ -80,13 +80,15 @@ export function mergeKnown(remembered, saved) {
 
 export function settleSwitches(plugins, reading, known) {
   return Object.fromEntries(
-    plugins.map(({ id, kind, guarded, defaultOff }) => {
+    plugins.map(({ id, kind, guarded, defaultOff, offWhenUnread = [] }) => {
       const found = reading.found[id];
       const absent = !found && reading.intact;
       const before = known[id];
       const enabled =
         kind === "essential" || (found?.enabled ?? (absent ? true : (before?.enabled ?? ((!found && reading.certain) || !(guarded || defaultOff)))));
-      return [id, { enabled, config: found?.config ?? (absent ? {} : (before?.config ?? {})) }];
+      const unread = !before && (found ? !found.config : !reading.intact && !reading.certain);
+      const fallback = unread ? Object.fromEntries(offWhenUnread.map((key) => [key, false])) : (before?.config ?? {});
+      return [id, { enabled, config: found?.config ?? (absent ? {} : fallback) }];
     }),
   );
 }

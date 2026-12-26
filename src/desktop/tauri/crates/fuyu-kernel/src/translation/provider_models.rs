@@ -15,6 +15,7 @@ use fuyu_base::user_error::UserError;
 const MAX_MODELS: usize = 300;
 const MAX_MODEL_LENGTH: usize = 200;
 const LIST_TIMEOUT: Duration = Duration::from_secs(15);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub struct ModelsTarget {
     provider: &'static Provider,
@@ -53,7 +54,7 @@ pub async fn list_provider_models(
 
 pub async fn fetch_models(hooks: &dyn KernelHooks, target: &ModelsTarget, timeout: Duration) -> Result<Vec<String>, UserError> {
     let service = Service { name: target.provider.name, secret: target.secret.as_deref() };
-    let mut client = reqwest::Client::builder().timeout(timeout);
+    let mut client = reqwest::Client::builder().connect_timeout(CONNECT_TIMEOUT.min(timeout)).timeout(timeout);
     if is_loopback_url(&target.endpoint) {
         client = client.no_proxy();
     } else {

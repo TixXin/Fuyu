@@ -20,6 +20,18 @@ pub struct CallOutcome {
 
 pub type CallError = (u16, String);
 
+fn with_line(note: &str, line: &str) -> String {
+    if line.is_empty() {
+        note.to_owned()
+    } else if note.trim().is_empty() {
+        line.to_owned()
+    } else if note.ends_with('\n') {
+        format!("{note}{line}")
+    } else {
+        format!("{note}\n{line}")
+    }
+}
+
 pub fn is_todo_call(method: &str) -> bool {
     matches!(
         method,
@@ -441,11 +453,7 @@ pub fn run(method: &str, params: &Value, data: &TodosData, id: &str, now: u64) -
             let append = input.get("append").and_then(Value::as_str);
             let daily_note = match (note, append) {
                 (Some(note), None) => note.to_string(),
-                (None, Some(append)) => [data.daily_note.as_str(), append]
-                    .into_iter()
-                    .filter(|part| !part.is_empty())
-                    .collect::<Vec<_>>()
-                    .join("\n"),
+                (None, Some(append)) => with_line(&data.daily_note, append),
                 _ => return Err(bad("Send either \"note\" (replace) or \"append\" (add a line), as a string.")),
             };
             let mut next = data.clone();
@@ -572,4 +580,22 @@ pub fn new_todo_id() -> Result<String, String> {
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
     Ok(format!("{}-{}-{}-{}-{}", &hex[0..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..32]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_appended_line_starts_a_new_line_without_leaving_an_empty_one() {
+        let appended = |note: &str, line: &str| {
+            let data = TodosData { daily_note: note.to_owned(), ..TodosData::default() };
+            run("note.set", &json!({ "append": line }), &data, "id", 1).unwrap().next.unwrap().daily_note
+        };
+        assert_eq!(appended("", "买牛奶"), "买牛奶");
+        assert_eq!(appended("早上开会", "买牛奶"), "早上开会\n买牛奶");
+        assert_eq!(appended("早上开会\n", "买牛奶"), "早上开会\n买牛奶");
+        assert_eq!(appended("\n \n", "买牛奶"), "买牛奶");
+        assert_eq!(appended("早上开会", ""), "早上开会");
+    }
 }

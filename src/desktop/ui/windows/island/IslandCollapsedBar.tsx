@@ -16,6 +16,7 @@ import { useWindowDragGesture } from "./useWindowDragGesture";
 import { hasNotchDrop, MAX_NOTCH_WING, reportNotchTextRow, useIslandNotch } from "./notch";
 import { useNotchText } from "./useNotchText";
 import { notchTextPage } from "./notchText";
+import { CollapsedFit } from "./CollapsedFit";
 import { CollapsedMore } from "./CollapsedMore";
 import { BAR_UNIT, useCollapsedOverflow, type CollapsedOverflowState } from "./useCollapsedOverflow";
 import { usePillOverflow } from "./usePillOverflow";
@@ -27,6 +28,7 @@ import { useSettledLineEntrance } from "./useSettledLineEntrance";
 import { COEXIST_MIN_BAR_WIDTH, resolveCenterUnits } from "./collapsedCenter";
 import { AlertPopup, NotchAlertLeading, NotchAlertTrailing, useActiveAlert } from "./NotchAlert";
 import { IslandSummary } from "./IslandSummary";
+import { IslandTaskbarIcon } from "./IslandTaskbarIcon";
 import "./IslandCollapsedBar.css";
 
 type IslandCollapsedBarProps = {
@@ -49,6 +51,7 @@ type IslandCollapsedBarProps = {
   notchWingAlign?: NotchWingAlign;
   notchText?: boolean;
   barCap?: number;
+  iconOnly?: boolean;
   collapsedWidthPx?: number;
   centerConflict?: CollapsedCenterConflict;
   textAlign?: CollapsedTextAlign;
@@ -105,6 +108,7 @@ export function IslandCollapsedBar({
   notchWingAlign = "in",
   notchText = false,
   barCap,
+  iconOnly = false,
   collapsedWidthPx,
   centerConflict = "hide",
   textAlign = "left",
@@ -125,7 +129,8 @@ export function IslandCollapsedBar({
   ]
     .filter(Boolean)
     .join(" ");
-  const preview = contributed.preview;
+  const iconPreview = contributed.preview?.iconsOnly ? contributed.preview : null;
+  const preview = iconPreview ? null : contributed.preview;
   const activeAlert = useActiveAlert();
   const alertSources = NO_SOURCES;
   const lines = visibleLines(contributed.lines, showCollapsedText);
@@ -141,25 +146,28 @@ export function IslandCollapsedBar({
   const { placements: saved, save: savePlacements } = useCollapsedPlacements();
   const openItemsMenu = useCollapsedContextMenu(!isExpanded && !isTucked, savePlacements);
   const onScreen = useWindowOnScreen();
+  const keepShutAfterDrag = (event: MouseEvent<HTMLElement>) => { if (didDragRef.current) event.stopPropagation(); };
+  const lightProps = { [OPENS_BAR]: "", ...(!iconOnly && { onPointerDown: prepareWindowDrag, onPointerUp: cancelWindowDrag, onPointerCancel: cancelWindowDrag, onClick: keepShutAfterDrag }) };
+  const statusLight = slots.statusLight
+    ? <span className="island__mark-light" {...lightProps}>{slots.statusLight}</span>
+    : pluginStatus
+      ? (
+        <span
+          className={pulseClassName}
+          role="status"
+          data-status-source="plugin"
+          data-status-plugin={pluginStatus}
+          data-status-blink={pluginStatusBlink ? "true" : undefined}
+          title={contributed.status?.label}
+          aria-label={contributed.status?.label}
+          {...lightProps}
+        />
+      )
+      : <span className={pulseClassName} {...lightProps} />;
   const items = useCollapsedBarItems({
     visible: onScreen && !isExpanded && !isTucked && !replaced,
     t,
-    statusLight: slots.statusLight
-      ? <span className="island__mark-light" {...{ [OPENS_BAR]: "" }}>{slots.statusLight}</span>
-      : pluginStatus
-        ? (
-          <span
-            className={pulseClassName}
-            role="status"
-            data-status-source="plugin"
-            data-status-plugin={pluginStatus}
-            data-status-blink={pluginStatusBlink ? "true" : undefined}
-            title={contributed.status?.label}
-            aria-label={contributed.status?.label}
-            {...{ [OPENS_BAR]: "" }}
-          />
-        )
-        : <span className={pulseClassName} {...{ [OPENS_BAR]: "" }} />,
+    statusLight,
     hints: contributed.hints,
     slots,
     onOpenPage,
@@ -224,7 +232,7 @@ export function IslandCollapsedBar({
     { auto: overflowMore, forceChip, maxWing: notchWingMax },
   );
   const pillOverflow = usePillOverflow(
-    notch === null && overflowMore,
+    notch === null && overflowMore && !iconOnly,
     !isExpanded && !isTucked,
     { left: leftUnits, center: centerUnits, right: rightUnits },
     barRef,
@@ -233,7 +241,7 @@ export function IslandCollapsedBar({
   const overflow = notch !== null ? notchOverflow : pillOverflow;
   const visibleCenterUnits = centerUnits.filter((unit) => !unit.ids.every((id) => overflow.shelved.has(id)));
   const showCenter = notch === null && visibleCenterUnits.length > 0;
-  useCollapsedContent(barRef, notch === null);
+  useCollapsedContent(barRef, notch === null && !iconOnly);
   useSettledLineEntrance(barRef);
   useCenterClearance(barRef, showCenter && !resolved.coexist && !isExpanded && !isTucked);
   const overflowKey = [...overflow.shelved].join("\n");
@@ -251,11 +259,11 @@ export function IslandCollapsedBar({
 
   const stays = (unit: BarUnit) => !overflow.moved.has(unit.key);
   const crossed = (unit: BarUnit) => overflow.moved.has(unit.key);
-  const left = <>{renderUnits([...leftUnits.filter(stays), ...rightUnits.filter(crossed)], overflow)}{more("left")}</>;
+  const left = <>{renderUnits([...leftUnits.filter(stays), ...rightUnits.filter(crossed)], overflow)}{iconPreview && <CollapsedFit id="messages.icons" floor={0}>{lineView(`${iconPreview.item}.icons`)}</CollapsedFit>}{more("left")}</>;
   const handleCenterClick = (event: MouseEvent<HTMLElement>) => {
     const inner = event.target instanceof Element ? event.target.closest(INTERACTIVE_CENTER) : null;
     if (inner !== null) return;
-    if (event.detail === 0 || !didDragRef.current) {
+    if (!didDragRef.current) {
       if (peekLine && !preview) openPeek();
       else onOpenPage(openTarget);
     }
@@ -287,8 +295,8 @@ export function IslandCollapsedBar({
           onPointerDown={prepareWindowDrag}
           onPointerUp={cancelWindowDrag}
           onPointerCancel={cancelWindowDrag}
-          onClick={(event) => {
-            if (event.detail === 0 || !didDragRef.current) {
+          onClick={() => {
+            if (!didDragRef.current) {
               if (preview) {
                 if (preview.action) runIslandAction(preview.action);
               } else if (peekLine) {
@@ -301,7 +309,7 @@ export function IslandCollapsedBar({
             }
           }}
         >
-          <IslandSummary item={contributed.summary} enabled={!isExpanded && !isTucked} bodyOnly={notch !== null} grow={notch === null}>
+          <IslandSummary item={contributed.summary} enabled={!isExpanded && !isTucked && !iconPreview} bodyOnly={notch !== null} grow={notch === null}>
             {notice ? notice.content : activeAlert ? (
               <AlertPopup alert={activeAlert} sources={alertSources} />
             ) : line?.bare ? lineView(line.item) : <>
@@ -335,11 +343,19 @@ export function IslandCollapsedBar({
         )}
     </>
   );
+  const openIcon = () => {
+    if (didDragRef.current) return;
+    if (contributed.preview) {
+      if (contributed.preview.action) runIslandAction(contributed.preview.action);
+    } else if (peekLine && !notice && !activeAlert) openPeek();
+    else onOpenPage(openTarget);
+  };
   return (
     <div
       ref={barRef}
       className="island__collapsed"
-      data-coexist={resolved.coexist && showCenter ? "" : undefined}
+      data-icon-only={iconOnly ? "" : undefined}
+      data-coexist={!iconOnly && resolved.coexist && showCenter ? "" : undefined}
       data-hiding={hasStrongInterrupt ? "all" : centerItems.length > 0 && !resolved.centerShownAsBar ? "center" : undefined}
       aria-hidden={isExpanded}
       inert={isExpanded}
@@ -347,14 +363,16 @@ export function IslandCollapsedBar({
       onDoubleClick={barGestures.onDoubleClick}
       onMouseDown={barGestures.onMouseDown}
       onAuxClick={barGestures.onAuxClick}
-      onClick={(event) => {
-        if (event.target === event.currentTarget || (event.target instanceof Element && event.target.hasAttribute(OPENS_BAR))) {
+      onClick={iconOnly ? undefined : (event) => {
+        if (!didDragRef.current && (event.target === event.currentTarget || (event.target instanceof Element && event.target.hasAttribute(OPENS_BAR)))) {
           if (peekLine && !preview) openPeek();
           else onOpenPage(openTarget);
         }
       }}
     >
-      {notch ? (
+      {iconOnly ? (
+        <IslandTaskbarIcon light={statusLight} label={collapsedLabel} isExpanded={isExpanded} preview={contributed.preview} previewIcon={contributed.preview && lineView(`${contributed.preview.item}.leading`)} notice={notice?.content} alert={activeAlert} peek={peekLine} onPointerDown={prepareWindowDrag} onPointerEnd={cancelWindowDrag} onOpen={openIcon} />
+      ) : notch ? (
         <>
           <div className="island__notch-row" data-wing-align={wings === "idle" || wings === "dropped" ? notchWingAlign : undefined}>
             <div key={`left:${wings}`} ref={leftWingRef} className="island__notch-wing island__notch-wing--left" {...{ [OPENS_BAR]: "" }}>{alerted && activeAlert ? <NotchAlertLeading alert={activeAlert} sources={alertSources} /> : messaged && preview ? lineView(`${preview.item}.leading`) : left}</div>

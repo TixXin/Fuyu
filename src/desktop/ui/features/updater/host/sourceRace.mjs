@@ -4,6 +4,7 @@ export const CLAIM_BYTES = 64 * 1024;
 export const WATCH_MS = 15000;
 export const SLOW_BYTES = 100 * 1024;
 export const PATIENT_MS = 6000;
+export const PAUSED_MS = 5000;
 
 const isDirect = (lane) => !lane.source.prefix;
 const perSecond = (bytes, elapsedMs) => (bytes * 1000) / Math.max(elapsedMs, 1);
@@ -46,10 +47,10 @@ export function raceSources(sources, attempt, { hedge = true, silentMs = SILENT_
 
     const measure = () => {
       const lane = holder;
-      const speed = perSecond(lane.watched, now() - lane.watchedFrom);
+      const speed = perSecond(lane.watched, lane.movedAt - lane.watchedFrom);
       lane.watchedFrom = now();
       lane.watched = 0;
-      if (speed < slowBytes) {
+      if (speed < slowBytes && now() - lane.movedAt < PAUSED_MS) {
         if (queue.length === 0) settled = true;
         if (!settled || slow.some((other) => other.speed > speed)) {
           giveUp(lane, speed);

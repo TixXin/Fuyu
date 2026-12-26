@@ -43,6 +43,7 @@ const CASES = [
   },
   {
     slug: "calculator",
+    settles: true,
     file: "prefs.json",
     get: CALC.prefs,
     set: CALC.setSettings,
@@ -106,6 +107,7 @@ const CASES = [
   },
   {
     slug: "off-work-countdown",
+    settles: true,
     file: "config.json",
     get: OFF_WORK.snapshot,
     set: OFF_WORK.setSettings,
@@ -199,6 +201,16 @@ const FAKE_SERVICES = [
   ],
 ];
 
+async function change(host, item) {
+  const saving = host.call(item.set, item.patch, { window: "settings" });
+  saving.catch(() => {});
+  if (item.settles) {
+    await host.idle();
+    await host.clock.advance(500);
+  }
+  return saving;
+}
+
 async function openPluginHost(outDir) {
   const host = await createTestHost({
     plugin: outDir,
@@ -260,7 +272,7 @@ for (const item of CASES) {
     const freshHost = await openPluginHost(outDir);
     try {
       assert.equal(existsSync(freshHost.dataDir), false, `${item.slug}: dataDir must not pre-exist`);
-      const saved = await freshHost.call(item.set, item.patch, { window: "settings" });
+      const saved = await change(freshHost, item);
       assert.equal(item.pick(saved), item.expected, `${item.slug}: saved response value`);
       assert.equal(existsSync(join(freshHost.dataDir, item.file)), true, `${item.slug}: ${item.file} created`);
       assert.deepEqual(
@@ -279,7 +291,7 @@ for (const item of CASES) {
       mkdirSync(join(failHost.dir, "data", "@fuyu"), { recursive: true });
       writeFileSync(failHost.dataDir, "blocker", "utf8");
       await assert.rejects(
-        failHost.call(item.set, item.patch, { window: "settings" }),
+        change(failHost, item),
         `${item.slug}: setSettings must reject when ctx.dataDir write fails`,
       );
       const afterFail = item.pick(await failHost.call(item.get, undefined, { window: "settings" }));

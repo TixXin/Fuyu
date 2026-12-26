@@ -167,6 +167,20 @@ fn formats_connected_and_updated_hook_reminders_in_both_languages() {
 }
 
 #[test]
+fn a_changed_codex_connection_says_the_new_hooks_need_trust() {
+    let of = |codex| hooks_state(&[("codex", codex), ("claudeCode", HookInstallState::Current)], false);
+    let targets = vec!["codex".to_owned()];
+    let detail = |before, locale| {
+        format_auto_hook_reminder(&of(before), &of(HookInstallState::Current), &targets, locale).unwrap().detail.unwrap()
+    };
+    for before in [HookInstallState::Outdated, HookInstallState::NotInstalled] {
+        assert!(detail(before, Locale::Chinese).contains("「Hooks need review」时，选「Trust all and continue」"));
+        assert!(detail(before, Locale::English).contains("shows “Hooks need review”, choose “Trust all and continue”"));
+    }
+    assert_eq!(detail(HookInstallState::Current, Locale::Chinese), "重启后生效。");
+}
+
+#[test]
 fn keep_awake_requires_enabled_and_active_waiting_or_pending_approval() {
     assert!(!should_keep_awake_for_agents(["running"], false, false));
     assert!(!should_keep_awake_for_agents(Vec::<&str>::new(), true, false));

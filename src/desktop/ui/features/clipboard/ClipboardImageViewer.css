@@ -150,6 +150,11 @@
 }
 
 .clipboard-ocr__status {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   color: rgba(var(--pop-ink), 0.6);
   font-size: 11px;
 }
