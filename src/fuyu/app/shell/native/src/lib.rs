@@ -35,3 +35,5 @@ pub use taskbar::{Taskbar, TaskbarPart};
 pub use toast::{Toast, ToastButton, ToastIdentity, ToastPermission, ToastTold, Toasts, shows_words_when_locked, toast_permission};
 pub use toast_gone::forget as forget_toast_identity;
 pub use tray::{Icon, Row, Tray, TrayTold, context_menu};
+#[cfg(target_os = "macos")]
+pub use tray::StatusItem;

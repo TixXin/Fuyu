@@ -2,11 +2,16 @@ use std::{cell::{Cell, RefCell}, sync::Arc};
 
 use raw_window_handle::HasWindowHandle;
 use tray_icon::{
-    MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
+    MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent, TrayIconId,
     menu::{CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu},
 };
 
 use crate::screen::Pixels;
+
+#[cfg(target_os = "macos")]
+mod mac;
+#[cfg(target_os = "macos")]
+pub use mac::StatusItem;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Icon {
@@ -26,6 +31,8 @@ pub enum Row {
 pub enum TrayTold {
     Clicked(Pixels),
     Picked(String),
+    #[cfg(target_os = "macos")]
+    StatusItem { id: String, primary: bool },
 }
 
 pub struct Tray {
@@ -76,16 +83,33 @@ fn area(rect: tray_icon::Rect) -> Pixels {
     Pixels::new(whole(rect.position.x), whole(rect.position.y), across, down)
 }
 
+fn click(main: &TrayIconId, event: TrayIconEvent) -> Option<TrayTold> {
+    let TrayIconEvent::Click { id, button, button_state: MouseButtonState::Up, rect, .. } = event else { return None };
+    if !matches!(button, MouseButton::Left | MouseButton::Right) {
+        return None;
+    }
+    if &id == main {
+        return Some(TrayTold::Clicked(area(rect)));
+    }
+    #[cfg(target_os = "macos")]
+    if mac::belongs_to(main, &id) {
+        let primary = button == MouseButton::Left && !mac::control_click();
+        return Some(TrayTold::StatusItem { id: id.0, primary });
+    }
+    None
+}
+
 impl Tray {
     pub fn show(icon: Icon, hint: &str, told: Arc<dyn Fn(TrayTold) + Send + Sync>) -> std::io::Result<Self> {
+        let builder = TrayIconBuilder::new().with_tooltip(hint).with_menu_on_left_click(false);
+        let main = builder.id().clone();
         let picked = Arc::clone(&told);
         MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| picked(TrayTold::Picked(event.id.0)))));
         TrayIconEvent::set_event_handler(Some(move |event| {
-            if let TrayIconEvent::Click { rect, button: MouseButton::Left | MouseButton::Right, button_state: MouseButtonState::Up, .. } = event {
-                told(TrayTold::Clicked(area(rect)));
+            if let Some(message) = click(&main, event) {
+                told(message);
             }
         }));
-        let builder = TrayIconBuilder::new().with_tooltip(hint).with_menu_on_left_click(false);
         #[cfg(target_os = "macos")]
         let builder = builder.with_icon_templated(image(icon)?);
         #[cfg(not(target_os = "macos"))]
@@ -133,6 +157,40 @@ impl Tray {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn mouse(id: &str, button: MouseButton, button_state: MouseButtonState) -> TrayIconEvent {
+        let position = tray_icon::dpi::PhysicalPosition::new(20.0, 10.0);
+        TrayIconEvent::Click {
+            id: id.into(), button, button_state, position,
+            rect: tray_icon::Rect { position, size: tray_icon::dpi::PhysicalSize::new(24, 18) },
+        }
+    }
+
+    #[test]
+    fn the_card_only_opens_on_the_main_icons_left_and_right_releases() {
+        let main = TrayIconId::new("main");
+        let card = TrayTold::Clicked(Pixels::new(20, 10, 24, 18));
+        for button in [MouseButton::Left, MouseButton::Right] {
+            assert_eq!(click(&main, mouse("main", button, MouseButtonState::Up)), Some(card.clone()));
+            assert_eq!(click(&main, mouse("main", button, MouseButtonState::Down)), None);
+            assert_eq!(click(&main, mouse("waiting", button, MouseButtonState::Up)), None);
+        }
+        assert_eq!(click(&main, mouse("main", MouseButton::Middle, MouseButtonState::Up)), None);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn plugin_buttons_have_their_own_events_and_never_pick_menu_rows() {
+        let main = TrayIconId::new("main");
+        let id = mac::item_id(&main, &TrayIconId::new("first"), "quit");
+        for button in [MouseButton::Left, MouseButton::Right] {
+            let item = TrayTold::StatusItem { id: id.clone(), primary: button == MouseButton::Left };
+            assert_eq!(click(&main, mouse(&id, button, MouseButtonState::Up)), Some(item));
+            assert_eq!(click(&main, mouse(&id, button, MouseButtonState::Down)), None);
+            assert_eq!(click(&TrayIconId::new("waiting"), mouse(&id, button, MouseButtonState::Up)), None);
+        }
+        assert_ne!(id, mac::item_id(&main, &TrayIconId::new("second"), "quit"));
+    }
 
     #[cfg(not(target_os = "macos"))]
     #[test]
