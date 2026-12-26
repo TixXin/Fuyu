@@ -2,62 +2,93 @@ use std::rc::Rc;
 
 use app_kit::{Theme, Tip, Tween, unit};
 use gpui::{
-    App, Context, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, Role,
-    StatefulInteractiveElement, Styled, Window, div, px, transparent_black,
+    App, Context, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, Role,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, transparent_black,
 };
 use serde::{Deserialize, Serialize};
 
 use super::{FreshSettings, TOP};
 use crate::Word;
 
-const WIDE: f32 = 32.0;
-const TALL: f32 = 28.0;
+const WIDE: f32 = 28.0;
+const TALL: f32 = 26.0;
+const ICON: (f32, f32) = (17.0, 14.0);
+const ICON_ROUND: f32 = 4.0;
 const EDGE: f32 = 8.0;
+const STEP: f32 = WIDE + 2.0;
 const AFTER_LIGHTS: f32 = 84.0;
 const BAR_OPEN: f32 = 4.5;
 const BAR_SHUT: f32 = 1.5;
 const BAR_ON_THE_WAY_OUT: f32 = 2.5;
 const PRESSED: f32 = 0.86;
+const IN_TURN: f32 = 0.12;
+const HELD_ON_LEFT: u8 = 3;
+const HELD_ON_RIGHT: u8 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct Side {
     pub(super) open: bool,
-    pub(super) switch_on_right: bool,
+    pub(super) on_right: bool,
 }
 
 impl Default for Side {
     fn default() -> Self {
         Self {
             open: true,
-            switch_on_right: false,
+            on_right: false,
         }
     }
 }
 
 pub(super) struct Switch {
     side: Side,
-    pub(super) shown: Tween,
-    place: Tween,
+    left: Tween,
+    right: Tween,
+    hop: Tween,
     bar: Tween,
     squeeze: Tween,
     hovered: bool,
+    handle: FocusHandle,
 }
 
 const fn flag(on: bool) -> f32 {
     if on { 1.0 } else { 0.0 }
 }
 
+fn between(from: f32, to: f32, at: f32) -> f32 {
+    ((at - from) / (to - from)).clamp(0.0, 1.0)
+}
+
+fn held(x: f32, theme: &Theme) -> impl IntoElement {
+    div()
+        .absolute()
+        .top(unit((TOP - ICON.1) / 2.0))
+        .left(unit(x + (WIDE - ICON.0) / 2.0))
+        .w(unit(ICON.0))
+        .h(unit(ICON.1))
+        .rounded(unit(ICON_ROUND))
+        .border_1()
+        .border_dashed()
+        .border_color(theme.colors.line_strong)
+}
+
 impl Switch {
-    pub(super) const fn new(side: Side) -> Self {
+    pub(super) fn new(side: Side, cx: &App) -> Self {
         Self {
             side,
-            shown: Tween::new(flag(side.open)),
-            place: Tween::new(flag(side.switch_on_right)),
+            left: Tween::new(flag(side.open && !side.on_right)),
+            right: Tween::new(flag(side.open && side.on_right)),
+            hop: Tween::new(flag(side.on_right)),
             bar: Tween::new(if side.open { BAR_OPEN } else { BAR_SHUT }),
             squeeze: Tween::new(1.0),
             hovered: false,
+            handle: cx.focus_handle().tab_index(0).tab_stop(true),
         }
+    }
+
+    pub(super) fn shown(&self, window: &Window, cx: &App) -> (f32, f32) {
+        (self.left.now(window, cx), self.right.now(window, cx))
     }
 
     fn aim_bar(&mut self, cx: &App) {
@@ -68,36 +99,41 @@ impl Switch {
         };
         self.bar.aim(bar, cx);
     }
-
-    fn x(&self, window: &Window, cx: &App) -> f32 {
-        let left = if cfg!(target_os = "macos") {
-            AFTER_LIGHTS
-        } else {
-            EDGE
-        };
-        let one = f32::from(window.rem_size()) / 16.0;
-        let wide = f32::from(window.viewport_size().width) / one;
-        let right = (wide - EDGE - WIDE).max(left);
-        left + (right - left) * self.place.now(window, cx)
-    }
 }
 
 impl FreshSettings {
     fn toggle_side(&mut self, cx: &mut Context<Self>) {
         let switch = &mut self.switch;
         switch.side.open = !switch.side.open;
-        switch.shown.aim(flag(switch.side.open), cx);
+        let shown = flag(switch.side.open);
+        if switch.side.on_right {
+            switch.right.aim(shown, cx);
+        } else {
+            switch.left.aim(shown, cx);
+        }
         switch.hovered = false;
         switch.aim_bar(cx);
         self.keep_side(cx);
     }
 
-    fn put_switch(&mut self, on_right: bool, cx: &mut Context<Self>) {
-        if self.switch.side.switch_on_right == on_right {
+    fn put_side(&mut self, on_right: bool, cx: &mut Context<Self>) {
+        let switch = &mut self.switch;
+        if switch.side.on_right == on_right {
             return;
         }
-        self.switch.side.switch_on_right = on_right;
-        self.switch.place.aim(flag(on_right), cx);
+        let was_open = std::mem::replace(&mut switch.side.open, true);
+        switch.side.on_right = on_right;
+        let (left, right) = (flag(!on_right), flag(on_right));
+        if was_open {
+            switch.left.travel(left, cx);
+            switch.right.travel(right, cx);
+        } else {
+            switch.left.aim(left, cx);
+            switch.right.aim(right, cx);
+        }
+        switch.hop.travel(right, cx);
+        switch.hovered = false;
+        switch.aim_bar(cx);
         self.keep_side(cx);
     }
 
@@ -113,15 +149,53 @@ impl FreshSettings {
 
     fn switch_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         match event.keystroke.key.as_str() {
-            "left" => self.put_switch(false, cx),
-            "right" => self.put_switch(true, cx),
+            "left" => self.put_side(false, cx),
+            "right" => self.put_side(true, cx),
             _ => return,
         }
         cx.stop_propagation();
     }
 
-    pub(super) fn draw_switch(
+    pub(super) fn draw_strip(
         &self,
+        theme: &Rc<Theme>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let hop = self.switch.hop.now(window, cx);
+        let one = f32::from(window.rem_size()) / 16.0;
+        let first = if cfg!(target_os = "macos") {
+            AFTER_LIGHTS
+        } else {
+            EDGE
+        };
+        let last = f32::from(window.viewport_size().width) / one - EDGE - WIDE;
+        let on_left = (0..HELD_ON_LEFT).map(|at| {
+            let from = 0.25 + IN_TURN * f32::from(at);
+            first + STEP * (f32::from(at + 1) - between(from, from + 0.5, hop))
+        });
+        let on_right = (0..HELD_ON_RIGHT).map(|at| {
+            let from = 0.1 + IN_TURN * f32::from(HELD_ON_RIGHT - 1 - at);
+            last - STEP * (f32::from(at) + between(from, from + 0.5, hop))
+        });
+        let (gone, come) = (between(0.0, 0.5, hop), between(0.5, 1.0, hop));
+        div()
+            .absolute()
+            .inset_0()
+            .children(on_left.chain(on_right).map(|x| held(x, theme)))
+            .when(gone < 1.0, |made| {
+                made.child(self.draw_switch(false, first, 1.0 - gone, theme, window, cx))
+            })
+            .when(come > 0.0, |made| {
+                made.child(self.draw_switch(true, last, come, theme, window, cx))
+            })
+    }
+
+    fn draw_switch(
+        &self,
+        on_right: bool,
+        x: f32,
+        landed: f32,
         theme: &Rc<Theme>,
         window: &Window,
         cx: &mut Context<Self>,
@@ -132,12 +206,14 @@ impl FreshSettings {
         let size = |side: f32| unit(side * squeeze);
         let icon = div()
             .flex_none()
-            .w(size(17.0))
-            .h(size(14.0))
-            .rounded(size(4.0))
+            .w(size(ICON.0))
+            .h(size(ICON.1))
+            .rounded(size(ICON_ROUND))
             .border(size(1.4))
             .border_color(colors.dim)
             .p(size(1.3))
+            .flex()
+            .when(on_right, Styled::justify_end)
             .child(
                 div()
                     .h_full()
@@ -150,25 +226,28 @@ impl FreshSettings {
         } else {
             Word::SideShow
         };
-        let other = if switch.side.switch_on_right {
-            Word::SwitchToLeft
+        let other = if switch.side.on_right {
+            Word::SideToLeft
         } else {
-            Word::SwitchToRight
+            Word::SideToRight
         };
         let tip = format!("{}\n{}", words.text(theme.lang), other.text(theme.lang));
         div()
-            .id("side-switch")
+            .id(("side-switch", usize::from(on_right)))
             .role(Role::Button)
             .aria_label(words.shared(theme.lang))
             .aria_expanded(switch.side.open)
-            .tab_index(0)
             .occlude()
             .absolute()
-            .top(unit((TOP - TALL) / 2.0))
-            .left(unit(switch.x(window, cx)))
+            .top(unit(TOP * (landed - 1.0) + (TOP - TALL) / 2.0))
+            .left(unit(x))
+            .opacity(landed)
+            .when(on_right == switch.side.on_right, |made| {
+                made.track_focus(&switch.handle)
+            })
             .w(unit(WIDE))
             .h(unit(TALL))
-            .rounded(unit(9.0))
+            .rounded(unit(8.0))
             .border(px(1.5))
             .border_color(transparent_black())
             .focus_visible(move |style| style.border_color(colors.focus))
@@ -197,7 +276,7 @@ impl FreshSettings {
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(|this, _, _, cx| {
-                    this.put_switch(!this.switch.side.switch_on_right, cx);
+                    this.put_side(!this.switch.side.on_right, cx);
                     cx.stop_propagation();
                 }),
             )

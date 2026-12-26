@@ -26,16 +26,16 @@ fn press(x: f32, button: MouseButton, kept: &Preferences, cx: &mut VisualTestCon
     let at = point(px(x), px(21.0));
     cx.simulate_mouse_down(at, button, Modifiers::none());
     cx.simulate_mouse_up(at, button, Modifiers::none());
-    let slide = Theme::new(&Spec::default()).motion.slide;
-    cx.executor().advance_clock(slide * 2);
+    let travel = Theme::new(&Spec::default()).motion.travel;
+    cx.executor().advance_clock(travel * 2);
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
     let side = kept.get::<Side>(SIDEBAR).unwrap().unwrap_or_default();
-    (side.open, side.switch_on_right)
+    (side.open, side.on_right)
 }
 
 #[gpui::test]
-fn the_button_hides_the_sidebar_and_a_right_click_moves_the_button(cx: &mut TestAppContext) {
+fn the_button_hides_the_sidebar_and_a_right_click_moves_it_to_the_other_side(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let (kept, cx) = opened(folder.path(), cx);
     let wide = cx.update(|window, _| f32::from(window.viewport_size().width));
@@ -46,5 +46,7 @@ fn the_button_hides_the_sidebar_and_a_right_click_moves_the_button(cx: &mut Test
     assert_eq!(press(IN_LEFT_SLOT, second, &kept, cx), (true, true));
     assert_eq!(press(IN_LEFT_SLOT, main, &kept, cx), (true, true));
     assert_eq!(press(right, main, &kept, cx), (false, true));
-    assert_eq!(press(right, second, &kept, cx), (false, false));
+    assert_eq!(press(right, second, &kept, cx), (true, false));
+    assert_eq!(press(right, main, &kept, cx), (true, false));
+    assert_eq!(press(IN_LEFT_SLOT, main, &kept, cx), (false, false));
 }

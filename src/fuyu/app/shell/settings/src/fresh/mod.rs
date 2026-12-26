@@ -48,7 +48,7 @@ impl FreshSettings {
                 .unwrap_or_default(),
             kept,
             glow: None,
-            switch: Switch::new(side),
+            switch: Switch::new(side, cx),
             saving: Task::ready(()),
             handle,
         }
@@ -97,15 +97,20 @@ fn top() -> impl IntoElement {
         .h(unit(TOP))
 }
 
-fn sidebar(shown: f32, theme: &Theme) -> impl IntoElement {
+fn sidebar(on_right: bool, shown: f32, theme: &Theme) -> impl IntoElement {
     let inside = div()
-        .id("sidebar")
+        .id(("sidebar", usize::from(on_right)))
         .role(Role::Navigation)
         .aria_label(Word::Pages.shared(theme.lang))
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .when(on_right, Styled::right_0)
+        .when(!on_right, Styled::left_0)
         .w(unit(SIDE))
-        .h_full()
         .opacity(shown);
     div()
+        .relative()
         .flex_none()
         .w(unit(SIDE * shown))
         .h_full()
@@ -132,9 +137,9 @@ impl Render for FreshSettings {
         let around = Theme::of(cx);
         let theme = Rc::new(around.on(self.ground));
         let inner = Rc::new(around.on_sheet(self.ground));
-        let gap = unit(GAP);
-        let shown = self.switch.shown.now(window, cx);
-        let aside = (1.0 - shown) * GAP;
+        let (on_left, on_right) = self.switch.shown(window, cx);
+        let margin = |shown: f32| GAP * (1.0 - shown);
+        let taken = move |shown: f32| SIDE * shown + margin(shown);
         let paint = self.glow.as_ref().map(Glow::paint);
         let glow = canvas(
             |_, _, _| {},
@@ -142,10 +147,8 @@ impl Render for FreshSettings {
                 let Some(paint) = paint else {
                     return;
                 };
-                let gap = gap.to_pixels(window.rem_size());
-                let left = SIDE * shown + aside;
-                let from = whole.origin + point(px(left * one), px(TOP * one));
-                let to = whole.bottom_right() - point(gap, gap);
+                let from = whole.origin + point(px(taken(on_left) * one), px(TOP * one));
+                let to = whole.bottom_right() - point(px(taken(on_right) * one), px(GAP * one));
                 paint(Bounds::from_corners(from, to), window);
             },
         );
@@ -162,19 +165,20 @@ impl Render for FreshSettings {
                     .min_h_0()
                     .w_full()
                     .flex()
-                    .child(sidebar(shown, &theme))
+                    .child(sidebar(false, on_left, &theme))
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .h_full()
-                            .pl(unit(aside))
-                            .pr(gap)
-                            .pb(gap)
+                            .pl(unit(margin(on_left)))
+                            .pr(unit(margin(on_right)))
+                            .pb(unit(GAP))
                             .child(sheet(inner)),
-                    ),
+                    )
+                    .child(sidebar(true, on_right, &theme)),
             )
-            .child(self.draw_switch(&theme, window, cx));
+            .child(self.draw_strip(&theme, window, cx));
         div()
             .id("fresh-settings")
             .track_focus(&self.handle)

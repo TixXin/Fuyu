@@ -45,8 +45,8 @@ words! {
     Settings: "设置", "Settings";
     SideHide: "收起侧栏", "Hide sidebar";
     SideShow: "展开侧栏", "Show sidebar";
-    SwitchToRight: "右键把按钮换到右边", "Right-click to move this button to the right";
-    SwitchToLeft: "右键把按钮换到左边", "Right-click to move this button to the left";
+    SideToRight: "右键把侧栏换到右边", "Right-click to move the sidebar to the right";
+    SideToLeft: "右键把侧栏换到左边", "Right-click to move the sidebar to the left";
     Search: "搜索设置", "Search settings";
     SearchNothing: "没有找到", "Nothing found";
     SearchHint: "换个词试试，中文英文都行", "Try another word, in Chinese or English";
