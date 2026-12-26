@@ -79,7 +79,9 @@ pub fn resume(work: &Path, version: &str, install: &Path, format: u32, process: 
         return if starts <= MOST_STARTS { Resume::Open } else { give_up(work, plan, process) };
     }
     if plan.from == version {
-        let _ = restore(&plan);
+        if cfg!(not(target_os = "macos")) {
+            let _ = restore(&plan);
+        }
         let data = put_data_back(&plan);
         if data != PutBack::Unneeded {
             note_failure(&plan, true, data);

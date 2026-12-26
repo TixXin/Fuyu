@@ -26,12 +26,8 @@ impl Start for Started {
             if healthy.is_file() {
                 return Seen::Healthy;
             }
-            if let Some(ended) = self.0.try_wait().map_or(Some(false), |ended| ended.map(|status| status.success())) {
-                return match (healthy.is_file(), ended) {
-                    (true, _) => Seen::Healthy,
-                    (false, true) => Seen::Still,
-                    (false, false) => Seen::Gone,
-                };
+            if !matches!(self.0.try_wait(), Ok(None)) {
+                return Seen::once_ended(healthy);
             }
             if Instant::now() >= until {
                 return Seen::Still;

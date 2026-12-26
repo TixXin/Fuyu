@@ -486,3 +486,14 @@ fn a_file_that_is_held_does_not_keep_the_others_from_going_back() {
     assert_eq!(held(&plan), ["old", "old"]);
     drop(unchanged);
 }
+
+#[test]
+fn a_version_that_ended_is_judged_by_what_it_left_and_not_by_how_it_ended() {
+    let folder = tempfile::tempdir().unwrap();
+    let healthy = folder.path().join(HEALTHY);
+    assert_eq!(Seen::once_ended(&healthy), Seen::Gone);
+    std::fs::write(folder.path().join(CLOSED), "").unwrap();
+    assert_eq!(Seen::once_ended(&healthy), Seen::Still);
+    std::fs::write(&healthy, "").unwrap();
+    assert_eq!(Seen::once_ended(&healthy), Seen::Healthy);
+}

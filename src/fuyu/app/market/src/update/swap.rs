@@ -55,6 +55,18 @@ pub enum Outcome {
     StillRunning,
 }
 
+impl Seen {
+    pub fn once_ended(healthy: &Path) -> Self {
+        if healthy.is_file() {
+            Self::Healthy
+        } else if healthy.with_file_name(CLOSED).is_file() {
+            Self::Still
+        } else {
+            Self::Gone
+        }
+    }
+}
+
 pub trait Start {
     fn seen(&mut self, healthy: &Path, wait: Duration) -> Seen;
 }

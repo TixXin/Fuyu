@@ -71,7 +71,7 @@ static ON_TRIAL: OnceLock<PathBuf> = OnceLock::new();
 
 pub fn note_a_trial(data: &Path) {
     let work = work(data);
-    if cfg!(target_os = "macos") && waits_to_be_confirmed(&work) {
+    if waits_to_be_confirmed(&work) {
         let _ = ON_TRIAL.set(work.join(CLOSED));
     }
 }

@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use app_market::update::{CLOSED, PENDING, PREVIOUS, Plan, Runs, Seen, Start, copy_tree};
+use app_market::update::{PENDING, PREVIOUS, Plan, Runs, Seen, Start, copy_tree};
 
 const OPEN: &str = "/usr/bin/open";
 const TAR: &str = "/usr/bin/tar";
@@ -37,13 +37,7 @@ impl Start for Started {
                 return Seen::Healthy;
             }
             if !matches!(self.open.try_wait(), Ok(None)) {
-                return if healthy.is_file() {
-                    Seen::Healthy
-                } else if healthy.with_file_name(CLOSED).is_file() {
-                    Seen::Still
-                } else {
-                    Seen::Gone
-                };
+                return Seen::once_ended(healthy);
             }
             if Instant::now() >= until {
                 return Seen::Still;
