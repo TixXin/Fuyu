@@ -1,8 +1,8 @@
-use std::{rc::Rc, sync::Arc};
+use std::{cell::RefCell, rc::Rc, sync::Arc};
 
-use app_kernel::Kernel;
-use app_kit::{Size as Step, Theme};
-use app_shell_core::{place::{Edge, Rect}, popup::{Anchor, EdgeBar, WindowStyle}};
+use app_kernel::{Kernel, Status};
+use app_kit::{Size as Step, Theme, scope};
+use app_shell_core::{place::{Edge, Rect}, popup::{Anchor, EdgeBar, EdgeOwner, WindowStyle}};
 use app_shell_ui::{Popup, PopupSpec, Stays};
 use fuyu_api::{Caller, Failure, PointEntry, Signal, SignalKind};
 use fuyu_contracts_island::{EdgeSide, EdgeWindow, WindowAt, WindowKind};
@@ -24,6 +24,7 @@ pub(super) struct Plan {
     pub(super) aim: Anchor,
     edge: Option<EdgeBar>,
     display: Option<String>,
+    auto_hide: bool,
 }
 
 impl Plan {
@@ -31,7 +32,7 @@ impl Plan {
         let edge = EdgeWindow::of(point)?;
         let stays = stays(point).ok_or_else(unsupported)?;
         let Some(edge) = edge else {
-            return Ok(Self { stays, aim: anchor(stays), edge: None, display: None });
+            return Ok(Self { stays, aim: anchor(stays), edge: None, display: None, auto_hide: false });
         };
         if at.is_some() {
             return Err(fixed());
@@ -41,6 +42,7 @@ impl Plan {
             aim: Anchor::Center,
             edge: Some(layout(&edge)?),
             display: edge.display.filter(|id| id != "primary"),
+            auto_hide: edge.auto_hide,
         })
     }
 
@@ -71,14 +73,53 @@ impl Plan {
             let popup = Popup::new(spec, host.clone(), cx).managed(style, native);
             let Some((bar, kernel)) = dock else { return popup };
             let waiting = self.display.is_some();
+            let popup = popup.on_edge(bar, waiting);
+            let popup = if self.auto_hide {
+                popup.auto_hide_edge(owner(Arc::clone(&kernel), host.at.clone(), bar, self.display.clone()))
+            } else {
+                popup
+            };
             watch(kernel, self.display, cx);
-            popup.on_edge(bar, waiting)
+            popup
         });
         if let Some((_, source)) = parent {
             let frame = source.read(cx).frame_on_screen().ok_or_else(unsupported)?;
             popup.update(cx, |popup, cx| popup.beside(frame, cx));
         }
         Ok(popup)
+    }
+}
+
+fn owner(kernel: Arc<Kernel>, at: At, bar: EdgeBar, display: Option<String>) -> impl Fn(bool) -> EdgeOwner {
+    let current = {
+        let kernel = Arc::clone(&kernel);
+        let plugin = at.plugin.clone();
+        move || kernel.plugins().into_iter().find(|one| one.id == plugin).and_then(|one| one.manifest)
+    };
+    let previous = RefCell::new(current().map(|manifest| Arc::downgrade(&manifest)));
+    move |confirm| {
+        match kernel.status(&at.plugin) {
+            Some(Status::Idle | Status::Running) => {}
+            Some(Status::Starting | Status::Waiting { .. } | Status::Updating) => return EdgeOwner::Paused,
+            _ => return EdgeOwner::Replaced,
+        }
+        if !confirm && previous.borrow().as_ref().is_some_and(|last| last.strong_count() > 0) {
+            return EdgeOwner::Active;
+        }
+        let Some(manifest) = current() else { return EdgeOwner::Replaced };
+        let next = Arc::downgrade(&manifest);
+        if previous.borrow().as_ref().is_some_and(|last| last.ptr_eq(&next)) {
+            return EdgeOwner::Active;
+        }
+        let id = at.surface.id.split('#').next().unwrap_or_default();
+        let plan = manifest.points.iter().find(|point| point.kind == fuyu_api::Point::Window && point.id == id)
+            .and_then(|point| Plan::new(point, None, |_| Anchor::Center).ok());
+        if plan.is_some_and(|plan| plan.auto_hide && plan.edge == Some(bar) && plan.display == display) {
+            *previous.borrow_mut() = Some(next);
+            EdgeOwner::Paused
+        } else {
+            EdgeOwner::Replaced
+        }
     }
 }
 
@@ -142,8 +183,20 @@ impl Inside {
         let bridge = self.bridge();
         let inside = bridge.as_ref().and_then(|bridge| bridge.element(&self.at));
         let toasts = inside.as_ref().and_then(|view| view.read(cx).toasts());
-        if bridge.is_some_and(|bridge| bridge.is_edge(&self.at, cx)) {
-            return div().relative().size_full().overflow_hidden().children(inside).children(toasts).into_any_element();
+        if let Some(popup) = bridge.and_then(|bridge| bridge.popup(&self.at))
+            && popup.read(cx).is_edge()
+        {
+            let content = div().relative().size_full().overflow_hidden().children(inside).children(toasts);
+            if let Some(layers) = popup.read(cx).edge_layers() {
+                layers.clear();
+                let mouse = popup.downgrade();
+                let keys = popup.downgrade();
+                let content = content
+                    .capture_any_mouse_down(move |_, _, cx| drop(mouse.update(cx, |popup, _| popup.edge_interaction())))
+                    .capture_key_down(move |_, _, cx| drop(keys.update(cx, |popup, _| popup.edge_interaction())));
+                return scope(Theme::of(cx), content).track_popups(Some(layers)).into_any_element();
+            }
+            return content.into_any_element();
         }
         let theme = Theme::of(cx);
         let (host, at) = (self.bridge.clone(), self.at.clone());
@@ -177,13 +230,19 @@ mod tests {
         let mut point = PointEntry::new(Point::Window, "bar".to_owned(), Words::default());
         point.extra.insert("window".into(), json!("small"));
         let plain = Plan::new(&point, None, |_| Anchor::At((130, 50))).unwrap();
+        assert!(!plain.auto_hide);
         assert_eq!(plain.stays, Stays::UntilClosedWhereItWasPut);
         assert_eq!(plain.aim, Anchor::At((130, 50)));
         point.extra.insert("edge".into(), json!({"side":"right", "thickness":28, "length":1200, "display":"21"}));
         let plan = Plan::new(&point, None, |_| panic!("free placement")).unwrap();
+        assert!(!plan.auto_hide);
         assert_eq!(plan.size(&point), (28, 1200));
         assert_eq!(plan.stays, Stays::UntilClosed);
         assert_eq!(plan.display.as_deref(), Some("21"));
+        point.extra.get_mut("edge").unwrap()["auto_hide"] = json!(true);
+        let auto = Plan::new(&point, None, |_| panic!("free placement")).unwrap();
+        assert!(auto.auto_hide);
+        assert_eq!(auto.size(&point), (28, 1200));
         for at in [WindowAt::Center, WindowAt::Pointer] {
             let error = Plan::new(&point, Some(at), |_| Anchor::Pointer).err().unwrap();
             assert!(error.is(Failure::UNSUPPORTED) && error.message.contains("edge"));

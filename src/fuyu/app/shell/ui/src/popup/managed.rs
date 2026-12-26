@@ -3,7 +3,7 @@ use std::{rc::Rc, time::Duration};
 use app_kit::{Radius, Theme};
 use app_shell_core::{
     place::Rect,
-    popup::{Anchor, LOOK_AGAIN_MS, ViewSize, WindowStyle, logical, view_frame},
+    popup::{Anchor, EdgeOwner, LOOK_AGAIN_MS, ViewSize, WindowStyle, logical, view_frame},
 };
 use app_shell_native::{Outline, Panel, Reason, shift_down};
 use futures::channel::oneshot;
@@ -31,6 +31,9 @@ impl Popup {
     }
 
     pub fn bounds(&self) -> Option<Rect> {
+        if self.auto_hides() {
+            return self.edge_bounds();
+        }
         let scale = self.panel.as_ref().map_or(1.0, Panel::scale);
         self.frame().filter(|frame| frame.is_usable()).map(|frame| logical(frame, scale))
     }
@@ -62,6 +65,9 @@ impl Popup {
     }
 
     pub fn frame_on_screen(&self) -> Option<Rect> {
+        if self.edge_tucked() {
+            return self.at;
+        }
         self.frame().filter(|frame| frame.is_usable()).or(self.at)
     }
 
@@ -124,7 +130,11 @@ impl Popup {
             return;
         };
         let (send, done) = oneshot::channel();
+        let owner = self.edge_owner();
         panel.soon(move |panel| {
+            if owner.is_some_and(|owner| send.is_canceled() || owner(true) == EdgeOwner::Replaced) {
+                return;
+            }
             let supported = panel.topmost(style.topmost);
             if supported {
                 if style.click_through {
@@ -154,7 +164,9 @@ impl Popup {
             return;
         }
         let Some(bounds) = self.bounds() else { return };
-        self.at = self.frame();
+        if !self.auto_hides() {
+            self.at = self.frame();
+        }
         self.spec.size = size(bounds.width as f32, bounds.height as f32);
         if !self.is_edge() && let (Some(panel), Some(window)) = (&self.panel, self.window)
             && self.style.is_some_and(|style| !style.normal)

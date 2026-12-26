@@ -28,6 +28,8 @@ pub struct EdgeWindow {
     pub length: Option<u32>,
     /// screen/v1 的显示器 id。省略或填 primary 都选主屏。
     pub display: Option<String>,
+    /// 鼠标移开后暂收，靠近原来的边段再展开。默认关闭。暂收时窗口仍算打开。
+    pub auto_hide: bool,
 }
 
 fn invalid(reason: impl Into<String>) -> Failure {
@@ -58,7 +60,7 @@ impl EdgeWindow {
         }
         let object = value.as_object().ok_or_else(|| invalid("edge must be an object"))?;
         for key in object.keys() {
-            if !matches!(key.as_str(), "side" | "thickness" | "length" | "display") {
+            if !matches!(key.as_str(), "side" | "thickness" | "length" | "display" | "auto_hide") {
                 return Err(invalid(format!("unknown edge field: {key}")));
             }
         }
@@ -81,7 +83,11 @@ impl EdgeWindow {
                 Some(id.to_owned())
             }
         };
-        Ok(Some(Self { side, thickness, length, display }))
+        let auto_hide = match object.get("auto_hide") {
+            None => false,
+            Some(value) => value.as_bool().ok_or_else(|| invalid("edge.auto_hide must be a boolean"))?,
+        };
+        Ok(Some(Self { side, thickness, length, display, auto_hide }))
     }
 }
 
@@ -99,9 +105,14 @@ mod tests {
     fn ordinary_windows_stay_ordinary_and_edge_is_flattened() {
         assert_eq!(parse(r#""window":"small","width":240"#).unwrap(), None);
         let bar = parse(r#""window":"small","edge":{"side":"bottom","thickness":36}"#).unwrap().unwrap();
+        assert!(!bar.auto_hide);
         assert_eq!((bar.side, bar.thickness, bar.length, bar.display), (EdgeSide::Bottom, 36, None, None));
         let bar = parse(r#""window":"small","remember":false,"edge":{"side":"left","thickness":64.0,"length":500,"display":"42"}"#).unwrap().unwrap();
         assert_eq!((bar.length, bar.display.as_deref()), (Some(500), Some("42")));
+        for enabled in [false, true] {
+            let input = format!(r#""window":"small","edge":{{"side":"right","thickness":40,"auto_hide":{enabled}}}"#);
+            assert_eq!(parse(&input).unwrap().unwrap().auto_hide, enabled);
+        }
     }
 
     #[test]
@@ -121,6 +132,8 @@ mod tests {
             r#"{"side":"top","thickness":1,"length":null}"#, r#"{"side":"top","thickness":1,"length":16385}"#,
             r#"{"side":"top","thickness":1,"display":42}"#, r#"{"side":"top","thickness":1,"display":" "}"#,
             r#"{"side":"top","thickness":1,"display":null}"#, r#"{"side":"top","thickness":1,"reserve":true}"#,
+            r#"{"side":"left","thickness":40,"auto_hide":null}"#, r#"{"side":"left","thickness":40,"auto_hide":"true"}"#,
+            r#"{"side":"left","thickness":40,"auto_hide":1}"#, r#"{"side":"left","thickness":40,"auto_hide":{}}"#,
         ] {
             let input = format!(r#""window":"small","edge":{edge}"#);
             assert!(parse(&input).unwrap_err().is(Failure::BAD_PARAMS), "{edge}");
