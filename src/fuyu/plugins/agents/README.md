@@ -26,7 +26,7 @@ cx.run(async move { harness.put(Caller::default(), sessions).await }, Act::Told)
 
 ## 从别处处理审批：`agents.approvals/v1`
 
-`list` 给出正在等的卡，`arrived`、`closed` 两个事件跟着卡走，`grant` 说调用者最多能做什么，`decide` 交一个决定。现在只有手机远控能决定，且主程序只认它的「拒绝」。决定经 `agents.harness/v1` 的 `decide` 事件交给持卡的代理插件，由它向主程序作答，再用 `answered` 回话。
+`list` 给出正在等的卡，`arrived`、`closed` 两个事件跟着卡走，`grant` 说调用者最多能做什么，`decide` 交一个决定。现在只有手机远控能决定（调用链上只能有它一个，别的插件借它转手不算），且主程序只认它的「拒绝」。决定经 `agents.harness/v1` 的 `decide` 事件交给持卡的代理插件，由它向主程序作答，再用 `answered` 回话。
 
 ## 给别的插件用：`agents/v1`
 

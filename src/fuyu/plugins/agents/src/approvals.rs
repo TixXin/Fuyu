@@ -75,7 +75,7 @@ impl Server {
     }
 
     async fn answer(self: &Server, caller: Caller, decide: Decide) -> Result<(), Failure> {
-        if caller.plugin() != Some(PHONE) {
+        if !from_the_phone(&caller) {
             return Err(refused(code::UNSUPPORTED));
         }
         let id = decide.id.clone();
@@ -105,13 +105,17 @@ impl Server {
     }
 }
 
+fn from_the_phone(caller: &Caller) -> bool {
+    matches!(caller.path.as_slice(), [only] if &**only == PHONE)
+}
+
 impl Approvals for Server {
     fn list(&self, _caller: Caller, (): ()) -> Reply<'_, Vec<Approval>> {
         Box::pin(std::future::ready(Ok(self.waits())))
     }
 
     fn grant(&self, caller: Caller, (): ()) -> Reply<'_, Grant> {
-        let grant = if caller.plugin() == Some(PHONE) { Grant::Deny } else { Grant::None };
+        let grant = if from_the_phone(&caller) { Grant::Deny } else { Grant::None };
         Box::pin(std::future::ready(Ok(grant)))
     }
 

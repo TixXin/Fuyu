@@ -139,3 +139,16 @@ fn a_card_counts_only_from_the_plugin_that_takes_the_hooks_of_its_agent() {
     assert!(listed(&mut world).is_empty());
     assert!(news(&mut world).is_empty());
 }
+
+#[test]
+fn another_plugin_cannot_answer_by_going_through_the_phone_remote() {
+    let mut world = holding();
+    hand(&mut world, CLAUDE, &[card("a", 1)]);
+    news(&mut world);
+    let through = ["@someone/else", PHONE];
+    let failed = world.call_from(&through, APPROVALS, "decide", &deny("a")).unwrap_err();
+    assert_eq!(failed.code, code::UNSUPPORTED);
+    assert!(news(&mut world).is_empty());
+    assert_eq!(world.call_from(&through, APPROVALS, "grant", &()).unwrap(), "none");
+    assert_eq!(world.call_from(&[PHONE], APPROVALS, "grant", &()).unwrap(), "deny");
+}
