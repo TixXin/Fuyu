@@ -156,6 +156,101 @@ pub struct Exit {
     pub code: Option<i32>,
 }
 
+/// The programs one plugin can keep running at a time.
+pub const MAX_KEPT: usize = 40;
+/// The lines remembered of each kept program.
+pub const KEPT_LINES: usize = 500;
+/// The longest line passed on, in bytes; the rest of a longer one is left out.
+pub const MAX_LINE: usize = 8 * 1024;
+
+/// The most lines passed on in a second; a program that prints faster has to wait.
+pub const MAX_LINES_A_SECOND: usize = 500;
+
+/// A program to keep running.
+///
+/// Found and started as [`Run`] is. It has no input.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Keep {
+    /// The plugin's own name for it, at most 128 bytes.
+    pub id: String,
+    /// A name or a full path.
+    pub program: String,
+    /// The arguments.
+    #[serde(default)]
+    pub args: Vec<String>,
+    /// The folder to run in; Fuyu's own when empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+    /// Variables added to, or replacing, those of Fuyu.
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
+    /// Variables of Fuyu the program does not get. `env` is applied afterwards.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub env_remove: Vec<String>,
+}
+
+/// The name of a kept program.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeptId {
+    /// [`Keep::id`].
+    pub id: String,
+}
+
+/// A program that was started with [`Process::keep`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Kept {
+    /// [`Keep::id`].
+    pub id: String,
+    /// The number of its process.
+    pub pid: u32,
+    /// Tells this start from others under the same name.
+    pub run: u64,
+    /// When it was started, in milliseconds since 1970.
+    pub started_ms: u64,
+    /// How it ended; none while it runs.
+    pub ended: Option<Ended>,
+}
+
+/// How a kept program ended.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Ended {
+    /// The exit code; none when a signal ended it.
+    pub code: Option<i32>,
+}
+
+/// The kept program to listen to.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Follow {
+    /// [`Keep::id`].
+    pub id: String,
+    /// [`Kept::run`].
+    pub run: u64,
+    /// The [`Said::seq`] heard last; what came after it is sent first, as far as it is
+    /// remembered. Zero for everything.
+    #[serde(default)]
+    pub after: u64,
+}
+
+/// Something a kept program printed, or its end.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Said {
+    /// Counts up from one within a run.
+    pub seq: u64,
+    /// The line, without its line break. Text that is not UTF-8 is read in the system's code
+    /// page.
+    pub line: String,
+    /// Whether it went to the error stream.
+    pub error: bool,
+    /// Set in the last one, which has no line: the program ended.
+    pub ended: Option<Ended>,
+}
+
 service! {
     /// Run programs and see which ones are running.
     pub trait Process as ProcessV1 = "process/v1" {
@@ -176,6 +271,27 @@ service! {
         /// [`Process::info`] with the named environment variables filled in. A name containing
         /// KEY, TOKEN, SECRET, PASSWORD or PASSWD is never given.
         async fn info_env(Named) -> Info;
+        /// Start a program that stays, without a window. It goes on when the plugin restarts,
+        /// rests or is updated, and ends together with everything it started when it is let go of,
+        /// when the plugin is turned off and when Fuyu closes, however that happens. While one of
+        /// that name and with the same command runs, that one is the answer; one with another
+        /// command is ended first. Fails with `not-found` when there is no such program or folder
+        /// and `busy` when the plugin keeps [`MAX_KEPT`] already.
+        async fn keep(Keep) -> Kept;
+        /// The programs the plugin keeps, and those that ended on their own and were not let go
+        /// of since.
+        async fn kept(()) -> Vec<Kept>;
+        /// End a kept program with everything it started, and forget it. Answers once it is gone;
+        /// false when there was none of that name.
+        async fn let_go(KeptId) -> bool;
+        /// The remembered lines after a number, at most [`KEPT_LINES`]. A new instance of the
+        /// plugin reads these first and then listens to `said` from the last one, because a
+        /// subscription goes on where the instance before it stopped. `not-found` when that run
+        /// was let go of or replaced.
+        async fn lines(Follow) -> Vec<Said>;
+        /// What a kept program of this plugin prints, line by line, and at last its end. Ends
+        /// with `not-found` when that run was let go of or replaced.
+        event said(Follow) -> Said;
         /// A process ended; sent once. A process that is not running counts as ended.
         event exit(Watch) -> Exit;
     }
@@ -193,9 +309,38 @@ struct FakeState {
     runs: Vec<Run>,
     running: BTreeMap<u32, Info>,
     login_env: Option<BTreeMap<String, String>>,
+    kept: Vec<(Kept, Keep)>,
+    keeps: Vec<Keep>,
+    let_go: Vec<String>,
+    said: BTreeMap<u64, Vec<Said>>,
 }
 
 impl FakeProcess {
+    /// The kept programs that were started so far, those that ended included.
+    pub fn keeps(&self) -> Vec<Keep> {
+        self.lock().keeps.clone()
+    }
+
+    /// The names [`Process::let_go`] was asked with so far.
+    pub fn let_go_of(&self) -> Vec<String> {
+        self.lock().let_go.clone()
+    }
+
+    /// The kept program printed this; `lines` gives it. Send it with the fake host as well for
+    /// a plugin that listens already.
+    pub fn say(&self, run: u64, said: Said) {
+        self.lock().said.entry(run).or_default().push(said);
+    }
+
+    /// The kept program ends on its own. Send the last [`Said`] with the fake host.
+    pub fn end_kept(&self, id: &str, code: Option<i32>) {
+        let mut state = self.lock();
+        let found = state.kept.iter_mut().find(|(kept, _)| kept.id == id);
+        if let Some((kept, _)) = found {
+            kept.ended = Some(Ended { code });
+        }
+    }
+
     /// What running this program answers from here on; `which` then finds it too.
     pub fn set_output(&self, program: impl Into<String>, output: Output) {
         self.lock().outputs.insert(program.into(), output);
@@ -249,6 +394,52 @@ impl Process for FakeProcess {
     ) -> BoxFuture<'_, Result<BTreeMap<String, String>, Failure>> {
         let env = self.lock().login_env.clone();
         answer(env.ok_or_else(|| Failure::new(Failure::UNSUPPORTED, "only macOS has this")))
+    }
+
+    fn keep(&self, _caller: Caller, request: Keep) -> BoxFuture<'_, Result<Kept, Failure>> {
+        let mut state = self.lock();
+        let same = state.kept.iter().find(|(kept, keep)| kept.ended.is_none() && *keep == request);
+        if let Some((kept, _)) = same {
+            let kept = kept.clone();
+            return answer(Ok(kept));
+        }
+        state.keeps.push(request.clone());
+        let run = state.keeps.len() as u64;
+        let kept = Kept {
+            id: request.id.clone(),
+            pid: 10_000 + run as u32,
+            run,
+            started_ms: 0,
+            ended: None,
+        };
+        state.kept.retain(|(kept, _)| kept.id != request.id);
+        state.kept.push((kept.clone(), request));
+        answer(Ok(kept))
+    }
+
+    fn kept(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Vec<Kept>, Failure>> {
+        let kept: Vec<Kept> = self.lock().kept.iter().map(|(kept, _)| kept.clone()).collect();
+        answer(Ok(kept))
+    }
+
+    fn let_go(&self, _caller: Caller, request: KeptId) -> BoxFuture<'_, Result<bool, Failure>> {
+        let mut state = self.lock();
+        let before = state.kept.len();
+        state.kept.retain(|(kept, _)| kept.id != request.id);
+        let found = state.kept.len() < before;
+        state.let_go.push(request.id);
+        answer(Ok(found))
+    }
+
+    fn lines(&self, _caller: Caller, request: Follow) -> BoxFuture<'_, Result<Vec<Said>, Failure>> {
+        let state = self.lock();
+        let is_kept = |(kept, _): &(Kept, Keep)| kept.id == request.id && kept.run == request.run;
+        if !state.kept.iter().any(is_kept) {
+            return answer(Err(Failure::new(Failure::NOT_FOUND, "that program is not kept")));
+        }
+        let mut lines = state.said.get(&request.run).cloned().unwrap_or_default();
+        lines.retain(|said| said.seq > request.after);
+        answer(Ok(lines))
     }
 
     fn list(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Vec<Entry>, Failure>> {

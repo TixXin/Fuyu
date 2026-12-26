@@ -20,7 +20,9 @@ use fuyu_system_base::timer::{After, Cancel, FakeTimer, Timer as WholeTimer, Tim
 use fuyu_system_data::fs::FsV1;
 use fuyu_system_integration::shell::{FakeShellIntegration, ShellIntegrationV1};
 use fuyu_system_legacy::{FakeLegacy, LegacyV1};
-use fuyu_system_machine::process::{Entry as ProcEntry, Info, Named, Output, Pid, Process, ProcessV1, Run, Which};
+use fuyu_system_machine::process::{
+    Entry as ProcEntry, FakeProcess, Follow, Info, Keep, Kept, KeptId, Named, Output, Pid, Process, ProcessV1, Run, Said, Which,
+};
 use fuyu_system_machine::volumes::{FakeVolumes, Volume, VolumesV1};
 
 pub use self::fs::MockFs;
@@ -94,6 +96,7 @@ struct ProcState {
 
 #[derive(Default)]
 pub struct ScriptProcess {
+    kept: FakeProcess,
     state: Mutex<ProcState>,
 }
 
@@ -142,6 +145,22 @@ impl Process for ScriptProcess {
             return Box::pin(async { Err(Failure::new(Failure::NOT_FOUND, "unknown program")) });
         };
         Box::pin(async move { Ok(answer) })
+    }
+
+    fn keep(&self, caller: Caller, request: Keep) -> BoxFuture<'_, Result<Kept, Failure>> {
+        self.kept.keep(caller, request)
+    }
+
+    fn kept(&self, caller: Caller, request: ()) -> BoxFuture<'_, Result<Vec<Kept>, Failure>> {
+        self.kept.kept(caller, request)
+    }
+
+    fn let_go(&self, caller: Caller, request: KeptId) -> BoxFuture<'_, Result<bool, Failure>> {
+        self.kept.let_go(caller, request)
+    }
+
+    fn lines(&self, caller: Caller, request: Follow) -> BoxFuture<'_, Result<Vec<Said>, Failure>> {
+        self.kept.lines(caller, request)
     }
 
     fn which(&self, _caller: Caller, request: Which) -> BoxFuture<'_, Result<Option<String>, Failure>> {

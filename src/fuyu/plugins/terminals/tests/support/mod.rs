@@ -11,9 +11,9 @@ use fuyu_plugin::Failure;
 use fuyu_plugin::api::{BoxFuture, Caller};
 use fuyu_system_data::fs::{FakeFs, KnownDirs};
 use fuyu_system_desktop::apps::App;
-use fuyu_system_desktop::windows::{Bounds, Focus, Window, Windows};
+use fuyu_system_desktop::windows::{Bounds, Focus, Place, Window, Windows};
 use fuyu_system_integration::shell::{HideOsd, Open, Reveal, ShellIntegration};
-use fuyu_system_machine::process::{Entry, Info, Named, Output, Pid, Process, Run, Which};
+use fuyu_system_machine::process::{Entry, FakeProcess, Follow, Info, Keep, Kept, KeptId, Named, Output, Pid, Process, Run, Said, Which};
 use fuyu_system_net::net::FakeNet;
 use terminals::missing::{ConsoleTab, Element, Pids, Press, Reach, Wake, Within};
 use terminals::serve::Jumper;
@@ -82,6 +82,10 @@ impl Windows for Desk {
         now(Ok(()))
     }
 
+    fn place(&self, _: Caller, _: Place) -> Answer<'_, Bounds> {
+        now(Err(no("unsupported")))
+    }
+
     fn covered(&self, _: Caller, (): ()) -> Answer<'_, Vec<Bounds>> {
         now(Ok(Vec::new()))
     }
@@ -89,6 +93,7 @@ impl Windows for Desk {
 
 #[derive(Default)]
 pub struct Machine {
+    kept: FakeProcess,
     pub alive: Mutex<BTreeMap<u32, Info>>,
     pub says: Mutex<Vec<(String, i32, String)>>,
     pub found: Mutex<BTreeMap<String, String>>,
@@ -140,6 +145,22 @@ impl Process for Machine {
         now(found
             .map(|(_, code, stdout)| Output { code: Some(code), stdout, ..Output::default() })
             .ok_or_else(|| no(Failure::NOT_FOUND)))
+    }
+
+    fn keep(&self, caller: Caller, request: Keep) -> Answer<'_, Kept> {
+        self.kept.keep(caller, request)
+    }
+
+    fn kept(&self, caller: Caller, request: ()) -> Answer<'_, Vec<Kept>> {
+        self.kept.kept(caller, request)
+    }
+
+    fn let_go(&self, caller: Caller, request: KeptId) -> Answer<'_, bool> {
+        self.kept.let_go(caller, request)
+    }
+
+    fn lines(&self, caller: Caller, request: Follow) -> Answer<'_, Vec<Said>> {
+        self.kept.lines(caller, request)
     }
 
     fn which(&self, _: Caller, request: Which) -> Answer<'_, Option<String>> {
