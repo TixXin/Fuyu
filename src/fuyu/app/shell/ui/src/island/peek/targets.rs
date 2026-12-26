@@ -1,0 +1,202 @@
+use app_kit::{Lang, Theme};
+use app_shell_core::open::session::OpenedBy;
+use gpui::{AnyElement, App, Context, Window};
+
+use super::{Face, Island, now};
+use crate::{
+    host::{Deed, HoverEntry},
+    peek::{CardIds, Dot, PeekDrawer, button_count},
+};
+
+#[derive(Default)]
+pub(super) struct Targets {
+    next: u64,
+    shown: Vec<Presented>,
+}
+
+struct Presented {
+    entry: HoverEntry,
+    ids: CardIds,
+}
+
+impl Targets {
+    pub(super) fn clear(&mut self) {
+        self.shown.clear();
+    }
+
+    fn sync(&mut self, cards: &[HoverEntry]) {
+        if self.shown.len() == cards.len()
+            && self
+                .shown
+                .iter()
+                .zip(cards)
+                .all(|(shown, card)| shown.entry == *card)
+        {
+            return;
+        }
+        let mut before = std::mem::take(&mut self.shown);
+        for entry in cards {
+            let mut issue = || {
+                self.next += 1;
+                self.next
+            };
+            let mut shown = match before.iter().position(|old| old.entry == *entry) {
+                Some(index) => before.swap_remove(index),
+                None => Presented {
+                    entry: entry.clone(),
+                    ids: CardIds {
+                        body: issue(),
+                        buttons: Vec::new(),
+                    },
+                },
+            };
+            let count = button_count(entry, cards.len() > 1);
+            shown.ids.buttons.resize_with(count, issue);
+            self.shown.push(shown);
+        }
+    }
+}
+
+impl Island {
+    fn peek_cards(&self, at: f64, lang: Lang) -> (Vec<HoverEntry>, Vec<Dot>) {
+        let chosen = self.choose_peeks(at, lang);
+        let cards = if chosen.entries.is_empty() {
+            self.empty_card(at, lang).into_iter().collect()
+        } else {
+            chosen.entries.into_iter().cloned().collect()
+        };
+        (cards, chosen.dots)
+    }
+
+    pub(in crate::island) fn draw_peek(
+        &mut self,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let (width, height) = self.peek_size();
+        let top = (height - app_shell_core::bar::peek::DRAWER).max(0.0);
+        let (cards, dots) = self.peek_cards(now(cx), theme.lang);
+        let live =
+            self.picture.is_none() && self.face == Face::Peek && self.wanted_face() == Face::Peek;
+        if live {
+            self.peek.targets.sync(&cards);
+        } else {
+            self.peek.targets.clear();
+        }
+        let targets = self
+            .peek
+            .targets
+            .shown
+            .iter()
+            .map(|card| card.ids.clone())
+            .collect();
+        PeekDrawer {
+            width: width as f32,
+            height: height as f32,
+            top: top as f32,
+            cards,
+            targets,
+            dots,
+        }
+        .draw(theme, cx)
+    }
+
+    pub(in crate::island) fn report_hovers(&mut self, cx: &mut App) {
+        let cards = if self.picture.is_none() && self.wanted_face() == Face::Peek {
+            self.peek_cards(now(cx), Theme::of(cx).lang).0
+        } else {
+            Vec::new()
+        };
+        self.peek.targets.sync(&cards);
+        let showing: Vec<_> = cards
+            .iter()
+            .filter(|entry| !entry.key.is_empty())
+            .map(|entry| entry.key.clone())
+            .collect();
+        if showing != self.peek.seen {
+            self.peek.seen = showing.clone();
+            self.tell(Deed::HoverSeen { keys: showing }, cx);
+        }
+    }
+
+    fn current_hover(
+        &self,
+        id: u64,
+        button: Option<usize>,
+        window: &Window,
+        cx: &App,
+    ) -> Option<&HoverEntry> {
+        if self.picture.is_some()
+            || self.window.get() != Some(window.window_handle())
+            || self.face != Face::Peek
+            || self.wanted_face() != Face::Peek
+        {
+            return None;
+        }
+        let shown = self.peek.targets.shown.iter().find(|shown| match button {
+            None => shown.ids.body == id,
+            Some(index) => shown.ids.buttons.get(index) == Some(&id),
+        })?;
+        let at = now(cx);
+        let current = self.choose_peeks(at, Lang::En);
+        let entry = &shown.entry;
+        if entry.key.is_empty() {
+            return (button.is_none()
+                && current.entries.is_empty()
+                && self.empty_card(at, Theme::of(cx).lang).as_ref() == Some(entry))
+            .then_some(entry);
+        }
+        if !self.peek.seen.contains(&entry.key)
+            || !current.entries.contains(&entry)
+            || button.is_some_and(|index| index >= button_count(entry, current.entries.len() > 1))
+        {
+            return None;
+        }
+        Some(entry)
+    }
+
+    pub(crate) fn hover_card_pressed(
+        &mut self,
+        id: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(entry) = self.current_hover(id, None, window, cx).cloned() else {
+            return;
+        };
+        self.close_peek(true);
+        if entry.key.is_empty() {
+            self.unfold(OpenedBy::Click, window, cx);
+        } else if let Some(deed) = entry.body_press() {
+            self.tell(deed, cx);
+            self.changed(window, cx);
+        } else if let Some(page) = entry.page {
+            self.open_at(Some(&page), OpenedBy::Click, window, cx);
+        } else {
+            self.open_page_of(&entry.plugin, window, cx);
+        }
+    }
+
+    pub(crate) fn hover_button_pressed(
+        &mut self,
+        id: u64,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(entry) = self.current_hover(id, Some(index), window, cx) else {
+            return;
+        };
+        let button = &entry.buttons[index];
+        if button.disabled || button.busy || button.action.is_empty() {
+            return;
+        }
+        self.tell(
+            Deed::HoverPressed {
+                key: entry.key.clone(),
+                action: Some(button.action.clone()),
+            },
+            cx,
+        );
+    }
+}

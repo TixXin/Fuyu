@@ -55,7 +55,13 @@ impl Island {
     }
 
     pub(crate) fn aim_changed(&self, cx: &App) -> bool {
-        if self.picture.is_some() || self.face != Face::Bar || !self.session.is_hovering() {
+        if self.picture.is_some() || !self.session.is_hovering() {
+            return false;
+        }
+        if self.face == Face::Peek {
+            return self.peek_expand_changed();
+        }
+        if self.face != Face::Bar {
             return false;
         }
         let waiting = match self.settings.trigger {
@@ -83,6 +89,11 @@ impl Island {
             return true;
         }
         let at = now(cx);
+        if self.face == Face::Peek {
+            self.sync_peek_expand(at);
+            self.schedule(window, cx);
+            return true;
+        }
         let due = HoverWait::Delay(at);
         match self.settings.trigger {
             Trigger::Hover => self.session.wait_to_open(due),
