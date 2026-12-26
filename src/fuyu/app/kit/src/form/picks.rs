@@ -109,7 +109,7 @@ impl Form {
         })
         .name(field.title.clone())
         .width(260.0);
-        let clear = (!off && !value.is_empty() && field.default == Some(Value::Text(SharedString::default()))).then(|| Self::clear(field, theme, cx));
+        let clear = (!off && !value.is_empty() && (matches!(field.control, super::Control::AutoColor { .. }) || field.default == Some(Value::Text(SharedString::default())))).then(|| Self::clear(field, theme, cx));
         div().flex().items_center().gap(theme.space(Size::S)).children(clear).child(swatch).child(picker).into_any_element()
     }
 
@@ -164,5 +164,38 @@ impl Form {
             .children(clear)
             .child(browse)
             .into_any_element()
+    }
+}
+
+impl Form {
+    pub(super) fn files(field: &Field, paths: &[SharedString], multiple: bool, folder: bool, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+        use super::FormAction;
+        let off = !field.blocked.is_empty();
+        let (this, key) = (cx.entity().downgrade(), field.key.clone());
+        let browse = Button::new("browse", Word::Browse.shared(theme.lang)).disabled(off).on_press(move |_, cx| {
+            let _ = this.update(cx, |_, cx| cx.emit(FormAction::Browse { key: key.clone() }));
+        });
+        let (this, key) = (cx.entity().downgrade(), field.key.clone());
+        let clear = (!off && !paths.is_empty()).then(|| {
+            Button::icon_only("clear", "x", Word::Clear.shared(theme.lang)).on_press(move |_, cx| {
+                let _ = this.update(cx, |_, cx| cx.emit(FormAction::Paths { key: key.clone(), paths: Vec::new() }));
+            })
+        });
+        let (this, key) = (cx.entity().downgrade(), field.key.clone());
+        let over = theme.colors.accent;
+        let shown = paths.iter().map(|path| div().w_full().child(path.clone()));
+        div().id("files").w_full().flex().flex_wrap().items_center().gap(theme.space(Size::S))
+            .when(!off, |made| made
+                .drag_over::<ExternalPaths>(move |style, _, _, _| style.border_color(over))
+                .on_drop(move |paths: &ExternalPaths, _, cx| {
+                    let paths: Vec<_> = paths.paths().iter().take(if multiple { usize::MAX } else { 1 })
+                        .map(|path| path.to_string_lossy().into_owned().into()).collect();
+                    if !paths.is_empty() {
+                        let _ = this.update(cx, |_, cx| cx.emit(FormAction::Paths { key: key.clone(), paths }));
+                    }
+                }))
+            .child(Icon::new(if folder { "folder" } else { "file" }).size(Size::S).paint(Tone::Dim))
+            .child(div().flex_1().min_w_0().flex().flex_col().children(shown))
+            .children(clear).child(browse).into_any_element()
     }
 }

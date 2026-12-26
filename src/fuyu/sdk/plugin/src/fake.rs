@@ -154,6 +154,10 @@ impl<P: Plugin> Fake<P> {
         let list = |key: &str| fuyu.get(key).and_then(toml::Value::as_array).cloned().unwrap_or_default();
         for setting in list("settings") {
             let key = setting.get("key").and_then(toml::Value::as_str).expect("setting key").to_owned();
+            if setting.get("kind").and_then(toml::Value::as_str) == Some("password") {
+                self.settings.remove(&key);
+                continue;
+            }
             if let Some(default) = setting.get("default") {
                 self.settings.entry(key).or_insert_with(|| serde_json::to_value(default).expect("default"));
             }

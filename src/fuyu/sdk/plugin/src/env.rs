@@ -8,6 +8,7 @@ use serde_json::Value;
 #[derive(Debug, Default)]
 pub struct Env {
     pub(crate) settings: BTreeMap<String, Value>,
+    pub(crate) changed_keys: Vec<String>,
     pub(crate) locale: String,
     pub(crate) utc_offset_min: i32,
     pub(crate) data_dir: String,
@@ -35,7 +36,26 @@ impl Env {
 
     /// 设置项现在的值；没有或类型不对时是 `T` 的默认值。
     pub fn setting<T: DeserializeOwned + Default>(&self, key: &str) -> T {
-        self.settings.get(key).and_then(|value| serde_json::from_value(value.clone()).ok()).unwrap_or_default()
+        self.try_setting(key).ok().flatten().unwrap_or_default()
+    }
+
+    /// 没有这个键返回 None，类型不符返回错误。对象列表可直接读成 Vec<T>。
+    pub fn try_setting<T: DeserializeOwned>(&self, key: &str) -> serde_json::Result<Option<T>> {
+        self.settings.get(key).map(T::deserialize).transpose()
+    }
+
+    /// 当前普通设置的快照，含默认值。
+    pub fn settings(&self) -> &BTreeMap<String, Value> {
+        &self.settings
+    }
+
+    /// 在 settings_changed 里取新增、删除和变值的键。回调结束后清空。
+    pub fn changed_settings(&self) -> &[String] {
+        &self.changed_keys
+    }
+
+    pub fn setting_changed(&self, key: &str) -> bool {
+        self.changed_keys.iter().any(|item| item == key)
     }
 
     /// 现在的毫秒时刻（UTC）。

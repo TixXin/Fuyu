@@ -1,26 +1,25 @@
+use std::collections::BTreeMap;
+
 use app_kit::{
     Lang, Opt, Tone,
-    form::{Control, Field, Section, Value},
+    form::{Control, Field, Record, RecordEdit, Section, Value},
+    icon::IconSource,
     input::Limits,
 };
-use fuyu_api::{Setting, SettingKind, Words, is_wanted};
+use fuyu_api::{
+    BlockKind, Setting, SettingDetails, SettingKind as Kind, SettingsBlock, Words,
+    conditions_hold, is_wanted,
+};
 use gpui::SharedString;
 use serde_json::{Number, Value as Json};
 
-use crate::{Entry, Word};
+use crate::Entry;
 
 const SYSTEM: &str = if cfg!(windows) { "windows" } else { "macos" };
-const MOST_ITEMS: usize = 100;
-const LONG_LINES: usize = 4;
 const WHOLE_BELOW: f64 = 9_007_199_254_740_992.0;
-
-pub fn sections(entries: &[Entry], lang: Lang) -> Vec<(String, Section)> {
-    entries
-        .iter()
-        .map(|entry| (entry.plugin.clone(), section(entry, lang)))
-        .filter(|(_, section)| !section.fields.is_empty())
-        .collect()
-}
+pub(crate) const RETRY: &str = "retry read";
+pub(crate) const OPTIONS: &str = "options ";
+pub(crate) const BLOCK: &str = "block ";
 
 pub fn key(plugin: &str, setting: &str) -> SharedString {
     format!("{plugin} {setting}").into()
@@ -31,192 +30,416 @@ pub fn parts(key: &str) -> Option<(&str, &str)> {
 }
 
 pub fn shown(setting: &Setting) -> bool {
-    let is_here =
-        setting.systems.is_empty() || setting.systems.iter().any(|system| system == SYSTEM);
-    is_here && setting.extra.get("hidden") != Some(&Json::Bool(true))
+    (setting.systems.is_empty() || setting.systems.iter().any(|system| system == SYSTEM))
+        && setting.extra.get("hidden") != Some(&Json::Bool(true))
 }
 
 pub fn same(one: &Json, other: &Json) -> bool {
-    one == other
-        || one
-            .as_f64()
-            .zip(other.as_f64())
-            .is_some_and(|(a, b)| a == b)
+    one == other || one.as_f64().zip(other.as_f64()).is_some_and(|(a, b)| a == b)
 }
 
-fn now<'a>(entry: &'a Entry, setting: &'a Setting) -> &'a Json {
-    entry.values.get(&setting.key).unwrap_or(&setting.default)
+pub fn said(words: &Words, lang: Lang) -> SharedString {
+    match lang { Lang::Zh => words.zh.clone(), Lang::En => words.en.clone() }.into()
 }
 
-fn section(entry: &Entry, lang: Lang) -> Section {
-    let wanted = |setting: &&Setting| {
-        is_wanted(&entry.settings, &setting.key, &|setting| {
-            now(entry, setting).clone()
-        })
-    };
-    Section {
-        title: said(&entry.title, lang),
-        hint: SharedString::default(),
-        fields: entry
-            .settings
-            .iter()
-            .filter(|setting| shown(setting))
-            .filter(wanted)
-            .map(|setting| field(entry, setting, lang))
-            .collect(),
+pub(crate) fn text(lang: Lang, zh: &'static str, en: &'static str) -> SharedString {
+    match lang { Lang::Zh => zh, Lang::En => en }.into()
+}
+
+fn translated(words: &Option<Words>, lang: Lang) -> SharedString {
+    words.as_ref().map(|words| said(words, lang)).unwrap_or_default()
+}
+
+fn paused(lang: Lang) -> SharedString {
+    text(lang, "请先启动插件", "Start the plugin first")
+}
+
+fn invalid(lang: Lang) -> SharedString {
+    text(lang, "请检查插件的设置声明", "Check the plugin's settings declaration")
+}
+
+fn target(block: &SettingsBlock) -> Option<&str> {
+    block.extra.get("target").and_then(Json::as_str).filter(|id| *id != "self")
+}
+
+pub fn sections(entries: &[Entry], lang: Lang) -> Vec<(String, Section)> {
+    let mut pages = Vec::new();
+    for entry in entries {
+        let mut section = Section { title: said(&entry.title, lang), ..Section::default() };
+        if entry.values.failed {
+            section.fields.push(Field::new(key(&entry.plugin, RETRY), text(lang, "读不到插件设置，未写入任何值", "Could not read these settings. Nothing was written."),
+                Control::Run { label: text(lang, "重试", "Retry"), tone: Tone::Warn, confirm: None }));
+        } else {
+            section.fields = grouped(entry, entries, lang);
+        }
+        if !section.fields.is_empty() { pages.push((entry.plugin.clone(), section)); }
     }
+    pages
 }
 
-fn field(entry: &Entry, setting: &Setting, lang: Lang) -> Field {
-    let now = now(entry, setting);
-    let mut field = Field::new(
-        key(&entry.plugin, &setting.key),
-        said(&setting.title, lang),
-        control(setting, now, lang),
-    );
-    if let Some(help) = &setting.help {
-        field = field.help(said(help, lang));
-    }
-    let usual = (!setting.default.is_null()).then(|| control(setting, &setting.default, lang));
-    if let Some(usual) = usual.and_then(|control| control.value()) {
-        field = field.default(usual);
-    }
-    field
-}
+type Ordered = (bool, i32, Vec<Field>);
 
-fn control(setting: &Setting, now: &Json, lang: Lang) -> Control {
-    let number = now.as_f64().unwrap_or_default();
-    let text = SharedString::from(id(now));
-    let limits = Limits {
-        min: setting.min.unwrap_or(f64::NEG_INFINITY),
-        max: setting.max.unwrap_or(f64::INFINITY),
-        step: setting
-            .extra
-            .get("step")
-            .and_then(Json::as_f64)
-            .unwrap_or(1.0),
-    };
-    match setting.kind {
-        SettingKind::Toggle => Control::Toggle(now.as_bool().unwrap_or_default()),
-        SettingKind::Slider if limits.min.is_finite() && limits.max.is_finite() => {
-            Control::Slider {
-                value: number,
-                limits,
-                unit: SharedString::default(),
-                bound: None,
+fn grouped(entry: &Entry, entries: &[Entry], lang: Lang) -> Vec<Field> {
+    let mut groups: BTreeMap<String, Vec<Ordered>> = BTreeMap::new();
+    let now = |s: &Setting| entry.now(s).clone();
+    let mut visible = entry.settings.clone();
+    for field in &mut visible {
+        if !shown(field) { field.extra.insert("hidden".into(), Json::Bool(true)); }
+    }
+    for s in &entry.settings {
+        if !shown(s) { continue; }
+        let bad = !s.condition_problems(&entry.settings).is_empty();
+        if !bad && !is_wanted(&visible, &s.key, &now) { continue; }
+        let d = s.details().unwrap_or_default();
+        let mut made = field(entry, s, &d, lang);
+        if bad { made.blocked = invalid(lang); }
+        let mut rows = vec![made];
+        if !d.options_from.is_empty() && entry.values.running && !bad {
+            let mut refresh = Field::new(key(&entry.plugin, &format!("{OPTIONS}{}", s.key)),
+                text(lang, "刷新选项", "Refresh choices"),
+                Control::Refresh { revision: entry.revision(&d.depends_on) });
+            if entry.values.results.get(&s.key) == Some(&false) {
+                refresh.help = text(lang, "没取到新选项，保留上次的选择", "Could not refresh. Your selection was kept.");
+            }
+            rows.push(refresh);
+        }
+        let legacy = entry.values.groups.is_empty() && !d.page.is_empty();
+        let group = if legacy || d.section.is_empty() { d.page } else { d.section };
+        groups.entry(group).or_default().push((!d.primary, d.order, rows));
+    }
+    let mut attached = Vec::new();
+    for owner in entries.iter().filter(|owner| !owner.values.failed) {
+        for block in &owner.values.blocks {
+            let requested = target(block);
+            let other = requested.and_then(|id| entries.iter().find(|e| e.plugin == id && !e.values.failed));
+            if other.unwrap_or(owner).plugin != entry.plugin { continue; }
+            let tests = block.show_if();
+            let missing = tests.as_ref().is_err() || tests.as_ref().is_ok_and(|tests| tests.iter().any(|t| {
+                !owner.settings.iter().any(|s| s.key == t.key && s.kind != Kind::Password)
+            }));
+            if !missing && tests.is_ok_and(|tests| !conditions_hold(&owner.settings, &tests, &|s| owner.now(s).clone())) { continue; }
+            let mut row = block_field(owner, block, lang);
+            if missing { row.blocked = invalid(lang); }
+            if requested.is_some() && other.is_none() {
+                row.help = text(lang, "目标页不可用，暂时显示在这里", "The target page is unavailable. Shown here for now.");
+            }
+            let action_result = (block.kind == BlockKind::Action && !block.result_from.is_empty()).then(|| {
+                owner.settings.iter().find(|s| s.key == block.result_from && !matches!(s.kind, Kind::Password | Kind::File | Kind::Folder))
+                    .map(|s| Field::new(key(&owner.plugin, &format!("result {}", block.id)), text(lang, "结果", "Result"),
+                        Control::Status { text: id(owner.now(s)).into(), tone: Tone::Dim }))
+            }).flatten();
+            if owner.plugin != entry.plugin {
+                row.title = format!("{} · {} · {}", said(&owner.title, lang), owner.plugin, row.title).into();
+                attached.push((said(&owner.title, lang).to_string(), &owner.plugin, block.order, &block.id, row));
+            } else {
+                let rows = std::iter::once(row).chain(action_result).collect();
+                groups.entry(block.section.clone()).or_default().push((true, block.order, rows));
             }
         }
-        SettingKind::Number | SettingKind::Slider => Control::Number {
-            value: number,
-            limits,
+    }
+    let mut fields = Vec::new();
+    let mut put = |id: &str, title: SharedString, collapsed: bool, mut items: Vec<Ordered>| {
+        if items.is_empty() { return; }
+        if !title.is_empty() {
+            fields.push(Field::new(key(&entry.plugin, &format!("group {id}")), title, Control::Group { collapsed }));
+        }
+        items.sort_by_key(|row| (row.0, row.1));
+        fields.extend(items.into_iter().flat_map(|(_, _, fields)| fields));
+    };
+    let rest = groups.remove("").unwrap_or_default();
+    let mut declared: Vec<_> = entry.values.groups.iter().collect();
+    declared.sort_by_key(|group| group.order);
+    for group in declared {
+        if let Some(items) = groups.remove(&group.id) { put(&group.id, said(&group.title, lang), group.collapsed, items); }
+    }
+    let mut ungrouped = rest;
+    let mut other = !entry.values.groups.is_empty();
+    for (id, items) in groups {
+        if entry.settings.iter().any(|s| s.extra.get("page").and_then(Json::as_str) == Some(id.as_str())) {
+            put(&id, id.clone().into(), false, items);
+        } else {
+            other = true;
+            ungrouped.extend(items);
+        }
+    }
+    let title = if other || entry.settings.iter().any(|s| s.extra.contains_key("page")) { text(lang, "其他", "Other") } else { SharedString::default() };
+    put("", title, false, ungrouped);
+    attached.sort_by(|a, b| (&a.0, a.1, a.2, a.3).cmp(&(&b.0, b.1, b.2, b.3)));
+    if !attached.is_empty() {
+        fields.push(Field::new(key(&entry.plugin, "other plugins"), text(lang, "其他插件", "Other plugins"),
+            Control::Group { collapsed: false }));
+        fields.extend(attached.into_iter().map(|(_, _, _, _, field)| field));
+    }
+    fields
+}
+
+fn block_field(entry: &Entry, block: &SettingsBlock, lang: Lang) -> Field {
+    let title = translated(&block.title, lang);
+    let tone = match block.tone.as_str() {
+        "accent" => Tone::Accent, "good" => Tone::Good, "warn" => Tone::Warn,
+        "danger" => Tone::Danger, "info" => Tone::Info, "dim" => Tone::Dim, _ => Tone::Plain,
+    };
+    let busy = entry.values.busy.contains_key(&block.id);
+    let result = entry.settings.iter().find(|s| s.key == block.result_from
+        && !matches!(s.kind, Kind::Password | Kind::File | Kind::Folder))
+        .map(|s| id(entry.now(s))).unwrap_or_default();
+    let control = match block.kind {
+        BlockKind::Note => Control::Note(tone),
+        BlockKind::Status => Control::Status { text: result.into(), tone },
+        BlockKind::Action => Control::Run {
+            label: if busy { block.busy_text.as_ref().map(|w| said(w, lang)).unwrap_or_else(|| text(lang, "执行中", "Running")) } else { text(lang, "执行", "Run") },
+            tone, confirm: block.confirm.as_ref().map(|w| said(w, lang)),
         },
-        SettingKind::Choice => Control::Choice {
-            options: options(setting, lang),
-            value: text,
-            cards: false,
+        BlockKind::View | BlockKind::Preview => Control::Embed {
+            revision: entry.revision(&block.watch),
+            height: block.height.unwrap_or(160).clamp(80, 360),
+            fallback: block.fallback.as_ref().map(|w| said(w, lang))
+                .unwrap_or_else(|| text(lang, "暂时无法显示插件内容", "Plugin content is unavailable")),
         },
-        SettingKind::Multi => Control::Multi {
-            options: options(setting, lang),
-            values: many(now),
+    };
+    let mut row = Field::new(key(&entry.plugin, &format!("{BLOCK}{}", block.id)), title, control)
+        .help(translated(&block.help, lang));
+    if !entry.values.running && matches!(block.kind, BlockKind::View | BlockKind::Preview) {
+        row.help = block.fallback.as_ref().map(|w| said(w, lang)).unwrap_or_else(|| paused(lang));
+        row.control = Control::Run {
+            label: text(lang, "启动并重试", "Start and retry"), tone: Tone::Plain, confirm: None,
+        };
+    } else if !entry.values.running && block.kind == BlockKind::Action {
+        row.blocked = paused(lang);
+    }
+    if block.kind == BlockKind::Action {
+        if busy { row.blocked = text(lang, "执行中", "Running"); }
+        if let Some(ok) = entry.values.results.get(&block.id) {
+            row.help = if !ok { text(lang, "执行失败，可以重试", "Failed. Try again.") }
+                else { text(lang, "已完成", "Done") };
+        }
+    }
+    row
+}
+
+fn field(entry: &Entry, s: &Setting, d: &SettingDetails, lang: Lang) -> Field {
+    let value = entry.now(s);
+    let label = said(&s.title, lang);
+    let name = key(&entry.plugin, &s.key);
+    let mut help = vec![translated(&s.help, lang)];
+    if d.sync == "local" { help.push(text(lang, "仅本机", "This device only")); }
+    if d.sync == "ask" { help.push(text(lang, "可选同步", "Optional sync")); }
+    if d.restart == "plugin" { help.push(text(lang, "重开插件生效", "Restart the plugin to apply")); }
+    if d.restart == "app" { help.push(text(lang, "重开浮屿生效", "Restart Fuyu to apply")); }
+    if !d.timezone.is_empty() { help.push(d.timezone.clone().into()); }
+    if !d.scope.is_empty() { help.push(d.scope.clone().into()); }
+    if s.kind == Kind::Number { help.push(translated(&d.unit, lang)); }
+    let disabled = s.disabled_if().is_ok_and(|tests| {
+        !tests.is_empty() && conditions_hold(&entry.settings, &tests, &|s| entry.now(s).clone())
+    });
+    let blocked = if s.details().is_err() { invalid(lang) }
+        else if disabled { d.disabled_reason.as_ref().map(|w| said(w, lang))
+            .unwrap_or_else(|| text(lang, "当前条件下不可改", "Disabled by another setting")) }
+        else if !d.options_from.is_empty() && !entry.values.running { paused(lang) }
+        else if !d.options_from.is_empty() && !entry.ready(s) { text(lang, "等候新选项", "Waiting for choices") }
+        else { SharedString::default() };
+    if entry.values.drafts.contains_key(&s.key) {
+        help.push(text(lang, "草稿未保存，请检查必填项和重复值", "Unsaved draft. Check required fields and duplicates."));
+    }
+    let mut made = if s.kind == Kind::List && !d.item_fields.is_empty() {
+        Field::new(name.clone(), label, records(entry, s, d, &name, &blocked, lang))
+    } else if s.kind == Kind::Hotkey && !d.command.is_empty() {
+        Field::new(name, label, Control::Run { label: text(lang, "去快捷键", "Go to shortcuts"), tone: Tone::Plain, confirm: None })
+    } else if s.kind == Kind::Password {
+        let control = if s.secret_id().is_some() && s.default.is_null() {
+            Control::Credential {
+                kept: entry.values.kept.get(&s.key).copied(),
+                placeholder: translated(&d.placeholder, lang),
+                revision: entry.revision(&[]),
+            }
+        } else { Control::Status { text: invalid(lang), tone: Tone::Warn } };
+        Field::new(name, label, control)
+    } else {
+        let mut made = Field::new(name, label, control(entry, s, d, value, lang));
+        if !s.default.is_null() { made.default = control(entry, s, d, &s.default, lang).value(); }
+        made
+    };
+    made.help = help.iter().filter(|s| !s.is_empty()).map(|s| s.as_ref()).collect::<Vec<&str>>().join(" · ").into();
+    made.blocked = blocked;
+    made
+}
+
+fn control(entry: &Entry, s: &Setting, d: &SettingDetails, value: &Json, lang: Lang) -> Control {
+    let number = value.as_f64().unwrap_or_default();
+    let string = SharedString::from(id(value));
+    let placeholder = translated(&d.placeholder, lang);
+    let limits = Limits { min: s.min.unwrap_or(f64::NEG_INFINITY), max: s.max.unwrap_or(f64::INFINITY), step: d.step.unwrap_or(1.0) };
+    match s.kind {
+        Kind::Toggle => Control::Toggle(value.as_bool().unwrap_or_default()),
+        Kind::Slider if limits.min.is_finite() && limits.max.is_finite() && limits.min < limits.max =>
+            Control::Slider { value: number, limits, unit: translated(&d.unit, lang), bound: None },
+        Kind::Number | Kind::Slider => Control::Number { value: number, limits },
+        Kind::Choice if !d.searchable => {
+            let options = options(entry, s, lang);
+            let cards = options.iter().any(|opt| opt.icon.is_some());
+            if !cards && options.len() > 4 {
+                Control::Select { options, value: string, search: false }
+            } else { Control::Choice { options, value: string, cards } }
+        }
+        Kind::Multi if d.searchable => Control::SearchMulti { options: options(entry, s, lang), values: many(value) },
+        Kind::Multi => Control::Multi { options: options(entry, s, lang), values: many(value) },
+        Kind::Choice | Kind::Select => Control::Select { options: options(entry, s, lang), value: string, search: d.searchable },
+        Kind::Text | Kind::Multiline if d.max_length.is_some() => Control::Limited {
+            value: string, placeholder, max: d.max_length.unwrap_or_default(),
+            lines: if s.kind == Kind::Text { 1 } else { d.lines.unwrap_or(4) },
         },
-        SettingKind::Select => Control::Select {
-            options: options(setting, lang),
-            value: text,
-            search: false,
+        Kind::Text => Control::Text { value: string, placeholder },
+        Kind::List if d.sortable == Some(false) || d.min_items > 0 => Control::Strings {
+            items: many(value), most: s.max.unwrap_or(100.0) as usize, min: d.min_items, sortable: d.sortable.unwrap_or(true), placeholder,
         },
-        SettingKind::Text => Control::Text {
-            value: text,
-            placeholder: SharedString::default(),
+        Kind::List => Control::Items { items: many(value), most: s.max.unwrap_or(100.0) as usize, placeholder },
+        Kind::Multiline => Control::Long { value: string, placeholder, lines: d.lines.unwrap_or(4) },
+        Kind::Color if d.allow_auto => Control::AutoColor { value: string },
+        Kind::Color => Control::Color { value: string },
+        Kind::File | Kind::Folder if !d.multiple && !d.must_exist && d.extensions.is_empty() && d.mode != "save" =>
+            Control::Path { value: string, folder: s.kind == Kind::Folder },
+        Kind::File | Kind::Folder => Control::Files {
+            paths: if d.multiple { many(value) } else if string.is_empty() { vec![] } else { vec![string] },
+            folder: s.kind == Kind::Folder, multiple: d.multiple,
         },
-        SettingKind::List => Control::Items {
-            items: many(now),
-            most: setting.max.map_or(MOST_ITEMS, |most| most as usize),
-            placeholder: SharedString::default(),
-        },
-        SettingKind::Multiline => Control::Long {
-            value: text,
-            placeholder: SharedString::default(),
-            lines: LONG_LINES,
-        },
-        SettingKind::Color => Control::Color { value: text },
-        SettingKind::File | SettingKind::Folder => Control::Path {
-            value: text,
-            folder: setting.kind == SettingKind::Folder,
-        },
-        SettingKind::Hotkey => Control::Shortcut {
-            value: text,
-            trouble: SharedString::default(),
-        },
-        SettingKind::Time => Control::Time { value: text },
-        SettingKind::Weekday => Control::weekdays(many(now), lang),
-        SettingKind::Date => Control::Date { value: text },
-        SettingKind::Password => Control::Status {
-            text: Word::Later.shared(lang),
-            tone: Tone::Dim,
-        },
+        Kind::Hotkey => Control::Shortcut { value: string, trouble: SharedString::default() },
+        Kind::Time => Control::Time { value: string },
+        Kind::Weekday => Control::weekdays(many(value), lang),
+        Kind::Date => Control::Date { value: string },
+        Kind::Password => Control::Status { text: invalid(lang), tone: Tone::Warn },
     }
 }
 
-pub fn stored(setting: &Setting, value: &Value) -> Option<Json> {
-    Some(match value {
+fn records(entry: &Entry, s: &Setting, d: &SettingDetails, name: &str, blocked: &SharedString, lang: Lang) -> Control {
+    let value = entry.draft(s);
+    if !entry.values.drafts.contains_key(&s.key) && !value.is_null() && !s.accepts(value) {
+        return Control::Status { text: text(lang, "列表格式不对，已保留原值", "Invalid list. Original values kept."), tone: Tone::Warn };
+    }
+    let mut rows = Vec::new();
+    for row in value.as_array().into_iter().flatten() {
+        let Some(id) = row.get(&d.id_key).and_then(Json::as_str) else { continue };
+        let now = |col: &Setting| row.get(&col.key).unwrap_or(&col.default).clone();
+        let mut cells = Vec::new();
+        for col in &d.item_fields {
+            if col.key == d.id_key || !shown(col) || !is_wanted(&d.item_fields, &col.key, &now) { continue; }
+            let Ok(details) = col.details() else { continue };
+            let cell_key = format!("record {name} {}:{id} {}", id.len(), col.key);
+            let mut cell = Field::new(cell_key, said(&col.title, lang), control(entry, col, &details, &now(col), lang))
+                .help(translated(&col.help, lang)).blocked(blocked.clone());
+            if let Ok(tests) = col.disabled_if() && !tests.is_empty() && conditions_hold(&d.item_fields, &tests, &now) {
+                cell.blocked = details.disabled_reason.as_ref().map(|w| said(w, lang))
+                    .unwrap_or_else(|| text(lang, "当前条件下不可改", "Disabled by another field"));
+            }
+            cells.push(cell);
+        }
+        rows.push(Record { id: id.to_owned().into(), cells });
+    }
+    Control::Records {
+        rows, min: d.min_items, max: s.max.unwrap_or(100.0) as usize, sortable: d.sortable.unwrap_or(false),
+        changed: !s.default.is_null() && !same(value, &s.default),
+    }
+}
+
+fn initial(col: &Setting) -> Json {
+    if !col.default.is_null() { return col.default.clone(); }
+    match col.kind {
+        Kind::Toggle => Json::Bool(false),
+        Kind::Number | Kind::Slider => number_json(col.min.unwrap_or(0.0)).unwrap_or_default(),
+        Kind::Multi | Kind::Weekday => Json::Array(Vec::new()),
+        Kind::Choice | Kind::Select => col.options.first().map(|v| v.get("value").unwrap_or(v).clone()).unwrap_or_default(),
+        _ => Json::String(String::new()),
+    }
+}
+
+pub(crate) fn edit_records(entry: &Entry, s: &Setting, edit: &RecordEdit) -> Option<Json> {
+    let d = s.details().ok()?;
+    if s.kind != Kind::List || d.item_fields.is_empty() || !entry.editable(s) { return None; }
+    let current = entry.draft(s);
+    let mut rows = if current.is_null() { Vec::new() } else { current.as_array()?.clone() };
+    let at = |id: &SharedString| rows.iter().position(|row| row.get(&d.id_key).and_then(Json::as_str) == Some(id.as_ref()));
+    match edit {
+        RecordEdit::Reset => return Some(s.default.clone()),
+        RecordEdit::Add => {
+            let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos();
+            let id = (seed..).map(|n| format!("row-{n}")).find(|id| !rows.iter().any(|row| row.get(&d.id_key).and_then(Json::as_str) == Some(id.as_str())))?;
+            let mut record = Json::Object(d.item_fields.iter().map(|col| (col.key.clone(), initial(col))).collect());
+            record[&d.id_key] = id.into();
+            rows.push(record);
+        }
+        RecordEdit::Remove(id) => { let index = at(id)?; rows.remove(index); }
+        RecordEdit::Move(id, to) if d.sortable == Some(true) => {
+            let (from, to) = (at(id)?, at(to)?);
+            let row = rows.remove(from);
+            rows.insert(to, row);
+        }
+        RecordEdit::Cell { id, column, value } if column.as_ref() != d.id_key => {
+            let col = d.item_fields.iter().find(|col| col.key == column.as_ref())?;
+            let index = at(id)?;
+            let now = |f: &Setting| rows[index].get(&f.key).unwrap_or(&f.default).clone();
+            let tests = col.disabled_if().ok()?;
+            if !shown(col) || !is_wanted(&d.item_fields, &col.key, &now)
+                || (!tests.is_empty() && conditions_hold(&d.item_fields, &tests, &now)) { return None; }
+            rows[index][&col.key] = converted(col, value)?;
+        }
+        _ => return None,
+    }
+    Some(Json::Array(rows))
+}
+
+pub fn stored(s: &Setting, value: &Value) -> Option<Json> {
+    let result = converted(s, value)?;
+    s.accepts(&result).then_some(result)
+}
+
+fn converted(s: &Setting, value: &Value) -> Option<Json> {
+    if s.kind == Kind::Password || s.extra.contains_key("item_fields") { return None; }
+    let result = match value {
         Value::Flag(flag) => Json::Bool(*flag),
         Value::Number(number) => number_json(*number)?,
-        Value::Text(text) => match setting.kind {
-            SettingKind::Choice | SettingKind::Select => picked(setting, text)?,
-            _ => Json::String(text.to_string()),
-        },
-        Value::Many(many) => Json::Array(match setting.kind {
-            SettingKind::Multi => many
-                .iter()
-                .filter_map(|item| picked(setting, item))
-                .collect(),
-            SettingKind::Weekday => many
-                .iter()
-                .filter_map(|day| day.parse::<u8>().ok())
-                .map(Json::from)
-                .collect(),
-            _ => many
-                .iter()
-                .map(|item| Json::String(item.to_string()))
-                .collect(),
+        Value::Text(text) if matches!(s.kind, Kind::Choice | Kind::Select) => picked(s, text)?,
+        Value::Text(text) => Json::String(text.to_string()),
+        Value::Many(many) => Json::Array(match s.kind {
+            Kind::Multi => many.iter().map(|item| picked(s, item)).collect::<Option<_>>()?,
+            Kind::Weekday => many.iter().map(|day| day.parse::<u8>().ok().map(Json::from)).collect::<Option<_>>()?,
+            _ => many.iter().map(|item| Json::String(item.to_string())).collect(),
         }),
-    })
+    };
+    Some(result)
 }
 
 fn number_json(number: f64) -> Option<Json> {
     if number.fract() == 0.0 && number.abs() < WHOLE_BELOW {
         Some(Json::Number(Number::from(number as i64)))
-    } else {
-        Number::from_f64(number).map(Json::Number)
-    }
+    } else { Number::from_f64(number).map(Json::Number) }
 }
 
 fn picked(setting: &Setting, chosen: &str) -> Option<Json> {
-    setting
-        .options
-        .iter()
-        .map(|option| option.get("value").unwrap_or(option))
-        .find(|value| id(value) == chosen)
-        .cloned()
+    setting.options.iter().map(|option| option.get("value").unwrap_or(option))
+        .find(|value| id(value) == chosen).cloned()
 }
 
-fn options(setting: &Setting, lang: Lang) -> Vec<Opt> {
-    let label = match lang {
-        Lang::Zh => "zh",
-        Lang::En => "en",
-    };
-    setting
-        .options
-        .iter()
-        .map(|option| {
-            let value = id(option.get("value").unwrap_or(option));
-            let shown = option
-                .get(label)
-                .and_then(Json::as_str)
-                .map_or_else(|| value.clone(), str::to_owned);
-            Opt::new(value, shown)
-        })
-        .collect()
+fn options(entry: &Entry, s: &Setting, lang: Lang) -> Vec<Opt> {
+    let label = match lang { Lang::Zh => "zh", Lang::En => "en" };
+    let mut options: Vec<_> = s.options.iter().map(|option| {
+        let value = id(option.get("value").unwrap_or(option));
+        let shown = option.get(label).and_then(Json::as_str).map_or_else(|| value.clone(), str::to_owned);
+        let mut item = Opt::new(value, shown);
+        if let Some(path) = option.get("preview").and_then(Json::as_str)
+            && let Some(svg) = entry.values.previews.get(path) {
+            item.icon = Some(IconSource::Svg(svg.clone()));
+        }
+        item
+    }).collect();
+    if s.extra.contains_key("options_from") {
+        let value = entry.now(s);
+        let selected = if s.kind == Kind::Multi { many(value) } else { vec![id(value).into()] };
+        for item in selected {
+            if !item.is_empty() && !options.iter().any(|opt| opt.id == item) {
+                options.push(Opt::new(item.clone(), item));
+            }
+        }
+    }
+    options
 }
 
 fn id(value: &Json) -> String {
@@ -228,16 +451,5 @@ fn id(value: &Json) -> String {
 }
 
 fn many(value: &Json) -> Vec<SharedString> {
-    value
-        .as_array()
-        .map(|items| items.iter().map(|item| id(item).into()).collect())
-        .unwrap_or_default()
-}
-
-pub fn said(words: &Words, lang: Lang) -> SharedString {
-    match lang {
-        Lang::Zh => words.zh.clone(),
-        Lang::En => words.en.clone(),
-    }
-    .into()
+    value.as_array().map(|items| items.iter().map(|item| id(item).into()).collect()).unwrap_or_default()
 }

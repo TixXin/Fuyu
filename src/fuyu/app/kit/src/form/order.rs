@@ -7,13 +7,13 @@ use crate::{button::Button, control::{Opt, frame}, icon::Icon, theme::{Radius, S
 use super::{Control, Field, Form, FormEvent, Value};
 
 #[derive(Clone)]
-struct Lifted {
-    form: gpui::EntityId,
-    key: SharedString,
-    id: SharedString,
+pub(super) struct Lifted {
+    pub(super) form: gpui::EntityId,
+    pub(super) key: SharedString,
+    pub(super) id: SharedString,
 }
 
-struct Shade(SharedString, Rc<Theme>);
+pub(super) struct Shade(pub(super) SharedString, pub(super) Rc<Theme>);
 
 impl Render for Shade {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {

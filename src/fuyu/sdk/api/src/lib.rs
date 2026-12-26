@@ -5,6 +5,9 @@ mod inbound;
 mod macros;
 mod manifest;
 mod message;
+mod settings_blocks;
+mod settings_check;
+mod setting_value;
 mod show_if;
 mod small_map;
 mod surface;
@@ -16,7 +19,8 @@ pub use manifest::{Command, Manifest, PluginRuntime, PointEntry, Setting, Settin
 pub use message::{
     Closed, Edit, Inbound, Outbound, PROTOCOL, Ready, Start, Unknown, UserAct, raw, read_batch,
 };
-pub use show_if::{ShowIf, goes_round, is_wanted};
+pub use settings_blocks::{BlockKind, SettingDetails, SettingsBlock, SettingsGroup, SettingsQuery, SettingsOptions};
+pub use show_if::{ShowIf, goes_round, is_wanted, conditions_hold};
 pub use surface::{Frame, Point, Surface};
 
 pub use fuyu_view as view;
