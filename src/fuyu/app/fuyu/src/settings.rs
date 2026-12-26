@@ -23,6 +23,7 @@ enum Fresh {
 
 #[derive(Clone)]
 pub struct Settings {
+    kept: Preferences,
     desk: Arc<Desk>,
     shown: Rc<RefCell<Shown>>,
     fresh: Rc<RefCell<Fresh>>,
@@ -30,7 +31,7 @@ pub struct Settings {
 
 impl Settings {
     pub fn new(kept: Preferences, cx: &mut App) -> Self {
-        let settings = Self { desk: Arc::new(Desk::new(kept)), shown: Rc::default(), fresh: Rc::default() };
+        let settings = Self { desk: Arc::new(Desk::new(kept.clone())), kept, shown: Rc::default(), fresh: Rc::default() };
         let here = settings.clone();
         cx.on_window_closed(move |_, id| here.closed(id)).detach();
         settings
@@ -92,7 +93,7 @@ impl Settings {
         }
         self.fresh.replace(Fresh::Opening);
         in_dock(true);
-        let opening = open_fresh(cx);
+        let opening = open_fresh(self.kept.clone(), cx);
         let here = self.clone();
         cx.spawn(async move |cx| match opening.await {
             Ok(window) => {

@@ -1,0 +1,62 @@
+use super::{Look, Spec, Theme};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Ground {
+    Dark,
+    #[default]
+    SoftDark,
+    SoftLight,
+    Light,
+}
+
+impl Ground {
+    pub const ALL: [Self; 4] = [Self::Dark, Self::SoftDark, Self::SoftLight, Self::Light];
+
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Dark => "dark",
+            Self::SoftDark => "soft-dark",
+            Self::SoftLight => "soft-light",
+            Self::Light => "light",
+        }
+    }
+
+    pub fn find(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|ground| ground.id() == id)
+    }
+
+    pub const fn look(self) -> Look {
+        match self {
+            Self::Dark | Self::SoftDark => Look::Dark,
+            Self::SoftLight | Self::Light => Look::Light,
+        }
+    }
+
+    pub const fn base(self) -> u32 {
+        match self {
+            Self::Dark => 0x1a_191e,
+            Self::SoftDark => 0x26_2628,
+            Self::SoftLight => 0xf0_f0f2,
+            Self::Light => 0xff_ffff,
+        }
+    }
+}
+
+impl Theme {
+    pub fn on(&self, ground: Ground) -> Self {
+        Self {
+            font: self.font.clone(),
+            mono: self.mono.clone(),
+            motion: self.motion,
+            ..Self::new(&Spec {
+                look: ground.look(),
+                lang: self.lang,
+                base: Some(ground.base()),
+                font_scale: self.font_scale,
+                zone: self.zone.clone(),
+                contrast: self.contrast,
+                ..Spec::default()
+            })
+        }
+    }
+}

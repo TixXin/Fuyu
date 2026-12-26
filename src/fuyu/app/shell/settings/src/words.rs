@@ -43,6 +43,11 @@ words! {
     PhoneHelp: "指纹 {print}，{since} 起配对", "Fingerprint {print}, paired since {since}";
     PhonesHint: "手机上看到的命令由手机远控插件转过去。手机每次点「允许」都有记录，写明是哪台手机", "The command a phone shows is passed on by the phone remote plugin. Every Allow from a phone is noted, with the name of the phone";
     Settings: "设置", "Settings";
+    Ground: "窗口底色", "Window color";
+    GroundDark: "深色", "Dark";
+    GroundSoftDark: "柔和深色", "Soft dark";
+    GroundSoftLight: "柔和浅色", "Soft light";
+    GroundLight: "浅色", "Light";
     Search: "搜索设置", "Search settings";
     SearchNothing: "没有找到", "Nothing found";
     SearchHint: "换个词试试，中文英文都行", "Try another word, in Chinese or English";
