@@ -770,6 +770,7 @@ name = "fuyu-system-desktop"
 version = "0.1.0"
 dependencies = [
  "fuyu-api",
+ "fuyu-system-base",
  "serde",
 ]
 
@@ -798,6 +799,7 @@ name = "fuyu-system-integration"
 version = "0.1.0"
 dependencies = [
  "fuyu-api",
+ "fuyu-system-base",
  "serde",
 ]
 

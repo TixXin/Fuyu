@@ -281,6 +281,7 @@ dependencies = [
  "gpui_platform",
  "image",
  "jiff",
+ "rqrr",
  "tiny-skia",
  "windows",
  "windows-numerics",
@@ -345,7 +346,10 @@ dependencies = [
  "fuyu-api",
  "fuyu-view",
  "gpui",
+ "image",
+ "reqwest",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -568,14 +572,17 @@ name = "app-system-integration"
 version = "0.1.0"
 dependencies = [
  "app-system-base",
+ "block2 0.6.2",
  "fuyu-system-base",
  "fuyu-system-integration",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-core-foundation",
  "objc2-foundation 0.3.2",
+ "objc2-user-notifications",
  "serde",
  "serde_json",
+ "url",
  "windows",
 ]
 
@@ -608,6 +615,7 @@ version = "0.1.0"
 dependencies = [
  "app-system-base",
  "base64 0.22.1",
+ "block2 0.6.2",
  "bytes",
  "encoding_rs",
  "futures-util",
@@ -624,6 +632,7 @@ dependencies = [
  "rustls-platform-verifier",
  "serde",
  "serde_json",
+ "sha2",
  "socket2",
  "tokio",
  "tokio-rustls",
@@ -2536,6 +2545,7 @@ name = "fuyu-system-desktop"
 version = "0.1.0"
 dependencies = [
  "fuyu-api",
+ "fuyu-system-base",
  "serde",
 ]
 
@@ -2562,6 +2572,7 @@ name = "fuyu-system-integration"
 version = "0.1.0"
 dependencies = [
  "fuyu-api",
+ "fuyu-system-base",
  "serde",
 ]
 

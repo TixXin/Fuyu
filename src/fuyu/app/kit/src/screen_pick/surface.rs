@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use gpui::{
-    BorderStyle, Bounds, Context, Corners, DispatchPhase, Hsla, IntoElement, MouseButton, MouseExitEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels, RenderImage, Styled, Window, canvas, fill, outline, point, px, size,
+    BorderStyle, Bounds, Context, Corners, DispatchPhase, Hsla, IntoElement, MouseButton, MouseExitEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels, RenderImage, Styled, canvas, fill, outline, point, px, size,
 };
 
 use super::{Drag, ScreenPick, geometry};

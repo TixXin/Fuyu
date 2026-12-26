@@ -84,7 +84,7 @@ impl Setting {
         let choice = |v: &Value| scalar(v) && (!d.options_from.is_empty() || offered(&self.options, v));
         let string = value.as_str();
         match self.kind {
-            Kind::Password => false,
+            Kind::Password | Kind::Unknown => false,
             Kind::Toggle => value.is_boolean(),
             Kind::Number | Kind::Slider => value.as_f64().is_some_and(|v| {
                 v.is_finite() && self.min.is_none_or(|min| v >= min) && self.max.is_none_or(|max| v <= max)

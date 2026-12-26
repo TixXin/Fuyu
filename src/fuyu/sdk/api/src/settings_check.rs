@@ -1,7 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde_json::Value;
-
 use crate::{
     BlockKind, Manifest, Point, Setting, SettingKind as Kind, ShowIf, Words,
     goes_round, setting_value::{offered, scalar},
