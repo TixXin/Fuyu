@@ -119,6 +119,7 @@ fn on_a_mac_words_go_into_the_tmux_pane_the_agent_runs_in() {
     assert_eq!(wait(world.jumper.way_in(&goto)).wire, Some(Wire::Tmux));
     assert_eq!(say(&world, &goto, "短的"), Some(Wire::Tmux));
     assert_eq!(say(&world, &goto, "- 一条\n两条"), Some(Wire::Tmux));
+    assert_eq!(say(&world, &goto, "ls;"), Some(Wire::Tmux));
     assert_eq!(wait(world.jumper.stop(&goto)), Some(Wire::Tmux));
     let typed: Vec<_> = inputs(&world, "tmux")
         .into_iter()
@@ -131,11 +132,18 @@ fn on_a_mac_words_go_into_the_tmux_pane_the_agent_runs_in() {
     assert_eq!(
         typed,
         [
+            ("if-shell -F -t %4 #{pane_in_mode} send-keys -t %4 -X cancel".to_owned(), None),
             ("send-keys -t %4 -l -- 短的".to_owned(), None),
             ("send-keys -t %4 Enter".to_owned(), None),
+            ("if-shell -F -t %4 #{pane_in_mode} send-keys -t %4 -X cancel".to_owned(), None),
             ("load-buffer -b fuyu-say -".to_owned(), Some("- 一条\n两条".to_owned())),
             ("paste-buffer -p -d -b fuyu-say -t %4".to_owned(), None),
             ("send-keys -t %4 Enter".to_owned(), None),
+            ("if-shell -F -t %4 #{pane_in_mode} send-keys -t %4 -X cancel".to_owned(), None),
+            ("load-buffer -b fuyu-say -".to_owned(), Some("ls;".to_owned())),
+            ("paste-buffer -p -d -b fuyu-say -t %4".to_owned(), None),
+            ("send-keys -t %4 Enter".to_owned(), None),
+            ("if-shell -F -t %4 #{pane_in_mode} send-keys -t %4 -X cancel".to_owned(), None),
             ("send-keys -t %4 Escape".to_owned(), None),
         ]
     );

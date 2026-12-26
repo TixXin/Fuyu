@@ -187,12 +187,19 @@ impl Jumper {
         }
     }
 
+    async fn leave_scrolling(&self, pane: &tmux::Target) {
+        let leave = format!("send-keys -t {} -X cancel", pane.id());
+        let args = ["if-shell", "-F", "-t", pane.id(), "#{pane_in_mode}", &leave];
+        self.run(pane.program(), &pane.args(&args), None).await;
+    }
+
     pub async fn say(&self, words: Words) -> Option<Wire> {
         let way = self.find(&words.goto).await.way?;
         let text = words.text.trim_end_matches('\n');
         let arrived = match &way {
             Way::Tmux(pane) => {
-                let typed = if text.contains('\n') || text.len() > LONG || text.starts_with('-') {
+                self.leave_scrolling(pane).await;
+                let typed = if text.contains('\n') || text.len() > LONG || text.starts_with('-') || text.ends_with(';') {
                     let load = ["load-buffer", "-b", BUFFER, "-"];
                     let paste = ["paste-buffer", "-p", "-d", "-b", BUFFER, "-t", pane.id()];
                     self.run(pane.program(), &pane.args(&load), Some(text)).await
@@ -221,6 +228,7 @@ impl Jumper {
         let way = self.find(goto).await.way?;
         let arrived = match &way {
             Way::Tmux(pane) => {
+                self.leave_scrolling(pane).await;
                 let keys = ["send-keys", "-t", pane.id(), "Escape"];
                 self.run(pane.program(), &pane.args(&keys), None).await
             }
