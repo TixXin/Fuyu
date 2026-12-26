@@ -200,7 +200,7 @@ fn a_new_version_is_offered_next_to_the_name(cx: &mut TestAppContext) {
     let label = offers(&mut bench).expect("the update button");
     assert_eq!(label, "v9.1.0, Version 9.2.0 is out, click to update");
     bench.press(&label);
-    assert_eq!(bench.deeds(), [Deed::Update]);
+    assert_eq!(bench.deeds(), [Deed::Update("9.2.0".into())]);
 }
 
 #[test]

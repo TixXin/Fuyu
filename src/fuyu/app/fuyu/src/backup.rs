@@ -48,6 +48,7 @@ pub fn before_opening(places: &Places) -> Result<Vec<Said>, Stuck> {
     let begun = std::time::Instant::now();
     let opening = Backups::new(&places.data, &os::room).before_opening(VERSION)?;
     if let Some(restored) = &opening.restored {
+        app_market::update::record_restore(&places.data.join("update"), restored);
         match restored {
             Ok(name) => log::info!("the data is back as it was in {name}"),
             Err(trouble) => log::error!("the data was not restored and stays as it is: {trouble}"),

@@ -1,10 +1,15 @@
 use std::{
     collections::BTreeSet,
-    io,
+    io::{self, Write},
     path::{Component, Path, PathBuf},
 };
 
-use super::swap::{CLOSED, HEALTHY, PENDING, Plan, clear};
+use app_system_base::replace::reach_disk;
+
+use super::{
+    resume::watch_over,
+    swap::{CLOSED, HEALTHY, PENDING, Plan, clear},
+};
 use crate::backup::files;
 
 pub const PREVIOUS: &str = "previous";
@@ -87,6 +92,11 @@ pub fn keep_previous(plan: &Plan) -> io::Result<()> {
     if !plan.install.join(&plan.program).is_file() {
         return Err(io::Error::new(io::ErrorKind::NotFound, "there is no program to keep"));
     }
+    files::folder(&plan.work)?;
+    let _watching = watch_over(&plan.work).map_err(io::Error::other)?;
+    if files::is_there(&plan.work.join(PENDING))? {
+        return Err(io::Error::other("another update is pending"));
+    }
     clear(&previous)?;
     if cfg!(target_os = "macos") {
         copy_tree(&plan.install, &previous)?;
@@ -97,6 +107,15 @@ pub fn keep_previous(plan: &Plan) -> io::Result<()> {
         clear(&plan.work.join(left))?;
     }
     files::write(&plan.work.join(PENDING), plan)
+}
+
+pub fn cancel_handoff(plan: &Plan) -> io::Result<()> {
+    let _watching = watch_over(&plan.work).map_err(io::Error::other)?;
+    let path = plan.work.join(PENDING);
+    if files::read::<Plan>(&path)?.as_ref() == Some(plan) {
+        files::remove(&path)?;
+    }
+    Ok(())
 }
 
 fn take_back(install: &Path, path: &Path) -> io::Result<()> {
@@ -114,26 +133,36 @@ fn take_back(install: &Path, path: &Path) -> io::Result<()> {
 }
 
 fn put_back(from: &Path, to: &Path) -> io::Result<()> {
-    if std::fs::read(to).is_ok_and(|now| std::fs::read(from).is_ok_and(|was| now == was)) {
+    let was = std::fs::read(from)?;
+    if std::fs::read(to).is_ok_and(|now| now == was) {
         return Ok(());
     }
-    if to.is_file() {
-        std::fs::remove_file(to)?;
+    let folder = to.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    files::folder(folder)?;
+    let mut staged = tempfile::NamedTempFile::new_in(folder)?;
+    staged.write_all(&was)?;
+    #[cfg(unix)]
+    staged.as_file().set_permissions(std::fs::metadata(from)?.permissions())?;
+    reach_disk(staged.as_file())?;
+    if std::fs::read(staged.path())? != was {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "the old file was not written whole"));
     }
-    if let Some(folder) = to.parent() {
-        files::folder(folder)?;
-    }
-    std::fs::copy(from, to).map(drop)
+    staged.persist(to).map_err(|error| error.error)?;
+    files::settle(folder)
 }
 
 pub fn restore(plan: &Plan) -> io::Result<()> {
     let previous = plan.work.join(PREVIOUS);
-    if !previous.join(&plan.program).is_file() {
+    let program = Path::new(&plan.program);
+    let is_program = |path: &Path| {
+        path == program || cfg!(windows) && path.to_str().is_some_and(|name| name.eq_ignore_ascii_case(&plan.program))
+    };
+    if !previous.join(program).is_file() {
         return Err(io::Error::new(io::ErrorKind::NotFound, "there is no old copy"));
     }
     let mut failed = None;
     if let (Some(now), Some(was)) = (listed(&plan.install), listed(&previous)) {
-        for added in now.difference(&was).filter(|path| path.as_path() != Path::new(&plan.program)) {
+        for added in now.difference(&was).filter(|path| !is_program(path)) {
             if let Err(error) = take_back(&plan.install, added) {
                 failed.get_or_insert(error);
             }
@@ -141,15 +170,31 @@ pub fn restore(plan: &Plan) -> io::Result<()> {
     }
     let mut kept = BTreeSet::new();
     walk(&previous, Path::new(""), &mut kept)?;
-    let list_last = kept.take(Path::new(INSTALLED));
-    for path in &kept {
+    let list = kept.take(Path::new(INSTALLED));
+    for path in kept.iter().filter(|path| !is_program(path)) {
         if let Err(error) = put_back(&previous.join(path), &plan.install.join(path)) {
             failed.get_or_insert(error);
         }
     }
-    match (failed, list_last) {
-        (Some(error), _) => Err(error),
-        (None, Some(list)) => put_back(&previous.join(&list), &plan.install.join(&list)),
-        (None, None) => Ok(()),
+    if let Some(error) = failed {
+        return Err(error);
+    }
+    if let Some(list) = list {
+        put_back(&previous.join(&list), &plan.install.join(&list))?;
+    }
+    put_back(&previous.join(program), &plan.install.join(program))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unreadable_source_does_not_remove_the_installed_program() {
+        let folder = tempfile::tempdir().unwrap();
+        let program = folder.path().join("fuyu.exe");
+        std::fs::write(&program, "working").unwrap();
+        assert!(put_back(&folder.path().join("missing"), &program).is_err());
+        assert_eq!(std::fs::read_to_string(&program).unwrap(), "working");
     }
 }

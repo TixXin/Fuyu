@@ -166,7 +166,7 @@ pub trait Source: Send + Sync + 'static {
         Ok(())
     }
 
-    fn pick_update(&self) {}
+    fn pick_update(&self, _version: Option<String>) {}
 
     fn take_beta_updates(&self, _on: bool) -> Result<(), String> {
         Ok(())

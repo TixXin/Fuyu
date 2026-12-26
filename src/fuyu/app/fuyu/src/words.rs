@@ -92,6 +92,7 @@ words! {
     CheckForUpdate: "检查更新", "Check for updates";
     Checking: "正在检查更新", "Checking for updates";
     Downloading: "正在下载 {}", "Downloading {}";
+    Installing: "正在安装 {}", "Installing {}";
     UpdateTo: "更新到 {} 并重开", "Update to {} and reopen";
     GetPortable: "下载便携版 {}", "Download portable {}";
     UpdateReady: "新版本 {} 下好了", "Version {} is ready";
@@ -107,7 +108,7 @@ words! {
     NoBackupFirst: "升级前的备份没做成，数据没有动。可以从托盘菜单再试。", "The backup before the update could not be made, so your data was not touched. You can try again from the tray menu.";
     NotOpenedNoRoom: "新版打开前要先备份数据，磁盘空间不够，所以没有打开，数据没有动。请腾出约 {} MB 再打开浮屿。", "This new version backs up your data before it opens. There was not enough room on the disk, so it did not open and your data was not touched. Free about {} MB and open Fuyu again.";
     NotOpenedNoBackup: "新版打开前要先备份数据，这次没做成，所以没有打开，数据没有动。请看看磁盘空间够不够，再打开浮屿。", "This new version backs up your data before it opens. That did not work, so it did not open and your data was not touched. Check that there is room on the disk, then open Fuyu again.";
-    DataNotPutBack: "数据没能换回升级前的备份，现在用的是新版改过的。升级前的备份还留着，可以手动还原。", "Your data could not be put back to how it was, so this is what the new version left. The backup from before the update is still there to restore by hand.";
+    DataNotPutBack: "没能恢复升级前的备份。请检查备份是否完整、磁盘空间是否够用。", "The backup from before the update could not be restored. Check that the backup is complete and there is enough disk space.";
     UpToDate: "已经是最新版", "Fuyu is up to date";
     NotChecked: "这次没查到更新", "Updates could not be checked";
     NotStarted: "没能开始更新", "The update could not start";

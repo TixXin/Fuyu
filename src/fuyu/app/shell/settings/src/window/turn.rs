@@ -32,8 +32,13 @@ impl SettingsWindow {
     }
 
     pub(super) fn pick_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.send(window, cx, |source| {
-            source.pick_update();
+        let version = match self.facts.updates.as_ref().map(|news| &news.stage) {
+            Some(crate::Stage::Idle) => None,
+            Some(crate::Stage::Ready(version) | crate::Stage::Portable(version)) => Some(version.clone()),
+            _ => return,
+        };
+        self.send(window, cx, move |source| {
+            source.pick_update(version);
             Ok(())
         });
     }

@@ -8,9 +8,9 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     kept::restore,
-    resume::{PutBack, no_backup, put_data_back, watch_over},
+    resume::{PutBack, no_backup, pending, put_data_back, watch_over},
 };
-use crate::backup::files;
+use crate::backup::{Trouble, files};
 
 pub const PENDING: &str = "pending.json";
 pub const HEALTHY: &str = "healthy";
@@ -53,6 +53,7 @@ pub enum Outcome {
     NotInstalled { restored: bool },
     DidNotStart { restored: bool },
     StillRunning,
+    Skipped,
 }
 
 impl Seen {
@@ -93,6 +94,10 @@ struct Failed {
     #[serde(default)]
     kept: Option<PathBuf>,
     #[serde(default)]
+    backup: Option<String>,
+    #[serde(default)]
+    restored: bool,
+    #[serde(default)]
     short: Option<u64>,
     #[serde(default)]
     stuck: bool,
@@ -118,10 +123,21 @@ pub fn last_failure(work: &Path) -> Option<(String, bool)> {
     failure(work).map(|failed| (failed.version, failed.installed))
 }
 
+pub fn record_restore(work: &Path, result: &Result<String, Trouble>) {
+    let Some(mut failed) = failure(work).filter(|failed| !failed.told && failed.kept.is_some()) else { return };
+    failed.restored = result.as_ref().is_ok_and(|name| failed.backup.as_ref() == Some(name));
+    failed.stuck = result.is_err();
+    if let Err(error) = files::write(&work.join(FAILED), &failed) {
+        log::warn!("the outcome of restoring the backup could not be recorded: {error}");
+    }
+}
+
 pub fn news_of_failure(work: &Path) -> Option<Setback> {
-    let failed = failure(work).filter(|failed| !failed.told)?;
-    let _ = files::write(&work.join(FAILED), &Failed { told: true, version: failed.version.clone(), kept: failed.kept.clone(), ..failed });
-    Some(Setback { version: failed.version, kept: failed.kept, short: failed.short, stuck: failed.stuck })
+    let mut failed = failure(work).filter(|failed| !failed.told)?;
+    failed.told = true;
+    let _ = files::write(&work.join(FAILED), &failed);
+    let kept = if failed.restored { failed.kept } else { None };
+    Some(Setback { version: failed.version, kept, short: failed.short, stuck: failed.stuck })
 }
 
 pub(super) fn clear(path: &Path) -> io::Result<()> {
@@ -135,15 +151,22 @@ pub(super) fn clear(path: &Path) -> io::Result<()> {
 pub(super) fn note_failure(plan: &Plan, installed: bool, data: PutBack) {
     let short = no_backup(&plan.work);
     let stuck = data == PutBack::Failed;
-    let kept = match data {
-        PutBack::Asked(aside) => Some(aside),
-        PutBack::Unneeded | PutBack::Failed => None,
+    let (kept, backup) = match data {
+        PutBack::Asked { aside, backup } => (Some(aside), Some(backup)),
+        PutBack::Unneeded | PutBack::Failed => (None, None),
     };
-    let failed = Failed { version: plan.to.clone(), told: false, installed, kept, short, stuck };
+    let failed = Failed { version: plan.to.clone(), told: false, installed, kept, backup, restored: false, short, stuck };
     let _ = files::write(&plan.work.join(FAILED), &failed);
 }
 
 fn go_back(plan: &Plan, runs: &dyn Runs, installed: bool) -> bool {
+    if !plan.give_up {
+        let retry = Plan { give_up: true, ..plan.clone() };
+        if let Err(error) = files::write(&plan.work.join(PENDING), &retry) {
+            log::error!("the rollback could not be recorded: {error}");
+            return false;
+        }
+    }
     let mut restored = runs.restore(plan);
     for _ in 1..TRIES {
         if restored.is_ok() {
@@ -152,17 +175,30 @@ fn go_back(plan: &Plan, runs: &dyn Runs, installed: bool) -> bool {
         runs.pause(BETWEEN);
         restored = runs.restore(plan);
     }
+    if let Err(error) = restored {
+        log::error!("the old program is not back in place: {error}");
+        return false;
+    }
     let data = if installed { put_data_back(plan) } else { PutBack::Unneeded };
     note_failure(plan, installed, data);
-    let _ = clear(&plan.work.join(PENDING));
+    if let Err(error) = clear(&plan.work.join(PENDING)) {
+        log::error!("the rollback is still pending: {error}");
+        return false;
+    }
     let _ = runs.start(&plan.install.join(&plan.program));
-    restored.is_ok()
+    true
 }
 
 pub fn finish(plan: &Plan, runs: &dyn Runs) -> Outcome {
-    let _watching = watch_over(&plan.work);
+    let Ok(_watching) = watch_over(&plan.work) else { return Outcome::Skipped };
+    if pending(&plan.work).as_ref() != Some(plan) {
+        return Outcome::Skipped;
+    }
     if !runs.gone(plan.waits_for, QUIT) {
         let left_late = runs.gone(plan.waits_for, LATE);
+        if plan.give_up {
+            return Outcome::StillRunning;
+        }
         let _ = clear(&plan.work.join(PENDING));
         if left_late {
             let _ = runs.start(&plan.install.join(&plan.program));

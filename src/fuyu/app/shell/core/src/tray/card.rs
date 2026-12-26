@@ -80,7 +80,7 @@ pub enum Deed {
     },
     Settings,
     PluginSettings,
-    Update,
+    Update(String),
     Restart,
     Quit,
 }

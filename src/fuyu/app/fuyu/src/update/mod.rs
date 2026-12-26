@@ -16,7 +16,7 @@ pub use wire::Wire;
 
 use std::{
     path::{Path, PathBuf},
-    sync::OnceLock,
+    sync::{OnceLock, mpsc},
 };
 
 use app_market::{
@@ -35,10 +35,16 @@ use crate::{
 
 struct InApp {
     engine: Running,
+    started: mpsc::Receiver<()>,
     events: UnboundedSender<Event>,
 }
 
 impl Outside for InApp {
+    fn ready(&self) -> bool {
+        let (reply, heard) = mpsc::channel();
+        self.started.recv().is_ok() && self.events.unbounded_send(Event::UpdateProbe(reply)).is_ok() && heard.recv().is_ok()
+    }
+
     fn fetch(&self) -> Option<Box<dyn Fetch>> {
         let net = self.engine.get()?.network()?;
         Some(Box::new(Wire(net)))
@@ -56,12 +62,12 @@ fn chosen_before() -> Option<String> {
     }
 }
 
-pub fn start(data: &Path, engine: Running, events: UnboundedSender<Event>) -> Option<Updates> {
+pub fn start(data: &Path, engine: Running, started: mpsc::Receiver<()>, events: UnboundedSender<Event>) -> Option<Updates> {
     let program = std::env::current_exe().ok()?;
     let work = data.join("update");
     let chosen = std::fs::read_to_string(work.join(CHOSEN)).ok().or_else(chosen_before);
     let setup = Setup::of(&program, &work, chosen.as_deref())?;
-    let started = Updates::start(setup, InApp { engine, events });
+    let started = Updates::start(setup, InApp { engine, started, events });
     started.inspect_err(|error| log::error!("Fuyu will not update itself: {error}")).ok()
 }
 
@@ -99,10 +105,17 @@ pub fn resume(data: &Path) -> bool {
     let Some((install, _)) = home_of(&program, cfg!(target_os = "macos")) else { return true };
     match app_market::update::resume(&work(data), VERSION, &install, DATA_FORMAT, std::process::id()) {
         Resume::Open => true,
+        Resume::Stop => {
+            log::error!("the interrupted update is not resolved, Fuyu stays closed");
+            false
+        }
         Resume::HandBack(plan) => {
             log::warn!("{} did not stay up, going back to {}", plan.to, plan.from);
             let handed = runs::hand_over(&plan);
-            handed.inspect_err(|error| log::error!("the updater cannot be started: {error}")).is_err()
+            if let Err(error) = handed {
+                log::error!("the updater cannot be started: {error}");
+            }
+            false
         }
     }
 }

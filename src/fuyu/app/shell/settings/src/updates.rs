@@ -19,6 +19,7 @@ pub enum Stage {
     Downloading(String),
     Ready(String),
     Portable(String),
+    Installing(String),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -48,7 +49,7 @@ pub struct News {
 pub trait Updater: Send + Sync + 'static {
     fn news(&self) -> News;
 
-    fn pick(&self);
+    fn pick(&self, version: Option<String>);
 
     fn take_betas(&self, on: bool) -> Result<(), String>;
 }
@@ -72,6 +73,7 @@ fn check(news: &News, lang: Lang) -> Field {
         Stage::Downloading(version) => status(filled(("正在下载 {}", "Downloading {}"), version, lang), Tone::Dim),
         Stage::Ready(version) => button(filled(("更新到 {} 并重开", "Update to {} and reopen"), version, lang)),
         Stage::Portable(version) => button(filled(("去下载 {}", "Download {}"), version, lang)),
+        Stage::Installing(version) => status(filled(("正在安装 {}", "Installing {}"), version, lang), Tone::Dim),
     };
     let help = match &news.stage {
         Stage::Idle if news.last == Last::Current => say(("已经是最新版", "Fuyu is up to date"), lang),

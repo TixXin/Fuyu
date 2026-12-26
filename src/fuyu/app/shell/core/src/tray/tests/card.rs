@@ -58,7 +58,7 @@ fn only_switches_keep_the_card_open() {
         },
         Deed::Settings,
         Deed::PluginSettings,
-        Deed::Update,
+        Deed::Update("9.2.0".into()),
         Deed::Restart,
         Deed::Quit,
     ];

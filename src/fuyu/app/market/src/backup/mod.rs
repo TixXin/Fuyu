@@ -119,6 +119,10 @@ impl<'a> Backups<'a> {
         self.make_keeping(version, reason, copy, None)
     }
 
+    pub(crate) fn verify_backup(&self, name: &str) -> Result<(), Trouble> {
+        self.verify(&self.manifest(name)?)
+    }
+
     pub fn list(&self) -> Vec<Backup> {
         let names = self.names().unwrap_or_default();
         names
