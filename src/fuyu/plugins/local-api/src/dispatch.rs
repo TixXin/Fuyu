@@ -54,6 +54,9 @@ fn map_service_failure(failure: Failure) -> (u16, String) {
 
 impl LocalApi {
     pub(crate) fn handle_http_request(&mut self, req: Request, cx: &mut Cx<Act>) {
+        if !self.runtime.seen.first_time(req.id) {
+            return;
+        }
         let headers = RequestHeaders::from_pairs(&req.headers);
         let port = if req.port == 0 {
             self.listening_port()

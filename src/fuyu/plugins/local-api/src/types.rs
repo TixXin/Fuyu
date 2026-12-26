@@ -125,7 +125,7 @@ pub enum Act {
     Booted(Box<BootData>),
     ServerMounted(Result<ServerMount, String>),
     StartupSaved {
-        outdated_copy: Option<String>,
+        saved: Result<Option<String>, String>,
         pending: Vec<Request>,
     },
     PendingLoaded(Vec<Request>),
@@ -222,6 +222,8 @@ pub struct Runtime {
     pub outdated_copy: Option<String>,
     pub listening_port: Option<u16>,
     pub host_token_active: bool,
+    pub renewing: bool,
+    pub seen: crate::kept::Seen,
     pub program_path: Option<String>,
     pub mcp_setup: McpSetup,
     pub features: FeatureRoster,

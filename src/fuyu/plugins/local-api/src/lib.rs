@@ -3,6 +3,7 @@ pub mod ask;
 pub mod clipboard_api;
 pub mod config;
 mod dispatch;
+mod kept;
 pub mod external_agents;
 pub mod manage;
 pub mod mcp_config;
@@ -457,6 +458,8 @@ impl Plugin for LocalApi {
                         self.preferred_port = cfg.port;
                         self.runtime.config = cfg;
                         self.spawn_mount(cx);
+                        self.sync_island_surfaces(cx);
+                        self.sync_timer(cx);
                     }
                     Err(why) => {
                         self.runtime.phase = ListenPhase::Failed(why);
@@ -484,26 +487,27 @@ impl Plugin for LocalApi {
                     let http = cx.service::<HttpServerV1>();
                     cx.run(
                         async move {
-                            let outdated_copy = save_config(fs.as_ref(), &paths, &cfg).await.ok().flatten();
+                            let saved = save_config(fs.as_ref(), &paths, &cfg).await;
                             let pending = http.pending(Caller::default(), ()).await.unwrap_or_default();
-                            (outdated_copy, pending)
+                            (saved, pending)
                         },
-                        |(outdated_copy, pending)| Act::StartupSaved {
-                            outdated_copy,
-                            pending,
-                        },
+                        |(saved, pending)| Act::StartupSaved { saved, pending },
                     );
                 }
                 Err(why) => {
                     self.runtime.phase = ListenPhase::Failed(why);
                 }
             },
-            Act::StartupSaved {
-                outdated_copy,
-                pending,
-            } => {
-                if outdated_copy.is_some() {
-                    self.runtime.outdated_copy = outdated_copy;
+            Act::StartupSaved { saved, pending } => {
+                if let Ok(Some(path)) = &saved {
+                    self.runtime.outdated_copy = Some(path.clone());
+                }
+                if std::mem::take(&mut self.runtime.renewing) {
+                    self.runtime.feedback = Some(match saved {
+                        Ok(Some(path)) => Feedback::TokenCopyOutdated(path),
+                        Ok(None) => Feedback::TokenReset,
+                        Err(why) => Feedback::Failed(why),
+                    });
                 }
                 cx.post(Act::PendingLoaded(pending));
             }
@@ -531,7 +535,9 @@ impl Plugin for LocalApi {
                 }
             }
             Act::HttpRequest(req) => {
-                self.handle_http_request(req, cx);
+                if self.runtime.phase == ListenPhase::Running {
+                    self.handle_http_request(req, cx);
+                }
             }
             Act::HttpGone(gone) => {
                 let act_changed = self.runtime.activities.gone(gone.id);
@@ -747,6 +753,19 @@ impl Plugin for LocalApi {
             }
             Act::RegenerateToken => {
                 if self.runtime.paths.primary.is_empty() {
+                    return;
+                }
+                if self.runtime.host_token_active {
+                    self.runtime.renewing = true;
+                    let settled = self.runtime.asks.clear_all();
+                    for settlement in settled {
+                        self.apply_ask_settlement(cx, settlement);
+                    }
+                    let ended = self.runtime.activities.clear_all();
+                    self.send_wait_resolutions(cx, ended);
+                    self.sync_island_surfaces(cx);
+                    self.sync_timer(cx);
+                    self.spawn_mount(cx);
                     return;
                 }
                 let fs = cx.service::<FsV1>();
@@ -975,60 +994,12 @@ impl Plugin for LocalApi {
         }
     }
 
-    fn stop(&mut self, cx: &mut Cx<Self::Act>) {
-        let ended_waits = self.runtime.activities.clear_all();
-        self.send_wait_resolutions(cx, ended_waits);
-        let settled_asks = self.runtime.asks.clear_all();
-        for settlement in settled_asks {
-            self.apply_ask_settlement(cx, settlement);
-        }
-        self.runtime.senders.clear();
-        if self.runtime.external_agents.clear_all() {
-            let harness = cx.service::<HarnessV1>();
-            cx.send(async move {
-                let _ = harness.put(Caller::default(), Vec::new()).await;
-                Ok(())
-            });
-        }
-        cx.hide_trail("activity");
-        cx.hide_banner("activity");
-        cx.hide_banner("ask");
-        cx.hide_banner("notice");
+    fn in_memory(&self) -> Option<serde_json::Value> {
+        self.runtime.keep()
+    }
 
-        if let Some(port) = self.runtime.listening_port.take() {
-            let http = cx.service::<HttpServerV1>();
-            cx.send(async move {
-                let _ = http
-                    .unmount(
-                        Caller::default(),
-                        Unmount {
-                            port,
-                            path: MOUNT_PATH.into(),
-                        },
-                    )
-                    .await;
-                let _ = http.close(Caller::default(), Close { port }).await;
-                Ok(())
-            });
-        }
-
-        if self.runtime.scheduled_timer_ms.take().is_some() {
-            let timer = cx.service::<TimerV1>();
-            cx.send(async move {
-                let _ = timer
-                    .cancel(
-                        Caller::default(),
-                        Cancel {
-                            id: TIMER_TAG.into(),
-                        },
-                    )
-                    .await;
-                Ok(())
-            });
-        }
-
-        self.runtime.config.enabled = false;
-        self.persist_config(cx);
+    fn bring_back(&mut self, kept: serde_json::Value) {
+        self.runtime.take_back(&kept);
     }
 }
 

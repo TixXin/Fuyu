@@ -7,11 +7,14 @@ use fuyu_plugin::view::Amount;
 use fuyu_plugin::{Closed, Point, Surface};
 use fuyu_system_base::timer::Due;
 use fuyu_system_input::clipboard::Clipboard as _;
-use fuyu_system_net::http_server::{Gone, HttpServerV1, Why};
+use fuyu_system_net::http_server::{Gone, HttpServer, HttpServerV1, Why};
 use local_api::config::is_valid_token;
 use local_api::services::{CommandsV1, TimerV1};
 use serde_json::json;
-use support::EnvHarness;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+use support::{EnvHarness, RenewingHttp};
 
 #[test]
 fn startup_saves_config_and_mirror_recovers_pending_requests_and_stops_cleanly() {
@@ -51,7 +54,7 @@ fn startup_saves_config_and_mirror_recovers_pending_requests_and_stops_cleanly()
     assert_eq!(health["data"]["app"], json!("Fuyu"));
 
     fake.stop();
-    assert!(!env.saved_config().enabled);
+    assert!(env.saved_config().enabled, "an idle stop leaves the port and the file as they are");
 }
 
 #[test]
@@ -333,6 +336,69 @@ fn token_copy_is_unrecorded_never_shown_in_ui_and_regeneration_guards_failed_wri
         shown_texts.contains(mirror),
         "outdated mirror copy path must be surfaced to user: {shown_texts}"
     );
+}
+
+#[test]
+fn regenerating_a_gateway_token_remounts_so_the_old_one_is_refused() {
+    let env = EnvHarness::new();
+    let http = Arc::new(RenewingHttp::default());
+    let http_api: Arc<dyn HttpServer> = http.clone();
+    let mut fake = env.build("en").serve::<HttpServerV1>(http_api).start();
+    assert_eq!(env.saved_config().token, RenewingHttp::token(1));
+
+    let manage = Surface::new(Point::Settings, "manage");
+    fake.click(&manage, "Regenerate token");
+    fake.click(&manage, "Regenerate now? The old token will stop working");
+
+    assert_eq!(http.unmounts.load(Ordering::SeqCst), 1);
+    assert_eq!(http.mounts.load(Ordering::SeqCst), 2);
+    assert_eq!(env.saved_config().token, RenewingHttp::token(2));
+}
+
+#[test]
+fn a_waiting_question_survives_an_idle_stop_and_its_request_is_taken_once() {
+    let mut env = EnvHarness::new();
+    let mut fake = env.build("en").start();
+    let token = env.saved_config().token;
+    let ask = env.make_request("POST", "/v1/ask", "", r#"{"source":"codex","title":"Deploy?"}"#, &token);
+    env.http.wait_for_answer(ask.clone());
+    fake.emit(HttpServerV1::request(), &ask);
+    let state = fake.stop();
+    assert!(env.answer_for(ask.id).is_none(), "an idle stop answers nobody");
+
+    let mut woken = env.build("en").state(state).start();
+    woken.emit(HttpServerV1::request(), &ask);
+    let main = Surface::new(Point::IslandPage, "main");
+    assert_eq!(woken.texts(&main).iter().filter(|text| text.contains("Deploy?")).count(), 1);
+    woken.click(&main, "Yes");
+    assert_eq!(env.answer_for(ask.id).expect("answered").1["data"]["status"], json!("answered"));
+}
+
+#[test]
+fn live_activities_and_agent_status_come_back_after_an_idle_stop() {
+    let mut env = EnvHarness::new();
+    let mut fake = env.build("en").start();
+    let token = env.saved_config().token;
+    let allowed = [("allowWrite".into(), json!(true)), ("allowActivities".into(), json!(true))];
+    fake.change_settings(BTreeMap::from(allowed));
+    let put = r#"{"source":"ci","title":"Building","progress":0.4,"buttons":[{"id":"stop","label":"Stop"}]}"#;
+    assert_eq!(env.send_sync(&mut fake, "PUT", "/v1/activities/build-1", "", put, &token).0, 200);
+    let report = r#"{"phase":"running","title":"Indexing"}"#;
+    assert_eq!(env.send_sync(&mut fake, "PUT", "/v1/agent-status/aider", "", report, &token).0, 200);
+    let before = env.send_sync(&mut fake, "GET", "/v1/activities", "", "", &token).1;
+    let state = fake.stop();
+    let kept = fake.in_memory().cloned().expect("kept in memory");
+
+    let mut woken = env
+        .build("en")
+        .state(state)
+        .memory(kept.clone())
+        .setting("allowWrite", true)
+        .setting("allowActivities", true)
+        .start();
+    let after = env.send_sync(&mut woken, "GET", "/v1/activities", "", "", &token).1;
+    assert_eq!(after, before);
+    assert_eq!(woken.in_memory(), Some(&kept));
 }
 
 #[test]

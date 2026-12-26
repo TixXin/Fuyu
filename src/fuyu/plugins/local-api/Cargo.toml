@@ -37,6 +37,7 @@ serde_json.workspace = true
 
 [package.metadata.fuyu]
 id = "@fuyu/local-api"
+off_at_first = true
 title = { zh = "本机接口", en = "Local API" }
 summary = { zh = "让本机脚本和 AI 工具经 HTTP 与 MCP 读写待办和笔记、发提醒与实时活动", en = "Lets local scripts and AI tools read or update to-dos and notes, post notices and live activities over HTTP and MCP" }
 icon = "assets/icon.svg"

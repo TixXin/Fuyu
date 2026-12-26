@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use fuyu_contracts_agents::Session;
@@ -17,7 +18,10 @@ use fuyu_system_data::fs::{
 use fuyu_system_input::clipboard::{ClipboardV1, FakeClipboard};
 use fuyu_system_integration::shell::{FakeShellIntegration, ShellIntegrationV1};
 use fuyu_system_legacy::{FakeLegacy, LegacyV1};
-use fuyu_system_net::http_server::{FakeHttpServer, HttpServerV1, Request, Response};
+use fuyu_system_net::http_server::{
+    Close, FakeHttpServer, HttpServer, HttpServerV1, Listen, Listening, Mount, Mounted, Request,
+    Respond, Response, Unmount,
+};
 use fuyu_system_relay::{FakeRelay, RelayV1};
 use local_api::LocalApi;
 use local_api::config::LocalApiConfig;
@@ -243,6 +247,43 @@ impl Harness for FakeHarness {
     fn put(&self, _caller: Caller, sessions: Vec<Session>) -> BoxFuture<'_, Result<(), Failure>> {
         *self.latest.lock().unwrap_or_else(PoisonError::into_inner) = sessions;
         Box::pin(std::future::ready(Ok(())))
+    }
+}
+
+#[derive(Default)]
+pub struct RenewingHttp {
+    pub inner: FakeHttpServer,
+    pub mounts: AtomicUsize,
+    pub unmounts: AtomicUsize,
+}
+
+impl RenewingHttp {
+    pub fn token(mount: usize) -> String {
+        format!("{mount:064x}")
+    }
+}
+
+impl HttpServer for RenewingHttp {
+    fn listen(&self, caller: Caller, request: Listen) -> BoxFuture<'_, Result<Listening, Failure>> {
+        self.inner.listen(caller, request)
+    }
+    fn mount(&self, caller: Caller, request: Mount) -> BoxFuture<'_, Result<Mounted, Failure>> {
+        let token = Self::token(self.mounts.fetch_add(1, Ordering::SeqCst) + 1);
+        let mounted = self.inner.mount(caller, request);
+        Box::pin(async move { mounted.await.map(|mounted| Mounted { token, ..mounted }) })
+    }
+    fn unmount(&self, caller: Caller, request: Unmount) -> BoxFuture<'_, Result<(), Failure>> {
+        self.unmounts.fetch_add(1, Ordering::SeqCst);
+        self.inner.unmount(caller, request)
+    }
+    fn close(&self, caller: Caller, request: Close) -> BoxFuture<'_, Result<(), Failure>> {
+        self.inner.close(caller, request)
+    }
+    fn respond(&self, caller: Caller, request: Respond) -> BoxFuture<'_, Result<(), Failure>> {
+        self.inner.respond(caller, request)
+    }
+    fn pending(&self, caller: Caller, request: ()) -> BoxFuture<'_, Result<Vec<Request>, Failure>> {
+        self.inner.pending(caller, request)
     }
 }
 
