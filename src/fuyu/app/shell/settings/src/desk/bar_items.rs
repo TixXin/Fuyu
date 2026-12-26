@@ -1,3 +1,4 @@
+mod candidates;
 mod plan;
 
 use std::collections::{BTreeMap, BTreeSet};
