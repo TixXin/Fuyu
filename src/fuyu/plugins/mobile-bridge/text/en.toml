@@ -4,6 +4,8 @@ offHint = "Turn on \"Turn on phone remote\" above to see this computer's AI sess
 hint = "Read and answer the AI sessions on this computer, handle approvals and sync todos from your phone. End-to-end encrypted: a relay never sees the content."
 starting = "Starting…"
 runningPort = "Running, direct port {port}"
+movedPort = "Running, direct port {port} (another program has {wanted})"
+noPort = "Running, no port is open until a phone is paired"
 runningRelay = "Running (relay only)"
 pairTitle = "Pair a phone"
 pairHint = "Scan with the Fuyu phone app. The code works once, for 5 minutes."
@@ -54,7 +56,7 @@ relay = "Relay"
 offline = "Offline"
 
 [trouble]
-portInUse = "Another program is using that port. Pick another one."
+portInUse = "Other programs are using that port and the next few. Pick another one."
 listenFailed = "The direct port could not be opened. Check the firewall."
 noAddress = "Direct links and the relay are both off, so a phone cannot connect. Turn one on."
 keys = "The key in the system store cannot be read right now. Fuyu will try again soon."

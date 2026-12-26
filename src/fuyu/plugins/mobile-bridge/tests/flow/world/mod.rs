@@ -18,10 +18,10 @@ use fuyu_system_data::fs::{FakeFs, FsV1};
 use fuyu_system_legacy::{FakeLegacy, LegacyV1};
 use fuyu_system_machine::crypto::{CryptoV1, FakeCrypto, public_of};
 use fuyu_system_machine::secrets::{FakeSecrets, Get, Secrets, SecretsV1};
+use fuyu_system_net::lan::{Card, FakeLan, Here, LanV1};
+use fuyu_system_net::links::{FakeLinks, Happened, LinksV1};
 use mobile_bridge::MobileBridge;
-use mobile_bridge::services::{Approvals, ApprovalsV1, Lan, LanV1, Links, LinksV1};
-use mobile_bridge::wanted::lan::{Announce, Card, Here};
-use mobile_bridge::wanted::links::{Close, Dial, Happened, HangUp, Hold, Listen, Listening, Send, TAKEN};
+use mobile_bridge::services::{Approvals, ApprovalsV1};
 use mobile_bridge::wire::{b64, decode_json};
 use serde_json::{Value, json};
 
@@ -32,16 +32,6 @@ pub const NOW: u64 = 1_800_000_000_000;
 
 #[derive(Default)]
 pub struct Net {
-    pub listening: Option<Listen>,
-    pub listened: usize,
-    pub refuses: Option<&'static str>,
-    pub open: Vec<u64>,
-    pub sent: Vec<(u64, Value)>,
-    pub closed: Vec<(u64, u16, String)>,
-    pub holds: Vec<(u64, u32)>,
-    pub dials: Vec<Dial>,
-    pub announced: Option<Announce>,
-    pub announces: usize,
     pub waiting: Vec<Approval>,
     pub grant: Grant,
     pub decided: Vec<Decide>,
@@ -59,73 +49,6 @@ impl FakeNet {
 
 fn ready<T: std::marker::Send + 'static>(done: Result<T, Failure>) -> BoxFuture<'static, Result<T, Failure>> {
     Box::pin(std::future::ready(done))
-}
-
-impl Links for FakeNet {
-    fn listen(&self, _caller: Caller, listen: Listen) -> BoxFuture<'_, Result<Listening, Failure>> {
-        let mut net = self.net();
-        if let Some(code) = net.refuses {
-            return ready(Err(Failure::new(code, "the port cannot be opened")));
-        }
-        net.listened += 1;
-        let port = listen.port;
-        net.listening = Some(listen);
-        ready(Ok(Listening { port }))
-    }
-
-    fn unlisten(&self, _caller: Caller, _nothing: ()) -> BoxFuture<'_, Result<(), Failure>> {
-        self.net().listening = None;
-        ready(Ok(()))
-    }
-
-    fn dial(&self, _caller: Caller, dial: Dial) -> BoxFuture<'_, Result<(), Failure>> {
-        self.net().dials.push(dial);
-        ready(Ok(()))
-    }
-
-    fn hang_up(&self, _caller: Caller, hang_up: HangUp) -> BoxFuture<'_, Result<(), Failure>> {
-        self.net().dials.retain(|dial| dial.name != hang_up.name);
-        ready(Ok(()))
-    }
-
-    fn send(&self, _caller: Caller, send: Send) -> BoxFuture<'_, Result<(), Failure>> {
-        let mut net = self.net();
-        if !net.open.contains(&send.link) {
-            return ready(Err(Failure::new("gone", "the link is closed")));
-        }
-        net.sent.push((send.link, serde_json::from_str(&send.text).unwrap()));
-        ready(Ok(()))
-    }
-
-    fn hold(&self, _caller: Caller, hold: Hold) -> BoxFuture<'_, Result<(), Failure>> {
-        self.net().holds.push((hold.link, hold.for_ms));
-        ready(Ok(()))
-    }
-
-    fn close(&self, _caller: Caller, close: Close) -> BoxFuture<'_, Result<(), Failure>> {
-        let mut net = self.net();
-        net.open.retain(|link| *link != close.link);
-        net.closed.push((close.link, close.code, close.reason));
-        ready(Ok(()))
-    }
-
-    fn list(&self, _caller: Caller, _nothing: ()) -> BoxFuture<'_, Result<Vec<u64>, Failure>> {
-        ready(Ok(self.net().open.clone()))
-    }
-}
-
-impl Lan for FakeNet {
-    fn announce(&self, _caller: Caller, announce: Announce) -> BoxFuture<'_, Result<(), Failure>> {
-        let mut net = self.net();
-        net.announced = Some(announce);
-        net.announces += 1;
-        ready(Ok(()))
-    }
-
-    fn quiet(&self, _caller: Caller, _nothing: ()) -> BoxFuture<'_, Result<(), Failure>> {
-        self.net().announced = None;
-        ready(Ok(()))
-    }
 }
 
 impl Approvals for FakeNet {
@@ -155,6 +78,8 @@ pub struct World {
     pub fake: Fake<MobileBridge>,
     pub crypto: Arc<FakeCrypto>,
     pub net: Arc<FakeNet>,
+    pub links: Arc<FakeLinks>,
+    pub lan: Arc<FakeLan>,
     pub secrets: Arc<FakeSecrets>,
     pub legacy: Arc<FakeLegacy>,
     pub fs: Arc<FakeFs>,
@@ -198,6 +123,8 @@ impl World {
             fake: Fake::new().manifest(CARGO).at(NOW),
             crypto: Arc::default(),
             net: Arc::default(),
+            links: Arc::default(),
+            lan: Arc::default(),
             secrets: Arc::default(),
             legacy: Arc::default(),
             fs: Arc::default(),
@@ -217,8 +144,8 @@ impl World {
     fn open_plugin(&mut self, state: Option<(Value, Option<Value>)>) {
         let mut fake = std::mem::take(&mut self.fake)
             .serve::<CryptoV1>(self.crypto.clone())
-            .serve::<LinksV1>(self.net.clone())
-            .serve::<LanV1>(self.net.clone())
+            .serve::<LinksV1>(self.links.clone())
+            .serve::<LanV1>(self.lan.clone())
             .serve::<ApprovalsV1>(self.net.clone())
             .serve::<SecretsV1>(self.secrets.clone())
             .serve::<LegacyV1>(self.legacy.clone())
@@ -243,7 +170,7 @@ impl World {
     }
 
     pub fn loses_everything(&mut self) {
-        self.net.net().open.clear();
+        self.links.seen().open.clear();
         self.crypto.turn_off();
         self.fake = Fake::new().manifest(CARGO).at(self.fake.now()).setting("enabled", true);
         self.open_plugin(None);
@@ -282,7 +209,7 @@ impl World {
     pub fn accept(&mut self, from: &str) -> u64 {
         self.last_link += 1;
         let link = self.last_link;
-        self.net.net().open.push(link);
+        self.links.seen().open.push(link);
         self.happens(&Happened::Accepted { link, from: from.to_owned() });
         link
     }
@@ -290,7 +217,7 @@ impl World {
     pub fn reaches(&mut self, room: &str) -> u64 {
         self.last_link += 1;
         let link = self.last_link;
-        self.net.net().open.push(link);
+        self.links.seen().open.push(link);
         self.happens(&Happened::Dialed { link, name: room.to_owned() });
         link
     }
@@ -307,14 +234,15 @@ impl World {
     }
 
     pub fn drops(&mut self, link: u64) {
-        self.net.net().open.retain(|open| *open != link);
+        self.links.seen().open.retain(|open| *open != link);
         self.happens(&Happened::Closed { link });
     }
 
     pub fn sent(&mut self) -> Vec<(u64, Value)> {
-        let net = self.net.net();
-        let new = net.sent[self.read..].to_vec();
-        self.read = net.sent.len();
+        let seen = self.links.seen();
+        let new = seen.sent[self.read..].iter().map(|(link, text)| (*link, serde_json::from_str(text).unwrap()));
+        let new = new.collect();
+        self.read = seen.sent.len();
         new
     }
 
@@ -399,7 +327,7 @@ impl World {
     }
 
     pub fn closed(&self) -> Vec<(u64, u16, String)> {
-        self.net.net().closed.clone()
+        self.links.seen().closed.clone()
     }
 
     pub fn last_closed(&self) -> (u16, String) {
@@ -407,5 +335,3 @@ impl World {
         (closed.1, closed.2)
     }
 }
-
-pub const PORT_TAKEN: &str = TAKEN;

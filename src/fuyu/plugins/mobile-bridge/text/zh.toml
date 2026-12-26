@@ -4,6 +4,8 @@ offHint = "在上面打开「开启手机远控」后，就能用手机上的浮
 hint = "用手机查看和回复电脑上的 AI 会话、处理审批、同步待办。全程端到端加密，中继服务器看不到内容。"
 starting = "正在打开…"
 runningPort = "运行中，直连端口 {port}"
+movedPort = "运行中，直连端口 {port}（{wanted} 被别的程序占着）"
+noPort = "运行中，还没有手机配对，端口先不开"
 runningRelay = "运行中（只走中继）"
 pairTitle = "配对手机"
 pairHint = "用浮屿手机 App 扫码。二维码 5 分钟内有效，只能用一次。"
@@ -54,7 +56,7 @@ relay = "中继"
 offline = "离线"
 
 [trouble]
-portInUse = "端口被别的程序占用了，换一个端口再试。"
+portInUse = "这个端口和后面几个都被别的程序占用了，换一个再试。"
 listenFailed = "直连端口打不开，看看防火墙设置。"
 noAddress = "直连和中继都关着，手机连不上，先打开一个。"
 keys = "暂时读不到系统里存的密钥，稍后会自动再试。"

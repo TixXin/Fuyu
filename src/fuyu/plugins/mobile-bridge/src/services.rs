@@ -9,9 +9,8 @@ use fuyu_system_image::image;
 use fuyu_system_input::clipboard;
 use fuyu_system_legacy as legacy;
 use fuyu_system_machine::crypto;
+use fuyu_system_net::{lan, links};
 use serde_json::Value;
-
-use crate::wanted::{lan, links};
 
 service! {
     pub trait Crypto as CryptoV1 = "crypto/v1" {
@@ -166,6 +165,8 @@ mod tests {
     #[test]
     fn every_slim_service_matches_its_full_contract() {
         part_of::<super::CryptoV1, super::crypto::CryptoV1>();
+        part_of::<super::LinksV1, super::links::LinksV1>();
+        part_of::<super::LanV1, super::lan::LanV1>();
         part_of::<super::ApprovalsV1, super::approvals::ApprovalsV1>();
         part_of::<super::AgentsV1, super::agents::AgentsV1>();
         part_of::<super::TranscriptV1, super::transcript::TranscriptV1>();

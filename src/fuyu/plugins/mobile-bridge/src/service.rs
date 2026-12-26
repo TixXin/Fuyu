@@ -4,6 +4,8 @@ use fuyu_plugin::api::{Caller, Failure};
 use fuyu_system_base::timer::{Cancel, Every, Wait};
 use fuyu_system_machine::crypto::{Load, Pair};
 use fuyu_system_machine::secrets::{Get, Remove, Secret, SecretsV1, Set};
+use fuyu_system_net::links::codes::TAKEN;
+use fuyu_system_net::links::{self, Listening};
 
 use crate::address::announce;
 use crate::config::Config;
@@ -12,7 +14,6 @@ use crate::old::{Found, fetch};
 use crate::relay::MAX_FRAME;
 use crate::services::{AgentsV1, ApprovalsV1, CryptoV1, FsV1, KeepAwakeV1, LanV1, LegacyV1, LinksV1, PowerV1, TimerV1, TodosV1};
 use crate::state::{Identity, Listen, Live, Trouble};
-use crate::wanted::links::{self, Listening, TAKEN};
 use crate::wire::b64;
 use crate::{Act, MobileBridge};
 
@@ -26,11 +27,12 @@ const RETRY_MS: u64 = 15_000;
 const MAX_LINKS: u32 = 16;
 const JOIN_MS: u32 = 10_000;
 const PING_MS: u32 = 30_000;
+const PORTS: u16 = 10;
 const MAX_ACCESS_CODE: usize = 256;
 
 impl MobileBridge {
     pub fn is_running(&self) -> bool {
-        let reachable = self.live.listen.is_some() || !self.config.lan;
+        let reachable = self.live.listen.is_some() || self.wanted_port().is_none();
         self.config.enabled && self.imported && self.live.identity.is_some() && self.run.trouble.is_none() && reachable
     }
 
@@ -225,15 +227,43 @@ impl MobileBridge {
         }
     }
 
-    fn sync_listen(&mut self, cx: &mut Cx<Act>) {
-        let wanted = self.config.lan.then_some(self.config.port);
-        let now = self.run.asked_port.or(self.live.listen.as_ref().map(|listen| listen.wanted));
-        if now == wanted {
+    pub fn sync_port(&mut self, cx: &mut Cx<Act>) {
+        let known = self.imported || self.run.trouble.is_some();
+        if self.config.enabled && known && self.live.identity.is_some() {
+            self.sync_listen(cx);
+            self.sync_announce(cx);
+        }
+    }
+
+    fn wanted_port(&self) -> Option<u16> {
+        let run = &self.run;
+        let pairing = run.pairing.is_some() || run.shown.is_some() || run.asking.is_some() || !run.greeting.is_empty();
+        let paired = !self.book.devices.is_empty() || !self.live.talks.is_empty() || self.refuses();
+        (self.config.lan && (self.config.discoverable || pairing || paired)).then_some(self.config.port)
+    }
+
+    pub fn sync_listen(&mut self, cx: &mut Cx<Act>) {
+        let wanted = self.wanted_port();
+        let now = self.run.asked_port.or(self.live.listen.map(|listen| listen.wanted));
+        let still_taken = wanted.is_none() && self.run.port_trouble.is_some() && self.config.lan && now == Some(self.config.port);
+        if now == wanted || still_taken {
             return;
         }
         self.stop_listening(cx);
-        let Some(port) = wanted else { return };
-        self.run.asked_port = Some(port);
+        if let Some(port) = wanted {
+            self.run.asked_port = Some(port);
+            self.listen_at(port, 0, cx);
+        }
+    }
+
+    fn ports(&self, wanted: u16) -> impl Iterator<Item = u16> {
+        let near = (0..PORTS).filter_map(move |more| wanted.checked_add(more));
+        let known = self.known_port.filter(|known| near.clone().any(|port| port == *known));
+        known.into_iter().chain(near.filter(move |port| Some(*port) != known))
+    }
+
+    fn listen_at(&mut self, wanted: u16, tried: usize, cx: &mut Cx<Act>) {
+        let port = self.ports(wanted).nth(tried).unwrap_or(wanted);
         let links = cx.service::<LinksV1>();
         let listen = links::Listen {
             port,
@@ -244,10 +274,10 @@ impl MobileBridge {
             hold_ms: JOIN_MS,
             ping_ms: PING_MS,
         };
-        cx.run(async move { links.listen(Caller::default(), listen).await }, move |done| Act::Listening { port, done });
+        cx.run(async move { links.listen(Caller::default(), listen).await }, move |done| Act::Listening { wanted, tried, done });
     }
 
-    fn stop_listening(&mut self, cx: &mut Cx<Act>) {
+    pub fn stop_listening(&mut self, cx: &mut Cx<Act>) {
         if self.run.port_trouble.take().is_none() && self.run.asked_port.is_none() && self.live.listen.is_none() {
             return;
         }
@@ -262,26 +292,36 @@ impl MobileBridge {
         cx.send(async move { links.unlisten(Caller::default(), ()).await });
     }
 
-    pub fn listening(&mut self, port: u16, done: Result<Listening, Failure>, cx: &mut Cx<Act>) {
-        if self.run.asked_port != Some(port) {
+    pub fn listening(&mut self, wanted: u16, tried: usize, done: Result<Listening, Failure>, cx: &mut Cx<Act>) {
+        if self.run.asked_port != Some(wanted) || self.run.port_trouble.is_some() {
             return;
         }
         match done {
             Ok(listening) => {
                 self.run.asked_port = None;
-                self.live.listen = Some(Listen { wanted: port, port: listening.port });
+                self.live.listen = Some(Listen { wanted, port: listening.port });
+            }
+            Err(failure) if failure.code == TAKEN && self.ports(wanted).nth(tried + 1).is_some() => {
+                self.listen_at(wanted, tried + 1, cx);
+                return;
             }
             Err(failure) => {
                 self.run.port_trouble = Some(if failure.code == TAKEN { Trouble::PortInUse } else { Trouble::ListenFailed });
+                if std::mem::take(&mut self.run.pairing_waits) {
+                    self.run.pairing = None;
+                }
             }
         }
         self.refresh(cx);
+        if std::mem::take(&mut self.run.pairing_waits) {
+            self.go_on_pairing(cx);
+        }
     }
 
     fn sync_announce(&mut self, cx: &mut Cx<Act>) {
-        let port = self.live.listen.as_ref().map(|listen| listen.port).filter(|_| self.is_running() && self.config.discoverable);
-        let wanted = port.zip(self.live.identity.as_ref()).map(|(port, identity)| {
-            announce(&self.book.desktop_id, &self.config.name, &identity.public, port)
+        let listen = self.live.listen.filter(|_| self.is_running() && self.config.discoverable);
+        let wanted = listen.zip(self.live.identity.as_ref()).map(|(listen, identity)| {
+            announce(&self.book.desktop_id, &self.config.name, &identity.public, listen)
         });
         if wanted == self.run.announced {
             return;

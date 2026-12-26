@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 
 use fuyu_contracts_agents::keep_awake::Phone;
 use fuyu_plugin::Watch;
+use fuyu_system_net::lan::{Announce, Here};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -10,7 +11,6 @@ use crate::map::Map;
 use crate::pairing::{Limits, Tokens};
 use crate::phone::{KeptAwake, PhoneSession};
 use crate::rooms::RoomKey;
-use crate::wanted::lan::{Announce, Here};
 use crate::wire::Envelope;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -211,6 +211,7 @@ pub struct Run {
     pub last_asking: u64,
     pub shown: Option<Shown>,
     pub pairing: Option<u64>,
+    pub pairing_waits: bool,
     pub last_pairing: u64,
     pub making_room: bool,
     pub room_lost: bool,

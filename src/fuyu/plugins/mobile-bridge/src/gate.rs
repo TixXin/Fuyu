@@ -1,5 +1,6 @@
 use fuyu_plugin::Cx;
 use fuyu_plugin::api::{Caller, Failure};
+use fuyu_system_net::links::{Close, Happened, Hold, Send};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -10,7 +11,6 @@ use crate::pairing::{ANSWER_MS, Endpoints, REVEAL_MS, Relayed, WINDOW_MS, source
 use crate::rpc::Request;
 use crate::services::{Crypto, CryptoV1, Links, LinksV1};
 use crate::state::{Link, LinkKind, Out, RelayState, Talk};
-use crate::wanted::links::{Close, Happened, Hold, Send};
 use crate::wire::{Envelope, is_id, read_json};
 use crate::{Act, MobileBridge};
 
@@ -425,6 +425,7 @@ impl MobileBridge {
         if !shared {
             hold(cx, link, 0, "");
         }
+        self.known_port = self.live.listen.map(|listen| listen.port).or(self.known_port);
         self.talks_changed(cx);
     }
 

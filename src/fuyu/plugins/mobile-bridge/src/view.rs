@@ -49,7 +49,9 @@ fn state(bridge: &MobileBridge, env: &Env) -> Node {
         return text(env.t("page.starting")).dim().into();
     }
     let said = match bridge.live.listen {
+        Some(listen) if listen.port != listen.wanted => env.tf("page.movedPort", &[("port", &listen.port), ("wanted", &listen.wanted)]),
         Some(listen) => env.tf("page.runningPort", &[("port", &listen.port)]),
+        None if config.lan => env.t("page.noPort").to_owned(),
         None => env.t("page.runningRelay").to_owned(),
     };
     text(said).tone(Tone::Good).into()
@@ -142,7 +144,7 @@ fn status(key: &str, title: &str, said: String, tone: Tone) -> Field {
 fn connection(bridge: &MobileBridge, env: &Env) -> Node {
     let config = &bridge.config;
     let mut rows = vec![status("name", env.t("page.name"), config.name.clone(), Tone::Plain)];
-    if config.lan && bridge.is_running() {
+    if bridge.live.listen.is_some() && bridge.is_running() {
         let found = bridge.endpoints();
         let all: Vec<&str> = found.lan.iter().chain(&found.tailscale).map(String::as_str).collect();
         let (said, tone) = if all.is_empty() { (env.t("page.noLan").to_owned(), Tone::Dim) } else { (all.join(" · "), Tone::Plain) };

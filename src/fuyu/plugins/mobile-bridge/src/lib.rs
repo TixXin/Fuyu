@@ -20,7 +20,6 @@ pub mod service;
 pub mod services;
 pub mod state;
 pub mod view;
-pub mod wanted;
 pub mod wire;
 
 use fuyu_contracts_agents::approvals::{self, Approval, Grant};
@@ -34,6 +33,8 @@ use fuyu_system_base::timer::Due;
 use fuyu_system_image::image::Made;
 use fuyu_system_machine::crypto::Pair;
 use fuyu_system_machine::secrets::{Secret, SecretsV1};
+use fuyu_system_net::lan;
+use fuyu_system_net::links::{Happened, Listening};
 use serde::{Deserialize, Serialize};
 
 use crate::asking::{PAIR_BANNER, Stage};
@@ -46,8 +47,6 @@ use crate::rooms::{Room, Rooms};
 use crate::rpc::Reply;
 use crate::services::LinksV1;
 use crate::state::{Live, Run, Trouble};
-use crate::wanted::lan;
-use crate::wanted::links::{Happened, Listening};
 use crate::wire::Envelope;
 
 #[derive(Default, Serialize, Deserialize)]
@@ -59,6 +58,7 @@ pub struct MobileBridge {
     skip_old_book: bool,
     old_tidied: bool,
     turn_due: bool,
+    known_port: Option<u16>,
     #[serde(skip)]
     config: Config,
     #[serde(skip)]
@@ -100,7 +100,8 @@ pub enum Act {
     AccessCodeSaved(bool),
     #[serde(skip)]
     Listening {
-        port: u16,
+        wanted: u16,
+        tried: usize,
         done: Result<Listening, Failure>,
     },
     #[serde(skip)]
@@ -270,6 +271,7 @@ impl Plugin for MobileBridge {
     fn banner_closed(&mut self, id: &str, why: Closed, cx: &mut Cx<Act>) {
         if id == PAIR_BANNER {
             self.pair_banner_closed(why, cx);
+            self.sync_port(cx);
             self.sync_held(cx);
         }
     }
@@ -315,7 +317,7 @@ impl Plugin for MobileBridge {
             Act::IdentityLoaded(loaded) => self.identity_loaded(loaded, cx),
             Act::AccessCodeRead(read) => self.access_code_read(read, cx),
             Act::AccessCodeSaved(saved) => self.access_code_saved(saved, cx),
-            Act::Listening { port, done } => self.listening(port, done, cx),
+            Act::Listening { wanted, tried, done } => self.listening(wanted, tried, done, cx),
             Act::HelloRead { link, device, read } => self.hello_read(link, device, read, cx),
             Act::Denied { link, device, reason, done } => self.denied(link, device, reason, done, cx),
             Act::Greeted { link, hello, asking, done } => self.greeted(link, hello, asking, done, cx),
@@ -342,6 +344,7 @@ impl Plugin for MobileBridge {
             Act::Locked(locked) => self.locked(locked, cx),
             Act::ReadOn { key, page } => self.read(key, page, cx),
         }
+        self.sync_port(cx);
         self.sync_held(cx);
     }
 }

@@ -2,7 +2,7 @@
 
 编号（G、M）出自 `docs/architecture/rust-rewrite/checklists/mobile-bridge.md`。测试名里 `flow` 是 `tests/flow/`（假手机、假中继），`wire` 是 `tests/wire.rs`（旧版代码生成的样本逐字节对照），其余是 `src/` 里的内联测试。
 
-「主程序」指 `crypto/v1`、`links/v1`、`lan/v1` 的提供方。`crypto/v1` 已经有了；另外两个还没有，约好的样子在 `src/wanted.rs`，测试用假的。标了「待主程序」的条目，插件这一半有测试，另一半要那边照做。
+「主程序」指 `crypto/v1`、`links/v1`、`lan/v1` 的提供方。三个都有了，插件的测试用它们自带的假实现；主程序那一半的测试在 `app/system/machine/CHECKLIST.md`、`app/system/net/CHECKLIST.md`。
 
 ## 密钥和存什么
 
@@ -31,10 +31,10 @@
 
 ## 认人
 
-- [x] G19 三组 ECDH 的输入、标签、每个方向一把密钥，和旧版逐字节一致（`wire::a_greeting_of_the_phone_app_is_answered_byte_for_byte_like_the_old_version`、`frames_after_the_greeting_match_the_old_version_both_ways`；真加密待主程序）
+- [x] G19 三组 ECDH 的输入、标签、每个方向一把密钥，和旧版逐字节一致（`wire::a_greeting_of_the_phone_app_is_answered_byte_for_byte_like_the_old_version`、`frames_after_the_greeting_match_the_old_version_both_ways`）
 - [x] G20 时间差超过 10 分钟拒，随机数记 20 分钟（`wire::a_greeting_from_another_time_or_with_a_changed_text_is_not_taken`、`flow::pairing::a_greeting_or_a_frame_sent_again_does_nothing`）
 - [x] G21 编号和公钥都对才认（`flow::pairing::only_a_phone_on_the_list_with_its_own_key_gets_in`）
-- [x] G22 重发的帧不处理（`flow::pairing::a_greeting_or_a_frame_sent_again_does_nothing`；序号和比较在主程序，待主程序）
+- [x] G22 重发的帧不处理（`flow::pairing::a_greeting_or_a_frame_sent_again_does_nothing`；序号和比较在主程序）
 - [x] G23 每收一条再核一遍名单（`flow::pairing::a_revoked_phone_is_cut_off_and_stays_out`）
 - [x] G24 指纹（`flow::screens::every_page_passes_the_checks_in_both_languages`）
 - [x] 插件换新、崩溃重开后手机不掉线，序号接着走，直连和中继都一样（`flow::pairing::numbers_go_on_when_the_plugin_is_opened_again`、`flow::relay::a_phone_goes_on_over_the_relay_when_the_plugin_opens_again`）
@@ -68,9 +68,12 @@
 - [x] G58 总开关关掉就全停（`flow::pairing::turned_off_it_leaves_nothing_behind`）
 - [x] G84 M12 M13 地址怎么挑、上限几个，配对码不带网卡地址（`address::tests`、`flow::pairing::the_code_holds_what_the_phone_needs_and_nothing_of_the_cards`）
 - [x] G85 G109 欢迎包带地址、房间和唤醒信息（`flow::pairing::a_phone_pairs_with_the_code_and_comes_back_without_it`）
-- [x] G86–G89 端口、路径、条数、帧长、时限、探活都交给主程序（`flow::pairing::the_port_is_the_one_phones_know`、`a_link_has_to_say_who_it_is_before_anything_else`；待主程序）
-- [x] G90 M3 端口开不了，中继和广播也不启动（`flow::pairing::nothing_starts_when_the_port_is_taken`）
-- [x] G91 广播默认关，内容和旧版一致（`wire::a_phone_on_the_same_network_reads_the_same_notice`、`flow::asking::turning_it_off_ends_a_question`；待主程序）
+- [x] G86–G89 端口、路径、条数、帧长、时限、探活都交给主程序（`flow::pairing::the_port_is_the_one_phones_know`、`a_link_has_to_say_who_it_is_before_anything_else`）
+- [x] 没配过对、没在配对、也没让手机找得到时，一个端口都不开，也不广播；最后一台吊销后端口关上（`flow::pairing::no_port_is_open_while_no_phone_is_expected`）。旧版一打开就占着端口
+- [x] 端口被占就往后试，共 10 个；页面写明实际用的是哪个，配对码、欢迎包、广播里都是实际的；手机认得哪个，下次先用哪个（`flow::pairing::a_taken_port_makes_way_for_the_next_one_which_paired_phones_then_know`）
+- [ ] 旧版开着时新版先起，占了后面的端口；旧版退出后要等新版重开或改设置才换回原来的端口，这之前只存着旧地址的手机直连不上
+- [x] G90 M3 端口都开不了，中继和广播也不启动，也不出码（`flow::pairing::nothing_starts_when_every_port_is_taken`、`a_code_waits_for_the_port_and_says_so_when_there_is_none`）
+- [x] G91 广播默认关，内容和旧版一致；服务名加了 `-n`，和旧版同时开着也不撞，换了端口时名字后面写上端口（`wire::a_phone_on_the_same_network_reads_the_same_notice`、`flow::asking::turning_it_off_ends_a_question`）
 - [x] G95 中继地址只认 `ws`、`wss`，最长 512，不带查询参数和账号（`address::tests`）。旧版的「官方托管」地址是空的，本来就用不了，不搬
 - [x] G96 房间证明（`wire::the_room_and_its_proof_match_the_old_version`、`flow::relay::it_enters_its_room_with_a_proof_and_the_access_code`）
 - [x] G98 G99 一条中继链路大家共用，谁走了只丢谁（`flow::relay::phones_share_one_link_and_leave_it_alone`）
@@ -97,8 +100,8 @@
 ## 等主程序
 
 - [x] `crypto/v1`：私钥、会话密钥、帧序号都在主程序，用旧版样本对过（`app/system/machine/CHECKLIST.md`「钥匙」一节）；插件崩溃后只留在用的钥匙，主程序没有身份钥匙了就重新读（`flow::pairing::only_the_keys_in_use_outlive_a_crash`、`an_identity_the_main_program_no_longer_holds_is_read_again`）
-- [ ] `links/v1`：监听（G86–G90、M11、M14、M30）、拨中继（G97 1 秒翻倍到 30 秒、G98 每 25 秒一次心跳、M28）
-- [ ] `lan/v1`：网卡列表、mDNS 广播（G91–G93）
+- [x] `links/v1`：监听（G86–G90、M11、M14、M30）、拨中继（G97 1 秒翻倍到 30 秒、G98 每 25 秒一次心跳、M28）
+- [x] `lan/v1`：网卡列表、mDNS 广播（G91–G93）
 - [x] `agents.approvals/v1`：换成 AI 会话插件的正式契约；G41 的限频、G66「岛关着时等不等手机」在那一侧
 - [ ] 进随包名单，默认关
 
@@ -134,8 +137,8 @@
 | `7c12c0525` | Tixxin | 免扫码默认关（M9） | 有测试 |
 | `4a32e68db` `ff3bb793e` | Tixxin | 没确认的连接碰不到功能、限次、握手超时（M10、M11） | 有测试 |
 | `f4503d161` `d628b22d4` | Tixxin | 地址检查和上限、配对码不带网卡地址（M12、M13） | 有测试 |
-| `121ea3576` `b069eb510` `678432373` | Tixxin | 畸形地址只回 400、出错也放掉端口（M14、M30） | 已加条目（等 `links/v1`） |
-| `0c4f3d48a` `1b4d5dfd6` | Tixxin | 换房间前把收到的处理完（M28） | 有测试（先等 200 毫秒再挂断）；断开前收尾已加条目（等 `links/v1`） |
+| `121ea3576` `b069eb510` `678432373` | Tixxin | 畸形地址只回 400、出错也放掉端口（M14、M30） | 有测试（`app-system-net` 的 `links::tests`） |
+| `0c4f3d48a` `1b4d5dfd6` | Tixxin | 换房间前把收到的处理完（M28） | 有测试（先等 200 毫秒再挂断）；断开前收尾也有（`links::tests`） |
 | `f2867d017` | Tixxin | 不能靠 `acceptEdits` 绕过审批（M15） | 有测试 |
 | `454e7d0cd` | Tixxin | 每台手机的订阅上限（M19） | 有测试 |
 | `78f51c036` | Tixxin | 防休眠授权变了马上重试（M29） | 新版没这回事（防休眠归 `keep-awake` 插件） |
@@ -153,6 +156,6 @@
 
 ## 大小
 
-打包后 955,866 字节，上限 1,048,576。超过 600 KB，进随包名单时要在 `check-rust-crates.mjs` 的 `BIG_PLUGINS` 登记。
+打包后 969,110 字节，上限 1,048,576。超过 600 KB，进随包名单时要在 `check-rust-crates.mjs` 的 `BIG_PLUGINS` 登记。
 
 大头是读写 JSON。为了省，读一律走 `serde_json::from_str`（`wire::read_json`），不混用 `from_slice` 和 `from_value`；映射用 `src/map.rs`，不用 `BTreeMap`、`BTreeSet`。

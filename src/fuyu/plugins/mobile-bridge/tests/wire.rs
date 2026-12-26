@@ -12,6 +12,7 @@ use mobile_bridge::pairing::{Desktop, Endpoints, check_code, code, commit, commi
 use mobile_bridge::qr::matrix;
 use mobile_bridge::rooms::{proof_text, read_old, room_of, secret_name};
 use mobile_bridge::services::Crypto;
+use mobile_bridge::state::Listen;
 use mobile_bridge::wire::{Envelope, fingerprint, frame_iv, unb64};
 use serde_json::Value;
 
@@ -299,7 +300,10 @@ fn the_room_and_its_proof_match_the_old_version() {
 #[test]
 fn a_phone_on_the_same_network_reads_the_same_notice() {
     let sample = sample();
-    let made = announce("desk-sample01", "Desk 书房", sample["desktop"]["public"].as_str().unwrap(), 47821);
+    let made = announce("desk-sample01", "Desk 书房", sample["desktop"]["public"].as_str().unwrap(), Listen { wanted: 47821, port: 47821 });
     assert_eq!(serde_json::json!(made.txt), sample["txt"]);
     assert_eq!((made.service.as_str(), made.port), ("_fuyu-remote._tcp", 47821));
+    assert_eq!(made.name, "desk-sample01-n");
+    let long = announce(&"d".repeat(128), &"x".repeat(99), "", Listen { wanted: 47821, port: 47822 });
+    assert_eq!((long.name.len(), long.txt[2].as_str()), (42, format!("n={} (47822)", "x".repeat(56)).as_str()));
 }

@@ -1,9 +1,10 @@
 use std::net::Ipv4Addr;
 
+use fuyu_system_net::lan::{Announce, Card};
 use serde::Serialize;
 
 use crate::pairing::Endpoints;
-use crate::wanted::lan::{Announce, Card};
+use crate::state::Listen;
 use crate::wire::cut;
 
 pub const SERVICE: &str = "_fuyu-remote._tcp";
@@ -93,11 +94,13 @@ pub fn wake_targets(cards: &[Card]) -> Vec<Wake> {
     found
 }
 
-pub fn announce(desktop: &str, name: &str, public: &str, port: u16) -> Announce {
+pub fn announce(desktop: &str, name: &str, public: &str, listen: Listen) -> Announce {
     let clean: String = name.chars().filter(|letter| *letter >= ' ').collect();
-    let name = cut(&clean, 64);
+    let moved = if listen.port == listen.wanted { String::new() } else { format!(" ({})", listen.port) };
+    let name = cut(&clean, 64 - moved.len()) + &moved;
     let txt = vec!["v=1".to_owned(), format!("id={desktop}"), format!("n={name}"), format!("pk={public}")];
-    Announce { service: SERVICE.to_owned(), name, port, txt }
+    let own: String = desktop.chars().take(40).collect();
+    Announce { service: SERVICE.to_owned(), name: format!("{own}-n"), port: listen.port, txt }
 }
 
 pub fn is_relay_url(url: &str) -> bool {

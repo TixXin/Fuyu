@@ -2,13 +2,13 @@ use fuyu_plugin::Cx;
 use fuyu_plugin::api::{Caller, Failure};
 use fuyu_system_base::timer::Wait;
 use fuyu_system_machine::crypto::{Erase, Pair};
+use fuyu_system_net::links::{Dial, HangUp};
 
-use crate::gate::{forget, send};
+use crate::gate::{forget, hold, send};
 use crate::map::{add, take};
 use crate::rooms::{Entering, Room, RoomKey, join, new_room, room_of};
 use crate::services::{CryptoV1, LinksV1, TimerV1};
 use crate::state::{Link, LinkKind, PairRoom, RelayState};
-use crate::wanted::links::{Dial, HangUp};
 use crate::{Act, MobileBridge};
 
 pub const MAX_FRAME: u32 = 262_144;
@@ -156,6 +156,7 @@ impl MobileBridge {
         let Some(link) = self.live.links.get_mut(&id) else { return };
         link.joined = true;
         let name = link.dial.clone();
+        hold(cx, id, 0, "");
         if self.is_active_dial(&name) {
             self.run.relay = RelayState::Online;
             self.run.relay_error.clear();

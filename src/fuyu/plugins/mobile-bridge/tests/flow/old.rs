@@ -91,7 +91,7 @@ fn a_list_that_cannot_be_read_turns_no_phone_away() {
     let link = world.accept("192.168.1.20");
     world.message(link, &phone.join(DESK));
     assert_eq!(world.greets(link, &mut phone, With::Nothing).unwrap_err(), "records-unreadable");
-    assert!(world.net.net().dials.is_empty());
+    assert!(world.links.seen().dials.is_empty());
     assert!(world.fake.saved().is_none_or(|saved| saved["imported"] != true));
     world.waits(RETRY);
     let (read, _) = world.pending("read").pop().unwrap();
@@ -124,7 +124,7 @@ fn keys_that_cannot_be_read_are_asked_for_again_and_never_made_anew() {
         world.fake = std::mem::take(&mut world.fake).setting("enabled", true);
     });
     assert!(says(&mut world, "暂时读不到系统里存的密钥"));
-    assert!(world.net.net().listening.is_none() && world.crypto.all().kept.is_empty());
+    assert!(world.links.seen().listening.is_none() && world.crypto.all().kept.is_empty());
     world.crypto.all().unreadable = false;
     world.waits(RETRY);
     assert!(says(&mut world, "运行中"));

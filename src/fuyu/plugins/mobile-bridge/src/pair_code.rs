@@ -6,6 +6,7 @@ use fuyu_system_image::Source;
 use fuyu_system_image::image::{Made, Run};
 use fuyu_system_input::clipboard::{Content, Data, Write};
 
+use crate::address::endpoints;
 use crate::pairing::{Desktop, TOKEN_MS, code};
 use crate::qr::picture;
 use crate::services::{BlobV1, ClipboardV1, ImageV1, TimerV1};
@@ -17,14 +18,27 @@ impl MobileBridge {
         if !self.is_running() {
             return;
         }
+        if self.run.port_trouble.is_some() {
+            self.stop_listening(cx);
+        }
         self.cancel_pairing(cx);
-        self.run.no_address = self.endpoints().is_unreachable() && self.relay_url().is_none();
+        let direct = self.config.lan && !endpoints(&self.run.here.cards, self.config.port).is_unreachable();
+        self.run.no_address = !direct && self.relay_url().is_none();
         if self.run.no_address {
             return;
         }
         self.run.last_pairing += 1;
         let no = self.run.last_pairing;
         self.run.pairing = Some(no);
+        self.sync_listen(cx);
+        self.run.pairing_waits = self.run.asked_port.is_some();
+        if !self.run.pairing_waits {
+            self.go_on_pairing(cx);
+        }
+    }
+
+    pub fn go_on_pairing(&mut self, cx: &mut Cx<Act>) {
+        let Some(no) = self.run.pairing else { return };
         if self.relay_url().is_some() {
             self.open_pair_room(no, cx);
         } else {
@@ -76,6 +90,7 @@ impl MobileBridge {
 
     pub fn cancel_pairing(&mut self, cx: &mut Cx<Act>) {
         self.run.pairing = None;
+        self.run.pairing_waits = false;
         self.run.tokens.clear();
         self.hide_code(cx);
         self.close_pair_room(cx);

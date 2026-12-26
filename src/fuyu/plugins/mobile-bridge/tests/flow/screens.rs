@@ -1,12 +1,13 @@
 use fuyu_plugin::fake::{LOCALES, assert_texts};
 use fuyu_plugin::{Plugin, Point, Surface};
+use fuyu_system_net::links::codes::TAKEN;
 use mobile_bridge::MobileBridge;
 use mobile_bridge::pairing::commit;
 use mobile_bridge::wire::{b64, sha256};
 use serde_json::{Value, json};
 
 use crate::world::phone::{Phone, With};
-use crate::world::{NOW, PORT_TAKEN, World, page};
+use crate::world::{NOW, World, page};
 
 const RELAY: [(&str, &str); 1] = [("relayUrl", "wss://relay.example/ws")];
 
@@ -46,8 +47,8 @@ fn every_page_passes_the_checks_in_both_languages() {
         relayed.fake.fill(&page(), "access", json!("code"));
         relayed.fake.audit(&page());
         let mut taken = World::with(|world| {
-            world.net.net().refuses = Some(PORT_TAKEN);
-            world.fake = std::mem::take(&mut world.fake).locale(locale).setting("enabled", true);
+            world.links.seen().refuses = Some(TAKEN);
+            world.fake = std::mem::take(&mut world.fake).locale(locale).setting("enabled", true).setting("discoverable", true);
         });
         taken.fake.audit(&page());
     }

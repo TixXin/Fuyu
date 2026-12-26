@@ -105,7 +105,7 @@ fn it_is_off_unless_it_was_turned_on_and_never_comes_through_a_relay() {
         let fake = std::mem::take(&mut world.fake).setting("enabled", true).setting("discoverable", true);
         world.fake = fake.setting("relay", true).setting("relayUrl", "wss://relay.example/ws");
     });
-    let room = open.net.net().dials[0].name.clone();
+    let room = open.links.seen().dials[0].name.clone();
     let link = open.dialed(&room);
     phone.shared = true;
     let promise = phone.promise(&nonce(&phone));
@@ -254,6 +254,6 @@ fn turning_it_off_ends_a_question() {
     let asked = asks(&mut world, &mut phone).unwrap();
     reveals(&mut world, &mut phone, &asked);
     world.fake.change_settings([("discoverable".to_owned(), json!(false))].into());
-    assert!(world.fake.banner("pair").is_none() && world.net.net().announced.is_none());
+    assert!(world.fake.banner("pair").is_none() && world.lan.announced().is_none());
     assert_eq!(world.last_closed(), (4403, "rejected".to_owned()));
 }

@@ -1,9 +1,9 @@
-use mobile_bridge::services::LanV1;
-use mobile_bridge::wanted::lan::Here;
+use fuyu_system_net::lan::{Here, LanV1};
+use fuyu_system_net::links::codes::TAKEN;
 use serde_json::json;
 
 use crate::world::phone::{Phone, With};
-use crate::world::{NOW, PORT_TAKEN, World, page};
+use crate::world::{NOW, World, page};
 
 const FIVE_MINUTES: u64 = 5 * 60 * 1000;
 
@@ -173,7 +173,7 @@ fn numbers_go_on_when_the_plugin_is_opened_again() {
     assert_eq!(world.ask(link, &mut phone, "desktop.about", json!({}))["ok"], true);
     world.reopen(&[]);
     assert!(world.closed().is_empty());
-    assert_eq!(world.net.net().listened, 1);
+    assert_eq!(world.links.seen().asked.len(), 1);
     assert_eq!(world.ask(link, &mut phone, "desktop.about", json!({}))["ok"], true);
     world.reopen(&[]);
     assert_eq!(world.ask(link, &mut phone, "todos.nothing", json!({}))["e"]["code"], "UNKNOWN_METHOD");
@@ -214,7 +214,7 @@ fn a_link_that_closed_meanwhile_is_forgotten_and_an_unknown_one_is_closed() {
     let mut phone = Phone::new("phone-0001", "A");
     let link = world.paired(&mut phone);
     let keys = world.crypto.count();
-    world.net.net().open = vec![77];
+    world.links.seen().open = vec![77];
     world.reopen(&[]);
     assert_eq!(world.closed(), [(77, 1001, "bridge stopped".to_owned())]);
     assert!(world.crypto.count() < keys);
@@ -238,35 +238,107 @@ fn a_link_has_to_say_who_it_is_before_anything_else() {
     let id = world.desktop_id();
     let joined = json!({ "type": "joined", "deviceId": "phone-0001", "role": "mobile", "peers": [{ "deviceId": id, "role": "desktop" }] });
     assert_eq!(world.sent().last().unwrap(), &(link, joined));
-    assert_eq!(world.net.net().holds.last(), Some(&(link, 10_000)));
+    assert_eq!(world.links.seen().holds.last(), Some(&(link, 10_000)));
     world.message(link, &json!({ "type": "ping", "ts": 1 }));
     assert_eq!(world.sent().last().unwrap().1, json!({ "type": "pong", "ts": NOW }));
+}
+
+fn port(world: &World) -> Option<u16> {
+    world.links.seen().listening.as_ref().map(|listen| listen.port)
+}
+
+fn says(world: &mut World, text: &str) -> bool {
+    world.fake.texts(&page()).iter().any(|said| said.contains(text))
 }
 
 #[test]
 fn the_port_is_the_one_phones_know() {
     let mut world = World::new();
-    let listen = world.net.net().listening.clone().unwrap();
+    world.paired(&mut Phone::new("phone-0001", "A"));
+    let listen = world.links.seen().listening.clone().unwrap();
     assert_eq!((listen.port, listen.path.as_str(), listen.most, listen.max_bytes), (47821, "/ws", 16, 262_144));
     assert_eq!((listen.hold_ms, listen.ping_ms), (10_000, 30_000));
     assert_eq!(listen.health, r#"{"ok":true,"service":"fuyu-mobile-bridge"}"#);
     world.fake.change_settings([("port".to_owned(), json!(50_000))].into());
-    assert_eq!(world.net.net().listening.as_ref().unwrap().port, 50_000);
+    assert_eq!(port(&world), Some(50_000));
 }
 
 #[test]
-fn nothing_starts_when_the_port_is_taken() {
+fn no_port_is_open_while_no_phone_is_expected() {
+    let mut world = World::new();
+    assert!(world.links.seen().asked.is_empty() && world.lan.count() == 0);
+    assert!(says(&mut world, "端口先不开"));
+    world.token();
+    assert_eq!(port(&world), Some(47821));
+    world.fake.click(&page(), "作废");
+    assert_eq!(port(&world), None);
+    world.token();
+    world.fake.pass(FIVE_MINUTES);
+    world.waits(FIVE_MINUTES);
+    assert_eq!(port(&world), None);
+    let mut phone = Phone::new("phone-0001", "A");
+    let link = world.paired(&mut phone);
+    world.drops(link);
+    assert_eq!(port(&world), Some(47821));
+    assert_eq!(world.lan.count(), 0);
+    world.fake.click(&page(), "吊销");
+    world.fake.click(&page(), "确定吊销");
+    assert_eq!(port(&world), None);
+    world.fake.change_settings([("discoverable".to_owned(), json!(true))].into());
+    assert!(port(&world).is_some() && world.lan.announced().is_some());
+    world.fake.change_settings([("discoverable".to_owned(), json!(false))].into());
+    assert!(port(&world).is_none() && world.lan.announced().is_none());
+}
+
+#[test]
+fn a_code_waits_for_the_port_and_says_so_when_there_is_none() {
+    let mut world = World::new();
+    world.links.seen().refuses = Some("failed");
+    world.fake.click(&page(), "生成配对二维码");
+    assert!(world.fake.plugin().shown_code().is_none() && says(&mut world, "打不开"));
+    world.links.seen().refuses = None;
+    world.token();
+    assert_eq!(port(&world), Some(47821));
+    assert!(!says(&mut world, "打不开"));
+}
+
+#[test]
+fn a_taken_port_makes_way_for_the_next_one_which_paired_phones_then_know() {
     let mut world = World::with(|world| {
-        world.net.net().refuses = Some(PORT_TAKEN);
+        world.links.seen().taken = vec![47821, 47822];
+        world.fake = std::mem::take(&mut world.fake).setting("enabled", true).setting("discoverable", true);
+    });
+    assert_eq!(world.links.seen().asked, [47821, 47822, 47823]);
+    assert!(says(&mut world, "直连端口 47823（47821 被别的程序占着）"));
+    let told = world.lan.announced().unwrap();
+    assert_eq!((told.port, told.txt[2].as_str()), (47823, "n=DESK (47823)"));
+    let mut phone = Phone::new("phone-0001", "A");
+    let link = world.paired(&mut phone);
+    world.drops(link);
+    let link = world.joins(&phone);
+    let welcome = world.greets(link, &mut phone, With::Nothing).unwrap();
+    assert_eq!(welcome["endpoints"]["lan"], json!(["ws://192.168.1.5:47823/ws"]));
+    world.links.seen().taken.clear();
+    for (on, wanted) in [(false, None), (true, Some(47823))] {
+        world.fake.change_settings([("enabled".to_owned(), json!(on))].into());
+        assert_eq!(port(&world), wanted);
+    }
+}
+
+#[test]
+fn nothing_starts_when_every_port_is_taken() {
+    let mut world = World::with(|world| {
+        world.links.seen().refuses = Some(TAKEN);
         let fake = std::mem::take(&mut world.fake).setting("enabled", true).setting("relay", true);
         world.fake = fake.setting("relayUrl", "wss://relay.example/ws").setting("discoverable", true);
     });
-    assert!(world.fake.texts(&page()).contains(&"端口被别的程序占用了，换一个端口再试。".to_owned()));
-    assert!(world.net.net().dials.is_empty() && world.net.net().announced.is_none());
-    world.net.net().refuses = None;
+    assert_eq!(world.links.seen().asked, (47821..47831).collect::<Vec<u16>>());
+    assert!(says(&mut world, "都被别的程序占用了"));
+    assert!(world.links.seen().dials.is_empty() && world.lan.announced().is_none());
+    world.links.seen().refuses = None;
     world.fake.change_settings([("port".to_owned(), json!(50_000))].into());
-    assert!(world.net.net().announced.is_some());
-    assert_eq!(world.net.net().dials.len(), 1);
+    assert!(world.lan.announced().is_some());
+    assert_eq!(world.links.seen().dials.len(), 1);
 }
 
 #[test]
@@ -280,9 +352,7 @@ fn turned_off_it_leaves_nothing_behind() {
     world.says_ready(link, &mut phone);
     world.fake.change_settings([("enabled".to_owned(), json!(false))].into());
     assert_eq!(world.last_closed(), (1001, "bridge stopped".to_owned()));
-    let net = world.net.net();
-    assert!(net.listening.is_none() && net.dials.is_empty() && net.announced.is_none());
-    drop(net);
+    assert!(world.links.seen().listening.is_none() && world.links.seen().dials.is_empty() && world.lan.announced().is_none());
     assert_eq!(world.crypto.count(), 0);
     assert!(!world.awake.phones().last().unwrap().connected);
     world.fake.change_settings([("enabled".to_owned(), json!(true))].into());

@@ -1,4 +1,4 @@
-use mobile_bridge::wanted::links::Happened;
+use fuyu_system_net::links::Happened;
 use serde_json::{Value, json};
 
 use crate::world::phone::{Phone, With};
@@ -9,7 +9,7 @@ fn active(world: &World) -> String {
 }
 
 fn rooms(world: &World) -> Vec<String> {
-    let mut rooms: Vec<String> = world.net.net().dials.iter().map(|dial| dial.name.clone()).collect();
+    let mut rooms: Vec<String> = world.links.seen().dials.iter().map(|dial| dial.name.clone()).collect();
     rooms.sort();
     rooms
 }
@@ -52,7 +52,7 @@ fn it_enters_its_room_with_a_proof_and_the_access_code() {
         world.fake = std::mem::take(&mut world.fake).setting("enabled", true).setting("relay", true).setting("relayUrl", "wss://relay.example/ws");
     });
     let room = active(&world);
-    let dial = world.net.net().dials[0].clone();
+    let dial = world.links.seen().dials[0].clone();
     assert_eq!((dial.name.as_str(), dial.url.as_str(), dial.ping_ms), (room.as_str(), "wss://relay.example/ws", 25_000));
     assert!(world.crypto.all().kept.contains_key(&format!("room.{room}")));
     assert!(says(&mut world, "正在连接中继…"));
@@ -164,7 +164,7 @@ fn a_phone_can_be_revoked_while_the_plugin_is_off() {
     world.fake.click(&page(), "确定吊销");
     assert_ne!(active(&world), old);
     assert_eq!(kept_rooms(&world), std::slice::from_ref(&old));
-    assert!(world.net.net().dials.is_empty());
+    assert!(world.links.seen().dials.is_empty());
     world.fake.change_settings([("enabled".to_owned(), json!(true))].into());
     let link = world.dialed(&old);
     assert_eq!(world.greets(link, &mut stays, With::Nothing).unwrap_err(), "not-paired");
@@ -236,8 +236,8 @@ fn a_phone_goes_on_over_the_relay_when_the_plugin_opens_again() {
     let link = world.dialed(&room);
     world.greets(link, &mut phone, With::Nothing).unwrap();
     world.says_ready(link, &mut phone);
-    let dials = world.net.net().dials.len();
+    let dials = world.links.seen().dials.len();
     world.reopen(&[("relay", json!(true)), ("relayUrl", json!("wss://relay.example/ws"))]);
-    assert_eq!(world.net.net().dials.len(), dials);
+    assert_eq!(world.links.seen().dials.len(), dials);
     assert_eq!(world.ask(link, &mut phone, "desktop.about", json!({}))["ok"], true);
 }

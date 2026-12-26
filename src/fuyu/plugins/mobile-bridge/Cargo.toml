@@ -23,6 +23,7 @@ fuyu-system-image.workspace = true
 fuyu-system-input.workspace = true
 fuyu-system-legacy.workspace = true
 fuyu-system-machine.workspace = true
+fuyu-system-net.workspace = true
 getrandom.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -49,7 +50,7 @@ settings = [
   { key = "enabled", kind = "toggle", title = { zh = "开启手机远控", en = "Turn on phone remote" }, default = false, sync = "local", help = { zh = "没开时不占端口，也不在后台联网。", en = "While off, no port is open and nothing runs in the background." } },
   { key = "desktopName", kind = "text", title = { zh = "在手机上显示的名字", en = "Name shown on the phone" }, default = "", sync = "local", show_if = { key = "enabled", is = true }, help = { zh = "留空用电脑名。", en = "Leave empty for the computer's name." } },
   { key = "lan", kind = "toggle", title = { zh = "局域网和 Tailscale 直连", en = "Direct over LAN and Tailscale" }, default = true, sync = "local", show_if = { key = "enabled", is = true }, help = { zh = "手机和电脑在同一个网络或同一个 Tailscale 网络里时最快。", en = "Fastest when the phone is on the same network or the same Tailscale network." } },
-  { key = "port", kind = "number", title = { zh = "直连端口", en = "Direct port" }, default = 47821, min = 1024, max = 65535, sync = "local", show_if = { key = "lan", is = true } },
+  { key = "port", kind = "number", title = { zh = "直连端口", en = "Direct port" }, default = 47821, min = 1024, max = 65535, sync = "local", show_if = { key = "lan", is = true }, help = { zh = "被别的程序占着时，自动用后面的一个。", en = "When another program has it, the next free one is used." } },
   { key = "discoverable", kind = "toggle", title = { zh = "让同一 Wi‑Fi 下的手机找到这台电脑", en = "Let phones on the same Wi-Fi find this computer" }, default = false, sync = "local", show_if = { key = "lan", is = true }, help = { zh = "扫码或粘贴配对码不受影响。打开后手机打开浮屿就能看到这台电脑，点连接后这里会弹出确认。", en = "Scanning or pasting a pairing code still works without it. When on, phones running Fuyu see this computer and tapping Connect asks you here first." } },
   { key = "relay", kind = "toggle", title = { zh = "用自建中继", en = "Use my own relay" }, default = false, sync = "local", show_if = { key = "enabled", is = true }, help = { zh = "手机不在同一个网络时，经过你自己的中继连过来。中继看不到内容。", en = "Reach this computer through your own relay when the phone is on another network. The relay never sees the content." } },
   { key = "relayUrl", kind = "text", title = { zh = "中继地址", en = "Relay address" }, default = "", sync = "local", show_if = { key = "relay", is = true }, help = { zh = "自建盲中继的 WebSocket 地址，例如 wss://relay.example.com/ws。", en = "The WebSocket address of your blind relay, such as wss://relay.example.com/ws." } },

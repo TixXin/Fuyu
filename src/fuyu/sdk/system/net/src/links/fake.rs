@@ -91,8 +91,10 @@ impl Links for FakeLinks {
 
     fn close(&self, _: Caller, close: Close) -> Reply<'_, ()> {
         let mut seen = self.seen();
-        seen.open.retain(|link| *link != close.link);
-        seen.closed.push((close.link, close.code, close.reason));
+        if seen.open.contains(&close.link) {
+            seen.open.retain(|link| *link != close.link);
+            seen.closed.push((close.link, close.code, close.reason));
+        }
         ready(Ok(()))
     }
 
