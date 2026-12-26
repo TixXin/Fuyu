@@ -102,6 +102,7 @@ words! {
     OpenDownload: "去下载", "Download";
     NotUpdated: "没能更新到 {}", "The update to {} failed";
     StillTheOld: "还是原来的版本。可以从托盘菜单再试。", "You still have the old version. You can try again from the tray menu.";
+    DataPutBack: "数据换回了升级前的备份。新版改过的那份另存在 {}", "Your data is back to how it was before the update. What the new version changed is saved in {}";
     UpToDate: "已经是最新版", "Fuyu is up to date";
     NotChecked: "这次没查到更新", "Updates could not be checked";
     NotStarted: "没能开始更新", "The update could not start";

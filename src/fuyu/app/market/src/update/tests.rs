@@ -1,5 +1,5 @@
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::HashMap,
     io,
     path::{Path, PathBuf},
@@ -9,6 +9,7 @@ use std::{
 use semver::Version;
 
 use super::*;
+use crate::backup::{Backups, Reason};
 
 const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDIyREEwNDQwMzcwNjEzNTMKUldSVEV3WTNRQVRhSXFKYUtsVHNLRTFBaGVtZnBsa3hBLzdrTFh6bnBnVHk5ZDFtdm1ENERNUkgK";
 const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSVEV3WTNRQVRhSW5DdWptODRIWTB1NXlrcytVYmZTbUtzY2tGSzdaaUY1aklDNnhNcXFFZjgxd3NRbm1mTnVPSWtQLzIyV3kzaGRtVnpYSmk0bzh3QjdBcUEyclJEc3dBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjU1Nzg2CWZpbGU6cGtnXzEuMi4wLmV4ZQl2ZXJzaW9uOjEuMi4wCjdJckhhOVNnSWxhY2FydTlycm03V3ZFcGlHVUxjRld0Y2VqTzFtcEE1c2pnMG9aVGVDUXRIR1pob0FJc2Z3UFdZcnBHQ2lnZjRrY0s0dEVPMEtlWkN3PT0K";
@@ -141,6 +142,31 @@ fn a_changed_package_or_a_signature_for_another_version_is_refused_and_not_kept(
     assert!(verify(&changed, SIGNATURE, KEY, "1.2.1").is_err());
 }
 
+struct Pages(Web);
+
+impl Fetch for Pages {
+    fn text(&self, url: &str) -> Result<String, String> {
+        self.0.text(url)
+    }
+
+    fn file(&self, url: &str, into: &Path, from: u64, most: u64) -> Result<(), String> {
+        if url.starts_with("https://page.test/") {
+            std::fs::write(into, "<html>busy</html>").unwrap();
+            return Ok(());
+        }
+        self.0.file(url, into, from, most)
+    }
+}
+
+#[test]
+fn a_mirror_that_answers_with_a_page_is_passed_over() {
+    let folder = tempfile::tempdir().unwrap();
+    let web = Pages(Web { dead: vec!["https://github.com/"], ..Web::holding(PACKAGE) });
+    let mirrors = ["https://page.test/".into(), "https://mirror.test/".into()];
+    let package = download(&web, &offer(), &mirrors, KEY, folder.path()).unwrap();
+    assert_eq!(std::fs::read(package).unwrap(), PACKAGE);
+}
+
 #[test]
 fn a_mirror_is_tried_when_github_cannot_be_reached() {
     let folder = tempfile::tempdir().unwrap();
@@ -154,6 +180,8 @@ struct Machine {
     installs: bool,
     seen: Seen,
     quits: bool,
+    quits_late: bool,
+    waited: Cell<u32>,
     started: RefCell<Vec<PathBuf>>,
 }
 
@@ -167,10 +195,11 @@ impl Start for Started {
 
 impl Runs for Machine {
     fn gone(&self, _: u32, _: Duration) -> bool {
-        self.quits
+        self.waited.set(self.waited.get() + 1);
+        self.quits || self.quits_late && self.waited.get() > 1
     }
 
-    fn install(&self, _: &Path) -> io::Result<bool> {
+    fn install(&self, _: &Plan) -> io::Result<bool> {
         std::fs::write(self.install.join("fuyu.exe"), "new").unwrap();
         std::fs::write(self.install.join("bundled").join("a"), "new").unwrap();
         Ok(self.installs)
@@ -198,9 +227,12 @@ fn updating(installs: bool, seen: Seen) -> (tempfile::TempDir, Plan, Machine) {
         installer: folder.path().join("setup.exe"),
         work: folder.path().join("update"),
         waits_for: 1,
+        made_ms: 0,
+        format: 1,
+        give_up: false,
     };
     keep_previous(&plan).unwrap();
-    let machine = Machine { install, installs, seen, quits: true, started: RefCell::default() };
+    let machine = Machine { install, installs, seen, quits: true, quits_late: false, waited: Cell::default(), started: RefCell::default() };
     (folder, plan, machine)
 }
 
@@ -220,7 +252,7 @@ fn an_install_that_fails_or_a_new_version_that_dies_goes_back_to_the_old_one() {
         assert_eq!(machine.started.borrow().len(), starts);
         assert_eq!(failed_version(&plan.work).as_deref(), Some("1.2.0"));
         assert!(!plan.work.join(PENDING).exists());
-        assert_eq!(news_of_failure(&plan.work).as_deref(), Some("1.2.0"));
+        assert_eq!(news_of_failure(&plan.work), Some(("1.2.0".into(), None)));
         assert_eq!(news_of_failure(&plan.work), None);
     }
 }
@@ -246,6 +278,117 @@ fn nothing_is_installed_while_the_old_one_runs_or_without_a_copy_of_it() {
     assert!(keep_previous(&inside).is_err());
     let empty = Plan { work: folder.path().join("never"), ..plan };
     assert!(restore(&empty).is_err());
+}
+
+fn put(at: PathBuf, text: &str) {
+    std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+    std::fs::write(at, text).unwrap();
+}
+
+fn read(at: PathBuf) -> Option<String> {
+    std::fs::read_to_string(at).ok()
+}
+
+struct Adds<'a>(&'a Machine);
+
+impl Runs for Adds<'_> {
+    fn gone(&self, process: u32, wait: Duration) -> bool {
+        self.0.gone(process, wait)
+    }
+
+    fn install(&self, plan: &Plan) -> io::Result<bool> {
+        put(plan.install.join("bundled").join("more").join("b"), "added");
+        put(plan.install.join(INSTALLED), "bundled/a\nbundled/more/b\n");
+        self.0.install(plan)
+    }
+
+    fn start(&self, program: &Path) -> io::Result<Box<dyn Start>> {
+        self.0.start(program)
+    }
+
+    fn pause(&self, _: Duration) {}
+}
+
+#[test]
+fn going_back_touches_only_what_was_installed() {
+    let (_folder, plan, machine) = updating(true, Seen::Gone);
+    let theirs = [
+        plan.install.join("notes.txt"),
+        plan.install.join("photos").join("one.jpg"),
+        plan.install.join("bundled").join("mine"),
+    ];
+    for file in &theirs {
+        put(file.clone(), "theirs");
+    }
+    put(plan.install.join(INSTALLED), "bundled/a\n../escaped\n");
+    keep_previous(&plan).unwrap();
+    let kept = plan.work.join(PREVIOUS);
+    assert!(!kept.join("notes.txt").exists() && !kept.join("photos").exists() && !kept.join("bundled").join("mine").exists());
+    assert_eq!(finish(&plan, &Adds(&machine)), Outcome::DidNotStart { restored: true });
+    assert_eq!(held(&plan), ["old", "old"]);
+    assert!(!plan.install.join("bundled").join("more").exists(), "what the new version added goes");
+    for file in theirs {
+        assert_eq!(read(file.clone()).as_deref(), Some("theirs"), "{file:?}");
+    }
+}
+
+#[test]
+fn an_old_version_that_is_slow_to_close_is_opened_again() {
+    let (_folder, plan, machine) = updating(true, Seen::Healthy);
+    let machine = Machine { quits: false, quits_late: true, ..machine };
+    assert_eq!(finish(&plan, &machine), Outcome::StillRunning);
+    assert_eq!(held(&plan), ["old", "old"]);
+    assert_eq!(machine.started.borrow().len(), 1);
+}
+
+#[test]
+fn a_new_version_that_never_confirms_is_given_up_after_two_starts() {
+    let (_folder, plan, _machine) = updating(true, Seen::Still);
+    let start = |version: &str| resume(&plan.work, version, &plan.install, 1, 7);
+    assert!(waits_to_be_confirmed(&plan.work, "1.2.0"));
+    assert_eq!(resume(&plan.work, "1.2.0", Path::new("elsewhere"), 1, 7), Resume::Open);
+    assert_eq!([start("1.2.0"), start("1.2.0")], [Resume::Open, Resume::Open]);
+    let Resume::HandBack(told) = start("1.2.0") else { panic!("the third start goes back") };
+    assert_eq!((told.give_up, told.waits_for), (true, 7));
+    let machine = Machine { install: plan.install.clone(), installs: true, seen: Seen::Healthy, quits: true, quits_late: false, waited: Cell::default(), started: RefCell::default() };
+    assert_eq!(finish(&told, &machine), Outcome::DidNotStart { restored: true });
+    assert!(!plan.work.join(PENDING).exists());
+}
+
+#[test]
+fn a_confirmed_version_is_no_longer_on_trial() {
+    let (_folder, plan, _machine) = updating(true, Seen::Still);
+    confirm(&plan.work, "1.2.0").unwrap();
+    assert!(!waits_to_be_confirmed(&plan.work, "1.2.0") && !plan.work.join(PENDING).exists());
+    assert_eq!(resume(&plan.work, "1.2.0", &plan.install, 1, 7), Resume::Open);
+}
+
+#[test]
+fn an_update_cut_off_before_the_end_is_put_right_at_the_next_start() {
+    let (_folder, plan, _machine) = updating(true, Seen::Still);
+    put(plan.install.join("bundled").join("a"), "half");
+    assert_eq!(resume(&plan.work, "1.1.0", &plan.install, 1, 7), Resume::Open);
+    assert_eq!(held(&plan), ["old", "old"]);
+    assert!(!plan.work.join(PENDING).exists() && failed_version(&plan.work).is_none());
+}
+
+#[test]
+fn data_goes_back_only_when_its_form_changed() {
+    for (form, goes_back) in [(1, false), (2, true)] {
+        let (folder, plan, machine) = updating(true, Seen::Gone);
+        let note = folder.path().join("engine").join("settings.json");
+        put(note.clone(), "before");
+        let backups = Backups::new(folder.path(), &|_| Ok(u64::MAX));
+        backups.make("1.2.0", Reason::Update, None).unwrap();
+        put(note.clone(), "after");
+        put(plan.work.join("format"), &form.to_string());
+        assert_eq!(finish(&plan, &machine), Outcome::DidNotStart { restored: true });
+        let (_, aside) = news_of_failure(&plan.work).unwrap();
+        assert_eq!(aside.is_some(), goes_back);
+        assert_eq!(aside.and_then(|aside| read(aside.join("engine").join("settings.json"))), goes_back.then(|| "after".into()));
+        backups.before_opening("1.1.0").unwrap();
+        assert_eq!(read(note).as_deref(), Some(if goes_back { "before" } else { "after" }));
+    }
 }
 
 #[cfg(windows)]

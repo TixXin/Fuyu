@@ -10,9 +10,10 @@ use std::{
 
 use app_market::update::{Channel, Fetch, Offer, Plan, check, download, failed_version, keep_previous, last_failure, news_of_failure, verify};
 use app_shell_settings::{Last, News, Stage, Undone, Updater};
+use app_system_base::clock::wall_ms;
 use semver::Version;
 
-use super::{confirm, runs, setup::{Setup, VERSION}, waits_to_be_confirmed};
+use super::{DATA_FORMAT, confirm, runs, setup::{Setup, VERSION}, waits_to_be_confirmed};
 
 const EVERY: Duration = Duration::from_secs(3600);
 const AGAIN: [Duration; 3] = [Duration::from_secs(60), Duration::from_secs(300), Duration::from_secs(900)];
@@ -25,6 +26,7 @@ pub enum Said {
     Portable(String),
     Ready(String),
     NotUpdated(String),
+    PutBack(String, String),
     Latest,
     NotChecked,
     NotStarted,
@@ -119,8 +121,11 @@ impl Updates {
                 std::thread::sleep(desk.setup.settled);
                 confirm(&desk.setup.work);
             }
-            if let Some(version) = news_of_failure(&desk.setup.work) {
-                desk.outside.say(Said::NotUpdated(version));
+            if let Some((version, kept)) = news_of_failure(&desk.setup.work) {
+                desk.outside.say(match kept {
+                    Some(aside) => Said::PutBack(version, aside.display().to_string()),
+                    None => Said::NotUpdated(version),
+                });
             }
             let mut next = Instant::now() + desk.setup.first;
             loop {
@@ -223,6 +228,10 @@ impl<O: Outside> Desk<O> {
         let known = matches!(&before, State::Ready(held, _) if held.version == offer.version)
             || before == State::Portable(version.clone());
         lock(&self.shown).last = Last::Never;
+        if matches!(&before, State::Ready(held, _) if held.version == offer.version && held.signature == offer.signature) {
+            self.set(before);
+            return EVERY;
+        }
         if !asked && failed_version(&self.setup.work).as_deref() == Some(version.as_str()) {
             self.set(State::Idle);
             return EVERY;
@@ -260,6 +269,9 @@ impl<O: Outside> Desk<O> {
             installer,
             work: self.setup.work.clone(),
             waits_for: std::process::id(),
+            made_ms: wall_ms(),
+            format: DATA_FORMAT,
+            give_up: false,
         };
         keep_previous(&plan).map_err(|error| format!("the old version cannot be kept: {error}"))?;
         self.outside.hand_over(&plan).map_err(|error| format!("the updater cannot be started: {error}"))

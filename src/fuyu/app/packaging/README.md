@@ -99,6 +99,8 @@ FUYU_HEAVY_REMOTE=off pnpm heavy -- node src/fuyu/app/packaging/mac/build.mjs
 - 用真的安装包走一遍自更新和退回（现在只用假安装器走过）。
 - 下载太慢时换线路还没做，只有断了接着下。
 - MSI 没有。装着旧版 MSI 的人怎么升没做。
+- 主程序或随包插件改了任何数据格式，发版前把 `DATA_FORMAT`（`fuyu/src/update/mod.rs`）加一。新版起不来要退回时靠它决定数据用现在的还是用升级前的备份。
+- 安装包里的 `files.txt` 是退回时能动的文件清单，除它列的和主程序、`uninstall.exe` 之外，安装文件夹里的东西一个不碰。
 - 界面里没有「退回旧版」的入口。
 - 告诉用户：在新版里接管过代理钩子的，换回旧版前先点「移除钩子」（旧的会原样放回）；忘了点，就在旧版 设置 → AI Agent 点「连接」。
 

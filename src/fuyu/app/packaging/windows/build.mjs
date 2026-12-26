@@ -23,6 +23,7 @@ buildPlugins(cli, join(payload, "bundled"));
 copy(cli, join(payload, "bin", "fuyu.exe"));
 
 const version = workspaceVersion();
+writeFileSync(join(payload, "files.txt"), `${filesUnder(payload).join("\n")}\n`);
 const shipped = filesUnder(payload);
 refuseLeaks([app, cli, ...shipped.map((file) => join(payload, file))]);
 const resources = Object.fromEntries(shipped.map((file) => [`payload/${file}`, file]));

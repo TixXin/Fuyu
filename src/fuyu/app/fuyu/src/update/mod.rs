@@ -13,9 +13,11 @@ pub use wire::Wire;
 
 use std::path::Path;
 
-use app_market::update::{Fetch, HEALTHY, PENDING, Plan, finish};
+use app_market::update::{Fetch, Resume, finish};
 use app_migrate::{keys::UPDATE_CHANNEL, settings};
 use futures::channel::mpsc::UnboundedSender;
+
+pub const DATA_FORMAT: u32 = 1;
 
 use crate::{
     app::{Event, Running},
@@ -54,24 +56,35 @@ pub fn start(data: &Path, engine: Running, events: UnboundedSender<Event>) -> Op
     started.inspect_err(|error| log::error!("Fuyu will not update itself: {error}")).ok()
 }
 
+fn work(data: &Path) -> std::path::PathBuf {
+    data.join("update")
+}
+
+pub fn resume(data: &Path) -> bool {
+    let Ok(program) = std::env::current_exe() else { return true };
+    let Some(install) = program.parent() else { return true };
+    match app_market::update::resume(&work(data), VERSION, install, DATA_FORMAT, std::process::id()) {
+        Resume::Open => true,
+        Resume::HandBack(plan) => {
+            log::warn!("{} did not stay up, going back to {}", plan.to, plan.from);
+            let handed = runs::hand_over(&plan);
+            handed.inspect_err(|error| log::error!("the updater cannot be started: {error}")).is_err()
+        }
+    }
+}
+
 pub fn waits_to_be_confirmed(work: &Path) -> bool {
-    pending(&work.join(PENDING)).is_some_and(|plan| plan.to == VERSION)
+    app_market::update::waits_to_be_confirmed(work, VERSION)
 }
 
 pub fn confirm(work: &Path) {
-    if waits_to_be_confirmed(work)
-        && let Err(error) = std::fs::write(work.join(HEALTHY), VERSION)
-    {
+    if let Err(error) = app_market::update::confirm(work, VERSION) {
         log::warn!("the update is not marked as working: {error}");
     }
 }
 
-fn pending(at: &Path) -> Option<Plan> {
-    serde_json::from_slice(&std::fs::read(at).ok()?).ok()
-}
-
 pub fn watch(at: &Path) -> bool {
-    let Some(plan) = pending(at) else { return false };
+    let Some(plan) = at.parent().and_then(app_market::update::pending) else { return false };
     let _ = journal::start(&plan.work.join("update.log"));
     log::info!("updating from {} to {}", plan.from, plan.to);
     let outcome = finish(&plan, &runs::Here);

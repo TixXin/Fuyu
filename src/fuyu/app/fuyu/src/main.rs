@@ -199,6 +199,11 @@ fn open(begun: Instant, why: Why, safe: Option<Level>, asks: Asks) -> ExitCode {
         let _ = knocked.recv_timeout(wait);
     }
     log::info!("opening as {mood:?}");
+    if !update::resume(&places.data) {
+        log::logger().flush();
+        return ExitCode::SUCCESS;
+    }
+    let on_trial = update::waits_to_be_confirmed(&places.data.join("update"));
     let mut backed_up = match backup::while_busy(Word::BackingUp.text(lang), || backup::before_opening(&places)) {
         Ok(said) => said,
         Err(stuck) => {
@@ -210,7 +215,7 @@ fn open(begun: Instant, why: Why, safe: Option<Level>, asks: Asks) -> ExitCode {
     };
     let lang = Lang::chosen(tastes::language_in(&places.settings()));
     goodbye::hold(turn);
-    if mood == Mood::Usual && backed_up.is_empty() {
+    if mood == Mood::Usual && backed_up.is_empty() && !on_trial {
         match moving::before_opening(&places, program.as_deref().and_then(Path::parent)) {
             moving::Opening::Here(said) => backed_up.extend(said),
             moving::Opening::Again => {
@@ -224,7 +229,6 @@ fn open(begun: Instant, why: Why, safe: Option<Level>, asks: Asks) -> ExitCode {
             }
         }
     }
-    let on_trial = update::waits_to_be_confirmed(&places.data.join("update"));
     match sandbox(mood, !on_trial) {
         Ok(sandbox) => app::run(Boot { begun, mood, backed_up, lang, asks, places, shut, sandbox, events, inbox }),
         Err(error) => log::error!("Fuyu does not know where it is: {error}"),

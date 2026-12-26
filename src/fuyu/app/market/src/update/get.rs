@@ -92,14 +92,35 @@ fn take_away(path: &Path) -> Result<(), String> {
     }
 }
 
-fn from_somewhere(fetch: &dyn Fetch, offer: &Offer, mirrors: &[String], part: &Path) -> Result<(), String> {
+fn from_somewhere(
+    fetch: &dyn Fetch,
+    offer: &Offer,
+    mirrors: &[String],
+    part: &Path,
+    checked: &dyn Fn(&Path) -> Result<(), String>,
+) -> Result<(), String> {
     let mirrored = mirrors.iter().filter(|_| offer.url.starts_with("https://github.com/"));
     let urls = std::iter::once(offer.url.clone()).chain(mirrored.map(|mirror| format!("{mirror}{}", offer.url)));
-    let mut trouble = String::new();
+    let mut trouble = "there is nowhere to ask".to_owned();
     for url in urls {
-        match fetch.file(&url, part, length(part), signed::MOST) {
-            Ok(()) => return Ok(()),
-            Err(error) => trouble = error,
+        loop {
+            let resumed = length(part) > 0;
+            let fetched = fetch.file(&url, part, length(part), signed::MOST);
+            let verdict = checked(part);
+            match (fetched, verdict) {
+                (_, Ok(())) => return Ok(()),
+                (Err(error), Err(_)) => {
+                    trouble = error;
+                    break;
+                }
+                (Ok(()), Err(error)) => {
+                    take_away(part)?;
+                    trouble = error;
+                    if !resumed {
+                        break;
+                    }
+                }
+            }
         }
     }
     Err(trouble)
@@ -114,7 +135,10 @@ pub fn download(
 ) -> Result<PathBuf, String> {
     let version = offer.version.to_string();
     signed::check_comment(&offer.signature, &version)?;
-    let name = offer.file_name().ok_or("the package has no usable name")?;
+    let name = offer
+        .file_name()
+        .filter(|name| !cfg!(windows) || name.to_ascii_lowercase().ends_with(".exe"))
+        .ok_or("the package has no usable name")?;
     let here = folder.join(&version);
     drop_others(folder, &version);
     files::folder(&here).map_err(|error| format!("{}: {error}", here.display()))?;
@@ -131,20 +155,7 @@ pub fn download(
         take_away(&part)?;
         files::write(&about, &wanted).map_err(|error| format!("{}: {error}", about.display()))?;
     }
-    let resumed = length(&part) > 0;
-    let mut fetched = from_somewhere(fetch, offer, mirrors, &part);
-    let mut verdict = checked(&part);
-    if verdict.is_err() && resumed && fetched.is_ok() {
-        take_away(&part)?;
-        fetched = from_somewhere(fetch, offer, mirrors, &part);
-        verdict = checked(&part);
-    }
-    if let Err(error) = verdict {
-        if fetched.is_ok() {
-            take_away(&part)?;
-        }
-        return Err(fetched.err().unwrap_or(error));
-    }
+    from_somewhere(fetch, offer, mirrors, &part, &checked)?;
     std::fs::rename(&part, &done).map_err(|error| format!("{}: {error}", done.display()))?;
     Ok(done)
 }

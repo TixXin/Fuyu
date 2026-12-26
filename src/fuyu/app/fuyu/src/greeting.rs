@@ -70,6 +70,7 @@ pub fn about_update(said: &Said, lang: Lang, at: f64) -> Option<Notice> {
         Said::Ready(version) => (Word::UpdateReady, Some(Word::UpdateReadyHow), version.as_str()),
         Said::Portable(version) => (Word::UpdateFound, Some(Word::UpdateByHand), version.as_str()),
         Said::NotUpdated(version) => (Word::NotUpdated, Some(Word::StillTheOld), version.as_str()),
+        Said::PutBack(version, _) => (Word::NotUpdated, Some(Word::DataPutBack), version.as_str()),
         Said::Latest => (Word::UpToDate, None, ""),
         Said::NotChecked => (Word::NotChecked, Some(Word::SeeLog), ""),
         Said::NotStarted => (Word::NotStarted, Some(Word::SeeLog), ""),
@@ -86,7 +87,12 @@ pub fn about_update(said: &Said, lang: Lang, at: f64) -> Option<Notice> {
         id: UPDATE.to_owned(),
         cause: Cause::UserEvent { at },
         title: title.text(lang).replacen("{}", version, 1),
-        body: body.map(|body| body.text(lang).to_owned()).unwrap_or_default(),
+        body: body
+            .map(|body| match said {
+                Said::PutBack(_, aside) => body.text(lang).replacen("{}", aside, 1),
+                _ => body.text(lang).to_owned(),
+            })
+            .unwrap_or_default(),
         buttons,
         lasts_ms: Some(LONGEST_MS),
         ..Banner::default()

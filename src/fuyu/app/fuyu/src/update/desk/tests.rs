@@ -121,6 +121,11 @@ fn a_version_that_did_not_work_is_not_fetched_again_by_itself() {
     assert_eq!((said(&seen), desk.state()), (Vec::new(), State::Idle));
     desk.picked();
     assert_eq!(said(&seen), [Said::Ready("1.2.0".into())]);
+    let State::Ready(_, installer) = desk.state() else { panic!("not downloaded") };
+    std::fs::write(&installer, "not read again").unwrap();
+    desk.look(false);
+    assert!(matches!(desk.state(), State::Ready(..)), "what was picked by hand stays");
+    assert_eq!(std::fs::read_to_string(installer).unwrap(), "not read again");
 }
 
 #[test]
