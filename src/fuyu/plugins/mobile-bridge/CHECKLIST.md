@@ -55,7 +55,7 @@
 
 ## 手机点「允许」
 
-开关在主程序的设置里，按手机一台一台勾，默认全关；现在还没露出来（`app/fuyu/src/phones.rs` 的 `OFFERED`）。放不放行由主程序判，插件只转交。
+开关在主程序的设置里，按手机一台一台勾，默认全关，有配过对的手机时才显示。放不放行由主程序判，插件只转交。
 
 - [x] 点的那一下由主程序自己从加密帧里读出来，帧要由那台手机的长期公钥和这次现做的钥匙一起协商出的编号钥匙解开（`crypto::tests::whoever_listens_hears_only_numbered_frames_with_the_keys_a_fresh_one_was_agreed_with`、`tests::phones::only_a_frame_of_the_phone_remote_counts_as_a_tap`）
 - [x] 没勾、没点、点了别的、已用过、过了 10 秒、内容变了、请求没了、丢了钥匙、插件停了、手机吊销了，都不放行（`app/system/relay/src/tests/phones.rs`）
@@ -121,7 +121,7 @@
 - [x] `links/v1`：监听（G86–G90、M11、M14、M30）、拨中继（G97 1 秒翻倍到 30 秒、G98 每 25 秒一次心跳、M28）
 - [x] `lan/v1`：网卡列表、mDNS 广播（G91–G93）
 - [x] `agents.approvals/v1`：换成 AI 会话插件的正式契约；G41 的限频、G66「岛关着时等不等手机」在那一侧
-- [ ] 进随包名单，默认关
+- [x] 进随包名单，默认关，旧版开着的也要自己再开一次（`the_plugins_that_are_off_at_first_say_so`）；旧凭据登记了，第一次开时抄过来，旧的不删（`every_old_plugin_that_kept_secrets_is_carried`、`the_phone_keeps_its_old_keys_and_the_old_app_keeps_them_too`）
 
 ## 用手机 App 的客户端代码验过
 
@@ -184,6 +184,6 @@
 
 ## 大小
 
-打包后 969,110 字节，上限 1,048,576。超过 600 KB，进随包名单时要在 `check-rust-crates.mjs` 的 `BIG_PLUGINS` 登记。
+打包后 987,166 字节，上限 1,048,576。超过 600 KB，已在 `check-rust-crates.mjs` 的 `BIG_PLUGINS` 登记。
 
 大头是读写 JSON。为了省，读一律走 `serde_json::from_str`（`wire::read_json`），不混用 `from_slice` 和 `from_value`；映射用 `src/map.rs`，不用 `BTreeMap`、`BTreeSet`。

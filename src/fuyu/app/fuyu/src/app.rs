@@ -46,7 +46,7 @@ use crate::{
     pins,
     places::{self, Places},
     plugins::Bridge,
-    phones::{self, Allowed},
+    phones::Allowed,
     proxy::Password,
     revival::Mood,
     ring::{self, Bells, Desktop, FUYU, Ring},
@@ -554,9 +554,7 @@ fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) {
             if let Some(stall) = engine.stall() {
                 settings.market_ready(Arc::new(stall));
             }
-            if phones::OFFERED {
-                settings.phones_ready(Arc::new(Allowed(engine.phones())));
-            }
+            settings.phones_ready(Arc::new(Allowed(engine.phones())));
             settings.permissions_ready(Arc::new(Grants(engine.permissions())));
             drop(running.set(engine));
             changed();

@@ -76,7 +76,9 @@ const RELAY_SECRETS: [Named<'static>; 3] = [Named::same("openrouter"), Named::sa
 
 const BARK_SECRETS: [Named<'static>; 1] = [Named::same("device-key")];
 
-const ADOPTABLE: [Adoptable; 8] = [
+const PHONE_SECRETS: [Named<'static>; 3] = [Named::same("identity"), Named::same("relayAccessCode"), Named::same("relayRooms")];
+
+const ADOPTABLE: [Adoptable; 9] = [
     Adoptable { plugin: "@fuyu/actions", service: "plugin.actions", source: Source::Indexed("actions") },
     Adoptable { plugin: "@fuyu/calendar", service: "calendar", source: Source::Listed("calendar-sources.json") },
     Adoptable { plugin: "@fuyu/ai-services", service: "translation", source: Source::Fixed(&AI_SECRETS) },
@@ -84,6 +86,7 @@ const ADOPTABLE: [Adoptable; 8] = [
     Adoptable { plugin: "@fuyu/agent-usage", service: "plan-usage", source: Source::Fixed(&PLAN_SECRETS) },
     Adoptable { plugin: "@fuyu/agent-usage", service: "relay-balance", source: Source::Fixed(&RELAY_SECRETS) },
     Adoptable { plugin: "@fuyu/mail", service: "qq-mail", source: Source::Mailboxes("fuyu-qq-mail-settings") },
+    Adoptable { plugin: "@fuyu/mobile-bridge", service: "plugin.@fuyu/mobile-bridge", source: Source::Fixed(&PHONE_SECRETS) },
     Adoptable { plugin: "@fuyu/push", service: "bark", source: Source::Fixed(&BARK_SECRETS) },
 ];
 
@@ -352,8 +355,8 @@ fn read_old<'a>(keys: &Keys, old: &str, name: &'a str) -> Result<Option<(&'a str
 }
 
 fn move_one<'a>(keys: &Keys, plugin: &str, service: &str, entry: Named<'a>) -> Result<Vec<(&'a str, &'a str)>, Error> {
-    let mark = secret_name(entry.from);
-    if keys.new.was_carried(plugin, service, &mark)? {
+    let (place, mark) = (secret_name(service), secret_name(entry.from));
+    if keys.new.was_carried(plugin, &place, &mark)? {
         return Ok(Vec::new());
     }
     let done = copy_one(keys, plugin, &format!("{}{service}", keys.space), entry)?;
@@ -362,7 +365,7 @@ fn move_one<'a>(keys: &Keys, plugin: &str, service: &str, entry: Named<'a>) -> R
         None => false,
     };
     if companion || exists_in_new(keys, plugin, entry.to)? {
-        keys.new.mark_carried(plugin, service, &mark)?;
+        keys.new.mark_carried(plugin, &place, &mark)?;
     }
     Ok(done)
 }

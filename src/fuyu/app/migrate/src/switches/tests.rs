@@ -97,6 +97,7 @@ fn the_plugins_that_are_off_at_first_say_so() {
         include_str!("../../../../plugins/agent-usage/Cargo.toml"),
         include_str!("../../../../plugins/center-pattern/Cargo.toml"),
         include_str!("../../../../plugins/health-reminders/Cargo.toml"),
+        include_str!("../../../../plugins/mobile-bridge/Cargo.toml"),
         include_str!("../../../../plugins/off-work-countdown/Cargo.toml"),
         include_str!("../../../../plugins/ssh-hosts/Cargo.toml"),
         include_str!("../../../../plugins/stock/Cargo.toml"),
