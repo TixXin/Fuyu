@@ -88,10 +88,16 @@ pub struct Request<'a> {
 }
 
 pub fn create(home: &Path, request: &Request) -> io::Result<String> {
-    create_at(home, home, request, false)
+    create_ready(home, home, request, false, |_| Ok(()))
 }
 
-pub(crate) fn create_at(home: &Path, destination: &Path, request: &Request, only_replaced: bool) -> io::Result<String> {
+pub(crate) fn create_ready(
+    home: &Path,
+    destination: &Path,
+    request: &Request,
+    only_replaced: bool,
+    finish: impl FnOnce(&Path) -> io::Result<()>,
+) -> io::Result<String> {
     let root = destination.join(FOLDER);
     if !root.try_exists()? {
         files::folders(&root)?;
@@ -113,7 +119,9 @@ pub(crate) fn create_at(home: &Path, destination: &Path, request: &Request, only
         .ok_or_else(|| io::Error::other("too many backups of one moment"))?;
     let staging = root.join(format!("{STAGING}{id}"));
     files::new_folder(&staging)?;
-    let filled = fill(home, &staging, request, only_replaced).and_then(|()| fs::rename(&staging, root.join(&id)));
+    let filled = fill(home, &staging, request, only_replaced)
+        .and_then(|()| finish(&staging))
+        .and_then(|()| fs::rename(&staging, root.join(&id)));
     if let Err(error) = filled {
         let _ = fs::remove_dir_all(&staging);
         return Err(error);
@@ -303,7 +311,51 @@ fn slashed(path: &Path) -> String {
     parts.join("/")
 }
 
-fn is_id(id: &str) -> bool {
+pub(crate) fn verify_return(destination: &Path, id: &str) -> io::Result<()> {
+    let damaged = || io::Error::new(io::ErrorKind::InvalidData, "invalid return copy");
+    if !is_id(id) {
+        return Err(damaged());
+    }
+    let root = destination.join(FOLDER);
+    let folder = root.join(id);
+    if !fs::symlink_metadata(&root)?.is_dir() || !fs::symlink_metadata(&folder)?.is_dir()
+        || !fs::symlink_metadata(folder.join(FILES_DIR))?.is_dir()
+    {
+        return Err(damaged());
+    }
+    let copy = manifest(&folder).filter(|copy| copy.by.as_deref() == Some(RETURN)).ok_or_else(damaged)?;
+    let check = |at: PathBuf, entry: &Entry| {
+        if !fs::symlink_metadata(&at)?.is_file() {
+            return Err(damaged());
+        }
+        let bytes = files::read(&at)?.ok_or_else(damaged)?;
+        if bytes.len() as u64 != entry.size || sha256(&bytes) != entry.sha256 {
+            return Err(damaged());
+        }
+        Ok(())
+    };
+    if copy.local_storage.path != LOCAL_STORAGE || !copy.skipped.is_empty()
+        || !copy.files.iter().any(|entry| entry.path == "settings.json")
+    {
+        return Err(damaged());
+    }
+    check(folder.join(LOCAL_STORAGE), &copy.local_storage)?;
+    if let Some(times) = copy.settings_times {
+        if times.path != TIMES {
+            return Err(damaged());
+        }
+        check(folder.join(FILES_DIR).join(TIMES), &times)?;
+    }
+    for file in copy.files {
+        if !matches!(file.path.as_str(), "settings.json" | "todos.json" | "clipboard-links.json" | "clipboard-history.db") {
+            return Err(damaged());
+        }
+        check(folder.join(FILES_DIR).join(&file.path), &file)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn is_id(id: &str) -> bool {
     id.starts_with(PREFIX) && id.len() <= 120 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
 }
 

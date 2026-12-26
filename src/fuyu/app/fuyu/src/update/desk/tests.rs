@@ -25,6 +25,7 @@ impl Fetch for Web {
 #[derive(Default)]
 struct Seen {
     cannot_hand_over: bool,
+    blocked: Mutex<Option<String>>,
     offline: bool,
     confirmed: Mutex<usize>,
     said: Mutex<Vec<Said>>,
@@ -39,6 +40,13 @@ impl Outside for Arc<Seen> {
 
     fn confirmed(&self) {
         *self.confirmed.lock().unwrap() += 1;
+    }
+
+    fn prepare(&self, _: &Offer, _: &Plan) -> Result<Option<crate::update::guard::Held>, String> {
+        match self.blocked.lock().unwrap().clone() {
+            Some(reason) => Err(reason),
+            None => Ok(None),
+        }
     }
 
     fn fetch(&self) -> Option<Box<dyn Fetch>> {
@@ -303,4 +311,23 @@ fn a_channel_that_is_picked_is_kept_and_only_a_newer_version_counts_as_undone() 
     };
     assert_eq!(failed("999.0.0"), Some(Undone { version: "999.0.0".into(), installed: true }));
     assert_eq!(failed("0.0.1"), None);
+}
+
+#[test]
+fn a_deferred_update_is_rechecked_and_reuses_the_verified_download() {
+    let (folder, seen) = (tempfile::tempdir().unwrap(), Arc::new(Seen::default()));
+    let mut desk = desk(folder.path(), false, &seen);
+    desk.look(false);
+    let before = desk.state();
+    for reason in ["one package is missing", "busy", "disk full"] {
+        *seen.blocked.lock().unwrap() = Some(reason.to_owned());
+        desk.picked(Ask::Install("1.2.0".into()));
+        assert_eq!(desk.state(), before);
+        assert_eq!(lock(&desk.shown).last, Last::NotStarted(reason.into()));
+        assert!(seen.handed.lock().unwrap().is_empty());
+        assert!(!desk.setup.work.join("pending.json").exists());
+    }
+    *seen.blocked.lock().unwrap() = None;
+    desk.picked(Ask::Install("1.2.0".into()));
+    assert_eq!(seen.handed.lock().unwrap().len(), 1);
 }

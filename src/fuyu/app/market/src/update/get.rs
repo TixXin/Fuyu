@@ -40,17 +40,20 @@ struct About {
     signature: String,
 }
 
-fn ask(fetch: &dyn Fetch, urls: &[String], platforms: &[&str]) -> Result<Offer, String> {
+fn ask(fetch: &dyn Fetch, urls: &[String], platforms: &[&str]) -> Result<(Offer, Option<String>), String> {
     let mut newest: Option<Offer> = None;
-    let mut trouble = "there is nowhere to ask".to_owned();
+    let mut trouble = None;
     for url in urls {
         match fetch.text(url).and_then(|document| manifest::offer(&document, platforms)) {
             Ok(offer) if newest.as_ref().is_none_or(|held| offer.version > held.version) => newest = Some(offer),
             Ok(_) => {}
-            Err(error) => trouble = error,
+            Err(error) => trouble = Some(error),
         }
     }
-    newest.ok_or(trouble)
+    match newest {
+        Some(offer) => Ok((offer, trouble)),
+        None => Err(trouble.unwrap_or_else(|| "there is nowhere to ask".to_owned())),
+    }
 }
 
 pub fn check(
@@ -60,18 +63,35 @@ pub fn check(
     current: &Version,
     platforms: &[&str],
 ) -> Result<Option<Offer>, String> {
+    check_again(fetch, endpoints, channel, current, platforms, None)
+}
+
+pub fn check_again(
+    fetch: &dyn Fetch,
+    endpoints: &Endpoints,
+    channel: Channel,
+    current: &Version,
+    platforms: &[&str],
+    waiting: Option<&Version>,
+) -> Result<Option<Offer>, String> {
     let beta = (channel == Channel::Beta).then(|| ask(fetch, &endpoints.beta, platforms));
-    let offer = match beta {
-        Some(Ok(offer)) => offer,
-        _ => {
-            let offer = ask(fetch, &endpoints.stable, platforms)?;
-            if channel == Channel::Stable && !offer.version.pre.is_empty() {
-                return Ok(None);
-            }
-            offer
+    let (offer, trouble) = match beta {
+        Some(Ok(answer)) => answer,
+        other => {
+            let (offer, trouble) = ask(fetch, &endpoints.stable, platforms)?;
+            (offer, trouble.or_else(|| other.and_then(Result::err)))
         }
     };
-    Ok((offer.version.cmp_precedence(current).is_gt()).then_some(offer))
+    if waiting.is_some_and(|held| held.cmp_precedence(&offer.version).is_gt())
+        && let Some(error) = &trouble
+    {
+        return Err(error.clone());
+    }
+    if offer.version.cmp_precedence(current).is_gt() && (channel == Channel::Beta || offer.version.pre.is_empty()) {
+        Ok(Some(offer))
+    } else {
+        trouble.map_or(Ok(None), Err)
+    }
 }
 
 fn drop_others(folder: &Path, keep: &str) {
@@ -137,10 +157,9 @@ pub fn download(
     signed::check_comment(&offer.signature, &version)?;
     let name = offer
         .file_name()
-        .filter(|name| !cfg!(windows) || name.to_ascii_lowercase().ends_with(".exe"))
+        .filter(|name| !cfg!(windows) || [".exe", ".msi"].into_iter().any(|suffix| name.to_ascii_lowercase().ends_with(suffix)))
         .ok_or("the package has no usable name")?;
     let here = folder.join(&version);
-    drop_others(folder, &version);
     files::folder(&here).map_err(|error| format!("{}: {error}", here.display()))?;
     let (done, part, about) = (here.join(name), here.join(PART), here.join(ABOUT));
     let checked = |file: &Path| signed::verify(file, &offer.signature, public_key, &version);
@@ -159,5 +178,6 @@ pub fn download(
         from_somewhere(fetch, offer, mirrors, &part, &checked)?;
     }
     std::fs::rename(&part, &done).map_err(|error| format!("{}: {error}", done.display()))?;
+    drop_others(folder, &version);
     Ok(done)
 }

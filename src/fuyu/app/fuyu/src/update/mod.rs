@@ -2,6 +2,9 @@
 #[cfg_attr(target_os = "macos", path = "runs/mac.rs")]
 mod runs;
 mod desk;
+mod guard;
+#[allow(dead_code)]
+pub mod legacy;
 mod setup;
 mod wire;
 #[cfg(all(test, windows))]
@@ -54,6 +57,11 @@ impl Outside for InApp {
 
     fn say(&self, said: Said) {
         let _ = self.events.unbounded_send(Event::Update(said));
+    }
+
+    fn prepare(&self, offer: &app_market::update::Offer, plan: &app_market::update::Plan) -> Result<Option<guard::Held>, String> {
+        let engine = self.engine.get().ok_or("主程序还在启动 / Fuyu is starting")?;
+        guard::prepare(engine, offer, plan).map(Some)
     }
 
     fn confirmed(&self) {
@@ -166,6 +174,13 @@ fn confirm(work: &Path) {
     if let Err(error) = app_market::update::confirm(work, VERSION) {
         log::warn!("the update is not marked as working: {error}");
     }
+}
+
+fn checkpoint(plan: &app_market::update::Plan) -> std::io::Result<()> {
+    app_market::update::checkpoint(plan, &backup::room).map_err(|error| {
+        log::error!("the update stopped before installation: {error}");
+        std::io::Error::other(error.to_string())
+    })
 }
 
 pub fn watch(at: &Path) -> bool {

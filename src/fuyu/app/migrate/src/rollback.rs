@@ -1,3 +1,14 @@
+mod clipboard_data;
+mod current;
+mod journal;
+mod returning;
+
+#[cfg(test)]
+mod tests;
+
+pub use current::Contents;
+pub use returning::{Choice, Group, Prepared, Review, review_return, stage_current};
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
@@ -34,6 +45,18 @@ pub trait Exports {
         Ok(false)
     }
 
+    fn includes_journal(&self) -> bool {
+        true
+    }
+
+    fn includes_links(&self) -> bool {
+        true
+    }
+
+    fn includes_clipboard(&self) -> bool {
+        true
+    }
+
     fn snippets(&self, _copy: &Connection) -> io::Result<bool> {
         Ok(false)
     }
@@ -54,6 +77,16 @@ pub fn prepare(home: &Path, plan: &Plan) -> io::Result<String> {
 }
 
 pub fn stage(home: &Path, destination: &Path, plan: &Plan, exports: &dyn Exports) -> io::Result<String> {
+    stage_with(home, destination, plan, exports, |_| Ok(()))
+}
+
+fn stage_with(
+    home: &Path,
+    destination: &Path,
+    plan: &Plan,
+    exports: &dyn Exports,
+    finish: impl FnOnce(&Path) -> io::Result<()>,
+) -> io::Result<String> {
     backup::available(home)?;
     let mut document = match settings::read(home)? {
         State::Loaded(document) => document,
@@ -67,31 +100,40 @@ pub fn stage(home: &Path, destination: &Path, plan: &Plan, exports: &dyn Exports
     preferences.insert("autoUpdate".to_owned(), Value::String("off".to_owned()));
     document.set(PREFERENCES, &Value::Object(preferences).to_string());
     let mut changes = vec![(settings::FILE, document.to_bytes()?)];
-    let mut todos = original(home, "todos.json")?;
-    let changed = exports.todos(&mut todos)?;
-    if exports.notes(&mut todos)? || changed {
-        changes.push(("todos.json", serde_json::to_vec_pretty(&todos)?));
+    if exports.includes_journal() {
+        let mut todos = original(home, "todos.json")?;
+        let changed = exports.todos(&mut todos)?;
+        if exports.notes(&mut todos)? || changed {
+            changes.push(("todos.json", serde_json::to_vec_pretty(&todos)?));
+        }
     }
-    let mut links = original(home, "clipboard-links.json")?;
-    if exports.links(&mut links)? {
-        changes.push(("clipboard-links.json", serde_json::to_vec_pretty(&links)?));
+    if exports.includes_links() {
+        let mut links = original(home, "clipboard-links.json")?;
+        if exports.links(&mut links)? {
+            changes.push(("clipboard-links.json", serde_json::to_vec_pretty(&links)?));
+        }
     }
-    if let Some(database) = clipboard(home, exports)? {
+    if exports.includes_clipboard() && let Some(database) = clipboard(home, exports)? {
         changes.push(("clipboard-history.db", database));
     }
     let replaced: Vec<_> = changes.iter().map(|(name, bytes)| (*name, bytes.as_slice())).collect();
-    backup::create_at(home, destination, &Request {
+    backup::create_ready(home, destination, &Request {
         from_version: plan.old_version,
         to_version: plan.new_version,
         now_ms: plan.now_ms,
         local_storage: &BTreeMap::new(),
         replaced: &replaced,
         limits: Limits::default(),
-    }, true)
+    }, true, finish)
 }
 
 fn original(home: &Path, name: &str) -> io::Result<Map<String, Value>> {
-    let Some(bytes) = files::read(&home.join(name))? else { return Ok(Map::new()) };
+    let bytes = match files::read(&home.join(name))? {
+        Some(bytes) => Some(bytes),
+        None if name == "todos.json" => files::read(&home.join("todos.json.bak"))?,
+        None => None,
+    };
+    let Some(bytes) = bytes else { return Ok(Map::new()) };
     Ok(serde_json::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes))?)
 }
 
@@ -141,7 +183,7 @@ pub(crate) fn clipboard(home: &Path, exports: &dyn Exports) -> io::Result<Option
     }
     db.close().map_err(|(_, error)| io::Error::other(error))?;
     if fs::metadata(&copy)?.len() > Limits::default().file {
-        return Err(io::Error::other("the clipboard database is too large for rollback"));
+        return Err(io::Error::new(io::ErrorKind::FileTooLarge, "the clipboard database is too large for rollback"));
     }
     fs::read(copy).map(Some)
 }

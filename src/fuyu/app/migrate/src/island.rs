@@ -53,6 +53,11 @@ pub struct Island {
     pub language: Option<&'static str>,
 }
 
+pub fn read_language(install: &Install) -> io::Result<Option<&'static str>> {
+    let keys = legacy::host_settings(install, &[LOCALE])?;
+    Ok(language(keys.as_ref().and_then(|keys| keys.get(LOCALE)).map(String::as_str)))
+}
+
 pub fn read(install: &Install) -> io::Result<Option<Island>> {
     let Some(keys) = legacy::host_settings(install, &[SETTINGS, PAGES, LOCALE, BAR_ITEMS])? else { return Ok(None) };
     let language = language(keys.get(LOCALE).map(String::as_str));
@@ -273,7 +278,7 @@ fn mac(old: &Value) -> Map<String, Value> {
 fn language(chosen: Option<&str>) -> Option<&'static str> {
     match chosen? {
         "zh-CN" => Some("chinese"),
-        "en" => Some("english"),
+        value if value == "en" || value.starts_with("en-") => Some("english"),
         _ => None,
     }
 }
