@@ -84,6 +84,7 @@ words! {
     NotAPlugin: "这个文件装不了", "This file cannot be installed";
     Restored: "数据已经换回备份那时的样子", "Your data is back as it was in the backup";
     NotRestored: "备份没有恢复，现在的数据没动", "The backup was not restored. Your data is as it was";
+    BackingUp: "浮屿正在备份数据，马上就好", "Fuyu is backing up your data. It opens in a moment.";
     NotBackedUp: "换新版前的备份没做成", "Your data was not backed up for the new version";
     BackupIsDamaged: "那份备份坏了，或者不完整。", "That backup is damaged or incomplete.";
     DiskIsFull: "磁盘空间不够。", "There is not enough room on the disk.";

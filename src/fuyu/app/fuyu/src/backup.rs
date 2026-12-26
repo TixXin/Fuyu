@@ -1,8 +1,10 @@
 #[cfg_attr(windows, path = "backup/win.rs")]
 #[cfg_attr(target_os = "macos", path = "backup/mac.rs")]
 mod os;
+mod busy;
 mod desk;
 
+pub use busy::while_busy;
 pub use desk::{Doors, serve};
 pub use os::room;
 

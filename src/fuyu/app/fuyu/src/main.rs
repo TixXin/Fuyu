@@ -188,7 +188,7 @@ fn open(begun: Instant, why: Why, safe: Option<Level>, asks: Asks) -> ExitCode {
         let _ = knocked.recv_timeout(wait);
     }
     log::info!("opening as {mood:?}");
-    let mut backed_up = match backup::before_opening(&places) {
+    let mut backed_up = match backup::while_busy(Word::BackingUp.text(lang), || backup::before_opening(&places)) {
         Ok(said) => said,
         Err(stuck) => {
             log::error!("a restore stopped halfway and Fuyu stays closed: {}", stuck.0);
