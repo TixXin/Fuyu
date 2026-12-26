@@ -17,6 +17,7 @@ const TURN_LARGEST: usize = 15 << 20;
 pub(crate) struct Queue {
     pub next: u64,
     pub out: Vec<Outbound>,
+    pub clocks: SmallMap<u64, ()>,
     pub listeners: SmallMap<u64, (Option<u64>, Parts)>,
     pub answers: SmallMap<u64, Result<Vec<u8>, Failure>>,
     sent: usize,
@@ -42,6 +43,18 @@ impl Queue {
         Err(failure)
     }
 
+    pub fn change(&mut self, surface: &fuyu_api::Surface, list: Option<&str>) {
+        if self.out.iter().any(|message| matches!(message,
+            Outbound::Changed { surface: known, list: old } if known == surface && (old.is_none() || old.as_deref() == list)
+        )) {
+            return;
+        }
+        if list.is_none() {
+            self.out.retain(|message| !matches!(message, Outbound::Changed { surface: known, .. } if known == surface));
+        }
+        self.out.push(Outbound::Changed { surface: surface.clone(), list: list.map(str::to_owned) });
+    }
+
     pub fn id(&mut self) -> u64 {
         self.next += 1;
         self.next
@@ -65,6 +78,7 @@ impl Origin {
 pub(crate) struct Link {
     queue: Arc<Mutex<Queue>>,
     pub origin: Origin,
+    pub clock: crate::clock::Clock,
 }
 
 impl Link {
@@ -119,6 +133,9 @@ impl Wire for HostWire {
             let id = queue.id();
             match queue.room(format_args!("{} {method}", self.service), body.len()) {
                 Ok(()) => {
+                    if self.service == "timer/v1" && method == "now" {
+                        queue.clocks.insert(id, ());
+                    }
                     queue.listeners.insert(id, (during, parts));
                     queue.out.push(Outbound::Call {
                         id,
@@ -165,6 +182,7 @@ impl Drop for Pending {
             if !self.done && queue.answers.remove(&self.id).is_none() {
                 queue.out.push(Outbound::Cancel { id: self.id });
             }
+            queue.clocks.remove(&self.id);
             queue.listeners.remove(&self.id)
         };
         drop(listener);

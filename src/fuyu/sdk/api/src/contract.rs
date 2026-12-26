@@ -30,6 +30,9 @@ impl<T: ?Sized> Shared for T {}
 pub struct Failure {
     pub code: String,
     pub message: String,
+    /// 缺少的系统权限。旧答复可以没有这个字段。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission: Option<String>,
 }
 
 impl Failure {
@@ -49,7 +52,7 @@ impl Failure {
     pub const TOO_LARGE: &str = "too-large";
 
     pub fn new(code: &str, message: impl Into<String>) -> Self {
-        Self { code: code.to_owned(), message: message.into() }
+        Self { code: code.to_owned(), message: message.into(), permission: None }
     }
 
     pub fn is(&self, code: &str) -> bool {
@@ -241,7 +244,7 @@ impl Parts {
         let parts = Self::checked(move |body| {
             let mut held = kept.lock().unwrap_or_else(PoisonError::into_inner);
             let (count, whole) = held.as_mut().map_err(|error: &mut Failure| error.clone())?;
-            match decode(&body).and_then(|part| join(whole, part)) {
+            match decode_result(&body).and_then(|part| join(whole, part)) {
                 Ok(()) => {
                     *count += 1;
                     Ok(())
@@ -256,9 +259,9 @@ impl Parts {
         let mut held = received.lock().unwrap_or_else(PoisonError::into_inner);
         let (count, whole) = held.as_mut().map_err(|error| error.clone())?;
         if *count == 0 {
-            return decode(&answer);
+            return decode_result(&answer);
         }
-        if decode::<usize>(&answer)? != *count {
+        if decode_result::<usize>(&answer)? != *count {
             return Err(Failure::new(Failure::BAD_RESULT, "incomplete answer"));
         }
         Ok(std::mem::take(whole))
@@ -296,6 +299,29 @@ impl<T: Serialize> Out<T> {
 /// 不带类型的一头：按方法名和 JSON 分发。
 pub trait Wire: Shared + 'static {
     fn call<'a>(&'a self, caller: Caller, method: &'a str, body: Vec<u8>, parts: Parts) -> BoxFuture<'a, Result<Vec<u8>, Failure>>;
+}
+
+/// 静态分派的客户端。只用到的方法才需要打进插件。
+pub struct Client<C: Contract> {
+    wire: Arc<dyn Wire>,
+    contract: PhantomData<fn() -> C>,
+}
+
+impl<C: Contract> Clone for Client<C> {
+    fn clone(&self) -> Self {
+        Self::new(Arc::clone(&self.wire))
+    }
+}
+
+impl<C: Contract> Client<C> {
+    pub fn new(wire: Arc<dyn Wire>) -> Self {
+        Self { wire, contract: PhantomData }
+    }
+
+    #[doc(hidden)]
+    pub fn transport(&self) -> &Arc<dyn Wire> {
+        &self.wire
+    }
 }
 
 /// `service!` 生成的契约。
@@ -354,6 +380,17 @@ pub fn encode<T: Serialize>(value: &T) -> Result<Vec<u8>, Failure> {
     serde_json::to_vec(value).map_err(|error| Failure::new(Failure::BAD_RESULT, error.to_string()))
 }
 
+/// 请求写不成 JSON 时通知调用方检查参数。
+pub fn encode_request<T: Serialize>(value: &T) -> Result<Vec<u8>, Failure> {
+    serde_json::to_vec(value).map_err(|error| Failure::new(Failure::BAD_PARAMS, error.to_string()))
+}
+
+/// 读服务答复、分段或事件。格式不对是提供方的错误。
+pub fn decode_result<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, Failure> {
+    decode(bytes).map_err(|error| Failure::new(Failure::BAD_RESULT, error.message))
+}
+
+/// 读调用参数。
 pub fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, Failure> {
     let bad = |why: String| Failure::new(Failure::BAD_PARAMS, why);
     let text = std::str::from_utf8(bytes).map_err(|error| bad(error.to_string()))?;

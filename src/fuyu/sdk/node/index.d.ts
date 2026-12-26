@@ -98,6 +98,31 @@ export interface Runtime<S> {
 }
 export interface Definition<S, A> extends Plugin<S, A> {
   createRuntime(options?: RuntimeOptions): Runtime<S>
+  turn(batch: Inbound[], push?: RuntimeOptions['push']): Outbound[]
 }
 export declare function definePlugin<S, A>(plugin: Plugin<S, A>): Definition<S, A>
 export declare function createRuntime<S, A>(plugin: Plugin<S, A>, options?: RuntimeOptions): Runtime<S>
+
+type SettingField = {
+  readonly key: string
+  readonly kind: string
+  readonly default?: unknown
+  readonly options?: readonly unknown[]
+}
+type Scalar<T> = T extends boolean ? boolean : T extends number ? number : string
+type Sample<T> = T extends readonly (infer I)[] ? I : T
+type OptionValue<T> = T extends { value: infer V } ? V : T
+type ChoiceType<F> = F extends { options: readonly (infer O)[] } ? Scalar<OptionValue<O>> : string
+type Selected<F> = F extends { default: infer D } ?
+  [Sample<D>] extends [never] ? ChoiceType<F> : Scalar<Sample<D>> : ChoiceType<F>
+type SettingValue<F extends SettingField> =
+  F['kind'] extends 'toggle' ? boolean :
+  F['kind'] extends 'number' | 'slider' ? number :
+  F['kind'] extends 'choice' | 'select' ? Selected<F> :
+  F['kind'] extends 'multi' ? Selected<F>[] :
+  F['kind'] extends 'weekday' ? number[] :
+  F['kind'] extends 'list' ? string[] :
+  string extends F['kind'] ? Json : string
+export declare function readSettings<const Fields extends readonly SettingField[]>(
+  env: Pick<Env, 'settings'>, fields: Fields
+): { [F in Fields[number] as F['key']]: SettingValue<F> }

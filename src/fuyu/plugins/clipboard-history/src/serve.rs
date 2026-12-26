@@ -249,6 +249,13 @@ impl History for Server {
         })
     }
 
+    fn get_part(&self, caller: Caller, request: fuyu_contracts_clipboard::ReadPart) -> Answer<'_, fuyu_contracts_clipboard::TextPart> {
+        Box::pin(async move {
+            let detail = self.get(caller, Id { id: request.id }).await?;
+            detail.part(request.html, request.offset)
+        })
+    }
+
     fn copy(&self, _caller: Caller, request: CopyEntry) -> Answer<'_, ()> {
         Box::pin(async move {
             self.read(|_| ())?;

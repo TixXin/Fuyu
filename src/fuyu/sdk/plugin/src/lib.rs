@@ -1,5 +1,6 @@
 //! 写插件用的开发包。插件只写「状态 → 界面 → 动作」，消息怎么收发、状态怎么存由这里做。
 
+mod clock;
 mod cx;
 mod env;
 mod guest;
@@ -7,7 +8,9 @@ mod keys;
 mod link;
 mod parts;
 mod paths;
+mod reply;
 mod runtime;
+mod settings;
 mod sort;
 mod texts;
 
@@ -16,12 +19,17 @@ pub mod fake;
 
 use serde::{Serialize, de::DeserializeOwned};
 
+pub use clock::Time;
 pub use cx::{Cx, Handle, Watch};
 pub use env::Env;
 pub use guest::Guest;
 pub use parts::{Collected, Handled, collect, each};
 pub use paths::file_path;
+pub use reply::Reply;
 pub use runtime::Runtime;
+pub use settings::SettingKey;
+#[cfg(not(target_family = "wasm"))]
+pub use settings::generate_settings;
 pub use sort::sort_few;
 pub use texts::{Texts, parse_texts};
 

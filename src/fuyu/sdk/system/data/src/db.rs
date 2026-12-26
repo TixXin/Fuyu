@@ -26,7 +26,7 @@ pub enum Value {
     Null,
     /// A 64 bit integer.
     Integer(i64),
-    /// A floating point number.
+    /// 浮点数用 `{"f":"1e0"}`，过一次 JavaScript 仍能和整数区分。
     Real(f64),
     /// Text.
     Text(String),
@@ -34,12 +34,37 @@ pub enum Value {
     Blob(Vec<u8>),
 }
 
+impl From<fuyu_system_base::Bytes> for Value {
+    fn from(bytes: fuyu_system_base::Bytes) -> Self {
+        Self::Blob(bytes.0)
+    }
+}
+
+impl TryFrom<Value> for fuyu_system_base::Bytes {
+    type Error = Failure;
+
+    fn try_from(value: Value) -> Result<Self, Failure> {
+        match value {
+            Value::Blob(data) => Ok(Self(data)),
+            _ => Err(Failure::new(Failure::BAD_RESULT, "expected a SQLite blob")),
+        }
+    }
+}
+
 impl Serialize for Value {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
             Self::Null => serializer.serialize_unit(),
             Self::Integer(value) => serializer.serialize_i64(*value),
-            Self::Real(value) => serializer.serialize_f64(*value),
+            Self::Real(value) => {
+                use serde::ser::SerializeMap;
+                if !value.is_finite() {
+                    return Err(serde::ser::Error::custom("expected a finite SQLite real"));
+                }
+                let mut map = serializer.serialize_map(Some(1))?;
+                map.serialize_entry("f", &format!("{value:e}"))?;
+                map.end()
+            }
             Self::Text(value) => serializer.serialize_str(value),
             Self::Blob(value) => {
                 use serde::ser::SerializeMap;
@@ -58,7 +83,7 @@ impl<'de> Deserialize<'de> for Value {
             type Value = Value;
 
             fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                f.write_str("null, a number, a string or {\"base64\": ...}")
+                f.write_str("null, a number, a string, {\"f\": ...} or {\"base64\": ...}")
             }
 
             fn visit_unit<E>(self) -> Result<Value, E> {
@@ -92,13 +117,20 @@ impl<'de> Deserialize<'de> for Value {
             }
 
             fn visit_map<A: de::MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
-                match map.next_entry::<String, String>()? {
+                let entry = map.next_entry::<String, String>()?;
+                if map.next_key::<de::IgnoredAny>()?.is_some() {
+                    return Err(de::Error::custom("expected a single SQL value"));
+                }
+                match entry {
+                    Some((key, text)) if key == "f" => text.parse::<f64>().ok()
+                        .filter(|n| n.is_finite()).map(Value::Real)
+                        .ok_or_else(|| de::Error::custom("expected a finite SQLite real")),
                     Some((key, text)) if key == "base64" => STANDARD
                         .decode(text)
                         .map(Value::Blob)
                         .map_err(de::Error::custom),
                     _ => Err(de::Error::custom(
-                        "an object value must be {\"base64\": ...}",
+                        "an object value must be {\"base64\": ...} or {\"f\": ...}",
                     )),
                 }
             }
@@ -354,5 +386,29 @@ impl Db for FakeDb {
                 rows: held,
             })
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fuyu_system_base::Bytes;
+
+    #[test]
+    fn sqlite_types_survive_object_bridges_and_old_literals_are_readable() {
+        let old = r#"[1,1.0,9007199254740993,-9223372036854775808,9223372036854775807,{"base64":"AP8="}]"#;
+        let row: Vec<Value> = serde_json::from_str(old).unwrap();
+        assert_eq!(row, [
+            Value::Integer(1), Value::Real(1.0), Value::Integer(9007199254740993),
+            Value::Integer(i64::MIN), Value::Integer(i64::MAX), Value::Blob(vec![0, 255]),
+        ]);
+        let wire = serde_json::to_string(&row).unwrap();
+        assert_eq!(wire, old.replace("1.0", r#"{"f":"1e0"}"#));
+        assert_eq!(serde_json::from_str::<Vec<Value>>(&wire).unwrap(), row);
+        let bytes = Bytes::try_from(row.last().unwrap().clone()).unwrap();
+        assert_eq!(Value::from(bytes), row[5]);
+        for bad in [r#"{"f":"NaN"}"#, r#"{"base64":"","f":"1e0"}"#, "9223372036854775808"] {
+            assert!(serde_json::from_str::<Value>(bad).is_err());
+        }
     }
 }

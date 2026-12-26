@@ -63,7 +63,7 @@ test('SQLite values keep signed integers, integral reals, nulls and bytes throug
   const reply = runtime.turnJson(request)
   assert.deepEqual(received, [{ db: 18446744073709551615n, pageRows: 1, sql: 'select ?', params: row }])
   assert.equal(reply, '[{"part":{"id":8,"body":{"columns":["a","b","c","d","e","f","g"],' +
-    '"rows":[[1,1.0,-9223372036854775808,9007199254740993,null,"abc",{"base64":"/w=="}]]}}},{"done":{"id":8,"body":null}}]')
+    '"rows":[[1,{"f":"1e0"},-9223372036854775808,9007199254740993,null,"abc",{"base64":"/w=="}]]}}},{"done":{"id":8,"body":null}}]')
 })
 
 test('a provider can call back without delaying the end of the current turn', async () => {

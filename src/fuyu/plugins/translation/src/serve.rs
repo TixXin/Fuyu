@@ -9,9 +9,7 @@ pub struct Server(pub Handle<Act>);
 impl Translations for Server {
     fn show(&self, _caller: Caller, request: Show) -> BoxFuture<'_, Result<(), Failure>> {
         Box::pin(async move {
-            if request.text.trim().is_empty() {
-                return Err(Failure::new(Failure::BAD_PARAMS, "there is no text"));
-            }
+            request.validate()?;
             self.0.post(Act::Shown(request));
             Ok(())
         })

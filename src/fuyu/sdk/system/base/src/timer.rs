@@ -195,18 +195,40 @@ pub fn retry_after(failures: u32) -> u64 {
     (5_000_u64 << doubled).min(LONGEST_RETRY_MS)
 }
 
+/// 让出一轮计算。只用这个能力就能分批处理数据。
+pub trait YieldTurn: fuyu_api::Shared + 'static {
+    fn yield_turn(&self) -> BoxFuture<'_, Result<(), Failure>>;
+}
+
+impl YieldTurn for Arc<dyn Timer> {
+    fn yield_turn(&self) -> BoxFuture<'_, Result<(), Failure>> {
+        self.wait(Caller::default(), Wait { millis: 0 })
+    }
+}
+
+impl YieldTurn for fuyu_api::Client<TimerV1> {
+    fn yield_turn(&self) -> BoxFuture<'_, Result<(), Failure>> {
+        self.wait(Caller::default(), Wait { millis: 0 })
+    }
+}
+
 /// Splits long work into turns. A plugin may do a fixed amount of work for each message it gets;
 /// work that grows with the user's data has to stop now and then and go on with the next message.
 /// Tell [`Pace::spend`] what was handled, inside the future given to `cx.run`.
 pub struct Pace {
-    timer: Arc<dyn Timer>,
+    wait: Box<dyn YieldTurn>,
     spent: usize,
 }
 
 impl Pace {
     /// `timer` is `cx.service::<TimerV1>()`.
     pub fn new(timer: Arc<dyn Timer>) -> Self {
-        Self { timer, spent: 0 }
+        Self::with_wait(timer)
+    }
+
+    /// 可直接传入 `cx.client::<TimerV1>()`。
+    pub fn with_wait(wait: impl YieldTurn) -> Self {
+        Self { wait: Box::new(wait), spent: 0 }
     }
 
     /// Count `bytes` as handled, and end the turn once it had [`TURN_BYTES`].
@@ -220,7 +242,7 @@ impl Pace {
     /// End the turn now.
     pub async fn rest(&mut self) {
         self.spent = 0;
-        if let Err(failure) = self.timer.wait(Caller::default(), Wait { millis: 0 }).await {
+        if let Err(failure) = self.wait.yield_turn().await {
             eprintln!("could not wait for the next turn: {}", failure.code);
         }
     }

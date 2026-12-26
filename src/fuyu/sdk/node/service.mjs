@@ -1,5 +1,23 @@
-import { decode, encode, error, failure } from './codec.mjs'
+import { decode, encode, error, failure, size } from './codec.mjs'
 import { BlobV1 } from './generated/services.mjs'
+
+function join(job, part) {
+  if (job.spec.split === 'pending_parts') {
+    job.whole ??= []
+    if (job.whole.length + part.length > 64) throw TypeError('Too many pending requests')
+    job.whole.push(...part)
+  } else if (job.spec.split === 'output_parts') {
+    const output = job.whole ??= { stdout: '', stderr: '', truncated: false }
+    for (const key of ['stdout', 'stderr']) {
+      job.bytes[key] += size(part[key])
+      if (job.bytes[key] > 12 << 20) throw TypeError('Too much process output')
+      output[key] += part[key]
+    }
+    output.truncated ||= part.truncated
+    output.code = part.code ?? null
+  } else throw TypeError('Unexpected part')
+  job.count++
+}
 
 const cancelled = () => error('cancelled', 'Cancelled')
 const route = ({ service, signal, kind }) => ({ service, signal, kind })
@@ -94,7 +112,7 @@ export class Services {
         this.#pending.delete(id)
         signal?.removeEventListener('abort', onAbort)
       }
-      this.#pending.set(id, { spec, onPart, finish, resolve, reject, abort })
+      this.#pending.set(id, { spec, onPart, finish, resolve, reject, abort, count: 0, bytes: { stdout: 0, stderr: 0 } })
       signal?.addEventListener('abort', onAbort, { once: true })
       try {
         this.send({ call: { id, service, method, body, budget_ms: spec.budget_ms, ...cause(during) } })
@@ -114,17 +132,18 @@ export class Services {
     const { spec } = job
     if (tag === 'part') {
       try {
-        if (!spec.stream) throw TypeError('Unexpected part')
         const part = decode(spec.output, body)
-        job.onPart?.(part)
+        if (spec.stream) job.onPart(part)
+        else join(job, part)
       } catch (e) { job.abort(error('bad-result', e.message)) }
       return
     }
     job.finish()
-    if (tag === 'failed') job.reject(error(problem.code, problem.message))
+    if (tag === 'failed') job.reject(error(problem.code, problem.message, problem.permission))
     else {
       try {
-        const result = decode(spec.stream ? '()' : spec.output, body)
+        if (job.count && body !== job.count) throw TypeError('Incomplete answer')
+        const result = job.count ? job.whole : decode(spec.stream ? '()' : spec.output, body)
         this.clock(spec.output, result)
         job.resolve(result)
       } catch (e) { job.reject(error('bad-result', e.message)) }
@@ -180,10 +199,22 @@ export function blobs(cx) {
   const blob = cx.service(BlobV1).methods
   return {
     release: id => blob.release({ id }),
+    async withOwned(ids, work) {
+      const held = new Set(ids)
+      try { return await work() }
+      finally {
+        for (const id of held) {
+          try { await blob.release({ id }) }
+          catch (e) { console.warn('Could not release blob', e.code) }
+        }
+      }
+    },
     async read(source, { release = false, limit = 64n << 20n, signal } = {}) {
-      if (source instanceof Uint8Array) return source
-      if (source.bytes instanceof Uint8Array) return source.bytes
-      if (source.inline instanceof Uint8Array) return source.inline
+      const inline = source instanceof Uint8Array ? source : source.bytes ?? source.inline
+      if (inline instanceof Uint8Array) {
+        if (BigInt(inline.length) > limit) throw error('too-large', 'Content exceeds read limit')
+        return inline
+      }
       const id = source.blob
       try {
         const total = await blob.size({ id }, { signal })

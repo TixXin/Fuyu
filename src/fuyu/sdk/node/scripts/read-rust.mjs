@@ -35,7 +35,7 @@ function attributes(source) {
   for (const [, list] of source.matchAll(/#\[serde\(([^)]*)\)\]/g)) {
     for (const item of split(list)) {
       const [, key, value] = item.match(/^(\w+)(?:\s*=\s*"([^"]+)")?$/) ?? []
-      if (!['rename_all', 'rename', 'default', 'tag', 'skip_serializing_if', 'flatten', 'deserialize_with'].includes(key)) {
+      if (!['rename_all', 'rename', 'default', 'tag', 'skip_serializing_if', 'flatten', 'deserialize_with', 'alias', 'other', 'try_from'].includes(key)) {
         throw Error('Unknown serde attribute: ' + item)
       }
       attrs[key] = value ?? true
@@ -174,11 +174,12 @@ for (const [symbol, ctx] of services) {
   const contract = { name: ctx.name, methods: {}, states: {}, events: {} }
   for (const raw of ctx.members.split(';').map(s => s.trim()).filter(Boolean)) {
     const member = raw.replace(/\s+/g, ' ')
-    const call = member.match(/^(async|stream) fn (\w+)\((.*)\) -> (.*?)(?:, within ([\d_]+))?$/)
+    const call = member.match(/^(async|stream) fn (\w+)\((.*)\) -> (.*?)(?:, within ([\d_]+))?(?:, split (\w+))?$/)
     if (call) {
-      const [, kind, name, input, output, seconds = '30'] = call
+      const [, kind, name, input, output, seconds = '30', codec] = call
+      if (codec && !['pending_parts', 'output_parts'].includes(codec)) throw Error('Unknown split codec: ' + codec)
       contract.methods[name] = {
-        input: resolve(ctx, input), output: resolve(ctx, output), stream: kind === 'stream',
+        input: resolve(ctx, input), output: resolve(ctx, output), stream: kind === 'stream', ...(codec && { split: codec }),
         budget_ms: Math.min(4294967295, Number(seconds.replaceAll('_', '')) * 1000)
       }
       continue

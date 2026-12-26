@@ -31,7 +31,7 @@ impl<P: Plugin> Default for Runtime<P> {
 impl<P: Plugin> Runtime<P> {
     /// 固定时间，测试用。
     pub fn set_clock(&mut self, now_ms: u64) {
-        self.core.env.clock = Some(now_ms);
+        self.core.env.clock.set(now_ms);
     }
 
     pub fn plugin(&self) -> &P {
@@ -63,6 +63,7 @@ impl<P: Plugin> Runtime<P> {
     }
 
     fn cx(&mut self) -> (&mut P, Cx<'_, P::Act>) {
+        self.core.rows_only = false;
         (&mut self.plugin, Cx { core: &mut self.core })
     }
 
@@ -88,7 +89,13 @@ impl<P: Plugin> Runtime<P> {
         match message {
             Inbound::Start(start) => self.start(*start),
             Inbound::Call { id, service, method, body, caller } => self.serve(id, service, method, body, caller),
-            Inbound::Done { id, body } => drop(self.core.link.lock().answers.insert(id, Ok(bytes_of(body)))),
+            Inbound::Done { id, body } => {
+                let mut queue = self.core.link.lock();
+                if queue.clocks.remove(&id).is_some() {
+                    self.core.env.clock.update(body.get().as_bytes());
+                }
+                drop(queue.answers.insert(id, Ok(bytes_of(body))));
+            }
             Inbound::Failed { id, failure } if self.core.watches.get(&id).is_some() => self.watch_failed(id, failure, false),
             Inbound::Failed { id, failure } => drop(self.core.link.lock().answers.insert(id, Err(failure))),
             Inbound::WatchFailed { watch, failure, retrying } => self.watch_failed(watch, failure, retrying),
@@ -208,7 +215,7 @@ impl<P: Plugin> Runtime<P> {
         env.texts = P::TEXT.pick(&start.locale);
         env.locale = start.locale;
         env.settings = start.settings;
-        env.utc_offset_min = start.utc_offset_min;
+        env.clock.offset(start.utc_offset_min);
         env.data_dir = start.data_dir;
         env.system = start.system;
         self.saved = self.state().or(start.state);
@@ -290,12 +297,12 @@ impl<P: Plugin> Runtime<P> {
     }
 
     fn changed(&mut self) {
+        if std::mem::take(&mut self.core.rows_only) {
+            return;
+        }
         let mut queue = self.core.link.lock();
         for (surface, ()) in self.core.env.visible.entries() {
-            let sent = queue.out.iter().any(|message| matches!(message, Outbound::Changed { surface: known, list: None } if known == surface));
-            if !sent {
-                queue.out.push(Outbound::Changed { surface: surface.clone(), list: None });
-            }
+            queue.change(surface, None);
         }
     }
 

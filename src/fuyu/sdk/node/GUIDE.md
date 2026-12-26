@@ -43,6 +43,8 @@ Put `count = "已点 {n} 次"` in `text/zh.toml` and `count = "Clicks: {n}"` in 
 
 Treat state as read-only in `view`. The button shortcut encodes actions. Use `view.action(act)` for an `on` prop. Rows and columns take child arrays. Each node has a camelCase builder accepting its JSON properties. A tree may have up to 500 nodes, 12 levels and 256 KiB. Return at most 60 rows for the half-open interval in `rows`. Use `cx.rowsChanged(surface, list)` for a list-only refresh.
 
+按清单读设置时，从 `@fuyu/plugin` 导入 `readSettings`。把清单里的设置数组以 `as const` 声明，传给 `readSettings(cx.env, fields)`。TypeScript 会推断各键的类型。只在缺键时用默认值。没有默认值报 `not-found`。数字和数字字符串可以互读，其他类型错误报 `bad-params`。
+
 ## 3. 调用和订阅 / Calls and subscriptions
 
 ```ts
@@ -68,6 +70,8 @@ Keep lifecycle callbacks synchronous. Route Promise results through `cx.run` and
 - `methods`、`states`、`events` 互相独立。`cx.service(TimerV1).now()` 也能调用方法。`cx.watch` 返回撤销函数，回调第二个参数有 `watch` 和 `seq`。订阅失败后可以重试。 / Queries, state and events have separate namespaces. `watch` returns an unsubscribe function. Callbacks get the subscription and sequence numbers. A failed subscription can be retried.
 - 在 `start` 用 `cx.provide(契约, 实现)` 注册服务，并写入 `fuyu.provides`。实现接收请求和上下文，可以返回 Promise。分段方法用 `cx.part(value)`，调用方传 `{ onPart, signal }`。停止工作时监听 `cx.signal`。用 `cx.publish` 发布无参数的状态或事件。 / Register providers in `start` and list them in `fuyu.provides`. Implementations receive a request and context and may return a Promise. Send stream parts with `cx.part`. Callers pass `onPart` and an optional abort signal. Publishing currently accepts unfiltered signals only.
 - 64 位字段和编号都用 `bigint`。数据库的 `1n` 是整数，`1` 是浮点数。图片和二进制用 `Uint8Array`。`await cx.blobs.read({ blob: id }, { release: true })` 分段读完并释放自己持有的 blob，默认限 64 MiB。借来的不要释放。 / Use `bigint` for 64-bit fields and ids. SQL distinguishes integer `1n` from real `1`. Use `Uint8Array` for binary data. The blob reader fetches chunks and optionally releases owned blobs, even on failure. Its default limit is 64 MiB. Keep release off for borrowed blobs.
+
+同时拿到多个自己的 blob，用 `cx.blobs.withOwned(ids, async () => ...)` 包住整个任务。任务失败也会逐个释放。借来的编号不放进去。读剪贴板历史的大记录用 `HistoryV1.methods.get_part` 对应的客户端方法。文字和 HTML 分开读，`offset` 从 `0n` 开始，下次传答复里的 `next`。没有下一段就结束。
 
 ## 4. 测试和打包 / Test and bundle
 
@@ -96,6 +100,8 @@ test('count', () => {
 
 ## 5. 宿主接线 / Host integration
 
-从 `plugin.mjs` 取默认导出，每个实例调用一次 `definition.createRuntime({ push, diagnostic })`。`runtime.turnJson(text, piece)` 接收原始 UTF-8 JSON 文本。`piece(text)` 收到前面的批次，返回值是最后一批，空批返回 `[]`。异步的 `push(batch)` 接收对象数组，先用入口导出的 `stringifyWire(batch)` 编码，再交给管道。传输整数是十进制 JSON 数字。保留原文，普通 JSON 解析会丢失大整数和 SQLite 的浮点标记。关闭实例时调用 `runtime.dispose()`。
+当前宿主每个插件实例单独加载默认导出，调用 `definition.turn(batch, push)`。对象里的大整数用 `bigint`，SQLite 浮点数带标记，例如 `{"f":"1e0"}`。SDK 负责转换，插件代码仍用 `number`。
+
+自己接原始消息时，从 `plugin.mjs` 取默认导出，每个实例调用一次 `definition.createRuntime({ push, diagnostic })`。`runtime.turnJson(text, piece)` 接收原始 UTF-8 JSON 文本。`piece(text)` 收到前面的批次，返回值是最后一批，空批返回 `[]`。异步的 `push(batch)` 接收对象数组，先用入口导出的 `stringifyWire(batch)` 编码，再交给管道。传输整数是十进制 JSON 数字。保留原文，普通 JSON 解析会丢失大整数精度和旧版小数的写法。关闭实例时调用 `runtime.dispose()`。
 
 Import the default definition from `plugin.mjs`. Create one runtime per instance. Pass original JSON text to `turnJson`. Send any earlier pieces before its returned final array. Encode asynchronous pushes using the entry's `stringifyWire` before crossing a worker boundary. Keep decimal integers and SQL real literals intact. `turn(batch)` is also available for in-process callers. Dispose the runtime when unloading.

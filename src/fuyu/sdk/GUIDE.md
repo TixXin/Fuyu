@@ -1,6 +1,8 @@
 # 写浮屿插件
 
-浮屿有两种插件。Rust 插件编成 `.wasm`，在沙箱里运行。Node 插件沿用第 3 版的写法。两种都不设插件权限。这里讲 Rust 插件，下面的模板、编译目标和体积限制都针对 Rust。
+浮屿支持 Rust 插件和 Node 插件。Rust 插件编成 `plugin.wasm`。Node 插件用 JavaScript 或 TypeScript，打包成 `plugin.mjs`。清单的 `runtime` 分别填 `"rust"` 或 `"node"`，省略按 Rust 读。两种都不设插件权限。操作系统自己的授权照常生效。
+
+本页的模板和 wasm 体积限制适用于 Rust。Node 作者看 [Node 开发指南](node/GUIDE.md)。可以用 `FUYU plugin new counter --runtime node --author me --sdk <sdk>` 建项目，再用 `plugin check` 和 `plugin build` 检查和打包。
 
 设计里有、现在还用不了的东西，都收在最后一节「现在还没有的」。
 
@@ -127,7 +129,7 @@ impl Plugin for Counter {
 |---|---|
 | `cx.t(键)`、`cx.tf(键, 值)` | 文案 |
 | `cx.setting::<T>(键)` | 读设置 |
-| `cx.now_ms()`、`cx.local_ms()` | 现在的毫秒时刻，UTC、本地 |
+| `cx.time()`、`cx.utc_offset_minutes()` | 同一次采样的时间、当前时区比 UTC 快的分钟数 |
 | `cx.locale()`、`cx.system()`、`cx.data_dir()` | 语言、`windows` 或 `macos`、自己的数据目录 |
 | `cx.value::<T>()` | 这次操作带回来的值 |
 | `cx.row()`、`cx.surface()` | 点的是哪一行、在哪一块上 |
@@ -168,7 +170,8 @@ impl Plugin for Counter {
   ```
 
   它只在主程序的内存里，不进状态文件、日志、流水和录像。插件闲置停掉、出错重开、更新后都还在；浮屿退出、插件停用、移除或换了来源就没了。最多 1 MB，和发布的状态一起算在 16 MB 里，超了留着上一份。还在一段段到的东西等到齐了再交，每次变了都会整份重发。测试用 `Fake::memory` 和 `Fake::in_memory`。
-- 状态最多 1 MB，超了主程序不存。大数据放数据文件或 `db/v1`。
+- 测试中用 `Fake::new().strict()` 模拟状态和内存上限。此时 `emit` 只送给空参数的订阅。带参数用 `emit_for`。用 `take_refreshes()` 区分整页和列表刷新。
+- 状态最多 1 MiB，超了主程序不存。大数据放数据文件或 `db/v1`。
 - 状态没存进磁盘（盘满、文件被占用、太大）时，主程序叫一次 `state_saved(false)`，存进去了再叫一次 `state_saved(true)`；写盘失败它自己会重试。存着用户亲手写的东西的插件要在页面上说「没存上」。这个标记标 `#[serde(skip)]`。测试用 `Fake::state_saved`。
 
 ### 一条消息装多少
@@ -470,7 +473,7 @@ List::of("todos", self.todos.iter().map(|todo| {
 - 第一个参数是列表的 id，行的第一个参数是行的 id，都要唯一且不随顺序变。
 - 一行有：`.lead`（左边一块）、标题、`.meta`（第二行）、`.extra`（第三行）、`.trail`（右边）、`.button`（移上去才出现）、`.on`（点整行）。
 - 分组用 `.group(组 id, 标题, 行数)`，各组行数加起来等于总行数。组头标题后面默认写行数；要写别的接 `.group_badge(组 id, "50+")`，空字符串什么都不写。
-- 行多时只报总数：`list("log", self.log.len() as u32)`，再实现 `rows`，一次最多 60 行。只有行变了可以 `cx.rows_changed(&surface, "log")`。
+- 行多时只报总数。用 `list("log", self.log.len() as u32)`，实现 `rows`，每次最多 60 行。总行数和页头都没变时，动作里调用 `cx.only_rows_changed(&surface, "log")`。可以更新几个列表，其他页不会跟着重画。旧的 `rows_changed` 仍允许自动重画。一次处理里同一页同时要求整页和列表时，只发整页请求。
 - `.selection(Selection::Multi, Act::Picked)` 多选（`Selection::Single` 是单选）。选中一变就发这个动作，`cx.value()` 是选中的行 id 数组。
 - `.sorts(Act::Moved)` 能在组里拖动排序。放下时 `cx.row()` 是拖的行，`cx.value()` 是现在排在它前面那一行的 id，排到组尾是 `null`。顺序要自己存，下次按新顺序给。
 - `.digits(0)` 按 1–9 直接按行，参数是“1”对应第几行（从 0 起）。
@@ -960,6 +963,32 @@ fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
 
 系统服务给你的完整路径要用 `std::fs` 打开时，先过一遍 `fuyu_plugin::file_path(&path)`。
 
+### 大文件和字节
+
+`fuyu_system_base::pieces::read_utf8` 按段读文件。第一个参数是文件总字节上限。下例的 `fs` 是 `&dyn Fs`，`path` 是 `&str`。文件超过上限返回 `too-large`。中途变长、变短或 UTF-8 不完整时返回错误。
+
+```rust
+use fuyu_plugin::api::Caller;
+use fuyu_system_base::pieces::read_utf8;
+use fuyu_system_data::fs::{Fs, Read};
+
+async fn load(fs: &dyn Fs, path: &str) -> Result<String, fuyu_plugin::Failure> {
+    read_utf8(8 << 20, |offset, length| async move {
+        let request = Read { path: path.to_owned(), offset, length: Some(length), blob: false };
+        let part = fs.read(Caller::default(), request).await?;
+        Ok((part.content, part.size))
+    }).await
+}
+```
+
+边读边处理用 `pieces::each_utf8(limit, read, take)`。每次给 `take` 一段完整的 UTF-8。返回错误就停止。
+
+- 裸 Base64 和剪贴板图片的 `inline` 字段用 `Bytes::from_base64` 和 `bytes.base64()`。剪贴板文字的 `inline` 是原文。SQLite 的字节值用 `Bytes::try_from(value)` 和 `db::Value::from(bytes)`。
+- `Content::read_bytes(content, blob, limit)` 统一读文本、字节和 blob。知道编号也能用 `blob::read_bytes(blob, id, limit)`。借来的不用释放。
+- 同时拿到两份自己的数据时，用 `blob::with_owned(blob, [id1, id2], async { ... }).await`。内部返回错误也会逐个释放。要让外层任务跑完，直接丢弃任务无法等待释放。Node 用 `cx.blobs.withOwned([id1, id2], async () => ...)` 和 `cx.blobs.read(source)`，内联字节用 `Uint8Array`。
+- 剪贴板历史的小记录用 `get`。长内容用 `get_part(ReadPart { id, html, offset })`。文字和 HTML 分开读，每次最多 512 KiB。第一次传 0，然后原样传回 `next`。没有 `next` 就读完了。没有 `value` 表示内容不存在或不对外提供。分次读取期间记录可能被改写。
+- Node 调 SQLite 时整数用 `bigint`，浮点数用 `number`。线上整数保留十进制原文，浮点数带标记，例如 `{"f":"1e0"}`。旧的 JSON 小数仍能读。自写桥接时用 SDK 的 `parseWire` 和 `stringifyWire`。
+
 ### 改别的程序的配置
 
 往别人的配置文件里写东西（AI 工具的钩子、MCP 服务），不要用 `std::fs`，用 `fs/v1` 的 `edit`，写的时候把怎么撤一起交上：
@@ -999,12 +1028,26 @@ settings = [
 ```
 
 ```rust
-let goal: u32 = env.setting("goal");
-let sound: bool = cx.setting("sound");
-let unit: String = env.setting("unit");
+let goal = env.try_setting::<u32>("goal")?.unwrap_or(8);
+let sound = cx.try_setting::<bool>("sound")?.unwrap_or(true);
+let unit = env.try_setting::<String>("unit")?.unwrap_or_else(|| "cup".into());
 ```
 
-- 没有这个键、类型对不上时，读到的是类型的默认值（`false`、`0`、空串），不报错。
+上例放在返回 `Result` 的函数里。缺键得到 `Ok(None)`，零和假照原值读。先按原类型读，读不出才试数字和数字字符串互转。其他错值返回 `bad-params`，错误里带键名。旧的 `setting` 仍按类型默认值兜底。
+
+要按清单生成设置键，把 `fuyu-plugin` 也放进 `[build-dependencies]`。在插件的 `build.rs` 写入下面的内容。
+
+```rust
+fn main() {
+    println!("cargo:rerun-if-changed=Cargo.toml");
+    let source = fuyu_plugin::generate_settings(include_str!("Cargo.toml")).expect("settings");
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    std::fs::write(out.join("settings.rs"), source).unwrap();
+}
+```
+
+在插件的模块里写 `include!(concat!(env!("OUT_DIR"), "/settings.rs"));`。上例会生成 `GOAL`、`SOUND`、`UNIT`。调用 `GOAL.read(env)?` 得到 `i64`。只有缺键时才用清单默认值。没有默认值就报 `not-found`。
+
 - 能改的 `kind`：`toggle`、`number`、`slider`（要写 `min`、`max`）、`choice`、`multi`、`select`、`text`、`multiline`、`list`、`color`、`file`、`folder`、`hotkey`、`time`、`weekday`、`date`。只有 `password` 能写进清单但设置页上暂时改不了。
 - `weekday` 存的是数字数组，1 是周一、7 是周日，读成 `Vec<u8>`。
 - 可以写 `help = { zh, en }`、`min`、`max`、`systems = ["windows"]`。
@@ -1023,7 +1066,7 @@ settings = [
 
 ## 8. 时间和定时
 
-时间用 `cx.now_ms()`（UTC），算几点几号用 `cx.local_ms()`（本地），都是 `u64` 毫秒。别用 `SystemTime::now()`（测试没法拨）和 `chrono::Local`（沙箱里是 UTC）。
+调用一次 `let t = cx.time();`。用 `t.unix_ms` 记 UTC 时刻，用 `t.local_ms` 算本地日期。后者是有符号毫秒，允许早于 1970 年。时区直接读 `t.utc_offset_minutes` 或 `cx.utc_offset_minutes()`。等待时长用 `Wait.millis`。单独读时间还可以用 `cx.now_ms()` 和 `cx.local_ms()`，二者返回 `u64`。Node 用 `cx.env.time()`，字段是 `unixMs`、`localMs` 和 `utcOffsetMinutes`。前两个用 `bigint`。
 
 页面上走的倒计时用 `time_text`，不需要定时器。要在某个时刻做事，用 `timer/v1`，它在系统服务里：
 
@@ -1075,12 +1118,13 @@ pub enum Act {
 
 impl Water {
     fn today(&mut self, cx: &mut Cx<Act>) {
-        let local = cx.local_ms();
+        let sample = cx.time();
+        let local = u64::try_from(sample.local_ms).unwrap_or(0);
         if self.day != local / DAY_MS {
             self.day = local / DAY_MS;
             self.cups = 0;
         }
-        let midnight = cx.now_ms() + (DAY_MS - local % DAY_MS);
+        let midnight = sample.unix_ms + (DAY_MS - local % DAY_MS);
         let at = At { id: "midnight".into(), at_ms: midnight as i64, notice: None };
         let timer = cx.service::<TimerV1>();
         cx.send(async move { timer.at(Caller::default(), at).await });
@@ -1160,9 +1204,25 @@ let notice = Notice {
 
 ### 时区和改时间
 
-`cx.local_ms()` 用的是插件起来那一刻的时区，之后换时区、进出夏令时它**不跟着变**。要紧的话订阅 `clock`（`cx.watch(TimerV1::clock(), (), Act::Clock)`）：系统时间跳变或时区偏移变了会收到 `Now`，拿它的 `utc_offset_minutes` 自己算。只有手上有定时的插件收得到。
+初始时区由主程序给。订阅 `cx.watch(TimerV1::clock(), (), Act::Clock)` 后，SDK 收到事件就更新偏移量。只有手上有定时的插件收得到。也可以主动调 `TimerV1` 的 `now`，答复也会更新偏移量。
 
 ## 9. 系统服务和插件间调用
+
+### 两种插件能用什么
+
+下表按当前源码核对。主程序和两个开发包都标为 0.1.0，消息协议是 1。没有查到各项首次发布的版本，不能仅凭版本号判断旧包是否支持。Node 开发环境要求 Node 22.12 或更高，运行时还要有可用的 Node 宿主。
+
+| 服务 | Rust 插件 | Node 插件 | 开发包基线 | 入口和限制 |
+|---|---|---|---|---|
+| `island/v1` | 支持 | 支持 | 0.1.0 | `open` 打开已登记的页，`close` 收起岛。打开设置和独立窗口受用户操作限制 |
+| `commands/v1` | 支持 | 支持 | 0.1.0 | `list` 列命令，`run` 执行已登记的命令，查不到回 `not-found` |
+| `process/v1` | 支持 | 支持 | 0.1.0 | `run` 直接运行程序，默认 30 秒，最长 600 秒。大答复由 SDK 合并 |
+| `clipboard-history/v1` | 支持 | 支持 | 0.1.0 | `get_part` 需要装有提供这个方法的历史插件。受保护的记录不给全文 |
+| `db/v1`、`fs/v1`、`blob/v1` | 支持 | 支持 | 0.1.0 | 文件、SQLite 和大数据。单条消息上限 4 MiB |
+| `timer/v1`、`net/v1`、`http-server/v1` | 支持 | 支持 | 0.1.0 | 网络请求按段收，`pending` 的分段由 SDK 合并 |
+| `clipboard/v1`、`selection/v1`、`apps/v1`、`accessibility/v1` | 支持 | 支持 | 0.1.0 | 可用范围受系统授权和前台程序限制 |
+
+Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(CommandsV1.events.changed, null, ...)` 订阅。方法、状态、事件分别在 `methods`、`states`、`events`，名称相同也互不覆盖。别从 Rust 字段名猜 JSON，按生成的 TypeScript 类型写。
 
 系统服务和插件间调用共用一套写法。先用 `FUYU plugin docs` 找契约。清单的 `uses` 写调用的服务，`provides` 写自己提供的服务。两边都带版本号。比如要列命令，在 `uses` 加 `"commands/v1"`，依赖 `fuyu-contracts-plugins`，用 `fuyu_contracts_plugins::commands::CommandsV1`。第 6 节有调用说明。
 
@@ -1175,7 +1235,9 @@ let notice = Notice {
 3. 调方法的第一个参数固定是 `Caller::default()`。用 `cx.run`（要结果）或 `cx.send`（不要结果）跑。任务是 `async move`，要用到的数据先拷出来，不能借 `self`。
 4. 订阅在 `start` 里写 `cx.watch(某某V1::信号(), (), Act::某个)`。
 
-调用失败是 `Failure { code, message }`。一次调用最多 30 秒；契约里写了 `, within <秒数>` 的方法照它写的（`NetV1` 的 `request`、`ProcessV1` 的 `run` 是一小时）。你自己的契约也能写：`async fn translate(Translate) -> Translated, within 120;`。在处理别人的调用时去调别的服务，两边的时限取短的。主程序没提供的服务，调用失败，`code` 是 `not-ready`。
+服务实现可以在启动时拿一份 `cx.handle()`。它的 `time()` 和 `now_ms()` 跟插件共用时钟。要读写插件状态，在内部动作枚举里加 `#[serde(skip)] Read(Reply<u64>)`。服务里调用 `handle.request(Act::Read).await`。在 `act` 里用 `reply.send(Ok(self.count))` 回答。丢掉答复会返回 `cancelled`。要放弃已撤销的工作，先查 `reply.cancelled()`。
+
+调用失败是 `Failure`。读参数失败是 `bad-params`，读答复或分段失败是 `bad-result`。用 `code` 判断，`message` 给人看，缺系统授权时还可以读 `permission`。一次调用最多 30 秒；契约里写了 `, within <秒数>` 的方法照它写的（`NetV1` 的 `request`、`ProcessV1` 的 `run` 是一小时）。你自己的契约也能写：`async fn translate(Translate) -> Translated, within 120;`。在处理别人的调用时去调别的服务，两边的时限取短的。主程序没提供的服务，调用失败，`code` 是 `not-ready`。
 
 | 服务 | 组 | 契约 | 测试里的假实现 |
 |---|---|---|---|
@@ -1621,7 +1683,19 @@ for locale in LOCALES {
 
 包变大多半是新加了依赖：正则、时间库、图片处理这类最占地方，能用系统服务或手写几行的就别引。
 
-还有一处看不出来：`cx.service::<某某V1>()` 会把这个服务**全部方法**的收发代码编进插件，只调一个也一样。快到上限时，插件里用 `service!` 照原样声明一份只列自己用到方法的同名契约（服务名、方法名、参数和返回类型、`within` 都和原契约一致），调用处换成它，清单的 `uses` 和测试不用改；订阅信号仍用原契约。做法见 `plugins/agent-usage/src/services.rs`。短列表排序换 `fuyu_plugin::sort_few`，比标准库的排序小得多。
+只用几个方法时，导入服务 trait，换成 `cx.client::<某某V1>()`。这个客户端静态分派，编译器可以裁掉没用的方法。请求、答复、分段规则和时限都来自原契约。清单的 `uses` 和测试里的假实现不变。要把客户端传给收 `Arc<dyn Timer>` 的旧函数，仍用 `cx.service::<TimerV1>()`。
+
+```rust
+use fuyu_plugin::api::Caller;
+use fuyu_system_base::timer::{Pace, Timer, TimerV1};
+
+let timer = cx.client::<TimerV1>();
+let mut pace = Pace::with_wait(timer.clone());
+cx.run(async move {
+    pace.rest().await;
+    timer.now(Caller::default(), ()).await
+}, Act::ReadClock);
+```
 
 ## 15. 出错了怎么办
 
@@ -1668,7 +1742,6 @@ for locale in LOCALES {
 
 ## 16. 现在还没有的
 
-- 这五个模板只生成 Rust 插件。这里没有 Node 插件的脚手架和打包流程。
 - 自绘设置页和引导页有接入点名称，没查到主程序把它们画出来的入口。普通设置用第 7 节的清单。
 - 渲染器认识滑条的 `bind` 和 `Figure::Live`、`Amount::Live`、`Sound::Live`、`Playhead::Live`。没查到插件把实时值送到这些通道的公开接口。
 - 单行输入框没有日期选择和手动标红。日期可以用表单的 `Date` 或月历。

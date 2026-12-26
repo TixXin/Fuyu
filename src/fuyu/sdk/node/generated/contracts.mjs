@@ -87,6 +87,8 @@ export default {
   "contracts.clipboard.Picture": ["object",{"width?":"u32","height?":"u32","byteSize?":"u64"}],
   "contracts.clipboard.Id": ["object",{"id":"String"}],
   "contracts.clipboard.Detail": ["object",{"entry?":"contracts.clipboard.Entry","text?":["option","String"],"html?":["option","String"]}],
+  "contracts.clipboard.ReadPart": ["object",{"id":"String","html?":"bool","offset?":"u64"}],
+  "contracts.clipboard.TextPart": ["object",{"value?":["option","String"],"next?":["option","u64"]}],
   "contracts.clipboard.CopyEntry": ["object",{"id?":"String","plain?":"bool"}],
   "contracts.clipboard.SetFavorite": ["object",{"ids":["array","String"],"favorite":"bool"}],
   "contracts.clipboard.Count": ["object",{"count":"u32"}],

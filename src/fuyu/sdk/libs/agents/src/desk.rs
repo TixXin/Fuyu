@@ -102,8 +102,6 @@ pub struct Desk<H> {
     #[serde(skip)]
     pub(crate) alarm: Option<u64>,
     #[serde(skip)]
-    pub(crate) sent: Option<Vec<Session>>,
-    #[serde(skip)]
     pub(crate) elsewhere: Elsewhere,
     #[serde(skip)]
     pub(crate) watching: Option<Watch>,
@@ -160,6 +158,10 @@ pub enum Act {
     },
     Due(Due),
     Wanted,
+    #[serde(skip)]
+    Reported { cards: bool, revision: u64, success: bool },
+    #[serde(skip)]
+    RetryReport,
     Jump { id: String },
     Jumped { id: String, banner: bool, asked: bool, landed: Option<Landed> },
     SaidGone,
@@ -358,7 +360,9 @@ impl<H: Harness> Plugin for Desk<H> {
                     self.alarm = None;
                 }
             }
-            Act::Wanted => self.sent = None,
+            Act::Wanted => self.elsewhere.request_all(),
+            Act::Reported { cards, revision, success } => return self.reported(cards, revision, success, cx),
+            Act::RetryReport => return self.report(cx),
             Act::Jump { id } => self.jump(&id, true, cx),
             Act::Jumped { id, banner, asked, landed } => self.jumped(&id, banner, asked, landed, cx),
             Act::SaidGone => self.said = None,

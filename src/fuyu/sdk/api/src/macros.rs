@@ -27,7 +27,7 @@ macro_rules! service {
 macro_rules! __service {
     (@call $wire:expr, $caller:expr, $method:ident, $body:expr, []) => {{
         let answer = $wire.call($caller, stringify!($method), $body, $crate::Parts::default()).await?;
-        $crate::decode(&answer)
+        $crate::decode_result(&answer)
     }};
     (@call $wire:expr, $caller:expr, $method:ident, $body:expr, [$codec:ident]) => {
         $crate::Parts::collect_answer($wire.as_ref(), $caller, stringify!($method), $body, $codec::join).await
@@ -92,21 +92,18 @@ macro_rules! __service {
         }
 
         const _: () = {
-            #[allow(dead_code)]
-            struct Proxy(::std::sync::Arc<dyn $crate::Wire>);
-
-            impl $api for Proxy {
+            impl $api for $crate::Client<$contract> {
                 $(fn $method(&self, caller: $crate::Caller, request: $request) -> $crate::BoxFuture<'_, Result<$answer, $crate::Failure>> {
                     ::std::boxed::Box::pin(async move {
-                        let body = $crate::encode(&request)?;
-                        $crate::__service!(@call self.0, caller, $method, body, [$($codec)?])
+                        let body = $crate::encode_request(&request)?;
+                        $crate::__service!(@call self.transport(), caller, $method, body, [$($codec)?])
                     })
                 })*
                 $(fn $flow(&self, caller: $crate::Caller, request: $ask, out: $crate::Out<$part>) -> $crate::BoxFuture<'_, Result<(), $crate::Failure>> {
                     ::std::boxed::Box::pin(async move {
-                        let body = $crate::encode(&request)?;
-                        self.0.call(caller, stringify!($flow), body, out.into_parts()).await?;
-                        Ok(())
+                        let body = $crate::encode_request(&request)?;
+                        let answer = self.transport().call(caller, stringify!($flow), body, out.into_parts()).await?;
+                        $crate::decode_result(&answer)
                     })
                 })*
             }
@@ -139,7 +136,7 @@ macro_rules! __service {
                 type Api = dyn $api;
 
                 fn proxy(wire: ::std::sync::Arc<dyn $crate::Wire>) -> ::std::sync::Arc<dyn $api> {
-                    ::std::sync::Arc::new(Proxy(wire))
+                    ::std::sync::Arc::new($crate::Client::<Self>::new(wire))
                 }
 
                 fn serve(api: ::std::sync::Arc<dyn $api>) -> ::std::sync::Arc<dyn $crate::Wire> {

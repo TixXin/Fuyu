@@ -296,6 +296,14 @@ export function createRuntime(plugin, options = {}) {
 }
 
 export function definePlugin(plugin) {
-  const definition = { ...plugin, createRuntime: options => createRuntime(definition, options) }
+  let instance
+  const definition = {
+    ...plugin,
+    createRuntime: options => createRuntime(definition, options),
+    turn(batch, push) {
+      instance ??= definition.createRuntime({ push })
+      return instance.turn(batch)
+    }
+  }
   return definition
 }
