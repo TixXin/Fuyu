@@ -1,0 +1,30 @@
+[package]
+name = "article-rust"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+fuyu-plugin = { path = "../../../plugin" }
+fuyu-system-data = { path = "../../../system/data" }
+fuyu-system-integration = { path = "../../../system/integration" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[workspace]
+
+[package.metadata.fuyu]
+runtime = "rust"
+id = "@sample/article-rust"
+title = { zh = "离线正文示例", en = "Offline article example" }
+summary = { zh = "从已有 HTML 提取正文，点击按钮才打开链接。", en = "Read local HTML and open links only on click." }
+icon = "assets/icon.svg"
+categories = ["tools"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "正文", en = "Article" } },
+]
+uses = ["text/v1", "shell-integration/v1"]
