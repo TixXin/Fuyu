@@ -37,6 +37,7 @@ pub enum Refused {
     Quiet,
     TooMany,
     NotItsPage,
+    CurrentPageHeld,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
