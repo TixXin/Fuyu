@@ -69,6 +69,10 @@ pub(crate) fn unseen_in(seen: &[(String, u64)], session: &Session) -> bool {
     session.unseen && !has_seen(seen, &session_key(session), seen_token(session))
 }
 
+fn has_card(item: &Detected) -> bool {
+    item.session.carded && item.kind == crate::detect::AlertKind::Waiting
+}
+
 impl AgentNotices {
     pub fn read_kinds(&self, env: &Env) -> AlertKinds {
         let started_raw: String = env.setting("agentAlertStarted");
@@ -194,7 +198,7 @@ impl AgentNotices {
         for item in detected {
             let token = seen_token(&item.session);
             recorded_stamps.push((item.key.clone(), item.kind, token));
-            if !front_ids.contains(&item.session.id) {
+            if !front_ids.contains(&item.session.id) && !has_card(&item) {
                 shown_alerts.push(item);
             }
         }
@@ -252,7 +256,7 @@ impl AgentNotices {
             record_recent(&mut self.recent, &expired, recent_on, recent_lim, now_ms);
         }
 
-        shown_alerts.extend(reminder_alerts);
+        shown_alerts.extend(reminder_alerts.into_iter().filter(|item| !has_card(item)));
         add_notices(
             &mut self.stack,
             shown_alerts,

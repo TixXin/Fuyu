@@ -222,7 +222,7 @@ fn an_agent_whose_notices_are_off_and_a_session_with_its_own_card_stay_silent() 
     ];
     world.push_sessions(&mut fake, ended.clone());
     assert!(fake.banner(BANNER_SLOT).is_none());
-    assert!(world.audio.playing().is_empty());
+    assert_eq!(world.audio.playing(), ["agent-approval"], "a card takes the banner over, not the sound");
 
     let mut now = ended;
     now[4] = at("loud", Status::Waiting, "Bash cargo build", START_MS + 2_000);

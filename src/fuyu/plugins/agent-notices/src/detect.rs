@@ -289,7 +289,7 @@ pub fn waiting_kind(session: &Session) -> Option<WaitingKind> {
 
 pub fn muted(session: &Session) -> bool {
     match raw_phase(session) {
-        Phase::Waiting => session.quiet_waiting || session.carded,
+        Phase::Waiting => session.quiet_waiting,
         Phase::Done | Phase::Failed => session.quiet_done,
         _ => false,
     }

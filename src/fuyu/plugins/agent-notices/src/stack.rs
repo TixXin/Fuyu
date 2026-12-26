@@ -286,7 +286,7 @@ pub fn prune_notices(
     for mut entry in entries.drain(..) {
         let current = live.get(&entry.key).copied();
         if entry.stay == NoticeStay::Handled {
-            if let Some(session) = current.filter(|s| raw_phase(s) == Phase::Waiting && !muted(s)) {
+            if let Some(session) = current.filter(|s| raw_phase(s) == Phase::Waiting && !muted(s) && !s.carded) {
                 entry.session = session.clone();
                 entry.waiting = waiting_kind(session);
                 kept.push(entry);
