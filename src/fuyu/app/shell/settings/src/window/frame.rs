@@ -18,7 +18,7 @@ use gpui::{
 use super::{CloseWindow, MinimizeWindow, SettingsWindow, ZoomWindow};
 use crate::{
     Word,
-    pages::{CHANGED, GROUPS, OVERVIEW, PLUGIN_SETTINGS, PLUGINS, Page, SHORTCUTS, TROUBLE},
+    pages::{CHANGED, GROUPS, MARKET, OVERVIEW, PLUGIN_SETTINGS, PLUGINS, Page, SHORTCUTS, TROUBLE},
 };
 
 const NARROW: f32 = 640.0;
@@ -233,6 +233,7 @@ impl SettingsWindow {
         match self.page {
             OVERVIEW => self.overview(cx),
             PLUGINS => self.plugins(theme, cx),
+            MARKET => self.market(theme, cx),
             TROUBLE => self.trouble(theme, cx),
             _ => self
                 .nothing()

@@ -6,6 +6,7 @@ mod open;
 mod overview;
 mod plugins;
 mod proxy;
+mod shop;
 mod trouble;
 mod turn;
 mod writes;

@@ -2,7 +2,7 @@ use app_kit::{Lang, form::Section};
 use gpui::SharedString;
 
 use crate::{
-    pages::{self, CHANGED, Now, PLUGIN_SETTINGS, PLUGINS, Page, TROUBLE},
+    pages::{self, CHANGED, MARKET, Now, PLUGIN_SETTINGS, PLUGINS, Page, TROUBLE},
     spec::said,
     trouble::BLOCKS,
 };
@@ -56,6 +56,25 @@ fn plugins(query: &Query, now: &Now) -> Vec<(bool, Hit)> {
                 help: said(about, now.lang),
             };
             (by_title, hit)
+        })
+    });
+    hits.collect()
+}
+
+fn goods(query: &Query, now: &Now) -> Vec<(bool, Hit)> {
+    let goods = now.facts.shop.iter().flat_map(|shop| &shop.goods);
+    let hits = goods.filter(|good| good.installed.is_none()).filter_map(|good| {
+        let (title, about) = (&good.title, &good.summary);
+        let texts = [&title.zh, &title.en, &about.zh, &about.en, good.id.as_str()];
+        query.is_in(&texts).then(|| {
+            let hit = Hit {
+                page: MARKET,
+                field: None,
+                plugin: Some(good.id.clone()),
+                title: said(title, now.lang),
+                help: said(about, now.lang),
+            };
+            (query.is_in(&[&title.zh, &title.en]), hit)
         })
     });
     hits.collect()
@@ -137,6 +156,7 @@ pub fn look(query: &str, now: &Now) -> Vec<Hit> {
         }
         match page.id {
             PLUGINS => hits.extend(plugins(&query, now)),
+            MARKET => hits.extend(goods(&query, now)),
             CHANGED => {}
             TROUBLE => hits.extend(blocks(&query, now.lang)),
             _ => hits.extend(fields(page, &query, now)),

@@ -37,6 +37,9 @@ pub enum Said {
     Search(Step),
     Reopen(Reopen),
     Copied(String),
+    Check,
+    ByItself(bool),
+    Betas(String, bool),
 }
 
 #[derive(Default)]
@@ -252,6 +255,19 @@ impl Source for Told {
     fn act(&self, plugin: &str, act: Act) -> Doing {
         let done = self.note(Said::Act(plugin.into(), act));
         Box::pin(async move { done })
+    }
+
+    fn check_market(&self) -> Doing {
+        let done = self.note(Said::Check);
+        Box::pin(async move { done })
+    }
+
+    fn update_by_itself(&self, on: bool) -> Result<(), String> {
+        self.note(Said::ByItself(on))
+    }
+
+    fn take_betas(&self, plugin: &str, on: bool) -> Result<(), String> {
+        self.note(Said::Betas(plugin.into(), on))
     }
 
     fn search(&self, step: Step) -> Searching {

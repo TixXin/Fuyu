@@ -84,6 +84,7 @@ impl SettingsWindow {
         let (word, tone, detail) = state(card);
         let is_open = self.opened.as_ref() == Some(&card.plugin);
         let is_on = !matches!(card.status, Status::Off { .. });
+        let good = self.facts.shop.as_ref().and_then(|shop| shop.goods.iter().find(|good| good.id == card.plugin && good.can_update));
         let icon = card
             .icon
             .clone()
@@ -114,7 +115,8 @@ impl SettingsWindow {
                     .size(Size::S)
                     .paint(tone)
                     .lines(3)
-            }));
+            }))
+            .children(good.and_then(|good| self.on_its_way(good)));
 
         let (this, plugin) = (cx.entity().downgrade(), card.plugin.clone());
         let toggle = Toggle::new(
@@ -173,6 +175,7 @@ impl SettingsWindow {
                     .flex()
                     .items_center()
                     .gap(theme.space(Size::S))
+                    .children(good.filter(|good| good.moved.is_none()).and_then(|good| self.update_button(good, cx)))
                     .children(gear)
                     .child(toggle)
                     .child(details),

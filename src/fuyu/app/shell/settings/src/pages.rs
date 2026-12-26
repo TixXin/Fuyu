@@ -24,6 +24,7 @@ const TRAY_TITLE: Say = if cfg!(target_os = "macos") {
 pub const OVERVIEW: &str = "overview";
 pub const CHANGED: &str = "changed";
 pub const PLUGINS: &str = "plugins";
+pub const MARKET: &str = "market";
 pub const PLUGIN_SETTINGS: &str = "plugin-settings";
 pub const SHORTCUTS: &str = "shortcuts";
 pub const LOOK: &str = "look";
@@ -150,6 +151,7 @@ pub const GROUPS: &[Group] = &[
                     "Plugins can reach everything. Open a row to see what each one has touched",
                 ),
             ),
+            drawn(MARKET, "package", ("插件市场", "Plugin market"), ("", "")),
             drawn(
                 PLUGIN_SETTINGS,
                 "sliders-horizontal",
@@ -225,7 +227,11 @@ pub struct Now<'a> {
 
 impl Page {
     pub fn is_listed(&self, facts: &Facts) -> bool {
-        self.id != PERMISSIONS || !facts.permissions.is_empty()
+        match self.id {
+            PERMISSIONS => !facts.permissions.is_empty(),
+            MARKET => facts.shop.is_some(),
+            _ => true,
+        }
     }
 
     pub fn title(&self, lang: Lang) -> SharedString {

@@ -53,6 +53,34 @@ impl SettingsWindow {
         .detach();
     }
 
+    pub(super) fn check_market(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let looking = self.source.check_market();
+        cx.spawn_in(window, async move |this, cx| {
+            let _ = cx.background_spawn(looking).await;
+            let _ = this.update_in(cx, |this, window, cx| this.reload(window, cx));
+        })
+        .detach();
+    }
+
+    pub(super) fn update_by_itself(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let done = self.source.update_by_itself(on);
+        self.kept_or_not(done, window, cx);
+    }
+
+    pub(super) fn take_betas(&mut self, plugin: String, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let done = self.source.take_betas(&plugin, on);
+        self.kept_or_not(done, window, cx);
+    }
+
+    fn kept_or_not(&mut self, done: Result<(), String>, window: &mut Window, cx: &mut Context<Self>) {
+        self.problem = None;
+        if let Err(why) = done {
+            self.say_problem(Word::NotSaved, &why);
+        }
+        self.reload(window, cx);
+        cx.notify();
+    }
+
     pub(super) fn act(
         &mut self,
         plugin: String,

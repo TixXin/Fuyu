@@ -15,7 +15,7 @@ use serde_json::Value;
 
 use crate::{
     Act, Answer, Card, Doing, Facts, Grants, Helper, LoginItem, MacSettings, Offer, Reopen,
-    Reporting, Searching, Source, Step, Store, Tell, Trouble, Watching,
+    Reporting, Searching, Seller, Source, Step, Store, Tell, Trouble, Watching,
     commands::{Command, NotFree, not_free},
     island_keys, permissions,
     place::Place,
@@ -30,6 +30,7 @@ const MAC: &str = "mac";
 const PROXY: &str = "proxy";
 const WINDOW: &str = "settings-window";
 const BIGGEST_ICON: u64 = 1 << 20;
+const NO_MARKET: &str = "this copy has no market";
 const NOT_READY: &str = "the plugins are not running";
 const NO_LOGIN_ITEM: &str = "this copy cannot open at login";
 const NO_HELPER: &str = "this copy cannot reopen itself";
@@ -44,6 +45,7 @@ pub struct Desk {
     login: Mutex<Option<Arc<dyn LoginItem>>>,
     grants: Mutex<Option<Arc<dyn Grants>>>,
     helper: Mutex<Option<Arc<dyn Helper>>>,
+    seller: Mutex<Option<Arc<dyn Seller>>>,
 }
 
 impl Desk {
@@ -56,6 +58,7 @@ impl Desk {
             login: Mutex::new(None),
             grants: Mutex::new(None),
             helper: Mutex::new(None),
+            seller: Mutex::new(None),
         }
     }
 
@@ -99,6 +102,15 @@ impl Desk {
     fn helper(&self) -> Option<Arc<dyn Helper>> {
         let helper = self.helper.lock().unwrap_or_else(PoisonError::into_inner);
         helper.clone()
+    }
+
+    pub fn market_ready(&self, seller: Arc<dyn Seller>) {
+        *self.seller.lock().unwrap_or_else(PoisonError::into_inner) = Some(seller);
+    }
+
+    fn seller(&self) -> Result<Arc<dyn Seller>, String> {
+        let seller = self.seller.lock().unwrap_or_else(PoisonError::into_inner);
+        seller.clone().ok_or_else(|| NO_MARKET.to_owned())
     }
 
     pub fn keys_not_free(&self, all: Vec<NotFree>) {
@@ -356,6 +368,7 @@ impl Source for Desk {
                 is_running: true,
                 step: kernel.hunt().map(|hunt| hunt.step),
             },
+            shop: self.seller().ok().map(|seller| seller.shop()),
         }
     }
 
@@ -376,15 +389,35 @@ impl Source for Desk {
     }
 
     fn act(&self, plugin: &str, act: Act) -> Doing {
-        let (kernel, plugin) = (self.kernel(), plugin.to_owned());
+        let (kernel, seller, plugin) = (self.kernel(), self.seller(), plugin.to_owned());
         Box::pin(async move {
             let kernel = kernel?;
             match act {
-                Act::TurnOn => kernel.turn_on(&plugin).await,
+                Act::Put { also_moved } => seller?.put(&plugin, also_moved).await,
+                Act::TurnOn => {
+                    kernel.turn_on(&plugin).await?;
+                    if let Ok(seller) = seller {
+                        seller.turned_on();
+                    }
+                    Ok(())
+                }
                 Act::TurnOff => kernel.turn_off(&plugin, Why::User).await,
                 Act::Uninstall { keep_data } => kernel.uninstall(&plugin, keep_data).await,
             }
         })
+    }
+
+    fn check_market(&self) -> Doing {
+        let seller = self.seller();
+        Box::pin(async move { seller?.check().await })
+    }
+
+    fn update_by_itself(&self, on: bool) -> Result<(), String> {
+        self.seller()?.update_by_itself(on)
+    }
+
+    fn take_betas(&self, plugin: &str, on: bool) -> Result<(), String> {
+        self.seller()?.take_betas(plugin, on)
     }
 
     fn search(&self, step: Step) -> Searching {

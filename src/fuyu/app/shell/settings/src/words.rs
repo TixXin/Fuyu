@@ -133,4 +133,28 @@ words! {
     DiagnosticsCopy: "复制", "Copy";
     DiagnosticsCopied: "复制好了", "Copied";
     HookAsk: "的审批由谁接", "approvals are taken by";
+    ShopNothing: "市场里还没有插件", "There are no plugins in the market yet";
+    ShopNotRead: "还没有读到市场", "The market has not been read yet";
+    ShopNotReadHint: "连上网以后会自己再试", "It tries again by itself once you are online";
+    ShopByItself: "自动更新插件", "Update plugins by themselves";
+    ShopByItselfHelp: "只更新从市场装的，新版本出来三天后装上。更新时插件不会关掉重来", "Only plugins from the market, three days after a version comes out. A plugin keeps going while it is updated";
+    ShopCheck: "看看有没有新的", "Look for new ones";
+    ShopChecked: "上次看是", "Last looked";
+    ShopInstall: "安装", "Install";
+    ShopUpdate: "更新", "Update";
+    ShopUpdateMoved: "再点一次，仍然更新", "Press again to update anyway";
+    ShopInstalled: "装好了", "Installed";
+    ShopOfficial: "官方", "Official";
+    ShopNotes: "这一版改了什么", "What is new";
+    ShopBeta: "也要测试版", "Betas as well";
+    ShopBetaHelp: "新东西来得早，也更容易出毛病", "New things come sooner and break more easily";
+    GoingWaiting: "正在准备", "Getting ready";
+    GoingDownloading: "正在下载", "Downloading";
+    GoingInstalling: "正在装", "Installing";
+    MovedRepository: "它换了代码仓库。先确认是原来的作者搬了家，再更新", "It comes from another repository now. Make sure its author moved it before you update";
+    MovedSigner: "它换了签名的人。先确认是原来的作者，再更新", "Somebody else signs it now. Make sure this is still its author before you update";
+    HitchOffline: "没连上，下次从断的地方接着来", "It could not be reached. It goes on from where it stopped next time";
+    HitchNotTrusted: "内容和签名对不上，没有用它", "It does not match its signature and was not used";
+    HitchTooOld: "市场的目录太旧了，连上网再试", "The list of the market is too old. Try again when you are online";
+    HitchDamaged: "这个包坏了，没有装", "This package is damaged and was not installed";
 }

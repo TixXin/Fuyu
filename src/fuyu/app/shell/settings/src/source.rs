@@ -13,7 +13,7 @@ use serde_json::Value;
 
 use crate::{
     AtLogin, Deputy, Entry, Hook, MacSettings, Reopen, Reporting, Searching, Step, Tell, Trouble,
-    Watching, commands::Command, place::Place, proxy::Proxy, spec::said,
+    Watching, commands::Command, place::Place, proxy::Proxy, shop::Shop, spec::said,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -67,6 +67,7 @@ pub struct Facts {
     pub at_login: Option<AtLogin>,
     pub permissions: Vec<(&'static str, State)>,
     pub trouble: Trouble,
+    pub shop: Option<Shop>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,6 +75,7 @@ pub enum Act {
     TurnOn,
     TurnOff,
     Uninstall { keep_data: bool },
+    Put { also_moved: bool },
 }
 
 pub type Doing = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
@@ -132,6 +134,18 @@ pub trait Source: Send + Sync + 'static {
     fn set_key(&self, plugin: &str, command: &str, key: Option<&str>) -> Result<(), String>;
 
     fn act(&self, plugin: &str, act: Act) -> Doing;
+
+    fn check_market(&self) -> Doing {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn update_by_itself(&self, _on: bool) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn take_betas(&self, _plugin: &str, _on: bool) -> Result<(), String> {
+        Ok(())
+    }
 
     fn search(&self, step: Step) -> Searching;
 
