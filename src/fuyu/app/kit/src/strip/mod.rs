@@ -1,11 +1,13 @@
+mod drag;
 mod swap;
 
 use std::rc::Rc;
 
-use gpui::{AnyElement, App, ElementId, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, WindowControlArea, div, prelude::FluentBuilder, px, transparent_black};
+use gpui::{AnyElement, App, ElementId, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, WindowControlArea, div, prelude::FluentBuilder, px, transparent_black};
 
 use crate::{control::{Choose, Press, Tip}, icon::Icon, theme::{Size, Theme, Tone, unit}, tween::Tween};
 
+pub(crate) use drag::SideDrag;
 pub(crate) use swap::SwapIcon;
 
 const WIDE: f32 = 28.0;
@@ -13,6 +15,7 @@ const HIGH: f32 = 26.0;
 const APART: f32 = 2.0;
 const EDGE: f32 = 8.0;
 const BESIDE: f32 = 8.0;
+const MIN_TRAIL: f32 = 120.0;
 const AFTER_LIGHTS: f32 = 90.0;
 const ROUND: f32 = 4.0;
 const PRESSED: f32 = 0.86;
@@ -43,6 +46,7 @@ pub struct StripButton {
     draw: Drawn,
     expanded: Option<bool>,
     handle: Option<FocusHandle>,
+    drag: Option<(Entity<SideDrag>, bool)>,
     on_press: Option<Press>,
     on_second_press: Option<Press>,
     on_arrow: Option<Choose<bool>>,
@@ -137,12 +141,14 @@ fn row(on_right: bool, start: f32, items: Vec<Item>) -> impl Iterator<Item = Any
 }
 
 impl RenderOnce for Strip {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self { clear, left, right, trail } = self;
         let trail = trail.map(|(from, trail)| {
-            let left = from.max(clear + taken(&sizes(&left)) + BESIDE);
+            let left = clear + taken(&sizes(&left)) + BESIDE;
             let right = EDGE + taken(&sizes(&right)) + BESIDE;
-            div().absolute().top_0().left(unit(left)).right(unit(right)).h_full().flex().items_center().overflow_hidden().child(trail)
+            let gap = div().min_w_0().w(unit((from - left).max(0.0)));
+            let words = div().flex_1().min_w(unit(MIN_TRAIL * Theme::of(cx).font_scale)).flex().items_center().child(trail);
+            div().absolute().top_0().left(unit(left)).right(unit(right)).h_full().flex().overflow_hidden().child(gap).child(words)
         });
         let grip = div().id("grip").window_control_area(WindowControlArea::Drag).absolute().inset_0().when(cfg!(target_os = "macos"), |made| {
             made.on_mouse_down(MouseButton::Left, |event, window, _| {
@@ -160,7 +166,7 @@ impl RenderOnce for Strip {
 impl StripButton {
     pub fn new<E: IntoElement>(id: impl Into<ElementId>, name: impl Into<SharedString>, draw: impl Fn(f32) -> E + 'static) -> Self {
         let name = name.into();
-        Self { id: id.into(), tip: name.clone(), name, draw: Rc::new(move |scale| draw(scale).into_any_element()), expanded: None, handle: None, on_press: None, on_second_press: None, on_arrow: None, on_hover: None }
+        Self { id: id.into(), tip: name.clone(), name, draw: Rc::new(move |scale| draw(scale).into_any_element()), expanded: None, handle: None, drag: None, on_press: None, on_second_press: None, on_arrow: None, on_hover: None }
     }
 
     pub fn icon(id: impl Into<ElementId>, name: impl Into<SharedString>, icon: &'static str) -> Self {
@@ -179,6 +185,11 @@ impl StripButton {
 
     pub fn focus(mut self, handle: FocusHandle) -> Self {
         self.handle = Some(handle);
+        self
+    }
+
+    pub(crate) fn drag_to_side(mut self, drag: &Entity<SideDrag>, from_right: bool) -> Self {
+        self.drag = Some((drag.clone(), from_right));
         self
     }
 
@@ -208,6 +219,15 @@ impl RenderOnce for StripButton {
         let theme = Theme::of(cx);
         let colors = theme.colors;
         let squeeze = window.use_keyed_state((self.id.clone(), "squeeze"), cx, |_, _| Tween::new(1.0));
+        let draggable = self.drag.is_some() && self.handle.is_some();
+        let (pressed, held) = self.drag.as_ref().map_or((false, false), |(drag, _)| {
+            let drag = drag.read(cx);
+            (drag.pressed(), drag.held())
+        });
+        if draggable {
+            let to = if pressed { PRESSED } else { 1.0 };
+            squeeze.update(cx, |squeeze, cx| squeeze.aim(to, cx));
+        }
         let scale = squeeze.read(cx).now(window, cx);
         let to = |scale: f32| {
             let squeeze = squeeze.clone();
@@ -240,9 +260,14 @@ impl RenderOnce for StripButton {
             .justify_center()
             .cursor_pointer()
             .hover(move |style| style.bg(colors.hover))
-            .on_mouse_down(MouseButton::Left, move |_, window, cx| down(window, cx))
-            .on_mouse_up(MouseButton::Left, move |_, window, cx| up(window, cx))
-            .on_mouse_up_out(MouseButton::Left, move |_, window, cx| away(window, cx))
+            .when(held, |made| made.border_color(colors.focus).bg(colors.press).cursor_grabbing())
+            .map(|made| match (self.drag, self.handle) {
+                (Some((drag, right)), Some(handle)) => SideDrag::bind(drag, made, handle, right, theme.motion.hold, self.on_press.clone(), self.on_arrow.clone()),
+                _ => made
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| down(window, cx))
+                    .on_mouse_up(MouseButton::Left, move |_, window, cx| up(window, cx))
+                    .on_mouse_up_out(MouseButton::Left, move |_, window, cx| away(window, cx)),
+            })
             .when_some(self.on_second_press, |made, press| {
                 made.on_mouse_down(MouseButton::Right, move |_, window, cx| {
                     cx.stop_propagation();
@@ -261,8 +286,12 @@ impl RenderOnce for StripButton {
                 })
             })
             .when_some(self.on_hover, |made, hover| made.on_hover(move |hovered, window, cx| hover(*hovered, window, cx)))
-            .when_some(self.on_press, |made, press| made.on_click(move |_, window, cx| press(window, cx)))
-            .tip(self.tip, &theme)
+            .when_some(self.on_press, |made, press| made.on_click(move |event, window, cx| {
+                if !draggable || !matches!(event, gpui::ClickEvent::Mouse(_)) {
+                    press(window, cx);
+                }
+            }))
+            .when(!pressed, |made| made.tip(self.tip, &theme))
             .group("strip-button")
             .child(div().opacity(RESTING).group_hover("strip-button", |style| style.opacity(1.0)).child((self.draw)(scale)))
     }
