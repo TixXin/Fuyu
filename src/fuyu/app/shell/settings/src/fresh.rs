@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use app_kernel::Preferences;
-use app_kit::{Ground, Opt, Radius, Size, Theme, choice::Choice, scope, stage, unit};
+use app_kit::{Ground, Radius, Size, Theme, scope, stage, unit};
 use gpui::{
     App, AppContext, Bounds, Context, FocusHandle, InteractiveElement, IntoElement, ParentElement,
     Render, Role, StatefulInteractiveElement, Styled, Task, TitlebarOptions, Window, WindowBounds,
@@ -23,15 +23,6 @@ pub struct FreshSettings {
     ground: Ground,
     saving: Task<()>,
     handle: FocusHandle,
-}
-
-const fn named(ground: Ground) -> Word {
-    match ground {
-        Ground::Dark => Word::GroundDark,
-        Ground::SoftDark => Word::GroundSoftDark,
-        Ground::SoftLight => Word::GroundSoftLight,
-        Ground::Light => Word::GroundLight,
-    }
 }
 
 impl FreshSettings {
@@ -67,41 +58,15 @@ impl FreshSettings {
         });
         cx.notify();
     }
+}
 
-    fn grounds(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        let this = cx.entity().downgrade();
-        let options = Ground::ALL.map(|ground| Opt::new(ground.id(), named(ground).shared(theme.lang)));
-        Choice::new("ground", Word::Ground.shared(theme.lang), options)
-            .picked([self.ground.id()])
-            .on_pick(move |picked, _, cx| {
-                let Some(ground) = picked.first().and_then(|id| Ground::find(id)) else {
-                    return;
-                };
-                let _ = this.update(cx, |this, cx| this.wear(ground, cx));
-            })
-    }
-
-    fn top(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .flex_none()
-            .w_full()
-            .h(unit(TOP))
-            .flex()
-            .items_center()
-            .child(
-                div()
-                    .id("grip")
-                    .window_control_area(WindowControlArea::Drag)
-                    .flex_1()
-                    .h_full(),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .pr(theme.space(Size::M))
-                    .child(self.grounds(theme, cx)),
-            )
-    }
+fn top() -> impl IntoElement {
+    div()
+        .id("grip")
+        .window_control_area(WindowControlArea::Drag)
+        .flex_none()
+        .w_full()
+        .h(unit(TOP))
 }
 
 fn sidebar(theme: &Theme) -> impl IntoElement {
@@ -139,7 +104,7 @@ impl Render for FreshSettings {
             .flex()
             .flex_col()
             .bg(theme.colors.base)
-            .child(self.top(&theme, cx))
+            .child(top())
             .child(
                 div()
                     .flex_1()
