@@ -106,3 +106,35 @@ fn the_hover_preview_keeps_its_order_and_what_was_left_out() {
     let brought = changed(&old, &Value::Null).island;
     assert_eq!(Value::Object(brought), json!({ "trigger": "preview", "peek_auto_expand_ms": 1_500.0, "peek": peek }));
 }
+
+#[test]
+fn places_on_the_bar_move_to_the_new_names_and_the_rest_are_kept() {
+    let old = json!({ "version": 1, "items": [
+        { "id": "bar-clock", "zone": "left" },
+        { "id": "usage:claude", "zone": "right", "hidden": true },
+        { "id": "usage:codex", "zone": "center" },
+        { "id": "usage:gemini", "zone": "right" },
+        { "id": "music", "zone": "right", "shelf": true },
+        { "id": "status-light", "zone": "left" },
+        { "id": "plugin:someone:thing", "zone": "right", "hidden": true },
+        { "id": "mail", "zone": "top" },
+        { "zone": "left" },
+    ] });
+    assert_eq!(
+        super::bar::changed(&old),
+        Some(json!([
+            { "id": "@fuyu/world-clock#clock", "zone": "left", "hidden": false, "in_more": false },
+            { "id": "@fuyu/agent-usage#bar", "zone": "center", "hidden": false, "in_more": false },
+            { "id": "@fuyu/music#playing", "zone": "right", "hidden": false, "in_more": true },
+            { "id": "status-light", "zone": "left", "hidden": false, "in_more": false },
+            { "id": "plugin:someone:thing", "zone": "right", "hidden": true, "in_more": false },
+        ]))
+    );
+}
+
+#[test]
+fn a_bar_never_arranged_brings_nothing() {
+    for old in [Value::Null, json!({ "version": 2, "items": [{ "id": "music", "zone": "left" }] }), json!({ "version": 1, "items": [] })] {
+        assert_eq!(super::bar::changed(&old), None, "{old}");
+    }
+}
