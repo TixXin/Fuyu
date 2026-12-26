@@ -60,6 +60,8 @@ use crate::{
 };
 
 mod leaving;
+#[cfg(debug_assertions)]
+mod live;
 #[cfg(target_os = "macos")]
 mod mac;
 mod moments;
@@ -73,6 +75,8 @@ const LOOK_AROUND: Duration = Duration::from_millis(800);
 const SETTLED: Duration = Duration::from_millis(400);
 
 pub enum Event {
+    #[cfg(debug_assertions)]
+    Live(Box<live::Change>),
     Moment(Moment),
     Tray(TrayTold),
     Update(Updated),
@@ -340,6 +344,8 @@ impl Front {
             return self.leave(cx);
         }
         match event {
+            #[cfg(debug_assertions)]
+            Event::Live(change) => cx.update(|cx| change.apply(&self.settings, cx)),
             Event::Moment(moment) => self.moment(moment, cx),
             Event::Tray(TrayTold::Clicked(icon)) => {
                 tray::ask_login(self.login.as_ref(), &self.events, cx);
@@ -735,6 +741,8 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         slips,
         updates,
     };
+    #[cfg(debug_assertions)]
+    live::listen(front.events.clone(), Arc::clone(&front.engine));
     front.wanted(asks, cx);
     cx.spawn(async move |cx| {
         loop {
