@@ -58,29 +58,36 @@ impl SideWing {
         let kept: Rc<RefCell<Option<Panel>>> = Rc::default();
         let slot = Rc::clone(&kept);
         let opening = cx.open_window(options(size), move |window: &mut Window, cx| {
+            let closing = Rc::clone(&told);
+            window.on_window_should_close(cx, move |_, _| {
+                closing(Moment::AskedToClose);
+                false
+            });
             let panel = Panel::adopt(window, Kind::Popup, told);
             *slot.borrow_mut() = panel
                 .inspect_err(|error| log::error!("nobody can look after the side wing: {error}"))
                 .ok();
             cx.new(|cx| view(window, cx))
         });
-        let making = cx.spawn(async move |wing, cx| {
-            let made = opening.await;
-            drop(wing.update(cx, |wing, cx| match made {
+        self.pane_mut(which).making = true;
+        cx.spawn(async move |wing, cx| {
+            match opening.await {
                 Ok(window) => {
                     let panel = kept.borrow_mut().take();
                     let made = Made {
                         window: window.into(),
                         panel,
                     };
-                    wing.ready(which, made, cx);
+                    if wing.update(cx, |wing, cx| wing.ready(which, made, cx)).is_err() {
+                        drop(window.update(cx, |_, window, _| window.remove_window()));
+                    }
                 }
                 Err(error) => {
                     log::error!("the side wing did not open: {error:#}");
-                    wing.pane_mut(which).making = None;
+                    drop(wing.update(cx, |wing, _| wing.pane_mut(which).making = false));
                 }
-            }));
-        });
-        self.pane_mut(which).making = Some(making);
+            }
+        })
+        .detach();
     }
 }

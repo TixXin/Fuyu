@@ -66,6 +66,16 @@ impl Wing {
         self.view != View::Handle
     }
 
+    pub fn watches_leave(&self, rules: &Rules) -> bool {
+        self.is_open() && !rules.pinned && rules.opens == Opens::Hover
+    }
+
+    pub fn forget_pointer(&mut self) {
+        self.inside = self.is_open() && (self.inside || matches!(self.next, Some((_, Next::Leave))));
+        self.shy = false;
+        self.next = None;
+    }
+
     pub fn due(&self) -> Option<f64> {
         self.next.as_ref().map(|(at, _)| *at)
     }
@@ -92,7 +102,7 @@ impl Wing {
     }
 
     fn leave_soon(&mut self, now: f64, rules: &Rules) {
-        if self.is_open() && !self.inside && !rules.pinned && rules.opens == Opens::Hover {
+        if self.watches_leave(rules) && !self.inside {
             self.next = Some((now + rules.leave_ms, Next::Leave));
         }
     }
@@ -124,9 +134,14 @@ impl Wing {
     }
 
     pub fn close(&mut self) {
+        self.close_at(self.inside);
+    }
+
+    pub fn close_at(&mut self, over_handle: bool) {
         self.view = View::Handle;
         self.next = None;
-        self.shy = self.inside;
+        self.inside = over_handle;
+        self.shy = over_handle;
     }
 
     pub fn lost_keyboard(&mut self, rules: &Rules) {
@@ -140,7 +155,8 @@ impl Wing {
         if rules.pinned || stranded {
             self.view = View::Drawer;
         }
-        if rules.pinned {
+        let hover_due = matches!(self.next, Some((_, Next::Open | Next::Leave)));
+        if rules.pinned || hover_due && rules.opens != Opens::Hover {
             self.next = None;
         } else if self.next.is_none() {
             self.leave_soon(now, rules);
