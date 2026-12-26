@@ -198,6 +198,10 @@ impl Relay {
                 self.0.phones.moved(&shown.id);
                 Some((Some(phone), Failure::new(code::TOO_LONG, "this is answered at the computer")))
             }
+            Ok(phone) if !self.0.gate.taker(&agent).is_some_and(|holder| self.0.phones.is_shipped(&holder)) => {
+                self.0.phones.moved(&shown.id);
+                Some((Some(phone), Failure::new(code::NOT_SHIPPED, "the plugin that asks did not come with Fuyu")))
+            }
             Ok(_) => None,
             Err((phone, why)) => Some((phone.as_ref(), phones::not_allowed(why))),
         };

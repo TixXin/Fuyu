@@ -53,6 +53,9 @@ pub mod code {
     pub const NOT_USER: &str = "not-user";
     /// `by_phone`: the request is longer than a phone shows, so it is answered at the computer.
     pub const TOO_LONG: &str = "too-long";
+    /// `by_phone`: the plugin that holds the request is not the one that came with Fuyu, so it is
+    /// answered at the computer.
+    pub const NOT_SHIPPED: &str = "not-shipped";
     /// The answer of a phone could not be written down, so it was not given.
     pub const NOT_NOTED: &str = "not-noted";
 }

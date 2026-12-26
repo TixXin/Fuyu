@@ -117,8 +117,14 @@ fn encoded(public: &[u8]) -> String {
     URL_SAFE_NO_PAD.encode(public)
 }
 
+fn turns_or_hides(letter: char) -> bool {
+    let point = u32::from(letter);
+    matches!(point, 0x00AD | 0x061C | 0x180E | 0x200B..=0x200F | 0x2028..=0x202E | 0x2060..=0x206F | 0xFEFF)
+}
+
 fn name_of(phone: &Phone) -> String {
-    phone.name.chars().filter(|letter| !letter.is_control()).take(LONGEST_NAME).collect()
+    let seen = |letter: &char| !letter.is_control() && !turns_or_hides(*letter);
+    phone.name.chars().filter(seen).take(LONGEST_NAME).collect()
 }
 
 fn failed(why: impl ToString) -> Failure {
@@ -355,7 +361,7 @@ impl Phones {
         written
     }
 
-    fn is_shipped(&self, plugin: &str) -> bool {
+    pub(crate) fn is_shipped(&self, plugin: &str) -> bool {
         self.0.shipped.is_shipped(plugin)
     }
 

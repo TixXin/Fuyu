@@ -4,7 +4,7 @@ use std::sync::Arc;
 use fuyu_contracts_agents::approvals::code::{CHANGED, NOT_USER, SETTLED, UNKNOWN, UNSUPPORTED};
 use fuyu_contracts_agents::approvals::{Decide, Grant, Kind, Verdict};
 use fuyu_plugin::api::{Caller, Failure};
-use fuyu_system_relay::code::TOO_LONG;
+use fuyu_system_relay::code::{NOT_SHIPPED, TOO_LONG};
 use serde_json::{Value, json};
 
 use crate::calls::answers_of;
@@ -112,11 +112,12 @@ fn refused(failure: Failure) -> Refused {
         "not-permitted" => "NOT_PERMITTED",
         "rate-limited" => "RATE_LIMITED",
         Failure::BAD_PARAMS => "BAD_PARAMS",
-        UNSUPPORTED | TOO_LONG => "UNSUPPORTED_KIND",
+        UNSUPPORTED | TOO_LONG | NOT_SHIPPED => "UNSUPPORTED_KIND",
         _ => "FAILED",
     };
     let message = match failure.code.as_str() {
         NOT_USER => "This phone may not allow requests. Tick it at the computer first, in Fuyu's settings under Plugin settings, Answering approvals.".to_owned(),
+        NOT_SHIPPED => "The plugin that asks is not the one that came with Fuyu. Answer it at the computer.".to_owned(),
         TOO_LONG => "This request is too long to allow from a phone. Answer it at the computer.".to_owned(),
         _ => failure.message,
     };

@@ -333,7 +333,7 @@ fn a_plugin_that_only_has_the_name_is_refused() {
         bench.bundle.lock().unwrap().remove(impostor);
         bench.taps(1, &allows(waits.number));
         if impostor == HOLDER {
-            bench.passes(&waits.shown).unwrap();
+            assert_eq!(bench.passes(&waits.shown).unwrap_err().code, code::NOT_SHIPPED);
         } else {
             refused(bench.passes(&waits.shown));
             assert!(!bench.phones.is_phone(&through(&[REMOTE, LIST])));
@@ -341,6 +341,12 @@ fn a_plugin_that_only_has_the_name_is_refused() {
         refused(bench.gives(&waits.shown, Reply::Allow));
         assert!(!waits.sent.is_finished());
     }
+    let bench = Bench::new();
+    let waits = bench.waits("one");
+    bench.taps(1, &allows(waits.number));
+    bench.passes(&waits.shown).unwrap();
+    bench.bundle.lock().unwrap().remove(HOLDER);
+    refused(bench.gives(&waits.shown, Reply::Allow));
     let bench = Bench::new();
     let waits = bench.waits("one");
     bench.bundle.lock().unwrap().remove(REMOTE);
@@ -468,4 +474,13 @@ fn two_phones_of_one_name_are_told_apart_in_what_the_computer_says() {
     bench.taps(1, &allows(waits.number));
     let first = bench.phones.list().unwrap().remove(0);
     assert_eq!(bench.passes(&waits.shown).unwrap(), format!("One ({})", first.fingerprint()));
+}
+
+#[test]
+fn a_name_that_turns_the_text_around_is_shown_without_that() {
+    let bench = Bench::new();
+    let name = "Pock\u{202E}et\u{200B} \u{2066}one\u{7}";
+    bench.phones.told(&through(&[REMOTE]), vec![phone(3, name)]).unwrap();
+    let names: Vec<String> = bench.phones.list().unwrap().into_iter().map(|phone| phone.name).collect();
+    assert_eq!(names, ["Pocket one"]);
 }

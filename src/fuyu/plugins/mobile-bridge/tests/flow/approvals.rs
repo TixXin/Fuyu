@@ -181,6 +181,7 @@ fn what_the_computer_answers_is_told_in_the_words_phones_know() {
         ("rate-limited", "RATE_LIMITED"),
         ("unsupported", "UNSUPPORTED_KIND"),
         ("too-long", "UNSUPPORTED_KIND"),
+        ("not-shipped", "UNSUPPORTED_KIND"),
         ("not-noted", "FAILED"),
         ("gone", "FAILED"),
     ] {
