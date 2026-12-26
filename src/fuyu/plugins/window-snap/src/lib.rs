@@ -9,7 +9,7 @@ use fuyu_plugin::view::{Banner, IconSource, Tone, empty};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Surface, Texts, export};
 use fuyu_system_base::timer::Wait;
 use fuyu_system_capture::screen::Display;
-use fuyu_system_desktop::windows::Window;
+use fuyu_system_desktop::windows::{Place, Window};
 use serde::{Deserialize, Serialize};
 
 use crate::model::{
@@ -26,7 +26,7 @@ const REASON_SCAN_CHARS: usize = 4_096;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Outcome {
-    Planned { plan: Box<SnapPlan>, large: bool },
+    Placed { plan: Box<SnapPlan>, large: bool },
     Problem { problem: PlanProblem, large: bool },
     Stale,
 }
@@ -289,7 +289,12 @@ async fn resolve(
     }
     match plan_snap_paced(&window, &displays, &system, command, &pacer).await {
         None => Ok(Outcome::Stale),
-        Some(Ok(plan)) => Ok(Outcome::Planned { plan: Box::new(plan), large }),
+        Some(Ok(_)) if pacer.is_stale() => Ok(Outcome::Stale),
+        Some(Ok(plan)) => {
+            let place = Place { id: plan.window_id, bounds: plan.native_frame };
+            windows.place(Caller::default(), place).await?;
+            Ok(Outcome::Placed { plan: Box::new(plan), large })
+        }
         Some(Err(problem)) => Ok(Outcome::Problem { problem, large }),
     }
 }
@@ -327,12 +332,11 @@ impl Plugin for WindowSnap {
         }
         match result {
             Ok(Outcome::Stale) => {}
-            Ok(Outcome::Planned { plan, large }) => {
+            Ok(Outcome::Placed { plan, large }) => {
                 if large {
                     cx.start_afresh(true);
                 }
                 self.last_plan = Some(*plan);
-                self.show_banner(cx.t("notice.needMoveApi").to_owned(), Tone::Warn, cx);
             }
             Ok(Outcome::Problem { problem, large }) => {
                 if large {

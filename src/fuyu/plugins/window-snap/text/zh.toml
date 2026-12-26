@@ -7,7 +7,6 @@ noWindow = "最前面没有能摆的窗口：浮屿自己和系统的窗口不�
 oneDisplay = "只连着一块屏幕，没有别的屏可以搬。"
 noDisplay = "没有检测到可用屏幕。"
 needAccessibility = "要先在「系统设置 → 隐私与安全性 → 辅助功能」里允许浮屿。"
-needMoveApi = "主程序尚未提供移动窗口的系统能力，暂时无法摆好这个窗口。"
 serviceUnavailable = "窗口或屏幕服务暂时不可用。"
 busy = "上一个窗口操作还没完成，请稍后再试。"
 timedOut = "读取窗口或屏幕超时，请重试。"

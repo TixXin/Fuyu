@@ -7,7 +7,7 @@ use fuyu_plugin::{Plugin, Point, Surface};
 use fuyu_system_base::timer::{FakeTimer, TimerV1};
 use fuyu_system_capture::screen::{Display, Displays, FakeScreen, Rect, ScreenV1};
 use fuyu_system_desktop::apps::App;
-use fuyu_system_desktop::windows::{Bounds, FakeWindows, Focus, Window, Windows, WindowsV1};
+use fuyu_system_desktop::windows::{Bounds, FakeWindows, Focus, Place, Window, Windows, WindowsV1};
 use serde_json::json;
 use window_snap::model::{SnapCommand, SnapLayout};
 use window_snap::{BANNER, NOTICE_TTL_MS, WindowSnap};
@@ -76,6 +76,11 @@ impl Windows for FailingWindows {
         Box::pin(async move { Err(err) })
     }
 
+    fn place(&self, _caller: Caller, _request: Place) -> BoxFuture<'_, Result<Bounds, Failure>> {
+        let err = self.failure.clone();
+        Box::pin(async move { Err(err) })
+    }
+
     fn covered(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Vec<Bounds>, Failure>> {
         let err = self.failure.clone();
         Box::pin(async move { Err(err) })
@@ -100,6 +105,10 @@ impl Windows for SplitFrontWindows {
 
     fn focus(&self, _caller: Caller, _request: Focus) -> BoxFuture<'_, Result<(), Failure>> {
         Box::pin(async { Ok(()) })
+    }
+
+    fn place(&self, _caller: Caller, request: Place) -> BoxFuture<'_, Result<Bounds, Failure>> {
+        Box::pin(async move { Ok(request.bounds) })
     }
 
     fn covered(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Vec<Bounds>, Failure>> {
@@ -165,7 +174,7 @@ fn texts_and_manifest_commands_match_every_declared_shortcut_and_shape_constrain
 }
 
 #[test]
-fn all_twelve_commands_compute_exact_plans_and_never_persist_state() {
+fn all_twelve_commands_put_the_window_in_its_exact_place_and_never_persist_state() {
     let (mut fake, windows, screen, _) = setup("zh-CN", "windows");
     screen.set_displays(three_displays());
     windows.set_windows(vec![sample_window(7, bounds(100, 100, 800, 600))]);
@@ -186,21 +195,36 @@ fn all_twelve_commands_compute_exact_plans_and_never_persist_state() {
     ];
 
     for (id, layout, target_id, frame) in expected_frames {
+        windows.set_windows(vec![sample_window(7, bounds(100, 100, 800, 600))]);
         fake.command(id);
         let plan = fake.plugin().last_plan().expect("plan");
         assert_eq!(plan.window_id, 7, "cmd={id}");
         assert_eq!(plan.layout, layout, "cmd={id}");
         assert_eq!(plan.target_display_id, target_id, "cmd={id}");
         assert_eq!(plan.native_frame, frame, "cmd={id}");
-        let banner = fake.banner(BANNER).expect("banner");
-        assert_eq!(banner.ttl_ms, NOTICE_TTL_MS);
-        assert_eq!(banner.tone, Tone::Warn);
-        assert!(banner.body.contains("移动窗口"));
+        assert_eq!(windows.places().last(), Some(&Place { id: 7, bounds: frame }), "cmd={id}");
+        assert!(fake.banner(BANNER).is_none(), "cmd={id}");
     }
+    assert_eq!(windows.places().len(), 12);
 
     assert!(!fake.wants_afresh());
     assert_eq!(fake.saved().cloned().unwrap_or_else(|| json!({})), json!({}));
     assert_eq!(fake.stop(), json!({}));
+}
+
+#[test]
+fn a_window_that_cannot_be_moved_is_told_about_and_leaves_no_plan() {
+    for (locale, code, word) in [("zh-CN", "os-permission", "辅助功能"), ("en", "failed", "refused to move")] {
+        let (mut fake, windows, screen, _) = setup(locale, "macos");
+        screen.set_displays(three_displays());
+        windows.set_windows(vec![sample_window(7, bounds(100, 100, 800, 600))]);
+        windows.refuse_places(Some(Failure::new(code, "the program refused to move")));
+        fake.command("left-half");
+        let banner = fake.banner(BANNER).expect("banner");
+        assert_eq!(banner.ttl_ms, NOTICE_TTL_MS);
+        assert!(banner.body.contains(word), "{}", banner.body);
+        assert!(fake.plugin().last_plan().is_none() && windows.places().is_empty());
+    }
 }
 
 #[test]
@@ -412,6 +436,8 @@ fn stale_in_flight_command_aborts_early_when_a_newer_command_is_issued() {
             displays: vec![display("D1", rect(0, 0, 1920, 1080), rect(0, 0, 1920, 1040), 1.0, true)],
         },
     );
+    let place_call = fake.calls().iter().find(|c| c.method == "place").expect("place").id;
+    fake.reply(place_call, &bounds(0, 0, 960, 520));
     assert_eq!(fake.plugin().last_plan().expect("plan").layout, SnapLayout::TopLeft);
 
     fake.reply(first_front, &Some(sample_window(19, bounds(10, 10, 600, 400))));
@@ -423,7 +449,7 @@ fn stale_in_flight_command_aborts_early_when_a_newer_command_is_issued() {
 
     fake.fail(second_front, "failed", "stale failure");
     assert_eq!(fake.plugin().last_plan().expect("plan").layout, SnapLayout::TopLeft);
-    assert_eq!(fake.banner(BANNER).expect("banner").tone, Tone::Warn);
+    assert!(fake.banner(BANNER).is_none());
 }
 
 #[test]
@@ -454,7 +480,7 @@ fn large_display_list_is_processed_in_paced_chunks_and_asks_for_afresh_recycle()
         "5,000 displays must yield turns via timer/v1::wait"
     );
     assert!(fake.wants_afresh());
-    fake.audit(&banner_surface());
+    assert!(fake.banner(BANNER).is_none());
 }
 
 #[test]

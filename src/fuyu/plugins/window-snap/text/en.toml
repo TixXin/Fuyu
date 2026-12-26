@@ -7,7 +7,6 @@ noWindow = "There is no window in front to snap: Fuyu's own and system windows a
 oneDisplay = "Only one display is connected, so there is nowhere to move it."
 noDisplay = "No connected display was detected."
 needAccessibility = "Allow Fuyu in System Settings → Privacy & Security → Accessibility first."
-needMoveApi = "Fuyu does not yet expose the system capability to move windows, so this window could not be placed."
 serviceUnavailable = "The window or display service is temporarily unavailable."
 busy = "Another window operation is still in progress. Please try again."
 timedOut = "Reading window or display information timed out. Please try again."
