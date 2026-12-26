@@ -6,6 +6,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+use app_kernel::home::{self, Held, Taken};
+
 use crate::{
     goodbye::Step,
     places::Places,
@@ -16,7 +18,7 @@ use crate::{
 #[cfg_attr(target_os = "macos", path = "line/mac.rs")]
 mod line;
 
-pub use line::{OldName, hear_the_old};
+pub use line::{OldName, is_free};
 
 const LONGEST: u64 = 256 * 1024;
 const PAUSE: Duration = Duration::from_millis(50);
@@ -33,12 +35,27 @@ pub enum Turn {
 
 fn try_lock(data: &Path) -> io::Result<Option<File>> {
     fs::create_dir_all(data)?;
-    let file = OpenOptions::new().create(true).truncate(false).write(true).open(data.join("fuyu.lock"))?;
+    let file = OpenOptions::new().create(true).truncate(false).write(true).open(data.join(home::LOCAL_LOCK))?;
     match file.try_lock() {
         Ok(()) => Ok(Some(file)),
         Err(TryLockError::WouldBlock) => Ok(None),
         Err(TryLockError::Error(error)) => Err(error),
     }
+}
+
+pub fn home_free(places: &Places, computer: &str) -> bool {
+    match home::taken(&places.data, computer) {
+        Taken::Free => true,
+        Taken::By { .. } => false,
+        Taken::Unclear { .. } => home::watch_until_clear(&places.data),
+    }
+}
+
+pub fn hold_home(places: &Places, computer: &str) -> io::Result<Option<Held>> {
+    if !home_free(places, computer) {
+        return Ok(None);
+    }
+    home::hold(&places.data, computer).map(Some)
 }
 
 pub fn take_turn(places: &Places, asks: Option<&Asks>, patience: Duration) -> io::Result<Turn> {
@@ -59,8 +76,9 @@ pub fn take_turn(places: &Places, asks: Option<&Asks>, patience: Duration) -> io
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
 pub enum Old {
-    Gone(Option<line::Kept>),
+    Gone,
     StillOpen,
 }
 
@@ -68,22 +86,16 @@ pub fn old_name(identity: &str) -> Option<line::OldName> {
     (identity == OLD_IDENTITY).then(|| line::old_name(identity))
 }
 
-pub fn is_free(name: &OldName) -> bool {
-    !matches!(line::claim(name), Ok(None))
-}
-
-pub fn wait_out_the_old(name: &line::OldName, patience: Duration) -> Old {
+pub fn wait_out_the_old(name: &OldName, patience: Duration, called: Handed) -> io::Result<Old> {
     let begun = Instant::now();
     loop {
-        match line::claim(name) {
-            Ok(Some(kept)) => return Old::Gone(Some(kept)),
-            Ok(None) if begun.elapsed() >= patience => return Old::StillOpen,
-            Ok(None) => std::thread::sleep(PAUSE),
-            Err(error) => {
-                log::warn!("an old version started later will not be kept out: {error}");
-                return Old::Gone(None);
-            }
+        if line::listen(name, &called)? {
+            return Ok(Old::Gone);
         }
+        if begun.elapsed() >= patience {
+            return Ok(Old::StillOpen);
+        }
+        std::thread::sleep(PAUSE);
     }
 }
 
@@ -139,6 +151,28 @@ mod tests {
 
     fn asks(link: &str) -> Asks {
         Asks { links: vec![link.to_owned()], ..Asks::default() }
+    }
+
+    #[test]
+    fn a_cloud_heartbeat_guards_the_home_without_replacing_the_local_lock() {
+        let folder = tempfile::tempdir().unwrap();
+        let places = Places { data: folder.path().to_owned(), plugins: None };
+        let _turn = take_turn(&places, None, Duration::ZERO).unwrap();
+        let signed = places.data.join(home::LOCK);
+        let other = home::hold(&places.data, "other").unwrap();
+        assert!(hold_home(&places, "here").unwrap().is_none());
+        assert!(matches!(home::taken(&places.data, "here"), Taken::By { .. }));
+        drop(other);
+        fs::write(&signed, "").unwrap();
+        let here = hold_home(&places, "here").unwrap().unwrap();
+        assert!(matches!(home::taken(&places.data, "other"), Taken::By { .. }));
+        assert!(matches!(take_turn(&places, None, Duration::ZERO).unwrap(), Turn::Taken));
+        drop(here);
+        assert!(!signed.exists());
+        assert!(matches!(take_turn(&places, None, Duration::ZERO).unwrap(), Turn::Taken));
+        fs::create_dir(&signed).unwrap();
+        assert!(hold_home(&places, "here").unwrap().is_none());
+        assert!(signed.is_dir());
     }
 
     #[test]

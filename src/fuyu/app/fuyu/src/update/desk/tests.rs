@@ -24,12 +24,17 @@ impl Fetch for Web {
 #[derive(Default)]
 struct Seen {
     offline: bool,
+    confirmed: Mutex<usize>,
     said: Mutex<Vec<Said>>,
     handed: Mutex<Vec<Plan>>,
     browsed: Mutex<Vec<String>>,
 }
 
 impl Outside for Arc<Seen> {
+    fn confirmed(&self) {
+        *self.confirmed.lock().unwrap() += 1;
+    }
+
     fn fetch(&self) -> Option<Box<dyn Fetch>> {
         (!self.offline).then(|| Box::new(Web) as Box<dyn Fetch>)
     }
@@ -70,6 +75,33 @@ fn desk(folder: &Path, portable: bool, seen: &Arc<Seen>) -> Desk<Arc<Seen>> {
 
 fn said(seen: &Seen) -> Vec<Said> {
     std::mem::take(&mut seen.said.lock().unwrap())
+}
+
+#[test]
+fn the_crash_guard_is_restored_only_after_the_update_is_confirmed() {
+    let (folder, seen) = (tempfile::tempdir().unwrap(), Arc::new(Seen::default()));
+    let desk = desk(folder.path(), false, &seen);
+    let plan = Plan {
+        from: "0.0.1".into(),
+        to: VERSION.into(),
+        install: desk.setup.install.clone(),
+        program: desk.setup.program.clone(),
+        installer: folder.path().join("package"),
+        work: desk.setup.work.clone(),
+        waits_for: 1,
+        made_ms: 0,
+        format: DATA_FORMAT,
+        give_up: false,
+    };
+    keep_previous(&plan).unwrap();
+    let healthy = plan.work.join(app_market::update::HEALTHY);
+    std::fs::create_dir(&healthy).unwrap();
+    desk.settle();
+    assert_eq!(*seen.confirmed.lock().unwrap(), 0);
+    std::fs::remove_dir(&healthy).unwrap();
+    desk.settle();
+    assert_eq!(std::fs::read_to_string(&healthy).unwrap(), VERSION);
+    assert_eq!(*seen.confirmed.lock().unwrap(), 1);
 }
 
 #[test]

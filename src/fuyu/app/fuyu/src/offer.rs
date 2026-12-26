@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use app_kernel::{Package, Source};
+use app_kernel::{Kernel, Package, Patience, Source, Status};
 use app_market::{Refused, Vouched, is_older, market::{Key, Stuck}};
 use app_shell_core::arbiter::{
     attention::Cause,
@@ -49,7 +49,7 @@ pub enum Told {
     Read(Offer),
     Unread { file: String, why: Unfit },
     Pressed { key: String, action: String },
-    Installed { title: String, well: bool },
+    Installed { title: String, well: bool, off: bool },
 }
 
 #[derive(Default)]
@@ -149,8 +149,12 @@ pub fn unread(file: &str, why: &Unfit, lang: Lang) -> Notice {
     say(format!("unread {file}"), Word::NotAPlugin.text(lang).to_owned(), format!("{file} · {}", why.word.text(lang)))
 }
 
-pub fn installed(title: &str, well: bool, lang: Lang) -> Notice {
-    let (word, body) = if well { (Word::Installed, "") } else { (Word::NotInstalled, Word::SeeLog.text(lang)) };
+pub fn installed(title: &str, well: bool, off: bool, lang: Lang) -> Notice {
+    let (word, body) = match (well, off) {
+        (false, _) => (Word::NotInstalled, Word::SeeLog.text(lang)),
+        (true, true) => (Word::Installed, Word::InstalledOff.text(lang)),
+        (true, false) => (Word::Installed, ""),
+    };
     say(format!("installed {title}"), word.text(lang).replace("{}", title), body.to_owned())
 }
 
@@ -187,6 +191,16 @@ impl Offers {
 }
 
 impl Offer {
+    pub async fn install(&self, kernel: &Kernel, safe: bool) -> Result<bool, String> {
+        if safe {
+            let id = kernel.install_off(self.folder(), self.official, Patience::User).await?;
+            Ok(matches!(kernel.status(&id), Some(Status::Off { .. })))
+        } else {
+            kernel.install(self.folder(), self.official, Patience::User).await?;
+            Ok(false)
+        }
+    }
+
     pub fn folder(&self) -> PathBuf {
         self.folder.path().to_owned()
     }

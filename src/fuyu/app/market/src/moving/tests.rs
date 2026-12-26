@@ -152,7 +152,7 @@ fn it_moves_at_the_next_start_and_leaves_the_old_folder_as_it_was() {
     assert_eq!(world.open(), Some(Ok(Turned::Arrived)));
     assert_eq!(world.open(), None);
     let mut after = tree(&world.old());
-    after.remove(LOCK);
+    after.remove(LOCAL_LOCK);
     assert_eq!(after, before);
     assert!(is_clean(&world.new_place()));
 }
@@ -349,6 +349,21 @@ fn going_to_the_usual_folder_takes_the_pointer_away() {
     assert_eq!(taken_along(&world.notes()), ours());
 }
 
+#[test]
+fn moving_out_and_back_never_writes_or_deletes_the_legacy_pointer() {
+    let world = World::new();
+    let legacy = world.notes().join("home.json");
+    let original = serde_json::json!({ "home": world.old() }).to_string();
+    fs::write(&legacy, &original).unwrap();
+    for to in [world.new_place(), world.notes()] {
+        world.ask(&to).unwrap();
+        assert_eq!(world.open(), Some(Ok(Turned::OpenAgain)));
+        assert_eq!(fs::read_to_string(&legacy).unwrap(), original);
+        assert_eq!(world.data(), to);
+        assert_eq!(world.open(), Some(Ok(Turned::Arrived)));
+    }
+}
+
 fn moved() -> World {
     let world = World::new();
     world.ask(&world.new_place()).unwrap();
@@ -394,7 +409,7 @@ fn the_old_is_not_deleted_while_it_is_the_one_in_use_or_another_folder() {
     let held = hold(&world.old()).unwrap();
     assert_eq!(delete(), Err(Trouble::InUse));
     drop(held);
-    fs::remove_file(world.old().join(LOCK)).unwrap();
+    fs::remove_file(world.old().join(LOCAL_LOCK)).unwrap();
     assert_eq!(tree(&world.old()), before);
     let away = world.home.path().join("away");
     fs::rename(world.old(), &away).unwrap();

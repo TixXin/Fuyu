@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use app_kernel::home::{LOCK, POINTER, Taken, taken, this_computer};
+use app_kernel::home::{LOCAL_LOCK, LOCK, POINTER, PREVIOUS_POINTER, Taken, taken, this_computer};
 use serde::{Deserialize, Serialize};
 
 use crate::backup::{
@@ -138,13 +138,12 @@ fn at(path: &Path) -> impl FnOnce(io::Error) -> Trouble + '_ {
 }
 
 fn hold(folder: &Path) -> Result<File, Trouble> {
-    let path = folder.join(LOCK);
+    let path = folder.join(LOCAL_LOCK);
     let mut options = OpenOptions::new();
     let options = options.create(true).truncate(false).write(true);
     let file = options.open(&path).map_err(at(&path))?;
     file.try_lock().map_err(|_| Trouble::InUse)?;
-    let is_signed = file.metadata()?.len() > 0;
-    if is_signed && taken(folder, &this_computer()) != Taken::Free {
+    if taken(folder, &this_computer()) != Taken::Free {
         return Err(Trouble::InUse);
     }
     Ok(file)
@@ -271,7 +270,7 @@ impl Moves<'_> {
         }
         for entry in inside {
             let name = entry.map_err(at(to))?.file_name();
-            if ![LOCK, POINTER, WANTED].iter().any(|known| name == *known) {
+            if ![LOCAL_LOCK, LOCK, POINTER, PREVIOUS_POINTER, WANTED].iter().any(|known| name == *known) {
                 return Err(Trouble::NotEmpty);
             }
         }
@@ -409,7 +408,7 @@ impl Moves<'_> {
 
     fn point(&self, to: &Path) -> Result<(), Trouble> {
         let path = self.notes.join(POINTER);
-        if is_same(to, self.notes) {
+        if is_same(to, self.notes) && !files::is_there(&self.notes.join(PREVIOUS_POINTER))? {
             return files::remove(&path).map_err(at(&path));
         }
         let home = to.to_str().ok_or(Trouble::NotAbsolute)?.to_owned();

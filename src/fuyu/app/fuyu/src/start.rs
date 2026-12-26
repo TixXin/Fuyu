@@ -42,10 +42,30 @@ pub struct Asks {
     pub dev_failed: Vec<String>,
     #[serde(default)]
     pub quit: bool,
+    #[serde(default, with = "safe", skip_serializing_if = "Option::is_none")]
+    pub safe: Option<Level>,
+}
+
+mod safe {
+    use super::*;
+
+    pub fn serialize<S: serde::Serializer>(level: &Option<Level>, to: S) -> Result<S::Ok, S::Error> {
+        level.map(safely).serialize(to)
+    }
+
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Level>, D::Error> {
+        match Option::<String>::deserialize(from)?.as_deref() {
+            Some(SAFE) => Ok(Some(Level::Official)),
+            Some(SAFE_NOTHING) => Ok(Some(Level::Nothing)),
+            None => Ok(None),
+            Some(_) => Err(serde::de::Error::custom("unknown safe mode")),
+        }
+    }
 }
 
 impl Asks {
     pub fn add(&mut self, more: Asks) {
+        self.safe = self.safe.max(more.safe);
         self.links.extend(more.links);
         self.files.extend(more.files);
         self.dev.extend(more.dev);

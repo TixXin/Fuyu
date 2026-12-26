@@ -1,6 +1,6 @@
 use std::{
     sync::{Arc, mpsc},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use windows::Win32::{
@@ -11,7 +11,7 @@ use windows::Win32::{
 
 use super::{
     super::{Old, wait_out_the_old},
-    OLD_SPEAKS, hear_the_old, window_of,
+    OLD_SPEAKS, claim, is_free, window_of,
 };
 use crate::start::Asks;
 
@@ -23,14 +23,7 @@ fn name(test: &str) -> String {
 
 fn found(name: &str) -> HWND {
     let (class, title) = window_of(name);
-    let begun = Instant::now();
-    loop {
-        match unsafe { FindWindowW(&class, &title) } {
-            Ok(window) => return window,
-            Err(error) => assert!(begun.elapsed() < SOON, "no window to speak to: {error}"),
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    unsafe { FindWindowW(&class, &title) }.expect("the window must already be listening")
 }
 
 fn says(window: HWND, kind: usize, said: &str) -> LRESULT {
@@ -41,9 +34,10 @@ fn says(window: HWND, kind: usize, said: &str) -> LRESULT {
 #[test]
 fn an_old_fuyu_started_later_ends_itself_and_what_it_was_asked_comes_here() {
     let name = name("later");
-    let Old::Gone(Some(kept)) = wait_out_the_old(&name, Duration::ZERO) else { panic!("the name was not taken") };
     let (give, take) = mpsc::channel();
-    hear_the_old(kept, Arc::new(move |asks| drop(give.send(asks)))).unwrap();
+    let ready = wait_out_the_old(&name, Duration::ZERO, Arc::new(move |asks| drop(give.send(asks))));
+    assert_eq!(ready.unwrap(), Old::Gone);
+    assert!(!is_free(&name).unwrap());
     let window = found(&name);
     assert_eq!(says(window, OLD_SPEAKS, "C:\\somewhere|C:\\Fuyu\\fuyu.exe\0"), LRESULT(1));
     assert_eq!(take.recv_timeout(SOON).unwrap(), Asks::default());
@@ -61,8 +55,29 @@ fn an_old_fuyu_started_later_ends_itself_and_what_it_was_asked_comes_here() {
 #[test]
 fn an_old_fuyu_that_stays_open_is_waited_for_and_one_that_leaves_makes_room() {
     let name = name("stays");
-    let Old::Gone(Some(theirs)) = wait_out_the_old(&name, Duration::ZERO) else { panic!("the name was not taken") };
-    assert!(matches!(wait_out_the_old(&name, Duration::from_millis(200)), Old::StillOpen));
+    let theirs = claim(&name).unwrap().unwrap();
+    assert_eq!(wait_out_the_old(&name, Duration::from_millis(200), Arc::new(|_| {})).unwrap(), Old::StillOpen);
     drop(theirs);
-    assert!(matches!(wait_out_the_old(&name, SOON), Old::Gone(Some(_))));
+    assert_eq!(wait_out_the_old(&name, SOON, Arc::new(|_| {})).unwrap(), Old::Gone);
+}
+
+#[test]
+fn a_name_that_cannot_be_checked_is_not_free_even_when_waiting() {
+    use std::os::windows::io::{FromRawHandle, OwnedHandle};
+    use windows::{Win32::System::Threading::CreateEventW, core::HSTRING};
+
+    let name = name("occupied");
+    let other = HSTRING::from(format!("{name}-sim"));
+    let handle = unsafe { CreateEventW(None, false, false, &other) }.unwrap();
+    let _held = unsafe { OwnedHandle::from_raw_handle(handle.0) };
+    assert!(is_free(&name).is_err());
+    assert!(wait_out_the_old(&name, Duration::ZERO, Arc::new(|_| {})).is_err());
+}
+
+#[test]
+fn a_window_class_too_long_to_register_leaves_the_mutex_free() {
+    let name = format!("{:x<254}", name("long"));
+    assert!(is_free(&name).unwrap());
+    assert!(wait_out_the_old(&name, Duration::ZERO, Arc::new(|_| {})).is_err());
+    assert!(is_free(&name).unwrap());
 }

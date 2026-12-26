@@ -58,6 +58,9 @@ words! {
     DevHint: "Fuyu 开发版", "Fuyu Dev";
     KeepsCrashing: "浮屿连着崩了好几次，先不自动打开了。\n\n要用安全模式再打开一次吗？", "Fuyu crashed several times in a row, so it stopped reopening itself.\n\nOpen it once more in safe mode?";
     Stuck: "浮屿已经开着，但没有回应。它可能是用管理员身份打开的，也可能正在退出，等一会儿再试。", "Fuyu is already open but does not answer. It may be running as administrator, or it may be closing. Try again in a moment.";
+    HomeBusy: "数据目录可能正被另一台电脑使用。请先在那台电脑上退出浮屿。如果已经关机，请等 3 分钟再试。", "Another computer may be using this data folder. Quit Fuyu there first. If that computer is off, try again in 3 minutes.";
+    CannotLock: "无法锁定数据目录，浮屿暂时打不开。", "Fuyu cannot open because it could not lock the data folder.";
+    OldUnknown: "无法确认旧版浮屿是否已退出。为避免两个版本同时运行，新版暂时不会打开。", "Fuyu could not check that the old version has quit. The new version will stay closed to avoid running both at once.";
     OldStillOpen: "另一个浮屿还开着，多半是旧版。快捷键和 AI 钩子现在由它管，两个一起开会互相抢。\n\n要等它退出后，自动打开这一个吗？退出它：点它的菜单栏图标或托盘图标，选「退出」。", "Another Fuyu is still open, most likely the old version. It looks after the shortcuts and the AI hooks, and two at once would get in each other's way.\n\nWait for it to quit and then open this one by itself? To quit it, use its menu bar or tray icon.";
     WaitingHint: "Fuyu：等旧版退出", "Fuyu: waiting for the old version to quit";
     WaitingRow: "旧版浮屿还开着，等它退出", "The old Fuyu is open, waiting for it to quit";
@@ -84,6 +87,7 @@ words! {
     InstallIt: "装上", "Install";
     NotNow: "不装", "Not now";
     Installed: "「{}」装好了", "“{}” is installed";
+    InstalledOff: "安全模式下已停用。要单独排查，可在设置里手动启用。", "Disabled in safe mode. You can turn it on in Settings to test it separately.";
     NotInstalled: "「{}」没装上", "“{}” was not installed";
     NotAPlugin: "这个文件装不了", "This file cannot be installed";
     Restored: "数据已经换回备份那时的样子", "Your data is back as it was in the backup";

@@ -477,13 +477,15 @@ impl Engine {
             drop(events.unbounded_send(Event::Offer(offer.refused(why))));
             return;
         }
+        let safe = self.safe;
         let work = async move {
-            let trouble = kernel.install(offer.folder(), offer.official, Patience::User).await.err();
+            let result = offer.install(&kernel, safe).await;
             if let Some(market) = market {
                 market.apply_revoked().await;
             }
-            log::info!("{} from a file: {}", offer.id, trouble.as_deref().unwrap_or("installed"));
-            drop(events.unbounded_send(Event::Offer(Told::Installed { title: offer.title.clone(), well: trouble.is_none() })));
+            log::info!("{} from a file: {}", offer.id, result.as_ref().err().map_or("installed", String::as_str));
+            let told = Told::Installed { title: offer.title, well: result.is_ok(), off: result.unwrap_or(false) };
+            drop(events.unbounded_send(Event::Offer(told)));
         };
         if let Some(runtime) = &*self.runtime.lock().unwrap_or_else(PoisonError::into_inner) {
             runtime.spawn(work);

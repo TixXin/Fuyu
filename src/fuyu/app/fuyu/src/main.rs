@@ -57,6 +57,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use app_kernel::home::{self, Source};
 use app_sandbox::{Options, Reopen, Sandbox};
 use app_shell_settings::{Level, Safe};
 use futures::channel::mpsc;
@@ -92,17 +93,21 @@ fn main() -> ExitCode {
     }
 }
 
-fn sandbox(mood: Mood, revives: bool) -> std::io::Result<Arc<Sandbox>> {
+fn sandbox(mood: Mood, on_trial: bool) -> std::io::Result<Arc<Sandbox>> {
     let program = std::env::current_exe()?;
     let mut args = vec![REVIVED.to_owned()];
     args.extend(mood.level().map(|level| start::safely(level).to_owned()));
     let reopen = Reopen { program: program.to_string_lossy().into_owned(), args };
     let note = Arc::new(|line: String| log::info!("plugins: {line}"));
-    let reopen = revives.then_some(reopen);
-    Ok(Arc::new(Sandbox::new(Options { program, args: vec![PLUGINS.into()], reopen, note })))
+    let sandbox = Sandbox::new(Options { program, args: vec![PLUGINS.into()], reopen: Some(reopen), note });
+    sandbox.set_on_trial(on_trial);
+    Ok(Arc::new(sandbox))
 }
 
-fn open(begun: Instant, why: Why, safe: Option<Level>, asks: Asks, watched: bool) -> ExitCode {
+fn open(begun: Instant, why: Why, safe: Option<Level>, mut asks: Asks, watched: bool) -> ExitCode {
+    let held = why == Why::Asked && app_shell_native::shift_down();
+    let safe = safe.max(held.then_some(Level::Official));
+    asks.safe = safe;
     let lang = Lang::of_this_computer();
     let program = std::env::current_exe().ok();
     let look = || Places::locate(|name| std::env::var_os(name), program.as_deref().and_then(Path::parent));
@@ -114,8 +119,8 @@ fn open(begun: Instant, why: Why, safe: Option<Level>, asks: Asks, watched: bool
         };
         dialog::retry(Word::Name.text(lang), &format!("{}\n\n{}", word.text(lang), at.display()), lang)
     };
-    let places = match lost::find(look, patience, ask_again) {
-        Ok(Some(places)) => places,
+    let located = match lost::find(look, patience, ask_again) {
+        Ok(Some(located)) => located,
         Ok(None) => return ExitCode::SUCCESS,
         Err(missing) => {
             let mut said = Word::NoFolder.text(lang).to_owned();
@@ -126,11 +131,10 @@ fn open(begun: Instant, why: Why, safe: Option<Level>, asks: Asks, watched: bool
             return ExitCode::FAILURE;
         }
     };
+    let places = located.places;
     let lang = Lang::chosen(tastes::language_in(&places.settings()));
     crash::arm(places.log());
     update::note_a_trial(&places.data, watched);
-    let held = why == Why::Asked && app_shell_native::shift_down();
-    let safe = safe.max(held.then_some(Level::Official));
     let tells = matches!(why, Why::Asked | Why::Autostart);
     let mut turn = match single::take_turn(&places, tells.then_some(&asks), PATIENCE) {
         Ok(Turn::Mine(turn)) => turn,
@@ -145,18 +149,27 @@ fn open(begun: Instant, why: Why, safe: Option<Level>, asks: Asks, watched: bool
             return ExitCode::FAILURE;
         }
     };
-    if let Err(error) = journal::start(&places.log()) {
-        journal::last_words(&places.log(), &format!("no journal: {error}"));
-    }
-    log::info!("starting, {why:?}, safe {safe:?}");
+    let computer = (located.source != Source::AppData).then(home::this_computer);
+    let busy = || {
+        let message = format!("{}\n\n{}", Word::HomeBusy.text(lang), places.data.display());
+        #[cfg(windows)]
+        dialog::tell(Word::Name.text(lang), &message, lang);
+        #[cfg(target_os = "macos")]
+        eprintln!("{message}");
+        ExitCode::FAILURE
+    };
     let mut mood = safe.map_or(Mood::Usual, |level| Mood::Safe(Safe { level, crashed: false }));
     let mut wait = Duration::ZERO;
     if why == Why::Revived {
+        if computer.as_deref().is_some_and(|name| !single::home_free(&places, name)) {
+            return busy();
+        }
         let verdict = revival::count(&places.crashes(), app_system_base::clock::wall_ms());
         mood = verdict.mood(safe);
+        asks.safe = mood.level();
         if verdict.next == Next::Ask {
             let ask = || dialog::ask(Word::Name.text(lang), Word::KeepsCrashing.text(lang), lang);
-            let Some(again) = revival::ask_first(&places, turn, PATIENCE, ask) else {
+            let Some(again) = revival::ask_first(&places, turn, &asks, PATIENCE, ask) else {
                 log::logger().flush();
                 return ExitCode::SUCCESS;
             };
@@ -165,22 +178,52 @@ fn open(begun: Instant, why: Why, safe: Option<Level>, asks: Asks, watched: bool
             wait = verdict.wait;
         }
     }
-    let kept_from_the_old = match single::old_name(places::NAME).map(|name| (single::wait_out_the_old(&name, PATIENCE), name)) {
-        Some((Old::StillOpen, name)) => {
+    let (events, inbox) = mpsc::unbounded();
+    if let Some(name) = single::old_name(places::NAME) {
+        let called = events.clone();
+        let called: single::Handed = Arc::new(move |asks| drop(called.unbounded_send(Event::OldCalled(asks))));
+        let old = loop {
+            match single::wait_out_the_old(&name, PATIENCE, Arc::clone(&called)) {
+                Ok(old) => break old,
+                Err(error) if !waiting::retry(lang, &error) => return ExitCode::SUCCESS,
+                Err(_) => {}
+            }
+        };
+        if old == Old::StillOpen {
             log::warn!("the old version is still open");
             if why == Why::Asked {
                 let ask = || dialog::ask(Word::Name.text(lang), Word::OldStillOpen.text(lang), lang);
-                let Some(again) = revival::ask_first(&places, turn, PATIENCE, ask) else {
+                let Some(again) = revival::ask_first(&places, turn, &asks, PATIENCE, ask) else {
                     log::logger().flush();
                     return ExitCode::SUCCESS;
                 };
                 turn = again;
             }
-            waiting::run(Waiting { name, places, lang, asks, safe: mood.level() }, turn)
+            waiting::run(Waiting { name, places, lang, asks }, turn)
         }
-        Some((Old::Gone(kept), _)) => kept,
-        None => None,
+    }
+    let heartbeat = if let Some(computer) = computer {
+        match single::hold_home(&places, &computer) {
+            Ok(Some(held)) => Some(held),
+            Ok(None) => return busy(),
+            Err(error) => {
+                dialog::tell(Word::Name.text(lang), &format!("{}\n\n{error}", Word::CannotLock.text(lang)), lang);
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        None
     };
+    if let Err(error) = journal::start(&places.log()) {
+        journal::last_words(&places.log(), &format!("no journal: {error}"));
+    }
+    log::info!("starting, {why:?}, safe {safe:?}");
+    if located.source == Source::Pointed
+        && let Some(usual) = Places::usual(|name| std::env::var_os(name))
+        && let Err(error) = home::keep_previous(&usual, &places.data)
+    {
+        log::warn!("the home location could not be saved: {error}");
+    }
     if autostart::is_looked_after(why, places::BESIDE_THE_INSTALLED) {
         autostart::mend_later();
     }
@@ -188,20 +231,12 @@ fn open(begun: Instant, why: Why, safe: Option<Level>, asks: Asks, watched: bool
     if !places::BESIDE_THE_INSTALLED {
         register::offer_later();
     }
-    let (events, inbox) = mpsc::unbounded();
     let (handed, (knock, knocked)) = (events.clone(), knocks::channel());
     let heard: single::Handed = Arc::new(move |asks| {
         drop(handed.unbounded_send(Event::Handed(asks)));
         let _ = knock.send(());
     });
     let door = single::answer_the_door(&places, heard);
-    let called = events.clone();
-    let called: single::Handed = Arc::new(move |asks| drop(called.unbounded_send(Event::OldCalled(asks))));
-    if let Some(kept) = kept_from_the_old
-        && let Err(error) = single::hear_the_old(kept, called)
-    {
-        log::error!("an old version started later will not be answered: {error}");
-    }
     let shut = door.inspect_err(|error| log::error!("a second start will not be heard: {error}")).ok();
     if !wait.is_zero() {
         log::info!("waiting {wait:?} before it opens again");
@@ -231,7 +266,7 @@ fn open(begun: Instant, why: Why, safe: Option<Level>, asks: Asks, watched: bool
         log::logger().flush();
         return ExitCode::FAILURE;
     }
-    goodbye::hold(turn);
+    goodbye::hold(turn, heartbeat);
     if mood == Mood::Usual && backed_up.is_empty() && !on_trial {
         match moving::before_opening(&places, program.as_deref().and_then(Path::parent)) {
             moving::Opening::Here(said) => backed_up.extend(said),
@@ -246,7 +281,7 @@ fn open(begun: Instant, why: Why, safe: Option<Level>, asks: Asks, watched: bool
             }
         }
     }
-    match sandbox(mood, !on_trial) {
+    match sandbox(mood, on_trial) {
         Ok(sandbox) => app::run(Boot { begun, mood, backed_up, lang, asks, places, shut, sandbox, events, inbox }),
         Err(error) => log::error!("Fuyu does not know where it is: {error}"),
     }

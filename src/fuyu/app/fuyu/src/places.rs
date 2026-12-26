@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use app_kernel::home::{Search, Source};
+use app_kernel::home::{self, Search, Source};
 
 const DEVELOPING: &str = "com.tixxin.fuyu-next.dev";
 pub const NAME: &str = match option_env!("FUYU_RELEASE_NAME") {
@@ -34,6 +34,12 @@ pub enum Missing {
     Blocked(PathBuf),
 }
 
+fn used_by_this_version(path: &Path) -> bool {
+    path.join("engine").is_dir()
+        || std::fs::read_dir(path.join(app_market::backup::FOLDER)).into_iter().flatten().flatten()
+            .any(|entry| entry.file_name().to_str().is_some_and(app_market::backup::is_ours_there))
+}
+
 impl Places {
     #[cfg(test)]
     pub fn find(read: impl Fn(&str) -> Option<OsString>, beside: Option<&Path>) -> Result<Self, Missing> {
@@ -51,7 +57,13 @@ impl Places {
                 if let Some(blocked) = home.blocked {
                     return Err(Missing::Blocked(blocked));
                 }
-                (home.path, home.source)
+                if home.source == Source::AppData
+                    && let Some(previous) = home::previous(&usual).filter(|path| used_by_this_version(path))
+                {
+                    (previous, Source::Pointed)
+                } else {
+                    (home.path, home.source)
+                }
             }
         };
         Ok(Located {

@@ -52,6 +52,7 @@ struct Shared {
     retrying: AtomicBool,
     next: AtomicU32,
     guarded: AtomicBool,
+    on_trial: AtomicBool,
     leaving: AtomicBool,
     losses: Mutex<Vec<Instant>>,
     me: Weak<Shared>,
@@ -63,6 +64,7 @@ impl Shared {
     fn hello(&self, key: &Key) -> Hello {
         let guards = *key == Key::Official
             && self.guarded.load(Ordering::SeqCst)
+            && !self.on_trial.load(Ordering::SeqCst)
             && !self.leaving.load(Ordering::SeqCst);
         Hello {
             reopen: self.options.reopen.clone().filter(|_| guards),
@@ -223,10 +225,19 @@ impl Sandbox {
             retrying: AtomicBool::new(false),
             next: AtomicU32::new(1),
             guarded: AtomicBool::new(false),
+            on_trial: AtomicBool::new(false),
             leaving: AtomicBool::new(false),
             losses: Mutex::default(),
             me: me.clone(),
         }))
+    }
+
+    pub fn set_on_trial(&self, waiting: bool) {
+        let lanes = lock(&self.0.lanes);
+        self.0.on_trial.store(waiting, Ordering::SeqCst);
+        if let Some(lane) = lanes.get(&Key::Official) {
+            lane.greet(&self.0.hello(&Key::Official));
+        }
     }
 
     pub fn stand_guard(&self) -> Result<()> {
@@ -352,9 +363,13 @@ mod tests {
                 .map(|key| sandbox.0.lane(key).unwrap().greeted())
         };
         assert_eq!(told(), [None, None, None]);
+        sandbox.set_on_trial(true);
         sandbox.stand_guard().unwrap();
+        assert_eq!(told(), [None, None, None]);
+        sandbox.set_on_trial(false);
         assert_eq!(told(), [Some(reopen), None, None]);
         sandbox.stand_down();
+        sandbox.set_on_trial(false);
         assert_eq!(told(), [None, None, None]);
         sandbox.kill_all();
     }

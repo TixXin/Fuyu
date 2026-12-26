@@ -4,6 +4,7 @@ use std::{
     time::Duration,
 };
 
+use app_kernel::home::Held;
 use app_shell_core::tray::{Deed, IslandNow, MenuPick};
 use app_shell_native::{Moment, TrayTold};
 use app_shell_settings::Reopen;
@@ -13,7 +14,8 @@ use crate::app::Event;
 const LINGER: Duration = Duration::from_secs(1);
 const UNHEARD: Duration = Duration::from_secs(2);
 
-static TURN: Mutex<Option<File>> = Mutex::new(None);
+type Locks = (Option<Held>, File);
+static TURN: Mutex<Option<Locks>> = Mutex::new(None);
 
 pub type Step = Box<dyn Fn() + Send + Sync>;
 
@@ -44,8 +46,8 @@ impl Goodbye {
     }
 }
 
-pub fn hold(turn: File) {
-    *TURN.lock().unwrap_or_else(PoisonError::into_inner) = Some(turn);
+pub fn hold(turn: File, home: Option<Held>) {
+    *TURN.lock().unwrap_or_else(PoisonError::into_inner) = Some((home, turn));
 }
 
 pub fn end() -> ! {

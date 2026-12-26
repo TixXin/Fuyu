@@ -53,6 +53,7 @@ pub enum State {
 pub trait Outside: Send + 'static {
     fn fetch(&self) -> Option<Box<dyn Fetch>>;
     fn say(&self, said: Said);
+    fn confirmed(&self);
     fn hand_over(&self, plan: &Plan) -> io::Result<()> {
         runs::hand_over(plan)
     }
@@ -124,10 +125,7 @@ impl Updates {
         let work = setup.work.clone();
         let mut desk = Desk { setup, outside, shown: Arc::clone(&shown), failures: 0 };
         let run = move || {
-            if waits_to_be_confirmed(&desk.setup.work) {
-                std::thread::sleep(desk.setup.settled);
-                confirm(&desk.setup.work);
-            }
+            desk.settle();
             if let Some(setback) = news_of_failure(&desk.setup.work) {
                 desk.outside.say(match (setback.short, setback.kept) {
                     _ if setback.stuck => Said::DataStays(setback.version),
@@ -179,6 +177,17 @@ struct Desk<O> {
 }
 
 impl<O: Outside> Desk<O> {
+    fn settle(&self) {
+        if waits_to_be_confirmed(&self.setup.work) {
+            std::thread::sleep(self.setup.settled);
+            confirm(&self.setup.work);
+            let healthy = self.setup.work.join(app_market::update::HEALTHY);
+            if std::fs::read_to_string(healthy).is_ok_and(|version| version == VERSION) {
+                self.outside.confirmed();
+            }
+        }
+    }
+
     fn state(&self) -> State {
         lock(&self.shown).state.clone()
     }
