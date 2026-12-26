@@ -48,6 +48,7 @@ pub use discovery::{Service, ServicePhase};
 pub use files::reach_disk;
 pub use hunt::{Hunt, Verdict};
 pub use install::{Patience, Snapshot};
+pub use kernel::settings_patch::{SettingIssue, SettingsError, SettingsSnapshot};
 pub use kernel::{Kernel, Listening, Options, Plugin, Which};
 pub use keys::{Brought, Listed, same_key};
 pub use ledger::Ledger;

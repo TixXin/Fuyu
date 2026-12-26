@@ -1,4 +1,5 @@
 mod settings_options;
+pub(crate) mod settings_patch;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -739,13 +740,13 @@ impl Kernel {
     }
 
     fn change(&self, plugin: &str, key: &str, value: Option<Value>, adopting: bool) -> Result<bool, String> {
-        let package = lock(&self.0.book).packages.get(plugin).cloned();
+        let (package, recipient) = self.settings_recipient(plugin);
         let package = package.ok_or_else(|| format!("{plugin} is not installed"))?;
         let declared = package.manifest.settings.iter().find(|setting| setting.key == key);
         let Some(declared) = declared else {
             return if adopting { Ok(false) } else { Err(format!("{plugin} has no setting {key}")) };
         };
-        let now = {
+        {
             let _one_at_a_time = lock(&self.0.setting);
             let (paper, mut set) = self.0.settings_paper(plugin).map_err(|error| {
                 format!("its settings cannot be read, so they are not overwritten: {error}")
@@ -766,16 +767,11 @@ impl Kernel {
                 ));
             }
             paper.save(&bytes).map_err(|error| error.to_string())?;
-            package.settings(&set)
-        };
-        if matches!(self.status(plugin), Some(Status::NotNeeded)) {
-            self.look_for_needed();
+            if let Some(unit) = recipient {
+                unit.settings_changed(package.settings(&set));
+            }
         }
-        self.0.send(plugin, Msg::Settings(now));
-        let mut commands = package.manifest.commands.iter();
-        if commands.any(|command| command.extra.get(WIN_V_SETTING).and_then(Value::as_str) == Some(key)) {
-            self.0.commands_changed();
-        }
+        self.settings_saved(&package, |name| name == key);
         Ok(true)
     }
 }
