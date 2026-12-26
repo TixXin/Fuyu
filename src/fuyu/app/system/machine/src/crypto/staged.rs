@@ -29,13 +29,17 @@ impl Jobs {
             .ok_or_else(|| Failure::new("gone", "nothing is waiting under that number"))
     }
 
-    fn start(&mut self, plugin: &str, data: Vec<u8>) -> Done<u64> {
-        let (count, bytes) = self
-            .jobs
+    fn held(&self, plugin: &str) -> usize {
+        self.jobs
             .values()
             .filter(|job| job.plugin == plugin)
-            .fold((0, data.len()), |(count, bytes), job| (count + 1, bytes + job.data.len()));
-        if count >= MAX_JOBS || bytes > MAX_WAITING {
+            .map(|job| job.data.len())
+            .sum()
+    }
+
+    fn start(&mut self, plugin: &str, data: Vec<u8>) -> Done<u64> {
+        let count = self.jobs.values().filter(|job| job.plugin == plugin).count();
+        if count >= MAX_JOBS || self.held(plugin) + data.len() > MAX_WAITING {
             return Err(Error::busy("too much is waiting already").into());
         }
         self.last += 1;
@@ -71,6 +75,9 @@ impl Crypto {
         if waiting + data.0.len() > MAX_SEALED {
             jobs.jobs.remove(&job);
             return Err(too_long());
+        }
+        if jobs.held(plugin) + data.0.len() > MAX_WAITING {
+            return Err(Error::busy("too much is waiting already").into());
         }
         if let Some(found) = jobs.jobs.get_mut(&job) {
             found.data.extend_from_slice(&data.0);

@@ -313,3 +313,32 @@ fn something_longer_than_a_message_goes_in_and_comes_out_in_pieces() {
     crypto.end_run(SYNC);
     assert!(crypto.fetch(SYNC, waiting).is_err(), "a run takes its pieces with it");
 }
+
+#[test]
+fn a_data_key_is_wrapped_only_after_the_person_clicked() {
+    let (crypto, _folder) = crypto();
+    let run = crypto.run(SYNC);
+    let key = crypto.make_secret(SYNC).unwrap();
+    let with = crypto.derive_passphrase(SYNC, run, asked("correct-horse-battery")).unwrap();
+    let service = CryptoService(crypto);
+    let caller = Caller::of(&Arc::from(SYNC));
+    let wrap = Wrap { key, with, aad: WRAP_AAD.into() };
+    assert!(oneshot::wait(service.wrap_secret(caller.clone(), wrap.clone())).is_err());
+    let clicked = Caller { by_user: true, ..caller };
+    assert!(oneshot::wait(service.wrap_secret(clicked, wrap)).is_ok());
+}
+
+#[test]
+fn pieces_added_to_what_is_waiting_count_toward_the_total() {
+    let (crypto, _folder) = crypto();
+    let run = crypto.run(SYNC);
+    let put = |job, length| {
+        let data = Bytes(vec![0; length]);
+        crypto.stage(SYNC, run, fuyu_system_machine::crypto::Stage { job, data })
+    };
+    let most = fuyu_system_machine::crypto::MAX_SEALED;
+    put(0, most).unwrap();
+    let small = put(0, 1).unwrap();
+    put(0, most - 1).unwrap();
+    assert!(put(small, 1).is_err());
+}

@@ -201,6 +201,12 @@ pub async fn enable_encryption(
 ) -> Result<RateBudget, ErrorInfo> {
     check_passphrase_strength(&passphrase).map_err(map_crypto_err)?;
     let config = load_config(&*deps.fs).await.map_err(|_| ErrorInfo::ConfigUnreadable)?;
+    let data_key = deps.keys.generate().await.map_err(map_crypto_err)?;
+    let enc_meta = deps
+        .keys
+        .wrap(&data_key, &passphrase, kdf)
+        .await
+        .map_err(map_crypto_err)?;
     let (mut remote, target) = open_remote_for_config(&deps, &config, now_ms, budget).await?;
     let mut pace = Pace::new(Arc::clone(&deps.timer));
     remote.check(&mut pace).await.map_err(map_transport_err)?;
@@ -212,12 +218,6 @@ pub async fn enable_encryption(
         return Err(ErrorInfo::AlreadyEncrypted);
     }
 
-    let data_key = deps.keys.generate().await.map_err(map_crypto_err)?;
-    let enc_meta = deps
-        .keys
-        .wrap(&data_key, &passphrase, kdf)
-        .await
-        .map_err(map_crypto_err)?;
     deps.keys.keep(&data_key).await.map_err(map_crypto_err)?;
 
     for path in list_all_device_files(&mut remote, &mut pace).await? {

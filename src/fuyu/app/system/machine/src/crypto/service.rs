@@ -120,7 +120,13 @@ impl Contract for CryptoService {
     }
 
     fn wrap_secret(&self, caller: Caller, wrap: Wrap) -> Answer<'_, Boxed> {
-        at_once(&caller, |plugin| self.0.wrap(plugin, &wrap))
+        let asked = caller.by_user;
+        at_once(&caller, |plugin| {
+            if !asked {
+                return Err(Error::protected("only the person can ask for this").into());
+            }
+            self.0.wrap(plugin, &wrap)
+        })
     }
 
     fn unwrap_secret(&self, caller: Caller, unwrap: Unwrap) -> Answer<'_, u64> {
