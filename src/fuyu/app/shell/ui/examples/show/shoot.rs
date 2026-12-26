@@ -4,7 +4,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use app_kit::{Lang, Look, Spec, Theme};
+use app_kit::Theme;
 use app_shell_core::{
     arbiter::desk::{Desk, Wishes},
     bar::peek::PeekLayout,
@@ -15,11 +15,15 @@ use app_shell_core::{
 use app_shell_ui::{Island, Room};
 use gpui::{
     AnyWindowHandle, App, AppContext, AsyncApp, Bounds, Context, ExternalPaths, FileDropEvent,
-    MouseMoveEvent, PlatformInput, QuitMode, Window, WindowBounds, WindowHandle, WindowOptions,
-    point, px, size,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, QuitMode, Window,
+    WindowBounds, WindowHandle, WindowOptions, point, px, size,
 };
 
-use crate::{Done, fake::Fake};
+use crate::{
+    Done,
+    fake::Fake,
+    scenes::{self, Scene, Shot},
+};
 
 pub const ROOM: Room = Room {
     width: 900.0,
@@ -28,9 +32,9 @@ pub const ROOM: Room = Room {
 
 const CAMERA: Notch = Notch::real(200.0, 34.0);
 
-type Set = fn(&mut Island, &Rc<Fake>, &mut Window, &mut Context<Island>);
+pub type Set = fn(&mut Island, &Rc<Fake>, &mut Window, &mut Context<Island>);
 
-const STATES: &[(&str, Set)] = &[
+pub const STATES: &[(&str, Set)] = &[
     ("bar-empty", |island, _, _, cx| {
         island.set_trail(Vec::new(), cx)
     }),
@@ -225,80 +229,155 @@ fn drag_files(island: &WindowHandle<Island>, cx: &mut App) -> Done<()> {
     Ok(())
 }
 
-pub async fn all(folder: &Path, cx: &mut AsyncApp) -> Done<()> {
+fn open_menu(island: &WindowHandle<Island>, scene: Scene, cx: &mut App) -> Done<()> {
+    let bounds = island
+        .update(cx, |island, _, _| island.outline_drawn())?
+        .ok_or("the panel has no bounds")?;
+    let x = if matches!(scene, Scene::Menu | Scene::Pages) {
+        218.0
+    } else {
+        370.0
+    };
+    let position = bounds.origin + point(px(x), px(27.0));
+    cx.update_window((*island).into(), |_, window, cx| {
+        window.dispatch_event(
+            PlatformInput::MouseMove(MouseMoveEvent {
+                position,
+                ..MouseMoveEvent::default()
+            }),
+            cx,
+        );
+        window.dispatch_event(
+            PlatformInput::MouseDown(MouseDownEvent {
+                button: MouseButton::Left,
+                position,
+                modifiers: Default::default(),
+                click_count: 1,
+                first_mouse: false,
+            }),
+            cx,
+        );
+        window.dispatch_event(
+            PlatformInput::MouseUp(MouseUpEvent {
+                button: MouseButton::Left,
+                position,
+                modifiers: Default::default(),
+                click_count: 1,
+            }),
+            cx,
+        );
+    })?;
+    Ok(())
+}
+
+fn prepare(shot: Shot, island: &WindowHandle<Island>, round: usize, cx: &mut App) -> Done<()> {
+    draw(island, cx)?;
+    match shot.scene {
+        Scene::Original(_) if shot.name == "panel-pointed" => point_at(island, cx)?,
+        Scene::Original(_) if shot.name == "approval-read" => {
+            island.update(cx, |island, _, cx| {
+                for _ in 0..12 {
+                    island.page_card(cx);
+                }
+            })?
+        }
+        Scene::Original(_) if shot.name == "panel-files" => drag_files(island, cx)?,
+        Scene::Actions | Scene::Menu | Scene::Pages if round == 1 => {
+            open_menu(island, shot.scene, cx)?
+        }
+        Scene::Pages if round == 2 => {
+            let end = gpui::Keystroke::parse("end").map_err(|_| "invalid End keystroke")?;
+            cx.update_window((*island).into(), |_, window, cx| {
+                window.dispatch_keystroke(end, cx);
+            })?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+async fn take(shot: Shot, folder: &Path, now: u64, cx: &mut AsyncApp) -> Done<()> {
+    let spec = shot.spec();
+    let lang = spec.lang;
+    cx.update(|cx| {
+        cx.set_reduce_motion(shot.name != "bar-sung");
+        Theme::new(&spec).install(cx);
+    });
+    if matches!(shot.scene, Scene::Popup) {
+        return crate::popup::shoot(folder, lang, shot.style, cx).await;
+    }
+    let canvas = shot.scene.canvas();
+    let dimensions = size(px(canvas.width as f32), px(canvas.height as f32));
+    let mut options = hidden(dimensions);
+    if !matches!(shot.scene, Scene::Original(_)) {
+        options.kind = gpui::WindowKind::PopUp;
+        options.is_resizable = false;
+        options.window_min_size = Some(dimensions);
+    }
+    let fake = cx.update(|cx| Fake::new(lang, now, cx));
+    let host = fake.clone();
+    let opening = cx.update(|cx| {
+        cx.open_window(options, move |window, cx| {
+            cx.new(|cx| {
+                let desk = Desk::new(Wishes::default(), []);
+                let mut island = Island::new(host.clone(), IslandSettings::default(), desk, canvas);
+                shot.scene.setup(&mut island, &host, window, cx);
+                island
+            })
+        })
+    });
+    let rest = cx.update(|cx| Theme::of(cx).motion.fast);
+    let island = opening.await?;
+    for round in 0..3 {
+        cx.update(|cx| prepare(shot, &island, round, cx))?;
+        cx.background_executor().timer(rest).await;
+    }
+    let file = folder.join(format!("{}-{}.png", shot.style, shot.name));
+    cx.update(|cx| {
+        draw(&island, cx)?;
+        let image = picture(&island, cx)?;
+        if !matches!(shot.scene, Scene::Original(_)) {
+            let work = shot.scene.work();
+            island.update(cx, |island, window, _| {
+                let viewport = window.viewport_size();
+                let drawn = island.outline_drawn();
+                let visible = drawn.map(|area| {
+                    let left = area.origin.x.max(px(0.0));
+                    let right = (area.origin.x + area.size.width).min(viewport.width);
+                    (right - left).max(px(0.0))
+                });
+                println!(
+                    "{} work={}x{} panel-request={} available={} viewport={viewport:?} png={:?} {:?} {drawn:?} visible-width={visible:?} active={:?}",
+                    file.display(), work.width, work.height, shot.scene.width(), shot.scene.available(),
+                    image.size(), island.face(), island.active_page()
+                );
+            })?;
+            if let Some(home) = fake.home.get() {
+                home.report(cx);
+            }
+        }
+        save(image, &file)?;
+        if shot.name == "panel-files" {
+            cx.update_window(island.into(), |_, window, cx| {
+                let left = PlatformInput::FileDrop(FileDropEvent::Exited);
+                window.dispatch_event(left, cx);
+            })?;
+        }
+        island.update(cx, |_, window, _| window.remove_window())?;
+        Done::Ok(())
+    })
+}
+
+pub async fn all(folder: &Path, words: &[String], cx: &mut AsyncApp) -> Done<()> {
+    let shots = scenes::select(words)?;
     std::fs::create_dir_all(folder)?;
     cx.update(|cx| {
         cx.set_reduce_motion(true);
         cx.set_quit_mode(QuitMode::Explicit);
     });
     let now = u64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis())?;
-    for (lang, look, name) in [
-        (Lang::Zh, Look::Dark, "zh-dark"),
-        (Lang::En, Look::Light, "en-light"),
-        (Lang::Zh, Look::Dark, "zh-strong"),
-    ] {
-        for (state, set) in STATES {
-            let options = hidden(size(px(900.0), px(560.0)));
-            let opening = cx.update(|cx| {
-                cx.set_reduce_motion(*state != "bar-sung");
-                Theme::new(&Spec {
-                    lang,
-                    look,
-                    contrast: name.ends_with("strong"),
-                    ..Spec::default()
-                })
-                .install(cx);
-                let fake = Fake::new(lang, now, cx);
-                cx.open_window(options, move |window, cx| {
-                    cx.new(|cx| {
-                        let desk = Desk::new(Wishes::default(), []);
-                        let mut island =
-                            Island::new(fake.clone(), IslandSettings::default(), desk, ROOM);
-                        island.set_pages(fake.pages(), cx);
-                        island.set_headers(fake.headers(), cx);
-                        island.set_trail(fake.trail(false), cx);
-                        set(&mut island, &fake, window, cx);
-                        island
-                    })
-                })
-            });
-            let rest = cx.update(|cx| Theme::of(cx).motion.fast);
-            let island = opening.await?;
-            for _ in 0..3 {
-                cx.update(|cx| {
-                    draw(&island, cx)?;
-                    if *state == "panel-pointed" {
-                        point_at(&island, cx)?;
-                    }
-                    if *state == "approval-read" {
-                        island.update(cx, |island, _, cx| {
-                            for _ in 0..12 {
-                                island.page_card(cx);
-                            }
-                        })?;
-                    }
-                    if *state == "panel-files" {
-                        drag_files(&island, cx)?;
-                    }
-                    Done::Ok(())
-                })?;
-                cx.background_executor().timer(rest).await;
-            }
-            let file = folder.join(format!("{name}-{state}.png"));
-            cx.update(|cx| {
-                draw(&island, cx)?;
-                save(picture(&island, cx)?, &file)?;
-                if *state == "panel-files" {
-                    cx.update_window(island.into(), |_, window, cx| {
-                        let left = PlatformInput::FileDrop(FileDropEvent::Exited);
-                        window.dispatch_event(left, cx);
-                    })?;
-                }
-                island.update(cx, |_, window, _| window.remove_window())?;
-                Done::Ok(())
-            })?;
-        }
-        crate::popup::shoot(folder, lang, name, cx).await?;
+    for shot in shots {
+        take(shot, folder, now, cx).await?;
     }
     cx.update(|cx| cx.quit());
     Ok(())

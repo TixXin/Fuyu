@@ -1,8 +1,13 @@
 mod covers;
+mod crowd;
 mod fake;
 mod film;
+mod home;
 mod live;
 mod popup;
+#[path = "../board/fake.rs"]
+mod samples;
+mod scenes;
 mod shoot;
 
 use app_kit::{Assets, Lang, Look, Spec, Theme, install};
@@ -31,9 +36,16 @@ fn main() {
             let folder = words.get(1).cloned();
             cx.spawn(async move |cx| {
                 let done = match (first.as_str(), folder) {
-                    ("--shoot", Some(folder)) => shoot::all(folder.as_ref(), cx).await,
+                    ("--shoot", Some(folder))
+                        if !folder.starts_with("--") && !folder.is_empty() =>
+                    {
+                        shoot::all(folder.as_ref(), &words[2..], cx).await
+                    }
                     ("--film", Some(folder)) => film::all(folder.as_ref(), spec.lang, cx).await,
-                    ("--shoot" | "--film", None) => Err("say where the pictures go".into()),
+                    ("--shoot", _) => {
+                        Err("请指定出图目录 / Usage: --shoot <folder> [scene ...]".into())
+                    }
+                    ("--film", None) => Err("say where the pictures go".into()),
                     ("--covers", _) => covers::open(cx).await,
                     ("--popup", _) => popup::open(spec.lang, cx).await,
                     ("--tour", _) => live::open(spec.lang, true, cx).await,

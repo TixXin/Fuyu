@@ -1,4 +1,10 @@
-use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
+use std::{
+    cell::{OnceCell, RefCell},
+    path::PathBuf,
+    rc::Rc,
+    sync::Arc,
+    time::Duration,
+};
 
 use app_kit::{
     Amount, Lang, Live, Size, Tone,
@@ -36,6 +42,7 @@ pub const MINUTE: u64 = 60_000;
 pub struct Fake {
     pub lang: Lang,
     pub now: u64,
+    pub home: OnceCell<crate::home::Home>,
     pub issues: Entity<List>,
     pub heard: RefCell<Vec<Deed>>,
 }
@@ -67,11 +74,12 @@ impl Fake {
             lang,
             now,
             issues,
+            home: OnceCell::new(),
             heard: RefCell::default(),
         })
     }
 
-    fn say(&self, zh: &'static str, en: &'static str) -> &'static str {
+    pub fn say(&self, zh: &'static str, en: &'static str) -> &'static str {
         if self.lang == Lang::Zh { zh } else { en }
     }
 
@@ -592,11 +600,15 @@ impl Host for Fake {
     fn page(
         &self,
         page: &PageEntry,
-        _: gpui::Size<Pixels>,
+        size: gpui::Size<Pixels>,
         _: &mut Window,
-        _: &mut App,
+        cx: &mut App,
     ) -> AnyElement {
+        if let Some(home) = self.home.get() {
+            return home.page(size, cx);
+        }
         match page.key.as_ref() {
+            key if key.ends_with("/library") => self.crowded_body(page),
             "timer/main" => self.timer(),
             "issues/main" => self.issues.clone().into_any_element(),
             _ => self.volume(),
@@ -610,7 +622,13 @@ impl Host for Fake {
         Progress::new("level", self.say("音量", "Volume"), Amount::Value(0.62)).into_any_element()
     }
 
-    fn header(&self, _: &HeaderEntry, _: &mut Window, _: &mut App) -> AnyElement {
+    fn header(&self, entry: &HeaderEntry, _: &mut Window, _: &mut App) -> AnyElement {
+        if let Some(home) = self.home.get() {
+            return home.edit_button(self);
+        }
+        if let Some(action) = self.action(entry) {
+            return action;
+        }
         Button::icon_only("awake", "coffee", self.say("防休眠", "Keep awake"))
             .size(Size::S)
             .on_press(|_, _| println!("header pressed"))
