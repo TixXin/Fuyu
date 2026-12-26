@@ -24,6 +24,7 @@ type Tree<K extends keyof Kind> = Extract<Node, Record<Kind[K], unknown>>
 type Props<K extends keyof Kind> = Tree<K> extends Record<Kind[K], infer P> ? P : never
 type Builders = { [K in keyof Kind]: (props: Props<K>) => Tree<K> }
 export declare const view: Builders & {
+  qr(text: string, name: string, props?: Omit<Tree<'image'>['image'], 'asset' | 'name' | 'fit' | 'ratio' | 'radius'>): Tree<'image'>
   action: typeof action
   row(children: Node[], props?: Omit<Stack, 'children' | 'across'>): { stack: Stack }
   column(children: Node[], props?: Omit<Stack, 'children'>): { stack: Stack }

@@ -1,7 +1,9 @@
 mod badge;
 mod button;
 mod calendar_month;
+mod canvas;
 mod chart;
+mod chat;
 mod choice;
 mod code;
 mod context_menu;
@@ -24,6 +26,7 @@ mod progress;
 mod screen_pick;
 mod select;
 mod slider;
+mod sprite;
 mod stack;
 mod table;
 mod tabs;
@@ -108,6 +111,9 @@ pub const ALL: &[Page] = &[
     page("textarea", textarea::states, &["tab"]),
     page("image_viewer", image_viewer::states, &["tab"]),
     page("calendar_month", calendar_month::states, &["tab", "tab", "tab", "right"]),
+    page("canvas", canvas::states, &["tab", "right"]),
+    page("chat", chat::states, &["tab"]),
+    page("sprite", sprite::states, &["tab"]),
     page("chart", chart::states, &["tab", "left", "left", "left"]),
     page("waveform", waveform::states, &[]),
     page("timed_text", timed_text::states, &[]),

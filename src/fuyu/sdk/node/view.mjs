@@ -1,3 +1,4 @@
+import { canvas, chat, sprite } from './drawing.mjs'
 import { nodes, points } from './generated/services.mjs'
 import { encode, error, json, size, stringifyWire } from './codec.mjs'
 
@@ -7,14 +8,15 @@ export const action = value => stringifyWire(json(value, false))
 export const view = {
   ...Object.fromEntries(Object.entries(nodes).map(([name, key]) => [name, props => ({ [key]: props })])),
   action,
+  qr: (text, name, props) => ({ image: { ...props, name, asset: 'qr:' + text, fit: 'contain', ratio: 1, radius: 'small' } }),
   column: (children, props) => ({ stack: { ...props, children } }),
   row: (children, props) => ({ stack: { ...props, across: true, children } }),
   text: (text, props) => ({ text: typeof text === 'string' ? { ...props, spans: [{ text }] } : text }),
   button: (label, act, props) => ({ button: typeof label === 'string' ? { ...props, label, on: action(act) } : label })
 }
 
-const stateful = new Set(['input', 'textarea', 'form', 'list', 'table', 'timeline', 'viewer', 'popover', 'toast', 'preview'])
-const named = new Set(['choice', 'select', 'slider', 'textarea', 'input', 'viewer', 'image', 'popover', 'calendar', 'chart', 'timed-text', 'preview'])
+const stateful = new Set(['chat', 'input', 'textarea', 'form', 'list', 'table', 'timeline', 'viewer', 'popover', 'toast', 'preview'])
+const named = new Set(['chat', 'choice', 'select', 'slider', 'textarea', 'input', 'viewer', 'image', 'popover', 'calendar', 'chart', 'canvas', 'sprite', 'timed-text', 'preview'])
 const required = (ok, reason) => { if (!ok) throw TypeError(reason) }
 function add(set, id) {
   required(!set.has(id), 'Duplicate id: ' + id)
@@ -59,10 +61,22 @@ function check(value, rows) {
     const [[kind, p]] = Object.entries(n)
     const next = child => walk(child, depth + 1, inRow, restricted)
     if (restricted) required(!stateful.has(kind), 'Unexpected ' + kind + ' in preview or table cell')
-    if (inRow) required(!['list', 'table', 'timeline', 'toast'].includes(kind), 'Unexpected ' + kind + ' in row')
-    if (named.has(kind)) required(p.name, 'Unnamed ' + kind)
-    if (['table', 'timeline', 'list'].includes(kind)) add(ids, p.id)
+    if (inRow) required(!['chat', 'list', 'table', 'timeline', 'toast'].includes(kind), 'Unexpected ' + kind + ' in row')
+    if (named.has(kind)) required(p.name?.trim(), 'Unnamed ' + kind)
+    if (['chat', 'table', 'timeline', 'list'].includes(kind)) add(ids, p.id)
     switch (kind) {
+      case 'chat': chat(p); break
+      case 'image': {
+        if (p.asset.startsWith('qr:')) required(p.asset.length > 3 && size(p.asset.slice(3)) <= 2048, 'Invalid QR text')
+        else if (p.asset.includes('://')) {
+          const address = p.asset.slice(8)
+          const host = address.split(/[/?#]/, 1)[0]
+          required(p.asset.startsWith('https://') && size(p.asset) <= 4096 && host && !host.includes('@') && !/[\\\r\n\t ]/.test(address), 'Invalid image URL')
+        }
+        break
+      }
+      case 'sprite': sprite(p); break
+      case 'canvas': canvas(p); break
       case 'stack':
         required(!p.on || p.name, 'Unnamed stack')
         p.children.forEach(next)

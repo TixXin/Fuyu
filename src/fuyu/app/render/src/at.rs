@@ -16,6 +16,7 @@ pub(crate) struct Shared {
     pub send: Box<dyn Fn(Event)>,
     pub svgs: RefCell<Option<Svgs>>,
     pub pictures: RefCell<Option<Pictures>>,
+    pub remote: app_kit::image::LoadPicture,
     pub keeps: RefCell<Option<Keeps>>,
     pub drawn: RefCell<Drawn>,
     pub typing: RefCell<BTreeMap<String, Typing>>,
@@ -25,6 +26,7 @@ pub(crate) struct Shared {
 
 #[derive(Default)]
 pub(crate) struct Drawn {
+    pub chats: HashMap<String, Entity<app_kit::chat::Chat>>,
     pub inputs: HashMap<String, Entity<Input>>,
     pub forms: HashMap<usize, Entity<Form>>,
     pub lists: HashMap<String, Shown>,

@@ -1,0 +1,84 @@
+use gpui::{App, Bounds, ContentMask, Hsla, PathBuilder, Pixels, Point, TextAlign, Window, fill, linear_color_stop, linear_gradient, point, px, size};
+
+use crate::{Theme, Tone, image::{Fit, Shown, paint}};
+
+use super::{Area, Op, Spot};
+
+pub(super) struct Sheet<'a> {
+    pub bounds: Bounds<Pixels>,
+    pub offset: Spot,
+    pub scale: f32,
+    pub theme: &'a Theme,
+}
+
+impl Sheet<'_> {
+    fn spot(&self, (x, y): Spot) -> Point<Pixels> {
+        point(self.bounds.left() + px((x + self.offset.0) * self.scale), self.bounds.top() + px((y + self.offset.1) * self.scale))
+    }
+
+    fn rect(&self, (x, y, w, h): Area) -> Bounds<Pixels> {
+        Bounds::new(self.spot((x, y)), size(px(w * self.scale), px(h * self.scale)))
+    }
+
+    fn color(&self, tone: Tone) -> Hsla {
+        self.theme.tone(tone)
+    }
+
+    fn path(&self, points: &[Spot], width: f32, tone: Tone, window: &mut Window) {
+        let Some((first, rest)) = points.split_first() else { return };
+        let mut builder = if width == 0.0 { PathBuilder::fill() } else { PathBuilder::stroke(px(width * self.scale)) };
+        builder.move_to(self.spot(*first));
+        for next in rest {
+            builder.line_to(self.spot(*next));
+        }
+        if width == 0.0 {
+            builder.line_to(self.spot(*first));
+        }
+        if let Ok(line) = builder.build() {
+            window.paint_path(line, self.color(tone));
+        }
+    }
+
+    pub fn draw(&self, ops: &[Op], images: &[Option<Shown>], window: &mut Window, cx: &mut App) {
+        if self.scale <= 0.0 {
+            return;
+        }
+        let mut clips = vec![self.bounds];
+        let mut images = images.iter();
+        for op in ops {
+            let clip = *clips.last().unwrap_or(&self.bounds);
+            match op {
+                Op::Clip(area) => {
+                    clips.push(clip.intersect(&self.rect(*area)));
+                }
+                Op::Restore => { clips.pop(); }
+                _ => window.with_content_mask(Some(ContentMask { bounds: clip }), |window| match op {
+                    Op::Line(a, b, width, tone) => self.path(&[*a, *b], *width, *tone, window),
+                    Op::Path(points, width, tone) => self.path(points, *width, *tone, window),
+                    Op::Rect(area, tone) => window.paint_quad(fill(self.rect(*area), self.color(*tone))),
+                    Op::Circle((x, y), r, tone) => {
+                        let area = self.rect((x - r, y - r, r * 2.0, r * 2.0));
+                        window.paint_quad(fill(area, self.color(*tone)).corner_radii(px(r * self.scale)));
+                    }
+                    Op::Text(at, text, height, tone) => {
+                        let mut run = window.text_style().to_run(text.len());
+                        run.color = self.color(*tone);
+                        let font = px((height * self.scale).max(1.0));
+                        let line = window.text_system().shape_line(text.clone(), font, &[run], None);
+                        let _ = line.paint(self.spot(*at), font * 1.25, TextAlign::Left, None::<Pixels>, window, cx);
+                    }
+                    Op::Image(area, _) => {
+                        if let Some(Some(shown)) = images.next() {
+                            paint(self.rect(*area), shown, 0, Fit::Contain, px(0.0), window);
+                        }
+                    }
+                    Op::Gradient(area, from, to, vertical) => {
+                        let wash = linear_gradient(if *vertical { 180.0 } else { 90.0 }, linear_color_stop(self.color(*from), 0.0), linear_color_stop(self.color(*to), 1.0));
+                        window.paint_quad(fill(self.rect(*area), wash));
+                    }
+                    Op::Clip(_) | Op::Restore => {}
+                }),
+            }
+        }
+    }
+}

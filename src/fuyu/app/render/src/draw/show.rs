@@ -49,9 +49,19 @@ pub(super) fn icon(made: &view::Icon, id: SharedString, at: &At) -> AnyElement {
 }
 
 pub(super) fn image(made: &view::Image, id: SharedString, at: &At) -> AnyElement {
-    let source = Source::Key(at.picture(&made.asset).unwrap_or_default());
-    let mut image = Image::new(id, source, made.name.clone()).fit(convert::fit(made.fit)).radius(convert::radius(made.radius));
-    if let Some(ratio) = made.ratio {
+    let qr = made.asset.strip_prefix("qr:");
+    let mut image = if let Some(text) = qr {
+        Image::qr(id, text, made.name.clone())
+    } else {
+        let image = if made.asset.starts_with("https://") {
+            Image::loaded(id, made.asset.clone(), made.name.clone(), at.shared.remote.clone())
+        } else {
+            let source = Source::Key(at.picture(&made.asset).unwrap_or_default());
+            Image::new(id, source, made.name.clone())
+        };
+        image.fit(convert::fit(made.fit)).radius(convert::radius(made.radius))
+    };
+    if let Some(ratio) = made.ratio.filter(|_| qr.is_none()) {
         image = image.ratio(ratio);
     }
     if made.width > 0 {
@@ -65,6 +75,11 @@ pub(super) fn image(made: &view::Image, id: SharedString, at: &At) -> AnyElement
         image = image.on_press(move |_, _| at.act(&on, None));
     }
     image.into_any_element()
+}
+
+pub(super) fn chat(made: &view::Chat, at: &At) -> AnyElement {
+    let entity = at.shared.drawn.borrow().chats.get(&made.id).cloned();
+    div().w_full().min_w_0().h(unit(320.0)).children(entity).into_any_element()
 }
 
 pub(super) fn viewer(made: &view::Viewer, at: &At) -> AnyElement {

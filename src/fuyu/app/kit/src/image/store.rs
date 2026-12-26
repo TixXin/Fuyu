@@ -99,7 +99,7 @@ impl Kept {
 pub(crate) struct Pictures {
     load: LoadPicture,
     most: usize,
-    kept: HashMap<Wanted, Kept>,
+    kept: HashMap<(bool, Wanted), Kept>,
     turn: u64,
     sweep: Option<Task<()>>,
 }
@@ -122,15 +122,20 @@ fn drawn(decoded: Decoded) -> Result<(Shown, usize), Trouble> {
 }
 
 pub(crate) fn picture(wanted: &Wanted, token: &Rc<()>, reader: EntityId, cx: &mut App) -> Got {
+    fetch(wanted, None, token, reader, cx)
+}
+
+pub(super) fn fetch(wanted: &Wanted, load: Option<LoadPicture>, token: &Rc<()>, reader: EntityId, cx: &mut App) -> Got {
+    let name = (load.is_some(), wanted.clone());
     if !cx.has_global::<Pictures>() {
         return Got::Failed(Trouble::Missing);
     }
     let pictures = cx.global_mut::<Pictures>();
     pictures.turn += 1;
-    if pictures.kept.get(wanted).is_some_and(|kept| matches!(kept.got, Got::Failed(_)) && !kept.is_held()) {
-        pictures.kept.remove(wanted);
+    if pictures.kept.get(&name).is_some_and(|kept| matches!(kept.got, Got::Failed(_)) && !kept.is_held()) {
+        pictures.kept.remove(&name);
     }
-    if let Some(kept) = pictures.kept.get_mut(wanted) {
+    if let Some(kept) = pictures.kept.get_mut(&name) {
         kept.turn = pictures.turn;
         kept.hold(token);
         if matches!(kept.got, Got::Coming) && !kept.readers.contains(&reader) {
@@ -138,9 +143,12 @@ pub(crate) fn picture(wanted: &Wanted, token: &Rc<()>, reader: EntityId, cx: &mu
         }
         return kept.got.clone();
     }
-    let (turn, load) = (pictures.turn, Rc::clone(&pictures.load));
-    let coming = load(wanted.clone(), cx);
-    let name = wanted.clone();
+    if load.is_some() && pictures.kept.iter().filter(|((custom, _), kept)| *custom && (kept.is_held() || matches!(kept.got, Got::Coming))).count() >= 64 {
+        return Got::Failed(Trouble::NoRoom);
+    }
+    let turn = pictures.turn;
+    let coming = load.unwrap_or_else(|| Rc::clone(&pictures.load))(wanted.clone(), cx);
+    let entry = name.clone();
     let work = cx.spawn(async move |cx| {
         let decoded = coming.await;
         cx.update(|cx| {
@@ -173,7 +181,7 @@ pub(crate) fn picture(wanted: &Wanted, token: &Rc<()>, reader: EntityId, cx: &mu
             sweep(false, cx);
         });
     });
-    cx.global_mut::<Pictures>().kept.insert(wanted.clone(), Kept { got: Got::Coming, bytes: 0, turn, held: vec![Rc::downgrade(token)], readers: vec![reader], _work: Some(work) });
+    cx.global_mut::<Pictures>().kept.insert(entry, Kept { got: Got::Coming, bytes: 0, turn, held: vec![Rc::downgrade(token)], readers: vec![reader], _work: Some(work) });
     Got::Coming
 }
 
@@ -182,8 +190,8 @@ pub fn forget_pictures(keys: &HashSet<SharedString>, cx: &mut App) {
         return;
     }
     let mut gone = Vec::new();
-    cx.global_mut::<Pictures>().kept.retain(|wanted, kept| {
-        if !keys.contains(&wanted.key) {
+    cx.global_mut::<Pictures>().kept.retain(|(custom, wanted), kept| {
+        if *custom || !keys.contains(&wanted.key) {
             return true;
         }
         if let Got::Here(shown) = &kept.got {
@@ -197,7 +205,7 @@ pub fn forget_pictures(keys: &HashSet<SharedString>, cx: &mut App) {
 }
 
 pub(crate) fn any_size(key: &SharedString, token: &Rc<()>, cx: &mut App) -> Option<Shown> {
-    let kept = cx.global_mut::<Pictures>().kept.iter_mut().filter(|(wanted, _)| wanted.key == *key);
+    let kept = cx.global_mut::<Pictures>().kept.iter_mut().filter(|((custom, wanted), _)| !custom && wanted.key == *key);
     let (kept, shown) = kept.filter_map(|(_, kept)| if let Got::Here(shown) = &kept.got { let shown = shown.clone(); Some((kept, shown)) } else { None }).max_by_key(|(_, shown)| shown.image.size(0).width.0)?;
     kept.hold(token);
     Some(shown)
@@ -222,7 +230,7 @@ fn sweep(all: bool, cx: &mut App) {
     loose.sort_by_key(|(turn, _)| *turn);
     let mut gone = Vec::new();
     for (_, wanted) in loose {
-        if !all && total <= pictures.most {
+        if !all && total <= pictures.most && pictures.kept.len() <= 512 {
             break;
         }
         if let Some(kept) = pictures.kept.remove(&wanted) {

@@ -1,7 +1,9 @@
 pub mod badge;
 pub mod button;
 pub mod calendar_month;
+pub mod canvas;
 pub mod chart;
+pub mod chat;
 pub mod choice;
 pub mod code;
 pub mod context_menu;
@@ -23,6 +25,7 @@ pub mod progress;
 pub mod screen_pick;
 pub mod select;
 pub mod slider;
+pub mod sprite;
 pub mod stack;
 pub mod table;
 pub mod tabs;

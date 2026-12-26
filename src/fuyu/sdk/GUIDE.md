@@ -243,16 +243,35 @@ image("assets/cover.png", "封面").width(80).ratio(1.0).radius(Radius::Pill).on
 image("assets/shot.jpg", "截图").contain().tallest(200)
 ```
 
-- 第一个参数填**插件包里**的路径、`"data:thumbs/a.png"`（自己数据目录里的文件）或 `"blob:7"`（`blob/v1` 里自己手上的 7 号，按内容认格式），和 `IconSource::Asset` 一样；只认 png、jpg、webp、gif（在图片框里会动，在图标位只画第一帧）、svg、bmp，一张最多 25 MB。别的本机路径和网上的图放不了。
+- 第一个参数填**插件包里**的路径、`"data:thumbs/a.png"`（自己数据目录里的文件）或 `"blob:7"`（`blob/v1` 里自己手上的 7 号，按内容认格式），和 `IconSource::Asset` 一样；只认 png、jpg、webp、gif（在图片框里会动，在图标位只画第一帧）、svg、bmp，一张最多 25 MB。别的本机路径放不了。
 - 第二个参数是读屏名字，必须填。
 - 不填 `.width` 就撑满给它的地方。**放在列表行里（`.lead`、`.trail`）要填宽**，不然没有地方可画。
 - 不填 `.ratio` 照图片本身的。默认铺满、多出来的裁掉；`.contain()` 整张放全。
 - `Radius` 有 `Small`、`Medium`（默认）、`Large`、`Pill`。
 - 要打进包里的图片放 `assets/`。
 
+### 网址图片和二维码
+
+- `image("https://example.org/cover.png", "封面").width(120)`。Node 插件用 `view.image({ asset, name })`。浮屿在后台下载，同一网址复用内存缓存。只接收公网域名的 HTTPS 默认端口，不跟随跳转。PNG、JPEG、WebP 的类型要和文件内容一致。最多 4 MiB、每边 4096 像素，显示时取最长边不超过 1024 的静图。
+- `qr("https://example.org", "主页二维码").width(160)`。Node 插件用 `view.qr(text, name, { width: 160 })`。原文按 UTF-8 算 1 到 2048 字节，只在本机生成。二维码始终完整显示，内容长时加大宽度。
+- 两种都要写读屏名字。加 `.on(…)` 就能用 Tab 选中、回车点击。
+
+### 雪碧图
+
+```rust
+sprite("呼吸灯", "assets/light.png", (64, 64), "idle", [
+    SpriteFrame { column: 0, row: 0, millis: 120 },
+    SpriteFrame { column: 1, row: 0, millis: 180 },
+]).height(32)
+```
+
+- `atlas` 用包内图片、数据目录或 blob。`cell` 是原图里一格的宽高，列、行从 0 起。只在换动作时改 `action` 和 `frames`，主程序循环播放。Node 插件用 `view.sprite({ name, atlas, cell: [64, 64], action, frames, height: 32 })`。
+- 每格宽高和显示高度最多 2048，显示宽度最多 4096。每个动作 1 到 256 帧，每帧至少 20 毫秒。格子必须在图内，右边和下边不超过原图坐标 8192。
+- 看不见时暂停，减少动态时只画第一帧。播放时可点一下或用 Tab 和回车暂停、继续。读屏只报名字和播放状态。
+
 ### 看图框
 
-能缩放、拖动、旋转着看的一张图，图的写法和上面一样：
+看图框能缩放、拖动和旋转。它只接收包内路径、数据目录或 blob。
 
 ```rust
 viewer("assets/map.png", "地图").height(360).on_turn(Act::Turned)
@@ -275,8 +294,22 @@ markdown(answer).writing(self.streaming).lines(8)
 
 - `code`：带复制按钮。超过 `.lines` 折起来，`0` 不折；默认长行折行，`.nowrap()` 改成横着滚。
 - `diff`：给前后全文主程序自己比；已经有现成的行就用 `diff_rows`，行号从 1 起。
-- `markdown`：还在往后写时开 `.writing(true)`，写了一半的记号也画得像样。链接只有 `http`、`https`、`mailto` 能点，点了主程序打开，插件不用管。不认 HTML。需要插图时另放 `image` 节点。主程序不会替你上网取图。
+- `markdown`：还在往后写时开 `.writing(true)`，写了一半的记号也画得像样。链接只有 `http`、`https`、`mailto` 能点，点了主程序打开，插件不用管。不认 HTML。Markdown 里的图片不会自动联网。要显示网址图片，另放 `image` 节点。
 - 一棵树写成 JSON 最多 256 KB，长内容要自己截。
+
+### 对话
+
+```rust
+chat("ask", "问答", [
+    ChatTurn::new("q", "我", [ChatBlock::Text("怎么写？".into())]).mine(),
+    ChatTurn::new("a", "助手", [ChatBlock::Text("可以".into())]),
+]).writing(0)
+```
+
+- 用稳定的对话和轮次 id。正文 `Text` 和思考 `Thinking` 按 Markdown 排版。另有 `Code(code(…))`、`Diff(diff(…))`、`Tool { name, output }` 和 `Error`。连续工具默认折成一组，单个结果最多 8192 字节。一次最多 200 轮、共 500 块。不能放在列表行、表格单元格或预览里。
+- 流式回答用 `.writing(已收到的序号)` 标出最后一块，限正文、思考或代码。每次重画可交完整记录。已经交过开头、能保证每段都送到时，也可以只交 `chat("ask", "问答", []).append(ChatAppend { turn: "a".into(), seq: 1, text: "这样写".into(), done: false })`。
+- 每段最多 8192 字节，追加后末块最多 64 KiB。序号每次加一，最后一段设 `done: true`。重复片段跳过，缺段时提示等待同步。重开、跳号、可能合并多次刷新时交完整记录。Node 插件用 `view.chat({ id, name, turns, writing: true })` 或 `view.chat({ id, name, append })`。
+- 上翻后新字不会把人拉走。End 或「回到底部」恢复跟随。Tab 能到复制和工具按钮，回车操作。
 
 ### 按钮
 
@@ -637,6 +670,20 @@ calendar("日程")
 - 翻到哪个月主程序记着；你改了 `.month` 或 `.selected` 到别的月它才跟着换。
 - `.weeks()` 显示周数，`.compact()` 不画备注文字（放进弹层时用），`.between(从, 到)` 之外的日子点不了。
 
+### 画布
+
+```rust
+canvas("日出", 300, 120, [
+    CanvasOp::Circle { center: (150.0, 80.0), radius: 20.0, tone: Tone::Warn },
+]).on(Act::Pick)
+```
+
+- 左上角是原点。宽高各 1 到 4096，最多 512 条指令。窄窗口等比缩小。每次交完整一帧，重画前连交几次只画最后一帧。
+- `Line` 画线，`Rect` 和 `Circle` 填色。`Path` 连点，线宽 0 就闭合填色，全部路径共用 4096 个点。线宽最多 128。坐标绝对值不超过 4096。
+- `Text` 放一行字，最多 1024 字节，字号 1 到 256。`Image` 用包内路径、数据目录或 blob，一帧最多 16 张。`Gradient` 画双色渐变。`area` 按左、上、宽、高写。`Clip` 和 `Restore` 成对，最多套 8 层。
+- `.motion(CanvasMove { key, from, to, millis })` 让主程序平移，换 key 重播。减少动态时直接到终点。
+- `cx.value::<CanvasPoint>()` 取原画布坐标 `x`、`y` 和 `phase`，点击是 `click`，拖动依次是 `start`、`drag`、`end`。方向键移动，回车点击，Shift 加方向键拖动。Node 插件用 `view.canvas({ name, width, height, ops, on: view.action('pick') })`，指令用 `kind` 区分，点写成 `[x, y]`。
+
 ### 图表
 
 ```rust
@@ -698,7 +745,7 @@ preview("岛的样子", 640, 120, column([…])).most(0.6)
 
 ### 画不出来的情况
 
-超过任何一条，整棵树不画（测试里直接失败）：500 个节点、12 层、同一棵树里列表或输入框（单行多行算一起）或提示条 id 重复、同一组选项或行或标签或菜单项 id 重复、一张菜单超过 100 项、列表的行里又放列表或提示条、能点的东西没有名字（图片、弹层、菜单项、提示条的字、月历、图表、带时间的文字、预览也要填）、表格超过 1000 行、把上面各节写明不能放的节点放了进去、列表行里放表格或时间线。树写成 JSON 最多 256 KB，列表最多 10 万行。
+超过任何一条，整棵树不画（测试里直接失败）：500 个节点、12 层、同一棵树里列表、对话或输入框（单行多行算一起）或提示条 id 重复、同一组选项或行或标签或菜单项 id 重复、一张菜单超过 100 项、列表的行里又放列表或提示条、能点的东西没有名字（图片、弹层、菜单项、提示条的字、月历、图表、带时间的文字、预览也要填）、表格超过 1000 行、把上面各节写明不能放的节点放了进去、列表行里放表格、对话或时间线。树写成 JSON 最多 256 KB，列表最多 10 万行。
 
 ## 5. 放在哪：页、收起条、横幅、首页组件
 

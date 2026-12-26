@@ -18,6 +18,20 @@ fn picture(width: u32, height: u32, shift: u32) -> Vec<u8> {
 }
 
 pub fn load(wanted: &Wanted) -> Result<Decoded, Trouble> {
+    if wanted.key == "dots" {
+        let mut bgra = vec![0u8; 256 * 64 * 4];
+        for y in 0usize..64 {
+            for x in 0usize..256 {
+                let center = [48.0, 34.0, 22.0, 16.0][x / 64];
+                if ((x % 64) as f32 - 32.0).hypot(y as f32 - center) < 12.0 {
+                    let i = (y * 256 + x) * 4;
+                    bgra[i..i + 4].copy_from_slice(&[70, 158, 240, 255]);
+                }
+            }
+        }
+        let frame = Frame { width: 256, height: 64, bgra, delay: Duration::ZERO };
+        return Ok(Decoded { width: 256, height: 64, frames: vec![frame] });
+    }
     let (width, height, count) = match wanted.key.as_ref() {
         "gone" => return Err(Trouble::Missing),
         "remote" => return Err(Trouble::Blocked),
@@ -39,6 +53,8 @@ pub fn states(_: &mut Window, cx: &mut App) -> Vec<State> {
     serve(cx);
     let (wide, long, gone) = (say(cx, "桌面截图", "Screenshot"), say(cx, "长图", "Tall picture"), say(cx, "删掉的图", "Deleted picture"));
     let of = |id: &'static str, key: &'static str, name: &gpui::SharedString| Image::new(id, Source::Key(key.into()), name.clone());
+    let qr = say(cx, "浮屿主页二维码", "Fuyu home QR code");
+    let url = say(cx, "网址图片（离线示例）", "URL image (offline sample)");
     let (a, b, c) = (wide.clone(), wide.clone(), gone);
     vec![
         state("full width, own ratio", move |_, _| of("wide", "shot", &a)),
@@ -48,6 +64,12 @@ pub fn states(_: &mut Window, cx: &mut App) -> Vec<State> {
                 of("two", "tall", &long).width(48.0).height(48.0).fit(Fit::Contain),
                 of("three", "shot", &b).width(48.0).height(48.0).radius(Radius::Pill),
                 of("four", "moving", &b).height(48.0),
+            ])
+        }),
+        state("URL, QR", move |_, _| {
+            Stack::new("sources").across().wrap(true).gap(Size::M).children([
+                Image::loaded("online", "https://example.org/photo.png", url.clone(), Rc::new(|wanted, _| Task::ready(load(&wanted)))).width(120.0),
+                Image::qr("qr", "https://github.com/TixXin/fuyu", qr.clone()).width(132.0),
             ])
         }),
         state("gone, not loaded", move |_, _| Stack::new("row").across().gap(Size::S).children([of("gone", "gone", &c).width(96.0).ratio(1.6), of("remote", "remote", &c).width(96.0).ratio(1.6)])),

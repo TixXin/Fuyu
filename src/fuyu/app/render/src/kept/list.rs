@@ -217,6 +217,10 @@ fn collect_ids<'a>(found: Found<'a>, ids: &mut Vec<&'a str>) {
             }
             None
         }
+        Found::Chat(chat) => {
+            ids.push(&chat.id);
+            None
+        }
         Found::Textarea(area) => {
             ids.push(&area.key);
             None
