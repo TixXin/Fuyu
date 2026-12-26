@@ -391,6 +391,7 @@ fn tunnel_rules_keep_real_exit_reasons_parse_ports_and_cap_backoff() {
     assert!(joined.starts_with("-N -T -v "));
     assert!(joined.contains("-o BatchMode=yes"));
     assert!(joined.contains("-o ExitOnForwardFailure=yes"));
+    assert!(joined.contains("-o ControlMaster=no -o ControlPath=none"));
     assert!(joined.ends_with("-R 127.0.0.1:10089:127.0.0.1:7897 -- zcm6"));
     let with_conf = ssh_args_with_config(Some("ssh/tunnel-zcm6.conf"), 10_089, 7897, "zcm6");
     assert_eq!(&with_conf[..2], ["-F", "ssh/tunnel-zcm6.conf"]);

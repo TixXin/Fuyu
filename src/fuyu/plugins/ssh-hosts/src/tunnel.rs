@@ -158,6 +158,8 @@ pub fn ssh_args(remote_port: u16, local_port: u16, destination: &str) -> Vec<Str
         "ServerAliveInterval=10",
         "ServerAliveCountMax=3",
         "ExitOnForwardFailure=yes",
+        "ControlMaster=no",
+        "ControlPath=none",
     ];
     let mut args = vec!["-N".to_owned(), "-T".to_owned(), "-v".to_owned()];
     for option in options {
