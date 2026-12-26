@@ -302,7 +302,7 @@ impl Engine {
         usable("the data of the old version", old::serve(&kernel, secrets.as_ref()));
         let relay = usable("agent hooks", relay_setup(&setup.places, setup.safe, phones.clone()).and_then(|setup| system::relay(&kernel, setup)));
         let clipboard = blobs.clone().and_then(|blobs| usable("the clipboard", system::clipboard(&kernel, home.join("clipboard"), blobs)));
-        usable("commands", system::plugins_with_blobs(&kernel, blobs.clone()));
+        usable("commands", system::plugins_with_windows(&kernel, blobs.clone(), setup.teller.windows.get().cloned()));
         let net = usable("the network", system::net(&kernel, AGENT, folder, blobs.clone(), secrets.clone()));
         if let Some(net) = &net {
             usable("links to phones", system::links(&kernel, net, places::phones()));

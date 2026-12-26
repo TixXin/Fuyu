@@ -58,7 +58,7 @@ pub use paste::paste;
 pub use app_system_desktop::permission::Permissions;
 pub use permission::{permission, permissions};
 pub use phones::phones;
-pub use plugins::{plugins, plugins_with_blobs};
+pub use plugins::{plugins, plugins_with_blobs, plugins_with_windows};
 pub use relay::relay;
 pub use scan::scan;
 pub use app_system_capture::pick::{Ear, Found, Frozen, Heard, Order, Picks, Selection, Stage};
