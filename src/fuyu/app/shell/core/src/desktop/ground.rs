@@ -50,6 +50,10 @@ impl Ground {
         }
     }
 
+    fn is_usable(&self) -> bool {
+        self.work.is_usable() && self.canvas().is_good()
+    }
+
     pub fn pixels(&self, frame: &Frame) -> Rect {
         let across = |value: f64| self.work.left + whole(value * self.unit);
         let down = |value: f64| self.work.top + whole(value * self.unit);
@@ -78,7 +82,9 @@ impl Ground {
 }
 
 pub fn under(grounds: &[Ground], x: i32, y: i32) -> Option<usize> {
-    (0..grounds.len()).min_by_key(|at| grounds[*at].away(x, y))
+    (0..grounds.len())
+        .min_by_key(|at| grounds[*at].away(x, y))
+        .filter(|&at| grounds[at].is_usable())
 }
 
 fn only(grounds: &[Ground], is_it: impl Fn(&Ground) -> bool) -> Option<usize> {
@@ -96,10 +102,15 @@ pub fn own(home: &Home, grounds: &[Ground]) -> Option<usize> {
             ground.key().split_once(':').map(|(start, _)| start) == Some(origin)
         })
     };
-    by_id().or_else(by_key).or_else(by_origin)
+    by_id()
+        .or_else(by_key)
+        .or_else(by_origin)
+        .filter(|&at| grounds[at].is_usable())
 }
 
 pub fn first(grounds: &[Ground]) -> Option<usize> {
-    let primary = grounds.iter().position(|ground| ground.primary);
-    primary.or((!grounds.is_empty()).then_some(0))
+    grounds
+        .iter()
+        .position(|ground| ground.primary && ground.is_usable())
+        .or_else(|| grounds.iter().position(Ground::is_usable))
 }

@@ -1,10 +1,10 @@
 use super::{
     INSET,
-    arrange::placed,
+    arrange::{carried, placed},
     cards::Cards,
     fit::usual,
     frame::{Canvas, Frame, grid},
-    ground::{Ground, first, own},
+    ground::{Ground, first, own, under},
 };
 use crate::board::size::WidgetSize;
 
@@ -32,18 +32,13 @@ fn inside_pixels(ground: &Ground, frame: Frame) -> Frame {
 }
 
 pub fn plan(cards: &Cards, grounds: &[Ground]) -> Vec<Spot> {
-    let usable = |at: &usize| {
-        let ground = &grounds[*at];
-        ground.work.is_usable() && ground.canvas().is_good()
-    };
-    let primary = first(grounds).filter(usable);
-    let Some(first) = primary.or_else(|| (0..grounds.len()).find(usable)) else {
+    let Some(first) = first(grounds) else {
         return Vec::new();
     };
     let homes: Vec<_> = cards
         .items
         .iter()
-        .map(|card| own(&card.home, grounds).filter(usable))
+        .map(|card| own(&card.home, grounds))
         .collect();
     let mut spots: Vec<Spot> = Vec::new();
     for guests in [false, true] {
@@ -73,8 +68,45 @@ pub fn on(spots: &[Spot], ground: usize, but: Option<&str>) -> Vec<Frame> {
         .collect()
 }
 
+pub fn moving(mut wanted: Frame, taken: &[Frame], canvas: Canvas) -> Frame {
+    if wanted.width > canvas.width {
+        wanted.left = 0.0;
+        wanted.width = canvas.width;
+    }
+    if wanted.height > canvas.height {
+        wanted.top = 0.0;
+        wanted.height = canvas.height;
+    }
+    carried(wanted, taken, canvas)
+}
+
 pub fn fresh(size: WidgetSize, taken: &[Frame], canvas: Canvas) -> Frame {
     let (width, height) = usual(size);
     let wanted = Frame::new(grid(canvas.width - width - INSET), INSET, width, height);
     placed(wanted, taken, canvas, super::GAP)
+}
+
+pub fn place_new(
+    cards: &mut Cards,
+    grounds: &[Ground],
+    id: &str,
+    size: WidgetSize,
+    cursor: Option<(i32, i32)>,
+) -> bool {
+    let Some(card) = cards.get(id).filter(|card| !card.frame.is_good()) else {
+        return false;
+    };
+    let here = || cursor.and_then(|(x, y)| under(grounds, x, y));
+    let Some(at) = own(&card.home, grounds)
+        .or_else(here)
+        .or_else(|| first(grounds))
+    else {
+        return false;
+    };
+    let ground = &grounds[at];
+    let taken = on(&plan(cards, grounds), at, None);
+    let shown = fresh(size, &taken, ground.canvas());
+    let (width, height) = usual(size);
+    let saved = Frame::new(shown.left, shown.top, width, height);
+    cards.put(id, ground.home(), saved)
 }
