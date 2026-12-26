@@ -488,7 +488,7 @@ impl Front {
                 }
                 return;
             }
-            Told::Installed { title, well } => offer::installed(&title, well, self.lang.get()),
+            Told::Installed { title, well, off } => offer::installed(&title, well, off, self.lang.get()),
         };
         drop(self.island.update(cx, |island, window, cx| log::info!("asked about a package: {:?}", island.notify_user(notice, window, cx))));
     }
@@ -606,7 +606,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         lang,
         safe: mood.level(),
         asks: asks.clone(),
-        sandbox,
+        sandbox: Arc::clone(&sandbox),
         teller,
         bells: Arc::new(Bells { events: events.clone(), chime: Arc::clone(&chime) }),
         chime,
@@ -704,7 +704,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let tray = cx.update(|_| Menu::show(lang, mark, icon_on, Arc::new(move |told| drop(picks.unbounded_send(Event::Tray(told))))));
     let tray = tray.inspect_err(|error| log::error!("there is no tray icon: {error}")).ok();
     log::info!("the island is up after {} ms", begun.elapsed().as_millis());
-    let updates = update::start(&data, Arc::clone(&engine), started, events.clone());
+    let updates = update::start(&data, Arc::clone(&engine), started, events.clone(), sandbox);
     if let Some(updates) = &updates {
         settings.desk().updates_ready(Arc::new(updates.clone()));
     }

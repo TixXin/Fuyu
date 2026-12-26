@@ -58,6 +58,7 @@ pub trait Outside: Send + 'static {
     fn ready(&self) -> bool;
     fn fetch(&self) -> Option<Box<dyn Fetch>>;
     fn say(&self, said: Said);
+    fn confirmed(&self);
     fn hand_over(&self, plan: &Plan) -> io::Result<()> {
         runs::hand_over(plan)
     }
@@ -203,6 +204,10 @@ impl<O: Outside> Desk<O> {
             return false;
         }
         confirm(&self.setup.work);
+        let healthy = self.setup.work.join(app_market::update::HEALTHY);
+        if std::fs::read_to_string(healthy).is_ok_and(|version| version == VERSION) {
+            self.outside.confirmed();
+        }
         !waits_to_be_confirmed(&self.setup.work)
     }
 

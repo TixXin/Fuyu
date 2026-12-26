@@ -16,7 +16,7 @@ pub use wire::Wire;
 
 use std::{
     path::{Path, PathBuf},
-    sync::{OnceLock, mpsc},
+    sync::{Arc, OnceLock, mpsc},
 };
 
 use app_market::{
@@ -24,6 +24,7 @@ use app_market::{
     update::{CLOSED, Fetch, Resume, TurnBack, finish},
 };
 use app_migrate::{keys::UPDATE_CHANNEL, settings};
+use app_sandbox::Sandbox;
 use futures::channel::mpsc::UnboundedSender;
 
 pub const DATA_FORMAT: u32 = 1;
@@ -37,6 +38,7 @@ struct InApp {
     engine: Running,
     started: mpsc::Receiver<()>,
     events: UnboundedSender<Event>,
+    sandbox: Arc<Sandbox>,
 }
 
 impl Outside for InApp {
@@ -53,6 +55,10 @@ impl Outside for InApp {
     fn say(&self, said: Said) {
         let _ = self.events.unbounded_send(Event::Update(said));
     }
+
+    fn confirmed(&self) {
+        self.sandbox.set_on_trial(false);
+    }
 }
 
 fn chosen_before() -> Option<String> {
@@ -62,13 +68,19 @@ fn chosen_before() -> Option<String> {
     }
 }
 
-pub fn start(data: &Path, engine: Running, started: mpsc::Receiver<()>, events: UnboundedSender<Event>) -> Option<Updates> {
+pub fn start(
+    data: &Path,
+    engine: Running,
+    started: mpsc::Receiver<()>,
+    events: UnboundedSender<Event>,
+    sandbox: Arc<Sandbox>,
+) -> Option<Updates> {
     let program = std::env::current_exe().ok()?;
     let work = data.join("update");
     let chosen = std::fs::read_to_string(work.join(CHOSEN)).ok().or_else(chosen_before);
     let setup = Setup::of(&program, &work, chosen.as_deref())?;
-    let started = Updates::start(setup, InApp { engine, started, events });
-    started.inspect_err(|error| log::error!("Fuyu will not update itself: {error}")).ok()
+    let updates = Updates::start(setup, InApp { engine, started, events, sandbox });
+    updates.inspect_err(|error| log::error!("Fuyu will not update itself: {error}")).ok()
 }
 
 fn work(data: &Path) -> PathBuf {
@@ -150,7 +162,7 @@ pub fn waits_to_be_confirmed(work: &Path) -> bool {
     app_market::update::waits_to_be_confirmed(work, VERSION)
 }
 
-pub fn confirm(work: &Path) {
+fn confirm(work: &Path) {
     if let Err(error) = app_market::update::confirm(work, VERSION) {
         log::warn!("the update is not marked as working: {error}");
     }

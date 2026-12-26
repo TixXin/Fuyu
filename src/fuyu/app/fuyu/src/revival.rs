@@ -75,13 +75,13 @@ impl Verdict {
 }
 
 pub fn count(file: &Path, now: i64) -> Verdict {
-    let (mut past, readable) = match store::load::<Vec<i64>>(file) {
-        Loaded::Missing => (Vec::new(), true),
-        Loaded::Ready(past) | Loaded::Restored(past) => (past, true),
-        Loaded::Damaged => (vec![now; STOP_AT - 2], true),
+    let mut past = match store::load::<Vec<i64>>(file) {
+        Loaded::Missing => Vec::new(),
+        Loaded::Ready(past) | Loaded::Restored(past) => past,
+        Loaded::Damaged => vec![now; STOP_AT - 2],
         Loaded::Unreadable(error) => {
             log::warn!("the crash count cannot be read: {error:?}");
-            (Vec::new(), false)
+            return Verdict { next: Next::Ask, wait: Duration::ZERO };
         }
     };
     past.retain(|at| (0..DAY).contains(&(now - *at)));
@@ -90,17 +90,17 @@ pub fn count(file: &Path, now: i64) -> Verdict {
     if let Err(error) = &saved {
         log::warn!("the crash count is not saved: {error:?}");
     }
-    let next = if readable && saved.is_ok() { next(&past, now) } else { Next::Ask };
+    let next = if saved.is_ok() { next(&past, now) } else { Next::Ask };
     Verdict { next, wait: wait(&past, now) }
 }
 
-pub fn ask_first(places: &Places, turn: File, patience: Duration, ask: impl FnOnce() -> bool) -> Option<File> {
+pub fn ask_first(places: &Places, turn: File, asks: &Asks, patience: Duration, ask: impl FnOnce() -> bool) -> Option<File> {
     drop(turn);
     if !ask() {
         log::info!("the user left it closed");
         return None;
     }
-    match single::take_turn(places, Some(&Asks::default()), patience) {
+    match single::take_turn(places, Some(asks), patience) {
         Ok(Turn::Mine(turn)) => Some(turn),
         other => {
             log::info!("somebody opened Fuyu meanwhile: {other:?}");
@@ -169,6 +169,19 @@ mod tests {
     }
 
     #[test]
+    fn an_unreadable_crash_history_is_not_replaced_with_a_new_count() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("crashes.json");
+        let backup = folder.path().join("crashes.json.bak");
+        std::fs::create_dir(&backup).unwrap();
+        assert_eq!(counted(&file, NOW), Next::Ask);
+        assert!(!file.exists());
+        std::fs::remove_dir(&backup).unwrap();
+        store::save(&backup, &[NOW, NOW]).unwrap();
+        assert_eq!(counted(&file, NOW + 1), NOTHING);
+    }
+
+    #[test]
     fn a_count_that_cannot_be_kept_always_asks() {
         let folder = tempfile::tempdir().unwrap();
         let blocked = folder.path().join("blocked");
@@ -188,10 +201,11 @@ mod tests {
             other => panic!("{other:?}"),
         };
         let patience = Duration::from_millis(100);
-        assert!(ask_first(&places, turn(), patience, || false).is_none());
-        assert!(ask_first(&places, turn(), patience, || true).is_some());
+        let asks = Asks::default();
+        assert!(ask_first(&places, turn(), &asks, patience, || false).is_none());
+        assert!(ask_first(&places, turn(), &asks, patience, || true).is_some());
         let mut opened = None;
-        let yes = ask_first(&places, turn(), patience, || {
+        let yes = ask_first(&places, turn(), &asks, patience, || {
             opened = Some(turn());
             true
         });

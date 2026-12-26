@@ -26,6 +26,7 @@ impl Fetch for Web {
 struct Seen {
     cannot_hand_over: bool,
     offline: bool,
+    confirmed: Mutex<usize>,
     said: Mutex<Vec<Said>>,
     handed: Mutex<Vec<Plan>>,
     browsed: Mutex<Vec<String>>,
@@ -34,6 +35,10 @@ struct Seen {
 impl Outside for Arc<Seen> {
     fn ready(&self) -> bool {
         true
+    }
+
+    fn confirmed(&self) {
+        *self.confirmed.lock().unwrap() += 1;
     }
 
     fn fetch(&self) -> Option<Box<dyn Fetch>> {
@@ -81,16 +86,13 @@ fn said(seen: &Seen) -> Vec<Said> {
     std::mem::take(&mut seen.said.lock().unwrap())
 }
 
-#[test]
-fn elapsed_time_without_a_working_engine_and_ui_never_confirms_an_update() {
-    let folder = tempfile::tempdir().unwrap();
-    let setup = desk(folder.path(), false, &Arc::new(Seen::default())).setup;
+fn pending_update(setup: &Setup, installer: PathBuf) -> Plan {
     let plan = Plan {
         from: "0.0.1".into(),
         to: VERSION.into(),
         install: setup.install.clone(),
         program: setup.program.clone(),
-        installer: folder.path().join("setup.exe"),
+        installer,
         work: setup.work.clone(),
         waits_for: 1,
         made_ms: 0,
@@ -98,6 +100,14 @@ fn elapsed_time_without_a_working_engine_and_ui_never_confirms_an_update() {
         give_up: false,
     };
     keep_previous(&plan).unwrap();
+    plan
+}
+
+#[test]
+fn elapsed_time_without_a_working_engine_and_ui_never_confirms_an_update() {
+    let folder = tempfile::tempdir().unwrap();
+    let setup = desk(folder.path(), false, &Arc::new(Seen::default())).setup;
+    let plan = pending_update(&setup, folder.path().join("setup.exe"));
     for (engine_ready, ui_ready) in [(false, true), (true, false), (true, true)] {
         let (ready, started) = mpsc::channel();
         if engine_ready {
@@ -105,7 +115,8 @@ fn elapsed_time_without_a_working_engine_and_ui_never_confirms_an_update() {
         }
         drop(ready);
         let (events, mut inbox) = futures::channel::mpsc::unbounded();
-        let outside = crate::update::InApp { engine: Default::default(), started, events };
+        let sandbox = crate::sandbox(crate::revival::Mood::Usual, true).unwrap();
+        let outside = crate::update::InApp { engine: Default::default(), started, events, sandbox };
         let desk = Desk { setup: setup.clone(), outside, shown: Arc::default(), failures: 0 };
         let finished = std::thread::spawn(move || desk.settle());
         match block_on(inbox.next()) {
@@ -155,6 +166,21 @@ fn queued_checks_cannot_install_or_browse_and_a_stale_version_is_ignored() {
         assert!(seen.browsed.lock().unwrap().is_empty());
         assert!(!updates.work.join("pending.json").exists());
     }
+}
+
+#[test]
+fn the_crash_guard_is_restored_only_after_the_update_is_confirmed() {
+    let (folder, seen) = (tempfile::tempdir().unwrap(), Arc::new(Seen::default()));
+    let desk = desk(folder.path(), false, &seen);
+    let plan = pending_update(&desk.setup, folder.path().join("package"));
+    let healthy = plan.work.join(app_market::update::HEALTHY);
+    std::fs::create_dir(&healthy).unwrap();
+    assert!(!desk.settle());
+    assert_eq!(*seen.confirmed.lock().unwrap(), 0);
+    std::fs::remove_dir(&healthy).unwrap();
+    assert!(desk.settle());
+    assert_eq!(std::fs::read_to_string(&healthy).unwrap(), VERSION);
+    assert_eq!(*seen.confirmed.lock().unwrap(), 1);
 }
 
 #[test]

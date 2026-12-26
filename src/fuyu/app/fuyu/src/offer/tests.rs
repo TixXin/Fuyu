@@ -101,18 +101,58 @@ fn it_tells_withdrawn_from_not_looked_up() {
     assert_eq!(Unfit::from(Stuck::Expired).word, Word::NotLookedUp);
 }
 
+fn named(id: &str, vouched: Option<(&str, &str)>) -> Result<Offer, Unfit> {
+    let folder = tempfile::tempdir().unwrap();
+    let manifest = format!(
+        "id = \"{id}\"\nversion = \"9.9.9\"\nlicense = \"MIT\"\nicon = \"i.svg\"\n[title]\nzh = \"甲\"\nen = \"A\"\n[summary]\nzh = \"甲\"\nen = \"A\"\n"
+    );
+    std::fs::write(folder.path().join(app_kernel::MANIFEST), manifest).unwrap();
+    std::fs::write(folder.path().join(app_kernel::CODE), "").unwrap();
+    let vouched = vouched.map(|(id, version)| Vouched { id: id.into(), version: version.into() });
+    unpacked(folder, vouched.as_ref(), "asks.fuyu".into(), Lang::En)
+}
+
+#[tokio::test]
+async fn a_new_file_plugin_in_safe_mode_only_runs_after_the_user_turns_it_on() {
+    use app_kernel::{Hears, Launch, Launching, Options, Refusal, Runner, Which, Why};
+
+    struct Starts(tokio::sync::mpsc::UnboundedSender<Arc<str>>);
+
+    impl Runner for Starts {
+        fn launch(&self, launch: Launch, _: Arc<dyn Hears>) -> Launching<'_> {
+            let _ = self.0.send(launch.plugin);
+            Box::pin(async { Err(Refusal::Failed("not running real code".into())) })
+        }
+    }
+
+    let home = tempfile::tempdir().unwrap();
+    let (starts, mut started) = tokio::sync::mpsc::unbounded_channel();
+    let kernel = Kernel::new(Options {
+        home: home.path().to_owned(),
+        runner: Arc::new(Starts(starts)),
+        tells: Arc::new(|_| {}),
+        locale: "en".into(),
+        utc_offset_min: Box::new(|| 0),
+        fallback: Default::default(),
+        limits: Default::default(),
+        runtime: tokio::runtime::Handle::current(),
+    });
+    kernel.start(Which::Nothing).await;
+    let offer = named("@a/asks", None).unwrap();
+    let off = offer.install(&kernel, true).await.unwrap();
+    assert!(off && started.try_recv().is_err());
+    assert_eq!(kernel.status(&offer.id), Some(Status::Off { why: Some(Why::User) }));
+    for lang in [Lang::Zh, Lang::En] {
+        assert_eq!(installed(&offer.title, true, off, lang).banner.body, Word::InstalledOff.text(lang));
+    }
+    kernel.turn_on(&offer.id).await.unwrap();
+    let plugin = tokio::time::timeout(Duration::from_secs(5), started.recv()).await.unwrap();
+    assert_eq!(plugin.as_deref(), Some("@a/asks"));
+    kernel.close().await;
+}
+
 #[test]
 fn a_file_with_an_official_name_is_not_even_offered() {
-    let named = |id: &str, vouched: Option<(&str, &str)>| {
-        let folder = tempfile::tempdir().unwrap();
-        let manifest = format!(
-            "id = \"{id}\"\nversion = \"9.9.9\"\nlicense = \"MIT\"\nicon = \"i.svg\"\n[title]\nzh = \"甲\"\nen = \"A\"\n[summary]\nzh = \"甲\"\nen = \"A\"\n"
-        );
-        std::fs::write(folder.path().join(app_kernel::MANIFEST), manifest).unwrap();
-        std::fs::write(folder.path().join(app_kernel::CODE), "").unwrap();
-        let vouched = vouched.map(|(id, version)| Vouched { id: id.into(), version: version.into() });
-        unpacked(folder, vouched.as_ref(), "asks.fuyu".into(), Lang::En)
-    };
     assert_eq!(&*named("@a/asks", None).unwrap().id, "@a/asks");
     assert!(!named("@a/asks", Some(("@a/asks", "9.9.9"))).unwrap().official);
     for vouched in [None, Some(("@fuyu/other", "9.9.9")), Some(("@fuyu/asks", "9.9.8"))] {

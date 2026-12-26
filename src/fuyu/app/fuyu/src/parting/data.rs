@@ -4,7 +4,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-use app_kernel::home::{self, LOCK, PORTABLE, Source, Taken};
+use app_kernel::home::{self, LOCAL_LOCK, LOCK, PORTABLE, Source, Taken};
 use app_market::backup;
 use app_system_base::{confine::USER_HOME, replace};
 
@@ -213,6 +213,7 @@ impl Cut {
         cut.look(&data.join(backup::FOLDER), |name, _| backup::is_ours_there(name));
         cut.look(data, |name, _| {
             name == LOCK
+                || name == LOCAL_LOCK
                 || name == DOOR
                 || is_passing(name)
                 || ROOT_NOTES.iter().any(|stem| is_note(name, stem) && !(keep_ledger && *stem == RELAY))
