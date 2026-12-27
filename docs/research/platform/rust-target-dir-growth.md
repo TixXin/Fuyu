@@ -31,7 +31,7 @@
 | | 改什么 | 预计 | 代价和风险 |
 |---|---|---|---|
 | 1 | `scripts/build/prune-build-cache.mjs` 也清第三方库：按「库、种类、参数、功能组合」分组，每组留最新 2 份，1 小时内动过的不删 | 只留 1 份时最多省 7.6 GB，留 2 份会少一些 | 删到还要用的，会重编那一个库。目录布局不是 Cargo 的稳定接口，升级 Rust 时要复查 |
-| 2 | `src/fuyu/app/Cargo.toml` 和 `src/fuyu/Cargo.toml` 写明 `[profile.dev] debug = "line-tables-only"`、`[profile.dev.package."*"] debug = false`，去掉 `scripts/next/dev.mjs` 里改调试信息的环境变量 | 第三方库再省最多 2.5 GB，单份也会变小（没量） | 改完第一次全部重编。断点里看不到局部变量，要调试时另设一个完整调试信息的 profile |
+| 2 | `src/fuyu/app/Cargo.toml` 和 `src/fuyu/Cargo.toml` 写明 `[profile.dev] debug = "line-tables-only"`、`[profile.dev.package."*"] debug = false`，去掉 `scripts/next/dev.mjs` 里改调试信息的环境变量 | 第三方库再省最多 2.5 GB，单份约小一半 | 改完第一次全部重编。断点里看不到局部变量，要调试时另设一个完整调试信息的 profile |
 | 3 | `pnpm heavy` 开编前看硬盘剩余：低于 40 GB 先清；清完仍低于 10 GB 就不开编，写明谁占得最多 | 不省空间，但不会再编出残缺程序 | 数字是起步值，用几天再调 |
 
 第 3 项的 40 GB 沿用清理脚本现有的下限（`LOW_FREE_BYTES`）。
@@ -43,6 +43,10 @@
   - 另加一条：没人用、满 3 天的全删，不留 2 份。否则参数一改，旧参数那几组永远各留 2 份，第 2 项省不下来。
   - 分组多了「版本」：同一个库的不同版本放在同一个目录里，不分开会互相挤掉。
   - 按现在的内容推算（不算新编的）：磁盘低于 40 GB 时一次能清 5.8 GB，三天后能清 14.3 GB，两个数都含自己的 crate 和增量缓存。
+- **第 2 项**：同一批 202 个第三方库，带完整调试信息是 851 MB，不带是 439 MB，约省一半。
+  - 用 `cargo build --unit-graph` 核对过：`"*"` 和单包设置会合并，`wasmi`、`app-shell-native` 仍是 `opt-level = 3`；构建脚本用的库没有多编，单元数前后一样（主程序 647，`sdk` 命令行 113）。
+  - 在 Mac 上改完第一次编，第三方库一份没重编（沿用 `dev:next` 原来那份），只重编自己的 23 个 crate，43 秒。原来只编过完整调试信息的机器和 clippy、测试，会重编第三方库一次。
+  - 没完全统一：`dev:next` 把 21 个画界面的库按优化编（3c3763f54），会话直接编的不优化，这些库和用到它们的 crate 仍有两份。
 
 **这周做**
 
@@ -77,7 +81,7 @@
 
 ### 没核实的
 
-Deno、Servo 的开发版参数；Zed 为什么不再用 workspace-hack；第 2 项让单份变小多少。
+Deno、Servo 的开发版参数；Zed 为什么不再用 workspace-hack。
 
 ## 2026-11-16 的结论（旧版）
 

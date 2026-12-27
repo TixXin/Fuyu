@@ -13,7 +13,6 @@ const APP_TARGET = join(NEXT, "app", "target", "agents");
 const SDK_TARGET = join(NEXT, "target", "agents");
 const DEV = join(NEXT, "app", "target", "dev");
 const EXE = process.platform === "win32" ? ".exe" : "";
-const BUILD_ENV = { CARGO_PROFILE_DEV_DEBUG: "0", CARGO_PROFILE_TEST_DEBUG: "0", CARGO_INCREMENTAL: "0" };
 
 const DRAWS_THE_SCREEN = [
   "gpui", "gpui-base", "gpui_platform", "gpui_platform_apple", "gpui_platform_macos", "gpui_platform_windows", "gpui_refineable",
@@ -52,8 +51,12 @@ export function staleOnes(names, { stampFor, builtStamp }) {
   return names.filter((name) => builtStamp(name) !== stampFor(name));
 }
 
+export function buildEnvironment(env, incremental = false) {
+  return { ...env, CARGO_INCREMENTAL: incremental ? "1" : "0" };
+}
+
 function run(command, args, env = process.env, incremental = false) {
-  const result = spawnSync(command, args, { cwd: ROOT, stdio: "inherit", env: { ...env, ...BUILD_ENV, ...(incremental ? { CARGO_INCREMENTAL: "1" } : {}) } });
+  const result = spawnSync(command, args, { cwd: ROOT, stdio: "inherit", env: buildEnvironment(env, incremental) });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} 没成功（${result.status}）`);
 }
@@ -239,7 +242,7 @@ async function main() {
     const own = process.platform === "win32" ? process.env.USERPROFILE : process.env.HOME;
     return watchDevelopment({
       root: ROOT, dev: DEV, program: join(DEV, `fuyu-next${EXE}`),
-      env: environment(process.env, own), buildEnv: { ...env, ...BUILD_ENV },
+      env: environment(process.env, own), buildEnv: buildEnvironment(env),
       args, plugins, selected, publish,
     });
   }
