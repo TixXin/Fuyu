@@ -150,7 +150,7 @@ fn field(made: &view::Field, at: &At, lives: &Lives, lang: Lang) -> Field {
         (_, default) => default.and_then(value),
     };
     let default = default.filter(|default| shape.is_some_and(|shape| discriminant(&shape) == discriminant(default)));
-    Field { key: made.key.clone().into(), title: made.title.clone().into(), help: made.help.clone().into(), control, default, blocked: made.disabled.clone().into(), new: made.new, beside: false }
+    Field { key: made.key.clone().into(), title: made.title.clone().into(), help: made.help.clone().into(), control, default, blocked: made.disabled.clone().into(), new: made.new, beside: false, go: SharedString::default() }
 }
 
 fn spec(made: &view::Form, at: &At, lives: &Lives, lang: Lang) -> FormSpec {
