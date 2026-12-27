@@ -507,4 +507,5 @@ fn hear(pressed: &Keystroke, contexts: &[KeyContext], window: &mut Window, cx: &
 }
 
 #[cfg(test)]
+#[path = "shortcut_tests.rs"]
 mod tests;
