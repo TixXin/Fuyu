@@ -63,7 +63,7 @@ pub struct IslandEdit {
 
 enum Operation {
     Fields(fields::Patch),
-    Rule(apps::Rule),
+    Rule(Box<apps::Rule>),
     List(apps::List),
     Bar {
         before: Vec<Placement>,
@@ -108,7 +108,7 @@ impl IslandEdit {
         } else if matches!(path, "scenes.apps" | "scenes.never_fullscreen") {
             Operation::List(apps::List::new(raw, shown, proposed, path)?)
         } else if path.starts_with("scenes.apps.") {
-            Operation::Rule(apps::Rule::new(raw, shown, proposed, path)?)
+            Operation::Rule(Box::new(apps::Rule::new(raw, shown, proposed, path)?))
         } else {
             Operation::Fields(fields::Patch::new(raw, shown, proposed, facts, key, value)?)
         };
