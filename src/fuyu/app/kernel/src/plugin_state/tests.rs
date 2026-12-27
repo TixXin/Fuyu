@@ -110,6 +110,10 @@ async fn unread_roster_entry_missing_manifest_and_absence_are_different() {
     assert_eq!(one.runtime, Node);
     assert_eq!(one.declares_widget("clock"), None);
     assert!(matches!(before.get(OTHER), Some(PluginRecord::Unknown)));
+    assert_eq!(kernel.with_desktop_widget(ID, "clock", Some(one), true, || ()).await, None);
+    for id in [ID, OTHER] {
+        assert_eq!(kernel.with_desktop_widget(id, "clock", None, true, || ()).await, None);
+    }
     let odd = installed(&before, "@one/odd");
     assert_eq!(odd.version, None);
     assert_eq!(odd.off, Some(Why::User));
@@ -225,6 +229,9 @@ async fn replacing_and_reinstalling_the_same_id_never_reuses_the_old_declaration
     assert_eq!(same_version.since, old.since);
     assert_eq!(same_version.same_package(old), Some(false));
     assert_eq!(same_version.matches_manifest(&owner), Some(false));
+    assert_eq!(kernel.with_desktop_widget(ID, "old", Some(old), true, || ()).await, None);
+    assert_eq!(kernel.with_desktop_widget(ID, "new", Some(same_version), true, || ()).await, None);
+    assert_eq!(kernel.with_desktop_widget(ID, "old", Some(same_version), true, || ()).await, Some(()));
 
     let next = package(home.path(), ID, Node, "2.0", "new");
     kernel.install(next.clone(), false, Patience::User).await.unwrap();
@@ -247,8 +254,40 @@ async fn replacing_and_reinstalling_the_same_id_never_reuses_the_old_declaration
     let again = kernel.plugin_states();
     let reinstalled = installed(&again, ID);
     assert_eq!(reinstalled.same_package(new), Some(false));
+    assert_eq!(kernel.with_desktop_widget(ID, "new", Some(new), true, || ()).await, None);
     assert_eq!(reinstalled.off, Some(Why::User));
     assert!(!reinstalled.paused && !reinstalled.runtime_blocked);
+    kernel.close().await;
+}
+
+#[tokio::test]
+async fn desktop_saves_exclude_replacement_even_for_an_unclaimed_widget() {
+    let home = tempfile::tempdir().unwrap();
+    let kernel = open(home.path(), &Arc::default());
+    assert_eq!(kernel.with_desktop_widget(ID, "clock", None, false, || ()).await, None);
+    let absent = kernel.with_desktop_widget(ID, "clock", None, true, || {
+        assert!(kernel.0.changes.try_read().is_err());
+        assert!(kernel.0.book.try_lock().is_ok());
+    }).await;
+    assert_eq!(absent, Some(()));
+    let folder = package(home.path(), ID, Node, "1.0", "clock");
+    kernel.install(folder, false, Patience::User).await.unwrap();
+    let states = kernel.plugin_states();
+    let owner = installed(&states, ID);
+    assert!(owner.saved_on() && owner.runtime_blocked);
+    let unit = crate::lock(&kernel.0.book).units[ID].clone();
+    let saved = kernel.with_desktop_widget(ID, "clock", Some(owner), false, || {
+        assert!(kernel.0.changes.try_write().is_err());
+        assert!(kernel.0.book.try_lock().is_ok());
+        assert!(unit.status.try_lock().is_ok());
+        let mut next = std::pin::pin!(unit.gate.lock_owned());
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        assert!(next.as_mut().poll(&mut cx).is_pending());
+    }).await;
+    assert_eq!(saved, Some(()));
+    let held = kernel.0.changes.try_write().unwrap();
+    assert_eq!(kernel.with_desktop_widget(ID, "clock", Some(owner), true, || ()).await, None);
+    drop(held);
     kernel.close().await;
 }
 

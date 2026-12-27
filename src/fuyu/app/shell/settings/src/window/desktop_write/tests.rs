@@ -1,3 +1,6 @@
+mod fixture;
+mod providers;
+
 use std::sync::Arc;
 
 use app_kernel::Preferences;
@@ -6,7 +9,7 @@ use app_shell_core::{
     board::layout::Setting,
     desktop::{cards::Card, frame::Frame, ground::Home, settings::Saved},
 };
-use fuyu_api::PluginRuntime;
+use fixture::{Fixture, ID};
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use serde_json::{Value as Json, json};
 
@@ -15,12 +18,13 @@ use crate::{
     pages::DESKTOP,
     tests::{
         lock,
-        source::{Said, Told, facts, offer},
+        source::{Told, offer},
     },
 };
 
 const SECOND: &str = "desktop/click_through/2";
-const CLOCKS: &str = "desktop/card/first#clock";
+const CLOCKS: &str = "desktop/card/@demo/first#clock";
+const OTHER: &str = "desktop/card/@demo/first#other";
 const LOCK: &str = "desktop/locked";
 
 fn city(card: &mut Card, name: &str) {
@@ -33,7 +37,7 @@ fn pair() -> Saved {
     saved.settings.on = true;
     for (left, name) in [(16.0, "Paris"), (256.0, "Rome")] {
         let frame = Frame::new(left, 32.0, 208.0, 144.0);
-        saved.cards.add("first", "clock", Home::default(), frame).unwrap();
+        saved.cards.add(ID, "clock", Home::default(), frame).unwrap();
         let card = saved.cards.items.last_mut().unwrap();
         city(card, name);
         card.click_through = true;
@@ -41,13 +45,10 @@ fn pair() -> Saved {
     saved
 }
 
-fn source() -> Arc<Told> {
-    let told = Arc::new(Told::default());
-    let mut known = facts();
-    known.widgets = vec![offer("first#clock"), offer("first#other")];
-    *lock(&told.facts) = known;
-    *lock(&told.desktop) = pair();
-    told
+fn source() -> Fixture {
+    let fixture = Fixture::new();
+    fixture.install("rust", "1.0", true);
+    fixture
 }
 
 fn open(
@@ -82,12 +83,10 @@ fn check(
 
 #[gpui::test]
 fn switching_b_keeps_both_cities_the_move_and_the_new_order_on_disk(cx: &mut TestAppContext) {
-    let home = tempfile::tempdir().unwrap();
-    let path = home.path().join("settings.json");
-    let kept = Preferences::open(path.clone()).0;
+    let fixture = source();
+    let path = fixture.home.path().join("settings.json");
     let mut saved = pair();
-    kept.set("desktop", &saved).unwrap();
-    let (shown, cx) = open(cx, Arc::new(Desk::new(kept.clone())), Lang::En);
+    let (shown, cx) = open(cx, fixture.desk.clone(), Lang::En);
     city(&mut saved.cards.items[0], "Oslo");
     city(&mut saved.cards.items[1], "Tokyo");
     saved.cards.items[0].home.key = "-1920,0:1920x1080".into();
@@ -98,7 +97,7 @@ fn switching_b_keeps_both_cities_the_move_and_the_new_order_on_disk(cx: &mut Tes
     raw["items"][0]["future"] = json!(true);
     cx.update(|window, cx| {
         shown.update(cx, |view, cx| view.change(SECOND, &Value::Flag(false), window, cx));
-        kept.set("desktop", &raw).unwrap();
+        fixture.kept.set("desktop", &raw).unwrap();
     });
     saved.cards.set_click_through("2", false);
     check(cx, &shown, &saved, None);
@@ -109,27 +108,27 @@ fn switching_b_keeps_both_cities_the_move_and_the_new_order_on_disk(cx: &mut Tes
 #[gpui::test]
 fn deleting_b_beats_a_late_switch_but_not_a_queued_lock(cx: &mut TestAppContext) {
     let told = source();
-    let (shown, cx) = open(cx, told.clone(), Lang::Zh);
+    let (shown, cx) = open(cx, told.desk.clone(), Lang::Zh);
     let mut saved = pair();
     saved.cards.remove("2");
     cx.update(|window, cx| shown.update(cx, |view, cx| {
         view.change(SECOND, &Value::Flag(false), window, cx);
-        *lock(&told.desktop) = saved.clone();
+        told.replace(&saved);
         view.change(LOCK, &Value::Flag(true), window, cx);
     }));
     saved.settings.locked = true;
     check(cx, &shown, &saved, Some(Word::NotSaved));
-    assert_eq!(told.desktop().0, saved);
-    assert_eq!(told.take(), [Said::Desktop(saved)]);
+    assert_eq!(told.desk.desktop().0, saved);
+    assert_eq!(told.take(), [saved]);
 }
 
 #[gpui::test]
 fn an_old_switch_cannot_follow_a_replacement_clock(cx: &mut TestAppContext) {
     let told = source();
-    let (shown, cx) = open(cx, told.clone(), Lang::En);
+    let (shown, cx) = open(cx, told.desk.clone(), Lang::En);
     let mut new_id = pair();
     new_id.cards.remove("2");
-    new_id.cards.add("first", "clock", Home::default(), Frame::default()).unwrap();
+    new_id.cards.add(ID, "clock", Home::default(), Frame::default()).unwrap();
     new_id.cards.set_click_through("3", true);
     let mut other_owner = pair();
     other_owner.cards.items[1].plugin = "second".into();
@@ -141,15 +140,15 @@ fn an_old_switch_cannot_follow_a_replacement_clock(cx: &mut TestAppContext) {
     let mut reused = pair();
     reused.cards.items[1].settings.clear();
     for replacement in [new_id, other_owner, other_widget, restarted, reused] {
-        *lock(&told.desktop) = pair();
+        told.replace(&pair());
         cx.update(|window, cx| shown.update(cx, |view, cx| view.reload(window, cx)));
         cx.run_until_parked();
         cx.update(|window, cx| {
             shown.update(cx, |view, cx| view.change(SECOND, &Value::Flag(false), window, cx));
-            *lock(&told.desktop) = replacement.clone();
+            told.replace(&replacement);
         });
         check(cx, &shown, &replacement, Some(Word::NotSaved));
-        assert_eq!(told.desktop().0, replacement);
+        assert_eq!(told.desk.desktop().0, replacement);
         assert!(told.take().is_empty());
     }
 }
@@ -157,15 +156,15 @@ fn an_old_switch_cannot_follow_a_replacement_clock(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_reinstalled_provider_with_the_same_name_requires_a_new_action(cx: &mut TestAppContext) {
     let told = source();
-    let (shown, cx) = open(cx, told.clone(), Lang::En);
+    let (shown, cx) = open(cx, told.desk.clone(), Lang::En);
     cx.update(|window, cx| {
         shown.update(cx, |view, cx| view.change(SECOND, &Value::Flag(false), window, cx));
-        lock(&told.facts).cards[0].version = "2.0.0".into();
+        told.install("rust", "2.0", true);
     });
     check(cx, &shown, &pair(), Some(Word::NotSaved));
     cx.update(|window, cx| {
         shown.update(cx, |view, cx| view.change(CLOCKS, &Value::Flag(false), window, cx));
-        lock(&told.facts).cards[0].runtime = PluginRuntime::Node;
+        told.install("node", "2.0", true);
     });
     check(cx, &shown, &pair(), Some(Word::NotSaved));
     assert!(told.take().is_empty());
@@ -175,18 +174,18 @@ fn a_reinstalled_provider_with_the_same_name_requires_a_new_action(cx: &mut Test
     let mut saved = pair();
     saved.cards.set_click_through("2", false);
     check(cx, &shown, &saved, None);
-    assert_eq!(told.desktop().0, saved);
+    assert_eq!(told.desk.desktop().0, saved);
 }
 
 #[gpui::test]
 fn a_withdrawn_widget_cannot_be_added_but_its_old_copies_still_have_switches(cx: &mut TestAppContext) {
     let told = source();
-    let (shown, cx) = open(cx, told.clone(), Lang::En);
+    let (shown, cx) = open(cx, told.desk.clone(), Lang::En);
     cx.update(|window, cx| {
         shown.update(cx, |view, cx| {
-            view.change("desktop/card/first#other", &Value::Flag(true), window, cx);
+            view.change(OTHER, &Value::Flag(true), window, cx);
         });
-        lock(&told.facts).widgets = vec![offer("second#other")];
+        told.install("rust", "1.0", false);
     });
     check(cx, &shown, &pair(), Some(Word::NotSaved));
     assert!(told.take().is_empty());
@@ -196,52 +195,52 @@ fn a_withdrawn_widget_cannot_be_added_but_its_old_copies_still_have_switches(cx:
     let mut saved = pair();
     saved.cards.set_click_through("2", false);
     check(cx, &shown, &saved, None);
-    assert_eq!(told.desktop().0, saved);
+    assert_eq!(told.desk.desktop().0, saved);
 }
 
 #[gpui::test]
 fn removing_the_group_only_removes_unchanged_copies_seen_by_the_user(cx: &mut TestAppContext) {
     let told = source();
-    let (shown, cx) = open(cx, told.clone(), Lang::Zh);
+    let (shown, cx) = open(cx, told.desk.clone(), Lang::Zh);
     let mut saved = pair();
     city(&mut saved.cards.items[1], "Oslo");
-    saved.cards.add("first", "clock", Home::default(), Frame::default()).unwrap();
+    saved.cards.add(ID, "clock", Home::default(), Frame::default()).unwrap();
     cx.update(|window, cx| {
         shown.update(cx, |view, cx| view.change(CLOCKS, &Value::Flag(false), window, cx));
-        *lock(&told.desktop) = saved.clone();
+        told.replace(&saved);
     });
     saved.cards.remove("1");
     check(cx, &shown, &saved, Some(Word::NotSaved));
-    assert_eq!(told.desktop().0, saved);
-    assert_eq!(told.take(), [Said::Desktop(saved)]);
+    assert_eq!(told.desk.desktop().0, saved);
+    assert_eq!(told.take(), [saved]);
     shown.read_with(cx, |view, _| assert!(view.problem.as_ref().unwrap().contains("冲突")));
 }
 
 #[gpui::test]
 fn a_new_copy_keeps_the_group_on_even_if_all_old_copies_were_removed(cx: &mut TestAppContext) {
     let told = source();
-    let (shown, cx) = open(cx, told.clone(), Lang::En);
+    let (shown, cx) = open(cx, told.desk.clone(), Lang::En);
     let mut saved = pair();
-    saved.cards.add("first", "clock", Home::default(), Frame::default()).unwrap();
+    saved.cards.add(ID, "clock", Home::default(), Frame::default()).unwrap();
     cx.update(|window, cx| {
         shown.update(cx, |view, cx| view.change(CLOCKS, &Value::Flag(false), window, cx));
-        *lock(&told.desktop) = saved.clone();
+        told.replace(&saved);
     });
     saved.cards.remove("1");
     saved.cards.remove("2");
     check(cx, &shown, &saved, Some(Word::NotSaved));
-    assert_eq!(told.desktop().0, saved);
+    assert_eq!(told.desk.desktop().0, saved);
     shown.read_with(cx, |view, _| assert!(view.problem.as_ref().unwrap().contains("Conflicting")));
 }
 
 #[gpui::test]
 fn an_unchanged_switch_rereads_without_a_notification_or_another_write(cx: &mut TestAppContext) {
     let told = source();
-    let (shown, cx) = open(cx, told.clone(), Lang::En);
+    let (shown, cx) = open(cx, told.desk.clone(), Lang::En);
     let mut saved = pair();
     saved.cards.set_click_through("2", false);
     saved.cards.items[0].frame.top = 128.0;
-    *lock(&told.desktop) = saved.clone();
+    told.replace(&saved);
     cx.update(|window, cx| {
         shown.update(cx, |view, cx| view.change(SECOND, &Value::Flag(false), window, cx));
     });
@@ -252,7 +251,7 @@ fn an_unchanged_switch_rereads_without_a_notification_or_another_write(cx: &mut 
 #[gpui::test]
 fn a_reload_between_two_clicks_cannot_undo_the_second_one(cx: &mut TestAppContext) {
     let told = source();
-    let (shown, cx) = open(cx, told.clone(), Lang::En);
+    let (shown, cx) = open(cx, told.desk.clone(), Lang::En);
     cx.update(|window, cx| shown.update(cx, |view, cx| {
         view.change(SECOND, &Value::Flag(false), window, cx);
         view.reload(window, cx);
@@ -262,41 +261,42 @@ fn a_reload_between_two_clicks_cannot_undo_the_second_one(cx: &mut TestAppContex
     check(cx, &shown, &pair(), None);
     let mut off = pair();
     off.cards.set_click_through("2", false);
-    assert_eq!(told.take(), [Said::Desktop(off), Said::Desktop(pair())]);
-    assert_eq!(told.desktop().0, pair());
+    assert_eq!(told.take(), [off, pair()]);
+    assert_eq!(told.desk.desktop().0, pair());
 }
 
 #[gpui::test]
 fn a_failed_add_never_gives_the_next_switch_someone_elses_card(cx: &mut TestAppContext) {
     let told = source();
-    let (shown, cx) = open(cx, told.clone(), Lang::En);
+    let (shown, cx) = open(cx, told.desk.clone(), Lang::En);
     let mut saved = pair();
-    saved.cards.add("first", "other", Home::default(), Frame::default()).unwrap();
+    saved.cards.add(ID, "other", Home::default(), Frame::default()).unwrap();
     cx.update(|window, cx| shown.update(cx, |view, cx| {
-        view.change("desktop/card/first#other", &Value::Flag(true), window, cx);
+        view.change(OTHER, &Value::Flag(true), window, cx);
         view.change("desktop/click_through/3", &Value::Flag(true), window, cx);
-        *lock(&told.desktop) = saved.clone();
+        told.replace(&saved);
     }));
     check(cx, &shown, &saved, Some(Word::NotSaved));
     assert!(told.take().is_empty());
-    assert_eq!(told.desktop().0, saved);
+    assert_eq!(told.desk.desktop().0, saved);
 }
 
 #[gpui::test]
 fn a_new_card_and_its_immediate_switch_skip_an_already_taken_number(cx: &mut TestAppContext) {
     let told = source();
-    let (shown, cx) = open(cx, told.clone(), Lang::En);
+    let (shown, cx) = open(cx, told.desk.clone(), Lang::En);
     let mut saved = pair();
-    saved.cards.add("first", "clock", Home::default(), Frame::default()).unwrap();
-    *lock(&told.desktop) = saved.clone();
+    let place = Frame::new(40.0, 56.0, 208.0, 144.0);
+    saved.cards.add(ID, "clock", Home::default(), place).unwrap();
+    told.replace(&saved);
     cx.update(|window, cx| shown.update(cx, |view, cx| {
-        view.change("desktop/card/first#other", &Value::Flag(true), window, cx);
+        view.change(OTHER, &Value::Flag(true), window, cx);
         view.change("desktop/click_through/4", &Value::Flag(true), window, cx);
     }));
-    saved.cards.add("first", "other", Home::default(), Frame::default()).unwrap();
+    saved.cards.add(ID, "other", Home::default(), Frame::default()).unwrap();
     saved.cards.set_click_through("4", true);
     check(cx, &shown, &saved, None);
-    assert_eq!(told.desktop().0, saved);
+    assert_eq!(told.desk.desktop().0, saved);
 }
 
 #[gpui::test]
@@ -339,23 +339,22 @@ fn failed_and_unavailable_edits_restore_the_stored_value_without_replacement(cx:
 #[gpui::test]
 fn closing_the_window_drains_both_actions_against_the_latest_desktop(cx: &mut TestAppContext) {
     let told = source();
-    let (shown, cx) = open(cx, told.clone(), Lang::En);
+    let (shown, cx) = open(cx, told.desk.clone(), Lang::En);
     let mut saved = pair();
     city(&mut saved.cards.items[0], "Oslo");
     let latest = saved.clone();
-    let other = told.clone();
-    cx.update(move |window, cx| {
+    cx.update(|window, cx| {
         shown.update(cx, |view, cx| {
             view.change(SECOND, &Value::Flag(false), window, cx);
             view.change(LOCK, &Value::Flag(true), window, cx);
         });
-        *lock(&other.desktop) = latest;
+        told.replace(&latest);
         window.remove_window();
     });
     cx.run_until_parked();
     saved.cards.set_click_through("2", false);
     let switched = saved.clone();
     saved.settings.locked = true;
-    assert_eq!(told.desktop().0, saved);
-    assert_eq!(told.take(), [Said::Desktop(switched), Said::Desktop(saved)]);
+    assert_eq!(told.desk.desktop().0, saved);
+    assert_eq!(told.take(), [switched, saved]);
 }

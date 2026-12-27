@@ -304,6 +304,19 @@ pub trait Source: Send + Sync + 'static {
         Err("desktop editing unavailable".to_owned())
     }
 
+    fn desktop_before_cleanup(&self) -> (Saved, Option<String>) {
+        self.desktop()
+    }
+
+    fn set_desktop_widget_from(
+        &self,
+        _original: &Saved,
+        _proposed: &Saved,
+        _expected: Option<&app_kernel::PluginState>,
+    ) -> Result<crate::DesktopSave, String> {
+        Ok(crate::DesktopSave::Conflict)
+    }
+
     fn tray(&self) -> (TraySettings, Option<String>);
 
     fn set_tray(&self, settings: &TraySettings) -> Result<Option<PathBuf>, String>;
