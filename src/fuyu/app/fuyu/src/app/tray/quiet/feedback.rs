@@ -75,6 +75,7 @@ impl Queue {
 struct Fallback {
     slips: Arc<Slips>,
     id: String,
+    retired: Arc<AtomicBool>,
     sent: AtomicBool,
 }
 
@@ -85,14 +86,14 @@ impl Fallback {
         }
         let banner = Banner { plugin: FUYU.to_owned(), id: self.id.clone(), title: text, ..Banner::default() };
         self.slips.sounds_by_itself(FUYU, &self.id, true);
-        if matches!(stop.try_recv(), Ok(None)) {
-            self.slips.send(Errand::Show(banner));
+        if matches!(stop.try_recv(), Ok(None)) && self.slips.show_fallback(banner, &self.retired) {
             self.sent.store(true, Ordering::Release);
         }
         self.slips.sounds_by_itself(FUYU, &self.id, false);
     }
 
     fn withdraw(&self) {
+        self.retired.store(true, Ordering::Release);
         if self.sent.swap(false, Ordering::AcqRel) {
             self.slips.send(Errand::Close { plugin: FUYU.to_owned(), id: self.id.clone() });
         }
@@ -100,21 +101,28 @@ impl Fallback {
 }
 
 impl Attempt {
-    async fn finish(self, shown: bool, text: String, slips: Arc<Slips>, cx: &AsyncApp) {
+    fn fallback(self, text: String, slips: Arc<Slips>) -> Option<(impl FnOnce() + Send, impl FnOnce())> {
         let Self { current, stop, id } = self;
+        let owner = current.upgrade()?;
+        let notice = Fallback { slips, id, retired: Arc::default(), sent: AtomicBool::new(false) };
+        let fallback = Arc::clone(owner.fallback.get_or_init(|| Arc::new(notice)));
+        let sending = Arc::clone(&fallback);
+        let post = move || sending.post(text, stop);
+        let returned = move || {
+            if current.upgrade().is_none() {
+                fallback.withdraw();
+            }
+        };
+        Some((post, returned))
+    }
+
+    async fn finish(self, shown: bool, text: String, slips: Arc<Slips>, cx: &AsyncApp) {
         if shown {
             return;
         }
-        let fallback = {
-            let Some(owner) = current.upgrade() else { return };
-            let notice = Fallback { slips, id, sent: AtomicBool::new(false) };
-            Arc::clone(owner.fallback.get_or_init(|| Arc::new(notice)))
-        };
-        let sending = Arc::clone(&fallback);
-        cx.background_executor().spawn(async move { sending.post(text, stop) }).await;
-        if current.upgrade().is_none() {
-            fallback.withdraw();
-        }
+        let Some((post, returned)) = self.fallback(text, slips) else { return };
+        cx.background_executor().spawn(async move { post() }).await;
+        returned();
     }
 }
 

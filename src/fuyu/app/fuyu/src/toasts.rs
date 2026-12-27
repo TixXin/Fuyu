@@ -84,6 +84,12 @@ impl Cover {
 type Covered = Box<dyn Fn() -> Option<Cover> + Send + Sync>;
 type Titles = Box<dyn Fn(&str, Lang) -> Option<String> + Send + Sync>;
 
+struct CoveredToast {
+    id: String,
+    errand: Errand,
+    retired: Option<Arc<AtomicBool>>,
+}
+
 pub struct Slips {
     direct: Arc<OnceLock<direct::Mailbox>>,
     post: Box<dyn Post>,
@@ -96,7 +102,7 @@ pub struct Slips {
     revisions: Mutex<HashMap<String, u64>>,
     sounding: Mutex<HashSet<String>>,
     unnoticed: Mutex<HashSet<String>>,
-    under_cover: Mutex<Vec<(String, Errand)>>,
+    under_cover: Mutex<Vec<CoveredToast>>,
     lifted: Mutex<Vec<(String, Instant)>>,
     refused: AtomicBool,
     over: AtomicBool,
@@ -249,52 +255,81 @@ impl Slips {
     }
 
     pub fn send(&self, errand: Errand) {
-        if self.over.load(Ordering::SeqCst) {
-            return;
+        self.dispatch(errand, None);
+    }
+
+    pub(crate) fn show_fallback(&self, banner: Banner, retired: &Arc<AtomicBool>) -> bool {
+        self.dispatch(Errand::Show(banner), Some(Arc::clone(retired)))
+    }
+
+    fn current(&self, retired: Option<&AtomicBool>) -> bool {
+        !self.over.load(Ordering::SeqCst) && !retired.is_some_and(|flag| flag.load(Ordering::Acquire))
+    }
+
+    fn dispatch(&self, errand: Errand, retired: Option<Arc<AtomicBool>>) -> bool {
+        if !self.current(retired.as_deref()) {
+            return false;
         }
         match &errand {
             Errand::Show(banner) | Errand::PutBack(banner) if banner.is_request() => log::error!("{} asked something that only the island can ask", banner.plugin),
             Errand::Show(_) | Errand::PutBack(_) | Errand::More { .. } => {
                 self.draw();
                 let cover = (self.covered)().unwrap_or_default();
-                let Some(toast) = self.written(&errand, cover) else { return };
-                if let Errand::Show(banner) | Errand::PutBack(banner) = &errand
-                    && banner.revision != 0
-                    && let Some(old) = lock(&self.revisions).insert(toast.id.clone(), banner.revision)
-                    && old != banner.revision
-                {
-                    self.post.close(&format!("banner {old} {}", toast.id));
+                if !self.current(retired.as_deref()) {
+                    return false;
                 }
-                self.uncover(&toast.id);
-                if self.written(&errand, Cover::default()).as_ref() != Some(&toast) {
-                    lock(&self.under_cover).push((toast.id.clone(), errand));
+                let Some(toast) = self.written(&errand, cover) else { return false };
+                if let Errand::Show(banner) | Errand::PutBack(banner) = &errand && banner.revision != 0 {
+                    let previous = lock(&self.revisions).insert(toast.id.clone(), banner.revision);
+                    if let Some(old) = previous && old != banner.revision {
+                        self.post.close(&format!("banner {old} {}", toast.id));
+                    }
                 }
-                self.hand_over(toast);
+                let hidden = self.written(&errand, Cover::default()).as_ref() != Some(&toast);
+                return self.hand_over(toast, |id| {
+                    let mut covered = lock(&self.under_cover);
+                    covered.retain(|item| item.id != id);
+                    if !self.current(retired.as_deref()) {
+                        return false;
+                    }
+                    if hidden {
+                        covered.push(CoveredToast { id: id.to_owned(), errand, retired });
+                    }
+                    true
+                });
             }
             Errand::Close { plugin, id } => self.close(&packed(plugin, id)),
             Errand::CloseMore => self.close(MORE),
         }
+        false
     }
 
     fn close(&self, id: &str) {
         self.uncover(id);
         lock(&self.unnoticed).remove(id);
-        match lock(&self.revisions).remove(id) {
+        let revision = lock(&self.revisions).remove(id);
+        match revision {
             Some(seq) => self.post.close(&format!("banner {seq} {id}")),
             None => self.post.close(id),
         }
     }
 
-    fn hand_over(&self, mut toast: Toast) {
+    fn hand_over(&self, mut toast: Toast, ready: impl FnOnce(&str) -> bool) -> bool {
         if toast.passive {
             lock(&self.unnoticed).insert(toast.id.clone());
         } else {
             lock(&self.unnoticed).remove(&toast.id);
         }
-        if let Some(seq) = lock(&self.revisions).get(&toast.id) {
+        let revision = lock(&self.revisions).get(&toast.id).copied();
+        if !ready(&toast.id) {
+            lock(&self.unnoticed).remove(&toast.id);
+            return false;
+        }
+        if let Some(seq) = revision {
             toast.id = format!("banner {seq} {}", toast.id);
         }
         self.post.show(toast);
+        true
     }
 
     pub fn sorted(&self, slip: Slip, now: Instant, is_unseen: impl FnOnce(&str, &str) -> bool) -> Option<Slip> {
@@ -310,12 +345,12 @@ impl Slips {
     }
 
     fn uncover(&self, id: &str) {
-        lock(&self.under_cover).retain(|(covered, _)| covered != id);
+        lock(&self.under_cover).retain(|item| item.id != id);
     }
 
     fn is_covered(&self, plugin: &str, id: &str) -> bool {
         let id = packed(plugin, id);
-        lock(&self.under_cover).iter().any(|(covered, _)| *covered == id)
+        lock(&self.under_cover).iter().any(|item| item.id == id && self.current(item.retired.as_deref()))
     }
 
     fn was_covered_lately(&self, plugin: &str, id: &str, now: Instant) -> bool {
@@ -334,10 +369,28 @@ impl Slips {
         if self.over.load(Ordering::SeqCst) || lock(&self.under_cover).is_empty() || (self.covered)().is_none_or(|cover| cover.locked) {
             return;
         }
-        let covered = std::mem::take(&mut *lock(&self.under_cover));
-        *lock(&self.lifted) = covered.iter().map(|(id, _)| (id.clone(), now)).collect();
-        for toast in covered.iter().filter_map(|(_, errand)| self.written(errand, Cover::default())) {
-            self.hand_over(Toast { silent: true, passive: true, ..toast });
+        let mut covered = std::mem::take(&mut *lock(&self.under_cover));
+        covered.retain(|item| self.current(item.retired.as_deref()));
+        if covered.is_empty() {
+            return;
+        }
+        *lock(&self.lifted) = covered.iter()
+            .filter(|item| item.retired.is_none())
+            .map(|item| (item.id.clone(), now))
+            .collect();
+        for item in covered {
+            let current = || self.current(item.retired.as_deref());
+            if !current() {
+                continue;
+            }
+            let Some(toast) = self.written(&item.errand, Cover::default()) else { continue };
+            let shown = self.hand_over(Toast { silent: true, passive: true, ..toast }, |_| current());
+            if shown && item.retired.is_some() {
+                let mut lifted = lock(&self.lifted);
+                if current() {
+                    lifted.push((item.id, now));
+                }
+            }
         }
     }
 
