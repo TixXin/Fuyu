@@ -19,7 +19,7 @@ use app_shell_ui::{HoverButton, HoverCover, HoverEntry, LineEntry, Notice, Trail
 use fuyu_view as view;
 use gpui::SharedString;
 
-mod banner_label;
+pub(super) mod banner_label;
 
 const SEALED: &str = "sealed ";
 

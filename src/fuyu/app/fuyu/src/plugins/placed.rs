@@ -53,7 +53,13 @@ impl Reply for Banner {
         if let Some(content) = &self.content {
             check(content)?;
         }
-        self.buttons.iter().try_for_each(|button| check(&Node::from(button.clone())))
+        for button in &self.buttons {
+            check(&Node::from(button.clone()))?;
+            if convert::banner_label::text(button).is_empty() {
+                return Err(Broken::Unnamed("按钮"));
+            }
+        }
+        Ok(())
     }
 }
 

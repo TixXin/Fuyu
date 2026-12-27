@@ -1,6 +1,6 @@
 use super::{hover_text, view};
 
-pub(super) fn text(button: &view::Button) -> String {
+pub(in crate::plugins) fn text(button: &view::Button) -> String {
     let label = hover_text(&button.label);
     if label.is_empty() { hover_text(&button.name) } else { label }
 }
@@ -98,5 +98,54 @@ mod tests {
         }
         let invisible = converted("@one/editor", &make("\0\u{200b}\u{2066}"));
         assert!(invisible.buttons[0].label.is_empty());
+    }
+
+    #[test]
+    fn rust_and_node_use_the_label_then_the_buttons_own_name() {
+        let save = view::button(" 存\nCafe\u{301} 👩\u{200d}💻 ").with_name("Save".into()).on(1);
+        let later = view::button("\0\u{200b}\u{2066}").with_name(" 稍后\tLater ".into()).on(2);
+        let rust = view::Banner::new().with_title("Draft".into()).with_buttons(vec![save, later]);
+        let rust = raw(&rust).unwrap();
+        let node = r#"{"title":"Draft","buttons":[
+            {"label":" 存\nCafe\u0301 👩\u200d💻 ","name":"Save","on":"1"},
+            {"label":"\u0000\u200b\u2066","name":" 稍后\tLater ","on":"2"}
+        ]}"#;
+        for payload in [rust.get(), node] {
+            let banner = decode::<view::Banner>(payload.as_bytes()).unwrap();
+            let made = converted("@one/editor", &banner);
+            let [save, later] = made.buttons.as_slice() else { panic!("expected two buttons") };
+            assert_eq!(save.label, "存 Cafe\u{301} 👩\u{200d}💻");
+            assert_eq!(later.label, "稍后 Later");
+        }
+    }
+
+    #[test]
+    fn one_unnamed_button_rejects_the_whole_rust_or_node_banner() {
+        let ok = view::button("OK").on(1);
+        let blank = view::button("\u{200c}\u{200d}\u{fe0f}").on(7);
+        let icon = view::Button::icon_only("save", "\0\u{200b}\u{2066}").on(8);
+        let approve = icon.clone().with_label(blank.label.clone()).primary()
+            .seals("draft-8").shortcut("Ctrl+S").confirm("Save?");
+        let cases = [
+            (vec![ok.clone().with_name(" ".into())], r#"{"title":"Draft","buttons":[{"label":"OK","name":" ","on":"1"}]}"#),
+            (vec![ok.confirm(" ")], r#"{"title":"Draft","buttons":[{"label":"OK","confirm":" ","on":"1"}]}"#),
+            (vec![blank], r#"{"title":"Draft","buttons":[{"label":"\u200c\u200d\ufe0f","on":"7"}]}"#),
+            (vec![icon], r#"{"title":"Draft","buttons":[
+                {"icon":{"name":"save"},"style":"ghost","name":"\u0000\u200b\u2066","on":"8"}
+            ]}"#),
+            (vec![view::button("Later").on(9), approve], r#"{"title":"Draft","buttons":[
+                {"label":"Later","on":"9"},
+                {"icon":{"name":"save"},"style":"primary","label":"\u200c\u200d\ufe0f","name":"\u0000\u200b\u2066",
+                 "on":"8","seal":"draft-8","shortcut":"Ctrl+S","confirm":"Save?"}
+            ]}"#),
+        ];
+        for (buttons, node) in cases {
+            let rust = view::Banner::new().with_title("Draft".into()).with_buttons(buttons);
+            let rust = raw(&rust).unwrap();
+            for payload in [rust.get(), node] {
+                let error = decode::<view::Banner>(payload.as_bytes()).unwrap_err();
+                assert_eq!(error, view::Broken::Unnamed("按钮").to_string());
+            }
+        }
     }
 }
