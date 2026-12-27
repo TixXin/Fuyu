@@ -227,7 +227,8 @@ impl Page {
             WINGS => {
                 let mut sections = wings::sections(now.wings, now.lang);
                 if wings::is_on(now.wings) {
-                    sections.extend(self.parts.iter().filter_map(|part| made(part, now)));
+                    let placed = self.parts.iter().filter_map(|part| made(part, now)).map(|section| wings::offered(section, now.wings));
+                    sections.splice(1..1, placed);
                 }
                 sections
             }

@@ -105,11 +105,8 @@ fn pages(now: &IslandSettings, facts: &Facts, lang: Lang) -> Vec<Field> {
         .iter()
         .filter_map(|id| facts.pages.iter().find(|page| page.key == *id))
         .map(|page| {
-            let named = now.layout.name(&page.key).map(str::to_owned);
-            named.map_or_else(
-                || page.option(lang),
-                |name| Opt::new(page.key.clone(), name),
-            )
+            let named = now.layout.name(&page.key).map(|name| SharedString::from(name.to_owned()));
+            Opt::new(page.key.clone(), named.unwrap_or_else(|| facts.page_name(page, lang)))
         })
         .collect();
     let shown = |id: &str| !now.layout.is_hidden(id);

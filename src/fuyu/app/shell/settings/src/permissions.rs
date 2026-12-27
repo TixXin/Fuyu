@@ -59,7 +59,7 @@ const ROWS: [Row; 7] = [
         title: ("屏幕录制", "Screen Recording"),
         needed_for: (
             "没有它用不了：截图、框选翻译、取色",
-            "Needed for screenshots, translating part of the screen and picking colours",
+            "Needed for screenshots, translating part of the screen and picking colors",
         ),
         after: (
             "。列表里没有浮屿，就点「+」加上。允许以后要重开浮屿才生效",

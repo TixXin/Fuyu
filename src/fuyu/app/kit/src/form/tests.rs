@@ -498,3 +498,17 @@ fn a_number_changed_elsewhere_reaches_the_box_once_it_is_left(cx: &mut TestAppCo
     assert_eq!(log.take(), [change("length", Value::Number(35.0))]);
     assert!(shown(cx, "35"));
 }
+
+#[test]
+fn a_few_short_options_sit_beside_their_name_and_more_go_below() {
+    let choice = |labels: &[&'static str], cards| Control::Choice {
+        options: labels.iter().map(|label| Opt::new(*label, *label)).collect(),
+        value: "".into(),
+        cards,
+    };
+    assert!(!choice(&["最前面", "最后面"], false).below());
+    assert!(!choice(&["Fit the content", "Fixed", "Top strip"], false).below());
+    assert!(choice(&["最前面", "最后面"], true).below());
+    assert!(choice(&["1", "2", "3", "4", "5"], false).below());
+    assert!(choice(&["跟着现在打开的那个窗口", "一直放在主屏幕上"], false).below());
+}

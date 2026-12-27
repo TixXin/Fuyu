@@ -241,7 +241,7 @@ words! {
     MarkNoFill: "不填充", "No fill";
     MarkSoftFill: "半透明填充", "Soft fill";
     MarkSolidFill: "实心填充", "Solid fill";
-    MarkColor: "颜色", "Colour";
+    MarkColor: "颜色", "Color";
     MarkTextBox: "文字加底色", "Text background";
     MarkDelete: "删除标注", "Delete mark";
     MarkRedo: "重做", "Redo";
@@ -257,11 +257,11 @@ words! {
     PickOnlyWindow: "点一下要的窗口 · Esc 取消", "Click the window you want. Esc cancels";
     PickQuick: "拖一个框，松开就完成 · Esc 取消", "Drag a region and let go. Esc cancels";
     PickSize: "改选区大小", "Change the selection size";
-    PickCopyKey: "C 复制颜色", "C copies the colour";
+    PickCopyKey: "C 复制颜色", "C copies the color";
     PickMeasureKey: "按住 M 量距离", "Hold M to measure";
     PickArrows: "方向键", "Arrow keys";
     PickArrowsDoes: "移动选区，按住 Shift 改大小", "Move the area, Shift resizes";
-    PickColorCopied: "已复制颜色", "Colour copied";
+    PickColorCopied: "已复制颜色", "Color copied";
     LongTitle: "长截图", "Long screenshot";
     LongStart: "开始自动滚动", "Start auto-scroll";
     LongPause: "暂停自动滚动", "Pause auto-scroll";
@@ -285,7 +285,7 @@ words! {
     PickClickDoes: "选窗口或控件", "Pick a window or control";
     PickWheel: "滚轮", "Wheel";
     PickWheelDoes: "换层级", "Change level";
-    PickColorDoes: "复制颜色", "Copy the colour";
+    PickColorDoes: "复制颜色", "Copy the color";
     PickMeasureDoes: "按住量距离", "Hold to measure";
     PickUndoDoes: "撤销和重做", "Undo and redo";
     PickDeleteDoes: "删除选中的标注", "Delete the picked mark";

@@ -76,10 +76,9 @@ impl FreshSettings {
         spec.next = Some(self.to_market(lang, cx));
         if let Some(Shown { options, on, least }) = self.tabs_shown(&theme) {
             let made = |option: &Opt| {
-                let plugin = option.id.split(['/', '#']).next().unwrap_or_default();
-                let cards = &self.known.facts.cards;
+                let facts = &self.known.facts;
                 let icon = option.icon.clone()
-                    .or_else(|| cards.iter().find(|card| option.id.starts_with(&card.plugin) || card.plugin == plugin)?.icon.clone())
+                    .or_else(|| facts.card(option.id.split_once('#')?.0)?.icon.clone())
                     .unwrap_or_else(|| IconSource::Name("app-window".into()));
                 let mut row = Row::new(option.id.clone(), option.label.clone());
                 row.lead = Some(Rc::new(move |_, _| Icon::new(icon.clone()).size(Size::S).paint(Tone::Accent).into_any_element()));
