@@ -444,8 +444,14 @@ impl FreshSettings {
 const OPEN_GROUPS: usize = 8;
 const MANY: usize = 10;
 
-fn is_page(group: &NavSection) -> bool {
-    matches!(group.items.as_slice(), [item] if pages::field_of(&item.id).is_none())
+fn alone(group: &NavSection) -> Option<NavItem> {
+    let [item] = group.items.as_slice() else { return None };
+    let label = match item.label.split_once('\n') {
+        _ if pages::field_of(&item.id).is_none() => group.title.clone(),
+        Some((title, more)) => format!("{title}\n{} · {more}", group.title).into(),
+        None => format!("{}\n{}", item.label, group.title).into(),
+    };
+    Some(NavItem { icon: group.icon.clone(), label, ..item.clone() })
 }
 
 struct Results {
@@ -489,8 +495,9 @@ impl Results {
 
     fn visible(&self) -> impl Iterator<Item = (usize, &SharedString)> {
         self.groups.iter().enumerate().flat_map(|(at, group)| {
-            let items = if self.folded.contains(&at) && !is_page(group) { &[][..] } else { &group.items[..] };
-            (!is_page(group)).then_some(None).into_iter().chain(items.iter().map(|row| Some(&row.id)))
+            let is_alone = group.items.len() == 1;
+            let items = if self.folded.contains(&at) && !is_alone { &[][..] } else { &group.items[..] };
+            (!is_alone).then_some(None).into_iter().chain(items.iter().map(|row| Some(&row.id)))
         }).enumerate().filter_map(|(at, id)| id.map(|id| (at, id)))
     }
 
@@ -555,7 +562,8 @@ impl Results {
             .child(div().flex().items_center().gap(theme.space(Size::M))
                 .children(item.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(Tone::Dim)))
                 .child(div().flex_1().min_w_0().child(Text::plain("title", title.to_owned()).paint(if picked || item.icon.is_some() { Tone::Plain } else { Tone::Dim }))))
-            .when(!detail.is_empty(), |row| row.child(Text::plain("detail", detail.to_owned()).size(Size::S).paint(Tone::Dim)))
+            .when(!detail.is_empty(), |row| row.child(div().when(item.icon.is_some(), |line| line.pl(theme.icon_size(Size::M) + theme.space(Size::M)))
+                .child(Text::plain("detail", detail.to_owned()).size(Size::S).paint(Tone::Dim))))
     }
 }
 
@@ -578,8 +586,7 @@ impl Render for Results {
             list = list.child(div().flex_none().px(theme.space(Size::M)).py(theme.space(Size::S)).child(Text::plain("total", Word::SearchTotal.text(theme.lang).replace("{}", &total.to_string())).size(Size::S).paint(Tone::Dim)));
         }
         for (at, group) in self.groups.iter().enumerate() {
-            if is_page(group) {
-                let item = NavItem { icon: group.icon.clone(), ..group.items[0].clone() };
+            if let Some(item) = alone(group) {
                 list = list.child(self.row(&item, &theme, window, cx));
                 continue;
             }

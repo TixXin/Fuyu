@@ -54,7 +54,7 @@ impl FreshSettings {
                             Toast::new("uninstalled", words).show_over(handle, cx);
                         });
                     }
-                    Err(why) => this.say_problem(Word::NotDone, &format!("{title} · {why}"), cx),
+                    Err(why) => this.say_problem_of(&title, Word::NotDone, &why, cx),
                 }
                 this.reload(cx);
             });

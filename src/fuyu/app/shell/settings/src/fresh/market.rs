@@ -260,7 +260,6 @@ impl FreshSettings {
         let from = if good.official { Word::ShopOfficial.shared(lang) } else { good.publisher.clone().into() };
         let heading = Stack::new("heading").across().wrap(true).gap(Size::S)
             .child(Text::plain("title", title.clone()).bold(true))
-            .child(Badge::text(Word::runtime(good.runtime).shared(lang)))
             .child(Text::plain("version", format!("{from} · {versions}")).size(Size::Xs).paint(Tone::Dim))
             .children((good.installed.is_some() && !good.can_update).then(|| Badge::text(Word::ShopInstalled.shared(lang)).paint(Tone::Good)));
         let about = Stack::new("about").gap(Size::Xs)
@@ -299,7 +298,7 @@ impl FreshSettings {
     }
 
     fn more_of(&self, good: &Good, lang: Lang, cx: &Context<Self>) -> AnyElement {
-        let size = format!("{:.1} MB · {} · {}", (good.size as f64 / MEGABYTE).max(0.1), good.publisher, good.id);
+        let size = format!("{:.1} MB · {} · {} · {}", (good.size as f64 / MEGABYTE).max(0.1), Word::runtime(good.runtime).text(lang), good.publisher, good.id);
         let notes = said(&good.notes, lang);
         let betas = (good.installed.is_some() && (good.beta || good.has_beta)).then(|| {
             let (this, plugin) = (cx.weak_entity(), good.id.clone());

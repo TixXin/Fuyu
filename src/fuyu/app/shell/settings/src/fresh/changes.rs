@@ -7,6 +7,11 @@ use gpui::{AppContext, Context, Entity, PathPromptOptions, SharedString, Window}
 use super::{FreshSettings, SIZES, pages};
 use crate::{Source, Word, pages as old, window::writes::Write};
 
+pub(super) struct Problem {
+    pub what: SharedString,
+    pub why: SharedString,
+}
+
 fn in_words(why: &str) -> Option<Word> {
     let why = why.to_lowercase();
     let has = |marks: &[&str]| marks.iter().any(|mark| why.contains(mark));
@@ -27,8 +32,16 @@ fn in_words(why: &str) -> Option<Word> {
 
 impl FreshSettings {
     pub(super) fn say_problem(&mut self, what: Word, why: &str, cx: &mut Context<Self>) {
+        self.say_problem_of("", what, why, cx);
+    }
+
+    pub(super) fn say_problem_of(&mut self, name: &str, what: Word, why: &str, cx: &mut Context<Self>) {
         let lang = app_kit::Theme::of(cx).lang;
-        self.problem = Some(format!("{}：{}", what.text(lang), in_words(why).map_or(why, |word| word.text(lang))).into());
+        let what = what.text(lang);
+        self.problem = Some(Problem {
+            what: if name.is_empty() { what.into() } else { format!("{name} · {what}").into() },
+            why: in_words(why).map_or_else(|| why.trim().to_owned().into(), |word| word.shared(lang)),
+        });
         cx.notify();
     }
 

@@ -132,13 +132,9 @@ impl Board {
             return Some(Word::BarFull.shared(lang));
         }
         let title = self.title(&item.id, lang);
-        let runtime = origin.plugin.as_ref().map(|plugin| plugin.0);
         let twins = || self.origins.iter().filter(|(id, _)| **id != item.id && self.title(id, lang) == title);
         if twins().next().is_none() {
             return None;
-        }
-        if runtime.is_some() && twins().all(|(_, other)| other.plugin.as_ref().map(|plugin| plugin.0) != runtime) {
-            return runtime.map(|runtime| Word::runtime(runtime).shared(lang));
         }
         origin.plugin.as_ref().map(|(_, from)| said(from, lang)).filter(|from| !from.is_empty() && *from != title)
             .or_else(|| Some(plugin(&item.id).to_owned().into()))

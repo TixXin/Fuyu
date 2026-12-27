@@ -86,8 +86,8 @@ impl Row {
         };
         let kind = format!("{} · {}", self.runtime.text(lang), self.plugin);
         let note = match (self.twin, self.summary.is_empty()) {
-            (true, false) if room != Room::Narrow => format!("{kind} · {}", self.summary),
-            (true, _) | (_, true) => kind.clone(),
+            (true, false) if room != Room::Narrow => format!("{} · {}", self.plugin, self.summary),
+            (true, _) | (_, true) => self.plugin.clone(),
             _ => self.summary.to_string(),
         };
         let name = format!("{} · {note} · {}", self.title, self.label(Room::Narrow).text(lang));

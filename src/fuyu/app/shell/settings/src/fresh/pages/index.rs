@@ -40,6 +40,12 @@ struct Row {
     hint: SharedString,
 }
 
+fn path(pages: &[NavItem], page: &NavItem) -> SharedString {
+    INSIDE.iter().find(|(_, inner)| inner.0 == page.id.as_ref())
+        .and_then(|(above, _)| pages.iter().find(|page| page.id.as_ref() == *above))
+        .map_or_else(|| page.label.clone(), |above| format!("{} › {}", above.label, page.label).into())
+}
+
 fn searchable(field: &Field) -> bool {
     !field.key.is_empty() && hits::searchable(field) && !matches!(field.control, Control::Credential { .. })
 }
@@ -61,7 +67,7 @@ impl Changes {
     fn finish(self, pages: &[NavItem]) -> Vec<NavSection> {
         self.items.into_iter().map(|(at, items)| {
             let page = &pages[at];
-            let mut section = NavSection::new(items).titled(page.label.clone());
+            let mut section = NavSection::new(items).titled(path(pages, page));
             section.icon = page.icon.clone();
             section
         }).collect()
@@ -178,7 +184,7 @@ impl Matches {
         for (id, row) in rows {
             let at = *positions.entry(row.at).or_insert_with(|| {
                 let page = &pages[row.at];
-                let mut section = NavSection::default().titled(page.label.clone());
+                let mut section = NavSection::default().titled(path(pages, page));
                 section.icon = page.icon.clone();
                 groups.push(section);
                 groups.len() - 1
@@ -354,9 +360,7 @@ impl Index {
                 }
             } else if let Some(plugin) = hit.plugin {
                 if hit.page == PLUGINS && let Some(&at) = self.plugins.get(&plugin) {
-                    let is_twin = self.pages[at].label.contains(plugin.as_str());
-                    let runtime = now.facts.card(&plugin).filter(|_| is_twin).map(|card| Word::runtime(card.runtime).shared(lang));
-                    found.page(at, &self.pages[at], rank, runtime.unwrap_or_default());
+                    found.page(at, &self.pages[at], rank, SharedString::default());
                 }
             } else if let Some(destinations) = self.sources.get(hit.page) {
                 for &at in destinations {

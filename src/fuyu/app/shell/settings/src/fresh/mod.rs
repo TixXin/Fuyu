@@ -121,7 +121,7 @@ pub struct FreshSettings {
     traced: Option<String>,
     worn: Option<themes::Worn>,
     busy: HashMap<String, bool>,
-    problem: Option<SharedString>,
+    problem: Option<changes::Problem>,
     changes: u64,
     half_typed: HashMap<SharedString, Value>,
     asking: Task<()>,
@@ -460,15 +460,18 @@ impl Render for FreshSettings {
             let _ = this.update(cx, |this, cx| this.enter(id, window, cx));
         });
         let (close, lang) = (cx.entity().downgrade(), theme.lang);
-        let problem = self.problem.clone().map(|problem| {
-            let words = Text::plain("problem", problem.clone()).size(Size::S).paint(Tone::Danger).lines(3).selectable(true);
+        let problem = self.problem.as_ref().map(|problem| {
+            let words = Stack::new("words").gap(Size::Xs)
+                .child(Text::plain("problem", problem.what.clone()).paint(Tone::Danger).bold(true))
+                .child(Text::plain("why", problem.why.clone()).size(Size::S).paint(Tone::Dim).lines(3).selectable(true));
+            let said = format!("{}. {}", problem.what, problem.why);
             let dismiss = Button::icon_only("dismiss", "x", Word::BarClose.shared(lang)).size(Size::S).style(ButtonStyle::Ghost).on_press(move |_, cx| {
                 let _ = close.update(cx, |this, cx| {
                     this.problem = None;
                     cx.notify();
                 });
             });
-            div().id("problem").role(Role::Alert).aria_label(problem).flex_none().w_full().px(unit(SideShell::INSET)).pt(theme.space(Size::L))
+            div().id("problem").role(Role::Alert).aria_label(said).flex_none().w_full().px(unit(SideShell::INSET)).pt(theme.space(Size::L))
                 .flex().items_center().gap(theme.space(Size::S)).child(div().flex_1().min_w_0().child(words)).child(dismiss)
         });
         let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(self.page(&theme, window, cx));

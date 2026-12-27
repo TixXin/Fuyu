@@ -116,6 +116,14 @@ impl FreshSettings {
         }, |_, (), _, _| {}).absolute().inset_0()
     }
 
+    pub fn open_stage(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_stage(true, window, cx);
+    }
+
+    pub fn open_drawer(&self, cx: &mut Context<Self>) {
+        self.sides.update(cx, |sides, cx| sides.toggle(cx));
+    }
+
     pub fn stage_point(&self, what: &str, cx: &App) -> Option<Point<Pixels>> {
         if let Some(id) = what.strip_prefix("pill:") {
             return Some(self.stage.order.read(cx).drawn_at(&id.to_owned().into())?.center());
