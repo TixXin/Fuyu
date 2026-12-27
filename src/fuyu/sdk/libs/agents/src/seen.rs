@@ -1,8 +1,8 @@
 use fuyu_contracts_agents::{
     Status,
-    agents::{AgentsV1, Key},
-    harness::HarnessV1,
-    jump::{Sessions, TerminalsV1},
+    agents::{Agents as _, AgentsV1, Key},
+    harness::{Harness as _, HarnessV1},
+    jump::{Sessions, Terminals as _, TerminalsV1},
 };
 use fuyu_plugin::{Cx, api::Caller};
 use fuyu_system_desktop::windows::{Window, WindowsV1};
@@ -40,7 +40,7 @@ impl<H: Harness> Desk<H> {
         let its = self.sessions.iter().find(|one| one.id == id).map(|one| one.agent.clone());
         let agent = its.filter(|agent| !agent.is_empty()).unwrap_or_else(|| H::AGENT.to_owned());
         let key = Key::new(agent, id.to_owned());
-        let harness = cx.service::<HarnessV1>();
+        let harness = cx.client::<HarnessV1>();
         cx.send(async move {
             let _ = harness.seen(Caller::default(), vec![key].into()).await;
             Ok(())
@@ -85,7 +85,7 @@ impl<H: Harness> Desk<H> {
                 && (!one.ended || self.unseen.contains(&one.id) || finished.as_ref() == Some(&one.id))
         });
         let mut sessions: Vec<_> = asked.filter_map(|one| self.goto(&one.id)).collect();
-        let (agents, terminals) = (cx.service::<AgentsV1>(), cx.service::<TerminalsV1>());
+        let (agents, terminals) = (cx.client::<AgentsV1>(), cx.client::<TerminalsV1>());
         let mine = crew::agents::<H>();
         cx.run(
             async move {

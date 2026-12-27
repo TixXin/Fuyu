@@ -1,0 +1,21 @@
+[package]
+name = "fuyu-wasm-opt"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "fuyu-wasm-opt"
+path = "src/main.rs"
+required-features = ["binaryen"]
+
+[features]
+binaryen = ["dep:wasm-opt"]
+
+[dependencies]
+wasm-opt = { workspace = true, optional = true }
+
+[lints]
+workspace = true

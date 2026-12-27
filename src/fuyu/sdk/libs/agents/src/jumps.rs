@@ -1,6 +1,6 @@
 use fuyu_contracts_agents::{
     Session,
-    jump::{Goto, Landed, Reach, TerminalsV1, Why},
+    jump::{Goto, Landed, Reach, Terminals as _, TerminalsV1, Why},
 };
 use fuyu_plugin::{
     Cx, Env,
@@ -68,7 +68,7 @@ impl<H: Harness> Desk<H> {
         let Some(goto) = self.goto(id) else { return };
         self.said = None;
         let banner = cx.surface().is_some_and(|surface| surface.point == Point::Banner);
-        let (terminals, id) = (cx.service::<TerminalsV1>(), id.to_owned());
+        let (terminals, id) = (cx.client::<TerminalsV1>(), id.to_owned());
         cx.run(async move { terminals.jump(Caller::default(), goto).await }, move |done| Act::Jumped {
             id,
             banner,

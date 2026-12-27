@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process"
 import { createHash, generateKeyPairSync, sign } from "node:crypto"
-import { appendFileSync, copyFileSync, mkdirSync, readFileSync } from "node:fs"
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { dirname, join } from "node:path"
 import { crc32 } from "node:zlib"
@@ -38,26 +38,38 @@ function zip(entries) {
   return Buffer.concat([...body, table, end])
 }
 
+function standaloneNode() {
+  const cache = process.env.RUNNER_TOOL_CACHE
+  if (process.platform !== "darwin" || !cache || process.env.FUYU_NODE_PATH) return process.execPath
+  const folder = join(cache, "node")
+  if (!existsSync(folder)) return process.execPath
+  const versions = readdirSync(folder).filter(v => /^\d+\.\d+\.\d+$/.test(v))
+  versions.sort((a, b) => b.localeCompare(a, "en", { numeric: true }))
+  return versions.map(v => join(folder, v, process.arch, "bin", "node")).find(existsSync) ?? process.execPath
+}
+
 function nodeArchive() {
   const windows = process.platform === "win32"
-  const version = process.versions.node
+  const source = standaloneNode()
+  const version = execFileSync(source, ["-p", "process.versions.node"], { encoding: "utf8" }).trim()
   const target = (windows ? "win-" : "darwin-") + process.arch
   const folder = "node-v" + version + "-" + target
   const member = folder + (windows ? "/node.exe" : "/bin/node")
   const file = folder + (windows ? ".zip" : ".tar.xz")
-  let program = readFileSync(process.execPath)
+  let program = readFileSync(source)
   let bytes
   if (windows) {
     bytes = zip([[member, program]])
   } else {
     mkdirSync(dirname(member), { recursive: true })
     if (program.readUInt32LE() === 0xfeedfacf) {
-      copyFileSync(process.execPath, member)
+      copyFileSync(source, member)
     } else {
       const arch = process.arch === "arm64" ? "arm64" : "x86_64"
-      execFileSync("/usr/bin/lipo", [process.execPath, "-thin", arch, "-output", member])
+      execFileSync("/usr/bin/lipo", [source, "-thin", arch, "-output", member])
       program = readFileSync(member)
     }
+    execFileSync(member, ["--version"])
     execFileSync("/usr/bin/tar", ["-cJf", file, member], { env: { COPYFILE_DISABLE: "1", LC_ALL: "C" } })
     bytes = readFileSync(file)
   }

@@ -77,6 +77,7 @@ src/fuyu/
 │   ├── libs/                     几个插件共用的普通库：农历、解析代理的会话记录 …
 │   ├── relay/                    fuyu relay 和主程序之间的话：本机管道两头、认审批卡、钩子命令的写法
 │   ├── cli/                      命令行，单独一个程序，随安装包发：fuyu plugin、fuyu relay、fuyu mcp
+│   ├── wasm-opt/                 开发时按需编译的 wasm 体积优化工具，不进安装包
 │   ├── templates/                新建插件的模板，带一份给 AI 看的说明
 │   └── fixtures/                 测试用的插件：一个把每个接口用一遍，一个专发坏消息
 │
@@ -187,7 +188,7 @@ plugins/todos/
 这条线是这样来的：
 
 - 底子约 290 KB（`fuyu plugin new` 出来的空模板），每个插件都得背：协议类型、标准库、数字和文字格式化、`serde_json`、开发包，摊在一千多个小函数里，没有一块能整个砍掉。插件自己的代码平常不超过 300 KB。
-- 体积的编译开关（`opt-level="z"`、`lto`、单个编译单元、去符号、`panic="abort"`、128 KB 的栈、链接时压缩重定位 `--compress-relocations`）`fuyu plugin build` 已经全开；`wasm-opt` 要另装软件，不用。
+- 体积的编译开关（`opt-level="z"`、`lto`、单个编译单元、去符号、`panic="abort"`、128 KB 的栈、链接时压缩重定位 `--compress-relocations`）`fuyu plugin build` 已经全开。本仓库在 `[workspace.metadata.fuyu]` 里启用 `optimize-wasm`。超过 600 KB 时，命令行用 Cargo 构建并调用独立的 `fuyu-wasm-opt`，对临时副本做体积优化，只取较小的结果。首次优化需要支持 C++20 的编译器，后续复用同一构建目录。不用全局安装 Binaryen，主程序、命令行和插件运行时都不链接它。
 - `sdk` 里自己用的小映射一律用 `fuyu_api::SmallMap`，不用 `BTreeMap`：`BTreeMap` 每多一种键值就多编约 10 KB。
 - 内存（`wasmi`，一个插件一个引擎，装起来、画一次页面）：空模板每个 1.09 MB，M1 的三个插件 1.22–1.65 MB；三种混着 40 个共多 55 MB。`.wasm` 每大 100 KB 约多占 0.15–0.27 MB。没算插件运行中自己攒的数据。整套的线是「默认那套全开，Windows 闲置内存不过 300 MB」。
 - 开发包每次加东西跑一遍空模板，比上次大 10 KB 以上就在提交说明里写原因。

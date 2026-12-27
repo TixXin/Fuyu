@@ -1,7 +1,7 @@
 use fuyu_contracts_agents::{
     Session,
     approvals::{self, Approval, Decide},
-    harness::{Answered, HarnessV1},
+    harness::{Answered, Harness as _, HarnessV1},
 };
 use fuyu_plugin::{
     Cx,
@@ -101,13 +101,13 @@ impl<H: Harness> Desk<H> {
         let cards: Vec<Approval> = self.cards.iter().map(|card| approval(card, H::AGENT)).collect();
         let now = cx.now_ms();
         if let Some(revision) = self.elsewhere.cards.begin(&cards, now) {
-            let harness = cx.service::<HarnessV1>();
+            let harness = cx.client::<HarnessV1>();
             cx.run(async move { harness.approvals(Caller::default(), cards.into()).await }, move |result| {
                 Act::Reported { cards: true, revision, success: result.is_ok() }
             });
         }
         if let Some(revision) = self.elsewhere.sessions.begin(&self.sessions, now) {
-            let harness = cx.service::<HarnessV1>();
+            let harness = cx.client::<HarnessV1>();
             let list = self.sessions.clone();
             cx.run(async move { harness.put(Caller::default(), list.into()).await }, move |result| {
                 Act::Reported { cards: false, revision, success: result.is_ok() }
@@ -192,7 +192,7 @@ impl<H: Harness> Desk<H> {
     }
 
     pub(crate) fn answered(&mut self, id: String, failure: Option<String>, cx: &mut Cx<Act>) {
-        let sessions = cx.service::<HarnessV1>();
+        let sessions = cx.client::<HarnessV1>();
         cx.send(async move {
             let _ = sessions.answered(Caller::default(), Answered::new(id).with_failure(failure)).await;
             Ok(())

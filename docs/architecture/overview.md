@@ -83,6 +83,8 @@ main.tsx → windows/ → features/ → components/、lib/、utils/、i18n/、st
 
 ## 仓库目录
 
+新版 Rust 工作区见[新版目录和体积规则](rust-rewrite/layout.md)。其中 `src/fuyu/sdk/wasm-opt/` 只负责构建期的插件体积优化，不进入应用安装包。
+
 根 [AGENTS.md](../../AGENTS.md)「目录总览」每个目录只写一行用途，下面是其中几个目录的细节。
 
 - `src/`：按应用分。`desktop/ui/` 桌面端 React 界面，`desktop/tauri/` 桌面端 Tauri / Rust（Cargo 工作区根，构建缓存在它的 `target/`；`crates/` 含 `fuyu-base`、`fuyu-platform`、`fuyu-kernel`、`plugin-base`、`plugin-base-macros`、`fuyu-cli`、`sherpa-runtime`），`website/` 官网，`mobile/` 手机 App（E113.6 起），`video/` 宣传视频，`bot/` QQ 机器人插件。`packages/`、`plugins/`、`tests/` 服务所有端，不放进 `src/`。搬迁经过见 [src-layout-plan.md](history/src-layout-plan.md)。

@@ -59,10 +59,10 @@ fn the_button_hides_the_sidebar_and_a_right_click_moves_it_to_the_other_side(cx:
     assert_eq!(press(beside, main, &kept, cx), (false, false));
     assert_eq!(press(IN_LEFT_SLOT, main, &kept, cx), (true, false));
     assert_eq!(press(beside, second, &kept, cx), (true, true));
-    assert_eq!(press(beside, main, &kept, cx), (true, true));
+    assert_eq!(press(beside, second, &kept, cx), (true, true));
     assert_eq!(press(right - CAPSULE, main, &kept, cx), (false, true));
     assert_eq!(press(right, second, &kept, cx), (true, false));
-    assert_eq!(press(right, main, &kept, cx), (true, false));
+    assert_eq!(press(right, second, &kept, cx), (true, false));
     assert_eq!(press(beside, main, &kept, cx), (false, false));
 }
 

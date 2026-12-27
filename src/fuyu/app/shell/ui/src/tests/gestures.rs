@@ -78,11 +78,20 @@ fn the_middle_button_and_the_wheel_work_on_the_bar_only(cx: &mut TestAppContext)
     bench.wheel(BAR, -40.0);
     let heard = bench.host.gestures.take();
     assert_eq!(heard, [Gesture::VolumeUp, Gesture::VolumeDown]);
-    click(&mut bench, MouseButton::Right, 1);
     assert_eq!(bench.face(), Face::Bar);
     click(&mut bench, MouseButton::Middle, 1);
     bench.wait(1_000);
     assert_eq!(bench.face(), Face::Panel);
     bench.wheel(BAR, 40.0);
+    assert!(bench.host.gestures.take().is_empty());
+}
+
+#[gpui::test]
+fn a_right_click_on_the_bar_opens_the_size_menu(cx: &mut TestAppContext) {
+    let mut bench = bench_with(cx, bound(BarGestures::default()));
+    click(&mut bench, MouseButton::Right, 1);
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Panel);
+    assert!(bench.shows("紧凑"));
     assert!(bench.host.gestures.take().is_empty());
 }

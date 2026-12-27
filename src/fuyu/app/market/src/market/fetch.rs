@@ -177,6 +177,9 @@ impl Fetcher {
                     if matches!(status, 206 | 416) {
                         file.set_len(0).map_err(writing)?;
                     }
+                    if status == 416 && from > 0 {
+                        return Err(reject(Stuck::NotTrusted(NOT_IT.into())));
+                    }
                     Err(reject(Stuck::Refused(format!("插件下载失败 / Plugin download failed (HTTP {status})"))))
                 }
                 Chunk::Bytes { data, .. } => {

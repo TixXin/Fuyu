@@ -150,6 +150,7 @@ impl Desk {
                     handlers.push(handler);
                 }
             }
+            #[cfg(any(windows, target_os = "macos"))]
             drop(listener);
             for handler in handlers {
                 handler.thread().unpark();

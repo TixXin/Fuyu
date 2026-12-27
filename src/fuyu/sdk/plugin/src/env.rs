@@ -16,7 +16,7 @@ pub struct Env {
     pub(crate) system: String,
     pub(crate) view_nodes: Vec<String>,
     pub(crate) texts: SmallMap<String, String>,
-    pub(crate) frames: BTreeMap<Surface, (u64, ViewFrame)>,
+    pub(crate) frames: SmallMap<Surface, (u64, ViewFrame)>,
     pub(crate) frame_order: u64,
     pub(crate) current: Option<Surface>,
     pub(crate) visible: SmallMap<Surface, ()>,
@@ -111,10 +111,10 @@ impl Env {
             *saved = (self.frame_order, frame);
             return;
         }
-        if self.frames.len() >= MAX_HIDDEN_FRAMES && self.visible.get(surface).is_none() {
+        if self.frames.entries().len() >= MAX_HIDDEN_FRAMES && self.visible.get(surface).is_none() {
             let mut hidden = 0;
-            let oldest = self.frames.iter()
-                .filter(|(key, _)| self.visible.get(*key).is_none())
+            let oldest = self.frames.entries().iter()
+                .filter(|(key, _)| self.visible.get(key).is_none())
                 .inspect(|_| hidden += 1)
                 .min_by_key(|(_, (order, _))| *order)
                 .filter(|_| hidden >= MAX_HIDDEN_FRAMES)
@@ -127,7 +127,7 @@ impl Env {
     }
 
     pub(crate) fn clear_surfaces(&mut self) {
-        self.frames.clear();
+        self.frames = SmallMap::default();
         self.frame_order = 0;
         self.visible = SmallMap::default();
     }
