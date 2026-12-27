@@ -4,10 +4,10 @@ use gpui::{ScrollDelta, ScrollEvent, TestAppContext, point, px};
 use super::{Desktop, Edge, IslandSettings, Position, desktop, desktop_with};
 use crate::{SizeChange, tests::banner::{answers, approval}};
 
-fn arrow(desk: &mut Desktop<'_>, label: &str) -> (i32, i32) {
+fn arrow(desk: &mut Desktop<'_>, label: &str, outward: i32) -> (i32, i32) {
     let (x, y) = desk.window();
     let (left, top, right, bottom) = desk.bench.sides(label).expect("page arrow");
-    ((x + (left + right) / 2.0).round() as i32, (y + (top + bottom) / 2.0).round() as i32)
+    ((x + (left + right) / 2.0).round() as i32 + 4 * outward, (y + (top + bottom) / 2.0).round() as i32)
 }
 
 fn insert(desk: &mut Desktop<'_>) {
@@ -27,7 +27,7 @@ fn a_moved_arrow_leaves_no_width_grip_under_the_pointer(cx: &mut TestAppContext)
             insert(&mut desk);
             desk.bench.wait(600);
         }
-        let old = arrow(&mut desk, label);
+        let old = arrow(&mut desk, label, sign);
         desk.move_to(old);
         desk.bench.wait(200);
         if position.is_some() {
@@ -36,7 +36,7 @@ fn a_moved_arrow_leaves_no_width_grip_under_the_pointer(cx: &mut TestAppContext)
             insert(&mut desk);
         }
         desk.bench.wait(600);
-        let new = arrow(&mut desk, label);
+        let new = arrow(&mut desk, label, sign);
         assert_eq!(new.0, old.0);
         assert!(new.1.abs_diff(old.1) > 28);
         desk.move_to(old);
@@ -147,6 +147,7 @@ fn swipes_on_either_side_of_a_grip_do_not_add_up(cx: &mut TestAppContext) {
 fn a_floating_panel_pulled_from_above_keeps_its_bottom_and_remembers_its_new_place(cx: &mut TestAppContext) {
     let mut desk = desktop_with(cx, IslandSettings::default(), Some(Position::at(550, 300)));
     desk.unfold();
+    desk.told();
     let before = desk.shown();
     let at = (before.0 as i32 + 100, before.1 as i32 + 4);
     desk.move_to(at);

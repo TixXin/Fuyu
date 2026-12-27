@@ -121,6 +121,7 @@ fn hovering_waits_out_the_delay_keeps_words_still_and_waits_220ms_on_leave(
         }]
     );
     let label = "a：Song A";
+    bench.wait(100);
     let first_spot = bench.sides(label).expect("card drawn");
     bench.wait(400);
     let settled_spot = bench.sides(label).expect("card settled");
