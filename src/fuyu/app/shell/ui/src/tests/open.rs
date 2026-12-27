@@ -278,7 +278,6 @@ fn releasing_a_hold_needs_a_new_leave_and_a_full_delay(cx: &mut TestAppContext) 
     bench.ask(|island, _, cx| island.hold_page("a", false, cx));
     bench.wait(600);
     assert_eq!(bench.face(), Face::Panel);
-    assert!(!bench.shows("收起"));
     bench.move_to(BAR);
     bench.move_to(AWAY);
     bench.wait(400);
@@ -301,14 +300,11 @@ fn a_different_pages_hold_and_release_do_not_change_the_deadline(cx: &mut TestAp
         island.hold_page("c", true, cx);
         island.hold_page("c", false, cx);
     });
-    assert!(!bench.shows("收起"));
     bench.wait(450);
     assert_eq!(bench.face(), Face::Bar);
     bench.ask(|island, window, cx| island.open_at(Some("b"), OpenedBy::Click, window, cx));
     bench.wait(1_000);
-    assert!(bench.shows("收起"));
     bench.ask(|island, window, cx| island.plugin_stopped("b", window, cx));
-    assert!(!bench.shows("收起"));
     bench.move_to(BAR);
     bench.move_to(AWAY);
     bench.wait(550);
@@ -334,7 +330,6 @@ fn turning_or_replacing_the_page_discards_its_pending_close(cx: &mut TestAppCont
         island.set_pages(vec![page("a"), page("c")], cx);
     });
     bench.ask(|island, window, cx| island.go("a", window, cx));
-    assert!(!bench.shows("收起"));
     bench.move_to(BAR);
     bench.move_to(AWAY);
     bench.wait(550);
@@ -612,7 +607,6 @@ fn editing_cancels_a_hover_turn_but_leaves_tab_clicks_alone(cx: &mut TestAppCont
     assert_eq!(bench.active().as_deref(), Some("a"));
     bench.press("page b");
     assert_eq!(bench.active().as_deref(), Some("b"));
-    assert!(!bench.shows("收起"));
 }
 
 #[gpui::test]

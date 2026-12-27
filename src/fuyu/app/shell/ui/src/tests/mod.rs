@@ -88,6 +88,7 @@ pub struct Told {
     pub visits_ended: Cell<u32>,
     pub positions: RefCell<Vec<Option<Position>>>,
     pub sizes: RefCell<Vec<crate::SizeChange>>,
+    pub menus: RefCell<Vec<Vec<app_shell_native::Row>>>,
     search: RefCell<Option<Entity<Input>>>,
     answer: RefCell<Option<Entity<Input>>>,
     shelf: RefCell<Option<Entity<List>>>,
@@ -242,6 +243,10 @@ impl Host for Told {
 
     fn visit_ended(&self) {
         self.visits_ended.set(self.visits_ended.get() + 1);
+    }
+
+    fn show_menu(&self, rows: Vec<app_shell_native::Row>, _: &mut Window, _: &mut App) {
+        self.menus.borrow_mut().push(rows);
     }
 
     fn resized(&self, change: crate::SizeChange, _: &mut App) {

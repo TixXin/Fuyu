@@ -63,8 +63,8 @@ fn nothing_in_the_open_panel_lies_behind_the_camera(cx: &mut TestAppContext) {
     bench.redraw();
     assert_eq!(bench.face(), Face::Panel);
     assert_eq!(behind_the_camera(&mut bench), Vec::<String>::new());
-    let settings = bench.sides("设置").expect("the settings button");
-    assert!(settings.0 >= RIGHT && settings.3 <= NOTCH.height, "{settings:?}");
+    let close = bench.sides("收起").expect("the close button");
+    assert!(close.0 >= RIGHT && close.1 < NOTCH.height, "{close:?}");
     let inside = bench.sides("inside a").expect("the page");
     assert!(inside.1 >= NOTCH.height, "{inside:?}");
 }

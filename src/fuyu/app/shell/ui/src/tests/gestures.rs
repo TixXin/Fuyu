@@ -1,6 +1,6 @@
 use app_shell_core::{
     bar::gestures::{BarGestures, Gesture},
-    open::collapse::Trigger,
+    open::{collapse::Trigger, session::OpenedBy},
     pages::size::{MIN_HEIGHT, MIN_WIDTH, PanelSize},
     settings::IslandSettings,
 };
@@ -97,7 +97,7 @@ fn the_middle_button_and_the_wheel_work_on_the_bar_only(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
-fn a_right_click_on_the_bar_opens_the_size_menu(cx: &mut TestAppContext) {
+fn a_right_click_on_the_bar_opens_its_menu_and_one_on_the_header_the_size_menu(cx: &mut TestAppContext) {
     let mut bench = bench_with(
         cx,
         bound(BarGestures {
@@ -107,7 +107,13 @@ fn a_right_click_on_the_bar_opens_the_size_menu(cx: &mut TestAppContext) {
     );
     click(&mut bench, MouseButton::Right, 1);
     bench.wait(1_000);
-    assert_eq!(bench.face(), Face::Panel);
+    assert_eq!(bench.face(), Face::Bar);
+    let rows = bench.host.menus.take();
+    let [rows] = rows.as_slice() else { panic!("{rows:?}") };
+    assert!(rows.iter().any(|row| matches!(row, app_shell_native::Row::Command { label, .. } if label == "排列…")));
+    bench.ask(|island, window, cx| island.unfold(OpenedBy::Click, window, cx));
+    bench.wait(1_000);
+    click(&mut bench, MouseButton::Right, 1);
     assert!(bench.shows("紧凑"));
     assert!(bench.host.gestures.take().is_empty());
     bench.keys("escape");

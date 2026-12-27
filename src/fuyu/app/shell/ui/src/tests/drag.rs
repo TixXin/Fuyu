@@ -738,8 +738,8 @@ fn the_wall_corner_leaves_the_page_alone_and_the_outer_corner_grows_away_from_it
     }));
     desktop.unfold();
     let before = desktop.shown();
-    let x = before.2 as i32 - 18;
-    let y = before.3 as i32 - 14;
+    let x = before.2 as i32 - 5;
+    let y = before.3 as i32 - 5;
     desktop.down((x, y));
     desktop.carry((x + 80, y + 80));
     desktop.up();

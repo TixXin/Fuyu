@@ -124,6 +124,10 @@ impl Rig {
         self.island.update(cx, |island, window, cx| island.fold(window, cx)).expect("the island window is there");
     }
 
+    pub fn press_outside(&self, cx: &mut TestAppContext) {
+        self.island.update(cx, |island, window, cx| island.pressed_outside(window, cx)).expect("the island window is there");
+    }
+
     pub fn is_open(&self, cx: &mut TestAppContext) -> bool {
         self.island.update(cx, |island, _, _| island.is_open()).expect("the island window is there")
     }
@@ -233,22 +237,24 @@ fn only_the_user_brings_an_island_that_is_off_back(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_busy_page_gets_a_fold_button_until_it_is_done_or_its_plugin_stops(cx: &mut TestAppContext) {
+fn a_busy_page_stays_open_until_it_is_done_or_its_plugin_stops(cx: &mut TestAppContext) {
     let page = [point("island.page/v2", "main", "")];
     let mut rig = Rig::new(cx, &[("@a/one", &page)]);
     rig.ready(cx);
     let hold = |held: bool| News::Hold { plugin: "@a/one".into(), page: "main".into(), held };
-    let fold = r#"label: "收起""#;
-    rig.open(cx, "@a/one#main");
-    rig.see(cx, "the page", |frame, world| frame.contains("drawn:main") && world.kernel.status("@a/one") == Some(Status::Running));
-    rig.told(cx, hold(true));
-    rig.see(cx, "the fold button", |frame, _| frame.contains(fold));
-    rig.told(cx, hold(false));
-    rig.see(cx, "the fold button leaving", |frame, _| !frame.contains(fold));
-    rig.told(cx, hold(true));
-    rig.see(cx, "the fold button again", |frame, _| frame.contains(fold));
-    rig.told(cx, News::Status { plugin: "@a/one".into(), status: Status::Idle });
-    rig.see(cx, "a plugin that stopped letting go", |frame, _| !frame.contains(fold) && frame.contains("drawn:main"));
+    let done = [hold(false), News::Status { plugin: "@a/one".into(), status: Status::Idle }];
+    for ending in done {
+        rig.open(cx, "@a/one#main");
+        rig.see(cx, "the page", |frame, world| frame.contains("drawn:main") && world.kernel.status("@a/one") == Some(Status::Running));
+        rig.told(cx, hold(true));
+        rig.frame(cx);
+        rig.press_outside(cx);
+        assert!(rig.is_open(cx));
+        rig.told(cx, ending);
+        rig.frame(cx);
+        rig.press_outside(cx);
+        assert!(!rig.is_open(cx));
+    }
     rig.close(cx);
 }
 
