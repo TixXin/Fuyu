@@ -242,6 +242,7 @@ impl Island {
         self.lines.looked(now(cx));
         self.turned = false;
         self.pulse = None;
+        self.forget_arrows();
         self.scroll = ScrollHandle::new();
         self.listing = false;
         self.close_peek(true);
@@ -417,6 +418,7 @@ impl Island {
         }
         let moved = spot.is_some() && spot != self.spot;
         self.spot = spot;
+        self.nears_arrow(spot, cx);
         let held = self.linger.held();
         let inside = self.pointer_is_inside();
         if held != self.linger.held() {

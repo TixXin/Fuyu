@@ -65,7 +65,7 @@ impl Island {
             }),
             headers: self.draw_headers(window, cx),
             beside: self.beside(),
-            hovered: self.session.is_hovering(),
+            near: self.near_arrow(),
             pulse: self.pulse,
             turned: self.turned,
             scroll: &self.scroll,

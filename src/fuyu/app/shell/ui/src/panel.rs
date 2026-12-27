@@ -7,7 +7,7 @@ use app_kit::{
     icon::Icon,
     lively, scope, unit,
 };
-use app_shell_core::place::Notch;
+use app_shell_core::{pages::nearby::Near, place::Notch};
 use gpui::{
     Animation, AnimationExt, AnyElement, App, Bounds, Context, FocusHandle, InteractiveElement, IntoElement,
     MouseButton, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, SpringAnimation,
@@ -30,7 +30,7 @@ const GAP: f32 = 14.0;
 const BETWEEN: f32 = 6.0;
 const ARROW: f32 = 56.0;
 const CAPSULE: gpui::Size<f32> = size(14.0, 40.0);
-const FAINT: f32 = 0.28;
+const NEARBY: f32 = 0.6;
 const NUDGE: f32 = 4.0;
 const BESIDE_NOTCH: f32 = 8.0;
 
@@ -49,7 +49,7 @@ pub struct Panel<'a> {
     pub card: Option<Card<'a>>,
     pub headers: Vec<AnyElement>,
     pub beside: Option<[&'a PageEntry; 2]>,
-    pub hovered: bool,
+    pub near: Option<Near>,
     pub pulse: Option<Pulse>,
     pub turned: bool,
     pub scroll: &'a ScrollHandle,
@@ -151,9 +151,10 @@ impl Panel<'_> {
             ("previous", "chevron-left")
         };
         let pulse = self.pulse.filter(|pulse| pulse.forward == forward);
-        let shown = match (pulse, self.hovered) {
-            (Some(Pulse { lit: true, .. }), _) => 1.0,
-            (_, true) => FAINT,
+        let near = self.near.filter(|near| near.forward == forward);
+        let shown = match (pulse, near) {
+            (Some(Pulse { lit: true, .. }), _) | (_, Some(Near { over: true, .. })) => 1.0,
+            (_, Some(_)) => NEARBY,
             _ => 0.0,
         };
         let sign = Icon::new(icon).size(Size::Xs).paint(Tone::Plain);
@@ -215,7 +216,6 @@ impl Panel<'_> {
             .items_center()
             .justify_center()
             .cursor_pointer()
-            .hover(|style| style.opacity(1.0))
             .child(capsule)
             .on_click(cx.listener(move |island, _, window, cx| {
                 cx.stop_propagation();
@@ -396,7 +396,15 @@ impl Panel<'_> {
             .child(shown)
             .children(self.arrow(false, theme, cx))
             .children(self.arrow(true, theme, cx))
-            .on_children_prepainted(protect(cx.weak_entity(), |body| &body[2..]))
+            .on_children_prepainted({
+                let island = cx.weak_entity();
+                move |body, _, cx| {
+                    drop(island.update(cx, |island, _| {
+                        island.panel_controls(&body[2..]);
+                        island.panel_arrows(&body[2..]);
+                    }));
+                }
+            })
             .into_any_element()
     }
 }

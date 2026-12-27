@@ -2,6 +2,7 @@ mod header;
 mod hover;
 mod keys;
 mod layout;
+mod nearby;
 mod order;
 mod shortcut;
 mod size;

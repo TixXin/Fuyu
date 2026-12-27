@@ -17,6 +17,7 @@ mod look;
 pub(crate) mod mac;
 mod more;
 mod notices;
+mod nearby;
 mod pace;
 mod page_return;
 mod peek;
@@ -145,6 +146,7 @@ pub struct Island {
     wake: Option<Task<()>>,
     turned: bool,
     pulse: Option<Pulse>,
+    nearby: nearby::Nearby,
     away: away::Away,
     aiming: aiming::Aiming,
     listing: bool,
@@ -242,6 +244,7 @@ impl Island {
             wake: None,
             turned: false,
             pulse: None,
+            nearby: nearby::Nearby::default(),
             away: away::Away::default(),
             aiming: aiming::Aiming::default(),
             listing: false,

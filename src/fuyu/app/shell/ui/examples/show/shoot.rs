@@ -110,6 +110,9 @@ pub const STATES: &[(&str, Set)] = &[
     ("panel", |island, _, window, cx| {
         island.unfold(OpenedBy::Click, window, cx)
     }),
+    ("panel-near", |island, _, window, cx| {
+        island.unfold(OpenedBy::Click, window, cx)
+    }),
     ("panel-pointed", |island, _, window, cx| {
         island.unfold(OpenedBy::Click, window, cx)
     }),
@@ -198,9 +201,9 @@ pub fn picture(island: &WindowHandle<Island>, cx: &mut gpui::App) -> Done<gpui::
     Ok(island.update(cx, |_, window, _| window.render_to_image())??)
 }
 
-fn point_at(island: &WindowHandle<Island>, cx: &mut gpui::App) -> Done<()> {
+fn point_at(island: &WindowHandle<Island>, x: f32, cx: &mut gpui::App) -> Done<()> {
     let moved = MouseMoveEvent {
-        position: point(px(842.0), px(190.0)),
+        position: point(px(x), px(190.0)),
         ..MouseMoveEvent::default()
     };
     cx.update_window((*island).into(), |_, window, cx| {
@@ -273,7 +276,8 @@ fn open_menu(island: &WindowHandle<Island>, scene: Scene, cx: &mut App) -> Done<
 fn prepare(shot: Shot, island: &WindowHandle<Island>, round: usize, cx: &mut App) -> Done<()> {
     draw(island, cx)?;
     match shot.scene {
-        Scene::Original(_) if shot.name == "panel-pointed" => point_at(island, cx)?,
+        Scene::Original(_) if shot.name == "panel-pointed" => point_at(island, 842.0, cx)?,
+        Scene::Original(_) if shot.name == "panel-near" => point_at(island, 800.0, cx)?,
         Scene::Original(_) if shot.name == "approval-read" => {
             island.update(cx, |island, _, cx| {
                 for _ in 0..12 {
