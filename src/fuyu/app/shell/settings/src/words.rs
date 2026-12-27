@@ -145,6 +145,13 @@ words! {
     SearchTotal: "共 {} 项", "{} results";
     Uninstalled: "已卸载 {}", "{} was uninstalled";
     SearchCommon: "常找的", "Often looked for";
+    KeysHere: "在这个窗口里", "In this window";
+    KeysFind: "搜索设置", "Search settings";
+    KeysPages: "去侧栏第几页", "Go to a page in the sidebar";
+    KeysTo: "到", "to";
+    KeysSide: "收起或展开侧栏", "Hide or show the sidebar";
+    KeysBack: "回上一层", "Go back one level";
+    KeysUndo: "撤销刚才的改动", "Undo the last change";
     Themes: "主题", "Themes";
     ThemesOwn: "现在是你自己调的", "Now showing your own mix";
     TabBackup: "备份", "Backups";

@@ -9,6 +9,7 @@ mod changes;
 mod general;
 mod ground;
 mod home;
+mod keys;
 mod kept;
 mod known;
 mod layout;
@@ -372,7 +373,7 @@ impl FreshSettings {
 
     fn search_button(&self, on_right: bool, lang: Lang, cx: &Context<Self>) -> StripButton {
         let this = cx.entity().downgrade();
-        StripButton::icon(("look-for", usize::from(on_right)), Word::Search.shared(lang), "search").on_press(move |window, cx| {
+        StripButton::icon(("look-for", usize::from(on_right)), Word::Search.shared(lang), "search").tip(format!("{} {}", Word::Search.text(lang), keys::drawn(keys::FIND))).on_press(move |window, cx| {
             let _ = this.update(cx, |this, cx| this.look_for(window, cx));
         })
     }
@@ -394,9 +395,7 @@ impl FreshSettings {
             cx.stop_propagation();
             return;
         }
-        let command = if cfg!(target_os = "macos") { held.platform } else { held.control };
-        if key == "f" && command && held.number_of_modifiers() == 1 && !event.is_held {
-            self.look_for(window, cx);
+        if self.window_key(event, window, cx) {
             cx.stop_propagation();
             return;
         }
@@ -533,6 +532,7 @@ impl Render for FreshSettings {
         let review = self.review_entry(&sheet, cx);
         let shell = SideShell::new(&self.sides, self.ground)
             .appearance(self.panels.layout.style)
+            .keys(keys::drawn(keys::SIDE))
             .strip(Strip::new().right(sizes).right(ground))
             .tabs(Panels::wide(), capsules)
             .trail(trail)
