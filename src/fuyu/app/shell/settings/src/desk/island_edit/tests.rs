@@ -176,7 +176,9 @@ fn only_one_page_can_take_the_last_dock_in_either_save_order() {
         kept.set(WINGS, &json!({"left":{"on":true},"right":{"on":true}})).unwrap();
         let writes = Arc::new(AtomicUsize::new(0));
         let count = writes.clone();
-        kept.on_change(Arc::new(move |_| { count.fetch_add(1, Ordering::Relaxed); }));
+        kept.on_change(move |_| {
+            count.fetch_add(1, Ordering::Relaxed);
+        });
         let dock = |page: &str, side: &'static str| {
             plan(&desk, &format!("wing_page/{page}"), Text(side.into())).unwrap()
         };
