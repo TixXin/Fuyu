@@ -314,7 +314,8 @@ impl Index {
         }
         for page in &mut self.pages {
             if let Some(id) = plugin_of(&page.id) && repeated.contains(&page.label) {
-                let apart = facts.card(id).and_then(|card| facts.told_apart(card, |_| true, lang)).unwrap_or_else(|| id.to_owned().into());
+                let Some(card) = facts.card(id) else { continue };
+                let apart = facts.told_apart(card, |_| true, lang).unwrap_or_else(|| card.author(lang));
                 page.label = format!("{} · {apart}", page.label).into();
             }
         }

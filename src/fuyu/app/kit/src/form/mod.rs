@@ -305,7 +305,7 @@ impl Form {
     }
 
     fn search(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let word = Word::Search.shared(theme.lang);
+        let word = Word::SearchPage.shared(theme.lang);
         let (input, _) = self.search.get_or_insert_with(|| {
             let look = crate::input::draw(|_, _| Icon::new("search").size(Size::S).paint(Tone::Dim).into_any_element());
             let input = cx.new(|cx| Input::new(InputSpec { name: word.clone(), placeholder: word, send: SendWhen::Every, before: Some(look), ..InputSpec::default() }, window, cx));
@@ -318,7 +318,7 @@ impl Form {
         });
         if self.search_lang.replace(theme.lang).is_some_and(|lang| lang != theme.lang) {
             let look = crate::input::draw(|_, _| Icon::new("search").size(Size::S).paint(Tone::Dim).into_any_element());
-            let word = Word::Search.shared(theme.lang);
+            let word = Word::SearchPage.shared(theme.lang);
             input.update(cx, |input, cx| input.respec(InputSpec { name: word.clone(), placeholder: word, send: SendWhen::Every, before: Some(look), ..InputSpec::default() }, window, cx));
         }
         let (input, this) = (input.clone(), cx.entity().downgrade());
@@ -540,7 +540,7 @@ impl Form {
             })
             .when(self.pointed.as_ref().is_some_and(|pointed| pointed.key == field.key), |made| {
                 let this = cx.entity().downgrade();
-                made.relative().rounded(theme.radius(Radius::Large)).bg(if theme.contrast { theme.wash(Tone::Accent) } else { colors.selection }).chosen(true, theme).child(watch_bounds(move |row, cx| {
+                made.relative().rounded(theme.radius(Radius::Large)).bg(theme.wash(Tone::Accent)).chosen(true, theme).child(watch_bounds(move |row, cx| {
                     let _ = this.update(cx, |this, cx| this.reach(row, cx));
                 }))
             })

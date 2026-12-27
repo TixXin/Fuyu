@@ -140,7 +140,7 @@ fn a_button_in_the_form_asks_first(cx: &mut TestAppContext) {
 #[gpui::test]
 fn searching_hides_the_rest(cx: &mut TestAppContext) {
     let (_, _, cx) = form(cx);
-    cx.press(Role::TextInput, "搜索");
+    cx.press(Role::TextInput, "在本页搜索");
     cx.simulate_input("木鱼");
     assert!(cx.node(Role::Switch, "响一声").is_none());
     cx.need(Role::RadioGroup, "声音");

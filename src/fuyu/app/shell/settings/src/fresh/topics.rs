@@ -8,16 +8,14 @@ use app_kit::{
     form::{FormEvent, FormSpec, Section, Value},
     icon::Icon,
     stack::{Fill, Stack},
-    text::Text,
     unit,
 };
 use futures::{StreamExt, channel::mpsc::unbounded};
 use gpui::{
-    AnyElement, AppContext, Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
-    StatefulInteractiveElement, Styled, Task, Window, div,
+    AnyElement, AppContext, Context, IntoElement, ParentElement, SharedString, Styled, Task, Window, div,
 };
 
-use super::{FreshSettings, before::Before, pages, undo::UndoOf};
+use super::{FreshSettings, before::Before, body::said, pages, undo::{MOST, UndoOf}};
 use crate::{
     Source, Watching, Word, commands, deputy, desktop,
     pages::{self as old, NETWORK, PERMISSIONS, PROVIDERS, SHORTCUTS},
@@ -39,6 +37,7 @@ const ROWS: [&str; 4] = ["desktop/card/", "tray/card/", "island/wing_page/", "is
 #[derive(Default)]
 pub(super) struct Topics {
     done: Option<Done>,
+    older: Vec<Done>,
     replay: Option<Task<()>>,
     watching: Option<(Watching, Task<()>)>,
 }
@@ -131,7 +130,7 @@ impl FreshSettings {
     }
 
     pub(super) fn leave_topic(&mut self) {
-        self.topics.done = None;
+        self.forget_topic();
         self.topics.watching = None;
         self.topics.replay = None;
     }
@@ -222,10 +221,17 @@ impl FreshSettings {
 
     pub(super) fn forget_topic(&mut self) {
         self.topics.done = None;
+        self.topics.older.clear();
     }
 
     pub(super) fn remember(&mut self, key: SharedString, title: SharedString, from: Option<Before>, cx: &mut Context<Self>) {
         self.forget_bar_undo();
+        if let Some(prior) = self.topics.done.take().filter(|done| done.page == self.at && !done.undone && done.from.is_some()) {
+            if self.topics.older.len() >= MOST {
+                self.topics.older.remove(0);
+            }
+            self.topics.older.push(prior);
+        }
         self.topics.done = Some(Done { page: self.at.clone(), key, title, from, undone: false });
         self.can_undo(UndoOf::Topic);
         cx.notify();
@@ -322,8 +328,13 @@ impl FreshSettings {
     }
 
     fn undo_topic(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(mut done) = self.topics.done.take().filter(|done| done.page == self.at && !done.undone) else { return };
+        if !self.has_topic_undo() {
+            return;
+        }
+        let latest = self.topics.done.take().filter(|done| !done.undone);
+        let Some(mut done) = latest.or_else(|| self.topics.older.pop()) else { return };
         let Some(from) = done.from.take() else { return };
+        self.undid(UndoOf::Topic);
         let undone = self.return_to(&done.key, from, window, cx);
         self.topics.done = undone.then(|| Done { undone, ..done });
         if !undone {
@@ -333,7 +344,7 @@ impl FreshSettings {
     }
 
     pub(super) fn has_topic_undo(&self) -> bool {
-        self.topics.done.as_ref().is_some_and(|done| done.page == self.at && !done.undone && done.from.is_some())
+        self.topics.done.as_ref().is_some_and(|done| done.page == self.at && if done.undone { !self.topics.older.is_empty() } else { done.from.is_some() })
     }
 
     pub(super) fn topic_feedback(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
@@ -342,15 +353,13 @@ impl FreshSettings {
         let word = if done.undone { Word::UndoneSetting } else { Word::SavedSetting };
         let message: SharedString = format!("{} · {}", done.title, word.text(lang)).into();
         let this = cx.weak_entity();
-        let undo = (!done.undone && done.from.is_some()).then(|| {
-            Button::undo("undo-topic", Word::UndoSetting.shared(lang), self.undo_keys(UndoOf::Topic, cx)).on_press(move |window, cx| {
+        let undo = self.has_topic_undo().then(|| {
+            let label = if done.undone { Word::UndoMore } else { Word::UndoSetting };
+            Button::undo("undo-topic", label.shared(lang), self.undo_keys(UndoOf::Topic, cx)).on_press(move |window, cx| {
                 let _ = this.update(cx, |this, cx| this.undo_topic(window, cx));
             })
         });
-        Some(div().id("topic-feedback").role(Role::Status).aria_label(message.clone()).w_full().flex().items_center().gap(theme.space(Size::S))
-            .child(div().flex_1().min_w_0().child(Text::plain("result", message).size(Size::S).paint(Tone::Dim).lines(1)))
-            .children(undo)
-            .into_any_element())
+        Some(said("topic-feedback", message, undo, theme))
     }
 
     pub(super) fn topic_links(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {

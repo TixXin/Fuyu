@@ -95,6 +95,7 @@ pub(super) struct General {
     pub(super) outstanding: HashSet<&'static str>,
     reading: HashSet<SharedString>,
     undo: Option<Change>,
+    older: Vec<Change>,
     notices: Vec<Notice>,
     focus: Option<FocusHandle>,
 }
@@ -129,6 +130,9 @@ impl General {
         if let Some(undo) = self.undo && undo.from.current(known) != Some(undo.from) {
             self.undo = None;
         }
+        while self.undo.is_none() && let Some(prior) = self.older.pop() {
+            self.undo = Some(prior).filter(|prior| prior.from.current(known) == Some(prior.from));
+        }
         self.notices.retain_mut(|notice| {
             let current = notice.change.to.current(known);
             if current == notice.current {
@@ -156,6 +160,7 @@ impl General {
         {
             self.undo = None;
         } else if saved && !change.undo {
+            self.older.extend(self.undo.take());
             self.undo = change.reverse();
         }
         self.reconcile(known);
@@ -188,6 +193,9 @@ impl FreshSettings {
 
     fn save_general(&mut self, change: Change, window: &mut Window, cx: &mut Context<Self>) {
         if self.at == GENERAL {
+            if change.undo {
+                self.undid(UndoOf::Page);
+            }
             self.submit_general(change, None, window, cx);
         }
     }
@@ -246,7 +254,7 @@ impl FreshSettings {
                 }
                 if this.at == GENERAL {
                     this.fill(window, cx);
-                    if !retrying && this.changes == request {
+                    if !retrying && this.changes == request && this.general.notices.last().is_some_and(Notice::problem) {
                         this.point_general(key, cx);
                     }
                 }

@@ -149,6 +149,9 @@ impl FreshSettings {
                 return;
             }
         } else if !board.editable(id) {
+            if action == "hide" && board.saved.iter().any(|item| item.id == id.as_ref() && self.is_missing(item)) {
+                self.write_bar(Write::Clear(vec![id.to_string()]), Intent::Change(Word::BarHide, Some(id.to_string())), window, cx);
+            }
             return;
         }
         if action == "details" {

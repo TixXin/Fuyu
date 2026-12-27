@@ -45,6 +45,7 @@ pub struct OrderSpec {
     pub sources: HashMap<SharedString, SharedString>,
     pub notes: HashMap<SharedString, SharedString>,
     pub locked: HashSet<SharedString>,
+    pub loose: HashSet<SharedString>,
     pub disabled: bool,
     pub empty_reason: SharedString,
     pub next: Option<Draw>,

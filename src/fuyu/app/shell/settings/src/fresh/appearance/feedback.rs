@@ -8,6 +8,7 @@ use super::{
     Edit, FONT, FreshSettings, Intent, LOOK, LookError, LookUndo, Page, Request, Snapshot, Word,
     copy::{Detail, Lines}, enabled, prerequisite, values::Reading,
 };
+use crate::fresh::undo::UndoOf;
 
 pub(super) enum Outcome {
     Saved(LookUndo),
@@ -61,6 +62,15 @@ impl Notice {
 
     pub(super) fn title(&self, lang: Lang) -> &str {
         &self.titles[usize::from(lang == Lang::En)]
+    }
+
+    pub(super) const fn is_saved(&self) -> bool {
+        matches!(self.outcome, Outcome::Saved(_))
+    }
+
+    pub(super) fn can_undo(&self, look: &Snapshot) -> bool {
+        let Outcome::Saved(undo) = &self.outcome else { return false };
+        look.raw.as_ref().is_ok_and(|snapshot| self.key == undo.key() && undo.is_current(snapshot) && enabled(snapshot, &self.key))
     }
 
     fn current(&self, look: &Snapshot) -> Option<Reading> {
@@ -138,6 +148,7 @@ impl Page {
                 && look.raw.as_ref().is_ok_and(|snapshot| undo.is_current(snapshot)) => vec![Action::Undo],
             Outcome::Failed(edit) if writable && key == edit.key.as_ref()
                 && look.raw.as_ref().is_ok_and(|snapshot| edit.applies(snapshot)) => vec![Action::Retry, Action::Keep],
+            Outcome::Undone if self.pending.is_empty() && !self.reading && self.next_undo(look).is_some() => vec![Action::Undo],
             Outcome::Undone | Outcome::Unchanged => Vec::new(),
             _ if notice.current(look).is_none() => vec![Action::Reload],
             _ if notice.blocked(look).is_some() => vec![Action::Keep, Action::Parent],
@@ -146,13 +157,16 @@ impl Page {
         }
     }
 
-    fn button(&self, notice: &Notice, action: Action, lines: &Lines, keys: &'static str, lang: Lang, cx: &Context<FreshSettings>) -> Button {
+    fn button(&self, notice: &Notice, action: Action, lines: &Lines, look: &Snapshot, keys: &'static str, lang: Lang, cx: &Context<FreshSettings>) -> Button {
         let this = cx.entity().downgrade();
         let serial = notice.serial;
-        let label = action.label(lang, self.notices.len(), lines);
+        let is_more = action == Action::Undo && !notice.is_saved();
+        let label = if is_more { Word::UndoMore.shared(lang) } else { action.label(lang, self.notices.len(), lines) };
         let name = if action == Action::Next {
             let next = &self.notices[0];
             format!("{label} · {} · {}", next.title(lang), next.target_label(lang))
+        } else if is_more {
+            self.next_undo(look).map_or_else(String::new, |at| format!("{label} · {}", self.older[at].title(lang)))
         } else {
             action.name(&label, notice.title(lang), lines)
         };
@@ -186,7 +200,7 @@ impl Page {
             let more = details(&lines, lang);
             let buttons = (!actions.is_empty() || more.is_some()).then(|| {
                 div().flex_none().max_w_full().flex().flex_wrap().items_center().gap(theme.space(Size::S))
-                    .children(actions.into_iter().map(|action| self.button(notice, action, &lines, keys, lang, cx)))
+                    .children(actions.into_iter().map(|action| self.button(notice, action, &lines, look, keys, lang, cx)))
                     .children(more)
             });
             let values = div()
@@ -237,7 +251,9 @@ impl FreshSettings {
         match action {
             Action::Undo => {
                 let notice = page.notices.remove(index);
-                if let Outcome::Saved(undo) = notice.outcome {
+                let notice = if notice.is_saved() { Some(notice) } else { page.next_undo(look).map(|at| page.older.remove(at)) };
+                self.undid(UndoOf::Page);
+                if let Some(notice) = notice && let Outcome::Saved(undo) = notice.outcome {
                     self.save_look(Request::Undo(undo, notice.intent.undo()), window, cx);
                 }
             }

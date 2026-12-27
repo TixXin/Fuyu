@@ -24,7 +24,7 @@ use app_shell_ui::{BarFrame, Island};
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, Entity, ImageFrame, InteractiveElement, IntoElement,
     ParentElement, Pixels, RenderImage, SharedString, StatefulInteractiveElement, Styled, Task, Window,
-    canvas, div, px,
+    canvas, prelude::FluentBuilder, div, px,
 };
 
 use super::{FreshSettings, pages};
@@ -35,6 +35,7 @@ const TALLEST: f32 = 392.0;
 const SHORTEST: f32 = 128.0;
 const SHARE: f32 = 0.62;
 const SHARE_CLOSED: f32 = 0.45;
+const LOW: f32 = 450.0;
 const RESERVE: f32 = 298.0;
 const SHORT: f32 = 450.0;
 const WIDEST: f32 = super::body::FORM_WIDTH;
@@ -231,7 +232,7 @@ impl FreshSettings {
         let one = f32::from(window.rem_size()) / 16.0;
         let sheet = f32::from(window.viewport_size().height) / one - Strip::HEIGHT;
         let tall = tall.min(sheet * 0.42);
-        Some(div().flex_none().px(unit(SideShell::INSET)).pt(unit(if sheet < 450.0 { 12.0 } else { 20.0 }))
+        Some(div().flex_none().px(unit(SideShell::INSET)).pt(unit(if sheet < LOW { 12.0 } else { 20.0 }))
             .child(div().w_full().max_w(unit(super::body::FORM_WIDTH)).mx_auto().child(self.desk(theme, tall, has_dock, window, cx)))
             .into_any_element())
     }
@@ -262,11 +263,13 @@ impl FreshSettings {
                 cx.stop_propagation();
             });
         let desk = div().relative().flex_none().px(unit(SideShell::INSET))
-            .pt(unit(if sheet < 450.0 { 12.0 } else { 24.0 }))
+            .pt(unit(if sheet < LOW { 12.0 } else { 24.0 }))
             .child(div().relative().w_full().max_w(unit(WIDEST)).mx_auto().child(card).child(self.landing_watch(window, cx))).child(wheel);
-        let bottom = if sheet < 450.0 { theme.space(Size::M) } else { unit(SideShell::INSET) };
-        let editor = div().id("home-items").mt(theme.space(Size::M)).flex_1().min_h_0().w_full()
+        let bottom = if sheet < LOW { theme.space(Size::M) } else { unit(SideShell::INSET) };
+        let (above, along) = if sheet < LOW { (None, Some(desk)) } else { (Some(desk), None) };
+        let editor = div().id("home-items").when(along.is_none(), |made| made.mt(theme.space(Size::M))).flex_1().min_h_0().w_full()
             .overflow_y_scroll().track_scroll(&self.scroll)
+            .children(along)
             .child(div().px(unit(SideShell::INSET)).pt(theme.space(Size::M)).pb(bottom).child(div().w_full().max_w(unit(WIDEST)).mx_auto()
                 .child(if is_open { self.tabs_panel(theme, window, cx) } else { self.items_panel(theme, window, cx) })));
         let this = cx.weak_entity();
@@ -284,7 +287,7 @@ impl FreshSettings {
                 });
             }
         }).absolute().inset_0();
-        div().relative().size_full().flex().flex_col().child(desk).child(editor)
+        div().relative().size_full().flex().flex_col().children(above).child(editor)
             .children(self.topic_feedback(theme, cx).map(super::body::docked)).child(measured).into_any_element()
     }
 }

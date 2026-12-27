@@ -43,16 +43,16 @@ const STRIP: When = |now| now.strip;
 
 const SIDES: Rows = &[
     (
-        row("right.on", ("右边", "Right side"), Kind::Toggle).help(
-            "屏幕右边留一个小把手，打开是一个抽屉，放你选的页面",
-            "A small handle on the right edge that opens a drawer with the pages you pick",
+        row("left.on", ("左边", "Left side"), Kind::Toggle).help(
+            "屏幕左边留一个小把手，打开是一个抽屉。岛贴在左边时先不显示",
+            "A small handle on the left edge that opens a drawer. It steps aside while the island sits there",
         ),
         ANY,
     ),
     (
-        row("left.on", ("左边", "Left side"), Kind::Toggle).help(
-            "岛贴在哪一边，哪一边就先不显示",
-            "A side steps aside while the island sits on it",
+        row("right.on", ("右边", "Right side"), Kind::Toggle).help(
+            "屏幕右边留一个小把手，打开是一个抽屉，放你选的页面",
+            "A small handle on the right edge that opens a drawer with the pages you pick",
         ),
         ANY,
     ),

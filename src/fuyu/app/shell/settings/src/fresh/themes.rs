@@ -62,6 +62,7 @@ impl FreshSettings {
         self.known.look.shown.wear(preset);
         self.known.island.corner_radius = preset.radius;
         self.worn.get_or_insert(before);
+        self.appearance.set_all_aside();
         self.can_undo(UndoOf::Theme);
         self.changes += 1;
         self.problem = None;

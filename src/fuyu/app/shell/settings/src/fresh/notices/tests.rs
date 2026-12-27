@@ -237,6 +237,29 @@ fn failed_writes_remain_actionable_after_a_refresh_and_never_claim_success() {
 }
 
 #[test]
+fn two_changes_are_undone_from_the_latest_to_the_first() {
+    let home = tempfile::tempdir().unwrap();
+    let desk = Desk::new(Preferences::open(home.path().join("settings.json")).0);
+    let mut page = Page::default();
+    for (key, target) in [(PAUSED, Setting::Paused(true)), (MODE, Setting::Mode(Mode::Panel))] {
+        let change = Change { from: Snapshot::read(&desk).raw.unwrap(), target, undo: false };
+        let (result, after) = change.run(&desk);
+        page.attempts.insert(key.into(), Attempt { change, result: None, confirmed: false });
+        page.received(&key.into(), result, &after);
+    }
+    for expected in [MODE, PAUSED] {
+        let (key, change) = page.undo.clone().unwrap();
+        assert_eq!(key, expected);
+        let (result, after) = change.run(&desk);
+        assert_eq!(result, Ok(NoticeSave::Saved));
+        page.attempts.insert(key.clone(), Attempt { change, result: None, confirmed: false });
+        page.received(&key, result, &after);
+    }
+    assert!(page.undo.is_none() && page.older.is_empty());
+    assert_eq!(desk.notices().0, Default::default());
+}
+
+#[test]
 fn a_new_save_leaves_an_older_undo_failure_visible_but_not_retryable() {
     let home = tempfile::tempdir().unwrap();
     let kept = Preferences::open(home.path().join("settings.json")).0;

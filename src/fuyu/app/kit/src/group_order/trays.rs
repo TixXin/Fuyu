@@ -366,7 +366,7 @@ impl GroupOrder {
     }
 
     pub(super) fn act(&mut self, id: SharedString, act: SharedString, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.spec.editable(&id) {
+        if !self.spec.editable(&id) && (self.spec.disabled || !self.spec.loose.contains(&id)) {
             return;
         }
         self.cursor = Some(Cursor::Row(id.clone()));
@@ -393,8 +393,9 @@ impl GroupOrder {
         };
         let note = self.spec.notes.get(&id).filter(|note| !note.is_empty()).cloned();
         let adds = tray.kind == TrayKind::Store && !disabled;
+        let is_loose = !self.spec.disabled && tray.kind != TrayKind::Store && self.spec.loose.contains(&id);
         let lead = row.lead.as_ref().map(|draw| draw(window, cx));
-        let quick = tray.quick.as_ref().filter(|_| !disabled && self.spec.on_action.is_some()).map(|quick| self.quick_button(&id, &row.name(), quick, adds, theme, cx).into_any_element());
+        let quick = tray.quick.as_ref().filter(|_| (!disabled || is_loose) && self.spec.on_action.is_some()).map(|quick| self.quick_button(&id, &row.name(), quick, adds, theme, cx).into_any_element());
         let (first, last) = if adds { (quick, None) } else { (None, quick) };
         let flashed = self.glow_of(&Lit::Row(id.clone()), window, cx);
         let ring = (flashed > 0.0).then(|| {
@@ -412,7 +413,8 @@ impl GroupOrder {
             .relative()
             .bg(theme.glass())
             .ring_when(focused, theme)
-            .when(disabled, |made| made.pr(unit(12.0)).opacity(if theme.contrast { 1.0 } else { FADED + 0.15 }).text_color(colors.dim))
+            .when(disabled && !is_loose, |made| made.pr(unit(12.0)))
+            .when(disabled, |made| made.opacity(if theme.contrast { 1.0 } else { FADED + 0.15 }).text_color(colors.dim))
             .children(last)
             .children(ring)
             .when(here && self.reveal, |made| made.child(reveal(self.spec.scroll.clone())));

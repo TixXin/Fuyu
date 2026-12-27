@@ -5,6 +5,7 @@ use super::{FreshSettings, backup, pages};
 use crate::pages::{GENERAL, LOOK, NOTICES};
 
 const KEYS: &str = "Ctrl+Z";
+pub(super) const MOST: usize = 50;
 const DRESS: [&str; 6] = ["look/shade", "look/accent_from_system", "look/accent", "look/base", "look/ink", "look/font"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,8 +21,18 @@ pub(super) enum UndoOf {
 
 impl FreshSettings {
     pub(super) fn can_undo(&mut self, what: UndoOf) {
-        self.undos.retain(|one| *one != what);
+        if !matches!(what, UndoOf::Page | UndoOf::Topic) {
+            self.undos.retain(|one| *one != what);
+        } else if self.undos.len() >= MOST {
+            self.undos.remove(0);
+        }
         self.undos.push(what);
+    }
+
+    pub(super) fn undid(&mut self, what: UndoOf) {
+        if let Some(at) = self.undos.iter().rposition(|one| *one == what) {
+            self.undos.remove(at);
+        }
     }
 
     pub(super) fn page_heard(&mut self, event: &FormEvent) {
@@ -63,7 +74,8 @@ impl FreshSettings {
 
     pub(super) fn undo_keys(&self, what: UndoOf, cx: &App) -> &'static str {
         let last = self.undos.iter().rev().copied().find(|one| self.waits(*one, cx))
-            .or_else(|| self.page_waits().then_some(UndoOf::Page));
+            .or_else(|| self.page_waits().then_some(UndoOf::Page))
+            .or_else(|| self.has_topic_undo().then_some(UndoOf::Topic));
         if last == Some(what) { KEYS } else { "" }
     }
 }

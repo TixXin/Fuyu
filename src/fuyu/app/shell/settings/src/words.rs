@@ -112,7 +112,7 @@ words! {
     TabPanel: "展开面板", "Open panel";
     TabMotion: "动画", "Animation";
     TabClosing: "按页面收起", "Closing by page";
-    NoteClosing: "个别页面用别的收起方式", "Per-page closing";
+    NoteClosing: "个别页面用别的收起方式", "Some pages differ";
     ClosingHint: "没单独选的页，跟着「行为」里的来，现在是「{}」", "Pages left on Follow global do what Behavior says: {}";
     TabTuck: "贴边隐藏", "Tucking away";
     TabApps: "全屏与软件", "Full screen and apps";
@@ -182,7 +182,7 @@ words! {
     AppsHelp: "点一下就加进上面这一栏", "Press one to add it to the list above";
     AppsAdd: "加进名单", "Add to the list";
     IdleItems: "有内容时才出现", "Shown when there is something to show";
-    IdleItemsHelp: "这些现在没内容，先定好来了以后放哪", "Nothing to show right now. Choose where they go when there is";
+    IdleItemsHelp: "先定好它们来了以后放哪", "Choose where they go when there is";
     ServiceOpen: "去看看", "Open";
     PartnerOff: "停着。打开它，两个就能一起用", "Off. Turn it on to use them together";
     PartnerNone: "还没装能提供它的插件", "No installed plugin provides it";
@@ -279,6 +279,7 @@ words! {
     BarRight: "右", "Right";
     BarInMore: "收进「更多」", "In the overflow";
     BarNotOn: "还没放上", "Not on the island";
+    BarEmptySpot: "空着", "Empty";
     BarDropHere: "拖到这里", "Drop here";
     BarMoreEmpty: "放不下的会自己收进来", "Items that do not fit go here by themselves";
     BarAllOn: "都放上了", "Everything is on the island";
@@ -293,7 +294,7 @@ words! {
     BarNoIsland: "岛现在不在，等它回来再移动组件", "The island is away. Move items when it is back";
     BarNoPreview: "岛现在不在，没法预览或移动组件", "The island is away, so items cannot be previewed or moved";
     BarEmpty: "岛上还没有东西可摆。装上插件，它们的组件就会出现在这里", "Nothing to arrange yet. Install plugins and their items show up here";
-    BarInactive: "插件暂时没有提供组件", "No plugin items are active right now";
+    BarInactive: "现在没有要显示的内容", "Nothing to show right now";
     BarWaiting: "插件暂未提供组件，已保留原来的位置", "No items are active. Saved positions are kept.";
     TabsTitle: "展开时的页面", "Pages on the open island";
     TabsTip: "拖着换先后，点 − 不显示", "Drag to change the order. Press - to hide one";
@@ -305,7 +306,7 @@ words! {
     TabsNone: "展开的岛还没有页面。装上插件，在这里排先后", "The open island has no pages yet. Install plugins and arrange them here";
     BarDisabled: "已停用", "Disabled";
     BarAway: "暂缺", "Unavailable";
-    BarMissing: "缺少插件", "Plugin missing";
+    BarMissing: "插件不在了", "Plugin gone";
     BarHidden: "已隐藏", "Hidden";
     BarMore: "收在「更多」里", "In the overflow";
     BarOverflow: "放不下，收在「更多」里", "No room, so it is in the overflow";
@@ -320,7 +321,7 @@ words! {
     BarAuto: "还原为自动", "Reset to automatic";
     BarResetAll: "全部还原", "Reset all";
     BarConfirmAll: "确认全部还原", "Confirm reset all";
-    BarClearMissing: "清掉不在的 {} 个", "Clear {} missing";
+    BarClearMissing: "清掉用不了的 {} 个", "Clear {} unusable";
     BarResetMissing: "清掉不在的组件", "Clear missing items";
     BarSaving: "正在保存…", "Saving...";
     BarSaved: "已保存", "Saved";
@@ -355,7 +356,7 @@ words! {
     NoticePause: "暂停岛上提醒", "Pause island alerts";
     NoticeResume: "恢复岛上提醒", "Resume island alerts";
     NoticePaused: "已暂停，关掉这个开关就恢复", "Paused. Turn this off to resume";
-    NoticeResumeHint: "恢复后，部分积压提醒可能再次出现。全屏勿扰时不会立即显示。", "Some earlier alerts may appear when you resume. Full-screen Do Not Disturb still applies.";
+    NoticeResumeHint: "恢复后，攒着的提醒可能再出来，全屏勿扰时先不弹", "Some earlier alerts may appear when you resume, except during full-screen Do Not Disturb";
     NoticeDefaultHint: "跟随默认时，部分提醒可能不会显示。", "The default may hide some alerts.";
     NoticeSnapshotMissing: "暂时无法核对通知设置", "Cannot check notification settings right now";
     NoticeCatalogMissing: "暂时无法查询提醒来源", "Cannot check alert sources right now";
@@ -370,7 +371,6 @@ words! {
     NoticeDifferent: "这项设置又变了", "This setting changed again";
     NoticeCompare: "这项设置已在别处更改", "This setting changed elsewhere";
     NoticeUndoChanged: "设置已更改，无法撤销", "Setting changed. Cannot undo.";
-    NoticeUndoTo: "撤销后恢复为「{}」", "Undo restores \"{}\".";
     NoticeActive: "未暂停", "Not paused";
     NoticeSuspended: "已暂停", "Paused";
     NoticeStyle: "提醒方式", "Alert style";
@@ -505,15 +505,16 @@ words! {
     UndoLastSave: "撤销上次保存", "Undo last save";
     RetryUndo: "重试撤销", "Retry undo";
     UndoFailed: "撤销失败", "Undo failed";
+    UndoMore: "再撤一步", "Undo one more";
     CurrentSetting: "当前为{}", "Now set to {}";
     PreferredLanguage: "偏好为{}", "Preference is {}";
     FollowSystem: "跟随系统", "Follow the system";
     ChineseLanguage: "中文", "Chinese";
     EnglishLanguage: "英文", "English";
-    ShowIsland: "显示岛屿", "Show island";
-    HideIsland: "隐藏岛屿", "Hide island";
-    IslandShown: "岛屿已显示", "Island shown";
-    IslandHidden: "岛屿已隐藏", "Island hidden";
+    ShowIsland: "显示岛", "Show island";
+    HideIsland: "隐藏岛", "Hide island";
+    IslandShown: "岛已显示", "Island shown";
+    IslandHidden: "岛已隐藏", "Island hidden";
     StartAtLogin: "开启登录启动", "Enable startup";
     StopAtLogin: "关闭登录启动", "Disable startup";
     OtherStartup: "另一份浮屿", "Another copy";

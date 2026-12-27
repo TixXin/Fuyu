@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, App, ElementId, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, WindowControlArea, div, prelude::FluentBuilder, px, transparent_black};
 
-use crate::{control::{Choose, Press, Tip}, icon::Icon, theme::{Size, Theme, Tone, unit}, tween::Tween};
+use crate::{control::{Choose, Press, Tip}, icon::Icon, theme::{Size, Theme, Tone, scope, unit}, tween::Tween};
 
 pub(crate) use drag::SideDrag;
 pub(crate) use swap::SwapIcon;
@@ -88,6 +88,14 @@ impl Strip {
         self
     }
 
+    pub(crate) fn hushed(mut self, theme: &Rc<Theme>) -> Self {
+        for item in self.left.iter_mut().chain(&mut self.right) {
+            let inside = std::mem::replace(&mut item.inside, div().into_any_element());
+            item.inside = scope(Rc::clone(theme), inside).still().into_any_element();
+        }
+        self
+    }
+
     pub fn roaming(self, hop: f32, sides: [impl IntoElement; 2]) -> Self {
         self.coming(WIDE, [1.0 - hop, hop], sides)
     }
@@ -160,7 +168,7 @@ impl RenderOnce for Strip {
                 }
             })
         });
-        div().relative().flex_none().w_full().h(unit(Self::HEIGHT)).overflow_hidden().child(grip).children(trail).children(row(false, clear, left)).children(row(true, EDGE, right))
+        div().relative().flex_none().w_full().h(unit(Self::HEIGHT)).overflow_hidden().child(grip).children(row(false, clear, left)).children(trail).children(row(true, EDGE, right).collect::<Vec<_>>().into_iter().rev())
     }
 }
 

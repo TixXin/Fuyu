@@ -166,6 +166,7 @@ words! {
     SortedDown: "从大到小", "Largest first";
     SortedUp: "从小到大", "Smallest first";
     Search: "搜索", "Search";
+    SearchPage: "在本页搜索", "Search this page";
     Tabs: "标签页", "Tabs";
     NoMatch: "没有匹配的", "No matches";
     Choose: "请选择", "Choose";
