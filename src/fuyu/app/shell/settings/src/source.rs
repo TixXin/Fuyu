@@ -81,7 +81,24 @@ pub struct Facts {
     pub updates: Option<News>,
 }
 
+impl Card {
+    pub fn author(&self, lang: Lang) -> SharedString {
+        if self.official {
+            return crate::Word::ShopOfficial.shared(lang);
+        }
+        self.plugin.split_once('/').map_or(self.plugin.as_str(), |(author, _)| author).to_owned().into()
+    }
+}
+
 impl Facts {
+    pub fn told_apart(&self, card: &Card, among: impl Fn(&Card) -> bool, lang: Lang) -> Option<SharedString> {
+        let title = said(&card.title, lang);
+        let twins: Vec<_> = self.cards.iter().filter(|other| other.plugin != card.plugin && among(other) && said(&other.title, lang) == title).collect();
+        let author = card.author(lang);
+        let is_shared = twins.iter().any(|twin| twin.author(lang) == author);
+        (!twins.is_empty()).then(|| if is_shared { card.plugin.clone().into() } else { author })
+    }
+
     pub fn card(&self, id: &str) -> Option<&Card> {
         self.cards.iter().find(|card| card.plugin == id)
     }
