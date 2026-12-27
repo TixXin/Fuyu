@@ -18,7 +18,7 @@ use gpui::{AnyElement, AppContext, Context, IntoElement, ParentElement, PathProm
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
-use super::{FreshSettings, GROUND, body::headed};
+use super::{FreshSettings, GROUND, body::headed, undo::UndoOf};
 use crate::{MacSettings, Word};
 
 const LARGEST: u64 = 4 << 20;
@@ -55,6 +55,12 @@ pub(super) struct Carry {
     pending: Option<Sheet>,
     before: Option<Vec<(String, Option<Value>)>>,
     said: Option<(Word, Tone)>,
+}
+
+impl Carry {
+    pub(super) const fn has_undo(&self) -> bool {
+        self.before.is_some()
+    }
 }
 
 fn collect(kept: &Preferences) -> Sheet {
@@ -157,6 +163,7 @@ impl FreshSettings {
                 match done {
                     Ok(before) => {
                         this.carry.before = (!is_undo).then_some(before);
+                        this.can_undo(UndoOf::Carry);
                         this.say_carry(if is_undo { Word::CarryUndone } else { Word::CarryApplied }, Tone::Good, cx);
                     }
                     Err(why) => this.say_problem(Word::NotSaved, &why, cx),
@@ -197,7 +204,7 @@ impl FreshSettings {
         let import = Button::new("import", Word::CarryIn.shared(lang)).icon("download").on_press(move |_, cx| {
             let _ = load.update(cx, |this, cx| this.carry_in(cx));
         });
-        let undo = self.carry.before.is_some().then(|| Button::new("undo-carry", Word::UndoSetting.shared(lang)).size(Size::S).shortcut("Ctrl+Z").on_press(move |_, cx| {
+        let undo = self.carry.before.is_some().then(|| Button::new("undo-carry", Word::UndoSetting.shared(lang)).size(Size::S).icon("undo-2").shortcut(self.undo_keys(UndoOf::Carry, cx)).on_press(move |_, cx| {
             let _ = back.update(cx, |this, cx| {
                 if let Some(before) = this.carry.before.take() {
                     this.swap_parts(before, true, cx);

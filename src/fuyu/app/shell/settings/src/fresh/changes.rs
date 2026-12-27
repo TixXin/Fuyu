@@ -4,7 +4,7 @@ use app_kit::form::{Form, FormBrowse, FormEvent, FormSpec, FormTyped, Value};
 use futures::FutureExt;
 use gpui::{AppContext, Context, Entity, PathPromptOptions, SharedString, Window};
 
-use super::{FreshSettings, SIZES, pages};
+use super::{FreshSettings, SIZES, before::Before, pages};
 use crate::{Source, Word, pages as old, window::writes::Write};
 
 pub(super) struct Problem {
@@ -82,16 +82,24 @@ impl FreshSettings {
     }
 
     fn change(&mut self, key: &str, value: &Value, window: &mut Window, cx: &mut Context<Self>) {
+        let lang = app_kit::Theme::of(cx).lang;
+        let sections = old::by_plugin(&self.known.now(lang));
+        let field = sections.iter().flat_map(|(_, section)| &section.fields).find(|field| field.key == key);
+        let before = field.map(|field| (field.title.clone(), field.control.value())).filter(|(_, now)| now.as_ref() != Some(value));
         let Some(write) = self.written(key, value) else { return };
         self.changes += 1;
         self.problem = None;
         self.send(write, cx);
         self.fill(window, cx);
         self.panels.look_again(&self.known, cx);
+        if let Some((title, now)) = before {
+            self.remember(key.to_owned().into(), title, now.map(Before::Value), cx);
+        }
     }
 
     pub(super) fn hear(&mut self, _: &Entity<Form>, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.at == old::NOTICES {
+            self.page_heard(event);
             self.notice_event(event, window, cx);
         } else if pages::plugin_of(&self.at).is_none() {
             self.body_event(event, window, cx);

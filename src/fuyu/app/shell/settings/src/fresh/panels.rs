@@ -58,6 +58,7 @@ pub(super) struct Panels {
     after_read: Option<Jump>,
     restored: Vec<(SharedString, Before)>,
     restored_rows: usize,
+    pub(super) undo_keys: &'static str,
     back: WeakEntity<FreshSettings>,
     pub(super) lang: Lang,
     arrive: Arrive,
@@ -127,6 +128,7 @@ impl Panels {
             after_read: None,
             restored: Vec::new(),
             restored_rows: 0,
+            undo_keys: "",
             back: cx.weak_entity(),
             lang,
             arrive: Arrive::default(),
@@ -378,9 +380,10 @@ impl Panels {
         let ids: Vec<_> = self.changes.iter().flat_map(|group| &group.items).map(|row| row.id.clone()).filter(|id| self.index.can_restore(id)).collect();
         let (undo, back) = (if self.is_restoring() { self.restored_rows } else { 0 }, self.back.clone());
         let skipped = self.changes.iter().flat_map(|group| &group.items).filter(|row| !self.index.can_restore(&row.id)).count();
-        if ids.is_empty() && undo == 0 {
+        if ids.is_empty() && undo == 0 && skipped == 0 {
             return None;
         }
+        let keys = self.undo_keys;
         Some(move |_: &App| {
             let (all, one) = (back.clone(), back.clone());
             let ids = ids.clone();
@@ -390,7 +393,7 @@ impl Panels {
                     let words = Word::Restored.text(lang).replace("{}", &undo.to_string());
                     div().w_full().flex().items_center().gap(theme.space(Size::S))
                         .child(div().flex_1().min_w_0().pl(theme.space(Size::S)).child(Text::plain("restored", words).size(Size::S).paint(Tone::Dim)))
-                        .child(Button::new("undo-restore", Word::UndoSetting.shared(lang)).size(Size::S).shortcut("Ctrl+Z").on_press(move |window, cx| {
+                        .child(Button::new("undo-restore", Word::UndoSetting.shared(lang)).size(Size::S).icon("undo-2").shortcut(keys).on_press(move |window, cx| {
                             let _ = one.update(cx, |this, cx| this.undo_restore(window, cx));
                         }))
                 }))
@@ -425,6 +428,7 @@ impl FreshSettings {
             }
         }
         self.panels.restored = done;
+        self.can_undo(super::undo::UndoOf::Restore);
         self.reload(cx);
         cx.notify();
     }

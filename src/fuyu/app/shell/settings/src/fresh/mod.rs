@@ -31,6 +31,7 @@ mod themes;
 mod topics;
 mod trail;
 mod trouble;
+mod undo;
 #[cfg(test)]
 mod tests;
 
@@ -116,6 +117,7 @@ pub struct FreshSettings {
     at: SharedString,
     origin: Option<&'static str>,
     trail: trail::Trail,
+    undos: Vec<undo::UndoOf>,
     arrive: Arrive,
     stage: Stage,
     shelf: Shelf,
@@ -237,6 +239,7 @@ impl FreshSettings {
             at: pages::HOME.into(),
             origin: None,
             trail: trail::Trail::default(),
+            undos: Vec::new(),
             arrive: Arrive::default(),
             stage,
             shelf: Shelf::new(Theme::of(cx).lang, window, cx),
@@ -348,6 +351,7 @@ impl FreshSettings {
             self.origin = parent.filter(|&page| self.at == page);
             let left = std::mem::replace(&mut self.at, to);
             self.trail.left(left);
+            self.left_page();
             self.look_at_apps();
             self.problem = None;
             self.arrive.start(deeper, cx);
@@ -487,13 +491,16 @@ impl FreshSettings {
         } else {
             Some(self.form.clone().into_any_element())
         };
-        div()
+        let latest = self.topic_feedback(theme, cx);
+        let bottom = if latest.is_some() { theme.space(Size::S) } else { unit(SideShell::INSET) };
+        let page = div()
             .id("page")
-            .size_full()
+            .min_h_0()
+            .w_full()
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
             .child(
-                div().px(unit(SideShell::INSET)).pt(unit(body::TOP)).pb(unit(SideShell::INSET)).child(div()
+                div().px(unit(SideShell::INSET)).pt(unit(body::TOP)).pb(bottom).child(div()
                     .w_full()
                     .max_w(unit(body::FORM_WIDTH))
                     .mx_auto()
@@ -504,10 +511,10 @@ impl FreshSettings {
                     .children(card.and_then(|card| self.plugin_news(card, theme, cx)))
                     .children(card.and_then(|card| self.plugin_off(card, theme, cx)).filter(|_| !self.bare))
                     .children(settings)
-                    .children(self.plugin_beside(theme, cx))
+                    .children(self.plugin_beside())
                     .children(card.map(|card| self.plugin_about(card, theme, cx)))),
-            )
-            .into_any_element()
+            );
+        div().size_full().flex().flex_col().child(page).children(latest.map(body::docked)).into_any_element()
     }
 }
 
@@ -524,6 +531,7 @@ impl Render for FreshSettings {
             self.fill(window, cx);
         }
         let capsules = [false, true].map(|on_right| self.panels.capsule(on_right, cx));
+        self.panels.undo_keys = self.undo_keys(undo::UndoOf::Restore, cx);
         let sidebar = self.panels.sidebar(window, cx);
         let this = cx.entity().downgrade();
         let mut trail = pages::trail(&self.at, &self.known.facts.cards, theme.lang, &self.panels.layout);

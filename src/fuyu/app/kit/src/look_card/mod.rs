@@ -193,6 +193,14 @@ impl RenderOnce for LookWall {
         let entry = handles.iter().position(|handle| handle.is_focused(window))
             .or_else(|| cards.iter().position(|card| card.picked)).unwrap_or(0);
         let live = lively(cx);
+        let hovers: Vec<_> = cards.iter().map(|card| card.on_hover.clone()).collect();
+        let tried = window.use_keyed_state((id.clone(), "tried"), cx, |_, _| None::<usize>);
+        if let Some(at) = *tried.read(cx) && !handles.iter().any(|handle| handle.is_focused(window)) {
+            tried.update(cx, |tried, _| *tried = None);
+            if let Some(hover) = hovers.get(at).cloned().flatten() {
+                window.defer(cx, move |window, cx| hover(false, window, cx));
+            }
+        }
         let cards = cards.into_iter().zip(handles.clone()).enumerate().map(|(at, (mut card, handle))| {
             card.place = Some((at + 1, count));
             card.focus = Some(handle.tab_index(0).tab_stop(live && at == entry));
@@ -214,6 +222,12 @@ impl RenderOnce for LookWall {
                 if let Some(to) = stepped(&event.keystroke.key, at, columns.into(), count) {
                     cx.stop_propagation();
                     window.focus(&handles[to], cx);
+                    tried.update(cx, |tried, _| *tried = Some(to));
+                    for (at, over) in [(at, false), (to, true)] {
+                        if let Some(hover) = &hovers[at] {
+                            hover(over, window, cx);
+                        }
+                    }
                     window.refresh();
                 }
             })

@@ -17,7 +17,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Task, Window, div,
 };
 
-use super::{FreshSettings, before::Before, pages};
+use super::{FreshSettings, before::Before, pages, undo::UndoOf};
 use crate::{
     Source, Watching, Word, commands, deputy, desktop,
     pages::{self as old, NETWORK, PERMISSIONS, PROVIDERS, SHORTCUTS},
@@ -197,6 +197,7 @@ impl FreshSettings {
     pub(super) fn remember(&mut self, key: SharedString, title: SharedString, from: Option<Before>, cx: &mut Context<Self>) {
         self.forget_bar_undo();
         self.topics.done = Some(Done { page: self.at.clone(), key, title, from, undone: false });
+        self.can_undo(UndoOf::Topic);
         cx.notify();
     }
 
@@ -295,6 +296,10 @@ impl FreshSettings {
         cx.notify();
     }
 
+    pub(super) fn has_topic_undo(&self) -> bool {
+        self.topics.done.as_ref().is_some_and(|done| done.page == self.at && !done.undone && done.from.is_some())
+    }
+
     pub(super) fn topic_feedback(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         let done = self.topics.done.as_ref().filter(|done| done.page == self.at && self.problem.is_none())?;
         let lang = theme.lang;
@@ -302,7 +307,7 @@ impl FreshSettings {
         let message: SharedString = format!("{} · {}", done.title, word.text(lang)).into();
         let this = cx.weak_entity();
         let undo = (!done.undone && done.from.is_some()).then(|| {
-            Button::new("undo-topic", Word::UndoSetting.shared(lang)).size(Size::S).shortcut(if self.panels.is_restoring() { "" } else { "Ctrl+Z" }).on_press(move |window, cx| {
+            Button::new("undo-topic", Word::UndoSetting.shared(lang)).size(Size::S).icon("undo-2").shortcut(self.undo_keys(UndoOf::Topic, cx)).on_press(move |window, cx| {
                 let _ = this.update(cx, |this, cx| this.undo_topic(window, cx));
             })
         });

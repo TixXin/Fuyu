@@ -33,6 +33,10 @@ pub(super) fn headed(title: SharedString, card: impl IntoElement, theme: &Theme)
         .into_any_element()
 }
 
+pub(super) fn docked(notice: AnyElement) -> AnyElement {
+    div().flex_none().px(unit(SideShell::INSET)).py(unit(8.0)).child(div().w_full().max_w(unit(FORM_WIDTH)).mx_auto().child(notice)).into_any_element()
+}
+
 impl FreshSettings {
     pub(super) fn body_spec(&self, lang: Lang) -> Option<FormSpec> {
         let sections = match self.at.as_ref() {
@@ -48,6 +52,7 @@ impl FreshSettings {
     }
 
     pub(super) fn body_event(&mut self, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.page_heard(event);
         if self.loaded && self.at == GENERAL {
             self.general_event(event, window, cx);
         } else if self.loaded && self.at == LOOK {
@@ -122,13 +127,6 @@ impl FreshSettings {
                     .pb(bottom)
                     .child(column),
             );
-        let feedback = latest.map(|notice| {
-            div()
-                .flex_none()
-                .px(unit(SideShell::INSET))
-                .py(theme.space(Size::M))
-                .child(div().w_full().max_w(unit(FORM_WIDTH)).mx_auto().child(notice))
-        });
-        div().size_full().flex().flex_col().children(self.stage_strip(theme, window, cx)).child(scroll).children(feedback).into_any_element()
+        div().size_full().flex().flex_col().children(self.stage_strip(theme, window, cx)).child(scroll).children(latest.map(docked)).into_any_element()
     }
 }
