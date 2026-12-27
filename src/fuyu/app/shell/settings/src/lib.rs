@@ -1,3 +1,4 @@
+pub mod backups;
 mod commands;
 mod deputy;
 mod desk;

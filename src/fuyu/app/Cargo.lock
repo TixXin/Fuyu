@@ -405,6 +405,7 @@ dependencies = [
  "app-shell-ui",
  "futures",
  "fuyu-api",
+ "fuyu-contracts-plugins",
  "fuyu-system-desktop",
  "gpui",
  "gpui_platform",
@@ -414,6 +415,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]

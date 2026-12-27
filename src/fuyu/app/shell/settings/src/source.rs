@@ -169,6 +169,10 @@ pub enum GeneralSave<T> {
 }
 
 pub trait Source: Send + Sync + 'static {
+    fn backups(&self) -> Option<crate::backups::Backups> {
+        None
+    }
+
     fn widget_targets(&self) -> Option<&crate::widget_target::Openings> {
         None
     }
