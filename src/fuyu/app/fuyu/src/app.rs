@@ -259,6 +259,7 @@ impl Front {
         if self.leaving.replace(true) {
             return;
         }
+        self.plugins.stop_recording();
         drop(self.tray.take());
         self.offers.borrow_mut().stop();
         self.slips.stop();
@@ -574,9 +575,10 @@ fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) -> 
     started
 }
 
-async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: Arc<Again>, slips: Arc<Slips>, cx: &mut AsyncApp) {
+async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: Arc<Again>, slips: Arc<Slips>, recording: crate::plugins::recovery::Recording, cx: &mut AsyncApp) {
     let Boot { begun, mood, backed_up, lang, asks, places, sandbox, events, mut inbox, .. } = boot;
     let (bridge, teller) = Bridge::new(lang == Lang::Zh);
+    bridge.protect(recording).await;
     let data = places.data.clone();
     bridge.keeps_board(places.engine().join("board.json"), old::board);
     let wanted_by = events.clone();
@@ -786,8 +788,9 @@ pub fn run(mut boot: Boot) {
         let engine = Running::default();
         let restart = Arc::new(Again::default());
         let slips = Arc::new(Slips::open(Arc::clone(&engine), boot.lang, boot.places.picture(), boot.events.clone()));
-        let goodbye = goodbye(boot.shut.take(), &engine, &sandbox, &restart, &slips);
-        say_goodbye(cx, &goodbye, &restart);
-        cx.spawn(async move |cx| run_desk(boot, engine, goodbye, restart, slips, cx).await).detach();
+        let (recording, drained) = crate::crash::view::start(boot.places.data.clone(), cx);
+        let goodbye = goodbye(boot.shut.take(), &engine, &sandbox, &restart, &slips, recording.clone());
+        say_goodbye(cx, &goodbye, &restart, drained);
+        cx.spawn(async move |cx| run_desk(boot, engine, goodbye, restart, slips, recording, cx).await).detach();
     });
 }

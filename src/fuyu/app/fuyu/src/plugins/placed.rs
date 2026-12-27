@@ -266,8 +266,12 @@ impl Bridge {
     }
 
     pub(super) fn draw(&self, at: &At, tree: Node, window: &mut Window, cx: &mut App) {
+        self.install(at, tree, window, cx, |_| {});
+    }
+
+    pub(super) fn install(&self, at: &At, tree: Node, window: &mut Window, cx: &mut App, installed: impl FnOnce(gpui::EntityId)) {
         let Some(kernel) = self.kernel() else { return };
-        let is_new_page = at.surface.point == Point::IslandPage && self.element(at).is_none();
+        let is_new_page = at.surface.point == Point::IslandPage && (self.element(at).is_none() || self.first_install(at).is_some());
         if at.surface.point != Point::Banner {
             self.pictures.renew(at, None, cx);
         }
@@ -275,6 +279,7 @@ impl Bridge {
         let (takes, escape) = (Takes::of(&tree), tree.escape().cloned());
         view.update(cx, |page, cx| {
             page.set(tree, window, cx);
+            installed(view.entity_id());
             if is_new_page {
                 page.focus_box_once_drawn(cx);
             }

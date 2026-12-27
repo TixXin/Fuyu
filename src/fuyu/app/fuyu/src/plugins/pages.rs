@@ -75,8 +75,19 @@ impl Bridge {
             Msg::Editing(editing) => island.hold_page(HOME, editing, cx),
             Msg::ToastOpened { plugin } => self.toast_opened(&plugin, island, window, cx),
             Msg::RetryView(at) => self.retry_view(at, island, window, cx),
+            Msg::Recovery(reply) => {
+                self.recovered(reply, Some(window), cx);
+                cx.notify();
+            }
             Msg::Drawn { at, serial, request, tree } => {
-                let Some(request) = self.completed(&at, serial, *request, tree.is_err(), cx) else { return };
+                let tree = match tree {
+                    Ok(tree) if self.first_install(&at).is_some() => {
+                        return self.queue_install(at, serial, request.escaped, tree, cx);
+                    }
+                    result => result,
+                };
+                let retry = tree.as_ref().is_err_and(|issue| issue.automatic());
+                let Some(request) = self.completed(&at, serial, *request, retry, cx) else { return };
                 self.failed.borrow_mut().remove(&at);
                 let tree = tree.unwrap_or_else(|issue| Box::new(self.failed_tree(&at, issue)));
                 if let Some((piece, _)) = request.widget {
@@ -153,6 +164,7 @@ impl Bridge {
                 }
                 if matches!(status, Status::Off { .. } | Status::Broken { .. } | Status::NotNeeded) {
                     self.refresh.borrow_mut().stop(&plugin);
+                    self.recovery.forget(&plugin);
                     self.failed.borrow_mut().retain(|at| at.plugin != plugin);
                     self.failures.borrow_mut().remove(&plugin);
                     self.pictures.stop(&plugin, cx);
@@ -233,6 +245,10 @@ impl Bridge {
     }
 
     pub(super) fn render(&self, at: At, cx: &mut App) {
+        self.render_page(at, false, cx);
+    }
+
+    pub(super) fn render_page(&self, at: At, manual: bool, cx: &mut App) {
         let measured = self.rooms.borrow().get(&at).copied();
         let (width, height) = match at.surface.point {
             Point::Header => (measured.map_or(640, |room| room.0), headers::ROW),
@@ -248,7 +264,7 @@ impl Bridge {
         };
         let frame = Frame::new(width, height, dark.unwrap_or_else(|| is_dark(cx)));
         let escaped = self.escaped(&at);
-        self.request(at, Request { frame, escaped, widget: None, retry: false }, cx);
+        self.request_from(at, Request { frame, escaped, widget: None, retry: false }, manual, cx);
     }
 
     fn built(&self, plugin: Arc<str>, failure: Option<String>, window: &mut Window, cx: &mut Context<Island>) {
@@ -262,6 +278,13 @@ impl Bridge {
         let tree = fuyu_view::column([Node::from(fuyu_view::text(title).tone(Tone::Danger).bold()), said.into()]);
         let view = self.failures.borrow_mut().entry(plugin).or_insert_with(|| cx.new(|_| app_render::Page::new(|_| {}))).clone();
         cx.update_entity(&view, |page, cx| page.set(tree.into(), window, cx));
+    }
+
+    pub(super) fn page_seen(&self, key: SharedString, seen: bool) {
+        if !seen && let Some(at) = At::of(Point::IslandPage, &key) && self.wings.window_of(&at).is_none() {
+            self.refresh.borrow_mut().cancel(&at);
+        }
+        drop(self.inbox.unbounded_send(Msg::Seen { key, seen }));
     }
 
     pub(super) fn seen(&self, key: &str, seen: bool, cx: &mut App) {
