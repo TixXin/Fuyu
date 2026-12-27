@@ -16,40 +16,34 @@ use super::{
 };
 
 impl Board {
-    pub(super) fn change(&mut self, layout: Layout, said: SharedString, cx: &mut Context<Self>) {
+    fn change(&mut self, layout: Layout, id: &str, said: SharedString, cx: &mut Context<Self>) {
         if self.is_picture() || layout == self.layout {
             return;
         }
         if let Some(here) = &mut self.arrival {
             here.chosen = true;
         }
-        self.hand = Hand::default();
         let before = std::mem::replace(&mut self.layout, layout);
-        self.past.push(before);
+        let step = history::Step::new(before, id, self.at.as_deref());
+        if self.layout.item(id).is_some() {
+            self.at = Some(id.to_owned());
+        } else if self.at.as_deref() == Some(id) {
+            let items = &self.layout.items;
+            let next = step.layout.index(id).and_then(|index| items.get(index));
+            self.at = next.or_else(|| items.last()).map(|item| item.id.clone());
+        }
+        self.past.push(step);
         if self.past.len() > UNDO_MOST {
             self.past.remove(0);
         }
+        self.finish_change(said, cx);
+    }
+
+    fn finish_change(&mut self, said: SharedString, cx: &mut Context<Self>) {
+        self.hand = Hand::default();
         self.said = said;
         self.tell(BoardDeed::Changed(self.layout.clone()), cx);
-        self.follow();
-        self.settle(cx);
-        self.reveal_here(cx);
-    }
-
-    fn reveal_here(&mut self, cx: &mut Context<Self>) {
-        let index = self.at.as_ref().and_then(|id| self.layout.index(id));
-        if let Some(index) = index {
-            self.reveal(index, cx);
-        }
-    }
-
-    fn follow(&mut self) {
-        let index = self.at.as_ref().and_then(|id| self.layout.index(id));
-        if let Some(page) = index.map(|index| self.plan().page_of(index))
-            && page != self.page
-        {
-            self.show_page(page);
-        }
+        self.follow(cx);
     }
 
     fn describe(&self, layout: &Layout, id: &str, cx: &gpui::App) -> SharedString {
@@ -75,15 +69,13 @@ impl Board {
         if self.is_picture() {
             return;
         }
-        let Some(mut before) = self.past.pop() else {
+        let Some(mut step) = self.past.pop() else {
             return;
         };
-        self.hand = Hand::default();
-        history::keep_latest(&self.layout, &mut before);
-        self.layout = before;
-        self.said = Word::Undone.shared(Theme::of(cx).lang);
-        self.tell(BoardDeed::Changed(self.layout.clone()), cx);
-        self.settle(cx);
+        history::keep_latest(&self.layout, &mut step.layout);
+        self.layout = step.layout;
+        self.at = step.target;
+        self.finish_change(Word::Undone.shared(Theme::of(cx).lang), cx);
     }
 
     pub fn add(
@@ -104,31 +96,24 @@ impl Board {
         let id = layout.add(plugin, widget, size)?;
         let name = self.kind(plugin, widget).map(|kind| kind.title.clone());
         let said = added(&name.unwrap_or_default(), Theme::of(cx).lang);
-        self.at = Some(id.clone());
-        self.change(layout, said, cx);
+        self.change(layout, &id, said, cx);
         Some(id)
     }
 
     pub fn remove(&mut self, id: &str, cx: &mut Context<Self>) {
         let name = self.name_of(id);
         let mut layout = self.layout.clone();
-        let Some(index) = layout.index(id) else {
+        if layout.remove(id).is_none() {
             return;
-        };
-        layout.remove(id);
-        if self.at.as_deref() == Some(id) {
-            let next = layout.items.get(index).or_else(|| layout.items.last());
-            self.at = next.map(|item| item.id.clone());
         }
-        self.change(layout, removed(&name, Theme::of(cx).lang), cx);
+        self.change(layout, id, removed(&name, Theme::of(cx).lang), cx);
     }
 
     pub fn resize(&mut self, id: &str, size: WidgetSize, cx: &mut Context<Self>) {
         let mut layout = self.layout.clone();
         if layout.resize(id, size) {
-            self.at = Some(id.to_owned());
             let said = self.describe(&layout, id, cx);
-            self.change(layout, said, cx);
+            self.change(layout, id, said, cx);
         }
     }
 
@@ -141,9 +126,8 @@ impl Board {
 
     pub(super) fn moved(&mut self, id: &str, to: Option<Layout>, cx: &mut Context<Self>) {
         if let Some(layout) = to {
-            self.at = Some(id.to_owned());
             let said = self.describe(&layout, id, cx);
-            self.change(layout, said, cx);
+            self.change(layout, id, said, cx);
         }
     }
 
@@ -169,9 +153,7 @@ impl Board {
     pub(super) fn stand(&mut self, index: Option<usize>, cx: &mut Context<Self>) {
         if let Some(item) = index.and_then(|index| self.layout.items.get(index)) {
             self.at = Some(item.id.clone());
-            self.follow();
-            self.settle(cx);
-            self.reveal_here(cx);
+            self.follow(cx);
         }
     }
 }
