@@ -1,7 +1,7 @@
 use app_kit::{DragOut, Radius, Size, Theme, Tween, button::Button, unit};
 use app_shell_core::{
     bar::room::WidthMode,
-    open::session::OpenedBy,
+    open::{linger::Bounds as Margins, session::OpenedBy},
     pages::size::{MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, PageSizes, PanelSize},
     place::{
         DRAG_HOLD, Edge, Position, lifted_position,
@@ -201,6 +201,33 @@ impl Island {
         enabled.then_some(Grips::Bar)
     }
 
+    pub(super) fn margins(&self) -> Margins {
+        self.resize_grips(false).map(Grips::reach).unwrap_or_default()
+    }
+
+    pub(super) fn around(&self, drawn: Outline) -> Option<Outline> {
+        let reach = self.margins();
+        let grown = |radius: f32, by: f64| if radius > 0.0 { radius + by as f32 } else { radius };
+        (reach != Margins::default()).then(|| Outline {
+            left: drawn.left - reach.left as f32,
+            top: drawn.top - reach.top as f32,
+            width: drawn.width + (reach.left + reach.right) as f32,
+            height: drawn.height + (reach.top + reach.bottom) as f32,
+            top_radius: grown(drawn.top_radius, reach.top),
+            bottom_radius: grown(drawn.bottom_radius, reach.bottom),
+            shoulder: 0.0,
+        })
+    }
+
+    pub(crate) fn reaches(&self, (x, y): (f32, f32)) -> bool {
+        let reach = self.margins();
+        self.drawn.is_some_and(|shape| {
+            let (left, top) = (shape.left - reach.left as f32, shape.top - reach.top as f32);
+            let (right, bottom) = (shape.left + shape.width + reach.right as f32, shape.top + shape.height + reach.bottom as f32);
+            (left..right).contains(&x) && (top..bottom).contains(&y)
+        })
+    }
+
     pub(super) fn over_bar_grip(&self) -> bool {
         if self.resize_grips(self.resize.alt) != Some(Grips::Bar) {
             return false;
@@ -218,6 +245,7 @@ impl Island {
     fn panel_hover(&self, grips: Grips, (x, y): (f64, f64), shape: Outline) -> Hover {
         let at = (x - f64::from(shape.left), y - f64::from(shape.top));
         let size = (f64::from(shape.width), f64::from(shape.height));
+        let Some(at) = grips.pulled_in(at, size) else { return Hover::default() };
         let zone = panel_zone(at, size, grips.flipped());
         let position = point(px(x as f32), px(y as f32));
         let handle = grips.hit(at, size).filter(|handle| {
@@ -307,7 +335,9 @@ impl Island {
         let Some(shape) = self.drawn else { return false };
         let x = f32::from(event.position.x) - shape.left;
         let y = f32::from(event.position.y) - shape.top;
-        if !(0.0..shape.width).contains(&x) || !(0.0..shape.height).contains(&y) {
+        let inside = (0.0..shape.width).contains(&x) && (0.0..shape.height).contains(&y);
+        let around = event.button == MouseButton::Left && self.reaches((f32::from(event.position.x), f32::from(event.position.y)));
+        if !inside && !around {
             return false;
         }
         let bar = self.face == Face::Bar && !self.is_open();

@@ -307,7 +307,8 @@ fn prepare(shot: Shot, island: &WindowHandle<Island>, round: usize, cx: &mut App
                 "float-top" => (left + 120.0, top + 5.0),
                 "float-top-corner" | "bottom-top-corner" => (left + 6.0, top + 6.0),
                 "float-corner" | "top-corner" => (right - 6.0, bottom - 6.0),
-                "float-lifted" => return lift(island, (left + 6.0, top + 6.0), round, cx),
+                "float-outside" => (right + 8.0, top + 160.0),
+                "float-lifted" => return lift(island, (left - 8.0, top - 8.0), round, cx),
                 _ => return Ok(()),
             };
             point_at(island, at, cx)?

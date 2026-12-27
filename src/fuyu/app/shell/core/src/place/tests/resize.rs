@@ -169,6 +169,28 @@ fn a_panel_away_from_the_top_edge_can_be_pulled_from_above_too() {
 }
 
 #[test]
+fn a_panel_can_be_pulled_from_just_outside_except_where_it_touches_the_screen() {
+    let size = (800.0, 320.0);
+    let at = |flipped, wall, both, x, y| {
+        let grips = Grips::Panel { flipped, wall, both };
+        grips.pulled_in((x, y), size).and_then(|at| grips.hit(at, size))
+    };
+    assert_eq!(at(false, None, false, -12.0, 150.0), Some(Handle::Left));
+    assert_eq!(at(false, None, false, -12.5, 150.0), None);
+    assert_eq!(at(false, None, false, 811.5, 150.0), Some(Handle::Right));
+    assert_eq!(at(false, None, false, 812.0, 150.0), None);
+    assert_eq!(at(false, None, false, 200.0, 331.0), Some(Handle::Free));
+    assert_eq!(at(false, None, false, 808.0, 328.0), Some(Handle::RightCorner));
+    assert_eq!(at(false, None, false, 200.0, -1.0), None);
+    assert_eq!(at(false, None, true, 200.0, -8.0), Some(Handle::Top));
+    assert_eq!(at(false, None, true, -8.0, -8.0), Some(Handle::TopLeft));
+    assert_eq!(at(true, None, false, 200.0, -8.0), Some(Handle::Free));
+    assert_eq!(at(true, None, false, 200.0, 321.0), None);
+    assert_eq!(at(false, Some(Edge::Left), true, -1.0, 150.0), None);
+    assert_eq!(Grips::Bar.reach(), Default::default());
+}
+
+#[test]
 fn the_bar_is_only_pulled_by_its_two_ends() {
     let at = |x, y| bar_zone((x, y), (340.0, 38.0));
     let found = |x| (at(x, 19.0).near, at(x, 19.0).edge);

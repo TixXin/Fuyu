@@ -88,6 +88,7 @@ const EXTRA: &[(&str, &str, Scene)] = &[
     ("edges", "float-top-corner", Floating(true)),
     ("edges", "float-corner", Floating(true)),
     ("edges", "float-lifted", Floating(true)),
+    ("edges", "float-outside", Floating(true)),
     ("edges", "bottom-top-corner", Dock(Edge::Bottom, true)),
     ("edges", "top-corner", Dock(Edge::Top, true)),
     ("edges", "camera-bar", Notch(false)),

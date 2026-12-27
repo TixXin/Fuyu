@@ -182,3 +182,24 @@ fn a_panel_at_the_top_edge_has_no_grip_above(cx: &mut TestAppContext) {
     assert!(!desk.bench.ask(|island, _, _| island.resizing()));
     desk.up();
 }
+
+#[gpui::test]
+fn a_panel_opened_by_hover_stays_and_can_be_pulled_from_just_outside(cx: &mut TestAppContext) {
+    let mut desk = desktop(cx);
+    desk.bench.ask(|island, window, cx| island.unfold(app_shell_core::open::session::OpenedBy::Hover, window, cx));
+    desk.bench.wait(1_000);
+    let shown = desk.shown();
+    let middle = (shown.1 + 90.0) as i32;
+    desk.move_to((shown.2 as i32 - 100, middle));
+    let at = (shown.2 as i32 + 8, middle);
+    desk.move_to(at);
+    desk.bench.wait(1_000);
+    assert_eq!(desk.bench.face(), crate::Face::Panel);
+    desk.down(at);
+    desk.carry((at.0 + 20, at.1));
+    desk.up();
+    assert_eq!(desk.shown().2 - desk.shown().0, shown.2 - shown.0 + 40.0);
+    desk.move_to((at.0 + 60, middle));
+    desk.bench.wait(1_000);
+    assert_eq!(desk.bench.face(), crate::Face::Bar);
+}

@@ -135,6 +135,7 @@ pub struct Island {
     bare_width: f64,
     drawn: Option<Outline>,
     cut: Option<Outline>,
+    cut_around: Option<Outline>,
     pointer_was_in_window: bool,
     keyboard: Keyboard,
     pub(crate) fullscreen: Fullscreen,
@@ -233,6 +234,7 @@ impl Island {
             bare_width: 0.0,
             drawn: None,
             cut: None,
+            cut_around: None,
             pointer_was_in_window: false,
             keyboard: Keyboard::default(),
             fullscreen: Fullscreen::default(),
@@ -716,7 +718,14 @@ impl Island {
         let ((left, top), width, height) = if self.is_open() {
             let panel = self.panel_size();
             let size = (panel.width, panel.height);
-            (self.put.spot_of(size), size.0, size.1)
+            let (left, top) = self.put.spot_of(size);
+            let reach = self.margins();
+            return Some(Bounds {
+                left: left - reach.left,
+                top: top - reach.top,
+                right: left + size.0 + reach.right,
+                bottom: top + size.1 + reach.bottom,
+            });
         } else if self.shows_peek() {
             let size = self.peek_size();
             (self.put.spot_of(size), size.0, size.1)
@@ -761,16 +770,21 @@ impl Island {
             height: (bottom - top) as f32,
             ..drawn
         };
-        if self.cut == Some(outline) && self.away.passed == self.lets_through() {
+        let around = self.around(drawn);
+        if self.cut == Some(outline) && self.cut_around == around && self.away.passed == self.lets_through() {
             return;
         }
         self.cut = Some(outline);
+        self.cut_around = around;
         let through = self.lets_through();
         if through != self.away.passed && !self.files.stands_aside() {
             self.pass_clicks(through);
         }
         if let Some(seat) = &self.seat {
-            seat.panel.soon(move |panel| panel.outline(&[outline]));
+            seat.panel.soon(move |panel| match around {
+                Some(around) => panel.outline(&[outline, around]),
+                None => panel.outline(&[outline]),
+            });
         }
         self.away.passed = through;
     }

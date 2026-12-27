@@ -1,12 +1,13 @@
 use super::{Area, Edge};
-use crate::number::round_half_up;
+use crate::{number::round_half_up, open::linger::Bounds};
 
 pub const FREE_SNAP: f64 = 10.0;
 pub const PRESET_SNAP: f64 = 28.0;
-pub const EDGE_DWELL: std::time::Duration = std::time::Duration::from_millis(180);
+pub const EDGE_DWELL: std::time::Duration = std::time::Duration::from_millis(80);
 const MIN_GAP: f64 = 40.0;
 const EDGE: f64 = 10.0;
 const OUTSIDE: f64 = 4.0;
+const REACH: f64 = 12.0;
 const CORNER_WIDTH: f64 = 26.0;
 const CORNER_HEIGHT: f64 = 22.0;
 const GRAB_ZONE: f64 = 40.0;
@@ -214,6 +215,23 @@ pub enum Grips {
 impl Grips {
     pub fn flipped(self) -> bool {
         matches!(self, Self::Panel { flipped: true, .. })
+    }
+
+    pub fn reach(self) -> Bounds {
+        let Self::Panel { flipped, wall, both } = self else { return Bounds::default() };
+        let side = |reaches: bool| if reaches { REACH } else { 0.0 };
+        Bounds {
+            left: side(wall != Some(Edge::Left)),
+            top: side(flipped || both),
+            right: side(wall != Some(Edge::Right)),
+            bottom: side(!flipped),
+        }
+    }
+
+    pub fn pulled_in(self, (x, y): (f64, f64), (width, height): (f64, f64)) -> Option<(f64, f64)> {
+        let reach = self.reach();
+        let near = (-reach.left..width + reach.right).contains(&x) && (-reach.top..height + reach.bottom).contains(&y);
+        near.then(|| (x.clamp(0.0, (width - 0.5).max(0.0)), y.clamp(0.0, (height - 0.5).max(0.0))))
     }
 
     fn free_top(self, height: f64, depth: f64) -> f64 {
