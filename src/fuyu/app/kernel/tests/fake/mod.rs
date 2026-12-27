@@ -116,6 +116,7 @@ pub struct Fakes {
     pub node: AtomicBool,
     pub refuse: Mutex<Vec<Refusal>>,
     pub leaving: Mutex<Option<fuyu_api::BoxFuture<'static, ()>>>,
+    pub stopping: Mutex<Option<fuyu_api::BoxFuture<'static, ()>>>,
     pub heard: Mutex<Vec<(Arc<str>, String)>>,
 }
 
@@ -184,6 +185,12 @@ pub struct FakeRunner(pub Arc<Fakes>);
 impl Runner for FakeRunner {
     fn available(&self, runtime: fuyu_api::PluginRuntime) -> bool {
         runtime == fuyu_api::PluginRuntime::Rust || self.0.node.load(Ordering::SeqCst)
+    }
+
+    fn wait_stopped<'a>(&'a self, _plugin: &'a str) -> fuyu_api::BoxFuture<'a, ()> {
+        lock(&self.0.stopping)
+            .take()
+            .unwrap_or_else(|| Box::pin(std::future::ready(())))
     }
 
     fn launch(&self, launch: Launch, hears: Arc<dyn Hears>) -> Launching<'_> {

@@ -53,6 +53,7 @@ impl Unit {
             .retain(|queued| !matches!(queued, Queued::Raw(_)));
         if let Some(copy) = copy {
             copy.stopped().await;
+            self.shared.runner.wait_stopped(&self.id).await;
             let cancelled = async {
                 for call in calls.into_values() {
                     let _ = call.await;

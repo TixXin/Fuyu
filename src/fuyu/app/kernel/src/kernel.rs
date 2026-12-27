@@ -175,6 +175,7 @@ impl Kernel {
             board: Board::default(),
             store,
             changes: Arc::default(),
+            closing: AtomicBool::new(false),
             trail,
             ledger,
             records: AtomicBool::new(false),
@@ -226,6 +227,7 @@ impl Kernel {
     }
 
     async fn start_all(&self, which: Which) {
+        self.0.closing.store(false, Ordering::SeqCst);
         *lock(&self.0.started) = which;
         self.0.finish_interrupted().await;
         self.0.put_back(None, Undo::UntilStopped).await;
@@ -311,9 +313,11 @@ impl Kernel {
     }
 
     async fn close_all(&self) {
+        self.0.closing.store(true, Ordering::SeqCst);
         let units = lock(&self.0.book).units.clone();
         let mut resting = Vec::new();
         for (id, unit) in &units {
+            unit.gate.cancel_background();
             let (done, rested) = oneshot::channel();
             if unit.tx.send(Msg::Close { done }).is_ok() {
                 resting.push((Arc::clone(id), rested));
@@ -329,8 +333,16 @@ impl Kernel {
             }
             let _ = tokio::time::timeout(self.0.limits.stop, all_of(&mut resting)).await;
         }
+        let _closing = self.0.changes.write().await;
+        let units = lock(&self.0.book).units.clone();
         for unit in units.values() {
             let _ = unit.tx.send(Msg::Quit);
+        }
+        for unit in units.values() {
+            let task = lock(&unit.task).take();
+            if let Some(task) = task {
+                let _ = task.await;
+            }
         }
         for id in units.keys() {
             self.0.runner.wait_stopped(id).await;
@@ -493,9 +505,15 @@ impl Kernel {
     }
 
     pub fn choose(&self, thing: &str, plugin: &str) -> Result<(), String> {
+        let changing = self
+            .0
+            .changes
+            .try_read()
+            .map_err(|_| "a backup is in progress".to_owned())?;
         let chosen = lock(&self.0.book)
             .roster
             .change(|roster| roster.choose(thing, plugin));
+        drop(changing);
         if !chosen.map_err(|error| error.to_string())? {
             return Err(format!("{plugin} cannot stand in for {thing}"));
         }
@@ -598,12 +616,18 @@ impl Kernel {
     }
 
     pub fn set_key(&self, plugin: &str, command: &str, key: Option<&str>) -> Result<(), String> {
+        let changing = self
+            .0
+            .changes
+            .try_read()
+            .map_err(|_| "a backup is in progress".to_owned())?;
         if let Some(key) = key.filter(|key| !key.is_empty())
             && same_key(key).is_none()
         {
             return Err(format!("{key} is not a shortcut"));
         }
         let set = lock(&self.0.book).keys.set(plugin, command, key);
+        drop(changing);
         set.map_err(|error| error.to_string())?;
         self.0.commands_changed();
         Ok(())
@@ -614,13 +638,24 @@ impl Kernel {
     }
 
     pub fn bring_keys(&self, old: &[Brought]) -> Result<usize, String> {
+        let changing = self
+            .0
+            .changes
+            .try_read()
+            .map_err(|_| "a backup is in progress".to_owned())?;
         let moved = lock(&self.0.book).keys.bring(old);
+        drop(changing);
         let moved = moved.map_err(|error| error.to_string())?;
         self.0.commands_changed();
         Ok(moved)
     }
 
     pub fn prefer_key(&self, plugin: &str, command: &str) -> Result<(), String> {
+        let changing = self
+            .0
+            .changes
+            .try_read()
+            .map_err(|_| "a backup is in progress".to_owned())?;
         let all = self.commands();
         let of = |listed: &&Listed| &*listed.plugin == plugin && listed.command.id == command;
         let key = all.iter().find(of).and_then(|listed| listed.key.as_deref());
@@ -628,6 +663,7 @@ impl Kernel {
             .and_then(same_key)
             .ok_or_else(|| format!("{plugin} {command} has no shortcut"))?;
         let chosen = lock(&self.0.book).keys.choose(key, plugin, command);
+        drop(changing);
         chosen.map_err(|error| error.to_string())?;
         self.0.commands_changed();
         Ok(())
@@ -744,41 +780,5 @@ impl Kernel {
 
     pub fn adopt(&self, plugin: &str, key: &str, value: Value) -> Result<bool, String> {
         self.change(plugin, key, Some(value), true)
-    }
-
-    fn change(&self, plugin: &str, key: &str, value: Option<Value>, adopting: bool) -> Result<bool, String> {
-        let (package, recipient) = self.settings_recipient(plugin);
-        let package = package.ok_or_else(|| format!("{plugin} is not installed"))?;
-        let declared = package.manifest.settings.iter().find(|setting| setting.key == key);
-        let Some(declared) = declared else {
-            return if adopting { Ok(false) } else { Err(format!("{plugin} has no setting {key}")) };
-        };
-        {
-            let _one_at_a_time = lock(&self.0.setting);
-            let (paper, mut set) = self.0.settings_paper(plugin).map_err(|error| {
-                format!("its settings cannot be read, so they are not overwritten: {error}")
-            })?;
-            let fits = |value: &Value| std::mem::discriminant(value) == std::mem::discriminant(&declared.default);
-            if adopting && (set.contains_key(key) || !value.as_ref().is_some_and(fits)) {
-                return Ok(false);
-            }
-            match value {
-                Some(value) => drop(set.insert(key.to_owned(), value)),
-                None => drop(set.remove(key)),
-            }
-            let bytes = serde_json::to_vec_pretty(&set).map_err(|error| error.to_string())?;
-            if bytes.len() > SETTINGS_LIMIT {
-                return Err(format!(
-                    "its settings would be {} bytes, the limit is {SETTINGS_LIMIT}",
-                    bytes.len()
-                ));
-            }
-            paper.save(&bytes).map_err(|error| error.to_string())?;
-            if let Some(unit) = recipient {
-                unit.settings_changed(package.settings(&set));
-            }
-        }
-        self.settings_saved(&package, |name| name == key);
-        Ok(true)
     }
 }

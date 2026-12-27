@@ -59,6 +59,7 @@ pub(crate) struct UnitHandle {
     pub status: Arc<Mutex<Status>>,
     pub slowed: Arc<AtomicBool>,
     pub gate: Arc<crate::install::Gate>,
+    pub task: Arc<Mutex<Option<tokio::task::JoinHandle<()>>>>,
 }
 
 pub(crate) struct Shared {
@@ -73,6 +74,7 @@ pub(crate) struct Shared {
     pub board: Board,
     pub store: Arc<Store>,
     pub changes: Arc<tokio::sync::RwLock<()>>,
+    pub closing: AtomicBool,
     pub trail: Trail,
     pub ledger: Ledger,
     pub records: AtomicBool,
@@ -517,5 +519,32 @@ impl Shared {
 
     pub fn signal_kind(sourced: Option<&Sourced>, asked: SignalKind) -> SignalKind {
         sourced.map_or(asked, |sourced| sourced.kind)
+    }
+
+    pub fn same_unit(&self, id: &str, unit: &UnitHandle) -> bool {
+        lock(&self.book)
+            .units
+            .get(id)
+            .is_some_and(|now| now.tx.same_channel(&unit.tx))
+    }
+
+    pub fn should_try(&self, id: &str, target: &Package, was_updating: bool, keep_off: bool) -> bool {
+        if keep_off {
+            return false;
+        }
+        if was_updating {
+            return true;
+        }
+        let can_enable = {
+            let book = lock(&self.book);
+            !book.roster.paused.contains(id)
+                && book.roster.plugins.get(id).is_some_and(|entry| {
+                    entry.off.is_none() || matches!(entry.off, Some(crate::roster::Why::Faults { .. }))
+                })
+                && !(book.roster.missing_runtime.contains(id)
+                    && target.code.is_some()
+                    && !self.runner.available(target.manifest.runtime))
+        };
+        can_enable && self.is_needed(target)
     }
 }

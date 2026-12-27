@@ -649,7 +649,7 @@ mod tests {
         let entry = serde_json::json!({"version":"1","folder":"a","runtime":runtime,"since":1});
         book.roster.plugins.insert(ID.into(), serde_json::from_value(entry).unwrap());
         book.packages.insert(seed.id.clone(), package);
-        book.units.insert(seed.id, UnitHandle { tx: seed.tx, slowed: seed.slowed, status: seed.status, gate: Arc::default() });
+        book.units.insert(seed.id, UnitHandle { tx: seed.tx, slowed: seed.slowed, status: seed.status, gate: Arc::default(), task: Arc::default() });
         drop(book);
         (kernel, unit, rx)
     }

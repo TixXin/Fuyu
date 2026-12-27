@@ -67,7 +67,7 @@ impl crate::Kernel {
 }
 
 pub(crate) struct Gate {
-    serial: Arc<tokio::sync::Mutex<()>>,
+    pub(crate) serial: Arc<tokio::sync::Mutex<()>>,
     interrupt: watch::Sender<()>,
 }
 
@@ -81,6 +81,10 @@ impl Default for Gate {
 }
 
 impl Gate {
+    pub fn cancel_background(&self) {
+        self.interrupt.send_replace(());
+    }
+
     pub async fn lock_owned(&self) -> OwnedMutexGuard<()> {
         let mut waiting = std::pin::pin!(Arc::clone(&self.serial).lock_owned());
         std::future::poll_fn(|cx| {
@@ -243,6 +247,9 @@ impl Shared {
         check: InstallCheck<'_>,
     ) -> Result<Arc<str>, InstallError> {
         let _changing = self.changes.read().await;
+        if self.closing.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(GONE.to_owned().into());
+        }
         let checked = match (check.expected, patience) {
             (Some(was), Patience::Background) => {
                 let unit = lock(&self.book).units.get(&was.id).cloned()
@@ -268,6 +275,9 @@ impl Shared {
         check: InstallCheck<'_>, checked: Option<InstallGuard>,
     ) -> Result<Arc<str>, InstallError> {
         let id = Arc::clone(&package.id);
+        if self.closing.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(GONE.to_owned().into());
+        }
         origin.source.may_bring(&id).map_err(InstallError::Refused)?;
         if !package.runs_here() {
             return Err(InstallError::Refused(format!("{id} does not run on this system")));
@@ -280,9 +290,7 @@ impl Shared {
                 Patience::User => (unit.gate.lock_owned().await, None),
                 Patience::Background => unit.gate.background().await?,
             };
-            let book = lock(&self.book);
-            let current = book.units.get(&id);
-            if !current.is_some_and(|now| now.tx.same_channel(&unit.tx)) {
+            if !self.same_unit(&id, &unit) {
                 return Err(format!("{id} was uninstalled").into());
             }
             held
@@ -383,6 +391,7 @@ impl Shared {
                 market_digest: origin.market_digest,
                 restore: None,
                 state,
+                forgive: off.is_none(),
             },
             &before,
             off.is_some(),
@@ -428,7 +437,7 @@ impl Shared {
             Ok(snapshot) => Ok((snapshot, state)),
             Err(error) => {
                 if matches!(self.status(id), Some(Status::Updating)) {
-                    self.back(id, state).await;
+                    self.back(id, state, None).await;
                 }
                 Err(format!(
                     "its data could not be copied first, so nothing was changed: {error}"
@@ -442,16 +451,10 @@ impl Shared {
         serde_json::from_slice(&bytes).ok()
     }
 
-    async fn back(&self, id: &Arc<str>, state: Option<Box<RawValue>>) {
+    async fn back(&self, id: &Arc<str>, state: Option<Box<RawValue>>, restore: Option<Status>) {
         let package = lock(&self.book).packages.get(id).cloned();
-        if let Some(package) = package {
-            let _ = self
-                .ask_unit(id, |done| Msg::Back {
-                    package,
-                    state,
-                    done,
-                })
-                .await;
+        if package.is_some() || restore.is_some() {
+            let _ = self.ask_unit(id, |done| Msg::Back { package, state, restore, done }).await;
         }
     }
 
@@ -472,10 +475,11 @@ impl Shared {
             .map(|package| package.manifest.provides.clone())
             .unwrap_or_default();
         let status = self.status(id);
-        let trying = !keep_off && matches!(status, Some(Status::Updating));
+        let was_updating = matches!(status, Some(Status::Updating));
+        let trying = self.should_try(id, &target.package, was_updating, keep_off);
         if let Err(error) = self.mark(id, Some(&before.about.name)) {
-            if trying {
-                self.back(id, old_state).await;
+            if was_updating {
+                self.back(id, old_state, None).await;
             }
             let _ = files::discard(&self.snapshots(id).join(&before.about.name), &self.trash());
             return Err(format!("nothing was changed: {error}").into());
@@ -507,6 +511,7 @@ impl Shared {
                     done,
                 })
                 .await?
+                .map(|()| false)
                 .map_err(|why| match why.as_str() {
                     "it stopped just after it was started" => InstallError::Refused(why),
                     _ => InstallError::Failed(why),
@@ -517,9 +522,8 @@ impl Shared {
         }
         .await;
         match tried {
-            Ok(()) => {
-                let forgiven = !keep_off && self.forgive(id);
-                if !keep_off && (forgiven || matches!(status, Some(Status::NotNeeded | Status::Broken { .. })))
+            Ok(forgiven) => {
+                if !trying && !keep_off && (forgiven || matches!(status, Some(Status::NotNeeded | Status::Broken { .. })))
                     && lock(&self.book).roster.enabled(id)
                 {
                     self.wake(id);
@@ -527,47 +531,22 @@ impl Shared {
                 self.holder_changed_after(&provided);
                 Ok(())
             }
-            Err(error) => Err(self.give_up(id, before, old_state, trying, must_stop, error).await),
-        }
-    }
-
-    fn forgive(&self, id: &Arc<str>) -> bool {
-        let faulty = |entry: &Entry| matches!(entry.off, Some(Why::Faults { .. }));
-        let mut book = lock(&self.book);
-        if !book.roster.plugins.get(&**id).is_some_and(faulty) {
-            return false;
-        }
-        let written = book.roster.change(|roster| {
-            if let Some(entry) = roster.plugins.get_mut(&**id) {
-                entry.off = None;
+            Err(error) => {
+                let restore = (!was_updating).then_some(status).flatten();
+                Err(self.give_up(id, before, old_state, restore, trying, must_stop, error).await)
             }
-        });
-        drop(book);
-        if let Err(error) = &written {
-            let error = format!("another version is there, but it could not be turned on: {error}");
-            self.trouble(Some(id), error);
         }
-        written.is_ok()
     }
 
     async fn give_up(
-        &self,
-        id: &Arc<str>,
-        before: &Record,
-        state: Option<Box<RawValue>>,
-        trying: bool,
-        must_stop: bool,
-        error: InstallError,
+        &self, id: &Arc<str>, before: &Record, state: Option<Box<RawValue>>,
+        restore_status: Option<Status>, trying: bool, must_stop: bool, error: InstallError,
     ) -> InstallError {
         let restored = async {
             if must_stop {
-                let _ = self
-                    .ask_unit(id, |done| Msg::Rest {
-                        patience: Some(Duration::ZERO),
-                        done,
-                    })
-                    .await?;
+                let _ = self.ask_unit(id, |done| Msg::Rest { patience: Some(Duration::ZERO), done }).await?;
             }
+            self.runner.wait_stopped(id).await;
             self.restore(id, before).await?;
             self.mark(id, None)
         }
@@ -575,7 +554,7 @@ impl Shared {
         match restored {
             Ok(()) => {
                 if trying {
-                    self.back(id, state).await;
+                    self.back(id, state, restore_status).await;
                 }
                 let _ = files::discard(&self.snapshots(id).join(&before.about.name), &self.trash());
                 error.rolled_back()
@@ -591,7 +570,8 @@ impl Shared {
         }
     }
 
-    pub(crate) fn commit(&self, id: &Arc<str>, target: &Target) -> Result<(), String> {
+    pub(crate) fn commit(&self, id: &Arc<str>, target: &Target) -> Result<bool, String> {
+        let mut forgiven = false;
         let mut book = lock(&self.book);
         let written = book.roster.change(|roster| {
             let mut same = false;
@@ -602,6 +582,10 @@ impl Shared {
                 same = entry.comes_from(target.source.clone());
                 entry.market_digest.clone_from(&target.market_digest);
                 entry.updating = None;
+                if target.forgive && matches!(entry.off, Some(Why::Faults { .. })) {
+                    entry.off = None;
+                    forgiven = true;
+                }
             }
             self.sync_holders(roster, &target.package, target.restore.as_ref());
             if !same {
@@ -609,8 +593,11 @@ impl Shared {
             }
         });
         written.map_err(described)?;
+        if target.package.code.is_none() || self.runner.available(target.package.manifest.runtime) {
+            book.roster.missing_runtime.remove(&**id);
+        }
         book.packages.insert(Arc::clone(id), Arc::clone(&target.package));
-        Ok(())
+        Ok(forgiven)
     }
 
     pub fn list_snapshots(&self, id: &str) -> Vec<Snapshot> {
@@ -638,8 +625,14 @@ impl Shared {
 
     pub async fn go_back_to(&self, id: &Arc<str>, name: &str) -> Result<(), String> {
         let _changing = self.changes.read().await;
+        if self.closing.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(GONE.into());
+        }
         let unit = self.unit(id).ok_or(GONE)?;
         let _one_at_a_time = unit.gate.lock_owned().await;
+        if !self.same_unit(id, &unit) {
+            return Err(format!("{id} was uninstalled"));
+        }
         self.may_update(id)?;
         self.ask_unit(id, Msg::Released).await??;
         let chosen = self.record(id, name)?;
@@ -652,6 +645,7 @@ impl Shared {
             market_digest: chosen.market_digest.clone(),
             restore: Some(chosen),
             state,
+            forgive: true,
         };
         self.swap(id, target, &before, false).await.map_err(InstallError::message)?;
         self.tidy_snapshots(id);
@@ -719,6 +713,9 @@ impl Shared {
         let _changing = self.changes.read().await;
         let unit = self.unit(id).ok_or(GONE)?;
         let _one_at_a_time = unit.gate.lock_owned().await;
+        if !self.same_unit(id, &unit) {
+            return Err(format!("{id} was uninstalled"));
+        }
         if keep_data {
             self.may_update(id)?;
         }
@@ -794,4 +791,5 @@ pub(crate) struct Target {
     market_digest: Option<String>,
     restore: Option<Record>,
     state: Option<Box<RawValue>>,
+    forgive: bool,
 }

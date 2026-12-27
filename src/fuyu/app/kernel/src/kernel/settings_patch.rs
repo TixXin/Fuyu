@@ -386,15 +386,77 @@ impl Kernel {
         Ok((saved, changed))
     }
 
-    pub(super) fn settings_recipient(
+    pub(super) fn change(
         &self,
         plugin: &str,
-    ) -> (Option<Arc<Package>>, Option<UnitHandle>) {
-        let book = lock(&self.0.book);
-        (
-            book.packages.get(plugin).cloned(),
-            book.units.get(plugin).cloned(),
-        )
+        key: &str,
+        value: Option<Value>,
+        adopting: bool,
+    ) -> Result<bool, String> {
+        let changing = self
+            .0
+            .changes
+            .try_read()
+            .map_err(|_| "a backup is in progress".to_owned())?;
+        let target_error = |error: SettingsError| match error {
+            SettingsError::NotInstalled => format!("{plugin} is not installed"),
+            SettingsError::Busy => format!("{plugin} is busy"),
+            _ => format!("{plugin} is not available"),
+        };
+        let (package, unit) = self.settings_target(plugin).map_err(target_error)?;
+        let gate = unit
+            .gate
+            .serial
+            .try_lock()
+            .map_err(|_| format!("{plugin} is busy"))?;
+        let (current, recipient) = self.settings_target(plugin).map_err(target_error)?;
+        if !Arc::ptr_eq(&package, &current) || !unit.tx.same_channel(&recipient.tx) {
+            return Err(format!("{plugin} changed"));
+        }
+        if !current.manifest.settings.iter().any(|s| s.key == key) {
+            return if adopting {
+                Ok(false)
+            } else {
+                Err(format!("{plugin} has no setting {key}"))
+            };
+        }
+        let (mut values, mut clear) = (Values::new(), BTreeSet::new());
+        match &value {
+            Some(v) => drop(values.insert(key.to_owned(), v.clone())),
+            None => drop(clear.insert(key.to_owned())),
+        }
+        if let Err(error) = validate(&current, &values, &clear) {
+            return if adopting {
+                Ok(false)
+            } else {
+                Err(format!("invalid setting {key} for {plugin}: {error:?}"))
+            };
+        }
+        {
+            let _one_at_a_time = lock(&self.0.setting);
+            let (paper, mut set) = self.0.settings_paper(plugin).map_err(|error| {
+                format!("its settings cannot be read, so they are not overwritten: {error}")
+            })?;
+            if adopting && set.contains_key(key) {
+                return Ok(false);
+            }
+            match value {
+                Some(value) => drop(set.insert(key.to_owned(), value)),
+                None => drop(set.remove(key)),
+            }
+            let bytes = serde_json::to_vec_pretty(&set).map_err(|error| error.to_string())?;
+            if bytes.len() > SETTINGS_LIMIT {
+                return Err(format!(
+                    "its settings would be {} bytes, the limit is {SETTINGS_LIMIT}",
+                    bytes.len()
+                ));
+            }
+            paper.save(&bytes).map_err(|error| error.to_string())?;
+            recipient.settings_changed(current.settings(&set));
+        }
+        drop((gate, changing));
+        self.settings_saved(&current, |name| name == key);
+        Ok(true)
     }
 
     pub(super) fn settings_saved(&self, package: &Package, changed: impl Fn(&str) -> bool) {

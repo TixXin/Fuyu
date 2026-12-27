@@ -197,3 +197,121 @@ async fn a_timed_out_release_must_finish_before_reenable_or_uninstall_and_is_nev
     assert_eq!(*lock(&runs), 1);
     assert!(world.kernel.plugins().is_empty());
 }
+
+#[tokio::test]
+async fn closing_stops_a_restarting_plugin_without_relaunching_and_rolls_back_an_in_flight_trial() {
+    use std::sync::atomic::Ordering;
+    use fuyu_api::{Inbound, Outbound, Ready};
+
+    let world = World::new();
+    let seen = watched(&world);
+
+    let (stop_seen_tx, stop_seen_rx) = tokio::sync::oneshot::channel();
+    let stop_seen_tx = Mutex::new(Some(stop_seen_tx));
+    world.fakes.script("afresh_slow_stop", move || {
+        let mut stop_seen_tx = lock(&stop_seen_tx).take();
+        Box::new(move |message, out| {
+            match message {
+                Inbound::Start(start) => {
+                    out.done(start.id, serde_json::to_value(Ready::new(vec!["af/v1".into()])).unwrap());
+                }
+                Inbound::Call { id, .. } => {
+                    out.said.push(Outbound::Afresh { wanted: true });
+                    out.done(*id, json!(null));
+                }
+                Inbound::Stop { id } => {
+                    if let Some(tx) = stop_seen_tx.take() {
+                        let _ = tx.send(());
+                    }
+                    out.done(*id, json!(null));
+                }
+                _ => {}
+            }
+            Ok(())
+        })
+    });
+
+    let (trial_tx, trial_rx) = tokio::sync::oneshot::channel();
+    let trial_tx = Mutex::new(Some(trial_tx));
+    world.fakes.script("hang_start", move || {
+        let mut tx = lock(&trial_tx).take();
+        Box::new(move |message, _| {
+            if matches!(message, Inbound::Start(_))
+                && let Some(tx) = tx.take()
+            {
+                let _ = tx.send(());
+            }
+            Ok(())
+        })
+    });
+    world.fakes.script("echo", echo);
+
+    let (leave_done_tx, leave_done_rx) = tokio::sync::oneshot::channel();
+    *lock(&world.fakes.leaving) = Some(Box::pin(async move {
+        let _ = leave_done_rx.await;
+    }));
+    world.install("@a/afresh", "afresh_slow_stop", "provides = [\"af/v1\"]").await;
+    world.up("@a/afresh").await;
+    world.install("@a/echo", "echo", ECHO).await;
+    world.up("@a/echo").await;
+
+    let before_launches = world.fakes.launches.load(Ordering::SeqCst);
+    world.call("af/v1", "ask", json!(null)).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(5), stop_seen_rx).await.unwrap().unwrap();
+
+    let next_pkg = world.package("@a/echo", "2.0.0", "hang_start", ECHO);
+    let k_update = Arc::clone(&world.kernel);
+    let updating = tokio::spawn(async move { k_update.install(next_pkg, false, Patience::User).await });
+    tokio::time::timeout(Duration::from_secs(5), trial_rx).await.unwrap().unwrap();
+
+    let k_close = Arc::clone(&world.kernel);
+    let closing = tokio::spawn(async move { k_close.close().await });
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    let _ = leave_done_tx.send(());
+
+    tokio::time::timeout(Duration::from_secs(5), closing).await.unwrap().unwrap();
+    assert!(updating.await.unwrap().is_err());
+    assert_eq!(world.fakes.launches.load(Ordering::SeqCst), before_launches + 1);
+    assert!(lock(&seen).iter().any(|entry| entry == "ended @a/afresh"));
+
+    lock(&world.news).clear();
+    let next = World::at(Arc::clone(&world.home), Arc::clone(&world.fakes), fake::quick());
+    next.kernel.start(app_kernel::Which::All).await;
+    assert!(!next.trouble("cut off"));
+    let echo_ver = next.kernel.plugins().into_iter().find(|p| &*p.id == "@a/echo").unwrap().version;
+    assert_eq!(echo_ver, "1.0.0");
+    next.kernel.close().await;
+}
+
+#[tokio::test]
+async fn a_timed_out_best_effort_forget_that_later_fails_still_allows_reinstall() {
+    let world = World::with(app_kernel::Limits {
+        stop: Duration::from_millis(120),
+        ..fake::quick()
+    });
+    let (free_tx, free_rx) = std::sync::mpsc::channel();
+    let free_rx = Mutex::new(free_rx);
+    world.kernel.system("secrets", |_| {}, move |ctx| {
+        ctx.forget(move |_| {
+            let _ = lock(&free_rx).recv_timeout(Duration::from_secs(5));
+            Err("the vault is locked".into())
+        });
+        Ok(())
+    }).unwrap();
+    let id = "@a/echo";
+    world.fakes.script("echo", echo);
+    world.install(id, "echo", ECHO).await;
+    world.up(id).await;
+
+    let err = world.kernel.uninstall(id, false).await.unwrap_err();
+    assert!(err.contains("cleanup timed out"), "{err}");
+
+    free_tx.send(()).unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    world.install(id, "echo", ECHO).await;
+    world.up(id).await;
+    assert!(world.trouble("the vault is locked"));
+    assert_eq!(world.kernel.status(id), Some(Status::Running));
+    world.kernel.close().await;
+}

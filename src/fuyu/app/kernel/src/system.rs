@@ -242,7 +242,6 @@ impl Shared {
                 }
             };
             let detail = format!("{}: {error}", step.name);
-            step.best_effort = false;
             steps.push(step);
             self.trouble(Some(id), &detail);
             errors.push(detail);

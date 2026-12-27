@@ -181,8 +181,9 @@ pub(crate) enum Msg {
         done: Told<Result<(), String>>,
     },
     Back {
-        package: Arc<Package>,
+        package: Option<Arc<Package>>,
         state: State,
+        restore: Option<Status>,
         done: Told<()>,
     },
     Saved(bool),
@@ -394,12 +395,13 @@ impl Unit {
             status: Arc::clone(&status),
             slowed: Arc::clone(&slowed),
         };
-        tokio::spawn(unit.live(rx));
+        let task = tokio::spawn(unit.live(rx));
         UnitHandle {
             tx,
             status,
             slowed,
             gate: Arc::default(),
+            task: Arc::new(Mutex::new(Some(task))),
         }
     }
 
@@ -439,7 +441,7 @@ impl Unit {
             pace: Pace::new(Instant::now()),
             slowed: Arc::clone(&seed.slowed),
             rest: None,
-            closing: false,
+            closing: seed.shared.closing.load(std::sync::atomic::Ordering::SeqCst),
             trial: None,
             look_by: None,
             held: None,
@@ -450,6 +452,10 @@ impl Unit {
             language: String::new(),
             reword: None,
         }
+    }
+
+    pub(super) fn is_closing(&self) -> bool {
+        self.closing || self.shared.closing.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     fn show(&self, status: Status) {
@@ -604,10 +610,10 @@ impl Unit {
                 done,
             } => self.try_out(package, source, state, forgets, done),
             Msg::Accept { target, done } => {
-                let result = if self.closing || self.held.is_none() {
+                let result = if self.is_closing() || self.held.is_none() {
                     Err("it stopped just after it was started".into())
                 } else {
-                    let committed = self.shared.commit(&self.id, &target);
+                    let committed = self.shared.commit(&self.id, &target).map(drop);
                     if committed.is_ok() {
                         self.accept();
                     }
@@ -618,8 +624,9 @@ impl Unit {
             Msg::Back {
                 package,
                 state,
+                restore,
                 done,
-            } => self.go_back(package, state, done).await,
+            } => self.go_back(package, state, restore, done).await,
             Msg::Saved(saved) => {
                 self.unsaved.on_disk = !saved;
                 self.tell_saved();
