@@ -15,6 +15,7 @@ mod notices;
 mod place;
 mod pages;
 mod panels;
+mod plugin_about;
 mod plugin_form;
 mod plugins;
 mod size;
@@ -110,6 +111,7 @@ pub struct FreshSettings {
     scroll: ScrollHandle,
     pending_scroll: Option<(f32, f32)>,
     wanted: Option<SharedString>,
+    traced: Option<String>,
     busy: HashMap<String, bool>,
     problem: Option<SharedString>,
     changes: u64,
@@ -195,6 +197,7 @@ impl FreshSettings {
             scroll: ScrollHandle::new(),
             pending_scroll: None,
             wanted: None,
+            traced: None,
             busy: HashMap::new(),
             problem: None,
             changes: 0,
@@ -384,7 +387,9 @@ impl FreshSettings {
                     .flex_col()
                     .gap(unit(14.0))
                     .children(card.map(|card| self.plugin_head(card, lang, cx)))
-                    .child(settings),
+                    .children(card.and_then(|card| self.plugin_news(card, theme, cx)))
+                    .child(settings)
+                    .children(card.map(|card| self.plugin_about(card, theme, cx))),
             )
             .into_any_element()
     }

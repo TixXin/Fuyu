@@ -306,8 +306,12 @@ words! {
     PluginOpen: "开着", "On";
     PluginDetails: "详情", "Details";
     PluginSettingsOpen: "它的设置", "Its settings";
-    Trail: "流水", "What it touched";
+    Trail: "它碰过什么", "What it touched";
     TrailNothing: "还没有碰过自己以外的东西", "It has not touched anything outside itself";
+    PluginNew: "有新版本 {}", "Version {} is out";
+    PluginNeeds: "它要用到的服务", "Services it uses";
+    ShowAll: "全部 {} 条", "Show all {}";
+    ShowFewer: "收起", "Show fewer";
     Uninstall: "卸载，留着数据", "Uninstall, keep its data";
     UninstallAsk: "再点一次卸载", "Press again to uninstall";
     UninstallAll: "卸载，数据也删掉", "Uninstall and delete its data";

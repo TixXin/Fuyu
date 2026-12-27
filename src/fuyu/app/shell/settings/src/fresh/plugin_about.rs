@@ -1,0 +1,118 @@
+use app_kernel::{ServicePhase, Trace};
+use app_kit::{
+    Lang, Size, Theme, Tone,
+    button::{Button, ButtonStyle},
+    icon::Icon,
+    stack::{Fill, Stack},
+    text::Text,
+    time_text::{Clock, TimeText},
+    unit,
+};
+use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div};
+
+use super::FreshSettings;
+use crate::{Act, Card, Word, spec::said, window::plugins::did};
+
+const FIRST: usize = 5;
+
+fn row(at: usize, trace: &Trace, theme: &Theme) -> AnyElement {
+    let lang = theme.lang;
+    let text = |id: &'static str, words: SharedString| Text::plain((id, at), words).size(Size::S);
+    div().w_full().flex().items_baseline().gap(theme.space(Size::M))
+        .child(div().flex_none().w(unit(132.0)).child(text("did", did(trace.did).shared(lang)).paint(Tone::Dim).lines(1)))
+        .child(div().flex_1().min_w_0().child(text("what", trace.what.clone().into()).lines(2).selectable(true)))
+        .child(div().flex_none().flex().gap(theme.space(Size::S))
+            .child(text("times", format!("{} {}", trace.times, Word::Times.text(lang)).into()).paint(Tone::Dim))
+            .child(TimeText::new(("last", at), Clock::Ago(trace.last)).size(Size::S).paint(Tone::Dim)))
+        .into_any_element()
+}
+
+impl FreshSettings {
+    fn plugin_update(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        let lang = theme.lang;
+        let good = self.known.facts.shop.as_ref()?.goods.iter().find(|good| good.id == card.plugin && good.can_update)?;
+        let notes = said(&good.notes, lang);
+        let words = div().flex_1().min_w_0().flex().flex_col().gap(theme.space(Size::Xs))
+            .child(Text::plain("new", Word::PluginNew.text(lang).replace("{}", &good.version)).bold(true))
+            .children((!notes.is_empty()).then(|| Text::plain("notes", notes).size(Size::S).paint(Tone::Dim).lines(4)));
+        let line = div().w_full().flex().items_center().gap(theme.space(Size::L))
+            .child(Icon::new("arrow-up-from-line").size(Size::L).paint(Tone::Accent)).child(words).children(self.put_button(good, lang, cx));
+        Some(Stack::new("update").fill(Fill::Card).padded(Size::L).child(line).into_any_element())
+    }
+
+    fn plugin_services(&self, card: &Card, lang: Lang) -> Option<AnyElement> {
+        let lines: Vec<_> = card.services.iter().enumerate().map(|(at, service)| {
+            let (word, tone) = match service.phase {
+                ServicePhase::Ready => (Word::ServiceReady, Tone::Dim),
+                ServicePhase::Starting => (Word::StateStarting, Tone::Info),
+                ServicePhase::Missing => (Word::ServiceMissing, Tone::Warn),
+                ServicePhase::Off => (Word::ServiceOff, Tone::Warn),
+                ServicePhase::Failed => (Word::ServiceFailed, Tone::Danger),
+            };
+            let from = service.provider.as_deref().map(|id| self.known.facts.card(id).map_or_else(|| id.to_owned(), |card| said(&card.title, lang).to_string()));
+            let words = [Some(service.name.clone()), from, Some(word.text(lang).to_owned())].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+            Text::plain(("service", at), words).size(Size::S).paint(tone).lines(3)
+        }).collect();
+        (!lines.is_empty()).then(|| Stack::new("services").title(Word::PluginNeeds.shared(lang)).fill(Fill::Card).padded(Size::L).gap(Size::S).children(lines).into_any_element())
+    }
+
+    fn plugin_traces(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+        let lang = theme.lang;
+        let mut traces: Vec<_> = card.traces.iter().collect();
+        traces.sort_by_key(|trace| std::cmp::Reverse(trace.last));
+        let is_open = self.traced.as_deref() == Some(card.plugin.as_str());
+        let shown = if is_open { traces.len() } else { FIRST.min(traces.len()) };
+        let more = (traces.len() > FIRST).then(|| {
+            let (this, plugin) = (cx.weak_entity(), card.plugin.clone());
+            let label = if is_open { Word::ShowFewer.shared(lang) } else { Word::ShowAll.text(lang).replace("{}", &traces.len().to_string()).into() };
+            Button::new("more", label).style(ButtonStyle::Ghost).size(Size::S).expanded(is_open).on_press(move |_, cx| {
+                let plugin = plugin.clone();
+                let _ = this.update(cx, |this, cx| {
+                    this.traced = (!is_open).then_some(plugin);
+                    cx.notify();
+                });
+            })
+        });
+        let nothing = traces.is_empty().then(|| Text::plain("nothing", Word::TrailNothing.shared(lang)).size(Size::S).paint(Tone::Dim));
+        Stack::new("trail").title(Word::Trail.shared(lang)).fill(Fill::Card).padded(Size::L).gap(Size::S)
+            .children(nothing)
+            .children(traces[..shown].iter().enumerate().map(|(at, trace)| row(at, trace, theme)))
+            .children(more.map(|more| div().child(more)))
+            .into_any_element()
+    }
+
+    fn plugin_away(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+        let lang = theme.lang;
+        let button = |id: &'static str, word: Word, ask: Word, keep_data: bool| {
+            let (this, plugin) = (cx.weak_entity(), card.plugin.clone());
+            Button::new(id, word.shared(lang)).tone(Tone::Danger).style(ButtonStyle::Ghost).confirm(ask.shared(lang))
+                .disabled(self.busy.contains_key(&card.plugin))
+                .on_press(move |window, cx| {
+                    let plugin = plugin.clone();
+                    let _ = this.update(cx, |this, cx| {
+                        let id = plugin.clone();
+                        this.do_in_market(Some(plugin), move |source| source.act(&id, Act::Uninstall { keep_data }), cx);
+                        if let Some(above) = this.parent() {
+                            this.enter(above.into(), window, cx);
+                        }
+                    });
+                })
+        };
+        div().w_full().flex().flex_wrap().gap(theme.space(Size::S))
+            .child(button("uninstall", Word::Uninstall, Word::UninstallAsk, true))
+            .child(button("uninstall-all", Word::UninstallAll, Word::UninstallAllAsk, false))
+            .into_any_element()
+    }
+
+    pub(super) fn plugin_about(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+        div().w_full().flex().flex_col().gap(theme.space(Size::L))
+            .children(self.plugin_services(card, theme.lang))
+            .child(self.plugin_traces(card, theme, cx))
+            .child(self.plugin_away(card, theme, cx))
+            .into_any_element()
+    }
+
+    pub(super) fn plugin_news(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        self.plugin_update(card, theme, cx)
+    }
+}

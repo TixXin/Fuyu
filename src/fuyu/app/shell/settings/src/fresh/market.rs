@@ -116,7 +116,7 @@ fn on_its_way(good: &Good, lang: Lang) -> Option<AnyElement> {
 }
 
 impl FreshSettings {
-    fn do_in_market(&mut self, plugin: Option<String>, work: impl FnOnce(&dyn Source) -> Doing + Send + 'static, cx: &mut Context<Self>) {
+    pub(super) fn do_in_market(&mut self, plugin: Option<String>, work: impl FnOnce(&dyn Source) -> Doing + Send + 'static, cx: &mut Context<Self>) {
         if let Some(plugin) = &plugin {
             if self.busy.contains_key(plugin) {
                 return;
@@ -218,7 +218,7 @@ impl FreshSettings {
             .into_any_element()
     }
 
-    fn put_button(&self, good: &Good, lang: Lang, cx: &Context<Self>) -> Option<Button> {
+    pub(super) fn put_button(&self, good: &Good, lang: Lang, cx: &Context<Self>) -> Option<Button> {
         let word = match (&good.installed, good.can_update) {
             (None, _) => Word::ShopInstall,
             (Some(_), true) => Word::ShopUpdate,
