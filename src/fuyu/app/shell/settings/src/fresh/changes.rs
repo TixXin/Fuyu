@@ -246,8 +246,9 @@ impl FreshSettings {
             self.writes.push(write);
         }
         self.finish_plugin_edits();
-        let (kept, sizes) = (self.kept.clone(), self.sizes.clone());
-        self.writes.push(Box::new(move |_| kept.set(SIZES, &sizes).map(|()| None).map_err(|error| error.to_string())));
+        if let Some(write) = self.sizes.rest(SIZES, &self.kept) {
+            self.writes.push(write);
+        }
         let (source, writes) = (Arc::clone(&self.source), Arc::clone(&self.writes));
         move || writes.rest(source.as_ref())
     }
