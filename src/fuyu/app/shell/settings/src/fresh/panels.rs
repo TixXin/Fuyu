@@ -167,12 +167,20 @@ impl Panels {
         picked == id && groups.iter().flat_map(|group| &group.items).any(|row| row.id == *id || pages::page_of(&row.id) == id.as_ref())
     }
 
+    pub(super) fn found(&mut self, query: &str, known: &Known) -> Vec<NavSection> {
+        self.index.search(query, known, self.lang)
+    }
+
     fn find(&mut self, known: &Known, typed: bool, cx: &mut Context<FreshSettings>) {
         if typed {
             self.after_read = None;
         }
         let is_idle = self.query.trim().is_empty();
-        let groups = if is_idle { self.index.common() } else { self.index.search(&self.query, known, self.lang) };
+        let mut groups = if is_idle { self.index.common() } else { self.index.search(&self.query, known, self.lang) };
+        if pages::asks_to_reset(&self.query) {
+            let (_, _, word, icon) = Panel::ALL[Panel::Changed as usize];
+            groups.insert(0, NavSection::new([NavItem::new(TO_CHANGED, word.shared(self.lang))]).titled(word.shared(self.lang)).icon(icon));
+        }
         self.found.update(cx, |results, cx| {
             results.is_idle = is_idle;
             results.replace(groups, typed, cx);
@@ -409,6 +417,10 @@ impl FreshSettings {
         if !self.panels.selected(panel, id, cx) {
             return;
         }
+        if id == TO_CHANGED {
+            self.show(Panel::Changed, window, cx);
+            return;
+        }
         if !window.last_input_was_keyboard() {
             self.sides.update(cx, |sides, cx| sides.close_drawer(cx));
         }
@@ -479,6 +491,7 @@ impl FreshSettings {
     }
 }
 
+const TO_CHANGED: &str = "@changed";
 const OPEN_GROUPS: usize = 8;
 const MANY: usize = 10;
 

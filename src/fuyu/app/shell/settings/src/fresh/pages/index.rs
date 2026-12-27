@@ -1,3 +1,4 @@
+mod nicknames;
 mod ordinary;
 
 use std::collections::{BTreeMap, HashMap, HashSet, hash_map::Entry};
@@ -8,6 +9,8 @@ use app_kit::{
     side_nav::{NavItem, NavSection},
 };
 use gpui::SharedString;
+
+pub(in crate::fresh) use nicknames::asks_to_reset;
 
 use super::{ABOUT, INSIDE, SettingsLayout, category, item, listed, plugin_of, plugin_page};
 use crate::{
@@ -396,6 +399,20 @@ impl Index {
             } else if let Some(destinations) = self.sources.get(hit.page) {
                 for &at in destinations {
                     found.page(at, &self.pages[at], rank, SharedString::default());
+                }
+            }
+        }
+        for target in nicknames::targets(text) {
+            match target.split_once('|') {
+                Some((_, key)) => {
+                    if let Some(((_, key), row)) = self.fields.iter().find(|((_, field), _)| field.as_ref() == key) {
+                        found.field(&self.pages[row.at], row, key, 2, None, lang);
+                    }
+                }
+                None => {
+                    if let Some(at) = self.pages.iter().position(|page| page.id == target) {
+                        found.page(at, &self.pages[at], 2, SharedString::default());
+                    }
                 }
             }
         }

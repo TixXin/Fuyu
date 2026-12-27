@@ -18,7 +18,7 @@ use crate::{
     spec::said,
 };
 
-pub(super) use index::Index;
+pub(super) use index::{Index, asks_to_reset};
 
 pub(super) const HOME: &str = "home";
 const PLUGIN: &str = "plugin:";
