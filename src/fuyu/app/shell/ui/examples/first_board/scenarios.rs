@@ -410,10 +410,7 @@ pub fn select(filters: &[String]) -> Done<(Vec<Shot>, bool)> {
     let mut shots = Vec::new();
     let mut run_probes = false;
     for (index, word) in filters.iter().enumerate() {
-        if word == "probe" {
-            matched[index] = true;
-            run_probes = true;
-        } else if word == "all" {
+        if word == "probe" || word == "all" {
             matched[index] = true;
             run_probes = true;
         }

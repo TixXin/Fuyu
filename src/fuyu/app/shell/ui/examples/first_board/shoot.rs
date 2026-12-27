@@ -172,7 +172,7 @@ pub fn tab_to_last(
         let Some(handle) = focused else {
             continue;
         };
-        if visited.iter().any(|seen| *seen == handle) {
+        if visited.contains(&handle) {
             break;
         }
         if stop_at_board && (handle == board_focus || in_board) {
@@ -238,8 +238,7 @@ pub async fn all(folder: &Path, shots: &[Shot], cx: &mut AsyncApp) -> Done<()> {
             FocusMode::ScrollBottomTabLastWelcome => {
                 cx.update(|cx| scroll_down(&opened.window, shot.room, 1, cx))?;
                 cx.background_executor().timer(rest).await;
-                let count = cx.update(|cx| tab_to_last(&opened, true, cx))?;
-                count
+                cx.update(|cx| tab_to_last(&opened, true, cx))?
             }
         };
         cx.background_executor().timer(rest).await;

@@ -533,14 +533,15 @@ impl Shared {
             }
             Err(error) => {
                 let restore = (!was_updating).then_some(status).flatten();
-                Err(self.give_up(id, before, old_state, restore, trying, must_stop, error).await)
+                let back = trying.then_some((old_state, restore));
+                Err(self.give_up(id, before, back, must_stop, error).await)
             }
         }
     }
 
     async fn give_up(
-        &self, id: &Arc<str>, before: &Record, state: Option<Box<RawValue>>,
-        restore_status: Option<Status>, trying: bool, must_stop: bool, error: InstallError,
+        &self, id: &Arc<str>, before: &Record, back: Option<(Option<Box<RawValue>>, Option<Status>)>,
+        must_stop: bool, error: InstallError,
     ) -> InstallError {
         let restored = async {
             if must_stop {
@@ -553,8 +554,8 @@ impl Shared {
         .await;
         match restored {
             Ok(()) => {
-                if trying {
-                    self.back(id, state, restore_status).await;
+                if let Some((state, status)) = back {
+                    self.back(id, state, status).await;
                 }
                 let _ = files::discard(&self.snapshots(id).join(&before.about.name), &self.trash());
                 error.rolled_back()

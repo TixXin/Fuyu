@@ -46,9 +46,7 @@ async fn press_tab_index(
 
 async fn press_small_last(
     name: &str,
-    lang: Lang,
-    theme: ThemeKind,
-    scale_pct: u16,
+    (theme, lang, scale_pct): (ThemeKind, Lang, u16),
     case: Case,
     stop_at_board: bool,
     second_enter: bool,
@@ -100,9 +98,7 @@ pub async fn all(cx: &mut AsyncApp) -> Done<()> {
     press_tab_index("details-pending-zh", Lang::Zh, Case::PendingOffline, 1, false, cx).await?;
     press_small_last(
         "small-last-hello-zh",
-        Lang::Zh,
-        ThemeKind::Dark,
-        125,
+        (ThemeKind::Dark, Lang::Zh, 125),
         Case::HelloNew,
         false,
         false,
@@ -111,9 +107,7 @@ pub async fn all(cx: &mut AsyncApp) -> Done<()> {
     .await?;
     press_small_last(
         "small-last-choose-en",
-        Lang::En,
-        ThemeKind::Light,
-        125,
+        (ThemeKind::Light, Lang::En, 125),
         Case::ChoosePicked,
         false,
         false,
@@ -122,9 +116,7 @@ pub async fn all(cx: &mut AsyncApp) -> Done<()> {
     .await?;
     press_small_last(
         "small-last-pending-zh",
-        Lang::Zh,
-        ThemeKind::HcDark,
-        125,
+        (ThemeKind::HcDark, Lang::Zh, 125),
         Case::PendingFailedDetails,
         false,
         true,
@@ -133,9 +125,7 @@ pub async fn all(cx: &mut AsyncApp) -> Done<()> {
     .await?;
     press_small_last(
         "small-last-pending-widgets-en",
-        Lang::En,
-        ThemeKind::HcLight,
-        100,
+        (ThemeKind::HcLight, Lang::En, 100),
         Case::PendingWithWidgetsSmall,
         true,
         true,
