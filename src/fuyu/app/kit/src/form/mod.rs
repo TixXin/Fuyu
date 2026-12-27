@@ -471,7 +471,7 @@ impl Form {
         let note = |words: &SharedString, color| (!words.is_empty()).then(|| div().sized(theme, Size::S).text_color(color).child(words.clone()));
         let label = div()
             .flex_1()
-            .min_w(unit(120.0))
+            .min_w(unit(if matches!(field.control, Control::Choice { .. }) { 220.0 } else { 120.0 }))
             .flex()
             .flex_col()
             .child(title.when(off, |made| made.opacity(FADED + 0.25)))

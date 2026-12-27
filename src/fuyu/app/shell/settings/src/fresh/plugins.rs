@@ -22,7 +22,7 @@ use gpui::{
 };
 
 use super::{FreshSettings, panels::looks};
-use crate::{Act, Card, Word, spec::said};
+use crate::{Act, Card, Word, spec::said, window::hits::Query};
 use row::Row;
 
 const BETWEEN: f32 = 2.0;
@@ -67,6 +67,7 @@ enum Room {
 
 pub(super) struct Shelf {
     sounds: RefCell<HashMap<String, String>>,
+    pub(super) initials: RefCell<HashMap<String, String>>,
     pub(super) search: Entity<Input>,
     pub(super) query: SharedString,
     pub(super) shown: Shown,
@@ -82,21 +83,14 @@ fn enabled(card: &Card) -> bool {
     supports_runtime(card.runtime) && !matches!(card.status, Status::Off { .. })
 }
 
-fn needs_care(card: &Card) -> bool {
+pub(super) fn needs_care(card: &Card) -> bool {
     matches!(crate::window::plugins::state(card).1, Tone::Warn | Tone::Danger)
 }
 
-fn matches(card: &Card, words: &[&str]) -> bool {
-    if words.is_empty() {
-        return true;
-    }
+fn matches(card: &Card, query: &mut Query) -> bool {
     let (title, about) = (&card.title, &card.summary);
     let runtime = Word::runtime(card.runtime);
-    let texts = [
-        title.zh.as_str(), &title.en, &about.zh, &about.en, &card.plugin,
-        runtime.text(Lang::Zh), runtime.text(Lang::En),
-    ].map(str::to_lowercase);
-    words.iter().all(|word| texts.iter().any(|text| text.contains(*word)))
+    query.rank(&title.zh, &title.en, &[&about.zh, &about.en, &card.plugin, runtime.text(Lang::Zh), runtime.text(Lang::En)]).is_some()
 }
 
 impl Shelf {
@@ -112,6 +106,7 @@ impl Shelf {
         });
         Self {
             sounds: RefCell::default(),
+            initials: RefCell::default(),
             search,
             query: SharedString::default(),
             shown: Shown::default(),
@@ -300,9 +295,10 @@ impl FreshSettings {
             None
         };
         let troubled = cards.iter().filter(|(_, card)| needs_care(card)).count();
-        let query = self.shelf.query.to_lowercase();
-        let words: Vec<_> = query.split_whitespace().collect();
-        cards.retain(|(_, card)| (self.shelf.shown.takes(card) || self.shelf.held.contains(&card.plugin)) && matches(card, &words));
+        let mut initials = self.shelf.initials.borrow_mut();
+        let mut query = Query::new(&self.shelf.query, &mut initials, true);
+        cards.retain(|(_, card)| (self.shelf.shown.takes(card) || self.shelf.held.contains(&card.plugin)) && query.as_mut().is_none_or(|query| matches(card, query)));
+        drop(initials);
         cards.sort_by_cached_key(|(_, card)| (self.order_of(&said(&card.title, lang), lang), card.plugin.as_str()));
         let previous = self.shelf.reveal(&cards, window, cx);
         let list = if let Some(empty) = empty {

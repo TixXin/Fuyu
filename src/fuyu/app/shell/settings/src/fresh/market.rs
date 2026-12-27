@@ -25,6 +25,7 @@ use crate::{
     Act, Doing, Source, Word,
     shop::{Going, Good, Hitch, Moved, Shop, Stock},
     spec::said,
+    window::hits::Query,
 };
 
 const MEGABYTE: f64 = 1_048_576.0;
@@ -195,12 +196,14 @@ impl FreshSettings {
         let Some(shop) = &self.known.facts.shop else {
             return Empty::new("unavailable", EmptyKind::Nothing, Word::ShopNotRead.shared(lang)).hint(Word::ShopUnavailable.shared(lang)).into_any_element();
         };
-        let query = self.market.query.to_lowercase();
-        let words: Vec<_> = query.split_whitespace().collect();
+        let mut initials = self.shelf.initials.borrow_mut();
+        let mut query = Query::new(&self.market.query, &mut initials, true);
         let mut goods: Vec<_> = shop.goods.iter().filter(|good| {
-            let all = [&good.title.zh, &good.title.en, &good.summary.zh, &good.summary.en, &good.id, &good.publisher].map(|text| text.to_lowercase());
-            self.market.kind.takes(good) && words.iter().all(|word| all.iter().any(|text| text.contains(word)))
+            self.market.kind.takes(good) && query.as_mut().is_none_or(|query| {
+                query.rank(&good.title.zh, &good.title.en, &[&good.summary.zh, &good.summary.en, &good.id, &good.publisher]).is_some()
+            })
         }).collect();
+        drop(initials);
         goods.sort_by_cached_key(|good| (!good.can_update, good.installed.is_some(), !good.official, self.order_of(&said(&good.title, lang), lang)));
         let nothing = goods.is_empty().then(|| match (shop.stock, shop.is_checking, shop.goods.is_empty()) {
             (_, _, false) => Empty::new("none", EmptyKind::NoMatch, Word::ShopNoMatch.shared(lang)),
