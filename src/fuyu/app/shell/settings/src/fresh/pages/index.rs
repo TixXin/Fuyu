@@ -77,7 +77,12 @@ impl Changes {
     }
 
     fn finish(self, pages: &[NavItem]) -> Vec<NavSection> {
-        self.items.into_iter().map(|(at, items)| {
+        let mut items: Vec<_> = self.items.into_iter().collect();
+        items.sort_by_key(|&(at, _)| {
+            let above = INSIDE.iter().find(|(_, inner)| inner.0 == pages[at].id.as_ref()).map(|(above, _)| above);
+            (above.and_then(|above| pages.iter().position(|page| page.id == *above)).unwrap_or(at), at)
+        });
+        items.into_iter().map(|(at, items)| {
             let page = &pages[at];
             let mut section = NavSection::new(items).titled(path(pages, page));
             section.icon = page.icon.clone();
