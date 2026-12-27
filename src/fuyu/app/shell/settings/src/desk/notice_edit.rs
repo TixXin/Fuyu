@@ -5,7 +5,7 @@ mod patch;
 use std::collections::BTreeSet;
 
 use app_kernel::{Preferences, SettingsError};
-use app_shell_core::arbiter::notices::Notices;
+use app_shell_core::arbiter::notices::{NOTICES, Notices};
 
 use super::{Desk, ISLAND};
 use crate::{
@@ -16,6 +16,7 @@ use crate::{
 use catalog::Catalog;
 pub use catalog::NoticeSourceState;
 use fields::Fields;
+pub use fields::NoticeSeconds;
 use patch::Patch;
 
 type SourceKey = (String, String);
@@ -35,6 +36,10 @@ pub struct NoticeSnapshot {
 impl NoticeSnapshot {
     pub fn notices(&self) -> (Notices, Option<String>) {
         self.fields.display()
+    }
+
+    pub fn panel_seconds(&self) -> NoticeSeconds {
+        self.fields.panel_seconds()
     }
 
     pub fn sources(&self) -> Option<&[Offer]> {
@@ -106,8 +111,42 @@ fn merge(
     edit: &NoticeEdit,
 ) -> Result<(NoticeSave, Fields), NoticeSaveError> {
     let now = Fields::read(parts);
-    let result = Patch::plan(original, &now, edit)?.apply(parts);
+    let patch = Patch::plan(original, &now, edit)?;
+    let previous = parts.get(NOTICES).cloned();
+    let result = match patch.apply(parts) {
+        NoticeSave::Saved if parts.get(NOTICES) == previous.as_ref() => NoticeSave::Unchanged,
+        result => result,
+    };
     Ok((result, now))
+}
+
+#[must_use]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoticeReceipt {
+    Written(Result<(), NoticeSaveError>),
+    Unchanged,
+    Rejected(NoticeSaveError),
+    Unknown(NoticeSaveError),
+}
+
+impl NoticeReceipt {
+    pub fn result(self) -> Result<NoticeSave, NoticeSaveError> {
+        match self {
+            Self::Written(verified) => verified.map(|()| NoticeSave::Saved),
+            Self::Unchanged => Ok(NoticeSave::Unchanged),
+            Self::Rejected(error) | Self::Unknown(error) => Err(error),
+        }
+    }
+}
+
+impl From<Result<NoticeSave, NoticeSaveError>> for NoticeReceipt {
+    fn from(result: Result<NoticeSave, NoticeSaveError>) -> Self {
+        match result {
+            Ok(NoticeSave::Saved) => Self::Written(Ok(())),
+            Ok(NoticeSave::Unchanged) => Self::Unchanged,
+            Err(error) => Self::Unknown(error),
+        }
+    }
 }
 
 fn save(
@@ -115,16 +154,31 @@ fn save(
     fields: &Fields,
     original: Option<&NoticeSnapshot>,
     edit: &NoticeEdit,
-) -> Result<NoticeSave, NoticeSaveError> {
-    patch::validate(edit)?;
-    let (result, before) = with_sources(desk, original, edit, || {
-        desk.kept.edit(|parts| Ok(merge(parts, fields, edit))).map_err(|_| WriteFailed)?
-    })?;
-    if result == NoticeSave::Saved {
-        let latest = read(&desk.kept)?;
-        Patch::verify(&before, &latest, edit)?;
+) -> NoticeReceipt {
+    if let Err(error) = patch::validate(edit) {
+        return NoticeReceipt::Rejected(error);
     }
-    Ok(result)
+    let written = with_sources(desk, original, edit, || {
+        desk.kept.edit(|parts| Ok(merge(parts, fields, edit))).map_err(|_| WriteFailed)?
+    });
+    match written {
+        Err(WriteFailed) => NoticeReceipt::Unknown(WriteFailed),
+        Err(error) => NoticeReceipt::Rejected(error),
+        Ok((NoticeSave::Unchanged, _)) => NoticeReceipt::Unchanged,
+        Ok((NoticeSave::Saved, before)) => NoticeReceipt::Written(
+            read(&desk.kept).and_then(|latest| Patch::verify(&before, &latest, edit)),
+        ),
+    }
+}
+
+impl Desk {
+    pub fn edit_notices_with_receipt(
+        &self,
+        original: &NoticeSnapshot,
+        edit: &NoticeEdit,
+    ) -> NoticeReceipt {
+        save(self, &original.fields, Some(original), edit)
+    }
 }
 
 pub(super) fn legacy(
@@ -132,7 +186,7 @@ pub(super) fn legacy(
     original: &Notices,
     edit: &NoticeEdit,
 ) -> Result<NoticeSave, NoticeSaveError> {
-    save(desk, &Fields::legacy(original), None, edit)
+    save(desk, &Fields::legacy(original), None, edit).result()
 }
 
 pub(super) fn guarded(
@@ -140,7 +194,7 @@ pub(super) fn guarded(
     original: &NoticeSnapshot,
     edit: &NoticeEdit,
 ) -> Result<NoticeSave, NoticeSaveError> {
-    save(desk, &original.fields, Some(original), edit)
+    desk.edit_notices_with_receipt(original, edit).result()
 }
 
 #[cfg(test)]
