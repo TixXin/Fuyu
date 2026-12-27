@@ -47,6 +47,14 @@ pub enum Control {
     Custom(Draw),
 }
 
+const BESIDE_OPTIONS: usize = 4;
+const BESIDE_LETTERS: usize = 32;
+
+fn fits_beside(options: &[Opt]) -> bool {
+    let letters: usize = options.iter().flat_map(|option| option.label.chars()).map(|letter| if letter.is_ascii() { 1 } else { 2 }).sum();
+    options.len() <= BESIDE_OPTIONS && letters <= BESIDE_LETTERS
+}
+
 impl Control {
     pub fn weekdays(values: Vec<SharedString>, lang: Lang) -> Self {
         let options = (0..7_usize).map(|at| Opt::new((at + 1).to_string(), lang.weekday(at))).collect();
@@ -116,6 +124,9 @@ impl Control {
     }
 
     pub(crate) fn below(&self) -> bool {
+        if let Self::Choice { options, cards: false, .. } = self {
+            return !fits_beside(options);
+        }
         matches!(self, Self::Choice { .. } | Self::Multi { .. } | Self::Items { .. } | Self::Strings { .. } | Self::SearchMulti { .. } | Self::Long { .. } | Self::Path { .. } | Self::Switches { .. } | Self::Custom(_) | Self::Records { .. } | Self::Files { .. } | Self::Embed { .. } | Self::Limited { lines: 2.., .. })
     }
 
