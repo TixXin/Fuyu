@@ -62,6 +62,7 @@ impl Island {
             line: None,
             buttons: &self.aiming.buttons,
             items: &self.peek.item_spots,
+            routes: self.trail_routes(),
         }.vertical(theme, cx)
     }
 }

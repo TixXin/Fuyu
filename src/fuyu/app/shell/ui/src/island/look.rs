@@ -196,6 +196,7 @@ impl Render for Island {
         }
         #[cfg(test)]
         self.draws.set(self.draws.get() + 1);
+        self.check_trail_layer(window, cx);
         self.popups.clear();
         self.window.set(Some(window.window_handle()));
         if self.picture.is_none() && !self.is_hidden() {
@@ -260,6 +261,7 @@ impl Render for Island {
                     .flatten(),
                 buttons: &self.aiming.buttons,
                 items: &self.peek.item_spots,
+                routes: self.trail_routes(),
             };
             let inside = scaled(self.settings.collapsed_scale, bar.draw(&theme, cx));
             layer(self.plan.width as f32, frame.collapsed, inside)
@@ -289,6 +291,7 @@ impl Render for Island {
         #[cfg(not(target_os = "macos"))]
         let sweep: Option<AnyElement> = None;
         let (color, lights) = self.draw_lights(&theme, shape, window, cx);
+        self.check_trail_layer(window, cx);
         let island = div()
             .id("island")
             .role(Role::Group)
@@ -326,7 +329,11 @@ impl Render for Island {
                         .focus_visible(move |style| style.border_color(ring))
                         .cursor_pointer()
                         .on_mouse_down(MouseButton::Left, cx.listener(Self::hand_down))
-                        .on_click(cx.listener(Self::island_clicked))
+                        .on_click(cx.listener(|island, click: &gpui::ClickEvent, window, cx| {
+                            if click.is_keyboard() || !island.peek.item_spots.borrow().input.mouse {
+                                island.island_clicked(click, window, cx);
+                            }
+                        }))
                         .on_aux_click(cx.listener(Self::island_aux_clicked))
                 })
             })
@@ -369,6 +376,9 @@ impl Render for Island {
             .size_full()
             .when(opacity < 1.0, |made| made.opacity(opacity))
             .capture_key_down(cx.listener(|island, event: &KeyDownEvent, window, cx| {
+                if !event.is_held {
+                    island.cancel_trail();
+                }
                 if event.keystroke.key != "escape" {
                     island.take_over_panel();
                 }
@@ -378,6 +388,8 @@ impl Render for Island {
                 }
             }))
             .capture_any_mouse_down(cx.listener(|island, event: &MouseDownEvent, window, cx| {
+                island.cancel_trail();
+                island.peek.item_spots.borrow_mut().input.mouse = false;
                 island.take_over_panel();
                 if island.size_press(event, window, cx) {
                     cx.stop_propagation();
@@ -387,7 +399,16 @@ impl Render for Island {
                 island.peek_mouse_down(event.position, window, cx);
                 island.pressing(true, window, cx);
             }))
+            .on_mouse_down(MouseButton::Left, cx.listener(|island, _, window, cx| {
+                island.watch_trail_focus(window, cx);
+            }))
             .capture_any_mouse_up(cx.listener(|island, _, window, cx| {
+                if island.peek.item_spots.borrow().input.mouse {
+                    cx.defer_in(window, |island, _, _| {
+                        island.peek.item_spots.borrow_mut().input.mouse = false;
+                        island.cancel_trail();
+                    });
+                }
                 island.files_let_go(window, cx);
                 island.pressing(false, window, cx);
             }))
@@ -409,6 +430,7 @@ impl Render for Island {
             ))
             .on_file_drop_exit(cx.listener(|island, _, window, cx| island.files_left(window, cx)))
             .on_mouse_move(cx.listener(|island, event: &MouseMoveEvent, window, cx| {
+                island.trail_moved(event);
                 if !island.files.take_seen() {
                     island.pointer_seen(Some(spot(event)), window, cx);
                 }
