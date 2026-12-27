@@ -14,6 +14,7 @@ use app_kernel::Preferences;
 use app_shell_settings::{TROUBLE, Target};
 use app_shell_ui::board::welcome::{Action, Stage, Welcome};
 use futures::{StreamExt, channel::mpsc::{UnboundedSender, unbounded}};
+use fuyu_api::PluginRuntime;
 use gpui::{AsyncApp, PathPromptOptions};
 use serde::{Deserialize, Serialize};
 
@@ -72,14 +73,25 @@ struct Record {
     defaults: bool,
     #[serde(default, skip_serializing_if = "restore::Decision::undecided")]
     restoration: restore::Decision,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    runtimes: BTreeMap<String, PluginRuntime>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    review: BTreeSet<String>,
 }
 
 impl Record {
+    fn selectable(&self, id: &str) -> bool {
+        !self.done.contains(id) && !self.review.contains(id)
+    }
+
     fn begin(&mut self, chosen: BTreeSet<String>, defaults: bool) {
         self.defaults = defaults;
         self.seen = Some(VERSION.to_owned());
-        self.pending = chosen.difference(&self.done).cloned().collect();
+        self.pending = chosen.into_iter().filter(|id| self.selectable(id)).collect();
         self.total = self.pending.len();
+        if !self.pending.is_empty() && self.restoration == restore::Decision::Confirmed {
+            self.restoration = restore::Decision::WelcomeAfterRestore;
+        }
     }
 }
 
@@ -105,14 +117,16 @@ struct Guide {
 impl Guide {
     fn load(kept: &Preferences, returning: bool, lang: Lang) -> Result<Self, String> {
         let list: List = serde_json::from_str(LIST).map_err(|error| error.to_string())?;
-        let record = kept.get::<Record>(KEY)?.unwrap_or_else(|| Record {
+        let mut record = kept.get::<Record>(KEY)?.unwrap_or_else(|| Record {
             seen: returning.then(|| VERSION.to_owned()),
             ..Record::default()
         });
-        if !record.pending.iter().all(|id| list.known(id)) {
+        if !record.pending.iter().chain(&record.review).all(|id| list.known(id)) {
             return Err("unknown first-install item".into());
         }
-        let page = if record.seen.is_none() && record.pending.is_empty() { Page::Hello } else { Page::Idle };
+        record.check_restoration()?;
+        let hello = record.seen.is_none() && record.pending.is_empty() && record.review.is_empty();
+        let page = if hello { Page::Hello } else { Page::Idle };
         Ok(Self {
             list, record, page, picked: BTreeSet::new(), details: false,
             stage: Stage::Installing, lang, switch_revision: 0,
@@ -128,6 +142,9 @@ impl Guide {
             }
         }
         self.record.pending.remove(id);
+        self.record.runtimes.remove(id);
+        self.record.review.remove(id);
+        self.record.finish_welcome();
         if self.list.known(id) {
             self.record.done.insert(id.to_owned());
         }
@@ -144,7 +161,7 @@ impl Guide {
             *saved = Some(next.clone());
         }
         if let Some(record) = decision {
-            if !record.pending.is_empty() {
+            if !record.pending.is_empty() && record.pending != self.record.pending {
                 self.page = Page::Idle;
                 self.stage = Stage::Installing;
                 self.details = false;
@@ -171,7 +188,7 @@ impl Guide {
                 profiles: self.list.profiles.iter().map(|(zh, en, _)| (if lang == Lang::Zh { zh } else { en }).clone()).collect(),
                 choices: self.list.names.iter().map(|(name, pair)| {
                     let id = self.list.id(name);
-                    let allowed = !self.record.done.contains(&id);
+                    let allowed = self.record.selectable(&id);
                     (pair[usize::from(lang == Lang::En)].clone(), allowed.then(|| self.picked.contains(&id)))
                 }).collect(),
             },
@@ -183,13 +200,16 @@ impl Guide {
     }
 
     fn act(&mut self, action: Action) {
-        if !self.record.pending.is_empty() {
+        if !self.record.pending.is_empty() || action == Action::Stop && !self.record.review.is_empty() {
             match action {
                 Action::Stop => {
                     self.record.pending.clear();
+                    self.record.runtimes.clear();
                     if self.record.restoration == restore::Decision::Confirmed {
+                        self.record.review.clear();
                         self.record.restoration = restore::Decision::Skipped;
                     }
+                    self.record.finish_welcome();
                 }
                 Action::Details => self.details = !self.details,
                 Action::Guide => self.details = true,
@@ -207,18 +227,18 @@ impl Guide {
                 }
             }
             Action::Choose => {
-                self.picked.retain(|id| !self.record.done.contains(id));
+                self.picked.retain(|id| self.record.selectable(id));
                 self.page = Page::Choose;
             }
             Action::Profile(index) => {
                 if let Some((_, _, names)) = self.list.profiles.get(index) {
-                    self.picked = names.iter().map(|name| self.list.id(name)).filter(|id| !self.record.done.contains(id)).collect();
+                    self.picked = names.iter().map(|name| self.list.id(name)).filter(|id| self.record.selectable(id)).collect();
                 }
             }
             Action::Toggle(index) => {
                 if let Some(name) = self.list.names.keys().nth(index) {
                     let id = self.list.id(name);
-                    if !self.record.done.contains(&id) && !self.picked.remove(&id) {
+                    if self.record.selectable(&id) && !self.picked.remove(&id) {
                         self.picked.insert(id);
                     }
                 }
@@ -249,6 +269,7 @@ enum Input {
     Language(Lang),
     Action(Action),
     Installed(u64, String),
+    Review(u64, String),
     Finished(u64, Result<(), Stage>),
     Retry(u64),
     Resumed,
@@ -294,6 +315,10 @@ impl First {
                 }
                 let Some(engine) = engine.get() else { continue };
                 if safe || engine.in_safe_mode() {
+                    if let Some(stop) = batch.take() {
+                        stop.store(true, Ordering::Release);
+                        turn += 1;
+                    }
                     if last != Welcome::Safe {
                         publish(restore::State::Safe);
                         last = Welcome::Safe;
@@ -350,7 +375,10 @@ impl First {
                         }
                         guide.act(action);
                     }
-                    Input::Installed(token, id) if token == turn => {
+                    Input::Review(token, id) if token == turn && batch.is_some() => {
+                        guide.record.pause(id);
+                    }
+                    Input::Installed(token, id) if token == turn && batch.is_some() => {
                         if kernel.plugins().iter().any(|plugin| *plugin.id == *id) {
                             found(guide, &id);
                         } else {
@@ -359,7 +387,11 @@ impl First {
                     }
                     Input::Finished(token, result) if token == turn => {
                         batch = None;
-                        checked = engine.stall().and_then(|stall| stall.market.shelf().checked);
+                        checked = engine.stall().and_then(|stall| {
+                            let shelf = stall.market.shelf();
+                            guide.record.pause_changed(&shelf);
+                            shelf.checked
+                        });
                         if let Err(stage) = result {
                             guide.stage = stage;
                         }
@@ -373,21 +405,31 @@ impl First {
                     }
                     Input::Retry(token) if token == turn => guide.act(Action::Retry),
                     Input::Resumed if guide.stage == Stage::Offline => guide.act(Action::Retry),
-                    Input::Market if !guide.record.pending.is_empty() && matches!(guide.stage, Stage::Offline | Stage::Missing) => {
-                        let Some(stall) = engine.stall() else { continue };
-                        let shelf = stall.market.shelf();
-                        if shelf.is_checking || shelf.trouble.is_some() || shelf.checked == checked {
+                    Input::Market if !guide.record.pending.is_empty() && batch.is_none() => {
+                        let refreshed = engine.stall().is_some_and(|stall| {
+                            let shelf = stall.market.shelf();
+                            guide.record.pause_changed(&shelf);
+                            !shelf.is_checking && shelf.trouble.is_none() && shelf.checked != checked
+                        });
+                        if refreshed && matches!(guide.stage, Stage::Offline | Stage::Missing) {
+                            guide.act(Action::Retry);
+                        } else if guide.record.review.is_empty() {
                             continue;
                         }
-                        guide.act(Action::Retry);
                     }
-                    Input::Market | Input::Resumed | Input::Switches if !guide.record.pending.is_empty() => continue,
+                    Input::Market | Input::Resumed | Input::Switches
+                        if !guide.record.pending.is_empty() && (batch.is_some() || guide.record.review.is_empty()) => continue,
                     Input::Language(_) | Input::Plugins | Input::Market | Input::Resumed | Input::Switches => {}
                     _ => continue,
                 }
-                if plugins_changed || !guide.record.pending.is_empty() {
+                if decision.is_none() && (plugins_changed || !guide.record.pending.is_empty() || !guide.record.review.is_empty()) {
                     for plugin in kernel.plugins() {
                         found(guide, &plugin.id);
+                    }
+                    if (!guide.record.review.is_empty() || !guide.record.runtimes.is_empty())
+                        && let Some(stall) = engine.stall()
+                    {
+                        guide.retire_removed(|id| stall.market.was_installed(id));
                     }
                 }
                 if let Err(error) = guide.save(&kept, &mut saved, decision) {
@@ -408,10 +450,17 @@ impl First {
                         let stop = Arc::new(AtomicBool::new(false));
                         batch = Some(Arc::clone(&stop));
                         let ids = guide.record.pending.iter().cloned().collect();
+                        let runtimes = (guide.record.restoration == restore::Decision::Confirmed)
+                            .then(|| guide.record.runtimes.clone());
                         let official = Official { market: stall.market };
                         let work = stall.runtime.spawn(async move {
                             let done = |id| drop(report.unbounded_send(Input::Installed(token, id)));
-                            official.install(ids, stop, done).await
+                            if let Some(runtimes) = runtimes {
+                                let review = |id| drop(report.unbounded_send(Input::Review(token, id)));
+                                official.run(ids, Some(&runtimes), stop, done, review).await
+                            } else {
+                                official.install(ids, stop, done).await
+                            }
                         });
                         let next = weak.clone();
                         later.spawn(async move {
