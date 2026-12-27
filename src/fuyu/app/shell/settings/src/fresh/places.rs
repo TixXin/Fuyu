@@ -258,7 +258,7 @@ impl FreshSettings {
         div()
             .size_full()
             .px(unit(SideShell::INSET))
-            .pt(unit(20.0))
+            .pt(unit(super::body::TOP))
             .pb(theme.space(Size::M))
             .child(column)
             .into_any_element()

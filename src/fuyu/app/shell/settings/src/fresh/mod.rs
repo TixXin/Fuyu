@@ -466,7 +466,7 @@ impl FreshSettings {
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
             .child(
-                div().px(unit(SideShell::INSET)).pt(theme.space(Size::Xl)).pb(unit(SideShell::INSET)).child(div()
+                div().px(unit(SideShell::INSET)).pt(unit(body::TOP)).pb(unit(SideShell::INSET)).child(div()
                     .w_full()
                     .max_w(unit(body::FORM_WIDTH))
                     .mx_auto()

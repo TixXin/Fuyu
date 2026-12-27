@@ -2,7 +2,7 @@ use app_kit::form::Value;
 use app_shell_core::{bar::items::Placement, desktop::settings::Saved};
 use gpui::{Context, Window};
 
-use super::{FreshSettings, pages};
+use super::{FreshSettings, kept::read, pages};
 use crate::{Proxy, Source, desktop, proxy, tray, window::writes::Write};
 
 pub(super) enum Before {
@@ -11,10 +11,6 @@ pub(super) enum Before {
     Proxy(Box<Proxy>),
     Widgets(Box<Saved>),
     Tray(Vec<String>),
-}
-
-fn read<T>((now, trouble): (T, Option<String>)) -> Result<T, String> {
-    trouble.map_or(Ok(now), Err)
 }
 
 impl FreshSettings {

@@ -330,7 +330,7 @@ impl FreshSettings {
             }
         };
         self.block(2)
-            .child(touched)
+            .child(super::body::flush(touched))
             .child(shown)
             .child(buttons(vec![copy]))
     }

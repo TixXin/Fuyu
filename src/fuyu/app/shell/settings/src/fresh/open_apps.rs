@@ -9,7 +9,7 @@ use app_shell_core::open::apps::{add, find};
 use app_shell_native::OpenApp;
 use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Window, div};
 
-use super::{FreshSettings, before::Before, body::headed};
+use super::{FreshSettings, before::Before, body::headed, kept::read};
 use crate::{Word, row};
 
 pub(super) const PAGE: &str = "yielding";
@@ -26,10 +26,7 @@ impl FreshSettings {
         *apps = add(apps, &app.process, &app.name);
         let title = app.name.clone();
         self.tell(move |source| {
-            let (mut now, trouble) = source.island();
-            if let Some(why) = trouble {
-                return Err(why);
-            }
+            let mut now = read(source.island())?;
             now.scenes.apps = add(&now.scenes.apps, &app.process, &app.name);
             source.set_island(&now).map(|_| ())
         }, window, cx);

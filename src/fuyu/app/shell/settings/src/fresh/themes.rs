@@ -10,7 +10,7 @@ use app_kit::{
 use app_shell_core::settings::{LookSettings, PRESETS, Preset, Shade};
 use gpui::{AnyElement, App, Context, IntoElement, ParentElement, Styled, Window, div};
 
-use super::FreshSettings;
+use super::{FreshSettings, kept::read};
 use crate::{Source, Word, row::say};
 
 const USUAL: Colors = Colors { base: 0x03_0303, accent: 0x74_d6ff };
@@ -21,14 +21,7 @@ pub(super) struct Worn {
 }
 
 fn write(source: &dyn Source, look: impl FnOnce(&mut LookSettings), radius: f64) -> Result<(), String> {
-    let (mut now, trouble) = source.look();
-    if let Some(why) = trouble {
-        return Err(why);
-    }
-    let (mut island, trouble) = source.island();
-    if let Some(why) = trouble {
-        return Err(why);
-    }
+    let (mut now, mut island) = (read(source.look())?, read(source.island())?);
     look(&mut now);
     source.set_look(&now)?;
     if (island.corner_radius - radius).abs() > f64::EPSILON {

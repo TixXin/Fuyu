@@ -6,7 +6,7 @@ use crate::{
     Source, desktop, island, language, look, mac, proxy::{self, Draft}, row, spec, tray, window::writes::Write, wings,
 };
 
-fn read<T>((now, trouble): (T, Option<String>)) -> Result<T, String> {
+pub(super) fn read<T>((now, trouble): (T, Option<String>)) -> Result<T, String> {
     trouble.map_or(Ok(now), Err)
 }
 

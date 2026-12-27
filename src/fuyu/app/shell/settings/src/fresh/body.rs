@@ -6,6 +6,7 @@ use app_kit::{
     form::{FormEvent, FormSpec},
     side_shell::SideShell,
     text::Text,
+    toggle::Toggle,
     unit,
 };
 use gpui::{
@@ -17,6 +18,13 @@ use super::{FreshSettings, backup, pages};
 use crate::pages::{GENERAL, LAYOUT, LOOK, MARKET, TROUBLE};
 
 pub(super) const FORM_WIDTH: f32 = 880.0;
+
+const AROUND_TOGGLE: f32 = 6.0;
+pub(super) const TOP: f32 = 20.0;
+
+pub(super) fn flush(toggle: Toggle) -> AnyElement {
+    div().w_full().child(div().mx(unit(-AROUND_TOGGLE)).child(toggle)).into_any_element()
+}
 
 pub(super) fn headed(title: SharedString, card: impl IntoElement, theme: &Theme) -> AnyElement {
     div().w_full().flex().flex_col().gap(theme.space(Size::S))
@@ -110,7 +118,7 @@ impl FreshSettings {
             .child(
                 div()
                     .px(unit(SideShell::INSET))
-                    .pt(theme.space(Size::Xl))
+                    .pt(unit(TOP))
                     .pb(bottom)
                     .child(column),
             );

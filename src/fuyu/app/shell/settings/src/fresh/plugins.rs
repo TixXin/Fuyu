@@ -331,7 +331,7 @@ impl FreshSettings {
         div()
             .size_full()
             .px(unit(SideShell::INSET))
-            .pt(unit(20.0))
+            .pt(unit(super::body::TOP))
             .child(div().size_full().max_w(unit(super::body::FORM_WIDTH)).mx_auto().flex().flex_col()
             .child(self.shelf.toolbar(lang, troubled, cx))
             .child(self.market_row(lang, cx))
