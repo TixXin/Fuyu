@@ -158,7 +158,7 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
             (true, "blocks", Lang::Zh) => Lang::En,
             _ => lang,
         };
-        let font_scale = if shot.page == "home-long" { 1.25 } else { 1.0 };
+        let font_scale = if shot.is_big || shot.page == "home-long" { 1.25 } else { 1.0 };
         Theme::new(&Spec { lang: initial, font_scale, ..Spec::default() }).install(cx);
         let island = match shot.page {
             "home-offline" => None,

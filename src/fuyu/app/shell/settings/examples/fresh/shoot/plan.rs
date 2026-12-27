@@ -5,7 +5,7 @@ use app_kit::{Ground, Lang};
 use super::{Done, find};
 use crate::sixty;
 
-const USAGE: &str = "fresh --shoot <目录 / folder> [sixty|find] [<page> [enter|down] [zh|en] [dark|soft-dark|soft-light|light] [600x420|1120x760|1600x1000] [left-open|right-open|left-closed|right-closed]]";
+const USAGE: &str = "fresh --shoot <目录 / folder> [sixty|find] [<page> [enter|down] [zh|en] [dark|soft-dark|soft-light|light] [600x420|1120x760|1600x1000] [left-open|right-open|left-closed|right-closed] [big]]";
 const PAGES: [&str; 70] = [
     "carry", "carry-done", "carry-other",
     "drawer",
@@ -55,6 +55,7 @@ pub struct Shot {
     pub ground: Ground,
     pub size: (u16, u16),
     pub side: &'static str,
+    pub is_big: bool,
 }
 
 impl Shot {
@@ -66,6 +67,7 @@ impl Shot {
         })?;
         let (mut lang, mut ground, mut size, mut side) = (None, None, None, None);
         let mut key = None;
+        let mut is_big = false;
         let sides = ["left-open", "right-open", "left-closed", "right-closed"];
         for word in args {
             let color = Ground::find(word);
@@ -73,6 +75,7 @@ impl Shot {
             match word {
                 "enter" if find && key.is_none() => key = Some("enter"),
                 "down" if find && key.is_none() => key = Some("down"),
+                "big" if !is_big => is_big = true,
                 "zh" | "en" if lang.is_none() => {
                     lang = Some(if word == "zh" { Lang::Zh } else { Lang::En });
                 }
@@ -93,6 +96,7 @@ impl Shot {
             ground: ground.unwrap_or_default(),
             size: size.unwrap_or((1120, 760)),
             side: side.unwrap_or("left-open"),
+            is_big,
         })
     }
 
@@ -105,7 +109,7 @@ impl Shot {
             format!("from-{w}x{h}-")
         };
         let prefix = if self.find { "find-" } else if self.sixty { "sixty-" } else { "" };
-        let key = self.key.map(|key| format!("-{key}")).unwrap_or_default();
+        let key = self.key.map(|key| format!("-{key}")).unwrap_or_default() + if self.is_big { "-big" } else { "" };
         format!("{prefix}{}{key}-{lang}-{}-{requested}{width}x{height}-{}.png", self.page, self.ground.id(), self.side)
     }
 }
