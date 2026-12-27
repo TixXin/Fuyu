@@ -18,7 +18,7 @@ const ROUND: f32 = 22.0;
 const WIDEST: f32 = 220.0;
 const FOLDED: usize = 14;
 const NOTE_FIRST: f32 = 40.0;
-const NOTE_LEAST: f32 = 26.0;
+const NOTE_LEAST: f32 = 40.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TrayKind {

@@ -64,6 +64,9 @@ impl FreshSettings {
             }));
         }
         sections.retain(|section| !section.fields.is_empty());
+        if self.at == SHORTCUTS {
+            sections.sort_by_key(|section| section.fields.iter().all(|field| matches!(field.control, app_kit::form::Control::Toggle(_))));
+        }
         sections
     }
 

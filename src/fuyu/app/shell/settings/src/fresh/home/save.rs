@@ -35,10 +35,7 @@ impl Feedback {
 
     pub fn text(&self, board: &Board, lang: Lang) -> SharedString {
         let label = self.word.text(lang);
-        let name = |id: &str| {
-            let title = board.title(id, lang);
-            if title == id { id.to_owned() } else { format!("{title} ({id})") }
-        };
+        let name = |id: &str| board.title(id, lang);
         let draft = match &self.intent {
             None => return label.into(),
             Some(Intent::Move(to, items)) => {

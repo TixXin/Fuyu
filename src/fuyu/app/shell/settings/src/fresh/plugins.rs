@@ -362,7 +362,8 @@ impl FreshSettings {
             let read = this.update(cx, |this, cx| {
                 this.changes += 1;
                 if let Err(why) = done {
-                    this.say_problem(Word::NotDone, &format!("{plugin} · {why}"), cx);
+                    let title = this.known.facts.card(&plugin).map_or_else(|| plugin.clone().into(), |card| said(&card.title, Theme::of(cx).lang));
+                    this.say_problem_of(&title, Word::NotDone, &why, cx);
                 }
                 this.read(cx)
             });

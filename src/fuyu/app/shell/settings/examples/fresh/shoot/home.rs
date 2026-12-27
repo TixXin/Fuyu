@@ -101,6 +101,10 @@ fn interact(view: View, shot: Shot, cx: &mut App) -> Done<()> {
         + (sheet * 0.62).min(sheet - reserve).clamp(128.0, 392.0);
     let left = if shot.side == "left-open" { 280.0 } else { 34.0 };
     let right = f32::from(area.width) - if shot.side == "right-open" { 280.0 } else { 34.0 };
+    if shot.page == "home-open" && narrow {
+        view.update(cx, |view, window, cx| view.open_stage(window, cx))?;
+        return draw(view, cx);
+    }
     if shot.page == "home-open" || closing {
         let dock = point(px((left + right) * 0.5 + if closing { -52.0 } else { 52.0 }), px(bottom - 26.0));
         down(view, dock, cx)?;

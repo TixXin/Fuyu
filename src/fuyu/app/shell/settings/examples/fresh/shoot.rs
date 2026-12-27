@@ -104,7 +104,7 @@ async fn all(folder: &Path, jobs: Vec<(Shot, Preferences, std::path::PathBuf)>, 
 }
 
 fn target(shot: Shot, source: &Demo) -> Done<String> {
-    if shot.page.starts_with("home-") {
+    if shot.page.starts_with("home-") || shot.page == "drawer" {
         return Ok("home".to_owned());
     }
     if shot.sixty {
@@ -207,6 +207,13 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
     }
     if shot.page.starts_with("home-") {
         home::prepare(shown, shot, prefs, cx).await?;
+    }
+    if shot.page == "drawer" {
+        cx.update(|cx| shown.update(cx, |view, _, cx| view.open_drawer(cx)))?;
+        for _ in 0..4 {
+            cx.update(|cx| draw(shown, cx))?;
+            cx.background_executor().timer(frame).await;
+        }
     }
     if let Some(keys) = layout_keys(shot.page) {
         cx.update(|cx| shown.update(cx, |view, window, cx| view.focus_places(window, cx)))?;
