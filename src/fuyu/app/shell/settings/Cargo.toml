@@ -13,6 +13,7 @@ app-shell-core.workspace = true
 app-shell-native.workspace = true
 app-shell-ui.workspace = true
 fuyu-api.workspace = true
+fuyu-contracts-plugins.workspace = true
 fuyu-system-desktop.workspace = true
 futures.workspace = true
 gpui.workspace = true
@@ -20,6 +21,7 @@ log.workspace = true
 pinyin_pro.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }

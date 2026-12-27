@@ -326,6 +326,10 @@ impl Desk {
 }
 
 impl Source for Desk {
+    fn backups(&self) -> Option<crate::backups::Backups> {
+        Some(crate::backups::Backups::new(self.plugin_kernel()))
+    }
+
     fn widget_targets(&self) -> Option<&crate::widget_target::Openings> {
         Some(&self.widget_targets)
     }
