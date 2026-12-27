@@ -31,6 +31,7 @@ fn streaming_respects_reading_history_until_end_is_pressed(cx: &mut TestAppConte
     let shown = chat.clone();
     let cx = show(cx, move |_, _| div().w_full().h(unit(220.0)).child(shown.clone()));
     cx.need(Role::ListItem, "作者 23 · 正在输入");
+    assert!(cx.node(Role::Button, "回到底部").is_none());
     cx.keys("tab home");
     cx.need(Role::Button, "回到底部");
     chat.update(cx, |chat, cx| chat.replace_tail(turn(23, "正文又多了一行"), false, cx));

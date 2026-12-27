@@ -213,7 +213,8 @@ fn watch(list: ListState, this: Entity<Chat>) -> impl IntoElement {
         if viewport.size.height <= px(0.0) {
             return;
         }
-        let away = list.bounds_for_item(last).is_none_or(|item| item.bottom() > viewport.bottom() + px(1.0));
+        let away = list.logical_scroll_top().item_ix <= last
+            && list.bounds_for_item(last).is_none_or(|item| item.bottom() > viewport.bottom() + px(1.0));
         if this.read(cx).away != away {
             cx.defer(move |cx| this.update(cx, |this, cx| {
                 this.away = away;
