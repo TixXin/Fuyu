@@ -348,18 +348,13 @@ impl SettingsWindow {
         }
     }
 
-    pub fn receive_plugin_options(
-        &mut self, plugin: &str, query: SettingsQuery, options: SettingsOptions,
-        window: &mut Window, cx: &mut Context<Self>,
-    ) -> bool {
-        let Some(entry) = self.plugin_entry_mut(plugin) else { return false };
-        let key = query.key.clone();
-        if !entry.receive_options(query, options) { return false; }
-        entry.values.results.insert(key.clone(), true);
-        let refresh = spec::key(plugin, &format!("{}{key}", spec::OPTIONS));
-        self.form.update(cx, |form, cx| form.finish_request(&refresh, cx));
-        self.rebuild(window, cx);
-        true
+    pub(super) fn is_option_setting(&self, key: &str) -> bool {
+        let Some((plugin, name)) = spec::parts(key) else { return false };
+        self.plugin_entry(plugin).is_some_and(|entry| entry.settings.iter().any(|s| {
+            s.extra.contains_key("options_from") && (s.key == name || s.details().is_ok_and(|details| {
+                details.depends_on.iter().any(|key| key == name)
+            }))
+        }))
     }
 
     pub fn connect_plugin_options(
@@ -368,32 +363,9 @@ impl SettingsWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self._heard.push(cx.subscribe_in(&self.form, window, move |this, _, event: &FormAction, window, cx| {
-            let FormAction::Load { key, request } = event else { return };
-            let Some((plugin, name)) = spec::parts(key) else { return };
-            let Some(name) = name.strip_prefix(spec::OPTIONS) else { return };
-            let Some(query) = this.plugin_entry(plugin).and_then(|entry| entry.query(name)) else { return };
-            let (plugin, key, request) = (plugin.to_owned(), key.clone(), *request);
-            if !this.form.read(cx).current(&key, request) { return; }
-            let answer = ask(plugin.clone(), query.clone());
-            cx.spawn_in(window, async move |this, cx| {
-                let deadline = cx.background_executor().timer(std::time::Duration::from_secs(8));
-                let options = match futures::future::select(answer, Box::pin(deadline)).await {
-                    futures::future::Either::Left((options, _)) => options,
-                    futures::future::Either::Right(_) => Err(Failure::new(Failure::TIMEOUT, "settings.options")),
-                };
-                let _ = this.update_in(cx, |this, window, cx| {
-                    if !this.form.read(cx).current(&key, request) { return; }
-                    this.form.update(cx, |form, cx| form.loaded(&key, request, None, cx));
-                    if let Some(entry) = this.plugin_entry_mut(&plugin) {
-                        let field = query.key.clone();
-                        let ok = options.is_ok_and(|options| entry.receive_options(query, options));
-                        entry.values.results.insert(field, ok);
-                        this.rebuild(window, cx);
-                    }
-                });
-            }).detach();
-        }));
+        if self.plugin_views.options.window_id() != window.window_handle().window_id() { return; }
+        let kernel = lock(&self.writes.kernel).clone();
+        self.plugin_views.options.connect(kernel, ask, cx);
     }
 
     pub fn connect_plugin_secrets(

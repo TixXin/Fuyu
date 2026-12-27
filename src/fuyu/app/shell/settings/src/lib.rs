@@ -8,6 +8,7 @@ pub mod island_keys;
 mod language;
 mod look;
 mod mac;
+pub mod option_load;
 mod pages;
 mod permissions;
 mod phones;

@@ -1,19 +1,30 @@
 use std::{collections::BTreeMap, sync::Arc};
 
 use app_kernel::Kernel;
-use app_kit::form::FormSpec;
+use app_kit::form::{Form, FormSpec};
 use fuyu_api::{BlockKind, SettingKind, SettingsBlock};
-use gpui::{Context, SharedString, Window};
+use gpui::{Context, Entity, SharedString, Window};
 use serde_json::Value;
 
 use super::SettingsWindow;
+use crate::option_load::{OptionForm, OptionLoad};
 use crate::{Entry, pages::PLUGINS, spec, view_mount::ViewMount};
 
-#[derive(Default)]
 pub(super) struct Views {
     pub(super) mount: ViewMount,
+    pub(super) options: OptionLoad,
     kernel: std::sync::Weak<Kernel>,
     waiting: bool,
+}
+
+impl Views {
+    pub(super) fn new(form: &Entity<Form>, window: &mut Window, cx: &mut Context<SettingsWindow>) -> Self {
+        let options = OptionLoad::subscribe(form, window, cx, |this, window| {
+            if this.page != PLUGINS || !this.loaded || !this.plugin_form_visible(window) { return None; }
+            OptionForm::new(&this.form, &mut this.facts.entries, this.chosen.as_deref()?)
+        }, SettingsWindow::rebuild);
+        Self { mount: ViewMount::default(), options, kernel: Default::default(), waiting: false }
+    }
 }
 
 impl Entry {

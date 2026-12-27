@@ -175,7 +175,7 @@ impl SettingsWindow {
             busy: HashSet::new(),
             changes: 0,
             writes: Arc::default(),
-            plugin_views: plugin_view::Views::default(),
+            plugin_views: plugin_view::Views::new(&form, window, cx),
             half_typed: HashMap::new(),
             queue: Task::ready(()),
             asking: Task::ready(()),
@@ -233,6 +233,7 @@ impl SettingsWindow {
                 this.read_kept();
                 this.rebuild(window, cx);
                 this.land_when_ready(window, cx);
+                this.plugin_views.options.reloaded(cx);
                 this.watch_permissions(window, cx);
             });
         });
@@ -459,6 +460,9 @@ impl SettingsWindow {
                 Box::new(move |source: &dyn Source| source.set_mac(&settings)) as Write
             });
         }
+        if self.is_option_setting(key) {
+            return self.plugin_write(key, value);
+        }
         let (plugin, name, kept) = spec::change(&mut self.facts.entries, key, value)?;
         Some(Box::new(move |source| {
             source.set(&plugin, &name, kept).map(|()| None)
@@ -575,6 +579,7 @@ impl SettingsWindow {
     fn send_all(&mut self, window: &mut Window, cx: &mut Context<Self>, write: Write) {
         self.changes += 1;
         self.problem = None;
+        self.plugin_views.options.writing();
         self.rebuild(window, cx);
         self.writes.push(write);
 
@@ -585,13 +590,11 @@ impl SettingsWindow {
             let written = cx
                 .background_spawn(async move { writes.next(source.as_ref()) })
                 .await;
-            if matches!(written, Ok(None)) {
-                return;
-            }
             let _ = this.update_in(cx, |this, window, cx| {
+                this.plugin_views.options.written(written.is_ok(), cx);
                 match written {
-                    Ok(aside) => {
-                        let aside = aside.unwrap_or_default();
+                    Ok(None) => return,
+                    Ok(Some(aside)) => {
                         this.say_problem(Word::SetAside, &aside.display().to_string());
                     }
                     Err(why) => {
