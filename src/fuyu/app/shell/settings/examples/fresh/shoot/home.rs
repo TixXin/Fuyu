@@ -78,6 +78,11 @@ fn island(view: View, scene: &str, cx: &mut App) -> Done<()> {
             println!("home-island-{scene} · dragging = {}", cx.has_active_drag());
             Ok(())
         }
+        "pick" => {
+            let at = spot(view, "demo/more-4#now", cx)?;
+            down(view, at, cx)?;
+            up(view, at, cx)
+        }
         _ => Err(format!("未知场景 / unknown scene {scene}").into()),
     }
 }

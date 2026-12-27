@@ -358,6 +358,7 @@ impl Render for Island {
             return div()
                 .size_full()
                 .opacity(opacity)
+                .children(self.picture_anchor())
                 .child(ground(shape, color))
                 .child(island)
                 .into_any_element();

@@ -11,7 +11,7 @@ use crate::{
     unit,
 };
 
-use super::{Cursor, GroupOrder, OrderSpec, drag::Moving, paint::reveal};
+use super::{Cursor, GroupOrder, OrderSpec, drag::Moving, landing::Lit, paint::reveal};
 
 const APART: f32 = 6.0;
 const ROUND: f32 = 22.0;
@@ -377,6 +377,11 @@ impl GroupOrder {
         let lead = row.lead.as_ref().map(|draw| draw(window, cx));
         let quick = tray.quick.as_ref().filter(|_| !disabled && self.spec.on_action.is_some()).map(|quick| self.quick_button(&id, &row.name(), quick, adds, theme, cx).into_any_element());
         let (first, last) = if adds { (quick, None) } else { (None, quick) };
+        let flashed = self.glow_of(&Lit::Row(id.clone()), window, cx);
+        let ring = (flashed > 0.0).then(|| {
+            div().absolute().inset(px(-3.0)).rounded_full().border(px(2.0))
+                .border_color(colors.accent.opacity(0.85 * flashed)).bg(theme.wash(Tone::Accent).opacity(flashed))
+        });
         let mut pill = dressed(theme, first, lead, row.name(), note.clone())
             .id(SharedString::from(format!("pill-{id}")))
             .role(Role::ListItem)
@@ -390,6 +395,7 @@ impl GroupOrder {
             .ring_when(focused, theme)
             .when(disabled, |made| made.pr(unit(12.0)).opacity(if theme.contrast { 1.0 } else { FADED + 0.15 }).text_color(colors.dim))
             .children(last)
+            .children(ring)
             .when(here && self.reveal, |made| made.child(reveal(self.spec.scroll.clone())));
         if self.drag.is_none() {
             pill = pill.tip(about.clone(), theme);

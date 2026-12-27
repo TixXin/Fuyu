@@ -31,7 +31,7 @@ pub use drag::Ground;
 pub use host::CardKeyTarget;
 pub use host::{Deed, HeaderEntry, Host, HoverButton, HoverCover, HoverEntry, LineEntry, Notice, PageEntry, SizeChange, Standing, TrailEntry};
 pub use host::{TrailId, TrailReply, TrailTarget};
-pub use island::{Face, Island, Room};
+pub use island::{Face, Island, PictureSpots, Room};
 pub use pins::{Eyes, Pin, PinChange, PinDeed, PinSource, PinSpec, PinState, open_pin};
 pub use popup::{Popup, PopupDeed, PopupHost, PopupSpec, Stays};
 pub use window::{IslandRoute, IslandWindows, OpenIsland, open};

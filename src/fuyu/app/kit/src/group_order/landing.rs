@@ -1,10 +1,10 @@
 use std::{cell::RefCell, rc::Rc};
 
-use gpui::{Bounds, Context, Pixels, Point, SharedString, Window};
+use gpui::{App, Bounds, Context, Pixels, Point, SharedString, Task, Window};
 
-use crate::list::rows::Gap;
+use crate::{Theme, list::rows::{Gap, home}, tween::Tween};
 
-use super::{GroupOrder, OrderEvent, drag::Drag};
+use super::{Cursor, GroupOrder, OrderEvent, drag::Drag};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Landing {
@@ -33,6 +33,18 @@ pub enum OrderHint {
     Aim(Option<SharedString>),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Lit {
+    Row(SharedString),
+}
+
+pub(super) struct Flash {
+    lit: Lit,
+    glow: Tween,
+    turn: u64,
+    _fade: Task<()>,
+}
+
 impl GroupOrder {
     pub fn landings(&self) -> Landings {
         self.landings.clone()
@@ -47,6 +59,54 @@ impl GroupOrder {
             return self.layout.rows.get(self.spec.rows.place(id)?).map(std::cell::Cell::get);
         }
         self.places.at(&super::Piece::Pill(id.clone()))
+    }
+
+    pub fn pick(&mut self, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        if self.spec.disabled || self.drag.is_some() {
+            return;
+        }
+        let Some(at) = self.spec.rows.place(id) else { return };
+        if home(&self.spec.groups, self.spec.total, at).is_some_and(|group| !self.seen(group).contains(&at)) {
+            self.unfolded = true;
+        }
+        self.cursor = Some(Cursor::Row(id.clone()));
+        self.reveal = true;
+        window.focus(&self.handle, cx);
+        self.flash(Lit::Row(id.clone()), cx);
+    }
+
+    pub fn flash_row(&mut self, id: &SharedString, cx: &mut Context<Self>) {
+        if self.drag.is_none() && self.spec.rows.place(id).is_some() {
+            self.flash(Lit::Row(id.clone()), cx);
+        }
+    }
+
+    fn flash(&mut self, lit: Lit, cx: &mut Context<Self>) {
+        self.turns += 1;
+        let turn = self.turns;
+        let at = self.flashes.iter().position(|flash| flash.lit == lit);
+        let mut glow = at.map_or(Tween::new(0.0), |at| self.flashes.remove(at).glow);
+        glow.aim(1.0, cx);
+        let hold = Theme::of(cx).motion.slow;
+        let fade = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(hold).await;
+            let _ = this.update(cx, |this, cx| {
+                if let Some(flash) = this.flashes.iter_mut().find(|flash| flash.turn == turn) {
+                    flash.glow.travel(0.0, cx);
+                    cx.notify();
+                }
+            });
+        });
+        self.flashes.push(Flash { lit, glow, turn, _fade: fade });
+        cx.notify();
+    }
+
+    pub(super) fn glow_of(&self, lit: &Lit, window: &Window, cx: &App) -> f32 {
+        self.flashes.iter().find(|flash| flash.lit == *lit).map_or(0.0, |flash| flash.glow.now(window, cx).clamp(0.0, 1.0))
+    }
+
+    pub(super) fn settle_flashes(&mut self, window: &Window, cx: &App) {
+        self.flashes.retain(|flash| flash.glow.target() > 0.0 || flash.glow.now(window, cx) > 0.0);
     }
 
     pub(super) fn aim(&mut self, group: Option<SharedString>, cx: &mut Context<Self>) {

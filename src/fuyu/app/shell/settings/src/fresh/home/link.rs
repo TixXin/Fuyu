@@ -5,9 +5,11 @@ use app_kit::{
     desk_card::{DeskCard, Glow},
     group_order::{GroupOrder, Landing, OrderHint},
 };
+use app_shell_ui::PictureSpots;
 use gpui::{App, Bounds, Context, Entity, IntoElement, Pixels, Point, SharedString, Styled, Window, canvas, point, px, size};
 
 use super::{FreshSettings, pages};
+use crate::Word;
 
 const ZONES: [&str; 3] = ["left", "center", "right"];
 
@@ -33,6 +35,7 @@ fn shrink(at: Bounds<Pixels>, across: Pixels, down: Pixels) -> Bounds<Pixels> {
 
 struct Picture {
     outline: Bounds<Pixels>,
+    spots: PictureSpots,
     vertical: bool,
 }
 
@@ -47,7 +50,7 @@ impl FreshSettings {
         }
         let outline = island.outline_drawn()?;
         let vertical = self.stage.measured.as_ref().is_some_and(|frame| frame.vertical);
-        Some(Picture { outline, vertical })
+        Some(Picture { outline, spots: island.picture_spots(), vertical })
     }
 
     pub(super) fn hinted(&mut self, _: &Entity<GroupOrder>, hint: &OrderHint, _: &mut Window, cx: &mut Context<Self>) {
@@ -70,9 +73,30 @@ impl FreshSettings {
         None
     }
 
-    pub(super) fn link_desk(&self, card: DeskCard, theme: &Theme, window: &Window, cx: &App) -> DeskCard {
+    pub(super) fn link_desk(&self, mut card: DeskCard, theme: &Theme, window: &Window, cx: &App) -> DeskCard {
         let Some(picture) = self.linked(cx) else { return card };
-        card.glow(self.glow(&picture, window, theme))
+        let glow = self.glow(&picture, window, theme);
+        let order = &self.stage.order;
+        if order.read(cx).is_dragging() {
+            return card.glow(glow);
+        }
+        let lang = theme.lang;
+        let board = &self.stage.board;
+        for (id, at) in &picture.spots.items {
+            if !board.items.iter().any(|item| item.id == id.as_ref()) {
+                continue;
+            }
+            let name = format!("{} · {}", board.title(id, lang), Word::StagePickItem.text(lang));
+            let (picked, hovered, one, two) = (order.clone(), order.clone(), id.clone(), id.clone());
+            card = card.mark(id.clone(), *at, name, move |window, cx| {
+                picked.update(cx, |order, cx| order.pick(&one, window, cx));
+            }, move |over, _, cx| {
+                if over && !hovered.read(cx).is_dragging() {
+                    hovered.update(cx, |order, cx| order.flash_row(&two, cx));
+                }
+            });
+        }
+        card.glow(glow)
     }
 
     fn landing_zones(&self, window: &Window, cx: &App) -> Vec<(SharedString, Bounds<Pixels>)> {
@@ -100,7 +124,7 @@ impl FreshSettings {
         let origin = self.stage.desk_at.get().origin;
         let at = match what {
             "left" | "center" | "right" => thirds(picture.outline, picture.vertical).into_iter().find(|(zone, _)| *zone == what)?.1,
-            _ => return None,
+            _ => picture.spots.items.iter().find(|(key, _)| key == what)?.1,
         };
         Some(at.center() + origin)
     }

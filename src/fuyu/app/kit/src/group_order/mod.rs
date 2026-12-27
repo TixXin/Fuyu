@@ -20,6 +20,7 @@ use crate::{
 };
 
 use drag::{Drag, Layout};
+use landing::Flash;
 use trays::Piece;
 pub use landing::{Landing, Landings, OrderHint};
 pub use trays::{Tray, TrayKind};
@@ -159,6 +160,8 @@ pub struct GroupOrder {
     reveal: bool,
     landings: Landings,
     aimed: Option<SharedString>,
+    flashes: Vec<Flash>,
+    turns: u64,
 }
 
 impl EventEmitter<OrderEvent> for GroupOrder {}
@@ -187,7 +190,7 @@ impl GroupOrder {
         let cursor = spec.cursor(0, 0);
         Self {
             spec, handle, cursor, menu, about: None, drag: None, across: false, compact: false, layout: Rc::default(), places: Places::default(), unfolded: false, reveal: false,
-            landings: Landings::default(), aimed: None,
+            landings: Landings::default(), aimed: None, flashes: Vec::new(), turns: 0,
         }
     }
 
@@ -306,6 +309,7 @@ impl Render for GroupOrder {
                 self.cancel(window, cx);
             }
         }
+        self.settle_flashes(window, cx);
         self.layout = Rc::new(Layout::new(&self.spec));
         let in_trays = !self.spec.trays.is_empty();
         let count = if in_trays { self.spec.columns() } else { self.spec.groups.len() } as f32;

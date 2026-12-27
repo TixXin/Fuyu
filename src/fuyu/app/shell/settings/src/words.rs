@@ -182,6 +182,7 @@ words! {
     StageOpen: "展开", "Open";
     StagePressToOpen: "点一下展开", "Click to open";
     StagePressToClose: "点一下收起", "Click to close";
+    StagePickItem: "在下面选中它", "Select it below";
     BarItems: "收起时的组件", "Items on the closed island";
     BarLeft: "左", "Left";
     BarCenter: "中", "Center";
