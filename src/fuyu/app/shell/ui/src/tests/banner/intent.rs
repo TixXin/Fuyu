@@ -407,6 +407,7 @@ fn installing_while_holding_close_leaves_no_second_answer(cx: &mut TestAppContex
         press("a", "package", "accept file"),
         Event::Told(closed("a", "package", Closed::Acted)),
     ]);
+    click_after_close(&mut bench, &host, at);
 }
 
 #[gpui::test]
@@ -480,5 +481,4 @@ fn a_double_click_on_close_does_not_answer_the_next_offer(cx: &mut TestAppContex
         press("b", "package", "second"),
         Event::Told(closed("b", "package", Closed::Acted)),
     ]);
-    click_after_close(&mut bench, &host, at);
 }
