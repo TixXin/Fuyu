@@ -14,7 +14,7 @@ use app_kernel::Kernel;
 use app_kit::form::{Form, FormAction, Request};
 use futures::future::{Either, select};
 use fuyu_api::{BoxFuture, Failure, SettingsOptions, SettingsQuery};
-use gpui::{App, AppContext, Context, Entity, SharedString, Subscription, Task, WeakEntity, Window, WindowId};
+use gpui::{App, Context, Entity, SharedString, Subscription, Task, WeakEntity, Window, WindowId};
 
 use self::query::{Query, Source};
 use crate::{Entry, spec};

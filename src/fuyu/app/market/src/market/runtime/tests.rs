@@ -1,5 +1,3 @@
-#[path = "../../../../kernel/tests/fake/mod.rs"]
-mod fake;
 #[cfg(windows)]
 mod win;
 
@@ -11,9 +9,9 @@ use std::{
 
 use app_kernel::Which;
 use app_system_net::DataFolder;
-use fake::World;
 
 use super::*;
+use crate::fake::{self, World};
 use crate::market::{Hosts, Place, Setup};
 
 fn setup(world: &World, told: Arc<AtomicUsize>) -> Setup<'_> {
