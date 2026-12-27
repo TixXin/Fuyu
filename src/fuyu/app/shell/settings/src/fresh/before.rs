@@ -1,5 +1,5 @@
 use app_kit::form::Value;
-use app_shell_core::{bar::items::Placement, desktop::settings::Saved};
+use app_shell_core::{bar::items::Placement, desktop::settings::Saved, pages::layout::Dock};
 use gpui::{Context, Window};
 
 use super::{FreshSettings, kept::read, pages};
@@ -11,6 +11,7 @@ pub(super) enum Before {
     Proxy(Box<Proxy>),
     Widgets(Box<Saved>),
     Tray(Vec<String>),
+    Page { hidden: bool, dock: Dock },
 }
 
 impl FreshSettings {
@@ -35,6 +36,7 @@ impl FreshSettings {
             Before::Value(value) if pages::plugin_of(&self.at).is_some() => return self.return_plugin(key, value, window, cx),
             Before::Value(value) => return self.topic_change(key, &value, window, cx),
             Before::Bar(items) => known.keep_bar(items),
+            Before::Page { hidden, dock } => known.seat_page(key, hidden, dock),
             Before::Proxy(before) => known.swap_proxy(*before),
             Before::Tray(cards) => {
                 known.tray.cards.clone_from(&cards);

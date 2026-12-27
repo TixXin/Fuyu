@@ -41,7 +41,7 @@ impl FreshSettings {
             (!known.desktop.settings.on).then_some(Word::PlacesDeskOff),
             (!known.tray.visible).then_some(tray_off),
         ];
-        ways(lang).into_iter().zip(rows::of(known, plugin, lang)).zip(hidden).flat_map(|((way, switches), hidden)| {
+        ways(&rows::OWN, lang).into_iter().zip(rows::of(known, plugin, lang)).zip(hidden).flat_map(|((way, switches), hidden)| {
             let many = switches.len() > 1;
             switches.into_iter().map(move |switch| {
                 let title = if many { format!("{} · {}", way.title, switch.title).into() } else { way.title.clone() };

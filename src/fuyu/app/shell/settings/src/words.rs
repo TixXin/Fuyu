@@ -601,6 +601,9 @@ words! {
     PlacesBarShort: "收起", "Closed";
     PlacesPages: "展开的页面", "Open island";
     PlacesPagesShort: "展开", "Open";
+    PlacesWingsShort: "侧边", "Side";
+    PlacesLeft: "左边", "Left";
+    PlacesRight: "右边", "Right";
     PlacesWidgets: "桌面组件", "Desktop";
     PlacesWidgetsShort: "桌面", "Desktop";
     PlacesTray: "托盘卡片", "Tray card";
