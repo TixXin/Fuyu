@@ -46,6 +46,11 @@ words! {
     Unpin: "取消固定", "Stop keeping open";
     Dismiss: "知道了", "Dismiss";
     MoreBelow: "往下还有", "More below";
+    ReadToEnd: "先读到末尾", "Read to end";
+    AtEndWait: "已到底，请稍候", "At end. Please wait.";
+    WaitBriefly: "请稍候", "Please wait";
+    AnswerDisabled: "已停用", "Disabled";
+    ConfirmAgain: "再按一次确认", "Press again to confirm";
     Starting: "加载中", "Loading";
     Stuck: "没反应", "Not responding";
     StuckHint: "这个插件停下了，重试会重新启动它", "This plugin has stopped. Retry starts it again.";
@@ -79,6 +84,13 @@ pub fn more_banners(count: usize, lang: Lang) -> SharedString {
     match lang {
         Lang::Zh => format!("还有 {count} 条").into(),
         Lang::En => format!("{count} more").into(),
+    }
+}
+
+pub fn close_with(label: &str, lang: Lang) -> SharedString {
+    match lang {
+        Lang::Zh => format!("关闭并选择「{label}」").into(),
+        Lang::En => format!("Close ({label})").into(),
     }
 }
 
