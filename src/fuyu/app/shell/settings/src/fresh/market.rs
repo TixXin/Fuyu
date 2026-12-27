@@ -269,6 +269,7 @@ impl FreshSettings {
             .children((!app_kernel::supports_runtime(good.runtime)).then(|| Text::plain("runtime", Word::NodeUnavailable.shared(lang)).size(Size::S).paint(Tone::Warn).lines(3)))
             .children(on_its_way(good, lang))
             .children(good.moved.map(|moved| hitch(&Hitch::Moved(moved), lang)))
+            .children(is_barred(good).then(|| Text::plain("barred", Word::ShopBarred.shared(lang)).size(Size::S).paint(Tone::Warn)))
             .children(good.hitch.as_ref().filter(|_| good.moved.is_none()).map(|why| hitch(why, lang)));
         let (this, id) = (cx.weak_entity(), good.id.clone());
         let details = Button::icon_only("details", if is_open { "chevron-up" } else { "chevron-down" }, format!("{title}: {}", Word::PluginDetails.text(lang)))

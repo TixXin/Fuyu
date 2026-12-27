@@ -135,6 +135,7 @@ words! {
     CarryLanguage: "语言", "Language";
     CarryMac: "Mac 专有的", "Mac only";
     CarryGround: "设置窗口的底色", "Settings window color";
+    ShopBarred: "为了安全，这个版本不能装", "This version cannot be installed, to keep you safe";
     Themes: "主题", "Themes";
     ThemesOwn: "现在是你自己调的", "Now showing your own mix";
     TabBackup: "备份", "Backups";
