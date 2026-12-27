@@ -78,6 +78,12 @@ impl Stage {
         self.island.as_ref().is_some_and(|island| island.read(cx).is_open())
     }
 
+    pub(super) fn try_corner(&self, corner: Option<f64>, cx: &mut App) {
+        if let Some(island) = &self.island {
+            island.update(cx, |island, cx| island.try_picture_corner(corner, cx));
+        }
+    }
+
     pub(super) const fn has_undo(&self) -> bool {
         self.undo.is_some()
     }

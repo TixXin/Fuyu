@@ -346,7 +346,7 @@ impl FreshSettings {
             self.send_typed(window, cx);
             self.appearance.leave();
             self.worn = None;
-            self.tried = None;
+            self.show_tried(None, cx);
             self.leave_topic();
             self.pending_scroll = None;
             self.wanted = None;

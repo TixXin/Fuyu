@@ -24,6 +24,7 @@ pub(super) struct Picture {
     size: (f32, f32),
     page: Option<SharedString>,
     saved_bar_items: Option<Vec<Placement>>,
+    saved_corner: Option<f64>,
     at: Rc<Cell<Point<Pixels>>>,
 }
 
@@ -85,6 +86,9 @@ impl Island {
         if let Some(saved) = self.picture.as_mut().and_then(|p| p.saved_bar_items.as_mut()) {
             *saved = std::mem::take(&mut settings.bar_items);
             settings.bar_items = std::mem::take(&mut self.settings.bar_items);
+        }
+        if let Some(saved) = self.picture.as_mut().and_then(|p| p.saved_corner.as_mut()) {
+            *saved = std::mem::replace(&mut settings.corner_radius, self.settings.corner_radius);
         }
         self.settings = settings;
         let notch = real.lines.notch();
@@ -172,6 +176,21 @@ impl Island {
             }
         }
         cx.notify();
+    }
+
+    pub fn try_picture_corner(&mut self, corner: Option<f64>, cx: &mut Context<Self>) {
+        let Some(picture) = &mut self.picture else { return };
+        let current = &mut self.settings.corner_radius;
+        let next = match corner {
+            Some(corner) => {
+                picture.saved_corner.get_or_insert(*current);
+                corner
+            }
+            None => picture.saved_corner.take().unwrap_or(*current),
+        };
+        if (std::mem::replace(current, next) - next).abs() > f64::EPSILON {
+            cx.notify();
+        }
     }
 
     pub(super) fn picture_share(&self) -> f32 {

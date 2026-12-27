@@ -74,10 +74,16 @@ impl FreshSettings {
 
     fn try_on(&mut self, preset: &'static Preset, over: bool, cx: &mut Context<Self>) {
         let next = if over { Some(preset) } else { self.tried.filter(|tried| tried.id != preset.id) };
-        if self.tried != next {
-            self.tried = next;
-            cx.notify();
+        self.show_tried(next, cx);
+    }
+
+    pub(super) fn show_tried(&mut self, next: Option<&'static Preset>, cx: &mut Context<Self>) {
+        if self.tried == next {
+            return;
         }
+        self.tried = next;
+        self.stage.try_corner(next.map(|preset| preset.radius), cx);
+        cx.notify();
     }
 
     pub(super) fn picture_theme(&self, cx: &App) -> Rc<Theme> {
