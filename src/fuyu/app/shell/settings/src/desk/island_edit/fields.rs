@@ -1,8 +1,9 @@
 use app_shell_core::{
     motion::preset::{MAX_SPEED, MIN_SPEED},
     open::scenes::Scene,
-    pages::layout::arrange,
+    pages::layout::{Dock, PageLayout, arrange},
 };
+use serde::Deserialize;
 use serde_json::json;
 
 use super::{
@@ -47,6 +48,29 @@ struct Field {
     path: Vec<String>,
     before: Option<Value>,
     after: Option<Value>,
+}
+
+impl Field {
+    fn check_dock(&self, raw: &Value) -> Result<(), IslandError> {
+        let [layout, docks, page] = self.path.as_slice() else { return Ok(()) };
+        if layout != "layout" || docks != "docks" {
+            return Ok(());
+        }
+        let mut merged = PageLayout::default();
+        if let Some(saved) = at(raw, &[layout, docks])? {
+            merged.docks = Deserialize::deserialize(saved).map_err(|_| Invalid)?;
+        }
+        let target = self.after.as_ref().map(Dock::deserialize).transpose()
+            .map_err(|_| Invalid)?.unwrap_or(Dock::Top);
+        let mut expected = merged.clone().cleaned();
+        expected.set_dock(page, target);
+        merged.set_dock(page, target);
+        let shown = merged.cleaned();
+        if expected.docks.iter().any(|(key, side)| shown.docks.get(key) != Some(side)) {
+            return Err(Conflict);
+        }
+        Ok(())
+    }
 }
 
 pub(super) struct Patch {
@@ -206,6 +230,7 @@ impl Patch {
             if at(raw, &field.path)? != field.before.as_ref() {
                 return Err(Conflict);
             }
+            field.check_dock(raw)?;
         }
         Ok(())
     }
@@ -244,6 +269,8 @@ impl Patch {
     }
 
     pub(super) fn current(&self, raw: &Value) -> bool {
-        self.fields.iter().all(|field| at(raw, &field.path) == Ok(field.after.as_ref()))
+        self.fields.iter().all(|field| {
+            at(raw, &field.path) == Ok(field.after.as_ref()) && field.check_dock(raw).is_ok()
+        })
     }
 }

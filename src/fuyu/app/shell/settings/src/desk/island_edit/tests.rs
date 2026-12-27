@@ -1,3 +1,5 @@
+use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+
 use app_kernel::Preferences;
 use app_kit::form::Value::{Flag, Many, Number, Text};
 use serde_json::json;
@@ -17,13 +19,18 @@ fn plan(desk: &Desk, path: &str, input: Input) -> Result<IslandEdit, IslandError
     let snapshot = desk.island_snapshot();
     let mut next = snapshot.shown.clone();
     let key = format!("island/{path}");
+    let rust = offer("rust#page");
+    let mut node = offer("node/more#page.1/a");
+    node.title.clone_from(&rust.title);
     let facts = Facts {
-        pages: vec![offer("rust#page"), offer("node/more#page.1/a")],
+        pages: vec![rust, node],
         bar: vec![offer("node/more#bar.1/a"), offer("rust#bar")],
         ..Facts::default()
     };
     assert!(island::store(&mut next, &facts, &key, &input));
-    IslandEdit::plan(&snapshot.raw?, &snapshot.shown, &mut next, &facts, &key, &input, [false; 2])
+    let wings = desk.wings().0;
+    let sides = [wings.left.on, wings.right.on];
+    IslandEdit::plan(&snapshot.raw?, &snapshot.shown, &mut next, &facts, &key, &input, sides)
 }
 
 #[test]
@@ -154,6 +161,79 @@ fn literal_page_keys_merge_with_other_pages_and_follow_global_removes_one_overri
     kept.set(WINGS, &json!({"left":{"on":true}})).unwrap();
     assert_eq!(desk.edit_island(&dock), Err(Conflict));
     assert_eq!(raw(&desk), Ok(latest));
+}
+
+#[test]
+fn only_one_page_can_take_the_last_dock_in_either_save_order() {
+    let rust = ("rust#page", "left");
+    let node = ("node/more#page.1/a", "right");
+    for (prefix, first, last) in [("z", rust, node), ("a", node, rust), ("a", rust, node)] {
+        let mut expected = json!({"layout":{"docks":{},"future":7},"other":[1,2]});
+        for i in 0..63 {
+            expected["layout"]["docks"][format!("{prefix}/offline#{i}")] = json!("left");
+        }
+        let (home, kept, desk) = setup(expected.clone());
+        kept.set(WINGS, &json!({"left":{"on":true},"right":{"on":true}})).unwrap();
+        let writes = Arc::new(AtomicUsize::new(0));
+        let count = writes.clone();
+        kept.on_change(Arc::new(move |_| { count.fetch_add(1, Ordering::Relaxed); }));
+        let dock = |page: &str, side: &'static str| {
+            plan(&desk, &format!("wing_page/{page}"), Text(side.into())).unwrap()
+        };
+        let winner = dock(first.0, first.1);
+        let loser = dock(last.0, last.1);
+        let repeat = dock(first.0, first.1);
+        assert_eq!(desk.edit_island(&winner), Ok(None));
+        assert_eq!(desk.edit_island(&loser), Err(Conflict));
+        assert_eq!(desk.edit_island(&repeat), Err(Conflict));
+        assert_eq!(desk.edit_island(&dock(first.0, first.1)), Ok(None));
+        assert_eq!(writes.load(Ordering::Relaxed), 1);
+        expected["layout"]["docks"][first.0] = json!(first.1);
+        assert_eq!(raw(&desk), Ok(expected.clone()));
+        let reopen = || Desk::new(Preferences::open(home.path().join("settings.json")).0);
+        assert_eq!(json!(reopen().island().0.layout.docks), expected["layout"]["docks"]);
+
+        assert_eq!(desk.edit_island(&dock(first.0, last.1)), Ok(None));
+        assert_eq!(json!(reopen().island().0.layout.docks)[first.0], last.1);
+        assert_eq!(desk.edit_island(&dock(first.0, "top")), Ok(None));
+        expected["layout"]["docks"].as_object_mut().unwrap().remove(first.0);
+        assert_eq!(json!(reopen().island().0.layout.docks), expected["layout"]["docks"]);
+        assert_eq!(desk.edit_island(&loser), Ok(None));
+        assert_eq!(writes.load(Ordering::Relaxed), 4);
+        expected["layout"]["docks"][last.0] = json!(last.1);
+        let again = reopen();
+        assert_eq!(raw(&again), Ok(expected.clone()));
+        assert_eq!(json!(again.island().0.layout.docks), expected["layout"]["docks"]);
+    }
+}
+
+#[test]
+fn old_docks_do_not_hide_a_moved_page_or_block_unrelated_edits() {
+    let mut visible = json!({});
+    for i in 0..63 {
+        visible[format!("a/offline#{i}")] = json!("right");
+    }
+    let mut expected = json!({"layout":{"docks":visible}});
+    expected["layout"]["docks"][""] = json!("right");
+    expected["layout"]["docks"]["old"] = json!("top");
+    expected["layout"]["docks"]["rust#page"] = json!("left");
+    let (home, kept, desk) = setup(expected.clone());
+    let move_page = plan(&desk, "wing_page/rust#page", Text("right".into())).unwrap();
+    expected["layout"]["docks"]["another"] = json!("left");
+    visible["another"] = json!("left");
+    kept.set(ISLAND, &expected).unwrap();
+    assert_eq!(desk.edit_island(&move_page), Err(Conflict));
+    assert_eq!(raw(&desk), Ok(expected.clone()));
+    expected["layout"]["docks"]["unknown"] = json!("future");
+    kept.set(ISLAND, &expected).unwrap();
+    assert_eq!(desk.edit_island(&move_page), Err(Invalid));
+    for (path, on) in [("hover_takes_keyboard", true), ("opens_for_files", false)] {
+        assert_eq!(desk.edit_island(&plan(&desk, path, Flag(on)).unwrap()), Ok(None));
+        expected[path] = json!(on);
+    }
+    let again = Desk::new(Preferences::open(home.path().join("settings.json")).0);
+    assert_eq!(raw(&again), Ok(expected));
+    assert_eq!(json!(again.island().0.layout.docks), visible);
 }
 
 #[test]
