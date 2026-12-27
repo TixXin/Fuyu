@@ -12,6 +12,7 @@ mod place;
 mod pages;
 mod panels;
 mod plugins;
+mod save_issues;
 mod size;
 #[cfg(test)]
 mod tests;
@@ -82,6 +83,7 @@ pub struct FreshSettings {
     kept: Preferences,
     known: Known,
     general: general::General,
+    issues: Option<save_issues::Review>,
     appearance: appearance::Page,
     notices: notices::Page,
     reading: Cell<u64>,
@@ -117,8 +119,18 @@ impl FreshSettings {
         Self::make(opened, false, window, cx)
     }
 
+    pub fn new_offscreen(opened: OpenFresh, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let stage = Stage::new(opened.island.as_ref(), true, window, cx);
+        Self::with_stage(opened, false, stage, window, cx)
+    }
+
     fn make(opened: OpenFresh, hidden: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let OpenFresh { source, kept, island } = opened;
+        let stage = Stage::new(opened.island.as_ref(), hidden, window, cx);
+        Self::with_stage(opened, hidden, stage, window, cx)
+    }
+
+    fn with_stage(opened: OpenFresh, hidden: bool, stage: Stage, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let OpenFresh { source, kept, .. } = opened;
         let ground = kept.get::<String>(GROUND).ok().flatten();
         let side = kept.get::<Side>(SIDEBAR).ok().flatten().unwrap_or_default();
         let sizes = kept.get::<Sizes>(SIZES).ok().flatten().unwrap_or_default();
@@ -148,19 +160,22 @@ impl FreshSettings {
                 }
             }));
             heard.push(cx.on_release(|this, cx| {
+                this.issues = None;
                 this.stage.let_go(cx);
                 let rest = this.rest();
                 cx.background_spawn(async move { rest() }).detach();
             }));
             heard.push(cx.on_app_quit(|this, _| {
+                this.issues = None;
                 this.rest()();
                 async {}
             }));
         }
-        let made = Self {
+        let mut made = Self {
             source,
             known: Known::default(),
             general: general::General::default(),
+            issues: None,
             appearance: appearance::Page::new(hidden),
             notices: notices::Page::default(),
             reading: Cell::new(0),
@@ -169,7 +184,7 @@ impl FreshSettings {
             at: pages::HOME.into(),
             origin: None,
             arrive: Arrive::default(),
-            stage: Stage::new(island.as_ref(), hidden, window, cx),
+            stage,
             shelf: Shelf::new(Theme::of(cx).lang, window, cx),
             form,
             rows: Vec::new(),
@@ -193,6 +208,9 @@ impl FreshSettings {
             stretch: None,
             _heard: heard,
         };
+        if !hidden {
+            made.observe_saves(window, cx);
+        }
         made.reload(cx);
         made
     }
@@ -222,6 +240,9 @@ impl FreshSettings {
                         return;
                     }
                     this.general.reloaded(&known);
+                    if let Some(review) = &mut this.issues {
+                        review.read(&known);
+                    }
                     this.appearance.reloaded(&known.look);
                     this.notices.reloaded(&known.notices);
                     this.known = known;
@@ -246,6 +267,7 @@ impl FreshSettings {
         let parent = if self.at == to { from } else { pages::above(&to, &self.known.facts.cards) };
         let after = parent.map_or_else(|| to.clone(), SharedString::from);
         if self.at != to {
+            self.close_review(cx);
             if self.at == pages::HOME {
                 self.leave_home(window, cx);
             }
@@ -404,13 +426,14 @@ impl Render for FreshSettings {
                 let _ = picked.update(cx, |this, cx| this.size_picked(&id, window, cx));
             });
         let ground = self.ground_button(lang, cx);
+        let review = self.review_entry(&theme, cx);
         let shell = SideShell::new(&self.sides, self.ground)
             .appearance(self.panels.layout.style)
             .strip(Strip::new().right(sizes).right(ground))
             .tabs(Panels::wide(), capsules)
             .trail(trail)
             .sidebar(Word::Pages.shared(theme.lang), sidebar)
-            .sheet(div().size_full().flex().flex_col().children(problem).child(page));
+            .sheet(div().size_full().flex().flex_col().children(review).children(problem).child(page));
         div()
             .id("fresh-settings")
             .size_full()

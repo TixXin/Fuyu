@@ -1,0 +1,141 @@
+use app_kit::Lang;
+use gpui::SharedString;
+
+use super::{Review, Setting, attention, field, pending};
+use crate::{AtLogin, SaveIssue, SaveOutcome, SaveTarget, Word, spec::text};
+
+pub(super) struct Summary {
+    pub count: u64,
+    pub waiting: u64,
+    pub label: SharedString,
+    pub extra: Option<SharedString>,
+}
+
+impl Review {
+    pub(super) fn summary(&self, lang: Lang) -> Summary {
+        let mut count = self.shown.omitted;
+        let mut waiting = self.shown.omitted_pending;
+        let mut certain = count == 0;
+        for entry in &self.shown.entries {
+            match entry.outcome {
+                None => waiting += 1,
+                Some(outcome) if outcome.needs_attention() => {
+                    count += 1;
+                    certain &= outcome == SaveOutcome::NotWritten && !self.changed.contains(&entry.id.number());
+                }
+                _ => {}
+            }
+        }
+        let label = if count == 0 && waiting == 0 {
+            text(lang, "已核对", "Review complete")
+        } else if count == 0 {
+            format!("{} · {waiting}", text(lang, "正在处理", "Saving")).into()
+        } else {
+            let title = if certain {
+                text(lang, "查看未保存的更改", "Review unsaved changes")
+            } else {
+                text(lang, "查看待核对的更改", "Review changes")
+            };
+            format!("{title} · {count}").into()
+        };
+        let mut extra = Vec::new();
+        if self.shown.omitted > 0 {
+            let n = self.shown.omitted;
+            extra.push(match lang {
+                Lang::Zh => format!("另有 {n} 项未列出，请回到对应设置核对。"),
+                Lang::En => format!("{n} more not listed. Check the settings directly."),
+            });
+        }
+        if waiting > 0 {
+            extra.push(match lang {
+                Lang::Zh => format!("{waiting} 项仍在处理，请稍候。"),
+                Lang::En => format!("Still saving {waiting}. Please wait."),
+            });
+        }
+        Summary { count, waiting, label, extra: (!extra.is_empty()).then(|| extra.join("  ").into()) }
+    }
+
+    pub(super) fn words(&self, entry: &SaveIssue, now: Option<Setting>, lang: Lang) -> Words {
+        let change = self.change(entry);
+        let title = match entry.target {
+            SaveTarget::AtLogin => Word::LoginFeedback,
+            SaveTarget::Language { .. } => Word::AppLanguage,
+            SaveTarget::IslandShown { .. } => Word::ShowFuyu,
+            _ => Word::Settings,
+        }.shared(lang);
+        let current = now.map(|value| value.label().shared(lang)).unwrap_or_else(|| {
+            if self.checking { Word::ReadingSetting.shared(lang) } else { text(lang, "未知", "Unknown") }
+        });
+        let values = if let Some(change) = change {
+            let proposed = match change.to {
+                Setting::Show(true) => Word::ShowIsland,
+                Setting::Show(false) => Word::HideIsland,
+                other => other.label(),
+            }.text(lang);
+            match lang {
+                Lang::Zh if matches!(now, Some(Setting::Show(_))) => format!("{current}，你选了{proposed}"),
+                Lang::Zh => format!("现在是{current}，你选了{proposed}"),
+                Lang::En => format!("Now: {current}  ·  You chose: {proposed}"),
+            }
+        } else {
+            match lang {
+                Lang::Zh => format!("当前为{current}，上次的选择未记录"),
+                Lang::En => format!("Now: {current}  ·  Previous choice not recorded"),
+            }
+        };
+        let status = if self.checking {
+            Word::ReadingSetting.shared(lang)
+        } else if field(&entry.target).is_some_and(|key| pending(&self.shown, key)) {
+            Word::SavingSetting.shared(lang)
+        } else if now.is_none() {
+            text(lang, "请重新读取", "Reload to check")
+        } else if change.is_some_and(|change| Some(change.to) == now) {
+            text(lang, "已是所选值，无需再改", "Already set as chosen")
+        } else if self.changed.contains(&entry.id.number()) {
+            text(lang, "值有变化，请核对", "Value changed")
+        } else if entry.outcome == Some(SaveOutcome::NotWritten) {
+            Word::NotApplied.shared(lang)
+        } else {
+            text(lang, "结果待核对", "Check the result")
+        };
+        let hint = match entry.target {
+            SaveTarget::Language { .. } => Word::AppLanguageHelp.shared(lang),
+            SaveTarget::IslandShown { .. } if cfg!(target_os = "macos") => {
+                text(lang, "隐藏后浮屿仍在运行，可从菜单栏找回岛屿。", "Fuyu keeps running. Restore the island from the menu bar.")
+            }
+            SaveTarget::IslandShown { .. } => {
+                text(lang, "隐藏后浮屿仍在运行，可从系统托盘找回岛屿。", "Fuyu keeps running. Restore the island from the system tray.")
+            }
+            SaveTarget::AtLogin if now == Some(Setting::Login(AtLogin::Blocked)) => {
+                if cfg!(target_os = "macos") { Word::LoginPendingMac } else { Word::LoginPending }.shared(lang)
+            }
+            SaveTarget::AtLogin if cfg!(target_os = "macos") => {
+                text(lang, "请在「系统设置」的「登录项」中核对浮屿。", "Check Fuyu in Login Items in System Settings.")
+            }
+            SaveTarget::AtLogin => {
+                text(lang, "请在任务管理器的「启动应用」中核对浮屿。", "Check Fuyu under Startup apps in Task Manager.")
+            }
+            _ => text(lang, "请到对应设置核对。", "Check this setting directly."),
+        };
+        Words { title, values: values.into(), status, hint }
+    }
+}
+
+pub(super) struct Words {
+    pub title: SharedString,
+    pub values: SharedString,
+    pub status: SharedString,
+    pub hint: SharedString,
+}
+
+pub(super) fn page_name(review: &Review, lang: Lang) -> SharedString {
+    let number = review.start + 1;
+    let total = review.shown.entries.iter().filter(attention).count();
+    let end = total.min(review.start + super::PER_PAGE);
+    let title = text(lang, "核对更改", "Review changes");
+    if total > super::PER_PAGE {
+        format!("{title} · {number}–{end} / {total}").into()
+    } else {
+        title
+    }
+}
