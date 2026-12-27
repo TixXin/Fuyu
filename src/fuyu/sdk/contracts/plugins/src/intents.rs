@@ -1,4 +1,8 @@
-use std::{collections::VecDeque, path::PathBuf, sync::Mutex};
+use std::{
+    collections::{HashSet, VecDeque},
+    path::PathBuf,
+    sync::{Mutex, MutexGuard},
+};
 
 use fuyu_api::{BoxFuture, Caller, Failure, service};
 use serde::{Deserialize, Serialize};
@@ -162,30 +166,102 @@ impl Choices {
     }
 
     pub fn forget(&self, plugin: &str) {
+        self.invalidate(|owner, _, target| owner == plugin || target.plugin == plugin);
+    }
+
+    fn invalidate(&self, gone: impl Fn(&str, Kind, &Target) -> bool) {
         let mut all = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        all.pending.retain_mut(|(_, who, _, targets)| {
-            for one in targets.iter_mut() {
-                if one.target.plugin == plugin { one.gone = true; }
+        all.pending.retain_mut(|(_, owner, query, candidates)| {
+            for one in candidates.iter_mut() {
+                if gone(owner, query.kind, &one.target) {
+                    one.gone = true;
+                }
             }
-            who != plugin && targets.iter().any(|one| !one.gone)
+            candidates.iter().any(|one| !one.gone)
         });
     }
 }
 
 #[derive(Default)]
-pub struct FakeIntents {
+struct Simulation {
     choices: Choices,
-    targets: Mutex<Vec<(Kind, Target)>>,
-    sent: Mutex<Vec<Dispatch>>,
+    targets: Vec<(Kind, Target)>,
+    disabled: HashSet<String>,
+    sent: Vec<Dispatch>,
 }
 
+fn declaration(kind: Kind, target: &Target) -> (&str, &str, &str) {
+    (&target.plugin, &target.command, kind.name())
+}
+
+fn in_path(caller: &Caller, plugin: &str) -> bool {
+    caller.path.iter().any(|id| id.as_ref() == plugin)
+}
+
+/// 在内存里模拟选择和投递。不会启动插件、打开窗口或读取文件。
+/// 直接调用时用 `Caller::of` 指定发送者。通过 `fuyu_plugin::fake::Fake` 调用时，发送者是 `test-plugin`。
+///
+/// ```
+/// use fuyu_api::{Caller, Failure};
+/// use fuyu_contracts_plugins::intents::{Dispatch, FakeIntents, Find, Intents, Kind, Payload, Target};
+///
+/// # async fn example() -> Result<(), Failure> {
+/// let fake = FakeIntents::default();
+/// let sender = Caller::of(&"sidebar".into());
+/// fake.set(vec![(Kind::Files, Target {
+///     plugin: "reader".into(), command: "open".into(), title: "打开".into(), ticket: 0,
+/// })]);
+/// let query = Find { kind: Kind::Files, count: 1 };
+/// let target = fake.find(sender.clone(), query).await?.remove(0);
+/// fake.reinstall("reader");
+/// let payload = Payload::Files(vec!["a.txt".into()]);
+/// let error = fake.dispatch(sender, Dispatch { target, payload }).await.unwrap_err();
+/// assert!(error.is(Failure::PEER_GONE));
+/// assert!(fake.sent().is_empty());
+/// # Ok(())
+/// # }
+/// # let mut call = std::pin::pin!(example());
+/// # let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+/// # assert_eq!(call.as_mut().poll(&mut cx), std::task::Poll::Ready(Ok(())));
+/// ```
+#[derive(Default)]
+pub struct FakeIntents(Mutex<Simulation>);
+
 impl FakeIntents {
-    pub fn set(&self, targets: Vec<(Kind, Target)>) {
-        *self.targets.lock().unwrap_or_else(|e| e.into_inner()) = targets;
+    fn lock(&self) -> MutexGuard<'_, Simulation> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// 给出完整的接收列表。票号填 0，投递时用 `find` 返回的原项。
+    /// 按插件 ID、命令 ID 和种类认目标。撤掉再加回来也要重选。改标题和排序不影响旧选择。
+    /// 只撤接收命令不影响该插件发起的查询。整包替换另调 [`Self::reinstall`]。
+    /// 休眠唤醒或试装失败后恢复原对象时，保留原列表即可。
+    pub fn set(&self, targets: Vec<(Kind, Target)>) {
+        let current: HashSet<_> = targets.iter().map(|(kind, t)| declaration(*kind, t)).collect();
+        let mut state = self.lock();
+        state.choices.invalidate(|_, kind, t| !current.contains(&declaration(kind, t)));
+        state.targets = targets;
+    }
+
+    /// 同版重装、换运行时或主动回退成功时调用。这个插件发起的旧查询和指向它的旧选择都失效。
+    /// 列表和启用状态不变。发送者没有接收命令也能用它的插件 ID。
+    pub fn reinstall(&self, plugin: &str) {
+        self.lock().choices.forget(plugin);
+    }
+
+    /// 默认启用。停用后，其他人查不到它，它自己查会收到 `peer-gone`。重新启用后双方都要重选。
+    pub fn set_enabled(&self, plugin: &str, enabled: bool) {
+        let mut state = self.lock();
+        if enabled {
+            state.disabled.remove(plugin);
+        } else if state.disabled.insert(plugin.to_owned()) {
+            state.choices.forget(plugin);
+        }
+    }
+
+    /// 只记成功的模拟投递，按投递顺序返回。
     pub fn sent(&self) -> Vec<Dispatch> {
-        self.sent.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.lock().sent.clone()
     }
 }
 
@@ -193,20 +269,35 @@ impl Intents for FakeIntents {
     fn find(&self, caller: Caller, query: Find) -> BoxFuture<'_, Result<Vec<Target>, Failure>> {
         Box::pin(async move {
             query.check()?;
-            let targets = self.targets.lock().unwrap_or_else(|e| e.into_inner());
-            let matches = targets.iter().filter(|(kind, _)| *kind == query.kind);
-            Ok(self.choices.offer(caller.plugin().unwrap_or_default(), query, matches.map(|(_, t)| t.clone()).collect()))
+            let state = self.lock();
+            let owner = caller.plugin().unwrap_or_default();
+            if state.disabled.contains(owner) {
+                return Err(Failure::new(Failure::PEER_GONE, "the sender is disabled"));
+            }
+            let matches = state.targets.iter()
+                .filter(|(kind, t)| {
+                    *kind == query.kind && !state.disabled.contains(&t.plugin) && !in_path(&caller, &t.plugin)
+                })
+                .map(|(_, t)| t.clone())
+                .collect();
+            Ok(state.choices.offer(owner, query, matches))
         })
     }
 
     fn dispatch(&self, caller: Caller, request: Dispatch) -> BoxFuture<'_, Result<Receipt, Failure>> {
         Box::pin(async move {
-            let (receipt, wanted) = self.choices.take(caller.plugin().unwrap_or_default(), &request)?;
-            let targets = self.targets.lock().unwrap_or_else(|e| e.into_inner());
-            if !targets.iter().any(|(kind, t)| *kind == wanted && t.plugin == receipt.plugin && t.command == receipt.command) {
+            let mut state = self.lock();
+            let (receipt, kind) = state.choices.take(caller.plugin().unwrap_or_default(), &request)?;
+            if in_path(&caller, &receipt.plugin) {
+                return Err(Failure::new(Failure::BAD_PARAMS, "circular command"));
+            }
+            let chosen = declaration(kind, &request.target);
+            if state.disabled.contains(&receipt.plugin)
+                || !state.targets.iter().any(|(kind, t)| declaration(*kind, t) == chosen)
+            {
                 return Err(Failure::new(Failure::PEER_GONE, "the target went away"));
             }
-            self.sent.lock().unwrap_or_else(|e| e.into_inner()).push(request);
+            state.sent.push(request);
             Ok(receipt)
         })
     }
