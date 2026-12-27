@@ -80,6 +80,14 @@ impl Sides {
         was_open
     }
 
+    pub const fn is_drawer_open(&self) -> bool {
+        self.is_drawer_open
+    }
+
+    pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.handle, cx);
+    }
+
     pub(super) fn drawer(&self, window: &Window, cx: &App) -> f32 {
         self.drawer.now(window, cx)
     }

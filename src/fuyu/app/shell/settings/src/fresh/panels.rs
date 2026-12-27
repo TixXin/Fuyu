@@ -208,6 +208,14 @@ impl Panels {
         });
     }
 
+    pub(super) fn enter(&self, window: &mut Window, cx: &mut App) {
+        match self.panel {
+            Panel::Menu => self.menu.update(cx, |menu, cx| menu.focus(window, cx)),
+            Panel::Changed => self.changed.update(cx, |list, cx| list.focus(window, cx)),
+            Panel::Search => self.search.update(cx, |search, cx| search.focus(window, cx)),
+        }
+    }
+
     pub(super) fn capsule(&self, on_right: bool, cx: &Context<FreshSettings>) -> Capsule {
         let this = cx.entity().downgrade();
         let mut made = Capsule::new(("panels", usize::from(on_right)), Word::SidebarShows.shared(self.lang));

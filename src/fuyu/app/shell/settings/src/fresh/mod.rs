@@ -129,6 +129,7 @@ pub struct FreshSettings {
     writing: Shared<Task<()>>,
     ground: Ground,
     sides: Entity<Sides>,
+    is_drawer_out: bool,
     sizes: Sizes,
     stretch: Option<Stretch>,
     window: AnyWindowHandle,
@@ -146,6 +147,17 @@ impl FreshSettings {
         let side = kept.get::<Side>(SIDEBAR).ok().flatten().unwrap_or_default();
         let sizes = kept.get::<Sizes>(SIZES).ok().flatten().unwrap_or_default();
         let sides = cx.new(|cx| Sides::new(side.open, side.on_right, cx));
+        let slid = cx.observe_in(&sides, window, |this, sides, window, cx| {
+            let is_out = sides.read(cx).is_drawer_open();
+            if std::mem::replace(&mut this.is_drawer_out, is_out) == is_out || !window.last_input_was_keyboard() {
+                return;
+            }
+            if is_out {
+                this.panels.enter(window, cx);
+            } else {
+                sides.update(cx, |sides, cx| sides.focus(window, cx));
+            }
+        });
         let moved = cx.subscribe(&sides, |this, _, now: &SidesChanged, cx| {
             let side = Side {
                 open: now.open,
@@ -156,6 +168,7 @@ impl FreshSettings {
         let form = cx.new(|cx| Form::new(FormSpec::default(), cx));
         let mut heard = vec![
             moved,
+            slid,
             cx.subscribe_in(&form, window, Self::hear),
             cx.subscribe(&form, Self::look_moved),
             cx.subscribe_in(&form, window, Self::browse),
@@ -222,6 +235,7 @@ impl FreshSettings {
                 .unwrap_or_default(),
             kept,
             sides,
+            is_drawer_out: false,
             sizes,
             stretch: None,
             _heard: heard,
