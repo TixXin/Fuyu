@@ -1,0 +1,257 @@
+use std::{fs, sync::Arc};
+
+use app_kernel::Preferences;
+use app_kit::{Spec, Theme, form::Value::{Flag, Number, Text}, install};
+use gpui::{Entity, TestAppContext, VisualTestContext};
+use serde_json::json;
+
+use super::*;
+use crate::{Desk, Target, tests::source::{Told, facts, offer}};
+
+const DELAY: &str = "island/open_delay_ms";
+
+fn setup() -> (tempfile::TempDir, Preferences, Arc<Desk>) {
+    let home = tempfile::tempdir().unwrap();
+    let kept = Preferences::open(home.path().join("settings.json")).0;
+    let desk = Arc::new(Desk::new(kept.clone()));
+    (home, kept, desk)
+}
+
+fn open(
+    cx: &mut TestAppContext,
+    source: Arc<dyn Source>,
+    lang: Lang,
+) -> (Entity<SettingsWindow>, &mut VisualTestContext) {
+    cx.update(|cx| install(Theme::new(&Spec { lang, ..Spec::default() }), cx));
+    let (shown, cx) = cx.add_window_view(|window, cx| {
+        SettingsWindow::new(source, Target::Page("opening"), window, cx)
+    });
+    cx.run_until_parked();
+    (shown, cx)
+}
+
+#[gpui::test]
+fn rapid_edits_keep_their_order_and_read_back_external_fields(cx: &mut TestAppContext) {
+    let (_home, kept, desk) = setup();
+    let (shown, cx) = open(cx, desk, Lang::En);
+    cx.update(|window, cx| {
+        shown.update(cx, |view, cx| {
+            view.change(DELAY, &Number(150.0), window, cx);
+            view.change(DELAY, &Number(450.0), window, cx);
+            view.change("island/shows_name", &Flag(true), window, cx);
+            assert_eq!(view.island.open_delay_ms, 450.0);
+        });
+        kept.set("island", &json!({
+            "bar_items":[{"id":"node/thing#bar","zone":"left","custom":1}],
+            "scenes":{"quiet_in_fullscreen":false},"extra":42,
+        })).unwrap();
+    });
+    cx.run_until_parked();
+    let saved = kept.get::<Json>("island").unwrap().unwrap();
+    assert_eq!(saved, json!({
+        "bar_items":[{"id":"node/thing#bar","zone":"left","custom":1}],
+        "scenes":{"quiet_in_fullscreen":false},"extra":42,
+        "open_delay_ms":450.0,"shows_name":true
+    }));
+    shown.read_with(cx, |view, _| {
+        assert_eq!(view.island.open_delay_ms, 450.0);
+        assert_eq!(view.island.bar_items[0].id, "node/thing#bar");
+        assert!(view.problem.is_none());
+    });
+}
+
+#[gpui::test]
+fn a_conflict_does_not_authorize_the_next_queued_value_or_cancel_unrelated_edits(cx: &mut TestAppContext) {
+    let (_home, kept, desk) = setup();
+    let (shown, cx) = open(cx, desk, Lang::En);
+    cx.update(|window, cx| {
+        shown.update(cx, |view, cx| {
+            view.change(DELAY, &Number(200.0), window, cx);
+            view.change(DELAY, &Number(50.0), window, cx);
+            view.change("island/arrows", &Flag(false), window, cx);
+        });
+        kept.set("island", &json!({"open_delay_ms":350})).unwrap();
+    });
+    cx.run_until_parked();
+    assert_eq!(kept.get::<Json>("island").unwrap(), Some(json!({"open_delay_ms":350,"arrows":false})));
+    shown.read_with(cx, |view, _| {
+        assert_eq!(view.island.open_delay_ms, 350.0);
+        let warning = view.problem.as_ref().unwrap();
+        assert!(warning.contains("Hover time") && warning.contains("Conflicting"));
+    });
+}
+
+#[gpui::test]
+fn a_changed_parent_stops_a_preview_edit_and_refreshes_the_form(cx: &mut TestAppContext) {
+    let (_home, kept, desk) = setup();
+    kept.set("island", &json!({"trigger":"preview"})).unwrap();
+    let (shown, cx) = open(cx, desk, Lang::Zh);
+    cx.update(|window, cx| {
+        shown.update(cx, |view, cx| {
+            view.change("island/peek_auto_expand_ms", &Text("1500".into()), window, cx);
+        });
+        kept.set("island", &json!({"trigger":"click"})).unwrap();
+    });
+    cx.run_until_parked();
+    assert_eq!(kept.get::<Json>("island").unwrap(), Some(json!({"trigger":"click"})));
+    shown.read_with(cx, |view, cx| {
+        assert!(view.problem.as_ref().unwrap().contains("冲突"));
+        assert!(view.form.read(cx).value("island/peek_auto_expand_ms").is_none());
+    });
+}
+
+#[gpui::test]
+fn closing_does_not_retry_a_failed_write_and_reopening_reports_it_once(cx: &mut TestAppContext) {
+    let (home, kept, desk) = setup();
+    let path = home.path().join("settings.json");
+    let (shown, first) = open(cx, desk.clone(), Lang::Zh);
+    fs::create_dir(&path).unwrap();
+    first.update(move |window, cx| {
+        shown.update(cx, |view, cx| view.change(DELAY, &Number(200.0), window, cx));
+        window.remove_window();
+    });
+    first.run_until_parked();
+    fs::remove_dir(path).unwrap();
+    let (shown, next) = open(cx, desk.clone(), Lang::En);
+    shown.read_with(next, |view, _| {
+        let message = view.problem.as_ref().unwrap();
+        assert!(message.contains("Hover time") && message.contains("Write failed"));
+        assert_eq!(view.island.open_delay_ms, 0.0);
+    });
+    next.update(move |window, _| {
+        drop(shown);
+        window.remove_window();
+    });
+    next.run_until_parked();
+    let (shown, last) = open(cx, desk, Lang::Zh);
+    shown.read_with(last, |view, _| assert!(view.problem.is_none()));
+    assert_eq!(kept.get::<Json>("island").unwrap(), None);
+}
+
+#[gpui::test]
+fn an_undelivered_receipt_reaches_an_already_reopened_window(cx: &mut TestAppContext) {
+    let (home, kept, desk) = setup();
+    let mut edits = Edits { mailbox: desk.island_failures(), ..Edits::default() };
+    let (mut island, _) = edits.loaded(desk.island_snapshot());
+    let work = edits.plan(&mut island, &Facts::default(), DELAY, &Number(500.0), [false; 2]);
+    fs::create_dir(home.path().join("settings.json")).unwrap();
+    let receipt = work.save(desk.as_ref());
+    let (shown, cx) = open(cx, desk, Lang::Zh);
+    drop(receipt);
+    cx.run_until_parked();
+    shown.read_with(cx, |view, _| {
+        let message = view.problem.as_ref().unwrap();
+        assert!(message.contains("悬停") && message.contains("写入失败"));
+    });
+    assert_eq!(kept.get::<Json>("island").unwrap(), None);
+}
+
+#[gpui::test]
+fn closing_right_after_receiving_an_error_keeps_the_failure_but_not_the_request(cx: &mut TestAppContext) {
+    let (home, kept, desk) = setup();
+    let path = home.path().join("settings.json");
+    let (shown, first) = open(cx, desk.clone(), Lang::En);
+    fs::create_dir(&path).unwrap();
+    first.update(|window, cx| {
+        shown.update(cx, |view, cx| view.change(DELAY, &Number(200.0), window, cx));
+    });
+    first.run_until_parked();
+    shown.read_with(first, |view, _| {
+        assert!(view.problem.as_ref().unwrap().contains("Write failed"));
+        assert_eq!(view.island.open_delay_ms, 0.0);
+    });
+    fs::remove_dir(path).unwrap();
+    first.update(move |window, _| {
+        drop(shown);
+        window.remove_window();
+    });
+    first.run_until_parked();
+    let (shown, next) = open(cx, desk, Lang::Zh);
+    shown.read_with(next, |view, _| {
+        assert!(view.problem.as_ref().unwrap().contains("写入失败"));
+        assert_eq!(view.island.open_delay_ms, 0.0);
+    });
+    assert_eq!(kept.get::<Json>("island").unwrap(), None);
+}
+
+#[test]
+fn two_rules_and_a_page_with_a_slash_are_distinct_operations() {
+    let source = Told::default();
+    let mut facts = facts();
+    facts.pages.push(offer("node/a#more.1/b"));
+    let mut edits = Edits::default();
+    let (mut shown, _) = edits.loaded(source.island_snapshot());
+    let operations = [
+        ("island/scenes.apps", Value::Many(vec!["foo.exe".into(), "FOO".into(), "bar.exe".into()])),
+        ("island/scenes.apps.action.foo.exe", Text("tuck".into())),
+        ("island/scenes.apps.filled.foo.exe", Flag(true)),
+        ("island/collapse_by_page.node/a#more.1/b", Text("outside".into())),
+    ];
+    let pending = operations.map(|(key, input)| edits.plan(&mut shown, &facts, key, &input, [false; 2]));
+    for write in pending {
+        assert!(write.save(&source).result.is_ok());
+    }
+    let saved = source.island().0;
+    assert_eq!(saved, shown);
+    assert_eq!(saved.scenes.apps.len(), 2);
+    assert!(saved.scenes.apps[0].only_when_filled);
+    assert!(!saved.scenes.apps[1].only_when_filled);
+    assert!(saved.collapse_by_page.contains_key("node/a#more.1/b"));
+}
+
+#[test]
+fn a_reset_then_another_edit_uses_absence_and_a_later_external_value_is_not_adopted() {
+    let (_home, kept, desk) = setup();
+    kept.set("island", &json!({"open_delay_ms":150})).unwrap();
+    let mut edits = Edits::default();
+    let (mut shown, _) = edits.loaded(desk.island_snapshot());
+    let [clear, first, second] = [0.0, 500.0, 200.0].map(|ms| {
+        edits.plan(&mut shown, &Facts::default(), DELAY, &Number(ms), [false; 2])
+    });
+    assert!(clear.save(desk.as_ref()).result.is_ok());
+    assert_eq!(kept.get::<Json>("island").unwrap(), Some(json!({})));
+    assert!(first.save(desk.as_ref()).result.is_ok());
+    kept.set("island", &json!({"open_delay_ms":300})).unwrap();
+    assert_eq!(second.save(desk.as_ref()).result, Err(IslandError::Conflict));
+    assert_eq!(kept.get::<Json>("island").unwrap(), Some(json!({"open_delay_ms":300})));
+}
+
+#[test]
+fn a_failed_parent_cannot_be_replayed_by_a_child_even_if_the_external_choice_matches() {
+    let (home, kept, desk) = setup();
+    let mut edits = Edits::default();
+    let (mut shown, _) = edits.loaded(desk.island_snapshot());
+    let data = Facts::default();
+    let parent = edits.plan(&mut shown, &data, "island/trigger", &Text("preview".into()), [false; 2]);
+    let child = edits.plan(&mut shown, &data, "island/peek.layout", &Text("dual".into()), [false; 2]);
+    let path = home.path().join("settings.json");
+    fs::create_dir(&path).unwrap();
+    assert_eq!(parent.save(desk.as_ref()).result, Err(IslandError::WriteFailed));
+    fs::remove_dir(path).unwrap();
+    kept.set("island", &json!({"trigger":"preview"})).unwrap();
+    assert_eq!(child.save(desk.as_ref()).result, Err(IslandError::Conflict));
+    assert_eq!(kept.get::<Json>("island").unwrap(), Some(json!({"trigger":"preview"})));
+}
+
+#[gpui::test]
+fn a_write_after_the_save_before_delivery_is_read_back_instead_of_the_stale_reply(cx: &mut TestAppContext) {
+    let (_home, kept, desk) = setup();
+    let (shown, cx) = open(cx, desk.clone(), Lang::En);
+    let work = cx.update(|_, cx| {
+        shown.update(cx, |view, _| {
+            view.plugin_views.options.writing();
+            view.island_work(DELAY, &Number(150.0))
+        })
+    });
+    let Work::Island(work) = work else { panic!() };
+    let reply = work.save(desk.as_ref());
+    assert!(reply.result.is_ok());
+    kept.set("island", &json!({"open_delay_ms":400})).unwrap();
+    cx.update(move |window, cx| {
+        shown.update(cx, |view, cx| {
+            view.receive_island(reply, window, cx);
+            assert_eq!(view.island.open_delay_ms, 400.0);
+            assert!(view.problem.as_ref().unwrap().contains("Conflicting"));
+        });
+    });
+}

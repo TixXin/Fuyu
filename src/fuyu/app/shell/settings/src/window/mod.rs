@@ -4,6 +4,7 @@ mod developer;
 mod find;
 mod frame;
 pub(crate) mod hits;
+mod island_write;
 mod layout;
 mod names;
 mod navigation;
@@ -45,7 +46,7 @@ use gpui::{
 };
 
 use crate::{
-    AtLogin, Facts, MacSettings, Offer, Source, Watching, Word, commands, deputy, desktop, island, language,
+    AtLogin, Facts, MacSettings, Offer, Source, Watching, Word, commands, deputy, desktop, language,
     look, mac,
     pages::{self, MARKET, Now, OVERVIEW, PLUGINS, Page, TROUBLE},
     permissions, phones,
@@ -65,6 +66,7 @@ pub use route::Target;
 pub struct SettingsWindow {
     source: Arc<dyn Source>,
     island: IslandSettings,
+    island_edits: island_write::Edits,
     look: LookSettings,
     language: Language,
     desktop: Saved,
@@ -144,6 +146,7 @@ impl SettingsWindow {
         let mut made = Self {
             source,
             island: IslandSettings::default(),
+            island_edits: island_write::Edits::default(),
             look: LookSettings::default(),
             language: Language::default(),
             desktop: Saved::default(),
@@ -192,6 +195,7 @@ impl SettingsWindow {
         };
         made.read_kept(desktop_write::Batch::initial(made.source.as_ref()));
         made.go(target, window, cx);
+        made.watch_island_writes(window, cx);
         made
     }
 
@@ -241,6 +245,7 @@ impl SettingsWindow {
                 this.read_kept(desktop);
                 this.rebuild(window, cx);
                 this.land_when_ready(window, cx);
+                this.show_island_failures();
                 this.plugin_views.options.reloaded(cx);
                 this.watch_permissions(window, cx);
             });
@@ -248,7 +253,7 @@ impl SettingsWindow {
     }
 
     fn read_kept(&mut self, batch: desktop_write::Batch) {
-        let (island, of_island) = self.source.island();
+        let (island, of_island) = self.island_edits.loaded(self.source.island_snapshot());
         let (look, of_look) = self.source.look();
         let (language, of_language) = self.source.language();
         let (desktop, of_desktop) = self.desktop_edits.loaded(batch);
@@ -321,6 +326,7 @@ impl SettingsWindow {
         }
         self.first = first;
         self.problem = None;
+        self.show_island_failures();
         if page == PLUGINS && !self.review.is_empty() {
             self.show_review(SharedString::default());
         }
@@ -348,6 +354,7 @@ impl SettingsWindow {
         self.search
             .update(cx, |search, cx| search.respec(looks(lang), window, cx));
         window.set_window_title(Word::Settings.text(lang));
+        self.show_island_failures();
         self.rebuild(window, cx);
     }
 
@@ -427,7 +434,10 @@ impl SettingsWindow {
             self.change_plugin(key, value, window, cx);
             return;
         }
-        if let Some(write) = self.written(key, value) {
+        if key.starts_with(row::PREFIX) {
+            let work = self.island_work(key, value);
+            self.enqueue(window, cx, work);
+        } else if let Some(write) = self.written(key, value) {
             self.send_all(window, cx, write);
             if key.starts_with(desktop::PREFIX) {
                 self.refresh_desktop(window, cx);
@@ -436,12 +446,6 @@ impl SettingsWindow {
     }
 
     fn written(&mut self, key: &str, value: &Value) -> Option<Write> {
-        if key.starts_with(row::PREFIX) {
-            return island::store(&mut self.island, &self.facts, key, value).then(|| {
-                let settings = self.island.clone();
-                Box::new(move |source: &dyn Source| source.set_island(&settings)) as Write
-            });
-        }
         if key.starts_with(look::PREFIX) {
             return look::store(&mut self.look, key, value).then(|| {
                 let settings = self.look.clone();
@@ -600,6 +604,7 @@ impl SettingsWindow {
     fn enqueue(&mut self, window: &mut Window, cx: &mut Context<Self>, write: Work) {
         self.changes += 1;
         self.problem = None;
+        self.island_edits.dismiss();
         self.plugin_views.options.writing();
         self.rebuild(window, cx);
         self.writes.push(write);
@@ -616,6 +621,10 @@ impl SettingsWindow {
             let Ok(Some(result)) = receive.await else { return };
             let _ = this.update_in(cx, |this, window, cx| {
                 let written = match result {
+                    ResultOfWrite::Island(reply) => {
+                        this.receive_island(*reply, window, cx);
+                        return;
+                    }
                     ResultOfWrite::Plugin(reply) => {
                         let saved = this.receive_patch(reply, window, cx);
                         this.plugin_views.options.written(saved, cx);

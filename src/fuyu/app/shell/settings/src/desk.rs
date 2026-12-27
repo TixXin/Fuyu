@@ -2,6 +2,7 @@ mod bar_items;
 mod behavior_edit;
 mod desktop_edit;
 mod general_edit;
+pub(crate) mod island_edit;
 mod look_edit;
 mod notice_edit;
 pub(crate) mod plugin_patch;
@@ -66,6 +67,7 @@ pub struct Desk {
     kept: Preferences,
     restoration: std::sync::OnceLock<Box<dyn Fn() -> Option<Subscription> + Send + Sync>>,
     save_issues: crate::SaveIssues,
+    island_failures: crate::IslandFailures,
     widget_targets: crate::widget_target::Openings,
     kernel: Mutex<Option<Arc<Kernel>>>,
     password: Mutex<Option<Arc<dyn ProxyPassword>>>,
@@ -84,6 +86,7 @@ impl Desk {
             kept,
             restoration: Default::default(),
             save_issues: Default::default(),
+            island_failures: Default::default(),
             widget_targets: Default::default(),
             kernel: Mutex::new(None),
             password: Mutex::new(None),
@@ -433,6 +436,18 @@ impl Source for Desk {
 
     fn set_island(&self, settings: &IslandSettings) -> Result<Option<PathBuf>, String> {
         self.kept.replace(ISLAND, settings)
+    }
+
+    fn island_snapshot(&self) -> crate::IslandSnapshot {
+        island_edit::read(self)
+    }
+
+    fn edit_island(&self, edit: &crate::IslandEdit) -> Result<Option<PathBuf>, crate::IslandError> {
+        island_edit::save(self, edit)
+    }
+
+    fn island_failures(&self) -> Option<crate::IslandFailures> {
+        Some(self.island_failures.clone())
     }
 
     fn read_behavior(&self) -> Result<BehaviorSnapshot, BehaviorError> {
