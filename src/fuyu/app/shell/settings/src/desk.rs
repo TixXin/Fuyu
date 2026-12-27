@@ -7,6 +7,7 @@ mod notice_edit;
 pub(crate) mod plugin_patch;
 #[cfg(test)]
 mod plugin_state;
+pub(crate) mod save_issues;
 
 pub use bar_items::{BarMove, BarMoveReceipt};
 pub use behavior_edit::{BehaviorError, BehaviorReceipt, BehaviorRetry, BehaviorSave, BehaviorSnapshot, BehaviorUndo};
@@ -62,6 +63,7 @@ const NO_GRANTS: &str = "this copy cannot open the system settings";
 
 pub struct Desk {
     kept: Preferences,
+    save_issues: crate::SaveIssues,
     widget_targets: crate::widget_target::Openings,
     kernel: Mutex<Option<Arc<Kernel>>>,
     password: Mutex<Option<Arc<dyn ProxyPassword>>>,
@@ -78,6 +80,7 @@ impl Desk {
     pub fn new(kept: Preferences) -> Self {
         Self {
             kept,
+            save_issues: Default::default(),
             widget_targets: Default::default(),
             kernel: Mutex::new(None),
             password: Mutex::new(None),
@@ -328,6 +331,10 @@ impl Desk {
 }
 
 impl Source for Desk {
+    fn save_issues(&self) -> Option<crate::SaveIssues> {
+        Some(self.save_issues.clone())
+    }
+
     fn backups(&self) -> Option<crate::backups::Backups> {
         Some(crate::backups::Backups::new(self.plugin_kernel()))
     }
