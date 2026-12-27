@@ -1,15 +1,19 @@
-use app_kit::{Size as Step, Theme, Tone, Tween, side_shell::SideShell, text::Text, unit};
+use std::time::Duration;
+
+use app_kit::{Radius, Size as Step, Theme, Tone, Tween, side_shell::SideShell, text::Text, unit};
 use app_shell_core::{place::TuckStyle, settings::TuckSettings};
 use app_shell_ui::Island;
 use gpui::{
-    AnyElement, App, Bounds, Context, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, Size,
-    StatefulInteractiveElement, Styled, Window, div, point, px,
+    AnyElement, App, Bounds, ClickEvent, Context, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, Role, Size,
+    StatefulInteractiveElement, Styled, Window, div, point, px, relative, transparent_black,
 };
 
 use super::super::{FreshSettings, body::FORM_WIDTH};
 use crate::Word;
 
 const TALL: f32 = 104.0;
+const REACH: f32 = 44.0;
+const LONGEST_WAIT: f64 = 5000.0;
 
 fn strip(tuck: &TuckSettings, drawn: Bounds<Pixels>, is_out: bool) -> (f32, f32) {
     let (wide, tall) = (f32::from(drawn.size.width), f32::from(drawn.size.height));
@@ -37,6 +41,18 @@ fn tucked(island: &Entity<Island>, tuck: &TuckSettings, room: Size<Pixels>, is_o
 }
 
 impl FreshSettings {
+    fn slide_tucked(&mut self, over: bool, cx: &mut Context<Self>) {
+        let tuck = &self.known.island.tuck;
+        let wait = if over { tuck.touch_delay_ms } else { tuck.retract_delay_ms };
+        self.stage.sliding = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_millis(wait.clamp(0.0, LONGEST_WAIT) as u64)).await;
+            let _ = this.update(cx, |this, cx| {
+                this.stage.is_out = over;
+                cx.notify();
+            });
+        });
+    }
+
     pub(in crate::fresh) fn tuck_strip(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         let island = self.stage.island.clone()?;
         let (tuck, is_out) = (self.known.island.tuck.clone(), self.stage.is_out);
@@ -45,11 +61,20 @@ impl FreshSettings {
             island.update(cx, |island, cx| island.draw_picture_in(room, cx));
             tucked(&island, &tuck, size, is_out, window, cx)
         });
-        let watch = div().id("tuck-watch").absolute().inset_0().on_hover(cx.listener(|this, over, _, cx| {
-            this.stage.is_out = *over;
-            cx.notify();
-        }));
-        let hint = Text::plain("tuck-hint", Word::TuckHint.shared(theme.lang)).size(Step::S).paint(Tone::Dim);
+        let focus = theme.colors.focus;
+        let words = Word::TuckHint.shared(theme.lang);
+        let watch = div().id("tuck-watch").role(Role::Button).aria_label(words.clone()).aria_expanded(is_out)
+            .absolute().top_0().left(relative(0.2)).right(relative(0.2)).h(unit(if is_out { TALL } else { REACH }))
+            .rounded(theme.radius(Radius::Large)).border_2().border_color(transparent_black())
+            .tab_index(0).focus_visible(move |style| style.border_color(focus))
+            .on_hover(cx.listener(|this, over, _, cx| this.slide_tucked(*over, cx)))
+            .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
+                if event.is_keyboard() {
+                    this.stage.is_out = !this.stage.is_out;
+                    cx.notify();
+                }
+            }));
+        let hint = Text::plain("tuck-hint", words).size(Step::S).paint(Tone::Dim);
         Some(div().flex_none().px(unit(SideShell::INSET)).pt(unit(20.0))
             .child(div().w_full().max_w(unit(FORM_WIDTH)).mx_auto().flex().flex_col().gap(theme.space(Step::S))
                 .child(div().relative().w_full().child(card).child(watch))

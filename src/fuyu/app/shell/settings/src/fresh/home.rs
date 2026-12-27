@@ -10,7 +10,7 @@ mod tuck;
 use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
 
 use app_kit::{
-    Lang, Opt, Size, Theme,
+    Lang, Opt, Size, Theme, Tween,
     choice::Choice,
     desk_card::{DeskCard, Wall},
     group_order::{GroupOrder, OrderSpec},
@@ -34,9 +34,10 @@ use crate::Word;
 const TALLEST: f32 = 392.0;
 const SHORTEST: f32 = 128.0;
 const SHARE: f32 = 0.62;
+const SHARE_CLOSED: f32 = 0.45;
 const RESERVE: f32 = 298.0;
 const SHORT: f32 = 450.0;
-const WIDEST: f32 = 1080.0;
+const WIDEST: f32 = super::body::FORM_WIDTH;
 const LONGEST: u32 = 2048;
 const OPEN: &str = "open";
 const CLOSED: &str = "closed";
@@ -62,6 +63,7 @@ pub(super) struct Stage {
     aim: Option<SharedString>,
     desk_at: Rc<Cell<Bounds<Pixels>>>,
     is_out: bool,
+    sliding: Task<()>,
     idle: Vec<String>,
 }
 
@@ -116,6 +118,7 @@ impl Stage {
             aim: None,
             desk_at: Rc::default(),
             is_out: false,
+            sliding: Task::ready(()),
             idle: Vec::new(),
         }
     }
@@ -227,14 +230,19 @@ impl FreshSettings {
             .into_any_element())
     }
 
-    pub(super) fn home(&self, theme: &Rc<Theme>, window: &Window, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn home(&self, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let one = f32::from(window.rem_size()) / 16.0;
         let sheet = f32::from(window.viewport_size().height) / one - Strip::HEIGHT;
         let is_open = self.stage.island.as_ref().is_some_and(|island| island.read(cx).is_open());
         let tall = if self.stage.island.is_none() {
             SHORTEST
         } else {
-            (sheet * SHARE).min(sheet - RESERVE).clamp(SHORTEST, TALLEST)
+            let share = window.use_keyed_state("desk-share", cx, |_, _| Tween::new(if is_open { SHARE } else { SHARE_CLOSED }));
+            let share = share.update(cx, |share, cx| {
+                share.aim(if is_open { SHARE } else { SHARE_CLOSED }, cx);
+                share.now(window, cx)
+            });
+            (sheet * share).min(sheet - RESERVE).clamp(SHORTEST, TALLEST)
         };
         let card = self.desk(theme, tall, self.stage.island.is_some() && !Self::is_short(window), window, cx);
         let scroll = self.scroll.clone();
@@ -270,6 +278,7 @@ impl FreshSettings {
                 });
             }
         }).absolute().inset_0();
-        div().relative().size_full().flex().flex_col().child(desk).child(editor).child(measured).into_any_element()
+        div().relative().size_full().flex().flex_col().child(desk).child(editor)
+            .children(self.topic_feedback(theme, cx).map(super::body::docked)).child(measured).into_any_element()
     }
 }
