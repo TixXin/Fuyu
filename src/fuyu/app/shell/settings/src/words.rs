@@ -138,7 +138,7 @@ words! {
     ShopBarred: "为了安全，这个版本不能装", "This version cannot be installed, to keep you safe";
     BarAllOff: "插件都停着。打开几个，它们的组件就会出现在这里", "All plugins are off. Turn some on and their items show up here";
     BarNoneYet: "开着的插件还没有能放上岛的组件", "The plugins that are on have no items for the island yet";
-    ToPlugins: "去打开插件", "Turn plugins on";
+    ToPlugins: "去打开插件", "Go to plugins";
     PlacesOff: "{} 个插件停着，打开后会出现在这里", "{} plugins are off. They show up here once they are on";
     TabsAtHome: "在首页切到「展开」就能排", "Arrange them on the home page, under Open";
     RestoreSkipped: "还有 {} 项要到它的页面里改", "{} more have to be changed on their own pages";

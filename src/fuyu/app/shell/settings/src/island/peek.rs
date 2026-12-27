@@ -34,7 +34,7 @@ pub const PART: Part = Part {
             ]),
         )
         .help(
-            "单卡更紧凑；双卡并排可在有多个活跃项时一次看两条",
+            "单卡更小，双卡一次能看两条",
             "Single card stays compact; side by side shows two cards when multiple items are active",
         )
         .when(is_preview)
@@ -45,7 +45,7 @@ pub const PART: Part = Part {
             Kind::Toggle,
         )
         .help(
-            "有多个预览项时每隔几秒自动切换；鼠标停在预览卡上时自动暂停",
+            "有好几条时隔几秒换一条，鼠标停在卡上就先不换",
             "Cycles through multiple preview cards automatically; pauses while hovered",
         )
         .when(is_preview)
@@ -106,8 +106,8 @@ fn auto_expand(now: &IslandSettings, _: &Facts, lang: Lang) -> Vec<Field> {
     );
     let help = say(
         (
-            "默认关闭；开启后，继续停留满设定时间后自动展开面板",
-            "Off by default; when enabled, resting on the island expands the full panel after the chosen time",
+            "预览出来以后，鼠标继续停着就展开面板",
+            "Once the preview is out, keep the pointer there to open the panel",
         ),
         lang,
     );
