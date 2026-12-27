@@ -44,6 +44,9 @@ impl Board {
         let held = stroke.modifiers;
         let key = stroke.key.as_str();
         let is_bare = !held.control && !held.alt && !held.platform;
+        if event.is_held && is_bare && matches!(key, "delete" | "backspace") {
+            return self.is_editing && self.focus.is_focused(window);
+        }
         if self.hand.carry.is_some() {
             return is_bare && self.carrying_key(key, cx);
         }

@@ -75,7 +75,7 @@ pub struct Board {
     rests_until: f64,
     turned: usize,
     at: Option<String>,
-    past: Vec<Layout>,
+    past: Vec<history::Step>,
     said: SharedString,
     focus: FocusHandle,
     mode: Mode,
@@ -249,7 +249,11 @@ impl Board {
         let room = Room::new(f64::from(room.width), f64::from(room.height));
         if room != self.room {
             self.room = room;
-            self.settle(cx);
+            if self.is_editing && self.hand.carried().is_none() {
+                self.follow(cx);
+            } else {
+                self.settle(cx);
+            }
         }
     }
 
@@ -359,8 +363,22 @@ impl Board {
         true
     }
 
-    fn reveal(&mut self, index: usize, cx: &mut Context<Self>) {
-        let (frame, scale) = (self.plan().frame(index), self.grid().scale);
+    fn follow(&mut self, cx: &mut Context<Self>) {
+        if let Some(index) = self.at.as_ref().and_then(|id| self.layout.index(id)) {
+            let plan = self.plan();
+            let page = plan.page_of(index);
+            if page != self.page {
+                self.show_page(page);
+            }
+            if self.is_editing {
+                self.reveal(&plan, index, cx);
+            }
+        }
+        self.settle(cx);
+    }
+
+    fn reveal(&mut self, plan: &Plan, index: usize, cx: &mut Context<Self>) {
+        let (frame, scale) = (plan.frame(index), plan.grid.scale);
         let (top, bottom) = (frame.top * scale, (frame.top + frame.height) * scale);
         let over = (bottom - self.view_height() - self.down).max(0.0);
         let by = if top < self.down + over {
@@ -413,8 +431,9 @@ impl Board {
     }
 
     fn settle(&mut self, cx: &mut Context<Self>) {
+        let plan = self.plan();
         if self.hand.carried().is_none() {
-            let last = self.pages() - 1;
+            let last = plan.pages().saturating_sub(1);
             if self.page > last {
                 self.show_page(last);
             }
@@ -424,9 +443,6 @@ impl Board {
             cx.notify();
             return;
         }
-        let is_here = |id: &String| self.layout.index(id).is_some();
-        self.at = self.at.take().filter(|_| self.is_editing).filter(is_here);
-        let plan = self.plan();
         let mut seen: Vec<_> = plan
             .on_page(self.page)
             .map(|at| self.layout.items[at].id.clone())
@@ -438,14 +454,19 @@ impl Board {
         {
             seen.push(carried.to_owned());
         }
+        self.at = self.at.take().filter(|id| self.is_editing && seen.contains(id));
         let showing: Vec<_> = seen
             .iter()
             .filter(|_| self.is_shown && self.room.width > 0.0 && self.room.height > 0.0)
             .filter_map(|id| self.piece(id))
             .collect();
         if showing != self.showing {
+            let changed = showing.len() != self.showing.len()
+                || showing.iter().any(|piece| !self.showing.contains(piece));
             self.showing.clone_from(&showing);
-            self.tell(BoardDeed::Showing(showing), cx);
+            if changed {
+                self.tell(BoardDeed::Showing(showing), cx);
+            }
         }
         cx.notify();
     }
