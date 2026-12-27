@@ -151,7 +151,11 @@ impl Plugin for Inspector {
             Err(err) => format!("err:{}:{}", err.code, err.message),
         };
         let manual = match env.try_setting::<Vec<HandwrittenPreset>>("presets") {
-            Ok(Some(rows)) => rows.len().to_string(),
+            Ok(Some(rows)) => rows
+                .iter()
+                .filter(|row| !row.id.is_empty() || !row.label.is_empty() || row.enabled || row.weight.is_finite())
+                .count()
+                .to_string(),
             Ok(None) => "none".to_owned(),
             Err(err) => err.code,
         };

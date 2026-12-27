@@ -10,6 +10,13 @@ use crate::{Env, Failure};
 type RecordRow = BTreeMap<String, Value>;
 type ColumnSpec = (&'static str, SettingKind, Option<&'static str>, Option<&'static str>);
 
+struct ParsedColumn<'a> {
+    key: &'a str,
+    kind: SettingKind,
+    default: Option<Value>,
+    options: Option<Vec<Value>>,
+}
+
 fn bad_setting(key: &str) -> Failure {
     Failure::new(Failure::BAD_PARAMS, format!("invalid setting {key}"))
 }
@@ -148,35 +155,39 @@ fn read_records_checked(
     value: &Value,
     id_key: &str,
     unique_by: &str,
-    parsed_cols: &[(&str, SettingKind, Option<Value>, Option<Vec<Value>>)],
+    parsed_cols: &[ParsedColumn<'_>],
 ) -> Result<Vec<RecordRow>, Failure> {
     if parsed_cols.is_empty() {
         return Err(bad_setting(key));
     }
     let mut seen_cols = BTreeSet::new();
-    for (col_key, col_kind, default_val, options_val) in parsed_cols {
-        if !valid_key_name(col_key) || !seen_cols.insert(*col_key) {
+    for col in parsed_cols {
+        if !valid_key_name(col.key) || !seen_cols.insert(col.key) {
             return Err(bad_setting(key));
         }
-        if matches!(*col_kind, SettingKind::Password | SettingKind::List | SettingKind::File | SettingKind::Folder | SettingKind::Unknown) {
+        if matches!(
+            col.kind,
+            SettingKind::Password | SettingKind::List | SettingKind::File | SettingKind::Folder | SettingKind::Unknown
+        ) {
             return Err(bad_setting(key));
         }
-        if let Some(opts) = options_val {
-            if !matches!(*col_kind, SettingKind::Choice | SettingKind::Select | SettingKind::Multi) || !check_option_values(opts) {
-                return Err(bad_setting(key));
-            }
+        if let Some(opts) = &col.options
+            && (!matches!(col.kind, SettingKind::Choice | SettingKind::Select | SettingKind::Multi)
+                || !check_option_values(opts))
+        {
+            return Err(bad_setting(key));
         }
-        if let Some(def) = default_val
-            && !check_column_value(*col_kind, options_val.as_deref(), Some(def), def)
+        if let Some(def) = &col.default
+            && !check_column_value(col.kind, col.options.as_deref(), Some(def), def)
         {
             return Err(bad_setting(key));
         }
     }
-    if id_key.is_empty() || !parsed_cols.iter().any(|(k, kind, _, _)| *k == id_key && *kind == SettingKind::Text) {
+    if id_key.is_empty() || !parsed_cols.iter().any(|col| col.key == id_key && col.kind == SettingKind::Text) {
         return Err(bad_setting(key));
     }
-    if !unique_by.is_empty() && !parsed_cols.iter().any(|(k, kind, _, _)| {
-        *k == unique_by && !matches!(*kind, SettingKind::Multi | SettingKind::Weekday)
+    if !unique_by.is_empty() && !parsed_cols.iter().any(|col| {
+        col.key == unique_by && !matches!(col.kind, SettingKind::Multi | SettingKind::Weekday)
     }) {
         return Err(bad_setting(key));
     }
@@ -191,16 +202,16 @@ fn read_records_checked(
             return Err(bad_setting(key));
         }
         let mut record: RecordRow = obj.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-        for (col_key, col_kind, default_val, options_val) in parsed_cols {
-            match obj.get(*col_key) {
+        for col in parsed_cols {
+            match obj.get(col.key) {
                 Some(present) => {
-                    if !check_column_value(*col_kind, options_val.as_deref(), default_val.as_ref(), present) {
+                    if !check_column_value(col.kind, col.options.as_deref(), col.default.as_ref(), present) {
                         return Err(bad_setting(key));
                     }
                 }
                 None => {
-                    let Some(def) = default_val else { return Err(bad_setting(key)) };
-                    record.insert((*col_key).to_owned(), def.clone());
+                    let Some(def) = &col.default else { return Err(bad_setting(key)) };
+                    record.insert(col.key.to_owned(), def.clone());
                 }
             }
         }
@@ -225,15 +236,15 @@ fn read_records(
 ) -> Result<Vec<RecordRow>, Failure> {
     let mut parsed_cols = Vec::with_capacity(columns.len());
     for &(col_key, col_kind, col_default, col_options) in columns {
-        let default_val = match col_default {
+        let default = match col_default {
             Some(raw) => Some(serde_json::from_str::<Value>(raw).map_err(|_| bad_setting(key))?),
             None => None,
         };
-        let options_val = match col_options {
+        let options = match col_options {
             Some(raw) => Some(serde_json::from_str::<Vec<Value>>(raw).map_err(|_| bad_setting(key))?),
             None => None,
         };
-        parsed_cols.push((col_key, col_kind, default_val, options_val));
+        parsed_cols.push(ParsedColumn { key: col_key, kind: col_kind, default, options });
     }
     read_records_checked(key, value, id_key, unique_by, &parsed_cols)
 }
@@ -476,7 +487,12 @@ pub fn generate_settings(cargo: &str) -> Result<String, Failure> {
                     "({:?}, ::fuyu_plugin::api::SettingKind::{variant}, {def_str:?}, {opts_str:?})",
                     col.key
                 ));
-                parsed_cols.push((col.key.as_str(), col.kind, def_val, opts_val));
+                parsed_cols.push(ParsedColumn {
+                    key: col.key.as_str(),
+                    kind: col.kind,
+                    default: def_val,
+                    options: opts_val,
+                });
             }
             let sample = if field.default.is_null() { Value::Array(Vec::new()) } else { field.default.clone() };
             read_records_checked(&field.key, &sample, &details.id_key, &details.unique_by, &parsed_cols)?;
