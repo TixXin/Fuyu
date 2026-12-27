@@ -576,6 +576,7 @@ fn equal_tickets_in_replaced_forms_cannot_claim_each_others_reply(cx: &mut TestA
     view.simulate_resize(size(px(840.0), px(900.0)));
     let handle = view.update(|window, _| window.window_handle().downcast::<Second>().unwrap());
     let seen = Rc::new(RefCell::new(Vec::new()));
+    let entry = pair.entry();
     let show = |second: &mut Second, window: &mut Window, cx: &mut Context<Second>| {
         let loads = seen.clone();
         cx.subscribe(&second.form, move |_, _, event: &FormAction, _| {
@@ -583,7 +584,7 @@ fn equal_tickets_in_replaced_forms_cannot_claim_each_others_reply(cx: &mut TestA
                 loads.borrow_mut().push((key.clone(), *request));
             }
         }).detach();
-        second.show(vec![pair.entry()], window, cx);
+        second.show(vec![entry.clone()], window, cx);
         cx.notify();
     };
     handle.update(cx, show).unwrap();
@@ -596,6 +597,10 @@ fn equal_tickets_in_replaced_forms_cannot_claim_each_others_reply(cx: &mut TestA
     let (key, request) = seen.borrow()[0].clone();
     pair.wait(cx, |cx| !old.form.read(cx).current(&key, request));
     assert_eq!(seen.borrow()[0], seen.borrow()[1]);
+    handle.update(cx, |second, _, cx| {
+        assert_ne!(old.form.entity_id(), second.form.entity_id());
+        assert!(second.form.read(cx).current(&key, request));
+    }).unwrap();
     assert!(pair.page(handle.window_id()).is_none());
     assert_eq!(pair.visibility(), [true]);
     pair.world.kernel.act(ID, pair.at.surface.clone(), fuyu_api::UserAct::new(fuyu_view::Action::of(&"release")));
