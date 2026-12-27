@@ -492,7 +492,7 @@ impl Form {
                 .child(div().min_w_0().cut().child(text.clone()))
                 .children((!field.go.is_empty()).then(|| {
                     let (this, key) = (cx.entity().downgrade(), field.key.clone());
-                    Button::icon_only("go", "external-link", field.go.clone()).style(ButtonStyle::Ghost).size(Size::S).on_press(move |_, cx| {
+                    Button::icon_only("go", "external-link", format!("{} · {}", field.go, field.title)).style(ButtonStyle::Ghost).size(Size::S).on_press(move |_, cx| {
                         let _ = this.update(cx, |_, cx| cx.emit(FormEvent::Press(key.clone())));
                     })
                 }))

@@ -41,7 +41,7 @@ pub(crate) fn can_mend(s: &Setting, value: &Json) -> bool {
 pub(super) fn name(d: &SettingDetails, row: &Json, at: usize, lang: Lang) -> SharedString {
     let unique = d.item_fields.iter().filter(|col| col.key == d.unique_by);
     let written = d.item_fields.iter().filter(|col| is_written(col) && shown(col));
-    let label = unique.chain(written).filter(|col| col.key != d.id_key)
+    let label = unique.chain(written).filter(|col| col.key != d.id_key && *cell(row, col) != col.default)
         .map(|col| say(col, cell(row, col), lang)).find(|label| !label.trim().is_empty());
     match (label, lang) {
         (Some(label), _) => format!("{} · {label}", at + 1).into(),
