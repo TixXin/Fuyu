@@ -3,11 +3,11 @@ use std::{
     collections::HashSet,
     rc::{Rc, Weak},
     sync::Arc,
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use app_kernel::{Kernel, Status};
-use futures::{FutureExt, future::Shared};
+use futures::{FutureExt, future::{AbortHandle, Abortable, Either, Shared, select}};
 use fuyu_api::{BoxFuture, Failure, Manifest, SettingKind, SettingsOptions, SettingsQuery};
 use gpui::{App, AppContext, Global, Task, WindowId};
 
@@ -27,6 +27,7 @@ pub(super) struct Query {
     version: String,
     manifest: Option<Arc<Manifest>>,
     query: SettingsQuery,
+    was_ready: bool,
 }
 
 fn installed(kernel: &Kernel, entry: &Entry) -> Option<Arc<Manifest>> {
@@ -66,14 +67,15 @@ impl Query {
         };
         Some(Self {
             plugin: entry.plugin.clone(), read_at: entry.values.read_at,
-            version: entry.values.version.clone(), manifest, query,
+            version: entry.values.version.clone(), was_ready: entry.values.queried.get(field) == Some(&query),
+            manifest, query,
         })
     }
 
     pub fn receive(self, entry: &mut Entry, source: &Source, answer: Answer) -> bool {
         if entry.plugin != self.plugin || entry.values.read_at != self.read_at || entry.values.version != self.version
             || entry.query(&self.query.key).as_ref() != Some(&self.query)
-            || answer.as_ref().is_err_and(|why| why.is(Failure::CANCELLED)) {
+            || self.was_ready != (entry.values.queried.get(&self.query.key) == Some(&self.query)) {
             return false;
         }
         match (&source.kernel, &self.manifest) {
@@ -82,45 +84,113 @@ impl Query {
             _ => return false,
         }
         let key = self.query.key.clone();
+        if answer.as_ref().is_err_and(|why| why.is(Failure::CANCELLED)) {
+            entry.values.queried.remove(&key);
+        }
         let ok = answer.is_ok_and(|options| entry.receive_options(self.query, options));
         entry.values.results.insert(key, ok);
         true
     }
 
-    pub fn start(&self, source: &Source, window: WindowId, cx: &mut App) -> Rc<Flight> {
-        let send = || (source.ask)(self.plugin.clone(), self.query.clone());
+    pub fn start(&self, source: &Source, window: WindowId, cx: &mut App) -> Wait {
         if let Some(manifest) = &self.manifest {
             let flights = cx.default_global::<Flights>();
-            let same_field = |flight: &Flight| flight.query.key == self.query.key
-                && flight.manifest.as_ref().is_some_and(|other| Arc::ptr_eq(manifest, other));
-            if let Some(flight) = flights.0.iter().filter_map(Weak::upgrade).find(|flight| same_field(flight))
-                && flight.join(&self.query, window) {
-                return flight;
+            flights.0.retain(|weak| weak.strong_count() != 0);
+            for flight in flights.0.iter().rev().filter_map(Weak::upgrade) {
+                if flight.manifest.as_ref().is_some_and(|other| Arc::ptr_eq(manifest, other))
+                    && flight.query == self.query && flight.pending() && flight.windows.borrow_mut().insert(window) {
+                    return Wait { flight, window, read_at: self.read_at };
+                }
             }
-            flights.0.retain(|weak| weak.upgrade().is_some_and(|flight| !same_field(&flight)));
         }
+        let ask = (source.ask)(self.plugin.clone(), self.query.clone());
+        let deadline = cx.background_executor().timer(Duration::from_secs(8));
+        let (cancel, cancelled) = AbortHandle::new_pair();
+        let answer = cx.background_spawn(async move {
+            match select(deadline, Abortable::new(ask, cancelled)).await {
+                Either::Left(_) => Err(Failure::new(Failure::TIMEOUT, "settings.options")),
+                Either::Right((Ok(answer), _)) => answer,
+                Either::Right((Err(_), _)) => Err(Failure::new(Failure::CANCELLED, "settings.options")),
+            }
+        }).shared();
         let flight = Rc::new(Flight {
             manifest: self.manifest.clone(), query: self.query.clone(),
-            windows: RefCell::new(HashSet::from([window])),
-            answer: cx.background_spawn(send()).shared(),
+            windows: RefCell::new(HashSet::from([window])), answer, cancel,
         });
         if self.manifest.is_some() {
             cx.default_global::<Flights>().0.push(Rc::downgrade(&flight));
         }
-        flight
+        Wait { flight, window, read_at: self.read_at }
     }
 }
 
-pub(super) struct Flight {
+pub(super) struct Wait {
+    flight: Rc<Flight>,
+    window: WindowId,
+    read_at: Option<Instant>,
+}
+
+impl Wait {
+    pub fn answer(&self) -> impl Future<Output = Answer> + use<> {
+        let answer = self.flight.answer.clone();
+        let cancel = self.flight.cancel.clone();
+        async move {
+            let answer = answer.await;
+            if cancel.is_aborted() {
+                return Err(Failure::new(Failure::CANCELLED, "settings.options"));
+            }
+            answer
+        }
+    }
+
+    pub fn before_write(&self) -> Observed {
+        Observed { flight: Rc::downgrade(&self.flight), read_at: self.read_at }
+    }
+}
+
+impl Drop for Wait {
+    fn drop(&mut self) {
+        self.flight.windows.borrow_mut().remove(&self.window);
+    }
+}
+
+pub(super) struct Observed {
+    flight: Weak<Flight>,
+    read_at: Option<Instant>,
+}
+
+impl Observed {
+    pub fn check_saved(&self, entry: &Entry) -> bool {
+        let Some(flight) = self.flight.upgrade() else { return false };
+        if self.read_at != entry.values.read_at
+            || !flight.manifest.as_ref().is_some_and(|m| m.id == entry.plugin && m.version == entry.values.version) {
+            return false;
+        }
+        if entry.query(&flight.query.key).is_some_and(|now| now != flight.query) {
+            flight.cancel.abort();
+            return false;
+        }
+        true
+    }
+}
+
+struct Flight {
     manifest: Option<Arc<Manifest>>,
     query: SettingsQuery,
     windows: RefCell<HashSet<WindowId>>,
-    pub answer: Shared<Task<Answer>>,
+    answer: Shared<Task<Answer>>,
+    cancel: AbortHandle,
 }
 
 impl Flight {
-    fn join(&self, query: &SettingsQuery, window: WindowId) -> bool {
-        self.query == *query && self.answer.peek().is_none() && self.windows.borrow_mut().insert(window)
+    fn pending(&self) -> bool {
+        !self.cancel.is_aborted() && self.answer.clone().now_or_never().is_none()
+    }
+}
+
+impl Drop for Flight {
+    fn drop(&mut self) {
+        self.cancel.abort();
     }
 }
 
@@ -144,15 +214,14 @@ mod tests {
         cx.update(|window, _| window.window_handle().window_id())
     }
 
-    #[gpui::test]
-    fn two_windows_share_a_pending_query_until_both_leave_but_never_across_packages(cx: &mut TestAppContext) {
-        cx.update(|cx| install(Theme::new(&Spec::default()), cx));
-        let (first, second) = (window(cx), window(cx));
+    type Pending = Rc<RefCell<Vec<oneshot::Sender<Answer>>>>;
+
+    fn example() -> (Query, Source, Pending) {
         let title = words("屏幕", "Screen");
         let manifest = Manifest::new("example".into(), "1.0.0".into(), "MIT".into(), title.clone(), title, "screen".into());
-        let mut query = Query {
-            plugin: manifest.id.clone(), version: manifest.version.clone(), read_at: None,
-            manifest: Some(Arc::new(manifest.clone())),
+        let query = Query {
+            plugin: manifest.id.clone(), version: manifest.version.clone(), read_at: None, was_ready: false,
+            manifest: Some(Arc::new(manifest)),
             query: SettingsQuery {
                 key: "layout".into(), options_from: "layouts".into(),
                 values: [("screen".into(), json!("left"))].into(),
@@ -165,13 +234,24 @@ mod tests {
             sent.borrow_mut().push(send);
             Box::pin(async move { answer.await.unwrap() })
         }) };
+        (query, source, pending)
+    }
+
+    #[gpui::test]
+    fn two_windows_share_a_pending_query_until_both_leave_but_never_across_packages(cx: &mut TestAppContext) {
+        cx.update(|cx| install(Theme::new(&Spec::default()), cx));
+        let (first, second) = (window(cx), window(cx));
+        let (mut query, source, pending) = example();
         let a = cx.update(|cx| query.start(&source, first, cx));
         let b = cx.update(|cx| query.start(&source, second, cx));
         assert_eq!(pending.borrow().len(), 1);
         drop(a);
         cx.run_until_parked();
         assert!(!pending.borrow()[0].is_canceled());
-        query.manifest = Some(Arc::new(manifest));
+        let rejoined = cx.update(|cx| query.start(&source, first, cx));
+        assert_eq!(pending.borrow().len(), 1);
+        drop(rejoined);
+        query.manifest = Some(Arc::new(query.manifest.as_deref().unwrap().clone()));
         let replacement = cx.update(|cx| query.start(&source, first, cx));
         assert_eq!(pending.borrow().len(), 2);
         drop(b);
@@ -179,5 +259,38 @@ mod tests {
         assert!(pending.borrow()[0].is_canceled());
         assert!(!pending.borrow()[1].is_canceled());
         drop(replacement);
+        cx.run_until_parked();
+        assert!(pending.borrow()[1].is_canceled());
+    }
+
+    #[gpui::test]
+    fn only_identical_unfinished_queries_can_be_joined(cx: &mut TestAppContext) {
+        cx.update(|cx| install(Theme::new(&Spec::default()), cx));
+        let (first, second) = (window(cx), window(cx));
+        let (mut query, source, pending) = example();
+        let a = cx.update(|cx| query.start(&source, first, cx));
+        query.query.options_from = "other".into();
+        let other = cx.update(|cx| query.start(&source, second, cx));
+        query.query.options_from = "layouts".into();
+        query.query.values.insert("screen".into(), json!("right"));
+        let stale = cx.update(|cx| query.start(&source, second, cx));
+        query.query.values.insert("screen".into(), json!("left"));
+        let b = cx.update(|cx| query.start(&source, second, cx));
+        assert_eq!(pending.borrow().len(), 3);
+        drop((other, stale, b));
+        let result = Ok(SettingsOptions { key: "layout".into(), items: vec![json!("wide")] });
+        pending.borrow_mut().remove(0).send(result.clone()).unwrap();
+        cx.run_until_parked();
+        let refresh = cx.update(|cx| query.start(&source, second, cx));
+        assert_eq!(pending.borrow().len(), 3);
+        assert_eq!(a.answer().now_or_never(), Some(result));
+        drop(a);
+        let cancelled = Err(Failure::new(Failure::CANCELLED, "settings.options"));
+        pending.borrow_mut().pop().unwrap().send(cancelled.clone()).unwrap();
+        cx.run_until_parked();
+        let retry = cx.update(|cx| query.start(&source, first, cx));
+        assert_eq!(pending.borrow().len(), 3);
+        assert_eq!(refresh.answer().now_or_never(), Some(cancelled));
+        assert!(retry.answer().now_or_never().is_none());
     }
 }
