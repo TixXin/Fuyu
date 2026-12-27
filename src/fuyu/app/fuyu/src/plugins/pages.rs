@@ -72,7 +72,11 @@ impl Bridge {
             Msg::Kept(kept) => self.kept(*kept, island, window, cx),
             Msg::HomeSaveResult(report) => self.home_save_result(report, island, window, cx),
             Msg::Level(level) => self.level(level, cx),
-            Msg::Editing(editing) => island.hold_page(HOME, editing, cx),
+            Msg::Editing(editing) => {
+                if self.sync_home_hold(island, cx) != editing {
+                    log::debug!("plugins: home editing notice ({editing}) differs from the current island hold");
+                }
+            }
             Msg::ToastOpened { plugin } => self.toast_opened(&plugin, island, window, cx),
             Msg::RetryView(at) => self.retry_view(at, island, window, cx),
             Msg::Recovery(reply) => {
@@ -188,6 +192,7 @@ impl Bridge {
             }
             News::Open { plugin, page, by_user } => self.open(&plugin, &page, by_user, island, window, cx),
             News::Fold => island.fold(window, cx),
+            News::FoldRequested { plugin, by_user } => self.fold_requested(plugin.as_deref(), by_user, island, window, cx),
             News::OpenWindow { plugin, window: id, at } => self.open_popup(&plugin, &id, at, cx),
             News::CloseWindow { plugin, window: id } => self.close_popup(&plugin, &id, cx),
             News::Settings { .. } => {}
@@ -352,5 +357,126 @@ impl Bridge {
         self.sync_wings(cx);
         island.set_sides(self.wing_sides(), cx);
         self.sync_tray(cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{sync::atomic::Ordering, time::Duration};
+
+    use app_kernel::{Limits, News, Patience, Why};
+    use fuyu_api::{Caller, Failure, Inbound, Outbound, Surface, UserAct};
+    use fuyu_contracts_plugins::commands::{CommandsV1, Run};
+    use serde_json::json;
+
+    use crate::offer::fake::{World, lock, plain, quick};
+
+    const SOURCE: &str = "@a/source";
+    const TARGET: &str = "@b/target";
+    const NODE: &str = r#"
+runtime = "node"
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "页", en = "Page" } },
+  { kind = "plugin-window/v1", id = "pop", title = { zh = "窗", en = "Window" }, window = "popup" }
+]
+commands = [
+  { id = "open", title = { zh = "开", en = "Open" }, opens_island = true },
+  { id = "popup", title = { zh = "窗", en = "Window" }, view = "pop", opens_island = true },
+  { id = "work", title = { zh = "做", en = "Work" } },
+  { id = "fail", title = { zh = "错", en = "Fail" } }
+]
+"#;
+
+    #[tokio::test]
+    async fn a_command_keeps_its_origin_through_the_next_plugins_calls() {
+        let world = World::with(Limits { depth: 3, ..quick() });
+        app_system_all::plugins(&world.kernel).unwrap();
+        world.fakes.node.store(true, Ordering::SeqCst);
+        world.fakes.script("source", || plain(&[], |message, out| {
+            match message {
+                Inbound::Act { seq, .. } => {
+                    out.call("commands/v1", "run", json!({"plugin": TARGET, "id": "open"}), Some(*seq));
+                }
+                Inbound::Visible { visible: true, .. } => {
+                    out.call("commands/v1", "run", json!({"plugin": TARGET, "id": "open"}), None);
+                }
+                Inbound::Command { id, .. } => out.done(*id, json!(null)),
+                _ => {}
+            }
+            Ok(())
+        }));
+        let (send, mut replies) = tokio::sync::mpsc::unbounded_channel();
+        world.fakes.script("target", move || {
+            let send = send.clone();
+            plain(&[], move |message, out| {
+                match message {
+                    Inbound::Command { id, command, input } => {
+                        assert!(input.is_none());
+                        if command == "fail" {
+                            out.said.push(Outbound::Failed { id: *id, failure: Failure::new("failed", "declined") });
+                            return Ok(());
+                        }
+                        if command == "open" {
+                            out.call("island/v1", "close", json!(null), Some(*id));
+                            out.call("island/v1", "open_window", json!({"window": "pop"}), Some(*id));
+                            out.call("commands/v1", "run", json!({"plugin": SOURCE, "id": "back"}), Some(*id));
+                        }
+                        out.done(*id, json!(null));
+                    }
+                    Inbound::Failed { failure, .. } => send.send(Some(failure.code.clone())).unwrap(),
+                    Inbound::Done { .. } => send.send(None).unwrap(),
+                    _ => {}
+                }
+                Ok(())
+            })
+        });
+        world.install(SOURCE, "source", r#"commands = [{ id = "back", title = { zh = "回", en = "Back" } }]"#).await;
+        let folder = world.package(TARGET, "1.0.0", "target", NODE);
+        std::fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
+        world.kernel.install(folder, false, Patience::User).await.unwrap();
+        let commands = world.kernel.service::<CommandsV1>();
+        let run = |id: &str| Run::new(TARGET.into(), id.into());
+        let source = || Caller::of(&SOURCE.into());
+        for by_user in [true, false] {
+            lock(&world.news).clear();
+            if by_user {
+                world.kernel.press(SOURCE, Surface::page("p"), UserAct::default(), "seal".into());
+            } else {
+                world.kernel.visible(SOURCE, Surface::page("p"), true);
+            }
+            let mut errors = Vec::new();
+            for _ in 0..3 {
+                let reply = tokio::time::timeout(Duration::from_secs(5), replies.recv()).await.unwrap().unwrap();
+                errors.extend(reply);
+            }
+            errors.sort();
+            let mut expected = vec![Failure::BAD_PARAMS];
+            if !by_user {
+                expected.push(Failure::UNSUPPORTED);
+            }
+            assert_eq!(errors, expected);
+            let news = lock(&world.news);
+            assert!(news.iter().any(|n| matches!(n, News::Open { plugin, page, by_user: user }
+                if &**plugin == TARGET && page == "main" && *user == by_user)));
+            assert!(news.iter().any(|n| matches!(n, News::FoldRequested { plugin: Some(plugin), by_user: user }
+                if &**plugin == TARGET && *user == by_user)));
+            assert_eq!(news.iter().any(|n| matches!(n, News::OpenWindow { .. })), by_user);
+        }
+        let deep = source().with_path(vec![SOURCE.into(), "@c/one".into(), "@c/two".into()]);
+        lock(&world.news).clear();
+        for caller in [deep, Caller::of(&TARGET.into())] {
+            assert!(commands.run(caller.with_by_user(true), run("popup")).await.unwrap_err().is(Failure::BAD_PARAMS));
+        }
+        commands.run(source(), run("work")).await.unwrap();
+        commands.run(source(), run("popup")).await.unwrap();
+        assert_eq!(world.heard(TARGET, r#""command":"work""#), 1);
+        assert_eq!(world.heard(TARGET, r#""command":"popup""#), 1);
+        assert_eq!(commands.run(source(), run("fail")).await.unwrap_err(), Failure::new("failed", "declined"));
+        assert!(!lock(&world.news).iter().any(|n| matches!(n, News::Open { .. } | News::OpenWindow { .. })));
+        commands.run(source().with_by_user(true), run("popup")).await.unwrap();
+        assert!(lock(&world.news).iter().any(|n| matches!(n, News::OpenWindow { window, .. } if window == "pop")));
+        world.kernel.turn_off(TARGET, Why::User).await.unwrap();
+        assert!(commands.run(source(), run("work")).await.unwrap_err().is(Failure::NOT_FOUND));
+        world.kernel.close().await;
     }
 }

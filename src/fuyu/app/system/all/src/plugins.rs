@@ -94,7 +94,7 @@ impl Commands for Desk {
         })
     }
 
-    fn run(&self, _: Caller, run: Run) -> Answer<'_, ()> {
+    fn run(&self, caller: Caller, run: Run) -> Answer<'_, ()> {
         Box::pin(async move {
             let kernel = self.kernel()?;
             let known = kernel
@@ -104,7 +104,7 @@ impl Commands for Desk {
             if !known {
                 return Err(missing(format!("{} has no command {}", run.plugin, run.id)));
             }
-            kernel.command(&run.plugin, &run.id, None).await.map(drop)
+            kernel.command_from(&run.plugin, &run.id, caller).await
         })
     }
 }
@@ -124,9 +124,9 @@ impl Island for Desk {
         })
     }
 
-    fn close(&self, _: Caller, (): ()) -> Answer<'_, ()> {
+    fn close(&self, caller: Caller, (): ()) -> Answer<'_, ()> {
         Box::pin(async move {
-            self.kernel()?.fold();
+            self.kernel()?.fold_from(caller);
             Ok(())
         })
     }
@@ -264,7 +264,7 @@ commands = [
             tells: Arc::new(move |told| {
                 let line = match told {
                     News::Open { plugin, page, .. } => format!("{plugin}/{page}"),
-                    News::Fold => "fold".to_owned(),
+                    News::FoldRequested { plugin: None, by_user: false } => "fold".to_owned(),
                     News::Settings { plugin } => format!("settings {plugin}"),
                     News::OpenWindow { plugin, window, at } => format!("window {plugin}/{window} {at:?}"),
                     News::CloseWindow { plugin, window } => format!("close {plugin}/{window}"),

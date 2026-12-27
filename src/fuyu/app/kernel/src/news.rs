@@ -20,6 +20,10 @@ pub enum News {
         by_user: bool,
     },
     Fold,
+    FoldRequested {
+        plugin: Option<Arc<str>>,
+        by_user: bool,
+    },
     Settings {
         plugin: Arc<str>,
     },

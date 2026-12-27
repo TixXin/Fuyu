@@ -59,6 +59,17 @@ fn missing(what: String) -> Failure {
     Failure::new(Failure::NOT_FOUND, what)
 }
 
+fn command_cause(plugin: &str, caller: Caller, depth: usize) -> Result<Cause, Failure> {
+    if caller.path.iter().any(|id| &**id == plugin) || caller.path.len() >= depth {
+        return Err(Failure::new(Failure::BAD_PARAMS, "circular command"));
+    }
+    Ok(Cause {
+        path: caller.path,
+        by_user: caller.by_user.then(tokio::time::Instant::now),
+        ..Cause::default()
+    })
+}
+
 impl Kernel {
     pub fn downgrade(&self) -> KernelRef {
         KernelRef(Arc::downgrade(&self.0))
@@ -129,6 +140,20 @@ impl Kernel {
 
     pub fn fold(&self) {
         self.0.tell(News::Fold);
+    }
+
+    pub fn fold_from(&self, caller: Caller) {
+        self.0.tell(News::FoldRequested {
+            plugin: caller.path.last().cloned(),
+            by_user: caller.by_user,
+        });
+    }
+
+    pub fn accepts_ui_requests(&self, plugin: &str) -> bool {
+        let book = lock(&self.0.book);
+        book.roster.on(plugin)
+            && book.packages.contains_key(plugin)
+            && book.units.get(plugin).is_some_and(|unit| available(&lock(&unit.status)))
     }
 
     pub fn open_settings(&self, plugin: &str, by_user: bool) -> Result<(), Failure> {
@@ -222,7 +247,6 @@ impl Kernel {
         command: &str,
         input: Option<Value>,
     ) -> Result<Vec<u8>, Failure> {
-        self.open_for(plugin, command);
         self.question(
             plugin,
             Question::Command {
@@ -233,6 +257,21 @@ impl Kernel {
             },
         )
         .await
+    }
+
+    pub async fn command_from(
+        &self,
+        plugin: &str,
+        command: &str,
+        caller: Caller,
+    ) -> Result<(), Failure> {
+        let cause = command_cause(plugin, caller, self.0.limits.depth)?;
+        self.question(plugin, Question::Command {
+            command: command.to_owned(),
+            input: None,
+            cause,
+            accepts: None,
+        }).await.map(drop)
     }
 
     pub fn receivers(&self, accepts: impl Fn(&Command) -> bool) -> Vec<(Arc<str>, Command)> {
@@ -265,14 +304,7 @@ impl Kernel {
         input: Value,
         caller: Caller,
     ) -> Result<(), Failure> {
-        if caller.path.iter().any(|id| &**id == plugin) || caller.path.len() >= self.0.limits.depth {
-            return Err(Failure::new(Failure::BAD_PARAMS, "circular command"));
-        }
-        let cause = Cause {
-            path: caller.path,
-            by_user: caller.by_user.then(tokio::time::Instant::now),
-            ..Cause::default()
-        };
+        let cause = command_cause(plugin, caller, self.0.limits.depth)?;
         self.question(plugin, Question::Command {
             command: command.to_owned(),
             input: Some(input),
@@ -289,33 +321,39 @@ impl Kernel {
         let book = lock(&self.0.book);
         let unit = book.units.get(plugin);
         let sender = unit.map(|unit| unit.tx.clone());
-        if let Question::Command { command, accepts: Some(kind), cause, .. } = question {
-            let enabled = unit.is_some_and(|unit| available(&lock(&unit.status)));
-            let package = book.packages.get(plugin);
-            if !enabled || !book.roster.on(plugin) || !package.is_some_and(|p| {
-                p.manifest.commands.iter().any(|c| c.id == *command && c.accepts.contains(kind))
-            }) {
-                return Err(Failure::new(Failure::PEER_GONE, "this target is no longer available"));
+        if let Question::Command { command, accepts, cause, .. } = question {
+            let direct = accepts.is_none() && cause.path.is_empty() && cause.is_by_user();
+            if !direct {
+                let enabled = unit.is_some_and(|unit| available(&lock(&unit.status)));
+                let known = book.packages.get(plugin).is_some_and(|package| {
+                    package.manifest.commands.iter().any(|c| {
+                        c.id == *command && accepts.as_ref().is_none_or(|kind| c.accepts.contains(kind))
+                    })
+                });
+                if !enabled || !book.roster.on(plugin) || !known {
+                    return Err(Failure::new(Failure::PEER_GONE, "this target is no longer available"));
+                }
             }
             drop(book);
-            if cause.is_by_user() {
-                self.open_for(plugin, command);
+            let by_user = cause.is_by_user();
+            if by_user || accepts.is_none() {
+                self.open_for(plugin, command, by_user);
             }
         }
         Ok(sender)
     }
 
-    pub(crate) fn open_for(&self, plugin: &str, command: &str) {
+    fn open_for(&self, plugin: &str, command: &str, by_user: bool) {
         let opened = self.manifest_of(plugin).and_then(|(_, manifest)| {
             let known = manifest.commands.iter().find(|known| known.id == command)?;
             match self.view_of(plugin, &manifest, known) {
                 Some(view) if view.kind == Point::Window => {
-                    Some(self.open_window(plugin, &view.id, None, true))
+                    by_user.then(|| self.open_window(plugin, &view.id, None, by_user))
                 }
                 view if known.opens_island => {
                     let said = known.extra.get("view").and_then(Value::as_str);
                     let page = view.map(|view| view.id).or(said.map(str::to_owned));
-                    Some(self.open_page(plugin, &page.unwrap_or_default(), true))
+                    Some(self.open_page(plugin, &page.unwrap_or_default(), by_user))
                 }
                 _ => None,
             }
@@ -352,5 +390,30 @@ impl Kernel {
                     && lower.ends_with(&suffix)
             })
         }).into_iter().map(|(plugin, command)| (plugin, command.id)).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn forwarding_keeps_the_path_but_never_the_seal_or_an_expired_press() {
+        let source = Arc::from("@a/source");
+        let target = Arc::from("@b/target");
+        let press = Cause::by_a_press("only-here".into()).by(&source);
+        let direct = press.clone().caller();
+        let forwarded = command_cause(&target, direct.clone(), 3).unwrap();
+        assert!(forwarded.click.is_none());
+        assert!(direct.click.unwrap().take("only-here"));
+        let next = forwarded.by(&target).caller();
+        assert!(next.by_user);
+        assert_eq!(next.path, [source, target.clone()]);
+        assert!(next.click.is_none());
+
+        tokio::time::advance(std::time::Duration::from_secs(11)).await;
+        assert!(!forwarded.by(&target).caller().by_user);
+        let late = command_cause(&target, press.caller(), 3).unwrap();
+        assert!(!late.by(&target).caller().by_user);
     }
 }
