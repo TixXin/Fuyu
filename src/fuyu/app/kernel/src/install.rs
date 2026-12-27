@@ -1,3 +1,4 @@
+mod providers;
 mod snapshot;
 
 use std::{

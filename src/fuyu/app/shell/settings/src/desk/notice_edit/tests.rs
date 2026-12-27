@@ -1,3 +1,5 @@
+mod providers;
+
 use std::sync::mpsc;
 
 use app_kernel::Preferences;
