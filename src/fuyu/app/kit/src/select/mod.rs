@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{AccessibleAction, App, AppContext, Bounds, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseDownEvent, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
 use gpui_base::input::{Enter, Escape, Input as Editor, InputEvent, InputState, MoveDown, MoveUp};
 
-use crate::{control::{Choose, Edged, FADED, Opt, Ring, by_keyboard, plain_key, ring_width, step_index}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{Options, give_back, notify_later, options, popup, room, watch_bounds}, shortcut::{PICKING, TYPING}, stage::{NextField, PreviousField}, theme::{lively, Radius, Size, Theme, unit}, words::Word};
+use crate::{control::{Choose, Cut, Edged, FADED, Opt, Ring, by_keyboard, plain_key, ring_width, step_index}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{Options, give_back, notify_later, options, popup, room, watch_bounds}, shortcut::{PICKING, TYPING}, stage::{NextField, PreviousField}, theme::{lively, Radius, Size, Theme, unit}, words::Word};
 
 #[derive(IntoElement)]
 pub struct Select {
@@ -313,7 +313,7 @@ impl RenderOnce for Select {
                     .px(theme.space(Size::M))
                     .bg(colors.hover)
                     .children(picked.as_ref().and_then(|opt| opt.icon.clone()).map(|icon| Icon::new(icon).size(Size::S)))
-                    .child(div().flex_1().min_w_0().truncate().when(picked.is_none(), |made| made.text_color(colors.faint)).child(said.clone()))
+                    .child(div().flex_1().min_w_0().cut().when(picked.is_none(), |made| made.text_color(colors.faint)).child(said.clone()))
                     .child(Icon::new("chevrons-up-down").size(Size::Xs).paint(crate::Tone::Dim)),
             })
             .when(interactive && !off, |made| {

@@ -7,7 +7,7 @@ use gpui::{
 
 use super::{Control, Field, Form, Value, order::{Lifted, Shade}};
 use crate::{
-    Draw, Lang, Look, Size, Theme, Tone, Word, button::Button, control::{Ring, plain_key},
+    Draw, Lang, Look, Size, Theme, Tone, Word, button::Button, control::{Cut, Ring, plain_key},
     icon::Icon, popup::watch_bounds, unit,
 };
 
@@ -315,7 +315,7 @@ impl Form {
             let step = |to: usize| RecordEdit::Move(row.id.clone(), rows.get(to).unwrap_or(row).id.clone());
             let grip = (*sortable && !off && rows.len() > 1).then(|| self.grip(field, row, theme, cx));
             let head = div().w_full().flex().items_center().children(grip)
-                .child(div().flex_1().min_w_0().truncate().child(row.id.clone()))
+                .child(div().flex_1().min_w_0().cut().child(row.id.clone()))
                 .when(*sortable, |made| made
                     .child(button("up", Word::MoveUp, "chevron-up", step(at.saturating_sub(1)), at == 0))
                     .child(button("down", Word::MoveDown, "chevron-down", step(at+1), at+1 == rows.len())))

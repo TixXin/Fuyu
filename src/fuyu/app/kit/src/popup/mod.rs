@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, App, Bounds, BoxShadow, Context, Deferred, Div, FocusHandle, InteractiveElement, IntoElement, ParentElement, Pixels, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, canvas, deferred, div, point, prelude::FluentBuilder, px};
 
-use crate::{control::{Choose, Lettered, Opt, Outlined, frame}, icon::Icon, shortcut::on_floor, theme::{Radius, Size, Theme, Tone, area, layer, pressed_layer, scope, unit}};
+use crate::{control::{Choose, Cut, Lettered, Opt, Outlined, frame}, icon::Icon, shortcut::on_floor, theme::{Radius, Size, Theme, Tone, area, layer, pressed_layer, scope, unit}};
 
 use within::within;
 
@@ -143,7 +143,7 @@ pub(crate) fn options(theme: &Theme, given: Options) -> AnyElement {
                         .min_w_0()
                         .flex()
                         .flex_col()
-                        .child(div().truncate().child(opt.label))
+                        .child(div().cut().child(opt.label))
                         .when(!opt.hint.is_empty(), |made| made.child(div().sized(theme, Size::Xs).text_color(colors.dim).child(opt.hint))),
                 )
                 .child(div().w(theme.icon_size(Size::S)).flex_none().when(picked, |made| made.child(Icon::new("check").size(Size::S).paint(Tone::Accent))))

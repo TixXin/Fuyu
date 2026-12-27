@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, App, AppContext, Context, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
 
-use crate::{button::Button, control::{Opt, frame}, icon::Icon, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::Word};
+use crate::{button::Button, control::{Cut, Opt, frame}, icon::Icon, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::Word};
 
 use super::{Control, Field, Form, FormEvent, Value};
 
@@ -117,7 +117,7 @@ impl Form {
                 })
                 .child(Icon::new("grip-vertical").size(Size::S).paint(Tone::Dim))
                 .children(option.icon.clone().map(|icon| Icon::new(icon).size(Size::S)))
-                .child(div().flex_1().min_w_0().truncate().child(option.label.clone()))
+                .child(div().flex_1().min_w_0().cut().child(option.label.clone()))
                 .when(count > 1, |made| made.child(div().flex().gap(unit(2.0)).child(step("up", "chevron-up", Word::MoveUp, at.saturating_sub(1), at == 0)).child(step("down", "chevron-down", Word::MoveDown, at + 1, at + 1 == count))))
                 .child(turn)
         });

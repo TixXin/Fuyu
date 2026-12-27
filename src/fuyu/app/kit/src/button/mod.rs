@@ -2,7 +2,7 @@ use std::{rc::Rc, time::Duration};
 
 use gpui::{App, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Task, WeakEntity, Window, accesskit::Live, div, prelude::FluentBuilder, relative};
 
-use crate::{badge::{Badge, BadgeKind}, control::{Edged, FADED, Lettered, Press, Ring, Tip, clock}, icon::{Icon, IconSource}, shortcut::{self, Shortcut}, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, control::{Cut, Edged, FADED, Lettered, Press, Ring, Tip, clock}, icon::{Icon, IconSource}, shortcut::{self, Shortcut}, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonStyle {
@@ -340,7 +340,7 @@ impl RenderOnce for Button {
             .sized(&theme, letters)
             .font_weight(if self.style == ButtonStyle::Ghost { FontWeight::NORMAL } else { FontWeight::MEDIUM })
             .children(picture)
-            .when(!bare, |made| made.child(div().min_w_0().truncate().child(label)))
+            .when(!bare, |made| made.child(div().min_w_0().cut().child(label)))
             .when(!bare && !self.unseen && !self.shortcut.is_empty(), |made| made.child(Badge::new(BadgeKind::Key(self.shortcut.clone())).map(|keys| if filled { keys.paint(match tone {
                 Tone::Plain => Tone::Accent,
                 tone => tone,

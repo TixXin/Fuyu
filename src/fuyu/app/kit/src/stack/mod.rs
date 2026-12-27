@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{AnimationExt, AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, relative};
 use gpui_base::{Scrollbar, ScrollbarMode};
 
-use crate::{control::{Choose, Edged, Lettered, Ring, Tip}, icon::Icon, popup::{notify_later, watch_bounds}, theme::{lively, Radius, Size, Theme, Tone, unit}};
+use crate::{control::{Choose, Cut, Edged, Lettered, Ring, Tip}, icon::Icon, popup::{notify_later, watch_bounds}, theme::{lively, Radius, Size, Theme, Tone, unit}};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Align {
@@ -231,7 +231,7 @@ impl RenderOnce for Stack {
                 .sized(&theme, Size::S)
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(colors.dim)
-                .child(div().min_w_0().truncate().child(self.title.clone()));
+                .child(div().min_w_0().cut().child(self.title.clone()));
             if !folds {
                 return line.role(Role::Heading).aria_label(self.title.clone());
             }

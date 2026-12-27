@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, App, ElementId, FocusHandle, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, transparent_black};
 
-use crate::{badge::Badge, control::{Lettered, Press}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}};
+use crate::{badge::Badge, control::{Cut, Lettered, Press}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}};
 
 #[derive(IntoElement)]
 pub struct Entry {
@@ -69,7 +69,7 @@ impl RenderOnce for Entry {
             .flex()
             .items_center()
             .gap(unit(8.0))
-            .child(div().min_w_0().truncate().sized(&theme, Size::M).child(title.clone()))
+            .child(div().min_w_0().cut().sized(&theme, Size::M).child(title.clone()))
             .children(badge.map(|(words, tone)| div().flex_none().child(Badge::text(words).paint(tone))));
         let words = div()
             .flex_1()
@@ -78,7 +78,7 @@ impl RenderOnce for Entry {
             .flex_col()
             .gap(unit(1.0))
             .child(heading)
-            .when(!note.is_empty(), |made| made.child(div().truncate().sized(&theme, Size::S).text_color(colors.dim).child(note)));
+            .when(!note.is_empty(), |made| made.child(div().cut().sized(&theme, Size::S).text_color(colors.dim).child(note)));
         div()
             .id(id)
             .w_full()

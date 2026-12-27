@@ -6,7 +6,7 @@ use std::{collections::HashSet, rc::Rc};
 use gpui::{AnyElement, App, Context, EventEmitter, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, ListAlignment, ListOffset, ListState, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 use jiff::tz::TimeZone;
 
-use crate::{button::Button, control::{Draw, Edged, Lettered, Outlined, Ring, even_digits}, fit::{Tall, fitted}, empty::{Empty, EmptyKind}, live::{now_ms, wake_in}, stack::bar, text::{Span, Text}, theme::{lively, Radius, Size, Theme, Tone, unit}, time_text::clock::{day_name, hour_minute, named}, words::Word};
+use crate::{button::Button, control::{Cut, Draw, Edged, Lettered, Outlined, Ring, even_digits}, fit::{Tall, fitted}, empty::{Empty, EmptyKind}, live::{now_ms, wake_in}, stack::bar, text::{Span, Text}, theme::{lively, Radius, Size, Theme, Tone, unit}, time_text::clock::{day_name, hour_minute, named}, words::Word};
 
 use keep::Keep;
 use lay::{Item, Stage, lay, stage, wait};
@@ -336,7 +336,7 @@ impl Timeline {
                     .sized(theme, Size::S)
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(colors.dim)
-                    .child(div().truncate().child(name))
+                    .child(div().cut().child(name))
                     .into_any_element()
             }
             Some(Item::Now) => {

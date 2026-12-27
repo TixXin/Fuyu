@@ -15,7 +15,7 @@ pub use blocks::{FormAction, Record, RecordEdit, Request};
 pub use reset::FormReset;
 pub use spec::{Control, Field, FormSpec, Section, Value};
 
-use crate::{badge::Badge, button::Button, choice::Choice, control::{FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, popup::watch_bounds, select::Select, slider::Slider, textarea::{Textarea, TextareaSent, TextareaSpec}, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::Word};
+use crate::{badge::Badge, button::Button, choice::Choice, control::{Cut, FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, popup::watch_bounds, select::Select, slider::Slider, textarea::{Textarea, TextareaSent, TextareaSpec}, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::Word};
 
 use catch::Listening;
 use items::Items;
@@ -433,7 +433,7 @@ impl Form {
                 .items_center()
                 .gap(theme.space(Size::S))
                 .child(Badge::new(crate::badge::BadgeKind::Dot).paint(*tone))
-                .child(div().min_w_0().truncate().child(text.clone()))
+                .child(div().min_w_0().cut().child(text.clone()))
                 .into_any_element(),
             Control::Button { label, tone, confirm } => {
                 let (this, key) = (cx.entity().downgrade(), field.key.clone());

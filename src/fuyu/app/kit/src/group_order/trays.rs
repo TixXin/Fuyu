@@ -4,7 +4,7 @@ use gpui::{AnyElement, AppContext, BorderStyle, Bounds, Context, Div, FontWeight
 
 use crate::{
     Draw, Lang, Opt, Radius, Size, Theme, Tone,
-    control::{FADED, Lettered, Ring, Tip, by_keyboard, frame},
+    control::{Cut, FADED, Lettered, Ring, Tip, by_keyboard, frame},
     icon::Icon,
     list::{Row, carry::Carried},
     popup::watch_bounds,
@@ -61,9 +61,9 @@ fn dressed(theme: &Theme, first: Option<AnyElement>, lead: Option<AnyElement>, n
         .shadow(theme.glass_edge())
         .children(first)
         .children(lead.map(|lead| div().flex_none().child(lead)))
-        .child(div().min_w_0().truncate().sized(theme, Size::M).child(name))
+        .child(div().min_w_0().cut().sized(theme, Size::M).child(name))
         .children(note.map(|note| {
-            let mut made = div().min_w(unit(NOTE_LEAST)).truncate().sized(theme, Size::Xs).text_color(theme.colors.dim).child(note);
+            let mut made = div().min_w(unit(NOTE_LEAST)).cut().sized(theme, Size::Xs).text_color(theme.colors.dim).child(note);
             made.style().flex_shrink = Some(NOTE_FIRST);
             made
         }))
@@ -241,7 +241,7 @@ impl GroupOrder {
             .gap(unit(7.0))
             .sized(theme, Size::S)
             .children(marks)
-            .child(div().min_w_0().truncate().font_weight(FontWeight::SEMIBOLD).child(column.title.clone()))
+            .child(div().min_w_0().cut().font_weight(FontWeight::SEMIBOLD).child(column.title.clone()))
             .when(count > 0, |made| made.child(div().flex_none().text_color(colors.dim).child(count.to_string())))
     }
 

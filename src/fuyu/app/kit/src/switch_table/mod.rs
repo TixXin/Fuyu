@@ -10,7 +10,7 @@ use gpui::{
 
 use crate::{
     context_menu::{Menu, MenuGroup, MenuItem, MenuPicked, MenuSpec},
-    control::{Edged, FADED, Lettered, Ring, Tip, even_digits, plain_key},
+    control::{Cut, Edged, FADED, Lettered, Ring, Tip, even_digits, plain_key},
     empty::{Empty, EmptyKind},
     icon::Icon,
     popup::{notify_later, watch_bounds, watch_width},
@@ -332,9 +332,9 @@ impl SwitchTable {
                 .gap(theme.space(Size::Xs))
                 .tip(way.title.clone(), theme)
                 .child(Icon::new(way.icon.clone()).size(Size::Xs).paint(Tone::Dim))
-                .child(div().min_w_0().truncate().child(way.title.clone()))
+                .child(div().min_w_0().cut().child(way.title.clone()))
         }).collect();
-        let name = div().id("who").role(Role::ColumnHeader).aria_label(self.spec.head.clone()).flex_1().min_w_0().pl(theme.space(Size::Xs)).truncate().child(self.spec.head.clone());
+        let name = div().id("who").role(Role::ColumnHeader).aria_label(self.spec.head.clone()).flex_1().min_w_0().pl(theme.space(Size::Xs)).cut().child(self.spec.head.clone());
         div()
             .id("head")
             .role(Role::Row)

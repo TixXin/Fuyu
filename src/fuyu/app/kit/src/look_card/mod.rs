@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{App, ElementId, FocusHandle, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder, px, rgb, transparent_black};
 
-use crate::{control::{Lettered, Press}, icon::Icon, theme::{Radius, Size, Theme, lively, unit}, tween::Tween};
+use crate::{control::{Cut, Lettered, Press}, icon::Icon, theme::{Radius, Size, Theme, lively, unit}, tween::Tween};
 
 const LIGHT_INK: u32 = 0xf8_f6f0;
 const DARK_INK: u32 = 0x18_181e;
@@ -91,7 +91,7 @@ impl RenderOnce for LookCard {
             .justify_between()
             .when_some(family, |made, family| made.font_family(family))
             .child(div().flex_none().size(unit(12.0)).rounded_full().border(unit(2.5)).border_color(accent))
-            .child(div().min_w_0().truncate().sized(&theme, Size::S).font_weight(FontWeight::SEMIBOLD).text_color(ink).child("09:41"))
+            .child(div().min_w_0().cut().sized(&theme, Size::S).font_weight(FontWeight::SEMIBOLD).text_color(ink).child("09:41"))
             .child(div().flex_none().w(unit(10.0)).h(unit(4.0)).rounded_full().bg(accent));
         let focus = theme.colors.focus;
         let edge = theme.colors.accent.opacity(lit);
@@ -116,7 +116,7 @@ impl RenderOnce for LookCard {
             .sized(&theme, Size::S)
             .text_color(if picked { theme.colors.text } else { theme.colors.dim })
             .when(picked, |made| made.child(Icon::new("check").size(Size::Xs)))
-            .child(div().min_w_0().truncate().child(name.clone()));
+            .child(div().min_w_0().cut().child(name.clone()));
         div()
             .id(id)
             .role(Role::RadioButton)

@@ -8,7 +8,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use gpui::{AnyElement, App, Bounds, Entity, Hsla, InteractiveElement, IntoElement, KeyDownEvent, MouseMoveEvent, ParentElement, PathBuilder, Pixels, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, fill, point, prelude::FluentBuilder, px, relative, size};
 
-use crate::{calendar_month::{Day, WeekStart}, control::{Choose, Lettered, Ring, by_keyboard, even_digits, plain_key}, popup::{popup, watch_bounds}, theme::{lively, Paint, Radius, Size, Theme, unit}, words::Word};
+use crate::{calendar_month::{Day, WeekStart}, control::{Choose, Cut, Lettered, Ring, by_keyboard, even_digits, plain_key}, popup::{popup, watch_bounds}, theme::{lively, Paint, Radius, Size, Theme, unit}, words::Word};
 
 pub use colors::MOST as MOST_SERIES;
 use heat::Weeks;
@@ -313,7 +313,7 @@ impl Chart {
                 .items_center()
                 .gap(unit(5.0))
                 .child(swatch(color, if lined { Some(colors::dash(at)) } else { None }))
-                .child(div().min_w_0().truncate().child(one.name.clone()))
+                .child(div().min_w_0().cut().child(one.name.clone()))
                 .when(share && total > 0.0, |made| made.child(div().flex_none().text_color(theme.colors.text).font_features(even_digits()).child(scale::part(one.sum() / total))))
         }).collect();
         div().flex().flex_wrap().gap_x(theme.space(Size::L)).gap_y(unit(2.0)).pt(theme.space(Size::S)).sized(theme, Size::Xs).text_color(theme.colors.dim).children(items)
@@ -329,7 +329,7 @@ impl Chart {
                 .flex()
                 .items_center()
                 .gap(unit(6.0))
-                .when(named, |made| made.child(swatch(colors[row.series], if lined { Some(colors::dash(row.series)) } else { None })).child(div().flex_1().min_w_0().truncate().text_color(theme.colors.dim).child(row.name)))
+                .when(named, |made| made.child(swatch(colors[row.series], if lined { Some(colors::dash(row.series)) } else { None })).child(div().flex_1().min_w_0().cut().text_color(theme.colors.dim).child(row.name)))
                 .child(div().flex_none().font_weight(gpui::FontWeight::SEMIBOLD).font_features(even_digits()).child(row.value))
         }).collect();
         let note = self.facts.notes.get(at).filter(|note| !note.is_empty()).cloned();
