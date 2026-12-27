@@ -54,7 +54,8 @@ enum Mode {
     Island {
         menu: Entity<Menu>,
         bound: gpui::AnyWindowHandle,
-        _heard: [Subscription; 2],
+        picked: Option<Subscription>,
+        _left: Subscription,
     },
     Picture {
         _updates: Subscription,
@@ -79,7 +80,7 @@ pub struct Board {
     said: SharedString,
     focus: FocusHandle,
     mode: Mode,
-    menu_for: Option<String>,
+    menu_for: Option<choices::Owner>,
     hand: Hand,
     glides: Glides,
     spots: BTreeMap<String, Spot>,
@@ -102,12 +103,7 @@ impl Board {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let menu = cx.new(Menu::new);
-        let mode = Mode::Island {
-            bound: window.window_handle(),
-            _heard: Self::listen(&menu, window, cx),
-            menu,
-        };
+        let mode = Self::island(window, cx);
         Self::make(host, layout.cleaned(), mode, cx)
     }
 
@@ -141,24 +137,83 @@ impl Board {
         }
     }
 
-    fn listen(menu: &Entity<Menu>, window: &mut Window, cx: &mut Context<Self>) -> [Subscription; 2] {
-        let picked = cx.subscribe_in(menu, window, |board, _, MenuPicked(id, _), window, cx| {
-            board.picked(id, window, cx);
-        });
+    fn island(window: &mut Window, cx: &mut Context<Self>) -> Mode {
         let left = cx.observe_window_activation(window, |board, window, cx| {
             if !window.is_window_active() {
+                board.dismiss_menu(cx);
                 board.edit(false, cx);
             }
         });
-        [picked, left]
+        Mode::Island {
+            menu: cx.new(Menu::new),
+            bound: window.window_handle(),
+            picked: None,
+            _left: left,
+        }
     }
 
     fn bind_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Mode::Island { menu, bound, _heard } = &mut self.mode
-            && *bound != window.window_handle()
+        let Mode::Island { menu, bound, .. } = &self.mode else {
+            return;
+        };
+        if *bound != window.window_handle() {
+            self.dismiss_menu(cx);
+            self.mode = Self::island(window, cx);
+        } else if !self.focus.is_rendered(window) {
+            self.dismiss_menu(cx);
+        } else if let Some(owner) = &mut self.menu_for
+            && menu.read(cx).is_open()
         {
-            *_heard = Self::listen(menu, window, cx);
-            *bound = window.window_handle();
+            owner.rem = window.rem_size();
+            self.check_menu(cx);
+        }
+    }
+
+    fn start_menu(
+        &mut self,
+        toggle: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Entity<Menu>> {
+        let Mode::Island { menu, bound, picked, .. } = &mut self.mode else {
+            return None;
+        };
+        if !self.is_shown || *bound != window.window_handle() || !self.focus.is_rendered(window) {
+            return None;
+        }
+        self.menu_for = None;
+        *picked = None;
+        cx.notify();
+        if menu.read(cx).is_open() {
+            menu.update(cx, |menu, cx| menu.close(window, cx));
+            if toggle {
+                return None;
+            }
+        }
+        *menu = cx.new(Menu::new);
+        *picked = Some(cx.subscribe_in(menu, window, |board, source, MenuPicked(id, _), window, cx| {
+            if board.menu() == Some(&source) {
+                board.picked(id, window, cx);
+            }
+        }));
+        Some(menu.clone())
+    }
+
+    fn dismiss_menu(&mut self, cx: &mut Context<Self>) {
+        let Mode::Island { menu, bound, picked, .. } = &mut self.mode else {
+            return;
+        };
+        self.menu_for = None;
+        *picked = None;
+        if menu.read(cx).is_open() {
+            let old = std::mem::replace(menu, cx.new(Menu::new));
+            let bound = *bound;
+            cx.defer(move |cx| {
+                drop(bound.update(cx, |_, window, cx| {
+                    old.update(cx, |menu, cx| menu.close(window, cx));
+                }));
+            });
+            cx.notify();
         }
     }
 
@@ -263,6 +318,7 @@ impl Board {
         }
         self.is_shown = shown;
         if !shown {
+            self.dismiss_menu(cx);
             self.edit(false, cx);
             self.glides.stop();
             self.spots.clear();
@@ -274,6 +330,7 @@ impl Board {
         if self.is_picture() || editing == self.is_editing || editing && !self.is_shown {
             return;
         }
+        self.dismiss_menu(cx);
         self.is_editing = editing;
         self.hand = Hand::default();
         self.past.clear();
@@ -355,6 +412,7 @@ impl Board {
             return false;
         }
         self.down = to;
+        self.check_menu(cx);
         if let Some(carry) = &mut self.hand.carry {
             carry.pointer.1 += moved;
             self.carry_on(cx);
@@ -439,6 +497,7 @@ impl Board {
             }
         }
         self.down = self.down.min(self.deepest());
+        self.check_menu(cx);
         if self.is_picture() {
             cx.notify();
             return;
