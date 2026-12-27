@@ -112,6 +112,8 @@ impl Keys {
 
 impl EventEmitter<NavPicked> for NavState {}
 
+const FEWEST: f32 = 3.0;
+
 const fn flag(on: bool) -> f32 {
     if on { 1.0 } else { 0.0 }
 }
@@ -156,6 +158,10 @@ impl NavState {
         }
     }
 
+    pub fn is_focused(&self, window: &Window) -> bool {
+        self.handle.is_focused(window)
+    }
+
     pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.handle, cx);
     }
@@ -190,15 +196,17 @@ impl NavState {
         if section.title.is_empty() {
             return Body { focus: None, expanded: true, open: 1.0, height, top: 0.0, full: height };
         }
-        let auto = section.id.is_none() && empty;
+        let hinted = section.id.is_none() && empty;
+        let folds = section.folds && !empty && section.items.iter().all(|item| item.id != self.picked);
         let group = self.groups.entry(key.clone()).or_insert_with(|| Group {
             handle: cx.focus_handle(),
-            open: Tween::new(flag(!auto)),
-            measured: !auto,
+            open: Tween::new(flag(!hinted)),
+            measured: !hinted && !folds,
         });
         if !group.measured && let Some(room) = room {
             group.measured = true;
-            group.open = Tween::new(flag(!auto || room >= metrics.step() + metrics.row));
+            let rows = if hinted { 1.0 } else { FEWEST.min(section.items.len() as f32) };
+            group.open = Tween::new(flag(room >= metrics.step() * rows + metrics.row));
         }
         let open = group.open.now(window, cx);
         Body {

@@ -1,6 +1,11 @@
-use gpui::{Context, SharedString, Window};
+use app_kit::{
+    Lang, Size,
+    button::{Button, ButtonStyle},
+};
+use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Window, div};
 
-use super::{FreshSettings, pages};
+use super::{FreshSettings, keys, pages};
+use crate::{Facts, Word};
 
 const MOST: usize = 50;
 
@@ -33,15 +38,39 @@ impl Trail {
         None
     }
 
+    fn has(&self, back: bool, stands: impl Fn(&str) -> bool) -> bool {
+        let pages = if back { &self.past } else { &self.ahead };
+        pages.iter().any(|page| stands(page))
+    }
+
     fn came(&mut self, back: bool, from: SharedString) {
         if back { &mut self.ahead } else { &mut self.past }.push(from);
     }
 }
 
+fn stands(page: &str, at: &str, facts: &Facts) -> bool {
+    page != at && pages::plugin_of(page).is_none_or(|plugin| facts.has_plugin(plugin))
+}
+
 impl FreshSettings {
+    pub(super) fn steps(&self, lang: Lang, cx: &Context<Self>) -> Option<AnyElement> {
+        let can = [true, false].map(|back| self.trail.has(back, |page| stands(page, &self.at, &self.known.facts)));
+        let button = |back: bool, can: bool| {
+            let (id, icon, word, keys) = if back { ("back", "chevron-left", Word::StepBack, keys::BACK) } else { ("ahead", "chevron-right", Word::StepAhead, keys::AHEAD) };
+            let this = cx.weak_entity();
+            Button::icon_only(id, icon, format!("{} {}", word.text(lang), keys::drawn(keys))).style(ButtonStyle::Ghost).size(Size::S).disabled(!can)
+                .on_press(move |window, cx| {
+                    let _ = this.update(cx, |this, cx| this.step(back, window, cx));
+                })
+        };
+        can.contains(&true).then(|| {
+            div().id("steps").flex_none().occlude().flex().items_center().children([button(true, can[0]), button(false, can[1])]).into_any_element()
+        })
+    }
+
     pub(super) fn step(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
         let (at, facts) = (self.at.clone(), &self.known.facts);
-        let to = self.trail.next(back, |page| at.as_ref() != page && pages::plugin_of(page).is_none_or(|plugin| facts.has_plugin(plugin)));
+        let to = self.trail.next(back, |page| stands(page, &at, facts));
         let Some(to) = to else {
             if back {
                 self.up(window, cx);

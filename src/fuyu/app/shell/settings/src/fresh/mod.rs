@@ -171,13 +171,15 @@ impl FreshSettings {
         let sides = cx.new(|cx| Sides::new(side.open, side.on_right, cx));
         let slid = cx.observe_in(&sides, window, |this, sides, window, cx| {
             let is_out = sides.read(cx).is_drawer_open();
-            if std::mem::replace(&mut this.is_drawer_out, is_out) == is_out || !window.last_input_was_keyboard() {
+            if std::mem::replace(&mut this.is_drawer_out, is_out) == is_out {
                 return;
             }
             if is_out {
                 this.panels.enter(window, cx);
-            } else {
+            } else if window.last_input_was_keyboard() {
                 sides.update(cx, |sides, cx| sides.focus(window, cx));
+            } else {
+                window.blur(cx);
             }
         });
         let moved = cx.subscribe(&sides, |this, _, now: &SidesChanged, cx| {
@@ -393,6 +395,13 @@ impl FreshSettings {
         })
     }
 
+    pub(super) fn land(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.sides.update(cx, |sides, cx| sides.close_drawer(cx)) {
+            self.is_drawer_out = false;
+            window.blur(cx);
+        }
+    }
+
     fn up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(above) = self.parent() {
             self.enter(above.into(), window, cx);
@@ -407,6 +416,11 @@ impl FreshSettings {
             return;
         }
         if key == "escape" && !held.modified() && editor_focus(window, cx) != EditorFocus::Composing && self.leave_search(window, cx) {
+            cx.stop_propagation();
+            return;
+        }
+        if matches!(key, "enter" | "space") && !held.modified() && !event.is_held && self.is_drawer_out && self.panels.is_in_list(window, cx) {
+            self.land(window, cx);
             cx.stop_propagation();
             return;
         }
@@ -556,7 +570,7 @@ impl Render for FreshSettings {
             .keys(keys::drawn(keys::SIDE))
             .strip(Strip::new().right(sizes).right(ground))
             .tabs(Panels::wide(), capsules)
-            .trail(trail)
+            .trail(div().flex().items_center().min_w_0().children(self.steps(theme.lang, cx)).child(trail))
             .when_shut([false, true].map(|on_right| self.search_button(on_right, lang, cx)))
             .sidebar(Word::Pages.shared(theme.lang), sidebar)
             .sheet(div().size_full().flex().flex_col().children(review).children(problem).child(page));

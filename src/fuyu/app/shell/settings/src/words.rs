@@ -153,6 +153,8 @@ words! {
     KeysPages: "去侧栏第几页", "Go to a page in the sidebar";
     KeysTo: "到", "to";
     KeysSide: "收起或展开侧栏", "Hide or show the sidebar";
+    StepBack: "后退", "Back";
+    StepAhead: "前进", "Forward";
     KeysBack: "后退、前进", "Back and forward";
     KeysUp: "回上一层", "Go up one level";
     KeysUndo: "撤销刚才的改动", "Undo the last change";

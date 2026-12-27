@@ -11,8 +11,8 @@ use crate::Word;
 pub(super) const FIND: &str = "Ctrl+F";
 pub(super) const SIDE: &str = "Ctrl+B";
 const UNDO: &str = "Ctrl+Z";
-const BACK: &str = if cfg!(target_os = "macos") { "Ctrl+[" } else { "Alt+Left" };
-const AHEAD: &str = if cfg!(target_os = "macos") { "Ctrl+]" } else { "Alt+Right" };
+pub(super) const BACK: &str = if cfg!(target_os = "macos") { "Ctrl+[" } else { "Alt+Left" };
+pub(super) const AHEAD: &str = if cfg!(target_os = "macos") { "Ctrl+]" } else { "Alt+Right" };
 const UP: &str = "Escape";
 
 pub(super) fn drawn(keys: &str) -> SharedString {
@@ -36,6 +36,7 @@ impl FreshSettings {
             "b" => self.sides.update(cx, |sides, cx| sides.toggle(cx)),
             _ => {
                 let Some(page) = place(key).and_then(|at| self.panels.layout.menu.get(at)).cloned() else { return false };
+                self.land(window, cx);
                 self.enter(page.into(), window, cx);
             }
         }

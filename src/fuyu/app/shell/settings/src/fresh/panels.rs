@@ -92,7 +92,7 @@ impl Panels {
         let heard = [
             cx.subscribe_in(&menu, window, |this, _, NavPicked(page): &NavPicked, window, cx| {
                 if !window.last_input_was_keyboard() {
-                    this.sides.update(cx, |sides, cx| sides.close_drawer(cx));
+                    this.land(window, cx);
                 }
                 this.go(page.clone(), window, cx);
             }),
@@ -102,14 +102,14 @@ impl Panels {
             cx.subscribe_in(&changed, window, |this, _, NavPicked(id): &NavPicked, window, cx| {
                 this.follow(Panel::Changed, id, window, cx);
             }),
-            cx.subscribe_in(&search, window, |this, _, sent: &InputSent, _, cx| {
+            cx.subscribe_in(&search, window, |this, _, sent: &InputSent, window, cx| {
                 let (InputSent::Text(text) | InputSent::Entered(text)) = sent;
                 if this.panels.query != *text {
                     this.panels.query = text.clone();
                     this.panels.find(&this.known, true, cx);
                 }
-                if matches!(sent, InputSent::Entered(_)) {
-                    this.panels.found.update(cx, |results, cx| results.first(cx));
+                if matches!(sent, InputSent::Entered(_)) && this.panels.found.update(cx, |results, cx| results.first(cx)) {
+                    this.land(window, cx);
                 }
             }),
         ];
@@ -229,6 +229,14 @@ impl Panels {
             Panel::Menu => self.menu.update(cx, |menu, cx| menu.focus(window, cx)),
             Panel::Changed => self.changed.update(cx, |list, cx| list.focus(window, cx)),
             Panel::Search => self.search.update(cx, |search, cx| search.focus(window, cx)),
+        }
+    }
+
+    pub(super) fn is_in_list(&self, window: &Window, cx: &App) -> bool {
+        match self.panel {
+            Panel::Menu => self.menu.read(cx).is_focused(window),
+            Panel::Changed => self.changed.read(cx).is_focused(window),
+            Panel::Search => self.found.read(cx).focus.is_focused(window),
         }
     }
 
@@ -438,7 +446,7 @@ impl FreshSettings {
             return;
         }
         if !window.last_input_was_keyboard() {
-            self.sides.update(cx, |sides, cx| sides.close_drawer(cx));
+            self.land(window, cx);
         }
         let page = pages::page_of(id);
         let entering = self.at != page;
@@ -596,7 +604,9 @@ impl Results {
             _ => return,
         };
         if let Some(&(at, id)) = rows.get(next) {
-            cx.stop_propagation();
+            if event.keystroke.key != "enter" {
+                cx.stop_propagation();
+            }
             self.scroll.scroll_to_item(at);
             self.pick(id.clone(), cx);
         }
