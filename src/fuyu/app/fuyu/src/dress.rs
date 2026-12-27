@@ -15,8 +15,6 @@ fn spec(look: LookSettings, system_is_dark: bool, comfort: Comfort, installed: &
         base: look.base,
         ink: look.ink,
         accent: system_accent.or(look.accent),
-        pulse: look.pulse,
-        pulse_brightness: look.pulse_brightness as f32,
         font_scale: look.font_scale as f32,
         font: look.font.or(face).map(Into::into),
         contrast: comfort.more_contrast,

@@ -42,7 +42,6 @@ pub const PADDING: f64 = 14.0;
 pub const GAP: f64 = 10.0;
 pub const CHIP: f64 = 30.0;
 pub const ITEM_HEIGHT: f32 = 26.0;
-const DOT: f32 = 7.0;
 const AFTER_THE_REST: u32 = 1 << 16;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -475,9 +474,6 @@ impl Bar<'_> {
         lettered(theme).w(unit(app_shell_core::place::SIDE_COLUMN_WIDTH as f32))
             .h(px(self.height as f32)).flex().flex_col().gap(unit(6.0))
             .items_center().justify_center()
-            .when(self.plan.is_empty(), |made| made.child(
-                div().size(unit(DOT)).rounded_full().bg(theme.colors.pulse)
-            ))
             .children(rows).children(self.more(theme, cx))
             .child(Self::buttons_measured(cx)).into_any_element()
     }
@@ -524,16 +520,9 @@ impl Bar<'_> {
                 .when(!plan.right.is_empty() || !plan.more.is_empty(), |made| {
                     made.child(right.ml_auto())
                 }),
-            (None, None) if plan.is_empty() => row.justify_center().child(if has_left {
-                left.into_any_element()
-            } else {
-                div()
-                    .flex_none()
-                    .size(unit(DOT))
-                    .rounded_full()
-                    .bg(theme.colors.pulse)
-                    .into_any_element()
-            }),
+            (None, None) if plan.is_empty() => {
+                row.justify_center().when(has_left, |made| made.child(left))
+            }
             (None, Some(_)) => {
                 let wing = || div().flex_1().min_w_0().flex();
                 row.child(wing().justify_end().child(left))

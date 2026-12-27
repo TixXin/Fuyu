@@ -26,7 +26,6 @@ fn grouped(snapshot: &LookSnapshot, fonts: &[String], lang: Lang) -> Vec<Section
         hint: Word::LookGround.shared(lang),
         ..Section::default()
     };
-    let mut dot = Section { title: Word::LookPulse.shared(lang), ..Section::default() };
     let mut opacity = Section { title: Word::LookOpacity.shared(lang), ..Section::default() };
     for group in snapshot.sections(fonts, lang) {
         for mut field in group.fields {
@@ -55,10 +54,6 @@ fn grouped(snapshot: &LookSnapshot, fonts: &[String], lang: Lang) -> Vec<Section
                     }
                     colors.fields.push(field);
                 }
-                "look/pulse" | "look/pulse_brightness" => {
-                    field.help = SharedString::default();
-                    dot.fields.push(field);
-                }
                 "look/opacity" | "look/island_opacity" | IDLE | SECONDS | TARGET => {
                     match key.as_ref() {
                         SECONDS => field.title = Word::LookDelay.shared(lang),
@@ -72,7 +67,7 @@ fn grouped(snapshot: &LookSnapshot, fonts: &[String], lang: Lang) -> Vec<Section
         }
     }
     text.fields.sort_by_key(|field| field.key != SCALE);
-    vec![text, colors, dot, opacity]
+    vec![text, colors, opacity]
 }
 
 fn gate(field: &mut Field, snapshot: &LookSnapshot, lang: Lang) {

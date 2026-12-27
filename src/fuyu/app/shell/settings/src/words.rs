@@ -89,7 +89,6 @@ words! {
     LookBase: "清除后跟随岛的明暗", "Clear to follow the island theme";
     LookInk: "清除后按底色自动配色", "Clear to match the background automatically";
     LookOverride: "你自己选了底色。清掉下面的底色，岛才会跟着明暗变", "Clear the custom background below to let it follow the island theme";
-    LookPulse: "收起时的亮点", "Dot on the collapsed island";
     LookOpacity: "透明与闲置", "Opacity and idle fading";
     LookDelay: "等待时间（秒）", "Idle delay (seconds)";
     LookTarget: "目标不透明度", "Idle opacity";
@@ -357,7 +356,6 @@ words! {
     LayoutTitle: "界面布局", "Plugin layout";
     ShopUnavailable: "市场还没准备好，已装插件仍可管理", "The market is not ready. You can still manage installed plugins.";
     PreviewFont: "设置字体", "Choose font";
-    PreviewPulse: "设置亮点颜色", "Set pulse color";
     PreviewCorner: "设置面板圆角", "Set panel corners";
     PreviewDisplay: "选择显示器", "Choose display";
     LayoutHint: "选择位置，调整插件在哪里显示", "Choose a location to change where plugins appear";

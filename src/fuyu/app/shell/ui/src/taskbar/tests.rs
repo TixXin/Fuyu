@@ -232,7 +232,6 @@ fn the_default_strip_keeps_contrast_and_custom_colours_when_the_bar_changes(cx: 
         let spec = Spec {
             contrast: true,
             accent: Some(app_kit::image_annotate::INKS[3]),
-            pulse: Some(app_kit::image_annotate::INKS[5]),
             ..Spec::default()
         };
         install(Theme::new(&spec), cx);

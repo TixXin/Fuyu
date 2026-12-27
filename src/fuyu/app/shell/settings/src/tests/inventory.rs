@@ -33,7 +33,7 @@ fn before(mode: WidthMode, is_mac: bool) -> Vec<String> {
     let mut add = |prefix: &str, names: &str| {
         fields.extend(names.split_whitespace().map(|name| format!("{prefix}/{name}")));
     };
-    add("look", "shade accent_from_system accent base ink pulse pulse_brightness font font_scale
+    add("look", "shade accent_from_system accent base ink font font_scale
         opacity island_opacity idle_dim idle_dim_seconds idle_dim_opacity");
     add("island", "panel.width panel.height same_size_everywhere corner_radius layout.pages
         trigger open_delay_ms opens_for_files start collapse close_delay_ms
