@@ -19,11 +19,13 @@ pub(crate) type Write = Box<dyn FnOnce(&dyn Source) -> Result<Option<PathBuf>, S
 
 pub(super) enum Work {
     Local(Write),
+    Island(Box<super::island_write::Pending>),
     Plugin(Patch),
 }
 
 pub(super) enum ResultOfWrite {
     Local(Result<Option<PathBuf>, String>),
+    Island(Box<super::island_write::Reply>),
     Plugin(Reply),
 }
 
@@ -93,6 +95,7 @@ impl WindowWrites {
         let work = lock(&self.waiting).pop_front()?;
         Some(match work {
             Work::Local(write) => ResultOfWrite::Local(write(source)),
+            Work::Island(pending) => ResultOfWrite::Island(Box::new(pending.save(source))),
             Work::Plugin(patch) => ResultOfWrite::Plugin(patch.save(self.kernel()).await),
         })
     }
@@ -145,11 +148,15 @@ impl SettingsWindow {
     }
 
     pub(super) fn rest(&mut self) -> impl Future<Output = ()> + Send + 'static + use<> {
+        self.island_edits.closing();
         for patch in self.finish_plugins() {
             self.writes.push(Work::Plugin(patch));
         }
         for (key, value) in mem::take(&mut self.half_typed) {
-            if let Some(write) = self.written(&key, &value) {
+            if key.starts_with(crate::row::PREFIX) {
+                let work = self.island_work(&key, &value);
+                self.writes.push(work);
+            } else if let Some(write) = self.written(&key, &value) {
                 self.writes.push(Work::Local(write));
             }
         }

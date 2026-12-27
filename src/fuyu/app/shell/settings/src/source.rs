@@ -225,6 +225,18 @@ pub trait Source: Send + Sync + 'static {
 
     fn set_island(&self, settings: &IslandSettings) -> Result<Option<PathBuf>, String>;
 
+    fn island_snapshot(&self) -> crate::IslandSnapshot {
+        crate::IslandSnapshot::unavailable(self.island())
+    }
+
+    fn edit_island(&self, _edit: &crate::IslandEdit) -> Result<Option<PathBuf>, crate::IslandError> {
+        Err(crate::IslandError::Unavailable)
+    }
+
+    fn island_failures(&self) -> Option<crate::IslandFailures> {
+        None
+    }
+
     fn read_behavior(&self) -> Result<crate::BehaviorSnapshot, crate::BehaviorError> {
         Err(crate::BehaviorError::Unavailable)
     }
