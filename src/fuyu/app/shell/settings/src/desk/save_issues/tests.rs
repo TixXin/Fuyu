@@ -33,7 +33,7 @@ fn a_successful_queue_drain_can_still_report_a_failed_edit_after_two_closes() {
     let first = source.save_issues().unwrap().window();
     let request = first.begin(language());
     let id = request.id();
-    let queue = Writes::default();
+    let queue: Writes = Writes::default();
     queue.push(Box::new(move |_| {
         let result = unsupported.set_language_from(Language::System, Language::English);
         assert_eq!(result, GeneralSave::Failed(Some(Language::System)));
