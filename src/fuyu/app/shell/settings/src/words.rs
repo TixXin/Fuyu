@@ -394,6 +394,7 @@ words! {
     Trail: "它碰过什么", "What it touched";
     TrailNothing: "还没有碰过自己以外的东西", "It has not touched anything outside itself";
     PluginNew: "有新版本 {}", "Version {} is out";
+    PluginPlaces: "显示在哪", "Where it shows";
     PluginNeeds: "能配合的插件", "Works with";
     ShowAll: "全部 {} 条", "Show all {}";
     ShowFewer: "收起", "Show fewer";

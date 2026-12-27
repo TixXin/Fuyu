@@ -157,6 +157,7 @@ impl FreshSettings {
         self.bare = made.sections.is_empty();
         self.show_form(made, window, cx);
         self.show_places(cx);
+        self.show_beside(window, cx);
     }
 
     pub(super) fn rest(&mut self) -> impl FnOnce() + Send + 'static {

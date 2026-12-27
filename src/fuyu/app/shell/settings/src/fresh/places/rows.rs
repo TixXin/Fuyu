@@ -55,6 +55,16 @@ fn switch(known: &Known, way: usize, offer: &Offer, lang: Lang) -> Switch {
     }
 }
 
+pub(in crate::fresh) fn of(known: &Known, plugin: &str, lang: Lang) -> [Vec<Switch>; 4] {
+    let facts = &known.facts;
+    let lists: [&[Offer]; 4] = [&facts.bar, &facts.pages, &facts.widgets, &known.tray_cards];
+    let mut made: [Vec<Switch>; 4] = Default::default();
+    for (way, offers) in lists.into_iter().enumerate() {
+        made[way].extend(offers.iter().filter(|offer| owner(&offer.key, &facts.cards) == plugin).map(|offer| switch(known, way, offer, lang)));
+    }
+    made
+}
+
 fn matches(row: &SwitchRow, card: Option<&Card>, words: &[String]) -> bool {
     let mut texts = vec![row.title.to_lowercase(), row.id.to_lowercase()];
     if let Some(card) = card {
@@ -117,5 +127,18 @@ mod tests {
         assert_eq!(owner("demo/clock/main", &cards), "demo");
         assert_eq!(owner("other/notes#desk", &cards), "other/notes");
         assert_eq!(owner("music", &cards), "music");
+    }
+
+    #[test]
+    fn a_plugin_page_gets_only_its_own_places() {
+        let offer = crate::tests::source::offer;
+        let mut known = Known::default();
+        known.facts.cards = vec![card("demo/timer"), card("demo/timer-pro")];
+        known.facts.bar = vec![offer("demo/timer#left"), offer("demo/timer-pro#main")];
+        known.facts.pages = vec![offer("demo/timer#main")];
+        let [bar, pages, widgets, tray] = of(&known, "demo/timer", Lang::En);
+        assert_eq!(bar.iter().map(|switch| switch.id.as_ref()).collect::<Vec<_>>(), ["demo/timer#left"]);
+        assert_eq!((pages.len(), widgets.len(), tray.len()), (1, 0, 0));
+        assert!(!pages[0].blocked.is_empty());
     }
 }

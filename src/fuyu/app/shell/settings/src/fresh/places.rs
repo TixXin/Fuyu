@@ -1,4 +1,4 @@
-mod rows;
+pub(super) mod rows;
 
 use std::rc::Rc;
 
@@ -73,7 +73,7 @@ impl Places {
     }
 }
 
-fn ways(lang: Lang) -> Vec<Way> {
+pub(super) fn ways(lang: Lang) -> Vec<Way> {
     let (tray, short) = if cfg!(target_os = "macos") { (Word::PlacesMenuBar, Word::PlacesMenuBar) } else { (Word::PlacesTray, Word::PlacesTrayShort) };
     vec![
         Way::new(rows::BAR, Word::PlacesBar.shared(lang), "rectangle-horizontal").short(Word::PlacesBarShort.shared(lang)),
@@ -146,7 +146,7 @@ impl FreshSettings {
         }
     }
 
-    fn place(&mut self, way: &str, key: &str, on: bool, cx: &mut Context<Self>) {
+    pub(super) fn place(&mut self, way: &str, key: &str, on: bool, cx: &mut Context<Self>) {
         let (field, value) = match way {
             rows::BAR => island::turned_item(&self.known.island, key, on),
             rows::PAGES => island::turned_page(&self.known.island, &self.known.facts, key, on),

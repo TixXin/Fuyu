@@ -21,6 +21,7 @@ mod pages;
 mod panels;
 mod places;
 mod plugin_about;
+mod plugin_beside;
 mod plugin_form;
 mod plugins;
 mod save_issues;
@@ -118,6 +119,7 @@ pub struct FreshSettings {
     places: places::Places,
     form: Entity<Form>,
     plugin_form: plugin_form::PluginForm,
+    beside: plugin_beside::Beside,
     rows: Vec<SharedString>,
     bare: bool,
     scroll: ScrollHandle,
@@ -234,6 +236,7 @@ impl FreshSettings {
             shelf: Shelf::new(Theme::of(cx).lang, window, cx),
             places: places::Places::new(Theme::of(cx).lang, window, cx),
             plugin_form: plugin_form::PluginForm::new(&form, window, cx),
+            beside: plugin_beside::Beside::new(window, cx),
             form,
             rows: Vec::new(),
             bare: true,
@@ -456,9 +459,9 @@ impl FreshSettings {
         };
         let card = cards.iter().find(|card| card.plugin == plugin);
         let settings = if self.bare && self.loaded {
-            Text::plain("none", Word::NoPluginSettings.shared(lang)).paint(Tone::Dim).into_any_element()
+            self.beside.is_bare().then(|| Text::plain("none", Word::NoPluginSettings.shared(lang)).paint(Tone::Dim).into_any_element())
         } else {
-            self.form.clone().into_any_element()
+            Some(self.form.clone().into_any_element())
         };
         div()
             .id("page")
@@ -476,7 +479,8 @@ impl FreshSettings {
                     .children(card.map(|card| Stack::new("head").fill(Fill::Card).padded(Size::L).child(self.plugin_head(card, lang, cx))))
                     .children(card.and_then(|card| self.plugin_news(card, theme, cx)))
                     .children(card.and_then(|card| self.plugin_off(card, theme, cx)).filter(|_| !self.bare))
-                    .child(settings)
+                    .children(settings)
+                    .children(self.plugin_beside(theme, cx))
                     .children(card.map(|card| self.plugin_about(card, theme, cx)))),
             )
             .into_any_element()
