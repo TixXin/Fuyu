@@ -24,6 +24,7 @@ use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, EntityId, IntoE
 use super::{
     assets, convert, desktop::Desk, faces::Faces, home,
     pictures, live::Bindings, refresh::{Refresh, Range, Request},
+    placed::{BarPress, Presses},
     popups::{Held, Places},
     takes::Takes,
     wings::Wings,
@@ -113,7 +114,8 @@ pub struct Bridge {
     pub(super) banner_visible: RefCell<Option<At>>,
     pub(super) drawn: RefCell<HashMap<At, super::inspect::DrawnBanner>>,
     pub(super) pending_banners: RefCell<HashMap<At, u64>>,
-    presses: RefCell<HashMap<(Point, SharedString), Action>>,
+    pub(super) presses: RefCell<Presses>,
+    rejected_page: RefCell<Option<SharedString>>,
     pub(super) rooms: RefCell<HashMap<At, (u32, u32)>>,
     pub(super) refresh: RefCell<Refresh>,
     pub(super) recovery: super::recovery::Recovery,
@@ -168,6 +170,7 @@ impl Bridge {
             drawn: RefCell::default(),
             pending_banners: RefCell::default(),
             presses: RefCell::default(),
+            rejected_page: RefCell::default(),
             rooms: RefCell::default(),
             refresh: RefCell::default(),
             recovery: super::recovery::Recovery::default(),
@@ -365,18 +368,39 @@ impl Bridge {
         }
     }
 
-    pub(super) fn pressable(&self, point: Point, found: Vec<(SharedString, Action)>) {
-        let mut presses = self.presses.borrow_mut();
-        presses.retain(|(of, _), _| *of != point);
-        presses.extend(found.into_iter().map(|(key, action)| ((point, key), action)));
+    fn pressed(&self, point: Point, key: &SharedString, cx: &mut App) {
+        self.rejected_page.take();
+        match self.bar_press(point, key) {
+            BarPress::Dispatch(at, action) => {
+                if !self.retry_failed(&at, &action) {
+                    self.act(&at, action, String::new());
+                }
+            }
+            BarPress::BlockPage(page) => {
+                self.rejected_page.replace(Some(page));
+                let me = self.me.clone();
+                cx.defer(move |_| {
+                    if let Some(bridge) = me.upgrade() {
+                        bridge.rejected_page.take();
+                    }
+                });
+            }
+            BarPress::Ignore => {}
+        }
     }
 
-    pub(super) fn pressed(&self, point: Point, key: &SharedString) {
-        let action = self.presses.borrow().get(&(point, key.clone())).cloned();
-        if let (Some(action), Some(at)) = (action, At::of(point, key))
-            && !self.retry_failed(&at, &action)
-        {
-            self.act(&at, action, String::new());
+    pub(super) fn sync_line(&self) {
+        let Some(kernel) = self.kernel() else { return };
+        let now = self.presses.borrow_mut().visible_line(&kernel);
+        let before = self.lined.replace(now.clone());
+        if before == now {
+            return;
+        }
+        if let Some(at) = before {
+            kernel.visible(&at.plugin, at.surface, false);
+        }
+        if let Some(at) = now {
+            kernel.visible(&at.plugin, at.surface, true);
         }
     }
 }
@@ -446,28 +470,18 @@ impl Host for Bridge {
     }
 
     fn line_seen(&self, key: Option<&SharedString>, _: &mut App) {
-        let Some(kernel) = self.kernel() else { return };
-        let now = key.and_then(|key| At::of(Point::Line, key));
-        let before = self.lined.replace(now.clone());
-        if before == now {
-            return;
-        }
-        if let Some(at) = before {
-            kernel.visible(&at.plugin, at.surface, false);
-        }
-        if let Some(at) = now {
-            kernel.visible(&at.plugin, at.surface, true);
-        }
+        self.presses.borrow_mut().seen = key.cloned();
+        self.sync_line();
     }
 
-    fn line_pressed(&self, key: &SharedString, _: &mut App) {
-        self.pressed(Point::Line, key);
+    fn line_pressed(&self, key: &SharedString, cx: &mut App) {
+        self.pressed(Point::Line, key, cx);
     }
 
     fn line_over(&self, key: &SharedString, revision: u64, _: &mut App) {
-        let (Some(kernel), Some(at)) = (self.kernel(), At::of(Point::Line, key)) else { return };
-        let there = kernel.placed(Point::Line);
-        if there.iter().any(|placed| placed.plugin == at.plugin && placed.surface == at.surface && placed.revision == revision) {
+        if let Some(kernel) = self.kernel()
+            && let Some(at) = self.presses.borrow_mut().expired_line(&kernel, key, revision)
+        {
             kernel.closed(&at.plugin, at.surface, Closed::Expired);
         }
     }
@@ -477,6 +491,9 @@ impl Host for Bridge {
     }
 
     fn opens_beside(&self, page: &str, by_user: bool, cx: &mut App) -> bool {
+        if by_user && self.rejected_page.take().as_deref() == Some(page) {
+            return true;
+        }
         self.opens_in_a_wing(page, by_user, cx)
     }
 
@@ -495,7 +512,7 @@ impl Host for Bridge {
     fn told(&self, deed: Deed, cx: &mut App) {
         match deed {
             Deed::PageSeen { key, seen } => self.page_seen(key, seen),
-            Deed::TrailPressed { key } => self.pressed(Point::Collapsed, &key),
+            Deed::TrailPressed { key } => self.pressed(Point::Collapsed, &key, cx),
             Deed::HoverSeen { keys } => self.hovers_seen(&keys),
             Deed::HoverPressed { key, action } => self.hover_pressed(&key, action),
             Deed::BannerPressed { plugin, id, action } => {
@@ -530,3 +547,7 @@ impl Host for Bridge {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "placed/tests.rs"]
+mod bar_tests;

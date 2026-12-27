@@ -18,6 +18,9 @@ use super::{
     takes::Takes,
 };
 
+mod presses;
+pub(super) use presses::{BarPress, Presses};
+
 const _: () = assert!(app_kernel::most(Point::Banner) == app_shell_core::arbiter::banner::PER_PLUGIN);
 
 pub(super) trait Reply: DeserializeOwned {
@@ -77,7 +80,11 @@ pub(super) fn decode<T: Reply>(bytes: &[u8]) -> Result<T, String> {
 
 fn read<T: Reply>(placed: &Placed) -> Option<T> {
     decode(placed.content.get().as_bytes())
-        .inspect_err(|error| log::warn!("plugins: {} put something unreadable at {}: {error}", placed.plugin, placed.surface.id))
+        .inspect_err(|error| {
+            if !matches!(placed.surface.point, Point::Collapsed | Point::Line) {
+                log::warn!("plugins: {} put something unreadable at {}: {error}", placed.plugin, placed.surface.id);
+            }
+        })
         .ok()
 }
 
@@ -123,8 +130,12 @@ impl Bridge {
         cx: &mut Context<Island>,
     ) {
         let Some(kernel) = self.kernel() else { return };
-        let placed = kernel.placed(point);
+        let mut placed = kernel.placed(point);
         let revisions: Vec<_> = placed.iter().map(|one| one.revision).collect();
+        let on_bar = matches!(point, Point::Collapsed | Point::Line);
+        if on_bar {
+            self.presses.borrow_mut().prepare(point, &mut placed);
+        }
         let decoded = cx.background_executor().spawn(async move {
             placed.into_iter().map(|one| {
                 let value = read::<T>(&one);
@@ -135,18 +146,39 @@ impl Bridge {
         cx.spawn(async move |island, cx| {
             let items = decoded.await;
             let Some(bridge) = me.upgrade() else { return };
-            if kernel.placed(point).iter().map(|one| one.revision).eq(revisions) {
-                bridge.failed.borrow_mut().retain(|at| at.surface.point != point);
-                let items = items.into_iter().map(|(one, value)| {
-                    let drawn = value.unwrap_or_else(|| {
-                        bridge.failed.borrow_mut().insert(At { plugin: one.plugin.clone(), surface: one.surface.clone() });
-                        T::missing(bridge.chinese.get())
-                    });
-                    (one, drawn)
-                }).collect();
-                drop(island.update(cx, |island, cx| show(&bridge, items, island, cx)));
+            if bridge.kernel().is_none_or(|current| !Arc::ptr_eq(&current, &kernel)) {
+                return;
             }
+            let current = kernel.placed(point);
+            if !current.iter().map(|one| one.revision).eq(revisions) {
+                if on_bar {
+                    bridge.presses.borrow_mut().observe(point, &current);
+                }
+                return;
+            }
+            drop(island.update(cx, |island, cx| {
+                let items = bridge.with_fallbacks(point, items);
+                show(&bridge, items, island, cx);
+            }));
         }).detach();
+    }
+
+    fn with_fallbacks<T: Fallback>(&self, point: Point, items: PlacedItems<Option<T>>) -> PlacedItems<T> {
+        let mut failed = self.failed.borrow_mut();
+        let mut missing = Vec::new();
+        let items = items.into_iter().map(|(one, value)| {
+            let drawn = value.unwrap_or_else(|| {
+                missing.push(At { plugin: one.plugin.clone(), surface: one.surface.clone() });
+                T::missing(self.chinese.get())
+            });
+            (one, drawn)
+        }).collect();
+        if matches!(point, Point::Collapsed | Point::Line) && missing.iter().any(|at| !failed.contains(at)) {
+            log::warn!("plugins: invalid view at {}", point.name());
+        }
+        failed.retain(|at| at.surface.point != point);
+        failed.extend(missing);
+        items
     }
 
     pub(super) fn banners(&self, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
@@ -298,15 +330,15 @@ impl Bridge {
     pub(super) fn trails(&self, items: PlacedItems<Trail>, island: &mut Island, cx: &mut Context<Island>) {
         let Some(kernel) = self.kernel() else { return };
         let mut entries = Vec::new();
-        let mut presses = Vec::new();
+        let mut targets = HashMap::new();
         for (rank, (placed, trail)) in items.into_iter().enumerate() {
             let (svg, picture) = self.finders(&kernel, &placed, cx);
             let page = first_page(&kernel, &placed.plugin);
             let entry = convert::entry(&placed.plugin, &placed.surface.id, &trail, rank as u32, page, Assets { svg: &svg, picture: &picture });
-            presses.push((entry.key.clone(), trail.on));
+            targets.insert(entry.key.clone(), self.bar_target(placed, trail.on, entry.page.clone()));
             entries.push(entry);
         }
-        self.pressable(Point::Collapsed, presses);
+        self.presses.borrow_mut().replace(Point::Collapsed, targets);
         island.set_trail(entries, cx);
     }
 
@@ -316,24 +348,29 @@ impl Bridge {
         let before = self.widest.take();
         let mut widest = HashMap::new();
         let mut entries = Vec::new();
-        let mut presses = Vec::new();
+        let mut targets = HashMap::new();
         for (placed, line) in items {
+            let now = said(&line);
+            if now.is_empty() {
+                continue;
+            }
             let (svg, picture) = self.finders(&kernel, &placed, cx);
             let page = first_page(&kernel, &placed.plugin);
             let entry = convert::line(&placed.plugin, &placed.surface.id, &line, page, Assets { svg: &svg, picture: &picture });
-            let now = said(&line);
             let longest = before.get(&entry.key).filter(|kept| text_units(kept) >= text_units(&now)).cloned();
             widest.insert(entry.key.clone(), longest.unwrap_or(now));
-            presses.push((entry.key.clone(), line.on));
             let name = named(&plugins, &placed.plugin, &placed.surface, self.locale());
-            entries.push(LineEntry { name, revision: placed.revision, ..entry });
+            let revision = placed.revision;
+            targets.insert(entry.key.clone(), self.bar_target(placed, line.on, entry.page.clone()));
+            entries.push(LineEntry { name, revision, ..entry });
         }
         let longest = widest.values().max_by(|one, other| text_units(one).total_cmp(&text_units(other))).cloned();
         let measure = SharedString::from(longest.unwrap_or_default());
         entries.iter_mut().for_each(|entry| entry.measure = measure.clone());
         *self.widest.borrow_mut() = widest;
-        self.pressable(Point::Line, presses);
+        self.presses.borrow_mut().replace(Point::Line, targets);
         island.set_lines(entries, cx);
+        self.sync_line();
     }
 }
 
@@ -343,6 +380,28 @@ mod tests {
     use gpui::AppContext;
     use super::*;
     use fuyu_view::{BYTE_LIMIT, Rows, button, row_item, text};
+
+    #[test]
+    fn a_third_instance_cannot_restore_an_ambiguous_key_or_reorder_its_neighbours() {
+        for point in [Point::Collapsed, Point::Line] {
+            let placed = |id: &str, instance: &str, revision| Placed {
+                plugin: "demo".into(),
+                surface: Surface::new(point, id).with_instance(Some(instance.into())),
+                content: serde_json::value::to_raw_value(&()).unwrap().into(),
+                revision,
+                by_user: false,
+            };
+            let mut entries = vec![
+                placed("words", "a", 1),
+                placed("other", "a", 2),
+                placed("words", "b", 3),
+                placed("end", "c", 4),
+                placed("words", "c", 5),
+            ];
+            Presses::default().prepare(point, &mut entries);
+            assert_eq!(entries.iter().map(|one| one.surface.id.as_str()).collect::<Vec<_>>(), ["other", "end"]);
+        }
+    }
 
     #[test]
     fn a_placed_view_is_limited_by_its_original_json_bytes() {
