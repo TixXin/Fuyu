@@ -25,9 +25,11 @@ use crate::{
 };
 
 pub const SIDE: f32 = 20.0;
-const TOP: f32 = 10.0;
+const TOP: f32 = 4.0;
 const HEADER: f32 = 34.0;
 const GAP: f32 = 14.0;
+const ABOVE_FOOTER: f32 = 2.0;
+const BELOW_FOOTER: f32 = 6.0;
 const ARROW: gpui::Size<f32> = size(16.0, 56.0);
 const FAINT: f32 = 0.28;
 const NUDGE: f32 = 4.0;
@@ -48,7 +50,6 @@ pub struct Panel<'a> {
     pub active: Option<&'a PageEntry>,
     pub card: Option<Card<'a>>,
     pub headers: Vec<AnyElement>,
-    pub shows_fold: bool,
     pub beside: Option<[&'a PageEntry; 2]>,
     pub hovered: bool,
     pub pulse: Option<Pulse>,
@@ -94,13 +95,15 @@ impl Panel<'_> {
         let rem = window.rem_size() * self.scale;
         let height = self.below_header(rem);
         let row = f32::from(theme.control_height(Size::M).to_pixels(rem));
-        let (gap, bottom) = if self.card.is_some() && height < 6.0 * row {
+        let is_tight = self.card.is_some() && height < 6.0 * row;
+        let (gap, bottom) = if is_tight {
             (
                 f32::from(theme.space(Size::S).to_pixels(rem)),
                 f32::from(theme.space(Size::M).to_pixels(rem)),
             )
         } else {
-            (GAP * self.share, SIDE * self.share)
+            let footer = f32::from(theme.control_height(Size::S).to_pixels(rem));
+            (GAP * self.share, footer + (ABOVE_FOOTER + BELOW_FOOTER) * self.share)
         };
         let available = (height - gap - bottom).max(0.0);
         let floor = row + f32::from(theme.space(Size::L).to_pixels(rem));
@@ -119,7 +122,9 @@ impl Panel<'_> {
         let alone = self.active.is_some() && card.is_some() && left < floor - 1.0;
         let (panel, focus) = self.page_focus(lettered(theme), alone, window, cx);
         let body = (!alone).then(|| self.body(host, theme, left, &focus, window, cx));
+        let footer = (!is_tight).then(|| self.footer(theme, cx));
         panel
+            .relative()
             .w(px(self.width))
             .h(px(self.height))
             .px(px(SIDE * self.share))
@@ -131,7 +136,38 @@ impl Panel<'_> {
             .child(header)
             .children(card.map(|card| card.element))
             .children(body)
+            .children(footer)
             .into_any_element()
+    }
+
+    fn footer(&self, theme: &Theme, cx: &mut Context<Island>) -> impl IntoElement + use<> {
+        let island = cx.weak_entity();
+        let asking = island.clone();
+        let ask = move |_: &mut Window, cx: &mut App| {
+            drop(asking.update(cx, |island, cx| island.ask_settings(cx)));
+        };
+        let asking = island.clone();
+        let ask_fresh = move |_: &mut Window, cx: &mut App| {
+            drop(asking.update(cx, |island, cx| island.ask_fresh_settings(cx)));
+        };
+        div()
+            .absolute()
+            .right(px(SIDE * self.share))
+            .bottom(px(BELOW_FOOTER * self.share))
+            .flex()
+            .items_center()
+            .gap(unit(2.0))
+            .on_children_prepainted(protect(island, |row| row))
+            .child(
+                Button::icon_only("fresh-settings", "sliders-horizontal", Word::FreshSettings.text(theme.lang))
+                    .size(Size::S)
+                    .on_press(ask_fresh),
+            )
+            .child(
+                Button::icon_only("settings", "settings", Word::Settings.text(theme.lang))
+                    .size(Size::S)
+                    .on_press(ask),
+            )
     }
 
     fn arrow(&self, forward: bool, theme: &Theme, cx: &mut Context<Island>) -> Option<AnyElement> {
@@ -228,22 +264,12 @@ impl Panel<'_> {
         );
         let room = *room.read(cx);
         let island = cx.entity().downgrade();
-        let fold = self.shows_fold.then(|| {
-            let island = island.clone();
-            Button::icon_only("fold", "chevron-up", Word::Fold.text(theme.lang))
-                .size(Size::S)
-                .on_press(move |window, cx| {
-                    drop(island.update(cx, |island, cx| island.fold(window, cx)));
-                })
-        });
-        let asking = island.clone();
-        let ask = move |_: &mut Window, cx: &mut App| {
-            drop(asking.update(cx, |island, cx| island.ask_settings(cx)));
-        };
-        let asking = island.clone();
-        let ask_fresh = move |_: &mut Window, cx: &mut App| {
-            drop(asking.update(cx, |island, cx| island.ask_fresh_settings(cx)));
-        };
+        let folding = island.clone();
+        let fold = Button::icon_only("fold", "chevron-up", Word::Fold.text(theme.lang))
+            .size(Size::S)
+            .on_press(move |window, cx| {
+                drop(folding.update(cx, |island, cx| island.fold(window, cx)));
+            });
         let half = || {
             div()
                 .relative()
@@ -274,27 +300,13 @@ impl Panel<'_> {
                     .child(made)
             }))
             .child(
-                Button::icon_only(
-                    "fresh-settings",
-                    "sliders-horizontal",
-                    Word::FreshSettings.text(theme.lang),
-                )
-                .size(Size::S)
-                .on_press(ask_fresh),
-            )
-            .child(
-                Button::icon_only("settings", "settings", Word::Settings.text(theme.lang))
-                    .size(Size::S)
-                    .on_press(ask),
-            )
-            .child(
                 Button::icon_only("tuck", "arrow-up-to-line", Word::Tuck.text(theme.lang))
                     .size(Size::S)
                     .on_press(move |window, cx| {
                         drop(island.update(cx, |island, cx| island.tuck_away(window, cx)));
                     }),
             )
-            .children(fold)
+            .child(fold)
         };
         match self.notch {
             Some(notch) => {

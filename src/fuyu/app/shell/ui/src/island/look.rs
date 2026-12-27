@@ -64,7 +64,6 @@ impl Island {
                 self.card(notice, size.width as f32 - 2.0 * SIDE * self.picture_share(), true)
             }),
             headers: self.draw_headers(window, cx),
-            shows_fold: self.collapse_rules().shows_button(),
             beside: self.beside(),
             hovered: self.session.is_hovering(),
             pulse: self.pulse,
