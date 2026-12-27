@@ -213,9 +213,39 @@ export class Services {
     if (act !== undefined) this.post(act, seq)
   }
 
-  publish(spec, value, during) {
-    if (spec.input !== '()') throw error('unsupported', 'Publishing filtered signals is not supported')
-    this.send({ publish: { ...route(spec), body: encode(spec.output, value), ...cause(during) } })
+  publish(target, value, during) {
+    let spec = target, param, hasParam = false
+    if (Array.isArray(target)) {
+      if (target.length !== 2) throw error('bad-params', 'Expected [signal, param]')
+      ;[spec, param] = target
+      hasParam = true
+    } else if (target && typeof target === 'object' && Object.hasOwn(target, 'param')) {
+      param = target.param
+      hasParam = true
+    }
+    if (!spec || typeof spec !== 'object' || typeof spec.service !== 'string' || typeof spec.signal !== 'string'
+      || (spec.kind !== 'state' && spec.kind !== 'event')) {
+      throw error('bad-params', 'Invalid signal')
+    }
+    if (spec.input !== '()' && !hasParam) {
+      throw error('bad-params', 'Missing parameter for filtered signal')
+    }
+    let encodedParam, body
+    try {
+      encodedParam = encode(spec.input, param)
+      body = encode(spec.output, value)
+    } catch (e) {
+      if (e?.code) throw e
+      throw error('bad-params', e.message)
+    }
+    this.send({
+      publish: {
+        ...route(spec),
+        ...(encodedParam !== null && { param: encodedParam }),
+        body,
+        ...cause(during)
+      }
+    })
   }
 
   dispose() {

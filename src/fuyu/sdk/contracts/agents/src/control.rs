@@ -143,6 +143,231 @@ impl Mark {
     }
 }
 
+/// How an agent handles tool permissions in a newly started session.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub enum PermissionMode {
+    /// Ask for approvals by the agent's normal policy.
+    #[default]
+    Default,
+    /// Allow file edits without asking each time.
+    AcceptEdits,
+    /// Plan only before making edits.
+    Plan,
+    #[serde(other)]
+    Unknown,
+}
+
+/// Who asks what new sessions can be started.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct NewSessionAsk {
+    /// Paired device identifier when asked on behalf of a phone; empty on this computer.
+    pub device: String,
+}
+
+impl NewSessionAsk {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(NewSessionAsk { with_device => device: String });
+
+/// A folder where a new session may be started.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct NewSessionDir {
+    /// Identifier passed as [`StartSession::dir_id`].
+    pub id: String,
+    /// Short display label.
+    pub label: String,
+    /// Display or full path of the working folder.
+    pub path: String,
+}
+
+impl NewSessionDir {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(NewSessionDir {
+    with_id => id: String,
+    with_label => label: String,
+    with_path => path: String,
+});
+
+/// An agent program that can start a new session.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct NewSessionAgent {
+    /// Agent identifier, such as `claudeCode` or `codex`, matching [`crate::Session::agent`].
+    pub agent: String,
+    /// Permission modes offered for a new session of this agent.
+    #[serde(deserialize_with = "fuyu_api::read_items")]
+    pub permission_modes: Vec<PermissionMode>,
+    /// Effort levels offered by this agent; empty when it has none.
+    pub effort_options: Vec<String>,
+}
+
+impl NewSessionAgent {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(NewSessionAgent {
+    with_agent => agent: String,
+    with_permission_modes => permission_modes: Vec<PermissionMode>,
+    with_effort_options => effort_options: Vec<String>,
+});
+
+/// Rate and concurrency limits for starting new sessions.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct NewSessionLimits {
+    /// Minimum milliseconds between two launches.
+    pub min_interval_ms: u64,
+    /// Most launches allowed within ten minutes.
+    pub per_ten_minutes: u32,
+    /// Most launches allowed within twenty-four hours.
+    pub per_day: u32,
+    /// Most sessions started this way that may run at once.
+    pub max_running: u32,
+}
+
+impl NewSessionLimits {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(NewSessionLimits {
+    with_min_interval_ms => min_interval_ms: u64,
+    with_per_ten_minutes => per_ten_minutes: u32,
+    with_per_day => per_day: u32,
+    with_max_running => max_running: u32,
+});
+
+/// What new sessions can be started right now.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct NewSessionOptions {
+    /// Whether new sessions can be started.
+    pub allowed: bool,
+    /// Folders that can be picked.
+    #[serde(deserialize_with = "fuyu_api::read_items")]
+    pub dirs: Vec<NewSessionDir>,
+    /// Installed and configured agents that can be picked.
+    #[serde(deserialize_with = "fuyu_api::read_items")]
+    pub agents: Vec<NewSessionAgent>,
+    /// Launch rate limits, when enforced.
+    pub limits: Option<NewSessionLimits>,
+}
+
+impl NewSessionOptions {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(NewSessionOptions {
+    with_allowed => allowed: bool,
+    with_dirs => dirs: Vec<NewSessionDir>,
+    with_agents => agents: Vec<NewSessionAgent>,
+    with_limits => limits: Option<NewSessionLimits>,
+});
+
+/// A request to start a new session with its first prompt.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct StartSession {
+    /// [`crate::Session::agent`].
+    pub agent: String,
+    /// [`NewSessionDir::id`] chosen from [`NewSessionOptions::dirs`]; empty when `folder` is used.
+    pub dir_id: String,
+    /// Direct working folder path for a local caller; empty when `dir_id` is used.
+    pub folder: String,
+    /// Initial prompt text, at most [`MAX_TEXT`] bytes.
+    pub text: String,
+    /// Requested permission mode; none uses [`PermissionMode::Default`].
+    pub permission_mode: Option<PermissionMode>,
+    /// Requested effort level; none uses the agent's default.
+    pub effort: Option<String>,
+    /// Paired phone identifier when started from a phone; empty on this computer.
+    pub device: String,
+    /// Display name of the paired phone; empty on this computer.
+    pub paired_name: String,
+    /// Caller-supplied idempotency token so retries do not start two sessions; empty when unused.
+    pub client_id: String,
+}
+
+impl StartSession {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(StartSession {
+    with_agent => agent: String,
+    with_dir_id => dir_id: String,
+    with_folder => folder: String,
+    with_text => text: String,
+    with_permission_mode => permission_mode: Option<PermissionMode>,
+    with_effort => effort: Option<String>,
+    with_device => device: String,
+    with_paired_name => paired_name: String,
+    with_client_id => client_id: String,
+});
+
+/// What became of a [`Control::start_session`] request.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct StartedSession {
+    /// Whether the session launch was accepted.
+    pub accepted: bool,
+    /// [`crate::Session::agent`] of the new session; empty when refused.
+    pub agent: String,
+    /// [`crate::Session::id`] of the new session; empty when refused or not yet assigned.
+    pub id: String,
+    /// Whether launch is still in progress for the same [`StartSession::client_id`].
+    pub pending: bool,
+    /// Standard refusal reason, when refused.
+    pub no: Option<No>,
+    /// Provider-specific refusal code, when refused.
+    pub error_code: Option<String>,
+    /// Human-readable refusal detail; empty when accepted.
+    pub message: String,
+    /// Milliseconds to wait before retrying after a rate limit.
+    pub retry_after_ms: Option<u64>,
+}
+
+impl StartedSession {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(StartedSession {
+    with_accepted => accepted: bool,
+    with_agent => agent: String,
+    with_id => id: String,
+    with_pending => pending: bool,
+    with_no => no: Option<No>,
+    with_error_code => error_code: Option<String>,
+    with_message => message: String,
+    with_retry_after_ms => retry_after_ms: Option<u64>,
+});
+
 service! {
     /// Talking to sessions and marking them.
     pub trait Control as ControlV1 = "agents.control/v1" {
@@ -152,6 +377,10 @@ service! {
         async fn send(Say) -> Outcome, within 600;
         /// Stop the turn at hand, as pressing Escape in its terminal does.
         async fn interrupt(Key) -> Outcome;
+        /// What new sessions can be started now.
+        async fn new_session_options(NewSessionAsk) -> NewSessionOptions;
+        /// Start a new session with its first prompt.
+        async fn start_session(StartSession) -> StartedSession, within 60;
         /// Put a session away, or bring it back. It comes back by itself when a new turn starts.
         async fn archive(Mark) -> ();
         /// Keep a session at the top of the list.
@@ -172,8 +401,12 @@ pub struct FakeControl {
 struct Held {
     can: Can,
     outcome: Outcome,
+    options: NewSessionOptions,
+    started: StartedSession,
     said: Vec<Say>,
     stopped: Vec<Key>,
+    options_asked: Vec<NewSessionAsk>,
+    started_sessions: Vec<StartSession>,
     archived: Vec<Mark>,
     pinned: Vec<Mark>,
     seen: Vec<Key>,
@@ -190,6 +423,16 @@ impl FakeControl {
         self.lock().outcome = outcome;
     }
 
+    /// What [`Control::new_session_options`] answers from here on.
+    pub fn set_new_session_options(&self, options: NewSessionOptions) {
+        self.lock().options = options;
+    }
+
+    /// What [`Control::start_session`] answers from here on.
+    pub fn answer_start_session(&self, started: StartedSession) {
+        self.lock().started = started;
+    }
+
     /// Every message asked to be sent.
     pub fn said(&self) -> Vec<Say> {
         self.lock().said.clone()
@@ -198,6 +441,16 @@ impl FakeControl {
     /// Every turn asked to be stopped.
     pub fn stopped(&self) -> Vec<Key> {
         self.lock().stopped.clone()
+    }
+
+    /// Every [`Control::new_session_options`] query asked so far.
+    pub fn options_asked(&self) -> Vec<NewSessionAsk> {
+        self.lock().options_asked.clone()
+    }
+
+    /// Every new session asked to be started so far.
+    pub fn started_sessions(&self) -> Vec<StartSession> {
+        self.lock().started_sessions.clone()
     }
 
     /// Every archive mark set.
@@ -238,6 +491,28 @@ impl Control for FakeControl {
         held.stopped.push(request);
         let outcome = held.outcome.clone();
         Box::pin(async move { Ok(outcome) })
+    }
+
+    fn new_session_options(
+        &self,
+        _caller: Caller,
+        request: NewSessionAsk,
+    ) -> BoxFuture<'_, Result<NewSessionOptions, Failure>> {
+        let mut held = self.lock();
+        held.options_asked.push(request);
+        let options = held.options.clone();
+        Box::pin(async move { Ok(options) })
+    }
+
+    fn start_session(
+        &self,
+        _caller: Caller,
+        request: StartSession,
+    ) -> BoxFuture<'_, Result<StartedSession, Failure>> {
+        let mut held = self.lock();
+        held.started_sessions.push(request);
+        let started = held.started.clone();
+        Box::pin(async move { Ok(started) })
     }
 
     fn archive(&self, _caller: Caller, request: Mark) -> BoxFuture<'_, Result<(), Failure>> {

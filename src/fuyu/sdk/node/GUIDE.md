@@ -356,11 +356,26 @@ Keep lifecycle callbacks synchronous. Route Promise results through `cx.run` and
 - `methods`、`states`、`events` 互相独立。`cx.service(TimerV1).now()` 也能调用方法。`cx.watch` 返回撤销函数，接收事件的回调第二个参数有 `watch` 和 `seq`。 / Queries, state and events have separate namespaces. `watch` returns an unsubscribe function. Callbacks get the subscription and sequence numbers.
 - `cx.watch` 的第四个参数是失败回调 `(failure, { watch, retrying }) => 动作`。`retrying` 为 `true` 时主程序会重连，保留原订阅。为 `false` 时订阅已结束。单条消息解码失败时没有这个字段，订阅仍在。
 - 第五个参数是缺失事件的回调 `({ watch, from, to }) => 动作`。缺失范围包含两端。可以重新读取当前数据，后续事件仍会送达。两个回调都可以省略，或返回 `undefined` 跳过动作。
-- 在 `start` 用 `cx.provide(契约, 实现)` 注册服务，并写入 `fuyu.provides`。实现接收请求和上下文，可以返回 Promise。流式方法用 `cx.part(value)`，调用方传 `{ onPart, signal }`。停止工作时监听 `cx.signal`。用 `cx.publish` 发布无参数的状态或事件。 / Register providers in `start` and list them in `fuyu.provides`. Implementations receive a request and context and may return a Promise. Send stream parts with `cx.part`. Callers pass `onPart` and an optional abort signal. Publishing currently accepts unfiltered signals only.
+- 在 `start` 用 `cx.provide(契约, 实现)` 注册服务，并写入 `fuyu.provides`。实现接收请求和上下文，可以返回 Promise。流式方法用 `cx.part(value)`，调用方传 `{ onPart, signal }`。停止工作时监听 `cx.signal`。无参信号用 `cx.publish(信号, 值)`，带参信号用 `cx.publish([信号, 参数], 值)`。 / Register providers in `start` and list them in `fuyu.provides`. Implementations receive a request and context and may return a Promise. Send stream parts with `cx.part`. Callers pass `onPart` and an optional abort signal. Publish unfiltered signals with `cx.publish(signal, value)` and filtered signals with `cx.publish([signal, param], value)`.
 - `ProcessV1.run` 和 `HttpServerV1.pending` 按普通方法调用。答复较大时，开发包会收齐各段并核对段数。直接 `await` 就能拿到完整结果。
 - 64 位字段和编号都用 `bigint`。数据库的 `1n` 是整数，`1` 是浮点数。图片和二进制用 `Uint8Array`。`await cx.blobs.read({ blob: id }, { release: true })` 分段读完并释放自己持有的 blob，默认限 64 MiB。借来的不要释放。 / Use `bigint` for 64-bit fields and ids. SQL distinguishes integer `1n` from real `1`. Use `Uint8Array` for binary data. The blob reader fetches chunks and optionally releases owned blobs, even on failure. Its default limit is 64 MiB. Keep release off for borrowed blobs.
 
 同时拿到多个自己的 blob，用 `cx.blobs.withOwned(ids, async () => ...)` 包住整个任务。任务失败也会逐个释放。借来的编号不放进去。读剪贴板历史的大记录用 `HistoryV1.methods.get_part` 对应的客户端方法。文字和 HTML 分开读，`offset` 从 `0n` 开始，下次传答复里的 `next`。没有下一段就结束。
+
+### 带参信号与 AI 会话实时流 / Filtered signals and live AI streams
+
+`TranscriptV1`（`agents.transcript/v1`）和 `ControlV1`（`agents.control/v1`）在 Windows 和 macOS 上完全一致，没有平台不支持的项。运行期需要会话提供方插件已启用；提供方未启用报 `not-ready`，旧提供方未实现新方法报 `unsupported`。
+
+- **订阅实时流与读工具输出**：按 `{ agent, id }` 订阅单个会话的 `TranscriptV1.events.stream`（流式片段 `Piece`：`phase` 为 `'delta' | 'done' | 'abort'`，`replace` 为真时整段替换）和 `TranscriptV1.events.appended`（新落盘的 `Entry`），离开会话时调用撤销函数退订。单条工具输出调 `cx.service(TranscriptV1).tool_output({ agent, id, callId, maxBytes })`。
+- **新建会话**：先调 `cx.service(ControlV1).new_session_options({ device })` 取可选目录 `dirs`、代理 `agents` 和限流 `limits`，再调 `start_session({ agent, dirId, text, permissionMode, effort, clientId })`。
+- **发送带参信号**：提供方插件发带参状态或事件时传元组 `cx.publish([TranscriptV1.events.stream, { agent, id }], piece)`（也可传 `{ ...TranscriptV1.events.stream, param: { agent, id } }`）；缺参数或参数字段不符会当场抛 `bad-params`。假主程序用 `host.serve(TranscriptV1, ...)`、`host.serve(ControlV1, ...)` 模拟方法，用 `host.emit(TranscriptV1.events.stream, piece, { agent, id })` 按参数投递事件。
+
+```ts
+const key = { agent: 'claudeCode', id: 'sess-1' }
+const off = cx.watch(TranscriptV1.events.stream, key, piece => ({ piece }))
+cx.onDispose(off)
+cx.run(cx.service(TranscriptV1).tool_output({ ...key, callId: 'call-1', maxBytes: 65536 }), out => ({ out }))
+```
 
 ### 窗口可见时每秒读一次 / Sample while visible
 
