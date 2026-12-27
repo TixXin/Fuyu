@@ -1,4 +1,4 @@
-use app_kit::{Opt, Theme, Tone, form::{Control, Field, Form, FormSpec, Section, Value}, input::Limits};
+use app_kit::{Opt, Theme, Tone, form::{Control, Field, Form, FormEvent, FormSpec, Section, Value}, input::Limits};
 use gpui::{App, AppContext, Window};
 
 use super::{State, say, state};
@@ -16,7 +16,7 @@ fn spec(cx: &App) -> FormSpec {
                 hint: say(cx, "时间到了怎么叫你", "What happens when the time is up"),
                 fields: vec![
                     Field::new("ring", say(cx, "响一声", "Ring"), Control::Toggle(true)).default(Value::Flag(false)).help(say(cx, "静音时不响，只闪一下", "Only flashes when the sound is muted")),
-                    Field::new("tone", say(cx, "声音", "Sound"), Control::Choice { options: tones.clone(), value: "wood".into(), cards: false }),
+                    Field::new("tone", say(cx, "声音", "Sound"), Control::Choice { options: tones.clone(), value: "wood".into(), cards: false }).default(Value::Text("wood".into())),
                     Field::new("volume", say(cx, "音量", "Volume"), Control::Slider { value: 60.0, limits: Limits { min: 0.0, max: 100.0, step: 5.0 }, unit: "%".into(), bound: None }).newly(),
                     Field::new("again", say(cx, "再响一次", "Ring again"), Control::Toggle(false)).blocked(say(cx, "先选一个会响的声音", "Pick a sound first")),
                     Field::new("days", say(cx, "哪几天", "Days"), Control::Multi { options: days, values: vec!["mon".into(), "fri".into()] }),
@@ -44,6 +44,12 @@ fn spec(cx: &App) -> FormSpec {
 
 pub fn states(_: &mut Window, cx: &mut App) -> Vec<State> {
     let form = cx.new(|cx| Form::new(spec(cx), cx));
+    form.update(cx, |form, cx| form.set_reset_keys([("tone".into(), true)], cx));
+    cx.subscribe(&form, |form, event: &FormEvent, cx| {
+        if let FormEvent::Change { key, .. } = event && key == "tone" {
+            form.update(cx, |form, cx| form.set_reset_keys([(key.clone(), true)], cx));
+        }
+    }).detach();
     vec![state("settings", move |_, _| form.clone())]
 }
 

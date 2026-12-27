@@ -4,6 +4,7 @@ mod items;
 mod order;
 mod picks;
 mod point;
+mod reset;
 mod spec;
 
 use std::{collections::HashMap, rc::Rc};
@@ -11,6 +12,7 @@ use std::{collections::HashMap, rc::Rc};
 use gpui::{AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder};
 
 pub use blocks::{FormAction, Record, RecordEdit, Request};
+pub use reset::FormReset;
 pub use spec::{Control, Field, FormSpec, Section, Value};
 
 use crate::{badge::Badge, button::Button, choice::Choice, control::{FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, popup::watch_bounds, select::Select, slider::Slider, textarea::{Textarea, TextareaSent, TextareaSpec}, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::Word};
@@ -58,9 +60,13 @@ pub struct Form {
     search: Option<(Entity<Input>, Subscription)>,
     inputs: HashMap<SharedString, (Entity<Input>, [Subscription; 2])>,
     longs: HashMap<SharedString, (Entity<Textarea>, [Subscription; 2])>,
+    sliders: HashMap<SharedString, Entity<gpui::FocusHandle>>,
     listening: Option<Listening>,
     pointed: Option<Pointed>,
     unsent: HashMap<SharedString, Value>,
+    reset_keys: HashMap<SharedString, bool>,
+    reset_revision: usize,
+    reset_press: Option<reset::ResetPress>,
 }
 
 impl EventEmitter<FormEvent> for Form {}
@@ -77,10 +83,13 @@ impl EventEmitter<FormBrowse> for Form {}
 
 impl Form {
     pub fn new(spec: FormSpec, _: &mut Context<Self>) -> Self {
-        Self { blocks: blocks::Blocks::default(), spec, query: SharedString::default(), search: None, inputs: HashMap::new(), longs: HashMap::new(), listening: None, pointed: None, unsent: HashMap::new() }
+        Self { blocks: blocks::Blocks::default(), spec, query: SharedString::default(), search: None, inputs: HashMap::new(), longs: HashMap::new(), sliders: HashMap::new(), listening: None, pointed: None, unsent: HashMap::new(), reset_keys: HashMap::new(), reset_revision: 0, reset_press: None }
     }
 
     pub fn respec(&mut self, spec: FormSpec, window: &mut Window, cx: &mut Context<Self>) {
+        self.reset_keys.clear();
+        self.reset_press = None;
+        self.reset_revision += 1;
         let heard = self.listening.as_ref().map(|listening| (listening.key.clone(), self.value(&listening.key)));
         self.inputs.retain(|key, _| {
             let credential = |spec: &FormSpec| spec.sections.iter().flat_map(|s| &s.fields)
@@ -92,10 +101,14 @@ impl Form {
         if let Some((key, before)) = heard && (self.value(&key) != before || self.field(&key).is_none_or(|field| !field.blocked.is_empty())) {
             self.unlisten(window, cx);
         }
-        let fields: HashMap<_, _> = self.spec.sections.iter().flat_map(|section| &section.fields).flat_map(|f| std::iter::once(f).chain(f.cells())).map(|field| (field.key.clone(), typed(&field.control))).collect();
+        let fields: HashMap<_, _> = self.spec.sections.iter().flat_map(|section| &section.fields).flat_map(|f| std::iter::once(f).chain(f.cells())).map(|field| {
+            let slider = matches!(field.control, Control::Slider { .. }) && field.blocked.is_empty();
+            (field.key.clone(), (typed(&field.control), slider))
+        }).collect();
+        self.sliders.retain(|key, _| matches!(fields.get(key), Some((_, true))));
         self.inputs.retain(|key, _| fields.contains_key(key));
         for (key, (input, _)) in &self.inputs {
-            let Some(Some(text)) = fields.get(key) else {
+            let Some((Some(text), _)) = fields.get(key) else {
                 continue;
             };
             let busy = gpui::Focusable::focus_handle(input.read(cx), cx).is_focused(window);
@@ -111,7 +124,7 @@ impl Form {
             self.note(&key, None, cx);
         }
         for (key, (long, _)) in &self.longs {
-            let Some(Some(text)) = fields.get(key) else {
+            let Some((Some(text), _)) = fields.get(key) else {
                 continue;
             };
             let busy = gpui::Focusable::focus_handle(long.read(cx), cx).is_focused(window);
@@ -148,12 +161,19 @@ impl Form {
         let Some(field) = field.filter(|field| field.blocked.is_empty() && (field.control.follows() || field.control.value().as_ref() != Some(&value))) else {
             return;
         };
+        if let Some(press) = self.reset_press.as_mut().filter(|press| press.key == *key) {
+            press.edit = Some(value);
+            return;
+        }
         field.control.set(&value);
         cx.emit(FormEvent::Change { key: key.clone(), value });
         cx.notify();
     }
 
     fn note(&mut self, key: &SharedString, text: Option<SharedString>, cx: &mut Context<Self>) {
+        if text.is_none() && self.reset_press.as_ref().is_some_and(|press| press.key == *key && press.edit.is_some()) {
+            return;
+        }
         let value = text.and_then(|text| match self.field(key)?.control {
             Control::Number { .. } => text.parse().ok().map(Value::Number),
             Control::Text { .. } | Control::Long { .. } | Control::Limited { .. } | Control::Time { .. } => Some(Value::Text(text)),
@@ -167,23 +187,6 @@ impl Form {
             None => self.unsent.remove(key),
         };
         cx.emit(FormTyped { key: key.clone(), value });
-    }
-
-    fn reset(&mut self, key: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
-        if matches!(self.field(key).map(|f| &f.control), Some(Control::Records { .. })) {
-            cx.emit(FormAction::Record { key: key.clone(), edit: RecordEdit::Reset });
-            return;
-        }
-        let Some(value) = self.field(key).and_then(|field| field.default.clone()) else {
-            return;
-        };
-        self.change(key, value, cx);
-        if let (Some((input, _)), Some(text)) = (self.inputs.get(key), self.field(key).and_then(|field| typed(&field.control))) {
-            input.update(cx, |input, cx| input.set_text(text, window, cx));
-        }
-        if let (Some((long, _)), Some(text)) = (self.longs.get(key), self.field(key).and_then(|field| typed(&field.control))) {
-            long.update(cx, |long, cx| long.set_text(text, window, cx));
-        }
     }
 
     fn long(&mut self, field: &Field, placeholder: &SharedString, lines: usize, window: &mut Window, cx: &mut Context<Self>) -> Entity<Textarea> {
@@ -345,21 +348,40 @@ impl Form {
             Control::Switches { options, on, least } => Self::switches(field, &Switches { options, on, least: *least }, theme, cx),
             Control::Long { placeholder, lines, .. } => self.long(field, placeholder, *lines, window, cx).into_any_element(),
             Control::Shortcut { value, .. } => self.shortcut(field, value, theme, cx),
-            Control::Slider { value, limits, unit, bound } => Slider::new("control", name, limits.min, limits.max, *value)
-                .step(limits.step)
-                .unit(unit.clone())
-                .reading(true)
-                .wheel(false)
-                .disabled(off)
-                .when_some(bound.clone(), Slider::bound)
-                .on_move({
-                    let (this, key) = (cx.entity().downgrade(), field.key.clone());
-                    move |value, _, cx| {
-                        let _ = this.update(cx, |_, cx| cx.emit(FormMoved { key: key.clone(), value }));
-                    }
-                })
-                .on_change(move |value, _, cx| tell(Value::Number(value), cx))
-                .into_any_element(),
+            Control::Slider { value, limits, unit, bound } => {
+                let slot = self.sliders.entry(field.key.clone()).or_insert_with(|| cx.new(|cx| cx.focus_handle()));
+                let (moving, done) = (slot.downgrade(), slot.downgrade());
+                let (this, key) = (cx.entity().downgrade(), field.key.clone());
+                let slider = Slider::new(("control", slot.entity_id()), name, limits.min, limits.max, *value)
+                    .step(limits.step)
+                    .unit(unit.clone())
+                    .reading(true)
+                    .wheel(false)
+                    .disabled(off)
+                    .when_some(bound.clone(), Slider::bound)
+                    .on_move(move |value, _, cx| {
+                        if moving.upgrade().is_some() {
+                            let _ = this.update(cx, |_, cx| cx.emit(FormMoved { key: key.clone(), value }));
+                        }
+                    })
+                    .on_change(move |value, _, cx| {
+                        if done.upgrade().is_some() {
+                            tell(Value::Number(value), cx);
+                        }
+                    });
+                let focus = slot.read(cx).clone();
+                if focus.is_focused(window) {
+                    let start = focus.clone();
+                    window.defer(cx, move |window, cx| {
+                        if start.is_focused(window) && start.is_rendered(window) {
+                            window.focus_next(cx);
+                        }
+                    });
+                    div().w_full().track_focus(&focus).child(slider).into_any_element()
+                } else {
+                    slider.into_any_element()
+                }
+            }
             Control::Choice { options, value, cards } => Choice::new("control", name, options.clone())
                 .picked([value.clone()])
                 .cards(*cards)
@@ -436,12 +458,7 @@ impl Form {
         if matches!(field.control, Control::Group { .. }) {
             return div().id(field.key.clone()).w_full().py(theme.space(Size::S)).child(control).into_any_element();
         }
-        let reset = changed.then(|| {
-            let (this, key) = (cx.entity().downgrade(), field.key.clone());
-            Button::icon_only("reset", "rotate-ccw", format!("{} {}", Word::Reset.text(theme.lang), field.title)).size(Size::Xs).on_press(move |window, cx| {
-                let _ = this.update(cx, |this, cx| this.reset(&key, window, cx));
-            })
-        });
+        let reset = self.reset_button(field, theme, window, cx);
         let title = div()
             .flex()
             .items_center()
