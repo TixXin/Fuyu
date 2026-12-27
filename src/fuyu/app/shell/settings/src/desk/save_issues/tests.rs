@@ -1,3 +1,5 @@
+mod notice;
+
 use std::{
     sync::{Arc, Barrier, atomic::{AtomicBool, Ordering}},
     task::{Context, Wake, Waker},

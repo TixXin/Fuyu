@@ -44,6 +44,9 @@ pub use desk::save_issues::{
     LookField, PluginLocation, SaveChanges, SaveId, SaveIssue, SaveIssues, SaveOutcome, SaveRequest,
     SaveSnapshot, SaveTarget, SaveWindow,
 };
+pub use desk::save_issues::{
+    NoticeAction, NoticeChange, NoticeCompletion, NoticeRecord, NoticeRequest, NoticeValue,
+};
 pub use fresh::{FreshSettings, SettingsLayout, SettingsPlace, OpenFresh, open_fresh};
 pub use mac::MacSettings;
 pub use pages::{

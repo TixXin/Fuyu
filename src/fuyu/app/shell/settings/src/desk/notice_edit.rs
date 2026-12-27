@@ -5,7 +5,7 @@ mod patch;
 use std::collections::BTreeSet;
 
 use app_kernel::{Preferences, SettingsError};
-use app_shell_core::arbiter::notices::{NOTICES, Notices};
+use app_shell_core::arbiter::notices::{Mode, NOTICES, Notices};
 
 use super::{Desk, ISLAND};
 use crate::{
@@ -16,7 +16,7 @@ use crate::{
 use catalog::Catalog;
 pub use catalog::NoticeSourceState;
 use fields::Fields;
-pub use fields::NoticeSeconds;
+pub use fields::{NoticeSeconds, NoticeValue};
 use patch::Patch;
 
 type SourceKey = (String, String);
@@ -36,6 +36,14 @@ pub struct NoticeSnapshot {
 impl NoticeSnapshot {
     pub fn notices(&self) -> (Notices, Option<String>) {
         self.fields.display()
+    }
+
+    pub fn paused(&self) -> NoticeValue<bool> {
+        self.fields.paused()
+    }
+
+    pub fn mode(&self) -> NoticeValue<Mode> {
+        self.fields.mode()
     }
 
     pub fn panel_seconds(&self) -> NoticeSeconds {
