@@ -41,6 +41,7 @@ pub struct LookReceipt {
 pub struct LookUndo {
     kept: Preferences,
     key: String,
+    condition: Option<row::Condition>,
     before: Fields,
     after: Fields,
     created: bool,
@@ -61,14 +62,6 @@ impl LookReceipt {
 
     fn failed(kept: &Preferences, error: LookError) -> Self {
         Self { result: Err(error), latest: read(kept) }
-    }
-}
-
-fn current(parts: &Fields, name: &str) -> Result<Fields, LookError> {
-    match parts.get(LOOK) {
-        None => Ok(Fields::new()),
-        Some(Value::Object(raw)) => Ok(row::selected(raw, name)),
-        Some(_) => Err(InvalidData),
     }
 }
 
@@ -94,6 +87,30 @@ enum Request<'a> {
 }
 
 impl Request<'_> {
+    fn current(
+        &self,
+        parts: &Fields,
+        name: &str,
+        condition: Option<row::Condition>,
+    ) -> Result<Fields, LookError> {
+        let empty = Fields::new();
+        let raw = match parts.get(LOOK) {
+            None => &empty,
+            Some(Value::Object(raw)) => raw,
+            Some(_) => return Err(InvalidData),
+        };
+        if let Some(condition) = condition {
+            let was_enabled = match self {
+                Self::Save(original, _) => original.enabled_by(condition)?,
+                Self::Undo(_) => true,
+            };
+            if !condition.allows(raw)? || !was_enabled {
+                return Err(Conflict);
+            }
+        }
+        Ok(row::selected(raw, name))
+    }
+
     fn target(&self, name: &str, before: &Fields) -> Result<Option<Fields>, LookError> {
         match self {
             Self::Undo(undo) if *before == undo.before => Ok(None),
@@ -121,8 +138,12 @@ impl Request<'_> {
         let Some(name) = key.strip_prefix(look::PREFIX) else {
             return LookReceipt::failed(kept, InvalidKey);
         };
+        let condition = match &self {
+            Self::Save(original, _) => original.condition(key),
+            Self::Undo(undo) => undo.condition,
+        };
         let apply = |parts: &mut Fields| {
-            let before = current(parts, name)?;
+            let before = self.current(parts, name, condition)?;
             let Some(after) = self.target(name, &before)? else { return Ok(None) };
             if after == before {
                 return Ok(None);
@@ -135,9 +156,12 @@ impl Request<'_> {
         let written = kept.edit(|parts| Ok(apply(parts))).unwrap_or(Err(WriteFailed));
         let latest = read(kept);
         let result = written.and_then(|change| {
+            let now = latest.as_ref().map_err(|error| *error);
+            if let Some(condition) = condition && !now?.enabled_by(condition)? {
+                return Err(Conflict);
+            }
             let Some((before, after, created)) = change else { return Ok(LookSave::Unchanged) };
-            let now = latest.as_ref().map_err(|error| *error)?;
-            if !now.matches_raw(name, &after) {
+            if !now?.matches_raw(name, &after) {
                 return Err(Conflict);
             }
             if matches!(self, Self::Undo(_)) {
@@ -146,6 +170,7 @@ impl Request<'_> {
             Ok(LookSave::Saved(LookUndo {
                 kept: kept.clone(),
                 key: key.to_owned(),
+                condition,
                 before,
                 after,
                 created,
@@ -173,8 +198,9 @@ impl LookUndo {
     }
 
     pub fn is_current(&self, latest: &LookSnapshot) -> bool {
-        self.key.strip_prefix(look::PREFIX)
-            .is_some_and(|name| latest.matches_raw(name, &self.after))
+        self.condition.is_none_or(|condition| latest.enabled_by(condition) == Ok(true))
+            && self.key.strip_prefix(look::PREFIX)
+                .is_some_and(|name| latest.matches_raw(name, &self.after))
     }
 
     pub fn undo(self) -> LookReceipt {
