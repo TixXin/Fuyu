@@ -165,7 +165,7 @@ pub fn sections(now: &LookSettings, fonts: &[String], lang: Lang) -> Vec<Section
             ],
         ),
         section(
-            ("文字", "Text"),
+            ("岛上的文字", "Text on the island"),
             vec![
                 field(
                     FONT,

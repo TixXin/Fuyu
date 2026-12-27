@@ -56,8 +56,8 @@ pub const PARTS: &[Part] = &[
             row(
                 "digits",
                 (
-                    "按住它再按数字键，去第几页",
-                    "Hold it and press a number to go to that page",
+                    "数字键翻页时按住的键",
+                    "Key to hold for turning pages by number",
                 ),
                 Kind::Held(&["Alt", "Ctrl", "Ctrl+Alt", "Alt+Shift", "Ctrl+Shift"]),
             )

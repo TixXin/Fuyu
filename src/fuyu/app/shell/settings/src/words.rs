@@ -351,6 +351,8 @@ words! {
     BrowseMarket: "去插件市场", "Browse plugins";
     NoLongerInstalled: "这个插件没有安装，可以在市场查找", "This plugin is not installed. Look for it in the market.";
     NotVisible: "当前条件下没有这一项", "This setting is currently unavailable";
+    DefaultPlugins: "默认插件", "Default plugins";
+    DefaultsNone: "现在不用选", "Nothing to choose now";
     NoHandlers: "还没有要选的默认插件", "No default plugins to choose yet";
     NoLayout: "还没有插件添加界面", "No plugin has added a view yet";
     LayoutTitle: "界面布局", "Plugin layout";

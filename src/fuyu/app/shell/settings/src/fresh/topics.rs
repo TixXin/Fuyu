@@ -5,7 +5,7 @@ use app_kit::{
     button::Button,
     empty::{Empty, EmptyKind},
     entry::Entry,
-    form::{FormEvent, FormSpec, Section, Value},
+    form::{Control, Field, FormEvent, FormSpec, Section, Value},
     icon::Icon,
     stack::{Fill, Stack},
     unit,
@@ -103,6 +103,13 @@ impl FreshSettings {
             }));
         }
         sections.retain(|section| !section.fields.is_empty());
+        if self.at == PROVIDERS && !sections.is_empty() && !self.known.facts.hooks.iter().any(|hook| hook.able.len() > 1) {
+            let none = Control::Status { text: Word::DefaultsNone.shared(lang), tone: Tone::Dim };
+            sections.push(Section {
+                fields: vec![Field::new("defaults/none", Word::DefaultPlugins.shared(lang), none).help(Word::NoHandlersHint.shared(lang))],
+                ..Section::default()
+            });
+        }
         if self.at == pages::CLOSING && let Some(section) = sections.first_mut() {
             section.title = SharedString::default();
             section.hint = Word::ClosingHint.text(lang).replace("{}", &crate::island::usual_close(&self.known.island, lang)).into();
