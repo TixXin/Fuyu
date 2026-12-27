@@ -8,7 +8,7 @@ use app_shell_core::{
         blank::BlankClick,
         collapse::{Leaving, Trigger},
         focus::{DWELL_MS, FocusMove, Pointer},
-        session::{Change, HoverRules, OpenedBy},
+        session::{Change, OpenedBy},
     },
     pages::start::{Opening, StartPage, active_page},
 };
@@ -33,7 +33,7 @@ impl Island {
         }
         self.cancel_blocked_hover();
         if self.session.due_change(at) == Some(Change::Open)
-            && let Some(wait) = self.aim_wait(at)
+            && let Some(wait) = self.aim_wait()
         {
             self.session.wait_to_open(wait);
         }
@@ -422,9 +422,6 @@ impl Island {
         }
         let at = now(cx);
         let entering = inside && !self.session.is_hovering();
-        if let Some(spot) = spot.filter(|_| (moved || entering) && self.face == Face::Bar) {
-            self.aimed(spot, at);
-        }
         let peek_changed = self.peek_moved(spot, inside, at);
         self.pointer(inside, window, cx);
         let resumed = moved && inside && !entering && self.resume_aim(window, cx);
@@ -506,11 +503,7 @@ impl Island {
         self.look_haptic(inside, cx);
         let quiet = self.away.yielding.quiet;
         let waits = self.panel_hover_blocked();
-        let rules = HoverRules {
-            open_delay_ms: self.opens_after(),
-            ..self.settings.hover_rules(waits, self.closes_on_leave())
-        };
-        self.entered(inside, at);
+        let rules = self.settings.hover_rules(waits, self.closes_on_leave());
         self.listing &= inside;
         self.away.tuck.hover(inside, self.reach(), at);
         self.session.hover(inside, rules, at);

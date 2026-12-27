@@ -135,17 +135,21 @@ impl Heading {
 }
 
 pub fn is_on(buttons: &[Bounds], x: f64, y: f64) -> bool {
+    is_within(buttons, (x, y), (PAD_X, PAD_Y))
+}
+
+pub fn is_within(buttons: &[Bounds], at: (f64, f64), (pad_x, pad_y): (f64, f64)) -> bool {
     buttons
         .iter()
         .filter(|button| !button.is_empty())
         .any(|button| {
             Bounds {
-                left: button.left - PAD_X,
-                top: button.top - PAD_Y,
-                right: button.right + PAD_X,
-                bottom: button.bottom + PAD_Y,
+                left: button.left - pad_x,
+                top: button.top - pad_y,
+                right: button.right + pad_x,
+                bottom: button.bottom + pad_y,
             }
-            .contains((x, y))
+            .contains(at)
         })
 }
 

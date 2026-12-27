@@ -1,21 +1,24 @@
 use std::{cell::RefCell, rc::Rc};
 
-use app_shell_core::open::{
-    collapse::Trigger,
-    heading::{Heading, HoverWait, Sample, is_on, open_delay},
-    linger::Bounds,
+use app_shell_core::{
+    bar::column::{ROW_GAP, ROW_HEIGHT},
+    open::{
+        collapse::Trigger,
+        heading::{HoverWait, is_within},
+        linger::Bounds,
+    },
+    place::SIDE_COLUMN_WIDTH,
 };
 
-use gpui::{App, Context, Pixels, Point, Window};
+use gpui::{Context, Pixels, Point, Window};
 
 use super::{Face, Island, now};
+use crate::bar::{GAP, ITEM_HEIGHT};
 
 pub(crate) type Buttons = Rc<RefCell<Vec<Bounds>>>;
 
 #[derive(Default)]
 pub(super) struct Aiming {
-    heading: Heading,
-    entered: Option<f64>,
     pub buttons: Buttons,
 }
 
@@ -26,35 +29,23 @@ impl Island {
         buttons.iter().any(|button| button.contains(at))
     }
 
-    pub(super) fn aimed(&mut self, (x, y): (f64, f64), at: f64) {
-        self.aiming.heading.moved(Sample { x, y, at });
+    pub(super) fn rests_on_button(&self) -> bool {
+        let scale = self.settings.collapsed_scale;
+        let reach = if self.shows_column() {
+            ((SIDE_COLUMN_WIDTH - ROW_HEIGHT) / 2.0 * scale, ROW_GAP / 2.0 * scale)
+        } else {
+            let above = (self.bar_height() - f64::from(ITEM_HEIGHT) * scale) / 2.0;
+            (GAP / 2.0 * scale, above.max(0.0))
+        };
+        self.spot
+            .is_some_and(|at| is_within(&self.aiming.buttons.borrow(), at, reach))
     }
 
-    pub(super) fn entered(&mut self, inside: bool, at: f64) {
-        self.aiming.entered = inside.then_some(at);
-        if !inside {
-            self.aiming.heading.reset();
-        }
+    pub(super) fn aim_wait(&self) -> Option<HoverWait> {
+        (self.face == Face::Bar && self.rests_on_button()).then_some(HoverWait::Button)
     }
 
-    pub(super) fn opens_after(&self) -> f64 {
-        let has_buttons = self.face == Face::Bar && !self.aiming.buttons.borrow().is_empty();
-        open_delay(self.settings.open_delay_ms, has_buttons, 0.0)
-    }
-
-    pub(super) fn aim_wait(&self, at: f64) -> Option<HoverWait> {
-        if self.face != Face::Bar {
-            return None;
-        }
-        let Aiming {
-            heading,
-            entered,
-            buttons,
-        } = &self.aiming;
-        heading.wait(&buttons.borrow(), *entered, at)
-    }
-
-    pub(crate) fn aim_changed(&self, cx: &App) -> bool {
+    pub(crate) fn aim_changed(&self) -> bool {
         if self.picture.is_some() || !self.session.is_hovering() {
             return false;
         }
@@ -69,19 +60,11 @@ impl Island {
             Trigger::Preview => self.peek.opening,
             Trigger::Click => None,
         };
-        match waiting {
-            Some(HoverWait::Button) => self.aiming.heading.current().is_some_and(|at| {
-                !is_on(&self.aiming.buttons.borrow(), at.x, at.y)
-            }),
-            Some(HoverWait::Direction(_)) => {
-                !matches!(self.aim_wait(now(cx)), Some(HoverWait::Direction(_)))
-            }
-            _ => false,
-        }
+        waiting == Some(HoverWait::Button) && self.spot.is_some() && !self.rests_on_button()
     }
 
     pub(crate) fn resume_aim(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if !self.aim_changed(cx) {
+        if !self.aim_changed() {
             return false;
         }
         if !self.pointer_is_inside() {

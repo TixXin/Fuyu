@@ -41,7 +41,7 @@ use crate::{
 pub const PADDING: f64 = 14.0;
 pub const GAP: f64 = 10.0;
 pub const CHIP: f64 = 30.0;
-const ITEM_HEIGHT: f32 = 26.0;
+pub const ITEM_HEIGHT: f32 = 26.0;
 const DOT: f32 = 7.0;
 const AFTER_THE_REST: u32 = 1 << 16;
 
@@ -410,7 +410,7 @@ impl Bar<'_> {
         canvas(
             |_, _, _| {},
             move |_, _, window, cx| {
-                if island.upgrade().is_some_and(|view| view.read(cx).aim_changed(cx)) {
+                if island.upgrade().is_some_and(|view| view.read(cx).aim_changed()) {
                     window.defer(cx, move |window, cx| {
                         drop(island.update(cx, |view, cx| view.resume_aim(window, cx)));
                     });
