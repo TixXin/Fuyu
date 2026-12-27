@@ -34,6 +34,8 @@ pub(in crate::fresh) struct Index {
     initials: HashMap<String, String>,
     values: HashMap<SharedString, [Value; 2]>,
     together: HashMap<SharedString, Vec<SharedString>>,
+    turns: HashMap<SharedString, SharedString>,
+    lang: Lang,
 }
 
 struct Row {
@@ -220,7 +222,7 @@ impl Matches {
 impl Index {
     pub(in crate::fresh) fn read(known: &Known, lang: Lang, layout: &SettingsLayout) -> (Self, Vec<NavSection>) {
         let now = known.now(lang);
-        let mut index = Self::default();
+        let mut index = Self { lang, ..Self::default() };
         let mut changes = Changes::default();
         let plugins = plugin_pages(now.facts, lang);
         let menu = layout.menu.iter().chain(&layout.more).filter_map(|id| listed(id));
@@ -326,6 +328,7 @@ impl Index {
             hint = field.blocked.clone();
         }
         if field.changed() {
+            let turn = field.turn(self.lang);
             let label = if hint.is_empty() {
                 field.title.clone()
             } else {
@@ -339,7 +342,11 @@ impl Index {
                 changes.push(at, &self.pages[at], &field.key, label);
             }
             if source != old::NOTICES && let (Some(usual), Some(now)) = (field.default.clone(), field.control.value()) {
-                self.values.insert(format!("{}|{}", self.pages[at].id, field.key).into(), [usual, now]);
+                let id: SharedString = format!("{}|{}", self.pages[at].id, field.key).into();
+                if let Some(turn) = turn {
+                    self.turns.insert(id.clone(), turn.into());
+                }
+                self.values.insert(id, [usual, now]);
             }
         }
         let off = matches!(field.control, Control::Toggle(false)) && field.blocked.is_empty();
@@ -368,6 +375,10 @@ impl Index {
         ids.iter().filter_map(|id| {
             Some((super::field_of(id)?.to_owned().into(), self.values.get(id)?.clone()))
         }).collect()
+    }
+
+    pub(in crate::fresh) fn turn(&self, id: &str) -> Option<&SharedString> {
+        self.turns.get(id)
     }
 
     pub(in crate::fresh) fn can_restore(&self, id: &str) -> bool {

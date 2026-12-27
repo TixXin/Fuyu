@@ -264,7 +264,10 @@ impl Panels {
                         row.label = title.to_owned().into();
                     }
                     if self.index.can_restore(&row.id) {
-                        let name = format!("{} · {}", Word::RestoreOne.text(lang), row.label);
+                        let mut name = format!("{} · {}", Word::RestoreOne.text(lang), row.label);
+                        if let Some(turn) = self.index.turn(&row.id) {
+                            name = format!("{name}\n{turn}");
+                        }
                         row.act = Some(("rotate-ccw", name.into()));
                     }
                 }

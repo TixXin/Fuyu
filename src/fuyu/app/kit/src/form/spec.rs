@@ -1,6 +1,6 @@
 use gpui::{App, Entity, SharedString};
 
-use crate::{control::{Draw, Opt}, input::Limits, live::Live, theme::Tone, words::Lang};
+use crate::{control::{Draw, Opt}, input::Limits, live::Live, theme::Tone, words::{Lang, Word}};
 
 use super::order::ordered;
 
@@ -105,6 +105,16 @@ impl Control {
         }
     }
 
+    fn says(&self, value: &Value, lang: Lang) -> Option<String> {
+        match (self, value) {
+            (Self::Toggle(_), Value::Flag(on)) => Some(if *on { Word::ValueOn } else { Word::ValueOff }.text(lang).to_owned()),
+            (Self::Slider { unit, .. }, Value::Number(number)) => Some(format!("{}{unit}", (number * 100.0).round() / 100.0)),
+            (Self::Number { .. }, Value::Number(number)) => Some(number.to_string()),
+            (Self::Choice { options, .. } | Self::Select { options, .. }, Value::Text(id)) => options.iter().find(|option| option.id == *id).map(|option| option.label.to_string()),
+            _ => None,
+        }
+    }
+
     pub(crate) fn below(&self) -> bool {
         matches!(self, Self::Choice { .. } | Self::Multi { .. } | Self::Items { .. } | Self::Strings { .. } | Self::SearchMulti { .. } | Self::Long { .. } | Self::Path { .. } | Self::Switches { .. } | Self::Custom(_) | Self::Records { .. } | Self::Files { .. } | Self::Embed { .. } | Self::Limited { lines: 2.., .. })
     }
@@ -152,6 +162,11 @@ impl Field {
     pub fn newly(mut self) -> Self {
         self.new = true;
         self
+    }
+
+    pub fn turn(&self, lang: Lang) -> Option<String> {
+        let (from, to) = (self.control.says(&self.control.value()?, lang)?, self.control.says(self.default.as_ref()?, lang)?);
+        Some(Word::TurnsBack.text(lang).replace("{from}", &from).replace("{to}", &to))
     }
 
     pub fn changed(&self) -> bool {

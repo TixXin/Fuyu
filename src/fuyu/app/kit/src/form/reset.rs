@@ -48,7 +48,7 @@ impl Form {
         if !self.can_reset(field, cx) { return None; }
         let (this, key, revision) = (cx.entity().downgrade(), field.key.clone(), self.reset_revision);
         let name = format!("{} {}", Word::Reset.text(theme.lang), field.title);
-        let button = Button::icon_only(("reset", revision), "rotate-ccw", name).size(Size::Xs).on_press(move |window, cx| {
+        let button = Button::icon_only(("reset", revision), "rotate-ccw", name).explain(field.turn(theme.lang).unwrap_or_default()).size(Size::Xs).on_press(move |window, cx| {
             let _ = this.update(cx, |this, cx| {
                 if this.reset_revision == revision {
                     this.reset(&key, window, cx);
