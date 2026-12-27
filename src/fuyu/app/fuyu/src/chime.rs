@@ -162,8 +162,11 @@ impl Chime {
 }
 
 #[cfg(test)]
+type Heard<T> = Arc<Mutex<Vec<T>>>;
+
+#[cfg(test)]
 impl Chime {
-    pub(crate) fn test_recorded(folder: PathBuf) -> (Arc<Self>, Arc<Mutex<Vec<Play>>>, Arc<Mutex<Vec<String>>>) {
+    pub(crate) fn test_recorded(folder: PathBuf) -> (Arc<Self>, Heard<Play>, Heard<String>) {
         #[derive(Default)]
         struct Recorded {
             played: Arc<Mutex<Vec<Play>>>,

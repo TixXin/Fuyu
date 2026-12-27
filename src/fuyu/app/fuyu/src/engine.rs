@@ -226,7 +226,7 @@ fn sync_shortcuts(
     Some(changed)
 }
 
-fn follow(news: &Receiver<Signal>, teller: &Teller, kernel: &Weak<Kernel>, shortcuts: Option<&Shortcuts>, card_keys: &CardKeys, changed: &dyn Fn(), not_free: &dyn Fn(Vec<NotFree>), events: &UnboundedSender<Event>) {
+fn follow(news: &Receiver<Signal>, teller: &Teller, kernel: &Weak<Kernel>, shortcuts: Option<&Shortcuts>, card_keys: &CardKeys, (changed, not_free): (&dyn Fn(), &dyn Fn(Vec<NotFree>)), events: &UnboundedSender<Event>) {
     let mut taken = Vec::new();
     for signal in news {
         let news = match signal {
@@ -399,7 +399,7 @@ impl Engine {
         let developing = setup.teller.clone();
         std::thread::Builder::new().name("news".into()).spawn({
             let (teller, card_keys, changed, not_free, events) = (setup.teller, setup.card_keys, setup.changed, setup.not_free, setup.events);
-            move || follow(&news, &teller, &me, shortcuts.as_ref(), &card_keys, &*changed, &*not_free, &events)
+            move || follow(&news, &teller, &me, shortcuts.as_ref(), &card_keys, (&*changed, &*not_free), &events)
         })?;
         let speaks = Arc::new(Mutex::new(setup.lang));
         let market = net.clone().filter(|_| setup.safe.is_none()).and_then(|net| {
