@@ -42,10 +42,26 @@ pub fn is_plain(path: &Path) -> bool {
     path.is_absolute() && path.to_str().is_some() && !path.components().any(odd)
 }
 
+fn is_node_folder(name: &str) -> Option<bool> {
+    let (version, target) = name.strip_prefix("node-v")?.split_once('-')?;
+    semver::Version::parse(version).ok()?;
+    match target {
+        "win-x64" | "win-arm64" => Some(true),
+        "darwin-x64" | "darwin-arm64" => Some(false),
+        _ => None,
+    }
+}
+
 pub fn takes(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
     match parts.as_slice() {
-        ["market" | "update"] | ["market", "state.json" | "state.last.json"] | ["update", "channel"] => true,
+        ["market" | "update" | "runtime"] => true,
+        ["market", "state.json" | "state.last.json"] | ["update", "channel"] => true,
+        ["runtime", ".fuyu-node-active.json"] => true,
+        ["runtime", folder] => is_node_folder(folder).is_some(),
+        ["runtime", folder, ".fuyu-node-v4"] => is_node_folder(folder).is_some(),
+        ["runtime", folder, "node.exe"] => is_node_folder(folder) == Some(true),
+        ["runtime", folder, "bin"] | ["runtime", folder, "bin", "node"] => is_node_folder(folder) == Some(false),
         [names::FOLDER] | [names::FOLDER, "seen.json"] | [names::FOLDER, "contents", ..] => true,
         [names::FOLDER, "legacy-sources"] | [names::FOLDER, "legacy-sources", "sources.json" | "contents"] => true,
         [names::FOLDER, "legacy-sources", "contents", hash] => {
@@ -72,6 +88,10 @@ mod tests {
             "backups/legacy-sources/contents/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
             "backups/20270115T080000123Z-1/manifest.json",
             "sounds/done.wav",
+            "runtime/.fuyu-node-active.json",
+            "runtime/node-v26.15.1-win-x64/.fuyu-node-v4",
+            "runtime/node-v26.15.1-win-x64/node.exe",
+            "runtime/node-v26.15.1-darwin-arm64/bin/node",
         ] {
             assert!(takes(ours), "{ours}");
         }
@@ -86,6 +106,10 @@ mod tests {
             "backups/wanted.json",
             "backups/legacy-sources/contents/unrelated",
             "backups/.restoring/new/engine/settings.json",
+            "runtime/.fuyu-node.lock",
+            "runtime/.fuyu-node-stage/ready/node.exe",
+            "runtime/node-v1.0.0/node.exe",
+            "runtime/.fuyu-node-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.part",
         ] {
             assert!(!takes(other), "{other}");
         }

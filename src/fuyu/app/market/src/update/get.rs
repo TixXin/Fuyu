@@ -40,12 +40,18 @@ struct About {
     signature: String,
 }
 
-fn ask(fetch: &dyn Fetch, urls: &[String], platforms: &[&str]) -> Result<(Offer, Option<String>), String> {
+fn ask<'a>(
+    fetch: &dyn Fetch,
+    urls: impl IntoIterator<Item = &'a String>,
+    platforms: &[&str],
+) -> Result<(Offer, Option<String>), String> {
     let mut newest: Option<Offer> = None;
     let mut trouble = None;
     for url in urls {
         match fetch.text(url).and_then(|document| manifest::offer(&document, platforms)) {
-            Ok(offer) if newest.as_ref().is_none_or(|held| offer.version > held.version) => newest = Some(offer),
+            Ok(offer) if newest.as_ref().is_none_or(|held| offer.version.cmp_precedence(&held.version).is_gt()) => {
+                newest = Some(offer);
+            }
             Ok(_) => {}
             Err(error) => trouble = Some(error),
         }
@@ -74,14 +80,8 @@ pub fn check_again(
     platforms: &[&str],
     waiting: Option<&Version>,
 ) -> Result<Option<Offer>, String> {
-    let beta = (channel == Channel::Beta).then(|| ask(fetch, &endpoints.beta, platforms));
-    let (offer, trouble) = match beta {
-        Some(Ok(answer)) => answer,
-        other => {
-            let (offer, trouble) = ask(fetch, &endpoints.stable, platforms)?;
-            (offer, trouble.or_else(|| other.and_then(Result::err)))
-        }
-    };
+    let beta = if channel == Channel::Beta { endpoints.beta.as_slice() } else { &[] };
+    let (offer, trouble) = ask(fetch, beta.iter().chain(&endpoints.stable), platforms)?;
     if waiting.is_some_and(|held| held.cmp_precedence(&offer.version).is_gt())
         && let Some(error) = &trouble
     {

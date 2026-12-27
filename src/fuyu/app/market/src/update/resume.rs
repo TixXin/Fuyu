@@ -56,7 +56,7 @@ pub fn confirm(work: &Path, version: &str) -> std::io::Result<()> {
         return Ok(());
     }
     std::fs::write(work.join(HEALTHY), version)?;
-    for left in [PENDING, TRIES, FORMAT] {
+    for left in [PENDING, TRIES, FORMAT, super::preflight::CHECKPOINT] {
         clear(&work.join(left))?;
     }
     Ok(())
@@ -91,16 +91,18 @@ pub fn resume(work: &Path, version: &str, install: &Path, format: u32, process: 
         return Resume::Open;
     }
     let is_new = plan.to == version;
-    if is_new {
-        let _ = std::fs::write(work.join(FORMAT), format.to_string());
+    if is_new && std::fs::write(work.join(FORMAT), format.to_string()).is_err() {
+        return if watching.is_err() { Resume::Stop } else { give_up(work, plan, process) };
     }
     if watching.is_err() {
         return Resume::Open;
     }
     if is_new {
         let starts = number(&work.join(TRIES)).unwrap_or(0) + 1;
-        let _ = std::fs::write(work.join(TRIES), starts.to_string());
-        return if starts <= MOST_STARTS { Resume::Open } else { give_up(work, plan, process) };
+        if std::fs::write(work.join(TRIES), starts.to_string()).is_err() || starts > MOST_STARTS {
+            return give_up(work, plan, process);
+        }
+        return Resume::Open;
     }
     if plan.from == version {
         if cfg!(not(target_os = "macos")) && let Err(error) = restore(&plan) {
@@ -211,6 +213,13 @@ pub(super) enum PutBack {
 pub(super) fn put_data_back(plan: &Plan) -> PutBack {
     let asked = plan.work.join(ASKED);
     let is_done = std::fs::read_to_string(&asked).is_ok_and(|text| text.trim() == plan.made_ms.to_string());
+    let never_started = !plan.work.join(FORMAT).exists() && !plan.work.join(TRIES).exists();
+    if is_done || never_started {
+        if never_started {
+            let _ = clear(&plan.work.join(super::preflight::CHECKPOINT));
+        }
+        return PutBack::Unneeded;
+    }
     let saved = match super::preflight::saved(plan) {
         Ok(saved) => saved,
         Err(error) => {
@@ -218,7 +227,7 @@ pub(super) fn put_data_back(plan: &Plan) -> PutBack {
             return PutBack::Failed;
         }
     };
-    if is_done || (saved.is_none() && number(&plan.work.join(FORMAT)) == Some(plan.format)) {
+    if saved.is_none() && number(&plan.work.join(FORMAT)) == Some(plan.format) {
         return PutBack::Unneeded;
     }
     let Some(data) = plan.work.parent() else { return PutBack::Unneeded };
@@ -246,7 +255,10 @@ pub(super) fn put_data_back(plan: &Plan) -> PutBack {
             })
         });
     match put {
-        Ok(()) => PutBack::Asked { aside, backup: before.name },
+        Ok(()) => {
+            let _ = clear(&plan.work.join(super::preflight::CHECKPOINT));
+            PutBack::Asked { aside, backup: before.name }
+        }
         Err(trouble) => {
             log::error!("the data stays as the new version left it, {} is not restored: {trouble}", before.name);
             PutBack::Failed

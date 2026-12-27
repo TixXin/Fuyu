@@ -104,6 +104,7 @@ struct Now {
     node_failures: BTreeMap<String, crate::node::Failure>,
     stuck: BTreeMap<String, Stuck>,
     trouble: Option<Stuck>,
+    checking: Option<tokio::sync::watch::Sender<Option<Result<(), Stuck>>>>,
     is_checking: bool,
     checked: Option<i64>,
 }

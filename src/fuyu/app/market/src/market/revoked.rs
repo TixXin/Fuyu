@@ -135,9 +135,7 @@ impl Revoked {
         self.unclear = list.entries.contains(&Entry::Nameless);
         for entry in list.entries {
             let Entry::Read(entry) = entry else { continue };
-            if self.entries.get(&entry.id).is_none_or(|known| known.guessed) {
-                self.entries.insert(entry.id.clone(), entry);
-            }
+            self.entries.insert(entry.id.clone(), entry);
         }
         self.withdrawn.extend(list.withdrawn.into_iter().map(|gone| gone.id));
         self.others_need = list.others_need;

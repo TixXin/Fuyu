@@ -4,7 +4,7 @@ use crate::backup::{Backups, Reason, Trouble, files, scan, store::SPARE};
 
 use super::{Plan, kept};
 
-pub(super) const CHECKPOINT: &str = "before-install.json";
+pub(crate) const CHECKPOINT: &str = "before-install.json";
 
 fn data(plan: &Plan) -> Result<&Path, Trouble> {
     let data = plan.work.parent().ok_or(Trouble::Missing)?;
@@ -26,11 +26,15 @@ pub fn preflight(plan: &Plan, room: &dyn Fn(&Path) -> io::Result<u64>) -> Result
         return Err(Trouble::Refused(name.clone()));
     }
     let files = scene.files.values().copied().fold(0u64, u64::saturating_add);
+    let unkept = Backups::new(data, room).unkept_bytes(&scene)?;
     let previous = kept::bytes(plan)?;
     let installer = std::fs::metadata(&plan.installer)?.len();
     let install = previous.max(installer);
     room_for(install, room(&plan.install)?)?;
-    let needed = previous.saturating_add(files.saturating_mul(2)).saturating_add(install);
+    let needed = previous
+        .saturating_add(unkept)
+        .saturating_add(files.saturating_mul(3))
+        .saturating_add(install);
     room_for(needed, room(data)?)
 }
 
