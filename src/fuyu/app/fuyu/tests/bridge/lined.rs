@@ -3,7 +3,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-use app_shell_ui::{Deed, Host};
+use app_shell_ui::{Host, TrailReply};
 use fuyu_api::{Inbound, Outbound, Point, Surface, raw};
 use fuyu_view::{Action, Line, Node, Span, Trail};
 use gpui::TestAppContext;
@@ -59,7 +59,8 @@ fn a_line_is_drawn_pressed_and_closed_when_its_time_is_over(cx: &mut TestAppCont
     rig.see(cx, "the line on the bar", |frame, world| frame.contains(label) && seen(world, "@a/one", "words", true) == 1);
     rig.press(cx, label);
     rig.see(cx, "the press on the line", |_, world| world.heard("@a/one", "LinePressed") == 1);
-    cx.update(|cx| rig.bridge.told(Deed::TrailPressed { key: "@a/one#words".into() }, cx));
+    let item = rig.island.update(cx, |island, _, _| island.trail_target("@a/one#words")).expect("the island window is there").expect("the item is on the bar");
+    assert_eq!(cx.update(|cx| rig.bridge.try_trail(&item, cx)), TrailReply::Accepted);
     rig.see(cx, "the press on the item of the same name", |_, world| world.heard("@a/one", "TrailPressed") == 1);
     assert_eq!(rig.world.heard("@a/one", "LinePressed"), 1);
     assert_eq!(rig.world.heard("@a/one", r#""why":"expired""#), 0);
