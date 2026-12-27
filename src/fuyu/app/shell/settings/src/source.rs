@@ -349,6 +349,10 @@ pub trait Source: Send + Sync + 'static {
         Ok(None)
     }
 
+    fn open_apps(&self) -> Vec<app_shell_native::OpenApp> {
+        Vec::new()
+    }
+
     fn island_off(&self) -> bool {
         false
     }

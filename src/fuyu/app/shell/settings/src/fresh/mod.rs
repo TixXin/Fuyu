@@ -15,6 +15,7 @@ mod known;
 mod layout;
 mod market;
 mod notices;
+mod open_apps;
 mod place;
 mod pages;
 mod panels;
@@ -125,6 +126,7 @@ pub struct FreshSettings {
     traced: Option<String>,
     worn: Option<themes::Worn>,
     tried: Option<&'static app_shell_core::settings::Preset>,
+    open_apps: Vec<app_shell_native::OpenApp>,
     busy: HashMap<String, bool>,
     problem: Option<changes::Problem>,
     changes: u64,
@@ -241,6 +243,7 @@ impl FreshSettings {
             traced: None,
             worn: None,
             tried: None,
+            open_apps: Vec::new(),
             busy: HashMap::new(),
             problem: None,
             changes: 0,
@@ -335,6 +338,7 @@ impl FreshSettings {
             self.wanted = None;
             self.origin = parent.filter(|&page| self.at == page);
             self.at = to;
+            self.look_at_apps();
             self.problem = None;
             self.arrive.start(deeper, cx);
             self.scroll = ScrollHandle::new();

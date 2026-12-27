@@ -626,6 +626,12 @@ impl Source for Demo {
         GeneralSave::Saved
     }
 
+    fn open_apps(&self) -> Vec<app_shell_native::OpenApp> {
+        [("steam_osx", "Steam"), ("Keynote", "Keynote"), ("WeChat", "微信"), ("Google Chrome", "Google Chrome"), ("Code", "Visual Studio Code"), ("Music", "音乐")]
+            .map(|(process, name)| app_shell_native::OpenApp { process: process.into(), name: name.into() })
+            .into()
+    }
+
     fn island_off(&self) -> bool {
         self.held.hidden.read(|| false).0
     }

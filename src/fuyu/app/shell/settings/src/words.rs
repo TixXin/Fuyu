@@ -153,6 +153,9 @@ words! {
     KeysBack: "回上一层", "Go back one level";
     KeysUndo: "撤销刚才的改动", "Undo the last change";
     TuckHint: "藏起来就是这样，鼠标移到图上看它滑出来", "This is the tucked island. Point at the picture to see it slide out";
+    AppsOpen: "正在开着的程序", "Open apps";
+    AppsHelp: "点一下就加进上面的名单", "Press one to add it to the list above";
+    AppsAdd: "加进名单", "Add to the list";
     Themes: "主题", "Themes";
     ThemesOwn: "现在是你自己调的", "Now showing your own mix";
     TabBackup: "备份", "Backups";
