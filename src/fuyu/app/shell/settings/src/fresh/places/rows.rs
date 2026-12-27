@@ -6,7 +6,7 @@ use app_kit::{
 };
 use gpui::SharedString;
 
-use crate::{Card, Offer, Word, desktop, fresh::known::Known, island, spec::said, tray};
+use crate::{Card, Offer, Word, desktop, fresh::known::Known, island, spec::said, tray, window::hits::Query};
 
 pub(super) const BAR: &str = "bar";
 pub(super) const PAGES: &str = "pages";
@@ -65,16 +65,13 @@ pub(in crate::fresh) fn of(known: &Known, plugin: &str, lang: Lang) -> [Vec<Swit
     made
 }
 
-fn matches(row: &SwitchRow, card: Option<&Card>, words: &[String]) -> bool {
-    let mut texts = vec![row.title.to_lowercase(), row.id.to_lowercase()];
-    if let Some(card) = card {
-        texts.extend([card.title.zh.to_lowercase(), card.title.en.to_lowercase()]);
-    }
-    texts.extend(row.cells.iter().flatten().map(|one| one.title.to_lowercase()));
-    words.iter().all(|word| texts.iter().any(|text| text.contains(word.as_str())))
+fn matches(row: &SwitchRow, card: Option<&Card>, query: &mut Query) -> bool {
+    let (zh, en) = card.map_or((row.title.as_ref(), ""), |card| (card.title.zh.as_str(), card.title.en.as_str()));
+    let others: Vec<_> = [row.title.as_ref(), row.id.as_ref()].into_iter().chain(row.cells.iter().flatten().map(|one| one.title.as_ref())).collect();
+    query.rank(zh, en, &others).is_some()
 }
 
-pub(super) fn made(known: &Known, query: &str, lang: Lang, order: impl Fn(&str) -> String) -> Made {
+pub(super) fn made(known: &Known, mut query: Option<Query>, lang: Lang, order: impl Fn(&str) -> String) -> Made {
     let facts = &known.facts;
     let lists: [&[Offer]; 4] = [&facts.bar, &facts.pages, &facts.widgets, &known.tray_cards];
     let mut owners: BTreeMap<String, Owned> = BTreeMap::new();
@@ -98,8 +95,7 @@ pub(super) fn made(known: &Known, query: &str, lang: Lang, order: impl Fn(&str) 
         owned.cells.into_iter().fold(row, SwitchRow::cell)
     }).collect();
     let all = rows.len();
-    let words: Vec<_> = query.to_lowercase().split_whitespace().map(str::to_owned).collect();
-    rows.retain(|row| matches(row, facts.card(&row.id), &words));
+    rows.retain(|row| query.as_mut().is_none_or(|query| matches(row, facts.card(&row.id), query)));
     rows.sort_by_cached_key(|row| (order(&row.title), row.id.clone()));
     let titles: Vec<_> = rows.iter().map(|row| row.title.clone()).collect();
     for row in &mut rows {

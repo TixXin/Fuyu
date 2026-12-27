@@ -24,6 +24,7 @@ use crate::{
     Word, desktop, island,
     pages::{DESKTOP, GENERAL, LAYOUT, MARKET, TRAY},
     tray,
+    window::hits::Query,
 };
 
 const OUTDENT: f32 = 8.0;
@@ -93,7 +94,10 @@ fn go_to(this: &WeakEntity<FreshSettings>, page: &'static str) -> impl Fn(&mut W
 impl FreshSettings {
     pub(super) fn show_places(&mut self, cx: &mut Context<Self>) {
         let lang = Theme::of(cx).lang;
-        let made = rows::made(&self.known, &self.places.query, lang, |title| self.order_of(title, lang));
+        let mut initials = self.shelf.initials.borrow_mut();
+        let query = Query::new(&self.places.query, &mut initials, true);
+        let made = rows::made(&self.known, query, lang, |title| self.order_of(title, lang));
+        drop(initials);
         self.places.rest = made.rest;
         let spec = SwitchTableSpec {
             name: pages::title(LAYOUT, &self.known.facts.cards, lang, &self.panels.layout),

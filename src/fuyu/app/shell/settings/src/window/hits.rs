@@ -55,7 +55,13 @@ fn spell(title: &str) -> String {
     let PinyinOutput::Arr(syllables) = pinyin(title, options) else {
         return String::new();
     };
-    syllables.iter().filter_map(|syllable| syllable.chars().next()).collect()
+    let initials: String = syllables.iter().filter_map(|syllable| syllable.chars().next()).collect();
+    format!("{initials} {}", syllables.join(" ").to_lowercase())
+}
+
+fn is_spelled(spelling: &str, word: &str) -> bool {
+    let whole = spelling.split_once(' ').map_or("", |(_, whole)| whole);
+    word.len() >= 3 && std::iter::once(0).chain(whole.match_indices(' ').map(|(at, _)| at + 1)).any(|at| whole[at..].replace(' ', "").starts_with(word))
 }
 
 pub(crate) fn sound(title: &str) -> String {
@@ -91,11 +97,15 @@ impl<'a> Query<'a> {
             if zh.contains(word) || en.contains(word) {
                 continue;
             }
-            if word.len() >= 2 && word.bytes().all(|byte| byte.is_ascii_lowercase())
-                && !zh.is_ascii()
-                && self.initials.entry(zh.clone()).or_insert_with(|| spell(&zh)).contains(word)
-            {
-                continue;
+            if word.len() >= 2 && word.bytes().all(|byte| byte.is_ascii_lowercase()) && !zh.is_ascii() {
+                let spelling = self.initials.entry(zh.clone()).or_insert_with(|| spell(&zh));
+                if spelling.split(' ').next().is_some_and(|initials| initials.contains(word)) {
+                    continue;
+                }
+                if is_spelled(spelling, word) {
+                    rank = 2;
+                    continue;
+                }
             }
             if !other.iter().any(|text| if is_old_id(text) { text.to_lowercase() == *word } else { text.to_lowercase().contains(word) }) {
                 return None;
@@ -324,4 +334,21 @@ pub fn look(text: &str, now: &Now, initials: &mut HashMap<String, String>) -> Ve
     }
     found.sort_by_key(|(best, _)| *best);
     found.into_iter().flat_map(|(_, hits)| hits).take(MOST).map(|(_, hit, _)| hit).collect()
+}
+
+#[cfg(test)]
+mod spelling {
+    use super::*;
+
+    #[test]
+    fn a_name_is_found_by_its_first_letters_or_by_whole_syllables() {
+        let mut initials = HashMap::new();
+        let mut rank = |text: &str| Query::new(text, &mut initials, true).unwrap().rank("计算器", "Calculator", &[]);
+        assert_eq!(rank("计算器"), Some(0));
+        assert_eq!(rank("jsq"), Some(1));
+        assert_eq!(rank("jisuan"), Some(2));
+        assert_eq!(rank("suanqi"), Some(2));
+        assert_eq!(rank("uan"), None);
+        assert_eq!(rank("ji"), None);
+    }
 }
