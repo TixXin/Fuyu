@@ -98,7 +98,8 @@ export default batch => batch.flatMap(({ start, render }) => {
 })
 "#;
     fs::write(dir.join("plugin.mjs"), bad).unwrap();
-    assert!(world.kernel.develop(dir.clone()).await.is_err());
+    let error = world.kernel.develop(dir.clone()).await.unwrap_err();
+    assert!(error.contains("could not be drawn"), "{error}");
     world.until("old copy resumed", |world| world.starts(ID) >= 2).await;
     draw(&world, 1).await;
     let crowded = r#"
