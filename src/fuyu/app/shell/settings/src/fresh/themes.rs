@@ -135,7 +135,7 @@ impl FreshSettings {
         });
         let own = worn.is_none().then(|| Text::plain("own", Word::ThemesOwn.shared(lang)).size(Size::S).paint(Tone::Dim));
         let head = div().w_full().min_h(theme.control_height(Size::S)).flex().items_center().gap(theme.space(Size::M)).px(theme.space(Size::Xs))
-            .child(Text::plain("themes", Word::Themes.shared(lang)).size(Size::S).paint(Tone::Dim))
+            .child(Text::plain("themes", Word::Themes.shared(lang)).size(Size::S).bold(true))
             .children(own)
             .child(div().flex_1())
             .children(undo);

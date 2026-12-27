@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use app_kit::{
-    Lang, Size, Theme, Tone,
+    Lang, Size, Theme,
     empty::{Empty, EmptyKind},
     form::{FormEvent, FormSpec},
     side_shell::SideShell,
@@ -28,7 +28,7 @@ pub(super) fn flush(toggle: Toggle) -> AnyElement {
 
 pub(super) fn headed(title: SharedString, card: impl IntoElement, theme: &Theme) -> AnyElement {
     div().w_full().flex().flex_col().gap(theme.space(Size::S))
-        .child(div().id(title.clone()).role(Role::Heading).aria_label(title.clone()).px(theme.space(Size::Xs)).child(Text::plain("heading", title).size(Size::S).paint(Tone::Dim)))
+        .child(div().id(title.clone()).role(Role::Heading).aria_label(title.clone()).px(theme.space(Size::Xs)).child(Text::plain("heading", title).size(Size::S).bold(true)))
         .child(card)
         .into_any_element()
 }

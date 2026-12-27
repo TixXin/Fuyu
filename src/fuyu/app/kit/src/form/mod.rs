@@ -225,7 +225,9 @@ impl Form {
                 spec.kind = InputKind::Number;
                 spec.limits = *limits;
             }
-            Control::Text { placeholder, .. } => spec.placeholder = placeholder.clone(),
+            Control::Text { placeholder, .. } => {
+                spec.placeholder = if placeholder.is_empty() { Word::NotSet.shared(Theme::of(cx).lang) } else { placeholder.clone() };
+            }
             Control::Limited { placeholder, max, .. } => {
                 spec.placeholder = placeholder.clone();
                 spec.max_chars = *max;
@@ -514,7 +516,8 @@ impl Form {
         let wide = match &field.control {
             Control::Slider { .. } => Some(200.0),
             Control::Secret { .. } | Control::Credential { .. } => Some(220.0),
-            Control::Text { .. } | Control::Select { .. } => Some(180.0),
+            Control::Select { options, .. } => Some(spec::select_width(options)),
+            Control::Text { .. } => Some(180.0),
             Control::Number { .. } | Control::Time { .. } => Some(132.0),
             Control::Custom(_) if field.beside => Some(200.0),
             _ => None,
@@ -583,7 +586,7 @@ impl Render for Form {
                     .flex()
                     .flex_col()
                     .gap(theme.space(Size::S))
-                    .when(!title.is_empty(), |made| made.child(div().px(theme.space(Size::Xs)).sized(&theme, Size::S).font_weight(FontWeight::MEDIUM).text_color(theme.colors.dim).child(title)))
+                    .when(!title.is_empty(), |made| made.child(div().px(theme.space(Size::Xs)).sized(&theme, Size::S).font_weight(FontWeight::SEMIBOLD).text_color(theme.colors.text).child(title)))
                     .when(!hint.is_empty(), |made| made.child(div().px(theme.space(Size::Xs)).sized(&theme, Size::S).text_color(theme.colors.dim).child(hint)))
                     .when(!rows.is_empty(), |made| made.child(div().w_full().flex().flex_col().rounded(theme.radius(Radius::Large)).bg(theme.colors.card).children(rows))),
             );
