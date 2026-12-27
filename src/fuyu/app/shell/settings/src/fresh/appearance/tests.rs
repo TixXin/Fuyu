@@ -1,0 +1,134 @@
+use app_kernel::Preferences;
+use app_kit::{Spec, Theme, form::Control};
+use gpui::TestAppContext;
+use serde_json::json;
+
+use super::*;
+use crate::{Desk, fresh::{OpenFresh, SettingsLayout, known::Known, pages}, pages::GENERAL};
+
+const SIZE: &str = "look/font_scale";
+
+#[test]
+fn a_bad_field_blocks_only_that_row_and_an_unreadable_group_has_no_edits() {
+    let dir = tempfile::tempdir().unwrap();
+    let kept = Preferences::open(dir.path().join("settings.json")).0;
+    let desk = Desk::new(kept.clone());
+    let page = Page { fonts: Some(Vec::new()), ..Page::default() };
+    kept.set("look", &json!({"font_scale": "wrong", "font": "Missing Example", "opacity": 0.8})).unwrap();
+    let known = Known::read(&desk);
+    assert!(!page.editable(SIZE, &known.look));
+    assert!(page.editable("look/opacity", &known.look));
+    for lang in [Lang::Zh, Lang::En] {
+        let groups = page.sections(&known.look, lang);
+        let fields = &groups[0].fields;
+        assert_eq!(fields[0].key, SIZE);
+        assert!(matches!(fields[0].control, Control::Button { .. }));
+        assert_eq!(fields[1].control.value(), Some(Value::Text("Missing Example".into())));
+        assert!(fields[1].help.contains("Missing Example"));
+        assert!(pages::search("Missing Example", &known, lang, &SettingsLayout::default()).is_empty());
+    }
+    kept.set("look", &json!("wrong")).unwrap();
+    let known = Known::read(&desk);
+    let fields: Vec<_> = page.sections(&known.look, Lang::Zh).into_iter().flat_map(|group| group.fields).collect();
+    assert_eq!(fields.len(), 1);
+    assert!(matches!(fields[0].control, Control::Button { .. }));
+    assert!(known.look.index_sections(Lang::En).is_empty());
+}
+
+#[test]
+fn both_indexes_point_to_the_switch_until_the_saved_choice_is_editable() {
+    let dir = tempfile::tempdir().unwrap();
+    let kept = Preferences::open(dir.path().join("settings.json")).0;
+    let desk = Desk::new(kept.clone());
+    for blocked in [true, false] {
+        kept.set("look", &json!({
+            "accent_from_system": blocked, "accent": 1, "idle_dim": !blocked, "idle_dim_seconds": 45
+        })).unwrap();
+        let known = Known::read(&desk);
+        for lang in [Lang::Zh, Lang::En] {
+            let (mut index, changes) = pages::Index::read(&known, lang, &SettingsLayout::default());
+            for (query, row, parent) in [
+                ("手动强调色", ACCENT, FOLLOW), ("Idle delay", SECONDS, IDLE),
+            ] {
+                let expected = if blocked { parent } else { row };
+                let id = format!("look|{row}");
+                assert!(changes.iter().flat_map(|group| &group.items).any(|item| item.id == id));
+                assert_eq!(index.changed_target(&id), Some(expected));
+                let results = index.search(query, &known, lang);
+                assert!(results.iter().flat_map(|group| &group.items).any(|item| item.id == id));
+                assert_eq!(index.target(&id), Some(expected));
+            }
+            let motion = index.search("animation", &known, lang);
+            assert!(!motion.iter().flat_map(|group| &group.items).any(|item| item.id.starts_with("look|")));
+        }
+    }
+}
+
+#[test]
+fn only_a_confirmed_current_write_offers_undo() {
+    let dir = tempfile::tempdir().unwrap();
+    let kept = Preferences::open(dir.path().join("settings.json")).0;
+    let desk = Desk::new(kept.clone());
+    let mut page = Page::default();
+    let mut look = Snapshot::from(desk.read_look());
+    let change = Edit {
+        key: SIZE.into(),
+        original: desk.read_look().unwrap(),
+        value: Some(Value::Number(125.0)),
+    };
+    page.receive(Notice::new(1, SIZE, &look), change.run(&desk), Some(change), &mut look);
+    assert!(matches!(page.notices[0].outcome, Outcome::Saved(_)));
+    kept.set("look", &json!({"font_scale": 1.25, "opacity": 0.55})).unwrap();
+    page.reloaded(&desk.read_look().into());
+    assert!(matches!(page.notices[0].outcome, Outcome::Saved(_)));
+    kept.set("look", &json!({"font_scale": 0.95})).unwrap();
+    page.reloaded(&desk.read_look().into());
+    assert!(matches!(page.notices[0].outcome, Outcome::Error(LookError::Conflict)));
+    let receipt = LookReceipt { result: Ok(LookSave::Unchanged), latest: Err(LookError::Unavailable) };
+    page.receive(Notice::new(2, IDLE, &look), receipt, None, &mut look);
+    assert_eq!(page.notices.len(), 2);
+    assert!(matches!(page.notices[1].outcome, Outcome::Unconfirmed));
+    assert!(!page.editable(IDLE, &look));
+}
+
+#[gpui::test]
+fn moving_does_not_save_and_an_external_change_during_a_drag_survives_navigation(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let kept = Preferences::open(dir.path().join("settings.json")).0;
+    kept.set("settings-ground", &"soft-light").unwrap();
+    let source = Arc::new(Desk::new(kept.clone()));
+    let opened = OpenFresh { source: source.clone(), kept: kept.clone(), island: None };
+    cx.update(|cx| app_kit::install(Theme::new(&Spec::default()), cx));
+    let (view, cx) = cx.add_window_view(move |window, cx| FreshSettings::make(opened, true, window, cx));
+    cx.run_until_parked();
+    view.update_in(cx, |view, window, cx| {
+        view.go(LOOK.into(), window, cx);
+        for value in [110.0, 120.0, 125.0] {
+            view.form.update(cx, |_, cx| cx.emit(FormMoved { key: SIZE.into(), value }));
+        }
+    });
+    cx.run_until_parked();
+    assert_eq!(kept.get::<serde_json::Value>("look").unwrap(), None);
+    kept.set("look", &json!({"font_scale": 0.85, "idle_dim": true})).unwrap();
+    view.update_in(cx, |view, _, cx| view.reload(cx));
+    cx.run_until_parked();
+    view.update_in(cx, |view, window, cx| {
+        for (key, value) in [(SIZE, 125.0), ("look/opacity", 65.0)] {
+            view.body_event(&FormEvent::Change { key: key.into(), value: Value::Number(value) }, window, cx);
+        }
+        view.go(GENERAL.into(), window, cx);
+    });
+    cx.run_until_parked();
+    view.update_in(cx, |view, window, cx| {
+        assert_eq!(view.at, GENERAL);
+        assert_eq!(view.form.read(cx).value(SIZE), None);
+        view.go(LOOK.into(), window, cx);
+        assert_eq!(view.form.read(cx).value(SIZE), Some(Value::Number(85.0)));
+        assert!(view.appearance.notices.iter().any(|notice| notice.key == SIZE
+            && matches!(notice.outcome, Outcome::Error(LookError::Conflict))));
+        assert_eq!(view.form.read(cx).value("look/opacity"), Some(Value::Number(65.0)));
+    });
+    assert_eq!(kept.get::<String>("settings-ground").unwrap().as_deref(), Some("soft-light"));
+    assert_eq!(kept.get::<serde_json::Value>("look").unwrap().unwrap(),
+        json!({"font_scale": 0.85, "idle_dim": true, "opacity": 0.65}));
+}

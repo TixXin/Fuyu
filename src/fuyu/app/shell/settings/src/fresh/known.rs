@@ -2,7 +2,7 @@ use app_kernel::Preferences;
 use app_kit::Lang;
 use app_shell_core::{
     desktop::settings::Saved,
-    settings::{IslandSettings, Language, LookSettings},
+    settings::{IslandSettings, Language},
     tray::TraySettings,
     wing::WingSettings,
 };
@@ -18,7 +18,7 @@ pub(super) struct Known {
     pub(super) facts: Facts,
     pub(super) notices: super::notices::Snapshot,
     island: IslandSettings,
-    look: LookSettings,
+    pub(super) look: super::appearance::Snapshot,
     pub(super) language: Language,
     pub(super) language_error: Option<String>,
     pub(super) island_off: bool,
@@ -40,7 +40,7 @@ impl Known {
             facts: source.facts(),
             notices: super::notices::Snapshot::read(source),
             island: source.island().0,
-            look: source.look().0,
+            look: source.read_look().into(),
             language,
             language_error,
             island_off: source.island_off(),
@@ -63,7 +63,7 @@ impl Known {
     pub(super) const fn now(&self, lang: Lang) -> Now<'_> {
         Now {
             island: &self.island,
-            look: &self.look,
+            look: &self.look.shown,
             language: self.language,
             desktop: &self.desktop,
             tray: &self.tray,

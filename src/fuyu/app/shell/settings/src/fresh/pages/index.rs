@@ -12,7 +12,7 @@ use gpui::SharedString;
 use super::{ABOUT, SettingsLayout, category, item, listed, plugin_of, plugin_page};
 use crate::{
     Facts, Word,
-    fresh::known::Known,
+    fresh::{appearance, known::Known},
     pages::{self as old, PLUGINS},
     spec,
     window::hits,
@@ -217,6 +217,13 @@ impl Index {
                     continue;
                 }
                 index.sources.entry(source.id).or_default().push(at);
+                if id == old::LOOK {
+                    if source.id == old::LOOK {
+                        let sections = [Lang::Zh, Lang::En].map(|lang| known.look.index_sections(lang));
+                        index.ordinary_rows(source.id, at, sections, lang, &mut changes);
+                    }
+                    continue;
+                }
                 if source.id == PLUGINS {
                     for (&plugin, (parent, page)) in &plugins {
                         if *parent == id && !plugin.is_empty() && !plugin.contains('|') {
@@ -277,8 +284,15 @@ impl Index {
 
     fn add_row(
         &mut self, source: &'static str, at: usize, field: Field, group: SharedString,
-        hint: SharedString, changes: &mut Changes,
+        mut hint: SharedString, changes: &mut Changes,
     ) {
+        if source == old::LOOK && !field.blocked.is_empty()
+            && let Some(key) = appearance::prerequisite(&field.key)
+        {
+            let id = format!("{}|{}", self.pages[at].id, field.key);
+            self.prerequisites.insert(id.into(), key.into());
+            hint = field.blocked.clone();
+        }
         if field.changed() {
             let label = if hint.is_empty() {
                 field.title.clone()

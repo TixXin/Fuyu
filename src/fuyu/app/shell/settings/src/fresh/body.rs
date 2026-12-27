@@ -11,7 +11,7 @@ use gpui::{
 };
 
 use super::{FreshSettings, pages};
-use crate::pages::GENERAL;
+use crate::pages::{GENERAL, LOOK};
 
 const FORM_WIDTH: f32 = 880.0;
 
@@ -19,6 +19,7 @@ impl FreshSettings {
     pub(super) fn body_spec(&self, lang: Lang) -> Option<FormSpec> {
         let sections = match self.at.as_ref() {
             GENERAL => self.general.sections(&self.known, lang),
+            LOOK => self.appearance.sections(&self.known.look, lang),
             _ => return None,
         };
         Some(FormSpec {
@@ -31,6 +32,8 @@ impl FreshSettings {
     pub(super) fn body_event(&mut self, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.loaded && self.at == GENERAL {
             self.general_event(event, window, cx);
+        } else if self.loaded && self.at == LOOK {
+            self.appearance_event(event, window, cx);
         }
     }
 
@@ -46,6 +49,10 @@ impl FreshSettings {
                 let mut notices = self.general_feedback(theme, cx);
                 latest = notices.pop();
                 column = column.children(notices);
+            } else if self.at == LOOK {
+                let mut feedback = self.appearance.feedback(&self.known.look, theme, cx);
+                latest = feedback.pop();
+                column = column.children(feedback);
             }
         } else {
             column = column.child(Empty::new("loading", EmptyKind::Loading, "").rows(3));

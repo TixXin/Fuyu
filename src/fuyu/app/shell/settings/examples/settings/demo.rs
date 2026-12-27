@@ -1,3 +1,5 @@
+#[path = "demo/appearance.rs"]
+mod appearance;
 #[path = "demo/notices.rs"]
 mod notices;
 
@@ -19,6 +21,7 @@ use app_shell_core::{
 };
 use app_shell_settings::{
     BarItemsSave, BarMove, BarMoveSave, Desk,
+    LookError, LookReceipt, LookSnapshot,
     NoticeEdit, NoticeSave, NoticeSaveError,
     Act, Answer, AtLogin, Card, Command, Deputy, Doing, Entry, Facts, Going, Good, Hitch, Level,
     Moved, Offer, Place, Proxy, ProxyMode, Reopen, Reporting, Safe, Searching, Shop, Source, Step,
@@ -36,13 +39,14 @@ pub struct Demo {
     pub fresh_plugins: Option<(Vec<Card>, Vec<Entry>)>,
     pub fresh_bar: Option<(Arc<Desk>, Vec<Offer>)>,
     notices: notices::Sample,
+    appearance: appearance::Sample,
     set: Kept,
     on: Kept,
 }
 
 impl Demo {
     pub fn new(empty: bool, fresh: bool) -> Self {
-        Self { empty, fresh, fresh_plugins: None, fresh_bar: None, notices: notices::Sample::new(empty), set: Kept::default(), on: Kept::default() }
+        Self { empty, fresh, fresh_plugins: None, fresh_bar: None, notices: notices::Sample::new(empty), appearance: appearance::Sample::default(), set: Kept::default(), on: Kept::default() }
     }
 }
 
@@ -493,6 +497,18 @@ impl Source for Demo {
 
     fn set_look(&self, _: &LookSettings) -> Result<Option<PathBuf>, String> {
         Ok(None)
+    }
+
+    fn read_look(&self) -> Result<LookSnapshot, LookError> {
+        self.appearance.desk().read_look()
+    }
+
+    fn edit_look(&self, original: &LookSnapshot, key: &str, value: &app_kit::form::Value) -> LookReceipt {
+        self.appearance.desk().edit_look(original, key, value)
+    }
+
+    fn reset_look(&self, original: &LookSnapshot, key: &str) -> LookReceipt {
+        self.appearance.desk().reset_look(original, key)
     }
 
     fn desktop(&self) -> (Saved, Option<String>) {
