@@ -1,4 +1,5 @@
 mod providers;
+mod seconds;
 
 use std::sync::mpsc;
 
