@@ -192,7 +192,7 @@ impl Board {
         }
         *menu = cx.new(Menu::new);
         *picked = Some(cx.subscribe_in(menu, window, |board, source, MenuPicked(id, _), window, cx| {
-            if board.menu() == Some(&source) {
+            if board.menu() == Some(source) {
                 board.picked(id, window, cx);
             }
         }));
