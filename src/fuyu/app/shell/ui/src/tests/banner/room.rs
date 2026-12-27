@@ -134,20 +134,25 @@ fn a_plain_request_needs_the_last_line_and_reports_read_only_once(cx: &mut TestA
     let mut bench = bench(cx);
     let mut card = approval("text");
     card.banner.has_view = false;
-    card.banner.body = vec!["line"; 20].join("\n");
+    let word = "W".repeat(26);
+    card.banner.body = [word.as_str(); 4].join(" ");
+    let text = format!("title text {}", card.banner.body);
     let resize = |bench: &mut Bench<'_>, height| {
         bench.ask(|island, _, cx| island.set_room(crate::Room { width: 1000.0, height }, cx));
         bench.wait(1_000);
     };
-    resize(&mut bench, 540.0);
+    let short = 176.0;
+    resize(&mut bench, short);
     bench.ask(|island, window, cx| island.notify_user(card, window, cx));
     bench.wait(1_000);
+    assert!(bench.shows(&text));
     assert!(bench.shows("往下还有"));
+    assert!(bench.nodes().iter().find(|n| n.label() == Some("allow")).unwrap().is_disabled());
     assert!(bench.host.read.take().is_empty());
     resize(&mut bench, 567.0);
     assert!(!bench.shows("往下还有"));
     assert_eq!(bench.host.read.take(), [("text".into(), true)]);
-    resize(&mut bench, 540.0);
+    resize(&mut bench, short);
     assert!(bench.shows("往下还有"));
     bench.press("往下还有");
     assert!(!bench.shows("往下还有"));
