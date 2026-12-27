@@ -8,7 +8,8 @@ mod tabs;
 use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
 
 use app_kit::{
-    Size, Theme,
+    Lang, Opt, Size, Theme,
+    choice::Choice,
     desk_card::{DeskCard, Wall},
     group_order::{GroupOrder, OrderSpec},
     side_shell::SideShell,
@@ -32,6 +33,7 @@ const TALLEST: f32 = 392.0;
 const SHORTEST: f32 = 128.0;
 const SHARE: f32 = 0.62;
 const RESERVE: f32 = 298.0;
+const SHORT: f32 = 450.0;
 const LONGEST: u32 = 2048;
 const OPEN: &str = "open";
 const CLOSED: &str = "closed";
@@ -149,6 +151,22 @@ impl FreshSettings {
         })
     }
 
+    fn is_short(window: &Window) -> bool {
+        let one = f32::from(window.rem_size()) / 16.0;
+        f32::from(window.viewport_size().height) / one - Strip::HEIGHT < SHORT
+    }
+
+    pub(super) fn stage_choice(&self, lang: Lang, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
+        let island = self.stage.island.as_ref().filter(|_| Self::is_short(window))?.clone();
+        let options = [(CLOSED, Word::StageClosed), (OPEN, Word::StageOpen)].map(|(id, word)| Opt::new(id, word.shared(lang)));
+        let now = if island.read(cx).is_open() { OPEN } else { CLOSED };
+        let choice = Choice::new("stage", Word::StageName.shared(lang), options).picked([now]).on_pick(move |picks, window, cx| {
+            let open = picks.first().is_some_and(|id| id.as_ref() == OPEN);
+            island.update(cx, |island, cx| island.show_picture_open(open, window, cx));
+        });
+        Some(div().flex_none().child(choice).into_any_element())
+    }
+
     pub(super) fn turn_stage(&self, window: &mut Window, cx: &mut Context<Self>) {
         let open = match self.at.as_ref() {
             "panel" => true,
@@ -189,7 +207,7 @@ impl FreshSettings {
         } else {
             (sheet * SHARE).min(sheet - RESERVE).clamp(SHORTEST, TALLEST)
         };
-        let card = self.desk(theme, tall, self.stage.island.is_some(), window, cx);
+        let card = self.desk(theme, tall, self.stage.island.is_some() && !Self::is_short(window), window, cx);
         let scroll = self.scroll.clone();
         let wheel = div().absolute().inset_0()
             .on_scroll(move |event, window, cx| {
@@ -207,7 +225,7 @@ impl FreshSettings {
         let editor = div().id("home-items").mt(theme.space(Size::M)).flex_1().min_h_0().w_full()
             .overflow_y_scroll().track_scroll(&self.scroll)
             .child(div().px(unit(SideShell::INSET)).pt(theme.space(Size::M)).pb(bottom)
-                .child(if is_open { self.tabs_panel(theme, cx) } else { self.items_panel(theme, cx) }));
+                .child(if is_open { self.tabs_panel(theme, window, cx) } else { self.items_panel(theme, window, cx) }));
         let this = cx.weak_entity();
         let measured = canvas(|_, _, _| (), move |_, (), window, cx| {
             let changed = this.read_with(cx, |view, cx| {

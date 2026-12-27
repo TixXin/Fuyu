@@ -125,8 +125,10 @@ impl FreshSettings {
         cx.notify();
     }
 
-    pub(super) fn tabs_panel(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn tabs_panel(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
+        let choice = self.stage_choice(lang, window, cx);
+        let is_short = choice.is_some();
         let title = Word::TabsTitle.shared(lang);
         let undo = self.stage.tabs.before.is_some().then(|| {
             let this = cx.weak_entity();
@@ -141,8 +143,9 @@ impl FreshSettings {
         });
         let head = div().w_full().min_w_0().min_h(theme.control_height(Size::M)).flex().items_center().gap(theme.space(Size::S))
             .child(div().id("tabs-title").role(Role::Heading).aria_label(title.clone()).flex_none().child(Text::plain("title", title).size(Size::L).bold(true)))
-            .child(div().flex_1().min_w_0().pl(theme.space(Size::S)).child(Text::plain("tip", Word::TabsTip.shared(lang)).size(Size::S).paint(Tone::Dim).lines(1)))
-            .children(undo);
+            .child(div().flex_1().min_w_0().pl(theme.space(Size::S)).children((!is_short).then(|| Text::plain("tip", Word::TabsTip.shared(lang)).size(Size::S).paint(Tone::Dim).lines(1))))
+            .children(undo)
+            .children(choice);
         div().w_full().min_w_0().flex().flex_col().gap(theme.space(Size::S)).child(head).child(self.stage.tabs.order.clone()).into_any_element()
     }
 }

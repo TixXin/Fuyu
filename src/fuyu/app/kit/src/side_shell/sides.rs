@@ -16,6 +16,9 @@ pub struct Sides {
     right: Tween,
     hop: Tween,
     bar: Tween,
+    drawer: Tween,
+    is_drawer_open: bool,
+    is_narrow: Option<bool>,
     pub(super) handle: FocusHandle,
 }
 
@@ -34,12 +37,55 @@ impl Sides {
             right: Tween::new(flag(open && on_right)),
             hop: Tween::new(flag(on_right)),
             bar: Tween::new(SideIcon::bar(open, false)),
+            drawer: Tween::new(0.0),
+            is_drawer_open: false,
+            is_narrow: None,
             handle: cx.focus_handle(),
         }
     }
 
+    const fn is_narrow(&self) -> bool {
+        matches!(self.is_narrow, Some(true))
+    }
+
+    pub(super) fn fit(&mut self, is_narrow: bool, cx: &mut Context<Self>) {
+        if self.is_narrow == Some(is_narrow) {
+            return;
+        }
+        let is_first = self.is_narrow.replace(is_narrow).is_none();
+        self.is_drawer_open = false;
+        self.drawer = Tween::new(0.0);
+        let shown = flag(self.open && !is_narrow);
+        let side = if self.on_right { &mut self.right } else { &mut self.left };
+        if is_first {
+            *side = Tween::new(shown);
+            self.bar = Tween::new(SideIcon::bar(self.is_open(), false));
+        } else {
+            side.aim(shown, cx);
+            self.bar.aim(SideIcon::bar(self.is_open(), false), cx);
+        }
+    }
+
+    fn slide(&mut self, open: bool, cx: &mut Context<Self>) {
+        self.is_drawer_open = open;
+        self.drawer.aim(flag(open), cx);
+        self.hover(false, cx);
+    }
+
+    pub fn close_drawer(&mut self, cx: &mut Context<Self>) -> bool {
+        let was_open = self.is_drawer_open;
+        if was_open {
+            self.slide(false, cx);
+        }
+        was_open
+    }
+
+    pub(super) fn drawer(&self, window: &Window, cx: &App) -> f32 {
+        self.drawer.now(window, cx)
+    }
+
     pub const fn is_open(&self) -> bool {
-        self.open
+        if self.is_narrow() { self.is_drawer_open } else { self.open }
     }
 
     pub const fn is_on_right(&self) -> bool {
@@ -47,6 +93,10 @@ impl Sides {
     }
 
     pub fn toggle(&mut self, cx: &mut Context<Self>) {
+        if self.is_narrow() {
+            self.slide(!self.is_drawer_open, cx);
+            return;
+        }
         self.open = !self.open;
         let side = if self.on_right { &mut self.right } else { &mut self.left };
         side.aim(flag(self.open), cx);
@@ -55,6 +105,15 @@ impl Sides {
 
     pub fn put(&mut self, on_right: bool, cx: &mut Context<Self>) {
         if self.on_right == on_right {
+            return;
+        }
+        if self.is_narrow() {
+            self.on_right = on_right;
+            (self.left, self.right) = (Tween::new(0.0), Tween::new(0.0));
+            self.hop.travel(flag(on_right), cx);
+            self.drawer = Tween::new(0.0);
+            cx.emit(SidesChanged { open: self.open, on_right });
+            self.slide(true, cx);
             return;
         }
         let was_open = std::mem::replace(&mut self.open, true);
@@ -76,7 +135,7 @@ impl Sides {
     }
 
     pub(super) fn hover(&mut self, hovered: bool, cx: &mut Context<Self>) {
-        self.bar.aim(SideIcon::bar(self.open, hovered), cx);
+        self.bar.aim(SideIcon::bar(self.is_open(), hovered), cx);
         cx.notify();
     }
 

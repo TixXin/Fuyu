@@ -39,7 +39,7 @@ use std::{
 use app_kernel::Preferences;
 use app_shell_ui::Island;
 use app_kit::{
-    Arrive, DragOut, Ground, Size, Theme, Tone,
+    Arrive, DragOut, Ground, Lang, Size, Theme, Tone,
     button::{Button, ButtonStyle},
     context_menu::MenuButton,
     crumbs::Crumbs,
@@ -47,7 +47,7 @@ use app_kit::{
     input::{EditorFocus, editor_focus},
     side_shell::{SideShell, Sides, SidesChanged},
     stage,
-    strip::Strip,
+    strip::{Strip, StripButton},
     text::Text,
     unit,
 };
@@ -319,6 +319,22 @@ impl FreshSettings {
         self.go(to, window, cx);
     }
 
+    fn look_for(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sides.update(cx, |sides, cx| {
+            if !sides.is_open() {
+                sides.toggle(cx);
+            }
+        });
+        self.show(Panel::Search, window, cx);
+    }
+
+    fn search_button(&self, on_right: bool, lang: Lang, cx: &Context<Self>) -> StripButton {
+        let this = cx.entity().downgrade();
+        StripButton::icon(("look-for", usize::from(on_right)), Word::Search.shared(lang), "search").on_press(move |window, cx| {
+            let _ = this.update(cx, |this, cx| this.look_for(window, cx));
+        })
+    }
+
     fn up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(above) = self.parent() {
             self.enter(above.into(), window, cx);
@@ -328,14 +344,13 @@ impl FreshSettings {
 
     fn back_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let (key, held) = (event.keystroke.key.as_str(), event.keystroke.modifiers);
+        if key == "escape" && !held.modified() && editor_focus(window, cx) != EditorFocus::Composing && self.sides.update(cx, |sides, cx| sides.close_drawer(cx)) {
+            cx.stop_propagation();
+            return;
+        }
         let command = if cfg!(target_os = "macos") { held.platform } else { held.control };
         if key == "f" && command && held.number_of_modifiers() == 1 && !event.is_held {
-            self.show(Panel::Search, window, cx);
-            self.sides.update(cx, |sides, cx| {
-                if !sides.is_open() {
-                    sides.toggle(cx);
-                }
-            });
+            self.look_for(window, cx);
             cx.stop_propagation();
             return;
         }
@@ -470,6 +485,7 @@ impl Render for FreshSettings {
             .strip(Strip::new().right(sizes).right(ground))
             .tabs(Panels::wide(), capsules)
             .trail(trail)
+            .when_shut([false, true].map(|on_right| self.search_button(on_right, lang, cx)))
             .sidebar(Word::Pages.shared(theme.lang), sidebar)
             .sheet(div().size_full().flex().flex_col().children(problem).child(page));
         div()

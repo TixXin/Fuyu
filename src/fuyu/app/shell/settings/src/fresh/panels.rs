@@ -370,6 +370,9 @@ impl FreshSettings {
         if !self.panels.selected(panel, id, cx) {
             return;
         }
+        if !window.last_input_was_keyboard() {
+            self.sides.update(cx, |sides, cx| sides.close_drawer(cx));
+        }
         let page = pages::page_of(id);
         let entering = self.at != page;
         self.go(page.to_owned().into(), window, cx);
