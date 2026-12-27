@@ -39,7 +39,7 @@ fn tucked(island: &Entity<Island>, tuck: &TuckSettings, room: Size<Pixels>, is_o
 impl FreshSettings {
     pub(in crate::fresh) fn tuck_strip(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         let island = self.stage.island.clone()?;
-        let (tuck, is_out) = (self.known.island.tuck.clone(), self.stage.is_out);
+        let (tuck, is_out) = (self.known.island.tuck, self.stage.is_out);
         let card = self.bare_desk(TALL, cx).picture(self.picture_theme(cx), move |size, window, cx| {
             let room = (f32::from(size.width), f32::from(size.height));
             island.update(cx, |island, cx| island.draw_picture_in(room, cx));
