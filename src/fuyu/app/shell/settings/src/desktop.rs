@@ -56,6 +56,19 @@ pub fn card_key(widget: &str) -> SharedString {
     key(&format!("{CARD}{widget}"))
 }
 
+pub fn is_card(key: &str) -> bool {
+    key.strip_prefix(PREFIX).is_some_and(|name| name.starts_with(CARD))
+}
+
+pub fn put_back(now: &mut Saved, before: &Saved, key: &str) {
+    let name = key.strip_prefix(PREFIX).and_then(|name| name.strip_prefix(CARD));
+    if let Some((plugin, widget)) = name.and_then(split) {
+        let is_it = |card: &app_shell_core::desktop::cards::Card| card.plugin == plugin && card.widget == widget;
+        now.cards.items.retain(|card| !is_it(card));
+        now.cards.items.extend(before.cards.items.iter().filter(|card| is_it(card)).cloned());
+    }
+}
+
 pub fn sections(now: &Saved, widgets: &[Offer], waiting: usize, lang: Lang) -> Vec<Section> {
     let main = Section {
         title: say(("桌面组件", "Desktop widgets"), lang),

@@ -5,7 +5,6 @@ use app_kit::{
     button::{Button, ButtonStyle},
     capsule::Capsule,
     empty::{Empty, EmptyKind},
-    form::Value,
     icon::Icon,
     input::{EditorFocus, Input, InputSent, InputSpec, SendWhen, draw, editor_focus},
     side_nav::{NavItem, NavPicked, NavSection, NavState, SideNav},
@@ -18,7 +17,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, prelude::FluentBuilder, transparent_black,
 };
 
-use super::{FreshSettings, known::Known, pages};
+use super::{FreshSettings, before::Before, known::Known, pages};
 use crate::{Word, pages::NOTICES};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -56,7 +55,8 @@ pub(super) struct Panels {
     changed: Entity<NavState>,
     changes: Vec<NavSection>,
     after_read: Option<Jump>,
-    restored: Vec<(SharedString, Value)>,
+    restored: Vec<(SharedString, Before)>,
+    restored_rows: usize,
     back: WeakEntity<FreshSettings>,
     pub(super) lang: Lang,
     arrive: Arrive,
@@ -124,6 +124,7 @@ impl Panels {
             changes: Vec::new(),
             after_read: None,
             restored: Vec::new(),
+            restored_rows: 0,
             back: cx.weak_entity(),
             lang,
             arrive: Arrive::default(),
@@ -250,7 +251,7 @@ impl Panels {
                         note = Some(format!("{title} · {hint}"));
                         row.label = title.to_owned().into();
                     }
-                    if self.index.usual(&row.id).is_some() {
+                    if self.index.can_restore(&row.id) {
                         let name = format!("{} · {}", Word::RestoreOne.text(lang), row.label);
                         row.act = Some(("rotate-ccw", name.into()));
                     }
@@ -342,9 +343,9 @@ impl Panels {
 
     fn restore_tail(&self, cx: &App) -> Option<impl Fn(&App) -> AnyElement + use<>> {
         let (lang, theme) = (self.lang, Theme::of(cx));
-        let ids: Vec<_> = self.changes.iter().flat_map(|group| &group.items).map(|row| row.id.clone()).filter(|id| self.index.usual(id).is_some()).collect();
-        let (undo, back) = (self.restored.len(), self.back.clone());
-        let skipped = self.changes.iter().flat_map(|group| &group.items).filter(|row| self.index.usual(&row.id).is_none()).count();
+        let ids: Vec<_> = self.changes.iter().flat_map(|group| &group.items).map(|row| row.id.clone()).filter(|id| self.index.can_restore(id)).collect();
+        let (undo, back) = (if self.is_restoring() { self.restored_rows } else { 0 }, self.back.clone());
+        let skipped = self.changes.iter().flat_map(|group| &group.items).filter(|row| !self.index.can_restore(&row.id)).count();
         if ids.is_empty() && undo == 0 {
             return None;
         }
@@ -373,14 +374,23 @@ impl Panels {
 
 impl FreshSettings {
     fn restore(&mut self, ids: Vec<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
-        let wanted: Vec<_> = ids.iter().filter_map(|id| {
-            let [usual, now] = self.panels.index.usual(id)?.clone();
-            Some((SharedString::from(pages::field_of(id)?.to_owned()), usual, now))
-        }).collect();
-        let mut done = Vec::new();
-        for (key, usual, now) in wanted {
-            self.topic_change(&key, &usual, window, cx);
-            done.push((key, now));
+        let wanted: Vec<_> = ids.iter().flat_map(|id| self.panels.index.usual(id)).collect();
+        self.panels.restored_rows = ids.len();
+        let mut done: Vec<(SharedString, Before)> = Vec::new();
+        for (key, [usual, now]) in wanted {
+            let is_bar = pages::is_on_bar(&key);
+            if is_bar && done.iter().any(|(key, _)| pages::is_on_bar(key)) {
+                continue;
+            }
+            let Some(before) = self.before(&key, Some(now)) else { continue };
+            let is_kept = if is_bar {
+                self.return_to(&key, Before::Bar(Vec::new()), window, cx)
+            } else {
+                self.topic_change(&key, &usual, window, cx)
+            };
+            if is_kept {
+                done.push((key, before));
+            }
         }
         self.panels.restored = done;
         self.reload(cx);
@@ -388,8 +398,8 @@ impl FreshSettings {
     }
 
     fn undo_restore(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        for (key, before) in std::mem::take(&mut self.panels.restored) {
-            self.topic_change(&key, &before, window, cx);
+        for (key, before) in std::mem::take(&mut self.panels.restored).into_iter().rev() {
+            self.return_to(&key, before, window, cx);
         }
         self.reload(cx);
         cx.notify();

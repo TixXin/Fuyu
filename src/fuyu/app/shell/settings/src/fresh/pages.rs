@@ -80,6 +80,10 @@ pub(super) fn is_placed_at_home(key: &str) -> bool {
     key.strip_prefix(crate::row::PREFIX).is_some_and(|field| field.starts_with("bar_items.") || field == TABS)
 }
 
+pub(super) fn is_on_bar(key: &str) -> bool {
+    key.strip_prefix(crate::row::PREFIX).is_some_and(|field| field.starts_with("bar_items."))
+}
+
 pub(super) fn is_paging(key: &str) -> bool {
     matches!(key.strip_prefix(crate::row::PREFIX), Some("arrows" | "swipe"))
 }

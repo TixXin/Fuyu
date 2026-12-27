@@ -17,7 +17,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Task, Window, div,
 };
 
-use super::{FreshSettings, pages};
+use super::{FreshSettings, before::Before, pages};
 use crate::{
     Source, Watching, Word, commands, deputy, desktop,
     pages::{self as old, NETWORK, PERMISSIONS, PROVIDERS, SHORTCUTS},
@@ -28,7 +28,7 @@ struct Done {
     page: SharedString,
     key: SharedString,
     title: SharedString,
-    from: Option<Value>,
+    from: Option<Before>,
     undone: bool,
 }
 
@@ -110,7 +110,7 @@ impl FreshSettings {
         self.topics.watching = Some((watching, follow));
     }
 
-    fn tell(&mut self, write: impl FnOnce(&dyn Source) -> Result<(), String> + Send + 'static, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn tell(&mut self, write: impl FnOnce(&dyn Source) -> Result<(), String> + Send + 'static, window: &mut Window, cx: &mut Context<Self>) {
         self.changes += 1;
         self.problem = None;
         self.send(Box::new(move |source| write(source).map(|()| None)), cx);
@@ -119,12 +119,16 @@ impl FreshSettings {
     }
 
     pub(super) fn topic_event(&mut self, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let before = match event {
+            FormEvent::Press(key) => self.before(key, None),
+            FormEvent::Change { .. } => None,
+        };
         match event {
             FormEvent::Press(key) if key.as_ref() == deputy::OFF => self.choose_deputy(None, window, cx),
             FormEvent::Press(key) if key.as_ref() == proxy::SAVE => match self.known.save_proxy() {
                 Ok(write) => {
                     self.tell(move |source| write(source).map(|_| ()), window, cx);
-                    self.remember(key.clone(), Word::TabNetwork.shared(Theme::of(cx).lang), None, cx);
+                    self.remember(key.clone(), Word::TabNetwork.shared(Theme::of(cx).lang), before, cx);
                 }
                 Err(why) => self.say_problem(Word::NotSaved, why.text(Theme::of(cx).lang), cx),
             },
@@ -141,14 +145,15 @@ impl FreshSettings {
                 let sections = self.topic_sections(lang);
                 let field = sections.iter().flat_map(|section| &section.fields).find(|field| field.key == *key);
                 let before = field.map(|field| (field.title.clone(), field.control.value()));
-                self.topic_change(key, value, window, cx);
+                let whole = self.before(key, before.as_ref().and_then(|(_, from)| from.clone()));
+                let is_kept = self.topic_change(key, value, window, cx);
                 self.replay(window, cx);
-                if let Some((title, from)) = before
+                if is_kept && let Some((title, from)) = before
                     && from.as_ref() != Some(value)
                     && key.as_ref() != proxy::PASSWORD
                     && (!key.starts_with(proxy::PREFIX) || self.known.is_proxy_saved())
                 {
-                    self.remember(key.clone(), title, from, cx);
+                    self.remember(key.clone(), title, whole, cx);
                 }
             }
         }
@@ -166,12 +171,12 @@ impl FreshSettings {
         }));
     }
 
-    pub(super) fn remember(&mut self, key: SharedString, title: SharedString, from: Option<Value>, cx: &mut Context<Self>) {
+    pub(super) fn remember(&mut self, key: SharedString, title: SharedString, from: Option<Before>, cx: &mut Context<Self>) {
         self.topics.done = Some(Done { page: self.at.clone(), key, title, from, undone: false });
         cx.notify();
     }
 
-    pub(super) fn topic_change(&mut self, key: &str, value: &Value, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn topic_change(&mut self, key: &str, value: &Value, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let text = || if let Value::Text(text) = value { Some(text.to_string()) } else { None };
         if key == startup::KEY {
             if let Value::Flag(on) = *value {
@@ -188,13 +193,13 @@ impl FreshSettings {
         } else if key == deputy::KEY {
             self.choose_deputy(text().filter(|id| !id.is_empty()), window, cx);
         } else if let Some(agent) = key.strip_prefix(deputy::HOOKS) {
-            let (Some(chosen), agent) = (text(), agent.to_owned()) else { return };
+            let (Some(chosen), agent) = (text(), agent.to_owned()) else { return false };
             if let Some(hook) = self.known.facts.hooks.iter_mut().find(|hook| hook.agent == agent) {
                 hook.taker = Some(chosen.clone());
             }
             self.tell(move |source| source.choose_hooks(&agent, &chosen), window, cx);
         } else if let Some(public) = key.strip_prefix(phones::PREFIX) {
-            let (Value::Flag(may), public) = (value.clone(), public.to_owned()) else { return };
+            let (Value::Flag(may), public) = (value.clone(), public.to_owned()) else { return false };
             if let Some(phone) = self.known.facts.phones.iter_mut().find(|phone| phone.public == public) {
                 phone.may_allow = may;
             }
@@ -211,7 +216,9 @@ impl FreshSettings {
         } else {
             self.problem = None;
             self.fill(window, cx);
+            return false;
         }
+        true
     }
 
     fn choose_deputy(&mut self, chosen: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
@@ -257,9 +264,9 @@ impl FreshSettings {
     }
 
     fn undo_topic(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(done) = self.topics.done.take().filter(|done| done.page == self.at && !done.undone) else { return };
-        let Some(from) = &done.from else { return };
-        self.topic_change(&done.key, from, window, cx);
+        let Some(mut done) = self.topics.done.take().filter(|done| done.page == self.at && !done.undone) else { return };
+        let Some(from) = done.from.take() else { return };
+        self.return_to(&done.key, from, window, cx);
         self.topics.done = Some(Done { undone: true, ..done });
         cx.notify();
     }

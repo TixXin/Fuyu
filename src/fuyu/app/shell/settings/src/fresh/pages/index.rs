@@ -30,6 +30,7 @@ pub(in crate::fresh) struct Index {
     redirects: HashMap<SharedString, SharedString>,
     initials: HashMap<String, String>,
     values: HashMap<SharedString, [Value; 2]>,
+    together: HashMap<SharedString, Vec<SharedString>>,
 }
 
 struct Row {
@@ -40,6 +41,7 @@ struct Row {
     hint: SharedString,
 }
 
+const BAR: &str = "bar";
 const COMMON: [&str; 9] = [
     "at-login", "language", "look/font_scale", "island/trigger", "island/collapse", "notices/paused",
     "island/motion.reduced", "island/arrow_keys", "proxy/mode",
@@ -320,7 +322,13 @@ impl Index {
             } else {
                 format!("{}\n{hint}", field.title).into()
             };
-            changes.push(at, &self.pages[at], &field.key, label);
+            if super::is_on_bar(&field.key) {
+                let id: SharedString = format!("{}|{BAR}", self.pages[at].id).into();
+                self.together.entry(id).or_default().push(format!("{}|{}", self.pages[at].id, field.key).into());
+                changes.push(at, &self.pages[at], BAR, group.clone());
+            } else {
+                changes.push(at, &self.pages[at], &field.key, label);
+            }
             if source != old::NOTICES && let (Some(usual), Some(now)) = (field.default.clone(), field.control.value()) {
                 self.values.insert(format!("{}|{}", self.pages[at].id, field.key).into(), [usual, now]);
             }
@@ -339,8 +347,16 @@ impl Index {
         }).collect()
     }
 
-    pub(in crate::fresh) fn usual(&self, id: &str) -> Option<&[Value; 2]> {
-        self.values.get(id)
+    pub(in crate::fresh) fn usual(&self, id: &str) -> Vec<(SharedString, [Value; 2])> {
+        let one = [SharedString::from(id.to_owned())];
+        let ids = self.together.get(id).map_or(&one[..], Vec::as_slice);
+        ids.iter().filter_map(|id| {
+            Some((super::field_of(id)?.to_owned().into(), self.values.get(id)?.clone()))
+        }).collect()
+    }
+
+    pub(in crate::fresh) fn can_restore(&self, id: &str) -> bool {
+        self.together.contains_key(id) || self.values.contains_key(id)
     }
 
     pub(in crate::fresh) fn target<'a>(&'a self, id: &'a str) -> Option<&'a str> {
