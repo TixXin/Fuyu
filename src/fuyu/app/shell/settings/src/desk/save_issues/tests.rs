@@ -11,7 +11,7 @@ use fuyu_api::{PluginRuntime, SettingKind};
 use serde_json::json;
 
 use crate::{
-    Desk, GeneralSave, SaveIssue, SaveIssues, SaveOutcome, SaveTarget, Source,
+    Desk, GeneralSave, SaveIssue, SaveIssues, SaveOutcome, SaveRequest, SaveTarget, Source,
     tests::{entry, setting, source::{Told, offer}},
     window::writes::Writes,
 };
@@ -20,6 +20,10 @@ use SaveOutcome::{Cancelled, NeedsCheck, NotWritten, Saved, Unknown};
 
 fn language() -> SaveTarget {
     SaveTarget::Language { original: Language::System, proposed: Language::English }
+}
+
+fn chinese() -> SaveTarget {
+    SaveTarget::Language { original: Language::English, proposed: Language::Chinese }
 }
 
 #[test]
@@ -130,38 +134,210 @@ fn a_waiting_window_is_woken_and_a_released_one_is_not() {
 }
 
 #[test]
-fn order_is_set_at_enqueue_even_when_the_newer_receipt_has_already_been_dismissed() {
+fn a_newer_receipt_replaces_only_finished_edits_of_the_same_field() {
     for (old, new) in [(Saved, NotWritten), (NotWritten, Saved), (Unknown, NeedsCheck)] {
-        for late in [true, false] {
+        let issues = SaveIssues::default();
+        let earlier = issues.window().begin(language());
+        let earlier_id = earlier.id();
+        let newer = issues.window().begin(chinese());
+        let newer_id = newer.id();
+        assert_ne!(earlier_id.window(), newer_id.window());
+        assert!(earlier_id.number() < newer_id.number());
+        let (_, mut changes) = issues.subscribe();
+        earlier.finish(old);
+        let first = changes.changed().now_or_never().unwrap().unwrap();
+        assert_eq!(first.entries.len(), 2);
+        assert_eq!(earlier_id.completion(), Some((first.revision, old)));
+        assert_eq!(first.entries[1].outcome, None);
+        assert_eq!(issues.retry_target(&earlier_id), None);
+        newer.finish(new);
+        assert!(!issues.acknowledge(&earlier_id));
+        let latest = changes.changed().now_or_never().unwrap().unwrap();
+        assert_eq!(latest.entries.len(), 1);
+        assert_eq!(latest.entries[0].id, newer_id);
+        assert_eq!(latest.entries[0].outcome, Some(new));
+        assert_eq!(issues.retry_target(&newer_id), (new == NotWritten).then(chinese));
+        assert!(issues.acknowledge(&newer_id));
+        assert!(issues.snapshot().entries.is_empty());
+        assert_eq!(issues.retry_target(&newer_id), None);
+    }
+}
+
+#[test]
+fn a_dismissed_newer_receipt_never_hides_an_older_completion() {
+    for new in [Saved, NotWritten, NeedsCheck, Unknown, Cancelled] {
+        for (old, displayed, reload) in [
+            (Saved, NeedsCheck, true),
+            (NotWritten, NeedsCheck, false),
+            (Unknown, Unknown, true),
+            (NeedsCheck, NeedsCheck, true),
+            (Cancelled, Cancelled, false),
+        ] {
             let issues = SaveIssues::default();
             let earlier = issues.window().begin(language());
             let earlier_id = earlier.id();
-            let newer = issues.window().begin(SaveTarget::Language {
-                original: Language::English,
-                proposed: Language::Chinese,
-            });
+            let (_, mut listening) = issues.subscribe();
+            let newer = issues.window().begin(chinese());
             let newer_id = newer.id();
-            assert_ne!(earlier_id.window(), newer_id.window());
-            assert!(earlier_id.number() < newer_id.number());
-            let waiting = if late {
-                Some(earlier)
-            } else {
-                earlier.finish(old);
-                None
-            };
             newer.finish(new);
             assert!(!issues.acknowledge(&earlier_id));
-            let latest = issues.snapshot();
-            assert_eq!(latest.entries.len(), 1);
-            assert_eq!(latest.entries[0].id, newer_id);
-            assert_eq!(latest.entries[0].outcome, Some(new));
+            let latest = listening.changed().now_or_never().unwrap().unwrap();
+            assert_eq!(latest.entries.len(), 2);
+            assert_eq!(latest.entries[0].id, earlier_id);
+            assert_eq!(latest.entries[0].outcome, None);
+            assert_eq!(latest.entries[1].id, newer_id);
+            assert_eq!(latest.entries[1].outcome, Some(new));
+            assert_eq!(earlier_id.completion(), None);
+            assert_eq!(newer_id.completion(), Some((latest.revision, new)));
             assert!(issues.acknowledge(&newer_id));
-            let dismissed = issues.snapshot();
-            assert!(dismissed.entries.is_empty());
-            if let Some(earlier) = waiting {
+            let dismissed = listening.changed().now_or_never().unwrap().unwrap();
+            assert_eq!(dismissed.entries, latest.entries[..1]);
+            assert_eq!(listening.completed_revision(), latest.revision);
+            let (initial, mut reopened) = issues.subscribe();
+            assert_eq!(initial, dismissed);
+            let before = reopened.reload_revision();
+            if old == Unknown {
+                drop(earlier);
+            } else {
                 earlier.finish(old);
             }
-            assert_eq!(issues.snapshot(), dismissed);
+            let done = reopened.changed().now_or_never().unwrap().unwrap();
+            assert!(done.revision > dismissed.revision);
+            assert_eq!(listening.changed().now_or_never(), Some(Some(done.clone())));
+            assert_eq!(earlier_id.completion(), Some((done.revision, old)));
+            assert_eq!(reopened.completed_revision(), done.revision);
+            assert_eq!(reopened.reload_revision(), if reload { done.revision } else { before });
+            assert_eq!(done.entries.len(), 1);
+            assert_eq!(done.entries[0].id, earlier_id);
+            assert_eq!(done.entries[0].outcome, Some(displayed));
+            assert_eq!(issues.retry_target(&earlier_id), None);
+            assert!(!issues.acknowledge(&newer_id));
+            assert!(issues.acknowledge(&earlier_id));
+            assert!(issues.snapshot().entries.is_empty());
+        }
+    }
+}
+
+#[test]
+fn a_queued_write_can_change_the_value_without_replacing_the_reopened_windows_failure() {
+    let home = tempfile::tempdir().unwrap();
+    let desk = Desk::new(Preferences::open(home.path().join("settings.json")).0);
+    let issues = desk.save_issues().unwrap();
+    let earlier = issues.window().begin(language());
+    let id = earlier.id();
+    let queue: Writes = Writes::default();
+    queue.push(Box::new(move |source| {
+        assert_eq!(source.set_language_from(Language::System, Language::English), GeneralSave::Saved);
+        earlier.finish(Saved);
+        Ok(None)
+    }));
+    let newer = issues.window().begin(chinese());
+    let failure = newer.id();
+    newer.finish(NotWritten);
+    let (before, mut changes) = issues.subscribe();
+    assert_eq!(issues.retry_target(&failure), None);
+    assert_eq!(desk.language().0, Language::System);
+    queue.rest(&desk);
+    let after = changes.changed().now_or_never().unwrap().unwrap();
+    assert_eq!(changes.reload_revision(), after.revision);
+    assert_eq!(after.entries.len(), 2);
+    assert_eq!(after.entries[0].id, id);
+    assert_eq!(after.entries[0].outcome, Some(NeedsCheck));
+    assert_eq!(after.entries[1], before.entries[1]);
+    assert_eq!(after.entries[1].id, failure);
+    assert_eq!(after.entries[1].outcome, Some(NotWritten));
+    assert_eq!(desk.language().0, Language::English);
+    assert!(issues.acknowledge(&id));
+    assert_eq!(issues.retry_target(&failure), None);
+    assert_eq!(issues.snapshot().entries, [after.entries[1].clone()]);
+}
+
+#[test]
+fn three_windows_can_finish_in_reverse_and_a_slow_listener_still_knows_to_reload() {
+    let issues = SaveIssues::default();
+    let a = issues.window().begin(language());
+    let b = issues.window().begin(chinese());
+    let c = issues.window().begin(language());
+    let (a_id, b_id, c_id) = (a.id(), b.id(), c.id());
+    let (pending, mut slow) = issues.subscribe();
+    c.finish(NotWritten);
+    let (latest, mut fast) = issues.subscribe();
+    assert_eq!(latest.entries.len(), 3);
+    assert_eq!(latest.entries[2].id, c_id);
+    b.finish(Saved);
+    let middle = fast.changed().now_or_never().unwrap().unwrap();
+    assert_eq!(middle.entries[0].outcome, None);
+    assert_eq!(middle.entries[1].outcome, Some(NeedsCheck));
+    assert_eq!(middle.entries[2], latest.entries[2]);
+    assert!(issues.acknowledge(&b_id));
+    a.finish(NotWritten);
+    let last = fast.changed().now_or_never().unwrap().unwrap();
+    assert_eq!(last.entries[0].id, a_id);
+    assert_eq!(last.entries[0].outcome, Some(NeedsCheck));
+    assert_eq!(last.entries[1], latest.entries[2]);
+    assert!(issues.acknowledge(&a_id));
+    let seen = slow.changed().now_or_never().unwrap().unwrap();
+    assert_eq!(seen.entries, [latest.entries[2].clone()]);
+    assert_eq!(slow.completed_revision(), last.revision);
+    assert_eq!(slow.reload_revision(), middle.revision);
+    assert!(slow.reload_revision() > pending.revision);
+    assert_eq!(issues.retry_target(&c_id), None);
+    assert_eq!(issues.retry_target(&a_id), None);
+    assert_eq!(issues.retry_target(&b_id), None);
+}
+
+#[test]
+fn cancellation_preserves_a_report_but_never_revives_its_old_retry() {
+    let issues = SaveIssues::default();
+    let a = issues.window().begin(language());
+    let id = a.id();
+    a.finish(NotWritten);
+    let (before, mut changes) = issues.subscribe();
+    assert_eq!(issues.retry_target(&id), Some(language()));
+    let b = issues.window().begin(chinese());
+    let cancelled = b.id();
+    assert_eq!(issues.retry_target(&id), None);
+    b.finish(Cancelled);
+    assert!(issues.acknowledge(&cancelled));
+    let after = changes.changed().now_or_never().unwrap().unwrap();
+    assert_eq!(changes.reload_revision(), 0);
+    assert_eq!(after.entries.len(), 1);
+    assert_eq!(after.entries[0].id, id);
+    assert_eq!(after.entries[0].outcome, Some(NeedsCheck));
+    assert_eq!(id.completion(), Some((before.revision, NotWritten)));
+    assert_eq!(issues.retry_target(&before.entries[0].id), None);
+}
+
+#[test]
+fn a_third_window_opened_after_dismissal_must_finish_before_it_can_resolve_a_late_check() {
+    for outcome in [Cancelled, Saved] {
+        let issues = SaveIssues::default();
+        let a = issues.window().begin(language());
+        let a_id = a.id();
+        let b = issues.window().begin(chinese());
+        let b_id = b.id();
+        b.finish(Saved);
+        assert!(issues.acknowledge(&b_id));
+        let c = issues.window().begin(language());
+        let c_id = c.id();
+        let (_, mut changes) = issues.subscribe();
+        a.finish(Saved);
+        let late = changes.changed().now_or_never().unwrap().unwrap();
+        assert_eq!(changes.reload_revision(), late.revision);
+        assert_eq!(late.entries.len(), 2);
+        assert_eq!(late.entries[0].id, a_id);
+        assert_eq!(late.entries[0].outcome, Some(NeedsCheck));
+        assert_eq!(late.entries[1].id, c_id);
+        assert_eq!(late.entries[1].outcome, None);
+        c.finish(outcome);
+        assert!(issues.acknowledge(&c_id));
+        let after = changes.changed().now_or_never().unwrap().unwrap();
+        if outcome == Cancelled {
+            assert_eq!(after.entries, late.entries[..1]);
+            assert_eq!(changes.reload_revision(), late.revision);
+        } else {
+            assert!(after.entries.is_empty());
+            assert!(changes.reload_revision() > late.revision);
         }
     }
 }
@@ -246,8 +422,22 @@ fn plugin_identity_is_only_a_hint_even_for_the_same_name_and_runtime() {
         assert_eq!(location.plugin(), Some(plugin));
         assert_eq!(location.runtime(), runtime);
         assert_eq!(location.field(), Some("size"));
+        assert_eq!(issues.retry_target(&id), None);
         assert!(issues.acknowledge(&id));
         assert_eq!(issues.snapshot().entries.len(), 2);
+
+        for target in [
+            SaveTarget::plugin_switch(plugin, runtime),
+            SaveTarget::notice_source(&offer("@one/list#updates"), runtime),
+        ] {
+            let original = issues.window().begin(target.clone());
+            let id = original.id();
+            issues.window().begin(target).finish(Saved);
+            original.finish(NotWritten);
+            assert_eq!(issues.retry_target(&id), None);
+            assert!(issues.acknowledge(&id));
+        }
+        assert_eq!(issues.snapshot().entries.len(), 4);
     }
 }
 
@@ -285,12 +475,18 @@ fn superseded_work_releases_its_slot_without_hiding_other_failures() {
     for _ in 0..SaveIssues::LIMIT {
         window.begin(SaveTarget::plugin_switch("@one/list", PluginRuntime::Node)).finish(NotWritten);
     }
-    let full = issues.snapshot();
+    let (full, mut changes) = issues.subscribe();
     assert_eq!(full.entries.len(), SaveIssues::LIMIT);
+    assert!(full.entries.iter().all(|entry| entry.outcome == Some(NotWritten)));
     assert_eq!(full.omitted, 0);
-    assert_eq!(full.omitted_pending, 0);
+    assert_eq!(full.omitted_pending, 63);
     drop(obsolete);
-    assert_eq!(issues.snapshot(), full);
+    let completed = changes.changed().now_or_never().unwrap().unwrap();
+    assert_eq!(completed.revision, full.revision + 63);
+    assert_eq!(completed.entries, full.entries);
+    assert_eq!(completed.omitted, 63);
+    assert_eq!(completed.omitted_pending, 0);
+    assert_eq!(changes.reload_revision(), completed.revision);
 }
 
 #[test]
@@ -328,13 +524,138 @@ fn a_late_overflow_failure_updates_the_summary_without_counting_successes() {
     assert_eq!(full.entries.len(), SaveIssues::LIMIT);
     assert_eq!(full.omitted_pending, 2);
     assert_eq!(full.omitted, 0);
+    assert!(!issues.acknowledge_omitted(&changes.view()));
+    let (_, mut immediate) = issues.subscribe();
+    let saved_id = saved.id();
     saved.finish(Saved);
+    let written = immediate.changed().now_or_never().unwrap().unwrap();
+    assert_eq!(saved_id.completion(), Some((written.revision, Saved)));
+    assert_eq!(immediate.reload_revision(), written.revision);
+    assert_eq!((written.omitted, written.omitted_pending), (0, 1));
     drop(failed);
     let summary = changes.changed().now_or_never().unwrap().unwrap();
+    assert_eq!(summary.revision, written.revision + 1);
+    assert_eq!(changes.reload_revision(), summary.revision);
     assert_eq!(summary.omitted_pending, 0);
     assert_eq!(summary.omitted, 1);
     assert_eq!(summary.entries, full.entries);
     for request in pending {
         request.finish(Cancelled);
+    }
+}
+
+fn mixed_overflow() -> (SaveIssues, SaveRequest, Vec<SaveRequest>) {
+    let issues = SaveIssues::default();
+    let window = issues.window();
+    let failure = window.begin(SaveTarget::AtLogin);
+    let failed_id = failure.id();
+    failure.finish(NotWritten);
+    let earlier = window.begin(language());
+    let target = SaveTarget::plugin_switch("@one/list", PluginRuntime::Rust);
+    let mut pending: Vec<_> = (2..64).map(|_| window.begin(target.clone())).collect();
+    let full = issues.view();
+    assert_eq!(full.entries.len(), 64);
+    assert_eq!((full.omitted, full.omitted_pending), (0, 0));
+    pending.push(window.begin(target.clone()));
+    let more = issues.view();
+    assert_eq!(more.entries.len(), 64);
+    assert_eq!((more.omitted, more.omitted_pending), (1, 0));
+    assert!(!issues.acknowledge(&failed_id));
+    assert_eq!(more.entries[0].id, earlier.id());
+    pending.push(window.begin(target));
+    let both = issues.view();
+    assert_eq!(both.entries.len(), 64);
+    assert_eq!((both.omitted, both.omitted_pending), (1, 1));
+    assert_eq!(both.entries[0].id, pending[0].id());
+    assert!(!issues.acknowledge(&earlier.id()));
+    (issues, earlier, pending)
+}
+
+#[test]
+fn two_windows_can_only_acknowledge_the_displayed_omissions_once() {
+    let (issues, earlier, pending) = mixed_overflow();
+    let (shown, mut first) = issues.subscribe();
+    let (_, mut second) = issues.subscribe();
+    let one = first.view();
+    let two = second.view();
+    assert_eq!(one.as_ref(), &shown);
+    assert!(!issues.acknowledge_omitted(&Arc::new(shown.clone())));
+    assert!(issues.acknowledge_omitted(&one));
+    assert!(!issues.acknowledge_omitted(&two));
+    let cleared = first.changed().now_or_never().unwrap().unwrap();
+    assert_eq!(cleared.revision, shown.revision + 1);
+    assert_eq!(cleared.entries, shown.entries);
+    assert_eq!((cleared.omitted, cleared.omitted_pending), (0, 1));
+    assert!(!issues.acknowledge_omitted(&first.view()));
+    assert!(first.changed().now_or_never().is_none());
+    drop(earlier);
+    assert!(!issues.acknowledge_omitted(&two));
+    let late = second.changed().now_or_never().unwrap().unwrap();
+    assert_eq!((late.omitted, late.omitted_pending), (1, 0));
+    assert_eq!(late.entries, shown.entries);
+    assert_eq!(second.completed_revision(), late.revision);
+    assert_eq!(second.reload_revision(), late.revision);
+    assert!(issues.acknowledge_omitted(&second.view()));
+    assert_eq!(issues.snapshot().omitted, 0);
+    assert_eq!(pending.len(), 64);
+}
+
+#[test]
+fn a_new_failure_invalidates_the_batch_even_if_the_desk_later_has_no_details() {
+    let mut desks = Vec::new();
+    for _ in 0..2 {
+        let (issues, earlier, pending) = mixed_overflow();
+        let (shown, mut changes) = issues.subscribe();
+        let old = changes.view();
+        let id = earlier.id();
+        earlier.finish(NotWritten);
+        assert!(!issues.acknowledge_omitted(&old));
+        let later = changes.changed().now_or_never().unwrap().unwrap();
+        assert_eq!(id.completion(), Some((later.revision, NotWritten)));
+        assert_eq!(later.revision, shown.revision + 1);
+        assert_eq!(changes.reload_revision(), 0);
+        assert_eq!((later.omitted, later.omitted_pending), (2, 0));
+        for request in pending {
+            let id = request.id();
+            request.finish(Cancelled);
+            assert!(issues.acknowledge(&id));
+        }
+        assert!(!issues.acknowledge_omitted(&changes.view()));
+        assert!(issues.snapshot().entries.is_empty());
+        desks.push(issues);
+    }
+    let shown = desks[0].view();
+    assert_eq!(shown.omitted, 2);
+    assert_eq!(desks[1].snapshot(), *shown);
+    assert!(!desks[1].acknowledge_omitted(&shown));
+    assert!(desks[0].acknowledge_omitted(&shown));
+    assert_eq!(desks[1].snapshot().omitted, 2);
+    assert!(desks[1].acknowledge_omitted(&desks[1].view()));
+}
+
+#[test]
+fn a_hidden_language_request_only_affects_retries_for_its_own_field() {
+    for (outcome, retry) in [(Saved, false), (Unknown, false), (NotWritten, true), (Cancelled, true)] {
+        let (issues, earlier, mut pending) = mixed_overflow();
+        let island = SaveTarget::IslandShown { original: true, proposed: false };
+        let window = issues.window();
+        for _ in 0..2 {
+            let request = pending.pop().unwrap();
+            let id = request.id();
+            request.finish(Cancelled);
+            assert!(issues.acknowledge(&id));
+        }
+        let b = window.begin(chinese());
+        let b_id = b.id();
+        b.finish(NotWritten);
+        let other = window.begin(island.clone());
+        let other_id = other.id();
+        other.finish(NotWritten);
+        assert_eq!(issues.retry_target(&b_id), None);
+        assert_eq!(issues.retry_target(&other_id), Some(island.clone()));
+        earlier.finish(outcome);
+        assert_eq!(issues.retry_target(&b_id), retry.then(chinese));
+        assert_eq!(issues.retry_target(&other_id), Some(island));
+        assert_eq!(issues.snapshot().omitted_pending, 0);
     }
 }
