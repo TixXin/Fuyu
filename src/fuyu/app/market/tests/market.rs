@@ -90,6 +90,7 @@ impl SystemSource for Untouched {
 struct Shelves {
     files: HashMap<String, Vec<u8>>,
     pause: Option<(tokio::sync::oneshot::Sender<()>, std::sync::mpsc::Receiver<()>)>,
+    pause_list: Option<(tokio::sync::oneshot::Sender<()>, std::sync::mpsc::Receiver<()>)>,
     cut_after: Option<usize>,
     no_ranges: bool,
     asked: Vec<(String, u64)>,
@@ -120,6 +121,8 @@ fn answer(mut socket: TcpStream, shelves: &Mutex<Shelves>) -> Option<()> {
         let whole = shelves.files.get(&path).cloned().map(|file| (file, range));
         if path.ends_with(".fuyu") {
             (whole, shelves.cut_after.take(), shelves.pause.take())
+        } else if path == "index.v4.json" {
+            (whole, None, shelves.pause_list.take())
         } else {
             (whole, None, None)
         }

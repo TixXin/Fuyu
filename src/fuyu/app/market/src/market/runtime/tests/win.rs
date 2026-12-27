@@ -107,3 +107,42 @@ async fn importing_a_new_pin_returns_the_selected_version_and_removal_notifies_w
     assert_eq!(fs::read(file).unwrap(), next);
     world.kernel.close().await;
 }
+
+#[tokio::test]
+async fn missing_node_is_restored_for_an_already_installed_plugin_on_keep_up() {
+    let world = World::new();
+    world.fakes.script("quiet", fake::quiet);
+    let id = "@a/restored";
+    let folder = world.package(id, "1.0.0", "quiet", "runtime = \"node\"");
+    fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
+    world.kernel.start(Which::All).await;
+    world.kernel.install(folder, false, app_kernel::Patience::User).await.unwrap();
+    assert!(matches!(
+        world.kernel.status(id),
+        Some(app_kernel::Status::Broken { why }) if why == app_kernel::Status::NODE_UNAVAILABLE
+    ));
+    let (pin, bytes) = archive("1.0.0");
+    let sha = pin["packages"][0]["sha256"].as_str().unwrap().to_owned();
+    let runtime = world.home.path().join("runtime");
+    fs::create_dir_all(&runtime).unwrap();
+    fs::write(runtime.join(format!(".fuyu-node-{sha}.part")), &bytes).unwrap();
+    let fakes = Arc::clone(&world.fakes);
+    let held: Arc<std::sync::OnceLock<std::sync::Weak<Market>>> = Arc::default();
+    let check = Arc::clone(&held);
+    let mut configured = setup(&world, Arc::default());
+    configured.tell = Box::new(move || {
+        if let Some(market) = check.get().and_then(std::sync::Weak::upgrade)
+            && market.node_program().is_some()
+        {
+            fakes.node.store(true, Ordering::SeqCst);
+        }
+    });
+    let market = Market::for_trying(configured, &json!([pin]).to_string()).unwrap();
+    held.set(Arc::downgrade(&market)).unwrap();
+    market.connect_node(|| false).await.unwrap();
+    assert!(market.node_program().is_none());
+    market.keep_up().await;
+    assert_eq!(market.node_program().unwrap().version, "1.0.0");
+    world.up(id).await;
+    world.kernel.close().await;
+}

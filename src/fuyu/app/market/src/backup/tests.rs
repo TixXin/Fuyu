@@ -1,3 +1,5 @@
+mod restore;
+
 use std::{
     cell::Cell,
     collections::BTreeMap,
@@ -41,9 +43,7 @@ fn walk(folder: &Path, under: &str, tree: &mut Tree) {
 
 impl World {
     fn new(files: &[(&str, &str)]) -> Self {
-        let world = Self {
-            home: tempfile::tempdir().unwrap(),
-        };
+        let world = Self { home: tempfile::tempdir().unwrap() };
         world.fill(files);
         world
     }

@@ -566,5 +566,27 @@ async fn a_failure_before_the_active_file_is_replaced_keeps_the_old_selection() 
     assert!(server.requests().is_empty());
 }
 
+#[tokio::test]
+async fn an_unpinned_previous_selection_recovers_on_prepare_and_offline_import() {
+    let setup = Setup::new();
+    let (old, old_bytes) = sample("1.0.0");
+    let (new, new_bytes) = sample("2.0.0");
+    let empty = Server::new([]);
+    setup.at(&old, &empty).import(&setup.local(&old_bytes)).await.unwrap();
+    let upgraded = setup.at(&new, &empty);
+    assert_eq!(upgraded.program().await, Err(Failure::InvalidTable));
+    let imported = upgraded.import(&setup.local(&new_bytes)).await.unwrap();
+    assert_eq!(imported.version, "2.0.0");
+    assert_eq!(upgraded.status(), State::Ready(imported.clone()));
+    assert_eq!(upgraded.program().await.unwrap(), imported);
+
+    let setup = Setup::new();
+    setup.at(&old, &empty).import(&setup.local(&old_bytes)).await.unwrap();
+    let server = Server::new([Reply::body(&new_bytes)]);
+    let prepared = setup.at(&new, &server).prepare().await.unwrap();
+    assert_eq!(prepared.version, "2.0.0");
+    assert_eq!(setup.at(&new, &empty).program().await.unwrap(), prepared);
+}
+
 #[cfg(target_os = "macos")]
 mod mac;

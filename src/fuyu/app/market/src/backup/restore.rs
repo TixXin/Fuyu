@@ -57,6 +57,10 @@ impl Backups<'_> {
         self.root.join(RESTORING).join("old")
     }
 
+    pub(super) fn wanted_name(&self) -> Option<String> {
+        files::read::<Wanted>(&self.root.join(WANTED)).ok().flatten().map(|wanted| wanted.name)
+    }
+
     pub fn restoring(&self) -> Result<bool, Trouble> {
         Ok(files::is_there(&self.root.join(WANTED))? || files::is_there(&self.root.join(SWAP))?)
     }
@@ -145,8 +149,7 @@ impl Backups<'_> {
                 if files::remove(&self.root.join(SWAP)).is_ok() {
                     let _ = self.clear_the_way();
                 }
-                let may_pass = matches!(trouble, Trouble::Failed(_) | Trouble::NoRoom { .. });
-                if !may_pass || wanted.tries >= MOST_TRIES {
+                if !matches!(trouble, Trouble::Failed(_)) || wanted.tries >= MOST_TRIES {
                     let _ = files::remove(&path);
                 }
                 return Ok(Some(Err(trouble)));

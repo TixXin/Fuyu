@@ -48,7 +48,7 @@ impl From<Stuck> for PutError {
     }
 }
 
-struct Busy<'a> {
+pub(super) struct Busy<'a> {
     market: &'a Market,
     id: &'a str,
 }
@@ -69,7 +69,7 @@ impl Market {
         self.now().previous.insert(id.to_owned(), super::Previous { on, settings });
     }
 
-    fn busy<'a>(&'a self, id: &'a str) -> Result<Busy<'a>, Stuck> {
+    pub(super) fn busy<'a>(&'a self, id: &'a str) -> Result<Busy<'a>, Stuck> {
         let mut now = self.now();
         if now.doing.contains_key(id) {
             return Err(Stuck::Busy);
@@ -151,10 +151,29 @@ impl Market {
         done
     }
 
-    fn report(&self, id: &str, why: &Stuck) {
-        if !matches!(why, Stuck::NothingNewer) {
+    pub(super) fn report(&self, id: &str, why: &Stuck) {
+        if !matches!(why, Stuck::NothingNewer | Stuck::Busy) {
             self.now().stuck.insert(id.to_owned(), why.clone());
         }
+    }
+
+    fn allows_local(&self, id: &str, version: &str) -> Result<(), Stuck> {
+        let revoked = Arc::clone(&self.now().revoked);
+        if let Some(entry) = revoked.stops(id, version) {
+            return Err(Stuck::Withdrawn(entry.reason.get(&(self.locale)()).to_owned()));
+        }
+        if revoked.others_need_more_than(&self.version) {
+            let zh = (self.locale)().starts_with("zh");
+            let detail = if zh { "先更新浮屿，才能再用别人做的插件" } else { "Update Fuyu to use plugins from others again" };
+            return Err(Stuck::Withdrawn(detail.into()));
+        }
+        Ok(())
+    }
+
+    pub(super) fn allows_installed(&self, plugin: &Plugin) -> bool {
+        !matches!(plugin.status, app_kernel::Status::Off { why: Some(app_kernel::Why::Revoked { .. }) })
+            && self.now().revoked.stops(&plugin.id, &plugin.version).is_none()
+            && (plugin.source == Source::Official || !self.now().revoked.others_need_more_than(&self.version))
     }
 
     async fn put_in(
@@ -169,9 +188,6 @@ impl Market {
         let stopped = || stop.is_some_and(|stop| stop.load(Ordering::Acquire));
         if self.index().is_err() && agreed != Agreed::OnlyByItself {
             while_wanted(stop, self.refresh()).await?;
-            if self.now().is_checking {
-                return Err(Stuck::Busy.into());
-            }
         }
         let (index, _) = self.index()?;
         let listing = index.get(id).ok_or(Stuck::NothingNewer)?;
@@ -182,7 +198,23 @@ impl Market {
         {
             return Err(Stuck::NothingNewer.into());
         }
-        let release = self.wanted(listing, agreed, installed.as_ref(), expected)?;
+        let release = match self.wanted(listing, agreed, installed.as_ref(), expected) {
+            Ok(release) => release,
+            Err(PutError::Stuck(Stuck::NothingNewer))
+                if !stopped()
+                    && batch.is_none()
+                    && agreed != Agreed::OnlyByItself
+                    && let Some(plugin) = installed.as_ref().filter(|plugin| plugin.runtime == PluginRuntime::Node)
+                    && expected.is_none_or(|runtime| runtime == PluginRuntime::Node)
+                    && self.node_program().is_none()
+                    && self.allows_installed(plugin) =>
+            {
+                while_wanted(stop, self.prepare_node(id)).await?;
+                self.wake_node_plugins().await;
+                return Ok(plugin.version.clone());
+            }
+            Err(why) => return Err(why),
+        };
         let recheck = || -> Result<(), PutError> {
             if stopped() || installed.is_none() && (self.installed(id).is_some() || batch.is_some() && self.was_installed(id)) {
                 return Err(Stuck::NothingNewer.into());
@@ -257,9 +289,12 @@ impl Market {
             drop(folder);
         }).await;
         if self.now().revoked.stops(id, release.version_text()).is_none()
-            && let Err(error) = self.kernel.no_longer_revoked(id).await
+            && let Err(error) = self.clear_revoked(id).await
         {
             log::warn!("{id}: {error}");
+        }
+        if release.runtime == PluginRuntime::Node {
+            self.wake_node_plugins().await;
         }
         Ok(release.version_text().to_owned())
     }
@@ -304,18 +339,28 @@ impl Market {
             if !package.runs_here() {
                 return Err(Stuck::Refused(format!("{id} does not run on this system")));
             }
-            if package.manifest.runtime == PluginRuntime::Node {
-                self.prepare_node(id).await?;
-            }
             if official {
                 self.allows(id, &package.manifest.version)?;
                 if self.installed(id).is_some_and(|was| super::is_older(&package.manifest.version, &was.version)) {
                     return Err(Stuck::NothingNewer);
                 }
+            } else {
+                self.allows_local(id, &package.manifest.version)?;
+            }
+            if package.manifest.runtime == PluginRuntime::Node {
+                self.prepare_node(id).await?;
             }
             self.does(id, Doing::Installing);
             self.install(folder, source, Patience::User, installed, false).await?;
             self.remember(id, |known| known.installed_once = true);
+            if self.now().revoked.stops(id, &package.manifest.version).is_none()
+                && let Err(error) = self.clear_revoked(id).await
+            {
+                log::warn!("{id}: {error}");
+            }
+            if package.manifest.runtime == PluginRuntime::Node {
+                self.wake_node_plugins().await;
+            }
             Ok(matches!(self.kernel.status(id), Some(app_kernel::Status::Off { why: Some(_) })))
         }.await;
         if let Err(why) = &result {
@@ -324,7 +369,7 @@ impl Market {
         result
     }
 
-    fn remember(&self, id: &str, change: impl FnOnce(&mut Known)) {
+    pub(super) fn remember(&self, id: &str, change: impl FnOnce(&mut Known)) {
         let mut now = self.now();
         change(now.known.entry(id.to_owned()).or_default());
         if let Err(error) = self.kept.know(&now.known) {
