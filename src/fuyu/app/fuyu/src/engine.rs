@@ -271,6 +271,7 @@ impl Engine {
         let timer = usable("timers", system::timer(&kernel, home.join("timers.json"), setup.bells));
         usable("archives", system::archive(&kernel, folder.clone()));
         usable("notifications", system::notify(&kernel, Arc::clone(&setup.main)));
+        usable("file dialogs", dialog::files::register(&kernel, setup.events.clone()));
         let permissions = system::permissions(Arc::clone(&setup.main));
         usable("system permissions", system::permission(&kernel, Arc::clone(&permissions)));
         usable("databases", system::data(&kernel, folder.clone()));
