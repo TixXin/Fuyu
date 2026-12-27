@@ -26,6 +26,7 @@ use crate::{SizeChange, words::Word};
 pub(super) struct Resize {
     pull: Option<Drag>,
     controls: Vec<Bounds<Pixels>>,
+    guarded_side: Option<Bounds<Pixels>>,
     at: Option<(f64, f64)>,
     hover: Hover,
     wait: Option<Task<()>>,
@@ -57,6 +58,7 @@ struct Drag {
 impl Resize {
     fn clear_hover(&mut self) {
         self.at = None;
+        self.guarded_side = None;
         self.hover = Hover::default();
         self.wait = None;
         self.fade = None;
@@ -185,6 +187,11 @@ impl Island {
         let zone = panel_zone(at, size, grips.flipped());
         let position = point(px(x as f32), px(y as f32));
         let handle = grips.hit(at, size).filter(|handle| {
+            if matches!(handle, Handle::Left | Handle::Right)
+                && self.resize.guarded_side.is_some_and(|area| area.contains(&position))
+            {
+                return false;
+            }
             (!handle.waits() || zone.edge == Some(*handle))
                 && !self.resize.controls.iter().any(|area| area.contains(&position))
         });
@@ -200,6 +207,10 @@ impl Island {
             }
             _ => Hover::default(),
         };
+        self.set_grip_hover(hover, cx);
+    }
+
+    fn set_grip_hover(&mut self, hover: Hover, cx: &mut Context<Self>) {
         if self.resize.hover == hover {
             return;
         }
@@ -225,6 +236,11 @@ impl Island {
             return;
         }
         self.resize.at = spot;
+        if let Some(area) = self.resize.guarded_side
+            && !spot.is_some_and(|(x, y)| area.contains(&point(px(x as f32), px(y as f32))))
+        {
+            self.resize.guarded_side = None;
+        }
         self.refresh_grip(cx);
     }
 
@@ -281,7 +297,7 @@ impl Island {
             Grips::Panel { .. } => self.resize.ready(self.panel_hover(grips, at, shape)),
         };
         let Some(handle) = handle else {
-            self.track_grip(None, cx);
+            self.set_grip_hover(Hover::default(), cx);
             return false;
         };
         let Some(from) = self.put.cursor() else { return false };
@@ -303,6 +319,7 @@ impl Island {
             pull, grips, start, original: self.stored_size(&key), key, usual: self.settings.panel,
             reset, moved: false, after, change: None,
         });
+        self.reset_page_gestures();
         self.session.stand_down();
         self.forget_click();
         self.close_peek(true);
@@ -505,6 +522,12 @@ impl Island {
     }
 
     pub(super) fn grips(&mut self, theme: &Theme, shape: Outline, cx: &Context<Self>) -> Vec<AnyElement> {
+        if let Some((x, y)) = self.resize.at && !self.resizing() {
+            let at = point(px(x as f32), px(y as f32));
+            if let Some(control) = self.resize.controls.iter().find(|area| area.contains(&at)) {
+                self.resize.guarded_side = Some(*control);
+            }
+        }
         self.resize.controls.clear();
         let alt = self.resize.alt || self.resizing();
         let grips = self.resize_grips(alt);
