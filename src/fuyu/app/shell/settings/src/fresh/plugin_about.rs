@@ -100,17 +100,26 @@ impl FreshSettings {
                 ServicePhase::Off => (Word::PartnerOff, Tone::Dim),
                 ServicePhase::Failed => (Word::ServiceFailed, Tone::Danger),
             };
+            let about = partner.map(|card| said(&card.summary, lang)).filter(|about| service.phase == ServicePhase::Off && !about.is_empty());
+            let start = partner.filter(|_| service.phase == ServicePhase::Off).map(|partner| {
+                let (this, plugin) = (cx.weak_entity(), partner.plugin.clone());
+                Button::new("start", Word::PartnerTurnOn.shared(lang)).name(format!("{} · {name}", Word::PartnerTurnOn.text(lang))).size(Size::S)
+                    .disabled(self.busy.contains_key(&partner.plugin))
+                    .on_press(move |_, cx| {
+                        let _ = this.update(cx, |this, cx| this.turn(plugin.clone(), true, cx));
+                    })
+            });
             let open = partner.map(|partner| {
                 let (this, page) = (cx.weak_entity(), pages::plugin_page(&partner.plugin));
-                Button::new("open", Word::ServiceOpen.shared(lang)).name(format!("{} · {name}", Word::ServiceOpen.text(lang))).size(Size::S).on_press(move |window, cx| {
+                Button::new("open", Word::ServiceOpen.shared(lang)).name(format!("{} · {name}", Word::ServiceOpen.text(lang))).style(ButtonStyle::Ghost).size(Size::S).on_press(move |window, cx| {
                     let _ = this.update(cx, |this, cx| this.enter(page.clone().into(), window, cx));
                 })
             });
             Some(div().id(("service", at)).w_full().flex().items_center().gap(theme.space(Size::L))
                 .child(div().flex_1().min_w_0().flex().flex_col()
                     .child(Text::plain("name", name))
-                    .child(Text::plain("state", word.shared(lang)).size(Size::S).paint(tone)))
-                .children(open))
+                    .child(Text::plain("state", about.unwrap_or_else(|| word.shared(lang))).size(Size::S).paint(tone).lines(2)))
+                .child(div().flex_none().flex().items_center().gap(theme.space(Size::Xs)).children(open).children(start)))
         }).collect();
         (!rows.is_empty()).then(|| headed(Word::PluginNeeds.shared(lang), Stack::new("services").fill(Fill::Card).padded(Size::L).gap(Size::M).children(rows), theme))
     }

@@ -102,9 +102,6 @@ impl FreshSettings {
                 latest = feedback.pop();
                 column = column.children(feedback);
             } else {
-                if self.at == super::open_apps::PAGE {
-                    column = column.children(self.apps_card(theme, cx));
-                }
                 if self.at == crate::pages::SHORTCUTS && !self.form.read(cx).is_searching() {
                     column = column.child(self.keys_card(theme));
                 }

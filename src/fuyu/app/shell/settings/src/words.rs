@@ -100,8 +100,8 @@ words! {
     NoteClosed: "宽度、厚度和文字", "Width, height and text";
     NotePanel: "宽度、高度和圆角", "Width, height and corners";
     NoteMotion: "弹开的力度、快慢和曲线", "Bounce, speed and curve";
-    NoteTuck: "什么时候贴边，露出多少", "When it tucks away and how much shows";
-    NoteApps: "打游戏、全屏时岛怎么让开", "How the island steps aside in games and full screen";
+    NoteTuck: "什么时候贴边，露出多少", "When, and how much shows";
+    NoteApps: "打游戏、全屏时怎么让开", "Games and full screen";
     NoHandlersHint: "两个插件会做同一件事时，在这里挑一个来做", "When two plugins can do the same job, choose one here";
     NoPermissions: "这台电脑不用另外授权", "This computer needs no extra permissions";
     RestoreOne: "恢复默认", "Restore default";
@@ -121,7 +121,7 @@ words! {
     FoldGroup: "收起或展开", "Fold or unfold";
     SidebarShows: "侧栏显示什么", "What the sidebar shows";
     CarryTitle: "搬到另一台电脑", "Move to another computer";
-    CarryHelp: "把岛、外观、通知这些设置存成一个文件，到另一台电脑上导入。密码、代理、快捷键、桌面组件和插件自己的数据不在里面", "Save the island, appearance and notification settings to a file and import it on another computer. Passwords, the proxy, shortcuts, desktop widgets and plugin data are left out";
+    CarryHelp: "把岛、外观、通知这些设置存成一个文件，到另一台电脑上导入。密码、代理、快捷键、桌面组件、代答授权和插件自己的数据不在里面", "Save the island, appearance and notification settings to a file and import it on another computer. Passwords, the proxy, shortcuts, desktop widgets, approvals and plugin data are left out";
     CarryOut: "导出…", "Export...";
     CarryIn: "导入…", "Import...";
     CarryAsk: "这份设置来自浮屿 {from}，会换掉现在的：{parts}", "These settings come from Fuyu {from} and replace: {parts}";
@@ -160,7 +160,7 @@ words! {
     KeysUndo: "撤销刚才的改动", "Undo the last change";
     TuckHint: "藏起来就是这样，把鼠标移到图的顶边看它滑出来", "This is the tucked island. Point at the top edge to see it slide out";
     AppsOpen: "正在开着的程序", "Open apps";
-    AppsHelp: "点一下就加进上面的名单", "Press one to add it to the list above";
+    AppsHelp: "点一下就加进上面这一栏", "Press one to add it to the list above";
     AppsAdd: "加进名单", "Add to the list";
     IdleItems: "有内容时才出现", "Shown when there is something to show";
     IdleItemsHelp: "这些现在没内容，先定好来了以后放哪", "Nothing to show right now. Choose where they go when there is";
@@ -174,7 +174,7 @@ words! {
     MarketHelp: "找新插件，看哪些能更新", "Find new plugins and see which have updates";
     MarkTrouble: "{} 个出了问题", "Needs attention: {}";
     MarkUpdate: "新版本 {} 能装了", "Version {} is ready";
-    MarketUpdates: "{} 个可更新", "{} updates";
+    MarketUpdates: "{} 个可更新", "Updates: {}";
     ShopSearch: "搜市场", "Search the market";
     ShopHasUpdate: "可更新", "Updates";
     ShopNoMatch: "没有搜到", "Nothing found";
@@ -321,7 +321,7 @@ words! {
     BrowseMarket: "去插件市场", "Browse plugins";
     NoLongerInstalled: "这个插件没有安装，可以在市场查找", "This plugin is not installed. Look for it in the market.";
     NotVisible: "当前条件下没有这一项", "This setting is currently unavailable";
-    NoHandlers: "还没有可选的处理者", "No handlers available yet";
+    NoHandlers: "还没有要选的默认插件", "No default plugins to choose yet";
     NoLayout: "还没有插件添加界面", "No plugin has added a view yet";
     LayoutTitle: "界面布局", "Plugin layout";
     ShopUnavailable: "市场还没准备好，已装插件仍可管理", "The market is not ready. You can still manage installed plugins.";
@@ -401,7 +401,9 @@ words! {
     TrailNothing: "还没有碰过自己以外的东西", "It has not touched anything outside itself";
     PluginNew: "有新版本 {}", "Version {} is out";
     PluginPlaces: "显示在哪", "Where it shows";
-    PluginNeeds: "能配合的插件", "Works with";
+    PluginNeeds: "打开这些能配合着用", "Works better with these on";
+    PartnerTurnOn: "开启", "Turn on";
+    WingsOffHint: "打开一边后，下面能挑 {} 个页面放进去", "Turn a side on to choose which of {} pages go there";
     ShowAll: "全部 {} 条", "Show all {}";
     ShowFewer: "收起", "Show fewer";
     Uninstall: "卸载，留着数据", "Uninstall, keep its data";

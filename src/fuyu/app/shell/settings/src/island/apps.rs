@@ -142,7 +142,8 @@ fn rule(app: &AppRule, lang: Lang) -> Vec<Field> {
     };
     let mut fields = vec![
         Field::new(key(&format!("{ACTION}{}", app.process)), when, action)
-            .default(Value::Text("both".into())),
+            .default(Value::Text("both".into()))
+            .help(if *name == app.process { SharedString::default() } else { app.process.clone().into() }),
     ];
     if app.action.tucks() {
         let title = match lang {

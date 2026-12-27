@@ -34,8 +34,8 @@ pub const PARTS: &[Part] = &[
             row(
                 "shows_more",
                 (
-                    "放不下的项目收进「+N」",
-                    "Put items that do not fit behind +N",
+                    "放不下的项目收进「更多」",
+                    "Put items that do not fit in the overflow",
                 ),
                 Kind::Toggle,
             )
@@ -230,7 +230,7 @@ fn items(now: &IslandSettings, facts: &Facts, lang: Lang) -> Vec<Field> {
         ("left", ("左边", "Left")),
         ("center", ("中间", "Middle")),
         ("right", ("右边", "Right")),
-        ("more", ("收进「+N」", "Behind +N")),
+        ("more", ("收进「更多」", "In the overflow")),
         ("hidden", ("不显示", "Hidden")),
     ]
     .map(|(id, words)| Opt::new(id, say(words, lang)));

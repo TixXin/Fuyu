@@ -59,7 +59,7 @@ pub(super) struct Panels {
     restored: Vec<(SharedString, Before)>,
     restored_rows: usize,
     pub(super) undo_keys: &'static str,
-    back: WeakEntity<FreshSettings>,
+    pub(super) back: WeakEntity<FreshSettings>,
     pub(super) lang: Lang,
     arrive: Arrive,
     _heard: [Subscription; 4],

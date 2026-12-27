@@ -139,10 +139,14 @@ fn available(now: &Saved, widgets: &[Offer], lang: Lang) -> Section {
     Section {
         title: say(("桌面上的组件", "On the desktop"), lang),
         hint: say(
-            (
-                "打开就放到桌面上。拖动挪位置，拖边角改大小，右键能再放一份。关掉会拿走同一种的全部",
-                "Turn one on to put it on the desktop. Drag to move, drag an edge to resize, right-click to add a copy. Turning it off removes every copy",
-            ),
+            if !now.settings.on {
+                ("上面的总开关还关着，打开它，下面放好的才会出现在桌面上", "The switch above is off. Turn it on to see these on the desktop")
+            } else {
+                (
+                    "打开就放到桌面上。拖动挪位置，拖边角改大小，右键能再放一份。关掉会拿走同一种的全部",
+                    "Turn one on to put it on the desktop. Drag to move, drag an edge to resize, right-click to add a copy. Turning it off removes every copy",
+                )
+            },
             lang,
         ),
         fields,
