@@ -187,7 +187,7 @@ impl FreshSettings {
             };
             this.keep(SIDEBAR, side, cx);
         });
-        let form = cx.new(|cx| Form::new(FormSpec::default(), cx));
+        let form = cx.new(|cx| Form::new(FormSpec::default(), cx).sounding(crate::window::hits::sounds_like));
         let mut heard = vec![
             moved,
             slid,

@@ -13,7 +13,7 @@ use gpui::{AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, In
 
 pub use blocks::{FormAction, Record, RecordEdit, Request};
 pub use reset::FormReset;
-pub use spec::{Control, Field, FormSpec, Section, Value};
+pub use spec::{Control, Field, FormSpec, Section, Sounds, Value};
 
 use crate::{badge::Badge, button::Button, choice::Choice, control::{Cut, FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, popup::watch_bounds, select::Select, slider::Slider, textarea::{Textarea, TextareaSent, TextareaSpec}, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::Word};
 
@@ -67,6 +67,7 @@ pub struct Form {
     reset_keys: HashMap<SharedString, bool>,
     reset_revision: usize,
     reset_press: Option<reset::ResetPress>,
+    sounds: Option<Sounds>,
 }
 
 impl EventEmitter<FormEvent> for Form {}
@@ -83,7 +84,12 @@ impl EventEmitter<FormBrowse> for Form {}
 
 impl Form {
     pub fn new(spec: FormSpec, _: &mut Context<Self>) -> Self {
-        Self { blocks: blocks::Blocks::default(), spec, query: SharedString::default(), search: None, inputs: HashMap::new(), longs: HashMap::new(), sliders: HashMap::new(), listening: None, pointed: None, unsent: HashMap::new(), reset_keys: HashMap::new(), reset_revision: 0, reset_press: None }
+        Self { blocks: blocks::Blocks::default(), spec, query: SharedString::default(), search: None, inputs: HashMap::new(), longs: HashMap::new(), sliders: HashMap::new(), listening: None, pointed: None, unsent: HashMap::new(), reset_keys: HashMap::new(), reset_revision: 0, reset_press: None, sounds: None }
+    }
+
+    pub fn sounding(mut self, sounds: Sounds) -> Self {
+        self.sounds = Some(sounds);
+        self
     }
 
     pub fn respec(&mut self, spec: FormSpec, window: &mut Window, cx: &mut Context<Self>) {
@@ -527,7 +533,7 @@ impl Render for Form {
         for field in self.spec.sections.iter_mut().flat_map(|section| &mut section.fields) {
             field.control.follow(cx);
         }
-        let shown = found(&self.spec.sections, &query);
+        let shown = found(&self.spec.sections, &query, self.sounds);
         let nothing = shown.is_empty() && !query.is_empty();
         let mut sections = Vec::with_capacity(shown.len());
         for (at, fields) in shown {

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::{cell::RefCell, collections::HashMap};
 
 use app_kit::{
     Keys, Lang,
@@ -70,6 +70,19 @@ pub(crate) fn sound(title: &str) -> String {
         PinyinOutput::Arr(syllables) => syllables.concat().to_lowercase(),
         _ => title.to_lowercase(),
     }
+}
+
+pub(crate) fn sounds_like(title: &str, word: &str) -> bool {
+    thread_local! {
+        static SPELLED: RefCell<HashMap<String, String>> = RefCell::default();
+    }
+    if word.len() < 2 || title.is_ascii() || !word.bytes().all(|byte| byte.is_ascii_lowercase()) {
+        return false;
+    }
+    SPELLED.with_borrow_mut(|spelled| {
+        let spelling = spelled.entry(title.to_owned()).or_insert_with(|| spell(title));
+        spelling.split(' ').next().is_some_and(|initials| initials.contains(word)) || is_spelled(spelling, word)
+    })
 }
 
 fn is_old_id(text: &str) -> bool {
@@ -350,5 +363,7 @@ mod spelling {
         assert_eq!(rank("suanqi"), Some(2));
         assert_eq!(rank("uan"), None);
         assert_eq!(rank("ji"), None);
+        assert!(sounds_like("计算器", "jsq") && sounds_like("计算器", "jisuan"));
+        assert!(!sounds_like("计算器", "ji") && !sounds_like("Calculator", "cal"));
     }
 }
