@@ -27,6 +27,7 @@ mod reading;
 mod resize;
 mod said;
 pub(crate) mod trail;
+mod wake;
 
 pub(crate) use aiming::Buttons;
 
@@ -769,35 +770,5 @@ impl Island {
             seat.panel.soon(move |panel| panel.outline(&[outline]));
         }
         self.away.passed = through;
-    }
-
-    fn schedule(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let dwell = self
-            .dwells_since
-            .map(|since| since + app_shell_core::open::focus::DWELL_MS);
-        let now_ms = now(cx);
-        let due = [
-            self.session.due_at(),
-            self.visit.due_at(),
-            self.desk.due_at(),
-            self.reminders.panel_due(),
-            self.lights.due_at(),
-            self.retry.due_at(),
-            self.away.tuck.due_at(),
-            self.away.idle.due_at(),
-            self.dim.due_at(now(cx)),
-            self.peek_due_at(now_ms),
-            dwell,
-        ]
-        .into_iter()
-        .flatten()
-        .min_by(f64::total_cmp);
-        self.wake = due.map(|due| {
-            let wait = std::time::Duration::from_secs_f64((due - now_ms).max(0.0) / 1000.0);
-            cx.spawn_in(window, async move |island, cx| {
-                cx.background_executor().timer(wait).await;
-                drop(island.update_in(cx, Self::tick));
-            })
-        });
     }
 }

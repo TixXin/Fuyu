@@ -111,11 +111,11 @@ pub async fn pace_on_screen(lang: Lang, cx: &mut AsyncApp) -> Done<()> {
     cx.update_window(island.into(), |_, window, _| beat(own, window))?;
     for round in 1..=4 {
         for (name, act) in [("open", SCENES[0].2), ("close", SCENES[2].2)] {
-            cx.background_executor().timer(Duration::from_millis(500)).await;
+            cx.background_executor().timer(Duration::from_secs(1) / 2).await;
             beats.borrow_mut().clear();
             let asked = Instant::now();
             cx.update(|cx| island.update(cx, act))?;
-            cx.background_executor().timer(Duration::from_millis(400)).await;
+            cx.background_executor().timer(Duration::from_secs(2) / 5).await;
             let seen = beats.borrow().clone();
             let first = seen.first().map_or(Duration::ZERO, |first| *first - asked);
             let gaps: Vec<_> = seen.windows(2).map(|pair| pair[1] - pair[0]).collect();
@@ -156,7 +156,7 @@ pub fn pace_without_a_window(lang: Lang) {
                     window.draw(cx).clear(cx);
                     began.elapsed()
                 }));
-                cx.executor().advance_clock(Duration::from_millis(8));
+                cx.executor().advance_clock(Duration::from_secs(1) / 125);
                 cx.run_until_parked();
             }
             report(round, name, spent);
@@ -177,7 +177,7 @@ pub async fn pace(lang: Lang, cx: &mut AsyncApp) -> Done<()> {
                     draw(&island, cx).map(|()| began.elapsed())
                 })?);
                 cx.background_executor()
-                    .timer(Duration::from_millis(1))
+                    .timer(Duration::from_secs(1) / 1000)
                     .await;
             }
             report(round, name, spent);
