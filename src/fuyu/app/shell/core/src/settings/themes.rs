@@ -45,10 +45,10 @@ impl LookSettings {
         self.font = None;
     }
 
-    pub fn wears(&self, preset: &Preset, radius: f64) -> bool {
+    pub fn wears(&self, preset: &Preset) -> bool {
         let mut other = self.clone();
         other.wear(preset);
-        other == *self && (radius - preset.radius).abs() < 0.5
+        other == *self
     }
 }
 
@@ -61,9 +61,9 @@ mod tests {
         for preset in &PRESETS {
             let mut look = LookSettings { font_scale: 1.1, opacity: 0.8, ..LookSettings::default() };
             look.wear(preset);
-            assert!(look.wears(preset, preset.radius), "{}", preset.id);
+            assert!(look.wears(preset), "{}", preset.id);
             assert!((look.font_scale - 1.1).abs() < f64::EPSILON);
-            assert_eq!(PRESETS.iter().filter(|one| look.wears(one, preset.radius)).count(), 1);
+            assert_eq!(PRESETS.iter().filter(|one| look.wears(one)).count(), 1);
         }
     }
 }

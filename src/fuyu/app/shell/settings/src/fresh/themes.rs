@@ -39,7 +39,7 @@ fn write(source: &dyn Source, look: impl FnOnce(&mut LookSettings), radius: f64)
 impl FreshSettings {
     fn put_on(&mut self, preset: &'static Preset, window: &mut Window, cx: &mut Context<Self>) {
         let before = Worn { look: self.known.look.shown.clone(), radius: self.known.island.corner_radius };
-        if before.look.wears(preset, before.radius) {
+        if before.look.wears(preset) {
             return;
         }
         self.known.look.shown.wear(preset);
@@ -66,9 +66,9 @@ impl FreshSettings {
 
     pub(super) fn themes(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
-        let (look, radius) = (&self.known.look.shown, self.known.island.corner_radius);
+        let look = &self.known.look.shown;
         let fonts = &self.known.facts.fonts;
-        let worn = PRESETS.iter().find(|preset| look.wears(preset, radius));
+        let worn = PRESETS.iter().find(|preset| look.wears(preset));
         let cards = PRESETS.iter().map(|preset| {
             let this = cx.weak_entity();
             let colors = Colors { base: preset.base.unwrap_or(USUAL.base), accent: preset.accent.unwrap_or(USUAL.accent) };
