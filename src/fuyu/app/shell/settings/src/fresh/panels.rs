@@ -17,7 +17,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, prelude::FluentBuilder, transparent_black,
 };
 
-use super::{FreshSettings, before::Before, known::Known, pages};
+use super::{FreshSettings, before::Before, known::Known, marks, pages};
 use crate::{Word, pages::NOTICES};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -54,6 +54,7 @@ pub(super) struct Panels {
     found: Entity<Results>,
     changed: Entity<NavState>,
     changes: Vec<NavSection>,
+    marks: marks::Marks,
     after_read: Option<Jump>,
     restored: Vec<(SharedString, Before)>,
     restored_rows: usize,
@@ -122,6 +123,7 @@ impl Panels {
             found,
             changed,
             changes: Vec::new(),
+            marks: Vec::new(),
             after_read: None,
             restored: Vec::new(),
             restored_rows: 0,
@@ -134,6 +136,7 @@ impl Panels {
 
     pub(super) fn look_again(&mut self, known: &Known, cx: &mut Context<FreshSettings>) {
         (self.index, self.changes) = pages::Index::read(known, self.lang, &self.layout);
+        self.marks = marks::read(known, self.lang);
         self.changed.update(cx, |list, cx| {
             if !self.changes.iter().flat_map(|group| &group.items).any(|row| row.id == *list.picked()) {
                 list.clear(cx);
@@ -253,7 +256,13 @@ impl Panels {
         let dress = self.arrive.dress(window, cx);
         let mut note = None;
         let nav = match panel {
-            Panel::Menu => Some((pages::menu(lang, &self.layout), self.menu.clone())),
+            Panel::Menu => {
+                let mut groups = pages::menu(lang, &self.layout);
+                for row in groups.iter_mut().flat_map(|group| &mut group.items) {
+                    row.mark = marks::of(&self.marks, &row.id);
+                }
+                Some((groups, self.menu.clone()))
+            }
             Panel::Changed => {
                 let mut groups = self.changes.clone();
                 for row in groups.iter_mut().flat_map(|group| &mut group.items) {
@@ -284,7 +293,7 @@ impl Panels {
         };
         let search = (panel == Panel::Search).then(|| self.search.clone());
         let results = self.found.clone();
-        let about = pages::about(lang, &self.layout);
+        let about = pages::about(lang, &self.layout).mark(marks::of(&self.marks, pages::ABOUT_ID));
         let tail = (panel == Panel::Changed).then(|| self.restore_tail(cx)).flatten();
         let back = self.back.clone();
         let (wipe, has_query) = (self.back.clone(), !self.query.is_empty());

@@ -170,6 +170,8 @@ words! {
     TabBackup: "备份", "Backups";
     ShownWhich: "只看哪些", "Which ones to show";
     MarketHelp: "找新插件，看哪些能更新", "Find new plugins and see which have updates";
+    MarkTrouble: "{} 个出了问题", "Needs attention: {}";
+    MarkUpdate: "新版本 {} 能装了", "Version {} is ready";
     MarketUpdates: "{} 个可更新", "{} updates";
     ShopSearch: "搜市场", "Search the market";
     ShopHasUpdate: "可更新", "Updates";

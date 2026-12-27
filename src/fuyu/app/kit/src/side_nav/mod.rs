@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use gpui::{App, ElementId, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
-use crate::{control::{Choose, Lettered, Tip, by_keyboard, plain_key, ring_width}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}};
+use crate::{badge::{Badge, BadgeKind}, control::{Choose, Lettered, Tip, by_keyboard, plain_key, ring_width}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}};
 
 pub use state::{NavPicked, NavState};
 
@@ -23,6 +23,14 @@ pub struct NavItem {
     pub label: SharedString,
     pub icon: Option<IconSource>,
     pub act: Option<(&'static str, SharedString)>,
+    pub mark: Option<NavMark>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NavMark {
+    pub count: u32,
+    pub tone: Tone,
+    pub says: SharedString,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -45,7 +53,7 @@ pub struct SideNav {
 
 impl NavItem {
     pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
-        Self { id: id.into(), label: label.into(), icon: None, act: None }
+        Self { id: id.into(), label: label.into(), icon: None, act: None, mark: None }
     }
 
     pub fn act(mut self, icon: &'static str, name: impl Into<SharedString>) -> Self {
@@ -55,6 +63,11 @@ impl NavItem {
 
     pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
         self.icon = Some(icon.into());
+        self
+    }
+
+    pub fn mark(mut self, mark: Option<NavMark>) -> Self {
+        self.mark = mark;
         self
     }
 }
@@ -162,12 +175,14 @@ fn row(item: &NavItem, picked: bool, live: bool, state: &Entity<NavState>, on_ac
             made.role(Role::Tab)
                 .aria_label(item.label.clone())
                 .aria_selected(picked)
+                .when_some(item.mark.clone(), |made, mark| made.aria_description(mark.says.clone()).tip(mark.says, theme))
                 .cursor_pointer()
                 .when(!picked, |made| made.hover(move |style| style.bg(colors.hover.opacity(0.5)).text_color(colors.text)))
                 .on_click(move |_, _, cx| press.update(cx, |state, cx| state.pick(&id, cx)))
         })
         .children(item.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(tone)))
         .child(div().flex_1().min_w_0().truncate().sized(theme, Size::M).child(item.label.clone()))
+        .children(item.mark.as_ref().map(|mark| Badge::new(BadgeKind::Count(mark.count)).paint(mark.tone)))
         .children(act(item, on_act.filter(|_| live), theme))
 }
 

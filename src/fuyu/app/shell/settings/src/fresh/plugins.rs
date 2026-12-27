@@ -82,7 +82,7 @@ fn enabled(card: &Card) -> bool {
     supports_runtime(card.runtime) && !matches!(card.status, Status::Off { .. })
 }
 
-fn needs_care(card: &Card) -> bool {
+pub(super) fn needs_care(card: &Card) -> bool {
     matches!(crate::window::plugins::state(card).1, Tone::Warn | Tone::Danger)
 }
 
