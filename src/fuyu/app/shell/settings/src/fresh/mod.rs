@@ -1,17 +1,24 @@
+mod about;
+mod appearance;
+mod backup;
 mod body;
 mod capture;
 mod changes;
 mod general;
 mod ground;
 mod home;
+mod kept;
 mod known;
 mod layout;
+mod market;
 mod notices;
 mod place;
 mod pages;
 mod panels;
 mod plugins;
 mod size;
+mod topics;
+mod trouble;
 #[cfg(test)]
 mod tests;
 
@@ -81,7 +88,12 @@ pub struct FreshSettings {
     kept: Preferences,
     known: Known,
     general: general::General,
+    appearance: appearance::Page,
     notices: notices::Page,
+    topics: topics::Topics,
+    market: market::Market,
+    helping: trouble::Helping,
+    safe: backup::Safe,
     reading: Cell<u64>,
     loaded: bool,
     panels: Panels,
@@ -132,6 +144,7 @@ impl FreshSettings {
         let mut heard = vec![
             moved,
             cx.subscribe_in(&form, window, Self::hear),
+            cx.subscribe(&form, Self::look_moved),
             cx.subscribe_in(&form, window, Self::browse),
             cx.subscribe(&form, Self::note_typed),
             cx.observe_window_bounds(window, |this, window, cx| this.sized(window, cx)),
@@ -139,7 +152,7 @@ impl FreshSettings {
         if !hidden {
             heard.push(cx.observe_window_activation(window, |this, window, cx| {
                 if this.loaded && window.is_window_active()
-                    && matches!(this.at.as_ref(), pages::HOME | crate::pages::GENERAL | crate::pages::NOTICES)
+                    && matches!(this.at.as_ref(), pages::HOME | crate::pages::GENERAL | crate::pages::LOOK | crate::pages::NOTICES)
                 {
                     this.reload(cx);
                 }
@@ -158,7 +171,12 @@ impl FreshSettings {
             source,
             known: Known::default(),
             general: general::General::default(),
+            appearance: appearance::Page::new(hidden),
             notices: notices::Page::default(),
+            topics: topics::Topics::default(),
+            market: market::Market::new(Theme::of(cx).lang, window, cx),
+            helping: trouble::Helping::default(),
+            safe: backup::Safe::default(),
             reading: Cell::new(0),
             loaded: false,
             panels: Panels::new(window, cx),
@@ -218,10 +236,13 @@ impl FreshSettings {
                         return;
                     }
                     this.general.reloaded(&known);
+                    this.appearance.reloaded(&known.look);
                     this.notices.reloaded(&known.notices);
-                    this.known = known;
+                    let before = std::mem::replace(&mut this.known, known);
+                    this.known.same_draft(&before);
                     this.loaded = true;
                     this.home_reloaded(bar_error, window, cx);
+                    this.prepare_appearance(window, cx);
                     this.fill(window, cx);
                     this.panels.look_again(&this.known, cx);
                     this.restore_scroll(cx);
@@ -245,6 +266,8 @@ impl FreshSettings {
             }
             let deeper = f32::from(u8::from(after != to)) - f32::from(u8::from(before != self.at));
             self.send_typed(window, cx);
+            self.appearance.leave();
+            self.leave_topic();
             self.pending_scroll = None;
             self.origin = parent.filter(|&page| self.at == page);
             self.at = to;
@@ -255,7 +278,8 @@ impl FreshSettings {
                 self.sync_home(window, cx);
             }
             self.fill(window, cx);
-            if self.loaded && self.at == crate::pages::NOTICES {
+            self.watch_topic(window, cx);
+            if self.loaded && matches!(self.at.as_ref(), crate::pages::NOTICES | crate::pages::LOOK) {
                 self.reload(cx);
             }
             cx.notify();
@@ -330,7 +354,7 @@ impl FreshSettings {
             _ => {}
         }
         let Some(plugin) = pages::plugin_of(&self.at) else {
-            return self.body(theme, cx);
+            return self.body(theme, window, cx);
         };
         let card = cards.iter().find(|card| card.plugin == plugin);
         let settings = if self.bare && self.loaded {
@@ -365,6 +389,7 @@ impl Render for FreshSettings {
         if self.panels.speak(&self.known, window, cx) {
             window.set_window_title(Word::Settings.text(theme.lang));
             self.shelf.speak(theme.lang, window, cx);
+            self.market.speak(theme.lang, window, cx);
             self.translate_home(window, cx);
             self.fill(window, cx);
         }

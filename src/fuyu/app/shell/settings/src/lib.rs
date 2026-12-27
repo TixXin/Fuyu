@@ -1,3 +1,4 @@
+pub mod backups;
 mod commands;
 mod deputy;
 mod desk;
@@ -8,6 +9,7 @@ pub mod island_keys;
 mod language;
 mod look;
 mod mac;
+pub mod option_load;
 mod pages;
 mod permissions;
 mod phones;
@@ -32,8 +34,14 @@ pub use commands::{Command, NoKeys, NotFree};
 pub use deputy::{Deputy, Hook};
 pub use desktop::OLD as OLD_DESKTOP;
 pub use desk::{BarMove, BarMoveReceipt, Desk, DesktopSave};
+pub use desk::{BehaviorError, BehaviorReceipt, BehaviorRetry, BehaviorSave, BehaviorSnapshot, BehaviorUndo};
 pub use desk::{LookError, LookReceipt, LookSave, LookSnapshot, LookUndo};
 pub use desk::{NoticeSnapshot, NoticeSourceState};
+pub use desk::plugin_patch::{FreshFacts, PluginEdits, PluginPatchError, PluginSnapshot};
+pub use desk::save_issues::{
+    LookField, PluginLocation, SaveChanges, SaveId, SaveIssue, SaveIssues, SaveOutcome, SaveRequest,
+    SaveSnapshot, SaveTarget, SaveWindow,
+};
 pub use fresh::{FreshSettings, SettingsLayout, SettingsPlace, OpenFresh, open_fresh};
 pub use mac::MacSettings;
 pub use pages::{
@@ -45,6 +53,7 @@ pub use phones::{Phone, Phones};
 pub use place::Place;
 pub use proxy::{Proxy, ProxyMode, ProxyPassword, ProxyRoute, ProxyScheme};
 pub use shop::{Going, Good, Hitch, Moved, Seller, Shop, Stock, good_icon};
+pub use shop::node::{NodeCache, NodeFailure, NodeManager, NodePackage, NodePhase, NodePreparation, NodeSnapshot, NodeTask};
 pub use source::{Act, BarItemsSave, Card, Doing, Facts, Offer, Source};
 pub use source::BarMoveSave;
 pub use source::GeneralSave;

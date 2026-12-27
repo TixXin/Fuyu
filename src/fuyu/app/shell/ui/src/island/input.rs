@@ -7,13 +7,65 @@ use app_shell_core::{
         shortcut::{pressed_cycle, pressed_digit},
     },
 };
-use gpui::{Context, KeyDownEvent, ScrollDelta, ScrollEvent, Window, point, px};
+use gpui::{Context, KeyDownEvent, KeyUpEvent, ScrollDelta, ScrollEvent, Window, point, px};
 
-use super::{Island, now};
+use super::{Island, more::{More, Press}, now};
 
 const LEAF: f32 = 0.85;
 
 impl Island {
+    pub(super) fn more_key_down(
+        &mut self,
+        more: &More,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.accepts_more(window) {
+            return;
+        }
+        let key = event.keystroke.key.as_str();
+        if !matches!(editor_focus(window, cx), EditorFocus::Floor | EditorFocus::Control)
+            || event.keystroke.modifiers.modified()
+            || !matches!(key, "escape" | "up" | "down" | "home" | "end" | "enter" | "space")
+        {
+            more.cancel_press(cx);
+            return;
+        }
+        cx.stop_propagation();
+        if event.is_held {
+            return;
+        }
+        if key == "escape" {
+            more.escape(self, window, cx);
+            return;
+        }
+        more.navigate(self, key, window, cx);
+        cx.notify();
+    }
+
+    pub(super) fn more_key_up(
+        &mut self,
+        more: &More,
+        event: &KeyUpEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let press = match event.keystroke.key.as_str() {
+            "enter" => Press::Enter,
+            "space" => Press::Space,
+            _ => return,
+        };
+        if !self.accepts_more(window) || event.keystroke.modifiers.modified()
+            || !matches!(editor_focus(window, cx), EditorFocus::Floor | EditorFocus::Control)
+        {
+            more.cancel_press(cx);
+            return;
+        }
+        cx.stop_propagation();
+        more.release(self, press, window, cx);
+    }
+
     pub(super) fn key_down(
         &mut self,
         event: &KeyDownEvent,
@@ -54,6 +106,9 @@ impl Island {
             return;
         }
         if !self.is_open() {
+            if self.listing {
+                return;
+            }
             if self.shows_peek() {
                 let arrows = self.settings.arrow_keys && !modifiers.modified() && !matches!(focus, Focus::FilledText | Focus::ArrowOwner);
                 if escape_closes(&press, false)
@@ -72,11 +127,7 @@ impl Island {
                     return;
                 }
             }
-            if escape_closes(&press, false) && self.listing {
-                cx.stop_propagation();
-                self.listing = false;
-                self.changed(window, cx);
-            } else if self.settings.arrow_keys && action(&press, false, focus).is_some() {
+            if self.settings.arrow_keys && action(&press, false, focus).is_some() {
                 cx.stop_propagation();
                 self.unfold(OpenedBy::Shortcut, window, cx);
             }
@@ -153,6 +204,10 @@ impl Island {
         cx: &mut Context<Self>,
     ) {
         self.touched(cx);
+        if self.lists_more() {
+            cx.stop_propagation();
+            return;
+        }
         if self.peek_scrolled(event, window, cx) {
             return;
         }

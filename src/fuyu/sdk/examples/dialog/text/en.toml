@@ -1,0 +1,8 @@
+files = "Choose files"
+folder = "Choose folder"
+save = "Choose save location"
+suggested = "Report 1.txt"
+selected = "Selected {count}"
+cancelled = "Cancelled"
+busy = "Close the previous dialog first"
+failed = "Could not select a path"

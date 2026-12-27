@@ -260,7 +260,7 @@ pub struct List {
     /// 能不能把别的程序里的文件拖进来。
     #[serde(default, skip_serializing_if = "is_default")]
     pub takes: bool,
-    /// 拖进了文件：值是完整路径的数组。
+    /// 拖入文件时带列表编号和完整路径数组。能确认落在哪一行或哪一格时，另带该行的固定编号。
     #[serde(default, skip_serializing_if = "is_default")]
     pub on_files: Action,
     /// 带 [`Row::files`] 的行拖到了别的程序里：值是这些行 id 的数组。
@@ -345,7 +345,9 @@ impl List {
         self.sorts(on_sort)
     }
 
-    /// 能把文件拖进来，`cx.value::<Vec<String>>()` 是用户拖进来的完整路径。
+    /// 让列表或宫格收文件。`cx.list()` 是列表编号，`cx.row()` 是目标行编号。
+    /// 落在空白处或无法确认目标时，行号是 `None`。不要用选中项补行号。
+    /// `cx.value::<Vec<String>>()` 按原顺序给出完整路径，保留重复项。
     pub fn takes<T: Serialize>(mut self, on_files: T) -> Self {
         self.takes = true;
         self.on_files = Action::of(&on_files);

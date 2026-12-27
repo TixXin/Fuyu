@@ -110,7 +110,7 @@ pub(super) fn search(shot: Shot, view: &mut FreshSettings, window: &mut Window, 
     if shot.page == "layout" {
         let mut layout: serde_json::Value = serde_json::from_slice(include_bytes!("../../../live.json"))?;
         layout["menu"] = json!(["look", "home", "behavior", "notices", "shortcuts", "core-plugins", "other-plugins"]);
-        layout["more"] = json!(["general"]);
+        layout["more"] = json!(["general", "wings", "desktop", "tray", "network", "providers", "permissions", "backup", "trouble"]);
         layout["labels"]["look"] = json!(["语言", "Language"]);
         view.arrange(SettingsLayout::parse(&serde_json::to_vec(&layout)?)?, cx);
     }

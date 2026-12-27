@@ -479,6 +479,10 @@ impl Island {
 
     fn pointer(&mut self, inside: bool, window: &mut Window, cx: &mut Context<Self>) {
         if inside == self.session.is_hovering() {
+            if !inside && self.listing {
+                self.listing = false;
+                self.changed(window, cx);
+            }
             return;
         }
         let at = now(cx);

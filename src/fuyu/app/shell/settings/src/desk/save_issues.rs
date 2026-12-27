@@ -1,0 +1,386 @@
+mod target;
+#[cfg(test)]
+mod tests;
+
+use std::sync::{
+    Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak,
+    atomic::{AtomicBool, Ordering},
+};
+
+use tokio::sync::watch;
+
+pub use target::{LookField, PluginLocation, SaveTarget};
+
+#[derive(Debug)]
+struct Order {
+    window: u64,
+    number: u64,
+    retry_field: Option<RetryField>,
+    superseded: AtomicBool,
+    completion: OnceLock<(u64, SaveOutcome)>,
+}
+
+#[derive(Clone, Debug)]
+pub struct SaveId(Arc<Order>);
+
+impl PartialEq for SaveId {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for SaveId {}
+
+impl SaveId {
+    pub fn window(&self) -> u64 {
+        self.0.window
+    }
+
+    pub fn number(&self) -> u64 {
+        self.0.number
+    }
+
+    pub fn completion(&self) -> Option<(u64, SaveOutcome)> {
+        self.0.completion.get().copied()
+    }
+
+    fn superseded(&self) -> bool {
+        self.0.superseded.load(Ordering::Relaxed)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SaveOutcome {
+    NotWritten,
+    NeedsCheck,
+    Unknown,
+    Saved,
+    Cancelled,
+}
+
+impl SaveOutcome {
+    pub fn needs_attention(self) -> bool {
+        !matches!(self, Self::Saved | Self::Cancelled)
+    }
+
+    fn needs_reload(self) -> bool {
+        matches!(self, Self::Saved | Self::NeedsCheck | Self::Unknown)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SaveIssue {
+    pub id: SaveId,
+    pub target: SaveTarget,
+    pub outcome: Option<SaveOutcome>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SaveSnapshot {
+    pub revision: u64,
+    pub entries: Vec<SaveIssue>,
+    pub omitted: u64,
+    pub omitted_pending: u64,
+}
+
+impl SaveSnapshot {
+    fn begin(&mut self, id: SaveId, target: SaveTarget) {
+        for entry in &mut self.entries {
+            if target.same_field(&entry.target) {
+                entry.id.0.superseded.store(true, Ordering::Relaxed);
+                if entry.outcome == Some(SaveOutcome::NotWritten) {
+                    entry.outcome = Some(SaveOutcome::NeedsCheck);
+                }
+            }
+        }
+        self.make_room();
+        self.entries.push(SaveIssue { id, target, outcome: None });
+    }
+
+    fn make_room(&mut self) {
+        if self.entries.len() < SaveIssues::LIMIT {
+            return;
+        }
+        let index = self.entries.iter().position(|entry| entry.outcome.is_some_and(|done| !done.needs_attention()))
+            .or_else(|| self.entries.iter().position(|entry| entry.outcome.is_none() && entry.id.superseded()))
+            .or_else(|| self.entries.iter().position(|entry| entry.outcome.is_some()))
+            .unwrap_or(0);
+        let removed = self.entries.remove(index);
+        match removed.outcome {
+            None => self.omitted_pending += 1,
+            Some(done) if done.needs_attention() => self.omitted += 1,
+            Some(_) => {}
+        }
+    }
+
+    fn finish(&mut self, id: &SaveId, outcome: SaveOutcome) {
+        let Some(current) = self.entries.iter_mut().find(|entry| &entry.id == id) else {
+            self.omitted_pending -= 1;
+            if outcome.needs_attention() {
+                self.omitted += 1;
+            }
+            return;
+        };
+        let superseded = id.superseded();
+        current.outcome = Some(match outcome {
+            SaveOutcome::Saved | SaveOutcome::NotWritten if superseded => SaveOutcome::NeedsCheck,
+            other => other,
+        });
+        if outcome != SaveOutcome::Cancelled && !superseded {
+            let target = current.target.clone();
+            self.entries.retain(|entry| {
+                entry.outcome.is_none() || entry.id.number() >= id.number() || !target.same_field(&entry.target)
+            });
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+struct View {
+    snapshot: Arc<SaveSnapshot>,
+    completed_revision: u64,
+    reload_revision: u64,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum RetryField {
+    Language,
+    IslandShown,
+}
+
+#[derive(Default)]
+struct RetryState {
+    pending: u64,
+    reload_revision: u64,
+}
+
+#[derive(Default)]
+struct State {
+    window: u64,
+    number: u64,
+    view: View,
+    language: RetryState,
+    island_shown: RetryState,
+}
+
+impl State {
+    fn revise(&mut self) -> &mut SaveSnapshot {
+        let snapshot = Arc::make_mut(&mut self.view.snapshot);
+        snapshot.revision += 1;
+        snapshot
+    }
+
+    fn retry_state(&mut self, field: RetryField) -> &mut RetryState {
+        match field {
+            RetryField::Language => &mut self.language,
+            RetryField::IslandShown => &mut self.island_shown,
+        }
+    }
+
+    fn finish(&mut self, id: &SaveId, outcome: SaveOutcome) {
+        self.revise().finish(id, outcome);
+        let revision = self.view.snapshot.revision;
+        self.view.completed_revision = revision;
+        if outcome.needs_reload() {
+            self.view.reload_revision = revision;
+        }
+        if let Some(field) = id.0.retry_field {
+            let retry = self.retry_state(field);
+            retry.pending -= 1;
+            if outcome.needs_reload() {
+                retry.reload_revision = revision;
+            }
+        }
+        let _ = id.0.completion.set((revision, outcome));
+    }
+}
+
+struct Shared {
+    state: Mutex<State>,
+    changes: watch::Sender<()>,
+}
+
+impl Shared {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn publish(&self, state: MutexGuard<'_, State>) {
+        drop(state);
+        self.changes.send_replace(());
+    }
+}
+
+#[derive(Clone)]
+pub struct SaveIssues(Arc<Shared>);
+
+impl Default for SaveIssues {
+    fn default() -> Self {
+        Self(Arc::new(Shared {
+            state: Mutex::default(),
+            changes: watch::channel(()).0,
+        }))
+    }
+}
+
+impl SaveIssues {
+    pub const LIMIT: usize = 64;
+
+    pub fn window(&self) -> SaveWindow {
+        let mut state = self.0.lock();
+        state.window += 1;
+        SaveWindow { issues: self.clone(), generation: state.window }
+    }
+
+    pub fn snapshot(&self) -> SaveSnapshot {
+        self.view().as_ref().clone()
+    }
+
+    pub fn view(&self) -> Arc<SaveSnapshot> {
+        self.0.lock().view.snapshot.clone()
+    }
+
+    pub fn subscribe(&self) -> (SaveSnapshot, SaveChanges) {
+        let changes = self.0.changes.subscribe();
+        let subscription = SaveChanges {
+            shared: Arc::downgrade(&self.0),
+            seen: self.0.lock().view.clone(),
+            changes,
+        };
+        (subscription.seen.snapshot.as_ref().clone(), subscription)
+    }
+
+    pub fn retry_target(&self, id: &SaveId) -> Option<SaveTarget> {
+        let mut state = self.0.lock();
+        let (revision, SaveOutcome::NotWritten) = id.completion()? else {
+            return None;
+        };
+        let retry = state.retry_state(id.0.retry_field?);
+        if retry.pending != 0 || retry.reload_revision > revision || id.superseded() {
+            return None;
+        }
+        state.view.snapshot.entries.iter()
+            .find(|entry| &entry.id == id && entry.outcome == Some(SaveOutcome::NotWritten))
+            .map(|entry| entry.target.clone())
+    }
+
+    pub fn acknowledge(&self, id: &SaveId) -> bool {
+        let mut state = self.0.lock();
+        let entries = &state.view.snapshot.entries;
+        let Some(index) = entries.iter().position(|entry| &entry.id == id && entry.outcome.is_some()) else {
+            return false;
+        };
+        state.revise().entries.remove(index);
+        self.0.publish(state);
+        true
+    }
+
+    pub fn acknowledge_omitted(&self, shown: &Arc<SaveSnapshot>) -> bool {
+        let mut state = self.0.lock();
+        if shown.omitted == 0 || !Arc::ptr_eq(shown, &state.view.snapshot) {
+            return false;
+        }
+        state.revise().omitted = 0;
+        self.0.publish(state);
+        true
+    }
+}
+
+#[must_use]
+pub struct SaveChanges {
+    shared: Weak<Shared>,
+    seen: View,
+    changes: watch::Receiver<()>,
+}
+
+impl SaveChanges {
+    pub fn view(&self) -> Arc<SaveSnapshot> {
+        self.seen.snapshot.clone()
+    }
+
+    pub fn completed_revision(&self) -> u64 {
+        self.seen.completed_revision
+    }
+
+    pub fn reload_revision(&self) -> u64 {
+        self.seen.reload_revision
+    }
+
+    pub async fn changed(&mut self) -> Option<SaveSnapshot> {
+        loop {
+            self.changes.changed().await.ok()?;
+            let shared = self.shared.upgrade()?;
+            let latest = shared.lock().view.clone();
+            if latest.snapshot.revision != self.seen.snapshot.revision {
+                self.seen = latest;
+                return Some(self.seen.snapshot.as_ref().clone());
+            }
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct SaveWindow {
+    issues: SaveIssues,
+    generation: u64,
+}
+
+impl SaveWindow {
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    pub fn begin(&self, target: SaveTarget) -> SaveRequest {
+        let shared = &self.issues.0;
+        let mut state = shared.lock();
+        state.number += 1;
+        let retry_field = match &target {
+            SaveTarget::Language { .. } => Some(RetryField::Language),
+            SaveTarget::IslandShown { .. } => Some(RetryField::IslandShown),
+            _ => None,
+        };
+        if let Some(field) = retry_field {
+            state.retry_state(field).pending += 1;
+        }
+        let id = SaveId(Arc::new(Order {
+            window: self.generation,
+            number: state.number,
+            retry_field,
+            superseded: AtomicBool::new(false),
+            completion: OnceLock::new(),
+        }));
+        state.revise().begin(id.clone(), target);
+        shared.publish(state);
+        SaveRequest { issues: Some(self.issues.clone()), id }
+    }
+}
+
+#[must_use]
+pub struct SaveRequest {
+    issues: Option<SaveIssues>,
+    id: SaveId,
+}
+
+impl SaveRequest {
+    pub fn id(&self) -> SaveId {
+        self.id.clone()
+    }
+
+    pub fn finish(mut self, outcome: SaveOutcome) {
+        self.complete(outcome);
+    }
+
+    fn complete(&mut self, outcome: SaveOutcome) {
+        if let Some(issues) = self.issues.take() {
+            let mut state = issues.0.lock();
+            state.finish(&self.id, outcome);
+            issues.0.publish(state);
+        }
+    }
+}
+
+impl Drop for SaveRequest {
+    fn drop(&mut self) {
+        self.complete(SaveOutcome::Unknown);
+    }
+}

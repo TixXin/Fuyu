@@ -17,6 +17,7 @@ mod pictures;
 mod placed;
 pub mod popups;
 mod preview;
+pub(crate) mod recovery;
 mod refresh;
 mod settings_view;
 mod takes;

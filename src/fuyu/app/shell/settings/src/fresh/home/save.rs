@@ -3,7 +3,7 @@ use app_shell_core::bar::items::{Offered, Placement, Zone};
 use app_shell_ui::BarLayout;
 use gpui::{Context, SharedString, Window};
 
-use super::{Board, FreshSettings, board::heading, pages};
+use super::{Board, FreshSettings, board::{MORE, OFF, heading}, pages};
 use crate::{BarItemsSave, BarMove, BarMoveReceipt, BarMoveSave, Source, Word};
 
 pub(super) struct Undo {
@@ -76,7 +76,14 @@ impl Write {
                 BarMoveSave::Unchanged => BarItemsSave::Unchanged,
                 BarMoveSave::Conflict => BarItemsSave::Conflict,
             }),
-            Self::Set(next) => source.set_bar_items(&original, &next),
+            Self::Set(next) => source.arrange_bar(&original, &next).map(|saved| match saved {
+                BarMoveSave::Saved(receipt) => {
+                    undo = Some(Undo { written: next, original, receipt });
+                    BarItemsSave::Saved
+                }
+                BarMoveSave::Unchanged => BarItemsSave::Unchanged,
+                BarMoveSave::Conflict => BarItemsSave::Conflict,
+            }),
             Self::Reset(id) => source.reset_bar_item(&original, &id),
             Self::ResetAll => source.reset_all_bar_items(&original),
             Self::Undo(mut last) => {
@@ -103,6 +110,16 @@ impl FreshSettings {
         now.saved.clone_from(&self.stage.board.saved);
         self.stage.board = Board::new(Some(now), &[], &self.known.facts);
         self.write_bar(work, intent, window, cx);
+    }
+
+    pub(super) fn place_item(&mut self, to: &Drop, next: Vec<Placement>, window: &mut Window, cx: &mut Context<Self>) {
+        let intent = match to.group.as_ref() {
+            MORE => Intent::Change(Word::BarKeepMore, Some(to.id.to_string())),
+            OFF => Intent::Change(Word::BarHide, Some(to.id.to_string())),
+            _ => Intent::Move(to.clone(), next.clone()),
+        };
+        self.stage.board.items.clone_from(&next);
+        self.write_bar(Write::Set(next), intent, window, cx);
     }
 
     pub(super) fn bar_action(

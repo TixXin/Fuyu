@@ -9,6 +9,7 @@ mod names;
 mod navigation;
 mod open;
 mod overview;
+mod plugin_patch;
 mod plugin_view;
 pub(crate) mod plugins;
 mod preview;
@@ -50,12 +51,12 @@ use crate::{
     permissions, phones,
     place::Place,
     proxy::{self as proxies, Draft, Proxy},
-    row, spec, startup, tray, updates, wings,
+    row, startup, tray, updates, wings,
 };
 use hits::Hit;
 use names::Named;
 pub use open::{OpenSettings, open};
-use writes::{Write, Writes};
+use writes::{ResultOfWrite, WindowWrites, Work, Write};
 
 actions!(settings, [CloseWindow, MinimizeWindow, ZoomWindow]);
 
@@ -93,7 +94,10 @@ pub struct SettingsWindow {
     opened: Option<String>,
     busy: HashSet<String>,
     changes: u64,
-    writes: Arc<Writes>,
+    writes: Arc<WindowWrites>,
+    forms: plugin_patch::Forms,
+    review: plugin_patch::Edits,
+    reading: u64,
     plugin_views: plugin_view::Views,
     half_typed: HashMap<SharedString, Value>,
     queue: Task<()>,
@@ -120,19 +124,14 @@ impl SettingsWindow {
         let search = cx.new(|cx| Input::new(looks(lang), window, cx));
         let found = cx.new(|cx| List::new(ListSpec::default(), cx));
         let names = cx.new(|cx| List::new(ListSpec::default(), cx));
+        let executor = cx.background_executor().clone();
         let heard = vec![
             cx.subscribe_in(&form, window, Self::hear),
             cx.subscribe_in(&form, window, Self::plugin_form),
             cx.subscribe_in(&form, window, Self::browse),
             cx.subscribe_in(&form, window, Self::note_typed),
-            cx.on_release(|this, cx| {
-                let rest = this.rest();
-                cx.background_spawn(async move { rest() }).detach();
-            }),
-            cx.on_app_quit(|this, _| {
-                this.rest()();
-                async {}
-            }),
+            cx.on_release(|this, cx| cx.background_spawn(this.rest()).detach()),
+            cx.on_app_quit(move |this, _| executor.spawn(this.rest())),
             cx.subscribe_in(&search, window, Self::typed),
             cx.subscribe_in(&found, window, Self::chosen),
             cx.subscribe_in(&names, window, Self::name_picked),
@@ -175,7 +174,10 @@ impl SettingsWindow {
             busy: HashSet::new(),
             changes: 0,
             writes: Arc::default(),
-            plugin_views: plugin_view::Views::default(),
+            forms: plugin_patch::Forms::default(),
+            review: Default::default(),
+            reading: 0,
+            plugin_views: plugin_view::Views::new(&form, window, cx),
             half_typed: HashMap::new(),
             queue: Task::ready(()),
             asking: Task::ready(()),
@@ -200,30 +202,34 @@ impl SettingsWindow {
     pub fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let before = mem::replace(&mut self.queue, Task::ready(()));
         let source = Arc::clone(&self.source);
+        self.reading += 1;
+        let reading = self.reading;
+        let kernel = self.writes.kernel();
         let asked = self.changes;
         let (known, text) = (self.facts.fonts.clone(), Arc::clone(cx.text_system()));
         self.queue = cx.spawn_in(window, async move |this, cx| {
             before.await;
-            let (facts, tray_cards) = cx
+            if !this.update_in(cx, |this, _, _| this.reading == reading).unwrap_or(false) {
+                return;
+            }
+            let (facts, tray_cards, forms) = cx
                 .background_spawn(async move {
                     let fonts = match known.is_empty() {
                         true => look::listed(text.all_font_names()),
                         false => known,
                     };
-                    (
-                        Facts {
-                            fonts,
-                            ..source.facts()
-                        },
-                        source.tray_cards(),
-                    )
+                    let mut facts = Facts { fonts, ..source.facts() };
+                    let forms = plugin_patch::read(&mut facts, kernel).await;
+                    (facts, source.tray_cards(), forms)
                 })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
+                if this.reading != reading { return; }
                 if this.changes != asked {
                     this.reload(window, cx);
                     return;
                 }
+                this.replace_forms(forms, window, cx);
                 let ran = mem::replace(&mut this.facts, facts).trouble.is_running;
                 this.tray_cards = tray_cards;
                 this.loaded = true;
@@ -233,6 +239,7 @@ impl SettingsWindow {
                 this.read_kept();
                 this.rebuild(window, cx);
                 this.land_when_ready(window, cx);
+                this.plugin_views.options.reloaded(cx);
                 this.watch_permissions(window, cx);
             });
         });
@@ -313,6 +320,9 @@ impl SettingsWindow {
         }
         self.first = first;
         self.problem = None;
+        if page == PLUGINS && !self.review.is_empty() {
+            self.show_review(SharedString::default());
+        }
         self.draft = Draft::of(&self.proxy);
         self.scroll.set_offset(point(px(0.0), px(0.0)));
         if !self.query.is_empty() {
@@ -328,8 +338,7 @@ impl SettingsWindow {
 
     fn rebuild(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.name_plugins(cx);
-        self.respec_form(window, cx);
-        self.look_up(cx);
+        self.display_form(window, cx);
         cx.notify();
     }
 
@@ -343,11 +352,12 @@ impl SettingsWindow {
 
     fn hear(
         &mut self,
-        _: &Entity<Form>,
+        form: &Entity<Form>,
         event: &FormEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.owns_form(form, window) { return; }
         match event {
             FormEvent::Press(key) if key.as_ref() == deputy::OFF => self.choose(None, window, cx),
             FormEvent::Press(key) if key.as_ref() == proxies::SAVE => self.save_proxy(window, cx),
@@ -412,6 +422,10 @@ impl SettingsWindow {
             }
             return;
         }
+        if self.plugin_key(key) {
+            self.change_plugin(key, value, window, cx);
+            return;
+        }
         if let Some(write) = self.written(key, value) {
             self.send_all(window, cx, write);
             if key.starts_with(desktop::PREFIX) {
@@ -459,10 +473,7 @@ impl SettingsWindow {
                 Box::new(move |source: &dyn Source| source.set_mac(&settings)) as Write
             });
         }
-        let (plugin, name, kept) = spec::change(&mut self.facts.entries, key, value)?;
-        Some(Box::new(move |source| {
-            source.set(&plugin, &name, kept).map(|()| None)
-        }))
+        None
     }
 
     fn open_at_login(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -531,11 +542,16 @@ impl SettingsWindow {
 
     fn browse(
         &mut self,
-        _: &Entity<Form>,
+        form: &Entity<Form>,
         event: &FormBrowse,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.owns_form(form, window) { return; }
+        if self.plugin_key(&event.key) {
+            self.pick_paths(&event.key, window, cx);
+            return;
+        }
         let chosen = cx.prompt_for_paths(PathPromptOptions {
             files: !event.folder,
             directories: event.folder,
@@ -573,8 +589,17 @@ impl SettingsWindow {
     }
 
     fn send_all(&mut self, window: &mut Window, cx: &mut Context<Self>, write: Write) {
+        self.enqueue(window, cx, Work::Local(write));
+    }
+
+    fn send_patch(&mut self, window: &mut Window, cx: &mut Context<Self>, patch: plugin_patch::Patch) {
+        self.enqueue(window, cx, Work::Plugin(patch));
+    }
+
+    fn enqueue(&mut self, window: &mut Window, cx: &mut Context<Self>, write: Work) {
         self.changes += 1;
         self.problem = None;
+        self.plugin_views.options.writing();
         self.rebuild(window, cx);
         self.writes.push(write);
 
@@ -582,16 +607,25 @@ impl SettingsWindow {
         let (source, writes) = (Arc::clone(&self.source), Arc::clone(&self.writes));
         self.queue = cx.spawn_in(window, async move |this, cx| {
             before.await;
-            let written = cx
-                .background_spawn(async move { writes.next(source.as_ref()) })
-                .await;
-            if matches!(written, Ok(None)) {
-                return;
-            }
+            let (send, receive) = futures::channel::oneshot::channel();
+            cx.background_spawn(async move {
+                let result = writes.run_next(source.as_ref()).await;
+                let _ = send.send(result);
+            }).detach();
+            let Ok(Some(result)) = receive.await else { return };
             let _ = this.update_in(cx, |this, window, cx| {
+                let written = match result {
+                    ResultOfWrite::Plugin(reply) => {
+                        let saved = this.receive_patch(reply, window, cx);
+                        this.plugin_views.options.written(saved, cx);
+                        return;
+                    }
+                    ResultOfWrite::Local(written) => written,
+                };
+                this.plugin_views.options.written(written.is_ok(), cx);
                 match written {
-                    Ok(aside) => {
-                        let aside = aside.unwrap_or_default();
+                    Ok(None) => return,
+                    Ok(Some(aside)) => {
                         this.say_problem(Word::SetAside, &aside.display().to_string());
                     }
                     Err(why) => {

@@ -1,12 +1,16 @@
 mod bar_items;
+mod behavior_edit;
 mod desktop_edit;
 mod general_edit;
 mod look_edit;
 mod notice_edit;
+pub(crate) mod plugin_patch;
 #[cfg(test)]
 mod plugin_state;
+pub(crate) mod save_issues;
 
 pub use bar_items::{BarMove, BarMoveReceipt};
+pub use behavior_edit::{BehaviorError, BehaviorReceipt, BehaviorRetry, BehaviorSave, BehaviorSnapshot, BehaviorUndo};
 pub use desktop_edit::DesktopSave;
 pub use look_edit::{LookError, LookReceipt, LookSave, LookSnapshot, LookUndo};
 pub use notice_edit::{NoticeSnapshot, NoticeSourceState};
@@ -30,9 +34,8 @@ use fuyu_system_desktop::permission::State;
 use serde_json::{Map, Value};
 
 use crate::{
-    desktop,
     Act, Answer, Card, Doing, Facts, Grants, Helper, LoginItem, MacSettings, Offer, Phones, Reopen,
-    Reporting, Searching, Seller, Source, Step, Store, Tell, Trouble, Updater, Watching,
+    Reporting, Searching, Seller, Source, Step, Store, Tell, Updater, Watching,
     commands::{Command, NotFree, not_free},
     island_keys, permissions,
     place::Place,
@@ -60,6 +63,7 @@ const NO_GRANTS: &str = "this copy cannot open the system settings";
 
 pub struct Desk {
     kept: Preferences,
+    save_issues: crate::SaveIssues,
     widget_targets: crate::widget_target::Openings,
     kernel: Mutex<Option<Arc<Kernel>>>,
     password: Mutex<Option<Arc<dyn ProxyPassword>>>,
@@ -76,6 +80,7 @@ impl Desk {
     pub fn new(kept: Preferences) -> Self {
         Self {
             kept,
+            save_issues: Default::default(),
             widget_targets: Default::default(),
             kernel: Mutex::new(None),
             password: Mutex::new(None),
@@ -326,6 +331,14 @@ impl Desk {
 }
 
 impl Source for Desk {
+    fn save_issues(&self) -> Option<crate::SaveIssues> {
+        Some(self.save_issues.clone())
+    }
+
+    fn backups(&self) -> Option<crate::backups::Backups> {
+        Some(crate::backups::Backups::new(self.plugin_kernel()))
+    }
+
     fn widget_targets(&self) -> Option<&crate::widget_target::Openings> {
         Some(&self.widget_targets)
     }
@@ -410,6 +423,23 @@ impl Source for Desk {
         self.kept.replace(ISLAND, settings)
     }
 
+    fn read_behavior(&self) -> Result<BehaviorSnapshot, BehaviorError> {
+        behavior_edit::read(&self.kept)
+    }
+
+    fn edit_behavior(
+        &self,
+        original: &BehaviorSnapshot,
+        key: &str,
+        value: &app_kit::form::Value,
+    ) -> BehaviorReceipt {
+        behavior_edit::save(&self.kept, original, key, Some(value))
+    }
+
+    fn reset_behavior(&self, original: &BehaviorSnapshot, key: &str) -> BehaviorReceipt {
+        behavior_edit::save(&self.kept, original, key, None)
+    }
+
     fn set_bar_items(
         &self,
         original: &[app_shell_core::bar::items::Placement],
@@ -448,6 +478,10 @@ impl Source for Desk {
         offered: &[app_shell_core::bar::items::Offered],
     ) -> Result<crate::BarMoveSave, String> {
         bar_items::confirm(&self.kept, plan, offered)
+    }
+
+    fn arrange_bar(&self, original: &[app_shell_core::bar::items::Placement], proposed: &[app_shell_core::bar::items::Placement]) -> Result<crate::BarMoveSave, String> {
+        bar_items::replace(&self.kept, original, proposed)
     }
 
     fn look(&self) -> (LookSettings, Option<String>) {
@@ -580,69 +614,21 @@ impl Source for Desk {
     }
 
     fn facts(&self) -> Facts {
-        let proxy_password = self.password().map(|password| password.is_kept());
-        let at_login = self.login().and_then(|item| item.now());
-        let permissions = self.granted();
-        let waiting_cards = self.kept.read::<desktop::Waiting>(desktop::OLD).0.waiting;
-        let shop = self.seller().ok().map(|seller| seller.shop());
-        let updates = self.updater().map(|updater| updater.news());
-        let safe = self.helper().and_then(|helper| helper.safe());
-        let Ok(kernel) = self.kernel() else {
-            return Facts {
-                pages: vec![home()],
-                proxy_password,
-                at_login,
-                permissions,
-                trouble: Trouble {
-                    safe,
-                    ..Trouble::default()
-                },
-                waiting_cards,
-                shop,
-                updates,
-                ..Facts::default()
-            };
-        };
-        let plugins = kernel.plugins();
-        let entries = crate::store::read_entries(&plugins, |id| kernel.settings(id));
-        let settings = crate::store::settings_pages(&entries);
-        let refused = self
-            .not_free
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
-        Facts {
-            entries,
-            deputy: Store::deputy(&*kernel),
-            hooks: Store::hooks(&*kernel),
-            phones: self
-                .phones()
-                .map(|phones| phones.list())
-                .unwrap_or_default(),
-            commands: commands(&kernel, &plugins, &refused),
-            pages: std::iter::once(home()).chain(offers(&plugins, Point::IslandPage)).collect(),
-            bar: offers(&plugins, Point::Collapsed),
-            widgets: offers(&plugins, Point::Widget),
-            waiting_cards,
-            cards: plugins
-                .into_iter()
-                .map(|plugin| {
-                    let listed = settings.contains(plugin.id.as_ref());
-                    card(&kernel, plugin, listed)
-                })
-                .collect(),
-            fonts: Vec::new(),
-            proxy_password,
-            at_login,
-            permissions,
-            trouble: Trouble {
-                safe,
-                is_running: true,
-                step: kernel.hunt().map(|hunt| hunt.step),
-            },
-            shop,
-            updates,
-        }
+        self.facts_with(|kernel, plugins| crate::store::read_entries(plugins, |id| kernel.settings(id)))
+    }
+
+    fn fresh_facts(&self) -> crate::FreshFacts {
+        plugin_patch::read(self)
+    }
+
+    fn patch_plugin(
+        &self,
+        plugin: &str,
+        expected: &crate::PluginSnapshot,
+        values: std::collections::BTreeMap<String, Value>,
+        clear: std::collections::BTreeSet<String>,
+    ) -> Result<crate::PluginSnapshot, crate::PluginPatchError> {
+        plugin_patch::save(self, plugin, expected, values, clear)
     }
 
     fn set(&self, plugin: &str, key: &str, value: Option<Value>) -> Result<(), String> {
@@ -682,6 +668,10 @@ impl Source for Desk {
                 Act::Uninstall { keep_data } => kernel.uninstall(&plugin, keep_data).await,
             }
         })
+    }
+
+    fn node_manager(&self) -> Option<Arc<dyn crate::NodeManager>> {
+        self.seller().ok()?.node_manager()
     }
 
     fn check_market(&self) -> Doing {

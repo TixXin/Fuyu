@@ -1,7 +1,7 @@
 use app_shell_core::board::layout::Setting;
 use gpui::{Modifiers, MouseButton, TestAppContext, point, px};
 
-use super::{Bench, STEP, bench};
+use super::{Bench, BoardDeed, STEP, bench};
 
 const THREE: &[(&str, &str)] = &[("a", "s"), ("b", "s"), ("c", "s")];
 
@@ -26,6 +26,41 @@ fn a_widget_dragged_past_the_others_goes_last_and_is_saved_once(cx: &mut TestApp
     assert_eq!(bench.order(), "bca");
     assert_eq!(bench.saved().len(), 1);
     assert_eq!(bench.here().as_deref(), Some("a"));
+}
+
+#[gpui::test]
+fn undoing_a_drop_returns_to_the_dragged_copy_on_a_still_existing_page(cx: &mut TestAppContext) {
+    let items = &[("a", "s"), ("a", "s"), ("c", "s"), ("d", "s")];
+    let mut bench = bench(cx, items);
+    let mut original = super::layout(items);
+    original.items[2].new_page = true;
+    bench.ask(|board, cx| board.set_layout(original.clone(), cx));
+    bench.edit();
+    let from = cell(&mut bench, 0.0, 1.0);
+    let to = cell(&mut bench, 3.0, 0.0);
+    bench.down(from);
+    bench.drag_to(to);
+    bench.keys("2");
+    assert_eq!(bench.page(), 1);
+    bench.up(to);
+    assert_eq!(bench.ask(|board, _| board.pages()), 2);
+    let mut moved = original.clone();
+    moved.items[1..].rotate_left(1);
+    assert_eq!(bench.saved(), [moved]);
+    bench.keys("secondary-z");
+    assert_eq!(bench.page(), 0);
+    assert_eq!(bench.ask(|board, _| board.pages()), 2);
+    assert_eq!(bench.ask(|board, _| board.at.clone()).as_deref(), Some("2"));
+    let deeds = bench.deeds();
+    let [BoardDeed::Changed(saved), BoardDeed::Showing(shown)] = deeds.as_slice() else {
+        panic!("{deeds:?}");
+    };
+    assert_eq!(saved, &original);
+    let ids: Vec<_> = shown.iter().map(|piece| piece.id.as_ref()).collect();
+    assert_eq!(ids, ["1", "2"]);
+    bench.keys("up");
+    assert_eq!(bench.ask(|board, _| board.at.clone()).as_deref(), Some("1"));
+    assert!(bench.deeds().is_empty());
 }
 
 #[gpui::test]

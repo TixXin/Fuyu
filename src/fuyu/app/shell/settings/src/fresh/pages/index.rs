@@ -9,10 +9,10 @@ use app_kit::{
 };
 use gpui::SharedString;
 
-use super::{ABOUT, SettingsLayout, category, item, listed, plugin_of, plugin_page};
+use super::{ABOUT, INSIDE, SettingsLayout, category, item, listed, plugin_of, plugin_page};
 use crate::{
     Facts, Word,
-    fresh::known::Known,
+    fresh::{appearance, known::Known},
     pages::{self as old, PLUGINS},
     spec,
     window::hits,
@@ -207,7 +207,7 @@ impl Index {
         let mut changes = Changes::default();
         let plugins = plugin_pages(now.facts, lang);
         let menu = layout.menu.iter().chain(&layout.more).filter_map(|id| listed(id));
-        for page @ (id, _, word, sources) in menu.chain([ABOUT]) {
+        for page @ (id, _, word, sources) in menu.chain([ABOUT]).chain(INSIDE.into_iter().map(|(_, page)| page)) {
             let at = index.pages.len();
             index.pages.push(item(page, lang, layout));
             let names = [Lang::Zh, Lang::En].map(|lang| layout.label(id, word, lang));
@@ -217,6 +217,13 @@ impl Index {
                     continue;
                 }
                 index.sources.entry(source.id).or_default().push(at);
+                if id == old::LOOK {
+                    if source.id == old::LOOK {
+                        let sections = [Lang::Zh, Lang::En].map(|lang| known.look.index_sections(lang));
+                        index.ordinary_rows(source.id, at, sections, lang, &mut changes);
+                    }
+                    continue;
+                }
                 if source.id == PLUGINS {
                     for (&plugin, (parent, page)) in &plugins {
                         if *parent == id && !plugin.is_empty() && !plugin.contains('|') {
@@ -230,7 +237,12 @@ impl Index {
                     index.ordinary_rows(source.id, at, sections, lang, &mut changes);
                     continue;
                 }
-                for section in source.sections(&now) {
+                for mut section in source.sections(&now) {
+                    let placed = section.fields.extract_if(.., |field| super::is_placed_at_home(&field.key)).collect();
+                    let at_home = Section { title: Word::BarItems.shared(lang), fields: placed, ..Section::default() };
+                    if let Some(home) = index.pages.iter().position(|page| page.id == super::HOME) {
+                        index.rows(source.id, home, at_home, &mut changes);
+                    }
                     index.rows(source.id, at, section, &mut changes);
                 }
             }
@@ -277,8 +289,15 @@ impl Index {
 
     fn add_row(
         &mut self, source: &'static str, at: usize, field: Field, group: SharedString,
-        hint: SharedString, changes: &mut Changes,
+        mut hint: SharedString, changes: &mut Changes,
     ) {
+        if source == old::LOOK && !field.blocked.is_empty()
+            && let Some(key) = appearance::prerequisite(&field.key)
+        {
+            let id = format!("{}|{}", self.pages[at].id, field.key);
+            self.prerequisites.insert(id.into(), key.into());
+            hint = field.blocked.clone();
+        }
         if field.changed() {
             let label = if hint.is_empty() {
                 field.title.clone()
@@ -357,7 +376,7 @@ mod tests {
             let mut layout = SettingsLayout::default();
             let mut index = Index::read(&known, lang, &layout).0;
             for (query, first) in [
-                (" behavior ", "behavior"), ("行为", "behavior"), ("behaviorMotion", "look"),
+                (" behavior ", "behavior"), ("行为", "behavior"), ("behaviorMotion", "motion"),
                 ("界面语言", "general|language"), ("App language", "general|language"),
                 ("显示浮屿", "general|show-island"), ("Show Fuyu", "general|show-island"),
             ] {

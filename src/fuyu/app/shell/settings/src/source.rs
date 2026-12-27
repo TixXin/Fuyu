@@ -169,6 +169,14 @@ pub enum GeneralSave<T> {
 }
 
 pub trait Source: Send + Sync + 'static {
+    fn save_issues(&self) -> Option<crate::SaveIssues> {
+        None
+    }
+
+    fn backups(&self) -> Option<crate::backups::Backups> {
+        None
+    }
+
     fn widget_targets(&self) -> Option<&crate::widget_target::Openings> {
         None
     }
@@ -217,6 +225,23 @@ pub trait Source: Send + Sync + 'static {
 
     fn set_island(&self, settings: &IslandSettings) -> Result<Option<PathBuf>, String>;
 
+    fn read_behavior(&self) -> Result<crate::BehaviorSnapshot, crate::BehaviorError> {
+        Err(crate::BehaviorError::Unavailable)
+    }
+
+    fn edit_behavior(
+        &self,
+        _original: &crate::BehaviorSnapshot,
+        _key: &str,
+        _value: &app_kit::form::Value,
+    ) -> crate::BehaviorReceipt {
+        crate::BehaviorReceipt::unavailable()
+    }
+
+    fn reset_behavior(&self, _original: &crate::BehaviorSnapshot, _key: &str) -> crate::BehaviorReceipt {
+        crate::BehaviorReceipt::unavailable()
+    }
+
     fn set_bar_items(
         &self,
         _original: &[Placement],
@@ -239,6 +264,10 @@ pub trait Source: Send + Sync + 'static {
         _before: &[Placement],
         _id: &str,
     ) -> Result<BarItemsSave, String> {
+        Err("bar item settings unavailable".to_owned())
+    }
+
+    fn arrange_bar(&self, _original: &[Placement], _proposed: &[Placement]) -> Result<BarMoveSave, String> {
         Err("bar item settings unavailable".to_owned())
     }
 
@@ -346,6 +375,20 @@ pub trait Source: Send + Sync + 'static {
 
     fn facts(&self) -> Facts;
 
+    fn fresh_facts(&self) -> crate::FreshFacts {
+        crate::FreshFacts::read_only(self.facts())
+    }
+
+    fn patch_plugin(
+        &self,
+        _plugin: &str,
+        _expected: &crate::PluginSnapshot,
+        _values: BTreeMap<String, Value>,
+        _clear: std::collections::BTreeSet<String>,
+    ) -> Result<crate::PluginSnapshot, crate::PluginPatchError> {
+        Err(crate::PluginPatchError::Unavailable)
+    }
+
     fn plugin_states(&self) -> Option<app_kernel::PluginStates> {
         None
     }
@@ -363,6 +406,10 @@ pub trait Source: Send + Sync + 'static {
     fn set_key(&self, plugin: &str, command: &str, key: Option<&str>) -> Result<(), String>;
 
     fn act(&self, plugin: &str, act: Act) -> Doing;
+
+    fn node_manager(&self) -> Option<std::sync::Arc<dyn crate::NodeManager>> {
+        None
+    }
 
     fn check_market(&self) -> Doing {
         Box::pin(async { Ok(()) })

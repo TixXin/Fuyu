@@ -39,7 +39,10 @@ fn main() {
                 demo::Demo::new(has("empty"), true)
             };
             let kept = Preferences::open(kept).0;
-            let samples = items::setup(&mut source, if has("empty") { "empty" } else { "home" }, &kept);
+            if !has("empty") && matches!(kept.get::<serde_json::Value>("island"), Ok(None)) {
+                let _ = items::seed("rich", &kept);
+            }
+            let samples = items::setup(&mut source, if has("empty") { "empty" } else { "rich" }, &kept);
             let island = Some(items::make(&source, &samples, &kept, spec.lang, cx));
             let source = Arc::new(source);
             let opening = open_fresh(OpenFresh { source, kept, island }, cx);

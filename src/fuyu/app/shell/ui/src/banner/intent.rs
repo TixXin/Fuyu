@@ -1,0 +1,77 @@
+use app_kit::{Lang, Word as KitWord};
+use gpui::{SharedString, px};
+
+use super::{Answer, Card};
+use crate::words::{Word, close_with};
+
+pub(super) fn close_name(buttons: &[Answer], action: Option<&str>, lang: Lang) -> SharedString {
+    let Some(action) = action else { return Word::Dismiss.shared(lang) };
+    let mut matches = buttons.iter().filter(|button| button.action == action);
+    if let Some(button) = matches.next()
+        && matches.next().is_none()
+        && !action.trim().is_empty()
+        && !button.label.trim().is_empty()
+        && button.label.trim() != action.trim()
+    {
+        close_with(&button.label, lang)
+    } else {
+        Word::Close.shared(lang)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Reason {
+    Confirm,
+    Read,
+    AtEnd,
+    Wait,
+    Disabled,
+    Busy,
+}
+
+impl Reason {
+    pub fn text(self, lang: Lang) -> &'static str {
+        match self {
+            Self::Read => Word::ReadToEnd.text(lang),
+            Self::Wait => Word::WaitBriefly.text(lang),
+            Self::AtEnd => Word::AtEndWait.text(lang),
+            Self::Disabled => Word::AnswerDisabled.text(lang),
+            Self::Busy => KitWord::Busy.text(lang),
+            Self::Confirm => Word::ConfirmAgain.text(lang),
+        }
+    }
+}
+
+impl Card<'_> {
+    pub(super) fn reason(&self, button: &Answer, at: f64) -> Option<Reason> {
+        if button.busy {
+            return Some(Reason::Busy);
+        }
+        if button.disabled {
+            return Some(Reason::Disabled);
+        }
+        if button.after_reading && !self.is_read {
+            return self.has_more.then_some(Reason::Read);
+        }
+        if at < self.scroll.ready_at(button)? {
+            let at_end = button.after_reading && !self.has_more
+                && self.scroll.handle.max_offset().y > px(0.0);
+            return Some(if at_end { Reason::AtEnd } else { Reason::Wait });
+        }
+        (self.asking == Some(button)).then_some(Reason::Confirm)
+    }
+
+    pub(super) fn hint<'a>(
+        &'a self,
+        hints: &[(usize, Reason)],
+        hovered: Option<usize>,
+    ) -> Option<(&'a str, Reason)> {
+        let &(index, reason) = hints.iter()
+            .min_by_key(|&&(index, reason)| (hovered != Some(index), reason))?;
+        let buttons = &self.notice.banner.buttons;
+        let all_wait = reason == Reason::Wait && hints.len() == buttons.len()
+            && hints.iter().all(|(_, why)| *why == reason);
+        let label = if all_wait { "" } else { &buttons[index].label };
+        Some((label, reason))
+    }
+}

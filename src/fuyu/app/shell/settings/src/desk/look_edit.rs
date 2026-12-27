@@ -115,9 +115,8 @@ impl Request<'_> {
             Self::Undo(undo) if *before == undo.after => Ok(Some(undo.before.clone())),
             Self::Undo(_) => Err(Conflict),
             Self::Save(original, proposed) => {
-                let expected = row::selected(&original.raw, name);
                 let now = row::decode(&Value::Object(before.clone()));
-                if *before != expected {
+                if !original.matches_raw(name, before) {
                     if original.valid(name) && now.as_ref() == Ok(&proposed.settings) {
                         return Ok(None);
                     }
@@ -151,7 +150,7 @@ impl Request<'_> {
         let result = written.and_then(|change| {
             let Some((before, after, created)) = change else { return Ok(LookSave::Unchanged) };
             let now = latest.as_ref().map_err(|error| *error)?;
-            if row::selected(&now.raw, name) != after {
+            if !now.matches_raw(name, &after) {
                 return Err(Conflict);
             }
             if matches!(self, Self::Undo(_)) {
@@ -188,7 +187,7 @@ impl LookUndo {
 
     pub fn is_current(&self, latest: &LookSnapshot) -> bool {
         self.key.strip_prefix(look::PREFIX)
-            .is_some_and(|name| row::selected(&latest.raw, name) == self.after)
+            .is_some_and(|name| latest.matches_raw(name, &self.after))
     }
 
     pub fn undo(self) -> LookReceipt {

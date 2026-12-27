@@ -19,22 +19,39 @@ fuyu plugin check out/node-count
 ```
 
 - Rust 源码检查读清单、文案和已有产物。要确认能编译，还要执行 `build`。`plugin.wasm` 超过 600 KiB 警告，超过 1 MiB 报错。见[体积检查](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/cli/src/check/mod.rs#L43-L68)。
-- Node 先在项目里装好开发依赖。当前脚手架包的默认导出和桌面宿主不匹配，即使检查通过也不能直接运行。见[入门页](README.md)的模拟预览和底层样例。`check` 会[检查类型、默认导出并试打包](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/cli/src/bundle.mjs#L35-L59)。`plugin.mjs` 最多 5 MiB，外部导入只留 Node 内置模块。见[打包限制](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/cli/src/bundle.mjs#L94-L120)。
+- Node 先在项目里装好开发依赖。`check` 会[检查类型、默认导出并试打包](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/cli/src/bundle.mjs#L35-L59)。`plugin.mjs` 最多 5 MiB，外部导入只留 Node 内置模块。见[打包限制](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/cli/src/bundle.mjs#L94-L120)。
 - `check` 可加 `--json` 读 `errors` 和 `warnings`。[检查产物目录](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/cli/src/check/mod.rs#L132-L162)不会重查编进去的文案，也不会替你启动入口。Node 目录检查跳过 Wasm 计量。
 - 换成自己的作者名和插件名。`@fuyu/` [留给官方插件](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/kernel/src/source.rs#L58-L70)。写清中英文标题和简介、分类、许可、源码地址。图标放 `assets/`。别把模板里的占位简介一起发出去。
 
-## 做一个能安装的文件
+## 打出本地未审核包
 
-1. 打开 `--out` 指向的目录。第一层有 `plugin.toml`、`assets/` 和入口。Rust 插件用 `plugin.wasm`，Node 插件用 `plugin.mjs`。两种入口不能混装。见[入口检查](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/kernel/src/package.rs#L111-L142)。
-2. 附上使用说明、版本变化和许可。Node 构建会写入 [`THIRD_PARTY_NOTICES`](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/cli/src/node.rs#L316-L332)。其他依赖的声明由作者核对补齐。
-3. 选中目录里的全部内容，压成普通 ZIP。压缩包放在别处。[格式限制](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/market/src/package/entries.rs#L80-L89)如下。只用存储或 Deflate，不加密、不分卷、不用 ZIP64。把 `.zip` 改成 `.fuyu`。打开包先看到 `plugin.toml`，多套了一层目录就要重压。
-4. 用新版主程序打开文件，确认 id、版本和来源，点「装上」。同一 id 会要求确认替换。另找一份没装过插件的环境检查首次启动，也用上个版本的数据试一次更新。Node 当前调试环境见[入门页](README.md)。
+把上一步 `build --out` 生成的目录交给 `pack`。按插件类型选一行。路径里有空格时加引号。
 
-| 容易被拒的地方 | 限制 |
+```sh
+fuyu plugin pack out/rust-count --out out/rust-count.fuyu
+fuyu plugin pack out/node-count --out "out/计数 Node.fuyu"
+```
+
+`pack` 离线检查目录，生成一个可以从文件安装的 `.fuyu`。它不编译、不运行插件，也不签名或上传。成功后会显示插件 id、版本、类型、文件路径和字节数。**这是本地未审核包，尚未上架。**
+
+构建目录第一层放这些内容。
+
+- `plugin.toml` 和一个入口。Rust 插件用 `plugin.wasm`，`runtime` 可省略或写 `"rust"`。Node 插件写 `runtime = "node"`，用 `plugin.mjs`。见[入口检查](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/kernel/src/package.rs#L111-L142)。
+- `assets/` 存图标和资源。清单里的图标路径要和文件名一致，包含大小写。
+- 可附上 `README.md`、`CHANGELOG.md`、`LICENSE` 和 `THIRD_PARTY_NOTICES`。Node 构建会写入[第三方声明](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/cli/src/node.rs#L316-L332)。其他依赖的声明由作者核对补齐。
+
+用新版主程序打开 `.fuyu`，确认插件类型、id、版本和[未审核提示](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/fuyu/src/offer/preview.rs#L106-L119)，再点「装上」。同一 id 会要求确认替换。另找一份没装过插件的环境检查首次启动，也用上个版本的数据试一次更新。Node 的调试环境见 [Node 开发指南](../../../src/fuyu/sdk/node/GUIDE.md#4-测试和打包--test-and-bundle)。
+
+### 打包失败怎么办
+
+| 提示 | 怎么改 |
 |---|---|
-| [包体积](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/market/src/package/mod.rs#L20-L22) | 文件最多 20 MiB，解压合计最多 100 MiB，最多 5000 项 |
-| [压缩方式](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/market/src/package/entries.rs#L171-L201) | 用普通文件和目录，别放符号链接。非 ASCII 文件名要标成 UTF-8 |
-| [内容和路径](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/market/src/package/rules.rs#L7-L71) | 不带原生程序、动态库、`.node` 扩展或 `node_modules`。避开系统保留名、重复路径和只差大小写的名字 |
+| 缺清单、入口不对或有两个入口 | 传入构建好的目录。按 `runtime` 只留对应的根入口。Rust 最多 1 MiB，Node 最多 5 MiB。早期 `dist/` 要用新版 Node 工具重新构建出 `plugin.mjs` |
+| 官方前缀或纯资源包 | 第三方使用自己的 `@作者/名字`。`pack` 目前只收带代码的第三方插件。纯资源包沿用原安装方式 |
+| 目录有多余项 | 把报错项移出构建目录。别放签名、源码目录、`node_modules`、安装脚本、原生程序、动态库或链接。源码目录要先用 `build` 构建 |
+| [文件名不合法或重名](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/market/src/package/rules.rs#L36-L108) | 包内相对路径最多 200 个 UTF-8 字节。避开 Windows 保留名、末尾的点和空格。只差大小写或 Unicode 组合方式的文件和目录要改名 |
+| [超过大小或数量限制](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/market/src/package/mod.rs#L20-L22) | 删减或压缩资源。目录和文件合计最多 5000 项，展开合计最多 100 MiB，成包最多 20 MiB |
+| 输出位置不对、文件已存在或被占用 | 先建好输出目录。`--out` 只写一次，指向构建目录外的新 `.fuyu` 文件。关闭占用文件的程序，或换个文件名。已有文件不会被覆盖 |
 
 ## 市场和审核会看什么
 

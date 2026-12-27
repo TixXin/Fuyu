@@ -2,7 +2,7 @@ use app_kernel::Preferences;
 use app_kit::Lang;
 use app_shell_core::{
     desktop::settings::Saved,
-    settings::{IslandSettings, Language, LookSettings},
+    settings::{IslandSettings, Language},
     tray::TraySettings,
     wing::WingSettings,
 };
@@ -17,19 +17,19 @@ use crate::{
 pub(super) struct Known {
     pub(super) facts: Facts,
     pub(super) notices: super::notices::Snapshot,
-    island: IslandSettings,
-    look: LookSettings,
+    pub(super) island: IslandSettings,
+    pub(super) look: super::appearance::Snapshot,
     pub(super) language: Language,
     pub(super) language_error: Option<String>,
     pub(super) island_off: bool,
     pub(super) visibility_error: Option<String>,
-    desktop: Saved,
-    tray: TraySettings,
-    tray_cards: Vec<Offer>,
-    wings: WingSettings,
-    mac: MacSettings,
-    proxy: Proxy,
-    draft: Draft,
+    pub(super) desktop: Saved,
+    pub(super) tray: TraySettings,
+    pub(super) tray_cards: Vec<Offer>,
+    pub(super) wings: WingSettings,
+    pub(super) mac: MacSettings,
+    pub(super) proxy: Proxy,
+    pub(super) draft: Draft,
 }
 
 impl Known {
@@ -40,7 +40,7 @@ impl Known {
             facts: source.facts(),
             notices: super::notices::Snapshot::read(source),
             island: source.island().0,
-            look: source.look().0,
+            look: source.read_look().into(),
             language,
             language_error,
             island_off: source.island_off(),
@@ -60,10 +60,14 @@ impl Known {
         self
     }
 
+    pub(super) fn is_proxy_saved(&self) -> bool {
+        self.draft == Draft::of(&self.proxy)
+    }
+
     pub(super) const fn now(&self, lang: Lang) -> Now<'_> {
         Now {
             island: &self.island,
-            look: &self.look,
+            look: &self.look.shown,
             language: self.language,
             desktop: &self.desktop,
             tray: &self.tray,

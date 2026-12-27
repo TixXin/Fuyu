@@ -141,14 +141,12 @@ fn is_clean(folder: &Path) -> bool {
             .all(|entry| !entry.file_name().to_string_lossy().starts_with(PASSING))
 }
 
-#[path = "../../../kernel/tests/fake/mod.rs"]
-mod fake;
-
 #[tokio::test]
 async fn moving_and_restoring_keep_empty_snapshot_parts_without_inventing_missing_ones() {
     use std::sync::Arc;
     use app_kernel::{Kernel, Options, Patience, Which};
     use crate::backup::{Backups, Reason};
+    use crate::fake;
 
     let world = World::new();
     let mock = fake::World::new();

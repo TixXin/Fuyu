@@ -5,7 +5,19 @@ import { IntentsV1, NotificationsV1, ServicesV1, points, protocol } from './gene
 import { Services } from './service.mjs'
 import { createRuntime } from './runtime.mjs'
 import { page, surface } from './view.mjs'
-import { declarationKey, keyOf } from './widgets.mjs'
+import { declarationKey, keyOf, Surfaces } from './widgets.mjs'
+
+function tryDecode(type, value) {
+  try { return decode(type, value) }
+  catch { return }
+}
+
+function frameEvent(message) {
+  if (!message?.start && !message?.stop && !message?.render && !message?.visible && !message?.closed) return
+  const event = tryDecode('api.Inbound', message)
+  if (event || !message.render || Object.keys(message).length !== 1) return event
+  return { invalidRender: tryDecode('api.Surface', message.render.surface) }
+}
 
 function* controls(value, location = {}) {
   if (!value || typeof value !== 'object') return
@@ -36,7 +48,7 @@ export class Fake {
   #queue = []
   #taking = false
   #slots = new Map()
-  #frames = new Map()
+  #frames
   #widgetUpdates = []
   #calls = new Map()
   #watches = new Map()
@@ -96,21 +108,28 @@ export class Fake {
   }
   send(message) {
     if (size(stringifyWire([message])) > messageLimit) throw error('too-large', 'Inbound message exceeds 4 MiB')
+    const event = frameEvent(message)
     const batch = this.#runtime.turn([message])
-    if (message?.render?.surface) {
-      const { id, surface, frame } = message.render
-      const key = keyOf(surface)
-      const request = Number.isSafeInteger(id) ? BigInt(id) : id
-      if (batch.some(m => m.done && m.done.id === request)) this.#frames.set(key, decode('api.ViewFrame', frame))
-      else this.#frames.delete(key)
-    }
-    if (message?.visible?.surface && message.visible.visible === false) this.#frames.delete(keyOf(message.visible.surface))
+    if (event) this.#syncFrames(event, batch)
     this.#take(batch)
-    if (message?.stop) {
-      this.#frames.clear()
-      this.#watches.clear()
-    }
+    if (message?.stop) this.#watches.clear()
     return batch
+  }
+  #syncFrames({ start, stop, render, visible, closed, invalidRender }, batch) {
+    const succeeded = id => batch.some(m => m.done?.id === id) && !batch.some(m => m.failed?.id === id)
+    if (start) {
+      if (succeeded(start.id)) this.#frames = new Surfaces()
+    } else if (stop) {
+      this.#frames = undefined
+    } else if (render && succeeded(render.id)) {
+      this.#frames?.render({}, render.surface, render.frame)
+    } else if (render || invalidRender) {
+      this.#frames?.closed(render?.surface ?? invalidRender)
+    } else if (visible) {
+      this.#frames?.visible({}, visible.surface, visible.visible, () => {})
+    } else if (closed) {
+      this.#frames?.closed(closed.surface, closed.why)
+    }
   }
   #ask(tag, fields) {
     const id = ++this.#id
@@ -179,7 +198,7 @@ export class Fake {
     for (const m of matches) this.send({ signal: { watch: m.id, seq: ++this.#id, body } })
     return matches.length
   }
-  render(s = page(), frame = this.#frames.get(keyOf(s)) ?? { width: 400, height: 400, dark: false }) {
+  render(s = page(), frame = this.#frames?.env({}, s).frame ?? { width: 400, height: 400, dark: false }) {
     return decode('view.Node', this.#ask('render', { surface: s, frame }))
   }
   rows(s, list, from, to) {
@@ -188,6 +207,24 @@ export class Fake {
   show(surface = page()) { this.send({ visible: { surface, visible: true } }) }
   hide(surface = page()) { this.send({ visible: { surface, visible: false } }) }
   act(surface, act) { this.send({ act: { surface, seq: ++this.#id, act } }) }
+  dropFiles(s, list, paths) {
+    this.#dropFiles(s, list, undefined, paths)
+  }
+  dropFilesOn(s, list, row, paths) {
+    if (typeof row !== 'string' || !row) throw TypeError('Expected a non-empty row id')
+    this.#dropFiles(s, list, row, paths)
+  }
+  #dropFiles(s, list, row, paths) {
+    const { item } = this.#find(s, (kind, x) => kind === 'list' && x.id === list)
+    if (!item.takes || !item.on_files) throw Error('List does not accept files: ' + list)
+    if (row !== undefined && !item.rows?.some((r, i) => i < item.total && r.id === row)) {
+      throw Error('Row not loaded in ' + list + ': ' + row)
+    }
+    if (!Array.isArray(paths) || !paths.every(path => typeof path === 'string')) throw TypeError('Expected file paths')
+    const act = { action: item.on_files, list, value: paths }
+    if (row !== undefined) act.row = row
+    this.act(s, act)
+  }
   command(command, input) { this.#ask('command', input === undefined ? { command } : { command, input }) }
   changeSettings(values) {
     this.#start.settings = { ...this.#start.settings, ...values }

@@ -205,21 +205,29 @@ pub(super) fn confirm(
     if !plan.ready(offered)? {
         return Ok(BarMoveSave::Conflict);
     }
+    replace(kept, plan.original(), plan.proposed())
+}
+
+pub(super) fn replace(
+    kept: &Preferences,
+    original: &[Placement],
+    proposed: &[Placement],
+) -> Result<BarMoveSave, String> {
     let (result, previous) = kept.edit(|parts| {
         let previous = match parts.get(ISLAND) {
             None => Previous::NoIsland,
             Some(island) if island.get(ITEMS).is_none() => Previous::NoItems,
             Some(_) => Previous::List,
         };
-        let result = apply(parts, plan.original(), plan.proposed(), Removal::None)?;
+        let result = apply(parts, original, proposed, Removal::None)?;
         Ok((result, previous))
     })?;
     Ok(match result {
         BarItemsSave::Saved => BarMoveSave::Saved(BarMoveReceipt(Some(WrittenMove {
             kept: kept.clone(),
             previous,
-            original: plan.original().to_vec(),
-            saved: plan.proposed().to_vec(),
+            original: original.to_vec(),
+            saved: proposed.to_vec(),
         }))),
         BarItemsSave::Unchanged => BarMoveSave::Unchanged,
         BarItemsSave::Conflict => BarMoveSave::Conflict,

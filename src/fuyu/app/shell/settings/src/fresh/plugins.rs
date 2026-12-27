@@ -1,16 +1,19 @@
 mod row;
 
-use std::{cell::RefCell, collections::{HashMap, hash_map::Entry}, sync::Arc};
+use std::{cell::RefCell, collections::{HashMap, hash_map::Entry as Slot}, sync::Arc};
 
 use app_kernel::{Status, supports_runtime};
 use app_kit::{
-    Lang, Opt, Theme,
+    Lang, Opt, Size, Theme, Tone,
     button::Button,
     choice::Choice,
     empty::{Empty, EmptyKind},
+    entry::Entry,
+    icon::Icon,
     input::{Input, InputSent},
     select::Select,
     side_shell::SideShell,
+    stack::{Fill, Stack},
     unit,
 };
 use gpui::{
@@ -308,8 +311,25 @@ impl FreshSettings {
             .flex()
             .flex_col()
             .child(self.shelf.toolbar(lang, cx))
+            .child(self.market_row(lang, cx))
             .child(div().flex_1().min_h_0().mx(unit(-OUTDENT)).child(list))
             .into_any_element()
+    }
+
+    fn market_row(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {
+        let updates = self.known.facts.shop.as_ref().map_or(0, |shop| shop.goods.iter().filter(|good| good.can_update).count());
+        let this = cx.entity().downgrade();
+        let mut entry = Entry::new("market", Word::TabMarket.shared(lang))
+            .icon("package")
+            .note(Word::MarketHelp.shared(lang))
+            .after(Icon::new("chevron-right").size(Size::S).paint(Tone::Dim))
+            .on_press(move |window, cx| {
+                let _ = this.update(cx, |this, cx| this.enter(crate::pages::MARKET.into(), window, cx));
+            });
+        if updates > 0 {
+            entry = entry.badge(Word::MarketUpdates.text(lang).replace("{}", &updates.to_string()), Tone::Accent);
+        }
+        div().flex_none().pb(unit(10.0)).child(Stack::new("to-market").fill(Fill::Card).child(entry)).into_any_element()
     }
 
     fn turn(&mut self, plugin: String, on: bool, cx: &mut Context<Self>) {
@@ -317,7 +337,7 @@ impl FreshSettings {
         if !supports_runtime(card.runtime) {
             return;
         }
-        let Entry::Vacant(slot) = self.busy.entry(plugin.clone()) else { return };
+        let Slot::Vacant(slot) = self.busy.entry(plugin.clone()) else { return };
         slot.insert(on);
         self.problem = None;
         cx.notify();

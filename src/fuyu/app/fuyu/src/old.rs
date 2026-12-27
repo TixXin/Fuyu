@@ -26,7 +26,7 @@ use crate::{
 const OLD: &str = "FUYU_NEXT_OLD";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const BOARD: &str = "fuyu-custom-panels";
-const SWITCHES: &str = "legacy_plugin_switches";
+pub(crate) const SWITCHES: &str = "legacy_plugin_switches";
 const PAGE_KEYS: &str = "island_keys_brought";
 const ISLAND_SETTINGS: &str = "island_settings_brought";
 const WINGS_BROUGHT: &str = "wings_brought";

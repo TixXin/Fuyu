@@ -94,6 +94,7 @@ pub enum Event {
     Wings,
     ChooseWings,
     Tastes,
+    IslandRead(Box<tray::IslandRead>),
     Notices,
     Look,
     Language,
@@ -108,6 +109,7 @@ pub enum Event {
     Slip(Slip),
     Wanted,
     Pick(app_system_all::Order),
+    FileDialog(crate::dialog::files::Request),
     Plugins,
     PluginsFailed,
     Guide(Action),
@@ -164,10 +166,12 @@ struct Front {
     handed: RefCell<Hander>,
     handed_armed: Cell<Option<Instant>>,
     picking: Picking,
+    dialogs: crate::dialog::files::Dialogs,
     pins: pins::Pins,
     events: UnboundedSender<Event>,
     tray: RefCell<Option<Menu>>,
     tray_card: Entity<TrayCard>,
+    quiet: tray::Quiet,
     login: Option<Arc<dyn LoginItem>>,
     shown: Cell<IslandNow>,
     off: Cell<bool>,
@@ -259,8 +263,10 @@ impl Front {
         if self.leaving.replace(true) {
             return;
         }
+        self.plugins.stop_recording();
         drop(self.tray.take());
         self.offers.borrow_mut().stop();
+        self.dialogs.disconnect();
         self.slips.stop();
         drop(self.island().update(cx, |island, window, cx| island.close_up(window, cx)));
         let (said, heard) = oneshot::channel::<()>();
@@ -347,6 +353,7 @@ impl Front {
                 self.wanted(asks, cx);
             }
             Event::Ring(ring) => self.ring(ring, cx),
+            Event::Notices if self.quiet.pending() => self.read_island(true, cx),
             Event::Notices => {
                 let desk = self.settings.desk();
                 drop(self.island().update(cx, |island, window, cx| {
@@ -354,20 +361,20 @@ impl Front {
                 }));
                 cx.update(|cx| self.settings.reload(cx));
             }
-            Event::Tastes => {
-                let settings = self.tastes.island();
-                let desk = self.settings.desk();
-                let quiet = settings.scenes.quiet_in_fullscreen;
+            Event::Tastes => self.read_island(false, cx),
+            Event::IslandRead(read) => {
+                let Some((settings, quiet, notices, demotions)) = self.quiet.accept(*read) else { return };
                 let layout = settings.layout.clone();
                 drop(self.island().update(cx, |island, window, cx| {
                     island.set_settings(settings, cx);
-                    self.offers.borrow_mut().refresh_notices(island, |island| island.configure_notices(desk.notices().0, desk.notice_demotions(), window, cx));
+                    self.offers.borrow_mut().refresh_notices(island, |island| island.configure_notices(notices, demotions, window, cx));
                 }));
                 cx.update(|cx| {
                     self.plugins.set_tray_layout(layout, cx);
                     self.tray_card.update(cx, |card, cx| card.update_state(|state| state.quiet = Some(quiet), cx));
                 });
                 beside::follow(&self.plugins, self.island(), cx);
+                self.quiet_finished(quiet, cx);
             }
             Event::Wings => {
                 let settings = self.tastes.wings();
@@ -410,6 +417,7 @@ impl Front {
             Event::Slip(slip) => self.slip(slip, cx),
             Event::Wanted => self.step(IslandStep::Show { focused: false }, cx),
             Event::Pick(order) => self.picking.hear(order, cx),
+            Event::FileDialog(request) => if !self.leaving.get() { self.dialogs.show(request, self.island.relay().window_id(), cx); },
             Event::PluginsFailed => cx.update(|cx| self.plugins.welcome(Welcome::Failed, cx)),
             Event::Welcome(card) => {
                 let reveal = matches!(card, Welcome::Hello | Welcome::Changes(_));
@@ -574,15 +582,15 @@ fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) -> 
     started
 }
 
-async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: Arc<Again>, slips: Arc<Slips>, cx: &mut AsyncApp) {
+async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: Arc<Again>, slips: Arc<Slips>, recording: crate::plugins::recovery::Recording, cx: &mut AsyncApp) {
     let Boot { begun, mood, backed_up, lang, asks, places, sandbox, events, mut inbox, .. } = boot;
     let (bridge, teller) = Bridge::new(lang == Lang::Zh);
+    bridge.protect(recording).await;
     let data = places.data.clone();
     bridge.keeps_board(places.engine().join("board.json"), old::board);
     let wanted_by = events.clone();
     bridge.on_wanted(move || drop(wanted_by.unbounded_send(Event::Wanted)));
-    let tray_deeds = events.clone();
-    bridge.on_tray_deed(move |deed, _| drop(tray_deeds.unbounded_send(Event::TrayDeed(deed))));
+    let quiet = tray::Quiet::listen(&bridge, events.clone());
     let tray_menus = events.clone();
     bridge.on_tray_menu(move |_| drop(tray_menus.unbounded_send(Event::TrayMenu)));
     let chime = Arc::new(Chime::new(places.sounds()));
@@ -694,7 +702,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     }
     tray::ask_login(login.as_ref(), &events, cx);
     let started = start_engine(&engine, setup, settings.desk());
-    let initial_island = tastes.island();
+    let initial_island = quiet.initial(tastes.kept(), settings.desk(), cx).await;
     let initial_tray = tastes.tray();
     let icon_on = icon_shown(initial_tray.visible, !off);
     let tray_card = cx.update(|cx| {
@@ -736,7 +744,8 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         settings, plugins: bridge, offers: RefCell::default(),
         handed: RefCell::new(handed), handed_armed: Cell::new(None),
         picking: Picking::default(), pins, events,
-        tray: RefCell::new(tray), tray_card, login,
+        dialogs: Default::default(),
+        tray: RefCell::new(tray), tray_card, login, quiet,
         shown: Cell::new(IslandNow::at_start(off)),
         off: Cell::new(off), saving_off: Cell::new(false),
         first, said_who: Cell::new(false), slips, queued, updates,
@@ -786,8 +795,9 @@ pub fn run(mut boot: Boot) {
         let engine = Running::default();
         let restart = Arc::new(Again::default());
         let slips = Arc::new(Slips::open(Arc::clone(&engine), boot.lang, boot.places.picture(), boot.events.clone()));
-        let goodbye = goodbye(boot.shut.take(), &engine, &sandbox, &restart, &slips);
-        say_goodbye(cx, &goodbye, &restart);
-        cx.spawn(async move |cx| run_desk(boot, engine, goodbye, restart, slips, cx).await).detach();
+        let (recording, drained) = crate::crash::view::start(boot.places.data.clone(), cx);
+        let goodbye = goodbye(boot.shut.take(), &engine, &sandbox, &restart, &slips, recording.clone());
+        say_goodbye(cx, &goodbye, &restart, drained);
+        cx.spawn(async move |cx| run_desk(boot, engine, goodbye, restart, slips, recording, cx).await).detach();
     });
 }

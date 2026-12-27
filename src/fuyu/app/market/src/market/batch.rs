@@ -65,7 +65,7 @@ impl Market {
         }
     }
 
-    pub(super) fn was_installed(&self, id: &str) -> bool {
+    pub fn was_installed(&self, id: &str) -> bool {
         self.now().known.get(id).is_some_and(|known| known.installed_once || !known.pin.repository.is_empty())
     }
 

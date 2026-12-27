@@ -148,3 +148,42 @@ fn the_row_menu_moves_once_without_starting_a_drag(cx: &mut TestAppContext) {
     cx.keys("alt-right");
     assert_eq!(log.take(), [OrderEvent::Confirm(to("c", None))]);
 }
+
+fn trays() -> OrderSpec {
+    let tray = |kind| Tray { kind, quick: Some(Opt::new("turn", "换")), ..Tray::default() };
+    let mut spec = OrderSpec::new("组件")
+        .tray("left", "左", vec![Row::new("a", "甲"), Row::new("b", "乙")], tray(TrayKind::Column))
+        .tray("right", "右", vec![], tray(TrayKind::Column))
+        .tray("off", "没放上", vec![Row::new("c", "丙")], tray(TrayKind::Store));
+    spec.on_action = Some(Rc::new(|_, _, _| {}));
+    spec
+}
+
+fn tray_drawn(cx: &mut TestAppContext) -> (Entity<GroupOrder>, Log<OrderEvent>, &mut VisualTestContext) {
+    let (order, log, cx) = drawn(cx);
+    cx.update(|window, cx| order.update(cx, |order, cx| order.respec(trays(), window, cx)));
+    cx.redraw();
+    (order, log, cx)
+}
+
+#[gpui::test]
+fn a_pill_steps_along_its_tray_then_into_the_next_one(cx: &mut TestAppContext) {
+    let (order, log, cx) = tray_drawn(cx);
+    let moved = |id: &'static str, group: &'static str, before: Option<&'static str>| {
+        OrderEvent::Confirm(Placement { id: id.into(), group: group.into(), before: before.map(Into::into) })
+    };
+    cx.update(|_, cx| order.update(cx, |order, _| order.cursor = Some(Cursor::Row("a".into()))));
+    cx.simulate_keystrokes("alt-right");
+    cx.simulate_keystrokes("alt-right");
+    assert_eq!(log.take(), [moved("a", "left", None), moved("a", "right", None)]);
+}
+
+#[gpui::test]
+fn a_tray_without_an_order_never_names_a_neighbor(cx: &mut TestAppContext) {
+    let (order, _, cx) = tray_drawn(cx);
+    cx.update(|_, cx| order.update(cx, |order, _| {
+        let end = order.spec.end(2);
+        assert_eq!(order.spec.placement(&"a".into(), end), Some(Placement { id: "a".into(), group: "off".into(), before: None }));
+        assert_eq!(order.spec.placement(&"c".into(), Gap { group: Some(2), at: 2 }).unwrap().before, None);
+    }));
+}

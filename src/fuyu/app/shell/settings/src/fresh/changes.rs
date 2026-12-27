@@ -5,7 +5,7 @@ use futures::FutureExt;
 use gpui::{AppContext, Context, Entity, PathPromptOptions, SharedString, Window};
 
 use super::{FreshSettings, SIZES, pages};
-use crate::{Source, Word, pages as old, spec, window::writes::Write};
+use crate::{Source, Word, pages as old, window::writes::Write};
 
 impl FreshSettings {
     pub(super) fn say_problem(&mut self, what: Word, why: &str, cx: &mut Context<Self>) {
@@ -50,11 +50,6 @@ impl FreshSettings {
         }).shared();
     }
 
-    fn written(&mut self, key: &str, value: &Value) -> Option<Write> {
-        let (plugin, name, kept) = spec::change(&mut self.known.facts.entries, key, value)?;
-        Some(Box::new(move |source| source.set(&plugin, &name, kept).map(|()| None)))
-    }
-
     fn change(&mut self, key: &str, value: &Value, window: &mut Window, cx: &mut Context<Self>) {
         let Some(write) = self.written(key, value) else { return };
         self.changes += 1;
@@ -75,6 +70,12 @@ impl FreshSettings {
     }
 
     pub(super) fn note_typed(&mut self, _: Entity<Form>, event: &FormTyped, _: &mut Context<Self>) {
+        if event.key == super::appearance::SECONDS {
+            if self.at == old::LOOK {
+                self.appearance.typed(event, &self.known.look);
+            }
+            return;
+        }
         match &event.value {
             Some(value) => self.half_typed.insert(event.key.clone(), value.clone()),
             None => self.half_typed.remove(&event.key),
@@ -82,6 +83,9 @@ impl FreshSettings {
     }
 
     pub(super) fn send_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.at == old::LOOK {
+            self.send_look_typed(window, cx);
+        }
         for (key, value) in mem::take(&mut self.half_typed) {
             self.change(&key, &value, window, cx);
         }
@@ -124,6 +128,9 @@ impl FreshSettings {
     }
 
     pub(super) fn rest(&mut self) -> impl FnOnce() + Send + 'static {
+        if let Some(write) = self.appearance.rest(&self.known.look) {
+            self.writes.push(write);
+        }
         for (key, value) in mem::take(&mut self.half_typed) {
             if let Some(write) = self.written(&key, &value) {
                 self.writes.push(write);

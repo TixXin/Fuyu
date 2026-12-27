@@ -524,7 +524,11 @@ List::of("todos", self.todos.iter().map(|todo| {
 - `.renames(Act::Renamed)` 能就地改名（F2，或行菜单里带 `.renames()` 的项）。改完时 `cx.row()` 是那一行，`cx.value::<String>()` 是新名字；自己改状态，不改就还是旧名字。没改字、按了 Esc 都不发。
 - `.peeks(Act::Peek)` 能按住空格看一行。按住时发一次（`cx.value()` 是 `true`），松开或焦点离开再发一次（`false`），`cx.row()` 是那一行。看什么由插件画在页上。轻敲空格还是照常选或点这一行。
 - `.crosses(Act::Moved)` 能在组之间拖（自带 `.sorts`）。这时 `cx.value::<Moved>()` 是 `{ group, before }`：放进哪一组、排在哪一行前面（组尾是 `None`）。
-- `.takes(Act::Dropped)` 收从系统拖进来的文件。`cx.value::<Vec<String>>()` 是完整路径；行不够或没有行时也能拖进来。主程序只交路径，不替插件读文件。开着的页里有这样的列表，或有收图的多行框，拖文件时岛留在那一页；松在列表外面，也交给页里第一个这样的列表。想让收起的岛也接文件，在清单的 `island.page/v2` 那一条加 `takes_files = true`：拖上来就翻到这一页，几个插件都写时用排在最前的页。
+- 普通列表和宫格用 `.takes(Act::Dropped)` 收文件。多个列表可以共用一个动作。先看 `cx.list()`，再看 `cx.row()`。两个列表都能有 `editor`，行号只在各自的列表里唯一。多实例还要看 `cx.surface()` 里的实例号。普通表单也有 `row`，那是字段键，`cx.list()` 返回 `None`。
+  - 落在图标或行上时，主程序能确认目标才给行号。空白、组头、空列表、未加载的行和过期画面都可能没有行号。旧主程序也可能省略它。此时 `cx.row()` 是 `None`，不要拿选中项来补。缺列表或收到陌生编号时不要猜落点。
+  - `cx.value::<Vec<String>>()` 读出完整路径数组。Windows 和 macOS 用同一套消息。保留分隔符、顺序和重复项。主程序不替插件读文件。见[两个宫格共用一个动作](examples/drop-target/README.md)。
+  - **假主程序**用 `fake.drop_files_on(&page, "dock", "editor", &paths)` 指定行，用原来的 `fake.drop_files(&page, "dock", &paths)` 模拟没有行号。前者只认本次渲染里该列表自带的行，行号为空、目标不存在或不收文件会 panic。它不拉取或缓存分页，不判断旧画面、鼠标坐标或系统路径是否有效。
+  - 岛打开的页里有收文件的列表或收图的多行框，拖文件时岛留在那一页。松在列表外面，岛会交给页里第一个收文件的列表，不带行号。想让收起的岛也接文件，在清单的 `island.page/v2` 那一条加 `takes_files = true`。几个插件都写时用排在最前的页。
 - 行上的 `.files([完整路径])` 让这一行能拖到别的程序里（资源管理器、聊天窗口），带走这些文件；相对路径和磁盘上没有的不带。多选时拖一行选中的，选中行的文件一起带走（按行要数据的长列表只算已经给过的行）。宫格的格子一样。
 - `.on_dragged(Act::Gone)` 在带文件的行拖到别的程序里放下以后叫一次，`cx.value::<Vec<String>>()` 是这些行的 id。按 Esc 取消、放回浮屿自己的窗口、说不准放没放成，都不叫。对方是复制还是只要了路径不知道，所以别去删用户的文件。
 - `.keys_from("search")` 让同一页上 `key` 是 `search` 的输入框带着这个列表走：光标留在框里，↑ ↓、翻页键和回车归列表（回车等于点那一行，框的 `.submit` 收不到），框空着时开了的数字键、按住空格看，还有 Home、End、Delete 也归列表，字一变回到第一行。这个框要写 `.send(SendWhen::Every)`：用停手交字时，字还没交出去就按的回车归框，不选行。宫格没有这个。
@@ -1395,7 +1399,7 @@ fn rows(&self, request: RowsRequest<'_>) -> Vec<Row> {
 
 调用一次 `let t = cx.time();`。用 `t.unix_ms` 记 UTC 时刻，用 `t.local_ms` 算本地日期。后者是有符号毫秒，允许早于 1970 年。时区直接读 `t.utc_offset_minutes` 或 `cx.utc_offset_minutes()`。等待时长用 `Wait.millis`。单独读时间还可以用 `cx.now_ms()` 和 `cx.local_ms()`，二者返回 `u64`。Node 用 `cx.env.time()`，字段是 `unixMs`、`localMs` 和 `utcOffsetMinutes`。前两个用 `bigint`。
 
-页面上走的倒计时用 `time_text`，不需要定时器。要在某个时刻做事，用 `timer/v1`，它在系统服务里：
+页面上走的倒计时用 `time_text`，不需要定时器。要在某个时刻做事，用 `timer/v1`。在 `Cargo.toml` 的 `[package.metadata.fuyu]` 里把它并入 `uses`，例如 `uses = ["timer/v1"]`。下面这行放进 `[dependencies]`，把 `<sdk>` 换成开发包路径。
 
 ```toml
 fuyu-system-base = { path = "<sdk>/system/base" }
@@ -1403,12 +1407,25 @@ fuyu-system-base = { path = "<sdk>/system/base" }
 
 | 方法 | 参数 | 说明 |
 |---|---|---|
-| `every` | `Every { id: String, millis: u64 }` | 大约每隔这么久，最少 1000 毫秒。不保存，每次 `start` 重新登记 |
+| `every` | `Every { id: String, millis: u64 }` | 大约每隔这么久，最少 1000 毫秒。不保存。常驻任务在 `start` 登记，只给窗口用的等窗口可见再登记 |
 | `after` | `After { id: String, millis: u64, notice: Option<Notice> }` | 过这么久响一次，浮屿重启后还在 |
 | `ensure` | 同 `after` 的 `After` | 这个 `id` 还在就不动，回 `false`；没有才设。插件起来时重新登记用它 |
 | `at` | `At { id: String, at_ms: i64, notice: Option<Notice> }` | 到某个时刻响一次，重启后还在 |
 | `cancel` | `Cancel { id: String }` | 撤掉，返回有没有这一条 |
 | `now` | `()` | `Now { unix_ms: i64, utc_offset_minutes: i32 }` |
+
+表里是字段速查。这些请求标了 `#[non_exhaustive]`，包外要用构造函数。下面的 `let` 放在函数里，只构造请求。登记和撤销的完整调用见[窗口可见时每秒读一次](#窗口可见时每秒读一次)。
+
+```rust
+use fuyu_system_base::timer::{After, At, Cancel, Every};
+
+let every = Every::new("strip.sample".into(), 1_000_u64);
+let cancel = Cancel::new(every.id.clone());
+let after = After::new("break".into(), 60_000);
+let at = At::new("alarm".into(), 1_900_000_000_000_i64);
+```
+
+`id` 在插件内共用，长度为 1 到 128 字节。先订 `TimerV1::due()`，只收自己要的 `due.id`。`cx.unwatch` 只退订，停表还要用原 id 调 `cancel`。`Ok(false)` 表示已没有这条定时。
 
 `at_ms` 和 `due` 里的时刻是 `i64`，`cx.now_ms()` 是 `u64`，填的时候写 `as i64`。一个插件最多 256 个定时。
 
@@ -1820,7 +1837,174 @@ cx.send(async move {
 | `top_programs` | `TopProgramsRequest { limit }` | `Vec<ProgramUse>`：最占处理器的和最占内存的各 `limit` 个，合在一起、不重复、不排序；一个程序的多个进程合成一行 |
 | `disk`、`battery` | `()` | 系统盘 `Option<DiskInfo>`、电池 `Option<BatteryInfo>`，没有就是 `None` |
 
-没人问就不采样，要多久读一次由插件自己用定时器定，页面看不见时别问。占用是「离上次有人问」这段时间的；头一次问会自己等 0.2 秒。订阅 `displays_awake()` 来 `DisplaysAwake { awake }`，屏幕熄了就停。
+在 `[package.metadata.fuyu]` 的 `uses` 里加 `"sysinfo/v1"`。在 `[dependencies]` 里加 `fuyu-system-machine = { path = "<sdk>/system/machine" }`，把 `<sdk>` 换成开发包路径。表里的请求也有 `#[non_exhaustive]`。包外这样构造，`let` 放在函数里。
+
+```rust
+use fuyu_system_machine::sysinfo::{BaseRequest, GpuRequest, TopProgramsRequest};
+
+let base = BaseRequest::new().with_memory(true).with_network(true).with_cpu_temperature(false);
+let gpu = GpuRequest::new().with_detail(true).with_memory(true);
+let top = TopProgramsRequest::new(5);
+```
+
+`BaseRequest::new()` 的三个开关默认都关。没人问就不采样。拿到 `BaseReading` 后这样读。
+
+| 字段 | 单位和缺值 |
+|---|---|
+| `cpu_percent`、`cores` | 总占用和各核占用，0 到 100。各插件共用采样，通常比较前后两次计数。当前实现首次或间隔达到 60 秒时会采约 200 毫秒。400 毫秒内再问可复用读数 |
+| `memory_used_bytes`、`memory_total_bytes` | 已用是 `Option<u64>`，没要时为 `None`。总量是 `u64`。都是字节，除以 1,048,576 得 MiB。算比例前先确认总量大于 0 |
+| `network` | `Option<NetworkRate>`。没要或没有可比计数时为 `None`。首次或旧样本过期时先记计数，下次再算。`down_bytes_per_sec` 是接收，`up_bytes_per_sec` 是发送，都是 `u64` 字节/秒，不用再除以间隔 |
+| `cpu_temperature` | 没要时为 `None`。要了也要分别看 `sensor_c`（处理器传感器）和 `zone_c`（主板热区），两项都是 `Option<f64>`，单位 °C。Mac 两项都为空 |
+
+#### 窗口可见时每秒读一次
+
+沿用[选屏示例的清单](examples/taskbar-screen/rust/Cargo.toml)和[文案](examples/taskbar-screen/rust/text/)。接入点只取岛页 `main` 和窗口 `strip`，保留 `display` 设置。下面是简化的 `src/lib.rs`。用户点开窗口后，上行显示已用内存，下行显示下载速度。
+
+保留 `fuyu-plugin`、`serde` 和 `fuyu-contracts-island`，加上第 8 节的 `fuyu-system-base` 和上面的 `fuyu-system-machine`。本例用 `uses = ["island/v1", "timer/v1", "sysinfo/v1"]`。保留列屏按钮时再加 `"screen/v1"`。
+
+```rust
+use fuyu_contracts_island::{IslandV1, OpenWindow};
+use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Surface, Texts, Watch, api::Caller};
+use fuyu_plugin::view::{Size, button, column, text};
+use fuyu_system_base::timer::{Cancel, Every, TimerV1};
+use fuyu_system_machine::sysinfo::{BaseReading, BaseRequest, SysinfoV1};
+use serde::{Deserialize, Serialize};
+
+const ID: &str = "strip.sample";
+fn target() -> Surface { Surface::new(Point::Window, "strip") }
+
+#[derive(Default, Serialize, Deserialize)]
+pub struct Meter {
+    #[serde(skip)]
+    live: Live,
+}
+
+#[derive(Default)]
+struct Live {
+    screen: Option<Watch>,
+    due: Option<Watch>,
+    armed: bool,
+    switching: bool,
+    busy: bool,
+    round: u64,
+    value: Option<BaseReading>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum Act {
+    Open,
+    #[serde(skip)] Awake(bool),
+    #[serde(skip)] Tick,
+    #[serde(skip)] Timer(bool, Result<(), Failure>),
+    #[serde(skip)] Read(u64, Option<BaseReading>),
+}
+
+impl Live {
+    fn set(&mut self, on: bool, cx: &mut Cx<Act>) {
+        if on != self.due.is_some() {
+            self.round += 1;
+            self.value = None;
+            if on {
+                self.due = Some(cx.watch_some(TimerV1::due(), (), |d| (d.id == ID).then_some(Act::Tick)));
+            } else if let Some(w) = self.due.take() {
+                cx.unwatch(w);
+            }
+        }
+        if self.switching || self.armed == on { return; }
+        self.switching = true;
+        let timer = cx.service::<TimerV1>();
+        cx.run(async move {
+            if on {
+                timer.every(Caller::default(), Every::new(ID.into(), 1_000)).await
+            } else {
+                timer.cancel(Caller::default(), Cancel::new(ID.into())).await.map(|_| ())
+            }
+        }, move |result| Act::Timer(on, result));
+    }
+}
+
+impl Plugin for Meter {
+    type Act = Act;
+    const TEXT: Texts = Texts {
+        zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml"),
+    };
+
+    fn visible(&mut self, s: &Surface, shown: bool, cx: &mut Cx<Act>) {
+        let m = &mut self.live;
+        if s != &target() || shown == m.screen.is_some() { return; }
+        if shown {
+            m.screen = Some(cx.watch(SysinfoV1::displays_awake(), (), |d| Act::Awake(d.awake)));
+        } else if let Some(w) = m.screen.take() {
+            cx.unwatch(w);
+            m.set(false, cx);
+        }
+    }
+
+    fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
+        let m = &mut self.live;
+        match act {
+            Act::Open => {
+                let island = cx.service::<IslandV1>();
+                let open = OpenWindow::new(target().id);
+                cx.send(async move { island.open_window(Caller::default(), open).await });
+            }
+            Act::Awake(on) => m.set(on && cx.is_visible(&target()), cx),
+            Act::Timer(on, result) => {
+                m.switching = false;
+                m.armed = on && result.is_ok();
+                if let Err(e) = result { eprintln!("{e}"); }
+                if on != m.due.is_some() { m.set(!on, cx); }
+            }
+            Act::Tick => {
+                if m.due.is_none() || !cx.is_visible(&target()) { return; }
+                cx.redraw(&target());
+                if m.busy || !m.armed || m.switching { return; }
+                m.busy = true;
+                let round = m.round;
+                let sys = cx.service::<SysinfoV1>();
+                let req = BaseRequest::new().with_memory(true).with_network(true);
+                cx.run(async move { sys.base(Caller::default(), req).await }, move |r| Act::Read(round, r.ok()));
+            }
+            Act::Read(round, value) => {
+                m.busy = false;
+                if round == m.round && m.due.is_some() && cx.is_visible(&target()) {
+                    m.value = value;
+                    cx.redraw(&target());
+                }
+            }
+        }
+    }
+
+    fn view(&self, s: &Surface, env: &Env) -> Node {
+        if s != &target() { return button(env.t("open")).on(Act::Open).into(); }
+        let r = self.live.value.as_ref();
+        let ram = r.and_then(|v| v.memory_used_bytes).map(|n| format!("{} MiB", n / 1_048_576));
+        let down = r.and_then(|v| v.network).map(|n| format!("{} B/s", n.down_bytes_per_sec));
+        let line = |label: &str, v: Option<String>| text(format!("{label} {}", v.as_deref().unwrap_or("—"))).size(Size::Xs);
+        column([line("RAM", ram), line("↓", down)]).gap(Size::None).into()
+    }
+
+    fn stop(&mut self, cx: &mut Cx<Act>) {
+        self.visible(&target(), false, cx);
+        if self.live.switching && !self.live.armed {
+            let timer = cx.service::<TimerV1>();
+            cx.send(async move { timer.cancel(Caller::default(), Cancel::new(ID.into())).await.map(|_| ()) });
+        }
+    }
+}
+
+fuyu_plugin::export!(Meter);
+```
+
+先订 `SysinfoV1::displays_awake()`。等 `DisplaysAwake` 的 `awake` 为 `true`，再订 `due`、开表。熄屏只留亮屏订阅，隐藏连它也退掉。`switching` 让登记和撤销排队，收到答复后再按当前需要开停。插件停止时若登记还没回，就直接发撤销请求。示例不自动重试失败的定时器调用。
+
+`busy` 到读完才清，错过的秒不补。停表不会取消已发出的 `base`。重新显示或亮屏后，旧轮次的结果只能清掉 `busy`。读取失败或字段缺失显示 `—`，真实的 0 照常显示。
+
+SDK 先更新可见性再调 `visible`。`act` 默认让所有可见页重画。到点和收到有效答复时用 `cx.redraw` 只刷目标窗。SDK 会比较序列化后的状态，变了才发存档。临时曲线也放在 `#[serde(skip)]` 的 `live` 里，限制点数。选屏、单位等用户偏好放清单设置。
+
+- **选屏**。Windows 横向任务栏用 `window = "taskbar"`。`screen` 填 `primary` 或 `screen/v1` 的显示器 id，`screen_setting` 指向优先读取的字符串设置。所有插件、所有屏幕合计只占一处。别传 `instance` 或 `at`。主动隐藏仍占位，关闭才释放。见[选屏、隐藏和关闭](examples/taskbar-screen/README.md)。
+- **任务栏短时消失**。小条已经显示过，主程序会继续找位置。`visible` 收到 `false` 时停采，等再次可见再采。不要循环开窗。首次打开就没位置或没有横向任务栏，可能报 `busy` 或 `unsupported`。
+- **浮屿重启**。别假定小条会自动重开。选屏设置只管放在哪。保留岛页按钮，让用户点开。主动重新显示也需要用户操作。Mac 没有这种小条，改用同 id 的[普通窗口](#自己的窗口)，放开示例的 Windows 限制，或从[菜单栏项目](examples/menu-item/)打开弹窗。实际遮挡、恢复和两行能否放下都要在真机确认。
 
 ### U 盘和移动硬盘 `VolumesV1`
 

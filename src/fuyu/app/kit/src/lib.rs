@@ -54,6 +54,7 @@ mod fit;
 mod glow;
 mod live;
 mod paste_hold;
+mod places;
 mod popup;
 mod shortcut;
 mod smaller;

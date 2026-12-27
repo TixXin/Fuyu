@@ -231,6 +231,7 @@ dependencies = [
  "fuyu-system-capture",
  "fuyu-system-desktop",
  "fuyu-system-input",
+ "fuyu-system-integration",
  "fuyu-system-legacy",
  "fuyu-system-machine",
  "fuyu-system-net",
@@ -405,6 +406,7 @@ dependencies = [
  "app-shell-ui",
  "futures",
  "fuyu-api",
+ "fuyu-contracts-plugins",
  "fuyu-system-desktop",
  "gpui",
  "gpui_platform",
@@ -414,6 +416,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]

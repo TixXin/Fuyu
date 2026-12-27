@@ -16,7 +16,10 @@ use app_shell_core::{
 use gpui::{AnyElement, App, IntoElement, Pixels, SharedString, Size, Window, div};
 
 mod card_keys;
+mod trail;
+pub use crate::island::trail::TrailTarget;
 pub use card_keys::CardKeyTarget;
+pub use trail::{TrailId, TrailReply};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Standing {
@@ -238,6 +241,10 @@ pub trait Host {
     }
 
     fn told(&self, deed: Deed, cx: &mut App);
+
+    fn try_trail(&self, _target: &TrailTarget, _cx: &mut App) -> TrailReply {
+        TrailReply::Rejected
+    }
 
     fn utc_offset_minutes(&self) -> i32;
 

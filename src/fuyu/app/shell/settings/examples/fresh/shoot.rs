@@ -133,6 +133,8 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
     };
     let samples = if shot.page.starts_with("home") {
         items::setup(&mut source, shot.page, &bar)
+    } else if matches!(shot.page, "look" | "bar" | "panel" | "motion") {
+        items::setup(&mut source, "rich", &bar)
     } else {
         Vec::new()
     };
@@ -170,6 +172,9 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
             return find::search(shot, view, window, cx);
         };
         view.go(target.into(), window, cx);
+        if shot.page == "backup" {
+            view.capture_backups(items::backups(), cx);
+        }
         if shot.sixty && let Some((filter, query)) = sixty::filter(shot.page) {
             let mut place = serde_json::to_value(view.bookmark(window, cx))?;
             place["filter"] = filter.into();
