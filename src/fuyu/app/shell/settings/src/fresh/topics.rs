@@ -52,6 +52,9 @@ fn note(page: &str) -> Option<Word> {
 
 impl FreshSettings {
     fn topic_sections(&self, lang: Lang) -> Vec<Section> {
+        if self.at == pages::HOME {
+            return self.idle_sections(lang);
+        }
         let now = self.known.now(lang);
         let mut sections: Vec<_> = pages::sources(&self.at).iter().filter_map(|id| old::find(id)).flat_map(|page| page.sections(&now)).collect();
         for section in &mut sections {
@@ -177,7 +180,12 @@ impl FreshSettings {
         }));
     }
 
+    pub(super) fn forget_topic(&mut self) {
+        self.topics.done = None;
+    }
+
     pub(super) fn remember(&mut self, key: SharedString, title: SharedString, from: Option<Before>, cx: &mut Context<Self>) {
+        self.forget_bar_undo();
         self.topics.done = Some(Done { page: self.at.clone(), key, title, from, undone: false });
         cx.notify();
     }

@@ -204,6 +204,7 @@ impl FreshSettings {
                 self.stage.undo = None;
             }
         }
+        self.follow_idle(window, cx);
         if changed || force || self.stage.measured != measured {
             self.stage.measured = measured;
             self.show_order(window, cx);

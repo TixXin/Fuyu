@@ -109,6 +109,8 @@ impl FreshSettings {
             });
         panel.children(hint).children(detail).children(trouble)
             .children((stage.island.is_some() || !board.items.is_empty()).then(|| stage.order.clone()))
+            .children((!stage.idle.is_empty() && !self.bare).then(|| div().w_full().pt(theme.space(Size::M)).child(self.form.clone())))
+            .children(self.topic_feedback(theme, cx))
             .into_any_element()
     }
 }

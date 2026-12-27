@@ -88,6 +88,11 @@ impl Board {
         Self { saved, items, originals, automatic, offered, origins, invalid }
     }
 
+    pub fn is_idle(&self, id: &str, offers: &[Offer]) -> bool {
+        let is_away = self.origins.get(id).is_none_or(|origin| origin.lock == Some(Word::BarAway));
+        is_away && offers.iter().any(|offer| offer.key == id)
+    }
+
     pub fn editable(&self, id: &str) -> bool {
         !self.invalid && self.origins.get(id).is_some_and(|o| o.lock.is_none())
     }
@@ -222,13 +227,13 @@ impl FreshSettings {
         let board = &stage.board;
         let mut spec = OrderSpec::new(Word::BarItems.shared(lang));
         spec.scroll = Some(self.scroll.clone());
-        spec.disabled = stage.unreadable || (!board.items.is_empty() && !board.items.iter().any(|i| board.editable(&i.id)));
+        spec.disabled = stage.unreadable || (stage.idle.is_empty() && !board.items.is_empty() && !board.items.iter().any(|i| board.editable(&i.id)));
         spec.empty_reason = if self.known.facts.bar.is_empty() { Word::BarEmpty } else { Word::BarInactive }.shared(lang);
         if board.invalid {
             spec.empty_reason = Word::BarUnavailable.shared(lang);
             return spec;
         }
-        if !board.items.iter().any(|item| board.editable(&item.id)) {
+        if !board.items.iter().any(|item| board.editable(&item.id)) && self.stage.idle.is_empty() {
             let has_plugins = !self.known.facts.cards.is_empty();
             let runs = self.known.facts.cards.iter().any(|card| !matches!(card.status, Status::Off { .. }));
             spec.disabled = stage.unreadable;
@@ -244,7 +249,7 @@ impl FreshSettings {
         let mut trays: [Vec<Row>; 5] = Default::default();
         for item in items {
             let id = SharedString::from(item.id.clone());
-            if board.origins[&item.id].lock == Some(Word::BarMissing) {
+            if board.origins[&item.id].lock == Some(Word::BarMissing) || board.is_idle(&item.id, &self.known.facts.bar) {
                 continue;
             }
             if stage.busy || !board.editable(&id) {
