@@ -339,6 +339,10 @@ fn escape_restores_the_more_button_in_an_active_window(cx: &mut TestAppContext) 
     bench.keys("escape");
     bench.wait(1_000);
     assert_eq!(bench.face(), Face::Bar);
+    for _ in 0..2 {
+        bench.cx.update(|window, cx| window.simulate_next_frame(cx));
+        bench.redraw();
+    }
     assert!(bench.cx.update(|window, _| trigger.is_focused(window)));
     assert!(activations(&bench).is_empty());
 }
