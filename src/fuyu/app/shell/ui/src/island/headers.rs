@@ -1,4 +1,5 @@
 use app_kit::{Size, Theme, button::Button, popover::Popover, unit};
+use app_shell_core::pages::layout::{Dock, Sides};
 use gpui::{
     AnyElement, App, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Window,
     div,
@@ -36,6 +37,31 @@ impl Island {
         let everywhere = entries.iter().filter(|entry| entry.pages.is_empty());
         let shown = entries.iter().filter(here).chain(everywhere);
         shown.collect()
+    }
+
+    pub(crate) fn empty_pages(&self) -> (Word, Option<Word>) {
+        let book = self.book();
+        let mut hidden = false;
+        let mut wings = Sides::default();
+        for page in book.pages.iter().filter(|page| page.enabled) {
+            if book.layout.is_hidden(&page.id) {
+                hidden = true;
+                continue;
+            }
+            match book.layout.dock(&page.id, book.sides) {
+                Dock::Top => return (Word::NoPages, None),
+                Dock::Left => wings.left = true,
+                Dock::Right => wings.right = true,
+            }
+        }
+        let location = match (wings.left, wings.right) {
+            (true, true) => Word::PagesBoth,
+            (true, false) => Word::PagesLeft,
+            (false, true) => Word::PagesRight,
+            (false, false) if hidden => return (Word::PagesHidden, Some(Word::ShowPagesHint)),
+            (false, false) => return (Word::NoPages, Some(Word::NoPagesHint)),
+        };
+        (location, hidden.then_some(Word::OtherPagesHidden))
     }
 
     pub(crate) fn ask_settings(&self, cx: &mut App) {

@@ -8,7 +8,7 @@ use app_kit::{
 use app_shell_core::place::Notch;
 use gpui::{
     Animation, AnimationExt, AnyElement, App, Bounds, Context, FocusHandle, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, Pixels, Role, ScrollHandle, SharedString, SpringAnimation,
+    MouseButton, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, SpringAnimation,
     StatefulInteractiveElement, Styled, Window, canvas, div, prelude::FluentBuilder, px, relative,
     size, transparent_black,
 };
@@ -136,12 +136,18 @@ impl Panel<'_> {
         let available = (height - gap - bottom).max(0.0);
         let floor = row + f32::from(theme.space(Size::L).to_pixels(rem));
         let card = self.card.as_ref().map(|card| {
+            let reserve = gap + floor;
+            let (room, reserve) = if self.active.is_none() {
+                ((available - reserve).max(0.0), 0.0)
+            } else {
+                (available, reserve)
+            };
             window.with_rem_size(Some(rem), |window| {
-                card.place(available, gap + floor, host, theme, window, cx)
+                card.place(room, reserve, host, theme, window, cx)
             })
         });
         let left = available - card.as_ref().map_or(0.0, |card| card.height + gap);
-        let alone = card.is_some() && left < floor - 1.0;
+        let alone = self.active.is_some() && card.is_some() && left < floor - 1.0;
         let focus = self.page_focus(alone, window, cx);
         let body = (!alone).then(|| self.body(host, theme, left, &focus, window, cx));
         lettered(theme)
@@ -347,13 +353,7 @@ impl Panel<'_> {
         cx: &mut Context<Island>,
     ) -> AnyElement {
         let Some(page) = self.active else {
-            let empty = Empty::new(
-                "no-pages",
-                EmptyKind::Nothing,
-                Word::NoPages.text(theme.lang),
-            )
-            .hint(Word::NoPagesHint.text(theme.lang));
-            return centered(empty).into_any_element();
+            return VacantPanel { island: cx.entity(), height }.into_any_element();
         };
         let initial = size(
             px(self.width - 2.0 * SIDE * self.share),
@@ -431,6 +431,55 @@ impl Panel<'_> {
             .children(self.arrow(true, theme, cx))
             .on_children_prepainted(protect(cx.weak_entity(), |body| &body[2..]))
             .into_any_element()
+    }
+}
+
+#[derive(IntoElement)]
+struct VacantPanel {
+    island: gpui::Entity<Island>,
+    height: f32,
+}
+
+impl RenderOnce for VacantPanel {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = Theme::of(cx);
+        let lang = theme.lang;
+        let (title, hint) = self.island.read(cx).empty_pages();
+        let action = (title == Word::PagesHidden).then(|| {
+            let island = self.island.downgrade();
+            Button::new("show-pages", Word::OpenSettings.text(lang))
+                .style(ButtonStyle::Primary)
+                .on_press(move |_, cx| {
+                    drop(island.update(cx, |island, cx| island.ask_settings(cx)));
+                })
+        });
+        let row = f32::from(theme.control_height(Size::M).to_pixels(window.rem_size()));
+        if self.height < 4.0 * row {
+            let text = match hint {
+                Some(Word::OtherPagesHidden) => {
+                    format!("{} · {}", title.text(lang), Word::OtherPagesHidden.text(lang)).into()
+                }
+                _ => title.shared(lang),
+            };
+            return div()
+                .w_full()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .gap(theme.space(Size::L))
+                .child(div().id("no-pages").role(Role::Status).aria_label(text.clone()).child(text))
+                .children(action);
+        }
+        let mut empty = Empty::new("no-pages", EmptyKind::Nothing, title.text(lang));
+        if let Some(hint) = hint {
+            empty = empty.hint(hint.text(lang));
+        }
+        if let Some(action) = action {
+            empty = empty.action(action);
+        }
+        centered(empty).flex_1().min_h_0()
     }
 }
 

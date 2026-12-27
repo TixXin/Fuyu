@@ -136,7 +136,65 @@ fn it_opens_where_it_was_left_and_forgets_a_page_that_is_gone(cx: &mut TestAppCo
     assert_eq!(bench.active().as_deref(), Some("a"));
     bench.ask(|island, _, cx| island.set_pages(Vec::new(), cx));
     assert_eq!(bench.face(), Face::Panel);
-    assert!(bench.shows("还没有插件"));
+    assert!(bench.shows("暂无可显示的页面"));
+    assert!(!bench.shows("打开设置"));
+}
+
+#[gpui::test]
+fn hidden_pages_offer_settings_without_revealing_or_reopening_a_page(cx: &mut TestAppContext) {
+    use app_shell_core::pages::layout::{Dock, Sides};
+
+    let mut settings = IslandSettings::default();
+    settings.layout.hidden = vec!["a".into(), "b".into(), "c".into()];
+    settings.layout.set_dock("a", Dock::Left);
+    settings.layout.set_dock("missing", Dock::Right);
+    let mut bench = super::bench_with(cx, settings);
+    bench.ask(|island, window, cx| {
+        island.set_sides(Sides { left: true, right: true }, cx);
+        island.unfold(OpenedBy::Click, window, cx);
+    });
+    bench.wait(1_000);
+    assert!(bench.shows("所有页面都已隐藏"));
+    assert!(!bench.shows("page a"));
+    bench.press("打开设置");
+    assert_eq!(bench.host.settings.get(), 1);
+    assert_eq!(bench.active(), None);
+    assert!(bench.deeds().is_empty());
+    bench.ask(|island, _, cx| island.set_pages(Vec::new(), cx));
+    assert!(bench.shows("暂无可显示的页面"));
+    assert!(!bench.shows("打开设置"));
+}
+
+#[gpui::test]
+fn only_enabled_wings_with_visible_pages_are_named(cx: &mut TestAppContext) {
+    use app_shell_core::pages::layout::{Dock, Sides};
+
+    let mut settings = IslandSettings::default();
+    settings.layout.set_dock("a", Dock::Left);
+    settings.layout.set_dock("b", Dock::Right);
+    settings.layout.set_hidden("c", true);
+    settings.layout.set_hidden("removed", true);
+    let mut bench = super::bench_with(cx, settings);
+    bench.ask(|island, window, cx| {
+        island.set_sides(Sides { left: true, right: true }, cx);
+        island.unfold(OpenedBy::Click, window, cx);
+    });
+    bench.wait(1_000);
+    assert!(bench.nodes().iter().any(|node| {
+        node.label() == Some("页面在左右两翼") && node.description() == Some("其余页面已隐藏")
+    }));
+    assert!(!bench.shows("page c"));
+    for (key, location) in [("a", "页面在左翼"), ("b", "页面在右翼")] {
+        bench.ask(|island, _, cx| island.set_pages(vec![page(key)], cx));
+        assert!(bench.nodes().iter().any(|node| {
+            node.label() == Some(location) && node.description().is_none()
+        }));
+        assert!(!bench.shows("打开设置"));
+    }
+    assert!(bench.deeds().is_empty());
+    bench.ask(|island, _, cx| island.set_sides(Sides { left: true, right: false }, cx));
+    assert!(bench.shows("inside b"));
+    assert_eq!(bench.deeds(), [seen("b", true)]);
 }
 
 #[gpui::test]

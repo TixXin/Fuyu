@@ -41,6 +41,54 @@ fn pages_without_room_wait_in_a_menu_and_can_be_opened(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
+fn duplicate_names_follow_the_users_order_across_the_more_button(cx: &mut TestAppContext) {
+    let mut settings = app_shell_core::settings::IslandSettings::default();
+    settings.panel.width = 480.0;
+    settings.layout.order = NAMES.iter().rev().map(|key| key.to_string()).collect();
+    for key in ["a", "m", "n", "y", "z"] {
+        settings.layout.set_name(key, Some("录音库"));
+    }
+    settings.layout.set_hidden("m", true);
+    let mut bench = super::bench_with(cx, settings.clone());
+    bench.ask(|island, window, cx| {
+        island.set_pages(NAMES.into_iter().map(page).collect(), cx);
+        island.unfold(OpenedBy::Click, window, cx);
+    });
+    bench.wait(1_000);
+    let shown = tabs(&mut bench);
+    assert_eq!(&shown[..3], ["录音库 · 同名页 1/4", "录音库 · 同名页 2/4", "page x"]);
+    bench.press("录音库 · 同名页 2/4");
+    assert_eq!(bench.active().as_deref(), Some("y"));
+    bench.press("更多页面");
+    bench.wait(1_000);
+    bench.keys("end");
+    assert!(bench.nodes().iter().any(|node| {
+        node.role() == Role::MenuItemRadio && node.label() == Some("录音库")
+            && node.description() == Some("同名页 4/4")
+    }));
+    assert_eq!(bench.active().as_deref(), Some("y"));
+    bench.press_key("enter");
+    bench.wait(1_000);
+    assert_eq!(bench.active().as_deref(), Some("a"));
+    assert!(bench.shows("更多页面：录音库 · 同名页 4/4"));
+    let focus = bench.cx.update(|window, cx| window.focused(cx));
+    bench.press_key("enter");
+    bench.wait(1_000);
+    assert!(bench.shows("更多页面"));
+    bench.keys("escape");
+    assert_eq!(bench.face(), crate::Face::Panel);
+    assert_eq!(bench.active().as_deref(), Some("a"));
+    assert_eq!(bench.cx.update(|window, cx| window.focused(cx)), focus);
+    bench.ask(|island, window, cx| island.go("n", window, cx));
+    assert!(bench.shows("更多页面：录音库 · 同名页 3/4"));
+    settings.panel.width = 900.0;
+    bench.ask(|island, _, cx| island.set_settings(settings, cx));
+    bench.wait(1_000);
+    assert!(tabs(&mut bench).contains(&"录音库 · 同名页 3/4".to_owned()));
+    assert_eq!(bench.active().as_deref(), Some("n"));
+}
+
+#[gpui::test]
 fn a_few_pages_need_no_menu(cx: &mut TestAppContext) {
     let mut bench = opened(6, cx);
     assert_eq!(tabs(&mut bench).len(), 6);
