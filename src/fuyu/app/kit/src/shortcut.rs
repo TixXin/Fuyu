@@ -6,6 +6,7 @@ use gpui::{App, Context, Entity, EntityId, FocusHandle, Focusable, Global, KeyCo
 use crate::{button::Pressing, control::clock};
 
 pub(crate) const TYPING: &str = "Typing";
+pub(crate) const PICKING: &str = "Picking";
 const EDITING: [&str; 13] = ["a", "c", "v", "x", "y", "z", "left", "right", "up", "down", "home", "end", "backspace"];
 const MOVING: [&str; 10] = ["enter", "space", "tab", "escape", "left", "right", "up", "down", "home", "end"];
 const STUCK: Duration = Duration::from_millis(1200);
@@ -182,7 +183,7 @@ pub fn editor_focus(window: &Window, cx: &App) -> EditorFocus {
     if let Some(focus) = within(window, cx, |room| room.inputs.values().find_map(|read| read(window, cx))).flatten() {
         return focus;
     }
-    if window.context_stack().iter().any(|context| context.contains(TYPING) || context.contains("Input")) {
+    if window.context_stack().iter().any(|context| context.contains(TYPING) || context.contains(PICKING) || context.contains("Input")) {
         EditorFocus::Arrows
     } else {
         EditorFocus::Control
@@ -459,6 +460,9 @@ fn belongs_elsewhere(pressed: &Keystroke, contexts: &[KeyContext], on_floor: boo
     if typing {
         return if bare { !function } else { EDITING.contains(&key) };
     }
+    if contexts.iter().any(|context| context.contains(PICKING)) {
+        return bare && !function;
+    }
     bare && !on_floor && MOVING.contains(&key)
 }
 
@@ -519,6 +523,14 @@ mod tests {
         cx.redraw();
         cx.simulate_keystrokes("a");
         assert_eq!(count(cx), Some(0));
+    }
+
+    #[test]
+    fn a_closed_list_keeps_letters_but_not_shortcuts() {
+        let picking = [KeyContext::parse(PICKING).unwrap()];
+        let elsewhere = |keys: &str| belongs_elsewhere(&read(keys).unwrap(), &picking, false);
+        assert!(elsewhere("K") && elsewhere("Down"));
+        assert!(!elsewhere("Ctrl+Z") && !elsewhere("F5"));
     }
 
     #[test]
