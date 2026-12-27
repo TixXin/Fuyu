@@ -198,7 +198,7 @@ impl Render for Island {
         self.draws.set(self.draws.get() + 1);
         self.popups.clear();
         self.window.set(Some(window.window_handle()));
-        if self.picture.is_none() {
+        if self.picture.is_none() && !self.is_hidden() {
             self.watch_window_edge(window, cx);
         }
         self.turn_to_card(window, cx);
@@ -221,6 +221,9 @@ impl Render for Island {
         self.cut_window(shape);
         self.put_down(window, cx);
         self.keep_moving(window, cx);
+        if self.is_hidden() && self.said.is_none() {
+            return div().into_any_element();
+        }
         let layer = |width: f32, opacity: f64, inside: AnyElement| {
             div()
                 .absolute()

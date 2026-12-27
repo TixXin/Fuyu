@@ -99,7 +99,7 @@ impl Island {
 
     fn follow_presses(&mut self) {
         let passes = self.desk.banners().shown().is_some_and(|one| !one.stays());
-        let wanted = self.is_open() || self.lists_more() || self.shows_peek() || passes;
+        let wanted = !self.is_hidden() && (self.is_open() || self.lists_more() || self.shows_peek() || passes);
         if wanted != self.follows_presses
             && let Some(signals) = self.seat.as_ref().and_then(|seat| seat.signals.as_ref())
         {
@@ -574,7 +574,7 @@ impl Island {
     }
 
     pub fn pressed_outside(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.back_one_layer(window, cx) {
+        if self.is_hidden() || self.back_one_layer(window, cx) {
             return;
         }
         if self.is_open() {

@@ -611,6 +611,20 @@ fn the_same_widget_can_be_added_again(cx: &mut TestAppContext) {
     });
     assert_eq!(ids, ["1", "2"]);
     assert_eq!(bench.here().as_deref(), Some("a"));
+    selected(&mut bench, "2", 0);
+    bench.ask(|board, cx| board.set_room(size(504.0, 162.0), cx));
+    bench.keys("shift-f10");
+    bench.keys("a right");
+    assert!(bench.nodes().iter().any(|node| {
+        node.role() == Role::MenuItem && node.label() == Some("The a")
+    }));
+    bench.keys("enter");
+    assert_eq!((bench.order(), bench.sizes()), ("aaa".into(), "smm".into()));
+    selected(&mut bench, "3", 1);
+    bench.keys("secondary-z");
+    selected(&mut bench, "2", 0);
+    bench.keys("space");
+    assert_eq!(bench.sizes(), "sl");
 }
 
 #[gpui::test]
