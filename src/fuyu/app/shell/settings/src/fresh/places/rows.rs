@@ -83,7 +83,7 @@ pub(super) fn made(known: &Known, query: &str, lang: Lang) -> Made {
         let title = card.map(|card| said(&card.title, lang)).filter(|title| !title.is_empty())
             .or_else(|| Some(owned.from.clone()).filter(|from| !from.is_empty()))
             .unwrap_or_else(|| plugin.clone().into());
-        let icon = card.and_then(|card| card.icon.clone()).unwrap_or_else(|| "puzzle".into());
+        let icon = card.and_then(|card| card.icon.clone()).unwrap_or_else(|| "app-window".into());
         let row = SwitchRow::new(plugin, title).icon(icon).opens(card.is_some());
         owned.cells.into_iter().fold(row, SwitchRow::cell)
     }).collect();

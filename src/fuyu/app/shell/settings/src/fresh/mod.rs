@@ -49,6 +49,7 @@ use app_kit::{
     input::{EditorFocus, editor_focus},
     side_shell::{SideShell, Sides, SidesChanged},
     stage,
+    stack::{Fill, Stack},
     strip::{Strip, StripButton},
     text::Text,
     unit,
@@ -309,6 +310,7 @@ impl FreshSettings {
             let deeper = f32::from(u8::from(after != to)) - f32::from(u8::from(before != self.at));
             self.send_typed(window, cx);
             self.appearance.leave();
+            self.worn = None;
             self.leave_topic();
             self.pending_scroll = None;
             self.wanted = None;
@@ -446,7 +448,7 @@ impl FreshSettings {
                     .flex()
                     .flex_col()
                     .gap(unit(14.0))
-                    .children(card.map(|card| self.plugin_head(card, lang, cx)))
+                    .children(card.map(|card| Stack::new("head").fill(Fill::Card).padded(Size::L).child(self.plugin_head(card, lang, cx))))
                     .children(card.and_then(|card| self.plugin_news(card, theme, cx)))
                     .children(card.and_then(|card| self.plugin_off(card, theme, cx)).filter(|_| !self.bare))
                     .child(settings)

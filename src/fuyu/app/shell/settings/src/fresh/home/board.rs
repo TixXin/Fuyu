@@ -197,9 +197,6 @@ impl Board {
         if self.items.is_empty() {
             return None;
         }
-        if self.offered.is_empty() || self.items.iter().all(|item| !self.editable(&item.id)) {
-            return Some(Word::BarWaiting);
-        }
         None
     }
 }
@@ -231,15 +228,29 @@ impl FreshSettings {
         spec.scroll = Some(self.scroll.clone());
         spec.disabled = stage.unreadable || (!board.items.is_empty() && !board.items.iter().any(|i| board.editable(&i.id)));
         spec.empty_reason = if self.known.facts.bar.is_empty() { Word::BarEmpty } else { Word::BarInactive }.shared(lang);
-        spec.next = self.known.facts.bar.is_empty().then(|| self.to_market(lang, cx));
         if board.invalid {
             spec.empty_reason = Word::BarUnavailable.shared(lang);
+            return spec;
+        }
+        if !board.items.iter().any(|item| board.editable(&item.id)) {
+            let has_plugins = !self.known.facts.cards.is_empty();
+            let runs = self.known.facts.cards.iter().any(|card| !matches!(card.status, Status::Off { .. }));
+            spec.disabled = stage.unreadable;
+            spec.empty_reason = match (has_plugins, runs) {
+                (false, _) => Word::BarEmpty,
+                (true, false) => Word::BarAllOff,
+                (true, true) => Word::BarNoneYet,
+            }.shared(lang);
+            spec.next = Some(if has_plugins && !runs { self.to_plugins(lang, cx) } else { self.to_market(lang, cx) });
             return spec;
         }
         let items = stage.pending.as_ref().map_or(board.items.as_slice(), |pending| pending.items.as_slice());
         let mut trays: [Vec<Row>; 5] = Default::default();
         for item in items {
             let id = SharedString::from(item.id.clone());
+            if board.origins[&item.id].lock == Some(Word::BarMissing) {
+                continue;
+            }
             if stage.busy || !board.editable(&id) {
                 spec.locked.insert(id.clone());
             }
