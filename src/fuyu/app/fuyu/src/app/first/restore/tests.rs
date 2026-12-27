@@ -288,3 +288,122 @@ fn a_failed_save_does_not_leave_a_live_queue_or_silently_retry_the_confirmation(
     assert_eq!(preview(&again, &kept, &stock), shown);
     assert!(again.record.pending.is_empty());
 }
+
+fn received(inbox: &mut futures::channel::mpsc::UnboundedReceiver<Input>) -> Answer {
+    let Input::Restore(answer) = inbox.try_recv().unwrap() else { panic!() };
+    answer
+}
+
+#[test]
+fn neither_queued_button_can_decide_for_a_different_list_or_runtime() {
+    let home = tempfile::tempdir().unwrap();
+    let (kept, mut guide) = open(home.path(), true);
+    kept.set(old::SWITCHES, &json!({"calendar": true})).unwrap();
+    let mut stock = shelf(&guide, &[("calendar", PluginRuntime::Rust), ("timer", PluginRuntime::Node)]);
+    let a = preview(&guide, &kept, &stock);
+    guide.lang = Lang::En;
+    let translated = preview(&guide, &kept, &stock);
+    guide.lang = Lang::Zh;
+    kept.set(old::SWITCHES, &json!({"calendar": true, "@other/clock": true})).unwrap();
+    let with_manual = preview(&guide, &kept, &stock);
+    kept.set(old::SWITCHES, &json!({"calendar": true})).unwrap();
+    stock.items[0].runtime = PluginRuntime::Node;
+    let runtime_changed = preview(&guide, &kept, &stock);
+    kept.set(old::SWITCHES, &json!({"timer": true})).unwrap();
+    let b = preview(&guide, &kept, &stock);
+    let (send, mut inbox) = unbounded();
+    let send = Arc::new(send);
+    let (publish, feed) = channel(Arc::downgrade(&send));
+    publish(a);
+    let old = feed.borrow().clone();
+    old.confirm.as_ref().unwrap()();
+    old.skip.as_ref().unwrap()();
+    let confirm = received(&mut inbox);
+    let skip = received(&mut inbox);
+    for fresh in [&translated, &with_manual, &runtime_changed, &b, &State::Complete, &State::Pending] {
+        for answer in [confirm.clone(), skip.clone()] {
+            assert!(feed.borrow().answer(&guide.record, fresh, answer, 0).is_none());
+        }
+    }
+    publish(b);
+    let current = feed.borrow().clone();
+    current.skip.unwrap()();
+    publish(State::WaitingForMarket);
+    let waiting = feed.borrow().clone();
+    assert!(waiting.confirm.is_none() && waiting.skip.is_none());
+    assert!(waiting.answer(&guide.record, &waiting.state, confirm, 0).is_none());
+    assert!(waiting.answer(&guide.record, &waiting.state, skip, 0).is_none());
+    let valid = received(&mut inbox);
+    assert!(waiting.answer(&guide.record, &waiting.state, valid.clone(), 1).is_none());
+    let next = waiting.answer(&guide.record, &waiting.state, valid, 0).unwrap();
+    assert_eq!(next.restoration, Decision::Skipped);
+    assert!(next.pending.is_empty());
+    assert_eq!(guide.record.restoration, Decision::Ask);
+}
+
+#[test]
+fn two_windows_can_commit_only_the_first_answer_even_after_a_batch_finishes() {
+    for confirm_first in [true, false] {
+        let home = tempfile::tempdir().unwrap();
+        let (kept, mut guide) = open(home.path(), true);
+        kept.set(old::SWITCHES, &json!({"calendar": true, "@other/clock": true})).unwrap();
+        let stock = shelf(&guide, &[("calendar", PluginRuntime::Node)]);
+        let ready = preview(&guide, &kept, &stock);
+        let (send, mut inbox) = unbounded();
+        let send = Arc::new(send);
+        let (publish, feed) = channel(Arc::downgrade(&send));
+        let other = feed.clone();
+        publish(ready.clone());
+        let confirm = feed.borrow().confirm.clone().unwrap();
+        let skip = other.borrow().skip.clone().unwrap();
+        if confirm_first {
+            confirm();
+            skip();
+        } else {
+            skip();
+            confirm();
+        }
+        let decide = |record: &Record, answer| feed.borrow().answer(record, &ready, answer, 0);
+        let next = decide(&guide.record, received(&mut inbox)).unwrap();
+        let mut saved = None;
+        guide.save(&kept, &mut saved, Some(next)).unwrap();
+        let expected = if confirm_first { Decision::Confirmed } else { Decision::Skipped };
+        assert_eq!(guide.record.restoration, expected);
+        assert_eq!(guide.record.pending.len(), usize::from(confirm_first));
+        let late = received(&mut inbox);
+        assert!(decide(&guide.record, late.clone()).is_none());
+        if confirm_first {
+            let id = guide.list.id("calendar");
+            assert_eq!(guide.record.pending, BTreeSet::from([id.clone()]));
+            guide.installed(&id, |_, _| panic!());
+            guide.save(&kept, &mut saved, None).unwrap();
+        }
+        let (_, again) = open(home.path(), true);
+        assert!(again.record.pending.is_empty());
+        assert_eq!(again.record.restoration, expected);
+        assert!(decide(&again.record, late).is_none());
+    }
+}
+
+#[test]
+fn a_storage_error_retires_both_buttons_before_the_same_items_are_offered_again() {
+    let home = tempfile::tempdir().unwrap();
+    let (kept, guide) = open(home.path(), true);
+    kept.set(old::SWITCHES, &json!({"calendar": true})).unwrap();
+    let stock = shelf(&guide, &[("calendar", PluginRuntime::Node)]);
+    let (send, mut inbox) = unbounded();
+    let send = Arc::new(send);
+    let (publish, feed) = channel(Arc::downgrade(&send));
+    publish(preview(&guide, &kept, &stock));
+    let shown = feed.borrow().clone();
+    shown.confirm.unwrap()();
+    shown.skip.unwrap()();
+    publish(State::Storage);
+    let fresh = preview(&guide, &kept, &stock);
+    assert!(feed.borrow().answer(&guide.record, &fresh, received(&mut inbox), 0).is_none());
+    publish(fresh.clone());
+    assert!(feed.borrow().answer(&guide.record, &fresh, received(&mut inbox), 0).is_none());
+    feed.borrow().confirm.as_ref().unwrap()();
+    let new = feed.borrow().answer(&guide.record, &fresh, received(&mut inbox), 0).unwrap();
+    assert_eq!(new.pending, BTreeSet::from([guide.list.id("calendar")]));
+}

@@ -17,6 +17,7 @@ mod panel;
 mod peek;
 mod pins;
 mod popup;
+pub mod restoration;
 mod tabs;
 pub mod taskbar;
 mod timing;

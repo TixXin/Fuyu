@@ -48,6 +48,7 @@ pub struct Item {
 pub struct Plan {
     pub items: Vec<Item>,
     pub manual: usize,
+    switch_revision: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -71,24 +72,46 @@ pub struct Notice {
     pub state: State,
     pub confirm: Option<Respond>,
     pub skip: Option<Respond>,
+    origin: Weak<Plan>,
 }
 
 #[derive(Clone)]
 pub(super) enum Answer {
     Confirm(Arc<Plan>),
-    Skip,
+    Skip(Arc<Plan>),
+}
+
+impl Notice {
+    pub(super) fn answer(&self, record: &Record, fresh: &State, answer: Answer, switch_revision: u64) -> Option<Record> {
+        let shown = match &answer {
+            Answer::Confirm(plan) if matches!(self.state, State::Ready(_)) => plan,
+            Answer::Skip(plan) => plan,
+            _ => return None,
+        };
+        if shown.switch_revision != switch_revision || !Arc::ptr_eq(&self.origin.upgrade()?, shown) {
+            return None;
+        }
+        record.answer(fresh, answer)
+    }
 }
 
 pub(super) fn channel(
     send: Weak<UnboundedSender<Input>>,
 ) -> (impl Fn(State), watch::Receiver<Notice>) {
-    let (updates, feed) = watch::channel(Notice { state: State::Starting, confirm: None, skip: None });
+    let (updates, feed) = watch::channel(Notice {
+        state: State::Starting, confirm: None, skip: None, origin: Weak::new(),
+    });
     let publish = move |state: State| {
         updates.send_if_modified(|notice| {
             if notice.state == state {
                 return false;
             }
-            let mut next = Notice { state, confirm: None, skip: None };
+            let origin = match &state {
+                State::Ready(plan) => Arc::downgrade(plan),
+                State::WaitingForMarket => notice.origin.clone(),
+                _ => Weak::new(),
+            };
+            let mut next = Notice { state, confirm: None, skip: None, origin };
             if let State::Ready(plan) = &next.state {
                 let respond = |answer: Answer| -> Respond {
                     let send = send.clone();
@@ -99,7 +122,7 @@ pub(super) fn channel(
                     })
                 };
                 next.confirm = (!plan.items.is_empty()).then(|| respond(Answer::Confirm(Arc::clone(plan))));
-                next.skip = Some(respond(Answer::Skip));
+                next.skip = Some(respond(Answer::Skip(Arc::clone(plan))));
             }
             *notice = next;
             true
@@ -169,7 +192,7 @@ impl Guide {
     }
 
     fn suggest(&self, wanted: BTreeSet<String>, shelf: &Shelf, installed: impl Fn(&str) -> bool) -> State {
-        let mut plan = Plan::default();
+        let mut plan = Plan { switch_revision: self.switch_revision, ..Plan::default() };
         let offered: BTreeMap<_, _> = shelf.items.iter().map(|item| (item.id.as_str(), item)).collect();
         for id in wanted {
             if installed(&id) {
@@ -211,7 +234,10 @@ impl Record {
                 next.begin(plan.items.iter().map(|item| item.id.clone()).collect(), false);
                 next.restoration = Decision::Confirmed;
             }
-            (Answer::Skip, State::Ready(_) | State::WaitingForMarket | State::Complete) => {
+            (Answer::Skip(shown), State::Ready(plan)) if shown == *plan => {
+                next.restoration = Decision::Skipped;
+            }
+            (Answer::Skip(_), State::WaitingForMarket) => {
                 next.restoration = Decision::Skipped;
             }
             _ => return None,

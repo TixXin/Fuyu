@@ -687,12 +687,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         crate::menu::install(crate::menu::Reach { settings: settings.clone(), island, events: events.clone() }, lang, cx);
         bridge.keeps_desktop_from(app_shell_ui::desktop::Eyes::default(), settings.desk(), cx);
         bridge.set_desktop(tastes.desktop(), cx);
-        let guide = events.clone();
-        drop(island.update(cx, |island, window, cx| {
-            bridge.begin_home(move |action| drop(guide.unbounded_send(Event::Guide(action))), island, window, cx);
-            window.observe_window_appearance(move |_, _| drop(shaded.unbounded_send(Event::Look))).detach();
-            island.remember_last_page(begins_at.map(Into::into));
-        }));
+        first.begin_home(&settings.desk(), &bridge, island, begins_at, shaded, cx);
         bridge.feed(windows.route.clone(), cx);
     });
     let login = autostart::offered(places::BESIDE_THE_INSTALLED);
