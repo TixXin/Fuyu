@@ -66,6 +66,9 @@ fn first_look(body: &RawValue) -> Result<(), Failure> {
         ));
     }
     let tree: view::Node = serde_json::from_str(body.get()).map_err(|e| invalid(e.to_string()))?;
+    if matches!(tree, view::Node::Unknown(_)) {
+        return Err(invalid("不支持这个页面的根节点 / Unsupported page root node".into()));
+    }
     view::check(&tree).map_err(|e| invalid(e.to_string()))
 }
 
