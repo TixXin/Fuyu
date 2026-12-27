@@ -1,7 +1,7 @@
 use std::{cell::RefCell, collections::HashMap, rc::Rc, time::Duration};
 
 use gpui_base::input::{InputBaseState, InputModeKind};
-use gpui::{App, Context, EntityId, FocusHandle, Focusable, Global, KeyContext, Keystroke, Modifiers, SharedString, Subscription, WeakEntity, Window, WindowId};
+use gpui::{App, Context, Entity, EntityId, FocusHandle, Focusable, Global, KeyContext, KeyDownEvent, Keystroke, Modifiers, SharedString, Subscription, WeakEntity, Window, WindowId};
 
 use crate::{button::Pressing, control::clock};
 
@@ -29,10 +29,24 @@ pub(crate) type Shortcut = (SharedString, Keystroke);
 struct Room {
     floor: Option<FocusHandle>,
     buttons: Vec<WeakEntity<Pressing>>,
+    asking: Vec<WeakEntity<Pressing>>,
+    escape_held: bool,
     inputs: HashMap<EntityId, Editing>,
     held: Option<(Keystroke, Duration)>,
     catch: Option<Catch>,
     measuring: bool,
+}
+
+impl Room {
+    fn latest(&mut self, cx: &App) -> Option<Entity<Pressing>> {
+        while let Some(last) = self.asking.last() {
+            if let Some(button) = last.upgrade().filter(|button| button.read(cx).asking()) {
+                return Some(button);
+            }
+            self.asking.pop();
+        }
+        None
+    }
 }
 
 struct Shortcuts {
@@ -74,20 +88,56 @@ pub(crate) fn on_floor(window: &Window, cx: &App) -> bool {
     window.focused(cx).is_none_or(|focused| floor.is_some_and(|floor| floor == focused))
 }
 
+fn remember(list: &mut Vec<WeakEntity<Pressing>>, state: WeakEntity<Pressing>) {
+    list.retain(|kept| kept.entity_id() != state.entity_id() && kept.upgrade().is_some());
+    list.push(state);
+}
+
 pub(crate) fn button(state: WeakEntity<Pressing>, window: &Window, cx: &App) {
-    within(window, cx, |room| {
-        if room.measuring {
-            return;
-        }
-        room.buttons.retain(|kept| kept.entity_id() != state.entity_id() && kept.upgrade().is_some());
-        room.buttons.push(state);
-    });
+    within(window, cx, |room| remember(&mut room.buttons, state));
+}
+
+pub(crate) fn asked(state: WeakEntity<Pressing>, window: &Window, cx: &App) {
+    within(window, cx, |room| remember(&mut room.asking, state));
+}
+
+fn bare_escape(key: &Keystroke) -> bool {
+    key.key == "escape" && !key.modifiers.modified()
+}
+
+pub(crate) fn cancel_confirmation(event: &KeyDownEvent, window: &mut Window, cx: &mut App) {
+    if !bare_escape(&event.keystroke) || window.default_prevented() || cx.has_active_drag() || crate::DragOut::is_on(cx) {
+        return;
+    }
+    let Some((held, latest)) = within(window, cx, |room| (room.escape_held, room.latest(cx))) else {
+        return;
+    };
+    if held || event.is_held && latest.is_some() {
+        cx.stop_propagation();
+    } else if let Some(button) = latest && editor_focus(window, cx) != EditorFocus::Composing {
+        within(window, cx, |room| {
+            room.asking.pop();
+            room.escape_held = true;
+        });
+        button.update(cx, Pressing::cancel);
+        cx.stop_propagation();
+    }
+}
+
+pub(crate) fn release_escape(window: &Window, cx: &App) {
+    within(window, cx, |room| room.escape_held = false);
+}
+
+pub(crate) fn is_measuring(window: &Window, cx: &App) -> bool {
+    within(window, cx, |room| room.measuring).unwrap_or(false)
 }
 
 pub fn measuring<R>(window: &mut Window, cx: &mut App, work: impl FnOnce(&mut Window, &mut App) -> R) -> R {
-    within(window, cx, |room| room.measuring = true);
+    let previous = within(window, cx, |room| {
+        std::mem::replace(&mut room.measuring, true)
+    });
     let made = work(window, cx);
-    within(window, cx, |room| room.measuring = false);
+    within(window, cx, |room| room.measuring = previous.unwrap_or(false));
     made
 }
 
@@ -143,8 +193,15 @@ pub(crate) fn catch(catch: Option<Catch>, window: &Window, cx: &App) {
     within(window, cx, |room| room.catch = catch);
 }
 
-pub(crate) fn lifted(window: &Window, cx: &App) {
-    within(window, cx, |room| room.held = None);
+pub(crate) fn lifted(key: &Keystroke, window: &Window, cx: &App) {
+    within(window, cx, |room| {
+        if key.key == "escape" {
+            room.escape_held = false;
+        }
+        if room.held.as_ref().is_some_and(|(pressed, _)| pressed.key == key.key) {
+            room.held = None;
+        }
+    });
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -410,6 +467,9 @@ fn hear(pressed: &Keystroke, contexts: &[KeyContext], window: &mut Window, cx: &
         && editor_focus(window, cx) != EditorFocus::Composing && catch(pressed, window, cx)
     {
         return true;
+    }
+    if bare_escape(pressed) && within(window, cx, |room| room.escape_held || room.latest(cx).is_some()) == Some(true) {
+        return false;
     }
     let Some((floor, buttons)) = within(window, cx, |room| {
         room.buttons.retain(|kept| kept.upgrade().is_some());

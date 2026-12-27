@@ -58,6 +58,7 @@ struct Stage {
 impl RenderOnce for Stage {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let held = window.use_keyed_state("stage", cx, |window, cx| {
+            cx.observe_window_activation(window, |_, window, cx| shortcut::release_escape(window, cx)).detach();
             cx.on_focus_lost(window, |(floor, _): &mut (FocusHandle, Area), window, cx| {
                 let back = window.focus_lost_restore_target(cx).unwrap_or_else(|| floor.clone());
                 window.focus(&back, cx);
@@ -76,13 +77,19 @@ impl RenderOnce for Stage {
                 }
             });
         }
+        let popups = crate::theme::popups(cx);
         frame(&theme)
             .key_context(CONTEXT)
             .track_focus(&floor)
             .size_full()
             .relative()
             .capture_any_mouse_down(|event, _, cx| note_press(event.position, cx))
-            .capture_key_up(|_, window, cx| shortcut::lifted(window, cx))
+            .capture_key_up(|event, window, cx| shortcut::lifted(&event.keystroke, window, cx))
+            .on_key_down(move |event, window, cx| {
+                if !popups.as_ref().is_some_and(|stack| stack.is_open()) {
+                    shortcut::cancel_confirmation(event, window, cx);
+                }
+            })
             .on_action(|_: &NextField, window, cx| window.focus_next(cx))
             .on_action(|_: &PreviousField, window, cx| window.focus_prev(cx))
             .when(COPIES_CHOSEN_WORDS && TextSelection::has_selection(window, cx), |made| made.on_action(copy))
