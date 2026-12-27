@@ -353,6 +353,10 @@ impl FreshSettings {
             cx.stop_propagation();
             return;
         }
+        if key == "escape" && !held.modified() && editor_focus(window, cx) != EditorFocus::Composing && self.leave_search(window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         let command = if cfg!(target_os = "macos") { held.platform } else { held.control };
         if key == "f" && command && held.number_of_modifiers() == 1 && !event.is_held {
             self.look_for(window, cx);

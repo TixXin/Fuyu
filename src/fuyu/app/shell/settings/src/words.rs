@@ -144,6 +144,7 @@ words! {
     RestoreSkipped: "还有 {} 项要到它的页面里改", "{} more have to be changed on their own pages";
     SearchTotal: "共 {} 项", "{} results";
     Uninstalled: "已卸载 {}", "{} was uninstalled";
+    SearchCommon: "常找的", "Often looked for";
     Themes: "主题", "Themes";
     ThemesOwn: "现在是你自己调的", "Now showing your own mix";
     TabBackup: "备份", "Backups";
