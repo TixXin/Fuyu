@@ -656,6 +656,27 @@ export default definePlugin<{ outputs: Output[]; problem: string }, Act>({
 - **平台支持与错误码**。Windows 和 macOS 都支持列举、监听插拔与外部切换及改默认输出；系统不允许切换时回 `unsupported`，设备已断开或 `id` 不存在回 `not-found`，空 `id` 回 `bad-params`。其他平台没有桌面宿主实现，调用回 `unsupported`。
 - **假主程序测试**。用 `host.serve(AudioV1, { outputs: () => list, set_output: ({ id }) => { … } })` 接管调用，用 `host.emit(AudioV1.states.outputs, list)` 推送插拔或外部切换后的新列表。
 
+### 本机小服务和网页钩子
+
+从 `@fuyu/plugin` 导入 `HttpServerV1`，在 `fuyu.uses` 写入 `http-server/v1`。服务只监听本机 `127.0.0.1`，始终拒绝带 `Origin` 或 `Host` 不匹配的请求（回 `403`），并且不能关掉口令校验。Windows 和 macOS 均支持。
+
+```ts
+const http = cx.service(HttpServerV1)
+cx.onDispose(cx.watch(HttpServerV1.events.request, null, req => ({ req })))
+cx.run(http.mount({
+  path: '/hooks',
+  fallback: { status: 504 },
+  auth: { type: 'hmac', header: 'x-hub-signature-256', secret, prefix: 'sha256=' }
+}), mounted => ({ url: mounted.url }), err => ({ error: err.code }))
+```
+
+- **口令写法**。省略 `auth`（或 `{ type: 'session' }`）时由主程序生成会话 `Bearer` 令牌。自定义口令或密钥至少 16 字节，过短、空白或使用 `Host`、`Content-Type` 等常规头会报 `bad-params`：
+  - `{ type: 'bearer', token }`：验 `Authorization: Bearer <token>`。
+  - `{ type: 'header', name: 'x-webhook-token', token, prefix? }`：验自定义请求头，转发给插件时剥掉该头。
+  - `{ type: 'path', token }`：验挂载路径后紧跟的 `/<token>` 段，`mounted.url` 已包含 `/<token>`，`req.path` 已去掉该段。
+  - `{ type: 'hmac', header, secret, prefix?, encoding?, parts? }`：验 HMAC-SHA-256 签名。`encoding` 默认 `'hex'`，可设 `'base64'`；`parts` 省略时签原始请求体，填写时可组合 `{ type: 'text', text }`、`{ type: 'header', name }`、`{ type: 'method' }`、`{ type: 'path' }`、`{ type: 'query' }`、`{ type: 'body' }`、`{ type: 'bodySha256' }`（必须含 `body` 或 `bodySha256`）。`mounted.token` 为空串。
+- **应答与恢复**。启动时调 `await http.pending()` 接回仍在等待的请求（大列表由 SDK 自动合并分段），收到请求后调 `await http.respond({ id: req.id, response: { status: 200 } })`。对端提前断开会收到 `HttpServerV1.events.gone`。测试用 `host.serve(HttpServerV1, { mount, respond, pending })` 与 `host.emit(HttpServerV1.events.request, req)` 模拟。
+
 ## 4. 测试和打包 / Test and bundle
 
 在项目里保存 `test/counter.test.mjs`。Node 22.12 开发机先执行 `fuyu plugin build`，再执行 `node --test`。假主程序也能直接接收用 ESM 写的插件。异步回调可用 `await host.settle()` 等当前事件循环的工作结束。文件读写等外部任务要等它们自己的完成信号。

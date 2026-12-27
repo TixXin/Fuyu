@@ -13,13 +13,13 @@ use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
 use hyper::{
     StatusCode,
     body::{Body, Incoming},
-    header::{AUTHORIZATION, HeaderMap},
+    header::{HeaderMap, HeaderName},
 };
 use tokio::sync::oneshot;
 
 use super::{
     HttpServer,
-    gate::{carries, from_here},
+    gate::{Gate, from_here},
     reply::Reply,
     state::Held,
 };
@@ -31,7 +31,7 @@ type Response = hyper::Response<Full<Bytes>>;
 struct Route {
     owner: String,
     mount: String,
-    token: String,
+    gate: Gate,
     hold: Duration,
     fallback: Reply,
 }
@@ -66,10 +66,12 @@ async fn take(
 ) -> std::result::Result<Reply, StatusCode> {
     let (head, body) = request.into_parts();
     from_here(&head.uri, &head.headers, port)?;
-    let path = head.uri.path();
     let route = server
-        .route(port, path)
-        .filter(|route| carries(&head.headers, &route.token))
+        .route(port, head.uri.path())
+        .ok_or(StatusCode::UNAUTHORIZED)?;
+    let checked = route
+        .gate
+        .check_head(&route.mount, &head)
         .ok_or(StatusCode::UNAUTHORIZED)?;
     if body.size_hint().lower() > MAX_BODY as u64 {
         return Err(StatusCode::PAYLOAD_TOO_LARGE);
@@ -85,15 +87,18 @@ async fn take(
             }
         })?
         .to_bytes();
+    if !checked.verify_body(&route.gate, &head, &body) {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
     let arrived_ms = now_ms();
     let asked = Request::new()
         .with_id(0)
         .with_port(port)
         .with_mount(route.mount.clone())
         .with_method(head.method.as_str().to_owned())
-        .with_path(path.to_owned())
+        .with_path(checked.path)
         .with_query(head.uri.query().unwrap_or("").to_owned())
-        .with_headers(passed_on(&head.headers))
+        .with_headers(passed_on(&head.headers, route.gate.stripped_header()))
         .with_body(None)
         .with_arrived_ms(arrived_ms)
         .with_deadline_ms(arrived_ms + route.hold.as_millis() as u64);
@@ -113,10 +118,10 @@ async fn take(
     })
 }
 
-fn passed_on(headers: &HeaderMap) -> Vec<(String, String)> {
+fn passed_on(headers: &HeaderMap, stripped: Option<&HeaderName>) -> Vec<(String, String)> {
     headers
         .iter()
-        .filter(|(name, _)| **name != AUTHORIZATION)
+        .filter(|(name, _)| stripped != Some(*name))
         .map(|(name, value)| {
             let value = String::from_utf8_lossy(value.as_bytes()).into_owned();
             (name.as_str().to_owned(), value)
@@ -137,7 +142,7 @@ impl HttpServer {
         Some(Route {
             owner: found.owner.clone(),
             mount: mount.to_owned(),
-            token: found.token.clone(),
+            gate: found.gate.clone(),
             hold: found.hold,
             fallback: found.fallback.clone(),
         })
@@ -172,7 +177,7 @@ impl HttpServer {
                 .ports
                 .get(&port)
                 .and_then(|one| one.mounts.get(&route.mount))
-                .is_some_and(|one| one.token == route.token);
+                .is_some_and(|one| one.owner == route.owner && one.gate == route.gate);
             if still && state.waiting_for(&owner) < MAX_WAITING {
                 state.last += 1;
                 request.id = state.last;
