@@ -350,7 +350,8 @@ impl Index {
                 }
             } else if let Some(plugin) = hit.plugin {
                 if hit.page == PLUGINS && let Some(&at) = self.plugins.get(&plugin) {
-                    let runtime = now.facts.card(&plugin).map(|card| Word::runtime(card.runtime).shared(lang));
+                    let is_twin = self.pages[at].label.contains(plugin.as_str());
+                    let runtime = now.facts.card(&plugin).filter(|_| is_twin).map(|card| Word::runtime(card.runtime).shared(lang));
                     found.page(at, &self.pages[at], rank, runtime.unwrap_or_default());
                 }
             } else if let Some(destinations) = self.sources.get(hit.page) {

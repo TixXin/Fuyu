@@ -39,6 +39,7 @@ use app_kernel::Preferences;
 use app_shell_ui::Island;
 use app_kit::{
     Arrive, DragOut, Ground, Size, Theme, Tone,
+    button::{Button, ButtonStyle},
     context_menu::MenuButton,
     crumbs::Crumbs,
     form::{Form, FormSpec, Value},
@@ -52,7 +53,7 @@ use app_kit::{
 use futures::{FutureExt, future::Shared};
 use gpui::{
     AnyElement, AnyWindowHandle, App, AppContext, Context, Entity, InteractiveElement, IntoElement,
-    KeyDownEvent, MouseButton, NavigationDirection, ParentElement, Render, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, TitlebarOptions, Window, WindowBounds,
+    KeyDownEvent, MouseButton, NavigationDirection, ParentElement, Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, TitlebarOptions, Window, WindowBounds,
     WindowHandle, WindowOptions, div, point, px, size,
 };
 use serde::{Deserialize, Serialize};
@@ -432,9 +433,17 @@ impl Render for FreshSettings {
         let trail = trail.on_pick(move |id, window, cx| {
             let _ = this.update(cx, |this, cx| this.enter(id, window, cx));
         });
+        let (close, lang) = (cx.entity().downgrade(), theme.lang);
         let problem = self.problem.clone().map(|problem| {
-            let words = Text::plain("problem", problem).size(Size::S).paint(Tone::Danger).lines(3);
-            div().flex_none().px(unit(SideShell::INSET)).pt(unit(14.0)).child(words)
+            let words = Text::plain("problem", problem.clone()).size(Size::S).paint(Tone::Danger).lines(3).selectable(true);
+            let dismiss = Button::icon_only("dismiss", "x", Word::BarClose.shared(lang)).size(Size::S).style(ButtonStyle::Ghost).on_press(move |_, cx| {
+                let _ = close.update(cx, |this, cx| {
+                    this.problem = None;
+                    cx.notify();
+                });
+            });
+            div().id("problem").role(Role::Alert).aria_label(problem).flex_none().w_full().px(unit(SideShell::INSET)).pt(theme.space(Size::L))
+                .flex().items_center().gap(theme.space(Size::S)).child(div().flex_1().min_w_0().child(words)).child(dismiss)
         });
         let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(self.page(&theme, window, cx));
         let (read, picked, lang) = (cx.entity().downgrade(), cx.entity().downgrade(), theme.lang);

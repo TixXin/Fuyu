@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use app_kit::{
     Arrive, Lang, Radius, Size, Theme, Tone,
-    button::Button,
+    button::{Button, ButtonStyle},
     capsule::Capsule,
     empty::{Empty, EmptyKind},
     form::Value,
@@ -158,7 +158,7 @@ impl Panels {
             Panel::Changed => (self.changed.read(cx).picked(), &self.changes),
             Panel::Menu => return false,
         };
-        picked == id && groups.iter().flat_map(|group| &group.items).any(|row| row.id == *id)
+        picked == id && groups.iter().flat_map(|group| &group.items).any(|row| row.id == *id || pages::page_of(&row.id) == id.as_ref())
     }
 
     fn find(&mut self, known: &Known, typed: bool, cx: &mut Context<FreshSettings>) {
@@ -373,6 +373,9 @@ impl FreshSettings {
         let page = pages::page_of(id);
         let entering = self.at != page;
         self.go(page.to_owned().into(), window, cx);
+        if page == pages::HOME && let Some(key) = pages::field_of(id) {
+            self.show_stage(key.ends_with(pages::TABS), window, cx);
+        }
         let waiting = self.panels.after_read.take().is_some();
         if self.loaded && page == NOTICES && pages::field_of(id).is_some() && (entering || waiting) {
             self.panels.after_read = Some(Jump {
@@ -411,6 +414,12 @@ impl FreshSettings {
     }
 }
 
+const OPEN_GROUPS: usize = 8;
+
+fn is_page(group: &NavSection) -> bool {
+    matches!(group.items.as_slice(), [item] if pages::field_of(&item.id).is_none())
+}
+
 struct Results {
     groups: Vec<NavSection>,
     folded: HashSet<usize>,
@@ -432,12 +441,15 @@ impl Results {
         }
     }
 
-    fn replace(&mut self, groups: Vec<NavSection>, typed: bool, cx: &mut Context<Self>) {
+    fn replace(&mut self, mut groups: Vec<NavSection>, typed: bool, cx: &mut Context<Self>) {
+        for group in groups.iter_mut().filter(|group| group.items.len() > 1) {
+            group.items.retain(|item| pages::field_of(&item.id).is_some());
+        }
         fn page(group: &NavSection) -> Option<&str> {
             group.items.first().map(|item| pages::page_of(&item.id))
         }
         if typed || !self.groups.iter().map(page).eq(groups.iter().map(page)) {
-            self.folded.clear();
+            self.folded = (OPEN_GROUPS..groups.len()).collect();
         }
         self.groups = groups;
         if typed || !self.groups.iter().flat_map(|group| &group.items).any(|row| row.id == self.picked) {
@@ -449,8 +461,8 @@ impl Results {
 
     fn visible(&self) -> impl Iterator<Item = (usize, &SharedString)> {
         self.groups.iter().enumerate().flat_map(|(at, group)| {
-            let items = if self.folded.contains(&at) { &[][..] } else { &group.items[..] };
-            std::iter::once(None).chain(items.iter().map(|row| Some(&row.id)))
+            let items = if self.folded.contains(&at) && !is_page(group) { &[][..] } else { &group.items[..] };
+            (!is_page(group)).then_some(None).into_iter().chain(items.iter().map(|row| Some(&row.id)))
         }).enumerate().filter_map(|(at, id)| id.map(|id| (at, id)))
     }
 
@@ -498,8 +510,8 @@ impl Results {
             .aria_label(item.label.clone())
             .aria_selected(picked)
             .flex_none()
-            .ml(unit(24.0))
-            .pl(unit(8.0))
+            .when(item.icon.is_none(), |row| row.ml(unit(24.0)))
+            .pl(theme.space(Size::M))
             .pr(theme.space(Size::S))
             .py(theme.space(Size::S))
             .rounded(theme.radius(Radius::Medium))
@@ -512,7 +524,9 @@ impl Results {
                 window.focus(&this.focus, cx);
                 this.pick(id.clone(), cx);
             }))
-            .child(Text::plain("title", title.to_owned()).paint(if picked { Tone::Plain } else { Tone::Dim }))
+            .child(div().flex().items_center().gap(theme.space(Size::M))
+                .children(item.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(Tone::Dim)))
+                .child(div().flex_1().min_w_0().child(Text::plain("title", title.to_owned()).paint(if picked || item.icon.is_some() { Tone::Plain } else { Tone::Dim }))))
             .when(!detail.is_empty(), |row| row.child(Text::plain("detail", detail.to_owned()).size(Size::S).paint(Tone::Dim)))
     }
 }
@@ -532,12 +546,32 @@ impl Render for Results {
             .overflow_y_scroll()
             .track_scroll(&self.scroll);
         for (at, group) in self.groups.iter().enumerate() {
+            if is_page(group) {
+                let item = NavItem { icon: group.icon.clone(), ..group.items[0].clone() };
+                list = list.child(self.row(&item, &theme, window, cx));
+                continue;
+            }
             let folded = self.folded.contains(&at);
+            let page = group.items.first().map(|item| SharedString::from(pages::page_of(&item.id).to_owned()));
+            let fold = Button::icon_only("fold", if folded { "chevron-right" } else { "chevron-down" }, format!("{} · {}", Word::FoldGroup.text(theme.lang), group.title))
+                .style(ButtonStyle::Ghost).size(Size::S).expanded(!folded)
+                .on_press({
+                    let this = cx.weak_entity();
+                    move |_, cx| {
+                        let _ = this.update(cx, |this, cx| {
+                            if !this.folded.remove(&at) {
+                                this.folded.insert(at);
+                            }
+                            cx.notify();
+                        });
+                    }
+                });
             let heading = div()
                 .id(("group", at))
+                .tab_index(0)
+                .focus_visible(move |style| style.bg(colors.hover))
                 .role(Role::Button)
                 .aria_label(group.title.clone())
-                .aria_expanded(!folded)
                 .flex_none()
                 .flex().items_center().gap(theme.space(Size::M))
                 .when(at > 0, |row| row.mt(theme.space(Size::M)))
@@ -545,15 +579,16 @@ impl Render for Results {
                 .rounded(theme.radius(Radius::Medium))
                 .cursor_pointer()
                 .hover(move |style| style.bg(colors.hover))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if !this.folded.remove(&at) {
-                        this.folded.insert(at);
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    window.focus(&this.focus, cx);
+                    if let Some(page) = &page {
+                        this.pick(page.clone(), cx);
                     }
-                    cx.notify();
                 }))
                 .children(group.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(Tone::Dim)))
                 .child(div().flex_1().min_w_0().child(Text::plain("page", group.title.clone())))
-                .child(Icon::new(if folded { "chevron-right" } else { "chevron-down" }).size(Size::S).paint(Tone::Dim));
+                .children(folded.then(|| Text::plain("count", group.items.len().to_string()).size(Size::S).paint(Tone::Dim)))
+                .child(fold);
             list = list.child(heading);
             if !folded {
                 list = list.children(group.items.iter().map(|item| self.row(item, &theme, window, cx)));

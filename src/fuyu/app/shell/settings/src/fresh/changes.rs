@@ -7,10 +7,28 @@ use gpui::{AppContext, Context, Entity, PathPromptOptions, SharedString, Window}
 use super::{FreshSettings, SIZES, pages};
 use crate::{Source, Word, pages as old, window::writes::Write};
 
+fn in_words(why: &str) -> Option<Word> {
+    let why = why.to_lowercase();
+    let has = |marks: &[&str]| marks.iter().any(|mark| why.contains(mark));
+    if has(&["permission denied", "access is denied", "os error 13", "os error 5)"]) {
+        Some(Word::WhyDenied)
+    } else if has(&["no space", "os error 28", "os error 112", "disk full"]) {
+        Some(Word::WhyFull)
+    } else if has(&["timed out", "timeout"]) {
+        Some(Word::WhySlow)
+    } else if has(&["being used by another", "os error 32"]) {
+        Some(Word::WhyInUse)
+    } else if has(&["conflict"]) {
+        Some(Word::WhyChanged)
+    } else {
+        None
+    }
+}
+
 impl FreshSettings {
     pub(super) fn say_problem(&mut self, what: Word, why: &str, cx: &mut Context<Self>) {
         let lang = app_kit::Theme::of(cx).lang;
-        self.problem = Some(format!("{}: {why}", what.text(lang)).into());
+        self.problem = Some(format!("{}：{}", what.text(lang), in_words(why).map_or(why, |word| word.text(lang))).into());
         cx.notify();
     }
 

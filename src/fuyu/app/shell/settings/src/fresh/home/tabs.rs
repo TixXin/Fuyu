@@ -11,10 +11,9 @@ use app_kit::{
 };
 use gpui::{AnyElement, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, div};
 
-use super::FreshSettings;
+use super::{FreshSettings, pages::TABS as FIELD};
 use crate::{Word, pages as old, row};
 
-const FIELD: &str = "layout.pages";
 const ON: &str = "on";
 const OFF: &str = "off";
 

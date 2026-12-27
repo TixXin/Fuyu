@@ -76,8 +76,10 @@ pub(super) fn is_known(id: &str) -> bool {
 }
 
 pub(super) fn is_placed_at_home(key: &str) -> bool {
-    key.strip_prefix(crate::row::PREFIX).is_some_and(|field| field.starts_with("bar_items."))
+    key.strip_prefix(crate::row::PREFIX).is_some_and(|field| field.starts_with("bar_items.") || field == TABS)
 }
+
+pub(super) const TABS: &str = "layout.pages";
 
 pub(super) fn home_of(old: &str) -> Option<&'static str> {
     let old = crate::pages::find(old)?.id;

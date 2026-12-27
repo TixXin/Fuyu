@@ -110,6 +110,12 @@ words! {
     PluginOffNote: "插件停着，改了要等它打开后才生效", "This plugin is off. Changes apply once it is on";
     PluginTurnOn: "打开插件", "Turn it on";
     PluginsNotRunningHint: "到故障排查里重开一次，或用安全模式找原因", "Reopen Fuyu from Troubleshooting, or use safe mode to find out why";
+    WhyDenied: "系统不让浮屿写这个文件", "The system does not let Fuyu write this file";
+    WhyFull: "硬盘满了", "The disk is full";
+    WhySlow: "等太久没有回应", "It took too long to answer";
+    WhyInUse: "文件正被别的程序用着", "Another program is using the file";
+    WhyChanged: "别处刚改过，看一眼现在的值再改", "It was just changed elsewhere. Check the current value first";
+    FoldGroup: "收起或展开", "Fold or unfold";
     Themes: "主题", "Themes";
     ThemesOwn: "现在是你自己调的", "Now showing your own mix";
     TabBackup: "备份", "Backups";
