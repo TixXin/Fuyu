@@ -15,6 +15,12 @@ const DEV = join(NEXT, "app", "target", "dev");
 const EXE = process.platform === "win32" ? ".exe" : "";
 const BUILD_ENV = { CARGO_PROFILE_DEV_DEBUG: "0", CARGO_PROFILE_TEST_DEBUG: "0", CARGO_INCREMENTAL: "0" };
 
+const DRAWS_THE_SCREEN = [
+  "gpui", "gpui-base", "gpui_platform", "gpui_platform_apple", "gpui_platform_macos", "gpui_platform_windows", "gpui_refineable",
+  "gpui_renderer_d3d11", "gpui_renderer_metal", "gpui_scheduler", "gpui_shared_string", "gpui_sum_tree", "gpui_util",
+  "etagere", "lyon_geom", "lyon_path", "resvg", "taffy", "tiny-skia", "tiny-skia-path", "usvg",
+];
+
 const HELP = `pnpm dev:next [--no-watch] [--plugin <id>] [--no-plugins] [--build-only] [--win]
 
   在本机编译并启动新版浮屿的开发版，只重编改过的部分。按 Ctrl+C 退出。
@@ -52,8 +58,14 @@ function run(command, args, env = process.env, incremental = false) {
   if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} 没成功（${result.status}）`);
 }
 
+export function cargoArgs(manifest, name, target, optimized = []) {
+  const faster = optimized.flatMap((library) => ["--config", `profile.dev.package.${library}.opt-level=3`]);
+  return ["build", ...faster, "--manifest-path", manifest, "-p", name, "--target-dir", target];
+}
+
 function cargo(manifest, name, target) {
-  run("cargo", ["build", "--manifest-path", manifest, "-p", name, "--target-dir", target], process.env, target === APP_TARGET);
+  const app = target === APP_TARGET;
+  run("cargo", cargoArgs(manifest, name, target, app ? DRAWS_THE_SCREEN : []), process.env, app);
 }
 
 function put(from, to) {
