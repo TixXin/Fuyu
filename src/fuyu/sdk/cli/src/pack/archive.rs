@@ -3,7 +3,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use tempfile::NamedTempFile;
-use zip::{CompressionMethod, DateTime, ZipWriter, write::SimpleFileOptions};
+use zip::{CompressionMethod, DateTime, System, ZipWriter, write::SimpleFileOptions};
 
 use super::{EXAMPLE, Failed, Files, MANIFEST, contents, names};
 
@@ -60,6 +60,7 @@ pub(super) fn write(dir: &Path, files: &Files, text: &[u8], target: &Path) -> Re
     let time = DateTime::from_date_and_time(1980, 1, 1, 0, 0, 0).map_err(|e| output_error(target, e))?;
     let options = SimpleFileOptions::default()
         .last_modified_time(time)
+        .system(System::Unix)
         .unix_permissions(0o644)
         .compression_method(CompressionMethod::Deflated)
         .compression_level(Some(6))

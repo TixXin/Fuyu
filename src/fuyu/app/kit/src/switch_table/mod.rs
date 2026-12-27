@@ -264,7 +264,7 @@ impl SwitchTable {
             .sized(theme, Size::S)
             .font_weight(FontWeight::MEDIUM)
             .font_features(even_digits())
-            .when(short, |made| made.child(div().text_color(if lit { colors.text } else { colors.dim }).child(words)))
+            .when(short, |made| made.child(div().text_color(if lit { colors.text } else { colors.dim }).child(format!("{words} ·"))))
             .child(theme.lang.placed_of(on, all))
             .child(Icon::new("chevron-down").size(Size::Xs).paint(if lit { Tone::Accent } else { Tone::Dim }))
             .child(watch_bounds(move |bounds, _| {

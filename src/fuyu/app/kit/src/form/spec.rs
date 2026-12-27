@@ -49,9 +49,20 @@ pub enum Control {
 
 const BESIDE_OPTIONS: usize = 4;
 const BESIDE_LETTERS: usize = 32;
+const USUAL_LETTERS: usize = 18;
+const MOST_LETTERS: usize = 28;
+
+fn letters(option: &Opt) -> usize {
+    option.label.chars().map(|letter| if letter.is_ascii() { 1 } else { 2 }).sum()
+}
+
+pub(super) fn select_width(options: &[Opt]) -> f32 {
+    let longest = options.iter().map(letters).max().unwrap_or_default().min(MOST_LETTERS);
+    180.0 + longest.saturating_sub(USUAL_LETTERS) as f32 * 7.0
+}
 
 fn fits_beside(options: &[Opt]) -> bool {
-    let letters: usize = options.iter().flat_map(|option| option.label.chars()).map(|letter| if letter.is_ascii() { 1 } else { 2 }).sum();
+    let letters: usize = options.iter().map(letters).sum();
     options.len() <= BESIDE_OPTIONS && letters <= BESIDE_LETTERS
 }
 

@@ -8,9 +8,10 @@ use super::{
     FreshSettings, pages,
     places::{rows, ways},
 };
-use crate::{Word, commands, spec::said};
+use crate::{Word, commands, spec::said, wings};
 
 const PLACE: &str = "place/";
+const WING: &str = "island/wing_page/";
 
 pub(super) struct Beside {
     form: Entity<Form>,
@@ -51,6 +52,22 @@ impl FreshSettings {
         }).collect()
     }
 
+    fn wing_fields(&self, plugin: &str, lang: Lang) -> Vec<Field> {
+        let known = &self.known;
+        if !wings::is_on(&known.wings) {
+            return Vec::new();
+        }
+        let fields = wings::PLACES.iter().flat_map(|part| part.fields(&known.island, &known.facts, lang))
+            .filter(|field| field.key.strip_prefix(WING).is_some_and(|page| rows::owner(page, &known.facts.cards) == plugin)).collect();
+        let mut section = wings::offered(Section { fields, ..Section::default() }, &known.wings);
+        let is_alone = section.fields.len() == 1;
+        for field in &mut section.fields {
+            let word = Word::TabWings.text(lang);
+            field.title = if is_alone { word.into() } else { format!("{word} · {}", field.title).into() };
+        }
+        section.fields
+    }
+
     fn key_fields(&self, plugin: &str, lang: Lang) -> Vec<Field> {
         let own: Vec<_> = self.known.facts.commands.iter().filter(|command| command.plugin == plugin).cloned().collect();
         commands::sections(&own, lang).into_iter().flat_map(|section| section.fields).collect()
@@ -65,7 +82,7 @@ impl FreshSettings {
         };
         let lang = Theme::of(cx).lang;
         let sections: Vec<_> = [
-            (Word::PluginPlaces, self.placed_fields(plugin, lang)),
+            (Word::PluginPlaces, self.placed_fields(plugin, lang).into_iter().chain(self.wing_fields(plugin, lang)).collect()),
             (Word::TabShortcuts, self.key_fields(plugin, lang)),
         ].into_iter().filter(|(_, fields)| !fields.is_empty())
             .map(|(title, fields)| Section { title: title.shared(lang), fields, ..Section::default() })
@@ -80,6 +97,12 @@ impl FreshSettings {
         if let Some((way, switch)) = key.strip_prefix(PLACE).and_then(|place| place.split_once('/')) {
             if let Value::Flag(on) = value {
                 self.place(way, switch, *on, cx);
+            }
+        } else if key.starts_with(WING) {
+            let field = self.wing_fields(pages::plugin_of(&self.at).unwrap_or_default(), Theme::of(cx).lang).into_iter().find(|field| field.key == *key);
+            let before = self.before(key, field.and_then(|field| field.control.value()));
+            if self.topic_change(key, value, window, cx) {
+                self.remember(key.clone(), Word::TabWings.shared(Theme::of(cx).lang), before, cx);
             }
         } else if let Some((plugin, id)) = commands::parts(key)
             && let Some(command) = self.known.facts.commands.iter().find(|command| command.plugin == plugin && command.id == id)

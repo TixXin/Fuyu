@@ -55,7 +55,11 @@ impl FreshSettings {
                 cap(&format!("Ctrl+{last}")),
             ]),
             (Word::KeysSide, vec![cap(SIDE)]),
-            (Word::KeysBack, vec![cap(BACK), cap(AHEAD)]),
+            (Word::KeysBack, vec![
+                cap(BACK),
+                Text::plain("or", "/").size(Size::S).paint(Tone::Dim).into_any_element(),
+                cap(AHEAD),
+            ]),
             (Word::KeysUp, vec![cap(UP)]),
             (Word::KeysUndo, vec![cap(UNDO)]),
         ];

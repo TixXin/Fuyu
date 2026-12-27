@@ -502,6 +502,14 @@ fn a_number_changed_elsewhere_reaches_the_box_once_it_is_left(cx: &mut TestAppCo
 }
 
 #[test]
+fn a_menu_grows_with_its_longest_choice_up_to_a_point() {
+    let wide = |label: &'static str| spec::select_width(&[Opt::new("a", "短"), Opt::new("b", label)]);
+    assert_eq!(wide("Follow global"), 180.0);
+    assert!(wide("Only via button or shortcut") > 230.0);
+    assert_eq!(wide("一个长得不能再长、谁也不会这么写的选项名字"), 250.0);
+}
+
+#[test]
 fn a_few_short_options_sit_beside_their_name_and_more_go_below() {
     let choice = |labels: &[&'static str], cards| Control::Choice {
         options: labels.iter().map(|label| Opt::new(*label, *label)).collect(),

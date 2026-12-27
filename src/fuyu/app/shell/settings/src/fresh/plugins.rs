@@ -211,7 +211,7 @@ impl Shelf {
             let scale = Theme::of(cx).font_scale.max(1.0);
             let next = if width < 360.0 * scale {
                 Room::Narrow
-            } else if width < 500.0 * scale {
+            } else if width < 620.0 * scale {
                 Room::Medium
             } else {
                 Room::Wide

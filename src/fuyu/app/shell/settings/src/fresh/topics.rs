@@ -85,6 +85,12 @@ impl FreshSettings {
         for section in &mut sections {
             self.tidy_plugins(section, lang);
         }
+        if self.at == old::WINGS && !crate::wings::is_on(&self.known.wings) && let Some(section) = sections.first_mut() {
+            section.hint = Word::WingsOffHint.text(lang).replace("{}", &self.known.facts.pages.len().to_string()).into();
+        }
+        if self.at == super::open_apps::PAGE {
+            self.offer_apps(&mut sections, lang);
+        }
         if self.at == SHORTCUTS {
             sections.sort_by_key(|section| section.fields.iter().all(|field| matches!(field.control, app_kit::form::Control::Toggle(_))));
         }

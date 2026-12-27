@@ -243,7 +243,7 @@ impl FreshSettings {
                 }))
                 .child(buttons(vec![
                     button("still", Word::FindStill, Step::StillThere),
-                    button("gone", Word::FindGone, Step::Gone),
+                    button("gone", Word::FindGone, Step::Gone).disabled(busy || hidden),
                     button("stop", Word::FindStop, Step::Stop).style(ButtonStyle::Ghost),
                 ]));
         }
