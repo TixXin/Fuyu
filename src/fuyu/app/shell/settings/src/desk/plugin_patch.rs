@@ -12,7 +12,7 @@ use app_kernel::{Kernel, Plugin, SettingIssue, SettingsError, SettingsSnapshot, 
 use fuyu_api::{Manifest, Point, SettingKind};
 use serde_json::Value;
 
-use super::{Desk, card, commands, home, offers};
+use super::{Desk, card, commands, home, offers, pages};
 use crate::{Entry, Facts, Trouble, desktop, store};
 pub use snapshot::{PluginEdits, PluginSnapshot};
 use PluginPatchError::{Busy, Conflict, Invalid, NotInstalled, ReadFailed, Unavailable};
@@ -106,7 +106,7 @@ impl Desk {
                 .map(|phones| phones.list())
                 .unwrap_or_default(),
             commands: commands(&kernel, &plugins, &refused),
-            pages: std::iter::once(home()).chain(offers(&plugins, Point::IslandPage)).collect(),
+            pages: pages(&plugins),
             bar: offers(&plugins, Point::Collapsed),
             widgets: offers(&plugins, Point::Widget),
             waiting_cards,

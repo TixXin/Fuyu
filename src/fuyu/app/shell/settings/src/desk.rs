@@ -257,6 +257,13 @@ fn offers(plugins: &[Plugin], point: Point) -> Vec<Offer> {
         .collect()
 }
 
+fn pages(plugins: &[Plugin]) -> Vec<Offer> {
+    let mut made = offers(plugins, Point::IslandPage);
+    made.sort_by(|a, b| a.key.cmp(&b.key));
+    made.insert(0, home());
+    made
+}
+
 fn commands(kernel: &Kernel, plugins: &[Plugin], refused: &[NotFree]) -> Vec<Command> {
     let title = |id: &str| {
         if id == island_keys::OWNER {
