@@ -106,10 +106,15 @@ service! {
     }
 }
 
+struct Candidate {
+    target: Target,
+    gone: bool,
+}
+
 #[derive(Default)]
 struct Offer {
     next: u64,
-    pending: VecDeque<(u64, String, Find, Vec<Target>)>,
+    pending: VecDeque<(u64, String, Find, Vec<Candidate>)>,
 }
 
 /// 只保留每个发送者最近的查找，避免取消选择留下无限多的票。
@@ -132,7 +137,8 @@ impl Choices {
         {
             all.pending.remove(at);
         }
-        all.pending.push_back((ticket, owner.to_owned(), query, targets.clone()));
+        let candidates = targets.iter().cloned().map(|target| Candidate { target, gone: false }).collect();
+        all.pending.push_back((ticket, owner.to_owned(), query, candidates));
         targets
     }
 
@@ -143,18 +149,25 @@ impl Choices {
         let at = all.pending.iter().position(|(ticket, who, ..)| *ticket == target.ticket && who == owner)
             .ok_or_else(|| Failure::new(Failure::PEER_GONE, "expired choice"))?;
         let (_, _, offered, targets) = &all.pending[at];
-        if *offered != query || !targets.contains(target) {
+        let chosen = targets.iter().find(|one| &one.target == target);
+        let Some(chosen) = chosen.filter(|_| *offered == query) else {
             return Err(Failure::new(Failure::BAD_PARAMS, "the choice does not match"));
-        }
+        };
+        let gone = chosen.gone;
         all.pending.remove(at);
+        if gone {
+            return Err(Failure::new(Failure::PEER_GONE, "the target went away"));
+        }
         Ok((Receipt { plugin: target.plugin.clone(), command: target.command.clone() }, query.kind))
     }
 
     pub fn forget(&self, plugin: &str) {
         let mut all = self.0.lock().unwrap_or_else(|e| e.into_inner());
         all.pending.retain_mut(|(_, who, _, targets)| {
-            targets.retain(|target| target.plugin != plugin);
-            who != plugin && !targets.is_empty()
+            for one in targets.iter_mut() {
+                if one.target.plugin == plugin { one.gone = true; }
+            }
+            who != plugin && targets.iter().any(|one| !one.gone)
         });
     }
 }

@@ -466,10 +466,23 @@ commands = [{ id = "NAME", title = { zh = "导", en = "Import" }, opens_files = 
         hander.cancel_choice();
         hander.choose(1, Some(0));
         assert!(hander.waiting.is_empty());
-        request.target = intents.find(caller(), find).await.unwrap().remove(0);
+        let offered = intents.find(caller(), find).await.unwrap();
+        assert_eq!(offered.len(), 2);
+        assert_eq!(offered[0].ticket, offered[1].ticket);
+        let independent = intents.find(caller(), find).await.unwrap();
+        request.target = offered[0].clone();
         kernel.uninstall(&request.target.plugin, false).await.unwrap();
+        let mut forged = request.clone();
+        forged.target.command = "never-offered".into();
+        assert!(intents.dispatch(caller(), forged).await.unwrap_err().is(Failure::BAD_PARAMS));
+        assert!(intents.dispatch(caller(), request.clone()).await.unwrap_err().is(Failure::PEER_GONE));
+        request.target = offered[1].clone();
         assert!(intents.dispatch(caller(), request).await.unwrap_err().is(Failure::PEER_GONE));
         assert_eq!(received.lock().unwrap().len(), 1);
+        let remaining = independent.into_iter().find(|target| target.plugin == offered[1].plugin).unwrap();
+        let send = Dispatch { target: remaining, payload };
+        assert_eq!(intents.dispatch(caller(), send).await.unwrap().plugin, offered[1].plugin);
+        assert_eq!(received.lock().unwrap().len(), 2);
         kernel.close().await;
     });
 }
