@@ -158,6 +158,8 @@ words! {
     Remove: "删除", "Remove";
     MoveUp: "上移", "Move up";
     MoveDown: "下移", "Move down";
+    MoveLeft: "往左挪一位", "Move left";
+    MoveRight: "往右挪一位", "Move right";
     Reset: "恢复默认", "Reset";
     Changed: "改过", "Changed";
     New: "新", "New";
