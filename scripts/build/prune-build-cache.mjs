@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readdirSync, rmSync, statfsSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, rmSync, statfsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readPackages } from "../check/cargo-manifest.mjs";
@@ -85,6 +85,7 @@ export function profileDirs(target, depth = PROFILE_DEPTH) {
 
 export const RECENT_MS = 60 * 60 * 1000;
 export const MAX_UNITS = 8;
+export const KEEP_LIBRARIES = 2;
 export const LOW_FREE_BYTES = 40 * 1024 ** 3;
 const OBJECT_FILE = /\.rcgu\.o$/;
 const FINGERPRINT_EXTRA = /^(?:dep-|output-|invoked\.)|\.json$/;
@@ -100,6 +101,50 @@ export function crateBuildUnits(crateDir) {
     const kind = list(fingerprint).find((name) => !FINGERPRINT_EXTRA.test(name)) ?? "";
     return { unit: dir, crate: kind, mtimeMs: Math.max(mtime(dir), newest(fingerprint)) };
   });
+}
+
+function littleEndianHex(number) {
+  const bytes = Buffer.alloc(8);
+  bytes.writeBigUInt64LE(BigInt(number));
+  return bytes.toString("hex");
+}
+
+export function readFingerprint(unitDir, kind) {
+  const file = path.join(unitDir, "fingerprint", kind);
+  try {
+    const { features, profile, path: source, deps } = JSON.parse(readFileSync(`${file}.json`, "utf8"), (_key, value, { source: digits }) => (typeof value === "number" ? digits : value));
+    return { hash: readFileSync(file, "utf8").trim(), uses: deps.map((dep) => littleEndianHex(dep[3])), variant: [features, profile, source].join("|") };
+  } catch {
+    return null;
+  }
+}
+
+function usedHashes(units, kept) {
+  const byHash = new Map(units.map((unit) => [unit.hash, unit]));
+  const used = new Set();
+  const waiting = kept.flatMap((unit) => unit.uses);
+  while (waiting.length) {
+    const hash = waiting.pop();
+    if (used.has(hash) || !byHash.has(hash)) continue;
+    used.add(hash);
+    waiting.push(...byHash.get(hash).uses);
+  }
+  return used;
+}
+
+export function staleLibraries(buildDir, own, staleOwn, { cutoff, recent }) {
+  const units = list(buildDir).flatMap((crate) => crateBuildUnits(path.join(buildDir, crate)).flatMap((unit) => {
+    const known = unit.crate && readFingerprint(unit.unit, unit.crate);
+    if (!known) return [];
+    const script = unit.crate.startsWith("run-") ? known.uses.join() : "";
+    return [{ ...unit, ...known, own: own.has(crate), crate: [crate, unit.crate, known.variant, script].join("|") }];
+  }));
+  const used = usedHashes(units, units.filter((unit) => unit.own && !staleOwn.has(unit.unit)));
+  const libraries = units.filter((unit) => !unit.own);
+  if (!libraries.some((unit) => used.has(unit.hash))) return [];
+  const surplus = new Set(staleUnits(libraries, recent, KEEP_LIBRARIES));
+  const unusedSince = Math.min(cutoff, recent);
+  return libraries.filter((unit) => !used.has(unit.hash) && (surplus.has(unit.unit) || unit.mtimeMs < unusedSince)).map((unit) => unit.unit).sort();
 }
 
 function touched(file) {
@@ -160,14 +205,20 @@ function profileItems(profile, rules, own) {
     const dir = path.join(profile, sub);
     const names = list(dir).filter((name) => !(sub === "build" && own.dirs.has(name)));
     if (sub === "build") {
+      const staleOwn = new Set();
       for (const crate of list(dir).filter((name) => own.dirs.has(name))) {
         const units = crateBuildUnits(path.join(dir, crate));
         const stale = new Set(staleByRules(units, rules));
         for (const { unit } of units) {
-          if (stale.has(unit)) items.push({ path: unit, kind: "own" });
-          else for (const file of leftoverObjects(unit, rules[1].cutoff)) items.push({ path: file, kind: "object" });
+          if (stale.has(unit)) {
+            staleOwn.add(unit);
+            items.push({ path: unit, kind: "own" });
+          } else {
+            for (const file of leftoverObjects(unit, rules[1].cutoff)) items.push({ path: file, kind: "object" });
+          }
         }
       }
+      for (const unit of staleLibraries(dir, own.dirs, staleOwn, { cutoff, recent: rules[1].cutoff })) items.push({ path: unit, kind: "library" });
     }
     const built = groupUnits(names, own.unit, (name) => mtime(path.join(dir, name)));
     for (const unit of staleByRules(built.units, rules)) {
@@ -201,6 +252,7 @@ export function plan(target, { now = Date.now(), maxAgeDays = MAX_AGE_DAYS, pres
 const KIND_NAMES = {
   incremental: "incremental caches",
   own: "old builds of this app",
+  library: "old builds of libraries",
   object: "object files left by earlier builds",
   temp: "leftover temp archives",
   lane: "leftover lane previews",

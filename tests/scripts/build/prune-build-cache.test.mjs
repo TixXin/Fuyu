@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { groupUnits, parseArgs, plan, prune, staleUnits, summary, USAGE } from "../../../scripts/build/prune-build-cache.mjs";
+import { groupUnits, parseArgs, plan, prune, readFingerprint, staleUnits, summary, USAGE } from "../../../scripts/build/prune-build-cache.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 10, 12);
@@ -116,7 +116,7 @@ function buildUnit(target, crate, hash, kind, daysAgo) {
   return path.join("debug", "build", crate, hash);
 }
 
-test("in the per-crate build folders old builds of each workspace unit go, and whole crate folders and dependencies stay", () => {
+test("in the per-crate build folders old builds of each workspace unit go, and whole crate folders and libraries without a readable record stay", () => {
   const target = mkdtempSync(path.join(tmpdir(), "prune-build-"));
   try {
     touch(path.join(target, "debug", "deps", "serde-0010.rlib"), 1);
@@ -132,6 +132,90 @@ test("in the per-crate build folders old builds of each workspace unit go, and w
       const planned = plan(target, { now: NOW, pressure }).items.map((item) => path.relative(target, item.path)).sort();
       assert.deepEqual(planned, [libs[0], libs[1]], `pressure ${pressure}`);
     }
+  } finally {
+    rmSync(target, { recursive: true, force: true });
+  }
+});
+
+const hexOf = (number) => {
+  const bytes = Buffer.alloc(8);
+  bytes.writeBigUInt64LE(number);
+  return bytes.toString("hex");
+};
+
+function libraryWorld(target) {
+  let last = 9_007_199_254_740_993n;
+  return (crate, daysAgo, { kind = `lib-${crate}`, features = "[]", profile = 1, source = 1, uses = [] } = {}) => {
+    last += 1n;
+    const id = last;
+    const hash = hexOf(id);
+    const dir = path.join(target, "agents", "debug", "build", crate, hash);
+    const deps = uses.map((used) => `[1,"dep",false,${used.id}]`).join();
+    touch(path.join(dir, "fingerprint", kind), daysAgo, hash);
+    touch(path.join(dir, "fingerprint", `${kind}.json`), daysAgo, `{"features":${JSON.stringify(features)},"profile":${profile},"path":${source},"deps":[${deps}]}`);
+    touch(path.join(dir, "out", "library.rlib"), daysAgo);
+    for (const sub of ["fingerprint", "out", ""]) age(path.join(dir, sub), daysAgo);
+    return { id, hash, dir };
+  };
+}
+
+test("a library loses the builds nothing uses beyond the newest two of the same kind, version, features and profile", () => {
+  const target = mkdtempSync(path.join(tmpdir(), "prune-libraries-"));
+  const planned = (options) => plan(target, { now: NOW, pressure: false, crates: ["fuyu"], ...options }).items.map((item) => item.path).sort();
+  try {
+    const library = libraryWorld(target);
+    const deep = library("deep", 2.9);
+    const inUse = library("serde", 2.8, { uses: [deep] });
+    library("fuyu", 1, { uses: [inUse] });
+    for (const days of [2.7, 2.6]) library("deep", days);
+    const surplus = library("serde", 2.5);
+    for (const days of [2, 1]) library("serde", days);
+    library("serde", 2.5, { features: '["std"]' });
+    library("serde", 2.5, { profile: 2 });
+    library("serde", 2.5, { source: 2 });
+    library("serde", 2.5, { kind: "build-script-build-script-build" });
+    assert.deepEqual(planned(), [surplus.dir], "what a kept build uses stays, directly or through another library, and so does every other variant");
+
+    const later = NOW + 1.5 * DAY;
+    const left = planned({ now: later });
+    assert.ok(left.length > 1 && !left.includes(inUse.dir) && !left.includes(deep.dir), "after three days whatever nothing uses goes, even the newest of its variant");
+    assert.equal(prune(target, { now: NOW, pressure: false, crates: ["fuyu"] }).counts.library, 1);
+    assert.deepEqual([existsSync(surplus.dir), existsSync(inUse.dir)], [false, true]);
+  } finally {
+    rmSync(target, { recursive: true, force: true });
+  }
+});
+
+test("a library built within the hour stays, and so does each result of a different build script", () => {
+  const target = mkdtempSync(path.join(tmpdir(), "prune-libraries-recent-"));
+  const planned = (options) => plan(target, { now: NOW, pressure: true, crates: ["fuyu"], ...options }).items.map((item) => item.path);
+  try {
+    const library = libraryWorld(target);
+    library("fuyu", 1, { uses: [library("serde", 1)] });
+    for (const minutes of [50, 40, 30, 20]) library("libc", minutes / 60 / 24);
+    for (const days of [2, 1.5, 1]) {
+      const script = library("ring", days, { kind: "build-script-build-script-build", features: `["${days}"]` });
+      library("ring", days, { kind: "run-build-script-build-script-build", features: "", profile: 0, source: 0, uses: [script] });
+    }
+    assert.deepEqual(planned(), []);
+    assert.ok(!planned({ maxAgeDays: 0 }).some((dir) => dir.includes("libc")), "not even when every age is allowed to go");
+  } finally {
+    rmSync(target, { recursive: true, force: true });
+  }
+});
+
+test("when cargo's records can't be read or lead nowhere, no library is deleted", () => {
+  const target = mkdtempSync(path.join(tmpdir(), "prune-libraries-unknown-"));
+  const planned = () => plan(target, { now: NOW, pressure: true, crates: ["fuyu"] }).items;
+  try {
+    const library = libraryWorld(target);
+    const builds = [40, 30, 20, 10].map((days) => library("serde", days));
+    library("fuyu", 1, { uses: [{ id: 5n }] });
+    assert.deepEqual(planned(), [], "none of the kept builds' references resolve, so the format may have changed");
+    const [first] = builds;
+    assert.deepEqual(readFingerprint(first.dir, "lib-serde"), { hash: first.hash, uses: [], variant: "[]|1|1" });
+    writeFileSync(path.join(first.dir, "fingerprint", "lib-serde.json"), "not json");
+    assert.equal(readFingerprint(first.dir, "lib-serde"), null);
   } finally {
     rmSync(target, { recursive: true, force: true });
   }
@@ -172,7 +256,7 @@ test("object files an earlier build left in a kept unit go, and the last build's
     assert.deepEqual(result.counts, { object: 1 });
     assert.match(summary(result), /1 object files left by earlier builds/);
     assert.deepEqual(readdirSync(path.join(unit("fuyu"), "out")).sort(), ["fuyu-0a01.cgu1.second.rcgu.o", "fuyu-0a01.cgu2.first.rcgu.o", "fuyu-0a01.cgu2.second.rcgu.o", "libfuyu.rlib"]);
-    assert.ok(existsSync(object("serde", "cgu1.first")), "dependencies are never touched");
+    assert.ok(existsSync(object("serde", "cgu1.first")), "a library's own object files are left alone");
     assert.ok(existsSync(object("fuyu-base", "cgu1.only")), "without a record of the last build nothing is judged");
   } finally {
     rmSync(target, { recursive: true, force: true });
@@ -219,7 +303,7 @@ test("builds that pile up within a day are cut to the newest eight, and to three
     assert.deepEqual(planned(false), ["fuyu_lib-0008.rlib", "fuyu_lib-0009.rlib", "fuyu_lib-0010.rlib", "fuyu_lib-0011.rlib", "plugin_base-00bd.rlib", "plugin_base-00be.rlib"]);
     const low = planned(true);
     assert.deepEqual(low.filter((name) => name.startsWith("fuyu_lib")), ["fuyu_lib-0003", "fuyu_lib-0004", "fuyu_lib-0005", "fuyu_lib-0006", "fuyu_lib-0007", "fuyu_lib-0008", "fuyu_lib-0009", "fuyu_lib-0010", "fuyu_lib-0011"].map((name) => `${name}.rlib`));
-    assert.ok(!low.some((name) => name.startsWith("serde")), "dependencies are never touched");
+    assert.ok(!low.some((name) => name.startsWith("serde")), "libraries in the old flat layout are never touched");
   } finally {
     rmSync(target, { recursive: true, force: true });
   }
