@@ -75,6 +75,12 @@ impl FreshSettings {
     }
 
     pub(super) fn note_typed(&mut self, _: Entity<Form>, event: &FormTyped, _: &mut Context<Self>) {
+        if event.key == super::appearance::SECONDS {
+            if self.at == old::LOOK {
+                self.appearance.typed(event, &self.known.look);
+            }
+            return;
+        }
         match &event.value {
             Some(value) => self.half_typed.insert(event.key.clone(), value.clone()),
             None => self.half_typed.remove(&event.key),
@@ -82,6 +88,9 @@ impl FreshSettings {
     }
 
     pub(super) fn send_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.at == old::LOOK {
+            self.send_look_typed(window, cx);
+        }
         for (key, value) in mem::take(&mut self.half_typed) {
             self.change(&key, &value, window, cx);
         }
@@ -124,6 +133,9 @@ impl FreshSettings {
     }
 
     pub(super) fn rest(&mut self) -> impl FnOnce() + Send + 'static {
+        if let Some(write) = self.appearance.rest(&self.known.look) {
+            self.writes.push(write);
+        }
         for (key, value) in mem::take(&mut self.half_typed) {
             if let Some(write) = self.written(&key, &value) {
                 self.writes.push(write);

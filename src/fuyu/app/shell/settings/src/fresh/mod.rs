@@ -1,3 +1,4 @@
+mod appearance;
 mod body;
 mod capture;
 mod changes;
@@ -81,6 +82,7 @@ pub struct FreshSettings {
     kept: Preferences,
     known: Known,
     general: general::General,
+    appearance: appearance::Page,
     notices: notices::Page,
     reading: Cell<u64>,
     loaded: bool,
@@ -132,6 +134,7 @@ impl FreshSettings {
         let mut heard = vec![
             moved,
             cx.subscribe_in(&form, window, Self::hear),
+            cx.subscribe(&form, Self::look_moved),
             cx.subscribe_in(&form, window, Self::browse),
             cx.subscribe(&form, Self::note_typed),
             cx.observe_window_bounds(window, |this, window, cx| this.sized(window, cx)),
@@ -139,7 +142,7 @@ impl FreshSettings {
         if !hidden {
             heard.push(cx.observe_window_activation(window, |this, window, cx| {
                 if this.loaded && window.is_window_active()
-                    && matches!(this.at.as_ref(), pages::HOME | crate::pages::GENERAL | crate::pages::NOTICES)
+                    && matches!(this.at.as_ref(), pages::HOME | crate::pages::GENERAL | crate::pages::LOOK | crate::pages::NOTICES)
                 {
                     this.reload(cx);
                 }
@@ -158,6 +161,7 @@ impl FreshSettings {
             source,
             known: Known::default(),
             general: general::General::default(),
+            appearance: appearance::Page::new(hidden),
             notices: notices::Page::default(),
             reading: Cell::new(0),
             loaded: false,
@@ -218,10 +222,12 @@ impl FreshSettings {
                         return;
                     }
                     this.general.reloaded(&known);
+                    this.appearance.reloaded(&known.look);
                     this.notices.reloaded(&known.notices);
                     this.known = known;
                     this.loaded = true;
                     this.home_reloaded(bar_error, window, cx);
+                    this.prepare_appearance(window, cx);
                     this.fill(window, cx);
                     this.panels.look_again(&this.known, cx);
                     this.restore_scroll(cx);
@@ -245,6 +251,7 @@ impl FreshSettings {
             }
             let deeper = f32::from(u8::from(after != to)) - f32::from(u8::from(before != self.at));
             self.send_typed(window, cx);
+            self.appearance.leave();
             self.pending_scroll = None;
             self.origin = parent.filter(|&page| self.at == page);
             self.at = to;
@@ -255,7 +262,7 @@ impl FreshSettings {
                 self.sync_home(window, cx);
             }
             self.fill(window, cx);
-            if self.loaded && self.at == crate::pages::NOTICES {
+            if self.loaded && matches!(self.at.as_ref(), crate::pages::NOTICES | crate::pages::LOOK) {
                 self.reload(cx);
             }
             cx.notify();
