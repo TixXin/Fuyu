@@ -1596,7 +1596,7 @@ Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(Com
 | 显示器、亮度、截图 | `capture`（`screen`） | `ScreenV1` | `FakeScreen`：`set_displays`、`set_reading`、`set_windows`、`set_color`、`captures()` |
 | 摄像头麦克风、大写键 | `machine`（`device`） | `DeviceV1` | `FakeDevice`：`set(InUse, 大写, 数字)` |
 | 运行程序、常驻程序 | `machine`（`process`） | `ProcessV1` | `FakeProcess`：`answer(…)`、`ran()`、`keeps()`、`let_go_of()`、`end_kept(名字, 码)` |
-| 睡眠、锁屏、电源 | `machine`（`power`） | `PowerV1` | `FakePower`：`set_locked(bool)`、`set_battery(bool)` |
+| 睡眠、锁屏、空闲、电源 | `machine`（`power`） | `PowerV1` | `FakePower`：`set_locked`、`set_battery`、`set_idle_seconds`、`set_idle_millis`、`for_clicks()`、`actions()` |
 | 处理器、内存、显卡、网速、最占的程序 | `machine`（`sysinfo`） | `SysinfoV1` | `FakeSysinfo`：`set_base`、`set_gpu`、`set_programs`、`set_disk`、`set_battery`、`asked()` |
 | U 盘和移动硬盘 | `machine`（`volumes`） | `VolumesV1` | `FakeVolumes`：`set(Option<Vec<Volume>>)`、`asked()` |
 | 焦点控件 | `desktop`（`accessibility`） | `AccessibilityV1` | `FakeAccessibility`：`set_focused(…)` |
@@ -2008,13 +2008,29 @@ cx.send(async move {
 
 订阅 `said()`，参数也是 `Follow`，来的是 `Said { seq, line, error, ended }`，一行一次；最后一条 `ended` 有值：`Ended { code, truncated }`，`truncated` 为 `true` 是结尾没收全，要告诉用户。`seq` 一个不漏地加一，跳了几个就是中间少了几行（插件太久没来取，或者 `lines` 记不下了：最多 500 行、合计 256 KB）。插件重启不影响程序：`start` 里用同样的 `Keep` 再调一次 `keep`，拿到的还是那一个；再用 `lines` 从 `after: 0` 取旧行，最后拿最后一行的 `seq` 去订阅 `said`。直接从 `after: 0` 重新订阅，只会接着上次收到的往下送，补不到旧行。停用插件、浮屿退出或崩溃，程序都会结束。
 
-### 睡眠、锁屏和电源 `PowerV1`
+### 睡眠、锁屏、键鼠空闲和电源 `PowerV1`
 
 `is_locked(())` 返回 `Locked { locked: bool }`。订阅 `sleep()`、`wake()`、`lock()`、`unlock()`，来的是 `()`，动作变体写成 `Act::Woke` 时订阅写 `cx.watch(PowerV1::wake(), (), |()| Act::Woke)`。
+
+`idle(())` 返回键鼠已有多久没动：`Idle { seconds: u32, millis: u64 }`，只给时长，不给任何按键或鼠标内容。订阅 `PowerV1::idle()` 传 `IdleAfter::new(秒数)`（至少 `1` 秒，`0` 回 `bad-params`），来的是 `IdleState { idle: bool }`：先给当前是否已满阈值，之后只在跨过阈值和重新有输入时各发一次。无人订阅时不轮询、不留线程或钩子。Windows 和 macOS 都支持；没有交互桌面的会话回 `unsupported`。
+
+`lock_screen(())`、`sleep(())`、`display_off(())` 分别锁屏、让电脑睡眠、只关屏幕（不锁屏不睡眠）。三项都只能由用户刚点的按钮或命令触发（10 秒内的 `by_user`），后台定时或订阅里调用回 `unsupported`。Windows 和 macOS 都支持；机器不支持睡眠或会话无桌面时回 `unsupported`。
+
+```rust
+use fuyu_plugin::api::Caller;
+use fuyu_system_machine::power::{IdleAfter, Power, PowerV1};
+
+let watch = cx.watch(PowerV1::idle(), IdleAfter::new(300), |s| Act::Away(s.idle));
+
+let power = cx.client::<PowerV1>();
+cx.send(async move { power.lock_screen(Caller::default(), ()).await });
+```
 
 `source(())` 返回 `Source { battery: bool }`，订阅 `source()` 在插拔电源时再来一次。
 
 不让电脑睡：订阅 `awake()`，参数 `KeepAwake { display: bool, reason: String }`，来的是 `Awake { held, since_ms, problem }`。订着就是拿着，取消订阅就放开。插件停用、卸载、一直起不来，或者浮屿退出、崩溃，都会放开；插件只是重启时会留着，`start` 里要用同样的参数再订一次。
+
+测试用 `FakePower`：`set_idle_seconds` / `set_idle_millis` 设空闲读数，`set_idle_unsupported(true)` 模拟不支持；挂在 `fuyu_plugin::fake::Fake` 上测点击锁屏、睡眠、关屏时用 `FakePower::for_clicks()`，用 `actions()` 核对执行过的 `PowerAction`；模拟阈值状态用 `fake.emit_for(PowerV1::idle(), IdleAfter::new(300), &IdleState::new(true))`。
 
 ### 处理器、内存、显卡、网速 `SysinfoV1`
 

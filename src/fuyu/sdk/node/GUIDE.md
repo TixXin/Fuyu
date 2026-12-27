@@ -608,6 +608,21 @@ Windows 忽略 `mac_menu_item` 和 `mac_menu_anchor`，仍可用普通命令。`
 - 横幅用 `cx.banner` 和 `cx.hideBanner`。在 `bannerDelivery(state, id, delivery, cx)` 读 `cx.deliveryRevision` 和 `queued`、`shown`、`unavailable`。关闭另走 `bannerClosed`。
 - 发系统通知先订阅 `NotificationsV1.events.acted`。调用 `cx.service(NotificationsV1).show({ id, title, body, actions, replace })` 后，点击事件的 `seq` 等于回执的 `revision`。测试时从 `@fuyu/plugin/fake` 导入 `FakeBus`，在 `host.start()` 前调用 `new FakeBus(host)`。
 
+### 键鼠空闲与锁屏睡眠
+
+从 `@fuyu/plugin` 导入 `PowerV1`，在 `fuyu.uses` 写入 `power/v1`。`power.idle()` 返回 `{ seconds, millis }`（`seconds` 为 `number`，`millis` 为 `bigint`），只给键鼠空闲时长，不给按键内容。订阅 `PowerV1.states.idle` 传 `{ seconds }`（至少 `1` 秒，`0` 报 `bad-params`），先收到当前 `{ idle }`，之后只在跨过阈值和重新操作时各推一次；无人订阅时不轮询。
+
+`power.lock_screen()`、`power.sleep()`、`power.display_off()` 分别锁屏、睡眠和关闭显示器。三项都必须在用户点击按钮或执行命令后的 10 秒内发起（`by_user`），后台自动调用报 `unsupported`。Windows 和 macOS 都支持；无交互桌面或机器不支持睡眠时报 `unsupported`。
+
+```ts
+const power = cx.service(PowerV1)
+const off = cx.watch(PowerV1.states.idle, { seconds: 300 }, ({ idle }) => ({ away: idle }))
+cx.onDispose(off)
+cx.run(power.lock_screen(), () => undefined, err => ({ problem: String(err) }))
+```
+
+假主程序里用 `host.serve(PowerV1, { idle: () => ({ seconds: 15, millis: 15000n }), lock_screen: () => null })` 模拟调用，用 `host.emit(PowerV1.states.idle, { idle: true }, { seconds: 300 })` 推送空闲状态变化。
+
 ### 启动外部程序
 
 从 `@fuyu/plugin` 导入 `ProcessV1`，在 `fuyu.uses` 写入 `process/v1`。在 `start`、`act` 等同步回调里用 `cx.run` 接结果。不要给这些回调、`stop` 或 `cx.onDispose` 的清理函数加 `async`。宿主不会等异步清理结束。

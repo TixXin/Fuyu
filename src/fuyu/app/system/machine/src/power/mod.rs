@@ -11,21 +11,29 @@ mod mac;
 #[cfg(target_os = "macos")]
 pub use mac::{Requests, System};
 
-use std::sync::{
-    Arc, Mutex, MutexGuard, PoisonError, Weak,
-    atomic::{AtomicU64, Ordering},
+use std::{
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError, Weak,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
 };
 
 use app_system_base::{
-    Result,
+    Error, Result,
     contract::Out,
     flow::{Flow, Latest, hold},
+    poll::Poller,
     subscription::Subscription,
 };
-use fuyu_system_machine::power::{Locked, Source};
+use fuyu_system_machine::power::{Idle, IdleAfter, IdleState, Locked, Source};
 
 pub use awake::{Awakes, Wakefulness};
 pub use service::PowerService;
+
+const IDLE_MIN_POLL: Duration = Duration::from_millis(100);
+const IDLE_RETURN_POLL: Duration = Duration::from_millis(250);
+const IDLE_MAX_POLL: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Change {
@@ -47,7 +55,11 @@ pub type Report = Box<dyn Fn(Change) + Send + Sync>;
 
 pub trait Session: Send + Sync {
     fn is_locked(&self) -> Result<bool>;
+    fn idle_millis(&self) -> Result<u64>;
     fn on_battery(&self) -> Result<bool>;
+    fn lock_screen(&self) -> Result<()>;
+    fn sleep(&self) -> Result<()>;
+    fn display_off(&self) -> Result<()>;
     fn watch(&self, report: Report) -> Result<Subscription>;
 }
 
@@ -56,6 +68,7 @@ type Listener = (u64, Change, Tell);
 
 struct Shared {
     session: Arc<dyn Session>,
+    poller: Poller,
     listeners: Mutex<Vec<Listener>>,
     watch: Mutex<Weak<Mutex<Subscription>>>,
     next: AtomicU64,
@@ -65,8 +78,13 @@ pub struct PowerEvents(Arc<Shared>);
 
 impl PowerEvents {
     pub fn new(session: Arc<dyn Session>) -> Self {
+        Self::with_poller(session, Poller::default())
+    }
+
+    pub fn with_poller(session: Arc<dyn Session>, poller: Poller) -> Self {
         Self(Arc::new(Shared {
             session,
+            poller,
             listeners: Mutex::default(),
             watch: Mutex::default(),
             next: AtomicU64::new(0),
@@ -78,8 +96,24 @@ impl PowerEvents {
         Ok(Locked::new(locked))
     }
 
+    pub fn idle(&self) -> Result<Idle> {
+        self.0.session.idle_millis().map(Idle::from_millis)
+    }
+
     pub fn source(&self) -> Result<Source> {
         source(self.0.session.as_ref())
+    }
+
+    pub fn lock_screen(&self) -> Result<()> {
+        self.0.session.lock_screen()
+    }
+
+    pub fn sleep(&self) -> Result<()> {
+        self.0.session.sleep()
+    }
+
+    pub fn display_off(&self) -> Result<()> {
+        self.0.session.display_off()
     }
 
     pub fn watch(&self, change: Change, out: Out<()>) -> Flow {
@@ -87,6 +121,30 @@ impl PowerEvents {
         hold(move || {
             let tell = move || drop(out.send(&()));
             listen(shared, change, Arc::new(tell))
+        })
+    }
+
+    pub fn watch_idle(&self, after: IdleAfter, out: Out<IdleState>) -> Flow {
+        let shared = Arc::clone(&self.0);
+        hold(move || {
+            if after.seconds == 0 {
+                return Err(Error::invalid(
+                    "idle threshold must be at least one second",
+                ));
+            }
+            let threshold_ms = u64::from(after.seconds) * 1_000;
+            let first = shared.session.idle_millis()?;
+            let latest = Latest::new(out);
+            latest.publish(IdleState::new(first >= threshold_ms));
+            let session = Arc::clone(&shared.session);
+            Ok(shared.poller.add(
+                next_idle_wait(Some(first), threshold_ms),
+                move || {
+                    let current = session.idle_millis().ok();
+                    latest.publish_with(|| current.map(|ms| IdleState::new(ms >= threshold_ms)));
+                    Some(next_idle_wait(current, threshold_ms))
+                },
+            ))
         })
     }
 
@@ -101,6 +159,16 @@ impl PowerEvents {
             latest.publish_with(|| Some(source(session.as_ref()).unwrap_or_default()));
             Ok(watch)
         })
+    }
+}
+
+fn next_idle_wait(idle_ms: Option<u64>, threshold_ms: u64) -> Duration {
+    match idle_ms {
+        Some(ms) if ms < threshold_ms => {
+            Duration::from_millis(threshold_ms - ms).clamp(IDLE_MIN_POLL, IDLE_MAX_POLL)
+        }
+        Some(_) => IDLE_RETURN_POLL,
+        None => IDLE_MAX_POLL,
     }
 }
 
