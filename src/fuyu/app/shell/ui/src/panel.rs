@@ -1,7 +1,7 @@
 mod focus;
 
 use app_kit::{
-    Radius, Size, Theme, Tone,
+    Size, Theme, Tone,
     button::{Button, ButtonStyle},
     empty::{Empty, EmptyKind},
     icon::Icon,
@@ -28,7 +28,8 @@ pub const SIDE: f32 = 20.0;
 const INSETS: (f32, f32) = (6.0, 14.0);
 const GAP: f32 = 14.0;
 const BETWEEN: f32 = 6.0;
-const ARROW: gpui::Size<f32> = size(16.0, 56.0);
+const ARROW: f32 = 56.0;
+const CAPSULE: gpui::Size<f32> = size(14.0, 40.0);
 const FAINT: f32 = 0.28;
 const NUDGE: f32 = 4.0;
 const BESIDE_NOTCH: f32 = 8.0;
@@ -155,7 +156,7 @@ impl Panel<'_> {
             (_, true) => FAINT,
             _ => 0.0,
         };
-        let sign = Icon::new(icon).size(Size::S).paint(Tone::Plain);
+        let sign = Icon::new(icon).size(Size::Xs).paint(Tone::Plain);
         let sign = match pulse {
             Some(pulse) => {
                 let away = if forward { NUDGE } else { -NUDGE };
@@ -172,37 +173,50 @@ impl Panel<'_> {
             None => sign.into_any_element(),
         };
         let (hover, focus, over) = (
-            theme.colors.hover,
+            theme.colors.press,
             theme.colors.focus,
             theme.colors.edge_over,
         );
+        let side = SIDE * self.share;
+        let capsule = div()
+            .w(px(CAPSULE.width * self.share))
+            .h(px(CAPSULE.height * self.share))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .border_1()
+            .border_color(transparent_black())
+            .group_hover(id, move |style| style.bg(hover).border_color(over))
+            .child(sign);
         let arrow = div()
             .id(id)
+            .group(id)
             .role(Role::Button)
             .aria_label(turn_to(forward, &page.title, theme.lang))
             .tab_index(0).tab_stop(lively(cx))
             .border_1()
             .border_color(transparent_black())
+            .rounded_full()
             .focus_visible(move |style| style.opacity(1.0).border_color(focus))
             .absolute()
             .top(relative(0.5))
-            .mt(px(-ARROW.height / 2.0))
-            .w(px(ARROW.width))
-            .h(px(ARROW.height))
+            .mt(px(-ARROW / 2.0))
+            .w(px(side))
+            .h(px(ARROW))
             .map(|made| {
                 if forward {
-                    made.right(px(-SIDE))
+                    made.right(px(-side))
                 } else {
-                    made.left(px(-SIDE))
+                    made.left(px(-side))
                 }
             })
             .flex()
             .items_center()
             .justify_center()
-            .rounded(theme.radius(Radius::Medium))
             .cursor_pointer()
-            .hover(move |style| style.opacity(1.0).bg(hover).border_color(over))
-            .child(sign)
+            .hover(|style| style.opacity(1.0))
+            .child(capsule)
             .on_click(cx.listener(move |island, _, window, cx| {
                 cx.stop_propagation();
                 island.step(forward, window, cx);
