@@ -162,7 +162,7 @@ impl FreshSettings {
         cx.notify();
     }
 
-    fn topic_change(&mut self, key: &str, value: &Value, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn topic_change(&mut self, key: &str, value: &Value, window: &mut Window, cx: &mut Context<Self>) {
         let text = || if let Value::Text(text) = value { Some(text.to_string()) } else { None };
         if key == startup::KEY {
             if let Value::Flag(on) = *value {

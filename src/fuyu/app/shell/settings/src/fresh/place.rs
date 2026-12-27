@@ -1,6 +1,8 @@
 use gpui::{Context, Window, point, px};
 use serde::{Deserialize, Serialize};
 
+use crate::Target;
+
 use super::{FreshSettings, SettingsLayout, pages, panels::Panel, plugins::Shown};
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -48,6 +50,35 @@ impl FreshSettings {
         self.panels.look_again(&self.known, cx);
         self.pending_scroll = Some((scroll, list));
         self.restore_scroll(cx);
+    }
+
+    pub fn visit(&mut self, target: &Target, window: &mut Window, cx: &mut Context<Self>) {
+        let (page, field) = match target {
+            Target::Overview => (pages::HOME.to_owned(), None),
+            Target::Plugin(plugin) => (pages::plugin_page(plugin), None),
+            Target::Page(old) | Target::Field { page: old, plugin: None, .. } if *old == crate::pages::CHANGED => {
+                self.show(Panel::Changed, window, cx);
+                return;
+            }
+            Target::Page(old) => (pages::home_of(old).unwrap_or(pages::HOME).to_owned(), None),
+            Target::Field { page, plugin, key } => {
+                let page = plugin.as_ref().map_or_else(|| pages::home_of(page).unwrap_or(pages::HOME).to_owned(), |plugin| pages::plugin_page(plugin));
+                (page, Some(key.clone()))
+            }
+        };
+        self.go(page.into(), window, cx);
+        self.wanted = field.map(Into::into);
+        self.point_wanted(cx);
+        cx.notify();
+    }
+
+    pub(super) fn point_wanted(&mut self, cx: &mut Context<Self>) {
+        let Some(key) = self.wanted.clone().filter(|_| self.loaded) else { return };
+        if self.rows.contains(&key) {
+            self.wanted = None;
+            let scroll = self.scroll.clone();
+            self.form.update(cx, |form, cx| form.point(key, Some(scroll), cx));
+        }
     }
 
     pub(super) fn restore_scroll(&mut self, cx: &mut Context<Self>) {

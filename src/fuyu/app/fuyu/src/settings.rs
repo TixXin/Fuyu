@@ -79,6 +79,12 @@ impl Settings {
         bridge.connect_settings(kernel, settings, window, cx);
     }
 
+    fn connect_fresh(&self, cx: &mut App) {
+        if let (Some(window), Some(kernel)) = (self.fresh_window(), self.desk.plugin_kernel()) {
+            let _ = window.update(cx, |view, _, cx| view.connect_plugins(kernel, cx));
+        }
+    }
+
     fn window(&self) -> Option<WindowHandle<SettingsWindow>> {
         match &*self.shown.borrow() {
             Shown::Open(window) => Some(*window),
@@ -153,6 +159,7 @@ impl Settings {
         cx.spawn(async move |cx| match opening.await {
             Ok(window) => {
                 here.fresh.replace(Fresh::Open(window));
+                cx.update(|cx| here.connect_fresh(cx));
                 #[cfg(debug_assertions)]
                 cx.update(|cx| {
                     let _ = window.update(cx, |view, window, cx| {
@@ -225,6 +232,7 @@ impl Settings {
                 settings.reload(window, cx);
             }));
         }
+        self.connect_fresh(cx);
         if let Some(window) = self.fresh_window() {
             drop(window.update(cx, |settings, _, cx| settings.reload(cx)));
         }

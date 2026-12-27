@@ -102,6 +102,10 @@ fn hitch(hitch: &Hitch, lang: Lang) -> AnyElement {
     Text::plain("hitch", text).size(Size::S).paint(Tone::Warn).lines(3).into_any_element()
 }
 
+const fn is_barred(good: &Good) -> bool {
+    matches!(good.hitch, Some(Hitch::NotTrusted | Hitch::Damaged | Hitch::Withdrawn(_)))
+}
+
 fn on_its_way(good: &Good, lang: Lang) -> Option<AnyElement> {
     let (word, part) = match good.going? {
         Going::Waiting => (Word::GoingWaiting, None),
@@ -116,7 +120,7 @@ fn on_its_way(good: &Good, lang: Lang) -> Option<AnyElement> {
 }
 
 impl FreshSettings {
-    fn do_in_market(&mut self, plugin: Option<String>, work: impl FnOnce(&dyn Source) -> Doing + Send + 'static, cx: &mut Context<Self>) {
+    pub(super) fn do_in_market(&mut self, plugin: Option<String>, work: impl FnOnce(&dyn Source) -> Doing + Send + 'static, cx: &mut Context<Self>) {
         if let Some(plugin) = &plugin {
             if self.busy.contains_key(plugin) {
                 return;
@@ -197,7 +201,7 @@ impl FreshSettings {
             let all = [&good.title.zh, &good.title.en, &good.summary.zh, &good.summary.en, &good.id, &good.publisher].map(|text| text.to_lowercase());
             self.market.kind.takes(good) && words.iter().all(|word| all.iter().any(|text| text.contains(word)))
         }).collect();
-        goods.sort_by_cached_key(|good| (!good.can_update, good.installed.is_some(), !good.official, said(&good.title, lang).to_lowercase()));
+        goods.sort_by_cached_key(|good| (!good.can_update, good.installed.is_some(), !good.official, self.order_of(&said(&good.title, lang), lang)));
         let nothing = goods.is_empty().then(|| match (shop.stock, shop.is_checking, shop.goods.is_empty()) {
             (_, _, false) => Empty::new("none", EmptyKind::NoMatch, Word::ShopNoMatch.shared(lang)),
             (Stock::Never, true, _) => Empty::new("loading", EmptyKind::Loading, "").rows(3),
@@ -218,7 +222,7 @@ impl FreshSettings {
             .into_any_element()
     }
 
-    fn put_button(&self, good: &Good, lang: Lang, cx: &Context<Self>) -> Option<Button> {
+    pub(super) fn put_button(&self, good: &Good, lang: Lang, cx: &Context<Self>) -> Option<Button> {
         let word = match (&good.installed, good.can_update) {
             (None, _) => Word::ShopInstall,
             (Some(_), true) => Word::ShopUpdate,
@@ -229,7 +233,7 @@ impl FreshSettings {
             .name(format!("{}: {}", said(&good.title, lang), word.text(lang)))
             .tone(if good.can_update { Tone::Accent } else { Tone::Plain })
             .busy(good.going.is_some() || self.busy.contains_key(&good.id))
-            .disabled(!app_kernel::supports_runtime(good.runtime))
+            .disabled(!app_kernel::supports_runtime(good.runtime) || is_barred(good))
             .when(also_moved, |button| button.confirm(Word::ShopUpdateMoved.shared(lang)))
             .on_press(move |_, cx| {
                 let id = plugin.clone();
@@ -278,10 +282,11 @@ impl FreshSettings {
             })
         });
         let icon = good.icon.clone().unwrap_or_else(|| IconSource::Name("puzzle".into()));
-        let line = div().w_full().flex().items_center().gap(theme.space(Size::L))
-            .child(Icon::new(icon).size(Size::Xl).paint(Tone::Accent))
-            .child(div().flex_1().min_w_0().child(about))
-            .child(div().flex_none().flex().items_center().gap(theme.space(Size::Xs)).children(self.put_button(good, lang, cx)).children(settings).child(details));
+        let line = div().w_full().flex().flex_wrap().items_center().gap(theme.space(Size::L))
+            .child(div().flex_1().min_w(unit(230.0)).flex().items_center().gap(theme.space(Size::L))
+                .child(Icon::new(icon).size(Size::Xl).paint(Tone::Accent))
+                .child(div().flex_1().min_w_0().child(about)))
+            .child(div().flex_none().ml_auto().flex().items_center().gap(theme.space(Size::Xs)).children(self.put_button(good, lang, cx)).children(settings).child(details));
         Stack::new(SharedString::from(good.id.clone())).name(title).fill(Fill::Card).padded(Size::L).gap(Size::L)
             .child(line)
             .children(is_open.then(|| self.more_of(good, lang, cx)))

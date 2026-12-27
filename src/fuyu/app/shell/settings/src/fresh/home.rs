@@ -176,7 +176,7 @@ impl FreshSettings {
         let sheet = f32::from(window.viewport_size().height) / one - Strip::HEIGHT;
         let tall = tall.min(sheet * 0.42);
         Some(div().flex_none().px(unit(SideShell::INSET)).pt(unit(if sheet < 450.0 { 12.0 } else { 20.0 }))
-            .child(div().w_full().max_w(unit(super::body::FORM_WIDTH)).child(self.desk(theme, tall, has_dock, window, cx)))
+            .child(div().w_full().max_w(unit(super::body::FORM_WIDTH)).mx_auto().child(self.desk(theme, tall, has_dock, window, cx)))
             .into_any_element())
     }
 

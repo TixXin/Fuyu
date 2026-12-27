@@ -1,21 +1,29 @@
 use std::rc::Rc;
 
 use app_kit::{
-    Lang, Size, Theme,
+    Lang, Size, Theme, Tone,
     empty::{Empty, EmptyKind},
     form::{FormEvent, FormSpec},
     side_shell::SideShell,
+    text::Text,
     unit,
 };
 use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
+    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
     Styled, Window, div,
 };
 
 use super::{FreshSettings, backup, pages};
-use crate::pages::{GENERAL, LOOK, MARKET, TROUBLE};
+use crate::pages::{GENERAL, LAYOUT, LOOK, MARKET, TROUBLE};
 
 pub(super) const FORM_WIDTH: f32 = 880.0;
+
+pub(super) fn headed(title: SharedString, card: impl IntoElement, theme: &Theme) -> AnyElement {
+    div().w_full().flex().flex_col().gap(theme.space(Size::S))
+        .child(div().px(theme.space(Size::Xs)).child(Text::plain("heading", title).size(Size::S).paint(Tone::Dim)))
+        .child(card)
+        .into_any_element()
+}
 
 impl FreshSettings {
     pub(super) fn body_spec(&self, lang: Lang) -> Option<FormSpec> {
@@ -43,6 +51,7 @@ impl FreshSettings {
 
     fn special(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         Some(match self.at.as_ref() {
+            LOOK => self.themes(theme, cx),
             MARKET => self.market_page(theme, cx),
             TROUBLE => self.trouble_page(theme, cx),
             backup::PAGE => self.backup_page(theme, cx),
@@ -52,14 +61,18 @@ impl FreshSettings {
     }
 
     pub(super) fn body(&self, theme: &Rc<Theme>, window: &Window, cx: &Context<Self>) -> AnyElement {
+        if self.at == LAYOUT {
+            return self.places_page(theme, cx);
+        }
         let special = self.loaded.then(|| self.special(theme, cx)).flatten();
         if self.bare && self.loaded && special.is_none() {
             return self.topic_empty(theme.lang, cx);
         }
-        let mut column = div().w_full().max_w(unit(FORM_WIDTH)).flex().flex_col().gap(theme.space(Size::L));
+        let mut column = div().w_full().max_w(unit(FORM_WIDTH)).mx_auto().flex().flex_col().gap(theme.space(Size::L));
         let mut latest = None;
         if self.loaded {
-            column = column.children(self.topic_links(theme, cx)).children(special);
+            let links = self.topic_links(theme, cx);
+            column = if self.at == LOOK { column.children(special).children(links) } else { column.children(links).children(special) };
             if !self.bare {
                 column = column.child(self.form.clone());
             }
@@ -99,7 +112,7 @@ impl FreshSettings {
                 .flex_none()
                 .px(unit(SideShell::INSET))
                 .py(theme.space(Size::M))
-                .child(div().w_full().max_w(unit(FORM_WIDTH)).child(notice))
+                .child(div().w_full().max_w(unit(FORM_WIDTH)).mx_auto().child(notice))
         });
         div().size_full().flex().flex_col().children(self.stage_strip(theme, window, cx)).child(scroll).children(feedback).into_any_element()
     }
