@@ -390,6 +390,10 @@ pub trait Source: Send + Sync + 'static {
 
     fn set_at_login(&self, on: bool) -> Result<(), String>;
 
+    fn login_saves(&self) -> Option<&crate::LoginSaves> {
+        None
+    }
+
     fn open_permission(&self, name: &str) -> Result<(), String>;
 
     fn watch_permissions(&self, tell: Tell) -> Option<Watching>;

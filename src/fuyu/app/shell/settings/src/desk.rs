@@ -3,6 +3,7 @@ mod behavior_edit;
 mod desktop_edit;
 mod general_edit;
 pub(crate) mod island_edit;
+mod login_edit;
 mod look_edit;
 mod notice_edit;
 pub(crate) mod plugin_patch;
@@ -13,6 +14,7 @@ pub(crate) mod save_issues;
 pub use bar_items::{BarMove, BarMoveReceipt};
 pub use behavior_edit::{BehaviorError, BehaviorReceipt, BehaviorRetry, BehaviorSave, BehaviorSnapshot, BehaviorUndo};
 pub use desktop_edit::DesktopSave;
+pub use login_edit::{LoginOutcome, LoginReceipt, LoginRequest, LoginSaves};
 pub use look_edit::{LookError, LookReceipt, LookSave, LookSnapshot, LookUndo};
 pub use notice_edit::{NoticeSnapshot, NoticeSourceState};
 pub use notice_edit::{NoticeReceipt, NoticeSeconds};
@@ -74,7 +76,7 @@ pub struct Desk {
     password: Mutex<Option<Arc<dyn ProxyPassword>>>,
     phones: Mutex<Option<Arc<dyn Phones>>>,
     not_free: Mutex<Vec<NotFree>>,
-    login: Mutex<Option<Arc<dyn LoginItem>>>,
+    login: std::sync::OnceLock<LoginSaves>,
     grants: Mutex<Option<Arc<dyn Grants>>>,
     helper: Mutex<Option<Arc<dyn Helper>>>,
     seller: Mutex<Option<Arc<dyn Seller>>>,
@@ -93,7 +95,7 @@ impl Desk {
             password: Mutex::new(None),
             phones: Mutex::new(None),
             not_free: Mutex::default(),
-            login: Mutex::new(None),
+            login: Default::default(),
             grants: Mutex::new(None),
             helper: Mutex::new(None),
             seller: Mutex::new(None),
@@ -124,12 +126,11 @@ impl Desk {
     }
 
     pub fn login_ready(&self, item: Arc<dyn LoginItem>) {
-        *self.login.lock().unwrap_or_else(PoisonError::into_inner) = Some(item);
+        self.login.get_or_init(|| LoginSaves::new(Arc::clone(&item))).install(item);
     }
 
-    fn login(&self) -> Option<Arc<dyn LoginItem>> {
-        let item = self.login.lock().unwrap_or_else(PoisonError::into_inner);
-        item.clone()
+    fn login(&self) -> Option<&LoginSaves> {
+        self.login.get()
     }
 
     pub fn permissions_ready(&self, grants: Arc<dyn Grants>) {
@@ -629,6 +630,10 @@ impl Source for Desk {
 
     fn set_at_login(&self, on: bool) -> Result<(), String> {
         self.login().ok_or(NO_LOGIN_ITEM)?.set(on)
+    }
+
+    fn login_saves(&self) -> Option<&LoginSaves> {
+        self.login()
     }
 
     fn open_permission(&self, name: &str) -> Result<(), String> {
