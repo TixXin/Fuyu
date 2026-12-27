@@ -38,6 +38,7 @@ pub use desk::island_edit::{IslandEdit, IslandError, IslandFailures, IslandSnaps
 pub use desk::{BehaviorError, BehaviorReceipt, BehaviorRetry, BehaviorSave, BehaviorSnapshot, BehaviorUndo};
 pub use desk::{LookError, LookReceipt, LookSave, LookSnapshot, LookUndo};
 pub use desk::{NoticeSnapshot, NoticeSourceState};
+pub use desk::{NoticeReceipt, NoticeSeconds};
 pub use desk::plugin_patch::{FreshFacts, PluginEdits, PluginPatchError, PluginSnapshot};
 pub use desk::save_issues::{
     LookField, PluginLocation, SaveChanges, SaveId, SaveIssue, SaveIssues, SaveOutcome, SaveRequest,

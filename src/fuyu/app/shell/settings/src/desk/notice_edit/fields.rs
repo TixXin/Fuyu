@@ -4,6 +4,14 @@ use serde_json::{Map, Value, json};
 
 use super::{ISLAND, InvalidData, NoticeSaveError, SourceKey};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoticeSeconds {
+    Stored(u8),
+    Defaulted(u8),
+    Invalid,
+    Unreadable,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Origin {
     Legacy,
@@ -131,6 +139,18 @@ impl Fields {
             }
         }
         fields
+    }
+
+    pub(super) fn panel_seconds(&self) -> NoticeSeconds {
+        match self.get(&["panel_seconds"]) {
+            Ok(Some(value)) => match u8::deserialize(value) {
+                Ok(seconds @ 3..=10) => NoticeSeconds::Stored(seconds),
+                _ => NoticeSeconds::Invalid,
+            },
+            Ok(None) => NoticeSeconds::Defaulted(Notices::default().panel_seconds),
+            Err(_) if self.bad.iter().any(Vec::is_empty) => NoticeSeconds::Unreadable,
+            Err(_) => NoticeSeconds::Invalid,
+        }
     }
 
     pub(super) fn display(&self) -> (Notices, Option<String>) {
