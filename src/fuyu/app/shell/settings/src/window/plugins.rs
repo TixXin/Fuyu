@@ -5,7 +5,7 @@ use app_kit::{
     button::{Button, ButtonStyle},
     empty::{Empty, EmptyKind},
     icon::{Icon, IconSource},
-    input::draw,
+    input::{EditorFocus, draw, editor_focus},
     stack::{Fill, Stack},
     text::Text,
     time_text::{Clock, TimeText},
@@ -14,7 +14,7 @@ use app_kit::{
 };
 use fuyu_api::PluginRuntime;
 use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
+    AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, Role, SharedString,
     StatefulInteractiveElement, Styled, div,
     prelude::FluentBuilder,
 };
@@ -89,9 +89,30 @@ impl SettingsWindow {
         let card = self.chosen.as_deref().and_then(|id| self.facts.card(id));
         Stack::new("plugins")
             .children(card.map(|card| self.plugin(card, theme, cx)))
+            .children(self.read_again_button(cx))
             .child(self.form.clone())
             .child(self.link(LAYOUT, Word::LayoutTitle.shared(self.lang), cx))
             .into_any_element()
+    }
+
+    fn read_again_button(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        let target = self.reload_target()?;
+        let this = cx.entity().downgrade();
+        let button = Button::new(("reload-plugin-settings", target.revision), Word::ReadAgain.shared(self.lang))
+            .icon("refresh-cw")
+            .size(Size::S)
+            .on_press(move |window, cx| {
+                let _ = this.update(cx, |this, cx| this.read_again(&target, window, cx));
+            });
+        Some(div().flex().min_w_0().child(div().flex_none().max_w_full()
+            .capture_any_mouse_down(|event, window, cx| {
+                if event.button == MouseButton::Left
+                    && !matches!(editor_focus(window, cx), EditorFocus::Floor | EditorFocus::Control)
+                {
+                    window.prevent_default();
+                }
+            })
+            .child(button)).into_any_element())
     }
 
     pub(super) fn plugin_switch(&self, card: &Card, cx: &Context<Self>) -> Draw {

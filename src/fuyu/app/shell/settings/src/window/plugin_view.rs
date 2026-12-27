@@ -1,12 +1,15 @@
-use std::{collections::BTreeMap, sync::Arc};
+use std::{cell::Cell, collections::BTreeMap, sync::Arc};
 
 use app_kernel::Kernel;
-use app_kit::form::{Form, FormSpec};
+use app_kit::{
+    form::{Control, Form, FormSpec, FormTyped, Value as InputValue},
+    input::{EditorFocus, editor_focus},
+};
 use fuyu_api::{BlockKind, SettingKind, SettingsBlock};
-use gpui::{Context, Entity, SharedString, Window};
+use gpui::{Context, Entity, SharedString, Task, WeakEntity, Window};
 use serde_json::Value;
 
-use super::SettingsWindow;
+use super::{SettingsWindow, plugin_patch::{Edits, Stamp}};
 use crate::option_load::{OptionForm, OptionLoad};
 use crate::{Entry, pages::PLUGINS, spec, view_mount::ViewMount};
 
@@ -15,6 +18,9 @@ pub(super) struct Views {
     pub(super) options: OptionLoad,
     kernel: std::sync::Weak<Kernel>,
     waiting: bool,
+    revision: Cell<usize>,
+    has_options: Cell<bool>,
+    drafts: Edits,
 }
 
 impl Views {
@@ -27,8 +33,19 @@ impl Views {
             });
             Some(OptionForm::new(&this.form, &mut this.facts.entries, plugin)?.installed(installed))
         }, SettingsWindow::rebuild);
-        Self { mount: ViewMount::default(), options, kernel: Default::default(), waiting: false }
+        Self {
+            mount: ViewMount::default(), options, kernel: Default::default(), waiting: false,
+            revision: Cell::new(0), has_options: Cell::new(false), drafts: Edits::new(),
+        }
     }
+}
+
+pub(super) struct ReloadTarget {
+    pub(super) revision: usize,
+    plugin: String,
+    form: WeakEntity<Form>,
+    stamp: Option<Stamp>,
+    reading: u64,
 }
 
 impl Entry {
@@ -49,11 +66,80 @@ impl Entry {
 }
 
 impl SettingsWindow {
+    fn dynamic_plugin(&self) -> Option<&Entry> {
+        if self.page != PLUGINS || !self.loaded || !self.query.is_empty()
+            || !self.plugin_views.has_options.get() { return None; }
+        self.plugin_entry(self.chosen.as_deref()?)
+    }
+
+    pub(super) fn reload_target(&self) -> Option<ReloadTarget> {
+        let plugin = &self.dynamic_plugin()?.plugin;
+        Some(ReloadTarget {
+            revision: self.plugin_views.revision.get(),
+            plugin: plugin.clone(), form: self.form.downgrade(),
+            stamp: self.forms.stamp(plugin), reading: self.reading,
+        })
+    }
+
+    pub(super) fn read_again(&mut self, target: &ReloadTarget, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(form) = target.form.upgrade() else { return };
+        let Some(entry) = self.dynamic_plugin() else { return };
+        if !self.owns_form(&form, window) || !self.plugin_form_visible(window)
+            || target.reading != self.reading || target.revision != self.plugin_views.revision.get()
+            || entry.plugin != target.plugin
+            || target.stamp.as_ref().is_some_and(|stamp| !self.forms.same_form(stamp))
+        {
+            return;
+        }
+        let drafts: Edits = self.half_typed.iter().filter_map(|(key, value)| {
+            let (plugin, name) = spec::parts(key)?;
+            if plugin != target.plugin { return None; }
+            let field = entry.settings.iter().find(|field| field.key == name)?;
+            if matches!(field.kind, SettingKind::Password | SettingKind::File | SettingKind::Folder)
+                || field.extra.contains_key("secret_id") { return None; }
+            let value = match value {
+                InputValue::Text(text) => Value::from(text.to_string()),
+                InputValue::Number(n) => Value::from(*n),
+                _ => return None,
+            };
+            Some((key.to_string(), Some(value)))
+        }).collect();
+        let focus = editor_focus(window, cx);
+        let untracked = drafts.is_empty() && !matches!(focus, EditorFocus::Floor | EditorFocus::Control)
+            && entry.settings.iter().any(|field| matches!(field.kind,
+                SettingKind::Password | SettingKind::List | SettingKind::Number | SettingKind::Time));
+        if focus == EditorFocus::Composing || untracked {
+            self.problem.get_or_insert_with(|| spec::text(self.lang,
+                "请先完成当前输入，再重新读取。", "Finish editing before reloading."));
+            cx.notify();
+            return;
+        }
+        for key in drafts.keys() {
+            self.note_plugin_input(&form, &FormTyped { key: key.clone().into(), value: None }, cx);
+        }
+        if !drafts.is_empty() {
+            self.plugin_views.drafts = drafts;
+            form.update(cx, |form, cx| form.respec(FormSpec::default(), window, cx));
+        }
+        self.loaded = false;
+        self.asking = Task::ready(());
+        self.plugin_views.options.cancel(cx);
+        self.reload(window, cx);
+        cx.notify();
+    }
+
     pub fn wait_for_plugin_pages(&mut self) {
         self.plugin_views.waiting = true;
     }
 
     pub(super) fn land_when_ready(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.plugin_views.drafts.is_empty() {
+            self.review.append(&mut self.plugin_views.drafts);
+            if self.page == PLUGINS {
+                self.problem.get_or_insert_with(|| spec::text(self.lang,
+                    "草稿未保存。重新进入插件页可核对。", "Draft not saved. Reopen the plugin page to review it."));
+            }
+        }
         if self.plugin_views.waiting {
             if self.facts.trouble.is_running || !self.facts.entries.is_empty() || !self.facts.cards.is_empty() {
                 self.plugin_views.waiting = false;
@@ -72,6 +158,17 @@ impl SettingsWindow {
     }
 
     pub(super) fn form_with_plugin_views(&self, plugin: Option<&str>) -> FormSpec {
+        let made = self.plugin_form_spec(plugin);
+        if self.chosen.as_deref() == plugin {
+            let views = &self.plugin_views;
+            views.revision.set(views.revision.get() + 1);
+            views.has_options.set(self.page == PLUGINS && made.sections.iter().flat_map(|s| &s.fields)
+                .any(|field| matches!(field.control, Control::Refresh { .. })));
+        }
+        made
+    }
+
+    fn plugin_form_spec(&self, plugin: Option<&str>) -> FormSpec {
         if self.page != PLUGINS || plugin.is_none() || !self.facts.entries.iter().any(|entry| {
             entry.values.blocks.iter().any(|block| block.extra.contains_key("target"))
         }) {
@@ -108,6 +205,9 @@ impl SettingsWindow {
         });
     }
 }
+
+#[cfg(test)]
+mod reload;
 
 #[cfg(test)]
 mod tests {
