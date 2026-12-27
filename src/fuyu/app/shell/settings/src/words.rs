@@ -85,7 +85,7 @@ words! {
     TabTray: "托盘", "Tray";
     TabMenuBar: "菜单栏", "Menu bar";
     TabNetwork: "网络", "Network";
-    TabHandlers: "代答与默认插件", "Approvals, defaults";
+    TabHandlers: "代答与默认插件", "Approvals and defaults";
     TabPermissions: "系统权限", "System permissions";
     TabTrouble: "故障排查", "Troubleshooting";
     TabClosed: "收起的岛", "Closed island";
