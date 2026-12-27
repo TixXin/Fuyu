@@ -1,3 +1,4 @@
+mod blocks;
 mod picture;
 mod slide;
 
@@ -13,16 +14,17 @@ use objc2_quartz_core::{CABasicAnimation, CALayer, CAMediaTiming, CAMediaTimingF
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 use crate::{Edges, Pace, Still};
+use blocks::{Move, Spot, moves};
 use picture::Picture;
 use slide::{Ring, Slide};
 
 const ROUND: f64 = 30.0;
+const EDGE: f64 = 2.0;
 const TRIES: usize = 15;
 const BETWEEN_TRIES: Duration = Duration::from_millis(3);
 const SHADOW_LATE_BY: f64 = 1.08;
 const BEHIND_THE_WALLPAPER: NSWindowLevel = -2_147_483_640;
-const AT_ONCE: [f64; 2] = [0.0, 0.4];
-const ON_THE_WAY: [f64; 2] = [0.45, 0.4];
+const SOON: [f64; 2] = [0.0, 0.3];
 const EVEN: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
 
 #[derive(Clone)]
@@ -37,7 +39,6 @@ struct Stage {
     window: Weak<NSWindow>,
     cover: Retained<NSWindow>,
     content: Retained<CALayer>,
-    mask: Retained<CALayer>,
     ring: Ring,
     ruler: Retained<CALayer>,
     slides: Vec<Slide>,
@@ -92,7 +93,7 @@ impl Glider {
         if let Some(stage) = self.0.stage.borrow_mut().as_mut() {
             stage.leaves = true;
             stage.wear_shadow(false);
-            quietly(|| vanish(&stage.content, CACurrentMediaTime(), length.as_secs_f64()));
+            quietly(|| fade(&stage.content, 0.0, CACurrentMediaTime(), length.as_secs_f64()));
         }
     }
 
@@ -120,11 +121,11 @@ impl Stage {
         cover.setCollectionBehavior(NSWindowCollectionBehavior::Transient | NSWindowCollectionBehavior::IgnoresCycle);
         cover.setLevel(window.level() + 1);
         let view = cover.contentView()?;
-        let [ground, content, mask, ruler] = std::array::from_fn(|_| CALayer::new());
+        let [ground, content, ruler] = std::array::from_fn(|_| CALayer::new());
         view.setLayer(Some(&ground));
         view.setWantsLayer(true);
         let mut stage = Self {
-            window: Weak::new(window), cover, content, mask, ring: Ring::around(&picture), ruler, slides: Vec::new(), to: frame,
+            window: Weak::new(window), cover, content, ring: Ring::around(&picture), ruler, slides: Vec::new(), to: frame,
             had_shadow: window.hasShadow(), leaves: false,
         };
         let at = stage.inside(frame);
@@ -134,13 +135,16 @@ impl Stage {
             }
             stage.ring.layer.setFrame(stage.ring.place(at));
             stage.ring.layer.setOpacity(0.0);
-            stage.mask.setBackgroundColor(Some(&NSColor::blackColor().CGColor()));
-            stage.mask.setCornerRadius(ROUND);
-            unsafe { stage.content.setMask(Some(&stage.mask)) };
-            stage.mask.setFrame(at);
+            stage.content.setMasksToBounds(true);
+            stage.content.setCornerRadius(ROUND - EDGE);
+            clip(&stage.content, within(at));
             stage.ruler.setFrame(at);
             let slide = Slide::cut(&picture, still);
             slide.each(|layer, place| layer.setFrame(place(at)));
+            clip(&slide.pane, slide.view(at));
+            for block in &slide.blocks {
+                block.layer.setFrame(block.spot.inside(at));
+            }
             stage.lay(slide);
         });
         stage.cover.orderWindow_relativeTo(NSWindowOrderingMode::Above, window.windowNumber());
@@ -159,7 +163,7 @@ impl Stage {
     }
 
     fn now(&self) -> NSRect {
-        let shown = unsafe { self.ruler.presentationLayer() }.map_or_else(|| self.ruler.frame(), |layer| layer.frame());
+        let shown = shown(&self.ruler);
         let ground = self.cover.frame().origin;
         NSRect::new(NSPoint::new(shown.origin.x + ground.x, shown.origin.y + ground.y), shown.size)
     }
@@ -172,46 +176,61 @@ impl Stage {
             return false;
         }
         self.wear_shadow(true);
-        let older = self.slides.len();
         if both != frame {
             window.setFrame_display(both, true);
             CATransaction::flush();
-            if both == to {
-                let Some(picture) = fresh(window) else { return false };
-                quietly(|| self.lay(Slide::cut(&picture, still)));
-            }
+        }
+        let picture = if frame == to { None } else if both == to { fresh(window) } else { unseen(window, to) };
+        if picture.is_none() && frame != to {
+            return false;
         }
         self.to = to;
-        let way = Way { from: self.inside(now), to: self.inside(to), began: CACurrentMediaTime(), pace };
+        let next = picture.map(|picture| Slide::cut(&picture, still));
+        let (from, there) = (self.inside(now), self.inside(to));
+        let steps = next.as_ref().map(|next| self.steps(next, from, there));
+        let way = Way { began: CACurrentMediaTime(), pace };
+        let whole = pace.length.as_secs_f64();
+        let fades = |layer: &CALayer, [after, length]: [f64; 2], to: f32| fade(layer, to, way.began + whole * after, whole * length);
         quietly(|| {
-            way.take(&self.ruler, |window| window);
-            way.take(&self.mask, |window| window);
-            way.take(&self.ring.layer, |window| self.ring.place(window));
-            for slide in &self.slides {
-                slide.each(|layer, place| way.take(layer, place));
+            way.take(&self.ruler, from, there);
+            way.clip(&self.content, within(from), within(there));
+            way.take(&self.ring.layer, self.ring.place(from), self.ring.place(there));
+            for slide in self.slides.iter().chain(&next) {
+                slide.each(|layer, place| way.take(layer, place(from), place(there)));
+                way.clip(&slide.pane, slide.view(from), slide.view(there));
             }
-            if self.slides.len() > older {
-                self.leave_behind(older, &way, AT_ONCE);
+            let Some((next, (leaving, coming))) = next.zip(steps) else { return };
+            if let Some((last, older)) = self.slides.split_last() {
+                for slide in older {
+                    fades(&slide.group, SOON, 0.0);
+                }
+                for (layer, is_sheet) in last.backs() {
+                    if is_sheet { layer.setOpacity(0.0) } else { fades(layer, SOON, 0.0) }
+                }
+                for (block, Move { from: start, to: end, fade }) in last.blocks.iter().zip(leaving) {
+                    way.take(&block.layer, start.inside(from), end.inside(there));
+                    if let Some(fade) = fade {
+                        fades(&block.layer, fade, 0.0);
+                    }
+                }
             }
+            for (block, Move { from: start, to: end, fade }) in next.blocks.iter().zip(coming) {
+                way.take(&block.layer, start.inside(from), end.inside(there));
+                if let Some(fade) = fade {
+                    block.layer.setOpacity(0.0);
+                    fades(&block.layer, fade, 1.0);
+                }
+            }
+            self.lay(next);
         });
         CATransaction::flush();
-        if both != to && let Some(picture) = unseen(window, to) {
-            let slide = Slide::cut(&picture, still);
-            quietly(|| {
-                slide.each(|layer, place| way.take(layer, place));
-                self.lay(slide);
-                self.leave_behind(older, &way, ON_THE_WAY);
-            });
-            CATransaction::flush();
-        }
         true
     }
 
-    fn leave_behind(&self, older: usize, way: &Way, [after, length]: [f64; 2]) {
-        let whole = way.pace.length.as_secs_f64();
-        for slide in self.slides.iter().take(older) {
-            vanish(&slide.group, way.began + whole * after, whole * length);
-        }
+    fn steps(&self, next: &Slide, from: NSRect, there: NSRect) -> (Vec<Move>, Vec<Move>) {
+        let old = self.slides.last().map_or(&[][..], |slide| &slide.blocks);
+        let now: Vec<_> = old.iter().map(|block| Spot::of(shown(&block.layer), from)).collect();
+        moves(old, &now, &next.blocks, [from, there].map(Slide::floor))
     }
 
     fn wear_shadow(&self, on: bool) {
@@ -272,18 +291,37 @@ fn unseen(window: &NSWindow, to: NSRect) -> Option<Picture> {
     picture
 }
 
+fn shown(layer: &CALayer) -> NSRect {
+    unsafe { layer.presentationLayer() }.map_or_else(|| layer.frame(), |layer| layer.frame())
+}
+
+fn clip(layer: &CALayer, at: NSRect) {
+    layer.setBounds(at);
+    layer.setPosition(NSPoint::new(at.origin.x + at.size.width / 2.0, at.origin.y + at.size.height / 2.0));
+}
+
+fn within(window: NSRect) -> NSRect {
+    moved(window, Edges { left: EDGE, top: EDGE, right: -EDGE, bottom: -EDGE })
+}
+
 struct Way {
-    from: NSRect,
-    to: NSRect,
     began: f64,
     pace: Pace,
 }
 
 impl Way {
-    fn take(&self, layer: &CALayer, place: impl Fn(NSRect) -> NSRect) {
-        layer.setFrame(place(self.from));
+    fn take(&self, layer: &CALayer, from: NSRect, to: NSRect) {
+        self.change(layer, |at| layer.setFrame(at), from, to);
+    }
+
+    fn clip(&self, layer: &CALayer, from: NSRect, to: NSRect) {
+        self.change(layer, |at| clip(layer, at), from, to);
+    }
+
+    fn change(&self, layer: &CALayer, put: impl Fn(NSRect), from: NSRect, to: NSRect) {
+        put(from);
         let (bounds, position) = unsafe { (NSValue::valueWithRect(layer.bounds()), NSValue::valueWithPoint(layer.position())) };
-        layer.setFrame(place(self.to));
+        put(to);
         change(layer, ns_string!("bounds"), &bounds, self.began, self.pace);
         change(layer, ns_string!("position"), &position, self.began, self.pace);
     }
@@ -300,12 +338,12 @@ fn change(layer: &CALayer, path: &'static NSString, from: &AnyObject, began: f64
     layer.addAnimation_forKey(&made, Some(path));
 }
 
-fn vanish(layer: &CALayer, began: f64, length: f64) {
-    if layer.opacity() == 0.0 {
+fn fade(layer: &CALayer, to: f32, began: f64, length: f64) {
+    if layer.opacity() == to {
         return;
     }
     let from = NSNumber::new_f32(layer.opacity());
-    layer.setOpacity(0.0);
+    layer.setOpacity(to);
     change(layer, ns_string!("opacity"), &from, began, Pace { length: Duration::from_secs_f64(length), curve: EVEN });
 }
 
