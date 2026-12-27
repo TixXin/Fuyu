@@ -15,6 +15,7 @@ mod notices;
 mod place;
 mod pages;
 mod panels;
+mod plugin_form;
 mod plugins;
 mod size;
 mod topics;
@@ -103,10 +104,12 @@ pub struct FreshSettings {
     stage: Stage,
     shelf: Shelf,
     form: Entity<Form>,
+    plugin_form: plugin_form::PluginForm,
     rows: Vec<SharedString>,
     bare: bool,
     scroll: ScrollHandle,
     pending_scroll: Option<(f32, f32)>,
+    wanted: Option<SharedString>,
     busy: HashMap<String, bool>,
     problem: Option<SharedString>,
     changes: u64,
@@ -185,11 +188,13 @@ impl FreshSettings {
             arrive: Arrive::default(),
             stage: Stage::new(island.as_ref(), hidden, window, cx),
             shelf: Shelf::new(Theme::of(cx).lang, window, cx),
+            plugin_form: plugin_form::PluginForm::new(&form, window, cx),
             form,
             rows: Vec::new(),
             bare: true,
             scroll: ScrollHandle::new(),
             pending_scroll: None,
+            wanted: None,
             busy: HashMap::new(),
             problem: None,
             changes: 0,
@@ -241,11 +246,13 @@ impl FreshSettings {
                     let before = std::mem::replace(&mut this.known, known);
                     this.known.same_draft(&before);
                     this.loaded = true;
+                    this.plugins_reloaded(cx);
                     this.home_reloaded(bar_error, window, cx);
                     this.prepare_appearance(window, cx);
                     this.fill(window, cx);
                     this.panels.look_again(&this.known, cx);
                     this.restore_scroll(cx);
+                    this.point_wanted(cx);
                 })
             });
         })
@@ -269,6 +276,7 @@ impl FreshSettings {
             self.appearance.leave();
             self.leave_topic();
             self.pending_scroll = None;
+            self.wanted = None;
             self.origin = parent.filter(|&page| self.at == page);
             self.at = to;
             self.problem = None;

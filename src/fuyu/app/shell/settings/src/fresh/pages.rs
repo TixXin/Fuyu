@@ -79,6 +79,12 @@ pub(super) fn is_placed_at_home(key: &str) -> bool {
     key.strip_prefix(crate::row::PREFIX).is_some_and(|field| field.starts_with("bar_items."))
 }
 
+pub(super) fn home_of(old: &str) -> Option<&'static str> {
+    let old = crate::pages::find(old)?.id;
+    let inner = INSIDE.iter().map(|(_, page)| page);
+    PAGES.iter().chain([&ABOUT]).chain(inner).find(|page| page.3.contains(&old)).map(|page| page.0)
+}
+
 pub(super) fn sources(id: &str) -> &'static [&'static str] {
     known(id).map_or(&[], |page| page.3)
 }
