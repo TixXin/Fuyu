@@ -211,12 +211,12 @@ impl FreshSettings {
             heard.push(cx.on_release(|this, cx| {
                 this.issues = None;
                 this.stage.let_go(cx);
-                let rest = this.rest();
+                let rest = this.rest(cx);
                 cx.background_spawn(async move { rest() }).detach();
             }));
-            heard.push(cx.on_app_quit(|this, _| {
+            heard.push(cx.on_app_quit(|this, cx| {
                 this.issues = None;
-                this.rest()();
+                this.rest(cx)();
                 async {}
             }));
         }

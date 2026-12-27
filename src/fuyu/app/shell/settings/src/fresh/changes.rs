@@ -4,7 +4,7 @@ use app_kernel::{Kernel, supports_runtime};
 use app_kit::form::{Form, FormAction, FormEvent, FormSpec, FormTyped, Value};
 use fuyu_api::{BlockKind, SettingKind};
 use futures::FutureExt;
-use gpui::{AppContext, Context, Entity, SharedString, Subscription, Window};
+use gpui::{App, AppContext, Context, Entity, SharedString, Subscription, Window};
 
 use super::{FreshSettings, SIZES, pages};
 use crate::{
@@ -188,7 +188,7 @@ impl FreshSettings {
         }
     }
 
-    pub(super) fn note_typed(&mut self, form: Entity<Form>, event: &FormTyped, _: &mut Context<Self>) {
+    pub(super) fn note_typed(&mut self, form: Entity<Form>, event: &FormTyped, cx: &mut Context<Self>) {
         if form != self.form { return; }
         if event.key == super::appearance::SECONDS {
             if self.at == old::LOOK {
@@ -197,6 +197,7 @@ impl FreshSettings {
             return;
         }
         if pages::plugin_of(&self.at).is_some() {
+            if self.table_typed(&form, event, cx) { return; }
             match &event.value {
                 Some(value) => self.plugin_form.typed.insert(event.key.clone(), value.clone()),
                 None => self.plugin_form.typed.remove(&event.key),
@@ -220,6 +221,8 @@ impl FreshSettings {
             let kernel = self.plugin_form.kernel.take();
             self.plugin_form = PluginForm::new(&self.form, kernel, window, cx);
         }
+        self.check_tables();
+        self.show_tables();
         let lang = app_kit::Theme::of(cx).lang;
         let mut made = FormSpec::default();
         if let Some(plugin) = pages::plugin_of(&self.at) {
@@ -241,13 +244,18 @@ impl FreshSettings {
         self.plugin_form.mount.respec(&self.form, made, &self.known.facts.entries, lang, window, cx);
         self.show_places(cx);
         self.show_beside(window, cx);
+        if pages::plugin_of(&self.at).is_some() {
+            self.tend_tables(window, cx);
+            self.tend_secrets(window, cx);
+        }
     }
 
-    pub(super) fn rest(&mut self) -> impl FnOnce() + Send + 'static {
+    pub(super) fn rest(&mut self, cx: &App) -> impl FnOnce() + Send + 'static + use<> {
         if let Some(write) = self.appearance.rest(&self.known.look) {
             self.writes.push(write);
         }
         self.finish_plugin_edits();
+        self.finish_secrets(cx);
         if let Some(write) = self.sizes.rest(SIZES, &self.kept) {
             self.writes.push(write);
         }

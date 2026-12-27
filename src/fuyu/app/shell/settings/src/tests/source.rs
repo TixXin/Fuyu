@@ -1,5 +1,5 @@
 use std::{
-    collections::VecDeque,
+    collections::{BTreeMap, BTreeSet, VecDeque},
     path::PathBuf,
     sync::{Arc, Mutex},
 };
@@ -67,6 +67,9 @@ pub struct Told {
     pub listener: Arc<Mutex<Option<Tell>>>,
     pub answers: Mutex<VecDeque<Answer>>,
     pub copies: Mutex<bool>,
+    pub plugins: Mutex<Option<BTreeSet<String>>>,
+    pub secrets: Mutex<BTreeMap<String, String>>,
+    pub locked: Mutex<Option<crate::SecretError>>,
 }
 
 struct Listening(Arc<Mutex<Option<Tell>>>);
@@ -309,6 +312,53 @@ impl Source for Told {
 
     fn facts(&self) -> Facts {
         lock(&self.facts).clone()
+    }
+
+    fn fresh_facts(&self) -> crate::FreshFacts {
+        let facts = self.facts();
+        let Some(written) = lock(&self.plugins).clone() else { return crate::FreshFacts::read_only(facts) };
+        let snapshots = facts.entries.iter()
+            .map(|entry| (entry.plugin.clone(), crate::PluginSnapshot::demo(entry, written.clone()))).collect();
+        crate::FreshFacts { facts, snapshots }
+    }
+
+    fn patch_plugin(
+        &self, plugin: &str, expected: &crate::PluginSnapshot, values: BTreeMap<String, Value>, clear: BTreeSet<String>,
+    ) -> Result<crate::PluginSnapshot, crate::PluginPatchError> {
+        let (mut facts, mut written) = (lock(&self.facts), lock(&self.plugins));
+        let written = written.as_mut().ok_or(crate::PluginPatchError::Unavailable)?;
+        let entry = facts.entries.iter_mut().find(|entry| entry.plugin == plugin).ok_or(crate::PluginPatchError::NotInstalled)?;
+        if crate::PluginSnapshot::demo(entry, written.clone())?.values() != expected.values() {
+            return Err(crate::PluginPatchError::Conflict);
+        }
+        for key in clear {
+            let default = entry.settings.iter().find(|field| field.key == key).unwrap().default.clone();
+            written.remove(&key);
+            entry.values.insert(key.clone(), default);
+            self.note(Said::Set(plugin.to_owned(), key, None)).unwrap();
+        }
+        for (key, value) in values {
+            written.insert(key.clone());
+            entry.values.insert(key.clone(), value.clone());
+            self.note(Said::Set(plugin.to_owned(), key, Some(value))).unwrap();
+        }
+        crate::PluginSnapshot::demo(entry, written.clone())
+    }
+
+    fn is_secret_kept(&self, expected: &crate::PluginSnapshot, key: &str) -> Result<bool, crate::SecretError> {
+        Ok(lock(&self.secrets).contains_key(&format!("{} {key}", expected.plugin())))
+    }
+
+    fn keep_secret(&self, expected: &crate::PluginSnapshot, key: &str, secret: Option<&str>) -> Result<(), crate::SecretError> {
+        if let Some(why) = *lock(&self.locked) {
+            return Err(why);
+        }
+        let key = format!("{} {key}", expected.plugin());
+        match secret {
+            Some(secret) => lock(&self.secrets).insert(key, secret.to_owned()),
+            None => lock(&self.secrets).remove(&key),
+        };
+        Ok(())
     }
 
     fn set(&self, plugin: &str, key: &str, value: Option<Value>) -> Result<(), String> {

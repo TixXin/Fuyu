@@ -19,8 +19,27 @@ use super::{FreshSettings, before::Before, body::said, pages, undo::{MOST, UndoO
 use crate::{
     Source, Watching, Word, commands, deputy, desktop,
     pages::{self as old, NETWORK, PERMISSIONS, PROVIDERS, SHORTCUTS},
-    permissions, phones, proxy, startup, updates,
+    permissions, phones, proxy, spec, startup, updates,
 };
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Stage {
+    Saved,
+    Saving(u64),
+    Waiting,
+    Cleared,
+}
+
+impl Stage {
+    fn word(self) -> Word {
+        match self {
+            Self::Saved => Word::SavedSetting,
+            Self::Saving(_) => Word::SavingSetting,
+            Self::Waiting => Word::TableWaits,
+            Self::Cleared => Word::SecretCleared,
+        }
+    }
+}
 
 struct Done {
     page: SharedString,
@@ -28,6 +47,13 @@ struct Done {
     title: SharedString,
     from: Option<Before>,
     undone: bool,
+    stage: Stage,
+}
+
+impl Done {
+    fn is_of(&self, plugin: &str) -> bool {
+        spec::parts(&self.key).is_some_and(|(owner, _)| owner == plugin)
+    }
 }
 
 const MANY: usize = 16;
@@ -224,7 +250,30 @@ impl FreshSettings {
         self.topics.older.clear();
     }
 
+    pub(super) fn saved_up_to(&mut self, plugin: &str, serial: u64) {
+        let topics = &mut self.topics;
+        for done in topics.older.iter_mut().chain(&mut topics.done).filter(|done| done.is_of(plugin)) {
+            if matches!(done.stage, Stage::Saving(at) if at <= serial) {
+                done.stage = Stage::Saved;
+            }
+        }
+    }
+
+    pub(super) fn forget_unsaved(&mut self, plugin: &str) {
+        let is_lost = |done: &mut Done| done.is_of(plugin) && matches!(done.stage, Stage::Saving(_) | Stage::Waiting);
+        self.topics.older.extract_if(.., is_lost).for_each(drop);
+        self.topics.done.take_if(is_lost);
+    }
+
+    pub(super) fn has_topic_note(&self) -> bool {
+        self.topics.done.as_ref().is_some_and(|done| done.page == self.at)
+    }
+
     pub(super) fn remember(&mut self, key: SharedString, title: SharedString, from: Option<Before>, cx: &mut Context<Self>) {
+        self.remember_as(key, title, from, Stage::Saved, cx);
+    }
+
+    pub(super) fn remember_as(&mut self, key: SharedString, title: SharedString, from: Option<Before>, stage: Stage, cx: &mut Context<Self>) {
         self.forget_bar_undo();
         if let Some(prior) = self.topics.done.take().filter(|done| done.page == self.at && !done.undone && done.from.is_some()) {
             if self.topics.older.len() >= MOST {
@@ -232,8 +281,10 @@ impl FreshSettings {
             }
             self.topics.older.push(prior);
         }
-        self.topics.done = Some(Done { page: self.at.clone(), key, title, from, undone: false });
-        self.can_undo(UndoOf::Topic);
+        self.topics.done = Some(Done { page: self.at.clone(), key, title, from, undone: false, stage });
+        if self.has_topic_undo() {
+            self.can_undo(UndoOf::Topic);
+        }
         cx.notify();
     }
 
@@ -327,7 +378,7 @@ impl FreshSettings {
         }).detach();
     }
 
-    fn undo_topic(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn undo_topic(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.has_topic_undo() {
             return;
         }
@@ -350,7 +401,7 @@ impl FreshSettings {
     pub(super) fn topic_feedback(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         let done = self.topics.done.as_ref().filter(|done| done.page == self.at && self.problem.is_none())?;
         let lang = theme.lang;
-        let word = if done.undone { Word::UndoneSetting } else { Word::SavedSetting };
+        let word = if done.undone { Word::UndoneSetting } else { done.stage.word() };
         let message: SharedString = format!("{} · {}", done.title, word.text(lang)).into();
         let this = cx.weak_entity();
         let undo = self.has_topic_undo().then(|| {

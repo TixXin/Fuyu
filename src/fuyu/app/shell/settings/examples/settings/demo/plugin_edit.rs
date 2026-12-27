@@ -59,6 +59,9 @@ impl Sample {
         if !same_values(expected, &snapshot(&entry, &set)?) {
             return Err(Error::Conflict);
         }
+        if values.values().any(|value| value.to_string().contains("clash")) {
+            return Err(Error::Conflict);
+        }
         for key in values.keys().chain(&clear) {
             let field = entry.settings.iter().find(|field| &field.key == key).ok_or(Error::Unavailable)?;
             if !expected.values().contains_key(key) {

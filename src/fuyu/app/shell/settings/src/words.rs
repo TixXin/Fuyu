@@ -42,6 +42,16 @@ words! {
     PluginEditDiscard: "放弃草稿并重读", "Discard and reload";
     PluginEditReturn: "查看未保存的草稿", "Review unsaved draft";
     PluginEditHidden: "已隐藏路径", "Path hidden";
+    TableWaits: "还没存，先改好标红的", "Not saved yet. Fix what is marked first";
+    SecretCleared: "已清空", "Cleared";
+    SecretChanged: "插件刚变过，没存上，再填一次", "The plugin just changed, so this was not saved. Enter it again";
+    SecretBusy: "插件正忙，过一会儿按回车再试", "The plugin is busy. Press Enter to try again in a moment";
+    SecretLocked: "系统没让存，解锁后按回车再试", "The system refused. Unlock it, then press Enter to try again";
+    SecretFull: "这个插件存的密钥太多了，先清掉一个", "This plugin keeps too many secrets. Clear one first";
+    SecretFailed: "没存上，按回车再试", "Not saved. Press Enter to try again";
+    SecretNotCleared: "没清掉，再点一次", "Not cleared. Try once more";
+    SecretNowhere: "这台电脑现在存不了密钥", "This computer cannot keep secrets right now";
+    SecretUnread: "没读到有没有填过", "Could not read whether it is set";
     PluginEditLocked: "只读", "Read only";
     PluginEditPrevious: "上次读到的设置 · 只读", "Last known settings (read only)";
     PluginEditEmpty: "未设置", "Not set";
