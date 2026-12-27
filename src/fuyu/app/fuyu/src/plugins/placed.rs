@@ -24,43 +24,52 @@ pub(super) use presses::{LinePress, Presses};
 const _: () = assert!(app_kernel::most(Point::Banner) == app_shell_core::arbiter::banner::PER_PLUGIN);
 
 pub(super) trait Reply: DeserializeOwned {
-    fn validate(&self) -> Result<(), Broken> {
+    fn validate(&self) -> Result<(), String> {
         Ok(())
     }
 }
 
+fn invalid(error: Broken) -> String {
+    error.to_string()
+}
+
 impl Reply for Node {
-    fn validate(&self) -> Result<(), Broken> {
-        check(self)
+    fn validate(&self) -> Result<(), String> {
+        check(self).map_err(invalid)
     }
 }
 
 impl Reply for fuyu_view::Rows {
-    fn validate(&self) -> Result<(), Broken> {
-        fuyu_view::check_rows(&self.rows)
+    fn validate(&self) -> Result<(), String> {
+        fuyu_view::check_rows(&self.rows).map_err(invalid)
     }
 }
 
 impl Reply for Trail {
-    fn validate(&self) -> Result<(), Broken> {
+    fn validate(&self) -> Result<(), String> {
         if let Some(sung) = &self.sung {
-            sung.line.check_time()?;
-            sung.playhead.check_time()?;
+            sung.line.check_time().map_err(invalid)?;
+            sung.playhead.check_time().map_err(invalid)?;
         }
         Ok(())
     }
 }
 
 impl Reply for Banner {
-    fn validate(&self) -> Result<(), Broken> {
+    fn validate(&self) -> Result<(), String> {
         if let Some(content) = &self.content {
-            check(content)?;
+            content.validate()?;
         }
         for button in &self.buttons {
-            check(&Node::from(button.clone()))?;
+            Node::from(button.clone()).validate()?;
             if convert::banner_label::text(button).is_empty() {
-                return Err(Broken::Unnamed("按钮"));
+                return Err(invalid(Broken::Unnamed("按钮")));
             }
+        }
+        if let Some(index) = self.buttons.iter().position(|button| !button.disabled && !button.busy && button.on.is_empty())
+            && convert::banner_base(self, None).is_request()
+        {
+            return Err(format!("审批横幅的第 {} 个按钮没有动作", index + 1));
         }
         Ok(())
     }
@@ -74,7 +83,7 @@ pub(super) fn decode<T: Reply>(bytes: &[u8]) -> Result<T, String> {
         return Err(format!("view exceeds {BYTE_LIMIT} bytes"));
     }
     let value: T = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
-    value.validate().map_err(|error| error.to_string())?;
+    value.validate()?;
     Ok(value)
 }
 
@@ -380,7 +389,7 @@ mod tests {
     use app_shell_ui::{Deed, Host};
     use gpui::AppContext;
     use super::*;
-    use fuyu_view::{BYTE_LIMIT, Rows, button, row_item, text};
+    use fuyu_view::{BYTE_LIMIT, Button, Level, Rows, button, row_item, text};
 
     #[test]
     fn a_third_instance_cannot_restore_an_ambiguous_key_or_reorder_its_neighbours() {
@@ -420,6 +429,49 @@ mod tests {
         };
         assert!(read::<Banner>(&placed(0)).is_some());
         assert!(read::<Banner>(&placed(1)).is_none());
+    }
+
+    #[test]
+    fn a_missing_answer_rejects_the_whole_rust_or_node_request_before_packing() {
+        let allow = Button::icon_only("check", "允许").seals("draft");
+        let deny = button("拒绝").shortcut("Ctrl+N").confirm("确认拒绝？").with_delay_ms(600).after_reading();
+        let card = Banner::new().with_title("Draft".into()).with_body("Private".into()).with_on(fuyu_view::Action::of(&"inspect"));
+        for (buttons, yes, no, index) in [
+            (vec![allow.clone(), deny.clone().on(false)], "", "false", 1),
+            (vec![allow.on(true), deny], "true", "", 2),
+        ] {
+            let rust = fuyu_api::raw(&card.clone().with_buttons(buttons)).unwrap();
+            let node = serde_json::json!({"title":"Draft","body":"Private","on":"\"inspect\"","buttons":[
+                {"icon":{"name":"check"},"style":"ghost","name":"允许","seal":"draft","on":yes},
+                {"label":"拒绝","shortcut":"Ctrl+N","confirm":"确认拒绝？","delay_ms":600,"after_reading":true,"on":no}
+            ]}).to_string();
+            for payload in [rust.get(), node.as_str()] {
+                let error = decode::<Banner>(payload.as_bytes()).unwrap_err();
+                assert_eq!(error, format!("审批横幅的第 {index} 个按钮没有动作"));
+            }
+        }
+    }
+
+    #[test]
+    fn only_actionable_request_buttons_require_an_action() {
+        let reminder = Banner::new().with_buttons(vec![button("知道了")]);
+        let urgent = reminder.clone().with_level(Level::Urgent);
+        let with_view = reminder.clone().with_content(Some(Box::new(text("Review").into())));
+        let request = with_view.clone().with_level(Level::Urgent);
+        let rust = fuyu_api::raw(&request).unwrap();
+        let node = r#"{"title":"","level":"urgent","content":{"text":{"spans":[{"text":"Review"}]}},
+            "buttons":[{"label":"知道了","on":""}]}"#;
+        for payload in [rust.get(), node] {
+            assert_eq!(decode::<Banner>(payload.as_bytes()).unwrap_err(), "审批横幅的第 1 个按钮没有动作");
+        }
+        let body = request.with_buttons(Vec::new());
+        let placeholders = body.clone().with_buttons(vec![
+            button("允许").disabled(true).seals("draft"), button("拒绝").busy(true), button("稍后").on(0),
+        ]);
+        for card in [reminder, urgent, with_view, body, placeholders] {
+            let raw = fuyu_api::raw(&card).unwrap();
+            assert_eq!(decode::<Banner>(raw.get().as_bytes()).unwrap(), card);
+        }
     }
 
     #[test]
