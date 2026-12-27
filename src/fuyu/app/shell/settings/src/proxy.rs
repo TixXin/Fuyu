@@ -273,13 +273,13 @@ fn password(is_kept: Option<bool>, has_name: bool, lang: Lang) -> Field {
     };
     let help = if has_name && is_kept == Some(false) {
         (
-            "有用户名，但这里还没存密码。代理要密码的话，在这里重新填一次",
-            "There is a user name but no password here. If the proxy asks for one, type it again",
+            "已填用户名，但还没存密码。如果需要密码，请重新填一次，按回车保存。",
+            "A user name is set but no password is saved. If needed, re-enter the password and press Enter to save it.",
         )
     } else {
         (
-            "填完马上存进系统的凭据库，不写进设置文件",
-            "Kept by the system's own password store as soon as you type it, never in the settings file",
+            "按回车把密码单独存进系统凭据库，不写进设置文件。",
+            "Press Enter to save the password separately in the system's password store, never in the settings file.",
         )
     };
     let field =

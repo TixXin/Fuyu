@@ -230,15 +230,16 @@ fn a_server_is_used_only_after_it_was_saved(cx: &mut TestAppContext) {
     type_in(cx, "Port", "7890");
     press(cx, Role::PasswordInput, "Password");
     cx.simulate_input("hunter2");
+    cx.run_until_parked();
+    assert!(told.take().is_empty());
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(told.take(), [Said::ProxyPassword(Some("hunter2".into()))]);
+    press(cx, Role::PasswordInput, "Password");
+    cx.simulate_input("unconfirmed");
     press(cx, Role::Button, "Save and use");
     let wanted = server("127.0.0.1", 7890, ProxyScheme::Http);
-    assert_eq!(
-        told.take(),
-        [
-            Said::ProxyPassword(Some("hunter2".into())),
-            Said::Proxy(wanted.clone())
-        ]
-    );
+    assert_eq!(told.take(), [Said::Proxy(wanted.clone())]);
     press(cx, Role::RadioButton, "No proxy");
     let off = Proxy {
         mode: ProxyMode::Direct,
