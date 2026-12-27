@@ -177,6 +177,19 @@ impl State {
         }
     }
 
+    fn retry_target(&mut self, id: &SaveId) -> Option<SaveTarget> {
+        let (revision, SaveOutcome::NotWritten) = id.completion()? else {
+            return None;
+        };
+        let retry = self.retry_state(id.0.retry_field?);
+        if retry.pending != 0 || retry.reload_revision > revision || id.superseded() {
+            return None;
+        }
+        self.view.snapshot.entries.iter()
+            .find(|entry| &entry.id == id && entry.outcome == Some(SaveOutcome::NotWritten))
+            .map(|entry| entry.target.clone())
+    }
+
     fn finish(&mut self, id: &SaveId, outcome: SaveOutcome) {
         self.revise().finish(id, outcome);
         let revision = self.view.snapshot.revision;
@@ -203,6 +216,11 @@ struct Shared {
 impl Shared {
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn lock_shown(&self, shown: &Arc<SaveSnapshot>) -> Option<MutexGuard<'_, State>> {
+        let state = self.lock();
+        Arc::ptr_eq(shown, &state.view.snapshot).then_some(state)
     }
 
     fn publish(&self, state: MutexGuard<'_, State>) {
@@ -251,21 +269,18 @@ impl SaveIssues {
     }
 
     pub fn retry_target(&self, id: &SaveId) -> Option<SaveTarget> {
-        let mut state = self.0.lock();
-        let (revision, SaveOutcome::NotWritten) = id.completion()? else {
-            return None;
-        };
-        let retry = state.retry_state(id.0.retry_field?);
-        if retry.pending != 0 || retry.reload_revision > revision || id.superseded() {
-            return None;
-        }
-        state.view.snapshot.entries.iter()
-            .find(|entry| &entry.id == id && entry.outcome == Some(SaveOutcome::NotWritten))
-            .map(|entry| entry.target.clone())
+        self.0.lock().retry_target(id)
     }
 
     pub fn acknowledge(&self, id: &SaveId) -> bool {
-        let mut state = self.0.lock();
+        self.acknowledge_locked(self.0.lock(), id)
+    }
+
+    pub fn acknowledge_shown(&self, shown: &Arc<SaveSnapshot>, id: &SaveId) -> bool {
+        self.0.lock_shown(shown).is_some_and(|state| self.acknowledge_locked(state, id))
+    }
+
+    fn acknowledge_locked(&self, mut state: MutexGuard<'_, State>, id: &SaveId) -> bool {
         let entries = &state.view.snapshot.entries;
         let Some(index) = entries.iter().position(|entry| &entry.id == id && entry.outcome.is_some()) else {
             return false;
@@ -276,8 +291,8 @@ impl SaveIssues {
     }
 
     pub fn acknowledge_omitted(&self, shown: &Arc<SaveSnapshot>) -> bool {
-        let mut state = self.0.lock();
-        if shown.omitted == 0 || !Arc::ptr_eq(shown, &state.view.snapshot) {
+        let Some(mut state) = self.0.lock_shown(shown) else { return false };
+        if shown.omitted == 0 {
             return false;
         }
         state.revise().omitted = 0;
@@ -331,8 +346,17 @@ impl SaveWindow {
     }
 
     pub fn begin(&self, target: SaveTarget) -> SaveRequest {
-        let shared = &self.issues.0;
-        let mut state = shared.lock();
+        self.begin_locked(self.issues.0.lock(), target)
+    }
+
+    pub fn claim_retry(&self, shown: &Arc<SaveSnapshot>, id: &SaveId) -> Option<(SaveTarget, SaveRequest)> {
+        let mut state = self.issues.0.lock_shown(shown)?;
+        let target = state.retry_target(id)?;
+        let request = self.begin_locked(state, target.clone());
+        Some((target, request))
+    }
+
+    fn begin_locked(&self, mut state: MutexGuard<'_, State>, target: SaveTarget) -> SaveRequest {
         state.number += 1;
         let retry_field = match &target {
             SaveTarget::Language { .. } => Some(RetryField::Language),
@@ -350,8 +374,9 @@ impl SaveWindow {
             completion: OnceLock::new(),
         }));
         state.revise().begin(id.clone(), target);
-        shared.publish(state);
-        SaveRequest { issues: Some(self.issues.clone()), id }
+        let request = SaveRequest { issues: Some(self.issues.clone()), id };
+        self.issues.0.publish(state);
+        request
     }
 }
 

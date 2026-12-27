@@ -1,5 +1,5 @@
 use std::{
-    sync::{Arc, atomic::{AtomicBool, Ordering}},
+    sync::{Arc, Barrier, atomic::{AtomicBool, Ordering}},
     task::{Context, Wake, Waker},
     thread,
 };
@@ -11,7 +11,7 @@ use fuyu_api::{PluginRuntime, SettingKind};
 use serde_json::json;
 
 use crate::{
-    Desk, GeneralSave, SaveIssue, SaveIssues, SaveOutcome, SaveRequest, SaveTarget, Source,
+    Desk, GeneralSave, SaveIssue, SaveIssues, SaveOutcome, SaveRequest, SaveTarget, SaveWindow, Source,
     tests::{entry, setting, source::{Told, offer}},
     window::writes::Writes,
 };
@@ -92,7 +92,8 @@ fn two_listeners_can_fall_behind_and_acknowledge_only_the_displayed_operation() 
     assert_eq!(second.changed().now_or_never(), Some(Some(latest)));
     drop(first);
 
-    assert!(issues.acknowledge(&one_id));
+    assert!(issues.acknowledge_shown(&second.view(), &one_id));
+    assert!(!issues.acknowledge_shown(&second.view(), &two_id));
     assert!(!issues.acknowledge(&one_id));
     let after = second.changed().now_or_never().unwrap().unwrap();
     assert_eq!(after.entries.len(), 1);
@@ -120,12 +121,17 @@ fn a_waiting_window_is_woken_and_a_released_one_is_not() {
     let mut cx = Context::from_waker(&waker);
     let mut first = Box::pin(changes.changed());
     assert!(first.as_mut().poll(&mut cx).is_pending());
-    let request = issues.window().begin(SaveTarget::IslandShown { original: true, proposed: false });
+    let window = issues.window();
+    let request = window.begin(SaveTarget::IslandShown { original: true, proposed: false });
     assert!(signal.0.swap(false, Ordering::Relaxed));
     assert!(first.as_mut().poll(&mut cx).is_ready());
     drop(first);
+    let shown = changes.view();
     let mut waiting = Box::pin(changes.changed());
     assert!(waiting.as_mut().poll(&mut cx).is_pending());
+    assert!(!issues.acknowledge_shown(&shown, &request.id()));
+    assert!(window.claim_retry(&shown, &request.id()).is_none());
+    assert!(!signal.0.load(Ordering::Relaxed));
     drop(waiting);
     drop(changes);
     request.finish(NeedsCheck);
@@ -294,8 +300,13 @@ fn cancellation_preserves_a_report_but_never_revives_its_old_retry() {
     a.finish(NotWritten);
     let (before, mut changes) = issues.subscribe();
     assert_eq!(issues.retry_target(&id), Some(language()));
-    let b = issues.window().begin(chinese());
+    let shown = changes.view();
+    let waiting = issues.window();
+    let b = issues.window().begin(SaveTarget::Language { original: Language::System, proposed: Language::Chinese });
     let cancelled = b.id();
+    assert!(!issues.acknowledge_shown(&shown, &id));
+    assert!(waiting.claim_retry(&shown, &id).is_none());
+    assert!(waiting.claim_retry(&issues.view(), &id).is_none());
     assert_eq!(issues.retry_target(&id), None);
     b.finish(Cancelled);
     assert!(issues.acknowledge(&cancelled));
@@ -306,6 +317,12 @@ fn cancellation_preserves_a_report_but_never_revives_its_old_retry() {
     assert_eq!(after.entries[0].outcome, Some(NeedsCheck));
     assert_eq!(id.completion(), Some((before.revision, NotWritten)));
     assert_eq!(issues.retry_target(&before.entries[0].id), None);
+    assert!(!issues.acknowledge_shown(&shown, &id));
+    assert!(waiting.claim_retry(&changes.view(), &id).is_none());
+    assert!(issues.acknowledge_shown(&changes.view(), &id));
+    assert!(!issues.acknowledge_shown(&changes.view(), &id));
+    assert!(!issues.acknowledge_shown(&issues.view(), &id));
+    assert!(issues.snapshot().entries.is_empty());
 }
 
 #[test]
@@ -402,6 +419,90 @@ fn new_desks_do_not_reuse_completion_or_acknowledgement_rights() {
 }
 
 #[test]
+fn only_the_original_view_and_its_completed_row_can_be_used() {
+    let issues = SaveIssues::default();
+    let window = issues.window();
+    let request = window.begin(language());
+    let id = request.id();
+    let pending = issues.view();
+    request.finish(NotWritten);
+    let (copy, mut changes) = issues.subscribe();
+    let shown = changes.view();
+    let other = SaveIssues::default();
+    let foreign = other.window().begin(language());
+    let foreign_id = foreign.id();
+    foreign.finish(NotWritten);
+    assert_eq!(foreign_id.number(), id.number());
+    assert_eq!(other.view().revision, shown.revision);
+    for (view, row) in [
+        (pending, &id),
+        (Arc::new(copy), &id),
+        (other.view(), &id),
+        (shown.clone(), &foreign_id),
+    ] {
+        assert!(!issues.acknowledge_shown(&view, row));
+        assert!(window.claim_retry(&view, row).is_none());
+    }
+    assert!(changes.changed().now_or_never().is_none());
+    let (target, retry) = window.claim_retry(&shown, &id).unwrap();
+    assert_eq!(target, language());
+    let next = retry.id();
+    assert_eq!(next.number(), id.number() + 1);
+    drop(window);
+    drop(retry);
+    let latest = changes.changed().now_or_never().unwrap().unwrap();
+    assert_eq!(changes.reload_revision(), latest.revision);
+    let reopened = issues.window();
+    assert!(reopened.claim_retry(&changes.view(), &id).is_none());
+    assert!(reopened.claim_retry(&changes.view(), &next).is_none());
+    assert_eq!(latest.entries, [SaveIssue { id: next, target, outcome: Some(Unknown) }]);
+}
+
+#[test]
+fn two_windows_pressing_retry_together_register_one_request_and_cancellation_keeps_the_report() {
+    let issues = SaveIssues::default();
+    let island = SaveTarget::IslandShown { original: true, proposed: false };
+    let first = issues.window().begin(island.clone());
+    let id = first.id();
+    first.finish(NotWritten);
+    let (_, mut changes) = issues.subscribe();
+    let shown = changes.view();
+    let (a, b) = (issues.window(), issues.window());
+    let ready = Barrier::new(2);
+    let press = |window: &SaveWindow| {
+        ready.wait();
+        window.claim_retry(&shown, &id).map(|retry| (window.generation(), retry))
+    };
+    let (one, two) = thread::scope(|scope| {
+        let one = scope.spawn(|| press(&a));
+        let two = press(&b);
+        (one.join().unwrap(), two)
+    });
+    assert_ne!(one.is_some(), two.is_some());
+    let (owner, (target, request)) = one.or(two).unwrap();
+    let next = request.id();
+    assert_eq!(target, island);
+    assert_eq!(next.window(), owner);
+    assert_eq!(next.number(), id.number() + 1);
+    let pending = changes.changed().now_or_never().unwrap().unwrap();
+    assert_eq!(pending.revision, shown.revision + 1);
+    assert_eq!(pending.entries, [
+        SaveIssue { id: id.clone(), target: island.clone(), outcome: Some(NeedsCheck) },
+        SaveIssue { id: next.clone(), target: island, outcome: None },
+    ]);
+    assert!(a.claim_retry(&shown, &id).is_none());
+    assert!(b.claim_retry(&changes.view(), &id).is_none());
+    request.finish(Cancelled);
+    let done = changes.changed().now_or_never().unwrap().unwrap();
+    assert_eq!(done.entries[0], pending.entries[0]);
+    assert_eq!(next.completion(), Some((done.revision, Cancelled)));
+    assert_eq!(changes.reload_revision(), 0);
+    assert!(a.claim_retry(&changes.view(), &id).is_none());
+    assert!(issues.acknowledge_shown(&changes.view(), &next));
+    assert_eq!(issues.snapshot().entries, pending.entries[..1]);
+}
+
+#[test]
 fn plugin_identity_is_only_a_hint_even_for_the_same_name_and_runtime() {
     for runtime in [PluginRuntime::Rust, PluginRuntime::Node] {
         let issues = SaveIssues::default();
@@ -423,6 +524,7 @@ fn plugin_identity_is_only_a_hint_even_for_the_same_name_and_runtime() {
         assert_eq!(location.runtime(), runtime);
         assert_eq!(location.field(), Some("size"));
         assert_eq!(issues.retry_target(&id), None);
+        assert!(issues.window().claim_retry(&issues.view(), &id).is_none());
         assert!(issues.acknowledge(&id));
         assert_eq!(issues.snapshot().entries.len(), 2);
 
@@ -435,6 +537,7 @@ fn plugin_identity_is_only_a_hint_even_for_the_same_name_and_runtime() {
             issues.window().begin(target).finish(Saved);
             original.finish(NotWritten);
             assert_eq!(issues.retry_target(&id), None);
+            assert!(issues.window().claim_retry(&issues.view(), &id).is_none());
             assert!(issues.acknowledge(&id));
         }
         assert_eq!(issues.snapshot().entries.len(), 4);
@@ -556,6 +659,7 @@ fn mixed_overflow() -> (SaveIssues, SaveRequest, Vec<SaveRequest>) {
     let full = issues.view();
     assert_eq!(full.entries.len(), 64);
     assert_eq!((full.omitted, full.omitted_pending), (0, 0));
+    assert!(window.claim_retry(&full, &failed_id).is_none());
     pending.push(window.begin(target.clone()));
     let more = issues.view();
     assert_eq!(more.entries.len(), 64);
@@ -653,9 +757,28 @@ fn a_hidden_language_request_only_affects_retries_for_its_own_field() {
         other.finish(NotWritten);
         assert_eq!(issues.retry_target(&b_id), None);
         assert_eq!(issues.retry_target(&other_id), Some(island.clone()));
+        let full = issues.view();
+        assert!(window.claim_retry(&full, &b_id).is_none());
+        assert!(Arc::ptr_eq(&full, &issues.view()));
         earlier.finish(outcome);
         assert_eq!(issues.retry_target(&b_id), retry.then(chinese));
         assert_eq!(issues.retry_target(&other_id), Some(island));
-        assert_eq!(issues.snapshot().omitted_pending, 0);
+        let latest = issues.view();
+        assert_eq!(latest.omitted_pending, 0);
+        assert!(window.claim_retry(&full, &b_id).is_none());
+        let claimed = window.claim_retry(&latest, &b_id);
+        assert_eq!(claimed.is_some(), retry);
+        if let Some((target, request)) = claimed {
+            assert_eq!(target, chinese());
+            let registered = issues.view();
+            assert_eq!(registered.entries.len(), SaveIssues::LIMIT);
+            assert_eq!(registered.omitted, latest.omitted + 1);
+            assert!(!issues.acknowledge_shown(&registered, &b_id));
+            assert!(window.claim_retry(&registered, &b_id).is_none());
+            request.finish(Cancelled);
+            assert_eq!(issues.snapshot().omitted, registered.omitted);
+        } else {
+            assert!(Arc::ptr_eq(&latest, &issues.view()));
+        }
     }
 }
