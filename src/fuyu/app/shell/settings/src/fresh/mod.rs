@@ -57,7 +57,7 @@ use gpui::{
 };
 use serde::{Deserialize, Serialize};
 
-use self::{home::Stage, known::Known, panels::Panels, plugins::Shelf, size::{LEAST, Sizes, Stretch}};
+use self::{home::Stage, known::Known, panels::{Panel, Panels}, plugins::Shelf, size::{LEAST, Sizes, Stretch}};
 use crate::{CloseWindow, MinimizeWindow, Source, Word, ZoomWindow, window::writes::Writes};
 
 const GROUND: &str = "settings-ground";
@@ -322,6 +322,17 @@ impl FreshSettings {
 
     fn back_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let (key, held) = (event.keystroke.key.as_str(), event.keystroke.modifiers);
+        let command = if cfg!(target_os = "macos") { held.platform } else { held.control };
+        if key == "f" && command && held.number_of_modifiers() == 1 && !event.is_held {
+            self.show(Panel::Search, window, cx);
+            self.sides.update(cx, |sides, cx| {
+                if !sides.is_open() {
+                    sides.toggle(cx);
+                }
+            });
+            cx.stop_propagation();
+            return;
+        }
         let back = held.number_of_modifiers() == 1 && (key == "[" && held.platform || key == "left" && held.alt);
         let escape = key == "escape" && !held.modified();
         if !(back || escape) || event.is_held || window.default_prevented() || cx.has_active_drag() || DragOut::is_on(cx) {
