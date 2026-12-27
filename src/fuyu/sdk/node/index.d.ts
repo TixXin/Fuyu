@@ -118,26 +118,160 @@ export interface Definition<S, A> extends Plugin<S, A> {
 export declare function definePlugin<S, A>(plugin: Plugin<S, A>): Definition<S, A>
 export declare function createRuntime<S, A>(plugin: Plugin<S, A>, options?: RuntimeOptions): Runtime<S>
 
-type SettingField = {
+type ColumnField = {
   readonly key: string
   readonly kind: string
   readonly default?: unknown
   readonly options?: readonly unknown[]
 }
+type SettingField = ColumnField & {
+  readonly multiple?: unknown
+  readonly mode?: unknown
+  readonly id_key?: unknown
+  readonly unique_by?: unknown
+  readonly item_fields?: unknown
+}
 type Scalar<T> = T extends boolean ? boolean : T extends number ? number : string
 type Sample<T> = T extends readonly (infer I)[] ? I : T
-type OptionValue<T> = T extends { value: infer V } ? V : T
-type ChoiceType<F> = F extends { options: readonly (infer O)[] } ? Scalar<OptionValue<O>> : string
-type Selected<F> = F extends { default: infer D } ?
-  [Sample<D>] extends [never] ? ChoiceType<F> : Scalar<Sample<D>> : ChoiceType<F>
-type SettingValue<F extends SettingField> =
-  F['kind'] extends 'toggle' ? boolean :
-  F['kind'] extends 'number' | 'slider' ? number :
-  F['kind'] extends 'choice' | 'select' ? Selected<F> :
-  F['kind'] extends 'multi' ? Selected<F>[] :
-  F['kind'] extends 'weekday' ? number[] :
-  F['kind'] extends 'list' ? string[] :
-  string extends F['kind'] ? Json : string
+type OptionValue<T> = T extends { readonly value: infer V } ? V : T
+type Present<T> = Exclude<T, undefined | null>
+type Prop<F, K extends string> = K extends keyof F ? F[K] : undefined
+type ChoiceType<F> = [Present<Prop<F, 'options'>>] extends [never]
+  ? string
+  : Present<Prop<F, 'options'>> extends readonly (infer O)[]
+    ? [O] extends [never] ? string : Scalar<OptionValue<O>>
+    : string
+type Selected<F> = [Present<Prop<F, 'default'>>] extends [never]
+  ? ChoiceType<F>
+  : [Sample<Present<Prop<F, 'default'>>>] extends [never]
+    ? ChoiceType<F>
+    : undefined extends Prop<F, 'default'>
+      ? Scalar<Sample<Present<Prop<F, 'default'>>>> | ChoiceType<F>
+      : Scalar<Sample<Present<Prop<F, 'default'>>>>
+type ColumnDefaultScalar<F> = [Present<Prop<F, 'default'>>] extends [never]
+  ? boolean | number | string
+  : [Sample<Present<Prop<F, 'default'>>>] extends [never]
+    ? boolean | number | string
+    : undefined extends Prop<F, 'default'>
+      ? boolean | number | string
+      : Scalar<Sample<Present<Prop<F, 'default'>>>>
+type ColumnSelected<F> = [Present<Prop<F, 'options'>>] extends [never]
+  ? ColumnDefaultScalar<F>
+  : [Present<Prop<F, 'options'>>] extends [readonly [infer First, ...(infer Rest)[]]]
+    ? undefined extends Prop<F, 'options'>
+      ? Scalar<OptionValue<First | Rest>> | ColumnDefaultScalar<F>
+      : Scalar<OptionValue<First | Rest>>
+    : [Present<Prop<F, 'options'>>] extends [readonly (infer O)[]]
+      ? [O] extends [never]
+        ? ColumnDefaultScalar<F>
+        : undefined extends Prop<F, 'options'>
+          ? Scalar<OptionValue<O>> | ColumnDefaultScalar<F>
+          : [Present<Prop<F, 'default'>>] extends [never]
+            ? Scalar<OptionValue<O>>
+            : Scalar<OptionValue<O>> | ColumnDefaultScalar<F>
+      : ColumnDefaultScalar<F>
+type ColumnKindValue<F extends ColumnField, K extends string> =
+  string extends K ? Json :
+  K extends 'toggle' ? boolean :
+  K extends 'number' | 'slider' ? number :
+  K extends 'choice' | 'select' ? ColumnSelected<F> :
+  K extends 'multi' ? ColumnSelected<F>[] :
+  K extends 'weekday' ? number[] :
+  K extends 'text' | 'multiline' | 'color' | 'hotkey' | 'time' | 'date' ? string :
+  never
+type ColumnValue<F extends ColumnField> = ColumnKindValue<F, F['kind']>
+type HasInvalidColumn<Cols extends readonly ColumnField[]> =
+  Cols extends readonly [infer Head extends ColumnField, ...infer Tail extends readonly ColumnField[]]
+    ? [ColumnValue<Head>] extends [never] ? true : HasInvalidColumn<Tail>
+    : false
+type HasAnyInvalidColumn<C extends ColumnField> =
+  true extends (C extends ColumnField ? ([ColumnValue<C>] extends [never] ? true : false) : true)
+    ? true : false
+type ValidRecordId<F, Cols extends readonly ColumnField[]> =
+  'id_key' extends keyof F
+    ? [F['id_key']] extends [never] ? false :
+      F['id_key'] extends infer K extends string
+        ? string extends K
+          ? ('text' extends Cols[number]['kind'] ? true : false)
+          : K extends ''
+            ? false
+            : [Extract<Cols[number], { readonly key: K }>] extends [never]
+              ? (string extends Cols[number]['key'] ? ('text' extends Cols[number]['kind'] ? true : false) : false)
+              : ('text' extends Extract<Cols[number], { readonly key: K }>['kind'] ? true : false)
+        : (unknown extends F['id_key'] ? ('text' extends Cols[number]['kind'] ? true : false) : false)
+    : false
+type UniqueColumnKind<K extends string> = Exclude<K, 'multi' | 'weekday'>
+type ValidUniqueBy<F, Cols extends readonly ColumnField[]> =
+  'unique_by' extends keyof F
+    ? [F['unique_by']] extends [never] ? false :
+      [F['unique_by']] extends [undefined | ''] ? true :
+      F['unique_by'] extends infer K extends string
+        ? string extends K
+          ? ([UniqueColumnKind<Cols[number]['kind']>] extends [never] ? false : true)
+          : [Extract<Cols[number], { readonly key: K }>] extends [never]
+            ? (string extends Cols[number]['key'] ? ([UniqueColumnKind<Cols[number]['kind']>] extends [never] ? false : true) : false)
+            : ([UniqueColumnKind<Extract<Cols[number], { readonly key: K }>['kind']>] extends [never] ? false : true)
+        : (unknown extends F['unique_by'] ? true : (undefined extends F['unique_by'] ? true : false))
+    : true
+type RecordObject<Cols extends readonly ColumnField[]> = {
+  [C in Cols[number] as C['key']]: ColumnValue<C>
+}
+type PathValue<F> =
+  'multiple' extends keyof F
+    ? [F['multiple']] extends [never] ? never :
+      [F['multiple']] extends [true] ? ([Prop<F, 'mode'>] extends ['save'] ? never : string[]) :
+      [F['multiple']] extends [false | undefined] ? string :
+      true extends F['multiple'] ? ([Prop<F, 'mode'>] extends ['save'] ? string : string | string[]) : never
+    : string
+type AllowsEmptyMeta<V> =
+  [V] extends [never] ? false :
+  [V] extends [undefined | ''] ? true :
+  undefined extends V ? true :
+  '' extends V ? true :
+  false
+type PlainListValue<F> =
+  AllowsEmptyMeta<Prop<F, 'id_key'>> extends true
+    ? (AllowsEmptyMeta<Prop<F, 'unique_by'>> extends true ? string[] : never)
+    : never
+type ListValue<F> =
+  'item_fields' extends keyof F
+    ? [F['item_fields']] extends [never] ? never :
+      [F['item_fields']] extends [undefined]
+        ? PlainListValue<F>
+        : [F['item_fields']] extends [readonly []] ? never :
+          [F['item_fields']] extends [readonly [infer First extends ColumnField, ...infer Rest extends readonly ColumnField[]]]
+            ? (HasInvalidColumn<[First, ...Rest]> extends true ? never :
+               ValidRecordId<F, [First, ...Rest]> extends true
+                 ? (ValidUniqueBy<F, [First, ...Rest]> extends true ? RecordObject<[First, ...Rest]>[] : never)
+                 : never)
+            : [F['item_fields']] extends [readonly (infer C extends ColumnField)[]]
+              ? (HasAnyInvalidColumn<C> extends true ? never :
+                 ValidRecordId<F, readonly C[]> extends true
+                   ? (ValidUniqueBy<F, readonly C[]> extends true ? RecordObject<readonly C[]>[] : never)
+                   : never)
+              : undefined extends F['item_fields']
+                ? (F['item_fields'] extends readonly (infer C extends ColumnField)[] | undefined
+                    ? (HasAnyInvalidColumn<C> extends true ? string[] :
+                       ValidRecordId<F, readonly C[]> extends true
+                         ? (ValidUniqueBy<F, readonly C[]> extends true ? string[] | RecordObject<readonly C[]>[] : string[])
+                         : string[])
+                    : string[] | Record<string, Json>[])
+                : unknown extends F['item_fields']
+                  ? string[] | Record<string, Json>[]
+                  : never
+    : PlainListValue<F>
+type KindValue<F extends SettingField, K extends string> =
+  string extends K ? Json :
+  K extends 'toggle' ? boolean :
+  K extends 'number' | 'slider' ? number :
+  K extends 'choice' | 'select' ? Selected<F> :
+  K extends 'multi' ? Selected<F>[] :
+  K extends 'weekday' ? number[] :
+  K extends 'file' | 'folder' ? PathValue<F> :
+  K extends 'list' ? ListValue<F> :
+  K extends 'text' | 'multiline' | 'password' | 'color' | 'hotkey' | 'time' | 'date' ? string :
+  never
+type SettingValue<F extends SettingField> = KindValue<F, F['kind']>
 export declare function readSettings<const Fields extends readonly SettingField[]>(
   env: Pick<Env, 'settings'>, fields: Fields
 ): { [F in Fields[number] as F['key']]: SettingValue<F> }
