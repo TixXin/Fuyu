@@ -537,4 +537,19 @@ mod tests {
         let displayed = if cfg!(target_os = "macos") { "⌘K" } else { "Win+K" };
         assert_eq!(results(&known, Lang::En, displayed)[0].id, "shortcuts|command/first send");
     }
+
+    #[test]
+    fn items_on_the_island_are_one_change_that_restores_each_of_them() {
+        use app_shell_core::bar::items::{Placement, Zone};
+        let mut known = Known::default();
+        for key in ["a#one", "a#two"] {
+            known.facts.bar.push(offer(key));
+            known.island.bar_items.push(Placement::new(key, Zone::Left));
+        }
+        let (index, changes) = Index::read(&known, Lang::Zh, &SettingsLayout::default());
+        let ids: Vec<_> = changes.iter().flat_map(|group| &group.items).map(|row| row.id.as_ref()).collect();
+        assert_eq!(ids, ["home|bar"]);
+        assert!(index.can_restore("home|bar"));
+        assert_eq!(index.usual("home|bar").len(), 2);
+    }
 }

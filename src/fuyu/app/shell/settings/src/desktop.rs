@@ -269,4 +269,20 @@ mod tests {
         assert!(store(&mut saved, two, &Value::Flag(false)));
         assert_eq!(saved, before);
     }
+
+    #[test]
+    fn a_widget_that_was_turned_off_comes_back_with_its_copies_and_places() {
+        let mut before = Saved::default();
+        for (widget, left) in [("w", 16.0), ("w", 400.0), ("x", 800.0)] {
+            before.cards.add("p", widget, Home::default(), Frame::new(left, 32.0, 208.0, 144.0));
+        }
+        let key = card_key("p#w");
+        let mut now = before.clone();
+        assert!(store(&mut now, &key, &Value::Flag(false)));
+        assert!(!is_on(&now, "p#w") && is_on(&now, "p#x"));
+        put_back(&mut now, &before, &key);
+        let copies = |saved: &Saved| saved.cards.items.iter().filter(|card| card.widget == "w").cloned().collect::<Vec<_>>();
+        assert_eq!(copies(&now), copies(&before));
+        assert_eq!(now.cards.items.len(), 3);
+    }
 }
