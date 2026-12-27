@@ -24,7 +24,7 @@ test("the runner sets the new folder for new manifests and leaves outside ones t
   const env = { FUYU_HEAVY_DIR: dir, FUYU_HEAVY_SLOTS: "1", FUYU_HEAVY: "", FUYU_HEAVY_REMOTE: "off", FUYU_CARGO_TARGET_ROOT: path.join(dir, "old", "target") };
   const targetFor = (manifest) => {
     let spawned = null;
-    run(["--", "cargo", "test", "--manifest-path", manifest], env, { afterJob: () => {}, log: () => {}, spawn: (_cmd, _args, options) => { spawned = options.env; return { status: 0 }; } });
+    run(["--", "cargo", "test", "--manifest-path", manifest], env, { afterJob: () => {}, room: () => true, log: () => {}, spawn: (_cmd, _args, options) => { spawned = options.env; return { status: 0 }; } });
     return spawned.CARGO_TARGET_DIR;
   };
   try {

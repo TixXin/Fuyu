@@ -198,7 +198,7 @@ test("a second release round waits like everyone else, and the mark does not rea
   const env = { ...process.env, FUYU_HEAVY: "", FUYU_HEAVY_REMOTE: "off", FUYU_HEAVY_LOCAL_TESTS: "1", FUYU_HEAVY_DIR: dir, FUYU_HEAVY_SLOTS: "2", FUYU_HEAVY_MAX_LOAD: "off", [RELEASE_ENV]: "1" };
   const lines = [];
   const seen = [];
-  const options = { afterJob: () => {}, releaseOf: () => "verify", log: (line) => lines.push(line) };
+  const options = { afterJob: () => {}, room: () => true, releaseOf: () => "verify", log: (line) => lines.push(line) };
   const start = (spawn) => run(["--label", "verify", "--", "node", "x.mjs"], env, { ...options, spawn });
   const code = start((file, args, { env: jobEnv }) => {
     seen.push(jobEnv[RELEASE_ENV]);

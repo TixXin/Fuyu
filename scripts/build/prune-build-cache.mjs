@@ -42,7 +42,7 @@ export function groupUnits(names, pattern, mtimeOf) {
   return { units: [...units.values()], entriesOf };
 }
 
-function sizeOf(file) {
+export function sizeOf(file) {
   let stat;
   try {
     stat = lstatSync(file);
@@ -307,16 +307,18 @@ export function parseArgs(argv) {
   return options;
 }
 
+export function mainTargets(main = mainCheckout()) {
+  return RUST_WORKSPACES.map((workspace, index) => ({ workspace, name: workspace.target, target: index === 0 ? targetDir(main) : path.join(main, workspace.target) }));
+}
+
 export function pruneMainTarget(options = {}) {
   try {
-    const main = mainCheckout();
-    for (const workspace of RUST_WORKSPACES) {
+    for (const { workspace, name, target } of mainTargets()) {
       const desktop = workspace === RUST_WORKSPACES[0];
-      const target = desktop ? targetDir(main) : path.join(main, workspace.target);
       if (!desktop && !existsSync(target)) continue;
       const result = prune(target, { ...options, crates: crateNames(workspace) });
       if (options.quiet && !result.bytes && !result.failed) continue;
-      console.log(`[prune] ${desktop ? "" : `${workspace.target}: `}${summary(result, options.dryRun)}`);
+      console.log(`[prune] ${desktop ? "" : `${name}: `}${summary(result, options.dryRun)}`);
     }
   } catch (error) {
     console.warn(`[prune] skipped: ${error.message}`);
