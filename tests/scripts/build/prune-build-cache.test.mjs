@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { groupUnits, parseArgs, plan, prune, readFingerprint, staleUnits, summary, USAGE } from "../../../scripts/build/prune-build-cache.mjs";
+import { groupUnits, mainTargets, parseArgs, plan, prune, readFingerprint, staleUnits, summary, USAGE } from "../../../scripts/build/prune-build-cache.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 10, 12);
@@ -260,6 +260,22 @@ test("object files an earlier build left in a kept unit go, and the last build's
     assert.ok(existsSync(object("fuyu-base", "cgu1.only")), "without a record of the last build nothing is judged");
   } finally {
     rmSync(target, { recursive: true, force: true });
+  }
+});
+
+test("a job in a linked worktree also cleans the new app's build folders of that worktree, and the main checkout is listed once", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "prune-checkouts-"));
+  const main = path.join(root, "repo");
+  const linked = path.join(root, "wt", "1");
+  try {
+    for (const dir of [main, linked]) mkdirSync(dir, { recursive: true });
+    const inside = (dir, targets) => targets.map(({ target }) => target).filter((target) => target.startsWith(dir + path.sep)).map((target) => path.relative(dir, target).replaceAll("\\", "/"));
+    const next = ["src/fuyu/target", "src/fuyu/app/target"];
+    const targets = mainTargets(main, linked);
+    for (const dir of [main, linked]) assert.deepEqual(inside(dir, targets).filter((name) => name.startsWith("src/fuyu/")), next);
+    assert.deepEqual(inside(main, mainTargets(main, main)).filter((name) => name.startsWith("src/fuyu/")), next);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
 

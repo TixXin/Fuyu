@@ -1,9 +1,9 @@
-import { existsSync, lstatSync, readdirSync, readFileSync, rmSync, statfsSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statfsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readPackages } from "../check/cargo-manifest.mjs";
 import { RUST_WORKSPACES } from "../check/rust-roots.mjs";
-import { mainCheckout, PUBLISH_DIR, targetDir } from "./build-dirs.mjs";
+import { currentCheckout, mainCheckout, PUBLISH_DIR, targetDir } from "./build-dirs.mjs";
 
 const REPO = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -307,8 +307,14 @@ export function parseArgs(argv) {
   return options;
 }
 
-export function mainTargets(main = mainCheckout()) {
-  return RUST_WORKSPACES.map((workspace, index) => ({ workspace, name: workspace.target, target: index === 0 ? targetDir(main) : path.join(main, workspace.target) }));
+export function mainTargets(main = mainCheckout(), here = currentCheckout()) {
+  const [desktop, ...next] = RUST_WORKSPACES;
+  const elsewhere = realpathSync(here) === realpathSync(main) ? [] : [here];
+  return [
+    { workspace: desktop, name: desktop.target, target: targetDir(main) },
+    ...next.map((workspace) => ({ workspace, name: workspace.target, target: path.join(main, workspace.target) })),
+    ...elsewhere.flatMap((root) => next.map((workspace) => ({ workspace, name: path.join(root, workspace.target), target: path.join(root, workspace.target) }))),
+  ];
 }
 
 export function pruneMainTarget(options = {}) {
