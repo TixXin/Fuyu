@@ -29,7 +29,7 @@ pub(super) const PAGES: [Page; 17] = [
     (HOME, "house", Word::TabHome, &[OVERVIEW]),
     (GENERAL, "sliders-horizontal", Word::TabGeneral, &[GENERAL]),
     (LOOK, "palette", Word::TabLook, &[LOOK]),
-    ("behavior", "mouse-pointer-click", Word::TabBehavior, &["opening"]),
+    (BEHAVIOR, "mouse-pointer-click", Word::TabBehavior, &["opening"]),
     (NOTICES, "bell", Word::TabNotices, &[NOTICES]),
     (SHORTCUTS, "keyboard", Word::TabShortcuts, &[SHORTCUTS]),
     (CORE, "blocks", Word::TabCorePlugins, &[PLUGINS]),
@@ -45,12 +45,13 @@ pub(super) const PAGES: [Page; 17] = [
     (TROUBLE, "life-buoy", Word::TabTrouble, &[TROUBLE, DEVELOPER]),
 ];
 
-pub(super) const INSIDE: [(&str, Page); 6] = [
+pub(super) const INSIDE: [(&str, Page); 7] = [
     (LOOK, ("bar", "rectangle-horizontal", Word::TabClosed, &["bar"])),
     (LOOK, ("panel", "app-window", Word::TabPanel, &["panel"])),
     (LOOK, ("motion", "sparkles", Word::TabMotion, &["motion"])),
-    ("behavior", ("tuck", "panel-top-close", Word::TabTuck, &["tuck"])),
-    ("behavior", ("yielding", "gamepad-2", Word::TabApps, &["yielding"])),
+    (BEHAVIOR, ("tuck", "panel-top-close", Word::TabTuck, &["tuck"])),
+    (BEHAVIOR, ("yielding", "gamepad-2", Word::TabApps, &["yielding"])),
+    (BEHAVIOR, (CLOSING, "chevrons-down-up", Word::TabClosing, &["opening"])),
     (OTHER, (MARKET, "package", Word::TabMarket, &[MARKET])),
 ];
 pub(super) const ABOUT_ID: &str = "about";
@@ -92,7 +93,12 @@ pub(super) fn is_paging(key: &str) -> bool {
     matches!(key.strip_prefix(crate::row::PREFIX), Some("arrows" | "swipe"))
 }
 
+pub(super) fn stays(page: &str, key: &str) -> bool {
+    key.strip_prefix(crate::row::PREFIX).is_some_and(|field| field.starts_with("collapse_by_page.")) == (page == CLOSING)
+}
+
 pub(super) const OPEN_PANEL: &str = "panel";
+pub(super) const CLOSING: &str = "closing";
 pub(super) const BEHAVIOR: &str = "behavior";
 pub(super) const TABS: &str = "layout.pages";
 

@@ -1,6 +1,6 @@
 mod row;
 
-use std::{cell::RefCell, collections::{HashMap, hash_map::Entry as Slot}, sync::Arc};
+use std::{cell::RefCell, collections::{HashMap, HashSet, hash_map::Entry as Slot}, sync::Arc};
 
 use app_kernel::{Status, supports_runtime};
 use app_kit::{
@@ -70,6 +70,7 @@ pub(super) struct Shelf {
     pub(super) search: Entity<Input>,
     pub(super) query: SharedString,
     pub(super) shown: Shown,
+    held: HashSet<String>,
     pub(super) scroll: UniformListScrollHandle,
     visible: RefCell<HashMap<String, FocusHandle>>,
     revealed: Option<(usize, Room)>,
@@ -114,6 +115,7 @@ impl Shelf {
             search,
             query: SharedString::default(),
             shown: Shown::default(),
+            held: HashSet::new(),
             scroll: UniformListScrollHandle::new(),
             visible: RefCell::default(),
             revealed: None,
@@ -130,6 +132,7 @@ impl Shelf {
         self.scroll = UniformListScrollHandle::new();
         self.visible.get_mut().clear();
         self.revealed = None;
+        self.held.clear();
     }
 
     pub(super) fn return_to(&mut self, plugin: &str, window: &mut Window, cx: &mut App) {
@@ -299,7 +302,7 @@ impl FreshSettings {
         let troubled = cards.iter().filter(|(_, card)| needs_care(card)).count();
         let query = self.shelf.query.to_lowercase();
         let words: Vec<_> = query.split_whitespace().collect();
-        cards.retain(|(_, card)| self.shelf.shown.takes(card) && matches(card, &words));
+        cards.retain(|(_, card)| (self.shelf.shown.takes(card) || self.shelf.held.contains(&card.plugin)) && matches(card, &words));
         cards.sort_by_cached_key(|(_, card)| (self.order_of(&said(&card.title, lang), lang), card.plugin.as_str()));
         let previous = self.shelf.reveal(&cards, window, cx);
         let list = if let Some(empty) = empty {
@@ -362,6 +365,7 @@ impl FreshSettings {
         }
         let Slot::Vacant(slot) = self.busy.entry(plugin.clone()) else { return };
         slot.insert(on);
+        self.shelf.held.insert(plugin.clone());
         self.problem = None;
         cx.notify();
         let source = Arc::clone(&self.source);

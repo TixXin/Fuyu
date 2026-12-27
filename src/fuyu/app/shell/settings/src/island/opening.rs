@@ -153,6 +153,19 @@ fn store_fixed(now: &mut IslandSettings, _: &Facts, path: &str, value: &Value) -
     }
 }
 
+fn named(mode: CollapseMode) -> &'static str {
+    match mode {
+        CollapseMode::Leave => "leave",
+        CollapseMode::Outside => "outside",
+        CollapseMode::Manual => "manual",
+    }
+}
+
+pub fn usual_close(now: &IslandSettings, lang: Lang) -> SharedString {
+    let (_, zh, en) = CLOSES.iter().find(|choice| choice.0 == named(now.collapse)).unwrap_or(&CLOSES[0]);
+    say((zh, en), lang)
+}
+
 fn by_page(now: &IslandSettings, facts: &Facts, lang: Lang) -> Vec<Field> {
     let follow = Opt::new("", say(("跟随全局", "Follow global"), lang));
     let modes = CLOSES
@@ -163,12 +176,7 @@ fn by_page(now: &IslandSettings, facts: &Facts, lang: Lang) -> Vec<Field> {
         .pages
         .iter()
         .map(|page| {
-            let value = match now.collapse_by_page.get(&page.key) {
-                None => "",
-                Some(CollapseMode::Leave) => "leave",
-                Some(CollapseMode::Outside) => "outside",
-                Some(CollapseMode::Manual) => "manual",
-            };
+            let value = now.collapse_by_page.get(&page.key).map_or("", |mode| named(*mode));
             let control = Control::Select {
                 options: options.clone(),
                 value: value.into(),
