@@ -161,7 +161,7 @@ impl Page {
         let this = cx.entity().downgrade();
         let serial = notice.serial;
         let is_more = action == Action::Undo && !notice.is_saved();
-        let label = if is_more { Word::UndoMore.shared(lang) } else { action.label(lang, self.notices.len(), lines) };
+        let label = if is_more { Word::UndoMore.shared(lang) } else if action == Action::Undo { Word::UndoSetting.shared(lang) } else { action.label(lang, self.notices.len(), lines) };
         let name = if action == Action::Next {
             let next = &self.notices[0];
             format!("{label} · {} · {}", next.title(lang), next.target_label(lang))
@@ -197,7 +197,8 @@ impl Page {
             if index > 0 && index + 1 == self.notices.len() {
                 actions.push(Action::Next);
             }
-            let more = details(&lines, lang);
+            let is_plain = matches!(notice.outcome, Outcome::Saved(_) | Outcome::Undone | Outcome::Unchanged);
+            let more = if is_plain { None } else { details(&lines, lang) };
             let buttons = (!actions.is_empty() || more.is_some()).then(|| {
                 div().flex_none().max_w_full().flex().flex_wrap().items_center().gap(theme.space(Size::S))
                     .children(actions.into_iter().map(|action| {
@@ -221,9 +222,9 @@ impl Page {
                 .gap(theme.space(Size::S))
                 .child(div().flex_1().min_w(unit(220.0)).flex().flex_col().gap(theme.space(Size::Xs))
                     .child(Text::plain("result", lines.heading).size(Size::S).paint(lines.tone))
-                    .child(values)
-                    .children(lines.before.map(|before| detail("before", before).paint(Tone::Dim)))
-                    .children(lines.hint.map(|hint| Text::plain("hint", hint).size(Size::S).lines(2).expands(false))))
+                    .children((!is_plain).then_some(values))
+                    .children(lines.before.filter(|_| !is_plain).map(|before| detail("before", before).paint(Tone::Dim)))
+                    .children(lines.hint.filter(|_| !is_plain).map(|hint| Text::plain("hint", hint).size(Size::S).lines(2).expands(false))))
                 .children(buttons)
                 .into_any_element()
         }).collect()

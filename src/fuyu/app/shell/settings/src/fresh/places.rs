@@ -280,7 +280,7 @@ impl FreshSettings {
                     this.shelf.shown = super::plugins::Shown::Off;
                 });
             }));
-            div().flex_none().pt(theme.space(Size::S)).flex().items_center().gap(theme.space(Size::M))
+            div().flex_none().pt(theme.space(Size::S)).border_t_1().border_color(theme.colors.line).flex().items_center().gap(theme.space(Size::M))
                 .child(div().flex_1().min_w_0().child(Text::plain("rest", words).size(Size::S).paint(Tone::Dim).lines(2)))
                 .children(open)
         });

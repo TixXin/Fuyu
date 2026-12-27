@@ -61,7 +61,9 @@ impl FreshSettings {
         }
         self.known.look.shown.wear(preset);
         self.known.island.corner_radius = preset.radius;
-        self.worn.get_or_insert(before);
+        self.worn.push(before);
+        let extra = self.worn.len().saturating_sub(super::undo::MOST);
+        self.worn.drain(..extra);
         self.appearance.set_all_aside();
         self.can_undo(UndoOf::Theme);
         self.changes += 1;
@@ -104,7 +106,7 @@ impl FreshSettings {
     }
 
     fn take_off(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Worn { look, radius }) = self.worn.take() else { return };
+        let Some(Worn { look, radius }) = self.worn.pop() else { return };
         put_back(&mut self.known.look.shown, &look);
         self.known.island.corner_radius = radius;
         self.changes += 1;
@@ -112,6 +114,22 @@ impl FreshSettings {
         self.fill(window, cx);
         self.reload(cx);
         cx.notify();
+    }
+
+    pub(super) fn theme_feedback(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        let keys = self.undo_keys(UndoOf::Theme, cx);
+        if self.worn.is_empty() || keys.is_empty() {
+            return None;
+        }
+        let this = cx.weak_entity();
+        let undo = Button::undo("undo-theme", Word::UndoSetting.shared(theme.lang), keys).on_press(move |window, cx| {
+            let _ = this.update(cx, |this, cx| {
+                this.take_off(window, cx);
+                this.undid(UndoOf::Theme);
+            });
+        });
+        let message = format!("{} · {}", Word::Themes.text(theme.lang), Word::SavedSetting.text(theme.lang));
+        Some(super::body::said("theme-feedback", message.into(), Some(undo), theme))
     }
 
     pub(super) fn themes(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> AnyElement {
@@ -133,18 +151,10 @@ impl FreshSettings {
                     let _ = this.update(cx, |this, cx| this.put_on(preset, window, cx));
                 })
         });
-        let undo = self.worn.is_some().then(|| {
-            let this = cx.weak_entity();
-            Button::undo("undo-theme", Word::UndoSetting.shared(lang), self.undo_keys(UndoOf::Theme, cx)).on_press(move |window, cx| {
-                let _ = this.update(cx, |this, cx| this.take_off(window, cx));
-            })
-        });
         let own = worn.is_none().then(|| Text::plain("own", Word::ThemesOwn.shared(lang)).size(Size::S).paint(Tone::Dim));
         let head = div().w_full().min_h(theme.control_height(Size::S)).flex().items_center().gap(theme.space(Size::M)).px(theme.space(Size::Xs))
             .child(Text::plain("themes", Word::Themes.shared(lang)).size(Size::S).bold(true))
-            .children(own)
-            .child(div().flex_1())
-            .children(undo);
+            .children(own);
         div().w_full().flex().flex_col().gap(theme.space(Size::Xs)).child(head)
             .child(LookWall::new("theme-cards", Word::Themes.shared(lang), columns(window)).cards(cards))
             .into_any_element()

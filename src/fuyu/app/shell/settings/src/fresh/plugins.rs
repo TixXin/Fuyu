@@ -294,6 +294,7 @@ impl FreshSettings {
         } else {
             None
         };
+        let is_bare = empty.is_some();
         let troubled = cards.iter().filter(|(_, card)| needs_care(card)).count();
         let mut initials = self.shelf.initials.borrow_mut();
         let mut query = Query::new(&self.shelf.query, &mut initials, true);
@@ -332,21 +333,26 @@ impl FreshSettings {
             .px(unit(SideShell::INSET))
             .pt(unit(super::body::TOP))
             .child(div().size_full().max_w(unit(super::body::FORM_WIDTH)).mx_auto().flex().flex_col()
-            .child(self.shelf.toolbar(lang, troubled, cx))
-            .child(self.market_row(official, lang, cx))
+            .children((!is_bare).then(|| self.shelf.toolbar(lang, troubled, cx)))
+            .children((facts.trouble.is_running && self.shelf.query.is_empty()).then(|| self.market_row(official, lang, cx)))
             .child(div().flex_1().min_h_0().w_full().pb(unit(SideShell::INSET)).child(list)))
             .into_any_element()
     }
 
     fn market_row(&self, official: bool, lang: Lang, cx: &Context<Self>) -> AnyElement {
-        let updates = self.known.facts.shop.as_ref().map_or(0, |shop| shop.goods.iter().filter(|good| good.can_update && good.official == official).count());
+        let updates = self.known.facts.shop.as_ref().map_or(0, |shop| shop.goods.iter().filter(|good| good.can_update && good.installed.is_some() && good.official == official).count());
         let this = cx.entity().downgrade();
         let mut entry = Entry::new("market", Word::TabMarket.shared(lang))
             .icon("package")
             .note(Word::MarketHelp.shared(lang))
             .after(Icon::new("chevron-right").size(Size::S).paint(Tone::Dim))
             .on_press(move |window, cx| {
-                let _ = this.update(cx, |this, cx| this.enter(crate::pages::MARKET.into(), window, cx));
+                let _ = this.update(cx, |this, cx| {
+                    this.enter(crate::pages::MARKET.into(), window, cx);
+                    if official {
+                        this.origin = Some(super::pages::CORE);
+                    }
+                });
             });
         if updates > 0 {
             entry = entry.badge(Word::MarketUpdates.text(lang).replace("{}", &updates.to_string()), Tone::Accent);

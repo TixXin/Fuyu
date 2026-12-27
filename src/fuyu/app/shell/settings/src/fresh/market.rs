@@ -115,7 +115,9 @@ fn on_its_way(good: &Good, lang: Lang) -> Option<AnyElement> {
     };
     let word = word.shared(lang);
     Some(match part {
-        Some(part) => Progress::new("going", word, Amount::Value(part)).size(Size::S).into_any_element(),
+        Some(part) => Stack::new("going").gap(Size::Xs)
+            .child(Text::plain("part", format!("{word} {:.0}%", part * 100.0)).size(Size::S).paint(Tone::Info))
+            .child(Progress::new("progress", word, Amount::Value(part)).size(Size::S)).into_any_element(),
         None => Text::plain("going", word).size(Size::S).paint(Tone::Info).into_any_element(),
     })
 }
@@ -234,6 +236,11 @@ impl FreshSettings {
             (None, _) => Word::ShopInstall,
             (Some(_), true) => Word::ShopUpdate,
             (Some(_), false) => return None,
+        };
+        let word = match good.going {
+            Some(Going::Downloading(_)) => Word::GoingDownloading,
+            Some(Going::Installing) => Word::GoingInstalling,
+            _ => word,
         };
         let (this, plugin, also_moved) = (cx.weak_entity(), good.id.clone(), good.moved.is_some());
         Some(Button::new("put", word.shared(lang))

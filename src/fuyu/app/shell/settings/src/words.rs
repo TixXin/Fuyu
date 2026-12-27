@@ -114,7 +114,7 @@ words! {
     TabTray: "托盘", "Tray";
     TabMenuBar: "菜单栏", "Menu bar";
     TabNetwork: "网络", "Network";
-    TabHandlers: "代答与默认插件", "Approvals";
+    TabHandlers: "代答与默认插件", "Approvals and defaults";
     TabPermissions: "系统权限", "System permissions";
     TabTrouble: "故障排查", "Troubleshooting";
     TabClosed: "收起的岛", "Closed island";
@@ -127,7 +127,7 @@ words! {
     TabApps: "全屏与软件", "Full screen and apps";
     TabMarket: "插件市场", "Plugin market";
     NoteClosed: "宽度、厚度和文字", "Width, height and text";
-    NotePanel: "宽度、高度和圆角", "Width, height and corners";
+    NotePanel: "宽度、高度和圆角", "Size and corners";
     NoteMotion: "弹开的力度、快慢和曲线", "Bounce, speed and curve";
     NoteTuck: "什么时候贴边，露出多少", "When and how much";
     NoteApps: "打游戏、全屏时怎么让开", "Games and full screen";
@@ -203,7 +203,7 @@ words! {
     MarkTrouble: "{} 个出了问题", "Needs attention: {}";
     MarkUpdate: "新版本 {} 能装了", "Version {} is ready";
     MarketUpdates: "{} 个可更新", "Updates: {}";
-    ShopSearch: "搜市场", "Search the market";
+    ShopSearch: "搜索市场", "Search the market";
     ShopHasUpdate: "可更新", "Updates";
     ShopNoMatch: "没有搜到", "Nothing found";
     AboutName: "浮屿", "Fuyu";
@@ -481,8 +481,8 @@ words! {
     AtLoginElsewhere: "现在开机打开的是另一份浮屿，打开这个开关就换成这一份", "Another copy of Fuyu opens at startup now. Turn this on to use this copy instead";
     StartupDisplay: "启动与显示", "Startup and display";
     ShowFuyu: "显示浮屿", "Show Fuyu";
-    ShowFuyuHelp: "关掉只是把岛藏起来，浮屿还在运行，再打开就回来", "This only hides the island. Fuyu keeps running, and turning it on brings the island back";
-    ShowFuyuHelpMac: "关掉只是把岛藏起来，浮屿还在运行，再打开就回来", "This only hides the island. Fuyu keeps running, and turning it on brings the island back";
+    ShowFuyuHelp: "关掉只是把岛藏起来，浮屿还在运行，再打开就回来", "Turning this off only hides the island. Fuyu keeps running, and turning it on brings the island back";
+    ShowFuyuHelpMac: "关掉只是把岛藏起来，浮屿还在运行，再打开就回来", "Turning this off only hides the island. Fuyu keeps running, and turning it on brings the island back";
     FuyuHidden: "岛藏起来了，浮屿还在运行。打开这个开关，或点托盘里的浮屿图标就回来", "The island is hidden and Fuyu keeps running. Turn this on, or click the Fuyu tray icon, to bring it back";
     FuyuHiddenMac: "岛藏起来了，浮屿还在运行。打开这个开关，或点菜单栏里的浮屿图标就回来", "The island is hidden and Fuyu keeps running. Turn this on, or click the Fuyu menu bar icon, to bring it back";
     AppLanguage: "界面语言", "App language";
@@ -571,7 +571,7 @@ words! {
     ShopNothing: "市场里还没有插件", "There are no plugins in the market yet";
     ShopNotRead: "还没有读到市场", "The market has not been read yet";
     ShopNotReadHint: "连上网以后会自己再试", "It tries again by itself once you are online";
-    ShopByItself: "自动更新插件", "Update plugins by themselves";
+    ShopByItself: "自动更新插件", "Update plugins automatically";
     ShopByItselfHelp: "只更新从市场装的，新版本出来三天后装上。更新时插件不会关掉重来", "Only plugins from the market, three days after a version comes out. A plugin keeps going while it is updated";
     ShopCheck: "看看有没有新的", "Look for new ones";
     ShopChecked: "上次看是", "Last looked";
@@ -606,12 +606,12 @@ words! {
     PluginSlowed: "已放慢", "Slowed";
     PluginStopped: "出错停用", "Stopped on error";
     TabLayout: "界面布局", "Layout";
-    PlacesSearch: "搜索插件或它显示的内容", "Search plugins or what they show";
+    PlacesSearch: "在本页搜索", "Search this page";
     PlacesPlugin: "插件", "Plugin";
     PlacesBar: "收起的岛", "Closed island";
-    PlacesBarShort: "收起", "Closed";
+    PlacesBarShort: "收起的岛", "Closed island";
     PlacesPages: "展开的页面", "Open island";
-    PlacesPagesShort: "展开", "Open";
+    PlacesPagesShort: "展开的页面", "Open island";
     PlacesWingsShort: "侧边", "Side";
     PlacesLeft: "左边", "Left";
     PlacesRight: "右边", "Right";
@@ -635,7 +635,7 @@ words! {
     PlacesDeskOff: "桌面组件的总开关关着，放上去也看不到", "Desktop widgets are off, so they do not show";
     PlacesTrayOff: "托盘图标藏起来了，卡片打不开", "The tray icon is hidden, so its cards cannot open";
     PlacesMenuBarOff: "菜单栏图标藏起来了，卡片打不开", "The menu bar icon is hidden, so its cards cannot open";
-    PlacesTurnOn: "去打开", "Turn on";
+    PlacesTurnOn: "去打开", "Go and turn on";
     PlacesRest: "另有 {} 个插件没有能摆出来的内容", "{} more plugins have nothing to place";
     PlacesRestOne: "另有 1 个插件没有能摆出来的内容", "1 more plugin has nothing to place";
 }
