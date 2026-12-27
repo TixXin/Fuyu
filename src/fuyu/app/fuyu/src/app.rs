@@ -12,7 +12,7 @@ use app_shell_core::{
     tray::{Deed, IslandNow, IslandStep, MenuPick, icon_shown, reopened},
 };
 use app_shell_native::{Moment, TrayTold, comfort};
-use app_shell_settings::{Desk as SettingsDesk, LoginItem, Reopen, Source, TRAY, TROUBLE, Target, WINGS};
+use app_shell_settings::{Desk as SettingsDesk, Reopen, Source, TRAY, TROUBLE, Target, WINGS};
 use app_shell_ui::{IslandRoute, IslandWindows, board::welcome::{Action, Welcome}, tray::TrayCard};
 use futures::{StreamExt, channel::{mpsc::{UnboundedReceiver, UnboundedSender}, oneshot}};
 #[cfg(target_os = "macos")]
@@ -84,7 +84,7 @@ pub enum Event {
     TrayMenu,
     TraySettings,
     Desktop,
-    Autostart(Option<bool>),
+    Autostart(tray::LoginEvent),
     Handed(Asks),
     OldCalled(Asks),
     Migration(String),
@@ -172,7 +172,7 @@ struct Front {
     tray: RefCell<Option<Menu>>,
     tray_card: Entity<TrayCard>,
     quiet: tray::Quiet,
-    login: Option<Arc<dyn LoginItem>>,
+    login: Rc<tray::Login>,
     shown: Cell<IslandNow>,
     off: Cell<bool>,
     saving_off: Cell<bool>,
@@ -263,6 +263,7 @@ impl Front {
         if self.leaving.replace(true) {
             return;
         }
+        self.login.stop();
         self.plugins.stop_recording();
         drop(self.tray.take());
         self.offers.borrow_mut().stop();
@@ -296,10 +297,7 @@ impl Front {
                 let toast = Toast::new("migration", text).icon("info").stay(SAYS_WHO);
                 drop(self.island().update(cx, |island, window, cx| island.say(toast, window, cx)));
             }
-            Event::Tray(TrayTold::Clicked(icon)) => {
-                tray::ask_login(self.login.as_ref(), &self.events, cx);
-                cx.update(|cx| self.tray_card.update(cx, |card, cx| card.clicked(icon, cx)));
-            }
+            Event::Tray(TrayTold::Clicked(icon)) => self.tray_clicked(icon, cx),
             #[cfg(target_os = "macos")]
             Event::Tray(TrayTold::StatusItem { id, primary, rect }) => {
                 let Some(engine) = self.engine.get() else { return };
@@ -329,7 +327,7 @@ impl Front {
                 self.plugins.set_desktop(self.tastes.desktop(), cx);
                 self.settings.reload(cx);
             }),
-            Event::Autostart(on) => cx.update(|cx| self.login_told(on, cx)),
+            Event::Autostart(event) => self.login_told(event, cx),
             Event::Handed(asks) if asks.only_developing() => {
                 if let Some(engine) = self.engine.get() {
                     engine.develop(&asks);
@@ -690,11 +688,8 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         first.begin_home(&settings.desk(), &bridge, island, begins_at, shaded, cx);
         bridge.feed(windows.route.clone(), cx);
     });
-    let login = autostart::offered(places::BESIDE_THE_INSTALLED);
-    if let Some(item) = &login {
-        settings.desk().login_ready(Arc::clone(item));
-    }
-    tray::ask_login(login.as_ref(), &events, cx);
+    let item = cx.background_executor().spawn(async { autostart::offered(places::BESIDE_THE_INSTALLED) }).await;
+    let login = tray::Login::new(settings.desk(), item, events.clone());
     let started = start_engine(&engine, setup, settings.desk());
     let initial_island = quiet.initial(tastes.kept(), settings.desk(), cx).await;
     let initial_tray = tastes.tray();
@@ -703,7 +698,8 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         bridge.set_tray_layout(initial_island.layout, cx);
         let host = bridge.clone();
         let card = cx.new(|cx| {
-            let mut card = TrayCard::new(host, cx);
+            let mut card = TrayCard::new(login.host(host, cx.weak_entity()), cx);
+            login.layout(initial_tray.style, &mut card, cx);
             card.set_settings(initial_tray, cx);
             card.update_state(|state| {
                 state.version = env!("CARGO_PKG_VERSION").into();
