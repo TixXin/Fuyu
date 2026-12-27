@@ -1,3 +1,4 @@
+mod adjust;
 mod save;
 
 use std::{
@@ -298,13 +299,8 @@ impl Bridge {
     }
 
     pub(super) fn adjust_button(&self) -> AnyElement {
-        let board = self.board();
         let name = if self.chinese.get() { "调整布局" } else { "Edit layout" };
-        let button = Button::icon_only("fuyu-adjust", IconSource::Name("layout-grid".into()), name).on_press(move |_, cx| {
-            if let Some(board) = &board {
-                board.update(cx, |board, cx| board.edit(true, cx));
-            }
-        });
+        let button = Button::icon_only("fuyu-adjust", IconSource::Name("layout-grid".into()), name).on_press(adjust::press(self));
         div().child(button).into_any_element()
     }
 
