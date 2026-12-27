@@ -1,8 +1,14 @@
+use std::{
+    collections::HashMap,
+    sync::{Arc, OnceLock},
+};
+
 use app_kit::{
     Lang,
     form::{Control, Field, Section, Value as FormValue},
 };
 use app_shell_core::settings::LookSettings;
+use gpui::SharedString;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -14,6 +20,28 @@ use crate::{Word, look};
 
 const FONT: &str = "font";
 const FACE: &str = "face";
+
+struct Row {
+    name: &'static str,
+    differs: fn(&LookSettings, &LookSettings) -> bool,
+}
+
+const ROWS: &[Row] = &[
+    Row { name: "shade", differs: |a, b| a.shade != b.shade },
+    Row { name: "accent_from_system", differs: |a, b| a.accent_from_system != b.accent_from_system },
+    Row { name: "accent", differs: |a, b| a.accent != b.accent },
+    Row { name: "pulse", differs: |a, b| a.pulse != b.pulse },
+    Row { name: "pulse_brightness", differs: |a, b| a.pulse_brightness != b.pulse_brightness },
+    Row { name: "base", differs: |a, b| a.base != b.base },
+    Row { name: "ink", differs: |a, b| a.ink != b.ink },
+    Row { name: FONT, differs: |a, b| a.font != b.font || a.face != b.face },
+    Row { name: "font_scale", differs: |a, b| a.font_scale != b.font_scale },
+    Row { name: "opacity", differs: |a, b| a.opacity != b.opacity },
+    Row { name: "island_opacity", differs: |a, b| a.island_opacity != b.island_opacity },
+    Row { name: "idle_dim", differs: |a, b| a.idle_dim != b.idle_dim },
+    Row { name: "idle_dim_seconds", differs: |a, b| a.idle_dim_seconds != b.idle_dim_seconds },
+    Row { name: "idle_dim_opacity", differs: |a, b| a.idle_dim_opacity != b.idle_dim_opacity },
+];
 
 pub(super) fn names(name: &str) -> impl Iterator<Item = &str> {
     std::iter::once(name).chain((name == FONT).then_some(FACE))
@@ -37,19 +65,20 @@ pub(super) fn decode(raw: &Value) -> Result<LookSettings, LookError> {
     Ok(settings)
 }
 
-fn field(settings: &LookSettings, key: &str) -> Result<Field, LookError> {
+fn fields(settings: &LookSettings) -> impl Iterator<Item = Field> {
     look::sections(settings, &[], Lang::Zh)
         .into_iter()
         .flat_map(|section| section.fields)
-        .find(|field| field.key == key)
-        .ok_or(InvalidKey)
 }
+
+type FormValues = HashMap<SharedString, FormValue>;
 
 #[derive(Clone)]
 pub struct LookSnapshot {
-    pub(super) raw: Fields,
+    raw: Fields,
     settings: LookSettings,
     invalid: Vec<String>,
+    values: Arc<OnceLock<FormValues>>,
 }
 
 impl LookSnapshot {
@@ -65,7 +94,7 @@ impl LookSnapshot {
             }
         }
         let settings = LookSettings::deserialize(&shown).map_err(|_| InvalidData)?;
-        Ok(Self { raw, settings, invalid })
+        Ok(Self { raw, settings, invalid, values: Arc::default() })
     }
 
     pub fn settings(&self) -> &LookSettings {
@@ -76,12 +105,45 @@ impl LookSnapshot {
         !names(name).any(|part| self.invalid.iter().any(|bad| bad == part))
     }
 
-    pub fn value(&self, key: &str) -> Result<FormValue, LookError> {
-        let field = field(&self.settings, key)?;
-        if !self.valid(key.strip_prefix(look::PREFIX).ok_or(InvalidKey)?) {
+    fn row(&self, key: &str) -> Result<&'static Row, LookError> {
+        let name = key.strip_prefix(look::PREFIX).ok_or(InvalidKey)?;
+        let row = ROWS.iter().find(|row| row.name == name).ok_or(InvalidKey)?;
+        if !self.valid(name) {
             return Err(InvalidData);
         }
-        field.control.value().ok_or(InvalidKey)
+        Ok(row)
+    }
+
+    pub(super) fn matches_raw(&self, name: &str, expected: &Fields) -> bool {
+        names(name).all(|part| self.raw.get(part) == expected.get(part))
+    }
+
+    pub fn changed(&self, key: &str) -> Result<bool, LookError> {
+        let row = self.row(key)?;
+        Ok((row.differs)(&self.settings, &LookSettings::default()))
+    }
+
+    pub fn is_explicit(&self, key: &str) -> Result<bool, LookError> {
+        let row = self.row(key)?;
+        Ok(names(row.name).any(|part| self.raw.contains_key(part)))
+    }
+
+    pub fn same_raw(&self, key: &str, other: &Self) -> Result<bool, LookError> {
+        let row = self.row(key)?;
+        if !other.valid(row.name) {
+            return Err(InvalidData);
+        }
+        Ok(self.matches_raw(row.name, &other.raw))
+    }
+
+    pub fn value(&self, key: &str) -> Result<FormValue, LookError> {
+        self.row(key)?;
+        let values = self.values.get_or_init(|| {
+            fields(&self.settings)
+                .filter_map(|field| Some((field.key, field.control.value()?)))
+                .collect()
+        });
+        values.get(key).cloned().ok_or(InvalidKey)
     }
 
     pub fn sections(&self, fonts: &[String], lang: Lang) -> Vec<Section> {
@@ -107,7 +169,7 @@ pub(super) fn proposal(
     key: &str,
     value: Option<&FormValue>,
 ) -> Result<Proposal, LookError> {
-    let field = field(original.settings(), key)?;
+    let field = fields(original.settings()).find(|field| field.key == key).ok_or(InvalidKey)?;
     let mut settings = LookSettings::default();
     let Some(value) = value else {
         return Ok(Proposal { settings, same_form_value: false });
