@@ -1,5 +1,8 @@
 use std::{
     ffi::{CStr, CString, c_char, c_void},
+    io::ErrorKind,
+    path::Path,
+    process::Command,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -14,13 +17,20 @@ use app_system_base::{Error, Result, poll::Poller, subscription::Subscription};
 use super::{Change, Report, Session, Wakefulness};
 
 const LOCK_POLL: Duration = Duration::from_secs(1);
+const SLEEP_DELAY: Duration = Duration::from_millis(500);
 const UTF8: u32 = 0x0800_0100;
 const CAN_SLEEP: u32 = 0xE000_0270;
 const WILL_SLEEP: u32 = 0xE000_0280;
 const HAS_POWERED_ON: u32 = 0xE000_0300;
 const ASSERTION_ON: u32 = 255;
+const COMBINED_SESSION_STATE: i32 = 0;
+const ANY_INPUT_EVENT: u32 = u32::MAX;
 const ON_BATTERY: &CStr = c"Battery Power";
 const POWER_SOURCE_NOTIFY: &CStr = c"com.apple.system.powersources.source";
+const LOGIN_FRAMEWORK: &CStr =
+    c"/System/Library/PrivateFrameworks/login.framework/Versions/Current/login";
+const LOCK_SYMBOL: &CStr = c"SACLockScreenImmediate";
+const PMSET: &str = "/usr/bin/pmset";
 
 type CFTypeRef = *const c_void;
 type InterestCallback = unsafe extern "C" fn(*mut c_void, u32, u32, *mut c_void);
@@ -75,6 +85,7 @@ unsafe extern "C" {
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
     fn CGSessionCopyCurrentDictionary() -> CFTypeRef;
+    fn CGEventSourceSecondsSinceLastEventType(state_id: i32, event_type: u32) -> f64;
 }
 
 #[link(name = "IOKit", kind = "framework")]
@@ -90,6 +101,8 @@ unsafe extern "C" {
     fn IONotificationPortDestroy(port: *mut c_void);
     fn IOAllowPowerChange(connection: u32, notification: isize) -> i32;
     fn IOServiceClose(connection: u32) -> i32;
+    fn IOPMFindPowerManagement(master_device_port: u32) -> u32;
+    fn IOPMSleepSystem(fb: u32) -> i32;
     fn IOPSCopyPowerSourcesInfo() -> CFTypeRef;
     fn IOPSGetProvidingPowerSourceType(snapshot: CFTypeRef) -> CFTypeRef;
     fn IOPMAssertionCreateWithName(
@@ -414,6 +427,99 @@ fn watch_with_notify(
     }))
 }
 
+fn idle_millis_from_seconds(seconds: f64) -> Result<u64> {
+    if !seconds.is_finite() || seconds < 0.0 {
+        return Err(Error::unsupported(
+            "macOS cannot tell how long input has been idle",
+        ));
+    }
+    let millis = seconds * 1_000.0;
+    if millis >= u64::MAX as f64 {
+        Ok(u64::MAX)
+    } else {
+        Ok(millis as u64)
+    }
+}
+
+fn idle_millis() -> Result<u64> {
+    let seconds = unsafe {
+        CGEventSourceSecondsSinceLastEventType(COMBINED_SESSION_STATE, ANY_INPUT_EVENT)
+    };
+    idle_millis_from_seconds(seconds)
+}
+
+fn pmset(action: &str) -> Result<()> {
+    let status = Command::new(PMSET).arg(action).status().map_err(|error| {
+        if error.kind() == ErrorKind::NotFound {
+            Error::unsupported("macOS does not offer pmset here")
+        } else {
+            Error::failed(format!("could not run pmset: {error}"))
+        }
+    })?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(Error::failed(format!("pmset {action} failed: {status}")))
+    }
+}
+
+struct Library(*mut c_void);
+
+impl Drop for Library {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe { libc::dlclose(self.0) };
+        }
+    }
+}
+
+fn lock_screen() -> Result<()> {
+    let handle = Library(unsafe { libc::dlopen(LOGIN_FRAMEWORK.as_ptr(), libc::RTLD_LAZY) });
+    if handle.0.is_null() {
+        return Err(Error::unsupported(
+            "macOS does not offer screen locking here",
+        ));
+    }
+    let symbol = unsafe { libc::dlsym(handle.0, LOCK_SYMBOL.as_ptr()) };
+    if symbol.is_null() {
+        return Err(Error::unsupported(
+            "macOS does not offer screen locking here",
+        ));
+    }
+    let lock = unsafe { std::mem::transmute::<*mut c_void, unsafe extern "C" fn()>(symbol) };
+    unsafe { lock() };
+    Ok(())
+}
+
+fn sleep_system() -> Result<()> {
+    let port = unsafe { IOPMFindPowerManagement(0) };
+    if port == 0 && !Path::new(PMSET).exists() {
+        return Err(Error::unsupported(
+            "macOS cannot put this computer to sleep",
+        ));
+    }
+    let spawn = thread::Builder::new()
+        .name("fuyu-power-sleep".into())
+        .spawn(move || {
+            thread::sleep(SLEEP_DELAY);
+            if port != 0 {
+                let status = unsafe { IOPMSleepSystem(port) };
+                unsafe { IOServiceClose(port) };
+                if status == 0 {
+                    return;
+                }
+            }
+            let _ = pmset("sleepnow");
+        });
+    if let Err(error) = spawn {
+        if port != 0 {
+            unsafe { IOServiceClose(port) };
+        }
+        return Err(Error::failed(error.to_string()));
+    }
+    Ok(())
+}
+
 pub struct System {
     pub poller: Poller,
 }
@@ -423,8 +529,24 @@ impl Session for System {
         Ok(session_locked())
     }
 
+    fn idle_millis(&self) -> Result<u64> {
+        idle_millis()
+    }
+
     fn on_battery(&self) -> Result<bool> {
         Ok(uses_battery())
+    }
+
+    fn lock_screen(&self) -> Result<()> {
+        lock_screen()
+    }
+
+    fn sleep(&self) -> Result<()> {
+        sleep_system()
+    }
+
+    fn display_off(&self) -> Result<()> {
+        pmset("displaysleepnow")
     }
 
     fn watch(&self, report: Report) -> Result<Subscription> {
@@ -437,13 +559,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn assertion_types_and_power_messages_map_as_expected() {
+    fn assertion_types_power_messages_and_idle_seconds_map_as_expected() {
         assert_eq!(assertion_type(false), c"PreventUserIdleSystemSleep");
         assert_eq!(assertion_type(true), c"PreventUserIdleDisplaySleep");
         assert_eq!(power_message(CAN_SLEEP), (None, true));
         assert_eq!(power_message(WILL_SLEEP), (Some(Change::Sleep), true));
         assert_eq!(power_message(HAS_POWERED_ON), (Some(Change::Wake), false));
         assert_eq!(power_message(0), (None, false));
+        assert_eq!(idle_millis_from_seconds(0.0), Ok(0));
+        assert_eq!(idle_millis_from_seconds(1.25), Ok(1_250));
+        assert_eq!(
+            idle_millis_from_seconds(-1.0).unwrap_err().code,
+            app_system_base::Code::Unsupported
+        );
+        assert_eq!(
+            idle_millis_from_seconds(f64::NAN).unwrap_err().code,
+            app_system_base::Code::Unsupported
+        );
     }
 
     #[test]

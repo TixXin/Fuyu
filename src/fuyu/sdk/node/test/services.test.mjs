@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  AccessibilityV1, AgentsV1, AppsV1, BlobV1, ClipboardV1, DbV1, HistoryV1, HttpServerV1, NetV1, ProcessV1, SelectionV1, TimerV1,
+  AccessibilityV1, AgentsV1, AppsV1, BlobV1, ClipboardV1, DbV1, HistoryV1, HttpServerV1, NetV1, PowerV1, ProcessV1, SelectionV1, TimerV1,
   action, base64, bytes, definePlugin, page, stringifyWire, view
 } from '@fuyu/plugin'
 import { Fake } from '@fuyu/plugin/fake'
@@ -168,6 +168,48 @@ test('watch ids share no names with queries, filter parameters and handle replac
   cancel[0]()
   cancel[1]()
   assert.deepEqual(host.send({ signal: { watch: 2n, seq: 4n, body: {} } }), [{ unwatch: { id: 1n } }])
+})
+
+test('power/v1 exposes idle duration, parameterized idle state and power actions', async () => {
+  assert.equal(PowerV1.methods.idle.stream, false)
+  assert.equal(PowerV1.states.idle.kind, 'state')
+  assert.equal(PowerV1.methods.sleep.stream, false)
+  assert.equal(PowerV1.events.sleep.kind, 'event')
+  const acted = []
+  const host = new Fake(plugin({
+    start(_, cx) {
+      cx.watch(PowerV1.states.idle, { seconds: 300 }, ({ idle }) => idle ? 'away' : 'here')
+      cx.run(cx.service(PowerV1).idle(), ({ seconds, millis }) => `${seconds}:${millis}`)
+    },
+    view: () => view.row([
+      view.button('Lock', 'lock'),
+      view.button('Sleep', 'sleep'),
+      view.button('Off', 'off')
+    ]),
+    act(state, act, cx) {
+      if (act === 'lock') cx.run(cx.service(PowerV1).lock_screen(), () => 'locked')
+      else if (act === 'sleep') cx.run(cx.service(PowerV1).sleep(), () => 'slept')
+      else if (act === 'off') cx.run(cx.service(PowerV1).display_off(), () => 'dark')
+      else state.last = act
+    }
+  })).serve(PowerV1, {
+    idle: () => ({ seconds: 12, millis: 12500n }),
+    lock_screen: () => { acted.push('lock') },
+    sleep: () => { acted.push('sleep') },
+    display_off: () => { acted.push('off') }
+  }).start()
+  await host.settle()
+  assert.equal(host.saved().last, '12:12500')
+  assert.equal(host.emit(PowerV1.states.idle, { idle: true }, { seconds: 60 }), 0)
+  assert.equal(host.emit(PowerV1.states.idle, { idle: true }, { seconds: 300 }), 1)
+  assert.equal(host.saved().last, 'away')
+  host.show(page())
+  host.click(page(), 'Lock')
+  host.click(page(), 'Sleep')
+  host.click(page(), 'Off')
+  await host.settle()
+  assert.deepEqual(acted, ['lock', 'sleep', 'off'])
+  assert.equal(host.saved().last, 'dark')
 })
 
 test('the clock uses one sample and picks up a new offset from timer/v1', async () => {

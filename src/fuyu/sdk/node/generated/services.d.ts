@@ -15,7 +15,7 @@ export declare const ControlV1: Service<"agents.control/v1",
   {  },
   {  }>
 export declare const HarnessV1: Service<"agents.harness/v1",
-  { put: Method<Array<import('./contracts.js').AgentsSession>, null, false>; seen: Method<Array<import('./contracts.js').AgentsAgentsKey>, null, false>; approvals: Method<Array<import('./contracts.js').AgentsApprovalsApproval>, null, false>; answered: Method<import('./contracts.js').AgentsHarnessAnswered, null, false> },
+  { put: Method<import('./contracts.js').AgentsHarnessPut, null, false>; seen: Method<import('./contracts.js').AgentsHarnessSeen, null, false>; approvals: Method<import('./contracts.js').AgentsHarnessApprovals, null, false>; answered: Method<import('./contracts.js').AgentsHarnessAnswered, null, false> },
   {  },
   { decide: Signal<null, import('./contracts.js').AgentsApprovalsDecide, "event">; wanted: Signal<null, null, "event"> }>
 export declare const TerminalsV1: Service<"terminals/v1",
@@ -259,8 +259,8 @@ export declare const DeviceV1: Service<"device/v1",
   { in_use: Signal<null, import('./system.js').MachineDeviceInUse, "state">; caps_lock: Signal<null, import('./system.js').MachineDeviceLockState, "state">; num_lock: Signal<null, import('./system.js').MachineDeviceLockState, "state"> },
   {  }>
 export declare const PowerV1: Service<"power/v1",
-  { is_locked: Method<null, import('./system.js').MachinePowerLocked, false>; source: Method<null, import('./system.js').MachinePowerSource, false> },
-  { awake: Signal<import('./system.js').MachinePowerKeepAwake, import('./system.js').MachinePowerAwake, "state">; source: Signal<null, import('./system.js').MachinePowerSource, "state"> },
+  { is_locked: Method<null, import('./system.js').MachinePowerLocked, false>; idle: Method<null, import('./system.js').MachinePowerIdle, false>; source: Method<null, import('./system.js').MachinePowerSource, false>; lock_screen: Method<null, null, false>; sleep: Method<null, null, false>; display_off: Method<null, null, false> },
+  { awake: Signal<import('./system.js').MachinePowerKeepAwake, import('./system.js').MachinePowerAwake, "state">; idle: Signal<import('./system.js').MachinePowerIdleAfter, import('./system.js').MachinePowerIdleState, "state">; source: Signal<null, import('./system.js').MachinePowerSource, "state"> },
   { sleep: Signal<null, null, "event">; wake: Signal<null, null, "event">; lock: Signal<null, null, "event">; unlock: Signal<null, null, "event"> }>
 export declare const ProcessV1: Service<"process/v1",
   { run: Method<import('./system.js').MachineProcessRun, import('./system.js').MachineProcessOutput, false> & { readonly split: "output_parts" }; which: Method<import('./system.js').MachineProcessWhich, string | null, false>; login_env: Method<null, Record<string, string>, false>; list: Method<null, Array<import('./system.js').MachineProcessEntry>, false>; info: Method<import('./system.js').MachineProcessPid, import('./system.js').MachineProcessInfo, false>; info_env: Method<import('./system.js').MachineProcessNamed, import('./system.js').MachineProcessInfo, false>; keep: Method<import('./system.js').MachineProcessKeep, import('./system.js').MachineProcessKept, false>; kept: Method<null, Array<import('./system.js').MachineProcessKept>, false>; let_go: Method<import('./system.js').MachineProcessKeptId, boolean, false>; lines: Method<import('./system.js').MachineProcessFollow, Array<import('./system.js').MachineProcessSaid>, false> },
