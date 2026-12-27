@@ -565,6 +565,7 @@ impl Render for FreshSettings {
         let sheet = Rc::new(theme.on_sheet(self.ground));
         let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(self.page(&sheet, window, cx));
         let (read, picked, lang) = (cx.entity().downgrade(), cx.entity().downgrade(), theme.lang);
+        let next = picked.clone();
         let menu = move |window: &mut Window, cx: &mut App| {
             let made = read.read_with(cx, |this, cx| this.size_menu(lang, window, cx));
             made.unwrap_or_default()
@@ -573,6 +574,10 @@ impl Render for FreshSettings {
             .in_the_strip()
             .icon("two-corners")
             .name(Word::SizeName.shared(lang))
+            .tip(self.size_tip(lang, window))
+            .on_press(move |window, cx| {
+                let _ = next.update(cx, |this, cx| this.next_size(window, cx));
+            })
             .on_pick(move |id, window, cx| {
                 let _ = picked.update(cx, |this, cx| this.size_picked(&id, window, cx));
             });

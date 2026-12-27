@@ -23,6 +23,7 @@ pub(super) async fn walk(view: WindowHandle<FreshSettings>, cx: &mut AsyncApp) -
                 cx.update(|cx| home::down(view, at, cx))?;
                 cx.update(|cx| home::up(view, at, cx))?;
             }
+            "right" => cx.update(|cx| home::second(view, place(words)?, cx))?,
             "down" => cx.update(|cx| home::down(view, place(words)?, cx))?,
             "up" => cx.update(|cx| home::up(view, place(words)?, cx))?,
             "move" => cx.update(|cx| home::moved(view, place(words)?, cx))?,

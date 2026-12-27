@@ -248,6 +248,7 @@ words! {
     ShownSettings: "有设置", "With settings";
     ShownTrouble: "有问题", "Needs attention";
     SizeName: "窗口尺寸", "Window size";
+    SizeMore: "点一下换下一档，右键选尺寸", "Click for the next size, right-click to choose";
     SizeSmall: "小", "Small";
     SizeUsual: "标准", "Standard";
     SizeLarge: "大", "Large";

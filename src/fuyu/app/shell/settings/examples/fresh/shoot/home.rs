@@ -33,6 +33,13 @@ pub(super) fn down(view: View, position: Point<Pixels>, cx: &mut App) -> Done<()
     }), cx)
 }
 
+pub(super) fn second(view: View, position: Point<Pixels>, cx: &mut App) -> Done<()> {
+    pointer(view, PlatformInput::MouseMove(MouseMoveEvent { position, ..Default::default() }), cx)?;
+    pointer(view, PlatformInput::MouseDown(MouseDownEvent {
+        button: MouseButton::Right, position, click_count: 1, modifiers: Default::default(), first_mouse: false,
+    }), cx)
+}
+
 pub(super) fn up(view: View, position: Point<Pixels>, cx: &mut App) -> Done<()> {
     pointer(view, PlatformInput::MouseUp(MouseUpEvent {
         button: MouseButton::Left, position, click_count: 1, modifiers: Default::default(),

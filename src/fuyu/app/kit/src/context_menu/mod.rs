@@ -6,7 +6,7 @@ use std::rc::Rc;
 use gpui::{AnyElement, App, AppContext, Bounds, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Toggled, Window, div, prelude::FluentBuilder};
 use gpui_base::input::{Input as Editor, InputEvent, InputState};
 
-use crate::{button::Button, control::{Choose, Cut, FADED, Lettered, Outlined, Press}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{give_back, height, menu_room, popup, watch_bounds}, shortcut::TYPING, strip::{StripButton, SwapIcon}, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{button::Button, control::{Choose, Cut, FADED, Lettered, Outlined, Press, plain_key}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{give_back, height, menu_room, popup, watch_bounds}, shortcut::TYPING, strip::{StripButton, SwapIcon}, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use spec::{MenuGroup, MenuItem, MenuSpec};
 use spec::{Binding, found};
@@ -729,6 +729,7 @@ impl RenderOnce for MenuButton {
             shown.update(cx, |menu, cx| menu.toggle(spec, target, window, cx));
         };
         let icon = self.icon;
+        let by_key = (self.on_press.is_some() && !open).then(|| press.clone());
         let button = if self.in_the_strip {
             let swap = self.swap;
             let drawn = move |scale| match swap.clone() {
@@ -747,6 +748,12 @@ impl RenderOnce for MenuButton {
             button.size(self.size).expanded(open).on_press(press).into_any_element()
         };
         div().id(self.id).relative().flex_none().when(self.in_the_strip, Styled::w_full).child(spot(&state)).child(menu).child(button)
+            .when_some(by_key, |made, press| made.on_key_down(move |event: &KeyDownEvent, window, cx| {
+                if plain_key(event) == Some("down") {
+                    cx.stop_propagation();
+                    press(window, cx);
+                }
+            }))
     }
 }
 
