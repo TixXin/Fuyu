@@ -1,64 +1,59 @@
 # 先选屏幕，再选布局
 
-[Rust 插件](rust/src/lib.rs#L68)和 [Node 插件](node/src/index.ts#L48)可以一起装。两份示例的设置键都叫 `screen` 和 `layout`。插件详情里显示当前结果，不开窗口，不操作岛。下拉框的查询和预览各走各的。
+在插件清单里声明两个下拉框，再实现一个查询回调。旧设置窗会自动取候选、接收结果和取消过期请求。插件作者不用改窗口，也不用在 `provides` 里注册服务。两份示例可以一起装。
 
-## 插件怎么答
+## 选一种写法
 
-两份清单见 [Cargo.toml 第 30 行](rust/Cargo.toml#L30)和 [package.json 第 23 行](node/package.json#L23)。
+- **Rust 插件**。在 [Cargo.toml](rust/Cargo.toml) 的 `[package.metadata.fuyu]` 里写 `runtime = "rust"`。[rust/src/lib.rs](rust/src/lib.rs) 用 `fuyu_plugin::export!(Demo)` 导出插件。在 `Demo` 的 [`Plugin::settings_options`](../../plugin/src/lib.rs) 里先用 `cx.service::<ScreenV1>()` 取客户端，再用 `Box::pin(async move { ... })` 返回任务。查询取消时，SDK 会丢弃任务。
+- **Node 插件**。在 [package.json](node/package.json) 的 `fuyu` 里写 `"runtime": "node"`。`main` 指向 [node/src/index.ts](node/src/index.ts)。在 `definePlugin` 里实现 [`settingsOptions(state, query, cx)`](../../node/index.d.ts)。可以直接返回结果，也可以返回 Promise。示例用 `cx.service(ScreenV1).displays(null, { signal: cx.signal })`，让异步调用也能收到取消信号。
 
-- `screen` 用 `options_from = "screens"`，没有依赖。回答当前连接的屏幕。默认的「跟随主屏」写在清单里。
-- `layout` 用 `options_from = "layouts"`，`depends_on = ["screen"]`。从 `query.values` 读这次的屏幕。按可用区域的方向，横屏给单格、两列、三列，竖屏给单格、两行、三行。返回的 `key` 要照抄 `query.key`。
-- 每次查询都取一次 `screen/v1` 的 `displays`，首次打开不用等订阅。订阅用来刷新预览。Windows 的尺寸是物理像素，macOS 是点，不再乘缩放倍数。ID 只保证本次连接，拔掉后暂用主屏，再找不到就用列表第一块。没有屏幕时回空列表。原布局不合用时预览暂用单格，不改已存值。重新接屏后刷新两个下拉框，核对 ID 和尺寸。见[屏幕契约第 11、39 行](../../system/capture/src/screen.rs#L11)、[Rust 第 15–48、79–92 行](rust/src/lib.rs#L15)和 [Node 第 8–35、52–64 行](node/src/index.ts#L8)。
+两份清单都在 `uses` 里列出 `screen/v1`，在 `settings` 里声明以下两项。两边的回调都用 `choices` 按 `query.key` 和 `query.options_from` 分派。
 
-Rust 的 [Plugin::settings_options](../../plugin/src/lib.rs#L111) 收到当前实例的只读引用。用 `Box::pin(async move { ... })` 返回结果，等服务前先取出客户端。Node 的 [settingsOptions](../../node/index.d.ts#L97) 可直接返回结果，也可返回 Promise。把 `cx.signal` 传给异步调用。两边只凭状态就能算出候选时，不必调用服务。不要把请求或值写进日志。
+| 字段（`kind` 都是 `select`） | 清单里的声明 | 回调怎么答 |
+| --- | --- | --- |
+| `screen` | `options_from` 为 `"screens"`，不写 `depends_on`。默认值 `"primary"` 对应静态选项「跟随主屏」。 | `query.values` 为空。每块屏幕返回一项，用 ID 作 `value`，在 `zh` 和 `en` 里显示 ID 和尺寸。 |
+| `layout` | `options_from` 为 `"layouts"`，`depends_on` 为 `["screen"]`。默认值和静态选项都是 `"1 × 1"`。 | Rust 从 `query.values.get("screen")` 取值，Node 读 `query.values.screen`。可用区域宽不小于高就给一至三列，否则给一至三行。 |
 
-## 设置端怎么接
+[`SettingsQuery`](../../api/src/settings_blocks.rs) 的 `values` 只含 `depends_on` 指定的普通设置。表单取上次读到或保存成功的值，没设过就用默认值。未保存的草稿不会传进来。返回 `SettingsOptions` 时照抄 `query.key`，把候选放在 `items` 里。候选格式和清单的 `options` 一样。[写回值要唯一](../../api/src/setting_value.rs)，数字 `1` 和字符串 `"1"` 也算重复。
 
-下面只演示一趟问答。传同一插件的 `Entry`，依赖设置已经写完。窗口里应把查询快照带出界面，回包时重新按插件 ID 找条目。
+每次查询都调用 [`screen/v1` 的 `displays`](../../system/capture/src/screen.rs)。`start` 里的 `cx.watch` 供预览用，首次查询不用等它。Windows 用物理像素，macOS 用点，都不用再乘缩放倍数。屏幕 ID 只保证本次连接有效。找不到原屏时先用主屏，再找不到就用第一块。布局不合用时预览暂用单格，不改已存值。[Rust 用例](rust/tests/options.rs)和 [Node 用例](node/test/options.test.mjs)里的横屏、竖屏都是模拟数据，不能证明真机枚举正常。
 
-```rust
-use app_kernel::Kernel;
-use app_shell_settings::Entry;
-use fuyu_api::Failure;
+## 在旧设置窗里核对结果
 
-async fn load(kernel: &Kernel, entry: &mut Entry, key: &str) -> Result<bool, Failure> {
-    let Some(query) = entry.query(key) else { return Ok(false) };
-    let options = kernel.settings_options(entry.plugin.clone(), query.clone()).await?;
-    Ok(entry.receive_options(query, options))
-}
-```
+两种插件在 Windows 和 macOS 上都按下表处理。**只刷新候选会保留同一张表单里其他字段的草稿**，也不会替用户保存选择。重读整张表单时，旧窗会把能取到的未保存输入列出来供核对，不会自动填回新表单。
 
-在 [app/fuyu/src/plugins/settings_view.rs 第 52–68 行](../../../app/fuyu/src/plugins/settings_view.rs#L52) 调用 `connect_plugin_pages` 前，可以给 `SettingsWindow` 接上查询。每个窗口对同一个内核只订阅一次。[再次唤起窗口](../../../app/fuyu/src/settings.rs#L91)也会走这里，换内核要先释放旧订阅。
-
-```rust
-let source = Arc::clone(&kernel);
-settings.connect_plugin_options(
-    move |plugin, query| source.settings_options(plugin, query),
-    window,
-    cx,
-);
-```
-
-上面两段是接入示意。下面的路径从 `src/fuyu/app/` 算起。
-
-| 时机 | 接入位置和处理 |
+| 场景 | 应看到的结果 |
 | --- | --- |
-| 首次加载和手动刷新 | [shell/settings/src/spec.rs 第 97–104 行](../../../app/shell/settings/src/spec.rs#L97) 给动态字段加刷新行。[kit/src/form/blocks.rs 第 138–158 行](../../../app/kit/src/form/blocks.rs#L138) 发 `FormAction::Load`。在 [window/writes.rs 第 433–464 行](../../../app/shell/settings/src/window/writes.rs#L433) 接收。若订阅晚于首帧，给当前页的刷新行调一次 `form.retry`。 |
-| 切换屏幕 | [store.rs 第 160–180 行](../../../app/shell/settings/src/store.rs#L160) 用依赖生成版本和查询。[window/mod.rs 第 575–604 行](../../../app/shell/settings/src/window/mod.rs#L575) 先重画，再异步写入。等本次写入完成，确认还是同一请求，再取 `query`。如果先查到了 `cancelled`，写完后只刷新仍有效的那一行。 |
-| 新设置页 | [fresh/mod.rs 第 145–147 行](../../../app/shell/settings/src/fresh/mod.rs#L145) 的表单订阅处也要接 `FormAction::Load`。在 [fresh/changes.rs 第 17–29、53–64 行](../../../app/shell/settings/src/fresh/changes.rs#L17) 等 `writing.clone()`，按插件 ID 从 `known.facts.entries` 找回条目，收下结果后 `fill`。 |
-| 离页、切换插件或再次请求 | 按插件 ID 和字段键保管任务。[window/writes.rs 第 447–463 行](../../../app/shell/settings/src/window/writes.rs#L447) 目前会 `detach`。改为用 [Form::on_leave 第 122 行](../../../app/kit/src/form/blocks.rs#L122) 取消该次任务，或用可中断的 Future。释放查询 Future 会触发[内核取消第 108–114 行](../../../app/kernel/src/shared.rs#L108)。保留窗口的 8 秒时限。 |
-| 回包 | 先检查插件 ID、页面和 `form.current(key, request)`，再调 [Entry::receive_options 第 186–205 行](../../../app/shell/settings/src/store.rs#L186)。即使从 A 切到 B 又切回 A，也要比请求编号。失败和过期都不能覆盖新值。成功只更新候选，旧选择和默认值由表单补回。 |
+| 依次保存 A → B → A | 每次等屏幕设置写完再查布局。回到 A 也要等新结果才能改布局。 |
+| 旧请求晚回 | 只收当前请求的结果。第一次 A 或 B 的迟到回复都不能覆盖最后一次 A。 |
+| 没有屏幕 | 成功返回 `{ key: query.key, items: [] }`。表单[可能补回原值和默认值](../../../app/shell/settings/src/store.rs)，所以下拉框未必为空。不会自动改选。 |
+| 换包或重装 | 即使插件 ID 和版本没变，旧表单也不收旧回复，不替新包发查询。重读表单后再查。 |
+| 屏幕写入失败 | 旧窗提示核对未保存的改动，重读已存设置后再查布局。不会拿被拒绝的值去查。 |
 
-## 回退和排查
+### 查询失败后怎么重试
 
-[内核第 8–92 行](../../../app/kernel/src/kernel/settings_options.rs#L8) 校验本插件清单。[实例队列第 117–157 行](../../../app/kernel/src/unit/pump.rs#L117) 核对当前依赖，取消同字段的旧查询。消息复用 [Call 第 171–186 行](../../api/src/message.rs#L171)，直接送到这个实例。不需要在 `provides` 注册任何服务。旧主程序不发查询时，插件仍能使用清单默认值和原设置，不能指望旧界面会刷新。
+查询出错时，Rust 返回 `Err` 并带上 `Failure`，Node 抛错或让 Promise 拒绝。不要用空列表掩盖错误。`bad-params` 先查字段类型、来源和依赖，`unsupported` 先查插件包有没有实现回调，`bad-result` 先查返回的键和候选格式。
 
-| 结果 | 处理 |
-| --- | --- |
-| 成功，`items = []` | 查询成功，当前没有候选。保留旧选择。 |
-| `not-found`、`bad-params` | 找不到插件或键，或种类、来源、依赖不符合清单。检查 `choice`、`select`、`multi` 及依赖声明。 |
-| `unsupported` | 旧包或作者没实现回调。保留已有选项和原值。 |
-| `bad-result` | 键不一致或候选不合规。按 [Setting::check_options 第 121–145 行](../../api/src/setting_value.rs#L121) 排查，数字 1 和字符串 "1" 也会撞号。 |
-| `cancelled`、`timeout`、`not-ready`、`peer-gone` | 请求过期、超时、插件不可用或中途退出。丢弃旧结果，不自动代选。 |
+旧窗保留原选择。首次没查成或当前查询收到 `cancelled` 时，字段要等查询成功才能改。超时或取消后不会自动重试。依赖没变时，点该字段「刷新选项」行的「刷新」再试。
 
-用例见 [内核第 164 行](../../../app/kernel/src/kernel/settings_options.rs#L164)、[Rust 示例](rust/tests/options.rs#L37)和 [Node 示例](node/test/options.test.mjs#L25)。
+- **拔插或旋转屏幕**后，如果已存的 `screen` 没变，分别刷新屏幕和布局，核对 ID 和尺寸。刷新屏幕列表不会顺带刷新布局。
+- **别处改了已存的 `screen`**，旧窗还显示 A，实际已是 B。只刷新布局仍会带 A，可能再次收到 `cancelled`。先让已加载的旧窗失去焦点再切回来，等它重读设置。确认显示 B 后看布局，必要时再刷新。当前没有单独重读依赖的按钮。
+
+## 宿主维护者看这里
+
+### 旧窗怎样复用
+
+[`Settings::show`](../../../app/fuyu/src/settings.rs) 再次唤起时优先把已有窗口带到前台，并调用 [`SettingsWindow::go`](../../../app/shell/settings/src/window/route.rs) 重读设置。[`Bridge::connect_settings`](../../../app/fuyu/src/plugins/settings_view.rs) 已接好视图和 [`connect_plugin_options`](../../../app/shell/settings/src/window/writes.rs)。[`Views::new`](../../../app/shell/settings/src/window/plugin_view.rs) 创建时订阅一次，同一内核重复连接会跳过。[新设置窗](../../../app/shell/settings/src/fresh/mod.rs)尚未接入这条候选查询路径。
+
+[`spec`](../../../app/shell/settings/src/spec.rs) 为动态字段加刷新行。[表单](../../../app/kit/src/form/blocks.rs) 首次加载或刷新时发 `FormAction::Load`。[`OptionLoad`](../../../app/shell/settings/src/option_load.rs) 只处理当前可见的插件表单。内核接好或写入成功后，才发出之前推迟的有效查询。回包时再核对窗口、表单、请求编号、安装和依赖。
+
+旧窗在 [`enqueue` 和 `reload`](../../../app/shell/settings/src/window/mod.rs) 里协调查询与写入。[`receive_patch`](../../../app/shell/settings/src/window/plugin_patch.rs) 处理保存结果。写入失败后先暂停新查询，等重读完成再恢复。换表时由 [`retire_inputs`](../../../app/shell/settings/src/window/plugin_patch/edits.rs) 收集草稿。
+
+### 两个消费者怎样共享查询
+
+再次唤起旧窗不会多出一个消费者。[两个消费者的用例](../../../app/shell/settings/src/option_load/tests/shared.rs)用两个不同窗口演示共享。[`Query::start`](../../../app/shell/settings/src/option_load/query.rs) 只合并同一次安装（同一个清单对象）、同一字段、同一来源、依赖值相同且仍在等待的查询。
+
+- 离页或换插件时，`Form::on_leave` 取消本窗口对该请求的订阅。关窗也会退订。只要还有人等，请求就继续，离开的一方回来仍可加入。最后一方退出时取消请求。
+- **8 秒从首次发出算起**，第 7 秒加入只剩约 1 秒。已完成、已取消或已超时的请求都不能再加入。重试会发新请求，其他消费者可以加入这次重试。
+
+直接调用 [`Kernel::settings_options`](../../../app/kernel/src/kernel/settings_options.rs) 不经过上述共享逻辑。内核先按清单检查字段、来源和依赖。[实例队列](../../../app/kernel/src/unit/pump.rs) 先确认请求仍有人等、安装仍匹配，再比对实例当前的依赖值。依赖过期就回 `cancelled`，不会挤掉有效查询。通过后才取消同字段旧请求，再检查能否入队。[实例收到设置变更](../../../app/kernel/src/unit/mod.rs)也会取消依赖已变的查询。
