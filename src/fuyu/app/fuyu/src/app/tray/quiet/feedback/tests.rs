@@ -1,4 +1,4 @@
-use std::{pin::pin, sync::{Arc, Mutex}, time::{Duration, Instant}};
+use std::{pin::pin, sync::{Arc, Mutex, mpsc}, time::{Duration, Instant}};
 
 use app_shell_core::{arbiter::{banner::Banner, outlet::Errand}, tray::IslandStep};
 use app_shell_native::{Toast, ToastTold};
@@ -9,8 +9,10 @@ use gpui::TestAppContext;
 use serde_json::json;
 
 use super::{Attempt, FUYU, Lang, Queue, Slips, message};
-use super::super::{Bridge, Deed, Event, ISLAND, Quiet, tests::{DEFAULT, refresh, setup}};
+use super::super::{Bridge, Deed, Event, ISLAND, Quiet, Report, tests::{DEFAULT, refresh, setup}};
 use crate::toasts::{Cover, Post, Slip, heard};
+
+type Pause = Mutex<Option<Box<dyn FnOnce() + Send>>>;
 
 #[derive(Default)]
 struct Sent {
@@ -18,11 +20,36 @@ struct Sent {
     closed: Mutex<Vec<String>>,
     cover: Mutex<Cover>,
     finished: Mutex<usize>,
+    checking: Pause,
+    showing: Pause,
+}
+
+fn pause_once(at: &Pause) {
+    let pause = at.lock().unwrap().take();
+    if let Some(pause) = pause {
+        pause();
+    }
+}
+
+fn pause_during(at: &Pause, send: impl FnOnce() + Send + 'static) -> impl FnOnce() {
+    let (entered, ready) = mpsc::channel();
+    let (resume, wait) = mpsc::channel();
+    *at.lock().unwrap() = Some(Box::new(move || {
+        entered.send(()).unwrap();
+        let _ = wait.recv();
+    }));
+    let worker = std::thread::spawn(send);
+    ready.recv_timeout(Duration::from_secs(5)).expect("notification did not reach the receiver");
+    move || {
+        resume.send(()).unwrap();
+        worker.join().unwrap();
+    }
 }
 
 impl Post for Arc<Sent> {
     fn show(&self, toast: Toast) {
         self.shown.lock().unwrap().push(toast);
+        pause_once(&self.showing);
     }
 
     fn close(&self, id: &str) {
@@ -43,7 +70,11 @@ fn notifications() -> (Arc<Slips>, Arc<Sent>, tempfile::TempDir) {
     let slips = Slips::with(
         Box::new(Arc::clone(&sent)),
         Box::new(|_, _| None),
-        Box::new(move || Some(*cover.cover.lock().unwrap())),
+        Box::new(move || {
+            let state = *cover.cover.lock().unwrap();
+            pause_once(&cover.checking);
+            Some(state)
+        }),
         Lang::Zh,
         folder.path().join("tray.png"),
     );
@@ -243,4 +274,129 @@ fn stopping_slips_blocks_late_work_and_leaves_shutdown_to_the_host(cx: &mut Test
     assert_eq!(*sent.finished.lock().unwrap(), 0);
     slips.finish();
     assert_eq!(*sent.finished.lock().unwrap(), 1);
+}
+
+fn reminder(plugin: &str, id: &str) -> Errand {
+    Errand::Show(Banner { plugin: plugin.into(), id: id.into(), title: "same".into(), ..Banner::default() })
+}
+
+fn pressed(slips: &Slips, plugin: &str, id: &str, now: Instant, unread: bool) {
+    let press = Slip::Pressed { plugin: plugin.into(), id: id.into(), action: None };
+    let expected = if unread { Slip::Unread { plugin: plugin.into(), id: id.into() } } else { press.clone() };
+    assert_eq!(slips.sorted(press, now, |_, _| false), Some(expected));
+}
+
+#[gpui::test]
+fn unlocking_before_the_first_post_returns_skips_only_the_retired_warning(cx: &mut TestAppContext) {
+    let (slips, sent, _folder) = notifications();
+    *sent.cover.lock().unwrap() = Cover { locked: true, hides: true };
+    let mut queue = Queue::default();
+    let first = queue.warn(false);
+    let a = first.id.clone();
+    let (post, returned) = first.fallback("same".into(), slips.clone()).unwrap();
+    let resume = pause_during(&sent.showing, post);
+    let now = Instant::now();
+    pressed(&slips, FUYU, &a, now, true);
+    assert!(queue.start(true));
+    pressed(&slips, FUYU, &a, now, false);
+    assert!(sent.closed.lock().unwrap().is_empty());
+    assert_eq!(queue.next(Report { latest: Err(WriteFailed), result: Err(WriteFailed) }), None);
+    assert_eq!(queue.take_result(false), Some(Err(WriteFailed)));
+    let second = queue.warn(false);
+    let b = second.id.clone();
+    assert_ne!(a, b);
+    finish(cx, second, false, "same", &slips);
+    for plugin in ["@a/one", "@b/two"] {
+        slips.send(reminder(plugin, &a));
+    }
+    let hidden = sent.shown.lock().unwrap().clone();
+    assert_eq!(hidden.len(), 4);
+    let sources: [(&str, &str); 4] = [(FUYU, &a), (FUYU, &b), ("@a/one", &a), ("@b/two", &a)];
+    for (toast, (plugin, id)) in hidden.iter().zip(sources) {
+        assert_eq!(heard(ToastTold::Shown { id: toast.id.clone() }), Some(Slip::Shown { plugin: plugin.into(), id: id.into() }));
+        assert_eq!((toast.silent, toast.passive), (plugin == FUYU, false));
+        assert_ne!(toast.title, "same");
+    }
+    *sent.cover.lock().unwrap() = Cover::default();
+    slips.look(true, now);
+    assert_eq!(sent.shown.lock().unwrap().len(), 4);
+    slips.look(false, now);
+    slips.look(false, now);
+    assert!(sent.closed.lock().unwrap().is_empty());
+    let shown = sent.shown.lock().unwrap().clone();
+    assert_eq!(shown.len(), 7);
+    for (old, again) in hidden[1..].iter().zip(&shown[4..]) {
+        assert_eq!(again.id, old.id);
+        assert_eq!(again.title, "same");
+        assert!(again.silent && again.passive);
+    }
+    for (plugin, id) in sources {
+        pressed(&slips, plugin, id, now, plugin != FUYU || id != a.as_str());
+    }
+    let up = Slip::Shown { plugin: FUYU.into(), id: a.clone() };
+    assert_eq!(slips.sorted(up.clone(), now, |_, _| false), Some(up));
+    resume();
+    returned();
+    assert_eq!(sent.closed.lock().unwrap().as_slice(), std::slice::from_ref(&hidden[0].id));
+    drop(queue);
+    assert_eq!(*sent.closed.lock().unwrap(), [hidden[0].id.clone(), hidden[1].id.clone()]);
+    for (plugin, id) in sources {
+        slips.send(reminder(plugin, id));
+    }
+    let probes = sent.shown.lock().unwrap();
+    assert_eq!(probes.len(), 11);
+    assert!(probes[7..].iter().all(|toast| !toast.silent && !toast.passive));
+}
+
+#[gpui::test]
+fn a_retry_after_the_batch_was_taken_stops_the_pending_replay(cx: &mut TestAppContext) {
+    let (slips, sent, _folder) = notifications();
+    *sent.cover.lock().unwrap() = Cover { locked: true, hides: true };
+    let mut queue = Queue::default();
+    let first = queue.warn(false);
+    let id = first.id.clone();
+    slips.send(reminder("@a/one", &id));
+    finish(cx, first, false, "same", &slips);
+    slips.send(reminder("@b/two", &id));
+    let hidden = sent.shown.lock().unwrap().clone();
+    assert_eq!(hidden.len(), 3);
+    *sent.cover.lock().unwrap() = Cover::default();
+    let now = Instant::now();
+    let lifting = slips.clone();
+    let resume = pause_during(&sent.showing, move || lifting.look(false, now));
+    assert_eq!(sent.shown.lock().unwrap()[3].id, hidden[0].id);
+    assert!(queue.start(true));
+    assert_eq!(sent.closed.lock().unwrap().as_slice(), std::slice::from_ref(&hidden[1].id));
+    pressed(&slips, FUYU, &id, now, false);
+    resume();
+    slips.look(false, now);
+    pressed(&slips, FUYU, &id, now, false);
+    let shown = sent.shown.lock().unwrap();
+    assert_eq!(shown.len(), 5);
+    assert_eq!(shown[4].id, hidden[2].id);
+    assert!(shown[3..].iter().all(|toast| toast.silent && toast.passive));
+    assert_eq!(sent.closed.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn cancellation_while_checking_the_cover_posts_and_closes_nothing() {
+    let (slips, sent, _folder) = notifications();
+    *sent.cover.lock().unwrap() = Cover { locked: true, hides: true };
+    let (_home, kept, desk) = setup();
+    let tray = Quiet::default();
+    let first = tray.0.borrow_mut().warn(DEFAULT);
+    let id = first.id.clone();
+    let (post, returned) = first.fallback("same".into(), slips.clone()).unwrap();
+    let resume = pause_during(&sent.checking, post);
+    kept.set(ISLAND, &json!({"scenes":{"quiet_in_fullscreen":!DEFAULT}})).unwrap();
+    let changed = refresh(&tray, &kept, &desk);
+    assert_eq!(tray.accept(changed).unwrap().1, !DEFAULT);
+    resume();
+    returned();
+    *sent.cover.lock().unwrap() = Cover::default();
+    slips.look(false, Instant::now());
+    assert!(sent.shown.lock().unwrap().is_empty());
+    assert!(sent.closed.lock().unwrap().is_empty());
+    slips.send(reminder(FUYU, &id));
+    assert!(!sent.shown.lock().unwrap()[0].silent);
 }
