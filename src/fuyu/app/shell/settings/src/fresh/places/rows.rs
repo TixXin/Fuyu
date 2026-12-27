@@ -64,7 +64,7 @@ fn matches(row: &SwitchRow, card: Option<&Card>, words: &[String]) -> bool {
     words.iter().all(|word| texts.iter().any(|text| text.contains(word.as_str())))
 }
 
-pub(super) fn made(known: &Known, query: &str, lang: Lang) -> Made {
+pub(super) fn made(known: &Known, query: &str, lang: Lang, order: impl Fn(&str) -> String) -> Made {
     let facts = &known.facts;
     let lists: [&[Offer]; 4] = [&facts.bar, &facts.pages, &facts.widgets, &known.tray_cards];
     let mut owners: BTreeMap<String, Owned> = BTreeMap::new();
@@ -90,7 +90,7 @@ pub(super) fn made(known: &Known, query: &str, lang: Lang) -> Made {
     let all = rows.len();
     let words: Vec<_> = query.to_lowercase().split_whitespace().map(str::to_owned).collect();
     rows.retain(|row| matches(row, facts.card(&row.id), &words));
-    rows.sort_by_cached_key(|row| (row.title.to_lowercase(), row.id.clone()));
+    rows.sort_by_cached_key(|row| (order(&row.title), row.id.clone()));
     let titles: Vec<_> = rows.iter().map(|row| row.title.clone()).collect();
     for row in &mut rows {
         if titles.iter().filter(|title| **title == row.title).count() > 1 {
