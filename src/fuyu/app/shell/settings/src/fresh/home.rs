@@ -2,6 +2,7 @@ mod board;
 mod edit;
 mod panel;
 mod save;
+mod tabs;
 
 use std::{rc::Rc, sync::Arc, time::Duration};
 
@@ -29,6 +30,7 @@ use crate::Word;
 const TALLEST: f32 = 392.0;
 const SHORTEST: f32 = 128.0;
 const SHARE: f32 = 0.62;
+const RESERVE: f32 = 298.0;
 const LONGEST: u32 = 2048;
 const OPEN: &str = "open";
 const CLOSED: &str = "closed";
@@ -38,6 +40,7 @@ pub(super) struct Stage {
     wall: Wall,
     _reading: Task<()>,
     order: Entity<GroupOrder>,
+    tabs: tabs::Tabs,
     board: Board,
     measured: Option<BarFrame>,
     drag: Option<Drag>,
@@ -73,7 +76,7 @@ impl Stage {
             (Wall::Coming, Self::wallpaper(cx))
         };
         Self {
-            island, wall, order, _reading: reading,
+            island, wall, order, tabs: tabs::Tabs::new(window, cx), _reading: reading,
             board: Board::default(),
             measured: None,
             drag: None,
@@ -174,11 +177,10 @@ impl FreshSettings {
         let one = f32::from(window.rem_size()) / 16.0;
         let sheet = f32::from(window.viewport_size().height) / one - Strip::HEIGHT;
         let is_open = self.stage.island.as_ref().is_some_and(|island| island.read(cx).is_open());
-        let reserve = if is_open { 118.0 } else { 298.0 };
         let tall = if self.stage.island.is_none() {
             SHORTEST
         } else {
-            (sheet * SHARE).min(sheet - reserve).clamp(SHORTEST, TALLEST)
+            (sheet * SHARE).min(sheet - RESERVE).clamp(SHORTEST, TALLEST)
         };
         let card = self.desk(theme, tall, self.stage.island.is_some(), window, cx);
         let scroll = self.scroll.clone();
@@ -198,7 +200,7 @@ impl FreshSettings {
         let editor = div().id("home-items").mt(theme.space(Size::M)).flex_1().min_h_0().w_full()
             .overflow_y_scroll().track_scroll(&self.scroll)
             .child(div().px(unit(SideShell::INSET)).pt(theme.space(Size::M)).pb(bottom)
-                .child(self.items_panel(theme, is_open, cx)));
+                .child(if is_open { self.tabs_panel(theme, cx) } else { self.items_panel(theme, cx) }));
         let this = cx.weak_entity();
         let measured = canvas(|_, _, _| (), move |_, (), window, cx| {
             let changed = this.read_with(cx, |view, cx| {

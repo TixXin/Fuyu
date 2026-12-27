@@ -216,7 +216,7 @@ impl GroupOrder {
         let column = &self.spec.groups[group];
         let colors = theme.colors;
         let is_store = self.spec.trays[group].kind == TrayKind::Store;
-        let marks = self.spec.is_column(group).then(|| {
+        let marks = (self.spec.is_column(group) && self.spec.columns() > 1).then(|| {
             let count = self.spec.columns();
             div().flex_none().h(unit(12.0)).px(unit(3.0)).flex().items_center().gap(unit(2.0)).rounded_full().bg(colors.track)
                 .children((0..count).map(move |at| div().h(unit(5.0)).w(unit(if at == group { 9.0 } else { 5.0 })).rounded_full().bg(if at == group { colors.accent } else { colors.faint })))

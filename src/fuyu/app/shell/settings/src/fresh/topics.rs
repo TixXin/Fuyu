@@ -272,9 +272,10 @@ impl FreshSettings {
             .into_any_element())
     }
 
-    pub(super) fn topic_links(&self, lang: Lang, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(super) fn topic_links(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         let mut rows = pages::inside(&self.at).peekable();
         rows.peek()?;
+        let lang = theme.lang;
         let links = rows.map(|(id, icon, word, _)| {
             let this = cx.weak_entity();
             Entry::new(id, word.shared(lang))
@@ -286,7 +287,8 @@ impl FreshSettings {
                 })
                 .into_any_element()
         });
-        Some(Stack::new("inside").fill(Fill::Card).gap(Size::Xs).children(links).into_any_element())
+        let tiles = links.enumerate().map(|(at, link)| div().flex_1().min_w(unit(200.0)).child(Stack::new(("inside", at)).fill(Fill::Card).child(link)));
+        Some(div().w_full().flex().flex_wrap().gap(theme.space(Size::M)).children(tiles).into_any_element())
     }
 
     pub(super) fn topic_empty(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {

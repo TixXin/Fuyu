@@ -77,11 +77,13 @@ impl FreshSettings {
             }
             self.sync_home(window, cx);
         }
+        self.show_tabs(window, cx);
     }
 
     pub(in crate::fresh) fn translate_home(&self, window: &mut Window, cx: &mut Context<Self>) {
         if self.at == pages::HOME {
             self.show_order(window, cx);
+            self.show_tabs(window, cx);
         }
     }
 

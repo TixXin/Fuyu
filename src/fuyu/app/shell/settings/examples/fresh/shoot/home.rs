@@ -54,7 +54,7 @@ fn interact(view: View, shot: Shot, cx: &mut App) -> Done<()> {
     let sheet = f32::from(area.height) - 52.0;
     let narrow = shot.size.0 == 600;
     let closing = shot.page == "close";
-    let reserve = if closing { 118.0 } else { 298.0 };
+    let reserve = 298.0;
     let bottom = 52.0 + if narrow { 12.0 } else { 24.0 }
         + (sheet * 0.62).min(sheet - reserve).clamp(128.0, 392.0);
     let left = if shot.side == "left-open" { 280.0 } else { 34.0 };
@@ -65,7 +65,7 @@ fn interact(view: View, shot: Shot, cx: &mut App) -> Done<()> {
         return up(view, dock, cx);
     }
     let wrap = narrow && shot.side.ends_with("-open") && shot.lang == Lang::En;
-    let first = point(px(left + 66.0), px(bottom + if wrap { 134.0 } else { 117.0 }));
+    let first = point(px(left + 66.0), px(bottom + if wrap { 122.0 } else { 105.0 }));
     down(view, first, cx)?;
     if matches!(shot.page, "home-drag" | "home-cancel" | "home-drop" | "home-return") {
         let end = point(px(right - 110.0), first.y);
@@ -93,7 +93,7 @@ fn interact(view: View, shot: Shot, cx: &mut App) -> Done<()> {
         if matches!(shot.page, "home-menu" | "home-hide") {
             key(view, "shift-f10", cx)?;
             if shot.page == "home-hide" {
-                for pressed in ["end", "up", "enter"] {
+                for pressed in ["end", "up", "up", "enter"] {
                     key(view, pressed, cx)?;
                 }
             }

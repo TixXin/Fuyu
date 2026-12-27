@@ -70,7 +70,7 @@ impl FreshSettings {
         head.into_any_element()
     }
 
-    pub(super) fn items_panel(&self, theme: &Theme, open: bool, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn items_panel(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let stage = &self.stage;
         let board = &stage.board;
@@ -82,7 +82,7 @@ impl FreshSettings {
             return panel.child(Text::plain("unavailable", Word::BarUnavailable.shared(lang)).paint(Tone::Warn))
                 .children((!board.invalid && !board.items.is_empty()).then(|| stage.order.clone())).into_any_element();
         }
-        let hint = board.hint(stage.island.is_some(), open)
+        let hint = board.hint(stage.island.is_some())
             .map(|hint| Text::plain("hint", hint.shared(lang)).size(Size::S).paint(Tone::Dim));
         let detail = stage.detail.as_ref().and_then(|id| {
             let item = board.items.iter().find(|item| item.id == id.as_ref())?;

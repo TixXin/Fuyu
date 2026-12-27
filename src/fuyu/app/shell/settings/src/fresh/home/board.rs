@@ -186,7 +186,7 @@ impl Board {
         parts.join(" · ")
     }
 
-    pub fn hint(&self, has_island: bool, is_open: bool) -> Option<Word> {
+    pub fn hint(&self, has_island: bool) -> Option<Word> {
         if !has_island {
             return Some(if self.saved.is_empty() { Word::BarNoPreview } else { Word::BarNoIsland });
         }
@@ -196,7 +196,7 @@ impl Board {
         if self.offered.is_empty() || self.items.iter().all(|item| !self.editable(&item.id)) {
             return Some(Word::BarWaiting);
         }
-        is_open.then_some(Word::BarExpanded)
+        None
     }
 }
 

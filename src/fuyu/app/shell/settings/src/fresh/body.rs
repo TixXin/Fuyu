@@ -59,7 +59,7 @@ impl FreshSettings {
         let mut column = div().w_full().max_w(unit(FORM_WIDTH)).flex().flex_col().gap(theme.space(Size::L));
         let mut latest = None;
         if self.loaded {
-            column = column.children(special);
+            column = column.children(self.topic_links(theme, cx)).children(special);
             if !self.bare {
                 column = column.child(self.form.clone());
             }
@@ -77,7 +77,6 @@ impl FreshSettings {
             } else {
                 latest = self.topic_feedback(theme, cx);
             }
-            column = column.children(self.topic_links(theme.lang, cx));
         } else {
             column = column.child(Empty::new("loading", EmptyKind::Loading, "").rows(3));
         }
