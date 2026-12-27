@@ -39,7 +39,7 @@ fn switch(known: &Known, way: usize, offer: &Offer, lang: Lang) -> Switch {
         0 => island::is_on_island(now, &offer.key),
         1 => island::is_page_on(now, &offer.key),
         2 => desktop::is_on(&known.desktop, &offer.key),
-        _ => known.tray.cards.iter().any(|picked| *picked == offer.key),
+        _ => known.tray.cards.contains(&offer.key),
     };
     let blocked = match way {
         1 if on && known.facts.pages.iter().filter(|page| island::is_page_on(now, &page.key)).count() <= 1 => Some(Word::PlacesKeepOne),

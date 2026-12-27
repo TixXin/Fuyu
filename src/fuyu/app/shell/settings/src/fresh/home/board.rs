@@ -139,9 +139,7 @@ impl Board {
         let title = self.title(&item.id, lang);
         let runtime = origin.plugin.as_ref().map(|plugin| plugin.0);
         let twins = || self.origins.iter().filter(|(id, _)| **id != item.id && self.title(id, lang) == title);
-        if twins().next().is_none() {
-            return None;
-        }
+        twins().next()?;
         if runtime.is_some() && twins().all(|(_, other)| other.plugin.as_ref().map(|plugin| plugin.0) != runtime) {
             return runtime.map(|runtime| Word::runtime(runtime).shared(lang));
         }
