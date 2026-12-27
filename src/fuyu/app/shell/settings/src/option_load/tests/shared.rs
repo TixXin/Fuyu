@@ -9,6 +9,8 @@ use super::*;
 
 const ID: &str = "@demo/screens";
 const KEY: &str = "@demo/screens options layout";
+const LAYOUT: &str = "@demo/screens layout";
+const CURRENT: &str = "@demo/screens current layout";
 const FIELDS: &str = r#"
 id = "@demo/screens"
 version = "1.0.0"
@@ -197,17 +199,26 @@ fn visible(page: WindowHandle<Page>, cx: &mut TestAppContext, expected: Option<&
         let form = page.form.read(cx);
         let request = page.load.state.jobs.borrow()[KEY].request;
         assert!(!form.current(KEY, request));
-        assert_eq!(form.value("@demo/screens layout"), Some(Value::Text("single".into())));
+        assert_eq!(entry.values["layout"], "single");
+        assert_eq!(form.value(LAYOUT), Some(Value::Text("single".into())));
         assert_eq!(entry.values.drafts["note"], "uncommitted");
+        let success = expected.is_some();
+        let items = expected.unwrap_or_default();
+        assert_eq!(entry.values.results["layout"], success);
+        assert_eq!(entry.ready(&entry.settings[1]), success);
+        assert_eq!(entry.settings[1].options, choices("layout", items).items);
         let fields = &page.shown.sections[0].fields;
-        let refresh = fields.iter().find(|f| f.key == KEY).unwrap();
-        let layout = fields.iter().find(|f| f.key == "@demo/screens layout").unwrap();
+        let refresh = field(fields, KEY);
+        let layout = field(fields, LAYOUT);
+        assert_select(layout, "single", items);
+        assert_status(fields, CURRENT, "single", if success { Tone::Warn } else { Tone::Dim });
         assert!(refresh.blocked.is_empty());
-        assert_eq!(refresh.help.is_empty(), expected.is_some());
-        assert_eq!(layout.blocked.is_empty(), expected.is_some());
-        assert_eq!(entry.editable(&entry.settings[1]), expected.is_some());
-        if let Some(items) = expected {
-            assert_eq!(entry.settings[1].options, choices("layout", items).items);
+        assert_eq!(refresh.help.is_empty(), success);
+        assert_eq!(layout.default, Some(Value::Text("single".into())));
+        assert_eq!(layout.blocked.is_empty(), !items.is_empty());
+        assert_eq!(entry.editable(&entry.settings[1]), !items.is_empty());
+        if success && items.is_empty() {
+            assert_eq!(layout.blocked, "No choices available");
         }
     }).unwrap();
 }
@@ -226,13 +237,13 @@ fn rejoining_shares_the_answer_and_only_the_last_close_cancels(cx: &mut TestAppC
     world.reply(0, &["wide"], cx);
     world.calls(cx, &["left"]);
     for page in [a, b] {
-        visible(page, cx, Some(&["wide", "single"]));
+        visible(page, cx, Some(&["wide"]));
         retry(page, cx);
     }
     world.calls(cx, &["left", "left"]);
     close(a, cx);
     world.reply(1, &[], cx);
-    visible(b, cx, Some(&["single"]));
+    visible(b, cx, Some(&[]));
     assert!(lock(&world.log).cancelled.is_empty());
     retry(b, cx);
     let c = world.page(cx);
@@ -268,7 +279,7 @@ fn external_change_fails_both_waiters_and_a_stale_retry_cannot_evict_the_valid_q
     retry(a, cx);
     world.reply(1, &["new"], cx);
     world.reply(0, &["old"], cx);
-    for page in [a, b] { visible(page, cx, Some(&["new", "single"])); }
+    for page in [a, b] { visible(page, cx, Some(&["new"])); }
     world.calls(cx, &["left", "right"]);
     world.finish(&[json!("right")]);
 }
@@ -290,7 +301,7 @@ fn another_kernel_caller_supersedes_the_query_without_an_automatic_retry(cx: &mu
     for page in [a, b] { retry(page, cx); }
     world.calls(cx, &["left", "left", "left"]);
     world.reply(2, &["retry"], cx);
-    for page in [a, b] { visible(page, cx, Some(&["retry", "single"])); }
+    for page in [a, b] { visible(page, cx, Some(&["retry"])); }
     world.finish(&[]);
 }
 
@@ -310,7 +321,7 @@ fn shared_deadline_is_not_extended_and_a_late_reply_cannot_overwrite_a_retry(cx:
     world.calls(cx, &["left", "left"]);
     world.reply(1, &["new"], cx);
     world.reply(0, &["late"], cx);
-    for page in [a, b] { visible(page, cx, Some(&["new", "single"])); }
+    for page in [a, b] { visible(page, cx, Some(&["new"])); }
     world.finish(&[]);
 }
 
@@ -329,7 +340,7 @@ fn a_saved_round_trip_does_not_reuse_the_first_left_request(cx: &mut TestAppCont
     world.reply(2, &["fresh"], cx);
     world.reply(0, &["old"], cx);
     world.reply(1, &["other"], cx);
-    for page in [a, b] { visible(page, cx, Some(&["fresh", "single"])); }
+    for page in [a, b] { visible(page, cx, Some(&["fresh"])); }
     world.finish(&[json!("right"), json!("left")]);
 }
 
@@ -339,19 +350,27 @@ fn completed_choices_are_not_editable_when_the_same_screen_returns(cx: &mut Test
     let page = world.page(cx);
     world.calls(cx, &["left"]);
     world.reply(0, &["old"], cx);
-    visible(page, cx, Some(&["old", "single"]));
+    visible(page, cx, Some(&["old"]));
     world.write(page, "right", cx);
     world.calls(cx, &["left", "right"]);
     world.write(page, "left", cx);
     world.calls(cx, &["left", "right", "left"]);
     page.update(cx, |page, _, cx| {
         let entry = &page.entries[0];
+        assert!(!entry.ready(&entry.settings[1]));
+        assert!(!entry.values.results.contains_key("layout"));
         assert!(!entry.editable(&entry.settings[1]));
+        assert_eq!(entry.values["layout"], "single");
+        let fields = &page.shown.sections[0].fields;
+        assert_select(field(fields, LAYOUT), "single", &[]);
+        assert_status(fields, CURRENT, "single", Tone::Dim);
+        assert!(!field(fields, LAYOUT).blocked.is_empty());
+        assert!(field(fields, KEY).help.is_empty());
         let request = page.load.state.jobs.borrow()[KEY].request;
         assert!(page.form.read(cx).current(KEY, request));
     }).unwrap();
     world.reply(2, &["new"], cx);
-    visible(page, cx, Some(&["new", "single"]));
+    visible(page, cx, Some(&["new"]));
     world.finish(&[json!("right"), json!("left")]);
 }
 
@@ -376,7 +395,7 @@ fn a_replaced_classic_form_does_not_accept_or_repeat_a_same_version_query(cx: &m
     world.send(0, &["obsolete"]);
     world.install(cx);
     old.update(cx, |view, _, cx| {
-        assert_eq!(view.form.read(cx).value("@demo/screens layout"), Some(Value::Text("single".into())));
+        assert_eq!(view.form.read(cx).value(LAYOUT), Some(Value::Text("single".into())));
         view.form.update(cx, |form, cx| form.retry(KEY, cx));
     }).unwrap();
     cx.run_until_parked();
@@ -384,6 +403,6 @@ fn a_replaced_classic_form_does_not_accept_or_repeat_a_same_version_query(cx: &m
     let current = world.page(cx);
     world.calls(cx, &["left", "left"]);
     world.reply(1, &["replacement"], cx);
-    visible(current, cx, Some(&["replacement", "single"]));
+    visible(current, cx, Some(&["replacement"]));
     world.finish(&[]);
 }

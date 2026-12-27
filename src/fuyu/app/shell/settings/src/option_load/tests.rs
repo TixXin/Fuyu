@@ -2,7 +2,7 @@ mod shared;
 
 use std::time::Duration;
 
-use app_kit::{Spec, Theme, form::{FormSpec, Value}, install};
+use app_kit::{Spec, Theme, Tone, form::{Control, Field, FormSpec, Value}, install};
 use futures::channel::oneshot;
 use fuyu_api::SettingKind;
 use gpui::{AppContext, IntoElement, Render, TestAppContext, VisualTestContext, px, size};
@@ -30,6 +30,23 @@ fn screens(plugin: &str) -> Entry {
 
 fn choices(key: &str, items: &[&str]) -> SettingsOptions {
     SettingsOptions { key: key.into(), items: items.iter().map(|item| json!(item)).collect() }
+}
+
+fn field<'a>(fields: &'a [Field], key: &str) -> &'a Field {
+    fields.iter().find(|field| field.key == key).unwrap()
+}
+
+fn assert_select(field: &Field, current: &str, items: &[&str]) {
+    let Control::Select { options, value, .. } = &field.control else { panic!() };
+    assert_eq!(value, current);
+    let ids: Vec<&str> = options.iter().map(|opt| opt.id.as_ref()).collect();
+    assert_eq!(ids, items);
+}
+
+fn assert_status(fields: &[Field], key: &str, shown: &str, expected: Tone) {
+    let Control::Status { text, tone } = &field(fields, key).control else { panic!() };
+    assert_eq!(text, shown);
+    assert_eq!(*tone, expected);
 }
 
 struct Page {
@@ -157,8 +174,14 @@ fn late_connection_loads_only_the_visible_plugin_and_waits_for_the_write(cx: &mu
     assert_eq!(source.take().len(), 1);
     cx.update(|window, cx| view.update(cx, |view, cx| {
         assert_eq!(view.form.read(cx).value("second layout"), Some(Value::Text("disconnected".into())));
+        let fields = &view.shown.sections[0].fields;
+        assert_select(field(fields, "second layout"), "disconnected", &["two"]);
+        assert_status(fields, "second current layout", "disconnected", Tone::Warn);
         view.change("second layout", &Value::Text("bogus".into()), window, cx);
         view.change("second layout", &Value::Text("two".into()), window, cx);
+        view.change("second layout", &Value::Text("disconnected".into()), window, cx);
+        assert_eq!(view.entries[1].values["layout"], "two");
+        assert!(!view.shown.sections[0].fields.iter().any(|f| f.key == "second current layout"));
     }));
     cx.run_until_parked();
     assert_eq!(source.take(), [Said::Set("second".into(), "layout".into(), Some(json!("two")))]);
@@ -181,10 +204,20 @@ fn returning_to_the_first_screen_cancels_its_old_request_and_leaving_drops_the_n
     }));
     cx.run_until_parked();
     let (first, old) = pending.borrow_mut().pop().unwrap();
+    assert_eq!(first.values["screen"], "primary");
     cx.update(|window, cx| view.update(cx, |view, cx| {
-        for name in ["left", "primary"] {
-            view.change("first screen", &Value::Text(name.into()), window, cx);
-        }
+        let fields = &view.shown.sections[0].fields;
+        assert_select(field(fields, "first screen"), "primary", &["left"]);
+        assert_status(fields, "first current screen", "primary", Tone::Warn);
+        view.change("first screen", &Value::Text("left".into()), window, cx);
+        view.change("first screen", &Value::Text("primary".into()), window, cx);
+        assert_eq!(view.entries[0].values["screen"], "left");
+        let screen = field(&view.shown.sections[0].fields, "first screen");
+        assert_select(screen, "left", &["left"]);
+        assert!(screen.blocked.is_empty() && screen.changed());
+        let reset = screen.default.clone().unwrap();
+        view.change("first screen", &reset, window, cx);
+        assert_eq!(view.entries[0].values["screen"], "primary");
     }));
     cx.run_until_parked();
     assert_eq!(source.take(), [
@@ -232,6 +265,14 @@ fn without_kernel() -> Source {
     Source { kernel: None, ask: Box::new(|_, _| panic!()) }
 }
 
+fn rows(entry: &Entry) -> Vec<Field> {
+    spec::sections(std::slice::from_ref(entry), app_kit::Lang::En).pop().unwrap().1.fields
+}
+
+fn change_layout(entry: &mut Entry, value: &Value) -> Option<(String, String, Option<serde_json::Value>)> {
+    spec::change(std::slice::from_mut(entry), "first layout", value)
+}
+
 #[test]
 fn only_declared_saved_ordinary_values_are_queried() {
     let mut entry = screens("first");
@@ -248,29 +289,125 @@ fn only_declared_saved_ordinary_values_are_queried() {
 }
 
 #[test]
-fn empty_keeps_selection_and_default_and_failures_cannot_replace_them() {
+fn empty_allows_only_reset_and_failures_keep_the_saved_layout() {
     let mut entry = screens("first");
     let source = without_kernel();
     let ask = |entry: &Entry| Query::new(entry, "layout", &source).unwrap();
-    let original = entry.values.get("layout").cloned();
     assert!(ask(&entry).receive(&mut entry, &source, Ok(choices("layout", &[]))));
-    let kept = entry.settings[1].options.clone();
-    assert!(kept.contains(&json!("single")) && kept.contains(&json!("disconnected")));
+    assert!(entry.values.results["layout"]);
+    assert!(entry.ready(&entry.settings[1]));
+    assert!(entry.settings[1].options.is_empty());
+    assert_eq!(entry.settings[1].default, "single");
+    assert_eq!(entry.values["layout"], "disconnected");
+    assert!(entry.editable(&entry.settings[1]));
+    let fields = rows(&entry);
+    let layout = field(&fields, "first layout");
+    assert_select(layout, "disconnected", &[]);
+    assert_status(&fields, "first current layout", "disconnected", Tone::Warn);
+    assert!(field(&fields, "first options layout").help.is_empty());
+    assert!(layout.blocked.is_empty() && layout.changed());
+    assert!(layout.help.contains("No choices available"));
+    for id in ["single", "disconnected"] {
+        let pick = Value::Text(id.into());
+        assert_eq!(spec::stored(&entry.settings[1], &pick), None);
+        assert_eq!(change_layout(&mut entry, &pick), None);
+    }
+    let reset = layout.default.as_ref().unwrap();
+    let mut restored = entry.clone();
+    assert_eq!(change_layout(&mut restored, reset), Some(("first".into(), "layout".into(), None)));
+    assert_eq!(restored.values["layout"], "single");
+    assert!(!restored.editable(&restored.settings[1]));
+    let after = rows(&restored);
+    let single = field(&after, "first layout");
+    assert_select(single, "single", &[]);
+    assert_status(&after, "first current layout", "single", Tone::Warn);
+    assert_eq!(single.blocked, "No choices available");
+    assert!(!single.changed());
     for result in [
         Ok(choices("other", &["bad"])),
         Ok(choices("layout", &["same", "same"])),
         Err(Failure::new(Failure::UNSUPPORTED, "settings.options")),
         Err(Failure::new(Failure::TIMEOUT, "settings.options")),
-        Err(Failure::new(Failure::CANCELLED, "settings changed")),
     ] {
         assert!(ask(&entry).receive(&mut entry, &source, result));
         assert!(!entry.values.results["layout"]);
-        assert_eq!(entry.settings[1].options, kept);
-        assert_eq!(entry.values.get("layout").cloned(), original);
+        assert!(entry.ready(&entry.settings[1]));
+        assert!(entry.settings[1].options.is_empty());
+        assert!(entry.editable(&entry.settings[1]));
+        assert_eq!(entry.values["layout"], "disconnected");
+        let failed = rows(&entry);
+        assert!(!field(&failed, "first options layout").help.is_empty());
+        assert_status(&failed, "first current layout", "disconnected", Tone::Warn);
+        assert_select(field(&failed, "first layout"), "disconnected", &[]);
+        assert_eq!(field(&failed, "first layout").default.as_ref(), Some(reset));
     }
+    let cancelled = Err(Failure::new(Failure::CANCELLED, "settings changed"));
+    assert!(ask(&entry).receive(&mut entry, &source, cancelled));
+    assert!(!entry.values.results["layout"]);
     assert!(!entry.ready(&entry.settings[1]));
+    assert!(entry.settings[1].options.is_empty());
+    assert!(!entry.editable(&entry.settings[1]));
+    assert_eq!(change_layout(&mut entry, reset), None);
+    assert_eq!(entry.values["layout"], "disconnected");
+    let failed = rows(&entry);
+    assert_status(&failed, "first current layout", "disconnected", Tone::Dim);
+    assert!(!field(&failed, "first layout").blocked.is_empty());
+    assert!(!field(&failed, "first options layout").help.is_empty());
     assert!(ask(&entry).receive(&mut entry, &source, Ok(choices("layout", &["recovered"]))));
+    assert!(entry.values.results["layout"]);
     assert!(entry.ready(&entry.settings[1]));
+    assert_eq!(entry.settings[1].options, [json!("recovered")]);
+    assert_eq!(entry.values["layout"], "disconnected");
+    let recovered = rows(&entry);
+    assert_select(field(&recovered, "first layout"), "disconnected", &["recovered"]);
+    assert!(field(&recovered, "first options layout").help.is_empty());
+    let timeout = Err(Failure::new(Failure::TIMEOUT, "settings.options"));
+    assert!(ask(&entry).receive(&mut entry, &source, timeout));
+    assert!(!entry.values.results["layout"]);
+    assert!(entry.ready(&entry.settings[1]));
+    assert_eq!(entry.settings[1].options, [json!("recovered")]);
+    assert_eq!(entry.values["layout"], "disconnected");
+    let retained = rows(&entry);
+    assert_select(field(&retained, "first layout"), "disconnected", &["recovered"]);
+    assert!(!field(&retained, "first options layout").help.is_empty());
+}
+
+#[test]
+fn empty_multi_can_remove_an_unavailable_default_then_only_reset() {
+    let source = without_kernel();
+    let mut entry = screens("first");
+    entry.settings[1].kind = SettingKind::Multi;
+    entry.settings[1].default = json!(["disconnected"]);
+    entry.values.insert("layout".into(), json!(["disconnected"]));
+    let query = Query::new(&entry, "layout", &source).unwrap();
+    assert!(query.receive(&mut entry, &source, Ok(choices("layout", &[]))));
+    assert!(entry.values.results["layout"]);
+    assert!(entry.ready(&entry.settings[1]));
+    assert!(entry.settings[1].options.is_empty());
+    assert!(entry.editable(&entry.settings[1]));
+    let fields = rows(&entry);
+    let layout = field(&fields, "first layout");
+    assert_status(&fields, "first current layout", "disconnected", Tone::Warn);
+    assert!(layout.blocked.is_empty() && !layout.changed());
+    let Control::Multi { options, .. } = &layout.control else { panic!() };
+    assert_eq!(layout.control.value(), Some(Value::Many(vec!["disconnected".into()])));
+    let [remove] = options.as_slice() else { panic!() };
+    assert_eq!(remove.label, "Remove unavailable choices");
+    assert_eq!(change_layout(&mut entry, &Value::Many(vec![])), None);
+    assert_eq!(entry.values["layout"], json!(["disconnected"]));
+    let action = Value::Many(vec![remove.id.clone()]);
+    assert_eq!(change_layout(&mut entry, &action), Some(("first".into(), "layout".into(), Some(json!([])))));
+    assert_eq!(entry.values["layout"], json!([]));
+    let after = rows(&entry);
+    assert!(!after.iter().any(|f| f.key == "first current layout"));
+    let empty = field(&after, "first layout");
+    assert!(empty.blocked.is_empty() && empty.changed());
+    let Control::Multi { options, values } = &empty.control else { panic!() };
+    assert!(options.is_empty() && values.is_empty());
+    assert_eq!(change_layout(&mut entry, &action), None);
+    assert_eq!(change_layout(&mut entry, &Value::Many(vec!["disconnected".into()])), None);
+    assert_eq!(change_layout(&mut entry, empty.default.as_ref().unwrap()), Some(("first".into(), "layout".into(), None)));
+    assert_eq!(entry.values["layout"], json!(["disconnected"]));
 }
 
 #[test]
@@ -292,7 +429,8 @@ fn stale_or_cancelled_answers_do_not_change_a_newer_result() {
     entry.values.read_at = Some(std::time::Instant::now());
     assert!(!ask().receive(&mut entry, &source, stale()));
     assert!(entry.values.results["layout"]);
-    assert!(!entry.settings[1].options.contains(&json!("old")));
+    assert_eq!(entry.settings[1].options, [json!("new")]);
+    assert_eq!(entry.values["layout"], "disconnected");
 }
 
 #[gpui::test]
