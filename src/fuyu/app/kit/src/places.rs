@@ -5,6 +5,7 @@ use gpui::{AnyElement, App, Bounds, Canvas, Element, ElementId, GlobalElementId,
 use crate::tween::Tween;
 
 const FINEST: f32 = 4.0;
+const SETTLES: u8 = 2;
 
 struct Place {
     to: Bounds<Pixels>,
@@ -38,6 +39,7 @@ impl Place {
 struct Kept<K> {
     ground: Bounds<Pixels>,
     is_still: bool,
+    resting: u8,
     places: HashMap<K, Place>,
 }
 
@@ -51,7 +53,7 @@ impl<K> Clone for Places<K> {
 
 impl<K> Default for Places<K> {
     fn default() -> Self {
-        Self(Rc::new(RefCell::new(Kept { ground: Bounds::default(), is_still: true, places: HashMap::new() })))
+        Self(Rc::new(RefCell::new(Kept { ground: Bounds::default(), is_still: true, resting: 0, places: HashMap::new() })))
     }
 }
 
@@ -61,12 +63,17 @@ impl<K: Clone + Eq + Hash + 'static> Places<K> {
         canvas(
             move |bounds, _, _| {
                 let mut kept = kept.borrow_mut();
-                kept.is_still = kept.ground.size.width != bounds.size.width;
+                kept.is_still = kept.resting > 0 || kept.ground.size.width != bounds.size.width;
+                kept.resting = kept.resting.saturating_sub(1);
                 kept.ground = bounds;
                 kept.places.retain(|_, place| std::mem::take(&mut place.is_seen));
             },
             |_, (), _, _| {},
         )
+    }
+
+    pub fn rest(&self) {
+        self.0.borrow_mut().resting = SETTLES;
     }
 
     pub fn moves(&self, key: K, child: impl IntoElement) -> Moves<K> {
