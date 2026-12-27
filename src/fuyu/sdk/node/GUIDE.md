@@ -58,6 +58,68 @@ The SDK exports all three builders below. Each requires a nonblank `name`. The `
 
 按钮和 `view.action` 只收可保存的 JSON 值。服务返回的 `bigint` 编号要先转十进制字符串，例如 `view.button('打开', { id: String(id) })`。处理动作时用 `BigInt(event.id)` 还原。列表宫格用 `cells.columns.count` 指定 1 到 32 列，或用 `cells.columns.least` 指定有限的正列宽。
 
+### 用按钮打开系统文件选择框
+
+侧边栏页内的按钮可以一次选多个文件。只在表单里填一个路径，用 `Path`（Node 写 `{ path: { value: '', folder: false } }`，选目录改成 `true`）。要记住配置，在 `fuyu.settings` 用 `file` 或 `folder`。
+
+在 `package.json` 的 `fuyu` 里写 `"runtime": "node"` 和 `"uses": ["dialog/v1"]`，已有 `fuyu.uses` 就追加。见[选择框专题](../../../../docs/plugins/next/dialog.md)和[三按钮示例](../examples/dialog/src/index.ts)。下面沿用它的[文案](../examples/dialog/text/)，演示两扇窗各自接收多选结果。
+
+```ts
+import { definePlugin, DialogV1, view, type Surface } from '@fuyu/plugin'
+
+type State = { next: number; pending: Record<string, number>; status: Record<string, string> }
+type Answer = { paths: string[] | null } | { code: string }
+type Act = 'files' | ({ source: Surface; n: number } & Answer)
+const key = (s: Surface) => JSON.stringify([s.point, s.id, s.instance ?? null])
+export default definePlugin<State, Act>({
+  initial: () => ({ next: 0, pending: {}, status: {} }),
+  start(state) { Object.assign(state, { next: 0, pending: {}, status: {} }) },
+  view(state, surface, env) {
+    const status = state.status[key(surface)]
+    return view.column([view.button(env.text('files'), 'files'), ...(status ? [view.text(status)] : [])])
+  },
+  visible(state, surface, shown) {
+    if (!shown) {
+      delete state.pending[key(surface)]
+      delete state.status[key(surface)]
+    }
+  },
+  act(state, act, cx) {
+    if (act === 'files') {
+      const source = cx.surface
+      if (!source || state.pending[key(source)] !== undefined) return
+      const n = ++state.next
+      state.pending[key(source)] = n
+      const dialog = cx.service(DialogV1)
+      cx.run(dialog.open_files({ multiple: true }, { signal: cx.signal }),
+        paths => ({ source, n, paths }),
+        e => ({ source, n, code: e instanceof Error && 'code' in e ? String(e.code) : 'failed' }))
+      return
+    }
+    const id = key(act.source)
+    if (state.pending[id] !== act.n) return
+    delete state.pending[id]
+    if (!cx.env.isVisible(act.source)) return
+    const text = cx.env.text
+    if ('paths' in act) {
+      state.status[id] = act.paths === null ? text('cancelled')
+        : text('selected').replace('{count}', String(act.paths.length))
+    } else if (act.code !== 'cancelled') {
+      state.status[id] = text(act.code === 'busy' ? 'busy' : 'failed')
+    }
+  }
+})
+```
+
+`cx.run` 把成功或失败送回 `act`。同名按钮按点击时的 `surface`（含完整 id 和实例）和操作编号接收，别按当前焦点猜。离页清掉编号，重开后忽略旧答复。用假主程序时先 `host.show()` 显示默认页再点。
+
+另两个按钮也各发一次请求。在 `act` 中写 `const options = { signal: cx.signal }`。选目录用 `dialog.open_folder(null, options)`，选保存位置用 `dialog.save_file({ name: cx.env.text('suggested') }, options)`。成功回调都收 `string | null`。建议名只给文件名。选择框只返回用户最终确认的路径，另行写入成功后才算保存成功。
+
+- 从按钮的 `act` 直接发起。主程序只认 10 秒内的用户动作。动作缺失、过期或缺插件身份报 `unsupported`。三个方法各最多等 300 秒，上层时限可能更短，超时报 `timeout`。
+- 用户取消走成功回调，值为 `null`。已有插件选择框时新请求报 `busy`，不排队。服务或窗口不可用、界面断开可报 `not-ready`。中止传入的信号会报 `cancelled`。停用或重载会中止等待，停止后不再派发回调。
+- 系统框不保证挂在发起窗口。关窗或停用后它可能还开着，关掉前其他请求仍可能报 `busy`。别自动重试，也别把旧答复交给新实例。
+- 返回绝对路径。Windows 保留盘符和网络路径开头的双斜杠，如 `C:/照片/甲.png`、`//nas/共享/甲.png`。Mac 能否选文件包由系统决定，返回的 `.app` 路径不展开。超过 256 项或路径合计超过 512 KiB（UTF-8）整批报 `too-large`。对照 [Node 签名](generated/services.d.ts#L237-L240)和 [Rust 写法](../GUIDE.md#用按钮打开系统文件选择框)。
+
 ### 拖入文件
 
 普通列表和宫格都在 `view.list` 里写 `takes: true, on_files: action('dock-files')`。从 `@fuyu/plugin` 导入 `action`。多个列表可以共用一个动作，见[两个宫格的示例](../examples/drop-target/README.md)。
