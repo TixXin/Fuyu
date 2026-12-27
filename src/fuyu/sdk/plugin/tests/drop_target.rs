@@ -57,6 +57,7 @@ fn drops_keep_the_instance_list_row_and_original_paths_separate_from_form_keys()
     let windows = [r"D:\z.txt", r"D:\甲 图.png", r"D:\a.txt", r"D:\z.txt"];
     let mac = ["/tmp/z.txt", "/tmp/a.txt", "/tmp/z.txt"];
     host.drop_files_on(&a, "pinned", "editor", &windows);
+    host.drop_files(&a, "pinned", &windows);
     host.drop_files_on(&a, "running", "editor", &mac);
     host.drop_files_on(&b, "running", "editor", &windows);
     host.drop_files(&b, "running", &mac);
@@ -64,6 +65,7 @@ fn drops_keep_the_instance_list_row_and_original_paths_separate_from_form_keys()
     host.fill(&a, "editor", json!(mac));
     assert_eq!(host.plugin().seen, [
         json!(["files", a, "pinned", "editor", windows]),
+        json!(["files", a, "pinned", null, windows]),
         json!(["files", a, "running", "editor", mac]),
         json!(["files", b, "running", "editor", windows]),
         json!(["files", b, "running", null, mac]),
@@ -87,12 +89,16 @@ fn a_bad_target_never_dispatches_or_searches_another_list_instance_or_page() {
         (&b, "pinned", "photos"),
         (&a, "paged", "later"),
         (&a, "empty", "editor"),
-        (&a, "off", "editor"),
-        (&a, "silent", "editor"),
         (&a, "unnamed", ""),
     ] {
         let result = catch_unwind(AssertUnwindSafe(|| host.drop_files_on(surface, list, row, paths)));
         assert!(result.is_err(), "{surface:?} {list} {row}");
+    }
+    for list in ["off", "silent"] {
+        let row = catch_unwind(AssertUnwindSafe(|| host.drop_files_on(&a, list, "editor", paths)));
+        let blank = catch_unwind(AssertUnwindSafe(|| host.drop_files(&a, list, paths)));
+        assert!(row.is_err(), "{list} 接收了拖到行上的文件");
+        assert!(blank.is_err(), "{list} 接收了拖到空白处的文件");
     }
     assert_eq!(host.plugin().seen, [json!(["files", a, "pinned", "photos", paths])]);
 }
