@@ -195,16 +195,6 @@ impl Shelf {
     }
 
     fn toolbar(&self, lang: Lang, troubled: usize, cx: &Context<FreshSettings>) -> impl IntoElement + use<> {
-        let this = cx.entity().downgrade();
-        let clear = (!self.query.is_empty()).then(|| {
-            Button::icon_only("clear", "x", Word::ClearSearch.shared(lang)).on_press(move |window, cx| {
-                let _ = this.update(cx, |this, cx| {
-                    this.shelf.clear(window, cx);
-                    this.shelf.search.update(cx, |search, cx| search.focus(window, cx));
-                    cx.notify();
-                });
-            })
-        });
         let (this, room) = (cx.entity().downgrade(), self.room);
         let measure = canvas(move |bounds, window, cx| {
             let width = bounds.size.width / window.rem_size() * 16.0;
@@ -231,8 +221,7 @@ impl Shelf {
             .items_center()
             .gap(unit(4.0))
             .map(|made| if narrow { made.w_full() } else { made.flex_1().min_w_0() })
-            .child(div().flex_1().min_w_0().child(self.search.clone()))
-            .children(clear);
+            .child(div().flex_1().min_w_0().child(self.search.clone()));
         div()
             .relative()
             .flex_none()

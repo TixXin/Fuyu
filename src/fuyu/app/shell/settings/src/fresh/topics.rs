@@ -151,7 +151,7 @@ impl FreshSettings {
         Some(FormSpec {
             name: pages::title(&self.at, &self.known.facts.cards, lang, &self.panels.layout),
             sections,
-            search: self.at == SHORTCUTS || grows && rows > MANY,
+            search: self.at == SHORTCUTS || grows && rows > if self.at == old::TRAY { MANY / 2 } else { MANY },
         })
     }
 

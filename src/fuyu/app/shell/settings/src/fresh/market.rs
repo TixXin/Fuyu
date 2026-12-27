@@ -20,7 +20,7 @@ use gpui::{
     prelude::FluentBuilder,
 };
 
-use super::{FreshSettings, pages, panels::looks};
+use super::{FreshSettings, before::Before, pages, panels::looks};
 use crate::{
     Act, Doing, Source, Word,
     shop::{Going, Good, Hitch, Moved, Shop, Stock},
@@ -56,6 +56,8 @@ impl Kind {
         }
     }
 }
+
+pub(super) const BY_ITSELF: &str = "market/by-itself";
 
 pub(super) struct Market {
     kind: Kind,
@@ -184,7 +186,7 @@ impl FreshSettings {
                     }
                     this.changes += 1;
                     this.send(Box::new(move |source| source.update_by_itself(on).map(|()| None)), cx);
-                    cx.notify();
+                    this.remember(BY_ITSELF.into(), Word::ShopByItself.shared(lang), Some(Before::Market { beta_of: None, on: !on }), cx);
                 });
             });
         let checked = shop.checked.map(|at| Stack::new("checked").across().gap(Size::Xs)
@@ -319,9 +321,10 @@ impl FreshSettings {
                         good.beta = on;
                     }
                     this.changes += 1;
+                    let before = Before::Market { beta_of: Some(plugin.clone()), on: !on };
+                    this.remember(format!("market/beta {plugin}").into(), Word::ShopBeta.shared(lang), Some(before), cx);
                     this.send(Box::new(move |source| source.take_betas(&plugin, on).map(|()| None)), cx);
                     this.reload(cx);
-                    cx.notify();
                 });
             })
         });

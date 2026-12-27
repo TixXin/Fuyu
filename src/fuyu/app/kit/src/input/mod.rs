@@ -41,6 +41,7 @@ pub struct InputSpec {
     pub max_chars: usize,
     pub disabled: bool,
     pub sealed: bool,
+    pub wipes: bool,
     pub before: Option<Draw>,
     pub after: Option<Draw>,
 }
@@ -423,6 +424,16 @@ impl Render for Input {
         });
         let numeric = matches!(self.spec.kind, InputKind::Number | InputKind::Time);
         let (before, after) = (self.spec.before.clone(), self.spec.after.clone());
+        let wipe = (self.spec.wipes && !off && !self.text(cx).is_empty()).then(|| {
+            let this = cx.entity().downgrade();
+            Button::icon_only("wipe", "x", format!("{} {}", Word::Clear.text(theme.lang), self.spec.name)).size(Size::Xs).on_press(move |window, cx| {
+                let _ = this.update(cx, |this, cx| {
+                    this.set_text("", window, cx);
+                    this.focus(window, cx);
+                    cx.emit(InputSent::Text(SharedString::default()));
+                });
+            })
+        });
         let eye = (secret && !self.spec.sealed).then(|| {
             let this = cx.entity().downgrade();
             let (icon, word) = if self.shown { ("eye-off", Word::HidePassword) } else { ("eye", Word::ShowPassword) };
@@ -495,6 +506,7 @@ impl Render for Input {
                         None => Editor::new(&self.state).into_any_element(),
                     }))
                     .when(caps, |made| made.child(Icon::new("arrow-big-up").size(Size::S).paint(Tone::Warn)))
+                    .children(wipe)
                     .children(eye)
                     .when(self.spec.kind == InputKind::Number, |made| made.child(self.steppers(&theme, cx)))
                     .when_some(after, |made, after| made.child(div().flex_none().child(after(window, cx)))),

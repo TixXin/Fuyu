@@ -78,6 +78,7 @@ pub(super) fn looks(word: Word, lang: Lang) -> InputSpec {
         placeholder: word.shared(lang),
         send: SendWhen::Every,
         max_chars: 100,
+        wipes: true,
         before: Some(draw(|_, _| Icon::new("search").size(Size::S).paint(Tone::Dim).into_any_element())),
         ..InputSpec::default()
     }
@@ -308,7 +309,6 @@ impl Panels {
         let about = pages::about(lang, &self.layout).mark(marks::of(&self.marks, pages::ABOUT_ID));
         let tail = (panel == Panel::Changed).then(|| self.restore_tail(cx)).flatten();
         let back = self.back.clone();
-        let (wipe, has_query) = (self.back.clone(), !self.query.is_empty());
         move |on_right, _, cx| {
             let down = results.clone();
             let search = search.clone().map(|search| {
@@ -326,12 +326,7 @@ impl Panels {
                             });
                         }
                     })
-                    .child(div().flex().items_center().gap(unit(4.0)).child(div().flex_1().min_w_0().child(search)).children(has_query.then(|| {
-                        let wipe = wipe.clone();
-                        Button::icon_only("wipe", "x", Word::ClearSearch.shared(lang)).style(ButtonStyle::Ghost).size(Size::S).on_press(move |window, cx| {
-                            let _ = wipe.update(cx, |this, cx| this.wipe_search(window, cx));
-                        })
-                    })))
+                    .child(div().flex().items_center().gap(unit(4.0)).child(div().flex_1().min_w_0().child(search)))
             });
             let below = match (nothing, &nav) {
                 (Some((kind, title, hint)), _) => div()

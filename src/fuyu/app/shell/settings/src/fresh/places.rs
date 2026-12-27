@@ -245,15 +245,6 @@ impl FreshSettings {
         if !self.loaded {
             return Empty::new("loading", EmptyKind::Loading, "").rows(6).into_any_element();
         }
-        let this = cx.entity().downgrade();
-        let clear = (!self.places.query.is_empty()).then(|| {
-            Button::icon_only("clear", "x", Word::ClearSearch.shared(lang)).on_press(move |window, cx| {
-                let _ = this.update(cx, |this, cx| {
-                    this.places.clear(window, cx);
-                    this.show_places(cx);
-                });
-            })
-        });
         let table = self.places.table.clone();
         let search = div()
             .flex_none()
@@ -262,7 +253,6 @@ impl FreshSettings {
             .items_center()
             .gap(unit(4.0))
             .child(div().flex_1().min_w_0().child(self.places.search.clone()))
-            .children(clear)
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "down" && !event.keystroke.modifiers.modified() && table.update(cx, |table, cx| table.focus_first(window, cx)) {
                     cx.stop_propagation();

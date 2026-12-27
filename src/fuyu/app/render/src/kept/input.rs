@@ -99,6 +99,7 @@ fn slot(node: Option<&view::Node>, id: &'static str, at: &At) -> Option<Draw> {
 fn spec(made: &view::Input, at: &At) -> InputSpec {
     InputSpec {
         sealed: false,
+        wipes: false,
         name: made.name.clone().into(),
         value: made.value.clone().into(),
         placeholder: made.placeholder.clone().into(),
