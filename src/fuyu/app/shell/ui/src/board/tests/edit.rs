@@ -4,7 +4,10 @@ use app_shell_core::board::{
     layout::{Layout, Setting},
     size::WidgetSize,
 };
-use gpui::{KeyDownEvent, Keystroke, PlatformInput, Role, TestAppContext, size};
+use gpui::{
+    KeyDownEvent, Keystroke, PlatformInput, Role, ScrollDelta, ScrollEvent, TestAppContext, point,
+    px, size,
+};
 
 use super::{Bench, bench, kind, layout};
 use crate::board::{BoardDeed, words::Word};
@@ -64,6 +67,137 @@ fn holding_delete_or_backspace_never_reaches_the_next_copy(cx: &mut TestAppConte
         selected(&mut bench, id, 0);
     }
     assert_eq!(bench.order(), "aaa");
+}
+
+const STACK: &[(&str, &str)] = &[("a", "l"), ("b", "m"), ("b", "m")];
+
+fn short_board(cx: &mut TestAppContext) -> Bench<'_> {
+    let mut bench = bench(cx, STACK);
+    bench.ask(|board, cx| board.set_room(size(524.0, 162.0), cx));
+    bench.edit();
+    bench.deeds();
+    bench
+}
+
+fn scroll_between_cards(bench: &mut Bench<'_>, down: f32) {
+    let middle = bench.ask(|board, _| board.room.width as f32 / 2.0);
+    bench.cx.simulate_event(ScrollEvent {
+        position: point(px(middle), px(70.0)),
+        delta: ScrollDelta::Pixels(point(px(0.0), px(-down))),
+        ..ScrollEvent::default()
+    });
+    bench.redraw();
+}
+
+fn visible_top(bench: &mut Bench<'_>, id: &str) {
+    selected(bench, id, 0);
+    bench.ask(|board, cx| {
+        let scene = board.scene(cx);
+        let card = scene.cells.iter().find(|cell| cell.id == id).unwrap();
+        assert!(card.top >= -0.5);
+        assert!(card.top + card.height.min(board.view_height()) <= board.view_height() + 0.5);
+    });
+}
+
+#[gpui::test]
+fn the_first_delete_brings_back_the_scrolled_out_copy_without_saving(cx: &mut TestAppContext) {
+    let mut bench = short_board(cx);
+    bench.keys("right pagedown");
+    bench.ask(|board, cx| {
+        assert_eq!(board.at.as_deref(), Some("2"));
+        let scene = board.scene(cx);
+        let card = scene.cells.iter().find(|cell| cell.id == "2").unwrap();
+        assert!(card.top + card.height <= 0.0);
+    });
+    bench.keys("delete");
+    repeat(&mut bench, "delete");
+    visible_top(&mut bench, "2");
+    assert!(bench.nodes().iter().any(|node| {
+        node.role() == Role::Status && node.label() == Some("The b, 2 of 3, 2 by 1")
+    }));
+    bench.keys("secondary-z");
+    assert!(bench.deeds().is_empty());
+    update(&mut bench, |next| city(next, "3", "Paris", 2));
+    bench.keys("delete");
+    repeat(&mut bench, "delete");
+    let mut expected = layout(STACK);
+    city(&mut expected, "3", "Paris", 2);
+    let mut removed = expected.clone();
+    removed.remove("2");
+    assert_eq!(bench.saved(), [removed]);
+    bench.keys("secondary-z");
+    visible_top(&mut bench, "2");
+    assert_eq!(bench.saved(), [expected]);
+}
+
+#[gpui::test]
+fn backspace_after_page_up_reveals_the_restored_lower_copy(cx: &mut TestAppContext) {
+    let mut bench = short_board(cx);
+    bench.keys("right down delete secondary-z");
+    visible_top(&mut bench, "3");
+    bench.deeds();
+    bench.keys("pageup backspace");
+    repeat(&mut bench, "backspace");
+    visible_top(&mut bench, "3");
+    assert!(bench.deeds().is_empty());
+    bench.keys("backspace");
+    let mut expected = layout(STACK);
+    expected.remove("3");
+    assert_eq!(bench.saved(), [expected]);
+}
+
+#[gpui::test]
+fn rolling_back_to_the_card_needs_no_extra_key_but_a_sliver_does(cx: &mut TestAppContext) {
+    let mut bench = short_board(cx);
+    bench.keys("right");
+    scroll_between_cards(&mut bench, 121.0);
+    bench.ask(|board, cx| {
+        let scene = board.scene(cx);
+        let card = scene.cells.iter().find(|cell| cell.id == "2").unwrap();
+        assert!((0.0..5.0).contains(&(card.top + card.height)));
+    });
+    bench.keys("delete");
+    visible_top(&mut bench, "2");
+    assert!(bench.deeds().is_empty());
+    scroll_between_cards(&mut bench, 400.0);
+    scroll_between_cards(&mut bench, -400.0);
+    bench.keys("delete");
+    assert_eq!(bench.saved().len(), 1);
+}
+
+#[gpui::test]
+fn a_tall_card_scrolled_before_editing_can_be_removed_after_its_name_returns(cx: &mut TestAppContext) {
+    let mut bench = short_board(cx);
+    bench.keys("escape");
+    scroll_between_cards(&mut bench, 400.0);
+    bench.keys("f2");
+    bench.deeds();
+    bench.keys("backspace");
+    visible_top(&mut bench, "1");
+    assert!(bench.deeds().is_empty());
+    bench.keys("backspace");
+    let mut expected = layout(STACK);
+    expected.remove("1");
+    assert_eq!(bench.saved(), [expected]);
+}
+
+#[gpui::test]
+fn the_keyboard_menu_reveals_the_current_copy_even_after_a_swap(cx: &mut TestAppContext) {
+    let mut bench = short_board(cx);
+    bench.keys("right");
+    update(&mut bench, |next| next.items.swap(1, 2));
+    bench.keys("shift-f10");
+    assert!(bench.shows("Remove"));
+    bench.keys("escape");
+    visible_top(&mut bench, "2");
+    assert!(bench.deeds().is_empty());
+    update(&mut bench, |next| {
+        next.remove("2");
+    });
+    bench.deeds();
+    bench.keys("delete");
+    assert_eq!(bench.order(), "ab");
+    assert!(bench.deeds().is_empty());
 }
 
 #[gpui::test]
