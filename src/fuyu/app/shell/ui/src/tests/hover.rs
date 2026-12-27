@@ -1,5 +1,5 @@
 use app_shell_core::{
-    arbiter::{attention::Cause, banner::Closed, desk::Reply, lane::Lane},
+    arbiter::{attention::Cause, banner::Closed, desk::Reply, lane::Lane, notices::Notices},
     bar::{items::{Placement, Zone}, room::WidthMode},
     open::{
         collapse::Trigger,
@@ -176,7 +176,8 @@ fn a_button_on_the_bar_can_be_reached_and_the_rest_of_the_bar_still_opens(cx: &m
 fn the_bell_only_holds_the_island_back_while_the_pointer_is_on_it(cx: &mut TestAppContext) {
     let mut bench = bench(cx);
     bench.ask(|island, window, cx| {
-        island.configure_notices(Default::default(), Default::default(), window, cx);
+        let settings = Notices { quiet_button: true, ..Notices::default() };
+        island.configure_notices(settings, Default::default(), window, cx);
     });
     bench.wait(1_000);
     let bell = middle(&mut bench, "暂停提醒");

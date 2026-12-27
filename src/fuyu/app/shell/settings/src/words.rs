@@ -366,6 +366,8 @@ words! {
     NoNotices: "还没有提醒来源", "No notification sources yet";
     NoticePause: "暂停岛上提醒", "Pause island alerts";
     NoticeResume: "恢复岛上提醒", "Resume island alerts";
+    NoticeBell: "岛上显示铃铛", "Show the bell on the island";
+    NoticeBellHint: "点铃铛可以暂停或恢复提醒", "Press the bell to pause or resume alerts";
     NoticePaused: "已暂停，关掉这个开关就恢复", "Paused. Turn this off to resume";
     NoticeResumeHint: "恢复后，攒着的提醒可能再出来，全屏勿扰时先不弹", "Some earlier alerts may appear when you resume, except during full-screen Do Not Disturb";
     NoticeDefaultHint: "跟随默认时，部分提醒可能不会显示。", "The default may hide some alerts.";

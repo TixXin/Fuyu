@@ -61,7 +61,7 @@ fn a_stale_page_keeps_the_islands_pause_and_notifies_once_per_save() {
     let edit = NoticeEdit {
         mode: Some(Mode::Panel),
         panel_seconds: Some(10),
-        quiet_button: Some(false),
+        quiet_button: Some(true),
         pulse: Some(false),
         ..NoticeEdit::default()
     };
@@ -70,7 +70,7 @@ fn a_stale_page_keeps_the_islands_pause_and_notifies_once_per_save() {
     assert_eq!(heard.try_iter().collect::<Vec<_>>(), [NOTICES]);
     let again = Preferences::open(home.path().join("settings.json")).0;
     assert_eq!(stored(&again), json!({
-        "paused":true, "mode":"panel", "panel_seconds":10, "quiet_button":false, "pulse":false
+        "paused":true, "mode":"panel", "panel_seconds":10, "quiet_button":true, "pulse":false
     }));
     assert_eq!(again.get::<Value>("island").unwrap(), Some(island));
     assert_eq!(again.get::<Value>(DEMOTIONS).unwrap(), Some(limits));

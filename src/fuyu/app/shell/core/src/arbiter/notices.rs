@@ -43,7 +43,7 @@ impl Default for Notices {
         Self {
             wishes: Wishes::default(),
             paused: false,
-            quiet_button: true,
+            quiet_button: false,
             mode: Mode::Banner,
             panel_seconds: 8,
             pulse: true,

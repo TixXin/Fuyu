@@ -56,6 +56,22 @@ fn duplicate_names_use_only_the_selected_pair_even_after_reordering() {
 }
 
 #[test]
+fn the_bell_stays_off_the_island_until_it_is_switched_on() {
+    let snapshot = Snapshot::default();
+    let fields = sections(&snapshot, Lang::Zh).remove(0).fields;
+    let bell = fields.iter().find(|field| field.key == BELL).unwrap();
+    assert_eq!(bell.control.value(), Some(Value::Flag(false)));
+    let home = tempfile::tempdir().unwrap();
+    let desk = Desk::new(Preferences::open(home.path().join("settings.json")).0);
+    let target = Setting::from_field(BELL, &Value::Flag(true), &snapshot).unwrap();
+    let change = Change { from: Snapshot::read(&desk).raw.unwrap(), target, undo: false };
+    assert_eq!(change.original(), Setting::Bell(false));
+    let (result, after) = change.run(&desk);
+    assert_eq!(result, Ok(NoticeSave::Saved));
+    assert!(after.values.quiet_button && !after.values.paused);
+}
+
+#[test]
 fn panel_time_is_an_independent_integer_and_is_not_sent_when_switching_styles() {
     let mut snapshot = Snapshot::default();
     assert!(Setting::from_field(SECONDS, &Value::Number(5.0), &snapshot).is_none());

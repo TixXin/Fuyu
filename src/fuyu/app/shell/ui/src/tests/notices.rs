@@ -21,7 +21,7 @@ fn simple() -> Notice {
 #[gpui::test]
 fn paused_messages_reach_the_preview_once_and_open_the_right_page(cx: &mut TestAppContext) {
     let mut bench = bench(cx);
-    let mut settings = Notices { mode: Mode::Line, paused: true, ..Notices::default() };
+    let mut settings = Notices { mode: Mode::Line, paused: true, quiet_button: true, ..Notices::default() };
     configure(&mut bench, settings.clone());
     let reply = bench.ask(|island, window, cx| island.notify_user(simple(), window, cx));
     assert_eq!(reply, Reply::Queued { ahead: 0 });

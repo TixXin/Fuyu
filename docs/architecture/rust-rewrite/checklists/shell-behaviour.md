@@ -74,7 +74,7 @@ last_reviewed: 2026-12-25
 | B8 | 读不到鼠标按「不在岛上」；藏起来补一次离开。§1 | 已一样 | `ui/window.rs` 的 `show`、`ui/island/look.rs` 的 `watch_window_edge`。测试 `hiding_the_window_counts_as_leaving` |
 | B9 | 开合滑动中一直算悬停。§1 `acce903a8` | 已一样 | 新版窗口不动，只动形状，按画出来的形状判断。测试 `a_key_press_does_not_look_like_the_pointer_leaving`、`collapsing_or_leaving_the_window_drops_the_hold` |
 | B10 | 页头空白处点一下收起，点插件页里不收。§1 | 已一样 | `ui/panel.rs` 的 `header`、`ui/island/events.rs` 的 `header_clicked` |
-| B11 | 延时是 0 也先看鼠标是不是停在按钮上。§1 `1d5367a3e` | 已一样 | `ui/island/aiming.rs`。只有点了不开页的项目、铃铛和「+N」会拦，而且要压在它那一竖条上才拦，移开马上展开。旧版「朝按钮去先等 220 毫秒」只管消息上的操作按钮和小贴士，新版条上没有这两样，所以不接（接过一次，铃铛默认开着，整条岛都变慢）。测试 `the_bell_only_holds_the_island_back_while_the_pointer_is_on_it`、`a_button_on_the_bar_can_be_reached_and_the_rest_of_the_bar_still_opens` |
+| B11 | 延时是 0 也先看鼠标是不是停在按钮上。§1 `1d5367a3e` | 已一样 | `ui/island/aiming.rs`。只有点了不开页的项目、铃铛和「+N」会拦，而且要压在它那一竖条上才拦，移开马上展开。旧版「朝按钮去先等 220 毫秒」只管消息上的操作按钮和小贴士，新版条上没有这两样，所以不接（接过一次，那时铃铛默认显示，整条岛都变慢）。测试 `the_bell_only_holds_the_island_back_while_the_pointer_is_on_it`、`a_button_on_the_bar_can_be_reached_and_the_rest_of_the_bar_still_opens` |
 | B12 | 有消息横幅时悬停不展开。§1 `802a4f154` | 已一样 | `ui/island/events.rs` 的 `pointer`。测试 `the_pointer_keeps_a_banner_and_does_not_open_the_island` |
 | B13 | 上一条里，插件消息自己带按钮的除外（照样能悬停展开）。§1 | 拿不准 | 新版一律不展开。横幅现在长在岛自己身上，除外可能没意义了，要定一下 |
 | B14 | 悬停预览层，每 4 秒轮换。§1 悬停；岛.md「悬停预览层与页头滚轮切页」 | 已一样 | `core/bar/peek.rs`、`ui/peek.rs`、`ui/island/peek.rs`、`settings/src/island/peek.rs`、`main/plugins/hovers.rs`。单双卡、4 秒轮换（停在卡面上暂停）、指着收起条项目跟卡片、加急限时、空态概览/时钟/隐藏和继续停留自动展开都已接通；按插件隐藏和排先后等设置页传入 `Point::Hover` 清单后再补控件。测试 `ui::tests::peek`、`app-fuyu` 的 `hovered::` |

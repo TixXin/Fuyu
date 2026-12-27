@@ -15,7 +15,7 @@ use app_kit::{
 use app_shell_core::arbiter::notices::{Mode, Notices};
 use gpui::{Context, FocusHandle, SharedString, Window};
 
-pub(super) use self::setting::{MODE, PAUSED, SECONDS, SOURCE};
+pub(super) use self::setting::{BELL, MODE, PAUSED, SECONDS, SOURCE};
 use self::setting::{MODES, STATES, Setting, enabled, mode_option, source_id, state_option};
 use super::FreshSettings;
 use crate::{NoticeSave, NoticeSaveError, NoticeSnapshot, NoticeSourceState, Offer, Source, Word, pages::NOTICES};
@@ -117,6 +117,9 @@ fn make_sections(snapshot: &Snapshot, lang: Lang, for_index: bool) -> Vec<Sectio
     if values.paused {
         pause.help = Word::NoticeResumeHint.shared(lang);
     }
+    let bell = Field::new(BELL, Word::NoticeBell.shared(lang), Control::Toggle(values.quiet_button))
+        .default(Value::Flag(defaults.quiet_button))
+        .help(Word::NoticeBellHint.shared(lang));
     let mut style = Section {
         title: Word::NoticeStyle.shared(lang),
         fields: vec![select(
@@ -171,7 +174,7 @@ fn make_sections(snapshot: &Snapshot, lang: Lang, for_index: bool) -> Vec<Sectio
     } else if !for_index {
         by_source.hint = Word::NoticeDefaultHint.shared(lang);
     }
-    vec![Section { fields: vec![pause], ..Section::default() }, style, by_source]
+    vec![Section { fields: vec![pause, bell], ..Section::default() }, style, by_source]
 }
 
 type Outcome = Result<NoticeSave, NoticeSaveError>;

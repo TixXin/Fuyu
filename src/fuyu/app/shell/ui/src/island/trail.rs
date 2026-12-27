@@ -399,6 +399,7 @@ fn moved(start: Point<Pixels>, end: Point<Pixels>) -> bool {
 #[cfg(test)]
 mod tests {
     use app_kit::{Amount, time_text::Clock};
+    use app_shell_core::arbiter::notices::Notices;
     use gpui::TestAppContext;
 
     use super::{Island, QUIET, TrailRoute};
@@ -485,7 +486,8 @@ mod tests {
     fn quiet_buttons_and_pictures_never_bind_to_plugin_actions(cx: &mut TestAppContext) {
         let mut bench = bench(cx);
         bench.ask(|island, window, cx| {
-            island.configure_notices(Default::default(), Default::default(), window, cx);
+            let settings = Notices { quiet_button: true, ..Notices::default() };
+            island.configure_notices(settings, Default::default(), window, cx);
             let quiet = (trail(QUIET, None), TrailId::new());
             let item = (trail("clock", None), TrailId::new());
             island.set_bound_trail(vec![quiet, item], cx);
