@@ -40,8 +40,10 @@ impl FreshSettings {
         let SettingsPlace { page, panel, search, filter, plugins, scroll, list } = place;
         if pages::is_known(&page) {
             self.go(page.into(), window, cx);
+            self.trail = super::trail::Trail::default();
         }
         self.shelf.shown = filter;
+        self.shelf.held.clear();
         self.shelf.query = plugins.clone().into();
         self.shelf.search.update(cx, |input, cx| input.set_text(plugins, window, cx));
         self.panels.panel = panel;
@@ -67,6 +69,9 @@ impl FreshSettings {
             }
         };
         self.go(page.into(), window, cx);
+        if !self.loaded {
+            self.trail = super::trail::Trail::default();
+        }
         self.wanted = field.map(Into::into);
         self.point_wanted(cx);
         cx.notify();

@@ -57,7 +57,12 @@ impl FreshSettings {
     }
 
     pub(super) fn show_beside(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(plugin) = pages::plugin_of(&self.at) else { return };
+        let Some(plugin) = pages::plugin_of(&self.at) else {
+            if !std::mem::replace(&mut self.beside.is_bare, true) {
+                self.beside.form.update(cx, |form, cx| form.respec(FormSpec::default(), window, cx));
+            }
+            return;
+        };
         let lang = Theme::of(cx).lang;
         let sections: Vec<_> = [
             (Word::PluginPlaces, self.placed_fields(plugin, lang)),

@@ -315,6 +315,7 @@ impl FreshSettings {
                     this.known.same_draft(&before);
                     this.loaded = true;
                     this.plugins_reloaded(cx);
+                    this.leave_gone_plugin(window, cx);
                     this.home_reloaded(bar_error, window, cx);
                     this.prepare_appearance(window, cx);
                     this.fill(window, cx);
@@ -331,7 +332,7 @@ impl FreshSettings {
     }
 
     pub fn go(&mut self, to: SharedString, window: &mut Window, cx: &mut Context<Self>) {
-        let from = self.parent();
+        let (from, origin) = (self.parent(), self.origin);
         let before = from.map_or_else(|| self.at.clone(), SharedString::from);
         let parent = if self.at == to { from } else { pages::above(&to, &self.known.facts.cards) };
         let after = parent.map_or_else(|| to.clone(), SharedString::from);
@@ -350,7 +351,7 @@ impl FreshSettings {
             self.wanted = None;
             self.origin = parent.filter(|&page| self.at == page);
             let left = std::mem::replace(&mut self.at, to);
-            self.trail.left(left);
+            self.trail.left((left, origin));
             self.left_page();
             self.look_at_apps();
             self.problem = None;

@@ -7,7 +7,7 @@ use app_kit::{
 use fuyu_api::SettingKind;
 use gpui::SharedString;
 use pinyin_pro::{
-    options::{PinyinOptions, PinyinOutput, ToneType, TypeMode},
+    options::{PinyinOptions, PinyinOutput, ToneType, TypeMode, VMode},
     pinyin,
 };
 
@@ -50,6 +50,7 @@ fn spell(title: &str) -> String {
         tone_type: ToneType::None,
         type_mode: TypeMode::Array,
         remove_non_zh: true,
+        v: VMode::V,
         ..PinyinOptions::default()
     };
     let PinyinOutput::Arr(syllables) = pinyin(title, options) else {
@@ -65,7 +66,7 @@ fn is_spelled(spelling: &str, word: &str) -> bool {
 }
 
 pub(crate) fn sound(title: &str) -> String {
-    let options = PinyinOptions { tone_type: ToneType::None, type_mode: TypeMode::Array, ..PinyinOptions::default() };
+    let options = PinyinOptions { tone_type: ToneType::None, type_mode: TypeMode::Array, v: VMode::V, ..PinyinOptions::default() };
     match pinyin(title, options) {
         PinyinOutput::Arr(syllables) => syllables.concat().to_lowercase(),
         _ => title.to_lowercase(),
@@ -363,6 +364,7 @@ mod spelling {
         assert_eq!(rank("suanqi"), Some(2));
         assert_eq!(rank("uan"), None);
         assert_eq!(rank("ji"), None);
+        assert!(sounds_like("过滤", "guolv"));
         assert!(sounds_like("计算器", "jsq") && sounds_like("计算器", "jisuan"));
         assert!(!sounds_like("计算器", "ji") && !sounds_like("Calculator", "cal"));
     }

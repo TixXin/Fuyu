@@ -15,7 +15,7 @@ pub use blocks::{FormAction, Record, RecordEdit, Request};
 pub use reset::FormReset;
 pub use spec::{Control, Field, FormSpec, Section, Sounds, Value};
 
-use crate::{badge::Badge, button::Button, choice::Choice, control::{Cut, FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, popup::watch_bounds, select::Select, slider::Slider, textarea::{Textarea, TextareaSent, TextareaSpec}, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::Word};
+use crate::{badge::Badge, button::Button, choice::Choice, control::{Cut, FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, popup::watch_bounds, select::Select, slider::Slider, textarea::{Textarea, TextareaSent, TextareaSpec}, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::{Lang, Word}};
 
 use catch::Listening;
 use items::Items;
@@ -68,6 +68,8 @@ pub struct Form {
     reset_revision: usize,
     reset_press: Option<reset::ResetPress>,
     sounds: Option<Sounds>,
+    is_stale: bool,
+    search_lang: Option<Lang>,
 }
 
 impl EventEmitter<FormEvent> for Form {}
@@ -84,7 +86,7 @@ impl EventEmitter<FormBrowse> for Form {}
 
 impl Form {
     pub fn new(spec: FormSpec, _: &mut Context<Self>) -> Self {
-        Self { blocks: blocks::Blocks::default(), spec, query: SharedString::default(), search: None, inputs: HashMap::new(), longs: HashMap::new(), sliders: HashMap::new(), listening: None, pointed: None, unsent: HashMap::new(), reset_keys: HashMap::new(), reset_revision: 0, reset_press: None, sounds: None }
+        Self { blocks: blocks::Blocks::default(), spec, query: SharedString::default(), search: None, inputs: HashMap::new(), longs: HashMap::new(), sliders: HashMap::new(), listening: None, pointed: None, unsent: HashMap::new(), reset_keys: HashMap::new(), reset_revision: 0, reset_press: None, sounds: None, is_stale: false, search_lang: None }
     }
 
     pub fn sounding(mut self, sounds: Sounds) -> Self {
@@ -102,6 +104,7 @@ impl Form {
                 .any(|f| f.key == *key && matches!(f.control, Control::Credential { .. } | Control::Secret { .. }));
             credential(&self.spec) == credential(&spec)
         });
+        self.is_stale |= self.spec.name != spec.name;
         self.spec = spec;
         self.prune_blocks();
         if let Some((key, before)) = heard && (self.value(&key) != before || self.field(&key).is_none_or(|field| !field.blocked.is_empty())) {
@@ -311,6 +314,11 @@ impl Form {
             });
             (input, heard)
         });
+        if self.search_lang.replace(theme.lang).is_some_and(|lang| lang != theme.lang) {
+            let look = crate::input::draw(|_, _| Icon::new("search").size(Size::S).paint(Tone::Dim).into_any_element());
+            let word = Word::Search.shared(theme.lang);
+            input.update(cx, |input, cx| input.respec(InputSpec { name: word.clone(), placeholder: word, send: SendWhen::Every, before: Some(look), ..InputSpec::default() }, window, cx));
+        }
         let (input, this) = (input.clone(), cx.entity().downgrade());
         let clear = (!self.query.is_empty()).then(|| {
             Button::icon_only("clear-search", "x", Word::Clear.shared(theme.lang)).on_press(move |window, cx| {
@@ -547,6 +555,12 @@ fn typed(control: &Control) -> Option<SharedString> {
 impl Render for Form {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::of(cx);
+        if std::mem::take(&mut self.is_stale) && !self.query.is_empty() {
+            self.query = SharedString::default();
+            if let Some((input, _)) = &self.search {
+                input.update(cx, |input, cx| input.set_text("", window, cx));
+            }
+        }
         let search = self.spec.search.then(|| self.search(&theme, window, cx));
         let query = if self.spec.search { self.query.clone() } else { SharedString::default() };
         for field in self.spec.sections.iter_mut().flat_map(|section| &mut section.fields) {

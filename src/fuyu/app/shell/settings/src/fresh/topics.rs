@@ -230,13 +230,15 @@ impl FreshSettings {
             }
             self.tell(move |source| source.let_phone_allow(&public, may), window, cx);
         } else if let Some((plugin, command)) = commands::parts(key) {
-            if let Some(keys) = text() {
-                self.set_keys(plugin.to_owned(), command.to_owned(), keys, window, cx);
-            }
+            let Some(keys) = text() else { return false };
+            return self.set_keys(plugin.to_owned(), command.to_owned(), keys, window, cx);
         } else if let Some(write) = self.written(key, value) {
             self.tell(move |source| write(source).map(|_| ()), window, cx);
             if key.starts_with(desktop::PREFIX) {
                 self.reload(cx);
+            }
+            if pages::is_on_bar(key) {
+                self.idle_placed(window, cx);
             }
         } else {
             self.problem = None;
@@ -252,14 +254,15 @@ impl FreshSettings {
         self.tell(move |source| source.choose_deputy(chosen.as_deref()), window, cx);
     }
 
-    fn set_keys(&mut self, plugin: String, command: String, keys: String, window: &mut Window, cx: &mut Context<Self>) {
+    fn set_keys(&mut self, plugin: String, command: String, keys: String, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let mut all = self.known.facts.commands.iter_mut();
-        let Some(known) = all.find(|one| one.plugin == plugin && one.id == command) else { return };
+        let Some(known) = all.find(|one| one.plugin == plugin && one.id == command) else { return false };
         known.key.clone_from(&keys);
         known.not_free = None;
         let kept = (keys != known.usual).then_some(keys);
         self.tell(move |source| source.set_key(&plugin, &command, kept.as_deref()), window, cx);
         self.reload(cx);
+        true
     }
 
     pub(super) fn pick_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -291,8 +294,9 @@ impl FreshSettings {
     fn undo_topic(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(mut done) = self.topics.done.take().filter(|done| done.page == self.at && !done.undone) else { return };
         let Some(from) = done.from.take() else { return };
-        self.return_to(&done.key, from, window, cx);
-        self.topics.done = Some(Done { undone: true, ..done });
+        if self.return_to(&done.key, from, window, cx) {
+            self.topics.done = Some(Done { undone: true, ..done });
+        }
         cx.notify();
     }
 

@@ -9,15 +9,17 @@ use crate::{Facts, Word};
 
 const MOST: usize = 50;
 
+type Stop = (SharedString, Option<&'static str>);
+
 #[derive(Default)]
 pub(super) struct Trail {
-    past: Vec<SharedString>,
-    ahead: Vec<SharedString>,
+    past: Vec<Stop>,
+    ahead: Vec<Stop>,
     is_walking: bool,
 }
 
 impl Trail {
-    pub(super) fn left(&mut self, page: SharedString) {
+    pub(super) fn left(&mut self, page: Stop) {
         if self.is_walking {
             return;
         }
@@ -28,10 +30,10 @@ impl Trail {
         }
     }
 
-    fn next(&mut self, back: bool, stands: impl Fn(&str) -> bool) -> Option<SharedString> {
+    fn next(&mut self, back: bool, stands: impl Fn(&str) -> bool) -> Option<Stop> {
         let pages = if back { &mut self.past } else { &mut self.ahead };
         while let Some(page) = pages.pop() {
-            if stands(&page) {
+            if stands(&page.0) {
                 return Some(page);
             }
         }
@@ -40,10 +42,10 @@ impl Trail {
 
     fn has(&self, back: bool, stands: impl Fn(&str) -> bool) -> bool {
         let pages = if back { &self.past } else { &self.ahead };
-        pages.iter().any(|page| stands(page))
+        pages.iter().any(|(page, _)| stands(page))
     }
 
-    fn came(&mut self, back: bool, from: SharedString) {
+    fn came(&mut self, back: bool, from: Stop) {
         if back { &mut self.ahead } else { &mut self.past }.push(from);
     }
 }
@@ -69,19 +71,30 @@ impl FreshSettings {
     }
 
     pub(super) fn step(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let (at, facts) = (self.at.clone(), &self.known.facts);
-        let to = self.trail.next(back, |page| stands(page, &at, facts));
-        let Some(to) = to else {
-            if back {
-                self.up(window, cx);
-            }
-            return;
-        };
+        let (at, facts) = ((self.at.clone(), self.origin), &self.known.facts);
+        let to = self.trail.next(back, |page| stands(page, &at.0, facts));
+        let Some((to, origin)) = to.or_else(|| Some((self.parent().filter(|_| back)?.into(), None))) else { return };
+        self.walk(to, window, cx);
+        if let Some(origin) = origin {
+            self.origin = Some(origin);
+            self.panels.point(&self.at, &origin.into(), cx);
+        }
+        self.trail.came(back, at);
+        cx.stop_propagation();
+    }
+
+    fn walk(&mut self, to: SharedString, window: &mut Window, cx: &mut Context<Self>) {
         self.trail.is_walking = true;
         self.enter(to, window, cx);
         self.trail.is_walking = false;
-        self.trail.came(back, at);
-        cx.stop_propagation();
+    }
+
+    pub(super) fn leave_gone_plugin(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let facts = &self.known.facts;
+        let is_gone = !facts.cards.is_empty() && pages::plugin_of(&self.at).is_some_and(|plugin| !facts.has_plugin(plugin));
+        if is_gone && let Some(above) = self.parent() {
+            self.walk(above.into(), window, cx);
+        }
     }
 }
 
@@ -93,19 +106,19 @@ mod tests {
     fn steps_go_back_and_forward_and_a_new_page_ends_the_way_ahead() {
         let mut trail = Trail::default();
         for page in ["home", "look", "gone"] {
-            trail.left(page.into());
+            trail.left((page.into(), None));
         }
         let stands = |page: &str| page != "gone";
-        assert_eq!(trail.next(true, stands).as_deref(), Some("look"));
-        trail.came(true, "network".into());
-        assert_eq!(trail.next(false, stands).as_deref(), Some("network"));
-        trail.came(false, "look".into());
-        assert_eq!(trail.next(true, stands).as_deref(), Some("look"));
-        trail.came(true, "network".into());
-        trail.left("look".into());
+        assert_eq!(trail.next(true, stands).unwrap().0, "look");
+        trail.came(true, ("network".into(), None));
+        assert_eq!(trail.next(false, stands).unwrap().0, "network");
+        trail.came(false, ("look".into(), None));
+        assert_eq!(trail.next(true, stands).unwrap().0, "look");
+        trail.came(true, ("network".into(), None));
+        trail.left(("look".into(), None));
         assert_eq!(trail.next(false, stands), None);
         for page in 0..80 {
-            trail.left(page.to_string().into());
+            trail.left((page.to_string().into(), None));
         }
         assert_eq!(trail.past.len(), MOST);
     }
