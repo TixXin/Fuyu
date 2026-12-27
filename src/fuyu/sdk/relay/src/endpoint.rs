@@ -20,9 +20,9 @@ impl Endpoint {
     /// Written by the app when it starts, so the relay knows which program may answer.
     pub fn record_program(&self, program: &Path) -> io::Result<()> {
         fs::create_dir_all(&self.home)?;
-        #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+        #[cfg_attr(not(any(windows, target_os = "macos")), allow(unused_mut))]
         let mut record = json!({ "program": program.to_string_lossy() });
-        #[cfg(target_os = "macos")]
+        #[cfg(any(windows, target_os = "macos"))]
         if let Some((pid, started)) = crate::os::running(std::process::id()) {
             record["pid"] = pid.into();
             record["started"] = started.into();
@@ -37,7 +37,7 @@ impl Endpoint {
         self.record()?["program"].as_str().map(PathBuf::from).filter(|path| path.is_absolute())
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(windows, target_os = "macos"))]
     pub(crate) fn process(&self) -> Option<(u32, u64)> {
         let record = self.record()?;
         Some((record["pid"].as_u64()?.try_into().ok()?, record["started"].as_u64()?))
@@ -57,10 +57,25 @@ impl Endpoint {
     #[cfg(any(windows, target_os = "macos"))]
     pub(crate) fn key(&self, user: &str) -> String {
         use sha2::{Digest, Sha256};
-        let home = self.home.to_string_lossy().replace('\\', "/");
-        let home = home.trim_end_matches('/').to_lowercase();
+        let home = real(&self.home).to_string_lossy().replace('\\', "/").to_lowercase();
+        let home = match home.strip_prefix("//?/unc/") {
+            Some(unc) => format!("//{unc}"),
+            None => home.strip_prefix("//?/").unwrap_or(&home).to_owned(),
+        };
+        let home = home.trim_end_matches('/');
         let digest = Sha256::digest(format!("{user}\n{home}").as_bytes());
         crate::message::hex(&digest.as_slice()[..16])
+    }
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn real(path: &Path) -> PathBuf {
+    match fs::canonicalize(path) {
+        Ok(real) => real,
+        Err(_) => match (path.parent(), path.file_name()) {
+            (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => real(parent).join(name),
+            _ => path.to_path_buf(),
+        },
     }
 }
 

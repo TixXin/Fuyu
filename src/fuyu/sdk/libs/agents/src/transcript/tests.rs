@@ -124,3 +124,55 @@ fn a_file_that_is_not_there_says_so() {
     let found = now(page(&FakeFs::default(), PATH, Format::Claude, 0));
     assert_eq!(found.missing, Some(Missing::Gone));
 }
+
+#[test]
+fn a_line_past_two_megabytes_stays_within_the_host_read_limit_and_never_says_gone() {
+    use fuyu_plugin::{Failure, api::{BoxFuture, Caller}};
+    use fuyu_system_base::blob::MAX_READ;
+    use fuyu_system_data::fs::{At, Contents, Edit, Fs, KnownDirs, Listing, Put, Read, Remove, Rename, Stat, Status};
+
+    struct CappedFs(FakeFs);
+
+    impl Fs for CappedFs {
+        fn read(&self, caller: Caller, request: Read) -> BoxFuture<'_, Result<Contents, Failure>> {
+            Box::pin(async move {
+                let contents = self.0.read(caller, request.clone()).await?;
+                let len = match &contents.content {
+                    fuyu_system_base::Content::Bytes(bytes) => bytes.0.len() as u64,
+                    fuyu_system_base::Content::Text(text) => text.len() as u64,
+                    fuyu_system_base::Content::Blob(_) => 0,
+                };
+                if !request.blob && len > MAX_READ {
+                    return Err(Failure::new("invalid", "exceeds MAX_READ"));
+                }
+                Ok(contents)
+            })
+        }
+        fn write(&self, caller: Caller, request: Put) -> BoxFuture<'_, Result<(), Failure>> { self.0.write(caller, request) }
+        fn edit(&self, caller: Caller, request: Edit) -> BoxFuture<'_, Result<(), Failure>> { self.0.edit(caller, request) }
+        fn undo(&self, caller: Caller, request: At) -> BoxFuture<'_, Result<bool, Failure>> { self.0.undo(caller, request) }
+        fn append(&self, caller: Caller, request: Put) -> BoxFuture<'_, Result<(), Failure>> { self.0.append(caller, request) }
+        fn list(&self, caller: Caller, request: At) -> BoxFuture<'_, Result<Listing, Failure>> { self.0.list(caller, request) }
+        fn stat(&self, caller: Caller, request: Stat) -> BoxFuture<'_, Result<Vec<Status>, Failure>> { self.0.stat(caller, request) }
+        fn create_dir(&self, caller: Caller, request: At) -> BoxFuture<'_, Result<(), Failure>> { self.0.create_dir(caller, request) }
+        fn rename(&self, caller: Caller, request: Rename) -> BoxFuture<'_, Result<(), Failure>> { self.0.rename(caller, request) }
+        fn remove(&self, caller: Caller, request: Remove) -> BoxFuture<'_, Result<(), Failure>> { self.0.remove(caller, request) }
+        fn trash(&self, caller: Caller, request: At) -> BoxFuture<'_, Result<(), Failure>> { self.0.trash(caller, request) }
+        fn known_dirs(&self, caller: Caller, request: ()) -> BoxFuture<'_, Result<KnownDirs, Failure>> { self.0.known_dirs(caller, request) }
+    }
+
+    let record = user("开头") + &agent("好") + &tool_result(3_200_000) + &agent("读完了");
+    let fs = CappedFs(FakeFs::default());
+    fs.0.put(PATH, record);
+    let (mut all, mut before) = (Vec::new(), 0);
+    loop {
+        let found = now(page(&fs, PATH, Format::Claude, before));
+        assert_eq!(found.missing, None);
+        all.splice(0..0, found.entries.into_iter().map(|one| one.text));
+        before = found.before;
+        if before == 0 {
+            break;
+        }
+    }
+    assert_eq!(all, ["开头", "好", "读完了"]);
+}

@@ -263,7 +263,6 @@ pub(crate) fn connect(endpoint: &Endpoint) -> Connect {
 }
 
 fn trusted(pipe: &Handle, endpoint: &Endpoint, user: &str) -> bool {
-    let Some(expected) = endpoint.program() else { return false };
     let mut owner: PSID = null_mut();
     let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();
     let status = unsafe {
@@ -287,6 +286,11 @@ fn trusted(pipe: &Handle, endpoint: &Endpoint, user: &str) -> bool {
     if !owned || unsafe { GetNamedPipeServerProcessId(pipe.0, &mut server) } == 0 {
         return false;
     }
+    let recorded = endpoint.process();
+    if recorded.is_some() && recorded == running(server) {
+        return true;
+    }
+    let Some(expected) = endpoint.program() else { return false };
     program_of(server).is_some_and(|program| same_file(Path::new(&program), &expected))
 }
 
@@ -374,6 +378,10 @@ pub fn ancestors() -> Vec<Ancestor> {
         current = parent;
     }
     chain
+}
+
+pub(crate) fn running(process: u32) -> Option<(u32, u64)> {
+    Some((process, started(process)?))
 }
 
 fn started(process: u32) -> Option<u64> {

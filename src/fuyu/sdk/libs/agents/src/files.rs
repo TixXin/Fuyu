@@ -23,15 +23,29 @@ pub enum Found {
     Refused,
 }
 
+fn absolute_folder(raw: &str, home: &str) -> Option<String> {
+    let raw = raw.trim();
+    if raw.is_empty() || raw.contains('\0') {
+        return None;
+    }
+    let expanded = match raw.strip_prefix('~') {
+        Some(rest) if !home.is_empty() && (rest.is_empty() || rest.starts_with(['/', '\\'])) => {
+            format!("{}{}", home, rest.replace('\\', "/"))
+        }
+        _ => raw.replace('\\', "/"),
+    };
+    let is_abs = expanded.starts_with('/')
+        || (expanded.as_bytes().first().is_some_and(u8::is_ascii_alphabetic) && expanded.get(1..3) == Some(":/"));
+    is_abs.then_some(expanded)
+}
+
 /// `name` in the configuration folder: the chosen one, else the environment's, else `dir` in the home.
 pub fn config_file(configured: &str, from_env: &str, home: &str, dir: &str, name: &str) -> String {
-    let absolute = from_env.starts_with(['/', '\\']) || from_env.get(1..3).is_some_and(|colon| colon == ":/" || colon == ":\\");
-    let reported = if absolute { from_env } else { "" };
-    let folder = [configured, reported].into_iter().find(|folder| !folder.trim().is_empty());
-    let folder = match folder {
-        Some(folder) => folder.replace('\\', "/"),
-        None => format!("{}/{dir}", home.replace('\\', "/").trim_end_matches('/')),
-    };
+    let home = home.trim().replace('\\', "/");
+    let home = home.trim_end_matches('/');
+    let folder = absolute_folder(configured, home)
+        .or_else(|| absolute_folder(from_env, home))
+        .unwrap_or_else(|| format!("{home}/{dir}"));
     format!("{}/{name}", folder.trim_end_matches('/'))
 }
 
@@ -102,4 +116,30 @@ pub async fn edit(fs: &dyn Fs, path: &str, from: String, content: String, undo: 
 pub async fn undo(fs: &dyn Fs, path: &str) -> Result<bool, String> {
     let undone = fs.undo(Caller::default(), At::new(path.to_owned())).await;
     undone.map_err(|failure| failure.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::config_file;
+
+    #[test]
+    fn config_file_trims_expands_tilde_and_skips_relative_folders() {
+        assert_eq!(
+            config_file("  ~/.claude/ ", "", "C:\\Users\\me\\", ".claude", "settings.json"),
+            "C:/Users/me/.claude/settings.json"
+        );
+        assert_eq!(config_file("~", "", "/Users/me", ".claude", "settings.json"), "/Users/me/settings.json");
+        assert_eq!(
+            config_file(" ~\\codex ", "", "C:/Users/me", ".codex", "config.toml"),
+            "C:/Users/me/codex/config.toml"
+        );
+        assert_eq!(
+            config_file("relative/folder", " ~/.env-claude ", "/Users/me", ".claude", "settings.json"),
+            "/Users/me/.env-claude/settings.json"
+        );
+        assert_eq!(
+            config_file("relative/folder", "also/relative", "C:/Users/me", ".claude", "settings.json"),
+            "C:/Users/me/.claude/settings.json"
+        );
+    }
 }
