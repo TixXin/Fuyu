@@ -147,7 +147,14 @@ impl Entry {
         let now = |field: &Setting| self.now(field).clone();
         is_wanted(&self.settings, &s.key, &now)
             && s.disabled_if().is_ok_and(|tests| tests.is_empty() || !conditions_hold(&self.settings, &tests, &now))
-            && (!s.extra.contains_key("options_from") || self.values.running && self.ready(s))
+            && (!s.extra.contains_key("options_from") || self.ready(s) && self.has_choice_action(s))
+    }
+
+    pub(crate) fn has_choice_action(&self, s: &Setting) -> bool {
+        let current = self.now(s);
+        !s.options.is_empty()
+            || !s.default.is_null() && !crate::spec::same(current, &s.default)
+            || s.kind == SettingKind::Multi && current.as_array().is_some_and(|items| !items.is_empty())
     }
 
     pub(crate) fn watching(&self, names: &[String]) -> Option<BTreeMap<String, Value>> {
@@ -183,24 +190,24 @@ impl Entry {
         self.values.queried.get(&s.key).is_some_and(|asked| self.query(&s.key).as_ref() == Some(asked))
     }
 
+    pub(crate) fn set_current(&mut self, key: &str, value: Value) {
+        for field in &mut self.settings {
+            if self.values.queried.is_empty() { break; }
+            let dependency = self.values.queried.get(&field.key).and_then(|query| query.values.get(key));
+            if dependency.is_some_and(|old| old != &value) {
+                self.values.queried.remove(&field.key);
+                self.values.results.remove(&field.key);
+                field.options.clear();
+            }
+        }
+        self.values.insert(key.to_owned(), value);
+    }
+
     pub fn receive_options(&mut self, query: SettingsQuery, answer: SettingsOptions) -> bool {
         if answer.key != query.key || self.query(&query.key).as_ref() != Some(&query)
             || Setting::check_options(&answer.items).is_err() { return false; }
         let Some(s) = self.settings.iter_mut().find(|s| s.key == answer.key) else { return false };
-        let mut items = answer.items;
-        let selected = self.values.current.get(&s.key).unwrap_or(&s.default);
-        let old: &[Value] = selected.as_array().map_or_else(|| std::slice::from_ref(selected), Vec::as_slice);
-        if !selected.is_null() {
-            for value in old.iter().chain(std::iter::once(&s.default).filter(|v| !v.is_array() && !v.is_null()))
-                .chain(s.default.as_array().into_iter().flatten()) {
-                let same = |option: &Value| crate::spec::same(option.get("value").unwrap_or(option), value);
-                if !items.iter().any(same) {
-                    items.push(s.options.iter().find(|option| same(option)).unwrap_or(value).clone());
-                }
-            }
-        }
-        if Setting::check_options(&items).is_err() { return false; }
-        s.options = items;
+        s.options = answer.items;
         self.values.queried.insert(answer.key, query);
         true
     }
