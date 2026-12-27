@@ -195,7 +195,7 @@ impl FreshSettings {
         made.child(self.line("state", state, Tone::Warn))
             .child(self.line("why", why, Tone::Dim).size(Size::S))
             .child(buttons(vec![
-                button("usual", Word::ReopenUsual, Reopen::Usual).tone(Tone::Accent),
+                button("usual", Word::ReopenUsual, Reopen::Usual).style(ButtonStyle::Primary),
                 button("safe", Word::ReopenSafe, Reopen::Safe),
             ]))
     }

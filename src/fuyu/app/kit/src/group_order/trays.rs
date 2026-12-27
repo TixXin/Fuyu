@@ -219,6 +219,7 @@ impl GroupOrder {
 
     fn head(&self, group: usize, stands: bool, theme: &Rc<Theme>) -> impl IntoElement + use<> {
         let column = &self.spec.groups[group];
+        let count = self.count_now(group);
         let colors = theme.colors;
         let is_store = self.spec.trays[group].kind == TrayKind::Store;
         let marks = (self.spec.is_column(group) && self.spec.columns() > 1).then(|| {
@@ -240,7 +241,19 @@ impl GroupOrder {
             .sized(theme, Size::S)
             .children(marks)
             .child(div().min_w_0().truncate().font_weight(FontWeight::SEMIBOLD).child(column.title.clone()))
-            .when(column.count > 0, |made| made.child(div().flex_none().text_color(colors.dim).child(column.count.to_string())))
+            .when(count > 0, |made| made.child(div().flex_none().text_color(colors.dim).child(count.to_string())))
+    }
+
+    fn count_now(&self, group: usize) -> usize {
+        let count = self.spec.groups[group].count;
+        let Some(drag) = &self.drag else { return count };
+        let aimed = drag.gap.and_then(|gap| gap.group);
+        let from = self.spec.range(group).contains(&drag.from);
+        match (from, aimed) {
+            (true, Some(to)) if to != group => count - 1,
+            (false, Some(to)) if to == group => count + 1,
+            _ => count,
+        }
     }
 
     fn hole(&self, theme: &Theme) -> Option<AnyElement> {

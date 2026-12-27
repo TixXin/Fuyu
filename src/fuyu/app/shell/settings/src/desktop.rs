@@ -81,7 +81,7 @@ pub fn sections(now: &Saved, widgets: &[Offer], waiting: usize, lang: Lang) -> V
             )
             .help(say(
                 (
-                    "锁定只限制拖动和缩放，点穿可以单独设置。",
+                    "锁定只限制拖动和缩放，点穿可以单独设",
                     "Locking prevents moving and resizing. Click-through is set separately.",
                 ),
                 lang,

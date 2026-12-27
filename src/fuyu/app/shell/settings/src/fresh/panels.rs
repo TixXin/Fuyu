@@ -201,7 +201,7 @@ impl Panels {
 
     pub(super) fn capsule(&self, on_right: bool, cx: &Context<FreshSettings>) -> Capsule {
         let this = cx.entity().downgrade();
-        let mut made = Capsule::new(("panels", usize::from(on_right)), Word::Pages.shared(self.lang));
+        let mut made = Capsule::new(("panels", usize::from(on_right)), Word::SidebarShows.shared(self.lang));
         for (_, id, word, icon) in Panel::ALL {
             made = made.option(id, word.shared(self.lang), icon);
         }

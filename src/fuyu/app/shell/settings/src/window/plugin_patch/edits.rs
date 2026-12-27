@@ -110,7 +110,7 @@ impl SettingsWindow {
             }
         }
         if found {
-            self.show_review(spec::text(self.lang, "表单已刷新，请核对草稿。", "Form refreshed. Review your drafts."));
+            self.show_review(spec::text(self.lang, "这一页刚刷新了，看一眼你写到一半的内容", "Form refreshed. Review your drafts."));
         }
     }
 

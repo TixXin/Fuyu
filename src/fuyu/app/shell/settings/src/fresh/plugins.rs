@@ -4,7 +4,7 @@ use std::{cell::RefCell, collections::{HashMap, hash_map::Entry as Slot}, sync::
 
 use app_kernel::{Status, supports_runtime};
 use app_kit::{
-    Lang, Opt, Size, Theme, Tone,
+    Lang, Opt, Radius, Size, Theme, Tone,
     button::Button,
     choice::Choice,
     empty::{Empty, EmptyKind},
@@ -25,8 +25,8 @@ use super::{FreshSettings, panels::looks};
 use crate::{Act, Card, Word, spec::said};
 use row::Row;
 
-const OUTDENT: f32 = 13.5;
 const BETWEEN: f32 = 2.0;
+const AROUND: f32 = 4.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) enum Shown {
@@ -312,17 +312,20 @@ impl FreshSettings {
                     }).collect::<Vec<_>>()
                 }).unwrap_or_default()
             };
-            uniform_list("plugins", count, draw).track_scroll(&self.shelf.scroll).size_full().into_any_element()
+            let theme = Theme::of(cx).on_sheet(self.ground);
+            let tall = (Entry::HEIGHT + BETWEEN) * count as f32 + AROUND * 2.0;
+            div().w_full().h(unit(tall)).max_h_full().p(unit(AROUND)).rounded(theme.radius(Radius::Large)).bg(theme.colors.card).overflow_hidden()
+                .child(uniform_list("plugins", count, draw).track_scroll(&self.shelf.scroll).size_full())
+                .into_any_element()
         };
         div()
             .size_full()
             .px(unit(SideShell::INSET))
             .pt(unit(20.0))
-            .flex()
-            .flex_col()
+            .child(div().size_full().max_w(unit(super::body::FORM_WIDTH)).mx_auto().flex().flex_col()
             .child(self.shelf.toolbar(lang, cx))
             .child(self.market_row(lang, cx))
-            .child(div().flex_1().min_h_0().mx(unit(-OUTDENT)).child(list))
+            .child(div().flex_1().min_h_0().w_full().pb(unit(SideShell::INSET)).child(list)))
             .into_any_element()
     }
 

@@ -217,7 +217,11 @@ impl FreshSettings {
             .child(self.market_tools(shop, theme, cx))
             .children(trouble)
             .children(nothing)
-            .children(rows)
+            .children((!rows.is_empty()).then(|| {
+                let line = theme.on_sheet(self.ground).colors.line;
+                let rows = rows.into_iter().enumerate().map(move |(at, row)| div().w_full().when(at > 0, |made| made.border_t_1().border_color(line)).child(row));
+                Stack::new("goods").fill(Fill::Card).children(rows)
+            }))
             .child(self.market_foot(shop, theme, cx))
             .into_any_element()
     }
@@ -231,7 +235,7 @@ impl FreshSettings {
         let (this, plugin, also_moved) = (cx.weak_entity(), good.id.clone(), good.moved.is_some());
         Some(Button::new("put", word.shared(lang))
             .name(format!("{}: {}", said(&good.title, lang), word.text(lang)))
-            .tone(if good.can_update { Tone::Accent } else { Tone::Plain })
+            .style(if good.can_update { ButtonStyle::Primary } else { ButtonStyle::Plain })
             .busy(good.going.is_some() || self.busy.contains_key(&good.id))
             .disabled(!app_kernel::supports_runtime(good.runtime) || is_barred(good))
             .when(also_moved, |button| button.confirm(Word::ShopUpdateMoved.shared(lang)))
@@ -287,7 +291,7 @@ impl FreshSettings {
                 .child(Icon::new(icon).size(Size::Xl).paint(Tone::Accent))
                 .child(div().flex_1().min_w_0().child(about)))
             .child(div().flex_none().ml_auto().flex().items_center().gap(theme.space(Size::Xs)).children(self.put_button(good, lang, cx)).children(settings).child(details));
-        Stack::new(SharedString::from(good.id.clone())).name(title).fill(Fill::Card).padded(Size::L).gap(Size::L)
+        Stack::new(SharedString::from(good.id.clone())).name(title).padded(Size::L).gap(Size::L)
             .child(line)
             .children(is_open.then(|| self.more_of(good, lang, cx)))
             .into_any_element()

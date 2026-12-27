@@ -1,6 +1,6 @@
 use app_kit::{
     Lang, Size, Theme, Tone,
-    button::Button,
+    button::{Button, ButtonStyle},
     entry::Entry,
     icon::{Icon, IconSource},
     stack::{Fill, Stack},
@@ -50,7 +50,7 @@ impl FreshSettings {
         let button = label.map(|label| {
             let this = cx.weak_entity();
             Button::new("check", label.shared(lang)).size(Size::L).busy(is_busy)
-                .tone(if stands_out { Tone::Accent } else { Tone::Plain })
+                .style(if stands_out { ButtonStyle::Primary } else { ButtonStyle::Plain })
                 .on_press(move |window, cx| {
                     let _ = this.update(cx, |this, cx| this.pick_update(window, cx));
                 })
