@@ -130,7 +130,7 @@ fn fixed(now: &IslandSettings, facts: &Facts, lang: Lang) -> Vec<Field> {
     }
     let value = SharedString::from(now.fixed_page.clone().unwrap_or_default());
     let mut options = vec![Opt::new("", say(("还没选", "None yet"), lang))];
-    options.extend(facts.pages.iter().map(|page| page.option(lang)));
+    options.extend(facts.pages.iter().map(|page| Opt::new(page.key.clone(), facts.page_name(page, lang))));
     if !options.iter().any(|option| option.id == value) {
         options.push(Opt::new(value.clone(), value.clone()));
     }
@@ -176,7 +176,7 @@ fn by_page(now: &IslandSettings, facts: &Facts, lang: Lang) -> Vec<Field> {
             };
             Field::new(
                 key(&format!("{BY_PAGE}{}", page.key)),
-                page.name(lang),
+                facts.page_name(page, lang),
                 control,
             )
             .default(Value::Text(SharedString::default()))

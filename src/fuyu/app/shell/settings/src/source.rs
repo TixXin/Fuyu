@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, path::PathBuf, pin::Pin};
 
 use app_kernel::{Status, Trace};
-use app_kit::{Lang, Opt, icon::IconSource};
+use app_kit::{Lang, icon::IconSource};
 use app_shell_core::{
     arbiter::notices::{Demotions, Mode, Notices},
     bar::items::{Offered, Placement},
@@ -39,8 +39,8 @@ impl Offer {
         }
     }
 
-    pub fn option(&self, lang: Lang) -> Opt {
-        Opt::new(self.key.clone(), self.name(lang))
+    pub fn plugin(&self) -> &str {
+        self.key.split_once('#').map_or(&self.key, |(plugin, _)| plugin)
     }
 }
 
@@ -84,6 +84,12 @@ pub struct Facts {
 impl Facts {
     pub fn card(&self, id: &str) -> Option<&Card> {
         self.cards.iter().find(|card| card.plugin == id)
+    }
+
+    pub fn page_name(&self, page: &Offer, lang: Lang) -> SharedString {
+        let owner = page.plugin();
+        let alone = self.pages.iter().filter(|other| other.plugin() == owner).count() == 1;
+        Some(said(&page.from, lang)).filter(|from| alone && !from.is_empty()).unwrap_or_else(|| page.name(lang))
     }
 
     pub fn has_plugin(&self, id: &str) -> bool {
