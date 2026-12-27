@@ -1,4 +1,4 @@
-use std::rc::Rc;
+use std::{cell::Cell, hash::{BuildHasher, RandomState}, rc::Rc};
 
 use crate::screen::Point;
 
@@ -25,6 +25,73 @@ pub struct Tint {
     pub alpha: u8,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Press {
+    at: Point,
+    watch: PressWatch,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PressWatch {
+    source: u64,
+    turn: u64,
+}
+
+impl PressWatch {
+    pub(crate) fn pressed(self, at: Point) -> Moment {
+        Moment::Pressed(Press { at, watch: self })
+    }
+}
+
+pub(crate) struct Presses {
+    source: u64,
+    last: Cell<u64>,
+    active: Cell<Option<PressWatch>>,
+    retry_stop: Cell<bool>,
+}
+
+impl Presses {
+    pub(crate) fn new() -> Self {
+        Self {
+            source: RandomState::new().hash_one(()),
+            last: Cell::new(0),
+            active: Cell::new(None),
+            retry_stop: Cell::new(false),
+        }
+    }
+
+    pub(crate) fn current(&self) -> Option<PressWatch> {
+        self.active.get()
+    }
+
+    pub(crate) fn position(&self, press: Press) -> Option<Point> {
+        (self.current() == Some(press.watch)).then_some(press.at)
+    }
+
+    pub(crate) fn follow(&self, on: bool, change: impl FnOnce(Option<PressWatch>) -> bool) -> bool {
+        if !on {
+            if self.active.take().is_none() && !self.retry_stop.get() {
+                return true;
+            }
+            let stopped = change(None);
+            self.retry_stop.set(!stopped);
+            return stopped;
+        }
+        if self.current().is_some() {
+            return true;
+        }
+        let Some(turn) = self.last.get().checked_add(1) else { return false };
+        self.last.set(turn);
+        let watch = PressWatch { source: self.source, turn };
+        if !change(Some(watch)) {
+            return false;
+        }
+        self.retry_stop.set(false);
+        self.active.set(Some(watch));
+        true
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Moment {
     Activated,
@@ -37,7 +104,7 @@ pub enum Moment {
     Resumed,
     SpaceChanged,
     AskedToClose,
-    Pressed(Point),
+    Pressed(Press),
     FrontChanged,
     ComfortChanged,
 }

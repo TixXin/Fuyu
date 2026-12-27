@@ -24,7 +24,7 @@ pub use comfort::{Comfort, low_power};
 pub use desktop::{Desk, Seen};
 #[cfg(target_os = "macos")]
 pub use mac::{haptic, menu, space};
-pub use panel::{Kind, Moment, Tint, Told};
+pub use panel::{Kind, Moment, Press, Tint, Told};
 pub use rules::{focus::Reason, front::{Front, FrontApp, FrontKind}, fullscreen::Fullscreen, topmost::Note};
 pub use screen::{Pixels, Point, Screen, Spot, nearest};
 pub use shape::Outline;
