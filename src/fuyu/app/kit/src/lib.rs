@@ -35,6 +35,7 @@ pub mod slider;
 pub mod sprite;
 pub mod stack;
 pub mod strip;
+pub mod switch_table;
 pub mod table;
 pub mod tabs;
 pub mod text;

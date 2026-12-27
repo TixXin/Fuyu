@@ -38,6 +38,7 @@ pub struct Demo {
     fresh: bool,
     pub fresh_plugins: Option<(Vec<Card>, Vec<Entry>)>,
     pub fresh_bar: Option<(Arc<Desk>, Vec<Offer>)>,
+    pub places: Option<[Vec<Offer>; 4]>,
     notices: notices::Sample,
     appearance: appearance::Sample,
     set: Kept,
@@ -46,7 +47,7 @@ pub struct Demo {
 
 impl Demo {
     pub fn new(empty: bool, fresh: bool) -> Self {
-        Self { empty, fresh, fresh_plugins: None, fresh_bar: None, notices: notices::Sample::new(empty), appearance: appearance::Sample::default(), set: Kept::default(), on: Kept::default() }
+        Self { empty, fresh, fresh_plugins: None, fresh_bar: None, places: None, notices: notices::Sample::new(empty), appearance: appearance::Sample::default(), set: Kept::default(), on: Kept::default() }
     }
 }
 
@@ -537,6 +538,12 @@ impl Source for Demo {
     }
 
     fn tray_cards(&self) -> Vec<Offer> {
+        if let Some(places) = &self.places {
+            return places[3].clone();
+        }
+        if self.empty {
+            return Vec::new();
+        }
         vec![
             offer(
                 "music",
@@ -615,7 +622,7 @@ impl Source for Demo {
                 undone: Some(app_shell_settings::Undone { version: "0.5.9".into(), installed: true }),
                 ..app_shell_settings::News::default()
             }),
-            widgets: self.tray_cards(),
+            widgets: self.places.as_ref().map_or_else(|| self.tray_cards(), |places| places[2].clone()),
             waiting_cards: 2,
             fonts: Vec::new(),
             proxy_password: Some(true),
@@ -651,12 +658,12 @@ impl Source for Demo {
                 .into(),
             cards: self.cards(),
             commands: commands(),
-            pages: vec![
+            pages: if let Some(places) = &self.places { places[1].clone() } else { vec![
                 offer(&format!("{history}#main"), clipboard(), clipboard()),
                 offer("demo/timer#main", clock(), clock()),
                 offer("demo/github-issues#main", issues(), issues()),
-            ],
-            bar: if let Some((_, offers)) = &self.fresh_bar { offers.clone() } else { vec![
+            ] },
+            bar: if let Some(places) = &self.places { places[0].clone() } else if let Some((_, offers)) = &self.fresh_bar { offers.clone() } else { vec![
                 offer(
                     &format!("{history}#copied"),
                     words("刚复制的", "Just copied"),

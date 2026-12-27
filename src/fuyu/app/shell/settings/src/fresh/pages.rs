@@ -25,8 +25,8 @@ const PLUGIN: &str = "plugin:";
 pub(super) const CORE: &str = "core-plugins";
 pub(super) const OTHER: &str = "other-plugins";
 type Page = (&'static str, &'static str, Word, &'static [&'static str]);
-pub(super) const PAGES: [Page; 16] = [
-    (HOME, "house", Word::TabHome, &[OVERVIEW, LAYOUT]),
+pub(super) const PAGES: [Page; 17] = [
+    (HOME, "house", Word::TabHome, &[OVERVIEW]),
     (GENERAL, "sliders-horizontal", Word::TabGeneral, &[GENERAL]),
     (LOOK, "palette", Word::TabLook, &[LOOK]),
     ("behavior", "mouse-pointer-click", Word::TabBehavior, &["opening"]),
@@ -34,6 +34,7 @@ pub(super) const PAGES: [Page; 16] = [
     (SHORTCUTS, "keyboard", Word::TabShortcuts, &[SHORTCUTS]),
     (CORE, "blocks", Word::TabCorePlugins, &[PLUGINS]),
     (OTHER, "puzzle", Word::TabOtherPlugins, &[PLUGINS]),
+    (LAYOUT, "layout-panel-left", Word::TabLayout, &[LAYOUT]),
     (WINGS, "panel-right", Word::TabWings, &[WINGS]),
     (DESKTOP, "layout-grid", Word::TabDesktop, &[DESKTOP]),
     (TRAY, "panel-bottom", if cfg!(target_os = "macos") { Word::TabMenuBar } else { Word::TabTray }, &[TRAY]),

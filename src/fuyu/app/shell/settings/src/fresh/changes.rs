@@ -125,6 +125,7 @@ impl FreshSettings {
         self.rows = made.sections.iter().flat_map(|section| &section.fields).map(|field| field.key.clone()).collect();
         self.bare = made.sections.is_empty();
         self.form.update(cx, |form, cx| form.respec(made, window, cx));
+        self.show_places(cx);
     }
 
     pub(super) fn rest(&mut self) -> impl FnOnce() + Send + 'static {

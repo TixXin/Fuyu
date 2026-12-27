@@ -205,6 +205,25 @@ fn place(now: &IslandSettings, item: &str) -> &'static str {
     }
 }
 
+pub fn is_on_island(now: &IslandSettings, item: &str) -> bool {
+    now.bar_items.iter().find(|placed| placed.id == item).is_none_or(|placed| !placed.hidden)
+}
+
+pub fn turned(now: &IslandSettings, item: &str, on: bool) -> (SharedString, Value) {
+    let placed = now.bar_items.iter().find(|placed| placed.id == item);
+    let chosen = match placed {
+        _ if !on => "hidden",
+        Some(placed) if placed.in_more => "more",
+        Some(placed) => match placed.zone {
+            Zone::Left => "left",
+            Zone::Center => "center",
+            Zone::Right => "right",
+        },
+        None => "",
+    };
+    (key(&format!("{WHERE}{item}")), Value::Text(chosen.into()))
+}
+
 fn items(now: &IslandSettings, facts: &Facts, lang: Lang) -> Vec<Field> {
     let options = [
         ("", ("自动", "Automatic")),

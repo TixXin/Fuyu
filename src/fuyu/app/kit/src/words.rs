@@ -81,6 +81,20 @@ impl Lang {
             Self::En => format!("most on {day}, {value}"),
         }
     }
+
+    pub(crate) fn some_of(self, on: usize, all: usize) -> String {
+        match self {
+            Self::Zh => format!("{all} 个里开了 {on} 个"),
+            Self::En => format!("{on} of {all} on"),
+        }
+    }
+
+    pub(crate) const fn comma(self) -> &'static str {
+        match self {
+            Self::Zh => "，",
+            Self::En => ", ",
+        }
+    }
 }
 
 macro_rules! words {

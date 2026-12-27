@@ -476,6 +476,35 @@ words! {
     PluginFailed: "运行异常", "Failed";
     PluginSlowed: "已放慢", "Slowed";
     PluginStopped: "出错停用", "Stopped on error";
+    TabLayout: "界面布局", "Layout";
+    PlacesSearch: "搜索插件或它显示的内容", "Search plugins or what they show";
+    PlacesPlugin: "插件", "Plugin";
+    PlacesBar: "收起的岛", "Closed island";
+    PlacesBarShort: "收起", "Closed";
+    PlacesPages: "展开的页面", "Open island";
+    PlacesPagesShort: "展开", "Open";
+    PlacesWidgets: "桌面组件", "Desktop";
+    PlacesWidgetsShort: "桌面", "Desktop";
+    PlacesTray: "托盘卡片", "Tray card";
+    PlacesTrayShort: "托盘", "Tray";
+    PlacesMenuBar: "菜单栏", "Menu bar";
+    PlacesShown: "已显示", "Shown";
+    PlacesHidden: "没显示", "Hidden";
+    PlacesNone: "没有这种内容", "Nothing of this kind";
+    PlacesOpens: "进它的设置页", "Opens its settings";
+    PlacesKeepOne: "至少留一页", "Keep at least one page";
+    PlacesTrayFull: "最多同时显示 4 张，先关掉一张", "Up to 4 at once. Turn one off first";
+    PlacesDeskFull: "桌面上放满了，先移除一个", "The desktop is full. Remove one first";
+    PlacesNothingHint: "装上插件后，它们能显示在哪都列在这里", "Once you add plugins, every place they can show up is listed here";
+    PlacesNoneToPlace: "装上的插件都没有能摆出来的内容", "None of your plugins has anything to place";
+    PlacesToMarket: "去插件市场", "Open the plugin market";
+    PlacesIslandOff: "浮屿现在藏着，岛上的内容都看不到", "Fuyu is hidden, so nothing on the island shows";
+    PlacesDeskOff: "桌面组件的总开关关着，放上去也看不到", "Desktop widgets are off, so they do not show";
+    PlacesTrayOff: "托盘图标藏起来了，卡片打不开", "The tray icon is hidden, so its cards cannot open";
+    PlacesMenuBarOff: "菜单栏图标藏起来了，卡片打不开", "The menu bar icon is hidden, so its cards cannot open";
+    PlacesTurnOn: "去打开", "Turn on";
+    PlacesRest: "另有 {} 个插件没有能摆出来的内容", "{} more plugins have nothing to place";
+    PlacesRestOne: "另有 1 个插件没有能摆出来的内容", "1 more plugin has nothing to place";
 }
 
 

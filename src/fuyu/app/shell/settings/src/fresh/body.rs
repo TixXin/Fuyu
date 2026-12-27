@@ -13,7 +13,7 @@ use gpui::{
 };
 
 use super::{FreshSettings, backup, pages};
-use crate::pages::{GENERAL, LOOK, MARKET, TROUBLE};
+use crate::pages::{GENERAL, LAYOUT, LOOK, MARKET, TROUBLE};
 
 pub(super) const FORM_WIDTH: f32 = 880.0;
 
@@ -52,6 +52,9 @@ impl FreshSettings {
     }
 
     pub(super) fn body(&self, theme: &Rc<Theme>, window: &Window, cx: &Context<Self>) -> AnyElement {
+        if self.at == LAYOUT {
+            return self.places_page(theme, cx);
+        }
         let special = self.loaded.then(|| self.special(theme, cx)).flatten();
         if self.bare && self.loaded && special.is_none() {
             return self.topic_empty(theme.lang, cx);

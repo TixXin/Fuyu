@@ -45,6 +45,14 @@ fn offers(cards: &[Offer]) -> Vec<CardOffer> {
         .collect()
 }
 
+pub fn card_key(plugin: &str) -> SharedString {
+    key(&format!("{CARD}{plugin}"))
+}
+
+pub fn is_full(now: &TraySettings, cards: &[Offer]) -> bool {
+    shown_cards(&now.cards, &offers(cards)).len() >= MAX_CARDS
+}
+
 const fn icon_section() -> Say {
     if cfg!(target_os = "macos") {
         ("菜单栏图标", "Menu bar icon")
@@ -109,8 +117,7 @@ pub fn sections(now: &TraySettings, cards: &[Offer], lang: Lang) -> Vec<Section>
     if cards.is_empty() {
         return vec![main];
     }
-    let offered = offers(cards);
-    let full = shown_cards(&now.cards, &offered).len() >= MAX_CARDS;
+    let full = is_full(now, cards);
     let limit = say(
         (
             "最多同时显示 4 张，先关掉一张",
@@ -123,7 +130,7 @@ pub fn sections(now: &TraySettings, cards: &[Offer], lang: Lang) -> Vec<Section>
         .map(|offer| {
             let is_on = now.cards.iter().any(|picked| picked == &offer.key);
             let mut field = Field::new(
-                key(&format!("{CARD}{}", offer.key)),
+                card_key(&offer.key),
                 offer.name(lang),
                 Control::Toggle(is_on),
             )

@@ -15,6 +15,7 @@ mod notices;
 mod place;
 mod pages;
 mod panels;
+mod places;
 mod plugins;
 mod size;
 mod topics;
@@ -102,6 +103,7 @@ pub struct FreshSettings {
     arrive: Arrive,
     stage: Stage,
     shelf: Shelf,
+    places: places::Places,
     form: Entity<Form>,
     rows: Vec<SharedString>,
     bare: bool,
@@ -152,7 +154,7 @@ impl FreshSettings {
         if !hidden {
             heard.push(cx.observe_window_activation(window, |this, window, cx| {
                 if this.loaded && window.is_window_active()
-                    && matches!(this.at.as_ref(), pages::HOME | crate::pages::GENERAL | crate::pages::LOOK | crate::pages::NOTICES)
+                    && matches!(this.at.as_ref(), pages::HOME | crate::pages::GENERAL | crate::pages::LOOK | crate::pages::NOTICES | crate::pages::LAYOUT)
                 {
                     this.reload(cx);
                 }
@@ -185,6 +187,7 @@ impl FreshSettings {
             arrive: Arrive::default(),
             stage: Stage::new(island.as_ref(), hidden, window, cx),
             shelf: Shelf::new(Theme::of(cx).lang, window, cx),
+            places: places::Places::new(Theme::of(cx).lang, window, cx),
             form,
             rows: Vec::new(),
             bare: true,
@@ -291,7 +294,9 @@ impl FreshSettings {
     }
 
     pub(super) fn enter(&mut self, to: SharedString, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(plugin) = pages::plugin_of(&self.at).filter(|_| self.parent() == Some(to.as_ref())) {
+        if pages::plugin_of(&self.at).is_some() && self.parent() == Some(crate::pages::LAYOUT) && to == crate::pages::LAYOUT {
+            self.places.back(window, cx);
+        } else if let Some(plugin) = pages::plugin_of(&self.at).filter(|_| self.parent() == Some(to.as_ref())) {
             self.shelf.return_to(plugin, window, cx);
         } else {
             window.blur(cx);
@@ -389,6 +394,7 @@ impl Render for FreshSettings {
         if self.panels.speak(&self.known, window, cx) {
             window.set_window_title(Word::Settings.text(theme.lang));
             self.shelf.speak(theme.lang, window, cx);
+            self.places.speak(theme.lang, window, cx);
             self.market.speak(theme.lang, window, cx);
             self.translate_home(window, cx);
             self.fill(window, cx);
