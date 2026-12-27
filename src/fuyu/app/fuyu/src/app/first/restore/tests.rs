@@ -254,6 +254,12 @@ fn after_confirm_restart_and_local_install_only_the_outstanding_items_resume_and
     let decision = guide.record.answer(&shown, reply(&shown, true));
     let mut saved = None;
     guide.save(&kept, &mut saved, decision).unwrap();
+    let saved_types = kept.get::<Value>(KEY).unwrap().unwrap();
+    assert_eq!(saved_types["runtimes"], json!({
+        (guide.list.id("calendar")): "rust",
+        (guide.list.id("clipboard-history")): "rust",
+        (guide.list.id("snippets")): "node",
+    }));
     guide.installed(&guide.list.id("calendar"), |_, _| panic!());
     guide.stage = Stage::Offline;
     guide.save(&kept, &mut saved, None).unwrap();
@@ -261,11 +267,13 @@ fn after_confirm_restart_and_local_install_only_the_outstanding_items_resume_and
     let (kept, mut again) = open(home.path(), true);
     again.installed(&again.list.id("snippets"), |_, _| panic!());
     assert_eq!(again.record.pending, BTreeSet::from([again.list.id("clipboard-history")]));
+    assert_eq!(again.record.runtimes, BTreeMap::from([(again.list.id("clipboard-history"), PluginRuntime::Rust)]));
     assert_eq!(preview(&again, &kept, &stock), State::Pending);
     again.act(Action::Stop);
     again.save(&kept, &mut None, None).unwrap();
     let (kept, stopped) = open(home.path(), true);
     assert!(stopped.record.pending.is_empty());
+    assert!(stopped.record.runtimes.is_empty() && stopped.record.review.is_empty());
     assert_eq!(preview(&stopped, &kept, &stock), State::Skipped);
     assert_eq!(kept.get::<Value>(old::SWITCHES).unwrap(), Some(flags));
 }
@@ -283,6 +291,7 @@ fn a_failed_save_does_not_leave_a_live_queue_or_silently_retry_the_confirmation(
     let unwritable = Preferences::open(blocked).0;
     assert!(guide.save(&unwritable, &mut None, decision).is_err());
     assert!(guide.record.pending.is_empty());
+    assert!(guide.record.runtimes.is_empty());
     guide.save(&kept, &mut None, None).unwrap();
     let (kept, again) = open(home.path(), true);
     assert_eq!(preview(&again, &kept, &stock), shown);
@@ -406,4 +415,204 @@ fn a_storage_error_retires_both_buttons_before_the_same_items_are_offered_again(
     feed.borrow().confirm.as_ref().unwrap()();
     let new = feed.borrow().answer(&guide.record, &fresh, received(&mut inbox), 0).unwrap();
     assert_eq!(new.pending, BTreeSet::from([guide.list.id("calendar")]));
+}
+
+#[test]
+fn an_old_confirmation_never_supplies_a_default_runtime_and_only_missing_evidence_is_paused() {
+    for partial in [false, true] {
+        let home = tempfile::tempdir().unwrap();
+        let (kept, guide) = open(home.path(), true);
+        let a = guide.list.id("calendar");
+        let b = guide.list.id("timer");
+        kept.set(old::SWITCHES, &json!({"calendar": true, "timer": true, "clipboard": true})).unwrap();
+        let mut old = json!({
+            "seen": "0.0.1", "pending": [a, b], "done": [], "total": 2, "restoration": "confirmed"
+        });
+        if partial {
+            old["runtimes"] = json!({(a.clone()): "node"});
+        }
+        kept.set(KEY, &old).unwrap();
+        let (kept, mut again) = open(home.path(), true);
+        assert_eq!(again.record.pending.contains(&a), partial);
+        assert!(!again.record.pending.contains(&b) && !again.record.done.contains(&b));
+        assert_eq!(again.record.review.contains(&a), !partial);
+        assert!(again.record.review.contains(&b));
+        assert_eq!(preview(&again, &kept, &Shelf::default()), State::WaitingForMarket);
+        let stock = shelf(&again, &[
+            ("calendar", PluginRuntime::Node), ("timer", PluginRuntime::Rust), ("snippets", PluginRuntime::Node),
+        ]);
+        let shown = preview(&again, &kept, &stock);
+        let State::Ready(plan) = &shown else { panic!() };
+        assert_eq!(plan.items.iter().map(|item| item.id.clone()).collect::<BTreeSet<_>>(), again.record.review);
+        assert_eq!(plan.items.last().unwrap().runtime, PluginRuntime::Rust);
+        again.act(Action::Retry);
+        assert!(!again.record.pending.contains(&b));
+        let decision = again.record.answer(&shown, reply(&shown, true));
+        again.save(&kept, &mut None, decision).unwrap();
+        let (_, approved) = open(home.path(), true);
+        assert_eq!(approved.record.runtimes, BTreeMap::from([(a, PluginRuntime::Node), (b, PluginRuntime::Rust)]));
+        assert!(approved.record.review.is_empty());
+    }
+}
+
+#[test]
+fn changing_back_after_restart_still_requires_a_new_click_and_never_revives_a_finished_item() {
+    for (before, after) in [(PluginRuntime::Rust, PluginRuntime::Node), (PluginRuntime::Node, PluginRuntime::Rust)] {
+        let home = tempfile::tempdir().unwrap();
+        let (kept, mut guide) = open(home.path(), true);
+        let a = guide.list.id("calendar");
+        let b = guide.list.id("timer");
+        kept.set(old::SWITCHES, &json!({"calendar": true, "timer": true})).unwrap();
+        let mut stock = shelf(&guide, &[("calendar", PluginRuntime::Rust), ("timer", before)]);
+        let (send, mut inbox) = unbounded();
+        let send = Arc::new(send);
+        let (publish, feed) = channel(Arc::downgrade(&send));
+        publish(preview(&guide, &kept, &stock));
+        let initial = feed.borrow().clone();
+        initial.confirm.as_ref().unwrap()();
+        let yes = initial.answer(&guide.record, &initial.state, received(&mut inbox), 0);
+        guide.save(&kept, &mut None, yes).unwrap();
+        publish(State::Pending);
+        guide.installed(&a, |_, _| panic!());
+        stock.items[1].runtime = after;
+        guide.record.pause(b.clone());
+        assert_eq!(guide.wanted(&kept, true, true), Err(State::Pending));
+        guide.save(&kept, &mut None, None).unwrap();
+        let changed = preview(&guide, &kept, &stock);
+        let State::Ready(plan) = &changed else { panic!() };
+        assert_eq!(plan.items.len(), 1);
+        assert_eq!((&plan.items[0].id, plan.items[0].runtime), (&b, after));
+        publish(changed);
+        let previous = feed.borrow().clone();
+        stock.items[1].runtime = before;
+        let (kept, mut again) = open(home.path(), true);
+        assert!(again.record.pending.is_empty() && again.record.runtimes.is_empty());
+        assert_eq!(again.record.done, BTreeSet::from([a]));
+        assert_eq!(again.record.review, BTreeSet::from([b.clone()]));
+        let fresh = preview(&again, &kept, &stock);
+        publish(fresh.clone());
+        for old in [initial, previous] {
+            for button in [old.confirm, old.skip] {
+                button.unwrap()();
+                assert!(feed.borrow().answer(&again.record, &fresh, received(&mut inbox), 0).is_none());
+            }
+        }
+        again.act(Action::Guide);
+        again.act(Action::Skip);
+        assert!(!again.record.pending.contains(&b));
+        again.save(&kept, &mut None, None).unwrap();
+        let (kept, mut welcome) = open(home.path(), true);
+        assert_eq!(welcome.record.pending, again.record.pending);
+        for id in welcome.record.pending.clone() {
+            welcome.installed(&id, |_, _| {});
+        }
+        let offer = preview(&welcome, &kept, &stock);
+        let approved = welcome.record.answer(&offer, reply(&offer, true)).unwrap();
+        assert_eq!(approved.runtimes, BTreeMap::from([(b.clone(), before)]));
+        assert!(!approved.defaults);
+        assert_eq!(approved.total, 1);
+        let skip = welcome.record.answer(&offer, reply(&offer, false));
+        welcome.save(&kept, &mut None, skip).unwrap();
+        let (kept, skipped) = open(home.path(), true);
+        assert!(skipped.record.pending.is_empty() && skipped.record.review.is_empty());
+        assert!(!skipped.record.done.contains(&b));
+        assert_eq!(preview(&skipped, &kept, &stock), State::Skipped);
+    }
+}
+
+#[test]
+fn a_local_install_or_stop_retires_paused_items_even_while_another_download_is_offline() {
+    for stop in [true, false] {
+        let home = tempfile::tempdir().unwrap();
+        let (kept, mut guide) = open(home.path(), true);
+        kept.set(old::SWITCHES, &json!({"calendar": true, "timer": true})).unwrap();
+        let stock = shelf(&guide, &[("calendar", PluginRuntime::Rust), ("timer", PluginRuntime::Node)]);
+        let shown = preview(&guide, &kept, &stock);
+        let yes = guide.record.answer(&shown, reply(&shown, true));
+        guide.save(&kept, &mut None, yes).unwrap();
+        let a = guide.list.id("calendar");
+        let b = guide.list.id("timer");
+        guide.record.pause(b.clone());
+        guide.stage = Stage::Offline;
+        assert!(matches!(guide.card(), Welcome::Pending { stage: Stage::Offline, total: 1, .. }));
+        assert!(matches!(preview(&guide, &kept, &stock), State::Ready(plan) if plan.items[0].id == b));
+        if stop {
+            guide.act(Action::Stop);
+        } else {
+            guide.installed(&b, |_, _| panic!());
+            guide.record.pause(b.clone());
+            assert_eq!(guide.record.pending, BTreeSet::from([a.clone()]));
+            guide.installed(&a, |_, _| panic!());
+        }
+        guide.save(&kept, &mut None, None).unwrap();
+        let (kept, again) = open(home.path(), true);
+        assert!(again.record.pending.is_empty() && again.record.review.is_empty() && again.record.runtimes.is_empty());
+        assert_eq!(preview(&again, &kept, &stock), if stop { State::Skipped } else { State::Complete });
+    }
+}
+
+#[test]
+fn inconsistent_or_unreadable_runtime_evidence_is_not_overwritten() {
+    let home = tempfile::tempdir().unwrap();
+    let (kept, guide) = open(home.path(), true);
+    let id = guide.list.id("calendar");
+    for runtimes in [json!({(id.clone()): "other"}), json!({(guide.list.id("timer")): "rust"}), Value::Null] {
+        let bad = json!({
+            "seen": "0.0.1", "pending": [id], "done": [], "total": 1,
+            "restoration": "confirmed", "runtimes": runtimes,
+        });
+        kept.set(KEY, &bad).unwrap();
+        assert!(Guide::load(&kept, true, Lang::Zh).is_err());
+        assert_eq!(kept.get::<Value>(KEY).unwrap(), Some(bad));
+    }
+}
+
+#[test]
+fn an_offline_batch_keeps_the_same_type_and_holds_a_change_through_a_failed_second_save() {
+    let home = tempfile::tempdir().unwrap();
+    let (kept, mut guide) = open(home.path(), true);
+    kept.set(old::SWITCHES, &json!({"calendar": true, "timer": true})).unwrap();
+    let a = guide.list.id("calendar");
+    let b = guide.list.id("timer");
+    let mut stock = shelf(&guide, &[("calendar", PluginRuntime::Node), ("timer", PluginRuntime::Rust)]);
+    let shown = preview(&guide, &kept, &stock);
+    let yes = guide.record.answer(&shown, reply(&shown, true));
+    let mut saved = None;
+    guide.save(&kept, &mut saved, yes).unwrap();
+    guide.stage = Stage::Offline;
+    stock.items[0].title.zh = "新名字".into();
+    stock.items[0].version = "2.0.0".into();
+    stock.items[1].runtime = PluginRuntime::Node;
+    stock.state = Stock::TooOld;
+    guide.record.pause_changed(&stock);
+    assert_eq!(guide.record.pending.len(), 2);
+    stock.state = Stock::Ready;
+    guide.record.pause_changed(&stock);
+    guide.save(&kept, &mut saved, None).unwrap();
+    assert_eq!(guide.record.runtimes, BTreeMap::from([(a.clone(), PluginRuntime::Node)]));
+    assert_eq!(guide.record.review, BTreeSet::from([b.clone()]));
+    let fresh = preview(&guide, &kept, &stock);
+    let yes = guide.record.answer(&fresh, reply(&fresh, true));
+    let blocked = home.path().join("blocked");
+    std::fs::create_dir(&blocked).unwrap();
+    assert!(guide.save(&Preferences::open(blocked).0, &mut saved, yes).is_err());
+    assert_eq!(guide.record.pending, BTreeSet::from([a.clone()]));
+    assert_eq!(guide.stage, Stage::Offline);
+    let (kept, mut again) = open(home.path(), true);
+    assert_eq!(preview(&again, &kept, &stock), fresh);
+    again.retire_removed(|id| id == a);
+    assert!(again.record.pending.is_empty() && again.record.runtimes.is_empty());
+    assert_eq!(again.record.review, BTreeSet::from([b.clone()]));
+    let fresh = preview(&again, &kept, &stock);
+    let yes = again.record.answer(&fresh, reply(&fresh, true));
+    again.save(&kept, &mut None, yes).unwrap();
+    let (kept, mut approved) = open(home.path(), true);
+    assert_eq!(approved.record.runtimes, BTreeMap::from([(b.clone(), PluginRuntime::Node)]));
+    approved.record.pause(b.clone());
+    approved.retire_removed(|id| id == b);
+    approved.save(&kept, &mut None, None).unwrap();
+    let (kept, finished) = open(home.path(), true);
+    assert_eq!(preview(&finished, &kept, &stock), State::Complete);
+    assert!(finished.record.review.is_empty() && finished.record.runtimes.is_empty());
+    assert_eq!(finished.record.done, BTreeSet::from([a, b]));
 }

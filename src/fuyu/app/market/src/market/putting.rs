@@ -36,6 +36,18 @@ pub enum Agreed {
     AlsoMoved,
 }
 
+#[derive(Debug)]
+pub(super) enum PutError {
+    Stuck(Stuck),
+    NeedsConfirmation,
+}
+
+impl From<Stuck> for PutError {
+    fn from(why: Stuck) -> Self {
+        Self::Stuck(why)
+    }
+}
+
 struct Busy<'a> {
     market: &'a Market,
     id: &'a str,
@@ -79,7 +91,13 @@ impl Market {
         (self.tell)();
     }
 
-    fn wanted<'l>(&self, listing: &'l Listing, agreed: Agreed, installed: Option<&Plugin>) -> Result<&'l Release, Stuck> {
+    fn wanted<'l>(
+        &self,
+        listing: &'l Listing,
+        agreed: Agreed,
+        installed: Option<&Plugin>,
+        expected: Option<PluginRuntime>,
+    ) -> Result<&'l Release, PutError> {
         let (_, revoked) = self.index()?;
         let (beta, known) = {
             let now = self.now();
@@ -88,23 +106,29 @@ impl Market {
         let choice = self.choice(listing, &revoked, installed, beta);
         let by_itself = agreed == Agreed::OnlyByItself;
         if by_itself && !matches!(installed.map(|plugin| &plugin.source), Some(Source::Official | Source::Market)) {
-            return Err(Stuck::NothingNewer);
+            return Err(Stuck::NothingNewer.into());
         }
         let release = if by_itself { choice.by_itself } else { choice.install.or(choice.update) };
         let release = release.ok_or(Stuck::NothingNewer)?;
+        if expected.is_some_and(|runtime| release.runtime != runtime) {
+            return Err(PutError::NeedsConfirmation);
+        }
         let refused = known.as_ref().and_then(|known| known.refused.as_deref());
         if by_itself && refused == Some(release.version_text()) {
-            return Err(Stuck::NothingNewer);
+            return Err(Stuck::NothingNewer.into());
         }
         let pin = known.as_ref().map(|known| &known.pin).filter(|pin| !pin.repository.is_empty());
         match author::moved(listing, release, pin.filter(|_| installed.is_some())) {
-            Some(moved) if agreed != Agreed::AlsoMoved => Err(Stuck::Moved(moved)),
+            Some(moved) if agreed != Agreed::AlsoMoved => Err(Stuck::Moved(moved).into()),
             _ => Ok(release),
         }
     }
 
     pub async fn put(&self, id: &str, patience: Patience, agreed: Agreed) -> Result<String, Stuck> {
-        self.put_one(id, patience, agreed, None).await
+        self.put_one(id, patience, agreed, None, None).await.map_err(|why| match why {
+            PutError::Stuck(why) => why,
+            PutError::NeedsConfirmation => Stuck::NothingNewer,
+        })
     }
 
     pub(super) async fn put_one(
@@ -113,15 +137,22 @@ impl Market {
         patience: Patience,
         agreed: Agreed,
         batch: Option<(&BatchItem, &AtomicBool)>,
-    ) -> Result<String, Stuck> {
+        expected: Option<PluginRuntime>,
+    ) -> Result<String, PutError> {
         let _busy = self.busy(id)?;
-        let done = self.put_in(id, patience, agreed, batch).await;
-        self.report(id, &done);
+        let done = self.put_in(id, patience, agreed, batch, expected).await;
+        match &done {
+            Err(PutError::Stuck(why)) => self.report(id, why),
+            Err(PutError::NeedsConfirmation) => {
+                self.now().node_failures.remove(id);
+            }
+            Ok(_) => {}
+        }
         done
     }
 
-    fn report<T>(&self, id: &str, result: &Result<T, Stuck>) {
-        if let Err(why) = result && !matches!(why, Stuck::NothingNewer) {
+    fn report(&self, id: &str, why: &Stuck) {
+        if !matches!(why, Stuck::NothingNewer) {
             self.now().stuck.insert(id.to_owned(), why.clone());
         }
     }
@@ -132,13 +163,14 @@ impl Market {
         patience: Patience,
         agreed: Agreed,
         batch: Option<(&BatchItem, &AtomicBool)>,
-    ) -> Result<String, Stuck> {
+        expected: Option<PluginRuntime>,
+    ) -> Result<String, PutError> {
         let stop = batch.map(|(_, stop)| stop);
         let stopped = || stop.is_some_and(|stop| stop.load(Ordering::Acquire));
         if self.index().is_err() && agreed != Agreed::OnlyByItself {
             while_wanted(stop, self.refresh()).await?;
             if self.now().is_checking {
-                return Err(Stuck::Busy);
+                return Err(Stuck::Busy.into());
             }
         }
         let (index, _) = self.index()?;
@@ -148,12 +180,30 @@ impl Market {
             && (stopped() || item.official_only && !listing.official
                 || item.mode != BatchMode::Stage && (installed.is_some() || self.was_installed(id)))
         {
-            return Err(Stuck::NothingNewer);
+            return Err(Stuck::NothingNewer.into());
         }
-        let release = self.wanted(listing, agreed, installed.as_ref())?;
-        let bytes = while_wanted(stop, self.download(id, release)).await?;
+        let release = self.wanted(listing, agreed, installed.as_ref(), expected)?;
+        let recheck = || -> Result<(), PutError> {
+            if stopped() || installed.is_none() && (self.installed(id).is_some() || batch.is_some() && self.was_installed(id)) {
+                return Err(Stuck::NothingNewer.into());
+            }
+            let (current, _) = self.index()?;
+            let candidate = current.get(id).ok_or(Stuck::NothingNewer)?;
+            if batch.is_some_and(|(item, _)| item.official_only && !candidate.official) {
+                return Err(Stuck::NothingNewer.into());
+            }
+            if self.wanted(candidate, agreed, installed.as_ref(), expected)? != release {
+                return Err(Stuck::NothingNewer.into());
+            }
+            Ok(())
+        };
+        let bytes = while_wanted(stop, self.download(id, release)).await;
+        if expected.is_some() {
+            recheck()?;
+        }
+        let bytes = bytes?;
         if stopped() {
-            return Err(Stuck::NothingNewer);
+            return Err(Stuck::NothingNewer.into());
         }
         self.does(id, Doing::Installing);
         let checked = Self::unpack(id, release, bytes).await;
@@ -161,24 +211,24 @@ impl Market {
             Ok(found) => found,
             Err(why) => {
                 self.refused(id, release, &why);
-                return Err(why);
+                return Err(why.into());
             }
         };
         if batch.is_some_and(|(item, _)| item.mode == BatchMode::Stage) {
             return Ok(release.version_text().to_owned());
         }
         if release.runtime == PluginRuntime::Node && !stopped() {
-            while_wanted(stop, self.prepare_node(id)).await?;
+            if expected.is_some() {
+                recheck()?;
+            }
+            let prepared = while_wanted(stop, self.prepare_node(id)).await;
+            if expected.is_some() && prepared.is_err() {
+                recheck()?;
+            }
+            prepared?;
             self.does(id, Doing::Installing);
         }
-        if stopped() || installed.is_none() && (self.installed(id).is_some() || batch.is_some() && self.was_installed(id)) {
-            return Err(Stuck::NothingNewer);
-        }
-        let (current, _) = self.index()?;
-        let candidate = current.get(id).ok_or(Stuck::NothingNewer)?;
-        if self.wanted(candidate, agreed, installed.as_ref())? != release {
-            return Err(Stuck::NothingNewer);
-        }
+        recheck()?;
         let source = if listing.official { Source::Official } else { Source::Market };
         let first = installed.is_none() && listing.official;
         let previous = self.now().previous.get(id).cloned().filter(|_| first);
@@ -187,7 +237,7 @@ impl Market {
         let done = self.install(folder.path().to_owned(), source, patience, installed, off).await;
         if let Err(why) = done {
             self.refused(id, release, &why);
-            return Err(why);
+            return Err(why.into());
         }
         self.remember(id, |known| {
             known.pin = author::pin(listing, release, Some(&known.pin));
@@ -268,7 +318,9 @@ impl Market {
             self.remember(id, |known| known.installed_once = true);
             Ok(matches!(self.kernel.status(id), Some(app_kernel::Status::Off { why: Some(_) })))
         }.await;
-        self.report(id, &result);
+        if let Err(why) = &result {
+            self.report(id, why);
+        }
         result
     }
 

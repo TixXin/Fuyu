@@ -28,6 +28,8 @@ pub(super) enum Decision {
     #[default]
     Ask,
     Confirmed,
+    #[serde(rename = "welcome_after_restore")]
+    WelcomeAfterRestore,
     Skipped,
 }
 
@@ -132,6 +134,14 @@ pub(super) fn channel(
 }
 
 impl Guide {
+    pub(super) fn retire_removed(&mut self, removed: impl Fn(&str) -> bool) {
+        let waiting = self.record.review.iter().chain(self.record.runtimes.keys());
+        let removed: Vec<_> = waiting.filter(|id| removed(id)).cloned().collect();
+        for id in removed {
+            self.installed(&id, |_, _| {});
+        }
+    }
+
     pub(super) fn restoration(&self, kept: &Preferences, engine: &Engine, active: bool) -> State {
         let wanted = match self.wanted(kept, !BESIDE_THE_INSTALLED, active) {
             Ok(wanted) => wanted,
@@ -152,13 +162,15 @@ impl Guide {
     }
 
     fn wanted(&self, kept: &Preferences, released: bool, active: bool) -> Result<BTreeSet<String>, State> {
-        if active || !self.record.pending.is_empty() {
+        let reviewing = self.record.reviewing();
+        if active || !self.record.pending.is_empty() && !reviewing {
             return Err(State::Pending);
         }
         match self.record.restoration {
             Decision::Skipped => return Err(State::Skipped),
-            Decision::Confirmed => return Err(State::Complete),
-            Decision::Ask => {}
+            Decision::Confirmed if !reviewing => return Err(State::Complete),
+            Decision::WelcomeAfterRestore => return Err(State::Pending),
+            Decision::Ask | Decision::Confirmed => {}
         }
         if !released {
             return Err(State::Missing);
@@ -188,6 +200,12 @@ impl Guide {
             *on && (flags[*id] == true || explicit.wanted(id) == Some(true))
         }).map(|(id, _)| id.to_owned()));
         wanted.retain(|id| !self.record.done.contains(id));
+        if reviewing {
+            wanted.retain(|id| !self.list.known(id) || self.record.review.contains(id));
+            if !wanted.iter().any(|id| self.record.review.contains(id)) {
+                return Err(State::Missing);
+            }
+        }
         Ok(wanted)
     }
 
@@ -215,7 +233,9 @@ impl Guide {
                 runtime: item.runtime,
             });
         }
-        if plan.items.is_empty() && plan.manual == 0 {
+        if plan.items.is_empty() && self.record.reviewing() {
+            State::WaitingForMarket
+        } else if plan.items.is_empty() && plan.manual == 0 {
             State::Complete
         } else {
             State::Ready(Arc::new(plan))
@@ -224,23 +244,97 @@ impl Guide {
 }
 
 impl Record {
+    fn reviewing(&self) -> bool {
+        self.restoration == Decision::Confirmed && !self.review.is_empty()
+    }
+
+    pub(super) fn check_restoration(&mut self) -> Result<(), String> {
+        let consistent = match self.restoration {
+            Decision::Ask | Decision::Skipped => self.runtimes.is_empty() && self.review.is_empty(),
+            Decision::WelcomeAfterRestore => self.runtimes.is_empty() && !self.pending.is_empty(),
+            Decision::Confirmed => {
+                self.total >= self.pending.len() && self.pending.is_disjoint(&self.done)
+                    && (!self.defaults || self.pending.is_empty())
+                    && self.runtimes.keys().all(|id| self.pending.contains(id))
+            }
+        };
+        if !consistent || !self.review.is_disjoint(&self.pending) || !self.review.is_disjoint(&self.done) {
+            return Err("inconsistent first-install restoration record".into());
+        }
+        if self.restoration == Decision::Confirmed {
+            let missing: Vec<_> = self.pending.iter().filter(|id| !self.runtimes.contains_key(*id)).cloned().collect();
+            for id in missing {
+                self.pause(id);
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn finish_welcome(&mut self) {
+        if self.pending.is_empty() && self.restoration == Decision::WelcomeAfterRestore {
+            self.restoration = Decision::Confirmed;
+            self.defaults = false;
+            self.total = 0;
+        }
+    }
+
+    pub(super) fn pause(&mut self, id: String) {
+        if self.restoration == Decision::Confirmed && self.pending.remove(&id) {
+            self.runtimes.remove(&id);
+            self.review.insert(id);
+            self.total = self.total.saturating_sub(1);
+        }
+    }
+
+    pub(super) fn pause_changed(&mut self, shelf: &Shelf) {
+        if self.runtimes.is_empty() || shelf.state != Stock::Ready {
+            return;
+        }
+        for item in &shelf.items {
+            if item.official && item.installed.is_none() && item.doing.is_none()
+                && self.runtimes.get(&item.id).is_some_and(|runtime| *runtime != item.runtime)
+            {
+                self.pause(item.id.clone());
+            }
+        }
+    }
+
     pub(super) fn answer(&self, fresh: &State, answer: Answer) -> Option<Self> {
-        if !self.pending.is_empty() || self.restoration != Decision::Ask {
+        let reviewing = self.reviewing();
+        if !reviewing && (!self.pending.is_empty() || self.restoration != Decision::Ask) {
             return None;
         }
-        let mut next = self.clone();
-        match (answer, fresh) {
-            (Answer::Confirm(shown), State::Ready(plan)) if shown == *plan && !plan.items.is_empty() => {
-                next.begin(plan.items.iter().map(|item| item.id.clone()).collect(), false);
-                next.restoration = Decision::Confirmed;
-            }
-            (Answer::Skip(shown), State::Ready(plan)) if shown == *plan => {
-                next.restoration = Decision::Skipped;
-            }
-            (Answer::Skip(_), State::WaitingForMarket) => {
-                next.restoration = Decision::Skipped;
-            }
+        let (plan, confirm) = match (answer, fresh) {
+            (Answer::Confirm(shown), State::Ready(plan)) if shown == *plan && !plan.items.is_empty() => (shown, true),
+            (Answer::Skip(shown), State::Ready(plan)) if shown == *plan => (shown, false),
+            (Answer::Skip(shown), State::WaitingForMarket) => (shown, false),
             _ => return None,
+        };
+        let mut next = self.clone();
+        if reviewing {
+            for item in &plan.items {
+                if !next.review.remove(&item.id) {
+                    return None;
+                }
+            }
+        }
+        if confirm {
+            let ids = plan.items.iter().map(|item| item.id.clone()).collect::<BTreeSet<_>>();
+            if reviewing {
+                next.defaults = false;
+                next.total = next.total.checked_add(ids.len())?;
+                next.pending.extend(ids);
+            } else {
+                next.begin(ids, false);
+            }
+            for item in &plan.items {
+                if !next.pending.contains(&item.id) || next.runtimes.insert(item.id.clone(), item.runtime).is_some() {
+                    return None;
+                }
+            }
+            next.restoration = Decision::Confirmed;
+        } else if next.pending.is_empty() && next.review.is_empty() {
+            next.restoration = Decision::Skipped;
         }
         Some(next)
     }

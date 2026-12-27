@@ -1,12 +1,16 @@
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     sync::atomic::{AtomicBool, Ordering},
 };
 
 use app_kernel::{Patience, Source};
+use fuyu_api::PluginRuntime;
 use serde::{Deserialize, Serialize};
 
-use super::{Agreed, Market, Stuck};
+use super::{Agreed, Market, Stuck, putting::PutError};
+
+#[cfg(test)]
+mod tests;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -38,6 +42,7 @@ pub enum Skipped {
     Busy,
     Paused,
     Stopped,
+    NeedsConfirmation,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -124,6 +129,26 @@ impl Market {
         &self,
         items: &[BatchItem],
         stop: &AtomicBool,
+        report: impl FnMut(&BatchItem, Outcome),
+    ) {
+        self.run_batch(items, None, stop, report).await;
+    }
+
+    pub async fn restore_batch(
+        &self,
+        items: &[BatchItem],
+        runtimes: &BTreeMap<String, PluginRuntime>,
+        stop: &AtomicBool,
+        report: impl FnMut(&BatchItem, Outcome),
+    ) {
+        self.run_batch(items, Some(runtimes), stop, report).await;
+    }
+
+    async fn run_batch(
+        &self,
+        items: &[BatchItem],
+        runtimes: Option<&BTreeMap<String, PluginRuntime>>,
+        stop: &AtomicBool,
         mut report: impl FnMut(&BatchItem, Outcome),
     ) {
         self.note_present();
@@ -131,23 +156,29 @@ impl Market {
         let mut seen = BTreeSet::new();
         for item in items {
             let id = &item.id;
+            let expected = runtimes.and_then(|map| map.get(id)).copied();
             let outcome = if stop.load(Ordering::Acquire) {
                 Outcome::Skipped(Skipped::Stopped)
             } else if !seen.insert(id) {
                 Outcome::Skipped(Skipped::Repeated)
             } else if let Some(skip) = self.skip(item) {
                 Outcome::Skipped(skip)
+            } else if runtimes.is_some() && expected.is_none() {
+                Outcome::Skipped(Skipped::NeedsConfirmation)
             } else if paused {
                 Outcome::Skipped(Skipped::Paused)
             } else {
-                let done = self.put_one(id, Patience::Background, Agreed::Pressed, Some((item, stop))).await;
+                let done = self.put_one(id, Patience::Background, Agreed::Pressed, Some((item, stop)), expected).await;
                 match done {
                     Ok(version) if item.mode == BatchMode::Stage => Outcome::Staged(version),
                     Ok(version) => Outcome::Installed(version),
                     Err(_) if stop.load(Ordering::Acquire) => Outcome::Skipped(Skipped::Stopped),
-                    Err(Stuck::Busy) => Outcome::Skipped(Skipped::Busy),
-                    Err(Stuck::NothingNewer) => self.skip(item).map_or(Outcome::Failed(Stuck::NothingNewer), Outcome::Skipped),
-                    Err(why) => {
+                    Err(PutError::NeedsConfirmation) => Outcome::Skipped(Skipped::NeedsConfirmation),
+                    Err(PutError::Stuck(Stuck::Busy)) => Outcome::Skipped(Skipped::Busy),
+                    Err(PutError::Stuck(Stuck::NothingNewer)) => {
+                        self.skip(item).map_or(Outcome::Failed(Stuck::NothingNewer), Outcome::Skipped)
+                    }
+                    Err(PutError::Stuck(why)) => {
                         paused = matches!(why, Stuck::Offline(_));
                         Outcome::Failed(why)
                     }
