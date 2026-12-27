@@ -169,6 +169,10 @@ pub enum GeneralSave<T> {
 }
 
 pub trait Source: Send + Sync + 'static {
+    fn restoration(&self) -> Option<app_shell_ui::restoration::Subscription> {
+        None
+    }
+
     fn save_issues(&self) -> Option<crate::SaveIssues> {
         None
     }

@@ -29,6 +29,7 @@ use app_shell_core::{
     tray::TraySettings,
     wing::{Side, WingEdge, WingSettings},
 };
+use app_shell_ui::restoration::Subscription;
 use fuyu_api::{Manifest, Point, Words};
 use fuyu_system_desktop::permission::State;
 use serde_json::{Map, Value};
@@ -63,6 +64,7 @@ const NO_GRANTS: &str = "this copy cannot open the system settings";
 
 pub struct Desk {
     kept: Preferences,
+    restoration: std::sync::OnceLock<Box<dyn Fn() -> Option<Subscription> + Send + Sync>>,
     save_issues: crate::SaveIssues,
     widget_targets: crate::widget_target::Openings,
     kernel: Mutex<Option<Arc<Kernel>>>,
@@ -80,6 +82,7 @@ impl Desk {
     pub fn new(kept: Preferences) -> Self {
         Self {
             kept,
+            restoration: Default::default(),
             save_issues: Default::default(),
             widget_targets: Default::default(),
             kernel: Mutex::new(None),
@@ -92,6 +95,10 @@ impl Desk {
             seller: Mutex::new(None),
             updater: Mutex::new(None),
         }
+    }
+
+    pub fn restoration_ready(&self, subscribe: impl Fn() -> Option<Subscription> + Send + Sync + 'static) {
+        self.restoration.get_or_init(|| Box::new(subscribe));
     }
 
     pub fn passwords_ready(&self, password: Arc<dyn ProxyPassword>) {
@@ -331,6 +338,11 @@ impl Desk {
 }
 
 impl Source for Desk {
+    fn restoration(&self) -> Option<Subscription> {
+        let subscribe = self.restoration.get()?;
+        subscribe()
+    }
+
     fn save_issues(&self) -> Option<crate::SaveIssues> {
         Some(self.save_issues.clone())
     }

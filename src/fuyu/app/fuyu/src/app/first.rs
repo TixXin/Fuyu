@@ -1,11 +1,12 @@
 mod batch;
+mod feed;
 pub(super) mod restore;
 #[cfg(test)]
 mod tests;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    sync::{Arc, atomic::{AtomicBool, Ordering}},
+    sync::{Arc, atomic::{AtomicBool, AtomicU64, Ordering}},
     time::Duration,
 };
 
@@ -98,6 +99,7 @@ struct Guide {
     details: bool,
     stage: Stage,
     lang: Lang,
+    switch_revision: u64,
 }
 
 impl Guide {
@@ -111,7 +113,10 @@ impl Guide {
             return Err("unknown first-install item".into());
         }
         let page = if record.seen.is_none() && record.pending.is_empty() { Page::Hello } else { Page::Idle };
-        Ok(Self { list, record, page, picked: BTreeSet::new(), details: false, stage: Stage::Installing, lang })
+        Ok(Self {
+            list, record, page, picked: BTreeSet::new(), details: false,
+            stage: Stage::Installing, lang, switch_revision: 0,
+        })
     }
 
     fn installed(&mut self, id: &str, mut adopt: impl FnMut(&str, bool)) {
@@ -251,7 +256,7 @@ enum Input {
 
 pub(super) struct First {
     send: Arc<UnboundedSender<Input>>,
-    pub(super) restoration: tokio::sync::watch::Receiver<restore::Notice>,
+    restoration: Arc<tokio::sync::watch::Receiver<restore::Notice>>,
 }
 
 impl First {
@@ -263,9 +268,14 @@ impl First {
         let send = Arc::new(send);
         let weak = Arc::downgrade(&send);
         let (publish, restoration) = restore::channel(weak.clone());
+        let restoration = Arc::new(restoration);
+        let shown = Arc::downgrade(&restoration);
         let changed = weak.clone();
+        let switches = Arc::new(AtomicU64::new(0));
+        let revision = switches.clone();
         kept.on_change(move |key| {
             if key == old::SWITCHES && let Some(next) = changed.upgrade() {
+                revision.fetch_add(1, Ordering::Release);
                 drop(next.unbounded_send(Input::Switches));
             }
         });
@@ -307,6 +317,7 @@ impl First {
                 }
                 let Some(guide) = guide.as_mut() else { continue };
                 guide.lang = lang;
+                guide.switch_revision = switches.load(Ordering::Acquire);
                 let found = |guide: &mut Guide, id: &str| {
                     guide.installed(id, |key, value| {
                         if let Err(error) = kernel.adopt(id, key, value.into()) {
@@ -318,8 +329,17 @@ impl First {
                 let mut decision = None;
                 match input {
                     Input::Restore(answer) => {
+                        let Some(feed) = shown.upgrade() else { break };
+                        let notice = feed.borrow().clone();
+                        if !matches!(notice.state, restore::State::Ready(_) | restore::State::WaitingForMarket) {
+                            continue;
+                        }
                         let fresh = guide.restoration(&kept, engine, batch.is_some());
-                        decision = guide.record.answer(&fresh, answer);
+                        decision = notice.answer(&guide.record, &fresh, answer, switches.load(Ordering::Acquire));
+                        if decision.is_none() {
+                            publish(fresh);
+                            continue;
+                        }
                     }
                     Input::Action(action) => {
                         if action == Action::Stop || guide.record.pending.is_empty() && batch.is_some() {
