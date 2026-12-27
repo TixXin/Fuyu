@@ -73,12 +73,50 @@ fn fields(settings: &LookSettings) -> impl Iterator<Item = Field> {
 
 type FormValues = HashMap<SharedString, FormValue>;
 
+#[derive(Clone, Copy)]
+pub(super) enum Condition {
+    ManualAccent,
+    IdleDim,
+}
+
+impl Condition {
+    fn for_key(key: &str) -> Option<Self> {
+        match key {
+            "look/accent" => Some(Self::ManualAccent),
+            "look/idle_dim_seconds" | "look/idle_dim_opacity" => Some(Self::IdleDim),
+            _ => None,
+        }
+    }
+
+    fn prerequisite(self) -> (&'static str, bool) {
+        match self {
+            Self::ManualAccent => ("look/accent_from_system", false),
+            Self::IdleDim => ("look/idle_dim", true),
+        }
+    }
+
+    pub(super) fn allows(self, raw: &Fields) -> Result<bool, LookError> {
+        let (parent, required) = self.prerequisite();
+        let name = parent.strip_prefix(look::PREFIX).ok_or(InvalidKey)?;
+        let actual = match raw.get(name) {
+            None => match self {
+                Self::ManualAccent => LookSettings::default().accent_from_system,
+                Self::IdleDim => LookSettings::default().idle_dim,
+            },
+            Some(Value::Bool(value)) => *value,
+            Some(_) => return Err(InvalidData),
+        };
+        Ok(actual == required)
+    }
+}
+
 #[derive(Clone)]
 pub struct LookSnapshot {
     raw: Fields,
     settings: LookSettings,
     invalid: Vec<String>,
     values: Arc<OnceLock<FormValues>>,
+    require_enabled: bool,
 }
 
 impl LookSnapshot {
@@ -94,7 +132,24 @@ impl LookSnapshot {
             }
         }
         let settings = LookSettings::deserialize(&shown).map_err(|_| InvalidData)?;
-        Ok(Self { raw, settings, invalid, values: Arc::default() })
+        Ok(Self { raw, settings, invalid, values: Arc::default(), require_enabled: false })
+    }
+
+    #[must_use]
+    pub fn requiring_enabled(&self) -> Self {
+        Self { require_enabled: true, ..self.clone() }
+    }
+
+    pub fn prerequisite(key: &str) -> Option<(&'static str, bool)> {
+        Condition::for_key(key).map(Condition::prerequisite)
+    }
+
+    pub(super) fn condition(&self, key: &str) -> Option<Condition> {
+        if self.require_enabled { Condition::for_key(key) } else { None }
+    }
+
+    pub(super) fn enabled_by(&self, condition: Condition) -> Result<bool, LookError> {
+        condition.allows(&self.raw)
     }
 
     pub fn settings(&self) -> &LookSettings {

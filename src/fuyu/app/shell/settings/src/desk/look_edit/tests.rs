@@ -1,3 +1,5 @@
+mod condition;
+
 use std::sync::{Barrier, Mutex, mpsc};
 
 use app_kernel::Preferences;
