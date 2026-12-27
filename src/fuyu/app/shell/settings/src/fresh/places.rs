@@ -229,7 +229,8 @@ impl FreshSettings {
                 }
             });
         let rest = (self.places.rest > 0 && self.places.query.is_empty()).then(|| {
-            let words = if self.places.rest == 1 { Word::PlacesRestOne.text(lang).to_owned() } else { Word::PlacesRest.text(lang).replace("{}", &self.places.rest.to_string()) };
+            let off = self.known.facts.cards.iter().filter(|card| matches!(card.status, app_kernel::Status::Off { .. })).count();
+            let words = if off > 0 { Word::PlacesOff.text(lang).replace("{}", &off.to_string()) } else if self.places.rest == 1 { Word::PlacesRestOne.text(lang).to_owned() } else { Word::PlacesRest.text(lang).replace("{}", &self.places.rest.to_string()) };
             div().flex_none().pt(theme.space(Size::S)).child(Text::plain("rest", words).size(Size::S).paint(Tone::Dim).lines(2))
         });
         let column = div()

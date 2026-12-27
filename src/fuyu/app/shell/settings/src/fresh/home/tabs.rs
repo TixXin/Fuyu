@@ -11,7 +11,7 @@ use app_kit::{
 };
 use gpui::{AnyElement, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, div};
 
-use super::{FreshSettings, pages::TABS as FIELD};
+use super::{FreshSettings, pages::{self, TABS as FIELD}};
 use crate::{Word, pages as old, row};
 
 const ON: &str = "on";
@@ -43,6 +43,16 @@ impl FreshSettings {
             let this = this.clone();
             Button::new("to-market", Word::BrowseMarket.shared(lang)).icon("package").on_press(move |window, cx| {
                 let _ = this.update(cx, |this, cx| this.enter(old::MARKET.into(), window, cx));
+            }).into_any_element()
+        })
+    }
+
+    pub(super) fn to_plugins(&self, lang: Lang, cx: &Context<Self>) -> Draw {
+        let this = cx.weak_entity();
+        Rc::new(move |_, _| {
+            let this = this.clone();
+            Button::new("to-plugins", Word::ToPlugins.shared(lang)).icon("blocks").on_press(move |window, cx| {
+                let _ = this.update(cx, |this, cx| this.enter(pages::CORE.into(), window, cx));
             }).into_any_element()
         })
     }

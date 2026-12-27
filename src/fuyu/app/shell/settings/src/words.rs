@@ -136,6 +136,10 @@ words! {
     CarryMac: "Mac 专有的", "Mac only";
     CarryGround: "设置窗口的底色", "Settings window color";
     ShopBarred: "为了安全，这个版本不能装", "This version cannot be installed, to keep you safe";
+    BarAllOff: "插件都停着。打开几个，它们的组件就会出现在这里", "All plugins are off. Turn some on and their items show up here";
+    BarNoneYet: "开着的插件还没有能放上岛的组件", "The plugins that are on have no items for the island yet";
+    ToPlugins: "去打开插件", "Turn plugins on";
+    PlacesOff: "{} 个插件停着，打开后会出现在这里", "{} plugins are off. They show up here once they are on";
     Themes: "主题", "Themes";
     ThemesOwn: "现在是你自己调的", "Now showing your own mix";
     TabBackup: "备份", "Backups";
