@@ -1,25 +1,129 @@
-use std::sync::Arc;
+use std::{
+    collections::{HashMap, VecDeque},
+    sync::{Arc, Mutex, MutexGuard, OnceLock, Weak},
+};
 
+use app_kernel::{Kernel, Package};
 use app_system_base::blob::Blobs;
-use fuyu_contracts_plugins::intents::{Choices, Dispatch, Find, Intents, Payload, Receipt, Target};
+use fuyu_contracts_plugins::intents::{Choices, Dispatch, Find, Intents, Kind, Payload, Receipt, Target};
 pub(super) use fuyu_contracts_plugins::intents::IntentsV1;
 use fuyu_system_base::{Caller, Failure};
 
 use super::{Answer, Desk};
 
+#[cfg(test)]
+mod tests;
+
 pub(super) struct Delivery {
     desk: Arc<Desk>,
     blobs: Option<Blobs>,
-    choices: Choices,
+    offers: Mutex<Offers>,
 }
 
 impl Delivery {
     pub(super) fn new(desk: Arc<Desk>, blobs: Option<Blobs>) -> Self {
-        Self { desk, blobs, choices: Choices::default() }
+        Self { desk, blobs, offers: Mutex::default() }
+    }
+
+    fn offers(&self) -> MutexGuard<'_, Offers> {
+        self.offers.lock().unwrap_or_else(|error| error.into_inner())
     }
 
     pub(super) fn forget(&self, plugin: &str) {
+        self.offers().forget(plugin);
+    }
+}
+
+struct Offer {
+    ticket: u64,
+    owner: String,
+    source: Option<Weak<Package>>,
+    receivers: HashMap<Arc<str>, Weak<Package>>,
+}
+
+#[derive(Default)]
+struct Offers {
+    choices: Choices,
+    pending: VecDeque<Offer>,
+    active: HashMap<String, Arc<()>>,
+}
+
+struct Selected {
+    receipt: Receipt,
+    kind: Kind,
+    source: Option<Weak<Package>>,
+    package: Weak<Package>,
+    sender: Weak<()>,
+    receiver: Weak<()>,
+}
+
+impl Offers {
+    fn forget(&mut self, plugin: &str) {
         self.choices.forget(plugin);
+        self.active.remove(plugin);
+        self.pending.retain_mut(|offer| {
+            offer.receivers.remove(plugin);
+            offer.owner != plugin && !offer.receivers.is_empty()
+        });
+    }
+
+    fn find(&mut self, kernel: &Kernel, caller: &Caller, query: Find) -> Vec<Target> {
+        let owner = caller.plugin().unwrap_or_default();
+        let locale = kernel.locale();
+        let mut receivers = HashMap::new();
+        let mut source = None;
+        let mut targets = Vec::new();
+        for package in kernel.receiver_packages() {
+            if &*package.id == owner {
+                source = Some(Arc::downgrade(&package));
+            }
+            if caller.path.contains(&package.id) {
+                continue;
+            }
+            for command in &package.manifest.commands {
+                if command.accepts.iter().any(|item| item == query.kind.name()) {
+                    receivers.insert(Arc::clone(&package.id), Arc::downgrade(&package));
+                    targets.push(Target {
+                        plugin: package.id.to_string(),
+                        command: command.id.clone(),
+                        title: command.title.get(&locale).to_owned(),
+                        ticket: 0,
+                    });
+                }
+            }
+        }
+        let targets = self.choices.offer(owner, query, targets);
+        let Some(first) = targets.first() else { return targets };
+        if self.pending.iter().filter(|offer| offer.owner == owner).count() >= 32
+            && let Some(at) = self.pending.iter().position(|offer| offer.owner == owner)
+        {
+            self.pending.remove(at);
+        }
+        self.pending.push_back(Offer {
+            ticket: first.ticket,
+            owner: owner.to_owned(),
+            source,
+            receivers,
+        });
+        targets
+    }
+
+    fn take(&mut self, owner: &str, request: &Dispatch) -> Result<Selected, Failure> {
+        let chosen = self.choices.take(owner, request);
+        if let Err(error) = &chosen && error.is(Failure::BAD_PARAMS) {
+            return Err(error.clone());
+        }
+        let offer = self.pending.iter()
+            .position(|offer| offer.owner == owner && offer.ticket == request.target.ticket)
+            .and_then(|at| self.pending.remove(at));
+        let (receipt, kind) = chosen?;
+        let expired = || Failure::new(Failure::PEER_GONE, "expired choice");
+        let mut offer = offer.ok_or_else(expired)?;
+        let package = offer.receivers.remove(receipt.plugin.as_str()).ok_or_else(expired)?;
+        self.active.retain(|_, marker| Arc::weak_count(marker) != 0);
+        let sender = Arc::downgrade(self.active.entry(offer.owner).or_default());
+        let receiver = Arc::downgrade(self.active.entry(receipt.plugin.clone()).or_default());
+        Ok(Selected { receipt, kind, source: offer.source, package, sender, receiver })
     }
 }
 
@@ -28,18 +132,7 @@ impl Intents for Delivery {
         Box::pin(async move {
             query.check()?;
             let kernel = self.desk.kernel()?;
-            let locale = kernel.locale();
-            let kind = query.kind.name();
-            let commands = kernel.receivers(|command| command.accepts.iter().any(|item| item == kind));
-            let targets = commands.into_iter()
-                .filter(|(plugin, _)| !caller.path.contains(plugin))
-                .map(|(plugin, command)| Target {
-                    plugin: plugin.to_string(),
-                    command: command.id,
-                    title: command.title.get(&locale).to_owned(),
-                    ticket: 0,
-                }).collect();
-            Ok(self.choices.offer(caller.plugin().unwrap_or_default(), query, targets))
+            Ok(self.offers().find(&kernel, &caller, query))
         })
     }
 
@@ -47,17 +140,29 @@ impl Intents for Delivery {
         Box::pin(async move {
             let kernel = self.desk.kernel()?;
             let owner = caller.plugin().unwrap_or_default();
-            let (receipt, kind) = self.choices.take(owner, &request)?;
+            let Selected { receipt, kind, source, package, sender, receiver } =
+                self.offers().take(owner, &request)?;
             let input = serde_json::to_value(&request.payload)
                 .map_err(|e| Failure::new(Failure::BAD_PARAMS, e.to_string()))?;
-            let _loan = match request.payload {
-                Payload::Image(id) => {
-                    let blobs = self.blobs.as_ref().ok_or_else(|| Failure::new(Failure::NOT_READY, "blob/v1"))?;
-                    Some(blobs.lend_for_command(owner, id, &receipt.plugin).map_err(Failure::from)?)
-                }
+            let image = match request.payload {
+                Payload::Image(id) => Some((self.blobs.clone(), owner.to_owned(), id, receipt.plugin.clone())),
                 _ => None,
             };
-            kernel.dispatch(&receipt.plugin, &receipt.command, kind.name(), input, caller).await?;
+            let loan = Arc::new(OnceLock::new());
+            let keep = Arc::clone(&loan);
+            let prepare = move || {
+                if sender.strong_count() == 0 || receiver.strong_count() == 0 {
+                    return Err(Failure::new(Failure::PEER_GONE, "expired choice"));
+                }
+                if let Some((blobs, owner, id, plugin)) = &image {
+                    let blobs = blobs.as_ref().ok_or_else(|| Failure::new(Failure::NOT_READY, "blob/v1"))?;
+                    let _ = keep.set(blobs.lend_for_command(owner, *id, plugin).map_err(Failure::from)?);
+                }
+                Ok(())
+            };
+            kernel.dispatch(
+                (&receipt.plugin, package), &receipt.command, kind.name(), input, (caller, source), prepare,
+            ).await?;
             Ok(receipt)
         })
     }

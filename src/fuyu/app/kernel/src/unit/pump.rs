@@ -115,6 +115,19 @@ impl Unit {
     }
 
     pub(super) fn asked(&mut self, ask: Ask) {
+        if let Question::Command { intent: Some(intent), cause, .. } = &ask.question {
+            if ask.reply.is_closed() {
+                return;
+            }
+            if self.closing || matches!(self.phase, Phase::Off) {
+                let _ = ask.reply.send(Err(Failure::new(Failure::PEER_GONE, "the target went away")));
+                return;
+            }
+            if let Err(failure) = intent.check(&self.shared, &self.id, cause) {
+                let _ = ask.reply.send(Err(failure));
+                return;
+            }
+        }
         if let Question::SettingsOptions { package, query } = &ask.question {
             if ask.reply.is_closed() {
                 return;
@@ -320,6 +333,10 @@ impl Unit {
                 break;
             }
             if let Some((id, request)) = request {
+                if let Err(failure) = self.prepare_intent(&request) {
+                    request.refuse(&failure);
+                    continue;
+                }
                 self.sent(id, request);
             }
             size += text.len() + 1;
@@ -385,6 +402,24 @@ impl Unit {
         }
     }
 
+    fn prepare_intent(&mut self, request: &Queued) -> Result<(), Failure> {
+        let Queued::Ask(ask) = request else { return Ok(()) };
+        let Question::Command { command, cause, intent: Some(intent), .. } = &ask.question else {
+            return Ok(());
+        };
+        if self.closing || ask.reply.is_closed() {
+            return Err(Failure::new(Failure::PEER_GONE, "the command was cancelled"));
+        }
+        intent.check(&self.shared, &self.id, cause)?;
+        intent.prepare()?;
+        if cause.is_by_user() && let Some(package) = &self.package {
+            self.user_at = Some(Instant::now());
+            self.unopened = false;
+            crate::Kernel(Arc::clone(&self.shared)).open_intent(package, command, &self.settings);
+        }
+        Ok(())
+    }
+
     fn sent(&mut self, id: u64, request: Queued) {
         let waiting = match request {
             Queued::Call(incoming) => {
@@ -435,6 +470,9 @@ impl Queued {
             Self::Ask(ask) => {
                 if ask.reply.is_closed() {
                     return Ok(None);
+                }
+                if let Question::Command { intent: Some(intent), .. } = &ask.question {
+                    intent.check_active(active)?;
                 }
                 match ask.question.clone() {
                     Question::Render { surface, frame, widget: None } => Inbound::Render { id, surface, frame },
