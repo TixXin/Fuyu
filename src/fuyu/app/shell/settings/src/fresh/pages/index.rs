@@ -40,6 +40,11 @@ struct Row {
     hint: SharedString,
 }
 
+const COMMON: [&str; 9] = [
+    "at-login", "language", "look/font_scale", "island/trigger", "island/collapse", "notices/paused",
+    "island/motion.reduced", "island/arrow_keys", "proxy/mode",
+];
+
 fn path(pages: &[NavItem], page: &NavItem) -> SharedString {
     INSIDE.iter().find(|(_, inner)| inner.0 == page.id.as_ref())
         .and_then(|(above, _)| pages.iter().find(|page| page.id.as_ref() == *above))
@@ -322,6 +327,16 @@ impl Index {
         }
         let off = matches!(field.control, Control::Toggle(false)) && field.blocked.is_empty();
         self.fields.insert((source, field.key), Row { at, title: field.title, group, off, hint });
+    }
+
+    pub(in crate::fresh) fn common(&self) -> Vec<NavSection> {
+        COMMON.iter().filter_map(|key| {
+            let (_, row) = self.fields.iter().find(|((_, field), _)| field.as_ref() == *key)?;
+            let page = &self.pages[row.at];
+            let mut section = NavSection::new([NavItem::new(format!("{}|{key}", page.id), row.title.clone())]).titled(path(&self.pages, page));
+            section.icon = page.icon.clone();
+            Some(section)
+        }).collect()
     }
 
     pub(in crate::fresh) fn usual(&self, id: &str) -> Option<&[Value; 2]> {

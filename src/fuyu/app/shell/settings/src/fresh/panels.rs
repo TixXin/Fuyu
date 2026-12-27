@@ -170,8 +170,12 @@ impl Panels {
         if typed {
             self.after_read = None;
         }
-        let groups = self.index.search(&self.query, known, self.lang);
-        self.found.update(cx, |results, cx| results.replace(groups, typed, cx));
+        let is_idle = self.query.trim().is_empty();
+        let groups = if is_idle { self.index.common() } else { self.index.search(&self.query, known, self.lang) };
+        self.found.update(cx, |results, cx| {
+            results.is_idle = is_idle;
+            results.replace(groups, typed, cx);
+        });
         cx.notify();
     }
 
@@ -202,6 +206,14 @@ impl Panels {
                 cx.notify();
             }
         });
+    }
+
+    pub(super) fn enter(&self, window: &mut Window, cx: &mut App) {
+        match self.panel {
+            Panel::Menu => self.menu.update(cx, |menu, cx| menu.focus(window, cx)),
+            Panel::Changed => self.changed.update(cx, |list, cx| list.focus(window, cx)),
+            Panel::Search => self.search.update(cx, |search, cx| search.focus(window, cx)),
+        }
     }
 
     pub(super) fn capsule(&self, on_right: bool, cx: &Context<FreshSettings>) -> Capsule {
@@ -280,14 +292,7 @@ impl Panels {
                     .child(div().flex().items_center().gap(unit(4.0)).child(div().flex_1().min_w_0().child(search)).children(has_query.then(|| {
                         let wipe = wipe.clone();
                         Button::icon_only("wipe", "x", Word::ClearSearch.shared(lang)).style(ButtonStyle::Ghost).size(Size::S).on_press(move |window, cx| {
-                            let _ = wipe.update(cx, |this, cx| {
-                                this.panels.search.update(cx, |search, cx| {
-                                    search.set_text("", window, cx);
-                                    search.focus(window, cx);
-                                });
-                                this.panels.query = SharedString::default();
-                                this.panels.find(&this.known, true, cx);
-                            });
+                            let _ = wipe.update(cx, |this, cx| this.wipe_search(window, cx));
                         })
                     })))
             });
@@ -424,6 +429,29 @@ impl FreshSettings {
         }
     }
 
+    fn wipe_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.panels.search.update(cx, |search, cx| {
+            search.set_text("", window, cx);
+            search.focus(window, cx);
+        });
+        self.panels.query = SharedString::default();
+        self.panels.find(&self.known, true, cx);
+    }
+
+    pub(super) fn leave_search(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let is_here = self.panels.panel == Panel::Search
+            && (self.panels.search.read(cx).is_focused(window, cx) || self.panels.found.read(cx).focus.is_focused(window));
+        if is_here {
+            if self.panels.query.is_empty() {
+                self.show(Panel::Menu, window, cx);
+                self.panels.menu.update(cx, |menu, cx| menu.focus(window, cx));
+            } else {
+                self.wipe_search(window, cx);
+            }
+        }
+        is_here
+    }
+
     pub(super) fn show(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
         let before = self.panels.panel;
         if before != panel {
@@ -455,6 +483,7 @@ fn alone(group: &NavSection) -> Option<NavItem> {
 }
 
 struct Results {
+    is_idle: bool,
     groups: Vec<NavSection>,
     folded: HashSet<usize>,
     picked: SharedString,
@@ -467,6 +496,7 @@ impl EventEmitter<NavPicked> for Results {}
 impl Results {
     fn new(cx: &mut Context<Self>) -> Self {
         Self {
+            is_idle: true,
             groups: Vec::new(),
             folded: HashSet::new(),
             picked: SharedString::default(),
@@ -582,8 +612,13 @@ impl Render for Results {
             .overflow_y_scroll()
             .track_scroll(&self.scroll);
         let total: usize = self.groups.iter().map(|group| group.items.len()).sum();
-        if total > MANY {
-            list = list.child(div().flex_none().px(theme.space(Size::M)).py(theme.space(Size::S)).child(Text::plain("total", Word::SearchTotal.text(theme.lang).replace("{}", &total.to_string())).size(Size::S).paint(Tone::Dim)));
+        let caption = if self.is_idle {
+            Some(Word::SearchCommon.shared(theme.lang))
+        } else {
+            (total > MANY).then(|| Word::SearchTotal.text(theme.lang).replace("{}", &total.to_string()).into())
+        };
+        if let Some(caption) = caption {
+            list = list.child(div().flex_none().px(theme.space(Size::M)).py(theme.space(Size::S)).child(Text::plain("caption", caption).size(Size::S).paint(Tone::Dim)));
         }
         for (at, group) in self.groups.iter().enumerate() {
             if let Some(item) = alone(group) {
