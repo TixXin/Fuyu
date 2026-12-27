@@ -526,6 +526,7 @@ const MANY: usize = 10;
 fn alone(group: &NavSection) -> Option<NavItem> {
     let [item] = group.items.as_slice() else { return None };
     let label = match item.label.split_once('\n') {
+        Some((_, more)) if pages::field_of(&item.id).is_none() => format!("{}\n{more}", group.title).into(),
         _ if pages::field_of(&item.id).is_none() => group.title.clone(),
         Some((title, more)) => format!("{title}\n{} · {more}", group.title).into(),
         None => format!("{}\n{}", item.label, group.title).into(),

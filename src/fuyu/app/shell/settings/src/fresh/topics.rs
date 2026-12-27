@@ -33,6 +33,8 @@ struct Done {
 }
 
 const MANY: usize = 16;
+const HOME_PAGE: &str = "fuyu#home";
+const ROWS: [&str; 4] = ["desktop/card/", "tray/card/", "island/wing_page/", "island/collapse_by_page."];
 
 #[derive(Default)]
 pub(super) struct Topics {
@@ -80,10 +82,28 @@ impl FreshSettings {
             section.title = SharedString::default();
             section.hint = Word::ClosingHint.text(lang).replace("{}", &crate::island::usual_close(&self.known.island, lang)).into();
         }
+        for section in &mut sections {
+            self.tidy_plugins(section, lang);
+        }
         if self.at == SHORTCUTS {
             sections.sort_by_key(|section| section.fields.iter().all(|field| matches!(field.control, app_kit::form::Control::Toggle(_))));
         }
         sections
+    }
+
+    fn tidy_plugins(&self, section: &mut Section, lang: Lang) {
+        let place = |field: &app_kit::form::Field| ROWS.iter().find_map(|rows| field.key.strip_prefix(rows)).map(str::to_owned);
+        if section.fields.is_empty() || !section.fields.iter().all(|field| place(field).is_some()) {
+            return;
+        }
+        let facts = &self.known.facts;
+        for field in &mut section.fields {
+            let owner = place(field).map(|key| super::places::rows::owner(&key, &facts.cards)).unwrap_or_default();
+            if field.help.is_empty() && let Some(apart) = facts.card(&owner).and_then(|card| facts.told_apart(card, |_| true, lang)) {
+                field.help = apart;
+            }
+        }
+        section.fields.sort_by_cached_key(|field| (!field.key.ends_with(HOME_PAGE), self.order_of(&field.title, lang)));
     }
 
     pub(super) fn topic_spec(&self, lang: Lang) -> Option<FormSpec> {

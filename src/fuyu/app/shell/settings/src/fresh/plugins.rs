@@ -333,13 +333,13 @@ impl FreshSettings {
             .pt(unit(super::body::TOP))
             .child(div().size_full().max_w(unit(super::body::FORM_WIDTH)).mx_auto().flex().flex_col()
             .child(self.shelf.toolbar(lang, troubled, cx))
-            .child(self.market_row(lang, cx))
+            .child(self.market_row(official, lang, cx))
             .child(div().flex_1().min_h_0().w_full().pb(unit(SideShell::INSET)).child(list)))
             .into_any_element()
     }
 
-    fn market_row(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {
-        let updates = self.known.facts.shop.as_ref().map_or(0, |shop| shop.goods.iter().filter(|good| good.can_update).count());
+    fn market_row(&self, official: bool, lang: Lang, cx: &Context<Self>) -> AnyElement {
+        let updates = self.known.facts.shop.as_ref().map_or(0, |shop| shop.goods.iter().filter(|good| good.can_update && good.official == official).count());
         let this = cx.entity().downgrade();
         let mut entry = Entry::new("market", Word::TabMarket.shared(lang))
             .icon("package")

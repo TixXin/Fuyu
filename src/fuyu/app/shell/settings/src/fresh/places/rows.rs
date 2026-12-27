@@ -26,7 +26,7 @@ struct Owned {
     cells: [Vec<Switch>; 4],
 }
 
-pub(super) fn owner(key: &str, cards: &[Card]) -> String {
+pub(in crate::fresh) fn owner(key: &str, cards: &[Card]) -> String {
     let fits = |card: &&Card| key == card.plugin || key.strip_prefix(card.plugin.as_str()).is_some_and(|rest| rest.starts_with(['#', '/']));
     cards.iter().filter(fits).max_by_key(|card| card.plugin.len()).map_or_else(
         || key.rsplit_once('#').map_or(key, |(plugin, _)| plugin).to_owned(),
@@ -103,7 +103,7 @@ pub(super) fn made(known: &Known, mut query: Option<Query>, lang: Lang, order: i
     let titles: Vec<_> = rows.iter().map(|row| row.title.clone()).collect();
     for row in &mut rows {
         if titles.iter().filter(|title| **title == row.title).count() > 1 {
-            row.note = row.id.clone();
+            row.note = facts.card(&row.id).and_then(|card| facts.told_apart(card, |_| true, lang)).unwrap_or_else(|| row.id.clone());
         }
     }
     Made { rows, all, rest }

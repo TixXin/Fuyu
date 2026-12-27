@@ -32,6 +32,7 @@ pub(in crate::fresh) struct Index {
     prerequisites: HashMap<SharedString, SharedString>,
     redirects: HashMap<SharedString, SharedString>,
     initials: HashMap<String, String>,
+    parents: HashMap<usize, SharedString>,
     values: HashMap<SharedString, [Value; 2]>,
     together: HashMap<SharedString, Vec<SharedString>>,
     turns: HashMap<SharedString, SharedString>,
@@ -258,6 +259,7 @@ impl Index {
                     for (&plugin, (parent, page)) in &plugins {
                         if *parent == id && !plugin.is_empty() && !plugin.contains('|') {
                             index.plugins.insert(plugin.to_owned(), index.pages.len());
+                            index.parents.insert(index.pages.len(), index.pages[at].label.clone());
                             index.pages.push(page.clone());
                         }
                     }
@@ -292,12 +294,12 @@ impl Index {
                 index.names.push((at, [Lang::Zh, Lang::En].map(|lang| spec::said(&entry.title, lang))));
             }
         }
-        index.distinguish_plugins();
+        index.distinguish_plugins(now.facts, lang);
         let changes = changes.finish(&index.pages);
         (index, changes)
     }
 
-    fn distinguish_plugins(&mut self) {
+    fn distinguish_plugins(&mut self, facts: &Facts, lang: Lang) {
         let mut names = HashSet::new();
         let mut repeated = HashSet::new();
         for page in &self.pages {
@@ -307,7 +309,8 @@ impl Index {
         }
         for page in &mut self.pages {
             if let Some(id) = plugin_of(&page.id) && repeated.contains(&page.label) {
-                page.label = format!("{} · {id}", page.label).into();
+                let apart = facts.card(id).and_then(|card| facts.told_apart(card, |_| true, lang)).unwrap_or_else(|| id.to_owned().into());
+                page.label = format!("{} · {apart}", page.label).into();
             }
         }
     }
@@ -405,7 +408,7 @@ impl Index {
         let mut found = Matches::default();
         for (at, [zh, en]) in &self.names {
             if let Some(rank) = query.rank(zh, en, &[]) {
-                found.page(*at, &self.pages[*at], rank, SharedString::default());
+                found.page(*at, &self.pages[*at], rank, self.parents.get(at).cloned().unwrap_or_default());
             }
         }
         for names in &self.ordinary {
@@ -423,7 +426,7 @@ impl Index {
                 }
             } else if let Some(plugin) = hit.plugin {
                 if hit.page == PLUGINS && let Some(&at) = self.plugins.get(&plugin) {
-                    found.page(at, &self.pages[at], rank, SharedString::default());
+                    found.page(at, &self.pages[at], rank, self.parents.get(&at).cloned().unwrap_or_default());
                 }
             } else if let Some(destinations) = self.sources.get(hit.page) {
                 for &at in destinations {
