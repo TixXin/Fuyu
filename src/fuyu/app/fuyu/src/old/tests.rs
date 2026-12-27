@@ -208,6 +208,8 @@ fn a_whole_old_island_comes_over_once_and_leaves_what_was_chosen_here() {
     let (kept, _) = Preferences::open(folder.path().join("settings.json"));
     let mine = IslandSettings {
         close_delay_ms: 900.0,
+        collapsed_scale: 1.2,
+        margin_y: 16.0,
         ..IslandSettings::default()
     };
     kept.set(ISLAND, &mine).unwrap();
@@ -220,18 +222,37 @@ fn a_whole_old_island_comes_over_once_and_leaves_what_was_chosen_here() {
         island,
         "nothing lands outside what the island allows"
     );
-    let got = serde_json::to_value(&island).unwrap();
-    let usual = serde_json::to_value(IslandSettings::default()).unwrap();
-    let untouched = ["bar_items", "gestures", "digits", "next", "previous"];
-    let left: Vec<_> = got
-        .as_object()
-        .unwrap()
-        .iter()
-        .filter(|(key, value)| usual[*key] == **value)
-        .map(|(key, _)| key.as_str())
-        .filter(|key| !untouched.contains(key))
-        .collect();
-    assert_eq!(left, Vec::<&str>::new());
+    let expected: IslandSettings = serde_json::from_value(serde_json::json!({
+        "scenes": {
+            "quiet_in_fullscreen": cfg!(target_os = "macos"), "when_idle": true,
+            "tucks_in": ["fullscreen", "maximized", "apps"], "kept": ["browser"],
+            "apps": [{"process": "game.exe", "name": "Game", "action": "both", "only_when_filled": true}],
+            "never_fullscreen": [{"process": "video.exe", "name": "Video"}]
+        },
+        "layout": {
+            "order": ["@fuyu/music#main", "@fuyu/todos#main"], "hidden": ["@fuyu/timer#main"],
+            "names": {"@fuyu/todos#main": "Today"}, "docks": {"@fuyu/music#main": "left"}
+        },
+        "motion": {"preset": "still", "bounce": "bouncy", "speed": 1.5},
+        "tuck": {
+            "idle_seconds": 45, "retracts": false, "retract_delay_ms": 800, "shows_messages": false,
+            "touched": "opens", "touch_delay_ms": 250, "style": "line", "lip_height": 6, "lip_width": 160
+        },
+        "trigger": "click", "peek": {"layout": "dual"}, "peek_auto_expand_ms": 1000,
+        "open_delay_ms": 300, "close_delay_ms": mine.close_delay_ms, "hover_takes_keyboard": true,
+        "opens_for_files": false, "collapse": "outside",
+        "collapse_by_page": {"@fuyu/todos#main": "manual", "@fuyu/music#main": "leave"},
+        "panel": {"width": 960, "height": 520}, "same_size_everywhere": true,
+        "page_sizes": {"@fuyu/file-shelf#main": {"width": 640, "height": 400}},
+        "corner_radius": 32, "bar_height": 44, "bar_mode": "fixed", "bar_width_extra": 40,
+        "bar_fixed_width": 600, "bar_strip_percent": 70, "shows_more": false,
+        "shows_name": true, "shows_text": false, "text_align": "center",
+        "start": "fixed", "fixed_page": "@fuyu/calendar#main", "hover_switch": true,
+        "hover_switch_delay_ms": 200, "wheel_switch": true, "wheel_modifier": "ctrl",
+        "arrows": false, "arrow_keys": false, "swipe": false, "screen": "cursor",
+        "collapsed_scale": mine.collapsed_scale, "margin_y": mine.margin_y
+    })).unwrap();
+    assert_eq!(island, expected);
     assert_eq!(island.close_delay_ms, 900.0);
     assert_eq!(island.fixed_page.as_deref(), Some("@fuyu/calendar#main"));
     assert_eq!(
