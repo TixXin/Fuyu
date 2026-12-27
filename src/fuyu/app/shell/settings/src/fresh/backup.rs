@@ -25,6 +25,7 @@ pub(super) struct Safe {
     is_read: bool,
     is_busy: bool,
     is_leaving: bool,
+    is_asking: bool,
     _watch: Option<Task<()>>,
 }
 
@@ -120,6 +121,7 @@ impl FreshSettings {
             return;
         }
         self.safe.is_busy = true;
+        self.safe.is_asking = true;
         self.safe.trouble = None;
         cx.notify();
         let asking = cx.background_spawn(async move { backups.request_restore(&shown, &name).await });
@@ -127,6 +129,7 @@ impl FreshSettings {
             let asked = asking.await;
             let _ = this.update(cx, |this, cx| {
                 this.safe.is_busy = false;
+                this.safe.is_asking = false;
                 match asked {
                     Ok(receipt) => this.safe.is_leaving = receipt == RestoreReceipt::RestartScheduled,
                     Err(error) => {
@@ -143,7 +146,7 @@ impl FreshSettings {
         let lang = theme.lang;
         let safe = &self.safe;
         let this = cx.weak_entity();
-        let make = Button::new("make", Word::BackupMake.shared(lang)).icon("archive").busy(safe.is_busy).disabled(!safe.is_read || safe.is_leaving)
+        let make = Button::new("make", Word::BackupMake.shared(lang)).icon("archive").busy(safe.is_busy && !safe.is_asking).disabled(!safe.is_read || safe.is_asking || safe.is_leaving)
             .on_press(move |_, cx| {
                 let _ = this.update(cx, |this, cx| this.make_backup(cx));
             });
@@ -153,11 +156,13 @@ impl FreshSettings {
                 .child(Text::plain("help", Word::BackupHelp.shared(lang)).size(Size::S).paint(Tone::Dim)))
             .child(make);
         let trouble = safe.trouble.map(|error| Text::plain("trouble", why(error).shared(lang)).size(Size::S).paint(Tone::Warn));
+        let asking = safe.is_asking.then(|| Text::plain("asking", Word::BackupAsking.shared(lang)).size(Size::S).paint(Tone::Info));
         let leaving = safe.is_leaving.then(|| Text::plain("leaving", Word::BackupLeaving.shared(lang)).size(Size::S).paint(Tone::Info));
         let rows = safe.rows.iter().map(|backup| {
             let (this, name) = (cx.weak_entity(), backup.name.clone());
+            let title = reason(backup.reason).text(lang);
             let back = Button::new("back", Word::BackupBack.shared(lang)).size(Size::S)
-                .confirm(Word::BackupConfirm.shared(lang)).disabled(safe.is_busy || safe.is_leaving)
+                .name(format!("{} · {title}", Word::BackupBack.text(lang))).disabled(safe.is_busy || safe.is_leaving)
                 .on_press(move |_, cx| {
                     let _ = this.update(cx, |this, cx| this.put_back(name.clone(), cx));
                 });
@@ -177,7 +182,7 @@ impl FreshSettings {
             Stack::new("backups").fill(Fill::Card).gap(Size::Xs).children(rows).into_any_element()
         };
         div().w_full().flex().flex_col().gap(theme.space(Size::L))
-            .child(Stack::new("make").fill(Fill::Card).padded(Size::L).gap(Size::M).child(head).children(trouble).children(leaving))
+            .child(Stack::new("make").fill(Fill::Card).padded(Size::L).gap(Size::M).child(head).children(trouble).children(asking).children(leaving))
             .child(list)
             .child(self.carry_card(theme, cx))
             .into_any_element()

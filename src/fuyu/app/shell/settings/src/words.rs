@@ -189,7 +189,7 @@ words! {
     BackupHelp: "设置、插件和它们的数据都存进去，只留在这台电脑上。每次更新前也会自动存一份", "Settings, plugins and their data, kept on this computer only. One is also made before every update";
     BackupMake: "现在备份", "Back up now";
     BackupBack: "恢复", "Restore";
-    BackupConfirm: "再点一次，会重开浮屿", "Press again to restore and reopen";
+    BackupAsking: "在弹出来的框里点一下确认，浮屿会重开", "Confirm it in the box that came up. Fuyu will reopen";
     BackupLeaving: "正在重开浮屿…", "Reopening Fuyu...";
     BackupNone: "还没有备份", "No backups yet";
     BackupFiles: "{} 个文件", "{} files";
