@@ -19,6 +19,7 @@ mod plugin_about;
 mod plugin_form;
 mod plugins;
 mod size;
+mod themes;
 mod topics;
 mod trouble;
 #[cfg(test)]
@@ -112,6 +113,7 @@ pub struct FreshSettings {
     pending_scroll: Option<(f32, f32)>,
     wanted: Option<SharedString>,
     traced: Option<String>,
+    worn: Option<themes::Worn>,
     busy: HashMap<String, bool>,
     problem: Option<SharedString>,
     changes: u64,
@@ -198,6 +200,7 @@ impl FreshSettings {
             pending_scroll: None,
             wanted: None,
             traced: None,
+            worn: None,
             busy: HashMap::new(),
             problem: None,
             changes: 0,
@@ -379,17 +382,17 @@ impl FreshSettings {
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
             .child(
-                div()
-                    .px(unit(SideShell::INSET))
-                    .pt(unit(14.0))
-                    .pb(unit(SideShell::INSET))
+                div().px(unit(SideShell::INSET)).pt(unit(14.0)).pb(unit(SideShell::INSET)).child(div()
+                    .w_full()
+                    .max_w(unit(body::FORM_WIDTH))
+                    .mx_auto()
                     .flex()
                     .flex_col()
                     .gap(unit(14.0))
                     .children(card.map(|card| self.plugin_head(card, lang, cx)))
                     .children(card.and_then(|card| self.plugin_news(card, theme, cx)))
                     .child(settings)
-                    .children(card.map(|card| self.plugin_about(card, theme, cx))),
+                    .children(card.map(|card| self.plugin_about(card, theme, cx)))),
             )
             .into_any_element()
     }

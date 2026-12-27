@@ -101,6 +101,8 @@ words! {
     NoteApps: "打游戏、全屏时岛怎么让开", "How the island steps aside in games and full screen";
     NoHandlersHint: "两个插件会做同一件事时，在这里挑一个来做", "When two plugins can do the same job, choose one here";
     NoPermissions: "这台电脑不用另外授权", "This computer needs no extra permissions";
+    Themes: "主题", "Themes";
+    ThemesOwn: "现在是你自己调的", "Now showing your own mix";
     TabBackup: "备份", "Backups";
     ShownWhich: "只看哪些", "Which ones to show";
     MarketHelp: "找新插件，看哪些能更新", "Find new plugins and see which have updates";
