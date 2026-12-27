@@ -102,7 +102,7 @@ impl Facts {
         (!twins.is_empty()).then(|| match (is_shared, is_same) {
             (false, _) => author,
             (true, false) => own.into(),
-            (true, true) => card.plugin.clone().into(),
+            (true, true) => format!("{author} · {own}").into(),
         })
     }
 

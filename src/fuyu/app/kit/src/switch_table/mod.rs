@@ -30,6 +30,7 @@ const ROW: f32 = 40.0;
 const HEAD: f32 = 34.0;
 const DASH: f32 = 10.0;
 const INDENT: f32 = 30.0;
+const LARGE: f32 = 1.1;
 const MOVES: [&str; 8] = ["left", "right", "up", "down", "home", "end", "pageup", "pagedown"];
 
 type Spot = (SharedString, usize);
@@ -331,6 +332,7 @@ impl SwitchTable {
     fn head(&self, theme: &Rc<Theme>) -> impl IntoElement + use<> {
         let colors = theme.colors;
         let ways: Vec<_> = self.spec.ways.iter().enumerate().map(|(at, way)| {
+            let words = if theme.font_scale > LARGE { &way.short } else { &way.title };
             div()
                 .id(("way", at))
                 .role(Role::ColumnHeader)
@@ -343,7 +345,7 @@ impl SwitchTable {
                 .gap(theme.space(Size::Xs))
                 .tip(way.title.clone(), theme)
                 .child(Icon::new(way.icon.clone()).size(Size::Xs).paint(Tone::Dim))
-                .child(div().min_w_0().cut().child(way.title.clone()))
+                .child(div().min_w_0().cut().child(words.clone()))
         }).collect();
         let name = div().id("who").role(Role::ColumnHeader).aria_label(self.spec.head.clone()).flex_1().min_w_0().pl(theme.space(Size::Xs)).cut().child(self.spec.head.clone());
         div()
