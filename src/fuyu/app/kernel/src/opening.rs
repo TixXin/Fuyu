@@ -6,9 +6,12 @@ use std::{
 
 use fuyu_api::{Caller, Command, Failure, Manifest, Point, PointEntry};
 use serde_json::Value;
+use tokio::time::Instant;
 
 use crate::{
-    Kernel, Package, Status, cause::Cause, lock,
+    Kernel, Package, Status,
+    cause::{Cause, recent, user_at},
+    lock,
     news::{News, WindowAt},
     shared::{Book, Shared},
     unit::{Msg, Question},
@@ -65,7 +68,7 @@ fn command_cause(plugin: &str, caller: Caller, depth: usize) -> Result<Cause, Fa
     }
     Ok(Cause {
         path: caller.path,
-        by_user: caller.by_user.then(tokio::time::Instant::now),
+        by_user: user_at(caller.by_user),
         ..Cause::default()
     })
 }
@@ -162,11 +165,15 @@ impl Kernel {
     }
 
     pub fn open_page(&self, plugin: &str, page: &str, by_user: bool) -> Result<(), Failure> {
+        self.request_page(plugin, page, user_at(by_user))
+    }
+
+    fn request_page(&self, plugin: &str, page: &str, by_user: Option<Instant>) -> Result<(), Failure> {
         let (plugin, page) = self.page_of(plugin, page)?;
         self.0.tell(News::Open {
             plugin,
             page,
-            by_user,
+            by_user: recent(by_user),
         });
         Ok(())
     }
@@ -192,7 +199,7 @@ impl Kernel {
     pub fn fold_from(&self, caller: Caller) {
         self.0.tell(News::FoldRequested {
             plugin: caller.path.last().cloned(),
-            by_user: caller.by_user,
+            by_user: recent(user_at(caller.by_user)),
         });
     }
 
@@ -207,7 +214,7 @@ impl Kernel {
         let (plugin, _) = self
             .manifest_of(plugin)
             .ok_or_else(|| missing(format!("{plugin} is not there or is off")))?;
-        if !by_user {
+        if !recent(user_at(by_user)) {
             let refused = "settings open only when the user asked for it";
             return Err(Failure::new(Failure::UNSUPPORTED, refused));
         }
@@ -263,8 +270,18 @@ impl Kernel {
         at: Option<WindowAt>,
         by_user: bool,
     ) -> Result<(), Failure> {
+        self.request_window(plugin, window, at, user_at(by_user))
+    }
+
+    fn request_window(
+        &self,
+        plugin: &str,
+        window: &str,
+        at: Option<WindowAt>,
+        by_user: Option<Instant>,
+    ) -> Result<(), Failure> {
         let plugin = self.window_of(plugin, window)?;
-        if !by_user {
+        if !recent(by_user) {
             let refused = "a window opens only when the user asked for it";
             return Err(Failure::new(Failure::UNSUPPORTED, refused));
         }
@@ -389,35 +406,41 @@ impl Kernel {
             }
             drop(book);
             if intent.is_none() {
-                self.open_for(plugin, command, cause.is_by_user());
+                self.open_for(plugin, command, cause.by_user);
             }
         }
         Ok(sender)
     }
 
-    fn open_for(&self, plugin: &str, command: &str, by_user: bool) {
+    fn open_for(&self, plugin: &str, command: &str, by_user: Option<Instant>) {
         let Some((_, manifest)) = self.manifest_of(plugin) else { return };
         let Some(known) = manifest.commands.iter().find(|known| known.id == command) else { return };
         self.open_view(plugin, known, self.view_of(plugin, &manifest, known).as_ref(), by_user);
     }
 
-    pub(crate) fn open_intent(&self, package: &Package, command: &str, settings: &BTreeMap<String, Value>) {
+    pub(crate) fn open_intent(
+        &self,
+        package: &Package,
+        command: &str,
+        settings: &BTreeMap<String, Value>,
+        by_user: Option<Instant>,
+    ) {
         let manifest = &package.manifest;
         let Some(known) = manifest.commands.iter().find(|known| known.id == command) else { return };
         let chosen = known.extra.get("view_setting").and_then(Value::as_str)
             .and_then(|key| settings.get(key)).and_then(Value::as_str);
-        self.open_view(&package.id, known, view(manifest, known, chosen), true);
+        self.open_view(&package.id, known, view(manifest, known, chosen), by_user);
     }
 
-    fn open_view(&self, plugin: &str, known: &Command, view: Option<&PointEntry>, by_user: bool) {
+    fn open_view(&self, plugin: &str, known: &Command, view: Option<&PointEntry>, by_user: Option<Instant>) {
         let opened = match view {
             Some(view) if view.kind == Point::Window => {
-                by_user.then(|| self.open_window(plugin, &view.id, None, by_user))
+                recent(by_user).then(|| self.request_window(plugin, &view.id, None, by_user))
             }
             _ if known.opens_island => {
                 let said = known.extra.get("view").and_then(Value::as_str);
                 let page = view.map(|view| view.id.as_str()).or(said);
-                Some(self.open_page(plugin, page.unwrap_or_default(), by_user))
+                Some(self.request_page(plugin, page.unwrap_or_default(), by_user))
             }
             _ => None,
         };

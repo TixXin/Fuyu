@@ -415,7 +415,7 @@ impl Unit {
         if cause.is_by_user() && let Some(package) = &self.package {
             self.user_at = Some(Instant::now());
             self.unopened = false;
-            crate::Kernel(Arc::clone(&self.shared)).open_intent(package, command, &self.settings);
+            crate::Kernel(Arc::clone(&self.shared)).open_intent(package, command, &self.settings, cause.by_user);
         }
         Ok(())
     }

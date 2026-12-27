@@ -6,6 +6,21 @@ use tokio::time::{Duration, Instant};
 const REMEMBERED: usize = 1024;
 const BY_USER_FOR: Duration = Duration::from_secs(10);
 
+tokio::task_local! {
+    pub(crate) static SYSTEM_USER_AT: Option<Instant>;
+}
+
+pub(crate) fn user_at(by_user: bool) -> Option<Instant> {
+    if !by_user {
+        return None;
+    }
+    SYSTEM_USER_AT.try_with(|at| *at).unwrap_or_else(|_| Some(Instant::now()))
+}
+
+pub(crate) fn recent(at: Option<Instant>) -> bool {
+    at.is_some_and(|at| at.elapsed() <= BY_USER_FOR)
+}
+
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Cause {
     pub path: Vec<Arc<str>>,
@@ -36,7 +51,7 @@ impl Cause {
     }
 
     pub fn is_by_user(&self) -> bool {
-        self.by_user.is_some_and(|at| at.elapsed() <= BY_USER_FOR)
+        recent(self.by_user)
     }
 
     pub fn by(&self, plugin: &Arc<str>) -> Self {

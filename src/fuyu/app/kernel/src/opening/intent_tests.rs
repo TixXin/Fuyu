@@ -150,7 +150,7 @@ icon = "i.svg"
 title = {{ zh = "示例", en = "Example" }}
 summary = {{ zh = "示例", en = "Example" }}
 points = [{{ kind = "plugin-window/v1", id = "doc", title = {{ zh = "文档", en = "Document" }}, window = "normal" }}]
-commands = [{{ id = "take", title = {{ zh = "接收", en = "Receive" }}, accepts = ["text"], view = "doc" }}]
+commands = [{{ id = "take", title = {{ zh = "接收", en = "Receive" }}, accepts = ["text", "files"], view = "doc" }}]
 "#, runtime.as_str())).unwrap();
         self.kernel.install(dir, false, Patience::User).await
     }
@@ -280,4 +280,52 @@ async fn sleeping_and_waking_the_same_package_preserves_the_selection() {
     world.deliver(selected).await.unwrap();
     world.counts(&[PluginRuntime::Node]);
     world.kernel.close().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_queued_file_transfer_can_finish_without_reopening_the_window_after_expiry() {
+    use crate::cause::SYSTEM_USER_AT;
+    use PluginRuntime::{Node, Rust};
+
+    for (from, to) in [(Rust, Node), (Node, Rust)] {
+        let world = World::new();
+        world.blocked(from, to).await;
+        let press = Cause::by_a_press("here".into()).by(&Arc::from(SOURCE));
+        let files = json!({"files": ["example.txt"]});
+        tokio::time::advance(Duration::from_millis(9500)).await;
+        let caller = press.clone().caller();
+        SYSTEM_USER_AT.scope(press.by_user, async {
+            let log = world.log.clone();
+            let mut command = std::pin::pin!(world.kernel.command_from(TARGET, "take", caller.clone()));
+            let mut transfer = std::pin::pin!(world.kernel.dispatch(
+                (TARGET, world.identity(TARGET)), "take", "files", files.clone(),
+                (caller.clone(), Some(world.identity(SOURCE))), move || {
+                    log.prepared.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                },
+            ));
+            tokio::select! {
+                biased;
+                early = &mut command => panic!("command completed before startup: {early:?}"),
+                early = &mut transfer => panic!("transfer completed before startup: {early:?}"),
+                _ = std::future::ready(()) => {}
+            }
+            assert_eq!(world.log.opened.load(Ordering::SeqCst), 1);
+            assert_eq!(world.log.prepared.load(Ordering::SeqCst), 0);
+            tokio::time::advance(Duration::from_millis(800)).await;
+            world.log.resume.notify_one();
+            command.await.unwrap();
+            transfer.await.unwrap();
+            let denied = world.kernel.open_window(TARGET, "doc", None, caller.by_user).unwrap_err();
+            assert!(denied.is(Failure::UNSUPPORTED));
+            assert!(world.kernel.open_settings(TARGET, caller.by_user).unwrap_err().is(Failure::UNSUPPORTED));
+            world.kernel.command_from(TARGET, "take", caller).await.unwrap();
+        }).await;
+        assert_eq!(world.log.prepared.load(Ordering::SeqCst), 1);
+        assert_eq!(*lock(&world.log.commands), [(to, None), (to, Some(files)), (to, None)]);
+        assert_eq!(world.log.opened.load(Ordering::SeqCst), 1);
+        world.kernel.command(TARGET, "take", None).await.unwrap();
+        assert_eq!(world.log.opened.load(Ordering::SeqCst), 2);
+        world.kernel.close().await;
+    }
 }
