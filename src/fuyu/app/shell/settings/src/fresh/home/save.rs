@@ -1,10 +1,16 @@
+use std::sync::Arc;
+
 use app_kit::{Lang, group_order::Placement as Drop};
 use app_shell_core::bar::items::{Offered, Placement, Zone};
-use app_shell_ui::BarLayout;
 use gpui::{Context, SharedString, Window};
 
 use super::{Board, FreshSettings, board::heading, pages};
 use crate::{BarItemsSave, BarMove, BarMoveReceipt, BarMoveSave, Source, Word};
+
+pub(super) struct Pending {
+    pub items: Vec<Placement>,
+    _request: Arc<()>,
+}
 
 pub(super) struct Undo {
     pub written: Vec<Placement>,
@@ -52,7 +58,6 @@ impl Feedback {
 
 enum Write {
     Move(BarMove, Vec<Offered>),
-    Set(Vec<Placement>),
     Reset(String),
     ResetAll,
     Undo(Undo),
@@ -76,7 +81,6 @@ impl Write {
                 BarMoveSave::Unchanged => BarItemsSave::Unchanged,
                 BarMoveSave::Conflict => BarItemsSave::Conflict,
             }),
-            Self::Set(next) => source.set_bar_items(&original, &next),
             Self::Reset(id) => source.reset_bar_item(&original, &id),
             Self::ResetAll => source.reset_all_bar_items(&original),
             Self::Undo(mut last) => {
@@ -95,14 +99,17 @@ impl Write {
 
 impl FreshSettings {
     pub(super) fn move_item(
-        &mut self, plan: BarMove, mut now: BarLayout, to: &Drop,
-        window: &mut Window, cx: &mut Context<Self>,
+        &mut self, plan: BarMove, to: &Drop, window: &mut Window, cx: &mut Context<Self>,
     ) {
         let intent = Intent::Move(to.clone(), plan.items().to_vec());
-        let work = Write::Move(plan, now.offered.clone());
-        now.saved.clone_from(&self.stage.board.saved);
-        self.stage.board = Board::new(Some(now), &[], &self.known.facts);
-        self.write_bar(work, intent, window, cx);
+        self.save_plan(plan, intent, window, cx);
+    }
+
+    fn save_plan(&mut self, mut plan: BarMove, intent: Intent, window: &mut Window, cx: &mut Context<Self>) {
+        let Ok(offered) = self.stage.verified(&mut plan, cx) else {
+            return self.reject_move(window, cx);
+        };
+        self.write_bar(Write::Move(plan, offered), intent, window, cx);
     }
 
     pub(super) fn bar_action(
@@ -136,28 +143,22 @@ impl FreshSettings {
                 (Write::Reset(id.to_string()), Word::BarAuto)
             }
             "hide" | "more" | "show" => {
-                let Some(item) = board.items.iter().find(|i| i.id == id.as_ref()) else { return };
-                let mut changed = item.clone();
-                changed.hidden = action == "hide";
-                changed.in_more = action == "more";
-                if item == &changed {
-                    self.stage.feedback = Some(Feedback::message(Word::BarNoChange));
-                    cx.notify();
-                    return;
-                }
-                let next = board.items.iter().filter_map(|i| {
-                    if i.id == changed.id {
-                        Some(changed.clone())
-                    } else {
-                        board.saved.iter().find(|old| old.id == i.id).cloned()
-                    }
-                }).collect();
                 let word = match action {
                     "hide" => Word::BarHide,
                     "more" => Word::BarKeepMore,
                     _ => Word::BarShow,
                 };
-                (Write::Set(next), word)
+                let planned = BarMove::visibility(
+                    &board.saved, &board.originals, &board.automatic, id, action == "hide", action == "more",
+                );
+                return match planned {
+                    Ok(Some(plan)) => self.save_plan(plan, Intent::Change(word, Some(id.to_string())), window, cx),
+                    Ok(None) => {
+                        self.stage.feedback = Some(Feedback::message(Word::BarNoChange));
+                        cx.notify();
+                    }
+                    Err(_) => self.reject_move(window, cx),
+                };
             }
             _ => return,
         };
@@ -180,7 +181,7 @@ impl FreshSettings {
         if self.stage.busy || self.stage.drag.is_some() || cx.has_active_drag() || self.at != pages::HOME {
             return false;
         }
-        if !self.current(cx) {
+        if self.window.window_id() != window.window_handle().window_id() || !self.current(cx) {
             self.sync_home(window, cx);
             self.reload(cx);
             return false;
@@ -188,32 +189,51 @@ impl FreshSettings {
         true
     }
 
-    fn write_bar(&mut self, work: Write, intent: Intent, window: &mut Window, cx: &mut Context<Self>) {
+    fn write_bar(&mut self, mut work: Write, intent: Intent, window: &mut Window, cx: &mut Context<Self>) {
         let undoing = matches!(work, Write::Undo(_));
         let original = self.stage.board.saved.clone();
-        let next = match &work {
-            Write::Move(_, _) => None,
-            Write::Set(next) => Some(next.clone()),
-            Write::Reset(id) => Some(original.iter().filter(|i| i.id != *id).cloned().collect()),
-            Write::ResetAll => Some(Vec::new()),
-            Write::Undo(last) => Some(last.original.clone()),
+        let request = Arc::new(());
+        let current = Arc::downgrade(&request);
+        let source = Arc::downgrade(&self.source);
+        let next = match &mut work {
+            Write::Move(plan, _) => {
+                plan.bind(current.clone());
+                plan.proposed().to_vec()
+            }
+            Write::Reset(id) => original.iter().filter(|i| i.id != *id).cloned().collect(),
+            Write::ResetAll => Vec::new(),
+            Write::Undo(last) => last.original.clone(),
         };
-        if next.is_some() {
-            self.stage.preview(next, cx);
-        }
+        let items = match &work {
+            Write::Move(plan, _) => plan.items().to_vec(),
+            _ => self.stage.board.items.clone(),
+        };
+        self.stage.pending = Some(Pending { items, _request: request });
         self.stage.busy = true;
+        self.stage.preview(Some(next), cx);
         self.stage.detail = None;
         self.stage.feedback = Some(Feedback::message(Word::BarSaving));
         self.stage.revision += 1;
         self.changes += 1;
         self.show_order(window, cx);
-        self.save(move |source| work.run(source, original), move |this, written, window, cx| {
+        self.save(move |writer| {
+            if current.upgrade().is_none() || !std::ptr::addr_eq(source.as_ptr(), writer) {
+                return ResultOfWrite {
+                    result: Ok(BarItemsSave::Conflict),
+                    undo: None,
+                    latest: None,
+                };
+            }
+            work.run(writer, original)
+        }, move |this, written, window, cx| {
             let stage = &mut this.stage;
+            stage.pending = None;
             stage.busy = false;
             stage.unreadable = written.latest.is_none();
-            if written.latest.is_some() {
-                stage.committed = written.latest;
+            if matches!(written.result, Err(_) | Ok(BarItemsSave::Conflict)) {
+                stage.preview(None, cx);
             }
+            stage.committed = written.latest;
             let word = match written.result {
                 Ok(BarItemsSave::Saved) => {
                     stage.undo = written.undo;

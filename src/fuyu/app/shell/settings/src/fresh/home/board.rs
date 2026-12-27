@@ -7,7 +7,7 @@ use app_kit::{
     group_order::OrderSpec, icon::Icon, list::Row,
 };
 use app_shell_core::bar::items::{Offered, Placement, Zone};
-use app_shell_ui::{BarFrame, BarLayout};
+use app_shell_ui::{BarFrame, BarLayout, Island};
 use fuyu_api::{PluginRuntime, Words};
 use gpui::{Context, IntoElement, SharedString};
 
@@ -35,6 +35,8 @@ pub(super) fn heading(zone: Zone) -> Word {
 #[derive(Default, PartialEq)]
 pub(super) struct Board {
     pub saved: Vec<Placement>,
+    pub originals: Vec<Offered>,
+    pub automatic: Vec<Offered>,
     pub offered: Vec<Offered>,
     pub items: Vec<Placement>,
     origins: HashMap<String, Origin>,
@@ -58,10 +60,11 @@ fn unique<'a>(mut keys: impl Iterator<Item = &'a str>) -> bool {
 }
 
 impl Board {
-    pub fn new(layout: Option<BarLayout>, saved: &[Placement], facts: &Facts) -> Self {
-        let (saved, offered, items) = match layout {
-            Some(layout) => (layout.saved, layout.offered, layout.items),
-            None => (saved.to_vec(), Vec::new(), saved.to_vec()),
+    pub fn new(layout: Option<BarLayout>, saved: &[Placement], island: Option<&Island>, facts: &Facts) -> Self {
+        let saved = saved.to_vec();
+        let (offered, items) = match layout {
+            Some(layout) => (layout.offered, layout.items),
+            None => (Vec::new(), saved.clone()),
         };
         let invalid = !unique(items.iter().map(|i| i.id.as_str()))
             || !unique(offered.iter().map(|i| i.id.as_str()))
@@ -81,7 +84,9 @@ impl Board {
             let plugin = card.map(|c| (c.runtime, c.title.clone()));
             origins.insert(id.clone(), Origin { offer, plugin, lock });
         }
-        Self { saved, items, offered, origins, invalid }
+        let originals = island.map(Island::bar_originals).unwrap_or_default();
+        let automatic = island.map(|island| island.bar_offers_for(&[])).unwrap_or_default();
+        Self { saved, items, originals, automatic, offered, origins, invalid }
     }
 
     pub fn editable(&self, id: &str) -> bool {
@@ -188,9 +193,10 @@ impl FreshSettings {
             spec.empty_reason = Word::BarUnavailable.shared(lang);
             return spec;
         }
+        let items = stage.pending.as_ref().map_or(board.items.as_slice(), |pending| pending.items.as_slice());
         for (zone, key, heading) in ZONES {
             let mut rows = Vec::new();
-            for item in board.items.iter().filter(|i| i.zone == zone) {
+            for item in items.iter().filter(|i| i.zone == zone) {
                 let id = SharedString::from(item.id.clone());
                 if stage.busy || !board.editable(&id) {
                     spec.locked.insert(id.clone());
