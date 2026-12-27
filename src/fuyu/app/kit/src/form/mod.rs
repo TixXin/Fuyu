@@ -483,6 +483,7 @@ impl Form {
             Control::Secret { .. } | Control::Credential { .. } => Some(220.0),
             Control::Text { .. } | Control::Select { .. } => Some(180.0),
             Control::Number { .. } | Control::Time { .. } => Some(132.0),
+            Control::Custom(_) if field.beside => Some(200.0),
             _ => None,
         };
         let holder = div().max_w_full().map(|made| match wide {
@@ -502,7 +503,7 @@ impl Form {
             .py(unit(9.0))
             .when(!first, |made| made.border_t_1().border_color(colors.line))
             .flex()
-            .map(|made| if field.control.below() { made.flex_col().gap(theme.space(Size::S)).child(label.w_full()).child(div().w_full().child(control)) } else { made.flex_wrap().items_center().gap(theme.space(Size::M)).child(label).child(holder.child(control)) })
+            .map(|made| if field.control.below() && !field.beside { made.flex_col().gap(theme.space(Size::S)).child(label.w_full()).child(div().w_full().child(control)) } else { made.flex_wrap().items_center().gap(theme.space(Size::M)).child(label).child(holder.child(control)) })
             .into_any_element()
     }
 }

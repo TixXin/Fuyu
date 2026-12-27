@@ -126,11 +126,12 @@ pub struct Field {
     pub default: Option<Value>,
     pub blocked: SharedString,
     pub new: bool,
+    pub beside: bool,
 }
 
 impl Field {
     pub fn new(key: impl Into<SharedString>, title: impl Into<SharedString>, control: Control) -> Self {
-        Self { key: key.into(), title: title.into(), help: SharedString::default(), control, default: None, blocked: SharedString::default(), new: false }
+        Self { key: key.into(), title: title.into(), help: SharedString::default(), control, default: None, blocked: SharedString::default(), new: false, beside: false }
     }
 
     pub fn help(mut self, help: impl Into<SharedString>) -> Self {
