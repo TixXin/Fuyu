@@ -4,6 +4,12 @@ use gpui::{SharedString, px};
 use super::{Answer, Card};
 use crate::words::{Word, close_with};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Hovered {
+    Close,
+    Answer(usize),
+}
+
 pub(super) fn close_name(buttons: &[Answer], action: Option<&str>, lang: Lang) -> SharedString {
     let Some(action) = action else { return Word::Dismiss.shared(lang) };
     let mut matches = buttons.iter().filter(|button| button.action == action);
@@ -11,7 +17,9 @@ pub(super) fn close_name(buttons: &[Answer], action: Option<&str>, lang: Lang) -
         && matches.next().is_none()
         && !action.trim().is_empty()
         && !button.label.trim().is_empty()
-        && button.label.trim() != action.trim()
+        && !button.label.contains('…')
+        && !buttons.iter().any(|other| other.action.trim() == button.label.trim())
+        && buttons.iter().filter(|other| other.label == button.label).count() == 1
     {
         close_with(&button.label, lang)
     } else {
