@@ -1,4 +1,4 @@
-use app_kit::look_card::{Colors, LookCard};
+use app_kit::look_card::{Colors, LookCard, LookWall};
 use gpui::{App, AppContext, ParentElement, SharedString, Styled, Window, div};
 
 use super::{State, say, state};
@@ -15,13 +15,13 @@ pub fn states(_: &mut Window, cx: &mut App) -> Vec<State> {
         let now = picked.read(cx).clone();
         let cards = looks.map(|(id, zh, en, base, accent, radius)| {
             let picked = picked.clone();
-            div().w_32().child(LookCard::new(id, say(cx, zh, en), Colors { base, accent }).radius(radius).picked(now == id).on_press(move |_, cx| {
+            LookCard::new(id, say(cx, zh, en), Colors { base, accent }).radius(radius).picked(now == id).on_press(move |_, cx| {
                 picked.update(cx, |picked, cx| {
                     *picked = id.into();
                     cx.notify();
                 });
-            }))
+            })
         });
-        div().flex().flex_wrap().gap_2().children(cards)
+        div().w_96().child(LookWall::new("looks", say(cx, "主题", "Themes"), 4).cards(cards))
     })]
 }

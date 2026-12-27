@@ -1,12 +1,12 @@
 use app_kit::{
     Size, Theme, Tone,
     button::{Button, ButtonStyle},
-    look_card::{Colors, LookCard},
+    look_card::{Colors, LookCard, LookWall},
     side_shell::SideShell,
     text::Text,
 };
 use app_shell_core::settings::{LookSettings, PRESETS, Preset};
-use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role, StatefulInteractiveElement, Styled, Window, div};
+use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, Window, div};
 
 use super::FreshSettings;
 use crate::{Source, Word, row::say};
@@ -94,13 +94,13 @@ impl FreshSettings {
         let cards = PRESETS.iter().map(|preset| {
             let this = cx.weak_entity();
             let colors = Colors { base: preset.base.unwrap_or(USUAL.base), accent: preset.accent.unwrap_or(USUAL.accent) };
-            div().min_w_0().child(LookCard::new(preset.id, say(preset.name, lang), colors)
+            LookCard::new(preset.id, say(preset.name, lang), colors)
                 .family(preset.face.family(fonts))
                 .radius(preset.radius as f32)
                 .picked(worn.is_some_and(|worn| worn.id == preset.id))
                 .on_press(move |window, cx| {
                     let _ = this.update(cx, |this, cx| this.put_on(preset, window, cx));
-                }))
+                })
         });
         let undo = self.worn.is_some().then(|| {
             let this = cx.weak_entity();
@@ -115,7 +115,7 @@ impl FreshSettings {
             .child(div().flex_1())
             .children(undo);
         div().w_full().flex().flex_col().gap(theme.space(Size::Xs)).child(head)
-            .child(div().id("theme-cards").role(Role::RadioGroup).aria_label(Word::Themes.shared(lang)).w_full().grid().grid_cols(columns(window)).gap(theme.space(Size::Xs)).children(cards))
+            .child(LookWall::new("theme-cards", Word::Themes.shared(lang), columns(window)).cards(cards))
             .into_any_element()
     }
 }

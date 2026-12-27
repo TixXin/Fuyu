@@ -2,7 +2,7 @@ use app_kit::{
     Radius, Size, Theme, Tone,
     context_menu::{MenuButton, MenuGroup, MenuItem, MenuSpec},
     icon::Icon,
-    unit,
+    lively, unit,
 };
 use app_shell_core::pages::header::HeaderTabs;
 use gpui::{
@@ -73,7 +73,7 @@ fn tab(
         .aria_position_in_set(at + 1)
         .aria_size_of_set(count)
         .focusable()
-        .tab_stop(true)
+        .tab_stop(lively(cx))
         .border_1()
         .border_color(transparent_black())
         .focus_visible(move |style| style.border_color(focus))

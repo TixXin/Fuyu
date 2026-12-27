@@ -4,7 +4,7 @@ use app_kit::{
     Motion, Size, Theme, Tone,
     icon::Icon,
     text::{Span, Text},
-    unit,
+    lively, unit,
 };
 use app_shell_core::{
     arbiter::lane::Lane,
@@ -327,7 +327,7 @@ impl Island {
             .id(SharedString::from(format!("line {key}")))
             .role(Role::Button)
             .aria_label(named(&entry.name, &written(entry), theme.lang))
-            .tab_index(0)
+            .tab_index(0).tab_stop(lively(cx))
             .focus_visible(move |style| style.bg(focus.opacity(0.25)))
             .on_a11y_action(gpui::accesskit::Action::Click, move |_, window, cx| {
                 drop(island.update(cx, |island, cx| island.line_pressed(&accessible, window, cx)));

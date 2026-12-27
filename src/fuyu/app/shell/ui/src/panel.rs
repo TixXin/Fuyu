@@ -3,7 +3,7 @@ use app_kit::{
     button::{Button, ButtonStyle},
     empty::{Empty, EmptyKind},
     icon::Icon,
-    unit,
+    lively, unit,
 };
 use app_shell_core::place::Notch;
 use gpui::{
@@ -198,7 +198,7 @@ impl Panel<'_> {
             .id(id)
             .role(Role::Button)
             .aria_label(turn_to(forward, &page.title, theme.lang))
-            .tab_index(0)
+            .tab_index(0).tab_stop(lively(cx))
             .border_1()
             .border_color(transparent_black())
             .focus_visible(move |style| style.opacity(1.0).border_color(focus))

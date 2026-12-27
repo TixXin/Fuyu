@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use gpui::{App, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, rgb, transparent_black};
+use gpui::{App, ElementId, FocusHandle, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, rgb, transparent_black};
 
 use crate::{control::{Lettered, Press}, icon::Icon, theme::{Radius, Size, Theme, lively, unit}, tween::Tween};
 
@@ -29,12 +29,13 @@ pub struct LookCard {
     family: Option<SharedString>,
     radius: f32,
     picked: bool,
+    focus: Option<FocusHandle>,
     on_press: Option<Press>,
 }
 
 impl LookCard {
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, colors: Colors) -> Self {
-        Self { id: id.into(), name: name.into(), colors, family: None, radius: 24.0, picked: false, on_press: None }
+        Self { id: id.into(), name: name.into(), colors, family: None, radius: 24.0, picked: false, focus: None, on_press: None }
     }
 
     pub fn family(mut self, family: Option<impl Into<SharedString>>) -> Self {
@@ -60,7 +61,7 @@ impl LookCard {
 
 impl RenderOnce for LookCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, name, colors, family, radius, picked, on_press } = self;
+        let Self { id, name, colors, family, radius, picked, focus: held, on_press } = self;
         let theme = Theme::of(cx);
         let lit = window.use_keyed_state((id.clone(), "lit"), cx, |_, _| Tween::new(f32::from(u8::from(picked))));
         lit.update(cx, |lit, cx| lit.aim(f32::from(u8::from(picked)), cx));
@@ -120,8 +121,10 @@ impl RenderOnce for LookCard {
             .flex_col()
             .gap(theme.space(Size::S))
             .cursor_pointer()
-            .tab_index(0)
-            .tab_stop(lively(cx))
+            .map(|made| match held {
+                Some(handle) => made.track_focus(&handle),
+                None => made.tab_index(0).tab_stop(lively(cx)),
+            })
             .focus_visible(move |style| style.border_color(focus))
             .hover({
                 let hover = theme.colors.hover;
@@ -131,6 +134,76 @@ impl RenderOnce for LookCard {
             .when_some(on_press, |made, press| made.on_click(move |_, window, cx| press(window, cx)))
             .child(art)
             .child(label)
+    }
+}
+
+#[derive(IntoElement)]
+pub struct LookWall {
+    id: ElementId,
+    name: SharedString,
+    columns: u16,
+    cards: Vec<LookCard>,
+}
+
+impl LookWall {
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, columns: u16) -> Self {
+        Self { id: id.into(), name: name.into(), columns: columns.max(1), cards: Vec::new() }
+    }
+
+    pub fn cards(mut self, cards: impl IntoIterator<Item = LookCard>) -> Self {
+        self.cards.extend(cards);
+        self
+    }
+}
+
+fn stepped(key: &str, at: usize, columns: usize, count: usize) -> Option<usize> {
+    let to = match key {
+        "left" => at.checked_sub(1)?,
+        "right" => at + 1,
+        "up" => at.checked_sub(columns)?,
+        "down" => at + columns,
+        "home" => 0,
+        "end" => count.checked_sub(1)?,
+        _ => return None,
+    };
+    (to < count).then_some(to)
+}
+
+impl RenderOnce for LookWall {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self { id, name, columns, cards } = self;
+        let gap = Theme::of(cx).space(Size::Xs);
+        let count = cards.len();
+        let handles = window.use_keyed_state((id.clone(), "cards"), cx, |_, _| Vec::<FocusHandle>::new());
+        handles.update(cx, |handles, cx| handles.resize_with(count, || cx.focus_handle()));
+        let handles = handles.read(cx).clone();
+        let entry = handles.iter().position(|handle| handle.is_focused(window))
+            .or_else(|| cards.iter().position(|card| card.picked)).unwrap_or(0);
+        let live = lively(cx);
+        let cards = cards.into_iter().zip(handles.clone()).enumerate().map(|(at, (mut card, handle))| {
+            card.focus = Some(handle.tab_index(0).tab_stop(live && at == entry));
+            div().min_w_0().child(card)
+        }).collect::<Vec<_>>();
+        div()
+            .id(id)
+            .role(Role::RadioGroup)
+            .aria_label(name)
+            .w_full()
+            .grid()
+            .grid_cols(columns)
+            .gap(gap)
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                if event.keystroke.modifiers.modified() {
+                    return;
+                }
+                let Some(at) = handles.iter().position(|handle| handle.is_focused(window)) else { return };
+                if let Some(to) = stepped(&event.keystroke.key, at, columns.into(), count) {
+                    cx.stop_propagation();
+                    window.focus(&handles[to], cx);
+                    window.refresh();
+                }
+            })
+            .children(cards)
     }
 }
 
