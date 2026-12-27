@@ -34,6 +34,7 @@ pub use commands::{Command, NoKeys, NotFree};
 pub use deputy::{Deputy, Hook};
 pub use desktop::OLD as OLD_DESKTOP;
 pub use desk::{BarMove, BarMoveReceipt, Desk, DesktopSave};
+pub use desk::{BehaviorError, BehaviorReceipt, BehaviorRetry, BehaviorSave, BehaviorSnapshot, BehaviorUndo};
 pub use desk::{LookError, LookReceipt, LookSave, LookSnapshot, LookUndo};
 pub use desk::{NoticeSnapshot, NoticeSourceState};
 pub use desk::plugin_patch::{FreshFacts, PluginEdits, PluginPatchError, PluginSnapshot};
