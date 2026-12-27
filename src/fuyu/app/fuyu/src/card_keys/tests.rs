@@ -101,8 +101,8 @@ impl Cards {
         self.host.keys.held_by(Arc::clone(&self.hotkeys));
     }
 
-    fn show(&self, cx: &mut TestAppContext, body: &str, keys: &[&str]) -> CardKeyTarget {
-        let banner = Banner {
+    fn banner(body: &str, keys: &[&str]) -> Banner {
+        Banner {
             plugin: "request".into(), id: "same".into(), revision: 1,
             lane: Lane::NeedsYou, cause: Cause::NeedsAnswer,
             title: "question".into(), body: body.into(),
@@ -111,10 +111,17 @@ impl Cards {
                 ..Button::default()
             }).collect(),
             ..Banner::default()
-        };
+        }
+    }
+
+    fn offer(&self, cx: &mut TestAppContext, banner: Banner) {
         self.island.update(cx, |island, window, cx| {
             island.notify_user(Notice { banner, ..Notice::default() }, window, cx);
         }).unwrap();
+    }
+
+    fn show(&self, cx: &mut TestAppContext, body: &str, keys: &[&str]) -> CardKeyTarget {
+        self.offer(cx, Self::banner(body, keys));
         self.host.targets.borrow()[0].clone()
     }
 
@@ -256,10 +263,7 @@ fn a_missing_release_does_not_keep_a_global_key_or_rearm_it(cx: &mut TestAppCont
     cards.hit(&back);
 }
 
-#[gpui::test]
-fn a_registration_finishing_after_replacement_cannot_press_for_either_card(cx: &mut TestAppContext) {
-    let mut cards = Cards::new(cx);
-    cards.show(cx, "a", &[YES]);
+fn pending_claim(cards: &Cards) -> (OnPress, impl FnOnce()) {
     let (give, take) = mpsc::channel();
     let (finish, wait) = mpsc::channel();
     *cards.keyboard.next.lock().unwrap() = Some(Box::new(move |on| {
@@ -270,18 +274,44 @@ fn a_registration_finishing_after_replacement_cannot_press_for_either_card(cx: &
     let keys = Arc::clone(&cards.host.keys);
     let hotkeys = Arc::clone(&cards.hotkeys);
     let starting = std::thread::spawn(move || keys.held_by(hotkeys));
-    let old = take.recv().unwrap();
+    (take.recv().unwrap(), move || {
+        finish.send(()).unwrap();
+        starting.join().unwrap();
+    })
+}
+
+#[gpui::test]
+fn a_registration_finishing_after_replacement_cannot_press_for_either_card(cx: &mut TestAppContext) {
+    let mut cards = Cards::new(cx);
+    cards.show(cx, "a", &[YES]);
+    let (old, finish) = pending_claim(&cards);
     old(Press::Down);
     old(Press::Up);
     assert!(cards.hotkeys.bind("command", "other", YES, false, || {}).is_err());
     let second = cards.show(cx, "b", &[YES]);
     cx.run_until_parked();
-    finish.send(()).unwrap();
-    starting.join().unwrap();
+    finish();
     old(Press::Down);
     assert!(cards.inbox.try_recv().is_err());
     cards.keyboard.on(YES)(Press::Down);
     cards.hit(&second);
+}
+
+#[gpui::test]
+fn a_late_claim_cannot_restore_a_conflicting_key(cx: &mut TestAppContext) {
+    let mut cards = Cards::new(cx);
+    cards.show(cx, "a", &[YES]);
+    let (old, finish) = pending_claim(&cards);
+    cards.show(cx, "b", &[YES, "Ctrl+Option+Y"]);
+    cx.run_until_parked();
+    finish();
+    assert!(cards.keyboard.held().is_empty());
+    let restored = cards.show(cx, "c", &[YES]);
+    cx.run_until_parked();
+    old(Press::Down);
+    assert!(cards.inbox.try_recv().is_err());
+    cards.keyboard.on(YES)(Press::Down);
+    cards.hit(&restored);
 }
 
 #[gpui::test]
@@ -306,23 +336,139 @@ fn a_failed_claim_is_inert_and_the_same_key_can_retry(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn aliases_have_one_binding_and_do_not_steal_a_command(cx: &mut TestAppContext) {
+fn aliases_neither_steal_a_command_nor_choose_between_buttons(cx: &mut TestAppContext) {
     let mut cards = Cards::new(cx);
     cards.start();
     let (send, command) = mpsc::channel();
     cards.hotkeys.bind("command", "one", YES, false, move || send.send(()).unwrap()).unwrap();
-    cards.show(cx, "a", &["Control+Option+y", YES]);
+    let aliases = ["Control+Option+y", YES];
+    for keys in [&aliases[..1], &aliases[..]] {
+        cards.show(cx, "a", keys);
+        cx.run_until_parked();
+        cards.keyboard.on(YES)(Press::Down);
+        cards.keyboard.on(YES)(Press::Up);
+        assert_eq!(command.try_recv(), Ok(()));
+        assert!(cards.inbox.try_recv().is_err());
+    }
+    cards.hotkeys.release("command");
+    cards.show(cx, "b", &aliases);
+    cx.run_until_parked();
+    assert!(cards.keyboard.held().is_empty());
+    let only = cards.show(cx, "c", &aliases[..1]);
+    cx.run_until_parked();
+    assert_eq!(cards.keyboard.held(), [Accelerator::parse(YES).unwrap()]);
+    cards.keyboard.on(YES)(Press::Down);
+    cards.hit(&only);
+    assert!(cards.inbox.try_recv().is_err());
+}
+
+#[gpui::test]
+fn a_third_match_cannot_revive_a_conflict_or_block_another_key(cx: &mut TestAppContext) {
+    let mut cards = Cards::new(cx);
+    cards.start();
+    let mut card = Cards::banner("a", &[YES, NO, "Control+Alt+Y", "Ctrl+F5", YES, "Ctrl+F05"]);
+    card.sealed = true;
+    card.buttons[0].after_reading = true;
+    card.buttons[2].confirm = "sure?".into();
+    cards.offer(cx, card);
+    cx.run_until_parked();
+    let targets = cards.host.targets.borrow().clone();
+    assert_eq!(targets.len(), 6);
+    assert_eq!(cards.keyboard.held(), [Accelerator::parse(NO).unwrap()]);
+    cards.keyboard.on(NO)(Press::Down);
+    cards.hit(&targets[1]);
+    assert!(cards.inbox.try_recv().is_err());
+}
+
+#[gpui::test]
+fn identical_buttons_conflict_but_copies_of_one_target_do_not(cx: &mut TestAppContext) {
+    let mut cards = Cards::new(cx);
+    cards.start();
+    let mut card = Cards::banner("a", &[YES, YES]);
+    card.buttons[1] = card.buttons[0].clone();
+    cards.offer(cx, card);
+    cx.run_until_parked();
+    let targets = cards.host.targets.borrow().clone();
+    assert!(targets[0] != targets[1]);
+    assert!(cards.keyboard.held().is_empty());
+    let first = &targets[0];
+    cx.update(|cx| cards.host.keys.publish(&[first.clone(), first.clone()], cx));
+    cx.run_until_parked();
+    assert_eq!(cards.keyboard.held(), [Accelerator::parse(YES).unwrap()]);
+    let old = cards.keyboard.on(YES);
+    old(Press::Down);
+    old(Press::Up);
+    cards.hit(first);
+    cx.update(|cx| cards.host.keys.publish(&[first.clone(), targets[1].clone(), first.clone()], cx));
+    old(Press::Down);
+    cx.run_until_parked();
+    assert!(cards.keyboard.held().is_empty());
+    assert!(cards.inbox.try_recv().is_err());
+}
+
+#[gpui::test]
+fn the_island_omits_disabled_busy_and_unkeyed_buttons_before_matching(cx: &mut TestAppContext) {
+    let mut cards = Cards::new(cx);
+    cards.start();
+    let mut card = Cards::banner("a", &["Control+Alt+Y", "Ctrl+Option+Y", "", YES]);
+    card.sealed = true;
+    card.buttons[0].disabled = true;
+    card.buttons[1].busy = true;
+    cards.offer(cx, card);
+    cx.run_until_parked();
+    let targets = cards.host.targets.borrow().clone();
+    assert_eq!(targets.iter().map(CardKeyTarget::key).collect::<Vec<_>>(), [YES]);
+    cards.keyboard.on(YES)(Press::Down);
+    cards.hit(&targets[0]);
+}
+
+#[gpui::test]
+fn a_conflict_while_down_keeps_the_queued_hit_and_waits_for_release(cx: &mut TestAppContext) {
+    let mut cards = Cards::new(cx);
+    cards.start();
+    let original = cards.show(cx, "a", &[YES]);
+    cx.run_until_parked();
+    let old = cards.keyboard.on(YES);
+    let before = Instant::now();
+    old(Press::Down);
+    let after = Instant::now();
+    cards.show(cx, "b", &[YES, YES]);
+    cx.run_until_parked();
+    assert_eq!(cards.keyboard.held(), [Accelerator::parse(YES).unwrap()]);
+    old(Press::Down);
+    let restored = cards.show(cx, "c", &["Control+Option+y"]);
     cx.run_until_parked();
     cards.keyboard.on(YES)(Press::Down);
-    assert_eq!(command.try_recv(), Ok(()));
+    assert!((before..=after).contains(&cards.hit(&original)));
     assert!(cards.inbox.try_recv().is_err());
-    cards.hotkeys.release("command");
-    let first = cards.show(cx, "b", &["Control+Option+y", YES]);
+    old(Press::Up);
     cx.run_until_parked();
-    assert_eq!(cards.keyboard.held().len(), 1);
+    old(Press::Down);
+    assert!(cards.inbox.try_recv().is_err());
+    cards.keyboard.on(YES)(Press::Down);
+    cards.hit(&restored);
+}
+
+#[gpui::test]
+fn consecutive_cards_can_each_use_the_same_key(cx: &mut TestAppContext) {
+    let mut cards = Cards::new(cx);
+    cards.start();
+    let first = cards.show(cx, "a", &[YES]);
+    cx.run_until_parked();
+    cards.keyboard.on(YES)(Press::Down);
+    let mut next = Cards::banner("b", &[YES]);
+    next.plugin = "other".into();
+    cards.offer(cx, next);
+    cards.island.update(cx, |island, window, cx| island.withdraw("request", "same", window, cx)).unwrap();
+    let second = cards.host.targets.borrow()[0].clone();
+    assert!(first != second);
+    cx.run_until_parked();
     cards.keyboard.on(YES)(Press::Down);
     cards.hit(&first);
     assert!(cards.inbox.try_recv().is_err());
+    cards.keyboard.on(YES)(Press::Up);
+    cards.keyboard.on(YES)(Press::Down);
+    cards.hit(&second);
 }
 
 const HELD: [(&str, &[&str], &str); 4] = [

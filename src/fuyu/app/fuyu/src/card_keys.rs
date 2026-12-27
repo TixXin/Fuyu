@@ -61,12 +61,18 @@ impl CardKeys {
 
     pub fn publish(self: &Arc<Self>, targets: &[CardKeyTarget], cx: &App) {
         let mut wanted = Vec::new();
+        let mut conflicts = HashSet::new();
         for target in targets {
             let Some(key) = Accelerator::parse(&registered(target.key())) else { continue };
-            if !wanted.iter().any(|(other, _)| *other == key) {
+            if let Some((_, first)) = wanted.iter().find(|(other, _)| *other == key) {
+                if first != target {
+                    conflicts.insert(key);
+                }
+            } else {
                 wanted.push((key, target.clone()));
             }
         }
+        wanted.retain(|(key, _)| !conflicts.contains(key));
 
         let mut waits = Vec::new();
         {
