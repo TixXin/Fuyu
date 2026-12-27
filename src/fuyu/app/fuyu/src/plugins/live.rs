@@ -1,14 +1,20 @@
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{collections::HashMap, sync::Arc};
 
 use app_kernel::{Kernel, Listening};
 use app_kit::Live;
 use app_render::Page;
-use fuyu_api::{Caller, LiveValue};
+use fuyu_api::{Caller, LiveValue, Point};
 use fuyu_system_capture::screen::{ScreenV1, SetBrightness};
 use fuyu_system_sound::audio::{AudioV1, SetVolume};
 use gpui::{App, Entity, WeakEntity};
 
 use super::bridge::{At, Bridge, Msg};
+
+mod queue;
+#[cfg(test)]
+mod tests;
+
+use queue::{Input, Pending};
 
 const AUDIO: &str = "audio.volume";
 const SCREEN: &str = "screen.brightness";
@@ -47,16 +53,32 @@ fn reading(value: LiveValue) -> Option<Live> {
     }
 }
 
+struct Watcher {
+    page: WeakEntity<Page>,
+    binding: u64,
+}
+
 #[derive(Default)]
 struct Source {
     seq: Option<u64>,
     now: Option<Live>,
-    watchers: HashMap<At, WeakEntity<Page>>,
+    watchers: HashMap<At, Watcher>,
     listening: Option<Listening>,
     generation: u64,
 }
 
 impl Source {
+    fn watch(&mut self, at: &At, page: &Entity<Page>, binding: u64) {
+        if self.watchers.get(at).is_some_and(|watcher| watcher.page.entity_id() == page.entity_id()) {
+            return;
+        }
+        self.watchers.insert(at.clone(), Watcher { page: page.downgrade(), binding });
+    }
+
+    fn writable(&self) -> Option<&Live> {
+        self.now.as_ref().filter(|live| !live.read_only && !live.unknown)
+    }
+
     fn put(&mut self, seq: u64, value: LiveValue) -> bool {
         if self.seq.is_some_and(|last| last >= seq) {
             return false;
@@ -70,30 +92,8 @@ impl Source {
     fn show(&self, name: &str, cx: &mut App) {
         let live = self.now.clone().unwrap_or_else(unknown);
         for watcher in self.watchers.values() {
-            let _ = watcher.update(cx, |page, cx| page.set_live(name, live.clone(), cx));
+            let _ = watcher.page.update(cx, |page, cx| page.set_live(name, live.clone(), cx));
         }
-    }
-}
-
-#[derive(Default)]
-struct Pending {
-    id: u64,
-    last: Option<f64>,
-    moving: Option<f64>,
-}
-
-impl Pending {
-    fn push(&mut self, value: f64, finished: bool) {
-        if finished {
-            self.last = Some(value);
-            self.moving = None;
-        } else {
-            self.moving = Some(value);
-        }
-    }
-
-    fn next(&mut self) -> Option<(f64, bool)> {
-        self.last.take().map(|value| (value, true)).or_else(|| self.moving.take().map(|value| (value, false)))
     }
 }
 
@@ -112,14 +112,32 @@ impl Bindings {
             }
             !source.watchers.is_empty() || (!owner.is_empty() && source.seq.is_some())
         });
+        self.pending.retain(|(_, name), queue| {
+            queue.retain(|input| input.finished || input.at != *at || names.contains(name))
+        });
+    }
+
+    fn forget_inputs(&mut self, plugin: &Arc<str>) {
+        self.pending.retain(|_, queue| queue.retain(|input| input.at.plugin != *plugin));
+    }
+
+    fn changed(&mut self, channel: &Key, cx: &mut App) {
+        let source = &self.channels[channel];
+        if source.writable().is_none()
+            && let Some(queue) = self.pending.get_mut(channel)
+            && !queue.retain(|_| false)
+        {
+            self.pending.remove(channel);
+        }
+        source.show(&channel.1, cx);
     }
 }
 
 impl Bridge {
     pub(super) fn active(&self, at: &At) -> bool {
         match at.surface.point {
-            fuyu_api::Point::Widget => self.face(at).is_some(),
-            fuyu_api::Point::Banner => self.banner_visible.borrow().as_ref() == Some(at),
+            Point::Widget => self.face(at).is_some(),
+            Point::Banner => self.banner_visible.borrow().as_ref() == Some(at),
             _ => self.shown.borrow().contains(at),
         }
     }
@@ -134,7 +152,7 @@ impl Bridge {
             bindings.clock += 1;
             let generation = bindings.clock;
             let source = bindings.channels.entry(channel).or_default();
-            source.watchers.insert(at.clone(), page.downgrade());
+            source.watch(at, page, generation);
             if source.listening.is_none() && matches!(name.as_str(), AUDIO | SCREEN) {
                 source.generation = generation;
                 let inbox = self.inbox.clone();
@@ -162,7 +180,7 @@ impl Bridge {
 
     pub(super) fn reset_sources(&self, plugin: &Arc<str>, cx: &mut App) {
         let mut bindings = self.bindings.borrow_mut();
-        bindings.pending.retain(|(owner, _), _| owner != plugin);
+        bindings.forget_inputs(plugin);
         bindings.channels.retain(|(owner, name), source| {
             if owner != plugin {
                 return true;
@@ -180,7 +198,7 @@ impl Bridge {
             source.watchers.retain(|at, _| at.plugin != *plugin);
             owner != plugin && (!owner.is_empty() || !source.watchers.is_empty())
         });
-        bindings.pending.retain(|(owner, _), _| owner != plugin);
+        bindings.forget_inputs(plugin);
     }
 
     pub(super) fn live_put(&self, plugin: Arc<str>, name: String, seq: u64, value: LiveValue, cx: &mut App) {
@@ -192,15 +210,16 @@ impl Bridge {
         if !bindings.channels.contains_key(&channel) && bindings.channels.keys().filter(|(owner, _)| owner == &plugin).count() >= 256 {
             return;
         }
-        let source = bindings.channels.entry(channel).or_default();
+        let source = bindings.channels.entry(channel.clone()).or_default();
         if source.put(seq, value) {
-            source.show(&name, cx);
+            bindings.changed(&channel, cx);
         }
     }
 
     pub(super) fn level(&self, level: Level, cx: &mut App) {
         let mut bindings = self.bindings.borrow_mut();
-        let Some(source) = bindings.channels.get_mut(&(Arc::from(""), level.name.to_owned())) else { return };
+        let channel = (Arc::from(""), level.name.to_owned());
+        let Some(source) = bindings.channels.get_mut(&channel) else { return };
         if source.generation != level.generation {
             return;
         }
@@ -209,98 +228,35 @@ impl Bridge {
             ..Live::number(f64::from(value))
         });
         source.now = Some(live.unwrap_or_else(unknown));
-        source.show(level.name, cx);
+        bindings.changed(&channel, cx);
     }
 
     pub(super) fn drive(&self, at: &At, name: String, value: f64, final_value: bool, cx: &mut App) {
         let Some(kernel) = self.kernel().filter(|_| value.is_finite()) else { return };
         let channel = key(&at.plugin, &name);
-        let mut bindings = self.bindings.borrow_mut();
-        let Some(source) = bindings.channels.get(&channel).filter(|s| s.watchers.contains_key(at)) else { return };
-        let Some(live) = source.now.as_ref().filter(|live| !live.read_only) else {
-            source.show(&name, cx);
-            return;
-        };
-        let from = live.value.map(|value| value as f32);
+        let Some(input) = self.input(at, &channel, value, final_value, cx) else { return };
         if final_value && !channel.0.is_empty() {
-            bindings.pending.remove(&channel);
+            self.bindings.borrow_mut().pending.remove(&channel);
             kernel.drive(&at.plugin, name, value, true);
             return;
         }
-        if let Some(waiting) = bindings.pending.get_mut(&channel) {
-            waiting.push(value, final_value);
-            return;
-        }
-        bindings.clock += 1;
-        let id = bindings.clock;
-        bindings.pending.insert(channel.clone(), Pending { id, ..Pending::default() });
-        let host = self.me.clone();
-        cx.spawn(async move |cx| {
-            let mut next = (value, final_value);
-            loop {
-                if !next.1 {
-                    cx.background_executor().timer(Duration::from_millis(16)).await;
-                    let Some(bridge) = host.upgrade() else { return };
-                    let mut bindings = bridge.bindings.borrow_mut();
-                    let Some(queued) = bindings.pending.get_mut(&channel).filter(|queued| queued.id == id) else { return };
-                    next = queued.next().unwrap_or(next);
-                }
-                let succeeded = write(&kernel, &channel, next, from).await;
-                let Some(bridge) = host.upgrade() else { return };
-                let mut bindings = bridge.bindings.borrow_mut();
-                if !succeeded && let Some(source) = bindings.channels.get(&channel) {
-                    cx.update(|cx| source.show(&name, cx));
-                }
-                let Some(queued) = bindings.pending.get_mut(&channel).filter(|queued| queued.id == id) else { return };
-                let Some(more) = queued.next() else {
-                    bindings.pending.remove(&channel);
-                    return;
-                };
-                next = more;
-            }
-        }).detach();
+        let kernel = Arc::downgrade(&kernel);
+        self.queue(channel, input, cx, async move |channel: &Key, input: Input| {
+            let Some(kernel) = kernel.upgrade() else { return false };
+            write(&kernel, channel, input).await
+        });
     }
 }
 
-async fn write(kernel: &Kernel, channel: &Key, (value, final_value): (f64, bool), from: Option<f32>) -> bool {
-    let level = value.clamp(0.0, 1.0) as f32;
+async fn write(kernel: &Kernel, channel: &Key, input: Input) -> bool {
+    let level = input.value.clamp(0.0, 1.0) as f32;
     let caller = Caller::new().with_by_user(true);
     match channel.1.as_str() {
-        AUDIO => kernel.service::<AudioV1>().set_volume(caller, SetVolume::new(level).with_from(from)).await.is_ok(),
+        AUDIO => kernel.service::<AudioV1>().set_volume(caller, SetVolume::new(level).with_from(input.from)).await.is_ok(),
         SCREEN => kernel.service::<ScreenV1>().set_brightness(caller, SetBrightness::new(level)).await.is_ok(),
         _ => {
-            kernel.drive(&channel.0, channel.1.clone(), value, final_value);
+            kernel.drive(&channel.0, channel.1.clone(), input.value, input.finished);
             true
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn finishing_a_drag_keeps_the_last_value_ahead_of_the_next_drag() {
-        let mut pending = Pending::default();
-        pending.push(0.4, false);
-        pending.push(0.5, false);
-        pending.push(0.2, true);
-        pending.push(0.6, false);
-        assert_eq!(pending.next(), Some((0.2, true)));
-        assert_eq!(pending.next(), Some((0.6, false)));
-        assert_eq!(pending.next(), None);
-    }
-
-    #[test]
-    fn late_samples_cannot_rewind_or_cross_plugins() {
-        let one = key(&Arc::from("one"), "position");
-        let two = key(&Arc::from("two"), "position");
-        let mut bindings = Bindings::default();
-        let channel = bindings.channels.entry(one.clone()).or_default();
-        assert!(channel.put(3, LiveValue::Number(7.0)));
-        assert!(!channel.put(1, LiveValue::Number(0.0)));
-        assert!(!channel.put(4, LiveValue::Samples(vec![0.0; 1025])));
-        assert!(bindings.channels.entry(two).or_default().put(1, LiveValue::Number(2.0)));
-        assert_eq!(bindings.channels[&one].now, Some(Live::number(7.0)));
     }
 }
