@@ -19,6 +19,7 @@ use fuyu_system_net::http_server::{
 
 pub use service::HttpServerService;
 
+use gate::Gate;
 use listen::Listening as Open;
 use reply::Reply;
 use state::{Ended, Mounting, Port, State};
@@ -152,7 +153,10 @@ impl HttpServer {
             asked => asked,
         };
         let fallback = Reply::read(owner, request.fallback, &self.inner.blobs, MAX_FALLBACK)?;
-        let fresh = token()?;
+        request
+            .auth
+            .validate()
+            .map_err(|failure| Error::invalid(failure.message))?;
         let mut state = self.current(owner, turn)?;
         let existing = match request.port {
             0 => state.shared,
@@ -169,32 +173,62 @@ impl HttpServer {
                 Some(port)
             }
         };
-        let theirs = existing
-            .and_then(|port| state.ports.get(&port))
-            .and_then(|one| one.mounts.get(&path));
+        let port_entry = existing.and_then(|port| state.ports.get(&port));
+        let theirs = port_entry.and_then(|one| one.mounts.get(&path));
         if theirs.is_some_and(|one| one.owner != owner) {
             return Err(Error::busy(format!("{path} is taken")));
+        }
+        if let Some(one) = port_entry {
+            let collides = one.mounts.iter().any(|(mounted, m)| {
+                m.owner != owner
+                    && m.gate.path_prefix(mounted).is_some_and(|secret_path| {
+                        path == secret_path
+                            || path
+                                .strip_prefix(&secret_path)
+                                .is_some_and(|rest| rest.starts_with('/'))
+                    })
+            });
+            if collides {
+                return Err(Error::busy(format!("{path} is taken")));
+            }
         }
         if theirs.is_none() && state.mounts_of(owner) >= MAX_MOUNTS {
             return Err(Error::busy(format!(
                 "a plugin can mount {MAX_MOUNTS} paths"
             )));
         }
-        let token = theirs.map_or(fresh, |one| one.token.clone());
+        let kept_session = theirs
+            .and_then(|one| one.gate.session_token())
+            .map(str::to_owned);
+        let (gate, token) = Gate::compile(request.auth, kept_session.as_deref(), token)?;
+        if let Some(secret_path) = gate.path_prefix(&path)
+            && port_entry.is_some_and(|one| {
+                one.mounts.iter().any(|(mounted, m)| {
+                    m.owner != owner
+                        && (*mounted == secret_path
+                            || mounted
+                                .strip_prefix(&secret_path)
+                                .is_some_and(|rest| rest.starts_with('/')))
+                })
+            })
+        {
+            return Err(Error::busy(format!("{path} is taken")));
+        }
         let port = match existing {
             Some(port) => port,
             None => self.open_shared(&mut state)?,
         };
+        let url = gate.url(&path, port);
         let mounting = Mounting {
             owner: owner.to_owned(),
-            token: token.clone(),
+            gate,
             hold: Duration::from_millis(u64::from(hold)),
             fallback,
         };
         if let Some(one) = state.ports.get_mut(&port) {
-            one.mounts.insert(path.clone(), mounting);
+            one.mounts.insert(path, mounting);
         }
-        Ok(Mounted::new(format!("http://127.0.0.1:{port}{path}"), port, token))
+        Ok(Mounted::new(url, port, token))
     }
 
     pub fn unmount(&self, owner: &str, port: u16, path: &str) -> Result<()> {

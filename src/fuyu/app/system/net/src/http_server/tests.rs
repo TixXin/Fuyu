@@ -12,10 +12,13 @@ use app_system_base::{
     test_dir::TestDir,
     trace::silent,
 };
+use base64::{Engine, engine::general_purpose::STANDARD};
 use fuyu_system_base::Content;
 use fuyu_system_net::http_server::{
-    MAX_BODY, MAX_INLINE, Mount, Mounted, Request, Respond, Response, event,
+    Auth, DigestEncoding, MAX_BODY, MAX_INLINE, Mount, Mounted, Request, Respond, Response,
+    SignedPart, event,
 };
+use sha2::{Digest, Sha256};
 
 use super::*;
 
@@ -348,4 +351,247 @@ fn work_queued_before_release_cannot_open_or_replace_a_listener() {
     assert!(server.unmount_at(OWNER, old, 0, "/new").is_err());
     assert_eq!(mount(&setup, OWNER, "/new"), current);
     server.release(OWNER);
+}
+
+fn sign_hmac(key: &[u8], data: &[u8]) -> [u8; 32] {
+    let mut block = [0u8; 64];
+    if key.len() > 64 {
+        block[..32].copy_from_slice(&Sha256::digest(key));
+    } else {
+        block[..key.len()].copy_from_slice(key);
+    }
+    let inner = Sha256::new()
+        .chain_update(block.map(|b| b ^ 0x36))
+        .chain_update(data)
+        .finalize();
+    Sha256::new()
+        .chain_update(block.map(|b| b ^ 0x5c))
+        .chain_update(inner)
+        .finalize()
+        .into()
+}
+
+fn hex_of(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[test]
+fn weak_or_framing_header_secrets_cannot_be_mounted() {
+    let setup = setup("http-bad-auth");
+    for bad in [
+        Auth::bearer(""),
+        Auth::bearer("too-short"),
+        Auth::header("Host", "0123456789abcdef"),
+        Auth::header("Content-Type", "application/json"),
+        Auth::path("bad/segment/012345"),
+        Auth::hmac("Origin", "0123456789abcdef"),
+        Auth::hmac("x-sig", "   \t\n           "),
+        Auth::hmac("x-sig", "\u{3000}".repeat(6)),
+        Auth::hmac("x-sig", "0123456789abcdef").with_parts(vec![SignedPart::Path]),
+    ] {
+        let err = setup
+            .server
+            .mount(OWNER, mounting("/hooks", 0).with_auth(bad))
+            .unwrap_err();
+        assert_eq!(err.code, Code::Invalid);
+    }
+    assert!(setup.server.state().ports.is_empty());
+}
+
+#[test]
+fn custom_bearer_header_and_path_tokens_replace_the_session_token_without_disabling_loopback_gates() {
+    let setup = setup("http-custom-tokens");
+    let own_bearer = "own-bearer-secret-0123456789";
+    let mounted = setup
+        .server
+        .mount(OWNER, mounting("/api", 0).with_auth(Auth::bearer(own_bearer)))
+        .expect("custom bearer");
+    assert_eq!(mounted.token, own_bearer);
+    let port = mounted.port;
+    let status = |path: &str, extra: &[String]| {
+        read_reply(connect(port, &message(port, path, extra, b"ping"))).0
+    };
+    assert_eq!(status("/api", &[]), 401);
+    assert_eq!(status("/api", &[bearer("wrong-bearer-secret-012345")]), 401);
+    let client = call(&mounted, "/api/health", b"ok");
+    let req = next_request(&setup);
+    assert_eq!(req.path, "/api/health");
+    assert!(req.headers.iter().all(|(n, _)| n != "authorization"));
+    answer(&setup, req.id, text(200, "healthy")).unwrap();
+    assert_eq!(client.join().unwrap(), (200, "healthy".to_owned()));
+
+    let rotated = setup.server.mount(OWNER, mounting("/api", 0)).expect("session");
+    assert_ne!(rotated.token, own_bearer);
+    assert_eq!(rotated.token.len(), 64);
+    assert_eq!(status("/api", &[bearer(own_bearer)]), 401);
+
+    let hook_tok = "gitlab-webhook-secret-987654";
+    let header_mount = setup
+        .server
+        .mount(
+            OWNER,
+            mounting("/gitlab", 0).with_auth(Auth::header("X-Gitlab-Token", hook_tok)),
+        )
+        .expect("header mount");
+    assert_eq!(header_mount.token, hook_tok);
+    let valid_hdr = format!("X-Gitlab-Token: {hook_tok}");
+    assert_eq!(status("/gitlab", &[bearer(&rotated.token)]), 401);
+    assert_eq!(status("/gitlab", &[valid_hdr.clone(), valid_hdr.clone()]), 401);
+    assert_eq!(
+        status("/gitlab", &["Origin: https://evil.example".into(), valid_hdr.clone()]),
+        403
+    );
+    let raw = message(port, "/gitlab/push", &[valid_hdr, "X-Event: push".into()], b"{}");
+    let worker = thread::spawn(move || read_reply(connect(port, &raw)));
+    let req = next_request(&setup);
+    assert!(req.headers.iter().all(|(n, _)| n != "x-gitlab-token"));
+    assert!(req.headers.iter().any(|(n, v)| n == "x-event" && v == "push"));
+    answer(&setup, req.id, text(200, "taken")).unwrap();
+    assert_eq!(worker.join().unwrap(), (200, "taken".to_owned()));
+
+    let taken_tok = "taken-path-token-0123456789";
+    setup
+        .server
+        .mount(OTHER, mounting(&format!("/hooks/{taken_tok}/sub"), 0))
+        .expect("other sub-mount");
+    assert_eq!(
+        setup
+            .server
+            .mount(OWNER, mounting("/hooks", 0).with_auth(Auth::path(taken_tok)))
+            .unwrap_err()
+            .code,
+        Code::Busy
+    );
+    let path_tok = "path-secret-token-abcdef0123";
+    let path_mount = setup
+        .server
+        .mount(OWNER, mounting("/hooks", 0).with_auth(Auth::path(path_tok)))
+        .expect("path mount");
+    assert_eq!(path_mount.url, format!("http://127.0.0.1:{port}/hooks/{path_tok}"));
+    assert_eq!(
+        setup
+            .server
+            .mount(OTHER, mounting(&format!("/hooks/{path_tok}"), 0))
+            .unwrap_err()
+            .code,
+        Code::Busy
+    );
+    assert_eq!(status("/hooks", &[]), 401);
+    assert_eq!(status("/hooks/wrong-secret-token-abcdef", &[]), 401);
+    assert_eq!(status(&format!("/hooks/{path_tok}extra"), &[]), 401);
+    let raw = message(port, &format!("/hooks/{path_tok}/build?b=2"), &[], b"done");
+    let worker = thread::spawn(move || read_reply(connect(port, &raw)));
+    let req = next_request(&setup);
+    assert_eq!((req.mount.as_str(), req.path.as_str(), req.query.as_str()), ("/hooks", "/hooks/build", "b=2"));
+    answer(&setup, req.id, text(200, "built")).unwrap();
+    assert_eq!(worker.join().unwrap(), (200, "built".to_owned()));
+}
+
+#[test]
+fn hmac_signatures_verify_webhook_bodies_and_remote_approval_envelopes() {
+    let setup = setup("http-hmac");
+    let gh_secret = "github-webhook-secret-key-2026";
+    let gh = setup
+        .server
+        .mount(
+            OWNER,
+            mounting("/github", 0)
+                .with_auth(Auth::hmac("X-Hub-Signature-256", gh_secret).with_prefix("sha256=")),
+        )
+        .expect("github hmac");
+    assert!(gh.token.is_empty());
+    let port = gh.port;
+
+    let payload = br#"{"action":"opened"}"#;
+    let sig_hdr = format!("X-Hub-Signature-256: sha256={}", hex_of(&sign_hmac(gh_secret.as_bytes(), payload)));
+    let tampered = message(port, "/github", std::slice::from_ref(&sig_hdr), br#"{"action":"closed"}"#);
+    assert_eq!(read_reply(connect(port, &tampered)).0, 401);
+    let oversize_unauth = format!(
+        "POST /github HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: {}\r\n\r\n",
+        MAX_BODY + 1
+    );
+    assert_eq!(read_reply(connect(port, oversize_unauth.as_bytes())).0, 401);
+    let valid = message(port, "/github/events", &[sig_hdr], payload);
+    let worker = thread::spawn(move || read_reply(connect(port, &valid)));
+    let req = next_request(&setup);
+    assert_eq!(req.path, "/github/events");
+    answer(&setup, req.id, text(200, "accepted")).unwrap();
+    assert_eq!(worker.join().unwrap(), (200, "accepted".to_owned()));
+
+    let shop_secret = "shopify-base64-secret-key-2026";
+    setup
+        .server
+        .mount(
+            OWNER,
+            mounting("/shopify", 0).with_auth(
+                Auth::hmac("X-Shopify-Hmac-Sha256", shop_secret)
+                    .with_encoding(DigestEncoding::Base64),
+            ),
+        )
+        .expect("base64 hmac");
+    let b64 = STANDARD.encode(sign_hmac(shop_secret.as_bytes(), b"order=1"));
+    let valid_b64 = message(port, "/shopify", &[format!("X-Shopify-Hmac-Sha256: {b64}")], b"order=1");
+    let worker = thread::spawn(move || read_reply(connect(port, &valid_b64)));
+    let req = next_request(&setup);
+    answer(&setup, req.id, text(200, "b64-ok")).unwrap();
+    assert_eq!(worker.join().unwrap(), (200, "b64-ok".to_owned()));
+
+    let remote_key = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0";
+    setup
+        .server
+        .mount(
+            OWNER,
+            mounting("/claude", 0).with_auth(
+                Auth::hmac("X-Fuyu-Signature", remote_key).with_parts(vec![
+                    SignedPart::text("fuyu-approval-request\n"),
+                    SignedPart::header("X-Fuyu-Nonce"),
+                    SignedPart::text("\n"),
+                    SignedPart::header("X-Fuyu-Time"),
+                    SignedPart::text("\n"),
+                    SignedPart::Path,
+                    SignedPart::text("\n"),
+                    SignedPart::BodySha256,
+                ]),
+            ),
+        )
+        .expect("remote approval hmac");
+    let ask_body = br#"{"tool_name":"Bash"}"#;
+    let nonce = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
+    let ts = "1700000000";
+    let route_path = "/claude/permission-request";
+    let envelope = format!(
+        "fuyu-approval-request\n{nonce}\n{ts}\n{route_path}\n{}",
+        hex_of(&Sha256::digest(ask_body))
+    );
+    let remote_sig = hex_of(&sign_hmac(remote_key.as_bytes(), envelope.as_bytes()));
+    let wrong_path = message(
+        port,
+        "/claude/other",
+        &[
+            format!("X-Fuyu-Nonce: {nonce}"),
+            format!("X-Fuyu-Time: {ts}"),
+            format!("X-Fuyu-Signature: {remote_sig}"),
+        ],
+        ask_body,
+    );
+    assert_eq!(read_reply(connect(port, &wrong_path)).0, 401);
+    let signed_msg = message(
+        port,
+        route_path,
+        &[
+            "X-Fuyu-Remote: box".into(),
+            format!("X-Fuyu-Nonce: {nonce}"),
+            format!("X-Fuyu-Time: {ts}"),
+            format!("X-Fuyu-Signature: {remote_sig}"),
+        ],
+        ask_body,
+    );
+    let worker = thread::spawn(move || read_reply(connect(port, &signed_msg)));
+    let req = next_request(&setup);
+    assert_eq!(req.path, route_path);
+    assert!(req.headers.iter().any(|(n, v)| n == "x-fuyu-remote" && v == "box"));
+    assert!(req.headers.iter().any(|(n, v)| n == "x-fuyu-nonce" && v == nonce));
+    answer(&setup, req.id, text(200, r#"{"allow":true}"#)).unwrap();
+    assert_eq!(worker.join().unwrap(), (200, r#"{"allow":true}"#.to_owned()));
+    assert!(setup.events.take().is_empty());
 }

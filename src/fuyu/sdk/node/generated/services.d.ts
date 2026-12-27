@@ -15,7 +15,7 @@ export declare const ControlV1: Service<"agents.control/v1",
   {  },
   {  }>
 export declare const HarnessV1: Service<"agents.harness/v1",
-  { put: Method<Array<import('./contracts.js').AgentsSession>, null, false>; seen: Method<Array<import('./contracts.js').AgentsAgentsKey>, null, false>; approvals: Method<Array<import('./contracts.js').AgentsApprovalsApproval>, null, false>; answered: Method<import('./contracts.js').AgentsHarnessAnswered, null, false> },
+  { put: Method<import('./contracts.js').AgentsHarnessPut, null, false>; seen: Method<import('./contracts.js').AgentsHarnessSeen, null, false>; approvals: Method<import('./contracts.js').AgentsHarnessApprovals, null, false>; answered: Method<import('./contracts.js').AgentsHarnessAnswered, null, false> },
   {  },
   { decide: Signal<null, import('./contracts.js').AgentsApprovalsDecide, "event">; wanted: Signal<null, null, "event"> }>
 export declare const TerminalsV1: Service<"terminals/v1",

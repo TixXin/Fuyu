@@ -2297,6 +2297,29 @@ async fn fetch(net: &dyn Net, urls: Vec<String>, sha256: String) -> Result<(), F
 
 点取消按钮时调 `net.cancel_download(Caller::default(), "map.bin".into()).await`，原调用回 `gone`。也可以直接丢掉下载 future。停用插件或超过一小时也会停。下次用同一路径和摘要会尝试续传，服务器不支持就从零开始。测试用 `FakeNet::answer_download` 排好进度或错误，`downloads()` 看下载记录，`fake.emit(NetV1::status(), &status)` 模拟断网。
 
+### 本机小服务和网页钩子
+
+清单写 `http-server/v1`，类型在 `fuyu_system_net::http_server`。主程序只在回环地址 `127.0.0.1` 监听，固定拦截带 `Origin` 的网页请求和 `Host` 不符的请求（回 `403`）。每个挂载点都必须验口令，不能关掉鉴权；不填 `auth` 时由主程序生成当前会话的随机 `Bearer` 令牌，也可以通过 `Mount::with_auth` 换成插件自己的请求头、路径口令或 HMAC-SHA-256 签名校验。Windows 和 macOS 均支持，无平台差异。
+
+```rust
+use fuyu_plugin::{Failure, api::Caller};
+use fuyu_system_net::http_server::{Auth, HttpServer, Mount, Mounted, Response};
+
+async fn mount_hook(http: &dyn HttpServer, secret: String) -> Result<Mounted, Failure> {
+    let fallback = Response::new().with_status(504);
+    let auth = Auth::hmac("x-hub-signature-256", secret).with_prefix("sha256=");
+    http.mount(Caller::default(), Mount::new("/hooks".into(), fallback).with_auth(auth)).await
+}
+```
+
+- **四种自定义口令**。口令或签名密钥至少 16 字节（`MIN_SECRET_LEN`），空白、过短或把凭证放在 `Host`、`Content-Type` 等常规头里会直接回 `bad-params`：
+  - `Auth::bearer(token)`：验 `Authorization: Bearer <token>`，`Mounted.token` 原样返回该令牌，转发给插件时自动剥掉 `Authorization` 头。
+  - `Auth::header(name, token)`（可接 `.with_prefix("Token ")`）：验指定请求头，转发时剥掉该请求头。
+  - `Auth::path(token)`：验挂载路径下的第一段 `/<token>`；`Mounted.url` 已拼好 `/<token>`，交给插件的 `Request.path` 已去掉这一段。
+  - `Auth::hmac(header, secret)`：验请求头里的 HMAC-SHA-256 签名（默认 64 位十六进制，`.with_encoding(DigestEncoding::Base64)` 切 Base64；默认签原始请求体，`.with_parts(...)` 可按顺序拼接 `Text`、`Header`、`Method`、`Path`、`Query`、`Body`、`BodySha256`，非空时必须含 `Body` 或 `BodySha256`）。`Mounted.token` 为空串。
+- **收请求和重启恢复**。在 `start` 里订阅 `HttpServerV1::request()` 和 `HttpServerV1::gone()`，再调 `pending(())` 接回还在等待的请求，用 `respond(Respond::new(id, response))` 回答。超时、插件停用或卸载时自动回 `fallback`。
+- **假宿主模拟**。测试里挂 `FakeHttpServer`，用 `http.send(port, "POST", "/hooks/push", &[("x-hub-signature-256", &sig)], body)` 模拟本机请求（校验 `Host`/`Origin` 和四种 `Auth`，返回 `Result<Request, u16>`），通过后再 `fake.emit(HttpServerV1::request(), &req)` 送进插件。
+
 ## 11. 文案
 
 用户看得见的字全放 `text/zh.toml` 和 `text/en.toml`，两份的键一样：

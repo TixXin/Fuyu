@@ -84,6 +84,53 @@ test('split system replies resolve once per call and reject missing or oversized
   assert.deepEqual(host.messages.filter(m => m.cancel).map(m => m.cancel.id), [crowded.id, oversized.id])
 })
 
+test('http-server mount encodes custom header, path and HMAC auth variants and rejects unknown modes', async () => {
+  const seen = []
+  let results
+  let invalid
+  const host = new Fake(plugin({
+    start(_, cx) {
+      const http = cx.service(HttpServerV1)
+      const fallback = { status: 504 }
+      results = Promise.all([
+        http.mount({ path: '/default', fallback }),
+        http.mount({ path: '/bearer', fallback, auth: { type: 'bearer', token: '0123456789abcdef' } }),
+        http.mount({ path: '/header', fallback, auth: { type: 'header', name: 'x-webhook-token', token: '0123456789abcdef', prefix: 'Token ' } }),
+        http.mount({ path: '/path', fallback, auth: { type: 'path', token: '0123456789abcdef' } }),
+        http.mount({
+          path: '/hmac',
+          fallback,
+          auth: {
+            type: 'hmac',
+            header: 'x-hub-signature-256',
+            secret: '0123456789abcdef',
+            prefix: 'sha256=',
+            encoding: 'hex',
+            parts: [{ type: 'header', name: 'x-time' }, { type: 'text', text: '.' }, { type: 'bodySha256' }]
+          }
+        })
+      ])
+      invalid = http.mount({ path: '/none', fallback, auth: { type: 'none' } })
+    }
+  })).serve(HttpServerV1, {
+    mount(input) {
+      seen.push(input)
+      const token = input.auth?.type === 'hmac' ? '' : (input.auth?.token ?? 'session-token')
+      const suffix = input.auth?.type === 'path' ? '/' + input.auth.token : ''
+      return { url: 'http://127.0.0.1:39271' + input.path + suffix, port: 39271, token }
+    }
+  }).start()
+  await assert.rejects(invalid, { code: 'bad-params' })
+  const mounted = await results
+  assert.equal(seen.length, 5)
+  assert.equal(seen[0].auth, undefined)
+  assert.equal(seen[2].auth.prefix, 'Token ')
+  assert.deepEqual(seen[4].auth.parts, [{ type: 'header', name: 'x-time' }, { type: 'text', text: '.' }, { type: 'bodySha256' }])
+  assert.equal(mounted[3].url, 'http://127.0.0.1:39271/path/0123456789abcdef')
+  assert.equal(mounted[4].token, '')
+  host.stop()
+})
+
 test('SQLite values keep signed integers, integral reals, nulls and bytes through both directions', () => {
   const row = [1n, 1, -9223372036854775808n, 9007199254740993n, null, 'abc', new Uint8Array([255])]
   const received = []
