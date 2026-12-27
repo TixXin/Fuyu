@@ -22,6 +22,7 @@ pub mod image_annotate;
 pub mod image_viewer;
 pub mod input;
 pub mod list;
+pub mod look_card;
 pub mod markdown;
 pub mod metric;
 pub mod popover;

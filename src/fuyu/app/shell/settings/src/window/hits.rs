@@ -58,6 +58,14 @@ fn spell(title: &str) -> String {
     syllables.iter().filter_map(|syllable| syllable.chars().next()).collect()
 }
 
+pub(crate) fn sound(title: &str) -> String {
+    let options = PinyinOptions { tone_type: ToneType::None, type_mode: TypeMode::Array, ..PinyinOptions::default() };
+    match pinyin(title, options) {
+        PinyinOutput::Arr(syllables) => syllables.concat().to_lowercase(),
+        _ => title.to_lowercase(),
+    }
+}
+
 impl<'a> Query<'a> {
     pub(crate) fn new(text: &str, initials: &'a mut HashMap<String, String>, indexed: bool) -> Option<Self> {
         let exact = text.trim().to_lowercase();

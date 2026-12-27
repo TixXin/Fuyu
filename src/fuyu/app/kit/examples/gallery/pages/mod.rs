@@ -22,6 +22,7 @@ mod image_annotate;
 mod image_viewer;
 mod input;
 mod list;
+mod look_card;
 pub use list::clip;
 mod markdown;
 mod metric;
@@ -98,6 +99,7 @@ pub const ALL: &[Page] = &[
     page("slider", slider::states, &["tab"]),
     page("input", input::states, &["tab"]),
     page("form", form::states, &[]),
+    page("look_card", look_card::states, &["tab"]),
     page("list", list::states, &["tab", "down", "f2"]),
     page("grid", grid::states, &["tab", "right"]),
     page("group_order", group_order::states, &["tab", "down"]),

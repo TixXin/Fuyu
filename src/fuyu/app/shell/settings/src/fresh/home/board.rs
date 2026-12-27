@@ -90,7 +90,8 @@ impl Board {
     pub fn title(&self, id: &str, lang: Lang) -> SharedString {
         self.origins.get(id).and_then(|o| o.offer.as_ref())
             .map(|o| said(&o.title, lang)).filter(|name| !name.is_empty())
-            .unwrap_or_else(|| id.into())
+            .or_else(|| self.origins.get(id).and_then(|o| o.plugin.as_ref()).map(|(_, name)| said(name, lang)).filter(|name| !name.is_empty()))
+            .unwrap_or_else(|| Word::BarGone.shared(lang))
     }
 
     pub fn is_apart(&self, to: &Drop) -> bool {
@@ -128,7 +129,7 @@ impl Board {
             return Some(lock.shared(lang));
         }
         if item.on_bar() && measured.and_then(|frame| temporary(item, frame)) == Some(Word::BarOverflow) {
-            return Some("+N".into());
+            return Some(Word::BarFull.shared(lang));
         }
         let title = self.title(&item.id, lang);
         let runtime = origin.plugin.as_ref().map(|plugin| plugin.0);

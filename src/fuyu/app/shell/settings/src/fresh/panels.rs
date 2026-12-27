@@ -2,8 +2,10 @@ use std::collections::HashSet;
 
 use app_kit::{
     Arrive, Lang, Radius, Size, Theme, Tone,
+    button::{Button, ButtonStyle},
     capsule::Capsule,
     empty::{Empty, EmptyKind},
+    form::Value,
     icon::Icon,
     input::{EditorFocus, Input, InputSent, InputSpec, SendWhen, draw, editor_focus},
     side_nav::{NavItem, NavPicked, NavSection, NavState, SideNav},
@@ -13,7 +15,7 @@ use app_kit::{
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, InteractiveElement,
     IntoElement, KeyDownEvent, ParentElement, Render, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, transparent_black,
+    StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, prelude::FluentBuilder, transparent_black,
 };
 
 use super::{FreshSettings, known::Known, pages};
@@ -54,6 +56,8 @@ pub(super) struct Panels {
     changed: Entity<NavState>,
     changes: Vec<NavSection>,
     after_read: Option<Jump>,
+    restored: Vec<(SharedString, Value)>,
+    back: WeakEntity<FreshSettings>,
     pub(super) lang: Lang,
     arrive: Arrive,
     _heard: [Subscription; 4],
@@ -114,6 +118,8 @@ impl Panels {
             changed,
             changes: Vec::new(),
             after_read: None,
+            restored: Vec::new(),
+            back: cx.weak_entity(),
             lang,
             arrive: Arrive::default(),
             _heard: heard,
@@ -152,7 +158,7 @@ impl Panels {
             Panel::Changed => (self.changed.read(cx).picked(), &self.changes),
             Panel::Menu => return false,
         };
-        picked == id && groups.iter().flat_map(|group| &group.items).any(|row| row.id == *id)
+        picked == id && groups.iter().flat_map(|group| &group.items).any(|row| row.id == *id || pages::page_of(&row.id) == id.as_ref())
     }
 
     fn find(&mut self, known: &Known, typed: bool, cx: &mut Context<FreshSettings>) {
@@ -227,6 +233,10 @@ impl Panels {
                         note = Some(format!("{title} · {hint}"));
                         row.label = title.to_owned().into();
                     }
+                    if self.index.usual(&row.id).is_some() {
+                        let name = format!("{} · {}", Word::RestoreOne.text(lang), row.label);
+                        row.act = Some(("rotate-ccw", name.into()));
+                    }
                 }
                 Some((groups, self.changed.clone()))
             }
@@ -242,7 +252,9 @@ impl Panels {
         let search = (panel == Panel::Search).then(|| self.search.clone());
         let results = self.found.clone();
         let about = pages::about(lang, &self.layout);
-        move |on_right, _, _| {
+        let tail = (panel == Panel::Changed).then(|| self.restore_tail(cx)).flatten();
+        let back = self.back.clone();
+        move |on_right, _, cx| {
             let down = results.clone();
             let search = search.clone().map(|search| {
                 div()
@@ -272,6 +284,12 @@ impl Panels {
                     for section in sections {
                         list = list.section(section.clone());
                     }
+                    if panel == Panel::Changed {
+                        let back = back.clone();
+                        list = list.on_act(move |id, window, cx| {
+                            let _ = back.update(cx, |this, cx| this.restore(vec![id], window, cx));
+                        });
+                    }
                     if panel == Panel::Menu {
                         list = list.foot(about.clone());
                     }
@@ -284,6 +302,7 @@ impl Panels {
                 .flex_col()
                 .children(search)
                 .child(div().flex_1().min_h_0().w_full().child(below))
+                .children(tail.as_ref().map(|tail| tail(cx)))
                 .children(note.clone().map(|note| {
                     div().flex_none().px(unit(16.0)).py(unit(8.0))
                         .child(Text::plain("prerequisite", note).size(Size::S).paint(Tone::Dim))
@@ -293,7 +312,60 @@ impl Panels {
     }
 }
 
+impl Panels {
+    fn restore_tail(&self, cx: &App) -> Option<impl Fn(&App) -> AnyElement + use<>> {
+        let (lang, theme) = (self.lang, Theme::of(cx));
+        let ids: Vec<_> = self.changes.iter().flat_map(|group| &group.items).map(|row| row.id.clone()).filter(|id| self.index.usual(id).is_some()).collect();
+        let (undo, back) = (self.restored.len(), self.back.clone());
+        if ids.is_empty() && undo == 0 {
+            return None;
+        }
+        Some(move |_: &App| {
+            let (all, one) = (back.clone(), back.clone());
+            let ids = ids.clone();
+            let label = Word::RestoreAll.text(lang).replace("{}", &ids.len().to_string());
+            div().flex_none().w_full().px(unit(8.0)).py(theme.space(Size::M)).flex().flex_col().gap(theme.space(Size::S))
+                .children((undo > 0).then(|| {
+                    let words = Word::Restored.text(lang).replace("{}", &undo.to_string());
+                    div().w_full().flex().items_center().gap(theme.space(Size::S))
+                        .child(div().flex_1().min_w_0().pl(theme.space(Size::S)).child(Text::plain("restored", words).size(Size::S).paint(Tone::Dim)))
+                        .child(Button::new("undo-restore", Word::UndoSetting.shared(lang)).size(Size::S).shortcut("Ctrl+Z").on_press(move |window, cx| {
+                            let _ = one.update(cx, |this, cx| this.undo_restore(window, cx));
+                        }))
+                }))
+                .children((!ids.is_empty()).then(|| Button::new("restore-all", label).wide(true).icon("rotate-ccw").confirm(Word::RestoreAllAsk.shared(lang)).on_press(move |window, cx| {
+                    let ids = ids.clone();
+                    let _ = all.update(cx, |this, cx| this.restore(ids, window, cx));
+                })))
+                .into_any_element()
+        })
+    }
+}
+
 impl FreshSettings {
+    fn restore(&mut self, ids: Vec<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
+        let wanted: Vec<_> = ids.iter().filter_map(|id| {
+            let [usual, now] = self.panels.index.usual(id)?.clone();
+            Some((SharedString::from(pages::field_of(id)?.to_owned()), usual, now))
+        }).collect();
+        let mut done = Vec::new();
+        for (key, usual, now) in wanted {
+            self.topic_change(&key, &usual, window, cx);
+            done.push((key, now));
+        }
+        self.panels.restored = done;
+        self.reload(cx);
+        cx.notify();
+    }
+
+    fn undo_restore(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for (key, before) in std::mem::take(&mut self.panels.restored) {
+            self.topic_change(&key, &before, window, cx);
+        }
+        self.reload(cx);
+        cx.notify();
+    }
+
     fn follow(&mut self, panel: Panel, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
         if !self.panels.selected(panel, id, cx) {
             return;
@@ -301,6 +373,9 @@ impl FreshSettings {
         let page = pages::page_of(id);
         let entering = self.at != page;
         self.go(page.to_owned().into(), window, cx);
+        if page == pages::HOME && let Some(key) = pages::field_of(id) {
+            self.show_stage(key.ends_with(pages::TABS), window, cx);
+        }
         let waiting = self.panels.after_read.take().is_some();
         if self.loaded && page == NOTICES && pages::field_of(id).is_some() && (entering || waiting) {
             self.panels.after_read = Some(Jump {
@@ -326,6 +401,7 @@ impl FreshSettings {
         let before = self.panels.panel;
         if before != panel {
             self.panels.after_read = None;
+            self.panels.restored.clear();
             self.panels.panel = panel;
             let from = if panel as usize > before as usize { 1.0 } else { -1.0 };
             self.panels.arrive.start(from, cx);
@@ -336,6 +412,12 @@ impl FreshSettings {
         }
         cx.notify();
     }
+}
+
+const OPEN_GROUPS: usize = 8;
+
+fn is_page(group: &NavSection) -> bool {
+    matches!(group.items.as_slice(), [item] if pages::field_of(&item.id).is_none())
 }
 
 struct Results {
@@ -359,12 +441,15 @@ impl Results {
         }
     }
 
-    fn replace(&mut self, groups: Vec<NavSection>, typed: bool, cx: &mut Context<Self>) {
+    fn replace(&mut self, mut groups: Vec<NavSection>, typed: bool, cx: &mut Context<Self>) {
+        for group in groups.iter_mut().filter(|group| group.items.len() > 1) {
+            group.items.retain(|item| pages::field_of(&item.id).is_some());
+        }
         fn page(group: &NavSection) -> Option<&str> {
             group.items.first().map(|item| pages::page_of(&item.id))
         }
         if typed || !self.groups.iter().map(page).eq(groups.iter().map(page)) {
-            self.folded.clear();
+            self.folded = (OPEN_GROUPS..groups.len()).collect();
         }
         self.groups = groups;
         if typed || !self.groups.iter().flat_map(|group| &group.items).any(|row| row.id == self.picked) {
@@ -376,8 +461,8 @@ impl Results {
 
     fn visible(&self) -> impl Iterator<Item = (usize, &SharedString)> {
         self.groups.iter().enumerate().flat_map(|(at, group)| {
-            let items = if self.folded.contains(&at) { &[][..] } else { &group.items[..] };
-            std::iter::once(None).chain(items.iter().map(|row| Some(&row.id)))
+            let items = if self.folded.contains(&at) && !is_page(group) { &[][..] } else { &group.items[..] };
+            (!is_page(group)).then_some(None).into_iter().chain(items.iter().map(|row| Some(&row.id)))
         }).enumerate().filter_map(|(at, id)| id.map(|id| (at, id)))
     }
 
@@ -421,12 +506,12 @@ impl Results {
         let (title, detail) = item.label.split_once('\n').unwrap_or((&item.label, ""));
         div()
             .id(id.clone())
-            .role(Role::Tab)
+            .role(Role::ListBoxOption)
             .aria_label(item.label.clone())
             .aria_selected(picked)
             .flex_none()
-            .ml(unit(24.0))
-            .pl(unit(8.0))
+            .when(item.icon.is_none(), |row| row.ml(unit(24.0)))
+            .pl(theme.space(Size::M))
             .pr(theme.space(Size::S))
             .py(theme.space(Size::S))
             .rounded(theme.radius(Radius::Medium))
@@ -439,7 +524,9 @@ impl Results {
                 window.focus(&this.focus, cx);
                 this.pick(id.clone(), cx);
             }))
-            .child(Text::plain("title", title.to_owned()).paint(if picked { Tone::Plain } else { Tone::Dim }))
+            .child(div().flex().items_center().gap(theme.space(Size::M))
+                .children(item.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(Tone::Dim)))
+                .child(div().flex_1().min_w_0().child(Text::plain("title", title.to_owned()).paint(if picked || item.icon.is_some() { Tone::Plain } else { Tone::Dim }))))
             .when(!detail.is_empty(), |row| row.child(Text::plain("detail", detail.to_owned()).size(Size::S).paint(Tone::Dim)))
     }
 }
@@ -450,7 +537,7 @@ impl Render for Results {
         let colors = theme.colors;
         let mut list = div()
             .id("search-results")
-            .role(Role::TabList)
+            .role(Role::ListBox)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::navigate))
             .size_full()
@@ -459,12 +546,32 @@ impl Render for Results {
             .overflow_y_scroll()
             .track_scroll(&self.scroll);
         for (at, group) in self.groups.iter().enumerate() {
+            if is_page(group) {
+                let item = NavItem { icon: group.icon.clone(), ..group.items[0].clone() };
+                list = list.child(self.row(&item, &theme, window, cx));
+                continue;
+            }
             let folded = self.folded.contains(&at);
+            let page = group.items.first().map(|item| SharedString::from(pages::page_of(&item.id).to_owned()));
+            let fold = Button::icon_only("fold", if folded { "chevron-right" } else { "chevron-down" }, format!("{} · {}", Word::FoldGroup.text(theme.lang), group.title))
+                .style(ButtonStyle::Ghost).size(Size::S).expanded(!folded)
+                .on_press({
+                    let this = cx.weak_entity();
+                    move |_, cx| {
+                        let _ = this.update(cx, |this, cx| {
+                            if !this.folded.remove(&at) {
+                                this.folded.insert(at);
+                            }
+                            cx.notify();
+                        });
+                    }
+                });
             let heading = div()
                 .id(("group", at))
+                .tab_index(0)
+                .focus_visible(move |style| style.bg(colors.hover))
                 .role(Role::Button)
                 .aria_label(group.title.clone())
-                .aria_expanded(!folded)
                 .flex_none()
                 .flex().items_center().gap(theme.space(Size::M))
                 .when(at > 0, |row| row.mt(theme.space(Size::M)))
@@ -472,15 +579,16 @@ impl Render for Results {
                 .rounded(theme.radius(Radius::Medium))
                 .cursor_pointer()
                 .hover(move |style| style.bg(colors.hover))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if !this.folded.remove(&at) {
-                        this.folded.insert(at);
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    window.focus(&this.focus, cx);
+                    if let Some(page) = &page {
+                        this.pick(page.clone(), cx);
                     }
-                    cx.notify();
                 }))
                 .children(group.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(Tone::Dim)))
                 .child(div().flex_1().min_w_0().child(Text::plain("page", group.title.clone())))
-                .child(Icon::new(if folded { "chevron-right" } else { "chevron-down" }).size(Size::S).paint(Tone::Dim));
+                .children(folded.then(|| Text::plain("count", group.items.len().to_string()).size(Size::S).paint(Tone::Dim)))
+                .child(fold);
             list = list.child(heading);
             if !folded {
                 list = list.children(group.items.iter().map(|item| self.row(item, &theme, window, cx)));

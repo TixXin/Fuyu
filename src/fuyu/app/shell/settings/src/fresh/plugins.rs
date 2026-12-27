@@ -63,6 +63,7 @@ enum Room {
 }
 
 pub(super) struct Shelf {
+    sounds: RefCell<HashMap<String, String>>,
     pub(super) search: Entity<Input>,
     pub(super) query: SharedString,
     pub(super) shown: Shown,
@@ -102,6 +103,7 @@ impl Shelf {
             }
         });
         Self {
+            sounds: RefCell::default(),
             search,
             query: SharedString::default(),
             shown: Shown::default(),
@@ -240,6 +242,13 @@ impl Shelf {
 }
 
 impl FreshSettings {
+    pub(super) fn order_of(&self, title: &str, lang: Lang) -> String {
+        if lang != Lang::Zh {
+            return title.to_lowercase();
+        }
+        self.shelf.sounds.borrow_mut().entry(title.to_owned()).or_insert_with(|| crate::window::hits::sound(title)).clone()
+    }
+
     fn no_match(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {
         let this = cx.entity().downgrade();
         let clear = Button::new("reset", Word::PluginReset.shared(lang)).on_press(move |window, cx| {
@@ -261,7 +270,11 @@ impl FreshSettings {
         let facts = &self.known.facts;
         let mut cards: Vec<_> = facts.cards.iter().enumerate().filter(|(_, card)| card.official == official).collect();
         let empty = if !facts.trouble.is_running && facts.cards.is_empty() {
-            Some(Empty::new("error", EmptyKind::Failed, Word::PluginsNotRunning.shared(lang)))
+            let this = cx.entity().downgrade();
+            Some(Empty::new("error", EmptyKind::Failed, Word::PluginsNotRunning.shared(lang)).hint(Word::PluginsNotRunningHint.shared(lang))
+                .action(Button::new("trouble", Word::TabTrouble.shared(lang)).on_press(move |window, cx| {
+                    let _ = this.update(cx, |this, cx| this.enter(crate::pages::TROUBLE.into(), window, cx));
+                })))
         } else if cards.is_empty() {
             let title = if facts.cards.is_empty() {
                 Word::PluginsNothing
@@ -277,12 +290,9 @@ impl FreshSettings {
         let query = self.shelf.query.to_lowercase();
         let words: Vec<_> = query.split_whitespace().collect();
         cards.retain(|(_, card)| self.shelf.shown.takes(card) && matches(card, &words));
-        cards.sort_by_cached_key(|(_, card)| (said(&card.title, lang).to_lowercase(), card.plugin.as_str()));
+        cards.sort_by_cached_key(|(_, card)| (self.order_of(&said(&card.title, lang), lang), card.plugin.as_str()));
         let previous = self.shelf.reveal(&cards, window, cx);
         let list = if let Some(empty) = empty {
-            if !self.shelf.search.read(cx).is_focused(window, cx) {
-                return empty.into_any_element();
-            }
             empty.into_any_element()
         } else if cards.is_empty() {
             self.no_match(lang, cx)
@@ -332,7 +342,7 @@ impl FreshSettings {
         div().flex_none().pb(unit(10.0)).child(Stack::new("to-market").fill(Fill::Card).child(entry)).into_any_element()
     }
 
-    fn turn(&mut self, plugin: String, on: bool, cx: &mut Context<Self>) {
+    pub(super) fn turn(&mut self, plugin: String, on: bool, cx: &mut Context<Self>) {
         let Some(card) = self.known.facts.card(&plugin) else { return };
         if !supports_runtime(card.runtime) {
             return;

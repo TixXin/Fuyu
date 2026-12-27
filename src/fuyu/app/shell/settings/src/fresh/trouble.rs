@@ -15,7 +15,7 @@ use gpui::{
     Styled, Task, WeakEntity, Window, div, point, px, transparent_black,
 };
 
-use super::{FreshSettings, pages};
+use super::{FreshSettings, body::headed, pages};
 use crate::{Answer, Level, Reopen, Step, Word, spec::said, trouble::BLOCKS};
 
 const REPORT: f32 = 280.0;
@@ -145,9 +145,8 @@ impl FreshSettings {
     }
 
     fn block(&self, at: usize) -> Stack {
-        let (title, help) = BLOCKS[at];
+        let (_, help) = BLOCKS[at];
         Stack::new(("block", at))
-            .title(title.shared(self.panels.lang))
             .fill(Fill::Card)
             .padded(Size::L)
             .gap(Size::M)
@@ -339,9 +338,8 @@ impl FreshSettings {
     pub(super) fn trouble_page(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         Stack::new("trouble")
             .gap(Size::L)
-            .child(self.mode(cx))
-            .child(self.search_block(cx))
-            .child(self.report_block(theme, cx))
+            .children([self.mode(cx), self.search_block(cx), self.report_block(theme, cx)].into_iter().zip(BLOCKS)
+                .map(|(card, (title, _))| headed(title.shared(self.panels.lang), card, theme)))
             .into_any_element()
     }
 }

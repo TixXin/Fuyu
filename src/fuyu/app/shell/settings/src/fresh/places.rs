@@ -234,7 +234,7 @@ impl FreshSettings {
         });
         let column = div()
             .size_full()
-            .max_w(unit(FORM_WIDTH))
+            .max_w(unit(FORM_WIDTH)).mx_auto()
             .flex()
             .flex_col()
             .gap(theme.space(Size::M))

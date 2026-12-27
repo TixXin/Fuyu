@@ -440,6 +440,17 @@ impl Demo {
     }
 }
 
+impl Demo {
+    #[allow(dead_code)]
+    pub fn look_changes(&self) -> futures::channel::mpsc::UnboundedReceiver<()> {
+        let (changed, changes) = futures::channel::mpsc::unbounded();
+        self.appearance.kept().1.on_change(move |_| {
+            let _ = changed.unbounded_send(());
+        });
+        changes
+    }
+}
+
 impl Source for Demo {
     fn notices(&self) -> (Notices, Option<String>) {
         self.notices.read()
@@ -497,11 +508,11 @@ impl Source for Demo {
     }
 
     fn look(&self) -> (LookSettings, Option<String>) {
-        (LookSettings::default(), None)
+        self.appearance.desk().look()
     }
 
-    fn set_look(&self, _: &LookSettings) -> Result<Option<PathBuf>, String> {
-        Ok(None)
+    fn set_look(&self, settings: &LookSettings) -> Result<Option<PathBuf>, String> {
+        self.appearance.desk().set_look(settings)
     }
 
     fn read_look(&self) -> Result<LookSnapshot, LookError> {
