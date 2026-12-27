@@ -278,7 +278,7 @@ fn password(is_kept: Option<bool>, has_name: bool, lang: Lang) -> Field {
         )
     } else {
         (
-            "按回车把密码单独存进系统凭据库，不写进设置文件。",
+            "按回车把密码单独存进系统凭据库，不写进设置文件",
             "Press Enter to save the password separately in the system's password store, never in the settings file.",
         )
     };

@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use fuyu_contracts_agents::Session;
-use fuyu_contracts_agents::agents::AgentsV1;
+use fuyu_contracts_agents::agents::{Agents as _, AgentsV1};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Failure};
 use fuyu_system_base::timer::{After, At, Cancel, TimerV1, retry_after};
@@ -317,7 +317,7 @@ impl AgentHistory {
             return;
         }
         self.sync_in_flight = true;
-        let agents = cx.service::<AgentsV1>();
+        let agents = cx.client::<AgentsV1>();
         cx.run(async move { agents.sessions(Caller::default(), ()).await }, Act::Synced);
     }
 

@@ -1,6 +1,6 @@
 use fuyu_contracts_agents::{
-    agents::{AgentsV1, Key},
-    jump::{Goto, Landed, Reach, TerminalsV1},
+    agents::{Agents as _, AgentsV1, Key},
+    jump::{Goto, Landed, Reach, Terminals as _, TerminalsV1},
 };
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Failure};
@@ -25,7 +25,7 @@ impl AgentHistory {
             .with_title(record.title.clone().unwrap_or_default())
             .with_remote(record.is_remote())
             .with_link(record.link.clone()));
-        let agents = cx.service::<AgentsV1>();
+        let agents = cx.client::<AgentsV1>();
         cx.run(
             async move { agents.open(Caller::default(), open_key).await },
             move |result| Act::Focused(result, fallback),
@@ -42,7 +42,7 @@ impl AgentHistory {
             }
             Ok(_) => {
                 if let Some(goto) = fallback {
-                    let terminals = cx.service::<TerminalsV1>();
+                    let terminals = cx.client::<TerminalsV1>();
                     cx.run(
                         async move { terminals.jump(Caller::default(), goto).await },
                         |result| Act::FallbackFocused(result, true),
@@ -53,7 +53,7 @@ impl AgentHistory {
             }
             Err(failure) if failure.code == Failure::NOT_READY => {
                 if let Some(goto) = fallback {
-                    let terminals = cx.service::<TerminalsV1>();
+                    let terminals = cx.client::<TerminalsV1>();
                     cx.run(
                         async move { terminals.jump(Caller::default(), goto).await },
                         |result| Act::FallbackFocused(result, false),

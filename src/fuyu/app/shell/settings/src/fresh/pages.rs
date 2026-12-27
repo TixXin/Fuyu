@@ -12,7 +12,7 @@ use super::known::Known;
 use crate::{
     Card, Word,
     pages::{
-        DESKTOP, DEVELOPER, GENERAL, LAYOUT, LOOK, NETWORK, NOTICES, OVERVIEW, PERMISSIONS,
+        DESKTOP, DEVELOPER, GENERAL, LAYOUT, LOOK, MARKET, NETWORK, NOTICES, OVERVIEW, PERMISSIONS,
         PLUGINS, PROVIDERS, SHORTCUTS, TRAY, TROUBLE, UPDATES, WINGS,
     },
     spec::said,
@@ -25,17 +25,36 @@ const PLUGIN: &str = "plugin:";
 pub(super) const CORE: &str = "core-plugins";
 pub(super) const OTHER: &str = "other-plugins";
 type Page = (&'static str, &'static str, Word, &'static [&'static str]);
-pub(super) const PAGES: [Page; 8] = [
-    (HOME, "house", Word::TabHome, &[OVERVIEW, LAYOUT]),
-    (GENERAL, "sliders-horizontal", Word::TabGeneral, &[GENERAL, NETWORK, PERMISSIONS, PROVIDERS, DEVELOPER, TROUBLE]),
-    (LOOK, "palette", Word::TabLook, &[LOOK, "motion", "bar", "panel"]),
-    ("behavior", "mouse-pointer-click", Word::TabBehavior, &["opening", "tuck", "yielding", WINGS, DESKTOP, TRAY]),
+pub(super) const PAGES: [Page; 17] = [
+    (HOME, "house", Word::TabHome, &[OVERVIEW]),
+    (GENERAL, "sliders-horizontal", Word::TabGeneral, &[GENERAL]),
+    (LOOK, "palette", Word::TabLook, &[LOOK]),
+    ("behavior", "mouse-pointer-click", Word::TabBehavior, &["opening"]),
     (NOTICES, "bell", Word::TabNotices, &[NOTICES]),
     (SHORTCUTS, "keyboard", Word::TabShortcuts, &[SHORTCUTS]),
     (CORE, "blocks", Word::TabCorePlugins, &[PLUGINS]),
     (OTHER, "puzzle", Word::TabOtherPlugins, &[PLUGINS]),
+    (LAYOUT, "layout-panel-left", Word::TabLayout, &[LAYOUT]),
+    (WINGS, "panel-right", Word::TabWings, &[WINGS]),
+    (DESKTOP, "layout-grid", Word::TabDesktop, &[DESKTOP]),
+    (TRAY, "panel-bottom", if cfg!(target_os = "macos") { Word::TabMenuBar } else { Word::TabTray }, &[TRAY]),
+    (NETWORK, "globe", Word::TabNetwork, &[NETWORK]),
+    (PROVIDERS, "arrow-left-right", Word::TabHandlers, &[PROVIDERS]),
+    (PERMISSIONS, "shield-check", Word::TabPermissions, &[PERMISSIONS]),
+    (super::backup::PAGE, "archive", Word::TabBackup, &[]),
+    (TROUBLE, "life-buoy", Word::TabTrouble, &[TROUBLE, DEVELOPER]),
 ];
-pub(super) const ABOUT: Page = ("about", "info", Word::TabAbout, &[UPDATES]);
+
+pub(super) const INSIDE: [(&str, Page); 6] = [
+    (LOOK, ("bar", "rectangle-horizontal", Word::TabClosed, &["bar"])),
+    (LOOK, ("panel", "app-window", Word::TabPanel, &["panel"])),
+    (LOOK, ("motion", "sparkles", Word::TabMotion, &["motion"])),
+    ("behavior", ("tuck", "panel-top-close", Word::TabTuck, &["tuck"])),
+    ("behavior", ("yielding", "gamepad-2", Word::TabApps, &["yielding"])),
+    (OTHER, (MARKET, "package", Word::TabMarket, &[MARKET])),
+];
+pub(super) const ABOUT_ID: &str = "about";
+pub(super) const ABOUT: Page = (ABOUT_ID, "info", Word::TabAbout, &[UPDATES]);
 
 fn item((id, icon, word, _): Page, lang: Lang, layout: &SettingsLayout) -> NavItem {
     NavItem::new(id, layout.label(id, word, lang)).icon(layout.icon(id, icon))
@@ -43,6 +62,34 @@ fn item((id, icon, word, _): Page, lang: Lang, layout: &SettingsLayout) -> NavIt
 
 fn listed(id: &str) -> Option<Page> {
     PAGES.iter().find(|page| page.0 == id).copied()
+}
+
+pub(super) fn inside(page: &str) -> impl Iterator<Item = Page> + use<'_> {
+    INSIDE.iter().filter(move |(above, inner)| *above == page && inner.0 != MARKET).map(|(_, inner)| *inner)
+}
+
+fn known(id: &str) -> Option<Page> {
+    listed(id).or_else(|| (ABOUT.0 == id).then_some(ABOUT)).or_else(|| INSIDE.iter().map(|(_, page)| *page).find(|page| page.0 == id))
+}
+
+pub(super) fn is_known(id: &str) -> bool {
+    known(id).is_some() || plugin_of(id).is_some()
+}
+
+pub(super) fn is_placed_at_home(key: &str) -> bool {
+    key.strip_prefix(crate::row::PREFIX).is_some_and(|field| field.starts_with("bar_items.") || field == TABS)
+}
+
+pub(super) const TABS: &str = "layout.pages";
+
+pub(super) fn home_of(old: &str) -> Option<&'static str> {
+    let old = crate::pages::find(old)?.id;
+    let inner = INSIDE.iter().map(|(_, page)| page);
+    PAGES.iter().chain([&ABOUT]).chain(inner).find(|page| page.3.contains(&old)).map(|page| page.0)
+}
+
+pub(super) fn sources(id: &str) -> &'static [&'static str] {
+    known(id).map_or(&[], |page| page.3)
 }
 
 pub(super) fn menu(lang: Lang, layout: &SettingsLayout) -> Vec<NavSection> {
@@ -69,6 +116,9 @@ fn category(card: Option<&Card>) -> &'static str {
 }
 
 pub(super) fn above(page: &str, cards: &[Card]) -> Option<&'static str> {
+    if let Some((above, _)) = INSIDE.iter().find(|(_, inner)| inner.0 == page) {
+        return Some(above);
+    }
     let plugin = plugin_of(page)?;
     let card = cards.iter().find(|card| card.plugin == plugin);
     Some(category(card))
@@ -90,9 +140,7 @@ pub(super) fn title(id: &str, cards: &[Card], lang: Lang, layout: &SettingsLayou
         let card = cards.iter().find(|card| card.plugin == plugin);
         return card.map_or_else(|| plugin.to_owned().into(), |card| said(&card.title, lang));
     }
-    let mut pages = PAGES.into_iter().chain([ABOUT]);
-    let page = pages.find(|page| page.0 == id);
-    layout.label(id, page.map_or(Word::TabHome, |page| page.2), lang)
+    layout.label(id, known(id).map_or(Word::TabHome, |page| page.2), lang)
 }
 
 pub(super) fn page_of(found: &str) -> &str {

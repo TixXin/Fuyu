@@ -53,12 +53,50 @@ async fn frames(view: View, count: usize, cx: &mut AsyncApp) -> Done<()> {
     Ok(())
 }
 
+fn spot(view: View, what: &str, cx: &App) -> Done<Point<Pixels>> {
+    let found = view.read_with(cx, |view, cx| view.stage_point(what, cx))?;
+    Ok(found.ok_or_else(|| format!("岛上找不到 / nothing on the island at {what}"))?)
+}
+
+fn hold(view: View, position: Point<Pixels>, cx: &mut App) -> Done<()> {
+    pointer(view, PlatformInput::MouseMove(MouseMoveEvent {
+        position, pressed_button: Some(MouseButton::Left), ..Default::default()
+    }), cx)
+}
+
+fn island(view: View, scene: &str, cx: &mut App) -> Done<()> {
+    let first = spot(view, "pill:demo/timer#left", cx)?;
+    match scene {
+        "drag" | "drop" | "esc" | "miss" => {
+            let center = spot(view, "center", cx)?;
+            let target = center + point(px(0.0), px(if scene == "miss" { 110.0 } else { 28.0 }));
+            down(view, first, cx)?;
+            hold(view, first + point(px(9.0), px(0.0)), cx)?;
+            hold(view, spot(view, "left", cx)?, cx)?;
+            hold(view, target, cx)?;
+            match scene {
+                "drop" | "miss" => up(view, target, cx)?,
+                "esc" => key(view, "escape", cx)?,
+                _ => {}
+            }
+            println!("home-island-{scene} · dragging = {}", cx.has_active_drag());
+            Ok(())
+        }
+        "pick" => {
+            let at = spot(view, "demo/more-4#now", cx)?;
+            down(view, at, cx)?;
+            up(view, at, cx)
+        }
+        _ => Err(format!("未知场景 / unknown scene {scene}").into()),
+    }
+}
+
 fn interact(view: View, shot: Shot, cx: &mut App) -> Done<()> {
     let area = cx.update_window(view.into(), |_, window, _| window.viewport_size())?;
     let sheet = f32::from(area.height) - 52.0;
     let narrow = shot.size.0 == 600;
     let closing = shot.page == "close";
-    let reserve = if closing { 118.0 } else { 298.0 };
+    let reserve = 298.0;
     let bottom = 52.0 + if narrow { 12.0 } else { 24.0 }
         + (sheet * 0.62).min(sheet - reserve).clamp(128.0, 392.0);
     let left = if shot.side == "left-open" { 280.0 } else { 34.0 };
@@ -69,7 +107,10 @@ fn interact(view: View, shot: Shot, cx: &mut App) -> Done<()> {
         return up(view, dock, cx);
     }
     let wrap = narrow && shot.side.ends_with("-open") && shot.lang == Lang::En;
-    let first = point(px(left + 66.0), px(bottom + if wrap { 134.0 } else { 117.0 }));
+    if let Some(scene) = shot.page.strip_prefix("home-island-") {
+        return island(view, scene, cx);
+    }
+    let first = point(px(left + 66.0), px(bottom + if wrap { 122.0 } else { 105.0 }));
     down(view, first, cx)?;
     if matches!(shot.page, "home-drag" | "home-cancel" | "home-drop" | "home-return") {
         let end = point(px(right - 110.0), first.y);
@@ -97,7 +138,7 @@ fn interact(view: View, shot: Shot, cx: &mut App) -> Done<()> {
         if matches!(shot.page, "home-menu" | "home-hide") {
             key(view, "shift-f10", cx)?;
             if shot.page == "home-hide" {
-                for pressed in ["end", "up", "enter"] {
+                for pressed in ["end", "up", "up", "enter"] {
                     key(view, pressed, cx)?;
                 }
             }
@@ -145,6 +186,7 @@ pub(super) async fn prepare(view: View, shot: Shot, kept: Preferences, cx: &mut 
         }
         "home-open" | "home-drag" | "home-cancel" | "home-drop" | "home-move" | "home-undo"
         | "home-menu" | "home-hide" | "home-failed" => {}
+        page if page.starts_with("home-island-") => {}
         _ => return Ok(()),
     }
     cx.update(|cx| interact(view, shot, cx))?;

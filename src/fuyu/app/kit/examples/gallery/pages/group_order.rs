@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use app_kit::{
     Lang, Opt, Size, Theme, Tone, button::Button,
-    group_order::{GroupOrder, OrderEvent, OrderSpec},
+    group_order::{GroupOrder, OrderEvent, OrderSpec, Tray, TrayKind},
     icon::Icon, list::Row, text::Text,
 };
 use gpui::{App, AppContext, Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled, Window, div};
@@ -32,6 +32,27 @@ fn sample(cx: &App) -> OrderSpec {
     spec.sources.insert("rust-clock".into(), say(cx, "Rust 插件", "Rust plugin"));
     spec.sources.insert("node-clock".into(), say(cx, "Node 插件", "Node plugin"));
     spec.locked.insert("calendar".into());
+    spec
+}
+
+fn trays(cx: &App) -> OrderSpec {
+    let pill = |id, icon, zh, en| row(id, icon, say(cx, zh, en));
+    let hide = Opt::new("hide", say(cx, "拿下来", "Take off")).icon("minus".into());
+    let show = Opt::new("show", say(cx, "放上去", "Put on")).icon("plus".into());
+    let tray = |kind, empty: SharedString, send: SharedString, quick: &Opt| Tray {
+        kind, empty, send: Opt::new("send", send), quick: Some(quick.clone()),
+    };
+    let here = say(cx, "拖到这里", "Drop here");
+    let mut spec = OrderSpec::new(say(cx, "组件", "Items"))
+        .tray("left", say(cx, "左", "Left"), vec![pill("timer", "timer", "计时器", "Timer"), pill("music", "music", "音乐", "Music")], tray(TrayKind::Column, here.clone(), say(cx, "放到左边", "Put on the left"), &hide))
+        .tray("middle", say(cx, "中", "Center"), vec![], tray(TrayKind::Column, here.clone(), say(cx, "放到中间", "Put in the center"), &hide))
+        .tray("right", say(cx, "右", "Right"), vec![pill("clock", "clock", "时钟", "Clock")], tray(TrayKind::Column, here, say(cx, "放到右边", "Put on the right"), &hide))
+        .tray("more", say(cx, "收进 +N", "In +N"), vec![], tray(TrayKind::Line, say(cx, "放不下的会自己收进来", "Items that do not fit go here"), say(cx, "收进 +N", "Keep in +N"), &hide))
+        .tray("off", say(cx, "还没放上", "Not used"), vec![pill("weather", "cloud-sun", "天气", "Weather"), pill("todo", "list-checks", "待办", "To-dos"), pill("away", "plug", "日历", "Calendar")], tray(TrayKind::Store, say(cx, "都放上了", "Everything is on"), say(cx, "拿下来", "Take off"), &show));
+    spec.notes.insert("clock".into(), "+N".into());
+    spec.notes.insert("away".into(), say(cx, "已停用", "Disabled"));
+    spec.locked.insert("away".into());
+    spec.on_action = Some(Rc::new(|_, _, _| {}));
     spec
 }
 
@@ -131,7 +152,12 @@ pub fn states(window: &mut Window, cx: &mut App) -> Vec<State> {
         }));
         GroupOrder::new(spec, window, cx)
     });
+    let pills = cx.new(|cx| {
+        let spec = trays(cx);
+        GroupOrder::new(spec, window, cx)
+    });
     vec![
+        state("trays of pills", move |_, _| pills.clone()),
         state("move between groups · Esc to cancel", move |_, _| demo.clone()),
         state("disabled", move |_, _| locked.clone()),
         state("empty · add a widget", move |_, _| empty.clone()),

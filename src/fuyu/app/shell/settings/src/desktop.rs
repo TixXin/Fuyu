@@ -48,6 +48,14 @@ fn is_there(now: &Saved, widget: &str) -> bool {
     split(widget).is_some_and(|(plugin, widget)| now.cards.has(plugin, widget))
 }
 
+pub fn is_on(now: &Saved, widget: &str) -> bool {
+    is_there(now, widget)
+}
+
+pub fn card_key(widget: &str) -> SharedString {
+    key(&format!("{CARD}{widget}"))
+}
+
 pub fn sections(now: &Saved, widgets: &[Offer], waiting: usize, lang: Lang) -> Vec<Section> {
     let main = Section {
         title: say(("桌面组件", "Desktop widgets"), lang),
@@ -73,7 +81,7 @@ pub fn sections(now: &Saved, widgets: &[Offer], waiting: usize, lang: Lang) -> V
             )
             .help(say(
                 (
-                    "锁定只限制拖动和缩放，点穿可以单独设置。",
+                    "锁定只限制拖动和缩放，点穿可以单独设",
                     "Locking prevents moving and resizing. Click-through is set separately.",
                 ),
                 lang,
@@ -104,7 +112,7 @@ fn available(now: &Saved, widgets: &[Offer], lang: Lang) -> Section {
         .map(|offer| {
             let is_on = is_there(now, &offer.key);
             let mut field = Field::new(
-                key(&format!("{CARD}{}", offer.key)),
+                card_key(&offer.key),
                 offer.name(lang),
                 Control::Toggle(is_on),
             )

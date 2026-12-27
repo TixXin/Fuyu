@@ -4,7 +4,7 @@ use app_kit::{Lang, group_order::Placement as Drop};
 use app_shell_core::bar::items::{Offered, Placement, Zone};
 use gpui::{Context, SharedString, Window};
 
-use super::{Board, FreshSettings, board::heading, pages};
+use super::{Board, FreshSettings, board::{MORE, OFF, heading}, pages};
 use crate::{BarItemsSave, BarMove, BarMoveReceipt, BarMoveSave, Source, Word};
 
 pub(super) struct Pending {
@@ -58,6 +58,7 @@ impl Feedback {
 
 enum Write {
     Move(BarMove, Vec<Offered>),
+    Set(Vec<Placement>),
     Reset(String),
     ResetAll,
     Undo(Undo),
@@ -76,6 +77,14 @@ impl Write {
             Self::Move(plan, offered) => source.save_bar_move(&plan, &offered).map(|saved| match saved {
                 BarMoveSave::Saved(receipt) => {
                     undo = Some(Undo { written: plan.proposed().to_vec(), original, receipt });
+                    BarItemsSave::Saved
+                }
+                BarMoveSave::Unchanged => BarItemsSave::Unchanged,
+                BarMoveSave::Conflict => BarItemsSave::Conflict,
+            }),
+            Self::Set(next) => source.arrange_bar(&original, &next).map(|saved| match saved {
+                BarMoveSave::Saved(receipt) => {
+                    undo = Some(Undo { written: next, original, receipt });
                     BarItemsSave::Saved
                 }
                 BarMoveSave::Unchanged => BarItemsSave::Unchanged,
@@ -110,6 +119,15 @@ impl FreshSettings {
             return self.reject_move(window, cx);
         };
         self.write_bar(Write::Move(plan, offered), intent, window, cx);
+    }
+
+    pub(super) fn place_item(&mut self, to: &Drop, next: Vec<Placement>, window: &mut Window, cx: &mut Context<Self>) {
+        let intent = match to.group.as_ref() {
+            MORE => Intent::Change(Word::BarKeepMore, Some(to.id.to_string())),
+            OFF => Intent::Change(Word::BarHide, Some(to.id.to_string())),
+            _ => Intent::Move(to.clone(), next.clone()),
+        };
+        self.write_bar(Write::Set(next), intent, window, cx);
     }
 
     pub(super) fn bar_action(
@@ -200,12 +218,14 @@ impl FreshSettings {
                 plan.bind(current.clone());
                 plan.proposed().to_vec()
             }
+            Write::Set(items) => items.clone(),
             Write::Reset(id) => original.iter().filter(|i| i.id != *id).cloned().collect(),
             Write::ResetAll => Vec::new(),
             Write::Undo(last) => last.original.clone(),
         };
         let items = match &work {
             Write::Move(plan, _) => plan.items().to_vec(),
+            Write::Set(items) => items.clone(),
             _ => self.stage.board.items.clone(),
         };
         self.stage.pending = Some(Pending { items, _request: request });

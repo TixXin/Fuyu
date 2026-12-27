@@ -5,12 +5,30 @@ use futures::FutureExt;
 use gpui::{AppContext, Context, Entity, PathPromptOptions, SharedString, Window};
 
 use super::{FreshSettings, SIZES, pages};
-use crate::{Source, Word, pages as old, spec, window::writes::Write};
+use crate::{Source, Word, pages as old, window::writes::Write};
+
+fn in_words(why: &str) -> Option<Word> {
+    let why = why.to_lowercase();
+    let has = |marks: &[&str]| marks.iter().any(|mark| why.contains(mark));
+    if has(&["permission denied", "access is denied", "os error 13", "os error 5)"]) {
+        Some(Word::WhyDenied)
+    } else if has(&["no space", "os error 28", "os error 112", "disk full"]) {
+        Some(Word::WhyFull)
+    } else if has(&["timed out", "timeout"]) {
+        Some(Word::WhySlow)
+    } else if has(&["being used by another", "os error 32"]) {
+        Some(Word::WhyInUse)
+    } else if has(&["conflict"]) {
+        Some(Word::WhyChanged)
+    } else {
+        None
+    }
+}
 
 impl FreshSettings {
     pub(super) fn say_problem(&mut self, what: Word, why: &str, cx: &mut Context<Self>) {
         let lang = app_kit::Theme::of(cx).lang;
-        self.problem = Some(format!("{}: {why}", what.text(lang)).into());
+        self.problem = Some(format!("{}：{}", what.text(lang), in_words(why).map_or(why, |word| word.text(lang))).into());
         cx.notify();
     }
 
@@ -48,11 +66,6 @@ impl FreshSettings {
                 let _ = this.update_in(cx, |this, window, cx| reply(this, result, window, cx));
             }
         }).shared();
-    }
-
-    fn written(&mut self, key: &str, value: &Value) -> Option<Write> {
-        let (plugin, name, kept) = spec::change(&mut self.known.facts.entries, key, value)?;
-        Some(Box::new(move |source| source.set(&plugin, &name, kept).map(|()| None)))
     }
 
     fn change(&mut self, key: &str, value: &Value, window: &mut Window, cx: &mut Context<Self>) {
@@ -129,7 +142,8 @@ impl FreshSettings {
         }
         self.rows = made.sections.iter().flat_map(|section| &section.fields).map(|field| field.key.clone()).collect();
         self.bare = made.sections.is_empty();
-        self.form.update(cx, |form, cx| form.respec(made, window, cx));
+        self.show_form(made, window, cx);
+        self.show_places(cx);
     }
 
     pub(super) fn rest(&mut self) -> impl FnOnce() + Send + 'static {

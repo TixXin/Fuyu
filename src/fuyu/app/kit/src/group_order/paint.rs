@@ -19,7 +19,7 @@ fn line(top: bool, theme: &Theme) -> Div {
         .map(|made| if top { made.top(unit(-2.0)) } else { made.bottom(unit(-2.0)) })
 }
 
-fn reveal(scroll: Option<ScrollHandle>) -> impl IntoElement {
+pub(super) fn reveal(scroll: Option<ScrollHandle>) -> impl IntoElement {
     canvas(move |bounds, window, _| {
         let bounds = bounds.dilate(unit(6.0).to_pixels(window.rem_size()));
         let Some(scroll) = scroll else {

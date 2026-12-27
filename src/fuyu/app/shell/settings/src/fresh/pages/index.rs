@@ -4,12 +4,12 @@ use std::collections::{BTreeMap, HashMap, HashSet, hash_map::Entry};
 
 use app_kit::{
     Lang,
-    form::{Control, Field, Section},
+    form::{Control, Field, Section, Value},
     side_nav::{NavItem, NavSection},
 };
 use gpui::SharedString;
 
-use super::{ABOUT, SettingsLayout, category, item, listed, plugin_of, plugin_page};
+use super::{ABOUT, INSIDE, SettingsLayout, category, item, listed, plugin_of, plugin_page};
 use crate::{
     Facts, Word,
     fresh::{appearance, known::Known},
@@ -29,6 +29,7 @@ pub(in crate::fresh) struct Index {
     prerequisites: HashMap<SharedString, SharedString>,
     redirects: HashMap<SharedString, SharedString>,
     initials: HashMap<String, String>,
+    values: HashMap<SharedString, [Value; 2]>,
 }
 
 struct Row {
@@ -207,7 +208,7 @@ impl Index {
         let mut changes = Changes::default();
         let plugins = plugin_pages(now.facts, lang);
         let menu = layout.menu.iter().chain(&layout.more).filter_map(|id| listed(id));
-        for page @ (id, _, word, sources) in menu.chain([ABOUT]) {
+        for page @ (id, _, word, sources) in menu.chain([ABOUT]).chain(INSIDE.into_iter().map(|(_, page)| page)) {
             let at = index.pages.len();
             index.pages.push(item(page, lang, layout));
             let names = [Lang::Zh, Lang::En].map(|lang| layout.label(id, word, lang));
@@ -237,7 +238,12 @@ impl Index {
                     index.ordinary_rows(source.id, at, sections, lang, &mut changes);
                     continue;
                 }
-                for section in source.sections(&now) {
+                for mut section in source.sections(&now) {
+                    let placed = section.fields.extract_if(.., |field| super::is_placed_at_home(&field.key)).collect();
+                    let at_home = Section { title: Word::BarItems.shared(lang), fields: placed, ..Section::default() };
+                    if let Some(home) = index.pages.iter().position(|page| page.id == super::HOME) {
+                        index.rows(source.id, home, at_home, &mut changes);
+                    }
                     index.rows(source.id, at, section, &mut changes);
                 }
             }
@@ -300,9 +306,16 @@ impl Index {
                 format!("{}\n{hint}", field.title).into()
             };
             changes.push(at, &self.pages[at], &field.key, label);
+            if source != old::NOTICES && let (Some(usual), Some(now)) = (field.default.clone(), field.control.value()) {
+                self.values.insert(format!("{}|{}", self.pages[at].id, field.key).into(), [usual, now]);
+            }
         }
         let off = matches!(field.control, Control::Toggle(false)) && field.blocked.is_empty();
         self.fields.insert((source, field.key), Row { at, title: field.title, group, off, hint });
+    }
+
+    pub(in crate::fresh) fn usual(&self, id: &str) -> Option<&[Value; 2]> {
+        self.values.get(id)
     }
 
     pub(in crate::fresh) fn target<'a>(&'a self, id: &'a str) -> Option<&'a str> {
@@ -337,7 +350,8 @@ impl Index {
                 }
             } else if let Some(plugin) = hit.plugin {
                 if hit.page == PLUGINS && let Some(&at) = self.plugins.get(&plugin) {
-                    let runtime = now.facts.card(&plugin).map(|card| Word::runtime(card.runtime).shared(lang));
+                    let is_twin = self.pages[at].label.contains(plugin.as_str());
+                    let runtime = now.facts.card(&plugin).filter(|_| is_twin).map(|card| Word::runtime(card.runtime).shared(lang));
                     found.page(at, &self.pages[at], rank, runtime.unwrap_or_default());
                 }
             } else if let Some(destinations) = self.sources.get(hit.page) {
@@ -371,7 +385,7 @@ mod tests {
             let mut layout = SettingsLayout::default();
             let mut index = Index::read(&known, lang, &layout).0;
             for (query, first) in [
-                (" behavior ", "behavior"), ("行为", "behavior"), ("behaviorMotion", "look"),
+                (" behavior ", "behavior"), ("行为", "behavior"), ("behaviorMotion", "motion"),
                 ("界面语言", "general|language"), ("App language", "general|language"),
                 ("显示浮屿", "general|show-island"), ("Show Fuyu", "general|show-island"),
             ] {

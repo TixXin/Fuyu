@@ -107,11 +107,13 @@ impl FreshSettings {
             }
             self.sync_home(window, cx);
         }
+        self.show_tabs(window, cx);
     }
 
     pub(in crate::fresh) fn translate_home(&self, window: &mut Window, cx: &mut Context<Self>) {
         if self.at == pages::HOME {
             self.show_order(window, cx);
+            self.show_tabs(window, cx);
         }
     }
 
@@ -122,6 +124,8 @@ impl FreshSettings {
         self.stage.drag = None;
         self.stage.detail = None;
         self.stage.preview(None, cx);
+        self.stage.aim = None;
+        self.stage.order.read(cx).landings().set(Vec::new());
     }
 
     fn lock_order(&self, window: &mut Window, cx: &mut Context<Self>) {
@@ -236,6 +240,23 @@ impl FreshSettings {
         self.reload(cx);
     }
 
+    fn place_apart(&mut self, to: &Drop, confirm: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(next) = self.stage.board.placed(to) else {
+            self.stage.preview(None, cx);
+            if confirm {
+                self.stage.drag = None;
+                self.sync_home(window, cx);
+            }
+            return;
+        };
+        if confirm {
+            self.stage.drag = None;
+            self.place_item(to, next, window, cx);
+            return;
+        }
+        self.stage.preview(Some(next), cx);
+    }
+
     pub(super) fn ordered(
         &mut self,
         order: &Entity<GroupOrder>,
@@ -265,6 +286,9 @@ impl FreshSettings {
             return self.reject_move(window, cx);
         }
         let confirm = matches!(event, OrderEvent::Confirm(_));
+        if self.stage.board.is_apart(to) {
+            return self.place_apart(to, confirm, window, cx);
+        }
         match self.stage.plan(to) {
             Ok(Some(plan)) if confirm => {
                 self.stage.drag = None;

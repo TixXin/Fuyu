@@ -1,5 +1,6 @@
 mod language;
 mod look;
+mod themes;
 mod tuck;
 
 use std::collections::BTreeMap;
@@ -30,6 +31,7 @@ use crate::{
 };
 
 pub use language::Language;
+pub use themes::{PRESETS, Preset};
 pub use look::{
     DIM_OPACITY_RANGE, DIM_SECONDS_RANGE, FONT_SCALE_RANGE, Face, ISLAND_OPACITY_RANGE,
     LookSettings, OPACITY_RANGE, PULSE_BRIGHTNESS_RANGE, Shade,

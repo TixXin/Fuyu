@@ -1,16 +1,19 @@
 mod row;
 
-use std::{cell::RefCell, collections::{HashMap, hash_map::Entry}, sync::Arc};
+use std::{cell::RefCell, collections::{HashMap, hash_map::Entry as Slot}, sync::Arc};
 
 use app_kernel::{Status, supports_runtime};
 use app_kit::{
-    Lang, Opt, Theme,
+    Lang, Opt, Radius, Size, Theme, Tone,
     button::Button,
     choice::Choice,
     empty::{Empty, EmptyKind},
+    entry::Entry,
+    icon::Icon,
     input::{Input, InputSent},
     select::Select,
     side_shell::SideShell,
+    stack::{Fill, Stack},
     unit,
 };
 use gpui::{
@@ -22,8 +25,8 @@ use super::{FreshSettings, panels::looks};
 use crate::{Act, Card, Word, spec::said};
 use row::Row;
 
-const OUTDENT: f32 = 13.5;
 const BETWEEN: f32 = 2.0;
+const AROUND: f32 = 4.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) enum Shown {
@@ -60,6 +63,7 @@ enum Room {
 }
 
 pub(super) struct Shelf {
+    sounds: RefCell<HashMap<String, String>>,
     pub(super) search: Entity<Input>,
     pub(super) query: SharedString,
     pub(super) shown: Shown,
@@ -99,6 +103,7 @@ impl Shelf {
             }
         });
         Self {
+            sounds: RefCell::default(),
             search,
             query: SharedString::default(),
             shown: Shown::default(),
@@ -237,6 +242,13 @@ impl Shelf {
 }
 
 impl FreshSettings {
+    pub(super) fn order_of(&self, title: &str, lang: Lang) -> String {
+        if lang != Lang::Zh {
+            return title.to_lowercase();
+        }
+        self.shelf.sounds.borrow_mut().entry(title.to_owned()).or_insert_with(|| crate::window::hits::sound(title)).clone()
+    }
+
     fn no_match(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {
         let this = cx.entity().downgrade();
         let clear = Button::new("reset", Word::PluginReset.shared(lang)).on_press(move |window, cx| {
@@ -258,7 +270,11 @@ impl FreshSettings {
         let facts = &self.known.facts;
         let mut cards: Vec<_> = facts.cards.iter().enumerate().filter(|(_, card)| card.official == official).collect();
         let empty = if !facts.trouble.is_running && facts.cards.is_empty() {
-            Some(Empty::new("error", EmptyKind::Failed, Word::PluginsNotRunning.shared(lang)))
+            let this = cx.entity().downgrade();
+            Some(Empty::new("error", EmptyKind::Failed, Word::PluginsNotRunning.shared(lang)).hint(Word::PluginsNotRunningHint.shared(lang))
+                .action(Button::new("trouble", Word::TabTrouble.shared(lang)).on_press(move |window, cx| {
+                    let _ = this.update(cx, |this, cx| this.enter(crate::pages::TROUBLE.into(), window, cx));
+                })))
         } else if cards.is_empty() {
             let title = if facts.cards.is_empty() {
                 Word::PluginsNothing
@@ -274,12 +290,9 @@ impl FreshSettings {
         let query = self.shelf.query.to_lowercase();
         let words: Vec<_> = query.split_whitespace().collect();
         cards.retain(|(_, card)| self.shelf.shown.takes(card) && matches(card, &words));
-        cards.sort_by_cached_key(|(_, card)| (said(&card.title, lang).to_lowercase(), card.plugin.as_str()));
+        cards.sort_by_cached_key(|(_, card)| (self.order_of(&said(&card.title, lang), lang), card.plugin.as_str()));
         let previous = self.shelf.reveal(&cards, window, cx);
         let list = if let Some(empty) = empty {
-            if !self.shelf.search.read(cx).is_focused(window, cx) {
-                return empty.into_any_element();
-            }
             empty.into_any_element()
         } else if cards.is_empty() {
             self.no_match(lang, cx)
@@ -299,25 +312,45 @@ impl FreshSettings {
                     }).collect::<Vec<_>>()
                 }).unwrap_or_default()
             };
-            uniform_list("plugins", count, draw).track_scroll(&self.shelf.scroll).size_full().into_any_element()
+            let theme = Theme::of(cx).on_sheet(self.ground);
+            let tall = (Entry::HEIGHT + BETWEEN) * count as f32 + AROUND * 2.0;
+            div().w_full().h(unit(tall)).max_h_full().p(unit(AROUND)).rounded(theme.radius(Radius::Large)).bg(theme.colors.card).overflow_hidden()
+                .child(uniform_list("plugins", count, draw).track_scroll(&self.shelf.scroll).size_full())
+                .into_any_element()
         };
         div()
             .size_full()
             .px(unit(SideShell::INSET))
             .pt(unit(20.0))
-            .flex()
-            .flex_col()
+            .child(div().size_full().max_w(unit(super::body::FORM_WIDTH)).mx_auto().flex().flex_col()
             .child(self.shelf.toolbar(lang, cx))
-            .child(div().flex_1().min_h_0().mx(unit(-OUTDENT)).child(list))
+            .child(self.market_row(lang, cx))
+            .child(div().flex_1().min_h_0().w_full().pb(unit(SideShell::INSET)).child(list)))
             .into_any_element()
     }
 
-    fn turn(&mut self, plugin: String, on: bool, cx: &mut Context<Self>) {
+    fn market_row(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {
+        let updates = self.known.facts.shop.as_ref().map_or(0, |shop| shop.goods.iter().filter(|good| good.can_update).count());
+        let this = cx.entity().downgrade();
+        let mut entry = Entry::new("market", Word::TabMarket.shared(lang))
+            .icon("package")
+            .note(Word::MarketHelp.shared(lang))
+            .after(Icon::new("chevron-right").size(Size::S).paint(Tone::Dim))
+            .on_press(move |window, cx| {
+                let _ = this.update(cx, |this, cx| this.enter(crate::pages::MARKET.into(), window, cx));
+            });
+        if updates > 0 {
+            entry = entry.badge(Word::MarketUpdates.text(lang).replace("{}", &updates.to_string()), Tone::Accent);
+        }
+        div().flex_none().pb(unit(10.0)).child(Stack::new("to-market").fill(Fill::Card).child(entry)).into_any_element()
+    }
+
+    pub(super) fn turn(&mut self, plugin: String, on: bool, cx: &mut Context<Self>) {
         let Some(card) = self.known.facts.card(&plugin) else { return };
         if !supports_runtime(card.runtime) {
             return;
         }
-        let Entry::Vacant(slot) = self.busy.entry(plugin.clone()) else { return };
+        let Slot::Vacant(slot) = self.busy.entry(plugin.clone()) else { return };
         slot.insert(on);
         self.problem = None;
         cx.notify();

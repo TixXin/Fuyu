@@ -43,11 +43,11 @@ impl From<SettingsError> for Issue {
 impl Issue {
     fn message(self, lang: Lang) -> SharedString {
         match self {
-            Self::Changed => spec::text(lang, "插件或设置已变更，请核对后重新编辑。", "Plugin or settings changed. Review before editing again."),
-            Self::Busy => spec::text(lang, "插件正忙，请核对后重新编辑。", "Plugin busy. Review before editing again."),
-            Self::Path => spec::text(lang, "请检查路径、类型和扩展名。", "Check the path, type and extension."),
-            Self::Invalid => spec::text(lang, "请检查设置格式和大小。", "Check the format and size of the settings."),
-            Self::Failed => spec::text(lang, "插件设置保存失败，请核对后重新编辑。", "Could not save plugin settings. Review before editing again."),
+            Self::Changed => spec::text(lang, "插件或设置刚变了，看一眼再改", "Plugin or settings changed. Review before editing again."),
+            Self::Busy => spec::text(lang, "插件正忙，等一会儿再改", "Plugin busy. Review before editing again."),
+            Self::Path => spec::text(lang, "看看路径、类型和扩展名对不对", "Check the path, type and extension."),
+            Self::Invalid => spec::text(lang, "看看格式和大小对不对", "Check the format and size of the settings."),
+            Self::Failed => spec::text(lang, "没存上，看一眼现在的值再改", "Could not save plugin settings. Review before editing again."),
         }
     }
 }

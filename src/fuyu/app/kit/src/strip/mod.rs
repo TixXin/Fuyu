@@ -10,7 +10,7 @@ use crate::{control::{Choose, Press, Tip}, icon::Icon, theme::{Size, Theme, Tone
 pub(crate) use drag::SideDrag;
 pub(crate) use swap::SwapIcon;
 
-const WIDE: f32 = 28.0;
+pub(crate) const WIDE: f32 = 28.0;
 const HIGH: f32 = 26.0;
 const APART: f32 = 2.0;
 const EDGE: f32 = 8.0;
