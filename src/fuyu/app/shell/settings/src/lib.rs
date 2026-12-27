@@ -36,6 +36,7 @@ pub use desktop::OLD as OLD_DESKTOP;
 pub use desk::{BarMove, BarMoveReceipt, Desk, DesktopSave};
 pub use desk::{LookError, LookReceipt, LookSave, LookSnapshot, LookUndo};
 pub use desk::{NoticeSnapshot, NoticeSourceState};
+pub use desk::plugin_patch::{FreshFacts, PluginEdits, PluginPatchError, PluginSnapshot};
 pub use fresh::{FreshSettings, SettingsLayout, SettingsPlace, OpenFresh, open_fresh};
 pub use mac::MacSettings;
 pub use pages::{

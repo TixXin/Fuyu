@@ -350,6 +350,20 @@ pub trait Source: Send + Sync + 'static {
 
     fn facts(&self) -> Facts;
 
+    fn fresh_facts(&self) -> crate::FreshFacts {
+        crate::FreshFacts::read_only(self.facts())
+    }
+
+    fn patch_plugin(
+        &self,
+        _plugin: &str,
+        _expected: &crate::PluginSnapshot,
+        _values: BTreeMap<String, Value>,
+        _clear: std::collections::BTreeSet<String>,
+    ) -> Result<crate::PluginSnapshot, crate::PluginPatchError> {
+        Err(crate::PluginPatchError::Unavailable)
+    }
+
     fn plugin_states(&self) -> Option<app_kernel::PluginStates> {
         None
     }
