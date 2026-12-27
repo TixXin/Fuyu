@@ -154,9 +154,9 @@ mod tests {
 
     #[test]
     fn only_a_calm_stretch_is_pulled() {
-        let is_calm = |at: usize| ![4, 6, 12, 18].contains(&at);
-        assert_eq!(calm(0..19, Pick::Longest, is_calm), Some(8..11));
-        assert_eq!(calm(0..19, Pick::Last, is_calm), Some(14..17));
+        let is_calm = |at: usize| ![4, 6, 13, 18].contains(&at);
+        assert_eq!(calm(0..19, Pick::Longest, is_calm), Some(8..12));
+        assert_eq!(calm(0..19, Pick::Last, is_calm), Some(15..17));
         assert_eq!(calm(0..4, Pick::Last, |_| false), None);
     }
 
