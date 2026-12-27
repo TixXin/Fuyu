@@ -5,17 +5,24 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use objc2::{MainThreadMarker, MainThreadOnly, rc::{Retained, Weak}, runtime::AnyObject};
 use objc2_app_kit::{
-    NSBackingStoreType, NSColor, NSView, NSWindow, NSWindowAnimationBehavior, NSWindowCollectionBehavior, NSWindowOrderingMode, NSWindowStyleMask,
+    NSBackingStoreType, NSColor, NSView, NSWindow, NSWindowAnimationBehavior, NSWindowCollectionBehavior, NSWindowLevel,
+    NSWindowOrderingMode, NSWindowStyleMask,
 };
 use objc2_foundation::{NSNumber, NSPoint, NSRect, NSSize, NSString, NSValue, ns_string};
-use objc2_quartz_core::{CABasicAnimation, CALayer, CAMediaTiming, CAMediaTimingFunction, CATransaction, kCAFillModeBackwards};
+use objc2_quartz_core::{CABasicAnimation, CALayer, CAMediaTiming, CAMediaTimingFunction, CACurrentMediaTime, CATransaction, kCAFillModeBackwards};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 use crate::{Edges, Pace, Still};
 use picture::Picture;
-use slide::Slide;
+use slide::{Ring, Slide};
 
-const GONE_BY: f64 = 0.4;
+const ROUND: f64 = 30.0;
+const TRIES: usize = 15;
+const BETWEEN_TRIES: Duration = Duration::from_millis(3);
+const SHADOW_LATE_BY: f64 = 1.08;
+const BEHIND_THE_WALLPAPER: NSWindowLevel = -2_147_483_640;
+const AT_ONCE: [f64; 2] = [0.0, 0.4];
+const ON_THE_WAY: [f64; 2] = [0.45, 0.4];
 const EVEN: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
 
 #[derive(Clone)]
@@ -29,7 +36,9 @@ struct Inner {
 struct Stage {
     window: Weak<NSWindow>,
     cover: Retained<NSWindow>,
-    ground: Retained<CALayer>,
+    content: Retained<CALayer>,
+    mask: Retained<CALayer>,
+    ring: Ring,
     ruler: Retained<CALayer>,
     slides: Vec<Slide>,
     to: NSRect,
@@ -82,8 +91,8 @@ impl Glider {
     pub fn fade(&self, length: Duration) {
         if let Some(stage) = self.0.stage.borrow_mut().as_mut() {
             stage.leaves = true;
-            stage.give_shadow_back();
-            quietly(|| vanish(&stage.ground, length.as_secs_f64()));
+            stage.wear_shadow(false);
+            quietly(|| vanish(&stage.content, CACurrentMediaTime(), length.as_secs_f64()));
         }
     }
 
@@ -111,26 +120,36 @@ impl Stage {
         cover.setCollectionBehavior(NSWindowCollectionBehavior::Transient | NSWindowCollectionBehavior::IgnoresCycle);
         cover.setLevel(window.level() + 1);
         let view = cover.contentView()?;
-        let (ground, ruler) = (CALayer::new(), CALayer::new());
-        ground.addSublayer(&ruler);
+        let [ground, content, mask, ruler] = std::array::from_fn(|_| CALayer::new());
         view.setLayer(Some(&ground));
         view.setWantsLayer(true);
         let mut stage = Self {
-            window: Weak::new(window), cover, ground, ruler, slides: Vec::new(), to: frame, had_shadow: window.hasShadow(), leaves: false,
+            window: Weak::new(window), cover, content, mask, ring: Ring::around(&picture), ruler, slides: Vec::new(), to: frame,
+            had_shadow: window.hasShadow(), leaves: false,
         };
+        let at = stage.inside(frame);
         quietly(|| {
-            stage.ruler.setFrame(stage.inside(frame));
-            stage.lay(Slide::cut(&picture, still), frame);
+            for layer in [&stage.ruler, &stage.ring.layer, &stage.content] {
+                ground.addSublayer(layer);
+            }
+            stage.ring.layer.setFrame(stage.ring.place(at));
+            stage.ring.layer.setOpacity(0.0);
+            stage.mask.setBackgroundColor(Some(&NSColor::blackColor().CGColor()));
+            stage.mask.setCornerRadius(ROUND);
+            unsafe { stage.content.setMask(Some(&stage.mask)) };
+            stage.mask.setFrame(at);
+            stage.ruler.setFrame(at);
+            let slide = Slide::cut(&picture, still);
+            slide.each(|layer, place| layer.setFrame(place(at)));
+            stage.lay(slide);
         });
         stage.cover.orderWindow_relativeTo(NSWindowOrderingMode::Above, window.windowNumber());
         CATransaction::flush();
         Some(stage)
     }
 
-    fn lay(&mut self, slide: Slide, at: NSRect) {
-        let at = self.inside(at);
-        slide.each(|layer, place| layer.setFrame(place(at)));
-        self.ground.insertSublayer_atIndex(&slide.group, 0);
+    fn lay(&mut self, slide: Slide) {
+        self.content.insertSublayer_atIndex(&slide.group, 0);
         self.slides.push(slide);
     }
 
@@ -152,40 +171,73 @@ impl Stage {
         if both.size.width < least.width || both.size.height < least.height {
             return false;
         }
+        self.wear_shadow(true);
         let older = self.slides.len();
         if both != frame {
-            window.setHasShadow(self.had_shadow);
             window.setFrame_display(both, true);
             CATransaction::flush();
-            let Some(picture) = Picture::of(window) else { return false };
-            quietly(|| self.lay(Slide::cut(&picture, still), now));
+            if both == to {
+                let Some(picture) = fresh(window) else { return false };
+                quietly(|| self.lay(Slide::cut(&picture, still)));
+            }
         }
-        window.setHasShadow(false);
         self.to = to;
-        let (from, there, length) = (self.inside(now), self.inside(to), pace.length.as_secs_f64());
+        let way = Way { from: self.inside(now), to: self.inside(to), began: CACurrentMediaTime(), pace };
         quietly(|| {
-            move_layer(&self.ruler, from, there, pace);
-            for (at, slide) in self.slides.iter().enumerate() {
-                slide.each(|layer, place| move_layer(layer, place(from), place(there), pace));
-                if at < older && self.slides.len() > older {
-                    vanish(&slide.group, length * GONE_BY);
-                }
+            way.take(&self.ruler, |window| window);
+            way.take(&self.mask, |window| window);
+            way.take(&self.ring.layer, |window| self.ring.place(window));
+            for slide in &self.slides {
+                slide.each(|layer, place| way.take(layer, place));
+            }
+            if self.slides.len() > older {
+                self.leave_behind(older, &way, AT_ONCE);
             }
         });
         CATransaction::flush();
+        if both != to && let Some(picture) = unseen(window, to) {
+            let slide = Slide::cut(&picture, still);
+            quietly(|| {
+                slide.each(|layer, place| way.take(layer, place));
+                self.lay(slide);
+                self.leave_behind(older, &way, ON_THE_WAY);
+            });
+            CATransaction::flush();
+        }
         true
     }
 
-    fn give_shadow_back(&self) {
-        if let Some(window) = self.window.load() {
-            window.setHasShadow(self.had_shadow);
+    fn leave_behind(&self, older: usize, way: &Way, [after, length]: [f64; 2]) {
+        let whole = way.pace.length.as_secs_f64();
+        for slide in self.slides.iter().take(older) {
+            vanish(&slide.group, way.began + whole * after, whole * length);
         }
+    }
+
+    fn wear_shadow(&self, on: bool) {
+        let (layer, there) = (&self.ring.layer, if on { 1.0 } else { 0.0 });
+        if layer.opacity() == there {
+            return;
+        }
+        if let Some(window) = self.window.load() {
+            window.setHasShadow(!on && self.had_shadow);
+        }
+        let frames = self.cover.screen().map_or(60, |screen| screen.maximumFramesPerSecond()).max(30);
+        let late = SHADOW_LATE_BY / frames as f64;
+        quietly(|| {
+            let from = NSNumber::new_f32(layer.opacity());
+            layer.setOpacity(there);
+            change(layer, ns_string!("opacity"), &from, CACurrentMediaTime() + late, Pace { length: Duration::from_millis(1), curve: EVEN });
+        });
+        CATransaction::flush();
     }
 }
 
 impl Drop for Stage {
     fn drop(&mut self) {
-        self.give_shadow_back();
+        if let Some(window) = self.window.load() {
+            window.setHasShadow(self.had_shadow);
+        }
         self.cover.orderOut(None);
         self.cover.close();
     }
@@ -198,31 +250,63 @@ fn quietly(work: impl FnOnce()) {
     CATransaction::commit();
 }
 
-fn change(layer: &CALayer, path: &'static NSString, from: &AnyObject, length: f64, curve: [f32; 4]) {
-    let [first_x, first_y, second_x, second_y] = curve;
+fn fresh(window: &NSWindow) -> Option<Picture> {
+    (0..TRIES).find_map(|at| {
+        if at > 0 {
+            std::thread::sleep(BETWEEN_TRIES);
+        }
+        Picture::of(window)
+    })
+}
+
+fn unseen(window: &NSWindow, to: NSRect) -> Option<Picture> {
+    let (frame, level) = (window.frame(), window.level());
+    window.setLevel(BEHIND_THE_WALLPAPER);
+    CATransaction::flush();
+    window.setFrame_display(to, true);
+    CATransaction::flush();
+    let picture = fresh(window);
+    window.setFrame_display(frame, true);
+    CATransaction::flush();
+    window.setLevel(level);
+    picture
+}
+
+struct Way {
+    from: NSRect,
+    to: NSRect,
+    began: f64,
+    pace: Pace,
+}
+
+impl Way {
+    fn take(&self, layer: &CALayer, place: impl Fn(NSRect) -> NSRect) {
+        layer.setFrame(place(self.from));
+        let (bounds, position) = unsafe { (NSValue::valueWithRect(layer.bounds()), NSValue::valueWithPoint(layer.position())) };
+        layer.setFrame(place(self.to));
+        change(layer, ns_string!("bounds"), &bounds, self.began, self.pace);
+        change(layer, ns_string!("position"), &position, self.began, self.pace);
+    }
+}
+
+fn change(layer: &CALayer, path: &'static NSString, from: &AnyObject, began: f64, pace: Pace) {
+    let [first_x, first_y, second_x, second_y] = pace.curve;
     let made = CABasicAnimation::animationWithKeyPath(Some(path));
     unsafe { made.setFromValue(Some(from)) };
-    made.setDuration(length);
+    made.setBeginTime(began);
+    made.setDuration(pace.length.as_secs_f64());
     made.setFillMode(unsafe { kCAFillModeBackwards });
     made.setTimingFunction(Some(&CAMediaTimingFunction::functionWithControlPoints(first_x, first_y, second_x, second_y)));
     layer.addAnimation_forKey(&made, Some(path));
 }
 
-fn move_layer(layer: &CALayer, from: NSRect, to: NSRect, pace: Pace) {
-    layer.setFrame(from);
-    let (bounds, position) = unsafe { (NSValue::valueWithRect(layer.bounds()), NSValue::valueWithPoint(layer.position())) };
-    layer.setFrame(to);
-    change(layer, ns_string!("bounds"), &bounds, pace.length.as_secs_f64(), pace.curve);
-    change(layer, ns_string!("position"), &position, pace.length.as_secs_f64(), pace.curve);
-}
-
-fn vanish(layer: &CALayer, length: f64) {
+fn vanish(layer: &CALayer, began: f64, length: f64) {
     if layer.opacity() == 0.0 {
         return;
     }
     let from = NSNumber::new_f32(layer.opacity());
     layer.setOpacity(0.0);
-    change(layer, ns_string!("opacity"), &from, length, EVEN);
+    change(layer, ns_string!("opacity"), &from, began, Pace { length: Duration::from_secs_f64(length), curve: EVEN });
 }
 
 fn moved(frame: NSRect, by: Edges) -> NSRect {

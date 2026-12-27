@@ -49,8 +49,8 @@ fn calm(whole: Range<usize>, pick: Pick, is_calm: impl Fn(usize) -> bool) -> Ran
         Pick::Last => found.last(),
     };
     picked.map_or(whole, |calm| {
-        let at = calm.start.midpoint(calm.end);
-        at..at + 1
+        let rim = calm.len() / 4;
+        calm.start + rim..calm.end - rim
     })
 }
 
@@ -132,8 +132,8 @@ mod tests {
     #[test]
     fn only_a_calm_stretch_is_pulled() {
         let is_calm = |at: usize| ![4, 6, 12, 18].contains(&at);
-        assert_eq!(calm(0..19, Pick::Longest, is_calm), 9..10);
-        assert_eq!(calm(0..19, Pick::Last, is_calm), 15..16);
+        assert_eq!(calm(0..19, Pick::Longest, is_calm), 8..11);
+        assert_eq!(calm(0..19, Pick::Last, is_calm), 14..17);
         assert_eq!(calm(0..4, Pick::Last, |_| false), 0..4);
     }
 

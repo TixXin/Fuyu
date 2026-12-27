@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use objc2::rc::Retained;
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use objc2_quartz_core::CALayer;
@@ -7,6 +9,7 @@ use crate::Still;
 
 const CORNER: f64 = 24.0;
 const FOOT: f64 = 60.0;
+const BEND: f64 = 72.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Pin {
@@ -16,6 +19,12 @@ struct Pin {
 
 struct Piece {
     layer: Retained<CALayer>,
+    across: [Pin; 2],
+    down: [Pin; 2],
+}
+
+pub(super) struct Ring {
+    pub(super) layer: Retained<CALayer>,
     across: [Pin; 2],
     down: [Pin; 2],
 }
@@ -39,58 +48,60 @@ const fn far(shift: f64) -> Pin {
     Pin { share: 1.0, shift }
 }
 
+impl Ring {
+    pub(super) fn around(picture: &Picture) -> Self {
+        let (across, down) = picture.whole();
+        let points = |dots: usize| dots as f64 / picture.scale;
+        let bend = (BEND * picture.scale) as usize;
+        let inner = |side: &Range<usize>| side.start + bend..side.end - bend;
+        Self {
+            layer: picture.piece(&across, &down, &inner(&picture.across), &inner(&picture.down)),
+            across: [near(-points(picture.across.start)), far(points(across.end - picture.across.end))],
+            down: [near(-points(picture.down.start)), far(points(down.end - picture.down.end))],
+        }
+    }
+
+    pub(super) fn place(&self, window: NSRect) -> NSRect {
+        place(self.across, self.down, window)
+    }
+}
+
 impl Slide {
     pub(super) fn cut(picture: &Picture, still: Still) -> Self {
         let scale = picture.scale;
-        let (whole_across, whole_down) = picture.whole();
         let (across, down) = (picture.across.clone(), picture.down.clone());
-        let points = |dots: usize| dots as f64 / scale;
         let dots = |points: f64| (points * scale).round() as usize;
-        let around = [points(across.start), points(whole_across.end - across.end)];
-        let below = points(whole_down.end - down.end);
         let top = down.start + dots(still.top);
         let floor = down.end.saturating_sub(dots(CORNER)).max(top + 1);
         let (left, right) = (across.start + dots(still.left), across.end - dots(still.right));
         let middle = left.midpoint(right);
         let half = Pin { share: 0.5, shift: (still.left - still.right) / 2.0 };
-        let first = if still.left > 0.0 { left } else { 0 };
-        let last = if still.right > 0.0 { right } else { whole_across.end };
 
         let mut pieces = Vec::with_capacity(4);
-        let head = 0..top;
-        let column = picture.calm_column(across.start + dots(still.left)..across.end - dots(CORNER), &(down.start + 2..top), Pick::Longest);
-        let row = down.start + 1..down.start + 2;
+        let column = picture.calm_column(left..across.end - dots(CORNER), &(down.start + 2..top), Pick::Longest);
         pieces.push(Piece {
-            layer: picture.piece(&whole_across, &head, &column, &row),
-            across: [near(-around[0]), far(around[1])],
-            down: [near(-points(down.start)), near(still.top)],
+            layer: picture.piece(&across, &(down.start..top), &column, &(down.start + 1..down.start + 2)),
+            across: [near(0.0), far(0.0)],
+            down: [near(0.0), near(still.top)],
         });
-        let under = top..whole_down.end;
-        let mut beside = |across: std::ops::Range<usize>, inside: std::ops::Range<usize>, pins: [Pin; 2]| {
-            let row = picture.calm_row(&inside, top..down.end.saturating_sub(dots(FOOT)).max(top + 1), Pick::Last);
-            let column = inside.start.midpoint(inside.end);
-            pieces.push(Piece {
-                layer: picture.piece(&across, &under, &(column..column + 1), &row),
-                across: pins,
-                down: [near(still.top), far(below)],
-            });
-        };
-        if still.left > 0.0 {
-            beside(0..left, across.start..left, [near(-around[0]), near(still.left)]);
-        }
-        if still.right > 0.0 {
-            beside(right..whole_across.end, right..across.end, [far(-still.right), far(around[1])]);
+        let mut under = |across: Range<usize>, column: Range<usize>, row: &Range<usize>, pins: [Pin; 2]| pieces.push(Piece {
+            layer: picture.piece(&across, &(top..down.end), &column, row),
+            across: pins,
+            down: [near(still.top), far(0.0)],
+        });
+        let foot = down.end.saturating_sub(dots(FOOT)).max(top + 1);
+        for (side, pins) in [(across.start..left, [near(0.0), near(still.left)]), (right..across.end, [far(-still.right), far(0.0)])] {
+            if side.is_empty() {
+                continue;
+            }
+            let row = picture.calm_row(&side, top..foot, Pick::Last);
+            let column = side.start.midpoint(side.end);
+            under(side, column..column + 1, &row, pins);
         }
         let row = picture.calm_row(&(left + dots(CORNER)..right - dots(CORNER)), top + (floor - top) / 3..floor, Pick::Last);
-        let inside = [left + 1..middle, middle..right.saturating_sub(1)];
-        let halves = [(first..middle, near(if still.left > 0.0 { still.left } else { -around[0] }), half), (middle..last, half, far(if still.right > 0.0 { -still.right } else { around[1] }))];
-        for ((across, from, to), inside) in halves.into_iter().zip(inside) {
-            let column = picture.calm_column(inside, &(top + dots(CORNER)..floor), Pick::Longest);
-            pieces.push(Piece {
-                layer: picture.piece(&across, &under, &column, &row),
-                across: [from, to],
-                down: [near(still.top), far(below)],
-            });
+        for (side, pins) in [(left..middle, [near(still.left), half]), (middle..right, [half, far(-still.right)])] {
+            let column = picture.calm_column(side.start + 1..side.end - 1, &(top + dots(CORNER)..floor), Pick::Longest);
+            under(side, column, &row, pins);
         }
         let group = CALayer::new();
         for piece in &pieces {
