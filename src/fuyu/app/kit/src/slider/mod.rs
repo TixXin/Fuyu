@@ -2,7 +2,7 @@ use std::{rc::Rc, time::Duration};
 
 use gpui::{AccessibleAction, App, Bounds, Context, Entity, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, RenderOnce, Role, ScrollDelta, SharedString, StatefulInteractiveElement, Styled, Task, Window, canvas, div, prelude::FluentBuilder, relative};
 
-use crate::{control::{Choose, FADED, Lettered, Outlined, even_digits, plain_key, ring_width}, input::number_text, live::{FEWEST, Live, MOST, now_ms, wake_in}, popup::watch_bounds, theme::{lively, Size, Theme, unit}, time_text::clock::length};
+use crate::{DragOut, control::{Choose, FADED, Lettered, Outlined, even_digits, plain_key, ring_width}, input::number_text, live::{FEWEST, Live, MOST, now_ms, wake_in}, popup::watch_bounds, shortcut::{EditorFocus, editor_focus}, theme::{Size, Theme, lively, unit}, time_text::clock::length};
 
 const THUMB: f32 = 14.0;
 const TRACK: f32 = 5.0;
@@ -68,7 +68,9 @@ struct Moving {
     draft: Option<f64>,
     source: Live,
     now: f64,
-    dragging: bool,
+    dragging: Option<u64>,
+    escaped: bool,
+    session: u64,
     before: f64,
     moved: bool,
     resting: Option<Task<()>>,
@@ -77,19 +79,33 @@ struct Moving {
 
 impl Moving {
     fn new(source: Live, value: f64) -> Self {
-        Self { track: Bounds::default(), draft: None, source, now: value, dragging: false, before: value, moved: false, resting: None, settling: None }
+        Self {
+            track: Bounds::default(),
+            draft: None,
+            source,
+            now: value,
+            dragging: None,
+            escaped: false,
+            session: 0,
+            before: value,
+            moved: false,
+            resting: None,
+            settling: None,
+        }
     }
 
-    fn show(&mut self, source: &Live, now: f64) {
+    fn show(&mut self, source: &Live, now: f64, off: bool) {
         self.now = now;
-        let held = self.dragging || self.resting.is_some();
-        if source.read_only {
+        if off || source.read_only {
+            self.session = self.session.wrapping_add(1);
             self.draft = None;
-            self.dragging = false;
+            self.dragging = None;
+            self.escaped = false;
             self.moved = false;
             self.settling = None;
             self.resting = None;
         }
+        let held = self.dragging.is_some() || self.resting.is_some();
         if self.source != *source {
             self.source = source.clone();
             if !held {
@@ -104,11 +120,15 @@ impl Moving {
 
     fn settle(&mut self, cx: &mut Context<Self>) {
         let patience = Theme::of(cx).motion.settle;
+        let session = self.session;
         self.settling = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(patience).await;
             let _ = this.update(cx, |this, cx| {
-                this.draft = None;
-                cx.notify();
+                if this.session == session {
+                    this.draft = None;
+                    this.settling = None;
+                    cx.notify();
+                }
             });
         }));
     }
@@ -127,6 +147,43 @@ impl Hand {
     fn now(&self, cx: &App) -> f64 {
         let state = self.state.read(cx);
         state.draft.unwrap_or(state.now)
+    }
+
+    fn is_dragging(&self, cx: &App) -> bool {
+        self.state.read(cx).dragging.is_some()
+    }
+
+    fn start(&self, x: Pixels, window: &mut Window, cx: &mut App) {
+        let had_resting = self.state.read(cx).resting.is_some();
+        self.state.update(cx, |state, cx| {
+            state.session = state.session.wrapping_add(1);
+            state.dragging = Some(state.session);
+            state.escaped = false;
+            if !had_resting {
+                state.moved = false;
+            }
+            state.resting = None;
+            state.settling = None;
+            cx.notify();
+        });
+        self.follow(x, window, cx);
+    }
+
+    fn cancel(&self, cx: &mut App) -> bool {
+        self.state.update(cx, |state, cx| {
+            if state.dragging.take().is_none() {
+                return false;
+            }
+            state.session = state.session.wrapping_add(1);
+            state.escaped = true;
+            state.draft = None;
+            state.moved = false;
+            state.resting = None;
+            state.settling = None;
+            state.before = state.now;
+            cx.notify();
+            true
+        })
     }
 
     fn go(&self, value: f64, window: &mut Window, cx: &mut App) {
@@ -148,13 +205,19 @@ impl Hand {
     fn done(&self, window: &mut Window, cx: &mut App) {
         let value = self.now(cx);
         let changed = self.state.update(cx, |state, cx| {
-            state.dragging = false;
+            state.session = state.session.wrapping_add(1);
+            state.dragging = None;
             state.resting = None;
             let changed = state.draft.is_some() && (state.before != value || self.bound && state.moved);
             state.moved = false;
             state.before = value;
             if state.draft.is_some() {
-                state.settle(cx);
+                if !changed && state.draft == Some(state.now) {
+                    state.draft = None;
+                    state.settling = None;
+                } else {
+                    state.settle(cx);
+                }
             }
             cx.notify();
             changed
@@ -165,11 +228,22 @@ impl Hand {
     }
 
     fn done_soon(&self, window: &mut Window, cx: &mut App) {
+        if self.is_dragging(cx) {
+            return;
+        }
         let rest = Theme::of(cx).motion.rest;
         let hand = self.clone();
+        let session = self.state.update(cx, |state, _| {
+            state.session = state.session.wrapping_add(1);
+            state.session
+        });
         let task = window.spawn(cx, async move |cx| {
             cx.background_executor().timer(rest).await;
-            let _ = cx.update(|window, cx| hand.done(window, cx));
+            let _ = cx.update(|window, cx| {
+                if hand.state.read(cx).session == session {
+                    hand.done(window, cx);
+                }
+            });
         });
         self.state.update(cx, |state, _| state.resting = Some(task));
     }
@@ -279,15 +353,15 @@ impl RenderOnce for Slider {
         let given = source.at(now).map_or(range.min, |given| given.clamp(range.min, range.max.max(range.min)));
         let pace = source.pace.filter(|_| given < range.max).map(|pace| pace.rate);
         wake_in((self.id.clone(), "running"), pace.and_then(|rate| next_look(&range, given, rate, self.clock)), window, cx);
+        let off = self.disabled || self.bound.as_ref().is_some_and(|live| live.read(cx).read_only);
         let state = window.use_keyed_state((self.id.clone(), "moving"), cx, |_, _| Moving::new(source.clone(), given));
-        state.update(cx, |state, _| state.show(&source, given));
+        state.update(cx, |state, _| state.show(&source, given, off));
         let hand = Hand { state: state.clone(), range, bound: self.bound.is_some(), on_move: self.on_move, on_change: self.on_change };
         let value = hand.now(cx);
         let share = range.share(value);
-        let dragging = state.read(cx).dragging;
+        let dragging = hand.is_dragging(cx);
         let words: SharedString = if self.bound.as_ref().is_some_and(|live| live.read(cx).unknown) { "—".to_owned() } else if self.clock { length((value / SECOND).max(0.0) as u64, theme.lang) } else { format!("{}{}", number_text(value), self.unit) }.into();
         let told = if source.pace.is_some() { range.snap(value) } else { value };
-        let off = self.disabled || self.bound.as_ref().is_some_and(|live| live.read(cx).read_only);
         let hold = window.use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| cx.focus_handle()).read(cx).clone();
 
         let thumb = div()
@@ -312,19 +386,19 @@ impl RenderOnce for Slider {
             .child(div().absolute().left(unit(-THUMB / 2.0)).right(unit(-THUMB / 2.0)).top(unit((THUMB - TRACK) / 2.0)).h(unit(TRACK)).rounded_full().bg(colors.track).outlined(colors.edge))
             .child(div().absolute().left(unit(-THUMB / 2.0)).right(relative(1.0 - share)).top(unit((THUMB - TRACK) / 2.0)).h(unit(TRACK)).rounded_full().bg(colors.accent))
             .child(thumb)
-            .when(dragging && !off, |made| {
+            .when(!off && lively(cx), |made| {
                 made.child(
                     canvas(
                         |_, _, _| {},
                         move |_, (), window, _| {
                             let mover = follower.clone();
                             window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-                                if phase.capture() {
+                                if phase.capture() && mover.is_dragging(cx) {
                                     if event.pressed_button == Some(MouseButton::Left) { mover.follow(event.position.x, window, cx) } else { mover.done(window, cx) }
                                 }
                             });
                             window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
-                                if phase.capture() && event.button == MouseButton::Left {
+                                if phase.capture() && event.button == MouseButton::Left && follower.is_dragging(cx) {
                                     follower.done(window, cx);
                                 }
                             });
@@ -363,17 +437,42 @@ impl RenderOnce for Slider {
             .when(!off, |made| {
                 let notch = self.wheel_step.unwrap_or_else(|| range.step());
                 let (down, keys, more, less, wheel) = (hand.clone(), hand.clone(), hand.clone(), hand.clone(), hand);
+                let focus = hold.clone();
                 made.track_focus(&hold.clone().tab_stop(lively(cx)))
                     .cursor_pointer()
                     .focus_visible(move |style| style.border_color(colors.focus))
                     .on_mouse_down(MouseButton::Left, move |event: &MouseDownEvent, window, cx| {
                         cx.stop_propagation();
                         window.focus(&hold, cx);
-                        down.state.update(cx, |state, _| state.dragging = true);
-                        down.follow(event.position.x, window, cx);
-                        down.state.update(cx, |_, cx| cx.notify());
+                        down.start(event.position.x, window, cx);
                     })
                     .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                        if !focus.is_focused(window) || window.default_prevented() {
+                            return;
+                        }
+                        let stroke = &event.keystroke;
+                        if stroke.key == "escape" && !stroke.modifiers.modified() {
+                            if event.prefer_character_input
+                                || editor_focus(window, cx) == EditorFocus::Composing
+                                || cx.has_active_drag()
+                                || DragOut::is_on(cx)
+                            {
+                                return;
+                            }
+                            if event.is_held {
+                                if keys.state.read(cx).escaped {
+                                    cx.stop_propagation();
+                                }
+                                return;
+                            }
+                            if keys.cancel(cx) {
+                                cx.stop_propagation();
+                            } else {
+                                keys.state.update(cx, |state, _| state.escaped = false);
+                            }
+                            return;
+                        }
+                        keys.state.update(cx, |state, _| state.escaped = false);
                         let steps = match plain_key(event) {
                             Some("left" | "down") => -1.0,
                             Some("right" | "up") => 1.0,
