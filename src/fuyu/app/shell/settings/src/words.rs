@@ -176,6 +176,8 @@ words! {
     AppsOpen: "正在开着的程序", "Open apps";
     AppsHelp: "点一下就加进上面的名单", "Press one to add it to the list above";
     AppsAdd: "加进名单", "Add to the list";
+    IdleItems: "有内容时才出现", "Shown when there is something to show";
+    IdleItemsHelp: "这些现在没内容，先定好来了以后放哪", "Nothing to show right now. Choose where they go when there is";
     Themes: "主题", "Themes";
     ThemesOwn: "现在是你自己调的", "Now showing your own mix";
     TabBackup: "备份", "Backups";

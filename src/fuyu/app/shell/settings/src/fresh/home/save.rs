@@ -206,6 +206,7 @@ impl FreshSettings {
 
     fn write_bar(&mut self, mut work: Write, intent: Intent, window: &mut Window, cx: &mut Context<Self>) {
         let undoing = matches!(work, Write::Undo(_));
+        self.forget_topic();
         let original = self.stage.board.saved.clone();
         let request = Arc::new(());
         let current = Arc::downgrade(&request);

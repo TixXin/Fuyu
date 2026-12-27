@@ -1,5 +1,6 @@
 mod board;
 mod edit;
+mod idle;
 mod link;
 mod panel;
 mod save;
@@ -61,6 +62,7 @@ pub(super) struct Stage {
     aim: Option<SharedString>,
     desk_at: Rc<Cell<Bounds<Pixels>>>,
     is_out: bool,
+    idle: Vec<String>,
 }
 
 fn image(picture: Picture) -> Option<Arc<RenderImage>> {
@@ -102,6 +104,7 @@ impl Stage {
             aim: None,
             desk_at: Rc::default(),
             is_out: false,
+            idle: Vec::new(),
         }
     }
 
