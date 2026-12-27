@@ -41,6 +41,7 @@ pub(super) struct Stage {
     board: Board,
     measured: Option<BarFrame>,
     drag: Option<Drag>,
+    pending: Option<save::Pending>,
     busy: bool,
     unreadable: bool,
     committed: Option<Vec<Placement>>,
@@ -77,6 +78,7 @@ impl Stage {
             board: Board::default(),
             measured: None,
             drag: None,
+            pending: None,
             busy: false,
             unreadable: false,
             committed: None,
@@ -101,6 +103,7 @@ impl Stage {
     }
 
     pub(super) fn let_go(&mut self, cx: &mut App) {
+        self.pending = None;
         self.preview(None, cx);
         if let Wall::Picture(image) = std::mem::take(&mut self.wall) {
             cx.drop_image(image, None);

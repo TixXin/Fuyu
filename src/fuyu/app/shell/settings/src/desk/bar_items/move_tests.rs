@@ -194,11 +194,10 @@ fn a_newly_placed_text_item_can_change_rank_in_the_picture() {
     let mut offered = [
         Offered::new(A, Left, 0), Offered::new(B, Left, 2), Offered::new(C, Left, 131073),
     ];
-    let mut plan = BarMove::plan(&[], &offered, C, Left, Some(A)).unwrap().unwrap();
-    assert_eq!(ids(plan.proposed()), [C, A]);
+    let automatic = offered.clone();
     offered[2] = Offered::new(C, Right, 1);
-    assert!(matches!(desk.save_bar_move(&plan, &offered), Ok(BarMoveSave::Conflict)));
-    assert!(plan.refresh_preview(&offered).unwrap());
+    let mut plan = BarMove::from_island(&[], &offered, &automatic, C, Left, Some(A)).unwrap().unwrap();
+    assert_eq!(ids(plan.proposed()), [C, A, B]);
     assert!(!plan.refresh_preview(&offered).unwrap());
     assert_eq!(ids(&arrange(&offered, plan.proposed())), [C, A, B]);
     let mut receipt = save(&desk, &plan, &offered);
@@ -208,11 +207,9 @@ fn a_newly_placed_text_item_can_change_rank_in_the_picture() {
 
 #[test]
 fn the_preview_can_release_an_anchor_when_the_new_rank_already_orders_the_pair() {
-    let mut offered = [Offered::new(A, Left, 1), Offered::new(C, Left, 131072)];
-    let mut plan = BarMove::plan(&[], &offered, C, Left, Some(A)).unwrap().unwrap();
-    assert_eq!(ids(plan.proposed()), [C, A]);
-    offered[1] = Offered::new(C, Right, 0);
-    assert!(plan.refresh_preview(&offered).unwrap());
+    let automatic = [Offered::new(A, Left, 1), Offered::new(C, Left, 131072)];
+    let offered = [Offered::new(A, Left, 1), Offered::new(C, Right, 0)];
+    let mut plan = BarMove::from_island(&[], &offered, &automatic, C, Left, Some(A)).unwrap().unwrap();
     assert_eq!(plan.proposed(), [Placement::new(C, Left)]);
     assert_eq!(ids(&arrange(&offered, plan.proposed())), [C, A]);
     assert!(!plan.refresh_preview(&offered).unwrap());
@@ -249,6 +246,8 @@ fn concurrent_order_changes_block_both_commit_and_undo_even_if_back_at_the_origi
     assert_eq!(receipt.undo(), Ok(Conflict));
     assert_eq!(desk.island().0.bar_items, changed);
     assert_eq!(desk.reset_all_bar_items(&changed), Ok(Saved));
+    assert!(matches!(desk.save_bar_move(&other, &offered), Ok(BarMoveSave::Conflict)));
+    let one = BarMove::plan(&[], &offered, C, Right, Some(A)).unwrap().unwrap();
     let mut receipt = save(&desk, &one, &offered);
     assert_eq!(desk.reset_all_bar_items(one.proposed()), Ok(Saved));
     assert_eq!(receipt.undo(), Ok(Conflict));
@@ -284,6 +283,8 @@ fn failed_writes_neither_publish_changes_nor_spend_the_receipt() {
     assert_eq!(kept.get::<Value>("island").unwrap(), None);
     assert!(heard.try_recv().is_err());
     std::fs::remove_dir(&path).unwrap();
+    assert!(matches!(desk.save_bar_move(&plan, &offered), Ok(BarMoveSave::Conflict)));
+    let plan = BarMove::plan(&[], &offered, C, Right, Some(A)).unwrap().unwrap();
     let mut receipt = save(&desk, &plan, &offered);
     assert_eq!(heard.try_iter().collect::<Vec<_>>(), ["island"]);
     std::fs::rename(&path, home.path().join("saved.json")).unwrap();
@@ -323,26 +324,17 @@ fn moving_text_to_the_front_keeps_only_one_record_and_reopens_in_the_preview_ord
         ),
     ] {
         let (home, kept, desk) = setup();
-        let mut plan = BarMove::plan(&[], &initial, moved, Left, Some(A)).unwrap().unwrap();
+        let start = || BarMove::from_island(&[], &raw, &initial, moved, Left, Some(A)).unwrap().unwrap();
+        let mut stale = start();
+        assert!(matches!(desk.save_bar_move(&stale, &initial), Ok(BarMoveSave::Conflict)));
+        let mut plan = start();
         assert_eq!(ids(plan.items()), expected);
-        assert!(matches!(desk.save_bar_move(&plan, &initial), Ok(BarMoveSave::Conflict)));
-        let mut drafts = Vec::new();
-        let mut latest = loop {
-            assert!(drafts.len() <= initial.len());
-            let draft = plan.proposed().to_vec();
-            assert!(!drafts.contains(&draft));
-            let mut actual = picture(&initial, &raw, &draft);
-            drafts.push(draft);
-            actual.reverse();
-            if !plan.refresh_preview(&actual).unwrap() {
-                break actual;
-            }
-            assert!(matches!(desk.save_bar_move(&plan, &actual), Ok(BarMoveSave::Conflict)));
-        };
         assert_eq!(plan.proposed(), [Placement::new(moved, Left)]);
+        let mut latest = picture(&initial, &raw, plan.proposed());
+        assert!(stale.refresh_preview(&latest).is_err());
+        latest.reverse();
         assert_eq!(arrange(&latest, plan.proposed()), plan.items());
         assert!(!plan.refresh_preview(&latest).unwrap());
-        assert!(matches!(desk.save_bar_move(&plan, &initial), Ok(BarMoveSave::Conflict)));
         assert_eq!(kept.get::<Value>("island").unwrap(), None);
         latest.reverse();
         let mut receipt = save(&desk, &plan, &latest);
@@ -393,6 +385,7 @@ fn a_changed_offer_invalidates_the_drag_even_if_the_old_list_is_submitted_later(
     ] {
         let mut plan = BarMove::plan(&[], &offered, C, Right, Some(A)).unwrap().unwrap();
         assert!(matches!(desk.save_bar_move(&plan, &changed), Ok(BarMoveSave::Conflict)));
+        assert!(matches!(desk.save_bar_move(&plan, &offered), Ok(BarMoveSave::Conflict)));
         assert!(plan.refresh_preview(&changed).is_err());
         assert!(matches!(desk.save_bar_move(&plan, &offered), Ok(BarMoveSave::Conflict)));
     }
@@ -405,17 +398,16 @@ fn a_released_anchor_must_return_to_its_own_automatic_offer() {
     let (_home, kept, desk) = setup();
     let initial = [Offered::new(A, Left, 65536), Offered::new(B, Left, 65538), Offered::new(C, Left, 131073)];
     let raw = [Offered::new(A, Left, 0), Offered::new(C, Right, 1), Offered::new(B, Left, 2)];
-    let start = || BarMove::plan(&[], &initial, C, Left, Some(A)).unwrap().unwrap();
-    let mut stale = start();
-    assert!(stale.refresh_preview(&initial).is_err());
+    let start = || BarMove::from_island(&[], &raw, &initial, C, Left, Some(A)).unwrap().unwrap();
     let mut plan = start();
-    let first = picture(&initial, &raw, plan.proposed());
-    assert!(plan.refresh_preview(&first).unwrap());
-    let next = picture(&initial, &raw, plan.proposed());
-    assert!(matches!(desk.save_bar_move(&plan, &next), Ok(BarMoveSave::Conflict)));
-    assert!(plan.refresh_preview(&first).is_err());
-    assert!(matches!(desk.save_bar_move(&plan, &next), Ok(BarMoveSave::Conflict)));
-    let mut changed = first;
+    let here = picture(&initial, &raw, plan.proposed());
+    let extra = picture(&initial, &raw, &[Placement::new(C, Left), Placement::new(A, Left)]);
+    assert!(start().refresh_preview(&initial).is_err());
+    assert!(start().refresh_preview(&extra).is_err());
+    assert!(!plan.refresh_preview(&here).unwrap());
+    assert!(matches!(desk.save_bar_move(&plan, &extra), Ok(BarMoveSave::Conflict)));
+    assert!(matches!(desk.save_bar_move(&plan, &here), Ok(BarMoveSave::Conflict)));
+    let mut changed = here;
     changed[2] = Offered::new(C, Right, 2);
     assert!(start().refresh_preview(&changed).is_err());
     assert_eq!(kept.get::<Value>("island").unwrap(), None);
@@ -539,4 +531,77 @@ fn a_later_right_item_cannot_put_the_center_before_a_saved_left_item() {
     ];
     assert_eq!(ids(&arrange(&offered, &original)), [A, X, B, C, D]);
     assert!(BarMove::plan(&original, &offered, X, Left, None).is_err());
+}
+
+#[test]
+fn hiding_or_parking_the_last_word_keeps_its_slot_even_when_shown_after_reopening() {
+    for with_c in [false, true] {
+        for more in [false, true] {
+            let (home, kept, desk) = setup();
+            let mut raw = vec![Offered::new(A, Left, 0), Offered::new(B, Left, 1)];
+            let mut auto = vec![Offered::new(A, Left, 65536), Offered::new(B, Left, 65537)];
+            let mut original = Vec::new();
+            if with_c {
+                raw[1].rank = 2;
+                auto[1].rank = 65538;
+                raw.insert(1, Offered::new(C, Right, 1));
+                auto.insert(1, Offered::new(C, Left, 131073));
+                original.push(json!({"id":C, "zone":"left", "future":17}));
+            }
+            kept.set("island", &json!({"bar_items":original})).unwrap();
+            let before = desk.island().0.bar_items;
+            let start = arrange(&picture(&auto, &raw, &before), &before);
+            let mut hide = BarMove::visibility(&before, &raw, &auto, B, !more, more).unwrap().unwrap();
+            let mut expected = start.clone();
+            let item = expected.last_mut().unwrap();
+            assert_eq!(item.id, B);
+            item.hidden = !more;
+            item.in_more = more;
+            let offered = picture(&auto, &raw, hide.proposed());
+            assert!(!hide.refresh_preview(&offered).unwrap());
+            let _receipt = save(&desk, &hide, &offered);
+            let path = home.path().join("settings.json");
+            let again = Desk::new(Preferences::open(path.clone()).0);
+            let saved = again.island().0.bar_items;
+            assert_eq!(arrange(&picture(&auto, &raw, &saved), &saved), expected);
+            let mut show = BarMove::visibility(&saved, &raw, &auto, B, false, false).unwrap().unwrap();
+            let offered = picture(&auto, &raw, show.proposed());
+            assert!(!show.refresh_preview(&offered).unwrap());
+            let mut receipt = save(&again, &show, &offered);
+            let reopened = Preferences::open(path).0;
+            let latest = Desk::new(reopened.clone()).island().0.bar_items;
+            assert_eq!(arrange(&picture(&auto, &raw, &latest), &latest), start);
+            if with_c {
+                assert_eq!(reopened.get::<Value>("island").unwrap().unwrap()["bar_items"][0], original[0]);
+            }
+            assert_eq!(receipt.undo(), Ok(Saved));
+            assert_eq!(again.island().0.bar_items, saved);
+        }
+    }
+}
+
+#[test]
+fn high_icon_and_saturated_words_use_their_actual_offers() {
+    let icon = Offered::new(A, Left, 65536);
+    let mut one = BarMove::from_island(&[], std::slice::from_ref(&icon), std::slice::from_ref(&icon), A, Right, None)
+        .unwrap().unwrap();
+    assert!(!one.refresh_preview(std::slice::from_ref(&icon)).unwrap());
+    let raw = [icon.clone(), Offered::new(B, Left, u32::MAX - 2), Offered::new(C, Left, u32::MAX - 1)];
+    let auto = [icon, Offered::new(B, Left, u32::MAX), Offered::new(C, Left, u32::MAX)];
+    let mut plan = BarMove::from_island(&[], &raw, &auto, B, Left, Some(A)).unwrap().unwrap();
+    let offered = picture(&auto, &raw, plan.proposed());
+    assert!(!plan.refresh_preview(&offered).unwrap());
+    assert_eq!(ids(&arrange(&offered, plan.proposed())), [B, A, C]);
+}
+
+#[test]
+fn a_cancelled_window_request_cannot_write_even_with_matching_candidates() {
+    let (_home, kept, desk) = setup();
+    let raw = trio();
+    let mut plan = BarMove::plan(&[], &raw, C, Right, Some(A)).unwrap().unwrap();
+    let token = std::sync::Arc::new(());
+    plan.bind(std::sync::Arc::downgrade(&token));
+    drop(token);
+    assert!(matches!(desk.save_bar_move(&plan, &raw), Ok(BarMoveSave::Conflict)));
+    assert_eq!(kept.get::<Value>("island").unwrap(), None);
 }

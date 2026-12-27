@@ -202,10 +202,14 @@ pub(super) fn confirm(
     plan: &BarMove,
     offered: &[Offered],
 ) -> Result<BarMoveSave, String> {
-    if !plan.ready(offered)? {
-        return Ok(BarMoveSave::Conflict);
-    }
+    plan.submit(offered, || save_plan(kept, plan))
+}
+
+fn save_plan(kept: &Preferences, plan: &BarMove) -> Result<BarMoveSave, String> {
     let (result, previous) = kept.edit(|parts| {
+        if !plan.active() {
+            return Ok((BarItemsSave::Conflict, Previous::List));
+        }
         let previous = match parts.get(ISLAND) {
             None => Previous::NoIsland,
             Some(island) if island.get(ITEMS).is_none() => Previous::NoItems,
