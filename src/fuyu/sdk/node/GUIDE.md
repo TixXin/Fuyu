@@ -48,6 +48,16 @@ Treat state as read-only in `view`. The button shortcut encodes actions. Use `vi
 
 按钮和 `view.action` 只收可保存的 JSON 值。服务返回的 `bigint` 编号要先转十进制字符串，例如 `view.button('打开', { id: String(id) })`。处理动作时用 `BigInt(event.id)` 还原。列表宫格用 `cells.columns.count` 指定 1 到 32 列，或用 `cells.columns.least` 指定有限的正列宽。
 
+### 拖入文件
+
+普通列表和宫格都在 `view.list` 里写 `takes: true, on_files: action('dock-files')`。从 `@fuyu/plugin` 导入 `action`。多个列表可以共用一个动作，见[两个宫格的示例](../examples/drop-target/README.md)。
+
+- 先核对 `cx.list`，再核对 `cx.row`。两个列表都能有 `editor`，行号只在各自的列表里唯一。多实例还要看 `cx.surface?.instance`。普通表单的 `cx.row` 是字段键，没有列表编号。
+- 主程序能确认目标才给行号。空白、组头、空列表、未加载的行、过期画面或旧主程序都可能让 `cx.row == null`。不要用选中项补行号。缺列表或收到陌生编号时不要猜落点。
+- 先检查 `Array.isArray(cx.value)` 和 `cx.value.every(path => typeof path === 'string')`。Windows 和 macOS 都交完整路径数组，保留分隔符、顺序和重复项。主程序不替插件读文件。
+
+**假主程序**用 `host.dropFilesOn(bar, 'dock', 'editor', paths)` 指定行，用 `host.dropFiles(bar, 'dock', paths)` 模拟没有行号。这里的 `bar` 是示例里的窗口，`paths` 是完整路径数组。指定行时只查本次渲染里该列表自带的行，行号为空、目标不存在或不收文件会抛错。它不拉取或缓存分页，不判断旧画面、鼠标坐标或系统路径是否有效。
+
 ### 自画设置块
 
 在旧设置窗打开「插件」，选「标签预览」。改文字用普通表单，试颜色用插件画的按钮。运行 `fuyu plugin docs settings.page/v2` 或 `fuyu plugin docs settings.page` 查看两套完整例子。对照 [package.json](../examples/settings-view/node/package.json)、[入口](../examples/settings-view/node/src/index.ts)和 [Rust 写法](../GUIDE.md#自画设置块)。
