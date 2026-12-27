@@ -11,7 +11,7 @@ use app_kit::{
 };
 use gpui::{AnyElement, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, div};
 
-use super::{super::undo::UndoOf, FreshSettings, pages::{self, TABS as FIELD}};
+use super::{super::undo::{MOST, UndoOf}, FreshSettings, pages::{self, TABS as FIELD}};
 use crate::{Word, pages as old, row};
 
 const ON: &str = "on";
@@ -19,12 +19,12 @@ const OFF: &str = "off";
 
 pub(super) struct Tabs {
     order: Entity<GroupOrder>,
-    before: Option<Vec<SharedString>>,
+    before: Vec<Vec<SharedString>>,
 }
 
 impl Tabs {
     pub(super) const fn has_undo(&self) -> bool {
-        self.before.is_some()
+        !self.before.is_empty()
     }
 }
 
@@ -38,7 +38,7 @@ impl Tabs {
     pub(super) fn new(window: &mut Window, cx: &mut Context<FreshSettings>) -> Self {
         let order = cx.new(|cx| GroupOrder::new(OrderSpec::default(), window, cx));
         cx.subscribe_in(&order, window, FreshSettings::tabs_ordered).detach();
-        Self { order, before: None }
+        Self { order, before: Vec::new() }
     }
 }
 
@@ -125,7 +125,11 @@ impl FreshSettings {
         }
         if next != on && next.len() >= least {
             self.write_tabs(next, window, cx);
-            self.stage.tabs.before = Some(on);
+            let before = &mut self.stage.tabs.before;
+            if before.len() >= MOST {
+                before.remove(0);
+            }
+            before.push(on);
             self.can_undo(UndoOf::Tabs);
         }
         self.show_tabs(window, cx);
@@ -146,12 +150,13 @@ impl FreshSettings {
         let choice = self.stage_choice(lang, window, cx);
         let is_short = choice.is_some();
         let title = Word::TabsTitle.shared(lang);
-        let undo = self.stage.tabs.before.is_some().then(|| {
+        let undo = self.stage.tabs.has_undo().then(|| {
             let this = cx.weak_entity();
             Button::undo("undo-tabs", Word::UndoSetting.shared(lang), self.undo_keys(UndoOf::Tabs, cx))
                 .on_press(move |window, cx| {
                     let _ = this.update(cx, |this, cx| {
-                        if let Some(before) = this.stage.tabs.before.take() {
+                        if let Some(before) = this.stage.tabs.before.pop() {
+                            this.undid(UndoOf::Tabs);
                             this.write_tabs(before, window, cx);
                         }
                     });

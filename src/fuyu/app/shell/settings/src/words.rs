@@ -287,6 +287,9 @@ words! {
     BarLeft: "左", "Left";
     BarCenter: "中", "Center";
     BarRight: "右", "Right";
+    BarTop: "上", "Top";
+    BarMiddle: "中", "Middle";
+    BarBottom: "下", "Bottom";
     BarInMore: "收进「更多」", "In the overflow";
     BarNotOn: "还没放上", "Not on the island";
     BarEmptySpot: "空着", "Empty";
@@ -296,6 +299,9 @@ words! {
     BarToLeft: "放到左边", "Put on the left";
     BarToCenter: "放到中间", "Put in the center";
     BarToRight: "放到右边", "Put on the right";
+    BarToTop: "放到上面", "Put at the top";
+    BarToMiddle: "放到中间", "Put in the middle";
+    BarToBottom: "放到下面", "Put at the bottom";
     BarTakeOff: "拿下来", "Take off";
     BarPutOn: "放上岛", "Put on the island";
     BarTip: "拖着换位置，点 − 拿下来", "Drag to rearrange. Press - to take one off";
@@ -314,9 +320,9 @@ words! {
     TabsHide: "不显示", "Hide";
     TabsShow: "显示", "Show";
     TabsNone: "展开的岛还没有页面。装上插件，在这里排先后", "The open island has no pages yet. Install plugins and arrange them here";
-    BarDisabled: "已停用", "Disabled";
+    BarDisabled: "已停用", "Off";
     BarAway: "暂缺", "Unavailable";
-    BarMissing: "插件不在了", "Plugin gone";
+    BarMissing: "已卸载", "Gone";
     BarHidden: "已隐藏", "Hidden";
     BarMore: "收在「更多」里", "In the overflow";
     BarOverflow: "放不下，收在「更多」里", "No room, so it is in the overflow";
@@ -328,7 +334,7 @@ words! {
     BarShow: "显示在岛上", "Show on island";
     BarHide: "隐藏", "Hide";
     BarKeepMore: "收进「更多」", "Move to the overflow";
-    BarAuto: "还原为自动", "Reset to automatic";
+    BarAuto: "这项还原为自动", "Reset this item to automatic";
     BarResetAll: "全部还原", "Reset all";
     BarConfirmAll: "确认全部还原", "Confirm reset all";
     BarClearMissing: "清掉用不了的 {} 个", "Clear {} unusable";
@@ -339,7 +345,6 @@ words! {
     BarConflict: "别处刚改过排列，照现在这份再挪一次", "The arrangement just changed elsewhere. Try again from here";
     BarFailed: "没存上，已换回原来的排列", "Not saved. The arrangement is back as it was";
     BarChanged: "组件刚有变化，这次没挪", "The items just changed, so nothing was moved";
-    BarDraft: "刚才的选择", "Your selection";
     BarEnd: "末尾", "End";
     BarBefore: "放在此项之前", "Before";
     BarClose: "关闭", "Close";

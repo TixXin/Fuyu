@@ -22,6 +22,7 @@ const SMALLEST: f32 = 0.5;
 #[derive(Default)]
 pub(super) struct Picture {
     size: (f32, f32),
+    zoom: f32,
     page: Option<SharedString>,
     saved_bar_items: Option<Vec<Placement>>,
     saved_corner: Option<f64>,
@@ -73,7 +74,7 @@ impl Island {
             cx.observe(real, |island: &mut Self, real, cx| island.look_like(&real, cx)).detach();
             let room = Room { width: 0.0, height: 0.0 };
             let mut made = Self::new(host, IslandSettings::default(), Desk::new(Wishes::default(), []), room);
-            made.picture = Some(Picture::default());
+            made.picture = Some(Picture { zoom: 1.0, ..Picture::default() });
             made
         });
         made.update(cx, |island, cx| island.look_like(real, cx));
@@ -193,8 +194,15 @@ impl Island {
         }
     }
 
+    pub fn zoom_picture(&mut self, zoom: f32, cx: &mut Context<Self>) {
+        let Some(picture) = &mut self.picture else { return };
+        if (std::mem::replace(&mut picture.zoom, zoom) - zoom).abs() > f32::EPSILON {
+            cx.notify();
+        }
+    }
+
     pub(super) fn picture_share(&self) -> f32 {
-        self.picture.as_ref().map_or(1.0, |picture| (picture.size.0 / WHOLE).clamp(SMALLEST, 1.0))
+        self.picture.as_ref().map_or(1.0, |picture| (picture.size.0 / WHOLE).clamp(SMALLEST, 1.0) * picture.zoom)
     }
 
     pub fn draw_picture_in(&mut self, (width, height): (f32, f32), cx: &mut Context<Self>) {

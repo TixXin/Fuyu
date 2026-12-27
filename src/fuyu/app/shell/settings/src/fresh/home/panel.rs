@@ -24,10 +24,10 @@ impl FreshSettings {
                 .child(Text::plain("title", title).size(Size::L).bold(true)))
             .child(div().flex_1().min_w_0().pl(theme.space(Size::S))
                 .children((can_move && !is_short).then(|| Text::plain("tip", Word::BarTip.shared(lang)).size(Size::S).paint(Tone::Dim).lines(1))));
-        if !is_usable || stage.busy {
+        if !is_usable || stage.busy || stage.island.is_none() {
             return head.children(choice).into_any_element();
         }
-        if stage.undo.is_some() {
+        if stage.has_undo() {
             let this = cx.weak_entity();
             head = head.child(Button::undo("undo-move", Word::UndoSetting.shared(lang), self.undo_keys(UndoOf::Bar, cx))
                 .on_press(move |window, cx| {
@@ -53,7 +53,7 @@ impl FreshSettings {
         }
         if !board.saved.is_empty() {
             let this = cx.weak_entity();
-            head = head.child(Button::icon_only(("reset-all", revision), "rotate-ccw", Word::BarResetAll.shared(lang))
+            head = head.child(Button::new(("reset-all", revision), Word::BarResetAll.shared(lang))
                 .style(ButtonStyle::Ghost).size(Size::S)
                 .confirm(Word::BarConfirmAll.shared(lang))
                 .on_press(move |window, cx| {
@@ -83,7 +83,7 @@ impl FreshSettings {
             .map(|hint| Text::plain("hint", hint.shared(lang)).size(Size::S).paint(Tone::Dim));
         let detail = stage.detail.as_ref().and_then(|id| {
             let item = board.items.iter().find(|item| item.id == id.as_ref())?;
-            let text = format!("{} · {}", board.title(id, lang), board.source(item, stage.measured.as_ref(), lang));
+            let text = format!("{} · {} · {id}", board.title(id, lang), board.source(item, stage.measured.as_ref(), &self.known.facts, lang));
             let this = cx.weak_entity();
             Some(div().id("item-detail").role(Role::Status).aria_label(text.clone())
                 .flex().items_start().gap(theme.space(Size::S))
@@ -98,9 +98,17 @@ impl FreshSettings {
         let trouble = stage.feedback.as_ref()
             .filter(|status| matches!(status.word, Word::BarChanged | Word::BarConflict | Word::BarFailed))
             .map(|status| {
-                let text = status.text(board, lang);
+                let text = status.text(board, stage.is_vertical(), lang);
+                let this = cx.weak_entity();
+                let again = status.can_retry().then(|| {
+                    Button::new("retry-bar", Word::RetrySetting.shared(lang)).size(Size::S).on_press(move |window, cx| {
+                        let _ = this.update(cx, |this, cx| this.retry_bar(window, cx));
+                    })
+                });
                 div().id("bar-status").role(Role::Status).aria_label(text.clone())
-                    .child(Text::plain("feedback", text).size(Size::S).paint(Tone::Warn))
+                    .flex().items_center().gap(theme.space(Size::S))
+                    .child(div().min_w_0().flex_1().child(Text::plain("feedback", text).size(Size::S).paint(Tone::Warn)))
+                    .children(again)
             });
         panel.children(hint).children(detail).children(trouble)
             .children((stage.island.is_some() || !board.items.is_empty()).then(|| stage.order.clone()))

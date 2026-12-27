@@ -21,7 +21,7 @@ pub(super) enum UndoOf {
 
 impl FreshSettings {
     pub(super) fn can_undo(&mut self, what: UndoOf) {
-        if !matches!(what, UndoOf::Page | UndoOf::Topic | UndoOf::Theme) {
+        if !matches!(what, UndoOf::Page | UndoOf::Topic | UndoOf::Theme | UndoOf::Bar | UndoOf::Tabs) {
             self.undos.retain(|one| *one != what);
         } else if self.undos.len() >= MOST {
             self.undos.remove(0);
@@ -33,6 +33,10 @@ impl FreshSettings {
         if let Some(at) = self.undos.iter().rposition(|one| *one == what) {
             self.undos.remove(at);
         }
+    }
+
+    pub(super) fn cannot_undo(&mut self, what: UndoOf) {
+        self.undos.retain(|one| *one != what);
     }
 
     pub(super) fn page_heard(&mut self, event: &FormEvent) {

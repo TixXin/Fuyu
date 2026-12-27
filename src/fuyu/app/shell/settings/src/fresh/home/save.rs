@@ -4,7 +4,7 @@ use app_kit::{Lang, group_order::Placement as Drop};
 use app_shell_core::bar::items::{Offered, Placement, Zone};
 use gpui::{Context, SharedString, Window};
 
-use super::{super::undo::UndoOf, Board, FreshSettings, board::{MORE, OFF, heading}, pages};
+use super::{super::undo::{MOST, UndoOf}, Board, FreshSettings, board::{MORE, OFF, heading}, pages};
 use crate::{BarItemsSave, BarMove, BarMoveReceipt, BarMoveSave, Source, Word};
 
 pub(super) struct Pending {
@@ -23,6 +23,7 @@ pub(super) struct Feedback {
     intent: Option<Intent>,
 }
 
+#[derive(Clone)]
 enum Intent {
     Move(Drop, Vec<Placement>),
     Change(Word, Option<String>),
@@ -33,7 +34,11 @@ impl Feedback {
         Self { word, intent: None }
     }
 
-    pub fn text(&self, board: &Board, lang: Lang) -> SharedString {
+    pub const fn can_retry(&self) -> bool {
+        self.intent.is_some()
+    }
+
+    pub fn text(&self, board: &Board, vertical: bool, lang: Lang) -> SharedString {
         let label = self.word.text(lang);
         let name = |id: &str| board.title(id, lang);
         let draft = match &self.intent {
@@ -44,12 +49,15 @@ impl Feedback {
                     None => Word::BarEnd.text(lang).to_owned(),
                     Some(id) => format!("{} {}", Word::BarBefore.text(lang), name(id)),
                 };
-                format!("{} → {} · {before}", name(&to.id), heading(zone).text(lang))
+                format!("{} → {} · {before}", name(&to.id), heading(zone, vertical).text(lang))
             }
-            Some(Intent::Change(action, Some(id))) => format!("{} · {}", name(id), action.text(lang)),
+            Some(Intent::Change(action, Some(id))) => format!("{} → {}", name(id), action.text(lang)),
             Some(Intent::Change(action, None)) => action.text(lang).to_owned(),
         };
-        format!("{label} · {} · {draft}", Word::BarDraft.text(lang)).into()
+        match lang {
+            Lang::Zh => format!("{label}（{draft}）"),
+            Lang::En => format!("{label} ({draft})"),
+        }.into()
     }
 }
 
@@ -57,8 +65,6 @@ enum Write {
     Clear(Vec<String>),
     Move(BarMove, Vec<Offered>),
     Set(Vec<Placement>),
-    Reset(String),
-    ResetAll,
     Undo(Undo),
 }
 
@@ -97,8 +103,6 @@ impl Write {
                 BarMoveSave::Unchanged => BarItemsSave::Unchanged,
                 BarMoveSave::Conflict => BarItemsSave::Conflict,
             }),
-            Self::Reset(id) => source.reset_bar_item(&original, &id),
-            Self::ResetAll => source.reset_all_bar_items(&original),
             Self::Undo(mut last) => {
                 let result = last.receipt.undo();
                 if result.is_err() {
@@ -168,7 +172,7 @@ impl FreshSettings {
                     cx.notify();
                     return;
                 }
-                (Write::Reset(id.to_string()), Word::BarAuto)
+                (Write::Clear(vec![id.to_string()]), Word::BarAuto)
             }
             "hide" | "more" | "show" => {
                 let word = match action {
@@ -195,7 +199,8 @@ impl FreshSettings {
 
     pub(super) fn reset_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.can_change(window, cx) && !self.stage.board.saved.is_empty() {
-            self.write_bar(Write::ResetAll, Intent::Change(Word::BarResetAll, None), window, cx);
+            let all = self.stage.board.saved.iter().map(|item| item.id.clone()).collect();
+            self.write_bar(Write::Clear(all), Intent::Change(Word::BarResetAll, None), window, cx);
         }
     }
 
@@ -212,8 +217,46 @@ impl FreshSettings {
     }
 
     pub(super) fn undo_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.can_change(window, cx) && let Some(last) = self.stage.undo.take() {
+        if self.can_change(window, cx) && let Some(last) = self.stage.undo.pop() {
             self.write_bar(Write::Undo(last), Intent::Change(Word::UndoSetting, None), window, cx);
+        }
+    }
+
+    pub(super) fn retry_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(intent) = self.stage.feedback.as_ref().and_then(|told| told.intent.clone()) else { return };
+        match intent {
+            Intent::Move(to, _) => self.move_again(&to, window, cx),
+            Intent::Change(Word::BarResetAll, _) => self.reset_bar(window, cx),
+            Intent::Change(Word::BarResetMissing, _) => self.clear_missing(window, cx),
+            Intent::Change(Word::UndoSetting, _) => self.undo_bar(window, cx),
+            Intent::Change(word, Some(id)) => {
+                let action = match word {
+                    Word::BarHide => "hide",
+                    Word::BarKeepMore => "more",
+                    Word::BarShow => "show",
+                    _ => "auto",
+                };
+                self.bar_action(&id.into(), action, window, cx);
+            }
+            Intent::Change(..) => {}
+        }
+    }
+
+    fn move_again(&mut self, to: &Drop, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.can_change(window, cx) {
+            return;
+        }
+        let next = if self.stage.board.is_apart(to) {
+            self.stage.board.placed(to).map(|next| self.place_item(to, next, window, cx))
+        } else {
+            match self.stage.plan(to) {
+                Ok(plan) => plan.map(|plan| self.move_item(plan, to, window, cx)),
+                Err(()) => return self.reject_move(window, cx),
+            }
+        };
+        if next.is_none() {
+            self.stage.feedback = Some(Feedback::message(Word::BarNoChange));
+            cx.notify();
         }
     }
 
@@ -243,8 +286,6 @@ impl FreshSettings {
             }
             Write::Set(items) => items.clone(),
             Write::Clear(ids) => original.iter().filter(|i| !ids.contains(&i.id)).cloned().collect(),
-            Write::Reset(id) => original.iter().filter(|i| i.id != *id).cloned().collect(),
-            Write::ResetAll => Vec::new(),
             Write::Undo(last) => last.original.clone(),
         };
         let items = match &work {
@@ -254,7 +295,11 @@ impl FreshSettings {
         };
         self.stage.pending = Some(Pending { items, _request: request });
         self.stage.busy = true;
-        self.can_undo(UndoOf::Bar);
+        if undoing {
+            self.undid(UndoOf::Bar);
+        } else {
+            self.can_undo(UndoOf::Bar);
+        }
         self.stage.preview(Some(next), cx);
         self.stage.detail = None;
         self.stage.feedback = Some(Feedback::message(Word::BarSaving));
@@ -279,22 +324,29 @@ impl FreshSettings {
                 stage.preview(None, cx);
             }
             stage.committed = written.latest;
+            let is_kept = written.undo.is_some();
+            if let Some(undo) = written.undo {
+                if stage.undo.len() >= MOST {
+                    stage.undo.remove(0);
+                }
+                stage.undo.push(undo);
+            }
             let word = match written.result {
                 Ok(BarItemsSave::Saved) => {
-                    stage.undo = written.undo;
                     if undoing { Word::UndoneSetting } else { Word::BarSaved }
                 }
                 Ok(BarItemsSave::Unchanged) => Word::BarNoChange,
                 Ok(BarItemsSave::Conflict) => Word::BarConflict,
-                Err(_) => {
-                    if undoing {
-                        stage.undo = written.undo;
-                    }
-                    Word::BarFailed
-                }
+                Err(_) => Word::BarFailed,
             };
             let intent = matches!(word, Word::BarFailed | Word::BarConflict).then_some(intent);
             stage.feedback = Some(Feedback { word, intent });
+            match (undoing, is_kept) {
+                (true, true) => this.can_undo(UndoOf::Bar),
+                (false, false) => this.undid(UndoOf::Bar),
+                _ => {}
+            }
+            let stage = &mut this.stage;
             if this.at == pages::HOME {
                 if matches!(word, Word::BarFailed | Word::BarConflict) {
                     this.scroll.set_offset(Default::default());

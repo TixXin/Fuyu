@@ -11,6 +11,8 @@ use gpui::{App, Bounds, Context, Entity, IntoElement, Pixels, Point, SharedStrin
 use super::{FreshSettings, pages};
 use crate::Word;
 
+const THICK: f32 = 3.0;
+const INSIDE: f32 = 3.0;
 const ZONES: [&str; 3] = ["left", "center", "right"];
 
 fn thirds(at: Bounds<Pixels>, vertical: bool) -> [(&'static str, Bounds<Pixels>); 3] {
@@ -27,10 +29,13 @@ fn thirds(at: Bounds<Pixels>, vertical: bool) -> [(&'static str, Bounds<Pixels>)
     })
 }
 
-fn shrink(at: Bounds<Pixels>, across: Pixels, down: Pixels) -> Bounds<Pixels> {
-    let wide = (at.size.width - across * 2.0).max(px(0.0));
-    let tall = (at.size.height - down * 2.0).max(px(0.0));
-    Bounds::new(at.origin + point(across, down), size(wide, tall))
+fn mark(third: Bounds<Pixels>, vertical: bool, desk: Pixels, gap: Pixels) -> Bounds<Pixels> {
+    let (thick, inside) = (px(THICK), px(INSIDE));
+    if !vertical {
+        return Bounds::new(point(third.left() + gap, third.top() + inside), size((third.size.width - gap * 2.0).max(thick), thick));
+    }
+    let left = if third.center().x < desk * 0.5 { third.left() + inside } else { third.right() - inside - thick };
+    Bounds::new(point(left, third.top() + gap), size(thick, (third.size.height - gap * 2.0).max(thick)))
 }
 
 struct Picture {
@@ -63,14 +68,10 @@ impl FreshSettings {
     }
 
     fn glow(&self, picture: &Picture, window: &Window, theme: &Theme) -> Option<(Bounds<Pixels>, Glow)> {
-        let rem = window.rem_size();
-        let (near, far) = (theme.space(Size::Xs).to_pixels(rem), theme.space(Size::S).to_pixels(rem));
-        if let Some(aim) = &self.stage.aim {
-            let inside = shrink(picture.outline, far, near);
-            let third = thirds(inside, picture.vertical).into_iter().find(|(zone, _)| aim.as_ref() == *zone)?.1;
-            return Some((third, Glow::Aim));
-        }
-        None
+        let gap = theme.space(Size::S).to_pixels(window.rem_size());
+        let aim = self.stage.aim.as_ref()?;
+        let third = thirds(picture.outline, picture.vertical).into_iter().find(|(zone, _)| aim.as_ref() == *zone)?.1;
+        Some((mark(third, picture.vertical, self.stage.desk_at.get().size.width, gap), Glow::Aim))
     }
 
     pub(super) fn link_desk(&self, mut card: DeskCard, theme: &Theme, window: &Window, cx: &App) -> DeskCard {

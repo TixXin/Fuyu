@@ -36,6 +36,7 @@ const SHORTEST: f32 = 128.0;
 const SHARE: f32 = 0.62;
 const SHARE_CLOSED: f32 = 0.45;
 const LOW: f32 = 450.0;
+const PANEL_ZOOM: f32 = 0.65;
 const RESERVE: f32 = 298.0;
 const SHORT: f32 = 450.0;
 const WIDEST: f32 = super::body::FORM_WIDTH;
@@ -57,7 +58,7 @@ pub(super) struct Stage {
     unreadable: bool,
     committed: Option<Vec<Placement>>,
     last_live: Vec<Placement>,
-    undo: Option<Undo>,
+    undo: Vec<Undo>,
     feedback: Option<Feedback>,
     detail: Option<SharedString>,
     revision: u64,
@@ -85,8 +86,12 @@ impl Stage {
         }
     }
 
+    pub(super) fn is_vertical(&self) -> bool {
+        self.measured.as_ref().is_some_and(|frame| frame.vertical)
+    }
+
     pub(super) const fn has_undo(&self) -> bool {
-        self.undo.is_some()
+        !self.undo.is_empty()
     }
 
     pub(super) const fn has_tabs_undo(&self) -> bool {
@@ -118,7 +123,7 @@ impl Stage {
             unreadable: false,
             committed: None,
             last_live: Vec::new(),
-            undo: None,
+            undo: Vec::new(),
             feedback: None,
             detail: None,
             revision: 0,
@@ -204,6 +209,10 @@ impl FreshSettings {
     }
 
     pub(super) fn turn_stage(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(island) = &self.stage.island {
+            let zoom = if matches!(self.at.as_ref(), "panel" | "tuck") { PANEL_ZOOM } else { 1.0 };
+            island.update(cx, |island, cx| island.zoom_picture(zoom, cx));
+        }
         let open = match self.at.as_ref() {
             pages::HOME | "panel" => true,
             crate::pages::LOOK | "bar" | "tuck" => false,
@@ -221,7 +230,7 @@ impl FreshSettings {
     pub(super) fn stage_strip(&self, theme: &Rc<Theme>, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
         self.stage.island.as_ref()?;
         if self.at == "tuck" {
-            return self.tuck_strip(theme, cx);
+            return self.tuck_strip(theme, window, cx);
         }
         let (tall, has_dock): (f32, bool) = match self.at.as_ref() {
             crate::pages::LOOK | "bar" => (104.0, false),
