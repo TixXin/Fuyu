@@ -21,7 +21,7 @@ use crate::{
     ahead::Ahead,
     board::Board,
     caught::caught,
-    cause::Cause,
+    cause::{Cause, SYSTEM_USER_AT},
     hub::{Hub, Key, Publish},
     hunt::Hunting,
     kernel::Which,
@@ -271,9 +271,10 @@ impl Shared {
         Box::pin(async move {
             let work: BoxFuture<'static, Result<Vec<u8>, Failure>> = match provider {
                 Provider::System(wire) => {
-                    let caller = cause.caller();
                     let named = service.clone();
-                    let work = async move { wire.call(caller, &method, body, parts).await };
+                    let work = SYSTEM_USER_AT.scope(cause.by_user, async move {
+                        wire.call(cause.caller(), &method, body, parts).await
+                    });
                     Box::pin(async move {
                         caught(work).await.unwrap_or_else(|panic| {
                             Err(Failure::new("broken", format!("{named}: {panic}")))

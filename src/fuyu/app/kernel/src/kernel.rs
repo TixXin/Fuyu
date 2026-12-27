@@ -26,7 +26,7 @@ use tokio::{
 use crate::{
     ahead::Ahead,
     board::{Board, Placed},
-    cause::Cause,
+    cause::{Cause, user_at},
     hub::{Hub, Key},
     hunt::Hunting,
     install::Snapshot,
@@ -122,7 +122,7 @@ impl Wire for Wired {
         let cause = Cause {
             path: caller.path,
             deadline: Some(Instant::now() + budget),
-            by_user: caller.by_user.then(Instant::now),
+            by_user: user_at(caller.by_user),
             click: caller.click,
         };
         let call = self.shared.call(cause, self.service, method, body, parts);
