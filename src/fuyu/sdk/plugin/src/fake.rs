@@ -4,6 +4,7 @@ mod audit;
 mod data;
 mod escape;
 mod find;
+mod frames;
 mod kept;
 mod strict;
 mod widgets;
@@ -17,9 +18,9 @@ use std::{
 };
 
 use fuyu_api::{
-    Caller, Click, Closed, Contract, Edit, Failure, Frame, Inbound, MESSAGE_LIMIT, Outbound, Parts, Point, Start, Surface, UserAct, Wire, raw, read_batch,
+    Caller, Click, Closed, Contract, Edit, Failure, Inbound, MESSAGE_LIMIT, Outbound, Parts, Point, Start, Surface, UserAct, Wire, raw, read_batch,
 };
-use fuyu_view::{Action, Banner, Button, Hover, Line, List, Node, Row, Rows, SendWhen, Trail, check, check_rows, column, ROWS_PER_ASK};
+use fuyu_view::{Action, Banner, Button, Hover, Line, List, Node, Row, Rows, SendWhen, Trail, check_rows, column, ROWS_PER_ASK};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, value::RawValue};
 
@@ -78,6 +79,7 @@ pub fn assert_texts(texts: Texts) {
 
 pub struct Fake<P: Plugin> {
     runtime: Runtime<P>,
+    frames: frames::Frames,
     next: u64,
     now: u64,
     locale: String,
@@ -124,6 +126,7 @@ impl<P: Plugin> Fake<P> {
     pub fn new() -> Self {
         Self {
             runtime: Runtime::default(),
+            frames: frames::Frames::default(),
             next: 0,
             now: 1_800_000_000_000,
             locale: "zh-CN".to_owned(),
@@ -256,13 +259,10 @@ impl<P: Plugin> Fake<P> {
                 Inbound::Signal { body, .. } if body.get().len() > LARGEST => continue,
                 message => message,
             };
+            let sync = frames::FrameSync::of(&message);
             let wire = serde_json::to_vec(&[message]).expect("inbound");
             assert!(wire.len() <= MESSAGE_LIMIT + 4096, "主程序送不进这么大的消息：{} 字节", wire.len());
-            let out = self.runtime.turn(read_batch(&wire));
-            for one in &out {
-                let size = serde_json::to_vec(one).expect("outbound").len();
-                assert!(size + 2 <= MESSAGE_LIMIT, "插件发出的一条消息有 {size} 字节，最多 {MESSAGE_LIMIT}");
-            }
+            let out = self.turn_with_frames(sync, &wire);
             let back = serde_json::to_vec(&out).expect("outbound");
             for message in read_batch::<Outbound>(&back) {
                 self.take(message.expect("插件发了读不懂的消息"));
@@ -347,28 +347,6 @@ impl<P: Plugin> Fake<P> {
         serde_json::from_value(answer).expect("回的内容读不懂")
     }
 
-    /// 要某一块的界面树。画不出来（超限、能点的没名字）就 panic。
-    pub fn render(&mut self, surface: &Surface) -> Node {
-        let frame = Frame::new(640, 360, true);
-        let node: Node = self.ask(|id| Inbound::Render { id, surface: surface.clone(), frame });
-        if let Err(broken) = check(&node) {
-            panic!("{broken}");
-        }
-        self.forget_gone(surface, &node);
-        node
-    }
-
-    fn forget_gone(&mut self, surface: &Surface, tree: &Node) {
-        let mut there = Vec::new();
-        walk(tree, None, &mut |found| {
-            if let Found::Button(button, row) = found {
-                there.push(Press::of(surface, button, row));
-            }
-        });
-        let now = self.now;
-        self.asking.retain(|(press, until)| *until > now && (press.surface != *surface || there.contains(press)));
-    }
-
     /// 一个列表的第 `from` 到 `to` 行（不含 `to`），直接放在树里的行和插件 `rows` 给的行都算。
     /// 这一页上没有这个 id 的列表、或者该有行却一行都没给，会 panic。
     pub fn rows(&mut self, surface: &Surface, list: &str, from: u32, to: u32) -> Vec<Row> {
@@ -411,15 +389,6 @@ impl<P: Plugin> Fake<P> {
     pub fn command_with(&mut self, command: &str, input: &impl Serialize) {
         let input = serde_json::to_value(input).unwrap_or_else(|error| panic!("命令的输入写不成 JSON：{error}"));
         self.run_command(command, Some(input));
-    }
-
-    pub fn show(&mut self, surface: &Surface) {
-        self.send(Inbound::Visible { surface: surface.clone(), visible: true });
-    }
-
-    pub fn hide(&mut self, surface: &Surface) {
-        self.asking.retain(|(press, _)| press.surface != *surface);
-        self.send(Inbound::Visible { surface: surface.clone(), visible: false });
     }
 
     pub fn act(&mut self, surface: &Surface, act: UserAct) {
