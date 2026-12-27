@@ -62,58 +62,136 @@ The SDK exports all three builders below. Each requires a nonblank `name`. The `
 
 侧边栏页内的按钮可以一次选多个文件。只在表单里填一个路径，用 `Path`（Node 写 `{ path: { value: '', folder: false } }`，选目录改成 `true`）。要记住配置，在 `fuyu.settings` 用 `file` 或 `folder`。
 
-在 `package.json` 的 `fuyu` 里写 `"runtime": "node"` 和 `"uses": ["dialog/v1"]`，已有 `fuyu.uses` 就追加。见[选择框专题](../../../../docs/plugins/next/dialog.md)和[三按钮示例](../examples/dialog/src/index.ts)。下面沿用它的[文案](../examples/dialog/text/)，演示两扇窗各自接收多选结果。
+[三按钮示例](../examples/dialog/src/index.ts)只在一页显示结果。要同时开两份侧栏，按[自己的窗口](#自己的窗口)和 [Node 清单](../examples/window-control/README.md#node-插件)改 `package.json`。在 `fuyu` 里保留 `"runtime": "node"` 和岛页 `main`，只加一条普通窗口 `plugin-window/v1`，id 为 `doc`。把 `"island/v1"` 和 `"dialog/v1"` 都并入 `uses`。
+
+把[三按钮文案](../examples/dialog/text/)复制到插件里。给 `text/zh.toml` 加 `open = "打开两扇窗"` 和 `timeout = "选择超时"`，给 `text/en.toml` 加 `open = "Open both windows"` 和 `timeout = "Selection timed out"`。用下面这份替换 `src/index.ts`，只留一个默认导出。
+
+Keep the island page and declare one window. The **Open both windows** button opens `doc` and `doc#two`. Each window shows its own three buttons and result.
 
 ```ts
-import { definePlugin, DialogV1, view, type Surface } from '@fuyu/plugin'
+import { definePlugin, DialogV1, IslandV1, points, view, type Surface } from '@fuyu/plugin'
 
-type State = { next: number; pending: Record<string, number>; status: Record<string, string> }
-type Answer = { paths: string[] | null } | { code: string }
-type Act = 'files' | ({ source: Surface; n: number } & Answer)
+type Live = { next: number; pending: Map<string, number>; status: Map<string, string> }
+type Answer = { count: number | null } | { code: string }
+type Act = 'open' | 'files' | 'folder' | 'save' | ({ source: Surface; n: number } & Answer)
+const live = new WeakMap<object, Live>()
 const key = (s: Surface) => JSON.stringify([s.point, s.id, s.instance ?? null])
-export default definePlugin<State, Act>({
-  initial: () => ({ next: 0, pending: {}, status: {} }),
-  start(state) { Object.assign(state, { next: 0, pending: {}, status: {} }) },
+
+export default definePlugin<object, Act>({
+  initial: () => ({}),
+  start(state) {
+    live.set(state, { next: 0, pending: new Map(), status: new Map() })
+  },
   view(state, surface, env) {
-    const status = state.status[key(surface)]
-    return view.column([view.button(env.text('files'), 'files'), ...(status ? [view.text(status)] : [])])
+    if (surface.point !== points.Window) return view.button(env.text('open'), 'open')
+    const status = live.get(state)!.status.get(key(surface))
+    return view.column([
+      view.button(env.text('files'), 'files'),
+      view.button(env.text('folder'), 'folder'),
+      view.button(env.text('save'), 'save'),
+      ...(status ? [view.text(status)] : [])
+    ])
   },
   visible(state, surface, shown) {
-    if (!shown) {
-      delete state.pending[key(surface)]
-      delete state.status[key(surface)]
-    }
+    if (shown) return
+    const m = live.get(state)!
+    m.pending.delete(key(surface))
+    m.status.delete(key(surface))
   },
   act(state, act, cx) {
-    if (act === 'files') {
+    if (act === 'open') {
+      const island = cx.service(IslandV1)
+      async function openBoth() {
+        await island.open_window({ window: 'doc' })
+        await island.open_window({ window: 'doc', instance: 'two' })
+      }
+      cx.run(openBoth(), () => undefined)
+      return
+    }
+    const m = live.get(state)!
+    const text = cx.env.text
+    if (typeof act === 'string') {
+      if (act !== 'files' && act !== 'folder' && act !== 'save') return
       const source = cx.surface
-      if (!source || state.pending[key(source)] !== undefined) return
-      const n = ++state.next
-      state.pending[key(source)] = n
+      if (!source || source.point !== points.Window || !cx.env.isVisible(source)) return
+      const id = key(source)
+      if (m.pending.has(id) || m.next === Number.MAX_SAFE_INTEGER) return
+      const n = ++m.next
+      m.pending.set(id, n)
+      m.status.delete(id)
       const dialog = cx.service(DialogV1)
-      cx.run(dialog.open_files({ multiple: true }, { signal: cx.signal }),
-        paths => ({ source, n, paths }),
+      const options = { signal: cx.signal }
+      const task: Promise<string[] | string | null> = act === 'files'
+        ? dialog.open_files({ multiple: true }, options)
+        : act === 'folder' ? dialog.open_folder(null, options)
+        : dialog.save_file({ name: text('suggested') }, options)
+      cx.run(task,
+        value => ({ source, n, count: value === null ? null : Array.isArray(value) ? value.length : 1 }),
         e => ({ source, n, code: e instanceof Error && 'code' in e ? String(e.code) : 'failed' }))
       return
     }
     const id = key(act.source)
-    if (state.pending[id] !== act.n) return
-    delete state.pending[id]
+    if (m.pending.get(id) !== act.n) return
+    m.pending.delete(id)
     if (!cx.env.isVisible(act.source)) return
-    const text = cx.env.text
-    if ('paths' in act) {
-      state.status[id] = act.paths === null ? text('cancelled')
-        : text('selected').replace('{count}', String(act.paths.length))
+    if ('count' in act) {
+      m.status.set(id, act.count === null ? text('cancelled')
+        : text('selected').replace('{count}', String(act.count)))
     } else if (act.code !== 'cancelled') {
-      state.status[id] = text(act.code === 'busy' ? 'busy' : 'failed')
+      m.status.set(id, text(act.code === 'busy' || act.code === 'timeout' ? act.code : 'failed'))
     }
   }
 })
 ```
 
-`cx.run` 把成功或失败送回 `act`。同名按钮按点击时的 `surface`（含完整 id 和实例）和操作编号接收，别按当前焦点猜。离页清掉编号，重开后忽略旧答复。用假主程序时先 `host.show()` 显示默认页再点。
+**哪些会存档**　[启动时](runtime.mjs#L195-L242)只取一次 `state`。[绘制和点击](runtime.mjs#L278-L294)、[任务回调](runtime.mjs#L362-L368)用的都是这个对象。用它做 `WeakMap` 的键，每份状态各有一份临时表。`view` 只读。新示例从空状态开始，序列化结果是 `{}`。
 
-另两个按钮也各发一次请求。在 `act` 中写 `const options = { signal: cx.signal }`。选目录用 `dialog.open_folder(null, options)`，选保存位置用 `dialog.save_file({ name: cx.env.text('suggested') }, options)`。成功回调都收 `string | null`。建议名只给文件名。选择框只返回用户最终确认的路径，另行写入成功后才算保存成功。
+状态变动和[停止](runtime.mjs#L320-L323)时都会序列化 `state`。下次启动再清，挡不住上次存档。旧示例存的是编号、等待表和提示文字，没有真实路径。升级已有插件时，保留原来的状态类型、初始值和用户偏好。在 `start` 里只删旧示例留下的 `next`、`pending`、`status`。
+
+**结果回哪扇窗**　`cx.run` 把结果送回 `act`，这时没有点击时的 `cx.surface`。三种按钮都带回原来的 `point`、完整 `id`、`instance` 和编号。先比编号，再删等待。隐藏只清这一窗的等待和提示，保留全插件递增的 `next`。
+
+**用假主程序看两份**　在插件根目录另写一个 `.mjs`，和[单窗示例](../examples/dialog/test.mjs)一样用支持直接导入 TypeScript 的 Node。这次不用 `.serve`，由你[按调用 id 答复](fake.mjs#L173-L192)。`host.show()` 和 `host.hide()` 省参都指岛页 `main`。窗口要[显式传入](fake.mjs#L207-L208)，具名窗的 `#two` 已在 id 里。
+
+```js
+import { points, surface } from '@fuyu/plugin'
+import { fake } from '@fuyu/plugin/fake'
+import plugin from './src/index.ts'
+
+const zh = {
+  open: '打开两扇窗', files: '选文件', folder: '选目录', save: '选保存位置',
+  suggested: '报告 1.txt', selected: '已选 {count} 项', cancelled: '已取消',
+  busy: '请先关掉上一个选择框', timeout: '选择超时', failed: '无法选择路径'
+}
+const host = fake(plugin, { texts: { zh, en: {} } }).start()
+const a = surface(points.Window, 'doc')
+const b = surface(points.Window, 'doc#two')
+host.show(a)
+host.show(b)
+host.click(a, '选文件')
+const a1 = host.calls().at(-1).id
+host.click(b, '选文件')
+const b2 = host.calls().at(-1).id
+host.fail(b2, 'busy', 'busy')
+await host.settle()
+host.hide(a)
+host.show(a)
+host.click(a, '选文件')
+const a3 = host.calls().at(-1).id
+host.reply(a1, ['C:/照片/甲.png'])
+await host.settle()
+host.reply(a3, null)
+await host.settle()
+console.log(host.texts(a), host.texts(b))
+host.hide(a)
+host.hide(b)
+host.stop()
+```
+
+**推演晚回**　A1 发起，B2 收到 `busy`，只有 B 显示「请先关掉上一个选择框」。隐藏 A，再同名重开。用户发起 A3 后，A1 才回到 `act`。旧成功、取消和错误都因编号不符被丢掉，A3 仍在等。最后用户取消 A3，A 显示「已取消」，B 的提示不变。这里的调用 id 由假主程序记录，和插件的操作编号分开。真机上若旧系统框还开着，A3 自己也可能收到 `busy`。
+
+Keep user preferences in `state`. The counter, pending requests and messages stay in memory. Hiding a window clears only its entries. A late reply must match both the original surface and the request number.
+
+选目录和选保存位置都返回单个路径或 `null`。建议名 `suggested` 只给文件名。这里仅显示数量。选好位置后还要另行写入，写入成功才算保存成功。见[选择框专题](../../../../docs/plugins/next/dialog.md)。
 
 - 从按钮的 `act` 直接发起。主程序只认 10 秒内的用户动作。动作缺失、过期或缺插件身份报 `unsupported`。三个方法各最多等 300 秒，上层时限可能更短，超时报 `timeout`。
 - 用户取消走成功回调，值为 `null`。已有插件选择框时新请求报 `busy`，不排队。服务或窗口不可用、界面断开可报 `not-ready`。中止传入的信号会报 `cancelled`。停用或重载会中止等待，停止后不再派发回调。
