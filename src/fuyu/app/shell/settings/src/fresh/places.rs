@@ -171,7 +171,7 @@ impl FreshSettings {
             if way == rows::WIDGETS {
                 self.reload(cx);
             }
-            self.remember(field.into(), name, undo.map(|(_, value)| value), cx);
+            self.remember(field, name, undo.map(|(_, value)| value), cx);
         }
         self.show_places(cx);
         cx.notify();
