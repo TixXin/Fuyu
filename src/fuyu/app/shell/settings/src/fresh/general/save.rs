@@ -5,10 +5,10 @@ use app_kit::form::Value;
 use app_shell_core::settings::Language;
 
 use super::{Known, SHOW};
-use crate::{AtLogin, GeneralSave, Source, Word, language, startup};
+use crate::{AtLogin, GeneralSave, SaveOutcome, SaveTarget, Source, Word, language, startup};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Setting {
+pub(in crate::fresh) enum Setting {
     Login(AtLogin),
     Show(bool),
     Language(Language),
@@ -24,7 +24,7 @@ impl Setting {
         }
     }
 
-    pub(super) fn key(self) -> &'static str {
+    pub(in crate::fresh) fn key(self) -> &'static str {
         match self {
             Self::Login(_) => startup::KEY,
             Self::Show(_) => SHOW,
@@ -32,7 +32,7 @@ impl Setting {
         }
     }
 
-    pub(super) fn title(self) -> Word {
+    pub(in crate::fresh) fn title(self) -> Word {
         match self {
             Self::Login(_) => Word::AtLogin,
             Self::Show(_) => Word::ShowFuyu,
@@ -40,7 +40,7 @@ impl Setting {
         }
     }
 
-    pub(super) fn current(self, known: &Known) -> Option<Self> {
+    pub(in crate::fresh) fn current(self, known: &Known) -> Option<Self> {
         match self {
             Self::Login(_) => known.facts.at_login.map(Self::Login),
             Self::Show(_) => known.visibility_error.is_none().then_some(Self::Show(!known.island_off)),
@@ -50,13 +50,38 @@ impl Setting {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Change {
+pub(in crate::fresh) struct Change {
     pub from: Setting,
     pub to: Setting,
     pub undo: bool,
 }
 
 impl Change {
+    pub(in crate::fresh) fn target(self) -> Option<SaveTarget> {
+        match (self.from, self.to) {
+            (Setting::Language(original), Setting::Language(proposed)) => Some(SaveTarget::Language { original, proposed }),
+            (Setting::Show(original), Setting::Show(proposed)) => Some(SaveTarget::IslandShown { original, proposed }),
+            (Setting::Login(_), Setting::Login(_)) => Some(SaveTarget::AtLogin),
+            _ => None,
+        }
+    }
+
+    pub(super) fn retry(self, source: &dyn Source, kept: &Preferences) -> Receipt {
+        let now = match self.from {
+            Setting::Language(_) => match source.language() {
+                (value, None) => Some(Setting::Language(value)),
+                _ => None,
+            },
+            Setting::Show(_) => kept.get::<bool>("island_off").ok().map(|_| Setting::Show(!source.island_off())),
+            Setting::Login(_) => None,
+        };
+        if now == Some(self.from) {
+            return self.run(source, kept);
+        }
+        let result = if now.is_some() { Outcome::Changed } else { Outcome::Unread };
+        Receipt { now: now.ok_or_else(String::new), result }
+    }
+
     pub(super) fn reverse(self) -> Option<Self> {
         if self.undo || matches!(self.from, Setting::Login(AtLogin::Blocked | AtLogin::Elsewhere)) {
             return None;
@@ -128,6 +153,16 @@ pub(super) struct Receipt {
 }
 
 impl Receipt {
+    pub(super) fn outcome(&self, change: Change) -> SaveOutcome {
+        match &self.result {
+            Outcome::Saved(_) if self.now == Ok(change.to) => SaveOutcome::Saved,
+            Outcome::Failed(_) if !matches!(change.from, Setting::Login(_)) && self.now == Ok(change.from) => {
+                SaveOutcome::NotWritten
+            }
+            _ => SaveOutcome::NeedsCheck,
+        }
+    }
+
     pub(super) fn apply(self, target: Setting, known: &mut Known) -> Outcome {
         match self.now {
             Ok(Setting::Login(now)) => known.facts.at_login = Some(now),

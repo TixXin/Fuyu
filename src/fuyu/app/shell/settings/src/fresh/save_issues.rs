@@ -1,0 +1,240 @@
+mod copy;
+mod panel;
+
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+    time::Instant,
+};
+
+use gpui::{Context, FocusHandle, Task, Window};
+
+use super::{
+    FreshSettings,
+    general::{Change, SHOW, Setting},
+    known::Known,
+};
+use crate::{
+    SaveId, SaveIssue, SaveIssues, SaveOutcome, SaveRequest, SaveSnapshot, SaveTarget,
+    SaveWindow, language, pages::GENERAL, startup,
+};
+
+const PER_PAGE: usize = 2;
+
+fn field(target: &SaveTarget) -> Option<&'static str> {
+    match target {
+        SaveTarget::Language { .. } => Some(language::KEY),
+        SaveTarget::IslandShown { .. } => Some(SHOW),
+        SaveTarget::AtLogin => Some(startup::KEY),
+        _ => None,
+    }
+}
+
+fn pending(shown: &SaveSnapshot, key: &str) -> bool {
+    shown.omitted_pending > 0 || shown.entries.iter().any(|entry| {
+        entry.outcome.is_none() && field(&entry.target) == Some(key)
+    })
+}
+
+fn attention(entry: &&SaveIssue) -> bool {
+    entry.outcome.is_some_and(SaveOutcome::needs_attention)
+}
+
+pub(super) struct Review {
+    log: SaveIssues,
+    owner: SaveWindow,
+    shown: Arc<SaveSnapshot>,
+    completed: u64,
+    local: HashMap<&'static str, (SaveId, Change)>,
+    changed: HashSet<u64>,
+    checking: bool,
+    keeping: Option<(Arc<SaveSnapshot>, SaveId, Setting)>,
+    open: bool,
+    done: bool,
+    start: usize,
+    entry: FocusHandle,
+    rows: [FocusHandle; PER_PAGE],
+    last: Option<Instant>,
+    _watch: Task<()>,
+}
+
+impl Review {
+    pub(super) fn register(&mut self, change: Change, retry: Option<&SaveId>) -> Option<SaveRequest> {
+        let target = change.target()?;
+        let key = change.to.key();
+        let request = if let Some(id) = retry {
+            if !self.open || self.checking || self.changed.contains(&id.number()) {
+                return None;
+            }
+            let entry = self.shown.entries.iter().find(|entry| &entry.id == id)?;
+            if entry.target != target || pending(&self.shown, key) {
+                return None;
+            }
+            self.owner.claim_retry(&self.shown, id)?.1
+        } else {
+            if pending(&self.log.view(), key) {
+                return None;
+            }
+            self.owner.begin(target)
+        };
+        self.local.insert(key, (request.id(), change));
+        Some(request)
+    }
+
+    pub(super) fn current(&self, id: &SaveId, change: Change) -> bool {
+        if id.window() != self.owner.generation() {
+            return false;
+        }
+        let snapshot = self.log.view();
+        let latest = snapshot.entries.iter().rev().find(|entry| field(&entry.target) == Some(change.to.key()));
+        latest.is_some_and(|entry| entry.id == *id && entry.outcome == id.completion().map(|(_, result)| result))
+    }
+
+    fn change(&self, entry: &SaveIssue) -> Option<Change> {
+        let key = field(&entry.target)?;
+        if let Some((id, change)) = self.local.get(key) && *id == entry.id {
+            return Some(*change);
+        }
+        let (from, to) = match entry.target {
+            SaveTarget::Language { original, proposed } => (Setting::Language(original), Setting::Language(proposed)),
+            SaveTarget::IslandShown { original, proposed } => (Setting::Show(original), Setting::Show(proposed)),
+            _ => return None,
+        };
+        Some(Change { from, to, undo: false })
+    }
+
+    fn value(&self, entry: &SaveIssue, known: &Known) -> Option<Setting> {
+        match entry.target {
+            SaveTarget::AtLogin => known.facts.at_login.map(Setting::Login),
+            _ => self.change(entry)?.from.current(known),
+        }
+    }
+
+    fn retry(&self, entry: &SaveIssue, known: &Known) -> Option<Change> {
+        if self.checking || entry.outcome != Some(SaveOutcome::NotWritten)
+            || self.changed.contains(&entry.id.number())
+        {
+            return None;
+        }
+        let change = self.change(entry)?;
+        if matches!(change.to, Setting::Login(_)) || change.to == change.from
+            || pending(&self.shown, change.to.key()) || change.from.current(known) != Some(change.from)
+            || self.log.retry_target(&entry.id).as_ref() != Some(&entry.target)
+        {
+            return None;
+        }
+        Some(change)
+    }
+
+    pub(super) fn read(&mut self, known: &Known) {
+        self.checking = false;
+        for entry in self.shown.entries.iter().filter(attention) {
+            if let Some(change) = self.change(entry) && change.from.current(known) != Some(change.from) {
+                self.changed.insert(entry.id.number());
+            }
+        }
+        if let Some((shown, id, value)) = self.keeping.take()
+            && self.open && value.current(known) == Some(value) && !pending(&shown, value.key())
+        {
+            self.log.acknowledge_shown(&shown, &id);
+        }
+    }
+
+    fn waiting(&self) -> HashSet<&'static str> {
+        [language::KEY, SHOW, startup::KEY].into_iter().filter(|key| pending(&self.shown, key)).collect()
+    }
+
+    fn update(&mut self, shown: Arc<SaveSnapshot>, window: &mut Window, cx: &mut Context<FreshSettings>) {
+        let focused = self.rows.iter().position(|row| row.contains_focused(window, cx));
+        let before = focused.and_then(|slot| self.shown.entries.iter().filter(attention).nth(self.start + slot));
+        let remaining = shown.entries.iter().filter(attention).count();
+        let moved = before.is_some_and(|old| !shown.entries.iter().any(|entry| entry.id == old.id));
+        self.changed.retain(|number| shown.entries.iter().any(|entry| entry.id.number() == *number));
+        self.local.retain(|_, (id, _)| shown.entries.iter().any(|entry| *id == entry.id));
+        self.start = self.start.min(remaining.saturating_sub(1) / PER_PAGE * PER_PAGE);
+        self.shown = shown;
+        if remaining > 0 || self.shown.omitted > 0 {
+            self.done = false;
+        } else if self.open && self.shown.omitted_pending == 0 && self.shown.entries.iter().all(|e| e.outcome.is_some()) {
+            self.open = false;
+            self.done = true;
+            self.last = Some(Instant::now());
+        }
+        if self.open && moved && remaining > 0 && let Some(slot) = focused {
+            window.focus(&self.rows[slot.min(remaining - self.start - 1)], cx);
+        }
+    }
+}
+
+impl FreshSettings {
+    pub(super) fn observe_saves(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(log) = self.source.save_issues() else { return };
+        let owner = log.window();
+        let (initial, mut changes) = log.subscribe();
+        let shown = changes.view();
+        let completed = changes.completed_revision();
+        let watch = cx.spawn_in(window, async move |this, cx| {
+            let mut revision = initial.revision;
+            while let Some(snapshot) = changes.changed().await {
+                if snapshot.revision <= revision {
+                    continue;
+                }
+                revision = snapshot.revision;
+                let shown = changes.view();
+                let completed = changes.completed_revision();
+                if this.update_in(cx, |this, window, cx| {
+                    let Some(review) = &mut this.issues else { return };
+                    let reload = completed > review.completed;
+                    review.completed = completed;
+                    review.update(shown, window, cx);
+                    this.general.outstanding = review.waiting();
+                    if reload {
+                        review.checking = true;
+                        this.reload(cx);
+                    }
+                    if this.at == GENERAL {
+                        this.fill(window, cx);
+                    }
+                    cx.notify();
+                }).is_err() {
+                    break;
+                }
+            }
+        });
+        let entry = cx.focus_handle();
+        self._heard.push(cx.on_focus_out(&entry, window, |this, _, _, cx| {
+            if this.issues.as_ref().is_some_and(|review| review.done) {
+                this.close_review(cx);
+            }
+        }));
+        let review = Review {
+            log,
+            owner,
+            shown,
+            completed,
+            local: HashMap::new(),
+            changed: HashSet::new(),
+            checking: true,
+            keeping: None,
+            open: false,
+            done: false,
+            start: 0,
+            entry,
+            rows: std::array::from_fn(|_| cx.focus_handle()),
+            last: None,
+            _watch: watch,
+        };
+        self.general.outstanding = review.waiting();
+        self.issues = Some(review);
+    }
+
+    pub(super) fn close_review(&mut self, cx: &mut Context<Self>) {
+        if let Some(review) = &mut self.issues {
+            review.open = false;
+            review.done = false;
+            review.start = 0;
+            review.keeping = None;
+            cx.notify();
+        }
+    }
+}

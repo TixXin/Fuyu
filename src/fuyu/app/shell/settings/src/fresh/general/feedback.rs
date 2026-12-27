@@ -15,7 +15,7 @@ impl Setting {
         }
     }
 
-    fn label(self) -> Word {
+    pub(in crate::fresh) fn label(self) -> Word {
         match self {
             Self::Language(Language::System) => Word::FollowSystem,
             Self::Language(Language::Chinese) => Word::ChineseLanguage,
@@ -57,7 +57,8 @@ impl Notice {
     }
 
     fn actions(&self, undo: Option<Change>) -> impl Iterator<Item = Action> + use<> {
-        let retry = matches!(self.result, Outcome::Failed(_)) && self.current == Some(self.change.from);
+        let retry = !matches!(self.change.to, Setting::Login(_))
+            && matches!(self.result, Outcome::Failed(_)) && self.current == Some(self.change.from);
         let undo = undo.filter(|next| next.to.key() == self.change.to.key() && Some(next.from) == self.current);
         let distinct = retry && undo.is_none_or(|next| next.to != self.change.to);
         distinct.then_some(Action::Retry(self.change)).into_iter().chain(undo.map(Action::Undo))
@@ -144,7 +145,7 @@ impl General {
         let label = format!("{} · {}", short.text(lang), target.text(lang));
         let name = format!("{} · {} · {}", next.to.feedback_title().text(lang), verb.text(lang), target.text(lang));
         let this = cx.entity().downgrade();
-        let busy = self.pending.contains(next.to.key()) || shortcut && !self.pending.is_empty();
+        let busy = self.saving(next.to.key()) || shortcut && !self.pending.is_empty();
         let button = Button::new(("action", index), label)
             .name(name)
             .size(Size::S)
@@ -195,10 +196,10 @@ impl General {
         Some(Button::new("keep", label)
             .name(format!("{title} · {label} · {}", current.label().text(lang)))
             .size(Size::S)
-            .disabled(self.pending.contains(key))
+            .disabled(self.saving(key))
             .on_press(move |_, cx| {
                 let _ = this.update(cx, |this, cx| {
-                    if this.at != GENERAL || this.general.pending.contains(key) {
+                    if this.at != GENERAL || this.general.saving(key) {
                         return;
                     }
                     let notices = &mut this.general.notices;
