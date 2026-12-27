@@ -35,6 +35,7 @@ mod phones;
 mod pick;
 mod pins;
 mod places;
+mod plugin_secrets;
 mod plugins;
 mod proxy;
 #[cfg(windows)]

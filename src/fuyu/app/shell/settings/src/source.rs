@@ -460,6 +460,14 @@ pub trait Source: Send + Sync + 'static {
         Err(crate::PluginPatchError::Unavailable)
     }
 
+    fn is_secret_kept(&self, _expected: &crate::PluginSnapshot, _key: &str) -> Result<bool, crate::SecretError> {
+        Err(crate::SecretError::Unavailable)
+    }
+
+    fn keep_secret(&self, _expected: &crate::PluginSnapshot, _key: &str, _secret: Option<&str>) -> Result<(), crate::SecretError> {
+        Err(crate::SecretError::Unavailable)
+    }
+
     fn plugin_states(&self) -> Option<app_kernel::PluginStates> {
         None
     }

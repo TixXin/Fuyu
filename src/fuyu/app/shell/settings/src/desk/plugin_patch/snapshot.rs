@@ -43,7 +43,7 @@ impl PluginSnapshot {
         Self(Arc::new(Origin::Installed { manifest, snapshot }))
     }
 
-    pub(super) fn installed_parts(&self) -> Option<(&Arc<Manifest>, &SettingsSnapshot)> {
+    pub(in crate::desk) fn installed_parts(&self) -> Option<(&Arc<Manifest>, &SettingsSnapshot)> {
         match self.0.as_ref() {
             Origin::Installed { manifest, snapshot } => Some((manifest, snapshot)),
             Origin::Demo { .. } => None,
@@ -75,7 +75,7 @@ impl PluginSnapshot {
         })
     }
 
-    fn same_owner(&self, other: &Self) -> bool {
+    pub(crate) fn same_owner(&self, other: &Self) -> bool {
         match (self.0.as_ref(), other.0.as_ref()) {
             (Origin::Installed { manifest: a, .. }, Origin::Installed { manifest: b, .. }) => Arc::ptr_eq(a, b),
             (Origin::Demo { plugin: a, .. }, Origin::Demo { plugin: b, .. }) => a == b,
