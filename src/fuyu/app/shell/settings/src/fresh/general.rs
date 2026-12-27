@@ -14,7 +14,7 @@ use gpui::{AnyElement, Context, FocusHandle, SharedString, Window};
 
 pub(super) use self::save::{Change, Setting};
 use self::save::{Outcome, Receipt};
-use super::{FreshSettings, known::Known};
+use super::{FreshSettings, known::Known, undo::UndoOf};
 use crate::{AtLogin, SaveId, SaveRequest, Word, language, pages::GENERAL, startup};
 
 pub(super) const SHOW: &str = "show-island";
@@ -100,6 +100,10 @@ pub(super) struct General {
 }
 
 impl General {
+    pub(super) fn has_undo(&self) -> bool {
+        !self.pending.is_empty() || self.undo.is_some()
+    }
+
     pub(super) fn saving(&self, key: &str) -> bool {
         self.pending.contains(key) || self.outstanding.contains(key)
     }
@@ -260,6 +264,6 @@ impl FreshSettings {
     }
 
     pub(super) fn general_feedback(&self, theme: &Theme, cx: &Context<Self>) -> Vec<AnyElement> {
-        self.general.feedback(theme, cx)
+        self.general.feedback(self.undo_keys(UndoOf::Page, cx), theme, cx)
     }
 }

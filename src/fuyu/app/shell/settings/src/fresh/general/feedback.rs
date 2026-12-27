@@ -1,4 +1,4 @@
-use app_kit::{Lang, Size, Theme, Tone, button::Button, text::Text, unit};
+use app_kit::{Lang, Size, Theme, Tone, button::{Button, ButtonStyle}, text::Text, unit};
 use app_shell_core::settings::Language;
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
@@ -128,7 +128,7 @@ impl Notice {
 }
 
 impl General {
-    fn button(&self, notice: &Notice, index: usize, action: Action, lang: Lang, cx: &Context<FreshSettings>) -> Button {
+    fn button(&self, notice: &Notice, index: usize, action: Action, keys: &'static str, lang: Lang, cx: &Context<FreshSettings>) -> Button {
         let change = notice.change;
         let (next, verb, shortcut) = match action {
             Action::Retry(next) if next.undo => (next, Word::RetryUndo, false),
@@ -160,7 +160,7 @@ impl General {
                     }
                 });
             });
-        if shortcut { button.shortcut("Ctrl+Z") } else { button }
+        if shortcut { button.icon("undo-2").style(ButtonStyle::Ghost).shortcut(keys) } else { button }
     }
 
     fn review(&self, lang: Lang, cx: &Context<FreshSettings>) -> Option<Button> {
@@ -214,7 +214,7 @@ impl General {
             }))
     }
 
-    pub(super) fn feedback(&self, theme: &Theme, cx: &Context<FreshSettings>) -> Vec<AnyElement> {
+    pub(super) fn feedback(&self, keys: &'static str, theme: &Theme, cx: &Context<FreshSettings>) -> Vec<AnyElement> {
         let lang = theme.lang;
         let mut review = self.review(lang, cx);
         self.notices.iter().enumerate().map(|(index, notice)| {
@@ -234,7 +234,7 @@ impl General {
                 .gap(theme.space(Size::S))
                 .child(div().flex_1().min_w(unit(160.0))
                     .child(Text::plain("result", message).size(Size::S).paint(tone)))
-                .children(notice.actions(self.undo).enumerate().map(|(i, action)| self.button(notice, i, action, lang, cx)))
+                .children(notice.actions(self.undo).enumerate().map(|(i, action)| self.button(notice, i, action, keys, lang, cx)))
                 .children(keep)
                 .when(last, |row| row.children(review.take()))
                 .into_any_element()

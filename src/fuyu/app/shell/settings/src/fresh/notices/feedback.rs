@@ -1,7 +1,7 @@
 use std::{rc::Rc, sync::Arc};
 
 use app_kit::{
-    Lang, Size, Theme, Tone, button::Button,
+    Lang, Size, Theme, Tone, button::{Button, ButtonStyle},
     form::{Control, Field, Section},
 };
 use gpui::{App, Context, InteractiveElement, IntoElement, ParentElement, Role,
@@ -9,6 +9,7 @@ use gpui::{App, Context, InteractiveElement, IntoElement, ParentElement, Role,
 
 use super::{Attempt, FreshSettings, NOTICES, NoticeSave, NoticeSaveError, Page, RESOLVE,
     Snapshot, Word, editor, reload_section, sections};
+use crate::fresh::undo::UndoOf;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Action {
@@ -118,7 +119,10 @@ impl Page {
                 } else if let Some((saved, change)) = &self.undo && saved == &key && !self.pending() {
                     let label = Word::NoticeUndoTo.text(lang).replace("{}", &change.target.label(lang));
                     let undo = self.action(&key, Action::Undo, Word::UndoSetting, lang);
-                    let control = Control::Custom(Rc::new(move |_, _| undo().shortcut("Ctrl+Z").into_any_element()));
+                    let control = Control::Custom(Rc::new(move |window, cx| {
+                        let keys = window.root::<FreshSettings>().flatten().map_or("", |view| view.read(cx).undo_keys(UndoOf::Page, cx));
+                        undo().icon("undo-2").style(ButtonStyle::Ghost).shortcut(keys).into_any_element()
+                    }));
                     group.fields.push(Field::new(format!("{RESOLVE}{key}"), label, control));
                 }
             }

@@ -259,6 +259,10 @@ impl Page {
         self.reconcile(snapshot);
     }
 
+    pub(super) fn has_undo(&self) -> bool {
+        self.pending() || self.undo.is_some()
+    }
+
     fn pending(&self) -> bool {
         self.attempts.values().any(|attempt| attempt.result.is_none())
     }

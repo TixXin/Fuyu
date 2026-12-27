@@ -395,7 +395,7 @@ impl Panels {
                     let words = Word::Restored.text(lang).replace("{}", &undo.to_string());
                     div().w_full().flex().items_center().gap(theme.space(Size::S))
                         .child(div().flex_1().min_w_0().pl(theme.space(Size::S)).child(Text::plain("restored", words).size(Size::S).paint(Tone::Dim)))
-                        .child(Button::new("undo-restore", Word::UndoSetting.shared(lang)).size(Size::S).icon("undo-2").shortcut(keys).on_press(move |window, cx| {
+                        .child(Button::undo("undo-restore", Word::UndoSetting.shared(lang), keys).on_press(move |window, cx| {
                             let _ = one.update(cx, |this, cx| this.undo_restore(window, cx));
                         }))
                 }))
@@ -548,7 +548,7 @@ const MANY: usize = 10;
 fn alone(group: &NavSection) -> Option<NavItem> {
     let [item] = group.items.as_slice() else { return None };
     let label = match item.label.split_once('\n') {
-        Some((_, more)) if pages::field_of(&item.id).is_none() => format!("{}\n{more}", group.title).into(),
+        Some(_) if pages::field_of(&item.id).is_none() => item.label.clone(),
         _ if pages::field_of(&item.id).is_none() => group.title.clone(),
         Some((title, more)) => format!("{title}\n{} · {more}", group.title).into(),
         None => format!("{}\n{}", item.label, group.title).into(),

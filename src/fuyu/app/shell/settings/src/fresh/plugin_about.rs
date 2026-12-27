@@ -175,18 +175,12 @@ impl FreshSettings {
             .into_any_element()
     }
 
-    pub(super) fn plugin_off(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(super) fn plugin_off(card: &Card, theme: &Theme) -> Option<AnyElement> {
         if matches!(card.status, Status::Off { why: Some(app_kernel::Why::Faults { .. }) }) || !matches!(card.status, Status::Off { .. }) || !app_kernel::supports_runtime(card.runtime) {
             return None;
         }
-        let (this, plugin) = (cx.weak_entity(), card.plugin.clone());
-        let turn_on = Button::new("turn-on", Word::PluginTurnOn.shared(theme.lang)).size(Size::S).disabled(self.busy.contains_key(&card.plugin))
-            .on_press(move |_, cx| {
-                let _ = this.update(cx, |this, cx| this.turn(plugin.clone(), true, cx));
-            });
-        Some(div().w_full().flex().items_center().gap(theme.space(Size::M))
-            .child(div().flex_1().min_w_0().child(Text::plain("off", Word::PluginOffNote.shared(theme.lang)).size(Size::S).paint(Tone::Dim)))
-            .child(turn_on)
+        Some(div().w_full()
+            .child(Text::plain("off", Word::PluginOffNote.shared(theme.lang)).size(Size::S).paint(Tone::Dim))
             .into_any_element())
     }
 

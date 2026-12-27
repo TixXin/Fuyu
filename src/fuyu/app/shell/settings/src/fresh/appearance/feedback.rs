@@ -1,4 +1,4 @@
-use app_kit::{Lang, Size, Theme, Tone, button::Button, popover::Popover, text::{Span, Text}};
+use app_kit::{Lang, Size, Theme, Tone, button::{Button, ButtonStyle}, popover::Popover, text::{Span, Text}, unit};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
     StatefulInteractiveElement, Styled, Window, div,
@@ -146,7 +146,7 @@ impl Page {
         }
     }
 
-    fn button(&self, notice: &Notice, action: Action, lines: &Lines, lang: Lang, cx: &Context<FreshSettings>) -> Button {
+    fn button(&self, notice: &Notice, action: Action, lines: &Lines, keys: &'static str, lang: Lang, cx: &Context<FreshSettings>) -> Button {
         let this = cx.entity().downgrade();
         let serial = notice.serial;
         let label = action.label(lang, self.notices.len(), lines);
@@ -164,13 +164,17 @@ impl Page {
                 let _ = this.update(cx, |this, cx| this.look_action(serial, action, window, cx));
             });
         match action {
-            Action::Undo => button.shortcut("Ctrl+Z"),
+            Action::Undo => button.icon("undo-2").style(ButtonStyle::Ghost).shortcut(keys),
             Action::Retry => button.tone(Tone::Accent),
             _ => button,
         }
     }
 
-    pub(in crate::fresh) fn feedback(&self, look: &Snapshot, theme: &Theme, cx: &Context<FreshSettings>) -> Vec<AnyElement> {
+    pub(in crate::fresh) fn has_undo(&self, look: &Snapshot) -> bool {
+        !self.pending.is_empty() || self.notices.iter().any(|notice| self.actions(notice, look).contains(&Action::Undo))
+    }
+
+    pub(in crate::fresh) fn feedback(&self, look: &Snapshot, keys: &'static str, theme: &Theme, cx: &Context<FreshSettings>) -> Vec<AnyElement> {
         let lang = theme.lang;
         self.notices.iter().enumerate().map(|(index, notice)| {
             let current = notice.current(look);
@@ -181,8 +185,8 @@ impl Page {
             }
             let more = details(&lines, lang);
             let buttons = (!actions.is_empty() || more.is_some()).then(|| {
-                div().flex().flex_wrap().items_center().gap(theme.space(Size::S))
-                    .children(actions.into_iter().map(|action| self.button(notice, action, &lines, lang, cx)))
+                div().flex_none().max_w_full().flex().flex_wrap().items_center().gap(theme.space(Size::S))
+                    .children(actions.into_iter().map(|action| self.button(notice, action, &lines, keys, lang, cx)))
                     .children(more)
             });
             let values = div()
@@ -195,12 +199,14 @@ impl Page {
                 .aria_label(lines.spoken)
                 .w_full()
                 .flex()
-                .flex_col()
-                .gap(theme.space(Size::Xs))
-                .child(Text::plain("result", lines.heading).size(Size::S).paint(lines.tone))
-                .child(values)
-                .children(lines.before.map(|before| detail("before", before).paint(Tone::Dim)))
-                .children(lines.hint.map(|hint| Text::plain("hint", hint).size(Size::S).lines(2).expands(false)))
+                .flex_wrap()
+                .items_center()
+                .gap(theme.space(Size::S))
+                .child(div().flex_1().min_w(unit(220.0)).flex().flex_col().gap(theme.space(Size::Xs))
+                    .child(Text::plain("result", lines.heading).size(Size::S).paint(lines.tone))
+                    .child(values)
+                    .children(lines.before.map(|before| detail("before", before).paint(Tone::Dim)))
+                    .children(lines.hint.map(|hint| Text::plain("hint", hint).size(Size::S).lines(2).expands(false))))
                 .children(buttons)
                 .into_any_element()
         }).collect()

@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use app_kit::{
     Look, Size, Spec, Theme, Tone,
-    button::{Button, ButtonStyle},
+    button::Button,
     look_card::{Colors, LookCard, LookWall},
     side_shell::SideShell,
     text::Text,
@@ -62,7 +62,6 @@ impl FreshSettings {
         self.known.look.shown.wear(preset);
         self.known.island.corner_radius = preset.radius;
         self.worn.get_or_insert(before);
-        self.left_page();
         self.can_undo(UndoOf::Theme);
         self.changes += 1;
         self.problem = None;
@@ -135,7 +134,7 @@ impl FreshSettings {
         });
         let undo = self.worn.is_some().then(|| {
             let this = cx.weak_entity();
-            Button::new("undo-theme", Word::UndoSetting.shared(lang)).icon("undo-2").style(ButtonStyle::Ghost).size(Size::S).shortcut(self.undo_keys(UndoOf::Theme, cx)).on_press(move |window, cx| {
+            Button::undo("undo-theme", Word::UndoSetting.shared(lang), self.undo_keys(UndoOf::Theme, cx)).on_press(move |window, cx| {
                 let _ = this.update(cx, |this, cx| this.take_off(window, cx));
             })
         });

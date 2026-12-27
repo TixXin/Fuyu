@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{App, ElementId, FocusHandle, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder, px, rgb, transparent_black};
 
-use crate::{control::{Cut, Lettered, Press}, icon::Icon, theme::{Radius, Size, Theme, lively, unit}, tween::Tween};
+use crate::{control::{Cut, Lettered, Press}, icon::Icon, theme::{Radius, Size, Theme, Tone, lively, unit}, tween::Tween};
 
 const LIGHT_INK: u32 = 0xf8_f6f0;
 const DARK_INK: u32 = 0x18_181e;
@@ -94,7 +94,7 @@ impl RenderOnce for LookCard {
             .child(div().min_w_0().cut().sized(&theme, Size::S).font_weight(FontWeight::SEMIBOLD).text_color(ink).child("09:41"))
             .child(div().flex_none().w(unit(10.0)).h(unit(4.0)).rounded_full().bg(accent));
         let focus = theme.colors.focus;
-        let edge = theme.colors.accent.opacity(lit);
+        let around = theme.wash(Tone::Accent).opacity(lit);
         let art = div()
             .relative()
             .w_full()
@@ -105,8 +105,7 @@ impl RenderOnce for LookCard {
             .flex()
             .justify_center()
             .items_start()
-            .child(island)
-            .child(div().absolute().inset_0().rounded(theme.radius(Radius::Medium)).border(px(2.0)).border_color(edge));
+            .child(island);
         let label = div()
             .w_full()
             .flex()
@@ -114,7 +113,7 @@ impl RenderOnce for LookCard {
             .justify_center()
             .gap(unit(4.0))
             .sized(&theme, Size::S)
-            .text_color(if picked { theme.colors.text } else { theme.colors.dim })
+            .text_color(if picked { theme.colors.accent } else { theme.colors.dim })
             .when(picked, |made| made.child(Icon::new("check").size(Size::Xs)))
             .child(div().min_w_0().cut().child(name.clone()));
         div()
@@ -129,6 +128,7 @@ impl RenderOnce for LookCard {
             .rounded(theme.radius(Radius::Large))
             .border(px(EDGE))
             .border_color(transparent_black())
+            .bg(around)
             .flex()
             .flex_col()
             .gap(theme.space(Size::S))

@@ -52,7 +52,7 @@ fn dressed(theme: &Theme, first: Option<AnyElement>, lead: Option<AnyElement>, n
         .h(theme.control_height(Size::L))
         .max_w(unit(WIDEST))
         .min_w_0()
-        .flex_none()
+        .flex_initial()
         .flex()
         .items_center()
         .gap(unit(7.0))

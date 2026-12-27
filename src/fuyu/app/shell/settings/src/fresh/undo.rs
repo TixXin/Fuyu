@@ -48,15 +48,22 @@ impl FreshSettings {
             UndoOf::Restore => self.panels.is_restoring(),
             UndoOf::Theme => self.at == LOOK && self.worn.is_some(),
             UndoOf::Topic => self.has_topic_undo(),
-            UndoOf::Page => true,
+            UndoOf::Page => self.page_waits(),
+        }
+    }
+
+    fn page_waits(&self) -> bool {
+        match self.at.as_ref() {
+            GENERAL => self.general.has_undo(),
+            LOOK => self.appearance.has_undo(&self.known.look),
+            NOTICES => self.notices.has_undo(),
+            _ => false,
         }
     }
 
     pub(super) fn undo_keys(&self, what: UndoOf, cx: &App) -> &'static str {
-        if self.undos.contains(&UndoOf::Page) {
-            return "";
-        }
-        let last = self.undos.iter().rev().find(|one| self.waits(**one, cx));
-        if last == Some(&what) { KEYS } else { "" }
+        let last = self.undos.iter().rev().copied().find(|one| self.waits(*one, cx))
+            .or_else(|| self.page_waits().then_some(UndoOf::Page));
+        if last == Some(what) { KEYS } else { "" }
     }
 }

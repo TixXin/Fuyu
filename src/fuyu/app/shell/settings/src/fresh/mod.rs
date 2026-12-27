@@ -511,7 +511,7 @@ impl FreshSettings {
                     .gap(unit(14.0))
                     .children(card.map(|card| Stack::new("head").fill(Fill::Card).padded(Size::L).child(self.plugin_head(card, lang, cx))))
                     .children(card.and_then(|card| self.plugin_news(card, theme, cx)))
-                    .children(card.and_then(|card| self.plugin_off(card, theme, cx)).filter(|_| !self.bare))
+                    .children(card.and_then(|card| Self::plugin_off(card, theme)).filter(|_| !self.bare))
                     .children(settings)
                     .children(self.plugin_beside())
                     .children(card.map(|card| self.plugin_about(card, theme, cx)))),

@@ -92,7 +92,11 @@ impl FreshSettings {
             self.offer_apps(&mut sections, lang);
         }
         if self.at == SHORTCUTS {
-            sections.sort_by_key(|section| section.fields.iter().all(|field| matches!(field.control, app_kit::form::Control::Toggle(_))));
+            let is_habit = |section: &Section| section.fields.iter().all(|field| matches!(field.control, app_kit::form::Control::Toggle(_)));
+            for section in sections.iter_mut().filter(|section| is_habit(section)) {
+                section.title = Word::KeysArrows.shared(lang);
+            }
+            sections.sort_by_key(is_habit);
         }
         sections
     }
@@ -339,7 +343,7 @@ impl FreshSettings {
         let message: SharedString = format!("{} · {}", done.title, word.text(lang)).into();
         let this = cx.weak_entity();
         let undo = (!done.undone && done.from.is_some()).then(|| {
-            Button::new("undo-topic", Word::UndoSetting.shared(lang)).size(Size::S).icon("undo-2").shortcut(self.undo_keys(UndoOf::Topic, cx)).on_press(move |window, cx| {
+            Button::undo("undo-topic", Word::UndoSetting.shared(lang), self.undo_keys(UndoOf::Topic, cx)).on_press(move |window, cx| {
                 let _ = this.update(cx, |this, cx| this.undo_topic(window, cx));
             })
         });

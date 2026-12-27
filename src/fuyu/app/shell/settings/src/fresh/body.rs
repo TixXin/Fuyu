@@ -14,7 +14,7 @@ use gpui::{
     Styled, Window, div,
 };
 
-use super::{FreshSettings, backup, pages};
+use super::{FreshSettings, backup, pages, undo::UndoOf};
 use crate::pages::{GENERAL, LAYOUT, LOOK, MARKET, TROUBLE};
 
 pub(super) const FORM_WIDTH: f32 = 920.0;
@@ -98,7 +98,7 @@ impl FreshSettings {
                 latest = notices.pop();
                 column = column.children(notices);
             } else if self.at == LOOK {
-                let mut feedback = self.appearance.feedback(&self.known.look, theme, cx);
+                let mut feedback = self.appearance.feedback(&self.known.look, self.undo_keys(UndoOf::Page, cx), theme, cx);
                 latest = feedback.pop();
                 column = column.children(feedback);
             } else {

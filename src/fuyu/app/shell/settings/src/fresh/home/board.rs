@@ -233,7 +233,8 @@ impl FreshSettings {
             spec.empty_reason = Word::BarUnavailable.shared(lang);
             return spec;
         }
-        if !board.items.iter().any(|item| board.editable(&item.id)) && self.stage.idle.is_empty() {
+        let is_here = stage.island.is_some();
+        if is_here && !board.items.iter().any(|item| board.editable(&item.id)) && self.stage.idle.is_empty() {
             let has_plugins = !self.known.facts.cards.is_empty();
             let runs = self.known.facts.cards.iter().any(|card| !matches!(card.status, Status::Off { .. }));
             spec.disabled = stage.unreadable;
@@ -249,7 +250,7 @@ impl FreshSettings {
         let mut trays: [Vec<Row>; 5] = Default::default();
         for item in items {
             let id = SharedString::from(item.id.clone());
-            if board.origins[&item.id].lock == Some(Word::BarMissing) || board.is_idle(&item.id, &self.known.facts.bar) {
+            if board.origins[&item.id].lock == Some(Word::BarMissing) || is_here && board.is_idle(&item.id, &self.known.facts.bar) {
                 continue;
             }
             if stage.busy || !board.editable(&id) {

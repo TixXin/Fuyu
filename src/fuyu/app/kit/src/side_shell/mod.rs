@@ -260,7 +260,10 @@ impl RenderOnce for SideShell {
             None => strip,
         };
         let strip = match trail {
-            Some(trail) => strip.trail(taken(on_left) + Self::INSET - BEFORE_WORDS, trail),
+            Some(trail) => {
+                let trail = scope(Rc::clone(&theme), trail);
+                strip.trail(taken(on_left) + Self::INSET - BEFORE_WORDS, if slid > 0.5 { trail.still() } else { trail })
+            }
             None => strip,
         };
         let frame = div()

@@ -15,7 +15,7 @@ pub use blocks::{FormAction, Record, RecordEdit, Request};
 pub use reset::FormReset;
 pub use spec::{Control, Field, FormSpec, Section, Sounds, Value};
 
-use crate::{badge::Badge, button::Button, choice::Choice, control::{Cut, FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, popup::watch_bounds, select::Select, slider::Slider, textarea::{Textarea, TextareaSent, TextareaSpec}, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::{Lang, Word}};
+use crate::{badge::Badge, button::{Button, ButtonStyle}, choice::Choice, control::{Cut, FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, popup::watch_bounds, select::Select, slider::Slider, textarea::{Textarea, TextareaSent, TextareaSpec}, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::{Lang, Word}};
 
 use catch::Listening;
 use items::Items;
@@ -469,6 +469,12 @@ impl Form {
                 .gap(theme.space(Size::S))
                 .child(Badge::new(crate::badge::BadgeKind::Dot).paint(*tone))
                 .child(div().min_w_0().cut().child(text.clone()))
+                .children((!field.go.is_empty()).then(|| {
+                    let (this, key) = (cx.entity().downgrade(), field.key.clone());
+                    Button::icon_only("go", "external-link", field.go.clone()).style(ButtonStyle::Ghost).size(Size::S).on_press(move |_, cx| {
+                        let _ = this.update(cx, |_, cx| cx.emit(FormEvent::Press(key.clone())));
+                    })
+                }))
                 .into_any_element(),
             Control::Button { label, tone, confirm } => {
                 let (this, key) = (cx.entity().downgrade(), field.key.clone());

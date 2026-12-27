@@ -103,7 +103,7 @@ fn translated_sources_match_by_full_id_even_when_the_other_language_is_reordered
         });
         let mut changes = Changes::default();
         index.ordinary_rows(old::NOTICES, at, pair, lang, &mut changes);
-        let changes = changes.finish(&index.pages);
+        let changes = changes.finish(&index.pages, &index.parents);
         assert_eq!(items(&changes).map(|row| row.id.as_ref()).collect::<Vec<_>>(), [PINE]);
         for query in ["Pine countdown", "计时器 @pine", "@pine/timer#end"] {
             let groups = index.search(query, &known, lang);

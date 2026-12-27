@@ -391,7 +391,7 @@ fn the_keys_for_turning_pages_are_drawn_as_the_ones_that_turn_them(cx: &mut Test
     assert_eq!(
         labels,
         if mac {
-            ["⌥", "⌃", "⌃⌥", "⌥⇧", "⌃⇧"]
+            ["⌥ Option", "⌃ Control", "⌃⌥ Control + Option", "⌥⇧ Option + Shift", "⌃⇧ Control + Shift"]
         } else {
             ["Alt", "Ctrl", "Ctrl + Alt", "Alt + Shift", "Ctrl + Shift"]
         }
