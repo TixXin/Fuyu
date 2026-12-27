@@ -76,7 +76,7 @@ words! {
     PhoneHelp: "指纹 {print}，{since} 起配对", "Fingerprint {print}, paired since {since}";
     PhonesHint: "手机上看到的命令由手机远控插件转过去。手机每次点「允许」都有记录，写明是哪台手机", "The command a phone shows is passed on by the phone remote plugin. Every Allow from a phone is noted, with the name of the phone";
     Settings: "设置", "Settings";
-    TabHome: "首页", "Home";
+    TabHome: "浮屿", "Fuyu";
     TabGeneral: "通用", "General";
     TabLook: "外观", "Appearance";
     LookColors: "岛的颜色", "Island colors";
@@ -171,7 +171,7 @@ words! {
     BarNoneYet: "开着的插件还没有能放上岛的组件", "The plugins that are on have no items for the island yet";
     ToPlugins: "去打开插件", "Go to plugins";
     PlacesOff: "{} 个插件停着，打开后会出现在这里", "{} plugins are off. They show up here once they are on";
-    TabsAtHome: "在首页切到「展开」就能排", "Arrange them on the home page, under Open";
+    TabsAtHome: "在「浮屿」页排先后", "Arrange them on the Fuyu page";
     RestoreSkipped: "还有 {} 项要到它的页面里改", "{} more have to be changed on their own pages";
     SearchTotal: "共 {} 项", "{} results";
     Uninstalled: "已卸载 {}", "{} was uninstalled";

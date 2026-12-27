@@ -205,7 +205,7 @@ impl FreshSettings {
 
     pub(super) fn turn_stage(&self, window: &mut Window, cx: &mut Context<Self>) {
         let open = match self.at.as_ref() {
-            "panel" => true,
+            pages::HOME | "panel" => true,
             crate::pages::LOOK | "bar" | "tuck" => false,
             _ => return,
         };

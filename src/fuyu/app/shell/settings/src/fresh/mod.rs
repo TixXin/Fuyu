@@ -279,6 +279,7 @@ impl FreshSettings {
         if !hidden {
             made.observe_saves(window, cx);
         }
+        made.turn_stage(window, cx);
         made.reload(cx);
         made
     }
