@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use app_kit::{
-    Opt, Size, Theme, Tone,
+    Draw, Lang, Opt, Size, Theme, Tone,
     button::{Button, ButtonStyle},
     form::{Control, Value},
     group_order::{GroupOrder, OrderEvent, OrderSpec, Tray, TrayKind},
@@ -38,6 +38,16 @@ impl Tabs {
 }
 
 impl FreshSettings {
+    pub(super) fn to_market(&self, lang: Lang, cx: &Context<Self>) -> Draw {
+        let this = cx.weak_entity();
+        Rc::new(move |_, _| {
+            let this = this.clone();
+            Button::new("to-market", Word::BrowseMarket.shared(lang)).icon("package").on_press(move |window, cx| {
+                let _ = this.update(cx, |this, cx| this.enter(old::MARKET.into(), window, cx));
+            }).into_any_element()
+        })
+    }
+
     fn tabs_shown(&self, theme: &Theme) -> Option<Shown> {
         let now = self.known.now(theme.lang);
         let key = row::key(FIELD);
@@ -54,6 +64,7 @@ impl FreshSettings {
         let mut spec = OrderSpec::new(Word::TabsTitle.shared(lang));
         spec.scroll = Some(self.scroll.clone());
         spec.empty_reason = Word::TabsNone.shared(lang);
+        spec.next = Some(self.to_market(lang, cx));
         if let Some(Shown { options, on, least }) = self.tabs_shown(&theme) {
             let made = |option: &Opt| {
                 let plugin = option.id.split(['/', '#']).next().unwrap_or_default();

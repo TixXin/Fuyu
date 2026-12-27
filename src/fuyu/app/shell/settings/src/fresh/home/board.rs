@@ -225,8 +225,9 @@ impl FreshSettings {
         let board = &stage.board;
         let mut spec = OrderSpec::new(Word::BarItems.shared(lang));
         spec.scroll = Some(self.scroll.clone());
-        spec.disabled = stage.unreadable || !board.items.iter().any(|i| board.editable(&i.id));
+        spec.disabled = stage.unreadable || (!board.items.is_empty() && !board.items.iter().any(|i| board.editable(&i.id)));
         spec.empty_reason = if self.known.facts.bar.is_empty() { Word::BarEmpty } else { Word::BarInactive }.shared(lang);
+        spec.next = self.known.facts.bar.is_empty().then(|| self.to_market(lang, cx));
         if board.invalid {
             spec.empty_reason = Word::BarUnavailable.shared(lang);
             return spec;

@@ -201,7 +201,7 @@ words! {
     BarUnavailable: "暂时读不到组件设置，已暂停编辑。", "Item settings are unavailable. Editing is paused.";
     BarNoIsland: "岛暂不可用。可以还原已存的设置，等岛回来再移动组件。", "The island is unavailable. You can reset saved items now and move them when it returns.";
     BarNoPreview: "岛暂不可用，没法预览或移动组件。", "The island is unavailable. Preview and moves are paused.";
-    BarEmpty: "还没有收起时能显示的组件", "No items for the closed island yet";
+    BarEmpty: "岛上还没有东西可摆。装上插件，它们的组件就会出现在这里", "Nothing to arrange yet. Install plugins and their items show up here";
     BarInactive: "插件暂时没有提供组件", "No plugin items are active right now";
     BarWaiting: "插件暂未提供组件，已保留原来的位置。", "No items are active. Saved positions are kept.";
     TabsTitle: "展开时的页面", "Pages on the open island";
@@ -211,7 +211,7 @@ words! {
     TabsAllOn: "都显示了", "All pages are shown";
     TabsHide: "不显示", "Hide";
     TabsShow: "显示", "Show";
-    TabsNone: "装上带页面的插件后，在这里排先后", "Install plugins with pages to arrange them here";
+    TabsNone: "展开的岛还没有页面。装上插件，在这里排先后", "The open island has no pages yet. Install plugins and arrange them here";
     BarDisabled: "已停用", "Disabled";
     BarAway: "暂缺", "Unavailable";
     BarMissing: "缺少插件", "Plugin missing";
