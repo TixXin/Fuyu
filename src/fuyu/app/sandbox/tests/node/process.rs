@@ -6,7 +6,7 @@ mod parent;
 use std::{fs, sync::{Arc, atomic::Ordering}, time::Duration};
 
 use app_kernel::{Ending, Fault, Hears, Launch, Refusal, Runner};
-use fuyu_api::PluginRuntime;
+use fuyu_api::{Outbound, PluginRuntime, read_batch};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
@@ -173,7 +173,8 @@ export default definePlugin({
   start(_, cx) {
     cx.provide(DbV1, {
       async query({params}, request) {
-        const page = {columns:["i","f","b","n"], rows:[params]}
+        if (params[0] !== 1n || params[1] !== 1 || params[4] !== 1.25) throw Error("SQL number type lost")
+        const page = {columns:["i","f","b","n","tagged"], rows:[params]}
         request.part(page)
         await Promise.resolve()
         request.part(page)
@@ -186,15 +187,23 @@ export default definePlugin({
     let mut one = bench.node("@t/sql", &script, 64).await;
     let start = r#"[{"start":{"id":1,"protocol":1,"locale":"en","data_dir":"","settings":{},"utc_offset_min":0}}]"#;
     assert_eq!(one.ask(start).await, answer(r#"[{"done":{"id":1,"body":{"serves":["db/v1"]}}}]"#));
-    let call = r#"[{"call":{"id":2,"caller":[],"service":"db/v1","method":"query","body":{"db":1,"params":[1,1.0,{"base64":"/w=="},null]}}}]"#;
+    let call = r#"[{"call":{"id":2,"caller":[],"service":"db/v1","method":"query","body":{"db":1,"params":[1,1.0,{"base64":"/w=="},null,{"f":"1.25e0"}]}}}]"#;
     one.copy.turn(1, call.as_bytes().to_vec());
     for last in [true, false] {
         let Heard::Answer(bytes, final_frame) = one.next().await else { panic!("missing query page") };
         assert_eq!(final_frame, last);
-        let body: Value = serde_json::from_slice(&bytes).unwrap();
-        let row = &body[0]["part"]["body"]["rows"][0];
-        assert_eq!(row, &json!([1, 1.0, {"base64":"/w=="}, null]));
-        assert!(row[0].is_i64() && row[1].is_f64());
+        let batch = read_batch::<Outbound>(&bytes);
+        let Some(Ok(Outbound::Part { id: 2, body })) = batch.first() else {
+            panic!("missing query page: {batch:?}");
+        };
+        let page: Value = serde_json::from_str(body.get()).unwrap();
+        let row = &page["rows"][0];
+        assert_eq!(row, &json!([1, {"f":"1e0"}, {"base64":"/w=="}, null, {"f":"1.25e0"}]));
+        assert_eq!(row[0].as_i64(), Some(1));
+        for (index, expected) in [(1, 1.0), (4, 1.25)] {
+            let real = row[index]["f"].as_str().unwrap().parse::<f64>().unwrap();
+            assert_eq!(real, expected);
+        }
     }
     stop(&bench, "@t/sql", &one).await;
 }
