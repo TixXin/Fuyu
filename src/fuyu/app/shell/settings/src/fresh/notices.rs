@@ -1,22 +1,24 @@
+mod editor;
+mod feedback;
 mod setting;
 mod sources;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use app_kit::{
     Lang, Opt, Tone,
     form::{Control, Field, FormEvent, Section, Value},
-    input::Limits,
+    input::{EditorFocus, Limits, editor_focus},
 };
 use app_shell_core::arbiter::notices::{Mode, Notices};
-use gpui::{Context, SharedString, Window};
+use gpui::{Context, FocusHandle, SharedString, Window};
 
 pub(super) use self::setting::{MODE, PAUSED, SECONDS, SOURCE};
 use self::setting::{MODES, STATES, Setting, enabled, mode_option, source_id, state_option};
 use super::FreshSettings;
-use crate::{NoticeSave, NoticeSaveError, Offer, Source, Word, pages::NOTICES};
+use crate::{NoticeSave, NoticeSaveError, NoticeSnapshot, NoticeSourceState, Offer, Source, Word, pages::NOTICES};
 
 const RELOAD: &str = "notices/reload";
 const RESOLVE: &str = "resolve/";
@@ -26,21 +28,52 @@ pub(super) struct Snapshot {
     values: Notices,
     error: Option<String>,
     sources: Vec<Offer>,
-    confirmed: bool,
+    raw: Option<Arc<NoticeSnapshot>>,
 }
 
 impl Snapshot {
     pub(super) fn read(source: &dyn Source) -> Self {
-        let (values, error) = source.notices();
-        let confirmed = error.is_none();
-        Self { values, error, sources: sources::available(source.notice_sources()), confirmed }
+        let Some(raw) = source.notice_snapshot() else { return Self::default() };
+        let (values, error) = raw.notices();
+        let sources = sources::available(raw.sources().unwrap_or_default().to_vec());
+        Self { values, error, sources, raw: Some(Arc::new(raw)) }
     }
 
     pub(super) fn index_sections(&self, lang: Lang) -> Vec<Section> {
-        if !self.confirmed {
+        if self.raw.is_none() {
             return Vec::new();
         }
         make_sections(self, lang, true)
+    }
+
+    fn problem(&self) -> Option<Word> {
+        if self.error.is_some() {
+            Some(Word::NoticeInvalid)
+        } else {
+            self.raw.is_none().then_some(Word::NoticeSnapshotMissing)
+        }
+    }
+
+    fn check(&self, change: &Change) -> Result<(), Word> {
+        if let Some(reason) = self.problem() {
+            return Err(reason);
+        }
+        let current = self.raw.as_ref().ok_or(Word::NoticeSnapshotMissing)?;
+        if let Setting::Source((plugin, id), _) = &change.target {
+            match current.source_state(plugin, id) {
+                NoticeSourceState::Missing => return Err(Word::NoticeGone),
+                NoticeSourceState::Unknown | NoticeSourceState::NoKernel => return Err(Word::NoticeCatalogMissing),
+                NoticeSourceState::Blocked | NoticeSourceState::Disabled | NoticeSourceState::Paused => {
+                    return Err(Word::NoticeInactive);
+                }
+                NoticeSourceState::Ready(_) => {}
+            }
+        }
+        change.from.check_sources(current, &change.target.edit()).map_err(|_| Word::NoticeReplaced)?;
+        if matches!(change.target, Setting::Seconds(_)) && self.values.mode != Mode::Panel {
+            return Err(Word::NoticeDurationFirst);
+        }
+        Ok(())
     }
 }
 
@@ -82,7 +115,7 @@ fn make_sections(snapshot: &Snapshot, lang: Lang, for_index: bool) -> Vec<Sectio
     let mut pause = Field::new(PAUSED, Word::NoticePause.shared(lang), Control::Toggle(values.paused))
         .default(Value::Flag(defaults.paused));
     if values.paused {
-        pause.help = Word::NoticePaused.shared(lang);
+        pause.help = Word::NoticeResumeHint.shared(lang);
     }
     let mut style = Section {
         title: Word::NoticeStyle.shared(lang),
@@ -130,109 +163,104 @@ fn make_sections(snapshot: &Snapshot, lang: Lang, for_index: bool) -> Vec<Sectio
         ));
     }
     if by_source.fields.is_empty() {
-        by_source.hint = Word::NoticeEmpty.shared(lang);
+        by_source.hint = if snapshot.raw.as_ref().is_some_and(|raw| raw.sources().is_none()) {
+            Word::NoticeCatalogMissing.shared(lang)
+        } else {
+            Word::NoticeEmpty.shared(lang)
+        };
+    } else if !for_index {
+        by_source.hint = Word::NoticeDefaultHint.shared(lang);
     }
     vec![Section { fields: vec![pause], ..Section::default() }, style, by_source]
 }
 
 type Outcome = Result<NoticeSave, NoticeSaveError>;
 
-struct Attempt {
+#[derive(Clone)]
+struct Change {
+    from: Arc<NoticeSnapshot>,
     target: Setting,
-    result: Option<Outcome>,
+    undo: bool,
 }
 
-impl Attempt {
-    fn feedback(&self, field: &mut Field, lang: Lang) -> Option<Field> {
-        match self.result {
-            None => field.blocked = Word::SavingSetting.shared(lang),
-            Some(Ok(saved)) => {
-                let message = match saved {
-                    NoticeSave::Saved => Word::SavedSetting,
-                    NoticeSave::Unchanged => Word::NoticeUnchanged,
-                };
-                field.help = if field.help.is_empty() {
-                    message.shared(lang)
-                } else {
-                    format!("{} · {}", field.help, message.text(lang)).into()
-                };
-            }
-            Some(Err(reason)) => return Some(self.decision(&field.key, reason, lang)),
-        }
-        None
+impl Change {
+    fn original(&self) -> Setting {
+        self.target.current(&self.from.notices().0)
     }
 
-    fn decision(&self, key: &str, reason: NoticeSaveError, lang: Lang) -> Field {
-        let title = match reason {
-            NoticeSaveError::Conflict => Word::ChangedOutside,
-            NoticeSaveError::WriteFailed => Word::NotSaved,
-            NoticeSaveError::Unavailable => Word::NoticeUnavailable,
-            NoticeSaveError::InvalidData => Word::NoticeInvalid,
-        };
-        let apply = if reason == NoticeSaveError::Conflict { Word::NoticeApply } else { Word::RetrySetting };
-        let options = vec![Opt::new("keep", Word::NoticeKeep.shared(lang)), Opt::new("apply", apply.shared(lang))];
-        let control = Control::Choice { options, value: SharedString::default(), cards: false };
-        Field::new(format!("{RESOLVE}{key}"), title.shared(lang), control)
-            .help(Word::NoticeWanted.text(lang).replace("{}", &self.target.label(lang)))
+    fn run(&self, source: &dyn Source) -> (Outcome, Snapshot) {
+        if matches!(self.target, Setting::Seconds(_)) {
+            let latest = Snapshot::read(source);
+            if latest.check(self).is_err() {
+                return (Err(NoticeSaveError::Conflict), latest);
+            }
+        }
+        let edit = self.target.edit();
+        let result = source.edit_notices_from(&self.from, &edit);
+        let latest = Snapshot::read(source);
+        let result = result.and_then(|saved| {
+            let after = latest.raw.as_ref().ok_or(NoticeSaveError::Unavailable)?;
+            self.from.check_applied(after, &edit)?;
+            if latest.check(self).is_err() || !self.target.matches(&latest.values) {
+                return Err(NoticeSaveError::Conflict);
+            }
+            Ok(saved)
+        });
+        (result, latest)
     }
+}
+
+struct Attempt {
+    change: Change,
+    result: Option<Outcome>,
+    confirmed: bool,
 }
 
 #[derive(Default)]
 pub(super) struct Page {
-    attempts: HashMap<SharedString, Attempt>,
+    attempts: BTreeMap<SharedString, Attempt>,
+    undo: Option<(SharedString, Change)>,
+    focus: Option<(SharedString, FocusHandle)>,
+    revision: u64,
     reading: bool,
 }
 
 impl Page {
-    fn invalid(&self) -> bool {
-        self.attempts.values().any(|attempt| attempt.result == Some(Err(NoticeSaveError::InvalidData)))
-    }
-
     pub(super) fn reloaded(&mut self, snapshot: &Snapshot) {
-        if self.reading && snapshot.error.is_none() {
-            self.attempts.retain(|_, attempt| attempt.result != Some(Err(NoticeSaveError::InvalidData)));
-        }
         self.reading = false;
         self.reconcile(snapshot);
     }
 
     fn reconcile(&mut self, snapshot: &Snapshot) {
-        if snapshot.error.is_none() {
-            self.attempts.retain(|_, attempt| match attempt.result {
-                Some(Ok(_)) => attempt.target.matches(&snapshot.values),
-                Some(Err(NoticeSaveError::InvalidData)) | None => true,
-                Some(Err(_)) => !attempt.target.matches(&snapshot.values),
-            });
+        self.revision += 1;
+        if self.undo.as_ref().is_some_and(|(_, change)| {
+            snapshot.check(change).is_err() || !change.original().matches(&snapshot.values)
+        }) {
+            self.undo = None;
         }
+        self.attempts.retain(|_, attempt| {
+            !matches!(attempt.result, Some(Ok(_)))
+                || snapshot.check(&attempt.change).is_ok() && attempt.change.target.matches(&snapshot.values)
+        });
     }
 
-    fn received(&mut self, key: &str, result: Outcome, snapshot: &Snapshot) {
-        if let Some(attempt) = self.attempts.get_mut(key) {
-            let superseded = result.is_ok() && snapshot.error.is_none() && !attempt.target.matches(&snapshot.values);
-            attempt.result = Some(if superseded { Err(NoticeSaveError::Conflict) } else { result });
+    fn received(&mut self, key: &SharedString, result: Outcome, snapshot: &Snapshot) {
+        let Some(attempt) = self.attempts.get_mut(key) else { return };
+        let change = &attempt.change;
+        attempt.result = Some(result);
+        if result == Ok(NoticeSave::Saved) && let Some(after) = &snapshot.raw {
+            self.undo = (!change.undo).then(|| (key.clone(), Change {
+                from: Arc::clone(after),
+                target: change.original(),
+                undo: true,
+            }));
+            self.attempts.retain(|other, attempt| key == other || !matches!(attempt.result, Some(Ok(_))));
         }
         self.reconcile(snapshot);
     }
 
-    pub(super) fn sections(&self, snapshot: &Snapshot, lang: Lang) -> Vec<Section> {
-        if self.invalid() {
-            return vec![reload_section(Word::NoticeInvalid, self.reading, lang)];
-        }
-        if snapshot.error.is_some() {
-            return vec![reload_section(Word::NoticeUnread, self.reading, lang)];
-        }
-        let mut groups = sections(snapshot, lang);
-        if self.attempts.is_empty() {
-            return groups;
-        }
-        for group in &mut groups {
-            for mut field in std::mem::take(&mut group.fields) {
-                let extra = self.attempts.get(&field.key).and_then(|attempt| attempt.feedback(&mut field, lang));
-                group.fields.push(field);
-                group.fields.extend(extra);
-            }
-        }
-        groups
+    fn pending(&self) -> bool {
+        self.attempts.values().any(|attempt| attempt.result.is_none())
     }
 }
 
@@ -241,70 +269,81 @@ impl FreshSettings {
         if !self.loaded || self.at != NOTICES || self.notices.reading {
             return;
         }
-        if self.known.notices.error.is_some() || self.notices.invalid() {
-            if matches!(event, FormEvent::Press(key) if key == RELOAD) {
+        match event {
+            FormEvent::Press(key) if key == RELOAD && self.rows.contains(key) => {
                 self.notices.reading = true;
                 self.fill(window, cx);
                 self.reload(cx);
             }
-            return;
-        }
-        let FormEvent::Change { key, value } = event else { return };
-        if !self.rows.contains(key) {
-            return;
-        }
-        if let Some(key) = key.strip_prefix(RESOLVE) {
-            let Some(Attempt { target, result: Some(Err(_)) }) = self.notices.attempts.get(key) else { return };
-            if matches!(value, Value::Text(pick) if pick == "apply") {
-                self.save_notice(key.into(), target.clone(), window, cx);
-            } else if matches!(value, Value::Text(pick) if pick == "keep") {
-                self.notices.attempts.remove(key);
-                self.fill(window, cx);
+            FormEvent::Change { key, value } if self.rows.contains(key) => {
+                let current = &self.known.notices;
+                if let Some(from) = &current.raw && let Some(target) = Setting::from_field(key, value, current) {
+                    self.start_notice(key.clone(), Arc::clone(from), target, window, cx);
+                } else {
+                    self.fill(window, cx);
+                }
             }
-        } else if let Some(target) = Setting::from_field(key, value, &self.known.notices) {
-            self.save_notice(key.clone(), target, window, cx);
-        } else {
-            self.fill(window, cx);
+            _ => {}
         }
     }
 
-    fn save_notice(&mut self, key: SharedString, target: Setting, window: &mut Window, cx: &mut Context<Self>) {
-        if self.notices.attempts.get(&key).is_some_and(|attempt| attempt.result.is_none())
-            || target.matches(&self.known.notices.values)
+    fn start_notice(
+        &mut self, key: SharedString, from: Arc<NoticeSnapshot>, target: Setting,
+        window: &mut Window, cx: &mut Context<Self>,
+    ) {
+        if !self.loaded || self.at != NOTICES || self.notices.reading || !self.rows.contains(&key) {
+            return;
+        }
+        if self.notices.attempts.get(&key).is_some_and(|attempt| !matches!(attempt.result, Some(Ok(_))))
+            || target.matches(&from.notices().0)
         {
             self.fill(window, cx);
             return;
         }
-        let original = self.known.notices.values.clone();
-        let edit = target.edit();
+        self.save_notice(key, Change { from, target, undo: false }, false, window, cx);
+    }
+
+    fn save_notice(
+        &mut self, key: SharedString, change: Change, confirmed: bool,
+        window: &mut Window, cx: &mut Context<Self>,
+    ) {
+        let attempt = Attempt { change: change.clone(), result: None, confirmed };
+        self.notices.revision += 1;
+        self.notices.attempts.insert(key.clone(), attempt);
+        if self.known.notices.check(&change).is_err() {
+            self.notices.received(&key, Err(NoticeSaveError::Conflict), &self.known.notices);
+            self.show_notice(&key, window, cx);
+            return;
+        }
         self.changes += 1;
-        self.notices.attempts.retain(|_, attempt| !matches!(attempt.result, Some(Ok(_))));
-        self.notices.attempts.insert(key.clone(), Attempt { target, result: None });
         self.fill(window, cx);
         self.save(
-            move |source| {
-                let result = source.edit_notices(&original, &edit);
-                let latest = matches!(result, Ok(_) | Err(NoticeSaveError::Conflict))
-                    .then(|| Snapshot::read(source));
-                (result, latest)
-            },
+            move |source| change.run(source),
             move |this, (result, latest), window, cx| {
-                if let Some(snapshot) = latest {
-                    this.known.notices = snapshot;
-                }
-                this.notices.received(&key, result, &this.known.notices);
+                this.notices.received(&key, result, &latest);
+                this.known.notices = latest;
                 if this.at == NOTICES {
-                    this.fill(window, cx);
-                    let decision = SharedString::from(format!("{RESOLVE}{key}"));
-                    if this.rows.contains(&decision) {
-                        let scroll = this.scroll.clone();
-                        this.form.update(cx, |form, cx| form.point(decision, Some(scroll), cx));
-                    }
+                    this.show_notice(&key, window, cx);
                 }
                 this.panels.look_again(&this.known, cx);
             },
             window,
             cx,
         );
+    }
+
+    fn show_notice(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let failed = self.notices.attempts.get(key).is_some_and(|attempt| matches!(attempt.result, Some(Err(_))));
+        if failed && matches!(editor_focus(window, cx), EditorFocus::Control | EditorFocus::Floor | EditorFocus::Arrows) {
+            let focus = cx.focus_handle();
+            window.focus(&focus, cx);
+            self.notices.focus = Some((key.into(), focus));
+        }
+        self.fill(window, cx);
+        let decision = SharedString::from(format!("{RESOLVE}{key}"));
+        if self.rows.contains(&decision) {
+            let scroll = self.scroll.clone();
+            self.form.update(cx, |form, cx| form.point(decision, Some(scroll), cx));
+        }
     }
 }
