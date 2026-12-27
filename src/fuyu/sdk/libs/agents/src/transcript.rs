@@ -5,7 +5,7 @@ use crate::{mask::mask, record::Format, record::Limits, record::Reader, scan};
 
 /// The bytes of a record read at a time.
 pub const CHUNK: u64 = 256 * 1024;
-const MOST_CHUNK: u64 = 4 * 1024 * 1024;
+const MOST_CHUNK: u64 = 2 * 1024 * 1024;
 const MOST_TEXT: usize = 96 * 1024;
 const MOST_ENTRIES: usize = 40;
 const MOST_READS: usize = 8;

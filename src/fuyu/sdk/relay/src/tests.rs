@@ -27,22 +27,34 @@ fn request(command: &str) -> Request {
 fn a_reconnect_keeps_the_card_and_its_clock() {
     let mut pending = Pending::new(None, LONG);
     let asked = request("ls");
-    let Arrival::New(card) = pending.arrive(&asked, agents::read(&asked), 1_000) else { panic!("no card") };
-    pending.away(&asked.id, 5_000);
-    assert!(matches!(pending.arrive(&asked, agents::read(&asked), 9_000), Arrival::Again));
+    let Arrival::New(card, first) = pending.arrive(&asked, agents::read(&asked), 1_000) else { panic!("no card") };
+    pending.away(&asked.id, first, 5_000);
+    assert!(matches!(pending.arrive(&asked, agents::read(&asked), 9_000), Arrival::Again(_)));
     assert!(pending.lapsed(60_000).is_empty());
     assert_eq!(pending.decide(&asked.id, &card.digest, Decision::HandBack, 121_000), Err(Refusal::Late));
     assert_eq!(pending.lapsed(121_000), vec![asked.id.clone()]);
 }
 
 #[test]
+fn a_late_disconnect_of_an_older_connection_leaves_the_reconnected_card_live() {
+    let mut pending = Pending::new(None, LONG);
+    let asked = request("ls");
+    let Arrival::New(card, first) = pending.arrive(&asked, agents::read(&asked), 1_000) else { panic!("no card") };
+    let Arrival::Again(second) = pending.arrive(&asked, agents::read(&asked), 1_050) else { panic!("not reconnected") };
+    assert_ne!(first, second);
+    pending.away(&asked.id, first, 1_100);
+    assert!(pending.lapsed(20_000).is_empty());
+    assert_eq!(pending.decide(&asked.id, &card.digest, Decision::HandBack, 20_000), Ok(()));
+}
+
+#[test]
 fn a_full_memory_never_drops_a_request_that_is_still_waiting() {
     let mut pending = Pending::new(None, LONG);
     let first = request("ls");
-    let Arrival::New(card) = pending.arrive(&first, agents::read(&first), 0) else { panic!("no card") };
+    let Arrival::New(card, _) = pending.arrive(&first, agents::read(&first), 0) else { panic!("no card") };
     for _ in 0..4100 {
         let next = request("ls");
-        let Arrival::New(shown) = pending.arrive(&next, agents::read(&next), 0) else { panic!("no card") };
+        let Arrival::New(shown, _) = pending.arrive(&next, agents::read(&next), 0) else { panic!("no card") };
         pending.decide(&next.id, &shown.digest, Decision::HandBack, 1).unwrap();
         pending.delivered(&next.id);
     }
@@ -53,8 +65,8 @@ fn a_full_memory_never_drops_a_request_that_is_still_waiting() {
 fn a_relay_that_stays_away_loses_its_card() {
     let mut pending = Pending::new(None, LONG);
     let asked = request("ls");
-    pending.arrive(&asked, agents::read(&asked), 1_000);
-    pending.away(&asked.id, 2_000);
+    let Arrival::New(_, first) = pending.arrive(&asked, agents::read(&asked), 1_000) else { panic!("no card") };
+    pending.away(&asked.id, first, 2_000);
     assert_eq!(pending.decide(&asked.id, &digest(&asked), Decision::HandBack, 3_000), Err(Refusal::Away));
     assert!(pending.lapsed(16_000).is_empty());
     assert_eq!(pending.lapsed(17_000), vec![asked.id.clone()]);
@@ -79,7 +91,7 @@ fn a_request_that_is_not_text_cannot_be_answered_for() {
     let mut pending = Pending::new(None, LONG);
     let mut asked = request("");
     asked.body = b"{\"session_id\":\"s\",\"tool_name\":\"ExitPlanMode\",\"tool_input\":{\"plan\":\"a\xffb\"}}".to_vec();
-    let Arrival::New(card) = pending.arrive(&asked, agents::read(&asked), 1_000) else { panic!("no card") };
+    let Arrival::New(card, _) = pending.arrive(&asked, agents::read(&asked), 1_000) else { panic!("no card") };
     let answer = Decision::Answer(b"yes".to_vec());
     assert_eq!(pending.decide(&asked.id, &card.digest, answer, 2_000), Err(Refusal::Unsupported));
     assert_eq!(pending.decide(&asked.id, &card.digest, Decision::HandBack, 2_000), Ok(()));
@@ -89,7 +101,7 @@ fn a_request_that_is_not_text_cannot_be_answered_for() {
 fn an_id_cannot_be_used_for_other_content_or_twice() {
     let mut pending = Pending::new(None, LONG);
     let asked = request("ls");
-    let Arrival::New(card) = pending.arrive(&asked, agents::read(&asked), 0) else { panic!("no card") };
+    let Arrival::New(card, _) = pending.arrive(&asked, agents::read(&asked), 0) else { panic!("no card") };
     let mut changed = asked.clone();
     changed.body = b"rm -rf /".to_vec();
     assert!(matches!(pending.arrive(&changed, agents::read(&changed), 1), Arrival::Refused));
@@ -107,7 +119,7 @@ fn a_restarted_app_keeps_the_arrival_time() {
     std::fs::create_dir_all(&home).unwrap();
     let asked = request("ls");
     Pending::new(Some(&home), LONG).arrive(&asked, agents::read(&asked), 1_000);
-    let Arrival::New(card) = Pending::new(Some(&home), LONG).arrive(&asked, agents::read(&asked), 50_000) else { panic!("no card") };
+    let Arrival::New(card, _) = Pending::new(Some(&home), LONG).arrive(&asked, agents::read(&asked), 50_000) else { panic!("no card") };
     assert_eq!(card.arrived_ms, 1_000);
     let mut other = asked.clone();
     other.body = b"other".to_vec();
@@ -179,7 +191,7 @@ fn command() -> Value {
 
 fn carded(request: &Request) -> (Pending, Card) {
     let mut pending = Pending::new(None, LONG);
-    let Arrival::New(card) = pending.arrive(request, agents::read(request), 0) else { panic!("no card") };
+    let Arrival::New(card, _) = pending.arrive(request, agents::read(request), 0) else { panic!("no card") };
     (pending, *card)
 }
 
@@ -233,6 +245,17 @@ fn every_agent_gets_its_own_words() {
     assert_eq!(said("dsh", &command(), Decision::Deny(None)).unwrap()["outcome"], "rejected");
     assert_eq!(said("copilot", &command(), Decision::Allow), Some(json!({ "behavior": "allow" })));
     assert_eq!(said("copilot", &command(), Decision::Deny(None)).unwrap()["behavior"], "deny");
+    for agent in ["opencode", "mimo"] {
+        assert_eq!(said(agent, &command(), Decision::Allow), Some(json!({ "reply": "once" })), "{agent}");
+        assert_eq!(said(agent, &command(), Decision::Deny(None)), Some(json!({ "reply": "reject", "message": "" })), "{agent}");
+        assert_eq!(
+            said(agent, &command(), Decision::Deny(Some(" not now ".into()))),
+            Some(json!({ "reply": "reject", "message": "not now" })),
+            "{agent}"
+        );
+        assert_eq!(said(agent, &command(), Decision::HandBack), None, "{agent}");
+        assert_eq!(said(agent, &command(), Decision::Silent), None, "{agent}");
+    }
 }
 
 #[test]

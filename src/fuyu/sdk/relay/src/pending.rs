@@ -43,7 +43,7 @@ pub enum Refusal {
 
 #[derive(Debug)]
 enum State {
-    Waiting { away_since_ms: Option<u64> },
+    Waiting { connection: u64, away_since_ms: Option<u64> },
     Answered(Option<Vec<u8>>),
     Delivered,
 }
@@ -56,8 +56,8 @@ struct Entry {
 
 #[derive(Debug)]
 pub(crate) enum Arrival {
-    New(Box<Card>),
-    Again,
+    New(Box<Card>, u64),
+    Again(u64),
     Answered(Option<Vec<u8>>),
     Refused,
 }
@@ -76,6 +76,7 @@ pub(crate) struct Pending {
     earlier: HashMap<String, (String, u64)>,
     file: Option<PathBuf>,
     patience: Duration,
+    connections: u64,
 }
 
 /// What an answer is bound to: the channel, its arguments and the exact bytes shown.
@@ -102,7 +103,7 @@ impl Pending {
             .into_iter()
             .map(|saved| (saved.id, (saved.digest, saved.arrived_ms)))
             .collect();
-        Self { entries: HashMap::new(), order: Vec::new(), earlier, file, patience }
+        Self { entries: HashMap::new(), order: Vec::new(), earlier, file, patience, connections: 0 }
     }
 
     pub fn arrive(&mut self, request: &Request, reading: Reading, now_ms: u64) -> Arrival {
@@ -112,9 +113,11 @@ impl Pending {
                 return Arrival::Refused;
             }
             return match &mut entry.state {
-                State::Waiting { away_since_ms } => {
+                State::Waiting { connection, away_since_ms } => {
+                    self.connections += 1;
+                    *connection = self.connections;
                     *away_since_ms = None;
-                    Arrival::Again
+                    Arrival::Again(self.connections)
                 }
                 State::Answered(answer) => Arrival::Answered(answer.clone()),
                 State::Delivered => Arrival::Refused,
@@ -130,12 +133,17 @@ impl Pending {
             return Arrival::Refused;
         }
         let Reading { show, summary, buttons } = reading;
+        self.connections += 1;
+        let connection = self.connections;
         let card = Card { request: request.clone(), digest, arrived_ms, deadline_ms, show, summary, buttons };
-        self.entries.insert(request.id.clone(), Entry { card: card.clone(), state: State::Waiting { away_since_ms: None } });
+        self.entries.insert(
+            request.id.clone(),
+            Entry { card: card.clone(), state: State::Waiting { connection, away_since_ms: None } },
+        );
         self.order.push(request.id.clone());
         self.forget();
         self.save();
-        Arrival::New(Box::new(card))
+        Arrival::New(Box::new(card), connection)
     }
 
     pub fn decide(&mut self, id: &str, shown: &str, decision: Decision, now_ms: u64) -> Result<(), Refusal> {
@@ -144,7 +152,7 @@ impl Pending {
             return Err(Refusal::OtherContent);
         }
         match entry.state {
-            State::Waiting { away_since_ms: None } => {}
+            State::Waiting { away_since_ms: None, .. } => {}
             State::Waiting { .. } => return Err(Refusal::Away),
             _ => return Err(Refusal::Settled),
         }
@@ -159,7 +167,7 @@ impl Pending {
     pub fn hand_back_all(&mut self) -> Vec<String> {
         let mut told = Vec::new();
         for (id, entry) in &mut self.entries {
-            if let State::Waiting { away_since_ms } = entry.state {
+            if let State::Waiting { away_since_ms, .. } = entry.state {
                 entry.state = State::Answered(answer(&entry.card, Decision::HandBack).ok().flatten());
                 if away_since_ms.is_none() {
                     told.push(id.clone());
@@ -189,8 +197,10 @@ impl Pending {
         }
     }
 
-    pub fn away(&mut self, id: &str, now_ms: u64) {
-        if let Some(Entry { state: State::Waiting { away_since_ms }, .. }) = self.entries.get_mut(id) {
+    pub fn away(&mut self, id: &str, connection: u64, now_ms: u64) {
+        if let Some(Entry { state: State::Waiting { connection: current, away_since_ms }, .. }) = self.entries.get_mut(id)
+            && *current == connection
+        {
             away_since_ms.get_or_insert(now_ms);
         }
     }
@@ -203,7 +213,7 @@ impl Pending {
         let away = AWAY.as_millis() as u64;
         let mut lapsed = Vec::new();
         for (id, entry) in &mut self.entries {
-            let State::Waiting { away_since_ms } = entry.state else { continue };
+            let State::Waiting { away_since_ms, .. } = entry.state else { continue };
             let gone = away_since_ms.is_some_and(|since| now_ms.saturating_sub(since) >= away);
             if gone || now_ms >= entry.card.deadline_ms {
                 entry.state = State::Answered(answer(&entry.card, Decision::HandBack).ok().flatten());

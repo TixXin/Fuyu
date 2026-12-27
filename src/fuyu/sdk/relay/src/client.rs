@@ -65,8 +65,7 @@ impl Client {
                 }
                 Connect::Nobody if retry_until.is_none() => return Outcome::NotListening,
                 Connect::Stranger if retry_until.is_none() => return Outcome::Stranger,
-                Connect::Nobody => {}
-                Connect::Stranger => return Outcome::HandBack,
+                Connect::Nobody | Connect::Stranger => {}
             }
             let now = Instant::now();
             if now >= deadline || retry_until.is_none_or(|until| now >= until) {

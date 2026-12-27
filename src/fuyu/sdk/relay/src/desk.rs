@@ -262,28 +262,29 @@ impl Service {
                 pending.arrive(&request, reading, now_ms())
             }
         };
-        match arrival {
-            Arrival::New(card) => {
+        let connection = match arrival {
+            Arrival::New(card, connection) => {
                 self.arrived.notify_all();
                 if events.send(Event::Card(card)).is_err() {
                     return;
                 }
+                connection
             }
-            Arrival::Again => {}
+            Arrival::Again(connection) => connection,
             Arrival::Answered(answer) => return self.hand_over(&mut stream, &id, answer),
             Arrival::Refused => {
                 reply(&mut stream, &id, None).ok();
                 stream.wait_for_ack(ACK);
                 return;
             }
-        }
+        };
         while !self.stopped() {
             let answer = self.lock().answer(&id);
             if let Some(answer) = answer {
                 return self.hand_over(&mut stream, &id, answer);
             }
             if stream.closed() {
-                self.lock().away(&id, now_ms());
+                self.lock().away(&id, connection, now_ms());
                 return;
             }
             thread::park_timeout(LOOK);
