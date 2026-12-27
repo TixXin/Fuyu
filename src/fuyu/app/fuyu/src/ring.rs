@@ -1,8 +1,14 @@
-use std::{cell::RefCell, collections::HashMap, path::PathBuf, rc::Rc, sync::Arc};
+use std::{
+    cell::RefCell,
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+    rc::Rc,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 use app_shell_core::{
     arbiter::{
-        attention::Cause,
+        attention::{Cause, Refused},
         banner::{Banner, Button, Closed},
         desk::Reply,
         lane::Lane,
@@ -10,11 +16,14 @@ use app_shell_core::{
     bar::gestures::Gesture,
     place::Position,
 };
-use app_shell_ui::{Deed, HeaderEntry, Host, Notice as Shown, PageEntry, SizeChange, TrailReply, TrailTarget};
+use app_shell_ui::{
+    Deed, HeaderEntry, Host, Island, Notice as Shown, PageEntry, SizeChange, TrailReply,
+    TrailTarget,
+};
 use app_system_base::timer::{DueSink, Presentation, Timer};
 use fuyu_system_base::timer::{Due, Notice};
 use futures::channel::mpsc::UnboundedSender;
-use gpui::{AnyElement, App, Pixels, SharedString, Size, Window};
+use gpui::{AnyElement, App, Context, Pixels, SharedString, Size, Window};
 
 use crate::{
     app::{Event, Running},
@@ -28,6 +37,9 @@ use crate::{
 };
 
 mod media;
+
+#[cfg(test)]
+mod tests;
 
 pub const FUYU: &str = "fuyu";
 const HEAD: &str = "ring ";
@@ -44,19 +56,31 @@ pub enum Ring {
 #[derive(Clone, Default)]
 pub struct Queued {
     presentations: Rc<RefCell<HashMap<String, Presentation>>>,
+    active: Rc<RefCell<HashSet<String>>>,
     media: Rc<media::Queue>,
+    chime: Option<Arc<Chime>>,
+    ringing: Arc<Mutex<(u64, HashMap<String, u64>)>>,
 }
 
 impl Queued {
+    pub fn with_chime(chime: Arc<Chime>) -> Self {
+        Self { chime: Some(chime), ..Self::default() }
+    }
+
     pub fn offer(&self, key: String, ticket: Option<Presentation>, show: impl FnOnce() -> Reply) {
         if ticket.as_ref().is_some_and(|ticket| !ticket.current()) {
             return;
         }
         self.forget(&key);
         let reply = show();
+        if matches!(reply, Reply::Shown | Reply::Queued { .. }) {
+            self.active.borrow_mut().insert(key.clone());
+        } else {
+            self.active.borrow_mut().remove(&key);
+        }
         let Some(ticket) = ticket else { return };
         match reply {
-            Reply::Shown => ticket.show(|| true),
+            Reply::Shown | Reply::Refused(Refused::SwitchedOff) => ticket.show(|| true),
             Reply::Queued { .. } => {
                 self.presentations.borrow_mut().insert(key, ticket);
             }
@@ -73,6 +97,123 @@ impl Queued {
     pub fn forget(&self, key: &str) {
         self.presentations.borrow_mut().remove(key);
     }
+
+    fn sound(&self, key: &str, sound: &str, repeat: u32, slips: &Slips, cx: &App) {
+        slips.sounds_by_itself(FUYU, key, true);
+        let token = {
+            let mut state = self.ringing.lock().unwrap_or_else(PoisonError::into_inner);
+            state.0 += 1;
+            let token = state.0;
+            state.1.insert(key.to_owned(), token);
+            token
+        };
+        let Some(chime) = self.chime.clone() else { return };
+        let (ringing, key, sound) = (Arc::clone(&self.ringing), key.to_owned(), sound.to_owned());
+        cx.background_executor().spawn(async move {
+            if ringing.lock().unwrap_or_else(PoisonError::into_inner).1.get(&key) != Some(&token) {
+                return;
+            }
+            chime.ring(&key, &sound, repeat);
+            if ringing.lock().unwrap_or_else(PoisonError::into_inner).1.get(&key) != Some(&token) {
+                chime.hush(&key);
+            }
+        }).detach();
+    }
+
+    pub fn hush(&self, key: &str, slips: &Slips) {
+        self.ringing.lock().unwrap_or_else(PoisonError::into_inner).1.remove(key);
+        slips.sounds_by_itself(FUYU, key, false);
+        if let Some(chime) = &self.chime {
+            chime.hush(key);
+        }
+    }
+
+    pub fn hush_all(&self, slips: &Slips) {
+        let keys: Vec<String> = self
+            .ringing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .1
+            .drain()
+            .map(|(key, _)| key)
+            .collect();
+        for key in keys {
+            slips.sounds_by_itself(FUYU, &key, false);
+            if let Some(chime) = &self.chime {
+                chime.hush(&key);
+            }
+        }
+    }
+
+    fn closed(&self, key: &str, slips: &Slips) {
+        self.forget(key);
+        self.active.borrow_mut().remove(key);
+        self.hush(key, slips);
+    }
+}
+
+pub fn deliver(
+    queued: &Queued,
+    slips: &Slips,
+    ring: Ring,
+    lang: Lang,
+    island: &mut Island,
+    window: &mut Window,
+    cx: &mut Context<Island>,
+) {
+    match ring {
+        Ring::Rang { owner, id, notice, ticket } => {
+            let first = ticket.as_ref().is_none_or(|ticket| ticket.first);
+            let key = key(&owner, &id);
+            queued.offer(key.clone(), ticket, || {
+                if !island.desk().switches(&owner).interrupts {
+                    queued.hush(&key, slips);
+                    return Reply::Refused(Refused::SwitchedOff);
+                }
+                let may_chime = first && notice.sound.is_some() && !island.desk().is_quiet();
+                slips.sounds_by_itself(FUYU, &key, may_chime);
+                let shown = banner(&owner, &id, &notice, lang);
+                let answer = island.notify_user(shown, window, cx);
+                log::info!("a timer of {owner} rang: {answer:?}");
+                match (answer, may_chime, notice.sound.as_deref()) {
+                    (Reply::Shown | Reply::Queued { .. }, true, Some(sound)) => {
+                        queued.sound(&key, sound, notice.repeat, slips, cx);
+                    }
+                    (Reply::Nowhere | Reply::Refused(_), _, _) => queued.hush(&key, slips),
+                    _ => {}
+                }
+                answer
+            });
+        }
+        Ring::Over { owner, id } => {
+            let key = key(&owner, &id);
+            queued.closed(&key, slips);
+            island.withdraw(FUYU, &key, window, cx);
+        }
+    }
+}
+
+pub fn refresh_notices(
+    queued: &Queued,
+    slips: &Slips,
+    island: &mut Island,
+    window: &mut Window,
+    cx: &mut Context<Island>,
+) {
+    let muted: Vec<String> = queued
+        .active
+        .borrow()
+        .iter()
+        .filter(|id| read(id).is_some_and(|(owner, _)| !island.desk().switches(owner).interrupts))
+        .cloned()
+        .collect();
+    for key in muted {
+        queued.closed(&key, slips);
+        island.withdraw(FUYU, &key, window, cx);
+    }
+    if island.desk().is_quiet() {
+        queued.hush_all(slips);
+    }
 }
 
 pub struct Bells {
@@ -82,9 +223,6 @@ pub struct Bells {
 
 impl Bells {
     fn offer(&self, owner: &str, due: &Due, notice: &Notice, ticket: Option<Presentation>) {
-        if ticket.as_ref().is_none_or(|ticket| ticket.first) && let Some(sound) = &notice.sound {
-            self.chime.ring(&key(owner, &due.id), sound, notice.repeat);
-        }
         let ring = Ring::Rang { owner: owner.to_owned(), id: due.id.clone(), notice: notice.clone(), ticket };
         drop(self.events.unbounded_send(Event::Ring(ring)));
     }
@@ -314,128 +452,29 @@ impl Host for Desktop {
             }
             Deed::BannerPressed { plugin, id, action } if plugin == FUYU => match greeting::pressed(&id, &action) {
                 Some(event) => drop(self.events.unbounded_send(event)),
-                None => self.answer(id, action, cx),
+                None => {
+                    if read(&id).is_some() {
+                        self.queued.closed(&id, &self.slips);
+                    }
+                    self.answer(id, action, cx);
+                }
             },
             Deed::BannerShown { plugin, id } if plugin == FUYU && read(&id).is_some() => self.queued.shown(&id),
             Deed::BannerClosed { plugin, id, why } if plugin == FUYU && read(&id).is_some() => {
-                self.queued.forget(&id);
+                self.queued.closed(&id, &self.slips);
                 if why == Closed::Dismissed {
                     self.answer(id, DISMISS.to_owned(), cx);
-                } else {
-                    self.plugins.told(Deed::BannerClosed { plugin, id, why }, cx);
                 }
             }
             Deed::Toast(errand) => self.slips.send(errand),
             Deed::ToastOpened { plugin, id } if plugin == FUYU => {
                 drop(self.events.unbounded_send(Event::Slip(Slip::Opened { plugin, id: id.clone() })));
                 if read(&id).is_some() {
+                    self.queued.closed(&id, &self.slips);
                     self.answer(id, DISMISS.to_owned(), cx);
                 }
             }
             deed => self.plugins.told(deed, cx),
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::sync::Mutex;
-
-    use app_system_base::{
-        clock::SystemClock,
-        events::Streams,
-        timer::Setup,
-    };
-    use fuyu_system_base::timer::{Action, After};
-
-    use super::*;
-
-    #[derive(Default)]
-    struct Heard(Mutex<Vec<String>>);
-
-    impl DueSink for Heard {
-        fn due(&self, owner: &str, due: &Due, _: &Notice) {
-            self.0.lock().unwrap().push(format!("rang {}", key(owner, &due.id)));
-        }
-
-        fn dismiss(&self, owner: &str, id: &str) {
-            self.0.lock().unwrap().push(format!("over {}", key(owner, id)));
-        }
-    }
-
-    fn notice(actions: &[&str], snooze: bool) -> Notice {
-        let actions = actions.iter().map(|id| Action::new((*id).to_owned(), id.to_uppercase())).collect();
-        Notice::new("tea".into()).with_actions(actions).with_snooze(snooze)
-    }
-
-    #[test]
-    fn a_ring_with_buttons_stays_until_it_is_answered() {
-        let shown = banner("@a/b", "tea 1", &notice(&["later", "done"], true), Lang::En).banner;
-        assert_eq!((shown.lane, shown.cause), (Lane::NeedsYou, Cause::Timer));
-        assert_eq!(shown.buttons.iter().map(|button| button.action.as_str()).collect::<Vec<_>>(), ["press later", "press done", "later"]);
-        assert_eq!(read(&shown.id), Some(("@a/b", "tea 1")));
-        let plain = banner("@a/b", "tea", &notice(&[], false), Lang::En).banner;
-        assert_eq!((plain.lane, plain.cause), (Lane::Ongoing, Cause::Timer));
-        assert_eq!(read("mood"), None);
-    }
-
-    #[test]
-    fn a_queued_banner_recovers_until_the_island_says_it_was_shown() {
-        let folder = tempfile::tempdir().unwrap();
-        let (events, mut inbox) = futures::channel::mpsc::unbounded();
-        let bells = Arc::new(Bells { events, chime: Arc::new(Chime::new(folder.path().join("sounds"))) });
-        let open = || Timer::new(Setup {
-            file: Some(folder.path().join("timer.json")),
-            clock: Arc::new(SystemClock),
-            events: Arc::new(Streams::default()),
-            due: bells.clone(),
-            threaded: false,
-            #[cfg(windows)]
-            messages: None,
-        });
-        let timer = open();
-        timer.after("a", After::new("tea".into(), 0).with_notice(Some(notice(&[], false)))).unwrap();
-        timer.step();
-        let queued = Queued::default();
-        let id = key("a", "tea");
-        let mut receive = || {
-            let Ok(Event::Ring(Ring::Rang { ticket: Some(ticket), .. })) = inbox.try_recv() else {
-                panic!("a notice should reach the island");
-            };
-            queued.offer(id.clone(), Some(ticket), || Reply::Queued { ahead: 1 });
-        };
-        receive();
-        timer.step();
-        drop(timer);
-        let timer = open();
-        timer.step();
-        receive();
-        queued.shown(&id);
-        timer.step();
-        drop(timer);
-        open().step();
-        assert!(inbox.try_recv().is_err());
-    }
-
-    #[test]
-    fn pressing_a_button_answers_the_timer() {
-        let heard = Arc::new(Heard::default());
-        let timer = Timer::new(Setup {
-            file: None,
-            clock: Arc::new(SystemClock),
-            events: Arc::new(Streams::default()),
-            due: heard.clone(),
-            threaded: false,
-            #[cfg(windows)]
-            messages: None,
-        });
-        for (action, id) in [("press done", "tea"), (LATER, "egg")] {
-            timer.after("@a/b", After::new(id.into(), 1).with_notice(Some(notice(&["done"], true)))).unwrap();
-            std::thread::sleep(std::time::Duration::from_millis(20));
-            timer.step();
-            press(&timer, &key("@a/b", id), action);
-        }
-        assert_eq!(*heard.0.lock().unwrap(), ["rang ring @a/b tea", "over ring @a/b tea", "rang ring @a/b egg", "over ring @a/b egg"]);
-        assert!(timer.cancel("@a/b", &fuyu_system_base::timer::Cancel::new("egg".into())).unwrap(), "it rings again later");
     }
 }

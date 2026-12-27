@@ -16,14 +16,19 @@ impl Front {
     pub(super) async fn sync_island(&self, cx: &mut AsyncApp) {
         let state = self.shown.get();
         if state == IslandNow::Off {
+            self.drop_pending_notices();
             self.windows.detach(cx);
-        } else if state.is_shown() && !self.windows.attached()
-            && let Err(error) = self.windows.attach(cx).await
-        {
-            log::warn!(target: "app_island_visibility", "panel unavailable");
-            log::error!("cannot show the island: {error}");
-            self.turn_to(if self.off.get() { IslandNow::Off } else { IslandNow::Hidden }, cx);
-            cx.update(|cx| self.settings.show(Target::Page(TROUBLE), cx));
+        } else if state.is_shown() && !self.windows.attached() {
+            match self.windows.attach(cx).await {
+                Ok(()) => self.flush_pending_notices(cx),
+                Err(error) => {
+                    self.drop_pending_notices();
+                    log::warn!(target: "app_island_visibility", "panel unavailable");
+                    log::error!("cannot show the island: {error}");
+                    self.turn_to(if self.off.get() { IslandNow::Off } else { IslandNow::Hidden }, cx);
+                    cx.update(|cx| self.settings.show(Target::Page(TROUBLE), cx));
+                }
+            }
         }
     }
 
@@ -37,7 +42,7 @@ impl Front {
 
     pub(super) fn watch_island(&self, cx: &mut AsyncApp) {
         let (route, begun) = (self.windows.route.clone(), self.begun);
-        let (covers, wings) = (self.slips.clone(), self.plugins.clone());
+        let (covers, wings, queued) = (self.slips.clone(), self.plugins.clone(), self.queued.clone());
         let records = self.tastes.demotions();
         let mut saved = records.read().unwrap_or_default();
         cx.spawn(async move |cx| {
@@ -59,6 +64,9 @@ impl Front {
                         cx.background_executor().spawn(async move { pending.save() }).detach();
                     }
                     wait = interval;
+                    if quiet {
+                        queued.hush_all(&covers);
+                    }
                     covers.look(quiet, std::time::Instant::now());
                 }
             }

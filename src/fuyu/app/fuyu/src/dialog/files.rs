@@ -177,24 +177,22 @@ impl Dialog for Files {
 #[derive(Default)]
 pub struct Dialogs(RefCell<Weak<Pending>>);
 
-fn has_window(cx: &gpui::App, relay: WindowId) -> bool {
-    let windows = cx.windows();
-    windows.iter().any(|window| window.window_id() == relay)
-        && windows.iter().any(|window| window.window_id() != relay)
+fn has_relay(cx: &gpui::App, relay: WindowId) -> bool {
+    cx.windows().iter().any(|window| window.window_id() == relay)
 }
 
 impl Dialogs {
     pub fn show(&self, request: Request, relay: WindowId, cx: &mut AsyncApp) {
         let Request { picker, pending } = request;
         cx.update(|cx| {
-            if !has_window(cx, relay) || !pending.begin() {
+            if !has_relay(cx, relay) || !pending.begin() {
+                pending.cancel(disconnected());
                 return;
             }
-            let owner = cx.active_window().map(|window| window.window_id());
             let open = Arc::downgrade(&pending);
             self.0.replace(open.clone());
-            let closed = cx.on_window_closed(move |cx, id| {
-                if (id == relay || Some(id) == owner || !has_window(cx, relay))
+            let closed = cx.on_window_closed(move |_, id| {
+                if id == relay
                     && let Some(pending) = open.upgrade()
                 {
                     pending.cancel(disconnected());

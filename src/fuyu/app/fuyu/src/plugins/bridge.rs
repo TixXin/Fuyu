@@ -80,12 +80,17 @@ impl At {
 pub struct Teller {
     inbox: UnboundedSender<Msg>,
     pub windows: Arc<OnceLock<Arc<dyn WindowHost>>>,
+    secrets: Arc<OnceLock<app_system_machine::secrets::Secrets>>,
 }
 
 impl Teller {
     #[cfg_attr(test, allow(dead_code))]
     pub fn stores(&self, blobs: Blobs, data: PathBuf) {
         drop(self.inbox.unbounded_send(Msg::Stores { blobs, data }));
+    }
+
+    pub fn secrets(&self, secrets: app_system_machine::secrets::Secrets) {
+        drop(self.secrets.set(secrets));
     }
 
     pub fn ready(&self, kernel: Arc<Kernel>) {
@@ -155,7 +160,8 @@ pub struct Bridge {
 impl Bridge {
     pub fn new(chinese: bool) -> (Rc<Self>, Teller) {
         let (inbox, messages) = unbounded();
-        let teller = Teller { inbox: inbox.clone(), windows: Arc::default() };
+        let secrets = Arc::default();
+        let teller = Teller { inbox: inbox.clone(), windows: Arc::default(), secrets: Arc::clone(&secrets) };
         let bridge = Rc::new_cyclic(|me| Self {
             kernel: RefCell::default(),
             inbox,
@@ -196,7 +202,7 @@ impl Bridge {
             desktop: RefCell::default(),
             keeping: RefCell::default(),
             settings: RefCell::default(),
-            settings_views: super::settings_view::Views::default(),
+            settings_views: super::settings_view::Views::new(secrets),
             wanted: RefCell::default(),
             tray_card: RefCell::default(),
             tray_window: Cell::default(),

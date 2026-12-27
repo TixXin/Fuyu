@@ -149,12 +149,8 @@ impl Tastes {
         self.known::<WingSettings>(WINGS).cleaned()
     }
 
-    pub fn wings_kept(&self) -> Noted<WingSettings> {
-        self.noted(WINGS)
-    }
-
     pub fn island(&self) -> IslandSettings {
-        self.known(ISLAND)
+        self.known::<IslandSettings>(ISLAND).cleaned()
     }
 }
 

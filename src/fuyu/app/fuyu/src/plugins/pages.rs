@@ -288,6 +288,7 @@ impl Bridge {
     pub(super) fn page_seen(&self, key: SharedString, seen: bool) {
         if !seen && let Some(at) = At::of(Point::IslandPage, &key) && self.wings.window_of(&at).is_none() {
             self.refresh.borrow_mut().cancel(&at);
+            self.dropped.borrow_mut().remove(&at);
         }
         drop(self.inbox.unbounded_send(Msg::Seen { key, seen }));
     }
@@ -315,6 +316,7 @@ impl Bridge {
             self.render(at.clone(), cx);
         } else {
             self.shown.borrow_mut().remove(at);
+            self.dropped.borrow_mut().remove(at);
             self.refresh.borrow_mut().cancel(at);
             self.pictures.forget(at, cx);
             self.unbind(at, cx);

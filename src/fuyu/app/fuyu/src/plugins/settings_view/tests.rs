@@ -642,3 +642,104 @@ fn repeated_windows_cannot_accept_edits_or_submits_from_a_previous_owner(cx: &mu
     assert!(!pair.messages().iter().any(|msg| matches!(msg, Inbound::Act { .. })));
     pair.finish();
 }
+
+#[gpui::test]
+fn plugin_password_fields_load_save_and_clear_once_per_window(cx: &mut TestAppContext) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use app_system_machine::secrets::{MemoryVault, Secrets, Vault};
+
+    struct CountingVault {
+        inner: MemoryVault,
+        lists: AtomicUsize,
+    }
+    impl Vault for CountingVault {
+        fn room(&self) -> usize { self.inner.room() }
+        fn read(&self, service: &str, account: &str) -> app_system_base::Result<Option<String>> {
+            self.inner.read(service, account)
+        }
+        fn write(&self, service: &str, account: &str, value: &str) -> app_system_base::Result<()> {
+            self.inner.write(service, account, value)
+        }
+        fn delete(&self, service: &str, account: &str) -> app_system_base::Result<()> {
+            self.inner.delete(service, account)
+        }
+        fn accounts(&self, service: &str) -> app_system_base::Result<Option<Vec<String>>> {
+            self.lists.fetch_add(1, Ordering::SeqCst);
+            self.inner.accounts(service)
+        }
+    }
+
+    const PLUGIN: &str = "@demo/secret";
+    cx.executor().allow_parking();
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_time().build().unwrap();
+    let world = runtime.block_on(async {
+        let world = fake::World::new();
+        world.fakes.script("plain", fake::quiet);
+        world.install(PLUGIN, "plain", r#"
+            settings = [{ key = "token", kind = "password", secret_id = "api_token", title = { zh = "令牌", en = "Token" } }]
+        "#).await;
+        world
+    });
+    let vault = Arc::new(CountingVault { inner: MemoryVault::new(256, true), lists: AtomicUsize::new(0) });
+    let secrets = Secrets::new(vault.clone(), world.home.path(), "test.", Arc::new(|_| {}));
+    let (bridge, teller) = Bridge::new(false);
+    teller.secrets(secrets.clone());
+    cx.update(|cx| {
+        install(Theme::new(&Spec::default()), cx);
+        bridge.feed_settings(cx);
+    });
+    let desk = Arc::new(Desk::new(Preferences::open(world.home.path().join("settings.json")).0));
+    desk.ready(world.kernel.clone());
+    teller.ready(world.kernel.clone());
+    let (settings, cx) = cx.add_window_view(|window, cx| {
+        let mut settings = SettingsWindow::new(desk, Target::Plugin(PLUGIN.into()), window, cx);
+        for _ in 0..3 {
+            bridge.connect_settings(world.kernel.clone(), &mut settings, window, cx);
+        }
+        settings
+    });
+    cx.simulate_resize(size(px(1100.0), px(900.0)));
+    cx.simulate_accessibility_activation();
+    until(cx, |_| vault.lists.load(Ordering::SeqCst) > 0);
+    cx.run_until_parked();
+    assert_eq!(vault.lists.load(Ordering::SeqCst), 1);
+
+    let find = |cx: &mut VisualTestContext, role: gpui::accesskit::Role, name: &str| {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        cx.update(|window, _| {
+            let tree = window.last_a11y_tree_update()?;
+            let node = tree.nodes.iter().map(|(_, node)| node)
+                .find(|node| node.role() == role && node.label() == Some(name))?;
+            let bounds = node.bounds()?;
+            let scale = f64::from(window.scale_factor());
+            Some(gpui::point(
+                px(((bounds.x0 + bounds.x1) / 2.0 / scale) as f32),
+                px(((bounds.y0 + bounds.y1) / 2.0 / scale) as f32),
+            ))
+        })
+    };
+    let press = |cx: &mut VisualTestContext, role: gpui::accesskit::Role, name: &str| {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(15) {
+            if let Some(spot) = find(cx, role, name) {
+                cx.simulate_click(spot, gpui::Modifiers::none());
+                cx.run_until_parked();
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("missing {role:?} named {name}");
+    };
+
+    press(cx, gpui::accesskit::Role::PasswordInput, "令牌");
+    cx.simulate_input("sk-live");
+    cx.simulate_keystrokes("enter");
+    until(cx, |_| secrets.get(PLUGIN, None, "api_token").ok().as_deref() == Some("sk-live"));
+
+    press(cx, gpui::accesskit::Role::Button, "清空 令牌");
+    until(cx, |_| secrets.get(PLUGIN, None, "api_token").is_err());
+    assert!(secrets.list(PLUGIN, None).unwrap().is_empty());
+    let _ = settings;
+    runtime.block_on(world.kernel.close());
+}
