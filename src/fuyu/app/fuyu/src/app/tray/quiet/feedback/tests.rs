@@ -157,7 +157,7 @@ fn a_late_refusal_does_not_remove_the_next_failure_from_the_cover_queue(cx: &mut
     let first = sent.shown.lock().unwrap()[0].id.clone();
     *sent.cover.lock().unwrap() = Cover { locked: true, hides: true };
     let second = queue.warn(false);
-    assert_eq!(*sent.closed.lock().unwrap(), [first.clone()]);
+    assert_eq!(sent.closed.lock().unwrap().as_slice(), std::slice::from_ref(&first));
     finish(cx, second, false, "B", &slips);
     let Some(Slip::Refused { plugin, id }) = heard(ToastTold::Refused { id: first }) else {
         panic!("missing late receipt");
