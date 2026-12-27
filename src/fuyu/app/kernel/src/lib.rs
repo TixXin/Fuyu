@@ -41,6 +41,7 @@ mod within;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 pub use board::{Placed, most};
+pub use board::{AnswerOutcome, AnswerTicket};
 pub use chosen::{Deputies, Hooked};
 pub use copy::Launched;
 pub use diagnostics::About;

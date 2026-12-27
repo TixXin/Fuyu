@@ -335,6 +335,14 @@ impl Shared {
             .is_some_and(|unit| unit.tx.send(msg).is_ok())
     }
 
+    pub fn send_answer(&self, plugin: &str, pending: crate::board::PendingAnswer) {
+        let tx = self.book.try_lock().ok()
+            .and_then(|book| book.units.get(plugin).map(|unit| unit.tx.clone()));
+        if let Some(tx) = tx {
+            let _ = tx.send(Msg::BannerAnswer(pending));
+        }
+    }
+
     pub fn publish(&self, key: &Key, publish: Publish) {
         let provider = Arc::clone(publish.provider);
         match self.hub.publish(key, publish) {
