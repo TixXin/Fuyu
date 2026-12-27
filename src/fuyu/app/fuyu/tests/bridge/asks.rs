@@ -18,6 +18,9 @@ use serde_json::json;
 
 use crate::{fake, plugins};
 
+#[path = "asks/inspect.rs"]
+mod inspect;
+
 pub struct Rig {
     pub runtime: tokio::runtime::Runtime,
     pub world: fake::World,
@@ -98,10 +101,14 @@ impl Rig {
     }
 
     pub fn see(&mut self, cx: &mut TestAppContext, what: &str, ready: impl Fn(&str, &fake::World) -> bool) -> String {
+        self.see_in(cx, what, |frame, rig| ready(frame, &rig.world))
+    }
+
+    pub fn see_in(&mut self, cx: &mut TestAppContext, what: &str, ready: impl Fn(&str, &mut Self) -> bool) -> String {
         let began = Instant::now();
         loop {
             let frame = self.frame(cx);
-            if ready(&frame, &self.world) {
+            if ready(&frame, self) {
                 return frame;
             }
             assert!(began.elapsed() < Duration::from_secs(20), "{what} did not happen: {frame}");
@@ -326,7 +333,7 @@ fn notifying() -> fake::Act {
                 let cards = [("acted", "acted card", "CardOpened"), ("toasted", "toast card", "ToastActed"), ("paged", "page card", "")];
                 let some = if start.data_dir.contains("bare") { &cards[..0] } else { &cards[..] };
                 for &(id, title, on) in some {
-                    let banner = fuyu_view::Banner { title: title.into(), level: fuyu_view::Level::Urgent, on: fuyu_view::Action(on.into()), ..fuyu_view::Banner::default() };
+                    let banner = fuyu_view::Banner::new().with_title(title.into()).with_level(fuyu_view::Level::Urgent).with_on(fuyu_view::Action::new(on.into()));
                     let content = fuyu_api::raw(&serde_json::to_value(banner).expect("a banner")).expect("raw");
                     out.said.push(fuyu_api::Outbound::Put { surface: fuyu_api::Surface::new(Point::Banner, id), content });
                 }
@@ -347,23 +354,27 @@ fn the_box_that_asked_for_it_has_the_keyboard_every_time_its_page_opens(cx: &mut
     let page = [point("island.page/v2", "main", "")];
     let mut rig = Rig::with(cx, searching, &[("@a/one", &page)], |_| {});
     rig.ready(cx);
-    let held = |rig: &mut Rig, cx: &mut TestAppContext| {
-        rig.frame(cx);
+    let held = |rig: &mut Rig| {
         rig.window.update(|window, _| {
-            let tree = window.last_a11y_tree_update().expect("a tree");
-            tree.nodes.iter().find(|(id, _)| *id == tree.focus).and_then(|(_, node)| node.label().map(str::to_owned))
+            let tree = window.last_a11y_tree_update()?;
+            let (_, node) = tree.nodes.iter().find(|(id, node)| *id == tree.focus && node.role() == gpui::Role::TextInput)?;
+            node.label().map(str::to_owned)
         })
     };
+    let search_focused = |_: &str, rig: &mut Rig| held(rig).as_deref() == Some("搜索");
     rig.open(cx, "@a/one#main");
-    rig.see(cx, "the page", |frame, _| frame.contains("搜索"));
-    assert_eq!(held(&mut rig, cx).as_deref(), Some("搜索"));
-    rig.press(cx, "备注");
-    assert_eq!(held(&mut rig, cx).as_deref(), Some("备注"));
-    rig.fold(cx);
+    rig.see_in(cx, "the search box taking focus", search_focused);
     rig.frame(cx);
+    assert_eq!(held(&mut rig).as_deref(), Some("搜索"));
+    rig.press(cx, "备注");
+    rig.frame(cx);
+    assert_eq!(held(&mut rig).as_deref(), Some("备注"));
+    rig.fold(cx);
+    rig.see(cx, "the page hidden", |frame, _| frame.contains("展开浮屿") && !frame.contains("搜索") && !frame.contains("备注"));
     rig.open(cx, "@a/one#main");
-    rig.see(cx, "the page again", |frame, _| frame.contains("搜索"));
-    assert_eq!(held(&mut rig, cx).as_deref(), Some("搜索"));
+    rig.see_in(cx, "the search box taking focus again", search_focused);
+    rig.frame(cx);
+    assert_eq!(held(&mut rig).as_deref(), Some("搜索"));
     rig.close(cx);
 }
 
@@ -390,12 +401,18 @@ fn pressing_a_plugin_banner_or_its_toast_acts_or_opens_its_page(cx: &mut TestApp
     let mut rig = Rig::with(cx, notifying, &[("@a/paged", &paged), ("@a/bare", &bare)], move |bridge| bridge.on_wanted(move || counted.set(counted.get() + 1)));
     rig.ready(cx);
     rig.see(cx, "the banner on the island", |frame, _| frame.contains("acted card"));
+    rig.see(cx, "one delivery per posted banner", |_, world| world.heard("@a/paged", r#""delivery""#) == 3);
+    assert_eq!(rig.world.heard("@a/paged", r#""shown""#), 1);
+    assert_eq!(rig.world.heard("@a/paged", r#""queued""#), 2);
     rig.press(cx, "acted card");
     rig.see(cx, "the banner press reaching the plugin", |_, world| world.heard("@a/paged", "CardOpened") == 1);
 
     rig.island.update(cx, |island, window, cx| island.show(false, window, cx)).expect("the island");
     rig.frame(cx);
-    rig.island.update(cx, |island, window, cx| island.toast_pressed("@a/paged", "toasted", None, window, cx)).expect("the island");
+    rig.island.update(cx, |island, window, cx| {
+        island.toast_pressed("@a/paged", "toasted", None, window, cx);
+        island.toast_pressed("@a/paged", "toasted", None, window, cx);
+    }).expect("the island");
     rig.see(cx, "the toast press delivering the same action", |_, world| world.heard("@a/paged", "ToastActed") == 1);
     assert_eq!((rig.is_open(cx), wanted.get()), (false, 0));
 
@@ -406,6 +423,8 @@ fn pressing_a_plugin_banner_or_its_toast_acts_or_opens_its_page(cx: &mut TestApp
             island.toast_pressed("@a/paged", "paged", None, window, cx);
         })
         .expect("the island");
+    rig.see(cx, "the request to show the hidden island", |_, _| wanted.get() == 1);
+    rig.island.update(cx, |island, window, cx| island.show(true, window, cx)).unwrap();
     rig.see(cx, "a toast whose banner left the queue opening the plugin page", |frame, _| frame.contains("drawn:main"));
     assert_eq!((rig.is_open(cx), wanted.get()), (true, 1));
 
@@ -418,5 +437,92 @@ fn pressing_a_plugin_banner_or_its_toast_acts_or_opens_its_page(cx: &mut TestApp
         .expect("the island");
     rig.frame(cx);
     assert!(!rig.is_open(cx));
+    rig.close(cx);
+}
+
+fn tall_page() -> fake::Act {
+    let mut usual = drawing();
+    Box::new(move |message, out| {
+        if let Inbound::Render { id, frame, .. } = message {
+            let rows = (0..65).map(|n| fuyu_view::button(format!("row-{n}-{}", frame.width)).on(n));
+            let tree: fuyu_view::Node = fuyu_view::column(rows).into();
+            out.done(*id, serde_json::to_value(tree).unwrap());
+            return Ok(());
+        }
+        usual(message, out)
+    })
+}
+
+#[gpui::test]
+fn page_down_scrolls_the_real_plugin_page_and_up_returns_to_its_start(cx: &mut TestAppContext) {
+    let points = [point("island.page/v2", "main", "")];
+    let mut rig = Rig::with(cx, tall_page, &[("@a/one", &points)], |_| {});
+    rig.ready(cx);
+    rig.open(cx, "@a/one#main");
+    rig.see(cx, "the plugin list", |frame, _| frame.contains("row-0-760"));
+    let position = |rig: &mut Rig| rig.window.update(|window, _| {
+        let tree = window.last_a11y_tree_update()?;
+        tree.nodes.iter().find(|(_, node)| node.label() == Some("row-0-760"))?.1.bounds().map(|bounds| bounds.y0)
+    });
+    let top = position(&mut rig).expect("the first row is visible");
+    rig.window.simulate_keystrokes("pagedown");
+    rig.frame(cx);
+    assert!(position(&mut rig).is_none_or(|y| y < top));
+    rig.window.simulate_keystrokes("up");
+    rig.frame(cx);
+    assert!(rig.is_open(cx));
+    assert_eq!(position(&mut rig), Some(top));
+    rig.close(cx);
+}
+
+#[gpui::test]
+fn a_width_change_repaints_the_active_page_without_a_plugin_change(cx: &mut TestAppContext) {
+    let points = [point("island.page/v2", "main", "")];
+    let mut rig = Rig::with(cx, tall_page, &[("@a/one", &points)], |_| {});
+    rig.ready(cx);
+    rig.open(cx, "@a/one#main");
+    rig.see(cx, "the initial content width", |frame, _| frame.contains("row-0-760"));
+    rig.island.update(cx, |island, _, cx| {
+        let mut settings = IslandSettings::default();
+        settings.panel.width = 600.0;
+        island.set_settings(settings, cx);
+    }).unwrap();
+    rig.see(cx, "the new content width", |frame, _| frame.contains("row-0-560"));
+    rig.close(cx);
+}
+
+fn reading_price() -> fake::Act {
+    let mut usual = drawing();
+    Box::new(move |message, out| {
+        if let Inbound::Render { id, .. } = message {
+            let metric = fuyu_view::Metric::of(fuyu_view::Figure::Live("price".into())).caption("Price");
+            out.done(*id, serde_json::to_value(fuyu_view::Node::from(metric)).unwrap());
+            return Ok(());
+        }
+        usual(message, out)
+    })
+}
+
+#[gpui::test]
+fn live_values_follow_visibility_and_owner_without_asking_for_a_new_tree(cx: &mut TestAppContext) {
+    let points = [point("island.page/v2", "main", "")];
+    let mut rig = Rig::with(cx, reading_price, &[("@a/one", &points)], |_| {});
+    let price = |plugin: &str, seq, value| News::Live {
+        plugin: plugin.into(), name: "price".into(), seq, value: fuyu_api::LiveValue::Number(value),
+    };
+    rig.ready(cx);
+    rig.open(cx, "@a/one#main");
+    rig.see(cx, "the bound metric", |frame, _| frame.contains("Price"));
+    let renders = rig.world.heard("@a/one", "render");
+    rig.told(cx, price("@a/one", 2, 34.0));
+    rig.told(cx, price("@a/one", 1, 21.0));
+    rig.told(cx, price("@a/two", 3, 65.0));
+    rig.see(cx, "the current price", |frame, _| frame.contains("Price 34"));
+    assert_eq!(rig.world.heard("@a/one", "render"), renders);
+    rig.fold(cx);
+    rig.frame(cx);
+    rig.told(cx, price("@a/one", 4, 55.0));
+    rig.open(cx, "@a/one#main");
+    rig.see(cx, "the price that arrived while hidden", |frame, _| frame.contains("Price 55"));
     rig.close(cx);
 }

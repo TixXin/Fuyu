@@ -12,8 +12,9 @@ use serde::{Deserialize, Serialize};
 pub mod keep_awake;
 
 /// What a session is doing.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub enum Status {
     /// Open and waiting for the first prompt.
     #[default]
@@ -26,11 +27,14 @@ pub enum Status {
     Done,
     /// The last turn ended with an error.
     Failed,
+    #[serde(untagged)]
+    Unknown(String),
 }
 
 /// One conversation of an agent.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Session {
     /// The user turned off this agent's notice about a finished or failed turn.
     pub quiet_done: bool,
@@ -93,3 +97,37 @@ pub struct Session {
     /// The last turn ended with the `↩` reply marker: the next step is the user's.
     pub your_turn: bool,
 }
+
+impl Session {
+    pub fn new(id: String) -> Self {
+        Self { id, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Session {
+    with_quiet_done => quiet_done: bool,
+    with_quiet_waiting => quiet_waiting: bool,
+    with_carded => carded: bool,
+    with_title => title: String,
+    with_folder => folder: String,
+    with_status => status: Status,
+    with_detail => detail: String,
+    with_started_ms => started_ms: u64,
+    with_updated_ms => updated_ms: u64,
+    with_ended => ended: bool,
+    with_agent => agent: String,
+    with_host => host: jump::Host,
+    with_remote => remote: bool,
+    with_link => link: String,
+    with_stale => stale: bool,
+    with_turn_ms => turn_ms: u64,
+    with_last_prompt => last_prompt: String,
+    with_last_reply => last_reply: String,
+    with_listed => listed: bool,
+    with_unseen => unseen: bool,
+    with_record => record: String,
+    with_archived => archived: bool,
+    with_pinned => pinned: bool,
+    with_parent_id => parent_id: String,
+    with_your_turn => your_turn: bool,
+});

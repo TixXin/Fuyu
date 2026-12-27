@@ -23,9 +23,7 @@ const SESSION_ENV: [&str; 5] = [
 ];
 
 async fn found_on_path(host: &Host) -> Option<String> {
-    let asked = Which {
-        name: "claude".to_owned(),
-    };
+    let asked = Which::new("claude".to_owned());
     host.process
         .which(Caller::default(), asked)
         .await
@@ -134,10 +132,7 @@ async fn ask(
 ) -> Result<Limits, Problem> {
     let folder = host.scratch(facts).await;
     let settings = join(&folder, SETTINGS_FILE);
-    let written = fuyu_system_data::fs::Put {
-        path: settings.clone(),
-        content: fuyu_system_base::Content::Text(SETTINGS.to_owned()),
-    };
+    let written = fuyu_system_data::fs::Put::new(settings.clone(), fuyu_system_base::Content::Text(SETTINGS.to_owned()));
     host.fs
         .write(Caller::default(), written)
         .await
@@ -151,20 +146,18 @@ async fn ask(
         "--verbose",
         "--settings",
     ];
-    let run = Run {
-        program,
-        args: args
+    let run = Run::new(program)
+        .with_args(args
             .iter()
             .map(|arg| (*arg).to_owned())
             .chain([settings])
-            .collect(),
-        cwd: Some(folder),
-        env,
-        env_remove: SESSION_ENV.iter().map(|name| (*name).to_owned()).collect(),
-        stdin: Some(request()),
-        timeout_ms: Some(TIMEOUT_MS),
-        max_output: Some(4 * 1024 * 1024),
-    };
+            .collect())
+        .with_cwd(Some(folder))
+        .with_env(env)
+        .with_env_remove(SESSION_ENV.iter().map(|name| (*name).to_owned()).collect())
+        .with_stdin(Some(request()))
+        .with_timeout_ms(Some(TIMEOUT_MS))
+        .with_max_output(Some(4 * 1024 * 1024));
     let output = host.run(run).await.ok_or(Problem::Network)?;
     output
         .stdout

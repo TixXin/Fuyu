@@ -37,10 +37,7 @@ impl AskPlugin {
             async move {
                 ai.status(
                     Caller::default(),
-                    Which {
-                        pictures: true,
-                        choice: None,
-                    },
+                    Which::new().with_pictures(true).with_choice(None),
                 )
                 .await
             },

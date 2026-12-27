@@ -223,17 +223,16 @@ pub fn build_banner(stack: &[NoticeEntry], env: &Env, is_test: bool) -> Option<B
         )
     };
 
-    Some(Banner {
-        title: heading,
-        body,
-        icon: Some(IconSource::Name(entry_icon(top.kind, top.waiting).to_owned())),
-        tone,
-        level,
-        buttons,
-        content,
-        on,
-        ttl_ms,
-    })
+    Some(Banner::new()
+        .with_title(heading)
+        .with_body(body)
+        .with_icon(Some(IconSource::Name(entry_icon(top.kind, top.waiting).to_owned())))
+        .with_tone(tone)
+        .with_level(level)
+        .with_buttons(buttons)
+        .with_content(content)
+        .with_on(on)
+        .with_ttl_ms(ttl_ms))
 }
 
 pub fn jump_message(landed: &Landed, env: &Env) -> Option<(String, Tone)> {
@@ -253,13 +252,13 @@ pub fn jump_message(landed: &Landed, env: &Env) -> Option<(String, Tone)> {
             Tone::Info,
         )),
         Reach::Window => Some((env.t("jump.windowGeneric").to_owned(), Tone::Info)),
-        Reach::Nowhere => {
+        _ => {
             let key = match landed.why {
                 Some(Why::Ended) => "jump.ended",
                 Some(Why::NotRunning) => "jump.notRunning",
                 Some(Why::Hidden) => "jump.hidden",
                 Some(Why::Refused) => "jump.refused",
-                None => "jump.notFound",
+                _ => "jump.notFound",
             };
             Some((env.t(key).to_owned(), Tone::Warn))
         }

@@ -42,7 +42,7 @@ impl Sync {
                 let island = cx.service::<IslandV1>();
                 cx.send(async move {
                     island
-                        .settings(Caller::default(), IslandSettings { plugin: String::new() })
+                        .settings(Caller::default(), IslandSettings::new().with_plugin(String::new()))
                         .await
                 });
             }
@@ -118,7 +118,7 @@ impl Sync {
                 if let Some(path) = self.status.folder.clone() {
                     let shell = cx.service::<ShellIntegrationV1>();
                     cx.send(async move {
-                        shell.reveal(Caller::default(), Reveal { paths: vec![path] }).await
+                        shell.reveal(Caller::default(), Reveal::new(vec![path])).await
                     });
                 }
             }
@@ -441,7 +441,7 @@ impl Sync {
             Act::Fed(writes) => {
                 let ask = crate::feed::lock(&self.feed).ask();
                 for (store, entries) in writes {
-                    cx.publish(SyncDataV1::asked(), &Asked::Write(Write { ask, store, entries }));
+                    cx.publish(SyncDataV1::asked(), &Asked::Write(Write::new(ask, store, entries)));
                 }
             }
             Act::OldImported(res) => {

@@ -86,18 +86,17 @@ async fn take(
         })?
         .to_bytes();
     let arrived_ms = now_ms();
-    let asked = Request {
-        id: 0,
-        port,
-        mount: route.mount.clone(),
-        method: head.method.as_str().to_owned(),
-        path: path.to_owned(),
-        query: head.uri.query().unwrap_or("").to_owned(),
-        headers: passed_on(&head.headers),
-        body: None,
-        arrived_ms,
-        deadline_ms: arrived_ms + route.hold.as_millis() as u64,
-    };
+    let asked = Request::new()
+        .with_id(0)
+        .with_port(port)
+        .with_mount(route.mount.clone())
+        .with_method(head.method.as_str().to_owned())
+        .with_path(path.to_owned())
+        .with_query(head.uri.query().unwrap_or("").to_owned())
+        .with_headers(passed_on(&head.headers))
+        .with_body(None)
+        .with_arrived_ms(arrived_ms)
+        .with_deadline_ms(arrived_ms + route.hold.as_millis() as u64);
     let hold = route.hold;
     let fallback = route.fallback.clone();
     let (id, mut answered) = server.keep(route, asked, &body)?;
@@ -203,7 +202,7 @@ impl HttpServer {
         let held = self.state().held.remove(&id);
         if let Some(held) = held {
             self.drop_body(&held.owner, held.blob);
-            self.tell(&held.owner, event::GONE, &Gone { id, why });
+            self.tell(&held.owner, event::GONE, &Gone::new(id, why));
         }
     }
 

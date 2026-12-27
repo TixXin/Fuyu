@@ -181,7 +181,7 @@ impl Service {
 
 impl Legacy for Service {
     fn home(&self, _: Caller, (): ()) -> BoxFuture<'_, Result<Home, Failure>> {
-        self.off(|desk| Ok(Home { path: desk.install.home().map(|home| written(&home)) }))
+        self.off(|desk| Ok(Home::new().with_path(desk.install.home().map(|home| written(&home)))))
     }
 
     fn settings(&self, _: Caller, wanted: Wanted) -> BoxFuture<'_, Result<Settings, Failure>> {
@@ -202,22 +202,21 @@ impl Legacy for Service {
 }
 
 pub(crate) fn stored(install: &Install, wanted: &[String]) -> Settings {
-    let nothing = Settings { values: BTreeMap::new(), complete: true };
+    let nothing = Settings::new(BTreeMap::new(), true);
     let home = install.home();
     if home.is_none() && install.self_contained() {
         return nothing;
     }
     let Some(base) = home.or_else(|| install.app_data.clone()) else { return nothing };
     let mut complete = true;
-    let mut values = match source::read_old(&base, &install.stores(), OLD_ORIGIN, &install.version) {
+    let read = install.stores().map_err(Trouble::Io)
+        .and_then(|stores| source::read_old(&base, &stores, OLD_ORIGIN, &install.version));
+    let mut values = match read {
         Ok(Old::Found { keys, from }) => {
             complete = from != From::SettingsAlone;
             keys
         }
         Ok(Old::NeverRan) => BTreeMap::new(),
-        Err(Trouble::EmptyButSynced) if !install.web_data.as_deref().is_some_and(Path::exists) => {
-            BTreeMap::new()
-        }
         Err(_) => {
             complete = false;
             BTreeMap::new()
@@ -234,7 +233,49 @@ pub(crate) fn stored(install: &Install, wanted: &[String]) -> Settings {
         .filter(|(key, _)| kept_in_backup(key) && (wanted.is_empty() || wanted.contains(key)))
         .filter_map(|(key, value)| scrub::setting(&key, value).map(|value| (key, value)))
         .collect();
-    Settings { values, complete }
+    Settings::new(values, complete)
+}
+
+pub fn host_settings(install: &Install, wanted: &[&str]) -> io::Result<Option<BTreeMap<String, String>>> {
+    let home = install.home();
+    let web_only = home.is_none();
+    if web_only && install.self_contained() {
+        return Ok(None);
+    }
+    let Some(home) = home.or_else(|| install.app_data.clone()) else { return Ok(None) };
+    let file = settings::read(&home);
+    let loaded = match &file {
+        Ok(settings::State::Loaded(document)) => document.keys(),
+        _ => BTreeMap::new(),
+    };
+    let page = install.stores().map_err(Trouble::Io)
+        .and_then(|stores| source::read_old(&home, &stores, OLD_ORIGIN, &install.version));
+    let mut keys = match page {
+        Ok(Old::Found { keys, .. }) => keys,
+        Ok(Old::NeverRan) if web_only && loaded.is_empty() => return Ok(None),
+        Ok(Old::NeverRan) | Err(Trouble::EmptyButSynced) => BTreeMap::new(),
+        Err(_) if wanted.iter().all(|key| loaded.contains_key(*key)) => BTreeMap::new(),
+        Err(_) => return Err(io::Error::other("cannot read the old web storage")),
+    };
+    for (key, text) in loaded {
+        if key == "fuyu-desktop-widgets" && keys.contains_key(&key)
+            && !serde_json::from_str::<Value>(&text).is_ok_and(|item| item.is_object())
+        {
+            continue;
+        }
+        keys.insert(key, text);
+    }
+    keys.retain(|key, _| wanted.contains(&key.as_str()) && crate::keys::kept_in_settings(key));
+    if keys.is_empty() && matches!(file?, settings::State::Damaged(_)) {
+        return Err(io::Error::other(settings::FILE));
+    }
+    Ok(Some(keys))
+}
+
+pub(crate) fn object(keys: &BTreeMap<String, String>, key: &str) -> io::Result<Value> {
+    let Some(text) = keys.get(key) else { return Ok(Value::Null) };
+    serde_json::from_str::<Value>(text).ok().filter(Value::is_object)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, key.to_owned()))
 }
 
 fn written(path: &Path) -> String {
@@ -262,8 +303,8 @@ impl Desk {
     }
 
     fn may_hold_secrets(&self, home: Option<&Path>) -> bool {
-        let stores = self.install.stores();
-        self.keys.is_some() || home.is_some() || stores.leveldb.is_some() || stores.sqlite.is_some()
+        self.keys.is_some() || home.is_some()
+            || self.install.stores().is_ok_and(|stores| stores.leveldb.is_some() || stores.sqlite.is_some())
     }
 
     fn names(&self, wanted: &Adoptable, home: Option<&Path>) -> Result<Vec<String>, Failure> {
@@ -359,18 +400,52 @@ fn move_one<'a>(keys: &Keys, plugin: &str, service: &str, entry: Named<'a>) -> R
     if keys.new.was_carried(plugin, &place, &mark)? {
         return Ok(Vec::new());
     }
-    let done = copy_one(keys, plugin, &format!("{}{service}", keys.space), entry)?;
-    let companion = match entry.with {
-        Some((_, name)) => exists_in_new(keys, plugin, name)?,
-        None => false,
+    let old = format!("{}{service}", keys.space);
+    let pending = secret_name(&format!("moving-{service}"));
+    let done = if let Some(pair) = entry.with && keys.new.was_carried(plugin, &pending, &mark)? {
+        resume_pair(keys, plugin, &old, entry, pair)?
+    } else {
+        copy_one(keys, plugin, &old, entry, &pending)?
     };
-    if companion || exists_in_new(keys, plugin, entry.to)? {
+    let primary = exists_in_new(keys, plugin, entry.to)?;
+    if let Some((_, name)) = entry.with && keys.new.was_carried(plugin, &pending, &mark)?
+        && (!primary || !exists_in_new(keys, plugin, name)?)
+    {
+        return Err(Error::failed("the interrupted pair is not complete"));
+    }
+    if primary {
         keys.new.mark_carried(plugin, &place, &mark)?;
     }
     Ok(done)
 }
 
-fn copy_one<'a>(keys: &Keys, plugin: &str, old: &str, entry: Named<'a>) -> Result<Vec<(&'a str, &'a str)>, Error> {
+fn resume_pair<'a>(
+    keys: &Keys,
+    plugin: &str,
+    old: &str,
+    entry: Named<'a>,
+    (from, to): (&'a str, &'a str),
+) -> Result<Vec<(&'a str, &'a str)>, Error> {
+    let changed = || Error::failed("the interrupted pair no longer matches its source");
+    let mut missing = Vec::new();
+    for (source, target) in [(entry.from, entry.to), (from, to)] {
+        let (_, value) = read_old(keys, old, source)?.ok_or_else(changed)?;
+        match keys.new.get(plugin, None, target) {
+            Ok(held) if held == value => {}
+            Ok(_) => return Err(changed()),
+            Err(error) if error.code == Code::NotFound => missing.push((source, target, value)),
+            Err(error) => return Err(error),
+        }
+    }
+    let mut done = Vec::new();
+    for (source, target, value) in missing {
+        keys.new.set(plugin, target, &value)?;
+        done.push((source, target));
+    }
+    Ok(done)
+}
+
+fn copy_one<'a>(keys: &Keys, plugin: &str, old: &str, entry: Named<'a>, pending: &str) -> Result<Vec<(&'a str, &'a str)>, Error> {
     if exists_in_new(keys, plugin, entry.to)? {
         return Ok(Vec::new());
     }
@@ -384,6 +459,9 @@ fn copy_one<'a>(keys: &Keys, plugin: &str, old: &str, entry: Named<'a>) -> Resul
         None => None,
         Some((comp_from, comp_to)) => read_old(keys, old, comp_from)?.map(|(_, value)| (comp_from, comp_to, value)),
     };
+    if companion.is_some() {
+        keys.new.mark_carried(plugin, pending, &secret_name(entry.from))?;
+    }
     keys.new.set(plugin, entry.to, &value)?;
     let mut done = vec![(entry.from, entry.to)];
     if let Some((comp_from, comp_to, comp_value)) = companion {

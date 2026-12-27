@@ -67,6 +67,7 @@ pub enum Data {
 /// What is, or should be, on the clipboard.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Content {
     /// Plain text.
     pub text: Option<Data>,
@@ -77,6 +78,19 @@ pub struct Content {
     /// Absolute paths with forward slashes.
     pub files: Vec<String>,
 }
+
+impl Content {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Content {
+    with_text => text: Option<Data>,
+    with_html => html: Option<Data>,
+    with_image => image: Option<Data>,
+    with_files => files: Vec<String>,
+});
 
 impl Content {
     /// Only plain text.
@@ -105,6 +119,7 @@ impl Content {
 /// The program content came from.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Program {
     /// The file name of the program, or its bundle id on Mac.
     pub name: String,
@@ -114,9 +129,18 @@ pub struct Program {
     pub guessed: bool,
 }
 
+impl Program {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Program { with_name => name: String, with_path => path: String, with_guessed => guessed: bool });
+
 /// Read the clipboard.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Read {
     /// Which sorts to read; empty means all of them.
     pub kinds: Vec<Kind>,
@@ -127,9 +151,22 @@ pub struct Read {
     pub seq: Option<u64>,
 }
 
+impl Read {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Read {
+    with_kinds => kinds: Vec<Kind>,
+    with_include_private => include_private: bool,
+    with_seq => seq: Option<u64>,
+});
+
 /// What is on the clipboard now.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Current {
     /// The sorts present, whether or not they were read.
     pub kinds: Vec<Kind>,
@@ -147,20 +184,54 @@ pub struct Current {
     pub content: Content,
 }
 
+impl Current {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Current {
+    with_kinds => kinds: Vec<Kind>,
+    with_private => private: bool,
+    with_remote => remote: bool,
+    with_written_by => written_by: Option<String>,
+    with_program => program: Option<Program>,
+    with_content => content: Content,
+});
+
 /// Put content on the clipboard, replacing what is there.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Write {
     /// At least one field must be filled in. HTML needs text beside it.
-    #[serde(flatten)]
+    #[serde(flatten, deserialize_with = "written_content")]
     pub content: Content,
     /// Mark it so that no clipboard history records it and no cloud clipboard takes it.
+    #[serde(default)]
     pub unrecorded: bool,
 }
+
+fn written_content<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Content, D::Error> {
+    let content = Content::deserialize(de)?;
+    if content.kinds().is_empty() {
+        return Err(serde::de::Error::custom("missing clipboard content"));
+    }
+    Ok(content)
+}
+
+impl Write {
+    pub fn new(content: Content) -> Self {
+        Self { content, unrecorded: false }
+    }
+}
+
+fuyu_api::setters!(Write { with_content => content: Content, with_unrecorded => unrecorded: bool });
 
 /// What sorts of content are there.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Formats {
     /// The sorts Fuyu knows.
     pub kinds: Vec<Kind>,
@@ -170,9 +241,22 @@ pub struct Formats {
     pub private: bool,
 }
 
+impl Formats {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Formats {
+    with_kinds => kinds: Vec<Kind>,
+    with_names => names: Vec<String>,
+    with_private => private: bool,
+});
+
 /// Who put the content there.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Owner {
     /// The plugin the main program wrote this for, or [`MAIN_PROGRAM`].
     pub written_by: Option<String>,
@@ -180,18 +264,36 @@ pub struct Owner {
     pub program: Option<Program>,
 }
 
+impl Owner {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Owner { with_written_by => written_by: Option<String>, with_program => program: Option<Program> });
+
 /// Set the clipboard aside, use it, and have it put back. No change made meanwhile is announced.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Borrow {
     /// It is put back after this long even without [`GiveBack`]; `None` means [`LOAN_MS`]. It is
     /// cut to what is left of [`BUDGET_MS`], and [`Borrowed::limit_ms`] says what was given.
     pub limit_ms: Option<u32>,
 }
 
+impl Borrow {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Borrow { with_limit_ms => limit_ms: Option<u32> });
+
 /// The clipboard is yours.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Borrowed {
     /// The handle for [`GiveBack`].
     pub loan: u64,
@@ -199,26 +301,49 @@ pub struct Borrowed {
     pub limit_ms: u32,
 }
 
+impl Borrowed {
+    pub const fn new(loan: u64, limit_ms: u32) -> Self {
+        Self { loan, limit_ms }
+    }
+}
+
 /// Put back what was there before the [`Borrow`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct GiveBack {
     /// From [`Borrowed`].
     pub loan: u64,
 }
 
+impl GiveBack {
+    pub const fn new(loan: u64) -> Self {
+        Self { loan }
+    }
+}
+
 /// Which changes to hear about.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Watch {
     /// The [`Change::seq`] you received last. Kept changes after it are sent first. `0` asks for
     /// all that are kept, `None` for new ones only.
     pub after: Option<u64>,
 }
 
+impl Watch {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Watch { with_after => after: Option<u64> });
+
 /// The clipboard changed.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Change {
     /// Rises with every change, also across restarts. Not every number reaches you.
     pub seq: u64,
@@ -243,6 +368,24 @@ pub struct Change {
     #[serde(flatten)]
     pub content: Content,
 }
+
+impl Change {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Change {
+    with_seq => seq: u64,
+    with_at_ms => at_ms: i64,
+    with_private => private: bool,
+    with_remote => remote: bool,
+    with_written_by => written_by: Option<String>,
+    with_program => program: Option<Program>,
+    with_kinds => kinds: Vec<Kind>,
+    with_missing => missing: Vec<Kind>,
+    with_content => content: Content,
+});
 
 service! {
     /// The system clipboard.

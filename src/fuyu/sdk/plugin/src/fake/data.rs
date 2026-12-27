@@ -44,7 +44,7 @@ impl<P: Plugin> Fake<P> {
         assert!(made.sorts && !made.on_sort.is_empty(), "列表 {list} 不能拖动排序");
         self.listed(surface, list, row);
         let value = if made.crosses {
-            serde_json::to_value(Moved { group: group.to_owned(), before: before.map(str::to_owned) }).expect("moved")
+            serde_json::to_value(Moved::new().with_group(group.to_owned()).with_before(before.map(str::to_owned))).expect("moved")
         } else {
             before.map_or(Value::Null, Value::from)
         };
@@ -63,7 +63,7 @@ impl<P: Plugin> Fake<P> {
     pub fn sort(&mut self, surface: &Surface, table: &str, column: &str, down: bool) {
         let made = self.table_at(surface, table);
         assert!(made.columns.iter().any(|one| one.id == column && one.sorts), "表格 {table} 的 {column} 列不能排序");
-        let value = serde_json::to_value(Sort { column: column.to_owned(), down }).expect("sort");
+        let value = serde_json::to_value(Sort::new().with_column(column.to_owned()).with_down(down)).expect("sort");
         self.send_action(surface, made.on_sort, Some(table), None, Some(value));
     }
 
@@ -71,7 +71,7 @@ impl<P: Plugin> Fake<P> {
     pub fn resize(&mut self, surface: &Surface, table: &str, column: &str, wide: Option<f32>) {
         let made = self.table_at(surface, table);
         assert!(made.columns.iter().any(|one| one.id == column), "表格 {table} 没有 {column} 列");
-        let value = serde_json::to_value(Resized { column: column.to_owned(), wide }).expect("resized");
+        let value = serde_json::to_value(Resized::new().with_column(column.to_owned()).with_wide(wide)).expect("resized");
         self.send_action(surface, made.on_width, Some(table), None, Some(value));
     }
 

@@ -1,9 +1,18 @@
-use std::{cell::RefCell, rc::Rc, sync::Arc};
+mod view_mount;
+
+use std::{
+    cell::{OnceCell, RefCell},
+    rc::{Rc, Weak},
+    sync::Arc,
+};
 
 use app_kernel::Preferences;
 use app_shell_native::{in_dock, to_front};
-use app_shell_settings::{Desk, FreshSettings, OpenSettings, SettingsWindow, Target, open, open_fresh};
-use gpui::{App, Context, Render, Window, WindowHandle, WindowId};
+use app_shell_settings::{Desk, FreshSettings, OpenFresh, OpenSettings, SettingsWindow, Target, open, open_fresh};
+use app_shell_ui::Island;
+use gpui::{App, Context, Entity, Render, Window, WindowHandle, WindowId};
+
+use crate::plugins::Bridge;
 
 #[derive(Default)]
 enum Shown {
@@ -23,21 +32,51 @@ enum Fresh {
 
 #[derive(Clone)]
 pub struct Settings {
+    kept: Preferences,
     desk: Arc<Desk>,
+    plugins: Rc<OnceCell<Weak<Bridge>>>,
     shown: Rc<RefCell<Shown>>,
     fresh: Rc<RefCell<Fresh>>,
+    #[cfg(debug_assertions)]
+    layout: Rc<RefCell<Option<app_shell_settings::SettingsLayout>>>,
+    #[cfg(debug_assertions)]
+    place: Rc<RefCell<Option<app_shell_settings::SettingsPlace>>>,
 }
 
 impl Settings {
     pub fn new(kept: Preferences, cx: &mut App) -> Self {
-        let settings = Self { desk: Arc::new(Desk::new(kept)), shown: Rc::default(), fresh: Rc::default() };
+        let settings = Self {
+            desk: Arc::new(Desk::new(kept.clone())),
+            plugins: Rc::default(),
+            kept,
+            shown: Rc::default(),
+            fresh: Rc::default(),
+            #[cfg(debug_assertions)]
+            layout: Rc::default(),
+            #[cfg(debug_assertions)]
+            place: Rc::default(),
+        };
+        settings.provide_views(cx);
         let here = settings.clone();
-        cx.on_window_closed(move |_, id| here.closed(id)).detach();
+        cx.on_window_closed(move |cx, id| here.closed(id, cx)).detach();
         settings
     }
 
     pub fn desk(&self) -> Arc<Desk> {
         Arc::clone(&self.desk)
+    }
+
+    pub fn use_plugins(&self, plugins: &Rc<Bridge>) {
+        self.plugins.get_or_init(|| Rc::downgrade(plugins));
+    }
+
+    fn connect_pages(&self, settings: &mut SettingsWindow, window: &mut Window, cx: &mut Context<SettingsWindow>) {
+        let Some(bridge) = self.plugins.get().and_then(Weak::upgrade) else { return };
+        let Some(kernel) = self.desk.plugin_kernel() else {
+            settings.wait_for_plugin_pages();
+            return;
+        };
+        bridge.connect_settings(kernel, settings, window, cx);
     }
 
     fn window(&self) -> Option<WindowHandle<SettingsWindow>> {
@@ -52,20 +91,37 @@ impl Settings {
             *wanted = target;
             return;
         }
-        if let Some(window) = self.window()
-            && turn_to(window, target.clone(), cx)
-        {
+        if let Some(window) = self.window() && to_the_front(window, |settings, window, cx| {
+            self.connect_pages(settings, window, cx);
+            settings.go(target.clone(), window, cx);
+        }, cx) {
             return;
         }
         self.shown.replace(Shown::Opening(target.clone()));
         in_dock(true);
+        let waiting = self.plugins.get().is_some() && self.desk.plugin_kernel().is_none();
+        let wants_plugin = matches!(target, Target::Plugin(_) | Target::Field {
+            page: app_shell_settings::PLUGINS, plugin: Some(_), ..
+        });
+        let target = if waiting && wants_plugin {
+            Target::Page(app_shell_settings::PLUGINS)
+        } else {
+            target
+        };
         let opening = open(OpenSettings { source: self.desk(), target: target.clone() }, cx);
         let here = self.clone();
         cx.spawn(async move |cx| match opening.await {
             Ok(window) => {
                 let before = here.shown.replace(Shown::Open(window));
-                let wanted = if let Shown::Opening(wanted) = before { wanted } else { target };
-                cx.update(|cx| turn_to(window, wanted, cx));
+                cx.update(|cx| {
+                    to_the_front(window, |settings, window, cx| {
+                        here.connect_pages(settings, window, cx);
+                        let started = waiting && here.desk.plugin_kernel().is_some();
+                        if let Shown::Opening(wanted) = before && (wanted != target || started) {
+                            settings.go(wanted, window, cx);
+                        }
+                    }, cx);
+                });
             }
             Err(error) => {
                 here.shown.replace(Shown::Closed);
@@ -83,7 +139,7 @@ impl Settings {
         }
     }
 
-    pub fn show_fresh(&self, cx: &mut App) {
+    pub fn show_fresh(&self, island: Option<Entity<Island>>, cx: &mut App) {
         if matches!(&*self.fresh.borrow(), Fresh::Opening) {
             return;
         }
@@ -92,11 +148,22 @@ impl Settings {
         }
         self.fresh.replace(Fresh::Opening);
         in_dock(true);
-        let opening = open_fresh(cx);
+        let opening = open_fresh(OpenFresh { source: self.desk(), kept: self.kept.clone(), island }, cx);
         let here = self.clone();
         cx.spawn(async move |cx| match opening.await {
             Ok(window) => {
                 here.fresh.replace(Fresh::Open(window));
+                #[cfg(debug_assertions)]
+                cx.update(|cx| {
+                    let _ = window.update(cx, |view, window, cx| {
+                        if let Some(layout) = here.layout.borrow().clone() {
+                            view.arrange(layout, cx);
+                        }
+                        if let Some(place) = here.place.take() {
+                            view.resume(place, window, cx);
+                        }
+                    });
+                });
                 cx.update(|cx| to_the_front(window, |_, _, _| {}, cx));
             }
             Err(error) => {
@@ -108,6 +175,28 @@ impl Settings {
         .detach();
     }
 
+    #[cfg(debug_assertions)]
+    pub fn preview(&self, layout: app_shell_settings::SettingsLayout, cx: &mut App) {
+        self.layout.replace(Some(layout.clone()));
+        if let Some(window) = self.fresh_window() {
+            let _ = window.update(cx, |view, _, cx| view.arrange(layout, cx));
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    pub fn bookmark(&self, cx: &mut App) -> Option<app_shell_settings::SettingsPlace> {
+        self.fresh_window()?.update(cx, |view, window, cx| view.bookmark(window, cx)).ok()
+    }
+
+    #[cfg(debug_assertions)]
+    pub fn resume(&self, place: app_shell_settings::SettingsPlace, cx: &mut App) {
+        if let Some(window) = self.fresh_window() {
+            let _ = window.update(cx, |view, window, cx| view.resume(place, window, cx));
+        } else {
+            self.place.replace(Some(place));
+        }
+    }
+
     fn leave_dock(&self) {
         let nothing_open = matches!(&*self.shown.borrow(), Shown::Closed) && matches!(&*self.fresh.borrow(), Fresh::Closed);
         if nothing_open {
@@ -115,7 +204,7 @@ impl Settings {
         }
     }
 
-    fn closed(&self, id: WindowId) {
+    fn closed(&self, id: WindowId, cx: &mut App) {
         if self.window().is_some_and(|window| window.window_id() == id) {
             self.shown.replace(Shown::Closed);
         } else if self.fresh_window().is_some_and(|window| window.window_id() == id) {
@@ -123,12 +212,21 @@ impl Settings {
         } else {
             return;
         }
+        if let Some(bridge) = self.plugins.get().and_then(Weak::upgrade) {
+            bridge.settings_closed(id, cx);
+        }
         self.leave_dock();
     }
 
     pub fn reload(&self, cx: &mut App) {
         if let Some(window) = self.window() {
-            drop(window.update(cx, |settings, window, cx| settings.reload(window, cx)));
+            drop(window.update(cx, |settings, window, cx| {
+                self.connect_pages(settings, window, cx);
+                settings.reload(window, cx);
+            }));
+        }
+        if let Some(window) = self.fresh_window() {
+            drop(window.update(cx, |settings, _, cx| settings.reload(cx)));
         }
     }
 }
@@ -145,10 +243,6 @@ impl Settings {
     pub fn is_open(&self) -> bool {
         self.window().is_some()
     }
-}
-
-fn turn_to(window: WindowHandle<SettingsWindow>, target: Target, cx: &mut App) -> bool {
-    to_the_front(window, |settings, window, cx| settings.go(target, window, cx), cx)
 }
 
 fn to_the_front<V: Render>(window: WindowHandle<V>, first: impl FnOnce(&mut V, &mut Window, &mut Context<V>), cx: &mut App) -> bool {

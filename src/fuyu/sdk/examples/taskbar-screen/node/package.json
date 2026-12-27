@@ -1,0 +1,30 @@
+{
+  "name": "@sample/taskbar-node",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "main": "src/index.ts",
+  "engines": { "node": ">=22.12" },
+  "devDependencies": {
+    "@fuyu/plugin": "file:../../../node",
+    "esbuild": "0.28.1",
+    "typescript": "~5.8.3"
+  },
+  "fuyu": {
+    "runtime": "node",
+    "title": { "zh": "任务栏选屏 · Node", "en": "Taskbar display · Node" },
+    "summary": { "zh": "把小条放到指定屏幕，点它打开面板。", "en": "Place a strip on a display and click it to open a panel." },
+    "systems": ["windows"],
+    "categories": ["tools"],
+    "icon": "assets/icon.svg",
+    "uses": ["island/v1", "screen/v1"],
+    "points": [
+      { "kind": "island.page/v2", "id": "main", "title": { "zh": "任务栏示例", "en": "Taskbar demo" } },
+      { "kind": "plugin-window/v1", "id": "strip", "window": "taskbar", "width": 168, "screen": "primary", "screen_setting": "display", "title": { "zh": "小条", "en": "Strip" } },
+      { "kind": "plugin-window/v1", "id": "panel", "window": "small", "title": { "zh": "控制面板", "en": "Controls" } }
+    ],
+    "settings": [
+      { "key": "display", "kind": "text", "default": "primary", "title": { "zh": "任务栏显示器", "en": "Taskbar display" }, "help": { "zh": "填 primary 或示例页列出的显示器 ID。", "en": "Enter primary or a display ID from the demo page." } }
+    ]
+  }
+}

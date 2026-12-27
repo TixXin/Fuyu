@@ -109,10 +109,7 @@ impl Center for FakeCenter {
 }
 
 fn sender(id: &str, name: &str) -> Sender {
-    Sender {
-        id: id.into(),
-        name: name.into(),
-    }
+    Sender::new().with_id(id.into()).with_name(name.into())
 }
 
 fn toast(id: u32, at_ms: i64, app: &str, text: &str) -> Toast {
@@ -343,9 +340,7 @@ fn the_programs_seen_lately_are_kept_newest_first_up_to_a_hundred() {
 fn too_many_rules_are_refused_and_a_system_without_it_says_so() {
     let nowhere = Notifications::new(None, None, silent());
     let heard_by = Heard::default();
-    let wanted = Wanted {
-        from: vec![Rule::Id("Chat".into()); MAX_RULES + 1],
-    };
+    let wanted = Wanted::new(vec![Rule::Id("Chat".into()); MAX_RULES + 1]);
     let mut refused = nowhere.watch_others("@a/b", wanted, heard_by.out());
     let Poll::Ready(Err(failure)) = begin(&mut refused) else {
         panic!("not refused");
@@ -371,9 +366,7 @@ fn who_starts_to_read_whose_notifications_is_noted_once_without_their_texts() {
         Rule::IdPart("bank".into()),
     ];
     let heard_by = Heard::default();
-    let wanted = Wanted {
-        from: rules.clone(),
-    };
+    let wanted = Wanted::new(rules.clone());
     let mut flow = notifications.watch_others("@a/b", wanted, heard_by.out());
     assert!(traces.lock().unwrap().is_empty(), "nothing is read yet");
     assert!(begin(&mut flow).is_pending());

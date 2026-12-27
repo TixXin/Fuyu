@@ -27,7 +27,7 @@ fn names(fake: &Fake<Weather>) -> Vec<String> {
 }
 
 fn pick(fake: &mut Fake<Weather>, id: &str) {
-    fake.act(&page(), UserAct { action: Action::of(&Act::Pick), list: None, row: None, value: Some(json!(id)) });
+    fake.act(&page(), UserAct::new(Action::of(&Act::Pick)).with_list(None).with_row(None).with_value(Some(json!(id))));
 }
 
 #[test]
@@ -183,9 +183,9 @@ fn a_refresh_under_way_is_not_repeated_and_an_overtaken_one_is_dropped() {
     let mut answer = |id: u64, temp: f64| {
         let mut body = open_meteo(24, 7);
         body["current"]["temperature_2m"] = json!(temp);
-        let head = Chunk::Head { status: 200, url: String::new(), headers: Vec::new(), not_modified: false, validators: Validators::default() };
+        let head = Chunk::head(200, String::new(), Vec::new(), false, Validators::default());
         fake.send(Inbound::Part { id, body: raw(&head).unwrap() });
-        fake.send(Inbound::Part { id, body: raw(&Chunk::Text { text: body.to_string() }).unwrap() });
+        fake.send(Inbound::Part { id, body: raw(&Chunk::text(body.to_string())).unwrap() });
         fake.reply(id, &());
         fake.plugin().entries.get(PARIS).map(|entry| entry.forecast.current.temp)
     };
@@ -351,7 +351,7 @@ fn when_settings_cannot_open_the_cities_are_managed_on_the_page() {
 fn the_clock_of_this_computer_is_followed() {
     let world = World::sunny();
     let mut fake = world.fake().state(abroad()).start();
-    fake.emit(TimerV1::clock(), &Now { unix_ms: NOW as i64, utc_offset_minutes: 0 });
+    fake.emit(TimerV1::clock(), &Now::new(NOW as i64, 0));
     assert!(has(&fake.texts(&page()), "更新于 08:00"));
     fake.pass(24 * 60 * MINUTE);
     assert!(has(&fake.texts(&page()), "更新于 1/15 08:00"));

@@ -1,0 +1,41 @@
+{
+  "name": "@sample/settings-options-node",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.ts",
+  "engines": { "node": ">=22.12" },
+  "devDependencies": {
+    "@fuyu/plugin": "file:../../../node",
+    "esbuild": "0.28.1",
+    "typescript": "~5.8.3"
+  },
+  "fuyu": {
+    "runtime": "node",
+    "title": { "zh": "选屏与布局 · Node", "en": "Display and layout · Node" },
+    "summary": { "zh": "按屏幕方向选择分栏或分行。", "en": "Choose columns or rows to fit a display." },
+    "icon": "assets/icon.svg",
+    "categories": ["tools"],
+    "uses": ["screen/v1"],
+    "points": [
+      { "kind": "settings.page/v2", "id": "current", "title": { "zh": "当前效果", "en": "Current layout" } }
+    ],
+    "settings": [
+      {
+        "key": "screen", "kind": "select", "title": { "zh": "屏幕", "en": "Display" },
+        "default": "primary", "options": [{ "value": "primary", "zh": "跟随主屏", "en": "Follow primary" }],
+        "options_from": "screens"
+      },
+      {
+        "key": "layout", "kind": "select", "order": 1, "title": { "zh": "布局（列 × 行）", "en": "Layout (columns × rows)" },
+        "default": "1 × 1", "options": ["1 × 1"], "options_from": "layouts", "depends_on": ["screen"]
+      }
+    ],
+    "settings_blocks": [
+      {
+        "id": "result", "kind": "preview", "order": 2, "view_id": "current", "watch": ["screen", "layout"], "height": 100,
+        "fallback": { "zh": "预览暂不可用，保留当前选择。", "en": "Preview unavailable. Your selection is kept." }
+      }
+    ]
+  }
+}

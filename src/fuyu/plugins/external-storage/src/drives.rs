@@ -80,19 +80,16 @@ pub fn windows_eject_script(letter: &str) -> Option<String> {
 }
 
 fn ps_run(script: String, timeout_ms: u64) -> Run {
-    Run {
-        program: "powershell.exe".to_owned(),
-        args: vec![
+    Run::new("powershell.exe".to_owned())
+        .with_args(vec![
             "-NoProfile".to_owned(),
             "-NonInteractive".to_owned(),
             "-WindowStyle".to_owned(),
             "Hidden".to_owned(),
             "-Command".to_owned(),
             script,
-        ],
-        timeout_ms: Some(timeout_ms),
-        ..Run::default()
-    }
+        ])
+        .with_timeout_ms(Some(timeout_ms))
 }
 
 pub async fn list_external_drives(volumes: &dyn Volumes) -> Option<Vec<ExternalDrive>> {
@@ -117,12 +114,9 @@ pub async fn eject_external_drive(drive: &ExternalDrive, system: &str, process: 
         return EjectOutcome::Failed;
     }
     if system.eq_ignore_ascii_case("macos") || system.eq_ignore_ascii_case("darwin") {
-        let run = Run {
-            program: "diskutil".to_owned(),
-            args: vec!["eject".to_owned(), drive.root.clone()],
-            timeout_ms: Some(EJECT_TIMEOUT_MS),
-            ..Run::default()
-        };
+        let run = Run::new("diskutil".to_owned())
+            .with_args(vec!["eject".to_owned(), drive.root.clone()])
+            .with_timeout_ms(Some(EJECT_TIMEOUT_MS));
         let Ok(out) = process.run(Caller::default(), run).await else {
             return EjectOutcome::Failed;
         };

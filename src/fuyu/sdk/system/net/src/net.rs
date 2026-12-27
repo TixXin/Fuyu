@@ -1,12 +1,16 @@
 //! `net/v1`: HTTP requests that follow the user's proxy and the system's certificates.
 
+mod download;
+
+pub use download::{Download, MAX_MIRRORS, Progress};
+
 use std::{
     collections::VecDeque,
     fmt,
     sync::{Mutex, PoisonError},
 };
 
-use fuyu_api::{BoxFuture, Caller, Failure, Out, service};
+use fuyu_api::{BoxFuture, Caller, Failure, Out};
 use serde::{Deserialize, Serialize};
 
 /// The service name.
@@ -22,6 +26,7 @@ pub const MAX_LINE: usize = 1024 * 1024;
 /// One request.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Request {
     /// `GET` when empty.
     pub method: String,
@@ -51,6 +56,26 @@ pub struct Request {
     /// following it.
     pub no_redirect: bool,
 }
+
+impl Request {
+    pub fn new(url: String) -> Self {
+        Self { url, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Request {
+    with_method => method: String,
+    with_headers => headers: Vec<(String, String)>,
+    with_body => body: Vec<Part>,
+    with_receive => receive: Receive,
+    with_connect_timeout_ms => connect_timeout_ms: u32,
+    with_idle_timeout_ms => idle_timeout_ms: u32,
+    with_total_timeout_ms => total_timeout_ms: u32,
+    with_unless => unless: Validators,
+    with_secret_headers => secret_headers: Vec<SecretHeader>,
+    with_proxy => proxy: ProxyChoice,
+    with_no_redirect => no_redirect: bool,
+});
 
 /// Which proxy a request goes through, on every redirect it follows. This machine
 /// (`localhost` and loopback addresses) is always reached directly.
@@ -90,6 +115,7 @@ impl fmt::Debug for ProxyChoice {
 /// request goes without it. A request with one of these cannot set a `Host` header.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct SecretHeader {
     /// The header, such as `Authorization`. It replaces one of the same name in
     /// [`Request::headers`].
@@ -104,6 +130,14 @@ pub struct SecretHeader {
     #[serde(default)]
     pub prefix: String,
 }
+
+impl SecretHeader {
+    pub fn new(name: String, secret: String, host: String) -> Self {
+        Self { name, secret, host, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(SecretHeader { with_prefix => prefix: String });
 
 /// A piece of a request body.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -154,6 +188,7 @@ pub enum Receive {
 /// What tells whether a resource changed.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Validators {
     /// The `ETag` header.
     pub etag: Option<String>,
@@ -161,12 +196,22 @@ pub struct Validators {
     pub last_modified: Option<String>,
 }
 
+impl Validators {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Validators { with_etag => etag: Option<String>, with_last_modified => last_modified: Option<String> });
+
 /// A piece of a response: one `Head`, then the body, then one `End`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
+#[non_exhaustive]
 pub enum Chunk {
     /// The status line and headers. A status such as 404 is not an error.
     #[serde(rename_all = "camelCase")]
+    #[non_exhaustive]
     Head {
         /// The status code.
         status: u16,
@@ -180,36 +225,86 @@ pub enum Chunk {
         validators: Validators,
     },
     /// In [`Receive::Text`].
+    #[non_exhaustive]
     Text {
         /// Some of the body.
         text: String,
     },
     /// In [`Receive::Lines`].
+    #[non_exhaustive]
     Line {
         /// One line.
         line: String,
     },
     /// In [`Receive::Base64`].
+    #[non_exhaustive]
     Bytes {
         /// Some of the body.
         data: String,
     },
     /// The body is complete.
+    #[non_exhaustive]
     End {
         /// Bytes received.
         bytes: u64,
     },
+    #[serde(untagged)]
+    Unknown(#[serde(deserialize_with = "read_extension")] fuyu_api::Json),
 }
 
-service! {
-    /// HTTP requests that follow the user's proxy and the system's certificates.
+impl Chunk {
+    pub fn head(status: u16, url: String, headers: Vec<(String, String)>, not_modified: bool, validators: Validators) -> Self {
+        Self::Head { status, url, headers, not_modified, validators }
+    }
+
+    pub fn text(text: String) -> Self {
+        Self::Text { text }
+    }
+
+    pub fn line(line: String) -> Self {
+        Self::Line { line }
+    }
+
+    pub fn bytes(data: String) -> Self {
+        Self::Bytes { data }
+    }
+
+    pub fn end(bytes: u64) -> Self {
+        Self::End { bytes }
+    }
+}
+
+fn read_extension<'de, D: serde::Deserializer<'de>>(de: D) -> Result<fuyu_api::Json, D::Error> {
+    fuyu_api::extension(de, &["head", "text", "line", "bytes", "end"])
+}
+
+/// 当前网络。计费方式未知时不要当作免费网络。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    /// 系统有可用的联网路径。
+    pub online: bool,
+    /// 按流量计费，或系统设成低数据模式。断开或查不到时为空。
+    pub metered: Option<bool>,
+}
+
+fuyu_system_base::compatible_service! {
+    /// 使用用户的代理和系统证书。
     pub trait Net as NetV1 = "net/v1" {
-        /// Send a request, for an hour at most. Dropping the call breaks the connection.
-        stream fn request(Request) -> Chunk, within 3600;
-        /// The proxy a request to this `http` or `https` address would take now under
-        /// [`ProxyChoice::User`], as `scheme://host:port` without any user name or password;
-        /// `None` when it would go directly.
-        async fn proxy_for(String) -> Option<String>;
+        calls {
+            /// 查询去这个地址的代理，不带账号密码。直连时为空。
+            async fn proxy_for(String) -> Option<String>;
+            /// 按下载时的相对路径取消本插件的任务。返回是否找到，原调用回 gone。
+            async fn cancel_download(String) -> bool => optional;
+        }
+        streams {
+            /// 发送请求，最长一小时。丢掉调用就会断开。
+            stream fn request(Request) -> Chunk, within 3600;
+            /// 下载到磁盘，最长一小时。丢掉调用就取消，留下可续传的部分。
+            stream fn download(Download) -> Progress, within 3600 => optional;
+        }
+        /// 订阅后先收到当前状态，之后只报变化。测试用这个信号送入假状态。
+        state status -> Status;
     }
 }
 
@@ -217,6 +312,7 @@ service! {
 /// [`FakeNet::answer`]; with nothing queued it is offline.
 #[derive(Default)]
 pub struct FakeNet {
+    transfers: download::Transfers,
     asked: Mutex<Vec<Request>>,
     answers: Mutex<VecDeque<Vec<Chunk>>>,
     proxy: Mutex<Option<String>>,
@@ -246,6 +342,19 @@ impl FakeNet {
 }
 
 impl Net for FakeNet {
+    fn cancel_download(&self, _: Caller, path: String) -> BoxFuture<'_, Result<bool, Failure>> {
+        Box::pin(async move { Ok(self.transfers.cancel(path)) })
+    }
+
+    fn download(
+        &self,
+        _: Caller,
+        ask: Download,
+        out: Out<Progress>,
+    ) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(async move { self.transfers.send(ask, out) })
+    }
+
     fn request(
         &self,
         _caller: Caller,

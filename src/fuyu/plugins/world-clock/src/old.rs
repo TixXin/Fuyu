@@ -22,7 +22,7 @@ pub struct Old {
 }
 
 async fn read_text(fs: &dyn Fs, path: String) -> Result<Option<String>, Failure> {
-    let request = Read { path, ..Read::default() };
+    let request = Read::new(path);
     match fs.read(Caller::default(), request).await {
         Ok(read) => Ok(match read.content {
             Content::Text(text) if text.len() <= MAX_IMPORT_BYTES => Some(text),
@@ -131,9 +131,7 @@ pub async fn fetch(
 ) -> Result<Option<Old>, Failure> {
     let mut pace = Pace::new(timer);
     let mut old = Old::default();
-    let wanted = Wanted {
-        keys: vec![CLOCK_PREFS_KEY.to_owned()],
-    };
+    let wanted = Wanted::new(vec![CLOCK_PREFS_KEY.to_owned()]);
     let settings = legacy.settings(Caller::default(), wanted).await?;
     if let Some(raw) = settings.values.get(CLOCK_PREFS_KEY) {
         pace.spend(raw.len()).await;

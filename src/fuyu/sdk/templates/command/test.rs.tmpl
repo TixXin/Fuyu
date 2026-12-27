@@ -1,0 +1,12 @@
+use fuyu_plugin::fake::{Fake, assert_texts};
+use fuyu_plugin::{Plugin, Surface};
+use {{crate}}::Counter;
+
+#[test]
+fn counts_only_the_add_command() {
+    assert_texts(Counter::TEXT);
+    let mut app = Fake::<Counter>::new().manifest(include_str!("../Cargo.toml")).start();
+    app.command("other");
+    app.command("add");
+    assert!(app.texts(&Surface::page("main")).contains(&"1".to_owned()));
+}

@@ -34,6 +34,16 @@ fn now(position: f64) -> (TimedNow, Option<u64>) {
 }
 
 #[test]
+fn a_plain_line_at_the_end_of_the_clock_never_wraps() {
+    for line in [TimedLine::new(u64::MAX - 1, "一句"), TimedLine::new(u64::MAX, "一句").until(0)] {
+        let words = sung(&line, None);
+        assert_eq!(words[0].from, line.from);
+        assert_eq!(words[0].until, u64::MAX);
+        assert_eq!(sweep(&words, u64::MAX as f64).share, 1.0);
+    }
+}
+
+#[test]
 fn lines_are_found_by_time() {
     assert_eq!(now(-500.0), (TimedNow::Before, Some(2_000)));
     assert_eq!(now(1_999.0), (TimedNow::Before, Some(2_000)));

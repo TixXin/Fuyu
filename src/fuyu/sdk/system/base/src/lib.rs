@@ -1,4 +1,5 @@
 pub mod blob;
+mod compatible;
 mod content;
 mod error;
 pub mod pieces;

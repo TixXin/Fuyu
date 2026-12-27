@@ -128,7 +128,7 @@ impl MobileBridge {
                 let (agent, session) = session_of(&params)?;
                 let (control, approvals) = (cx.service::<ControlV1>(), cx.service::<ApprovalsV1>());
                 self.later(no, id, cx, async move {
-                    let key = Key { agent: agent.clone(), id: session.clone() };
+                    let key = Key::new(agent.clone(), session.clone());
                     let can = control.can(Caller::default(), key).await.map_err(unavailable)?;
                     let grant = approvals.grant(Caller::default(), ()).await.unwrap_or(Grant::None);
                     whole(&phone::capabilities(agent, session, &can, grant))
@@ -139,7 +139,7 @@ impl MobileBridge {
                 let (agent, id_of) = session_of(&params)?;
                 let control = cx.service::<ControlV1>();
                 self.later(no, id, cx, async move {
-                    let outcome = control.interrupt(Caller::default(), Key { agent, id: id_of }).await.map_err(unavailable)?;
+                    let outcome = control.interrupt(Caller::default(), Key::new(agent, id_of)).await.map_err(unavailable)?;
                     whole(&phone::stopped(&outcome))
                 });
             }
@@ -205,24 +205,24 @@ impl MobileBridge {
         let todos = cx.service::<TodosV1>();
         match method {
             "todos.list" => {
-                let list = todos::List { date: day_of(params)?, ..todos::List::default() };
+                let list = todos::List::new().with_date(day_of(params)?);
                 self.later(no, id, cx, async move { whole(&Day::from(todos.list(Caller::default(), list).await.map_err(unavailable)?)) });
             }
             "todos.add" => {
                 let date = day_of(params)?;
-                let add = todos::Add { title: params.text("title", 500)?.to_owned(), date, ..todos::Add::default() };
+                let add = todos::Add::new(params.text("title", 500)?.to_owned()).with_date(date);
                 self.later(no, id, cx, async move { whole(&PhoneTodo::from(todos.add(Caller::default(), add).await.map_err(unavailable)?)) });
             }
             "todos.update" => {
                 let title = params.maybe_text("title", 500)?.map(str::to_owned);
                 let completed = params.maybe_bool("completed")?;
-                let update = todos::Update { id: params.text("id", 128)?.to_owned(), title, completed, ..todos::Update::default() };
+                let update = todos::Update::new(params.text("id", 128)?.to_owned()).with_title(title).with_completed(completed);
                 self.later(no, id, cx, async move { whole(&PhoneTodo::from(todos.update(Caller::default(), update).await.map_err(unavailable)?)) });
             }
             _ => {
                 let one = params.text("id", 128)?.to_owned();
                 self.later(no, id, cx, async move {
-                    todos.remove(Caller::default(), todos::Id { id: one.clone() }).await.map_err(unavailable)?;
+                    todos.remove(Caller::default(), todos::Id::new(one.clone())).await.map_err(unavailable)?;
                     whole(&json!({ "id": one }))
                 });
             }
@@ -281,7 +281,7 @@ impl MobileBridge {
             self.run.sending.insert(key.clone(), vec![(no, id)]);
         }
         let control = cx.service::<ControlV1>();
-        let say = Say { agent, id: session, text: text.to_owned() };
+        let say = Say::new(agent, session, text.to_owned());
         cx.run(async move { control.send(Caller::default(), say).await }, move |done| Act::PromptSent { no, id, key, done });
         Ok(())
     }
@@ -348,13 +348,14 @@ async fn tail(transcripts: Arc<dyn Transcripts>, wanted: Wanted) -> Reply {
     let mut next = before;
     let mut held = 0;
     for _ in 0..MAX_PAGES {
-        let ask = Ask { agent: agent.clone(), id: id.clone(), before: next };
+        let ask = Ask::new().with_agent(agent.clone()).with_id(id.clone()).with_before(next);
         let page = transcripts.page(Caller::default(), ask).await.map_err(unavailable)?;
         if let Some(missing) = page.missing {
             return Err(match missing {
                 Missing::Unknown => Refused::new("NOT_FOUND", "session not found on this computer"),
                 Missing::Unreadable => Refused::new("UNSUPPORTED", "the conversation of this agent cannot be read"),
                 Missing::Gone => Refused::new("NOT_FOUND", "the record of this conversation is gone"),
+                _ => Refused::new("UNSUPPORTED", "unknown conversation state"),
             });
         }
         held += page.entries.len();

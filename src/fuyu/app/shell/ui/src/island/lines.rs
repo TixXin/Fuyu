@@ -36,6 +36,7 @@ struct Fade {
 #[derive(Default)]
 pub(super) struct Lines {
     entries: Vec<LineEntry>,
+    preview: Option<LineEntry>,
     book: Book,
     drawn: Option<LineEntry>,
     fade: Option<Fade>,
@@ -132,8 +133,8 @@ impl Lines {
     }
 
     fn step(&mut self, still: bool, motion: &Motion, now: f64) {
-        let next = self.front().cloned();
-        if still {
+        let next = self.preview.as_ref().or_else(|| self.front()).cloned();
+        if still || self.preview.is_some() || self.drawn.as_ref().is_some_and(|item| item.key.starts_with("notice ")) {
             (self.drawn, self.fade, self.opacity) = (next, None, 1.0);
             return;
         }
@@ -221,7 +222,8 @@ impl Island {
 
     pub(super) fn turn_lines(&mut self, cx: &mut Context<Self>) {
         let at = now(cx);
-        let visible = self.wanted_face() == Face::Bar;
+        self.lines.preview = self.notice_preview();
+        let visible = !self.is_hidden() && self.wanted_face() == Face::Bar && !self.flashing() && self.lines.preview.is_none();
         let desk = &self.desk;
         let lane_of = |plugin: &str, lane| desk.lane(plugin, lane);
         let ended = self.lines.book.turn(visible, desk.order(), lane_of, at);
@@ -245,12 +247,12 @@ impl Island {
     }
 
     pub(super) fn line_acts_without_page(&self) -> bool {
-        self.lines.front().is_some_and(|line| line.page.is_none())
+        self.lines.preview.as_ref().or_else(|| self.lines.front()).is_some_and(|line| line.page.is_none())
     }
 
     fn line_showing(&self) -> Option<&LineEntry> {
-        let front = self.lines.front()?;
-        (self.wanted_face() == Face::Bar).then_some(front)
+        let front = self.lines.preview.as_ref().or_else(|| self.lines.front())?;
+        (self.wanted_face() == Face::Bar && !self.flashing()).then_some(front)
     }
 
     pub(super) fn line_only_acts(&self) -> bool {
@@ -258,7 +260,7 @@ impl Island {
     }
 
     pub(super) fn line_page(&self) -> Option<SharedString> {
-        self.lines.front()?.page.clone()
+        self.lines.preview.as_ref().or_else(|| self.lines.front())?.page.clone()
     }
 
     pub(super) fn line_leads_to(&self) -> Option<String> {
@@ -284,7 +286,11 @@ impl Island {
 
     pub(super) fn bar_height(&self) -> f64 {
         let notch = self.lines.notch;
-        notch.map_or(self.settings.bar_height, |notch| notch.height)
+        notch.map_or(self.settings.bar_height * self.settings.collapsed_scale, |notch| notch.height)
+    }
+
+    pub(super) fn shows_column(&self) -> bool {
+        self.put.stage().side().is_some() && !self.flashing() && self.lines.preview.is_none()
     }
 
     pub(super) fn row_height(&self) -> f64 {
@@ -308,16 +314,24 @@ impl Island {
         let entry = self.lines.drawn.as_ref()?;
         let key = entry.key.clone();
         let centered = self.lines.notch.is_some();
-        let given = self.host.line(&key, centered, window, cx);
-        let width = given.as_ref().map(|_| px(self.lines.natural as f32));
+        let given = if key.starts_with("notice ") { None } else { self.host.line(&key, centered, window, cx) };
+        let width = given.as_ref().map(|_| px((self.lines.natural * self.settings.collapsed_scale) as f32));
         let inside = given.unwrap_or_else(|| {
             let text = Text::new("line-text", entry.spans.iter().cloned());
             text.lines(1).size(Size::S).into_any_element()
         });
+        let focus = theme.colors.focus;
+        let accessible = key.clone();
+        let island = cx.weak_entity();
         let made = row(theme)
             .id(SharedString::from(format!("line {key}")))
             .role(Role::Button)
             .aria_label(named(&entry.name, &written(entry), theme.lang))
+            .tab_index(0)
+            .focus_visible(move |style| style.bg(focus.opacity(0.25)))
+            .on_a11y_action(gpui::accesskit::Action::Click, move |_, window, cx| {
+                drop(island.update(cx, |island, cx| island.line_pressed(&accessible, window, cx)));
+            })
             .min_w_0()
             .max_w_full()
             .overflow_hidden()
@@ -342,6 +356,9 @@ impl Island {
     }
 
     fn line_pressed(&mut self, key: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        if key.starts_with("notice ") {
+            return self.press_preview(key, window, cx);
+        }
         let entry = self.lines.entries.iter().find(|entry| entry.key == *key);
         let Some(page) = entry.map(|entry| entry.page.clone()) else {
             return;

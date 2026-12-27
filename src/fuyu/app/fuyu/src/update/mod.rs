@@ -2,6 +2,9 @@
 #[cfg_attr(target_os = "macos", path = "runs/mac.rs")]
 mod runs;
 mod desk;
+mod guard;
+#[allow(dead_code)]
+pub mod legacy;
 mod setup;
 mod wire;
 #[cfg(all(test, windows))]
@@ -16,7 +19,7 @@ pub use wire::Wire;
 
 use std::{
     path::{Path, PathBuf},
-    sync::OnceLock,
+    sync::{Arc, OnceLock, mpsc},
 };
 
 use app_market::{
@@ -24,6 +27,7 @@ use app_market::{
     update::{CLOSED, Fetch, Resume, TurnBack, finish},
 };
 use app_migrate::{keys::UPDATE_CHANNEL, settings};
+use app_sandbox::Sandbox;
 use futures::channel::mpsc::UnboundedSender;
 
 pub const DATA_FORMAT: u32 = 1;
@@ -35,10 +39,17 @@ use crate::{
 
 struct InApp {
     engine: Running,
+    started: mpsc::Receiver<()>,
     events: UnboundedSender<Event>,
+    sandbox: Arc<Sandbox>,
 }
 
 impl Outside for InApp {
+    fn ready(&self) -> bool {
+        let (reply, heard) = mpsc::channel();
+        self.started.recv().is_ok() && self.events.unbounded_send(Event::UpdateProbe(reply)).is_ok() && heard.recv().is_ok()
+    }
+
     fn fetch(&self) -> Option<Box<dyn Fetch>> {
         let net = self.engine.get()?.network()?;
         Some(Box::new(Wire(net)))
@@ -46,6 +57,15 @@ impl Outside for InApp {
 
     fn say(&self, said: Said) {
         let _ = self.events.unbounded_send(Event::Update(said));
+    }
+
+    fn prepare(&self, offer: &app_market::update::Offer, plan: &app_market::update::Plan) -> Result<Option<guard::Held>, String> {
+        let engine = self.engine.get().ok_or("主程序还在启动 / Fuyu is starting")?;
+        guard::prepare(engine, offer, plan).map(Some)
+    }
+
+    fn confirmed(&self) {
+        self.sandbox.set_on_trial(false);
     }
 }
 
@@ -56,13 +76,19 @@ fn chosen_before() -> Option<String> {
     }
 }
 
-pub fn start(data: &Path, engine: Running, events: UnboundedSender<Event>) -> Option<Updates> {
+pub fn start(
+    data: &Path,
+    engine: Running,
+    started: mpsc::Receiver<()>,
+    events: UnboundedSender<Event>,
+    sandbox: Arc<Sandbox>,
+) -> Option<Updates> {
     let program = std::env::current_exe().ok()?;
     let work = data.join("update");
     let chosen = std::fs::read_to_string(work.join(CHOSEN)).ok().or_else(chosen_before);
     let setup = Setup::of(&program, &work, chosen.as_deref())?;
-    let started = Updates::start(setup, InApp { engine, events });
-    started.inspect_err(|error| log::error!("Fuyu will not update itself: {error}")).ok()
+    let updates = Updates::start(setup, InApp { engine, started, events, sandbox });
+    updates.inspect_err(|error| log::error!("Fuyu will not update itself: {error}")).ok()
 }
 
 fn work(data: &Path) -> PathBuf {
@@ -99,10 +125,17 @@ pub fn resume(data: &Path) -> bool {
     let Some((install, _)) = home_of(&program, cfg!(target_os = "macos")) else { return true };
     match app_market::update::resume(&work(data), VERSION, &install, DATA_FORMAT, std::process::id()) {
         Resume::Open => true,
+        Resume::Stop => {
+            log::error!("the interrupted update is not resolved, Fuyu stays closed");
+            false
+        }
         Resume::HandBack(plan) => {
             log::warn!("{} did not stay up, going back to {}", plan.to, plan.from);
             let handed = runs::hand_over(&plan);
-            handed.inspect_err(|error| log::error!("the updater cannot be started: {error}")).is_err()
+            if let Err(error) = handed {
+                log::error!("the updater cannot be started: {error}");
+            }
+            false
         }
     }
 }
@@ -137,10 +170,17 @@ pub fn waits_to_be_confirmed(work: &Path) -> bool {
     app_market::update::waits_to_be_confirmed(work, VERSION)
 }
 
-pub fn confirm(work: &Path) {
+fn confirm(work: &Path) {
     if let Err(error) = app_market::update::confirm(work, VERSION) {
         log::warn!("the update is not marked as working: {error}");
     }
+}
+
+fn checkpoint(plan: &app_market::update::Plan) -> std::io::Result<()> {
+    app_market::update::checkpoint(plan, &backup::room).map_err(|error| {
+        log::error!("the update stopped before installation: {error}");
+        std::io::Error::other(error.to_string())
+    })
 }
 
 pub fn watch(at: &Path) -> bool {

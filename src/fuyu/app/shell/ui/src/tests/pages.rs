@@ -174,6 +174,167 @@ fn a_plugin_opens_only_its_own_page_and_loses_that_when_it_is_folded_away(cx: &m
     assert_eq!(jump(&mut bench, "b"), Err(Refused::Demoted));
 }
 
+fn request_page(bench: &mut Bench<'_>, plugin: &str, page: &str) -> Result<(), Refused> {
+    bench.ask(|island, window, cx| island.jump(plugin, page, Cause::Plugin, window, cx))
+}
+
+#[gpui::test]
+fn a_held_page_keeps_its_scroll_and_visibility_until_a_fresh_request(cx: &mut TestAppContext) {
+    let mut bench = opened(cx);
+    bench.ask(|island, _, cx| {
+        let sibling = PageEntry {
+            plugin: "a".into(),
+            ..page("second")
+        };
+        island.set_pages(vec![tall("a"), sibling, page("b")], cx);
+        island.hold_page("a", true, cx);
+    });
+    bench.redraw();
+    bench.wheel(point(px(500.0), px(200.0)), -300.0);
+    let offset = |bench: &mut Bench<'_>| bench.ask(|island, _, _| island.scroll.offset());
+    let before = offset(&mut bench);
+    assert!(before.y < px(-100.0));
+    bench.deeds();
+    assert_eq!(request_page(&mut bench, "b", "a"), Err(Refused::NotItsPage));
+    assert_eq!(request_page(&mut bench, "b", "gone"), Err(Refused::NotItsPage));
+    assert_eq!(request_page(&mut bench, "a", "a"), Ok(()));
+    assert_eq!(
+        request_page(&mut bench, "a", "second"),
+        Err(Refused::CurrentPageHeld)
+    );
+    assert_eq!(request_page(&mut bench, "b", "b"), Err(Refused::CurrentPageHeld));
+    assert_eq!(offset(&mut bench), before);
+    bench.ask(|island, _, cx| island.hold_page("a", false, cx));
+    bench.wait(1_000);
+    assert_eq!(bench.active().as_deref(), Some("a"));
+    assert_eq!(bench.deeds(), []);
+    assert_eq!(request_page(&mut bench, "b", "b"), Ok(()));
+    assert_eq!(bench.active().as_deref(), Some("b"));
+    assert_eq!(
+        bench.deeds(),
+        [Deed::LastPage { key: "b".into() }, seen("a", false), seen("b", true)]
+    );
+}
+
+#[gpui::test]
+fn only_a_fresh_user_event_can_jump_past_a_hold(cx: &mut TestAppContext) {
+    use app_shell_core::arbiter::{attention::USER_EVENT_MS, desk::Wishes};
+
+    let mut bench = opened(cx);
+    let at = bench.ask(|island, _, cx| {
+        let mut wishes = Wishes::default();
+        wishes.sources_off.insert(("b".into(), "muted".into()));
+        wishes.sources_on.insert(("b".into(), "enabled".into()));
+        island.set_wishes(wishes);
+        island.hold_page("a", true, cx);
+        crate::island::now(cx)
+    });
+    let mut jump = |cause| bench.ask(|island, window, cx| island.jump("b", "b", cause, window, cx));
+    assert_eq!(jump(Cause::Source("muted".into())), Err(Refused::SwitchedOff));
+    assert_eq!(jump(Cause::Source("enabled".into())), Err(Refused::CurrentPageHeld));
+    let stale = Cause::UserEvent { at: at - USER_EVENT_MS - 1.0 };
+    assert_eq!(jump(stale), Err(Refused::CurrentPageHeld));
+    assert_eq!(jump(Cause::UserEvent { at }), Ok(()));
+    assert_eq!(bench.active().as_deref(), Some("b"));
+}
+
+#[gpui::test]
+fn typing_continues_after_a_blocked_jump_and_the_user_can_still_turn(cx: &mut TestAppContext) {
+    let mut bench = opened(cx);
+    bench.ask(|island, window, cx| {
+        island.set_pages(vec![page("a"), page("box"), page("c")], cx);
+        island.go("box", window, cx);
+        island.hold_page("box", true, cx);
+    });
+    bench.wait(1_000);
+    bench.press("search box");
+    bench.keys("a");
+    let focus = bench.cx.update(|window, cx| window.focused(cx));
+    assert!(focus.is_some());
+    assert_eq!(request_page(&mut bench, "c", "c"), Err(Refused::CurrentPageHeld));
+    assert_eq!(bench.cx.update(|window, cx| window.focused(cx)), focus);
+    bench.keys("b");
+    let nodes = bench.nodes();
+    let editor = nodes.iter().find(|n| n.label() == Some("search box")).unwrap();
+    assert_eq!(editor.value(), Some("ab"));
+    bench.keys("ctrl-tab");
+    assert_eq!(bench.active().as_deref(), Some("c"));
+    assert_eq!(request_page(&mut bench, "a", "a"), Ok(()));
+    assert_eq!(bench.active().as_deref(), Some("a"));
+}
+
+#[gpui::test]
+fn a_background_request_leaves_the_menu_for_the_user_to_close(cx: &mut TestAppContext) {
+    let mut bench = opened(cx);
+    bench.ask(|island, window, cx| {
+        island.set_pages(vec![page("menu"), page("b")], cx);
+        island.go("menu", window, cx);
+        island.hold_page("menu", true, cx);
+    });
+    bench.wait(1_000);
+    bench.press("low button");
+    assert!(bench.shows("long menu"));
+    assert_eq!(request_page(&mut bench, "b", "b"), Err(Refused::CurrentPageHeld));
+    assert!(bench.shows("long menu"));
+    bench.keys("escape");
+    assert!(!bench.shows("long menu"));
+    assert_eq!(bench.active().as_deref(), Some("menu"));
+    bench.press("收起");
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Bar);
+    assert_eq!(request_page(&mut bench, "b", "b"), Ok(()));
+    assert_eq!(bench.active().as_deref(), Some("b"));
+}
+
+#[gpui::test]
+fn a_hold_does_not_swallow_approval_buttons_or_a_notice_click(cx: &mut TestAppContext) {
+    use super::banner::{answers, approval};
+
+    let mut bench = opened(cx);
+    bench.ask(|island, _, cx| island.hold_page("a", true, cx));
+    for action in ["deny", "allow"] {
+        bench.ask(|island, window, cx| island.notify_user(approval(action), window, cx));
+        bench.wait(1_000);
+        bench.wait(1_000);
+        bench.deeds();
+        assert_eq!(request_page(&mut bench, "b", "b"), Err(Refused::CurrentPageHeld));
+        assert!(bench.deeds().is_empty());
+        bench.press(action);
+        assert_eq!(answers(&bench), [action]);
+        assert_eq!(bench.active().as_deref(), Some("a"));
+    }
+    bench.ask(|island, window, cx| island.notify_user(super::notice("c", "next"), window, cx));
+    bench.wait(500);
+    bench.press("title next");
+    assert_eq!(bench.active().as_deref(), Some("c"));
+}
+
+#[gpui::test]
+fn a_hold_respects_quiet_and_does_not_follow_a_reinstalled_page(cx: &mut TestAppContext) {
+    let mut bench = opened(cx);
+    bench.ask(|island, window, cx| {
+        island.hold_page("a", true, cx);
+        island.set_quiet(true, window, cx);
+    });
+    assert_eq!(request_page(&mut bench, "b", "b"), Err(Refused::Quiet));
+    bench.ask(|island, window, cx| {
+        island.set_quiet(false, window, cx);
+        island.open_at(Some("b"), OpenedBy::Shortcut, window, cx);
+    });
+    assert_eq!(bench.active().as_deref(), Some("b"));
+    bench.ask(|island, window, cx| {
+        island.set_pages(vec![page("b")], cx);
+        island.set_pages(vec![page("a"), page("b")], cx);
+        island.go("a", window, cx);
+    });
+    assert_eq!(request_page(&mut bench, "b", "b"), Ok(()));
+    bench.ask(|island, window, cx| {
+        island.hold_page("b", true, cx);
+        island.plugin_stopped("b", window, cx);
+    });
+    assert_eq!(request_page(&mut bench, "a", "a"), Ok(()));
+}
+
 fn tall(key: &'static str) -> PageEntry {
     PageEntry {
         title: "tall".into(),
@@ -244,4 +405,25 @@ fn a_header_button_shows_only_on_its_pages_and_the_host_hears_which_ones_show(
     };
     let heard = [&["all"][..], &["only", "all"], &["only"], &[]].map(seen);
     assert_eq!(bench.host.headers.take(), heard);
+}
+
+#[gpui::test]
+fn hiding_a_manual_panel_stops_and_restores_the_page_and_header(cx: &mut TestAppContext) {
+    let mut bench = super::bench_with(cx, IslandSettings {
+        collapse: app_shell_core::open::collapse::CollapseMode::Manual,
+        ..IslandSettings::default()
+    });
+    bench.ask(|island, window, cx| {
+        island.set_headers(vec![HeaderEntry { key: "all".into(), plugin: "one".into(), pages: Vec::new() }], cx);
+        island.unfold(OpenedBy::Click, window, cx);
+    });
+    bench.wait(1000);
+    bench.deeds();
+    bench.host.headers.take();
+    bench.ask(|island, window, cx| island.show(false, window, cx));
+    assert!(bench.deeds().contains(&seen("a", false)));
+    assert_eq!(bench.host.headers.take(), [Vec::<SharedString>::new()]);
+    bench.ask(|island, window, cx| island.show(true, window, cx));
+    assert!(bench.deeds().contains(&seen("a", true)));
+    assert_eq!(bench.host.headers.take(), [vec![SharedString::from("all")]]);
 }

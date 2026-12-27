@@ -1,7 +1,7 @@
 use std::{
     borrow::Cow,
     fs::{self, File},
-    io::{self, BufReader, Read},
+    io::{self, BufReader},
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
 };
@@ -13,11 +13,10 @@ use fuyu_system_data::scan::{
 
 use super::{
     Scan,
-    reader::{line_at, next_piece},
+    reader::{Piece, keep},
 };
 
 const MATCHED: usize = 1024 * 1024;
-const PAST_HEAD: u64 = 8 * 1024 * 1024;
 const PAGE_FOUND: usize = 100;
 const PAGE_BYTES: usize = 256 * 1024;
 const BUDGET: Duration = Duration::from_secs(60);
@@ -45,6 +44,7 @@ fn fits(rules: &[Rule], line: &[u8]) -> Option<u32> {
 
 struct Pages<F> {
     page: LinesPage,
+    began: Instant,
     bytes: usize,
     send: F,
 }
@@ -77,6 +77,7 @@ impl Scan {
         let began = Instant::now();
         let mut pages = Pages {
             page: LinesPage::default(),
+            began,
             bytes: 0,
             send,
         };
@@ -89,12 +90,11 @@ impl Scan {
             }
             let file = file as u32;
             if let Err(error) = self.find_in(owner, file, path, request, cancel, &mut pages) {
-                pages.page.unread.push(Unread {
-                    file,
-                    code: error.code.as_str().to_owned(),
-                    message: error.message,
-                });
+                pages.page.unread.push(Unread::new(file, error.code.as_str().to_owned(), error.message));
             }
+        }
+        if cancel.load(Ordering::Relaxed) {
+            return Ok(());
         }
         (pages.send)(pages.page)
     }
@@ -123,22 +123,44 @@ impl Scan {
             asked => asked.min(MAX_PER_FILE),
         };
         let opened = File::open(&path).map_err(failed)?;
-        let mut reader = BufReader::new(opened.take(head + PAST_HEAD));
+        let mut reader = BufReader::new(opened);
         let (mut offset, mut number, mut given) = (0, 0, 0);
         while offset < head && given < limit && !cancel.load(Ordering::Relaxed) {
-            let Some(piece) = next_piece(&mut reader, MATCHED).map_err(failed)? else {
+            let mut piece = Piece::default();
+            while !piece.ended {
+                if cancel.load(Ordering::Relaxed) {
+                    return Ok(());
+                }
+                if pages.began.elapsed() > BUDGET {
+                    return Err(Error::timeout("the search takes too long"));
+                }
+                if !piece.advance(&mut reader, MATCHED).map_err(failed)? {
+                    break;
+                }
+            }
+            if piece.taken() == 0 {
                 break;
-            };
+            }
             number += 1;
             if let Some(rule) = fits(&request.rules, piece.text()) {
-                let line = line_at(&self.inner.blobs, owner, &path, offset, &piece);
-                pages.found(Found {
-                    file,
-                    rule,
-                    number,
-                    offset,
-                    line,
-                })?;
+                let mut line = piece.line(offset);
+                if line.bytes > fuyu_system_data::scan::MAX_LINE as u64 {
+                    line.blob = keep(
+                        &self.inner.blobs,
+                        owner,
+                        &path,
+                        piece.start(offset),
+                        line.bytes,
+                        || cancel.load(Ordering::Relaxed) || pages.began.elapsed() > BUDGET,
+                    );
+                }
+                if cancel.load(Ordering::Relaxed) || pages.began.elapsed() > BUDGET {
+                    if let Some(blob) = line.blob {
+                        self.inner.blobs.remove(owner, blob);
+                    }
+                    return Err(Error::timeout("the search was cancelled or took too long"));
+                }
+                pages.found(Found::new(file, rule, number, offset, line))?;
                 given += 1;
             }
             offset += piece.taken();

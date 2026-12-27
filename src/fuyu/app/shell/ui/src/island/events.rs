@@ -6,7 +6,7 @@ use app_shell_core::{
     },
     open::{
         blank::BlankClick,
-        collapse::Leaving,
+        collapse::{Leaving, Trigger},
         focus::{DWELL_MS, FocusMove, Pointer},
         session::{Change, HoverRules, OpenedBy},
     },
@@ -28,12 +28,23 @@ enum Ask {
 impl Island {
     pub(super) fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let at = now(cx);
-        if self.is_aiming(at) {
-            self.session.put_off(self.looks_again_at(at));
-            return self.schedule(window, cx);
+        if self.visit.tick(at) {
+            self.host.visit_ended();
         }
-        if self.peek_tick(window, cx) {
-            return self.schedule(window, cx);
+        self.cancel_blocked_hover();
+        if self.session.due_change(at) == Some(Change::Open)
+            && let Some(wait) = self.aim_wait(at)
+        {
+            self.session.wait_to_open(wait);
+        }
+        self.peek_tick(window, cx);
+        if self.session.due_change(at) == Some(Change::Close)
+            && (self.is_hidden()
+                || self.session.is_hovering()
+                || self.pointer_is_inside()
+                || !self.closes_on_leave())
+        {
+            self.session.cancel_close();
         }
         if let Some(change) = self.session.tick(at) {
             match change {
@@ -45,6 +56,7 @@ impl Island {
             }
         }
         self.tuck_tick(window, cx);
+        self.finish_flash(at, cx);
         let told = self.desk.tick(at);
         self.hear(told, cx);
         if self
@@ -69,6 +81,8 @@ impl Island {
 
     pub(crate) fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.look_where(cx);
+        self.present_notice(window, cx);
+        self.lights.tick(&self.desk, &self.reminders.settings, now(cx));
         self.send_toasts(cx);
         self.give_way(window, cx);
         self.peek_sync(now(cx));
@@ -87,9 +101,9 @@ impl Island {
         let passes = self.desk.banners().shown().is_some_and(|one| !one.stays());
         let wanted = self.is_open() || self.lists_more() || self.shows_peek() || passes;
         if wanted != self.follows_presses
-            && let Some(seat) = &self.seat
+            && let Some(signals) = self.seat.as_ref().and_then(|seat| seat.signals.as_ref())
         {
-            seat.signals.follow_presses(wanted);
+            signals.follow_presses(wanted);
             self.follows_presses = wanted;
         }
     }
@@ -120,6 +134,7 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.take_over_panel();
         if let Some(page) = page
             && self.host.opens_beside(page, by != OpenedBy::Plugin, cx)
         {
@@ -177,6 +192,10 @@ impl Island {
     }
 
     pub(super) fn opened(&mut self, page: Option<&str>, _: &mut Window, cx: &mut Context<Self>) {
+        self.visit.opened();
+        self.paging.changed(now(cx));
+        self.repaint = None;
+        self.needs_repaint = false;
         let urgent = self
             .desk
             .banners()
@@ -213,9 +232,19 @@ impl Island {
     }
 
     pub(super) fn closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_notice_panel(cx);
+        self.end_resize(cx);
+        self.resize.menu = false;
+        self.paging = Default::default();
+        self.popups.close_all(window, cx);
+        self.shown.asking = None;
+        self.needs_repaint = cfg!(windows);
+        self.visit.folded(now(cx));
         self.presses.reset();
         self.away.tuck.closed(now(cx));
-        self.desk.folded(now(cx));
+        if let Some(plugin) = self.desk.folded(now(cx)) {
+            self.check_demotion(&plugin, cx);
+        }
         self.dwells_since = None;
         self.release_keyboard(window, cx);
     }
@@ -236,6 +265,9 @@ impl Island {
             return;
         };
         if self.is_open() && self.active.as_ref() != Some(&key) {
+            self.take_over_panel();
+            self.paging.changed(now(cx));
+            self.popups.close_all(window, cx);
             self.turned = true;
             self.scroll = ScrollHandle::new();
         }
@@ -289,15 +321,14 @@ impl Island {
         scrolled
     }
 
-    pub(crate) fn watch_carrying(&self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn watch_carrying(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.window.set(Some(window.window_handle()));
-        cx.observe_global_in::<DragOut>(window, |island, window, cx| {
+        self.carrying = Some(cx.observe_global_in::<DragOut>(window, |island, window, cx| {
             if !DragOut::is_on(cx) {
                 island.away.pressing = false;
                 island.put_out(window, cx);
             }
-        })
-        .detach();
+        }));
     }
 
     pub(super) fn pointer_seen(
@@ -352,8 +383,15 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.put.is_dragging() {
+        if self.put.is_dragging() || self.resizing() {
             return;
+        }
+        self.track_grip(spot, cx);
+        if self.resize.released {
+            if spot.is_none() || spot == self.spot {
+                return;
+            }
+            self.resize.released = false;
         }
         if self.away.pressing && self.is_open() && spot.is_some() {
             self.spot = spot;
@@ -367,12 +405,14 @@ impl Island {
             cx.notify();
         }
         let at = now(cx);
-        if let Some(spot) = spot.filter(|_| moved && self.face == Face::Bar) {
+        let entering = inside && !self.session.is_hovering();
+        if let Some(spot) = spot.filter(|_| (moved || entering) && self.face == Face::Bar) {
             self.aimed(spot, at);
         }
         let peek_changed = self.peek_moved(spot, inside, at);
         self.pointer(inside, window, cx);
-        if peek_changed {
+        let resumed = moved && inside && !entering && self.resume_aim(window, cx);
+        if peek_changed && !resumed {
             self.report_hovers(cx);
             self.schedule(window, cx);
             cx.notify();
@@ -389,6 +429,54 @@ impl Island {
         }
     }
 
+    fn banner_blocks_hover(&self) -> bool {
+        self.desk.banners().shown().is_some_and(|banner| {
+            !self.host.plugin_banner(&banner.plugin) || banner.buttons.is_empty()
+        })
+    }
+
+    pub(super) fn hover_blocked(&self) -> bool {
+        self.is_hidden()
+            || self.picture.is_some()
+            || self.resize.blocks_hover()
+            || self.over_bar_grip()
+            || self.popups.is_open()
+            || self.shown.asking.is_some()
+            || self.said.is_some()
+            || self.lists_more()
+            || self.away.is_away()
+            || self.away.pressing
+            || self.away.carrying
+            || self.files.is_over()
+            || self.files.stands_aside()
+            || self.put.is_dragging()
+            || self.put.was_dragged()
+            || self.away.yielding.quiet
+            || (self.face == Face::Bar
+                && self.spot.zip(self.bounds()).is_none_or(|(at, bar)| !bar.contains(at)))
+    }
+
+    fn panel_hover_blocked(&self) -> bool {
+        self.hover_blocked() || self.banner_blocks_hover() || self.line_only_acts()
+    }
+
+    pub(super) fn cancel_blocked_hover(&mut self) {
+        if self.session.opening().is_some()
+            && (self.settings.trigger != Trigger::Hover || self.panel_hover_blocked())
+        {
+            self.session.stand_down();
+        }
+    }
+
+    fn closes_on_leave(&self) -> bool {
+        self.collapse_rules().on_leave(Leaving {
+            opened_by_hover: self.session.opened_by() == Some(OpenedBy::Hover),
+            focused: self.keyboard.holds(),
+            quiet: self.away.yielding.quiet,
+            overlay_open: self.popups.is_open() || self.shown.asking.is_some() || self.resize.menu,
+        })
+    }
+
     fn pointer(&mut self, inside: bool, window: &mut Window, cx: &mut Context<Self>) {
         if inside == self.session.is_hovering() {
             return;
@@ -396,24 +484,11 @@ impl Island {
         let at = now(cx);
         #[cfg(target_os = "macos")]
         self.look_haptic(inside, cx);
-        let leaving = Leaving {
-            opened_by_hover: self.session.opened_by() == Some(OpenedBy::Hover),
-            focused: self.keyboard.holds(),
-            quiet: self.away.yielding.quiet,
-            overlay_open: false,
-        };
-        let closes = self.collapse_rules().on_leave(leaving);
         let quiet = self.away.yielding.quiet;
-        let waits = self.desk.banners().shown().is_some()
-            || self.said.is_some()
-            || self.lists_more()
-            || self.line_only_acts()
-            || self.away.is_away()
-            || self.put.was_dragged()
-            || quiet;
+        let waits = self.panel_hover_blocked();
         let rules = HoverRules {
             open_delay_ms: self.opens_after(),
-            ..self.settings.hover_rules(waits, closes)
+            ..self.settings.hover_rules(waits, self.closes_on_leave())
         };
         self.entered(inside, at);
         self.listing &= inside;
@@ -429,7 +504,7 @@ impl Island {
         self.tick(window, cx);
     }
 
-    fn move_keyboard(&mut self, why: Reason, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn move_keyboard(&mut self, why: Reason, window: &mut Window, cx: &mut Context<Self>) {
         let pointer = Pointer {
             expanded: self.is_open(),
             hovering: self.session.is_hovering() || (self.is_open() && why == Reason::Asked),
@@ -491,6 +566,9 @@ impl Island {
     }
 
     pub fn pressed_outside(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.back_one_layer(window, cx) {
+            return;
+        }
         if self.is_open() {
             if self.collapse_rules().on_blur() {
                 self.fold(window, cx);
@@ -522,15 +600,18 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.presses.pressed(true, false, now(cx));
-        self.hand_down(event, window, cx);
+        if !self.popups.is_open() {
+            self.hand_down(event, window, cx);
+        }
     }
 
     pub(crate) fn header_clicked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.put.was_dragged() {
+        if self.put.was_dragged() || self.resize.released {
             return;
         }
-        let click = self.presses.blank_click(true, || false);
+        let mut presses = std::mem::take(&mut self.presses);
+        let click = presses.blank_click(true, || self.back_one_layer(window, cx));
+        self.presses = presses;
         if click == BlankClick::Collapses && self.collapse_rules().on_blank_click() {
             self.fold(window, cx);
         }
@@ -545,6 +626,10 @@ impl Island {
         if self.put.was_dragged() {
             return;
         }
+        if key.as_ref() == super::notices::QUIET {
+            self.host.toggle_notices(cx);
+            return;
+        }
         let page = self
             .trail
             .iter()
@@ -557,8 +642,16 @@ impl Island {
     }
 
     pub fn plugin_stopped(&mut self, plugin: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_entry().is_some_and(|page| page.plugin == plugin) {
+            self.cancel_page_waits();
+        }
+        for page in self.pages.iter().filter(|page| page.plugin == plugin) {
+            self.holds.set(&page.key, false);
+        }
         let told = self.desk.plugin_stopped(plugin, now(cx));
         self.hear(told, cx);
+        self.reminders.stopped(plugin);
+        self.lights.signals.stop(plugin);
         self.banner_notes.retain(|((owner, _), _)| owner != plugin);
         self.trail.retain(|entry| entry.plugin != plugin);
         self.drop_headers(plugin);
@@ -592,9 +685,17 @@ impl Island {
         if self.entry(page).is_none_or(|page| page.plugin != plugin) {
             return Err(Refused::NotItsPage);
         }
-        self.desk.own_page(plugin, cause.clone(), now(cx))?;
+        let at = now(cx);
+        self.desk.own_page(plugin, cause.clone(), at)?;
         if !self.is_open() {
-            self.desk.pulled_out(plugin, cause, now(cx));
+            self.desk.pulled_out(plugin, cause, at);
+        } else if self.collapse_rules().held
+            && !matches!(cause.checked(|_| false, at), Cause::UserEvent { .. })
+        {
+            if self.host.opens_beside(page, false, cx) || self.active.as_deref() == Some(page) {
+                return Ok(());
+            }
+            return Err(Refused::CurrentPageHeld);
         }
         self.open_at(Some(page), OpenedBy::Plugin, window, cx);
         Ok(())

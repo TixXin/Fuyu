@@ -3,6 +3,8 @@ mod mac;
 mod rules;
 #[cfg(windows)]
 mod win;
+#[cfg(windows)]
+pub(crate) use win::watch as watch_status;
 
 pub use rules::{bare as bare_host, explicit, is_loopback_address, without_account};
 
@@ -19,6 +21,7 @@ use fuyu_system_net::net::ProxyChoice;
 
 use crate::network::Changed;
 
+const MAX_ANSWERS: usize = 512;
 const ANSWER_TTL: Duration = Duration::from_secs(300);
 const SCRIPT_FAILURE_TTL: Duration = Duration::from_secs(30);
 const DISCOVER_FAILURE_TTL: Duration = Duration::from_secs(1800);
@@ -123,18 +126,40 @@ impl Answers {
         self.network += 1;
     }
 
-    fn find(&self, key: &(PacSource, String)) -> Option<Result<String, ()>> {
-        if let Some((at, answer)) = self.routes.get(key)
-            && at.elapsed() < ANSWER_TTL
-        {
+    fn prune(&mut self, now: Instant) {
+        self.routes
+            .retain(|_, (at, _)| now.duration_since(*at) < ANSWER_TTL);
+        self.failures.retain(|source, at| {
+            let ttl = match source {
+                PacSource::Script(_) => SCRIPT_FAILURE_TTL,
+                PacSource::Discover => DISCOVER_FAILURE_TTL,
+            };
+            now.duration_since(*at) < ttl
+        });
+        while self.routes.len() + self.failures.len() > MAX_ANSWERS {
+            let route = self.routes.iter().min_by_key(|(_, (at, _))| *at);
+            let failed = self.failures.iter().min_by_key(|(_, at)| **at);
+            match (route, failed) {
+                (Some((_, (at, _))), Some((source, since))) if since < at => {
+                    self.failures.remove(&source.clone());
+                }
+                (Some((key, _)), _) => {
+                    self.routes.remove(&key.clone());
+                }
+                (None, Some((source, _))) => {
+                    self.failures.remove(&source.clone());
+                }
+                (None, None) => break,
+            }
+        }
+    }
+
+    fn find(&mut self, key: &(PacSource, String)) -> Option<Result<String, ()>> {
+        self.prune(Instant::now());
+        if let Some((_, answer)) = self.routes.get(key) {
             return Some(Ok(answer.clone()));
         }
-        let ttl = match key.0 {
-            PacSource::Script(_) => SCRIPT_FAILURE_TTL,
-            PacSource::Discover => DISCOVER_FAILURE_TTL,
-        };
-        let failed = self.failures.get(&key.0)?;
-        (failed.elapsed() < ttl).then_some(Err(()))
+        self.failures.contains_key(&key.0).then_some(Err(()))
     }
 }
 
@@ -245,7 +270,7 @@ impl Proxies {
     fn answer(&self, source: PacSource, url: String) -> Result<String, ()> {
         let key = (source, url);
         let network = {
-            let answers = lock(&self.answers);
+            let mut answers = lock(&self.answers);
             if let Some(known) = answers.find(&key) {
                 return known;
             }
@@ -261,6 +286,7 @@ impl Proxies {
             } else {
                 answers.failures.insert(key.0, now);
             }
+            answers.prune(now);
         }
         answer
     }

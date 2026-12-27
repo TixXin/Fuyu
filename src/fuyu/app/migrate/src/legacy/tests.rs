@@ -17,6 +17,7 @@ use crate::tests::sqlite_store;
 use crate::weblocal::storage::OLD_ORIGIN;
 
 mod inventory;
+mod recovery;
 
 const SPACE: &str = "test.old.";
 const CALENDAR: &str = "@fuyu/calendar";
@@ -111,7 +112,7 @@ fn caller(plugin: &str) -> Caller {
 }
 
 fn wanted(keys: &[&str]) -> Wanted {
-    Wanted { keys: keys.iter().map(|key| (*key).to_owned()).collect() }
+    Wanted::new(keys.iter().map(|key| (*key).to_owned()).collect())
 }
 
 #[test]
@@ -219,21 +220,6 @@ async fn settings_come_from_the_file_first_without_secrets_and_nothing_is_touche
     let some = legacy.settings(caller("@a/one"), wanted(&["fuyu-locale", "fuyu-no"])).await.unwrap();
     assert_eq!(some.values.into_keys().collect::<Vec<_>>(), ["fuyu-locale"]);
     assert_eq!(computer.everything(), before);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn unreadable_web_storage_is_said_and_a_missing_one_is_not() {
-    let computer = Computer::new();
-    computer.settings("me/.fuyu", &[("fuyu-locale", "en")]);
-    let kernel = computer.kernel();
-    provide(&kernel, computer.install(), None).unwrap();
-    let legacy = kernel.service::<LegacyV1>();
-    let ask = || legacy.settings(caller("@a/one"), Wanted::default());
-    let without = ask().await.unwrap();
-    assert!(without.complete && without.values.len() == 1);
-    computer.write("webview/Default/LocalStorage", "not a database");
-    let broken = ask().await.unwrap();
-    assert!(!broken.complete && broken.values.len() == 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -578,50 +564,6 @@ async fn existing_secrets_stay_and_a_half_failed_move_finishes_on_retry_without_
     assert_eq!(new.get(AI_SERVICES, None, "custom").unwrap(), "FAKE-VAL-CUSTOM");
     assert_eq!(new.get(AI_SERVICES, None, "custom-key-origins").unwrap(), r#"["https://secret-origin.example"]"#);
     assert!(legacy.adopt_secrets(caller(AI_SERVICES), ()).await.unwrap().is_empty());
-}
-
-fn install_snapshot(computer: &Computer, pairs: &[(&str, &str)]) {
-    let keys: BTreeMap<String, String> = pairs.iter().map(|(key, value)| ((*key).into(), (*value).into())).collect();
-    let request = crate::backup::Request {
-        from_version: "0.4.2",
-        to_version: "0.5.0",
-        now_ms: 4_000_000_000_000,
-        local_storage: &keys,
-        replaced: &[],
-        limits: crate::backup::Limits::default(),
-    };
-    crate::backup::create(&computer.at("me/.fuyu"), &request).unwrap();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_snapshot_of_settings_alone_does_not_pass_for_everything() {
-    let computer = Computer::new();
-    computer.settings("me/.fuyu", &[("fuyu-locale", "en")]);
-    computer.write("webview/Default/LocalStorage", "not a database");
-    let kernel = computer.kernel();
-    provide(&kernel, computer.install(), None).unwrap();
-    let legacy = kernel.service::<LegacyV1>();
-    install_snapshot(&computer, &[("fuyu-locale", "en")]);
-    let part = legacy.settings(caller("@a/one"), Wanted::default()).await.unwrap();
-    assert!(!part.complete && part.values.len() == 1, "{part:?}");
-    fs::remove_dir_all(computer.at("me/.fuyu/backups")).unwrap();
-    install_snapshot(&computer, &[("fuyu-locale", "en"), ("fuyu-daily-widgets", "{}")]);
-    let whole = legacy.settings(caller("@a/one"), Wanted::default()).await.unwrap();
-    assert!(whole.complete && whole.values.len() == 2, "{whole:?}");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_damaged_settings_file_is_not_taken_for_a_clean_computer() {
-    let computer = Computer::new();
-    computer.write("me/.fuyu/settings.json", "{broken");
-    let kernel = computer.kernel();
-    provide(&kernel, computer.install(), None).unwrap();
-    let legacy = kernel.service::<LegacyV1>();
-    let ask = || legacy.settings(caller("@a/one"), Wanted::default());
-    assert!(!ask().await.unwrap().complete);
-    computer.web(&[("fuyu-locale", "en")]);
-    let read = ask().await.unwrap();
-    assert!(read.complete && read.values.len() == 1, "{read:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

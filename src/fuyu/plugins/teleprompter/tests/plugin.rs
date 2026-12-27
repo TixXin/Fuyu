@@ -72,12 +72,10 @@ fn script_crud_reorder_limits_and_empty_restore() {
 
     w.fake.act(
         &s,
-        UserAct {
-            action: Action::of(&Act::Reorder),
-            list: Some(SCRIPTS_LIST.to_owned()),
-            row: Some(created_id.clone()),
-            value: Some(json!("sample-intro")),
-        },
+        UserAct::new(Action::of(&Act::Reorder))
+            .with_list(Some(SCRIPTS_LIST.to_owned()))
+            .with_row(Some(created_id.clone()))
+            .with_value(Some(json!("sample-intro"))),
     );
     assert_eq!(w.fake.plugin().scripts[0].id, created_id);
 
@@ -111,7 +109,7 @@ fn fifty_scripts_cap_disables_add_and_blocks_restore_over_real_scripts() {
     assert_eq!(w.fake.plugin().scripts.len(), MAX_SCRIPTS);
     assert!(w.fake.texts(&s).iter().any(|t| t.contains("最多保存 50 份讲稿")));
 
-    w.fake.act(&s, UserAct { action: Action::of(&Act::RestoreSample), ..UserAct::default() });
+    w.fake.act(&s, UserAct::new(Action::of(&Act::RestoreSample)));
     assert_eq!(w.fake.plugin().scripts.len(), MAX_SCRIPTS);
     assert!(!w.fake.plugin().sample);
 }
@@ -147,11 +145,7 @@ fn playback_countdown_loop_seek_nudge_and_commands() {
 
     w.fake.act(
         &p,
-        UserAct {
-            action: Action::of(&Act::TimedNow),
-            value: Some(json!(TimedNow::Over)),
-            ..UserAct::default()
-        },
+        UserAct::new(Action::of(&Act::TimedNow)).with_value(Some(json!(TimedNow::Over))),
     );
     assert!(!w.fake.plugin().playback.playing);
     assert!(w.fake.plugin().playback.ended);
@@ -175,11 +169,7 @@ fn playback_countdown_loop_seek_nudge_and_commands() {
 
     w.fake.act(
         &p,
-        UserAct {
-            action: Action::of(&Act::SeekLine),
-            value: Some(json!(1500)),
-            ..UserAct::default()
-        },
+        UserAct::new(Action::of(&Act::SeekLine)).with_value(Some(json!(1500))),
     );
     assert_eq!(w.fake.plugin().playback.position_ms, 1500);
 
@@ -312,11 +302,7 @@ fn switching_scripts_stops_and_resets_playback_and_short_script_shows_no_scroll(
 
     w.fake.act(
         &page(),
-        UserAct {
-            action: Action::of(&Act::SelectPicked),
-            value: Some(json!("short")),
-            ..UserAct::default()
-        },
+        UserAct::new(Action::of(&Act::SelectPicked)).with_value(Some(json!("short"))),
     );
     assert!(!w.fake.plugin().playback.playing);
     assert_eq!(w.fake.plugin().playback.position_ms, 0);

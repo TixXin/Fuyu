@@ -1,0 +1,6 @@
+add = "+100 mL"
+unit = "Unit"
+refresh = "Refresh"
+liters = "L"
+milliliters = "mL"
+legacy = "Update Fuyu to use this meter"

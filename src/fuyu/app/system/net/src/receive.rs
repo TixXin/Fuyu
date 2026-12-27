@@ -17,9 +17,7 @@ impl Cutter {
 
     pub fn push(&mut self, data: &[u8]) -> Result<Vec<Chunk>> {
         match self.how {
-            Receive::Base64 => Ok(vec![Chunk::Bytes {
-                data: STANDARD.encode(data),
-            }]),
+            Receive::Base64 => Ok(vec![Chunk::bytes(STANDARD.encode(data))]),
             Receive::Text => {
                 self.held.extend_from_slice(data);
                 let ready = self.held.len() - unfinished(&self.held);
@@ -28,7 +26,7 @@ impl Cutter {
                 }
                 let text = String::from_utf8_lossy(&self.held[..ready]).into_owned();
                 self.held.drain(..ready);
-                Ok(vec![Chunk::Text { text }])
+                Ok(vec![Chunk::text(text)])
             }
             Receive::Lines => {
                 self.held.extend_from_slice(data);
@@ -53,18 +51,14 @@ impl Cutter {
         }
         match self.how {
             Receive::Lines => Some(line(&self.held)),
-            _ => Some(Chunk::Text {
-                text: String::from_utf8_lossy(&self.held).into_owned(),
-            }),
+            _ => Some(Chunk::text(String::from_utf8_lossy(&self.held).into_owned())),
         }
     }
 }
 
 fn line(bytes: &[u8]) -> Chunk {
     let bytes = bytes.strip_suffix(b"\r").unwrap_or(bytes);
-    Chunk::Line {
-        line: String::from_utf8_lossy(bytes).into_owned(),
-    }
+    Chunk::line(String::from_utf8_lossy(bytes).into_owned())
 }
 
 fn unfinished(bytes: &[u8]) -> usize {
@@ -92,8 +86,8 @@ mod tests {
         chunks
             .into_iter()
             .map(|chunk| match chunk {
-                Chunk::Text { text } => text,
-                Chunk::Line { line } => line,
+                Chunk::Text { text, .. } => text,
+                Chunk::Line { line, .. } => line,
                 other => panic!("{other:?}"),
             })
             .collect()
@@ -113,9 +107,7 @@ mod tests {
         assert!(broken.push(&bytes[..2]).unwrap().len() == 1);
         assert_eq!(
             broken.finish(),
-            Some(Chunk::Text {
-                text: "\u{fffd}".into()
-            })
+            Some(Chunk::text("\u{fffd}".into()))
         );
     }
 
@@ -129,9 +121,7 @@ mod tests {
         );
         assert_eq!(
             cutter.finish(),
-            Some(Chunk::Line {
-                line: "rest".into()
-            })
+            Some(Chunk::line("rest".into()))
         );
         let mut endless = Cutter::new(Receive::Lines);
         assert!(endless.push(&vec![b'x'; MAX_LINE + 1]).is_err());

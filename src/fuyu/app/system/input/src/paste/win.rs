@@ -18,6 +18,10 @@ const REMOTE_PROGRAMS: [&str; 6] = [
 pub struct System;
 
 impl Desk for System {
+    fn unlocked(&self) -> bool {
+        matches!(app_system_machine::power::is_locked(), Ok(false))
+    }
+
     fn front(&self) -> Option<Window> {
         let front = win::front();
         if front.window == 0 || front.process == 0 {

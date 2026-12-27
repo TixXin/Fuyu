@@ -273,3 +273,17 @@ fn damaged_numbers_and_oversized_blocks_are_refused() {
     batch.extend([0, 1, b'a', 0, 1, b'b']);
     assert!(database::batch(&batch).is_err());
 }
+
+#[test]
+fn the_migration_does_not_trust_a_torn_tail() {
+    use crate::source::{Stores, Trouble, read_old};
+    let mut key = stored(WINDOWS_ORIGIN, b'f');
+    key.extend_from_slice(b"uyu-locale");
+    let mut log = record(1, &batch(2, &key, b"\x01en"));
+    log.extend_from_slice(&record(1, &batch(3, &key, b"\x01zh"))[..9]);
+    let directory = database("cut-source", &edit(), &log);
+    let stores = Stores { leveldb: Some(directory.clone()), sqlite: None };
+    let result = read_old(&directory, &stores, WINDOWS_ORIGIN, "0.5.0");
+    fs::remove_dir_all(directory).unwrap();
+    assert!(matches!(result, Err(Trouble::Unreadable(Error::Incomplete(_)))));
+}

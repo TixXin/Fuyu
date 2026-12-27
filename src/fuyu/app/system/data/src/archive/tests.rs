@@ -60,10 +60,7 @@ impl Setup {
     }
 
     fn pack(&self, paths: &[&str], to: &str) -> Result<Vec<Progress>> {
-        let request = Create {
-            paths: paths.iter().map(|path| (*path).to_owned()).collect(),
-            to: self.path(to),
-        };
+        let request = Create::new(paths.iter().map(|path| (*path).to_owned()).collect(), self.path(to));
         let mut told = Vec::new();
         create(
             &self.places,
@@ -330,10 +327,7 @@ fn a_dropped_call_stops_and_leaves_nothing() {
         setup.put(&format!("in/{n}"), &noise);
     }
     let service = ArchiveService::new(setup.places.clone());
-    let request = Create {
-        paths: vec![setup.path("in")],
-        to: setup.path("out.zip"),
-    };
+    let request = Create::new(vec![setup.path("in")], setup.path("out.zip"));
     let (began, begins) = std::sync::mpsc::channel();
     let out = Out::new(Parts::new(Arc::new(move |_| {
         let _ = began.send(());
@@ -362,10 +356,7 @@ fn a_call_is_answered_and_told_how_far_it_is() {
     let note = setup.put("note.txt", b"note");
     let service = ArchiveService::new(setup.places.clone());
     let heard = Heard::default();
-    let request = Create {
-        paths: vec![note],
-        to: setup.path("out.zip"),
-    };
+    let request = Create::new(vec![note], setup.path("out.zip"));
     let caller = Caller::of(&Arc::from(OWNER));
     let done = oneshot::wait(service.create(caller, request, heard.out()));
     done.expect("packed");

@@ -37,25 +37,22 @@ fn count(number: usize) -> u32 {
 }
 
 pub fn shown(todo: &Todo, date: &str, archived: bool) -> Shown {
-    Shown {
-        id: todo.id.clone(),
-        title: todo.title.clone(),
-        completed: todo.completed,
-        date: date.to_owned(),
-        project: todo.project.clone(),
-        priority: todo.priority,
-        time: todo.time_key(),
-        deadline: todo.deadline.clone(),
-        note: Some(todo.note.clone()).filter(|note| !note.is_empty()),
-        repeats: todo.repeat.is_some(),
-        subtasks_total: count(todo.subtasks.len()),
-        subtasks_done: count(todo.subtasks_done()),
-        started_at: todo.started_at,
-        focus_minutes: todo.focus_minutes,
-        source: todo.source.clone(),
-        external_id: todo.external_id.clone(),
-        archived,
-    }
+    Shown::new(todo.id.clone(), todo.title.clone())
+        .with_completed(todo.completed)
+        .with_date(date.to_owned())
+        .with_project(todo.project.clone())
+        .with_priority(todo.priority.clone())
+        .with_time(todo.time_key())
+        .with_deadline(todo.deadline.clone())
+        .with_note(Some(todo.note.clone()).filter(|note| !note.is_empty()))
+        .with_repeats(todo.repeat.is_some())
+        .with_subtasks_total(count(todo.subtasks.len()))
+        .with_subtasks_done(count(todo.subtasks_done()))
+        .with_started_at(todo.started_at)
+        .with_focus_minutes(todo.focus_minutes)
+        .with_source(todo.source.clone())
+        .with_external_id(todo.external_id.clone())
+        .with_archived(archived)
 }
 
 fn found(core: &Core, id: &str) -> Result<Shown, Failure> {
@@ -77,7 +74,7 @@ pub fn listing(core: &Core, request: &List) -> Result<Listing, Failure> {
     if !day::valid(&date) {
         return Err(bad("the date is not YYYY-MM-DD"));
     }
-    let mut listing = Listing { date: date.clone(), ..Listing::default() };
+    let mut listing = Listing::new().with_date(date.clone());
     if date == today {
         listing.todos = core.book.live.iter().map(|todo| shown(todo, &today, false)).collect();
         listing.scheduled = scheduled(core).collect();
@@ -106,7 +103,7 @@ pub fn days(core: &Core, range: &Range) -> Result<Vec<Day>, Failure> {
     let mut days: BTreeMap<String, Day> = BTreeMap::new();
     let mut tally = |date: &str, completed: bool, archived: bool| {
         if inside(date) {
-            let found = days.entry(date.to_owned()).or_insert_with(|| Day { date: date.to_owned(), archived, ..Day::default() });
+            let found = days.entry(date.to_owned()).or_insert_with(|| Day::new().with_date(date.to_owned()).with_archived(archived));
             found.total += 1;
             found.completed += u32::from(completed);
         }
@@ -193,16 +190,13 @@ pub fn add(core: &mut Core, request: Add, at: i64) -> Result<Shown, Failure> {
         core.book.live.iter().chain(&core.book.later).find(same).map(|todo| todo.id.clone())
     });
     if let Some(id) = known {
-        let change = Update {
-            id,
-            title: Some(request.title),
-            project: request.project,
-            note: request.note,
-            deadline: request.deadline,
-            date: request.date,
-            time: request.time,
-            ..Update::default()
-        };
+        let change = Update::new(id)
+            .with_title(Some(request.title))
+            .with_project(request.project)
+            .with_note(request.note)
+            .with_deadline(request.deadline)
+            .with_date(request.date)
+            .with_time(request.time);
         return update(core, change, at);
     }
     if request.date.as_deref().is_some_and(|date| !day::valid(date) || date < core.book.today.as_str()) {

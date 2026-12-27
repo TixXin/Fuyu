@@ -25,14 +25,9 @@ pub fn temp_path(day: &str) -> String {
 pub async fn read_text_file(fs: &dyn Fs, path: &str, pace: &mut Pace) -> Result<Option<String>, Failure> {
     let mut text = Text::default();
     loop {
-        let request = Read {
-            path: path.to_owned(),
-            offset: text.read(),
-            length: Some(PIECE),
-            blob: false,
-        };
+        let request = Read::new(path.to_owned()).with_offset(text.read()).with_length(Some(PIECE)).with_blob(false);
         match fs.read(Caller::default(), request).await {
-            Ok(Contents { content: Content::Bytes(Bytes(more)), size }) => {
+            Ok(Contents { content: Content::Bytes(Bytes(more)), size, .. }) => {
                 pace.spend(more.len()).await;
                 let Some(done) = text.add(&more, size) else {
                     return Err(Failure::new(Failure::BAD_PARAMS, "invalid utf-8"));
@@ -83,23 +78,16 @@ async fn serialize_jsonl(records: &BTreeMap<String, Record>, pace: &mut Pace) ->
 }
 
 async fn atomic_write(fs: &dyn Fs, day: &str, content: String) -> Result<(), Failure> {
-    let _ = fs.create_dir(Caller::default(), At { path: HISTORY_DIR.to_owned() }).await;
+    let _ = fs.create_dir(Caller::default(), At::new(HISTORY_DIR.to_owned())).await;
     let tmp = temp_path(day);
     fs.write(
         Caller::default(),
-        Put {
-            path: tmp.clone(),
-            content: Content::Text(content),
-        },
+        Put::new(tmp.clone(), Content::Text(content)),
     )
     .await?;
     fs.rename(
         Caller::default(),
-        Rename {
-            from: tmp,
-            to: day_path(day),
-            replace: true,
-        },
+        Rename::new(tmp, day_path(day)).with_replace(true),
     )
     .await
 }
@@ -113,7 +101,7 @@ pub struct Loaded {
 
 pub async fn load_all(fs: Arc<dyn Fs>, timer: Arc<dyn Timer>) -> Result<Loaded, Failure> {
     let mut pace = Pace::new(timer);
-    let listing = match fs.list(Caller::default(), At { path: HISTORY_DIR.to_owned() }).await {
+    let listing = match fs.list(Caller::default(), At::new(HISTORY_DIR.to_owned())).await {
         Ok(listing) => listing,
         Err(failure) if failure.code == Failure::NOT_FOUND => {
             return Ok(Loaded {
@@ -242,11 +230,7 @@ pub async fn purge_days(fs: Arc<dyn Fs>, days: Vec<String>) -> PurgeResult {
     let mut removed = BTreeSet::new();
     let mut failed = BTreeSet::new();
     for day in days {
-        let request = Remove {
-            path: day_path(&day),
-            recursive: false,
-            permanent: true,
-        };
+        let request = Remove::new(day_path(&day)).with_recursive(false).with_permanent(true);
         match fs.remove(Caller::default(), request).await {
             Ok(()) => {
                 removed.insert(day);

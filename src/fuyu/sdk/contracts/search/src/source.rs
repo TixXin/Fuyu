@@ -52,15 +52,10 @@
 //!
 //! impl Snippets {
 //!     fn hand_over(&self, cx: &mut Cx<Act>) {
-//!         let source = Source {
-//!             id: SOURCE.into(),
-//!             title: "Snippets".into(),
-//!             icon: "scissors".into(),
-//!             asks: Some(Asks::default()),
-//!             ..Source::default()
-//!         };
+//!         let source = Source::new(SOURCE.into(), "Snippets".into())
+//!             .with_icon("scissors".into()).with_asks(Some(Asks::default()));
 //!         let items = self.all.iter().map(|(id, title)| Item::new(id, title)).collect();
-//!         let items = Items { source: SOURCE.into(), items, ..Items::default() };
+//!         let items = Items::new(SOURCE.into(), items);
 //!         let search = cx.service::<SearchSourceV1>();
 //!         let work = async move {
 //!             search.register(Default::default(), source).await?;
@@ -73,7 +68,7 @@
 //!     fn look(&self, look: &Look, cx: &mut Cx<Act>) {
 //!         let hits = self.all.iter().filter(|(_, title)| title.contains(&look.text));
 //!         let items = hits.map(|(id, title)| Found::new(Item::new(id, title), 0.6)).collect();
-//!         let answer = Answer { query: look.query, source: SOURCE.into(), items, ..Answer::default() };
+//!         let answer = Answer::new(look.query, SOURCE.into(), items);
 //!         let search = cx.service::<SearchSourceV1>();
 //!         cx.send(async move { search.answer(Default::default(), answer).await.map(drop) });
 //!     }
@@ -100,7 +95,7 @@
 //!             Act::Run(run) if run.is_for(ME, SOURCE) => {
 //!                 let known = self.all.iter().any(|(id, _)| *id == run.item);
 //!                 let problem = (!known).then(|| "It is gone".to_owned());
-//!                 let ran = Ran { run: run.run, problem, ..Ran::default() };
+//!                 let ran = Ran::new(run.run).with_problem(problem);
 //!                 let search = cx.service::<SearchSourceV1>();
 //!                 cx.send(async move { search.ran(Default::default(), ran).await.map(drop) });
 //!             }
@@ -148,7 +143,8 @@ pub const STALE: &str = "stale";
 
 /// One source of the calling plugin.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Source {
     /// Lower case letters, digits, `.`, `_` and `-`, at most 63. One plugin's ids do not clash
     /// with another's.
@@ -156,16 +152,38 @@ pub struct Source {
     /// What it is called, in the user's language: "Todos". Shown beside its results.
     pub title: String,
     /// The icon of items that have none, see [`Item::icon`].
+    #[serde(default)]
     pub icon: String,
     /// Typing this word and a space searches this source only: 1 to 12 lower case letters and
     /// digits, or empty. The first source that takes a word has it.
+    #[serde(default)]
     pub keyword: String,
     /// Decides between results that match equally well; smaller comes first, `-1000` to `1000`.
+    #[serde(default = "source_order")]
     pub order: i32,
     /// Set when the source answers questions.
     pub asks: Option<Asks>,
     /// What can be done with an item that has no [`Item::actions`] of its own.
+    #[serde(default)]
     pub actions: Vec<Action>,
+}
+
+impl Source {
+    pub fn new(id: String, title: String) -> Self {
+        Self { id, title, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Source {
+    with_icon => icon: String,
+    with_keyword => keyword: String,
+    with_order => order: i32,
+    with_asks => asks: Option<Asks>,
+    with_actions => actions: Vec<Action>,
+});
+
+fn source_order() -> i32 {
+    100
 }
 
 impl Default for Source {
@@ -175,7 +193,7 @@ impl Default for Source {
             title: String::new(),
             icon: String::new(),
             keyword: String::new(),
-            order: 100,
+            order: source_order(),
             asks: None,
             actions: Vec::new(),
         }
@@ -185,6 +203,7 @@ impl Default for Source {
 /// When to ask a source.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Asks {
     /// Only ask when at least this many characters were typed, at most 50.
     pub min_chars: u32,
@@ -193,9 +212,18 @@ pub struct Asks {
     pub wait_ms: u32,
 }
 
+impl Asks {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Asks { with_min_chars => min_chars: u32, with_wait_ms => wait_ms: u32 });
+
 /// Something that can be done with an item besides opening it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Action {
     /// Comes back in [`Run::action`]; not empty.
     pub id: String,
@@ -205,9 +233,18 @@ pub struct Action {
     pub icon: String,
 }
 
+impl Action {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Action { with_id => id: String, with_title => title: String, with_icon => icon: String });
+
 /// Something that can be found.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Item {
     /// Unique within the source and the same after a restart, at most 200 characters: the user
     /// can pin an item and run it months later.
@@ -232,6 +269,15 @@ pub struct Item {
     pub actions: Vec<Action>,
 }
 
+fuyu_api::setters!(Item {
+    with_subtitle => subtitle: String,
+    with_icon => icon: String,
+    with_words => words: Vec<String>,
+    with_keyword => keyword: String,
+    with_same_as => same_as: String,
+    with_actions => actions: Vec<Action>,
+});
+
 impl Item {
     /// An item with only an id and a title.
     pub fn new(id: impl Into<String>, title: impl Into<String>) -> Self {
@@ -245,21 +291,32 @@ impl Item {
 
 /// The whole list of one source. It replaces what was given before.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Items {
     /// [`Source::id`].
     pub source: String,
     /// Names this state of the list, such as a count of its changes. Kept and handed back by
     /// [`SearchSource::register`], so a source can see that nothing changed and not put the list
     /// again. May be empty.
+    #[serde(default)]
     pub mark: String,
     /// At most [`MAX_ITEMS`].
     pub items: Vec<Item>,
 }
 
+impl Items {
+    pub fn new(source: String, items: Vec<Item>) -> Self {
+        Self { source, items, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Items { with_mark => mark: String });
+
 /// What changed in the list of one source.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Change {
     /// [`Source::id`].
     pub source: String,
@@ -267,16 +324,28 @@ pub struct Change {
     /// changed and the call fails with [`STALE`].
     pub was: String,
     /// The mark afterwards.
+    #[serde(default)]
     pub mark: String,
     /// New items, and items to replace by id.
+    #[serde(default)]
     pub put: Vec<Item>,
     /// Ids of items to take away.
+    #[serde(default)]
     pub gone: Vec<String>,
 }
+
+impl Change {
+    pub fn new(source: String, was: String) -> Self {
+        Self { source, was, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Change { with_mark => mark: String, with_put => put: Vec<Item>, with_gone => gone: Vec<String> });
 
 /// What the search plugin keeps of a source.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Held {
     /// The [`Items::mark`] of its list; empty when there is none.
     pub mark: String,
@@ -284,16 +353,32 @@ pub struct Held {
     pub count: u32,
 }
 
+impl Held {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Held { with_mark => mark: String, with_count => count: u32 });
+
 /// One source of the calling plugin.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Id {
     /// [`Source::id`].
     pub id: String,
 }
 
+impl Id {
+    pub const fn new(id: String) -> Self {
+        Self { id }
+    }
+}
+
 /// An item that answers a question.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Found {
     /// The item.
     pub item: Item,
@@ -311,7 +396,8 @@ impl Found {
 
 /// The answer to [`Asked::Look`].
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Answer {
     /// [`Look::query`].
     pub query: u64,
@@ -324,9 +410,18 @@ pub struct Answer {
     pub problem: Option<String>,
 }
 
+impl Answer {
+    pub fn new(query: u64, source: String, items: Vec<Found>) -> Self {
+        Self { query, source, items, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Answer { with_problem => problem: Option<String> });
+
 /// A source of some plugin.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Who {
     /// The plugin: `@fuyu/todos`.
     pub plugin: String,
@@ -347,6 +442,7 @@ impl Who {
 /// Look something up.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Look {
     /// Goes back in [`Answer::query`].
     pub query: u64,
@@ -355,6 +451,14 @@ pub struct Look {
     /// Who is asked. Do nothing when you are not among them.
     pub who: Vec<Who>,
 }
+
+impl Look {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Look { with_query => query: u64, with_text => text: String, with_who => who: Vec<Who> });
 
 impl Look {
     /// Whether this source of this plugin is asked.
@@ -368,24 +472,39 @@ impl Look {
 /// Nobody waits for the answer to this question any more.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Stop {
     /// [`Look::query`].
     pub query: u64,
 }
 
+impl Stop {
+    pub const fn new(query: u64) -> Self {
+        Self { query }
+    }
+}
+
 /// Something about a question.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub enum Asked {
     /// Look something up and answer with [`SearchSource::answer`].
     Look(Look),
     /// Stop looking. Sent before the next question, and when the user leaves.
     Stop(Stop),
+    #[serde(untagged)]
+    Unknown(#[serde(deserialize_with = "read_unknown")] fuyu_api::Json),
+}
+
+fn read_unknown<'de, D: serde::Deserializer<'de>>(de: D) -> Result<fuyu_api::Json, D::Error> {
+    fuyu_api::unknown_variant(de, &["look", "stop"])
 }
 
 /// The user picked an item.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Run {
     /// Goes back in [`Ran::run`].
     pub run: u64,
@@ -404,6 +523,22 @@ pub struct Run {
 }
 
 impl Run {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Run {
+    with_run => run: u64,
+    with_plugin => plugin: String,
+    with_source => source: String,
+    with_item => item: String,
+    with_title => title: String,
+    with_action => action: String,
+    with_text => text: String,
+});
+
+impl Run {
     /// Whether the item is from this source of this plugin.
     pub fn is_for(&self, plugin: &str, source: &str) -> bool {
         self.plugin == plugin && self.source == source
@@ -412,20 +547,37 @@ impl Run {
 
 /// How a [`Run`] went.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Ran {
     /// [`Run::run`].
     pub run: u64,
     /// Why it was not done; search stays open and shows it.
     pub problem: Option<String>,
     /// Something to tell the user, at most 120 characters; search stays open and shows it.
+    #[serde(default)]
     pub message: String,
     /// Search stays open.
+    #[serde(default)]
     pub keep_open: bool,
     /// A page of the calling plugin to show on the island instead of search: the `id` of an
     /// `island.page/v2` point in its manifest.
+    #[serde(default)]
     pub page: String,
 }
+
+impl Ran {
+    pub fn new(run: u64) -> Self {
+        Self { run, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Ran {
+    with_problem => problem: Option<String>,
+    with_message => message: String,
+    with_keep_open => keep_open: bool,
+    with_page => page: String,
+});
 
 service! {
     /// Things found by search, added by plugins.

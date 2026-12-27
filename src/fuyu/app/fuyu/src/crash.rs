@@ -6,6 +6,9 @@ use crate::journal;
 #[cfg_attr(target_os = "macos", path = "crash/mac.rs")]
 mod os;
 
+#[allow(dead_code)]
+pub mod view;
+
 pub const PANIC: u8 = 101;
 
 pub fn arm(log: PathBuf) {

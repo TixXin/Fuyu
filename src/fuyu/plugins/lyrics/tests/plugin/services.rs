@@ -5,7 +5,7 @@ use std::task::{Context, Poll, Waker};
 use fuyu_contracts_media::lyrics::Lookup;
 use fuyu_contracts_media::lyrics_source::{Answer, Asked, Format, MAX_BYTES, MAX_SOURCES, Put, Text};
 use fuyu_plugin::Runtime;
-use fuyu_plugin::api::{Caller, Contract, Failure, Inbound, Outbound, PROTOCOL, Parts, Start, Wire, raw, read_batch};
+use fuyu_plugin::api::{Caller, Contract, Failure, Inbound, Outbound, Parts, Start, Wire, raw, read_batch};
 use fuyu_system_data::fs::{FakeFs, FsV1};
 use fuyu_system_data::text::TextV1;
 use fuyu_system_legacy::{FakeLegacy, LegacyV1};
@@ -64,17 +64,14 @@ impl World {
             state: None,
             next: 1_000_000,
         };
-        world.send(Inbound::Start(Box::new(Start {
-            id: 1,
-            protocol: PROTOCOL,
-            memory: None,
-            locale: "zh-CN".into(),
-            settings: serde_json::from_value(settings).unwrap(),
-            state: state.map(|state| raw(state).unwrap()),
-            utc_offset_min: 480,
-            data_dir: String::new(),
-            system: "windows".into(),
-        })));
+        world.send(Inbound::Start(Box::new(Start::new(1)
+            .with_memory(None)
+            .with_locale("zh-CN".into())
+            .with_settings(serde_json::from_value(settings).unwrap())
+            .with_state(state.map(|state| raw(state).unwrap()))
+            .with_utc_offset_min(480)
+            .with_data_dir(String::new())
+            .with_system("windows".into()))));
         world.done.remove(&1).unwrap().unwrap();
         world
     }
@@ -149,11 +146,11 @@ impl World {
     }
 
     fn lookup(&mut self, offline: bool) -> Result<Value, Failure> {
-        self.call("@someone/else", LOOKUP, "lookup", &Lookup { song: song("渡口", "阿禾"), offline, ..Lookup::default() })
+        self.call("@someone/else", LOOKUP, "lookup", &Lookup::new().with_song(song("渡口", "阿禾")).with_offline(offline))
     }
 
     fn put(&mut self, from: &str, id: &str, first: bool) -> Result<Value, Failure> {
-        self.call(from, SOURCES, "put", &Put { id: id.into(), name: format!("来源 {id}"), first })
+        self.call(from, SOURCES, "put", &Put::new(id.into()).with_name(format!("来源 {id}")).with_first(first))
     }
 
     fn asked(&self) -> Vec<Asked> {
@@ -172,7 +169,7 @@ impl World {
 }
 
 fn found(text: &str) -> Option<Text> {
-    Some(Text { format: Format::Lrc, text: text.into(), translation: String::new() })
+    Some(Text::new().with_format(Format::Lrc).with_text(text.into()).with_translation(String::new()))
 }
 
 #[test]
@@ -245,11 +242,11 @@ fn the_words_of_the_playing_song_are_published() {
 fn a_source_put_first_is_asked_before_the_built_in_ones() {
     let mut world = World::online();
     world.put(ADDER, "early", true).unwrap();
-    let id = world.begin("@someone/else", LOOKUP, "lookup", &Lookup { song: song("渡口", "阿禾"), ..Lookup::default() });
+    let id = world.begin("@someone/else", LOOKUP, "lookup", &Lookup::new().with_song(song("渡口", "阿禾")));
     let asked = world.asked();
     assert_eq!((asked[0].plugin.as_str(), asked[0].id.as_str(), asked[0].song.title.as_str()), (ADDER, "early", "渡口"));
     assert!(world.web.asked().is_empty());
-    let answer = Answer { ask: asked[0].ask, found: found(LINES) };
+    let answer = Answer::new(asked[0].ask).with_found(found(LINES));
     world.call("@bad/guy", SOURCES, "answer", &answer).unwrap();
     assert!(!world.done.contains_key(&id), "only the plugin that was asked may answer");
     world.call(ADDER, SOURCES, "answer", &answer).unwrap();
@@ -263,10 +260,10 @@ fn a_source_put_last_is_asked_when_the_others_have_nothing() {
     let mut world = World::online();
     world.put(ADDER, "late", false).unwrap();
     world.web.route("lrclib.net", 404, "");
-    let id = world.begin("@someone/else", LOOKUP, "lookup", &Lookup { song: song("渡口", "阿禾"), ..Lookup::default() });
+    let id = world.begin("@someone/else", LOOKUP, "lookup", &Lookup::new().with_song(song("渡口", "阿禾")));
     assert!(!world.web.asked().is_empty());
     let ask = world.asked()[0].ask;
-    world.call(ADDER, SOURCES, "answer", &Answer { ask, found: None }).unwrap();
+    world.call(ADDER, SOURCES, "answer", &Answer::new(ask).with_found(None)).unwrap();
     assert_eq!(world.done.remove(&id), Some(Ok(Value::Null)));
 }
 
@@ -277,7 +274,7 @@ fn a_silent_source_is_dropped_after_three_questions() {
     world.put(ADDER, "quiet", true).unwrap();
     assert_eq!(world.state.as_ref().unwrap()["sources"][0]["id"], "quiet");
     for _ in 0..3 {
-        let id = world.begin("@someone/else", LOOKUP, "lookup", &Lookup { song: song("渡口", "阿禾"), ..Lookup::default() });
+        let id = world.begin("@someone/else", LOOKUP, "lookup", &Lookup::new().with_song(song("渡口", "阿禾")));
         let wait = world.waiting.pop().unwrap();
         world.send(Inbound::Done { id: wait, body: raw(&()).unwrap() });
         assert_eq!(world.done.remove(&id).unwrap().unwrap_err().code, "unreachable");
@@ -297,7 +294,7 @@ fn sources_are_checked_bounded_and_remembered() {
     }
     assert_eq!(world.put(ADDER, "more", false).unwrap_err().code, "busy");
     world.put(ADDER, "s0", true).unwrap();
-    let long = Answer { ask: 1, found: found(&"x".repeat(MAX_BYTES + 1)) };
+    let long = Answer::new(1).with_found(found(&"x".repeat(MAX_BYTES + 1)));
     assert_eq!(world.call(ADDER, SOURCES, "answer", &long).unwrap_err().code, Failure::BAD_PARAMS);
     assert_eq!(world.call("@bad/guy", SOURCES, "remove", &json!({ "id": "s1" })), Ok(json!(false)));
     assert_eq!(world.call(ADDER, SOURCES, "remove", &json!({ "id": "s1" })), Ok(json!(true)));

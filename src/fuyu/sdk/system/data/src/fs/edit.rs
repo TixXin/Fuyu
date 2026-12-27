@@ -55,6 +55,7 @@ pub enum Step {
 
 /// Write a file that belongs to another program.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Edit {
     /// The file; a link is not written through.
     pub path: String,
@@ -71,3 +72,11 @@ pub struct Edit {
     #[serde(default)]
     pub from: Option<String>,
 }
+
+impl Edit {
+    pub fn new(path: String, content: String, undo: Vec<Step>) -> Self {
+        Self { path, content, undo, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Edit { with_lasts => lasts: Lasts, with_from => from: Option<String> });

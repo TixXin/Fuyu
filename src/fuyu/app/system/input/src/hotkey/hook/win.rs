@@ -7,7 +7,7 @@ use std::{
 use app_system_base::{
     OsResultExt, Result,
     subscription::Subscription,
-    window::{Messages, Window},
+    window::Messages,
 };
 use windows::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
@@ -54,20 +54,9 @@ thread_local! {
 }
 
 struct Active {
-    window: Window,
     shared: Arc<Shared>,
-    hook: isize,
+    _hook: Mutex<Subscription>,
     _dispatch: Mutex<Subscription>,
-}
-
-impl Drop for Active {
-    fn drop(&mut self) {
-        let hook = self.hook;
-        let _ = self.window.run(move |_| {
-            let _ = unsafe { UnhookWindowsHookEx(HHOOK(hook as *mut _)) };
-            CURRENT.with(|current| current.borrow_mut().take());
-        });
-    }
 }
 
 #[derive(Default)]
@@ -149,16 +138,20 @@ impl Hook {
             Some(LRESULT(0))
         });
         let theirs = Arc::clone(&shared);
-        let hook = window.run(move |_| {
-            CURRENT.with(|current| current.borrow_mut().replace(theirs));
-            unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard), None, 0) }
-                .map(|hook| hook.0 as isize)
-                .os()
-        })??;
+        let hook = window.register(
+            move |_| {
+                let hook = unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard), None, 0) }.os()?;
+                CURRENT.with(|current| current.borrow_mut().replace(theirs));
+                Ok(hook.0 as isize)
+            },
+            |_, hook| {
+                let _ = unsafe { UnhookWindowsHookEx(HHOOK(hook as *mut _)) };
+                CURRENT.with(|current| current.borrow_mut().take());
+            },
+        )?;
         let active = Arc::new(Active {
-            window,
             shared,
-            hook,
+            _hook: Mutex::new(hook),
             _dispatch: Mutex::new(dispatch),
         });
         *current = Arc::downgrade(&active);

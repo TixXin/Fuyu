@@ -133,10 +133,7 @@ impl Others {
 
     fn read(&self, watchers: &[Arc<Watcher>], known: &mut Known) -> Result<Vec<Notices>> {
         let access = self.center.access()?;
-        let nothing = Notices {
-            access,
-            notices: Vec::new(),
-        };
+        let nothing = Notices::new().with_access(access).with_notices(Vec::new());
         let mut found = vec![nothing; watchers.len()];
         if access != Access::Allowed {
             known.forget_shown();
@@ -157,12 +154,11 @@ impl Others {
                 return;
             }
             let read = || shown.texts().into_iter().map(shortened).collect();
-            let notice = Notice {
-                id: key.id,
-                sender,
-                at_ms: key.at_ms,
-                texts: known.texts(key, read),
-            };
+            let notice = Notice::new()
+                .with_id(key.id)
+                .with_sender(sender)
+                .with_at_ms(key.at_ms)
+                .with_texts(known.texts(key, read));
             for index in wanting {
                 found[index].notices.push(notice.clone());
             }

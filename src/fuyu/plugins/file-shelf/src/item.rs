@@ -42,16 +42,15 @@ impl Item {
     }
 
     pub fn entry(&self) -> Entry {
-        Entry {
-            id: self.id.clone(),
-            path: self.path.clone(),
-            name: name(&self.path).to_owned(),
-            folder: self.folder,
-            size: self.size,
-            added_ms: self.added_ms,
-            pinned: self.pinned,
-            state: self.state,
-        }
+        Entry::new()
+            .with_id(self.id.clone())
+            .with_path(self.path.clone())
+            .with_name(name(&self.path).to_owned())
+            .with_folder(self.folder)
+            .with_size(self.size)
+            .with_added_ms(self.added_ms)
+            .with_pinned(self.pinned)
+            .with_state(self.state)
     }
 
     pub fn is_picture(&self) -> bool {

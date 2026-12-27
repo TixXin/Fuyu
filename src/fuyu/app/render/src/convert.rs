@@ -6,13 +6,13 @@ use crate::at::At;
 
 pub(crate) fn tone(tone: view::Tone) -> Tone {
     match tone {
-        view::Tone::Plain => Tone::Plain,
         view::Tone::Dim => Tone::Dim,
         view::Tone::Accent => Tone::Accent,
         view::Tone::Good => Tone::Good,
         view::Tone::Warn => Tone::Warn,
         view::Tone::Danger => Tone::Danger,
         view::Tone::Info => Tone::Info,
+        _ => Tone::Plain,
     }
 }
 
@@ -24,6 +24,7 @@ pub(crate) fn week_start(start: view::WeekStart) -> WeekStart {
     match start {
         view::WeekStart::Monday => WeekStart::Monday,
         view::WeekStart::Sunday => WeekStart::Sunday,
+        _ => WeekStart::Monday,
     }
 }
 
@@ -35,6 +36,7 @@ pub(crate) fn size(size: view::Size) -> Size {
         view::Size::M => Size::M,
         view::Size::L => Size::L,
         view::Size::Xl => Size::Xl,
+        _ => Size::M,
     }
 }
 
@@ -44,6 +46,7 @@ pub(crate) fn radius(radius: view::Radius) -> Radius {
         view::Radius::Medium => Radius::Medium,
         view::Radius::Large => Radius::Large,
         view::Radius::Pill => Radius::Pill,
+        _ => Radius::Small,
     }
 }
 
@@ -51,6 +54,7 @@ pub(crate) fn fit(fit: view::Fit) -> Fit {
     match fit {
         view::Fit::Cover => Fit::Cover,
         view::Fit::Contain => Fit::Contain,
+        _ => Fit::Contain,
     }
 }
 
@@ -64,10 +68,11 @@ pub(crate) fn icon(source: &view::IconSource, at: &At) -> IconSource {
     match source {
         view::IconSource::Name(name) => IconSource::Name(name.clone().into()),
         view::IconSource::Emoji(emoji) => IconSource::Emoji(emoji.clone().into()),
-        view::IconSource::Asset(path) if view::IconSource::is_svg(path) => at.svg(path).map_or_else(unknown, IconSource::Svg),
+        view::IconSource::Asset(path) if view::IconSource::is_svg(path) => at.svg(path).unwrap_or_else(unknown),
         view::IconSource::Asset(path) => at.picture(path).map_or_else(unknown, IconSource::Key),
         view::IconSource::FileType(ending) => IconSource::FileType(ending.clone().into()),
         view::IconSource::Swatch(color) => swatch(color).map_or_else(unknown, IconSource::Swatch),
+        _ => unknown(),
     }
 }
 
@@ -77,6 +82,7 @@ pub(crate) fn badge(kind: &view::BadgeKind) -> BadgeKind {
         view::BadgeKind::Count(count) => BadgeKind::Count(*count),
         view::BadgeKind::Dot => BadgeKind::Dot,
         view::BadgeKind::Key(keys) => BadgeKind::Key(keys.clone().into()),
+        _ => BadgeKind::Dot,
     }
 }
 
@@ -96,9 +102,10 @@ pub(crate) fn clock(clock: &view::Clock) -> Clock {
         view::Clock::Countdown(until) => Clock::Countdown(*until),
         view::Clock::Elapsed(from) => Clock::Elapsed(*from),
         view::Clock::Ago(at) => Clock::Ago(*at),
-        view::Clock::At { at, zone: own } => Clock::At { at: *at, zone: zone(own) },
-        view::Clock::Now { zone: own } => Clock::Now { zone: zone(own) },
+        view::Clock::At { at, zone: own, .. } => Clock::At { at: *at, zone: zone(own) },
+        view::Clock::Now { zone: own, .. } => Clock::Now { zone: zone(own) },
         view::Clock::Held(millis) => Clock::Held(*millis),
+        _ => Clock::Held(0),
     }
 }
 

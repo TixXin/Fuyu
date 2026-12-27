@@ -31,7 +31,7 @@ fn face(state: &Launcher, item: &Item, name: &str) -> IconSource {
 }
 
 fn sized(button: Button, size: Size) -> Button {
-    Button { size, ..button }
+    button.with_size(size)
 }
 
 fn tile(state: &Launcher, item: &Item, size: Size, env: &Env) -> Node {

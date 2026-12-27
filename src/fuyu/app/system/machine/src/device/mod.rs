@@ -108,17 +108,14 @@ fn follow(
         let now = Instant::now();
         let gap = now.duration_since(std::mem::replace(&mut last, now));
         if let Some((on, cause)) = toggle.update(read(sensors.as_ref()), gap) {
-            let _ = out.send(&LockState {
-                on,
-                cause: Some(cause),
-            });
+            let _ = out.send(&LockState::new(on).with_cause(Some(cause)));
         }
         Some(LOCK_POLL)
     })
 }
 
 fn unchanged(on: bool) -> LockState {
-    LockState { on, cause: None }
+    LockState::new(on).with_cause(None)
 }
 
 #[cfg(test)]

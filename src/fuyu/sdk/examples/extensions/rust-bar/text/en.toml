@@ -1,0 +1,5 @@
+empty = "No actions available"
+failed = "Could not load actions"
+run_failed = "Could not run the action"
+refresh = "Refresh"
+loading = "Loading actions…"

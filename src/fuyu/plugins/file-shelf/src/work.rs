@@ -67,7 +67,7 @@ fn failed(what: &str, failure: &Failure) -> Trouble {
 pub async fn look(fs: &dyn Fs, paths: Vec<String>) -> Result<Vec<Found>, Failure> {
     let mut found = Vec::with_capacity(paths.len());
     for some in paths.chunks(MAX_STAT) {
-        let states = fs.stat(Caller::default(), Stat { paths: some.to_vec() }).await?;
+        let states = fs.stat(Caller::default(), Stat::new(some.to_vec())).await?;
         found.extend(some.iter().cloned().zip(&states).map(|(path, status)| Found::of(path, status)));
     }
     Ok(found)
@@ -94,7 +94,7 @@ pub async fn copy(fs: Arc<dyn Fs>, clipboard: Arc<dyn Clipboard>, items: Vec<Ite
     let done = match done {
         Ok(ready) => {
             let files = ready.into_iter().map(|item| item.path).collect();
-            let request = Write { content: Content { files, ..Content::default() }, unrecorded: false };
+            let request = Write::new(Content::new().with_files(files)).with_unrecorded(false);
             let written = clipboard.write(Caller::default(), request).await;
             written.map_err(|failure| failed("the files could not be copied", &failure))
         }
@@ -111,7 +111,7 @@ pub async fn open(fs: Arc<dyn Fs>, shell: Arc<dyn ShellIntegration>, items: Vec<
     };
     let mut done = Ok(());
     for item in ready.into_iter().take(MAX_OPENED) {
-        if let Err(failure) = shell.open(Caller::default(), Open { target: item.path }).await {
+        if let Err(failure) = shell.open(Caller::default(), Open::new(item.path)).await {
             let program = failure.is(Failure::BAD_PARAMS) || failure.is("invalid");
             done = Err(if program { Trouble::Program } else { failed("a file could not be opened", &failure) });
         }
@@ -127,7 +127,7 @@ pub async fn show_in_folder(fs: Arc<dyn Fs>, shell: Arc<dyn ShellIntegration>, i
     let done = match done {
         Ok(ready) => {
             let paths = in_few_folders(ready.into_iter().map(|item| item.path));
-            let shown = shell.reveal(Caller::default(), Reveal { paths }).await;
+            let shown = shell.reveal(Caller::default(), Reveal::new(paths)).await;
             shown.map_err(|failure| failed("the files could not be shown in their folder", &failure))
         }
         Err(_) => open_folder(&*fs, &*shell, &first).await,
@@ -154,7 +154,7 @@ async fn open_folder(fs: &dyn Fs, shell: &dyn ShellIntegration, path: &str) -> R
     let folder = parent(path).to_owned();
     match look(fs, vec![folder.clone()]).await.as_deref() {
         Ok([one]) if one.state == State::Present => {
-            let opened = shell.open(Caller::default(), Open { target: folder }).await;
+            let opened = shell.open(Caller::default(), Open::new(folder)).await;
             opened.map_err(|failure| failed("a folder could not be opened", &failure))
         }
         Ok([one]) if one.state == State::Unreachable => Err(Trouble::Unreachable),
@@ -183,7 +183,7 @@ async fn settle(fs: &dyn Fs, from: &str, folder: &str, stem: &str, ending: &str)
     let mut number = 0;
     loop {
         let (at, to) = free(fs, folder, stem, ending, number).await?;
-        let request = Rename { from: from.to_owned(), to: to.clone(), replace: false };
+        let request = Rename::new(from.to_owned(), to.clone()).with_replace(false);
         let Err(failure) = fs.rename(Caller::default(), request).await else {
             return Ok(to);
         };
@@ -196,7 +196,7 @@ async fn settle(fs: &dyn Fs, from: &str, folder: &str, stem: &str, ending: &str)
 }
 
 pub async fn remove(fs: &dyn Fs, path: String) {
-    let request = Remove { path, permanent: true, ..Remove::default() };
+    let request = Remove::new(path).with_permanent(true);
     if let Err(failure) = fs.remove(Caller::default(), request).await
         && !failure.is(Failure::NOT_FOUND)
     {
@@ -206,13 +206,11 @@ pub async fn remove(fs: &dyn Fs, path: String) {
 
 async fn turn(fs: &dyn Fs, image: &dyn Image, item: &Item, target: Target) -> Result<Found, Failure> {
     let (ending, held) = (target.extension(), format!("{WORK}/{}.{}", item.id, target.extension()));
-    let request = Run {
-        source: Source::Path(item.path.clone()),
-        steps: Vec::new(),
-        format: Some(target.format()),
-        quality: (target == Target::Jpg).then_some(QUALITY),
-        output: Output::File(held.clone()),
-    };
+    let request = Run::new(Source::Path(item.path.clone()))
+        .with_steps(Vec::new())
+        .with_format(Some(target.format()))
+        .with_quality((target == Target::Jpg).then_some(QUALITY))
+        .with_output(Output::File(held.clone()));
     let made = image.run(Caller::default(), request).await?;
     let settled = settle(fs, &held, parent(&item.path), stem(item), ending).await;
     if settled.is_err() {
@@ -264,7 +262,7 @@ async fn zip(fs: &dyn Fs, archive: &dyn Archive, asked: &[Item], ready: &[Item],
     };
     let to = free(fs, parent(&ready[0].path), named, "zip", 0).await;
     let (_, to) = to.map_err(|failure| failed("there is no place for the archive", &failure))?;
-    let request = Create { paths: ready.iter().map(|item| item.path.clone()).collect(), to: to.clone() };
+    let request = Create::new(ready.iter().map(|item| item.path.clone()).collect(), to.clone());
     let last = Arc::new(Mutex::new(Progress::default()));
     let into = Arc::clone(&last);
     let out = Out::new(Parts::new(Arc::new(move |part: Vec<u8>| {
@@ -301,7 +299,7 @@ pub fn thumb(id: &str) -> String {
 }
 
 pub async fn shrink(image: Arc<dyn Image>, id: String, path: String) -> (String, bool) {
-    let request = Thumbnail { source: Source::Path(path), side: THUMB_SIDE, output: Output::File(thumb(&id)) };
+    let request = Thumbnail::new(Source::Path(path), THUMB_SIDE).with_output(Output::File(thumb(&id)));
     let made = image.thumbnail(Caller::default(), request).await;
     (id, made.is_ok())
 }
@@ -309,10 +307,10 @@ pub async fn shrink(image: Arc<dyn Image>, id: String, path: String) -> (String,
 pub async fn sweep(fs: Arc<dyn Fs>, kept_thumbs: Vec<String>, kept_shots: Vec<String>) -> Vec<String> {
     let mut made = Vec::new();
     for folder in [THUMBS, WORK, SHOTS] {
-        if let Err(failure) = fs.create_dir(Caller::default(), At { path: folder.to_owned() }).await {
+        if let Err(failure) = fs.create_dir(Caller::default(), At::new(folder.to_owned())).await {
             eprintln!("a folder of its own could not be made: {}", failure.code);
         }
-        let listed = fs.list(Caller::default(), At { path: folder.to_owned() }).await.unwrap_or_default();
+        let listed = fs.list(Caller::default(), At::new(folder.to_owned())).await.unwrap_or_default();
         for entry in listed.entries {
             if folder == THUMBS
                 && let Some(id) = entry.name.strip_suffix(".png").filter(|id| kept_thumbs.iter().any(|kept| kept == id))

@@ -82,6 +82,9 @@ impl Island {
             .yielding(filled, front, Busy::default());
         let before = std::mem::take(&mut self.away.yielding);
         seen.lets_through |= seen.quiet && before.lets_through;
+        if before != seen {
+            log::info!(target: "app_island_visibility", "full={} tuck={} quiet={} pass={}", filled.here, seen.tuck, seen.quiet, seen.lets_through);
+        }
         self.away.yielding = seen;
         self.look_where(cx);
         if seen.lets_through && !before.lets_through && self.session.close() {
@@ -160,6 +163,7 @@ impl Island {
         if self.session.close() {
             self.closed(window, cx);
         }
+        log::info!(target: "app_island_visibility", "tuck {by:?}");
         self.away.tuck.tuck(by, back_after);
     }
 
@@ -262,6 +266,12 @@ impl Island {
     pub(super) fn strip(&self, radius: f64) -> Shape {
         let tuck = &self.settings.tuck;
         let (width, height, radius) = match self.lines.notch() {
+            _ if self.put.stage().side().is_some() => (
+                app_shell_core::place::SIDE_HANDLE_WIDTH,
+                app_shell_core::place::SIDE_HANDLE_HEIGHT,
+                app_shell_core::place::SIDE_HANDLE_RADIUS,
+            ),
+            Some(notch) if notch.simulated => (notch.width.max(self.plan.width), 6.0, notch.bottom_radius(true)),
             Some(notch) => {
                 let (width, height) = notch.tucked_size();
                 (width, height, notch.bottom_radius(true))
@@ -282,7 +292,7 @@ impl Island {
 
     pub(super) fn shows_card(&self) -> bool {
         self.desk.banners().shown().is_some_and(|banner| {
-            !self.is_tucked() || banner.stays() || self.settings.tuck.shows_messages
+            !self.flashing() && !self.previews(banner) && (!self.is_tucked() || banner.stays() || self.settings.tuck.shows_messages)
         })
     }
 

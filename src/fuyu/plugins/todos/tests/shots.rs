@@ -65,12 +65,12 @@ impl World {
 }
 
 fn run(number: u64, picture: Picture) -> Run {
-    let picture = Picture { path: "C:/shots/a.png".into(), ..picture };
-    Run { run: number, plugin: "@fuyu/todos".into(), action: "todo".into(), place: Place::Card, picture }
+    let picture = picture.with_path("C:/shots/a.png".into());
+    Run::new(number, "@fuyu/todos".into(), "todo".into(), Place::Card, picture)
 }
 
 fn reading(text: &str) -> Picture {
-    Picture { text: text.into(), app: "chat.exe".into(), title: "工作群".into(), ..Picture::default() }
+    Picture::new().with_text(text.into()).with_app("chat.exe".into()).with_title("工作群".into())
 }
 
 fn press(fake: &mut Fake<Todos>, run: &Run) {
@@ -82,11 +82,11 @@ fn made(fake: &Fake<Todos>) -> Vec<(String, String)> {
 }
 
 fn done(number: u64, message: &str) -> Ran {
-    Ran { run: number, problem: None, message: message.into() }
+    Ran::new(number).with_problem(None).with_message(message.into())
 }
 
 fn failed(number: u64, problem: &str) -> Ran {
-    Ran { run: number, problem: Some(problem.into()), message: String::new() }
+    Ran::new(number).with_problem(Some(problem.into())).with_message(String::new())
 }
 
 #[test]
@@ -114,17 +114,15 @@ fn the_title_and_the_note_come_from_the_text() {
 fn the_button_is_offered_at_every_start_in_the_language_of_the_user_and_when_asked_for() {
     let world = World::default();
     let mut fake = world.fake().start();
-    let button = Action {
-        id: "todo".into(),
-        title: "建成待办".into(),
-        icon: "list-todo".into(),
-        order: 31,
-        reads_text: true,
-        ..Action::default()
-    };
+    let button = Action::new()
+        .with_id("todo".into())
+        .with_title("建成待办".into())
+        .with_icon("list-todo".into())
+        .with_order(31)
+        .with_reads_text(true);
     assert_eq!(world.shots.actions(), std::slice::from_ref(&button));
     drop(world.fake().locale("en").start());
-    assert_eq!(world.shots.actions(), [Action { title: "Make a todo".into(), ..button.clone() }]);
+    assert_eq!(world.shots.actions(), [button.clone().with_title("Make a todo".into())]);
     fake.emit(ScreenshotActionsV1::wanted(), &());
     assert_eq!(world.shots.actions(), [button]);
 }
@@ -163,7 +161,7 @@ fn without_text_the_title_says_where_or_when_it_was_taken() {
     let world = World::default();
     let mut fake = world.fake().start();
     let long = "很长的窗口标题".repeat(20);
-    let from = |title: &str, app: &str| Picture { title: title.into(), app: app.into(), ..Picture::default() };
+    let from = |title: &str, app: &str| Picture::new().with_title(title.into()).with_app(app.into());
     for (number, picture) in [from("季度报告 - Word", "word.exe"), from(" ", "word.exe"), from("", ""), from(&long, "")].into_iter().zip(1..).map(|(picture, number)| (number, picture)) {
         press(&mut fake, &run(number, picture));
     }
@@ -177,8 +175,8 @@ fn without_text_the_title_says_where_or_when_it_was_taken() {
 fn the_buttons_of_others_are_left_to_them() {
     let world = World::default();
     let mut fake = world.fake().start();
-    press(&mut fake, &Run { plugin: "@someone/else".into(), ..run(1, reading("一")) });
-    press(&mut fake, &Run { action: "note".into(), ..run(1, reading("一")) });
+    press(&mut fake, &run(1, reading("一")).with_plugin("@someone/else".into()));
+    press(&mut fake, &run(1, reading("一")).with_action("note".into()));
     assert!(world.shots.reports().is_empty() && made(&fake).is_empty());
     press(&mut fake, &run(1, reading("一")));
     assert_eq!(world.shots.reports(), [done(1, "已建成待办")]);

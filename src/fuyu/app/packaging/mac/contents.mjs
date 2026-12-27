@@ -13,7 +13,7 @@ export function programProblem(identity, program) {
   return made.identifier === identity.identifier ? null : `${program} is made for ${made.identifier}, not for ${identity.identifier}`;
 }
 
-export function expected(identity, plugins) {
+export function expected(identity) {
   const at = places(identity);
   const adapter = ["Versions/A/Resources/Info.plist", "Versions/A/Resources/mediaremote-adapter.pl", "Versions/A/Resources/LICENSE", `Versions/A/${ADAPTER}`, "Versions/Current", ADAPTER, "Resources"];
   return {
@@ -25,10 +25,9 @@ export function expected(identity, plugins) {
       at.description,
       at.kind,
       ...LANGUAGES.map((language) => at.texts[language]),
-      ...plugins.flatMap((name) => ["plugin.toml", "plugin.wasm"].map((file) => `${at.plugins}/${name}/${file}`)),
       ...adapter.map((file) => `${at.adapter}/${file}`),
     ],
-    roomy: [...plugins.map((name) => `${at.plugins}/${name}/`), `${at.adapter}/Versions/A/_CodeSignature/`],
+    roomy: [`${at.adapter}/Versions/A/_CodeSignature/`],
   };
 }
 
@@ -56,8 +55,8 @@ export function found(app) {
     .sort((a, b) => (a.path < b.path ? -1 : 1));
 }
 
-export function contentProblems(identity, plugins, files) {
-  const { programs, needed, roomy } = expected(identity, plugins);
+export function contentProblems(identity, files) {
+  const { programs, needed, roomy } = expected(identity);
   const there = new Set(files.map((file) => file.path));
   const missing = needed.filter((path) => !there.has(path)).map((path) => `${path} is missing`);
   const odd = files.flatMap(({ path, code, runs }) => {

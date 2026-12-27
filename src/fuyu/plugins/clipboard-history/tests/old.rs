@@ -28,7 +28,7 @@ fn legacy() -> Arc<FakeLegacy> {
 
 fn page_of(cells: impl IntoIterator<Item = String>) -> Page {
     let rows = cells.into_iter().map(|cell| vec![Value::Text(cell)]).collect();
-    Page { columns: vec!["value".to_owned()], rows }
+    Page::new(vec!["value".to_owned()], rows)
 }
 
 fn old_items() -> Vec<Json> {
@@ -358,7 +358,7 @@ fn an_import_cut_short_is_finished_next_time_with_nothing_lost_or_doubled() {
     let held = bodies(&db);
     assert!(!is_marked(&db) && !fake.wants_afresh() && !held.is_empty() && held.len() < 480, "{}", held.len());
     let db = Arc::new(Counting::default());
-    db.inner.answer(Page { columns: Vec::new(), rows: held });
+    db.inner.answer(Page::new(Vec::new(), held));
     let fake = begin(&db);
     assert!(is_marked(&db) && fake.wants_afresh());
     let mut there: Vec<String> = lock(&fake.plugin().book).items.iter().map(|item| item.id.clone()).collect();

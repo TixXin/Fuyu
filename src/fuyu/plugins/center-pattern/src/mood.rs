@@ -177,6 +177,7 @@ pub fn activities_from_sessions(sessions: &[Session]) -> Vec<AgentActivity> {
                     Status::Waiting => AgentPhase::Waiting,
                     Status::Done => AgentPhase::Completed,
                     Status::Failed => AgentPhase::Failed,
+                    _ => AgentPhase::Idle,
                 }
             };
             AgentActivity {

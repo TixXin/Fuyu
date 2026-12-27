@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use file_shelf::widget::{ALL, MORE, WIDGET, WIDGET_LIST, fits, widget};
 use file_shelf::{Act, FileShelf, LIST, SEARCH};
-use fuyu_plugin::api::{Contract, Inbound, Outbound, PROTOCOL, Start, UserAct, raw};
+use fuyu_plugin::api::{Contract, Inbound, Outbound, Start, UserAct, raw};
 use fuyu_plugin::fake::{Fake, LOCALES};
 use fuyu_plugin::view::{Action, Node, Size, Tone};
 use fuyu_plugin::{Env, Frame, Point, Runtime, Row, Surface};
@@ -41,23 +41,20 @@ fn row_names(rows: &[Row]) -> Vec<String> {
 
 fn render_at(state: &Value, locale: &str, wide: u32, tall: u32) -> Node {
     let mut runtime = Runtime::<FileShelf>::default();
-    let start = Start {
-        id: 1,
-        protocol: PROTOCOL,
-        settings: BTreeMap::new(),
-        state: Some(raw(state).unwrap()),
-        memory: None,
-        locale: locale.to_owned(),
-        utc_offset_min: 480,
-        data_dir: String::new(),
-        system: "windows".to_owned(),
-    };
+    let start = Start::new(1)
+        .with_settings(BTreeMap::new())
+        .with_state(Some(raw(state).unwrap()))
+        .with_memory(None)
+        .with_locale(locale.to_owned())
+        .with_utc_offset_min(480)
+        .with_data_dir(String::new())
+        .with_system("windows".to_owned());
     let out = runtime.turn(vec![
         Ok(Inbound::Start(Box::new(start))),
         Ok(Inbound::Render {
             id: 2,
             surface: place(),
-            frame: Frame { width: wide, height: tall, dark: true },
+            frame: Frame::new(wide, tall, true),
         }),
     ]);
     out.into_iter()
@@ -225,11 +222,11 @@ fn small_and_more_rows_open_the_page_and_both_languages_format_counts() {
 
     fake.act(
         &place(),
-        UserAct { action: Action::of(&Act::Page), list: Some(WIDGET_LIST.to_owned()), row: Some(MORE.to_owned()), value: None },
+        UserAct::new(Action::of(&Act::Page)).with_list(Some(WIDGET_LIST.to_owned())).with_row(Some(MORE.to_owned())).with_value(None),
     );
     fake.act(
         &place(),
-        UserAct { action: Action::of(&Act::Page), list: Some(WIDGET_LIST.to_owned()), row: Some(ALL.to_owned()), value: None },
+        UserAct::new(Action::of(&Act::Page)).with_list(Some(WIDGET_LIST.to_owned())).with_row(Some(ALL.to_owned())).with_value(None),
     );
     assert_eq!(world.island.asked().len(), 2);
 }
@@ -243,7 +240,7 @@ fn missing_unreachable_and_long_names_behave_and_open_failure_shows_on_the_widge
     fake.show(&place());
     fake.drop_files(&place(), WIDGET_LIST, &[long_name.as_str(), "//nas/share/away.txt", "C:/gone.txt"]);
 
-    let status = |state: fs::State| Status { state, kind: Some(Kind::File), link: false, size: 10, modified_ms: None, others_can_write: None, real: None, remote: false };
+    let status = |state: fs::State| Status::new(state).with_kind(Some(Kind::File)).with_link(false).with_size(10).with_modified_ms(None).with_others_can_write(None).with_real(None).with_remote(false);
     let call = fake.calls().iter().rev().find(|c| c.service == FsV1::NAME && c.method == "stat").unwrap().id;
     fake.reply(call, &vec![status(fs::State::Present), status(fs::State::Unreachable), status(fs::State::Present)]);
 
@@ -264,7 +261,7 @@ fn missing_unreachable_and_long_names_behave_and_open_failure_shows_on_the_widge
     let exe_id = shown[0].id.clone();
     fake.act(
         &place(),
-        UserAct { action: Action::of(&Act::Open), list: Some(WIDGET_LIST.to_owned()), row: Some(exe_id), value: None },
+        UserAct::new(Action::of(&Act::Open)).with_list(Some(WIDGET_LIST.to_owned())).with_row(Some(exe_id)).with_value(None),
     );
     let open_stat = fake.calls().iter().rev().find(|c| c.service == FsV1::NAME && c.method == "stat").unwrap().id;
     fake.reply(open_stat, &vec![status(fs::State::Present)]);
@@ -284,7 +281,7 @@ fn page_search_filter_peek_and_notices_stay_independent_from_widget_visibility()
     let beta_id = id_of(&fake, "beta.txt");
     fake.pick_row(&page(), LIST, &[&beta_id], "置顶");
     fake.type_into(&page(), SEARCH, "beta");
-    fake.act(&page(), UserAct { action: Action::of(&Act::Filter), value: Some(json!("pinned")), ..UserAct::default() });
+    fake.act(&page(), UserAct::new(Action::of(&Act::Filter)).with_value(Some(json!("pinned"))));
     assert_eq!(support::titles(&mut fake), ["beta.txt"]);
     let widget_rows = rows(&fake.render(&place()));
     assert_eq!(row_names(&widget_rows), ["beta.txt", "alpha.txt"]);

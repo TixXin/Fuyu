@@ -240,7 +240,10 @@ mod tests {
 
     #[test]
     fn windows_takes_a_request_with_and_without_the_display() {
-        let holds = [false, true].map(|display| Requests.keep(display, "Fuyu test"));
-        assert!(holds.iter().all(Result::is_ok));
+        let _system = Requests.keep(false, "Fuyu test").expect("保持系统唤醒");
+        if !crate::desktop::available("保持显示器唤醒") {
+            return;
+        }
+        let _display = Requests.keep(true, "Fuyu test").expect("保持显示器唤醒");
     }
 }

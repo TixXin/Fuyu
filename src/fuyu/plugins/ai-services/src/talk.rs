@@ -90,10 +90,11 @@ impl Heard {
                 let streamed = kind.is_some_and(|(_, value)| value.trim_start().to_ascii_lowercase().starts_with("text/event-stream"));
                 self.streamed = streamed && self.out.is_some() && self.welcome();
             }
-            Chunk::Line { line } if self.streamed => self.line(&line),
-            Chunk::Line { line } => self.keep(&line, "\n"),
-            Chunk::Text { text } => self.keep(&text, ""),
+            Chunk::Line { line, .. } if self.streamed => self.line(&line),
+            Chunk::Line { line, .. } => self.keep(&line, "\n"),
+            Chunk::Text { text, .. } => self.keep(&text, ""),
             Chunk::Bytes { .. } | Chunk::End { .. } => {}
+            _ => {},
         }
     }
 
@@ -101,7 +102,7 @@ impl Heard {
         match self.answer.line(line) {
             Ok(Step::Text(text)) => {
                 if let Some(out) = &self.out {
-                    let _ = out.send(&Piece::Text { text });
+                    let _ = out.send(&Piece::text(text));
                 }
             }
             Ok(Step::Nothing) => {}
@@ -142,7 +143,7 @@ impl Heard {
         }
         let text = whole(text)?;
         if let Some(out) = &self.out {
-            let _ = out.send(&Piece::Text { text });
+            let _ = out.send(&Piece::text(text));
         }
         Ok(())
     }
@@ -183,7 +184,7 @@ async fn send(host: &Host, request: Request, heard: &Arc<Mutex<Heard>>) -> Resul
             return Poll::Ready(Ok(()));
         }
         if refused {
-            let wait = patience.get_or_insert_with(|| host.timer.wait(Caller::default(), Sleep { millis: REASON_MS }));
+            let wait = patience.get_or_insert_with(|| host.timer.wait(Caller::default(), Sleep::new(REASON_MS)));
             if wait.as_mut().poll(context).is_ready() {
                 return Poll::Ready(Ok(()));
             }
@@ -199,18 +200,15 @@ fn question(target: &Target, turns: &[Turn], wait: Wait, streams: bool) -> Reque
         Wait::Conversation => 300_000,
     };
     let silence = if target.address.local { 120_000 } else { 30_000 };
-    Request {
-        method: "POST".to_owned(),
-        url: target.address.completions(),
-        headers: vec![("content-type".to_owned(), "application/json".to_owned())],
-        secret_headers: target.key.iter().cloned().collect(),
-        body: body(&target.model, target.effort, streams, turns),
-        receive: if streams { Receive::Lines } else { Receive::Text },
-        connect_timeout_ms: CONNECT_MS,
-        idle_timeout_ms: if streams { silence } else { total },
-        total_timeout_ms: total,
-        ..Request::default()
-    }
+    Request::new(target.address.completions())
+        .with_method("POST".to_owned())
+        .with_headers(vec![("content-type".to_owned(), "application/json".to_owned())])
+        .with_secret_headers(target.key.iter().cloned().collect())
+        .with_body(body(&target.model, target.effort, streams, turns))
+        .with_receive(if streams { Receive::Lines } else { Receive::Text })
+        .with_connect_timeout_ms(CONNECT_MS)
+        .with_idle_timeout_ms(if streams { silence } else { total })
+        .with_total_timeout_ms(total)
 }
 
 pub async fn stream(host: &Host, target: &Target, turns: &[Turn], wait: Wait, out: Out<Piece>) -> Result<(), Trouble> {
@@ -233,15 +231,12 @@ pub async fn once(host: &Host, target: &Target, turns: &[Turn]) -> Result<String
 }
 
 pub async fn get(host: &Host, url: String, key: Option<&SecretHeader>, connect_ms: u32, total_ms: u32) -> Result<String, Trouble> {
-    let request = Request {
-        method: "GET".to_owned(),
-        url,
-        secret_headers: key.into_iter().cloned().collect(),
-        connect_timeout_ms: connect_ms,
-        idle_timeout_ms: total_ms,
-        total_timeout_ms: total_ms,
-        ..Request::default()
-    };
+    let request = Request::new(url)
+        .with_method("GET".to_owned())
+        .with_secret_headers(key.into_iter().cloned().collect())
+        .with_connect_timeout_ms(connect_ms)
+        .with_idle_timeout_ms(total_ms)
+        .with_total_timeout_ms(total_ms);
     fetch(host, request).await
 }
 

@@ -132,11 +132,7 @@ fn take_element<E>(found: std::result::Result<Option<E>, c_int>) -> Result<E> {
 }
 
 fn own_focus() -> Focused {
-    Focused {
-        kind: Kind::Other,
-        password: false,
-        own: true,
-    }
+    Focused::new(Kind::Other, false, true)
 }
 
 fn read_from(own_pid: u32, ax: &mut impl Ax) -> Result<Focused> {
@@ -150,11 +146,7 @@ fn read_from(own_pid: u32, ax: &mut impl Ax) -> Result<Focused> {
     }
     let role = ax.role(&element);
     let subrole = ax.subrole(&element);
-    Ok(Focused {
-        kind: kind(&role),
-        password: is_password(&role, &subrole),
-        own: false,
-    })
+    Ok(Focused::new(kind(&role), is_password(&role, &subrole), false))
 }
 
 #[derive(Default)]
@@ -269,11 +261,7 @@ mod tests {
         let mut other = FakeAx::new(Ok(Some(99)), Ok(Some(99)), "AXTextField", "AXSecureTextField");
         assert_eq!(
             read_from(42, &mut other).unwrap(),
-            Focused {
-                kind: Kind::Edit,
-                password: true,
-                own: false,
-            }
+            Focused::new(Kind::Edit, true, false)
         );
     }
 

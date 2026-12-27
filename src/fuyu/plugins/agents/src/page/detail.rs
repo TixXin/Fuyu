@@ -203,14 +203,12 @@ pub fn trail(entries: &[Entry], env: &Env) -> Option<Trail> {
             let text = env.tf("bar.waiting", &[("n", &count)]);
             (text.clone(), text)
         };
-        return Some(Trail {
-            icon: Some(icon("hand").source),
-            text: words,
-            name,
-            tone: Tone::Warn,
-            level: Level::Urgent,
-            ..Trail::default()
-        });
+        return Some(Trail::new()
+            .with_icon(Some(icon("hand").source))
+            .with_text(words)
+            .with_name(name)
+            .with_tone(Tone::Warn)
+            .with_level(Level::Urgent));
     }
 
     let failed: Vec<&Entry> = entries
@@ -227,14 +225,12 @@ pub fn trail(entries: &[Entry], env: &Env) -> Option<Trail> {
             let text = env.tf("bar.failed", &[("n", &count)]);
             (text.clone(), text)
         };
-        return Some(Trail {
-            icon: Some(icon("circle-x").source),
-            text: words,
-            name,
-            tone: Tone::Danger,
-            level: Level::Urgent,
-            ..Trail::default()
-        });
+        return Some(Trail::new()
+            .with_icon(Some(icon("circle-x").source))
+            .with_text(words)
+            .with_name(name)
+            .with_tone(Tone::Danger)
+            .with_level(Level::Urgent));
     }
 
     let working: Vec<&Entry> = entries
@@ -252,14 +248,12 @@ pub fn trail(entries: &[Entry], env: &Env) -> Option<Trail> {
             let name = env.tf("bar.working", &[("n", &count)]);
             (text, name)
         };
-        return Some(Trail {
-            icon: Some(icon("bot").source),
-            text: words,
-            name,
-            tone: Tone::Accent,
-            level: Level::Active,
-            ..Trail::default()
-        });
+        return Some(Trail::new()
+            .with_icon(Some(icon("bot").source))
+            .with_text(words)
+            .with_name(name)
+            .with_tone(Tone::Accent)
+            .with_level(Level::Active));
     }
 
     let stale = entries
@@ -268,14 +262,12 @@ pub fn trail(entries: &[Entry], env: &Env) -> Option<Trail> {
         .count();
     if stale > 0 {
         let name = env.tf("bar.stale", &[("n", &stale)]);
-        return Some(Trail {
-            icon: Some(icon("clock").source),
-            text: stale.to_string(),
-            name,
-            tone: Tone::Warn,
-            level: Level::Active,
-            ..Trail::default()
-        });
+        return Some(Trail::new()
+            .with_icon(Some(icon("clock").source))
+            .with_text(stale.to_string())
+            .with_name(name)
+            .with_tone(Tone::Warn)
+            .with_level(Level::Active));
     }
 
     None

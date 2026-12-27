@@ -5,10 +5,7 @@ pub const OPEN: &str = "open-island";
 pub const LAYER: &str = "island-layer";
 
 fn words(zh: &str, en: &str) -> Words {
-    Words {
-        zh: zh.to_owned(),
-        en: en.to_owned(),
-    }
+    Words::new(zh.to_owned(), en.to_owned())
 }
 
 pub fn title() -> Words {
@@ -16,20 +13,7 @@ pub fn title() -> Words {
 }
 
 fn command(id: &str, title: Words) -> Command {
-    Command {
-        id: id.to_owned(),
-        title,
-        icon: None,
-        key: None,
-        mac_key: None,
-        opens_island: false,
-        takes_selection: false,
-        only_in: Vec::new(),
-        in_tray: false,
-        opens_links: Vec::new(),
-        opens_files: Vec::new(),
-        extra: Default::default(),
-    }
+    Command::new(id.to_owned(), title)
 }
 
 pub fn commands() -> Vec<Command> {

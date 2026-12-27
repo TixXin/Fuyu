@@ -45,6 +45,7 @@ fn jump_words(env: &Env, landed: &Landed) -> Option<String> {
             Why::NotRunning => "jump.notRunning",
             Why::Hidden => "jump.hidden",
             Why::Refused => "jump.refused",
+            _ => "jump.refused",
         });
         parts.push(match reason {
             Some(key) => env.tf("jump.because", &[("why", &env.t(key))]),
@@ -175,17 +176,16 @@ impl Antigravity {
     pub(crate) fn goto(&self, id: &str) -> Option<Goto> {
         let session = self.sessions.iter().find(|s| s.id == id)?;
         let product = self.extras.get(id).and_then(|e| e.product);
-        Some(Goto {
-            agent: session.agent.clone(),
-            session: session.id.clone(),
-            folder: session.folder.clone(),
-            title: session.title.clone(),
-            reply: self.replies.get(id).cloned().unwrap_or_default(),
-            host: session.host.clone(),
-            remote: session.remote,
-            link: session.link.clone(),
-            apps: apps_for_product(product),
-        })
+        Some(Goto::new()
+            .with_agent(session.agent.clone())
+            .with_session(session.id.clone())
+            .with_folder(session.folder.clone())
+            .with_title(session.title.clone())
+            .with_reply(self.replies.get(id).cloned().unwrap_or_default())
+            .with_host(session.host.clone())
+            .with_remote(session.remote)
+            .with_link(session.link.clone())
+            .with_apps(apps_for_product(product)))
     }
 
     pub(crate) fn jump(&mut self, id: &str, asked: bool, cx: &mut Cx<Act>) {
@@ -224,14 +224,12 @@ impl Antigravity {
         };
         let Some(words) = words else { return };
         if banner {
-            let said = Banner {
-                title: words,
-                icon: icon("terminal").source.into(),
-                tone: if short { Tone::Warn } else { Tone::Accent },
-                level: Level::Active,
-                ttl_ms: JUMP_TTL_MS,
-                ..Banner::default()
-            };
+            let said = Banner::new()
+                .with_title(words)
+                .with_icon(icon("terminal").source.into())
+                .with_tone(if short { Tone::Warn } else { Tone::Accent })
+                .with_level(Level::Active)
+                .with_ttl_ms(JUMP_TTL_MS);
             cx.banner("jump", &said);
         } else {
             self.said_count += 1;
@@ -247,13 +245,10 @@ impl Antigravity {
         if !self.unseen.remove(id) {
             return;
         }
-        let key = Key {
-            agent: AGENT.to_owned(),
-            id: id.to_owned(),
-        };
+        let key = Key::new(AGENT.to_owned(), id.to_owned());
         let harness = cx.service::<HarnessV1>();
         cx.send(async move {
-            let _ = harness.seen(Caller::default(), vec![key]).await;
+            let _ = harness.seen(Caller::default(), vec![key].into()).await;
             Ok(())
         });
     }
@@ -294,19 +289,17 @@ impl Antigravity {
             async move {
                 let others = agents.sessions(Caller::default(), ()).await.unwrap_or_default();
                 for other in others.into_iter().filter(|o| o.agent != AGENT && !o.ended && !o.remote) {
-                    sessions.push(Goto {
-                        agent: other.agent,
-                        session: other.id,
-                        folder: other.folder,
-                        title: other.title,
-                        host: other.host,
-                        remote: other.remote,
-                        link: other.link,
-                        ..Goto::default()
-                    });
+                    sessions.push(Goto::new()
+                        .with_agent(other.agent)
+                        .with_session(other.id)
+                        .with_folder(other.folder)
+                        .with_title(other.title)
+                        .with_host(other.host)
+                        .with_remote(other.remote)
+                        .with_link(other.link));
                 }
                 let front = terminals
-                    .in_front(Caller::default(), JumpSessions { sessions })
+                    .in_front(Caller::default(), JumpSessions::new(sessions))
                     .await
                     .unwrap_or_default();
                 <[String; 1]>::try_from(front).ok().map(|[only]| only)
@@ -363,11 +356,7 @@ impl Antigravity {
         if next_stale != self.stale_alarm {
             let timer = cx.service::<TimerV1>();
             if let Some(at_ms) = next_stale {
-                let req = TimerAt {
-                    id: STALE_TIMER_ID.to_owned(),
-                    at_ms: i64::try_from(at_ms).unwrap_or(i64::MAX),
-                    notice: None,
-                };
+                let req = TimerAt::new(STALE_TIMER_ID.to_owned(), i64::try_from(at_ms).unwrap_or(i64::MAX));
                 cx.send(async move {
                     let _ = timer.at(Caller::default(), req).await;
                     Ok(())
@@ -377,9 +366,7 @@ impl Antigravity {
                     let _ = timer
                         .cancel(
                             Caller::default(),
-                            TimerCancel {
-                                id: STALE_TIMER_ID.to_owned(),
-                            },
+                            TimerCancel::new(STALE_TIMER_ID.to_owned()),
                         )
                         .await;
                     Ok(())
@@ -392,11 +379,7 @@ impl Antigravity {
         if next_deadline != self.deadline_alarm {
             let timer = cx.service::<TimerV1>();
             if let Some(at_ms) = next_deadline {
-                let req = TimerAt {
-                    id: DEADLINE_TIMER_ID.to_owned(),
-                    at_ms: i64::try_from(at_ms).unwrap_or(i64::MAX),
-                    notice: None,
-                };
+                let req = TimerAt::new(DEADLINE_TIMER_ID.to_owned(), i64::try_from(at_ms).unwrap_or(i64::MAX));
                 cx.send(async move {
                     let _ = timer.at(Caller::default(), req).await;
                     Ok(())
@@ -406,9 +389,7 @@ impl Antigravity {
                     let _ = timer
                         .cancel(
                             Caller::default(),
-                            TimerCancel {
-                                id: DEADLINE_TIMER_ID.to_owned(),
-                            },
+                            TimerCancel::new(DEADLINE_TIMER_ID.to_owned()),
                         )
                         .await;
                     Ok(())
@@ -438,7 +419,7 @@ impl Antigravity {
             .sessions
             .iter()
             .filter(|s| visible_session(s, &self.extras))
-            .map(|s| Session { quiet_done, quiet_waiting, carded: self.queue.has_session(&s.id), ..s.clone() })
+            .map(|s| s.clone().with_quiet_done(quiet_done).with_quiet_waiting(quiet_waiting).with_carded(self.queue.has_session(&s.id)))
             .collect();
         if self.sent_sessions.as_ref() == Some(&visible_list) {
             return;
@@ -446,7 +427,7 @@ impl Antigravity {
         self.sent_sessions = Some(visible_list.clone());
         let harness = cx.service::<HarnessV1>();
         cx.send(async move {
-            let _ = harness.put(Caller::default(), visible_list).await;
+            let _ = harness.put(Caller::default(), visible_list.into()).await;
             Ok(())
         });
     }

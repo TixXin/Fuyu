@@ -28,10 +28,7 @@ fn busy_timeout_recovers_after_another_connection_releases_exclusive_lock() {
         holder.execute_batch("COMMIT;").unwrap();
     });
     let done = store
-        .execute(&fuyu_system_data::db::Statement {
-            sql: "INSERT INTO t VALUES (2)".into(),
-            params: vec![],
-        })
+        .execute(&fuyu_system_data::db::Statement::new().with_sql("INSERT INTO t VALUES (2)".into()).with_params(vec![]))
         .unwrap();
     release.join().unwrap();
     assert_eq!(done.changes, 1);

@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, VecDeque},
     net::IpAddr,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
@@ -9,7 +9,7 @@ use std::{
 };
 
 use app_system_base::{Error, Result, flow::PerPlugin};
-use fuyu_system_net::links::{Dial, Happened};
+use fuyu_system_net::links::{Dial, Happened, MAX_ACCEPTED, MAX_DIALS};
 use tokio::{
     sync::{Notify, mpsc, watch},
     task::JoinHandle,
@@ -73,6 +73,7 @@ pub struct Dialing {
 struct State {
     next: u64,
     links: BTreeMap<u64, Link>,
+    closed: HashMap<String, VecDeque<u64>>,
     ports: HashMap<String, Port>,
     dials: HashMap<(String, String), Dialing>,
 }
@@ -82,6 +83,7 @@ pub struct Book {
     state: Mutex<State>,
     pub hearing: PerPlugin<Happened>,
     pub hears: Notify,
+    delivering: Mutex<()>,
 }
 
 fn gone() -> Error {
@@ -118,6 +120,36 @@ impl Book {
 
     pub fn forget(&self, id: u64) -> bool {
         self.state().links.remove(&id).is_some()
+    }
+
+    pub fn finished(&self, id: u64) {
+        let owner = {
+            let mut state = self.state();
+            let Some(link) = state.links.remove(&id) else { return };
+            let waiting = state.closed.entry(link.owner.clone()).or_default();
+            if waiting.len() >= MAX_ACCEPTED as usize + MAX_DIALS {
+                waiting.pop_front();
+            }
+            waiting.push_back(id);
+            link.owner
+        };
+        self.flush(&owner);
+    }
+
+    pub fn flush(&self, owner: &str) {
+        let _alone = lock(&self.delivering);
+        loop {
+            let next = self.state().closed.get(owner).and_then(|ids| ids.front().copied());
+            let Some(link) = next else { return };
+            if !self.hearing.send(owner, &Happened::closed(link)) {
+                return;
+            }
+            if let Some(ids) = self.state().closed.get_mut(owner)
+                && ids.front() == Some(&link)
+            {
+                ids.pop_front();
+            }
+        }
     }
 
     pub fn is_open(&self, id: u64) -> bool {
@@ -225,6 +257,8 @@ impl Book {
     pub fn release(&self, owner: &str) {
         let (ports, dials) = {
             let mut state = self.state();
+            state.closed.remove(owner);
+            state.links.retain(|_, link| link.owner != owner);
             let port = state.ports.remove(owner);
             let mine = state.dials.keys().filter(|(by, _)| by == owner);
             let mine: Vec<_> = mine.cloned().collect();
@@ -232,15 +266,20 @@ impl Book {
             (port, dials)
         };
         drop((ports, dials));
-        self.close_all(Bye::new(1001, "bridge stopped"), |_, link| {
-            link.owner == owner
-        });
+        self.hears.notify_waiters();
     }
 
     pub async fn tell(&self, owner: &str, happened: &Happened) {
         loop {
             let mut hears = std::pin::pin!(self.hears.notified());
             hears.as_mut().enable();
+            if let Happened::Accepted { link, .. }
+                | Happened::Dialed { link, .. }
+                | Happened::Message { link, .. } = happened
+                && !self.is_open(*link)
+            {
+                return;
+            }
             if self.hearing.send(owner, happened) {
                 return;
             }

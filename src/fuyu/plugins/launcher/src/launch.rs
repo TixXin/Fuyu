@@ -32,7 +32,7 @@ pub struct Asking {
 }
 
 pub(crate) async fn look(fs: Arc<dyn Fs>, paths: Vec<String>) -> Result<Vec<Status>, Failure> {
-    fs.stat(Caller::default(), Stat { paths }).await
+    fs.stat(Caller::default(), Stat::new(paths)).await
 }
 
 fn leads_into_temp(found: Option<&Status>) -> bool {
@@ -55,17 +55,17 @@ impl Hands {
                         return Err(Failure::new(Failure::NOT_FOUND, "that program is not installed"));
                     }
                 }
-                self.apps.launch(Caller::default(), Launch { path: path.to_owned() }).await
+                self.apps.launch(Caller::default(), Launch::new(path.to_owned())).await
             }
             Way::Address(target) => {
-                self.shell.open(Caller::default(), fuyu_system_integration::shell::Open { target: target.to_owned() }).await
+                self.shell.open(Caller::default(), fuyu_system_integration::shell::Open::new(target.to_owned())).await
             }
             Way::Home => {
                 let home = self.fs.known_dirs(Caller::default(), ()).await?.home;
                 let Some(target) = home else {
                     return Err(Failure::new(Failure::NOT_FOUND, "there is no home folder"));
                 };
-                self.shell.open(Caller::default(), fuyu_system_integration::shell::Open { target }).await
+                self.shell.open(Caller::default(), fuyu_system_integration::shell::Open::new(target)).await
             }
         }
     }
@@ -121,11 +121,11 @@ impl Launcher {
             Origin::Page => Origin::Page,
             Origin::Widget => {
                 let island = cx.service::<IslandV1>();
-                cx.run(async move { island.open(Caller::default(), Open { page: PAGE.to_owned() }).await }, Act::Done);
+                cx.run(async move { island.open(Caller::default(), Open::new().with_page(PAGE.to_owned())).await }, Act::Done);
                 Origin::Page
             }
             Origin::Search(run) => {
-                self.tell(Ran { run, page: PAGE.into(), ..Ran::default() }, cx);
+                self.tell(Ran::new(run).with_page(PAGE.into()), cx);
                 Origin::Page
             }
         };
@@ -170,7 +170,7 @@ impl Launcher {
         };
         let work = async move {
             match path {
-                Some(path) => hands.apps.launch(Caller::default(), Launch { path }).await,
+                Some(path) => hands.apps.launch(Caller::default(), Launch::new(path)).await,
                 None => hands.any(ways).await,
             }
         };
@@ -201,7 +201,7 @@ impl Launcher {
     pub(crate) fn launched(&mut self, what: Start, origin: Origin, done: Result<(), Failure>, cx: &mut Cx<Act>) {
         if let Origin::Search(run) = origin {
             let problem = done.as_ref().err().map(|failure| cx.tf("notice.failed", &[("why", &failure.message)]));
-            self.tell(Ran { run, problem, ..Ran::default() }, cx);
+            self.tell(Ran::new(run).with_problem(problem), cx);
         }
         if let Err(failure) = done {
             self.screen.notice = Some(Notice::Failed(failure.message));

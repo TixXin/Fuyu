@@ -464,9 +464,9 @@ fn a_slow_system_does_not_hold_the_thread_that_asks() {
         osd: None,
     }));
     let target = "https://example.com".into();
-    wait(service.open(Caller::default(), Open { target })).unwrap();
+    wait(service.open(Caller::default(), Open::new(target))).unwrap();
     let paths = vec![to_slash(dir.path())];
-    wait(service.reveal(Caller::default(), Reveal { paths })).unwrap();
+    wait(service.reveal(Caller::default(), Reveal::new(paths))).unwrap();
     let worked = worked.lock().unwrap();
     assert_eq!(worked.len(), 2);
     assert!(!worked.contains(&std::thread::current().id()));

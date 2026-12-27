@@ -1,25 +1,26 @@
+mod save;
+
 use std::{
     path::PathBuf,
     rc::{Rc, Weak},
 };
 
-use app_kernel::{Kernel, Plugin, Preferences, Status};
+use app_kernel::{Kernel, Plugin, Preferences, Status, Why};
 use app_kit::{button::Button, icon::IconSource};
 use app_shell_core::board::{layout::Layout, old::OldBoard, size::WidgetSize};
+use app_shell_settings::widget_target::Place as WidgetPlace;
 use app_shell_ui::{
     HeaderEntry, Island, PageEntry, Standing,
-    board::{Board, BoardDeed, BoardHost, Piece, WidgetKind},
+    board::{Board, BoardDeed, BoardHost, Piece, WidgetKind, welcome::{Action, Inventory, Welcome}},
 };
 use fuyu_api::{Point, PointEntry};
-use futures::{
-    StreamExt,
-    channel::mpsc::{UnboundedSender, unbounded},
-};
-use gpui::{AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, Pixels, SharedString, Size, Styled, Window, div};
+use futures::channel::mpsc::UnboundedSender;
+use gpui::{AnyElement, App, AppContext, Context, Entity, EntityId, IntoElement, ParentElement, Pixels, SharedString, Size, Styled, Window, div};
 use serde_json::Value;
 
+pub(super) use save::Report;
+
 use super::{
-    assets,
     bridge::{At, Bridge, Msg},
     faces::Place,
     pages::{pictured, standing},
@@ -69,26 +70,43 @@ pub(super) type OldLayout = Box<dyn FnOnce() -> Option<String> + Send>;
 pub struct Kept {
     layout: Option<Layout>,
     old: Option<String>,
-    save: UnboundedSender<Layout>,
+    store: Preferences,
 }
 
 pub(super) struct Home {
     board: Entity<Board>,
-    save: UnboundedSender<Layout>,
+    save: save::State,
     old: Option<String>,
     chosen: bool,
+    seen: bool,
 }
 
-struct Shelf(Weak<Bridge>);
+impl Home {
+    fn new(board: Entity<Board>) -> Self {
+        let save = save::State::new(board.entity_id());
+        Self { board, save, old: None, chosen: false, seen: false }
+    }
+}
+
+struct Shelf(Weak<Bridge>, EntityId);
 
 impl BoardHost for Shelf {
-    fn widget(&self, piece: &Piece, _: &mut Window, _: &mut App) -> AnyElement {
-        let inside = self.0.upgrade().and_then(|bridge| bridge.face_of(&piece.id));
+    fn widget(&self, piece: &Piece, window: &mut Window, cx: &mut App) -> AnyElement {
+        let inside = self.0.upgrade().and_then(|bridge| {
+            let picture = bridge.faces.borrow().previews.contains(&window.window_handle().window_id());
+            if picture && bridge.board().is_none_or(|board| board.entity_id() != window.current_view()) {
+                Some(bridge.widget_picture(piece, window, cx).unwrap_or_else(super::preview::missing))
+            } else {
+                bridge.face_of(&piece.id).map(IntoElement::into_any_element)
+            }
+        });
         div().size_full().overflow_hidden().children(inside).into_any_element()
     }
 
     fn told(&self, deed: BoardDeed, cx: &mut App) {
-        if let Some(bridge) = self.0.upgrade() {
+        if let Some(bridge) = self.0.upgrade()
+            && bridge.board().is_some_and(|board| board.entity_id() == self.1)
+        {
             bridge.board_told(deed, cx);
         }
     }
@@ -96,18 +114,14 @@ impl BoardHost for Shelf {
 
 pub(super) fn keep(file: PathBuf, old: OldLayout, inbox: UnboundedSender<Msg>, cx: &mut App) {
     cx.background_spawn(async move {
-        let (kept, trouble) = Preferences::open(file);
-        if let Some(trouble) = trouble {
-            log::warn!("plugins: the home board: {trouble}");
+        let (store, trouble) = Preferences::open(file);
+        if trouble.is_some() {
+            log::warn!("plugins: the home board could not be read in full");
         }
-        let layout = kept.get::<Layout>(PART).inspect_err(|error| log::warn!("plugins: {error}")).ok().flatten();
+        let layout = store.get::<Layout>(PART).inspect_err(|_| log::warn!("plugins: invalid home layout")).ok().flatten();
         let old = if layout.is_none() { old() } else { None };
-        let (save, mut saves) = unbounded::<Layout>();
-        drop(inbox.unbounded_send(Msg::Kept(Box::new(Kept { layout, old, save }))));
-        while let Some(layout) = saves.next().await {
-            if let Err(error) = kept.set(PART, &layout) {
-                log::warn!("plugins: the home board was not saved: {error}");
-            }
+        if inbox.unbounded_send(Msg::Kept(Box::new(Kept { layout, old, store }))).is_err() {
+            log::debug!("plugins: the home host closed while loading");
         }
     })
     .detach();
@@ -133,34 +147,75 @@ fn sizes(point: &PointEntry) -> Vec<WidgetSize> {
     named.filter_map(Value::as_str).filter_map(WidgetSize::named).collect()
 }
 
+fn inventory(plugins: &[Plugin]) -> Inventory {
+    if plugins.is_empty() {
+        Inventory::None
+    } else if plugins.iter().all(|one| matches!(one.status, Status::Off { why: None | Some(Why::User | Why::Paused) })) {
+        Inventory::Disabled
+    } else if plugins.iter().all(|one| matches!(one.status, Status::Off { .. } | Status::Broken { .. })) {
+        Inventory::Broken
+    } else {
+        Inventory::Active
+    }
+}
+
 impl Bridge {
-    pub(super) fn kept(&self, kept: Kept, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
-        let Kept { layout, old, save } = kept;
-        let chosen = layout.is_some();
-        let host = Rc::new(Shelf(self.me.clone()));
-        let board = cx.new(|cx| {
-            let mut board = Board::new(host, layout.unwrap_or_default(), window, cx);
+    fn new_board(&self, window: &mut Window, cx: &mut App) -> Entity<Board> {
+        cx.new(|cx| {
+            let host = Rc::new(Shelf(self.me.clone(), cx.entity_id()));
+            let mut board = Board::new(host, Layout::default(), window, cx);
             board.set_shown(false, cx);
             board
-        });
-        *self.home.borrow_mut() = Some(Home { board, save, old, chosen });
+        })
+    }
+
+    #[cfg_attr(test, allow(dead_code))]
+    pub fn begin_home(&self, send: impl Fn(Action) + 'static, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
+        let board = self.new_board(window, cx);
+        board.update(cx, |board, _| board.on_welcome(send));
+        *self.home.borrow_mut() = Some(Home::new(board));
+        island.set_pages(vec![self.home_entry()], cx);
+    }
+
+    #[cfg_attr(test, allow(dead_code))]
+    pub fn welcome(&self, welcome: Welcome, cx: &mut App) {
+        if let Some(board) = self.board() {
+            board.update(cx, |board, cx| board.welcome(welcome, cx));
+        }
+    }
+
+    #[cfg_attr(test, allow(dead_code))]
+    pub fn open_home(&self, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
+        island.open_at(Some(HOME), app_shell_core::open::session::OpenedBy::Click, window, cx);
+    }
+
+    pub(super) fn kept(&self, kept: Kept, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
+        let Kept { layout, old, store } = kept;
+        let mut home = self.home.take().unwrap_or_else(|| Home::new(self.new_board(window, cx)));
+        if !home.chosen {
+            home.chosen = layout.is_some();
+            home.old = old;
+            home.board.update(cx, |board, cx| board.set_layout(layout.unwrap_or_default(), cx));
+        }
+        home.save.start(store, self, cx);
+        *self.home.borrow_mut() = Some(home);
         self.book(island, cx);
     }
 
-    fn board(&self) -> Option<Entity<Board>> {
+    pub(super) fn board(&self) -> Option<Entity<Board>> {
         self.home.borrow().as_ref().map(|home| home.board.clone())
     }
 
-    fn kinds(&self, kernel: &Kernel, plugins: &[Plugin]) -> Vec<WidgetKind> {
+    fn kinds(&self, _kernel: &Kernel, plugins: &[Plugin]) -> Vec<WidgetKind> {
         let locale = self.locale();
         let mut kinds = Vec::new();
         for plugin in plugins {
             let (Some(standing), Some(manifest)) = (standing(&plugin.status), &plugin.manifest) else { continue };
-            let assets = assets::of(kernel, &plugin.id);
+            let assets = self.svgs.of(plugin);
             let replaced = matches!(plugin.status, Status::Updating | Status::Starting);
             for point in manifest.points.iter().filter(|point| point.kind == Point::Widget) {
                 let at = At::new(&plugin.id, Point::Widget, &point.id);
-                let drawn = replaced && !self.faces(&at).is_empty();
+                let drawn = replaced && self.has_widget(&at);
                 kinds.push(WidgetKind {
                     plugin: plugin.id.to_string().into(),
                     widget: point.id.clone().into(),
@@ -179,16 +234,25 @@ impl Bridge {
     pub(super) fn furnish(&self, kernel: &Kernel, plugins: &[Plugin], pages: &mut Vec<PageEntry>, headers: &mut Vec<HeaderEntry>, cx: &mut App) {
         let kinds = self.kinds(kernel, plugins);
         self.furnish_desktop(&kinds, cx);
-        let found = self.home.borrow().as_ref().map(|home| (home.board.clone(), home.chosen, home.old.clone()));
-        let Some((board, chosen, old)) = found else { return };
+        let found = self.home.borrow().as_ref().map(|home| (home.board.clone(), home.chosen, home.old.clone(), home.save.ready()));
+        let Some((board, chosen, old, ready)) = found else { return };
+        pages.push(self.home_entry());
+        if !ready {
+            return;
+        }
         let first = (!chosen).then(|| first_layout(old.as_deref(), &kinds));
         board.update(cx, |board, cx| {
+            board.inventory(inventory(plugins), chosen, cx);
             board.set_kinds(kinds, cx);
             if let Some(first) = first.filter(|_| !board.is_editing()) {
                 board.set_layout(first, cx);
             }
         });
-        pages.push(PageEntry {
+        headers.push(HeaderEntry { key: ADJUST.into(), plugin: SharedString::default(), pages: vec![HOME.into()] });
+    }
+
+    pub(super) fn home_entry(&self) -> PageEntry {
+        PageEntry {
             key: HOME.into(),
             plugin: SharedString::default(),
             title: if self.chinese.get() { "首页" } else { "Home" }.into(),
@@ -197,8 +261,7 @@ impl Bridge {
             height: None,
             takes_files: false,
             standing: Standing::Ready,
-        });
-        headers.push(HeaderEntry { key: ADJUST.into(), plugin: SharedString::default(), pages: vec![HOME.into()] });
+        }
     }
 
     pub(super) fn home_page(&self, size: Size<Pixels>, cx: &mut App) -> AnyElement {
@@ -210,6 +273,12 @@ impl Bridge {
     }
 
     pub(super) fn home_seen(&self, seen: bool, cx: &mut App) {
+        if let Some(home) = self.home.borrow_mut().as_mut() {
+            if seen && !home.seen {
+                home.save.retry(&self.inbox, cx);
+            }
+            home.seen = seen;
+        }
         if let Some(board) = self.board() {
             board.update(cx, |board, cx| board.set_shown(seen, cx));
         }
@@ -226,24 +295,20 @@ impl Bridge {
         div().child(button).into_any_element()
     }
 
-    fn board_told(&self, deed: BoardDeed, cx: &mut App) {
+    pub(super) fn board_told(&self, deed: BoardDeed, cx: &mut App) {
         match deed {
             BoardDeed::Changed(layout) => {
+                self.retain_previews(&layout);
                 self.keep_faces(Place::Home, |id| layout.item(id).is_some());
                 if let Some(home) = self.home.borrow_mut().as_mut() {
                     home.chosen = true;
-                    drop(home.save.unbounded_send(layout));
+                    home.save.change(layout, &self.inbox, cx);
                 }
             }
             BoardDeed::Showing(pieces) => self.showing(Place::Home, pieces, cx),
             BoardDeed::Editing(editing) => drop(self.inbox.unbounded_send(Msg::Editing(editing))),
             BoardDeed::Retry { plugin } => self.retry(plugin.to_string(), cx),
-            BoardDeed::Settings { id } => {
-                let plugin = self.board().and_then(|board| Some(board.read(cx).layout().item(&id)?.plugin.clone()));
-                if let (Some(plugin), Some(open)) = (plugin, self.settings.borrow().as_ref()) {
-                    open(&plugin);
-                }
-            }
+            BoardDeed::Settings { id } => self.widget_settings(WidgetPlace::Home, &id, cx),
         }
     }
 }

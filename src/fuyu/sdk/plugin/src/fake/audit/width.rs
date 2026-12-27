@@ -34,6 +34,7 @@ fn gap_width(size: Size) -> usize {
         Size::M => 8,
         Size::L => 12,
         Size::Xl => 16,
+        _ => 8,
     }
 }
 
@@ -44,6 +45,7 @@ fn control_height(size: Size) -> usize {
         Size::None | Size::M => 28,
         Size::L => 32,
         Size::Xl => 36,
+        _ => 28,
     }
 }
 
@@ -65,6 +67,7 @@ fn badge_width(kind: &BadgeKind) -> usize {
         }
         BadgeKind::Dot => 7,
         BadgeKind::Key(k) => key_caps_width(k),
+        _ => 0,
     }
 }
 
@@ -120,6 +123,7 @@ fn node_min_width(node: &Node) -> usize {
             Size::M => 40,
             Size::L => 72,
             Size::Xl => 128,
+            _ => 40,
         },
         Node::Waveform(w) => match (&w.sound, w.style) {
             (_, Some(WaveStyle::Bars(n))) if n > 0 => usize::from(n) * 5 - 2,
@@ -159,6 +163,7 @@ fn short_node_label(node: &Node) -> String {
             BadgeKind::Count(n) => format!("徽标({n})"),
             BadgeKind::Dot => "圆点徽标".into(),
             BadgeKind::Key(k) => format!("按键徽标\"{k}\""),
+            _ => String::new(),
         },
         Node::Icon(i) => format!("图标({})", icon_desc(&i.source)),
         Node::TimeText(_) => "时间文字".into(),
@@ -210,6 +215,6 @@ pub(super) fn icon_desc(source: &IconSource) -> String {
     | IconSource::Emoji(s)
     | IconSource::Asset(s)
     | IconSource::FileType(s)
-    | IconSource::Swatch(s)) = source;
+    | IconSource::Swatch(s)) = source else { return String::new() };
     s.clone()
 }

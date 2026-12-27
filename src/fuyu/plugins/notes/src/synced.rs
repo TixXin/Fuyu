@@ -15,7 +15,7 @@ fn todays(book: &Book, at: i64) -> Entry {
         ),
         None => (UNKNOWN_AT, json!({})),
     };
-    Entry { id, at_ms, deleted: false, value }
+    Entry::new().with_id(id).with_at_ms(at_ms).with_deleted(false).with_value(value)
 }
 
 fn take(book: &mut Book, entries: &[Entry], at: i64) {
@@ -34,6 +34,7 @@ impl Notes {
         let (store, ask) = match &asked {
             Asked::Changes(since) => (since.store.clone(), since.ask),
             Asked::Write(write) => (write.store.clone(), write.ask),
+            _ => return,
         };
         if store != NOTES {
             return;
@@ -52,7 +53,7 @@ impl Notes {
         match asked {
             Asked::Changes(_) => {
                 let entries = if ready { vec![todays(&lock(&self.book), at)] } else { Vec::new() };
-                let page = Page { ask, store, entries, failed, ..Page::default() };
+                let page = Page::new(ask, store, entries).with_failed(failed);
                 cx.send(async move { sync.give(Caller::default(), page).await.map(drop) });
             }
             Asked::Write(write) => {
@@ -60,12 +61,13 @@ impl Notes {
                     take(&mut lock(&self.book), &write.entries, at);
                     self.settle(cx);
                 }
-                let written = Written { ask, store, mark: 0, failed };
+                let written = Written::new(ask, store).with_mark(0).with_failed(failed);
                 cx.send(async move {
                     sync.wrote(Caller::default(), written).await?;
                     Ok::<(), Failure>(())
                 });
             }
+            _ => {},
         }
     }
 }

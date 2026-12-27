@@ -196,7 +196,7 @@ fn filtering_searching_and_opening_profile_and_website_links() {
 
     fake.act(
         &surface,
-        UserAct { action: Action::of(&Act::Filter), value: Some(json!(["i18n"])), ..UserAct::default() },
+        UserAct::new(Action::of(&Act::Filter)).with_value(Some(json!(["i18n"]))),
     );
     assert_eq!(fake.plugin().filter, FilterKind::I18n);
     assert_eq!(fake.plugin().filtered.total(), 1);

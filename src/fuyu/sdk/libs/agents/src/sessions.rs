@@ -22,7 +22,7 @@ pub fn find<'a>(sessions: &'a mut Vec<Session>, id: &str, now: u64) -> &'a mut S
     let at = match sessions.iter().position(|one| one.id == id) {
         Some(at) => at,
         None => {
-            sessions.push(Session { id: id.to_owned(), started_ms: now, ..Session::default() });
+            sessions.push(Session::new(id.to_owned()).with_started_ms(now));
             sessions.len() - 1
         }
     };
@@ -203,7 +203,7 @@ pub fn apply(
             Happened::Nothing
         }
         "PermissionRequest" => {
-            let before = session.status;
+            let before = session.status.clone();
             session.status = Status::Waiting;
             session.detail = tool_detail(body);
             if before == Status::Waiting { Happened::Nothing } else { Happened::Waiting }
@@ -228,7 +228,7 @@ pub fn apply(
             Happened::Nothing
         }
         "Notification" => {
-            let before = session.status;
+            let before = session.status.clone();
             session.status = Status::Waiting;
             session.your_turn = false;
             session.detail = first_line(&body.message, DETAIL);
@@ -269,7 +269,7 @@ pub fn apply(
 pub fn set(sessions: &mut Vec<Session>, id: &str, status: Status, now: u64) {
     let session = find(sessions, id, now);
     session.status = status;
-    if status != Status::Done {
+    if session.status != Status::Done {
         session.your_turn = false;
     }
     session.updated_ms = now;

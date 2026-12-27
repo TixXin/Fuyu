@@ -30,11 +30,10 @@ impl Awakes {
                 Ok(held) => (Some(held), None),
                 Err(error) => (None, Some(error.message)),
             };
-            let _ = out.send(&Awake {
-                held: held.is_some(),
-                since_ms: clock::wall_ms().unsigned_abs(),
-                problem,
-            });
+            let _ = out.send(&Awake::new()
+                .with_held(held.is_some())
+                .with_since_ms(clock::wall_ms().unsigned_abs())
+                .with_problem(problem));
             Ok(held.unwrap_or_else(|| Subscription::new(|| {})))
         })
     }

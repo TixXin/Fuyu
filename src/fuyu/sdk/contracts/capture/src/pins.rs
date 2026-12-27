@@ -11,6 +11,7 @@ pub const SERVICE: &str = "pins/v1";
 
 /// Pin a picture.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Pin {
     /// The full path of a picture file. It is copied before the call answers, so the file may be
     /// removed right after.
@@ -21,11 +22,26 @@ pub struct Pin {
     pub at: Option<Point>,
 }
 
+impl Pin {
+    pub fn new(path: String) -> Self {
+        Self { path, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Pin { with_at => at: Option<Point> });
+
 /// The picture was taken on.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Pinned {
     /// The id of its window.
     pub id: String,
+}
+
+impl Pinned {
+    pub const fn new(id: String) -> Self {
+        Self { id }
+    }
 }
 
 service! {

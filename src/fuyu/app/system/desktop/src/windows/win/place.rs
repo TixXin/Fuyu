@@ -108,12 +108,7 @@ fn outer(window: HWND) -> Result<Bounds> {
     let mut area = RECT::default();
     unsafe { GetWindowRect(window, &mut area) }
         .map_err(|_| Error::gone("the window closed"))?;
-    Ok(Bounds {
-        x: area.left,
-        y: area.top,
-        width: area.right - area.left,
-        height: area.bottom - area.top,
-    })
+    Ok(Bounds::new(area.left, area.top, area.right - area.left, area.bottom - area.top))
 }
 
 pub(super) fn with_borders(wanted: Bounds, outer: Bounds, frame: Bounds) -> Bounds {
@@ -124,10 +119,5 @@ pub(super) fn with_borders(wanted: Bounds, outer: Bounds, frame: Bounds) -> Boun
     if [left, top, right, bottom].iter().any(|side| side.abs() > WIDEST_BORDER) {
         return wanted;
     }
-    Bounds {
-        x: wanted.x - left,
-        y: wanted.y - top,
-        width: (wanted.width + left + right).max(1),
-        height: (wanted.height + top + bottom).max(1),
-    }
+    Bounds::new(wanted.x - left, wanted.y - top, (wanted.width + left + right).max(1), (wanted.height + top + bottom).max(1))
 }

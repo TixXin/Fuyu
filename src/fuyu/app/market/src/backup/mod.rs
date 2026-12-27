@@ -1,6 +1,7 @@
 pub(crate) mod files;
 mod live;
 pub(crate) mod names;
+mod package;
 mod restore;
 pub(crate) mod scan;
 pub(crate) mod store;
@@ -117,6 +118,10 @@ impl<'a> Backups<'a> {
         copy: Option<CopyDatabase<'_>>,
     ) -> Result<String, Trouble> {
         self.make_keeping(version, reason, copy, None)
+    }
+
+    pub(crate) fn verify_backup(&self, name: &str) -> Result<(), Trouble> {
+        self.verify(&self.manifest(name)?)
     }
 
     pub fn list(&self) -> Vec<Backup> {

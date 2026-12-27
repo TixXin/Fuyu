@@ -73,7 +73,7 @@ impl Pictures for Painter {
     fn icon_of(&self, _: Caller, request: IconOf) -> BoxFuture<'_, Result<Made, Failure>> {
         let mut asked = self.asked.lock().expect("asked");
         asked.push(request.path);
-        let made = Made { width: 64, height: 64, format: Format::Png, size: 1, blob: Some(asked.len() as u64), path: None, bytes: None };
+        let made = Made::new(64, 64, Format::Png, 1).with_blob(Some(asked.len() as u64)).with_path(None).with_bytes(None);
         Box::pin(std::future::ready(Ok(made)))
     }
 }
@@ -99,7 +99,7 @@ pub struct World {
 
 pub fn app(name: &str, folder: &str) -> Installed {
     let path = if folder.is_empty() { format!("{MENU}/{name}.lnk") } else { format!("{MENU}/{folder}/{name}.lnk") };
-    Installed { name: name.into(), path, folder: folder.into(), source: Source::StartMenu, aliases: Vec::new() }
+    Installed::new(name.into(), path, Source::StartMenu).with_folder(folder.into()).with_aliases(Vec::new())
 }
 
 pub fn path(name: &str) -> String {
@@ -114,7 +114,7 @@ impl World {
     pub fn with(apps: Vec<Installed>) -> Self {
         let world = Self::default();
         world.desk.set(apps);
-        world.fs.set_known(KnownDirs { home: Some(HOME.into()), ..KnownDirs::default() });
+        world.fs.set_known(KnownDirs::new().with_home(Some(HOME.into())));
         world
     }
 

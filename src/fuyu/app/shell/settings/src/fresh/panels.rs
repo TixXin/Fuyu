@@ -1,0 +1,491 @@
+use std::collections::HashSet;
+
+use app_kit::{
+    Arrive, Lang, Radius, Size, Theme, Tone,
+    capsule::Capsule,
+    empty::{Empty, EmptyKind},
+    icon::Icon,
+    input::{EditorFocus, Input, InputSent, InputSpec, SendWhen, draw, editor_focus},
+    side_nav::{NavItem, NavPicked, NavSection, NavState, SideNav},
+    text::Text,
+    unit,
+};
+use gpui::{
+    AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, InteractiveElement,
+    IntoElement, KeyDownEvent, ParentElement, Render, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, transparent_black,
+};
+
+use super::{FreshSettings, known::Known, pages};
+use crate::{Word, pages::NOTICES};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(super) enum Panel {
+    Menu,
+    Search,
+    Changed,
+}
+
+impl Panel {
+    const ALL: [(Self, &str, Word, &str); 3] = [
+        (Self::Menu, "menu", Word::PanelMenu, "menu"),
+        (Self::Search, "search", Word::PanelSearch, "search"),
+        (Self::Changed, "changed", Word::PanelChanged, "pencil-line"),
+    ];
+
+    const fn id(self) -> &'static str {
+        Self::ALL[self as usize].1
+    }
+
+    fn find(id: &str) -> Option<Self> {
+        let mut all = Self::ALL.into_iter();
+        all.find(|panel| panel.1 == id).map(|panel| panel.0)
+    }
+}
+
+pub(super) struct Panels {
+    pub(super) panel: Panel,
+    pub(super) layout: super::SettingsLayout,
+    menu: Entity<NavState>,
+    pub(super) search: Entity<Input>,
+    pub(super) query: SharedString,
+    index: pages::Index,
+    found: Entity<Results>,
+    changed: Entity<NavState>,
+    changes: Vec<NavSection>,
+    after_read: Option<Jump>,
+    lang: Lang,
+    arrive: Arrive,
+    _heard: [Subscription; 4],
+}
+
+struct Jump {
+    id: SharedString,
+    panel: Panel,
+    request: u64,
+    changes: u64,
+}
+
+pub(super) fn looks(word: Word, lang: Lang) -> InputSpec {
+    InputSpec {
+        name: word.shared(lang),
+        placeholder: word.shared(lang),
+        send: SendWhen::Every,
+        max_chars: 100,
+        before: Some(draw(|_, _| Icon::new("search").size(Size::S).paint(Tone::Dim).into_any_element())),
+        ..InputSpec::default()
+    }
+}
+
+impl Panels {
+    pub(super) fn new(window: &mut Window, cx: &mut Context<FreshSettings>) -> Self {
+        let lang = Theme::of(cx).lang;
+        let menu = cx.new(|cx| NavState::new(pages::HOME, cx));
+        let found = cx.new(Results::new);
+        let changed = cx.new(|cx| NavState::new("", cx));
+        let search = cx.new(|cx| Input::new(looks(Word::Search, lang), window, cx));
+        let heard = [
+            cx.subscribe_in(&menu, window, |this, _, NavPicked(page): &NavPicked, window, cx| this.go(page.clone(), window, cx)),
+            cx.subscribe_in(&found, window, |this, _, NavPicked(id): &NavPicked, window, cx| {
+                this.follow(Panel::Search, id, window, cx);
+            }),
+            cx.subscribe_in(&changed, window, |this, _, NavPicked(id): &NavPicked, window, cx| {
+                this.follow(Panel::Changed, id, window, cx);
+            }),
+            cx.subscribe_in(&search, window, |this, _, sent: &InputSent, _, cx| {
+                let (InputSent::Text(text) | InputSent::Entered(text)) = sent;
+                if this.panels.query != *text {
+                    this.panels.query = text.clone();
+                    this.panels.find(&this.known, true, cx);
+                }
+                if matches!(sent, InputSent::Entered(_)) {
+                    this.panels.found.update(cx, |results, cx| results.first(cx));
+                }
+            }),
+        ];
+        Self {
+            panel: Panel::Menu,
+            layout: super::SettingsLayout::default(),
+            menu,
+            search,
+            query: SharedString::default(),
+            index: pages::Index::default(),
+            found,
+            changed,
+            changes: Vec::new(),
+            after_read: None,
+            lang,
+            arrive: Arrive::default(),
+            _heard: heard,
+        }
+    }
+
+    pub(super) fn look_again(&mut self, known: &Known, cx: &mut Context<FreshSettings>) {
+        (self.index, self.changes) = pages::Index::read(known, self.lang, &self.layout);
+        self.changed.update(cx, |list, cx| {
+            if !self.changes.iter().flat_map(|group| &group.items).any(|row| row.id == *list.picked()) {
+                list.clear(cx);
+            }
+        });
+        self.find(known, false, cx);
+        if let Some(jump) = self.after_read.take() {
+            let this = cx.entity().downgrade();
+            cx.defer(move |cx| {
+                let _ = this.update(cx, |this, cx| {
+                    if this.at == NOTICES && this.reading.get() == jump.request && this.changes == jump.changes
+                        && this.panels.selected(jump.panel, &jump.id, cx)
+                    {
+                        this.point_field(jump.panel, &jump.id, cx);
+                    }
+                });
+            });
+        }
+    }
+
+    fn selected(&self, panel: Panel, id: &SharedString, cx: &App) -> bool {
+        if self.panel != panel {
+            return false;
+        }
+        let results = self.found.read(cx);
+        let (picked, groups) = match panel {
+            Panel::Search => (&results.picked, &results.groups),
+            Panel::Changed => (self.changed.read(cx).picked(), &self.changes),
+            Panel::Menu => return false,
+        };
+        picked == id && groups.iter().flat_map(|group| &group.items).any(|row| row.id == *id)
+    }
+
+    fn find(&mut self, known: &Known, typed: bool, cx: &mut Context<FreshSettings>) {
+        if typed {
+            self.after_read = None;
+        }
+        let groups = self.index.search(&self.query, known, self.lang);
+        self.found.update(cx, |results, cx| results.replace(groups, typed, cx));
+        cx.notify();
+    }
+
+    pub(super) fn speak(&mut self, known: &Known, window: &mut Window, cx: &mut Context<FreshSettings>) -> bool {
+        let lang = Theme::of(cx).lang;
+        let is_new = self.lang != lang;
+        if is_new {
+            self.lang = lang;
+            self.search.update(cx, |search, cx| search.respec(looks(Word::Search, lang), window, cx));
+            self.look_again(known, cx);
+        }
+        is_new
+    }
+
+    pub(super) fn point(&mut self, page: &str, top: &SharedString, cx: &mut App) {
+        if page != NOTICES {
+            self.after_read = None;
+        }
+        self.menu.update(cx, |menu, cx| menu.point(top, cx));
+        self.changed.update(cx, |list, cx| {
+            if pages::page_of(list.picked()) != page {
+                list.clear(cx);
+            }
+        });
+        self.found.update(cx, |results, cx| {
+            if !results.picked.is_empty() && pages::page_of(&results.picked) != page {
+                results.picked = SharedString::default();
+                cx.notify();
+            }
+        });
+    }
+
+    pub(super) fn capsule(&self, on_right: bool, cx: &Context<FreshSettings>) -> Capsule {
+        let this = cx.entity().downgrade();
+        let mut made = Capsule::new(("panels", usize::from(on_right)), Word::Pages.shared(self.lang));
+        for (_, id, word, icon) in Panel::ALL {
+            made = made.option(id, word.shared(self.lang), icon);
+        }
+        made.picked(self.panel.id()).on_pick(move |id, window, cx| {
+            let _ = this.update(cx, |this, cx| {
+                if let Some(panel) = Panel::find(&id) {
+                    this.show(panel, window, cx);
+                }
+            });
+        })
+    }
+
+    pub(super) fn wide() -> f32 {
+        Capsule::wide(3)
+    }
+
+    pub(super) fn sidebar(&self, window: &Window, cx: &App) -> impl Fn(bool, &mut Window, &mut App) -> AnyElement + use<> {
+        let (panel, lang) = (self.panel, self.lang);
+        let dress = self.arrive.dress(window, cx);
+        let mut note = None;
+        let nav = match panel {
+            Panel::Menu => Some((pages::menu(lang, &self.layout), self.menu.clone())),
+            Panel::Changed => {
+                let mut groups = self.changes.clone();
+                for row in groups.iter_mut().flat_map(|group| &mut group.items) {
+                    if self.index.changed_target(&row.id) != pages::field_of(&row.id)
+                        && let Some((title, hint)) = row.label.split_once('\n')
+                    {
+                        note = Some(format!("{title} · {hint}"));
+                        row.label = title.to_owned().into();
+                    }
+                }
+                Some((groups, self.changed.clone()))
+            }
+            Panel::Search => None,
+        };
+        let nothing = match panel {
+            Panel::Search if !self.query.trim().is_empty() && self.found.read(cx).groups.is_empty() =>
+                Some((EmptyKind::NoMatch, Word::SearchNothing, Word::SearchHint)),
+            Panel::Changed if self.changes.is_empty() =>
+                Some((EmptyKind::Nothing, Word::ChangedNothing, Word::ChangedHint)),
+            _ => None,
+        };
+        let search = (panel == Panel::Search).then(|| self.search.clone());
+        let results = self.found.clone();
+        let about = pages::about(lang, &self.layout);
+        move |on_right, _, _| {
+            let down = results.clone();
+            let search = search.clone().map(|search| {
+                div()
+                    .flex_none()
+                    .px(unit(8.0))
+                    .pb(unit(8.0))
+                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                        if event.keystroke.key == "down" && editor_focus(window, cx) != EditorFocus::Composing {
+                            down.update(cx, |results, cx| {
+                                if results.first(cx) {
+                                    cx.stop_propagation();
+                                    window.focus(&results.focus, cx);
+                                }
+                            });
+                        }
+                    })
+                    .child(search)
+            });
+            let below = match (nothing, &nav) {
+                (Some((kind, title, hint)), _) => div()
+                    .px(unit(8.0))
+                    .child(Empty::new("nothing", kind, title.shared(lang)).hint(hint.shared(lang)))
+                    .into_any_element(),
+                (None, None) => results.clone().into_any_element(),
+                (None, Some((sections, state))) => {
+                    let mut list = SideNav::new((panel.id(), usize::from(on_right)), state);
+                    for section in sections {
+                        list = list.section(section.clone());
+                    }
+                    if panel == Panel::Menu {
+                        list = list.foot(about.clone());
+                    }
+                    list.into_any_element()
+                }
+            };
+            dress(div())
+                .size_full()
+                .flex()
+                .flex_col()
+                .children(search)
+                .child(div().flex_1().min_h_0().w_full().child(below))
+                .children(note.clone().map(|note| {
+                    div().flex_none().px(unit(16.0)).py(unit(8.0))
+                        .child(Text::plain("prerequisite", note).size(Size::S).paint(Tone::Dim))
+                }))
+                .into_any_element()
+        }
+    }
+}
+
+impl FreshSettings {
+    fn follow(&mut self, panel: Panel, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.panels.selected(panel, id, cx) {
+            return;
+        }
+        let page = pages::page_of(id);
+        let entering = self.at != page;
+        self.go(page.to_owned().into(), window, cx);
+        let waiting = self.panels.after_read.take().is_some();
+        if self.loaded && page == NOTICES && pages::field_of(id).is_some() && (entering || waiting) {
+            self.panels.after_read = Some(Jump {
+                id: id.clone(), panel, request: self.reading.get(), changes: self.changes,
+            });
+        }
+        self.point_field(panel, id, cx);
+    }
+
+    fn point_field(&self, panel: Panel, id: &str, cx: &mut Context<Self>) {
+        let field = match panel {
+            Panel::Search => self.panels.index.target(id),
+            Panel::Changed => self.panels.index.changed_target(id),
+            Panel::Menu => None,
+        };
+        if self.loaded && let Some(key) = field && let Some(field) = self.rows.iter().find(|row| *row == key) {
+            let scroll = self.scroll.clone();
+            self.form.update(cx, |form, cx| form.point(field.clone(), Some(scroll), cx));
+        }
+    }
+
+    pub(super) fn show(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
+        let before = self.panels.panel;
+        if before != panel {
+            self.panels.after_read = None;
+            self.panels.panel = panel;
+            let from = if panel as usize > before as usize { 1.0 } else { -1.0 };
+            self.panels.arrive.start(from, cx);
+            self.reload(cx);
+        }
+        if panel == Panel::Search {
+            self.panels.search.update(cx, |search, cx| search.focus(window, cx));
+        }
+        cx.notify();
+    }
+}
+
+struct Results {
+    groups: Vec<NavSection>,
+    folded: HashSet<usize>,
+    picked: SharedString,
+    focus: FocusHandle,
+    scroll: ScrollHandle,
+}
+
+impl EventEmitter<NavPicked> for Results {}
+
+impl Results {
+    fn new(cx: &mut Context<Self>) -> Self {
+        Self {
+            groups: Vec::new(),
+            folded: HashSet::new(),
+            picked: SharedString::default(),
+            focus: cx.focus_handle().tab_index(0).tab_stop(true),
+            scroll: ScrollHandle::new(),
+        }
+    }
+
+    fn replace(&mut self, groups: Vec<NavSection>, typed: bool, cx: &mut Context<Self>) {
+        fn page(group: &NavSection) -> Option<&str> {
+            group.items.first().map(|item| pages::page_of(&item.id))
+        }
+        if typed || !self.groups.iter().map(page).eq(groups.iter().map(page)) {
+            self.folded.clear();
+        }
+        self.groups = groups;
+        if typed || !self.groups.iter().flat_map(|group| &group.items).any(|row| row.id == self.picked) {
+            self.picked = SharedString::default();
+            self.scroll.scroll_to_item(0);
+        }
+        cx.notify();
+    }
+
+    fn visible(&self) -> impl Iterator<Item = (usize, &SharedString)> {
+        self.groups.iter().enumerate().flat_map(|(at, group)| {
+            let items = if self.folded.contains(&at) { &[][..] } else { &group.items[..] };
+            std::iter::once(None).chain(items.iter().map(|row| Some(&row.id)))
+        }).enumerate().filter_map(|(at, id)| id.map(|id| (at, id)))
+    }
+
+    fn pick(&mut self, id: SharedString, cx: &mut Context<Self>) {
+        self.picked = id.clone();
+        cx.emit(NavPicked(id));
+        cx.notify();
+    }
+
+    fn first(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some((at, id)) = self.visible().next().map(|(at, id)| (at, id.clone())) else { return false };
+        self.scroll.scroll_to_item(at.saturating_sub(1));
+        self.pick(id, cx);
+        true
+    }
+
+    fn navigate(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let rows: Vec<_> = self.visible().collect();
+        let current = rows.iter().position(|(_, id)| **id == self.picked);
+        let last = rows.len().saturating_sub(1);
+        let next = match event.keystroke.key.as_str() {
+            "home" => 0,
+            "end" => last,
+            "up" => current.unwrap_or(0).saturating_sub(1),
+            "down" => current.map_or(0, |at| (at + 1).min(last)),
+            "enter" => current.unwrap_or(0),
+            _ => return,
+        };
+        if let Some(&(at, id)) = rows.get(next) {
+            cx.stop_propagation();
+            self.scroll.scroll_to_item(at);
+            self.pick(id.clone(), cx);
+        }
+    }
+
+    fn row(&self, item: &NavItem, theme: &Theme, window: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let picked = self.picked == item.id;
+        let colors = theme.colors;
+        let edge = if self.focus.is_focused(window) { colors.focus } else { colors.edge_on };
+        let id = item.id.clone();
+        let (title, detail) = item.label.split_once('\n').unwrap_or((&item.label, ""));
+        div()
+            .id(id.clone())
+            .role(Role::Tab)
+            .aria_label(item.label.clone())
+            .aria_selected(picked)
+            .flex_none()
+            .ml(unit(24.0))
+            .pl(unit(8.0))
+            .pr(theme.space(Size::S))
+            .py(theme.space(Size::S))
+            .rounded(theme.radius(Radius::Medium))
+            .border_1()
+            .border_color(transparent_black())
+            .cursor_pointer()
+            .when(picked, |row| row.bg(colors.hover).border_color(edge))
+            .when(!picked, |row| row.hover(move |style| style.bg(colors.hover).border_color(colors.edge_over)))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                window.focus(&this.focus, cx);
+                this.pick(id.clone(), cx);
+            }))
+            .child(Text::plain("title", title.to_owned()).paint(if picked { Tone::Plain } else { Tone::Dim }))
+            .when(!detail.is_empty(), |row| row.child(Text::plain("detail", detail.to_owned()).size(Size::S).paint(Tone::Dim)))
+    }
+}
+
+impl Render for Results {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Theme::of(cx);
+        let colors = theme.colors;
+        let mut list = div()
+            .id("search-results")
+            .role(Role::TabList)
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::navigate))
+            .size_full()
+            .flex().flex_col()
+            .px(unit(8.0)).pb(unit(8.0))
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll);
+        for (at, group) in self.groups.iter().enumerate() {
+            let folded = self.folded.contains(&at);
+            let heading = div()
+                .id(("group", at))
+                .role(Role::Button)
+                .aria_label(group.title.clone())
+                .aria_expanded(!folded)
+                .flex_none()
+                .flex().items_center().gap(theme.space(Size::M))
+                .when(at > 0, |row| row.mt(theme.space(Size::M)))
+                .px(theme.space(Size::M)).py(theme.space(Size::S))
+                .rounded(theme.radius(Radius::Medium))
+                .cursor_pointer()
+                .hover(move |style| style.bg(colors.hover))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if !this.folded.remove(&at) {
+                        this.folded.insert(at);
+                    }
+                    cx.notify();
+                }))
+                .children(group.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(Tone::Dim)))
+                .child(div().flex_1().min_w_0().child(Text::plain("page", group.title.clone())))
+                .child(Icon::new(if folded { "chevron-right" } else { "chevron-down" }).size(Size::S).paint(Tone::Dim));
+            list = list.child(heading);
+            if !folded {
+                list = list.children(group.items.iter().map(|item| self.row(item, &theme, window, cx)));
+            }
+        }
+        list
+    }
+}

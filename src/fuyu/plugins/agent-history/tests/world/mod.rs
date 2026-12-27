@@ -26,26 +26,17 @@ pub fn page() -> Surface {
 }
 
 pub fn session(id: &str, updated_ms: u64) -> Session {
-    Session {
-        id: id.to_owned(),
-        title: format!("Title {id}"),
-        folder: "/work/app".to_owned(),
-        status: Status::Done,
-        updated_ms,
-        agent: "claudeCode".to_owned(),
-        listed: true,
-        ..Session::default()
-    }
+    Session::new(id.to_owned())
+        .with_title(format!("Title {id}"))
+        .with_folder("/work/app".to_owned())
+        .with_status(Status::Done)
+        .with_updated_ms(updated_ms)
+        .with_agent("claudeCode".to_owned())
+        .with_listed(true)
 }
 
 pub fn due(id: &str) -> Due {
-    Due {
-        id: id.to_owned(),
-        seq: 1,
-        due_ms: 0,
-        fired_ms: 0,
-        missed: false,
-    }
+    Due::new(id.to_owned(), 1, 0, 0).with_missed(false)
 }
 
 pub fn sync_now(fake: &mut Fake<AgentHistory>) {
@@ -109,10 +100,7 @@ impl Agents for FakeAgents {
         let mut state = self.lock();
         state.opened.push(key);
         let answer = state.open_result.clone().unwrap_or_else(|| {
-            Ok(Landed {
-                reach: Reach::Session,
-                ..Landed::default()
-            })
+            Ok(Landed::new().with_reach(Reach::Session))
         });
         Box::pin(std::future::ready(answer))
     }

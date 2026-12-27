@@ -27,7 +27,7 @@ fn place(trying: Option<&Path>) -> Result<Place, String> {
 
 pub fn open(kernel: Arc<Kernel>, net: Net, data: &Path, locale: Box<dyn Fn() -> String + Send + Sync>, events: UnboundedSender<Event>) -> Result<Arc<Market>, String> {
     let trying = std::env::var_os(TRYING);
-    Market::open(Setup {
+    let market = Market::open(Setup {
         kernel,
         net,
         data,
@@ -36,7 +36,13 @@ pub fn open(kernel: Arc<Kernel>, net: Net, data: &Path, locale: Box<dyn Fn() -> 
         now,
         locale,
         tell: Box::new(move || drop(events.unbounded_send(Event::Market))),
-    })
+    })?;
+    if let Some(old) = crate::old::switches() {
+        for (id, on) in old.plugins() {
+            market.before_first_install(id, on, old.settings(id).collect());
+        }
+    }
+    Ok(market)
 }
 
 pub struct Stall {
@@ -89,6 +95,7 @@ fn good(item: Item) -> Good {
         publisher: item.publisher,
         official: item.official,
         version: item.version,
+        runtime: item.runtime,
         size: item.size,
         installed: item.installed,
         can_update: item.can_update,

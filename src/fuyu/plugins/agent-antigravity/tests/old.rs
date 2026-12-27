@@ -168,10 +168,7 @@ fn transient_read_failure_does_not_mark_imported_and_retries_next_start() {
     });
     legacy.inner.set_home(OLD_HOME);
     let fs = Arc::new(FakeFs::default());
-    fs.set_known(KnownDirs {
-        home: Some(support::HOME.to_owned()),
-        ..KnownDirs::default()
-    });
+    fs.set_known(KnownDirs::new().with_home(Some(support::HOME.to_owned())));
     fs.put(&format!("{GEMINI}/.keep"), "");
     fs.put(V3_CONFIG, r#"{"mode":"strict"}"#);
 

@@ -62,7 +62,7 @@ impl Store {
             loop {
                 writes.bell.notified().await;
                 tokio::time::sleep(after).await;
-                while !flush(&writes).await {
+                while !flush(&writes, None).await {
                     tokio::time::sleep(AFTER_FAILURE).await;
                 }
             }
@@ -102,7 +102,24 @@ impl Store {
     }
 
     pub async fn flush(&self) {
-        flush(&self.inner).await;
+        flush(&self.inner, None).await;
+    }
+
+    pub async fn flush_for(&self, folder: &Path) -> Result<(), String> {
+        let saved = flush(&self.inner, Some(folder)).await;
+        let pending = lock(&self.inner.pending);
+        if !saved || pending.keys().any(|path| path.starts_with(folder)) {
+            return Err("its latest state could not be saved".into());
+        }
+        Ok(())
+    }
+
+    pub async fn flush_checked(&self) -> Result<(), String> {
+        if flush(&self.inner, None).await {
+            Ok(())
+        } else {
+            Err("pending plugin data could not be written".into())
+        }
     }
 
     pub async fn forget(&self, folder: &Path) {
@@ -137,17 +154,23 @@ fn append(path: &Path, text: &str) -> io::Result<()> {
     io::Write::write_all(&mut file, text.as_bytes())
 }
 
-async fn flush(inner: &Arc<Inner>) -> bool {
+async fn flush(inner: &Arc<Inner>, folder: Option<&Path>) -> bool {
     let _one_at_a_time = inner.writing.lock().await;
-    let late = std::mem::take(&mut *lock(&inner.late));
+    let included = |path: &Path| folder.is_none_or(|folder| path.starts_with(folder));
+    let late: Vec<_> = lock(&inner.late)
+        .extract_if(|path, _| included(path))
+        .collect();
     for (path, make) in late {
         if let Some(bytes) = make() {
             lock(&inner.pending).insert(path, Arc::new(bytes));
         }
     }
-    let lines = std::mem::take(&mut *lock(&inner.lines));
+    let lines: Vec<_> = lock(&inner.lines)
+        .extract_if(|path, _| included(path))
+        .collect();
     let all: Vec<(PathBuf, Arc<Vec<u8>>)> = lock(&inner.pending)
         .iter()
+        .filter(|(path, _)| included(path))
         .map(|(path, bytes)| (path.clone(), Arc::clone(bytes)))
         .collect();
     if all.is_empty() && lines.is_empty() {

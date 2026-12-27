@@ -1,0 +1,90 @@
+use gpui::{App, Context, EventEmitter, FocusHandle, Window};
+
+use super::icon::SideIcon;
+use crate::tween::Tween;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SidesChanged {
+    pub open: bool,
+    pub on_right: bool,
+}
+
+pub struct Sides {
+    open: bool,
+    on_right: bool,
+    left: Tween,
+    right: Tween,
+    hop: Tween,
+    bar: Tween,
+    pub(super) handle: FocusHandle,
+}
+
+impl EventEmitter<SidesChanged> for Sides {}
+
+const fn flag(on: bool) -> f32 {
+    if on { 1.0 } else { 0.0 }
+}
+
+impl Sides {
+    pub fn new(open: bool, on_right: bool, cx: &App) -> Self {
+        Self {
+            open,
+            on_right,
+            left: Tween::new(flag(open && !on_right)),
+            right: Tween::new(flag(open && on_right)),
+            hop: Tween::new(flag(on_right)),
+            bar: Tween::new(SideIcon::bar(open, false)),
+            handle: cx.focus_handle(),
+        }
+    }
+
+    pub const fn is_open(&self) -> bool {
+        self.open
+    }
+
+    pub const fn is_on_right(&self) -> bool {
+        self.on_right
+    }
+
+    pub fn toggle(&mut self, cx: &mut Context<Self>) {
+        self.open = !self.open;
+        let side = if self.on_right { &mut self.right } else { &mut self.left };
+        side.aim(flag(self.open), cx);
+        self.changed(cx);
+    }
+
+    pub fn put(&mut self, on_right: bool, cx: &mut Context<Self>) {
+        if self.on_right == on_right {
+            return;
+        }
+        let was_open = std::mem::replace(&mut self.open, true);
+        self.on_right = on_right;
+        for (side, shown) in [(&mut self.left, !on_right), (&mut self.right, on_right)] {
+            if was_open {
+                side.travel(flag(shown), cx);
+            } else {
+                side.aim(flag(shown), cx);
+            }
+        }
+        self.hop.travel(flag(on_right), cx);
+        self.changed(cx);
+    }
+
+    fn changed(&mut self, cx: &mut Context<Self>) {
+        cx.emit(SidesChanged { open: self.open, on_right: self.on_right });
+        self.hover(false, cx);
+    }
+
+    pub(super) fn hover(&mut self, hovered: bool, cx: &mut Context<Self>) {
+        self.bar.aim(SideIcon::bar(self.open, hovered), cx);
+        cx.notify();
+    }
+
+    pub(super) fn shown(&self, window: &Window, cx: &App) -> (f32, f32) {
+        (self.left.now(window, cx), self.right.now(window, cx))
+    }
+
+    pub(super) fn button(&self, window: &Window, cx: &App) -> (f32, f32) {
+        (self.hop.now(window, cx), self.bar.now(window, cx))
+    }
+}

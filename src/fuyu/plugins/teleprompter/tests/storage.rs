@@ -31,10 +31,7 @@ fn unreadable_scripts_file_blocks_writes_and_retries_until_recovered() {
     assert_eq!(w.fake.plugin().notice, Some(Notice::FileUnreadable));
     assert!(w.timer.set_ids().iter().any(|id| id == "retry-load"));
 
-    w.fake.act(&page(), fuyu_plugin::api::UserAct {
-        action: fuyu_plugin::view::Action::of(&teleprompter::Act::RestoreSample),
-        ..Default::default()
-    });
+    w.fake.act(&page(), fuyu_plugin::api::UserAct::new(fuyu_plugin::view::Action::of(&teleprompter::Act::RestoreSample)));
     assert!(w.fake.plugin().scripts.is_empty());
 
     fs.set_fail_reads(None);

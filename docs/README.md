@@ -1,6 +1,7 @@
 # 文档索引
 
 按文档的性质分目录。同一个领域在不同目录里用同一个名字，例如功能说明 `features/file-shelf.md` 和界面约定 `design/file-shelf.md`。
+> 2026-12-26 已定第 4 版支持 Rust 插件和 Node 插件。两种写法怎么共用内核和界面，见 [Node 插件接入方案](architecture/plugins/v4-node-plugins.md)（提案）。
 
 | 目录 | 放什么 | 不放什么 |
 |---|---|---|

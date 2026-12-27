@@ -35,9 +35,9 @@
 //!
 //! impl Sizes {
 //!     fn offer(cx: &mut Cx<Act>) {
-//!         let tell = Action { id: TELL.into(), title: "Size".into(), icon: "ruler".into(), ..Action::default() };
+//!         let tell = Action::new().with_id(TELL.into()).with_title("Size".into()).with_icon("ruler".into());
 //!         let screenshots = cx.service::<ScreenshotActionsV1>();
-//!         let work = async move { screenshots.set(Default::default(), Actions { actions: vec![tell] }).await };
+//!         let work = async move { screenshots.set(Default::default(), Actions::new(vec![tell])).await };
 //!         cx.run(work, Act::Offered);
 //!     }
 //! }
@@ -60,7 +60,7 @@
 //!             Act::Offer => Self::offer(cx),
 //!             Act::Run(run) if run.is_for(ME, TELL) => {
 //!                 let message = format!("{} × {}", run.picture.width, run.picture.height);
-//!                 let ran = Ran { run: run.run, message, ..Ran::default() };
+//!                 let ran = Ran::new(run.run).with_message(message);
 //!                 let screenshots = cx.service::<ScreenshotActionsV1>();
 //!                 cx.send(async move { screenshots.ran(Default::default(), ran).await.map(drop) });
 //!             }
@@ -97,6 +97,7 @@ pub const RUN_MS: u32 = 60_000;
 /// Where a button is shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Place {
     /// The toolbar of the selection. There is room for a few only: the buttons with the smallest
     /// [`Action::order`] get it. Pressing one ends the selection.
@@ -105,11 +106,14 @@ pub enum Place {
     Card,
     /// The pictures in the history.
     History,
+    #[serde(other)]
+    Unknown,
 }
 
 /// One button.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Action {
     /// Starts with a lower case letter, then lower case letters, digits, `.`, `_` and `-`, at most
     /// 63 characters. One plugin's ids do not clash with another's.
@@ -129,6 +133,22 @@ pub struct Action {
     pub reads_text: bool,
 }
 
+impl Action {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Action {
+    with_id => id: String,
+    with_title => title: String,
+    with_icon => icon: String,
+    with_order => order: i32,
+    with_places => places: Vec<Place>,
+    with_key => key: String,
+    with_reads_text => reads_text: bool,
+});
+
 impl Default for Action {
     fn default() -> Self {
         Self {
@@ -145,15 +165,22 @@ impl Default for Action {
 
 /// Every button of the calling plugin.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[non_exhaustive]
 pub struct Actions {
     /// At most [`MAX_ACTIONS`]. They replace those given before; none takes them all away.
     pub actions: Vec<Action>,
 }
 
+impl Actions {
+    pub const fn new(actions: Vec<Action>) -> Self {
+        Self { actions }
+    }
+}
+
 /// The picture a button was pressed for.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Picture {
     /// The full path of a PNG file, with forward slashes. It belongs to the screenshot plugin and
     /// can be gone after [`ScreenshotActions::ran`]: copy it before reporting to keep it.
@@ -176,9 +203,26 @@ pub struct Picture {
     pub text: String,
 }
 
+impl Picture {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Picture {
+    with_path => path: String,
+    with_width => width: u32,
+    with_height => height: u32,
+    with_at => at: Option<Point>,
+    with_app => app: String,
+    with_title => title: String,
+    with_text => text: String,
+});
+
 /// The user pressed a button.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Run {
     /// Goes back in [`Ran::run`].
     pub run: u64,
@@ -193,6 +237,14 @@ pub struct Run {
 }
 
 impl Run {
+    pub const fn new(run: u64, plugin: String, action: String, place: Place, picture: Picture) -> Self {
+        Self { run, plugin, action, place, picture }
+    }
+}
+
+fuyu_api::setters!(Run { with_plugin => plugin: String, with_action => action: String });
+
+impl Run {
     /// Whether this button of this plugin was pressed.
     pub fn is_for(&self, plugin: &str, action: &str) -> bool {
         self.plugin == plugin && self.action == action
@@ -201,7 +253,8 @@ impl Run {
 
 /// How a [`Run`] went.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Ran {
     /// [`Run::run`].
     pub run: u64,
@@ -209,8 +262,17 @@ pub struct Ran {
     pub problem: Option<String>,
     /// Something to tell the user, such as "Added to your todos". Empty says nothing and takes
     /// the card away.
+    #[serde(default)]
     pub message: String,
 }
+
+impl Ran {
+    pub fn new(run: u64) -> Self {
+        Self { run, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Ran { with_problem => problem: Option<String>, with_message => message: String });
 
 service! {
     /// Buttons on screenshots, added by plugins.
@@ -235,7 +297,7 @@ struct Held {
 
 /// For tests of plugins that add a button: it keeps what the plugin says.
 ///
-/// Press a button by sending the event: `fake.emit(ScreenshotActionsV1::run(), &Run { … })`, then
+/// Press a button by sending the event: `fake.emit(ScreenshotActionsV1::run(), &Run::new(…))`, then
 /// look at [`FakeScreenshotActions::reports`].
 #[derive(Default)]
 pub struct FakeScreenshotActions(Mutex<Held>);

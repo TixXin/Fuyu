@@ -26,6 +26,7 @@ use crate::{
 const OLD: &str = "FUYU_NEXT_OLD";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const BOARD: &str = "fuyu-custom-panels";
+const SWITCHES: &str = "legacy_plugin_switches";
 const PAGE_KEYS: &str = "island_keys_brought";
 const ISLAND_SETTINGS: &str = "island_settings_brought";
 const WINGS_BROUGHT: &str = "wings_brought";
@@ -64,22 +65,55 @@ pub fn kept(home: &Path, key: &str) -> Option<String> {
     }
 }
 
-pub fn home() -> Option<PathBuf> {
+pub fn current() -> Install {
     let program = std::env::current_exe().ok();
-    install(RELEASED, |name| std::env::var_os(name), program.as_deref().and_then(Path::parent)).home()
+    install(RELEASED, |name| std::env::var_os(name), program.as_deref().and_then(Path::parent))
+}
+
+pub fn home() -> Option<PathBuf> {
+    current().home()
+}
+
+fn saved_switches(file: &Path) -> Option<Switches> {
+    let parts: Value = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+    serde_json::from_value(parts.get(SWITCHES)?.clone()).ok()
 }
 
 pub fn switches() -> Option<Switches> {
     let program = std::env::current_exe().ok();
-    let install = install(RELEASED, |name| std::env::var_os(name), program.as_deref().and_then(Path::parent));
-    switches::read(&install).unwrap_or_else(|error| {
+    let places = crate::places::Places::locate(|name| std::env::var_os(name), program.as_deref().and_then(Path::parent));
+    if let Ok(located) = places && let Some(saved) = saved_switches(&located.places.settings()) {
+        return Some(saved);
+    }
+    switches::read(&current()).unwrap_or_else(|error| {
         log::warn!("which parts of the old version were on was not read: {}", error.kind());
         None
     })
 }
 
+fn keep_switches(kept: &Preferences, install: &Install) -> Result<(), String> {
+    if kept.get::<Switches>(SWITCHES)?.is_some() {
+        return Ok(());
+    }
+    let found = switches::snapshot(install).map_err(|error| error.to_string())?;
+    if found.retry {
+        return Err("incomplete legacy switches".into());
+    }
+    if let Some(old) = found.switches {
+        kept.edit(|parts| {
+            if !parts.contains_key(SWITCHES) {
+                put(parts, SWITCHES, &old)?;
+            }
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
 pub fn board() -> Option<String> {
-    kept(&home()?, BOARD)
+    let install = current();
+    install.home().and_then(|home| kept(&home, BOARD))
+        .or_else(|| legacy::host_settings(&install, &[BOARD]).ok()??.remove(BOARD))
 }
 
 fn old_keys(secrets: Option<&Secrets>) -> Option<legacy::Keys> {
@@ -165,20 +199,16 @@ pub fn serve(kernel: &Kernel, secrets: Option<&Secrets>) -> Result<(), String> {
     let program = std::env::current_exe().ok();
     let keys = old_keys(secrets);
     let install = install(RELEASED, |name| std::env::var_os(name), program.as_deref().and_then(Path::parent));
-    bring_shortcuts(kernel, install.clone());
+    bring_shortcuts(kernel, &install);
     legacy::provide(kernel, install, keys)
 }
 
-fn bring_shortcuts(kernel: &Kernel, install: Install) {
-    let kernel = kernel.downgrade();
-    std::thread::spawn(move || {
-        let Some(kernel) = kernel.upgrade() else { return };
-        match shortcuts::bring(&kernel, &install) {
-            Ok(0) => {}
-            Ok(moved) => log::info!("{moved} shortcuts came over from the old version"),
-            Err(error) => log::warn!("{error}"),
-        }
-    });
+fn bring_shortcuts(kernel: &Kernel, install: &Install) {
+    match shortcuts::bring(kernel, install) {
+        Ok(0) => {}
+        Ok(moved) => log::info!("{moved} shortcuts came over from the old version"),
+        Err(error) => log::warn!("{error}"),
+    }
 }
 
 fn with_page_keys(current: &IslandSettings, old: &PageKeys) -> IslandSettings {
@@ -199,15 +229,28 @@ fn with_page_keys(current: &IslandSettings, old: &PageKeys) -> IslandSettings {
     next
 }
 
+pub(super) fn part<T: DeserializeOwned>(parts: &Map<String, Value>, key: &str) -> Result<Option<T>, String> {
+    parts.get(key).cloned().map(serde_json::from_value).transpose().map_err(|error| format!("{key}: {error}"))
+}
+
+pub(super) fn put(parts: &mut Map<String, Value>, key: &str, value: &impl Serialize) -> Result<(), String> {
+    parts.insert(key.to_owned(), serde_json::to_value(value).map_err(|error| error.to_string())?);
+    Ok(())
+}
+
 fn keep_page_keys(kept: &Preferences, old: &PageKeys) -> Result<bool, String> {
-    let current: IslandSettings = kept.get(ISLAND)?.unwrap_or_default();
-    let next = with_page_keys(&current, old);
-    let changed = next != current;
-    if changed {
-        kept.set(ISLAND, &next)?;
-    }
-    kept.set(PAGE_KEYS, &true)?;
-    Ok(changed)
+    kept.edit(|parts| {
+        if parts.get(PAGE_KEYS) == Some(&Value::Bool(true)) {
+            return Ok(false);
+        }
+        let current: IslandSettings = part(parts, ISLAND)?.unwrap_or_default();
+        let next = with_page_keys(&current, old);
+        if next != current {
+            put(parts, ISLAND, &next)?;
+        }
+        put(parts, PAGE_KEYS, &true)?;
+        Ok(next != current)
+    })
 }
 
 fn merge(current: &mut Value, usual: &Value, old: &Map<String, Value>) {
@@ -227,67 +270,142 @@ fn merge(current: &mut Value, usual: &Value, old: &Map<String, Value>) {
     }
 }
 
-fn fill<T: Default + PartialEq + Serialize + DeserializeOwned>(kept: &Preferences, part: &str, old: &Map<String, Value>) -> Result<(), String> {
+fn fill<T: Default + PartialEq + Serialize + DeserializeOwned>(parts: &mut Map<String, Value>, key: &str, old: &Map<String, Value>) -> Result<(), String> {
     if old.is_empty() {
         return Ok(());
     }
-    let current: T = kept.get(part)?.unwrap_or_default();
+    let current: T = part(parts, key)?.unwrap_or_default();
     let unreadable = |error: serde_json::Error| error.to_string();
     let mut next = serde_json::to_value(&current).map_err(unreadable)?;
     merge(&mut next, &serde_json::to_value(T::default()).map_err(unreadable)?, old);
     let next: T = serde_json::from_value(next).map_err(unreadable)?;
     if next != current {
-        kept.set(part, &next)?;
+        put(parts, key, &next)?;
     }
     Ok(())
 }
 
-fn keep_language(kept: &Preferences, old: Option<&str>) -> Result<(), String> {
-    match old {
-        Some(chosen) if kept.get::<Value>(LANGUAGE)?.is_none() => kept.set(LANGUAGE, &chosen),
-        _ => Ok(()),
+fn keep_language(parts: &mut Map<String, Value>, old: Option<&str>) -> Result<(), String> {
+    if let Some(chosen) = old && !parts.contains_key(LANGUAGE) {
+        put(parts, LANGUAGE, &chosen)?;
     }
+    Ok(())
 }
 
 fn keep_island(kept: &Preferences, old: &Island) -> Result<(), String> {
-    keep_language(kept, old.language)?;
-    fill::<IslandSettings>(kept, ISLAND, &old.island)?;
-    fill::<LookSettings>(kept, LOOK, &old.look)?;
-    #[cfg(target_os = "macos")]
-    fill::<app_shell_settings::MacSettings>(kept, MAC, &old.mac)?;
-    kept.set(ISLAND_SETTINGS, &true)
+    kept.edit(|parts| {
+        if parts.get(ISLAND_SETTINGS) == Some(&Value::Bool(true)) {
+            return Ok(());
+        }
+        keep_language(parts, old.language)?;
+        fill::<IslandSettings>(parts, ISLAND, &old.island)?;
+        fill::<LookSettings>(parts, LOOK, &old.look)?;
+        #[cfg(target_os = "macos")]
+        fill::<app_shell_settings::MacSettings>(parts, MAC, &old.mac)?;
+        put(parts, ISLAND_SETTINGS, &true)
+    })
 }
 
-fn once<T>(kept: &Preferences, mark: &str, read: io::Result<Option<T>>, keep: impl FnOnce(&Preferences, &T) -> Result<(), String>) {
+fn once<T>(
+    kept: &Preferences,
+    mark: &'static str,
+    read: impl FnOnce() -> io::Result<Option<T>>,
+    keep: impl FnOnce(&Preferences, &T) -> Result<(), String>,
+) -> Option<&'static str> {
     if matches!(kept.get::<bool>(mark), Ok(Some(true))) {
+        return None;
+    }
+    let done = match read() {
+        Ok(Some(old)) => keep(kept, &old),
+        Ok(None) => return None,
+        Err(error) => Err(error.to_string()),
+    };
+    done.err().map(|error| {
+        log::warn!("will retry old settings: {mark}: {error}");
+        mark
+    })
+}
+
+fn bring_from(kept: &Preferences, install: &Install) -> Vec<&'static str> {
+    let pages = once(kept, PAGE_KEYS, || shortcuts::page_keys(install), |kept, old| keep_page_keys(kept, old).map(drop));
+    let island = once(kept, ISLAND_SETTINGS, || island::read(install), keep_island);
+    let wings = once(kept, WINGS_BROUGHT, || wings::read(install), |kept, old| {
+        kept.edit(|parts| {
+            if parts.get(WINGS_BROUGHT) == Some(&Value::Bool(true)) {
+                return Ok(());
+            }
+            fill::<WingSettings>(parts, WINGS, old)?;
+            put(parts, WINGS_BROUGHT, &true)
+        })
+    });
+    [pages, island, wings].into_iter().flatten().collect()
+}
+
+pub fn before_display(file: PathBuf, install: &Install) {
+    let (kept, trouble) = Preferences::open(file);
+    if trouble.is_none() && kept.get::<String>(LANGUAGE).is_ok_and(|lang| lang.is_none())
+        && let Ok(Some(language)) = island::read_language(install)
+        && let Err(error) = kept.edit(|parts| keep_language(parts, Some(language)))
+    {
+        log::warn!("the old language could not be kept: {error}");
+    }
+}
+
+pub fn bring_island(kept: Preferences, lang: crate::words::Lang, tell: impl FnOnce(String)) {
+    let install = current();
+    let mut failed = bring_from(&kept, &install);
+    if let Err(error) = keep_switches(&kept, &install) {
+        log::warn!("will retry old plugin switches: {error}");
+        failed.push(SWITCHES);
+    }
+    if failed.is_empty() {
         return;
     }
-    let done = match read {
-        Ok(Some(old)) => keep(kept, &old),
-        Ok(None) => return,
-        Err(error) => Err(error.kind().to_string()),
-    };
-    if let Err(error) = done {
-        log::warn!("the old island settings were not brought over: {error}");
-    }
-}
-
-fn bring_from(kept: &Preferences, install: &Install) {
-    once(kept, PAGE_KEYS, shortcuts::page_keys(install), |kept, old| keep_page_keys(kept, old).map(drop));
-    once(kept, ISLAND_SETTINGS, island::read(install), keep_island);
-    once(kept, WINGS_BROUGHT, wings::read(install), |kept, old| {
-        fill::<WingSettings>(kept, WINGS, old)?;
-        kept.set(WINGS_BROUGHT, &true)
-    });
-}
-
-pub fn bring_island(kept: Preferences) {
-    std::thread::spawn(move || {
-        let program = std::env::current_exe().ok();
-        let install = install(RELEASED, |name| std::env::var_os(name), program.as_deref().and_then(Path::parent));
-        bring_from(&kept, &install);
+    let zh = lang == crate::words::Lang::Zh;
+    let names: Vec<_> = failed.iter().map(|mark| match (*mark, zh) {
+        (PAGE_KEYS, true) => "翻页键",
+        (PAGE_KEYS, false) => "page shortcuts",
+        (WINGS_BROUGHT, true) => "侧边翼",
+        (WINGS_BROUGHT, false) => "side wings",
+        (SWITCHES, true) => "插件开关",
+        (SWITCHES, false) => "plugin switches",
+        (_, true) => "岛屿设置",
+        (_, false) => "island settings",
+    }).collect();
+    tell(if zh {
+        format!("旧版{}没搬完，下次启动会重试", names.join("、"))
+    } else {
+        format!("Will retry importing {} at next start", names.join(", "))
     });
 }
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod delayed {
+    use super::*;
+
+    #[test]
+    fn a_repaired_list_survives_removing_the_source_and_new_settings_win() {
+        let folder = tempfile::tempdir().unwrap();
+        let data = folder.path().join("new/settings.json");
+        let list = folder.path().join("plugins-v3/plugins.yml");
+        let install = Install { asked: Some(folder.path().to_string_lossy().into_owned()), ..Install::default() };
+        std::fs::create_dir_all(list.parent().unwrap()).unwrap();
+        let kept = Preferences::open(data.clone()).0;
+        std::fs::write(&list, "- id: timer\n  disabled: bad\n- id: ask").unwrap();
+        assert!(keep_switches(&kept, &install).is_err());
+        assert!(saved_switches(&data).is_none());
+        std::fs::write(&list, "- id: timer\n  disabled: true\n- id: ask").unwrap();
+        keep_switches(&kept, &install).unwrap();
+        std::fs::write(&list, "- id: timer").unwrap();
+        keep_switches(&kept, &install).unwrap();
+        std::fs::remove_file(list).unwrap();
+        let saved = saved_switches(&data).unwrap();
+        assert!(saved.plugins().any(|(id, on)| id.ends_with("/timer") && !on));
+        assert!(saved.plugins().any(|(id, on)| id.ends_with("/ask") && on));
+        assert!(saved.restoration().any(|(id, on)| id.ends_with("/timer") && !on));
+        assert!(!saved.restoration().any(|(id, _)| id.ends_with("/stock")));
+    }
+}

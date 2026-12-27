@@ -149,10 +149,7 @@ impl Book {
     pub fn add_private(&mut self, plugin: &str, key: Private, fresh: bool) -> Done<Pair> {
         let public = Bytes(key.public().to_vec());
         let numbers = self.add(plugin, vec![Key::Private { key, fresh }])?;
-        Ok(Pair {
-            key: numbers[0],
-            public,
-        })
+        Ok(Pair::new().with_key(numbers[0]).with_public(public))
     }
 
     pub fn private(&self, plugin: &str, key: u64) -> Done<&Private> {
@@ -265,11 +262,7 @@ impl Book {
             Key::Wrapper(_) | Key::Secret(_) => return Err(other_kind()),
         };
         let data = cipher::seal(key, iv, &bound, seal.data.0)?;
-        Ok(Sealed {
-            seq,
-            iv: Bytes(iv.to_vec()),
-            data: Bytes(data),
-        })
+        Ok(Sealed::new().with_seq(seq).with_iv(Bytes(iv.to_vec())).with_data(Bytes(data)))
     }
 
     pub fn open(&mut self, plugin: &str, open: Open) -> Done<Bytes> {

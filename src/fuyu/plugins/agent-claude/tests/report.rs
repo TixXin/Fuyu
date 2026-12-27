@@ -9,7 +9,7 @@ use support::{World, tool};
 
 fn puts(world: &World) -> Vec<(u64, Vec<Session>)> {
     let calls = world.fake.calls().iter().filter(|call| call.service == "agents.harness/v1" && call.method == "put");
-    calls.map(|call| (call.id, serde_json::from_value(call.body.clone()).expect("sessions"))).collect()
+    calls.map(|call| (call.id, serde_json::from_value(call.body["sessions"].clone()).expect("sessions"))).collect()
 }
 
 fn reported(world: &World) -> Session {
@@ -130,7 +130,7 @@ fn a_card_that_is_given_back_or_runs_out_lets_the_hooks_say_again() {
     assert_eq!(reported(&handed).status, Status::Working);
     let mut late = World::new(None);
     asks(&mut late, "1", "approval");
-    assert_eq!(late.fake.emit(RelayV1::gone(), &Gone { id: "1".to_owned() }), 1);
+    assert_eq!(late.fake.emit(RelayV1::gone(), &Gone::new("1".to_owned())), 1);
     waits(&late, "ran out");
     late.says("SessionEnd", json!({}));
     let ended = reported(&late);
@@ -144,7 +144,7 @@ fn answering_on_the_island_tells_the_session_list_it_was_seen() {
     asks(&mut world, "1", "approval");
     let marked = |world: &World| {
         let calls = world.fake.calls().iter().filter(|call| call.service == "agents.harness/v1" && call.method == "seen");
-        calls.map(|call| call.body.clone()).collect::<Vec<_>>()
+        calls.map(|call| call.body["keys"].clone()).collect::<Vec<_>>()
     };
     assert!(marked(&world).is_empty());
     world.press("允许");
@@ -177,9 +177,9 @@ fn subagent_hooks_report_a_child_session_under_its_parent() {
     let (_, list) = puts(&world).pop().expect("sessions");
     let parent = list.iter().find(|one| one.id == "s").expect("parent");
     let child = list.iter().find(|one| one.id == "sub-1").expect("child");
-    assert_eq!((parent.parent_id.as_str(), parent.status), ("", Status::Working));
+    assert_eq!((parent.parent_id.as_str(), parent.status.clone()), ("", Status::Working));
     assert_eq!(
-        (child.parent_id.as_str(), child.title.as_str(), child.status, child.ended),
+        (child.parent_id.as_str(), child.title.as_str(), child.status.clone(), child.ended),
         ("s", "Explore", Status::Working, false)
     );
     assert_eq!(child.detail, "Read src/lib.rs");
@@ -188,7 +188,7 @@ fn subagent_hooks_report_a_child_session_under_its_parent() {
     world.says("SubagentStop", json!({ "agent_id": "sub-1" }));
     let (_, list) = puts(&world).pop().expect("sessions");
     let stopped = list.iter().find(|one| one.id == "sub-1").expect("child");
-    assert_eq!((stopped.status, stopped.ended), (Status::Done, true));
+    assert_eq!((stopped.status.clone(), stopped.ended), (Status::Done, true));
 
     world.says(
         "PreToolUse",
@@ -198,4 +198,19 @@ fn subagent_hooks_report_a_child_session_under_its_parent() {
     let (_, list) = puts(&world).pop().expect("sessions");
     let sub2 = list.iter().find(|one| one.id == "sub-2").expect("sub-2");
     assert!(sub2.ended && sub2.status == Status::Idle);
+}
+
+#[test]
+fn old_state_keeps_future_statuses_and_skips_only_broken_sessions() {
+    let saved = json!({"sessions":[
+        {"id":"one","status":"working"},
+        {"id":"broken","status":17},
+        {"id":"two","status":"paused","title":"保留"}
+    ]});
+    let desk: agent_claude::Claude = serde_json::from_value(saved).unwrap();
+    let written = serde_json::to_value(desk).unwrap();
+    assert_eq!(written["version"], 1);
+    assert_eq!(written["sessions"].as_array().unwrap().len(), 2);
+    assert_eq!(written["sessions"][1]["status"], "paused");
+    assert_eq!(written["sessions"][1]["title"], "保留");
 }

@@ -106,7 +106,7 @@ impl ImageHost {
         let clipboard = cx.service::<ClipboardV1>();
         cx.run(
             async move {
-                let write = Write { content: ClipContent::text(text), unrecorded: false };
+                let write = Write::new(ClipContent::text(text)).with_unrecorded(false);
                 clipboard.write(Caller::default(), write).await.is_ok()
             },
             move |ok| Act::Copied(ok, url),

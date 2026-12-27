@@ -5,6 +5,7 @@ use crate::base::{Action, Size, is_default};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Align {
     #[default]
     Stretch,
@@ -13,19 +14,25 @@ pub enum Align {
     End,
     /// 两头对齐，中间撑开。
     Between,
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Fill {
     #[default]
     None,
     Card,
     Sunken,
+    #[serde(other)]
+    Unknown,
 }
 
 /// 排版：一排或一列。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Stack {
     /// 能折叠、能两栏的要写，主程序按它记住展开和选中。
     #[serde(default, skip_serializing_if = "is_default")]
@@ -64,6 +71,21 @@ pub struct Stack {
     pub on_escape: Action,
     pub children: Vec<Node>,
 }
+
+impl Stack {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Stack {
+    with_across => across: bool,
+    with_fill => fill: Fill,
+    with_narrow => narrow: u32,
+    with_open => open: Option<bool>,
+    with_name => name: String,
+    with_children => children: Vec<Node>,
+});
 
 /// 竖着排。
 pub fn column<N: Into<Node>>(children: impl IntoIterator<Item = N>) -> Stack {

@@ -20,7 +20,7 @@ fn released(fake: &Fake<Search>) -> Vec<u64> {
 }
 
 fn hand_over(fake: &mut Fake<Search>, call: u64, blob: u64) {
-    fake.reply(call, &Made { blob: Some(blob), ..Made::default() });
+    fake.reply(call, &Made::default().with_blob(Some(blob)));
 }
 
 fn drawn_icons(fake: &mut Fake<Search>) -> Vec<Option<String>> {
@@ -111,8 +111,12 @@ fn an_icon_that_cannot_be_had_is_asked_for_once_until_the_programs_change() {
     assert_eq!(drawn_icons(&mut fake), [None, None]);
     hand_over(&mut fake, newer.0, 4);
     assert_eq!(drawn_icons(&mut fake), [Some("blob:4".into()), None]);
-    fake.stop();
+    let stop = fake.begin_stop();
     assert_eq!(released(&fake), [3, 4]);
+    assert!(fake.take_stopped(stop).is_none());
+    let release = fake.calls().iter().find(|call| call.during == Some(stop) && call.method == "release").unwrap().id;
+    fake.reply(release, &true);
+    assert!(fake.take_stopped(stop).is_some());
 }
 
 fn slot_icons(fake: &mut Fake<Search>) -> Vec<Option<IconSource>> {

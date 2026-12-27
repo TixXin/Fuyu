@@ -30,14 +30,12 @@ pub struct World {
 
 fn known(home: &str) -> KnownDirs {
     let under = |name: &str| Some(format!("{home}/{name}"));
-    KnownDirs {
-        home: Some(home.to_owned()),
-        desktop: under("Desktop"),
-        downloads: under("Downloads"),
-        documents: under("Documents"),
-        local_data: under("AppData/Local"),
-        ..KnownDirs::default()
-    }
+    KnownDirs::new()
+        .with_home(Some(home.to_owned()))
+        .with_desktop(under("Desktop"))
+        .with_downloads(under("Downloads"))
+        .with_documents(under("Documents"))
+        .with_local_data(under("AppData/Local"))
 }
 
 impl World {
@@ -105,7 +103,7 @@ impl World {
 
 pub fn printed(lines: &[&str]) -> Output {
     let stdout = lines.iter().map(|line| format!("{line}\r\n")).collect();
-    Output { code: Some(0), stdout, ..Output::default() }
+    Output::default().with_code(Some(0)).with_stdout(stdout)
 }
 
 pub fn page() -> Surface {

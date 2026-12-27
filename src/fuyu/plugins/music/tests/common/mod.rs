@@ -34,36 +34,34 @@ pub fn page() -> Surface {
 }
 
 pub fn app(file: &str) -> App {
-    App { name: file.trim_end_matches(".exe").to_owned(), file: file.to_owned(), path: format!("C:\\Apps\\{file}"), own: false }
+    App::new(file.trim_end_matches(".exe").to_owned(), file.to_owned(), format!("C:\\Apps\\{file}"), false)
 }
 
 pub fn window(file: &str, pid: u32, title: &str) -> Window {
     let bounds = Bounds::default();
-    Window { id: u64::from(pid), title: title.to_owned(), app: Some(app(file)), pid, bounds, minimized: false, maximized: false }
+    Window::new(u64::from(pid), title.to_owned(), pid, bounds, false, false).with_app(Some(app(file)))
 }
 
 pub fn sounding(program: &str, pid: u32, audible: bool) -> Sounding {
-    Sounding { pid, program: program.to_owned(), audible }
+    Sounding::new().with_pid(pid).with_program(program.to_owned()).with_audible(audible)
 }
 
 pub fn all() -> Can {
-    Can { play_pause: true, next: true, previous: true, seek: true, shuffle: false, repeat: false }
+    Can::new().with_play_pause(true).with_next(true).with_previous(true).with_seek(true).with_shuffle(false).with_repeat(false)
 }
 
 pub fn session(app: &str, title: &str, playing: bool) -> Session {
-    Session {
-        id: app.to_owned(),
-        app: app.to_owned(),
-        playback: if playing { Playback::Playing } else { Playback::Paused },
-        track: Track { title: title.to_owned(), artist: "纸船乐队".to_owned(), album: "雨天集".to_owned(), id: None },
-        timeline: Some(Timeline { position_ms: 60_000, at_ms: NOW as i64, duration_ms: 200_000, rate: 1.0 }),
-        can: all(),
-        ..Session::default()
-    }
+    Session::new()
+        .with_id(app.to_owned())
+        .with_app(app.to_owned())
+        .with_playback(if playing { Playback::Playing } else { Playback::Paused })
+        .with_track(Track::new().with_title(title.to_owned()).with_artist("纸船乐队".to_owned()).with_album("雨天集".to_owned()).with_id(None))
+        .with_timeline(Some(Timeline::new().with_position_ms(60_000).with_at_ms(NOW as i64).with_duration_ms(200_000).with_rate(1.0)))
+        .with_can(all())
 }
 
 pub fn untimed(app: &str, title: &str, playing: bool) -> Session {
-    Session { timeline: None, ..session(app, title, playing) }
+    session(app, title, playing).with_timeline(None)
 }
 
 impl World {
@@ -87,12 +85,12 @@ impl World {
 
     pub fn play(&self, fake: &mut Fake<Music>, sessions: Vec<Session>) {
         self.media.set(sessions.clone());
-        assert_eq!(fake.emit(MediaSessionV1::sessions(), &Sessions { sessions, known: true }), 1);
+        assert_eq!(fake.emit(MediaSessionV1::sessions(), &Sessions::new().with_sessions(sessions).with_known(true)), 1);
     }
 
     pub fn cover(&self) -> u64 {
         let blob = self.blob.put(OWN, vec![1, 2, 3]);
-        self.media.set_artwork(Some(Artwork { blob, size: 3 }));
+        self.media.set_artwork(Some(Artwork::new().with_blob(blob).with_size(3)));
         blob
     }
 }
@@ -111,7 +109,7 @@ pub fn ring(fake: &mut Fake<Music>, millis: u64) {
 }
 
 pub fn act(fake: &mut Fake<Music>, act: Act) {
-    let act = fuyu_plugin::api::UserAct { action: fuyu_plugin::view::Action::of(&act), ..Default::default() };
+    let act = fuyu_plugin::api::UserAct::new(fuyu_plugin::view::Action::of(&act));
     fake.act(&page(), act);
 }
 

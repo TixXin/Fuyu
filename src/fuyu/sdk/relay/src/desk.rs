@@ -2,7 +2,7 @@ use std::io::{self, Write};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::thread;
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::agents;
@@ -45,11 +45,51 @@ pub enum Decision {
 
 /// The app's side of `fuyu relay`: it takes requests and binds each answer to one card.
 #[derive(Debug, Clone)]
-pub struct Desk {
-    pending: Arc<Mutex<Pending>>,
-    closing: Arc<AtomicBool>,
-    arrived: Arc<Condvar>,
-    held: Arc<AtomicUsize>,
+pub struct Desk(Arc<Workers>);
+
+#[derive(Debug)]
+struct Workers {
+    service: Arc<Service>,
+    threads: Mutex<Vec<JoinHandle<()>>>,
+}
+
+#[derive(Debug)]
+struct Service {
+    pending: Mutex<Pending>,
+    closing: AtomicBool,
+    stopped: Arc<AtomicBool>,
+    arrived: Condvar,
+    held: AtomicUsize,
+}
+
+impl Workers {
+    fn shutdown(&self) {
+        let mut threads = self.threads.lock().unwrap_or_else(PoisonError::into_inner);
+        {
+            let _pending = self.service.lock();
+            self.service.stopped.store(true, Ordering::Release);
+            self.service.arrived.notify_all();
+        }
+        for handle in threads.drain(..) {
+            handle.thread().unpark();
+            join(handle);
+        }
+    }
+}
+
+impl Drop for Workers {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+fn join(handle: JoinHandle<()>) {
+    #[cfg(windows)]
+    while !handle.is_finished() {
+        os::interrupt(&handle);
+        thread::sleep(Duration::from_millis(5));
+    }
+    let _ = handle.join();
 }
 
 struct Place<'a>(&'a AtomicUsize);
@@ -74,28 +114,57 @@ impl Desk {
     /// Starts listening for the relays of `endpoint`; fails when another program holds the name.
     pub fn open(endpoint: &Endpoint, patience: Duration) -> io::Result<(Desk, Receiver<Event>)> {
         let mut listener = os::Listener::bind(endpoint)?;
-        let pending = Arc::new(Mutex::new(Pending::new(Some(&endpoint.home), patience)));
-        let desk = Desk { pending, closing: Arc::default(), arrived: Arc::default(), held: Arc::default() };
+        let service = Arc::new(Service {
+            pending: Mutex::new(Pending::new(Some(&endpoint.home), patience)),
+            closing: AtomicBool::default(),
+            stopped: Arc::default(),
+            arrived: Condvar::new(),
+            held: AtomicUsize::default(),
+        });
+        #[cfg(target_os = "macos")]
+        listener.stop_with(Arc::clone(&service.stopped))?;
+        let desk = Desk(Arc::new(Workers { service: Arc::clone(&service), threads: Mutex::default() }));
         let (events, received) = channel();
-        let accepting = desk.clone();
+        let accepting = Arc::clone(&service);
         let accept_events = events.clone();
-        thread::Builder::new().name("relay-accept".to_owned()).spawn(move || {
-            loop {
+        let accept = thread::Builder::new().name("relay-accept".to_owned()).spawn(move || {
+            let mut handlers = Vec::<JoinHandle<()>>::new();
+            while !accepting.stopped() {
                 let Ok(stream) = listener.accept() else {
-                    thread::sleep(LOOK);
+                    if !accepting.stopped() {
+                        thread::park_timeout(LOOK);
+                    }
                     continue;
                 };
-                let desk = accepting.clone();
+                if accepting.stopped() {
+                    break;
+                }
+                for done in handlers.extract_if(.., |handle| handle.is_finished()) {
+                    let _ = done.join();
+                }
+                let service = Arc::clone(&accepting);
                 let events = accept_events.clone();
-                thread::Builder::new().name("relay-serve".to_owned()).spawn(move || desk.serve(stream, &events)).ok();
+                let started = thread::Builder::new().name("relay-serve".to_owned())
+                    .spawn(move || service.serve(stream, &events));
+                if let Ok(handler) = started {
+                    handlers.push(handler);
+                }
+            }
+            #[cfg(any(windows, target_os = "macos"))]
+            drop(listener);
+            for handler in handlers {
+                handler.thread().unpark();
+                join(handler);
             }
         })?;
-        let sweeping = desk.clone();
-        thread::Builder::new().name("relay-sweep".to_owned()).spawn(move || {
-            loop {
-                sweeping.until_something_waits();
-                thread::sleep(LOOK);
-                let lapsed = sweeping.lock().lapsed(now_ms());
+        desk.0.threads.lock().unwrap_or_else(PoisonError::into_inner).push(accept);
+        let sweep = thread::Builder::new().name("relay-sweep".to_owned()).spawn(move || {
+            while service.until_something_waits() {
+                thread::park_timeout(LOOK);
+                if service.stopped() {
+                    break;
+                }
+                let lapsed = service.lock().lapsed(now_ms());
                 for id in lapsed {
                     if events.send(Event::Closed(id)).is_err() {
                         return;
@@ -103,12 +172,23 @@ impl Desk {
                 }
             }
         })?;
+        desk.0.threads.lock().unwrap_or_else(PoisonError::into_inner).push(sweep);
         Ok((desk, received))
+    }
+
+    /// 停止接收并回收线程。重启时保留待答记录，退出前可先调用 [`Desk::hand_back_all`]。
+    pub fn shutdown(&self) {
+        self.0.shutdown();
     }
 
     /// Answers the card `id`; `shown` is the digest of the content the user saw.
     pub fn decide(&self, id: &str, shown: &str, decision: Decision) -> Result<(), Refusal> {
-        self.lock().decide(id, shown, decision, now_ms())
+        let service = &self.0.service;
+        let mut pending = service.lock();
+        if service.stopped() {
+            return Err(Refusal::Away);
+        }
+        pending.decide(id, shown, decision, now_ms())
     }
 
     /// Call when the user quits: every waiting request goes back to its terminal at once,
@@ -116,28 +196,45 @@ impl Desk {
     ///
     /// Do not call it before a restart: the relays reconnect and their cards come back.
     pub fn hand_back_all(&self, within: Duration) {
-        self.closing.store(true, Ordering::SeqCst);
-        let mut told = self.lock().hand_back_all();
+        let service = &self.0.service;
+        let mut told = {
+            let mut pending = service.lock();
+            if service.stopped() {
+                return;
+            }
+            service.closing.store(true, Ordering::SeqCst);
+            pending.hand_back_all()
+        };
+        service.arrived.notify_all();
         let until = Instant::now() + within;
         while !told.is_empty() && Instant::now() < until {
             thread::sleep(LOOK / 4);
-            let pending = self.lock();
+            let pending = service.lock();
             told.retain(|id| pending.unsent(id));
         }
+    }
+}
+
+impl Service {
+    fn stopped(&self) -> bool {
+        self.stopped.load(Ordering::Acquire)
     }
 
     fn lock(&self) -> MutexGuard<'_, Pending> {
         self.pending.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn until_something_waits(&self) {
+    fn until_something_waits(&self) -> bool {
         let mut pending = self.lock();
-        while !pending.waiting() {
+        while !self.stopped() && !pending.waiting() {
             pending = self.arrived.wait(pending).unwrap_or_else(PoisonError::into_inner);
         }
+        !self.stopped()
     }
 
     fn serve(&self, mut stream: Stream, events: &Sender<Event>) {
+        #[cfg(any(windows, target_os = "macos"))]
+        stream.stop_with(Arc::clone(&self.stopped));
         let Ok(request) = stream.within(SEND_WITHIN, frame::read_request) else { return };
         if request.version != VERSION || (request.wait && self.closing.load(Ordering::SeqCst)) {
             reply(&mut stream, &request.id, None).ok();
@@ -157,7 +254,14 @@ impl Desk {
         };
         let id = request.id.clone();
         let reading = agents::read(&request);
-        let arrival = self.lock().arrive(&request, reading, now_ms());
+        let arrival = {
+            let mut pending = self.lock();
+            if self.stopped() || self.closing.load(Ordering::SeqCst) {
+                Arrival::Refused
+            } else {
+                pending.arrive(&request, reading, now_ms())
+            }
+        };
         match arrival {
             Arrival::New(card) => {
                 self.arrived.notify_all();
@@ -173,7 +277,7 @@ impl Desk {
                 return;
             }
         }
-        loop {
+        while !self.stopped() {
             let answer = self.lock().answer(&id);
             if let Some(answer) = answer {
                 return self.hand_over(&mut stream, &id, answer);
@@ -182,7 +286,7 @@ impl Desk {
                 self.lock().away(&id, now_ms());
                 return;
             }
-            thread::sleep(LOOK);
+            thread::park_timeout(LOOK);
         }
     }
 

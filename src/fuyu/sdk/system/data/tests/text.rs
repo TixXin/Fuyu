@@ -21,9 +21,7 @@ fn me() -> Caller {
 }
 
 fn texts(of: &[&str]) -> Texts {
-    Texts {
-        texts: of.iter().map(|one| (*one).to_owned()).collect(),
-    }
+    Texts::new(of.iter().map(|one| (*one).to_owned()).collect())
 }
 
 #[test]

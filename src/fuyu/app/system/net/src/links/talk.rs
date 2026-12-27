@@ -122,12 +122,9 @@ impl Talk {
                 },
             }
         };
-        let told = book.forget(id);
+        book.finished(id);
         if let Over::Said(bye) = over {
             let _ = timeout(GOODBYE, part(&mut sending, &mut coming, &bye)).await;
-        }
-        if told {
-            book.tell(&owner, &Happened::Closed { link: id }).await;
         }
     }
 }
@@ -168,7 +165,7 @@ where
         life.telling.store(true, Ordering::SeqCst);
         let wait = pace.take(Instant::now(), text.len(), strange());
         if !text.is_empty() {
-            book.tell(owner, &Happened::Message { link: id, text })
+            book.tell(owner, &Happened::message(id, text))
                 .await;
         }
         if !wait.is_zero() {

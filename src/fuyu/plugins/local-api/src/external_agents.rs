@@ -214,26 +214,23 @@ impl ExternalAgentsStore {
                     Some(title) if !title.is_empty() => format!("{title} ({host_name})"),
                     _ => format!("{} ({host_name})", entry.name),
                 };
-                Some(Session {
-                    id: entry.id.clone(),
-                    title,
-                    folder: entry.cwd.clone().unwrap_or_default(),
-                    status,
-                    detail: entry.task_id.clone().unwrap_or_default(),
-                    started_ms: entry.started_ms,
-                    updated_ms: entry.updated_ms,
-                    ended: false,
-                    agent: agent.to_owned(),
-                    host: Host::default(),
-                    remote: true,
-                    link: String::new(),
-                    stale,
-                    turn_ms: entry.updated_ms,
-                    last_prompt: String::new(),
-                    listed: true,
-                    unseen: false,
-                    ..Session::default()
-                })
+                Some(Session::new(entry.id.clone())
+                    .with_title(title)
+                    .with_folder(entry.cwd.clone().unwrap_or_default())
+                    .with_status(status)
+                    .with_detail(entry.task_id.clone().unwrap_or_default())
+                    .with_started_ms(entry.started_ms)
+                    .with_updated_ms(entry.updated_ms)
+                    .with_ended(false)
+                    .with_agent(agent.to_owned())
+                    .with_host(Host::default())
+                    .with_remote(true)
+                    .with_link(String::new())
+                    .with_stale(stale)
+                    .with_turn_ms(entry.updated_ms)
+                    .with_last_prompt(String::new())
+                    .with_listed(true)
+                    .with_unseen(false))
             })
             .collect()
     }

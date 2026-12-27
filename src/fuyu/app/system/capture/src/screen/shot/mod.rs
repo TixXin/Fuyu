@@ -66,12 +66,7 @@ pub fn overlap(first: Rect, second: Rect) -> Option<Rect> {
     let bottom = end(first.y, first.height).min(end(second.y, second.height));
     let width = i32::try_from(right - i64::from(left)).ok()?;
     let height = i32::try_from(bottom - i64::from(top)).ok()?;
-    (width > 0 && height > 0).then_some(Rect {
-        x: left,
-        y: top,
-        width,
-        height,
-    })
+    (width > 0 && height > 0).then_some(Rect::new(left, top, width, height))
 }
 
 impl Screens {
@@ -99,7 +94,7 @@ impl Screens {
                     .transpose()?,
             ),
         };
-        Ok(Captured { area, blob, path })
+        Ok(Captured::new(area).with_blob(blob).with_path(path))
     }
 
     fn write(&self, plugin: &str, to: &Path, png: &[u8]) -> Result<String> {
@@ -111,15 +106,10 @@ impl Screens {
     }
 
     pub fn pixel(&self, at: Point) -> Result<Color> {
-        let dot = Rect {
-            x: at.x,
-            y: at.y,
-            width: 1,
-            height: 1,
-        };
+        let dot = Rect::new(at.x, at.y, 1, 1);
         let (_, picture) = self.take(&Source::Region(dot))?;
         match picture.rgba[..] {
-            [r, g, b, ..] => Ok(Color { r, g, b }),
+            [r, g, b, ..] => Ok(Color::new(r, g, b)),
             _ => Err(Error::failed("the screen gave no pixel")),
         }
     }
@@ -132,14 +122,8 @@ impl Screens {
             Vec::new()
         };
         let mut parts = parts.into_iter();
-        let targets = windows.into_iter().map(|(window, bounds)| Target {
-            window,
-            bounds,
-            parts: parts.next().unwrap_or_default(),
-        });
-        Ok(Targets {
-            windows: targets.collect(),
-        })
+        let targets = windows.into_iter().map(|(window, bounds)| Target::new(window, bounds, parts.next().unwrap_or_default()));
+        Ok(Targets::new(targets.collect()))
     }
 
     pub(crate) fn outlines(&self) -> Result<Vec<(String, Rect)>> {

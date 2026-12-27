@@ -117,13 +117,12 @@ impl Book {
 
     pub fn status(&self, now: i64) -> Status {
         let paused = self.paused(now);
-        Status {
-            enabled: self.rules.enabled,
-            paused,
-            paused_until_ms: self.paused_until.filter(|until| paused && *until != i64::MAX),
-            count: u32::try_from(self.items.len()).unwrap_or(u32::MAX),
-            favorites: u32::try_from(self.items.iter().filter(|item| item.favorite).count()).unwrap_or(u32::MAX),
-        }
+        Status::new()
+            .with_enabled(self.rules.enabled)
+            .with_paused(paused)
+            .with_paused_until_ms(self.paused_until.filter(|until| paused && *until != i64::MAX))
+            .with_count(u32::try_from(self.items.len()).unwrap_or(u32::MAX))
+            .with_favorites(u32::try_from(self.items.iter().filter(|item| item.favorite).count()).unwrap_or(u32::MAX))
     }
 
     pub fn find(&self, id: &str) -> Option<&Item> {
@@ -297,15 +296,14 @@ impl Book {
                 item
             }
         };
-        let recorded = Recorded {
-            id: item.id.clone(),
-            kind: item.kind,
-            copied_at: now,
-            bytes,
-            files: item.files.as_ref().map_or(0, |files| u32::try_from(files.len()).unwrap_or(u32::MAX)),
-            masked: item.masked,
-            source: item.source.as_ref().map(|source| source.name.clone()),
-        };
+        let recorded = Recorded::new()
+            .with_id(item.id.clone())
+            .with_kind(item.kind)
+            .with_copied_at(now)
+            .with_bytes(bytes)
+            .with_files(item.files.as_ref().map_or(0, |files| u32::try_from(files.len()).unwrap_or(u32::MAX)))
+            .with_masked(item.masked)
+            .with_source(item.source.as_ref().map(|source| source.name.clone()));
         self.touch(&item.id);
         self.items.insert(0, item);
         self.expire(now);

@@ -55,11 +55,11 @@ pub struct Loaded {
 }
 
 fn plain(sql: &str) -> Statement {
-    Statement { sql: sql.to_owned(), params: Vec::new() }
+    Statement::new().with_sql(sql.to_owned()).with_params(Vec::new())
 }
 
 fn with(sql: &str, params: impl Into<Vec<Value>>) -> Statement {
-    Statement { sql: sql.to_owned(), params: params.into() }
+    Statement::new().with_sql(sql.to_owned()).with_params(params.into())
 }
 
 fn text(value: &str) -> Value {
@@ -142,14 +142,14 @@ pub fn part(kept: &Kept, gone: &[String], touched: &[usize]) -> Vec<Vec<Statemen
 async fn read(db: &dyn Db, handle: u64, sql: &str) -> Result<Vec<Vec<Value>>, Failure> {
     let (out, collected) = collect::<Page>();
     let page_rows = u32::try_from(CHUNK).unwrap_or(0);
-    db.query(Caller::default(), Query { db: handle, statement: plain(sql), page_rows }, out).await?;
+    db.query(Caller::default(), Query::new(handle, plain(sql)).with_page_rows(page_rows), out).await?;
     Ok(collected.take()?.into_iter().flat_map(|page| page.rows).collect())
 }
 
 fn entry(at: i64, body: &str) -> Option<Entry> {
     let read: Read = serde_json::from_str(body).ok()?;
     let spelled: Vec<Spelling> =
-        read.spelled.into_iter().map(|(full, initials)| Spelling { full, initials }).collect();
+        read.spelled.into_iter().map(|(full, initials)| Spelling::new().with_full(full).with_initials(initials)).collect();
     Some(Entry::new(read.item, at, &spelled))
 }
 
@@ -171,9 +171,9 @@ async fn respell(loaded: &mut Loaded, service: &dyn Text) {
 }
 
 pub async fn open(db: Arc<dyn Db>, service: Arc<dyn Text>) -> Result<Loaded, Failure> {
-    let request = Open { path: DB_PATH.to_owned(), reset_if_damaged: true, ..Open::default() };
+    let request = Open::new(DB_PATH.to_owned()).with_reset_if_damaged(true);
     let opened = db.open(Caller::default(), request).await?;
-    let schema = Transaction { db: opened.db, statements: SCHEMA.map(plain).into() };
+    let schema = Transaction::new(opened.db, SCHEMA.map(plain).into());
     db.transaction(Caller::default(), schema).await?;
     let mut loaded = Loaded { db: opened.db, set_aside: opened.set_aside, ..Loaded::default() };
     let mut old = false;
@@ -231,7 +231,7 @@ pub async fn flush(book: Shared, db: Arc<dyn Db>) -> Result<(), Failure> {
     }
     let mut worst = Ok(());
     while let Some((handle, statements)) = next(&book) {
-        let done = db.transaction(Caller::default(), Transaction { db: handle, statements }).await;
+        let done = db.transaction(Caller::default(), Transaction::new(handle, statements)).await;
         if done.is_err() && worst.is_ok() {
             lock(&book).distrust();
         }

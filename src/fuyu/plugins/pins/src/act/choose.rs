@@ -15,7 +15,7 @@ use crate::picture::{Change, Style};
 use crate::{Act, Made, Pins, full, intake, save, window_id};
 
 async fn tell(windows: Arc<dyn PinWindows>, id: String, text: String) -> Result<(), Failure> {
-    windows.say(Caller::default(), Say { id, text }).await
+    windows.say(Caller::default(), Say::new(id, text)).await
 }
 
 impl Pins {
@@ -42,12 +42,12 @@ impl Pins {
                 let style = Style::read(cx);
                 self.change(at, &Change::Beautify(style), cx);
             }
-            Command::Actual => self.update(Update { id: window_id(n), zoom: Some(1.0), ..Update::default() }, cx),
+            Command::Actual => self.update(Update::new(window_id(n)).with_zoom(Some(1.0)), cx),
             Command::Fold => {
                 let folded = Some(!self.pins[at].folded);
-                self.update(Update { id: window_id(n), folded, ..Update::default() }, cx);
+                self.update(Update::new(window_id(n)).with_folded(folded), cx);
             }
-            Command::Through => self.update(Update { id: window_id(n), click_through: Some(true), ..Update::default() }, cx),
+            Command::Through => self.update(Update::new(window_id(n)).with_click_through(Some(true)), cx),
             Command::Hide => self.toggle(cx),
             Command::Close => self.close(n, cx),
             Command::CloseAll => self.close_all(cx),
@@ -68,8 +68,8 @@ impl Pins {
         let (clipboard, windows) = (cx.service::<ClipboardV1>(), cx.service::<PinWindowV1>());
         let (copied, failed) = (cx.tf("say.copied", &[]), cx.tf("say.copyFailed", &[]));
         cx.send(async move {
-            let content = Content { image: Some(Data::Path(path)), ..Content::default() };
-            let written = clipboard.write(Caller::default(), Write { content, unrecorded: false }).await;
+            let content = Content::new().with_image(Some(Data::Path(path)));
+            let written = clipboard.write(Caller::default(), Write::new(content).with_unrecorded(false)).await;
             tell(windows, window_id(n), if written.is_ok() { copied } else { failed }).await?;
             written
         });
@@ -77,7 +77,7 @@ impl Pins {
 
     fn save(&mut self, n: u64, at: usize, cx: &mut Cx<Act>) {
         let source = self.picture(at);
-        let take = Take { path: full(cx.data_dir(), &source), then: Then::Save };
+        let take = Take::new().with_path(full(cx.data_dir(), &source)).with_then(Then::Save);
         let own = save::Own { source, folder_name: cx.tf("save.folder", &[]), local_ms: cx.local_ms() };
         let screenshots = cx.service::<ScreenshotsV1>();
         let (fs, image, windows) = (cx.service::<FsV1>(), cx.service::<ImageV1>(), cx.service::<PinWindowV1>());
@@ -101,7 +101,7 @@ impl Pins {
     }
 
     fn read(&mut self, n: u64, at: usize, cx: &mut Cx<Act>) {
-        let look = Look { source: Source::Path(self.picture(at)), region: None };
+        let look = Look::new(Source::Path(self.picture(at))).with_region(None);
         let (ocr, clipboard, windows) = (cx.service::<OcrV1>(), cx.service::<ClipboardV1>(), cx.service::<PinWindowV1>());
         let text = |key: &str| cx.tf(key, &[]);
         let (reading, copied, none) = (text("say.reading"), text("say.textCopied"), text("say.noText"));
@@ -112,7 +112,7 @@ impl Pins {
             let said = match ocr.recognize(Caller::default(), look).await {
                 Ok(found) if found.text.trim().is_empty() => none,
                 Ok(found) => {
-                    let write = Write { content: Content::text(found.text), unrecorded: false };
+                    let write = Write::new(Content::text(found.text)).with_unrecorded(false);
                     match clipboard.write(Caller::default(), write).await {
                         Ok(()) => copied,
                         Err(_) => uncopied,
@@ -129,7 +129,7 @@ impl Pins {
         if self.pins[at].changing {
             return;
         }
-        let annotate = Annotate { id: window_id(n), to: intake::file_name(n, self.pins[at].rev + 1) };
+        let annotate = Annotate::new(window_id(n), intake::file_name(n, self.pins[at].rev + 1));
         let windows = cx.service::<PinWindowV1>();
         cx.send(async move { windows.annotate(Caller::default(), annotate).await });
     }

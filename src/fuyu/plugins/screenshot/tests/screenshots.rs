@@ -16,11 +16,11 @@ fn take_copies_into_history_writes_clipboard_and_shows_card() {
     assert!(world.serves.iter().any(|name| name == SERVICE));
     assert_eq!(screenshot::save::BAD_FOLDER, BAD_FOLDER);
 
-    world.desk.image.set_info(Info { width: 320, height: 180, format: Format::Png, size: 64 });
-    world.desk.ocr.set_text(Recognized { text: "captured words".to_owned(), ..Recognized::default() });
+    world.desk.image.set_info(Info::new(320, 180, Format::Png, 64));
+    world.desk.ocr.set_text(Recognized::new().with_text("captured words".to_owned()));
 
     let taken: Taken = world
-        .call(CALLER, SERVICE, "take", &Take { path: "C:/temp/incoming.png".to_owned(), then: Then::Copy })
+        .call(CALLER, SERVICE, "take", &Take::new().with_path("C:/temp/incoming.png".to_owned()).with_then(Then::Copy))
         .expect("taken");
     assert_eq!(taken.path, None);
 
@@ -52,7 +52,7 @@ fn take_saves_with_configured_folder_template_and_format_and_respects_history_an
         .setting("cardSeconds", 0)
         .start();
     let taken: Taken = world
-        .call(CALLER, SERVICE, "take", &Take { path: "C:/temp/one.png".to_owned(), then: Then::Save })
+        .call(CALLER, SERVICE, "take", &Take::new().with_path("C:/temp/one.png".to_owned()).with_then(Then::Save))
         .expect("saved");
     assert_eq!(taken.path.as_deref(), Some("C:/Shots/Out/ext_2027-01-15.jpg"));
     assert!(world.banner("card").is_none(), "cardSeconds 0 suppresses card");
@@ -64,7 +64,7 @@ fn take_saves_with_configured_folder_template_and_format_and_respects_history_an
 
     let mut no_history = Builder::new().setting("historyDays", 0).setting("saveFormat", "webp").start();
     let saved_no_hist: Taken = no_history
-        .call(CALLER, SERVICE, "take", &Take { path: "C:/temp/two.png".to_owned(), then: Then::Save })
+        .call(CALLER, SERVICE, "take", &Take::new().with_path("C:/temp/two.png".to_owned()).with_then(Then::Save))
         .expect("saved without history");
     assert_eq!(
         saved_no_hist.path.as_deref(),
@@ -76,7 +76,7 @@ fn take_saves_with_configured_folder_template_and_format_and_respects_history_an
 
     let mut copy_no_hist = Builder::new().setting("historyDays", 0).start();
     let copied: Taken = copy_no_hist
-        .call(CALLER, SERVICE, "take", &Take { path: "C:/temp/three.png".to_owned(), then: Then::Copy })
+        .call(CALLER, SERVICE, "take", &Take::new().with_path("C:/temp/three.png".to_owned()).with_then(Then::Copy))
         .expect("copied without history");
     assert_eq!(copied.path, None);
     assert!(matches!(copy_no_hist.desk.clipboard.content().image, Some(Data::Blob(_))));
@@ -87,26 +87,26 @@ fn take_saves_with_configured_folder_template_and_format_and_respects_history_an
 fn take_rejects_empty_missing_broken_and_bad_folder_leaving_no_history_or_files() {
     let mut world = Builder::new().start();
 
-    let empty = world.call::<Taken>(CALLER, SERVICE, "take", &Take { path: "   ".to_owned(), then: Then::Copy }).unwrap_err();
+    let empty = world.call::<Taken>(CALLER, SERVICE, "take", &Take::new().with_path("   ".to_owned()).with_then(Then::Copy)).unwrap_err();
     assert_eq!(empty.code, Failure::BAD_PARAMS);
     assert!(world.desk.image.runs().is_empty());
 
     world.desk.image.set_failure(Some(ImageError::not_found("missing")));
     let missing = world
-        .call::<Taken>(CALLER, SERVICE, "take", &Take { path: "C:/temp/gone.png".to_owned(), then: Then::Copy })
+        .call::<Taken>(CALLER, SERVICE, "take", &Take::new().with_path("C:/temp/gone.png".to_owned()).with_then(Then::Copy))
         .unwrap_err();
     assert_eq!(missing.code, Failure::NOT_FOUND);
 
     world.desk.image.set_failure(Some(ImageError::invalid("not a picture")));
     let broken = world
-        .call::<Taken>(CALLER, SERVICE, "take", &Take { path: "C:/temp/notes.txt".to_owned(), then: Then::Save })
+        .call::<Taken>(CALLER, SERVICE, "take", &Take::new().with_path("C:/temp/notes.txt".to_owned()).with_then(Then::Save))
         .unwrap_err();
     assert_eq!(broken.code, Failure::BAD_PARAMS);
     world.desk.image.set_failure(None);
 
     let mut bad_dir = Builder::new().setting("saveFolder", "relative/shots").start();
     let bad = bad_dir
-        .call::<Taken>(CALLER, SERVICE, "take", &Take { path: "C:/temp/good.png".to_owned(), then: Then::Save })
+        .call::<Taken>(CALLER, SERVICE, "take", &Take::new().with_path("C:/temp/good.png".to_owned()).with_then(Then::Save))
         .unwrap_err();
     assert_eq!(bad.code, BAD_FOLDER);
     assert!(bad_dir.desk.image.runs().is_empty(), "bad folder fails before copying into history");
@@ -120,9 +120,9 @@ fn take_rejects_empty_missing_broken_and_bad_folder_leaving_no_history_or_files(
 fn concurrent_takes_never_collide_on_history_or_saved_file_names() {
     let mut world = Builder::new().start();
     let requests = [
-        Take { path: "C:/temp/1.png".to_owned(), then: Then::Save },
-        Take { path: "C:/temp/2.png".to_owned(), then: Then::Save },
-        Take { path: "C:/temp/3.png".to_owned(), then: Then::Copy },
+        Take::new().with_path("C:/temp/1.png".to_owned()).with_then(Then::Save),
+        Take::new().with_path("C:/temp/2.png".to_owned()).with_then(Then::Save),
+        Take::new().with_path("C:/temp/3.png".to_owned()).with_then(Then::Copy),
     ];
     let answers: Vec<Result<Taken, Failure>> = world.call_many(CALLER, SERVICE, "take", &requests);
     let saved_paths: Vec<Option<String>> = answers.into_iter().map(|r| r.expect("ok").path).collect();

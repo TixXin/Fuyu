@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use app_kernel::Listed;
+use app_kernel::{Kernel, Listed};
 use app_shell_core::tray::{Command, IslandNow, listed};
 use app_shell_native::{Icon, Row, Tray, TrayTold};
 use app_shell_ui::tray::menu_rows;
@@ -12,6 +12,8 @@ use crate::{
     words::{Lang, Word},
 };
 
+#[cfg(any(target_os = "macos", test))]
+mod items;
 #[cfg(target_os = "macos")]
 #[path = "tray/mac.rs"]
 mod mac;
@@ -21,6 +23,7 @@ const PICTURE: &[u8] = include_bytes!("../icons/tray.png");
 
 pub const STOP_WAITING: &str = "stop-waiting";
 pub const UPDATE: &str = "update";
+pub const UPDATE_VERSION: &str = "update:";
 
 pub fn wait(lang: Lang, told: Arc<dyn Fn(TrayTold) + Send + Sync>) -> std::io::Result<Tray> {
     let tray = Tray::show(picture(kept_mark())?, Word::WaitingHint.text(lang), told)?;
@@ -31,6 +34,8 @@ pub fn wait(lang: Lang, told: Arc<dyn Fn(TrayTold) + Send + Sync>) -> std::io::R
 }
 
 pub struct Menu {
+    #[cfg(target_os = "macos")]
+    items: items::Items<app_shell_native::StatusItem>,
     tray: Tray,
     lang: Lang,
     shown: Vec<Row>,
@@ -44,8 +49,10 @@ pub fn update_row(state: &State, lang: Lang) -> Row {
         State::Downloading(version) => (Word::Downloading, version.clone(), false),
         State::Ready(offer, _) => (Word::UpdateTo, offer.version.to_string(), true),
         State::Portable(version) => (Word::GetPortable, version.clone(), true),
+        State::Installing(version) => (Word::Installing, version.clone(), false),
     };
-    Row::Command { id: UPDATE.to_owned(), label: word.text(lang).replacen("{}", &version, 1), on: None, enabled }
+    let id = if version.is_empty() { UPDATE.to_owned() } else { format!("{UPDATE_VERSION}{version}") };
+    Row::Command { id, label: word.text(lang).replacen("{}", &version, 1), on: None, enabled }
 }
 
 pub fn rows(commands: Vec<Listed>, island: IslandNow, lang: Lang) -> Vec<Row> {
@@ -82,8 +89,13 @@ fn picture(_: Option<Vec<u8>>) -> std::io::Result<Icon> {
 
 impl Menu {
     pub fn show(lang: Lang, kept: Option<Vec<u8>>, visible: bool, told: Arc<dyn Fn(TrayTold) + Send + Sync>) -> std::io::Result<Self> {
-        let mut menu = Self { tray: Tray::show(picture(kept)?, hint(lang, BESIDE_THE_INSTALLED), told)?, lang, shown: Vec::new(), visible: true };
-        menu.set(Vec::new(), IslandNow::Shown, None)?;
+        let mut menu = Self {
+            #[cfg(target_os = "macos")]
+            items: Default::default(),
+            tray: Tray::show(picture(kept)?, hint(lang, BESIDE_THE_INSTALLED), told)?,
+            lang, shown: Vec::new(), visible: true,
+        };
+        menu.set(None, IslandNow::Shown, None)?;
         menu.set_visible(visible)?;
         Ok(menu)
     }
@@ -93,7 +105,10 @@ impl Menu {
         self.tray.hint(hint(lang, BESIDE_THE_INSTALLED))
     }
 
-    pub fn set(&mut self, commands: Vec<Listed>, island: IslandNow, update: Option<&State>) -> std::io::Result<()> {
+    pub fn set(&mut self, kernel: Option<&Kernel>, island: IslandNow, update: Option<&State>) -> std::io::Result<()> {
+        let commands = kernel.map(Kernel::commands).unwrap_or_default();
+        #[cfg(target_os = "macos")]
+        self.sync_items(kernel, &commands);
         let mut rows = rows(commands, island, self.lang);
         if let Some(update) = update {
             rows.insert(rows.len().saturating_sub(1), update_row(update, self.lang));
@@ -136,6 +151,17 @@ mod tests {
         let picks = rows.iter().filter_map(|row| if let Row::Command { id, .. } = row { Some(MenuPick::read(id).unwrap()) } else { None });
         let command = MenuPick::Command { plugin: "@a/b".into(), id: "tidy".into() };
         assert_eq!(picks.collect::<Vec<_>>(), [command, MenuPick::Island, MenuPick::Settings, MenuPick::Restart, MenuPick::Quit]);
+    }
+
+    #[test]
+    fn an_independent_item_does_not_change_tray_membership() {
+        for in_tray in [true, false] {
+            let mut command = listed("open", in_tray);
+            let before = rows(vec![command.clone()], IslandNow::Off, Lang::En);
+            let item = serde_json::json!({"title": {"zh": "开", "en": "Open"}});
+            command.command.extra.insert("mac_menu_item".into(), item);
+            assert_eq!(rows(vec![command], IslandNow::Off, Lang::En), before);
+        }
     }
 
     #[test]

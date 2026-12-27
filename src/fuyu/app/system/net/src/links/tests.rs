@@ -114,18 +114,14 @@ impl Bench {
     }
 
     async fn opens(&self, change: impl FnOnce(&mut Listen)) -> u16 {
-        let mut listen = Listen {
-            path: "/ws".into(),
-            health: r#"{"ok":true}"#.into(),
-            ..Listen::default()
-        };
+        let mut listen = Listen::new().with_path("/ws".into()).with_health(r#"{"ok":true}"#.into());
         change(&mut listen);
         self.links.listen(PHONES, listen).await.unwrap().port
     }
 
     async fn joins(&self, port: u16) -> (Phone, u64) {
         let phone = phone(port).await.unwrap();
-        let Happened::Accepted { link, from } = self.next().await else {
+        let Happened::Accepted { link, from, .. } = self.next().await else {
             panic!("no link");
         };
         assert_eq!(from, "127.0.0.1");
@@ -134,24 +130,19 @@ impl Bench {
 
     async fn says(&self, link: u64, text: &str) -> Result<(), Failure> {
         let text = text.to_owned();
-        self.links.send(PHONES, Send { link, text }).await
+        self.links.send(PHONES, Send::new(link, text)).await
     }
 
     fn keeps(&self, link: u64) {
-        let hold = Hold {
-            link,
-            ..Hold::default()
-        };
+        let hold = Hold::new().with_link(link);
         self.links.hold(PHONES, hold).unwrap();
     }
 
     fn dials(&self, name: &str, port: u16, ping: &str) {
-        let dial = Dial {
-            name: name.into(),
-            url: format!("ws://127.0.0.1:{port}/room"),
-            ping: ping.into(),
-            ..Dial::default()
-        };
+        let dial = Dial::new()
+            .with_name(name.into())
+            .with_url(format!("ws://127.0.0.1:{port}/room"))
+            .with_ping(ping.into());
         self.links.dial(PHONES, dial).unwrap();
     }
 }
@@ -213,16 +204,12 @@ async fn a_phone_and_the_plugin_talk_and_the_last_words_arrive_before_the_goodby
     }
     for at in 0..5 {
         let text = format!("up {at}");
-        assert_eq!(bench.next().await, Happened::Message { link, text });
+        assert_eq!(bench.next().await, Happened::message(link, text));
     }
     for at in 0..40 {
         bench.says(link, &format!("down {at}")).await.unwrap();
     }
-    let close = Close {
-        link,
-        code: 4403,
-        reason: "not-paired".into(),
-    };
+    let close = Close::new(link, 4403, "not-paired".into());
     bench.links.close(PHONES, &close).unwrap();
     for at in 0..40 {
         assert_eq!(hears(&mut phone).await, Some(format!("down {at}")));
@@ -277,11 +264,7 @@ async fn a_stranger_is_sent_away_and_one_the_plugin_keeps_stays() {
     let (mut stranger, first) = bench.joins(port).await;
     let (mut slow, second) = bench.joins(port).await;
     let (mut known, third) = bench.joins(port).await;
-    let more = Hold {
-        link: second,
-        for_ms: 1500,
-        reason: "handshake timeout".into(),
-    };
+    let more = Hold::new().with_link(second).with_for_ms(1500).with_reason("handshake timeout".into());
     bench.links.hold(PHONES, more).unwrap();
     bench.keeps(third);
     let began = Instant::now();
@@ -289,13 +272,13 @@ async fn a_stranger_is_sent_away_and_one_the_plugin_keeps_stays() {
         told_bye(&mut stranger).await,
         (4408, "join timeout".to_owned())
     );
-    assert_eq!(bench.next().await, Happened::Closed { link: first });
+    assert_eq!(bench.next().await, Happened::closed(first));
     assert_eq!(
         told_bye(&mut slow).await,
         (4408, "handshake timeout".to_owned())
     );
     assert!(began.elapsed() > Duration::from_millis(1200));
-    assert_eq!(bench.next().await, Happened::Closed { link: second });
+    assert_eq!(bench.next().await, Happened::closed(second));
     bench.says(third, "still here").await.unwrap();
     assert_eq!(hears(&mut known).await.as_deref(), Some("still here"));
 }
@@ -339,14 +322,14 @@ async fn a_message_that_is_too_large_or_not_text_ends_the_link() {
     let (mut phone, link) = bench.joins(port).await;
     let fits = "é".repeat(500);
     phone.send(Message::text(fits.clone())).await.unwrap();
-    assert_eq!(bench.next().await, Happened::Message { link, text: fits });
+    assert_eq!(bench.next().await, Happened::message(link, fits));
     phone.send(Message::text("x".repeat(1001))).await.unwrap();
     assert_eq!(told_bye(&mut phone).await.0, 1009);
-    assert_eq!(bench.next().await, Happened::Closed { link });
+    assert_eq!(bench.next().await, Happened::closed(link));
     let (mut phone, link) = bench.joins(port).await;
     phone.send(Message::binary(vec![1, 2])).await.unwrap();
     assert_eq!(told_bye(&mut phone).await.0, 1003);
-    assert_eq!(bench.next().await, Happened::Closed { link });
+    assert_eq!(bench.next().await, Happened::closed(link));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -382,7 +365,7 @@ async fn links_and_what_arrives_wait_while_the_plugin_is_away() {
     let mut other = 0;
     while texts.len() < 5 || other == 0 {
         match bench.next().await {
-            Happened::Message { link: on, text } if on == link => texts.push(text),
+            Happened::Message { link: on, text, .. } if on == link => texts.push(text),
             Happened::Accepted { link, .. } => other = link,
             odd => panic!("{odd:?}"),
         }
@@ -428,11 +411,7 @@ async fn a_taken_port_is_told_and_a_closed_one_is_free_at_once() {
     let bench = Bench::new().await;
     let theirs = TcpListener::bind((HERE, 0)).await.unwrap();
     let taken = theirs.local_addr().unwrap().port();
-    let listen = Listen {
-        port: taken,
-        path: "/ws".into(),
-        ..Listen::default()
-    };
+    let listen = Listen::new().with_port(taken).with_path("/ws".into());
     let refused = bench.links.listen(PHONES, listen.clone()).await;
     assert_eq!(refused.unwrap_err().code, codes::TAKEN);
     drop(theirs);
@@ -444,10 +423,7 @@ async fn a_taken_port_is_told_and_a_closed_one_is_free_at_once() {
     bench.links.unlisten(PHONES).await;
     drop(TcpListener::bind((HERE, taken)).await.unwrap());
     for path in ["", "ws", "/ws?a", "/a b", "/healthz"] {
-        let odd = Listen {
-            path: path.into(),
-            ..Listen::default()
-        };
+        let odd = Listen::new().with_path(path.into());
         let refused = bench.links.listen(PHONES, odd).await.unwrap_err();
         assert_eq!(refused.code, Failure::BAD_PARAMS, "{path}");
     }
@@ -459,18 +435,11 @@ async fn another_plugin_cannot_touch_the_links() {
     let port = bench.opens(|_| {}).await;
     let (mut phone, link) = bench.joins(port).await;
     let text = "not mine".to_owned();
-    let sent = bench.links.send(OTHER, Send { link, text }).await;
+    let sent = bench.links.send(OTHER, Send::new(link, text)).await;
     assert_eq!(sent.unwrap_err().code, "gone");
-    let hold = Hold {
-        link,
-        ..Hold::default()
-    };
+    let hold = Hold::new().with_link(link);
     assert_eq!(bench.links.hold(OTHER, hold).unwrap_err().code, "gone");
-    let close = Close {
-        link,
-        code: 1000,
-        reason: String::new(),
-    };
+    let close = Close::new(link, 1000, String::new());
     bench.links.close(OTHER, &close).unwrap();
     bench.links.unlisten(OTHER).await;
     bench.links.release(OTHER);
@@ -490,7 +459,7 @@ async fn a_dialed_link_comes_back_later_each_time_until_it_is_kept() {
         let (stream, _) = timeout(LONG, relay.accept()).await.unwrap().unwrap();
         waits.push(last.elapsed().as_secs_f32().round() as u32);
         let mut far = accept_async(stream).await.unwrap();
-        let Happened::Dialed { link, name } = bench.next().await else {
+        let Happened::Dialed { link, name, .. } = bench.next().await else {
             panic!("not dialed");
         };
         assert_eq!(name, "room");
@@ -501,13 +470,11 @@ async fn a_dialed_link_comes_back_later_each_time_until_it_is_kept() {
         drop(far);
         last = Instant::now();
         let text = "last".to_owned();
-        assert_eq!(bench.next().await, Happened::Message { link, text });
-        assert_eq!(bench.next().await, Happened::Closed { link });
+        assert_eq!(bench.next().await, Happened::message(link, text));
+        assert_eq!(bench.next().await, Happened::closed(link));
     }
     assert_eq!(waits, [0, 1, 2, 1]);
-    let hang_up = HangUp {
-        name: "room".into(),
-    };
+    let hang_up = HangUp::new("room".into());
     bench.links.hang_up(PHONES, &hang_up);
     let again = timeout(Duration::from_millis(3000), relay.accept()).await;
     assert!(again.is_err(), "it dialed again");
@@ -521,7 +488,7 @@ async fn an_address_that_does_not_answer_is_told_and_only_links_are_dialed() {
     drop(nobody);
     bench.dials("room", port, "");
     let name = "room".to_owned();
-    assert_eq!(bench.next().await, Happened::Failed { name });
+    assert_eq!(bench.next().await, Happened::failed(name));
     for url in [
         "https://relay.test/",
         "ws://",
@@ -529,11 +496,7 @@ async fn an_address_that_does_not_answer_is_told_and_only_links_are_dialed() {
         "wss://user:pass@relay.test/",
         "file:///c:/x",
     ] {
-        let dial = Dial {
-            name: "odd".into(),
-            url: url.into(),
-            ..Dial::default()
-        };
+        let dial = Dial::new().with_name("odd".into()).with_url(url.into());
         let refused = bench.links.dial(PHONES, dial).unwrap_err();
         assert_eq!(refused.code, Failure::BAD_PARAMS, "{url}");
     }
@@ -543,11 +506,9 @@ async fn an_address_that_does_not_answer_is_told_and_only_links_are_dialed() {
 async fn wss_never_falls_back_to_plain_text() {
     let bench = Bench::new().await;
     let relay = TcpListener::bind((HERE, 0)).await.unwrap();
-    let dial = Dial {
-        name: "room".into(),
-        url: format!("wss://127.0.0.1:{}/", relay.local_addr().unwrap().port()),
-        ..Dial::default()
-    };
+    let dial = Dial::new()
+        .with_name("room".into())
+        .with_url(format!("wss://127.0.0.1:{}/", relay.local_addr().unwrap().port()));
     bench.links.dial(PHONES, dial).unwrap();
     let (mut stream, _) = relay.accept().await.unwrap();
     let mut first = [0; 3];
@@ -555,7 +516,7 @@ async fn wss_never_falls_back_to_plain_text() {
     assert_eq!(first[..2], [22, 3], "not a TLS greeting");
     stream.write_all(b"HTTP/1.1 101 OK\r\n\r\n").await.unwrap();
     let name = "room".to_owned();
-    assert_eq!(bench.next().await, Happened::Failed { name });
+    assert_eq!(bench.next().await, Happened::failed(name));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -567,13 +528,11 @@ async fn a_link_that_went_silent_is_found_out_and_one_that_answers_stays() {
     let (mut awake, second) = bench.joins(port).await;
     bench.keeps(first);
     bench.keeps(second);
-    let dial = Dial {
-        name: "room".into(),
-        url: format!("ws://127.0.0.1:{}/", relay.local_addr().unwrap().port()),
-        ping: "are you there".into(),
-        ping_ms: 1,
-        ..Dial::default()
-    };
+    let dial = Dial::new()
+        .with_name("room".into())
+        .with_url(format!("ws://127.0.0.1:{}/", relay.local_addr().unwrap().port()))
+        .with_ping("are you there".into())
+        .with_ping_ms(1);
     bench.links.dial(PHONES, dial).unwrap();
     let (stream, _) = relay.accept().await.unwrap();
     let mut far = accept_async(stream).await.unwrap();
@@ -582,11 +541,59 @@ async fn a_link_that_went_silent_is_found_out_and_one_that_answers_stays() {
     let Happened::Dialed { .. } = bench.next().await else {
         panic!("not dialed");
     };
-    assert_eq!(bench.next().await, Happened::Closed { link: first });
+    assert_eq!(bench.next().await, Happened::closed(first));
     let (heard, _far) = heard.await.unwrap();
     assert_eq!(heard.as_deref(), Some("are you there"));
     assert!(bench.links.list(PHONES).contains(&second));
     bench.says(second, "good").await.unwrap();
     assert_eq!(reading.await.unwrap().as_deref(), Some("good"));
     drop(asleep);
+}
+
+#[tokio::test]
+async fn a_closed_link_needs_no_waiting_task_and_release_discards_old_events() {
+    let bench = Bench::new().await;
+    bench.goes_away().await;
+    let book = &bench.links.book;
+    let disconnect = || {
+        let ends = book.add(PHONES, book::Way::Accepted(HERE.into()), None);
+        book.finished(ends.id);
+        ends.id
+    };
+    disconnect();
+    bench.links.release(PHONES);
+    let limit = MAX_ACCEPTED as usize + MAX_DIALS;
+    let ids: Vec<_> = (0..=limit).map(|_| disconnect()).collect();
+    bench.comes_back().await;
+    for &link in &ids[1..] {
+        assert_eq!(bench.next().await, Happened::closed(link));
+    }
+    assert!(bench.oldest().is_none());
+}
+
+#[tokio::test]
+async fn peer_disconnect_finishes_even_when_the_subscription_is_gone() {
+    use tokio_tungstenite::tungstenite::protocol::Role;
+
+    let bench = Bench::new().await;
+    let book = Arc::clone(&bench.links.book);
+    let ends = book.add(PHONES, book::Way::Accepted(HERE.into()), None);
+    let link = ends.id;
+    let talk = talk::Talk {
+        book,
+        owner: PHONES.to_owned(),
+        manner: talk::Manner { ping: LONG, says: String::new(), strange: false },
+        ends,
+    };
+    let (local, peer) = tokio::io::duplex(1024);
+    let stream = WebSocketStream::from_raw_socket(local, Role::Server, None).await;
+    let first = Happened::accepted(link, HERE.to_string());
+    let task = tokio::spawn(talk.run(stream, first.clone()));
+    assert_eq!(bench.next().await, first);
+    bench.goes_away().await;
+    drop(peer);
+    timeout(Duration::from_secs(5), task).await.unwrap().unwrap();
+    assert!(bench.links.list(PHONES).is_empty());
+    bench.comes_back().await;
+    assert_eq!(bench.next().await, Happened::closed(link));
 }

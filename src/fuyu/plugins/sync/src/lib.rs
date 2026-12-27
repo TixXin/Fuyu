@@ -262,11 +262,7 @@ impl Sync {
             timer
                 .after(
                     Caller::default(),
-                    After {
-                        id: timer_id,
-                        millis,
-                        notice: None,
-                    },
+                    After::new(timer_id, millis),
                 )
                 .await
         });
@@ -277,7 +273,7 @@ impl Sync {
         let timer_id = id.to_owned();
         cx.send(async move {
             timer
-                .cancel(Caller::default(), Cancel { id: timer_id })
+                .cancel(Caller::default(), Cancel::new(timer_id))
                 .await
                 .map(|_| ())
         });
@@ -306,7 +302,7 @@ impl Sync {
         let (ask, stores) = lock(&self.feed).begin();
         self.screen.gathering = Some((options, notice));
         for store in stores {
-            cx.publish(SyncDataV1::asked(), &Asked::Changes(Since { ask, store, since: 0 }));
+            cx.publish(SyncDataV1::asked(), &Asked::Changes(Since::new().with_ask(ask).with_store(store).with_since(0)));
         }
         self.schedule_after(cx, feed::GATHER_TIMER, feed::GATHER_MS);
     }
@@ -586,10 +582,7 @@ impl Plugin for Sync {
             timer
                 .every(
                     Caller::default(),
-                    Every {
-                        id: PULL_TIMER.into(),
-                        millis: PULL_INTERVAL_MS,
-                    },
+                    Every::new(PULL_TIMER.into(), PULL_INTERVAL_MS),
                 )
                 .await
         });
@@ -627,7 +620,8 @@ impl Plugin for Sync {
         }
     }
 
-    fn rows(&self, _surface: &Surface, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
+    fn rows(&self, request: fuyu_plugin::RowsRequest<'_>) -> Vec<Row> {
+        let fuyu_plugin::RowsRequest { list, from, to, env, .. } = request;
         view::rows(self, list, from, to, env)
     }
 

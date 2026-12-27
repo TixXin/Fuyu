@@ -118,6 +118,7 @@ pub fn of_line(text: &str) -> &'static str {
 
 /// Lines next to each other that go the same way.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Run {
     /// The lines.
     pub text: String,
@@ -127,13 +128,21 @@ pub struct Run {
     pub direction: &'static str,
 }
 
+impl Run {
+    pub const fn new(text: String, after: &'static str, direction: &'static str) -> Self {
+        Self { text, after, direction }
+    }
+}
+
 /// What [`AUTO`] means for a text.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Plan {
     /// All of it goes one way.
     Whole(&'static str),
     /// Chinese and foreign lines go their own way.
     Split(Vec<Run>),
+    Unknown,
 }
 
 fn lines_with_ends(text: &str) -> impl Iterator<Item = (&str, &'static str)> {
@@ -242,6 +251,7 @@ where
     match plan(text) {
         Plan::Whole(direction) => run(text.to_owned(), direction.to_owned()).await,
         Plan::Split(runs) => each_way(runs, run).await,
+        Plan::Unknown => run(text.to_owned(), AUTO.to_owned()).await,
     }
 }
 
@@ -262,12 +272,21 @@ where
 
 /// Translated blocks of a page.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Blocks {
     /// One for each block given; absent when its request failed.
     pub texts: Vec<Option<String>>,
     /// The first thing that went wrong.
     pub failure: Option<Failure>,
 }
+
+impl Blocks {
+    pub fn new(texts: Vec<Option<String>>) -> Self {
+        Self { texts, failure: None }
+    }
+}
+
+fuyu_api::setters!(Blocks { with_failure => failure: Option<Failure> });
 
 enum Job {
     Several(Vec<usize>),

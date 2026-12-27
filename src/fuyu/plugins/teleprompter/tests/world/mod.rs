@@ -34,13 +34,7 @@ pub fn bar() -> Surface {
 }
 
 pub fn due(id: &str, now_ms: u64) -> Due {
-    Due {
-        id: id.to_owned(),
-        seq: 1,
-        due_ms: now_ms as i64,
-        fired_ms: now_ms as i64,
-        missed: false,
-    }
+    Due::new(id.to_owned(), 1, now_ms as i64, now_ms as i64).with_missed(false)
 }
 
 #[derive(Default)]

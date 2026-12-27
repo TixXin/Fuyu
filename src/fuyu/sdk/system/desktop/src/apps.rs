@@ -2,7 +2,7 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use fuyu_api::{BoxFuture, Caller, Failure, service};
+use fuyu_api::{BoxFuture, Caller, Failure};
 use serde::{Deserialize, Serialize};
 
 /// The service name.
@@ -11,6 +11,7 @@ pub const SERVICE: &str = "apps/v1";
 /// A running program.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct App {
     /// The file name without `.exe` or `.app`.
     pub name: String,
@@ -20,6 +21,12 @@ pub struct App {
     pub path: String,
     /// Whether it is Fuyu itself.
     pub own: bool,
+}
+
+impl App {
+    pub const fn new(name: String, file: String, path: String, own: bool) -> Self {
+        Self { name, file, path, own }
+    }
 }
 
 impl App {
@@ -52,6 +59,7 @@ fn bare(name: &str) -> &str {
 /// A program that can be started.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Installed {
     /// The name the system shows for it, in the language of the system.
     pub name: String,
@@ -71,9 +79,18 @@ pub struct Installed {
     pub aliases: Vec<String>,
 }
 
+impl Installed {
+    pub fn new(name: String, path: String, source: Source) -> Self {
+        Self { name, path, source, folder: Default::default(), aliases: Default::default() }
+    }
+}
+
+fuyu_api::setters!(Installed { with_folder => folder: String, with_aliases => aliases: Vec<String> });
+
 /// Where an installed program was found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub enum Source {
     /// A shortcut in the Windows start menu.
     StartMenu,
@@ -81,30 +98,58 @@ pub enum Source {
     Store,
     /// A bundle in one of the macOS applications folders.
     Applications,
+    #[serde(other)]
+    Unknown,
 }
 
 /// The program to start.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Launch {
     /// The [`Installed::path`] of the program, or the full path of another program, shortcut or
     /// bundle.
     pub path: String,
 }
 
-service! {
+impl Launch {
+    pub const fn new(path: String) -> Self {
+        Self { path }
+    }
+}
+
+/// 一个程序的系统信息。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Info {
+    /// 程序的显示名称。
+    pub name: String,
+    /// 程序、快捷方式或应用包的路径。
+    pub path: String,
+    /// 系统没给版本时为空。
+    pub version: Option<String>,
+    /// PNG 图标的 blob 编号，用完要释放。系统拿不到时为空。
+    pub icon: Option<u64>,
+}
+
+fuyu_system_base::compatible_service! {
     /// The programs that are running and the ones that are installed.
     pub trait Apps as AppsV1 = "apps/v1" {
-        /// The program whose window is in front; none when it cannot be told.
-        async fn front(()) -> Option<App>;
-        /// Every program that is installed, sorted by name, each one once. Uninstallers, help and
-        /// licence files are left out. Takes a second or two; keep the answer and ask again after `changed`.
-        async fn installed(()) -> Vec<Installed>;
-        /// Start a program as the user would, never handing on the administrator rights Fuyu may
-        /// run with. Answers once the system has taken it over, not when its window is there.
-        /// Fails with `not-found` when it is no longer there, `bad-params` when the path does not
-        /// name a program, and `failed` when the system or the user refuses.
-        async fn launch(Launch) -> ();
+        calls {
+            /// The program whose window is in front; none when it cannot be told.
+            async fn front(()) -> Option<App>;
+            /// Every program that is installed, sorted by name, each one once. Uninstallers, help and
+            /// licence files are left out. Takes a second or two; keep the answer and ask again after `changed`.
+            async fn installed(()) -> Vec<Installed>;
+            /// Start a program as the user would, never handing on the administrator rights Fuyu may
+            /// run with. Answers once the system has taken it over, not when its window is there.
+            /// Fails with `not-found` when it is no longer there, `bad-params` when the path does not
+            /// name a program, and `failed` when the system or the user refuses.
+            async fn launch(Launch) -> ();
+            /// 传入已装程序的路径或完整程序路径。不会启动它。
+            async fn info(String) -> Info => optional;
+        }
+        streams {}
         /// Sent again when another program comes to the front.
         state front -> Option<App>;
         /// The list of installed programs is no longer the same, a few seconds after something was
@@ -121,12 +166,18 @@ pub struct FakeApps {
 
 #[derive(Default)]
 struct FakeState {
+    info: std::collections::BTreeMap<String, Info>,
     front: Option<App>,
     installed: Vec<Installed>,
     launched: Vec<String>,
 }
 
 impl FakeApps {
+    /// 指定某个路径返回的名称、版本和图标。
+    pub fn set_info(&self, info: Info) {
+        self.lock().info.insert(info.path.clone(), info);
+    }
+
     /// The program that is in front from here on.
     pub fn set_front(&self, app: Option<App>) {
         self.lock().front = app;
@@ -148,6 +199,18 @@ impl FakeApps {
 }
 
 impl Apps for FakeApps {
+    fn info(&self, _: Caller, path: String) -> BoxFuture<'_, Result<Info, Failure>> {
+        Box::pin(async move {
+            let state = self.lock();
+            if let Some(info) = state.info.get(&path) {
+                return Ok(info.clone());
+            }
+            let item = state.installed.iter().find(|item| item.path == path)
+                .ok_or_else(|| Failure::new(Failure::NOT_FOUND, "no such program"))?;
+            Ok(Info { name: item.name.clone(), path, version: None, icon: None })
+        })
+    }
+
     fn front(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Option<App>, Failure>> {
         let front = self.lock().front.clone();
         Box::pin(async move { Ok(front) })

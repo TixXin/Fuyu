@@ -1,5 +1,9 @@
 #[path = "../../kernel/tests/fake/mod.rs"]
 mod fake;
+#[path = "market/packages.rs"]
+mod packages;
+#[path = "market/batch.rs"]
+mod batch;
 
 use std::{
     collections::HashMap,
@@ -85,6 +89,7 @@ impl SystemSource for Untouched {
 #[derive(Default)]
 struct Shelves {
     files: HashMap<String, Vec<u8>>,
+    pause: Option<(tokio::sync::oneshot::Sender<()>, std::sync::mpsc::Receiver<()>)>,
     cut_after: Option<usize>,
     no_ranges: bool,
     asked: Vec<(String, u64)>,
@@ -108,13 +113,21 @@ fn answer(mut socket: TcpStream, shelves: &Mutex<Shelves>) -> Option<()> {
     let asked = String::from_utf8(asked).ok()?.to_lowercase();
     let path = asked.split(' ').nth(1)?.trim_start_matches('/').to_owned();
     let range = asked.lines().find_map(|line| line.strip_prefix("range: bytes=")?.strip_suffix('-')?.parse::<usize>().ok());
-    let (whole, cut) = {
+    let (whole, cut, pause) = {
         let mut shelves = lock(shelves);
         shelves.asked.push((path.clone(), range.unwrap_or_default() as u64));
         let range = range.filter(|_| !shelves.no_ranges);
         let whole = shelves.files.get(&path).cloned().map(|file| (file, range));
-        (whole, if path.ends_with(".fuyu") { shelves.cut_after.take() } else { None })
+        if path.ends_with(".fuyu") {
+            (whole, shelves.cut_after.take(), shelves.pause.take())
+        } else {
+            (whole, None, None)
+        }
     };
+    if let Some((arrived, resume)) = pause {
+        arrived.send(()).ok()?;
+        resume.recv_timeout(Duration::from_secs(30)).ok()?;
+    }
     let (status, headers, body) = match whole {
         None => ("404 Not Found", String::new(), Vec::new()),
         Some((file, Some(from))) if from >= file.len() => ("416 Range Not Satisfiable", String::new(), Vec::new()),
@@ -224,7 +237,12 @@ fn official(id: &str, versions: &[Value]) -> Value {
 fn by(pen: &Pen, id: &str, mut versions: Vec<Value>) -> Value {
     for version in &mut versions {
         let text = ["version", "repository", "commit"].map(|key| version[key].as_str().unwrap().to_owned());
-        version["authorSignature"] = pen.sign(&format!("fuyu-plugin-commit/1\n{id}\n{}", text.join("\n")));
+        let text = text.join("\n");
+        let signed = match version.get("runtime").and_then(Value::as_str) {
+            Some(runtime) => format!("fuyu-plugin-commit/2\n{id}\n{text}\n{runtime}"),
+            None => format!("fuyu-plugin-commit/1\n{id}\n{text}"),
+        };
+        version["authorSignature"] = pen.sign(&signed);
     }
     let owner = id[1..].split('/').next().unwrap();
     json!({ "id": id, "publisher": { "github": owner, "official": false }, "authorKeys": [pen.key()], "versions": versions })
@@ -346,6 +364,12 @@ async fn a_list_that_is_not_signed_was_changed_or_is_older_is_not_used() {
         assert_eq!(market.shelf().items, good.items, "{what}");
         assert_eq!(market.shelf().trouble, Some(why), "{what}");
     };
+    let mut changed = bench.shop.document(6, &one);
+    changed["plugins"][0]["versions"][0]["runtime"] = "rust".into();
+    bench.shop.sealed("index.v4.json", &bench.shop.index, &changed);
+    changed["plugins"][0]["versions"][0]["runtime"] = "node".into();
+    bench.shop.put("index.v4.json", changed.to_string());
+    not_used("a changed runtime").await;
     bench.shop.list(4, &[]);
     not_used("an older list").await;
     let newer = bench.shop.document(6, &[]);
@@ -432,42 +456,6 @@ async fn a_part_from_before_is_used_and_a_spoiled_one_is_thrown_away() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_package_that_is_not_the_listed_one_is_never_installed() {
-    let bench = Bench::new();
-    let release = bench.release(B, "1.0.0");
-    let good = bench.shop.take("b-1.0.0.fuyu").unwrap();
-    let mut changed = good.clone();
-    changed[1000] ^= 1;
-    let longer = [&good[..], b"more"].concat();
-    let shorter = good[..good.len() - 1].to_vec();
-    bench.shop.list(1, &[official(B, &[release])]);
-    let market = bench.market();
-    market.refresh().await.unwrap();
-    for (what, bytes) in [("changed", changed), ("longer", longer), ("shorter", shorter)] {
-        bench.shop.put("b-1.0.0.fuyu", bytes);
-        let why = pressed(&market, B).await.unwrap_err();
-        assert!(matches!(why, Stuck::NotTrusted(_) | Stuck::Offline(_)), "{what}: {why:?}");
-        assert_eq!(bench.version(B), None, "{what}");
-        assert_eq!(market.shelf().items[0].stuck, Some(why));
-    }
-    let another = bench.shop.release(B, "1.0.0", &bench.package("@fuyu/c", "1.0.0", "quiet"));
-    bench.shop.list(2, &[official(B, &[another])]);
-    market.refresh().await.unwrap();
-    assert!(matches!(pressed(&market, B).await, Err(Stuck::Damaged(_))));
-    let mut other_version = bench.release(B, "1.0.1");
-    other_version["version"] = "9.0.0".into();
-    bench.shop.list(3, &[official(B, &[other_version])]);
-    market.refresh().await.unwrap();
-    assert!(matches!(pressed(&market, B).await, Err(Stuck::Damaged(_))));
-    let program = packed(&bench.world.package(B, "9.1.0", "quiet", ""), &[("run.exe", b"MZ".to_vec())]);
-    bench.shop.list(4, &[official(B, &[bench.shop.release(B, "9.1.0", &program)])]);
-    market.refresh().await.unwrap();
-    assert!(matches!(pressed(&market, B).await, Err(Stuck::Damaged(_))));
-    assert_eq!(bench.world.kernel.plugins().len(), 0);
-    bench.shop.put("b-1.0.0.fuyu", good);
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn updating_by_itself_can_be_turned_off_and_keeps_that_choice() {
     let bench = Bench::new();
     bench.world.install(B, "quiet", "").await;
@@ -483,6 +471,52 @@ async fn updating_by_itself_can_be_turned_off_and_keeps_that_choice() {
     again.keep_up().await;
     assert_eq!(bench.version(B).as_deref(), Some("1.0.0"));
     assert_eq!(pressed(&again, B).await, Ok("1.1.0".into()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_download_cannot_reinstall_or_replace_a_new_installation() {
+    for reinstall in [false, true] {
+        let bench = Bench::new();
+        bench.world.install(B, "quiet", "").await;
+        bench.world.up(B).await;
+        bench.shop.list(1, &[official(B, &[bench.release(B, "1.1.0")])]);
+        let market = bench.market();
+        market.refresh().await.unwrap();
+        let (arrived, waiting) = tokio::sync::oneshot::channel();
+        let (resume, paused) = std::sync::mpsc::channel();
+        lock(&bench.shop.shelves).pause = Some((arrived, paused));
+        let updating = tokio::spawn(async move {
+            market.put(B, Patience::Background, Agreed::OnlyByItself).await
+        });
+        tokio::time::timeout(Duration::from_secs(30), waiting).await.unwrap().unwrap();
+        bench.world.kernel.uninstall(B, false).await.unwrap();
+        if reinstall {
+            bench.world.install(B, "quiet", "").await;
+            bench.world.up(B).await;
+        }
+        resume.send(()).unwrap();
+        assert_eq!(updating.await.unwrap(), Err(Stuck::NothingNewer));
+        assert_eq!(bench.version(B).as_deref(), reinstall.then_some("1.0.0"));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_temporary_disk_failure_allows_the_same_release_on_the_next_check() {
+    let bench = Bench::new();
+    bench.world.install(B, "quiet", "").await;
+    bench.world.up(B).await;
+    bench.shop.list(1, &[official(B, &[bench.release(B, "1.1.0")])]);
+    let market = bench.market();
+    market.refresh().await.unwrap();
+    let blocked = bench.world.inside("snapshots");
+    std::fs::write(&blocked, "full").unwrap();
+    market.keep_up().await;
+    assert_eq!(bench.version(B).as_deref(), Some("1.0.0"));
+    assert!(matches!(&market.shelf().items[0].stuck, Some(Stuck::Disk(_))));
+    std::fs::remove_file(blocked).unwrap();
+    bench.world.up(B).await;
+    bench.market().keep_up().await;
+    assert_eq!(bench.version(B).as_deref(), Some("1.1.0"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -734,4 +768,15 @@ async fn it_can_run_on_its_own_and_asks_for_the_text_only_when_the_signature_cha
     market.refresh().await.unwrap();
     assert_eq!((bench.shop.asked("index.v4.json").len(), bench.shop.asked("index.v4.json.sig").len()), (1, 2));
     assert!(bench.told.load(Ordering::SeqCst) >= 4);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_first_official_install_honours_the_old_switch() {
+    let bench = Bench::new();
+    let market = bench.market();
+    market.before_first_install(B, false, Vec::new());
+    bench.shop.list(1, &[official(B, &[bench.release(B, "1.0.0")])]);
+    market.refresh().await.unwrap();
+    assert_eq!(pressed(&market, B).await, Ok("1.0.0".into()));
+    assert_eq!(bench.world.kernel.status(B), Some(Status::Off { why: Some(Why::User) }));
 }

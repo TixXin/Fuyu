@@ -222,12 +222,11 @@ fn todo_writes(mirror: &Map<String, Value>, gathered: &[Entry]) -> Vec<Entry> {
             if let Some(made) = item.get("createdAt") {
                 value.insert("createdAt".into(), made.clone());
             }
-            out.push(Entry {
-                id: id.to_owned(),
-                at_ms: stamp(Some(item), "updatedAt").map_or(UNKNOWN_AT, |at| at.ms),
-                deleted: false,
-                value: Value::Object(value),
-            });
+            out.push(Entry::new()
+                .with_id(id.to_owned())
+                .with_at_ms(stamp(Some(item), "updatedAt").map_or(UNKNOWN_AT, |at| at.ms))
+                .with_deleted(false)
+                .with_value(Value::Object(value)));
         }
     }
     let kept: SortedSet<&str> = LISTS
@@ -237,12 +236,11 @@ fn todo_writes(mirror: &Map<String, Value>, gathered: &[Entry]) -> Vec<Entry> {
         .collect();
     for stone in stones(mirror) {
         if had.contains_key(stone.id.as_str()) && !kept.contains(stone.id.as_str()) {
-            out.push(Entry {
-                id: stone.id,
-                at_ms: stone.deleted_at.ms,
-                deleted: true,
-                value: Value::Null,
-            });
+            out.push(Entry::new()
+                .with_id(stone.id)
+                .with_at_ms(stone.deleted_at.ms)
+                .with_deleted(true)
+                .with_value(Value::Null));
         }
     }
     out
@@ -258,12 +256,11 @@ fn note_writes(mirror: &Map<String, Value>, gathered: &[Entry]) -> Vec<Entry> {
     let at = mirror.get(NOTE_AT).and_then(Value::as_str).and_then(|at| at.parse::<Hlc>().ok());
     let day = mirror.get("date").and_then(Value::as_str) == Some(entry.id.as_str());
     match (written, at) {
-        (Some(written), Some(at)) if day && !same => vec![Entry {
-            id: entry.id.clone(),
-            at_ms: at.ms,
-            deleted: false,
-            value: json!({ "text": written }),
-        }],
+        (Some(written), Some(at)) if day && !same => vec![Entry::new()
+            .with_id(entry.id.clone())
+            .with_at_ms(at.ms)
+            .with_deleted(false)
+            .with_value(json!({ "text": written }))],
         _ => Vec::new(),
     }
 }

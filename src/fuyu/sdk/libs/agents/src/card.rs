@@ -118,7 +118,7 @@ impl Card {
             Verdict::Deny => Reply::Deny(Some(self.feedback.trim().to_owned()).filter(|reason| !reason.is_empty())),
             Verdict::Always | Verdict::AcceptEdits | Verdict::Answers => Reply::Answer(self.answer(verdict)?),
         };
-        Some(Respond { id: self.asked.id.clone(), digest: self.asked.digest.clone(), reply })
+        Some(Respond::new(self.asked.id.clone(), self.asked.digest.clone(), reply))
     }
 
     fn plain(&self, verdict: Verdict) -> Option<String> {

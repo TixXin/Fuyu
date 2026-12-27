@@ -20,7 +20,7 @@ pub async fn reveal(services: Services, path: String) -> Went {
     if !is_full(&path) {
         return Went::Gone;
     }
-    match services.shell.reveal(Caller::default(), Reveal { paths: vec![path] }).await {
+    match services.shell.reveal(Caller::default(), Reveal::new(vec![path])).await {
         Ok(()) => Went::Revealed,
         Err(failure) if failure.code == Failure::NOT_FOUND => Went::Gone,
         Err(failure) => Went::Failed(failure.message),
@@ -31,7 +31,7 @@ pub async fn open(services: Services, path: String, windows: bool, agreed: bool)
     if !is_full(&path) {
         return Went::Gone;
     }
-    match services.shell.open(Caller::default(), Open { target: path.clone() }).await {
+    match services.shell.open(Caller::default(), Open::new(path.clone())).await {
         Ok(()) => Went::Opened,
         Err(failure) if failure.code == Failure::NOT_FOUND => Went::Gone,
         Err(failure) if failure.code == Failure::BAD_PARAMS => start(services, path, windows, agreed).await,
@@ -40,12 +40,12 @@ pub async fn open(services: Services, path: String, windows: bool, agreed: bool)
 }
 
 pub async fn launch(services: Services, path: String) -> Result<(), Failure> {
-    let request = Run { program: "explorer.exe".to_owned(), args: vec![native(&path, true)], timeout_ms: Some(10_000), ..Run::default() };
+    let request = Run::new("explorer.exe".to_owned()).with_args(vec![native(&path, true)]).with_timeout_ms(Some(10_000));
     services.process.run(Caller::default(), request).await.map(drop)
 }
 
 async fn start(services: Services, path: String, windows: bool, agreed: bool) -> Went {
-    let there = services.fs.stat(Caller::default(), Stat { paths: vec![path.clone()] }).await.unwrap_or_default();
+    let there = services.fs.stat(Caller::default(), Stat::new(vec![path.clone()])).await.unwrap_or_default();
     if there.first().is_some_and(|status| status.state == State::Missing) {
         return Went::Gone;
     }
@@ -54,7 +54,7 @@ async fn start(services: Services, path: String, windows: bool, agreed: bool) ->
         return Went::Ask;
     }
     let program = if windows { "explorer.exe" } else { "open" };
-    let request = Run { program: program.to_owned(), args: vec![native(&path, windows)], timeout_ms: Some(10_000), ..Run::default() };
+    let request = Run::new(program.to_owned()).with_args(vec![native(&path, windows)]).with_timeout_ms(Some(10_000));
     match services.process.run(Caller::default(), request).await {
         Ok(_) => Went::Opened,
         Err(failure) => Went::Failed(failure.message),

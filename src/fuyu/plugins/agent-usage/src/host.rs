@@ -36,15 +36,13 @@ pub struct Host {
 impl Host {
     pub async fn scratch(&self, facts: &Facts) -> String {
         let folder = join(&facts.data, "cli");
-        let made = fuyu_system_data::fs::At { path: folder.clone() };
+        let made = fuyu_system_data::fs::At::new(folder.clone());
         let _ = self.fs.create_dir(Caller::default(), made).await;
         folder
     }
 
     pub async fn stat(&self, path: &str) -> Option<Status> {
-        let asked = Stat {
-            paths: vec![path.to_owned()],
-        };
+        let asked = Stat::new(vec![path.to_owned()]);
         let found = self.fs.stat(Caller::default(), asked).await.ok()?;
         found
             .into_iter()
@@ -69,21 +67,14 @@ impl Host {
             .fs
             .list(
                 Caller::default(),
-                At {
-                    path: path.to_owned(),
-                },
+                At::new(path.to_owned()),
             )
             .await;
         listed.map(|listing| listing.entries).unwrap_or_default()
     }
 
     pub async fn bytes(&self, path: &str, offset: u64, length: Option<u64>) -> Option<Vec<u8>> {
-        let asked = Read {
-            path: path.to_owned(),
-            offset,
-            length,
-            blob: false,
-        };
+        let asked = Read::new(path.to_owned()).with_offset(offset).with_length(length).with_blob(false);
         match self.fs.read(Caller::default(), asked).await.ok()?.content {
             Content::Bytes(bytes) => Some(bytes.0),
             Content::Text(text) => Some(text.into_bytes()),

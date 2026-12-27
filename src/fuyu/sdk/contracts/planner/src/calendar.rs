@@ -13,6 +13,7 @@ pub const SERVICE: &str = "calendar/v1";
 /// One event.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Event {
     /// Stays the same between reads; repeats of one event share it.
     pub uid: String,
@@ -36,9 +37,29 @@ pub struct Event {
     pub free: bool,
 }
 
+impl Event {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Event {
+    with_uid => uid: String,
+    with_title => title: String,
+    with_start_ms => start_ms: i64,
+    with_end_ms => end_ms: i64,
+    with_all_day => all_day: bool,
+    with_location => location: Option<String>,
+    with_meeting_link => meeting_link: Option<String>,
+    with_calendar => calendar: String,
+    with_declined => declined: bool,
+    with_free => free: bool,
+});
+
 /// A calendar that could not be read.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Problem {
     /// The calendar.
     pub source_id: String,
@@ -48,22 +69,46 @@ pub struct Problem {
     pub message: String,
 }
 
+impl Problem {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Problem {
+    with_source_id => source_id: String,
+    with_reason => reason: String,
+    with_message => message: String,
+});
+
 /// What to read.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Read {
     /// Read the calendars again before answering.
     pub refresh: bool,
 }
 
+impl Read {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Read { with_refresh => refresh: bool });
+
 /// Everything the calendars hold around now: from the start of the month before this one to the end
 /// of the month after it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Events {
     /// Ordered by start.
+    #[serde(deserialize_with = "fuyu_api::read_items")]
     pub events: Vec<Event>,
     /// Calendars that could not be read; their last events are still listed.
+    #[serde(deserialize_with = "fuyu_api::read_items")]
     pub problems: Vec<Problem>,
     /// When the calendars were last read; none before the first time.
     pub fetched_at_ms: Option<i64>,
@@ -75,9 +120,25 @@ pub struct Events {
     pub source_count: u32,
 }
 
+impl Events {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Events {
+    with_events => events: Vec<Event>,
+    with_problems => problems: Vec<Problem>,
+    with_fetched_at_ms => fetched_at_ms: Option<i64>,
+    with_from_ms => from_ms: i64,
+    with_to_ms => to_ms: i64,
+    with_source_count => source_count: u32,
+});
+
 /// One calendar the user added.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Source {
     /// Its id.
     pub id: String,
@@ -89,21 +150,51 @@ pub struct Source {
     pub host: String,
 }
 
+impl Source {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Source {
+    with_id => id: String,
+    with_kind => kind: String,
+    with_name => name: String,
+    with_host => host: String,
+});
+
 /// The calendars.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Sources {
     /// In the order they were added.
+    #[serde(deserialize_with = "fuyu_api::read_items")]
     pub sources: Vec<Source>,
+}
+
+impl Sources {
+    pub const fn new(sources: Vec<Source>) -> Self {
+        Self { sources }
+    }
 }
 
 /// The events changed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Changed {
     /// When the calendars were read.
     pub fetched_at_ms: i64,
 }
+
+impl Changed {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Changed { with_fetched_at_ms => fetched_at_ms: i64 });
 
 service! {
     /// The user's calendars.

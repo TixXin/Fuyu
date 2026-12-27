@@ -82,8 +82,8 @@ pub fn beside_flyout(flyout: Rect, at: Point, size: Size, area: Rect, gap: i32) 
 
 pub fn place(anchor: Anchor, (width, height): (f64, f64), spot: Spot) -> Rect {
     let size = (
-        scaled(width, spot.scale).max(1),
-        scaled(height, spot.scale).max(1),
+        scaled(width, spot.scale).min(spot.work.width).max(1),
+        scaled(height, spot.scale).min(spot.work.height).max(1),
     );
     let gap = scaled(POINTER_GAP, spot.scale);
     let at = match (anchor, spot.pointer) {

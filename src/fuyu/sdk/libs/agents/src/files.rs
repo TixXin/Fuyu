@@ -41,14 +41,14 @@ pub(crate) fn names(content: &str, program: &str) -> bool {
 
 /// The text of a file, `None` when there is none. Anything that cannot be read as text is an error.
 pub async fn read(fs: &dyn Fs, path: &str) -> Result<Option<String>, String> {
-    let found = fs.stat(Caller::default(), Stat { paths: vec![path.to_owned()] }).await.map_err(|failure| failure.to_string())?;
+    let found = fs.stat(Caller::default(), Stat::new(vec![path.to_owned()])).await.map_err(|failure| failure.to_string())?;
     match found.first().map(|status| status.state) {
         Some(State::Missing) => return Ok(None),
         Some(State::Present) => {}
         _ => return Err(format!("{path} did not answer")),
     }
     let contents = fs
-        .read(Caller::default(), Read { path: path.to_owned(), ..Read::default() })
+        .read(Caller::default(), Read::new(path.to_owned()))
         .await
         .map_err(|failure| failure.to_string())?;
     let bytes = match contents.content {
@@ -74,7 +74,7 @@ pub async fn set_aside(fs: &dyn Fs, path: &str, content: &str) -> Result<(), Str
         };
         match read(fs, &path).await {
             Ok(None) => {
-                let put = Put { path, content: Content::Text(content.to_owned()) };
+                let put = Put::new(path, Content::Text(content.to_owned()));
                 return fs.write(Caller::default(), put).await.map_err(|failure| failure.to_string());
             }
             Ok(Some(kept)) if kept == content => return Ok(()),
@@ -92,7 +92,7 @@ pub const RETRIES: usize = 2;
 
 /// Writes a file that is put back when the plugin is switched off.
 pub async fn edit(fs: &dyn Fs, path: &str, from: String, content: String, undo: Vec<Step>) -> Result<(), String> {
-    let edit = Edit { path: path.to_owned(), content, undo, lasts: Lasts::UntilOff, from: Some(from) };
+    let edit = Edit::new(path.to_owned(), content, undo).with_lasts(Lasts::UntilOff).with_from(Some(from));
     fs.edit(Caller::default(), edit)
         .await
         .map_err(|failure| if failure.code == "busy" { CHANGED.to_owned() } else { failure.to_string() })
@@ -100,6 +100,6 @@ pub async fn edit(fs: &dyn Fs, path: &str, from: String, content: String, undo: 
 
 /// Puts back what [`edit`] changed; false when nothing was on record for this file.
 pub async fn undo(fs: &dyn Fs, path: &str) -> Result<bool, String> {
-    let undone = fs.undo(Caller::default(), At { path: path.to_owned() }).await;
+    let undone = fs.undo(Caller::default(), At::new(path.to_owned())).await;
     undone.map_err(|failure| failure.to_string())
 }

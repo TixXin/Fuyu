@@ -35,13 +35,7 @@ fn fire_timer(fake: &mut fuyu_plugin::fake::Fake<Sync>, id: &str) {
     let now = fake.now() as i64;
     fake.emit(
         fuyu_system_base::timer::TimerV1::due(),
-        &Due {
-            id: id.into(),
-            seq: 1,
-            due_ms: now,
-            fired_ms: now,
-            missed: false,
-        },
+        &Due::new(id.into(), 1, now, now).with_missed(false),
     );
 }
 
@@ -64,11 +58,7 @@ fn texts_match_and_all_surfaces_pass_audit_across_locales_and_narrow_frame() {
         fake.send(Inbound::Render {
             id: 999,
             surface: main_page.clone(),
-            frame: Frame {
-                width: 320,
-                height: 440,
-                dark: true,
-            },
+            frame: Frame::new(320, 440, true),
         });
         let narrow_node = fake.render(&settings_page);
         check(&narrow_node).unwrap();
@@ -77,9 +67,7 @@ fn texts_match_and_all_surfaces_pass_audit_across_locales_and_narrow_frame() {
         let world_active = TestWorld::default();
         let _ = futures_poll(world_active.raw_fs.create_dir(
             fuyu_plugin::api::Caller::default(),
-            At {
-                path: cloud.into(),
-            },
+            At::new(cloud.into()),
         ));
         world_active.put_own_file(
             "sync-config.json",
@@ -162,9 +150,7 @@ fn texts_match_and_all_surfaces_pass_audit_across_locales_and_narrow_frame() {
         );
         let _ = futures_poll(world_confirm.raw_fs.create_dir(
             fuyu_plugin::api::Caller::default(),
-            At {
-                path: "/cloud/ConfirmDir".into(),
-            },
+            At::new("/cloud/ConfirmDir".into()),
         ));
         fire_timer(&mut fake_confirm, STARTUP_TIMER);
         assert_eq!(fake_confirm.plugin().status.phase, SyncPhase::NeedsConfirm);
@@ -176,9 +162,7 @@ fn texts_match_and_all_surfaces_pass_audit_across_locales_and_narrow_frame() {
         let world_locked = TestWorld::default();
         let _ = futures_poll(world_locked.raw_fs.create_dir(
             fuyu_plugin::api::Caller::default(),
-            At {
-                path: "/cloud/LockedDir".into(),
-            },
+            At::new("/cloud/LockedDir".into()),
         ));
         world_locked.put_own_file(
             "sync-config.json",
@@ -228,10 +212,7 @@ fn texts_match_and_all_surfaces_pass_audit_across_locales_and_narrow_frame() {
 #[test]
 fn timers_stopped_credentials_reveal_and_recovery_key_export_and_clipboard_clear() {
     let world = TestWorld::default();
-    world.raw_fs.set_known(KnownDirs {
-        downloads: Some("/users/alice/Downloads".into()),
-        ..KnownDirs::default()
-    });
+    world.raw_fs.set_known(KnownDirs::new().with_downloads(Some("/users/alice/Downloads".into())));
     world
         .secrets
         .put(TEST_PLUGIN, WEBDAV_PASSWORD_SECRET, "saved-dav-pw");
@@ -262,9 +243,7 @@ fn timers_stopped_credentials_reveal_and_recovery_key_export_and_clipboard_clear
     let sync_dir = "/users/alice/FuyuSync";
     let _ = futures_poll(world.raw_fs.create_dir(
         fuyu_plugin::api::Caller::default(),
-        At {
-            path: sync_dir.into(),
-        },
+        At::new(sync_dir.into()),
     ));
     fake.fill(&settings, "folderPath", sync_dir);
     assert_eq!(fake.plugin().status.backend, SyncBackendKind::Folder);

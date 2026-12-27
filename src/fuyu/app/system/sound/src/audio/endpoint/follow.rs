@@ -94,11 +94,7 @@ mod tests {
 
     use super::*;
 
-    const LOUD: Volume = Volume {
-        level: 0.5,
-        muted: false,
-        unavailable: false,
-    };
+    const LOUD: Volume = Volume::new(0.5, false, false);
 
     struct Fake {
         next: RefCell<VecDeque<Option<Volume>>>,

@@ -103,15 +103,13 @@ pub async fn import_once(
     let settings = match legacy
         .settings(
             Caller::default(),
-            Wanted {
-                keys: vec![
+            Wanted::new(vec![
                     KEY_NOTICE_MUTES.into(),
                     KEY_ASK_CALLERS.into(),
                     KEY_CLIPBOARD_SETTINGS.into(),
                     KEY_LOCAL_API_TOOLS_ON.into(),
                     KEY_LOCAL_API_TOOLS_OFF.into(),
-                ],
-            },
+                ]),
         )
         .await
     {

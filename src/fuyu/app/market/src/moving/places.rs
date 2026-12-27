@@ -45,7 +45,12 @@ pub fn is_plain(path: &Path) -> bool {
 pub fn takes(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
     match parts.as_slice() {
+        ["market" | "update"] | ["market", "state.json" | "state.last.json"] | ["update", "channel"] => true,
         [names::FOLDER] | [names::FOLDER, "seen.json"] | [names::FOLDER, "contents", ..] => true,
+        [names::FOLDER, "legacy-sources"] | [names::FOLDER, "legacy-sources", "sources.json" | "contents"] => true,
+        [names::FOLDER, "legacy-sources", "contents", hash] => {
+            hash.len() == 64 && hash.bytes().all(|digit| digit.is_ascii_hexdigit())
+        }
         [names::FOLDER, name, ..] => names::is_backup(name),
         _ => names::is_ours(path) || names::is_about_the_computer(path),
     }
@@ -63,6 +68,8 @@ mod tests {
             "engine/plugin-secrets.json",
             "engine/data/native-osd-state.json",
             "backups/contents/ab/abc",
+            "backups/legacy-sources/sources.json",
+            "backups/legacy-sources/contents/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
             "backups/20270115T080000123Z-1/manifest.json",
             "sounds/done.wav",
         ] {
@@ -77,6 +84,7 @@ mod tests {
             "relay.json",
             "logs/fuyu.log",
             "backups/wanted.json",
+            "backups/legacy-sources/contents/unrelated",
             "backups/.restoring/new/engine/settings.json",
         ] {
             assert!(!takes(other), "{other}");

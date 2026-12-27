@@ -10,6 +10,7 @@ use within::within;
 
 const EDGE: f32 = 8.0;
 const TALLEST: f32 = 280.0;
+const TALLEST_MENU: f32 = 480.0;
 
 pub(crate) fn watch_bounds(tell: impl FnOnce(Bounds<Pixels>, &mut App) + 'static) -> impl IntoElement {
     canvas(move |bounds, _, cx| tell(bounds, cx), |_, (), _, _| {}).absolute().top_0().left_0().size_full()
@@ -26,20 +27,35 @@ pub(crate) fn watch_width(tell: impl FnOnce(Pixels, &Window, &mut App) + 'static
     canvas(move |bounds, window, cx| tell(bounds.size.width, window, cx), |_, (), _, _| {}).absolute().top_0().left_0().size_full()
 }
 
-fn below(target: Bounds<Pixels>, area: Bounds<Pixels>, scale: f32) -> (bool, Pixels) {
+fn sides(target: Bounds<Pixels>, area: Bounds<Pixels>) -> (Pixels, Pixels) {
     let gap = px(EDGE + 4.0);
-    let (under, over) = (area.bottom() - target.bottom() - gap, target.top() - area.top() - gap);
+    (area.bottom() - target.bottom() - gap, target.top() - area.top() - gap)
+}
+
+fn below(target: Bounds<Pixels>, area: Bounds<Pixels>, scale: f32) -> (bool, Pixels) {
+    let (under, over) = sides(target, area);
     let most = px(TALLEST) * scale;
     let below = under >= over || under >= most;
-    (below, if below { under } else { over }.min(most).max(px(48.0)))
+    (below, if below { under } else { over }.min(most).max(px(48.0)).min(within::available(area).height))
 }
 
 pub(crate) fn room(target: Bounds<Pixels>, window: &Window, cx: &App) -> Pixels {
     below(target, area(window, cx), window.rem_size() / px(16.0)).1
 }
 
+pub(crate) fn inner_width(window: &Window, cx: &App) -> Pixels {
+    (within::available(area(window, cx)).width - px(2.0)).max(px(0.0))
+}
+
+pub(crate) fn menu_room(target: Bounds<Pixels>, window: &Window, cx: &App) -> Pixels {
+    let (area, scale) = (area(window, cx), window.rem_size() / px(16.0));
+    let (under, over) = sides(target, area);
+    let there = if below(target, area, scale).0 { under } else { over };
+    there.min(px(TALLEST_MENU) * scale).max(px(48.0))
+}
+
 pub(crate) fn height(window: &Window, cx: &App) -> Pixels {
-    (area(window, cx).size.height - px(EDGE * 2.0)).max(px(48.0))
+    within::available(area(window, cx)).height
 }
 
 pub(crate) fn give_back(handle: FocusHandle, window: &mut Window, cx: &mut App) {
@@ -68,13 +84,15 @@ pub(crate) fn paper(theme: &Theme) -> Div {
 pub(crate) fn raise(theme: &Rc<Theme>, place: impl ParentElement + IntoElement, shell: Div, cx: &App) -> Deferred {
     let (pressed, mine) = (pressed_layer(cx), layer(cx) + 1);
     let marked = shell.capture_any_mouse_down(move |_, _, _| pressed.set(pressed.get().max(mine)));
-    deferred(scope(Rc::clone(theme), place.child(marked)).raised()).with_priority(9 + mine as usize)
+    deferred(scope(Rc::clone(theme), place.child(marked)).track_popups(crate::theme::popups(cx)).raised()).with_priority(9 + mine as usize)
 }
 
 pub(crate) fn popup(theme: &Rc<Theme>, target: Bounds<Pixels>, widest: f32, child: impl IntoElement, window: &Window, cx: &App) -> Deferred {
     let area = area(window, cx);
     let (below, _) = below(target, area, window.rem_size() / px(16.0));
-    let shell = sheet(theme).min_w(target.size.width.min(unit(widest).to_pixels(window.rem_size()))).max_w(unit(widest)).child(child);
+    let available = within::available(area);
+    let width = unit(widest).to_pixels(window.rem_size()).clamp(px(0.0), available.width);
+    let shell = sheet(theme).min_w(target.size.width.min(width)).max_w(width).max_h(available.height).child(child);
     raise(theme, within(target, area, below), shell, cx)
 }
 
@@ -141,7 +159,7 @@ pub(crate) fn options(theme: &Theme, given: Options) -> AnyElement {
         .role(Role::ListBox)
         .aria_size_of_set(count)
         .p(unit(4.0))
-        .max_h(given.tallest)
+        .max_h(given.tallest.max(px(0.0)))
         .overflow_y_scroll()
         .track_scroll(&given.scroll)
         .children(rows)

@@ -32,7 +32,7 @@ impl Todos {
         let notes = cx.service::<NotesV1>();
         cx.run(
             async move {
-                notes.set(Default::default(), Write { note: Some(note), append: None }).await?;
+                notes.set(Default::default(), Write::new().with_note(Some(note)).with_append(None)).await?;
                 Ok((block, replaced, open))
             },
             Act::Digested,
@@ -57,7 +57,7 @@ impl Todos {
         } else {
             cx.tf(if replaced { "digest.notify_replaced" } else { "digest.notify_written" }, &[("open", &open)])
         };
-        let banner = Banner { title: cx.t("digest.notify_title").to_owned(), body, ttl_ms: 6_000, ..Banner::default() };
+        let banner = Banner::new().with_title(cx.t("digest.notify_title").to_owned()).with_body(body).with_ttl_ms(6_000);
         cx.banner("digest", &banner);
     }
 
@@ -65,7 +65,7 @@ impl Todos {
         eprintln!("the digest could not be written: {}", failure.code);
         self.screen.problem = Some("digest.failed");
         if cx.setting::<bool>("digestAuto") {
-            let after = After { id: DIGEST_TIMER.into(), millis: RETRY_MS, notice: None };
+            let after = After::new(DIGEST_TIMER.into(), RETRY_MS);
             let timer = cx.service::<TimerV1>();
             cx.send(async move { timer.after(Default::default(), after).await });
         }

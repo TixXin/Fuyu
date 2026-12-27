@@ -11,12 +11,14 @@ use std::{
 };
 
 use app_kernel::{Crowded, Hears, Launch, Launching, Refusal, Runner, Running};
+use fuyu_api::PluginRuntime;
 
 use crate::{
     dying::Dying,
     lane::{Copy, Lane, Note},
     leftover::{Leftovers, SLOW},
     lock,
+    node::Manager,
     serve::{Hello, Load, Reopen},
 };
 
@@ -42,6 +44,7 @@ enum Key {
 }
 
 struct Shared {
+    nodes: Arc<Manager>,
     options: Options,
     lanes: Mutex<HashMap<Key, Arc<Lane>>>,
     alone: Mutex<HashMap<Arc<str>, Instant>>,
@@ -52,6 +55,7 @@ struct Shared {
     retrying: AtomicBool,
     next: AtomicU32,
     guarded: AtomicBool,
+    on_trial: AtomicBool,
     leaving: AtomicBool,
     losses: Mutex<Vec<Instant>>,
     me: Weak<Shared>,
@@ -63,6 +67,7 @@ impl Shared {
     fn hello(&self, key: &Key) -> Hello {
         let guards = *key == Key::Official
             && self.guarded.load(Ordering::SeqCst)
+            && !self.on_trial.load(Ordering::SeqCst)
             && !self.leaving.load(Ordering::SeqCst);
         Hello {
             reopen: self.options.reopen.clone().filter(|_| guards),
@@ -213,6 +218,7 @@ impl Shared {
 impl Sandbox {
     pub fn new(options: Options) -> Self {
         Self(Arc::new_cyclic(|me| Shared {
+            nodes: Manager::new(Arc::clone(&options.note)),
             options,
             lanes: Mutex::default(),
             alone: Mutex::default(),
@@ -223,10 +229,35 @@ impl Sandbox {
             retrying: AtomicBool::new(false),
             next: AtomicU32::new(1),
             guarded: AtomicBool::new(false),
+            on_trial: AtomicBool::new(false),
             leaving: AtomicBool::new(false),
             losses: Mutex::default(),
             me: me.clone(),
         }))
+    }
+
+    pub fn set_on_trial(&self, waiting: bool) {
+        let lanes = lock(&self.0.lanes);
+        self.0.on_trial.store(waiting, Ordering::SeqCst);
+        if let Some(lane) = lanes.get(&Key::Official) {
+            lane.greet(&self.0.hello(&Key::Official));
+        }
+    }
+
+    pub fn set_node_provider(&self, provider: impl Fn() -> Option<PathBuf> + Send + Sync + 'static) {
+        self.0.nodes.set_provider(Arc::new(provider), None);
+    }
+
+    pub fn set_checked_node_provider(
+        &self,
+        provider: impl Fn() -> Option<PathBuf> + Send + Sync + 'static,
+        verify: impl Fn(&std::path::Path) -> std::result::Result<(String, u32), String> + Send + Sync + 'static,
+    ) {
+        self.0.nodes.set_provider(Arc::new(provider), Some(Arc::new(verify)));
+    }
+
+    pub fn node_usage(&self) -> Vec<crate::NodeUsage> {
+        self.0.nodes.usage()
     }
 
     pub fn stand_guard(&self) -> Result<()> {
@@ -245,6 +276,7 @@ impl Sandbox {
     }
 
     pub fn close(&self) {
+        self.0.nodes.shutdown(true);
         self.0.guarded.store(false, Ordering::SeqCst);
         self.0.leaving.store(true, Ordering::SeqCst);
         for (_, lane) in lock(&self.0.lanes).drain() {
@@ -253,6 +285,7 @@ impl Sandbox {
     }
 
     pub fn kill_all(&self) {
+        self.0.nodes.shutdown(false);
         let lanes: Vec<Arc<Lane>> = lock(&self.0.lanes).drain().map(|(_, lane)| lane).collect();
         for lane in lanes {
             lane.kill();
@@ -260,7 +293,7 @@ impl Sandbox {
     }
 
     pub fn left_behind(&self) -> usize {
-        self.0.leftovers.count()
+        self.0.leftovers.count() + self.0.nodes.leftovers.count()
     }
 }
 
@@ -271,9 +304,28 @@ impl Drop for Sandbox {
 }
 
 impl Runner for Sandbox {
+    fn available(&self, runtime: PluginRuntime) -> bool {
+        match runtime {
+            PluginRuntime::Rust => true,
+            PluginRuntime::Node => self.0.nodes.program().is_some(),
+        }
+    }
+
+    fn wait_stopped<'a>(&'a self, plugin: &'a str) -> fuyu_api::BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if let Some(done) = self.0.nodes.leftovers.pending(plugin) {
+                done.await;
+            }
+        })
+    }
+
     fn launch(&self, launch: Launch, hears: Arc<dyn Hears>) -> Launching<'_> {
         Box::pin(async move {
             let shared = &self.0;
+            if launch.runtime == PluginRuntime::Node {
+                return shared.nodes.launch(launch, hears).await;
+            }
+            self.wait_stopped(&launch.plugin).await;
             let tidy = || shared.tidy();
             shared.leftovers.room_for(&launch.plugin, tidy).await;
             if shared.dying.full().await {
@@ -300,7 +352,15 @@ impl Runner for Sandbox {
                     shared.sweep_later();
                 }
             });
-            let running = Arc::new(Copy::new(&lane, copy, leaving));
+            let me = Arc::downgrade(shared);
+            let id = Arc::clone(&launch.plugin);
+            let stuck = Box::new(move || {
+                if let Some(shared) = me.upgrade() {
+                    lock(&shared.alone).insert(Arc::clone(&id), Instant::now());
+                    (shared.options.note)(format!("{id} did not exit, restarting its process"));
+                }
+            });
+            let running = Arc::new(Copy::new(&lane, copy, leaving, stuck, alive.until_gone()));
             lane.load(copy, &launch.plugin, &load, hears, alive);
             Ok(running as Arc<dyn Running>)
         })
@@ -352,9 +412,13 @@ mod tests {
                 .map(|key| sandbox.0.lane(key).unwrap().greeted())
         };
         assert_eq!(told(), [None, None, None]);
+        sandbox.set_on_trial(true);
         sandbox.stand_guard().unwrap();
+        assert_eq!(told(), [None, None, None]);
+        sandbox.set_on_trial(false);
         assert_eq!(told(), [Some(reopen), None, None]);
         sandbox.stand_down();
+        sandbox.set_on_trial(false);
         assert_eq!(told(), [None, None, None]);
         sandbox.kill_all();
     }

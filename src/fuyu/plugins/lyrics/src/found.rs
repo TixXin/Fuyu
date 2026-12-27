@@ -92,7 +92,7 @@ impl Found {
     }
 
     pub fn pure_music() -> Self {
-        Self { lines: vec![Line { text: PURE_MUSIC.to_owned(), ..Line::default() }] }
+        Self { lines: vec![Line::new().with_text(PURE_MUSIC.to_owned())] }
     }
 
     pub fn is_pure_music(&self) -> bool {
@@ -128,7 +128,7 @@ pub fn is_credit(text: &str, title: &str) -> bool {
 }
 
 pub fn plain(from_ms: u64, text: &str) -> Line {
-    Line { from_ms, text: text.trim().to_owned(), ..Line::default() }
+    Line::new().with_from_ms(from_ms).with_text(text.trim().to_owned())
 }
 
 pub fn worded(from_ms: u64, text: &str, mut words: Vec<Word>) -> Line {
@@ -149,7 +149,7 @@ pub fn worded(from_ms: u64, text: &str, mut words: Vec<Word>) -> Line {
         last.text = last.text.trim_end().to_owned();
     }
     let until = words.iter().map(|word| word.until_ms).max().filter(|until| *until > from_ms);
-    Line { from_ms, until_ms: until, text: words.iter().map(|word| word.text.as_str()).collect(), words, translation: String::new() }
+    Line::new().with_from_ms(from_ms).with_until_ms(until).with_text(words.iter().map(|word| word.text.as_str()).collect()).with_words(words).with_translation(String::new())
 }
 
 pub fn translate(lines: &mut [Line], translations: &[Line]) {

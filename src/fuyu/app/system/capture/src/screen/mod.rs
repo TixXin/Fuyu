@@ -105,7 +105,7 @@ impl Screens {
 
     pub fn displays(&self) -> Result<Displays> {
         let displays = self.monitors.displays()?;
-        Ok(Displays { displays })
+        Ok(Displays::new(displays))
     }
 
     pub fn brightness(&self) -> Result<Brightness> {
@@ -150,7 +150,7 @@ impl Screens {
 
 fn read_displays(monitors: &dyn Monitors) -> Option<Displays> {
     let displays = monitors.displays().ok()?;
-    Some(Displays { displays })
+    Some(Displays::new(displays))
 }
 
 fn follow(monitors: &dyn Monitors, stopped: &Receiver<()>, latest: &Latest<BrightnessState>) {
@@ -160,14 +160,8 @@ fn follow(monitors: &dyn Monitors, stopped: &Receiver<()>, latest: &Latest<Brigh
     loop {
         let reading = reader().map(shown);
         let state = match &reading {
-            Ok(now) => BrightnessState {
-                now: Some(*now),
-                problem: None,
-            },
-            Err(error) => BrightnessState {
-                now: None,
-                problem: Some(error.message.clone()),
-            },
+            Ok(now) => BrightnessState::new(Some(*now)).with_problem(None),
+            Err(error) => BrightnessState::new(None).with_problem(Some(error.message.clone())),
         };
         latest.publish(state);
         let level = reading.as_ref().ok().map(|now| now.level);
@@ -186,10 +180,7 @@ fn follow(monitors: &dyn Monitors, stopped: &Receiver<()>, latest: &Latest<Brigh
 
 fn shown(brightness: Brightness) -> Brightness {
     let level = (brightness.level.clamp(0.0, 1.0) * 100.0).round() / 100.0;
-    Brightness {
-        level,
-        ..brightness
-    }
+    brightness.with_level(level)
 }
 
 #[cfg(test)]

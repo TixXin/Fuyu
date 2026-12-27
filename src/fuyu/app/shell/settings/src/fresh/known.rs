@@ -1,0 +1,80 @@
+use app_kernel::Preferences;
+use app_kit::Lang;
+use app_shell_core::{
+    desktop::settings::Saved,
+    settings::{IslandSettings, Language, LookSettings},
+    tray::TraySettings,
+    wing::WingSettings,
+};
+
+use crate::{
+    Facts, MacSettings, Offer, Source,
+    pages::Now,
+    proxy::{Draft, Proxy},
+};
+
+#[derive(Default)]
+pub(super) struct Known {
+    pub(super) facts: Facts,
+    pub(super) notices: super::notices::Snapshot,
+    island: IslandSettings,
+    look: LookSettings,
+    pub(super) language: Language,
+    pub(super) language_error: Option<String>,
+    pub(super) island_off: bool,
+    pub(super) visibility_error: Option<String>,
+    desktop: Saved,
+    tray: TraySettings,
+    tray_cards: Vec<Offer>,
+    wings: WingSettings,
+    mac: MacSettings,
+    proxy: Proxy,
+    draft: Draft,
+}
+
+impl Known {
+    pub(super) fn read(source: &dyn Source) -> Self {
+        let proxy = source.proxy().0;
+        let (language, language_error) = source.language();
+        Self {
+            facts: source.facts(),
+            notices: super::notices::Snapshot::read(source),
+            island: source.island().0,
+            look: source.look().0,
+            language,
+            language_error,
+            island_off: source.island_off(),
+            visibility_error: None,
+            desktop: source.desktop().0,
+            tray: source.tray().0,
+            tray_cards: source.tray_cards(),
+            wings: source.wings().0,
+            mac: source.mac().0,
+            draft: Draft::of(&proxy),
+            proxy,
+        }
+    }
+
+    pub(super) fn checked(mut self, kept: &Preferences) -> Self {
+        self.visibility_error = kept.get::<bool>("island_off").err();
+        self
+    }
+
+    pub(super) const fn now(&self, lang: Lang) -> Now<'_> {
+        Now {
+            island: &self.island,
+            look: &self.look,
+            language: self.language,
+            desktop: &self.desktop,
+            tray: &self.tray,
+            tray_cards: self.tray_cards.as_slice(),
+            wings: &self.wings,
+            mac: &self.mac,
+            is_mac: cfg!(target_os = "macos"),
+            proxy: &self.proxy,
+            draft: &self.draft,
+            facts: &self.facts,
+            lang,
+        }
+    }
+}

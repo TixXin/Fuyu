@@ -5,17 +5,21 @@ use crate::base::{Action, is_default};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum InputKind {
     #[default]
     Text,
     Password,
     Number,
     Time,
+    #[serde(other)]
+    Unknown,
 }
 
 /// 什么时候把字交给插件。输入法组字的时候一律不交。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum SendWhen {
     /// 停手 300 毫秒交一次。
     #[default]
@@ -24,11 +28,14 @@ pub enum SendWhen {
     Every,
     /// 只在按回车时交。
     Enter,
+    #[serde(other)]
+    Unknown,
 }
 
 /// 单行输入。框里的字、光标和撤销归主程序，插件只给初值，之后要改就发命令。
 /// 交回的 `value` 是框里的字。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Input {
     /// 同一棵树里唯一。主程序按它认出是不是同一个框，好留住里面的字。
     pub key: String,
@@ -65,6 +72,19 @@ pub struct Input {
     #[serde(default, skip_serializing_if = "is_default")]
     pub submit: Action,
 }
+
+impl Input {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Input {
+    with_key => key: String,
+    with_name => name: String,
+    with_history => history: bool,
+    with_max_chars => max_chars: u32,
+});
 
 pub fn input(key: impl Into<String>, name: impl Into<String>) -> Input {
     Input { key: key.into(), name: name.into(), ..Input::default() }

@@ -20,6 +20,36 @@ pub struct Desktop {
     pub parent_id: String,
 }
 
+/// 检查或写入钩子需要的上下文。
+#[non_exhaustive]
+pub struct HookContext {
+    pub fs: Arc<dyn Fs>,
+    pub relay: Arc<dyn Relay>,
+    pub path: String,
+    pub program: String,
+}
+
+impl HookContext {
+    pub fn new(fs: Arc<dyn Fs>, relay: Arc<dyn Relay>, path: String, program: String) -> Self {
+        Self { fs, relay, path, program }
+    }
+}
+
+/// 移除钩子。kept 是安装时留下的恢复信息。
+#[non_exhaustive]
+pub struct Uninstall {
+    pub fs: Arc<dyn Fs>,
+    pub path: String,
+    pub program: String,
+    pub kept: Vec<String>,
+}
+
+impl Uninstall {
+    pub fn new(fs: Arc<dyn Fs>, path: String, program: String, kept: Vec<String>) -> Self {
+        Self { fs, path, program, kept }
+    }
+}
+
 /// What differs from one agent to the next. [`Desk`](crate::Desk) does the rest.
 pub trait Harness: Default + 'static {
     /// The agent's name in `relay/v1` and in the manifest's `hooks`.
@@ -112,27 +142,12 @@ pub trait Harness: Default + 'static {
     fn path(configured: &str, from_env: &str, home: &str) -> String;
 
     /// What that file says about the hooks now.
-    fn check(
-        fs: Arc<dyn Fs>,
-        relay: Arc<dyn Relay>,
-        path: String,
-        program: String,
-    ) -> impl Future<Output = Found> + Movable + 'static;
+    fn check(context: HookContext) -> impl Future<Output = Found> + Movable + 'static;
 
     /// Writes the hooks. Returns what it took out that [`Harness::uninstall`] has to give back and
     /// the undo of `fs/v1` cannot.
-    fn install(
-        fs: Arc<dyn Fs>,
-        relay: Arc<dyn Relay>,
-        path: String,
-        program: String,
-    ) -> impl Future<Output = Result<Vec<String>, String>> + Movable + 'static;
+    fn install(context: HookContext) -> impl Future<Output = Result<Vec<String>, String>> + Movable + 'static;
 
     /// Takes the hooks out again and gives back what [`Harness::install`] returned.
-    fn uninstall(
-        fs: Arc<dyn Fs>,
-        path: String,
-        program: String,
-        kept: Vec<String>,
-    ) -> impl Future<Output = Result<(), String>> + Movable + 'static;
+    fn uninstall(context: Uninstall) -> impl Future<Output = Result<(), String>> + Movable + 'static;
 }

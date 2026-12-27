@@ -83,7 +83,7 @@ async fn uninstall_once(fs: &dyn Fs, path: &str, plan: &Plan) -> Result<(), Stri
     undo(fs, path).await?;
     let now = read(fs, path).await?.unwrap_or_default();
     if serde_json::from_str::<Value>(now.trim_start_matches('\u{feff}')).is_ok_and(|now| now == Value::Object(Default::default())) {
-        let gone = Remove { path: path.to_owned(), recursive: false, permanent: false };
+        let gone = Remove::new(path.to_owned()).with_recursive(false).with_permanent(false);
         fs.remove(Caller::default(), gone).await.map_err(|failure| failure.to_string())?;
     }
     Ok(())

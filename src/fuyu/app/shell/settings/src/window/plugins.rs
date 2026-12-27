@@ -1,25 +1,28 @@
 use app_kernel::{Did, Status, Trace, Why};
 use app_kit::{
-    Size, Theme, Tone,
+    Draw, Size, Theme, Tone,
     badge::Badge,
     button::{Button, ButtonStyle},
     empty::{Empty, EmptyKind},
     icon::{Icon, IconSource},
+    input::draw,
     stack::{Fill, Stack},
     text::Text,
     time_text::{Clock, TimeText},
     toggle::Toggle,
     unit,
 };
+use fuyu_api::PluginRuntime;
 use gpui::{
-    AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div,
+    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
+    StatefulInteractiveElement, Styled, div,
     prelude::FluentBuilder,
 };
 
 use super::SettingsWindow;
-use crate::{Act, Card, Word, pages::PLUGIN_SETTINGS, spec::said};
+use crate::{Act, Card, Word, pages::{LAYOUT, MARKET}, spec::said};
 
-fn state(card: &Card) -> (Word, Tone, Option<&str>) {
+pub(crate) fn state(card: &Card) -> (Word, Tone, Option<&str>) {
     match &card.status {
         Status::Off { why } => match why {
             None | Some(Why::User) => (Word::StateOff, Tone::Dim, None),
@@ -34,6 +37,9 @@ fn state(card: &Card) -> (Word, Tone, Option<&str>) {
         Status::Running => (Word::StateRunning, Tone::Good, None),
         Status::Waiting { why } => (Word::StateWaiting, Tone::Warn, Some(why)),
         Status::Updating => (Word::StateUpdating, Tone::Info, None),
+        Status::Broken { why } if why == Status::NODE_UNAVAILABLE => {
+            (Word::NodeUnavailable, Tone::Warn, None)
+        }
         Status::Broken { why } => (Word::StateBroken, Tone::Danger, Some(why)),
     }
 }
@@ -54,15 +60,25 @@ fn did(did: Did) -> Word {
 }
 
 impl SettingsWindow {
+    pub(super) fn runtime_badge(&self, runtime: PluginRuntime) -> AnyElement {
+        let label = Word::runtime(runtime).shared(self.lang);
+        div()
+            .id("runtime")
+            .role(Role::Label)
+            .aria_label(label.clone())
+            .child(Badge::text(label))
+            .into_any_element()
+    }
+
     pub(super) fn plugins(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        if self.facts.cards.is_empty() {
+        if self.chosen.is_none() || self.named.is_empty() || !self.loaded {
             return if self.loaded {
                 Empty::new(
                     "none",
                     EmptyKind::Nothing,
                     Word::PluginsNothing.shared(self.lang),
                 )
-                .hint(Word::PluginsHint.shared(self.lang))
+                .action(self.link(MARKET, Word::BrowseMarket.shared(self.lang), cx))
                 .into_any_element()
             } else {
                 Empty::new("loading", EmptyKind::Loading, "")
@@ -70,12 +86,32 @@ impl SettingsWindow {
                     .into_any_element()
             };
         }
-        let mut cards: Vec<&Card> = self.facts.cards.iter().collect();
-        cards.sort_by_key(|card| Some(card.plugin.as_str()) != self.first.as_deref());
-        let cards = cards.into_iter().map(|card| self.plugin(card, theme, cx));
+        let card = self.chosen.as_deref().and_then(|id| self.facts.card(id));
         Stack::new("plugins")
-            .children(cards.collect::<Vec<_>>())
+            .children(card.map(|card| self.plugin(card, theme, cx)))
+            .child(self.form.clone())
+            .child(self.link(LAYOUT, Word::LayoutTitle.shared(self.lang), cx))
             .into_any_element()
+    }
+
+    pub(super) fn plugin_switch(&self, card: &Card, cx: &Context<Self>) -> Draw {
+        let (this, plugin) = (cx.entity().downgrade(), card.plugin.clone());
+        let title = said(&card.title, self.lang);
+        let label = format!("{title}: {}", Word::PluginOpen.text(self.lang));
+        let supported = app_kernel::supports_runtime(card.runtime);
+        let is_on = supported && !matches!(card.status, Status::Off { .. });
+        let disabled = !supported || self.busy.contains(&plugin);
+        draw(move |_, _| {
+            let (this, plugin) = (this.clone(), plugin.clone());
+            Toggle::new("on", label.clone(), is_on)
+                .bare()
+                .disabled(disabled)
+                .on_change(move |on, window, cx| {
+                    let act = if on { Act::TurnOn } else { Act::TurnOff };
+                    let _ = this.update(cx, |this, cx| this.act(plugin.clone(), act, window, cx));
+                })
+                .into_any_element()
+        })
     }
 
     fn plugin(&self, card: &Card, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
@@ -83,7 +119,6 @@ impl SettingsWindow {
         let title = said(&card.title, lang);
         let (word, tone, detail) = state(card);
         let is_open = self.opened.as_ref() == Some(&card.plugin);
-        let is_on = !matches!(card.status, Status::Off { .. });
         let good = self.facts.shop.as_ref().and_then(|shop| shop.goods.iter().find(|good| good.id == card.plugin && good.can_update));
         let icon = card
             .icon
@@ -95,12 +130,13 @@ impl SettingsWindow {
             .wrap(true)
             .gap(Size::S)
             .child(Text::plain("title", title.clone()).bold(true))
+            .child(self.runtime_badge(card.runtime))
             .child(
                 Text::plain("version", card.version.clone())
                     .size(Size::Xs)
                     .paint(Tone::Dim),
             )
-            .child(Badge::text(word.shared(lang)).paint(tone));
+            .when(word != Word::NodeUnavailable, |heading| heading.child(Badge::text(word.shared(lang)).paint(tone)));
         let about = Stack::new("about")
             .gap(Size::Xs)
             .child(heading)
@@ -110,6 +146,9 @@ impl SettingsWindow {
                     .paint(Tone::Dim)
                     .lines(2),
             )
+            .when(word == Word::NodeUnavailable, |about| {
+                about.child(Text::plain("runtime-state", Word::NodeUnavailable.shared(lang)).size(Size::S).paint(Tone::Warn).lines(3))
+            })
             .children(detail.map(|why| {
                 Text::plain("why", SharedString::from(why.to_owned()))
                     .size(Size::S)
@@ -118,18 +157,6 @@ impl SettingsWindow {
             }))
             .children(good.and_then(|good| self.on_its_way(good)));
 
-        let (this, plugin) = (cx.entity().downgrade(), card.plugin.clone());
-        let toggle = Toggle::new(
-            "on",
-            format!("{title}: {}", Word::PluginOpen.text(lang)),
-            is_on,
-        )
-        .bare()
-        .disabled(self.busy.contains(&card.plugin))
-        .on_change(move |on, window, cx| {
-            let act = if on { Act::TurnOn } else { Act::TurnOff };
-            let _ = this.update(cx, |this, cx| this.act(plugin.clone(), act, window, cx));
-        });
         let (this, plugin) = (cx.entity().downgrade(), card.plugin.clone());
         let details = Button::icon_only(
             "details",
@@ -147,21 +174,6 @@ impl SettingsWindow {
                 cx.notify();
             });
         });
-        let (this, plugin) = (cx.entity().downgrade(), card.plugin.clone());
-        let gear = card.settings.then(|| {
-            Button::icon_only(
-                "gear",
-                "settings",
-                format!("{title}: {}", Word::PluginSettingsOpen.text(lang)),
-            )
-            .on_press(move |window, cx| {
-                let first = Some(plugin.clone());
-                let _ = this.update(cx, |this, cx| {
-                    this.turn(PLUGIN_SETTINGS, first, window, cx);
-                });
-            })
-        });
-
         let line = div()
             .w_full()
             .flex()
@@ -176,16 +188,29 @@ impl SettingsWindow {
                     .items_center()
                     .gap(theme.space(Size::S))
                     .children(good.filter(|good| good.moved.is_none()).and_then(|good| self.update_button(good, cx)))
-                    .children(gear)
-                    .child(toggle)
                     .child(details),
             );
         Stack::new(SharedString::from(card.plugin.clone()))
             .name(title)
-            .fill(Fill::Card)
-            .padded(Size::L)
             .gap(Size::L)
             .child(line)
+            .children(card.services.iter().enumerate().filter_map(|(at, service)| {
+                use app_kernel::ServicePhase;
+                let (word, tone) = match service.phase {
+                    ServicePhase::Ready if !is_open => return None,
+                    ServicePhase::Ready => (Word::ServiceReady, Tone::Good),
+                    ServicePhase::Starting => (Word::StateStarting, Tone::Info),
+                    ServicePhase::Missing => (Word::ServiceMissing, Tone::Warn),
+                    ServicePhase::Off => (Word::ServiceOff, Tone::Warn),
+                    ServicePhase::Failed => (Word::ServiceFailed, Tone::Danger),
+                };
+                let provider = service.provider.as_deref().map(|id| {
+                    self.facts.card(id).map_or_else(|| id.to_owned(), |p| format!("{} ({id})", said(&p.title, lang)))
+                });
+                let detail = [Some(service.name.clone()), provider, Some(word.text(lang).to_owned())]
+                    .into_iter().flatten().collect::<Vec<_>>().join(" · ");
+                Some(Text::plain(("service", at), detail).size(Size::S).paint(tone).lines(4))
+            }))
             .when(is_open, |made| made.child(self.more(card, theme, cx)))
             .into_any_element()
     }

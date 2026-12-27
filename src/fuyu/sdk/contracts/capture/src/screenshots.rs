@@ -15,17 +15,21 @@ pub const BAD_FOLDER: &str = "save-folder";
 /// What becomes of the picture besides going into the history.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Then {
     /// It is copied to the clipboard.
     #[default]
     Copy,
     /// It is saved as a file where the user wants screenshots.
     Save,
+    #[serde(other)]
+    Unknown,
 }
 
 /// A finished picture.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Take {
     /// The full path of a picture file. It is copied before the call answers, so the file may be
     /// removed right after.
@@ -34,14 +38,31 @@ pub struct Take {
     pub then: Then,
 }
 
+impl Take {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Take { with_path => path: String, with_then => then: Then });
+
 /// The picture was taken on. The user sees the same card as after a capture.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Taken {
     /// For [`Then::Save`]: the full path of the new file, with forward slashes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
 }
+
+impl Taken {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Taken { with_path => path: Option<String> });
 
 service! {
     /// Pictures treated as screenshots.

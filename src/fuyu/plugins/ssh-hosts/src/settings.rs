@@ -19,9 +19,7 @@ pub fn render_settings(app: &SshHosts, env: &Env) -> Node {
             let mut field = Field::new(
                 "status:old",
                 env.t("page.retryImport"),
-                Control::Button {
-                    label: env.t("page.retry").to_owned(),
-                },
+                Control::button(env.t("page.retry").to_owned()),
             );
             field.help = env.t(old_problem.key()).to_owned();
             status_rows.push(field);
@@ -30,146 +28,99 @@ pub fn render_settings(app: &SshHosts, env: &Env) -> Node {
             status_rows.push(Field::new(
                 "status:config",
                 env.t("host.section"),
-                Control::Status {
-                    text: env.tf("error.sshConfigRead", &[("reason", reason)]),
-                    tone: Tone::Danger,
-                },
+                Control::status(env.tf("error.sshConfigRead", &[("reason", reason)]), Tone::Danger),
             ));
         }
         if let Some(problem) = &app.screen.problem {
             status_rows.push(Field::new(
                 "status:problem",
                 env.t("page.title"),
-                Control::Status {
-                    text: problem.words(env),
-                    tone: Tone::Danger,
-                },
+                Control::status(problem.words(env), Tone::Danger),
             ));
         }
         if let Some(notice) = &app.screen.notice {
             status_rows.push(Field::new(
                 "status:notice",
                 env.t("page.shortTitle"),
-                Control::Status {
-                    text: notice.words(env),
-                    tone: Tone::Good,
-                },
+                Control::status(notice.words(env), Tone::Good),
             ));
         }
-        sections.push(Section {
-            title: String::new(),
-            hint: String::new(),
-            rows: status_rows,
-        });
+        sections.push(Section::new(status_rows).with_title(String::new()).with_hint(String::new()));
     }
 
     let mut copy_field = Field::new(
         "proxy:copy",
         env.t("proxy.copy"),
-        Control::Button {
-            label: env.t("proxy.copy").to_owned(),
-        },
+        Control::button(env.t("proxy.copy").to_owned()),
     );
     if app.screen.proxy.is_none() {
         copy_field.disabled = env.t("proxy.looking").to_owned();
     }
-    sections.push(Section {
-        title: env.t("proxy.section").to_owned(),
-        hint: env.t("page.keyOnlyHint").to_owned(),
-        rows: vec![
+    sections.push(Section::new(vec![
             Field::new(
                 "proxy:current",
                 env.t("proxy.current"),
-                Control::Status {
-                    text: proxy_text(app, env),
-                    tone: Tone::Plain,
-                },
+                Control::status(proxy_text(app, env), Tone::Plain),
             ),
             copy_field,
             Field::new(
                 "proxy:refresh",
                 env.t("page.refresh"),
-                Control::Button {
-                    label: env.t("page.refresh").to_owned(),
-                },
+                Control::button(env.t("page.refresh").to_owned()),
             ),
-        ],
-    });
+        ])
+        .with_title(env.t("proxy.section").to_owned())
+        .with_hint(env.t("page.keyOnlyHint").to_owned()));
 
-    sections.push(Section {
-        title: env.t("host.editTitle").to_owned(),
-        hint: env.t("host.editHint").to_owned(),
-        rows: vec![
+    sections.push(Section::new(vec![
             Field::new(
                 "add:host",
                 env.t("host.address"),
-                Control::Text {
-                    value: app.screen.draft_host.clone(),
-                    placeholder: env.t("host.addressPlaceholder").to_owned(),
-                },
+                Control::text(app.screen.draft_host.clone(), env.t("host.addressPlaceholder").to_owned()),
             ),
             Field::new(
                 "add:port",
                 env.t("host.port"),
-                Control::Text {
-                    value: app.screen.draft_port.clone(),
-                    placeholder: env.t("host.portPlaceholder").to_owned(),
-                },
+                Control::text(app.screen.draft_port.clone(), env.t("host.portPlaceholder").to_owned()),
             ),
             Field::new(
                 "add:user",
                 env.t("host.user"),
-                Control::Text {
-                    value: app.screen.draft_user.clone(),
-                    placeholder: env.t("host.userPlaceholder").to_owned(),
-                },
+                Control::text(app.screen.draft_user.clone(), env.t("host.userPlaceholder").to_owned()),
             ),
             Field::new(
                 "add:name",
                 env.t("host.name"),
-                Control::Text {
-                    value: app.screen.draft_name.clone(),
-                    placeholder: env.t("host.namePlaceholder").to_owned(),
-                },
+                Control::text(app.screen.draft_name.clone(), env.t("host.namePlaceholder").to_owned()),
             ),
             Field::new(
                 "add:save",
                 env.t("host.add"),
-                Control::Button {
-                    label: env.t("host.save").to_owned(),
-                },
+                Control::button(env.t("host.save").to_owned()),
             ),
-        ],
-    });
+        ])
+        .with_title(env.t("host.editTitle").to_owned())
+        .with_hint(env.t("host.editHint").to_owned()));
 
     let all_names = app.all_host_names();
     let filtered = app.filtered_host_names();
     let mut host_rows = vec![Field::new(
         "filter:query",
         env.t("page.search"),
-        Control::Text {
-            value: app.screen.query.clone(),
-            placeholder: env.t("page.searchPlaceholder").to_owned(),
-        },
+        Control::text(app.screen.query.clone(), env.t("page.searchPlaceholder").to_owned()),
     )];
 
     if all_names.is_empty() {
         host_rows.push(Field::new(
             "hosts:empty",
             env.t("page.empty"),
-            Control::Status {
-                text: env.t("page.emptyHint").to_owned(),
-                tone: Tone::Dim,
-            },
+            Control::status(env.t("page.emptyHint").to_owned(), Tone::Dim),
         ));
     } else if filtered.is_empty() {
         host_rows.push(Field::new(
             "hosts:nomatch",
             env.t("host.section"),
-            Control::Status {
-                text: env.t("page.noMatch").to_owned(),
-                tone: Tone::Dim,
-            },
+            Control::status(env.t("page.noMatch").to_owned(), Tone::Dim),
         ));
     } else {
         for host in filtered.iter().take(FORM_HOST_LIMIT) {
@@ -187,9 +138,7 @@ pub fn render_settings(app: &SshHosts, env: &Env) -> Node {
                 host_rows.push(Field::new(
                     format!("host:rm:{host}"),
                     env.tf("host.remove", &[("name", host)]),
-                    Control::Button {
-                        label: env.tf("host.remove", &[("name", host)]),
-                    },
+                    Control::button(env.tf("host.remove", &[("name", host)])),
                 ));
             }
         }
@@ -197,22 +146,17 @@ pub fn render_settings(app: &SshHosts, env: &Env) -> Node {
             host_rows.push(Field::new(
                 "hosts:more",
                 env.t("host.section"),
-                Control::Status {
-                    text: env.tf(
+                Control::status(env.tf(
                         "page.filteredNote",
                         &[("total", &filtered.len()), ("shown", &FORM_HOST_LIMIT)],
-                    ),
-                    tone: Tone::Dim,
-                },
+                    ), Tone::Dim),
             ));
         }
     }
 
-    sections.push(Section {
-        title: env.t("host.section").to_owned(),
-        hint: env.tf("host.sectionHint", &[("on", &app.hosts.enabled.len())]),
-        rows: host_rows,
-    });
+    sections.push(Section::new(host_rows)
+        .with_title(env.t("host.section").to_owned())
+        .with_hint(env.tf("host.sectionHint", &[("on", &app.hosts.enabled.len())])));
 
     if !filtered.is_empty() {
         let mut tunnel_rows = Vec::new();
@@ -230,10 +174,7 @@ pub fn render_settings(app: &SshHosts, env: &Env) -> Node {
             let mut port_field = Field::new(
                 format!("tunnel:port:{host}"),
                 env.tf("tunnel.port", &[("host", host)]),
-                Control::Text {
-                    value: shown_port,
-                    placeholder: env.t("tunnel.portPlaceholder").to_owned(),
-                },
+                Control::text(shown_port, env.t("tunnel.portPlaceholder").to_owned()),
             );
             port_field.help = status_words;
             tunnel_rows.push(port_field);
@@ -261,16 +202,12 @@ pub fn render_settings(app: &SshHosts, env: &Env) -> Node {
                 tunnel_rows.push(Field::new(
                     format!("tunnel:yes:{host}"),
                     prompt,
-                    Control::Button {
-                        label: env.t("tunnel.yes").to_owned(),
-                    },
+                    Control::button(env.t("tunnel.yes").to_owned()),
                 ));
                 tunnel_rows.push(Field::new(
                     format!("tunnel:no:{host}"),
                     format!("{host} · {}", env.t("tunnel.no")),
-                    Control::Button {
-                        label: env.t("tunnel.no").to_owned(),
-                    },
+                    Control::button(env.t("tunnel.no").to_owned()),
                 ));
             }
 
@@ -278,19 +215,15 @@ pub fn render_settings(app: &SshHosts, env: &Env) -> Node {
                 let mut copy_export = Field::new(
                     format!("tunnel:copy:{host}"),
                     format!("{host} · {}", env.t("tunnel.copyExport")),
-                    Control::Button {
-                        label: env.t("tunnel.copyExport").to_owned(),
-                    },
+                    Control::button(env.t("tunnel.copyExport").to_owned()),
                 );
                 copy_export.help = export_line(entry.remote_port);
                 tunnel_rows.push(copy_export);
             }
         }
-        sections.push(Section {
-            title: env.t("tunnel.section").to_owned(),
-            hint: env.t("tunnel.sectionHint").to_owned(),
-            rows: tunnel_rows,
-        });
+        sections.push(Section::new(tunnel_rows)
+            .with_title(env.t("tunnel.section").to_owned())
+            .with_hint(env.t("tunnel.sectionHint").to_owned()));
     }
 
     form(sections).on(Act::FormChanged).into()

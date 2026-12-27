@@ -2,6 +2,7 @@ use std::{fs::File, io::Read as _};
 
 use app_system_base::{
     Error, Result,
+    blob::Blobs,
     path::{from_slash, to_slash},
     trace::{Touch, record_file},
 };
@@ -62,7 +63,7 @@ fn outgoing(shared: &Shared, writer: &str, content: Content) -> Result<Outgoing>
     let text_of = |data: Data| -> Result<String> {
         let bytes = match data {
             Data::Inline(text) => text.into_bytes(),
-            Data::Blob(blob) => shared.blobs.bytes(writer, blob)?.to_vec(),
+            Data::Blob(id) => blob(&shared.blobs, writer, id)?,
             Data::Path(path) => file(shared, writer, &path)?,
         };
         fits(bytes.len())?;
@@ -73,7 +74,7 @@ fn outgoing(shared: &Shared, writer: &str, content: Content) -> Result<Outgoing>
             Data::Inline(text) => STANDARD
                 .decode(text)
                 .map_err(|_| Error::invalid("the picture is not Base64"))?,
-            Data::Blob(blob) => shared.blobs.bytes(writer, blob)?.to_vec(),
+            Data::Blob(id) => blob(&shared.blobs, writer, id)?,
             Data::Path(path) => file(shared, writer, &path)?,
         };
         fits(bytes.len())?;
@@ -99,6 +100,19 @@ fn fits(length: usize) -> Result<()> {
         return Err(Error::invalid("that is too large for the clipboard"));
     }
     Ok(())
+}
+
+fn blob(blobs: &Blobs, writer: &str, id: u64) -> Result<Vec<u8>> {
+    let size = blobs.size(writer, id)?;
+    if size > MAX_FIELD_BYTES as u64 {
+        return Err(Error::invalid("that is too large for the clipboard"));
+    }
+    let mut reader = blobs.reader(writer, id)?;
+    let mut bytes = vec![0; size as usize];
+    reader
+        .read_exact(&mut bytes)
+        .map_err(|error| Error::failed(error.to_string()))?;
+    Ok(bytes)
 }
 
 fn existing(shared: &Shared, writer: &str, path: &str) -> Result<String> {
@@ -137,4 +151,28 @@ fn file(shared: &Shared, writer: &str, path: &str) -> Result<Vec<u8>> {
         .read_to_end(&mut bytes)
         .map_err(missing)?;
     Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{self, Read};
+    use app_system_base::{Code, place::Places, test_dir::TestDir, trace};
+    use super::*;
+
+    #[test]
+    fn oversized_blobs_are_refused_before_opening_the_backing_file() {
+        let dir = TestDir::new("clipboard-blob-limit");
+        let folder = dir.join("spill");
+        let root = dir.join("data");
+        let places = Places::new(std::sync::Arc::new(move |owner| root.join(owner)), trace::silent());
+        let blobs = Blobs::new(folder.clone(), places);
+        let mut input = io::repeat(0).take(MAX_FIELD_BYTES as u64 + 1);
+        let id = blobs.put_from("a", &mut input).unwrap();
+        let file = std::fs::read_dir(folder).unwrap().next().unwrap().unwrap().path();
+        std::fs::remove_file(file).unwrap();
+        assert_eq!(blob(&blobs, "a", id).unwrap_err().code, Code::Invalid);
+        let small = blobs.put("a", b"abc".to_vec()).unwrap();
+        blobs.lend("a", small, "b", 10).unwrap();
+        assert_eq!(blob(&blobs, "b", small).unwrap_err().code, Code::NotFound);
+    }
 }

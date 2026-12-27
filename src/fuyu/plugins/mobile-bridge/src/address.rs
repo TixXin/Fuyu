@@ -100,7 +100,7 @@ pub fn announce(desktop: &str, name: &str, public: &str, listen: Listen) -> Anno
     let name = cut(&clean, 64 - moved.len()) + &moved;
     let txt = vec!["v=1".to_owned(), format!("id={desktop}"), format!("n={name}"), format!("pk={public}")];
     let own: String = desktop.chars().take(40).collect();
-    Announce { service: SERVICE.to_owned(), name: format!("{own}-n"), port: listen.port, txt }
+    Announce::new().with_service(SERVICE.to_owned()).with_name(format!("{own}-n")).with_port(listen.port).with_txt(txt)
 }
 
 pub fn is_relay_url(url: &str) -> bool {
@@ -115,7 +115,7 @@ mod tests {
     use super::*;
 
     fn card(name: &str, address: &str) -> Card {
-        Card { name: name.into(), address: address.into(), netmask: "255.255.255.0".into(), mac: "0a-1b-2c-3d-4e-5f".into(), internal: false }
+        Card::new().with_name(name.into()).with_address(address.into()).with_netmask("255.255.255.0".into()).with_mac("0a-1b-2c-3d-4e-5f".into()).with_internal(false)
     }
 
     #[test]
@@ -127,7 +127,7 @@ mod tests {
             card("utun4", "10.9.0.2"),
             card("Tailscale", "100.101.2.3"),
             card("Wi-Fi", "8.8.8.8"),
-            Card { internal: true, ..card("Loopback", "10.0.0.1") },
+            card("Loopback", "10.0.0.1").with_internal(true),
         ];
         let found = endpoints(&cards, 47821);
         assert_eq!(found.lan, ["ws://192.168.1.5:47821/ws"]);
@@ -141,9 +141,9 @@ mod tests {
         let good = card("Ethernet", "192.168.1.5");
         assert_eq!(wake_targets(&[good.clone(), good.clone()]), [Wake { mac: "0A:1B:2C:3D:4E:5F".into(), broadcast: "192.168.1.255".into() }]);
         let odd = [
-            Card { mac: "00:00:00:00:00:00".into(), ..good.clone() },
-            Card { netmask: "255.0.255.0".into(), ..good.clone() },
-            Card { netmask: "0.0.0.0".into(), ..good },
+            good.clone().with_mac("00:00:00:00:00:00".into()),
+            good.clone().with_netmask("255.0.255.0".into()),
+            good.with_netmask("0.0.0.0".into()),
         ];
         assert!(wake_targets(&odd).is_empty());
     }

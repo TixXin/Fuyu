@@ -25,6 +25,7 @@ pub(super) fn popover(made: &view::Popover, id: SharedString, at: &At, window: &
         view::OpenOn::Click => How::Click,
         view::OpenOn::Hover => How::Hover,
         view::OpenOn::Hold => How::Hold,
+        _ => How::Click,
     });
     if made.centred {
         popover = popover.in_the_middle();

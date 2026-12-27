@@ -50,10 +50,7 @@ impl Meter for Made {
     }
 
     fn cpu_temperature(&self) -> CpuTemperature {
-        CpuTemperature {
-            sensor_c: Some(50.0),
-            zone_c: None,
-        }
+        CpuTemperature::new().with_sensor_c(Some(50.0)).with_zone_c(None)
     }
 
     fn gpu(&self, _: GpuRequest) -> Result<GpuSource> {
@@ -147,10 +144,7 @@ fn the_network_has_no_speed_before_there_are_two_counts() {
     let made = Made::default();
     *lock(&made.cards) = vec![vec![card("a", 0, 0)], vec![card("a", 1 << 20, 0)]];
     let sysinfo = Sysinfo::new(Arc::new(made));
-    let request = BaseRequest {
-        network: true,
-        ..BaseRequest::default()
-    };
+    let request = BaseRequest::new().with_network(true);
     let begun = Instant::now();
     assert_eq!(sysinfo.base(request).unwrap().network, None);
     let speed = sysinfo.base(request).unwrap().network.unwrap();

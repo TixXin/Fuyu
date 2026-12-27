@@ -257,12 +257,11 @@ impl Players for Sessions {
             .map(|genres| genres.into_iter().map(|one| one.to_string()).collect())
             .unwrap_or_else(|_| Vec::new());
         Ok(Song {
-            track: Track {
-                title: text(told.Title()),
-                artist: text(told.Artist()),
-                album: text(told.AlbumTitle()),
-                id: number::song_number(genres),
-            },
+            track: Track::new()
+                .with_title(text(told.Title()))
+                .with_artist(text(told.Artist()))
+                .with_album(text(told.AlbumTitle()))
+                .with_id(number::song_number(genres)),
             artwork: told.Thumbnail().is_ok(),
         })
     }
@@ -278,20 +277,19 @@ impl Players for Sessions {
         };
         let can = info.Controls().map_or_else(
             |_| Can::default(),
-            |takes| Can {
-                play_pause: [
+            |takes| Can::new()
+                .with_play_pause([
                     takes.IsPlayPauseToggleEnabled(),
                     takes.IsPlayEnabled(),
                     takes.IsPauseEnabled(),
                 ]
                 .into_iter()
-                .any(yes),
-                next: yes(takes.IsNextEnabled()),
-                previous: yes(takes.IsPreviousEnabled()),
-                seek: yes(takes.IsPlaybackPositionEnabled()),
-                shuffle: yes(takes.IsShuffleEnabled()),
-                repeat: yes(takes.IsRepeatEnabled()),
-            },
+                .any(yes))
+                .with_next(yes(takes.IsNextEnabled()))
+                .with_previous(yes(takes.IsPreviousEnabled()))
+                .with_seek(yes(takes.IsPlaybackPositionEnabled()))
+                .with_shuffle(yes(takes.IsShuffleEnabled()))
+                .with_repeat(yes(takes.IsRepeatEnabled())),
         );
         let repeat = info.AutoRepeatMode().and_then(|mode| mode.Value()).ok();
         Ok(Playing {

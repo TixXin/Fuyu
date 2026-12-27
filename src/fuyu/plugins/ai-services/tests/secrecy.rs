@@ -17,17 +17,17 @@ fn page() -> Surface {
 }
 
 fn fill(world: &mut World, row: &str, value: Value) {
-    let act = UserAct { action: Action("\"Form\"".to_owned()), list: None, row: Some(row.to_owned()), value: Some(value) };
+    let act = UserAct::new(Action::new("\"Form\"".to_owned())).with_list(None).with_row(Some(row.to_owned())).with_value(Some(value));
     world.send(Inbound::Act { surface: page(), act, seq: 0 });
 }
 
 fn ask() -> Ask {
-    Ask { messages: vec![Message::user("在吗")], ..Ask::default() }
+    Ask::new(vec![Message::user("在吗")])
 }
 
 fn kept(world: &World, name: &str) -> Option<String> {
-    let caller = Caller { path: vec![PLUGIN.into()], ..Caller::default() };
-    let mut future = world.secrets.get(caller, Get { name: name.to_owned(), plugin: None });
+    let caller = Caller::new().with_path(vec![PLUGIN.into()]);
+    let mut future = world.secrets.get(caller, Get::new(name.to_owned()).with_plugin(None));
     match future.as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop())) {
         std::task::Poll::Ready(found) => found.ok().map(|secret| secret.value),
         std::task::Poll::Pending => panic!("the fake answers at once"),
@@ -83,7 +83,7 @@ fn a_key_is_found_nowhere_but_in_the_key_store() {
 fn a_custom_key_stays_with_the_address_it_was_typed_for() {
     let mut world = World::new(custom("https://one.example.com/v1"));
     fill(&mut world, "key", json!(FAKE_KEY));
-    let translate = Translate { text: "hello".to_owned(), ..Translate::default() };
+    let translate = Translate::new("hello".to_owned());
     world.said("你好");
     world.call("translator/v1", "translate", &translate).unwrap();
     fill(&mut world, "address", json!("https://one.example.com/v2"));
@@ -126,7 +126,7 @@ fn a_custom_key_stays_with_the_address_it_was_typed_for() {
 
 #[test]
 fn a_key_from_before_the_rule_goes_nowhere_until_the_user_says_where() {
-    let translate = Translate { text: "hello".to_owned(), ..Translate::default() };
+    let translate = Translate::new("hello".to_owned());
     let mut world = World::new(custom("https://one.example.com/v1")).with_key("custom");
     let failure = world.call("translator/v1", "translate", &translate).unwrap_err();
     assert_eq!(failure.code, "translation.keyAddressUnknown");
@@ -158,7 +158,7 @@ fn a_key_from_before_the_rule_goes_nowhere_until_the_user_says_where() {
 fn a_list_of_addresses_that_cannot_be_read_approves_none() {
     let mut world = World::new(custom("https://one.example.com/v1")).with_key("custom");
     world.secrets.put(PLUGIN, "custom-key-origins", "not a list");
-    let translate = Translate { text: "hello".to_owned(), ..Translate::default() };
+    let translate = Translate::new("hello".to_owned());
     assert_eq!(world.code("translator/v1", "translate", &translate), "translation.keyAddressChanged");
     assert!(world.net.asked().is_empty());
 }
@@ -177,7 +177,7 @@ fn a_reason_is_dropped_when_the_key_cannot_be_read_to_hide_it() {
     let id = world.begin("@fuyu/ask", "ai/v1", "ask", &ask());
     let net = world.held("net/v1");
     world.part(net, &common::head(400, "application/json"));
-    world.part(net, &fuyu_system_net::net::Chunk::Text { text: json!({ "error": { "message": format!("odd {FAKE_KEY}") } }).to_string() });
+    world.part(net, &fuyu_system_net::net::Chunk::text(json!({ "error": { "message": format!("odd {FAKE_KEY}") } }).to_string()));
     world.secrets.set_unreadable(true);
     world.finish(net);
     let failure = world.result(id).unwrap().unwrap_err();
@@ -200,7 +200,7 @@ fn an_answer_that_comes_never_reads_the_key() {
 #[test]
 fn a_reply_about_a_key_that_is_gone_is_not_repeated() {
     let world = World::new(using("openai", "gpt"));
-    let sent = SecretHeader { name: "authorization".to_owned(), secret: "openai".to_owned(), host: "api.openai.com:443".to_owned(), prefix: "Bearer ".to_owned() };
+    let sent = SecretHeader::new("authorization".to_owned(), "openai".to_owned(), "api.openai.com:443".to_owned()).with_prefix("Bearer ".to_owned());
     let trouble = Trouble { raw: format!("no such key {FAKE_KEY}"), ..Trouble::new("translation.key") };
     let mut future = std::pin::pin!(ai_services::keys::clean(world.secrets.as_ref(), Some(&sent), trouble));
     let std::task::Poll::Ready(cleaned) = std::future::Future::poll(future.as_mut(), &mut std::task::Context::from_waker(std::task::Waker::noop())) else { panic!("the fake answers at once") };

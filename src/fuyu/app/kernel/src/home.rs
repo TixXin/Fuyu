@@ -10,9 +10,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::files;
 
-pub const POINTER: &str = "home.json";
+pub const POINTER: &str = "home-next.json";
+pub const PREVIOUS_POINTER: &str = "home.json";
 pub const PORTABLE: &str = "fuyu-portable.txt";
 pub const LOCK: &str = "fuyu.lock";
+pub const LOCAL_LOCK: &str = "fuyu-instance.lock";
 const BESIDE: &str = "data";
 const PROBE: &str = ".fuyu-write-test";
 const REFRESH: Duration = Duration::from_secs(60);
@@ -50,14 +52,29 @@ fn writable(folder: &Path) -> bool {
     wrote.is_ok()
 }
 
-fn pointed(app_data: &Path) -> Option<PathBuf> {
+fn pointed(file: &Path) -> Option<PathBuf> {
     #[derive(Deserialize)]
     struct Pointer {
         home: String,
     }
-    let text = std::fs::read_to_string(app_data.join(POINTER)).ok()?;
+    let text = std::fs::read_to_string(file).ok()?;
     let pointer: Pointer = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
     absolute(&pointer.home)
+}
+
+pub fn previous(app_data: &Path) -> Option<PathBuf> {
+    match app_data.join(POINTER).symlink_metadata() {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => pointed(&app_data.join(PREVIOUS_POINTER)),
+        _ => None,
+    }
+}
+
+pub fn keep_previous(app_data: &Path, home: &Path) -> io::Result<()> {
+    if previous(app_data).as_deref() == Some(home) {
+        let note = serde_json::json!({ "home": home });
+        files::write(&app_data.join(POINTER), &serde_json::to_vec(&note)?)?;
+    }
+    Ok(())
 }
 
 fn absolute(path: &str) -> Option<PathBuf> {
@@ -81,7 +98,7 @@ impl Search<'_> {
             ready
         }) {
             (path, Source::Portable)
-        } else if let Some(path) = pointed(self.app_data) {
+        } else if let Some(path) = pointed(&self.app_data.join(POINTER)) {
             (path, Source::Pointed)
         } else if let Some(path) = self.usual {
             (path.to_owned(), Source::Usual)
@@ -139,13 +156,14 @@ pub fn taken(home: &Path, computer: &str) -> Taken {
 fn judge(read: io::Result<Option<Vec<u8>>>, computer: &str, now: u64) -> Taken {
     let bytes = match read {
         Ok(None) => return Taken::Free,
+        Ok(Some(bytes)) if bytes.is_empty() => return Taken::Free,
         Ok(Some(bytes)) => bytes,
         Err(_) => return Taken::Unclear { computer: None },
     };
     let Ok(lock) = serde_json::from_slice::<Lock>(&bytes) else {
         return Taken::Unclear { computer: None };
     };
-    if lock.computer.to_lowercase() == computer.to_lowercase() {
+    if !computer.is_empty() && lock.computer.to_lowercase() == computer.to_lowercase() {
         return Taken::Free;
     }
     match now.checked_sub(lock.at) {
@@ -197,7 +215,6 @@ fn sign(path: &Path, computer: &str) -> io::Result<()> {
 
 pub fn hold(home: &Path, computer: &str) -> io::Result<Held> {
     let (path, computer) = (home.join(LOCK), computer.to_owned());
-    sign(&path, &computer)?;
     let (stop, stopped) = mpsc::channel::<()>();
     let (at, name) = (path.clone(), computer.clone());
     let refresh = std::thread::Builder::new()
@@ -207,6 +224,7 @@ pub fn hold(home: &Path, computer: &str) -> io::Result<Held> {
                 let _ = sign(&at, &name);
             }
         })?;
+    sign(&path, &computer)?;
     Ok(Held {
         path,
         computer,

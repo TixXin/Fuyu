@@ -42,7 +42,7 @@ impl World {
 
     fn held(&self, id: u64) -> bool {
         let caller = Caller::of(&Arc::from(OWN));
-        let mut size = self.blob.size(caller, Id { id });
+        let mut size = self.blob.size(caller, Id::new(id));
         matches!(size.as_mut().poll(&mut Context::from_waker(Waker::noop())), Poll::Ready(Ok(_)))
     }
 

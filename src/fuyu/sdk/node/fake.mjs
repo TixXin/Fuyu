@@ -1,0 +1,334 @@
+import { isDeepStrictEqual } from 'node:util'
+import { setImmediate } from 'node:timers/promises'
+import { decode, encode, error, failure, messageLimit, size, stringifyWire } from './codec.mjs'
+import { IntentsV1, NotificationsV1, ServicesV1, points, protocol } from './generated/services.mjs'
+import { Services } from './service.mjs'
+import { createRuntime } from './runtime.mjs'
+import { page, surface } from './view.mjs'
+import { declarationKey, keyOf } from './widgets.mjs'
+
+function* controls(value, location = {}) {
+  if (!value || typeof value !== 'object') return
+  for (const [kind, item] of Object.entries(value)) {
+    if (!item || typeof item !== 'object') continue
+    yield { kind, item, location }
+    if (kind === 'buttons') {
+      for (const b of item) yield { kind: 'button', item: b, location }
+    } else if (kind === 'list' || kind === 'table') {
+      for (const r of item.rows ?? []) {
+        const at = { list: item.id, row: r.id }
+        yield { kind: 'row', item: r, location: at }
+        yield* controls(r, at)
+      }
+      yield* controls(item.empty, location)
+    } else yield* controls(item, location)
+  }
+}
+
+export class Fake {
+  #id = 0n
+  #now = 1800000000000n
+  #points
+  #provides
+  #start = { protocol, settings: {}, locale: 'zh-CN', utc_offset_min: 480, data_dir: '', system: 'windows' }
+  #runtime
+  #host
+  #queue = []
+  #taking = false
+  #slots = new Map()
+  #frames = new Map()
+  #widgetUpdates = []
+  #calls = new Map()
+  #watches = new Map()
+  #changed = []
+  #edits = []
+  #saved
+  #names = []
+  #afresh = false
+  messages = []
+  problems = []
+  memory = null
+
+  constructor(plugin, options = {}) {
+    this.#runtime = createRuntime(plugin, {
+      ...options, now: () => this.#now, diagnostic: p => this.problems.push(p), push: batch => this.#take(batch)
+    })
+    this.#host = new Services(reply => this.send(reply), () => ({ now: () => this.#now }), null, null, null)
+  }
+
+  manifest(packageJson) {
+    const manifest = packageJson.fuyu ?? packageJson
+    this.#points = new Set((manifest.points ?? []).map(p => declarationKey(surface(decode('api.Point', p.kind), p.id))))
+    this.#provides = new Set(manifest.provides ?? [])
+    for (const field of manifest.settings ?? []) {
+      if (Object.hasOwn(field, 'default') && !Object.hasOwn(this.#start.settings, field.key)) this.setting(field.key, field.default)
+    }
+    return this
+  }
+  locale(value) { this.#start.locale = value; return this }
+  system(value) { this.#start.system = value; return this }
+  setting(key, value) { this.#start.settings = { ...this.#start.settings, [key]: value }; return this }
+  state(value) { this.#start.state = value; return this }
+  at(ms) { this.#now = ms; return this }
+  utcOffset(minutes) { this.#start.utc_offset_min = minutes; return this }
+  serve(contract, impl) { this.#host.provide(contract, impl); return this }
+  now() { return this.#now }
+  pass(ms) { this.#now += ms }
+  plugin() { return this.#runtime.state }
+  saved() { return this.#saved }
+  serves() { return this.#names }
+  calls() { return [...this.#calls.values()] }
+  watches() { return [...this.#watches.values()] }
+  wantsAfresh() { return this.#afresh }
+  takeChanged() { return this.#changed.splice(0) }
+  takeEdits() { return this.#edits.splice(0) }
+  takeWidgetUpdates() { return this.#widgetUpdates.splice(0) }
+  trail(id, instance) { return this.#slots.get(keyOf(surface(points.Collapsed, id, instance))) }
+  banner(id, instance) { return this.#slots.get(keyOf(surface(points.Banner, id, instance))) }
+  line(id, instance) { return this.#slots.get(keyOf(surface(points.Line, id, instance))) }
+  hover(id, instance) { return this.#slots.get(keyOf(surface(points.Hover, id, instance))) }
+
+  start() {
+    this.#saved = this.#start.state
+    this.#names = this.#ask('start', { ...this.#start, memory: this.memory }).serves
+    if (this.#provides && !isDeepStrictEqual(this.#provides, new Set(this.#names))) throw Error('Ready.serves differs from provides')
+    return this
+  }
+  send(message) {
+    if (size(stringifyWire([message])) > messageLimit) throw error('too-large', 'Inbound message exceeds 4 MiB')
+    const batch = this.#runtime.turn([message])
+    if (message?.render?.surface) {
+      const { id, surface, frame } = message.render
+      const key = keyOf(surface)
+      const request = Number.isSafeInteger(id) ? BigInt(id) : id
+      if (batch.some(m => m.done && m.done.id === request)) this.#frames.set(key, decode('api.ViewFrame', frame))
+      else this.#frames.delete(key)
+    }
+    if (message?.visible?.surface && message.visible.visible === false) this.#frames.delete(keyOf(message.visible.surface))
+    this.#take(batch)
+    if (message?.stop) {
+      this.#frames.clear()
+      this.#watches.clear()
+    }
+    return batch
+  }
+  #ask(tag, fields) {
+    const id = ++this.#id
+    const answers = this.send({ [tag]: { ...fields, id } })
+    const problem = answers.find(m => m.failed?.id === id)?.failed.failure
+    if (problem) throw error(problem.code, problem.message, problem.permission)
+    const result = answers.find(m => m.done?.id === id)
+    if (!result && tag === 'command' && fields.input?.image !== undefined) return
+    if (!result) throw Error('Missing reply to ' + tag)
+    return result.done.body
+  }
+  #take(batch) {
+    this.#queue.push(...batch)
+    if (this.#taking) return
+    this.#taking = true
+    try {
+      for (let i = 0; this.#queue.length; i++) {
+        if (i >= 10000) throw Error('Fake host did not settle')
+        const message = this.#queue.shift()
+        this.messages.push(message)
+        const [[tag, m]] = Object.entries(message)
+        switch (tag) {
+          case 'state': this.#saved = m.body; break
+          case 'memory': this.memory = m.body; break
+          case 'changed': this.#changed.push(m); break
+          case 'edit': this.#edits.push(m); break
+          case 'widget.update': this.#widgetUpdates.push(m); break
+          case 'afresh': this.#afresh = m.wanted; break
+          case 'put':
+            if (this.#points && !this.#points.has(declarationKey(m.surface))) throw Error('Undeclared surface: ' + m.surface.id)
+            this.#slots.set(keyOf(m.surface), m.content)
+            break
+          case 'remove':
+            if (this.#slots.delete(keyOf(m.surface)) && m.surface.point === points.Banner) {
+              this.send({ closed: { surface: m.surface, why: 'withdrawn' } })
+            }
+            break
+          case 'watch': this.#watches.set(m.id, m); break
+          case 'unwatch': this.#watches.delete(m.id); break
+          case 'cancel': this.#host.cancel(m.id); this.#calls.delete(m.id); break
+          case 'call':
+            if (!this.#host.names().includes(m.service)) this.#calls.set(m.id, m)
+            else {
+              try { this.#host.serve({ ...m, caller: ['@test/plugin'] }) }
+              catch (e) { this.send({ failed: { id: m.id, failure: failure(e) } }) }
+            }
+            break
+        }
+      }
+    } finally { this.#taking = false }
+  }
+
+  async settle() { await setImmediate() }
+  reply(id, body) { this.#calls.delete(id); this.send({ done: { id, body } }) }
+  part(id, body) { this.send({ part: { id, body } }) }
+  fail(id, code, message) {
+    this.#calls.delete(id)
+    this.#watches.delete(id)
+    this.send({ failed: { id, failure: { code, message } } })
+  }
+  emit(spec, value, param = null) {
+    const input = encode(spec.input, param)
+    const body = encode(spec.output, value)
+    const matches = this.watches().filter(m => m.service === spec.service && m.signal === spec.signal &&
+      m.kind === spec.kind && isDeepStrictEqual(m.body, input))
+    for (const m of matches) this.send({ signal: { watch: m.id, seq: ++this.#id, body } })
+    return matches.length
+  }
+  render(s = page(), frame = this.#frames.get(keyOf(s)) ?? { width: 400, height: 400, dark: false }) {
+    return decode('view.Node', this.#ask('render', { surface: s, frame }))
+  }
+  rows(s, list, from, to) {
+    return decode('view.Rows', this.#ask('rows', { surface: s, list, from, to })).rows
+  }
+  show(surface = page()) { this.send({ visible: { surface, visible: true } }) }
+  hide(surface = page()) { this.send({ visible: { surface, visible: false } }) }
+  act(surface, act) { this.send({ act: { surface, seq: ++this.#id, act } }) }
+  command(command, input) { this.#ask('command', input === undefined ? { command } : { command, input }) }
+  changeSettings(values) {
+    this.#start.settings = { ...this.#start.settings, ...values }
+    this.send({ settings: { values: this.#start.settings } })
+  }
+  deliverBanner(id, revision, state, instance) {
+    this.send({ delivery: { surface: surface(points.Banner, id, instance), revision, state } })
+  }
+  closeBanner(id, why, instance) {
+    const s = surface(points.Banner, id, instance)
+    this.#slots.delete(keyOf(s))
+    this.send({ closed: { surface: s, why } })
+  }
+  #find(s, test) {
+    const tree = s.point === points.Banner ? this.banner(s.id, s.instance) : this.render(s)
+    const match = [...controls(tree)].find(({ kind, item }) => test(kind, item))
+    if (!match || match.item.disabled) throw Error('Control missing or disabled on ' + s.id)
+    return match
+  }
+  click(s, label) {
+    const { item, location } = this.#find(s, (k, x) => k === 'button' && (x.label === label || x.name === label))
+    this.act(s, { ...location, action: item.on })
+  }
+  tap(s, id) {
+    for (const { kind, item, location } of controls(this.render(s))) {
+      if (kind === 'row' && item.id === id) return this.act(s, { ...location, action: item.on })
+      if (kind !== 'list' || item.total <= (item.rows?.length ?? 0)) continue
+      for (let from = 0; from < item.total; from += 60) {
+        const rows = this.rows(s, item.id, from, Math.min(item.total, from + 60))
+        if (!rows.length) break
+        const found = rows.find(row => row.id === id)
+        if (found) return this.act(s, { list: item.id, row: id, action: found.on })
+      }
+    }
+    throw Error('Row missing: ' + id)
+  }
+  toggle(s, label, value) {
+    const { item, location } = this.#find(s, (k, x) => k === 'toggle' && x.label === label)
+    this.act(s, { ...location, action: item.on, value })
+  }
+  slide(s, name, value) {
+    const { item, location } = this.#find(s, (k, x) => k === 'slider' && x.name === name)
+    this.act(s, { ...location, action: item.on, value })
+  }
+  fill(s, row, value) {
+    const { item } = this.#find(s, (k, x) => k === 'form' && x.sections.some(section => section.rows.some(f => f.key === row)))
+    this.act(s, { action: item.on, row, value })
+  }
+  #input(s, key, value, enter) {
+    const { item, location } = this.#find(s, (k, x) => (k === 'input' || k === 'textarea') && x.key === key)
+    if (enter || (item.send !== 'enter' && item.on)) this.act(s, { ...location, action: (enter && item.submit) || item.on, value })
+  }
+  submit(s, key, value) { this.#input(s, key, value, true) }
+  typeInto(s, key, value) { this.#input(s, key, value, false) }
+  texts(s = page()) {
+    const result = []
+    for (const { kind, item } of controls(this.render(s))) {
+      if (kind === 'text') result.push(item.spans.map(span => span.text).join(''))
+      else if (kind === 'row') result.push(item.title?.map(span => span.text).join('') ?? '')
+      else if (item.label) result.push(item.label)
+    }
+    return result
+  }
+  stop() {
+    try {
+      this.#saved = this.#ask('stop', {})
+      return this.#saved
+    } finally { this.#host.dispose() }
+  }
+}
+
+export const fake = (plugin, options) => new Fake(plugin, options)
+
+export class FakeBus {
+  #revision = 0n
+  #ticket = 0n
+  #services = new Map()
+  #offers = new Map()
+  #notices = new Map()
+  #host
+  targets = []
+  sent = []
+  delivery = 'shown'
+
+  constructor(host) {
+    this.#host = host
+    host.serve(ServicesV1, {
+      resolve: names => names.map(name => ({
+        name, provider: null, phase: 'missing', revision: this.#revision, methods: 'unknown', ...this.#services.get(name)
+      }))
+    })
+    host.serve(IntentsV1, {
+      find: ({ kind, count }) => {
+        if (count < 1 || count > (kind === 'files' ? 256 : 1)) throw error('bad-params', 'Invalid count')
+        const ticket = ++this.#ticket
+        const found = this.targets.filter(t => t.kind === kind)
+          .map(({ plugin, command, title }) => ({ plugin, command, title, ticket }))
+        if (found.length && this.#offers.size >= 32) this.#offers.delete(this.#offers.keys().next().value)
+        if (found.length) this.#offers.set(ticket, { kind, count, found })
+        return found
+      },
+      dispatch: ({ target, payload }) => {
+        const { ticket, plugin, command } = target
+        const offer = this.#offers.get(ticket)
+        if (!offer) throw error('peer-gone', 'Expired choice')
+        const { kind, count, found } = offer
+        if (!Object.hasOwn(payload, kind) || (kind === 'files' && (payload.files.length !== count || payload.files.includes(''))) ||
+          (kind === 'url' && !/^[a-z][a-z0-9+.\-]*:[^\s\p{Cc}]+$/iu.test(payload.url)) ||
+          !found.some(t => isDeepStrictEqual(t, target))) throw error('bad-params', 'Wrong target or payload')
+        this.#offers.delete(ticket)
+        if (!this.targets.some(t => t.plugin === plugin && t.command === command && t.kind === kind)) {
+          throw error('peer-gone', 'Target went away')
+        }
+        this.sent.push({ target, payload })
+        return { plugin, command }
+      }
+    })
+    host.serve(NotificationsV1, {
+      show: ({ id, title, actions = [], replace }) => {
+        if (!id.trim() || !title.trim() || actions.length > 2 || actions.some(a => !a.action.trim() || !a.label.trim()) ||
+          new Set(actions.map(a => a.action)).size !== actions.length) throw error('bad-params', 'Invalid notification')
+        if (!replace && this.#notices.has(id)) throw error('conflict', 'Already shown')
+        const revision = ++this.#ticket
+        if (this.delivery === 'unavailable') this.#notices.delete(id)
+        else this.#notices.set(id, { actions, revision })
+        return { id, state: this.delivery, revision }
+      },
+      close: id => { this.#notices.delete(id) }
+    })
+  }
+
+  setService(name, provider, phase) {
+    this.#services.set(name, { provider, phase })
+    this.#host.emit(ServicesV1.events.changed, { revision: ++this.#revision, names: [name] })
+  }
+
+  press(id, seq, action = null) {
+    const notice = this.#notices.get(id)
+    if (!notice || notice.revision !== seq || (action !== null && !notice.actions.some(a => a.action === action))) return false
+    this.#notices.delete(id)
+    this.#host.emit(NotificationsV1.events.acted, { id, seq, action })
+    return true
+  }
+}

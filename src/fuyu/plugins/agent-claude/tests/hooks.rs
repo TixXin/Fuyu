@@ -157,7 +157,7 @@ fn a_broken_settings_file_is_left_alone() {
 fn settings_can_point_at_another_folder() {
     let relay = Arc::new(FakeRelay::default());
     let fs = Arc::new(FakeFs::default());
-    fs.set_known(KnownDirs { home: Some("C:/home".to_owned()), ..KnownDirs::default() });
+    fs.set_known(KnownDirs::new().with_home(Some("C:/home".to_owned())));
     let mut fake: Fake<Claude> = Fake::new()
         .manifest(CARGO)
         .setting("configDir", "D:\\claude")
@@ -274,7 +274,7 @@ fn hooks_nobody_remembers_writing_can_still_be_removed() {
 fn a_settings_file_in_another_encoding_is_left_alone() {
     let relay = Arc::new(FakeRelay::default());
     let fs = Arc::new(FakeFs::default());
-    fs.set_known(KnownDirs { home: Some("C:/home".to_owned()), ..KnownDirs::default() });
+    fs.set_known(KnownDirs::new().with_home(Some("C:/home".to_owned())));
     let utf16: Vec<u8> = "\u{feff}{}".encode_utf16().flat_map(u16::to_le_bytes).collect();
     fs.put(SETTINGS, utf16.clone());
     let mut fake: Fake<Claude> = Fake::new().manifest(CARGO).serve::<RelayV1>(relay).serve::<LegacyV1>(Arc::new(FakeLegacy::default())).serve::<FsV1>(fs.clone()).start();
@@ -340,7 +340,7 @@ fn hooks_written_where_nothing_was_taken_promise_nothing_to_give_back() {
 fn the_folder_chosen_in_the_old_fuyu_is_taken_over() {
     let relay = Arc::new(FakeRelay::default());
     let fs = Arc::new(FakeFs::default());
-    fs.set_known(KnownDirs { home: Some("C:/home".to_owned()), ..KnownDirs::default() });
+    fs.set_known(KnownDirs::new().with_home(Some("C:/home".to_owned())));
     let legacy = Arc::new(FakeLegacy::default());
     legacy.set_home("C:/old");
     fs.put("C:/old/agent-config-dirs.json", r#"{"version":1,"overrides":{"claudeCode":"~/elsewhere","codex":"x"}}"#);

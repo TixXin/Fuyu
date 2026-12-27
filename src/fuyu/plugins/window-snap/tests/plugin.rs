@@ -20,32 +20,19 @@ fn banner_surface() -> Surface {
 }
 
 fn rect(x: i32, y: i32, width: i32, height: i32) -> Rect {
-    Rect { x, y, width, height }
+    Rect::new(x, y, width, height)
 }
 
 fn bounds(x: i32, y: i32, width: i32, height: i32) -> Bounds {
-    Bounds { x, y, width, height }
+    Bounds::new(x, y, width, height)
 }
 
 fn display(id: &str, whole: Rect, work: Rect, scale: f32, primary: bool) -> Display {
-    Display { id: id.to_owned(), bounds: whole, work_area: work, scale, primary }
+    Display::new(id.to_owned(), whole, work, scale, primary)
 }
 
 fn sample_window(id: u64, frame: Bounds) -> Window {
-    Window {
-        id,
-        title: "Editor".to_owned(),
-        app: Some(App {
-            name: "Code".to_owned(),
-            file: "Code.exe".to_owned(),
-            path: "C:\\Users\\demo\\Code.exe".to_owned(),
-            own: false,
-        }),
-        pid: 100,
-        bounds: frame,
-        minimized: false,
-        maximized: false,
-    }
+    Window::new(id, "Editor".to_owned(), 100, frame, false, false).with_app(Some(App::new("Code".to_owned(), "Code.exe".to_owned(), "C:\\Users\\demo\\Code.exe".to_owned(), false)))
 }
 
 fn three_displays() -> Vec<Display> {
@@ -202,7 +189,7 @@ fn all_twelve_commands_put_the_window_in_its_exact_place_and_never_persist_state
         assert_eq!(plan.layout, layout, "cmd={id}");
         assert_eq!(plan.target_display_id, target_id, "cmd={id}");
         assert_eq!(plan.native_frame, frame, "cmd={id}");
-        assert_eq!(windows.places().last(), Some(&Place { id: 7, bounds: frame }), "cmd={id}");
+        assert_eq!(windows.places().last(), Some(&Place::new(7, frame)), "cmd={id}");
         assert!(fake.banner(BANNER).is_none(), "cmd={id}");
     }
     assert_eq!(windows.places().len(), 12);
@@ -432,9 +419,7 @@ fn stale_in_flight_command_aborts_early_when_a_newer_command_is_issued() {
     let displays_call = fake.calls().iter().find(|c| c.service == "screen/v1").expect("displays").id;
     fake.reply(
         displays_call,
-        &Displays {
-            displays: vec![display("D1", rect(0, 0, 1920, 1080), rect(0, 0, 1920, 1040), 1.0, true)],
-        },
+        &Displays::new(vec![display("D1", rect(0, 0, 1920, 1080), rect(0, 0, 1920, 1040), 1.0, true)]),
     );
     let place_call = fake.calls().iter().find(|c| c.method == "place").expect("place").id;
     fake.reply(place_call, &bounds(0, 0, 960, 520));

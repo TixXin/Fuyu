@@ -30,6 +30,7 @@ core-graphics.workspace = true
 core-text.workspace = true
 
 [dev-dependencies]
+rqrr.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
 gpui_platform = { workspace = true, features = ["test-support"] }
 image.workspace = true

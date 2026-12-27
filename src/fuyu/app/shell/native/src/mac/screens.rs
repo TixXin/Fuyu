@@ -93,7 +93,9 @@ fn cg_screens() -> Vec<Screen> {
 #[must_use]
 pub fn screens() -> Vec<Screen> {
     let Some(marker) = MainThreadMarker::new() else { return cg_screens() };
-    let ground = ground(marker);
+    let screens = NSScreen::screens(marker);
+    let Some(main) = screens.firstObject() else { return Vec::new() };
+    let ground = main.frame().size.height;
     let read = |(at, screen): (usize, objc2::rc::Retained<NSScreen>)| {
         let area = from_system(screen.frame(), ground);
         Screen {
@@ -105,7 +107,7 @@ pub fn screens() -> Vec<Screen> {
             notch: notch(&screen, area),
         }
     };
-    NSScreen::screens(marker).iter().enumerate().map(read).collect()
+    screens.iter().enumerate().map(read).collect()
 }
 
 #[must_use]

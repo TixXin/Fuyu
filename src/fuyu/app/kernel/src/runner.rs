@@ -2,8 +2,13 @@ use std::{future::Future, path::PathBuf, pin::Pin, sync::Arc};
 
 pub const BATCH_LIMIT: usize = fuyu_api::MESSAGE_LIMIT;
 
+pub const fn supports_runtime(runtime: fuyu_api::PluginRuntime) -> bool {
+    matches!(runtime, fuyu_api::PluginRuntime::Rust | fuyu_api::PluginRuntime::Node)
+}
+
 #[derive(Debug, Clone)]
 pub struct Launch {
+    pub runtime: fuyu_api::PluginRuntime,
     pub plugin: Arc<str>,
     pub code: PathBuf,
     pub data: PathBuf,
@@ -29,6 +34,11 @@ pub enum Ending {
 
 pub trait Hears: Send + Sync + 'static {
     fn answer(&self, bytes: Vec<u8>, last: bool);
+    fn answer_with_receipt(&self, bytes: Vec<u8>, last: bool, consumed: Box<dyn FnOnce() + Send>) {
+        self.answer(bytes, last);
+        consumed();
+    }
+    fn memory_pressure(&self) {}
     fn log(&self, line: String);
     fn opened(&self, path: String);
     fn ended(&self, ending: Ending);
@@ -37,6 +47,9 @@ pub trait Hears: Send + Sync + 'static {
 pub trait Running: Send + Sync + 'static {
     fn turn(&self, messages: u32, batch: Vec<u8>);
     fn stop(&self);
+    fn stopped(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        Box::pin(std::future::ready(()))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +59,8 @@ pub enum Crowded {
 }
 
 pub enum Refusal {
+    MissingRuntime,
+    Suspended(String),
     Later {
         why: Crowded,
         room: Pin<Box<dyn Future<Output = ()> + Send>>,
@@ -57,5 +72,13 @@ pub type Launching<'a> =
     Pin<Box<dyn Future<Output = Result<Arc<dyn Running>, Refusal>> + Send + 'a>>;
 
 pub trait Runner: Send + Sync + 'static {
+    fn available(&self, runtime: fuyu_api::PluginRuntime) -> bool {
+        runtime == fuyu_api::PluginRuntime::Rust
+    }
+
+    fn wait_stopped<'a>(&'a self, _plugin: &'a str) -> fuyu_api::BoxFuture<'a, ()> {
+        Box::pin(std::future::ready(()))
+    }
+
     fn launch(&self, launch: Launch, hears: Arc<dyn Hears>) -> Launching<'_>;
 }

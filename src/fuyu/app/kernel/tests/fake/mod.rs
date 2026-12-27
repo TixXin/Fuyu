@@ -90,6 +90,8 @@ impl Out {
             service: service.into(),
             signal: signal.into(),
             kind,
+            param: None,
+            full: true,
             body,
             during,
         });
@@ -110,7 +112,10 @@ pub struct Fakes {
     scripts: Mutex<HashMap<String, Makes>>,
     copies: Mutex<Vec<(Arc<str>, Weak<Copy>)>>,
     pub launches: AtomicUsize,
+    pub official: Mutex<Vec<bool>>,
+    pub node: AtomicBool,
     pub refuse: Mutex<Vec<Refusal>>,
+    pub leaving: Mutex<Option<fuyu_api::BoxFuture<'static, ()>>>,
     pub heard: Mutex<Vec<(Arc<str>, String)>>,
 }
 
@@ -119,6 +124,7 @@ pub struct Copy {
     hears: Arc<dyn Hears>,
     stopped: AtomicBool,
     pub gone: Notify,
+    leaving: Mutex<Option<fuyu_api::BoxFuture<'static, ()>>>,
 }
 
 impl Running for Copy {
@@ -130,6 +136,10 @@ impl Running for Copy {
     fn stop(&self) {
         self.stopped.store(true, Ordering::SeqCst);
         self.gone.notify_one();
+    }
+
+    fn stopped(&self) -> fuyu_api::BoxFuture<'_, ()> {
+        lock(&self.leaving).take().unwrap_or_else(|| Box::pin(std::future::ready(())))
     }
 }
 
@@ -172,10 +182,15 @@ impl Fakes {
 pub struct FakeRunner(pub Arc<Fakes>);
 
 impl Runner for FakeRunner {
+    fn available(&self, runtime: fuyu_api::PluginRuntime) -> bool {
+        runtime == fuyu_api::PluginRuntime::Rust || self.0.node.load(Ordering::SeqCst)
+    }
+
     fn launch(&self, launch: Launch, hears: Arc<dyn Hears>) -> Launching<'_> {
         let fakes = Arc::clone(&self.0);
         Box::pin(async move {
             fakes.launches.fetch_add(1, Ordering::SeqCst);
+            lock(&fakes.official).push(launch.official);
             if let Some(refusal) = lock(&fakes.refuse).pop() {
                 return Err(refusal);
             }
@@ -196,6 +211,7 @@ impl Runner for FakeRunner {
                 hears: Arc::clone(&hears),
                 stopped: AtomicBool::new(false),
                 gone: Notify::new(),
+                leaving: Mutex::new(lock(&fakes.leaving).take()),
             });
             lock(&fakes.copies).push((Arc::clone(&launch.plugin), Arc::downgrade(&copy)));
             let (mut act, me, plugin) = (make(), Arc::clone(&copy), launch.plugin);
@@ -252,18 +268,22 @@ pub fn plain(
                 }
                 extra(message, out)?;
                 let serves = serves.iter().map(|name| (*name).to_owned()).collect();
-                out.done(start.id, serde_json::to_value(Ready { serves }).unwrap());
+                out.done(start.id, serde_json::to_value(Ready::new(serves)).unwrap());
                 return Ok(());
             }
             Inbound::Stop { id } => {
                 let state = out.state.clone();
                 out.done(*id, state);
             }
-            Inbound::Render { id, .. } => out.done(*id, json!("page")),
+            Inbound::Render { id, .. } => out.done(*id, page()),
             _ => {}
         }
         extra(message, out)
     })
+}
+
+pub fn page() -> Value {
+    json!(fuyu_api::view::Node::Text(fuyu_api::view::text("page")))
 }
 
 pub fn quiet() -> Act {

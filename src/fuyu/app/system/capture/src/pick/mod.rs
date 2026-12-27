@@ -35,7 +35,7 @@ pub enum Order {
     GoOn { session: u64, notice: String },
     Close { session: u64 },
     Escape { session: u64 },
-    Long { session: u64, area: Rect, ear: Ear },
+    Long { session: u64, area: Rect, ear: Ear, live: Weak<Sender<Steer>> },
     Progress { session: u64, progress: Box<Progress> },
 }
 
@@ -78,7 +78,7 @@ struct Active {
     delivered: Option<Rect>,
     wants_escape: bool,
     escape: Option<Subscription>,
-    long: Option<Sender<Steer>>,
+    long: Option<Arc<Sender<Steer>>>,
 }
 
 #[derive(Default)]
@@ -94,6 +94,12 @@ impl State {
 
     fn owned(&mut self, owner: &str, session: u64) -> Option<&mut Active> {
         self.of(session).filter(|active| active.owner == owner)
+    }
+
+    fn take_active(&mut self) -> Option<Active> {
+        let mut ended = self.active.take()?;
+        drop(ended.long.take());
+        Some(ended)
     }
 }
 
@@ -142,7 +148,7 @@ impl Picks {
         {
             let mut state = self.lock();
             let Some(active) = state.of(session) else {
-                return Ok(Opened { session });
+                return Ok(Opened::new(session));
             };
             active.displays = displays.clone();
             active.windows = outlines.iter().map(|(window, _)| window.clone()).collect();
@@ -152,7 +158,7 @@ impl Picks {
         if controls && !outlines.is_empty() {
             self.read_controls(session, outlines, displays);
         }
-        Ok(Opened { session })
+        Ok(Opened::new(session))
     }
 
     fn ear(&self, session: u64) -> Ear {
@@ -196,16 +202,16 @@ impl Picks {
                     self.keep(session, *selection);
                 }
             }
-            Heard::Color(color) => self.tell(&active.owner, session, What::Color { color }),
-            Heard::Hints(shown) => self.tell(&active.owner, session, What::Hints { shown }),
-            Heard::Styled(style) => self.tell(&active.owner, session, What::Styled { style }),
+            Heard::Color(color) => self.tell(&active.owner, session, What::color(color)),
+            Heard::Hints(shown) => self.tell(&active.owner, session, What::hints(shown)),
+            Heard::Styled(style) => self.tell(&active.owner, session, What::styled(style)),
             Heard::Steer(steer) => {
                 if let Some(long) = &active.long {
                     _ = long.send(steer);
                 }
             }
             Heard::Cancelled | Heard::Closed => {
-                let ended = state.active.take();
+                let ended = state.take_active();
                 if let Some(ended) = &ended {
                     self.tell(&ended.owner, session, What::Cancelled);
                 }
@@ -272,7 +278,7 @@ impl Picks {
             let (_, display, ratio) = active.displays.iter().find(|(screen, _, _)| *screen == selection.screen)?;
             let area = frozen::desktop(selection.area, display.bounds, *ratio);
             let window = selection.window.and_then(|id| active.windows.get(usize::try_from(id).ok()?).cloned());
-            let shot = Shot { blob, area, display: display.id.clone(), window };
+            let shot = Shot::new(blob, area, display.id.clone()).with_window(window);
             if selection.button.is_some() {
                 active.delivered = Some(selection.area);
             }
@@ -284,7 +290,7 @@ impl Picks {
             return;
         };
         let what = match selection.button {
-            Some(button) => What::Button { button, shot },
+            Some(button) => What::button(button, shot),
             None => What::Done(shot),
         };
         self.tell(&owner, session, what);
@@ -294,7 +300,7 @@ impl Picks {
         let mut state = self.lock();
         let Some(active) = state.of(session) else { return };
         active.waiting = false;
-        self.tell(&active.owner, session, What::Failed { reason: reason.to_owned(), open: true });
+        self.tell(&active.owner, session, What::failed(reason.to_owned(), true));
         self.stage.order(Order::GoOn { session, notice: String::new() });
     }
 
@@ -324,7 +330,10 @@ impl Picks {
         let mut state = self.lock();
         let active = state.owned(owner, session).ok_or_else(|| Error::not_found("that cover is gone"))?;
         let picked = active.delivered.ok_or_else(|| Error::invalid("no button was pressed on this cover"))?;
-        let patches = request.patches.into_iter().filter_map(|patch| Some(Patch { area: frozen::inside(patch.area, picked)?, ..patch })).collect();
+        let patches = request.patches.into_iter().filter_map(|mut patch| {
+            patch.area = frozen::inside(patch.area, picked)?;
+            Some(patch)
+        }).collect();
         active.waiting = false;
         self.stage.order(Order::Patch { session, patches });
         self.stage.order(Order::GoOn { session, notice: request.notice });
@@ -337,7 +346,7 @@ impl Picks {
         let Some(active) = state.owned(owner, session) else { return Ok(()) };
         match request.then {
             Then::Close => {
-                let ended = state.active.take();
+                let ended = state.take_active();
                 self.stage.order(Order::Close { session });
                 drop(state);
                 drop(ended);
@@ -353,7 +362,7 @@ impl Picks {
     pub fn release(&self, owner: &str) {
         let mut state = self.lock();
         let Some(session) = state.active.as_ref().filter(|active| active.owner == owner).map(|active| active.session) else { return };
-        let ended = state.active.take();
+        let ended = state.take_active();
         self.stage.order(Order::Close { session });
         drop(state);
         drop(ended);
@@ -383,11 +392,11 @@ impl Picks {
     fn end(&self, session: u64) -> Option<Active> {
         let mut state = self.lock();
         state.of(session)?;
-        state.active.take()
+        state.take_active()
     }
 
     fn tell(&self, owner: &str, session: u64, what: What) {
-        self.sinks.send(owner, &Picked { session, what });
+        self.sinks.send(owner, &Picked::new(session, what));
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {

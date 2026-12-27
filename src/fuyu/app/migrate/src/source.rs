@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use crate::backup;
-use crate::keys::{BACKUP_KEYS, kept_in_backup, kept_in_settings};
+use crate::keys::{kept_in_backup, kept_in_settings};
 use crate::settings::{self, State};
 use crate::weblocal::{self, storage};
 
@@ -18,14 +18,29 @@ pub struct Stores {
 }
 
 impl Stores {
-    pub fn under(webview_data: &Path) -> Stores {
-        if weblocal::is_webkit(webview_data) {
-            return Stores { leveldb: None, sqlite: Some(webview_data.to_path_buf()) };
+    pub fn under(webview_data: &Path) -> io::Result<Stores> {
+        if webview_data.join("WebsiteData").try_exists()? {
+            if !weblocal::is_webkit(webview_data) {
+                return Err(io::Error::other("cannot open WebsiteData"));
+            }
+            return Ok(Stores { leveldb: None, sqlite: Some(webview_data.to_path_buf()) });
         }
         let profile = webview_data.join("Default");
-        let leveldb = profile.join("Local Storage").join("leveldb");
+        let local = profile.join("Local Storage");
+        for folder in [webview_data, profile.as_path(), local.as_path()] {
+            if folder.try_exists()? && !folder.is_dir() {
+                return Err(io::Error::other("invalid web storage directory"));
+            }
+        }
+        let leveldb = local.join("leveldb");
         let sqlite = profile.join("LocalStorage");
-        Stores { leveldb: leveldb.is_dir().then_some(leveldb), sqlite: sqlite.is_file().then_some(sqlite) }
+        let has_db = sqlite.try_exists()?;
+        let has_log = profile.join("LocalStorage-wal").try_exists()?;
+        let has_level = leveldb.try_exists()?;
+        if (has_level && !leveldb.is_dir()) || (has_db && !sqlite.is_file()) {
+            return Err(io::Error::other("unexpected web storage path"));
+        }
+        Ok(Stores { leveldb: has_level.then_some(leveldb), sqlite: (has_db || has_log).then_some(sqlite) })
     }
 }
 
@@ -57,18 +72,21 @@ impl std::convert::From<io::Error> for Trouble {
 }
 
 pub fn read_old(home: &Path, stores: &Stores, origin: &str, new_version: &str) -> Result<Old, Trouble> {
-    let snapshot = fresh_snapshot(home, stores, new_version)?;
-    let instead = |keys: BTreeMap<String, String>| {
+    let snapshot = fresh_snapshot(home, stores, new_version)?.map(|mut keys| {
+        keys.retain(|key, _| kept_in_backup(key));
         let from = if keys.keys().all(|key| kept_in_settings(key)) { From::SettingsAlone } else { From::InstallSnapshot };
-        Ok(Old::Found { keys, from })
-    };
+        Old::Found { keys, from }
+    });
     let store = match (&stores.leveldb, &stores.sqlite) {
-        (Some(_), Some(_)) => return snapshot.map_or(Err(Trouble::TwoStores), instead),
+        (Some(_), Some(_)) => return snapshot.ok_or(Trouble::TwoStores),
         (Some(store), None) | (None, Some(store)) => Some(store),
         (None, None) => None,
     };
     let read = store.map(|store| storage::read(store, origin));
     let mut keys = match read {
+        Some(Ok(found)) if found.stats.torn_tails > 0 => {
+            return snapshot.ok_or_else(|| Trouble::Unreadable(weblocal::Error::Incomplete("LevelDB log".into())));
+        }
         Some(Ok(found)) => found
             .items
             .iter()
@@ -76,13 +94,16 @@ pub fn read_old(home: &Path, stores: &Stores, origin: &str, new_version: &str) -
             .filter(|(key, _)| kept_in_backup(key))
             .collect::<BTreeMap<_, _>>(),
         Some(Err(weblocal::Error::Missing(_))) | None => BTreeMap::new(),
-        Some(Err(error)) => return snapshot.map_or(Err(Trouble::Unreadable(error)), instead),
+        Some(Err(error)) => return snapshot.ok_or(Trouble::Unreadable(error)),
     };
-    if let Some(snapshot) = snapshot
-        && BACKUP_KEYS.iter().any(|key| snapshot.get(*key) != keys.get(*key))
-    {
-        keys.extend(snapshot);
-        return Ok(Old::Found { keys, from: From::InstallSnapshot });
+    if let Some(Old::Found { keys: newer, from }) = snapshot {
+        if keys.is_empty() || (from == From::InstallSnapshot && keys != newer) {
+            return Ok(Old::Found { keys: newer, from });
+        }
+        if newer.iter().any(|(key, value)| keys.get(key) != Some(value)) {
+            keys.extend(newer);
+            return Ok(Old::Found { keys, from: From::InstallSnapshot });
+        }
     }
     if keys.is_empty() {
         if matches!(settings::read(home)?, State::Loaded(document) if !document.keys().is_empty()) {
@@ -96,7 +117,7 @@ pub fn read_old(home: &Path, stores: &Stores, origin: &str, new_version: &str) -
 fn fresh_snapshot(home: &Path, stores: &Stores, new_version: &str) -> io::Result<Option<BTreeMap<String, String>>> {
     let Some((taken, keys)) = backup::taken_for(home, new_version)? else { return Ok(None) };
     let changed = [&stores.leveldb, &stores.sqlite].into_iter().flatten().filter_map(|store| modified(store)).max();
-    Ok(changed.is_none_or(|changed| changed <= taken + WRITTEN_AFTER_SNAPSHOT).then_some(keys))
+    Ok(changed.is_none_or(|changed| changed <= taken.saturating_add(WRITTEN_AFTER_SNAPSHOT)).then_some(keys))
 }
 
 fn modified(path: &Path) -> Option<u64> {

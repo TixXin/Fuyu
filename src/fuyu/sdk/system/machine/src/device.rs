@@ -13,6 +13,7 @@ pub const SERVICE: &str = "device/v1";
 /// A program whose name is unknown appears as an empty string.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct InUse {
     /// Sorted, without repeats.
     pub camera: Vec<String>,
@@ -20,19 +21,29 @@ pub struct InUse {
     pub microphone: Vec<String>,
 }
 
+impl InUse {
+    pub const fn new(camera: Vec<String>, microphone: Vec<String>) -> Self {
+        Self { camera, microphone }
+    }
+}
+
 /// Why a lock key was seen to change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Cause {
     /// It was pressed just now.
     Key,
     /// It changed while the computer was asleep or stalled.
     Wake,
+    #[serde(other)]
+    Unknown,
 }
 
 /// Whether a lock key is on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct LockState {
     /// Whether it is on.
     pub on: bool,
@@ -40,12 +51,27 @@ pub struct LockState {
     pub cause: Option<Cause>,
 }
 
+impl LockState {
+    pub fn new(on: bool) -> Self {
+        Self { on, cause: None }
+    }
+}
+
+fuyu_api::setters!(LockState { with_cause => cause: Option<Cause> });
+
 /// Switch a lock key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct SetLock {
     /// Whether it should be on.
     pub on: bool,
+}
+
+impl SetLock {
+    pub const fn new(on: bool) -> Self {
+        Self { on }
+    }
 }
 
 service! {

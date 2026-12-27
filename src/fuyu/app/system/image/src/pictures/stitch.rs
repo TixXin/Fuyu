@@ -74,13 +74,12 @@ fn scrolled(first: RgbaImage, wanted: &Stitch, load: &mut Load<'_>) -> Result<Rg
                 "views of a scrolled thing are all the same size",
             ));
         }
-        if scroller.push(next.into_raw()) == Step::Lost {
+        if scroller.try_push(next.into_raw(), None)? == Step::Lost {
             return Err(Error::not_found(format!(
                 "view {} does not follow on from the one before",
                 index + 2
             )));
         }
-        check_size(width.into(), scroller.height().into())?;
     }
     let (height, pixels) = scroller.finish();
     let out = RgbaImage::from_raw(width, height, pixels)

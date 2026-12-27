@@ -21,11 +21,7 @@ fn a_button_that_says_little_is_on_the_card_and_in_the_history() {
     let action: Action = from_value(json!({ "id": "shelf", "title": "Shelf" })).expect("action");
     assert_eq!(
         action,
-        Action {
-            id: "shelf".into(),
-            title: "Shelf".into(),
-            ..Action::default()
-        }
+        Action::new().with_id("shelf".into()).with_title("Shelf".into())
     );
     assert_eq!(action.places, [Place::Card, Place::History]);
     assert_eq!(
@@ -36,13 +32,7 @@ fn a_button_that_says_little_is_on_the_card_and_in_the_history() {
 
 #[test]
 fn a_run_names_its_plugin_and_button() {
-    let run = Run {
-        run: 7,
-        plugin: "@fuyu/todos".into(),
-        action: "todo".into(),
-        place: Place::Toolbar,
-        picture: Picture::default(),
-    };
+    let run = Run::new(7, "@fuyu/todos".into(), "todo".into(), Place::Toolbar, Picture::default());
     assert!(run.is_for("@fuyu/todos", "todo"));
     assert!(!run.is_for("@fuyu/todos", "note") && !run.is_for("@fuyu/notes", "todo"));
     let sent = to_value(&run).expect("run");
@@ -69,12 +59,7 @@ fn a_picture_is_copied_unless_it_is_to_be_saved() {
 #[test]
 fn the_fake_keeps_the_last_buttons_and_every_report_and_can_be_off() {
     let fake = FakeScreenshotActions::default();
-    let named = |id: &str| Actions {
-        actions: vec![Action {
-            id: id.into(),
-            ..Action::default()
-        }],
-    };
+    let named = |id: &str| Actions::new(vec![Action::new().with_id(id.into())]);
     now(fake.set(Caller::default(), named("a"))).expect("set");
     now(fake.set(Caller::default(), named("b"))).expect("set");
     assert_eq!(
@@ -87,10 +72,7 @@ fn the_fake_keeps_the_last_buttons_and_every_report_and_can_be_off() {
     assert!(
         now(fake.ran(
             Caller::default(),
-            Ran {
-                run: 3,
-                ..Ran::default()
-            }
+            Ran::new(3)
         ))
         .expect("ran")
     );

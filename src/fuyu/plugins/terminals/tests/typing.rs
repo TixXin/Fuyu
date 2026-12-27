@@ -11,7 +11,7 @@ fn session(pids: &[u32], env: &[(&str, &str)]) -> Goto {
 }
 
 fn say(world: &World, goto: &Goto, text: &str) -> Option<Wire> {
-    wait(world.jumper.say(Words { goto: goto.clone(), text: text.to_owned() }))
+    wait(world.jumper.say(Words::new().with_goto(goto.clone()).with_text(text.to_owned())))
 }
 
 fn inputs(world: &World, program: &str) -> Vec<(String, Option<String>)> {
@@ -19,14 +19,8 @@ fn inputs(world: &World, program: &str) -> Vec<(String, Option<String>)> {
 }
 
 fn answers(world: &World, status: u16, body: &str) {
-    let head = Chunk::Head {
-        status,
-        url: String::new(),
-        headers: Vec::new(),
-        not_modified: false,
-        validators: Default::default(),
-    };
-    world.net.answer(vec![head, Chunk::Text { text: body.to_owned() }, Chunk::End { bytes: body.len() as u64 }]);
+    let head = Chunk::head(status, String::new(), Vec::new(), false, Default::default());
+    world.net.answer(vec![head, Chunk::text(body.to_owned()), Chunk::end(body.len() as u64)]);
 }
 
 fn wezterm(world: &World) -> Goto {
@@ -45,7 +39,7 @@ fn words_go_into_the_wezterm_pane_as_a_paste_and_then_enter() {
     let world = World::windows();
     let goto = wezterm(&world);
     let line = wait(world.jumper.way_in(&goto));
-    assert_eq!(line, Line { wire: Some(Wire::Wezterm), alive: true, needs_extension: false });
+    assert_eq!(line, Line::new().with_wire(Some(Wire::Wezterm)).with_alive(true).with_needs_extension(false));
     assert_eq!(say(&world, &goto, "两行\n-x\n"), Some(Wire::Wezterm));
     assert_eq!(wait(world.jumper.stop(&goto)), Some(Wire::Wezterm));
     let typed: Vec<_> = inputs(&world, "wezterm.exe").into_iter().filter(|(args, _)| args.contains("send-text")).collect();
@@ -102,11 +96,11 @@ fn an_editor_without_the_extension_is_told_apart_from_a_plain_console() {
     let world = World::windows();
     world.runs(&[(100, "claude"), (90, "pwsh"), (50, "code")]);
     let line = wait(world.jumper.way_in(&session(&[100, 90], &[])));
-    assert_eq!(line, Line { wire: None, alive: true, needs_extension: true });
+    assert_eq!(line, Line::new().with_wire(None).with_alive(true).with_needs_extension(true));
     let world = World::windows();
     world.runs(&[(100, "claude"), (90, "pwsh"), (50, "windowsterminal")]);
     let line = wait(world.jumper.way_in(&session(&[100, 90], &[])));
-    assert_eq!(line, Line { wire: None, alive: true, needs_extension: false });
+    assert_eq!(line, Line::new().with_wire(None).with_alive(true).with_needs_extension(false));
 }
 
 #[test]

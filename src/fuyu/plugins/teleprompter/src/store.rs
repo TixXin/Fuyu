@@ -36,14 +36,14 @@ pub enum StartupOutcome {
 }
 
 async fn yield_turn(timer: &dyn Timer) {
-    let _ = timer.wait(Caller::default(), Wait { millis: 0 }).await;
+    let _ = timer.wait(Caller::default(), Wait::new(0)).await;
 }
 
 pub async fn read_chunked(fs: &dyn Fs, timer: &dyn Timer, path: &str) -> Result<Option<String>, Failure> {
     let mut offset = 0u64;
     let mut buf = Vec::new();
     loop {
-        let req = Read { path: path.to_owned(), offset, length: Some(CHUNK_BYTES as u64), blob: false };
+        let req = Read::new(path.to_owned()).with_offset(offset).with_length(Some(CHUNK_BYTES as u64)).with_blob(false);
         let contents = match fs.read(Caller::default(), req).await {
             Ok(c) => c,
             Err(failure) if failure.code == Failure::NOT_FOUND => return Ok(None),
@@ -75,7 +75,7 @@ pub async fn write_atomic(fs: &dyn Fs, timer: &dyn Timer, path: &str, bak: &str,
     loop {
         let end = (offset + CHUNK_BYTES).min(bytes.len());
         let piece = Bytes(bytes[offset..end].to_vec());
-        let put = Put { path: tmp.to_owned(), content: Content::Bytes(piece) };
+        let put = Put::new(tmp.to_owned(), Content::Bytes(piece));
         if first {
             fs.write(Caller::default(), put).await?;
             first = false;
@@ -88,13 +88,13 @@ pub async fn write_atomic(fs: &dyn Fs, timer: &dyn Timer, path: &str, bak: &str,
         }
         yield_turn(timer).await;
     }
-    let backup = Rename { from: path.to_owned(), to: bak.to_owned(), replace: true };
+    let backup = Rename::new(path.to_owned(), bak.to_owned()).with_replace(true);
     match fs.rename(Caller::default(), backup).await {
         Ok(()) => {}
         Err(failure) if failure.code == Failure::NOT_FOUND => {}
         Err(failure) => return Err(failure),
     }
-    let swap = Rename { from: tmp.to_owned(), to: path.to_owned(), replace: true };
+    let swap = Rename::new(tmp.to_owned(), path.to_owned()).with_replace(true);
     fs.rename(Caller::default(), swap).await
 }
 
@@ -243,11 +243,7 @@ pub async fn load_startup(
             if let Some(stored) = parse_scripts_paced(&raw, now_ms, &*timer).await {
                 return StartupOutcome::Existing(stored);
             }
-            let bad = Rename {
-                from: SCRIPTS_FILE.to_owned(),
-                to: format!("{SCRIPTS_FILE}.bad-{now_ms}"),
-                replace: true,
-            };
+            let bad = Rename::new(SCRIPTS_FILE.to_owned(), format!("{SCRIPTS_FILE}.bad-{now_ms}")).with_replace(true);
             let _ = fs.rename(Caller::default(), bad).await;
             return recover_from_backup(&*fs, &*timer, now_ms).await;
         }

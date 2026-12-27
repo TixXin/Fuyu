@@ -1,0 +1,36 @@
+{
+  "name": "@sample/settings-view-node",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.ts",
+  "engines": { "node": ">=22.12" },
+  "devDependencies": {
+    "@fuyu/plugin": "file:../../../node",
+    "esbuild": "0.28.1",
+    "typescript": "~5.8.3"
+  },
+  "fuyu": {
+    "runtime": "node",
+    "title": { "zh": "标签预览", "en": "Label preview" },
+    "summary": { "zh": "给标签试一试强调色。", "en": "Try an accent color on your label." },
+    "icon": "assets/icon.svg",
+    "categories": ["tools"],
+    "points": [
+      { "kind": "settings.page/v2", "id": "sample", "title": { "zh": "预览", "en": "Preview" } }
+    ],
+    "settings_groups": [
+      { "id": "labels", "title": { "zh": "标签", "en": "Label" } }
+    ],
+    "settings": [
+      { "key": "caption", "kind": "text", "section": "labels", "title": { "zh": "文字", "en": "Text" }, "default": "Fuyu", "max_length": 32 }
+    ],
+    "settings_blocks": [
+      {
+        "id": "swatch", "kind": "preview", "section": "labels", "order": 1,
+        "view_id": "sample", "watch": ["caption"], "height": 144,
+        "fallback": { "zh": "预览暂时不可用，上面仍能改文字。", "en": "Preview unavailable. You can still edit the text above." }
+      }
+    ]
+  }
+}

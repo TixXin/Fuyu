@@ -82,12 +82,7 @@ fn origin(window: Window) -> Origin {
 fn built_in_buttons(env: &Env) -> Vec<Button> {
     [(SAVE, "download", Some("ctrl-s")), ("text", "scan-text", None), ("translate", "languages", None), ("redact", "eye-off", None), ("long", "square-bottom-dashed-scissors", None)]
         .into_iter()
-        .map(|(id, icon, key)| Button {
-            id: id.to_owned(),
-            icon: icon.to_owned(),
-            name: env.t(&format!("cover.{id}")).to_owned(),
-            key: key.map(str::to_owned),
-        })
+        .map(|(id, icon, key)| Button::new(id.to_owned(), icon.to_owned(), env.t(&format!("cover.{id}")).to_owned()).with_key(key.map(str::to_owned)))
         .collect()
 }
 
@@ -96,20 +91,15 @@ impl Screenshot {
         let color: String = self.setting(env, "color");
         let level: String = self.setting(env, "level");
         let fill: String = self.setting(env, "fill");
-        Style {
-            color: u32::from_str_radix(&color, 16).ok().filter(|color| *color <= 0x00ff_ffff).unwrap_or(DEFAULT_COLOR),
-            level: match level.as_str() {
+        Style::new(u32::from_str_radix(&color, 16).ok().filter(|color| *color <= 0x00ff_ffff).unwrap_or(DEFAULT_COLOR), match level.as_str() {
                 "thin" => Level::Thin,
                 "thick" => Level::Thick,
                 _ => Level::Medium,
-            },
-            fill: match fill.as_str() {
+            }, match fill.as_str() {
                 "soft" => Fill::Soft,
                 "solid" => Fill::Solid,
                 _ => Fill::None,
-            },
-            boxed: self.setting(env, "boxed"),
-        }
+            }, self.setting(env, "boxed"))
     }
 
     fn toolbar_buttons(&self, env: &Env) -> Vec<Button> {
@@ -179,16 +169,15 @@ impl Screenshot {
         let after: String = self.setting(cx, "afterSelect");
         let want = want(&after, mode);
         let toolbar = !want.quick;
-        let open = Open {
-            quick: want.quick,
-            windows_only: false,
-            guides: self.setting(cx, "guides"),
-            hints: self.hints.unwrap_or_else(|| self.setting(cx, "shortcutPanel")),
-            tools: if toolbar { TOOLS.to_vec() } else { Vec::new() },
-            style: Some(self.style.unwrap_or_else(|| self.configured_style(cx))),
-            buttons: if toolbar { self.toolbar_buttons(cx) } else { Vec::new() },
-            chosen,
-        };
+        let open = Open::new()
+            .with_quick(want.quick)
+            .with_windows_only(false)
+            .with_guides(self.setting(cx, "guides"))
+            .with_hints(self.hints.unwrap_or_else(|| self.setting(cx, "shortcutPanel")))
+            .with_tools(if toolbar { TOOLS.to_vec() } else { Vec::new() })
+            .with_style(Some(self.style.unwrap_or_else(|| self.configured_style(cx))))
+            .with_buttons(if toolbar { self.toolbar_buttons(cx) } else { Vec::new() })
+            .with_chosen(chosen);
         self.opening = Some(want);
         let template: String = self.setting(cx, "fileName");
         let needs_origin = template.contains("{app}")
@@ -249,7 +238,7 @@ impl Screenshot {
 
     pub(crate) fn finish(&self, session: u64, then: Then, cx: &mut Cx<Act>) {
         let pick = cx.service::<ScreenPickV1>();
-        cx.send(async move { pick.finish(Caller::default(), Finish { session, then }).await });
+        cx.send(async move { pick.finish(Caller::default(), Finish::new(session, then)).await });
     }
 
     pub(crate) fn go_on(&self, session: u64, notice: String, cx: &mut Cx<Act>) {
@@ -274,7 +263,7 @@ impl Screenshot {
         match picked.what {
             What::Done(shot) if want.long == Long::Choosing => self.roll(session, shot, want.origin, cx),
             What::Done(shot) => self.take(session, want.done, shot, want.origin, cx),
-            What::Button { button, shot } => match button.as_str() {
+            What::Button { button, shot, .. } => match button.as_str() {
                 SAVE if want.long == Long::Rolling => self.take(session, Job::Stitched, shot, want.origin, cx),
                 SAVE => self.take(session, Job::Save { copy: false }, shot, want.origin, cx),
                 "long" => self.roll(session, shot, want.origin, cx),
@@ -289,20 +278,21 @@ impl Screenshot {
                     }
                 },
             },
-            What::Color { color } => self.color(session, color, cx),
-            What::Hints { shown } => self.hints = Some(shown),
-            What::Styled { style } => self.style = Some(style),
+            What::Color { color, .. } => self.color(session, color, cx),
+            What::Hints { shown, .. } => self.hints = Some(shown),
+            What::Styled { style, .. } => self.style = Some(style),
             What::Cancelled => {
                 self.current = None;
                 self.forget_translation(session);
             }
-            What::Failed { reason, open } => {
+            What::Failed { reason, open, .. } => {
                 eprintln!("the pick failed: {reason}");
                 if !open {
                     self.current = None;
                 }
                 self.notice(if want.long == Long::Rolling { "notice.noLong" } else { "notice.noCover" }, cx);
             }
+            _ => {}
         }
     }
 
@@ -323,8 +313,8 @@ impl Screenshot {
         let area = shot.area;
         cx.run(
             async move {
-                pick.finish(Caller::default(), Finish { session, then: Then::Close }).await?;
-                pick.long(Caller::default(), LongShot { area }).await
+                pick.finish(Caller::default(), Finish::new(session, Then::Close)).await?;
+                pick.long(Caller::default(), LongShot::new(area)).await
             },
             |opened| Act::Opened(opened.map(|opened| opened.session)),
         );
@@ -332,7 +322,7 @@ impl Screenshot {
 
     fn color(&mut self, session: u64, color: String, cx: &mut Cx<Act>) {
         let clipboard = cx.service::<ClipboardV1>();
-        let write = Write { content: Content::text(color.clone()), unrecorded: false };
+        let write = Write::new(Content::text(color.clone())).with_unrecorded(false);
         cx.run(async move { clipboard.write(Caller::default(), write).await }, move |written| Act::Colored(session, color, written));
     }
 }

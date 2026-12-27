@@ -19,7 +19,7 @@ use crate::{
     frame::{
         ANSWER, BYE, ENDED, Frame, GONE, HELLO, LOAD, LOG, OPENED, OVERSIZE, PIECE, STOP, TURN,
     },
-    leftover::Alive,
+    leftover::{Alive, SLOW, wait_over},
     lock,
     serve::{Gone, Hello, Load, Reopen, Why},
 };
@@ -72,7 +72,7 @@ fn thread(name: &str, work: impl FnOnce() + Send + 'static) -> Result<()> {
         .map(drop)
 }
 
-fn fault(why: Why) -> Fault {
+pub(crate) fn fault(why: Why) -> Fault {
     match why {
         Why::Code => Fault::Code,
         Why::Endless => Fault::Endless,
@@ -166,17 +166,20 @@ impl Lane {
         hears: Arc<dyn Hears>,
         alive: Alive,
     ) {
-        lock(&self.alive).insert(copy, alive);
+        let mut active = lock(&self.alive);
         let seat = Seat {
             plugin: Arc::clone(plugin),
             hears,
             turning: false,
         };
+        if self.dead() {
+            drop(active);
+            self.tell(vec![seat]);
+            return;
+        }
+        active.insert(copy, alive);
         lock(&self.seats).insert(copy, seat);
         self.send(LOAD, copy, serde_json::to_vec(load).unwrap_or_default());
-        if self.dead() {
-            self.tell(self.vacate());
-        }
     }
 
     fn send(&self, op: u8, copy: u32, bytes: Vec<u8>) {
@@ -199,8 +202,8 @@ impl Lane {
     pub fn stop(&self, copy: u32) {
         if let Some(seat) = lock(&self.seats).remove(&copy) {
             lock(&self.parted).insert(copy, seat.hears);
+            self.send(STOP, copy, Vec::new());
         }
-        self.send(STOP, copy, Vec::new());
     }
 
     pub fn touch(&self) {
@@ -263,10 +266,7 @@ impl Lane {
         if self.dead.swap(true, Ordering::SeqCst) {
             return;
         }
-        if let Some(mut child) = lock(&self.child).take() {
-            drop(child.kill());
-            self.dying.see_off(child, false);
-        }
+        self.reap(false);
         let seats = self.vacate();
         if !self.recycled.load(Ordering::SeqCst) {
             let suspects = seats.iter().filter(|seat| seat.turning);
@@ -275,8 +275,17 @@ impl Lane {
         self.tell(seats);
     }
 
+    fn reap(&self, politely: bool) {
+        if let Some(mut child) = lock(&self.child).take() {
+            if !politely {
+                drop(child.kill());
+            }
+            let active = std::mem::take(&mut *lock(&self.alive));
+            self.dying.see_off(child, politely, active);
+        }
+    }
+
     fn vacate(&self) -> Vec<Seat> {
-        lock(&self.alive).clear();
         lock(&self.parted).clear();
         lock(&self.seats).drain().map(|(_, seat)| seat).collect()
     }
@@ -301,13 +310,12 @@ impl Lane {
     }
 
     pub fn close(&self) {
-        self.dead.store(true, Ordering::SeqCst);
-        self.send(BYE, 0, Vec::new());
-        lock(&self.seats).clear();
-        lock(&self.alive).clear();
-        if let Some(child) = lock(&self.child).take() {
-            self.dying.see_off(child, true);
+        if self.dead.swap(true, Ordering::SeqCst) {
+            return;
         }
+        self.send(BYE, 0, Vec::new());
+        self.reap(true);
+        self.vacate();
     }
 }
 
@@ -315,16 +323,26 @@ pub struct Copy {
     lane: Weak<Lane>,
     copy: u32,
     leaving: Box<dyn Fn() + Send + Sync>,
+    stuck: Box<dyn Fn() + Send + Sync>,
     stopped: AtomicBool,
+    gone: tokio::sync::watch::Receiver<()>,
 }
 
 impl Copy {
-    pub fn new(lane: &Arc<Lane>, copy: u32, leaving: Box<dyn Fn() + Send + Sync>) -> Self {
+    pub fn new(
+        lane: &Arc<Lane>,
+        copy: u32,
+        leaving: Box<dyn Fn() + Send + Sync>,
+        stuck: Box<dyn Fn() + Send + Sync>,
+        gone: tokio::sync::watch::Receiver<()>,
+    ) -> Self {
         Self {
             lane: Arc::downgrade(lane),
             copy,
             leaving,
+            stuck,
             stopped: AtomicBool::new(false),
+            gone,
         }
     }
 }
@@ -344,6 +362,23 @@ impl app_kernel::Running for Copy {
         if let Some(lane) = self.lane.upgrade() {
             lane.stop(self.copy);
         }
+    }
+
+    fn stopped(&self) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+        Box::pin(async move {
+            let gone = wait_over(self.gone.clone());
+            tokio::pin!(gone);
+            if tokio::time::timeout(SLOW, &mut gone).await.is_err() {
+                if let Some(lane) = self.lane.upgrade()
+                    && self.gone.has_changed().is_ok()
+                    && !lane.dead()
+                {
+                    (self.stuck)();
+                    lane.recycle();
+                }
+                gone.await;
+            }
+        })
     }
 }
 

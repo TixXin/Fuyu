@@ -62,7 +62,7 @@ fn the_lock_state_is_passed_on_and_a_failure_keeps_its_code() {
     };
     assert_eq!(failure.code, Code::Unsupported.as_str());
     fake.state().locked = Some(true);
-    assert_eq!(power.is_locked(), Ok(Locked { locked: true }));
+    assert_eq!(power.is_locked(), Ok(Locked::new(true)));
 }
 
 #[test]
@@ -97,7 +97,7 @@ fn the_charger_is_told_at_first_and_whenever_it_changes() {
     let fake = Fake::default();
     fake.state().locked = Some(false);
     let power = PowerEvents::new(Arc::new(fake.clone()));
-    assert_eq!(power.source(), Ok(Source { battery: false }));
+    assert_eq!(power.source(), Ok(Source::new(false)));
     let heard = Heard::default();
     let mut flow = power.watch_source(heard.out());
     assert!(begin(&mut flow).is_pending());

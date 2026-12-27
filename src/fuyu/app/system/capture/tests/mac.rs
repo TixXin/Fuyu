@@ -42,50 +42,33 @@ fn captures_the_primary_display_a_pixel_and_a_front_window() {
     let captured = screens
         .capture(
             "@test/mac",
-            Capture {
-                source: Source::Display(primary.id.clone()),
-                to: Some(to),
-            },
+            Capture::new(Source::Display(primary.id.clone())).with_to(Some(to)),
         )
         .expect("display capture");
     assert_eq!(captured.area, primary.bounds);
 
     let color = screens
-        .pixel(Point {
-            x: primary.bounds.x + primary.bounds.width / 2,
-            y: primary.bounds.y + primary.bounds.height / 2,
-        })
+        .pixel(Point::new(primary.bounds.x + primary.bounds.width / 2, primary.bounds.y + primary.bounds.height / 2))
         .expect("center pixel");
     let _ = (color.r, color.g, color.b);
 
     let region_to = app_system_base::path::to_slash(&dir.join("region.png"));
-    let patch = Rect {
-        x: primary.bounds.x,
-        y: primary.bounds.y,
-        width: primary.bounds.width.min(32),
-        height: primary.bounds.height.min(32),
-    };
+    let patch = Rect::new(primary.bounds.x, primary.bounds.y, primary.bounds.width.min(32), primary.bounds.height.min(32));
     let taken = screens
         .capture(
             "@test/mac",
-            Capture {
-                source: Source::Region(patch),
-                to: Some(region_to),
-            },
+            Capture::new(Source::Region(patch)).with_to(Some(region_to)),
         )
         .expect("region capture");
     assert_eq!(taken.area, patch);
 
-    let targets = screens.targets(ReadTargets { controls: false }).unwrap();
+    let targets = screens.targets(ReadTargets::new(false)).unwrap();
     if let Some(front) = targets.windows.first() {
         let win_to = app_system_base::path::to_slash(&dir.join("window.png"));
         let win = screens
             .capture(
                 "@test/mac",
-                Capture {
-                    source: Source::Window(front.window.clone()),
-                    to: Some(win_to),
-                },
+                Capture::new(Source::Window(front.window.clone())).with_to(Some(win_to)),
             )
             .expect("window capture");
         assert!(win.area.width > 0 && win.area.height > 0);
@@ -96,7 +79,7 @@ fn captures_the_primary_display_a_pixel_and_a_front_window() {
 #[ignore = "needs Accessibility permission and someone at the Mac"]
 fn reads_controls_of_the_front_windows() {
     let screens = screens();
-    let targets = screens.targets(ReadTargets { controls: true }).unwrap();
+    let targets = screens.targets(ReadTargets::new(true)).unwrap();
     assert!(!targets.windows.is_empty());
     assert!(targets.windows.iter().any(|window| !window.parts.is_empty()));
 }

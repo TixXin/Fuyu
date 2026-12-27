@@ -47,11 +47,7 @@ impl Agy {
         self.tried_ms = now;
         if let Some(answer) = answer {
             self.failures = 0;
-            self.answer = Some(Usage {
-                updated_ms: Some(now),
-                source: Source::AntigravityCloud,
-                ..answer
-            });
+            self.answer = Some(answer.with_updated_ms(Some(now)).with_source(Source::AntigravityCloud));
             return;
         }
         self.failures = self.failures.saturating_add(1);
@@ -93,11 +89,7 @@ async fn running(host: &Host, facts: &Facts, dir: &str, now: i64) -> (Option<Usa
         match server::query(host, &found, now).await {
             Ok(Some(usage)) => {
                 return (
-                    Some(Usage {
-                        updated_ms: Some(now),
-                        source: Source::Antigravity,
-                        ..usage
-                    }),
+                    Some(usage.with_updated_ms(Some(now)).with_source(Source::Antigravity)),
                     false,
                 );
             }
@@ -120,11 +112,7 @@ async fn fetch(
         return Ok(found);
     }
     match login::cloud(host, dir, proxy_url(setting).as_deref(), now).await {
-        Ok(usage) => Ok(Usage {
-            updated_ms: Some(now),
-            source: Source::AntigravityCloud,
-            ..usage
-        }),
+        Ok(usage) => Ok(usage.with_updated_ms(Some(now)).with_source(Source::AntigravityCloud)),
         Err(Problem::NoCredentials | Problem::TokenExpired) if changed => {
             Err((Source::Antigravity, Problem::EndpointChanged))
         }
@@ -187,14 +175,8 @@ pub async fn read(host: Host, facts: Facts, options: Options, mut state: State) 
         }
         Err((source, problem)) => {
             let previous = state.usage.take().filter(|_| !credential_problem(problem));
-            let base = previous.unwrap_or_else(|| Usage {
-                source,
-                ..Usage::default()
-            });
-            Some(Usage {
-                problem: Some(problem),
-                ..base
-            })
+            let base = previous.unwrap_or_else(|| Usage::new().with_source(source));
+            Some(base.with_problem(Some(problem)))
         }
     };
     state.asked_ms = options.now;

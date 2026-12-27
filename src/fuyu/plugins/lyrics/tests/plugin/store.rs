@@ -82,7 +82,7 @@ fn a_damaged_or_foreign_cache_file_is_ignored() {
 }
 
 fn entry(name: &str, modified_ms: Option<i64>) -> Entry {
-    Entry { name: name.into(), kind: Kind::File, size: 1, modified_ms }
+    Entry::new(name.into(), Kind::File, 1).with_modified_ms(modified_ms)
 }
 
 #[test]

@@ -18,6 +18,7 @@ pub const SERVICE: &str = "ocr/v1";
 /// Which picture, and which part of it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Look {
     /// The picture.
     pub source: Source,
@@ -26,9 +27,18 @@ pub struct Look {
     pub region: Option<Rect>,
 }
 
+impl Look {
+    pub fn new(source: Source) -> Self {
+        Self { source, region: None }
+    }
+}
+
+fuyu_api::setters!(Look { with_region => region: Option<Rect> });
+
 /// One word, or one character in Chinese and Japanese.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Word {
     /// What it says.
     pub text: String,
@@ -36,9 +46,16 @@ pub struct Word {
     pub bounds: Rect,
 }
 
+impl Word {
+    pub const fn new(text: String, bounds: Rect) -> Self {
+        Self { text, bounds }
+    }
+}
+
 /// One line as it is printed.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Line {
     /// The words joined: with a space between two that are not Chinese, Japanese or Korean.
     pub text: String,
@@ -48,9 +65,18 @@ pub struct Line {
     pub words: Vec<Word>,
 }
 
+impl Line {
+    pub const fn new(text: String, bounds: Rect, words: Vec<Word>) -> Self {
+        Self { text, bounds, words }
+    }
+}
+
+fuyu_api::setters!(Line { with_text => text: String, with_words => words: Vec<Word> });
+
 /// Lines that belong together.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Paragraph {
     /// The lines joined into running text, a hyphenated word made whole again.
     pub text: String,
@@ -60,9 +86,18 @@ pub struct Paragraph {
     pub lines: Vec<Line>,
 }
 
+impl Paragraph {
+    pub const fn new(text: String, bounds: Rect, lines: Vec<Line>) -> Self {
+        Self { text, bounds, lines }
+    }
+}
+
+fuyu_api::setters!(Paragraph { with_lines => lines: Vec<Line> });
+
 /// The text of a picture.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Recognized {
     /// The paragraphs, one per line of this.
     pub text: String,
@@ -73,9 +108,22 @@ pub struct Recognized {
     pub latin_missing: bool,
 }
 
+impl Recognized {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Recognized {
+    with_text => text: String,
+    with_paragraphs => paragraphs: Vec<Paragraph>,
+    with_latin_missing => latin_missing: bool,
+});
+
 /// One QR code.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Code {
     /// What it holds.
     pub text: String,
@@ -83,12 +131,25 @@ pub struct Code {
     pub bounds: Rect,
 }
 
+impl Code {
+    pub const fn new(text: String, bounds: Rect) -> Self {
+        Self { text, bounds }
+    }
+}
+
 /// The QR codes of a picture.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Codes {
     /// Empty when there are none.
     pub codes: Vec<Code>,
+}
+
+impl Codes {
+    pub const fn new(codes: Vec<Code>) -> Self {
+        Self { codes }
+    }
 }
 
 service! {

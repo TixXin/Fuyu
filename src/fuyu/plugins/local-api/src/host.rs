@@ -13,10 +13,7 @@ impl LocalApi {
             let _ = http
                 .respond(
                     Caller::default(),
-                    Respond {
-                        id: request_id,
-                        response,
-                    },
+                    Respond::new(request_id, response),
                 )
                 .await;
             Ok(())
@@ -95,11 +92,7 @@ impl LocalApi {
                     let _ = timer
                         .after(
                             Caller::default(),
-                            After {
-                                id: TIMER_TAG.into(),
-                                millis,
-                                notice: None,
-                            },
+                            After::new(TIMER_TAG.into(), millis),
                         )
                         .await;
                     Ok(())
@@ -110,9 +103,7 @@ impl LocalApi {
                     let _ = timer
                         .cancel(
                             Caller::default(),
-                            Cancel {
-                                id: TIMER_TAG.into(),
-                            },
+                            Cancel::new(TIMER_TAG.into()),
                         )
                         .await;
                     Ok(())
@@ -125,7 +116,7 @@ impl LocalApi {
         let sessions = self.runtime.external_agents.to_harness_sessions(cx.now_ms());
         let harness = cx.service::<HarnessV1>();
         cx.send(async move {
-            let _ = harness.put(Caller::default(), sessions).await;
+            let _ = harness.put(Caller::default(), sessions.into()).await;
             Ok(())
         });
     }
@@ -163,21 +154,18 @@ impl LocalApi {
                     unmounted = http
                         .unmount(
                             Caller::default(),
-                            Unmount {
-                                port: prev,
-                                path: MOUNT_PATH.into(),
-                            },
+                            Unmount::new(prev, MOUNT_PATH.into()),
                         )
                         .await
                         .is_ok();
                     if prev != preferred {
-                        let _ = http.close(Caller::default(), Close { port: prev }).await;
+                        let _ = http.close(Caller::default(), Close::new(prev)).await;
                     }
                 }
-                let listening = match http.listen(Caller::default(), Listen { port: preferred }).await {
+                let listening = match http.listen(Caller::default(), Listen::new(preferred)).await {
                     Ok(ok) => ok,
                     Err(_) => http
-                        .listen(Caller::default(), Listen { port: 0 })
+                        .listen(Caller::default(), Listen::new(0))
                         .await
                         .map_err(|failure| failure.message)?,
                 };
@@ -188,12 +176,9 @@ impl LocalApi {
                 let mounted = http
                     .mount(
                         Caller::default(),
-                        Mount {
-                            port: listening.port,
-                            path: MOUNT_PATH.into(),
-                            hold_ms: MOUNT_HOLD_MS,
-                            fallback,
-                        },
+                        Mount::new(MOUNT_PATH.into(), fallback)
+                            .with_port(listening.port)
+                            .with_hold_ms(MOUNT_HOLD_MS),
                     )
                     .await
                     .map_err(|failure| failure.message)?;
@@ -230,10 +215,7 @@ impl LocalApi {
             async move {
                 clip.write(
                     Caller::default(),
-                    ClipWrite {
-                        content: ClipContent::text(text),
-                        unrecorded,
-                    },
+                    ClipWrite::new(ClipContent::text(text)).with_unrecorded(unrecorded),
                 )
                 .await
                 .map_err(|failure| failure.message)

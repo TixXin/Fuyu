@@ -102,8 +102,8 @@ fn what_is_written_here_runs_at_once_when_it_is_harmless() {
 #[test]
 fn something_that_runs_programs_asks_every_time_unless_told_not_to() {
     let mut desk = Desk::new();
-    desk.services.process.set_output("cmd", fuyu_system_machine::process::Output { code: Some(0), ..Default::default() });
-    desk.services.process.set_output("git", fuyu_system_machine::process::Output { code: Some(0), ..Default::default() });
+    desk.services.process.set_output("cmd", fuyu_system_machine::process::Output::default().with_code(Some(0)));
+    desk.services.process.set_output("git", fuyu_system_machine::process::Output::default().with_code(Some(0)));
     desk.import(&action(ID, r#""accepts":{"input":"none"},"steps":[{"type":"run","program":"git","args":["status"]}]"#));
     desk.click("运行");
     assert!(desk.services.process.runs().is_empty());

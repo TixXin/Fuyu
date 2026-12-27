@@ -53,6 +53,7 @@ struct Resident {
     keep: Keep,
     tree: system::Tree,
     told: Mutex<Told>,
+    pace: Mutex<Pace>,
     ended: Condvar,
     let_go: AtomicBool,
 }
@@ -68,6 +69,14 @@ pub(super) struct Residents {
 impl Residents {
     pub(super) fn turn(&self, plugin: &str) -> u64 {
         lock(&self.turns).get(plugin).copied().unwrap_or(0)
+    }
+
+    fn current(&self, plugin: &str, turn: u64) -> Result<MutexGuard<'_, HashMap<String, u64>>> {
+        let turns = lock(&self.turns);
+        if turns.get(plugin).copied().unwrap_or_default() != turn {
+            return Err(Error::gone("the plugin was turned off"));
+        }
+        Ok(turns)
     }
 
     pub(super) fn keep(
@@ -86,6 +95,7 @@ impl Residents {
             return Err(Error::invalid("the text for the input is too long"));
         }
         let _alone = lock(&self.one_at_a_time);
+        let turns = self.current(plugin, turn)?;
         let name = (plugin.to_owned(), keep.id.clone());
         let before = lock(&self.all).get(&name).cloned();
         if let Some(before) = &before {
@@ -99,10 +109,12 @@ impl Residents {
         } else if self.count(plugin) >= MAX_KEPT {
             return Err(Error::busy("the plugin keeps too many programs already"));
         }
-        if let Some(before) = before {
-            lock(&self.all).remove(&name);
-            before.end();
+        let previous = lock(&self.all).remove(&name);
+        drop(turns);
+        if let Some(previous) = previous {
+            previous.end();
         }
+        drop(self.current(plugin, turn)?);
         let what = run::Launch {
             program: &keep.program,
             args: &keep.args,
@@ -111,10 +123,8 @@ impl Residents {
             env_remove: &keep.env_remove,
         };
         let stdin = if input.is_some() { Stdio::piped() } else { Stdio::null() };
-        let (mut child, tree) = run::launch(&what, &search(), stdin, |program| {
-            starting(program);
-            Ok(())
-        })?;
+        let allowed = || self.current(plugin, turn).map(drop);
+        let (mut child, tree) = run::launch(&what, &search(), stdin, starting, allowed)?;
         if let Some((text, pipe)) = input.zip(child.stdin.take())
             && let Err(error) = tell(text, pipe)
         {
@@ -122,12 +132,14 @@ impl Residents {
             return Err(error);
         }
         let resident = Resident::start(keep.clone(), child, tree, self.next_run())?;
-        lock(&self.all).insert(name.clone(), Arc::clone(&resident));
-        if self.turn(plugin) != turn {
-            lock(&self.all).remove(&name);
-            resident.end();
-            return Err(Error::gone("the plugin was turned off"));
-        }
+        let _turns = match self.current(plugin, turn) {
+            Ok(turns) => turns,
+            Err(error) => {
+                resident.end();
+                return Err(error);
+            }
+        };
+        lock(&self.all).insert(name, Arc::clone(&resident));
         let kept = lock(&resident.told).kept.clone();
         Ok(kept)
     }
@@ -141,21 +153,25 @@ impl Residents {
         kept
     }
 
-    pub(super) fn let_go(&self, plugin: &str, id: &str) -> bool {
+    pub(super) fn let_go(&self, plugin: &str, turn: u64, id: &str) -> Result<bool> {
         let _alone = lock(&self.one_at_a_time);
+        let turns = self.current(plugin, turn)?;
         let removed = lock(&self.all).remove(&(plugin.to_owned(), id.to_owned()));
+        drop(turns);
         if let Some(resident) = &removed {
             resident.end();
         }
-        removed.is_some()
+        Ok(removed.is_some())
     }
 
     pub(super) fn release(&self, plugin: &str) {
-        *lock(&self.turns).entry(plugin.to_owned()).or_default() += 1;
+        let mut turns = lock(&self.turns);
+        *turns.entry(plugin.to_owned()).or_default() += 1;
         let released: Vec<Arc<Resident>> = lock(&self.all)
             .extract_if(|(owner, _), _| owner == plugin)
             .map(|(_, resident)| resident)
             .collect();
+        drop(turns);
         for resident in released {
             let theirs = Arc::clone(&resident);
             if run::spawn("fuyu-kept-end", move || theirs.end()).is_err() {
@@ -199,13 +215,7 @@ impl Residents {
 
 impl Resident {
     fn start(keep: Keep, mut child: Child, tree: system::Tree, run: u64) -> Result<Arc<Self>> {
-        let kept = Kept {
-            id: keep.id.clone(),
-            pid: child.id(),
-            run,
-            started_ms: now_ms(),
-            ended: None,
-        };
+        let kept = Kept::new(keep.id.clone(), child.id(), run, now_ms()).with_ended(None);
         let told = Told {
             kept,
             seq: 0,
@@ -218,6 +228,7 @@ impl Resident {
             keep,
             tree,
             told: Mutex::new(told),
+            pace: Mutex::default(),
             ended: Condvar::new(),
             let_go: AtomicBool::new(false),
         });
@@ -240,7 +251,7 @@ impl Resident {
 
     fn hear(
         self: &Arc<Self>,
-        pipe: Option<impl Read + Send + 'static>,
+        pipe: Option<impl Read + system::PipeHandle + Send + 'static>,
         error: bool,
         pipes: &Pipes,
     ) -> Result<()> {
@@ -249,26 +260,36 @@ impl Resident {
         let resident = Arc::clone(self);
         small("fuyu-kept-output", move || {
             let mut lines = Lines::default();
-            let mut pace = Pace::default();
+            let say = |pipe: &super::pipes::Pipe<_>, line| {
+                while !pipe.stopped() {
+                    let wait = lock(&resident.pace).take(Instant::now());
+                    if wait.is_zero() {
+                        resident.say(line, error);
+                        return;
+                    }
+                    pipe.pause(wait);
+                }
+            };
             let mut piece = [0u8; 8 * 1024];
             while let Ok(read @ 1..) = pipe.next(&mut piece) {
-                lines.take(&piece[..read], |line| {
-                    pace.wait();
-                    resident.say(line, error);
-                });
+                lines.take(&piece[..read], |line| say(&pipe, line));
             }
-            lines.finish(|line| resident.say(line, error));
+            lines.finish(|line| say(&pipe, line));
         })
     }
 
     fn see_out(&self, mut child: Child, pipes: &Pipes) {
-        let code = child.wait().ok().and_then(|status| status.code());
+        #[cfg(windows)]
+        let status = child.wait();
+        #[cfg(target_os = "macos")]
+        let status = self.tree.wait(&mut child);
+        let code = status.ok().and_then(|status| status.code());
         self.tree.kill();
         let longest = || if self.let_go.load(Ordering::SeqCst) { QUIET } else { LONGEST_REST };
         let is_whole = pipes.wait_until_empty(QUIET, longest);
-        let ended = Ended { code, truncated: !is_whole };
+        let ended = Ended::new().with_code(code).with_truncated(!is_whole);
         let mut told = lock(&self.told);
-        told.say(Said { seq: 0, line: String::new(), error: false, ended: Some(ended) });
+        told.say(Said::new(0, String::new(), false).with_ended(Some(ended)));
         told.kept.ended = Some(ended);
         drop(told);
         self.ended.notify_all();
@@ -277,7 +298,7 @@ impl Resident {
     fn say(&self, line: String, error: bool) {
         let mut told = lock(&self.told);
         if told.kept.ended.is_none() {
-            told.say(Said { seq: 0, line, error, ended: None });
+            told.say(Said::new(0, line, error).with_ended(None));
         }
     }
 
@@ -372,22 +393,20 @@ impl Lines {
 
 #[derive(Default)]
 struct Pace {
-    since: Option<Instant>,
-    lines: usize,
+    sent: VecDeque<Instant>,
 }
 
 impl Pace {
-    fn wait(&mut self) {
+    fn take(&mut self, now: Instant) -> Duration {
         const SECOND: Duration = Duration::from_secs(1);
-        let since = *self.since.get_or_insert_with(Instant::now);
-        let passed = since.elapsed();
-        if passed < SECOND && self.lines >= MAX_LINES_A_SECOND {
-            thread::sleep(SECOND.saturating_sub(passed));
+        while self.sent.front().is_some_and(|at| now.duration_since(*at) >= SECOND) {
+            self.sent.pop_front();
         }
-        if since.elapsed() >= SECOND {
-            *self = Self { since: Some(Instant::now()), lines: 0 };
+        if self.sent.len() >= MAX_LINES_A_SECOND {
+            return SECOND.saturating_sub(now.duration_since(self.sent[0]));
         }
-        self.lines += 1;
+        self.sent.push_back(now);
+        Duration::ZERO
     }
 }
 

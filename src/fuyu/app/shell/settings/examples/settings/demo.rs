@@ -1,14 +1,25 @@
-use std::{collections::BTreeMap, path::PathBuf};
+#[path = "demo/notices.rs"]
+mod notices;
+
+use std::{
+    collections::BTreeMap,
+    path::PathBuf,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 use app_kernel::{Did, Status, Trace, Why};
 use app_kit::{Spec, Theme};
 use app_shell_core::{
+    arbiter::notices::Notices,
+    bar::items::{Offered, Placement},
     open::apps::{AppAction, AppRule},
     settings::{IslandSettings, Language, LookSettings},
     desktop::settings::Saved,
     tray::TraySettings,
 };
 use app_shell_settings::{
+    BarItemsSave, BarMove, BarMoveSave, Desk,
+    NoticeEdit, NoticeSave, NoticeSaveError,
     Act, Answer, AtLogin, Card, Command, Deputy, Doing, Entry, Facts, Going, Good, Hitch, Level,
     Moved, Offer, Place, Proxy, ProxyMode, Reopen, Reporting, Safe, Searching, Shop, Source, Step,
     Stock, Tell, Trouble, Watching, good_icon,
@@ -17,15 +28,30 @@ use fuyu_api::{Setting, SettingKind, Words};
 use fuyu_system_desktop::permission;
 use serde_json::{Value, json};
 
+type Kept = Arc<Mutex<BTreeMap<String, Value>>>;
+
 pub struct Demo {
-    pub empty: bool,
+    empty: bool,
+    fresh: bool,
+    pub fresh_plugins: Option<(Vec<Card>, Vec<Entry>)>,
+    pub fresh_bar: Option<(Arc<Desk>, Vec<Offer>)>,
+    notices: notices::Sample,
+    set: Kept,
+    on: Kept,
+}
+
+impl Demo {
+    pub fn new(empty: bool, fresh: bool) -> Self {
+        Self { empty, fresh, fresh_plugins: None, fresh_bar: None, notices: notices::Sample::new(empty), set: Kept::default(), on: Kept::default() }
+    }
+}
+
+fn keep(kept: &Kept, key: String, value: Value) {
+    kept.lock().unwrap_or_else(PoisonError::into_inner).insert(key, value);
 }
 
 fn words(zh: &str, en: &str) -> Words {
-    Words {
-        zh: zh.into(),
-        en: en.into(),
-    }
+    Words::new(zh.into(), en.into())
 }
 
 fn accent() -> String {
@@ -46,16 +72,30 @@ fn clipboard() -> Words {
     words("剪贴板历史", "Clipboard history")
 }
 
+fn drawing(plugin: &str) -> &'static str {
+    let known = [
+        ("timer", "timer"),
+        ("clipboard", "clipboard-list"),
+        ("weather", "cloud-sun"),
+        ("issues", "circle-dot"),
+    ];
+    let found = known.into_iter().find(|(part, _)| plugin.contains(part));
+    found.map_or("puzzle", |(_, icon)| icon)
+}
+
 fn card(plugin: &str, title: Words, summary: Words, status: Status) -> Card {
     Card {
+        runtime: fuyu_api::PluginRuntime::Rust,
         plugin: plugin.into(),
         title,
         summary,
         version: "0.3.1".into(),
-        icon: None,
-        settings: !matches!(status, Status::Off { .. }),
+        icon: Some(drawing(plugin).into()),
+        settings: !plugin.contains("issues"),
         status,
+        official: !plugin.contains("weather"),
         slowed: false,
+        services: Vec::new(),
         traces: Vec::new(),
     }
 }
@@ -70,7 +110,7 @@ fn trace(did: Did, what: &str, times: u64, last: u64) -> Trace {
     }
 }
 
-fn cards() -> Vec<Card> {
+fn cards(fresh: bool) -> Vec<Card> {
     let mut history = card(
         "demo/clipboard-history",
         clipboard(),
@@ -99,7 +139,7 @@ fn cards() -> Vec<Card> {
             detail: "panicked at src/lib.rs:41: index out of bounds".into(),
         }),
     };
-    vec![
+    let mut all = vec![
         history,
         card(
             "demo/timer",
@@ -125,22 +165,36 @@ fn cards() -> Vec<Card> {
             words("今天和明后天的天气", "The weather today and the days after"),
             broken,
         ),
-    ]
+    ];
+    all.extend(MORE.iter().enumerate().map(|(at, (zh, en))| {
+        let mut demo = card(&format!("demo/more-{at}"), words(zh, en), Words::default(), Status::Idle);
+        if fresh {
+            demo.summary = words("演示用的插件，不会真的运行", "A plugin for the preview. It does not run");
+            demo.status = if at % 3 == 1 { Status::Off { why: None } } else { Status::Running };
+        } else if at % 3 == 0 {
+            demo.runtime = fuyu_api::PluginRuntime::Node;
+            demo.status = Status::Off { why: Some(Why::User) };
+        }
+        demo
+    }));
+    if !fresh {
+        for card in &mut all {
+            card.icon = None;
+            card.settings = true;
+        }
+    }
+    all
 }
 
 fn setting(key: &str, kind: SettingKind, title: Words, default: Value) -> Setting {
-    Setting {
-        key: key.into(),
-        kind,
-        title,
-        default,
-        help: None,
-        options: Vec::new(),
-        min: None,
-        max: None,
-        systems: Vec::new(),
-        extra: BTreeMap::new(),
-    }
+    Setting::new(key.into(), kind, title)
+        .with_default(default)
+        .with_help(None)
+        .with_options(Vec::new())
+        .with_min(None)
+        .with_max(None)
+        .with_systems(Vec::new())
+        .with_extra(BTreeMap::new())
 }
 
 fn entry(plugin: &str, title: Words, settings: Vec<Setting>) -> Entry {
@@ -311,7 +365,8 @@ fn commands() -> Vec<Command> {
 
 fn good(name: &str, icon: &str, title: Words, summary: Words, installed: Option<&str>) -> Good {
     Good {
-        id: format!("@fuyu/{name}"),
+        runtime: fuyu_api::PluginRuntime::Rust,
+        id: format!("demo/{name}"),
         title,
         summary,
         notes: words("修了几处毛病", "Mends a few things"),
@@ -332,7 +387,8 @@ fn good(name: &str, icon: &str, title: Words, summary: Words, installed: Option<
 
 fn shop() -> Shop {
     let tides = words("看今天几点涨潮，出门前心里有数", "See when the tide comes in today");
-    let weather = good("weather", "cloud", words("天气", "Weather"), words("岛上看天气和下雨提醒", "Weather and rain on the island"), None);
+    let mut weather = good("weather", "cloud", words("天气", "Weather"), words("岛上看天气和下雨提醒", "Weather and rain on the island"), None);
+    weather.runtime = fuyu_api::PluginRuntime::Node;
     let going = Good { going: Some(Going::Downloading(0.4)), ..good("music", "music", words("音乐", "Music"), words("正在放什么，能切歌", "What is playing, with controls"), None) };
     let stuck = Good { hitch: Some(Hitch::NotTrusted), ..good("search", "search", words("搜索", "Search"), words("找文件和程序", "Finds files and programs"), None) };
     let moved = Good { moved: Some(Moved::Signer), official: false, publisher: "ann".into(), ..good("tides", "globe", words("赶海", "Shoreline"), tides, Some("1.0.0")) };
@@ -348,8 +404,54 @@ fn shop() -> Shop {
     }
 }
 
+impl Demo {
+    fn entries(&self) -> Vec<Entry> {
+        let set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut all = self.fresh_plugins.as_ref().map_or_else(entries, |(_, entries)| entries.clone());
+        for entry in &mut all {
+            for setting in &entry.settings {
+                let value = match set.get(&format!("{} {}", entry.plugin, setting.key)) {
+                    Some(Value::Null) => setting.default.clone(),
+                    Some(value) => value.clone(),
+                    None => continue,
+                };
+                entry.values.insert(setting.key.clone(), value);
+            }
+        }
+        all
+    }
+
+    fn cards(&self) -> Vec<Card> {
+        let on = self.on.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut all = self.fresh_plugins.as_ref().map_or_else(|| cards(self.fresh), |(cards, _)| cards.clone());
+        for card in &mut all {
+            match on.get(&card.plugin) {
+                Some(Value::Bool(true)) => card.status = Status::Running,
+                Some(_) => card.status = Status::Off { why: None },
+                None => {}
+            }
+        }
+        all
+    }
+}
+
 impl Source for Demo {
+    fn notices(&self) -> (Notices, Option<String>) {
+        self.notices.read()
+    }
+
+    fn notice_sources(&self) -> Vec<Offer> {
+        self.notices.sources.clone()
+    }
+
+    fn edit_notices(&self, original: &Notices, edit: &NoticeEdit) -> Result<NoticeSave, NoticeSaveError> {
+        self.notices.edit(original, edit)
+    }
+
     fn island(&self) -> (IslandSettings, Option<String>) {
+        if let Some((desk, _)) = &self.fresh_bar {
+            return desk.island();
+        }
         let mut settings = IslandSettings::default();
         if self.empty {
             return (settings, None);
@@ -367,6 +469,22 @@ impl Source for Demo {
 
     fn set_island(&self, _: &IslandSettings) -> Result<Option<PathBuf>, String> {
         Ok(None)
+    }
+
+    fn save_bar_move(&self, plan: &BarMove, offered: &[Offered]) -> Result<BarMoveSave, String> {
+        self.fresh_bar.as_ref().ok_or("bar item settings unavailable")?.0.save_bar_move(plan, offered)
+    }
+
+    fn set_bar_items(&self, original: &[Placement], next: &[Placement]) -> Result<BarItemsSave, String> {
+        self.fresh_bar.as_ref().ok_or("bar item settings unavailable")?.0.set_bar_items(original, next)
+    }
+
+    fn reset_bar_item(&self, original: &[Placement], id: &str) -> Result<BarItemsSave, String> {
+        self.fresh_bar.as_ref().ok_or("bar item settings unavailable")?.0.reset_bar_item(original, id)
+    }
+
+    fn reset_all_bar_items(&self, original: &[Placement]) -> Result<BarItemsSave, String> {
+        self.fresh_bar.as_ref().ok_or("bar item settings unavailable")?.0.reset_all_bar_items(original)
     }
 
     fn look(&self) -> (LookSettings, Option<String>) {
@@ -465,7 +583,9 @@ impl Source for Demo {
 
     fn facts(&self) -> Facts {
         if self.empty {
-            return Facts::default();
+            let mut facts = Facts::default();
+            facts.trouble.is_running = self.fresh;
+            return facts;
         }
         let history = "demo/clipboard-history";
         Facts {
@@ -480,11 +600,15 @@ impl Source for Demo {
             fonts: Vec::new(),
             proxy_password: Some(true),
             at_login: Some(AtLogin::Blocked),
-            permissions: vec![
-                (permission::ACCESSIBILITY, permission::State::Granted),
-                (permission::SCREEN_RECORDING, permission::State::Missing),
-                (permission::AUTOMATION, permission::State::Unknown),
-            ],
+            permissions: if self.fresh || cfg!(target_os = "macos") {
+                vec![
+                    (permission::ACCESSIBILITY, permission::State::Granted),
+                    (permission::SCREEN_RECORDING, permission::State::Missing),
+                    (permission::AUTOMATION, permission::State::Unknown),
+                ]
+            } else {
+                Vec::new()
+            },
             trouble: Trouble {
                 safe: Some(Safe {
                     level: Level::Official,
@@ -493,7 +617,7 @@ impl Source for Demo {
                 is_running: true,
                 step: Some(2),
             },
-            entries: entries(),
+            entries: self.entries(),
             deputy: Deputy::default(),
             hooks: Vec::new(),
             phones: ["8B2F-11C0-9D4E-73A6-52F1", "04CD-6A97-E1B3-2F58-90D4"]
@@ -505,25 +629,26 @@ impl Source for Demo {
                     may_allow: false,
                 })
                 .into(),
-            cards: cards(),
+            cards: self.cards(),
             commands: commands(),
             pages: vec![
                 offer(&format!("{history}#main"), clipboard(), clipboard()),
                 offer("demo/timer#main", clock(), clock()),
                 offer("demo/github-issues#main", issues(), issues()),
             ],
-            bar: vec![
+            bar: if let Some((_, offers)) = &self.fresh_bar { offers.clone() } else { vec![
                 offer(
                     &format!("{history}#copied"),
                     words("刚复制的", "Just copied"),
                     clipboard(),
                 ),
                 offer("demo/timer#left", words("还剩多久", "Time left"), clock()),
-            ],
+            ] },
         }
     }
 
-    fn set(&self, _: &str, _: &str, _: Option<Value>) -> Result<(), String> {
+    fn set(&self, plugin: &str, key: &str, value: Option<Value>) -> Result<(), String> {
+        keep(&self.set, format!("{plugin} {key}"), value.unwrap_or_default());
         Ok(())
     }
 
@@ -539,7 +664,10 @@ impl Source for Demo {
         Ok(())
     }
 
-    fn act(&self, _: &str, _: Act) -> Doing {
+    fn act(&self, plugin: &str, act: Act) -> Doing {
+        if let Act::TurnOn | Act::TurnOff = act {
+            keep(&self.on, plugin.to_owned(), json!(act == Act::TurnOn));
+        }
         Box::pin(async { Ok(()) })
     }
 

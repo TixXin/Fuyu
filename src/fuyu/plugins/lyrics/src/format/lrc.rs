@@ -40,11 +40,11 @@ fn tags(text: &str, open: char, close: char) -> Vec<Tag> {
 fn line_of(from_ms: u64, text: &str) -> Line {
     let marks = tags(text, '<', '>');
     let Some(first) = marks.first() else { return plain(from_ms, text) };
-    let mut words = vec![Word { text: text[..first.from].to_owned(), from_ms, until_ms: first.ms }];
+    let mut words = vec![Word::new().with_text(text[..first.from].to_owned()).with_from_ms(from_ms).with_until_ms(first.ms)];
     for (index, mark) in marks.iter().enumerate() {
         let next = marks.get(index + 1);
         let word = &text[mark.until..next.map_or(text.len(), |next| next.from)];
-        words.push(Word { text: word.to_owned(), from_ms: mark.ms, until_ms: next.map_or(mark.ms, |next| next.ms) });
+        words.push(Word::new().with_text(word.to_owned()).with_from_ms(mark.ms).with_until_ms(next.map_or(mark.ms, |next| next.ms)));
     }
     if words[0].text.trim().is_empty() {
         words.remove(0);
@@ -52,7 +52,8 @@ fn line_of(from_ms: u64, text: &str) -> Line {
     let bare: String = words.iter().map(|word| word.text.as_str()).collect();
     let line = worded(from_ms, &bare, words);
     let open = marks.last().is_some_and(|last| !text[last.until..].trim().is_empty());
-    Line { until_ms: line.until_ms.filter(|_| !open), ..line }
+    let until = line.until_ms.filter(|_| !open);
+    line.with_until_ms(until)
 }
 
 fn offset_of(line: &str) -> Option<i64> {

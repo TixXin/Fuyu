@@ -399,15 +399,9 @@ fn the_contract_answers_each_method_and_keeps_the_error_codes() {
     let bench = bench();
     let service = SecretsService(bench.secrets.clone());
     let mail = || Caller::of(&Arc::from(MAIL));
-    let set = Set {
-        name: "key".into(),
-        value: "hunter2".into(),
-    };
-    let get = Get {
-        name: "key".into(),
-        plugin: None,
-    };
-    let remove = Remove { name: "key".into() };
+    let set = Set::new("key".into(), "hunter2".into());
+    let get = Get::new("key".into()).with_plugin(None);
+    let remove = Remove::new("key".into());
     oneshot::wait(service.set(mail(), set.clone())).unwrap();
     let read = oneshot::wait(service.get(mail(), get.clone())).unwrap();
     assert_eq!(read.value, "hunter2");

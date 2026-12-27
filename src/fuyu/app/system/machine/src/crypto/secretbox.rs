@@ -49,7 +49,7 @@ fn lock(key: &Symmetric, aad: &str, data: &[u8]) -> Done<Boxed> {
         .encrypt(XNonce::from_slice(&nonce), payload)
         .map_err(|_| Error::failed("the data could not be sealed"))?;
     let nonce = Bytes(nonce.to_vec());
-    Ok(Boxed { nonce, data: Bytes(sealed), job: 0, rest: 0 })
+    Ok(Boxed::new().with_nonce(nonce).with_data(Bytes(sealed)).with_job(0).with_rest(0))
 }
 
 fn unlock(key: &Symmetric, nonce: &[u8], aad: &str, data: &[u8]) -> Done<Zeroizing<Vec<u8>>> {
@@ -72,7 +72,7 @@ fn exact(bytes: &[u8]) -> Option<Symmetric> {
 }
 
 fn stretch(asked: &Passphrase) -> Done<Symmetric> {
-    let Passphrase { passphrase, salt, memory_kib, iterations, parallelism } = asked;
+    let Passphrase { passphrase, salt, memory_kib, iterations, parallelism, .. } = asked;
     let within = (1..=MAX_PASSPHRASE).contains(&passphrase.len())
         && (8..=64).contains(&salt.0.len())
         && (MIN_MEMORY_KIB..=MAX_MEMORY_KIB).contains(memory_kib)
@@ -179,7 +179,7 @@ impl Crypto {
         let key = self.book().secret(plugin, seal.key)?.clone();
         let sealed = lock(&key, &seal.aad, &data)?;
         let (data, job, rest) = self.first_piece(plugin, sealed.data.0)?;
-        Ok(Boxed { nonce: sealed.nonce, data, job, rest })
+        Ok(Boxed::new().with_nonce(sealed.nonce).with_data(data).with_job(job).with_rest(rest))
     }
 
     pub(crate) fn xopen(&self, plugin: &str, open: XOpen) -> Done<Opened> {
@@ -190,7 +190,7 @@ impl Crypto {
         let key = self.book().secret(plugin, open.key)?.clone();
         let mut plain = unlock(&key, &open.nonce.0, &open.aad, &data)?;
         let (data, job, rest) = self.first_piece(plugin, std::mem::take(&mut *plain))?;
-        Ok(Opened { data, job, rest })
+        Ok(Opened::new().with_data(data).with_job(job).with_rest(rest))
     }
 
     pub(crate) fn wrap(&self, plugin: &str, wrap: &Wrap) -> Done<Boxed> {

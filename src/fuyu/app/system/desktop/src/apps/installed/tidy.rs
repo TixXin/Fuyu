@@ -97,13 +97,7 @@ pub fn tidy(found: Vec<Found>, order: impl Fn(&str) -> Vec<u8>) -> Vec<Installed
         if known.is_some() {
             names.push(one.name);
         } else {
-            kept.push(Installed {
-                name: one.name,
-                path: one.path,
-                folder: one.folder,
-                source: one.source,
-                aliases: Vec::new(),
-            });
+            kept.push(Installed::new(one.name, one.path, one.source).with_folder(one.folder).with_aliases(Vec::new()));
         }
         kept[at].aliases.extend(names);
     }

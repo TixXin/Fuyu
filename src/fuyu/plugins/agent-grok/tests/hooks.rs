@@ -92,14 +92,12 @@ fn the_chosen_folder_is_the_one_written() {
 #[test]
 fn the_folder_a_hook_reports_is_the_one_written() {
     let mut world = World::new(None);
-    let told = Told {
-        channel: "status".to_owned(),
-        args: vec!["grok".to_owned()],
-        body: r#"{"sessionId":"s","hook_event_name":"SessionStart"}"#.to_owned(),
-        env: [("GROK_HOME".to_owned(), "D:\\moved".to_owned())].into(),
-        arrived_ms: 1,
-        ..Told::default()
-    };
+    let told = Told::new()
+        .with_channel("status".to_owned())
+        .with_args(vec!["grok".to_owned()])
+        .with_body(r#"{"sessionId":"s","hook_event_name":"SessionStart"}"#.to_owned())
+        .with_env([("GROK_HOME".to_owned(), "D:\\moved".to_owned())].into())
+        .with_arrived_ms(1);
     assert_eq!(world.fake.emit(RelayV1::told(), &told), 1);
     world.click("安装钩子");
     assert!(world.fs.file("D:/moved/hooks/fuyu-relay.json").is_some() && world.fs.file(CONFIG).is_none());

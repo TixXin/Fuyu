@@ -8,25 +8,23 @@ use crate::world::phone::Phone;
 use crate::world::{NOW, World, page};
 
 fn wants(id: &str) -> Approval {
-    Approval {
-        id: id.into(),
-        digest: format!("digest of {id}"),
-        agent: "claude".into(),
-        session: "s1".into(),
-        folder: "C:/work".into(),
-        tool: "Bash".into(),
-        input: r#"{"command":"pnpm test"}"#.into(),
-        at_ms: NOW,
-        can_decide: true,
-        always: vec!["Bash(pnpm test:*)".into()],
-        ..Approval::default()
-    }
+    Approval::new()
+        .with_id(id.into())
+        .with_digest(format!("digest of {id}"))
+        .with_agent("claude".into())
+        .with_session("s1".into())
+        .with_folder("C:/work".into())
+        .with_tool("Bash".into())
+        .with_input(r#"{"command":"pnpm test"}"#.into())
+        .with_at_ms(NOW)
+        .with_can_decide(true)
+        .with_always(vec!["Bash(pnpm test:*)".into()])
 }
 
 fn asks(id: &str) -> Approval {
-    let option = |label: &str| Choice { label: label.into(), ..Choice::default() };
-    let question = Question { question: "Which one?".into(), options: vec![option("A"), option("B")], ..Question::default() };
-    Approval { kind: Kind::Question, questions: vec![question], always: Vec::new(), ..wants(id) }
+    let option = |label: &str| Choice::new().with_label(label.into());
+    let question = Question::new().with_question("Which one?".into()).with_options(vec![option("A"), option("B")]);
+    wants(id).with_kind(Kind::Question).with_questions(vec![question]).with_always(Vec::new())
 }
 
 const FIRST: u64 = 700_000_000_001;
@@ -141,9 +139,9 @@ fn a_request_that_changed_or_went_is_not_decided() {
 
 #[test]
 fn an_answer_has_to_fit_its_request() {
-    let far = Approval { can_decide: false, ..wants("far") };
-    let long = Approval { input: format!("\"{}\"", "x".repeat(60_001)), ..wants("long") };
-    let odd = Approval { questions: Vec::new(), ..asks("odd") };
+    let far = wants("far").with_can_decide(false);
+    let long = wants("long").with_input(format!("\"{}\"", "x".repeat(60_001)));
+    let odd = asks("odd").with_questions(Vec::new());
     let mut desk = desk(Grant::Always, vec![wants("a"), asks("q"), far, long, odd]);
     let listed = desk.listed();
     let id = |at: usize| listed[at]["id"].clone();
@@ -222,7 +220,7 @@ fn requests_that_come_and_go_are_told_at_once() {
     assert_eq!(told.iter().map(|one| one["n"].as_str().unwrap()).collect::<Vec<_>>(), ["approvals.arrived", "agents.changed"]);
     let number = told[0]["d"]["approval"]["id"].clone();
     assert!(told[0]["d"]["approval"].get("sessionAllow").is_none());
-    let closed = Closed { id: "a".into(), reason: Reason::AnsweredElsewhere, verdict: None };
+    let closed = Closed::new().with_id("a".into()).with_reason(Reason::AnsweredElsewhere).with_verdict(None);
     desk.world.fake.emit(ApprovalsV1::closed(), &closed);
     let told = desk.world.heard(&mut desk.phone);
     assert_eq!(told[0]["n"], "approvals.closed");
@@ -252,7 +250,7 @@ fn only_a_sent_message_counts_as_sent() {
     let mut desk = desk(Grant::Allow, Vec::new());
     let say = json!({ "provider": "claude", "sessionId": "s1", "text": "go on", "clientId": "c-1" });
     assert_eq!(desk.ask("control.sendPrompt", say.clone())["r"]["accepted"], false);
-    desk.world.control.answer(Outcome { via: Some(Via::CommandLine), no: None });
+    desk.world.control.answer(Outcome::new().with_via(Some(Via::CommandLine)).with_no(None));
     let sent = desk.ask("control.sendPrompt", say.clone());
     assert_eq!(sent["r"], json!({ "accepted": true, "tierUsed": "L1", "mode": "cli" }));
     assert_eq!(desk.ask("control.sendPrompt", say.clone())["r"], sent["r"]);

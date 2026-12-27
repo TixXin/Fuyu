@@ -18,7 +18,7 @@ use serde_json::json;
 use support::{World, mac_drive, page, row_titles, says, win_drive};
 
 fn due(id: &str) -> Due {
-    Due { id: id.to_owned(), seq: 1, due_ms: 0, fired_ms: 0, missed: false }
+    Due::new(id.to_owned(), 1, 0, 0).with_missed(false)
 }
 
 fn banner_surface() -> Surface {
@@ -61,10 +61,7 @@ fn shared_audit_passes_across_locales_states_and_narrow_windows() {
         app.show(&page());
         app.act(
             &page(),
-            UserAct {
-                action: Action::of(&Act::Navigate("E:/Projects/2026/Reports/Q4".into())),
-                ..UserAct::default()
-            },
+            UserAct::new(Action::of(&Act::Navigate("E:/Projects/2026/Reports/Q4".into()))),
         );
         app.audit(&page());
         app.audit(&trail_surface());
@@ -88,7 +85,7 @@ fn shared_audit_passes_across_locales_states_and_narrow_windows() {
         app.send(Inbound::Render {
             id: 9001,
             surface: page(),
-            frame: Frame { width: 320, height: 360, dark: true },
+            frame: Frame::new(320, 360, true),
         });
         let tree = app.plugin().view(&page(), &fuyu_plugin::Env::default());
         assert!(check(&tree).is_ok());
@@ -250,13 +247,10 @@ fn insert_prompt_queue_snooze_timeout_and_stale_banner_guard() {
 
     fake.act(
         &banner_surface(),
-        UserAct {
-            action: Action::of(&Act::PromptAnswer {
+        UserAct::new(Action::of(&Act::PromptAnswer {
                 drive_id: "win:Z:STALE".to_owned(),
                 answer: PromptAnswer::Yes,
-            }),
-            ..UserAct::default()
-        },
+            })),
     );
     assert_eq!(fake.plugin().prompts.pending().unwrap().drive_id, "win:E:A1");
 
@@ -289,18 +283,18 @@ fn eject_outcomes_mutual_exclusion_and_no_double_eject() {
     let world = World::default();
     world.plug(&[win_drive("E", "Backup", "A1", 100, 50)]);
     world.fs.put_file("E:/doc.txt", b"hi");
-    world.process.set_eject(Output { code: Some(2), stdout: "BUSY".into(), stderr: String::new(), truncated: false });
+    world.process.set_eject(Output::new("BUSY".into(), String::new(), false).with_code(Some(2)));
 
     let mut fake = world.fake().start();
     fake.show(&page());
     fake.click(&page(), "安全弹出");
     says(&mut fake, "仍有文件正在被占用");
 
-    world.process.set_eject(Output { code: Some(1), stdout: String::new(), stderr: "err".into(), truncated: false });
+    world.process.set_eject(Output::new(String::new(), "err".into(), false).with_code(Some(1)));
     fake.click(&page(), "安全弹出");
     says(&mut fake, "弹出「Backup」失败");
 
-    world.process.set_eject(Output { code: Some(0), stdout: "OK".into(), stderr: String::new(), truncated: false });
+    world.process.set_eject(Output::new("OK".into(), String::new(), false).with_code(Some(0)));
     world.plug(&[]);
     fake.click(&page(), "安全弹出");
     says(&mut fake, "已安全弹出「Backup」");
@@ -315,10 +309,10 @@ fn eject_outcomes_mutual_exclusion_and_no_double_eject() {
     slow.reply(scan_id, &payload);
     slow.click(&page(), "安全弹出");
     assert_eq!(slow.plugin().ejecting_drive_id.as_deref(), Some("win:E:A1"));
-    slow.act(&page(), UserAct { action: Action::of(&Act::Eject("win:E:A1".into())), ..UserAct::default() });
+    slow.act(&page(), UserAct::new(Action::of(&Act::Eject("win:E:A1".into()))));
     let eject_calls = slow.calls().iter().filter(|c| c.service == ProcessV1::NAME).count();
     assert_eq!(eject_calls, 1);
-    slow.act(&page(), UserAct { action: Action::of(&Act::Paste), ..UserAct::default() });
+    slow.act(&page(), UserAct::new(Action::of(&Act::Paste)));
     says(&mut slow, "当前有操作正在进行");
 }
 
@@ -401,12 +395,12 @@ fn file_actions_confirm_delete_cross_drive_refusal_open_reveal_shelf_drag_and_le
     let cut_row = fake.rows(&page(), LIST_ID, 0, 10).into_iter().find(|r| r.id == "E:/R&D, 100%.txt").unwrap();
     assert_eq!(cut_row.title[0].tone, Tone::Dim);
 
-    fake.act(&page(), UserAct { action: Action::of(&Act::SelectDrive), value: Some("win:F:O2".into()), ..UserAct::default() });
+    fake.act(&page(), UserAct::new(Action::of(&Act::SelectDrive)).with_value(Some("win:F:O2".into())));
     fake.click(&page(), "移动到此处");
     says(&mut fake, "还不能直接移到另一个盘");
     assert!(world.fs.has_entry("E:/R&D, 100%.txt"));
 
-    fake.act(&page(), UserAct { action: Action::of(&Act::SelectDrive), value: Some("win:E:W1".into()), ..UserAct::default() });
+    fake.act(&page(), UserAct::new(Action::of(&Act::SelectDrive)).with_value(Some("win:E:W1".into())));
     fake.tap(&page(), "E:/Folder");
     assert_eq!(fake.plugin().current_path, "E:/Folder");
     fake.click(&page(), "移动到此处");

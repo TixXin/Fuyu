@@ -4,7 +4,7 @@ use app_system_base::{
     contract::{BoxFuture, Caller, Failure},
     reply::{owner, reply, within_time},
 };
-use fuyu_system_desktop::apps::{App, Apps as Contract, Installed, Launch};
+use fuyu_system_desktop::apps::{App, Apps as Contract, Info, Installed, Launch};
 
 use super::{Apps, installed::Library};
 
@@ -17,6 +17,18 @@ pub struct AppsService {
 }
 
 impl Contract for AppsService {
+    fn info(&self, caller: Caller, path: String) -> BoxFuture<'_, Result<Info, Failure>> {
+        let library = Arc::clone(&self.library);
+        let who = owner(&caller).to_owned();
+        Box::pin(async move {
+            let mut info = within_time(LISTING, move || library.info(&who, &path)).await?;
+            if let Some(icon) = &self.apps.icon {
+                info.icon = icon(caller, info.path.clone()).await;
+            }
+            Ok(info)
+        })
+    }
+
     fn front(&self, _: Caller, _: ()) -> BoxFuture<'_, Result<Option<App>, Failure>> {
         reply(Ok(self.apps.front()))
     }

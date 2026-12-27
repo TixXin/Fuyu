@@ -35,9 +35,12 @@ struct Bundle {
 
 impl Shipped for Bundle {
     fn is_shipped(&self, plugin: &str) -> bool {
-        let name = plugin.rsplit_once('/').map(|(_, name)| name);
-        let folder = self.folder.as_ref().zip(name);
-        folder.is_some_and(|(folder, name)| self.launched.is_copy_of(plugin, &folder.join(name)))
+        if cfg!(debug_assertions) && let Some(folder) = &self.folder {
+            return plugin.rsplit_once('/').is_some_and(|(_, name)| {
+                self.launched.is_copy_of(plugin, &folder.join(name))
+            });
+        }
+        self.launched.is_verified_market_copy(plugin)
     }
 }
 
@@ -77,13 +80,10 @@ mod tests {
         for caller in ["@a/phone", "@a/b"] {
             let caller = Caller::of(&Arc::from(caller));
             let (name, plugin) = (NAME.to_owned(), Some(OWNER.to_owned()));
-            let get = Get {
-                name,
-                plugin: plugin.clone(),
-            };
+            let get = Get::new(name).with_plugin(plugin.clone());
             let got = runtime.block_on(service.get(caller.clone(), get));
             assert!(got.is_err(), "{caller:?}");
-            let listed = runtime.block_on(service.list(caller, List { plugin }));
+            let listed = runtime.block_on(service.list(caller, List::new().with_plugin(plugin)));
             assert!(listed.map_or(true, |found| found.names.is_empty()));
         }
         assert!(Room(None).read().is_err() && Room(None).write("[]").is_err());

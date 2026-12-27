@@ -68,15 +68,16 @@ pub struct Promise<'a> {
 impl MobileBridge {
     pub fn happened(&mut self, happened: Happened, cx: &mut Cx<Act>) {
         match happened {
-            Happened::Accepted { link, from } => {
+            Happened::Accepted { link, from, .. } => {
                 let from = plain_source(&from);
                 let kind = if is_tailscale(&from) { LinkKind::Tailscale } else { LinkKind::Lan };
                 self.live.links.insert(link, Link { id: link, kind, from, ..Link::default() });
             }
-            Happened::Dialed { link, name } => self.dialed(link, name, cx),
-            Happened::Message { link, text } => self.message(link, &text, cx),
-            Happened::Closed { link } => self.closed(link, cx),
-            Happened::Failed { name } => self.dial_failed(&name),
+            Happened::Dialed { link, name, .. } => self.dialed(link, name, cx),
+            Happened::Message { link, text, .. } => self.message(link, &text, cx),
+            Happened::Closed { link, .. } => self.closed(link, cx),
+            Happened::Failed { name, .. } => self.dial_failed(&name),
+            _ => {}
         }
     }
 
@@ -641,11 +642,11 @@ async fn pass(crypto: &dyn Crypto, links: &dyn Links, talk: &Talk, batch: Vec<Ou
             Out::Say(body) => {
                 let to = talk.kind.is_shared().then(|| talk.device.clone());
                 let envelope = seal(crypto, talk.keys.send, body, None, to).await?;
-                links.send(Caller::default(), Send { link: talk.link, text: envelope.text() }).await?;
+                links.send(Caller::default(), Send::new(talk.link, envelope.text())).await?;
             }
             Out::Close(code, reason) => {
                 if !talk.kind.is_shared() {
-                    links.close(Caller::default(), Close { link: talk.link, code, reason: reason.to_owned() }).await?;
+                    links.close(Caller::default(), Close::new(talk.link, code, reason.to_owned())).await?;
                 }
             }
             Out::Unpaired => return Ok(true),
@@ -656,31 +657,31 @@ async fn pass(crypto: &dyn Crypto, links: &dyn Links, talk: &Talk, batch: Vec<Ou
 
 fn wait_for_proof(no: u64, cx: &mut Cx<Act>) {
     let timer = cx.service::<TimerV1>();
-    let wait = Wait { millis: u64::from(GREETING_MS) };
+    let wait = Wait::new(u64::from(GREETING_MS));
     cx.run(async move { timer.wait(Caller::default(), wait).await }, move |_| Act::ProofDue(no));
 }
 
 fn other_key(name: &str, cx: &mut Cx<Act>) {
     let title = cx.tf("pair.otherKeyTitle", &[("name", &name)]);
     let body = cx.t("pair.otherKeyBody").to_owned();
-    let banner = Banner { title, body, icon: icon(), tone: Tone::Warn, ttl_ms: ANSWER_MS, ..Banner::default() };
+    let banner = Banner::new().with_title(title).with_body(body).with_icon(icon()).with_tone(Tone::Warn).with_ttl_ms(ANSWER_MS);
     cx.banner(OTHER_KEY_BANNER, &banner);
 }
 
 pub fn send(cx: &mut Cx<Act>, link: u64, text: String) {
     let links = cx.service::<LinksV1>();
-    cx.send(async move { links.send(Caller::default(), Send { link, text }).await });
+    cx.send(async move { links.send(Caller::default(), Send::new(link, text)).await });
 }
 
 pub fn close(cx: &mut Cx<Act>, link: u64, code: u16, reason: &str) {
     let links = cx.service::<LinksV1>();
-    let close = Close { link, code, reason: reason.to_owned() };
+    let close = Close::new(link, code, reason.to_owned());
     cx.send(async move { links.close(Caller::default(), close).await });
 }
 
 pub fn hold(cx: &mut Cx<Act>, link: u64, for_ms: u32, reason: &str) {
     let links = cx.service::<LinksV1>();
-    let hold = Hold { link, for_ms, reason: reason.to_owned() };
+    let hold = Hold::new().with_link(link).with_for_ms(for_ms).with_reason(reason.to_owned());
     cx.send(async move { links.hold(Caller::default(), hold).await });
 }
 

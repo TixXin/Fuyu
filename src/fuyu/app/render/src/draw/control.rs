@@ -21,6 +21,7 @@ pub(crate) fn button(made: &view::Button, id: SharedString, at: &At) -> Button {
         view::ButtonStyle::Plain => ButtonStyle::Plain,
         view::ButtonStyle::Primary => ButtonStyle::Primary,
         view::ButtonStyle::Ghost => ButtonStyle::Ghost,
+        _ => ButtonStyle::Plain,
     })
     .tone(convert::tone(made.tone))
     .size(convert::size(made.size))
@@ -78,20 +79,29 @@ fn slider_of(slider: Slider, channel: &str, live: bool, at: &At, tell: impl Fn(f
     if let Some(bound) = at.live(channel) {
         slider = slider.bound(bound);
     }
+    let live = live && channel.is_empty();
     let driven = (!channel.is_empty()).then(|| (at.clone(), channel.to_owned()));
+    let finish = driven.clone();
     let moved = live.then(|| tell.clone());
     if driven.is_some() || moved.is_some() {
         slider = slider.on_move(move |value, _, _| {
             if let Some((at, channel)) = &driven {
-                at.drive(channel, value);
+                at.drive(channel, value, false);
             }
             if let Some(tell) = &moved {
                 tell(value);
             }
         });
     }
-    if !live {
-        slider = slider.on_change(move |value, _, _| tell(value));
+    if !live || finish.is_some() {
+        slider = slider.on_change(move |value, _, _| {
+            if let Some((at, channel)) = &finish {
+                at.drive(channel, value, true);
+            }
+            if !live {
+                tell(value);
+            }
+        });
     }
     slider
 }

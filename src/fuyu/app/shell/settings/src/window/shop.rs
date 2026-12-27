@@ -67,6 +67,11 @@ impl SettingsWindow {
 
     pub(super) fn market(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let Some(shop) = &self.facts.shop else {
+            if self.loaded {
+                return Empty::new("unavailable", EmptyKind::Nothing, Word::ShopNotRead.shared(self.lang))
+                    .hint(Word::ShopUnavailable.shared(self.lang))
+                    .into_any_element();
+            }
             return Empty::new("loading", EmptyKind::Loading, "")
                 .rows(3)
                 .into_any_element();
@@ -194,6 +199,7 @@ impl SettingsWindow {
             .wrap(true)
             .gap(Size::S)
             .child(Text::plain("title", title.clone()).bold(true))
+            .child(self.runtime_badge(good.runtime))
             .child(dim("version", versions.into()))
             .child(Badge::text(badge))
             .children(has);
@@ -206,6 +212,9 @@ impl SettingsWindow {
                     .paint(Tone::Dim)
                     .lines(2),
             )
+            .when(!app_kernel::supports_runtime(good.runtime), |about| {
+                about.child(Text::plain("runtime-state", Word::NodeUnavailable.shared(lang)).size(Size::S).paint(Tone::Warn).lines(3))
+            })
             .children(self.on_its_way(good))
             .children(good.moved.map(|moved| self.say_hitch(&Hitch::Moved(moved))))
             .children(good.hitch.as_ref().filter(|_| good.moved.is_none()).map(|hitch| self.say_hitch(hitch)));

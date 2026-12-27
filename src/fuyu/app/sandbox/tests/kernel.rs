@@ -1,3 +1,6 @@
+#[path = "node/kernel.rs"]
+mod node;
+
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
@@ -193,6 +196,18 @@ async fn when_a_process_dies_its_plugins_come_back_and_the_official_ones_never_n
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn turning_off_waits_for_a_timed_out_guest_to_leave() {
+    let world = World::new().await;
+    let sleepy = OVERSLEEPS.replace("6000000000", "4000000000");
+    world.install("@a/slow", "1.0.0", &sleepy, false).await.unwrap();
+    world.up("@a/slow").await;
+    world.kernel.turn_off("@a/slow", Why::User).await.unwrap();
+    assert!(world.news.lock().unwrap().iter().any(|line| line.contains("did not stop in time")));
+    assert_eq!(world.sandbox.left_behind(), 0);
+    world.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_real_plugin_is_replaced_and_taken_away() {
     let world = World::new().await;
     world.install("@a/one", "1.0.0", "", false).await.unwrap();
@@ -245,11 +260,7 @@ async fn a_built_plugin_starts_draws_its_page_and_goes() {
         .iter()
         .filter(|entry| entry.kind == Point::IslandPage)
     {
-        let frame = Frame {
-            width: 360,
-            height: 420,
-            dark: true,
-        };
+        let frame = Frame::new(360, 420, true);
         let page = world
             .kernel
             .render(&id, Surface::page(&entry.id), frame)

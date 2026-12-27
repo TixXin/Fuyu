@@ -1,0 +1,32 @@
+[
+  {
+    "version": "26.15.1",
+    "protocol": 1,
+    "packages": [
+      {
+        "target": "win-x64",
+        "size": 41382715,
+        "sha256": "d2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e",
+        "programSha256": "b1ace379282a421fdd144e7b4b6870bec23daba268f8919e3405b307d7c5500e"
+      },
+      {
+        "target": "win-arm64",
+        "size": 36992411,
+        "sha256": "41319cc1ed09ff2ec785fcc23343867d03e9479c5ebed3546a7fa50fb220729a",
+        "programSha256": "149eaec8839d431e279706dd85edb1d3405571a1f70b40cea217ee6500929ba4"
+      },
+      {
+        "target": "darwin-x64",
+        "size": 32852404,
+        "sha256": "ebe87985d5839d0a8e44eadaab59b7beb8c06e5f76edd492c3f00c4859311fc9",
+        "programSha256": "e1c662e6fbcaa462bebf5aad30346e71c77ee18fb4b82cce2acdef5613985bda"
+      },
+      {
+        "target": "darwin-arm64",
+        "size": 30760312,
+        "sha256": "6c0bb15defe2f5ce840456c1fbb47a9e53a5783ae6a6da0014b73bb81f0d2d20",
+        "programSha256": "7bc30ef77e903a8c55b5a37593066215598f18069d0f054d4b90db5011749470"
+      }
+    ]
+  }
+]

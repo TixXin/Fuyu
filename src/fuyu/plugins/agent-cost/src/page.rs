@@ -581,16 +581,8 @@ pub fn render_page(env: &Env, state: &ViewState<'_>) -> Node {
     let switcher = tabs(
         state.tab.id(),
         [
-            Tab {
-                id: PageTab::Cost.id().to_owned(),
-                label: env.t("tabs.cost").to_owned(),
-                ..Tab::default()
-            },
-            Tab {
-                id: PageTab::Tokens.id().to_owned(),
-                label: env.t("tabs.tokens").to_owned(),
-                ..Tab::default()
-            },
+            Tab::new().with_id(PageTab::Cost.id().to_owned()).with_label(env.t("tabs.cost").to_owned()),
+            Tab::new().with_id(PageTab::Tokens.id().to_owned()).with_label(env.t("tabs.tokens").to_owned()),
         ],
     )
     .name(env.t("tabs.name"))

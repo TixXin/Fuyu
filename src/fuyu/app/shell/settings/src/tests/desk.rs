@@ -47,3 +47,32 @@ fn settings_from_a_newer_version_are_used_and_kept_as_far_as_they_are_understood
     assert_eq!(desk.island(), (clicks, None));
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+#[test]
+fn pausing_keeps_fullscreen_rules_and_restoring_one_source_survives_reopening() {
+    use app_shell_core::arbiter::{attention::Demotion, notices::{Mode, Notices, Route}};
+
+    let folder = std::env::temp_dir().join(format!("fuyu-notices-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("settings.json");
+    let open = || Desk::new(Preferences::open(path.clone()).0);
+    let desk = open();
+    let before = desk.island().0.scenes.quiet_in_fullscreen;
+    let mut notices = Notices { mode: Mode::Panel, ..Notices::default() };
+    notices.wishes.order = vec!["a".into(), "b".into()];
+    notices.set_source("a", "chat", Some(true));
+    notices.set_source("b", "chat", Some(false));
+    notices.routes.insert("a#chat".into(), Route { glow: true, ..Route::default() });
+    desk.set_notices(&notices).unwrap();
+    desk.toggle_notices().unwrap();
+    let demotion = Demotion { at: 123.0, dismissals: 3 };
+    desk.remember_demotion("a", demotion).unwrap();
+    desk.remember_demotion("b", demotion).unwrap();
+    open().restore_notice("a").unwrap();
+    let again = open();
+    notices.paused = true;
+    assert_eq!(again.notices(), (notices, None));
+    assert_eq!(again.island().0.scenes.quiet_in_fullscreen, before);
+    assert_eq!(again.notice_demotions(), [("b".to_owned(), demotion)].into());
+    std::fs::remove_dir_all(folder).unwrap();
+}

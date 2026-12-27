@@ -5,6 +5,7 @@ use app_shell_core::place::{
     aligned_drag, begin_drag, drag_at_scale, drag_moved, drag_snap, drop_island, island_spot,
     out_at_top_after, position_to_save, screen_id, starts_drag,
 };
+use app_shell_core::settings::{IslandForm, MenuBarPlacement};
 use app_shell_native::{Panel, Pixels as Area, Point as Spot, Screen, cursor, screens};
 use gpui::{
     Bounds, Context, DispatchPhase, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
@@ -124,6 +125,10 @@ impl Put {
         self.moved
     }
 
+    pub fn scale(&self) -> f64 {
+        self.scale.max(0.1)
+    }
+
     pub fn stage(&self) -> &Stage {
         &self.stage
     }
@@ -137,7 +142,21 @@ impl Put {
     }
 
     pub fn hugs_the_top(&self) -> bool {
-        self.stage.attached_edge.is_some()
+        self.stage.attached_edge == Some(app_shell_core::place::Edge::Top)
+    }
+
+    pub fn picture_of(&mut self, stage: &Stage) {
+        self.stage.attached_edge = stage.attached_edge.or(Some(app_shell_core::place::Edge::Top));
+        self.stage.position = stage.side().map(|edge| Position {
+            edge: Some(edge),
+            along: stage.placed_position().and_then(|position| position.along),
+            ..Position::at(0, 0)
+        });
+    }
+
+    pub fn picture_room(&mut self, width: f32, height: f32) {
+        self.stage.align.work_height = f64::from(height);
+        self.drawn_in(width, height);
     }
 
     pub fn drawn_in(&mut self, width: f32, height: f32) {
@@ -145,7 +164,14 @@ impl Put {
     }
 
     pub fn spot_of(&self, size: (f64, f64)) -> (f64, f64) {
-        island_spot(&self.stage, self.drawn_in, size)
+        let (left, top) = island_spot(&self.stage, self.drawn_in, size);
+        if !self.stage.dragging && let Some((_, along)) = self.stage.placed_position().and_then(Position::side) {
+            let align = self.stage.align;
+            let center = align.work_top + along * align.work_height;
+            let top = (center - size.1 / 2.0).clamp(0.0, (self.drawn_in.1 - size.1).max(0.0));
+            return (left, top);
+        }
+        (left, top)
     }
 
     fn at_top(&self) -> bool {
@@ -156,7 +182,16 @@ impl Put {
         self.stage = placed.stage;
         self.window = placed.window;
         self.scale = scale;
-        let area = area(placed.window);
+        if let Some((_, along)) = self.stage.placed_position().and_then(Position::side) {
+            let align = &mut self.stage.align;
+            let work_top = self.window.top + (align.work_top * scale).round() as i32;
+            let height = (align.work_height * scale).round() as i32;
+            let middle = along * f64::from(height);
+            let y = (middle - f64::from(self.window.height) / 2.0).round() as i32;
+            self.window.top = work_top + y.clamp(0, (height - self.window.height).max(0));
+            align.work_top = f64::from(work_top - self.window.top) / scale;
+        }
+        let area = area(self.window);
         self.waiting = after_draw.then_some(area);
         self.looks |= after_draw;
         (!after_draw).then_some(area)
@@ -190,6 +225,9 @@ pub(crate) fn hand(cx: &Context<Island>) -> impl IntoElement + use<> {
             window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
                 if phase == DispatchPhase::Capture {
                     drop(moving.update(cx, |island, cx| {
+                        if island.resize_move(event, cx) {
+                            return;
+                        }
                         island.hand_moved(event, cx);
                         let held = event.pressed_button.is_some();
                         island.heard(event.position, held, window, cx);
@@ -200,6 +238,9 @@ pub(crate) fn hand(cx: &Context<Island>) -> impl IntoElement + use<> {
                 if phase == DispatchPhase::Capture {
                     drop(letting_go.update(cx, |island, cx| {
                         if event.button == MouseButton::Left {
+                            if island.end_resize(cx) {
+                                return;
+                            }
                             island.set_down(cx);
                         }
                         let within = !is_beyond(event.position, window);
@@ -272,19 +313,29 @@ impl Island {
     pub(crate) fn stage_now(&self) -> Stage {
         let (width, height) = self.bar_size();
         let panel = self.panel_size();
+        let settings = self.settings();
+        let notch = settings.form == IslandForm::Notch;
+        let margin_y = match settings.form {
+            IslandForm::Notch => 0.0,
+            IslandForm::Pill if settings.margin_y == 0.0 => 10.0,
+            _ => settings.margin_y,
+        };
         Stage {
             mode: self.stage_mode(),
             out_at_top: self.put.at_top(),
-            collapsed_scale: 1.0,
-            expanded_scale: 1.0,
-            collapsed_width: width,
-            collapsed_height: height,
-            expanded_width: panel.width,
-            expanded_height: panel.height,
-            under_menu_bar: cfg!(windows),
-            auto_form: true,
+            collapsed_scale: settings.collapsed_scale,
+            expanded_scale: settings.expanded_scale,
+            collapsed_width: width / settings.collapsed_scale,
+            collapsed_height: height / settings.collapsed_scale,
+            side_column_height: self.column_height() / settings.collapsed_scale,
+            expanded_width: panel.width / settings.expanded_scale,
+            expanded_height: panel.height / settings.expanded_scale,
+            margin_y,
+            under_menu_bar: !notch && settings.menu_bar_placement == MenuBarPlacement::Below,
+            fit_notch: notch,
+            auto_form: settings.form == IslandForm::Auto,
             snaps_home: true,
-            only_top: true,
+            only_top: false,
             monitor_follow: self.follows(),
             followed_monitor: self.follow.at,
             ..self.put.stage
@@ -293,7 +344,8 @@ impl Island {
 
     pub(crate) fn stage_to_place(&self) -> Stage {
         Stage {
-            position: self.put.kept.map(Position::floating),
+            position: self.put.kept,
+            attached_edge: self.put.kept.and_then(|position| position.edge),
             stage_width: 0.0,
             absent: None,
             ..self.stage_now()
@@ -330,6 +382,9 @@ impl Island {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.resizing() {
+            return;
+        }
         let takes = match self.face() {
             Face::Bar | Face::Peek => {
                 !self.on_button(event.position) && !self.in_peek_drawer(event.position)
@@ -363,9 +418,14 @@ impl Island {
             out_at_top: false,
             ..self.stage_now()
         };
-        let Some(held) = begin_drag(&now, self.put.window) else {
+        let Some(mut held) = begin_drag(&now, self.put.window) else {
             return;
         };
+        if held.side().is_some() {
+            let size = now.base_size();
+            let drawn = (size.0 * now.active_scale(), size.1 * now.active_scale());
+            held.align.anchor_y = self.put.spot_of(drawn).1;
+        }
         let at = (f64::from(cursor.x), f64::from(cursor.y));
         self.put.hand = Some(Hand {
             grab: Grab::of(at, self.put.window, self.put.scale),
@@ -449,8 +509,12 @@ impl Island {
         if let Some((index, _)) = under {
             self.rescale(layout.known[index].scale);
         }
+        let mut landing = self.put.stage;
+        if landing.side().is_some() {
+            landing.drag_shift.1 = (landing.align.anchor_y * self.put.scale).round() as i32;
+        }
         let dropped = drop_island(
-            &self.put.stage,
+            &landing,
             &layout.known,
             layout.primary,
             self.put.window,

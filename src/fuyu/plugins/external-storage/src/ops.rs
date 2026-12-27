@@ -56,7 +56,7 @@ pub async fn check_ancestors_not_links(
     }
     let expected = ancestors.len();
     let statuses = fs
-        .stat(Caller::default(), Stat { paths: ancestors })
+        .stat(Caller::default(), Stat::new(ancestors))
         .await
         .map_err(map_failure)?;
     if statuses.len() != expected {
@@ -141,7 +141,7 @@ async fn read_dir_entries(
     sort_by: SortBy,
     windows: bool,
 ) -> Result<(Vec<StorageEntry>, bool), Failure> {
-    let listing = fs.list(Caller::default(), At { path: dir.to_owned() }).await?;
+    let listing = fs.list(Caller::default(), At::new(dir.to_owned())).await?;
     let truncated = listing.truncated;
     let mut entries = Vec::with_capacity(listing.entries.len());
     for raw in listing.entries {
@@ -179,7 +179,7 @@ async fn require_own_entry<'a>(
         return Err(OpError::CannotModifyRoot);
     }
     let statuses = fs
-        .stat(Caller::default(), Stat { paths: vec![full.clone()] })
+        .stat(Caller::default(), Stat::new(vec![full.clone()]))
         .await
         .map_err(map_failure)?;
     let Some(status) = statuses.into_iter().next() else {
@@ -198,7 +198,7 @@ async fn require_own_entry<'a>(
 
 async fn require_target_missing(fs: &dyn Fs, target: &str) -> Result<(), OpError> {
     let statuses = fs
-        .stat(Caller::default(), Stat { paths: vec![target.to_owned()] })
+        .stat(Caller::default(), Stat::new(vec![target.to_owned()]))
         .await
         .map_err(map_failure)?;
     let Some(status) = statuses.first() else {
@@ -230,7 +230,7 @@ pub async fn rename_entry(
     if full == next {
         return Ok(next);
     }
-    let listing = fs.list(Caller::default(), At { path: parent }).await.map_err(map_failure)?;
+    let listing = fs.list(Caller::default(), At::new(parent)).await.map_err(map_failure)?;
     if listing.truncated {
         return Err(OpError::DirectoryTooLarge);
     }
@@ -255,7 +255,7 @@ pub async fn rename_entry(
         }
         require_target_missing(fs, &next).await?;
     }
-    fs.rename(Caller::default(), Rename { from: full, to: next.clone(), replace: false })
+    fs.rename(Caller::default(), Rename::new(full, next.clone()).with_replace(false))
         .await
         .map_err(map_failure)?;
     Ok(next)
@@ -281,7 +281,7 @@ pub async fn move_entry(fs: &dyn Fs, request: &MoveRequest) -> Result<String, Op
     if is_same_path(&src, &direct, windows) {
         return Ok(src);
     }
-    let listing = fs.list(Caller::default(), At { path: dir.clone() }).await.map_err(map_failure)?;
+    let listing = fs.list(Caller::default(), At::new(dir.clone())).await.map_err(map_failure)?;
     if listing.truncated {
         return Err(OpError::DirectoryTooLarge);
     }
@@ -289,7 +289,7 @@ pub async fn move_entry(fs: &dyn Fs, request: &MoveRequest) -> Result<String, Op
     let dest_name = pick_unique_name(&existing, &item_name, clipboard.is_dir)?;
     let target = join_path(&dir, &dest_name, windows);
     require_target_missing(fs, &target).await?;
-    fs.rename(Caller::default(), Rename { from: src, to: target.clone(), replace: false })
+    fs.rename(Caller::default(), Rename::new(src, target.clone()).with_replace(false))
         .await
         .map_err(map_failure)?;
     Ok(target)
@@ -310,7 +310,7 @@ pub async fn delete_entry(
     if cancelled(cancel) {
         return Err(OpError::Cancelled);
     }
-    fs.remove(Caller::default(), Remove { path: full, recursive: true, permanent: true })
+    fs.remove(Caller::default(), Remove::new(full).with_recursive(true).with_permanent(true))
         .await
         .map_err(map_failure)
 }
@@ -329,7 +329,7 @@ async fn inspect_delete_tree(
             return Err(OpError::Cancelled);
         }
         let listing = fs
-            .list(Caller::default(), At { path: dir.clone() })
+            .list(Caller::default(), At::new(dir.clone()))
             .await
             .map_err(|_| OpError::UnreadableSubtree)?;
         if listing.truncated {

@@ -1,4 +1,5 @@
 use app_kernel::Status;
+use fuyu_api::PluginRuntime;
 use gpui::{Role, TestAppContext};
 
 use super::{
@@ -14,6 +15,7 @@ use crate::{
 
 fn good(id: &str, installed: Option<&str>) -> Good {
     Good {
+        runtime: PluginRuntime::Rust,
         id: id.into(),
         title: words(&format!("中{id}"), id),
         summary: words("简介", "About it"),
@@ -40,8 +42,12 @@ fn stocked(goods: Vec<Good>) -> Facts {
 
 #[gpui::test]
 fn a_plugin_is_installed_and_updated_from_the_market(cx: &mut TestAppContext) {
-    let goods = vec![good("have", Some("2.0.0")), good("fresh", None), good("old", Some("1.0.0"))];
+    let fresh = Good { runtime: PluginRuntime::Node, ..good("fresh", None) };
+    let goods = vec![good("have", Some("2.0.0")), fresh, good("old", Some("1.0.0"))];
     let (told, _, cx) = show_with(cx, stocked(goods), Target::Page(MARKET), 980.0);
+    assert!(has(cx, "Rust plugin") && has(cx, "Node plugin"));
+    assert!(!has(cx, "This version cannot run Node plugins yet"));
+    assert!(!has(cx, "Download Node to run this plugin"));
     assert!(has(cx, "1.0.0 → 2.0.0"));
     assert!(!has(cx, "have: Update") && !has(cx, "have: Install"));
     press(cx, Role::Button, "fresh: Install");
@@ -93,17 +99,23 @@ fn it_says_how_far_it_is_and_what_went_wrong(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_page_of_installed_plugins_updates_too(cx: &mut TestAppContext) {
     let mut facts = stocked(vec![good("first", Some("1.0.0"))]);
-    facts.cards = vec![card("first", Status::Running), card("second", Status::Running)];
+    let mut second = card("second", Status::Broken { why: Status::NODE_UNAVAILABLE.into() });
+    second.runtime = PluginRuntime::Node;
+    facts.cards = vec![card("first", Status::Running), second];
     let (told, _, cx) = show_with(cx, facts, Target::Page(PLUGINS), 980.0);
+    assert!(has(cx, "Rust plugin") && has(cx, "Node plugin"));
+    assert!(has(cx, "Download Node to run this plugin"));
     press(cx, Role::Button, "first: Update");
     assert_eq!(told.take(), [Said::Act("first".into(), Act::Put { also_moved: false })]);
     assert!(!has(cx, "second: Update"));
 }
 
 #[gpui::test]
-fn without_a_market_there_is_no_page_for_it(cx: &mut TestAppContext) {
+fn without_a_market_the_page_still_explains_what_is_missing(cx: &mut TestAppContext) {
     let (_, _, cx) = show(cx, Target::Overview, 980.0);
-    assert!(has(cx, "Installed") && !has(cx, "Plugin market"));
+    assert!(has(cx, "Installed plugins"));
+    press(cx, Role::Tab, "Plugin market");
+    assert!(has(cx, "The market has not been read yet"));
 }
 
 #[test]

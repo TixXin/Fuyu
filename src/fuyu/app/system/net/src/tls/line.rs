@@ -73,10 +73,7 @@ impl Incoming {
 
     pub fn take(&mut self, length: usize) -> Got {
         let data = self.held.drain(..length).collect();
-        Got {
-            data: Bytes(data),
-            end: self.ended && self.held.is_empty(),
-        }
+        Got::new().with_data(Bytes(data)).with_end(self.ended && self.held.is_empty())
     }
 }
 

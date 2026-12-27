@@ -128,24 +128,19 @@ impl Item {
     }
 
     pub fn entry(&self) -> Entry {
-        Entry {
-            id: self.id.clone(),
-            kind: self.kind,
-            created_at: self.created_at,
-            copied_at: self.copied_at,
-            favorite: self.favorite,
-            masked: self.masked,
-            truncated: self.truncated,
-            preview: self.preview.clone(),
-            note: if self.masked { String::new() } else { self.note.clone() },
-            tags: if self.masked { Vec::new() } else { self.tags.clone() },
-            source: self.source.as_ref().map(|source| source.name.clone()).filter(|name| !name.is_empty()),
-            picture: self.image.as_ref().filter(|_| self.kind == Kind::Image).map(|image| Picture {
-                width: image.width,
-                height: image.height,
-                byte_size: image.byte_size,
-            }),
-            files: self.files.clone().unwrap_or_default(),
-        }
+        Entry::new()
+            .with_id(self.id.clone())
+            .with_kind(self.kind)
+            .with_created_at(self.created_at)
+            .with_copied_at(self.copied_at)
+            .with_favorite(self.favorite)
+            .with_masked(self.masked)
+            .with_truncated(self.truncated)
+            .with_preview(self.preview.clone())
+            .with_note(if self.masked { String::new() } else { self.note.clone() })
+            .with_tags(if self.masked { Vec::new() } else { self.tags.clone() })
+            .with_source(self.source.as_ref().map(|source| source.name.clone()).filter(|name| !name.is_empty()))
+            .with_picture(self.image.as_ref().filter(|_| self.kind == Kind::Image).map(|image| Picture::new().with_width(image.width).with_height(image.height).with_byte_size(image.byte_size)))
+            .with_files(self.files.clone().unwrap_or_default())
     }
 }

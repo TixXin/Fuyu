@@ -110,9 +110,14 @@ words! {
     More: "展开", "Show more";
     Less: "收起", "Show less";
     Others: "更多", "More";
+    SideHide: "收起侧栏", "Hide sidebar";
+    SideShow: "展开侧栏", "Show sidebar";
+    SideToRight: "长按拖到右边，或右键换边", "Hold and drag right, or right-click to switch sides";
+    SideToLeft: "长按拖到左边，或右键换边", "Hold and drag left, or right-click to switch sides";
     Undo: "撤销", "Undo";
     Close: "关闭", "Close";
     Rename: "改名", "Rename";
+    RowGone: "列表已更新，请重新选择", "The list changed. Please choose again.";
     Back: "返回", "Back";
     Nothing: "这里还没有内容", "Nothing here yet";
     NotKept: "没存上", "Not saved";

@@ -1,11 +1,14 @@
+mod canvas;
 mod control;
 mod data;
 mod id;
 mod menu;
 mod popover;
+mod remote;
 mod show;
+mod sprite;
 mod stack;
-mod words;
+pub(crate) mod words;
 
 use fuyu_view::Node;
 use gpui::{AnyElement, App, IntoElement, SharedString, Window, div};
@@ -14,7 +17,8 @@ use crate::at::At;
 
 pub(crate) use control::button;
 pub(crate) use id::{button_names, names};
-pub(crate) use menu::spec as menu_spec;
+pub(crate) use menu::{enabled as menu_item, spec as menu_spec};
+pub(crate) use remote::remote_loader;
 
 fn blank() -> AnyElement {
     div().into_any_element()
@@ -52,9 +56,13 @@ pub(crate) fn node(node: &Node, id: SharedString, at: &At, window: &mut Window, 
         Node::Table(made) => at.shared.drawn.borrow().tables.get(&made.id).map_or_else(blank, |table| table.clone().into_any_element()),
         Node::Timeline(made) => at.shared.drawn.borrow().timelines.get(&made.id).map_or_else(blank, |timeline| timeline.clone().into_any_element()),
         Node::Calendar(made) => data::calendar(made, id, at),
+        Node::Chat(made) => show::chat(made, at),
+        Node::Canvas(made) => canvas::canvas(made, id, at),
+        Node::Sprite(made) => sprite::sprite(made, id, at),
         Node::Chart(made) => data::chart(made, id, at),
         Node::Waveform(made) => data::waveform(made, id, at),
         Node::TimedText(made) => data::timed_text(made, id, at, window, cx),
         Node::Preview(made) => data::preview(made, id, at),
+        _ => blank(),
     }
 }

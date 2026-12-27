@@ -126,15 +126,13 @@ pub fn build_activity_trail(activities: &[Activity], env: &Env) -> Option<Trail>
     } else {
         Level::Active
     };
-    Some(Trail {
-        icon: Some(IconSource::Name(activity_icon_name(chosen.icon.as_deref()).into())),
-        text: chosen.title.clone(),
-        progress: chosen.progress.map(Amount::Value),
-        tone: activity_tone(&chosen.state),
-        level,
-        name: env.t("bar.activityName").to_owned(),
-        ..Trail::default()
-    })
+    Some(Trail::new()
+        .with_icon(Some(IconSource::Name(activity_icon_name(chosen.icon.as_deref()).into())))
+        .with_text(chosen.title.clone())
+        .with_progress(chosen.progress.map(Amount::Value))
+        .with_tone(activity_tone(&chosen.state))
+        .with_level(level)
+        .with_name(env.t("bar.activityName").to_owned()))
 }
 
 pub fn build_activity_banner(activities: &[Activity]) -> Option<Banner> {
@@ -159,20 +157,18 @@ pub fn build_activity_banner(activities: &[Activity]) -> Option<Banner> {
     let content = chosen
         .progress
         .map(|val| Box::new(Node::from(progress(chosen.title.clone(), Amount::Value(val)))));
-    Some(Banner {
-        title: chosen.title.clone(),
-        body: chosen.body.clone().unwrap_or_else(|| chosen.name.clone()),
-        icon: Some(IconSource::Name(activity_icon_name(chosen.icon.as_deref()).into())),
-        tone: activity_tone(&chosen.state),
-        level: if chosen.state == "waiting" {
+    Some(Banner::new()
+        .with_title(chosen.title.clone())
+        .with_body(chosen.body.clone().unwrap_or_else(|| chosen.name.clone()))
+        .with_icon(Some(IconSource::Name(activity_icon_name(chosen.icon.as_deref()).into())))
+        .with_tone(activity_tone(&chosen.state))
+        .with_level(if chosen.state == "waiting" {
             Level::Urgent
         } else {
             Level::Active
-        },
-        buttons,
-        content,
-        ..Banner::default()
-    })
+        })
+        .with_buttons(buttons)
+        .with_content(content))
 }
 
 pub fn build_ask_banner(entry: &PendingAsk, env: &Env) -> Banner {
@@ -197,15 +193,13 @@ pub fn build_ask_banner(entry: &PendingAsk, env: &Env) -> Banner {
         Some(detail) if !detail.is_empty() => format!("{} · {detail}", entry.ask.name),
         _ => entry.ask.name.clone(),
     };
-    Banner {
-        title: ask_title(entry, env),
-        body,
-        icon: Some(IconSource::Name("message-circle-question".into())),
-        tone: Tone::Warn,
-        level: Level::Urgent,
-        buttons,
-        ..Banner::default()
-    }
+    Banner::new()
+        .with_title(ask_title(entry, env))
+        .with_body(body)
+        .with_icon(Some(IconSource::Name("message-circle-question".into())))
+        .with_tone(Tone::Warn)
+        .with_level(Level::Urgent)
+        .with_buttons(buttons)
 }
 
 fn render_question_card(plugin: &LocalApi, entry: &PendingAsk, env: &Env) -> Node {

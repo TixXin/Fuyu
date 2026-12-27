@@ -25,11 +25,20 @@ macro_rules! words {
 words! {
     Island: "浮屿", "Fuyu";
     Pages: "页面", "Pages";
+    AdjustSize: "调整大小", "Resize";
+    CompactSize: "紧凑", "Compact";
+    NormalSize: "默认", "Default";
+    LargeSize: "大", "Large";
+    MaxSize: "最大", "Maximum";
+    ResetPosition: "回到顶部正中", "Reset position";
+    MoreHeaders: "更多操作", "More actions";
     MorePages: "更多页面", "More pages";
     MoreItems: "没放下的项目", "Items that did not fit";
     Open: "展开浮屿", "Open Fuyu";
     Fold: "收起", "Close";
     Settings: "设置", "Settings";
+    PauseNotices: "暂停提醒", "Pause notifications";
+    ResumeNotices: "恢复提醒", "Resume notifications";
     FreshSettings: "新设置", "New settings";
     Tuck: "收到屏幕边上", "Hide at the edge";
     Close: "关闭", "Close";

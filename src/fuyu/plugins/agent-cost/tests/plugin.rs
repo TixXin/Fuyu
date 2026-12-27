@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use agent_cost::{AgentCost, BANNER_BUDGET, PAGE_MAIN};
 use fuyu_plugin::{
     Closed, Failure, Frame, Node, Plugin, Point, Runtime, Surface,
-    api::{Inbound, Outbound, PROTOCOL, Start, raw, read_batch},
+    api::{Inbound, Outbound, Start, raw, read_batch},
     fake::assert_texts,
     view::{ChartKind, check},
 };
@@ -144,13 +144,7 @@ fn empty_all_off_failed_retry_db_reset_and_write_retry_states_render_in_zh_and_e
     damaged_world.db.set_fail_writes(false);
     db_fake.emit(
         TimerV1::due(),
-        &Due {
-            id: "save-retry".to_owned(),
-            seq: 1,
-            due_ms: 0,
-            fired_ms: 0,
-            missed: false,
-        },
+        &Due::new("save-retry".to_owned(), 1, 0, 0).with_missed(false),
     );
     let cleared = db_fake.texts(&main_page()).join(" | ");
     assert!(!cleared.contains("统计结果暂时没存进数据库"), "{cleared}");
@@ -368,13 +362,7 @@ fn budget_alerts_fire_once_rollback_on_handed_back_and_rearm_on_new_day_change_o
 #[test]
 fn auto_scan_throttles_to_10_minutes_manual_refresh_is_immediate_and_clock_updates_timezone() {
     let world = World::new();
-    world.net.answer(vec![Chunk::Head {
-        status: 500,
-        url: agent_cost::prices::SOURCE.to_owned(),
-        headers: Vec::new(),
-        not_modified: false,
-        validators: Validators::default(),
-    }]);
+    world.net.answer(vec![Chunk::head(500, agent_cost::prices::SOURCE.to_owned(), Vec::new(), false, Validators::default())]);
     let mut fake = world.start(NOW_MS);
     assert_eq!(
         world.timer.set_for("prices"),
@@ -388,13 +376,7 @@ fn auto_scan_throttles_to_10_minutes_manual_refresh_is_immediate_and_clock_updat
     fake.pass(5 * 60_000);
     fake.emit(
         TimerV1::due(),
-        &Due {
-            id: "tick".to_owned(),
-            seq: 1,
-            due_ms: 0,
-            fired_ms: 0,
-            missed: false,
-        },
+        &Due::new("tick".to_owned(), 1, 0, 0).with_missed(false),
     );
     assert_eq!(world.scan.tree_calls(), 0);
 
@@ -405,23 +387,14 @@ fn auto_scan_throttles_to_10_minutes_manual_refresh_is_immediate_and_clock_updat
     fake.pass(10 * 60_000 + 1_000);
     fake.emit(
         TimerV1::due(),
-        &Due {
-            id: "tick".to_owned(),
-            seq: 2,
-            due_ms: 0,
-            fired_ms: 0,
-            missed: false,
-        },
+        &Due::new("tick".to_owned(), 2, 0, 0).with_missed(false),
     );
     assert!(world.scan.tree_calls() > 0);
 
     assert_eq!(fake.plugin().offset_min(&Default::default()), 0);
     fake.emit(
         TimerV1::clock(),
-        &Now {
-            unix_ms: NOW_MS as i64,
-            utc_offset_minutes: -300,
-        },
+        &Now::new(NOW_MS as i64, -300),
     );
     assert_eq!(fake.plugin().offset_min(&Default::default()), -300);
 }
@@ -437,17 +410,14 @@ fn render_narrow(tab: &str) -> Node {
         ("weeklyBudget".to_owned(), json!(50)),
         ("autoRefreshPrices".to_owned(), Value::Bool(false)),
     ]);
-    let mut out = rt.turn(vec![Ok(Inbound::Start(Box::new(Start {
-        id: 1,
-        protocol: PROTOCOL,
-        settings,
-        state: Some(state),
-        memory: None,
-        locale: "zh-CN".to_owned(),
-        utc_offset_min: 480,
-        data_dir: String::new(),
-        system: "windows".to_owned(),
-    })))]);
+    let mut out = rt.turn(vec![Ok(Inbound::Start(Box::new(Start::new(1)
+        .with_settings(settings)
+        .with_state(Some(state))
+        .with_memory(None)
+        .with_locale("zh-CN".to_owned())
+        .with_utc_offset_min(480)
+        .with_data_dir(String::new())
+        .with_system("windows".to_owned()))))]);
 
     for _ in 0..16 {
         let mut replies = Vec::new();
@@ -526,11 +496,7 @@ fn render_narrow(tab: &str) -> Node {
     let wire = serde_json::to_vec(&[Inbound::Render {
         id: 99,
         surface: Surface::new(Point::IslandPage, PAGE_MAIN),
-        frame: Frame {
-            width: 180,
-            height: 320,
-            dark: true,
-        },
+        frame: Frame::new(180, 320, true),
     }])
     .expect("render req");
     let out = rt.turn(read_batch(&wire));

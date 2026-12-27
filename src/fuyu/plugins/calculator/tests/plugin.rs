@@ -5,7 +5,7 @@ use calculator::model::{PAGE, PLUGIN_ID, TABS, Tab};
 use calculator::source::SOURCE;
 use calculator::{Act, Calculator};
 use fuyu_contracts_search::source::{Asked, Run, SearchSourceV1, Stop};
-use fuyu_plugin::api::{Frame, Inbound, Outbound, PROTOCOL, Start, UserAct};
+use fuyu_plugin::api::{Frame, Inbound, Outbound, Start, UserAct};
 use fuyu_plugin::fake::assert_texts;
 use fuyu_plugin::view::{Action, check};
 use fuyu_plugin::{Node, Plugin, Runtime};
@@ -187,15 +187,14 @@ fn unified_search_answers_waits_for_rates_stops_and_runs_pinned_items() {
 
     fake.emit(
         SearchSourceV1::run(),
-        &Run {
-            run: 10,
-            plugin: PLUGIN_ID.to_owned(),
-            source: SOURCE.to_owned(),
-            item: pinned_id.clone(),
-            title: String::new(),
-            action: String::new(),
-            text: String::new(),
-        },
+        &Run::new()
+            .with_run(10)
+            .with_plugin(PLUGIN_ID.to_owned())
+            .with_source(SOURCE.to_owned())
+            .with_item(pinned_id.clone())
+            .with_title(String::new())
+            .with_action(String::new())
+            .with_text(String::new()),
     );
     assert_eq!(world.copied_text().as_deref(), Some("700.00"));
     assert!(world.search.ran().last().expect("ran").problem.is_none());
@@ -205,19 +204,18 @@ fn unified_search_answers_waits_for_rates_stops_and_runs_pinned_items() {
     let mut restarted = world.fake().state(saved).locale("en").start();
     restarted.emit(
         SearchSourceV1::asked(),
-        &Asked::Stop(Stop { query: 99 }),
+        &Asked::Stop(Stop::new(99)),
     );
     restarted.emit(
         SearchSourceV1::run(),
-        &Run {
-            run: 11,
-            plugin: PLUGIN_ID.to_owned(),
-            source: SOURCE.to_owned(),
-            item: pinned_id,
-            title: String::new(),
-            action: String::new(),
-            text: String::new(),
-        },
+        &Run::new()
+            .with_run(11)
+            .with_plugin(PLUGIN_ID.to_owned())
+            .with_source(SOURCE.to_owned())
+            .with_item(pinned_id)
+            .with_title(String::new())
+            .with_action(String::new())
+            .with_text(String::new()),
     );
     assert_eq!(world.copied_text().as_deref(), Some("750.00"));
 }
@@ -227,33 +225,27 @@ fn all_twenty_one_panels_render_in_zh_en_narrow_empty_and_error_states() {
     for locale in ["zh-CN", "en"] {
         let mut rt = Runtime::<Calculator>::default();
         rt.set_clock(1_800_000_000_000);
-        rt.turn(vec![Ok(Inbound::Start(Box::new(Start {
-            id: 1,
-            protocol: PROTOCOL,
-            settings: Default::default(),
-            state: None,
-            memory: None,
-            locale: locale.to_owned(),
-            utc_offset_min: 480,
-            data_dir: String::new(),
-            system: "windows".to_owned(),
-        })))]);
+        rt.turn(vec![Ok(Inbound::Start(Box::new(Start::new(1)
+            .with_settings(Default::default())
+            .with_state(None)
+            .with_memory(None)
+            .with_locale(locale.to_owned())
+            .with_utc_offset_min(480)
+            .with_data_dir(String::new())
+            .with_system("windows".to_owned()))))]);
 
         for (idx, tab) in TABS.into_iter().enumerate() {
             rt.turn(vec![Ok(Inbound::Act {
                 seq: 100 + idx as u64,
                 surface: page(),
-                act: UserAct {
-                    action: Action::of(&Act::PickTab(tab)),
-                    ..UserAct::default()
-                },
+                act: UserAct::new(Action::of(&Act::PickTab(tab))),
             })]);
 
             for (rid, width) in [(200 + idx as u64, 640_u32), (300 + idx as u64, 320_u32)] {
                 let out = rt.turn(vec![Ok(Inbound::Render {
                     id: rid,
                     surface: page(),
-                    frame: Frame { width, height: 420, dark: true },
+                    frame: Frame::new(width, 420, true),
                 })]);
                 let node: Node = out
                     .into_iter()

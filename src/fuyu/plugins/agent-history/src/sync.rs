@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use fuyu_contracts_agents::Session;
-use fuyu_contracts_agents::agents::AgentsV1;
+use fuyu_contracts_agents::agents::{Agents as _, AgentsV1};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Failure};
 use fuyu_system_base::timer::{After, At, Cancel, TimerV1, retry_after};
@@ -22,11 +22,7 @@ impl AgentHistory {
             timer
                 .at(
                     Caller::default(),
-                    At {
-                        id: MIDNIGHT_TIMER.to_owned(),
-                        at_ms,
-                        notice: None,
-                    },
+                    At::new(MIDNIGHT_TIMER.to_owned(), at_ms),
                 )
                 .await
         });
@@ -46,7 +42,7 @@ impl AgentHistory {
             let timer = cx.service::<TimerV1>();
             cx.send(async move {
                 timer
-                    .cancel(Caller::default(), Cancel { id: SYNC_TIMER.to_owned() })
+                    .cancel(Caller::default(), Cancel::new(SYNC_TIMER.to_owned()))
                     .await
                     .map(drop)
             });
@@ -70,11 +66,7 @@ impl AgentHistory {
             timer
                 .after(
                     Caller::default(),
-                    After {
-                        id: SYNC_TIMER.to_owned(),
-                        millis: SYNC_DELAY_MS,
-                        notice: None,
-                    },
+                    After::new(SYNC_TIMER.to_owned(), SYNC_DELAY_MS),
                 )
                 .await
         });
@@ -92,11 +84,7 @@ impl AgentHistory {
             timer
                 .after(
                     Caller::default(),
-                    After {
-                        id: RETRY_TIMER.to_owned(),
-                        millis,
-                        notice: None,
-                    },
+                    After::new(RETRY_TIMER.to_owned(), millis),
                 )
                 .await
         });
@@ -110,7 +98,7 @@ impl AgentHistory {
             let timer = cx.service::<TimerV1>();
             cx.send(async move {
                 timer
-                    .cancel(Caller::default(), Cancel { id: RETRY_TIMER.to_owned() })
+                    .cancel(Caller::default(), Cancel::new(RETRY_TIMER.to_owned()))
                     .await
                     .map(drop)
             });
@@ -329,7 +317,7 @@ impl AgentHistory {
             return;
         }
         self.sync_in_flight = true;
-        let agents = cx.service::<AgentsV1>();
+        let agents = cx.client::<AgentsV1>();
         cx.run(async move { agents.sessions(Caller::default(), ()).await }, Act::Synced);
     }
 

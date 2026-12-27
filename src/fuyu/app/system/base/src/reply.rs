@@ -1,8 +1,17 @@
-use std::{sync::mpsc, thread, time::Duration};
+use std::{
+    io,
+    sync::{
+        Arc, Mutex, PoisonError, Weak,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    thread,
+    time::{Duration, Instant},
+};
 
 use fuyu_system_base::{BoxFuture, Caller, Failure};
 
-use crate::{Error, Result, oneshot};
+use crate::{Error, Result, oneshot, subscription::Subscription};
 
 pub fn owner(caller: &Caller) -> &str {
     caller.plugin().unwrap_or("")
@@ -36,12 +45,20 @@ pub fn within_time<'a, T: Send + 'static>(
     budget: Duration,
     work: impl FnOnce() -> Result<T> + Send + 'static,
 ) -> BoxFuture<'a, std::result::Result<T, Failure>> {
+    timed(Instant::now() + budget, work)
+}
+
+fn timed<'a, T: Send + 'static>(
+    deadline: Instant,
+    work: impl FnOnce() -> Result<T> + Send + 'static,
+) -> BoxFuture<'a, std::result::Result<T, Failure>> {
     in_background(move || {
         let (give, take) = mpsc::channel();
         thread::Builder::new()
             .name("fuyu-work".into())
             .spawn(move || give.send(work()))
             .map_err(|error| Error::failed(error.to_string()))?;
+        let budget = deadline.saturating_duration_since(Instant::now());
         take.recv_timeout(budget).unwrap_or_else(|error| {
             Err(match error {
                 mpsc::RecvTimeoutError::Timeout => Error::timeout("the call took too long"),
@@ -49,6 +66,96 @@ pub fn within_time<'a, T: Send + 'static>(
             })
         })
     })
+}
+
+#[derive(Clone, Default)]
+pub struct Call {
+    stop: Option<Arc<AtomicBool>>,
+    deadline: Option<Instant>,
+}
+
+impl Call {
+    pub fn check(&self) -> Result<()> {
+        if self.deadline.is_some_and(|end| Instant::now() >= end) {
+            return Err(Error::timeout("the call took too long"));
+        }
+        if self
+            .stop
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::Acquire))
+        {
+            return Err(Error::gone("the call was cancelled"));
+        }
+        Ok(())
+    }
+
+    pub fn check_io(&self) -> io::Result<()> {
+        self.check()
+            .map_err(|error| io::Error::new(io::ErrorKind::TimedOut, error.message))
+    }
+}
+
+pub struct Calls {
+    limit: usize,
+    active: Mutex<Vec<(String, Weak<AtomicBool>)>>,
+}
+
+impl Calls {
+    pub fn new(limit: usize) -> Self {
+        Self {
+            limit,
+            active: Mutex::default(),
+        }
+    }
+
+    pub fn release(&self, owner: &str) {
+        let active = self.active.lock().unwrap_or_else(PoisonError::into_inner);
+        for (who, stop) in active.iter() {
+            if who == owner
+                && let Some(stop) = stop.upgrade()
+            {
+                stop.store(true, Ordering::Release);
+            }
+        }
+    }
+
+    pub fn run<T: Send + 'static>(
+        &self,
+        owner: &str,
+        budget: Duration,
+        work: impl FnOnce(Call) -> Result<T> + Send + 'static,
+    ) -> BoxFuture<'static, std::result::Result<T, Failure>> {
+        let deadline = Instant::now() + budget;
+        let stop = Arc::new(AtomicBool::new(false));
+        let weak = Arc::downgrade(&stop);
+        {
+            let mut active = self.active.lock().unwrap_or_else(PoisonError::into_inner);
+            active.retain(|(_, call)| call.strong_count() != 0);
+            if active.len() >= self.limit {
+                return reply(Err(Error::busy("too many calls are still running")));
+            }
+            active.push((owner.to_owned(), weak.clone()));
+        }
+        let cancel = Subscription::new(move || {
+            if let Some(stop) = weak.upgrade() {
+                stop.store(true, Ordering::Release);
+            }
+        });
+        let call = Call {
+            stop: Some(stop),
+            deadline: Some(deadline),
+        };
+        let result = timed(deadline, move || {
+            call.check()?;
+            let result = work(call.clone());
+            call.check()?;
+            result
+        });
+        Box::pin(async move {
+            let _cancel = cancel;
+            result.await
+        })
+    }
 }
 
 #[cfg(test)]
@@ -87,6 +194,59 @@ mod tests {
         );
         let quick = oneshot::wait(within_time(Duration::from_secs(10), || Ok(7)));
         assert_eq!(quick.ok(), Some(7));
+    }
+
+    #[test]
+    fn abandoned_work_keeps_its_slot_and_cannot_publish_the_temporary_file() {
+        use crate::{replace, test_dir::TestDir};
+        use std::{fs, io::Write};
+
+        let dir = TestDir::new("cancel-publish");
+        let path = dir.join("kept");
+        fs::write(&path, b"old").unwrap();
+        let target = path.clone();
+        let calls = Calls::new(1);
+        let budget = Duration::from_secs(10);
+        let (ready, started) = mpsc::channel();
+        let (resume, paused) = mpsc::channel();
+        let (done, ended) = mpsc::channel();
+        let pending = calls.run("a", budget, move |call| {
+            let result = replace::publish(&target, false, true, &call, |file| {
+                file.write_all(b"late")?;
+                ready.send(()).unwrap();
+                paused.recv().unwrap();
+                Ok(())
+            });
+            done.send(result).unwrap();
+            Ok(())
+        });
+        started.recv_timeout(budget).unwrap();
+        drop(pending);
+        let full = oneshot::wait(calls.run("b", budget, |_| Ok(()))).unwrap_err();
+        assert_eq!(full.code, "busy");
+        resume.send(()).unwrap();
+        assert!(ended.recv_timeout(budget).unwrap().is_err());
+        assert_eq!(fs::read(path).unwrap(), b"old");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn an_expired_call_cannot_finish_a_move_even_without_a_waiter() {
+        use crate::{replace, test_dir::TestDir};
+        use std::fs;
+
+        let dir = TestDir::new("expired-move");
+        let (from, to) = (dir.join("source"), dir.join("destination"));
+        fs::write(&from, b"source").unwrap();
+        fs::write(&to, b"kept").unwrap();
+        let call = Call {
+            deadline: Some(Instant::now()),
+            ..Call::default()
+        };
+        let error = replace::move_to(&from, &to, true, &call).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        assert_eq!(fs::read(from).unwrap(), b"source");
+        assert_eq!(fs::read(to).unwrap(), b"kept");
     }
 
     #[test]

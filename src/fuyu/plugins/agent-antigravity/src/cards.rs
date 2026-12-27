@@ -73,11 +73,7 @@ impl ApprovalCard {
             }
             Verdict::HandBack => Reply::HandBack,
         };
-        Respond {
-            id: self.asked.id.clone(),
-            digest: self.asked.digest.clone(),
-            reply,
-        }
+        Respond::new(self.asked.id.clone(), self.asked.digest.clone(), reply)
     }
 
     pub fn seal(&self, verdict: Verdict) -> String {

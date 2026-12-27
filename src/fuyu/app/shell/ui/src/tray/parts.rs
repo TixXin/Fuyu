@@ -144,7 +144,7 @@ impl TrayCard {
             Some(update) => {
                 let says = update_to(&update, theme.lang);
                 let name = version_and(&version, &says, theme.lang);
-                let press = |card: &mut Self, cx: &mut Context<Self>| card.act(Deed::Update, cx);
+                let press = move |card: &mut Self, cx: &mut Context<Self>| card.act(Deed::Update(update.to_string()), cx);
                 let made = self.tap("update", name, Role::Button, theme, press, cx);
                 tipped(made, says, theme)
                     .px(theme.space(Size::S))

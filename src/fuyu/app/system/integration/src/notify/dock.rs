@@ -98,10 +98,7 @@ impl DockWatch {
         }
         for watcher in watchers {
             let badges = watcher.apps.iter().filter_map(|app| book.badge(app));
-            watcher.latest.publish(Badges {
-                access,
-                badges: badges.collect(),
-            });
+            watcher.latest.publish(Badges::new().with_access(access).with_badges(badges.collect()));
         }
     }
 

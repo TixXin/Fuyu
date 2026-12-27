@@ -141,14 +141,11 @@ fn search_includes_home_tool_folders_without_login_env() {
 
 #[test]
 fn watch_exit_rejects_mismatched_start_time_for_system_process() {
-    let opened = Alive::open(Watch {
-        pid: 1,
-        started: Some(1),
-    })
+    let opened = Alive::open(Watch::new(1).with_started(Some(1)))
     .unwrap();
     assert!(opened.is_none());
     let started = details(1).unwrap().started;
-    let alive = Alive::open(Watch { pid: 1, started })
+    let alive = Alive::open(Watch::new(1).with_started(started))
         .unwrap()
         .expect("launchd alive");
     assert_eq!(alive.ended(), None);
@@ -215,7 +212,7 @@ fn alive_detects_a_zombie_exit_with_its_code() {
         .spawn()
         .unwrap();
     let pid = child.id();
-    let alive = Alive::open(Watch { pid, started: None })
+    let alive = Alive::open(Watch::new(pid).with_started(None))
         .unwrap()
         .expect("alive");
     let start = Instant::now();
@@ -228,7 +225,7 @@ fn alive_detects_a_zombie_exit_with_its_code() {
     };
     assert_eq!(code, Some(9));
     assert!(
-        Alive::open(Watch { pid, started: None })
+        Alive::open(Watch::new(pid).with_started(None))
             .unwrap()
             .is_none()
     );

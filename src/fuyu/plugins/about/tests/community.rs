@@ -28,24 +28,18 @@ fn community_surface() -> Surface {
 }
 
 fn head(status: u16) -> Chunk {
-    Chunk::Head {
-        status,
-        url: String::new(),
-        headers: Vec::new(),
-        not_modified: false,
-        validators: Validators::default(),
-    }
+    Chunk::head(status, String::new(), Vec::new(), false, Validators::default())
 }
 
 fn text_response(status: u16, body: &str) -> Vec<Chunk> {
-    vec![head(status), Chunk::Text { text: body.to_owned() }, Chunk::End { bytes: body.len() as u64 }]
+    vec![head(status), Chunk::text(body.to_owned()), Chunk::end(body.len() as u64)]
 }
 
 fn bytes_response(status: u16, raw: &[u8]) -> Vec<Chunk> {
     vec![
         head(status),
-        Chunk::Bytes { data: STANDARD.encode(raw) },
-        Chunk::End { bytes: raw.len() as u64 },
+        Chunk::bytes(STANDARD.encode(raw)),
+        Chunk::end(raw.len() as u64),
     ]
 }
 
@@ -393,9 +387,9 @@ fn failed_state_opens_official_community_page_and_oversized_qr_does_not_crash() 
     let chunk_raw = vec![0x89u8; 512 * 1024];
     let encoded = STANDARD.encode(&chunk_raw);
     for _ in 0..10 {
-        huge_chunks.push(Chunk::Bytes { data: encoded.clone() });
+        huge_chunks.push(Chunk::bytes(encoded.clone()));
     }
-    huge_chunks.push(Chunk::End { bytes: 5 * 1024 * 1024 });
+    huge_chunks.push(Chunk::end(5 * 1024 * 1024));
     net.answer(huge_chunks);
 
     fake.click(&surface, "重试");
@@ -406,13 +400,13 @@ fn failed_state_opens_official_community_page_and_oversized_qr_does_not_crash() 
     shell.refuse(&[".exe"]);
     fake.act(
         &surface,
-        UserAct { action: Action::of(&Act::OpenUrl("http://insecure.example/x".to_owned())), ..UserAct::default() },
+        UserAct::new(Action::of(&Act::OpenUrl("http://insecure.example/x".to_owned()))),
     );
     assert!(fake.texts(&surface).iter().any(|t| t.contains("打不开")));
 
     fake.act(
         &surface,
-        UserAct { action: Action::of(&Act::ReloadImage("huge".to_owned())), ..UserAct::default() },
+        UserAct::new(Action::of(&Act::ReloadImage("huge".to_owned()))),
     );
     let group = &fake.plugin().active_groups()[0];
     assert_eq!(fake.plugin().image_status("huge.png", group), ImageStatus::Failed);
@@ -451,7 +445,7 @@ fn audit_community_all_states_in_zh_and_en() {
 
         live_app.act(
             &surface,
-            UserAct { action: Action::of(&Act::Zoom("wechat-users".to_owned())), ..UserAct::default() },
+            UserAct::new(Action::of(&Act::Zoom("wechat-users".to_owned()))),
         );
         live_app.audit(&surface);
 

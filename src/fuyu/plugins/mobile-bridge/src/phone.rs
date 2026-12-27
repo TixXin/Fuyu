@@ -43,6 +43,7 @@ impl PhoneSession {
             Status::Failed => ("failed", "failed"),
             Status::Done => ("completed", "done"),
             Status::Idle => ("idle", "done"),
+            _ => ("unknown", "unknown"),
         };
         PhoneSession {
             key: format!("{}:{}", session.agent, session.id),
@@ -219,6 +220,7 @@ fn why(no: No) -> &'static str {
         No::NoExtension => "NEEDS_IDE_EXTENSION",
         No::BadText | No::TooLong => "BAD_TEXT",
         No::Failed => "DELIVERY_FAILED",
+        _ => "UNSUPPORTED",
     }
 }
 
@@ -243,6 +245,7 @@ fn mode(via: Via) -> &'static str {
         Via::Wezterm => "wezterm",
         Via::Editor => "editor",
         Via::CommandLine => "cli",
+        _ => "unknown",
     }
 }
 
@@ -429,6 +432,7 @@ pub fn decision(verdict: Verdict) -> &'static str {
         Verdict::Always => "allowSession",
         Verdict::Deny => "deny",
         Verdict::Answers => "answer",
+        _ => "unknown",
     }
 }
 

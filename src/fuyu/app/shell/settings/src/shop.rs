@@ -1,5 +1,5 @@
 use app_kit::{has_icon, icon::IconSource};
-use fuyu_api::Words;
+use fuyu_api::{PluginRuntime, Words};
 
 use crate::Doing;
 
@@ -38,6 +38,7 @@ pub enum Going {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Good {
+    pub runtime: PluginRuntime,
     pub id: String,
     pub title: Words,
     pub summary: Words,

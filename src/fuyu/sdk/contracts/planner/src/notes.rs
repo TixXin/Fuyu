@@ -18,14 +18,24 @@ pub const SERVICE: &str = "notes/v1";
 /// Which day to read.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Ask {
     /// `YYYY-MM-DD`; `None` for today. A day after today is `bad-params`.
     pub date: Option<String>,
 }
 
+impl Ask {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Ask { with_date => date: Option<String> });
+
 /// The note of one day.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Daily {
     /// `YYYY-MM-DD`.
     pub date: String,
@@ -36,9 +46,18 @@ pub struct Daily {
     pub archived: bool,
 }
 
+impl Daily {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Daily { with_date => date: String, with_note => note: String, with_archived => archived: bool });
+
 /// Change today's note: exactly one of the two.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Write {
     /// Replace the whole note.
     pub note: Option<String>,
@@ -46,19 +65,38 @@ pub struct Write {
     pub append: Option<String>,
 }
 
+impl Write {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Write { with_note => note: Option<String>, with_append => append: Option<String> });
+
 /// Copy a picture into today's note.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Attach {
     /// A full path to a PNG, JPEG, WebP, GIF or BMP file of at most 25 MB.
     pub path: String,
     /// What to call it, such as "Screenshot".
+    #[serde(default)]
     pub label: String,
 }
+
+impl Attach {
+    pub fn new(path: String) -> Self {
+        Self { path, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Attach { with_label => label: String });
 
 /// A range of days, both ends included.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Range {
     /// `YYYY-MM-DD`.
     pub from: String,
@@ -66,9 +104,16 @@ pub struct Range {
     pub to: String,
 }
 
+impl Range {
+    pub const fn new(from: String, to: String) -> Self {
+        Self { from, to }
+    }
+}
+
 /// A day that has a note.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Day {
     /// `YYYY-MM-DD`.
     pub date: String,
@@ -76,21 +121,46 @@ pub struct Day {
     pub archived: bool,
 }
 
+impl Day {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Day { with_date => date: String, with_archived => archived: bool });
+
 /// The days of a range that have something written, beyond the template, oldest first.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Days {
     /// The days.
+    #[serde(deserialize_with = "fuyu_api::read_items")]
     pub days: Vec<Day>,
+}
+
+impl Days {
+    pub const fn new(days: Vec<Day>) -> Self {
+        Self { days }
+    }
 }
 
 /// Notes of these days are different now. Told once the writing has stopped for a moment.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Changed {
     /// `YYYY-MM-DD`, oldest first.
     pub dates: Vec<String>,
 }
+
+impl Changed {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Changed { with_dates => dates: Vec<String> });
 
 service! {
     /// The note of each day.

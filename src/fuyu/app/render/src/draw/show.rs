@@ -49,9 +49,19 @@ pub(super) fn icon(made: &view::Icon, id: SharedString, at: &At) -> AnyElement {
 }
 
 pub(super) fn image(made: &view::Image, id: SharedString, at: &At) -> AnyElement {
-    let source = Source::Key(at.picture(&made.asset).unwrap_or_default());
-    let mut image = Image::new(id, source, made.name.clone()).fit(convert::fit(made.fit)).radius(convert::radius(made.radius));
-    if let Some(ratio) = made.ratio {
+    let qr = made.asset.strip_prefix("qr:");
+    let mut image = if let Some(text) = qr {
+        Image::qr(id, text, made.name.clone())
+    } else {
+        let image = if made.asset.starts_with("https://") {
+            Image::loaded(id, made.asset.clone(), made.name.clone(), at.shared.remote.clone())
+        } else {
+            let source = Source::Key(at.picture(&made.asset).unwrap_or_default());
+            Image::new(id, source, made.name.clone())
+        };
+        image.fit(convert::fit(made.fit)).radius(convert::radius(made.radius))
+    };
+    if let Some(ratio) = made.ratio.filter(|_| qr.is_none()) {
         image = image.ratio(ratio);
     }
     if made.width > 0 {
@@ -65,6 +75,11 @@ pub(super) fn image(made: &view::Image, id: SharedString, at: &At) -> AnyElement
         image = image.on_press(move |_, _| at.act(&on, None));
     }
     image.into_any_element()
+}
+
+pub(super) fn chat(made: &view::Chat, at: &At) -> AnyElement {
+    let entity = at.shared.drawn.borrow().chats.get(&made.id).cloned();
+    div().w_full().min_w_0().h(unit(320.0)).children(entity).into_any_element()
 }
 
 pub(super) fn viewer(made: &view::Viewer, at: &At) -> AnyElement {
@@ -84,6 +99,7 @@ pub(super) fn empty(made: &view::Empty, id: SharedString, at: &At) -> AnyElement
         view::EmptyKind::Loading => EmptyKind::Loading,
         view::EmptyKind::Failed => EmptyKind::Failed,
         view::EmptyKind::Denied => EmptyKind::Denied,
+        _ => EmptyKind::Nothing,
     };
     let mut empty = Empty::new(id, kind, made.title.clone()).hint(made.hint.clone()).icon(made.icon.clone());
     if let Some(action) = &made.action {
@@ -97,6 +113,7 @@ fn figure(made: &view::Figure, at: &At) -> Figure {
         view::Figure::Text(text) => Figure::Text(text.clone().into()),
         view::Figure::Time(clock) => Figure::Time(convert::clock(clock)),
         view::Figure::Live(channel) => at.live(channel).map_or_else(|| Figure::Text("—".into()), Figure::Live),
+        _ => Figure::Text("—".into()),
     }
 }
 
@@ -115,14 +132,16 @@ pub(super) fn metric(made: &view::Metric, id: SharedString, at: &At) -> AnyEleme
 pub(super) fn progress(made: &view::Progress, id: SharedString, at: &At, cx: &App) -> AnyElement {
     let amount = match &made.amount {
         view::Amount::Value(value) => Amount::Value(*value),
-        view::Amount::Span { from, until } => Amount::Span { from: *from, until: *until },
+        view::Amount::Span { from, until, .. } => Amount::Span { from: *from, until: *until },
         view::Amount::Live(channel) => at.live(channel).map_or(Amount::Unknown, Amount::Live),
+        _ => Amount::Unknown,
     };
     let mut progress = Progress::new(id, made.name.clone(), amount)
         .style(match made.style {
             view::ProgressStyle::Bar => ProgressStyle::Bar,
             view::ProgressStyle::Ring => ProgressStyle::Ring,
             view::ProgressStyle::Cells(cells) => ProgressStyle::Cells(cells),
+            _ => ProgressStyle::Bar,
         })
         .size(convert::size(made.size))
         .steps(made.steps.iter().map(|(from, tone)| (*from, convert::tone(*tone))));
@@ -139,7 +158,7 @@ pub(super) fn progress(made: &view::Progress, id: SharedString, at: &At, cx: &Ap
             });
             progress = progress.center(words);
         }
-        None => {}
+        _ => {}
     }
     progress.into_any_element()
 }

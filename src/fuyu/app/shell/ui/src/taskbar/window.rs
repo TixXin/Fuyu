@@ -48,24 +48,31 @@ impl Strip {
         let kept: Rc<RefCell<Option<Panel>>> = Rc::default();
         let slot = Rc::clone(&kept);
         let opening = cx.open_window(options(self.spec.width), move |window: &mut Window, cx| {
+            window.set_window_title(&name);
             let panel = Panel::adopt(window, Kind::Taskbar, Rc::new(|_| {}));
             *slot.borrow_mut() = panel
                 .inspect_err(|error| log::error!("nobody can look after the strip: {error}"))
                 .ok();
             cx.new(|_| Sheet::new(host, name, light))
         });
-        self.making = Some(cx.spawn(async move |strip, cx| {
-            let made = opening.await;
-            drop(strip.update(cx, |strip, cx| match made {
+        let opening_now = Rc::downgrade(self.making.insert(Rc::new(())));
+        cx.spawn(async move |strip, cx| {
+            match opening.await {
                 Ok(window) => {
                     let panel = kept.borrow_mut().take();
-                    strip.ready(Made { window, panel }, cx);
+                    if opening_now.upgrade().is_none()
+                        || strip.update(cx, |strip, cx| strip.ready(Made { window, panel }, cx)).is_err()
+                    {
+                        drop(window.update(cx, |_, window, _| window.remove_window()));
+                    }
                 }
-                Err(error) => {
+                Err(error) if opening_now.upgrade().is_some() => {
                     log::error!("the taskbar strip did not open: {error:#}");
-                    strip.making = None;
+                    drop(strip.update(cx, |strip, cx| strip.failed(cx)));
                 }
-            }));
-        }));
+                Err(_) => {}
+            }
+        })
+        .detach();
     }
 }

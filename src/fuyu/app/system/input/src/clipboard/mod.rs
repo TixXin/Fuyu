@@ -7,6 +7,7 @@ mod kept;
 mod loan;
 mod marks;
 mod payload;
+mod pending;
 mod picture;
 mod save;
 mod service;
@@ -45,8 +46,8 @@ use app_system_base::{
     trace::{Tracer, What, record},
 };
 use fuyu_system_input::clipboard::{
-    Borrow, Borrowed, Change, Content, Current, Data, Formats, Kind, LOAN_MS, MAX_LOAN_MS, Owner,
-    Read, Watch, Write,
+    Borrow, Borrowed, Change, Content, Current, Data, Formats, KEEP_BYTES, KEEP_CHANGES, Kind,
+    LOAN_MS, MAX_LOAN_MS, Owner, Read, Watch, Write,
 };
 
 pub use board::{Access, Changed, Dialect, Items, Pasteboard, Session};
@@ -72,11 +73,27 @@ pub struct Gate {
     last_write: Option<(u64, String)>,
     loan: Option<Loaned>,
     loans: u64,
-    keeper: Option<mpsc::Sender<Job>>,
+    keeper: Option<mpsc::SyncSender<Job>>,
+    waiting: Option<Job>,
     closed: bool,
 }
 
 impl Gate {
+    fn flush(&mut self) -> Result<bool> {
+        let Some(job) = self.waiting.take() else {
+            return Ok(true);
+        };
+        let gone = || Error::gone("the clipboard listener stopped");
+        match self.keeper.as_ref().ok_or_else(gone)?.try_send(job) {
+            Ok(()) => Ok(true),
+            Err(mpsc::TrySendError::Full(job)) => {
+                self.waiting = Some(job);
+                Ok(false)
+            }
+            Err(mpsc::TrySendError::Disconnected(_)) => Err(gone()),
+        }
+    }
+
     fn writer_of(&self, version: u64) -> Option<String> {
         self.last_write
             .as_ref()
@@ -97,6 +114,7 @@ pub struct Shared {
     clock: Arc<dyn Clock>,
     trace: Tracer,
     poller: Poller,
+    pending: pending::Budget,
     kept: Mutex<Kept>,
     gate: Mutex<Gate>,
     expiry: Mutex<Expiry>,
@@ -129,7 +147,7 @@ impl Shared {
 
 struct Running {
     watching: Subscription,
-    pokes: mpsc::Sender<Poke>,
+    pokes: mpsc::SyncSender<Poke>,
     reader: thread::JoinHandle<()>,
     keeper: thread::JoinHandle<()>,
 }
@@ -182,6 +200,7 @@ impl Clipboard {
             loan: None,
             loans: 0,
             keeper: None,
+            waiting: None,
             closed: false,
         };
         let shared = Arc::new_cyclic(|me| Shared {
@@ -190,6 +209,7 @@ impl Clipboard {
             clock,
             trace,
             poller,
+            pending: pending::Budget::new(KEEP_BYTES),
             kept: Mutex::new(kept),
             gate: Mutex::new(gate),
             expiry: Mutex::default(),
@@ -246,15 +266,21 @@ impl Clipboard {
                 .keeper
                 .clone()
                 .ok_or_else(|| Error::failed("the clipboard is not being listened to"))?;
+            let live = Arc::new(());
             let join = Job::Join {
                 id,
                 owner,
                 after: watch.after,
                 out,
+                live: Arc::downgrade(&live),
             };
-            let _ = keeper.send(join);
+            keeper.try_send(join).map_err(|error| match error {
+                mpsc::TrySendError::Full(_) => Error::busy("the clipboard queue is full"),
+                mpsc::TrySendError::Disconnected(_) => Error::gone("the clipboard listener stopped"),
+            })?;
             Ok(Subscription::new(move || {
-                let _ = keeper.send(Job::Leave(id));
+                drop(live);
+                let _ = keeper.try_send(Job::Leave(id));
                 drop(keeper);
                 drop(held);
             }))
@@ -283,14 +309,13 @@ impl Clipboard {
             png: seen.held.picture.and_then(png_of),
             files: seen.held.files,
         };
-        Ok(Current {
-            kinds: seen.kinds,
-            private: seen.private,
-            remote: seen.remote,
-            written_by,
-            program: seen.program,
-            content: content_of(shared, owner, &entry)?,
-        })
+        Ok(Current::new()
+            .with_kinds(seen.kinds)
+            .with_private(seen.private)
+            .with_remote(seen.remote)
+            .with_written_by(written_by)
+            .with_program(seen.program)
+            .with_content(content_of(shared, owner, &entry)?))
     }
 
     fn read_kept(&self, owner: &str, seq: u64, kinds: &[Kind]) -> Result<Current> {
@@ -314,14 +339,13 @@ impl Clipboard {
                 Vec::new()
             },
         };
-        Ok(Current {
-            kinds: chosen.stamp.kinds.clone(),
-            private: chosen.private,
-            remote: chosen.stamp.remote,
-            written_by: chosen.stamp.written_by.clone(),
-            program: chosen.stamp.program.clone(),
-            content: content_of(shared, owner, &chosen)?,
-        })
+        Ok(Current::new()
+            .with_kinds(chosen.stamp.kinds.clone())
+            .with_private(chosen.private)
+            .with_remote(chosen.stamp.remote)
+            .with_written_by(chosen.stamp.written_by.clone())
+            .with_program(chosen.stamp.program.clone())
+            .with_content(content_of(shared, owner, &chosen)?))
     }
 
     pub fn write(&self, writer: &str, request: Write) -> Result<()> {
@@ -330,19 +354,14 @@ impl Clipboard {
 
     pub fn formats(&self) -> Result<Formats> {
         let seen = look(&self.inner.shared, Want::Nothing)?;
-        Ok(Formats {
-            kinds: seen.kinds,
-            names: seen.names,
-            private: seen.private,
-        })
+        Ok(Formats::new().with_kinds(seen.kinds).with_names(seen.names).with_private(seen.private))
     }
 
     pub fn owner(&self) -> Result<Owner> {
         let seen = look(&self.inner.shared, Want::Nothing)?;
-        Ok(Owner {
-            written_by: lock(&self.inner.shared.gate).writer_of(seen.version),
-            program: seen.program,
-        })
+        Ok(Owner::new()
+            .with_written_by(lock(&self.inner.shared.gate).writer_of(seen.version))
+            .with_program(seen.program))
     }
 
     pub fn borrow(&self, owner: &str) -> Result<Loan> {
@@ -390,10 +409,7 @@ impl Clipboard {
             _charge: charge,
         };
         lent.insert(number, entry);
-        Ok(Borrowed {
-            loan: number,
-            limit_ms: limit,
-        })
+        Ok(Borrowed::new(number, limit))
     }
 
     pub fn give_back(&self, owner: &str, loan: u64) -> Result<()> {
@@ -446,7 +462,7 @@ impl Clipboard {
             };
             let _ = running.pokes.send(Poke::Sync(done));
         }
-        wait.recv_timeout(Duration::from_secs(10))
+        wait.recv_timeout(Duration::from_secs(60))
             .expect("the clipboard threads answer");
     }
 }
@@ -471,8 +487,8 @@ fn start(shared: &Arc<Shared>) -> Result<Running> {
             .spawn(work)
             .map_err(|error| Error::failed(error.to_string()))
     };
-    let (jobs, queue) = mpsc::channel();
-    let (pokes, asked) = mpsc::channel();
+    let (jobs, queue) = mpsc::sync_channel(KEEP_CHANGES);
+    let (pokes, asked) = mpsc::sync_channel(1);
     let theirs = Arc::clone(shared);
     let keeper = spawn(
         "fuyu-clipboard-keep",
@@ -494,12 +510,16 @@ fn start(shared: &Arc<Shared>) -> Result<Running> {
     };
     let changed = pokes.clone();
     let watching = shared.board.watch(Arc::new(move || {
-        let _ = changed.send(Poke::Changed);
+        let _ = changed.try_send(Poke::Changed);
     }));
     let watching = match watching {
         Ok(watching) => watching,
         Err(error) => {
-            lock(&shared.gate).keeper = None;
+            {
+                let mut gate = lock(&shared.gate);
+                gate.keeper = None;
+                gate.waiting = None;
+            }
             let _ = pokes.send(Poke::Stop);
             let _ = reader.join();
             let _ = keeper.join();
@@ -533,9 +553,19 @@ fn stop(shared: &Shared, running: Running) {
     if reader.thread().id() != own {
         let _ = reader.join();
     }
-    let keeping = lock(&shared.gate).keeper.take();
+    let (keeping, waiting) = {
+        let mut gate = lock(&shared.gate);
+        (gate.keeper.take(), gate.waiting.take())
+    };
     if let Some(keeping) = keeping {
-        let _ = keeping.send(Job::Stop);
+        if keeper.thread().id() == own {
+            let _ = keeping.try_send(Job::Stop);
+        } else {
+            if let Some(job) = waiting {
+                let _ = keeping.send(job);
+            }
+            let _ = keeping.send(Job::Stop);
+        }
     }
     if keeper.thread().id() != own {
         let _ = keeper.join();

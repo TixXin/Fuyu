@@ -5,7 +5,7 @@ use std::sync::Arc;
 use fuyu_contracts_ai::usage::{Problem, Source, Usage};
 use fuyu_plugin::api::Caller;
 use fuyu_system_machine::secrets::List;
-use fuyu_system_net::net::{ProxyChoice, Request, SecretHeader};
+use fuyu_system_net::net::{ProxyChoice, SecretHeader};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -203,11 +203,8 @@ pub fn glm(text: &str, now: i64) -> Result<Usage, Problem> {
     let limits = answer["data"]["limits"]
         .as_array()
         .ok_or(Problem::InvalidResponse)?;
-    let mut usage = Usage {
-        plan: parse::capitalized(&answer["data"]["level"])
-            .map(|level| format!("GLM Coding {level}")),
-        ..Usage::default()
-    };
+    let mut usage = Usage::new().with_plan(parse::capitalized(&answer["data"]["level"])
+            .map(|level| format!("GLM Coding {level}")));
     for limit in limits {
         let Some(used) = number(&limit["percentage"]) else {
             continue;
@@ -290,17 +287,9 @@ async fn ask(host: &Host, plan: Plan, key: Key, now: i64) -> Result<Usage, Probl
             (routed, false)
         }
     };
-    let mut request = Request {
-        proxy: ProxyChoice::Direct,
-        ..http::get(plan.url(), headers, TIMEOUT_MS)
-    };
+    let mut request = http::get(plan.url(), headers, TIMEOUT_MS).with_proxy(ProxyChoice::Direct);
     if saved {
-        request.secret_headers = vec![SecretHeader {
-            name: "Authorization".to_owned(),
-            secret: plan.id().to_owned(),
-            host: plan.address().to_owned(),
-            prefix: plan.prefix().to_owned(),
-        }];
+        request.secret_headers = vec![SecretHeader::new("Authorization".to_owned(), plan.id().to_owned(), plan.address().to_owned()).with_prefix(plan.prefix().to_owned())];
     }
     let answer = http::send(host.net.as_ref(), request)
         .await
@@ -316,19 +305,11 @@ async fn ask(host: &Host, plan: Plan, key: Key, now: i64) -> Result<Usage, Probl
         Plan::Glm | Plan::Zai => glm(&answer.body, now),
         Plan::Kimi => kimi(&answer.body),
     }?;
-    Ok(Usage {
-        updated_ms: Some(now),
-        source: plan.source(),
-        ..found
-    })
+    Ok(found.with_updated_ms(Some(now)).with_source(plan.source()))
 }
 
 fn missing(plan: Plan, problem: Problem) -> Usage {
-    Usage {
-        source: plan.source(),
-        problem: Some(problem),
-        ..Usage::default()
-    }
+    Usage::new().with_source(plan.source()).with_problem(Some(problem))
 }
 
 pub async fn read(

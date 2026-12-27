@@ -54,7 +54,7 @@ impl Island {
 
     pub(crate) fn follow_screens(&mut self, cx: &mut Context<Self>) {
         let layout = self.put.layout();
-        let follows = self.follows() != MonitorFollow::Primary
+        let follows = !self.is_hidden() && self.follows() != MonitorFollow::Primary
             && layout.is_some_and(|layout| layout.real.len() > 1);
         if !follows {
             self.follow.task = None;

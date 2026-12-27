@@ -209,37 +209,63 @@ impl Store {
         mut send: impl FnMut(Page) -> Result<()>,
     ) -> Result<()> {
         check_length(&statement.sql)?;
+        let previous = self
+            .connection
+            .set_limit(Cap::SQLITE_LIMIT_LENGTH, (4 * MAX_PAGE_BYTES) as c_int)
+            .map_err(sql_error)?;
+        let result = self.pages(statement, page_rows, &mut send);
+        self.connection
+            .set_limit(Cap::SQLITE_LIMIT_LENGTH, previous)
+            .map_err(sql_error)?;
+        result
+    }
+
+    fn pages(
+        &self,
+        statement: &Statement,
+        page_rows: usize,
+        send: &mut impl FnMut(Page) -> Result<()>,
+    ) -> Result<()> {
         let mut prepared = self.connection.prepare(&statement.sql).map_err(sql_error)?;
         let columns: Vec<String> = prepared.column_names().map(str::to_owned).collect();
         let width = columns.len();
         let mut rows = prepared
             .query(params_from_iter(statement.params.iter().map(to_sql)))
             .map_err(sql_error)?;
-        let mut page = Vec::new();
-        let mut bytes = 0;
+        let mut page = Page::new(columns, Vec::new());
+        let header = serde_json::to_vec(&page)
+            .map_err(|error| Error::failed(error.to_string()))?
+            .len();
+        if header > MAX_PAGE_BYTES {
+            return Err(too_wide());
+        }
+        let mut bytes = header;
         let mut sent = false;
         while let Some(row) = rows.next().map_err(sql_error)? {
+            let mut row_bytes = 2 + width.saturating_sub(1);
             let mut values = Vec::with_capacity(width);
             for column in 0..width {
-                let value = from_sql(row.get_ref(column).map_err(sql_error)?);
-                bytes += size(&value);
-                values.push(value);
+                let value = row.get_ref(column).map_err(sql_error)?;
+                row_bytes += encoded_size(value)?;
+                if header + row_bytes > MAX_PAGE_BYTES {
+                    return Err(too_wide());
+                }
+                values.push(from_sql(value));
             }
-            page.push(values);
-            if page.len() >= page_rows || bytes >= MAX_PAGE_BYTES {
-                send(Page {
-                    columns: columns.clone(),
-                    rows: std::mem::take(&mut page),
-                })?;
-                bytes = 0;
+            if !page.rows.is_empty() && bytes + 1 + row_bytes > MAX_PAGE_BYTES {
+                send(Page::new(page.columns.clone(), std::mem::take(&mut page.rows)))?;
+                bytes = header;
+            }
+            bytes += row_bytes + usize::from(!page.rows.is_empty());
+            page.rows.push(values);
+            if page.rows.len() >= page_rows {
+                send(Page::new(page.columns.clone(), std::mem::take(&mut page.rows)))?;
+                bytes = header;
                 sent = true;
             }
         }
-        if !page.is_empty() || !sent {
-            send(Page {
-                columns,
-                rows: page,
-            })?;
+        if !page.rows.is_empty() || !sent {
+            send(page)?;
         }
         Ok(())
     }
@@ -275,10 +301,7 @@ fn step(connection: &Connection, statement: &Statement) -> Result<Changes> {
         while rows.next().map_err(sql_error)?.is_some() {}
         0
     };
-    Ok(Changes {
-        changes,
-        last_insert_rowid: connection.last_insert_rowid(),
-    })
+    Ok(Changes::new(changes, connection.last_insert_rowid()))
 }
 
 fn guard(dropping: &mut Option<String>, action: AuthAction<'_>) -> Authorization {
@@ -323,11 +346,7 @@ fn note(pending: &Mutex<Pending>, table: &str, row: i64) {
     let change = pending
         .open
         .entry(table.to_owned())
-        .or_insert_with(|| TableChange {
-            table: table.to_owned(),
-            rows: Vec::new(),
-            truncated: false,
-        });
+        .or_insert_with(|| TableChange::new(table.to_owned(), Vec::new()).with_truncated(false));
     if change.rows.contains(&row) {
         return;
     }
@@ -358,22 +377,44 @@ fn from_sql(value: ValueRef<'_>) -> Value {
     }
 }
 
-fn size(value: &Value) -> usize {
-    match value {
-        Value::Text(value) => value.len(),
-        Value::Blob(value) => value.len() * 4 / 3,
-        _ => 8,
-    }
+fn too_wide() -> Error {
+    Error::invalid("one query row exceeds the 1 MiB page limit; select fewer columns or use substr")
+}
+
+fn encoded_size(value: ValueRef<'_>) -> Result<usize> {
+    Ok(match value {
+        ValueRef::Text(bytes) if bytes.len() > MAX_PAGE_BYTES => return Err(too_wide()),
+        ValueRef::Text(bytes) => {
+            let mut size = 2;
+            for chunk in bytes.utf8_chunks() {
+                for byte in chunk.valid().bytes() {
+                    size += match byte {
+                        b'"' | b'\\' | b'\n' | b'\r' | b'\t' | 8 | 12 => 2,
+                        0..=31 => 6,
+                        _ => 1,
+                    };
+                }
+                if !chunk.invalid().is_empty() {
+                    size += 3;
+                }
+            }
+            size
+        }
+        ValueRef::Blob(bytes) => 13 + bytes.len().div_ceil(3) * 4,
+        ValueRef::Null => 4,
+        ValueRef::Integer(_) => 20,
+        ValueRef::Real(_) => 32,
+    })
 }
 
 pub fn sql_error(error: rusqlite::Error) -> Error {
     let message = error.to_string();
-    if matches!(
-        error,
-        rusqlite::Error::SqliteFailure(failed, _)
-            if failed.extended_code == ffi::SQLITE_CANTOPEN_SYMLINK
-    ) {
-        return Error::invalid(message);
+    if let rusqlite::Error::SqliteFailure(failed, _) = &error {
+        match failed.extended_code {
+            ffi::SQLITE_CANTOPEN_SYMLINK => return Error::invalid(message),
+            ffi::SQLITE_TOOBIG => return too_wide(),
+            _ => {}
+        }
     }
     match error.sqlite_error_code() {
         Some(ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt) => Error::damaged(message),

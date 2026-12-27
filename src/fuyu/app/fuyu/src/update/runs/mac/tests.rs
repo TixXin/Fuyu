@@ -156,12 +156,14 @@ fn a_new_version_that_dies_is_taken_back_and_one_that_closes_by_itself_or_is_wel
         old.wait().unwrap();
         let mut plan = plan(folder.path(), packed(folder.path(), |into| app(&into.join("Fuyu.app"), NAME, "1.2.0", &does)));
         plan.waits_for = old.id();
+        fs::write(plan.work.join(PENDING), serde_json::to_vec(&plan).unwrap()).unwrap();
         assert_eq!(finish(&plan, &Here), outcome, "{does}");
         assert_eq!(pending(&plan.work).is_some(), outcome == Outcome::NotConfirmed);
         if !matches!(outcome, Outcome::DidNotStart { .. }) {
             assert_eq!(version(&plan.install), "1.2.0");
             assert_eq!(failed_version(&plan.work), None);
             plan.give_up = true;
+            fs::write(plan.work.join(PENDING), serde_json::to_vec(&plan).unwrap()).unwrap();
             assert_eq!(finish(&plan, &Here), Outcome::DidNotStart { restored: true });
         }
         assert_eq!(version(&plan.install), "1.1.0");

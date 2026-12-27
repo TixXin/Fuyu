@@ -31,6 +31,7 @@ fn via(wire: Wire) -> Via {
         Wire::Tmux => Via::Tmux,
         Wire::Wezterm => Via::Wezterm,
         Wire::Editor => Via::Editor,
+        _ => Via::Unknown,
     }
 }
 
@@ -59,7 +60,7 @@ fn can_resume(session: &Session) -> bool {
 
 pub fn judge(session: &Session, line: &Line) -> Can {
     if session.remote {
-        return Can { send: None, no_send: Some(No::Remote), no_interrupt: Some(No::Remote) };
+        return Can::new().with_send(None).with_no_send(Some(No::Remote)).with_no_interrupt(Some(No::Remote));
     }
     let unreached = if line.needs_extension { No::NoExtension } else { No::NoChannel };
     let send = match line.wire {
@@ -72,10 +73,10 @@ pub fn judge(session: &Session, line: &Line) -> Can {
     let no_interrupt = match line.wire {
         _ if !at_work(session) => Some(No::Idle),
         Some(Wire::Tmux | Wire::Wezterm) => None,
-        Some(Wire::Editor) => Some(No::NoChannel),
+        Some(_) => Some(No::NoChannel),
         None => Some(unreached),
     };
-    Can { send: send.ok(), no_send: send.err(), no_interrupt }
+    Can::new().with_send(send.ok()).with_no_send(send.err()).with_no_interrupt(no_interrupt)
 }
 
 pub fn tidied(text: &str) -> Result<String, No> {
@@ -104,33 +105,29 @@ pub fn resume(session: &Session, text: &str) -> Keep {
         "codex" => ("codex", vec!["exec", "resume", "--", &session.id, "-"]),
         _ => ("claude", vec!["--resume", &session.id, "-p"]),
     };
-    Keep {
-        id: runner(session),
-        program: program.to_owned(),
-        args: args.into_iter().map(str::to_owned).collect(),
-        cwd: Some(session.folder.clone()),
-        input: Some(text.to_owned()),
-        ..Keep::default()
-    }
+    Keep::new(runner(session), program.to_owned())
+        .with_args(args.into_iter().map(str::to_owned).collect())
+        .with_cwd(Some(session.folder.clone()))
+        .with_input(Some(text.to_owned()))
 }
 
 fn refused(no: No) -> Outcome {
-    Outcome { via: None, no: Some(no) }
+    Outcome::new().with_via(None).with_no(Some(no))
 }
 
 fn went(via: Via) -> Outcome {
-    Outcome { via: Some(via), no: None }
+    Outcome::new().with_via(Some(via)).with_no(None)
 }
 
 impl Server {
     async fn line(&self, session: &Session) -> Line {
         let line = self.terminals.line(Caller::default(), jump::goto(session)).await;
-        line.unwrap_or_else(|_| Line { alive: !session.ended, ..Line::default() })
+        line.unwrap_or_else(|_| Line::new().with_alive(!session.ended))
     }
 
     pub async fn what_can(&self, key: &Key) -> Can {
         let Some(session) = found(&self.shared, key) else {
-            return Can { send: None, no_send: Some(No::Unknown), no_interrupt: Some(No::Unknown) };
+            return Can::new().with_send(None).with_no_send(Some(No::Unknown)).with_no_interrupt(Some(No::Unknown));
         };
         let mut can = judge(&session, &self.line(&session).await);
         if can.send == Some(Via::CommandLine) && self.resuming(&session).await {
@@ -140,7 +137,7 @@ impl Server {
     }
 
     pub async fn say(&self, say: Say) -> Outcome {
-        let key = Key { agent: say.agent, id: say.id };
+        let key = Key::new(say.agent, say.id);
         let text = match tidied(&say.text) {
             Ok(text) => text,
             Err(no) => return refused(no),
@@ -150,7 +147,7 @@ impl Server {
             return refused(can.no_send.unwrap_or(No::Unknown));
         };
         if way != Via::CommandLine {
-            let words = Words { goto: jump::goto(&session), text };
+            let words = Words::new().with_goto(jump::goto(&session)).with_text(text);
             let typed = self.terminals.type_words(Caller::default(), words).await;
             return typed.ok().flatten().map_or_else(|| refused(No::Failed), |wire| went(via(wire)));
         }
@@ -169,21 +166,21 @@ impl Server {
             let Some((agent, id)) = one.id.strip_prefix(RESUMING).and_then(|name| name.split_once('/')) else {
                 continue;
             };
-            let key = Key { agent: agent.to_owned(), id: id.to_owned() };
+            let key = Key::new(agent.to_owned(), id.to_owned());
             let Some(ended) = one.ended else {
-                found.push((key, Some(Follow { id: one.id, run: one.run, after: 0 })));
+                found.push((key, Some(Follow::new(one.id, one.run).with_after(0))));
                 continue;
             };
             if ended.code != Some(0) {
                 found.push((key, None));
             }
-            let _ = self.process.let_go(Caller::default(), KeptId { id: one.id }).await;
+            let _ = self.process.let_go(Caller::default(), KeptId::new(one.id)).await;
         }
         found
     }
 
     async fn go_on(&self, key: Key, keep: Keep) -> Outcome {
-        let program = self.process.which(Caller::default(), Which { name: keep.program.clone() }).await;
+        let program = self.process.which(Caller::default(), Which::new(keep.program.clone())).await;
         if program.ok().flatten().is_none() {
             return refused(No::Failed);
         }
@@ -191,7 +188,7 @@ impl Server {
         let words = keep.input.clone().unwrap_or_default();
         match self.process.keep(Caller::default(), keep).await {
             Ok(kept) => {
-                let follow = Follow { id: kept.id, run: kept.run, after: 0 };
+                let follow = Follow::new(kept.id, kept.run).with_after(0);
                 self.handle.post(Act::Resume(key, follow, words));
                 went(Via::CommandLine)
             }
@@ -207,7 +204,7 @@ impl Server {
         let Some(session) = found(&self.shared, key) else { return refused(No::Unknown) };
         if self.resuming(&session).await {
             self.handle.post(Act::Stopping(key.clone()));
-            let gone = self.process.let_go(Caller::default(), KeptId { id: runner(&session) }).await;
+            let gone = self.process.let_go(Caller::default(), KeptId::new(runner(&session))).await;
             return if gone.unwrap_or_default() { went(Via::CommandLine) } else { refused(No::Failed) };
         }
         let pressed = self.terminals.escape(Caller::default(), jump::goto(&session)).await;
@@ -215,8 +212,8 @@ impl Server {
     }
 
     pub async fn read(&self, ask: Ask) -> Page {
-        let missing = |why| Page { missing: Some(why), ..Page::default() };
-        let Some(session) = found(&self.shared, &Key { agent: ask.agent, id: ask.id }) else {
+        let missing = |why| Page::new().with_missing(Some(why));
+        let Some(session) = found(&self.shared, &Key::new(ask.agent, ask.id)) else {
             return missing(Missing::Unknown);
         };
         let record = &session.record;
@@ -245,13 +242,13 @@ impl Control for Server {
     }
 
     fn archive(&self, _caller: Caller, mark: Mark) -> Reply<'_, ()> {
-        let key = Key { agent: mark.agent, id: mark.id };
+        let key = Key::new(mark.agent, mark.id);
         self.handle.post(if mark.on { Act::Archive(key) } else { Act::Restore(key) });
         Box::pin(std::future::ready(Ok(())))
     }
 
     fn pin(&self, _caller: Caller, mark: Mark) -> Reply<'_, ()> {
-        self.handle.post(Act::Pin(Key { agent: mark.agent, id: mark.id }, mark.on));
+        self.handle.post(Act::Pin(Key::new(mark.agent, mark.id), mark.on));
         Box::pin(std::future::ready(Ok(())))
     }
 

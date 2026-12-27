@@ -78,11 +78,7 @@ fn describe(element: &IUIAutomationElement) -> Result<Focused> {
     let process = unsafe { element.CurrentProcessId() }.os()?;
     let control = unsafe { element.CurrentControlType() }.os()?;
     let password = unsafe { element.CurrentIsPassword() }.os()?;
-    Ok(Focused {
-        kind: kind(control),
-        password: password.as_bool(),
-        own: process as u32 == std::process::id(),
-    })
+    Ok(Focused::new(kind(control), password.as_bool(), process as u32 == std::process::id()))
 }
 
 struct Automation {

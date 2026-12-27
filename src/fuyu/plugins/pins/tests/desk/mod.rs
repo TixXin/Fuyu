@@ -91,7 +91,7 @@ impl Desk {
     }
 
     pub fn choose(&self, fake: &mut Fake<Pins>, id: &str, entry: &str) {
-        let chosen = PinEvent::Chosen { id: id.to_owned(), entry: entry.to_owned() };
+        let chosen = PinEvent::chosen(id.to_owned(), entry.to_owned());
         fake.emit(PinWindowV1::events(), &chosen);
     }
 }

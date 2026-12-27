@@ -9,10 +9,7 @@ use crate::{Act, Agents, serve};
 const MOST_AGENTS: usize = 32;
 
 async fn may(relay: &dyn Relay, plugin: &str, agent: &str) -> Result<bool, Failure> {
-    let asked = Vouch {
-        agent: agent.to_owned(),
-        plugin: plugin.to_owned(),
-    };
+    let asked = Vouch::new(agent.to_owned(), plugin.to_owned());
     relay.vouch(Default::default(), asked).await
 }
 

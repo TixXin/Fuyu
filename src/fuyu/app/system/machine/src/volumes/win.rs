@@ -149,14 +149,13 @@ fn describe(letter: char, root: &HSTRING) -> Volume {
     let (mut total, mut free) = (0u64, 0u64);
     let sized = read
         && unsafe { GetDiskFreeSpaceExW(root, None, Some(&mut total), Some(&mut free)) }.is_ok();
-    Volume {
-        root: format!("{letter}:/"),
-        label: text(&label),
-        file_system: text(&system),
-        serial: if read { format!("{serial:08X}") } else { String::new() },
-        total_bytes: sized.then_some(total),
-        free_bytes: sized.then_some(free),
-    }
+    Volume::new()
+        .with_root(format!("{letter}:/"))
+        .with_label(text(&label))
+        .with_file_system(text(&system))
+        .with_serial(if read { format!("{serial:08X}") } else { String::new() })
+        .with_total_bytes(sized.then_some(total))
+        .with_free_bytes(sized.then_some(free))
 }
 
 fn text(buffer: &[u16]) -> String {

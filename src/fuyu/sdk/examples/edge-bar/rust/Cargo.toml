@@ -1,0 +1,31 @@
+[package]
+name = "edge-bar-rust"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+fuyu-plugin = { path = "../../../plugin" }
+fuyu-contracts-island = { path = "../../../contracts/island" }
+serde = { version = "1", features = ["derive"] }
+
+[workspace]
+
+[package.metadata.fuyu]
+runtime = "rust"
+id = "@sample/edge-bar-rust"
+title = { zh = "贴边计数条", en = "Edge counter" }
+summary = { zh = "在工作区底边放一条计数器。", en = "Count items along the bottom of the work area." }
+icon = "assets/icon.svg"
+categories = ["tools"]
+uses = ["island/v1"]
+points = [
+  { kind = "plugin-window/v1", id = "bar", title = { zh = "计数条", en = "Counter" }, window = "small", edge = { side = "bottom", thickness = 56, length = 328, display = "primary", auto_hide = true, resizable = true } },
+]
+commands = [
+  { id = "open", title = { zh = "打开计数条", en = "Open counter" }, view = "bar", in_tray = true },
+]

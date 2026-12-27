@@ -1,0 +1,304 @@
+mod state;
+
+use gpui::{App, ElementId, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
+
+use crate::{control::{Lettered, Tip, by_keyboard, plain_key, ring_width}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}};
+
+pub use state::{NavPicked, NavState};
+
+pub(crate) const ROW: f32 = 30.0;
+pub(crate) const GAP: f32 = 2.0;
+pub(crate) const APART: f32 = 10.0;
+pub(crate) const SIDE: f32 = 8.0;
+const ROUND: f32 = 8.0;
+const INSIDE: f32 = 10.0;
+const LINE_AT: f32 = INSIDE + 8.0;
+const INDENT: f32 = LINE_AT + 7.0;
+
+#[derive(Clone, Debug)]
+pub struct NavItem {
+    pub id: SharedString,
+    pub label: SharedString,
+    pub icon: Option<IconSource>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct NavSection {
+    pub id: Option<SharedString>,
+    pub title: SharedString,
+    pub icon: Option<IconSource>,
+    pub items: Vec<NavItem>,
+    pub empty: SharedString,
+}
+
+#[derive(IntoElement)]
+pub struct SideNav {
+    id: ElementId,
+    state: Entity<NavState>,
+    sections: Vec<(ElementId, NavSection)>,
+    foot: Vec<NavItem>,
+}
+
+impl NavItem {
+    pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
+        Self { id: id.into(), label: label.into(), icon: None }
+    }
+
+    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+}
+
+impl NavSection {
+    pub fn new(items: impl IntoIterator<Item = NavItem>) -> Self {
+        Self { items: items.into_iter().collect(), ..Self::default() }
+    }
+
+    pub fn titled(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = title.into();
+        self
+    }
+
+    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+
+    pub fn picks(mut self, id: impl Into<SharedString>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    pub fn empty(mut self, words: impl Into<SharedString>) -> Self {
+        self.empty = words.into();
+        self
+    }
+}
+
+impl SideNav {
+    pub fn new(id: impl Into<ElementId>, state: &Entity<NavState>) -> Self {
+        Self { id: id.into(), state: state.clone(), sections: Vec::new(), foot: Vec::new() }
+    }
+
+    pub fn section(mut self, section: NavSection) -> Self {
+        let key = if let Some(id) = &section.id {
+            ElementId::from((ElementId::from("page"), id.clone()))
+        } else if let Some(id) = section.items.iter().map(|item| &item.id).min() {
+            ElementId::from((ElementId::from("item"), id.clone()))
+        } else {
+            ElementId::from(("empty", self.sections.len()))
+        };
+        self.sections.push((key, section));
+        self
+    }
+
+    pub fn keyed_section(mut self, key: impl Into<SharedString>, section: NavSection) -> Self {
+        self.sections.push((ElementId::from((ElementId::from("group"), key.into())), section));
+        self
+    }
+
+    pub fn foot(mut self, item: NavItem) -> Self {
+        self.foot.push(item);
+        self
+    }
+}
+
+fn row(item: &NavItem, picked: bool, live: bool, state: &Entity<NavState>, theme: &Theme) -> impl IntoElement + use<> {
+    let colors = theme.colors;
+    let (id, press) = (item.id.clone(), state.clone());
+    let tone = if picked { Tone::Plain } else { Tone::Dim };
+    div()
+        .id(ElementId::from(item.id.clone()))
+        .flex_none()
+        .w_full()
+        .h(unit(ROW))
+        .px(unit(INSIDE))
+        .rounded(unit(ROUND))
+        .flex()
+        .items_center()
+        .gap(unit(9.0))
+        .text_color(theme.tone(tone))
+        .when(live, |made| {
+            made.role(Role::Tab)
+                .aria_label(item.label.clone())
+                .aria_selected(picked)
+                .cursor_pointer()
+                .when(!picked, |made| made.hover(move |style| style.bg(colors.hover.opacity(0.5)).text_color(colors.text)))
+                .on_click(move |_, _, cx| press.update(cx, |state, cx| state.pick(&id, cx)))
+        })
+        .children(item.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(tone)))
+        .child(div().flex_1().min_w_0().truncate().sized(theme, Size::M).child(item.label.clone()))
+}
+
+fn divider(top: f32, inset: f32, theme: &Theme) -> impl IntoElement + use<> {
+    div().absolute().top(unit(top)).left(unit(inset)).right(unit(inset)).h(px(1.0)).bg(theme.colors.line)
+}
+
+impl RenderOnce for SideNav {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self { id, state, sections, foot } = self;
+        let theme = Theme::of(cx);
+        let colors = theme.colors;
+        let metrics = state::Metrics::new(window);
+        let (bodies, keys) = state.update(cx, |state, cx| state.settle(&sections, &foot, metrics, window, cx));
+        let now = state.read(cx);
+        let (picked, handle, scroll) = (now.picked().clone(), now.handle.clone(), now.scroll.clone());
+        let ringed = by_keyboard(&handle, window);
+        let seen = f32::from(scroll.bounds().size.height);
+        let above = f32::from(scroll.offset().y);
+        let foot_height = if foot.is_empty() { 0.0 } else { metrics.side * 2.0 + metrics.height(foot.len()) };
+        let pill = now.pill(window, cx);
+        let reach = foot_height * pill.as_ref().map_or(0.0, |pill| pill.in_foot);
+        let pill = pill.map(|state::Pill { at, inside, in_foot }| div()
+            .absolute()
+            .left(unit(SIDE + INDENT * inside))
+            .right(unit(SIDE))
+            .top(px(at + above * (1.0 - in_foot) + seen * in_foot))
+            .h(unit(ROW))
+            .rounded(unit(ROUND))
+            .bg(colors.hover)
+            .border(ring_width(&theme))
+            .border_color(if ringed { colors.focus } else { colors.edge_on }));
+        let under = div().absolute().top_0().left_0().right_0().h(px(seen + reach)).overflow_hidden().children(pill);
+        let mut list = div().w_full().px(unit(SIDE)).pb(unit(SIDE));
+        for (at, ((key, section), body)) in sections.iter().zip(bodies).enumerate() {
+            let is_open = body.expanded;
+            let empty = section.items.is_empty() && !section.empty.is_empty();
+            let title = (!section.title.is_empty()).then(|| {
+                let (press, fold) = (state.clone(), state.clone());
+                let (title_key, arrow_key, id) = (key.clone(), key.clone(), section.id.clone());
+                let focused = body.focus.as_ref().is_some_and(|handle| by_keyboard(handle, window));
+                div()
+                    .id(key.clone())
+                    .role(Role::Button)
+                    .aria_label(section.title.clone())
+                    .aria_expanded(is_open)
+                    .when(is_open && empty, |made| made.aria_description(section.empty.clone()))
+                    .when_some(body.focus, |made, handle| made.track_focus(&handle.tab_index(0).tab_stop(lively(cx))))
+                    .relative()
+                    .w_full()
+                    .h(unit(ROW))
+                    .mb(unit(GAP))
+                    .px(unit(INSIDE))
+                    .rounded(unit(ROUND))
+                    .flex()
+                    .items_center()
+                    .gap(unit(9.0))
+                    .cursor_pointer()
+                    .text_color(colors.text)
+                    .hover(move |style| style.bg(colors.hover.opacity(0.5)))
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        press.update(cx, |state, cx| state.press_title(&title_key, id.as_ref(), cx));
+                    })
+                    .tip(section.title.clone(), &theme)
+                    .when(focused, |made| made.child(div().absolute().inset_0().rounded(unit(ROUND)).border(ring_width(&theme)).border_color(colors.focus)))
+                    .children(section.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(Tone::Dim)))
+                    .child(div().flex_1().min_w_0().truncate().sized(&theme, Size::M).child(section.title.clone()))
+                    .child(
+                        div()
+                            .id("fold")
+                            .flex_none()
+                            .p(unit(4.0))
+                            .rounded(unit(6.0))
+                            .hover(move |style| style.bg(colors.hover))
+                            .on_click(move |_, _, cx| {
+                                cx.stop_propagation();
+                                fold.update(cx, |state, cx| state.expand(&arrow_key, None, cx));
+                            })
+                            .child(Icon::new(if is_open { "chevron-down" } else { "chevron-right" }).size(Size::S).paint(Tone::Dim)),
+                    )
+            });
+            let is_group = title.is_some();
+            let line = is_group.then(|| div().absolute().left(unit(LINE_AT)).top(unit(GAP)).bottom(unit(GAP)).w(px(1.0)).bg(colors.line_strong));
+            let drawn = is_open || body.height > 0.0;
+            let nothing = (drawn && empty).then(|| {
+                div()
+                    .id((key.clone(), "hint"))
+                    .when(is_open, |made| made.role(Role::Label).aria_label(section.empty.clone()))
+                    .flex_none()
+                    .h(unit(ROW))
+                    .px(unit(INSIDE))
+                    .flex()
+                    .items_center()
+                    .text_color(colors.faint)
+                    .sized(&theme, Size::S)
+                    .child(div().min_w_0().truncate().child(section.empty.clone()))
+            });
+            let items = if drawn { &section.items[..] } else { &[] };
+            list = list.child(
+                div()
+                    .w_full()
+                    .relative()
+                    .when(at > 0, |made| made.pt(unit(APART)).child(divider(APART * 0.5, INSIDE, &theme)))
+                    .children(title)
+                    .child(
+                        div()
+                            .relative()
+                            .w_full()
+                            .h(px(body.height))
+                            .when(is_group, |made| made.pl(unit(INDENT)))
+                            .overflow_hidden()
+                            .opacity(body.open)
+                            .flex()
+                            .flex_col()
+                            .gap(unit(GAP))
+                            .children(line)
+                            .children(items.iter().map(|item| row(item, item.id == picked, is_open, &state, &theme)))
+                            .children(nothing),
+                    ),
+            );
+        }
+        let has_pages = keys.has_pages();
+        let foot = (!foot.is_empty()).then(|| {
+            div()
+                .relative()
+                .flex_none()
+                .w_full()
+                .p(unit(SIDE))
+                .flex()
+                .flex_col()
+                .gap(unit(GAP))
+                .when(!sections.is_empty(), |made| made.child(divider(SIDE * 0.5, SIDE + INSIDE, &theme)))
+                .children(foot.iter().map(|item| row(item, item.id == picked, true, &state, &theme)))
+        });
+        let measured = scroll.clone();
+        div()
+            .on_children_prepainted(move |_, window, _| {
+                if f32::from(measured.bounds().size.height) != seen {
+                    window.request_animation_frame();
+                }
+            })
+            .id(id)
+            .role(Role::TabList)
+            .relative()
+            .overflow_hidden()
+            .track_focus(&handle.tab_index(0).tab_stop(lively(cx) && has_pages))
+            .size_full()
+            .flex()
+            .flex_col()
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                let Some(key) = plain_key(event) else { return };
+                if matches!(key, "left" | "right") {
+                    if let Some(group) = &keys.group {
+                        cx.stop_propagation();
+                        state.update(cx, |state, cx| state.expand(group, Some(key == "right"), cx));
+                    }
+                } else if let Some(id) = keys.page(key) {
+                    cx.stop_propagation();
+                    state.update(cx, |state, cx| {
+                        state.focus(window, cx);
+                        state.pick(id, cx);
+                        state.show(cx);
+                    });
+                }
+            })
+            .child(under)
+            .child(div().id("rows").flex_1().min_h_0().w_full().overflow_y_scroll().track_scroll(&scroll).child(list))
+            .children(foot)
+    }
+}
+
+#[cfg(test)]
+mod tests;

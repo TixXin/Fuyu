@@ -18,7 +18,7 @@ pub(crate) use mac::{front_process, program};
 use std::{sync::Arc, time::Duration};
 
 use app_system_base::{
-    contract::Out,
+    contract::{BoxFuture, Caller, Out},
     flow::{Flow, Latest, hold},
     poll::Poller,
 };
@@ -30,16 +30,28 @@ const FRONT_POLL: Duration = Duration::from_millis(250);
 
 pub trait Programs: Send + Sync + 'static {
     fn front(&self) -> Option<App>;
+
+    fn follow(self: Arc<Self>) -> Box<dyn Fn() -> Option<App> + Send> {
+        Box::new(move || self.front())
+    }
 }
 
+pub type Icon = Arc<dyn Fn(Caller, String) -> BoxFuture<'static, Option<u64>> + Send + Sync>;
+
 pub struct Apps {
+    icon: Option<Icon>,
     programs: Arc<dyn Programs>,
     poller: Poller,
 }
 
 impl Apps {
     pub fn new(programs: Arc<dyn Programs>, poller: Poller) -> Self {
-        Self { programs, poller }
+        Self { programs, poller, icon: None }
+    }
+
+    pub fn with_icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
     }
 
     pub fn front(&self) -> Option<App> {
@@ -50,10 +62,11 @@ impl Apps {
         let programs = Arc::clone(&self.programs);
         let poller = self.poller.clone();
         hold(move || {
+            let front = programs.follow();
             let latest = Latest::new(out);
-            latest.publish(programs.front());
+            latest.publish(front());
             Ok(poller.add(FRONT_POLL, move || {
-                latest.publish(programs.front());
+                latest.publish(front());
                 Some(FRONT_POLL)
             }))
         })
@@ -71,12 +84,7 @@ pub fn app_at(path: &str, own: bool) -> Option<App> {
             !stem.is_empty() && (end.eq_ignore_ascii_case("exe") || end.eq_ignore_ascii_case("app"))
         })
         .map_or(file, |(stem, _)| stem);
-    (!file.is_empty()).then(|| App {
-        name: name.to_owned(),
-        file: file.to_owned(),
-        path: path.to_owned(),
-        own,
-    })
+    (!file.is_empty()).then(|| App::new(name.to_owned(), file.to_owned(), path.to_owned(), own))
 }
 
 #[cfg(test)]

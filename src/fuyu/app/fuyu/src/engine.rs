@@ -62,6 +62,7 @@ pub struct Setup {
     pub asks: Asks,
     pub sandbox: Arc<Sandbox>,
     pub teller: Teller,
+    pub slips: Option<Arc<crate::toasts::Slips>>,
     pub bells: Arc<dyn DueSink>,
     pub chime: Arc<Chime>,
     pub card_keys: Arc<CardKeys>,
@@ -77,6 +78,7 @@ pub struct Setup {
 pub struct Engine {
     kernel: Arc<Kernel>,
     market: Option<Arc<Market>>,
+    rollback: Option<Arc<backup::Return>>,
     speaks: Arc<Mutex<Lang>>,
     shell: Option<Shell>,
     timer: Option<Arc<Timer>>,
@@ -104,9 +106,11 @@ fn usable<T>(name: &str, made: Result<T, String>) -> Option<T> {
 
 const ROLES: &str = include_str!("../../packaging/phone-approvals.json");
 
-fn phones_that_may_allow(kernel: &Kernel, secrets: Option<Secrets>, places: &Places) -> std::io::Result<Phones> {
+fn phones_that_may_allow(kernel: &Kernel, secrets: Option<Secrets>) -> std::io::Result<Phones> {
     let roles = serde_json::from_str(ROLES)?;
-    Ok(system::phones(kernel, secrets, roles, places.fresh_plugins().or_else(bundled::plugins)))
+    let trusted = app_market::market::Place::default().trust.index;
+    kernel.verify_market_packages(move |package| app_market::Vouched::installed_digest(package, &trusted));
+    Ok(system::phones(kernel, secrets, roles, None))
 }
 
 fn relay_setup(places: &Places, safe: Option<Level>, phones: Phones) -> Result<RelaySetup, String> {
@@ -125,7 +129,7 @@ fn started_with(safe: Option<Level>) -> Which {
 }
 
 fn covered_screens() -> Vec<Bounds> {
-    let read = |area: Pixels| Bounds { x: area.left, y: area.top, width: area.width(), height: area.height() };
+    let read = |area: Pixels| Bounds::new(area.left, area.top, area.width(), area.height());
     covered().into_iter().map(read).collect()
 }
 
@@ -174,7 +178,7 @@ fn write_down(news: &News) {
         News::Status { plugin, status: Status::Broken { why } } => log::warn!("{plugin} is broken: {why}"),
         News::Status { plugin, status } => log::info!("{plugin}: {status:?}"),
         News::Trouble { plugin, detail } => log::warn!("plugins: {}: {detail}", plugin.as_deref().unwrap_or("kernel")),
-        News::Plugins | News::Commands | News::Open { .. } | News::Fold | News::Settings { .. } | News::OpenWindow { .. } | News::CloseWindow { .. } | News::Hold { .. } | News::Stay { .. } | News::Changed { .. } | News::Placed { .. } | News::Edit { .. } | News::Log { .. } => {}
+        News::Live { .. } | News::WidgetUpdate { .. } | News::Plugins | News::Commands | News::Open { .. } | News::Fold | News::Settings { .. } | News::OpenWindow { .. } | News::CloseWindow { .. } | News::Hold { .. } | News::Stay { .. } | News::Changed { .. } | News::Placed { .. } | News::Edit { .. } | News::Log { .. } => {}
     }
 }
 
@@ -216,6 +220,25 @@ fn follow(news: &Receiver<News>, teller: &Teller, kernel: &Weak<Kernel>, shortcu
     }
 }
 
+pub(crate) async fn connect_node(market: &Arc<Market>, sandbox: &Arc<Sandbox>) {
+    let host = Arc::downgrade(sandbox);
+    let running = move || host.upgrade().is_none_or(|sandbox| !sandbox.node_usage().is_empty());
+    if let Err(why) = market.connect_node(running).await {
+        log::warn!("Node: {why}");
+        return;
+    }
+    let provider = Arc::downgrade(market);
+    let verifier = provider.clone();
+    sandbox.set_checked_node_provider(
+        move || Some(provider.upgrade()?.node_program()?.path),
+        move |path| {
+            let market = verifier.upgrade().ok_or("Fuyu is closing")?;
+            let program = market.verify_node(path).map_err(|why| why.to_string())?;
+            Ok((program.version, program.protocol))
+        },
+    );
+}
+
 impl Engine {
     pub fn start(setup: Setup) -> io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(WORKERS).thread_name("engine").enable_time().build()?;
@@ -224,7 +247,7 @@ impl Engine {
         let home = setup.places.engine();
         let kernel = Arc::new(Kernel::new(Options {
             home: home.clone(),
-            runner: setup.sandbox,
+            runner: setup.sandbox.clone(),
             tells: Arc::new(move |news| drop(tell.lock().unwrap_or_else(PoisonError::into_inner).send(news))),
             locale: setup.lang.locale().to_owned(),
             utc_offset_min: Box::new(utc_offset),
@@ -242,6 +265,9 @@ impl Engine {
             let root = root.clone();
             Arc::new(move |plugin: &str| root.join(plugin))
         };
+        if let Some(slips) = setup.slips {
+            usable("plugin notifications", slips.register(&kernel, home.join("notification-actions.json"), setup.events.clone()));
+        }
         let timer = usable("timers", system::timer(&kernel, home.join("timers.json"), setup.bells));
         usable("archives", system::archive(&kernel, folder.clone()));
         usable("notifications", system::notify(&kernel, Arc::clone(&setup.main)));
@@ -263,7 +289,7 @@ impl Engine {
             usable("the local server", system::http_server(&kernel, blobs.clone(), SERVER_PORT));
         }
         let secrets = usable("passwords", system::secrets(&kernel, &home, &places::passwords()));
-        let phones = phones_that_may_allow(&kernel, secrets.clone(), &setup.places)?;
+        let phones = phones_that_may_allow(&kernel, secrets.clone())?;
         if let Some(secrets) = &secrets {
             usable("keys", system::crypto(&kernel, secrets.clone(), phones.clone()));
         }
@@ -276,7 +302,7 @@ impl Engine {
         usable("the data of the old version", old::serve(&kernel, secrets.as_ref()));
         let relay = usable("agent hooks", relay_setup(&setup.places, setup.safe, phones.clone()).and_then(|setup| system::relay(&kernel, setup)));
         let clipboard = blobs.clone().and_then(|blobs| usable("the clipboard", system::clipboard(&kernel, home.join("clipboard"), blobs)));
-        usable("commands", system::plugins(&kernel));
+        usable("commands", system::plugins_with_windows(&kernel, blobs.clone(), setup.teller.windows.get().cloned()));
         let net = usable("the network", system::net(&kernel, AGENT, folder, blobs.clone(), secrets.clone()));
         if let Some(net) = &net {
             usable("links to phones", system::links(&kernel, net, places::phones()));
@@ -331,16 +357,19 @@ impl Engine {
             let (teller, changed, not_free, events) = (setup.teller, setup.changed, setup.not_free, setup.events);
             move || follow(&news, &teller, &me, shortcuts.as_ref(), &*changed, &*not_free, &events)
         })?;
-        let which = started_with(setup.safe);
-        runtime.block_on(kernel.start(which));
-        log::info!("{} plugins are installed, starting {which:?}", kernel.plugins().len());
-        teller.ready(Arc::clone(&kernel));
         let speaks = Arc::new(Mutex::new(setup.lang));
         let market = net.clone().filter(|_| setup.safe.is_none()).and_then(|net| {
             let speaks = Arc::clone(&speaks);
             let locale = Box::new(move || speaks.lock().unwrap_or_else(PoisonError::into_inner).locale().to_owned());
             usable("the market", market::open(Arc::clone(&kernel), net, &setup.places.data, locale, market_events))
         });
+        if let Some(market) = &market {
+            runtime.block_on(connect_node(market, &setup.sandbox));
+        }
+        let which = started_with(setup.safe);
+        runtime.block_on(kernel.start(which));
+        log::info!("{} plugins are installed, starting {which:?}", kernel.plugins().len());
+        teller.ready(Arc::clone(&kernel));
         if let Some(market) = &market {
             runtime.spawn(Arc::clone(market).run());
         }
@@ -352,7 +381,8 @@ impl Engine {
                 kernel.look_for_needed();
             }
         });
-        let engine = Self { market, speaks, kernel, shell, timer, relay, phones, clipboard, net, secrets, permissions, passing, press, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false), teller: developing, safe: setup.safe.is_some() };
+        let rollback = backup::Return::start(&setup.places, runtime.handle());
+        let engine = Self { rollback, market, speaks, kernel, shell, timer, relay, phones, clipboard, net, secrets, permissions, passing, press, runtime: Mutex::new(Some(runtime)), closed: AtomicBool::new(false), teller: developing, safe: setup.safe.is_some() };
         if !engine.safe
             && let Some(folder) = setup.places.fresh_plugins()
         {
@@ -398,6 +428,10 @@ impl Engine {
         Arc::clone(&self.kernel)
     }
 
+    pub(crate) fn in_safe_mode(&self) -> bool {
+        self.safe
+    }
+
     pub fn stall(&self) -> Option<Stall> {
         let runtime = self.runtime.lock().unwrap_or_else(PoisonError::into_inner);
         Some(Stall { market: Arc::clone(self.market.as_ref()?), runtime: runtime.as_ref()?.handle().clone() })
@@ -418,6 +452,23 @@ impl Engine {
 
     pub fn timer(&self) -> Option<&Timer> {
         self.timer.as_deref()
+    }
+
+    #[cfg(debug_assertions)]
+    pub fn replace_local(&self, folder: PathBuf, bundled: bool) -> Result<(), String> {
+        if self.safe {
+            return Err("Plugin reload is off in safe mode".into());
+        }
+        let handle = self.runtime.lock().unwrap_or_else(PoisonError::into_inner)
+            .as_ref().map(|runtime| runtime.handle().clone()).ok_or("Runtime has stopped")?;
+        let package = Package::read(&folder)?;
+        let result = if bundled {
+            handle.block_on(self.kernel.install(folder, true, Patience::User))
+        } else {
+            handle.block_on(self.kernel.develop(folder))
+        };
+        self.teller.built(&package.id, result.as_ref().err().cloned());
+        result.map(|_| ())
     }
 
     pub fn develop(&self, asks: &Asks) {
@@ -477,13 +528,18 @@ impl Engine {
             drop(events.unbounded_send(Event::Offer(offer.refused(why))));
             return;
         }
+        let safe = self.safe;
         let work = async move {
-            let trouble = kernel.install(offer.folder(), offer.official, Patience::User).await.err();
-            if let Some(market) = market {
+            let result = if let Some(market) = market {
+                let result = market.install_file(offer.folder(), offer.official).await.map_err(|why| why.to_string());
                 market.apply_revoked().await;
-            }
-            log::info!("{} from a file: {}", offer.id, trouble.as_deref().unwrap_or("installed"));
-            drop(events.unbounded_send(Event::Offer(Told::Installed { title: offer.title.clone(), well: trouble.is_none() })));
+                result
+            } else {
+                offer.install(&kernel, safe).await
+            };
+            log::info!("{} from a file: {}", offer.id, result.as_ref().err().map_or("installed", String::as_str));
+            let told = Told::Installed { title: offer.title, well: result.is_ok(), off: result.unwrap_or(false) };
+            drop(events.unbounded_send(Event::Offer(told)));
         };
         if let Some(runtime) = &*self.runtime.lock().unwrap_or_else(PoisonError::into_inner) {
             runtime.spawn(work);
@@ -527,10 +583,16 @@ impl Engine {
         if self.closed.swap(true, Ordering::SeqCst) {
             return;
         }
+        if let Some(relay) = &self.relay {
+            relay.shutdown();
+        }
         if let Some(runtime) = self.runtime.lock().unwrap_or_else(PoisonError::into_inner).take() {
             let parted = runtime.block_on(async { tokio::time::timeout(PARTING, self.kernel.close()).await });
             if parted.is_err() {
                 log::warn!("plugins took too long to stop");
+            }
+            if let Some(rollback) = &self.rollback {
+                let _ = rollback.save(true);
             }
             runtime.shutdown_background();
         }
@@ -563,6 +625,7 @@ mod tests {
             asks: Asks::default(),
             sandbox: Arc::new(sandbox),
             teller: crate::plugins::Bridge::new(false).1,
+            slips: None,
             bells: Arc::new(Bells { events: futures::channel::mpsc::unbounded().0, chime: Arc::clone(&chime) }),
             chime,
             card_keys: Arc::new(CardKeys::new(futures::channel::mpsc::unbounded().0)),

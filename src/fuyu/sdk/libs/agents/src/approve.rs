@@ -29,12 +29,12 @@ pub(crate) async fn load(fs: &dyn Fs, legacy: &dyn Legacy) -> bool {
 
 pub(crate) async fn keep(fs: &dyn Fs, on: bool) -> Result<(), String> {
     let content = Content::Text(json!({ "onIsland": on }).to_string());
-    let put = Put { path: KEPT.to_owned(), content };
+    let put = Put::new(KEPT.to_owned(), content);
     fs.write(Caller::default(), put).await.map_err(|failure| failure.to_string())
 }
 
 async fn carried(legacy: &dyn Legacy) -> Option<bool> {
-    let wanted = Wanted { keys: vec![OLD_KEY.to_owned(), OLD_RAN.to_owned()] };
+    let wanted = Wanted::new(vec![OLD_KEY.to_owned(), OLD_RAN.to_owned()]);
     let old = legacy.settings(Caller::default(), wanted).await.ok()?;
     if let Some(saved) = old.values.get(OLD_KEY) {
         return Some(on_island(saved));

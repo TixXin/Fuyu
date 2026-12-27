@@ -21,10 +21,10 @@ Usage:
   fuyu health [--config <local-api.json>]   Check that Fuyu's local API answers
   fuyu activity <start|update|end|wait|list> ...
                                            Show ongoing work on the island (fuyu activity --help)
-  fuyu plugin <new|build|dev> ...           Make a plugin for Fuyu (fuyu plugin --help)
+  fuyu plugin <new|check|build|dev|docs> ... Make a plugin for Fuyu (fuyu plugin --help)
   fuyu --version
 
-Switch the local API on in Fuyu > Settings > Local API first.";
+For health, activity and mcp, switch on Fuyu > Settings > Local API first.";
 const WRONG_USAGE: u8 = 2;
 const NOT_TEXT: u8 = 101;
 

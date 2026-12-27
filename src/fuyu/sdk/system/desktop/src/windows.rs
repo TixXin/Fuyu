@@ -14,6 +14,7 @@ pub const SERVICE: &str = "windows/v1";
 /// corner of the primary screen is zero.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Bounds {
     /// The left edge; negative left of the primary screen.
     pub x: i32,
@@ -25,9 +26,16 @@ pub struct Bounds {
     pub height: i32,
 }
 
+impl Bounds {
+    pub const fn new(x: i32, y: i32, width: i32, height: i32) -> Self {
+        Self { x, y, width, height }
+    }
+}
+
 /// One window.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Window {
     /// Stays the same while the window exists.
     pub id: u64,
@@ -45,23 +53,45 @@ pub struct Window {
     pub maximized: bool,
 }
 
+impl Window {
+    pub fn new(id: u64, title: String, pid: u32, bounds: Bounds, minimized: bool, maximized: bool) -> Self {
+        Self { id, title, pid, bounds, minimized, maximized, app: None }
+    }
+}
+
+fuyu_api::setters!(Window { with_app => app: Option<App> });
+
 /// The window to bring to the front.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Focus {
     /// [`Window::id`].
     pub id: u64,
 }
 
+impl Focus {
+    pub const fn new(id: u64) -> Self {
+        Self { id }
+    }
+}
+
 /// Where to put a window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Place {
     /// [`Window::id`].
     pub id: u64,
     /// The part of the screen it is to show on, counted as [`Window::bounds`]: the shadow and the
     /// invisible border around it are not part of it.
     pub bounds: Bounds,
+}
+
+impl Place {
+    pub const fn new(id: u64, bounds: Bounds) -> Self {
+        Self { id, bounds }
+    }
 }
 
 service! {

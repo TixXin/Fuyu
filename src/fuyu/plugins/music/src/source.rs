@@ -59,7 +59,7 @@ impl Source {
             album: session.track.album.trim().to_owned(),
             track: session.track.id.clone(),
             timeline: session.timeline,
-            can: Can { play_pause: can.play_pause, next: can.next, previous: can.previous, seek: can.seek },
+            can: Can::new().with_play_pause(can.play_pause).with_next(can.next).with_previous(can.previous).with_seek(can.seek),
             artwork: session.artwork.then_some(session.artwork_version),
             route: Route::Session(session.id.clone()),
             name,
@@ -83,7 +83,7 @@ pub fn sources(sessions: &[Session], sounds: &Sounds, custom: &[Custom], locale:
             playing: sound.audible,
             title: track.title,
             artist: track.artist,
-            can: Can { play_pause: alone, next: alone, previous: alone, seek: false },
+            can: Can::new().with_play_pause(alone).with_next(alone).with_previous(alone).with_seek(false),
             route: if alone { Route::Keys } else { Route::Nothing },
             ..Source::default()
         });

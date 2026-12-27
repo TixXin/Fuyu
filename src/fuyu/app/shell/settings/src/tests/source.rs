@@ -99,14 +99,17 @@ pub fn offer(key: &str) -> Offer {
 
 pub fn card(plugin: &str, status: Status) -> Card {
     Card {
+        runtime: fuyu_api::PluginRuntime::Rust,
         plugin: plugin.into(),
         title: words(&format!("中{plugin}"), plugin),
         summary: words("简介", "About it"),
         version: "1.0.0".into(),
         icon: None,
         status,
+        official: true,
         slowed: false,
         settings: true,
+        services: Vec::new(),
         traces: Vec::new(),
     }
 }
@@ -176,6 +179,26 @@ impl Source for Told {
         self.note(Said::Desktop(settings.clone()))?;
         *lock(&self.desktop) = settings.clone();
         Ok(None)
+    }
+
+    fn set_desktop_from(&self, original: &Saved, proposed: &Saved) -> Result<crate::DesktopSave, String> {
+        if lock(&self.facts).widgets.is_empty() {
+            return Err("desktop editing unavailable".into());
+        }
+        let mut current = lock(&self.desktop);
+        let merged = app_shell_core::desktop::edit::merge(original, &current, proposed)?;
+        let changed = *current != merged.desktop;
+        if changed {
+            self.note(Said::Desktop(merged.desktop.clone()))?;
+            *current = merged.desktop;
+        }
+        Ok(if merged.conflict {
+            crate::DesktopSave::Conflict
+        } else if changed {
+            crate::DesktopSave::Saved
+        } else {
+            crate::DesktopSave::Unchanged
+        })
     }
 
     fn tray(&self) -> (TraySettings, Option<String>) {

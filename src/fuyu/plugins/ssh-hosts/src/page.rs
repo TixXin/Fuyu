@@ -301,24 +301,21 @@ fn tab_and_search(app: &SshHosts, all_names: &[String], env: &Env) -> Node {
     let tab_bar = tabs(
         app.screen.tab.id(),
         [
-            Tab {
-                id: ViewTab::All.id().to_owned(),
-                label: env.t("page.tabAll").to_owned(),
-                count: u32::try_from(all_names.len()).ok(),
-                dot: false,
-            },
-            Tab {
-                id: ViewTab::Hosts.id().to_owned(),
-                label: env.t("page.tabHosts").to_owned(),
-                count: u32::try_from(app.hosts.enabled.len()).ok(),
-                dot: false,
-            },
-            Tab {
-                id: ViewTab::Tunnels.id().to_owned(),
-                label: env.t("page.tabTunnels").to_owned(),
-                count: u32::try_from(active_tunnels).ok(),
-                dot: active_tunnels > 0,
-            },
+            Tab::new()
+                .with_id(ViewTab::All.id().to_owned())
+                .with_label(env.t("page.tabAll").to_owned())
+                .with_count(u32::try_from(all_names.len()).ok())
+                .with_dot(false),
+            Tab::new()
+                .with_id(ViewTab::Hosts.id().to_owned())
+                .with_label(env.t("page.tabHosts").to_owned())
+                .with_count(u32::try_from(app.hosts.enabled.len()).ok())
+                .with_dot(false),
+            Tab::new()
+                .with_id(ViewTab::Tunnels.id().to_owned())
+                .with_label(env.t("page.tabTunnels").to_owned())
+                .with_count(u32::try_from(active_tunnels).ok())
+                .with_dot(active_tunnels > 0),
         ],
     )
     .name(env.t("page.title"))

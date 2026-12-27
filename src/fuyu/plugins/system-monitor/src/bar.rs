@@ -202,12 +202,10 @@ pub fn build_trail(
     let worst = cells.iter().map(|c| c.level).max().unwrap_or(AlertLevel::Normal);
     let text = cells.iter().map(BarCell::display_text).collect::<Vec<_>>().join("  ");
     let name = cells.iter().map(|c| c.title.as_str()).collect::<Vec<_>>().join(" · ");
-    Some(Trail {
-        icon: Some(IconSource::Name("activity".to_owned())),
-        text,
-        name,
-        tone: worst.to_tone(),
-        level: Level::Ambient,
-        ..Trail::default()
-    })
+    Some(Trail::new()
+        .with_icon(Some(IconSource::Name("activity".to_owned())))
+        .with_text(text)
+        .with_name(name)
+        .with_tone(worst.to_tone())
+        .with_level(Level::Ambient))
 }

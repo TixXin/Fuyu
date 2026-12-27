@@ -4,6 +4,7 @@ use app_shell_core::{
     board::{
         HOLD_MS, SLOP,
         edge::{EdgeFlip, Seen},
+        layout::Layout,
         target::{Lifted, Spot as Aim, Target, lift},
     },
     pages::layout::Step,
@@ -42,6 +43,16 @@ impl Hand {
     pub fn carried(&self) -> Option<&str> {
         self.carry.as_ref().map(|carry| carry.id.as_str())
     }
+
+    pub(super) fn refresh(&mut self, layout: &Layout) {
+        if let Some(carry) = &mut self.carry {
+            let Some(lifted) = lift(layout, &carry.id) else {
+                *self = Self::default();
+                return;
+            };
+            carry.lifted = lifted;
+        }
+    }
 }
 
 impl Board {
@@ -59,6 +70,9 @@ impl Board {
     }
 
     pub(super) fn grab(&mut self, id: &str, at: Point<Pixels>, cx: &mut Context<Self>) {
+        if self.is_picture() {
+            return;
+        }
         let at = self.within(at);
         let Some(spot) = self.spots.get(id) else {
             return;
@@ -88,7 +102,9 @@ impl Board {
             return;
         };
         self.edit(true, cx);
-        self.pick_up(press.id, press.grip, press.at, cx);
+        if self.is_editing {
+            self.pick_up(press.id, press.grip, press.at, cx);
+        }
     }
 
     fn pick_up(

@@ -16,7 +16,7 @@ pub fn to_check(book: &Book) -> Vec<(String, Vec<String>)> {
 pub async fn look(fs: Arc<dyn Fs>, files: Vec<(String, Vec<String>)>) -> Vec<(String, bool)> {
     let mut found = Vec::new();
     for (id, paths) in files {
-        let request = Stat { paths };
+        let request = Stat::new(paths);
         let Ok(states) = fs.stat(Default::default(), request).await else {
             continue;
         };

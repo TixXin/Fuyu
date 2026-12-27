@@ -380,7 +380,7 @@ impl Calculator {
 
     fn unavailable(run: u64, cx: &mut Cx<Act>) {
         let problem = Some(cx.t("search.unavailable").to_owned());
-        send_ran(Ran { run, problem, ..Ran::default() }, cx);
+        send_ran(Ran::new(run).with_problem(problem), cx);
     }
 
     fn handle_search_run(&mut self, run: Run, cx: &mut Cx<Act>) {
@@ -396,11 +396,7 @@ impl Calculator {
             self.tab = Tab::Calc;
             self.active_tab = Some(Tab::Calc);
             send_ran(
-                Ran {
-                    run: run.run,
-                    page: PAGE.to_owned(),
-                    ..Ran::default()
-                },
+                Ran::new(run.run).with_page(PAGE.to_owned()),
                 cx,
             );
             return;
@@ -421,10 +417,7 @@ impl Calculator {
 
     fn copy_for_search(&self, run_id: u64, copy_val: String, cx: &mut Cx<Act>) {
         let clip = cx.service::<ClipboardV1>();
-        let write = ClipWrite {
-            content: ClipContent::text(copy_val.clone()),
-            unrecorded: false,
-        };
+        let write = ClipWrite::new(ClipContent::text(copy_val.clone())).with_unrecorded(false);
         cx.run(
             async move { clip.write(Caller::default(), write).await },
             move |res| Act::SearchCopied(run_id, copy_val, res),
@@ -550,7 +543,7 @@ impl Plugin for Calculator {
             self.prepare_open(cx);
             let island = cx.service::<IslandV1>();
             cx.send(async move {
-                island.open(Caller::default(), Open { page: PAGE.to_owned() }).await
+                island.open(Caller::default(), Open::new().with_page(PAGE.to_owned())).await
             });
         }
     }
@@ -680,10 +673,7 @@ impl Plugin for Calculator {
             Act::KinshipClear => put_field(&mut self.fields, "kinship.chain", ""),
             Act::Copy(val) => {
                 let clip = cx.service::<ClipboardV1>();
-                let write = ClipWrite {
-                    content: ClipContent::text(val.clone()),
-                    unrecorded: false,
-                };
+                let write = ClipWrite::new(ClipContent::text(val.clone())).with_unrecorded(false);
                 cx.run(
                     async move { clip.write(Caller::default(), write).await },
                     move |res| Act::Copied(val, res),
@@ -709,19 +699,12 @@ impl Plugin for Calculator {
             Act::SearchRun(run) => self.handle_search_run(run, cx),
             Act::SearchCopied(run_id, val, res) => {
                 let ran = match res {
-                    Ok(()) => Ran {
-                        run: run_id,
-                        message: cx.tf("search.copied", &[("value", &val)]),
-                        ..Ran::default()
-                    },
-                    Err(_) => Ran {
-                        run: run_id,
-                        problem: Some(cx.t("search.copyFailed").to_owned()),
-                        ..Ran::default()
-                    },
+                    Ok(()) => Ran::new(run_id).with_message(cx.tf("search.copied", &[("value", &val)])),
+                    Err(_) => Ran::new(run_id).with_problem(Some(cx.t("search.copyFailed").to_owned())),
                 };
                 send_ran(ran, cx);
             }
+            Act::SearchAsked(_) => {},
         }
     }
 }

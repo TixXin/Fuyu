@@ -147,7 +147,7 @@ impl MobileBridge {
     fn retry_later(&mut self, cx: &mut Cx<Act>) {
         if !std::mem::replace(&mut self.run.retrying, true) {
             let timer = cx.service::<TimerV1>();
-            cx.run(async move { timer.wait(Caller::default(), Wait { millis: RETRY_MS }).await }, |_| Act::Retry);
+            cx.run(async move { timer.wait(Caller::default(), Wait::new(RETRY_MS)).await }, |_| Act::Retry);
         }
     }
 
@@ -167,7 +167,7 @@ impl MobileBridge {
             return;
         }
         let crypto = cx.service::<CryptoV1>();
-        let load = Load { name: IDENTITY.to_owned(), create: true };
+        let load = Load::new().with_name(IDENTITY.to_owned()).with_create(true);
         cx.run(async move { crypto.load(Caller::default(), load).await }, Act::IdentityLoaded);
     }
 
@@ -191,7 +191,7 @@ impl MobileBridge {
 
     fn load_access_code(&mut self, cx: &mut Cx<Act>) {
         let secrets = cx.service::<SecretsV1>();
-        let get = Get { name: ACCESS_CODE.to_owned(), plugin: None };
+        let get = Get::new(ACCESS_CODE.to_owned()).with_plugin(None);
         cx.run(async move { secrets.get(Caller::default(), get).await }, Act::AccessCodeRead);
     }
 
@@ -213,9 +213,9 @@ impl MobileBridge {
         cx.run(
             async move {
                 if value.is_empty() {
-                    secrets.remove(Caller::default(), Remove { name }).await
+                    secrets.remove(Caller::default(), Remove::new(name)).await
                 } else {
-                    secrets.set(Caller::default(), Set { name, value }).await
+                    secrets.set(Caller::default(), Set::new(name, value)).await
                 }
             },
             |done| Act::AccessCodeSaved(done.is_ok()),
@@ -267,15 +267,14 @@ impl MobileBridge {
     fn listen_at(&mut self, wanted: u16, tried: usize, cx: &mut Cx<Act>) {
         let port = self.ports(wanted).nth(tried).unwrap_or(wanted);
         let links = cx.service::<LinksV1>();
-        let listen = links::Listen {
-            port,
-            path: "/ws".to_owned(),
-            health: r#"{"ok":true,"service":"fuyu-mobile-bridge"}"#.to_owned(),
-            most: MAX_LINKS,
-            max_bytes: MAX_FRAME,
-            hold_ms: JOIN_MS,
-            ping_ms: PING_MS,
-        };
+        let listen = links::Listen::new()
+            .with_port(port)
+            .with_path("/ws".to_owned())
+            .with_health(r#"{"ok":true,"service":"fuyu-mobile-bridge"}"#.to_owned())
+            .with_most(MAX_LINKS)
+            .with_max_bytes(MAX_FRAME)
+            .with_hold_ms(JOIN_MS)
+            .with_ping_ms(PING_MS);
         cx.run(async move { links.listen(Caller::default(), listen).await }, move |done| Act::Listening { wanted, tried, done });
     }
 
@@ -351,7 +350,7 @@ impl MobileBridge {
     }
 
     fn tell_phone(&mut self, cx: &mut Cx<Act>) {
-        let now = Phone { connected: self.is_phone_here(), keep_awake: self.config.keep_awake };
+        let now = Phone::new(self.is_phone_here(), self.config.keep_awake);
         let before = self.run.told_phone;
         if now == before || (!now.connected && !before.connected) {
             return;
@@ -372,16 +371,16 @@ impl MobileBridge {
         }
         let timer = cx.service::<TimerV1>();
         if wanted {
-            cx.send(async move { timer.every(Caller::default(), Every { id: BEAT.to_owned(), millis: BEAT_MS }).await });
+            cx.send(async move { timer.every(Caller::default(), Every::new(BEAT.to_owned(), BEAT_MS)).await });
         } else {
-            cx.send(async move { timer.cancel(Caller::default(), Cancel { id: BEAT.to_owned() }).await.map(drop) });
+            cx.send(async move { timer.cancel(Caller::default(), Cancel::new(BEAT.to_owned())).await.map(drop) });
         }
     }
 
     pub fn beat(&mut self, cx: &mut Cx<Act>) {
         self.tell_phones_again();
         if self.is_phone_here() {
-            self.say_phone(Phone { connected: true, keep_awake: self.config.keep_awake }, cx);
+            self.say_phone(Phone::new(true, self.config.keep_awake), cx);
         }
         self.settle_rooms(cx);
         if self.turn_due {

@@ -15,6 +15,7 @@ use super::{
 pub struct Switches {
     pub interrupts: bool,
     pub lights: bool,
+    pub busy: bool,
     pub holds: bool,
 }
 
@@ -23,6 +24,7 @@ impl Default for Switches {
         Self {
             interrupts: true,
             lights: true,
+            busy: true,
             holds: false,
         }
     }
@@ -97,6 +99,29 @@ impl Desk {
         self.wishes = wishes;
     }
 
+    pub fn apply_wishes(&mut self, wishes: Wishes, now: f64) -> Vec<Told> {
+        self.set_wishes(wishes);
+        self.enforce_wishes(now)
+    }
+
+    pub fn enforce_wishes(&mut self, now: f64) -> Vec<Told> {
+        let wishes = &self.wishes;
+        let attention = &self.attention;
+        let told = self.banners.take_all(Closed::Withdrawn, &wishes.order, now, |banner| {
+            !wishes.switches.get(&banner.plugin).copied().unwrap_or_default().interrupts
+                || wishes.sources_off.contains(&(banner.plugin.clone(), banner.id.clone()))
+                || matches!(&banner.cause, Cause::Source(source) if wishes.sources_off.contains(&(banner.plugin.clone(), source.clone())))
+                || (!banner.cause.must_reach_user()
+                    && attention.get(&banner.plugin).and_then(Attention::demotion).is_some())
+        });
+        let told: Vec<_> = told.into_iter().map(|item| match item {
+            Told::Closed(banner, _) if banner.is_request() => Told::Closed(banner, Closed::HandedBack),
+            other => other,
+        }).collect();
+        self.outlet.heard(&told);
+        told
+    }
+
     pub fn set_room(&mut self, room: Room, now: f64) -> Vec<Told> {
         match (self.room(), room) {
             (Room::Open, Room::Covered) => self.outlet.covered(),
@@ -127,6 +152,12 @@ impl Desk {
             .unwrap_or_default()
     }
 
+    pub fn demotions(&self) -> BTreeMap<String, Demotion> {
+        self.attention.iter().filter_map(|(plugin, state)| {
+            Some((plugin.clone(), state.demotion()?))
+        }).collect()
+    }
+
     pub fn demotion(&self, plugin: &str) -> Option<Demotion> {
         self.attention.get(plugin).and_then(Attention::demotion)
     }
@@ -141,6 +172,12 @@ impl Desk {
 
     pub fn may_light(&self, plugin: &str) -> bool {
         !self.is_quiet() && self.switches(plugin).lights && self.demotion(plugin).is_none()
+    }
+
+    pub fn remember_demotion(&mut self, plugin: &str, demotion: Demotion) {
+        if self.demotion(plugin).is_none() {
+            self.attention.insert(plugin.to_owned(), Attention::demoted(demotion));
+        }
     }
 
     pub fn restore(&mut self, plugin: &str) {
@@ -169,6 +206,22 @@ impl Desk {
     ) -> Result<f64, Refused> {
         self.interrupt(plugin, Interrupt::Flash, cause, now)?;
         Ok(hold_ms.clamp(0.0, FLASH_MAX_MS))
+    }
+
+    pub fn accompany(&mut self, kind: Interrupt, now: f64) -> bool {
+        let Some(banner) = self.banners.shown() else { return false };
+        if self.is_quiet() || self.room() != Room::Open || !matches!(kind, Interrupt::Expand | Interrupt::Flash) {
+            return false;
+        }
+        let (plugin, cause) = (banner.plugin.clone(), banner.cause.clone());
+        let Ok(cause) = self.checked(&plugin, cause, now) else { return false };
+        self.attention_of(&plugin).alongside(kind, &cause, now).is_ok()
+    }
+
+    pub fn panel_until(&mut self, seconds: u8, now: f64) -> f64 {
+        let until = now + (f64::from(seconds) * 1000.0).min(EXPAND_MAX_MS);
+        self.banners.panel_until(until);
+        until
     }
 
     pub fn own_page(&mut self, plugin: &str, cause: Cause, now: f64) -> Result<(), Refused> {
@@ -234,7 +287,7 @@ impl Desk {
     }
 
     pub fn is_busy(&self) -> bool {
-        !self.busy.is_empty()
+        self.busy.iter().any(|plugin| self.switches(plugin).busy)
     }
 
     pub fn idle_tucked(&mut self, now: f64) {
@@ -248,6 +301,13 @@ impl Desk {
     pub fn banner(&mut self, banner: Banner, now: f64) -> (Reply, Vec<Told>) {
         let mut banner = banner.cleaned();
         let refused = |reason| (Reply::Refused(reason), Vec::new());
+        let source = (banner.plugin.clone(), banner.id.clone());
+        if self.wishes.sources_off.contains(&source) || banner.lane == Lane::Ambient {
+            return refused(Refused::SwitchedOff);
+        }
+        if banner.cause == Cause::Plugin && self.wishes.sources_on.contains(&source) {
+            banner.cause = Cause::Source(banner.id.clone());
+        }
         banner.cause = match self.checked(&banner.plugin, banner.cause, now) {
             Ok(cause) => cause,
             Err(reason) => return refused(reason),
@@ -337,6 +397,10 @@ impl Desk {
             cause,
             at: now,
         });
+    }
+
+    pub fn stop_pulling(&mut self) {
+        self.pulled = None;
     }
 
     pub fn folded(&mut self, now: f64) -> Option<String> {

@@ -1,0 +1,120 @@
+use std::sync::Arc;
+
+use app_kernel::{Preferences, Status};
+use app_kit::Lang;
+use app_shell_core::bar::items::{Placement, Zone};
+use app_shell_settings::{Desk, Offer, Source};
+use app_shell_ui::Island;
+use fuyu_api::{PluginRuntime, Words};
+use futures::{StreamExt, channel::mpsc};
+use gpui::{App, AppContext, Entity};
+
+use crate::{demo::Demo, island};
+
+pub struct Sample {
+    pub plugin: &'static str,
+    point: &'static str,
+    title: (&'static str, &'static str),
+    pub icon: &'static str,
+    runtime: PluginRuntime,
+}
+
+impl Sample {
+    pub fn key(&self) -> String {
+        format!("{}#{}", self.plugin, self.point)
+    }
+
+    pub fn name(&self, lang: Lang) -> &'static str {
+        if lang == Lang::Zh { self.title.0 } else { self.title.1 }
+    }
+}
+
+fn samples(scene: &str) -> Vec<Sample> {
+    if matches!(scene, "empty" | "home-empty") {
+        return Vec::new();
+    }
+    let mut items = vec![
+        Sample { plugin: "demo/timer", point: "left", title: ("计时器", "Timer"), icon: "timer", runtime: PluginRuntime::Rust },
+        Sample { plugin: "demo/more-2", point: "count", title: ("待办", "To-dos"), icon: "list-checks", runtime: PluginRuntime::Rust },
+        Sample { plugin: "demo/more-4", point: "now", title: ("天气", "Weather"), icon: "cloud-sun", runtime: PluginRuntime::Node },
+    ];
+    if scene == "home-long" {
+        let title = ("跨时区天气和未来十天逐小时降水趋势", "International weather and hourly rainfall for the next ten days");
+        items[2].title = title;
+        items.push(Sample { plugin: "demo/more-9", point: "forecast", title, icon: "cloud-rain", runtime: PluginRuntime::Rust });
+    }
+    items
+}
+
+pub fn setup(source: &mut Demo, scene: &str, kept: &Preferences) -> Vec<Sample> {
+    let items = samples(scene);
+    let mut facts = source.facts();
+    let mut offers = Vec::new();
+    for item in &items {
+        let title = Words::new(item.title.0.into(), item.title.1.into());
+        let mut from = title.clone();
+        if let Some(card) = facts.cards.iter_mut().find(|c| c.plugin == item.plugin) {
+            card.status = Status::Running;
+            card.runtime = item.runtime;
+            card.icon = Some(item.icon.into());
+            if scene == "home-long" && item.point == "forecast" {
+                card.title = Words::new("雨量观测站".into(), "Rain gauge".into());
+            }
+            from.clone_from(&card.title);
+        }
+        offers.push(Offer { key: item.key(), title, from });
+    }
+    if scene == "home-missing" {
+        let title = Words::new("日历".into(), "Calendar".into());
+        offers.push(Offer { key: "demo/more-3#date".into(), title: title.clone(), from: title });
+    }
+    source.fresh_plugins = Some((facts.cards, facts.entries));
+    source.fresh_bar = Some((Arc::new(Desk::new(kept.clone())), offers));
+    items
+}
+
+pub fn seed(scene: &str, kept: &Preferences) -> Result<(), String> {
+    let mut saved = Vec::new();
+    match scene {
+        "home-missing" | "home-offline" => {
+            saved.push(Placement::new("demo/away#time", Zone::Center));
+            saved.push(Placement::new("demo/github-issues#count", Zone::Right));
+            if scene == "home-missing" {
+                saved.push(Placement::new("demo/more-3#date", Zone::Right));
+                saved.push(Placement { in_more: true, ..Placement::new(&samples(scene)[1].key(), Zone::Left) });
+            }
+        }
+        "home-hidden" => {
+            saved.extend(samples(scene).iter().map(|sample| Placement {
+                hidden: true, ..Placement::new(&sample.key(), Zone::Left)
+            }));
+        }
+        _ => return Ok(()),
+    }
+    kept.set("island", &serde_json::json!({"bar_items":saved}))
+}
+
+pub fn make(
+    source: &Demo, items: &[Sample], kept: &Preferences, lang: Lang, cx: &mut App,
+) -> Entity<Island> {
+    let island = island::made(lang, items, source.island().0, cx);
+    let Some((desk, _)) = &source.fresh_bar else { return island };
+    let desk = Arc::downgrade(desk);
+    let (changed, mut changes) = mpsc::unbounded();
+    kept.on_change(move |part| {
+        if part == "island" {
+            let _ = changed.unbounded_send(());
+        }
+    });
+    let real = island.clone();
+    cx.spawn(async move |cx| {
+        while changes.next().await.is_some() {
+            let Some(desk) = desk.upgrade() else { break };
+            let (settings, error) = cx.background_spawn(async move { desk.island() }).await;
+            if error.is_none() {
+                cx.update(|cx| real.update(cx, |island, cx| island.set_settings(settings, cx)));
+            }
+        }
+    }).detach();
+    island
+}

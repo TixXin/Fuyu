@@ -174,7 +174,8 @@ impl Plugin for FileShelf {
         page::page(self, env)
     }
 
-    fn rows(&self, surface: &Surface, list: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
+    fn rows(&self, request: fuyu_plugin::RowsRequest<'_>) -> Vec<Row> {
+        let fuyu_plugin::RowsRequest { surface, list, from, to, env, .. } = request;
         if surface.point != Point::Widget && list == LIST {
             page::rows(self, env, from, to)
         } else {

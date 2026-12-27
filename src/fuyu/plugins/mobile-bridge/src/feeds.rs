@@ -60,7 +60,7 @@ impl MobileBridge {
             return;
         }
         let transcripts = cx.service::<TranscriptV1>();
-        let ask = Ask { agent: key.0.clone(), id: key.1.clone(), before: 0 };
+        let ask = Ask::new().with_agent(key.0.clone()).with_id(key.1.clone()).with_before(0);
         cx.run(async move { transcripts.page(Caller::default(), ask).await }, move |page| Act::ReadOn { key, page });
     }
 
@@ -91,7 +91,7 @@ impl MobileBridge {
 
     pub fn arrived(&mut self, one: Approval, cx: &mut Cx<Act>) {
         let (approvals, relay) = (cx.service::<ApprovalsV1>(), cx.service::<RelayV1>());
-        let shown = Shown { id: one.id.clone(), digest: one.digest.clone() };
+        let shown = Shown::new(one.id.clone(), one.digest.clone());
         cx.run(
             async move {
                 let grant = approvals.grant(Caller::default(), ()).await.unwrap_or(Grant::None);

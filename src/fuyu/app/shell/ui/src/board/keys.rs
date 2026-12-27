@@ -31,7 +31,7 @@ impl Board {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.menu.read(cx).is_open() {
+        if self.menu().is_none_or(|menu| menu.read(cx).is_open()) {
             return;
         }
         if self.key(event, window, cx) {
@@ -172,7 +172,7 @@ impl Board {
         cx: &mut Context<Self>,
     ) {
         let held = event.modifiers;
-        if held.control || held.alt || held.shift || held.platform {
+        if self.is_picture() || held.control || held.alt || held.shift || held.platform {
             return;
         }
         let scroll = match event.delta {

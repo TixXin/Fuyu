@@ -8,7 +8,7 @@ use crate::{Act, Word, pages::PERMISSIONS};
 
 impl SettingsWindow {
     pub(super) fn watch_permissions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.page != PERMISSIONS {
+        if self.page != PERMISSIONS || !self.shown().is_listed(&self.facts) {
             self.watching = None;
             return;
         }
@@ -32,8 +32,13 @@ impl SettingsWindow {
     }
 
     pub(super) fn pick_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.send(window, cx, |source| {
-            source.pick_update();
+        let version = match self.facts.updates.as_ref().map(|news| &news.stage) {
+            Some(crate::Stage::Idle) => None,
+            Some(crate::Stage::Ready(version) | crate::Stage::Portable(version)) => Some(version.clone()),
+            _ => return,
+        };
+        self.send(window, cx, move |source| {
+            source.pick_update(version);
             Ok(())
         });
     }
@@ -68,31 +73,27 @@ impl SettingsWindow {
     }
 
     pub(super) fn check_market(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let looking = self.source.check_market();
+        let source = Arc::clone(&self.source);
         cx.spawn_in(window, async move |this, cx| {
-            let _ = cx.background_spawn(looking).await;
-            let _ = this.update_in(cx, |this, window, cx| this.reload(window, cx));
+            let result = cx.background_spawn(async move { source.check_market().await }).await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                if let Err(why) = result {
+                    this.say_problem(Word::NotDone, &why);
+                }
+                this.reload(window, cx);
+            });
         })
         .detach();
     }
 
     pub(super) fn update_by_itself(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let done = self.source.update_by_itself(on);
-        self.kept_or_not(done, window, cx);
+        self.send(window, cx, move |source| source.update_by_itself(on));
+        self.reload(window, cx);
     }
 
     pub(super) fn take_betas(&mut self, plugin: String, on: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let done = self.source.take_betas(&plugin, on);
-        self.kept_or_not(done, window, cx);
-    }
-
-    fn kept_or_not(&mut self, done: Result<(), String>, window: &mut Window, cx: &mut Context<Self>) {
-        self.problem = None;
-        if let Err(why) = done {
-            self.say_problem(Word::NotSaved, &why);
-        }
+        self.send(window, cx, move |source| source.take_betas(&plugin, on));
         self.reload(window, cx);
-        cx.notify();
     }
 
     pub(super) fn act(
@@ -106,11 +107,12 @@ impl SettingsWindow {
             return;
         }
         self.problem = None;
+        self.name_plugins(cx);
         cx.notify();
         let source = Arc::clone(&self.source);
         cx.spawn_in(window, async move |this, cx| {
-            let doing = source.act(&plugin, act);
-            let done = cx.background_spawn(doing).await;
+            let id = plugin.clone();
+            let done = cx.background_spawn(async move { source.act(&id, act).await }).await;
             let _ = this.update_in(cx, |this, window, cx| {
                 this.busy.remove(&plugin);
                 if let Err(why) = done {

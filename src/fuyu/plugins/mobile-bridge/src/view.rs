@@ -145,7 +145,7 @@ fn former(device: &Device, env: &Env) -> Option<String> {
 }
 
 fn status(key: &str, title: &str, said: String, tone: Tone) -> Field {
-    Field::new(key, title, Control::Status { text: said, tone })
+    Field::new(key, title, Control::status(said, tone))
 }
 
 fn connection(bridge: &MobileBridge, env: &Env) -> Node {
@@ -176,9 +176,9 @@ fn connection(bridge: &MobileBridge, env: &Env) -> Node {
         }
         let kept = bridge.run.access_code.is_some();
         let placeholder = env.t(if kept { "page.accessKept" } else { "page.accessNone" }).to_owned();
-        rows.push(Field::new("access", env.t("page.access"), Control::Secret { kept, placeholder }));
+        rows.push(Field::new("access", env.t("page.access"), Control::secret(kept, placeholder)));
         if kept {
-            rows.push(Field::new("clearAccess", env.t("page.accessClear"), Control::Button { label: env.t("page.clear").to_owned() }));
+            rows.push(Field::new("clearAccess", env.t("page.accessClear"), Control::button(env.t("page.clear").to_owned())));
         }
         if bridge.run.access_unread {
             rows.push(status("accessUnread", env.t("page.access"), env.t("page.accessUnread").to_owned(), Tone::Warn));
@@ -188,5 +188,5 @@ fn connection(bridge: &MobileBridge, env: &Env) -> Node {
         }
     }
     let hint = env.t("page.linkHint").to_owned();
-    form([Section { title: env.t("page.linkTitle").to_owned(), hint, rows }]).on(Act::Form).into()
+    form([Section::new(rows).with_title(env.t("page.linkTitle").to_owned()).with_hint(hint)]).on(Act::Form).into()
 }

@@ -8,6 +8,7 @@ mod taskbar;
 mod toast;
 mod toast_gone;
 mod tray;
+pub mod wallpaper;
 
 #[cfg(target_os = "macos")]
 mod mac;
@@ -19,7 +20,7 @@ use mac as system;
 #[cfg(windows)]
 use win as system;
 
-pub use comfort::Comfort;
+pub use comfort::{Comfort, low_power};
 pub use desktop::{Desk, Seen};
 #[cfg(target_os = "macos")]
 pub use mac::{haptic, menu, space};
@@ -28,7 +29,11 @@ pub use rules::{focus::Reason, front::{Front, FrontApp, FrontKind}, fullscreen::
 pub use screen::{Pixels, Point, Screen, Spot, nearest};
 pub use shape::Outline;
 pub use system::{Panel, Signals, comfort, covered, cursor, desks, front, front_spot, in_dock, left_button_down, screens, shift_down, taskbars, to_front};
+#[cfg(windows)]
+pub use win::taskbar_at_top;
 pub use taskbar::{Taskbar, TaskbarPart};
 pub use toast::{Toast, ToastButton, ToastIdentity, ToastPermission, ToastTold, Toasts, shows_words_when_locked, toast_permission};
 pub use toast_gone::forget as forget_toast_identity;
 pub use tray::{Icon, Row, Tray, TrayTold, context_menu};
+#[cfg(target_os = "macos")]
+pub use tray::StatusItem;

@@ -3,7 +3,7 @@ use std::{
     sync::{Arc, Mutex, TryLockError},
 };
 
-use app_kernel::Kernel;
+use app_kernel::{Kernel, KernelRef};
 use app_market::backup::{Backup, Backups as Kept, Reason, Trouble, copy_live};
 use app_system_base::flow::PerPlugin;
 use fuyu_contracts_plugins::backup::{self as told, Backups, BackupsV1, Restore};
@@ -20,25 +20,25 @@ pub struct Doors {
 
 struct Desk {
     data: PathBuf,
+    kernel: KernelRef,
     doors: Doors,
     changed: PerPlugin<()>,
     busy: Mutex<()>,
 }
 
 fn tell(backup: Backup) -> told::Backup {
-    told::Backup {
-        name: backup.name,
-        version: backup.version,
-        made_at: backup.made_ms,
-        reason: match backup.reason {
+    told::Backup::new()
+        .with_name(backup.name)
+        .with_version(backup.version)
+        .with_made_at(backup.made_ms)
+        .with_reason(match backup.reason {
             Reason::Update => told::Reason::Update,
             Reason::Asked => told::Reason::Asked,
             Reason::BeforeRestore => told::Reason::BeforeRestore,
-        },
-        files: u32::try_from(backup.files).unwrap_or(u32::MAX),
-        bytes: backup.bytes,
-        left_out: backup.left_out,
-    }
+        })
+        .with_files(u32::try_from(backup.files).unwrap_or(u32::MAX))
+        .with_bytes(backup.bytes)
+        .with_left_out(backup.left_out)
 }
 
 fn failure(trouble: &Trouble) -> Failure {
@@ -108,7 +108,16 @@ impl Backups for Shared {
 
     fn make(&self, _: Caller, (): ()) -> Answer<'_, told::Backup> {
         let desk = Arc::clone(&self.0);
-        Box::pin(aside(move || desk.make()))
+        Box::pin(async move {
+            let kernel = desk.kernel.upgrade().ok_or_else(|| Failure::new("failed", "Fuyu is closing"))?;
+            let held = kernel.prepare_backup().await
+                .map_err(|why| Failure::new("failed", why))?
+                .ok_or_else(|| Failure::new("busy", "a backup or plugin change is in progress"))?;
+            aside(move || {
+                let _held = held;
+                desk.make()
+            }).await
+        })
     }
 
     fn restore(&self, caller: Caller, request: Restore) -> Answer<'_, bool> {
@@ -124,7 +133,7 @@ impl Backups for Shared {
 
 pub fn serve(kernel: &Kernel, data: PathBuf, doors: Doors) -> Result<(), String> {
     let changed = PerPlugin::default();
-    let desk = Arc::new(Desk { data, doors, changed: changed.clone(), busy: Mutex::default() });
+    let desk = Arc::new(Desk { data, kernel: kernel.downgrade(), doors, changed: changed.clone(), busy: Mutex::default() });
     kernel.system(
         "backup",
         |_| {},
@@ -143,9 +152,11 @@ mod tests {
     };
 
     use super::*;
+    use crate::offer::fake;
 
     struct World {
         home: tempfile::TempDir,
+        kernel: Kernel,
         yes: Arc<AtomicBool>,
         asked: Arc<AtomicUsize>,
         reopened: Arc<AtomicUsize>,
@@ -167,12 +178,29 @@ mod tests {
                 opens.fetch_add(1, Ordering::SeqCst);
             }),
         };
-        let desk = Desk { data: home.path().to_owned(), doors, changed: PerPlugin::default(), busy: Mutex::default() };
-        World { home, yes, asked, reopened, shared: Shared(Arc::new(desk)) }
+        let fakes = Arc::new(fake::Fakes::default());
+        fakes.script("writes", || fake::plain(&[], |message, out| {
+            if matches!(message, fuyu_api::Inbound::Start(_)) {
+                out.keep(serde_json::json!(42));
+            }
+            Ok(())
+        }));
+        let kernel = Kernel::new(app_kernel::Options {
+            home: home.path().join("engine"),
+            runner: Arc::new(fake::FakeRunner(fakes)),
+            tells: Arc::new(|_| {}),
+            locale: "zh-CN".into(),
+            utc_offset_min: Box::new(|| 0),
+            fallback: Default::default(),
+            limits: app_kernel::Limits { save_after: std::time::Duration::from_secs(3600), ..Default::default() },
+            runtime: tokio::runtime::Handle::current(),
+        });
+        let desk = Desk { data: home.path().to_owned(), kernel: kernel.downgrade(), doors, changed: PerPlugin::default(), busy: Mutex::default() };
+        World { home, kernel, yes, asked, reopened, shared: Shared(Arc::new(desk)) }
     }
 
     fn user() -> Caller {
-        Caller { by_user: true, ..Caller::default() }
+        Caller::new().with_by_user(true)
     }
 
     #[tokio::test]
@@ -184,7 +212,7 @@ mod tests {
         let settings = world.home.path().join("engine/settings.json");
         fs::write(&settings, "{\"a\":2}").unwrap();
         world.yes.store(true, Ordering::SeqCst);
-        assert!(world.shared.restore(user(), Restore { name: made.name.clone() }).await.unwrap());
+        assert!(world.shared.restore(user(), Restore::new(made.name.clone())).await.unwrap());
         assert_eq!(world.reopened.load(Ordering::SeqCst), 1);
         assert_eq!(fs::read_to_string(&settings).unwrap(), "{\"a\":2}", "nothing changes while Fuyu is open");
         let opening = Kept::new(world.home.path(), &room).before_opening(VERSION).unwrap();
@@ -196,12 +224,12 @@ mod tests {
     async fn nothing_goes_back_without_the_user() {
         let world = world();
         let made = world.shared.make(Caller::default(), ()).await.unwrap();
-        let back = || Restore { name: made.name.clone() };
+        let back = || Restore::new(made.name.clone());
         assert_eq!(world.shared.restore(Caller::default(), back()).await.unwrap_err().code, "not-allowed");
         assert_eq!(world.asked.load(Ordering::SeqCst), 0);
         assert!(!world.shared.restore(user(), back()).await.unwrap());
         for name in ["", "..", "../..", "20270115T080000123Z-1"] {
-            assert_eq!(world.shared.restore(user(), Restore { name: name.into() }).await.unwrap_err().code, "not-found", "{name}");
+            assert_eq!(world.shared.restore(user(), Restore::new(name.into())).await.unwrap_err().code, "not-found", "{name}");
         }
         assert_eq!((world.asked.load(Ordering::SeqCst), world.reopened.load(Ordering::SeqCst)), (1, 0));
         assert_eq!(Kept::new(world.home.path(), &room).before_opening(VERSION).unwrap().restored, None);
@@ -210,9 +238,49 @@ mod tests {
     #[tokio::test]
     async fn one_at_a_time() {
         let world = world();
-        let held = world.shared.0.busy.lock().unwrap();
-        assert_eq!(world.shared.0.make().unwrap_err().code, "busy");
+        {
+            let _held = world.shared.0.busy.lock().unwrap();
+            assert_eq!(world.shared.0.make().unwrap_err().code, "busy");
+        }
+        let held = world.kernel.prepare_backup().await.unwrap().unwrap();
+        assert_eq!(world.shared.make(user(), ()).await.unwrap_err().code, "busy");
         drop(held);
-        assert!(world.shared.0.make().is_ok());
+        assert!(world.shared.make(user(), ()).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_manual_backup_waits_for_pending_state_and_reports_write_failures() {
+        let world = world();
+        let home = world.home.path();
+        let package = home.join("incoming");
+        fs::create_dir(&package).unwrap();
+        fs::write(package.join("plugin.toml"), r#"id = "@a/x"
+version = "1.0.0"
+license = "MIT"
+icon = "i.svg"
+title = { zh = "甲", en = "A" }
+summary = { zh = "甲", en = "A" }"#).unwrap();
+        fs::write(package.join("plugin.wasm"), "writes").unwrap();
+        world.kernel.install(package, false, app_kernel::Patience::User).await.unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            while world.kernel.status("@a/x") != Some(app_kernel::Status::Running) {
+                tokio::task::yield_now().await;
+            }
+        }).await.unwrap();
+        let state = home.join("engine/kept/@a/x/state.json");
+        assert!(!state.exists());
+        fs::create_dir_all(&state).unwrap();
+        let make = || world.shared.make(Caller::default(), ());
+        assert_eq!(make().await.unwrap_err().code, "failed");
+        let backups = Kept::new(home, &room);
+        assert!(backups.list().is_empty());
+        fs::remove_dir(&state).unwrap();
+        let made = make().await.unwrap();
+        assert_eq!(fs::read(&state).unwrap(), b"42");
+        world.kernel.close().await;
+        fs::write(&state, "old").unwrap();
+        backups.ask_restore(&made.name).unwrap();
+        assert_eq!(backups.before_opening(VERSION).unwrap().restored, Some(Ok(made.name)));
+        assert_eq!(fs::read(&state).unwrap(), b"42");
     }
 }

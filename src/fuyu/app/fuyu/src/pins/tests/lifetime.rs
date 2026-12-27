@@ -62,7 +62,7 @@ impl Running for Scripting {
                             during: None,
                         });
                     }
-                    let ready = Ready { serves: Vec::new() };
+                    let ready = Ready::new(Vec::new());
                     said.push(Outbound::Done {
                         id: start.id,
                         body: raw(&ready).expect("written"),

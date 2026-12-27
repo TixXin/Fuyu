@@ -1,15 +1,24 @@
+mod conditions;
+mod desktop_write;
+mod developer;
 mod find;
 mod frame;
-mod hits;
+pub(crate) mod hits;
+mod layout;
 mod names;
+mod navigation;
 mod open;
 mod overview;
-mod plugins;
+mod plugin_view;
+pub(crate) mod plugins;
+mod preview;
+mod providers;
 mod proxy;
+mod route;
 mod shop;
 mod trouble;
 mod turn;
-mod writes;
+pub(crate) mod writes;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -24,8 +33,8 @@ use app_kit::{
     list::{List, ListEvent, ListSpec},
 };
 use app_shell_core::{
-    settings::{IslandSettings, Language, LookSettings},
     desktop::settings::Saved,
+    settings::{IslandSettings, Language, LookSettings},
     tray::TraySettings,
     wing::WingSettings,
 };
@@ -37,7 +46,7 @@ use gpui::{
 use crate::{
     AtLogin, Facts, MacSettings, Offer, Source, Watching, Word, commands, deputy, desktop, island, language,
     look, mac,
-    pages::{self, Now, OVERVIEW, PLUGIN_SETTINGS, Page, TROUBLE},
+    pages::{self, MARKET, Now, OVERVIEW, PLUGINS, Page, TROUBLE},
     permissions, phones,
     place::Place,
     proxy::{self as proxies, Draft, Proxy},
@@ -50,13 +59,7 @@ use writes::{Write, Writes};
 
 actions!(settings, [CloseWindow, MinimizeWindow, ZoomWindow]);
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum Target {
-    #[default]
-    Overview,
-    Page(&'static str),
-    Plugin(String),
-}
+pub use route::Target;
 
 pub struct SettingsWindow {
     source: Arc<dyn Source>,
@@ -64,6 +67,7 @@ pub struct SettingsWindow {
     look: LookSettings,
     language: Language,
     desktop: Saved,
+    desktop_edits: desktop_write::Edits,
     tray: TraySettings,
     tray_cards: Vec<Offer>,
     wings: WingSettings,
@@ -77,16 +81,20 @@ pub struct SettingsWindow {
     watching: Option<(Watching, Task<()>)>,
     first: Option<String>,
     chosen: Option<String>,
-    landing: bool,
+    landing: Option<(&'static str, Option<String>, String)>,
+    detail: bool,
+    results: Option<(SharedString, usize)>,
     named: Vec<Named>,
     names: Entity<List>,
     pub(crate) query: SharedString,
     pub(crate) hits: Vec<Hit>,
+    initials: HashMap<String, String>,
     problem: Option<SharedString>,
     opened: Option<String>,
     busy: HashSet<String>,
     changes: u64,
     writes: Arc<Writes>,
+    plugin_views: plugin_view::Views,
     half_typed: HashMap<SharedString, Value>,
     queue: Task<()>,
     asking: Task<()>,
@@ -110,14 +118,11 @@ impl SettingsWindow {
         let lang = Theme::of(cx).lang;
         let form = cx.new(|cx| Form::new(FormSpec::default(), cx));
         let search = cx.new(|cx| Input::new(looks(lang), window, cx));
-        let found = cx.new(|cx| {
-            let mut found = List::new(ListSpec::default(), cx);
-            found.fed_by(Some(&search), cx);
-            found
-        });
+        let found = cx.new(|cx| List::new(ListSpec::default(), cx));
         let names = cx.new(|cx| List::new(ListSpec::default(), cx));
         let heard = vec![
             cx.subscribe_in(&form, window, Self::hear),
+            cx.subscribe_in(&form, window, Self::plugin_form),
             cx.subscribe_in(&form, window, Self::browse),
             cx.subscribe_in(&form, window, Self::note_typed),
             cx.on_release(|this, cx| {
@@ -143,6 +148,7 @@ impl SettingsWindow {
             look: LookSettings::default(),
             language: Language::default(),
             desktop: Saved::default(),
+            desktop_edits: desktop_write::Edits::default(),
             tray: TraySettings::default(),
             tray_cards: Vec::new(),
             wings: WingSettings::default(),
@@ -156,16 +162,20 @@ impl SettingsWindow {
             watching: None,
             first: None,
             chosen: None,
-            landing: false,
+            landing: None,
+            detail: false,
+            results: None,
             named: Vec::new(),
             names,
             query: SharedString::default(),
             hits: Vec::new(),
+            initials: HashMap::new(),
             problem: None,
             opened: None,
             busy: HashSet::new(),
             changes: 0,
             writes: Arc::default(),
+            plugin_views: plugin_view::Views::default(),
             half_typed: HashMap::new(),
             queue: Task::ready(()),
             asking: Task::ready(()),
@@ -181,17 +191,6 @@ impl SettingsWindow {
         made.read_kept();
         made.go(target, window, cx);
         made
-    }
-
-    pub fn go(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
-        let (page, first) = match target {
-            Target::Overview => (OVERVIEW, None),
-            Target::Page(id) => (pages::find(id).map_or(OVERVIEW, |page| page.id), None),
-            Target::Plugin(id) => (PLUGIN_SETTINGS, Some(id)),
-        };
-        self.landing = page == PLUGIN_SETTINGS && first.is_some();
-        self.turn(page, first, window, cx);
-        self.reload(window, cx);
     }
 
     pub fn page(&self) -> &'static str {
@@ -233,7 +232,7 @@ impl SettingsWindow {
                 }
                 this.read_kept();
                 this.rebuild(window, cx);
-                this.land(window, cx);
+                this.land_when_ready(window, cx);
                 this.watch_permissions(window, cx);
             });
         });
@@ -252,6 +251,7 @@ impl SettingsWindow {
         self.look = look;
         self.language = language;
         self.desktop = desktop;
+        self.desktop_edits.read(of_desktop.is_none());
         self.tray = tray;
         self.wings = wings;
         self.mac = mac;
@@ -304,7 +304,11 @@ impl SettingsWindow {
             self.read_report(window, cx);
         }
         self.page = page;
-        if page == PLUGIN_SETTINGS && first.is_some() {
+        self.landing = None;
+        self.results = None;
+        self.detail = page == PLUGINS && first.is_some();
+        self.opened = if matches!(page, MARKET | PLUGINS) { first.clone() } else { None };
+        if self.detail {
             self.chosen.clone_from(&first);
         }
         self.first = first;
@@ -312,6 +316,7 @@ impl SettingsWindow {
         self.draft = Draft::of(&self.proxy);
         self.scroll.set_offset(point(px(0.0), px(0.0)));
         if !self.query.is_empty() {
+            self.found.update(cx, |list, cx| list.fed_by(None, cx));
             self.query = SharedString::default();
             self.search
                 .update(cx, |search, cx| search.set_text("", window, cx));
@@ -323,10 +328,7 @@ impl SettingsWindow {
 
     fn rebuild(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.name_plugins(cx);
-        let plugin = self.shown_plugin();
-        let made = self.shown().form(&self.now(), plugin.as_deref());
-        self.form
-            .update(cx, |form, cx| form.respec(made, window, cx));
+        self.respec_form(window, cx);
         self.look_up(cx);
         cx.notify();
     }
@@ -412,6 +414,9 @@ impl SettingsWindow {
         }
         if let Some(write) = self.written(key, value) {
             self.send_all(window, cx, write);
+            if key.starts_with(desktop::PREFIX) {
+                self.refresh_desktop(window, cx);
+            }
         }
     }
 
@@ -429,14 +434,7 @@ impl SettingsWindow {
             });
         }
         if key.starts_with(desktop::PREFIX) {
-            return desktop::store(&mut self.desktop, key, value).then(|| {
-                let (key, value) = (key.to_owned(), value.clone());
-                Box::new(move |source: &dyn Source| {
-                    let (mut latest, _) = source.desktop();
-                    desktop::store(&mut latest, &key, &value);
-                    source.set_desktop(&latest)
-                }) as Write
-            });
+            return self.desktop_write(key, value);
         }
         if key.starts_with(tray::PREFIX) {
             return tray::store(&mut self.tray, &self.tray_cards, key, value).then(|| {
@@ -461,15 +459,7 @@ impl SettingsWindow {
                 Box::new(move |source: &dyn Source| source.set_mac(&settings)) as Write
             });
         }
-        let (plugin, name) = spec::parts(key)?;
-        let (plugin, name) = (plugin.to_owned(), name.to_owned());
-        let entries = &mut self.facts.entries;
-        let entry = entries.iter_mut().find(|entry| entry.plugin == plugin)?;
-        let mut settings = entry.settings.iter();
-        let setting = settings.find(|setting| setting.key == name)?;
-        let value = spec::stored(setting, value)?;
-        let kept = (!spec::same(&value, &setting.default)).then(|| value.clone());
-        entry.values.insert(name.clone(), value);
+        let (plugin, name, kept) = spec::change(&mut self.facts.entries, key, value)?;
         Some(Box::new(move |source| {
             source.set(&plugin, &name, kept).map(|()| None)
         }))
@@ -622,14 +612,24 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
     ) {
         let (InputSent::Text(text) | InputSent::Entered(text)) = event;
-        if *text != self.query {
-            self.query = text.clone();
-            self.look_up(cx);
+        let text = text.clone();
+        let enter = matches!(event, InputSent::Entered(_));
+        cx.defer_in(window, move |this, window, cx| {
+            if this.search.read(cx).text(cx) != text {
+                return;
+            }
+            let start = this.query.is_empty();
+            this.results = None;
+            this.query = text;
+            this.look_up(cx);
+            if start {
+                this.found.update(cx, |list, cx| list.show(0, cx));
+            }
+            if enter {
+                this.follow(0, window, cx);
+            }
             cx.notify();
-        }
-        if matches!(event, InputSent::Entered(_)) {
-            self.follow(0, window, cx);
-        }
+        });
     }
 
     fn chosen(

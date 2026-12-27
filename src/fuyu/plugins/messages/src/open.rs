@@ -130,7 +130,7 @@ impl Target {
         if let Some(window) = windows.iter().find(|window| self.is_window(window))
             && ways
                 .windows
-                .focus(Caller::default(), Focus { id: window.id })
+                .focus(Caller::default(), Focus::new(window.id))
                 .await
                 .is_ok()
         {
@@ -165,9 +165,7 @@ impl Target {
                 .shell
                 .open(
                     Caller::default(),
-                    Open {
-                        target: protocol.to_owned(),
-                    },
+                    Open::new(protocol.to_owned()),
                 )
                 .await
                 .is_ok()
@@ -188,7 +186,7 @@ impl Target {
             return Start::Missing;
         };
         let path = found.path.clone();
-        match apps.launch(Caller::default(), Launch { path }).await {
+        match apps.launch(Caller::default(), Launch::new(path)).await {
             Ok(()) => Start::Done,
             Err(failure) if failure.is(Failure::NOT_FOUND) => Start::Missing,
             Err(_) => Start::Refused,

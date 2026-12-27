@@ -42,16 +42,14 @@ impl Screenshot {
         let due = cx.now_ms() + millis;
         self.delay = Some(due);
         let timer = cx.service::<TimerV1>();
-        let after = After { id: DELAY.to_owned(), millis, notice: None };
+        let after = After::new(DELAY.to_owned(), millis);
         cx.run(async move { timer.after(Caller::default(), after).await }, Act::Counting);
-        let trail = Trail {
-            icon: Some(IconSource::Name("timer".to_owned())),
-            time: Some(Clock::Countdown(due)),
-            name: cx.t("delay.cancel").to_owned(),
-            on: Action::of(&Act::CancelDelay),
-            ttl_ms: millis + 1000,
-            ..Trail::default()
-        };
+        let trail = Trail::new()
+            .with_icon(Some(IconSource::Name("timer".to_owned())))
+            .with_time(Some(Clock::Countdown(due)))
+            .with_name(cx.t("delay.cancel").to_owned())
+            .with_on(Action::of(&Act::CancelDelay))
+            .with_ttl_ms(millis + 1000);
         cx.trail(DELAY, &trail);
     }
 
@@ -69,7 +67,7 @@ impl Screenshot {
         }
         cx.hide_trail(DELAY);
         let timer = cx.service::<TimerV1>();
-        cx.send(async move { timer.cancel(Caller::default(), Cancel { id: DELAY.to_owned() }).await.map(drop) });
+        cx.send(async move { timer.cancel(Caller::default(), Cancel::new(DELAY.to_owned())).await.map(drop) });
     }
 
     pub(crate) fn due(&mut self, id: &str, cx: &mut Cx<Act>) {
@@ -89,10 +87,10 @@ impl Screenshot {
         self.print_screen = wanted;
         let hotkey = cx.service::<HotkeyV1>();
         if wanted {
-            let register = Register { id: PRINT_SCREEN.to_owned(), accelerator: "PrintScreen".to_owned(), force: true };
+            let register = Register::new(PRINT_SCREEN.to_owned(), "PrintScreen".to_owned()).with_force(true);
             cx.run(async move { hotkey.register(Caller::default(), register).await }, Act::Claimed);
         } else {
-            let unregister = Unregister { id: PRINT_SCREEN.to_owned() };
+            let unregister = Unregister::new(PRINT_SCREEN.to_owned());
             cx.send(async move { hotkey.unregister(Caller::default(), unregister).await });
         }
     }

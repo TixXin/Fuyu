@@ -159,28 +159,17 @@ impl World {
     }
 
     fn line(&self, id: u64) -> std::result::Result<(String, bool), String> {
-        self.read(Read {
-            id,
-            line: true,
-            ..Read::default()
-        })
+        self.read(Read::new().with_id(id).with_line(true))
     }
 
     fn write(&self, id: u64, text: &str) -> std::result::Result<(), String> {
-        let request = Write {
-            id,
-            data: fuyu_system_base::Bytes(text.into()),
-        };
+        let request = Write::new(id, fuyu_system_base::Bytes(text.into()));
         wait(self.tls.write("a", request)).map_err(|failure| failure.code)
     }
 }
 
 fn here(port: u16) -> Connect {
-    Connect {
-        host: "127.0.0.1".to_owned(),
-        port,
-        ..Connect::default()
-    }
+    Connect::new().with_host("127.0.0.1".to_owned()).with_port(port)
 }
 
 fn is(text: &str, end: bool) -> std::result::Result<(String, bool), String> {
@@ -206,25 +195,17 @@ async fn echo(stream: Served<TcpStream>) {
 fn what_is_written_arrives_and_is_read_as_lines_or_pieces() {
     let world = World::new("tls-talk");
     let port = world.serve(&["127.0.0.1"], echo);
-    let Connected { id, proxied } = world.connect(here(port)).unwrap();
+    let Connected { id, proxied, .. } = world.connect(here(port)).unwrap();
     assert!(!proxied);
     world.write(id, "one\r\ntwo\r\n").unwrap();
     assert_eq!(world.line(id), is("one\r\n", false));
-    let most = |most, line| Read {
-        id,
-        most,
-        line,
-        ..Read::default()
-    };
+    let most = |most, line| Read::new().with_id(id).with_most(most).with_line(line);
     assert_eq!(world.line(id), is("two\r\n", false));
     world.write(id, "three\r\n").unwrap();
     assert_eq!(world.read(most(3, true)), Err("failed".to_owned()));
     assert_eq!(world.read(most(2, false)), is("th", false));
     assert_eq!(world.line(id), is("ree\r\n", false));
-    let soon = Read {
-        timeout_ms: 50,
-        ..most(0, true)
-    };
+    let soon = most(0, true).with_timeout_ms(50);
     assert_eq!(world.read(soon), Err("timeout".to_owned()));
     world.write(id, "bye\r\n").unwrap();
     assert_eq!(world.line(id), is("last\r\n", false));
@@ -232,9 +213,9 @@ fn what_is_written_arrives_and_is_read_as_lines_or_pieces() {
     assert_eq!(world.line(id), is("", true));
     let other = wait(world.tls.read("b", most(0, false)));
     assert_eq!(other.unwrap_err().code, "gone");
-    world.tls.close("b", Close { id });
+    world.tls.close("b", Close::new(id));
     assert_eq!(world.tls.open(), 1);
-    world.tls.close("a", Close { id });
+    world.tls.close("a", Close::new(id));
     assert_eq!(world.line(id), Err("gone".to_owned()));
     let long = "x".repeat(MAX_WRITE + 1);
     assert_eq!(world.write(id, &long), Err("bad-params".to_owned()));
@@ -300,11 +281,7 @@ fn a_connection_that_starts_in_the_clear_is_encrypted_before_the_plugin_has_it()
     ];
     for (start, before, wanted) in cases {
         let port = upgrading(&world, before, Arc::clone(&heard));
-        let request = Connect {
-            start,
-            timeout_ms: 500,
-            ..here(port)
-        };
+        let request = here(port).with_start(start).with_timeout_ms(500);
         assert_eq!(world.connect(request), Err("timeout".to_owned()));
         assert_eq!(std::mem::take(&mut *heard.lock().unwrap()), wanted);
     }
@@ -326,10 +303,7 @@ fn a_connection_that_starts_in_the_clear_is_encrypted_before_the_plugin_has_it()
             }
         })
     };
-    let request = Connect {
-        start: Start::Imap,
-        ..here(port)
-    };
+    let request = here(port).with_start(Start::Imap);
     let id = world.connect(request).unwrap().id;
     world.write(id, "secret\r\n").unwrap();
     assert_eq!(world.line(id), is("secret\r\n", false));
@@ -348,7 +322,7 @@ fn a_server_that_will_not_encrypt_gets_nothing_more() {
     ] {
         let heard = Arc::new(Mutex::new(String::new()));
         let port = upgrading(&world, before, Arc::clone(&heard));
-        let request = Connect { start, ..here(port) };
+        let request = here(port).with_start(start);
         let refused = Err("no-encryption".to_owned());
         assert_eq!(world.connect(request), refused, "{before:?}");
     }
@@ -380,12 +354,7 @@ fn an_attachment_goes_into_a_blob_and_the_rest_is_still_there() {
     });
     let id = world.connect(here(port)).unwrap().id;
     let length = world.line(id).unwrap().0.trim().parse().unwrap();
-    let keep = |length| Keep {
-        id,
-        length,
-        decode: Decode::Base64,
-        ..Keep::default()
-    };
+    let keep = |length| Keep::new(id, length).with_decode(Decode::Base64);
     let kept = wait(world.tls.keep("a", keep(length))).unwrap();
     assert_eq!(kept.size, 300_000);
     assert_eq!(world.blobs.bytes("a", kept.blob).unwrap()[..3], [7, 7, 7]);
@@ -406,10 +375,7 @@ fn connections_are_few_and_end_with_the_plugin() {
         .collect();
     assert_eq!(world.connect(here(port)), Err("busy".to_owned()));
     let theirs = wait(world.tls.connect("b", here(port))).unwrap().id;
-    let wish = Read {
-        id: ids[0],
-        ..Read::default()
-    };
+    let wish = Read::new().with_id(ids[0]);
     let mut read = Box::pin(world.tls.read("a", wish));
     let poll = pin!(&mut read).poll(&mut Context::from_waker(Waker::noop()));
     assert!(matches!(poll, Poll::Pending));
@@ -426,11 +392,7 @@ fn a_read_that_is_given_up_loses_nothing() {
     let world = World::new("tls-dropped");
     let port = world.serve(&["127.0.0.1"], echo);
     let id = world.connect(here(port)).unwrap().id;
-    let wish = Read {
-        id,
-        line: true,
-        ..Read::default()
-    };
+    let wish = Read::new().with_id(id).with_line(true);
     for _ in 0..20 {
         let mut read = Box::pin(world.tls.read("a", wish));
         let poll = pin!(&mut read).poll(&mut Context::from_waker(Waker::noop()));
@@ -508,12 +470,7 @@ fn it_goes_through_the_proxy_the_user_has_set() {
     let http = world.listen(move |stream| http_proxy(stream, to, Arc::clone(&keep)));
     let keep = Arc::clone(&seen);
     let socks = world.listen(move |stream| socks_proxy(stream, to, Arc::clone(&keep)));
-    let request = Connect {
-        host: "Mail.test".to_owned(),
-        port: 143,
-        start: Start::Imap,
-        ..Connect::default()
-    };
+    let request = Connect::new().with_host("Mail.test".to_owned()).with_port(143).with_start(Start::Imap);
     let through = |url: String| {
         let bypass = String::new();
         let manual = crate::ProxySettings::Manual { url, bypass };
@@ -536,11 +493,8 @@ fn it_goes_through_the_proxy_the_user_has_set() {
     assert_eq!(through(format!("http://127.0.0.1:{http}")), refused);
     assert_eq!(through("socks4://127.0.0.1:9".to_owned()), refused);
     assert_eq!(through("http://127.0.0.1:1".to_owned()), refused);
-    let odd = Connect {
-        proxy: ProxyChoice::Url {
+    let odd = request.clone().with_proxy(ProxyChoice::Url {
             url: "ftp://x".to_owned(),
-        },
-        ..request.clone()
-    };
+        });
     assert_eq!(world.connect(odd), Err("bad-params".to_owned()));
 }

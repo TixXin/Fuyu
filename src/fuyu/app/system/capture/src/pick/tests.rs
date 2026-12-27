@@ -34,11 +34,11 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 fn rect(x: i32, y: i32, width: i32, height: i32) -> Rect {
-    Rect { x, y, width, height }
+    Rect::new(x, y, width, height)
 }
 
 fn display(id: &str, bounds: Rect) -> Display {
-    Display { id: id.to_owned(), bounds, work_area: bounds, scale: 1.5, primary: false }
+    Display::new(id.to_owned(), bounds, bounds, 1.5, false)
 }
 
 struct Two;
@@ -49,7 +49,7 @@ impl Monitors for Two {
     }
 
     fn open_reader(&self) -> Reader {
-        Box::new(|| Ok(Brightness { level: 1.0, settable: false }))
+        Box::new(|| Ok(Brightness::new(1.0, false)))
     }
 
     fn set_brightness(&self, _: f32) -> Result<()> {
@@ -124,10 +124,15 @@ impl Stage for Told {
 struct Escapes {
     held: Arc<AtomicUsize>,
     pressed: Arc<Mutex<Option<Pressed>>>,
+    during_grab: Arc<Mutex<Option<Pressed>>>,
 }
 
 impl Keys for Escapes {
     fn hold_escape(&self, pressed: Pressed) -> Result<Subscription> {
+        let during = lock(&self.during_grab).take();
+        if let Some(during) = during {
+            during();
+        }
         self.held.fetch_add(1, Ordering::SeqCst);
         *lock(&self.pressed) = Some(pressed);
         let held = Arc::clone(&self.held);
@@ -202,13 +207,13 @@ impl Rig {
 }
 
 fn quiet() -> Open {
-    Open { windows_only: true, ..Open::default() }
+    Open::new().with_windows_only(true)
 }
 
 #[test]
 fn every_screen_is_frozen_with_the_windows_in_its_own_pixels() {
     let rig = rig();
-    let (_, screens) = rig.open(Open { chosen: Some(Chosen::Area(rect(-2, 1, 3, 2))), ..quiet() });
+    let (_, screens) = rig.open(quiet().with_chosen(Some(Chosen::Area(rect(-2, 1, 3, 2)))));
     assert_eq!(screens.iter().map(|screen| (screen.screen, screen.display.id.as_str())).collect::<Vec<_>>(), [(1, "left"), (2, "main")]);
     assert_eq!(screens[0].windows.iter().map(|window| (window.id, window.bounds)).collect::<Vec<_>>(), [(1, rect(4, 2, 4, 2))]);
     assert_eq!(screens[1].windows.iter().map(|window| (window.id, window.bounds)).collect::<Vec<_>>(), [(0, rect(1, 1, 4, 3)), (1, rect(0, 2, 4, 2))]);
@@ -238,9 +243,9 @@ fn one_cover_at_a_time_and_a_broken_screen_leaves_the_others() {
     let (session, screens) = rig.open(quiet());
     assert_eq!(screens.len(), 1);
     assert_eq!(rig.picks.open("@c/d", quiet()).unwrap_err().code, Code::Busy);
-    rig.picks.finish("@c/d", Finish { session, then: Then::Close }).unwrap();
+    rig.picks.finish("@c/d", Finish::new(session, Then::Close)).unwrap();
     assert!(rig.picks.open("@c/d", quiet()).is_err(), "only the owner can close it");
-    rig.picks.finish("@a/b", Finish { session, then: Then::Close }).unwrap();
+    rig.picks.finish("@a/b", Finish::new(session, Then::Close)).unwrap();
     assert!(matches!(rig.order(), Order::Close { .. }));
     lock(&rig.camera.broken).push("main".to_owned());
     assert_eq!(rig.picks.open("@a/b", quiet()).unwrap_err().code, Code::Failed);
@@ -268,7 +273,7 @@ fn a_button_pressed_again_before_the_answer_is_dropped() {
     rig.pick(session, Some("save"));
     assert_eq!(rig.event()["what"]["button"]["button"], "save");
     rig.pick(session, Some("save"));
-    rig.picks.finish("@a/b", Finish { session, then: Then::GoOn { notice: "no room".into() } }).unwrap();
+    rig.picks.finish("@a/b", Finish::new(session, Then::GoOn { notice: "no room".into() })).unwrap();
     assert!(matches!(rig.order(), Order::GoOn { notice, .. } if notice == "no room"));
     rig.pick(session, Some("pin"));
     assert_eq!(rig.event()["what"]["button"]["button"], "pin");
@@ -278,13 +283,13 @@ fn a_button_pressed_again_before_the_answer_is_dropped() {
 fn areas_to_cover_are_moved_from_the_picture_to_the_screen() {
     let rig = rig();
     let (session, _) = rig.open(quiet());
-    let early = rig.picks.redact("@a/b", Redact { session, areas: Vec::new() });
+    let early = rig.picks.redact("@a/b", Redact::new(session, Vec::new()));
     assert_eq!(early.unwrap_err().code, Code::Invalid);
     rig.pick(session, Some("redact"));
     rig.event();
     let areas = vec![rect(1, 1, 10, 10), rect(20, 20, 1, 1)];
-    assert_eq!(rig.picks.redact("@c/d", Redact { session, areas: areas.clone() }).unwrap_err().code, Code::NotFound);
-    rig.picks.redact("@a/b", Redact { session, areas }).unwrap();
+    assert_eq!(rig.picks.redact("@c/d", Redact::new(session, areas.clone())).unwrap_err().code, Code::NotFound);
+    rig.picks.redact("@a/b", Redact::new(session, areas)).unwrap();
     assert!(matches!(rig.order(), Order::Mark { areas, .. } if areas == [rect(2, 2, 3, 2)]));
     assert!(matches!(rig.order(), Order::GoOn { notice, .. } if notice.is_empty()));
 }
@@ -293,8 +298,8 @@ fn areas_to_cover_are_moved_from_the_picture_to_the_screen() {
 fn text_to_lay_is_moved_from_the_picture_to_the_screen_and_the_press_is_answered() {
     let rig = rig();
     let (session, _) = rig.open(quiet());
-    let patch = |area| Patch { area, text: "你好".to_owned(), size: 12 };
-    let asked = |patches, notice: &str| Patching { session, patches, notice: notice.to_owned() };
+    let patch = |area| Patch::new(area, "你好".to_owned(), 12);
+    let asked = |patches, notice: &str| Patching::new(session, patches, notice.to_owned());
     assert_eq!(rig.picks.patch("@a/b", asked(Vec::new(), "")).unwrap_err().code, Code::Invalid);
     rig.pick(session, Some("translate"));
     rig.event();
@@ -312,7 +317,7 @@ fn text_to_lay_is_moved_from_the_picture_to_the_screen_and_the_press_is_answered
 fn a_style_chosen_on_the_cover_reaches_the_plugin_that_opened_it() {
     let rig = rig();
     let (session, _) = rig.open(quiet());
-    let style = Style { color: 0x34C759, level: Level::Thick, fill: Fill::Soft, boxed: true };
+    let style = Style::new(0x34C759, Level::Thick, Fill::Soft, true);
     rig.picks.heard(session, Heard::Styled(style));
     assert_eq!(rig.event(), json!({ "session": session, "what": { "styled": { "style": { "color": 3_458_905, "level": "thick", "fill": "soft", "boxed": true } } } }));
 }
@@ -356,13 +361,13 @@ fn a_plugin_that_goes_away_takes_its_cover_with_it() {
 #[test]
 fn buttons_need_their_own_ids() {
     let rig = rig();
-    let twice = vec![Button { id: "a".into(), icon: "pin".into(), name: "A".into(), key: None }; 2];
-    assert_eq!(rig.picks.open("@a/b", Open { buttons: twice, ..quiet() }).unwrap_err().code, Code::Invalid);
+    let twice = vec![Button::new("a".into(), "pin".into(), "A".into()).with_key(None); 2];
+    assert_eq!(rig.picks.open("@a/b", quiet().with_buttons(twice)).unwrap_err().code, Code::Invalid);
     assert!(rig.picks.open("@a/b", quiet()).is_ok());
 }
 
 fn started(rig: &Rig) -> u64 {
-    let session = rig.picks.long("@a/b", LongShot { area: rect(-12, -8, 32, 24) }).expect("started").session;
+    let session = rig.picks.long("@a/b", LongShot::new(rect(-12, -8, 32, 24))).expect("started").session;
     assert!(matches!(rig.order(), Order::Long { session: told, area, .. } if told == session && area == rect(-12, -8, 32, 24)));
     match rig.order() {
         Order::Progress { progress, .. } => assert_eq!((progress.length, progress.phase), (24, Phase::Ready)),
@@ -372,12 +377,30 @@ fn started(rig: &Rig) -> u64 {
 }
 
 #[test]
+fn a_long_picture_released_while_grabbing_escape_never_opens() {
+    let rig = rig();
+    let picks = Arc::clone(&rig.picks);
+    *lock(&rig.escapes.during_grab) = Some(Arc::new(move || picks.release("@a/b")));
+    let request = LongShot::new(rect(-12, -8, 32, 24));
+    let opened = rig.picks.long("@a/b", request).unwrap();
+    assert!(matches!(rig.order(), Order::Close { session } if session == opened.session));
+    assert!(rig.orders.try_recv().is_err());
+    assert_eq!(rig.escapes.held.load(Ordering::SeqCst), 0);
+
+    rig.picks.long("@a/b", request).unwrap();
+    rig.picks.release("@a/b");
+    let Order::Long { live, .. } = rig.order() else { panic!("no long order") };
+    assert!(live.upgrade().is_none(), "a queued order must expire before it is shown");
+    assert!(rig.picks.open("@c/d", quiet()).is_ok());
+}
+
+#[test]
 fn a_long_picture_arrives_copied_or_to_be_saved_and_ends_the_session() {
     let rig = rig();
     for (steer, what) in [(Steer::Copy, "done"), (Steer::Save, "button")] {
         let session = started(&rig);
         assert_eq!(rig.escapes.held.load(Ordering::SeqCst), 1);
-        assert_eq!(rig.picks.long("@c/d", LongShot { area: rect(-12, -8, 32, 24) }).unwrap_err().code, Code::Busy);
+        assert_eq!(rig.picks.long("@c/d", LongShot::new(rect(-12, -8, 32, 24))).unwrap_err().code, Code::Busy);
         rig.picks.heard(session, Heard::Steer(steer));
         assert!(matches!(rig.order(), Order::Close { session: closed } if closed == session));
         let event = rig.event();
@@ -403,8 +426,8 @@ fn a_long_picture_is_given_up_with_escape_and_when_the_area_cannot_be_read() {
     assert!(matches!(rig.order(), Order::Close { .. }));
     assert_eq!(rig.event()["what"], "cancelled");
     lock(&rig.camera.broken).push("region".to_owned());
-    rig.picks.long("@a/b", LongShot { area: rect(-12, -8, 32, 24) }).expect("started");
+    rig.picks.long("@a/b", LongShot::new(rect(-12, -8, 32, 24))).expect("started");
     assert_eq!(rig.event()["what"]["failed"]["open"], false);
     assert!(rig.picks.open("@a/b", quiet()).is_ok(), "the screen is free again");
-    assert_eq!(rig.picks.long("@a/b", LongShot { area: rect(0, 0, 4, 4) }).unwrap_err().code, Code::Invalid);
+    assert_eq!(rig.picks.long("@a/b", LongShot::new(rect(0, 0, 4, 4))).unwrap_err().code, Code::Invalid);
 }

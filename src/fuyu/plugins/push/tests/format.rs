@@ -100,22 +100,18 @@ fn session_title_uses_project_name_for_lanes_and_worktrees_and_never_leaks_last_
     assert_eq!(project_of("/"), None);
     assert_eq!(project_of(""), None);
 
-    let untitled_with_prompt = Session {
-        agent: "claudeCode".into(),
-        title: String::new(),
-        last_prompt: "my private prompt content".into(),
-        folder: "/w/fuyu-lanes/3".into(),
-        ..Session::default()
-    };
+    let untitled_with_prompt = Session::default()
+        .with_agent("claudeCode".into())
+        .with_title(String::new())
+        .with_last_prompt("my private prompt content".into())
+        .with_folder("/w/fuyu-lanes/3".into());
     assert_eq!(session_title(&untitled_with_prompt), "fuyu");
 
-    let no_folder_with_prompt = Session {
-        agent: "codex".into(),
-        title: "   ".into(),
-        last_prompt: "another private prompt".into(),
-        folder: "/".into(),
-        ..Session::default()
-    };
+    let no_folder_with_prompt = Session::default()
+        .with_agent("codex".into())
+        .with_title("   ".into())
+        .with_last_prompt("another private prompt".into())
+        .with_folder("/".into());
     assert_eq!(session_title(&no_folder_with_prompt), "Codex");
 }
 

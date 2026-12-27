@@ -72,11 +72,7 @@ pub async fn run_triage(
         return (Some(status), Screen::NoAi);
     }
     let prompt = triage_prompt(&command, cwd.as_deref());
-    let ask = Ask {
-        messages: vec![Message::user(prompt)],
-        system: Some(TRIAGE_SYSTEM.to_owned()),
-        choice: None,
-    };
+    let ask = Ask::new(vec![Message::user(prompt)]).with_system(Some(TRIAGE_SYSTEM.to_owned())).with_choice(None);
     let (out, heard) = collect::<Piece>();
     if ai.ask(Caller::default(), ask, out).await.is_err() {
         return (Some(status), Screen::NoAi);
@@ -86,7 +82,7 @@ pub async fn run_triage(
     };
     let mut text = String::new();
     for piece in pieces {
-        if let Piece::Text { text: part } = piece {
+        if let Piece::Text { text: part, .. } = piece {
             text.push_str(&part);
         }
     }

@@ -1,4 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 use fuyu_system_base::timer::{
     Acted, After, At, Due, Every, MAX_ACTIONS, MAX_ID, MAX_TIMERS, MIN_EVERY_MS, Notice, event,
@@ -6,6 +9,10 @@ use fuyu_system_base::timer::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::{
+    Inner,
+    presentation::{Attempt, Presentation},
+};
 use crate::{Error, Result};
 
 const CLOCK_SLACK_MS: i64 = 2_000;
@@ -61,10 +68,20 @@ struct SavedRinging {
     owner: String,
     id: String,
     notice: Notice,
+    #[serde(default)]
+    due: Option<Due>,
+    #[serde(default)]
+    shown: bool,
+    #[serde(default)]
+    announced: bool,
+    #[serde(skip)]
+    attempt: Attempt,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Waiting {
+    #[serde(skip)]
+    pub sending: std::sync::Weak<()>,
     pub owner: String,
     pub id: String,
     pub event: String,
@@ -81,16 +98,10 @@ pub struct Saved {
     waiting: Vec<Waiting>,
 }
 
-pub struct Ring {
-    pub owner: String,
-    pub due: Due,
-    pub notice: Option<Notice>,
-    pub repeating: bool,
-}
-
 #[derive(Default)]
 pub struct Step {
-    pub rings: Vec<Ring>,
+    pub repeats: Vec<(String, Due)>,
+    pub expired: Vec<Key>,
     pub clock_changed: Vec<String>,
     pub save: bool,
     pub wait_ms: Option<i64>,
@@ -100,7 +111,7 @@ pub struct Step {
 pub struct Core {
     slips: BTreeMap<Key, Slip>,
     repeats: BTreeMap<Key, Repeat>,
-    ringing: BTreeMap<Key, Notice>,
+    ringing: BTreeMap<Key, SavedRinging>,
     pub waiting: Vec<Waiting>,
     seq: u64,
     seen: Option<(i64, i64, i32)>,
@@ -114,9 +125,24 @@ impl Core {
             ..Self::default()
         };
         core.merge_slips(saved.timers, now);
-        for ringing in saved.ringing {
-            core.ringing
-                .insert((ringing.owner, ringing.id), ringing.notice);
+        let mut seen = BTreeSet::new();
+        core.waiting.retain(|item| {
+            if item.event == event::DUE && let Some(seq) = item.body["seq"].as_u64() {
+                core.seq = core.seq.max(seq);
+                return seen.insert((item.owner.clone(), seq));
+            }
+            true
+        });
+        for mut ringing in saved.ringing {
+            if ringing.due.is_none() {
+                ringing.due = core.waiting.iter().rev().find(|item| {
+                    item.owner == ringing.owner && item.id == ringing.id && item.event == event::DUE
+                }).and_then(|item| serde_json::from_value(item.body.clone()).ok());
+            }
+            if let Some(due) = &ringing.due {
+                core.seq = core.seq.max(due.seq);
+            }
+            core.ringing.insert((ringing.owner.clone(), ringing.id.clone()), ringing);
         }
         core
     }
@@ -167,27 +193,51 @@ impl Core {
                     notice: slip.notice.clone(),
                 })
                 .collect(),
-            ringing: self
-                .ringing
-                .iter()
-                .map(|((owner, id), notice)| SavedRinging {
-                    owner: owner.clone(),
-                    id: id.clone(),
-                    notice: notice.clone(),
-                })
-                .collect(),
+            ringing: self.ringing.values().cloned().collect(),
             waiting: self.waiting.clone(),
         }
     }
 
     pub fn is_idle(&self) -> bool {
-        self.slips.is_empty() && self.repeats.is_empty()
+        self.slips.is_empty() && self.repeats.is_empty() && !self.pending()
+    }
+
+    pub fn pending(&self) -> bool {
+        self.ringing.values().any(|ring| !ring.shown && ring.due.is_some())
+    }
+
+    pub(super) fn presentations(&self, timer: &Arc<Inner>) -> Vec<(String, Due, Notice, Presentation)> {
+        let mut offers = Vec::new();
+        for ring in self.ringing.values() {
+            if !ring.shown && let Some(due) = &ring.due
+                && let Some(ticket) = ring.attempt.offer(due.seq, !ring.announced, timer)
+            {
+                offers.push((ring.owner.clone(), due.clone(), ring.notice.clone(), ticket));
+            }
+        }
+        offers.sort_by_key(|(_, due, _, _)| due.seq);
+        offers
+    }
+
+    pub fn confirm(&mut self) -> bool {
+        let mut changed = false;
+        for ring in self.ringing.values_mut() {
+            if !ring.announced && ring.attempt.started() {
+                ring.announced = true;
+                changed = true;
+            }
+            if !ring.shown && ring.attempt.shown() {
+                ring.shown = true;
+                changed = true;
+            }
+        }
+        changed
     }
 
     pub fn at(&mut self, owner: &str, at: At) -> Result<bool> {
         check_notice(at.notice.as_ref())?;
         let key = self.make_room(owner, &at.id)?;
-        let replaced = self.replace(&key);
+        let replaced = self.replace(&key, true);
         let slip = Slip {
             kind: Kind::At { at_ms: at.at_ms },
             notice: at.notice,
@@ -201,7 +251,7 @@ impl Core {
         check_notice(after.notice.as_ref())?;
         check_length(after.millis)?;
         let key = self.make_room(owner, &after.id)?;
-        let replaced = self.replace(&key);
+        let replaced = self.replace(&key, true);
         let kind = Kind::After {
             since_ms: now.wall,
             millis: after.millis,
@@ -239,7 +289,7 @@ impl Core {
         }
         check_length(every.millis)?;
         let key = self.make_room(owner, &every.id)?;
-        let replaced = self.replace(&key);
+        let replaced = self.replace(&key, false);
         let next = coalesce(now.steady + signed(every.millis), every.millis);
         self.repeats.insert(
             key,
@@ -251,9 +301,20 @@ impl Core {
         Ok(replaced)
     }
 
+    pub fn persistent(&self, owner: &str, id: &str) -> bool {
+        let key = (owner.to_owned(), id.to_owned());
+        self.slips.contains_key(&key) || self.ringing.contains_key(&key)
+    }
+
     pub fn cancel(&mut self, owner: &str, id: &str) -> Result<bool> {
         check_id(id)?;
         Ok(self.forget(&(owner.to_owned(), id.to_owned())))
+    }
+
+    pub fn holds(&self, owner: &str) -> bool {
+        self.slips.keys().chain(self.repeats.keys()).chain(self.ringing.keys())
+            .any(|key| key.0 == owner)
+            || self.waiting.iter().any(|item| item.owner == owner)
     }
 
     pub fn release(&mut self, owner: &str) -> Vec<String> {
@@ -276,7 +337,7 @@ impl Core {
         let notice = self
             .ringing
             .get(&key)
-            .cloned()
+            .map(|ring| ring.notice.clone())
             .ok_or_else(|| not_ringing(id))?;
         if !notice.snooze {
             return Err(Error::invalid("this notice does not offer to ring again"));
@@ -302,7 +363,7 @@ impl Core {
 
     pub fn acted(&mut self, owner: &str, id: &str, action: &str) -> Result<()> {
         let key = (owner.to_owned(), id.to_owned());
-        let notice = self.ringing.get(&key).ok_or_else(|| not_ringing(id))?;
+        let notice = &self.ringing.get(&key).ok_or_else(|| not_ringing(id))?.notice;
         if action != "dismiss" && !notice.actions.iter().any(|known| known.id == action) {
             return Err(Error::invalid(format!(
                 "the notice of {id} has no button {action}"
@@ -314,7 +375,28 @@ impl Core {
     }
 
     pub fn step(&mut self, now: Instant) -> Step {
-        let mut step = Step::default();
+        let mut step = Step {
+            save: self.confirm(),
+            ..Step::default()
+        };
+        self.ringing.retain(|key, ring| {
+            let (Some(due), Some(limit)) = (&ring.due, ring.notice.expires_after_ms) else {
+                return true;
+            };
+            if ring.shown || now.wall.saturating_sub(due.due_ms) <= signed(limit) {
+                return true;
+            }
+            if let Some(waiting) = self.waiting.iter_mut().find(|item| {
+                item.owner == key.0 && item.event == event::DUE && item.body["seq"] == due.seq
+            }) {
+                waiting.body["missed"] = Value::Bool(true);
+            }
+            if ring.attempt.started() {
+                step.expired.push(key.clone());
+            }
+            step.save = true;
+            false
+        });
         if self.jumped(now) {
             let owners: BTreeSet<&String> = self
                 .slips
@@ -371,24 +453,20 @@ impl Core {
                 .as_ref()
                 .and_then(|notice| notice.expires_after_ms)
                 .is_some_and(|limit| late > signed(limit));
-            let due = Due {
-                id: key.1.clone(),
-                seq: self.seq,
-                due_ms,
-                fired_ms: now.wall,
-                missed,
-            };
+            let due = Due::new(key.1.clone(), self.seq, due_ms, now.wall).with_missed(missed);
             let notice = slip.notice.filter(|_| !missed);
-            if let Some(notice) = &notice {
-                self.ringing.insert(key.clone(), notice.clone());
+            if let Some(notice) = notice {
+                self.ringing.insert(key.clone(), SavedRinging {
+                    owner: key.0.clone(),
+                    id: key.1.clone(),
+                    notice,
+                    due: Some(due.clone()),
+                    shown: false,
+                    announced: false,
+                    attempt: Attempt::default(),
+                });
             }
             self.wait_to_tell(&key.0, &key.1, event::DUE, &due);
-            step.rings.push(Ring {
-                owner: key.0,
-                due,
-                notice,
-                repeating: false,
-            });
             step.save = true;
         }
     }
@@ -397,19 +475,8 @@ impl Core {
         for (key, repeat) in &mut self.repeats {
             if now.steady >= repeat.next {
                 self.seq += 1;
-                let due = Due {
-                    id: key.1.clone(),
-                    seq: self.seq,
-                    due_ms: now.wall - (now.steady - repeat.next),
-                    fired_ms: now.wall,
-                    missed: false,
-                };
-                step.rings.push(Ring {
-                    owner: key.0.clone(),
-                    due,
-                    notice: None,
-                    repeating: true,
-                });
+                let due = Due::new(key.1.clone(), self.seq, now.wall - (now.steady - repeat.next), now.wall).with_missed(false);
+                step.repeats.push((key.0.clone(), due));
                 let interval = signed(repeat.millis);
                 let mut next = repeat.next + interval;
                 if next <= now.steady {
@@ -441,10 +508,10 @@ impl Core {
         Ok(key)
     }
 
-    fn replace(&mut self, key: &Key) -> bool {
+    fn replace(&mut self, key: &Key, keep_unheard: bool) -> bool {
         let slip = self.slips.remove(key).is_some();
         let repeat = self.repeats.remove(key).is_some();
-        if self.unheard(key) {
+        if keep_unheard && self.unheard(key) {
             return false;
         }
         let ringing = self.ringing.remove(key).is_some();
@@ -468,10 +535,7 @@ impl Core {
     }
 
     fn tell_acted(&mut self, owner: &str, id: &str, action: &str) {
-        let acted = Acted {
-            id: id.to_owned(),
-            action: action.to_owned(),
-        };
+        let acted = Acted::new(id.to_owned(), action.to_owned());
         self.wait_to_tell(owner, id, event::ACTED, &acted);
     }
 
@@ -480,22 +544,23 @@ impl Core {
             return;
         };
         let waiting = Waiting {
+            sending: std::sync::Weak::new(),
             owner: owner.to_owned(),
             id: id.to_owned(),
             event: event.to_owned(),
             body,
         };
         self.waiting.push(waiting);
-        let of_owner = self
+        let in_stream = self
             .waiting
             .iter()
-            .filter(|waiting| waiting.owner == owner)
+            .filter(|waiting| waiting.owner == owner && waiting.event == event)
             .count();
-        if of_owner > MAX_WAITING
+        if in_stream > MAX_WAITING
             && let Some(oldest) = self
                 .waiting
                 .iter()
-                .position(|waiting| waiting.owner == owner)
+                .position(|waiting| waiting.owner == owner && waiting.event == event)
         {
             self.waiting.remove(oldest);
         }

@@ -5,6 +5,7 @@ use crate::look::IconSource;
 
 /// 页面底下冒出来的一句话。树里有它就显示，拿掉就收回；点了撤销或者它自己走了，各交回一个动作。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Toast {
     /// 这一页里认它用的编号。每件事用自己的编号。
     pub id: String,
@@ -27,6 +28,19 @@ pub struct Toast {
     #[serde(default, skip_serializing_if = "is_default")]
     pub on_gone: Action,
 }
+
+impl Toast {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Toast {
+    with_id => id: String,
+    with_text => text: String,
+    with_on_undo => on_undo: Action,
+    with_on_gone => on_gone: Action,
+});
 
 pub fn toast(id: impl Into<String>, text: impl Into<String>) -> Toast {
     Toast { id: id.into(), text: text.into(), ..Toast::default() }

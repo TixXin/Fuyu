@@ -7,17 +7,17 @@ use serde::{Deserialize, Serialize};
 struct Sings;
 
 fn sung(words: &str) -> Line {
-    Line { spans: vec![Span::new(words)], ..Line::default() }
+    Line::new().with_spans(vec![Span::new(words)])
 }
 
 fn song() -> Hover {
-    Hover { title: "song".into(), body: "singer".into(), cover: "assets/cover.png".into(), ..Hover::default() }
+    Hover::new().with_title("song".into()).with_body("singer".into()).with_cover("assets/cover.png".into())
 }
 
 fn singing() -> Trail {
     let line = timed_line(1_000, "la la").until(3_000);
-    let sung = Sung { line, playhead: Playhead::Walking { millis: 1_200, at: 5, rate: 1.5 }, fill: TimedFill::Words, look: Default::default() };
-    Trail { text: "la la".into(), name: "lyrics".into(), sung: Some(sung), ..Trail::default() }
+    let sung = Sung::new(line, Playhead::walking(1_200, 5, 1.5)).with_fill(TimedFill::Words).with_look(Default::default());
+    Trail::new().with_text("la la".into()).with_name("lyrics".into()).with_sung(Some(sung))
 }
 
 impl Plugin for Sings {

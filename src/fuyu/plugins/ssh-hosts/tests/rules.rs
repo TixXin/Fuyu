@@ -413,7 +413,7 @@ fn tunnel_rules_keep_real_exit_reasons_parse_ports_and_cap_backoff() {
         "Transferred: sent 3512, received 3120 bytes, in 61.2 seconds",
         "Bytes per second: sent 57.4, received 51.0",
     ];
-    let said = |seq: u64, line: &str| Said { seq, line: line.into(), error: true, ended: None };
+    let said = |seq: u64, line: &str| Said::new(seq, line.into(), true).with_ended(None);
     let mut story = Story::default();
     let mut up_at = Vec::new();
     for (seq, line) in (1..).zip(lines) {

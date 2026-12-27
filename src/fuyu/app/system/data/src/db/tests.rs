@@ -43,11 +43,7 @@ impl Rig {
             .db
             .open(
                 owner,
-                &Open {
-                    path: path.into(),
-                    reset_if_damaged: false,
-                    ..Open::default()
-                },
+                &Open::new(path.into()).with_reset_if_damaged(false),
             )
             .unwrap()
             .db;
@@ -89,10 +85,7 @@ impl Rig {
 }
 
 fn statement(sql: &str, params: Vec<Value>) -> Statement {
-    Statement {
-        sql: sql.into(),
-        params,
-    }
+    Statement::new().with_sql(sql.into()).with_params(params)
 }
 
 fn text(value: &str) -> Value {
@@ -139,10 +132,7 @@ fn rows_go_in_and_come_back_in_pages_with_every_kind_of_value() {
         .unwrap();
     assert_eq!(
         empty,
-        [Page {
-            columns: vec!["id".into()],
-            rows: vec![]
-        }]
+        [Page::new(vec!["id".into()], vec![])]
     );
     assert!(rig.dir.path().join("a").join("notes.db").is_file());
 }
@@ -290,11 +280,7 @@ fn any_database_opens_is_noted_and_keeps_its_own_habits() {
     );
     let open = |path: &std::path::Path, read_only: bool| {
         let path = app_system_base::path::to_slash(path);
-        let open = Open {
-            path,
-            read_only,
-            ..Open::default()
-        };
+        let open = Open::new(path).with_read_only(read_only);
         db.open("a", &open).unwrap().db
     };
     let run = |db_id: u64, sql: &str| wait(db.execute("a", db_id, statement(sql, vec![])));
@@ -341,11 +327,7 @@ fn a_link_in_the_data_folder_cannot_reach_another_file() {
     for path in ["linked.db", "own.db"] {
         let refused = rig.db.open(
             "a",
-            &Open {
-                path: path.into(),
-                reset_if_damaged: false,
-                ..Open::default()
-            },
+            &Open::new(path.into()).with_reset_if_damaged(false),
         );
         assert_eq!(refused.unwrap_err().code, Code::Invalid, "{path}");
     }
@@ -372,11 +354,7 @@ fn bad_statements_and_paths_are_refused() {
     for path in ["", "../outside.db", "a/../../b.db"] {
         let refused = rig.db.open(
             "a",
-            &Open {
-                path: path.into(),
-                reset_if_damaged: false,
-                ..Open::default()
-            },
+            &Open::new(path.into()).with_reset_if_damaged(false),
         );
         assert_eq!(refused.unwrap_err().code, Code::Invalid, "{path}");
     }
@@ -385,11 +363,7 @@ fn bad_statements_and_paths_are_refused() {
     }
     let full = rig.db.open(
         "a",
-        &Open {
-            path: ":memory:".into(),
-            reset_if_damaged: false,
-            ..Open::default()
-        },
+        &Open::new(":memory:".into()).with_reset_if_damaged(false),
     );
     assert_eq!(full.unwrap_err().code, Code::Busy);
 }
@@ -402,11 +376,7 @@ fn a_damaged_file_is_reported_and_replaced_only_when_asked() {
     fs::write(&file, vec![7u8; 8192]).unwrap();
     let refused = rig.db.open(
         "a",
-        &Open {
-            path: "broken.db".into(),
-            reset_if_damaged: false,
-            ..Open::default()
-        },
+        &Open::new("broken.db".into()).with_reset_if_damaged(false),
     );
     assert_eq!(refused.unwrap_err().code, Code::Damaged);
     assert_eq!(fs::read(&file).unwrap(), vec![7u8; 8192]);
@@ -414,11 +384,7 @@ fn a_damaged_file_is_reported_and_replaced_only_when_asked() {
         .db
         .open(
             "a",
-            &Open {
-                path: "broken.db".into(),
-                reset_if_damaged: true,
-                ..Open::default()
-            },
+            &Open::new("broken.db".into()).with_reset_if_damaged(true),
         )
         .unwrap();
     let aside = opened.set_aside.unwrap();
@@ -588,10 +554,7 @@ fn locked(name: &str) -> Locked {
 fn opening(locked: &Locked, owner: &'static str) -> thread::JoinHandle<Result<super::Opened>> {
     let (db, path) = (locked.db.clone(), locked.path.clone());
     let opening = thread::spawn(move || {
-        let open = Open {
-            path,
-            ..Open::default()
-        };
+        let open = Open::new(path);
         db.open(owner, &open)
     });
     locked.asked.recv().unwrap();
@@ -603,10 +566,7 @@ fn opening(locked: &Locked, owner: &'static str) -> thread::JoinHandle<Result<su
 fn a_database_another_program_locks_does_not_hold_up_the_others() {
     let locked = locked("db-locked");
     let path = to_slash(&locked.dir.join("mine.db"));
-    let mine = Open {
-        path,
-        ..Open::default()
-    };
+    let mine = Open::new(path);
     let mine = locked.db.open("a", &mine).unwrap().db;
     let opening = opening(&locked, "slow");
     let made = statement("CREATE TABLE t(x)", Vec::new());
@@ -639,4 +599,43 @@ fn a_plugin_that_goes_away_while_it_waits_for_another_one_leaves_nothing_open() 
     first.join().unwrap().unwrap();
     assert_eq!(second.join().unwrap().unwrap_err().code, Code::Gone);
     assert_eq!(locked.db.inner.lock().handles.len(), 1);
+}
+
+#[test]
+fn a_query_limits_each_encoded_row_and_splits_before_overflow() {
+    let rig = rig("db-wide");
+    let db = rig.open("a", ":memory:");
+    for sql in [
+        "SELECT zeroblob(800000)",
+        "SELECT hex(zeroblob(600000))",
+        "SELECT CAST(zeroblob(180000) AS TEXT)",
+        "SELECT zeroblob(400000), zeroblob(400000)",
+        "SELECT zeroblob(8000000)",
+    ] {
+        let error = rig.pages(db, sql, 0).unwrap_err();
+        assert_eq!(error.code, Code::Invalid, "{sql}: {error}");
+    }
+    let sql = "SELECT zeroblob(400000) UNION ALL SELECT zeroblob(400000)";
+    let pages = rig.pages(db, sql, 0).unwrap();
+    assert_eq!(pages.len(), 2);
+    for page in pages {
+        assert_eq!(page.rows.len(), 1);
+        assert!(serde_json::to_vec(&page).unwrap().len() <= 1024 * 1024);
+    }
+}
+
+#[test]
+fn only_live_database_paths_remain_shared_after_close_and_release() {
+    let rig = rig("db-forget");
+    let first = rig.open("a", "shared.db");
+    let second = rig.open("a", "shared.db");
+    rig.db.close("a", first).unwrap();
+    for n in 0..8 {
+        let db = rig.open("a", &format!("another-{n}.db"));
+        rig.db.close("a", db).unwrap();
+        assert_eq!(rig.db.inner.lock().files.len(), 1);
+    }
+    assert!(rig.pages(second, "SELECT 1", 0).is_ok());
+    rig.db.release("a");
+    assert!(rig.db.inner.lock().files.is_empty());
 }

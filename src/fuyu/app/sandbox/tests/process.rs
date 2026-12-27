@@ -1,4 +1,6 @@
 mod last_words;
+#[path = "node/process.rs"]
+mod node;
 mod plugins;
 
 use std::{
@@ -25,7 +27,9 @@ enum Heard {
     Ended(Ending),
 }
 
-struct Ear(mpsc::UnboundedSender<Heard>, mpsc::UnboundedSender<String>);
+type Delay = std::sync::Mutex<std::sync::mpsc::Receiver<()>>;
+
+struct Ear(mpsc::UnboundedSender<Heard>, mpsc::UnboundedSender<String>, Option<Delay>);
 
 impl Hears for Ear {
     fn answer(&self, bytes: Vec<u8>, last: bool) {
@@ -38,6 +42,9 @@ impl Hears for Ear {
 
     fn opened(&self, path: String) {
         drop(self.1.send(format!("opened: {path}")));
+        if let Some(delay) = &self.2 {
+            let _ = delay.lock().unwrap().recv_timeout(STUCK);
+        }
     }
 
     fn ended(&self, ending: Ending) {
@@ -70,6 +77,7 @@ struct Bench {
     folder: tempfile::TempDir,
     files: AtomicU32,
     memory_mb: u32,
+    delay: std::sync::Mutex<Option<Delay>>,
 }
 
 impl Bench {
@@ -86,6 +94,7 @@ impl Bench {
             folder,
             files: AtomicU32::new(0),
             memory_mb: 8,
+            delay: Default::default(),
         }
     }
 
@@ -114,6 +123,7 @@ impl Bench {
         let (say, lines) = mpsc::unbounded_channel();
         let data = self.folder.path().join(plugin.replace('/', "-"));
         let launch = Launch {
+            runtime: fuyu_api::PluginRuntime::Rust,
             plugin: plugin.into(),
             code: path,
             data,
@@ -121,9 +131,10 @@ impl Bench {
             official,
             tape,
         };
+        let delay = self.delay.lock().unwrap().take();
         let copy = self
             .sandbox
-            .launch(launch, Arc::new(Ear(tell, say)))
+            .launch(launch, Arc::new(Ear(tell, say, delay)))
             .await?;
         Ok(One { copy, heard, lines })
     }
@@ -131,7 +142,8 @@ impl Bench {
     async fn run(&self, plugin: &str, code: &str) -> One {
         match self.start(plugin, code, true).await {
             Ok(one) => one,
-            Err(Refusal::Failed(why)) => panic!("{plugin}: {why}"),
+            Err(Refusal::Failed(why) | Refusal::Suspended(why)) => panic!("{plugin}: {why}"),
+            Err(Refusal::MissingRuntime) => panic!("{plugin}: missing runtime"),
             Err(Refusal::Later { why, .. }) => panic!("{plugin}: {why:?}"),
         }
     }
@@ -267,8 +279,15 @@ async fn the_limit_is_per_message_and_not_per_batch() {
     assert_eq!(fault(&busy.next().await), Some(Fault::Endless));
     drop(busy);
     let mut busy = bench.run("@t/busy", plugins::BUSY).await;
-    busy.copy.turn(4, b"[]".to_vec());
-    assert_eq!(busy.next().await, answer("[]"));
+    busy.copy.turn(4, b"[1,2,3,4]".to_vec());
+    let Heard::Ended(Ending::Fault { fault, detail }) = busy.next().await else {
+        panic!("one message borrowed fuel from the others")
+    };
+    assert_eq!(fault, Fault::Endless);
+    assert!(detail.contains("message 1"), "{detail}");
+    let mut count = bench.run("@t/count", plugins::COUNT).await;
+    count.copy.turn(3, b"[1,2,3]".to_vec());
+    assert_eq!(count.next().await, answer("[1,2,3]"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -332,53 +351,30 @@ async fn what_it_prints_reaches_the_log_and_a_flood_is_cut() {
 async fn a_killed_process_is_told_at_once_and_only_the_busy_one_is_set_apart() {
     let bench = Bench::new();
     let mut idle = bench.run("@t/idle", plugins::ECHO).await;
-    let mut busy = bench.run("@t/busy", plugins::SPIN).await;
-    let Ok(mut other) = bench.start("@x/other", plugins::ECHO, false).await else {
-        panic!("the other process did not start")
-    };
+    let mut busy = bench.run("@t/busy", &plugins::sleeps(0, 4000, 1)).await;
+    let lost = |running, alone| Heard::Ended(Ending::ProcessLost { running, alone });
     assert_eq!(idle.ask("[1]").await, answer("[1]"));
     busy.spin();
     assert_eq!(idle.ask("[2]").await, answer("[2]"));
     let began = Instant::now();
     bench.sandbox.kill_all();
-    assert_eq!(
-        idle.next().await,
-        Heard::Ended(Ending::ProcessLost {
-            running: false,
-            alone: false
-        })
-    );
-    assert_eq!(
-        busy.next().await,
-        Heard::Ended(Ending::ProcessLost {
-            running: true,
-            alone: false
-        })
-    );
-    assert_eq!(
-        other.next().await,
-        Heard::Ended(Ending::ProcessLost {
-            running: false,
-            alone: false
-        })
-    );
-    assert!(
-        began.elapsed() < Duration::from_millis(500),
-        "{:?}",
-        began.elapsed()
-    );
+    assert_eq!(idle.next().await, lost(false, false));
+    assert_eq!(busy.next().await, lost(true, false));
+    assert!(began.elapsed() < Duration::from_millis(500), "{:?}", began.elapsed());
+
     let mut idle = bench.run("@t/idle", plugins::ECHO).await;
-    let mut busy = bench.run("@t/busy", plugins::SPIN).await;
+    let mut busy = bench.run("@t/busy", &plugins::sleeps(0, 4000, 1)).await;
+    let Ok(mut other) = bench.start("@x/other", plugins::ECHO, false).await else {
+        panic!("the other process did not start")
+    };
     busy.spin();
     assert_eq!(idle.ask("[3]").await, answer("[3]"));
+    let began = Instant::now();
     bench.sandbox.kill_all();
-    assert_eq!(
-        busy.next().await,
-        Heard::Ended(Ending::ProcessLost {
-            running: true,
-            alone: true
-        })
-    );
+    assert_eq!(idle.next().await, lost(false, false));
+    assert_eq!(busy.next().await, lost(true, true));
+    assert_eq!(other.next().await, lost(false, false));
+    assert!(began.elapsed() < Duration::from_millis(500), "{:?}", began.elapsed());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -393,6 +389,7 @@ async fn a_program_that_is_not_there_is_an_error_and_not_a_hang() {
     let (tell, _heard) = mpsc::unbounded_channel();
     let (say, _lines) = mpsc::unbounded_channel();
     let launch = Launch {
+        runtime: fuyu_api::PluginRuntime::Rust,
         plugin: "@t/any".into(),
         code: "a.wasm".into(),
         data: "a".into(),
@@ -400,7 +397,7 @@ async fn a_program_that_is_not_there_is_an_error_and_not_a_hang() {
         official: true,
         tape: None,
     };
-    let outcome = sandbox.launch(launch, Arc::new(Ear(tell, say))).await;
+    let outcome = sandbox.launch(launch, Arc::new(Ear(tell, say, None))).await;
     assert!(matches!(outcome, Err(Refusal::Failed(_))));
 }
 
@@ -562,19 +559,19 @@ async fn what_a_plugin_does_while_it_fails_to_start_is_told() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_file_is_told_at_once_and_also_after_the_plugin_was_stopped() {
+async fn a_stopped_copy_closes_its_files_before_handover() {
     let bench = Bench::new();
     let (first, one_shown) = outside(&bench, "one.txt");
-    let (second, two_shown) = outside(&bench, "two.txt");
+    let (second, _) = outside(&bench, "two.txt");
     let mut one = bench.run("@t/sleeps", &plugins::sleeps_between(&first, &second)).await;
     one.copy.turn(1, b"[]".to_vec());
     assert_eq!(line(&mut one).await, format!("opened: read {one_shown}"));
     one.copy.stop();
-    let mut told = line(&mut one).await;
-    while !told.starts_with("opened: ") {
-        told = line(&mut one).await;
+    tokio::time::timeout(STUCK, one.copy.stopped()).await.unwrap();
+    assert_eq!(bench.left(), 0);
+    while let Some(told) = one.lines.recv().await {
+        assert!(!told.starts_with("opened: "), "{told}");
     }
-    assert_eq!(told, format!("opened: read {two_shown}"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -649,7 +646,7 @@ async fn no_secret_is_left_in_the_recording_of_a_plugin_that_fell() {
 
 impl One {
     fn spin(&self) {
-        self.copy.turn(100_000, b"[]".to_vec());
+        self.copy.turn(1, b"[]".to_vec());
     }
 }
 
@@ -668,6 +665,13 @@ impl Bench {
         done.unwrap_or_else(|_| panic!("waited {STUCK:?} for {what}"));
     }
 
+    async fn hold_exit(&self, plugin: &str) -> std::sync::mpsc::Sender<()> {
+        let (release, delay) = std::sync::mpsc::channel();
+        *self.delay.lock().unwrap() = Some(std::sync::Mutex::new(delay));
+        self.runs_on(plugin, plugins::FOR_EVER).await.copy.stop();
+        release
+    }
+
     async fn runs_on(&self, plugin: &str, then: &str) -> One {
         let name = format!("{}.txt", plugin.replace('/', "-"));
         let (path, shown) = outside(self, &name);
@@ -680,19 +684,45 @@ impl Bench {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn waiting_for_a_stuck_exit_recycles_the_process_before_returning() {
+    let bench = Bench::new();
+    let mut idle = bench.run("@t/idle", plugins::ECHO).await;
+    assert_eq!(idle.ask("[1]").await, answer("[1]"));
+    let (release, delay) = std::sync::mpsc::channel();
+    *bench.delay.lock().unwrap() = Some(std::sync::Mutex::new(delay));
+    let one = bench.runs_on("@t/stuck", plugins::FOR_EVER).await;
+    one.copy.stop();
+    tokio::time::timeout(STUCK, one.copy.stopped()).await.unwrap();
+    assert_eq!(bench.left(), 0);
+    drop(release);
+    assert!(matches!(idle.next().await, Heard::Ended(Ending::ProcessLost { running: false, .. })));
+    let mut again = bench.run("@t/stuck", plugins::ECHO).await;
+    assert_eq!(again.ask("[2]").await, answer("[2]"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_second_stuck_copy_ends_the_process_and_the_others_come_back() {
     let bench = Bench::new();
     let mut idle = bench.run("@t/idle", plugins::ECHO).await;
     assert_eq!(idle.ask("[1]").await, answer("[1]"));
-    bench.runs_on("@t/spin", plugins::FOR_EVER).await.copy.stop();
-    let second = bench.runs_on("@t/spin", plugins::FOR_EVER).await;
+    let mut sleeping = bench.runs_on("@t/spin", plugins::FOUR_SECONDS).await;
+    while !line(&mut sleeping).await.contains("poll_oneoff") {}
+    sleeping.copy.stop();
     assert_eq!(bench.left(), 1);
-    assert_eq!(idle.ask("[2]").await, answer("[2]"));
+    let reply = tokio::time::timeout(Duration::from_secs(1), idle.ask("[2]")).await;
+    assert_eq!(reply.unwrap(), answer("[2]"));
+    assert_eq!(bench.left(), 1, "the reply must arrive before the sleeping copy exits");
+    tokio::time::timeout(STUCK, sleeping.copy.stopped()).await.unwrap();
+
+    let held = bench.hold_exit("@t/spin").await;
+    let second = bench.run("@t/spin", plugins::ECHO).await;
+    assert_eq!(bench.left(), 1);
     second.copy.stop();
     assert_eq!(bench.left(), 2);
     let mut third = bench.run("@t/spin", plugins::ECHO).await;
     assert_eq!(third.ask("[3]").await, answer("[3]"));
     bench.until("both stuck copies to go", || bench.left() == 0).await;
+    drop(held);
     let innocent = Ending::ProcessLost {
         running: false,
         alone: false,
@@ -705,13 +735,14 @@ async fn a_second_stuck_copy_ends_the_process_and_the_others_come_back() {
 #[tokio::test(flavor = "multi_thread")]
 async fn many_plugins_stopped_at_once_do_not_pile_up() {
     let bench = Bench::new();
-    for number in 0..7 {
+    let held = bench.hold_exit("@t/first-0").await;
+    for number in 1..7 {
         let plugin = format!("@t/first-{number}");
-        bench.runs_on(&plugin, plugins::FOR_EVER).await.copy.stop();
+        bench.run(&plugin, plugins::ECHO).await.copy.stop();
     }
     let mut all = Vec::new();
     for number in 0..12 {
-        all.push(bench.runs_on(&format!("@t/{number}"), plugins::FOR_EVER).await);
+        all.push(bench.run(&format!("@t/{number}"), plugins::ECHO).await);
     }
     assert_eq!(bench.left(), 7);
     let mut most = 0;
@@ -721,6 +752,7 @@ async fn many_plugins_stopped_at_once_do_not_pile_up() {
     }
     assert!(most > 8, "{most} were stuck at once");
     bench.until("all stuck copies to go", || bench.left() == 0).await;
+    drop(held);
     let mut again = bench.run("@t/1", plugins::ECHO).await;
     assert_eq!(again.ask("[1]").await, answer("[1]"));
 }

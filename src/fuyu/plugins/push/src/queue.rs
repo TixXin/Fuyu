@@ -32,7 +32,7 @@ struct Pending {
     push: QueuedPush,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct Seen {
     status: Status,
     turn_ms: u64,
@@ -87,15 +87,15 @@ impl Tracker {
             }
             let key = session_key(session);
             let now = Seen {
-                status: session.status,
+                status: session.status.clone(),
                 turn_ms: session.turn_ms,
                 ended: session.ended,
                 stale: session.stale,
             };
             if self.seeded
                 && let Some(kind) = detect_transition(
-                    self.seen.get(&key).copied(),
-                    now,
+                    self.seen.get(&key),
+                    &now,
                     session,
                     self.started_ms,
                     now_ms,
@@ -127,8 +127,8 @@ fn event_enabled(events: &Events, kind: EventKind) -> bool {
 }
 
 fn detect_transition(
-    previous: Option<Seen>,
-    current: Seen,
+    previous: Option<&Seen>,
+    current: &Seen,
     session: &Session,
     started_ms: u64,
     now_ms: u64,
@@ -165,6 +165,7 @@ fn detect_transition(
             };
             changed.then_some(EventKind::Completed)
         }
+        _ => None,
     }
 }
 
@@ -177,7 +178,7 @@ impl PushQueue {
     pub fn add(&mut self, pushes: Vec<QueuedPush>) {
         for push in pushes {
             let key = session_key(&push.session);
-            let status = push.session.status;
+            let status = push.session.status.clone();
             self.items.retain(|item| item.key != key);
             self.items.push(Pending { key, status, push });
         }

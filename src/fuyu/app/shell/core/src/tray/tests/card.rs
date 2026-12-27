@@ -58,7 +58,7 @@ fn only_switches_keep_the_card_open() {
         },
         Deed::Settings,
         Deed::PluginSettings,
-        Deed::Update,
+        Deed::Update("9.2.0".into()),
         Deed::Restart,
         Deed::Quit,
     ];
@@ -115,4 +115,17 @@ fn an_island_behind_comes_back_and_one_that_is_off_is_turned_on() {
     }
     assert_eq!(IslandStep::TurnOn.leads_to(), IslandNow::Shown);
     assert_eq!(IslandStep::Hide.leads_to(), IslandNow::Hidden);
+}
+
+#[test]
+fn background_mode_survives_reopening_and_a_temporary_peek() {
+    let closed = IslandStep::TurnOff.leads_to();
+    assert_eq!(closed, IslandNow::Off);
+    assert_eq!(IslandNow::at_start(true), closed);
+    assert!(icon_shown(false, !matches!(closed, IslandNow::Off)));
+    let peek = IslandStep::Show { focused: true }.leads_to();
+    assert_eq!(peek.after_fold(true, true), IslandNow::Shown);
+    assert_eq!(peek.after_fold(true, false), IslandNow::Off);
+    assert_eq!(peek.after_fold(false, false), IslandNow::Shown);
+    assert_eq!(IslandNow::at_start(false), IslandNow::Shown);
 }

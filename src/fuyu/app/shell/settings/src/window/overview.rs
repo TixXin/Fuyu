@@ -1,5 +1,5 @@
 use app_kernel::Status;
-use app_kit::{Size, Tone, icon::Icon, stack::Fill, stack::Stack, text::Text};
+use app_kit::{Size, Tone, icon::Icon, stack::Stack, text::Text};
 use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString};
 
 use super::SettingsWindow;
@@ -36,7 +36,6 @@ impl SettingsWindow {
             );
         }
         Stack::new(page)
-            .fill(Fill::Card)
             .padded(Size::L)
             .name(name)
             .on_press(move |window, cx| {
@@ -50,7 +49,7 @@ impl SettingsWindow {
         let cards = &self.facts.cards;
         let on = cards
             .iter()
-            .filter(|card| !matches!(card.status, Status::Off { .. }))
+            .filter(|card| app_kernel::supports_runtime(card.runtime) && !matches!(card.status, Status::Off { .. }))
             .count();
         let troubled = cards.iter().filter(|card| in_trouble(&card.status)).count();
         let changed = pages::find(CHANGED).map_or(0, |page| {
@@ -75,7 +74,7 @@ impl SettingsWindow {
             CHANGED,
             cx,
         ));
-        tiles.push(self.tile("app-window", Word::OverviewIsland, None, "opening", cx));
+        tiles.push(self.tile("app-window", Word::OverviewIsland, None, pages::LOOK, cx));
         Stack::new("tiles").children(tiles).into_any_element()
     }
 }

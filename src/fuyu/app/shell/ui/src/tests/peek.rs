@@ -72,6 +72,17 @@ fn middle(bench: &mut Bench<'_>, label: &str) -> Point<Pixels> {
     )
 }
 
+fn replace_while_pressed(bench: &mut Bench<'_>, label: &str, cards: Vec<HoverEntry>) {
+    let position = middle(bench, label);
+    bench.move_to(position);
+    let button = MouseButton::Left;
+    bench.cx.simulate_event(MouseDownEvent { position, button, click_count: 1, ..Default::default() });
+    bench.ask(|island, _, cx| island.set_hovers(cards, cx));
+    bench.redraw();
+    bench.cx.simulate_event(MouseUpEvent { position, button, click_count: 1, ..Default::default() });
+    assert!(bench.deeds().is_empty());
+}
+
 fn scroll_x(bench: &mut Bench<'_>, at: Point<Pixels>, dx: f32) {
     bench.cx.simulate_event(ScrollEvent {
         position: at,
@@ -109,7 +120,7 @@ fn hovering_waits_out_the_delay_keeps_words_still_and_waits_220ms_on_leave(
             keys: vec!["a#card".into()],
         }]
     );
-    let label = "Song A：detail a";
+    let label = "a：Song A";
     let first_spot = bench.sides(label).expect("card drawn");
     bench.wait(400);
     let settled_spot = bench.sides(label).expect("card settled");
@@ -128,6 +139,46 @@ fn hovering_waits_out_the_delay_keeps_words_still_and_waits_220ms_on_leave(
     bench.wait(240);
     assert_eq!(bench.face(), Face::Bar);
     assert_eq!(bench.deeds(), [Deed::HoverSeen { keys: Vec::new() }]);
+}
+
+#[gpui::test]
+fn changing_the_hover_action_or_seal_restarts_the_wait_and_confirmation(cx: &mut TestAppContext) {
+    let mut bench = bench_with(cx, preview_settings());
+    let change = |bench: &mut Bench<'_>, action: &'static str, revision, title| {
+        let approve = HoverButton {
+            delay_ms: 500,
+            confirm: Some("再按一次".into()),
+            ..button(action, "允许")
+        };
+        let entry = HoverEntry { revision, buttons: vec![approve], ..card("a", title) };
+        bench.ask(|island, _, cx| island.set_hovers(vec![entry], cx));
+    };
+    change(&mut bench, "sealed a\n1", 1, "请求");
+    bench.move_to(BAR);
+    bench.wait(600);
+    bench.wait(510);
+    bench.deeds();
+    for (action, revision, title) in [
+        ("sealed a\n1", 2, "请求"),
+        ("sealed a\n1", 2, "新请求"),
+        ("sealed a\n2", 2, "新请求"),
+        ("sealed b\n2", 2, "新请求"),
+    ] {
+        bench.press("允许");
+        assert!(bench.shows("再按一次"));
+        change(&mut bench, action, revision, title);
+        assert!(!bench.shows("再按一次"));
+        assert!(bench.nodes().iter().any(|node| node.label() == Some("允许") && node.is_disabled()));
+        bench.wait(510);
+    }
+    assert!(bench.deeds().is_empty());
+    bench.press("允许");
+    bench.wait(300);
+    bench.press("再按一次");
+    assert_eq!(bench.deeds(), [Deed::HoverPressed {
+        key: "a#card".into(),
+        action: Some("sealed b\n2".to_owned()),
+    }]);
 }
 
 #[gpui::test]
@@ -157,15 +208,11 @@ fn clicking_a_button_keeps_the_card_while_clicking_the_card_or_bar_acts_or_expan
 
     bench.press("暂停");
     assert_eq!(bench.face(), Face::Peek);
-    assert_eq!(
-        bench.deeds(),
-        [Deed::HoverPressed {
-            key: "a#card".into(),
-            action: Some("pause".to_owned()),
-        }]
-    );
+    assert_eq!(bench.deeds(), [Deed::HoverPressed {
+        key: "a#card".into(), action: Some("pause".to_owned()),
+    }]);
 
-    bench.press("Track 2：detail a");
+    bench.press("a：Track 2");
     assert_eq!(bench.face(), Face::Panel);
     assert_eq!(bench.active().as_deref(), Some("b"));
 
@@ -175,6 +222,7 @@ fn clicking_a_button_keeps_the_card_while_clicking_the_card_or_bar_acts_or_expan
 
     let custom = HoverEntry {
         has_action: true,
+        press_id: Some("body".into()),
         ..card("a", "Custom")
     };
     bench.ask(|island, _, cx| island.set_hovers(vec![custom], cx));
@@ -183,14 +231,16 @@ fn clicking_a_button_keeps_the_card_while_clicking_the_card_or_bar_acts_or_expan
     assert_eq!(bench.face(), Face::Peek);
     bench.deeds();
 
-    bench.press("Custom：detail a");
+    let next = HoverEntry { has_action: true, press_id: Some("next".into()), ..card("a", "Custom") };
+    replace_while_pressed(&mut bench, "a：Custom", vec![next]);
+    bench.press("a：Custom");
     assert_eq!(bench.face(), Face::Bar);
     assert_eq!(
         bench.deeds(),
         [
             Deed::HoverPressed {
                 key: "a#card".into(),
-                action: None,
+                action: Some("next".into()),
             },
             Deed::HoverSeen { keys: Vec::new() },
         ]
@@ -222,25 +272,25 @@ fn cards_rotate_pause_on_hover_switch_by_dots_and_answer_the_wheel(cx: &mut Test
 
     bench.move_to(BAR);
     bench.wait(600);
-    assert!(bench.shows("Card One：detail a"));
+    assert!(bench.shows("a：Card One"));
 
     bench.wait(4_000);
-    assert!(bench.shows("Card Two：detail b"));
+    assert!(bench.shows("b：Card Two"));
 
-    let on_card = middle(&mut bench, "Card Two：detail b");
+    let on_card = middle(&mut bench, "b：Card Two");
     bench.move_to(on_card);
     bench.wait(9_000);
-    assert!(bench.shows("Card Two：detail b"));
+    assert!(bench.shows("b：Card Two"));
 
     bench.move_to(BAR);
     bench.wait(4_100);
-    assert!(bench.shows("Card Three：detail c"));
+    assert!(bench.shows("c：Card Three"));
 
     bench.press("Card One");
-    assert!(bench.shows("Card One：detail a"));
+    assert!(bench.shows("a：Card One"));
 
     scroll_x(&mut bench, BAR, -40.0);
-    assert!(bench.shows("Card Two：detail b"));
+    assert!(bench.shows("b：Card Two"));
 
     bench.wheel(BAR, 40.0);
     assert_eq!(bench.face(), Face::Bar);
@@ -273,17 +323,78 @@ fn pointing_at_a_bar_item_shows_its_plugin_card_while_bar_buttons_hold_back_peek
     bench.wait(1_500);
     assert_eq!(bench.face(), Face::Bar);
 
-    bench.move_to(AWAY);
     let item_b = middle(&mut bench, "trail b：some words");
     bench.move_to(item_b);
-    bench.wait(600);
     assert_eq!(bench.face(), Face::Peek);
-    assert!(bench.shows("Beta：detail b"));
+    bench.move_to(AWAY);
+    bench.wait(500);
+    bench.wait(500);
+    bench.move_to(item_b);
+    bench.wait(600);
+    assert!(bench.shows("b：Beta"));
 
-    let beta_card = middle(&mut bench, "Beta：detail b");
+    let beta_card = middle(&mut bench, "b：Beta");
     bench.move_to(beta_card);
     bench.wait(200);
-    assert!(bench.shows("Beta：detail b"));
+    assert!(bench.shows("b：Beta"));
+}
+
+#[gpui::test]
+fn removing_the_last_button_under_a_still_pointer_opens_one_preview(cx: &mut TestAppContext) {
+    let mut settings = IslandSettings {
+        bar_mode: WidthMode::Fixed,
+        open_delay_ms: 900.0,
+        ..preview_settings()
+    };
+    settings.peek.empty = WhenEmpty::Hide;
+    let mut bench = bench_with(cx, settings);
+    bench.ask(|island, _, cx| {
+        island.set_trail(vec![trail("node", None)], cx);
+        island.set_hovers(vec![card("rust", "Waiting")], cx);
+    });
+    let at = middle(&mut bench, "trail node：some words");
+    bench.move_to(at);
+    bench.wait(60_000);
+    bench.ask(|island, _, cx| island.set_hovers(vec![], cx));
+    bench.ask(|island, _, cx| island.set_hovers(vec![card("rust", "Ready")], cx));
+    bench.redraw();
+    assert_eq!(bench.face(), Face::Bar);
+    assert!(bench.deeds().is_empty());
+    bench.ask(|island, _, cx| island.set_trail(vec![], cx));
+    bench.redraw();
+    bench.wait(50);
+    assert_eq!(bench.face(), Face::Peek);
+    bench.wait(1_000);
+    assert_eq!(bench.deeds(), [Deed::HoverSeen { keys: vec!["rust#card".into()] }]);
+    bench.move_to(AWAY);
+    bench.wait(240);
+    assert_eq!(bench.face(), Face::Bar);
+}
+
+#[gpui::test]
+fn switching_hover_modes_keeps_only_the_selected_action(cx: &mut TestAppContext) {
+    let settings = |trigger| IslandSettings {
+        trigger,
+        bar_mode: WidthMode::Fixed,
+        open_delay_ms: 900.0,
+        ..IslandSettings::default()
+    };
+    let mut bench = bench_with(cx, settings(Trigger::Hover));
+    bench.ask(|island, _, cx| island.set_trail(vec![trail("rust", None)], cx));
+    let at = middle(&mut bench, "trail rust：some words");
+    for (trigger, face) in [(Trigger::Preview, Face::Peek), (Trigger::Hover, Face::Panel)] {
+        bench.move_to(at);
+        bench.wait(1_000);
+        bench.ask(|island, _, cx| island.set_settings(settings(trigger), cx));
+        bench.redraw();
+        assert_eq!(bench.face(), Face::Bar);
+        bench.move_to(BAR);
+        assert_eq!(bench.face(), face);
+        bench.move_to(AWAY);
+        bench.wait(1_000);
+        bench.wait(500);
+        assert_eq!(bench.face(), Face::Bar);
+    }
 }
 
 #[gpui::test]
@@ -298,25 +409,84 @@ fn an_urgent_card_leads_until_it_expires_and_auto_expand_opens_the_panel(cx: &mu
 
     bench.move_to(BAR);
     bench.wait(600);
-    assert!(bench.shows("Urgent：detail b"));
+    assert!(bench.shows("b：Urgent"));
 
     bench.wait(4_100);
-    assert!(bench.shows("Urgent：detail b"));
+    assert!(bench.shows("b：Urgent"));
 
     bench.wait(1_000);
-    assert!(bench.shows("Calm：detail a"));
+    assert!(bench.shows("a：Calm"));
 
     bench.move_to(AWAY);
     bench.wait(400);
     let mut auto_settings = preview_settings();
     auto_settings.peek_auto_expand_ms = 1_000.0;
-    bench.ask(|island, _, cx| island.set_settings(auto_settings, cx));
+    auto_settings.bar_mode = WidthMode::Fixed;
+    bench.ask(|island, _, cx| {
+        island.set_settings(auto_settings, cx);
+        island.set_trail(vec![trail("play", None)], cx);
+    });
 
     bench.move_to(BAR);
     bench.wait(400);
     assert_eq!(bench.face(), Face::Peek);
+    let play = middle(&mut bench, "trail play：some words");
+    bench.move_to(play);
+    bench.wait(1_200);
+    assert_eq!(bench.face(), Face::Peek);
+    bench.move_to(BAR);
     bench.wait(700);
+    assert_eq!(bench.face(), Face::Peek);
+    bench.wait(350);
     assert_eq!(bench.face(), Face::Panel);
+}
+
+#[gpui::test]
+fn long_actions_and_confirmation_stay_on_their_own_preview(cx: &mut TestAppContext) {
+    let mut settings = preview_settings();
+    settings.peek.layout = PeekLayout::Dual;
+    let mut bench = bench_with(cx, settings);
+    let left = "Keep both recordings and rename the incoming one";
+    let right = "Open the recording library in a separate window";
+    let confirm = "Confirm keeping both the incoming and the original recordings";
+    let first = HoverEntry {
+        badge: "9,876,543,210".into(),
+        buttons: vec![HoverButton {
+            confirm: Some(confirm.into()),
+            ..button("keep", left)
+        }],
+        ..card("a", "Take 1")
+    };
+    let second = HoverEntry {
+        buttons: vec![button("open", right)],
+        ..card("b", "Take 2")
+    };
+    bench.ask(|island, _, cx| island.set_hovers(vec![first.clone(), second.clone()], cx));
+    bench.move_to(BAR);
+    bench.wait(600);
+    bench.deeds();
+    for scale in [1.25, 1.5] {
+        bench.cx.simulate_scale_factor_change(scale);
+        bench.redraw();
+        let a = bench.sides("a：Take 1 9,876,543,210").unwrap();
+        let b = bench.sides("b：Take 2").unwrap();
+        let first = bench.sides(left).unwrap();
+        let second = bench.sides(right).unwrap();
+        let region = bench.sides("悬停预览").unwrap();
+        assert!(a.0 >= region.0 && a.2 <= first.0 && first.2 <= b.0);
+        assert!(b.2 <= second.0 && second.2 <= region.2);
+        assert!(first.0 < first.2 && second.0 < second.2);
+    }
+    let newer = HoverEntry { revision: 1, ..first };
+    replace_while_pressed(&mut bench, left, vec![newer, second]);
+    assert!(!bench.shows(confirm));
+    bench.press(left);
+    assert!(bench.sides(confirm).unwrap().2 <= bench.sides("b：Take 2").unwrap().0);
+    bench.press(right);
+    assert_eq!(bench.face(), Face::Peek);
+    assert_eq!(bench.deeds(), [Deed::HoverPressed {
+        key: "b#card".into(), action: Some("open".to_owned()),
+    }]);
 }
 
 #[gpui::test]
@@ -336,17 +506,15 @@ fn dual_layout_empty_states_notch_clamping_and_sung_lyrics_work_during_peek(
 
     bench.move_to(BAR);
     bench.wait(600);
-    assert!(bench.shows("Left Card：detail a") && bench.shows("Right Card：detail b"));
+    assert!(bench.shows("a：Left Card") && bench.shows("b：Right Card"));
     assert!(bench.shows("Btn1") && !bench.shows("Btn2"));
 
     bench.ask(|island, _, cx| island.set_hovers(Vec::new(), cx));
     bench.redraw();
     assert!(bench.shows("悬停预览"));
-    let summary_shown = bench
-        .nodes()
-        .iter()
-        .any(|node| node.label().is_some_and(|l| l.contains("今日一切就绪")));
-    assert!(summary_shown);
+    assert!(bench.nodes().iter().any(|node| {
+        node.description().is_some_and(|l| l.contains("今日一切就绪"))
+    }));
 
     let mut clock_settings = preview_settings();
     clock_settings.peek.empty = WhenEmpty::Clock;
@@ -433,7 +601,7 @@ fn dual_layout_empty_states_notch_clamping_and_sung_lyrics_work_during_peek(
     bench.wait(300);
     assert_eq!(bench.face(), Face::Peek);
     let (_, card_top, _, _) = bench
-        .sides("Below Notch：detail a")
+        .sides("a：Below Notch")
         .expect("card below notch");
     assert!(card_top >= 36.0, "{card_top}");
     assert!(!bench.shows("主行：刘海下文字"));
@@ -486,9 +654,9 @@ fn press_alt_tuck_banners_quiet_hidden_yielding_files_stop_and_keys_govern_peek(
     );
 
     bench.keys("right");
-    assert!(bench.shows("Two：detail b"));
+    assert!(bench.shows("b：Two"));
     bench.keys("left");
-    assert!(bench.shows("One：detail a"));
+    assert!(bench.shows("a：One"));
     bench.keys("escape");
     assert_eq!(bench.face(), Face::Bar);
     bench.wait(300);
@@ -609,7 +777,21 @@ fn press_alt_tuck_banners_quiet_hidden_yielding_files_stop_and_keys_govern_peek(
     bench.wait(500);
     assert_eq!(bench.face(), Face::Peek);
     bench.ask(|island, window, cx| island.plugin_stopped("a", window, cx));
-    assert!(bench.shows("Two：detail b"));
+    assert!(bench.shows("b：Two"));
     bench.keys("up");
     assert_eq!(bench.face(), Face::Bar);
+}
+
+#[gpui::test]
+fn a_hidden_plugin_stays_out_of_a_reordered_preview(cx: &mut TestAppContext) {
+    let mut settings = preview_settings();
+    settings.peek.layout = PeekLayout::Dual;
+    settings.peek.order = vec!["b".into(), "c".into(), "a".into()];
+    settings.peek.hidden = vec!["b".into()];
+    let mut bench = bench_with(cx, settings);
+    bench.ask(|island, _, cx| island.set_hovers(vec![card("a", "One"), card("b", "Two"), card("c", "Three")], cx));
+    bench.move_to(BAR);
+    bench.wait(1_000);
+    assert_eq!(bench.deeds(), [Deed::HoverSeen { keys: vec!["c#card".into(), "a#card".into()] }]);
+    assert!(!bench.shows("b：Two"));
 }

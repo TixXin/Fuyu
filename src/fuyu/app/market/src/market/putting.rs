@@ -1,11 +1,33 @@
-use std::sync::{Arc, Mutex, PoisonError};
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex, PoisonError, atomic::{AtomicBool, Ordering}},
+    time::Duration,
+};
 
-use app_kernel::{Package, Patience, Source};
+use app_kernel::{InstallError, Package, Patience, Plugin, Source};
+use fuyu_api::PluginRuntime;
 
-use super::{Doing, Market, Stuck, author, fetch::{NOT_IT, Wanted}, index::{Listing, Release}, kept::Known};
+use super::{BatchItem, BatchMode, Doing, Market, Stuck, author, fetch::Wanted, index::{Listing, Release}, kept::Known};
 use crate::package::unpack_bytes;
 
 const TOLD_EVERY: u64 = 64 << 10;
+
+async fn while_wanted<T>(
+    stop: Option<&AtomicBool>,
+    work: impl Future<Output = Result<T, Stuck>>,
+) -> Result<T, Stuck> {
+    let Some(stop) = stop else { return work.await };
+    let cancelled = async {
+        while !stop.load(Ordering::Acquire) {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    };
+    tokio::select! {
+        biased;
+        () = cancelled => Err(Stuck::NothingNewer),
+        done = work => done,
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Agreed {
@@ -21,38 +43,53 @@ struct Busy<'a> {
 
 impl Drop for Busy<'_> {
     fn drop(&mut self) {
-        self.market.now().doing.remove(self.id);
+        let mut now = self.market.now();
+        now.doing.remove(self.id);
+        now.using_node.remove(self.id);
+        now.retrying.remove(self.id);
+        drop(now);
         (self.market.tell)();
     }
 }
 
 impl Market {
+    pub fn before_first_install(&self, id: &str, on: bool, settings: Vec<(&'static str, bool)>) {
+        self.now().previous.insert(id.to_owned(), super::Previous { on, settings });
+    }
+
     fn busy<'a>(&'a self, id: &'a str) -> Result<Busy<'a>, Stuck> {
         let mut now = self.now();
         if now.doing.contains_key(id) {
             return Err(Stuck::Busy);
         }
+        if now.stuck.remove(id).is_some() {
+            now.retrying.insert(id.to_owned());
+        }
+        now.node_failures.remove(id);
         now.doing.insert(id.to_owned(), Doing::Waiting);
         drop(now);
+        (self.tell)();
         Ok(Busy { market: self, id })
     }
 
-    fn does(&self, id: &str, doing: Doing) {
+    pub(super) fn does(&self, id: &str, doing: Doing) {
         if let Some(now) = self.now().doing.get_mut(id) {
             *now = doing;
         }
         (self.tell)();
     }
 
-    fn wanted<'l>(&self, listing: &'l Listing, agreed: Agreed) -> Result<&'l Release, Stuck> {
+    fn wanted<'l>(&self, listing: &'l Listing, agreed: Agreed, installed: Option<&Plugin>) -> Result<&'l Release, Stuck> {
         let (_, revoked) = self.index()?;
-        let installed = self.installed(&listing.id);
         let (beta, known) = {
             let now = self.now();
             (now.chosen.beta.contains(&listing.id), now.known.get(&listing.id).cloned())
         };
-        let choice = self.choice(listing, &revoked, installed.as_ref().map(|plugin| plugin.version.as_str()), beta);
+        let choice = self.choice(listing, &revoked, installed, beta);
         let by_itself = agreed == Agreed::OnlyByItself;
+        if by_itself && !matches!(installed.map(|plugin| &plugin.source), Some(Source::Official | Source::Market)) {
+            return Err(Stuck::NothingNewer);
+        }
         let release = if by_itself { choice.by_itself } else { choice.install.or(choice.update) };
         let release = release.ok_or(Stuck::NothingNewer)?;
         let refused = known.as_ref().and_then(|known| known.refused.as_deref());
@@ -67,45 +104,172 @@ impl Market {
     }
 
     pub async fn put(&self, id: &str, patience: Patience, agreed: Agreed) -> Result<String, Stuck> {
+        self.put_one(id, patience, agreed, None).await
+    }
+
+    pub(super) async fn put_one(
+        &self,
+        id: &str,
+        patience: Patience,
+        agreed: Agreed,
+        batch: Option<(&BatchItem, &AtomicBool)>,
+    ) -> Result<String, Stuck> {
         let _busy = self.busy(id)?;
-        let done = self.put_in(id, patience, agreed).await;
-        let mut now = self.now();
-        match &done {
-            Err(why) if !matches!(why, Stuck::NothingNewer) => now.stuck.insert(id.to_owned(), why.clone()),
-            _ => now.stuck.remove(id),
-        };
-        drop(now);
+        let done = self.put_in(id, patience, agreed, batch).await;
+        self.report(id, &done);
         done
     }
 
-    async fn put_in(&self, id: &str, patience: Patience, agreed: Agreed) -> Result<String, Stuck> {
+    fn report<T>(&self, id: &str, result: &Result<T, Stuck>) {
+        if let Err(why) = result && !matches!(why, Stuck::NothingNewer) {
+            self.now().stuck.insert(id.to_owned(), why.clone());
+        }
+    }
+
+    async fn put_in(
+        &self,
+        id: &str,
+        patience: Patience,
+        agreed: Agreed,
+        batch: Option<(&BatchItem, &AtomicBool)>,
+    ) -> Result<String, Stuck> {
+        let stop = batch.map(|(_, stop)| stop);
+        let stopped = || stop.is_some_and(|stop| stop.load(Ordering::Acquire));
         if self.index().is_err() && agreed != Agreed::OnlyByItself {
-            self.refresh().await?;
+            while_wanted(stop, self.refresh()).await?;
+            if self.now().is_checking {
+                return Err(Stuck::Busy);
+            }
         }
         let (index, _) = self.index()?;
         let listing = index.get(id).ok_or(Stuck::NothingNewer)?;
-        let release = self.wanted(listing, agreed)?;
-        if agreed == Agreed::OnlyByItself {
-            (self.tell)();
+        let installed = self.installed(id);
+        if let Some((item, _)) = batch
+            && (stopped() || item.official_only && !listing.official
+                || item.mode != BatchMode::Stage && (installed.is_some() || self.was_installed(id)))
+        {
+            return Err(Stuck::NothingNewer);
         }
-        let bytes = self.download(id, release).await?;
+        let release = self.wanted(listing, agreed, installed.as_ref())?;
+        let bytes = while_wanted(stop, self.download(id, release)).await?;
+        if stopped() {
+            return Err(Stuck::NothingNewer);
+        }
         self.does(id, Doing::Installing);
-        let source = if listing.official { Source::Official } else { Source::Market };
-        let done = self.install(id, release, bytes, source, patience).await;
-        if let Err(Stuck::Refused(_) | Stuck::Damaged(_)) = &done {
-            self.remember(id, |known| known.refused = Some(release.version_text().to_owned()));
+        let checked = Self::unpack(id, release, bytes).await;
+        let (folder, package) = match checked {
+            Ok(found) => found,
+            Err(why) => {
+                self.refused(id, release, &why);
+                return Err(why);
+            }
+        };
+        if batch.is_some_and(|(item, _)| item.mode == BatchMode::Stage) {
+            return Ok(release.version_text().to_owned());
         }
-        done?;
+        if release.runtime == PluginRuntime::Node && !stopped() {
+            while_wanted(stop, self.prepare_node(id)).await?;
+            self.does(id, Doing::Installing);
+        }
+        if stopped() || installed.is_none() && (self.installed(id).is_some() || batch.is_some() && self.was_installed(id)) {
+            return Err(Stuck::NothingNewer);
+        }
+        let (current, _) = self.index()?;
+        let candidate = current.get(id).ok_or(Stuck::NothingNewer)?;
+        if self.wanted(candidate, agreed, installed.as_ref())? != release {
+            return Err(Stuck::NothingNewer);
+        }
+        let source = if listing.official { Source::Official } else { Source::Market };
+        let first = installed.is_none() && listing.official;
+        let previous = self.now().previous.get(id).cloned().filter(|_| first);
+        let off = batch.is_some_and(|(item, _)| item.mode == BatchMode::KeepOff)
+            || first && previous.as_ref().map_or_else(|| package.manifest.off_at_first(), |old| !old.on);
+        let done = self.install(folder.path().to_owned(), source, patience, installed, off).await;
+        if let Err(why) = done {
+            self.refused(id, release, &why);
+            return Err(why);
+        }
         self.remember(id, |known| {
             known.pin = author::pin(listing, release, Some(&known.pin));
+            known.installed_once = true;
             known.refused = None;
         });
+        if let Some(previous) = previous {
+            for (key, value) in previous.settings {
+                if let Err(error) = self.kernel.adopt(id, key, value.into()) {
+                    log::warn!("{id}: {key} could not be restored: {error}");
+                }
+            }
+        }
+        let part = super::fetch::part_of(&self.kept.downloads(), &release.sha256);
+        let _ = tokio::task::spawn_blocking(move || {
+            let _ = std::fs::remove_file(part);
+            drop(folder);
+        }).await;
         if self.now().revoked.stops(id, release.version_text()).is_none()
             && let Err(error) = self.kernel.no_longer_revoked(id).await
         {
             log::warn!("{id}: {error}");
         }
         Ok(release.version_text().to_owned())
+    }
+
+    fn refused(&self, id: &str, release: &Release, why: &Stuck) {
+        if matches!(why, Stuck::Refused(_) | Stuck::Damaged(_)) {
+            self.remember(id, |known| known.refused = Some(release.version_text().to_owned()));
+        }
+    }
+
+    async fn install(
+        &self,
+        folder: PathBuf,
+        source: Source,
+        patience: Patience,
+        installed: Option<Plugin>,
+        off: bool,
+    ) -> Result<(), Stuck> {
+        let done = match installed {
+            Some(was) => self.kernel.install_checked(folder, source, patience, Some(was)).await,
+            None => self.kernel.install_missing(folder, source, patience, off).await,
+        };
+        done.map(drop).map_err(|error| match error {
+            InstallError::Changed => Stuck::NothingNewer,
+            InstallError::Failed(why) => Stuck::Disk(why),
+            InstallError::Refused(why) => Stuck::Refused(why),
+        })
+    }
+
+    pub async fn install_file(&self, folder: PathBuf, official: bool) -> Result<bool, Stuck> {
+        let package = Package::read_for_install(&folder).map_err(|error| match error {
+            InstallError::Changed => Stuck::NothingNewer,
+            InstallError::Failed(why) => Stuck::Disk(why),
+            InstallError::Refused(why) => Stuck::Damaged(why),
+        })?;
+        let id = &*package.id;
+        let _busy = self.busy(id)?;
+        let result = async {
+            let installed = self.installed(id);
+            let source = if official { Source::Official } else { Source::File };
+            source.may_bring(id).map_err(Stuck::Refused)?;
+            if !package.runs_here() {
+                return Err(Stuck::Refused(format!("{id} does not run on this system")));
+            }
+            if package.manifest.runtime == PluginRuntime::Node {
+                self.prepare_node(id).await?;
+            }
+            if official {
+                self.allows(id, &package.manifest.version)?;
+                if self.installed(id).is_some_and(|was| super::is_older(&package.manifest.version, &was.version)) {
+                    return Err(Stuck::NothingNewer);
+                }
+            }
+            self.does(id, Doing::Installing);
+            self.install(folder, source, Patience::User, installed, false).await?;
+            self.remember(id, |known| known.installed_once = true);
+            Ok(matches!(self.kernel.status(id), Some(app_kernel::Status::Off { why: Some(_) })))
+        }.await;
+        self.report(id, &result);
+        result
     }
 
     fn remember(&self, id: &str, change: impl FnOnce(&mut Known)) {
@@ -127,18 +291,28 @@ impl Market {
             }
         };
         let wanted = Wanted { url: &release.url, sha256: &release.sha256, size: release.size };
-        let came = self.fetcher.package(wanted, &self.kept.downloads(), Arc::new(told)).await;
-        came.map_err(|why| if why == NOT_IT { Stuck::NotTrusted(why) } else { Stuck::Offline(why) })
+        self.fetcher.package(wanted, &self.kept.downloads(), Arc::new(told)).await
     }
 
-    async fn install(&self, id: &str, release: &Release, bytes: Vec<u8>, source: Source, patience: Patience) -> Result<(), Stuck> {
+    async fn unpack(
+        id: &str,
+        release: &Release,
+        bytes: Vec<u8>,
+    ) -> Result<(tempfile::TempDir, Package), Stuck> {
         let work = move || {
             let folder = tempfile::tempdir().map_err(|error| Stuck::Disk(error.to_string()))?;
             unpack_bytes(&bytes, folder.path(), &[]).map_err(|refused| match refused {
                 crate::Refused::Disk(error) => Stuck::Disk(error),
                 other => Stuck::Damaged(other.to_string()),
             })?;
-            let package = Package::read(folder.path()).map_err(Stuck::Damaged)?;
+            let package = Package::read_for_install(folder.path()).map_err(|error| match error {
+                InstallError::Changed => Stuck::NothingNewer,
+                InstallError::Failed(why) => Stuck::Disk(why),
+                InstallError::Refused(why) => Stuck::Damaged(why),
+            })?;
+            if !package.runs_here() {
+                return Err(Stuck::Refused(format!("{} does not run on this system", package.id)));
+            }
             Ok((folder, package))
         };
         let unpacked = tokio::task::spawn_blocking(work).await;
@@ -151,17 +325,13 @@ impl Market {
                 release.version_text()
             )));
         }
-        let now = self.installed(id).and_then(|plugin| semver::Version::parse(&plugin.version).ok());
-        if now.is_some_and(|now| release.version.cmp_precedence(&now).is_le()) {
-            return Err(Stuck::NothingNewer);
+        if package.manifest.runtime != release.runtime {
+            return Err(Stuck::Damaged(format!(
+                "{id}: 插件类型和目录不符 / runtime mismatch: plugin.toml = {}, index = {}",
+                package.manifest.runtime.as_str(),
+                release.runtime.as_str()
+            )));
         }
-        let done = self.kernel.install_from(folder.path().to_owned(), source, patience).await;
-        let part = super::fetch::part_of(&self.kept.downloads(), &release.sha256);
-        let _ = tokio::task::spawn_blocking(move || {
-            let _ = std::fs::remove_file(part);
-            drop(folder);
-        })
-        .await;
-        done.map(drop).map_err(Stuck::Refused)
+        Ok((folder, package))
     }
 }

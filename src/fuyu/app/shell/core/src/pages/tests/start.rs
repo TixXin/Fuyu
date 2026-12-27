@@ -72,6 +72,35 @@ fn a_last_page_that_sits_on_a_side_is_not_where_the_island_opens() {
 }
 
 #[test]
+fn an_island_without_visible_pages_only_opens_an_explicit_enabled_target() {
+    let mut pages = [Page::new(HOME, 0), Page::new("music", 1), Page::new("off", 2)];
+    pages[2].enabled = false;
+    let mut saved = layout(&[], &[HOME]);
+    saved.set_dock("music", Dock::Left);
+    let view = Book {
+        sides: Sides { left: true, right: false },
+        ..book(&pages, &saved)
+    };
+    for start in [StartPage::Last, StartPage::Home, StartPage::Fixed, StartPage::Active] {
+        for last in [HOME, "music", "off", "gone"] {
+            let request = Opening {
+                start,
+                last: Some(last),
+                fixed: Some("music"),
+                active: Some(HOME),
+                home: Some(HOME),
+                urgent: None,
+            };
+            assert_eq!(request.page(&view), None, "{start:?} with {last}");
+        }
+    }
+    let urgent = |page| Opening { urgent: Some(page), ..opening(StartPage::Last) };
+    assert_eq!(urgent(HOME).page(&view), Some(HOME));
+    assert_eq!(urgent("music").page(&view), Some("music"));
+    assert_eq!(urgent("off").page(&view), None);
+}
+
+#[test]
 fn a_fixed_page_opens_while_it_can_be_shown() {
     let plain = PageLayout::default();
     let fixed = |page| Opening {

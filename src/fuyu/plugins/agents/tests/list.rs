@@ -8,7 +8,7 @@ use fuyu_contracts_agents::{Session, Status, agents::Key};
 use serde_json::json;
 
 fn key(id: &str) -> Key {
-    Key { agent: "claudeCode".into(), id: id.into() }
+    Key::new("claudeCode".into(), id.into())
 }
 
 fn world(sessions: &[(&str, Status)]) -> World {
@@ -16,7 +16,7 @@ fn world(sessions: &[(&str, Status)]) -> World {
     let made: Vec<Session> = sessions
         .iter()
         .enumerate()
-        .map(|(at, (id, status))| session("claudeCode", id, *status, NOW + 100 - at as u64))
+        .map(|(at, (id, status))| session("claudeCode", id, status.clone(), NOW + 100 - at as u64))
         .collect();
     world.put(CLAUDE, made);
     world.show(true);
@@ -129,10 +129,7 @@ fn the_command_goes_round_what_waits_and_says_when_nothing_does() {
 #[test]
 fn a_child_follows_its_parent_and_takes_no_place_of_its_own() {
     let mut world = World::new();
-    let made = |id: &str, parent: &str, ago: u64| Session {
-        parent_id: parent.into(),
-        ..session("claudeCode", id, Status::Working, NOW + 100 - ago)
-    };
+    let made = |id: &str, parent: &str, ago: u64| session("claudeCode", id, Status::Working, NOW + 100 - ago).with_parent_id(parent.into());
     world.put(CLAUDE, vec![made("orphan", "gone", 0), made("kid", "root", 1), made("other", "", 2), made("root", "", 3)]);
     world.show(true);
     assert_eq!(world.ids(), ["orphan", "other", "root", "kid"]);
@@ -143,7 +140,7 @@ fn a_child_follows_its_parent_and_takes_no_place_of_its_own() {
 #[test]
 fn a_reply_that_hands_the_turn_back_needs_the_user() {
     let mut world = World::new();
-    let back = Session { your_turn: true, ..session("claudeCode", "a", Status::Done, NOW + 2) };
+    let back = session("claudeCode", "a", Status::Done, NOW + 2).with_your_turn(true);
     world.put(CLAUDE, vec![back, session("claudeCode", "b", Status::Done, NOW + 1)]);
     world.show(true);
     assert!(world.page().contains("轮到你"));

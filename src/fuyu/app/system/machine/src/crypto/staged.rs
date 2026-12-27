@@ -67,7 +67,7 @@ impl Crypto {
         if self.run(plugin) != run {
             return Err(stopped().into());
         }
-        let Stage { job, data } = stage;
+        let Stage { job, data, .. } = stage;
         if job == 0 {
             return jobs.start(plugin, data.0);
         }

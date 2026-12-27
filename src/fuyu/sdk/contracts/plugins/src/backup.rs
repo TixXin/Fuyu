@@ -11,6 +11,7 @@ pub const SERVICE: &str = "backup/v1";
 /// Why a backup was made.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Reason {
     /// Before the first start of a new version.
     #[default]
@@ -19,11 +20,14 @@ pub enum Reason {
     Asked,
     /// Right before another backup was put back.
     BeforeRestore,
+    #[serde(other)]
+    Unknown,
 }
 
 /// One backup of all the data.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Backup {
     /// Its name, which is what `restore` takes.
     pub name: String,
@@ -38,22 +42,45 @@ pub struct Backup {
     /// How large those files are together. Backups share equal files, so the disk holds less.
     pub bytes: u64,
     /// Files that could not come along, as paths inside the data folder.
+    #[serde(deserialize_with = "fuyu_api::read_items")]
     pub left_out: Vec<String>,
 }
 
+impl Backup {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Backup {
+    with_name => name: String,
+    with_version => version: String,
+    with_made_at => made_at: i64,
+    with_reason => reason: Reason,
+    with_files => files: u32,
+    with_bytes => bytes: u64,
+    with_left_out => left_out: Vec<String>,
+});
+
 /// Which backup to go back to.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[non_exhaustive]
 pub struct Restore {
     /// The name of the backup.
     pub name: String,
+}
+
+impl Restore {
+    pub const fn new(name: String) -> Self {
+        Self { name }
+    }
 }
 
 service! {
     /// The backups of the main program.
     pub trait Backups as BackupsV1 = "backup/v1" {
         /// Every backup that is whole, the newest first.
-        async fn list(()) -> Vec<Backup>;
+        async fn list(()) -> Vec<Backup>, items;
         /// Back everything up now. The oldest backups make room. Fails with `no-room` when the
         /// disk is too full.
         async fn make(()) -> Backup, within 900;

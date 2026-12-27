@@ -1,26 +1,76 @@
 use std::{collections::HashMap, sync::Arc};
 
 use app_kernel::{Kernel, Placed, Plugin};
-use app_shell_core::{
-    bar::{line::pieces, text::text_units},
-    open::session::OpenedBy,
-};
+use app_shell_core::bar::{line::pieces, text::text_units};
 use app_shell_ui::{Island, LineEntry};
-use fuyu_api::{Point, Surface};
-use fuyu_view::{Banner, Line, Node, Trail, check};
+use fuyu_api::{Closed, DeliveryState, Point, Surface};
+use fuyu_view::{BYTE_LIMIT, Banner, Broken, Line, Node, Trail, check};
 use gpui::{App, Context, SharedString, Window};
+use serde::de::DeserializeOwned;
 
 use super::{
     assets,
+    failed::Fallback,
     convert::{self, Assets},
+    inspect::DrawnBanner,
     pages::first_page,
-    pictures,
     bridge::{At, Bridge},
     takes::Takes,
 };
 
-pub(super) fn read<T: serde::de::DeserializeOwned>(placed: &Placed) -> Option<T> {
-    serde_json::from_str(placed.content.get())
+const _: () = assert!(app_kernel::most(Point::Banner) == app_shell_core::arbiter::banner::PER_PLUGIN);
+
+pub(super) trait Reply: DeserializeOwned {
+    fn validate(&self) -> Result<(), Broken> {
+        Ok(())
+    }
+}
+
+impl Reply for Node {
+    fn validate(&self) -> Result<(), Broken> {
+        check(self)
+    }
+}
+
+impl Reply for fuyu_view::Rows {
+    fn validate(&self) -> Result<(), Broken> {
+        fuyu_view::check_rows(&self.rows)
+    }
+}
+
+impl Reply for Trail {
+    fn validate(&self) -> Result<(), Broken> {
+        if let Some(sung) = &self.sung {
+            sung.line.check_time()?;
+            sung.playhead.check_time()?;
+        }
+        Ok(())
+    }
+}
+
+impl Reply for Banner {
+    fn validate(&self) -> Result<(), Broken> {
+        if let Some(content) = &self.content {
+            check(content)?;
+        }
+        self.buttons.iter().try_for_each(|button| check(&Node::from(button.clone())))
+    }
+}
+
+impl Reply for Line {}
+impl Reply for fuyu_view::Hover {}
+
+pub(super) fn decode<T: Reply>(bytes: &[u8]) -> Result<T, String> {
+    if bytes.len() > BYTE_LIMIT {
+        return Err(format!("view exceeds {BYTE_LIMIT} bytes"));
+    }
+    let value: T = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
+    value.validate().map_err(|error| error.to_string())?;
+    Ok(value)
+}
+
+fn read<T: Reply>(placed: &Placed) -> Option<T> {
+    decode(placed.content.get().as_bytes())
         .inspect_err(|error| log::warn!("plugins: {} put something unreadable at {}: {error}", placed.plugin, placed.surface.id))
         .ok()
 }
@@ -35,23 +85,62 @@ fn said(line: &Line) -> String {
     pieces(line.spans.iter().map(|span| span.text.as_str())).concat()
 }
 
-type Svgs = Box<dyn Fn(&str) -> Option<Arc<[u8]>>>;
+type Svgs = Box<dyn Fn(&str) -> Option<app_kit::icon::IconSource>>;
 type Pictures = Box<dyn Fn(&str) -> Option<SharedString>>;
+type PlacedItems<T> = Vec<(Placed, T)>;
 
 impl Bridge {
-    pub(super) fn finders(&self, kernel: &Arc<Kernel>, plugin: &Arc<str>) -> (Svgs, Pictures) {
-        let find = assets::pictures(kernel, Arc::clone(plugin), self.data.borrow().clone());
-        (Box::new(assets::of(kernel, plugin)), Box::new(pictures::given(find)))
+    pub(super) fn finders(&self, kernel: &Arc<Kernel>, placed: &Placed, cx: &mut App) -> (Svgs, Pictures) {
+        let at = At { plugin: placed.plugin.clone(), surface: placed.surface.clone() };
+        self.pictures.renew(&at, Some(placed.revision), cx);
+        let find = assets::pictures(kernel, placed.plugin.clone(), self.data.borrow().clone());
+        (Box::new(self.svgs.following(kernel, placed.plugin.clone())), Box::new(self.pictures.given(at, find)))
     }
 
     pub(super) fn placed(&self, at: &At, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
+        if at.surface.point != Point::Banner {
+            self.pictures.forget(at, cx);
+        }
         match at.surface.point {
             Point::Banner => self.banner_placed(at, island, window, cx),
-            Point::Collapsed => self.trails(island, cx),
-            Point::Line => self.lines(island, cx),
-            Point::Hover => self.hovers(island, cx),
+            Point::Collapsed => self.read_all(Point::Collapsed, Self::trails, cx),
+            Point::Line => self.read_all(Point::Line, Self::lines, cx),
+            Point::Hover => self.read_all(Point::Hover, Self::hovers, cx),
             _ => {}
         }
+    }
+
+    pub(super) fn read_all<T: Reply + Fallback + Send + 'static>(
+        &self,
+        point: Point,
+        show: fn(&Self, PlacedItems<T>, &mut Island, &mut Context<Island>),
+        cx: &mut Context<Island>,
+    ) {
+        let Some(kernel) = self.kernel() else { return };
+        let placed = kernel.placed(point);
+        let revisions: Vec<_> = placed.iter().map(|one| one.revision).collect();
+        let decoded = cx.background_executor().spawn(async move {
+            placed.into_iter().map(|one| {
+                let value = read::<T>(&one);
+                (one, value)
+            }).collect::<Vec<_>>()
+        });
+        let me = self.me.clone();
+        cx.spawn(async move |island, cx| {
+            let items = decoded.await;
+            let Some(bridge) = me.upgrade() else { return };
+            if kernel.placed(point).iter().map(|one| one.revision).eq(revisions) {
+                bridge.failed.borrow_mut().retain(|at| at.surface.point != point);
+                let items = items.into_iter().map(|(one, value)| {
+                    let drawn = value.unwrap_or_else(|| {
+                        bridge.failed.borrow_mut().insert(At { plugin: one.plugin.clone(), surface: one.surface.clone() });
+                        T::missing(bridge.chinese.get())
+                    });
+                    (one, drawn)
+                }).collect();
+                drop(island.update(cx, |island, cx| show(&bridge, items, island, cx)));
+            }
+        }).detach();
     }
 
     pub(super) fn banners(&self, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
@@ -62,50 +151,126 @@ impl Bridge {
         }
     }
 
+    pub fn banner_revision(&self, plugin: &str, id: &str) -> Option<u64> {
+        let at = At::new(plugin, Point::Banner, id);
+        let revision = self.drawn_revision(&at)?;
+        (self.kernel()?.banner_revision(plugin, id) == Some(revision)).then_some(revision)
+    }
+
+    fn banner_drawn(&self, at: &At, revision: u64) -> bool {
+        self.drawn_revision(at) == Some(revision) && !self.failed.borrow().contains(at)
+    }
+
     fn banner_placed(&self, at: &At, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
         let Some(kernel) = self.kernel() else { return };
         let there = kernel.placed(Point::Banner).into_iter().find(|placed| placed.plugin == at.plugin && placed.surface == at.surface);
         let Some(there) = there else {
-            if self.drawn.borrow_mut().remove(at).is_some() {
+            self.pending_banners.borrow_mut().remove(at);
+            if self.drawn.borrow().contains_key(at) {
+                self.release_banner(at, cx);
                 island.withdraw(&at.plugin, &at.surface.id, window, cx);
             }
             return;
         };
-        if self.drawn.borrow().get(at) == Some(&there.revision) {
+        let revision = there.revision;
+        if self.banner_drawn(at, revision)
+            || self.pending_banners.borrow_mut().insert(at.clone(), revision) == Some(revision)
+        {
             return;
         }
-        self.drawn.borrow_mut().insert(at.clone(), there.revision);
-        let Some(banner) = read::<Banner>(&there) else { return };
-        if let Some(content) = &banner.content {
-            self.draw(at, content.as_ref().clone(), window, cx);
-        }
-        let page = first_page(&kernel, &at.plugin);
-        let now = cx.background_executor().utc_now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-        let arrival = convert::Arrival { by_user: there.by_user, at: now.as_secs_f64() * 1000.0 };
-        let (svg, picture) = self.finders(&kernel, &at.plugin);
-        let notice = convert::notice(&at.plugin, &at.surface.id, &banner, page, arrival, Assets { svg: &svg, picture: &picture });
-        let reply = island.notify_user(notice, window, cx);
-        log::debug!("plugins: banner {} of {}: {reply:?}", at.surface.id, at.plugin);
+        self.forget_inspection(at);
+        let (me, at) = (self.me.clone(), at.clone());
+        let decoded = cx.background_executor().spawn(async move {
+            let banner = read::<Banner>(&there);
+            (there, banner)
+        });
+        cx.spawn_in(window, async move |island, cx| {
+            let (there, banner) = decoded.await;
+            let Some(bridge) = me.upgrade() else { return };
+            if bridge.pending_banners.borrow().get(&at) != Some(&revision) {
+                return;
+            }
+            bridge.pending_banners.borrow_mut().remove(&at);
+            if kernel.banner_revision(&at.plugin, &at.surface.id) != Some(revision)
+                || bridge.banner_drawn(&at, revision)
+            {
+                return;
+            }
+            let failed = banner.is_none();
+            if failed {
+                kernel.banner_failed(&at.plugin, &at.surface.id, revision);
+            }
+            let report = |state| {
+                if !failed {
+                    kernel.banner_delivery(&at.plugin, &at.surface.id, revision, state);
+                } else if state == DeliveryState::Unavailable {
+                    kernel.retire_banner(&at.plugin, &at.surface.id, revision);
+                }
+            };
+            let result = island.update_in(cx, |island, window, cx| {
+                use app_shell_core::arbiter::desk::Reply;
+                bridge.failed.borrow_mut().remove(&at);
+                let page = banner.as_ref().and_then(|_| first_page(&kernel, &at.plugin));
+                let banner = banner.unwrap_or_else(|| bridge.failed_banner(&at));
+                let now = cx.background_executor().utc_now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+                let arrival = convert::Arrival { by_user: there.by_user, at: now.as_secs_f64() * 1000.0 };
+                let (svg, picture) = bridge.finders(&kernel, &there, cx);
+                let mut notice = convert::notice(&at.plugin, &at.surface.id, &banner, page, arrival, Assets { svg: &svg, picture: &picture });
+                notice.banner.revision = revision;
+                let request = notice.banner.is_request();
+                bridge.drawn.borrow_mut().insert(at.clone(), DrawnBanner::new(revision));
+                let reply = island.notify_user(notice, window, cx);
+                log::debug!("plugins: banner {} of {}: {reply:?}", at.surface.id, at.plugin);
+                match reply {
+                    Reply::Shown | Reply::Queued { .. } => {
+                        bridge.offer_inspection(&at, island, banner.on);
+                        bridge.views.borrow_mut().remove(&at);
+                        bridge.refresh.borrow_mut().cancel(&at);
+                        bridge.unbind(&at, cx);
+                        if let Some(content) = banner.content {
+                            bridge.draw(&at, *content, window, cx);
+                        }
+                        report(if reply == Reply::Shown { DeliveryState::Shown } else { DeliveryState::Queued });
+                    }
+                    Reply::Nowhere | Reply::Refused(_) => {
+                        if request {
+                            kernel.finish_banner(&at.plugin, &at.surface.id, revision, Closed::HandedBack);
+                        } else {
+                            report(DeliveryState::Unavailable);
+                        }
+                        bridge.release_banner(&at, cx);
+                        island.withdraw(&at.plugin, &at.surface.id, window, cx);
+                    }
+                }
+            });
+            if result.is_err() {
+                report(DeliveryState::Unavailable);
+            }
+        }).detach();
     }
 
     pub(super) fn toast_opened(&self, plugin: &str, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
         let Some(kernel) = self.kernel() else { return };
-        let Some(key) = first_page(&kernel, plugin) else { return };
-        if island.is_hidden()
-            && let Some(show) = &*self.wanted.borrow()
-        {
-            show();
+        if first_page(&kernel, plugin).is_none() {
+            return;
         }
-        island.open_at(Some(&key), OpenedBy::Click, window, cx);
+        if island.is_hidden() {
+            if island.open_beside(plugin, cx) {
+                return;
+            }
+            if let Some(show) = &*self.wanted.borrow() {
+                show();
+            }
+        }
+        island.open_page_of(plugin, window, cx);
     }
 
     pub(super) fn draw(&self, at: &At, tree: Node, window: &mut Window, cx: &mut App) {
-        if let Err(broken) = check(&tree) {
-            log::warn!("plugins: {} drew {} wrongly: {broken}", at.plugin, at.surface.id);
-            return;
-        }
         let Some(kernel) = self.kernel() else { return };
         let is_new_page = at.surface.point == Point::IslandPage && self.element(at).is_none();
+        if at.surface.point != Point::Banner {
+            self.pictures.renew(at, None, cx);
+        }
         let view = self.view(&kernel, at, cx);
         let (takes, escape) = (Takes::of(&tree), tree.escape().cloned());
         view.update(cx, |page, cx| {
@@ -114,17 +279,17 @@ impl Bridge {
                 page.focus_box_once_drawn(cx);
             }
         });
+        self.bind(at, &view, cx);
         self.takes_now(at, takes);
         self.escape_now(at, escape);
     }
 
-    pub(super) fn trails(&self, island: &mut Island, cx: &mut Context<Island>) {
+    pub(super) fn trails(&self, items: PlacedItems<Trail>, island: &mut Island, cx: &mut Context<Island>) {
         let Some(kernel) = self.kernel() else { return };
         let mut entries = Vec::new();
         let mut presses = Vec::new();
-        for (rank, placed) in kernel.placed(Point::Collapsed).into_iter().enumerate() {
-            let Some(trail) = read::<Trail>(&placed) else { continue };
-            let (svg, picture) = self.finders(&kernel, &placed.plugin);
+        for (rank, (placed, trail)) in items.into_iter().enumerate() {
+            let (svg, picture) = self.finders(&kernel, &placed, cx);
             let page = first_page(&kernel, &placed.plugin);
             let entry = convert::entry(&placed.plugin, &placed.surface.id, &trail, rank as u32, page, Assets { svg: &svg, picture: &picture });
             presses.push((entry.key.clone(), trail.on));
@@ -134,16 +299,15 @@ impl Bridge {
         island.set_trail(entries, cx);
     }
 
-    pub(super) fn lines(&self, island: &mut Island, cx: &mut Context<Island>) {
+    pub(super) fn lines(&self, items: PlacedItems<Line>, island: &mut Island, cx: &mut Context<Island>) {
         let Some(kernel) = self.kernel() else { return };
         let plugins = kernel.plugins();
         let before = self.widest.take();
         let mut widest = HashMap::new();
         let mut entries = Vec::new();
         let mut presses = Vec::new();
-        for placed in kernel.placed(Point::Line) {
-            let Some(line) = read::<Line>(&placed) else { continue };
-            let (svg, picture) = self.finders(&kernel, &placed.plugin);
+        for (placed, line) in items {
+            let (svg, picture) = self.finders(&kernel, &placed, cx);
             let page = first_page(&kernel, &placed.plugin);
             let entry = convert::line(&placed.plugin, &placed.surface.id, &line, page, Assets { svg: &svg, picture: &picture });
             let now = said(&line);
@@ -159,5 +323,78 @@ impl Bridge {
         *self.widest.borrow_mut() = widest;
         self.pressable(Point::Line, presses);
         island.set_lines(entries, cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use app_shell_ui::{Deed, Host};
+    use gpui::AppContext;
+    use super::*;
+    use fuyu_view::{BYTE_LIMIT, Rows, button, row_item, text};
+
+    #[test]
+    fn a_placed_view_is_limited_by_its_original_json_bytes() {
+        let placed = |extra: usize| {
+            let mut banner = Banner::new().with_title("中".into());
+            let used = serde_json::to_vec(&banner).unwrap().len();
+            banner.title.push_str(&"x".repeat(BYTE_LIMIT - used + extra));
+            Placed {
+                plugin: "demo".into(),
+                surface: Surface::new(Point::Banner, "notice"),
+                content: serde_json::value::to_raw_value(&banner).unwrap().into(),
+                revision: 1,
+                by_user: false,
+            }
+        };
+        assert!(read::<Banner>(&placed(0)).is_some());
+        assert!(read::<Banner>(&placed(1)).is_none());
+    }
+
+    #[test]
+    fn pages_and_rows_check_bytes_before_parsing_and_structure_before_delivery() {
+        let mut tree = serde_json::to_vec(&Node::from(text("页"))).unwrap();
+        let mut rows = serde_json::to_vec(&Rows::new().with_from(0).with_rows(vec![row_item("a", "行")])).unwrap();
+        tree.resize(BYTE_LIMIT, b' ');
+        rows.resize(BYTE_LIMIT, b' ');
+        assert!(decode::<Node>(&tree).is_ok());
+        assert!(decode::<Rows>(&rows).is_ok());
+        tree.push(b' ');
+        rows.push(b' ');
+        assert!(decode::<Rows>(&rows).is_err());
+        let oversized = decode::<Node>(&tree).unwrap_err();
+        tree[0] = b'!';
+        assert_eq!(decode::<Node>(&tree).unwrap_err(), oversized);
+        let unnamed = Node::from(button(""));
+        assert!(decode::<Node>(&serde_json::to_vec(&unnamed).unwrap()).is_err());
+        let banner = Banner::new().with_content(Some(Box::new(unnamed)));
+        assert!(decode::<Banner>(&serde_json::to_vec(&banner).unwrap()).is_err());
+        let twice = Rows::new().with_from(0).with_rows(vec![row_item("a", "甲"), row_item("a", "乙")]);
+        assert!(decode::<Rows>(&serde_json::to_vec(&twice).unwrap()).is_err());
+    }
+
+    #[gpui::test]
+    fn invalid_replacements_are_rejected_and_closed_banners_lose_their_page(cx: &mut gpui::TestAppContext) {
+        let bad = Banner::new().with_title("new".into()).with_content(Some(Box::new(button("").into())));
+        assert!(bad.validate().is_err());
+        let bad_button = Banner::new().with_buttons(vec![button("")]);
+        assert!(bad_button.validate().is_err());
+        let (bridge, _) = Bridge::new(false);
+        let at = At::new("one", Point::Banner, "question");
+        cx.update(|cx| {
+            bridge.views.borrow_mut().insert(at.clone(), cx.new(|_| app_render::Page::new(|_| {})));
+            bridge.drawn.borrow_mut().insert(at.clone(), DrawnBanner::new(1));
+            bridge.failed_banner(&at);
+            assert!(!bridge.banner_drawn(&at, 1));
+            bridge.pending_banners.borrow_mut().insert(at.clone(), 2);
+            bridge.told(Deed::BannerClosed {
+                plugin: "one".into(), id: "question".into(),
+                why: app_shell_core::arbiter::banner::Closed::Dismissed,
+            }, cx);
+            assert!(bridge.element(&at).is_none());
+            assert!(!bridge.failed.borrow().contains(&at));
+            assert!(!bridge.drawn.borrow().contains_key(&at));
+            assert!(!bridge.pending_banners.borrow().contains_key(&at));
+        });
     }
 }

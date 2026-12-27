@@ -25,7 +25,7 @@ use app_system_base::{
     subscription::Subscription,
 };
 use fuyu_system_desktop::permission::{
-    ACCESSIBILITY, AUTOMATION, Changed, NAMES, PASTEBOARD, SCREEN_RECORDING, State,
+    ACCESSIBILITY, AUTOMATION, Changed, NAMES, NOTIFICATIONS, PASTEBOARD, SCREEN_RECORDING, State,
 };
 
 pub use service::PermissionService;
@@ -81,11 +81,7 @@ impl Watch {
         }
         let before = self.seen.insert(key.clone(), state);
         if before.is_some_and(|before| before != state) {
-            let told = Changed {
-                name: key.0.to_owned(),
-                target: key.1,
-                state,
-            };
+            let told = Changed::new(key.0.to_owned(), state).with_target(key.1);
             for out in self.listeners.values() {
                 let _ = out.send(&told);
             }
@@ -98,6 +94,7 @@ impl Watch {
 }
 
 pub struct Permissions {
+    notifications: Option<fn() -> Option<State>>,
     grants: Arc<dyn Grants>,
     poller: Poller,
     pace: Pace,
@@ -118,11 +115,25 @@ impl Permissions {
 
     pub fn paced(grants: Arc<dyn Grants>, poller: Poller, pace: Pace) -> Self {
         Self {
+            notifications: None,
             grants,
             poller,
             pace,
             watch: Mutex::default(),
         }
+    }
+
+    pub fn with_notifications(mut self, read: fn() -> Option<State>) -> Self {
+        self.notifications = Some(read);
+        self.lock().note((NOTIFICATIONS, None), State::Unknown);
+        self
+    }
+
+    fn look(&self, name: &str, target: Option<&str>) -> Option<State> {
+        if name == NOTIFICATIONS && let Some(read) = self.notifications {
+            return read();
+        }
+        self.grants.look(name, target)
     }
 
     fn lock(&self) -> MutexGuard<'_, Watch> {
@@ -137,12 +148,12 @@ impl Permissions {
         if target.is_some_and(|target| target.len() > LONGEST_TARGET) {
             return Err(Error::invalid("the target is too long"));
         }
-        let Some(state) = self.grants.look(name, target) else {
+        let Some(state) = self.look(name, target) else {
             let key = (name, target.map(str::to_owned));
             let last = self.lock().seen.get(&key).copied();
             return Ok(last.unwrap_or(State::Unknown));
         };
-        if WATCHED.contains(&name) || target.is_some() {
+        if WATCHED.contains(&name) || target.is_some() || (name == NOTIFICATIONS && self.notifications.is_some()) {
             let mut watch = self.lock();
             watch.note((name, target.map(str::to_owned)), state);
             if watch.task.is_none() && !watch.listeners.is_empty() && watch.lacks_something() {
@@ -232,12 +243,13 @@ impl Permissions {
             }
             let programs = watch.seen.keys().filter(|key| key.1.is_some()).cloned();
             let own = WATCHED.into_iter().map(|name| (name, None));
-            own.chain(programs).collect()
+            let notifications = self.notifications.map(|_| (NOTIFICATIONS, None));
+            own.chain(notifications).chain(programs).collect()
         };
         let looks: Vec<(Key, State)> = keys
             .into_iter()
             .filter_map(|key| {
-                let state = self.grants.look(key.0, key.1.as_deref())?;
+                let state = self.look(key.0, key.1.as_deref())?;
                 Some((key, state))
             })
             .collect();

@@ -12,8 +12,25 @@ use crate::{
     subscription::Subscription,
 };
 
+type Confirmation = Arc<dyn Fn() + Send + Sync>;
+
 pub trait Events: Send + Sync {
     fn emit(&self, owner: &str, service: &str, event: &str, body: Value) -> bool;
+
+    fn emit_confirmed(
+        &self,
+        owner: &str,
+        service: &str,
+        event: &str,
+        body: Value,
+        done: Confirmation,
+    ) -> bool {
+        let sent = self.emit(owner, service, event, body);
+        if sent {
+            done();
+        }
+        sent
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -55,7 +72,7 @@ impl Events for Recorder {
     }
 }
 
-type Sink = Arc<dyn Fn(Value) -> bool + Send + Sync>;
+type Sink = Arc<dyn Fn(Value, Option<Confirmation>) -> bool + Send + Sync>;
 
 #[derive(Default)]
 struct Open {
@@ -81,8 +98,11 @@ impl Streams {
         let streams = self.clone();
         let key = (owner.to_owned(), service.to_owned(), event.to_owned());
         hold(move || {
-            let sink: Sink = Arc::new(move |body| {
-                serde_json::from_value::<T>(body).is_ok_and(|body| out.send(&body).is_ok())
+            let sink: Sink = Arc::new(move |body, done| {
+                serde_json::from_value::<T>(body).is_ok_and(|body| match done {
+                    Some(done) => out.send_confirmed(&body, done).is_ok(),
+                    None => out.send(&body).is_ok(),
+                })
             });
             let id = {
                 let mut open = lock(&streams.0);
@@ -100,16 +120,30 @@ impl Streams {
             }))
         })
     }
+
+    fn sink(&self, owner: &str, service: &str, event: &str) -> Option<Sink> {
+        let key = (owner.to_owned(), service.to_owned(), event.to_owned());
+        lock(&self.0)
+            .sinks
+            .get(&key)
+            .map(|held| Arc::clone(&held.1))
+    }
 }
 
 impl Events for Streams {
     fn emit(&self, owner: &str, service: &str, event: &str, body: Value) -> bool {
-        let key = (owner.to_owned(), service.to_owned(), event.to_owned());
-        let sink = lock(&self.0)
-            .sinks
-            .get(&key)
-            .map(|held| Arc::clone(&held.1));
-        sink.is_some_and(|sink| sink(body))
+        self.sink(owner, service, event).is_some_and(|sink| sink(body, None))
+    }
+
+    fn emit_confirmed(
+        &self,
+        owner: &str,
+        service: &str,
+        event: &str,
+        body: Value,
+        done: Confirmation,
+    ) -> bool {
+        self.sink(owner, service, event).is_some_and(|sink| sink(body, Some(done)))
     }
 }
 

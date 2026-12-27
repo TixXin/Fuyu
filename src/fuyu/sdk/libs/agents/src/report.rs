@@ -1,12 +1,14 @@
 use fuyu_contracts_agents::{
+    Session,
     approvals::{self, Approval, Decide},
-    harness::{Answered, HarnessV1},
+    harness::{Answered, Harness as _, HarnessV1},
 };
 use fuyu_plugin::{
     Cx,
     api::Caller,
     view::{Banner, Level, Tone, icon},
 };
+use fuyu_system_base::timer::{TimerV1, Wait, retry_after};
 use fuyu_system_relay::code;
 
 use crate::{
@@ -21,8 +23,66 @@ const MOST_INPUT: usize = 64 * 1024;
 
 #[derive(Default)]
 pub(crate) struct Elsewhere {
-    told: Vec<String>,
+    sessions: Delivery<Session>,
+    cards: Delivery<Approval>,
     deciding: Vec<(String, String)>,
+}
+
+#[derive(Default)]
+struct Delivery<T> {
+    confirmed: Option<Vec<T>>,
+    sending: Option<Vec<T>>,
+    revision: u64,
+    failures: u32,
+    retry_at: Option<u64>,
+}
+
+impl<T: PartialEq + Clone> Delivery<T> {
+    fn request(&mut self) {
+        self.confirmed = None;
+        self.sending = None;
+        self.retry_at = None;
+        self.failures = 0;
+        self.revision = self.revision.wrapping_add(1);
+    }
+
+    fn begin(&mut self, list: &[T], now: u64) -> Option<u64> {
+        match &self.sending {
+            Some(sending) if sending.as_slice() == list => {
+                if self.retry_at.is_none_or(|at| now < at) {
+                    return None;
+                }
+            }
+            None if self.confirmed.as_deref() == Some(list) => return None,
+            _ => self.failures = 0,
+        }
+        self.sending = Some(list.to_vec());
+        self.retry_at = None;
+        self.revision = self.revision.wrapping_add(1);
+        Some(self.revision)
+    }
+
+    fn finish(&mut self, revision: u64, success: bool, now: u64) -> Option<u64> {
+        if self.revision != revision || self.sending.is_none() || self.retry_at.is_some() {
+            return None;
+        }
+        if success {
+            self.confirmed = self.sending.take();
+            self.failures = 0;
+            return None;
+        }
+        self.failures = self.failures.saturating_add(1);
+        let delay = retry_after(self.failures);
+        self.retry_at = Some(now.saturating_add(delay));
+        Some(delay)
+    }
+}
+
+impl Elsewhere {
+    pub(crate) fn request_all(&mut self) {
+        self.sessions.request();
+        self.cards.request();
+    }
 }
 
 impl<H: Harness> Desk<H> {
@@ -37,31 +97,34 @@ impl<H: Harness> Desk<H> {
     }
 
     pub(crate) fn report(&mut self, cx: &mut Cx<Act>) {
-        self.report_cards(cx);
         self.mark(cx);
-        if self.sent.as_ref() == Some(&self.sessions) {
-            return;
+        let cards: Vec<Approval> = self.cards.iter().map(|card| approval(card, H::AGENT)).collect();
+        let now = cx.now_ms();
+        if let Some(revision) = self.elsewhere.cards.begin(&cards, now) {
+            let harness = cx.client::<HarnessV1>();
+            cx.run(async move { harness.approvals(Caller::default(), cards.into()).await }, move |result| {
+                Act::Reported { cards: true, revision, success: result.is_ok() }
+            });
         }
-        self.sent = Some(self.sessions.clone());
-        let (sessions, list) = (cx.service::<HarnessV1>(), self.sessions.clone());
-        cx.send(async move {
-            let _ = sessions.put(Caller::default(), list).await;
-            Ok(())
-        });
+        if let Some(revision) = self.elsewhere.sessions.begin(&self.sessions, now) {
+            let harness = cx.client::<HarnessV1>();
+            let list = self.sessions.clone();
+            cx.run(async move { harness.put(Caller::default(), list.into()).await }, move |result| {
+                Act::Reported { cards: false, revision, success: result.is_ok() }
+            });
+        }
     }
 
-    fn report_cards(&mut self, cx: &mut Cx<Act>) {
-        let waiting: Vec<&str> = self.cards.iter().map(|card| card.asked.id.as_str()).collect();
-        if self.elsewhere.told == waiting && (self.sent.is_some() || waiting.is_empty()) {
-            return;
+    pub(crate) fn reported(&mut self, cards: bool, revision: u64, success: bool, cx: &mut Cx<Act>) {
+        let delay = if cards {
+            self.elsewhere.cards.finish(revision, success, cx.now_ms())
+        } else {
+            self.elsewhere.sessions.finish(revision, success, cx.now_ms())
+        };
+        if let Some(millis) = delay {
+            let timer = cx.service::<TimerV1>();
+            cx.run(async move { timer.wait(Caller::default(), Wait::new(millis)).await }, |_| Act::RetryReport);
         }
-        self.elsewhere.told = waiting.into_iter().map(str::to_owned).collect();
-        let cards: Vec<Approval> = self.cards.iter().map(|card| approval(card, H::AGENT)).collect();
-        let sessions = cx.service::<HarnessV1>();
-        cx.send(async move {
-            let _ = sessions.approvals(Caller::default(), cards).await;
-            Ok(())
-        });
     }
 
     pub(crate) fn remote(&mut self, decide: Decide, cx: &mut Cx<Act>) {
@@ -71,6 +134,7 @@ impl<H: Harness> Desk<H> {
             approvals::Verdict::Always => Verdict::Always,
             approvals::Verdict::Deny => Verdict::Deny,
             approvals::Verdict::Answers => Verdict::Answers,
+            _ => return,
         };
         let answers = matches!(card.kind, Kind::Question(_)) == (verdict == Verdict::Answers);
         let whole = serde_json::to_string(&card.body.tool_input).is_ok_and(|input| input.len() <= MOST_INPUT);
@@ -118,21 +182,19 @@ impl<H: Harness> Desk<H> {
 
     fn tell_who(&mut self, id: &str, phone: &str, cx: &mut Cx<Act>) {
         let Some(tool) = self.card(id).map(|card| card.body.tool_name.clone()) else { return };
-        let said = Banner {
-            title: cx.tf("card.byPhone", &[("phone", &phone), ("tool", &tool)]),
-            icon: icon("smartphone").source.into(),
-            tone: Tone::Accent,
-            level: Level::Active,
-            ttl_ms: SAID_MS,
-            ..Banner::default()
-        };
+        let said = Banner::new()
+            .with_title(cx.tf("card.byPhone", &[("phone", &phone), ("tool", &tool)]))
+            .with_icon(icon("smartphone").source.into())
+            .with_tone(Tone::Accent)
+            .with_level(Level::Active)
+            .with_ttl_ms(SAID_MS);
         cx.banner("jump", &said);
     }
 
     pub(crate) fn answered(&mut self, id: String, failure: Option<String>, cx: &mut Cx<Act>) {
-        let sessions = cx.service::<HarnessV1>();
+        let sessions = cx.client::<HarnessV1>();
         cx.send(async move {
-            let _ = sessions.answered(Caller::default(), Answered { id, failure }).await;
+            let _ = sessions.answered(Caller::default(), Answered::new(id).with_failure(failure)).await;
             Ok(())
         });
     }
@@ -144,17 +206,16 @@ fn approval(card: &Card, family: &str) -> Approval {
         Kind::Tool => (approvals::Kind::Tool, Vec::new()),
         Kind::Plan => (approvals::Kind::Plan, Vec::new()),
         Kind::Question(asked) => {
-            let question = |one: &crate::card::Question| approvals::Question {
-                question: one.question.clone(),
-                header: one.header.clone(),
-                multi: one.multi,
-                custom: true,
-                options: one
+            let question = |one: &crate::card::Question| approvals::Question::new()
+                .with_question(one.question.clone())
+                .with_header(one.header.clone())
+                .with_multi(one.multi)
+                .with_custom(true)
+                .with_options(one
                     .options
                     .iter()
-                    .map(|choice| approvals::Choice { label: choice.label.clone(), description: choice.description.clone() })
-                    .collect(),
-            };
+                    .map(|choice| approvals::Choice::new().with_label(choice.label.clone()).with_description(choice.description.clone()))
+                    .collect());
             (approvals::Kind::Question, asked.iter().map(question).collect())
         }
     };
@@ -163,20 +224,50 @@ fn approval(card: &Card, family: &str) -> Approval {
     } else {
         Vec::new()
     };
-    Approval {
-        id: card.asked.id.clone(),
-        digest: card.asked.digest.clone(),
-        agent: card.asked.args.first().map_or(family, String::as_str).to_owned(),
-        session: card.body.session_id.clone(),
-        folder: card.body.cwd.clone(),
-        host: String::new(),
-        kind,
-        tool: card.body.tool_name.clone(),
-        can_decide: input.len() <= MOST_INPUT,
-        input: cut(&input, MOST_INPUT).0,
-        at_ms: card.asked.arrived_ms,
-        deadline_ms: card.asked.deadline_ms,
-        questions,
-        always,
+    Approval::new()
+        .with_id(card.asked.id.clone())
+        .with_digest(card.asked.digest.clone())
+        .with_agent(card.asked.args.first().map_or(family, String::as_str).to_owned())
+        .with_session(card.body.session_id.clone())
+        .with_folder(card.body.cwd.clone())
+        .with_host(String::new())
+        .with_kind(kind)
+        .with_tool(card.body.tool_name.clone())
+        .with_can_decide(input.len() <= MOST_INPUT)
+        .with_input(cut(&input, MOST_INPUT).0)
+        .with_at_ms(card.asked.arrived_ms)
+        .with_deadline_ms(card.asked.deadline_ms)
+        .with_questions(questions)
+        .with_always(always)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unconfirmed_snapshots_retry_independently_and_old_answers_do_not_confirm_new_data() {
+        let mut reports = Elsewhere::default();
+        let first = reports.sessions.begin(&[], 0).unwrap();
+        let cards = reports.cards.begin(&[], 0).unwrap();
+        assert_eq!(reports.sessions.finish(first, false, 0), Some(5_000));
+        assert_eq!(reports.cards.finish(cards, false, 1), Some(5_000));
+        assert!(reports.sessions.confirmed.is_none());
+        assert!(reports.cards.confirmed.is_none());
+        assert!(reports.sessions.begin(&[], 4_999).is_none());
+        let retry = reports.sessions.begin(&[], 5_000).unwrap();
+        assert_eq!(reports.sessions.finish(retry, false, 5_000), Some(10_000));
+        let sent = reports.cards.begin(&[], 5_001).unwrap();
+        assert!(reports.cards.finish(sent, true, 5_001).is_none());
+        assert!(reports.cards.begin(&[], 20_000).is_none());
+        let new = [Session::default()];
+        let last = reports.sessions.begin(&new, 5_002).unwrap();
+        assert_eq!(reports.sessions.finish(retry, true, 5_003), None);
+        assert!(reports.sessions.confirmed.is_none());
+        assert_eq!(reports.sessions.finish(last, true, 5_004), None);
+        assert_eq!(reports.sessions.confirmed.as_deref(), Some(new.as_slice()));
+        reports.request_all();
+        assert!(reports.sessions.begin(&new, 5_005).is_some());
+        assert!(reports.cards.begin(&[], 5_005).is_some());
     }
 }

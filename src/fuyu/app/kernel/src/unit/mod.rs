@@ -1,5 +1,7 @@
+mod cleanup;
 mod heard;
 mod pace;
+mod parts;
 mod phase;
 mod pump;
 
@@ -9,23 +11,25 @@ use std::{
     sync::{Arc, Mutex, atomic::AtomicBool},
 };
 
-use fuyu_api::{Failure, Frame, Outbound, Parts, Surface, UserAct};
+use fuyu_api::{Failure, Frame, Parts, Surface, UserAct};
 use serde_json::{Value, value::RawValue};
 use tokio::{
-    sync::{mpsc, oneshot},
-    task::AbortHandle,
+    sync::{mpsc, oneshot, watch},
+    task::JoinHandle,
     time::{Duration, Instant},
 };
 
 use crate::{
+    InstallError,
     cause::{Cause, Causes},
-    hub::Key,
+    hub::{Key, Receipt},
     lock,
     news::News,
     package::Package,
     roster::Why,
     runner::{Ending, Hears, Refusal, Running},
     shared::{Shared, UnitHandle},
+    system::Steps,
     trail::{Did, Trail},
 };
 use pace::Pace;
@@ -42,6 +46,10 @@ pub enum Status {
     Broken { why: String },
 }
 
+impl Status {
+    pub const NODE_UNAVAILABLE: &str = "要先下载 Node / Download Node first";
+}
+
 pub(crate) struct Incoming {
     pub ticket: u64,
     pub service: String,
@@ -53,10 +61,12 @@ pub(crate) struct Incoming {
     pub since: Instant,
 }
 
+#[derive(Clone)]
 pub(crate) enum Question {
     Render {
         surface: Surface,
         frame: Frame,
+        widget: Option<Box<fuyu_api::WidgetContext>>,
     },
     Rows {
         surface: Surface,
@@ -64,13 +74,20 @@ pub(crate) enum Question {
         from: u32,
         to: u32,
     },
+    SettingsOptions {
+        package: Arc<Package>,
+        query: Arc<fuyu_api::SettingsQuery>,
+    },
     Command {
         command: String,
         input: Option<Value>,
+        cause: Cause,
+        accepts: Option<String>,
     },
 }
 
 pub(crate) struct Ask {
+    pub ticket: u64,
     pub question: Question,
     pub reply: oneshot::Sender<Result<Vec<u8>, Failure>>,
     pub since: Instant,
@@ -83,6 +100,7 @@ pub(crate) enum Msg {
     Call(Incoming),
     CancelCall(u64),
     Ask(Ask),
+    Drive { name: String, value: f64, final_value: bool },
     Act {
         surface: Surface,
         act: UserAct,
@@ -92,6 +110,11 @@ pub(crate) enum Msg {
         surface: Surface,
         visible: bool,
     },
+    Delivery {
+        surface: Surface,
+        revision: u64,
+        state: fuyu_api::DeliveryState,
+    },
     Closed {
         surface: Surface,
         why: fuyu_api::Closed,
@@ -100,29 +123,30 @@ pub(crate) enum Msg {
     Language,
     Nudge,
     Reply {
-        run: u64,
+        alive: watch::Receiver<()>,
         id: u64,
         result: Result<Vec<u8>, Failure>,
     },
     ReplyPart {
-        run: u64,
+        alive: watch::Receiver<()>,
+        space: parts::Space,
         id: u64,
         body: Vec<u8>,
     },
-    WatchFailed(u64, Failure),
     Room {
         run: u64,
     },
     Launched {
         run: u64,
-        result: Result<Arc<dyn Running>, Refusal>,
     },
     Answer {
         run: u64,
         bytes: Vec<u8>,
         last: bool,
+        consumed: Option<Box<dyn FnOnce() + Send>>,
     },
     Log(String),
+    MemoryPressure(u64),
     Ended {
         run: u64,
         ending: Ending,
@@ -133,23 +157,27 @@ pub(crate) enum Msg {
     },
     Off {
         why: Option<Why>,
-        done: Told<()>,
+        done: Told<Result<(), String>>,
     },
+    Released(Told<Result<(), String>>),
     Rest {
         patience: Option<Duration>,
         done: Told<State>,
     },
+    CancelBackground,
     Close {
         done: Told<State>,
     },
     Try {
         package: Arc<Package>,
+        source: Option<crate::Source>,
         state: State,
         forgets: bool,
-        done: Told<Result<(), String>>,
+        done: Told<Result<(), InstallError>>,
     },
     Accept {
-        done: Told<bool>,
+        target: Box<crate::install::Target>,
+        done: Told<Result<(), String>>,
     },
     Back {
         package: Arc<Package>,
@@ -164,7 +192,27 @@ enum Queued {
     Call(Incoming),
     Ask(Ask),
     User(Surface, UserAct, String),
-    Raw(String),
+    Raw((String, Option<parts::Space>)),
+}
+
+struct Outgoing {
+    task: JoinHandle<()>,
+    _alive: watch::Sender<()>,
+}
+
+impl Outgoing {
+    fn abort(&self) {
+        self.task.abort();
+    }
+}
+
+impl std::future::IntoFuture for Outgoing {
+    type Output = Result<(), tokio::task::JoinError>;
+    type IntoFuture = JoinHandle<()>;
+
+    fn into_future(self) -> Self::IntoFuture {
+        self.task
+    }
 }
 
 enum Waiting {
@@ -176,13 +224,17 @@ enum Waiting {
         reply: Told<Result<Vec<u8>, Failure>>,
         parts: Parts,
     },
-    Ask(Told<Result<Vec<u8>, Failure>>),
+    Ask {
+        ticket: u64,
+        reply: Told<Result<Vec<u8>, Failure>>,
+        options: Option<Arc<fuyu_api::SettingsQuery>>,
+    },
 }
 
 enum After {
     Idle,
     Afresh,
-    Off { why: Option<Why>, done: Told<()> },
+    Off { why: Option<Why>, done: Told<Result<(), String>> },
     Rest { done: Told<State> },
 }
 
@@ -198,7 +250,12 @@ enum Phase {
 }
 
 struct Turn {
-    events: Vec<(Key, u64)>,
+    events: Vec<Receipt>,
+}
+
+struct Beginning {
+    cancel: Told<()>,
+    task: JoinHandle<Result<Arc<dyn Running>, Refusal>>,
 }
 
 pub(crate) struct Unit {
@@ -211,9 +268,13 @@ pub(crate) struct Unit {
     run: u64,
     next: u64,
     copy: Option<Arc<dyn Running>>,
+    beginning: Option<Beginning>,
+    releases: Option<Steps>,
+    retry: Option<(Instant, Option<Why>)>,
     queue: VecDeque<Queued>,
     waiting: HashMap<u64, Waiting>,
-    outgoing: HashMap<u64, AbortHandle>,
+    outgoing: HashMap<u64, Outgoing>,
+    parts: parts::Budget,
     watches: HashMap<u64, Key>,
     causes: Causes,
     turn: Option<Turn>,
@@ -233,9 +294,9 @@ pub(crate) struct Unit {
     slowed: Arc<AtomicBool>,
     rest: Option<(Option<Instant>, Told<State>)>,
     closing: bool,
-    trial: Option<Told<Result<(), String>>>,
+    trial: Option<Told<Result<(), InstallError>>>,
     look_by: Option<Instant>,
-    held: Option<Vec<Outbound>>,
+    held: Option<heard::Held>,
     crashed: bool,
     user_at: Option<Instant>,
     asked_at: HashMap<String, Instant>,
@@ -277,7 +338,21 @@ impl Hears for Ears {
             run: self.run,
             bytes,
             last,
+            consumed: None,
         });
+    }
+
+    fn answer_with_receipt(&self, bytes: Vec<u8>, last: bool, consumed: Box<dyn FnOnce() + Send>) {
+        let _ = self.tx.send(Msg::Answer {
+            run: self.run,
+            bytes,
+            last,
+            consumed: Some(consumed),
+        });
+    }
+
+    fn memory_pressure(&self) {
+        let _ = self.tx.send(Msg::MemoryPressure(self.run));
     }
 
     fn log(&self, line: String) {
@@ -333,9 +408,13 @@ impl Unit {
             run: 0,
             next: 0,
             copy: None,
+            beginning: None,
+            releases: None,
+            retry: None,
             queue: VecDeque::new(),
             waiting: HashMap::new(),
             outgoing: HashMap::new(),
+            parts: parts::Budget::new(seed.shared.limits.queued),
             watches: HashMap::new(),
             causes: Causes::default(),
             turn: None,
@@ -375,6 +454,9 @@ impl Unit {
             changed
         };
         if changed {
+            if let Some(package) = &self.package {
+                self.shared.services_changed(&package.manifest.provides);
+            }
             self.shared.tell(News::Status {
                 plugin: Arc::clone(&self.id),
                 status,
@@ -394,21 +476,34 @@ impl Unit {
         self.next
     }
 
-    fn hear(&mut self, msg: Msg) {
+    async fn hear(&mut self, msg: Msg) {
         match msg {
             Msg::Call(incoming) => self.called(incoming),
             Msg::CancelCall(ticket) => self.call_cancelled(ticket),
             Msg::Ask(ask) => {
-                if matches!(ask.question, Question::Command { .. }) {
+                if matches!(&ask.question, Question::Command { cause, .. } if cause.is_by_user()) {
                     self.user_at = Some(Instant::now());
                     self.unopened = false;
                 }
                 self.asked(ask);
             }
+            Msg::Drive { name, value, final_value } => {
+                if matches!(self.phase, Phase::Running) {
+                    self.say(&fuyu_api::Inbound::Drive { name, value, final_value });
+                }
+            }
             Msg::Act { surface, act, seal } => {
                 self.user_at = Some(Instant::now());
                 self.unopened = false;
                 self.user(surface, act, seal);
+            }
+            Msg::Delivery { surface, revision, state } => {
+                if !matches!(self.phase, Phase::Off) {
+                    self.say(&fuyu_api::Inbound::Delivery { surface, revision, state });
+                    if matches!(self.phase, Phase::Idle) {
+                        self.launch();
+                    }
+                }
             }
             Msg::Closed { surface, why } => {
                 let message = fuyu_api::Inbound::Closed { surface, why };
@@ -434,6 +529,7 @@ impl Unit {
                 }
             }
             Msg::Settings(settings) => {
+                self.cancel_options(|query| query.values.iter().any(|(k, v)| settings.get(k) != Some(v)));
                 self.settings.clone_from(&settings);
                 if self.copy.is_some() {
                     self.say(&fuyu_api::Inbound::Settings { values: settings });
@@ -446,42 +542,73 @@ impl Unit {
                     self.launch();
                 }
             }
-            Msg::Reply { run, id, result } if run == self.run => self.replied(id, result),
-            Msg::ReplyPart { run, id, body }
-                if run == self.run && self.outgoing.contains_key(&id) =>
-            {
-                self.part(id, body)
-            }
-            Msg::WatchFailed(watch, failure) => {
-                if self.watches.remove(&watch).is_some() {
-                    self.say(&fuyu_api::Inbound::Failed { id: watch, failure });
-                }
+            Msg::Reply { alive, id, result } if alive.has_changed().is_ok() => self.replied(id, result),
+            Msg::ReplyPart { alive, id, body, space } if alive.has_changed().is_ok() => {
+                self.part(id, body, space)
             }
             Msg::Room { run } => self.room(run),
-            Msg::Launched { run, result } => self.launched(run, result),
-            Msg::Answer { run, bytes, last } if run == self.run => self.heard(&bytes, last),
+            Msg::Launched { run } => self.launched(run).await,
+            Msg::Answer { run, bytes, last, consumed } => {
+                if run == self.run {
+                    self.heard(&bytes, last).await;
+                }
+                if let Some(consumed) = consumed {
+                    consumed();
+                }
+            }
             Msg::Log(line) => self.log(line),
-            Msg::Ended { run, ending } if run == self.run => self.fell(ending),
-            Msg::Reply { .. } | Msg::ReplyPart { .. } | Msg::Answer { .. } | Msg::Ended { .. } => {}
+            Msg::MemoryPressure(run) => {
+                if run == self.run && self.open() && self.calm() && self.visible.is_empty() {
+                    self.stop(After::Idle);
+                }
+            }
+            Msg::Ended { run, ending } if run == self.run => self.fell(ending).await,
+            Msg::Reply { .. } | Msg::ReplyPart { .. } | Msg::Ended { .. } => {}
             Msg::On { package, start } => self.turn_on(package, start),
-            Msg::Off { why, done } => self.turn_off(why, done),
+            Msg::Off { why, done } => self.turn_off(why, done).await,
+            Msg::Released(done) => {
+                let result = match self.retry.take() {
+                    Some((_, why)) => self.release(why).await,
+                    None => Ok(()),
+                };
+                let result = match result {
+                    Ok(()) => self.shared.finish_cleanup(&self.id).await.map(drop),
+                    Err(error) => Err(error),
+                };
+                let _ = done.send(result);
+            }
             Msg::Rest { patience, done } => self.rest(patience, done),
+            Msg::CancelBackground => {
+                self.rest.take_if(|(by, _)| by.is_none());
+            }
             Msg::Close { done } => {
                 self.closing = true;
                 self.rest(Some(Duration::ZERO), done);
             }
             Msg::Try {
                 package,
+                source,
                 state,
                 forgets,
                 done,
-            } => self.try_out(package, state, forgets, done),
-            Msg::Accept { done } => self.accept(done),
+            } => self.try_out(package, source, state, forgets, done),
+            Msg::Accept { target, done } => {
+                let result = if self.closing || self.held.is_none() {
+                    Err("it stopped just after it was started".into())
+                } else {
+                    let committed = self.shared.commit(&self.id, &target);
+                    if committed.is_ok() {
+                        self.accept();
+                    }
+                    committed
+                };
+                let _ = done.send(result);
+            }
             Msg::Back {
                 package,
                 state,
                 done,
-            } => self.go_back(package, state, done),
+            } => self.go_back(package, state, done).await,
             Msg::Saved(saved) => {
                 self.unsaved.on_disk = !saved;
                 self.tell_saved();
@@ -503,6 +630,7 @@ impl Unit {
     fn next_deadline(&self) -> Option<Instant> {
         let limits = &self.shared.limits;
         let phase = match &self.phase {
+            Phase::Off => self.retry.as_ref().map(|(by, _)| *by),
             Phase::Pausing { until } => *until,
             Phase::Starting { by } | Phase::Stopping { by, .. } => Some(*by),
             Phase::Running if self.open() && self.calm() && self.visible.is_empty() => {
@@ -568,11 +696,11 @@ impl UnitSeed {
                 None => Some(rx.recv().await),
             };
             match msg {
-                Some(Some(Msg::Quit)) | Some(None) => return unit.quit(),
-                Some(Some(msg)) => unit.hear(msg),
+                Some(Some(Msg::Quit)) | Some(None) => return unit.end_run(false).await,
+                Some(Some(msg)) => unit.hear(msg).await,
                 None => {}
             }
-            unit.tick();
+            unit.tick().await;
             unit.pump();
         }
     }

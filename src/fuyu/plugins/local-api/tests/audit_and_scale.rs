@@ -1,6 +1,5 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
-use fuyu_contracts_agents::Session;
 use fuyu_contracts_clipboard::{Entry, FakeHistory, HistoryV1, Kind, Picture};
 use fuyu_contracts_island::{FakeIsland, IslandV1};
 use fuyu_contracts_planner::notes::{FakeNotes, NotesV1};
@@ -64,11 +63,7 @@ impl Commands for AllOnCommands {
             "@fuyu/messages",
         ]
         .into_iter()
-        .map(|id| InstalledPlugin {
-            id: id.into(),
-            title: id.into(),
-            on: true,
-        })
+        .map(|id| InstalledPlugin::new().with_id(id.into()).with_title(id.into()).with_on(true))
         .collect();
         Box::pin(std::future::ready(Ok(list)))
     }
@@ -102,7 +97,7 @@ impl Todos for StubTodos {
 struct StubHarness;
 
 impl Harness for StubHarness {
-    fn put(&self, _: Caller, _: Vec<Session>) -> BoxFuture<'_, Result<(), Failure>> {
+    fn put(&self, _: Caller, _: fuyu_contracts_agents::harness::Put) -> BoxFuture<'_, Result<(), Failure>> {
         Box::pin(std::future::ready(Ok(())))
     }
 }
@@ -138,69 +133,51 @@ impl SlimHttp for BrokenHttpServer {
 #[test]
 fn large_clipboard_5000_entries_4mb_text_5mb_image_and_4mb_mcp_file_do_not_crash() {
     let fs = Arc::new(FakeFs::default());
-    fs.set_known(KnownDirs {
-        home: Some("C:/Users/big".into()),
-        config: Some("C:/Users/big/AppData/Roaming".into()),
-        data: Some("C:/Users/big/.fuyu/engine/data/@fuyu/local-api".into()),
-        ..Default::default()
-    });
+    fs.set_known(KnownDirs::new()
+        .with_home(Some("C:/Users/big".into()))
+        .with_config(Some("C:/Users/big/AppData/Roaming".into()))
+        .with_data(Some("C:/Users/big/.fuyu/engine/data/@fuyu/local-api".into())));
     let four_mb_json = format!("{{\"mcpServers\":{},\"pad\":\"{}\"}}", "{}", "x".repeat(4 * 1_024 * 1_024));
     fs.put("C:/Users/big/.claude.json", four_mb_json.into_bytes());
 
     let history = Arc::new(FakeHistory::default());
     for idx in 0..5_000 {
-        let entry = Entry {
-            id: format!("item-{idx}"),
-            kind: if idx % 10 == 0 { Kind::Image } else { Kind::Text },
-            copied_at: idx as i64,
-            preview: format!("Preview line {idx}"),
-            picture: (idx % 10 == 0).then_some(Picture {
-                width: 3_840,
-                height: 2_160,
-                byte_size: 5 * 1_024 * 1_024,
-            }),
-            ..Entry::default()
-        };
+        let entry = Entry::new()
+            .with_id(format!("item-{idx}"))
+            .with_kind(if idx % 10 == 0 { Kind::Image } else { Kind::Text })
+            .with_copied_at(idx as i64)
+            .with_preview(format!("Preview line {idx}"))
+            .with_picture((idx % 10 == 0).then_some(Picture::new().with_width(3_840).with_height(2_160).with_byte_size(5 * 1_024 * 1_024)));
         let body = (idx % 10 != 0).then(|| format!("Entry text payload #{idx}"));
         history.put(entry, body);
     }
 
     history.put(
-        Entry {
-            id: "secret-item".into(),
-            kind: Kind::Text,
-            copied_at: 9_998,
-            masked: true,
-            preview: "sk-••••".into(),
-            ..Entry::default()
-        },
+        Entry::new()
+            .with_id("secret-item".into())
+            .with_kind(Kind::Text)
+            .with_copied_at(9_998)
+            .with_masked(true)
+            .with_preview("sk-••••".into()),
         Some("sk-real-secret-never-shown".into()),
     );
 
     let four_mb_text = "A".repeat(4 * 1_024 * 1_024);
     history.put(
-        Entry {
-            id: "giant-4mb".into(),
-            kind: Kind::Text,
-            copied_at: 9_999,
-            preview: "A".repeat(180),
-            ..Entry::default()
-        },
+        Entry::new()
+            .with_id("giant-4mb".into())
+            .with_kind(Kind::Text)
+            .with_copied_at(9_999)
+            .with_preview("A".repeat(180)),
         Some(four_mb_text),
     );
 
-    let five_mb_image = Entry {
-        id: "giant-5mb-img".into(),
-        kind: Kind::Image,
-        copied_at: 10_000,
-        preview: "Image 4K".into(),
-        picture: Some(Picture {
-            width: 4_096,
-            height: 4_096,
-            byte_size: 5 * 1_024 * 1_024,
-        }),
-        ..Entry::default()
-    };
+    let five_mb_image = Entry::new()
+        .with_id("giant-5mb-img".into())
+        .with_kind(Kind::Image)
+        .with_copied_at(10_000)
+        .with_preview("Image 4K".into())
+        .with_picture(Some(Picture::new().with_width(4_096).with_height(4_096).with_byte_size(5 * 1_024 * 1_024)));
     history.put(five_mb_image, None);
 
     let http = Arc::new(FakeHttpServer::default());
@@ -232,21 +209,20 @@ fn large_clipboard_5000_entries_4mb_text_5mb_image_and_4mb_mcp_file_do_not_crash
 
     let cfg: LocalApiConfig =
         serde_json::from_slice(&fs.file("C:/Users/big/.fuyu/local-api.json").unwrap()).unwrap();
-    let req = Request {
-        id: 1,
-        port: 39_271,
-        mount: "/v1".into(),
-        method: "GET".into(),
-        path: "/v1/clipboard".into(),
-        query: "limit=50".into(),
-        headers: vec![
+    let req = Request::new()
+        .with_id(1)
+        .with_port(39_271)
+        .with_mount("/v1".into())
+        .with_method("GET".into())
+        .with_path("/v1/clipboard".into())
+        .with_query("limit=50".into())
+        .with_headers(vec![
             ("host".into(), "127.0.0.1:39271".into()),
             ("authorization".into(), format!("Bearer {}", cfg.token)),
-        ],
-        body: None,
-        arrived_ms: T0,
-        deadline_ms: T0 + 60_000,
-    };
+        ])
+        .with_body(None)
+        .with_arrived_ms(T0)
+        .with_deadline_ms(T0 + 60_000);
     http.wait_for_answer(req.clone());
     fake.emit(HttpServerV1::request(), &req);
 
@@ -278,12 +254,10 @@ fn every_surface_passes_shared_ui_audit_in_both_locales_and_narrow_frames() {
     for locale in LOCALES {
         for system in ["windows", "macos"] {
             let fs = Arc::new(FakeFs::default());
-            fs.set_known(KnownDirs {
-                home: Some("/Users/dev".into()),
-                config: Some("/Users/dev/Library/Application Support".into()),
-                data: Some("/Users/dev/.fuyu/engine/data/@fuyu/local-api".into()),
-                ..Default::default()
-            });
+            fs.set_known(KnownDirs::new()
+                .with_home(Some("/Users/dev".into()))
+                .with_config(Some("/Users/dev/Library/Application Support".into()))
+                .with_data(Some("/Users/dev/.fuyu/engine/data/@fuyu/local-api".into())));
             fs.put("/Users/dev/.claude.json", "{ broken");
             fs.put(
                 "/Users/dev/.cursor/mcp.json",
@@ -330,21 +304,20 @@ fn every_surface_passes_shared_ui_audit_in_both_locales_and_narrow_frames() {
             let cfg: LocalApiConfig =
                 serde_json::from_slice(&fs.file("/Users/dev/.fuyu/local-api.json").unwrap()).unwrap();
             let send = |id: u64, method: &str, path: &str, body: &str, fake: &mut Fake<LocalApi>| {
-                let req = Request {
-                    id,
-                    port: 39_271,
-                    mount: "/v1".into(),
-                    method: method.into(),
-                    path: path.into(),
-                    query: String::new(),
-                    headers: vec![
+                let req = Request::new()
+                    .with_id(id)
+                    .with_port(39_271)
+                    .with_mount("/v1".into())
+                    .with_method(method.into())
+                    .with_path(path.into())
+                    .with_query(String::new())
+                    .with_headers(vec![
                         ("host".into(), "127.0.0.1:39271".into()),
                         ("authorization".into(), format!("Bearer {}", cfg.token)),
-                    ],
-                    body: Some(Content::Text(body.into())),
-                    arrived_ms: T0,
-                    deadline_ms: T0 + 60_000,
-                };
+                    ])
+                    .with_body(Some(Content::Text(body.into())))
+                    .with_arrived_ms(T0)
+                    .with_deadline_ms(T0 + 60_000);
                 http.wait_for_answer(req.clone());
                 fake.emit(HttpServerV1::request(), &req);
             };
@@ -395,11 +368,7 @@ fn every_surface_passes_shared_ui_audit_in_both_locales_and_narrow_frames() {
             fake.send(Inbound::Render {
                 id: 9_001,
                 surface: main.clone(),
-                frame: Frame {
-                    width: 300,
-                    height: 360,
-                    dark: false,
-                },
+                frame: Frame::new(300, 360, false),
             });
         }
 

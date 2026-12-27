@@ -5,6 +5,7 @@ mod data;
 mod escape;
 mod find;
 mod kept;
+mod strict;
 mod widgets;
 
 pub use audit::LOCALES;
@@ -16,8 +17,7 @@ use std::{
 };
 
 use fuyu_api::{
-    Caller, Click, Closed, Contract, Edit, Failure, Frame, Inbound, MESSAGE_LIMIT, Outbound, PROTOCOL, Parts, Point, Signal, Start, Surface, UserAct, Wire,
-    raw, read_batch,
+    Caller, Click, Closed, Contract, Edit, Failure, Frame, Inbound, MESSAGE_LIMIT, Outbound, Parts, Point, Start, Surface, UserAct, Wire, raw, read_batch,
 };
 use fuyu_view::{Action, Banner, Button, Hover, Line, List, Node, Row, Rows, SendWhen, Trail, check, check_rows, column, ROWS_PER_ASK};
 use serde::{Serialize, de::DeserializeOwned};
@@ -94,9 +94,12 @@ pub struct Fake<P: Plugin> {
     inbox: VecDeque<Inbound>,
     answers: BTreeMap<u64, Result<Value, Failure>>,
     calls: Vec<Call>,
-    watches: BTreeMap<u64, (String, String)>,
+    strict: bool,
+    unsaved: bool,
+    stopping: Option<u64>,
+    watches: BTreeMap<u64, (String, String, fuyu_api::SignalKind, Value)>,
     placed: BTreeMap<Surface, Value>,
-    changed: Vec<Surface>,
+    changed: Vec<(Surface, Option<String>)>,
     edits: Vec<(Surface, String, Edit)>,
     served: Vec<String>,
     afresh: bool,
@@ -137,6 +140,9 @@ impl<P: Plugin> Fake<P> {
             inbox: VecDeque::new(),
             answers: BTreeMap::new(),
             calls: Vec::new(),
+            strict: false,
+            unsaved: false,
+            stopping: None,
             watches: BTreeMap::new(),
             placed: BTreeMap::new(),
             changed: Vec::new(),
@@ -154,12 +160,17 @@ impl<P: Plugin> Fake<P> {
         let list = |key: &str| fuyu.get(key).and_then(toml::Value::as_array).cloned().unwrap_or_default();
         for setting in list("settings") {
             let key = setting.get("key").and_then(toml::Value::as_str).expect("setting key").to_owned();
+            if setting.get("kind").and_then(toml::Value::as_str) == Some("password") {
+                self.settings.remove(&key);
+                continue;
+            }
             if let Some(default) = setting.get("default") {
                 self.settings.entry(key).or_insert_with(|| serde_json::to_value(default).expect("default"));
             }
         }
         let points = list("points").into_iter().map(|point| {
             let kind = point.get("kind").cloned().expect("point kind").try_into().expect("unknown point kind");
+            assert_ne!(kind, Point::Unknown, "unknown point kind");
             (kind, point.get("id").and_then(toml::Value::as_str).expect("point id").to_owned())
         });
         self.points = Some(points.collect());
@@ -214,17 +225,14 @@ impl<P: Plugin> Fake<P> {
         let state = self.state.as_ref().map(|state| raw(state).expect("state"));
         let memory = self.memory.as_ref().map(|memory| raw(memory).expect("memory"));
         self.runtime.set_clock(self.now);
-        self.send(Inbound::Start(Box::new(Start {
-            id,
-            protocol: PROTOCOL,
-            settings: self.settings.clone(),
-            state,
-            memory,
-            locale: self.locale.clone(),
-            utc_offset_min: self.utc_offset_min,
-            data_dir: self.data_dir.clone(),
-            system: self.system.clone(),
-        })));
+        self.send(Inbound::Start(Box::new(Start::new(id)
+            .with_settings(self.settings.clone())
+            .with_state(state)
+            .with_memory(memory)
+            .with_locale(self.locale.clone())
+            .with_utc_offset_min(self.utc_offset_min)
+            .with_data_dir(self.data_dir.clone())
+            .with_system(self.system.clone()))));
         let ready = self.answers.remove(&id).expect("插件没回启动").expect("插件启动失败");
         self.served = serde_json::from_value(ready["serves"].clone()).unwrap_or_default();
         self
@@ -237,6 +245,9 @@ impl<P: Plugin> Fake<P> {
 
     /// 发一条消息，把它引出来的往来全部走完。
     pub fn send(&mut self, message: Inbound) {
+        if let Inbound::Stop { id } = &message {
+            self.stopping = self.strict.then_some(*id);
+        }
         self.inbox.push_back(message);
         for _ in 0..1_000 {
             let Some(message) = self.inbox.pop_front() else { return };
@@ -262,14 +273,27 @@ impl<P: Plugin> Fake<P> {
 
     fn take(&mut self, message: Outbound) {
         match message {
-            Outbound::Done { id, body } => drop(self.answers.insert(id, Ok(value(&body)))),
-            Outbound::Failed { id, failure } => drop(self.answers.insert(id, Err(failure))),
+            Outbound::Done { id, body } => {
+                let mut answer = value(&body);
+                if self.stopping.take_if(|pending| *pending == id).is_some() && !answer.is_null() {
+                    if body.get().len() > strict::LIMIT {
+                        answer = self.state.clone().unwrap_or(Value::Null);
+                    } else {
+                        self.state = Some(answer.clone());
+                    }
+                }
+                self.answers.insert(id, Ok(answer));
+            }
+            Outbound::Failed { id, failure } => {
+                self.stopping.take_if(|pending| *pending == id);
+                self.answers.insert(id, Err(failure));
+            }
             Outbound::Call { id, service, method, body, during, .. } => match self.services.get(service.as_str()).cloned() {
                 Some(wire) => self.answer(&*wire, id, &method, &body, during),
                 None => self.calls.push(Call { id, service, method, body: value(&body), during }),
             },
             Outbound::Cancel { id } => self.calls.retain(|call| call.id != id),
-            Outbound::Watch { id, service, signal, .. } => drop(self.watches.insert(id, (service, signal))),
+            Outbound::Watch { id, service, signal, kind, body } => drop(self.watches.insert(id, (service, signal, kind, value(&body)))),
             Outbound::Unwatch { id } => drop(self.watches.remove(&id)),
             Outbound::Put { surface, content } => {
                 if let Some(points) = &self.points {
@@ -278,13 +302,18 @@ impl<P: Plugin> Fake<P> {
                 }
                 self.placed.insert(surface, value(&content));
             }
-            Outbound::Remove { surface } => drop(self.placed.remove(&surface)),
-            Outbound::Changed { surface, .. } => self.changed.push(surface),
+            Outbound::Remove { surface } => {
+                if self.placed.remove(&surface).is_some() && surface.point == Point::Banner {
+                    self.inbox.push_back(Inbound::Closed { surface, why: Closed::Withdrawn });
+                }
+            }
+            Outbound::Changed { surface, list } => self.changed.push((surface, list)),
             Outbound::Edit { surface, key, edit } => self.edits.push((surface, key, edit)),
-            Outbound::State { body } => self.state = Some(value(&body)),
+            Outbound::State { body } => self.save(&body),
+            Outbound::Memory { body } if self.strict && body.get().len() > strict::LIMIT => {}
             Outbound::Memory { body } => self.memory = Some(value(&body)).filter(|kept| !kept.is_null()),
             Outbound::Afresh { wanted } => self.afresh = wanted,
-            Outbound::Part { .. } | Outbound::Publish { .. } => {}
+            Outbound::Part { .. } | Outbound::Publish { .. } | Outbound::LivePut { .. } | Outbound::WidgetUpdate { .. } => {}
         }
     }
 
@@ -293,7 +322,7 @@ impl<P: Plugin> Fake<P> {
         let keep = Arc::clone(&parts);
         let out = Parts::new(Arc::new(move |part| keep.lock().expect("parts").push(part)));
         let click = during.and_then(|seq| self.clicks.get(&seq).cloned());
-        let caller = Caller { click, ..Caller::of(&Arc::from("test-plugin")) };
+        let caller = Caller::of(&Arc::from("test-plugin")).with_click(click);
         let mut future = wire.call(caller, method, body.get().as_bytes().to_vec(), out);
         let Poll::Ready(result) = future.as_mut().poll(&mut Context::from_waker(Waker::noop())) else {
             panic!("假实现要当场回答：{method}");
@@ -320,7 +349,7 @@ impl<P: Plugin> Fake<P> {
 
     /// 要某一块的界面树。画不出来（超限、能点的没名字）就 panic。
     pub fn render(&mut self, surface: &Surface) -> Node {
-        let frame = Frame { width: 640, height: 360, dark: true };
+        let frame = Frame::new(640, 360, true);
         let node: Node = self.ask(|id| Inbound::Render { id, surface: surface.clone(), frame });
         if let Err(broken) = check(&node) {
             panic!("{broken}");
@@ -378,22 +407,10 @@ impl<P: Plugin> Fake<P> {
         self.run_command(command, None);
     }
 
-    /// 让一条横幅没了：用户点叉（`Closed::Dismissed`）、到时间等。
-    pub fn close_banner(&mut self, id: &str, why: Closed) {
-        let surface = Surface::new(Point::Banner, id);
-        assert!(self.placed.remove(&surface).is_some(), "没有叫 {id} 的横幅");
-        self.send(Inbound::Closed { surface, why });
-    }
-
     /// 带着输入按一下命令：`takes_selection` 的命令，插件用 `cx.value()` 读到它。
     pub fn command_with(&mut self, command: &str, input: &impl Serialize) {
         let input = serde_json::to_value(input).unwrap_or_else(|error| panic!("命令的输入写不成 JSON：{error}"));
         self.run_command(command, Some(input));
-    }
-
-    fn run_command(&mut self, command: &str, input: Option<Value>) {
-        let command = command.to_owned();
-        self.ask::<()>(|id| Inbound::Command { id, command, input });
     }
 
     pub fn show(&mut self, surface: &Surface) {
@@ -450,7 +467,7 @@ impl<P: Plugin> Fake<P> {
             }
             self.asking.retain(|(known, _)| known != press);
         }
-        let act = UserAct { action: press.on.clone(), list: press.list.clone(), row: press.row.clone(), value: None };
+        let act = UserAct::new(press.on.clone()).with_list(press.list.clone()).with_row(press.row.clone()).with_value(None);
         let seal = press.seal.clone();
         self.press(surface, act, &seal);
     }
@@ -486,17 +503,17 @@ impl<P: Plugin> Fake<P> {
         let mut long = Vec::new();
         walk(&tree, None, &mut |found| match found {
             Found::Row(list, row) if row.id == row_id => {
-                hit = Some(UserAct { action: row.on.clone(), list: Some(list.to_owned()), row: Some(row.id.clone()), value: None });
+                hit = Some(UserAct::new(row.on.clone()).with_list(Some(list.to_owned())).with_row(Some(row.id.clone())).with_value(None));
             }
             Found::Other(Node::List(list)) if list.total as usize > list.rows.len() => long.push((list.id.clone(), list.total)),
             Found::Other(Node::Table(table)) => {
                 if let Some(line) = table.rows.iter().find(|line| line.id == row_id) {
-                    hit = Some(UserAct { action: line.on.clone(), list: Some(table.id.clone()), row: Some(line.id.clone()), value: None });
+                    hit = Some(UserAct::new(line.on.clone()).with_list(Some(table.id.clone())).with_row(Some(line.id.clone())).with_value(None));
                 }
             }
             Found::Other(Node::Timeline(timeline)) => {
                 if let Some(moment) = timeline.moments.iter().find(|moment| moment.id == row_id) {
-                    hit = Some(UserAct { action: moment.on.clone(), list: Some(timeline.id.clone()), row: Some(moment.id.clone()), value: None });
+                    hit = Some(UserAct::new(moment.on.clone()).with_list(Some(timeline.id.clone())).with_row(Some(moment.id.clone())).with_value(None));
                 }
             }
             _ => {}
@@ -510,7 +527,7 @@ impl<P: Plugin> Fake<P> {
                 }
                 from += ROWS_PER_ASK;
                 let row = rows.into_iter().find(|row| row.id == row_id);
-                hit = row.map(|row| UserAct { action: row.on, list: Some(list.clone()), row: Some(row.id), value: None });
+                hit = row.map(|row| UserAct::new(row.on).with_list(Some(list.clone())).with_row(Some(row.id)).with_value(None));
             }
         }
         let act = hit.unwrap_or_else(|| panic!("没有行 {row_id}"));
@@ -554,7 +571,7 @@ impl<P: Plugin> Fake<P> {
     pub fn submit(&mut self, surface: &Surface, key: &str, text: &str) {
         let typed = self.typed(surface, key);
         let action = if typed.submit.is_empty() { typed.on } else { typed.submit };
-        self.act(surface, UserAct { action, list: typed.list, row: typed.row, value: Some(text.into()) });
+        self.act(surface, UserAct::new(action).with_list(typed.list).with_row(typed.row).with_value(Some(text.into())));
     }
 
     /// 往输入框里打字，不按回车。和主程序停手后做的一样：把整框的字交给 `.on()`。
@@ -562,7 +579,7 @@ impl<P: Plugin> Fake<P> {
     pub fn type_into(&mut self, surface: &Surface, key: &str, text: &str) {
         let typed = self.typed(surface, key);
         if typed.send != SendWhen::Enter && !typed.on.is_empty() {
-            self.act(surface, UserAct { action: typed.on, list: typed.list, row: typed.row, value: Some(text.into()) });
+            self.act(surface, UserAct::new(typed.on).with_list(typed.list).with_row(typed.row).with_value(Some(text.into())));
         }
     }
 
@@ -612,12 +629,12 @@ impl<P: Plugin> Fake<P> {
             }
         });
         if !action.is_empty() {
-            self.act(surface, UserAct { action, list: Some(list.to_owned()), row: None, value: Some(rows.into()) });
+            self.act(surface, UserAct::new(action).with_list(Some(list.to_owned())).with_row(None).with_value(Some(rows.into())));
         }
     }
 
     fn value(&mut self, surface: &Surface, action: Action, row: Option<String>, value: Value) {
-        self.act(surface, UserAct { action, list: None, row, value: Some(value) });
+        self.act(surface, UserAct::new(action).with_list(None).with_row(row).with_value(Some(value)));
     }
 
     /// 这一页上的所有字，按出现顺序。
@@ -643,21 +660,6 @@ impl<P: Plugin> Fake<P> {
             Found::Button(button, row) if self.is_asking(&Press::of(surface, button, row)) => texts.push(button.confirm.clone()),
             found => read(found, texts),
         }
-    }
-
-    /// 让插件订阅的一路东西来一次。返回有几个订阅收到。
-    pub fn emit<Q, T: Serialize>(&mut self, signal: Signal<Q, T>, value: &T) -> usize {
-        let watches: Vec<u64> = self
-            .watches
-            .iter()
-            .filter(|(_, (service, name))| service == signal.service && name == signal.name)
-            .map(|(id, _)| *id)
-            .collect();
-        for watch in &watches {
-            let seq = self.id();
-            self.send(Inbound::Signal { watch: *watch, seq, body: raw(value).expect("signal") });
-        }
-        watches.len()
     }
 
     /// 回一条还没人答的调用。
@@ -697,7 +699,7 @@ impl<P: Plugin> Fake<P> {
 
     /// 上次取走之后要求重画过的块。
     pub fn take_changed(&mut self) -> Vec<Surface> {
-        std::mem::take(&mut self.changed)
+        self.take_refreshes().into_iter().map(|(surface, _)| surface).collect()
     }
 
     pub fn take_edits(&mut self) -> Vec<(Surface, String, Edit)> {
@@ -735,11 +737,6 @@ impl<P: Plugin> Fake<P> {
     pub fn change_settings(&mut self, values: BTreeMap<String, Value>) {
         self.settings.extend(values);
         self.send(Inbound::Settings { values: self.settings.clone() });
-    }
-
-    /// 停掉插件，返回它交出的状态。
-    pub fn stop(&mut self) -> Value {
-        self.ask(|id| Inbound::Stop { id })
     }
 }
 

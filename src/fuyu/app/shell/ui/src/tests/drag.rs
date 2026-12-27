@@ -255,7 +255,7 @@ fn dropped_within_forty_pixels_of_its_usual_place_it_forgets_the_position(cx: &m
 #[gpui::test]
 fn a_panel_opened_near_a_corner_stays_in_the_work_area_and_folds_back(cx: &mut TestAppContext) {
     let mut desktop = desktop(cx);
-    desktop.drag((960, 10), (1880, 1000));
+    desktop.drag((960, 10), (1810, 960));
     let bar = desktop.shown();
     assert!(bar.2 <= 1920.0 && bar.3 <= 1040.0, "{bar:?}");
     let window = desktop.window();
@@ -289,7 +289,7 @@ fn a_taller_page_still_opens_inside_the_window_and_the_work_area(cx: &mut TestAp
     desktop
         .bench
         .ask(|island, _, cx| island.set_pages(sized(200.0), cx));
-    desktop.drag((960, 10), (1880, 1000));
+    desktop.drag((960, 10), (1810, 960));
     let window = desktop.window();
     assert_eq!(window, (720.0, 280.0));
     desktop.unfold();
@@ -391,7 +391,7 @@ fn it_starts_where_it_was_left_last_time(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_position_at_a_side_or_the_bottom_floats_next_to_it(cx: &mut TestAppContext) {
+fn docked_positions_keep_the_column_centered_and_the_bottom_inside_work(cx: &mut TestAppContext) {
     let docked = |edge, x, y| Position {
         edge: Some(edge),
         along: Some(0.5),
@@ -402,13 +402,13 @@ fn a_position_at_a_side_or_the_bottom_floats_next_to_it(cx: &mut TestAppContext)
         desktop
             .bench
             .ask(|island, _, cx| island.set_position(Some(position), cx));
+        desktop.bench.wait(1_000);
         desktop.shown()
     };
     let left = set(docked(Edge::Left, 0, 500));
-    assert!(
-        left.0 >= 0.0 && left.2 < 480.0 && left.1 == 500.0,
-        "{left:?}"
-    );
+    assert_eq!((left.0, left.2, (left.1 + left.3) / 2.0), (0.0, 44.0, 520.0));
+    let right = set(docked(Edge::Right, 1100, 500));
+    assert_eq!((right.0, right.2), (1876.0, 1920.0));
     let bottom = set(docked(Edge::Bottom, 100, 1040 - 460));
     assert_eq!((bottom.0 + bottom.2) / 2.0, 510.0);
     assert!(bottom.3 <= 1040.0 && bottom.3 > 1000.0, "{bottom:?}");
@@ -546,7 +546,11 @@ fn moving_the_pointer_without_dragging_does_not_ask_for_the_screens(cx: &mut Tes
 fn on_a_screen_with_a_camera_it_stays_at_the_top_and_is_as_high_as_the_camera(
     cx: &mut TestAppContext,
 ) {
-    let mut desktop = desktop(cx);
+    let settings = IslandSettings {
+        form: app_shell_core::settings::IslandForm::Auto,
+        ..IslandSettings::default()
+    };
+    let mut desktop = desktop_with(cx, settings, None);
     *desktop.screens.borrow_mut() = vec![Screen {
         work: Area::new(0, 34, 1920, 1006),
         notch: Some(Area::new(860, 0, 200, 34)),
@@ -563,4 +567,231 @@ fn on_a_screen_with_a_camera_it_stays_at_the_top_and_is_as_high_as_the_camera(
     desktop.bench.wait(1_000);
     let (_, top, _, bottom) = desktop.shown();
     assert_eq!(bottom - top, IslandSettings::default().bar_height);
+}
+
+#[gpui::test]
+fn drag_to_the_bottom_of_the_upper_screen_then_unplug_and_return(cx: &mut TestAppContext) {
+    let settings = IslandSettings { collapsed_scale: 1.25, expanded_scale: 0.75, ..IslandSettings::default() };
+    let mut desktop = desktop_with(cx, settings, None);
+    let upper = Screen {
+        area: Area::new(0, -1620, 2880, 1620),
+        work: Area::new(0, -1620, 2880, 1620),
+        scale: 1.5,
+        ..screen("upper", 0, false)
+    };
+    desktop.screens.borrow_mut().push(upper.clone());
+    desktop.drag((960, 10), (1440, -54));
+    let saved = desktop.bench.ask(|island, _, _| island.position()).expect("at bottom");
+    assert_eq!(saved.edge, Some(Edge::Bottom));
+    assert_eq!(saved.screen.unwrap().scale, 1.5);
+    desktop.screens.borrow_mut().pop();
+    desktop.bench.ask(|island, _, cx| island.screens_changed(cx));
+    assert_eq!(desktop.middle_and_top(), (MIDDLE, 0.0));
+    desktop.screens.borrow_mut().push(upper);
+    desktop.bench.ask(|island, _, cx| island.screens_changed(cx));
+    assert_eq!(desktop.bench.ask(|island, _, _| island.position()), Some(saved));
+    desktop.unfold();
+    let panel = desktop.bench.ask(|island, _, _| island.panel_size());
+    assert_eq!((panel.width, panel.height), (600.0, 240.0));
+}
+
+#[gpui::test]
+fn resizing_a_page_changes_only_its_size_and_releasing_keeps_it_open(cx: &mut TestAppContext) {
+    let mut desktop = desktop(cx);
+    desktop.unfold();
+    desktop.move_to((1355, 130));
+    desktop.down((1355, 130));
+    assert!(!desktop.bench.ask(|island, _, _| island.resizing()));
+    desktop.up();
+    desktop.move_to((1355, 130));
+    desktop.bench.wait(200);
+    desktop.down((1355, 130));
+    desktop.carry((1415, 130));
+    desktop.up();
+    desktop.bench.wait(1_000);
+    assert_eq!(desktop.bench.face(), Face::Panel);
+    let width = |desktop: &mut Desktop<'_>| desktop.bench.ask(|island, _, _| island.panel_size().width);
+    assert_eq!(width(&mut desktop), 920.0);
+    assert_eq!(desktop.bench.host.sizes.take(), [crate::SizeChange::Page(
+        "a".into(), app_shell_core::pages::size::PanelSize { width: 920.0, height: 320.0 }
+    )]);
+    desktop.bench.ask(|island, window, cx| island.go("b", window, cx));
+    assert_eq!(width(&mut desktop), 800.0);
+    desktop.bench.ask(|island, window, cx| island.go("a", window, cx));
+    assert_eq!(width(&mut desktop), 920.0);
+}
+
+#[gpui::test]
+fn returning_to_the_start_keeps_shared_and_per_page_sizes(cx: &mut TestAppContext) {
+    use app_shell_core::pages::size::PanelSize;
+
+    for (shared, fixed) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut settings = IslandSettings { same_size_everywhere: shared, ..Default::default() };
+        let key = if shared { "a" } else { "b" };
+        if fixed {
+            settings.page_sizes.insert(key.into(), PanelSize { width: 822.0, height: 320.0 });
+        }
+        let kept = settings.page_sizes.clone();
+        let mut desktop = desktop_with(cx, settings, None);
+        desktop.unfold();
+        desktop.bench.ask(|island, window, cx| island.go("b", window, cx));
+        desktop.bench.wait(1_000);
+        let start = (960, 315);
+        desktop.down(start);
+        desktop.carry((980, 315));
+        assert_eq!(desktop.bench.ask(|i, _, _| i.panel_size().width), if fixed { 862.0 } else { 840.0 });
+        if shared {
+            desktop.cursor.set(Spot { x: start.0, y: start.1 });
+        } else {
+            desktop.carry(if fixed { start } else { (963, 315) });
+        }
+        desktop.up();
+        assert_eq!(desktop.bench.ask(|i, _, _| i.settings().page_sizes.clone()), kept);
+        assert!(desktop.bench.host.sizes.borrow().is_empty());
+        desktop.down(start);
+        desktop.carry((990, 315));
+        desktop.carry(start);
+        desktop.cursor.set(Spot { x: 980, y: 315 });
+        desktop.up();
+        assert_eq!(desktop.bench.host.sizes.take().len(), 1);
+        assert_eq!(desktop.bench.ask(|i, _, _| i.panel_size().width), if fixed { 862.0 } else { 840.0 });
+    }
+}
+
+#[gpui::test]
+fn waiting_over_the_arrows_and_bottom_tabs_still_turns_pages(cx: &mut TestAppContext) {
+    let bottom = Position { edge: Some(Edge::Bottom), ..Position::at(550, 580) };
+    let mut desktop = desktop_with(cx, IslandSettings::default(), Some(bottom));
+    desktop.unfold();
+    let (left, top, right, _) = desktop.shown();
+    for (x, y, page) in [
+        (right - 8.0, 179, "b"),
+        (left + 8.0, 179, "a"),
+        (right - 2.0, 179, "b"),
+        (left + 24.0, 18, "a"),
+    ] {
+        let at = (x as i32, top as i32 + y);
+        desktop.move_to(at);
+        desktop.bench.wait(200);
+        desktop.down(at);
+        desktop.up();
+        assert_eq!(desktop.bench.active().as_deref(), Some(page));
+    }
+    assert!(desktop.bench.host.sizes.borrow().is_empty());
+}
+
+#[gpui::test]
+fn only_the_drawn_middle_grip_resizes_and_it_saves_once_on_release(cx: &mut TestAppContext) {
+    use app_shell_core::pages::size::PanelSize;
+
+    let bottom = Position { edge: Some(Edge::Bottom), ..Position::at(550, 580) };
+    for (position, expanded_scale, start, content, step) in [
+        (None, 1.0, 315, 5, 40_i32),
+        (Some(bottom), 1.0, 725, 1035, -40),
+        (None, 0.75, 235, 270, 30),
+    ] {
+        let settings = IslandSettings { collapsed_scale: 1.25, expanded_scale, ..IslandSettings::default() };
+        let mut desktop = desktop_with(cx, settings, position);
+        desktop.unfold();
+        let before = desktop.shown();
+        desktop.down((960, start));
+        desktop.up();
+        desktop.down((960, start));
+        desktop.carry((960, start + step.signum()));
+        desktop.up();
+        assert!(desktop.bench.host.sizes.borrow().is_empty());
+
+        desktop.down((960, start));
+        desktop.carry((960, start + step));
+        let halfway = desktop.shown();
+        assert_eq!(halfway.3 - halfway.1, 360.0 * expanded_scale);
+        desktop.carry((960, start + 2 * step));
+        assert!(desktop.bench.host.sizes.borrow().is_empty());
+        desktop.up();
+        let after = desktop.shown();
+        if step > 0 {
+            assert_eq!((halfway.1, after.1), (before.1, before.1));
+        } else {
+            assert_eq!((halfway.3, after.3), (before.3, before.3));
+        }
+        assert_eq!(desktop.bench.face(), Face::Panel);
+        assert_eq!(desktop.bench.host.sizes.take(), [crate::SizeChange::Page(
+            "a".into(), PanelSize { width: 800.0, height: 400.0 }
+        )]);
+        desktop.down((960, content));
+        assert!(!desktop.bench.ask(|island, _, _| island.resizing()));
+        desktop.carry((960, content + step));
+        desktop.up();
+        assert!(desktop.bench.host.sizes.borrow().is_empty());
+    }
+}
+
+#[gpui::test]
+fn the_wall_corner_leaves_the_page_alone_and_the_outer_corner_grows_away_from_it(
+    cx: &mut TestAppContext,
+) {
+    let mut desktop = desktop_with(cx, IslandSettings::default(), Some(Position {
+        edge: Some(Edge::Left),
+        along: Some(0.5),
+        ..Position::at(0, 500)
+    }));
+    desktop.unfold();
+    let before = desktop.shown();
+    let x = before.2 as i32 - 18;
+    let y = before.3 as i32 - 14;
+    desktop.down((x, y));
+    desktop.carry((x + 80, y + 80));
+    desktop.up();
+    let after = desktop.shown();
+    assert_eq!(after.0, before.0);
+    assert_eq!(after.2 - before.2, 80.0);
+    assert_eq!(before.1 + before.3, after.1 + after.3);
+    assert_eq!(after.3 - after.1, 400.0);
+    assert_eq!(desktop.bench.host.sizes.take().len(), 1);
+    let x = after.0 as i32 + 18;
+    for y in [after.3 as i32 - 14, after.1 as i32 + 14] {
+        desktop.down((x, y));
+        assert!(!desktop.bench.ask(|island, _, _| island.resizing()));
+        desktop.carry((x + 40, y + 40));
+        desktop.up();
+    }
+    assert!(desktop.bench.host.sizes.borrow().is_empty());
+}
+
+#[gpui::test]
+fn simulated_camera_tucks_to_six_and_a_pill_has_a_gap(cx: &mut TestAppContext) {
+    use app_shell_core::settings::IslandForm;
+    let mut desktop = desktop(cx);
+    desktop.bench.ask(|island, window, cx| {
+        island.set_settings(IslandSettings { form: IslandForm::Notch, ..IslandSettings::default() }, cx);
+        island.tuck_away(window, cx);
+    });
+    desktop.bench.wait(1_000);
+    let strip = desktop.shown();
+    assert_eq!((strip.1, strip.3), (0.0, 6.0));
+    desktop.bench.ask(|island, window, cx| {
+        island.bring_out(window, cx);
+        island.set_settings(IslandSettings { form: IslandForm::Pill, ..IslandSettings::default() }, cx);
+    });
+    desktop.bench.wait(1_000);
+    assert_eq!(desktop.middle_and_top(), (MIDDLE, 10.0));
+}
+
+#[gpui::test]
+fn moving_horizontally_to_a_scaled_screen_uses_its_outer_edge(cx: &mut TestAppContext) {
+    let settings = IslandSettings { collapsed_scale: 1.25, expanded_scale: 0.75, ..IslandSettings::default() };
+    let mut desktop = desktop_with(cx, settings, None);
+    desktop.screens.borrow_mut().push(Screen {
+        area: Area::new(1920, 0, 2880, 1620),
+        work: Area::new(1920, 0, 2880, 1560),
+        scale: 1.5,
+        ..screen("right", 1920, false)
+    });
+    desktop.drag((960, 10), (4740, 760));
+    let (edge, width) = desktop.bench.ask(|island, _, _| (island.beside_wings().0, island.bar_size().0));
+    assert_eq!(edge, Some(Edge::Right));
+    assert_eq!(width, 55.0);
+    desktop.unfold();
+    let panel = desktop.bench.ask(|island, _, _| island.panel_size());
+    assert_eq!((panel.width, panel.height), (600.0, 240.0));
 }

@@ -29,14 +29,14 @@ pub fn shown(hit: Hit, book: &Book) -> Words {
         line.text.clone_from(name);
         line.until_ms = Some(PURE_MS);
     }
-    Words { source: hit.source, lines }
+    Words::new().with_source(hit.source).with_lines(lines)
 }
 
 fn listed(book: &Book) -> Vec<Source> {
     let wishes = &book.wishes;
     let added = |first: bool| {
         let sources = book.added.iter().filter(move |source| source.first == first);
-        sources.map(|source: &Added| Source { id: source.full_id(), name: source.name.clone(), on: true })
+        sources.map(|source: &Added| Source::new().with_id(source.full_id()).with_name(source.name.clone()).with_on(true))
     };
     let built_in = BUILT_IN.iter().filter(|id| wishes.on_windows || **id != KUGOU_LOCAL).map(|id| {
         let on = match *id {
@@ -45,7 +45,7 @@ fn listed(book: &Book) -> Vec<Source> {
             id if id == Site::Apple.id() => wishes.online && wishes.apple,
             _ => wishes.online && wishes.chinese,
         };
-        Source { id: (*id).to_owned(), name: book.name_of(id).cloned().unwrap_or_default(), on }
+        Source::new().with_id((*id).to_owned()).with_name(book.name_of(id).cloned().unwrap_or_default()).with_on(on)
     });
     added(true).chain(built_in).chain(added(false)).collect()
 }

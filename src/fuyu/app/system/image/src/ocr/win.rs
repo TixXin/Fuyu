@@ -1,4 +1,4 @@
-use std::marker::PhantomData;
+use std::{marker::PhantomData, os::windows::process::CommandExt, process::Command};
 
 use app_system_base::{Error, Result};
 use image::{RgbaImage, imageops};
@@ -7,7 +7,10 @@ use windows::{
     Graphics::Imaging::{BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap},
     Media::Ocr::OcrEngine,
     Storage::Streams::DataWriter,
-    Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize},
+    Win32::System::{
+        Threading::CREATE_NO_WINDOW,
+        WinRT::{RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize},
+    },
     core::HSTRING,
 };
 
@@ -16,6 +19,10 @@ use super::{
     merge::{latin_recognizer, merge, reads_cjk, wants_latin},
     tiles::read_in_tiles,
 };
+
+pub(super) fn hide_console(command: &mut Command) {
+    command.creation_flags(CREATE_NO_WINDOW.0);
+}
 
 struct Apartment(PhantomData<*const ()>);
 

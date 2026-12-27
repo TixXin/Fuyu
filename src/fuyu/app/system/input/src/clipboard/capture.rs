@@ -38,9 +38,12 @@ pub fn look(shared: &Shared, want: Want<'_>) -> Result<Seen> {
 }
 
 pub fn capture(shared: &Shared, gate: &mut Gate, catching_up: bool) -> Result<()> {
-    let Some(keeper) = gate.keeper.clone() else {
+    if gate.keeper.is_none() {
         return Ok(());
-    };
+    }
+    if !gate.flush()? {
+        return Err(Error::busy("the clipboard queue is full"));
+    }
     let version = shared.board.version();
     if is_held_back(gate, version) || version == gate.last_seen {
         return Ok(());
@@ -53,13 +56,12 @@ pub fn capture(shared: &Shared, gate: &mut Gate, catching_up: bool) -> Result<()
     if is_held_back(gate, seen.version) {
         return Ok(());
     }
-    gate.last_seen = seen.version;
     if catching_up && seen.empty {
+        gate.last_seen = seen.version;
         return Ok(());
     }
-    gate.last += 1;
     let bare = Stamp {
-        seq: gate.last,
+        seq: gate.last + 1,
         at_ms: shared.clock.wall_ms(),
         ..Stamp::default()
     };
@@ -78,9 +80,12 @@ pub fn capture(shared: &Shared, gate: &mut Gate, catching_up: bool) -> Result<()
         stamp,
         private: seen.private,
         version: seen.version,
-        held: seen.held,
+        held: shared.pending.pack(seen.held, seen.private)?,
     };
-    let _ = keeper.send(Job::Entry(Box::new(fresh)));
+    gate.waiting = Some(Job::Entry(Box::new(fresh)));
+    gate.flush()?;
+    gate.last += 1;
+    gate.last_seen = seen.version;
     Ok(())
 }
 
@@ -97,7 +102,8 @@ pub fn run(shared: &Shared, pokes: mpsc::Receiver<Poke>) {
             Poke::CatchUp => true,
             #[cfg(test)]
             Poke::Sync(done) => {
-                if let Some(keeper) = lock(&shared.gate).keeper.clone() {
+                let keeper = lock(&shared.gate).keeper.clone();
+                if let Some(keeper) = keeper {
                     let _ = keeper.send(Job::Sync(done));
                 }
                 continue;

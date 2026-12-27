@@ -199,7 +199,7 @@ fn todos_notes_notify_activities_asks_and_clipboard_work_end_to_end() {
         &token,
     );
     assert!(fake.banner("ask").is_some());
-    fake.emit(HttpServerV1::gone(), &Gone { id: gone_req, why: Why::Away });
+    fake.emit(HttpServerV1::gone(), &Gone::new(gone_req, Why::Away));
     assert!(fake.banner("ask").is_none());
 
     let banner_dismiss_req = env.send_async(
@@ -356,12 +356,10 @@ fn a_gateway_token_that_does_not_change_is_reported_as_a_failure() {
 #[test]
 fn an_unrecognized_data_folder_starts_nothing_and_writes_nothing() {
     let env = EnvHarness::new();
-    env.fs.inner.set_known(KnownDirs {
-        home: Some("C:/Users/me".into()),
-        config: Some("C:/Users/me/AppData/Roaming".into()),
-        data: Some("D:/somewhere/else".into()),
-        ..Default::default()
-    });
+    env.fs.inner.set_known(KnownDirs::new()
+        .with_home(Some("C:/Users/me".into()))
+        .with_config(Some("C:/Users/me/AppData/Roaming".into()))
+        .with_data(Some("D:/somewhere/else".into())));
     let mut fake = env.build("en").start();
     let manage = Surface::new(Point::Settings, "manage");
     let shown = fake.texts(&manage).join("\n");
@@ -519,13 +517,7 @@ fn timer_due_expires_lingering_activities_and_pending_asks() {
     fake.pass(10_000);
     fake.emit(
         TimerV1::due(),
-        &Due {
-            id: "local-api-tick".into(),
-            seq: 1,
-            due_ms: 0,
-            fired_ms: 0,
-            missed: false,
-        },
+        &Due::new("local-api-tick".into(), 1, 0, 0).with_missed(false),
     );
     assert!(fake.trail("activity").is_none());
     let (st, ans) = env.answer_for(ask_id).expect("ask timed out cleanly");

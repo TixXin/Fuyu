@@ -113,9 +113,9 @@ async fn read(fs: &dyn Disk, home: &str, names: &[&str]) -> Result<Option<String
         let path = format!("{home}/{name}");
         let mut text = Text::default();
         loop {
-            let request = Read { path: path.clone(), offset: text.read(), length: Some(PIECE), blob: false };
+            let request = Read::new(path.clone()).with_offset(text.read()).with_length(Some(PIECE)).with_blob(false);
             match fs.read(Caller::default(), request).await {
-                Ok(Contents { content: Content::Bytes(Bytes(more)), size }) => {
+                Ok(Contents { content: Content::Bytes(Bytes(more)), size, .. }) => {
                     if text.add(&more, size).ok_or_else(unreadable)? {
                         return Ok(Some(text.done()));
                     }

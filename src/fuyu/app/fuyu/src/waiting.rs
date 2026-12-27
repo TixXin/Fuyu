@@ -7,6 +7,7 @@ use std::{
 
 use app_kit::Assets;
 use app_shell_native::TrayTold;
+#[cfg(any(test, target_os = "macos"))]
 use app_shell_settings::Level;
 use futures::{StreamExt, channel::mpsc::{self, UnboundedReceiver}};
 use gpui::QuitMode;
@@ -31,21 +32,29 @@ pub struct Waiting {
     pub places: Places,
     pub lang: Lang,
     pub asks: Asks,
-    pub safe: Option<Level>,
 }
 
 enum Heard {
     Free,
+    Stop,
     Again(Asks),
     Tray(TrayTold),
 }
 
-fn watch(name: OldName, every: Duration, free: impl FnOnce() + Send + 'static) -> io::Result<()> {
+pub fn retry(lang: Lang, error: &io::Error) -> bool {
+    dialog::retry(Word::Name.text(lang), &format!("{}\n\n{error}", Word::OldUnknown.text(lang)), lang)
+}
+
+fn watch(name: OldName, every: Duration, lang: Lang, done: impl FnOnce(Heard) + Send + 'static) -> io::Result<()> {
     let look = move || {
-        while !single::is_free(&name) {
-            std::thread::sleep(every);
+        loop {
+            match single::is_free(&name) {
+                Ok(true) => return done(Heard::Free),
+                Ok(false) => std::thread::sleep(every),
+                Err(error) if !retry(lang, &error) => return done(Heard::Stop),
+                Err(_) => {}
+            }
         }
-        free();
     };
     std::thread::Builder::new().name("old-watch".into()).spawn(look).map(drop)
 }
@@ -67,6 +76,7 @@ async fn until_free(mut heard: UnboundedReceiver<Heard>, mut asks: Asks, again: 
     while let Some(one) = heard.next().await {
         match one {
             Heard::Free => return Some(asks),
+            Heard::Stop => return None,
             Heard::Again(more) => {
                 asks.add(more);
                 again();
@@ -79,14 +89,17 @@ async fn until_free(mut heard: UnboundedReceiver<Heard>, mut asks: Asks, again: 
 }
 
 pub fn run(waiting: Waiting, turn: File) -> ! {
-    let Waiting { name, places, lang, asks, safe } = waiting;
+    let Waiting { name, places, lang, asks } = waiting;
     log::info!("waiting for the old version to quit");
-    goodbye::hold(turn);
+    goodbye::hold(turn, None);
     let (told, heard) = mpsc::unbounded();
-    let free = told.clone();
-    if let Err(error) = watch(name, LOOK_EVERY, move || drop(free.unbounded_send(Heard::Free))) {
-        log::error!("nobody watches for the old version to quit: {error}");
-        goodbye::end();
+    loop {
+        let free = told.clone();
+        match watch(name.clone(), LOOK_EVERY, lang, move |one| drop(free.unbounded_send(one))) {
+            Ok(()) => break,
+            Err(error) if !retry(lang, &error) => goodbye::end(),
+            Err(_) => {}
+        }
     }
     let again = told.clone();
     let door = single::answer_the_door(&places, Arc::new(move |asks| drop(again.unbounded_send(Heard::Again(asks)))));
@@ -97,7 +110,10 @@ pub fn run(waiting: Waiting, turn: File) -> ! {
     {
         let (opened, reopened) = (told.clone(), told.clone());
         application.on_open_urls(move |urls| drop(opened.unbounded_send(Heard::Again(crate::start::opened(urls)))));
-        application.on_reopen(move |_| drop(reopened.unbounded_send(Heard::Again(Asks::default()))));
+        application.on_reopen(move |_| {
+            let safe = app_shell_native::shift_down().then_some(Level::Official);
+            drop(reopened.unbounded_send(Heard::Again(Asks { safe, ..Asks::default() })));
+        });
     }
     application.run(move |cx| {
         let picked = Arc::new(move |one| drop(told.unbounded_send(Heard::Tray(one))));
@@ -111,7 +127,7 @@ pub fn run(waiting: Waiting, turn: File) -> ! {
             match over {
                 Some(asks) => {
                     log::info!("the old version has quit, opening");
-                    again::open(safe, &asks);
+                    again::open(asks.safe, &asks);
                 }
                 None => log::info!("not waiting any longer"),
             }
@@ -147,6 +163,19 @@ mod tests {
     }
 
     #[test]
+    fn a_later_safe_start_survives_handoff_and_cannot_be_relaxed_while_waiting() {
+        let (told, heard) = mpsc::unbounded();
+        for level in [Some(Level::Official), Some(Level::Nothing), Some(Level::Official), None] {
+            let more = Asks { safe: level, ..Asks::default() };
+            let bytes = serde_json::to_vec(&more).unwrap();
+            told.unbounded_send(Heard::Again(serde_json::from_slice(&bytes).unwrap())).unwrap();
+        }
+        told.unbounded_send(Heard::Free).unwrap();
+        let kept = block_on(until_free(heard, Asks::default(), || {})).unwrap();
+        assert_eq!(kept.safe, Some(Level::Nothing));
+    }
+
+    #[test]
     fn the_user_can_stop_waiting() {
         let (told, heard) = mpsc::unbounded();
         told.unbounded_send(Heard::Tray(TrayTold::Picked(STOP_WAITING.into()))).unwrap();
@@ -161,9 +190,9 @@ mod tests {
         let name = folder.path().join("old.sock");
         let old = std::os::unix::net::UnixListener::bind(&name).unwrap();
         let (tell, told) = std::sync::mpsc::channel();
-        watch(name, Duration::from_millis(20), move || tell.send(()).unwrap()).unwrap();
+        watch(name, Duration::from_millis(20), Lang::En, move |one| tell.send(matches!(one, Heard::Free)).unwrap()).unwrap();
         told.recv_timeout(Duration::from_millis(300)).unwrap_err();
         drop(old);
-        told.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(told.recv_timeout(Duration::from_secs(5)).unwrap());
     }
 }

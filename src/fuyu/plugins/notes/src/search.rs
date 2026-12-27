@@ -126,10 +126,10 @@ async fn send(
         let last = rest.peek().is_none();
         let mark = if last { mark.to_owned() } else { format!("{mark}/{number}") };
         if let Some(was) = was.replace(mark.clone()) {
-            let change = Change { source: SOURCE.into(), was, mark, put, gone: std::mem::take(&mut gone) };
+            let change = Change::new(SOURCE.into(), was).with_mark(mark).with_put(put).with_gone(std::mem::take(&mut gone));
             search.change(Caller::default(), change).await?;
         } else {
-            search.put(Caller::default(), Items { source: SOURCE.into(), mark, items: put }).await?;
+            search.put(Caller::default(), Items::new(SOURCE.into(), put).with_mark(mark)).await?;
         }
         if last {
             break;

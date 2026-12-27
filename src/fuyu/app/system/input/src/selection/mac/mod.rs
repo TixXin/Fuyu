@@ -51,6 +51,7 @@ unsafe extern "C" {
     fn AXIsProcessTrusted() -> u8;
     fn AXUIElementCreateSystemWide() -> *const c_void;
     fn AXUIElementGetPid(element: *const c_void, process: *mut c_int) -> i32;
+    fn _AXUIElementGetWindow(element: *const c_void, window: *mut u32) -> i32;
     fn AXUIElementSetMessagingTimeout(element: *const c_void, seconds: f32) -> i32;
     fn AXUIElementCopyAttributeValue(
         element: *const c_void,
@@ -289,7 +290,37 @@ fn attribute(element: &Held, name: &str) -> Option<Held> {
     let error = unsafe {
         AXUIElementCopyAttributeValue(element.0, Retained::as_ptr(&name).cast(), &mut value)
     };
-    (error == 0 && !value.is_null()).then_some(Held(value))
+    if error == 0 && !value.is_null() {
+        Some(Held(value))
+    } else {
+        None
+    }
+}
+
+pub(crate) fn can_read_focus() -> bool {
+    unsafe { AXIsProcessTrusted() != 0 }
+}
+
+pub(crate) fn focused_window(process: u32) -> Option<u32> {
+    autoreleasepool(|_| {
+        let system = unsafe { AXUIElementCreateSystemWide() };
+        if system.is_null() {
+            return None;
+        }
+        let system = Held(system);
+        unsafe { AXUIElementSetMessagingTimeout(system.0, AX_TIMEOUT) };
+        let front = attribute(&system, "AXFocusedApplication")?;
+        unsafe { AXUIElementSetMessagingTimeout(front.0, AX_TIMEOUT) };
+        let window = attribute(&front, "AXFocusedWindow")?;
+        let mut pid = 0;
+        let mut number = 0;
+        let owner = unsafe { AXUIElementGetPid(window.0, &mut pid) };
+        if owner != 0 || u32::try_from(pid) != Ok(process) {
+            return None;
+        }
+        let status = unsafe { _AXUIElementGetWindow(window.0, &mut number) };
+        (status == 0 && number != 0).then_some(number)
+    })
 }
 
 fn text_of(value: &Held) -> Option<String> {
@@ -307,7 +338,7 @@ fn is_ours(element: &Held) -> bool {
 }
 
 fn read_focused() -> Accessible {
-    if unsafe { AXIsProcessTrusted() } == 0 {
+    if !can_read_focus() {
         return Accessible::Missing;
     }
     let system = unsafe { AXUIElementCreateSystemWide() };

@@ -1,3 +1,4 @@
+use fuyu_api::PluginRuntime;
 use semver::Version;
 use serde_json::json;
 
@@ -139,6 +140,13 @@ fn an_author_who_signed_is_known_by_the_key_and_a_new_key_needs_the_old_one() {
     let one = read.get("@a/b").unwrap();
     let release = &one.releases[0];
     assert_eq!(author(one, release).unwrap().key, seven());
+    assert_eq!(release.runtime, PluginRuntime::Rust);
+    for runtime in ["node", "rust"] {
+        let mut changed = version("1.0.0", signed.clone());
+        changed["runtime"] = runtime.into();
+        let changed = listing(json!([seven()]), changed);
+        assert!(changed.get("@a/b").unwrap().releases.is_empty());
+    }
     let pinned = pin(one, release, None);
     assert_eq!(moved(one, release, Some(&pinned)), None);
     let mut elsewhere = pinned.clone();
@@ -210,18 +218,46 @@ fn an_address_is_https_unless_it_is_for_trying() {
 }
 
 fn picked(versions: &[serde_json::Value], revoked: &Revoked, installed: Option<&str>, beta: bool, day: i64) -> [Option<String>; 3] {
+    picked_for(versions, revoked, installed, PluginRuntime::Rust, beta, day)
+}
+
+fn picked_for(versions: &[serde_json::Value], revoked: &Revoked, installed: Option<&str>, runtime: PluginRuntime, beta: bool, day: i64) -> [Option<String>; 3] {
     let read = index(&json!([official(versions)]));
     assert_eq!(read.unread, Vec::<String>::new());
     let one = read.get("@fuyu/b").unwrap();
     let host = Host { version: &Version::new(1, 2, 0), system: "windows", offers: &|name| name == "net/v1" };
-    let installed = installed.map(|version| Version::parse(version).unwrap());
+    let installed = installed.map(|version| (Version::parse(version).unwrap(), runtime));
     let start = "2026-12-01T00:00:00Z".parse::<jiff::Timestamp>().unwrap().as_millisecond();
-    let choice = choose(one, &host, revoked, installed.as_ref(), beta, start + day * DAY);
+    let choice = choose(one, &host, revoked, installed, beta, start + day * DAY);
     [choice.install, choice.update, choice.by_itself].map(|one| one.map(|one| one.version_text().to_owned()))
 }
 
 fn some(version: &str) -> Option<String> {
     Some(version.to_owned())
+}
+
+#[test]
+fn runtimes_are_checked_per_version_and_never_switched_automatically() {
+    let versions = [
+        version("1.0.0", json!({})),
+        version("2.0.0", json!({ "runtime": "node", "urgent": true })),
+        version("3.0.0", json!({ "runtime": "ruby" })),
+        version("4.0.0", json!({ "runtime": null })),
+    ];
+    let read = index(&json!([official(&versions)]));
+    let releases = &read.get("@fuyu/b").unwrap().releases;
+    assert_eq!(releases.len(), 2);
+    assert_eq!(releases[0].runtime, PluginRuntime::Node);
+    assert_eq!(releases[1].runtime, PluginRuntime::Rust);
+    assert_eq!(read.unread.len(), 2);
+    assert!(read.unread.iter().all(|why| why.contains("runtime")));
+    let picked = picked(&versions[..2], &Revoked::default(), Some("1.0.0"), false, 30);
+    assert_eq!(picked, [None, some("2.0.0"), None]);
+    let node = |items: &[serde_json::Value]| {
+        picked_for(items, &Revoked::default(), Some("1.0.0"), PluginRuntime::Node, false, 30)
+    };
+    assert_eq!(node(&versions[1..2]), [None, some("2.0.0"), some("2.0.0")]);
+    assert_eq!(node(&[version("2.0.0", json!({}))]), [None, some("2.0.0"), None]);
 }
 
 #[test]

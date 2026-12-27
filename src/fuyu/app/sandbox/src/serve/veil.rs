@@ -109,7 +109,12 @@ fn part(name: &str, value: Value) -> Value {
 
 fn message(value: Value) -> Value {
     match value {
-        Value::Object(kinds) => each(kinds, |_, body| match body {
+        Value::Object(kinds) => each(kinds, |kind, body| match body {
+            Value::Object(fields) if kind == "delivery" => each(fields, |name, value| match name {
+                "state" => word(value),
+                "revision" => value,
+                _ => part(name, value),
+            }),
             Value::Object(fields) => each(fields, part),
             other => veiled(other),
         }),

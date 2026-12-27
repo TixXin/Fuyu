@@ -1,12 +1,17 @@
 # 写浮屿插件
 
-只看这一份和 `fuyu plugin new` 生成的文件夹就能写插件。插件用纯 Rust 写，编成 `.wasm`，跑在沙箱里。需要什么能力就直接用，没有要申请的权限。
+浮屿支持 Rust 插件和 Node 插件。两种插件都用浮屿的界面节点，都不设插件权限。操作系统自己的授权照常生效。
+
+- **Rust 插件**编成 `plugin.wasm`，在沙箱里运行。清单的 `runtime` 填 `"rust"`，省略时也按 Rust 读。
+- **Node 插件**用 JavaScript 或 TypeScript 写，入口默认导出 `definePlugin(...)`，打包成 `plugin.mjs`。清单的 `runtime` 填 `"node"`。
+
+本页主要讲 Rust 插件。下面的模板、编译目标和 wasm 体积限制只适用于 Rust。写 Node 插件请看 [Node 开发指南](node/GUIDE.md)。用 `FUYU plugin new counter --runtime node --author me --sdk <sdk>` 建项目，装好依赖后用 `plugin check` 检查，用 `plugin build` 打包。
 
 设计里有、现在还用不了的东西，都收在最后一节「现在还没有的」。
 
 ## 1. 准备和命令
 
-需要：Rust 1.88 以上，加编译目标（`rustup target add wasm32-wasip1`），加一份浮屿源码。开发包还没发到 crates.io，只能按路径引用。
+准备 Rust 1.88 以上和一份浮屿源码。打包前运行 `rustup target add wasm32-wasip1`。下面用本地源码，开发包按路径引用。
 
 下面的 `<sdk>` 是源码里的 `src/fuyu/sdk`。已经建好的插件，看它 `Cargo.toml` 里 `fuyu-plugin = { path = ".../plugin" }`，去掉末尾的 `/plugin` 就是。
 
@@ -18,17 +23,53 @@ cargo run --manifest-path <sdk>/../Cargo.toml -p fuyu-command --
 
 | 做什么 | 命令 |
 |---|---|
-| 新建插件 | `FUYU plugin new <文件夹> --sdk <sdk> [--author <名字>]` |
+| 新建插件 | `FUYU plugin new <文件夹> --sdk <sdk> [--author <名字>] [--template <模板>]` |
+| 只检查，不编译 | `FUYU plugin check <文件夹> [--json]` |
+| 查服务或接入点 | `FUYU plugin docs [名字]` |
 | 测试（在插件文件夹里） | `cargo test` |
 | 打包 | `FUYU plugin build <插件文件夹>` |
-| 盯着文件，改了就重编 | `FUYU plugin dev <插件文件夹>` |
+| 盯着文件，改了就重编 | `FUYU plugin dev <插件文件夹> [--app <主程序路径>]` |
 
-- 一定要带 `--sdk`。不带的话依赖写成 crates.io 上的版本号，拉不到。
+- 在浮屿工作区的 `plugins/` 下新建时，省略 `--sdk` 会用工作区依赖。其他地方建议带上它，省略会写成 crates.io 版本号。
 - 文件夹名就是插件名：小写字母开头，只含小写字母、数字、连字符。插件 id 是 `@<author>/<文件夹名>`，定了就别改。
 - `plugin build` 打印包在哪、`plugin.wasm` 多少字节。**以打印出来的路径为准**：默认是 `<构建目录>/fuyu/<名字>/`，构建目录不一定是插件里的 `target/`（`--target-dir`、环境变量 `CARGO_TARGET_DIR`、cargo 配置都能改它，`pnpm heavy` 这类包装会设）。`--out <目录>` 直接指定包放哪。
 - 命令要排队或改目录的环境（例如浮屿仓库自己要求 `pnpm heavy -- cargo …`），照那边的规矩包一层就行。
 
-在真的浮屿里看：用 `--out <某目录>/<名字>` 打包，再带环境变量 `FUYU_NEXT_PLUGINS=<某目录>` 启动从源码编的开发版（`src/fuyu/app`，只有调试版认这个变量），启动时会装上里面的每个包。
+### 选一个起点
+
+下面五个模板只生成 Rust 插件。每个模板都带中英文案、图标和一个测试。省略 `--template` 就用计数器。
+
+要写 Node 插件，用 `FUYU plugin new <文件夹> --runtime node --sdk <sdk>`，别带 `--template`。检查和打包见 [Node 开发指南](node/GUIDE.md)。
+
+| 模板 | 可以照着改的地方 |
+|---|---|
+| `basic` | 按界面语言打招呼 |
+| `page` | 按按钮计数，重启后读回上次的数字 |
+| `settings` | 在设置里切换敬语，页面跟着变 |
+| `service` | 调用 `timer/v1` 读时区，用假定时器测试 |
+| `command` | 登记一条加一命令，执行时打开页面 |
+
+注意，`service` 模板里如果写着 `timer.now(Caller::default())`，要补成 `timer.now(Caller::default(), ())`。时间服务的请求是空元组。
+
+### 先检查，再打包
+
+`FUYU plugin check <文件夹>` 直接读文件，不调用 Cargo。它看清单、图标、两份文案、服务名和接入点。服务按清单的 `uses` 和 `provides` 查，不分析 Rust 代码。诊断给出文件、从 1 开始的行号和改法。缺文件或二进制文件用第 1 行。缺译文时指向另一份文案里已有的键。
+
+加 `--json` 后，标准输出只有一个对象。`errors` 和 `warnings` 都是数组，每项有 `file`、`line`、`message` 和 `fix`。`wasm_bytes` 是已有包的字节数，没量到是 `null`。有错误退出码为 1，只有提醒或全部通过为 0。
+
+源码目录下还没有包也能查。要量上一次的产物，用和 `build` 相同的 `--target-dir` 或者直接给 `--out <包目录>`。也能直接检查只有 `plugin.toml` 和产物的包目录，这时不查已编进程序的文案。检查不会判断包和源码是不是同一版。
+
+### 在终端查用法
+
+`FUYU plugin docs` 列出服务和接入点。试试 `FUYU plugin docs timer/v1`、`FUYU plugin docs commands`、`FUYU plugin docs island.page/v2`。带名字会显示签名、参数和例子。服务来自编 CLI 时的 `sdk/system` 和 `sdk/contracts`，接入点名来自 `sdk/api` 的 `Point::ALL`。列在契约里只说明 SDK 认识它，能不能用还要看主程序和提供服务的插件。
+
+### 边改边看
+
+先启动浮屿调试版，退出安全模式。用 `FUYU plugin dev <插件文件夹> --app <主程序路径>`，也可以把路径放进 `FUYU_APP`。Mac 可以给 `.app` 目录。没给路径时只编译打包。
+
+第一次先打包，之后盯着 `src/`、`Cargo.toml`、`build.rs`、`plugin.toml`、`text/`、`assets/` 和随包分发的说明文件。编译失败时看终端里的 Cargo 报错和源码位置。能认出插件时，调试版也会显示错误，上一份包仍可用。修好保存就重试。按 Ctrl+C 停止监听并清理临时错误文件，保留打好的包。
+
+也可以用 `--out <某目录>/<名字>` 打包，再带环境变量 `FUYU_NEXT_PLUGINS=<某目录>` 启动开发版。这里填绝对路径。
 
 ## 2. 文件夹里有什么
 
@@ -41,7 +82,7 @@ cargo run --manifest-path <sdk>/../Cargo.toml -p fuyu-command --
 | `tests/*.rs` | 用假主程序的测试 |
 | `README.md`、`CHANGELOG.md` | 会打进包里 |
 
-模板里的类型叫 `Counter`，可以改名（`lib.rs` 末尾和 `tests/` 里一起改）。`[lib]` 的 `crate-type = ["cdylib", "rlib"]` 不能删。
+默认模板里的类型叫 `Counter`，可以改名（`lib.rs` 末尾和 `tests/` 里一起改）。`[lib]` 的 `crate-type = ["cdylib", "rlib"]` 不能删。
 
 ## 3. 模型：状态 → 界面 → 动作
 
@@ -85,8 +126,9 @@ impl Plugin for Counter {
 | `visible(&mut self, surface, visible, cx)` | 某一页开始显示、不再显示 |
 | `settings_changed(&mut self, cx)` | 用户改了设置 |
 | `command(&mut self, id, cx)` | 用户按了清单里的命令 |
-| `rows(&self, surface, list, from, to, env)` | 长列表要行 |
+| `fn rows(&self, request: RowsRequest<'_>) -> Vec<Row>` | 长列表要行。`request` 带 `surface`、`list`、`from`、`to` 和 `env`，见[自画设置块](#自画设置块) |
 | `stop(&mut self, cx)` | 要停了 |
+| `banner_delivery(&mut self, id, state, cx)` | 横幅显示了、还在排队，或无处显示 |
 | `banner_closed(&mut self, id, why, cx)` | 一条横幅没了 |
 
 `cx` 能做的事（读的那几样 `env` 也有）：
@@ -95,7 +137,7 @@ impl Plugin for Counter {
 |---|---|
 | `cx.t(键)`、`cx.tf(键, 值)` | 文案 |
 | `cx.setting::<T>(键)` | 读设置 |
-| `cx.now_ms()`、`cx.local_ms()` | 现在的毫秒时刻，UTC、本地 |
+| `cx.time()`、`cx.utc_offset_minutes()` | 同一次采样的时间、当前时区比 UTC 快的分钟数 |
 | `cx.locale()`、`cx.system()`、`cx.data_dir()` | 语言、`windows` 或 `macos`、自己的数据目录 |
 | `cx.value::<T>()` | 这次操作带回来的值 |
 | `cx.row()`、`cx.surface()` | 点的是哪一行、在哪一块上 |
@@ -106,6 +148,7 @@ impl Plugin for Counter {
 | `cx.post(动作)` | 这个动作做完再做那个 |
 | `cx.trail`、`cx.hide_trail` | 收起条项目 |
 | `cx.banner`、`cx.hide_banner` | 横幅 |
+| `cx.live_put(name, seq, value)` | 给实时通道送值，序号要递增。`value` 用 `fuyu_plugin::api::LiveValue` |
 | `cx.edit(surface, 输入框的 key, Edit::Clear)` | 清空或改输入框里的字 |
 
 `println!` 和 `eprintln!` 打的字进插件日志。
@@ -136,7 +179,8 @@ impl Plugin for Counter {
   ```
 
   它只在主程序的内存里，不进状态文件、日志、流水和录像。插件闲置停掉、出错重开、更新后都还在；浮屿退出、插件停用、移除或换了来源就没了。最多 1 MB，和发布的状态一起算在 16 MB 里，超了留着上一份。还在一段段到的东西等到齐了再交，每次变了都会整份重发。测试用 `Fake::memory` 和 `Fake::in_memory`。
-- 状态最多 1 MB，超了主程序不存。大数据放数据文件或 `db/v1`。
+- 测试中用 `Fake::new().strict()` 模拟状态和内存上限。此时 `emit` 只送给空参数的订阅。带参数用 `emit_for`。用 `take_refreshes()` 区分整页和列表刷新。
+- 状态最多 1 MiB，超了主程序不存。大数据放数据文件或 `db/v1`。
 - 状态没存进磁盘（盘满、文件被占用、太大）时，主程序叫一次 `state_saved(false)`，存进去了再叫一次 `state_saved(true)`；写盘失败它自己会重试。存着用户亲手写的东西的插件要在页面上说「没存上」。这个标记标 `#[serde(skip)]`。测试用 `Fake::state_saved`。
 
 ### 一条消息装多少
@@ -163,7 +207,9 @@ pub enum Act {
 
 ## 4. 界面节点
 
-全部在 `fuyu_plugin::view` 里。颜色和字号只写语气 `Tone`（`Plain` `Dim` `Accent` `Good` `Warn` `Danger` `Info`）和档位 `Size`（`None` `Xs` `S` `M` `L` `Xl`）。
+Rust 插件从 `fuyu_plugin::view` 引入节点。Node 插件用 `@fuyu/plugin` 导出的 `view` 创建节点，支持哪些节点看开发包导出的 `nodes`。
+
+颜色和字号只写语气 `Tone`（`Plain` `Dim` `Accent` `Good` `Warn` `Danger` `Info`）和档位 `Size`（`None` `Xs` `S` `M` `L` `Xl`）。
 
 **`column` 和 `row` 里放不同种类的节点时**，第一个写 `Node::from(…)`，后面的写 `.into()`，否则编不过。同一种的直接放。
 
@@ -209,16 +255,35 @@ image("assets/cover.png", "封面").width(80).ratio(1.0).radius(Radius::Pill).on
 image("assets/shot.jpg", "截图").contain().tallest(200)
 ```
 
-- 第一个参数填**插件包里**的路径、`"data:thumbs/a.png"`（自己数据目录里的文件）或 `"blob:7"`（`blob/v1` 里自己手上的 7 号，按内容认格式），和 `IconSource::Asset` 一样；只认 png、jpg、webp、gif（在图片框里会动，在图标位只画第一帧）、svg、bmp，一张最多 25 MB。别的本机路径和网上的图放不了。
+- 第一个参数填**插件包里**的路径、`"data:thumbs/a.png"`（自己数据目录里的文件）或 `"blob:7"`（`blob/v1` 里自己手上的 7 号，按内容认格式），和 `IconSource::Asset` 一样；只认 png、jpg、webp、gif（在图片框里会动，在图标位只画第一帧）、svg、bmp，一张最多 25 MB。别的本机路径放不了。
 - 第二个参数是读屏名字，必须填。
 - 不填 `.width` 就撑满给它的地方。**放在列表行里（`.lead`、`.trail`）要填宽**，不然没有地方可画。
 - 不填 `.ratio` 照图片本身的。默认铺满、多出来的裁掉；`.contain()` 整张放全。
 - `Radius` 有 `Small`、`Medium`（默认）、`Large`、`Pill`。
 - 要打进包里的图片放 `assets/`。
 
+### 网址图片和二维码
+
+- `image("https://example.org/cover.png", "封面").width(120)`。Node 插件用 `view.image({ asset, name })`。浮屿在后台下载，同一网址复用内存缓存。只接收公网域名的 HTTPS 默认端口，不跟随跳转。PNG、JPEG、WebP 的类型要和文件内容一致。最多 4 MiB、每边 4096 像素，显示时取最长边不超过 1024 的静图。
+- `qr("https://example.org", "主页二维码").width(160)`。Node 插件用 `view.qr(text, name, { width: 160 })`。原文按 UTF-8 算 1 到 2048 字节，只在本机生成。二维码始终完整显示，内容长时加大宽度。
+- 两种都要写读屏名字。加 `.on(…)` 就能用 Tab 选中、回车点击。
+
+### 雪碧图
+
+```rust
+sprite("呼吸灯", "assets/light.png", (64, 64), "idle", [
+    SpriteFrame { column: 0, row: 0, millis: 120 },
+    SpriteFrame { column: 1, row: 0, millis: 180 },
+]).height(32)
+```
+
+- `atlas` 用包内图片、数据目录或 blob。`cell` 是原图里一格的宽高，列、行从 0 起。只在换动作时改 `action` 和 `frames`，主程序循环播放。Node 插件用 `view.sprite({ name, atlas, cell: [64, 64], action, frames, height: 32 })`。
+- 每格宽高和显示高度最多 2048，显示宽度最多 4096。每个动作 1 到 256 帧，每帧至少 20 毫秒。格子必须在图内，右边和下边不超过原图坐标 8192。
+- 看不见时暂停，减少动态时只画第一帧。播放时可点一下或用 Tab 和回车暂停、继续。读屏只报名字和播放状态。
+
 ### 看图框
 
-能缩放、拖动、旋转着看的一张图，图的写法和上面一样：
+看图框能缩放、拖动和旋转。它只接收包内路径、数据目录或 blob。
 
 ```rust
 viewer("assets/map.png", "地图").height(360).on_turn(Act::Turned)
@@ -241,8 +306,22 @@ markdown(answer).writing(self.streaming).lines(8)
 
 - `code`：带复制按钮。超过 `.lines` 折起来，`0` 不折；默认长行折行，`.nowrap()` 改成横着滚。
 - `diff`：给前后全文主程序自己比；已经有现成的行就用 `diff_rows`，行号从 1 起。
-- `markdown`：还在往后写时开 `.writing(true)`，写了一半的记号也画得像样。链接只有 `http`、`https`、`mailto` 能点，点了主程序打开，插件不用管。不认 HTML。**里面的图片现在画不出来**，主程序也不会替你上网去取。
+- `markdown`：还在往后写时开 `.writing(true)`，写了一半的记号也画得像样。链接只有 `http`、`https`、`mailto` 能点，点了主程序打开，插件不用管。不认 HTML。Markdown 里的图片不会自动联网。要显示网址图片，另放 `image` 节点。
 - 一棵树写成 JSON 最多 256 KB，长内容要自己截。
+
+### 对话
+
+```rust
+chat("ask", "问答", [
+    ChatTurn::new("q", "我", [ChatBlock::Text("怎么写？".into())]).mine(),
+    ChatTurn::new("a", "助手", [ChatBlock::Text("可以".into())]),
+]).writing(0)
+```
+
+- 用稳定的对话和轮次 id。正文 `Text` 和思考 `Thinking` 按 Markdown 排版。另有 `Code(code(…))`、`Diff(diff(…))`、`Tool { name, output }` 和 `Error`。连续工具默认折成一组，单个结果最多 8192 字节。一次最多 200 轮、共 500 块。不能放在列表行、表格单元格或预览里。
+- 流式回答用 `.writing(已收到的序号)` 标出最后一块，限正文、思考或代码。每次重画可交完整记录。已经交过开头、能保证每段都送到时，也可以只交 `chat("ask", "问答", []).append(ChatAppend { turn: "a".into(), seq: 1, text: "这样写".into(), done: false })`。
+- 每段最多 8192 字节，追加后末块最多 64 KiB。序号每次加一，最后一段设 `done: true`。重复片段跳过，缺段时提示等待同步。重开、跳号、可能合并多次刷新时交完整记录。Node 插件用 `view.chat({ id, name, turns, writing: true })` 或 `view.chat({ id, name, append })`。
+- 上翻后新字不会把人拉走。End 或「回到底部」恢复跟随。Tab 能到复制和工具按钮，回车操作。
 
 ### 按钮
 
@@ -382,7 +461,6 @@ textarea("say", "回复").send(SendWhen::Enter).lines(1, 6).history().submit(Act
 - 又要实时的字又要回车提交（翻译框）：`.send(SendWhen::Every).enter_submits().on(…).submit(…)`。用默认的停手时机时，刚打完就回车只来 `submit`，字以它带来的为准，不会再补一次 `on`。
 - 收贴进来、拖进来的图片：`.pictures(还能收几张).on_pictures(Act::Kept)`。存成 blob 才交，`cx.value::<Vec<u64>>()` 是这次新存的编号，按贴的顺序；框里还没交的字先到。交了就归你，框里不留：自己画（`image("blob:7", …)`）、自己存（`blob/v1` 的 `save`，或当 `image/v1` 的 `Source::Blob`）、用完 `release`。只收真的 png、jpg、webp、gif、bmp，一张最多 25 MB，存不了的由主程序在框下说明。测试用 `fake.paste_pictures(&page, "note", &[7])`。
 - `.lines(最少, 最多)` 默认 2 到 8 行；`.history()`、`.autofocus()`、`.max_chars(…)`、`.disabled(…)`。
-- 现在还不能贴图片、拖图片进来。
 
 ### 表单
 
@@ -439,7 +517,7 @@ List::of("todos", self.todos.iter().map(|todo| {
 - 第一个参数是列表的 id，行的第一个参数是行的 id，都要唯一且不随顺序变。
 - 一行有：`.lead`（左边一块）、标题、`.meta`（第二行）、`.extra`（第三行）、`.trail`（右边）、`.button`（移上去才出现）、`.on`（点整行）。
 - 分组用 `.group(组 id, 标题, 行数)`，各组行数加起来等于总行数。组头标题后面默认写行数；要写别的接 `.group_badge(组 id, "50+")`，空字符串什么都不写。
-- 行多时只报总数：`list("log", self.log.len() as u32)`，再实现 `rows`，一次最多 60 行。只有行变了可以 `cx.rows_changed(&surface, "log")`。
+- 行多时只报总数。用 `list("log", self.log.len() as u32)`，实现 `rows`，每次最多 60 行。总行数和页头都没变时，动作里调用 `cx.only_rows_changed(&surface, "log")`。可以更新几个列表，其他页不会跟着重画。旧的 `rows_changed` 仍允许自动重画。一次处理里同一页同时要求整页和列表时，只发整页请求。
 - `.selection(Selection::Multi, Act::Picked)` 多选（`Selection::Single` 是单选）。选中一变就发这个动作，`cx.value()` 是选中的行 id 数组。
 - `.sorts(Act::Moved)` 能在组里拖动排序。放下时 `cx.row()` 是拖的行，`cx.value()` 是现在排在它前面那一行的 id，排到组尾是 `null`。顺序要自己存，下次按新顺序给。
 - `.digits(0)` 按 1–9 直接按行，参数是“1”对应第几行（从 0 起）。
@@ -604,6 +682,20 @@ calendar("日程")
 - 翻到哪个月主程序记着；你改了 `.month` 或 `.selected` 到别的月它才跟着换。
 - `.weeks()` 显示周数，`.compact()` 不画备注文字（放进弹层时用），`.between(从, 到)` 之外的日子点不了。
 
+### 画布
+
+```rust
+canvas("日出", 300, 120, [
+    CanvasOp::Circle { center: (150.0, 80.0), radius: 20.0, tone: Tone::Warn },
+]).on(Act::Pick)
+```
+
+- 左上角是原点。宽高各 1 到 4096，最多 512 条指令。窄窗口等比缩小。每次交完整一帧，重画前连交几次只画最后一帧。
+- `Line` 画线，`Rect` 和 `Circle` 填色。`Path` 连点，线宽 0 就闭合填色，全部路径共用 4096 个点。线宽最多 128。坐标绝对值不超过 4096。
+- `Text` 放一行字，最多 1024 字节，字号 1 到 256。`Image` 用包内路径、数据目录或 blob，一帧最多 16 张。`Gradient` 画双色渐变。`area` 按左、上、宽、高写。`Clip` 和 `Restore` 成对，最多套 8 层。
+- `.motion(CanvasMove { key, from, to, millis })` 让主程序平移，换 key 重播。减少动态时直接到终点。
+- `cx.value::<CanvasPoint>()` 取原画布坐标 `x`、`y` 和 `phase`，点击是 `click`，拖动依次是 `start`、`drag`、`end`。方向键移动，回车点击，Shift 加方向键拖动。Node 插件用 `view.canvas({ name, width, height, ops, on: view.action('pick') })`，指令用 `kind` 区分，点写成 `[x, y]`。
+
 ### 图表
 
 ```rust
@@ -665,7 +757,7 @@ preview("岛的样子", 640, 120, column([…])).most(0.6)
 
 ### 画不出来的情况
 
-超过任何一条，整棵树不画（测试里直接失败）：500 个节点、12 层、同一棵树里列表或输入框（单行多行算一起）或提示条 id 重复、同一组选项或行或标签或菜单项 id 重复、一张菜单超过 100 项、列表的行里又放列表或提示条、能点的东西没有名字（图片、弹层、菜单项、提示条的字、月历、图表、带时间的文字、预览也要填）、表格超过 1000 行、把上面各节写明不能放的节点放了进去、列表行里放表格或时间线。树写成 JSON 最多 256 KB，列表最多 10 万行。
+超过任何一条，整棵树不画（测试里直接失败）：500 个节点、12 层、同一棵树里列表、对话或输入框（单行多行算一起）或提示条 id 重复、同一组选项或行或标签或菜单项 id 重复、一张菜单超过 100 项、列表的行里又放列表或提示条、能点的东西没有名字（图片、弹层、菜单项、提示条的字、月历、图表、带时间的文字、预览也要填）、表格超过 1000 行、把上面各节写明不能放的节点放了进去、列表行里放表格、对话或时间线。树写成 JSON 最多 256 KB，列表最多 10 万行。
 
 ## 5. 放在哪：页、收起条、横幅、首页组件
 
@@ -679,16 +771,16 @@ points = [
 ]
 ```
 
-现在主程序画得出来的是这四种（岛下浮条见下面单独一节）：
+先看四种常用接入点。悬停卡、岛下浮条、托盘卡和侧边翼见本节后面，插件窗口见第 6 节。`settings.page/v2` 见[自画设置块](#自画设置块)。
 
 | 接入点 | 怎么放 | 每个插件最多 |
 |---|---|---|
 | `island.page/v2` | `view` 返回内容。`height` 是默认高度 | 2 页 |
-| `island.collapsed/v2` | `cx.trail(id, &Trail { … })` | 2 项 |
-| `island.banner/v2` | `cx.banner(id, &Banner { … })` | 不限 |
+| `island.collapsed/v2` | `cx.trail(id, &trail)` | 2 项 |
+| `island.banner/v2` | `cx.banner(id, &banner)` | 声明数不限，同时最多保留 50 个不同的 id |
 | `widget/v2` | `view` 返回内容，见「首页组件」 | 8 个 |
 
-超过上限的包能打出来、测试能过，但浮屿装不上。
+安装时检查页面、收起条项目和首页组件的声明数量。横幅在运行时按当前保留的 id 计数。用同一个 id 更新内容，不多占名额。
 
 有两页时，`view` 里看 `surface.id` 分开画。
 
@@ -701,13 +793,11 @@ points = [
 ### 收起条项目
 
 ```rust
-let trail = Trail {
-    icon: Some(IconSource::Name("glass-water".into())),
-    text: format!("{}", self.cups),
-    name: cx.t("bar.name").to_owned(),
-    level: Level::Ambient,
-    ..Trail::default()
-};
+let trail = Trail::new()
+    .with_icon(Some(IconSource::Name("glass-water".into())))
+    .with_text(format!("{}", self.cups))
+    .with_name(cx.t("bar.name").to_owned())
+    .with_level(Level::Ambient);
 cx.trail("cups", &trail);
 ```
 
@@ -724,7 +814,10 @@ cx.trail("cups", &trail);
 鼠标停在收起的岛上时长出的一张小卡，每个插件最多 1 张。`points` 里写一条 `island.hover/v2`，再放内容：
 
 ```rust
-let hover = Hover { title: song.title.clone(), body: song.artist.clone(), cover: song.cover.clone(), ..Hover::default() };
+let hover = Hover::new()
+    .with_title(song.title.clone())
+    .with_body(song.artist.clone())
+    .with_cover(song.cover.clone());
 cx.hover("now", &hover);
 ```
 
@@ -734,14 +827,12 @@ cx.hover("now", &hover);
 ### 横幅
 
 ```rust
-let banner = Banner {
-    title: cx.t("remind.title").to_owned(),
-    body: cx.t("remind.body").to_owned(),
-    icon: Some(IconSource::Name("glass-water".into())),
-    buttons: vec![button(cx.t("remind.done")).on(Act::Drank)],
-    ttl_ms: 8_000,
-    ..Banner::default()
-};
+let banner = Banner::new()
+    .with_title(cx.t("remind.title").to_owned())
+    .with_body(cx.t("remind.body").to_owned())
+    .with_icon(Some(IconSource::Name("glass-water".into())))
+    .with_buttons(vec![button(cx.t("remind.done")).on(Act::Drank)])
+    .with_ttl_ms(8_000);
 cx.banner("remind", &banner);
 ```
 
@@ -750,12 +841,33 @@ cx.banner("remind", &banner);
 - 点横幅本身：写了 `on` 就把这个动作交回来，没写就打开插件的第一页，没有页的点不动。点完横幅收走，`why` 是 `Acted`；等用户回答的只打开，不收走，也不算回答：`Urgent` 又带按钮的，或者有按钮标了危险、要等一会或要读完才能按的。点按钮和 `content` 里的控件不算点横幅。
 - 横幅没了会调 `banner_closed(id, why, cx)`。`why` 是 `fuyu_plugin::Closed`：`Dismissed` 用户点了叉，`Expired` 到时间，`Acted` 按了上面的按钮（按钮的动作另外送到），`Withdrawn` 插件自己收的或插件停用，`HandedBack` 要用户回答但开着勿扰。同一个 `id` 再放一次是改它，不算没了。插件正收着的时候，只有用户点叉会把它叫起来。测试里用 `fake.close_banner(id, Closed::Dismissed)`。
 
+主程序给每次新发或更新的横幅分配修订号。同一次运行里，插件在后台重复发送同一 id 的相同内容时，主程序沿用原修订号。用 `banner_delivery` 收去向，关闭原因仍在 `banner_closed` 里收。示例放在 `impl Plugin` 里。
+
+```rust
+fn banner_delivery(&mut self, id: &str, state: fuyu_plugin::DeliveryState, cx: &mut Cx<Self::Act>) {
+    use fuyu_plugin::DeliveryState::{Queued, Shown, Unavailable};
+    let Some(revision) = cx.delivery_revision() else { return };
+    let message = match state {
+        Queued => "还在排队",
+        Shown => "已显示",
+        Unavailable => "这次显示不了",
+        _ => return,
+    };
+    eprintln!("{id} #{revision} {message}");
+}
+```
+
+- `Queued` 后可能再来同一修订号的 `Shown`。排队时可以撤回。更新同名横幅后，只认最新一次。未送达就被更新的旧内容会收到 `Unavailable`。
+- `Shown` 表示岛已展示，或系统确认展示。用户有没有读、有没有按按钮，要另看动作和关闭事件。
+- 无处显示或请求被拒时，收到 `Unavailable` 后自行决定怎么办。要用户答复的横幅交还时还会收到 `Closed::HandedBack`。不要因为排队就另发系统通知。
+- Node 插件用 `bannerDelivery(state, id, delivery, cx)` 读 `cx.deliveryRevision`，值为 `bigint`。结果是 `shown`、`queued` 或 `unavailable`。撤回用 `cx.hideBanner(id)`。假主程序用 `deliver_banner(id, revision, state)` 或 `deliverBanner(id, revision, state)`。
+
 ### 岛下浮条
 
 岛下面多出的一行，给收起条放不下的歌词、待办，选中文字的译文。`points` 里写一条 `island.line/v2`（每个插件最多 2 条），再放内容：
 
 ```rust
-let line = Line { spans: vec![Span::new(translated)], ..Line::default() };
+let line = Line::new().with_spans(vec![Span::new(translated)]);
 cx.put_line("peek", &line);
 ```
 
@@ -770,7 +882,7 @@ cx.put_line("peek", &line);
 { kind = "tray.card/v2", id = "tray", title = { zh = "正在播放", en = "Now playing" } }
 ```
 
-- 默认不显示，用户在设置的「托盘」页打开。`title` 不写就用插件的名字。
+- 默认不显示，用户在设置的「托盘」页打开。清单要写中英文 `title`。
 - 宽 302，最高 232，再高就在里面滚。画法、动作、`visible` 和页面一样；卡片关着时不会来要界面，别为它定时刷新。
 - 只想在托盘里放一个动作，用命令的 `in_tray = true`（第 6 节），不用画卡。
 
@@ -794,9 +906,9 @@ cx.put_line("peek", &line);
 ```
 
 - `sizes` 是支持的大小：`s`（1×1）、`m`（2×1）、`l`（2×2）、`w`（4×1）。不写是四种都行。写了别的字，包装不上。
-- `settings = true` 时组件的菜单里有「组件设置」，打开插件的设置页。一份组件单独的设置还没有。
+- `settings = true` 时组件的菜单里有「组件设置」，打开插件的设置页。
 - `env.frame()` 的宽高是卡片里面能画的大小（1×1 是 96×98），整体缩放由主程序做。放不下的部分被裁掉。
-- 同一个组件用户可以摆几份、大小不同，每份各画一次，只能靠 `env.frame()` 分。
+- 同一组件摆多份时，用 `env.widget_instance()` 分清每一份。`env.frame().widget` 里有 `instance`、`place`、`size`、`config` 和 `revision`。改这份配置用 `cx.update_widget(instance, revision, patch)`。版本对不上就不写。
 
 ## 6. 命令和快捷键
 
@@ -830,31 +942,168 @@ fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
 
 自己决定什么时候开，用 `island/v1`（包 `fuyu-contracts-island`）：`open(Open { page })` 填自己的页 id，或 `<插件>/<页>`；`close(())` 收起。只有用户动过手引出来的打开才会抢键盘。测试用 `FakeIsland`，`asked()` 看要过哪些页。
 
-同一个服务还能：`settings(Settings { plugin })` 打开设置窗口、停在某个插件那一页，空串是你自己，别的插件填编号（比如要用户先去配好 `@fuyu/ai-services`）；只有用户动过手引出来的才开，否则失败；`close_window(CloseWindow { window })` 关掉自己的弹窗（`plugin-window/v1` 的 id，比如用户在里面点了“复制”之后）。测试用 `settings_asked()`（按顺序的插件编号）、`closed()` 看。
+同一个服务还能打开设置窗口。用户操作里调 `island.settings(Caller::default(), Settings::new()).await` 打开自己的设置。要打开别的插件的设置，把请求换成 `Settings::new().with_plugin("@fuyu/ai-services".into())`。测试用 `settings_asked()` 看顺序。关自己的窗口用下文的 `close_window`。
 
 页里有事没做完（比如字写到一半）就 `hold(Hold { page, held: true })`：停在这一页时鼠标移开、切去别的程序，岛都不收，页头出一个「收起」给用户自己收；做完 `held: false`，插件停了也自动解除。`page` 填自己的页 id，空串是第一页。测试用 `held()` 看。
 
 有事在进行（在放歌、有进行中的待办）就 `stay(Stay { on: true })`：岛闲着时不自动贴边收起；不会把已经收起的岛叫出来，用户自己收照样收。完了 `on: false`，插件停了也自动解除。测试用 `stays()` 看。
 
-**自己的窗口**：清单里写一个 `plugin-window/v1`，界面照画页那样在 `view` 里按 `Point::Window` 和 id 分。
+### 自己的窗口
+
+用 `FUYU plugin docs island` 查。换成 `island/v1`、`Island` 或 `IslandV1` 也行。查清单接入点用 `FUYU plugin docs plugin-window/v1`。这套接口只管自己插件的窗口。
+
+把下面的字段合进 Rust 的 `[package.metadata.fuyu]`。Node 在 `package.json` 的 `fuyu` 里写[同名的 JSON 字段](node/GUIDE.md#自己的窗口)。保留原有的岛页和按钮。
 
 ```toml
+uses = ["island/v1"]
 points = [
-  { kind = "plugin-window/v1", id = "popup", title = { zh = "剪贴板历史", en = "Clipboard history" }, window = "popup", at_setting = "place" },
-  { kind = "plugin-window/v1", id = "reader", title = { zh = "讲稿", en = "Script" }, window = "small", width = 560, height = 300 },
+  { kind = "plugin-window/v1", id = "doc", title = { zh = "文档", en = "Document" } },
 ]
 ```
 
-- `window = "popup"`：弹窗。点别处就收，标题栏有图钉，钉住后一直开着，下次也开在钉的地方。
-- `window = "small"`：小窗。一直开着，按 Esc、点关闭或在它前面再按一次快捷键才关；开着但不在最前时，按快捷键是叫到最前。
-- `width`、`height` 是 240 到 900，不写是 380 × 559。两种都置顶、能打中文、能拖，不能拉大小。
-- `at = "pointer"`（鼠标旁边）或 `"center"`（屏幕中间）。弹窗不写是鼠标旁边。小窗不写就先开在中间，以后记住用户放的地方；写了就每次重开都照写的来。
-- 想让用户挑，写 `at_setting = "<设置键>"`，那个设置的值是 `pointer` 或 `center`。
-- 开它：命令写 `view = "<窗口的 id>"`，按快捷键、从托盘和搜索里点都直接开，按快捷键时不经过你的 `command`。或者自己调 `island/v1` 的 `open_window(OpenWindow { window, at })`，只有用户动过手引出来的才开，否则是 `unsupported`。关它用 `close_window`。
-- 让用户挑快捷键开的是窗口还是岛上的页，命令再写 `opens_island = true, view_setting = "<设置键>"`，那个设置的值是窗口或页的 id。
-- 命令写 `win_v_setting = "<开关的键>"`，那个开关打开时，按 Win+V 也算按了这条命令的快捷键（只有 Windows）。
-- 开着、关上都会调 `visible`。关上一分钟后窗口就销毁，界面的状态要自己存。
-- 测试用 `FakeIsland` 的 `windows_asked()`、`closed()` 看，界面用 `fake.show(&Surface::new(Point::Window, "popup"))`。
+#### 一份声明开两扇窗
+
+用户点岛页按钮时，在 `act` 里执行下面一段。先开默认的 `doc`，再开 `doc#two`。重复请求会唤起同一份。打开时 `window` 只填清单 id，不能带 `#`。`instance` 可省，填了就用 1 到 64 个 ASCII 字母、数字、短横线或下划线。
+
+**Rust 插件**依赖 `fuyu-contracts-island`。从[包根](contracts/island/src/lib.rs#L12)取 `IslandV1`，`cx.service` 返回的服务实现了 [`Island`](contracts/island/src/protocol.rs#L39)。默认窗口用 `OpenWindow::new`，具名窗口用 `OpenInstance`。下面用 `cx.send`，失败会记日志。
+
+```rust
+use fuyu_contracts_island::{IslandV1, OpenInstance, OpenWindow};
+use fuyu_plugin::api::Caller;
+
+let island = cx.service::<IslandV1>();
+cx.send(async move {
+    island.open_window(Caller::default(), OpenWindow::new("doc".into())).await?;
+    let second = OpenInstance { window: "doc".into(), instance: Some("two".into()), at: None };
+    island.open_instance(Caller::default(), second).await
+});
+```
+
+**Node 插件**在文件顶部加 `import { IslandV1 } from '@fuyu/plugin'`。两次都调 [`open_window`](node/generated/services.d.ts#L81)。生命周期回调保持同步。
+
+```ts
+const island = cx.service(IslandV1)
+async function openBoth() {
+  await island.open_window({ window: 'doc' })
+  await island.open_window({ window: 'doc', instance: 'two' })
+}
+cx.run(openBoth(), () => undefined)
+```
+
+画窗口时，Rust 看 `surface.point == Point::Window`，Node 从 `@fuyu/plugin` 导入 `points`，看 `surface.point === points.Window`。两边都用 `surface.id` 区分 `doc` 和 `doc#two`，按这个编号分别保存草稿。Rust 可以在调用 `open_instance` 前用 `second.id()` 取完整编号。
+
+#### 只改第二扇窗
+
+先在 `start` 订阅，再查一次列表。每次查询或修改都从当前 `cx` 取 `island`。在 `act` 里按编号处理变动，用查询结果刷新列表。
+
+- Rust 从 `fuyu_contracts_island` 再引入 `UpdateWindow`、`WindowBounds`、`WindowInfo` 和 `CloseWindow`。给 `Act` 加 `Changed(WindowInfo)` 和 `Listed(Result<Vec<WindowInfo>, fuyu_plugin::Failure>)`。
+- Node 用 `import type { Contracts } from '@fuyu/plugin'` 和 `type Info = Contracts.IslandWindowsWindowInfo`。给动作类型加上 `{ changed: Info } | { listed: Info[] } | { error: string }`。
+
+| 操作 | Rust 插件 | Node 插件 |
+|---|---|---|
+| 订阅 | `let watch = cx.watch(IslandV1::window_changed(), (), Act::Changed);` | `const off = cx.watch(IslandV1.events.window_changed, null, changed => ({ changed }))` |
+| 查询 | `cx.run(async move { island.windows(Caller::default(), ()).await }, Act::Listed);` | `cx.run(island.windows(), listed => ({ listed }), e => ({ error: String(e) }))` |
+| 退订 | 保存 `watch`，停用时 `cx.unwatch(watch)` | 订阅后 `cx.onDispose(off)` |
+
+要修改窗口，把上面异步块里的开窗代码换成更新请求。只传要改的字段。
+
+- Rust 每次先写 `let mut change = UpdateWindow { id: "doc#two".into(), ..Default::default() };`。按下表赋值，最后返回 `island.update_window(Caller::default(), change).await`。
+- Node 在异步函数里写 `const id = 'doc#two'`。例如隐藏时写 `await island.update_window({ id, visible: false })`。
+
+| 操作 | Rust 赋值 | Node 请求 |
+|---|---|---|
+| 移动和缩放 | `change.bounds = Some(WindowBounds { x: 100, y: 80, width: 500, height: 320 });` | `{ id, bounds: { x: 100, y: 80, width: 500, height: 320 } }` |
+| 隐藏 | `change.visible = Some(false);` | `{ id, visible: false }` |
+| 开启点穿 | `change.click_through = Some(true);` | `{ id, click_through: true }` |
+| 显示并恢复点击 | `change.visible = Some(true); change.click_through = Some(false);` | `{ id, visible: true, click_through: false }` |
+
+关一份用 `window` 填完整编号。Rust 写 `island.close_window(Caller::default(), CloseWindow::new("doc#two".into())).await`，Node 写 `await island.close_window({ window: 'doc#two' })`。默认的 `doc` 仍开着。只收起岛用 `close`。
+
+完整的按钮、错误处理和查询见 [window-control](examples/window-control/) 的 [Rust 入口](examples/window-control/src/lib.rs) 和 [Node 入口](examples/window-control/src/index.ts)。Rust 的 `FakeIsland` 可以用 `windows_asked()` 和 `closed()` 看请求。界面可用 `fake.show(&Surface::new(Point::Window, "doc#two"))`。
+
+#### 什么时候算生效
+
+- 开窗、传 `visible: true` 或 `click_through: true` 要由用户操作触发。主程序判断来源，后台请求可能得到 `unsupported`。开启点穿前，在岛页留一个恢复按钮。也可以按住 Shift 或再次唤起这扇窗恢复点击。
+- 接入窗口管理器时，开窗和恢复隐藏窗口会等到显示才回成功。更新成功只说明请求已处理，位置还可能变化。看 `window_changed` 里最新的 `WindowInfo.bounds`，刚移动就查可能还是旧值。只想移动时，先取最近的宽高，传完整的 `bounds`。
+- `windows` 只列自己的实例，包含隐藏的。`visible` 回调告诉你界面是否可见。事件里 `visible = false` 不一定关了，`closed = true` 才能从列表删掉。隐藏仍占名额，关闭才释放。当前每个插件最多 8 扇，全局最多 24 扇，满了会报 `busy`。
+- 取消等待不会撤销已执行的操作。Rust 丢弃等待中的调用会发出取消请求。Node 可在第二个参数传 `{ signal }`，重查时别复用已取消的信号。遇到 `cancelled`、超时或漏事件（Rust 的 `events_missed`、Node 的 `eventsMissed`），重新调 `windows`，按完整编号核对后再决定要不要重试。
+- 岛启动失败进入救援模式时，没有窗口管理器。默认实例仍可走旧开关窗入口，成功只说明请求已发出，窗口可能根本没显示。具名开窗、修改、查询和订阅会报 `unsupported`。订阅失败看 Rust 的 `watch_failed` 或 Node 的 `cx.watch` 第四个参数。保留不依赖窗口的命令，别反复开窗。
+
+#### 窗口种类和平台
+
+- 省略 `window` 或写 `"normal"` 是普通窗口，默认 760 × 540，可缩放，默认不置顶。`"popup"` 是弹窗，点别处就收，能用图钉固定。`"small"` 是小窗，持续打开，在前台再按快捷键可关。弹窗和小窗默认置顶，清单宽高各 240 到 900，默认 380 × 559。
+- `at = "pointer"` 在鼠标旁，`"center"` 在屏幕中间。弹窗默认在鼠标旁，小窗默认先居中，以后记住位置。用 `at_setting = "place"` 让用户通过设置选。侧预览 `"side"` 用 `beside` 指向已显示的主窗，位置跟随主窗。贴边小窗用 `edge`，打开省略 `at`，更新省略 `bounds`，见 [edge-bar](examples/edge-bar/)。
+- `x`、`y` 是窗口左上角相对主屏左上角的桌面坐标。Windows 用物理像素，左边或上方的副屏可以为负。Mac 用点。两边的 `width`、`height` 都是逻辑尺寸，不要再乘缩放倍数。
+- Windows 横向任务栏用 `window = "taskbar"`。所有插件和屏幕共用一个位置，每个插件只取第一条任务栏声明。位置被占或用户选了别的插件时会报 `busy`。不能传 `instance` 或 `at`。改尺寸只改宽度（40 到 480），保留原位置和高度，别传置顶或点穿。隐藏仍占位，见 [taskbar-screen](examples/taskbar-screen/)。
+- Mac 开任务栏小条会报 `unsupported`。要在 Mac 菜单栏放独立项目，见下方的弹窗例子。
+- 只想用快捷键开默认窗口时，命令写 `view = "doc"`。快捷键直接处理窗口，跳过 `command`。要在回调里开两份，就别让这条命令的 `view` 指向窗口。让用户在窗口和岛页之间选，用 `opens_island = true` 和 `view_setting = "<设置键>"`。Windows 还可用 `win_v_setting = "<开关的键>"` 让开关打开时用 Win+V 触发。
+
+#### 点 Mac 菜单栏项目打开弹窗
+
+把下面的接入点和命令加到现有清单。已有 `points` 或 `commands` 数组时，把条目并进去。命令的 `view` 和 `mac_menu_anchor` 都填同一个默认弹窗的 id。Rust 示例开 `counter`，Node 示例开 `note`。用 `view` 回调画窗口，窗内按钮交给 `act`。这次点击不用自己调 `open_window`。
+
+**Rust 插件**写在 [Cargo.toml](examples/menu-item/rust/Cargo.toml#L24-L44)。
+
+```toml
+[package.metadata.fuyu]
+points = [{ kind = "plugin-window/v1", id = "counter", window = "popup", title = { zh = "计数", en = "Count" } }]
+
+[[package.metadata.fuyu.commands]]
+id = "open"
+title = { zh = "打开计数器", en = "Open counter" }
+view = "counter"
+mac_menu_anchor = "counter"
+
+[package.metadata.fuyu.commands.mac_menu_item]
+title = { zh = "计数", en = "Count" }
+tooltip = { zh = "查看次数", en = "Show count" }
+icon = "hash"
+```
+
+**Node 插件**写在 [package.json](examples/menu-item/node/package.json#L20-L37)。
+
+```json
+{
+  "fuyu": {
+    "runtime": "node",
+    "points": [{
+      "kind": "plugin-window/v1", "id": "note", "window": "popup",
+      "title": { "zh": "便签", "en": "Note" }
+    }],
+    "commands": [{
+      "id": "open", "title": { "zh": "打开便签", "en": "Open note" },
+      "view": "note", "mac_menu_anchor": "note",
+      "mac_menu_item": {
+        "title": { "zh": "便签", "en": "Note" },
+        "tooltip": { "zh": "查看提醒", "en": "Show reminder" },
+        "icon": "hash"
+      }
+    }]
+  }
+}
+```
+
+**菜单项没出现时**，先跑 `FUYU plugin check <文件夹>`。报错里有命令名和字段路径。菜单栏的回退提醒写到标准错误，不会让检查失败。用 `FUYU plugin docs plugin-window/v1` 或 `FUYU plugin docs island/v1` 查例子。
+
+插件要支持 Mac。每个插件按命令顺序只显示第一条有效的 `mac_menu_item`。它只收下面三项。
+
+| 字段 | 写法 |
+|---|---|
+| `title` | 必填。把 `zh` 和 `en` 放进 `title`。每种语言 1 到 12 个字符，首尾空格也计数。不能全空白或含控制字符。 |
+| `tooltip` | 可省，默认用命令标题。写了就要中英两个字符串。去掉首尾空白后，空串或含控制字符就用短标题。最多显示 120 个字符。 |
+| `icon` | 可省。填内置名，如 `hash`。这里不读插件图片。找不到时只显示文字。 |
+
+**弹窗没出现在项目下方时**，按下面几步看。
+
+1. 在同一项上左键按下、松开。右键和 Control 点击不触发。停用或换包前的旧点击会丢弃。快捷键、托盘和插件自己开的窗都不带这次坐标。
+2. `mac_menu_anchor` 可省。写时用本插件所有接入点中唯一的 `popup` id 字符串，不填 `true` 或 `note#two`。`view_setting` 选到已有接入点时优先，否则用 `view`。没写锚点或当前目标不匹配时走普通命令。选中窗口就直接开关窗口，跳过 `command`。没选中窗口才调 `command`。
+3. 目标只要写了 `at`、`at_setting`、`x`、`y` 或 `edge` 中任何一项，就不用菜单栏定位。固定坐标要成对写 `x`、`y`。`edge` 只给贴边小窗用。用户钉住的位置优先。
+4. 只定位新建的默认实例。浮屿按松开时的项目矩形选屏。点副屏上的项目，弹窗也在副屏。靠边时向内挪，空间不足时缩小。拿不到有效矩形或找不到对应屏幕时，普通弹窗按鼠标定位。已有窗口和隐藏后恢复的窗口不重新对齐。再点通常收起，点穿时先恢复点击。
+5. 菜单栏点击没有开窗回执。目标失效时可能直接忽略，其他拒绝走宿主的日志和退回流程。别依赖插件收到失败通知。需要结果时，从用户操作里调用上面的窗口服务，按[什么时候算生效](#什么时候算生效)核对。
+
+Windows 忽略 `mac_menu_item` 和 `mac_menu_anchor`，可以照常用普通命令。`in_tray` 单独控制托盘菜单。菜单栏点击不需要绑定快捷键。要给命令加默认快捷键用 `key`，Mac 优先用 `mac_key`。用户自己设的键优先。
+
+### 查插件命令和主程序备份
 
 别的插件有哪些命令，问 `commands/v1`（包 `fuyu-contracts-plugins`）：`list(())` 是所有开着的插件的命令，`plugins(())` 是装着的插件，`run(Run { plugin, id })` 等于按了它的快捷键，变了来 `changed`。测试用 `FakeCommands`。
 
@@ -879,6 +1128,26 @@ points = [
 
 上一次还没取完时再按，这次什么都不发生。
 
+### 在插件间递东西
+
+接收方给命令加 `accepts = ["text", "files", "image", "url"]`，只写自己能接的种类。没写就不接投递。给搜索没找到结果时用的命令加 `fallback = true`，每个插件最多两条。`commands/v1` 的 `fallback(())` 只列出这些兜底命令。能接什么用下面的 `find` 查。原来的快捷键、选中文字、外部文件和深链输入格式都照旧。
+
+发送方在 `uses` 写 `intents/v1`，用 `fuyu_contracts_plugins::intents` 的 `IntentsV1`。先查，选好再发。下面在异步任务里发送用户选好的那一项。`target` 要原样取自这次查询，不能自己拼。
+
+```rust
+let targets = intents.find(Caller::default(), Find { kind: Kind::Files, count: 2 }).await?;
+if let Some(target) = targets.get(selected_index).cloned() {
+    let payload = Payload::Files(vec![first, second]);
+    let receipt = intents.dispatch(Caller::default(), Dispatch { target, payload }).await?;
+    eprintln!("交给了 {} 的 {}", receipt.plugin, receipt.command);
+}
+```
+
+- `files` 按原顺序传 1 到 256 条路径，其他种类的 `count` 固定是 1。查不到目标就隐藏按钮。用户取消就不调 `dispatch`。
+- 每次查询的所有候选共用一张票。每个发送者只保留最近 32 组非空候选。选过、目标停用或票过期后不能再投。只确认交到了哪个命令。超时或收到 `peer-gone` 时别自动重发。
+- 接收方在 `command` 里读 `cx.value::<Payload>()`。图片只传自己的 blob 编号。用 `cx.run` 在这次命令里读完。命令结束、超时或取消就收回借用。接收方不释放原图。
+- Node 插件从 `@fuyu/plugin` 引入 `IntentsV1`。用 `cx.service(IntentsV1).find({ kind: 'files', count: paths.length })` 和 `dispatch({ target, payload: { files: paths } })`。接收方的 `cx.value` 只有一个键，分别为 `text`、`files`、`image` 或 `url`。图片编号是 `bigint`。
+
 ### 接链接和文件
 
 命令可以声明自己接 `fuyu://` 链接或双击打开的文件，不需要设快捷键，通常同时写 `opens_island = true` 和 `view`：
@@ -891,7 +1160,8 @@ commands = [
 
 - `opens_links` 写 `fuyu://` 后面、`?` 前面那一段，整段对上才算，不分大小写，末尾的 `/` 和 `#` 后面的部分忽略；不能写空的，也不能带 `?`、`#` 或空白。
 - `opens_files` 写文件名的后缀，必须以 `.` 开头，不分大小写；插件包后缀（`.fuyu` 等）归浮屿自己，写了也不会交给插件。
-- 几个插件都认同一段链接或后缀时，归先装的；主程序自己读文件，只收不超过 64 KB 的 UTF-8 普通文件，只交文件名（不带路径）和正文。
+- 同一段深链由先装的处理。多个命令都能打开同一文件时，主程序列出前六个供用户选。关掉就取消。选中的命令不在了，不会自动换一家。每个插件的 `opens_files` 合计最多八项。
+- 主程序自己读外部文件，只收不超过 64 KB 的 UTF-8 普通文件，只交文件名（不带路径）和正文。
 - 网页和别人发来的文件都不可信：**只打开预览页给用户看，绝不能不经界面确认就自动执行、导入或安装。**
 
 收到的值是 `fuyu-contracts-island` 里的 `Handed`，用 `cx.value::<Handed>()` 读：
@@ -929,6 +1199,32 @@ fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
 
 系统服务给你的完整路径要用 `std::fs` 打开时，先过一遍 `fuyu_plugin::file_path(&path)`。
 
+### 大文件和字节
+
+`fuyu_system_base::pieces::read_utf8` 按段读文件。第一个参数是文件总字节上限。下例的 `fs` 是 `&dyn Fs`，`path` 是 `&str`。文件超过上限返回 `too-large`。中途变长、变短或 UTF-8 不完整时返回错误。
+
+```rust
+use fuyu_plugin::api::Caller;
+use fuyu_system_base::pieces::read_utf8;
+use fuyu_system_data::fs::{Fs, Read};
+
+async fn load(fs: &dyn Fs, path: &str) -> Result<String, fuyu_plugin::Failure> {
+    read_utf8(8 << 20, |offset, length| async move {
+        let request = Read::new(path.to_owned()).with_offset(offset).with_length(Some(length)).with_blob(false);
+        let part = fs.read(Caller::default(), request).await?;
+        Ok((part.content, part.size))
+    }).await
+}
+```
+
+边读边处理用 `pieces::each_utf8(limit, read, take)`。每次给 `take` 一段完整的 UTF-8。返回错误就停止。
+
+- 裸 Base64 和剪贴板图片的 `inline` 字段用 `Bytes::from_base64` 和 `bytes.base64()`。剪贴板文字的 `inline` 是原文。SQLite 的字节值用 `Bytes::try_from(value)` 和 `db::Value::from(bytes)`。
+- `Content::read_bytes(content, blob, limit)` 统一读文本、字节和 blob。知道编号也能用 `blob::read_bytes(blob, id, limit)`。借来的不用释放。
+- 同时拿到两份自己的数据时，用 `blob::with_owned(blob, [id1, id2], async { ... }).await`。内部返回错误也会逐个释放。要让外层任务跑完，直接丢弃任务无法等待释放。Node 用 `cx.blobs.withOwned([id1, id2], async () => ...)` 和 `cx.blobs.read(source)`，内联字节用 `Uint8Array`。
+- 剪贴板历史的小记录用 `get`。长内容用 `get_part(Caller::default(), ReadPart::new(id).with_html(html).with_offset(offset))`。文字和 HTML 分开读，每次最多 512 KiB。第一次传 0，然后原样传回 `next`。没有 `next` 就读完了。没有 `value` 表示内容不存在或不对外提供。分次读取期间记录可能被改写。
+- Node 调 SQLite 时整数用 `bigint`，浮点数用 `number`。线上整数保留十进制原文，浮点数带标记，例如 `{"f":"1e0"}`。旧的 JSON 小数仍能读。自写桥接时用 SDK 的 `parseWire` 和 `stringifyWire`。
+
 ### 改别的程序的配置
 
 往别人的配置文件里写东西（AI 工具的钩子、MCP 服务），不要用 `std::fs`，用 `fs/v1` 的 `edit`，写的时候把怎么撤一起交上：
@@ -954,7 +1250,7 @@ fs.edit(caller, Edit {
 
 ### 设置
 
-写在清单里，浮屿据此画设置页，插件只读：
+写在清单里，浮屿据此画设置页。插件读取用户的选择。迁移旧设置时，`legacy/v1` 的 `adopt_settings` 可以填入用户还没选过的值。
 
 ```toml
 settings = [
@@ -968,14 +1264,30 @@ settings = [
 ```
 
 ```rust
-let goal: u32 = env.setting("goal");
-let sound: bool = cx.setting("sound");
-let unit: String = env.setting("unit");
+let goal = env.try_setting::<u32>("goal")?.unwrap_or(8);
+let sound = cx.try_setting::<bool>("sound")?.unwrap_or(true);
+let unit = env.try_setting::<String>("unit")?.unwrap_or_else(|| "cup".into());
 ```
 
-- 没有这个键、类型对不上时，读到的是类型的默认值（`false`、`0`、空串），不报错。
+上例放在返回 `Result` 的函数里。缺键得到 `Ok(None)`，零和假照原值读。先按原类型读，读不出才试数字和数字字符串互转。其他错值返回 `bad-params`，错误里带键名。旧的 `setting` 仍按类型默认值兜底。
+
+要按清单生成设置键，把 `fuyu-plugin` 也放进 `[build-dependencies]`。在插件的 `build.rs` 写入下面的内容。
+
+```rust
+fn main() {
+    println!("cargo:rerun-if-changed=Cargo.toml");
+    let source = fuyu_plugin::generate_settings(include_str!("Cargo.toml")).expect("settings");
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    std::fs::write(out.join("settings.rs"), source).unwrap();
+}
+```
+
+在插件的模块里写 `include!(concat!(env!("OUT_DIR"), "/settings.rs"));`。上例会生成 `GOAL`、`SOUND`、`UNIT`。调用 `GOAL.read(env)?` 得到 `i64`。只有缺键时才用清单默认值。没有默认值就报 `not-found`。
+
 - 能改的 `kind`：`toggle`、`number`、`slider`（要写 `min`、`max`）、`choice`、`multi`、`select`、`text`、`multiline`、`list`、`color`、`file`、`folder`、`hotkey`、`time`、`weekday`、`date`。只有 `password` 能写进清单但设置页上暂时改不了。
 - `weekday` 存的是数字数组，1 是周一、7 是周日，读成 `Vec<u8>`。
+- `settings_groups` 声明组，设置项的 `section` 填组 id。对象列表用 `kind = "list"`、`item_fields` 和指向文本列的 `id_key`。`env.try_setting::<Vec<T>>(键)` 能区分缺键和类型错误。
+- `password` 要写唯一的 `secret_id`，不填默认值。`options_from` 能声明动态候选。两者在主程序里的接入限制见第 16 节。
 - 可以写 `help = { zh, en }`、`min`、`max`、`systems = ["windows"]`。
 - 还没做好的设置写 `hidden = true`：设置页不显示它，键和存过的值留着，读到的还是存的值或默认值。
 - 改了之后调 `settings_changed`；看得见的页自动重画。
@@ -990,9 +1302,98 @@ settings = [
 
 `key` 是同一个插件里的另一项。`is` 可以是数组，对上一个就算；那一项是 `multi`、`list`、`weekday` 时，值里有一个对上就算；不写 `is` 等于 `is = true`。几个条件要同时成立就写成数组 `show_if = [{ … }, { … }]`。那一项自己没显示，这一项也不显示。藏起来的项值还在，插件照样读得到。写错了打包时会报，已经装上的则照样显示。
 
+### 自画设置块
+
+只要保存文字、开关等选项，用上面的 `settings` 就够了。要让用户边改文字边试颜色，可以在同一组加一块插件画的内容。在旧设置窗打开「插件」，选「标签预览」。运行 `fuyu plugin docs settings.page/v2` 或 `fuyu plugin docs settings.page` 可查两种插件的完整例子。
+
+#### 在同一组放文字和预览
+
+把下面的项合进 `Cargo.toml` 已有的 `[package.metadata.fuyu]`，保留其他接入点。对照[完整清单](examples/settings-view/rust/Cargo.toml)、[入口](examples/settings-view/rust/src/lib.rs)和 [Node 写法](node/GUIDE.md#自画设置块)。
+
+```toml
+[package.metadata.fuyu]
+runtime = "rust"
+points = [
+  { kind = "settings.page/v2", id = "sample", title = { zh = "预览", en = "Preview" } },
+]
+settings_groups = [{ id = "labels", title = { zh = "标签", en = "Label" } }]
+settings = [
+  { key = "caption", kind = "text", section = "labels", title = { zh = "文字", en = "Text" }, default = "Fuyu", max_length = 32 },
+]
+settings_blocks = [
+  { id = "swatch", kind = "preview", section = "labels", order = 1, view_id = "sample", watch = ["caption"], height = 144, fallback = { zh = "预览暂时不可用，上面仍能改文字。", en = "Preview unavailable. You can still edit the text above." } },
+]
+```
+
+- **只画一块**时，上例只留 `points` 就能声明入口。旧窗自动补一个 `kind = "view"` 的块，`id` 和 `view_id` 都是 `sample`。插件仍要实现 `view`。旧清单没写 `runtime` 也按 Rust 插件读。
+- **指定位置**时，保留分组，把上例的 `settings_blocks` 换成 `settings_blocks = [{ id = "swatch", kind = "view", view_id = "sample", section = "labels", order = 1 }]`。`section` 指向组 id。组内普通项和块按 `order` 从小到大排，默认 0。`height` 是 80 到 360 之间的整数逻辑像素，默认 160。`fallback` 可省，写时中英文都要有字。
+- **要看普通表单的草稿**时，按上例用 `preview`。`watch` 默认空，填本插件已有的非密码设置键。`view` 也可以用 `watch` 跟踪变化，但没有下面的文字替换。
+
+普通表单负责校验和保存 `caption`。插件从 `env` 读到已生效的值，收到设置变更时走 `settings_changed`。**草稿不会传给插件**。自画块没有写回普通设置或丢弃表单草稿的接口。
+
+旧窗拿到插件返回的树后，只在本地把 `watch` 中当前可编辑、校验通过的字符串填入同名 `Field` 的 `Control::Status` 文字。比如 `caption` 能替换，颜色仍由插件定。普通 `text` 节点和输入框不变。密码、文件、文件夹、隐藏或禁用的项不参与，数字、布尔值和数组也不会转成文字。
+
+#### 画面、输入和离页
+
+下面的三个方法放进示例的 `impl Plugin for Label`。`Label` 的 `accent: bool` 标 `#[serde(skip)]`，动作是 `Act::Toggle`。`sample(s)` 检查 `s.point == Point::Settings && s.id == "sample" && s.instance.is_none()`。中英文键见 [zh.toml](examples/settings-view/rust/text/zh.toml) 和 [en.toml](examples/settings-view/rust/text/en.toml)。
+
+```rust
+fn view(&self, _: &Surface, env: &Env) -> Node {
+    let caption = env.try_setting::<String>("caption").ok().flatten().unwrap_or_default();
+    let tone = if self.accent { Tone::Accent } else { Tone::Plain };
+    if !["stack", "form", "button"].into_iter().all(|kind| env.supports_node(kind)) {
+        return text(caption).tone(tone).into();
+    }
+    let field = Field::new("caption", env.t("label"), Control::status(caption, tone));
+    let title = env.t(if self.accent { "restore" } else { "highlight" });
+    column([
+        Node::from(form([Section::new(vec![field])])),
+        button(title).on(Act::Toggle).into(),
+    ]).into()
+}
+
+fn act(&mut self, Act::Toggle: Act, cx: &mut Cx<Act>) {
+    let Some(surface) = cx.surface().filter(|s| sample(s) && cx.is_visible(s)).cloned() else { return };
+    self.accent = !self.accent;
+    cx.redraw(&surface);
+}
+
+fn visible(&mut self, surface: &Surface, visible: bool, _: &mut Cx<Act>) {
+    if sample(surface) && !visible { self.accent = false; }
+}
+```
+
+示例只有一个入口。有多页时，在 `view` 里也按 `sample(surface)` 分流。用 `env.frame()` 的 `width`、`height` 和 `dark` 适配当前区域。缺控件时上例退回纯文字，只显示插件读到的值。读设置失败时可单独处理 `Err`，提示用户检查类型。
+
+按钮通过 `.on(Act::Toggle)` 送动作。另做临时筛选时可用 `fuyu_plugin::view::input("filter", env.t("filter")).on(Act::Filter)`，补齐文案和枚举分支，改用 `match` 分派动作。通过同样的来源和可见性检查后，用 `cx.value::<String>()` 取输入，缺值或类型不对就忽略。给每个输入框独立的键。旧窗会关掉输入框的自动聚焦。
+
+开始显示时 `visible` 收到 `true`。离页或关窗收到 `false` 时清掉试色和筛选，用 `cx.unwatch(watch)` 撤掉该页的订阅。异步任务要记下原 `Surface`，结果回来再查可见性，丢掉上次打开时的过期结果。重画用动作所属的 `sample`，即使块显示在其他插件页也一样。重新打开时，保存过的文字还在，试色已经清掉。
+
+#### 在块里分页取行
+
+例如 `self.log` 是 `Vec<(String, String)>`，每项放稳定的行 id 和标题。引入 `fuyu_plugin::{Row, RowsRequest}` 和 `fuyu_plugin::view::{list, row_item}`。在 `view` 里用 `list("log", self.log.len() as u32)` 报总数，在同一个 `impl` 里加下面的方法。
+
+```rust
+fn rows(&self, request: RowsRequest<'_>) -> Vec<Row> {
+    if !sample(request.surface) || request.list != "log" { return Vec::new(); }
+    request.range().take(60)
+        .filter_map(|i| self.log.get(i as usize))
+        .map(|(id, title)| row_item(id.as_str(), title.as_str()))
+        .collect()
+}
+```
+
+从 `from` 开始，不含 `to`，一次最多 60 行。按请求顺序返回，别用页内下标当行 id。只改行内容时用 `cx.only_rows_changed(&surface, "log")`。总数或页头变了就用 `cx.redraw(&surface)`。旧的 `cx.rows_changed` 仍允许其他可见页自动重画。
+
+#### 找不到块或加载失败
+
+1. 运行 `fuyu plugin check <dir>`，按报错下标查 `points` 和 `settings_blocks`。每插件最多 4 个 `settings.page/v2`，接入点 id 各不相同。块的 `view_id` 必须指向本插件的设置接入点，每个点最多配一个块。`swatch` 是块 id，不能与普通设置键、其他块或自动补出的块重名。名字不能为空，也不能带空白或控制字符。
+2. 在旧窗核对插件、分组和显示条件。插件没运行时点「启动并重试」。加载失败时看 `fallback` 并点「重试」。先查返回的树有没有重复的输入键、未知根节点或超限内容。分页出错再核对列表 id、区间和行 id。
+3. Windows 和 macOS 共用这套接口。这里核对的是旧设置窗。新窗、动态选项和热更新后能否原地刷新要分别确认。[离屏示例](examples/settings-view/README.md)画的是 Node 回包，不能证明两端原生窗口的布局、键盘和焦点正常。
+
 ## 8. 时间和定时
 
-时间用 `cx.now_ms()`（UTC），算几点几号用 `cx.local_ms()`（本地），都是 `u64` 毫秒。别用 `SystemTime::now()`（测试没法拨）和 `chrono::Local`（沙箱里是 UTC）。
+调用一次 `let t = cx.time();`。用 `t.unix_ms` 记 UTC 时刻，用 `t.local_ms` 算本地日期。后者是有符号毫秒，允许早于 1970 年。时区直接读 `t.utc_offset_minutes` 或 `cx.utc_offset_minutes()`。等待时长用 `Wait.millis`。单独读时间还可以用 `cx.now_ms()` 和 `cx.local_ms()`，二者返回 `u64`。Node 用 `cx.env.time()`，字段是 `unixMs`、`localMs` 和 `utcOffsetMinutes`。前两个用 `bigint`。
 
 页面上走的倒计时用 `time_text`，不需要定时器。要在某个时刻做事，用 `timer/v1`，它在系统服务里：
 
@@ -1044,13 +1445,14 @@ pub enum Act {
 
 impl Water {
     fn today(&mut self, cx: &mut Cx<Act>) {
-        let local = cx.local_ms();
+        let sample = cx.time();
+        let local = u64::try_from(sample.local_ms).unwrap_or(0);
         if self.day != local / DAY_MS {
             self.day = local / DAY_MS;
             self.cups = 0;
         }
-        let midnight = cx.now_ms() + (DAY_MS - local % DAY_MS);
-        let at = At { id: "midnight".into(), at_ms: midnight as i64, notice: None };
+        let midnight = sample.unix_ms + (DAY_MS - local % DAY_MS);
+        let at = At::new("midnight".into(), midnight as i64);
         let timer = cx.service::<TimerV1>();
         cx.send(async move { timer.at(Caller::default(), at).await });
     }
@@ -1100,10 +1502,10 @@ fn starts_over_after_midnight() {
     let timer = Arc::new(FakeTimer::default());
     let mut fake = Fake::<Water>::new().serve::<TimerV1>(timer.clone()).start();
     let page = Surface::page("main");
-    fake.act(&page, UserAct { action: Action::of(&Act::Drank), ..UserAct::default() });
+    fake.act(&page, UserAct::new(Action::of(&Act::Drank)));
     assert_eq!(fake.plugin().cups, 1);
     fake.pass(24 * 3_600_000);
-    let due = Due { id: "midnight".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+    let due = Due::new("midnight".into(), 1, 0, 0);
     fake.emit(TimerV1::due(), &due);
     assert_eq!(fake.plugin().cups, 0);
     assert!(timer.set_ids().contains(&"midnight".to_owned()));
@@ -1115,39 +1517,63 @@ fn starts_over_after_midnight() {
 `notice: Some(Notice { … })` 到点时主程序自己弹一条横幅，插件不用在跑：
 
 ```rust
-let notice = Notice {
-    title: cx.t("remind.title").to_owned(),
-    actions: vec![Action { id: "done".into(), label: cx.t("remind.done").to_owned() }],
-    snooze: true,
-    ..Notice::default()
-};
+let notice = Notice::new(cx.t("remind.title").to_owned())
+    .with_actions(vec![Action::new("done".into(), cx.t("remind.done").to_owned())])
+    .with_snooze(true);
 ```
 
 `Notice` 和 `Action` 在 `fuyu_system_base::timer` 里，字段有 `title`、`body`、`actions`（最多 4 个）、`snooze`（多一个“稍后”按钮，5 分钟后再响）、`expires_after_ms`、`sound`、`repeat`。`sound` 填浮屿自带提示音的名字（常量在 `fuyu_system_sound::audio::chime`，例如 `Some(chime::COMPLETE.into())`，认不出的名字退回 `complete`，`None` 静音）；`repeat` 是响几遍（`0` 一直响到点按钮，最长 5 分钟）。用户点了按钮来 `acted` 事件（`Acted { id, action }`），`cx.watch(TimerV1::acted(), (), Act::Acted)`；点“稍后”时 `action` 是 `snooze`。
 
-只是想等一小会儿，比如等用户停下打字，用 `wait(Wait { millis })`：到点就返回，最多一小时，不写盘，丢掉那次调用就不等了。测试用 `FakeTimer::waits()` 看等过多久。
+只是想等一小会儿，比如等用户停下打字，用 `timer.wait(Caller::default(), Wait::new(millis)).await`。到点就返回，最多一小时，不写盘，丢掉那次调用就不等了。测试用 `FakeTimer::waits()` 看等过多久。
 
 ### 时区和改时间
 
-`cx.local_ms()` 用的是插件起来那一刻的时区，之后换时区、进出夏令时它**不跟着变**。要紧的话订阅 `clock`（`cx.watch(TimerV1::clock(), (), Act::Clock)`）：系统时间跳变或时区偏移变了会收到 `Now`，拿它的 `utc_offset_minutes` 自己算。只有手上有定时的插件收得到。
+初始时区由主程序给。订阅 `cx.watch(TimerV1::clock(), (), Act::Clock)` 后，SDK 收到事件就更新偏移量。只有手上有定时的插件收得到。也可以主动调 `TimerV1` 的 `now`，答复也会更新偏移量。
 
-## 9. 系统服务
+## 9. 系统服务和插件间调用
 
-用法都一样：
+### 两种插件能用什么
+
+下表按当前源码核对。主程序和两个开发包都标为 0.1.0，消息协议是 1。没有查到各项首次发布的版本，不能仅凭版本号判断旧包是否支持。Node 开发环境要求 Node 22.12 或更高，运行时还要有可用的 Node 宿主。
+
+| 服务 | Rust 插件 | Node 插件 | 开发包基线 | 入口和限制 |
+|---|---|---|---|---|
+| `island/v1` | 支持 | 支持 | 0.1.0 | `open` 打开已登记的页，`close` 收起岛。打开设置和独立窗口受用户操作限制 |
+| `commands/v1` | 支持 | 支持 | 0.1.0 | `list` 列命令，`run` 执行已登记的命令，查不到回 `not-found` |
+| `process/v1` | 支持 | 支持 | 0.1.0 | `run` 直接运行程序，默认 30 秒，最长 600 秒。大答复由 SDK 合并 |
+| `clipboard-history/v1` | 支持 | 支持 | 0.1.0 | `get_part` 需要装有提供这个方法的历史插件。受保护的记录不给全文 |
+| `db/v1`、`fs/v1`、`blob/v1` | 支持 | 支持 | 0.1.0 | 文件、SQLite 和大数据。单条消息上限 4 MiB |
+| `timer/v1`、`net/v1`、`http-server/v1` | 支持 | 支持 | 0.1.0 | 网络请求按段收，`pending` 的分段由 SDK 合并 |
+| `clipboard/v1`、`selection/v1`、`apps/v1`、`accessibility/v1` | 支持 | 支持 | 0.1.0 | 可用范围受系统授权和前台程序限制 |
+
+Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(CommandsV1.events.changed, null, ...)` 订阅。方法、状态、事件分别在 `methods`、`states`、`events`，名称相同也互不覆盖。别从 Rust 字段名猜 JSON，按生成的 TypeScript 类型写。
+
+系统服务和插件间调用共用一套写法。先用 `FUYU plugin docs` 找契约。清单的 `uses` 写调用的服务，`provides` 写自己提供的服务。两边都带版本号。比如要列命令，在 `uses` 加 `"commands/v1"`，依赖 `fuyu-contracts-plugins`，用 `fuyu_contracts_plugins::commands::CommandsV1`。第 6 节有调用说明。
+
+提供服务时实现契约里的 trait，在 `start` 里用 `cx.provide::<契约>(实现)` 登记。实现用 `Arc` 包起来。用 `cx.publish` 发信号。测试里用 `fake.serves()` 看插件登记了什么。
+
+系统服务这样用：
 
 1. 在 `[dependencies]` 加对应的包：`fuyu-system-<组> = { path = "<sdk>/system/<组>" }`。
 2. `let service = cx.service::<某某V1>();`
 3. 调方法的第一个参数固定是 `Caller::default()`。用 `cx.run`（要结果）或 `cx.send`（不要结果）跑。任务是 `async move`，要用到的数据先拷出来，不能借 `self`。
 4. 订阅在 `start` 里写 `cx.watch(某某V1::信号(), (), Act::某个)`。
 
-调用失败是 `Failure { code, message }`。一次调用最多 30 秒；契约里写了 `, within <秒数>` 的方法照它写的（`NetV1` 的 `request`、`ProcessV1` 的 `run` 是一小时）。你自己的契约也能写：`async fn translate(Translate) -> Translated, within 120;`。在处理别人的调用时去调别的服务，两边的时限取短的。主程序没提供的服务，调用失败，`code` 是 `not-ready`。
+服务实现可以在启动时拿一份 `cx.handle()`。它的 `time()` 和 `now_ms()` 跟插件共用时钟。要读写插件状态，在内部动作枚举里加 `#[serde(skip)] Read(Reply<u64>)`。服务里调用 `handle.request(Act::Read).await`。在 `act` 里用 `reply.send(Ok(self.count))` 回答。丢掉答复会返回 `cancelled`。要放弃已撤销的工作，先查 `reply.cancelled()`。
+
+调用失败会返回 `Failure`。用 `code` 判断原因，`message` 给人看。读参数失败是 `bad-params`，读答复或分段失败是 `bad-result`。缺系统授权时还可以读 `permission`。主程序没提供这个服务时，`code` 是 `not-ready`。
+
+一次调用默认最多等 30 秒。契约里写了 `, within <秒数>` 的方法按指定时限执行。`NetV1` 的 `request`、`download` 和 `ProcessV1` 的 `run` 都是一小时。自己的契约也能写 `async fn translate(Translate) -> Translated, within 120;`。在处理别人的调用时去调别的服务，两边的时限取短的。
 
 | 服务 | 组 | 契约 | 测试里的假实现 |
 |---|---|---|---|
 | 定时（第 8 节） | `base`（模块 `timer`） | `TimerV1` | `FakeTimer`：`set_ids()`、`set_now(Now)` |
-| 联网（第 10 节） | `net`（`net`） | `NetV1` | `FakeNet`：`answer(段)`、`asked()` |
+| 联网、下载和网络状态（第 10 节） | `net`（`net`） | `NetV1` | `FakeNet` 的 `answer`、`asked()`、`answer_download`、`downloads()` |
+| 摘要、签消息、随机字节 | `machine`（`crypto`） | `CryptoV1` | `FakeCrypto` 的 `all()` |
+| 系统通知 | `integration`（`notify`） | `NotifyV1` | `FakeNotify` 的 `set_quiet`、`posted()` |
+| 系统外观 | `integration`（`appearance`） | `AppearanceV1` | `FakeAppearance` 的 `set` |
 | SQLite | `data`（`db`） | `DbV1` | `FakeDb`：`answer(Page)`、`ran()` |
-| 打开网址和文件 | `integration`（`shell`） | `ShellIntegrationV1` | `FakeShellIntegration`：`opened()`、`revealed()`、`osd_hidden()` |
+| 打开网址和文件、登记打开方式 | `integration`（`shell`） | `ShellIntegrationV1` | `FakeShellIntegration`：`opened()`、`revealed()`、`osd_hidden()`、`registered()` |
 | 音量和声音 | `sound`（`audio`） | `AudioV1` | `FakeAudio`：`set_output(Volume)`、`playing()` |
 | 显示器、亮度、截图 | `capture`（`screen`） | `ScreenV1` | `FakeScreen`：`set_displays`、`set_reading`、`set_windows`、`set_color`、`captures()` |
 | 摄像头麦克风、大写键 | `machine`（`device`） | `DeviceV1` | `FakeDevice`：`set(InUse, 大写, 数字)` |
@@ -1157,11 +1583,47 @@ let notice = Notice {
 | U 盘和移动硬盘 | `machine`（`volumes`） | `VolumesV1` | `FakeVolumes`：`set(Option<Vec<Volume>>)`、`asked()` |
 | 焦点控件 | `desktop`（`accessibility`） | `AccessibilityV1` | `FakeAccessibility`：`set_focused(…)` |
 | 别的程序的窗口 | `desktop`（`windows`） | `WindowsV1` | `FakeWindows`：`set_windows`、`places()`、`refuse_places(…)` |
-| 前台程序、已装的程序 | `desktop`（`apps`） | `AppsV1` | `FakeApps`：`set_front(…)`、`set_installed(…)`、`launched()` |
+| 前台程序、已装的程序 | `desktop`（`apps`） | `AppsV1` | `FakeApps`：`set_front(…)`、`set_installed(…)`、`set_info(…)`、`launched()` |
 | 选中的文字 | `input`（`selection`） | `SelectionV1` | `FakeSelections`：`answer(Selection)` |
 | 全局快捷键 | `input`（`hotkey`） | `HotkeyV1` | `FakeHotkey`：`held()`、`set_taken(键)` |
 
 类型都在 `fuyu_system_<组>::<模块>` 里，例如 `fuyu_system_integration::shell::{Open, ShellIntegrationV1}`。下面是每个方法收什么、给什么；`()` 是直接传 `()`。两个 `Open`（打开网址、打开数据库）和联网的 `Request`、定时的 `Notice` 带 `Default`，可以只填要的字段，其余 `..Default::default()`。
+
+### 先查服务，再决定要不要显示按钮
+
+把 `services/v1` 写进 `uses`。Rust 用 `fuyu_contracts_plugins::services::ServicesV1`。先 `cx.watch(ServicesV1::changed(), (), Act::Changed)`，再调 `resolve(Caller::default(), vec!["example/v1".into()])` 取快照。Node 用 `cx.watch(ServicesV1.events.changed, null, onChange)` 和 `cx.service(ServicesV1).resolve(['example/v1'])`。
+
+每项按请求顺序返回 `name`、`provider`、`phase`、`revision` 和 `methods`。系统提供的写 `fuyu`。查不到方法表时写 `unknown`。只有完整名字和版本都对得上才算提供。`uses` 只说明想用。
+
+| phase | 建议 |
+|---|---|
+| missing | 没有这个版本，隐藏按钮或提示安装 |
+| off | 提供方未启用，提示去插件列表启用 |
+| starting | 等启动完成或更新完成 |
+| ready | 可调用，包括能按需唤醒的插件 |
+| failed | 提供方出错，提示查看插件详情 |
+
+`changed` 带 `revision` 和可能变化的 `names`。空列表、跳号或漏事件时重取整个快照。旧快照晚到就丢掉。查询不会唤醒目标。真正调用时仍要处理 `not-ready`、目标离开和方法缺失，主页面照常打开。
+
+### 通知和消息
+
+`fuyu-system-integration` 的 `notify/v1` 可以查看通知访问状态、列来源和订阅其他程序的通知。发送原生通知见本节的「系统通知」。用 `FUYU plugin docs notify` 看参数。要把消息交给浮屿的消息插件，用 `messages/v1` 的 `post(Post)`。定时弹横幅见第 8 节。
+
+只想发系统通知时，在 `uses` 加 `notifications/v1`。Rust 从 `fuyu_contracts_plugins::notifications` 引入 `NotificationsV1`、`Show`、`Action`。先订阅 `NotificationsV1::acted()`，再调 `show(Caller::default(), show)`。Node 写法如下。
+
+```js
+const notices = cx.service(NotificationsV1)
+cx.watch(NotificationsV1.events.acted, null, ({ id, action, seq }) =>
+  ({ type: 'pressed', id, action, seq }))
+cx.run(notices.show({
+  id: 'finished', title, body, actions: [{ label, action: 'open' }], replace: true
+}), result => ({ type: 'delivery', result }))
+```
+
+- 每次最多两个按钮。`replace` 默认关，同名仍在就回 `conflict`。开了会先撤旧通知。关闭自己的通知用 `close(Caller::default(), id)` 或 `notices.close(id)`。
+- 系统确认后回 `shown`。勿扰、关了打扰、锁屏、无法确认锁屏状态、系统拒绝或迟迟没有回音时回 `unavailable`。同一插件的同一 id 同时只走一个出口。每个插件最多保留 50 条活动通知和待确认点击，合计到上限时先关闭不用的通知。岛内仍用 `cx.banner`。普通定时继续用 `timer.due` 和 `timer.acted`。
+- `acted` 只给原插件。点正文时 `action` 为空，按钮给原来的动作名。`seq` 对应回执的 `revision`。晚到的旧按钮会被丢弃。插件没收完就退出，下次订阅时补送。要跨崩溃去重，请随业务状态记下已处理的 `seq`。
+- Rust 测试挂 `FakeServices`、`FakeIntents`、`FakeNotifications`，用 `fake.emit` 发变化和点击。Node 测试用 `const bus = new FakeBus(host)`，在 `host.start()` 前设置 `bus.targets` 和 `bus.setService(...)`，用 `bus.press(id, seq, action)` 模拟点击。
 
 ### 打开网址和文件 `ShellIntegrationV1`
 
@@ -1175,6 +1637,74 @@ let notice = Notice {
 let shell = cx.service::<ShellIntegrationV1>();
 cx.send(async move { shell.open(Caller::default(), Open { target: url, ..Open::default() }).await });
 ```
+
+### 登记链接和文件的打开方式
+
+先按第 6 节在清单里写好 `opens_links` 和 `opens_files`。只有用户点了登记按钮，才调用 `ShellIntegrationV1`。下面假设插件接收 `fuyu://` 链接和 `.fuyuaction` 文件。
+
+```rust
+let shell = cx.service::<ShellIntegrationV1>();
+cx.send(async move {
+    shell.url_scheme(Caller::default(), "fuyu".into()).await?;
+    shell.file_types(Caller::default(), vec![".fuyuaction".into()]).await
+});
+```
+
+浮屿只接 `fuyu` 协议。文件后缀要带点，一次最多 16 个。插件必须是内核实际会交给的接收方。登记只把浮屿列为打开方式，不改用户的默认选择。Windows 需要这份浮屿已经登记为正式版，新增的打开方式随插件停用撤销。Mac 只能重新登记当前应用包声明过的协议和文件类型。系统不支持、没声明或调用来自后台都回 `unsupported`。测试用 `FakeShellIntegration::registered()` 看记录。
+
+### 系统外观
+
+用 `fuyu_system_integration::appearance` 的 `AppearanceV1`。只查一次可以调 `current`，也能单问 `theme`、`accent` 或 `locale`。
+
+```rust
+let watch = cx.watch(AppearanceV1::changed(), (), Act::Look);
+```
+
+`Act::Look` 收到一份完整的 `Look`。先发当前值，之后每两秒看一次，有变化才发。注意 `reduce_motion` 和 `high_contrast`。强调色是 RGB 整数，没读到时为空。不用了就 `cx.unwatch(watch)`。测试时用 `FakeAppearance::set` 设查询结果，用 `fake.emit(AppearanceV1::changed(), &look)` 发变化。
+
+### 系统通知
+
+用 `fuyu_system_integration::notify` 的 `NotifyV1`。先用 `cx.watch(NotifyV1::pressed(), (), Act::Pressed)` 接点击。收到的 `Pressed` 里，`id` 是通知编号，`button` 是按钮编号，点正文时为空。
+
+```rust
+use fuyu_plugin::{Failure, api::Caller};
+use fuyu_system_integration::notify::{Button, Notify, Post};
+
+async fn remind(notify: &dyn Notify, title: String, label: String) -> Result<(), Failure> {
+    let post = Post {
+        id: "report".into(), title,
+        buttons: vec![Button { id: "open".into(), label }],
+        ..Post::default()
+    };
+    notify.show(Caller::default(), post).await
+}
+```
+
+`quiet_state(Caller::default(), ())` 只查发送权限、勿扰和锁屏隐藏状态。留空表示系统没告诉浮屿。`access` 和 `ask` 管的是读别人的通知。Mac 也能用 `os-permission/v1` 查 `notifications`。只有用户操作触发的首次 `show` 才会申请授权。收到 `os-permission` 时，在用户操作后提示去系统设置的通知页。
+
+同一编号再发会替换。用 `update` 传整条新内容，找不到回 `not-found`。用 `close(Caller::default(), "report".into())` 撤掉。停用时会撤掉本插件的通知。每个插件最多保留 64 条，每条最多三个按钮。图片只在用户操作时传本机绝对路径，Mac 上限 8 MiB。测试可用 `FakeNotify::set_quiet`、`posted()` 和 `fake.emit(NotifyV1::pressed(), &pressed)`。
+
+### 摘要、签消息和随机字节
+
+清单用 `crypto/v1`，接口在 `fuyu_system_machine::crypto`。小段数据用 `Input::Bytes`，最多 1 MiB。文件用 `Input::Path`，大块数据用 `Input::Blob`。主程序分段读，计算时不要改文件。
+
+```rust
+use fuyu_plugin::{Failure, api::Caller};
+use fuyu_system_machine::crypto::{Crypto, Hmac, Input};
+
+async fn example(crypto: &dyn Crypto) -> Result<(), Failure> {
+    let digest = crypto.hash(Caller::default(), Input::Path("map.bin".into())).await?;
+    let key = crypto.make_secret(Caller::default(), ()).await?;
+    let ask = Hmac { key, data: Input::Bytes(digest) };
+    let tag = crypto.hmac(Caller::default(), ask).await;
+    crypto.forget(Caller::default(), vec![key]).await?;
+    let _tag = tag?;
+    let _nonce = crypto.random(Caller::default(), 16).await?;
+    Ok(())
+}
+```
+
+`hash` 用 SHA-256，`hmac` 用 HMAC-SHA-256，都返回 32 字节。签消息单独用一把密钥，只传编号。`random` 每次取 1 到 65536 字节。测试用 `FakeCrypto`，可预填 `all().files` 和 `all().blobs`。假实现的结果只适合测流程，不能用于真实签名或校验。
 
 ### SQLite `DbV1`
 
@@ -1320,6 +1850,17 @@ Mac 上一样用：`root` 是 `/Volumes/名字`（末尾没有斜杠），`seria
 
 `AppsV1::installed(())` 返回装着的程序 `Vec<Installed>`，要一两秒，所以留着用，先订 `changed()` 再取，来了再取一次。按 `name` 和 `aliases` 找，记住和打开都用 `path`：`launch(Launch { path })`，图标拿它问 `image/v1` 的 `icon_of`。
 
+### 查看一个程序的信息
+
+把 `AppsV1` 返回的程序路径传给 `info`。这一步不会启动程序。
+
+```rust
+let apps = cx.service::<AppsV1>();
+cx.run(async move { apps.info(Caller::default(), path).await }, Act::GotInfo);
+```
+
+`fuyu_system_desktop::apps::Info` 给出 `name`、`path`、`version` 和 `icon`。系统没提供版本时为空。图标是 PNG 的 blob 编号，取不到时为空，用完调 `BlobV1` 的 `release`。测试用 `FakeApps::set_info` 预填。
+
 ### 选中的文字 `SelectionV1`
 
 `get(())` 返回 `Selection`（见第 6 节，多一个 `Busy`：上一次还没取完）。
@@ -1393,6 +1934,26 @@ Act::Got(got) => {
 - 只支持 `http` 和 `https`。系统代理和证书由主程序处理。
 - 解析 JSON 在 `[dependencies]` 加 `serde_json = "1"`。
 
+### 下载和网络状态
+
+把 `net/v1` 写进清单。用 `cx.watch(NetV1::status(), (), Act::Network)` 订阅。先收到一份 `Status`，之后只报变化。用 `cx.unwatch(watch)` 退订。`online` 表示系统有联网路径，不保证某个站点可用。`metered` 为 `Some(true)` 时按流量计费或开了低数据模式，`None` 表示查不到或已断开。
+
+```rust
+use fuyu_plugin::{Failure, api::Caller, each};
+use fuyu_system_net::net::{Download, Net, Progress};
+
+async fn fetch(net: &dyn Net, urls: Vec<String>, sha256: String) -> Result<(), Failure> {
+    let ask = Download { urls, path: "map.bin".into(), size: 4096, sha256 };
+    let (out, handled) = each(|p: Progress| println!("{} / {:?}", p.received, p.total));
+    net.download(Caller::default(), ask, out).await?;
+    handled.done()
+}
+```
+
+给一到四个同一文件的地址。主程序用最先返回有效数据的那个，沿用用户代理和系统证书。路径相对插件数据目录，父目录要先建好。`size` 是估计的字节数，超过两倍就停。`sha256` 用可信来源给的 64 位十六进制摘要。只有 `done` 为真时才替换好了目标文件。校验不符回 `damaged`，丢弃坏数据。
+
+点取消按钮时调 `net.cancel_download(Caller::default(), "map.bin".into()).await`，原调用回 `gone`。也可以直接丢掉下载 future。停用插件或超过一小时也会停。下次用同一路径和摘要会尝试续传，服务器不支持就从零开始。测试用 `FakeNet::answer_download` 排好进度或错误，`downloads()` 看下载记录，`fake.emit(NetV1::status(), &status)` 模拟断网。
+
 ## 11. 文案
 
 用户看得见的字全放 `text/zh.toml` 和 `text/en.toml`，两份的键一样：
@@ -1447,7 +2008,7 @@ fn refreshes_when_the_timer_rings() {
         .serve::<TimerV1>(Arc::new(FakeTimer::default()))
         .start();
     let page = Surface::page("main");
-    let due = Due { id: "tick".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+    let due = Due::new("tick".into(), 1, 0, 0);
     assert_eq!(fake.emit(TimerV1::due(), &due), 1);
     assert!(fake.texts(&page).contains(&"42".to_owned()));
     assert_eq!(net.asked().len(), 1);
@@ -1498,10 +2059,10 @@ assert!(fake.plugin().days.is_empty());
 use fuyu_plugin::api::UserAct;
 use fuyu_plugin::view::Action;
 
-fake.act(&page, UserAct { action: Action::of(&Act::Tab), value: Some("done".into()), ..UserAct::default() });
+fake.act(&page, UserAct::new(Action::of(&Act::Tab)).with_value(Some("done".into())));
 
 let banner = fake.banner("remind").expect("banner");
-let pressed = UserAct { action: banner.buttons[0].on.clone(), ..UserAct::default() };
+let pressed = UserAct::new(banner.buttons[0].on.clone());
 fake.act(&Surface::new(Point::Banner, "remind"), pressed);
 ```
 
@@ -1555,30 +2116,50 @@ for locale in LOCALES {
 
 | 键 | 内容 |
 |---|---|
-| `id` | `@作者/名字`，必填 |
+| `id` | `@作者/名字`，必填。名字和包名一致 |
+| `runtime` | `"rust"` 表示 Rust 插件，`"node"` 表示 Node 插件。省略按 `"rust"` 处理 |
+| `uses`、`provides` | 调用和提供的服务，例如 `["timer/v1"]`。见第 9 节 |
 | `title`、`summary` | `{ zh, en }`，必填 |
 | `icon` | 图标文件，例如 `assets/icon.svg`，必填 |
 | `categories` | 至少一个，例如 `["tools"]` |
 | `keywords` | 搜索词 |
 | `systems` | 只支持一个系统时写 `["windows"]` 或 `["macos"]` |
 | `memory_mb` | 内存上限，默认 64，最多 512，超了装不上 |
-| `points`、`commands`、`settings` | 见上面各节 |
+| `points`、`commands`、`settings`、`settings_groups`、`settings_blocks` | 见第 5 至 7 节。`settings.page/v2` 的声明和取行见[自画设置块](#自画设置块)。命令里的 `mac_menu_item` 和 `mac_menu_anchor` 见[点 Mac 菜单栏项目打开弹窗](#点-mac-菜单栏项目打开弹窗) |
 | `listens` | 浮屿一启动就要替插件听着的东西，插件没在跑也记得住。现在只有 `["clipboard"]` |
 | `hooks` | 这个插件要接哪几家 AI 的钩子（审批、提问和状态），例如 `["claudeCode"]`，和 `relay/v1` 的 `agent` 写法一样。几个插件都写了同一家，默认给先装的，用户在设置里能换 |
 
 版本、许可、仓库地址取 `[package]` 的 `version`、`license`、`repository`。
 
-**拼错的键名不报错，直接被忽略。** 写了没效果时先对一遍键名。
+先跑一遍 `plugin check`。清单允许扩展字段，拼错的可选键有可能被当成扩展字段。写了没效果时再对一遍键名。
 
 包里只带 `plugin.wasm`、生成的 `plugin.toml`、`assets/` 整个文件夹、`README.md`、`CHANGELOG.md`、`LICENSE`。
 
 ## 14. 大小
 
-`plugin build` 打印的 `plugin.wasm` 字节数：超过 600 KB（614400）该想办法减，1 MB 是硬上限。命令行本身不拦，浮屿仓库的检查按这两个数拦。
+`plugin build` 会打印 `plugin.wasm` 的字节数。`plugin check` 量到超过 600 KB（614400 字节）时提醒，超过 1 MB（1048576 字节）时报错。仓库对未登记为大插件的包另有 600 KB 的硬限制。
 
-模板远在线下。变大多半是新加了依赖：正则、时间库、图片处理这类最占地方，能用系统服务或手写几行的就别引。
+需要缩小体积时，优先用 `cx.client::<服务契约>()` 并引入对应的服务 trait，让编译器移除没有调用的方法。需要传给接收动态接口的代码时仍用 `cx.service`。
 
-还有一处看不出来：`cx.service::<某某V1>()` 会把这个服务**全部方法**的收发代码编进插件，只调一个也一样。快到上限时，插件里用 `service!` 照原样声明一份只列自己用到方法的同名契约（服务名、方法名、参数和返回类型、`within` 都和原契约一致），调用处换成它，清单的 `uses` 和测试不用改；订阅信号仍用原契约。做法见 `plugins/agent-usage/src/services.rs`。短列表排序换 `fuyu_plugin::sort_few`，比标准库的排序小得多。
+浮屿源码工作区还会对超过 600 KB 的 Rust 插件调用 `fuyu-wasm-opt`。首次构建工具需支持 C++20 的编译器，打包保留优化前后较小的一份。只有包含该工具且在 `[workspace.metadata.fuyu]` 中设置了 `optimize-wasm = true` 的工作区需要这一步。独立模板默认沿用原有工具链。
+
+包目录里的文件合计最多 100 MB，文件和子目录合计最多 5000 项。检查源码时只统计已有的 wasm、资源和随包说明文件。要核对整包，请直接检查打好的目录。
+
+包变大多半是新加了依赖：正则、时间库、图片处理这类最占地方，能用系统服务或手写几行的就别引。
+
+用 `service!` 声明的服务，只用几个方法时，可以导入服务 trait，换成 `cx.client::<某某V1>()`。这个客户端静态分派，编译器可以裁掉没用的方法。请求、答复、分段规则和时限都来自原契约。清单的 `uses` 和测试里的假实现不变。要把客户端传给收 `Arc<dyn Timer>` 的旧函数，仍用 `cx.service::<TimerV1>()`。用 `compatible_service!` 声明的服务（如 `NetV1`）也用 `cx.service`。
+
+```rust
+use fuyu_plugin::api::Caller;
+use fuyu_system_base::timer::{Pace, Timer, TimerV1};
+
+let timer = cx.client::<TimerV1>();
+let mut pace = Pace::with_wait(timer.clone());
+cx.run(async move {
+    pace.rest().await;
+    timer.now(Caller::default(), ()).await
+}, Act::ReadClock);
+```
 
 ## 15. 出错了怎么办
 
@@ -1625,16 +2206,9 @@ for locale in LOCALES {
 
 ## 16. 现在还没有的
 
-- 开发包还没发到 crates.io。
-- `plugin dev` 只重编并打出错误。它的 `--app <主程序>` 用来把新包交给正在跑的浮屿，主程序那头还没接。
-- 引导页、插件自己画的设置页等接入点：清单能写，主程序还不画。
-- 命令不能打开岛或某一页；没有命令列表。
-- 绑活数据（滑条的 `bind`、`Figure::Live`、`Amount::Live`、`Sound::Live`、`Playhead::Live`）。
-- 页上单独的日期输入框（表单的 `Date` 和月历可以用）；把输入框标红。
-- 图片不能直接填网址；Markdown 里的图片画不出来。
-- 插件自己开关弹层（例如按住空格时弹一个预览）；整个岛共用的提示条（页面没开时也能冒）。
-- 右键点一块（不是列表行）弹菜单。
-- 设置页上改密码；要让用户给令牌，在页上放表单的 `Secret` 行，拿到后自己存。
-- 插件改设置。
-- 通知、运行程序、选文件这些系统服务。
-- 插件之间互相调用的公开契约。
+- 旧设置窗已接入[自画设置块](#自画设置块)。新窗和 `options_from` 动态选项的支持范围还没核定。中心图案和引导页也没查到主程序展示入口。
+- 单行输入框没有日期选择和手动标红。日期可以用表单的 `Date` 或月历。
+- Markdown 不会替插件下载网络图片。单独的 `image` 节点支持符合第 4 节要求的 HTTPS 网址。
+- 插件不能主动开关弹层。提示条跟着页面显示。没查到全岛共用的提示条，也没查到任意块的右键菜单。
+- 设置页不能改 `password`，可以在自己的页面用表单的 `Secret`。没查到插件任意改写用户设置的接口。
+- 没查到供插件随时弹出系统文件选择框的服务。表单可以用 `Path`，设置项可以用 `file`、`folder`。

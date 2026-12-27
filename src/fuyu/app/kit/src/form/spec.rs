@@ -32,6 +32,18 @@ pub enum Control {
     Items { items: Vec<SharedString>, most: usize, placeholder: SharedString },
     Status { text: SharedString, tone: Tone },
     Button { label: SharedString, tone: Tone, confirm: Option<SharedString> },
+    SearchMulti { options: Vec<Opt>, values: Vec<SharedString> },
+    Strings { items: Vec<SharedString>, most: usize, min: usize, sortable: bool, placeholder: SharedString },
+    Group { collapsed: bool },
+    Records { rows: Vec<super::Record>, min: usize, max: usize, sortable: bool, changed: bool },
+    Credential { kept: Option<bool>, placeholder: SharedString, revision: u64 },
+    Files { paths: Vec<SharedString>, multiple: bool, folder: bool },
+    Refresh { revision: u64 },
+    Embed { revision: u64, height: u32, fallback: SharedString },
+    Run { label: SharedString, tone: Tone, confirm: Option<SharedString> },
+    Note(Tone),
+    AutoColor { value: SharedString },
+    Limited { value: SharedString, placeholder: SharedString, max: usize, lines: usize },
     Custom(Draw),
 }
 
@@ -46,10 +58,15 @@ impl Control {
             Self::Toggle(value) => Value::Flag(*value),
             Self::Number { value, .. } | Self::Slider { value, .. } => Value::Number(*value),
             Self::Choice { value, .. } | Self::Select { value, .. } | Self::Text { value, .. } | Self::Long { value, .. } | Self::Shortcut { value, .. } | Self::Time { value } | Self::Date { value } | Self::Color { value } | Self::Path { value, .. } => Value::Text(value.clone()),
-            Self::Multi { values, .. } => Value::Many(values.clone()),
-            Self::Items { items, .. } => Value::Many(items.clone()),
+            Self::Multi { values, .. } | Self::SearchMulti { values, .. } => Value::Many(values.clone()),
+            Self::Items { items, .. } | Self::Strings { items, .. } => Value::Many(items.clone()),
             Self::Switches { on, .. } => Value::Many(on.clone()),
-            Self::Secret { .. } | Self::Status { .. } | Self::Button { .. } | Self::Custom(_) => return None,
+            Self::Files { paths, multiple: true, .. } => Value::Many(paths.clone()),
+            Self::Files { paths, .. } => Value::Text(paths.first().cloned().unwrap_or_default()),
+            Self::AutoColor { value } | Self::Limited { value, .. } => Value::Text(value.clone()),
+            Self::Group { .. } | Self::Records { .. } | Self::Credential { .. } | Self::Refresh { .. }
+            | Self::Embed { .. } | Self::Run { .. } | Self::Note(_)
+            | Self::Secret { .. } | Self::Status { .. } | Self::Button { .. } | Self::Custom(_) => return None,
         })
     }
 
@@ -62,13 +79,16 @@ impl Control {
                 *value = new.clone();
                 *trouble = SharedString::default();
             }
+            (Self::AutoColor { value } | Self::Limited { value, .. }, Value::Text(new)) => *value = new.clone(),
+            (Self::Files { paths, .. }, Value::Many(new)) => *paths = new.clone(),
+            (Self::Files { paths, .. }, Value::Text(new)) => *paths = vec![new.clone()],
             (Self::Secret { kept, .. }, Value::Text(new)) => *kept = !new.is_empty(),
             (Self::Switches { options, on, .. }, Value::Many(new)) => {
                 *on = new.clone();
                 ordered(options, on);
             }
-            (Self::Multi { values, .. }, Value::Many(new)) => *values = new.clone(),
-            (Self::Items { items, .. }, Value::Many(new)) => *items = new.clone(),
+            (Self::Multi { values, .. } | Self::SearchMulti { values, .. }, Value::Many(new)) => *values = new.clone(),
+            (Self::Items { items, .. } | Self::Strings { items, .. }, Value::Many(new)) => *items = new.clone(),
             _ => {}
         }
     }
@@ -86,12 +106,12 @@ impl Control {
     }
 
     pub(crate) fn below(&self) -> bool {
-        matches!(self, Self::Choice { .. } | Self::Multi { .. } | Self::Items { .. } | Self::Long { .. } | Self::Path { .. } | Self::Switches { .. } | Self::Custom(_))
+        matches!(self, Self::Choice { .. } | Self::Multi { .. } | Self::Items { .. } | Self::Strings { .. } | Self::SearchMulti { .. } | Self::Long { .. } | Self::Path { .. } | Self::Switches { .. } | Self::Custom(_) | Self::Records { .. } | Self::Files { .. } | Self::Embed { .. } | Self::Limited { lines: 2.., .. })
     }
 
     fn options(&self) -> &[Opt] {
         match self {
-            Self::Choice { options, .. } | Self::Multi { options, .. } | Self::Select { options, .. } | Self::Switches { options, .. } => options,
+            Self::Choice { options, .. } | Self::Multi { options, .. } | Self::SearchMulti { options, .. } | Self::Select { options, .. } | Self::Switches { options, .. } => options,
             _ => &[],
         }
     }
@@ -134,12 +154,13 @@ impl Field {
     }
 
     pub fn changed(&self) -> bool {
+        if let Control::Records { changed, .. } = &self.control { return *changed; }
         self.default.is_some() && self.default != self.control.value()
     }
 
     pub fn has(&self, word: &str) -> bool {
         let there = |text: &SharedString| text.to_lowercase().contains(word);
-        there(&self.title) || there(&self.help) || self.control.options().iter().any(|opt| there(&opt.label))
+        there(&self.title) || there(&self.help) || self.cells().any(|cell| there(&cell.title)) || self.control.options().iter().any(|opt| there(&opt.label))
     }
 }
 

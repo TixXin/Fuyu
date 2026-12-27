@@ -13,6 +13,7 @@ struct Fake {
     window: Option<Window>,
     after: Option<(&'static str, Option<Window>)>,
     refused: bool,
+    locked_after: Option<&'static str>,
     done: Arc<Mutex<Vec<String>>>,
 }
 
@@ -61,6 +62,10 @@ impl Desk for Fake {
 
     fn may_send_keys(&self) -> bool {
         !self.refused
+    }
+
+    fn unlocked(&self) -> bool {
+        !self.locked_after.is_some_and(|step| self.done().iter().any(|one| one == step))
     }
 
     fn pause(&self, duration: Duration) {
@@ -116,6 +121,19 @@ fn keys_stay_away_from_a_window_the_user_moved_to() {
 }
 
 #[test]
+fn locking_before_either_keystroke_stops_the_paste() {
+    for (step, pasted) in [("wait 70", false), ("let go", false), ("paste", true)] {
+        let desk = Fake {
+            locked_after: Some(step),
+            ..Fake::facing(Window::default())
+        };
+        assert_eq!(Paster::new(desk.clone()).send(true), Pasted::NoTarget);
+        assert_eq!(desk.done().iter().any(|one| one == "paste"), pasted);
+        assert!(!desk.done().iter().any(|one| one == "enter"));
+    }
+}
+
+#[test]
 fn nothing_is_pressed_when_the_window_cannot_take_it() {
     let own = Fake::facing(Window {
         own: true,
@@ -149,12 +167,7 @@ fn service(desk: &Fake, comes_back: bool) -> PasteService<Fake> {
             Box::pin(async move { comes_back })
         }),
         target: Arc::new(|| {
-            Some(App {
-                name: "Code".into(),
-                file: "Code.exe".into(),
-                path: "C:/Code.exe".into(),
-                own: false,
-            })
+            Some(App::new("Code".into(), "Code.exe".into(), "C:/Code.exe".into(), false))
         }),
     }
 }
@@ -164,7 +177,7 @@ fn caller() -> Caller {
 }
 
 fn ask(desk: &Fake, comes_back: bool) -> Result<Pasted, Failure> {
-    oneshot::wait(service(desk, comes_back).paste(caller(), Paste { enter: false }))
+    oneshot::wait(service(desk, comes_back).paste(caller(), Paste::new().with_enter(false)))
 }
 
 #[test]

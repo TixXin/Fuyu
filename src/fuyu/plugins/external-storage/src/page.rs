@@ -92,23 +92,21 @@ pub fn build_trail(drives: &[ExternalDrive], cx: &Cx<Act>) -> Option<Trail> {
     };
     let joined = names.join(", ");
     let name = cx.tf("bar.list", &[("names", &joined)]);
-    Some(Trail {
-        icon: Some(IconSource::Name("hard-drive".to_owned())),
-        text: label,
-        name,
-        level: Level::Ambient,
-        ..Trail::default()
-    })
+    Some(Trail::new()
+        .with_icon(Some(IconSource::Name("hard-drive".to_owned())))
+        .with_text(label)
+        .with_name(name)
+        .with_level(Level::Ambient))
 }
 
 pub fn build_banner(prompt: &PendingPrompt, cx: &Cx<Act>) -> Banner {
     let id = prompt.drive_id.clone();
-    Banner {
-        title: cx.tf("banner.title", &[("name", &prompt.name)]),
-        body: cx.t("banner.body").to_owned(),
-        icon: Some(IconSource::Name("hard-drive".to_owned())),
-        level: Level::Active,
-        buttons: vec![
+    Banner::new()
+        .with_title(cx.tf("banner.title", &[("name", &prompt.name)]))
+        .with_body(cx.t("banner.body").to_owned())
+        .with_icon(Some(IconSource::Name("hard-drive".to_owned())))
+        .with_level(Level::Active)
+        .with_buttons(vec![
             button(cx.t("action.yes")).primary().on(Act::PromptAnswer {
                 drive_id: id.clone(),
                 answer: PromptAnswer::Yes,
@@ -121,10 +119,8 @@ pub fn build_banner(prompt: &PendingPrompt, cx: &Cx<Act>) -> Banner {
                 drive_id: id,
                 answer: PromptAnswer::No,
             }),
-        ],
-        ttl_ms: PROMPT_DURATION_MS,
-        ..Banner::default()
-    }
+        ])
+        .with_ttl_ms(PROMPT_DURATION_MS)
 }
 
 fn header(state: &ExternalStorage, env: &Env, narrow: bool, locked: bool) -> Node {
@@ -224,11 +220,7 @@ fn drive_tabs(state: &ExternalStorage, env: &Env) -> Node {
     let items: Vec<Tab> = state
         .drives
         .iter()
-        .map(|drive| Tab {
-            id: drive.id.clone(),
-            label: drive.name.clone(),
-            ..Tab::default()
-        })
+        .map(|drive| Tab::new().with_id(drive.id.clone()).with_label(drive.name.clone()))
         .collect();
     tabs(state.active_drive_id.clone(), items)
         .name(env.t("page.drives"))

@@ -65,15 +65,15 @@ impl Recorded {
     fn agreed(&self, agree: Agree) -> Vec<u64> {
         let once = bytes(&self.greeting["phoneOnce"]["public"]);
         if agree.info == "fuyu-mobile/v1 hello" {
-            assert_eq!(agree.with, [With { key: IDENTITY, peer: once }]);
+            assert_eq!(agree.with, [With::new().with_key(IDENTITY).with_peer(once)]);
             assert_eq!((agree.salt.0.len(), agree.keys), (0, vec![Use::Once]));
             return vec![HELLO];
         }
         assert_eq!(agree.info, "fuyu-mobile/v1 session");
         let with = [
-            With { key: ONCE, peer: once.clone() },
-            With { key: IDENTITY, peer: once },
-            With { key: ONCE, peer: self.phone.clone() },
+            With::new().with_key(ONCE).with_peer(once.clone()),
+            With::new().with_key(IDENTITY).with_peer(once),
+            With::new().with_key(ONCE).with_peer(self.phone.clone()),
         ];
         assert_eq!(agree.with, with);
         let hello: Value = serde_json::from_str(self.sealed()[0]["plain"].as_str().unwrap()).unwrap();
@@ -95,7 +95,7 @@ impl Recorded {
         let plain = String::from_utf8(seal.data.0).unwrap();
         let one = self.sealed().iter().find(|one| one["bound"] == *bound).unwrap_or_else(|| panic!("the old code never sealed {bound}"));
         assert_eq!(one["plain"], *plain);
-        Sealed { seq, iv: bytes(&one["iv"]), data: bytes(&one["data"]) }
+        Sealed::new().with_seq(seq).with_iv(bytes(&one["iv"])).with_data(bytes(&one["data"]))
     }
 
     fn opens(&self, open: Open) -> Option<Bytes> {
@@ -117,7 +117,7 @@ impl Crypto for Recorded {
     }
 
     fn make(&self, _caller: Caller, _nothing: ()) -> BoxFuture<'_, Result<Pair, Failure>> {
-        ready(Ok(Pair { key: ONCE, public: bytes(&self.greeting["desktopOnce"]["public"]) }))
+        ready(Ok(Pair::new().with_key(ONCE).with_public(bytes(&self.greeting["desktopOnce"]["public"]))))
     }
 
     fn keep(&self, _caller: Caller, _keep: Keep) -> BoxFuture<'_, Result<(), Failure>> {

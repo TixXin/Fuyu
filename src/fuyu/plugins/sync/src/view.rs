@@ -82,30 +82,24 @@ pub fn build_trail(plugin: &Sync, env: &Env) -> Option<Trail> {
         return None;
     }
     match plugin.status.phase {
-        SyncPhase::NeedsConfirm => Some(Trail {
-            icon: Some(IconSource::Name("alert-triangle".into())),
-            text: env.t("syncStatus.barPaused").into(),
-            name: env.t("syncPhase.needsConfirmTitle").into(),
-            tone: Tone::Warn,
-            level: Level::Urgent,
-            ..Trail::default()
-        }),
-        SyncPhase::Locked => Some(Trail {
-            icon: Some(IconSource::Name("lock".into())),
-            text: env.t("syncStatus.barLocked").into(),
-            name: env.t("syncPhase.lockedTitle").into(),
-            tone: Tone::Warn,
-            level: Level::Active,
-            ..Trail::default()
-        }),
-        SyncPhase::Error | SyncPhase::NewerVersion => Some(Trail {
-            icon: Some(IconSource::Name("cloud-off".into())),
-            text: env.t("syncStatus.barError").into(),
-            name: env.t("syncPhase.errorTitle").into(),
-            tone: Tone::Danger,
-            level: Level::Active,
-            ..Trail::default()
-        }),
+        SyncPhase::NeedsConfirm => Some(Trail::new()
+            .with_icon(Some(IconSource::Name("alert-triangle".into())))
+            .with_text(env.t("syncStatus.barPaused").into())
+            .with_name(env.t("syncPhase.needsConfirmTitle").into())
+            .with_tone(Tone::Warn)
+            .with_level(Level::Urgent)),
+        SyncPhase::Locked => Some(Trail::new()
+            .with_icon(Some(IconSource::Name("lock".into())))
+            .with_text(env.t("syncStatus.barLocked").into())
+            .with_name(env.t("syncPhase.lockedTitle").into())
+            .with_tone(Tone::Warn)
+            .with_level(Level::Active)),
+        SyncPhase::Error | SyncPhase::NewerVersion => Some(Trail::new()
+            .with_icon(Some(IconSource::Name("cloud-off".into())))
+            .with_text(env.t("syncStatus.barError").into())
+            .with_name(env.t("syncPhase.errorTitle").into())
+            .with_tone(Tone::Danger)
+            .with_level(Level::Active)),
         _ => None,
     }
 }
@@ -162,15 +156,13 @@ pub fn build_confirm_banner(plugin: &Sync, env: &Env) -> Option<Banner> {
     let confirm = plugin.status.confirm.as_ref()?;
     let (title, body, _, approve_btn) = confirm_strings(confirm, env);
     let stop_btn = button(env.t("syncConfirm.stop")).on(Act::StopSync);
-    Some(Banner {
-        title,
-        body,
-        icon: Some(IconSource::Name("alert-triangle".into())),
-        tone: Tone::Warn,
-        level: Level::Urgent,
-        buttons: vec![approve_btn, stop_btn],
-        ..Banner::default()
-    })
+    Some(Banner::new()
+        .with_title(title)
+        .with_body(body)
+        .with_icon(Some(IconSource::Name("alert-triangle".into())))
+        .with_tone(Tone::Warn)
+        .with_level(Level::Urgent)
+        .with_buttons(vec![approve_btn, stop_btn]))
 }
 
 pub fn build_locked_banner(plugin: &Sync, env: &Env) -> Option<Banner> {
@@ -180,19 +172,17 @@ pub fn build_locked_banner(plugin: &Sync, env: &Env) -> Option<Banner> {
     {
         return None;
     }
-    Some(Banner {
-        title: env.t("syncPhase.lockedTitle").into(),
-        body: env.t("syncPhase.lockedHint").into(),
-        icon: Some(IconSource::Name("lock".into())),
-        tone: Tone::Warn,
-        level: Level::Active,
-        buttons: vec![
+    Some(Banner::new()
+        .with_title(env.t("syncPhase.lockedTitle").into())
+        .with_body(env.t("syncPhase.lockedHint").into())
+        .with_icon(Some(IconSource::Name("lock".into())))
+        .with_tone(Tone::Warn)
+        .with_level(Level::Active)
+        .with_buttons(vec![
             button(env.t("syncStatus.openSettings"))
                 .primary()
                 .on(Act::OpenSettings),
-        ],
-        ..Banner::default()
-    })
+        ]))
 }
 
 fn phase_headline(plugin: &Sync, env: &Env) -> (String, String, Tone) {

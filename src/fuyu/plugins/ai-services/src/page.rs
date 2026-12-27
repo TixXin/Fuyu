@@ -12,8 +12,12 @@ pub fn name_of(ai: &AiServices, id: &str, env: &Env) -> String {
     if find(id).is_some() {
         return env.t(&format!("provider.{id}")).to_owned();
     }
-    let added = ai.engines.iter().find(|added| added.engine.id == id);
-    added.map_or_else(|| id.to_owned(), |added| if env.locale().starts_with("zh") { &added.engine.name.zh } else { &added.engine.name.en }.clone())
+    let Some(added) = ai.engines.iter().find(|added| added.engine.id == id) else {
+        return id.to_owned();
+    };
+    let name = &added.engine.name;
+    let label = if env.locale().starts_with("zh") { &name.zh } else { &name.en };
+    if label.trim().is_empty() { id.to_owned() } else { label.clone() }
 }
 
 pub fn settings(ai: &AiServices, env: &Env) -> Node {
@@ -24,15 +28,15 @@ pub fn settings(ai: &AiServices, env: &Env) -> Node {
 }
 
 fn field(key: &str, title: String, help: &str, control: Control) -> Field {
-    Field { help: help.to_owned(), ..Field::new(key, title, control) }
+    Field::new(key, title, control).with_help(help.to_owned())
 }
 
 fn button(env: &Env, key: &str, title: &str, label: &str) -> Field {
-    Field::new(key, env.t(title), Control::Button { label: env.t(label).to_owned() })
+    Field::new(key, env.t(title), Control::button(env.t(label).to_owned()))
 }
 
 fn text(value: &str, placeholder: &str) -> Control {
-    Control::Text { value: value.to_owned(), placeholder: placeholder.to_owned() }
+    Control::text(value.to_owned(), placeholder.to_owned())
 }
 
 fn keyless(ai: &AiServices) -> bool {
@@ -52,7 +56,7 @@ fn service(ai: &AiServices, env: &Env) -> Section {
         shown.push(provider.to_owned());
     }
     let options = shown.iter().map(|id| Opt::new(id.as_str(), name_of(ai, id, env))).collect();
-    let mut rows = vec![Field::new("provider", env.t("service.provider"), Control::Select { options, value: provider.to_owned() })];
+    let mut rows = vec![Field::new("provider", env.t("service.provider"), Control::select(options, provider.to_owned()))];
     if provider == CUSTOM {
         let address = text(&choices.custom_base_url, "https://example.com/v1");
         rows.push(field("address", env.t("service.address").to_owned(), env.t("service.addressHelp"), address));
@@ -60,10 +64,10 @@ fn service(ai: &AiServices, env: &Env) -> Section {
     if let Some(added) = ai.engines.iter().find(|added| added.engine.id == provider) {
         let by = env.tf(if added.gone { "service.gone" } else { "service.by" }, &[("plugin", &added.plugin)]);
         let tone = if added.gone { Tone::Warn } else { Tone::Plain };
-        rows.push(Field::new("by", env.t("service.from"), Control::Status { text: by, tone }));
+        rows.push(Field::new("by", env.t("service.from"), Control::status(by, tone)));
     } else if built_in.is_none() {
         let text = env.t("service.missing").to_owned();
-        rows.push(Field::new("by", env.t("service.from"), Control::Status { text, tone: Tone::Warn }));
+        rows.push(Field::new("by", env.t("service.from"), Control::status(text, Tone::Warn)));
     }
     if built_in.is_some() {
         rows.extend(key_rows(ai, provider, env));
@@ -80,10 +84,10 @@ fn service(ai: &AiServices, env: &Env) -> Section {
     }
     if let Some(note) = ai.ui.note.as_ref().filter(|note| note.place == provider) {
         let tone = if note.bad { Tone::Danger } else { Tone::Good };
-        rows.push(Field::new("note", env.t("service.result"), Control::Status { text: note.text.clone(), tone }));
+        rows.push(Field::new("note", env.t("service.result"), Control::status(note.text.clone(), tone)));
     }
     let hint = env.t(if env.system() == "macos" { "service.hintMac" } else { "service.hint" });
-    Section { title: env.t("service.title").to_owned(), hint: hint.to_owned(), rows }
+    Section::new(rows).with_title(env.t("service.title").to_owned()).with_hint(hint.to_owned())
 }
 
 fn key_rows(ai: &AiServices, provider: &str, env: &Env) -> Vec<Field> {
@@ -94,18 +98,18 @@ fn key_rows(ai: &AiServices, provider: &str, env: &Env) -> Vec<Field> {
         (false, true) => ("key.enterOptional", "key.optional"),
         (false, false) => ("key.enter", "key.help"),
     };
-    let secret = Control::Secret { kept, placeholder: env.t(placeholder).to_owned() };
+    let secret = Control::secret(kept, env.t(placeholder).to_owned());
     let mut rows = vec![field("key", env.t("key.title").to_owned(), env.t(help), secret)];
     if provider == CUSTOM && keys::cleared(&ai.ui.keys) {
         let (text, tone) = if optional { ("key.movedLocal", Tone::Plain) } else { ("key.moved", Tone::Warn) };
-        rows.push(Field::new("moved", env.t("key.forgetTitle"), Control::Status { text: env.t(text).to_owned(), tone }));
+        rows.push(Field::new("moved", env.t("key.forgetTitle"), Control::status(env.t(text).to_owned(), tone)));
     }
     if provider == CUSTOM && keys::unconfirmed(&ai.ui.keys) {
-        rows.push(Field::new("unknown", env.t("key.forgetTitle"), Control::Status { text: env.t("key.unknown").to_owned(), tone: Tone::Warn }));
+        rows.push(Field::new("unknown", env.t("key.forgetTitle"), Control::status(env.t("key.unknown").to_owned(), Tone::Warn)));
         if let Ok(address) = Address::custom(&ai.choices.custom_base_url) {
             let label = env.tf("key.confirm", &[("origin", &address.origin)]);
             let row = format!("confirm@{}", address.origin);
-            rows.push(Field::new(row, env.t("key.confirmTitle"), Control::Button { label }));
+            rows.push(Field::new(row, env.t("key.confirmTitle"), Control::button(label)));
         }
     }
     if kept {
@@ -123,18 +127,18 @@ fn model_rows(ai: &AiServices, env: &Env) -> Vec<Field> {
     if let Some((_, models)) = ai.ui.fetched.as_ref().filter(|(known, _)| *known == place) {
         if models.is_empty() {
             let text = env.t("model.none").to_owned();
-            rows.push(Field::new("fetched", env.t("model.pick"), Control::Status { text, tone: Tone::Plain }));
+            rows.push(Field::new("fetched", env.t("model.pick"), Control::status(text, Tone::Plain)));
         } else {
             let mut options: Vec<Opt> = models.iter().map(|model| Opt::new(model.as_str(), model.as_str())).collect();
             if !models.iter().any(|known| known == model) {
                 options.insert(0, Opt::new(model, env.t("model.choose")));
             }
             let found = env.tf("model.found", &[("n", &models.len())]);
-            rows.push(field("pick", env.t("model.pick").to_owned(), &found, Control::Select { options, value: model.to_owned() }));
+            rows.push(field("pick", env.t("model.pick").to_owned(), &found, Control::select(options, model.to_owned())));
         }
     }
     let efforts = Effort::ALL.map(|effort| Opt::new(effort.name(), env.t(&format!("effort.{}", effort.name()))));
-    let effort = Control::Select { options: efforts.to_vec(), value: choices.effort(provider, model).name().to_owned() };
+    let effort = Control::select(efforts.to_vec(), choices.effort(provider, model).name().to_owned());
     rows.push(field("effort", env.t("effort.title").to_owned(), env.t("effort.help"), effort));
     let images = Control::Toggle(choices.sees_images(provider, model));
     rows.push(field("images", env.t("model.images").to_owned(), env.t("model.imagesHelp"), images));
@@ -147,7 +151,7 @@ fn local(ai: &AiServices, env: &Env) -> Section {
     let mut rows = vec![button(env, "detect", "local.find", if running { "local.running" } else { "local.detect" })];
     let count = ui.found.iter().map(|found| found.models.len()).sum::<usize>();
     if !running && ui.probed && count == 0 {
-        rows.push(Field::new("nothing", env.t("local.pick"), Control::Status { text: env.t("local.none").to_owned(), tone: Tone::Plain }));
+        rows.push(Field::new("nothing", env.t("local.pick"), Control::status(env.t("local.none").to_owned(), Tone::Plain)));
     } else if count > 0 {
         let each = |found: &Found| {
             let server = found.server;
@@ -161,9 +165,9 @@ fn local(ai: &AiServices, env: &Env) -> Section {
             options.insert(0, Opt::new("", env.t("model.choose")));
         }
         let found = env.tf("local.found", &[("n", &count)]);
-        rows.push(field("local", env.t("local.pick").to_owned(), &found, Control::Select { options, value }));
+        rows.push(field("local", env.t("local.pick").to_owned(), &found, Control::select(options, value)));
     }
-    Section { title: env.t("local.title").to_owned(), hint: env.t("local.help").to_owned(), rows }
+    Section::new(rows).with_title(env.t("local.title").to_owned()).with_hint(env.t("local.help").to_owned())
 }
 
 fn purposes(ai: &AiServices, env: &Env) -> Section {
@@ -189,8 +193,8 @@ fn purposes(ai: &AiServices, env: &Env) -> Section {
         options.push(Opt::new(value.as_str(), seeing(&other.provider, &other.model)));
     }
     let help = env.t(if options.len() > 1 { "purpose.visionHelp" } else { "purpose.visionNone" });
-    rows.push(field("vision", env.t("purpose.vision").to_owned(), help, Control::Select { options, value }));
-    Section { title: env.t("purpose.title").to_owned(), hint: env.t("purpose.hint").to_owned(), rows }
+    rows.push(field("vision", env.t("purpose.vision").to_owned(), help, Control::select(options, value)));
+    Section::new(rows).with_title(env.t("purpose.title").to_owned()).with_hint(env.t("purpose.hint").to_owned())
 }
 
 fn purpose(ai: &AiServices, env: &Env, key: &str, other: Option<&Other>, plugins: bool) -> Vec<Field> {
@@ -205,7 +209,7 @@ fn purpose(ai: &AiServices, env: &Env, key: &str, other: Option<&Other>, plugins
     options.extend(ids.into_iter().map(|id| Opt::new(id, name_of(ai, id, env))));
     let title = env.t(&format!("purpose.{key}")).to_owned();
     let help = env.t(&format!("purpose.{key}Help")).to_owned();
-    let mut rows = vec![field(key, title.clone(), &help, Control::Select { options, value: value.to_owned() })];
+    let mut rows = vec![field(key, title.clone(), &help, Control::select(options, value.to_owned()))];
     if let Some(other) = other {
         let saved = Some(ai.choices.model(&other.provider)).filter(|model| !model.is_empty());
         let default = saved.or_else(|| find(&other.provider).and_then(|provider| provider.model));
@@ -240,22 +244,22 @@ fn profiles(ai: &AiServices, env: &Env) -> Option<Section> {
             options.insert(0, Opt::new("", env.t("profile.none")));
         }
         let value = active.unwrap_or_default().to_owned();
-        rows.push(Field::new("profile", env.t("profile.use"), Control::Select { options, value }));
+        rows.push(Field::new("profile", env.t("profile.use"), Control::select(options, value)));
         if active.is_some() {
             rows.push(button(env, "profileCopy", "profile.copyTitle", "profile.copy"));
             rows.push(button(env, "profileRemove", "profile.removeTitle", "profile.remove"));
         }
         let options = choices.custom_profiles.iter().map(|profile| Opt::new(profile.id.as_str(), profile.name.as_str())).collect();
         let values = choices.custom_profiles.iter().filter(|profile| profile.enabled).map(|profile| profile.id.clone()).collect();
-        rows.push(Field::new("profiles", env.t("profile.enabled"), Control::Multi { options, values }));
+        rows.push(Field::new("profiles", env.t("profile.enabled"), Control::multi(options, values)));
     }
-    Some(Section { title: env.t("profile.title").to_owned(), hint: env.t("profile.help").to_owned(), rows })
+    Some(Section::new(rows).with_title(env.t("profile.title").to_owned()).with_hint(env.t("profile.help").to_owned()))
 }
 
 fn switches(ai: &AiServices, env: &Env) -> Section {
     let all = ai.all_engines();
     let options = all.iter().map(|id| Opt::new(id.as_str(), name_of(ai, id, env))).collect();
     let values = all.iter().filter(|id| ai.choices.is_enabled(id)).cloned().collect();
-    let rows = vec![field("providers", env.t("switches.shown").to_owned(), env.t("switches.keepOne"), Control::Multi { options, values })];
-    Section { title: env.t("switches.title").to_owned(), hint: env.t("switches.help").to_owned(), rows }
+    let rows = vec![field("providers", env.t("switches.shown").to_owned(), env.t("switches.keepOne"), Control::multi(options, values))];
+    Section::new(rows).with_title(env.t("switches.title").to_owned()).with_hint(env.t("switches.help").to_owned())
 }

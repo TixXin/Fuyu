@@ -29,6 +29,7 @@ pub const MAX_OUTPUT: u64 = 4 * 1024 * 1024;
 /// looked up as [`Process::which`] does, so `npx` finds `npx.cmd` on Windows.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Run {
     /// A name or a full path.
     pub program: String,
@@ -56,9 +57,26 @@ pub struct Run {
     pub max_output: Option<u64>,
 }
 
+impl Run {
+    pub fn new(program: String) -> Self {
+        Self { program, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Run {
+    with_args => args: Vec<String>,
+    with_cwd => cwd: Option<String>,
+    with_env => env: BTreeMap<String, String>,
+    with_env_remove => env_remove: Vec<String>,
+    with_stdin => stdin: Option<String>,
+    with_timeout_ms => timeout_ms: Option<u64>,
+    with_max_output => max_output: Option<u64>,
+});
+
 /// What a program that ran to its end left behind.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Output {
     /// The exit code; none when a signal ended it.
     pub code: Option<i32>,
@@ -71,17 +89,38 @@ pub struct Output {
     pub truncated: bool,
 }
 
+impl Output {
+    pub fn new(stdout: String, stderr: String, truncated: bool) -> Self {
+        Self { stdout, stderr, truncated, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Output {
+    with_code => code: Option<i32>,
+    with_stdout => stdout: String,
+    with_stderr => stderr: String,
+    with_truncated => truncated: bool,
+});
+
 /// A program to look up.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Which {
     /// A file name, with or without `.exe`, `.cmd` and the like, or a path.
     pub name: String,
 }
 
+impl Which {
+    pub const fn new(name: String) -> Self {
+        Self { name }
+    }
+}
+
 /// A running process.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Entry {
     /// Its number.
     pub pid: u32,
@@ -91,17 +130,31 @@ pub struct Entry {
     pub name: String,
 }
 
+impl Entry {
+    pub const fn new(pid: u32, parent: u32, name: String) -> Self {
+        Self { pid, parent, name }
+    }
+}
+
 /// One process to ask about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Pid {
     /// Its number.
     pub pid: u32,
 }
 
+impl Pid {
+    pub const fn new(pid: u32) -> Self {
+        Self { pid }
+    }
+}
+
 /// One process to ask about, together with some of its environment variables.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Named {
     /// Its number.
     pub pid: u32,
@@ -110,10 +163,19 @@ pub struct Named {
     pub env: Vec<String>,
 }
 
+impl Named {
+    pub fn new(pid: u32) -> Self {
+        Self { pid, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Named { with_env => env: Vec<String> });
+
 /// What is known of one process. A part the system does not tell, for instance about a process of
 /// another user, is empty.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Info {
     /// Its number.
     pub pid: u32,
@@ -136,9 +198,24 @@ pub struct Info {
     pub started: Option<u64>,
 }
 
+impl Info {
+    pub fn new(pid: u32, parent: u32, name: String, args: Vec<String>, env: BTreeMap<String, String>) -> Self {
+        Self { pid, parent, name, args, env, path: None, tty: None, started: None }
+    }
+}
+
+fuyu_api::setters!(Info {
+    with_pid => pid: u32,
+    with_name => name: String,
+    with_path => path: Option<String>,
+    with_tty => tty: Option<String>,
+    with_started => started: Option<u64>,
+});
+
 /// The process whose end is waited for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Watch {
     /// Its number.
     pub pid: u32,
@@ -148,15 +225,32 @@ pub struct Watch {
     pub started: Option<u64>,
 }
 
+impl Watch {
+    pub fn new(pid: u32) -> Self {
+        Self { pid, started: None }
+    }
+}
+
+fuyu_api::setters!(Watch { with_started => started: Option<u64> });
+
 /// A watched process ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Exit {
     /// Its number.
     pub pid: u32,
     /// Its exit code; none when the system does not tell, or it had ended before the watch.
     pub code: Option<i32>,
 }
+
+impl Exit {
+    pub fn new(pid: u32) -> Self {
+        Self { pid, code: None }
+    }
+}
+
+fuyu_api::setters!(Exit { with_code => code: Option<i32> });
 
 /// The programs one plugin can keep running at a time.
 pub const MAX_KEPT: usize = 40;
@@ -177,6 +271,7 @@ pub const MAX_INPUT: usize = 1024 * 1024;
 /// Found and started as [`Run`] is. Its input is empty unless [`Keep::input`] is given.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Keep {
     /// The plugin's own name for it, at most 128 bytes.
     pub id: String,
@@ -202,6 +297,21 @@ pub struct Keep {
     pub input: Option<String>,
 }
 
+impl Keep {
+    pub fn new(id: String, program: String) -> Self {
+        Self { id, program, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Keep {
+    with_program => program: String,
+    with_args => args: Vec<String>,
+    with_cwd => cwd: Option<String>,
+    with_env => env: BTreeMap<String, String>,
+    with_env_remove => env_remove: Vec<String>,
+    with_input => input: Option<String>,
+});
+
 impl fmt::Debug for Keep {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         out.debug_struct("Keep")
@@ -219,14 +329,22 @@ impl fmt::Debug for Keep {
 /// The name of a kept program.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct KeptId {
     /// [`Keep::id`].
     pub id: String,
 }
 
+impl KeptId {
+    pub const fn new(id: String) -> Self {
+        Self { id }
+    }
+}
+
 /// A program that was started with [`Process::keep`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Kept {
     /// [`Keep::id`].
     pub id: String,
@@ -240,9 +358,18 @@ pub struct Kept {
     pub ended: Option<Ended>,
 }
 
+impl Kept {
+    pub fn new(id: String, pid: u32, run: u64, started_ms: u64) -> Self {
+        Self { id, pid, run, started_ms, ended: None }
+    }
+}
+
+fuyu_api::setters!(Kept { with_ended => ended: Option<Ended> });
+
 /// How a kept program ended.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Ended {
     /// The exit code; none when a signal ended it.
     pub code: Option<i32>,
@@ -252,9 +379,18 @@ pub struct Ended {
     pub truncated: bool,
 }
 
+impl Ended {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Ended { with_code => code: Option<i32>, with_truncated => truncated: bool });
+
 /// The kept program to listen to.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Follow {
     /// [`Keep::id`].
     pub id: String,
@@ -266,9 +402,18 @@ pub struct Follow {
     pub after: u64,
 }
 
+impl Follow {
+    pub fn new(id: String, run: u64) -> Self {
+        Self { id, run, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Follow { with_run => run: u64, with_after => after: u64 });
+
 /// Something a kept program printed, or its end.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Said {
     /// Counts up from one within a run and leaves out no number. When it jumps, as many lines are
     /// gone as numbers are missing: only so many wait for a plugin that does not listen, and only
@@ -283,14 +428,63 @@ pub struct Said {
     pub ended: Option<Ended>,
 }
 
+impl Said {
+    pub fn new(seq: u64, line: String, error: bool) -> Self {
+        Self { seq, line, error, ended: None }
+    }
+}
+
+fuyu_api::setters!(Said { with_ended => ended: Option<Ended> });
+
+mod output_parts {
+    use super::{Failure, MAX_OUTPUT, Output};
+    use fuyu_api::{Parts, encode};
+
+    pub(super) async fn send(parts: Parts, answer: Output) -> Result<Vec<u8>, Failure> {
+        if let Some(body) = parts.fitting(&answer)? {
+            return Ok(body);
+        }
+        let mut count = 0usize;
+        for (error, mut text) in [(false, answer.stdout.as_str()), (true, answer.stderr.as_str())] {
+            while !text.is_empty() {
+                let end = text.floor_char_boundary(512 * 1024);
+                let mut part = Output {
+                    code: answer.code,
+                    truncated: answer.truncated,
+                    ..Output::default()
+                };
+                let to = if error { &mut part.stderr } else { &mut part.stdout };
+                to.push_str(&text[..end]);
+                parts.deliver(encode(&part)?).await?;
+                count += 1;
+                text = &text[end..];
+            }
+        }
+        encode(&count)
+    }
+
+    pub(super) fn join(whole: &mut Output, part: Output) -> Result<(), Failure> {
+        for (to, text) in [(&mut whole.stdout, part.stdout), (&mut whole.stderr, part.stderr)] {
+            if to.len() + text.len() > 3 * MAX_OUTPUT as usize || to.try_reserve(text.len()).is_err() {
+                return Err(Failure::new(Failure::TOO_LARGE, "too much output"));
+            }
+            to.push_str(&text);
+        }
+        whole.code = part.code;
+        whole.truncated |= part.truncated;
+        Ok(())
+    }
+}
+
 service! {
     /// Run programs and see which ones are running.
     pub trait Process as ProcessV1 = "process/v1" {
-        /// Run a program to its end. Everything it started ends with the call, at the latest
-        /// when the time is up; to open something that stays, use the shell integration. Fails
-        /// with `not-found` when there is no such program or folder, `timeout` when the time is
-        /// up and `busy` when too many runs are going.
-        async fn run(Run) -> Output, within 3600;
+        /// 运行到结束。时限包括查找程序、取登录环境、启动和收尾。结束时清理进程树。
+        /// Windows 用作业对象。macOS 清理进程组和已发现的子孙，脱组后很快失去父进程的
+        /// 程序可能来不及发现。要让程序留下，请用外壳接口。
+        /// 程序或目录不存在返回 `not-found`，超时返回 `timeout`，同时运行过多返回 `busy`。
+        /// 两路输出合计超过单条消息上限时分段传回，调用方仍收到一份完整结果。
+        async fn run(Run) -> Output, within 3600, split output_parts;
         /// The full path a name stands for; none when there is no such program.
         async fn which(Which) -> Option<String>;
         /// The variables a terminal of the user has, on macOS; the ones this program was
@@ -303,19 +497,15 @@ service! {
         /// [`Process::info`] with the named environment variables filled in. A name containing
         /// KEY, TOKEN, SECRET, PASSWORD or PASSWD is never given.
         async fn info_env(Named) -> Info;
-        /// Start a program that stays, without a window. It goes on when the plugin restarts,
-        /// rests or is updated, and ends together with everything it started when it is let go of,
-        /// when the plugin is turned off and when Fuyu closes, however that happens. While one of
-        /// that name and with the same command runs, that one is the answer; one with another
-        /// command is ended first. Fails with `not-found` when there is no such program or folder
-        /// and `busy` when the plugin keeps [`MAX_KEPT`] already, or when there is a text for the
-        /// input and one of that name still runs.
+        /// 无窗口启动常驻程序。插件重启、休眠、更新时继续运行。释放、停用或退出时
+        /// 按 [`Process::run`] 的规则清理。macOS 上浮屿异常退出时只能清理原进程组。
+        /// 同名同命令复用现有程序，换命令会先结束原程序。程序或目录不存在返回 `not-found`。
+        /// 已达到 [`MAX_KEPT`] 或指定了输入且同名程序仍在运行时返回 `busy`。
         async fn keep(Keep) -> Kept;
         /// The programs the plugin keeps, and those that ended on their own and were not let go
         /// of since.
         async fn kept(()) -> Vec<Kept>;
-        /// End a kept program with everything it started, and forget it. Answers once it is gone;
-        /// false when there was none of that name.
+        /// 按 [`Process::run`] 的规则结束并忘掉这个程序。没有这个名字时返回 `false`。
         async fn let_go(KeptId) -> bool;
         /// The remembered lines after a number, at most [`KEPT_LINES`]. A new instance of the
         /// plugin reads these first and then listens to `said` from the last one, because a
@@ -532,6 +722,28 @@ mod tests {
             Poll::Ready(value) => value,
             Poll::Pending => panic!("the fake answers at once"),
         }
+    }
+
+    #[test]
+    fn both_full_streams_cross_the_wire_in_fitting_parts() {
+        use fuyu_api::{Contract, MESSAGE_LIMIT, Parts, encode};
+        use std::sync::Arc;
+
+        let fake = Arc::new(FakeProcess::default());
+        let expected = Output {
+            stdout: "浮".repeat(MAX_OUTPUT as usize / 3),
+            stderr: "\0".repeat(MAX_OUTPUT as usize),
+            code: Some(5),
+            truncated: true,
+        };
+        fake.set_output("both", expected.clone());
+        let wire = ProcessV1::serve(fake);
+        let run = Run { program: "both".into(), ..Run::default() };
+        let check = Parts::new(Arc::new(|part| assert!(part.len() < MESSAGE_LIMIT)));
+        let end = now(wire.call(Caller::default(), "run", encode(&run).unwrap(), check)).unwrap();
+        assert!(end.len() < MESSAGE_LIMIT);
+        let got = now(ProcessV1::proxy(wire).run(Caller::default(), run)).unwrap();
+        assert_eq!(got, expected);
     }
 
     #[test]

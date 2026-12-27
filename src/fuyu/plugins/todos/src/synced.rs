@@ -18,18 +18,21 @@ pub fn sync_id(todo: &Todo) -> &str {
     }
 }
 
-fn priority_word(priority: Priority) -> &'static str {
+fn priority_word(priority: &Priority) -> &str {
     match priority {
         Priority::High => "high",
         Priority::Medium => "medium",
         Priority::Low => "low",
+        Priority::Unknown(raw) => raw,
+        _ => "",
     }
 }
 
 fn priority_of(word: &str) -> Option<Priority> {
     [Priority::High, Priority::Medium, Priority::Low]
         .into_iter()
-        .find(|priority| priority_word(*priority) == word)
+        .find(|priority| priority_word(priority) == word)
+        .or_else(|| (!word.is_empty()).then(|| Priority::Unknown(word.to_owned())))
 }
 
 fn shown(todo: &Todo, scheduled: bool, today: &str) -> Entry {
@@ -42,7 +45,7 @@ fn shown(todo: &Todo, scheduled: bool, today: &str) -> Entry {
     value.insert("createdAt".into(), json!(todo.created_at));
     let optional = [
         ("project", todo.project.as_deref()),
-        ("priority", todo.priority.map(priority_word)),
+        ("priority", todo.priority.as_ref().map(priority_word)),
         ("time", todo.time.as_deref()),
         ("deadline", todo.deadline.as_deref()),
         ("note", Some(todo.note.as_str())),
@@ -53,7 +56,7 @@ fn shown(todo: &Todo, scheduled: bool, today: &str) -> Entry {
         }
     }
     let value = Value::Object(value);
-    Entry { id: sync_id(todo).to_owned(), at_ms: UNKNOWN_AT, deleted: false, value }
+    Entry::new().with_id(sync_id(todo).to_owned()).with_at_ms(UNKNOWN_AT).with_deleted(false).with_value(value)
 }
 
 fn entries(book: &Book) -> Vec<Entry> {
@@ -68,17 +71,12 @@ fn entries(book: &Book) -> Vec<Entry> {
         .chain(ended)
         .filter(|id| !present.contains(id))
         .collect();
-    out.extend(gone.into_iter().map(|id| Entry {
-        id: id.to_owned(),
-        at_ms: UNKNOWN_AT,
-        deleted: true,
-        value: Value::Null,
-    }));
+    out.extend(gone.into_iter().map(|id| Entry::new().with_id(id.to_owned()).with_at_ms(UNKNOWN_AT).with_deleted(true).with_value(Value::Null)));
     out
 }
 
 pub fn pages(book: &Book, ask: u64) -> Vec<Page> {
-    let page = || Page { ask, store: TODOS.to_owned(), ..Page::default() };
+    let page = || Page::default().with_ask(ask).with_store(TODOS.to_owned());
     let mut pages = vec![page()];
     let mut bytes = 0;
     for entry in entries(book) {

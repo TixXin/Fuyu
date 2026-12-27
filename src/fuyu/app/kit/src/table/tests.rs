@@ -64,6 +64,15 @@ fn widths_fill_the_room_and_never_go_under_the_least() {
     let set = widths(&columns(), |column| (column.id == "note").then_some(150.0), 690.0);
     assert_eq!(set, [450.0, 90.0, 150.0]);
     assert!(widths(&[], none, 100.0).is_empty());
+    let fixed = [
+        Column::new("a", "甲").least(110.0).width(Width::Fixed(-2.0)),
+        Column::new("b", "乙").least(85.0).width(Width::Fixed(f32::INFINITY)),
+        Column::new("c", "丙").least(95.0),
+        Column::new("d", "丁").least(f32::NAN).width(Width::Share(f32::NAN)),
+    ];
+    let made = widths(&fixed, |column| (column.id == "c").then_some(40.0), 300.0);
+    assert_eq!(&made[..3], &[110.0, 85.0, 95.0]);
+    assert!(made[3].is_finite() && made[3] > 0.0);
 }
 
 #[test]
@@ -127,6 +136,13 @@ fn a_column_is_pulled_wider_and_told(cx: &mut TestAppContext) {
     cx.simulate_mouse_up(edge + point(px(30.0), px(0.0)), MouseButton::Left, none);
     assert_eq!(log.take().last(), Some(&TableEvent::Width { column: "cpu".into(), wide: Some(120.0) }));
     assert_eq!(cx.update(|_, cx| table.read(cx).set.get("cpu").copied()), Some(120.0));
+    let node = cx.need(Role::ColumnHeader, "处理器").bounds().expect("the edge moved");
+    let edge = point(px((node.x1 / scale) as f32), edge.y);
+    cx.simulate_mouse_down(edge, MouseButton::Left, none);
+    cx.simulate_mouse_move(edge - point(px(10.0), px(0.0)), MouseButton::Left, none);
+    cx.simulate_mouse_move(edge - point(px(80.0), px(0.0)), MouseButton::Left, none);
+    cx.simulate_mouse_up(edge - point(px(80.0), px(0.0)), MouseButton::Left, none);
+    assert_eq!(log.take().last(), Some(&TableEvent::Width { column: "cpu".into(), wide: Some(72.0) }));
 }
 
 #[gpui::test]

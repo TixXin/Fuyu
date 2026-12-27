@@ -55,13 +55,7 @@ fn https_proxy_refused_health_alerts_offline_exemption_and_banner_withdrawal() {
         rig.fake.pass(5 * 60_000);
         rig.fake.emit(
             TimerV1::due(),
-            &Due {
-                id: timer_id.clone(),
-                seq,
-                due_ms: 0,
-                fired_ms: 0,
-                missed: false,
-            },
+            &Due::new(timer_id.clone(), seq, 0, 0).with_missed(false),
         );
     }
     assert!(rig.fake.banner(HEALTH_BANNER).is_none());
@@ -93,13 +87,7 @@ fn https_proxy_refused_health_alerts_offline_exemption_and_banner_withdrawal() {
         rig2.fake.pass(4 * 60_000);
         rig2.fake.emit(
             TimerV1::due(),
-            &Due {
-                id: timer_flaky.clone(),
-                seq,
-                due_ms: 0,
-                fired_ms: 0,
-                missed: false,
-            },
+            &Due::new(timer_flaky.clone(), seq, 0, 0).with_missed(false),
         );
     }
     assert!(rig2.fake.banner(HEALTH_BANNER).is_none());
@@ -107,13 +95,7 @@ fn https_proxy_refused_health_alerts_offline_exemption_and_banner_withdrawal() {
     rig2.fake.pass(10 * 60_000);
     rig2.fake.emit(
         TimerV1::due(),
-        &Due {
-            id: timer_flaky.clone(),
-            seq: 7,
-            due_ms: 0,
-            fired_ms: 0,
-            missed: false,
-        },
+        &Due::new(timer_flaky.clone(), 7, 0, 0).with_missed(false),
     );
     assert!(rig2.fake.banner(HEALTH_BANNER).is_some());
     rig2.fake.audit(&health_banner_surface());
@@ -318,10 +300,7 @@ fn big_data_4mb_text_5mb_and_30mb_attachments_500kb_paced_html_and_5000_uids() {
 
     rig.fake.act(
         &page,
-        fuyu_plugin::api::UserAct {
-            action: fuyu_plugin::view::Action::of(&mail::Act::SaveAttachment("2".into())),
-            ..fuyu_plugin::api::UserAct::default()
-        },
+        fuyu_plugin::api::UserAct::new(fuyu_plugin::view::Action::of(&mail::Act::SaveAttachment("2".into()))),
     );
     assert_eq!(rig.blob.saved().len(), 1);
     assert_eq!(
@@ -331,10 +310,7 @@ fn big_data_4mb_text_5mb_and_30mb_attachments_500kb_paced_html_and_5000_uids() {
 
     rig.fake.act(
         &page,
-        fuyu_plugin::api::UserAct {
-            action: fuyu_plugin::view::Action::of(&mail::Act::SaveAttachment("3".into())),
-            ..fuyu_plugin::api::UserAct::default()
-        },
+        fuyu_plugin::api::UserAct::new(fuyu_plugin::view::Action::of(&mail::Act::SaveAttachment("3".into()))),
     );
     assert_eq!(rig.blob.saved().len(), 1);
     assert!(
@@ -458,13 +434,7 @@ fn audit_all_surfaces_and_states_in_both_locales() {
         );
         rig.fake.emit(
             TimerV1::due(),
-            &Due {
-                id: timer_w,
-                seq: 1,
-                due_ms: 0,
-                fired_ms: 0,
-                missed: false,
-            },
+            &Due::new(timer_w, 1, 0, 0).with_missed(false),
         );
         assert!(rig.fake.banner(NEW_BANNER).is_some());
         rig.fake.audit(&new_banner_surface());

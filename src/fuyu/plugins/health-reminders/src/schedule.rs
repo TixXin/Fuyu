@@ -31,11 +31,7 @@ pub(crate) fn arm_timer(
     mode: ArmMode,
     cx: &mut Cx<Act>,
 ) {
-    let request = After {
-        id: id.to_owned(),
-        millis: millis.max(1),
-        notice,
-    };
+    let request = After::new(id.to_owned(), millis.max(1)).with_notice(notice);
     let timer = cx.service::<TimerV1>();
     cx.run(
         async move {
@@ -49,7 +45,7 @@ pub(crate) fn arm_timer(
 }
 
 pub(crate) fn cancel_timer(id: &str, cx: &mut Cx<Act>) {
-    let request = Cancel { id: id.to_owned() };
+    let request = Cancel::new(id.to_owned());
     let timer = cx.service::<TimerV1>();
     cx.send(async move { timer.cancel(Caller::default(), request).await.map(drop) });
 }
@@ -58,7 +54,7 @@ impl HealthReminders {
     pub(crate) fn arm_midnight(&self, now: u64, offset: i32, cx: &mut Cx<Act>) {
         let at_ms = next_midnight_ms(now, offset) as i64;
         let timer = cx.service::<TimerV1>();
-        let request = At { id: TIMER_MIDNIGHT.into(), at_ms, notice: None };
+        let request = At::new(TIMER_MIDNIGHT.into(), at_ms);
         cx.run(async move { timer.at(Caller::default(), request).await }, Act::TimerSet);
     }
 
@@ -121,61 +117,50 @@ impl HealthReminders {
     }
 
     pub(crate) fn notice_for(&self, target: &Target, cfg: &Config, cx: &Cx<Act>) -> Notice {
-        let action = |id: &str, label: String| fuyu_system_base::timer::Action {
-            id: id.to_owned(),
-            label,
-        };
+        let action = |id: &str, label: String| fuyu_system_base::timer::Action::new(id.to_owned(), label);
         let expires = should_reset_on_away(cfg).then(|| cfg.idle_reset_ms());
         match target {
-            Target::Core(CoreKind::Sedentary) => Notice {
-                title: cx.t("due.sedentaryTitle").to_owned(),
-                body: cx.tf("due.sedentaryBody", &[("min", &cfg.sedentary_interval_minutes)]),
-                actions: vec![
+            Target::Core(CoreKind::Sedentary) => Notice::new(cx.t("due.sedentaryTitle").to_owned())
+                .with_body(cx.tf("due.sedentaryBody", &[("min", &cfg.sedentary_interval_minutes)]))
+                .with_actions(vec![
                     action(ACTION_DONE, cx.t("action.stoodUp").to_owned()),
                     action(ACTION_SNOOZE, cx.tf("action.snoozeSedentary", &[("min", &cfg.sedentary_snooze_minutes)])),
-                ],
-                sound: cfg.sound.then(|| SOUND_ID.to_owned()),
-                repeat: u32::from(cfg.sound),
-                snooze: false,
-                expires_after_ms: expires,
-            },
-            Target::Core(CoreKind::Water) => Notice {
-                title: cx.t("due.waterTitle").to_owned(),
-                body: cx.tf("due.waterBody", &[("cups", &self.cups_today), ("goal", &cfg.water_goal_cups)]),
-                actions: vec![
+                ])
+                .with_sound(cfg.sound.then(|| SOUND_ID.to_owned()))
+                .with_repeat(u32::from(cfg.sound))
+                .with_snooze(false)
+                .with_expires_after_ms(expires),
+            Target::Core(CoreKind::Water) => Notice::new(cx.t("due.waterTitle").to_owned())
+                .with_body(cx.tf("due.waterBody", &[("cups", &self.cups_today), ("goal", &cfg.water_goal_cups)]))
+                .with_actions(vec![
                     action(ACTION_DONE, cx.t("action.addCup").to_owned()),
                     action(ACTION_SNOOZE, cx.tf("action.snoozeWater", &[("min", &cfg.water_snooze_minutes)])),
-                ],
-                sound: cfg.sound.then(|| SOUND_ID.to_owned()),
-                repeat: u32::from(cfg.sound),
-                snooze: false,
-                expires_after_ms: None,
-            },
-            Target::Core(CoreKind::Eye) => Notice {
-                title: cx.t("due.eyeTitle").to_owned(),
-                body: cx.tf("due.eyeBody", &[("sec", &cfg.eye_rest_seconds)]),
-                actions: vec![
+                ])
+                .with_sound(cfg.sound.then(|| SOUND_ID.to_owned()))
+                .with_repeat(u32::from(cfg.sound))
+                .with_snooze(false)
+                .with_expires_after_ms(None),
+            Target::Core(CoreKind::Eye) => Notice::new(cx.t("due.eyeTitle").to_owned())
+                .with_body(cx.tf("due.eyeBody", &[("sec", &cfg.eye_rest_seconds)]))
+                .with_actions(vec![
                     action(ACTION_START_REST, cx.t("action.startRest").to_owned()),
                     action(ACTION_DONE, cx.t("action.restDone").to_owned()),
                     action(ACTION_SNOOZE, cx.tf("action.snoozeEye", &[("min", &cfg.eye_snooze_minutes)])),
-                ],
-                sound: cfg.sound.then(|| SOUND_ID.to_owned()),
-                repeat: u32::from(cfg.sound),
-                snooze: false,
-                expires_after_ms: expires,
-            },
-            Target::Break(id) => Notice {
-                title: self.break_display_name(id, cx),
-                body: self.break_prompt(id, cx),
-                actions: vec![
+                ])
+                .with_sound(cfg.sound.then(|| SOUND_ID.to_owned()))
+                .with_repeat(u32::from(cfg.sound))
+                .with_snooze(false)
+                .with_expires_after_ms(expires),
+            Target::Break(id) => Notice::new(self.break_display_name(id, cx))
+                .with_body(self.break_prompt(id, cx))
+                .with_actions(vec![
                     action(ACTION_DONE, cx.t("action.dismiss").to_owned()),
                     action(ACTION_SNOOZE, cx.tf("action.snoozeBreak", &[("min", &BREAK_SNOOZE_MINUTES)])),
-                ],
-                sound: cfg.sound.then(|| SOUND_ID.to_owned()),
-                repeat: u32::from(cfg.sound),
-                snooze: false,
-                expires_after_ms: expires,
-            },
+                ])
+                .with_sound(cfg.sound.then(|| SOUND_ID.to_owned()))
+                .with_repeat(u32::from(cfg.sound))
+                .with_snooze(false)
+                .with_expires_after_ms(expires),
         }
     }
 
@@ -188,10 +173,7 @@ impl HealthReminders {
             return;
         }
         let fs = cx.service::<FsV1>();
-        let put = Put {
-            path: CHIME_FILE.into(),
-            content: Content::Bytes(fuyu_system_base::Bytes(gentle_chime_wav())),
-        };
+        let put = Put::new(CHIME_FILE.into(), Content::Bytes(fuyu_system_base::Bytes(gentle_chime_wav())));
         cx.run(async move { fs.write(Caller::default(), put).await }, Act::ChimeWritten);
     }
 
@@ -204,12 +186,7 @@ impl HealthReminders {
             format!("{dir}/{CHIME_FILE}")
         };
         let audio = cx.service::<AudioV1>();
-        let play = Play {
-            id: SOUND_ID.into(),
-            path,
-            volume: 0.6,
-            looping: false,
-        };
+        let play = Play::new(SOUND_ID.into(), path).with_volume(0.6).with_looping(false);
         cx.run(async move { audio.play(Caller::default(), play).await }, Act::AudioDone);
     }
 

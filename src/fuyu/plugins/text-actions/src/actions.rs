@@ -291,7 +291,7 @@ pub fn ai_request(action: AiAction, text: &str, locale: &str) -> (Ask, bool) {
         (false, AiAction::Rewrite) => "The user gives you text selected in another app. Rewrite it to be clearer and smoother, keeping its meaning, language and tone. Reply with the rewritten text only.",
     };
     let (sent, cut) = take_safe(text.trim(), MAX_SENT_TEXT);
-    let ask = Ask { messages: vec![Message::user(sent)], system: Some(system.to_owned()), choice: None };
+    let ask = Ask::new(vec![Message::user(sent)]).with_system(Some(system.to_owned())).with_choice(None);
     (ask, cut)
 }
 
@@ -304,7 +304,7 @@ pub fn custom_question_request(question: &str, text: &str, locale: &str) -> (Ask
     let (asked, _) = take_safe(question.trim(), MAX_QUESTION_CHARS);
     let (sent, cut) = take_safe(text.trim(), MAX_SENT_TEXT);
     let user = format!("{asked}\n\n\"\"\"\n{sent}\n\"\"\"");
-    let ask = Ask { messages: vec![Message::user(user)], system: Some(system.to_owned()), choice: None };
+    let ask = Ask::new(vec![Message::user(user)]).with_system(Some(system.to_owned())).with_choice(None);
     (ask, cut)
 }
 
@@ -348,7 +348,7 @@ pub fn todo_of(text: &str) -> Option<Add> {
         title_part.to_owned()
     };
     let note = (whole != title || whole_exceeded).then_some(whole);
-    Some(Add { title, note, source: Some("text-actions".to_owned()), ..Add::default() })
+    Some(Add::new(title).with_note(note).with_source(Some("text-actions".to_owned())))
 }
 
 pub fn search_query_of(text: &str) -> String {

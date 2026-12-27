@@ -109,31 +109,15 @@ fn open(
 }
 
 fn notice(title: &str) -> Option<Notice> {
-    Some(Notice {
-        title: title.into(),
-        actions: vec![Action {
-            id: "open".into(),
-            label: "Open".into(),
-        }],
-        snooze: true,
-        ..Notice::default()
-    })
+    Some(Notice::new(title.into()).with_actions(vec![Action::new("open".into(), "Open".into())]).with_snooze(true))
 }
 
 fn at(id: &str, at_ms: i64) -> At {
-    At {
-        id: id.into(),
-        at_ms,
-        notice: None,
-    }
+    At::new(id.into(), at_ms)
 }
 
 fn after(id: &str, millis: i64) -> After {
-    After {
-        id: id.into(),
-        millis: millis.unsigned_abs(),
-        notice: None,
-    }
+    After::new(id.into(), millis.unsigned_abs())
 }
 
 #[test]
@@ -191,14 +175,8 @@ fn a_jumped_clock_or_a_new_time_zone_is_told_to_plugins_that_wait() {
 #[test]
 fn a_slip_that_passed_while_closed_rings_at_start_and_a_stale_one_shows_nothing() {
     let mut rig = Rig::new("timer-restart");
-    let fresh = At {
-        notice: notice("fresh"),
-        ..at("fresh", START + MINUTE)
-    };
-    let mut stale = At {
-        notice: notice("stale"),
-        ..at("stale", START + MINUTE)
-    };
+    let fresh = at("fresh", START + MINUTE).with_notice(notice("fresh"));
+    let mut stale = at("stale", START + MINUTE).with_notice(notice("stale"));
     stale.notice.as_mut().unwrap().expires_after_ms = Some(60_000);
     rig.timer.at("a", fresh).unwrap();
     rig.timer.at("a", stale).unwrap();
@@ -252,10 +230,7 @@ fn every_rings_once_after_a_sleep_and_is_not_saved() {
     rig.timer
         .every(
             "a",
-            Every {
-                id: "tick".into(),
-                millis: 5_000,
-            },
+            Every::new("tick".into(), 5_000),
         )
         .unwrap();
     assert_eq!(rig.pass(5_000), ["a tick"]);
@@ -269,10 +244,7 @@ fn every_rings_once_after_a_sleep_and_is_not_saved() {
 #[test]
 fn a_notice_can_be_snoozed_or_answered_only_while_it_rings() {
     let mut rig = Rig::new("timer-notice");
-    let slip = At {
-        notice: notice("tea"),
-        ..at("tea", START + MINUTE)
-    };
+    let slip = at("tea", START + MINUTE).with_notice(notice("tea"));
     rig.timer.at("a", slip).unwrap();
     assert_eq!(
         rig.timer.acted("a", "tea", "open").unwrap_err().code,
@@ -309,15 +281,12 @@ fn cancel_replace_and_release_leave_nothing_behind() {
     rig.timer.at("a", at("x", START + 2 * MINUTE)).unwrap();
     rig.timer.at("b", at("x", START + MINUTE)).unwrap();
     assert_eq!(rig.pass(MINUTE), ["b x"]);
-    assert!(rig.timer.cancel("a", &Cancel { id: "x".into() }).unwrap());
-    assert!(!rig.timer.cancel("a", &Cancel { id: "x".into() }).unwrap());
+    assert!(rig.timer.cancel("a", &Cancel::new("x".into())).unwrap());
+    assert!(!rig.timer.cancel("a", &Cancel::new("x".into())).unwrap());
     rig.timer
         .at(
             "c",
-            At {
-                notice: notice("n"),
-                ..at("y", START + 2 * MINUTE)
-            },
+            at("y", START + 2 * MINUTE).with_notice(notice("n")),
         )
         .unwrap();
     rig.pass(MINUTE);
@@ -337,31 +306,22 @@ fn bad_requests_are_refused() {
     invalid(rig.timer.after("a", after("long", i64::MAX)));
     invalid(rig.timer.every(
         "a",
-        Every {
-            id: "fast".into(),
-            millis: 10,
-        },
+        Every::new("fast".into(), 10),
     ));
     invalid(rig.timer.at(
         "a",
-        At {
-            notice: notice(""),
-            ..at("untitled", START)
-        },
+        at("untitled", START).with_notice(notice("")),
     ));
     invalid(
         rig.timer
-            .cancel("a", &Cancel { id: String::new() })
+            .cancel("a", &Cancel::new(String::new()))
             .map(drop),
     );
     for n in 0..fuyu_system_base::timer::MAX_TIMERS {
         rig.timer
             .every(
                 "a",
-                Every {
-                    id: n.to_string(),
-                    millis: 5_000,
-                },
+                Every::new(n.to_string(), 5_000),
             )
             .unwrap();
     }
@@ -370,10 +330,7 @@ fn bad_requests_are_refused() {
     rig.timer
         .every(
             "a",
-            Every {
-                id: "0".into(),
-                millis: 6_000,
-            },
+            Every::new("0".into(), 6_000),
         )
         .unwrap();
     rig.timer.after("b", after("other", 1_000)).unwrap();
@@ -585,13 +542,54 @@ fn a_ring_waits_for_its_plugin_to_listen_and_then_reaches_only_it() {
 }
 
 #[test]
+fn a_queued_ring_stays_on_disk_until_the_reader_confirms_it() {
+    use fuyu_system_base::{Out, Parts};
+
+    let dir = TestDir::new("timer-confirm");
+    let clock = Arc::new(ManualClock::starting_at(START));
+    let streams = Streams::default();
+    let open_timer = || Arc::new(Timer::new(Setup {
+        file: Some(dir.join("timer.json")),
+        clock: clock.clone(),
+        events: Arc::new(streams.clone()),
+        due: Arc::new(Shown::default()),
+        threaded: false,
+        #[cfg(windows)]
+        messages: None,
+    }));
+    let timer = open_timer();
+    timer.after("a", after("tea", 1_000)).unwrap();
+    let service = |timer| TimerService {
+        timer,
+        streams: streams.clone(),
+        sleep: Arc::new(|_| Box::pin(std::future::ready(()))),
+    };
+    let caller = Caller::of(&Arc::from("a"));
+    let waiting = Arc::new(Mutex::new(Vec::new()));
+    let pending = Arc::clone(&waiting);
+    let out = Out::new(Parts::confirming(move |_, done| {
+        pending.lock().unwrap().push(done.unwrap());
+    }));
+    let mut flow = service(timer.clone()).due(caller.clone(), out);
+    assert!(begin(&mut flow).is_pending());
+    clock.pass(1_000);
+    timer.step();
+    timer.resume();
+    assert_eq!(waiting.lock().unwrap().len(), 1);
+    drop((flow, timer));
+    let heard = Heard::default();
+    for expected in [1, 0] {
+        let mut flow = service(open_timer()).due(caller.clone(), heard.out());
+        assert!(begin(&mut flow).is_pending());
+        assert_eq!(heard.take().len(), expected);
+    }
+}
+
+#[test]
 fn a_missed_ring_survives_the_same_id_being_set_again_at_start() {
     for stepped in [false, true] {
         let mut rig = Rig::new(&format!("timer-again-{stepped}"));
-        let slip = At {
-            notice: notice("tea"),
-            ..at("tea", START + MINUTE)
-        };
+        let slip = at("tea", START + MINUTE).with_notice(notice("tea"));
         rig.timer.at("a", slip.clone()).unwrap();
         rig.restart();
         rig.events.refuse(true);
@@ -599,10 +597,7 @@ fn a_missed_ring_survives_the_same_id_being_set_again_at_start() {
         if stepped {
             rig.timer.step();
         }
-        let again = At {
-            at_ms: START + 60 * MINUTE,
-            ..slip
-        };
+        let again = slip.with_at_ms(START + 60 * MINUTE);
         rig.timer.at("a", again).unwrap();
         assert_eq!(rig.shown.take(), ["show a tea tea"], "stepped {stepped}");
         rig.events.refuse(false);
@@ -620,7 +615,7 @@ fn cancel_still_drops_what_was_not_heard() {
     rig.events.refuse(true);
     rig.timer.at("a", at("one", START + MINUTE)).unwrap();
     rig.pass(2 * MINUTE);
-    assert!(rig.timer.cancel("a", &Cancel { id: "one".into() }).unwrap());
+    assert!(rig.timer.cancel("a", &Cancel::new("one".into())).unwrap());
     rig.events.refuse(false);
     rig.timer.resume();
     assert!(rig.events.take().is_empty());
@@ -634,10 +629,7 @@ fn ensure_sets_only_what_is_not_there_any_more() {
     assert_eq!(rig.pass(MINUTE), ["a tea"]);
     assert!(rig.timer.ensure("a", after("tea", MINUTE)).unwrap());
 
-    let slip = At {
-        notice: notice("egg"),
-        ..at("egg", START + 3 * MINUTE)
-    };
+    let slip = at("egg", START + 3 * MINUTE).with_notice(notice("egg"));
     rig.timer.at("a", slip).unwrap();
     rig.events.refuse(true);
     rig.clock.pass(10 * MINUTE);
@@ -649,3 +641,67 @@ fn ensure_sets_only_what_is_not_there_any_more() {
     assert!(!rig.timer.ensure("a", after("egg", 20)).unwrap());
     assert!(rig.shown.take().is_empty());
 }
+
+#[test]
+fn a_failed_release_stops_ringing_and_retries_without_reviving_old_timers() {
+    let mut rig = Rig::new("timer-release-retry");
+    rig.events.refuse(true);
+    let bell = |id, at_ms| at(id, at_ms).with_notice(notice(id));
+    rig.timer.at("a", bell("shown", START)).unwrap();
+    rig.timer.at("a", bell("soon", START + MINUTE)).unwrap();
+    rig.timer.at("a", bell("later", START + 3 * MINUTE)).unwrap();
+    rig.timer.at("b", at("saved", START)).unwrap();
+    rig.timer.at("b", at("other", START + MINUTE)).unwrap();
+    assert_eq!(rig.shown.take(), ["show a shown shown"]);
+    let blocked = rig.dir.join("timer.json.tmp");
+    fs::create_dir(&blocked).unwrap();
+    assert_eq!(rig.timer.release("a").unwrap_err().code, Code::Failed);
+    assert_eq!(rig.shown.take(), ["dismiss a shown"]);
+    rig.events.refuse(false);
+    rig.timer.resume();
+    assert_eq!(rig.rang(), ["b saved"]);
+    assert!(rig.pass(MINUTE).is_empty());
+    assert!(rig.shown.take().is_empty());
+    fs::remove_dir(blocked).unwrap();
+    assert_eq!(rig.pass(0), ["b other"]);
+    rig.restart();
+    assert!(rig.pass(3 * MINUTE).is_empty());
+    assert!(rig.shown.take().is_empty());
+}
+
+#[test]
+fn a_release_while_unreadable_also_discards_the_saved_timers_when_the_file_returns() {
+    let mut rig = Rig::new("timer-release-unreadable");
+    rig.timer.at("a", at("silenced", START + MINUTE)).unwrap();
+    rig.timer.at("b", at("other", START + MINUTE)).unwrap();
+    let file = rig.dir.join("timer.json");
+    let aside = rig.dir.join("aside");
+    fs::rename(&file, &aside).unwrap();
+    fs::create_dir(&file).unwrap();
+    rig.restart();
+    assert!(rig.timer.release("a").is_err());
+    fs::remove_dir(&file).unwrap();
+    fs::rename(&aside, &file).unwrap();
+    assert_eq!(rig.pass(MINUTE), ["b other"]);
+}
+
+#[test]
+fn disabled_plugins_cannot_fire_overdue_timers_on_startup() {
+    let rig = Rig::new("timer-disabled");
+    rig.timer.at("a", at("silenced", START + MINUTE)).unwrap();
+    rig.timer.at("b", at("other", START + MINUTE)).unwrap();
+    rig.clock.pass(2 * MINUTE);
+    let timer = Timer::excluding(Setup {
+        file: Some(rig.dir.join("timer.json")),
+        clock: rig.clock.clone(),
+        events: rig.events.clone(),
+        due: rig.shown.clone(),
+        threaded: false,
+        #[cfg(windows)]
+        messages: None,
+    }, BTreeSet::from(["a".to_owned()]));
+    timer.step();
+    assert_eq!(rig.rang(), ["b other"]);
+}
+
+mod reliability;

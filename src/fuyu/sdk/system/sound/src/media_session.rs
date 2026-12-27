@@ -31,6 +31,7 @@ pub enum Playback {
 /// What a player plays, as the player tells it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Track {
     /// The title; some players put the artist in here too.
     pub title: String,
@@ -42,9 +43,23 @@ pub struct Track {
     pub id: Option<String>,
 }
 
+impl Track {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Track {
+    with_title => title: String,
+    with_artist => artist: String,
+    with_album => album: String,
+    with_id => id: Option<String>,
+});
+
 /// Where the song is. At a later moment it is at `position + (moment - at) * rate` while playing.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Timeline {
     /// Milliseconds from the start of the song.
     pub position_ms: u64,
@@ -56,9 +71,23 @@ pub struct Timeline {
     pub rate: f64,
 }
 
+impl Timeline {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Timeline {
+    with_position_ms => position_ms: u64,
+    with_at_ms => at_ms: i64,
+    with_duration_ms => duration_ms: u64,
+    with_rate => rate: f64,
+});
+
 /// What a player takes. A button for anything else should be greyed out.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Can {
     /// Play and pause.
     pub play_pause: bool,
@@ -73,6 +102,21 @@ pub struct Can {
     /// Change what is repeated.
     pub repeat: bool,
 }
+
+impl Can {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Can {
+    with_play_pause => play_pause: bool,
+    with_next => next: bool,
+    with_previous => previous: bool,
+    with_seek => seek: bool,
+    with_shuffle => shuffle: bool,
+    with_repeat => repeat: bool,
+});
 
 /// What starts over at the end.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -90,6 +134,7 @@ pub enum Repeat {
 /// One player.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Session {
     /// Names it in the calls below, for as long as it is there.
     pub id: String,
@@ -117,9 +162,30 @@ pub struct Session {
     pub artwork_version: u32,
 }
 
+impl Session {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Session {
+    with_id => id: String,
+    with_app => app: String,
+    with_current => current: bool,
+    with_playback => playback: Playback,
+    with_track => track: Track,
+    with_timeline => timeline: Option<Timeline>,
+    with_can => can: Can,
+    with_shuffle => shuffle: Option<bool>,
+    with_repeat => repeat: Option<Repeat>,
+    with_artwork => artwork: bool,
+    with_artwork_version => artwork_version: u32,
+});
+
 /// Every player there is.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Sessions {
     /// The players, in the order of the system.
     pub sessions: Vec<Session>,
@@ -128,9 +194,18 @@ pub struct Sessions {
     pub known: bool,
 }
 
+impl Sessions {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Sessions { with_sessions => sessions: Vec<Session>, with_known => known: bool });
+
 /// A program that makes sound and has no session. Its window title often holds the song.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Sounding {
     /// The process, as `windows/v1` names it.
     pub pid: u32,
@@ -140,43 +215,88 @@ pub struct Sounding {
     pub audible: bool,
 }
 
+impl Sounding {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Sounding { with_pid => pid: u32, with_program => program: String, with_audible => audible: bool });
+
 /// Which player to control.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Target {
     /// The session. It fails with `not-found` when that one is gone, and never controls another.
     pub id: String,
 }
 
+impl Target {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Target { with_id => id: String });
+
 /// Jump within the song.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Seek {
     /// The session.
+    #[serde(default)]
     pub id: String,
     /// Milliseconds from the start of the song.
     pub position_ms: u64,
 }
 
+impl Seek {
+    pub fn new(position_ms: u64) -> Self {
+        Self { position_ms, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Seek { with_id => id: String });
+
 /// Turn shuffle on or off.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[non_exhaustive]
 pub struct SetShuffle {
     /// The session.
+    #[serde(default)]
     pub id: String,
     /// Whether it is on.
     pub on: bool,
 }
 
+impl SetShuffle {
+    pub fn new(on: bool) -> Self {
+        Self { on, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(SetShuffle { with_id => id: String });
+
 /// Change what is repeated.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[non_exhaustive]
 pub struct SetRepeat {
     /// The session.
+    #[serde(default)]
     pub id: String,
     /// What to repeat.
     pub repeat: Repeat,
 }
+
+impl SetRepeat {
+    pub fn new(repeat: Repeat) -> Self {
+        Self { repeat, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(SetRepeat { with_id => id: String });
 
 /// A media key. It goes to whichever player the system picks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -192,20 +312,36 @@ pub enum Key {
 
 /// Press a media key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Press {
     /// The key.
     pub key: Key,
 }
 
+impl Press {
+    pub const fn new(key: Key) -> Self {
+        Self { key }
+    }
+}
+
 /// The cover of a song.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Artwork {
     /// The picture in `blob/v1`, yours to release. Asking again for the same song answers a new one.
     pub blob: u64,
     /// Its size in bytes, at most [`MAX_ARTWORK`].
     pub size: u64,
 }
+
+impl Artwork {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Artwork { with_blob => blob: u64, with_size => size: u64 });
 
 service! {
     /// Read and control the players on this computer. A call the player refuses fails with

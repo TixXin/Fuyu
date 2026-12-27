@@ -7,6 +7,7 @@ pub struct MenuItem {
     pub id: SharedString,
     pub label: SharedString,
     pub hint: SharedString,
+    pub note: SharedString,
     pub icon: Option<IconSource>,
     pub shortcut: SharedString,
     pub checked: Option<bool>,
@@ -41,6 +42,11 @@ impl MenuItem {
 
     pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
         self.hint = hint.into();
+        self
+    }
+
+    pub fn note(mut self, note: impl Into<SharedString>) -> Self {
+        self.note = note.into();
         self
     }
 
@@ -113,9 +119,9 @@ impl MenuSpec {
 
     fn bound(&self, pressed: &Keystroke) -> Vec<SharedString> {
         fn find(groups: &[MenuGroup], pressed: &Keystroke, found: &mut Vec<SharedString>) {
-            for item in groups.iter().flat_map(|group| &group.items) {
+            for item in groups.iter().flat_map(|group| &group.items).filter(|item| !item.disabled) {
                 if item.inside.is_empty() {
-                    if !item.disabled && shortcut::read(&item.shortcut).is_some_and(|keys| shortcut::same(&keys, pressed)) {
+                    if shortcut::read(&item.shortcut).is_some_and(|keys| shortcut::same(&keys, pressed)) {
                         found.push(item.id.clone());
                     }
                 } else {
@@ -132,7 +138,7 @@ impl MenuSpec {
         let mut groups = self.groups.as_slice();
         let mut parent = None;
         for id in path {
-            let item = groups.iter().flat_map(|group| &group.items).find(|item| item.id == *id && !item.inside.is_empty())?;
+            let item = groups.iter().flat_map(|group| &group.items).find(|item| item.id == *id && !item.disabled && !item.inside.is_empty())?;
             groups = &item.inside;
             parent = Some(item);
         }
@@ -155,7 +161,7 @@ pub(super) fn found(groups: &[MenuGroup], query: &str) -> Vec<(SharedString, Men
             if fits(item, &query) {
                 made.push((group.title.clone(), item.clone()));
             }
-            if !item.inside.is_empty() {
+            if !item.disabled && !item.inside.is_empty() {
                 made.extend(found(&item.inside, &query).into_iter().map(|(_, one)| (item.label.clone(), one)));
             }
         }

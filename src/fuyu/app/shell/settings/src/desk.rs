@@ -1,3 +1,16 @@
+mod bar_items;
+mod desktop_edit;
+mod general_edit;
+mod look_edit;
+mod notice_edit;
+#[cfg(test)]
+mod plugin_state;
+
+pub use bar_items::{BarMove, BarMoveReceipt};
+pub use desktop_edit::DesktopSave;
+pub use look_edit::{LookError, LookReceipt, LookSave, LookSnapshot, LookUndo};
+pub use notice_edit::{NoticeSnapshot, NoticeSourceState};
+
 use std::{
     path::{Component, Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
@@ -6,6 +19,7 @@ use std::{
 use app_kernel::{About, Kernel, Plugin, Preferences, Status, Verdict, Why};
 use app_kit::{has_icon, icon::IconSource};
 use app_shell_core::{
+    arbiter::{attention::Demotion, notices::{DEMOTIONS, Demotions, NOTICES, Notices}},
     settings::{IslandSettings, Language, LookSettings},
     desktop::settings::Saved,
     tray::TraySettings,
@@ -13,7 +27,7 @@ use app_shell_core::{
 };
 use fuyu_api::{Manifest, Point, Words};
 use fuyu_system_desktop::permission::State;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::{
     desktop,
@@ -26,6 +40,7 @@ use crate::{
 };
 
 const ISLAND: &str = "island";
+const ISLAND_DEMOTIONS: &str = "island_demotions";
 const LOOK: &str = "look";
 const LANGUAGE: &str = "language";
 const DESKTOP: &str = "desktop";
@@ -45,6 +60,7 @@ const NO_GRANTS: &str = "this copy cannot open the system settings";
 
 pub struct Desk {
     kept: Preferences,
+    widget_targets: crate::widget_target::Openings,
     kernel: Mutex<Option<Arc<Kernel>>>,
     password: Mutex<Option<Arc<dyn ProxyPassword>>>,
     phones: Mutex<Option<Arc<dyn Phones>>>,
@@ -60,6 +76,7 @@ impl Desk {
     pub fn new(kept: Preferences) -> Self {
         Self {
             kept,
+            widget_targets: Default::default(),
             kernel: Mutex::new(None),
             password: Mutex::new(None),
             phones: Mutex::new(None),
@@ -148,6 +165,10 @@ impl Desk {
         *self.kernel.lock().unwrap_or_else(PoisonError::into_inner) = Some(kernel);
     }
 
+    pub fn plugin_kernel(&self) -> Option<Arc<Kernel>> {
+        self.kernel().ok()
+    }
+
     fn kernel(&self) -> Result<Arc<Kernel>, String> {
         let kernel = self.kernel.lock().unwrap_or_else(PoisonError::into_inner);
         kernel.clone().ok_or_else(|| NOT_READY.to_owned())
@@ -155,10 +176,7 @@ impl Desk {
 }
 
 fn named(id: &str) -> Words {
-    Words {
-        zh: id.to_owned(),
-        en: id.to_owned(),
-    }
+    Words::new(id.to_owned(), id.to_owned())
 }
 
 fn icon(folder: &Path, manifest: &Manifest) -> Option<IconSource> {
@@ -181,26 +199,35 @@ fn icon(folder: &Path, manifest: &Manifest) -> Option<IconSource> {
         .map(|bytes| IconSource::Svg(bytes.into()))
 }
 
-fn card(kernel: &Kernel, plugin: Plugin) -> Card {
+fn card(kernel: &Kernel, plugin: Plugin, settings: bool) -> Card {
     let manifest = plugin.manifest.as_deref();
-    let is_on = !matches!(plugin.status, Status::Off { .. });
     Card {
+        runtime: plugin.runtime,
         title: manifest.map_or_else(|| named(&plugin.id), |manifest| manifest.title.clone()),
         summary: manifest.map_or_else(Words::default, |manifest| manifest.summary.clone()),
         icon: manifest.and_then(|manifest| icon(&plugin.folder, manifest)),
-        settings: is_on && manifest.is_some_and(|manifest| !manifest.settings.is_empty()),
+        settings,
+        services: manifest.map_or_else(Vec::new, |m| kernel.resolve_services(&m.uses)),
         traces: kernel.traces(&plugin.id),
         plugin: plugin.id.to_string(),
         version: plugin.version,
         status: plugin.status,
         slowed: plugin.slowed,
+        official: plugin.official,
     }
 }
 
+pub(crate) fn available(plugin: &Plugin) -> bool {
+    app_kernel::supports_runtime(plugin.runtime) && !matches!(plugin.status, Status::Off { .. })
+}
+
+fn home() -> Offer {
+    let title = Words::new("首页".into(), "Home".into());
+    Offer { key: "fuyu#home".into(), from: title.clone(), title }
+}
+
 fn offers(plugins: &[Plugin], point: Point) -> Vec<Offer> {
-    let on = plugins
-        .iter()
-        .filter(|plugin| !matches!(plugin.status, Status::Off { .. }));
+    let on = plugins.iter().filter(|plugin| available(plugin));
     on.filter_map(|plugin| Some((&plugin.id, plugin.manifest.as_ref()?)))
         .flat_map(|(id, manifest)| {
             let of_kind = manifest.points.iter().filter(move |one| one.kind == point);
@@ -254,9 +281,7 @@ fn commands(kernel: &Kernel, plugins: &[Plugin], refused: &[NotFree]) -> Vec<Com
 }
 
 fn tray_offers(plugins: &[Plugin]) -> Vec<Offer> {
-    let on = plugins
-        .iter()
-        .filter(|plugin| !matches!(plugin.status, Status::Off { .. }));
+    let on = plugins.iter().filter(|plugin| available(plugin));
     on.filter_map(|plugin| {
         let manifest = plugin.manifest.as_ref()?;
         let point = manifest.points.iter().find(|one| one.kind == Point::Tray)?;
@@ -269,7 +294,113 @@ fn tray_offers(plugins: &[Plugin]) -> Vec<Offer> {
     .collect()
 }
 
+fn demotion_records(parts: &mut Map<String, Value>) -> Result<&mut Map<String, Value>, String> {
+    if !parts.contains_key(DEMOTIONS) {
+        let saved = parts.get(ISLAND_DEMOTIONS).cloned().unwrap_or_else(|| Value::Object(Map::new()));
+        parts.insert(DEMOTIONS.to_owned(), saved);
+    }
+    parts.get_mut(DEMOTIONS).and_then(Value::as_object_mut).ok_or_else(|| "invalid notice demotions".to_owned())
+}
+
+impl Desk {
+    pub fn remember_demotion(&self, plugin: &str, demotion: Demotion) -> Result<(), String> {
+        self.kept.edit(|parts| {
+            let records = demotion_records(parts)?;
+            records.insert(plugin.to_owned(), serde_json::to_value(demotion).map_err(|e| e.to_string())?);
+            Ok(())
+        })
+    }
+
+    pub fn toggle_notices(&self) -> Result<(), String> {
+        self.kept.edit(|parts| {
+            let settings = parts.entry(NOTICES).or_insert_with(|| Value::Object(Default::default()));
+            let settings = settings.as_object_mut().ok_or("invalid notice settings")?;
+            let paused = match settings.get("paused") {
+                Some(value) => value.as_bool().ok_or("invalid notice pause")?,
+                None => false,
+            };
+            settings.insert("paused".to_owned(), Value::Bool(!paused));
+            Ok(())
+        })
+    }
+}
+
 impl Source for Desk {
+    fn widget_targets(&self) -> Option<&crate::widget_target::Openings> {
+        Some(&self.widget_targets)
+    }
+
+    fn notices(&self) -> (Notices, Option<String>) {
+        notice_edit::notices(&self.kept)
+    }
+
+    fn set_notices(&self, notices: &Notices) -> Result<Option<PathBuf>, String> {
+        self.kept.replace(NOTICES, &notices.clone().cleaned())
+    }
+
+    fn edit_notices(
+        &self,
+        original: &Notices,
+        edit: &crate::NoticeEdit,
+    ) -> Result<crate::NoticeSave, crate::NoticeSaveError> {
+        notice_edit::legacy(self, original, edit)
+    }
+
+    fn notice_snapshot(&self) -> Option<NoticeSnapshot> {
+        notice_edit::snapshot(self)
+    }
+
+    fn edit_notices_from(
+        &self,
+        original: &NoticeSnapshot,
+        edit: &crate::NoticeEdit,
+    ) -> Result<crate::NoticeSave, crate::NoticeSaveError> {
+        notice_edit::guarded(self, original, edit)
+    }
+
+    fn notice_sources(&self) -> Vec<Offer> {
+        self.kernel().map(|kernel| offers(&kernel.plugins(), Point::Banner)).unwrap_or_default()
+    }
+
+    fn notice_demotions(&self) -> Demotions {
+        match self.kept.get::<Demotions>(DEMOTIONS) {
+            Ok(Some(records)) => records,
+            Ok(None) => self.kept.read::<Demotions>(ISLAND_DEMOTIONS).0,
+            Err(_) => self.kept.read::<Demotions>(DEMOTIONS).0,
+        }
+    }
+
+    fn restore_notice(&self, plugin: &str) -> Result<(), String> {
+        self.kept.edit(|parts| {
+            demotion_records(parts)?.remove(plugin);
+            Ok(())
+        })
+    }
+
+    fn island_off(&self) -> bool {
+        self.kept.get("island_off").ok().flatten().unwrap_or(false)
+    }
+
+    fn set_island_off(&self, off: bool) -> Result<(), String> {
+        self.kept.set("island_off", &off)
+    }
+
+    fn set_island_shown_from(&self, original: bool, proposed: bool) -> crate::GeneralSave<bool> {
+        general_edit::visibility(&self.kept, original, proposed)
+    }
+
+    fn hover_plugins(&self) -> Vec<Offer> {
+        let Ok(kernel) = self.kernel() else { return Vec::new() };
+        kernel.plugins().iter().filter(|plugin| available(plugin)).filter_map(|plugin| {
+            let manifest = plugin.manifest.as_ref()?;
+            manifest.points.iter().any(|entry| entry.kind == Point::Hover).then(|| Offer {
+                key: plugin.id.to_string(),
+                title: manifest.title.clone(),
+                from: manifest.title.clone(),
+            })
+        }).collect()
+    }
+
     fn island(&self) -> (IslandSettings, Option<String>) {
         let (kept, trouble) = self.kept.read::<IslandSettings>(ISLAND);
         (kept.cleaned(), trouble)
@@ -277,6 +408,46 @@ impl Source for Desk {
 
     fn set_island(&self, settings: &IslandSettings) -> Result<Option<PathBuf>, String> {
         self.kept.replace(ISLAND, settings)
+    }
+
+    fn set_bar_items(
+        &self,
+        original: &[app_shell_core::bar::items::Placement],
+        proposed: &[app_shell_core::bar::items::Placement],
+    ) -> Result<crate::BarItemsSave, String> {
+        bar_items::save(&self.kept, original, proposed)
+    }
+
+    fn reset_bar_item(
+        &self,
+        original: &[app_shell_core::bar::items::Placement],
+        id: &str,
+    ) -> Result<crate::BarItemsSave, String> {
+        bar_items::reset_item(&self.kept, original, id)
+    }
+
+    fn reset_all_bar_items(
+        &self,
+        original: &[app_shell_core::bar::items::Placement],
+    ) -> Result<crate::BarItemsSave, String> {
+        bar_items::reset_all(&self.kept, original)
+    }
+
+    fn undo_bar_item_move(
+        &self,
+        saved: &[app_shell_core::bar::items::Placement],
+        before: &[app_shell_core::bar::items::Placement],
+        id: &str,
+    ) -> Result<crate::BarItemsSave, String> {
+        bar_items::undo_move(&self.kept, saved, before, id)
+    }
+
+    fn save_bar_move(
+        &self,
+        plan: &BarMove,
+        offered: &[app_shell_core::bar::items::Offered],
+    ) -> Result<crate::BarMoveSave, String> {
+        bar_items::confirm(&self.kept, plan, offered)
     }
 
     fn look(&self) -> (LookSettings, Option<String>) {
@@ -288,6 +459,23 @@ impl Source for Desk {
         self.kept.replace(LOOK, settings)
     }
 
+    fn read_look(&self) -> Result<LookSnapshot, LookError> {
+        look_edit::read(&self.kept)
+    }
+
+    fn edit_look(
+        &self,
+        original: &LookSnapshot,
+        key: &str,
+        value: &app_kit::form::Value,
+    ) -> LookReceipt {
+        look_edit::save(&self.kept, original, key, Some(value))
+    }
+
+    fn reset_look(&self, original: &LookSnapshot, key: &str) -> LookReceipt {
+        look_edit::save(&self.kept, original, key, None)
+    }
+
     fn desktop(&self) -> (Saved, Option<String>) {
         let (kept, trouble) = self.kept.read::<Saved>(DESKTOP);
         (kept.cleaned(), trouble)
@@ -295,6 +483,10 @@ impl Source for Desk {
 
     fn set_desktop(&self, settings: &Saved) -> Result<Option<PathBuf>, String> {
         self.kept.replace(DESKTOP, settings)
+    }
+
+    fn set_desktop_from(&self, original: &Saved, proposed: &Saved) -> Result<DesktopSave, String> {
+        desktop_edit::save(&self.kept, original, proposed)
     }
 
     fn tray(&self) -> (TraySettings, Option<String>) {
@@ -347,6 +539,10 @@ impl Source for Desk {
         self.kept.replace(LANGUAGE, &language)
     }
 
+    fn set_language_from(&self, original: Language, proposed: Language) -> crate::GeneralSave<Language> {
+        general_edit::language(&self.kept, original, proposed)
+    }
+
     fn proxy(&self) -> (Proxy, Option<String>) {
         self.kept.read(PROXY)
     }
@@ -379,14 +575,21 @@ impl Source for Desk {
         let _ = self.kept.set(WINDOW, &place);
     }
 
+    fn plugin_states(&self) -> Option<app_kernel::PluginStates> {
+        self.kernel().ok().map(|kernel| kernel.plugin_states())
+    }
+
     fn facts(&self) -> Facts {
         let proxy_password = self.password().map(|password| password.is_kept());
         let at_login = self.login().and_then(|item| item.now());
         let permissions = self.granted();
         let waiting_cards = self.kept.read::<desktop::Waiting>(desktop::OLD).0.waiting;
+        let shop = self.seller().ok().map(|seller| seller.shop());
+        let updates = self.updater().map(|updater| updater.news());
         let safe = self.helper().and_then(|helper| helper.safe());
         let Ok(kernel) = self.kernel() else {
             return Facts {
+                pages: vec![home()],
                 proxy_password,
                 at_login,
                 permissions,
@@ -395,17 +598,21 @@ impl Source for Desk {
                     ..Trouble::default()
                 },
                 waiting_cards,
+                shop,
+                updates,
                 ..Facts::default()
             };
         };
         let plugins = kernel.plugins();
+        let entries = crate::store::read_entries(&plugins, |id| kernel.settings(id));
+        let settings = crate::store::settings_pages(&entries);
         let refused = self
             .not_free
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
         Facts {
-            entries: kernel.read(),
+            entries,
             deputy: Store::deputy(&*kernel),
             hooks: Store::hooks(&*kernel),
             phones: self
@@ -413,13 +620,16 @@ impl Source for Desk {
                 .map(|phones| phones.list())
                 .unwrap_or_default(),
             commands: commands(&kernel, &plugins, &refused),
-            pages: offers(&plugins, Point::IslandPage),
+            pages: std::iter::once(home()).chain(offers(&plugins, Point::IslandPage)).collect(),
             bar: offers(&plugins, Point::Collapsed),
             widgets: offers(&plugins, Point::Widget),
             waiting_cards,
             cards: plugins
                 .into_iter()
-                .map(|plugin| card(&kernel, plugin))
+                .map(|plugin| {
+                    let listed = settings.contains(plugin.id.as_ref());
+                    card(&kernel, plugin, listed)
+                })
                 .collect(),
             fonts: Vec::new(),
             proxy_password,
@@ -430,13 +640,13 @@ impl Source for Desk {
                 is_running: true,
                 step: kernel.hunt().map(|hunt| hunt.step),
             },
-            shop: self.seller().ok().map(|seller| seller.shop()),
-            updates: self.updater().map(|updater| updater.news()),
+            shop,
+            updates,
         }
     }
 
     fn set(&self, plugin: &str, key: &str, value: Option<Value>) -> Result<(), String> {
-        self.kernel()?.set(plugin, key, value)
+        Store::write(&*self.kernel()?, plugin, key, value)
     }
 
     fn choose_deputy(&self, plugin: Option<&str>) -> Result<(), String> {
@@ -483,9 +693,9 @@ impl Source for Desk {
         self.seller()?.update_by_itself(on)
     }
 
-    fn pick_update(&self) {
+    fn pick_update(&self, version: Option<String>) {
         if let Some(updater) = self.updater() {
-            updater.pick();
+            updater.pick(version);
         }
     }
 

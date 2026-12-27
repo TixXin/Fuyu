@@ -21,7 +21,6 @@ const MAX_SOCKET_PATH: usize = 100;
 const OLD_SPEAKS_WITHIN: Duration = Duration::from_secs(5);
 
 pub type OldName = PathBuf;
-pub type Kept = Door;
 
 pub fn old_name(identity: &str) -> OldName {
     PathBuf::from(format!("/tmp/{}_si.sock", identity.replace(['.', '-'], "_")))
@@ -36,8 +35,12 @@ fn listened_to(path: &Path) -> Result<bool> {
     }
 }
 
-pub fn claim(name: &OldName) -> Result<Option<Kept>> {
+fn claim(name: &Path) -> Result<Option<Door>> {
     claim_for(name, unsafe { libc::geteuid() })
+}
+
+pub fn is_free(name: &Path) -> Result<bool> {
+    Ok(claim(name)?.is_some())
 }
 
 fn is_own_socket(path: &Path, owner: u32) -> Result<Option<()>> {
@@ -83,7 +86,9 @@ fn hear_one(caller: UnixStream) -> Option<Asks> {
     asks_of_the_old(from, words.split('\0'))
 }
 
-pub fn hear_the_old(mut door: Kept, handed: Handed) -> Result<()> {
+pub fn listen(name: &Path, handed: &Handed) -> Result<bool> {
+    let Some(mut door) = claim(name)? else { return Ok(false) };
+    let handed = Arc::clone(handed);
     std::thread::Builder::new().name("old-door".into()).spawn(move || {
         loop {
             match door.next() {
@@ -102,7 +107,7 @@ pub fn hear_the_old(mut door: Kept, handed: Handed) -> Result<()> {
             }
         }
     })?;
-    Ok(())
+    Ok(true)
 }
 
 #[cfg(test)]

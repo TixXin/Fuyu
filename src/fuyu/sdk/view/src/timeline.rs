@@ -7,6 +7,7 @@ use crate::text::Span;
 
 /// 时间线上的一件事。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Moment {
     /// 在这条时间线里固定不变。
     pub id: String,
@@ -33,6 +34,19 @@ pub struct Moment {
     #[serde(default, skip_serializing_if = "is_default")]
     pub on: Action,
 }
+
+impl Moment {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Moment {
+    with_id => id: String,
+    with_at => at: u64,
+    with_title => title: Vec<Span>,
+    with_buttons => buttons: Vec<Button>,
+});
 
 pub fn moment(id: impl Into<String>, at: u64, title: impl Into<String>) -> Moment {
     Moment { id: id.into(), at, title: vec![Span::new(title)], ..Moment::default() }
@@ -77,6 +91,7 @@ impl Moment {
 
 /// 时间线：时刻、圆点、内容，按天分组，有一条「现在」的线。顺序主程序自己排。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Timeline {
     /// 同一棵树里唯一。
     pub id: String,
@@ -93,6 +108,14 @@ pub struct Timeline {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empty: Option<Box<Node>>,
 }
+
+impl Timeline {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Timeline { with_id => id: String, with_moments => moments: Vec<Moment> });
 
 pub fn timeline(id: impl Into<String>, moments: impl IntoIterator<Item = Moment>) -> Timeline {
     Timeline { id: id.into(), moments: moments.into_iter().collect(), ..Timeline::default() }

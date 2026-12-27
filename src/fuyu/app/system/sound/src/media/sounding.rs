@@ -142,11 +142,7 @@ pub(super) fn sounding(
         found
             .entry(program.pid)
             .and_modify(|one| one.audible |= heard)
-            .or_insert_with(|| Sounding {
-                pid: program.pid,
-                program: program.name.clone(),
-                audible: heard,
-            });
+            .or_insert_with(|| Sounding::new().with_pid(program.pid).with_program(program.name.clone()).with_audible(heard));
     }
     let mut list: Vec<Sounding> = found.into_values().collect();
     list.sort_by(|a, b| {

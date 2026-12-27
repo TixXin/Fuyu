@@ -94,17 +94,15 @@ pub fn icon(cover: Option<u64>) -> IconSource {
 pub fn banner(now: &Now, cover: Option<u64>, env: &Env) -> Banner {
     let icon = Some(icon(cover.filter(|_| now.song.is_some())));
     let Some(song) = &now.song else {
-        return Banner { title: env.t("page.empty").to_owned(), icon, ttl_ms: NOTHING_MS, ..Banner::default() };
+        return Banner::new().with_title(env.t("page.empty").to_owned()).with_icon(icon).with_ttl_ms(NOTHING_MS);
     };
     let playing = now.player.as_ref().is_some_and(|player| player.playing);
     let shows = env.setting::<bool>("showControls") && (now.can.play_pause || now.can.next || now.can.previous);
     let seconds = env.setting::<u64>("durationSec").clamp(1, 15);
-    Banner {
-        title: song.title.clone(),
-        body: body(song, &env.setting::<String>("content")),
-        icon,
-        buttons: if shows { buttons(now.can, playing, env).into() } else { Vec::new() },
-        ttl_ms: seconds * 1_000,
-        ..Banner::default()
-    }
+    Banner::new()
+        .with_title(song.title.clone())
+        .with_body(body(song, &env.setting::<String>("content")))
+        .with_icon(icon)
+        .with_buttons(if shows { buttons(now.can, playing, env).into() } else { Vec::new() })
+        .with_ttl_ms(seconds * 1_000)
 }

@@ -1,5 +1,5 @@
 use fuyu_contracts_media::lyrics::Line;
-use fuyu_plugin::view::{IconSource, Level, Playhead, Sung, TimedFill, TimedLine, Tone, Trail};
+use fuyu_plugin::view::{IconSource, Level, Playhead, Sung, TimedFill, Tone, Trail};
 
 use crate::page::timed_row;
 use crate::playing::Playing;
@@ -67,13 +67,13 @@ fn about_ms(text: &str) -> u64 {
 fn sung(line: &Line, next: Option<u64>, playhead: Playhead, look: &Look) -> Sung {
     let whole = timed_row(line, look.words);
     let text = clipped(&whole.text);
-    let mut line = if text == whole.text { whole } else { TimedLine { text, words: Vec::new(), ..whole } };
+    let mut line = if text == whole.text { whole } else { whole.with_text(text).with_words(Vec::new()) };
     if line.until.is_none() {
         let about = line.from + about_ms(&line.text);
         line.until = Some(next.map_or(about, |next| next.min(about)));
     }
     let fill = if line.words.is_empty() && !look.even { TimedFill::Whole } else { look.fill() };
-    Sung { line, playhead, fill, look: Default::default() }
+    Sung::new(line, playhead).with_fill(fill).with_look(Default::default())
 }
 
 fn clipped(text: &str) -> String {
@@ -86,12 +86,12 @@ fn clipped(text: &str) -> String {
 pub fn trail(text: String, sung: Option<Sung>, name: String, look: &Look, cover: Option<u64>) -> Trail {
     let level = if look.lyrics_first { Level::Active } else { Level::Ambient };
     let tone = if sung.is_some() { look.tone() } else { Tone::Plain };
-    let sung = sung.map(|sung| Sung { look: look.sung(cover).dim(look.dim), ..sung });
-    Trail { icon: Some(IconSource::Name("music".into())), text, sung, name, level, tone, center: look.center, ..Trail::default() }
+    let sung = sung.map(|sung| sung.with_look(look.sung(cover).dim(look.dim)));
+    Trail::new().with_icon(Some(IconSource::Name("music".into()))).with_text(text).with_sung(sung).with_name(name).with_level(level).with_tone(tone).with_center(look.center)
 }
 
 fn close(old: &Playhead, new: &Playhead, now_ms: u64) -> bool {
-    let (Playhead::Walking { millis, at, rate }, Playhead::Walking { millis: other, at: from, rate: speed }) = (old, new) else {
+    let (Playhead::Walking { millis, at, rate, .. }, Playhead::Walking { millis: other, at: from, rate: speed, .. }) = (old, new) else {
         return old == new;
     };
     let place = |millis: u64, at: u64| millis as f64 + (now_ms as f64 - at as f64) * rate;
@@ -101,8 +101,8 @@ fn close(old: &Playhead, new: &Playhead, now_ms: u64) -> bool {
 pub fn is_same(old: &Trail, new: &Trail, now_ms: u64) -> bool {
     match (&old.sung, &new.sung) {
         (Some(was), Some(is)) if close(&was.playhead, &is.playhead, now_ms) => {
-            let is = Sung { playhead: was.playhead.clone(), ..is.clone() };
-            *old == Trail { sung: Some(is), ..new.clone() }
+            let is = is.clone().with_playhead(was.playhead.clone());
+            *old == new.clone().with_sung(Some(is))
         }
         _ => old == new,
     }

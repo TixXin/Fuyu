@@ -34,15 +34,13 @@ fn trail(todos: &Todos, cx: &Cx<Act>) -> Option<Trail> {
         let subtask = todo.active_subtask.as_deref().and_then(|active| todo.subtasks.iter().find(|one| one.id == active));
         let title = subtask.map_or_else(|| todo.title.clone(), |subtask| subtask.title.clone());
         let started = todo.started_at.filter(|_| cx.setting("showElapsed"));
-        return Some(Trail {
-            icon: Some(IconSource::Name("circle-dot".into())),
-            name: cx.tf("bar.doing", &[("title", &title)]),
-            text: title,
-            time: started.map(|at| Clock::Elapsed(u64::try_from(at).unwrap_or(0))),
-            tone: Tone::Accent,
-            level: Level::Active,
-            ..Trail::default()
-        });
+        return Some(Trail::new()
+            .with_icon(Some(IconSource::Name("circle-dot".into())))
+            .with_name(cx.tf("bar.doing", &[("title", &title)]))
+            .with_text(title)
+            .with_time(started.map(|at| Clock::Elapsed(u64::try_from(at).unwrap_or(0))))
+            .with_tone(Tone::Accent)
+            .with_level(Level::Active));
     }
     let late = if cx.setting::<String>("ringScope") == "overdue" { overdue(todos) } else { 0 };
     let left = open.len() + late;
@@ -52,7 +50,7 @@ fn trail(todos: &Todos, cx: &Cx<Act>) -> Option<Trail> {
     let name = cx.tf("bar.left", &[("n", &left)]);
     if cx.setting("rotateTodos") && !open.is_empty() {
         let title = open[todos.spin % open.len()].clone();
-        return Some(Trail { icon, text: title, name, level: Level::Ambient, ..Trail::default() });
+        return Some(Trail::new().with_icon(icon).with_text(title).with_name(name).with_level(Level::Ambient));
     }
     if !cx.setting::<bool>("showIdleTodoCount") {
         return None;
@@ -64,7 +62,7 @@ fn trail(todos: &Todos, cx: &Cx<Act>) -> Option<Trail> {
     });
     let text = if style == "left" { name.clone() } else { left.to_string() };
     let tone = if late > 0 { Tone::Warn } else { Tone::Plain };
-    Some(Trail { icon, text, name, progress, tone, level: Level::Ambient, ..Trail::default() })
+    Some(Trail::new().with_icon(icon).with_text(text).with_name(name).with_progress(progress).with_tone(tone).with_level(Level::Ambient))
 }
 
 pub(crate) fn place(todos: &Todos, cx: &mut Cx<Act>) {

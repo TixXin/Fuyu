@@ -46,21 +46,36 @@ pub mod event {
 /// Listen on a port of your own.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Listen {
     /// On the loopback address; 0 takes any free port.
     pub port: u16,
 }
 
+impl Listen {
+    pub const fn new(port: u16) -> Self {
+        Self { port }
+    }
+}
+
 /// A port that is listened on.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Listening {
     /// The port.
     pub port: u16,
 }
 
+impl Listening {
+    pub const fn new(port: u16) -> Self {
+        Self { port }
+    }
+}
+
 /// What a request is answered with.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Response {
     /// 200 to 599.
     pub status: u16,
@@ -70,9 +85,22 @@ pub struct Response {
     pub body: Option<Content>,
 }
 
+impl Response {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Response {
+    with_status => status: u16,
+    with_headers => headers: Vec<(String, String)>,
+    with_body => body: Option<Content>,
+});
+
 /// Take the requests below one path.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Mount {
     /// A port you listen on, or 0 for the port the main program keeps for all plugins.
     #[serde(default)]
@@ -86,8 +114,17 @@ pub struct Mount {
     pub fallback: Response,
 }
 
+impl Mount {
+    pub fn new(path: String, fallback: Response) -> Self {
+        Self { path, fallback, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Mount { with_port => port: u16, with_hold_ms => hold_ms: u32 });
+
 /// A mounted path.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Mounted {
     /// Where to send requests, such as `http://127.0.0.1:39271/hooks`.
     pub url: String,
@@ -98,9 +135,17 @@ pub struct Mounted {
     pub token: String,
 }
 
+impl Mounted {
+    pub const fn new(url: String, port: u16, token: String) -> Self {
+        Self { url, port, token }
+    }
+}
+
+fuyu_api::setters!(Mounted { with_token => token: String });
+
 /// Give a path back.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[non_exhaustive]
 pub struct Unmount {
     /// As in [`Mount::port`].
     pub port: u16,
@@ -108,16 +153,30 @@ pub struct Unmount {
     pub path: String,
 }
 
+impl Unmount {
+    pub const fn new(port: u16, path: String) -> Self {
+        Self { port, path }
+    }
+}
+
 /// Stop listening on a port of your own.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Close {
     /// The port.
     pub port: u16,
 }
 
+impl Close {
+    pub const fn new(port: u16) -> Self {
+        Self { port }
+    }
+}
+
 /// A request that waits for an answer.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Request {
     /// Answer with this.
     pub id: u64,
@@ -142,9 +201,28 @@ pub struct Request {
     pub deadline_ms: u64,
 }
 
+impl Request {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Request {
+    with_id => id: u64,
+    with_port => port: u16,
+    with_mount => mount: String,
+    with_method => method: String,
+    with_path => path: String,
+    with_query => query: String,
+    with_headers => headers: Vec<(String, String)>,
+    with_body => body: Option<Content>,
+    with_arrived_ms => arrived_ms: u64,
+    with_deadline_ms => deadline_ms: u64,
+});
+
 /// The answer to one request.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[non_exhaustive]
 pub struct Respond {
     /// The request.
     pub id: u64,
@@ -152,24 +230,64 @@ pub struct Respond {
     pub response: Response,
 }
 
+impl Respond {
+    pub const fn new(id: u64, response: Response) -> Self {
+        Self { id, response }
+    }
+}
+
 /// Why a request is over.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Why {
     /// The other end hung up.
     #[default]
     Away,
     /// The time to answer ran out and it got the fallback.
     Late,
+    #[serde(other)]
+    Unknown,
 }
 
 /// Nobody waits for your answer to this request any more.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Gone {
     /// The request.
     pub id: u64,
     /// Why.
     pub why: Why,
+}
+
+impl Gone {
+    pub const fn new(id: u64, why: Why) -> Self {
+        Self { id, why }
+    }
+}
+
+mod pending_parts {
+    use super::{Failure, MAX_WAITING, Request};
+    use fuyu_api::{Parts, encode};
+
+    pub(super) async fn send(parts: Parts, waiting: Vec<Request>) -> Result<Vec<u8>, Failure> {
+        if let Some(body) = parts.fitting(&waiting)? {
+            return Ok(body);
+        }
+        let count = waiting.len();
+        for request in waiting {
+            parts.deliver(encode(&[request])?).await?;
+        }
+        encode(&count)
+    }
+
+    pub(super) fn join(whole: &mut Vec<Request>, part: Vec<Request>) -> Result<(), Failure> {
+        if whole.len() + part.len() > MAX_WAITING {
+            return Err(Failure::new(Failure::TOO_LARGE, "too many pending requests"));
+        }
+        whole.extend(part);
+        Ok(())
+    }
 }
 
 service! {
@@ -185,8 +303,8 @@ service! {
         async fn close(Close) -> ();
         /// Answer one request. Fails with `gone` when nobody waits for it any more.
         async fn respond(Respond) -> ();
-        /// The requests still waiting for you.
-        async fn pending(()) -> Vec<Request>;
+        /// 返回仍在等待的请求。超过单条消息上限时按请求分段传回，顺序不变。
+        async fn pending(()) -> Vec<Request>, split pending_parts;
         /// A request came.
         event request -> Request;
         /// A request is over before you answered it.
@@ -294,5 +412,41 @@ impl HttpServer for FakeHttpServer {
     ) -> BoxFuture<'_, Result<Vec<Request>, Failure>> {
         let waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
         now(Ok(waiting.iter().cloned().collect()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{sync::Arc, task::{Context, Poll, Waker}};
+    use fuyu_api::{Contract, MESSAGE_LIMIT, Parts};
+    use super::*;
+
+    fn ready<T>(mut future: BoxFuture<'_, T>) -> T {
+        let Poll::Ready(value) = future.as_mut().poll(&mut Context::from_waker(Waker::noop())) else {
+            panic!("the fake answers at once");
+        };
+        value
+    }
+
+    #[test]
+    fn pending_can_return_all_inline_bodies_across_the_wire() {
+        let fake = Arc::new(FakeHttpServer::default());
+        for id in 1..=MAX_WAITING as u64 {
+            fake.wait_for_answer(Request {
+                id,
+                body: Some(Content::Text("x".repeat(MAX_INLINE))),
+                ..Request::default()
+            });
+        }
+        let wire = HttpServerV1::serve(fake);
+        let check = Parts::new(Arc::new(|part| assert!(part.len() < MESSAGE_LIMIT)));
+        let end = ready(wire.call(Caller::default(), "pending", b"null".to_vec(), check)).unwrap();
+        assert!(end.len() < MESSAGE_LIMIT);
+        let got = ready(HttpServerV1::proxy(wire).pending(Caller::default(), ())).unwrap();
+        assert_eq!(got.len(), MAX_WAITING);
+        for (at, request) in got.into_iter().enumerate() {
+            assert_eq!(request.id, at as u64 + 1);
+            assert_eq!(request.body, Some(Content::Text("x".repeat(MAX_INLINE))));
+        }
     }
 }

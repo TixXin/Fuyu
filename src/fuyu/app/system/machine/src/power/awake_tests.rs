@@ -37,10 +37,7 @@ impl Wakefulness for Fake {
 }
 
 fn wish(display: bool, reason: &str) -> KeepAwake {
-    KeepAwake {
-        display,
-        reason: reason.to_owned(),
-    }
+    KeepAwake::new().with_display(display).with_reason(reason.to_owned())
 }
 
 fn plugin(name: &str) -> Caller {

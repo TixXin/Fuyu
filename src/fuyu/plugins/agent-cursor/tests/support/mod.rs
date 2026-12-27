@@ -42,7 +42,7 @@ impl Agents for Others {
 pub fn fakes(config: Option<&str>) -> (Arc<FakeRelay>, Arc<FakeFs>) {
     let relay = Arc::new(FakeRelay::default());
     let fs = Arc::new(FakeFs::default());
-    fs.set_known(KnownDirs { home: Some("C:\\home".to_owned()), ..KnownDirs::default() });
+    fs.set_known(KnownDirs::new().with_home(Some("C:\\home".to_owned())));
     if let Some(config) = config {
         fs.put(CONFIG, config);
     }
@@ -106,13 +106,11 @@ impl World {
     pub fn says(&mut self, event: &str, extra: Value) {
         let mut body = json!({ "conversation_id": "s", "hook_event_name": event, "workspace_roots": ["/c:/work/app"] });
         body.as_object_mut().expect("body").extend(extra.as_object().expect("extra").clone());
-        let told = Told {
-            channel: "status".to_owned(),
-            args: vec!["cursor".to_owned()],
-            body: body.to_string(),
-            arrived_ms: 1,
-            ..Told::default()
-        };
+        let told = Told::new()
+            .with_channel("status".to_owned())
+            .with_args(vec!["cursor".to_owned()])
+            .with_body(body.to_string())
+            .with_arrived_ms(1);
         assert_eq!(self.fake.emit(RelayV1::told(), &told), 1);
     }
 

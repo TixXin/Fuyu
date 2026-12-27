@@ -125,10 +125,10 @@ impl Push {
         self.flush_timer_on = wanted;
         let timer = cx.service::<TimerV1>();
         if wanted {
-            let every = Every { id: FLUSH_TIMER.to_owned(), millis: FLUSH_INTERVAL_MS };
+            let every = Every::new(FLUSH_TIMER.to_owned(), FLUSH_INTERVAL_MS);
             cx.send(async move { timer.every(Caller::default(), every).await });
         } else {
-            let cancel = Cancel { id: FLUSH_TIMER.to_owned() };
+            let cancel = Cancel::new(FLUSH_TIMER.to_owned());
             cx.send(async move { timer.cancel(Caller::default(), cancel).await.map(drop) });
         }
     }
@@ -232,7 +232,7 @@ impl Push {
         let Some(note) = &self.status else { return };
         let (title, tone) = view::note_text(note, cx);
         let icon = Some(IconSource::Name("smartphone".to_owned()));
-        let banner = Banner { title, icon, tone, ttl_ms: BANNER_TTL_MS, ..Banner::default() };
+        let banner = Banner::new().with_title(title).with_icon(icon).with_tone(tone).with_ttl_ms(BANNER_TTL_MS);
         cx.banner(TEST_BANNER, &banner);
     }
 

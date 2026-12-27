@@ -15,6 +15,7 @@ mod longs;
 #[cfg(target_os = "macos")]
 mod mac;
 mod notch;
+mod notices;
 mod open;
 mod pages;
 mod peek;
@@ -84,7 +85,9 @@ pub struct Told {
     pub takes_escape: Cell<bool>,
     pub escapes: RefCell<Vec<SharedString>>,
     pub kept: Cell<Option<Position>>,
+    pub visits_ended: Cell<u32>,
     pub positions: RefCell<Vec<Option<Position>>>,
+    pub sizes: RefCell<Vec<crate::SizeChange>>,
     search: RefCell<Option<Entity<Input>>>,
     answer: RefCell<Option<Entity<Input>>>,
     shelf: RefCell<Option<Entity<List>>>,
@@ -235,6 +238,14 @@ impl Host for Told {
 
     fn position_kept(&self, _: &App) -> Option<Position> {
         self.kept.get()
+    }
+
+    fn visit_ended(&self) {
+        self.visits_ended.set(self.visits_ended.get() + 1);
+    }
+
+    fn resized(&self, change: crate::SizeChange, _: &mut App) {
+        self.sizes.borrow_mut().push(change);
     }
 
     fn position_changed(&self, position: Option<&Position>, _: &mut App) {

@@ -155,20 +155,13 @@ fn plugins_call_it_through_the_contract() {
     let id = blobs.put("a", b"hello".to_vec()).unwrap();
     let service = BlobService(blobs);
     let me = || Caller::of(&Arc::from("a"));
-    let range = Range {
-        id,
-        offset: 1,
-        length: Some(3),
-    };
+    let range = Range::new(id).with_offset(1).with_length(Some(3));
     assert_eq!(
         wait(service.read(me(), range.clone())),
         Ok(Bytes(b"ell".to_vec()))
     );
-    assert_eq!(wait(service.size(me(), Id { id })), Ok(5));
-    let save = Save {
-        id,
-        path: "kept".into(),
-    };
+    assert_eq!(wait(service.size(me(), Id::new(id))), Ok(5));
+    let save = Save::new(id, "kept".into());
     assert!(
         wait(service.save(me(), save.clone()))
             .unwrap()
@@ -182,10 +175,10 @@ fn plugins_call_it_through_the_contract() {
         wait(service.save(stranger.clone(), save)).unwrap_err().code,
         "not-found"
     );
-    assert_eq!(wait(service.release(stranger, Id { id })), Ok(false));
-    assert_eq!(wait(service.release(me(), Id { id })), Ok(true));
+    assert_eq!(wait(service.release(stranger, Id::new(id))), Ok(false));
+    assert_eq!(wait(service.release(me(), Id::new(id))), Ok(true));
     assert_eq!(
-        wait(service.size(me(), Id { id })).unwrap_err().code,
+        wait(service.size(me(), Id::new(id))).unwrap_err().code,
         "not-found"
     );
 }
@@ -375,4 +368,21 @@ fn a_loan_has_a_limited_length_and_a_blob_limited_borrowers() {
     blobs.release("a");
     assert_eq!(spilled(&dir), 0);
     assert!(blobs.lock().lent.is_empty());
+}
+
+#[test]
+fn a_command_loan_ends_on_drop_without_cancelling_other_loans() {
+    let dir = TestDir::new("blob-command");
+    let (blobs, _, _) = timed(&dir);
+    let id = blobs.put("owner", vec![7]).unwrap();
+    let first = blobs.lend_for_command("owner", id, "reader").unwrap();
+    let other = blobs.lend_for_command("owner", id, "reader").unwrap();
+    drop(first);
+    assert_eq!(blobs.copy("reader", id, 1).unwrap(), [7]);
+    drop(other);
+    assert!(blobs.size("reader", id).is_err());
+    blobs.lend("owner", id, "reader", 60).unwrap();
+    drop(blobs.lend_for_command("owner", id, "reader").unwrap());
+    assert_eq!(blobs.copy("reader", id, 1).unwrap(), [7]);
+    assert!(blobs.lend_for_command("reader", id, "third").is_err());
 }

@@ -210,11 +210,7 @@ async fn questions_wait_in_a_queue_that_has_an_end() {
         .install(folder, false, app_kernel::Patience::User)
         .await;
     installing.unwrap();
-    let frame = Frame {
-        width: 1,
-        height: 1,
-        dark: false,
-    };
+    let frame = Frame::new(1, 1, false);
     let asks = (0..8).map(|_| {
         let kernel = std::sync::Arc::clone(&world.kernel);
         tokio::spawn(async move { kernel.render("@a/mute", Surface::page("p"), frame).await })

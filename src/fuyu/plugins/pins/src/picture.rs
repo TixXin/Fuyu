@@ -71,11 +71,11 @@ fn beautify(style: &Style, scale: f32) -> Vec<Step> {
     if radius > 0 {
         steps.push(Step::Round(radius));
     }
-    steps.push(Step::Padding(Padding { left: pad, top: pad, right: pad, bottom: pad, ratio: ratio(&style.ratio) }));
+    steps.push(Step::Padding(Padding::new().with_left(pad).with_top(pad).with_right(pad).with_bottom(pad).with_ratio(ratio(&style.ratio))));
     if style.shadow {
         let offset = (SHADOW_OFFSET * s).round() as i32;
         let blur = (SHADOW_BLUR * s).round() as u32;
-        steps.push(Step::Shadow(vec![Layer { blur, x: 0, y: offset, opacity: SHADOW_OPACITY }]));
+        steps.push(Step::Shadow(vec![Layer::new().with_blur(blur).with_x(0).with_y(offset).with_opacity(SHADOW_OPACITY)]));
     }
     steps.extend(fill(&style.background).map(Step::Background));
     steps

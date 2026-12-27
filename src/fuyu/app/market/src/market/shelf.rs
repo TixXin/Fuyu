@@ -1,5 +1,5 @@
-use app_kernel::Source;
-use fuyu_api::Words;
+use app_kernel::{Source, Status};
+use fuyu_api::{PluginRuntime, Words};
 
 use super::{Doing, Market, Stuck, author::{self, Moved}};
 
@@ -14,6 +14,7 @@ pub enum State {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Item {
     pub id: String,
+    pub runtime: PluginRuntime,
     pub title: Words,
     pub summary: Words,
     pub icon: String,
@@ -30,6 +31,8 @@ pub struct Item {
     pub has_beta: bool,
     pub doing: Option<Doing>,
     pub stuck: Option<Stuck>,
+    pub retrying: bool,
+    pub node: Option<crate::node::State>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -69,15 +72,27 @@ impl Market {
             }
             let beta = now.chosen.beta.contains(id);
             let installed = plugin.map(|plugin| plugin.version.clone());
-            let choice = self.choice(listing, &revoked, installed.as_deref(), beta);
+            let choice = self.choice(listing, &revoked, plugin, beta);
             let offered = choice.install.or(choice.update);
             let current = || listing.releases.iter().find(|release| Some(release.version_text()) == installed.as_deref());
             let Some(shown) = offered.or_else(current).or_else(|| listing.releases.first().filter(|_| plugin.is_some())) else {
                 continue;
             };
             let pin = now.known.get(id).map(|known| &known.pin).filter(|pin| !pin.repository.is_empty());
+            let node = if now.using_node.contains(id) {
+                Some(self.node_status())
+            } else {
+                now.node_failures.get(id).cloned().map(crate::node::State::Broken)
+            };
+            let startup = plugin.filter(|plugin| plugin.runtime == PluginRuntime::Node).map(|plugin| &plugin.status);
+            let starting = matches!(startup, Some(Status::Starting)).then_some(Doing::Installing);
+            let failed = match startup {
+                Some(Status::Broken { why }) if !now.doing.contains_key(id) => Some(Stuck::Refused(why.clone())),
+                _ => None,
+            };
             shelf.items.push(Item {
                 id: id.clone(),
+                runtime: shown.runtime,
                 title: shown.title.clone(),
                 summary: shown.summary.clone(),
                 icon: shown.icon.clone(),
@@ -92,8 +107,10 @@ impl Market {
                 installed,
                 beta,
                 has_beta: listing.releases.iter().any(|release| !release.version.pre.is_empty()),
-                doing: now.doing.get(id).copied(),
-                stuck: now.stuck.get(id).cloned(),
+                doing: now.doing.get(id).copied().or(starting),
+                stuck: now.stuck.get(id).cloned().or(failed),
+                retrying: now.retrying.contains(id),
+                node,
             });
         }
         shelf

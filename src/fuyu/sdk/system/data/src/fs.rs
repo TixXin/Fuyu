@@ -26,14 +26,22 @@ pub const MAX_WATCHES: usize = 64;
 
 /// One path.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct At {
     /// The path.
     pub path: String,
 }
 
+impl At {
+    pub const fn new(path: String) -> Self {
+        Self { path }
+    }
+}
+
 /// Read a file or a part of it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Read {
     /// The file.
     pub path: String,
@@ -46,8 +54,17 @@ pub struct Read {
     pub blob: bool,
 }
 
+impl Read {
+    pub fn new(path: String) -> Self {
+        Self { path, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Read { with_offset => offset: u64, with_length => length: Option<u64>, with_blob => blob: bool });
+
 /// What was read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Contents {
     /// [`Content::Bytes`], or [`Content::Blob`] when asked for one.
     pub content: Content,
@@ -55,8 +72,15 @@ pub struct Contents {
     pub size: u64,
 }
 
+impl Contents {
+    pub const fn new(content: Content, size: u64) -> Self {
+        Self { content, size }
+    }
+}
+
 /// Write or append to a file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Put {
     /// The file. Its folder must exist; a link is not written through.
     pub path: String,
@@ -64,9 +88,16 @@ pub struct Put {
     pub content: Content,
 }
 
+impl Put {
+    pub const fn new(path: String, content: Content) -> Self {
+        Self { path, content }
+    }
+}
+
 /// What a path is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Kind {
     /// A regular file.
     File,
@@ -76,11 +107,14 @@ pub enum Kind {
     Link,
     /// A pipe, a device or the like.
     Other,
+    #[serde(other)]
+    Unknown,
 }
 
 /// One entry of a folder.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Entry {
     /// The name without the folder.
     pub name: String,
@@ -92,8 +126,17 @@ pub struct Entry {
     pub modified_ms: Option<i64>,
 }
 
+impl Entry {
+    pub fn new(name: String, kind: Kind, size: u64) -> Self {
+        Self { name, kind, size, modified_ms: None }
+    }
+}
+
+fuyu_api::setters!(Entry { with_modified_ms => modified_ms: Option<i64> });
+
 /// The entries of a folder, by name.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Listing {
     /// At most [`MAX_ENTRIES`].
     pub entries: Vec<Entry>,
@@ -101,16 +144,30 @@ pub struct Listing {
     pub truncated: bool,
 }
 
+impl Listing {
+    pub const fn new(entries: Vec<Entry>, truncated: bool) -> Self {
+        Self { entries, truncated }
+    }
+}
+
 /// Look at several paths.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Stat {
     /// At most [`MAX_STAT`].
     pub paths: Vec<String>,
 }
 
+impl Stat {
+    pub const fn new(paths: Vec<String>) -> Self {
+        Self { paths }
+    }
+}
+
 /// Whether something is there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum State {
     /// It is there.
     Present,
@@ -118,11 +175,14 @@ pub enum State {
     Missing,
     /// The disk or share did not answer in time.
     Unreachable,
+    #[serde(other)]
+    Unknown,
 }
 
 /// What is known about one path.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Status {
     /// Whether it is there.
     pub state: State,
@@ -150,33 +210,78 @@ pub struct Status {
     pub real: Option<String>,
 }
 
+impl Status {
+    pub fn new(state: State) -> Self {
+        Self {
+            state,
+            kind: None,
+            link: Default::default(),
+            size: Default::default(),
+            modified_ms: None,
+            others_can_write: None,
+            remote: Default::default(),
+            real: None,
+        }
+    }
+}
+
+fuyu_api::setters!(Status {
+    with_kind => kind: Option<Kind>,
+    with_link => link: bool,
+    with_size => size: u64,
+    with_modified_ms => modified_ms: Option<i64>,
+    with_others_can_write => others_can_write: Option<bool>,
+    with_remote => remote: bool,
+    with_real => real: Option<String>,
+});
+
 /// Move or rename.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[non_exhaustive]
 pub struct Rename {
     /// What to move.
     pub from: String,
     /// Its new full name, not the folder to put it in.
     pub to: String,
     /// Overwrite what is already there instead of failing.
+    #[serde(default)]
     pub replace: bool,
 }
 
+impl Rename {
+    pub fn new(from: String, to: String) -> Self {
+        Self { from, to, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Rename { with_replace => replace: bool });
+
 /// Remove a file, a link or a folder.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[non_exhaustive]
 pub struct Remove {
     /// What to remove. A link is removed, not what it points at.
     pub path: String,
     /// Also remove a folder that is not empty.
+    #[serde(default)]
     pub recursive: bool,
     /// Delete for good. Without it, what lies outside the data folder goes to the recycle bin.
+    #[serde(default)]
     pub permanent: bool,
 }
+
+impl Remove {
+    pub fn new(path: String) -> Self {
+        Self { path, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Remove { with_recursive => recursive: bool, with_permanent => permanent: bool });
 
 /// Folders of this computer and user.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct KnownDirs {
     /// The home folder.
     pub home: Option<String>,
@@ -202,9 +307,30 @@ pub struct KnownDirs {
     pub data: Option<String>,
 }
 
+impl KnownDirs {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(KnownDirs {
+    with_home => home: Option<String>,
+    with_desktop => desktop: Option<String>,
+    with_documents => documents: Option<String>,
+    with_downloads => downloads: Option<String>,
+    with_pictures => pictures: Option<String>,
+    with_music => music: Option<String>,
+    with_videos => videos: Option<String>,
+    with_config => config: Option<String>,
+    with_local_data => local_data: Option<String>,
+    with_temp => temp: Option<String>,
+    with_data => data: Option<String>,
+});
+
 /// Which folder or file to hear about.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Watch {
     /// A folder, or a file (which may not exist yet, its folder must).
     pub path: String,
@@ -212,9 +338,18 @@ pub struct Watch {
     pub recursive: bool,
 }
 
+impl Watch {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Watch { with_path => path: String, with_recursive => recursive: bool });
+
 /// What happened to a path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum ChangeKind {
     /// It appeared.
     Created,
@@ -222,10 +357,13 @@ pub enum ChangeKind {
     Modified,
     /// It is gone.
     Removed,
+    #[serde(other)]
+    Unknown,
 }
 
 /// One changed path.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Change {
     /// Starts with the watched path as you wrote it.
     pub path: String,
@@ -235,8 +373,15 @@ pub struct Change {
     pub dir: bool,
 }
 
+impl Change {
+    pub const fn new(path: String, kind: ChangeKind, dir: bool) -> Self {
+        Self { path, kind, dir }
+    }
+}
+
 /// Changes, several at a time.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Changed {
     /// The watched path as you wrote it.
     pub path: String,
@@ -246,6 +391,14 @@ pub struct Changed {
     #[serde(default)]
     pub gone: bool,
 }
+
+impl Changed {
+    pub fn new(path: String, changes: Vec<Change>) -> Self {
+        Self { path, changes, gone: Default::default() }
+    }
+}
+
+fuyu_api::setters!(Changed { with_gone => gone: bool });
 
 service! {
     /// Files and folders.

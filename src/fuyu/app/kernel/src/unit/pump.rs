@@ -1,16 +1,16 @@
 use std::sync::{Arc, atomic::Ordering};
 
-use fuyu_api::{Failure, Inbound, Surface, UserAct};
+use fuyu_api::{Failure, Inbound, SettingsQuery, Surface, UserAct};
 use serde_json::value::RawValue;
 use tokio::time::Instant;
 
 use super::{Ask, Incoming, Phase, Question, Queued, Turn, Unit, Waiting, is_fresh, not_ready};
-use crate::{cause::Cause, lock, news::News, runner::BATCH_LIMIT};
+use crate::{cause::Cause, hub::Content, lock, news::News, runner::BATCH_LIMIT};
 
 const MESSAGES: usize = 256;
 const BATCH: usize = 1 << 20;
 const LARGEST: usize = BATCH_LIMIT - 16;
-const BODY: usize = LARGEST - 4096;
+pub(super) const BODY: usize = fuyu_api::Parts::BODY_LIMIT;
 
 fn too_large(what: &str, size: usize) -> Failure {
     Failure::new(
@@ -61,13 +61,13 @@ impl Unit {
 
     pub(super) fn say(&mut self, message: &Inbound) {
         if let Some(text) = self.text(message) {
-            self.queue.push_back(Queued::Raw(text));
+            self.queue.push_back(Queued::Raw((text, None)));
         }
     }
 
     pub(super) fn say_first(&mut self, message: &Inbound) {
         if let Some(text) = self.text(message) {
-            self.queue.push_front(Queued::Raw(text));
+            self.queue.push_front(Queued::Raw((text, None)));
         }
     }
 
@@ -98,11 +98,14 @@ impl Unit {
     }
 
     pub(super) fn call_cancelled(&mut self, ticket: u64) {
-        self.queue.retain(
-            |queued| !matches!(queued, Queued::Call(incoming) if incoming.ticket == ticket),
-        );
+        self.queue.retain(|queued| match queued {
+            Queued::Call(incoming) => incoming.ticket != ticket,
+            Queued::Ask(ask) => ask.ticket != ticket,
+            _ => true,
+        });
         let sent = self.waiting.iter().find_map(|(id, waiting)| match waiting {
-            Waiting::Call { ticket: known, .. } if *known == ticket => Some(*id),
+            Waiting::Call { ticket: known, .. } | Waiting::Ask { ticket: known, .. }
+                if *known == ticket => Some(*id),
             _ => None,
         });
         if let Some(id) = sent {
@@ -112,9 +115,44 @@ impl Unit {
     }
 
     pub(super) fn asked(&mut self, ask: Ask) {
+        if let Question::SettingsOptions { package, query } = &ask.question {
+            if ask.reply.is_closed() {
+                return;
+            }
+            if self.closing || !self.package.as_ref().is_some_and(|now| Arc::ptr_eq(now, package)) {
+                let _ = ask.reply.send(Err(not_ready(&self.id, "is not available")));
+                return;
+            }
+            if query.values.iter().any(|(k, v)| self.settings.get(k) != Some(v)) {
+                let _ = ask.reply.send(Err(Failure::new(Failure::CANCELLED, "settings changed")));
+                return;
+            }
+            self.cancel_options(|old| old.key == query.key);
+        }
         match self.refusal() {
             Some(failure) => drop(ask.reply.send(Err(failure))),
             None => self.queue.push_back(Queued::Ask(ask)),
+        }
+    }
+
+    pub(super) fn cancel_options(&mut self, stale: impl Fn(&SettingsQuery) -> bool) {
+        let cancelled = || Failure::new(Failure::CANCELLED, "settings query superseded");
+        for queued in std::mem::take(&mut self.queue) {
+            if matches!(&queued, Queued::Ask(Ask { question: Question::SettingsOptions { query, .. }, .. }) if stale(query)) {
+                queued.refuse(&cancelled());
+            } else {
+                self.queue.push_back(queued);
+            }
+        }
+        let sent: Vec<_> = self.waiting.iter().filter_map(|(&id, waiting)| match waiting {
+            Waiting::Ask { options: Some(query), .. } if stale(query) => Some(id),
+            _ => None,
+        }).collect();
+        for id in sent {
+            if let Some(Waiting::Ask { reply, .. }) = self.waiting.remove(&id) {
+                let _ = reply.send(Err(cancelled()));
+                self.say(&Inbound::Cancel { id });
+            }
         }
     }
 
@@ -136,7 +174,7 @@ impl Unit {
         self.say(&message);
     }
 
-    pub(super) fn part(&mut self, id: u64, body: Vec<u8>) {
+    pub(super) fn part(&mut self, id: u64, body: Vec<u8>, space: super::parts::Space) {
         let full = self.queue.len() >= self.shared.limits.queued;
         let body = if full {
             Err(Failure::new(
@@ -147,7 +185,11 @@ impl Unit {
             json(body)
         };
         match body {
-            Ok(body) if body.get().len() <= BODY => self.say(&Inbound::Part { id, body }),
+            Ok(body) if body.get().len() <= BODY => {
+                if let Some(text) = self.text(&Inbound::Part { id, body }) {
+                    self.queue.push_back(Queued::Raw((text, Some(space))));
+                }
+            }
             Ok(body) => self.cut(id, too_large("one part", body.get().len())),
             Err(failure) => self.cut(id, failure),
         }
@@ -233,8 +275,9 @@ impl Unit {
             self.take_news(&mut texts, &mut size, &mut turn);
         }
         let mut kept = std::collections::VecDeque::new();
+        let isolated = turn.events.first().is_some_and(|receipt| receipt.retry);
         while let Some(queued) = self.queue.pop_front() {
-            if texts.len() >= MESSAGES || size >= BATCH {
+            if isolated || texts.len() >= MESSAGES || size >= BATCH {
                 kept.push_back(queued);
                 break;
             }
@@ -242,14 +285,45 @@ impl Unit {
                 kept.push_back(queued);
                 continue;
             }
-            if let Some(text) = self.unpack(queued) {
-                if size > 0 && size + text.len() > LARGEST {
-                    kept.push_back(Queued::Raw(text));
-                    break;
+            let (text, space, request) = match queued {
+                Queued::Raw((text, space)) => (text, space, None),
+                Queued::User(surface, act, seal) => {
+                    let seq = self.number();
+                    self.causes.remember(seq, Cause::by_a_press(seal));
+                    let Some(text) = self.text(&Inbound::Act { seq, surface, act }) else {
+                        continue;
+                    };
+                    if text.len() > LARGEST {
+                        self.log(too_large("the request", text.len()).to_string());
+                        continue;
+                    }
+                    (text, None, None)
                 }
-                size += text.len() + 1;
-                texts.push(text);
+                request => {
+                    let id = self.number();
+                    let text = match request.encode(id, self.package.as_ref()) {
+                        Ok(Some(text)) => text,
+                        Ok(None) => continue,
+                        Err(failure) => {
+                            request.refuse(&failure);
+                            continue;
+                        }
+                    };
+                    (text, None, Some((id, request)))
+                }
+            };
+            if size > 0 && size + text.len() > LARGEST {
+                kept.push_back(match request {
+                    Some((_, request)) => request,
+                    None => Queued::Raw((text, space)),
+                });
+                break;
             }
+            if let Some((id, request)) = request {
+                self.sent(id, request);
+            }
+            size += text.len() + 1;
+            texts.push(text);
         }
         kept.append(&mut self.queue);
         self.queue = kept;
@@ -269,131 +343,123 @@ impl Unit {
         let shared = Arc::clone(&self.shared);
         let (found, more) = shared.hub.collect(
             &self.id,
+            self.run,
             &|service| shared.publisher(service),
             MESSAGES / 2,
             BATCH / 2,
         );
         self.news = more;
         for delivery in found {
-            let own = self.asked_at.get(&*delivery.key.service).copied();
-            if let Some(at) = delivery.item.by_user
-                && !own.is_some_and(is_fresh)
-            {
-                self.user_at = self.user_at.max(Some(at));
-            }
-            let seq = self.number();
-            let path = delivery.item.path.clone();
-            self.causes.remember(
-                seq,
-                Cause {
-                    path,
-                    ..Default::default()
+            let receipt = delivery.receipt;
+            let watch = receipt.watch;
+            let message = match &delivery.content {
+                Content::Signal(item) => Inbound::Signal {
+                    watch,
+                    seq: self.number(),
+                    body: (*item.body).to_owned(),
                 },
-            );
-            let body: Box<RawValue> = (*delivery.item.body).to_owned();
-            let text = self.text(&Inbound::Signal {
-                watch: delivery.watch,
-                seq,
-                body,
-            });
-            if delivery.event {
-                turn.events.push((delivery.key, delivery.item.seq));
+                Content::Gap { from } => Inbound::Gap { watch, from: *from, to: receipt.seq },
+                Content::Failed { failure, retrying } => Inbound::WatchFailed {
+                    watch,
+                    failure: failure.clone(),
+                    retrying: *retrying,
+                },
+            };
+            let Some(text) = self.text(&message) else {
+                break;
+            };
+            if *size + text.len() > LARGEST {
+                self.news = true;
+                break;
             }
-            match text {
-                Some(text) if *size + text.len() <= LARGEST => {
-                    *size += text.len() + 1;
-                    texts.push(text);
+            if let (Inbound::Signal { seq, .. }, Content::Signal(item)) = (&message, delivery.content) {
+                let own = self.asked_at.get(&*receipt.key.service).copied();
+                if let Some(at) = item.by_user && !own.is_some_and(is_fresh) {
+                    self.user_at = self.user_at.max(Some(at));
                 }
-                _ => self.log("a signal was too large to hand over"),
+                self.causes.remember(*seq, Cause { path: item.path, ..Default::default() });
             }
+            *size += text.len() + 1;
+            texts.push(text);
+            turn.events.push(receipt);
         }
     }
 
-    fn fitting(&mut self, id: u64, text: Option<String>) -> Option<String> {
-        let text = text?;
-        if text.len() <= LARGEST {
-            return Some(text);
-        }
-        let failure = too_large("the request", text.len());
-        match self.waiting.remove(&id) {
-            Some(Waiting::Call { reply, .. } | Waiting::Ask(reply)) => {
-                drop(reply.send(Err(failure)));
-            }
-            _ => self.log(failure.to_string()),
-        }
-        None
-    }
-
-    fn unpack(&mut self, queued: Queued) -> Option<String> {
-        match queued {
-            Queued::Raw(text) => Some(text),
-            Queued::User(surface, act, seal) => {
-                let seq = self.number();
-                self.causes.remember(seq, Cause::by_a_press(seal));
-                let text = self.text(&Inbound::Act { seq, surface, act });
-                self.fitting(seq, text)
-            }
+    fn sent(&mut self, id: u64, request: Queued) {
+        let waiting = match request {
             Queued::Call(incoming) => {
-                let id = self.number();
-                let size = incoming.body.len();
-                let body = if size > BODY {
-                    Err(too_large("the request", size))
-                } else {
-                    json(incoming.body)
-                };
-                let body = match body {
-                    Ok(body) => body,
-                    Err(failure) => {
-                        let _ = incoming.reply.send(Err(failure));
-                        return None;
-                    }
-                };
-                let caller = incoming.cause.names();
                 self.causes.remember(id, incoming.cause);
-                self.waiting.insert(
-                    id,
-                    Waiting::Call {
-                        ticket: incoming.ticket,
-                        reply: incoming.reply,
-                        parts: incoming.parts,
-                    },
-                );
-                let text = self.text(&Inbound::Call {
-                    id,
-                    service: incoming.service,
-                    method: incoming.method,
-                    body,
-                    caller,
-                });
-                self.fitting(id, text)
+                Waiting::Call {
+                    ticket: incoming.ticket,
+                    reply: incoming.reply,
+                    parts: incoming.parts,
+                }
             }
             Queued::Ask(ask) => {
-                if ask.reply.is_closed() {
-                    return None;
-                }
-                let id = self.number();
-                self.waiting.insert(id, Waiting::Ask(ask.reply));
-                if matches!(ask.question, Question::Command { .. }) {
-                    self.causes.remember(id, Cause::by_the_user());
-                }
-                let text = self.text(&match ask.question {
-                    Question::Render { surface, frame } => Inbound::Render { id, surface, frame },
-                    Question::Rows {
-                        surface,
-                        list,
-                        from,
-                        to,
-                    } => Inbound::Rows {
-                        id,
-                        surface,
-                        list,
-                        from,
-                        to,
-                    },
-                    Question::Command { command, input } => Inbound::Command { id, command, input },
-                });
-                self.fitting(id, text)
+                let options = match ask.question {
+                    Question::Command { cause, .. } => {
+                        self.causes.remember(id, cause);
+                        None
+                    }
+                    Question::SettingsOptions { query, .. } => Some(query),
+                    _ => None,
+                };
+                Waiting::Ask { ticket: ask.ticket, reply: ask.reply, options }
             }
+            _ => unreachable!(),
+        };
+        self.waiting.insert(id, waiting);
+    }
+}
+
+impl Queued {
+    fn encode(&self, id: u64, active: Option<&Arc<super::Package>>) -> Result<Option<String>, Failure> {
+        let message = match self {
+            Self::Call(incoming) => {
+                if incoming.reply.is_closed() {
+                    return Ok(None);
+                }
+                let size = incoming.body.len();
+                if size > BODY {
+                    return Err(too_large("the request", size));
+                }
+                Inbound::Call {
+                    id,
+                    service: incoming.service.clone(),
+                    method: incoming.method.clone(),
+                    body: serde_json::from_slice(&incoming.body)
+                        .map_err(|error| Failure::new(Failure::BAD_PARAMS, error.to_string()))?,
+                    caller: incoming.cause.names(),
+                }
+            }
+            Self::Ask(ask) => {
+                if ask.reply.is_closed() {
+                    return Ok(None);
+                }
+                match ask.question.clone() {
+                    Question::Render { surface, frame, widget: None } => Inbound::Render { id, surface, frame },
+                    Question::Render { surface, frame, widget } => Inbound::RenderWidget {
+                        id, surface, frame: fuyu_api::ViewFrame { area: frame, widget },
+                    },
+                    Question::Rows { surface, list, from, to } => Inbound::Rows {
+                        id, surface, list, from, to,
+                    },
+                    Question::SettingsOptions { package, query } => {
+                        if !active.is_some_and(|now| Arc::ptr_eq(now, &package)) {
+                            return Err(Failure::new(Failure::PEER_GONE, "the plugin was replaced"));
+                        }
+                        Inbound::settings_options(id, &query)?
+                    }
+                    Question::Command { command, input, .. } => Inbound::Command { id, command, input },
+                }
+            }
+            _ => unreachable!(),
+        };
+        let text = serde_json::to_string(&message)
+            .map_err(|error| Failure::new(Failure::BAD_PARAMS, error.to_string()))?;
+        if text.len() > LARGEST {
+            return Err(too_large("the request", text.len()));
         }
+        Ok(Some(text))
     }
 }

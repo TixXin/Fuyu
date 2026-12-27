@@ -34,7 +34,10 @@ pub fn rect(area: Pixels) -> Rect {
 pub fn spot(anchor: Anchor, flyout: Option<Rect>) -> Option<Spot> {
     let pointer = cursor();
     let near = match anchor {
-        Anchor::At((x, y)) => Some(Point { x, y }),
+        Anchor::At(at) => {
+            let (x, y) = app_shell_core::popup::desktop_point(at);
+            Some(Point { x, y })
+        }
         Anchor::Pointer | Anchor::Center => pointer,
     };
     let screens = screens();

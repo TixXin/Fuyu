@@ -25,7 +25,7 @@ fn failed(fake: &Fake<Translation>) -> String {
 fn click_line(fake: &mut Fake<Translation>) {
     let line = fake.line(PEEK).expect("line");
     assert!(!line.on.is_empty());
-    fake.act(&Surface::new(Point::Line, PEEK), UserAct { action: line.on, ..UserAct::default() });
+    fake.act(&Surface::new(Point::Line, PEEK), UserAct::new(line.on));
 }
 
 fn expire_line(fake: &mut Fake<Translation>) {
@@ -123,6 +123,18 @@ fn what_could_not_be_read_is_explained_and_the_clipboard_left_alone() {
     select(&mut fake, " \n ");
     assert_eq!(failed(&fake), "没有可翻译的文字");
     assert!(desk.asked().is_empty());
+}
+
+#[test]
+fn an_unknown_or_broken_selection_never_reads_the_clipboard() {
+    let desk = Desk::new();
+    desk.copy("copied words");
+    let mut fake = desk.start();
+    fake.command_with("selection", &serde_json::json!({"got":"protected"}));
+    fake.command_with("selection", &serde_json::json!({"got":"text","text":17}));
+    fake.command_with("selection", &serde_json::Value::Null);
+    assert!(desk.asked().is_empty());
+    assert!(fake.line(PEEK).is_none());
 }
 
 #[test]
@@ -237,7 +249,7 @@ fn giving_up_and_pictures_nobody_waits_for_change_nothing() {
     desk.sees("words");
     let mut fake = desk.start();
     fake.command("region");
-    fake.emit(ScreenPickV1::picked(), &Picked { session: 1, what: What::Cancelled });
+    fake.emit(ScreenPickV1::picked(), &Picked::new(1, What::Cancelled));
     let stray = desk.shoot(&mut fake, 9);
     assert!(!desk.holds(stray));
     assert!(fake.line(PEEK).is_none() && desk.asked().is_empty());

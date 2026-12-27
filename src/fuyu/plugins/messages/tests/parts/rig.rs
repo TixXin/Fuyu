@@ -88,51 +88,26 @@ pub fn quiet_rig() -> Rig {
 }
 
 pub fn notice(id: u32, sender: &str, at_ms: u64, texts: &[&str]) -> Notice {
-    Notice {
-        id,
-        sender: Sender {
-            id: sender.into(),
-            name: String::new(),
-        },
-        at_ms: i64::try_from(at_ms).unwrap(),
-        texts: texts.iter().map(|text| (*text).to_owned()).collect(),
-    }
+    Notice::new()
+        .with_id(id)
+        .with_sender(Sender::new().with_id(sender.into()).with_name(String::new()))
+        .with_at_ms(i64::try_from(at_ms).unwrap())
+        .with_texts(texts.iter().map(|text| (*text).to_owned()).collect())
 }
 
 pub fn app(file: &str) -> App {
     let name = file.rsplit_once('.').map_or(file, |(name, _)| name);
-    App {
-        name: name.into(),
-        file: file.into(),
-        path: format!("C:/Apps/{file}"),
-        own: false,
-    }
+    App::new(name.into(), file.into(), format!("C:/Apps/{file}"), false)
 }
 
 pub fn window(id: u64, file: &str) -> Window {
-    let bounds = Bounds {
-        x: 0,
-        y: 0,
-        width: 800,
-        height: 600,
-    };
-    Window {
-        id,
-        title: String::new(),
-        app: Some(app(file)),
-        pid: 1,
-        bounds,
-        minimized: false,
-        maximized: false,
-    }
+    let bounds = Bounds::new(0, 0, 800, 600);
+    Window::new(id, String::new(), 1, bounds, false, false).with_app(Some(app(file)))
 }
 
 impl Rig {
     pub fn there(&mut self, notices: &[Notice]) {
-        let told = Notices {
-            access: Access::Allowed,
-            notices: notices.to_vec(),
-        };
+        let told = Notices::new().with_access(Access::Allowed).with_notices(notices.to_vec());
         assert_eq!(self.fake.emit(NotifyV1::others(), &told), 1);
     }
 
@@ -176,21 +151,14 @@ impl Rig {
     pub fn act(&mut self, act: &Act) {
         self.fake.act(
             &page(),
-            UserAct {
-                action: Action::of(act),
-                ..UserAct::default()
-            },
+            UserAct::new(Action::of(act)),
         );
     }
 
     pub fn act_with(&mut self, act: &Act, value: Value) {
         self.fake.act(
             &page(),
-            UserAct {
-                action: Action::of(act),
-                value: Some(value),
-                ..UserAct::default()
-            },
+            UserAct::new(Action::of(act)).with_value(Some(value)),
         );
     }
 
@@ -224,11 +192,7 @@ impl Rig {
     }
 
     pub fn plugins(&mut self, on: &[&str]) {
-        let plugin = |id: &&str| Installed {
-            id: (*id).into(),
-            title: String::new(),
-            on: true,
-        };
+        let plugin = |id: &&str| Installed::new().with_id((*id).into()).with_title(String::new()).with_on(true);
         self.system
             .commands
             .set_plugins(on.iter().map(plugin).collect());
@@ -260,10 +224,7 @@ pub fn holds_a_timer(timer: &FakeTimer) -> bool {
 }
 
 pub fn has_run_before(timer: &FakeTimer) {
-    let every = Every {
-        id: "here".into(),
-        millis: 1_000,
-    };
+    let every = Every::new("here".into(), 1_000);
     let mut set = timer.every(fuyu_plugin::api::Caller::default(), every);
     let done = set
         .as_mut()

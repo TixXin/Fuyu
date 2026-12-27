@@ -111,7 +111,7 @@ impl Shared {
                 .collect();
             let resume: Vec<Arc<str>> = before
                 .difference(now)
-                .filter(|id| book.roster.on(id))
+                .filter(|id| book.roster.enabled(id))
                 .map(|id| id.as_str().into())
                 .collect();
             (stop, resume)
@@ -123,13 +123,13 @@ impl Shared {
                 why: Some(Why::Paused),
                 done,
             })
-            .await?;
+            .await??;
         }
         for id in resume {
             let Some(unit) = self.unit(&id) else { continue };
             let _one_at_a_time = unit.gate.lock_owned().await;
             let off = matches!(self.status(&id), Some(Status::Off { .. }));
-            if off && lock(&self.book).roster.on(&id) {
+            if off && lock(&self.book).roster.enabled(&id) {
                 self.wake(&id);
             }
         }
@@ -141,40 +141,21 @@ impl Shared {
     async fn answer_hunt(self: &Arc<Self>, still_bad: bool) -> Result<Verdict, String> {
         let _one_at_a_time = self.hunting.lock().await;
         let verdict = {
-            let mut book = lock(&self.book);
-            let hunt = book
-                .hunting
-                .now()
-                .cloned()
-                .ok_or("nothing is being searched")?;
-            let verdict = hunt.answered(still_bad, |id| book.roster.plugins.contains_key(id));
-            if let Verdict::Found(id) = &verdict {
-                let detail = "it was found while searching for the plugin that makes trouble";
-                let written = book.roster.change(|roster| {
-                    let detail = detail.into();
-                    roster.turn_off(id, Why::Faults { detail });
-                });
-                written.map_err(|error| error.to_string())?;
-            }
-            book.hunting.set(match &verdict {
-                Verdict::Again(next) => Some(next.clone()),
-                _ => None,
-            })?;
-            verdict
+            let book = lock(&self.book);
+            let hunt = book.hunting.now().cloned().ok_or("nothing is being searched")?;
+            hunt.answered(still_bad, |id| book.roster.plugins.contains_key(id))
         };
+        if let Verdict::Found(id) = &verdict {
+            let detail = "it was found while searching for the plugin that makes trouble".into();
+            self.turn_off(&Arc::from(id.as_str()), Why::Faults { detail }).await?;
+        }
+        lock(&self.book).hunting.set(match &verdict {
+            Verdict::Again(next) => Some(next.clone()),
+            _ => None,
+        })?;
         match &verdict {
             Verdict::Again(next) => self.pause_only(&next.paused).await?,
-            Verdict::NoPlugin => self.pause_only(&[]).await?,
-            Verdict::Found(id) => {
-                let id: Arc<str> = id.as_str().into();
-                let why = lock(&self.book)
-                    .roster
-                    .plugins
-                    .get(&*id)
-                    .and_then(|entry| entry.off.clone());
-                self.ask_unit(&id, |done| Msg::Off { why, done }).await?;
-                self.pause_only(&[]).await?;
-            }
+            Verdict::NoPlugin | Verdict::Found(_) => self.pause_only(&[]).await?,
         }
         Ok(verdict)
     }
@@ -192,7 +173,7 @@ impl Kernel {
                 let mut book = lock(&shared.book);
                 let on = book.roster.plugins.iter();
                 let suspects: Vec<String> = on
-                    .filter(|(_, entry)| entry.off.is_none())
+                    .filter(|(_, entry)| entry.off.is_none() && crate::supports_runtime(entry.runtime))
                     .map(|(id, _)| id.clone())
                     .collect();
                 if suspects.is_empty() {

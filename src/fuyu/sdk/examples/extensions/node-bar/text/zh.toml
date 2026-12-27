@@ -1,0 +1,5 @@
+empty = "暂无可用动作"
+failed = "无法读取动作"
+run_failed = "动作执行失败"
+refresh = "刷新"
+loading = "正在读取动作…"

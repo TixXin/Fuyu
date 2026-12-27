@@ -142,6 +142,7 @@ impl RenderOnce for Waveform {
         let patience = theme.motion.quiet.as_millis() as u64;
         let (left, given) = match &self.sound {
             Sound::Levels(levels) => (None, Some(Rc::clone(levels))),
+            Sound::Live(live) if live.read(cx).samples.is_some() => (None, live.read(cx).samples.clone()),
             Sound::Live(live) => {
                 let (now, peak) = (now_ms(cx), live.read(cx).value);
                 (state.update(cx, |state, _| state.walk(now, peak, patience)), None)

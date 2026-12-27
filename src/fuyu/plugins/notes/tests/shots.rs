@@ -64,7 +64,7 @@ impl World {
             .serve::<FsV1>(Arc::new(FakeFs::default()))
             .serve::<ImageV1>(self.image.clone())
             .serve::<ScreenshotActionsV1>(self.shots.clone());
-        self.timer.set_now(Now { unix_ms: i64::try_from(fake.now()).unwrap(), utc_offset_minutes: 480 });
+        self.timer.set_now(Now::new(i64::try_from(fake.now()).unwrap(), 480));
         fake
     }
 
@@ -78,13 +78,7 @@ impl World {
 }
 
 fn run(number: u64) -> Run {
-    Run {
-        run: number,
-        plugin: "@fuyu/notes".into(),
-        action: "note".into(),
-        place: Place::Card,
-        picture: Picture { path: SHOT.into(), width: 20, height: 10, ..Picture::default() },
-    }
+    Run::new(number, "@fuyu/notes".into(), "note".into(), Place::Card, Picture::new().with_path(SHOT.into()).with_width(20).with_height(10))
 }
 
 fn press(fake: &mut Fake<Notes>, run: &Run) {
@@ -96,17 +90,17 @@ fn contents(fake: &Fake<Notes>) -> Vec<String> {
 }
 
 fn done(number: u64, message: &str) -> Ran {
-    Ran { run: number, problem: None, message: message.into() }
+    Ran::new(number).with_problem(None).with_message(message.into())
 }
 
 #[test]
 fn the_button_is_offered_at_every_start_in_the_language_of_the_user_and_when_asked_for() {
     let world = World::default();
     let mut fake = world.fake().start();
-    let button = Action { id: "note".into(), title: "放进今日笔记".into(), icon: "notebook".into(), order: 30, ..Action::default() };
+    let button = Action::new().with_id("note".into()).with_title("放进今日笔记".into()).with_icon("notebook".into()).with_order(30);
     assert_eq!(world.shots.actions(), std::slice::from_ref(&button));
     drop(world.fake().locale("en").start());
-    assert_eq!(world.shots.actions(), [Action { title: "Add to today's note".into(), ..button.clone() }]);
+    assert_eq!(world.shots.actions(), [button.clone().with_title("Add to today's note".into())]);
     fake.emit(ScreenshotActionsV1::wanted(), &());
     assert_eq!(world.shots.actions(), [button]);
 }
@@ -145,8 +139,8 @@ fn a_shot_is_copied_into_todays_note_once() {
 fn the_buttons_of_others_are_left_to_them() {
     let world = World::default();
     let mut fake = world.fake().start();
-    press(&mut fake, &Run { plugin: "@someone/else".into(), ..run(1) });
-    press(&mut fake, &Run { action: "todo".into(), ..run(1) });
+    press(&mut fake, &run(1).with_plugin("@someone/else".into()));
+    press(&mut fake, &run(1).with_action("todo".into()));
     assert!(world.shots.reports().is_empty() && world.image.runs().is_empty());
     press(&mut fake, &run(1));
     assert_eq!(world.shots.reports(), [done(1, "已放进今日笔记")]);
@@ -169,7 +163,7 @@ fn a_press_opens_a_file_that_was_shut_and_keeps_what_is_in_it() {
     let world = World::default();
     let day = json!({ "id": "daily-2027-01-15", "content": "茶", "createdAt": 1, "modifiedAt": 1, "dailyDate": "2027-01-15" });
     let row = vec![Value::Text("daily-2027-01-15".into()), Value::Text(day.to_string())];
-    world.db.inner.answer(Page { columns: Vec::new(), rows: vec![row] });
+    world.db.inner.answer(Page::new(Vec::new(), vec![row]));
     world.db.shut.store(true, Ordering::SeqCst);
     let mut fake = world.fake().start();
     world.db.shut.store(false, Ordering::SeqCst);

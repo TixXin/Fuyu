@@ -87,7 +87,7 @@ fn roots(known: &KnownDirs) -> Vec<String> {
 
 async fn packages(services: &Services, data: &str) -> Vec<String> {
     let folder = format!("{data}/Microsoft/WinGet/Packages");
-    let listed = services.fs.list(Caller::default(), At { path: folder.clone() }).await.unwrap_or_default();
+    let listed = services.fs.list(Caller::default(), At::new(folder.clone())).await.unwrap_or_default();
     let mut names: Vec<String> = listed.entries.into_iter().map(|entry| entry.name).filter(|name| name.to_lowercase().starts_with(PACKAGE)).collect();
     names.sort();
     names.into_iter().map(|name| format!("{folder}/{name}/es.exe")).collect()
@@ -113,7 +113,7 @@ pub async fn discover(services: &Services, wanted: &Wanted) -> Tools {
     let everything: Vec<&String> = custom_everything.iter().chain(&auto_everything).collect();
     let siblings: Vec<String> = everything.iter().map(|exe| format!("{}/es.exe", folder_of(exe))).collect();
     let paths: Vec<String> = everything.iter().copied().chain(&siblings).chain(&custom_es).chain(&installed).cloned().collect();
-    let found = services.fs.stat(Caller::default(), Stat { paths: paths.clone() }).await.unwrap_or_default();
+    let found = services.fs.stat(Caller::default(), Stat::new(paths.clone())).await.unwrap_or_default();
     let present: Vec<&String> = paths.iter().zip(&found).filter(|(_, status)| is_file(status)).map(|(path, _)| path).collect();
     let first = |among: &[String]| among.iter().find(|path| present.contains(path)).cloned();
 
@@ -128,7 +128,7 @@ pub async fn discover(services: &Services, wanted: &Wanted) -> Tools {
             es_found.push(path.clone());
         }
     }
-    let on_path = services.process.which(Caller::default(), Which { name: "es.exe".into() }).await.ok().flatten();
+    let on_path = services.process.which(Caller::default(), Which::new("es.exe".into())).await.ok().flatten();
     Tools {
         everything: Tool { custom_missing: !wanted.everything.trim().is_empty() && own_everything.is_none(), path: chosen_everything },
         es: Tool { custom_missing: !wanted.es.trim().is_empty() && own_es.is_none(), path: es_found.first().cloned().or(on_path) },

@@ -70,18 +70,26 @@ struct Moving {
     now: f64,
     dragging: bool,
     before: f64,
+    moved: bool,
     resting: Option<Task<()>>,
     settling: Option<Task<()>>,
 }
 
 impl Moving {
     fn new(source: Live, value: f64) -> Self {
-        Self { track: Bounds::default(), draft: None, source, now: value, dragging: false, before: value, resting: None, settling: None }
+        Self { track: Bounds::default(), draft: None, source, now: value, dragging: false, before: value, moved: false, resting: None, settling: None }
     }
 
     fn show(&mut self, source: &Live, now: f64) {
         self.now = now;
         let held = self.dragging || self.resting.is_some();
+        if source.read_only {
+            self.draft = None;
+            self.dragging = false;
+            self.moved = false;
+            self.settling = None;
+            self.resting = None;
+        }
         if self.source != *source {
             self.source = source.clone();
             if !held {
@@ -110,6 +118,7 @@ impl Moving {
 struct Hand {
     state: Entity<Moving>,
     range: Range,
+    bound: bool,
     on_move: Option<Choose<f64>>,
     on_change: Option<Choose<f64>>,
 }
@@ -127,6 +136,7 @@ impl Hand {
         }
         self.state.update(cx, |state, cx| {
             state.draft = Some(value);
+            state.moved = true;
             state.settling = None;
             cx.notify();
         });
@@ -140,7 +150,8 @@ impl Hand {
         let changed = self.state.update(cx, |state, cx| {
             state.dragging = false;
             state.resting = None;
-            let changed = state.draft.is_some() && state.before != value;
+            let changed = state.draft.is_some() && (state.before != value || self.bound && state.moved);
+            state.moved = false;
             state.before = value;
             if state.draft.is_some() {
                 state.settle(cx);
@@ -262,7 +273,7 @@ impl RenderOnce for Slider {
         let theme = Theme::of(cx);
         let colors = theme.colors;
         let range = self.range;
-        let bound = self.bound.as_ref().map(|live| live.read(cx).clone()).filter(|live| live.value.is_some());
+        let bound = self.bound.as_ref().map(|live| live.read(cx).clone()).filter(|live| live.value.is_some() || live.unknown);
         let source = bound.unwrap_or_else(|| self.runs.map_or_else(|| Live::number(self.value), |(from, rate)| Live::walking(self.value, from, rate)));
         let now = now_ms(cx);
         let given = source.at(now).map_or(range.min, |given| given.clamp(range.min, range.max.max(range.min)));
@@ -270,13 +281,13 @@ impl RenderOnce for Slider {
         wake_in((self.id.clone(), "running"), pace.and_then(|rate| next_look(&range, given, rate, self.clock)), window, cx);
         let state = window.use_keyed_state((self.id.clone(), "moving"), cx, |_, _| Moving::new(source.clone(), given));
         state.update(cx, |state, _| state.show(&source, given));
-        let hand = Hand { state: state.clone(), range, on_move: self.on_move, on_change: self.on_change };
+        let hand = Hand { state: state.clone(), range, bound: self.bound.is_some(), on_move: self.on_move, on_change: self.on_change };
         let value = hand.now(cx);
         let share = range.share(value);
         let dragging = state.read(cx).dragging;
-        let words: SharedString = if self.clock { length((value / SECOND).max(0.0) as u64, theme.lang) } else { format!("{}{}", number_text(value), self.unit) }.into();
+        let words: SharedString = if self.bound.as_ref().is_some_and(|live| live.read(cx).unknown) { "—".to_owned() } else if self.clock { length((value / SECOND).max(0.0) as u64, theme.lang) } else { format!("{}{}", number_text(value), self.unit) }.into();
         let told = if source.pace.is_some() { range.snap(value) } else { value };
-        let off = self.disabled;
+        let off = self.disabled || self.bound.as_ref().is_some_and(|live| live.read(cx).read_only);
         let hold = window.use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| cx.focus_handle()).read(cx).clone();
 
         let thumb = div()

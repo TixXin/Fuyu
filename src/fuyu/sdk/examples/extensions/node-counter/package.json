@@ -1,0 +1,32 @@
+{
+  "name": "@demo/node-counter",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "engines": { "node": ">=22.12" },
+  "devDependencies": {
+    "@fuyu/plugin": "file:../../../node",
+    "esbuild": "0.28.1",
+    "typescript": "~5.8.3"
+  },
+  "fuyu": {
+    "runtime": "node",
+    "title": { "zh": "Node 计数器", "en": "Node counter" },
+    "summary": { "zh": "执行加一命令时更新计数", "en": "Count each Add command" },
+    "icon": "assets/icon.svg",
+    "categories": ["tools"],
+    "points": [{ "kind": "island.page/v2", "id": "main", "title": { "zh": "Node 计数器", "en": "Node counter" } }],
+    "commands": [{
+      "id": "add",
+      "title": { "zh": "加一", "en": "Add one" },
+      "opens_island": true,
+      "view": "main",
+      "action_targets": [
+        { "owner": "@demo/rust-bar", "name": "toolbar", "version": 1 },
+        { "owner": "@demo/node-bar", "name": "toolbar", "version": 1 }
+      ]
+    }]
+  }
+}

@@ -29,7 +29,7 @@ impl Service for Server {
             let added = intake::copy_in(&*self.fs, &*self.image, Source::Path(request.path), n, request.at).await?;
             self.handle.post(Act::Added(added));
             self.windows.list(Caller::default(), ()).await?;
-            Ok(Pinned { id: window_id(n) })
+            Ok(Pinned::new(window_id(n)))
         })
     }
 }

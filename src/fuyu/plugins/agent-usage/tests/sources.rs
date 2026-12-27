@@ -163,14 +163,8 @@ fn cursor_reads_sqlite_plain_token_shows_usage_and_enforces_manual_wait() {
             })
             .to_string(),
         );
-    stage.db.answer(Page {
-        columns: vec!["value".to_owned()],
-        rows: vec![vec![DbValue::Text("\"eyJ.cursor.FAKE\"".to_owned())]],
-    });
-    stage.db.answer(Page {
-        columns: vec!["value".to_owned()],
-        rows: vec![vec![DbValue::Text("pro".to_owned())]],
-    });
+    stage.db.answer(Page::new(vec!["value".to_owned()], vec![vec![DbValue::Text("\"eyJ.cursor.FAKE\"".to_owned())]]));
+    stage.db.answer(Page::new(vec!["value".to_owned()], vec![vec![DbValue::Text("pro".to_owned())]]));
     let mut world = stage.start();
     assert!(
         world.shows("Cursor") && world.shows("Pro") && world.shows("62%"),
@@ -188,14 +182,8 @@ fn cursor_reads_sqlite_plain_token_shows_usage_and_enforces_manual_wait() {
         .expect("cursor in the report");
     assert_eq!(told.usage.source, fuyu_contracts_ai::usage::Source::Cursor);
 
-    world.stage.db.answer(Page {
-        columns: vec!["value".to_owned()],
-        rows: vec![vec![DbValue::Text("\"eyJ.cursor.FAKE\"".to_owned())]],
-    });
-    world.stage.db.answer(Page {
-        columns: vec!["value".to_owned()],
-        rows: vec![vec![DbValue::Text("pro".to_owned())]],
-    });
+    world.stage.db.answer(Page::new(vec!["value".to_owned()], vec![vec![DbValue::Text("\"eyJ.cursor.FAKE\"".to_owned())]]));
+    world.stage.db.answer(Page::new(vec!["value".to_owned()], vec![vec![DbValue::Text("pro".to_owned())]]));
     world.click("刷新");
     assert_eq!(world.asked().len(), 1);
     assert!(world.shows("60 秒后能再查"), "{:?}", world.texts());
@@ -210,16 +198,10 @@ fn cursor_encrypted_safe_storage_explains_sandbox_limit_and_missing_db_stays_hid
         "C:/home/AppData/Roaming/Cursor/User/globalStorage/state.vscdb",
         "sqlite",
     );
-    stage.db.answer(Page {
-        columns: vec!["value".to_owned()],
-        rows: vec![vec![DbValue::Text(
+    stage.db.answer(Page::new(vec!["value".to_owned()], vec![vec![DbValue::Text(
             "cursor-safe-storage:v1:djEwMTIzNDU2Nzg5MA==".to_owned(),
-        )]],
-    });
-    stage.db.answer(Page {
-        columns: vec!["value".to_owned()],
-        rows: vec![],
-    });
+        )]]));
+    stage.db.answer(Page::new(vec!["value".to_owned()], vec![]));
     let mut encrypted = stage.start();
     assert!(encrypted.shows("Safe Storage"), "{:?}", encrypted.texts());
     assert!(encrypted.asked().is_empty());

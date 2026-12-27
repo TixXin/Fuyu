@@ -107,12 +107,10 @@ pub fn usage(body: &Value, now: i64) -> Option<Usage> {
             })
         })
         .or_else(|| accounts.iter().find(|account| five_hours(account)))?;
-    let mut usage = Usage {
-        updated_ms: Some(now),
-        plan: parse::capitalized(&account["plan"]),
-        source: Source::Magpie,
-        ..Usage::default()
-    };
+    let mut usage = Usage::new()
+        .with_updated_ms(Some(now))
+        .with_plan(parse::capitalized(&account["plan"]))
+        .with_source(Source::Magpie);
     for window in windows(account) {
         let (Some(name), Some(used)) = (
             window["name"].as_str(),

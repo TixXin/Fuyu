@@ -53,7 +53,7 @@ impl Todos for FakeTodos {
 
     fn add(&self, _: Caller, request: Add) -> BoxFuture<'_, Result<Todo, Failure>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).push(request);
-        Box::pin(async { Ok(Todo { id: "todo-1".into(), ..Todo::default() }) })
+        Box::pin(async { Ok(Todo::default().with_id("todo-1".into())) })
     }
 
     fn update(&self, _: Caller, _: Update) -> BoxFuture<'_, Result<Todo, Failure>> {
@@ -182,19 +182,19 @@ impl Desk {
     }
 
     pub fn picked(&mut self, id: &str, text: &str) {
-        let run = Run { run: 7, plugin: "@fuyu/actions".into(), source: "actions".into(), item: id.into(), text: text.into(), ..Run::default() };
+        let run = Run::new().with_run(7).with_plugin("@fuyu/actions".into()).with_source("actions".into()).with_item(id.into()).with_text(text.into());
         self.fake.emit(SearchSourceV1::run(), &run);
     }
 
     pub fn press(&mut self, id: &str) {
-        self.fake.emit(HotkeyV1::pressed(), &Hit { id: format!("run:{id}") });
+        self.fake.emit(HotkeyV1::pressed(), &Hit::new(format!("run:{id}")));
     }
 
     pub fn drop_files(&mut self, paths: &[&str]) {
         let tree = serde_json::to_value(self.fake.render(&page())).unwrap_or_default();
         let action = found(&tree, "onFiles").or_else(|| found(&tree, "on_files")).expect("nothing takes files");
         let action = serde_json::from_value(action).expect("action");
-        self.fake.act(&page(), UserAct { action, list: Some("drop".into()), row: None, value: Some(serde_json::json!(paths)) });
+        self.fake.act(&page(), UserAct::new(action).with_list(Some("drop".into())).with_row(None).with_value(Some(serde_json::json!(paths))));
     }
 
     pub fn choose(&mut self, name: &str, value: &str) {
@@ -203,12 +203,7 @@ impl Desk {
         let action = serde_json::from_value(action).expect("action");
         self.fake.act(
             &page(),
-            UserAct {
-                action,
-                list: None,
-                row: None,
-                value: Some(Value::from(value)),
-            },
+            UserAct::new(action).with_list(None).with_row(None).with_value(Some(Value::from(value))),
         );
     }
 
@@ -235,7 +230,7 @@ impl Desk {
     }
 
     pub fn ring(&mut self) {
-        let due = Due { id: "next".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+        let due = Due::new("next".into(), 1, 0, 0).with_missed(false);
         self.fake.emit(TimerV1::due(), &due);
     }
 
@@ -273,8 +268,8 @@ pub const ID: &str = "local/aaaaaaaa";
 
 pub fn answer(status: u16, headers: &[(&str, &str)], body: &str) -> Vec<Chunk> {
     let headers = headers.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())).collect();
-    let head = Chunk::Head { status, url: String::new(), headers, not_modified: false, validators: Default::default() };
-    vec![head, Chunk::Text { text: body.into() }, Chunk::End { bytes: body.len() as u64 }]
+    let head = Chunk::head(status, String::new(), headers, false, Default::default());
+    vec![head, Chunk::text(body.into()), Chunk::end(body.len() as u64)]
 }
 
 pub fn sample(name: &str) -> String {

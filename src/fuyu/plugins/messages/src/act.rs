@@ -66,7 +66,7 @@ impl MessagesPlugin {
                 self.chosen = None;
                 let island = cx.service::<IslandCalls>();
                 let page = PAGE.to_owned();
-                cx.send(async move { island.open(Caller::default(), Page { page }).await });
+                cx.send(async move { island.open(Caller::default(), Page::new().with_page(page)).await });
             }
             Act::NoteGone => self.note = None,
             Act::OldRead(found) => self.old_read(found, cx),
@@ -174,7 +174,7 @@ impl MessagesPlugin {
         cx.run(
             async move {
                 timer
-                    .wait(Caller::default(), Wait { millis: HOUR_MS })
+                    .wait(Caller::default(), Wait::new(HOUR_MS))
                     .await
             },
             |_| Act::Stayed,
@@ -185,7 +185,7 @@ impl MessagesPlugin {
         let on = self.book.all_unread().any() && cx.setting("autoTuckHoldMessages");
         if std::mem::replace(&mut self.holding, on) != on {
             let island = cx.service::<IslandCalls>();
-            cx.send(async move { island.stay(Caller::default(), Stay { on }).await });
+            cx.send(async move { island.stay(Caller::default(), Stay::new(on)).await });
         }
     }
 
@@ -211,22 +211,21 @@ impl MessagesPlugin {
             }
         };
         let title = notice::title(item, env);
-        Message {
-            id: item.id.clone(),
-            source: item.source.clone(),
-            title: if item.kind == Kind::Words {
+        Message::new()
+            .with_id(item.id.clone())
+            .with_source(item.source.clone())
+            .with_title(if item.kind == Kind::Words {
                 words(&title)
             } else {
                 title
-            },
-            body: words(&item.body),
-            at_ms: item.at_ms,
-            seen: item.seen,
-            code: item
+            })
+            .with_body(words(&item.body))
+            .with_at_ms(item.at_ms)
+            .with_seen(item.seen)
+            .with_code(item
                 .code
                 .clone()
-                .filter(|_| !self.hides_words() && env.setting("otpCopy")),
-        }
+                .filter(|_| !self.hides_words() && env.setting("otpCopy")))
     }
 
     fn tells(&self, env: &Env) -> Told {
@@ -240,14 +239,13 @@ impl MessagesPlugin {
             .collect();
         let source = |id: &String| {
             let unread = self.book.unread(id);
-            Source {
-                id: id.clone(),
-                name: self.name(id, env),
-                on: on.contains(id),
-                unread: unread.count,
-                pending: unread.pending,
-                latest_ms: self.book.of(id).first().map(|item| item.at_ms),
-            }
+            Source::new()
+                .with_id(id.clone())
+                .with_name(self.name(id, env))
+                .with_on(on.contains(id))
+                .with_unread(unread.count)
+                .with_pending(unread.pending)
+                .with_latest_ms(self.book.of(id).first().map(|item| item.at_ms))
         };
         let sources = on.iter().chain(&off).map(source).collect();
         let messages = self
@@ -358,7 +356,7 @@ impl MessagesPlugin {
             || self.posters.contains_key(&source);
         if handed {
             self.book.see_one(&source, &id);
-            return cx.publish(MessagesV1::opened(), &Opened { source, id });
+            return cx.publish(MessagesV1::opened(), &Opened::new().with_source(source).with_id(id));
         }
         let picked = self.picked.iter().find(|picked| picked.source() == source);
         let mac = cx.system() == "macos";
@@ -428,10 +426,7 @@ impl MessagesPlugin {
             item.body.trim().to_owned()
         };
         self.write(
-            Write {
-                content: Content::text(text),
-                unrecorded: false,
-            },
+            Write::new(Content::text(text)).with_unrecorded(false),
             cx,
         );
     }
@@ -445,10 +440,7 @@ impl MessagesPlugin {
             return;
         };
         self.write(
-            Write {
-                content: Content::text(code),
-                unrecorded: true,
-            },
+            Write::new(Content::text(code)).with_unrecorded(true),
             cx,
         );
         self.book.see_one(source, id);
@@ -504,7 +496,7 @@ impl MessagesPlugin {
         }
         .to_owned();
         let shell = cx.service::<ShellCalls>();
-        cx.send(async move { shell.open(Caller::default(), Open { target }).await });
+        cx.send(async move { shell.open(Caller::default(), Open::new(target)).await });
     }
 
     fn posted(&mut self, plugin: &str, post: Post, cx: &mut Cx<Act>) {

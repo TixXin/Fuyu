@@ -1,0 +1,39 @@
+{
+  "name": "@demo/menu-note",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "engines": { "node": ">=22.12" },
+  "devDependencies": {
+    "@fuyu/plugin": "file:../../../node",
+    "esbuild": "0.28.1",
+    "typescript": "~5.8.3"
+  },
+  "fuyu": {
+    "runtime": "node",
+    "title": { "zh": "菜单栏便签", "en": "Menu bar note" },
+    "summary": { "zh": "点菜单栏的便签项，打开一张可勾选的便签。", "en": "Click Note in the menu bar to check off a reminder." },
+    "icon": "assets/icon.svg",
+    "categories": ["tools"],
+    "points": [{
+      "kind": "plugin-window/v1",
+      "id": "note",
+      "title": { "zh": "便签", "en": "Note" },
+      "window": "popup",
+      "width": 300,
+      "height": 240
+    }],
+    "commands": [{
+      "id": "open",
+      "title": { "zh": "打开便签", "en": "Open note" },
+      "view": "note",
+      "mac_menu_anchor": "note",
+      "mac_menu_item": {
+        "title": { "zh": "便签", "en": "Note" },
+        "tooltip": { "zh": "在便签项下方打开提醒", "en": "Open the reminder below Note" }
+      }
+    }]
+  }
+}

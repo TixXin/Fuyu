@@ -1,4 +1,6 @@
-use fuyu_contracts_agents::{Session, agents, jump};
+#[cfg(test)]
+use fuyu_contracts_agents::agents;
+use fuyu_contracts_agents::{Session, jump};
 use fuyu_contracts_ai::ai;
 use fuyu_contracts_island as island;
 use fuyu_plugin::api::service;
@@ -51,14 +53,14 @@ service! {
 
 service! {
     pub trait Agents as AgentsV1 = "agents/v1" {
-        async fn sessions(()) -> Vec<Session>;
+        async fn sessions(()) -> Vec<Session>, items;
     }
 }
 
 service! {
     pub trait Harness as HarnessV1 = "agents.harness/v1" {
-        async fn put(Vec<Session>) -> ();
-        async fn seen(Vec<agents::Key>) -> ();
+        async fn put(fuyu_contracts_agents::harness::Put) -> ();
+        async fn seen(fuyu_contracts_agents::harness::Seen) -> ();
         event wanted -> ();
     }
 }

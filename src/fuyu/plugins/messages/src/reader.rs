@@ -53,10 +53,7 @@ pub fn reader(plugin: &MessagesPlugin, on: &[String], width: u32, env: &Env) -> 
         column([feed(plugin, env)]).grow().into(),
         column([right]).card().grow().into(),
     ];
-    Stack {
-        narrow: TIGHT,
-        ..row(panes).align(Align::Start).gap(Size::M)
-    }
+    row(panes).align(Align::Start).gap(Size::M).with_narrow(TIGHT)
     .into()
 }
 

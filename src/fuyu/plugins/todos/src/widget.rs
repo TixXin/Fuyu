@@ -18,7 +18,7 @@ pub(crate) fn open_page(todos: &mut Todos, todo: Option<String>, cx: &mut Cx<Act
     todos.screen.review = None;
     todos.screen.open = todo;
     let island = cx.service::<IslandV1>();
-    cx.send(async move { island.open(Default::default(), Open { page: "main".to_owned() }).await });
+    cx.send(async move { island.open(Default::default(), Open::new().with_page("main".to_owned())).await });
 }
 
 fn line(env: &Env, todo: &Todo) -> Row {
@@ -27,7 +27,7 @@ fn line(env: &Env, todo: &Todo) -> Row {
     let mut made = row_item(todo.id.as_str(), todo.title.as_str()).lead(check).on(Act::Page(Some(todo.id.clone())));
     if todo.completed {
         made.title[0].tone = Tone::Dim;
-    } else if let Some(priority) = todo.priority {
+    } else if let Some(priority) = &todo.priority {
         made = made.meta(priority_badge(env, priority));
     }
     made

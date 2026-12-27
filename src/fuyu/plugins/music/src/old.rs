@@ -116,7 +116,7 @@ fn is_off(plugins: &str, wanted: &str) -> bool {
 }
 
 async fn read(files: &dyn Files, path: String) -> Result<String, Failure> {
-    let request = Read { path, offset: 0, length: Some(MOST_BYTES + 1), blob: false };
+    let request = Read::new(path).with_offset(0).with_length(Some(MOST_BYTES + 1)).with_blob(false);
     match files.read(Caller::default(), request).await {
         Ok(found) if found.size > MOST_BYTES => Ok(String::new()),
         Ok(found) => Ok(match found.content {
@@ -131,7 +131,7 @@ async fn read(files: &dyn Files, path: String) -> Result<String, Failure> {
 
 async fn fetch(legacy: Arc<dyn Before>, files: Arc<dyn Files>, now_ms: u64) -> Result<Option<Found>, Failure> {
     let home = legacy.home(Caller::default(), ()).await?.path;
-    let wanted = Wanted { keys: [SETTINGS, ORDER, LAST].map(str::to_owned).to_vec() };
+    let wanted = Wanted::new([SETTINGS, ORDER, LAST].map(str::to_owned).to_vec());
     let stored = legacy.settings(Caller::default(), wanted).await?;
     if !stored.complete {
         return Ok(None);

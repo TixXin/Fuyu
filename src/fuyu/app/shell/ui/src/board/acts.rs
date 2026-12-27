@@ -10,14 +10,20 @@ use gpui::{Context, SharedString};
 
 use super::{
     Board, BoardDeed,
+    hand::Hand,
+    history,
     words::{Word, added, place, removed},
 };
 
 impl Board {
     pub(super) fn change(&mut self, layout: Layout, said: SharedString, cx: &mut Context<Self>) {
-        if layout == self.layout {
+        if self.is_picture() || layout == self.layout {
             return;
         }
+        if let Some(here) = &mut self.arrival {
+            here.chosen = true;
+        }
+        self.hand = Hand::default();
         let before = std::mem::replace(&mut self.layout, layout);
         self.past.push(before);
         if self.past.len() > UNDO_MOST {
@@ -66,11 +72,15 @@ impl Board {
     }
 
     pub fn undo(&mut self, cx: &mut Context<Self>) {
-        let Some(before) = self.past.pop() else {
+        if self.is_picture() {
+            return;
+        }
+        let Some(mut before) = self.past.pop() else {
             return;
         };
-        let made = self.layout.made.max(before.made);
-        self.layout = Layout { made, ..before };
+        self.hand = Hand::default();
+        history::keep_latest(&self.layout, &mut before);
+        self.layout = before;
         self.said = Word::Undone.shared(Theme::of(cx).lang);
         self.tell(BoardDeed::Changed(self.layout.clone()), cx);
         self.settle(cx);
@@ -83,6 +93,9 @@ impl Board {
         size: Option<WidgetSize>,
         cx: &mut Context<Self>,
     ) -> Option<String> {
+        if self.is_picture() {
+            return None;
+        }
         let offered = self
             .kind(plugin, widget)
             .map(|kind| kind.offered().to_vec());

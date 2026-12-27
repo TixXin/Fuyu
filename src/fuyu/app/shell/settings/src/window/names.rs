@@ -1,115 +1,88 @@
-use std::mem;
-
 use app_kit::{
-    Opt, Size,
+    Size, Tone,
     icon::{Icon, IconSource},
     input::draw,
     list::{List, ListEvent, ListSpec, Row},
-    select::Select,
+    text::Text,
 };
-use gpui::{
-    AnyElement, Context, Entity, IntoElement, ParentElement, SharedString, Styled, Window, div,
-};
+use gpui::{Context, Entity, Focusable, IntoElement, SharedString, Window};
 
-use super::{SettingsWindow, frame::Room};
-use crate::{
-    Word, deputy,
-    pages::{self, PLUGIN_SETTINGS, PLUGINS},
-};
+use super::{SettingsWindow, plugins};
+use crate::{Word, pages::PLUGINS, spec::said};
 
-#[derive(Clone)]
 pub(super) struct Named {
-    id: String,
+    pub id: String,
     title: SharedString,
-    icon: IconSource,
 }
 
 impl SettingsWindow {
     pub(super) fn name_plugins(&mut self, cx: &mut Context<Self>) {
-        if self.page != PLUGIN_SETTINGS {
+        if self.page != PLUGINS {
             return;
         }
-        self.named = pages::by_plugin(&self.now())
-            .into_iter()
-            .map(|(id, section)| {
-                let icon = if id == deputy::KEY {
-                    "shield-check"
-                } else {
-                    "puzzle"
-                };
-                let mut cards = self.facts.cards.iter();
-                let card = cards.find(|card| card.plugin == id);
-                Named {
-                    icon: card
-                        .and_then(|card| card.icon.clone())
-                        .unwrap_or_else(|| IconSource::Name(icon.into())),
-                    title: section.title,
-                    id,
-                }
-            })
-            .collect();
-        if self.loaded && self.chosen.is_none() {
-            self.chosen = self.named.first().map(|named| named.id.clone());
+        let lang = self.lang;
+        let mut named = self.facts.cards.iter().map(|card| Named {
+            id: card.plugin.clone(),
+            title: said(&card.title, lang),
+        }).collect::<Vec<_>>();
+        for entry in &self.facts.entries {
+            if self.facts.card(&entry.plugin).is_none() && entry.settings.iter().any(crate::spec::shown) {
+                named.push(Named { id: entry.plugin.clone(), title: said(&entry.title, lang) });
+            }
+        }
+        named.sort_by_cached_key(|item| (item.title.to_lowercase(), item.id.clone()));
+        if self.loaded && !named.iter().any(|item| Some(&item.id) == self.chosen.as_ref()) {
+            self.chosen = named.first().map(|item| item.id.clone());
+            self.detail = false;
         }
         let spec = ListSpec {
-            name: Word::PluginNames.shared(self.lang),
-            total: self.named.len(),
-            groups: Vec::new(),
+            name: Word::PluginNames.shared(lang),
+            total: named.len(),
             picks: true,
-            tallest: None,
-            empty: None,
+            ..ListSpec::default()
         };
-        let rows = self.named.iter().map(|named| {
-            let icon = named.icon.clone();
-            let mut row = Row::new(named.id.clone(), named.title.clone());
+        let rows = named.iter().map(|item| {
+            let card = self.facts.card(&item.id);
+            let icon = card.and_then(|card| card.icon.clone())
+                .unwrap_or_else(|| IconSource::Name("puzzle".into()));
+            let mut row = Row::new(item.id.clone(), item.title.clone());
+            row.presses = true;
             row.lead = Some(draw(move |_, _| {
-                Icon::new(icon.clone()).size(Size::S).into_any_element()
+                Icon::new(icon.clone()).size(Size::M).into_any_element()
             }));
+            if let Some(card) = card {
+                let (state, tone, _) = plugins::state(card);
+                let runtime = Word::runtime(card.runtime);
+                for (label, paint) in [(runtime, Tone::Dim), (state, tone)] {
+                    row.meta.push(draw(move |_, _| {
+                        Text::plain(label.text(lang), label.shared(lang))
+                            .size(Size::S).paint(paint).into_any_element()
+                    }));
+                }
+                row.trail.push(self.plugin_switch(card, cx));
+            }
+            if named.iter().any(|other| other.id != item.id && other.title == item.title) {
+                let id = item.id.clone();
+                row.extra = Some(draw(move |_, _| {
+                    Text::plain("identifier", id.clone()).size(Size::S).paint(Tone::Dim).into_any_element()
+                }));
+            }
             row
-        });
-        let rows = rows.collect();
-        let picked = self.shown_plugin().map(SharedString::from);
+        }).collect();
+        let picked = self.chosen.clone().map(SharedString::from);
         self.names.update(cx, |names, cx| {
             names.respec(spec, cx);
             names.put_rows(0, rows, cx);
             names.pick(picked, cx);
         });
-    }
-
-    pub(super) fn shown_plugin(&self) -> Option<String> {
-        let chosen = self.chosen.as_deref();
-        self.named
-            .iter()
-            .find(|named| Some(named.id.as_str()) == chosen)
-            .or(self.named.first())
-            .map(|named| named.id.clone())
+        self.named = named;
     }
 
     pub(super) fn show_name(&self, cx: &mut Context<Self>) {
-        let shown = self.shown_plugin();
-        let at = self
-            .named
-            .iter()
-            .position(|named| Some(&named.id) == shown.as_ref());
-        if let Some(at) = at {
+        if self.page == PLUGINS
+            && let Some(at) = self.named.iter().position(|item| Some(&item.id) == self.chosen.as_ref())
+        {
             self.names.update(cx, |names, cx| names.show(at, cx));
-        }
-    }
-
-    pub(super) fn land(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !mem::take(&mut self.landing) || self.page != PLUGIN_SETTINGS {
-            return;
-        }
-        let Some(asked) = self.chosen.clone() else {
-            return;
-        };
-        let is_named = self.named.iter().any(|named| named.id == asked);
-        if !is_named && self.facts.cards.iter().any(|card| card.plugin == asked) {
-            self.chosen = None;
-            self.opened = Some(asked.clone());
-            self.turn(PLUGINS, Some(asked), window, cx);
-        } else {
-            self.show_name(cx);
         }
     }
 
@@ -120,40 +93,18 @@ impl SettingsWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let ListEvent::Pick { id, .. } = event {
-            self.turn(PLUGIN_SETTINGS, Some(id.to_string()), window, cx);
+        if let ListEvent::Press { id, .. } = event {
+            self.turn(PLUGINS, Some(id.to_string()), window, cx);
+            self.opened = None;
         }
     }
 
-    pub(super) fn has_names(&self) -> bool {
-        self.page == PLUGIN_SETTINGS && self.named.len() > 1
-    }
-
-    pub(super) fn names(&self, room: Room, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !self.has_names() {
-            return None;
-        }
-        if room == Room::Wide {
-            return Some(
-                div()
-                    .size_full()
-                    .child(self.names.clone())
-                    .into_any_element(),
-            );
-        }
-        let options = self
-            .named
-            .iter()
-            .map(|named| Opt::new(named.id.clone(), named.title.clone()).icon(named.icon.clone()));
-        let this = cx.entity().downgrade();
-        let select = Select::new("names", Word::PluginNames.shared(self.lang), options)
-            .value(self.shown_plugin().unwrap_or_default())
-            .search(true)
-            .on_pick(move |id, window, cx| {
-                let _ = this.update(cx, |this, cx| {
-                    this.turn(PLUGIN_SETTINGS, Some(id.to_string()), window, cx);
-                });
-            });
-        Some(select.into_any_element())
+    pub(super) fn back_to_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.send_typed(window, cx);
+        self.detail = false;
+        self.first = None;
+        self.opened = None;
+        window.focus(&self.names.focus_handle(cx), cx);
+        cx.notify();
     }
 }

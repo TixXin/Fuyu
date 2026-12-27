@@ -288,10 +288,10 @@ fn table_view(stock: &Stock, status: FeedStatus, env: &Env) -> Node {
     let filter_tabs = tabs(
         stock.table_filter.id().to_owned(),
         [
-            Tab { id: "all".into(), label: env.t("filter.all").to_owned(), ..Tab::default() },
-            Tab { id: "cn".into(), label: env.t("filter.cn").to_owned(), ..Tab::default() },
-            Tab { id: "hk".into(), label: env.t("filter.hk").to_owned(), ..Tab::default() },
-            Tab { id: "us".into(), label: env.t("filter.us").to_owned(), ..Tab::default() },
+            Tab::new().with_id("all".into()).with_label(env.t("filter.all").to_owned()),
+            Tab::new().with_id("cn".into()).with_label(env.t("filter.cn").to_owned()),
+            Tab::new().with_id("hk".into()).with_label(env.t("filter.hk").to_owned()),
+            Tab::new().with_id("us".into()).with_label(env.t("filter.us").to_owned()),
         ],
     )
     .on(Act::TableFilter);

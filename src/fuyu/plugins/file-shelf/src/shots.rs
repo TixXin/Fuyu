@@ -28,24 +28,22 @@ pub struct CopiedShot {
 }
 
 pub fn offer(cx: &mut Cx<Act>) {
-    let action = Action {
-        id: SHOT_ACTION.to_owned(),
-        title: cx.t("shot.action").to_owned(),
-        icon: ICON.to_owned(),
-        order: ORDER,
-        places: vec![Place::Card, Place::History],
-        ..Action::default()
-    };
+    let action = Action::new()
+        .with_id(SHOT_ACTION.to_owned())
+        .with_title(cx.t("shot.action").to_owned())
+        .with_icon(ICON.to_owned())
+        .with_order(ORDER)
+        .with_places(vec![Place::Card, Place::History]);
     let screenshots = cx.service::<ScreenshotActionsV1>();
     cx.run(
-        async move { screenshots.set(Caller::default(), Actions { actions: vec![action] }).await },
+        async move { screenshots.set(Caller::default(), Actions::new(vec![action])).await },
         Act::ShotOffered,
     );
 }
 
 pub fn report(run: u64, problem: Option<String>, message: String, cx: &mut Cx<Act>) {
     let screenshots = cx.service::<ScreenshotActionsV1>();
-    let ran = Ran { run, problem, message };
+    let ran = Ran::new(run).with_problem(problem).with_message(message);
     cx.send(async move { screenshots.ran(Caller::default(), ran).await.map(drop) });
 }
 
@@ -98,11 +96,11 @@ async fn free_shot(fs: &dyn Fs, base_name: &str, taken: &[String]) -> Result<Str
             continue;
         }
         let rel = format!("{SHOTS}/{candidate}");
-        let states = fs.stat(Caller::default(), Stat { paths: vec![rel.clone()] }).await?;
+        let states = fs.stat(Caller::default(), Stat::new(vec![rel.clone()])).await?;
         match states.first().map(|status| status.state) {
             Some(State::Present) => continue,
-            Some(State::Unreachable) => return Err(Failure::new("unreachable", "the data folder does not answer")),
-            _ => return Ok(rel),
+            Some(State::Missing) | None => return Ok(rel),
+            _ => return Err(Failure::new("unreachable", "the data folder does not answer")),
         }
     }
     Err(Failure::new(Failure::BAD_PARAMS, "every screenshot name is taken"))
@@ -117,7 +115,7 @@ pub async fn copy(
     data_dir: String,
 ) -> Result<CopiedShot, Failure> {
     let origin = tidy(&run.picture.path).ok_or_else(|| Failure::new(Failure::NOT_FOUND, "no screenshot path"))?;
-    let source_state = fs.stat(Caller::default(), Stat { paths: vec![origin.clone()] }).await?;
+    let source_state = fs.stat(Caller::default(), Stat::new(vec![origin.clone()])).await?;
     match source_state.first().map(|status| status.state) {
         Some(State::Present) => {}
         Some(State::Unreachable) => return Err(Failure::new("unreachable", "the screenshot disk does not answer")),
@@ -131,16 +129,14 @@ pub async fn copy(
             free_shot(&*fs, base, &taken).await?
         }
     };
-    let request = ImageRun {
-        source: Source::Path(origin.clone()),
-        steps: Vec::new(),
-        format: None,
-        quality: None,
-        output: Output::File(rel.clone()),
-    };
+    let request = ImageRun::new(Source::Path(origin.clone()))
+        .with_steps(Vec::new())
+        .with_format(None)
+        .with_quality(None)
+        .with_output(Output::File(rel.clone()));
     let made = image.run(Caller::default(), request).await?;
     let path = shot_path(&data_dir, made.path.as_deref(), &rel);
-    let kept = fs.stat(Caller::default(), Stat { paths: vec![rel] }).await?;
+    let kept = fs.stat(Caller::default(), Stat::new(vec![rel])).await?;
     let remote = kept.first().is_none_or(|status| status.remote);
     Ok(CopiedShot { path, origin, size: made.size, remote })
 }

@@ -4,13 +4,15 @@ use std::{
     sync::Arc,
 };
 
-use fuyu_api::{Manifest, Point};
+use fuyu_api::{Manifest, PluginRuntime, Point};
 use serde_json::Value;
 
-use crate::{board::most, files, names, needed};
+use crate::{InstallError, board::most, files, names, needed};
 
 pub const MANIFEST: &str = "plugin.toml";
 pub const CODE: &str = "plugin.wasm";
+const NODE_CODE: &str = "plugin.mjs";
+const NODE_LIMIT: u64 = 5 << 20;
 const MEMORY_MOST: u32 = 512;
 
 #[derive(Debug, Clone)]
@@ -23,24 +25,47 @@ pub struct Package {
 
 impl Package {
     pub fn read(folder: &Path) -> Result<Self, String> {
+        Self::read_for_install(folder).map_err(InstallError::message)
+    }
+
+    pub fn read_for_install(folder: &Path) -> Result<Self, InstallError> {
         let path = folder.join(MANIFEST);
         let bytes = files::read(&path)
             .map_err(|error| format!("{}: {error}", path.display()))?
-            .ok_or_else(|| format!("{} is missing", path.display()))?;
-        let text = std::str::from_utf8(&bytes).map_err(|_| format!("{MANIFEST} is not UTF-8"))?;
+            .ok_or_else(|| InstallError::Refused(format!("{} is missing", path.display())))?;
+        Self::parse(folder, &bytes).map_err(InstallError::Refused)
+    }
+
+    fn parse(folder: &Path, bytes: &[u8]) -> Result<Self, String> {
+        let text = std::str::from_utf8(bytes).map_err(|_| format!("{MANIFEST} is not UTF-8"))?;
         let manifest: Manifest =
             toml::from_str(text).map_err(|error| format!("{MANIFEST}: {error}"))?;
         let found = problems(&manifest);
         if !found.is_empty() {
             return Err(found.join("; "));
         }
-        let code = folder.join(CODE);
+        let code = entry(folder, &manifest)?;
         Ok(Self {
             id: Arc::from(manifest.id.as_str()),
-            code: code.is_file().then_some(code),
+            code,
             manifest: Arc::new(manifest),
             folder: folder.to_owned(),
         })
+    }
+
+    pub(crate) fn installed(folder: &Path, id: &str, runtime: PluginRuntime) -> Result<Self, String> {
+        let package = Self::read(folder)?;
+        if *package.id != *id {
+            return Err(format!("its folder holds {}", package.id));
+        }
+        if package.manifest.runtime != runtime {
+            return Err(format!(
+                "{id}: 已装名单与清单的插件类型不符 / runtime mismatch: {} vs {}",
+                runtime.as_str(),
+                package.manifest.runtime.as_str()
+            ));
+        }
+        Ok(package)
     }
 
     pub fn runs_here(&self) -> bool {
@@ -81,6 +106,40 @@ impl Package {
         }
         all
     }
+}
+
+fn entry(folder: &Path, manifest: &Manifest) -> Result<Option<PathBuf>, String> {
+    let (name, other) = match manifest.runtime {
+        PluginRuntime::Rust => (CODE, NODE_CODE),
+        PluginRuntime::Node => (NODE_CODE, CODE),
+    };
+    let metadata = |file: &str| match folder.join(file).symlink_metadata() {
+        Ok(info) => Ok(Some(info)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("{file}: {error}")),
+    };
+    if metadata(other)?.is_some() {
+        return Err(format!("入口与类型不符 / runtime {} only accepts {name}, found {other}", manifest.runtime.as_str()));
+    }
+    let Some(info) = metadata(name)? else {
+        let resources = ["themes", "fonts", "sounds", "mascots"]
+            .iter()
+            .any(|key| manifest.extra.get(*key).and_then(Value::as_array).is_some_and(|items| !items.is_empty()));
+        if resources && manifest.provides.is_empty() && manifest.commands.is_empty()
+            && manifest.points.is_empty() && !manifest.extra.contains_key("hooks")
+            && !manifest.extra.contains_key("listens")
+        {
+            return Ok(None);
+        }
+        return Err(format!("缺少入口 / missing {name}"));
+    };
+    if !info.is_file() {
+        return Err(format!("入口必须是普通文件 / {name} must be a regular file"));
+    }
+    if name == NODE_CODE && info.len() > NODE_LIMIT {
+        return Err(format!("{name} 超过 5 MiB / exceeds 5 MiB"));
+    }
+    Ok(Some(folder.join(name)))
 }
 
 fn twice<'a>(names: impl Iterator<Item = &'a str>) -> Option<&'a str> {
@@ -133,6 +192,7 @@ pub fn problems(manifest: &Manifest) -> Vec<String> {
     if let Some(id) = twice(manifest.commands.iter().map(|command| command.id.as_str())) {
         found.push(format!("two commands are called {id}"));
     }
+    found.extend(manifest.delivery_problems());
     for command in &manifest.commands {
         for link in &command.opens_links {
             if !valid_link(link) {

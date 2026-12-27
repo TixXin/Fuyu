@@ -53,7 +53,7 @@ pub async fn spell(book: Shared, text: Arc<dyn Text>) {
             return;
         }
         let texts = batch.iter().map(|(_, words)| words.clone()).collect();
-        let spelled = match text.pinyin(Default::default(), Texts { texts }).await {
+        let spelled = match text.pinyin(Default::default(), Texts::new(texts)).await {
             Ok(spelled) if spelled.len() == batch.len() => spelled,
             Ok(_) => return eprintln!("the pinyin of the history came back in the wrong number"),
             Err(failure) => return eprintln!("the pinyin of the history is missing: {}", failure.code),

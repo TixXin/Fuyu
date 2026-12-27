@@ -190,6 +190,7 @@ pub fn phase_of(session: &Session) -> &'static str {
         Status::Waiting => "waiting",
         Status::Done => "done",
         Status::Failed => "failed",
+        _ => "unknown",
     }
 }
 

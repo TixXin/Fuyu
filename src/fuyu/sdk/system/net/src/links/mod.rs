@@ -47,6 +47,7 @@ pub mod codes {
 /// Take links from the local network.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Listen {
     /// The port on every address of this computer; 0 takes any free one.
     pub port: u16,
@@ -65,16 +66,40 @@ pub struct Listen {
     pub ping_ms: u32,
 }
 
+impl Listen {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Listen {
+    with_port => port: u16,
+    with_path => path: String,
+    with_health => health: String,
+    with_most => most: u32,
+    with_max_bytes => max_bytes: u32,
+    with_hold_ms => hold_ms: u32,
+    with_ping_ms => ping_ms: u32,
+});
+
 /// The port that is listened on.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Listening {
     /// The port.
     pub port: u16,
 }
 
+impl Listening {
+    pub const fn new(port: u16) -> Self {
+        Self { port }
+    }
+}
+
 /// Keep a link to an address.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Dial {
     /// The plugin's own name for it. Dialing a name again with something else replaces it.
     pub name: String,
@@ -88,15 +113,37 @@ pub struct Dial {
     pub ping_ms: u32,
 }
 
+impl Dial {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Dial {
+    with_name => name: String,
+    with_url => url: String,
+    with_max_bytes => max_bytes: u32,
+    with_ping => ping: String,
+    with_ping_ms => ping_ms: u32,
+});
+
 /// Stop dialing.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct HangUp {
     /// As in [`Dial::name`].
     pub name: String,
 }
 
+impl HangUp {
+    pub const fn new(name: String) -> Self {
+        Self { name }
+    }
+}
+
 /// Send a message. It is answered once the message is on its way.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Send {
     /// The link.
     pub link: u64,
@@ -104,9 +151,16 @@ pub struct Send {
     pub text: String,
 }
 
+impl Send {
+    pub const fn new(link: u64, text: String) -> Self {
+        Self { link, text }
+    }
+}
+
 /// Say how long a link may stay.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Hold {
     /// The link.
     pub link: u64,
@@ -116,8 +170,17 @@ pub struct Hold {
     pub reason: String,
 }
 
+impl Hold {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Hold { with_link => link: u64, with_for_ms => for_ms: u32, with_reason => reason: String });
+
 /// Close a link. One that is dialed is dialed again; use `hang_up` to stop that.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Close {
     /// The link.
     pub link: u64,
@@ -127,11 +190,19 @@ pub struct Close {
     pub reason: String,
 }
 
+impl Close {
+    pub const fn new(link: u64, code: u16, reason: String) -> Self {
+        Self { link, code, reason }
+    }
+}
+
 /// Something about the links.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
+#[non_exhaustive]
 pub enum Happened {
     /// A stranger connected.
+    #[non_exhaustive]
     Accepted {
         /// The link.
         link: u64,
@@ -139,6 +210,7 @@ pub enum Happened {
         from: String,
     },
     /// A dialed address answered.
+    #[non_exhaustive]
     Dialed {
         /// The link. It is another one every time.
         link: u64,
@@ -146,6 +218,7 @@ pub enum Happened {
         name: String,
     },
     /// A message came.
+    #[non_exhaustive]
     Message {
         /// The link.
         link: u64,
@@ -153,15 +226,41 @@ pub enum Happened {
         text: String,
     },
     /// A link ended. Not told about one the plugin closed or hung up itself.
+    #[non_exhaustive]
     Closed {
         /// The link.
         link: u64,
     },
     /// Dialing did not work. It is tried again.
+    #[non_exhaustive]
     Failed {
         /// As in [`Dial::name`].
         name: String,
     },
+    #[serde(untagged)]
+    Unknown(fuyu_api::Json),
+}
+
+impl Happened {
+    pub fn accepted(link: u64, from: String) -> Self {
+        Self::Accepted { link, from }
+    }
+
+    pub fn dialed(link: u64, name: String) -> Self {
+        Self::Dialed { link, name }
+    }
+
+    pub fn message(link: u64, text: String) -> Self {
+        Self::Message { link, text }
+    }
+
+    pub fn closed(link: u64) -> Self {
+        Self::Closed { link }
+    }
+
+    pub fn failed(name: String) -> Self {
+        Self::Failed { name }
+    }
 }
 
 service! {

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use app_kernel::Preferences;
-use app_migrate::widgets;
+use app_migrate::{legacy, old::Install, widgets};
 use app_shell_core::desktop::{old::OldDesktop, settings::Saved};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -37,28 +37,50 @@ fn step(old: &mut Kept, now: Option<Saved>, is_new: bool, owner: impl Fn(&str, O
     (!has_own || saved != before).then_some(saved)
 }
 
-fn bring_from(kept: &Preferences, text: impl FnOnce() -> Option<String>) -> Result<(), String> {
-    let known = kept.get::<Kept>(KEPT)?;
-    let is_new = known.is_none();
-    let mut old = known.unwrap_or_else(|| {
-        let whole = text().map(|text| serde_json::from_str(&text).unwrap_or(Value::String(text)));
-        Kept { whole: whole.unwrap_or_default(), ..Kept::default() }
-    });
-    let before = old.clone();
-    let now = kept.get::<Saved>(DESKTOP)?.map(Saved::cleaned);
-    let saved = step(&mut old, now, is_new, successor);
-    if is_new || old != before {
-        kept.set(KEPT, &old)?;
+fn read(install: &Install) -> Result<Option<Value>, String> {
+    let Some(mut keys) = legacy::host_settings(install, &[KEY]).map_err(|error| error.to_string())? else {
+        return Ok(None);
+    };
+    let Some(text) = keys.remove(KEY) else { return Ok(Some(Value::Null)) };
+    let whole: Value = serde_json::from_str(&text).map_err(|_| KEY.to_owned())?;
+    if !whole.is_object() || OldDesktop::deserialize(&whole).is_err() {
+        return Err(KEY.to_owned());
     }
-    saved.map_or(Ok(()), |saved| kept.set(DESKTOP, &saved))
+    Ok(Some(whole))
+}
+
+fn bring_from(kept: &Preferences, read: impl FnOnce() -> Result<Option<Value>, String>) -> Result<(), String> {
+    let known = kept.get::<Kept>(KEPT)?;
+    let refresh = |old: &Kept| !old.whole.is_object() && old.came.is_empty();
+    let fresh = if known.as_ref().is_none_or(refresh) {
+        let Some(whole) = read()? else { return Ok(()) };
+        Some(Kept { whole, ..Kept::default() })
+    } else {
+        None
+    };
+    kept.edit(|parts| {
+        let known = old::part::<Kept>(parts, KEPT)?;
+        let is_new = known.is_none();
+        let retry = known.as_ref().is_some_and(refresh);
+        let Some(mut old) = known.filter(|old| !refresh(old)).or(fresh) else { return Ok(()) };
+        let mut now = old::part::<Saved>(parts, DESKTOP)?.map(Saved::cleaned);
+        if retry && now == Some(Saved::default()) {
+            now = None;
+        }
+        if now.is_none() {
+            old.came.clear();
+        }
+        if let Some(saved) = step(&mut old, now, is_new || retry, successor) {
+            old::put(parts, DESKTOP, &saved)?;
+        }
+        old::put(parts, KEPT, &old)
+    })
 }
 
 pub fn bring(kept: Preferences) {
-    std::thread::spawn(move || {
-        if let Err(error) = bring_from(&kept, || old::kept(&old::home()?, KEY)) {
-            log::warn!("the desktop of the old version did not come over: {error}");
-        }
-    });
+    if let Err(error) = bring_from(&kept, || read(&old::current())) {
+        log::warn!("the desktop of the old version did not come over: {error}");
+    }
 }
 
 #[cfg(test)]
@@ -77,7 +99,7 @@ mod tests {
     fn everything_old_is_kept_and_a_card_without_a_successor_waits() {
         let folder = tempfile::tempdir().expect("a folder");
         let kept = open(folder.path());
-        bring_from(&kept, || Some(OLD.to_owned())).expect("brought");
+        bring_from(&kept, || Ok(Some(serde_json::from_str(OLD).unwrap()))).expect("brought");
         let saved = kept.get::<Saved>(DESKTOP).expect("read").expect("there");
         assert!(saved.settings.on && saved.cards.items.len() == 1);
         let mut old = kept.get::<Kept>(KEPT).expect("read").expect("there");
@@ -95,20 +117,43 @@ mod tests {
         let folder = tempfile::tempdir().expect("a folder");
         let kept = open(folder.path());
         kept.set(DESKTOP, &Saved::default()).expect("kept");
-        bring_from(&kept, || Some(OLD.to_owned())).expect("brought");
+        bring_from(&kept, || Ok(Some(serde_json::from_str(OLD).unwrap()))).expect("brought");
         assert_eq!(kept.get::<Saved>(DESKTOP).expect("read"), Some(Saved::default()));
         let old = kept.get::<Kept>(KEPT).expect("read").expect("there");
         assert_eq!((old.waiting, old.came.len()), (1, 1));
     }
 
     #[test]
-    fn nothing_old_or_nothing_readable_starts_afresh() {
-        for (text, whole) in [(None, Value::Null), (Some("not json".to_owned()), Value::String("not json".into()))] {
-            let folder = tempfile::tempdir().expect("a folder");
-            let kept = open(folder.path());
-            bring_from(&kept, || text).expect("brought");
-            assert_eq!(kept.get::<Saved>(DESKTOP).expect("read"), Some(Saved::default()));
-            assert_eq!(kept.get::<Kept>(KEPT).expect("read").map(|old| old.whole), Some(whole));
-        }
+    fn a_failed_read_leaves_no_mark_and_a_repaired_desktop_can_still_come_over() {
+        let folder = tempfile::tempdir().unwrap();
+        let kept = open(&folder.path().join("new"));
+        let install = Install { asked: Some(folder.path().to_string_lossy().into_owned()), ..Install::default() };
+        let file = folder.path().join("settings.json");
+        std::fs::write(&file, "{").unwrap();
+        assert!(bring_from(&kept, || read(&install)).is_err());
+        assert_eq!(kept.get::<Kept>(KEPT).unwrap(), None);
+        assert_eq!(kept.get::<Saved>(DESKTOP).unwrap(), None);
+        let mut document = app_migrate::settings::Document::empty("");
+        document.set(KEY, OLD);
+        std::fs::write(&file, document.to_bytes().unwrap()).unwrap();
+        bring_from(&kept, || read(&install)).unwrap();
+        assert_eq!(kept.get::<Saved>(DESKTOP).unwrap().unwrap().cards.items.len(), 1);
+    }
+
+    #[test]
+    fn the_first_saved_mark_already_has_its_card_and_an_older_split_write_recovers() {
+        let folder = tempfile::tempdir().unwrap();
+        let kept = open(folder.path());
+        let path = folder.path().to_owned();
+        kept.on_change(move |part| {
+            if part == KEPT {
+                assert_eq!(open(&path).get::<Saved>(DESKTOP).unwrap().unwrap().cards.items.len(), 1);
+            }
+        });
+        bring_from(&kept, || Ok(Some(serde_json::from_str(OLD).unwrap()))).unwrap();
+        let interrupted = open(&folder.path().join("split"));
+        interrupted.set(KEPT, &kept.get::<Kept>(KEPT).unwrap().unwrap()).unwrap();
+        bring_from(&interrupted, || panic!("already read")).unwrap();
+        assert_eq!(interrupted.get::<Saved>(DESKTOP).unwrap().unwrap().cards.items.len(), 1);
     }
 }

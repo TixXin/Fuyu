@@ -1,0 +1,8 @@
+id = "@demo/counter"
+version = "1.0.0"
+runtime = "node"
+license = "MIT"
+title = { zh = "计数器", en = "Counter" }
+summary = { zh = "点击按钮加一", en = "Click to count" }
+icon = "icon.svg"
+points = [{ kind = "island.page/v2", id = "main", title = { zh = "计数", en = "Count" } }]

@@ -41,10 +41,12 @@ fn column(made: &view::TableColumn) -> Column {
             view::ColumnSide::Start => Side::Start,
             view::ColumnSide::Center => Side::Center,
             view::ColumnSide::End => Side::End,
+            _ => Side::Start,
         })
         .width(match made.width {
             view::ColumnWidth::Fixed(wide) => Width::Fixed(wide),
             view::ColumnWidth::Share(share) => Width::Share(share),
+            _ => Width::Share(1.0),
         });
     if made.least > 0 {
         column = column.least(made.least as f32);
@@ -158,14 +160,14 @@ impl Page {
             }
             TableEvent::Pick(id) => top.tell(&kept.made.on_pick, list, None, Some(json!([id.as_ref()]))),
             TableEvent::Sort(sort) => {
-                let sort = view::Sort { column: sort.column.to_string(), down: sort.down };
+                let sort = view::Sort::new().with_column(sort.column.to_string()).with_down(sort.down);
                 top.tell(&kept.made.on_sort, list, None, serde_json::to_value(sort).ok());
             }
             TableEvent::Width { column, wide } => {
                 if kept.made.on_width.is_empty() {
                     return;
                 }
-                let resized = view::Resized { column: column.to_string(), wide: *wide };
+                let resized = view::Resized::new().with_column(column.to_string()).with_wide(*wide);
                 let name = name.to_owned();
                 let settled = Theme::of(cx).motion.typing;
                 let task = cx.spawn(async move |page, cx| {

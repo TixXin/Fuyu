@@ -13,6 +13,10 @@ use gpui::TestAppContext;
 use super::{AWAY, BAR, Bench, bench, notice};
 use crate::{Deed, Face, Notice};
 
+mod intent;
+mod revision;
+mod room;
+
 fn closed(plugin: &str, id: &str, why: Closed) -> Deed {
     Deed::BannerClosed {
         plugin: plugin.to_owned(),
@@ -79,9 +83,22 @@ fn answering_and_dismissing_are_told_apart(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_pointer_keeps_a_banner_and_does_not_open_the_island(cx: &mut TestAppContext) {
+fn hovering_a_plugin_banner_with_buttons_opens_the_panel_and_keeps_its_actions(cx: &mut TestAppContext) {
     let mut bench = bench(cx);
     bench.ask(|island, window, cx| island.notify_user(notice("a", "1"), window, cx));
+    bench.wait(500);
+    bench.move_to(BAR);
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Panel);
+    assert!(bench.shows("go 1"));
+}
+
+#[gpui::test]
+fn the_pointer_keeps_a_banner_and_does_not_open_the_island(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    let mut plain = notice("a", "1");
+    plain.banner.buttons.clear();
+    bench.ask(|island, window, cx| island.notify_user(plain, window, cx));
     bench.wait(500);
     bench.move_to(BAR);
     bench.wait(USUAL_MS as u64 * 2);
@@ -198,13 +215,14 @@ fn a_short_card_is_read_as_soon_as_it_is_drawn_and_each_card_is_read_anew(cx: &m
 
 pub(super) const YES: &str = "Ctrl+Alt+Y";
 const NO: &str = "Ctrl+Alt+N";
+const ANSWER_DELAY_MS: u32 = 500;
 
 pub(super) fn approval(id: &str) -> Notice {
     let mut approval = asking(id);
     let button = |label: &str, shortcut: &str, after_reading| Button {
         action: label.to_owned(),
         label: label.to_owned(),
-        delay_ms: 500,
+        delay_ms: ANSWER_DELAY_MS,
         shortcut: shortcut.to_owned(),
         after_reading,
         ..Button::default()
@@ -225,6 +243,22 @@ pub(super) fn key(bench: &mut Bench<'_>, key: &str) -> bool {
     let known = bench.ask(|island, window, cx| island.press_card_key(key, window, cx));
     bench.redraw();
     known
+}
+
+fn wait_for_deny(bench: &mut Bench<'_>, budget_ms: u64) {
+    let mut elapsed = 0;
+    loop {
+        if bench.nodes().iter().any(|node| {
+            node.role() == gpui::Role::Button && node.label() == Some("deny") && !node.is_disabled()
+        }) {
+            assert!(elapsed >= u64::from(ANSWER_DELAY_MS));
+            return;
+        }
+        assert!(elapsed < budget_ms, "deny did not unlock within {budget_ms} ms");
+        let step = (budget_ms - elapsed).min(50);
+        bench.wait(step);
+        elapsed += step;
+    }
 }
 
 #[gpui::test]
@@ -256,9 +290,11 @@ fn a_long_request_can_be_denied_without_reading_it(cx: &mut TestAppContext) {
     bench.ask(|island, window, cx| island.notify_user(approval("long"), window, cx));
     assert!(key(&mut bench, NO));
     assert_eq!(answers(&bench), [""; 0]);
-    bench.wait(600);
+    wait_for_deny(&mut bench, 600);
+    assert!(bench.shows("往下还有"));
     assert!(key(&mut bench, NO));
     assert_eq!(answers(&bench), ["deny"]);
+    assert!(bench.host.read.take().is_empty());
 }
 
 #[gpui::test]
@@ -268,15 +304,18 @@ fn the_keys_of_a_card_are_held_only_while_it_shows(cx: &mut TestAppContext) {
         island.notify_user(approval("one"), window, cx);
         island.notify_user(approval("two"), window, cx);
     });
-    bench.wait(1_000);
+    wait_for_deny(&mut bench, 1_000);
     assert_eq!(
         bench.host.keys.take(),
         [vec![YES.to_owned(), NO.to_owned()]]
     );
     assert!(key(&mut bench, NO));
-    bench.wait(1_000);
+    assert_eq!(answers(&bench), ["deny"]);
+    wait_for_deny(&mut bench, 1_000);
+    assert!(bench.shows("title two"));
     assert!(bench.host.keys.take().is_empty());
     assert!(key(&mut bench, NO));
+    assert_eq!(answers(&bench), ["deny"]);
     bench.wait(1_000);
     assert_eq!(bench.host.keys.take(), [Vec::<String>::new()]);
 }
@@ -603,4 +642,28 @@ fn the_keyboard_opens_a_focused_banner(cx: &mut TestAppContext) {
         };
         assert_eq!(bench.deeds(), [pressed, closed("b", id, Closed::Acted)]);
     }
+}
+
+#[gpui::test]
+fn mouse_and_system_keys_share_the_button_lock_and_confirmation(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    let mut asked = approval("confirm");
+    asked.banner.buttons[0].disabled = true;
+    asked.banner.buttons[1].busy = true;
+    bench.ask(|island, window, cx| island.notify_user(asked.clone(), window, cx));
+    bench.wait(1000);
+    bench.press("deny");
+    key(&mut bench, YES);
+    key(&mut bench, NO);
+    assert!(answers(&bench).is_empty());
+    asked.banner.buttons[1].busy = false;
+    asked.banner.buttons[1].confirm = "sure?".into();
+    bench.ask(|island, window, cx| island.notify_user(asked, window, cx));
+    bench.wait(1000);
+    assert!(key(&mut bench, NO));
+    assert!(answers(&bench).is_empty());
+    assert!(bench.shows("sure?"));
+    bench.wait(300);
+    bench.press("sure?");
+    assert_eq!(answers(&bench), ["deny"]);
 }

@@ -1,14 +1,16 @@
-use std::{path::PathBuf, pin::Pin};
+use std::{collections::BTreeMap, path::PathBuf, pin::Pin};
 
 use app_kernel::{Status, Trace};
 use app_kit::{Lang, Opt, icon::IconSource};
 use app_shell_core::{
+    arbiter::notices::{Demotions, Mode, Notices},
+    bar::items::{Offered, Placement},
     settings::{IslandSettings, Language, LookSettings},
     desktop::settings::Saved,
     tray::TraySettings,
     wing::WingSettings,
 };
-use fuyu_api::Words;
+use fuyu_api::{PluginRuntime, Words};
 use fuyu_system_desktop::permission::State;
 use gpui::SharedString;
 use serde_json::Value;
@@ -44,6 +46,7 @@ impl Offer {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Card {
+    pub runtime: PluginRuntime,
     pub plugin: String,
     pub title: Words,
     pub summary: Words,
@@ -51,7 +54,9 @@ pub struct Card {
     pub icon: Option<IconSource>,
     pub status: Status,
     pub slowed: bool,
+    pub official: bool,
     pub settings: bool,
+    pub services: Vec<app_kernel::Service>,
     pub traces: Vec<Trace>,
 }
 
@@ -76,6 +81,16 @@ pub struct Facts {
     pub updates: Option<News>,
 }
 
+impl Facts {
+    pub fn card(&self, id: &str) -> Option<&Card> {
+        self.cards.iter().find(|card| card.plugin == id)
+    }
+
+    pub fn has_plugin(&self, id: &str) -> bool {
+        self.card(id).is_some() || self.entries.iter().any(|entry| entry.plugin == id)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Act {
     TurnOn,
@@ -86,18 +101,183 @@ pub enum Act {
 
 pub type Doing = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
 
+#[must_use]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BarItemsSave {
+    Saved,
+    Unchanged,
+    Conflict,
+}
+
+#[must_use]
+pub enum BarMoveSave {
+    Saved(crate::BarMoveReceipt),
+    Unchanged,
+    Conflict,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NoticeSourceEdit {
+    pub enabled: Option<Option<bool>>,
+    pub mode: Option<Option<Mode>>,
+    pub glow: Option<bool>,
+    pub tint: Option<bool>,
+    pub flash: Option<bool>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NoticeSwitchEdit {
+    pub interrupts: Option<bool>,
+    pub lights: Option<bool>,
+    pub busy: Option<bool>,
+    pub holds: Option<bool>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NoticeEdit {
+    pub mode: Option<Mode>,
+    pub panel_seconds: Option<u8>,
+    pub paused: Option<bool>,
+    pub quiet_button: Option<bool>,
+    pub pulse: Option<bool>,
+    pub sources: BTreeMap<(String, String), NoticeSourceEdit>,
+    pub switches: BTreeMap<String, NoticeSwitchEdit>,
+    pub order: Option<Vec<String>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoticeSave {
+    Saved,
+    Unchanged,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoticeSaveError {
+    Conflict,
+    InvalidData,
+    WriteFailed,
+    Unavailable,
+}
+
+#[must_use]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GeneralSave<T> {
+    Saved,
+    Changed(T),
+    Unread,
+    Failed(Option<T>),
+}
+
 pub trait Source: Send + Sync + 'static {
+    fn widget_targets(&self) -> Option<&crate::widget_target::Openings> {
+        None
+    }
+
+    fn notices(&self) -> (Notices, Option<String>) {
+        (Notices::default(), None)
+    }
+
+    fn set_notices(&self, _notices: &Notices) -> Result<Option<PathBuf>, String> {
+        Err("notice settings unavailable".to_owned())
+    }
+
+    fn edit_notices(
+        &self,
+        _original: &Notices,
+        _edit: &NoticeEdit,
+    ) -> Result<NoticeSave, NoticeSaveError> {
+        Err(NoticeSaveError::Unavailable)
+    }
+
+    fn notice_sources(&self) -> Vec<Offer> {
+        Vec::new()
+    }
+
+    fn notice_snapshot(&self) -> Option<crate::NoticeSnapshot> {
+        None
+    }
+
+    fn edit_notices_from(
+        &self,
+        _original: &crate::NoticeSnapshot,
+        _edit: &NoticeEdit,
+    ) -> Result<NoticeSave, NoticeSaveError> {
+        Err(NoticeSaveError::Unavailable)
+    }
+
+    fn notice_demotions(&self) -> Demotions {
+        Demotions::default()
+    }
+
+    fn restore_notice(&self, _plugin: &str) -> Result<(), String> {
+        Err("notice settings unavailable".to_owned())
+    }
+
     fn island(&self) -> (IslandSettings, Option<String>);
 
     fn set_island(&self, settings: &IslandSettings) -> Result<Option<PathBuf>, String>;
+
+    fn set_bar_items(
+        &self,
+        _original: &[Placement],
+        _proposed: &[Placement],
+    ) -> Result<BarItemsSave, String> {
+        Err("bar item settings unavailable".to_owned())
+    }
+
+    fn reset_bar_item(&self, _original: &[Placement], _id: &str) -> Result<BarItemsSave, String> {
+        Err("bar item settings unavailable".to_owned())
+    }
+
+    fn reset_all_bar_items(&self, _original: &[Placement]) -> Result<BarItemsSave, String> {
+        Err("bar item settings unavailable".to_owned())
+    }
+
+    fn undo_bar_item_move(
+        &self,
+        _saved: &[Placement],
+        _before: &[Placement],
+        _id: &str,
+    ) -> Result<BarItemsSave, String> {
+        Err("bar item settings unavailable".to_owned())
+    }
+
+    fn save_bar_move(
+        &self,
+        _plan: &crate::BarMove,
+        _offered: &[Offered],
+    ) -> Result<BarMoveSave, String> {
+        Err("bar item settings unavailable".to_owned())
+    }
 
     fn look(&self) -> (LookSettings, Option<String>);
 
     fn set_look(&self, settings: &LookSettings) -> Result<Option<PathBuf>, String>;
 
+    fn read_look(&self) -> Result<crate::LookSnapshot, crate::LookError> {
+        Err(crate::LookError::Unavailable)
+    }
+
+    fn edit_look(
+        &self,
+        _original: &crate::LookSnapshot,
+        _key: &str,
+        _value: &app_kit::form::Value,
+    ) -> crate::LookReceipt {
+        crate::LookReceipt::unavailable()
+    }
+
+    fn reset_look(&self, _original: &crate::LookSnapshot, _key: &str) -> crate::LookReceipt {
+        crate::LookReceipt::unavailable()
+    }
+
     fn desktop(&self) -> (Saved, Option<String>);
 
     fn set_desktop(&self, settings: &Saved) -> Result<Option<PathBuf>, String>;
+
+    fn set_desktop_from(&self, _original: &Saved, _proposed: &Saved) -> Result<crate::DesktopSave, String> {
+        Err("desktop editing unavailable".to_owned())
+    }
 
     fn tray(&self) -> (TraySettings, Option<String>);
 
@@ -109,6 +289,22 @@ pub trait Source: Send + Sync + 'static {
 
     fn set_wings(&self, _settings: &WingSettings) -> Result<Option<PathBuf>, String> {
         Ok(None)
+    }
+
+    fn island_off(&self) -> bool {
+        false
+    }
+
+    fn set_island_off(&self, _off: bool) -> Result<(), String> {
+        Err("island switch unavailable".to_owned())
+    }
+
+    fn set_island_shown_from(&self, _original: bool, _proposed: bool) -> GeneralSave<bool> {
+        GeneralSave::Failed(Some(!self.island_off()))
+    }
+
+    fn hover_plugins(&self) -> Vec<Offer> {
+        Vec::new()
     }
 
     fn tray_cards(&self) -> Vec<Offer>;
@@ -124,6 +320,13 @@ pub trait Source: Send + Sync + 'static {
     fn language(&self) -> (Language, Option<String>);
 
     fn set_language(&self, language: Language) -> Result<Option<PathBuf>, String>;
+
+    fn set_language_from(&self, _original: Language, _proposed: Language) -> GeneralSave<Language> {
+        match self.language() {
+            (now, None) => GeneralSave::Failed(Some(now)),
+            (_, Some(_)) => GeneralSave::Unread,
+        }
+    }
 
     fn proxy(&self) -> (Proxy, Option<String>);
 
@@ -142,6 +345,10 @@ pub trait Source: Send + Sync + 'static {
     fn set_place(&self, place: Place);
 
     fn facts(&self) -> Facts;
+
+    fn plugin_states(&self) -> Option<app_kernel::PluginStates> {
+        None
+    }
 
     fn set(&self, plugin: &str, key: &str, value: Option<Value>) -> Result<(), String>;
 
@@ -165,7 +372,7 @@ pub trait Source: Send + Sync + 'static {
         Ok(())
     }
 
-    fn pick_update(&self) {}
+    fn pick_update(&self, _version: Option<String>) {}
 
     fn take_beta_updates(&self, _on: bool) -> Result<(), String> {
         Ok(())

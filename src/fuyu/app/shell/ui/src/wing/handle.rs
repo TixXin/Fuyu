@@ -66,6 +66,7 @@ impl Render for Handle {
             .opacity(if held { 1.0 } else { faint })
             .group_hover("handle", move |bar| bar.opacity(1.0).border_color(over))
             .children(dot);
+        let accessible = self.wing.clone();
         let handle = div()
             .id("side-handle")
             .group("handle")
@@ -85,6 +86,15 @@ impl Render for Handle {
                 let over = *over;
                 handle.ask(cx, |wing, cx| wing.pointer(over, cx));
             }))
+            .on_click(cx.listener(|handle, click: &gpui::ClickEvent, _, cx| {
+                if click.is_keyboard() {
+                    cx.stop_propagation();
+                    handle.ask(cx, SideWing::press);
+                }
+            }))
+            .on_a11y_action(gpui::accesskit::Action::Click, move |_, _, cx| {
+                drop(accessible.update(cx, SideWing::press));
+            })
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|handle, _, _, cx| handle.ask(cx, SideWing::grab)),

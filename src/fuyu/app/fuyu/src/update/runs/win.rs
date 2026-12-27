@@ -46,10 +46,24 @@ impl Runs for Here {
     }
 
     fn install(&self, plan: &Plan) -> io::Result<bool> {
-        let ended = Command::new(&plan.installer)
-            .args(app_migrate::rollback::INSTALLER_ARGUMENTS.iter().filter(|word| **word != "/R"))
-            .raw_arg(format!("/D={}", plan.install.display()))
-            .status()?;
+        super::checkpoint(plan)?;
+        use app_migrate::package::{self, Package};
+        let kind = package::of(&plan.install);
+        let extension = plan.installer.extension().unwrap_or_default();
+        let ended = match kind {
+            Package::Msi if extension.eq_ignore_ascii_case("msi") => {
+                let windows = std::env::var_os("SystemRoot").ok_or(io::ErrorKind::NotFound)?;
+                Command::new(Path::new(&windows).join("System32/msiexec.exe"))
+                    .arg("/i").arg(&plan.installer).args(["/passive", "/norestart"]).status()?
+            }
+            Package::Installer | Package::Unknown if extension.eq_ignore_ascii_case("exe") => {
+                Command::new(&plan.installer)
+                    .args(app_migrate::rollback::INSTALLER_ARGUMENTS.iter().filter(|word| **word != "/R"))
+                    .raw_arg(format!("/D={}", plan.install.display()))
+                    .status()?
+            }
+            _ => return Err(io::ErrorKind::InvalidInput.into()),
+        };
         log::info!("the installer ended with {ended}");
         Ok(ended.success())
     }
@@ -72,7 +86,7 @@ pub fn hand_over(plan: &Plan) -> io::Result<()> {
 }
 
 pub fn must_be_replaced_by_hand(folder: &Path) -> bool {
-    folder.join(app_kernel::home::PORTABLE).is_file()
+    app_migrate::package::of(folder) == app_migrate::package::Package::Portable
 }
 
 pub fn browse(address: &str) -> io::Result<()> {

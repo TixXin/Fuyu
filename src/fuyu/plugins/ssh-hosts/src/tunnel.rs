@@ -278,13 +278,10 @@ pub async fn check_remote_port(
         args.push(port.to_string());
     }
     args.extend(["--".to_owned(), target.destination.clone(), "sh -s".to_owned()]);
-    let run = Run {
-        program: "ssh".to_owned(),
-        args,
-        stdin: Some(PORT_CHECK_SCRIPT.to_owned()),
-        timeout_ms: Some(PORT_CHECK_TIMEOUT_MS),
-        ..Run::default()
-    };
+    let run = Run::new("ssh".to_owned())
+        .with_args(args)
+        .with_stdin(Some(PORT_CHECK_SCRIPT.to_owned()))
+        .with_timeout_ms(Some(PORT_CHECK_TIMEOUT_MS));
     let output = process
         .run(Caller::default(), run)
         .await

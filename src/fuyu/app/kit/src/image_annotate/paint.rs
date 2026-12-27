@@ -15,6 +15,7 @@ const HIGHLIGHT: u8 = 97;
 const DIM: u32 = 140;
 const MAGNIFY: f32 = 2.0;
 const MAX_SIDE: u32 = 32_767;
+pub(super) const STRIP_PIXELS: u32 = 4 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Picture {
@@ -166,6 +167,15 @@ fn reached(marks: &[Mark], limit: Cut, shown: Cut) -> Cut {
     .fold(shown, Cut::joined)
 }
 
+pub(super) fn strips(region: Cut) -> impl Iterator<Item = Cut> {
+    let rows = (STRIP_PIXELS / region.width.max(1)).max(1);
+    (0..region.height).step_by(rows as usize).map(move |offset| Cut {
+        y: region.y + offset as i32,
+        height: rows.min(region.height - offset),
+        ..region
+    })
+}
+
 pub fn compose(picture: &Picture, marks: &[Mark], limit: Cut, area: Cut, letters: &dyn Letters) -> Option<Picture> {
     let area = area.overlap(picture.whole())?;
     let mut pixels = picture.crop(area);
@@ -173,23 +183,26 @@ pub fn compose(picture: &Picture, marks: &[Mark], limit: Cut, area: Cut, letters
     let covered = covered(picture, marks);
     let source = covered.as_ref().unwrap_or(picture);
     if let Some((limit, shown)) = limit.and_then(|limit| Some((limit, limit.overlap(area)?))) {
-        let region = reached(marks, limit, shown);
-        let mut drawn = picture.crop(region);
-        let mut layer = PixmapMut::from_bytes(&mut drawn, region.width, region.height)?;
         let spot = marks.iter().position(|mark| matches!(mark.kind, Kind::Spotlight { .. }));
-        for (index, mark) in marks.iter().enumerate() {
-            if Some(index) == spot {
-                spotlights(&mut layer, region, marks);
+        let mut steps = vec![None; marks.len()];
+        for region in strips(reached(marks, limit, shown)) {
+            let Some(part) = shown.overlap(region) else { continue };
+            let mut drawn = picture.crop(region);
+            let mut layer = PixmapMut::from_bytes(&mut drawn, region.width, region.height)?;
+            for (index, mark) in marks.iter().enumerate() {
+                if Some(index) == spot {
+                    spotlights(&mut layer, region, marks);
+                }
+                if Cut::around(mark.bounds().grown(mark.size * 4.0)).overlap(region).is_some() {
+                    Brush { layer: &mut layer, region, picture: source, letters }.draw(mark, &mut steps[index]);
+                }
             }
-            if Cut::around(mark.bounds().grown(mark.size * 4.0)).overlap(region).is_some() {
-                Brush { layer: &mut layer, region, picture: source, letters }.draw(mark);
+            let row = part.width as usize * 4;
+            for y in 0..part.height as usize {
+                let from = (((part.y - region.y) as usize + y) * region.width as usize + (part.x - region.x) as usize) * 4;
+                let to = (((part.y - area.y) as usize + y) * area.width as usize + (part.x - area.x) as usize) * 4;
+                pixels[to..to + row].copy_from_slice(&drawn[from..from + row]);
             }
-        }
-        let row = shown.width as usize * 4;
-        for y in 0..shown.height as usize {
-            let from = (((shown.y - region.y) as usize + y) * region.width as usize + (shown.x - region.x) as usize) * 4;
-            let to = (((shown.y - area.y) as usize + y) * area.width as usize + (shown.x - area.x) as usize) * 4;
-            pixels[to..to + row].copy_from_slice(&drawn[from..from + row]);
         }
     }
     Some(Picture { width: area.width, height: area.height, pixels: pixels.held(), opaque: picture.opaque })
@@ -310,7 +323,7 @@ impl Brush<'_, '_> {
         self.line(path, mark.color, 255, mark.size);
     }
 
-    fn draw(&mut self, mark: &Mark) {
+    fn draw(&mut self, mark: &Mark, step: &mut Option<u32>) {
         match &mark.kind {
             Kind::Rect { from, to, fill } => {
                 let span = Span::between(*from, *to);
@@ -330,11 +343,17 @@ impl Brush<'_, '_> {
             }
             Kind::Mosaic { from, to, .. } => {
                 let area = Cut::rounded(Span::between(*from, *to));
-                cells::mosaic(self.layer.data_mut(), self.region, self.picture, area, mark.size);
+                if let Some(limit) = area.overlap(self.picture.whole()) {
+                    let step = *step.get_or_insert_with(|| cells::cell_size(self.picture, limit, mark.size));
+                    cells::mosaic(self.layer.data_mut(), self.region, self.picture, limit, step);
+                }
             }
             Kind::Blur { from, to } => {
                 let area = Cut::rounded(Span::between(*from, *to));
-                cells::blur(self.layer.data_mut(), self.region, self.picture, area, mark.size);
+                if let Some(limit) = area.overlap(self.picture.whole()) {
+                    let step = *step.get_or_insert_with(|| cells::blur_step(self.picture, limit, mark.size));
+                    cells::blur(self.layer.data_mut(), self.region, self.picture, limit, step);
+                }
             }
             Kind::Spotlight { .. } => {}
             Kind::Magnify { from, to } => self.magnify(Span::between(*from, *to), mark),

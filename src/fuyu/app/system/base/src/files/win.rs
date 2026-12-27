@@ -4,6 +4,7 @@ use std::{
     io,
     os::windows::{
         ffi::OsStringExt,
+        fs::OpenOptionsExt,
         io::{AsRawHandle, RawHandle},
     },
     path::{Path, PathBuf},
@@ -12,8 +13,8 @@ use std::{
 use windows::Win32::{
     Foundation::HANDLE,
     Storage::FileSystem::{
-        BY_HANDLE_FILE_INFORMATION, FILE_NAME_NORMALIZED, GetFileInformationByHandle,
-        GetFinalPathNameByHandleW,
+        BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS, FILE_NAME_NORMALIZED,
+        GetFileInformationByHandle, GetFinalPathNameByHandleW, MoveFileExW,
     },
 };
 
@@ -22,8 +23,24 @@ use super::Identity;
 const LONGEST_PATH: usize = 32_768;
 
 pub fn identity(path: &Path) -> io::Result<Identity> {
-    let file = File::open(path)?;
+    let file = File::options()
+        .access_mode(0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0)
+        .open(path)?;
+    file_identity(&file)
+}
+
+pub(super) fn file_identity(file: &File) -> io::Result<Identity> {
     of(HANDLE(file.as_raw_handle()))
+}
+
+pub(crate) fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+    use windows::core::HSTRING;
+
+    let from = HSTRING::from(from.as_os_str());
+    let to = HSTRING::from(to.as_os_str());
+    unsafe { MoveFileExW(&from, &to, Default::default()) }
+        .map_err(|error| io::Error::from_raw_os_error(error.code().0 & 0xffff))
 }
 
 pub fn opened(handle: RawHandle) -> io::Result<(PathBuf, Identity)> {

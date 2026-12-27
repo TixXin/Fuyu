@@ -96,18 +96,17 @@ pub fn event_of(item: &Value, calendar: &str) -> Option<Event> {
         .or_else(|| https(words(item, "onlineMeetingUrl")));
     let link = joined.or_else(|| meeting_link(&[location.as_deref().unwrap_or(""), words(item, "bodyPreview").unwrap_or("")]));
     let id = words(item, "id")?;
-    Some(Event {
-        uid: words(item, "iCalUId").map_or_else(|| format!("graph:{id}"), str::to_owned),
-        title: words(item, "subject").unwrap_or_default().to_owned(),
-        start_ms,
-        end_ms,
-        all_day,
-        location,
-        meeting_link: link,
-        calendar: calendar.to_owned(),
-        declined: item.get("responseStatus").and_then(|status| words(status, "response")) == Some("declined"),
-        free: words(item, "showAs") == Some("free"),
-    })
+    Some(Event::new()
+        .with_uid(words(item, "iCalUId").map_or_else(|| format!("graph:{id}"), str::to_owned))
+        .with_title(words(item, "subject").unwrap_or_default().to_owned())
+        .with_start_ms(start_ms)
+        .with_end_ms(end_ms)
+        .with_all_day(all_day)
+        .with_location(location)
+        .with_meeting_link(link)
+        .with_calendar(calendar.to_owned())
+        .with_declined(item.get("responseStatus").and_then(|status| words(status, "response")) == Some("declined"))
+        .with_free(words(item, "showAs") == Some("free")))
 }
 
 async fn access(services: &Services, id: &str, secret: &str, client: &str) -> Result<(String, Option<String>), Problem> {
@@ -136,7 +135,7 @@ async fn access(services: &Services, id: &str, secret: &str, client: &str) -> Re
         return Ok((token, None));
     };
     let kept = serde_json::json!({ "refreshToken": rotated, "tenantId": "common" }).to_string();
-    let set = Set { name: id.to_owned(), value: kept.clone() };
+    let set = Set::new(id.to_owned(), kept.clone());
     services
         .secrets
         .set(Caller::default(), set)

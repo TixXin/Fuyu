@@ -15,6 +15,9 @@ use app_shell_core::{
 };
 use gpui::{AnyElement, App, IntoElement, Pixels, SharedString, Size, Window, div};
 
+mod card_keys;
+pub use card_keys::CardKeyTarget;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Standing {
     #[default]
@@ -124,6 +127,8 @@ pub struct HoverButton {
 pub struct HoverEntry {
     pub key: SharedString,
     pub plugin: SharedString,
+    pub revision: u64,
+    pub press_id: Option<String>,
     pub title: SharedString,
     pub body: SharedString,
     pub badge: SharedString,
@@ -135,6 +140,15 @@ pub struct HoverEntry {
     pub urgent_ms: Option<f64>,
     pub has_action: bool,
     pub page: Option<SharedString>,
+}
+
+impl HoverEntry {
+    pub fn body_press(&self) -> Option<Deed> {
+        self.has_action.then(|| Deed::HoverPressed {
+            key: self.key.clone(),
+            action: self.press_id.clone(),
+        })
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -189,7 +203,18 @@ pub enum Deed {
     },
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum SizeChange {
+    Page(String, app_shell_core::pages::size::PanelSize),
+    Panel(app_shell_core::pages::size::PanelSize),
+    Bar(f64),
+}
+
 pub trait Host {
+    fn visit_ended(&self) {}
+
+    fn resized(&self, _change: SizeChange, _cx: &mut App) {}
+
     fn page(
         &self,
         page: &PageEntry,
@@ -198,11 +223,31 @@ pub trait Host {
         cx: &mut App,
     ) -> AnyElement;
 
+    fn page_picture(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
+        self.page(page, size, window, cx)
+    }
+
     fn banner(&self, plugin: &str, id: &str, window: &mut Window, cx: &mut App) -> AnyElement;
+
+    fn dismiss_action(&self, _banner: &Banner) -> Option<String> {
+        None
+    }
+
+    fn inspect_banner(&self, _banner: &Banner, _action: &str, _cx: &mut App) -> bool {
+        false
+    }
 
     fn told(&self, deed: Deed, cx: &mut App);
 
     fn utc_offset_minutes(&self) -> i32;
+
+    fn toggle_notices(&self, _cx: &mut App) {}
+
+    fn demoted(&self, _plugin: String, _demotion: app_shell_core::arbiter::attention::Demotion, _cx: &mut App) {}
+
+    fn plugin_banner(&self, plugin: &str) -> bool {
+        !plugin.is_empty()
+    }
 
     fn settings_wanted(&self, _cx: &mut App) {}
 
@@ -230,9 +275,18 @@ pub trait Host {
 
     fn line_over(&self, _key: &SharedString, _revision: u64, _cx: &mut App) {}
 
+    fn banner_seen(&self, _visible: Option<(&str, &str)>, _cx: &mut App) {}
+
     fn banner_read(&self, _plugin: &str, _id: &str, _read: bool, _cx: &mut App) {}
 
     fn card_keys(&self, _keys: &[String], _cx: &mut App) {}
+
+    fn card_targets(&self, targets: &[CardKeyTarget], keys_changed: bool, cx: &mut App) {
+        if keys_changed {
+            let keys = targets.iter().map(|target| target.key().to_owned()).collect::<Vec<_>>();
+            self.card_keys(&keys, cx);
+        }
+    }
 
     fn bar_gesture(&self, _gesture: &Gesture, _cx: &mut App) {}
 

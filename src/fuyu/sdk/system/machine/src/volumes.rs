@@ -14,6 +14,7 @@ pub const SERVICE: &str = "volumes/v1";
 /// One USB stick, memory card or external disk.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Volume {
     /// Where it is, such as `E:/`, or `/Volumes/Photos` on a Mac.
     pub root: String,
@@ -29,6 +30,21 @@ pub struct Volume {
     /// What is free on it, when it can be read.
     pub free_bytes: Option<u64>,
 }
+
+impl Volume {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Volume {
+    with_root => root: String,
+    with_label => label: String,
+    with_file_system => file_system: String,
+    with_serial => serial: String,
+    with_total_bytes => total_bytes: Option<u64>,
+    with_free_bytes => free_bytes: Option<u64>,
+});
 
 service! {
     /// The drives people plug in and pull out.

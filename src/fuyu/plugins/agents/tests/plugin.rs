@@ -20,10 +20,7 @@ fn claude(id: &str, status: Status, at: u64) -> Session {
 }
 
 fn key(agent: &str, id: &str) -> Key {
-    Key {
-        agent: agent.into(),
-        id: id.into(),
-    }
+    Key::new(agent.into(), id.into())
 }
 
 fn open(world: &mut World, agent: &str, id: &str) -> Landed {
@@ -100,7 +97,7 @@ fn only_a_plugin_can_hand_sessions_over() {
             &[],
             "agents.harness/v1",
             "put",
-            &vec![claude("a", Status::Done, NOW)],
+            &fuyu_contracts_agents::harness::Put::from(vec![claude("a", Status::Done, NOW)]),
         )
         .unwrap_err();
     assert_eq!(failed.code, Failure::BAD_PARAMS);
@@ -116,10 +113,7 @@ fn publishes_the_list_only_when_it_changed() {
     world.put(CLAUDE, vec![one.clone()]);
     world.put(CODEX, Vec::new());
     assert_eq!(world.published.len(), 2);
-    let listed = Session {
-        listed: true,
-        ..one
-    };
+    let listed = one.with_listed(true);
     assert_eq!(world.published[1], [listed]);
     world.put(CLAUDE, vec![claude("a", Status::Done, NOW + 1)]);
     assert_eq!(world.published.len(), 3);
@@ -197,23 +191,13 @@ fn a_list_handed_over_while_the_plugins_were_being_asked_stays() {
 fn jumps_to_a_session_with_what_it_knows_of_where_it_runs() {
     let mut world = World::new();
     let mut one = claude("a", Status::Done, NOW + 1);
-    one.host = Host {
-        processes: vec![Proc {
-            pid: 42,
-            name: "pwsh.exe".into(),
-            started: Some(5),
-        }],
-        ..Host::default()
-    };
+    one.host = Host::new().with_processes(vec![Proc::new().with_pid(42).with_name("pwsh.exe".into()).with_started(Some(5))]);
     one.link = "claude://claude.ai/epitaxy/local_1".into();
     let mut bare = claude("b", Status::Done, NOW + 2);
     bare.title.clear();
     bare.folder = "/home/me/fuyu-next/".into();
     world.put(CLAUDE, vec![one.clone(), bare]);
-    world.terminals.answer(Landed {
-        reach: Reach::Session,
-        ..Landed::default()
-    });
+    world.terminals.answer(Landed::new().with_reach(Reach::Session));
     assert!(world.plugin().book.is_unseen(&key("claudeCode", "a")));
     assert_eq!(open(&mut world, "claudeCode", "a").reach, Reach::Session);
     assert!(!world.plugin().book.is_unseen(&key("claudeCode", "a")));
@@ -236,10 +220,7 @@ fn never_looks_for_a_remote_session_among_the_processes_of_this_computer() {
     let mut world = World::new();
     let mut one = claude("a", Status::Done, NOW);
     one.remote = true;
-    one.host.processes = vec![Proc {
-        pid: 42,
-        ..Proc::default()
-    }];
+    one.host.processes = vec![Proc::new().with_pid(42)];
     world.put(CLAUDE, vec![one]);
     open(&mut world, "claudeCode", "a");
     let went = world.terminals.jumped().pop().unwrap();
@@ -295,15 +276,8 @@ fn is_found_by_search_and_tells_it_only_what_changed() {
 #[test]
 fn leaves_closed_sessions_out_of_search_unless_their_app_can_open_them() {
     let mut world = World::new();
-    let closed = Session {
-        ended: true,
-        ..claude("a", Status::Done, NOW)
-    };
-    let reopens = Session {
-        ended: true,
-        link: "claude://claude.ai/epitaxy/local_1".into(),
-        ..claude("b", Status::Done, NOW - 1)
-    };
+    let closed = claude("a", Status::Done, NOW).with_ended(true);
+    let reopens = claude("b", Status::Done, NOW - 1).with_ended(true).with_link("claude://claude.ai/epitaxy/local_1".into());
     world.put(CLAUDE, vec![closed, reopens]);
     assert_eq!(world.sessions().len(), 2);
     assert_eq!(titles(&world), ["task b"]);
@@ -328,45 +302,28 @@ fn goes_to_the_session_picked_in_search_and_says_how_far_it_got() {
     world.put(CLAUDE, vec![claude("a", Status::Done, NOW + 1)]);
     let answers = [
         (
-            Landed {
-                reach: Reach::Session,
-                ..Landed::default()
-            },
+            Landed::new().with_reach(Reach::Session),
             None,
             "",
         ),
         (
-            Landed {
-                reach: Reach::Window,
-                ..Landed::default()
-            },
+            Landed::new().with_reach(Reach::Window),
             None,
             "已切到窗口，请选会话",
         ),
         (
-            Landed {
-                reach: Reach::Window,
-                why: Some(Why::Refused),
-                ..Landed::default()
-            },
+            Landed::new().with_reach(Reach::Window).with_why(Some(Why::Refused)),
             None,
             "找到了窗口，但系统没让它到前面",
         ),
         (
-            Landed {
-                reach: Reach::Window,
-                extension: "Cursor".into(),
-                ..Landed::default()
-            },
+            Landed::new().with_reach(Reach::Window).with_extension("Cursor".into()),
             None,
             "装上浮屿扩展才能切到 Cursor 里的那个终端",
         ),
         (Landed::default(), Some("没找到窗口"), ""),
         (
-            Landed {
-                why: Some(Why::Ended),
-                ..Landed::default()
-            },
+            Landed::new().with_why(Some(Why::Ended)),
             Some("没找到窗口，会话大概已经关了"),
             "",
         ),
@@ -375,12 +332,7 @@ fn goes_to_the_session_picked_in_search_and_says_how_far_it_got() {
         world.terminals.answer(landed);
         world.pick("claudeCode/a");
         let ran = world.search.ran().pop().unwrap();
-        let wanted = Ran {
-            run: 7,
-            problem: problem.map(str::to_owned),
-            message: message.to_owned(),
-            ..Ran::default()
-        };
+        let wanted = Ran::new(7).with_problem(problem.map(str::to_owned)).with_message(message.to_owned());
         assert_eq!(ran, wanted, "answer {at}");
     }
     assert_eq!(world.terminals.jumped().len(), 6);
@@ -455,18 +407,9 @@ fn archives_and_restores_on_request() {
 fn hands_on_status_stale_remote_and_ended_as_they_were_given() {
     let mut world = World::new();
     let given = vec![
-        Session {
-            stale: true,
-            ..claude("a", Status::Working, NOW - 1)
-        },
-        Session {
-            remote: true,
-            ..claude("b", Status::Waiting, NOW - 2)
-        },
-        Session {
-            ended: true,
-            ..claude("c", Status::Failed, NOW - 3)
-        },
+        claude("a", Status::Working, NOW - 1).with_stale(true),
+        claude("b", Status::Waiting, NOW - 2).with_remote(true),
+        claude("c", Status::Failed, NOW - 3).with_ended(true),
         claude("d", Status::Idle, NOW - 3 * 86_400_000),
     ];
     world.put(CLAUDE, given.clone());
@@ -474,11 +417,7 @@ fn hands_on_status_stale_remote_and_ended_as_they_were_given() {
     let expected: Vec<Session> = given
         .into_iter()
         .zip(flags)
-        .map(|(session, (listed, unseen))| Session {
-            listed,
-            unseen,
-            ..session
-        })
+        .map(|(session, (listed, unseen))| session.with_listed(listed).with_unseen(unseen))
         .collect();
     assert_eq!(world.sessions(), expected);
     assert_eq!(world.published.last(), Some(&expected));
@@ -512,21 +451,9 @@ fn asks_for_the_lists_again_at_start_and_after_dropping_one() {
 fn takes_an_agent_only_from_the_plugin_that_has_its_hooks() {
     let mut world = World::new();
     world.relay.set_taker("claudeCode", Some(CLAUDE));
-    let real = Session {
-        host: Host {
-            processes: vec![Proc {
-                pid: 42,
-                ..Proc::default()
-            }],
-            ..Host::default()
-        },
-        ..claude("a", Status::Done, NOW)
-    };
+    let real = claude("a", Status::Done, NOW).with_host(Host::new().with_processes(vec![Proc::new().with_pid(42)]));
     world.put(CLAUDE, vec![real.clone()]);
-    let fake = Session {
-        title: "not yours".into(),
-        ..claude("a", Status::Waiting, NOW + 100)
-    };
+    let fake = claude("a", Status::Waiting, NOW + 100).with_title("not yours".into());
     let own = session("", "a", Status::Done, NOW - 1);
     let new = session("newAgent", "a", Status::Done, NOW - 2);
     world.put(CODEX, vec![fake, own, new]);

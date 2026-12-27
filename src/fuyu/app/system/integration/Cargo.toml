@@ -14,12 +14,16 @@ serde.workspace = true
 serde_json.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+url.workspace = true
 windows = { workspace = true, features = [
     "ApplicationModel",
+    "Data_Xml_Dom",
+    "Foundation",
     "Foundation_Collections",
     "UI_Notifications",
     "UI_Notifications_Management",
     "Win32_Foundation",
+    "Win32_Security",
     "Win32_System_Com",
     "Win32_System_Registry",
     "Win32_System_Threading",
@@ -30,8 +34,9 @@ windows = { workspace = true, features = [
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+block2.workspace = true
 objc2.workspace = true
-objc2-app-kit = { workspace = true, features = ["NSRunningApplication", "NSWorkspace", "libc"] }
+objc2-app-kit = { workspace = true, features = ["NSAccessibility", "NSColor", "NSColorSpace", "NSGraphics", "NSRunningApplication", "NSWorkspace", "libc", "objc2-core-foundation", "objc2-core-graphics"] }
 objc2-core-foundation = { workspace = true, features = [
     "CFArray",
     "CFDictionary",
@@ -39,4 +44,9 @@ objc2-core-foundation = { workspace = true, features = [
     "CFString",
     "CFURL",
 ] }
-objc2-foundation = { workspace = true, features = ["NSArray", "NSEnumerator", "NSString", "NSURL"] }
+objc2-foundation = { workspace = true, features = [
+    "NSArray", "NSBundle", "NSGeometry", "objc2-core-foundation", "NSEnumerator", "NSError", "NSObject", "NSString", "NSURL", "block2",
+] }
+objc2-user-notifications = { workspace = true, features = [
+    "UNNotificationSettings", "UNUserNotificationCenter", "bitflags", "block2",
+] }

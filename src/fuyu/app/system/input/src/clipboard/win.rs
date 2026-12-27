@@ -254,11 +254,7 @@ impl Session for WinSession {
             (!front.is_invalid()).then(|| program_path(front)).flatten()
         })?;
         let name = path.rsplit('/').next().unwrap_or_default().to_owned();
-        Some(Program {
-            name,
-            path,
-            guessed,
-        })
+        Some(Program::new().with_name(name).with_path(path).with_guessed(guessed))
     }
 
     fn replace(&mut self, items: &Items) -> Result<()> {

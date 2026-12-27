@@ -1,5 +1,8 @@
 #![cfg(windows)]
 
+#[path = "../../../tests/desktop/win.rs"]
+mod desktop;
+
 use std::{
     thread,
     time::{Duration, Instant},
@@ -25,12 +28,7 @@ use windows::{
     core::{HSTRING, PCWSTR, w},
 };
 
-const PLACE: Rect = Rect {
-    x: 40,
-    y: 60,
-    width: 240,
-    height: 160,
-};
+const PLACE: Rect = Rect::new(40, 60, 240, 160);
 
 unsafe extern "system" fn plain(
     window: HWND,
@@ -105,6 +103,12 @@ fn ours(system: &System) -> String {
 
 #[test]
 fn windows_of_a_desktop_are_listed_with_their_frames() {
+    let camera = system();
+    assert_eq!(camera.window("0").unwrap_err().code, Code::Gone);
+    assert_eq!(camera.window("x").unwrap_err().code, Code::Invalid);
+    if !desktop::available("枚举可见窗口和边框") {
+        return;
+    }
     thread::spawn(|| {
         let name = HSTRING::from(format!("fuyu-capture-{}", std::process::id()));
         let desktop = unsafe {
@@ -120,10 +124,7 @@ fn windows_of_a_desktop_are_listed_with_their_frames() {
         .expect("a hidden desktop");
         unsafe { SetThreadDesktop(desktop) }.expect("the thread moves there");
         with_window(|| {
-            let system = system();
-            ours(&system);
-            assert_eq!(system.window("0").unwrap_err().code, Code::Gone);
-            assert_eq!(system.window("x").unwrap_err().code, Code::Invalid);
+            ours(&system());
         });
     })
     .join()
@@ -135,12 +136,7 @@ fn windows_of_a_desktop_are_listed_with_their_frames() {
 fn a_window_of_our_own_is_captured_from_the_screen_and_by_itself() {
     with_window(|| {
         let system = system();
-        let inner = Rect {
-            x: PLACE.x + 10,
-            y: PLACE.y + 10,
-            width: 20,
-            height: 10,
-        };
+        let inner = Rect::new(PLACE.x + 10, PLACE.y + 10, 20, 10);
         let color = [0x50, 0xa0, 0x30, 255];
         let part = system.region(inner).expect("a region");
         assert_eq!((part.width, part.height), (20, 10));

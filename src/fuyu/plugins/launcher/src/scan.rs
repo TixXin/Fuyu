@@ -55,7 +55,7 @@ async fn walk(fs: &dyn Fs, root: &str, mac: bool, seen: &mut BTreeSet<String>, f
     while next < folders.len() && found.len() < MAX_EXTRA {
         let (path, above) = folders[next].clone();
         next += 1;
-        let Ok(listing) = fs.list(Caller::default(), At { path: path.clone() }).await else { continue };
+        let Ok(listing) = fs.list(Caller::default(), At::new(path.clone())).await else { continue };
         let base = path.trim_end_matches('/');
         for entry in listing.entries {
             if entry.name.starts_with('.') || found.len() >= MAX_EXTRA {

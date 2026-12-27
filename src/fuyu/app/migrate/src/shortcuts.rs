@@ -75,15 +75,21 @@ const TABLE: [Row; 22] = [
 #[derive(Debug, Default)]
 struct Sources {
     stored: BTreeMap<String, Value>,
-    config: String,
-    overrides: Value,
+    config: Option<String>,
+    overrides: Option<Value>,
     clipboard: Option<Value>,
 }
 
 fn chosen(sources: &Sources) -> Vec<Brought> {
     TABLE
         .iter()
-        .filter(|row| !matches!(row.at, At::Clipboard) || sources.clipboard.is_some())
+        .filter(|row| match row.at {
+            At::Stored(key, _) => sources.stored.contains_key(key),
+            At::Picked(..) => sources.stored.contains_key(SETTINGS),
+            At::Config(..) => sources.config.is_some(),
+            At::Override(..) => sources.overrides.is_some(),
+            At::Clipboard => sources.clipboard.is_some(),
+        })
         .map(|row| Brought { plugin: row.plugin, command: row.command, key: changed(row, sources) })
         .collect()
 }
@@ -96,9 +102,9 @@ fn changed(row: &Row, sources: &Sources) -> Option<String> {
             settings.pointer(flag)?.as_bool().filter(|picked| *picked)?;
             settings.pointer(pointer)?.as_str()?.to_owned()
         }
-        At::Config(plugin, key) => configured(&sources.config, plugin, key)?,
+        At::Config(plugin, key) => configured(sources.config.as_deref()?, plugin, key)?,
         At::Override(plugins, command) => {
-            plugins.iter().find_map(|plugin| sources.overrides.get(plugin)?.get(command)?.as_str())?.to_owned()
+            plugins.iter().find_map(|plugin| sources.overrides.as_ref()?.get(plugin)?.get(command)?.as_str())?.to_owned()
         }
         At::Clipboard => {
             let clipboard = sources.clipboard.as_ref()?;
@@ -133,6 +139,11 @@ pub(crate) fn unquoted(raw: &str) -> Option<String> {
 }
 
 fn configured(list: &str, plugin: &str, key: &str) -> Option<String> {
+    if list.trim_start().starts_with('[') {
+        let items = serde_json::from_str::<Vec<Value>>(list).ok()?;
+        let entry = items.iter().find(|entry| entry["id"] == plugin)?;
+        return entry["config"][key].as_str().map(str::to_owned);
+    }
     let mut mine = false;
     let mut inside = false;
     for line in list.lines() {
@@ -154,49 +165,73 @@ fn configured(list: &str, plugin: &str, key: &str) -> Option<String> {
 }
 
 fn text_of(path: &Path) -> io::Result<Option<String>> {
-    Ok(files::read(path)?.map(|bytes| String::from_utf8_lossy(&bytes).trim_start_matches('\u{feff}').to_owned()))
+    files::read(path)?.map(|bytes| {
+        String::from_utf8(bytes).map(|text| text.trim_start_matches('\u{feff}').to_owned())
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+    }).transpose()
 }
 
-fn parsed(text: &str) -> Value {
-    serde_json::from_str(text).unwrap_or_else(|error| {
-        log::warn!("an old list of shortcuts is damaged: line {}", error.line());
-        Value::Null
-    })
+fn parsed(text: &str) -> io::Result<Value> {
+    serde_json::from_str::<Value>(text).ok().filter(Value::is_object)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid shortcut settings"))
+}
+
+fn config(path: &Path) -> io::Result<String> {
+    let list = text_of(path)?.unwrap_or_default();
+    if !crate::switches::readable(&list) {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, LIST));
+    }
+    Ok(list)
 }
 
 fn clipboard(home: &Path) -> io::Result<Value> {
     let database = home.join(DATABASE);
     if !database.try_exists()? {
         let history = text_of(&home.join(HISTORY))?;
-        return Ok(history.and_then(|text| parsed(&text).get_mut("settings").map(Value::take)).unwrap_or_default());
+        if home.join("clipboard-history.db-wal").try_exists()? {
+            return Err(io::Error::other("the clipboard database is missing"));
+        }
+        let Some(text) = history else { return Ok(Value::Null) };
+        let mut old = parsed(&text)?;
+        return Ok(old.get_mut("settings").map(Value::take).unwrap_or_default());
     }
     let copy = Scratch::copy_of(&database).map_err(|error| io::Error::other(error.to_string()))?;
     let settings = Connection::open(copy.database()).and_then(|db| {
         db.query_row("SELECT value FROM meta WHERE key = 'settings'", [], |row| row.get::<_, String>(0))
     });
     match settings {
-        Ok(text) => Ok(parsed(&text)),
+        Ok(text) => parsed(&text),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(Value::Null),
         Err(_) => Err(io::Error::other("the old clipboard database")),
     }
 }
 
-fn read(install: &Install) -> io::Result<Option<Sources>> {
-    let Some(home) = install.home() else { return Ok(None) };
-    let found = legacy::stored(install, &[TRANSLATION.to_owned(), SCREENSHOT.to_owned(), SETTINGS.to_owned()]);
-    if !found.complete {
-        return Err(io::Error::other("the old page storage"));
+fn read(install: &Install) -> Option<Sources> {
+    let home = install.home()?;
+    let mut stored = BTreeMap::new();
+    match legacy::host_settings(install, &[TRANSLATION, SCREENSHOT, SETTINGS]) {
+        Ok(Some(keys)) => {
+            for key in [TRANSLATION, SCREENSHOT, SETTINGS] {
+                match legacy::object(&keys, key) {
+                    Ok(value) => { stored.insert(key.to_owned(), value); }
+                    Err(_) => log::warn!("will retry shortcuts from {key}"),
+                }
+            }
+        }
+        Ok(None) => return None,
+        Err(error) => log::warn!("will retry shortcuts from the old settings: {error}"),
     }
-    let stored = found.values.into_iter().map(|(key, text)| (key, parsed(&text))).collect();
     let folder = home.join(PLUGINS);
-    Ok(Some(Sources {
+    let overrides = text_of(&folder.join(OVERRIDES))
+        .and_then(|text| text.map_or(Ok(Value::Null), |text| parsed(&text)));
+    Some(Sources {
         stored,
-        config: text_of(&folder.join(LIST))?.unwrap_or_default(),
-        overrides: text_of(&folder.join(OVERRIDES))?.map_or(Value::Null, |text| parsed(&text)),
+        config: config(&folder.join(LIST)).inspect_err(|_| log::warn!("will retry {LIST}")).ok(),
+        overrides: overrides.inspect_err(|_| log::warn!("will retry {OVERRIDES}")).ok(),
         clipboard: clipboard(&home)
             .inspect_err(|error| log::warn!("the old clipboard shortcut was not read: {}", error.kind()))
             .ok(),
-    }))
+    })
 }
 
 pub fn bring(kernel: &Kernel, install: &Install) -> Result<usize, String> {
@@ -204,9 +239,8 @@ pub fn bring(kernel: &Kernel, install: &Install) -> Result<usize, String> {
         return Ok(0);
     }
     match read(install) {
-        Ok(Some(sources)) => kernel.bring_keys(&chosen(&sources)),
-        Ok(None) => Ok(0),
-        Err(error) => Err(format!("the old shortcuts were not read: {}", error.kind())),
+        Some(sources) => kernel.bring_keys(&chosen(&sources)),
+        None => Ok(0),
     }
 }
 
@@ -224,14 +258,8 @@ fn other_than(value: &Value, usual: &str) -> Option<String> {
 }
 
 pub fn page_keys(install: &Install) -> io::Result<Option<PageKeys>> {
-    if install.home().is_none() {
-        return Ok(None);
-    }
-    let found = legacy::stored(install, &[SETTINGS.to_owned()]);
-    if !found.complete {
-        return Err(io::Error::other("the old settings"));
-    }
-    let old = found.values.get(SETTINGS).map_or(Value::Null, |text| parsed(text));
+    let Some(keys) = legacy::host_settings(install, &[SETTINGS])? else { return Ok(None) };
+    let old = legacy::object(&keys, SETTINGS)?;
     Ok(Some(PageKeys {
         next: other_than(&old["pageNextShortcut"], "Ctrl+Tab"),
         previous: other_than(&old["pagePreviousShortcut"], "Ctrl+Shift+Tab"),

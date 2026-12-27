@@ -16,7 +16,7 @@ mod system;
 use std::{
     collections::BTreeMap,
     sync::{
-        Arc, Mutex, PoisonError,
+        Arc, Mutex, PoisonError, mpsc,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::{Duration, Instant},
@@ -113,7 +113,8 @@ impl Processes {
     pub fn let_go(&self, plugin: &str, id: String) -> Answer<'static, bool> {
         let residents = Arc::clone(&self.residents);
         let owner = plugin.to_owned();
-        in_background(move || Ok(residents.let_go(&owner, &id)))
+        let turn = residents.turn(plugin);
+        in_background(move || residents.let_go(&owner, turn, &id))
     }
 
     pub fn follow(&self, plugin: &str, follow: Follow, out: Out<Said>) -> Flow {
@@ -121,6 +122,7 @@ impl Processes {
     }
 
     pub fn run(&self, plugin: &str, run: Run) -> Answer<'static, Output> {
+        let deadline = run::deadline(&run);
         if self.going.count(plugin) >= RUNS_AT_ONCE {
             return Box::pin(std::future::ready(Err(Error::busy(
                 "too many programs are running",
@@ -140,10 +142,29 @@ impl Processes {
         let login = Arc::clone(&self.login);
         let owner = plugin.to_owned();
         let work = in_background(move || {
-            let search = search(&login, path_of(&run.env));
-            run::execute(&run, &search, &stop, |program| {
-                record(&tracer, &owner, What::Program, to_slash(program));
-            })
+            let (send, receive) = mpsc::sync_channel(1);
+            let cancelled = Arc::clone(&stop);
+            run::spawn("fuyu-run", move || {
+                let work = || {
+                    run::check(&stop, deadline)?;
+                    let path = path_of(&run.env);
+                    #[cfg(windows)]
+                    let search = search(&login, path);
+                    #[cfg(target_os = "macos")]
+                    let search = timed_search(&login, path, &stop, deadline)?;
+                    run::execute(&run, &search, &stop, deadline, |program| {
+                        record(&tracer, &owner, What::Program, to_slash(program));
+                    })
+                };
+                let _ = send.send(work());
+            })?;
+            let left = deadline.saturating_duration_since(Instant::now());
+            let result = receive.recv_timeout(left);
+            if Instant::now() >= deadline || matches!(result, Err(mpsc::RecvTimeoutError::Timeout)) {
+                cancelled.store(true, Ordering::SeqCst);
+                return Err(run::timeout());
+            }
+            result.unwrap_or_else(|_| Err(Error::failed("the program worker stopped")))
         });
         Box::pin(async move {
             let _going = going;
@@ -190,11 +211,11 @@ impl Processes {
         hold(move || {
             let pid = watch.pid;
             let Some(process) = system::Alive::open(watch)? else {
-                let _ = out.send(&Exit { pid, code: None });
+                let _ = out.send(&Exit::new(pid).with_code(None));
                 return Ok(Subscription::new(|| {}));
             };
             let check = move || match process.ended() {
-                Some(code) if out.send(&Exit { pid, code }).is_ok() => None,
+                Some(code) if out.send(&Exit::new(pid).with_code(code)).is_ok() => None,
                 _ => Some(WATCH_POLL),
             };
             Ok(poller.add(Duration::ZERO, check))
@@ -231,6 +252,15 @@ fn told_by(
     ask: impl FnOnce() -> Result<Env>,
 ) -> Result<Env> {
     let mut told = login.lock().unwrap_or_else(PoisonError::into_inner);
+    cached(&mut told, now, ask, || true)
+}
+
+fn cached(
+    told: &mut Option<Told>,
+    now: impl Fn() -> Instant,
+    ask: impl FnOnce() -> Result<Env>,
+    remember: impl FnOnce() -> bool,
+) -> Result<Env> {
     match told.as_ref() {
         Some(Told::Known(env)) => return Ok(env.clone()),
         Some(Told::Refused(error, at)) if now().duration_since(*at) < ASK_SHELL_AGAIN => {
@@ -239,11 +269,45 @@ fn told_by(
         _ => {}
     }
     let answer = ask();
+    if !remember() {
+        return answer;
+    }
     *told = Some(match &answer {
         Ok(env) => Told::Known(env.clone()),
         Err(error) => Told::Refused(error.clone(), now()),
     });
     answer
+}
+
+#[cfg(target_os = "macos")]
+fn timed_search(
+    login: &Login,
+    path: Option<&str>,
+    stop: &AtomicBool,
+    deadline: Instant,
+) -> Result<which::Search> {
+    if let Some(path) = path {
+        return Ok(system::search(Some(path), None));
+    }
+    let mut told = loop {
+        run::check(stop, deadline)?;
+        match login.try_lock() {
+            Ok(told) => break told,
+            Err(std::sync::TryLockError::Poisoned(error)) => break error.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+    };
+    let env = cached(
+        &mut told,
+        Instant::now,
+        || system::login_until(stop, deadline),
+        || run::check(stop, deadline).is_ok(),
+    ).ok();
+    drop(told);
+    run::check(stop, deadline)?;
+    Ok(system::search(None, env.as_ref().and_then(|env| env.get("PATH"))))
 }
 
 #[cfg(windows)]

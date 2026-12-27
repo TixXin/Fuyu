@@ -17,35 +17,19 @@ use fuyu_system_image::{Code as ImageCode, Error as ImageError};
 use support::{World, page, shows};
 
 fn sample_shot(blob: u64) -> Shot {
-    Shot {
-        blob,
-        area: Rect {
-            x: 10,
-            y: 20,
-            width: 800,
-            height: 600,
-        },
-        display: "d1".to_owned(),
-        window: None,
-    }
+    Shot::new(blob, Rect::new(10, 20, 800, 600), "d1".to_owned()).with_window(None)
 }
 
 #[test]
 fn registers_screenshot_action_and_handles_toolbar_click() {
     let world = World::new();
-    world.ai.set_status(Status {
-        engine: "custom".to_owned(),
-        ready: true,
-        missing: None,
-        local: true,
-        pictures: true,
-    });
-    world.image.set_info(Info {
-        width: 3200,
-        height: 1600,
-        format: ImageFormat::Png,
-        size: 1024,
-    });
+    world.ai.set_status(Status::new()
+        .with_engine("custom".to_owned())
+        .with_ready(true)
+        .with_missing(None)
+        .with_local(true)
+        .with_pictures(true));
+    world.image.set_info(Info::new(3200, 1600, ImageFormat::Png, 1024));
     world.ai.answer(&["这是一张架构图"]);
 
     let mut fake = world.fake().start();
@@ -60,18 +44,7 @@ fn registers_screenshot_action_and_handles_toolbar_click() {
     fake.emit(ScreenshotActionsV1::wanted(), &());
     assert_eq!(world.actions.actions().len(), 1);
 
-    let run = ActionRun {
-        run: 42,
-        plugin: "@fuyu/ask".to_owned(),
-        action: "ask".to_owned(),
-        place: Place::Toolbar,
-        picture: ActionPicture {
-            path: "C:/shots/one.png".to_owned(),
-            width: 3200,
-            height: 1600,
-            ..ActionPicture::default()
-        },
-    };
+    let run = ActionRun::new(42, "@fuyu/ask".to_owned(), "ask".to_owned(), Place::Toolbar, ActionPicture::new().with_path("C:/shots/one.png".to_owned()).with_width(3200).with_height(1600));
     fake.emit(ScreenshotActionsV1::run(), &run);
     fake.show(&page());
 
@@ -99,7 +72,7 @@ fn registers_screenshot_action_and_handles_toolbar_click() {
     let lent_blob = sent.messages[0].pictures[0].blob;
 
     let borrower = Caller::of(&Arc::from("@fuyu/ai-services"));
-    let lent_size = world.blobs.size(borrower.clone(), BlobId { id: lent_blob });
+    let lent_size = world.blobs.size(borrower.clone(), BlobId::new(lent_blob));
     let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
     assert!(matches!(
         std::pin::pin!(lent_size).poll(&mut cx),
@@ -107,7 +80,7 @@ fn registers_screenshot_action_and_handles_toolbar_click() {
     ));
 
     fake.click(&page(), "重新开始");
-    let after_release = world.blobs.size(borrower, BlobId { id: lent_blob });
+    let after_release = world.blobs.size(borrower, BlobId::new(lent_blob));
     assert!(matches!(
         std::pin::pin!(after_release).poll(&mut cx),
         std::task::Poll::Ready(Err(_))
@@ -117,17 +90,13 @@ fn registers_screenshot_action_and_handles_toolbar_click() {
 #[test]
 fn cloud_picture_consent_text_only_fallback_and_ocr_states_work() {
     let world = World::new();
-    world.ai.set_status(Status {
-        engine: "openai".to_owned(),
-        ready: true,
-        missing: None,
-        local: false,
-        pictures: true,
-    });
-    world.ocr.set_text(Recognized {
-        text: "Retry later\n错误代码".to_owned(),
-        ..Recognized::default()
-    });
+    world.ai.set_status(Status::new()
+        .with_engine("openai".to_owned())
+        .with_ready(true)
+        .with_missing(None)
+        .with_local(false)
+        .with_pictures(true));
+    world.ocr.set_text(Recognized::new().with_text("Retry later\n错误代码".to_owned()));
     world.ai.answer(&["**重试**：稍后再试。"]);
     world.ai.answer(&["图片识别结果"]);
 
@@ -138,10 +107,7 @@ fn cloud_picture_consent_text_only_fallback_and_ocr_states_work() {
     let shot_blob_1 = world.blobs.put("test-plugin", b"png-1".to_vec());
     fake.emit(
         ScreenPickV1::picked(),
-        &Picked {
-            session: 1,
-            what: What::Done(sample_shot(shot_blob_1)),
-        },
+        &Picked::new(1, What::Done(sample_shot(shot_blob_1))),
     );
     assert!(shows(&mut fake, "把这张截图发给 OpenAI？"));
 
@@ -183,13 +149,12 @@ fn cloud_picture_consent_text_only_fallback_and_ocr_states_work() {
     fake.pick(&page(), "更多操作", "清除发图同意记录");
     assert!(fake.plugin().consented.is_empty());
 
-    world.ai.set_status(Status {
-        engine: "deepseek".to_owned(),
-        ready: true,
-        missing: None,
-        local: false,
-        pictures: false,
-    });
+    world.ai.set_status(Status::new()
+        .with_engine("deepseek".to_owned())
+        .with_ready(true)
+        .with_missing(None)
+        .with_local(false)
+        .with_pictures(false));
     world.ocr.set_text(Recognized::default());
     fake.click(&page(), "移除截图");
     let blank_blob = world.blobs.put("test-plugin", b"blank".to_vec());
@@ -250,23 +215,14 @@ fn screen_pick_busy_cancelled_failed_and_broken_action_image_report_cleanly() {
     assert_eq!(world.pick.opens().len(), 1);
     fake.emit(
         ScreenPickV1::picked(),
-        &Picked {
-            session: 1,
-            what: What::Cancelled,
-        },
+        &Picked::new(1, What::Cancelled),
     );
     assert!(fake.plugin().shot.is_none());
 
     fake.click(&page(), "框选屏幕问 AI");
     fake.emit(
         ScreenPickV1::picked(),
-        &Picked {
-            session: 2,
-            what: What::Failed {
-                reason: "no display".to_owned(),
-                open: false,
-            },
-        },
+        &Picked::new(2, What::failed("no display".to_owned(), false)),
     );
     assert!(shows(&mut fake, "现在没法框选屏幕"));
 
@@ -276,16 +232,7 @@ fn screen_pick_busy_cancelled_failed_and_broken_action_image_report_cleanly() {
     )));
     fake.emit(
         ScreenshotActionsV1::run(),
-        &ActionRun {
-            run: 77,
-            plugin: "@fuyu/ask".to_owned(),
-            action: "ask".to_owned(),
-            place: Place::Card,
-            picture: ActionPicture {
-                path: "C:/shots/broken.png".to_owned(),
-                ..ActionPicture::default()
-            },
-        },
+        &ActionRun::new(77, "@fuyu/ask".to_owned(), "ask".to_owned(), Place::Card, ActionPicture::new().with_path("C:/shots/broken.png".to_owned())),
     );
     let reports = world.actions.reports();
     assert_eq!(reports.len(), 1);

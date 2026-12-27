@@ -4,6 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use aws_lc_rs::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
 
 use super::{
@@ -21,6 +22,8 @@ const ASIDE: &str = "set-aside-";
 struct Wanted {
     name: String,
     #[serde(default)]
+    request: Option<String>,
+    #[serde(default)]
     tries: u32,
 }
 
@@ -37,6 +40,8 @@ enum Phase {
 #[derive(Serialize, Deserialize)]
 struct Swap {
     name: String,
+    #[serde(default)]
+    request: Option<String>,
     before: String,
     phase: Phase,
     out: Vec<String>,
@@ -52,10 +57,19 @@ impl Backups<'_> {
         self.root.join(RESTORING).join("old")
     }
 
+    pub fn restoring(&self) -> Result<bool, Trouble> {
+        Ok(files::is_there(&self.root.join(WANTED))? || files::is_there(&self.root.join(SWAP))?)
+    }
+
     pub fn ask_restore(&self, name: &str) -> Result<(), Trouble> {
         self.manifest(name)?;
+        let mut id = [0; 16];
+        SystemRandom::new()
+            .fill(&mut id)
+            .map_err(|_| Trouble::Failed("could not number the restore request".into()))?;
         let wanted = Wanted {
             name: name.to_owned(),
+            request: Some(format!("{:032x}", u128::from_le_bytes(id))),
             tries: 0,
         };
         let path = self.root.join(WANTED);
@@ -76,6 +90,16 @@ impl Backups<'_> {
             self.forget_half_made();
             return Ok(None);
         };
+        if matches!(swap.phase, Phase::Done | Phase::Undone)
+            && let Ok(Some(next)) = files::read::<Wanted>(&self.root.join(WANTED))
+            && (next.request != swap.request || next.name != swap.name)
+        {
+            self.close(&swap);
+            if !path.try_exists().map_err(|error| Stuck(error.to_string()))? {
+                return Ok(None);
+            }
+            return Err(Stuck("the previous restore could not be cleared".into()));
+        }
         self.go_on(swap).map(Some)
     }
 
@@ -115,7 +139,7 @@ impl Backups<'_> {
         if let Err(error) = files::write(&path, &wanted) {
             return Ok(Some(Err(at(&path)(error))));
         }
-        let swap = match self.prepare(&wanted.name, version) {
+        let swap = match self.prepare(&wanted, version) {
             Ok(swap) => swap,
             Err(trouble) => {
                 if files::remove(&self.root.join(SWAP)).is_ok() {
@@ -131,7 +155,8 @@ impl Backups<'_> {
         self.go_on(swap).map(Some)
     }
 
-    fn prepare(&self, name: &str, version: &str) -> Result<Swap, Trouble> {
+    fn prepare(&self, wanted: &Wanted, version: &str) -> Result<Swap, Trouble> {
+        let name = wanted.name.as_str();
         let manifest = self.manifest(name)?;
         self.verify(&manifest)?;
         self.needs(Self::total(&manifest))?;
@@ -147,7 +172,7 @@ impl Backups<'_> {
         }
         let scene = scan(self.data).map_err(at(self.data))?;
         self.is_saved(&before, &scene)?;
-        let mut out: BTreeSet<String> = scene.files.into_keys().collect();
+        let mut out: BTreeSet<String> = scene.files.into_keys().chain(scene.empty).collect();
         for path in &r#in {
             if self.data.join(path).is_file() {
                 out.insert(path.clone());
@@ -155,6 +180,7 @@ impl Backups<'_> {
         }
         let swap = Swap {
             name: name.to_owned(),
+            request: wanted.request.clone(),
             before,
             phase: Phase::Out,
             out: out.into_iter().collect(),
@@ -167,15 +193,17 @@ impl Backups<'_> {
 
     fn is_saved(&self, before: &str, scene: &Scene) -> Result<(), Trouble> {
         let saved = self.manifest(before)?;
+        if saved.empty != scene.empty {
+            return Err(Trouble::Failed("the snapshot directories changed while saving".into()));
+        }
         let sizes = saved.files.iter().map(|file| (&file.path, file.size));
         let saved: BTreeMap<&String, u64> = sizes.collect();
-        let missed = scene
-            .files
-            .iter()
-            .find(|(path, size)| saved.get(path) != Some(*size) && !scene.is_shared_memory(path));
-        missed.map_or(Ok(()), |(path, _)| {
-            Err(Trouble::Failed(format!("{path} was not saved first")))
-        })
+        for (path, size) in &scene.files {
+            if saved.get(path) != Some(size) && !scene.is_shared_memory(self.data, path)? {
+                return Err(Trouble::Failed(format!("{path} was not saved first")));
+            }
+        }
+        Ok(())
     }
 
     fn stage(&self, manifest: &Manifest) -> Result<Vec<String>, Trouble> {
@@ -199,6 +227,11 @@ impl Backups<'_> {
                 return Err(Trouble::Damaged(file.path.clone()));
             }
             staged.push(file.path.clone());
+        }
+        for path in &manifest.empty {
+            let to = fresh.join(path);
+            files::folder(&to).map_err(at(&to))?;
+            staged.push(path.clone());
         }
         Ok(staged)
     }
@@ -224,10 +257,10 @@ impl Backups<'_> {
         if let Some(trouble) = failed {
             self.back(&mut swap)
                 .map_err(|stuck| Stuck(format!("{trouble}; and going back stopped at {stuck}")))?;
-            self.close(false);
+            self.close(&swap);
             return Ok(Err(trouble));
         }
-        self.close(true);
+        self.close(&swap);
         Ok(Ok(swap.name))
     }
 
@@ -296,12 +329,21 @@ impl Backups<'_> {
         }
     }
 
-    fn close(&self, done: bool) {
+    fn close(&self, swap: &Swap) {
         let wanted = self.root.join(WANTED);
-        let is_last = files::read::<Wanted>(&wanted)
-            .is_ok_and(|wanted| wanted.is_none_or(|wanted| wanted.tries >= MOST_TRIES));
-        if done || is_last {
-            let _ = files::remove(&wanted);
+        let Ok(pending) = files::read::<Wanted>(&wanted) else {
+            return;
+        };
+        if let Some(pending) = pending
+            && pending.request == swap.request
+            && pending.name == swap.name
+            && (swap.phase == Phase::Done || pending.tries >= MOST_TRIES)
+            && files::remove(&wanted).is_err()
+        {
+            return;
+        }
+        if files::settle(&self.root).is_err() {
+            return;
         }
         (self.beat)("close");
         let gone: io::Result<()> = files::remove_folder(&self.root.join(RESTORING));

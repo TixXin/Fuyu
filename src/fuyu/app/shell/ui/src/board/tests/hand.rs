@@ -1,3 +1,4 @@
+use app_shell_core::board::layout::Setting;
 use gpui::{Modifiers, MouseButton, TestAppContext, point, px};
 
 use super::{Bench, STEP, bench};
@@ -25,6 +26,58 @@ fn a_widget_dragged_past_the_others_goes_last_and_is_saved_once(cx: &mut TestApp
     assert_eq!(bench.order(), "bca");
     assert_eq!(bench.saved().len(), 1);
     assert_eq!(bench.here().as_deref(), Some("a"));
+}
+
+#[gpui::test]
+fn settings_arriving_during_a_drag_survive_drop_undo_and_escape(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let copies = &[("a", "s"), ("a", "s"), ("c", "s")];
+    let mut bench = bench(cx, copies);
+    bench.edit();
+    bench.deeds();
+    let (from, to) = (cell(&mut bench, 0.0, 0.0), cell(&mut bench, 3.0, 0.0));
+    let mut expected = super::layout(copies);
+    for (revision, first, second) in [(1, "Oslo", "Tokyo"), (2, "Rome", "Kyoto")] {
+        bench.down(from);
+        bench.drag_to(to);
+        for (index, city) in [first, second].into_iter().enumerate() {
+            let item = &mut expected.items[index];
+            item.settings = [("city".into(), Setting::Text(city.into()))].into();
+            item.revision = revision;
+            bench.ask(|board, cx| board.set_layout(expected.clone(), cx));
+        }
+        assert!(bench.deeds().is_empty());
+        if revision == 1 {
+            bench.up(to);
+            let mut moved = expected.clone();
+            moved.items.rotate_left(1);
+            assert_eq!(bench.saved(), [moved]);
+            bench.keys("secondary-z");
+            assert_eq!(bench.saved(), [expected.clone()]);
+        } else {
+            bench.keys("escape");
+            bench.up(to);
+            assert!(bench.deeds().is_empty());
+            assert!(bench.ask(|board, _| board.is_editing()));
+        }
+        assert_eq!(bench.ask(|board, _| board.layout().clone()), expected);
+    }
+}
+
+#[gpui::test]
+fn replacing_a_carried_widget_cancels_the_drop(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, THREE);
+    bench.edit();
+    let (from, to) = (cell(&mut bench, 0.0, 0.0), cell(&mut bench, 3.0, 0.0));
+    bench.down(from);
+    bench.drag_to(to);
+    let mut replaced = super::layout(THREE);
+    replaced.items[0].plugin = "other".into();
+    bench.ask(|board, cx| board.set_layout(replaced.clone(), cx));
+    bench.deeds();
+    bench.up(to);
+    assert!(bench.deeds().is_empty());
+    assert_eq!(bench.ask(|board, _| board.layout().clone()), replaced);
 }
 
 #[gpui::test]

@@ -1,0 +1,370 @@
+# 开发 Node 插件 / Writing a Node plugin
+
+## 1. 声明入口 / Declare the entry
+
+运行 `fuyu plugin new counter --runtime node --author me --sdk <sdk目录>`。目录可以指向 `sdk` 或 `sdk/node`。不传 `--sdk` 时模板使用版本号。开发包发布前请用本地路径。在新目录执行 `npm install --ignore-scripts`，保留锁文件。
+
+Run `fuyu plugin new counter --runtime node --author me --sdk <sdk-directory>`. The path can point to `sdk` or `sdk/node`. Without it, the template requests a version from the registry. Use a local path until publication. Run `npm install --ignore-scripts` in the project and keep the lockfile.
+
+| 项目 / Field | 约定 / Rule |
+|---|---|
+| `name` | 用 `@作者/名字`。如有 `fuyu.id`，它必须相同。 / Use `@author/name`. An explicit `fuyu.id` must match. |
+| `type`、`main` | `type` 写 `module`。`main` 默认是 `src/index.ts`，也支持包内的 `.mts`、`.js`、`.mjs`。 / Set `type` to `module`. The default `main` is `src/index.ts`. Local `.mts`, `.js` and `.mjs` entries also work. |
+| `version`、`license`、`repository` | 前两项必填。发布前写源码地址。 / Version and license are required. Add the source URL before publishing. |
+| `fuyu.runtime` | 明写 `"node"`。 / Set `"node"` explicitly. |
+| `fuyu.title`、`fuyu.summary` | 各写 `zh` 和 `en`。 / Supply `zh` and `en` for both. |
+| `fuyu.icon`、`fuyu.categories` | 图标放 `assets/`。至少写一个分类。 / Put the icon under `assets/`. Provide at least one category. |
+| `fuyu.points` | 例如 `{"kind":"island.page/v2","id":"main","title":{"zh":"计数","en":"Count"}}`。 / Register each surface with its kind, id and title. |
+| `fuyu.commands`、`fuyu.settings` | 用 Rust 清单的键名，例如 `opens_files`、`show_if`。 / Keep the Rust manifest spelling. |
+| `fuyu.settings_groups`、`fuyu.settings_blocks` | 和 `fuyu.points` 一起声明[自画设置块](#自画设置块)。 / Use with `fuyu.points` for custom settings blocks. |
+| `fuyu.provides`、`fuyu.uses` | 写完整服务名。工具补充能识别的调用。动态调用请手填。 / Use versioned service names. Add dynamic dependencies explicitly. |
+| `fuyu.systems`、`fuyu.memory_mb` | 系统可填 `windows`、`macos`，省略表示两端。Worker 老生代堆上限默认 64 MiB，可填 1–512，进程总内存另计。 / Omit platforms for both systems. The worker old-generation heap limit defaults to 64 MiB (1–512). Total process memory can be higher. |
+
+## 2. 写状态和界面 / State and views
+
+```ts
+import { definePlugin, view } from '@fuyu/plugin'
+
+export default definePlugin<{ count: number }, 'add'>({
+  initial: () => ({ count: 0 }),
+  view(state, surface, env) {
+    return view.button(env.text('count').replace('{n}', String(state.count)), 'add')
+  },
+  act(state, event) {
+    if (event === 'add') state.count++
+  }
+})
+```
+
+`text/zh.toml` 写 `count = "已点 {n} 次"`，`text/en.toml` 写 `count = "Clicks: {n}"`。两份键要相同，可以用一层分节。`initial` 只在没有存档时调用。状态和 `cx.remember` 各限 1 MiB。只放能往返 JSON 的值。需要保存大整数时，自己转成十进制字符串。保存失败会通知 `stateSaved`。`cx.memory` 只在内存里保留，传 `null` 清掉。
+
+Put `count = "已点 {n} 次"` in `text/zh.toml` and `count = "Clicks: {n}"` in `text/en.toml`. Both tables need matching keys and support one section level. `initial` runs only without a saved state. State and `cx.remember` each have a 1 MiB limit. Use JSON values and store large integers as decimal strings. `stateSaved` receives save failures. Clear volatile memory with `cx.remember(null)`.
+
+`view` 只读状态。`view.button(label, act)` 自动编码动作。给其他节点的 `on` 传 `view.action(act)`。`view.row` 和 `view.column` 接收子节点数组。可用节点以 `@fuyu/plugin` 导出的 `nodes` 为准，例如 `view.timeText({ clock: { ago: 1000n } })`。当前表里没有 `chat`、`sprite`、`canvas`。每棵树最多 500 个节点、12 层、256 KiB。`rows(state, surface, list, from, to, env)` 返回所需范围内的行，左闭右开。一次最多 60 行。只改行时调用 `cx.onlyRowsChanged(surface, list)`。
+
+Treat state as read-only in `view`. The button shortcut encodes actions. Use `view.action(act)` for an `on` prop. Rows and columns take child arrays. Check the exported `nodes` for available builders. The current list omits `chat`, `sprite` and `canvas`. A tree may have up to 500 nodes, 12 levels and 256 KiB. Return at most 60 rows for the half-open interval in `rows`. Use `cx.onlyRowsChanged(surface, list)` for a list-only refresh.
+
+按清单读设置时，从 `@fuyu/plugin` 导入 `readSettings`。把清单里的设置数组以 `as const` 声明，传给 `readSettings(cx.env, fields)`。TypeScript 会推断各键的类型。只在缺键时用默认值。没有默认值报 `not-found`。数字和数字字符串可以互读，其他类型错误报 `bad-params`。
+
+按钮和 `view.action` 只收可保存的 JSON 值。服务返回的 `bigint` 编号要先转十进制字符串，例如 `view.button('打开', { id: String(id) })`。处理动作时用 `BigInt(event.id)` 还原。列表宫格用 `cells.columns.count` 指定 1 到 32 列，或用 `cells.columns.least` 指定有限的正列宽。
+
+### 自画设置块
+
+在旧设置窗打开「插件」，选「标签预览」。改文字用普通表单，试颜色用插件画的按钮。运行 `fuyu plugin docs settings.page/v2` 或 `fuyu plugin docs settings.page` 查看两套完整例子。对照 [package.json](../examples/settings-view/node/package.json)、[入口](../examples/settings-view/node/src/index.ts)和 [Rust 写法](../GUIDE.md#自画设置块)。
+
+Open Plugins → Label preview in the classic settings window. Edit the text in a regular field and try a color in a custom block. Run `fuyu plugin docs settings.page/v2` for both examples.
+
+#### 声明 / Manifest
+
+把下面的项合进 `package.json` 的 `fuyu`，保留其他接入点。 / Merge into the existing `fuyu` object and keep other points.
+
+```json
+{
+  "fuyu": {
+    "runtime": "node",
+    "points": [
+      { "kind": "settings.page/v2", "id": "sample", "title": { "zh": "预览", "en": "Preview" } }
+    ],
+    "settings_groups": [
+      { "id": "labels", "title": { "zh": "标签", "en": "Label" } }
+    ],
+    "settings": [
+      { "key": "caption", "kind": "text", "section": "labels", "title": { "zh": "文字", "en": "Text" }, "default": "Fuyu", "max_length": 32 }
+    ],
+    "settings_blocks": [
+      {
+        "id": "swatch", "kind": "preview", "section": "labels", "order": 1,
+        "view_id": "sample", "watch": ["caption"], "height": 144,
+        "fallback": { "zh": "预览暂时不可用，上面仍能改文字。", "en": "Preview unavailable. You can still edit the text above." }
+      }
+    ]
+  }
+}
+```
+
+- 只加 `points` 时，旧窗自动补一个 `id` 和 `view_id` 都为 `sample` 的 `view` 块。仍要写 `view` 回调。Node 插件始终写 `"runtime": "node"`。
+- 要指定位置且不预览草稿，可把上例的块换成 `{"id":"swatch","kind":"view","view_id":"sample","section":"labels","order":1}`。普通项和块的 `section` 填组 id。组内按 `order` 从小到大排，默认 0。`height` 填 80 到 360 之间的整数逻辑像素，默认 160。`fallback` 可省，写时补齐非空的 `zh` 和 `en`。
+- 要显示普通表单里正在改的文字，用 `preview`。`watch` 默认空，填本插件已有的非密码设置键。`view` 也能用 `watch` 跟踪变化，但没有文字替换。
+
+A point alone gives you a `view` block with both ids set to `sample`. Provide a `view` callback and keep `"runtime": "node"`. Set `section` to a group id and `order` to an integer (ascending, default 0). Height is 80–360 logical pixels, default 160. Optional `fallback` needs both languages. Both kinds can watch local non-password keys. Only `preview` substitutes draft text.
+
+#### 画面、输入和离页 / View, input and cleanup
+
+把[中文](../examples/settings-view/node/text/zh.toml)和[英文](../examples/settings-view/node/text/en.toml)文案放到插件的 `text/`。下例只有一个入口。多页插件也要在 `view` 里用 `sample(surface)` 分流。宽高和深浅主题在 `env.frame.width`、`height`、`dark`。
+
+Use the sample text files in `text/`. For multiple points, route `view` by surface too. Read the size and theme from `env.frame`.
+
+```ts
+import { definePlugin, points, view, type Surface } from '@fuyu/plugin'
+
+const accented = new WeakSet<object>()
+
+function sample(surface: Surface) {
+  return surface.point === points.Settings && surface.id === 'sample' && surface.instance == null
+}
+
+export default definePlugin<object, 'toggle'>({
+  initial: () => ({}),
+  view(state, _surface, env) {
+    const caption = env.settings.caption
+    const text = typeof caption === 'string' ? caption : ''
+    const accent = accented.has(state)
+    return view.column([
+      view.form({
+        on: '',
+        sections: [{ rows: [{
+          key: 'caption', title: env.text('label'),
+          control: { status: { text, tone: accent ? 'accent' : 'plain' } }
+        }] }]
+      }),
+      view.button(env.text(accent ? 'restore' : 'highlight'), 'toggle')
+    ])
+  },
+  act(state, action, cx) {
+    const surface = cx.surface
+    if (action !== 'toggle' || !surface || !sample(surface) || !cx.env.isVisible(surface)) return
+    if (accented.has(state)) accented.delete(state)
+    else accented.add(state)
+    cx.redraw(surface)
+  },
+  visible(state, surface, visible) {
+    if (sample(surface) && !visible) accented.delete(state)
+  }
+})
+```
+
+`env.settings.caption` 是已生效的值。宿主校验并保存普通表单。插件收到设置变更时走 `settingsChanged(state, cx)`。**插件收不到草稿**。`WeakSet` 里的试色不会存进插件状态。自画块没有写回普通设置或丢弃表单草稿的接口。
+
+旧窗拿到树后，只在本地把 `watch` 里当前可编辑、校验通过的字符串填到同名 `form` 行的 `control.status.text`。颜色、普通文本节点和输入框不变。密码、文件、文件夹、隐藏或禁用的项不参与，数字、布尔值和数组也不转成文字。
+
+The plugin reads effective settings. Fuyu validates and saves the regular field. On the host, valid editable strings in `watch` replace only matching read-only status text. This excludes passwords, files, folders, hidden or disabled fields and non-string values. The plugin never receives form drafts. The temporary color stays out of saved state. A redraw neither saves nor discards a draft.
+
+另加筛选框时，扩展动作类型为 `'toggle' | 'filter'`，补齐文案，用 `view.input({ key: 'filter', name: env.text('filter'), on: view.action('filter') })`。先核对来源和可见性，再按动作分支。筛选分支只在 `typeof cx.value === 'string'` 时取输入。每个输入框的键要唯一，旧窗会关掉自动聚焦。
+
+`visible(state, surface, visible, cx)` 在显示时收到 `true`。离页或关窗收到 `false` 时清掉临时值，调用 `cx.watch` 返回的撤销函数停掉该页订阅。异步回调要保留原 `surface`，回来再查可见性并丢掉过期结果。重画用动作所属的 `sample`，即使块显示在其他插件页也一样。重开后，保存过的文字还在，颜色恢复。
+
+For custom inputs, use unique keys and `view.action`. Check the surface, visibility and `cx.value` type before using input. The classic window disables autofocus. Subscribe on show, then unsubscribe and clear temporary values on hide. Keep the original surface for delayed work and ignore stale results.
+
+#### 分页取行 / Paging
+
+例如把状态类型换成 `{ log: { id: string; title: string }[] }`，在 `initial` 里返回 `{ log: [] }`。用 `view.list({ id: 'log', total: state.log.length })` 报总数，在 `definePlugin` 的对象里加这个方法。
+
+For a list of entries with stable ids and titles, report the total in `view.list` and add this method to the plugin.
+
+```ts
+rows(state, surface, list, from, to, env) {
+  if (!sample(surface) || list !== 'log' || !env.isVisible(surface)) return []
+  return state.log.slice(from, Math.min(to, from + 60))
+    .map(({ id, title }) => ({ id, title: [{ text: title }] }))
+}
+```
+
+从 `from` 开始，不含 `to`。按顺序返回最多 60 行，行 id 不随排序改变。只改行内容用 `cx.onlyRowsChanged(surface, 'log')`。总数或页头变了用 `cx.redraw(surface)`。旧的 `cx.rowsChanged` 仍允许其他可见页自动重画。
+
+Return up to 60 rows in `[from, to)`, in order. Use `onlyRowsChanged` for row content, `redraw` for a new total or header. The older `rowsChanged` allows other visible surfaces to refresh.
+
+#### 排错 / Troubleshooting
+
+1. 找不到块时运行 `fuyu plugin check <dir>`，按报错下标查 `fuyu.points` 和 `fuyu.settings_blocks`。最多声明 4 个不同 id 的 `settings.page/v2`。每个 `view_id` 要指向本插件的设置接入点，每个点最多配一个块。块 id 不能与普通设置键、其他块或自动补出的块重名。名字非空，不含空白或控制字符。
+2. 在旧窗核对插件、分组和显示条件。插件没运行时点「启动并重试」。加载失败时看 `fallback` 并点「重试」。先查重复输入键、未知根节点和树的大小。分页出错再查列表 id、区间和行 id。
+3. Windows 和 macOS 共用接口。这里只核对了旧设置窗。新窗、动态选项和热更新后的原地刷新还要分别确认。[离屏图](../examples/settings-view/README.md)只展示 Node 回包，原生窗口的布局、键盘和焦点要在两端实测。
+
+Check the reported manifest entries with `fuyu plugin check <dir>`. Declare up to four distinct settings points. Use each local point at most once. Avoid collisions with setting keys and implicit blocks. Check visibility conditions, plugin status and tree validation before retrying. Windows and macOS share this API. Verify native behavior, the new window, dynamic choices and hot reload separately from the offscreen example.
+
+## 3. 调用和订阅 / Calls and subscriptions
+
+```ts
+import { definePlugin, TimerV1, view } from '@fuyu/plugin'
+
+export default definePlugin<{ time: string }, string>({
+  initial: () => ({ time: '' }),
+  start(_, cx) {
+    const timer = cx.service(TimerV1)
+    cx.run(timer.methods.now(), t => String(t.unixMs), err => String(err))
+    const off = cx.watch(TimerV1.events.clock, null, t => String(t.unixMs), err => err.code)
+    cx.onDispose(off)
+  },
+  view: state => view.text(state.time),
+  act(state, time) { state.time = time }
+})
+```
+
+回调同步执行。用 `cx.run` 把 Promise 结果送成新动作，`cx.post` 排入一个动作。停止时 `cx.signal` 中止，`cx.onDispose` 倒序清理。`cx.env.time()` 一次取 `unixMs`、`localMs`、`utcOffsetMinutes`。偏移量来自启动消息，在收到 `TimerV1` 的 `now` 答复或 `clock` 信号时更新。用 `unixMs` 表示时刻，`localMs` 只用来算当地日期。持续时间用毫秒。
+
+Keep lifecycle callbacks synchronous. Route Promise results through `cx.run` and enqueue actions with `cx.post`. Stop aborts `cx.signal` and runs disposal callbacks in reverse order. `cx.env.time()` samples the clock once. The UTC offset starts with the host value and updates on timer replies or clock signals. Use `unixMs` for instants, `localMs` for calendar calculations and milliseconds for durations.
+
+- `methods`、`states`、`events` 互相独立。`cx.service(TimerV1).now()` 也能调用方法。`cx.watch` 返回撤销函数，接收事件的回调第二个参数有 `watch` 和 `seq`。 / Queries, state and events have separate namespaces. `watch` returns an unsubscribe function. Callbacks get the subscription and sequence numbers.
+- `cx.watch` 的第四个参数是失败回调 `(failure, { watch, retrying }) => 动作`。`retrying` 为 `true` 时主程序会重连，保留原订阅。为 `false` 时订阅已结束。单条消息解码失败时没有这个字段，订阅仍在。
+- 第五个参数是缺失事件的回调 `({ watch, from, to }) => 动作`。缺失范围包含两端。可以重新读取当前数据，后续事件仍会送达。两个回调都可以省略，或返回 `undefined` 跳过动作。
+- 在 `start` 用 `cx.provide(契约, 实现)` 注册服务，并写入 `fuyu.provides`。实现接收请求和上下文，可以返回 Promise。流式方法用 `cx.part(value)`，调用方传 `{ onPart, signal }`。停止工作时监听 `cx.signal`。用 `cx.publish` 发布无参数的状态或事件。 / Register providers in `start` and list them in `fuyu.provides`. Implementations receive a request and context and may return a Promise. Send stream parts with `cx.part`. Callers pass `onPart` and an optional abort signal. Publishing currently accepts unfiltered signals only.
+- `ProcessV1.run` 和 `HttpServerV1.pending` 按普通方法调用。答复较大时，开发包会收齐各段并核对段数。直接 `await` 就能拿到完整结果。
+- 64 位字段和编号都用 `bigint`。数据库的 `1n` 是整数，`1` 是浮点数。图片和二进制用 `Uint8Array`。`await cx.blobs.read({ blob: id }, { release: true })` 分段读完并释放自己持有的 blob，默认限 64 MiB。借来的不要释放。 / Use `bigint` for 64-bit fields and ids. SQL distinguishes integer `1n` from real `1`. Use `Uint8Array` for binary data. The blob reader fetches chunks and optionally releases owned blobs, even on failure. Its default limit is 64 MiB. Keep release off for borrowed blobs.
+
+同时拿到多个自己的 blob，用 `cx.blobs.withOwned(ids, async () => ...)` 包住整个任务。任务失败也会逐个释放。借来的编号不放进去。读剪贴板历史的大记录用 `HistoryV1.methods.get_part` 对应的客户端方法。文字和 HTML 分开读，`offset` 从 `0n` 开始，下次传答复里的 `next`。没有下一段就结束。
+
+### 自己的窗口
+
+用 `fuyu plugin docs island` 或 `fuyu plugin docs IslandV1` 查。把下面两项合进 `package.json` 的 `fuyu`，保留原有的岛页。
+
+```json
+{
+  "uses": ["island/v1"],
+  "points": [
+    { "kind": "plugin-window/v1", "id": "doc", "title": { "zh": "文档", "en": "Document" } }
+  ]
+}
+```
+
+默认和具名实例都用 `open_window`。`open_instance` 是 Rust 的方法。下面用岛页按钮打开两份。按钮文案在 `text/zh.toml` 写 `open = "打开两扇窗"`，在 `text/en.toml` 写 `open = "Open both"`。
+
+```ts
+import { definePlugin, IslandV1, points, view } from '@fuyu/plugin'
+
+type Act = 'open' | { status: string }
+export default definePlugin<{ status: string }, Act>({
+  initial: () => ({ status: '' }),
+  start(state) { state.status = '' },
+  view(state, surface, env) {
+    if (surface.point === points.Window) return view.text(surface.id)
+    return view.column([view.button(env.text('open'), 'open'), view.text(state.status)])
+  },
+  act(state, action, cx) {
+    if (action !== 'open') {
+      state.status = action.status
+      return
+    }
+    const island = cx.service(IslandV1)
+    async function openBoth() {
+      await island.open_window({ window: 'doc' })
+      await island.open_window({ window: 'doc', instance: 'two' })
+      return island.windows()
+    }
+    cx.run(openBoth(), all => ({ status: all.map(w => w.id).join(', ') }), e => ({ status: String(e) }))
+  }
+})
+```
+
+开窗时 `window` 只填清单 id。画窗口时用 `surface.id` 区分 `doc` 和 `doc#two`。只关第二扇用 `island.close_window({ window: 'doc#two' })`，隐藏用 `island.update_window({ id: 'doc#two', visible: false })`。同样用 `cx.run` 接结果。
+
+示例只在打开后查一次。要跟踪变化，在 `start` 里订阅 `IslandV1.events.window_changed`，用 `cx.onDispose` 退订。隐藏仍占名额。开窗、恢复显示和开启点穿需要用户操作。移动后看事件里的 `info.bounds`，取消或漏事件后重查 `island.windows()`。见[两种写法和平台限制](../GUIDE.md#自己的窗口)和[完整的 Node 示例](../examples/window-control/src/index.ts)。
+
+#### 点 Mac 菜单栏项目打开弹窗
+
+把下面的条目并进 [package.json](../examples/menu-item/node/package.json#L20-L37) 的 `fuyu.points` 和 `fuyu.commands`。保留已有条目。左键点「便签」，浮屿就打开默认弹窗 `note`。在 `view` 里按 `surface.point === points.Window` 和 `surface.id === 'note'` 画内容。窗内按钮交给 `act`。不用再调一次 `open_window`。
+
+```json
+{
+  "fuyu": {
+    "runtime": "node",
+    "points": [{
+      "kind": "plugin-window/v1", "id": "note", "window": "popup",
+      "title": { "zh": "便签", "en": "Note" }
+    }],
+    "commands": [{
+      "id": "open", "title": { "zh": "打开便签", "en": "Open note" },
+      "view": "note", "mac_menu_anchor": "note",
+      "mac_menu_item": {
+        "title": { "zh": "便签", "en": "Note" },
+        "tooltip": { "zh": "查看提醒", "en": "Show reminder" },
+        "icon": "hash"
+      }
+    }]
+  }
+}
+```
+
+Rust 插件用同样的字段。[计数器的 Cargo.toml](../examples/menu-item/rust/Cargo.toml#L24-L44) 把两处 id 都换成了 `counter`。
+
+```toml
+[package.metadata.fuyu]
+points = [{ kind = "plugin-window/v1", id = "counter", window = "popup", title = { zh = "计数", en = "Count" } }]
+
+[[package.metadata.fuyu.commands]]
+id = "open"
+title = { zh = "打开计数器", en = "Open counter" }
+view = "counter"
+mac_menu_anchor = "counter"
+
+[package.metadata.fuyu.commands.mac_menu_item]
+title = { zh = "计数", en = "Count" }
+tooltip = { zh = "查看次数", en = "Show count" }
+icon = "hash"
+```
+
+在 Node 项目里用 `fuyu plugin check` 查字段。报错里有命令名和字段路径。菜单栏的回退提醒写到标准错误，不会让检查失败。用 `fuyu plugin docs plugin-window/v1` 或 `fuyu plugin docs island/v1` 看两份例子。
+
+- **显示什么**。插件要支持 Mac。按命令顺序，每插件只显示第一条有效的 `mac_menu_item`。里面只写 `title`、`tooltip`、`icon`。必填的 `title.zh` 和 `title.en` 各 1 到 12 个字符，首尾空格也算。不能全空白或含控制字符。
+- **提示和图标**。`tooltip` 可省，默认用命令标题。写时补齐 `zh` 和 `en` 字符串。去掉首尾空白后，空串或含控制字符就用短标题。最多显示 120 个字符。`icon` 可省，填内置名，如 `hash`。这里不读插件图片，找不到就只显示文字。
+- **点哪里**。左键在同一项上按下、松开才触发。右键、Control 点击和换包前的旧点击都无效。快捷键、托盘和插件自行开窗拿不到这次坐标。
+- **开哪一扇**。`view` 和 `mac_menu_anchor` 都放在命令上，填本插件所有接入点中唯一的默认 `popup` id。锚点用字符串，别填 `true` 或 `note#two`。`view_setting` 选到已有接入点时优先，否则看 `view`。没有锚点或目标不匹配时走普通命令。选中窗口就直接开关窗口，跳过 `command`。没选中窗口才调 `command`。
+- **放在哪里**。只定位新建的默认实例。目标写了 `at`、`at_setting`、`x`、`y` 或 `edge` 中任一项就不用菜单栏定位。固定位置写一对 `x`、`y`。`edge` 只给贴边小窗用。用户钉住的位置优先。浮屿按松开时的项目矩形选屏。点副屏上的项目，弹窗也在副屏。拿不到有效矩形或找不到屏幕时，普通弹窗按鼠标定位。
+- **再点一次**。已有窗口和隐藏后恢复的窗口不会挪到项目下方。再点通常收起，点穿时先恢复点击。菜单栏点击没有开窗回执。目标失效时可能直接忽略，其他拒绝由宿主记录并退回。别依赖插件收到失败通知。需要结果时，从用户操作里调上面的窗口服务，用 `cx.run` 接结果。
+
+Windows 忽略 `mac_menu_item` 和 `mac_menu_anchor`，仍可用普通命令。`in_tray` 单独控制托盘菜单。菜单栏点击不需要绑定快捷键。要给命令加默认快捷键用 `key`，Mac 优先用 `mac_key`。用户自己设的键优先。
+
+### 投递和回执
+
+- 在 `fuyu.commands` 的命令里写 `accepts: ["text", "files", "image", "url"]`。只写支持的种类。发送方先调 `cx.service(IntentsV1).find({ kind, count })`。选中后把原样的 `target` 和 `payload` 传给 `dispatch`。一次查询只投一个目标。接收方用 `command(state, name, cx)` 读 `cx.value`。图片用 `cx.run(cx.blobs.read({ blob: cx.value.image }), onRead)` 读，不要释放借来的图片。
+- 先订阅 `ServicesV1.events.changed`，再用 `cx.service(ServicesV1).resolve(names)` 取快照。只对 `ready` 开按钮。收到空名字列表、修订号跳过或 `eventsMissed` 时重新取全量。
+- 横幅用 `cx.banner` 和 `cx.hideBanner`。在 `bannerDelivery(state, id, delivery, cx)` 读 `cx.deliveryRevision` 和 `queued`、`shown`、`unavailable`。关闭另走 `bannerClosed`。
+- 发系统通知先订阅 `NotificationsV1.events.acted`。调用 `cx.service(NotificationsV1).show({ id, title, body, actions, replace })` 后，点击事件的 `seq` 等于回执的 `revision`。测试时从 `@fuyu/plugin/fake` 导入 `FakeBus`，在 `host.start()` 前调用 `new FakeBus(host)`。
+
+### 启动外部程序
+
+从 `@fuyu/plugin` 导入 `ProcessV1`，在 `fuyu.uses` 写入 `process/v1`。在 `start`、`act` 等同步回调里用 `cx.run` 接结果。不要给这些回调、`stop` 或 `cx.onDispose` 的清理函数加 `async`。宿主不会等异步清理结束。
+
+下面的例子在动作类型为 `string` 的插件里启动常驻程序。`program` 换成程序的完整路径。
+
+```ts
+const processes = cx.service(ProcessV1)
+cx.run(processes.keep({ id: 'worker', program }), job => String(job.pid), err => String(err))
+```
+
+单次任务用 `processes.run({ program, args: [] })`。常驻程序会跨休眠、插件重启和更新保留。主程序在插件停用或自己退出时清理。要提前结束，调用 `processes.let_go({ id: 'worker' })`。接口见 `sdk/system/machine/src/process.rs:481–509`。
+
+Node 插件共用一个进程。停用或崩溃只结束当前 Worker 时，直接用 `node:child_process` 启动的程序可能还在运行。长期任务请交给主程序。文件路径用 `cx.env.dataDir` 或 `import.meta.url` 拼出绝对路径，不依赖当前工作目录。
+
+`memory_mb` 限制每个 Worker 的 V8 老生代。Buffer 等外部内存仍占用整个进程的内存。进程耗尽内存或被回收时，同进程的其他 Node 插件也会中断。读大文件要分块，限制同时处理的份数。内联字节和 blob 都受 `cx.blobs.read` 的 `limit` 和 `signal` 约束。
+
+## 4. 测试和打包 / Test and bundle
+
+在项目里保存 `test/counter.test.mjs`。Node 22.12 开发机先执行 `fuyu plugin build`，再执行 `node --test`。假主程序也能直接接收用 ESM 写的插件。异步回调可用 `await host.settle()` 等当前事件循环的工作结束。文件读写等外部任务要等它们自己的完成信号。
+
+Save the following as `test/counter.test.mjs`. Run `fuyu plugin build` and then `node --test`. The fake also accepts an ESM definition directly. Use `await host.settle()` for queued continuations. Wait for explicit completion when testing external I/O.
+
+```js
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { page } from '@fuyu/plugin'
+import { fake } from '@fuyu/plugin/fake'
+import counter from '../target/fuyu/counter/plugin.mjs'
+
+test('count', () => {
+  const host = fake(counter).locale('en').start()
+  host.show(page())
+  host.click(page(), 'Clicks: 0')
+  assert.deepEqual(host.stop(), { count: 1 })
+})
+```
+
+`fuyu plugin check` 读取清单、对照文案、检查类型，并在内存里试打包。开发机用 Node 22.12 以上。若写 `engines.node`，范围要包含打包工具核对的 26.13.1。`fuyu plugin build` 输出目录，内有 `plugin.toml`、`plugin.mjs`、`assets/`、`THIRD_PARTY_NOTICES` 和可选说明。入口上限 5 MiB。工具把 SDK 和纯 JS 依赖一起打包，外部导入只留 Node 内置模块。
+
+`check` validates metadata, translations and types and tries an in-memory bundle. Use Node 22.12 or newer. If specified, `engines.node` must include the bundler baseline of 26.13.1. `build` writes a directory containing `plugin.toml`, `plugin.mjs` (up to 5 MiB), `assets/`, `THIRD_PARTY_NOTICES` and optional documents. The SDK and JS dependencies ship inside the entry. Only Node built-ins remain external.
+
+### 在主程序里调试
+
+`fuyu plugin dev` 监听改动并重编。用 `--app` 或 `FUYU_APP` 指向调试版主程序，没指定时只重编。安全模式下不会加载开发包。
+
+主程序的 Worker 会调用默认导出的 `createRuntime`，优先用 `turnJson` 处理消息。上面的模拟宿主可以测插件逻辑。开窗、点穿和多屏位置要在主程序里确认。
+
+开发机能打包，主程序仍可能提示「要先下载 Node」。首次加载开发包时，没查到这条路径会自动准备 Node。主程序成功接入市场的运行环境后，会用市场管理并校验的 Node，此时设置 `FUYU_NODE_PATH` 不会覆盖它。
+
+## 5. SDK 的宿主接口 / SDK host API
+
+从 `plugin.mjs` 取默认导出。每个 Worker 调用一次 `definition.createRuntime({ push, diagnostic })`。异步 `push(batch)` 用入口或运行时导出的 `stringifyWire(batch)` 编码。队列满时抛出带 `code: "busy"` 的错误，开发包会暂存并重试。关闭实例时调用 `runtime.dispose()`。
+
+宿主把原始 UTF-8 JSON 文本和消息条数传给 `runtime.turnJson(text, piece, count)`。`piece(text)` 依次收到前面的批次，返回值是最后一批，空批返回 `[]`。保留原文，普通 JSON 解析会丢失大整数精度和旧版小数的写法。
+
+需要传对象时，用入口导出的 `parseWire(text)` 读取消息，交给 `runtime.turn(batch)`，再用 `stringifyWire(batch)` 编码结果。已有调用方仍可用 `definition.turn(batch, push)`。同一份默认导出会复用第一次调用创建的实例。对象里的大整数用 `bigint`，传输时写成十进制 JSON 数字。SQLite 浮点数带标记，例如 `{"f":"1e0"}`。SDK 负责转换，插件代码仍用 `number`。
+
+Import the default definition from `plugin.mjs`. Create one runtime per instance. Pass original JSON text to `turnJson`. Send any earlier pieces before its returned final array. Encode asynchronous pushes using the entry's `stringifyWire` before crossing a worker boundary. Keep decimal integers and SQL real literals intact. `turn(batch)` is also available for in-process callers. Dispose the runtime when unloading.

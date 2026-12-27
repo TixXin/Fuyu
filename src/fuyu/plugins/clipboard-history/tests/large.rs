@@ -147,7 +147,7 @@ impl Db for Shelf {
         if rows.is_empty() {
             return self.inner.query(caller, request, out);
         }
-        Box::pin(async move { out.send(&Page { columns: Vec::new(), rows }) })
+        Box::pin(async move { out.send(&Page::new(Vec::new(), rows)) })
     }
 }
 
@@ -204,14 +204,14 @@ fn lent(blob: &FakeBlob, bytes: Vec<u8>) -> Option<Data> {
 }
 
 fn picture(world: &mut World, fake: &mut Fake<History>, bytes: usize) {
-    let content = Content { image: lent(&world.blob, png(bytes)), ..Content::default() };
-    world.copy(fake, Change { kinds: vec![Kind::Image], content, ..Change::default() });
+    let content = Content::new().with_image(lent(&world.blob, png(bytes)));
+    world.copy(fake, Change::new().with_kinds(vec![Kind::Image]).with_content(content));
 }
 
 fn copied(world: &mut World, fake: &mut Fake<History>, text: &str, html: Option<&str>) {
     let html = html.and_then(|html| lent(&world.blob, html.into()));
-    let content = Content { text: lent(&world.blob, text.into()), html, ..Content::default() };
-    world.copy(fake, Change { kinds: vec![Kind::Text, Kind::Html], content, ..Change::default() });
+    let content = Content::new().with_text(lent(&world.blob, text.into())).with_html(html);
+    world.copy(fake, Change::new().with_kinds(vec![Kind::Text, Kind::Html]).with_content(content));
 }
 
 fn says(fake: &mut Fake<History>, part: &str) -> bool {
@@ -326,7 +326,7 @@ fn a_long_entry_of_the_old_version_comes_over_whole() {
     world.fs.put("C:/old-home/clipboard-history.db", b"sqlite".to_vec());
     for cells in [vec![], vec![], vec!["1"], vec![]] {
         let rows = cells.into_iter().map(|cell: &str| vec![Value::Text(cell.to_owned())]).collect();
-        db.inner.answer(Page { columns: Vec::new(), rows });
+        db.inner.answer(Page::new(Vec::new(), rows));
     }
     let legacy = Arc::new(FakeLegacy::default());
     legacy.set_home("C:\\old-home");

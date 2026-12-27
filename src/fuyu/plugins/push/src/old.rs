@@ -20,7 +20,7 @@ pub struct Imported {
 
 async fn pace_if_large(timer: &dyn Timer, bytes: usize) -> bool {
     if bytes >= TURN_BYTES {
-        let _ = timer.wait(Caller::default(), Wait { millis: 0 }).await;
+        let _ = timer.wait(Caller::default(), Wait::new(0)).await;
         true
     } else {
         false
@@ -28,7 +28,7 @@ async fn pace_if_large(timer: &dyn Timer, bytes: usize) -> bool {
 }
 
 pub async fn fetch(legacy: Arc<dyn Legacy>, timer: Arc<dyn Timer>) -> Result<Option<Imported>, Failure> {
-    let wanted = Wanted { keys: vec![LEGACY_KEY.to_owned()] };
+    let wanted = Wanted::new(vec![LEGACY_KEY.to_owned()]);
     let settings = legacy.settings(Caller::default(), wanted).await?;
     if !settings.complete {
         return Ok(None);

@@ -36,11 +36,7 @@ impl MessagesPlugin {
         }
         let process = cx.service::<ProcessCalls>();
         let args = ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", SCRIPT];
-        let run = Run {
-            program: PROGRAM.to_owned(),
-            args: args.map(str::to_owned).to_vec(),
-            ..Run::default()
-        };
+        let run = Run::new(PROGRAM.to_owned()).with_args(args.map(str::to_owned).to_vec());
         cx.run(
             async move { process.run(Caller::default(), run).await },
             Act::Repaired,

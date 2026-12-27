@@ -146,20 +146,20 @@ pub async fn has_key(secrets: Arc<dyn Secrets>) -> Result<bool, BarkError> {
 pub async fn save_key(secrets: Arc<dyn Secrets>, raw: String) -> Result<(), BarkError> {
     let normalized = validate_key(&raw)?;
     secrets
-        .set(Caller::default(), Set { name: SECRET_NAME.to_owned(), value: normalized })
+        .set(Caller::default(), Set::new(SECRET_NAME.to_owned(), normalized))
         .await
         .map_err(|_| BarkError::KeyStore)
 }
 
 pub async fn delete_key(secrets: Arc<dyn Secrets>) -> Result<(), BarkError> {
     secrets
-        .remove(Caller::default(), Remove { name: SECRET_NAME.to_owned() })
+        .remove(Caller::default(), Remove::new(SECRET_NAME.to_owned()))
         .await
         .map_err(|_| BarkError::KeyStore)
 }
 
 async fn read_key(secrets: &dyn Secrets) -> Result<String, BarkError> {
-    match secrets.get(Caller::default(), Get { name: SECRET_NAME.to_owned(), plugin: None }).await {
+    match secrets.get(Caller::default(), Get::new(SECRET_NAME.to_owned()).with_plugin(None)).await {
         Ok(secret) => {
             let key = secret.value.trim().to_owned();
             if key.is_empty() { Err(BarkError::NoKey) } else { Ok(key) }
@@ -181,21 +181,18 @@ pub async fn send(
     let url = push_url(&server)?;
     let payload = push_body(&key, &title, &body, &group).to_string();
     drop(key);
-    let request = Request {
-        method: "POST".to_owned(),
-        url,
-        headers: vec![
+    let request = Request::new(url)
+        .with_method("POST".to_owned())
+        .with_headers(vec![
             ("Content-Type".to_owned(), "application/json".to_owned()),
             ("User-Agent".to_owned(), "Fuyu/push".to_owned()),
-        ],
-        body: vec![Part::Text { text: payload }],
-        receive: Receive::Text,
-        connect_timeout_ms: TIMEOUT_MS,
-        idle_timeout_ms: TIMEOUT_MS,
-        total_timeout_ms: TIMEOUT_MS,
-        proxy: ProxyChoice::User,
-        ..Request::default()
-    };
+        ])
+        .with_body(vec![Part::Text { text: payload }])
+        .with_receive(Receive::Text)
+        .with_connect_timeout_ms(TIMEOUT_MS)
+        .with_idle_timeout_ms(TIMEOUT_MS)
+        .with_total_timeout_ms(TIMEOUT_MS)
+        .with_proxy(ProxyChoice::User);
     let (out, heard) = collect::<Chunk>();
     net.request(Caller::default(), request, out).await.map_err(|_| BarkError::Unreachable)?;
     let chunks = heard.take().map_err(|_| BarkError::Unreachable)?;
@@ -204,7 +201,7 @@ pub async fn send(
     for chunk in chunks {
         match chunk {
             Chunk::Head { status: code, .. } => status = code,
-            Chunk::Text { text } if reply.len() < MAX_REPLY_BYTES => {
+            Chunk::Text { text, .. } if reply.len() < MAX_REPLY_BYTES => {
                 let take = MAX_REPLY_BYTES - reply.len();
                 let end = clip_utf8(&text, take);
                 reply.push_str(&text[..end]);

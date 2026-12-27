@@ -1,4 +1,5 @@
 mod area;
+mod chat;
 mod form;
 mod input;
 mod list;
@@ -25,6 +26,8 @@ use viewer::{ViewerKept, ViewerKey};
 
 #[derive(Default)]
 pub(crate) struct Kept {
+    chats: HashMap<String, chat::ChatKept>,
+    page_ids: HashSet<String>,
     pub inputs: HashMap<String, InputKept>,
     pub forms: HashMap<FormKey, FormKept>,
     pub lists: HashMap<String, ListKept>,
@@ -41,8 +44,19 @@ pub(crate) enum Renew {
     Rows(SharedString, Range<usize>),
 }
 
+impl Drop for Page {
+    fn drop(&mut self) {
+        self.shared.drawn.take();
+    }
+}
+
 impl Page {
     pub(crate) fn keep(&mut self, renew: &Renew, window: &mut Window, cx: &mut Context<Self>) {
+        if let Renew::Rows(name, _) = renew
+            && self.kept.lists.get(name.as_ref()).is_some_and(|list| !list.controls_changed)
+        {
+            return;
+        }
         let tree = self.tree.clone();
         let all = matches!(renew, Renew::All);
         let top = At::top(&self.shared);
@@ -92,6 +106,7 @@ impl Page {
         let popovers = popped.iter().map(|(one, _, _)| (one.of, Rc::clone(&one.content))).collect();
         let mut toasts = Vec::new();
 
+        let mut chats = HashSet::new();
         let mut inputs = HashSet::new();
         let mut forms = HashSet::new();
         let mut lives = HashSet::new();
@@ -103,6 +118,17 @@ impl Page {
         self.shared.drawn.borrow_mut().viewers.clear();
         for (found, row, new) in sources {
             let at = At { row: row.clone(), ..top.clone() };
+            let key = match &found {
+                Found::Input(input) => Some(&input.key),
+                Found::Textarea(area) => Some(&area.key),
+                _ => None,
+            };
+            if let Some(key) = key
+                && self.shared.typing.borrow().get(key).is_some_and(|old| old.row != row)
+            {
+                self.kept.inputs.remove(key);
+                self.kept.areas.remove(key);
+            }
             match found {
                 Found::Input(input) => {
                     inputs.insert(input.key.clone());
@@ -115,6 +141,12 @@ impl Page {
                     forms.insert(key.clone());
                     let entity = self.keep_form(key, form, &at, new, window, cx);
                     self.shared.drawn.borrow_mut().forms.insert(std::ptr::from_ref(form).addr(), entity);
+                }
+                Found::Chat(chat) => {
+                    chats.insert(chat.id.clone());
+                    if new {
+                        self.keep_chat(chat, cx);
+                    }
                 }
                 Found::Channel(channel) => {
                     lives.insert(channel.to_owned());
@@ -136,6 +168,7 @@ impl Page {
                 Found::List(_) | Found::Table(_) | Found::Timeline(_) | Found::Popover(_) | Found::Toast(_) => {}
             }
         }
+        self.kept.chats.retain(|key, _| chats.contains(key));
         self.keep_toasts(&toasts, cx);
         self.kept.inputs.retain(|key, _| inputs.contains(key));
         self.feed_lists(cx);
@@ -152,6 +185,7 @@ impl Page {
         });
         self.kept.lives.retain(|channel, _| lives.contains(channel));
         let mut drawn = self.shared.drawn.borrow_mut();
+        drawn.chats = self.kept.chats.iter().map(|(key, kept)| (key.clone(), kept.entity.clone())).collect();
         drawn.inputs = self.kept.inputs.iter().map(|(key, kept)| (key.clone(), kept.entity.clone())).collect();
         drawn.lists = self.kept.lists.iter().map(|(name, kept)| (name.clone(), kept.entity.clone())).collect();
         drawn.tables = self.kept.tables.iter().map(|(name, kept)| (name.clone(), kept.entity.clone())).collect();
@@ -159,5 +193,28 @@ impl Page {
         drawn.lives = self.kept.lives.clone();
         drawn.popovers = popovers;
         drawn.areas = self.kept.areas.iter().map(|(key, kept)| (key.clone(), kept.entity.clone())).collect();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fuyu_view::{List, button, row_item};
+    use gpui::TestAppContext;
+
+    #[gpui::test]
+    fn dropping_a_page_releases_a_list_with_child_controls(cx: &mut TestAppContext) {
+        let (_, cx) = cx.add_window_view(|_, _| Page::new(|_| {}));
+        let (list, shared) = cx.update(|window, cx| {
+            let page = cx.new(|_| Page::new(|_| {}));
+            page.update(cx, |page, cx| {
+                let row = row_item("a", "甲").button(button("打开").on("open"));
+                page.set(List::of("files", [row]).into(), window, cx);
+                (page.list("files").expect("the list is kept").downgrade(), Rc::downgrade(&page.shared))
+            })
+        });
+        cx.run_until_parked();
+        assert!(list.upgrade().is_none());
+        assert!(shared.upgrade().is_none());
     }
 }

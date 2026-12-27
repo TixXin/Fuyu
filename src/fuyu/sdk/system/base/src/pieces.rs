@@ -11,36 +11,55 @@ use crate::timer::Pace;
 const STRIDE: usize = 256 << 10;
 const LIGHTER: usize = 8;
 
-/// A UTF-8 text that arrives in pieces cut anywhere, even inside a letter.
+/// 分段接收 UTF-8 文本。一个字可以跨段。默认保留全部文字。
+/// 读大文件时用 [`Self::with_limit`] 限制内存，每段用 [`Self::take`] 取走完整的字。
 #[derive(Debug, Default)]
 pub struct Text {
     text: String,
-    cut: Vec<u8>,
+    cut: [u8; 4],
+    pending: usize,
+    taken: u64,
+    limit: Option<usize>,
 }
 
 impl Text {
-    /// How many bytes have come so far: where the next piece begins.
-    pub fn read(&self) -> u64 {
-        (self.text.len() + self.cut.len()) as u64
+    /// 最多保留这么多字节，包括还没收齐的字。每段处理完可以用 [`Self::take`] 腾出空间。
+    pub fn with_limit(bytes: usize) -> Self {
+        Self { limit: Some(bytes), ..Self::default() }
     }
 
-    /// Adds the next piece of a file of `size` bytes, and says whether that was the last one; an
-    /// empty piece is always the last. `None` when it is not UTF-8.
+    /// 已读的字节数，也是下一段的起点。
+    pub fn read(&self) -> u64 {
+        self.taken + (self.text.len() + self.pending) as u64
+    }
+
+    /// 加入下一段。空段或读到 `size` 字节时返回 `Some(true)`。
+    /// 不是 UTF-8、超过保留上限或分配失败时返回 `None`。
     pub fn add(&mut self, piece: &[u8], size: u64) -> Option<bool> {
-        let last = piece.is_empty() || self.read() + piece.len() as u64 >= size;
-        if self.read() == 0 && !last {
-            self.text.reserve_exact(usize::try_from(size).ok()?);
+        let last = piece.is_empty() || self.read().checked_add(piece.len() as u64)? >= size;
+        let extra = self.pending.checked_add(piece.len())?;
+        let needed = self.text.len().checked_add(extra)?;
+        let limit = self.limit.unwrap_or(usize::MAX);
+        if needed > limit {
+            return None;
+        }
+        if needed > self.text.capacity() {
+            let growth = self.text.capacity().saturating_mul(2).min(limit);
+            self.text
+                .try_reserve_exact(needed.max(growth) - self.text.len())
+                .ok()?;
         }
         let mut rest = piece;
-        while !self.cut.is_empty()
+        while self.pending > 0
             && let Some((first, after)) = rest.split_first()
         {
-            self.cut.push(*first);
+            *self.cut.get_mut(self.pending)? = *first;
+            self.pending += 1;
             rest = after;
-            match std::str::from_utf8(&self.cut) {
+            match std::str::from_utf8(&self.cut[..self.pending]) {
                 Ok(letter) => {
                     self.text.push_str(letter);
-                    self.cut.clear();
+                    self.pending = 0;
                 }
                 Err(broken) if broken.error_len().is_none() => {}
                 Err(_) => return None,
@@ -48,14 +67,77 @@ impl Text {
         }
         let (whole, cut) = rest.split_at(rest.len() - unfinished(rest));
         self.text.push_str(std::str::from_utf8(whole).ok()?);
-        self.cut.extend_from_slice(cut);
-        (!last || self.cut.is_empty()).then_some(last)
+        if !cut.is_empty() {
+            self.cut[..cut.len()].copy_from_slice(cut);
+            self.pending = cut.len();
+        }
+        (!last || self.pending == 0).then_some(last)
     }
 
-    /// The text so far.
+    /// 取出已收齐的字。跨段的半个字留给下一段，[`Self::read`] 仍返回累计字节数。
+    pub fn take(&mut self) -> String {
+        self.taken += self.text.len() as u64;
+        std::mem::take(&mut self.text)
+    }
+
+    /// 返回还没取走的文字。
     pub fn done(self) -> String {
         self.text
     }
+}
+
+/// 分段读取 UTF-8 文件。read 接收偏移和本段字节上限，返回本段内容和整个文件的字节数。
+/// 接收方只会拿到完整字符。文件变长、变短或提前结束都报错。
+pub async fn each_utf8<F: Future<Output = Result<(crate::Content, u64), crate::Failure>>>(
+    limit: u64,
+    mut read: impl FnMut(u64, u64) -> F,
+    mut take: impl FnMut(&str) -> Result<(), crate::Failure>,
+) -> Result<u64, crate::Failure> {
+    use crate::{Content, Failure};
+    let bad = || Failure::new(Failure::BAD_RESULT, "invalid UTF-8 or inconsistent file size");
+    let mut text = Text::with_limit(STRIDE + 4);
+    let mut expected = None;
+    loop {
+        let offset = text.read();
+        let length = (STRIDE as u64).min(limit.saturating_sub(offset).max(1));
+        let (content, size) = read(offset, length).await?;
+        if size > limit {
+            return Err(Failure::new(Failure::TOO_LARGE, "file exceeds read limit"));
+        }
+        let bytes = match content {
+            Content::Bytes(bytes) => bytes.0,
+            Content::Text(text) => text.into_bytes(),
+            _ => return Err(bad()),
+        };
+        let count = bytes.len() as u64;
+        if expected.replace(size).is_some_and(|old| old != size)
+            || count > length || count > size.saturating_sub(offset) || (count == 0 && offset != size)
+        {
+            return Err(bad());
+        }
+        let done = text.add(&bytes, size).ok_or_else(bad)?;
+        let part = text.take();
+        if !part.is_empty() {
+            take(&part)?;
+        }
+        if done {
+            return Ok(size);
+        }
+    }
+}
+
+/// 收齐各段后返回完整文字，最多 limit 字节。
+pub async fn read_utf8<F: Future<Output = Result<(crate::Content, u64), crate::Failure>>>(
+    limit: u64,
+    read: impl FnMut(u64, u64) -> F,
+) -> Result<String, crate::Failure> {
+    let mut result = String::new();
+    each_utf8(limit, read, |part| {
+        result.try_reserve(part.len()).map_err(|_| crate::Failure::new(crate::Failure::TOO_LARGE, "cannot allocate text"))?;
+        result.push_str(part);
+        Ok(())
+    }).await?;
+    Ok(result)
 }
 
 fn unfinished(bytes: &[u8]) -> usize {
@@ -248,6 +330,22 @@ mod tests {
             assert_eq!(text.done(), whole);
         }
         assert_eq!(Text::default().add(b"", 0), Some(true));
+    }
+
+    #[test]
+    fn only_received_bytes_need_room_even_when_the_file_is_huge() {
+        let mut text = Text::default();
+        assert_eq!(text.add(b"a", u64::MAX), Some(false));
+        assert_eq!(text.done(), "a");
+        let mut text = Text::with_limit(4);
+        assert_eq!(text.add(b"a\xf0\x9f", u64::MAX), Some(false));
+        assert_eq!(text.add(b"\x99\x82", 5), None);
+        assert_eq!(text.take(), "a");
+        assert_eq!(text.read(), 3);
+        assert_eq!(text.add(b"\x99\x82", 5), Some(true));
+        assert_eq!(text.take(), "🙂");
+        assert_eq!(text.read(), 5);
+        assert!(text.done().is_empty());
     }
 
     #[test]

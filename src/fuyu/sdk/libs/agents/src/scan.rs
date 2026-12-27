@@ -78,7 +78,7 @@ pub struct Scanned {
 }
 
 async fn inside(fs: &dyn Fs, path: &str, kind: Kind) -> Vec<String> {
-    let Ok(listing) = fs.list(Caller::default(), At { path: path.to_owned() }).await else { return Vec::new() };
+    let Ok(listing) = fs.list(Caller::default(), At::new(path.to_owned())).await else { return Vec::new() };
     let entries = listing.entries.into_iter().filter(|one| one.kind == kind);
     entries.map(|one| format!("{path}/{}", one.name)).collect()
 }
@@ -131,7 +131,7 @@ pub(crate) async fn bytes(fs: &dyn Fs, read: Read) -> Option<Vec<u8>> {
 
 /// The beginning of a text file: the whole lines within its first `limit` bytes.
 pub async fn head(fs: &dyn Fs, path: &str, limit: u64) -> Option<String> {
-    let read = Read { path: path.to_owned(), length: Some(limit), ..Read::default() };
+    let read = Read::new(path.to_owned()).with_length(Some(limit));
     let bytes = bytes(fs, read).await?;
     let end =
         if u64::try_from(bytes.len()).ok()? < limit { bytes.len() } else { bytes.iter().rposition(|byte| *byte == b'\n')? + 1 };
@@ -141,7 +141,7 @@ pub async fn head(fs: &dyn Fs, path: &str, limit: u64) -> Option<String> {
 async fn statuses(fs: &dyn Fs, paths: &[String]) -> Vec<Option<FileStatus>> {
     let mut found = Vec::with_capacity(paths.len());
     for chunk in paths.chunks(MAX_STAT) {
-        let answer = fs.stat(Caller::default(), Stat { paths: chunk.to_vec() }).await.unwrap_or_default();
+        let answer = fs.stat(Caller::default(), Stat::new(chunk.to_vec())).await.unwrap_or_default();
         found.extend((0..chunk.len()).map(|at| answer.get(at).filter(|one| one.state == State::Present).cloned()));
     }
     found
@@ -160,7 +160,7 @@ pub async fn look(fs: &dyn Fs, paths: &[String]) -> Vec<Stamp> {
 pub async fn tail(fs: &dyn Fs, path: &str, limit: u64) -> Option<String> {
     let (size, _) = look(fs, &[path.to_owned()]).await.pop().flatten()?;
     let offset = size.saturating_sub(limit);
-    let read = Read { path: path.to_owned(), offset, length: Some(limit), ..Read::default() };
+    let read = Read::new(path.to_owned()).with_offset(offset).with_length(Some(limit));
     let bytes = bytes(fs, read).await?;
     let from = if offset == 0 { 0 } else { bytes.iter().position(|byte| *byte == b'\n')? + 1 };
     Some(String::from_utf8_lossy(&bytes[from..]).into_owned())
@@ -247,7 +247,7 @@ pub(crate) fn merge(
                 if old || cleared.get(&one.id).is_some_and(|cleared| one.at_ms <= *cleared) {
                     continue;
                 }
-                list.push(Session { id: one.id.clone(), started_ms: one.at_ms, ..Session::default() });
+                list.push(Session::new(one.id.clone()).with_started_ms(one.at_ms));
                 (list.len() - 1, true)
             }
         };

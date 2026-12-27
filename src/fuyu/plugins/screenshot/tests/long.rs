@@ -11,7 +11,7 @@ fn rolling(desk: &Desk, fake: &mut Fake<Screenshot>) {
 }
 
 fn told(fake: &mut Fake<Screenshot>, what: What) {
-    fake.emit(ScreenPickV1::picked(), &Picked { session: 1001, what });
+    fake.emit(ScreenPickV1::picked(), &Picked::new(1001, what));
 }
 
 fn said(fake: &Fake<Screenshot>) -> String {
@@ -57,7 +57,7 @@ fn a_long_picture_asked_to_be_saved_goes_to_the_folder() {
     let mut fake = desk.start();
     rolling(&desk, &mut fake);
     let shot = desk.shot();
-    told(&mut fake, What::Button { button: "save".to_owned(), shot });
+    told(&mut fake, What::button("save".to_owned(), shot));
     assert!(said(&fake).contains("已保存"), "{}", said(&fake));
     assert!(desk.clipboard.content().image.is_none());
 }
@@ -68,7 +68,7 @@ fn a_long_picture_that_cannot_be_saved_stays_in_the_history_or_on_the_clipboard(
     let mut fake = desk.fake().setting("saveFolder", "relative").start();
     rolling(&desk, &mut fake);
     let shot = desk.shot();
-    told(&mut fake, What::Button { button: "save".to_owned(), shot });
+    told(&mut fake, What::button("save".to_owned(), shot));
     assert_eq!(said(&fake), "没存上，长图先放进了截图历史");
     assert!(desk.saved_paths().iter().any(|path| path.starts_with("history/")));
     assert!(desk.clipboard.content().image.is_none());
@@ -77,7 +77,7 @@ fn a_long_picture_that_cannot_be_saved_stays_in_the_history_or_on_the_clipboard(
     let mut fake = desk.fake().setting("saveFolder", "relative").setting("historyDays", 0).start();
     rolling(&desk, &mut fake);
     let shot = desk.shot();
-    told(&mut fake, What::Button { button: "save".to_owned(), shot });
+    told(&mut fake, What::button("save".to_owned(), shot));
     assert_eq!(said(&fake), "没存上，长图复制到剪贴板了");
     assert!(desk.clipboard.content().image.is_some());
 }
@@ -92,6 +92,6 @@ fn a_long_picture_that_is_given_up_or_fails_leaves_nothing_behind() {
     assert!(desk.saved_paths().is_empty());
 
     rolling(&desk, &mut fake);
-    fake.emit(ScreenPickV1::picked(), &Picked { session: 1002, what: What::Failed { reason: "no frame".to_owned(), open: false } });
+    fake.emit(ScreenPickV1::picked(), &Picked::new(1002, What::failed("no frame".to_owned(), false)));
     assert_eq!(said(&fake), "长截图没能开始");
 }

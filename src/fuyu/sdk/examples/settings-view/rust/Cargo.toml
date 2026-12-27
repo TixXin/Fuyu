@@ -1,0 +1,35 @@
+[package]
+name = "settings-view-rust"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+fuyu-plugin = { path = "../../../plugin" }
+serde = { version = "1", features = ["derive"] }
+
+[workspace]
+
+[package.metadata.fuyu]
+runtime = "rust"
+id = "@sample/settings-view-rust"
+title = { zh = "标签预览", en = "Label preview" }
+summary = { zh = "给标签试一试强调色。", en = "Try an accent color on your label." }
+icon = "assets/icon.svg"
+categories = ["tools"]
+points = [
+  { kind = "settings.page/v2", id = "sample", title = { zh = "预览", en = "Preview" } },
+]
+settings_groups = [
+  { id = "labels", title = { zh = "标签", en = "Label" } },
+]
+settings = [
+  { key = "caption", kind = "text", section = "labels", title = { zh = "文字", en = "Text" }, default = "Fuyu", max_length = 32 },
+]
+settings_blocks = [
+  { id = "swatch", kind = "preview", section = "labels", order = 1, view_id = "sample", watch = ["caption"], height = 144, fallback = { zh = "预览暂时不可用，上面仍能改文字。", en = "Preview unavailable. You can still edit the text above." } },
+]

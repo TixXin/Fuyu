@@ -167,18 +167,16 @@ pub async fn agy(host: &Host, facts: &Facts, proxy: Option<String>, now: i64) ->
         return None;
     }
     let folder = host.scratch(facts).await;
-    let run = Run {
-        program: "agy".to_owned(),
-        args: ["usage", "--output-format", "json"]
+    let run = Run::new("agy".to_owned())
+        .with_args(["usage", "--output-format", "json"]
             .map(str::to_owned)
-            .to_vec(),
-        cwd: Some(folder),
-        env,
-        env_remove: Vec::new(),
-        stdin: Some(String::new()),
-        timeout_ms: Some(AGY_TIMEOUT_MS),
-        max_output: Some(256 * 1024),
-    };
+            .to_vec())
+        .with_cwd(Some(folder))
+        .with_env(env)
+        .with_env_remove(Vec::new())
+        .with_stdin(Some(String::new()))
+        .with_timeout_ms(Some(AGY_TIMEOUT_MS))
+        .with_max_output(Some(256 * 1024));
     let output = host.run(run).await?;
     parse::agy(&output.stdout, now)
 }

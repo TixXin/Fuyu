@@ -298,7 +298,7 @@ fn only_one_download_runs_at_a_time_and_a_stopped_question_stays_unanswered() {
     look(&mut fake, 1, "100 usd to cny");
     look(&mut fake, 2, "200 usd to cny");
     assert_eq!(net_calls(&fake).len(), 1);
-    fake.emit(SearchSourceV1::asked(), &Asked::Stop(Stop { query: 1 }));
+    fake.emit(SearchSourceV1::asked(), &Asked::Stop(Stop::new(1)));
     fail_net(&mut fake);
     assert!(answers_for(&world, 1).is_empty());
     assert_eq!(answers_for(&world, 2), [0]);

@@ -1,16 +1,17 @@
-use std::{path::PathBuf, rc::Rc, sync::Arc};
+use std::{cell::RefCell, collections::HashMap, path::PathBuf, rc::Rc, sync::Arc};
 
 use app_shell_core::{
     arbiter::{
         attention::Cause,
         banner::{Banner, Button, Closed},
+        desk::Reply,
         lane::Lane,
     },
     bar::gestures::Gesture,
     place::Position,
 };
-use app_shell_ui::{Deed, HeaderEntry, Host, Notice as Shown, PageEntry};
-use app_system_base::timer::{DueSink, Timer};
+use app_shell_ui::{Deed, HeaderEntry, Host, Notice as Shown, PageEntry, SizeChange};
+use app_system_base::timer::{DueSink, Presentation, Timer};
 use fuyu_system_base::timer::{Due, Notice};
 use futures::channel::mpsc::UnboundedSender;
 use gpui::{AnyElement, App, Pixels, SharedString, Size, Window};
@@ -34,8 +35,39 @@ const DISMISS: &str = "dismiss";
 const LATER_MS: u64 = 5 * 60_000;
 
 pub enum Ring {
-    Rang { owner: String, id: String, notice: Notice },
+    Rang { owner: String, id: String, notice: Notice, ticket: Option<Presentation> },
     Over { owner: String, id: String },
+}
+
+#[derive(Clone, Default)]
+pub struct Queued(Rc<RefCell<HashMap<String, Presentation>>>);
+
+impl Queued {
+    pub fn offer(&self, key: String, ticket: Option<Presentation>, show: impl FnOnce() -> Reply) {
+        if ticket.as_ref().is_some_and(|ticket| !ticket.current()) {
+            return;
+        }
+        self.forget(&key);
+        let reply = show();
+        let Some(ticket) = ticket else { return };
+        match reply {
+            Reply::Shown => ticket.show(|| true),
+            Reply::Queued { .. } => {
+                self.0.borrow_mut().insert(key, ticket);
+            }
+            Reply::Nowhere | Reply::Refused(_) => {}
+        }
+    }
+
+    fn shown(&self, key: &str) {
+        if let Some(ticket) = self.0.borrow_mut().remove(key) {
+            ticket.show(|| true);
+        }
+    }
+
+    pub fn forget(&self, key: &str) {
+        self.0.borrow_mut().remove(key);
+    }
 }
 
 pub struct Bells {
@@ -43,13 +75,23 @@ pub struct Bells {
     pub chime: Arc<Chime>,
 }
 
-impl DueSink for Bells {
-    fn due(&self, owner: &str, due: &Due, notice: &Notice) {
-        if let Some(sound) = &notice.sound {
+impl Bells {
+    fn offer(&self, owner: &str, due: &Due, notice: &Notice, ticket: Option<Presentation>) {
+        if ticket.as_ref().is_none_or(|ticket| ticket.first) && let Some(sound) = &notice.sound {
             self.chime.ring(&key(owner, &due.id), sound, notice.repeat);
         }
-        let ring = Ring::Rang { owner: owner.to_owned(), id: due.id.clone(), notice: notice.clone() };
+        let ring = Ring::Rang { owner: owner.to_owned(), id: due.id.clone(), notice: notice.clone(), ticket };
         drop(self.events.unbounded_send(Event::Ring(ring)));
+    }
+}
+
+impl DueSink for Bells {
+    fn due(&self, owner: &str, due: &Due, notice: &Notice) {
+        self.offer(owner, due, notice, None);
+    }
+
+    fn present(&self, owner: &str, due: &Due, notice: &Notice, ticket: Presentation) {
+        self.offer(owner, due, notice, Some(ticket));
     }
 
     fn dismiss(&self, owner: &str, id: &str) {
@@ -88,13 +130,16 @@ fn press(timer: &Timer, key: &str, action: &str) {
 }
 
 pub struct Desktop {
+    pub notices: Arc<app_shell_settings::Desk>,
     pub plugins: Rc<dyn Host>,
     pub engine: Running,
     pub events: UnboundedSender<Event>,
     pub card_keys: Arc<CardKeys>,
     pub last_page: Noted<String>,
     pub position: Noted<Option<Position>>,
+    pub sizes: UnboundedSender<SizeChange>,
     pub slips: Arc<Slips>,
+    pub queued: Queued,
 }
 
 impl Desktop {
@@ -110,16 +155,50 @@ impl Desktop {
 }
 
 impl Host for Desktop {
+    fn toggle_notices(&self, cx: &mut App) {
+        let desk = self.notices.clone();
+        cx.background_executor().spawn(async move {
+            if let Err(error) = desk.toggle_notices() {
+                log::warn!("could not change notice pause: {error}");
+            }
+        }).detach();
+    }
+
+    fn demoted(&self, plugin: String, demotion: app_shell_core::arbiter::attention::Demotion, cx: &mut App) {
+        let desk = self.notices.clone();
+        cx.background_executor().spawn(async move {
+            if let Err(error) = desk.remember_demotion(&plugin, demotion) {
+                log::warn!("could not keep notice demotion: {error}");
+            }
+        }).detach();
+    }
+
     fn page(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
         self.plugins.page(page, size, window, cx)
+    }
+
+    fn page_picture(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
+        self.plugins.page_picture(page, size, window, cx)
     }
 
     fn banner(&self, plugin: &str, id: &str, window: &mut Window, cx: &mut App) -> AnyElement {
         self.plugins.banner(plugin, id, window, cx)
     }
 
+    fn inspect_banner(&self, banner: &Banner, action: &str, cx: &mut App) -> bool {
+        self.plugin_banner(&banner.plugin) && self.plugins.inspect_banner(banner, action, cx)
+    }
+
+    fn dismiss_action(&self, banner: &Banner) -> Option<String> {
+        offer::dismiss_action(banner)
+    }
+
     fn utc_offset_minutes(&self) -> i32 {
         self.plugins.utc_offset_minutes()
+    }
+
+    fn plugin_banner(&self, plugin: &str) -> bool {
+        plugin != FUYU && self.plugins.plugin_banner(plugin)
     }
 
     fn settings_wanted(&self, _: &mut App) {
@@ -154,6 +233,10 @@ impl Host for Desktop {
         self.plugins.line_over(key, revision, cx);
     }
 
+    fn banner_seen(&self, visible: Option<(&str, &str)>, cx: &mut App) {
+        self.plugins.banner_seen(visible, cx);
+    }
+
     fn banner_read(&self, plugin: &str, id: &str, read: bool, cx: &mut App) {
         self.plugins.banner_read(plugin, id, read, cx);
     }
@@ -169,6 +252,14 @@ impl Host for Desktop {
             (Gesture::Command { plugin, command }, Some(engine)) => engine.press(plugin, command),
             _ => log::info!("nothing answers the gesture {gesture:?}"),
         }
+    }
+
+    fn visit_ended(&self) {
+        drop(self.events.unbounded_send(Event::Folded));
+    }
+
+    fn resized(&self, change: SizeChange, _: &mut App) {
+        drop(self.sizes.unbounded_send(change));
     }
 
     fn position_kept(&self, _: &App) -> Option<Position> {
@@ -204,6 +295,16 @@ impl Host for Desktop {
                 let last_page = self.last_page.clone();
                 cx.background_executor().spawn(async move { last_page.save() }).detach();
             }
+            Deed::BannerPressed { plugin, id, action } if plugin == FUYU && id.starts_with(crate::handed::CHOOSE) => {
+                if let Ok(index) = id[crate::handed::CHOOSE.len()..].parse() {
+                    drop(self.events.unbounded_send(Event::FileChoice(index, action.parse().ok())));
+                }
+            }
+            Deed::BannerClosed { plugin, id, .. } if plugin == FUYU && id.starts_with(crate::handed::CHOOSE) => {
+                if let Ok(index) = id[crate::handed::CHOOSE.len()..].parse() {
+                    drop(self.events.unbounded_send(Event::FileChoice(index, None)));
+                }
+            }
             Deed::BannerPressed { plugin, id, action } if plugin == FUYU && offer::is_key(&id) => {
                 drop(self.events.unbounded_send(Event::Offer(Told::Pressed { key: id, action })));
             }
@@ -211,7 +312,15 @@ impl Host for Desktop {
                 Some(event) => drop(self.events.unbounded_send(event)),
                 None => self.answer(id, action, cx),
             },
-            Deed::BannerClosed { plugin, id, why: Closed::Dismissed } if plugin == FUYU && read(&id).is_some() => self.answer(id, DISMISS.to_owned(), cx),
+            Deed::BannerShown { plugin, id } if plugin == FUYU && read(&id).is_some() => self.queued.shown(&id),
+            Deed::BannerClosed { plugin, id, why } if plugin == FUYU && read(&id).is_some() => {
+                self.queued.forget(&id);
+                if why == Closed::Dismissed {
+                    self.answer(id, DISMISS.to_owned(), cx);
+                } else {
+                    self.plugins.told(Deed::BannerClosed { plugin, id, why }, cx);
+                }
+            }
             Deed::Toast(errand) => self.slips.send(errand),
             Deed::ToastOpened { plugin, id } if plugin == FUYU => {
                 drop(self.events.unbounded_send(Event::Slip(Slip::Opened { plugin, id: id.clone() })));
@@ -251,8 +360,8 @@ mod tests {
     }
 
     fn notice(actions: &[&str], snooze: bool) -> Notice {
-        let actions = actions.iter().map(|id| Action { id: (*id).to_owned(), label: id.to_uppercase() }).collect();
-        Notice { title: "tea".into(), actions, snooze, ..Notice::default() }
+        let actions = actions.iter().map(|id| Action::new((*id).to_owned(), id.to_uppercase())).collect();
+        Notice::new("tea".into()).with_actions(actions).with_snooze(snooze)
     }
 
     #[test]
@@ -264,6 +373,44 @@ mod tests {
         let plain = banner("@a/b", "tea", &notice(&[], false), Lang::En).banner;
         assert_eq!((plain.lane, plain.cause), (Lane::Ongoing, Cause::Timer));
         assert_eq!(read("mood"), None);
+    }
+
+    #[test]
+    fn a_queued_banner_recovers_until_the_island_says_it_was_shown() {
+        let folder = tempfile::tempdir().unwrap();
+        let (events, mut inbox) = futures::channel::mpsc::unbounded();
+        let bells = Arc::new(Bells { events, chime: Arc::new(Chime::new(folder.path().join("sounds"))) });
+        let open = || Timer::new(Setup {
+            file: Some(folder.path().join("timer.json")),
+            clock: Arc::new(SystemClock),
+            events: Arc::new(Streams::default()),
+            due: bells.clone(),
+            threaded: false,
+            #[cfg(windows)]
+            messages: None,
+        });
+        let timer = open();
+        timer.after("a", After::new("tea".into(), 0).with_notice(Some(notice(&[], false)))).unwrap();
+        timer.step();
+        let queued = Queued::default();
+        let id = key("a", "tea");
+        let mut receive = || {
+            let Ok(Event::Ring(Ring::Rang { ticket: Some(ticket), .. })) = inbox.try_recv() else {
+                panic!("a notice should reach the island");
+            };
+            queued.offer(id.clone(), Some(ticket), || Reply::Queued { ahead: 1 });
+        };
+        receive();
+        timer.step();
+        drop(timer);
+        let timer = open();
+        timer.step();
+        receive();
+        queued.shown(&id);
+        timer.step();
+        drop(timer);
+        open().step();
+        assert!(inbox.try_recv().is_err());
     }
 
     #[test]
@@ -279,12 +426,12 @@ mod tests {
             messages: None,
         });
         for (action, id) in [("press done", "tea"), (LATER, "egg")] {
-            timer.after("@a/b", After { id: id.into(), millis: 1, notice: Some(notice(&["done"], true)) }).unwrap();
+            timer.after("@a/b", After::new(id.into(), 1).with_notice(Some(notice(&["done"], true)))).unwrap();
             std::thread::sleep(std::time::Duration::from_millis(20));
             timer.step();
             press(&timer, &key("@a/b", id), action);
         }
         assert_eq!(*heard.0.lock().unwrap(), ["rang ring @a/b tea", "over ring @a/b tea", "rang ring @a/b egg", "over ring @a/b egg"]);
-        assert!(timer.cancel("@a/b", &fuyu_system_base::timer::Cancel { id: "egg".into() }).unwrap(), "it rings again later");
+        assert!(timer.cancel("@a/b", &fuyu_system_base::timer::Cancel::new("egg".into())).unwrap(), "it rings again later");
     }
 }

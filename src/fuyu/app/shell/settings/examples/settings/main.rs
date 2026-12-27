@@ -12,7 +12,6 @@ use image::{RgbaImage, imageops::replace};
 
 type Done<T> = Result<T, Box<dyn std::error::Error>>;
 
-const TALL: f32 = 860.0;
 const GAP: u32 = 16;
 const FRAMES: u32 = 25;
 
@@ -21,19 +20,22 @@ struct Sample {
     skin: Skin,
     lang: Lang,
     width: f32,
+    height: f32,
 }
 
-fn samples() -> [Sample; 3] {
-    let of = |look, skin, lang, width| Sample {
+fn samples() -> [Sample; 4] {
+    let of = |look, skin, lang, width, height| Sample {
         look,
         skin,
         lang,
         width,
+        height,
     };
     [
-        of(Look::Dark, Skin::Default, Lang::Zh, 980.0),
-        of(Look::Light, Skin::Default, Lang::En, 980.0),
-        of(Look::Dark, Skin::Onyx, Lang::En, 480.0),
+        of(Look::Dark, Skin::Default, Lang::Zh, 1120.0, 760.0),
+        of(Look::Light, Skin::Default, Lang::En, 760.0, 600.0),
+        of(Look::Dark, Skin::Default, Lang::Zh, 680.0, 420.0),
+        of(Look::Dark, Skin::Onyx, Lang::En, 480.0, 400.0),
     ]
 }
 
@@ -52,7 +54,7 @@ async fn shoot(
     words: &'static str,
     cx: &mut AsyncApp,
 ) -> Done<RgbaImage> {
-    let bounds = Bounds::new(point(px(0.0), px(0.0)), size(px(sample.width), px(TALL)));
+    let bounds = Bounds::new(point(px(0.0), px(0.0)), size(px(sample.width), px(sample.height)));
     let opening = cx.update(|cx| {
         Theme::new(&Spec {
             look: sample.look,
@@ -69,7 +71,7 @@ async fn shoot(
             ..WindowOptions::default()
         };
         cx.open_window(options, move |window, cx| {
-            cx.new(|cx| SettingsWindow::new(Arc::new(demo::Demo { empty }), target, window, cx))
+            cx.new(|cx| SettingsWindow::new(Arc::new(demo::Demo::new(empty, false)), target, window, cx))
         })
     });
     let shown = opening.await?;
@@ -150,7 +152,7 @@ async fn all(folder: PathBuf, wanted: Vec<String>, cx: &mut AsyncApp) -> Done<()
         }
     }
     if is_wanted("search") {
-        let words = "ctrl-f t u c k";
+        let words = "secondary-f t u c k";
         page("search", &Target::Overview, false, words, &folder, cx).await?;
     }
     if is_wanted("plugin") {
@@ -158,8 +160,19 @@ async fn all(folder: PathBuf, wanted: Vec<String>, cx: &mut AsyncApp) -> Done<()
         page("plugin", &target, false, "", &folder, cx).await?;
     }
     if is_wanted("details") {
-        let words = "ctrl-f r e m e m b e r s enter";
+        let words = "secondary-f r e m e m b e r s enter";
         page("details", &Target::Overview, false, words, &folder, cx).await?;
+    }
+    if is_wanted("relocated") {
+        let target = Target::Field {
+            page: "panel",
+            plugin: None,
+            key: "island/corner_radius".into(),
+        };
+        page("relocated", &target, false, "", &folder, cx).await?;
+    }
+    if is_wanted("runtime") {
+        page("runtime", &Target::Overview, false, "secondary-k n o d e", &folder, cx).await?;
     }
     if is_wanted("empty") {
         page("empty", &Target::Page("plugins"), true, "", &folder, cx).await?;

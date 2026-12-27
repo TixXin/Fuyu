@@ -15,16 +15,14 @@ fn hook(world: &mut World, event: &str, extra: Value, env: &[(&str, &str)], abov
     let mut body = json!({ "session_id": "s", "hook_event_name": event, "cwd": "C:/work/app" });
     body.as_object_mut().expect("body").extend(extra.as_object().expect("extra").clone());
     let env: BTreeMap<String, String> = env.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())).collect();
-    let above = above.iter().map(|(pid, name)| Ancestor { pid: *pid, name: (*name).to_owned(), started: Some(1) });
-    let told = Told {
-        channel: "status".to_owned(),
-        args: vec!["claudeCode".to_owned()],
-        body: body.to_string(),
-        arrived_ms: 1,
-        env,
-        ancestors: above.collect(),
-        ..Told::default()
-    };
+    let above = above.iter().map(|(pid, name)| Ancestor::new().with_pid(*pid).with_name((*name).to_owned()).with_started(Some(1)));
+    let told = Told::new()
+        .with_channel("status".to_owned())
+        .with_args(vec!["claudeCode".to_owned()])
+        .with_body(body.to_string())
+        .with_arrived_ms(1)
+        .with_env(env)
+        .with_ancestors(above.collect());
     assert_eq!(world.fake.emit(RelayV1::told(), &told), 1);
 }
 
@@ -35,7 +33,7 @@ fn session(world: &World) -> Session {
 }
 
 fn ring(world: &mut World) {
-    let due = Due { id: "stale".to_owned(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+    let due = Due::new("stale".to_owned(), 1, 0, 0).with_missed(false);
     assert_eq!(world.fake.emit(TimerV1::due(), &due), 1);
 }
 
@@ -48,7 +46,7 @@ fn a_session_keeps_where_it_runs_and_its_turn() {
     let first = session(&world);
     assert_eq!((first.agent.as_str(), first.last_prompt.as_str()), ("claudeCode", "修一下登录"));
     assert!(first.turn_ms > 0 && first.turn_ms == first.updated_ms && !first.remote && !first.stale);
-    let wanted = [(10, "claude.exe"), (9, "Code.exe")].map(|(pid, name)| Proc { pid, name: name.to_owned(), started: Some(1) });
+    let wanted = [(10, "claude.exe"), (9, "Code.exe")].map(|(pid, name)| Proc::new().with_pid(pid).with_name(name.to_owned()).with_started(Some(1)));
     assert_eq!(first.host.processes, wanted);
     let kept: Vec<&str> = first.host.env.keys().map(String::as_str).collect();
     assert_eq!(kept, ["ORCA_PANE_KEY", "TERM_PROGRAM"]);

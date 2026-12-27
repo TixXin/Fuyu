@@ -5,7 +5,7 @@ use fuyu_view as view;
 use serde_json::Value as Json;
 use gpui::{AnyElement, App, AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement, SharedString, Styled, Subscription, Window, div};
 
-use crate::{at::At, convert, draw, event::Event, page::Page, walk::{Found, pop, stateful, walk}};
+use crate::{at::At, convert, draw, event::Event, page::Page, walk::{Found, pop, stateful, walk, walk_moment, walk_row}};
 
 pub(crate) struct Held {
     pub row: Rc<view::Row>,
@@ -20,10 +20,6 @@ fn mark(marked: &ById, id: &SharedString, row: &Rc<view::Row>, has: bool) {
     } else {
         marked.borrow_mut().remove(id);
     }
-}
-
-fn having(rows: &BTreeMap<usize, Held>, has: impl Fn(&view::Row) -> bool) -> HashMap<SharedString, Rc<view::Row>> {
-    rows.values().filter(|held| has(&held.row)).map(|held| (held.row.id.clone().into(), Rc::clone(&held.row))).collect()
 }
 
 fn owner(menus: &ById, rows: &[SharedString]) -> Option<Rc<view::Row>> {
@@ -60,10 +56,12 @@ fn grid_spec(spec: ListSpec, cells: view::Cells) -> GridSpec {
         columns: match cells.columns {
             view::Columns::Count(count) => Columns::Count(count as usize),
             view::Columns::Least(least) => Columns::Least(least),
+            _ => Columns::Count(1),
         },
         look: match cells.look {
             view::Look::Picture => Look::Picture,
             view::Look::Tile => Look::Tile,
+            _ => Look::Picture,
         },
         gap: convert::size(cells.gap),
         picks: spec.picks,
@@ -134,6 +132,9 @@ pub(crate) struct ListKept {
     pub entity: Shown,
     cells: Option<view::Cells>,
     pub rows: BTreeMap<usize, Held>,
+    positions: HashMap<SharedString, usize>,
+    fresh: HashSet<usize>,
+    pub(super) controls_changed: bool,
     pub empty: Option<Rc<view::Node>>,
     spec: ListSpec,
     wants: Wants,
@@ -209,20 +210,110 @@ fn row(list: &SharedString, made: &Rc<view::Row>, top: &At) -> Row {
     }
 }
 
+fn collect_ids<'a>(found: Found<'a>, ids: &mut Vec<&'a str>) {
+    let empty = match found {
+        Found::Input(input) => {
+            ids.push(&input.key);
+            for node in [&input.before, &input.after].into_iter().flatten() {
+                walk(node, &mut |found| collect_ids(found, ids));
+            }
+            None
+        }
+        Found::Chat(chat) => {
+            ids.push(&chat.id);
+            None
+        }
+        Found::Textarea(area) => {
+            ids.push(&area.key);
+            None
+        }
+        Found::List(list) => {
+            ids.push(&list.id);
+            list.empty.as_deref()
+        }
+        Found::Table(table) => {
+            ids.push(&table.id);
+            table.empty.as_deref()
+        }
+        Found::Timeline(timeline) => {
+            ids.push(&timeline.id);
+            for moment in &timeline.moments {
+                walk_moment(moment, &mut |found| collect_ids(found, ids));
+            }
+            timeline.empty.as_deref()
+        }
+        Found::Popover(popover) => Some(popover.content.as_ref()),
+        _ => None,
+    };
+    if let Some(node) = empty {
+        walk(node, &mut |found| collect_ids(found, ids));
+    }
+}
+
 impl ListKept {
+    fn clashes(&self, list: &view::List, claimed: &[usize]) -> bool {
+        let total = list.total as usize;
+        let retained = list.rows.len().min(total)..total;
+        claimed.iter().any(|at| retained.contains(at))
+            || list.rows.iter().any(|row| self.positions.get(row.id.as_str()).is_some_and(|at| retained.contains(at)))
+            || (list.selection != view::Selection::None && !self.spec.picks
+                && self.rows.range(retained).any(|(_, held)| held.row.check_title(true).is_err()))
+    }
+
+    fn stale(&mut self) {
+        self.invalidate_file_targets();
+        self.fresh.clear();
+        self.menus.borrow_mut().clear();
+        self.files.borrow_mut().clear();
+    }
+
+    fn fresh_place(&self, id: &SharedString) -> Option<usize> {
+        self.positions.get(id).copied().filter(|place| self.fresh.contains(place))
+    }
+
+    fn invalidate_file_targets(&mut self) {
+        if let Some(revision) = &mut self.ways.file_target_revision {
+            *revision += 1;
+        }
+    }
+
+    fn file_target(&self, id: &SharedString, revision: u64) -> Option<String> {
+        if self.ways.file_target_revision != Some(revision) {
+            return None;
+        }
+        let held = self.rows.get(&self.fresh_place(id)?)?;
+        (held.row.id == id.as_ref()).then(|| id.to_string())
+    }
+
     fn put(&mut self, name: &SharedString, from: usize, rows: impl IntoIterator<Item = view::Row>, top: &At, cx: &mut Context<Page>) -> usize {
         let mut drawn = Vec::new();
+        let mut replaced_target = false;
+        self.controls_changed = false;
         for (place, made) in (from..self.spec.total).zip(rows) {
             let stateful = stateful(&made);
             let made = Rc::new(made);
             drawn.push(row(name, &made, top));
             let id = SharedString::from(made.id.clone());
+            if let Some(old) = self.rows.get(&place)
+                && self.positions.get(old.row.id.as_str()) == Some(&place)
+            {
+                self.positions.remove(old.row.id.as_str());
+                self.menus.borrow_mut().remove(old.row.id.as_str());
+                self.files.borrow_mut().remove(old.row.id.as_str());
+            }
             mark(&self.menus, &id, &made, made.menu.is_some());
             mark(&self.files, &id, &made, !made.files.is_empty());
-            self.rows.insert(place, Held { row: made, stateful });
+            self.positions.insert(id, place);
+            let new = self.fresh.insert(place);
+            replaced_target |= self.ways.takes && !new;
+            let old = self.rows.insert(place, Held { row: made, stateful });
+            self.controls_changed |= stateful || old.is_some_and(|old| old.stateful);
         }
         let end = from + drawn.len();
-        if self.menued == self.menus.borrow().is_empty() || self.filed == self.files.borrow().is_empty() {
+        if replaced_target {
+            self.invalidate_file_targets();
+        }
+        if replaced_target || self.menued == self.menus.borrow().is_empty() || self.filed == self.files.borrow().is_empty() {
             self.arm(top, cx);
         }
         self.entity.put_rows(from, drawn, cx);
@@ -249,7 +340,9 @@ impl Page {
         let tree = self.tree.clone();
         let mut lists = Vec::new();
         let mut popped = Vec::new();
+        let mut ids = Vec::new();
         if let Some(tree) = &tree {
+            walk(tree, &mut |found| collect_ids(found, &mut ids));
             walk(tree, &mut |found| match found {
                 Found::List(list) => lists.push(list),
                 found => pop(&found, &mut popped),
@@ -261,6 +354,20 @@ impl Page {
                     lists.push(list);
                 }
             });
+        }
+        self.kept.page_ids = ids.iter().map(|id| (*id).to_owned()).collect();
+        for list in &lists {
+            for row in &list.rows {
+                walk_row(row, &mut |found| collect_ids(found, &mut ids));
+            }
+        }
+        let mut claimed = HashMap::<SharedString, Vec<usize>>::new();
+        for key in ids {
+            if let Some((name, id)) = self.shared.typing.borrow().get(key).and_then(|typing| typing.row.as_ref())
+                && let Some(place) = self.kept.lists.get(name.as_ref()).and_then(|kept| kept.positions.get(id))
+            {
+                claimed.entry(name.clone()).or_default().push(*place);
+            }
         }
         let mut seen = HashSet::new();
         for made in lists {
@@ -285,21 +392,22 @@ impl Page {
             };
             let total = spec.total;
             let many = made.selection == view::Selection::Multi;
-            let ways = Ways { many, sorts: made.sorts, digits: made.digits.map(|first| first as usize), renames: made.renames, peeks: made.peeks, crosses: made.crosses, takes: made.takes, ..Ways::default() };
+            let ways = Ways { many, sorts: made.sorts, digits: made.digits.map(|first| first as usize), renames: made.renames, peeks: made.peeks, crosses: made.crosses, takes: made.takes && !top.still, file_target_revision: Some(0), ..Ways::default() };
             let badges: HashMap<SharedString, SharedString> = made.groups.iter().filter_map(|group| Some((group.id.clone().into(), group.badge.clone()?.into()))).collect();
             let wants = Wants { many, pick: made.on_pick.clone(), sort: made.on_sort.clone(), rename: made.on_rename.clone(), peek: made.on_peek.clone(), files: made.on_files.clone(), dragged: made.on_dragged.clone() };
             let cells = made.cells;
-            if self.kept.lists.get(&made.id).is_some_and(|kept| kept.cells.is_some() != cells.is_some()) {
+            let taken = claimed.get(&name).map(Vec::as_slice).unwrap_or_default();
+            if self.kept.lists.get(&made.id).is_some_and(|kept| kept.cells.is_some() != cells.is_some() || kept.clashes(made, taken)) {
                 self.kept.lists.remove(&made.id);
             }
             if let Some(kept) = self.kept.lists.get_mut(&made.id) {
                 kept.spec = spec.clone();
                 kept.empty = empty;
                 kept.rows.retain(|place, _| *place < total);
+                kept.positions.retain(|_, place| *place < total);
                 kept.wants = wants;
-                kept.ways = ways;
-                *kept.menus.borrow_mut() = having(&kept.rows, |row| row.menu.is_some());
-                *kept.files.borrow_mut() = having(&kept.rows, |row| !row.files.is_empty());
+                kept.ways = Ways { file_target_revision: kept.ways.file_target_revision, ..ways };
+                kept.stale();
                 kept.cells = cells;
                 kept.keys_from = made.keys_from.clone();
                 kept.entity.respec(spec, cells, cx);
@@ -321,7 +429,11 @@ impl Page {
                 };
                 entity.set_ways(ways.clone(), cx);
                 entity.set_badges(badges, cx);
-                let kept = ListKept { entity, cells, rows: BTreeMap::new(), empty, spec, wants, ways, menus: ById::default(), menued: false, files: ById::default(), filed: false, keys_from: made.keys_from.clone(), _heard: heard };
+                let kept = ListKept {
+                    entity, cells, rows: BTreeMap::new(), positions: HashMap::new(), fresh: HashSet::new(), controls_changed: false,
+                    empty, spec, wants, ways, menus: ById::default(), menued: false, files: ById::default(), filed: false,
+                    keys_from: made.keys_from.clone(), _heard: heard,
+                };
                 self.kept.lists.insert(made.id.clone(), kept);
             }
             if let Some(kept) = self.kept.lists.get_mut(&made.id)
@@ -343,15 +455,49 @@ impl Page {
     }
 
     pub(crate) fn take_rows(&mut self, list: &str, from: usize, rows: Vec<view::Row>, cx: &mut Context<Self>) -> Option<usize> {
+        let kept = self.kept.lists.get(list)?;
+        let end = from.checked_add(rows.len())?;
+        let replaced = from..end;
+        let mut seen = HashSet::new();
+        let mut keys = Vec::new();
+        for row in &rows {
+            if !seen.insert(&row.id) || kept.positions.get(row.id.as_str()).is_some_and(|at| !replaced.contains(at)) {
+                return None;
+            }
+            row.check_title(kept.spec.picks).ok()?;
+            walk_row(row, &mut |found| collect_ids(found, &mut keys));
+        }
+        let mut unique = HashSet::new();
+        for key in keys {
+            if !unique.insert(key) || self.kept.page_ids.contains(key) {
+                return None;
+            }
+            if let Some(owner) = self.shared.typing.borrow().get(key) {
+                let (name, id) = owner.row.as_ref()?;
+                if name.as_ref() != list || !replaced.contains(kept.positions.get(id)?) {
+                    return None;
+                }
+            }
+        }
         let top = At::top(&self.shared);
         let kept = self.kept.lists.get_mut(list)?;
         Some(kept.put(&SharedString::from(list.to_owned()), from, rows, &top, cx))
     }
 
+    pub fn rows_failed(&mut self, list: &str, from: u32, cx: &mut Context<Self>) {
+        let Some(kept) = self.kept.lists.get(list) else { return };
+        match &kept.entity {
+            Shown::List(list) => list.update(cx, |list, cx| list.rows_failed(from as usize, cx)),
+            Shown::Grid(grid) => grid.update(cx, |grid, cx| grid.rows_failed(from as usize, cx)),
+        }
+    }
+
     pub(crate) fn mark_stale(&mut self, list: &str, cx: &mut Context<Self>) -> bool {
-        let Some(kept) = self.kept.lists.get(list) else {
+        let Some(kept) = self.kept.lists.get_mut(list) else {
             return false;
         };
+        kept.stale();
+        kept.arm(&At::top(&self.shared), cx);
         kept.entity.respec(kept.spec.clone(), kept.cells, cx);
         true
     }
@@ -363,23 +509,32 @@ impl Page {
             ListDone::Picks(ids) => at.tell(&kept.wants.pick, list, None, picked(ids)),
             ListDone::Move { id, group, before } => {
                 let value = if kept.ways.crosses {
-                    serde_json::to_value(view::Moved { group: group.to_string(), before: before.as_ref().map(ToString::to_string) }).ok()
+                    serde_json::to_value(view::Moved::new().with_group(group.to_string()).with_before(before.as_ref().map(ToString::to_string))).ok()
                 } else {
                     Some(before.as_ref().map_or(Json::Null, |before| Json::String(before.to_string())))
                 };
                 at.tell(&kept.wants.sort, list, Some(id.to_string()), value);
             }
-            ListDone::Files(paths) => {
+            ListDone::Files(paths) | ListDone::FilesOn { paths, .. } if kept.ways.takes => {
+                let row = match event {
+                    ListDone::FilesOn { id, revision, .. } => kept.file_target(id, *revision),
+                    _ => None,
+                };
                 let paths = paths.iter().map(|path| Json::String(path.to_string_lossy().into_owned())).collect();
-                at.tell(&kept.wants.files, list, None, Some(Json::Array(paths)));
+                at.tell(&kept.wants.files, list, row, Some(Json::Array(paths)));
             }
             ListDone::Dragged(rows) => {
                 let gone: Vec<_> = rows.iter().filter(|row| kept.files.borrow().contains_key(*row)).cloned().collect();
-                at.tell(&kept.wants.dragged, list, None, picked(&gone));
+                if !gone.is_empty() {
+                    at.tell(&kept.wants.dragged, list, None, picked(&gone));
+                }
             }
             ListDone::Menu { rows, item } => {
+                if !rows.iter().all(|id| kept.fresh_place(id).is_some()) {
+                    return;
+                }
                 let Some(row) = owner(&kept.menus, rows) else { return };
-                let Some(item) = row.menu.as_ref().and_then(|menu| menu.find(|one| one.id == item.as_ref())) else { return };
+                let Some(item) = row.menu.as_ref().and_then(|menu| draw::menu_item(&menu.groups, item)) else { return };
                 if item.renames {
                     let id = SharedString::from(row.id.clone());
                     match &kept.entity {
@@ -404,18 +559,15 @@ impl Page {
                     (self.shared.send)(Event::Rows { list: name.to_string(), from, to });
                 }
             }
-            ListEvent::Press { id, at } => {
-                let held = self.kept.lists.get(name.as_ref()).and_then(|kept| {
-                    let there = kept.rows.get(at).filter(|held| held.row.id == id.as_ref());
-                    there.or_else(|| kept.rows.values().find(|held| held.row.id == id.as_ref()))
-                });
+            ListEvent::Press { id, .. } => {
+                let held = self.kept.lists.get(name.as_ref()).and_then(|kept| kept.rows.get(&kept.fresh_place(id)?));
                 if let Some(held) = held {
                     let at = At { row: Some((name.clone(), id.clone())), ..At::top(&self.shared) };
                     at.act(&held.row.on, None);
                 }
             }
             ListEvent::Pick { id, .. } => {
-                if let Some(kept) = self.kept.lists.get(name.as_ref()).filter(|kept| !kept.wants.many) {
+                if let Some(kept) = self.kept.lists.get(name.as_ref()).filter(|kept| !kept.wants.many && kept.fresh_place(id).is_some()) {
                     At::top(&self.shared).tell(&kept.wants.pick, Some(name.to_string()), None, picked([id]));
                 }
             }
@@ -423,6 +575,9 @@ impl Page {
         }
     }
 }
+
+#[cfg(test)]
+mod drop_tests;
 
 #[cfg(test)]
 mod tests {

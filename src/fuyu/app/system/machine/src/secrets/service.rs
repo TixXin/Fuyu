@@ -32,7 +32,7 @@ impl Contract for SecretsService {
             if is_key(&value) {
                 not_taken_over(&secrets, caller, &request.name)?;
             }
-            Ok(Secret { value })
+            Ok(Secret::new(value))
         })
     }
 
@@ -50,7 +50,7 @@ impl Contract for SecretsService {
         let secrets = self.0.clone();
         in_background(move || {
             let names = secrets.list(owner(&caller), request.plugin.as_deref())?;
-            Ok(Names { names })
+            Ok(Names::new(names))
         })
     }
 }

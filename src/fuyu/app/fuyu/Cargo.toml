@@ -42,7 +42,8 @@ fuyu-system-sound.workspace = true
 fuyu-view.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
-image.workspace = true
+image = { workspace = true, features = ["bmp", "gif", "jpeg", "webp"] }
+resvg.workspace = true
 jiff.workspace = true
 log = { workspace = true, features = ["std"] }
 serde.workspace = true

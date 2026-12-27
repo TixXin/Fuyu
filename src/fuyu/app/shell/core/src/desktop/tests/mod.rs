@@ -2,8 +2,10 @@ mod arrange;
 mod cards;
 mod fit;
 mod ground;
+mod new_card;
 mod old;
 mod resize;
+mod workarea;
 
 use super::{
     frame::{Canvas, Frame},

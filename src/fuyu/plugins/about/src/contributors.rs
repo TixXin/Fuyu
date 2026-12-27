@@ -706,7 +706,7 @@ pub async fn filter_contributors_paced(
         spent += person.login.len() + 64;
         if spent >= TURN_BYTES {
             spent = 0;
-            let _ = timer.wait(Caller::default(), Wait { millis: 0 }).await;
+            let _ = timer.wait(Caller::default(), Wait::new(0)).await;
         }
     }
     let mut reporters = Vec::new();
@@ -717,7 +717,7 @@ pub async fn filter_contributors_paced(
         spent += reporter.login.len() + 48;
         if spent >= TURN_BYTES {
             spent = 0;
-            let _ = timer.wait(Caller::default(), Wait { millis: 0 }).await;
+            let _ = timer.wait(Caller::default(), Wait::new(0)).await;
         }
     }
     let mut groups = Vec::new();
@@ -728,7 +728,7 @@ pub async fn filter_contributors_paced(
         spent += member.name.len() + 48;
         if spent >= TURN_BYTES {
             spent = 0;
-            let _ = timer.wait(Caller::default(), Wait { millis: 0 }).await;
+            let _ = timer.wait(Caller::default(), Wait::new(0)).await;
         }
     }
     let mut bots = Vec::new();

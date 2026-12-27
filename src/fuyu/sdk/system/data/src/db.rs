@@ -26,7 +26,7 @@ pub enum Value {
     Null,
     /// A 64 bit integer.
     Integer(i64),
-    /// A floating point number.
+    /// 浮点数用 `{"f":"1e0"}`，过一次 JavaScript 仍能和整数区分。
     Real(f64),
     /// Text.
     Text(String),
@@ -34,12 +34,37 @@ pub enum Value {
     Blob(Vec<u8>),
 }
 
+impl From<fuyu_system_base::Bytes> for Value {
+    fn from(bytes: fuyu_system_base::Bytes) -> Self {
+        Self::Blob(bytes.0)
+    }
+}
+
+impl TryFrom<Value> for fuyu_system_base::Bytes {
+    type Error = Failure;
+
+    fn try_from(value: Value) -> Result<Self, Failure> {
+        match value {
+            Value::Blob(data) => Ok(Self(data)),
+            _ => Err(Failure::new(Failure::BAD_RESULT, "expected a SQLite blob")),
+        }
+    }
+}
+
 impl Serialize for Value {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
             Self::Null => serializer.serialize_unit(),
             Self::Integer(value) => serializer.serialize_i64(*value),
-            Self::Real(value) => serializer.serialize_f64(*value),
+            Self::Real(value) => {
+                use serde::ser::SerializeMap;
+                if !value.is_finite() {
+                    return Err(serde::ser::Error::custom("expected a finite SQLite real"));
+                }
+                let mut map = serializer.serialize_map(Some(1))?;
+                map.serialize_entry("f", &format!("{value:e}"))?;
+                map.end()
+            }
             Self::Text(value) => serializer.serialize_str(value),
             Self::Blob(value) => {
                 use serde::ser::SerializeMap;
@@ -58,7 +83,7 @@ impl<'de> Deserialize<'de> for Value {
             type Value = Value;
 
             fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                f.write_str("null, a number, a string or {\"base64\": ...}")
+                f.write_str("null, a number, a string, {\"f\": ...} or {\"base64\": ...}")
             }
 
             fn visit_unit<E>(self) -> Result<Value, E> {
@@ -92,13 +117,20 @@ impl<'de> Deserialize<'de> for Value {
             }
 
             fn visit_map<A: de::MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
-                match map.next_entry::<String, String>()? {
+                let entry = map.next_entry::<String, String>()?;
+                if map.next_key::<de::IgnoredAny>()?.is_some() {
+                    return Err(de::Error::custom("expected a single SQL value"));
+                }
+                match entry {
+                    Some((key, text)) if key == "f" => text.parse::<f64>().ok()
+                        .filter(|n| n.is_finite()).map(Value::Real)
+                        .ok_or_else(|| de::Error::custom("expected a finite SQLite real")),
                     Some((key, text)) if key == "base64" => STANDARD
                         .decode(text)
                         .map(Value::Blob)
                         .map_err(de::Error::custom),
                     _ => Err(de::Error::custom(
-                        "an object value must be {\"base64\": ...}",
+                        "an object value must be {\"base64\": ...} or {\"f\": ...}",
                     )),
                 }
             }
@@ -109,19 +141,31 @@ impl<'de> Deserialize<'de> for Value {
 
 /// Open a database.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Open {
     /// Relative to the plugin's data folder, or absolute; `:memory:` for a private one in memory.
     pub path: String,
     /// Open an existing file without being able to change it. Use it for another program's database.
+    #[serde(default)]
     pub read_only: bool,
     /// When the file is damaged, move it aside and start an empty one instead of failing.
+    #[serde(default)]
     pub reset_if_damaged: bool,
 }
+
+impl Open {
+    pub fn new(path: String) -> Self {
+        Self { path, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Open { with_read_only => read_only: bool, with_reset_if_damaged => reset_if_damaged: bool });
 
 /// An open database.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Opened {
     /// The handle for every later call.
     pub db: u64,
@@ -129,9 +173,18 @@ pub struct Opened {
     pub set_aside: Option<String>,
 }
 
+impl Opened {
+    pub fn new(db: u64) -> Self {
+        Self { db, set_aside: None }
+    }
+}
+
+fuyu_api::setters!(Opened { with_set_aside => set_aside: Option<String> });
+
 /// One SQL statement and its parameters.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Statement {
     /// Exactly one statement, with `?` placeholders.
     pub sql: String,
@@ -139,8 +192,17 @@ pub struct Statement {
     pub params: Vec<Value>,
 }
 
+impl Statement {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Statement { with_sql => sql: String, with_params => params: Vec<Value> });
+
 /// Run one statement.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Execute {
     /// The database.
     pub db: u64,
@@ -149,9 +211,16 @@ pub struct Execute {
     pub statement: Statement,
 }
 
+impl Execute {
+    pub const fn new(db: u64, statement: Statement) -> Self {
+        Self { db, statement }
+    }
+}
+
 /// What a statement changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Changes {
     /// Rows inserted, updated or deleted.
     pub changes: u64,
@@ -159,9 +228,16 @@ pub struct Changes {
     pub last_insert_rowid: i64,
 }
 
+impl Changes {
+    pub const fn new(changes: u64, last_insert_rowid: i64) -> Self {
+        Self { changes, last_insert_rowid }
+    }
+}
+
 /// Read rows, a page at a time.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Query {
     /// The database.
     pub db: u64,
@@ -173,8 +249,17 @@ pub struct Query {
     pub page_rows: u32,
 }
 
+impl Query {
+    pub fn new(db: u64, statement: Statement) -> Self {
+        Self { db, statement, page_rows: Default::default() }
+    }
+}
+
+fuyu_api::setters!(Query { with_page_rows => page_rows: u32 });
+
 /// Some of the rows of a query. A query always sends at least one page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Page {
     /// Column names.
     pub columns: Vec<String>,
@@ -182,8 +267,15 @@ pub struct Page {
     pub rows: Vec<Vec<Value>>,
 }
 
+impl Page {
+    pub const fn new(columns: Vec<String>, rows: Vec<Vec<Value>>) -> Self {
+        Self { columns, rows }
+    }
+}
+
 /// Run several statements as one: all of them or none.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Transaction {
     /// The database.
     pub db: u64,
@@ -191,22 +283,43 @@ pub struct Transaction {
     pub statements: Vec<Statement>,
 }
 
+impl Transaction {
+    pub const fn new(db: u64, statements: Vec<Statement>) -> Self {
+        Self { db, statements }
+    }
+}
+
 /// Close a database.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Close {
     /// The database.
     pub db: u64,
 }
 
+impl Close {
+    pub const fn new(db: u64) -> Self {
+        Self { db }
+    }
+}
+
 /// Which database to hear about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Watch {
     /// The database.
     pub db: u64,
 }
 
+impl Watch {
+    pub const fn new(db: u64) -> Self {
+        Self { db }
+    }
+}
+
 /// The rows of one table that changed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct TableChange {
     /// The table.
     pub table: String,
@@ -217,13 +330,28 @@ pub struct TableChange {
     pub truncated: bool,
 }
 
+impl TableChange {
+    pub fn new(table: String, rows: Vec<i64>) -> Self {
+        Self { table, rows, truncated: Default::default() }
+    }
+}
+
+fuyu_api::setters!(TableChange { with_truncated => truncated: bool });
+
 /// Something was committed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Changed {
     /// Your handle of the database.
     pub db: u64,
     /// Per table.
     pub tables: Vec<TableChange>,
+}
+
+impl Changed {
+    pub const fn new(db: u64, tables: Vec<TableChange>) -> Self {
+        Self { db, tables }
+    }
 }
 
 service! {
@@ -354,5 +482,29 @@ impl Db for FakeDb {
                 rows: held,
             })
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fuyu_system_base::Bytes;
+
+    #[test]
+    fn sqlite_types_survive_object_bridges_and_old_literals_are_readable() {
+        let old = r#"[1,1.0,9007199254740993,-9223372036854775808,9223372036854775807,{"base64":"AP8="}]"#;
+        let row: Vec<Value> = serde_json::from_str(old).unwrap();
+        assert_eq!(row, [
+            Value::Integer(1), Value::Real(1.0), Value::Integer(9007199254740993),
+            Value::Integer(i64::MIN), Value::Integer(i64::MAX), Value::Blob(vec![0, 255]),
+        ]);
+        let wire = serde_json::to_string(&row).unwrap();
+        assert_eq!(wire, old.replace("1.0", r#"{"f":"1e0"}"#));
+        assert_eq!(serde_json::from_str::<Vec<Value>>(&wire).unwrap(), row);
+        let bytes = Bytes::try_from(row.last().unwrap().clone()).unwrap();
+        assert_eq!(Value::from(bytes), row[5]);
+        for bad in [r#"{"f":"NaN"}"#, r#"{"base64":"","f":"1e0"}"#, "9223372036854775808"] {
+            assert!(serde_json::from_str::<Value>(bad).is_err());
+        }
     }
 }

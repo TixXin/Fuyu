@@ -177,10 +177,10 @@ pub(super) fn sung(line: &TimedLine, after: Option<u64>) -> Vec<Sung> {
         let until = line
             .until
             .unwrap_or_else(|| {
-                let most = line.from + length(&line.text);
+                let most = line.from.saturating_add(length(&line.text));
                 after.map_or(most, |after| after.min(most))
             })
-            .max(line.from + 1);
+            .max(line.from.saturating_add(1));
         return vec![Sung { range: 0..line.text.len(), from: line.from, until }];
     }
     let mut start = 0;

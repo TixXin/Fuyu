@@ -187,7 +187,10 @@ impl Table {
         let Some((wide, from)) = self.pulled.filter(|_| pulled.table == cx.entity_id()) else {
             return;
         };
-        let wide = (wide + f32::from(event.event.position.x - from) / scale).max(LEAST);
+        let Some(column) = self.spec.columns.iter().find(|column| column.id == pulled.column) else {
+            return;
+        };
+        let wide = column.fit(wide + f32::from(event.event.position.x - from) / scale).max(LEAST);
         if self.set.insert(pulled.column.clone(), wide) != Some(wide) {
             cx.emit(TableEvent::Width { column: pulled.column, wide: Some(wide) });
             cx.notify();

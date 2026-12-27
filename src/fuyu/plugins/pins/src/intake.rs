@@ -29,12 +29,12 @@ pub fn parse_file_name(name: &str) -> Option<(u64, u32)> {
 }
 
 pub async fn make(image: &dyn Image, source: Source, steps: Vec<Step>, to: String) -> Result<(), Failure> {
-    let run = Run { source, steps, format: Some(Format::Png), quality: None, output: Output::File(to) };
+    let run = Run::new(source).with_steps(steps).with_format(Some(Format::Png)).with_quality(None).with_output(Output::File(to));
     image.run(Caller::default(), run).await.map(drop)
 }
 
 pub async fn copy_in(fs: &dyn Fs, image: &dyn Image, source: Source, n: u64, at: Option<Point>) -> Result<Added, Failure> {
-    fs.create_dir(Caller::default(), At { path: FOLDER.to_owned() }).await?;
+    fs.create_dir(Caller::default(), At::new(FOLDER.to_owned())).await?;
     let file = file_name(n, 0);
     make(image, source, Vec::new(), file.clone()).await?;
     Ok(Added { n, file, at })
@@ -47,7 +47,7 @@ pub async fn from_clipboard(
     image: Arc<dyn Image>,
     n: u64,
 ) -> Result<Option<Added>, Failure> {
-    let read = Read { kinds: vec![Kind::Image], ..Read::default() };
+    let read = Read::new().with_kinds(vec![Kind::Image]);
     let current = clipboard.read(Caller::default(), read).await?;
     let (source, held) = match current.content.image {
         None => return Ok(None),
@@ -61,7 +61,7 @@ pub async fn from_clipboard(
     };
     let added = copy_in(&*fs, &*image, source, n, None).await;
     if let Some(id) = held
-        && let Err(failure) = blob.release(Caller::default(), Id { id }).await
+        && let Err(failure) = blob.release(Caller::default(), Id::new(id)).await
     {
         eprintln!("the copied picture was not let go: {}", failure.code);
     }

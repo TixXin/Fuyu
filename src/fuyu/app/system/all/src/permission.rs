@@ -20,7 +20,18 @@ fn turn() -> Turn {
 
 pub fn permissions(main: MainThread) -> Arc<Permissions> {
     let system = Arc::new(System::new(main, turn()));
-    Arc::new(Permissions::new(system, Poller::default()))
+    let permissions = Permissions::new(system, Poller::default());
+    #[cfg(target_os = "macos")]
+    let permissions = permissions.with_notifications(|| {
+        use fuyu_system_desktop::permission::State;
+        use fuyu_system_integration::notify::Access;
+        match app_system_integration::notify::notification_access()? {
+            Access::Allowed => Some(State::Granted),
+            Access::Denied | Access::Undecided => Some(State::Missing),
+            _ => Some(State::Unknown),
+        }
+    });
+    Arc::new(permissions)
 }
 
 pub fn permission(kernel: &Kernel, permissions: Arc<Permissions>) -> Result<(), String> {

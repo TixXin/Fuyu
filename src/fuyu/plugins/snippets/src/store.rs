@@ -21,21 +21,21 @@ pub struct Loaded {
 }
 
 fn statement(sql: &str, params: Vec<Value>) -> Statement {
-    Statement { sql: sql.to_owned(), params }
+    Statement::new().with_sql(sql.to_owned()).with_params(params)
 }
 
 pub async fn rows(db: &dyn Db, handle: u64, sql: &str) -> Result<Vec<Vec<Value>>, Failure> {
     let (out, collected) = collect::<Page>();
-    let request = Query { db: handle, statement: statement(sql, Vec::new()), page_rows: 0 };
+    let request = Query::new(handle, statement(sql, Vec::new())).with_page_rows(0);
     db.query(Caller::default(), request, out).await?;
     Ok(collected.take()?.into_iter().flat_map(|page| page.rows).collect())
 }
 
 pub async fn open(db: Arc<dyn Db>) -> Result<Loaded, Failure> {
-    let request = Open { path: DB_PATH.to_owned(), reset_if_damaged: true, ..Open::default() };
+    let request = Open::new(DB_PATH.to_owned()).with_reset_if_damaged(true);
     let opened = db.open(Caller::default(), request).await?;
     let handle = opened.db;
-    let schema = Transaction { db: handle, statements: vec![statement(SCHEMA, Vec::new())] };
+    let schema = Transaction::new(handle, vec![statement(SCHEMA, Vec::new())]);
     db.transaction(Caller::default(), schema).await?;
     let held = rows(&*db, handle, ALL)
         .await?
@@ -89,7 +89,7 @@ pub async fn flush(book: Shared, db: Arc<dyn Db>) -> Result<(), Failure> {
     let mut failed = None;
     for (keys, statements) in batches(rows) {
         if failed.is_none() {
-            let request = Transaction { db: handle, statements };
+            let request = Transaction::new(handle, statements);
             failed = db.transaction(Caller::default(), request).await.err();
         }
         if failed.is_some() {

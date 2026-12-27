@@ -330,10 +330,7 @@ async fn send_direct_or_proxy(
     request: Request,
     proxy: Option<&str>,
 ) -> Option<http::Answer> {
-    let direct = Request {
-        proxy: ProxyChoice::Direct,
-        ..request.clone()
-    };
+    let direct = request.clone().with_proxy(ProxyChoice::Direct);
     if let Some(answer) = http::send(&*host.net, direct).await {
         return Some(answer);
     }
@@ -344,12 +341,7 @@ async fn send_direct_or_proxy(
 fn secret_get(url: String, secret_name: &str, host_pin: &str) -> Request {
     let headers = vec![("Accept".to_owned(), "application/json".to_owned())];
     let mut request = http::get(url, headers, TIMEOUT_MS);
-    request.secret_headers = vec![SecretHeader {
-        name: "Authorization".to_owned(),
-        secret: secret_name.to_owned(),
-        host: host_pin.to_owned(),
-        prefix: "Bearer ".to_owned(),
-    }];
+    request.secret_headers = vec![SecretHeader::new("Authorization".to_owned(), secret_name.to_owned(), host_pin.to_owned()).with_prefix("Bearer ".to_owned())];
     request
 }
 
@@ -424,10 +416,7 @@ async fn ask_sub2api(
         let got = secrets
             .get(
                 Caller::default(),
-                Get {
-                    name: SUB2API_REFRESH_SECRET.to_owned(),
-                    plugin: None,
-                },
+                Get::new(SUB2API_REFRESH_SECRET.to_owned()).with_plugin(None),
             )
             .await
             .ok();
@@ -445,10 +434,7 @@ async fn ask_sub2api(
                 return Err(problem);
             }
             let (new_key, new_refresh) = sub2api_refresh_tokens(&refreshed.body)?;
-            let kept = Get {
-                name: SUB2API_REFRESH_SECRET.to_owned(),
-                plugin: None,
-            };
+            let kept = Get::new(SUB2API_REFRESH_SECRET.to_owned()).with_plugin(None);
             let still = secrets.get(Caller::default(), kept).await.ok();
             let bound = origin(secrets.as_ref(), Relay::Sub2Api).await;
             if bound.as_deref() != Some(pin.as_str())
@@ -460,10 +446,7 @@ async fn ask_sub2api(
             let _ = secrets
                 .set(
                     Caller::default(),
-                    Set {
-                        name: "sub2api".to_owned(),
-                        value: new_key_value,
-                    },
+                    Set::new("sub2api".to_owned(), new_key_value),
                 )
                 .await;
             if let Some(next_refresh) = new_refresh {
@@ -471,10 +454,7 @@ async fn ask_sub2api(
                 let _ = secrets
                     .set(
                         Caller::default(),
-                        Set {
-                            name: SUB2API_REFRESH_SECRET.to_owned(),
-                            value,
-                        },
+                        Set::new(SUB2API_REFRESH_SECRET.to_owned(), value),
                     )
                     .await;
             }
@@ -509,10 +489,7 @@ pub fn origin_name(relay: Relay) -> String {
 }
 
 pub async fn origin(secrets: &dyn Secrets, relay: Relay) -> Option<String> {
-    let get = Get {
-        name: origin_name(relay),
-        plugin: None,
-    };
+    let get = Get::new(origin_name(relay)).with_plugin(None);
     let found = secrets.get(Caller::default(), get).await.ok()?;
     Some(found.value).filter(|value| !value.is_empty())
 }

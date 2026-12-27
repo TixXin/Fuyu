@@ -235,14 +235,11 @@ fn microphone_apps() -> Vec<String> {
 }
 
 fn read_in_use() -> InUse {
-    InUse {
-        camera: if camera_running() {
+    InUse::new(if camera_running() {
             vec![String::new()]
         } else {
             Vec::new()
-        },
-        microphone: microphone_apps(),
-    }
+        }, microphone_apps())
 }
 
 pub struct System;

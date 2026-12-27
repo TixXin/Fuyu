@@ -61,7 +61,7 @@ pub fn reason(env: &Env, stopped: &Stopped) -> String {
 }
 
 pub fn result_banner(env: &Env, card: &Card) -> Banner {
-    let mut banner = Banner { title: card.title.clone(), ttl_ms: 9_000, ..Banner::default() };
+    let mut banner = Banner::new().with_title(card.title.clone()).with_ttl_ms(9_000);
     match &card.stopped {
         Some(stopped) => {
             banner.body = reason(env, stopped);
@@ -331,20 +331,20 @@ fn detail(actions: &Actions, env: &Env, id: &str) -> Vec<Node> {
 }
 
 fn secret_form(env: &Env, names: &[String], ticket: u64) -> Node {
-    let rows = names.iter().map(|name| Row::new(name.as_str(), name.as_str(), Control::Secret { kept: false, placeholder: env.t("ask.secret_hint").to_owned() }));
-    form([Section { title: env.t("ask.secrets").to_owned(), rows: rows.collect(), ..Section::default() }]).on(Act::Secret(ticket)).into()
+    let rows = names.iter().map(|name| Row::new(name.as_str(), name.as_str(), Control::secret(false, env.t("ask.secret_hint").to_owned())));
+    form([Section::new(rows.collect()).with_title(env.t("ask.secrets").to_owned())]).on(Act::Secret(ticket)).into()
 }
 
 fn param_control(param: &Value, value: Option<&Value>) -> Control {
     let text = |value: Option<&Value>| value.map(|value| value.as_str().map_or_else(|| value.to_string(), str::to_owned)).unwrap_or_default();
     match param.get("type").and_then(Value::as_str).unwrap_or_default() {
         "boolean" => Control::Toggle(value.and_then(Value::as_bool) == Some(true)),
-        "number" => Control::Number { value: value.and_then(Value::as_f64).unwrap_or_default(), min: -1e12, max: 1e12, step: 1.0 },
+        "number" => Control::number(value.and_then(Value::as_f64).unwrap_or_default(), -1e12, 1e12, 1.0),
         "select" => {
             let options = param.get("options").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str);
-            Control::Select { options: options.map(|option| Opt::new(option, option)).collect(), value: text(value) }
+            Control::select(options.map(|option| Opt::new(option, option)).collect(), text(value))
         }
-        _ => Control::Text { value: text(value), placeholder: String::new() },
+        _ => Control::text(text(value), String::new()),
     }
 }
 
@@ -382,7 +382,7 @@ fn ask(actions: &Actions, env: &Env, asking: &Asking) -> Vec<Node> {
         })
         .collect();
     if !params.is_empty() {
-        nodes.push(form([Section { rows: params, ..Section::default() }]).on(Act::Param(asking.ticket)).into());
+        nodes.push(form([Section::new(params)]).on(Act::Param(asking.ticket)).into());
     }
     if !asking.missing.is_empty() {
         nodes.push(secret_form(env, &asking.missing, asking.ticket));

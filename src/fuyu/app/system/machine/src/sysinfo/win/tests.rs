@@ -17,11 +17,7 @@ fn named(rows: &[(&str, f64)]) -> Vec<(String, f64)> {
 #[test]
 fn this_computer_answers_with_sensible_numbers() {
     let sysinfo = Sysinfo::new(Arc::new(system()));
-    let all = BaseRequest {
-        memory: true,
-        network: true,
-        cpu_temperature: true,
-    };
+    let all = BaseRequest::new().with_memory(true).with_network(true).with_cpu_temperature(true);
     let reading = sysinfo.base(all).unwrap();
     assert!(
         reading
@@ -45,10 +41,7 @@ fn this_computer_answers_with_sensible_numbers() {
 #[test]
 fn graphics_need_two_looks_and_are_let_go_of_when_nobody_looks() {
     let system = system();
-    let request = GpuRequest {
-        detail: true,
-        memory: true,
-    };
+    let request = GpuRequest::new().with_detail(true).with_memory(true);
     let first = system.gpu(request).unwrap();
     assert!(first.adapters.is_empty());
     thread::sleep(Duration::from_millis(500));
@@ -139,6 +132,9 @@ fn a_full_battery_on_mains_power_is_plugged_in_but_not_charging() {
 
 #[test]
 fn the_state_of_the_screens_can_be_heard() {
+    if !crate::desktop::available("订阅当前会话的屏幕状态") {
+        return;
+    }
     let watch = system().watch_displays(Box::new(|_| {})).unwrap();
     drop(watch);
 }

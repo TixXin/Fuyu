@@ -120,7 +120,7 @@ fn open_brackets_without_an_end_are_only_text() {
 }
 
 fn lasting(seconds: u64) -> Song {
-    Song { duration_ms: seconds * 1_000, ..song("渡口", "阿禾") }
+    song("渡口", "阿禾").with_duration_ms(seconds * 1_000)
 }
 
 fn kugou(seconds: u64, text: &str) -> Desk {

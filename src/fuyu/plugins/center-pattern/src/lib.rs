@@ -8,14 +8,14 @@ mod view;
 use fuyu_contracts_agents::Session;
 use fuyu_contracts_agents::agents::AgentsV1;
 use fuyu_contracts_media::media::{MediaV1, Now as MediaNow};
-use fuyu_contracts_plugins::commands::{CommandsV1, Plugin as InstalledPlugin};
+use fuyu_contracts_plugins::commands::{Commands as _, CommandsV1, Plugin as InstalledPlugin};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Surface, Texts};
-use fuyu_system_base::blob::{BlobV1, Id as BlobId};
+use fuyu_system_base::blob::{Blob as _, BlobV1, Id as BlobId};
 use fuyu_system_base::timer::{At, Cancel, Due, Now as TimerNow, TimerV1};
 use fuyu_system_data::fs::FsV1;
 use fuyu_system_image::Source;
-use fuyu_system_image::image::{Format, ImageV1, Made, Output, Resize, Run, Step};
+use fuyu_system_image::image::{Format, Image as _, ImageV1, Made, Output, Resize, Run, Step};
 use fuyu_system_legacy::LegacyV1;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -277,8 +277,8 @@ impl CenterPattern {
     }
 
     fn release_blob(blob_id: u64, cx: &mut Cx<Act>) {
-        let blob = cx.service::<BlobV1>();
-        cx.send(async move { blob.release(Caller::default(), BlobId { id: blob_id }).await.map(drop) });
+        let blob = cx.client::<BlobV1>();
+        cx.send(async move { blob.release(Caller::default(), BlobId::new(blob_id)).await.map(drop) });
     }
 
     fn clear_frame(&mut self, cx: &mut Cx<Act>) {
@@ -362,21 +362,15 @@ impl CenterPattern {
             mood,
             height,
         });
-        let image = cx.service::<ImageV1>();
-        let request = Run {
-            source: Source::Path(entry.sheet_path),
-            steps: vec![
+        let image = cx.client::<ImageV1>();
+        let request = Run::new(Source::Path(entry.sheet_path))
+            .with_steps(vec![
                 Step::Crop(rect),
-                Step::Resize(Resize {
-                    width: None,
-                    height: Some(height),
-                    stretch: false,
-                }),
-            ],
-            format: Some(Format::Png),
-            quality: None,
-            output: Output::Blob,
-        };
+                Step::Resize(Resize::new().with_width(None).with_height(Some(height)).with_stretch(false)),
+            ])
+            .with_format(Some(Format::Png))
+            .with_quality(None)
+            .with_output(Output::Blob);
         let pet_id = entry.id;
         cx.run(
             async move { image.run(Caller::default(), request).await },
@@ -397,17 +391,11 @@ impl CenterPattern {
         let timer = cx.service::<TimerV1>();
         match next {
             Some(at_ms) => {
-                let at = At {
-                    id: MOOD_TIMER.to_owned(),
-                    at_ms: i64::try_from(at_ms).unwrap_or(i64::MAX),
-                    notice: None,
-                };
+                let at = At::new(MOOD_TIMER.to_owned(), i64::try_from(at_ms).unwrap_or(i64::MAX));
                 cx.send(async move { timer.at(Caller::default(), at).await });
             }
             None => {
-                let cancel = Cancel {
-                    id: MOOD_TIMER.to_owned(),
-                };
+                let cancel = Cancel::new(MOOD_TIMER.to_owned());
                 cx.send(async move { timer.cancel(Caller::default(), cancel).await.map(drop) });
             }
         }
@@ -550,7 +538,7 @@ impl Plugin for CenterPattern {
                 self.music_playing = now.player.as_ref().is_some_and(|player| player.playing);
             }
             Act::PluginsChanged => {
-                let commands = cx.service::<CommandsV1>();
+                let commands = cx.client::<CommandsV1>();
                 cx.run(async move { commands.plugins(Caller::default(), ()).await }, Act::PluginsListed);
             }
             Act::PluginsListed(Ok(plugins)) => {

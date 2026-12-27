@@ -10,12 +10,12 @@ use super::*;
 use crate::screen::{Camera, Changed, Monitors, Reader};
 
 fn rect(x: i32, y: i32, width: i32, height: i32) -> Rect {
-    Rect { x, y, width, height }
+    Rect::new(x, y, width, height)
 }
 
 fn display(id: &str, x: i32, width: i32) -> Display {
     let bounds = rect(x, 0, width, 4);
-    Display { id: id.to_owned(), bounds, work_area: bounds, scale: 1.0, primary: x == 0 }
+    Display::new(id.to_owned(), bounds, bounds, 1.0, x == 0)
 }
 
 #[derive(Default)]
@@ -28,7 +28,7 @@ impl Monitors for Row {
     }
 
     fn open_reader(&self) -> Reader {
-        Box::new(|| Ok(Brightness { level: 1.0, settable: false }))
+        Box::new(|| Ok(Brightness::new(1.0, false)))
     }
 
     fn set_brightness(&self, _: f32) -> Result<()> {
@@ -86,7 +86,7 @@ impl Camera for OneByOne {
 fn frozen(camera: Arc<dyn Camera>) -> (Result<Taken>, usize) {
     let row = Arc::new(Row::default());
     let screens = Screens::new(Arc::clone(&row) as _, camera);
-    let open = Open { chosen: Some(Chosen::Area(rect(9, 1, 5, 2))), ..Open::default() };
+    let open = Open::new().with_chosen(Some(Chosen::Area(rect(9, 1, 5, 2))));
     let taken = freeze(&screens, &open);
     (taken, row.0.load(Ordering::SeqCst))
 }

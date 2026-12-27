@@ -60,10 +60,7 @@ pub async fn get_secret_opt(secrets: &dyn Secrets, name: &str) -> Result<Option<
     match secrets
         .get(
             Caller::default(),
-            SecretGet {
-                name: name.to_owned(),
-                plugin: None,
-            },
+            SecretGet::new(name.to_owned()).with_plugin(None),
         )
         .await
     {
@@ -83,10 +80,7 @@ pub async fn set_secret_val(
     secrets
         .set(
             Caller::default(),
-            SecretSet {
-                name: name.to_owned(),
-                value: value.to_owned(),
-            },
+            SecretSet::new(name.to_owned(), value.to_owned()),
         )
         .await
         .map_err(|failure| ErrorInfo::SecretsFailed {
@@ -98,9 +92,7 @@ pub async fn remove_secret_val(secrets: &dyn Secrets, name: &str) -> Result<(), 
     secrets
         .remove(
             Caller::default(),
-            SecretRemove {
-                name: name.to_owned(),
-            },
+            SecretRemove::new(name.to_owned()),
         )
         .await
         .map_err(|failure| ErrorInfo::SecretsFailed {
@@ -525,10 +517,7 @@ pub async fn copy_recovery_key(
     clipboard
         .write(
             Caller::default(),
-            ClipWrite {
-                content: ClipContent::text(recovery),
-                unrecorded: true,
-            },
+            ClipWrite::new(ClipContent::text(recovery)).with_unrecorded(true),
         )
         .await
         .map_err(|failure| ErrorInfo::IoFailed {
@@ -541,11 +530,7 @@ pub async fn clear_recovery_clipboard(clipboard: Arc<dyn Clipboard>, expected_di
     let Ok(current) = clipboard
         .read(
             Caller::default(),
-            ClipRead {
-                kinds: vec![ClipKind::Text],
-                include_private: true,
-                seq: None,
-            },
+            ClipRead::new().with_kinds(vec![ClipKind::Text]).with_include_private(true).with_seq(None),
         )
         .await
     else {
@@ -557,10 +542,7 @@ pub async fn clear_recovery_clipboard(clipboard: Arc<dyn Clipboard>, expected_di
         let _ = clipboard
             .write(
                 Caller::default(),
-                ClipWrite {
-                    content: ClipContent::text(" "),
-                    unrecorded: true,
-                },
+                ClipWrite::new(ClipContent::text(" ")).with_unrecorded(true),
             )
             .await;
     }
@@ -605,9 +587,7 @@ pub async fn save_recovery_key_file(
         let Ok(st) = fs
             .stat(
                 Caller::default(),
-                Stat {
-                    paths: vec![chosen.clone()],
-                },
+                Stat::new(vec![chosen.clone()]),
             )
             .await
         else {

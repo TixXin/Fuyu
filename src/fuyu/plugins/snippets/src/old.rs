@@ -158,9 +158,9 @@ pub fn take(book: &mut Book, old: &Old) {
 pub async fn file(fs: &dyn Fs, path: &str) -> Result<Option<String>, Failure> {
     let mut bytes = Vec::new();
     loop {
-        let request = Read { path: path.to_owned(), offset: bytes.len() as u64, length: Some(PIECE), blob: false };
+        let request = Read::new(path.to_owned()).with_offset(bytes.len() as u64).with_length(Some(PIECE)).with_blob(false);
         match fs.read(Caller::default(), request).await {
-            Ok(Contents { content: Content::Bytes(Bytes(more)), size }) if size <= MOST => {
+            Ok(Contents { content: Content::Bytes(Bytes(more)), size, .. }) if size <= MOST => {
                 let done = more.is_empty() || (bytes.len() + more.len()) as u64 >= size;
                 bytes.extend(more);
                 if done {
@@ -175,10 +175,10 @@ pub async fn file(fs: &dyn Fs, path: &str) -> Result<Option<String>, Failure> {
 }
 
 async fn from_database(old: &mut Old, db: &dyn Db, path: String) -> Result<(), Failure> {
-    let request = Open { path, read_only: true, ..Open::default() };
+    let request = Open::new(path).with_read_only(true);
     let handle = db.open(Caller::default(), request).await?.db;
     let held = rows(db, handle, "SELECT key, value FROM meta WHERE key IN ('schema', 'snippets', 'snippetTombstones')").await;
-    db.close(Caller::default(), Close { db: handle }).await?;
+    db.close(Caller::default(), Close::new(handle)).await?;
     let held: BTreeMap<String, String> = held?
         .into_iter()
         .filter_map(|row| match <[Cell; 2]>::try_from(row) {
@@ -198,7 +198,7 @@ async fn from_database(old: &mut Old, db: &dyn Db, path: String) -> Result<(), F
 
 async fn from_history(old: &mut Old, db: &dyn Db, fs: &dyn Fs, home: &str) -> Result<(), Failure> {
     let path = format!("{home}/{DATABASE}");
-    let stat = Stat { paths: vec![path.clone()] };
+    let stat = Stat::new(vec![path.clone()]);
     match fs.stat(Caller::default(), stat).await?.first().map(|status| status.state) {
         Some(State::Present) => from_database(old, db, path).await,
         Some(State::Missing) => {

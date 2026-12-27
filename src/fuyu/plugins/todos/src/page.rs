@@ -41,12 +41,12 @@ fn matches(filter: Option<&str>, todo: &Todo) -> bool {
     }
 }
 
-fn rank(priority: Option<Priority>) -> u8 {
+fn rank(priority: Option<&Priority>) -> u8 {
     match priority {
         Some(Priority::High) => 0,
         Some(Priority::Medium) => 1,
         Some(Priority::Low) => 2,
-        None => 3,
+        _ => 3,
     }
 }
 
@@ -55,17 +55,18 @@ pub(crate) fn arranged(todos: &Todos, filter: Option<&str>) -> Vec<Todo> {
     let mut list: Vec<Todo> = core.book.live.iter().filter(|todo| matches(filter, todo)).cloned().collect();
     match todos.sort {
         Sort::Manual => {}
-        Sort::Priority => list.sort_by_key(|todo| rank(todo.priority)),
+        Sort::Priority => list.sort_by_key(|todo| rank(todo.priority.as_ref())),
         Sort::Newest => list.sort_by_key(|todo| std::cmp::Reverse(todo.created_at)),
     }
     list
 }
 
-pub(crate) fn priority_badge(env: &Env, priority: Priority) -> Node {
+pub(crate) fn priority_badge(env: &Env, priority: &Priority) -> Node {
     let tone = match priority {
         Priority::High => Tone::Danger,
         Priority::Medium => Tone::Warn,
         Priority::Low => Tone::Info,
+        _ => Tone::Dim,
     };
     badge(env.t(&format!("priority.{}", priority_id(priority)))).tone(tone).into()
 }
@@ -128,7 +129,7 @@ fn row_menu(env: &Env, todo: &Todo, scheduled: bool) -> Menu {
     let priorities = PRIORITIES
         .into_iter()
         .map(|priority| {
-            let id = priority_id(priority);
+            let id = priority_id(&priority);
             menu_item(format!("priority-{id}"), env.t(&format!("priority.{id}")))
                 .on(Act::Priority(todo.id.clone(), id.to_owned()))
         })
@@ -160,7 +161,7 @@ fn todo_row(todos: &Todos, env: &Env, rules: &Rules, today: &str, todo: &Todo, s
     if let Some(color) = todo.color {
         line = line.meta(icon("circle-dot").tone(color_tone(color)).name(env.t(&format!("color.{}", color.id()))));
     }
-    if let Some(priority) = todo.priority {
+    if let Some(priority) = &todo.priority {
         line = line.meta(priority_badge(env, priority));
     }
     if let Some(project) = &todo.project {
@@ -425,12 +426,10 @@ fn bar(todos: &Todos, env: &Env) -> Node {
         let core = lock(&todos.core);
         (core.book.open_count(), core.book.later.len())
     };
-    let tab = |id: &str, key: &str, count: usize| PageTab {
-        id: id.into(),
-        label: env.t(key).into(),
-        count: u32::try_from(count).ok().filter(|count| *count > 0),
-        ..PageTab::default()
-    };
+    let tab = |id: &str, key: &str, count: usize| PageTab::new()
+        .with_id(id.into())
+        .with_label(env.t(key).into())
+        .with_count(u32::try_from(count).ok().filter(|count| *count > 0));
     let active = match todos.screen.tab {
         Tab::Today => "today",
         Tab::Upcoming => "upcoming",

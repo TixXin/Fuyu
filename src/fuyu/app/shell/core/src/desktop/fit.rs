@@ -23,8 +23,8 @@ pub fn usual(size: WidgetSize) -> (f64, f64) {
 
 fn inside(frame: &Frame) -> (f64, f64) {
     (
-        frame.width - 2.0 * PADDING_X,
-        frame.height - 2.0 * PADDING_Y,
+        (frame.width - 2.0 * PADDING_X).max(0.0),
+        (frame.height - 2.0 * PADDING_Y).max(0.0),
     )
 }
 

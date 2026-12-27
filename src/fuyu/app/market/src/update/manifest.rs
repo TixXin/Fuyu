@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use semver::Version;
 use serde::Deserialize;
@@ -12,6 +12,8 @@ struct Latest {
     notes: String,
     #[serde(default)]
     platforms: HashMap<String, Package>,
+    #[serde(default)]
+    companions: BTreeMap<String, Version>,
 }
 
 #[derive(Deserialize)]
@@ -28,6 +30,7 @@ pub struct Offer {
     pub notes: String,
     pub url: String,
     pub signature: String,
+    pub companions: BTreeMap<String, Version>,
 }
 
 impl Offer {
@@ -52,7 +55,10 @@ pub(super) fn offer(document: &str, platforms: &[&str]) -> Result<Offer, String>
     let package = package.ok_or_else(|| format!("{version} has no package for this computer"))?;
     let mut notes = latest.notes;
     notes.truncate(notes.floor_char_boundary(MOST_NOTES));
-    let offer = Offer { version, notes, url: package.url.clone(), signature: package.signature.clone() };
+    if latest.companions.keys().any(|id| !app_kernel::is_plugin_id(id)) {
+        return Err("invalid companion plugin id".into());
+    }
+    let offer = Offer { version, notes, url: package.url.clone(), signature: package.signature.clone(), companions: latest.companions };
     if !may_fetch(&offer.url) || offer.file_name().is_none() || offer.signature.is_empty() {
         return Err(format!("the package of {} cannot be taken", offer.version));
     }

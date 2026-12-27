@@ -231,7 +231,9 @@ impl SettingsWindow {
             };
             !matches!(status, Status::Off { .. }) || *status == paused
         };
-        let nothing_on = !self.facts.cards.iter().any(|card| is_on(&card.status));
+        let nothing_on = !self.facts.cards.iter().any(|card| {
+            app_kernel::supports_runtime(card.runtime) && is_on(&card.status)
+        });
         if let Some(step) = self.facts.trouble.step {
             let asks = Word::FindStep.text(lang).replace("{}", &step.to_string());
             let hidden = self.facts.trouble.safe.is_some();

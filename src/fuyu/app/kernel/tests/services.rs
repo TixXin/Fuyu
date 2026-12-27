@@ -24,6 +24,34 @@ service! {
 
 const ECHO: &str = "provides = [\"echo/v1\"]";
 
+service! {
+    pub trait Timed as TimedV1 = "echo/v1" {
+        async fn long(()) -> (), within 120;
+        stream fn short(()) -> u32, within 2;
+        async fn ordinary(()) -> ();
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn typed_calls_from_the_host_use_the_method_limit_or_the_configured_default() {
+    let mut limits = fake::quick();
+    limits.call = Duration::from_secs(9);
+    let world = World::with(limits);
+    world.fakes.script("silent", || plain(&["echo/v1"], |_, _| Ok(())));
+    world.install("@a/echo", "silent", ECHO).await;
+    let typed = world.kernel.service::<TimedV1>();
+    let out = Out::new(fuyu_api::Parts::default());
+    for (call, seconds) in [
+        (typed.long(Caller::default(), ()), 120),
+        (typed.short(Caller::default(), (), out), 2),
+        (typed.ordinary(Caller::default(), ()), 9),
+    ] {
+        let before = tokio::time::Instant::now();
+        assert!(call.await.unwrap_err().is(Failure::TIMEOUT));
+        assert_eq!(before.elapsed().as_secs(), seconds);
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn nothing_installed_is_fine() {
     let world = World::new();
@@ -241,10 +269,20 @@ async fn the_provider_can_be_changed_without_touching_anyone_else() {
     let world = world.again().await;
     assert_ne!(answers(&world).await.unwrap(), "other");
     world.kernel.choose("echo/v1", "@a/other").unwrap();
+    world.up("@a/other").await;
+    let names = ["echo/v1".into(), "echo/v2".into()];
+    let snapshot = world.kernel.resolve_services(&names);
+    assert_eq!(snapshot[0].provider.as_deref(), Some("@a/other"));
+    assert_eq!(snapshot[0].phase, app_kernel::ServicePhase::Ready);
+    assert_eq!(snapshot[1].phase, app_kernel::ServicePhase::Missing);
+    assert_eq!(snapshot[1].provider, None);
+    assert!(world.call("echo/v2", "say", json!(1)).await.unwrap_err().is(Failure::NOT_READY));
     assert_eq!(answers(&world).await.unwrap(), "other");
     world.kernel.turn_off("@a/other", Why::User).await.unwrap();
+    assert_eq!(world.kernel.resolve_services(&names)[0].phase, app_kernel::ServicePhase::Off);
     assert!(answers(&world).await.unwrap_err().is(Failure::NOT_READY));
     world.kernel.uninstall("@a/other", false).await.unwrap();
+    assert_eq!(world.kernel.resolve_services(&names)[0].phase, app_kernel::ServicePhase::Missing);
     assert!(answers(&world).await.unwrap_err().is(Failure::NOT_READY));
     world.kernel.choose("echo/v1", "@z/echo").unwrap();
     assert_ne!(answers(&world).await.unwrap(), "other");
@@ -572,10 +610,7 @@ async fn a_press_of_a_sealed_button_is_handed_on_once_and_only_directly() {
     world.up("@a/asks").await;
     let page = Surface::page("p");
     let press = |name: &str, seal: &str| {
-        let act = UserAct {
-            value: Some(json!(name)),
-            ..UserAct::default()
-        };
+        let act = UserAct::default().with_value(Some(json!(name)));
         let seal = seal.to_owned();
         world.kernel.press("@a/asks", page.clone(), act, seal);
     };
@@ -701,4 +736,43 @@ async fn replies_parts_and_inputs_near_or_above_the_batch_limit_fail_cleanly() {
     let big_cmd = world.kernel.command("@a/near", "go", input).await.unwrap_err();
     assert!(big_cmd.is("too-large"), "{big_cmd:?}");
     assert_eq!(world.call("echo/v1", "ok", json!(1)).await.unwrap(), "ok");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cancelled_call_that_did_not_fit_the_batch_never_runs() {
+    let world = World::new();
+    let pending = Arc::new(Mutex::new(None));
+    let cancel = Arc::clone(&pending);
+    world.fakes.script("cancel", move || {
+        let cancel = Arc::clone(&cancel);
+        plain(&["echo/v1"], move |message, out| {
+            if let Inbound::Call { id, method, .. } = message {
+                if method == "first" {
+                    drop(lock(&cancel).take().unwrap());
+                }
+                out.done(*id, json!(null));
+            }
+            Ok(())
+        })
+    });
+    world.install("@a/echo", "cancel", ECHO).await;
+    world.up("@a/echo").await;
+    let call = |method, size| {
+        let body = serde_json::to_vec(&"x".repeat(size)).unwrap();
+        world.kernel.call("echo/v1", method, body, Duration::from_secs(10))
+    };
+    let mut first = call("first", 512 << 10);
+    let mut later = call("cancelled", app_kernel::BATCH_LIMIT - 8192);
+    world.kernel.act("@a/echo", Surface::page("p"), UserAct::default());
+    std::future::poll_fn(|cx| {
+        assert!(first.as_mut().poll(cx).is_pending());
+        assert!(later.as_mut().poll(cx).is_pending());
+        std::task::Poll::Ready(())
+    })
+    .await;
+    *lock(&pending) = Some(later);
+    first.await.unwrap();
+    world.call("echo/v1", "last", json!(null)).await.unwrap();
+    assert_eq!(world.heard("@a/echo", "cancelled"), 0);
+    assert_eq!(world.heard("@a/echo", "\"cancel\""), 0);
 }

@@ -6,7 +6,7 @@ use std::{
     task::{Context, Poll},
 };
 
-use fuyu_api::{BoxFuture, Caller, Failure, MESSAGE_LIMIT, Outbound, Parts, SmallMap, Wire};
+use fuyu_api::{BoxFuture, Caller, Failure, MESSAGE_LIMIT, Outbound, Parts, SmallMap, Wire, method_budget_ms};
 use serde_json::value::RawValue;
 
 const BUDGET_MS: u32 = 30_000;
@@ -17,9 +17,9 @@ const TURN_LARGEST: usize = 15 << 20;
 pub(crate) struct Queue {
     pub next: u64,
     pub out: Vec<Outbound>,
-    pub listeners: SmallMap<u64, Parts>,
+    pub clocks: SmallMap<u64, ()>,
+    pub listeners: SmallMap<u64, (Option<u64>, Parts)>,
     pub answers: SmallMap<u64, Result<Vec<u8>, Failure>>,
-    pub during: Option<u64>,
     sent: usize,
 }
 
@@ -43,6 +43,18 @@ impl Queue {
         Err(failure)
     }
 
+    pub fn change(&mut self, surface: &fuyu_api::Surface, list: Option<&str>) {
+        if self.out.iter().any(|message| matches!(message,
+            Outbound::Changed { surface: known, list: old } if known == surface && (old.is_none() || old.as_deref() == list)
+        )) {
+            return;
+        }
+        if list.is_none() {
+            self.out.retain(|message| !matches!(message, Outbound::Changed { surface: known, .. } if known == surface));
+        }
+        self.out.push(Outbound::Changed { surface: surface.clone(), list: list.map(str::to_owned) });
+    }
+
     pub fn id(&mut self) -> u64 {
         self.next += 1;
         self.next
@@ -50,11 +62,28 @@ impl Queue {
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct Link(Arc<Mutex<Queue>>);
+pub(crate) struct Origin(Arc<Mutex<Option<u64>>>);
+
+impl Origin {
+    pub fn get(&self) -> Option<u64> {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn set(&self, during: Option<u64>) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = during;
+    }
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct Link {
+    queue: Arc<Mutex<Queue>>,
+    pub origin: Origin,
+    pub clock: crate::clock::Clock,
+}
 
 impl Link {
     pub fn lock(&self) -> MutexGuard<'_, Queue> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.queue.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn push(&self, message: Outbound) {
@@ -62,7 +91,10 @@ impl Link {
         let fits = match &message {
             Outbound::Done { body, .. } => queue.room(format_args!("an answer"), body.get().len()),
             Outbound::Part { body, .. } => queue.room(format_args!("one part of an answer"), body.get().len()),
-            Outbound::Publish { service, signal, body, .. } => queue.room(format_args!("{service} {signal}"), body.get().len()),
+            Outbound::Publish { service, signal, param, body, .. } => {
+                let size = body.get().len() + param.as_ref().map_or(0, |param| param.get().len());
+                queue.room(format_args!("{service} {signal}"), size)
+            }
             Outbound::Put { surface, content } => queue.room(format_args!("{} {}", surface.point.name(), surface.id), content.get().len()),
             Outbound::State { body } => queue.room(format_args!("the state of the plugin"), body.get().len()),
             _ => Ok(()),
@@ -93,28 +125,24 @@ pub(crate) struct HostWire {
     pub within: &'static [(&'static str, u32)],
 }
 
-impl HostWire {
-    fn budget_ms(&self, method: &str) -> u32 {
-        let own = self.within.iter().find(|(name, _)| *name == method);
-        own.map_or(BUDGET_MS, |(_, secs)| secs.saturating_mul(1_000))
-    }
-}
-
 impl Wire for HostWire {
     fn call<'a>(&'a self, _caller: Caller, method: &'a str, body: Vec<u8>, parts: Parts) -> BoxFuture<'a, Result<Vec<u8>, Failure>> {
         let id = {
+            let during = self.link.origin.get();
             let mut queue = self.link.lock();
             let id = queue.id();
-            let during = queue.during;
             match queue.room(format_args!("{} {method}", self.service), body.len()) {
                 Ok(()) => {
-                    queue.listeners.insert(id, parts);
+                    if self.service == "timer/v1" && method == "now" {
+                        queue.clocks.insert(id, ());
+                    }
+                    queue.listeners.insert(id, (during, parts));
                     queue.out.push(Outbound::Call {
                         id,
                         service: self.service.to_owned(),
                         method: method.to_owned(),
                         body: text_of(body),
-                        budget_ms: self.budget_ms(method),
+                        budget_ms: method_budget_ms(self.within, method).unwrap_or(BUDGET_MS),
                         during,
                     });
                 }
@@ -154,6 +182,7 @@ impl Drop for Pending {
             if !self.done && queue.answers.remove(&self.id).is_none() {
                 queue.out.push(Outbound::Cancel { id: self.id });
             }
+            queue.clocks.remove(&self.id);
             queue.listeners.remove(&self.id)
         };
         drop(listener);

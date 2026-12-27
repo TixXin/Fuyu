@@ -93,12 +93,28 @@ impl HttpServer {
         }
     }
 
+    fn turn(&self, owner: &str) -> u64 {
+        self.state().turns.get(owner).copied().unwrap_or_default()
+    }
+
+    fn current(&self, owner: &str, turn: u64) -> Result<MutexGuard<'_, State>> {
+        let state = self.state();
+        if state.turns.get(owner).copied().unwrap_or_default() != turn {
+            return Err(Error::gone("the plugin was turned off"));
+        }
+        Ok(state)
+    }
+
     pub fn listen(&self, owner: &str, port: u16) -> Result<Listening> {
+        self.listen_at(owner, self.turn(owner), port)
+    }
+
+    fn listen_at(&self, owner: &str, turn: u64, port: u16) -> Result<Listening> {
         who(owner)?;
-        let mut state = self.state();
+        let mut state = self.current(owner, turn)?;
         if let Some(held) = state.ports.get(&port) {
             return match &held.owner {
-                Some(by) if by == owner => Ok(Listening { port }),
+                Some(by) if by == owner => Ok(Listening::new(port)),
                 _ => Err(Error::busy(format!("port {port} is taken"))),
             };
         }
@@ -116,10 +132,14 @@ impl HttpServer {
         state
             .ports
             .insert(port, Port::new(Some(owner.to_owned()), open));
-        Ok(Listening { port })
+        Ok(Listening::new(port))
     }
 
     pub fn mount(&self, owner: &str, request: Mount) -> Result<Mounted> {
+        self.mount_at(owner, self.turn(owner), request)
+    }
+
+    fn mount_at(&self, owner: &str, turn: u64, request: Mount) -> Result<Mounted> {
         who(owner)?;
         let path = mount_path(&request.path)?;
         if request.hold_ms > MAX_HOLD_MS {
@@ -133,7 +153,7 @@ impl HttpServer {
         };
         let fallback = Reply::read(owner, request.fallback, &self.inner.blobs, MAX_FALLBACK)?;
         let fresh = token()?;
-        let mut state = self.state();
+        let mut state = self.current(owner, turn)?;
         let existing = match request.port {
             0 => state.shared,
             port => {
@@ -174,17 +194,17 @@ impl HttpServer {
         if let Some(one) = state.ports.get_mut(&port) {
             one.mounts.insert(path.clone(), mounting);
         }
-        Ok(Mounted {
-            url: format!("http://127.0.0.1:{port}{path}"),
-            port,
-            token,
-        })
+        Ok(Mounted::new(format!("http://127.0.0.1:{port}{path}"), port, token))
     }
 
     pub fn unmount(&self, owner: &str, port: u16, path: &str) -> Result<()> {
+        self.unmount_at(owner, self.turn(owner), port, path)
+    }
+
+    fn unmount_at(&self, owner: &str, turn: u64, port: u16, path: &str) -> Result<()> {
         let path = mount_path(path)?;
         let ended = {
-            let mut state = self.state();
+            let mut state = self.current(owner, turn)?;
             let port = match port {
                 0 => state.shared.unwrap_or(0),
                 port => port,
@@ -206,8 +226,12 @@ impl HttpServer {
     }
 
     pub fn close(&self, owner: &str, port: u16) -> Result<()> {
+        self.close_at(owner, self.turn(owner), port)
+    }
+
+    fn close_at(&self, owner: &str, turn: u64, port: u16) -> Result<()> {
         let ended = {
-            let mut state = self.state();
+            let mut state = self.current(owner, turn)?;
             let mine = state
                 .ports
                 .get(&port)
@@ -254,6 +278,7 @@ impl HttpServer {
     pub fn release(&self, owner: &str) {
         let ended = {
             let mut state = self.state();
+            *state.turns.entry(owner.to_owned()).or_default() += 1;
             for port in state.ports.values_mut() {
                 port.mounts.retain(|_, one| one.owner != owner);
             }

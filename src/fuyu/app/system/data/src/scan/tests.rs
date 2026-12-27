@@ -71,10 +71,7 @@ struct Following {
 
 fn follow(setup: &Setup, path: &str, back: u64) -> Following {
     let heard = Heard::default();
-    let request = Tail {
-        path: path.to_owned(),
-        back,
-    };
+    let request = Tail::new().with_path(path.to_owned()).with_back(back);
     let before = setup.scan.tails().len();
     let mut flow = setup.scan.tail(OWNER, request, heard.out());
     let began = Instant::now();
@@ -189,10 +186,7 @@ fn a_plugin_follows_a_limited_number_and_loses_them_when_it_is_turned_off() {
     let others: Vec<Following> = (1..MAX_TAILS).map(|_| follow(&setup, &path, 0)).collect();
     let mut refused = setup.scan.tail(
         OWNER,
-        Tail {
-            path: path.clone(),
-            back: 0,
-        },
+        Tail::new().with_path(path.clone()).with_back(0),
         Heard::default().out(),
     );
     let std::task::Poll::Ready(Err(failure)) = begin(&mut refused) else {
@@ -207,10 +201,7 @@ fn a_plugin_follows_a_limited_number_and_loses_them_when_it_is_turned_off() {
     std::thread::sleep(Duration::from_millis(600));
     assert!(begin(&mut first.flow).is_pending());
     assert!(first.heard.take().is_empty());
-    let missing = Tail {
-        path: to_slash(&setup.dir.join("missing")),
-        back: 0,
-    };
+    let missing = Tail::new().with_path(to_slash(&setup.dir.join("missing"))).with_back(0);
     let failed = oneshot::wait(setup.scan.tail(OWNER, missing, Heard::default().out()));
     assert_eq!(
         failed.err().map(|failure| failure.code),
@@ -252,12 +243,10 @@ fn a_tree_is_listed_with_patterns_depth_and_time() {
         fs::create_dir_all(path.parent().unwrap()).expect("folders");
         fs::write(path, "12345").expect("write");
     }
-    let request = Tree {
-        path: to_slash(&root),
-        include: vec!["*.jsonl".into()],
-        exclude: vec!["skip".into()],
-        ..Tree::default()
-    };
+    let request = Tree::new()
+        .with_path(to_slash(&root))
+        .with_include(vec!["*.jsonl".into()])
+        .with_exclude(vec!["skip".into()]);
     let paths = |pages: &[TreePage]| -> Vec<String> {
         let entries = pages.iter().flat_map(|page| &page.entries);
         entries.map(|entry| entry.path.clone()).collect()
@@ -269,17 +258,9 @@ fn a_tree_is_listed_with_patterns_depth_and_time() {
     );
     assert_eq!(pages[0].entries[0].size, 5);
     assert!(pages[0].entries[0].modified_ms > 0);
-    let shallow = Tree {
-        max_depth: 1,
-        include: Vec::new(),
-        folders: true,
-        ..request.clone()
-    };
+    let shallow = request.clone().with_max_depth(1).with_include(Vec::new()).with_folders(true);
     assert_eq!(paths(&tree(&setup, shallow)), ["a", "top.jsonl"]);
-    let later = Tree {
-        modified_since_ms: u64::MAX,
-        ..request
-    };
+    let later = request.with_modified_since_ms(u64::MAX);
     let pages = tree(&setup, later);
     assert_eq!(pages.len(), 1);
     assert!(pages[0].entries.is_empty());
@@ -290,20 +271,12 @@ fn lines_near_the_beginning_are_found_by_rule() {
     let setup = setup("scan-lines");
     let content = "\u{feff}{\"type\":\"meta\"}\n{\"type\":\"title\",\"title\":\"标题\"}\nnoise title\n\nlast title";
     let one = outside(&setup, "one.jsonl", content.as_bytes());
-    let request = Lines {
-        files: vec![one, to_slash(&setup.dir.join("missing"))],
-        rules: vec![
-            Rule {
-                contains: vec!["\"type\":\"title\"".into()],
-                within: 0,
-            },
-            Rule {
-                contains: vec!["title".into()],
-                within: 12,
-            },
-        ],
-        ..Lines::default()
-    };
+    let request = Lines::new()
+        .with_files(vec![one, to_slash(&setup.dir.join("missing"))])
+        .with_rules(vec![
+            Rule::new().with_contains(vec!["\"type\":\"title\"".into()]).with_within(0),
+            Rule::new().with_contains(vec!["title".into()]).with_within(12),
+        ]);
     let found = |request: Lines| -> Vec<LinesPage> {
         let (out, got) = collected::<LinesPage>();
         let service = ScanService(setup.scan.clone());
@@ -330,16 +303,36 @@ fn lines_near_the_beginning_are_found_by_rule() {
         (pages[0].unread[0].file, pages[0].unread[0].code.as_str()),
         (1, "not-found")
     );
-    let first = found(Lines {
-        rules: Vec::new(),
-        per_file: 1,
-        ..request.clone()
-    });
+    let first = found(request.clone().with_rules(Vec::new()).with_per_file(1));
     assert_eq!(first[0].found[0].line.text, "{\"type\":\"meta\"}");
     assert_eq!(first[0].found.len(), 1);
-    let near = found(Lines {
-        head_bytes: 10,
-        ..request
-    });
+    let near = found(request.with_head_bytes(10));
     assert!(near[0].found.is_empty());
+}
+
+#[test]
+fn a_match_past_eight_mebibytes_uses_the_actual_line_end() {
+    let setup = setup("scan-unbroken");
+    let mut bytes = vec![b'X'; 9 * 1024 * 1024];
+    bytes.extend_from_slice(b"tail\r\nlater");
+    let file = outside(&setup, "large", &bytes);
+    let request = Lines::new().with_files(vec![file]).with_head_bytes(1);
+    let mut hits = Vec::new();
+    setup
+        .scan
+        .find(OWNER, &request, &AtomicBool::new(false), |page| {
+            hits.extend(page.found);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(hits.len(), 1);
+    let line = &hits[0].line;
+    let length = (bytes.len() - b"\r\nlater".len()) as u64;
+    assert_eq!(line.bytes, length);
+    let id = line.blob.unwrap();
+    assert_eq!(setup.blobs.size(OWNER, id).unwrap(), length);
+    assert_eq!(
+        setup.blobs.read(OWNER, id, length - 4, None).unwrap(),
+        b"tail"
+    );
 }

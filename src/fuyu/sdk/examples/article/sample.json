@@ -1,0 +1,5 @@
+{
+  "baseUrl": "https://example.org/coast/letters/today",
+  "html": "<article><h2>风与潮 · Wind &amp; tide</h2><p>早安！ Good morning!<br>查看 <a href=\"../tides\">潮汐表 · Tide chart</a></p><ul><li>北风 · North wind</li><li>小浪 · Low waves</li></ul></article>",
+  "plain": "风与潮 · Wind & tide\n早安！ Good morning!\n查看 潮汐表 · Tide chart\n• 北风 · North wind\n• 小浪 · Low waves"
+}

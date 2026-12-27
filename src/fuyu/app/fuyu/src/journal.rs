@@ -13,6 +13,7 @@ const FLUSH: Duration = Duration::from_millis(500);
 
 enum Line {
     Text(String),
+    Visibility(String),
     Flush(Sender<()>),
 }
 
@@ -40,6 +41,10 @@ impl log::Log for Journal {
     fn log(&self, record: &log::Record<'_>) {
         if self.enabled(record.metadata()) {
             let from = record.file().filter(|_| !ours(record.target())).map(|file| place(file, record.line())).unwrap_or_default();
+            if record.target() == "app_island_visibility" {
+                drop(self.0.send(Line::Visibility(dated(record.level(), record.args()))));
+                return;
+            }
             drop(self.0.send(Line::Text(dated(record.level(), format_args!("{}{from}", record.args())))));
         }
     }
@@ -62,13 +67,34 @@ fn open(path: &Path) -> io::Result<File> {
     OpenOptions::new().create(true).append(true).open(path)
 }
 
+fn visibility(path: &Path, text: &str) -> io::Result<()> {
+    const LIMIT: usize = 64 * 1024;
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = OpenOptions::new().create(true).truncate(false).read(true).write(true).open(path)?;
+    let len = file.seek(SeekFrom::End(0))?;
+    if len + text.len() as u64 > LIMIT as u64 {
+        let start = len.saturating_sub((LIMIT / 2) as u64);
+        file.seek(SeekFrom::Start(start))?;
+        let mut tail = Vec::new();
+        file.read_to_end(&mut tail)?;
+        file.rewind()?;
+        file.set_len(0)?;
+        if let Some(end) = tail.iter().position(|byte| *byte == b'\n') {
+            file.write_all(&tail[end + 1..])?;
+        }
+    }
+    file.write_all(text.as_bytes())
+}
+
 pub fn start(path: &Path) -> io::Result<()> {
     let mut file = open(path)?;
+    let visible = path.with_file_name("island-visibility.log");
     let (lines, inbox) = mpsc::channel();
     std::thread::Builder::new().name("journal".into()).spawn(move || {
         for line in inbox {
             match line {
                 Line::Text(text) => drop(file.write_all(text.as_bytes())),
+                Line::Visibility(text) => drop(visibility(&visible, &text)),
                 Line::Flush(done) => drop(done.send(())),
             }
         }

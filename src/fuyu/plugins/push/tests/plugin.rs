@@ -54,31 +54,22 @@ impl World {
 
 fn ok_reply() -> Vec<Chunk> {
     vec![
-        Chunk::Head {
-            status: 200,
-            url: String::new(),
-            headers: Vec::new(),
-            not_modified: false,
-            validators: Validators::default(),
-        },
-        Chunk::Text { text: r#"{"code":200,"message":"success"}"#.into() },
-        Chunk::End { bytes: 33 },
+        Chunk::head(200, String::new(), Vec::new(), false, Validators::default()),
+        Chunk::text(r#"{"code":200,"message":"success"}"#.into()),
+        Chunk::end(33),
     ]
 }
 
 fn session(id: &str, status: Status, unseen: bool) -> Session {
-    Session {
-        id: id.into(),
-        agent: "claudeCode".into(),
-        title: format!("task {id}"),
-        folder: "/work/demo".into(),
-        status,
-        listed: true,
-        unseen,
-        updated_ms: FIXED_NOW_MS,
-        turn_ms: 1,
-        ..Session::default()
-    }
+    Session::new(id.into())
+        .with_agent("claudeCode".into())
+        .with_title(format!("task {id}"))
+        .with_folder("/work/demo".into())
+        .with_status(status)
+        .with_listed(true)
+        .with_unseen(unseen)
+        .with_updated_ms(FIXED_NOW_MS)
+        .with_turn_ms(1)
 }
 
 fn settings_surface() -> Surface {
@@ -111,17 +102,15 @@ fn render_with_frame(plugin_locale: &str, enabled: bool, frame: Frame, surface: 
         ("channel".to_owned(), json!("bark")),
         ("awayMinutes".to_owned(), json!(5)),
     ]);
-    let start = Inbound::Start(Box::new(fuyu_plugin::api::Start {
-        id: 1,
-        protocol: fuyu_plugin::api::PROTOCOL,
-        settings,
-        state: None,
-        memory: None,
-        locale: plugin_locale.to_owned(),
-        utc_offset_min: 480,
-        data_dir: String::new(),
-        system: "windows".to_owned(),
-    }));
+    let start = Inbound::Start(Box::new(fuyu_plugin::api::Start::new(1)
+        .with_protocol(fuyu_plugin::api::PROTOCOL)
+        .with_settings(settings)
+        .with_state(None)
+        .with_memory(None)
+        .with_locale(plugin_locale.to_owned())
+        .with_utc_offset_min(480)
+        .with_data_dir(String::new())
+        .with_system("windows".to_owned())));
     let wire = serde_json::to_vec(&[start]).unwrap();
     let _ = rt.turn(read_batch(&wire));
 
@@ -286,8 +275,8 @@ fn every_surface_and_state_passes_shared_audit_in_zh_and_en() {
         chat.audit(&banner_surface());
     }
 
-    let narrow = Frame { width: 280, height: 320, dark: true };
-    let wide = Frame { width: 640, height: 420, dark: false };
+    let narrow = Frame::new(280, 320, true);
+    let wide = Frame::new(640, 420, false);
     for locale in LOCALES {
         for frame in [narrow, wide] {
             let s_off = render_with_frame(locale, false, frame, settings_surface());
@@ -478,7 +467,7 @@ fn lock_event_during_inflight_is_locked_triggers_immediate_recheck() {
         .id;
 
     fake.emit(PowerV1::lock(), &());
-    fake.reply(first_call, &Locked { locked: false });
+    fake.reply(first_call, &Locked::new(false));
 
     let second_call = fake
         .calls()
@@ -487,7 +476,7 @@ fn lock_event_during_inflight_is_locked_triggers_immediate_recheck() {
         .expect("recheck is_locked call after lock event during in-flight query")
         .id;
     net.answer(ok_reply());
-    fake.reply(second_call, &Locked { locked: true });
+    fake.reply(second_call, &Locked::new(true));
     assert_eq!(pushed_titles(&net), ["task race1"]);
 }
 
@@ -542,7 +531,7 @@ fn timer_flush_rechecks_power_lock_fresh() {
     w.net.answer(ok_reply());
     fake.emit(
         TimerV1::due(),
-        &Due { id: "flush".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false },
+        &Due::new("flush".into(), 1, 0, 0).with_missed(false),
     );
     assert_eq!(w.net.asked().len(), 1);
     assert_eq!(fake.plugin().queued_count(), 0);

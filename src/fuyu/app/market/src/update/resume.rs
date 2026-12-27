@@ -13,7 +13,7 @@ use crate::backup::{Backups, Reason, Trouble, files, scan};
 pub const TRIES: &str = "tries";
 pub const FORMAT: &str = "format";
 pub const SHORT: &str = "no-backup";
-const ASKED: &str = "put-back";
+pub(super) const ASKED: &str = "put-back";
 const WATCHING: &str = "watching.lock";
 const MOST_STARTS: u32 = 2;
 const ASIDE: &str = "newer-data-";
@@ -22,6 +22,7 @@ const HALF: &str = "half-copied-data";
 #[derive(Debug, PartialEq, Eq)]
 pub enum Resume {
     Open,
+    Stop,
     HandBack(Plan),
 }
 
@@ -36,13 +37,10 @@ fn lock_file(work: &Path) -> std::io::Result<File> {
     File::options().create(true).truncate(false).write(true).open(work.join(WATCHING))
 }
 
-pub(super) fn watch_over(work: &Path) -> Option<File> {
-    let file = lock_file(work).ok()?;
-    file.try_lock().ok().map(|()| file)
-}
-
-fn is_watched(work: &Path) -> bool {
-    lock_file(work).is_ok_and(|file| matches!(file.try_lock(), Err(TryLockError::WouldBlock)))
+pub(super) fn watch_over(work: &Path) -> Result<File, TryLockError> {
+    let file = lock_file(work).map_err(TryLockError::Error)?;
+    file.try_lock()?;
+    Ok(file)
 }
 
 pub fn pending(work: &Path) -> Option<Plan> {
@@ -50,7 +48,7 @@ pub fn pending(work: &Path) -> Option<Plan> {
 }
 
 pub fn waits_to_be_confirmed(work: &Path, version: &str) -> bool {
-    pending(work).is_some_and(|plan| plan.to == version) && !work.join(HEALTHY).is_file()
+    pending(work).is_some_and(|plan| !plan.give_up && plan.to == version) && !work.join(HEALTHY).is_file()
 }
 
 pub fn confirm(work: &Path, version: &str) -> std::io::Result<()> {
@@ -69,7 +67,25 @@ fn number(at: &Path) -> Option<u32> {
 }
 
 pub fn resume(work: &Path, version: &str, install: &Path, format: u32, process: u32) -> Resume {
-    let Some(plan) = pending(work).filter(|plan| plan.install == install) else { return Resume::Open };
+    let plan = match files::read::<Plan>(&work.join(PENDING)) {
+        Ok(Some(plan)) if plan.install == install => plan,
+        Ok(_) => return Resume::Open,
+        Err(error) => {
+            log::error!("the update plan cannot be read: {error}");
+            return Resume::Stop;
+        }
+    };
+    let watching = watch_over(work);
+    if let Err(error) = &watching {
+        if !matches!(error, TryLockError::WouldBlock) || plan.give_up || plan.to != version {
+            return Resume::Stop;
+        }
+    } else if pending(work).as_ref() != Some(&plan) {
+        return Resume::Stop;
+    }
+    if plan.give_up {
+        return give_up(work, plan, process);
+    }
     if work.join(HEALTHY).is_file() {
         let _ = clear(&work.join(PENDING));
         return Resume::Open;
@@ -78,7 +94,7 @@ pub fn resume(work: &Path, version: &str, install: &Path, format: u32, process: 
     if is_new {
         let _ = std::fs::write(work.join(FORMAT), format.to_string());
     }
-    if is_watched(work) {
+    if watching.is_err() {
         return Resume::Open;
     }
     if is_new {
@@ -87,23 +103,29 @@ pub fn resume(work: &Path, version: &str, install: &Path, format: u32, process: 
         return if starts <= MOST_STARTS { Resume::Open } else { give_up(work, plan, process) };
     }
     if plan.from == version {
-        if cfg!(not(target_os = "macos")) {
-            let _ = restore(&plan);
+        if cfg!(not(target_os = "macos")) && let Err(error) = restore(&plan) {
+            log::error!("the interrupted update could not be rolled back: {error}");
+            return Resume::Stop;
         }
         let data = put_data_back(&plan);
         if data != PutBack::Unneeded {
             note_failure(&plan, true, data);
         }
     }
-    let _ = clear(&work.join(PENDING));
-    Resume::Open
+    match clear(&work.join(PENDING)) {
+        Ok(()) => Resume::Open,
+        Err(error) => {
+            log::error!("the rollback is still pending: {error}");
+            Resume::Stop
+        }
+    }
 }
 
 fn give_up(work: &Path, mut plan: Plan, process: u32) -> Resume {
     (plan.give_up, plan.waits_for) = (true, process);
     match files::write(&work.join(PENDING), &plan) {
         Ok(()) => Resume::HandBack(plan),
-        Err(_) => Resume::Open,
+        Err(_) => Resume::Stop,
     }
 }
 
@@ -117,17 +139,20 @@ pub fn safe_to_change(work: &Path, version: &str, format: u32, room: &dyn Fn(&Pa
     let is_this_one = |backup: &crate::backup::Backup| {
         backup.reason == Reason::Update && backup.version == version && backup.made_ms >= plan.made_ms
     };
-    if backups.list().iter().any(is_this_one) {
-        return Ok(());
-    }
-    backups.make(version, Reason::Update, None).map(drop)
+    let name = match backups.list().into_iter().find(is_this_one) {
+        Some(backup) => backup.name,
+        None => backups.make(version, Reason::Update, None)?,
+    };
+    backups.verify_backup(&name)
 }
 
 pub fn turn_back(work: &Path, short: u64, process: u32) -> TurnBack {
     let _ = std::fs::write(work.join(SHORT), short.to_string());
-    if is_watched(work) {
-        return TurnBack::Watched;
-    }
+    let _watching = match watch_over(work) {
+        Ok(file) => file,
+        Err(TryLockError::WouldBlock) => return TurnBack::Watched,
+        Err(_) => return TurnBack::Alone,
+    };
     match pending(work).map(|plan| give_up(work, plan, process)) {
         Some(Resume::HandBack(plan)) => TurnBack::HandBack(plan),
         _ => TurnBack::Alone,
@@ -179,23 +204,36 @@ fn copy_all(data: &Path, into: &Path) -> io::Result<()> {
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum PutBack {
     Unneeded,
-    Asked(PathBuf),
+    Asked { aside: PathBuf, backup: String },
     Failed,
 }
 
 pub(super) fn put_data_back(plan: &Plan) -> PutBack {
     let asked = plan.work.join(ASKED);
     let is_done = std::fs::read_to_string(&asked).is_ok_and(|text| text.trim() == plan.made_ms.to_string());
-    if is_done || number(&plan.work.join(FORMAT)) == Some(plan.format) {
+    let saved = match super::preflight::saved(plan) {
+        Ok(saved) => saved,
+        Err(error) => {
+            log::error!("cannot identify the pre-install backup: {error}");
+            return PutBack::Failed;
+        }
+    };
+    if is_done || (saved.is_none() && number(&plan.work.join(FORMAT)) == Some(plan.format)) {
         return PutBack::Unneeded;
     }
     let Some(data) = plan.work.parent() else { return PutBack::Unneeded };
     let unasked = |_: &Path| Ok(u64::MAX);
     let backups = Backups::new(data, &unasked);
     let before = backups.list().into_iter().find(|backup| {
-        backup.reason == Reason::Update && backup.version == plan.to && backup.made_ms >= plan.made_ms
+        backup.reason == Reason::Update && backup.version == plan.to
+            && saved.as_ref().map_or(backup.made_ms >= plan.made_ms, |name| name == &backup.name)
     });
-    let Some(before) = before else { return PutBack::Unneeded };
+    let Some(before) = before else {
+        return if saved.is_some() { PutBack::Failed } else { PutBack::Unneeded };
+    };
+    if saved.is_some() && backups.verify_backup(&before.name).is_err() {
+        return PutBack::Failed;
+    }
     let aside = unused(&plan.work, &plan.to);
     let put = set_aside(data, &aside)
         .map_err(Trouble::from)
@@ -208,7 +246,7 @@ pub(super) fn put_data_back(plan: &Plan) -> PutBack {
             })
         });
     match put {
-        Ok(()) => PutBack::Asked(aside),
+        Ok(()) => PutBack::Asked { aside, backup: before.name },
         Err(trouble) => {
             log::error!("the data stays as the new version left it, {} is not restored: {trouble}", before.name);
             PutBack::Failed

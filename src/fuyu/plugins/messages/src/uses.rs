@@ -81,7 +81,7 @@ service! {
 
 service! {
     pub trait Commands as CommandCalls = "commands/v1" {
-        async fn plugins(()) -> Vec<Plugin>;
+        async fn plugins(()) -> Vec<Plugin>, items;
     }
 }
 

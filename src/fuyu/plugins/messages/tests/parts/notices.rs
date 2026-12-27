@@ -150,10 +150,7 @@ fn losing_the_permission_starts_over_when_it_is_back() {
     ]);
     rig.fake.emit(
         NotifyV1::others(),
-        &Notices {
-            access: Access::Denied,
-            notices: Vec::new(),
-        },
+        &Notices::new().with_access(Access::Denied).with_notices(Vec::new()),
     );
     assert_eq!(rig.bodies(), ["二"], "the list of QQ goes, the others stay");
     rig.there(&[

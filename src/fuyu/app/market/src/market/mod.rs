@@ -1,4 +1,5 @@
 mod author;
+mod batch;
 mod choose;
 mod fetch;
 mod index;
@@ -7,14 +8,15 @@ mod keeping;
 mod place;
 mod putting;
 mod revoked;
+mod runtime;
 mod seal;
 mod shelf;
 pub(crate) mod sign;
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::Path,
-    sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak},
 };
 
 use app_kernel::Kernel;
@@ -23,10 +25,12 @@ use semver::Version;
 use tokio::sync::Notify;
 
 pub use author::Moved;
+pub use batch::{BatchItem, BatchMode, Outcome, Skipped};
 pub use index::Hosts;
 pub use kept::{Chosen, FOLDER};
 pub use place::Place;
 pub use putting::Agreed;
+pub use runtime::NodeCache;
 pub use shelf::{Item, Shelf, State};
 pub use sign::{Key, Trust};
 
@@ -81,13 +85,23 @@ pub enum Doing {
     Installing,
 }
 
+#[derive(Clone)]
+struct Previous {
+    on: bool,
+    settings: Vec<(&'static str, bool)>,
+}
+
 #[derive(Default)]
 struct Now {
+    previous: BTreeMap<String, Previous>,
     index: Option<Arc<Index>>,
     revoked: Arc<Revoked>,
     known: BTreeMap<String, Known>,
     chosen: Chosen,
     doing: BTreeMap<String, Doing>,
+    retrying: BTreeSet<String>,
+    using_node: BTreeSet<String>,
+    node_failures: BTreeMap<String, crate::node::Failure>,
     stuck: BTreeMap<String, Stuck>,
     trouble: Option<Stuck>,
     is_checking: bool,
@@ -102,6 +116,8 @@ impl Now {
 
 pub struct Market {
     kernel: Arc<Kernel>,
+    node: Result<crate::node::NodeRuntime, crate::node::Failure>,
+    node_running: OnceLock<Box<dyn Fn() -> bool + Send + Sync>>,
     fetcher: Fetcher,
     kept: Kept,
     place: Place,
@@ -111,6 +127,7 @@ pub struct Market {
     tell: Box<dyn Fn() + Send + Sync>,
     now: Mutex<Now>,
     again: Notify,
+    queue: tokio::sync::Mutex<()>,
     me: Weak<Self>,
 }
 
@@ -133,6 +150,19 @@ impl std::fmt::Display for Stuck {
 
 impl Market {
     pub fn open(setup: Setup<'_>) -> Result<Arc<Self>, String> {
+        Self::open_at(setup, None)
+    }
+
+    pub fn for_trying(setup: Setup<'_>, node_table: &str) -> Result<Arc<Self>, String> {
+        let address = setup.place.folder.clone();
+        let local = address.strip_prefix("http://127.0.0.1:").and_then(|port| port.parse::<u16>().ok());
+        if local.is_none() || setup.place.hosts != Hosts::AlsoThisMachine {
+            return Err("a trial Node distribution requires a local market".into());
+        }
+        Self::open_at(setup, Some((node_table, &address)))
+    }
+
+    fn open_at(setup: Setup<'_>, local: Option<(&str, &str)>) -> Result<Arc<Self>, String> {
         if !setup.place.trust.is_sound() {
             return Err("the keys of the market cannot be used".into());
         }
@@ -143,6 +173,8 @@ impl Market {
         }
         let market = Arc::new_cyclic(|me| Self {
             me: me.clone(),
+            node: Self::nodes(me.clone(), setup.data, setup.net.clone(), local),
+            node_running: OnceLock::new(),
             kernel: setup.kernel,
             fetcher: Fetcher::new(setup.net, &setup.place),
             place: setup.place,
@@ -157,8 +189,10 @@ impl Market {
                 ..Now::default()
             }),
             again: Notify::new(),
+            queue: tokio::sync::Mutex::new(()),
             kept,
         });
+        market.note_present();
         if let Some(index) = market.last_time() {
             let mut now = market.now();
             now.index = Some(Arc::new(index));
@@ -207,17 +241,17 @@ impl Market {
         self.kernel.plugins().into_iter().find(|plugin| *plugin.id == *id)
     }
 
-    fn choice<'l>(&self, listing: &'l Listing, revoked: &Revoked, installed: Option<&str>, beta: bool) -> Choice<'l> {
+    fn choice<'l>(&self, listing: &'l Listing, revoked: &Revoked, installed: Option<&app_kernel::Plugin>, beta: bool) -> Choice<'l> {
         let host = Host {
             version: &self.version,
             system: SYSTEM,
             offers: &|contract| self.kernel.offers(contract),
         };
-        let version = installed.map(Version::parse).transpose();
+        let version = installed.map(|plugin| Version::parse(&plugin.version).map(|v| (v, plugin.runtime))).transpose();
         let Ok(version) = version else {
             return Choice::default();
         };
-        choose(listing, &host, revoked, version.as_ref(), beta, (self.clock)())
+        choose(listing, &host, revoked, version, beta, (self.clock)())
     }
 
     pub fn trusted(&self) -> &[Key] {

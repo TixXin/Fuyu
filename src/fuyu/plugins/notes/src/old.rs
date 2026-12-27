@@ -214,9 +214,9 @@ pub fn take(book: &mut Book, old: Old, now: i64) {
 }
 
 async fn read(fs: &dyn Fs, path: &str, offset: u64) -> Result<(Vec<u8>, u64), Failure> {
-    let request = Read { path: path.to_owned(), offset, length: Some(PIECE), blob: false };
+    let request = Read::new(path.to_owned()).with_offset(offset).with_length(Some(PIECE)).with_blob(false);
     match fs.read(Caller::default(), request).await? {
-        Contents { content: Content::Bytes(Bytes(bytes)), size } => Ok((bytes, size)),
+        Contents { content: Content::Bytes(Bytes(bytes)), size, .. } => Ok((bytes, size)),
         _ => Err(unreadable()),
     }
 }
@@ -252,7 +252,7 @@ async fn copy(fs: &dyn Fs, from: &str, to: &str) -> Result<bool, Failure> {
     let mut done = 0;
     loop {
         let length = piece.len() as u64;
-        let put = Put { path: to.to_owned(), content: Content::Bytes(Bytes(piece)) };
+        let put = Put::new(to.to_owned(), Content::Bytes(Bytes(piece)));
         if done == 0 {
             fs.write(Caller::default(), put).await?;
         } else {
@@ -280,7 +280,7 @@ async fn keep_pictures(fs: &dyn Fs, old: &mut Old, folder: &str, pace: &mut Pace
     if paths.is_empty() {
         return Ok(());
     }
-    fs.create_dir(Caller::default(), At { path: IMAGE_FOLDER.to_owned() }).await?;
+    fs.create_dir(Caller::default(), At::new(IMAGE_FOLDER.to_owned())).await?;
     let mut names = BTreeSet::new();
     for path in paths {
         let file = path.rsplit(['/', '\\']).next().unwrap_or_default();
@@ -309,7 +309,7 @@ async fn ask(legacy: &dyn Legacy) -> Result<Option<(String, Keys)>, Failure> {
     let Some(home) = legacy.home(Caller::default(), ()).await?.path else {
         return Ok(None);
     };
-    let wanted = Wanted { keys: [PREFS, SEEDED].map(str::to_owned).into() };
+    let wanted = Wanted::new([PREFS, SEEDED].map(str::to_owned).into());
     let settings = legacy.settings(Caller::default(), wanted).await?;
     Ok(settings.complete.then_some((home, settings.values)))
 }

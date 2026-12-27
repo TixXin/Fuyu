@@ -137,6 +137,17 @@ fn on_a_mac_command_backspace_in_a_search_with_words_deletes_nothing(cx: &mut Te
     cx.need(Role::Menu, "条目");
 }
 
+#[test]
+fn a_disabled_parent_blocks_search_shortcuts_and_navigation() {
+    let child = MenuItem::new("drop", "移除").shortcut("Delete");
+    let inner = MenuItem::new("inner", "操作").inside(vec![MenuGroup::new(vec![child])]);
+    let parent = MenuItem::new("parent", "高级").inside(vec![MenuGroup::new(vec![inner])]).disabled(true);
+    let spec = MenuSpec::new("菜单", vec![MenuGroup::new(vec![parent])]).search();
+    assert!(found(&spec.groups, "移除").is_empty());
+    assert!(spec.page(&["parent".into()]).is_none());
+    assert_eq!(spec.meant(&Keystroke::parse("delete").expect("a key")), None);
+}
+
 #[gpui::test]
 fn searching_looks_into_the_pages(cx: &mut TestAppContext) {
     let (log, cx) = opened(cx, true);
@@ -280,5 +291,23 @@ fn the_menu_of_a_cell_gives_the_focus_back_to_its_grid(cx: &mut TestAppContext) 
             grid
         })).clone();
         (grid.focus_handle(cx), grid.into_any_element())
+    });
+}
+
+#[gpui::test]
+fn the_menu_leaves_navigation_and_confirmation_to_the_ime(cx: &mut TestAppContext) {
+    use gpui::EntityInputHandler;
+    let cx = show(cx, |_, _| div());
+    cx.update(|window, cx| {
+        let menu = cx.new(Menu::new);
+        menu.update(cx, |menu, cx| menu.open(spec(true), Bounds::default(), window, cx));
+        let search = menu.read(cx).open.as_ref().unwrap().search.clone().unwrap();
+        search.update(cx, |search, cx| search.replace_and_mark_text_in_range(None, "ni", None, window, cx));
+        assert_eq!(crate::input::editor_focus(window, cx), crate::input::EditorFocus::Composing);
+        for key in ["up", "down", "enter", "escape", "ctrl-shift-c"] {
+            let stroke = Keystroke::parse(key).unwrap();
+            assert!(!menu.update(cx, |menu, cx| menu.key(&stroke, window, cx)));
+        }
+        assert!(menu.read(cx).is_open());
     });
 }

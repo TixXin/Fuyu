@@ -5,7 +5,8 @@ use std::task::{Context, Poll, Waker};
 
 use fuyu_contracts_planner::holidays::{FakeHolidays, HolidaysV1};
 use fuyu_contracts_planner::notes::{FakeNotes, NotesV1};
-use fuyu_contracts_sync::data::{Asked, Entry, SyncDataV1, TODOS, Write};
+use fuyu_contracts_search::source::{FakeSources, SearchSourceV1};
+use fuyu_contracts_sync::data::{Asked, Entry, FakeSyncData, SyncDataV1, TODOS, Write};
 use fuyu_plugin::api::{BoxFuture, Caller, Failure, Out};
 use fuyu_plugin::fake::Fake;
 use fuyu_plugin::{Point, Surface};
@@ -75,7 +76,7 @@ fn yesterday_is_filed_and_what_was_left_comes_to_today() {
     assert_eq!(titles(&book.past["2027-01-13"]), ["open-one", "past-done"]);
     assert_eq!(titles(&book.past["2027-01-14"]), ["open-one", "done-repeat"]);
     let done = &book.past["2027-01-14"][1];
-    assert_eq!((done.priority, done.color, done.created_at), (None, None, 1_799_800_000_000));
+    assert_eq!((done.priority.as_ref(), done.color, done.created_at), (None, None, 1_799_800_000_000));
     assert!(!book.past.contains_key("2027-01-12"));
     assert_eq!(book.later[0].time.as_deref(), Some("09:30"));
     assert_eq!(book.projects, ["家里"]);
@@ -88,7 +89,7 @@ fn what_was_deleted_before_the_move_does_not_come_back_from_a_sync() {
     take(&mut book, parse(old).expect("old file"), &stored(), &Marks::default());
     assert_eq!(book.gone.keys().map(String::as_str).collect::<Vec<_>>(), ["removed"]);
     assert_eq!(book.gone["removed"], TODAY);
-    let remote = |id: &str| Entry { id: id.into(), at_ms: NOW, deleted: false, value: serde_json::json!({ "title": "别的电脑上的" }) };
+    let remote = |id: &str| Entry::new().with_id(id.into()).with_at_ms(NOW).with_deleted(false).with_value(serde_json::json!({ "title": "别的电脑上的" }));
     synced::write(&mut book, &[remote("removed"), remote("fresh")], &Rules::default(), &Marks::default(), NOW as i64);
     let titles: Vec<&str> = book.live.iter().map(|todo| todo.title.as_str()).collect();
     assert_eq!(titles, ["还在", "别的电脑上的"]);
@@ -230,8 +231,8 @@ fn the_old_file_is_read_shown_saved_and_left_alone() {
 fn once_marked_nothing_is_imported_again() {
     let world = World::new();
     world.fs.put(FILE, OLD);
-    world.db.answer(Page { columns: Vec::new(), rows: Vec::new() });
-    world.db.answer(Page { columns: Vec::new(), rows: vec![vec![Value::Text("upgraded".into()), Value::Text("1".into())]] });
+    world.db.answer(Page::new(Vec::new(), Vec::new()));
+    world.db.answer(Page::new(Vec::new(), vec![vec![Value::Text("upgraded".into()), Value::Text("1".into())]]));
     let mut fake = world.start();
     assert!(!shows(&mut fake, "示例"));
     assert!(!world.written().iter().any(|one| one.sql.starts_with("INSERT INTO item")));
@@ -378,11 +379,11 @@ impl Keeping {
 
 impl Db for Keeping {
     fn open(&self, _caller: Caller, _request: Open) -> BoxFuture<'_, Result<Opened, Failure>> {
-        Box::pin(std::future::ready(Ok(Opened { db: 1, set_aside: None })))
+        Box::pin(std::future::ready(Ok(Opened::new(1).with_set_aside(None))))
     }
 
     fn execute(&self, _caller: Caller, _request: Execute) -> BoxFuture<'_, Result<Changes, Failure>> {
-        Box::pin(std::future::ready(Ok(Changes { changes: 0, last_insert_rowid: 0 })))
+        Box::pin(std::future::ready(Ok(Changes::new(0, 0))))
     }
 
     fn transaction(&self, _caller: Caller, request: Transaction) -> BoxFuture<'_, Result<Vec<Changes>, Failure>> {
@@ -409,7 +410,7 @@ impl Db for Keeping {
             rows.into_iter().map(|row| vec![row[1].clone(), row[2].clone(), row[4].clone()]).collect()
         };
         for rows in rows.chunks(200) {
-            out.send(&Page { columns: Vec::new(), rows: rows.to_vec() }).expect("sent");
+            out.send(&Page::new(Vec::new(), rows.to_vec())).expect("sent");
         }
         Box::pin(std::future::ready(Ok(())))
     }
@@ -455,10 +456,12 @@ impl Long {
             .serve::<FsV1>(self.fs.clone())
             .serve::<LegacyV1>(old_home())
             .serve::<TimerV1>(self.timer.clone())
+            .serve::<SyncDataV1>(Arc::new(FakeSyncData::default()))
+            .serve::<SearchSourceV1>(Arc::new(FakeSources::default()))
     }
 
     fn ring(&self, fake: &mut Fake<Todos>) {
-        let due = Due { id: "save".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+        let due = Due::new("save".into(), 1, 0, 0).with_missed(false);
         fake.emit(TimerV1::due(), &due);
     }
 }
@@ -536,7 +539,7 @@ fn saves(fake: &mut Fake<Todos>) -> Vec<String> {
             return fake.calls().iter().map(|call| call.body.to_string()).collect();
         };
         match method.as_str() {
-            "open" => fake.reply(id, &Opened { db: 1, set_aside: None }),
+            "open" => fake.reply(id, &Opened::new(1).with_set_aside(None)),
             "transaction" => fake.reply(id, &Vec::<Changes>::new()),
             _ => fake.reply(id, &()),
         }
@@ -548,10 +551,14 @@ fn stopped_while_a_batch_is_being_written_the_import_is_not_called_finished() {
     let world = Long::new(old_file(20, 8));
     let mut fake = world.builder().start();
     assert_eq!(saves(&mut fake).len(), 1);
-    fake.stop();
+    let stop = fake.begin_stop();
     let asked = saves(&mut fake);
     assert_eq!(asked.len(), 2, "{:?}", asked.iter().map(String::len).collect::<Vec<_>>());
     assert!(!asked.iter().any(|one| one.contains("upgraded")));
+    assert!(fake.take_stopped(stop).is_none());
+    let write = fake.calls().iter().find(|call| call.during == Some(stop) && call.method == "transaction").unwrap().id;
+    fake.reply(write, &Vec::<Changes>::new());
+    assert!(fake.take_stopped(stop).is_some());
 }
 
 #[test]
@@ -572,9 +579,9 @@ fn a_deletion_brought_over_by_the_upgrade_outlasts_what_another_computer_sends()
     world.fs.put(FILE, r#"{"version":2,"date":"2026-11-01","todos":[{"id":"here","title":"还在","createdAt":1}],"scheduled":[],"archives":[],"tombstones":[{"id":"removed","deletedAt":"1-0-a","deviceId":"a"}]}"#);
     world.legacy.put("fuyu-settings", "{}");
     let mut fake = world.start();
-    let remote = |id: &str, title: &str| Entry { id: id.into(), at_ms: NOW, deleted: false, value: serde_json::json!({ "title": title }) };
+    let remote = |id: &str, title: &str| Entry::new().with_id(id.into()).with_at_ms(NOW).with_deleted(false).with_value(serde_json::json!({ "title": title }));
     let entries = vec![remote("removed", "删掉过的"), remote("fresh", "别处新加的")];
-    let heard = fake.emit(SyncDataV1::asked(), &Asked::Write(Write { ask: 1, store: TODOS.into(), entries }));
+    let heard = fake.emit(SyncDataV1::asked(), &Asked::Write(Write::new(1, TODOS.into(), entries)));
     assert_eq!(heard, 1);
     let listed = rows(&mut fake);
     assert!(listed.contains("还在") && listed.contains("别处新加的"), "{listed}");

@@ -88,11 +88,7 @@ fn the_base_groups_register_once_and_answer_through_the_kernel() {
         })
         .expect("listening");
     let timers = kernel.service::<TimerV1>();
-    let after = After {
-        id: "soon".into(),
-        millis: 20,
-        notice: None,
-    };
+    let after = After::new("soon".into(), 20);
     runtime
         .block_on(timers.after(Caller::default(), after))
         .expect("set");
@@ -104,10 +100,7 @@ fn the_base_groups_register_once_and_answer_through_the_kernel() {
     let opened = runtime
         .block_on(kernel.service::<DbV1>().open(
             Caller::default(),
-            Open {
-                path: ":memory:".into(),
-                ..Open::default()
-            },
+            Open::new(":memory:".into()),
         ))
         .expect("opened");
     assert!(opened.db > 0);
@@ -129,18 +122,12 @@ fn what_a_plugin_touches_is_noted_and_never_refused() {
     let data_dir = Arc::new(move |plugin: &str| root.join(plugin));
     let db = data(&kernel, data_dir.clone()).expect("registered");
     let net = net(&kernel, "fuyu-test", data_dir, None, None).expect("registered");
-    let open = Open {
-        path: to_slash(&dir.path().join("outside.db")),
-        ..Open::default()
-    };
+    let open = Open::new(to_slash(&dir.path().join("outside.db")));
     db.open("@a/b", &open).expect("opened");
     let closed = std::net::TcpListener::bind("127.0.0.1:0")
         .and_then(|listener| listener.local_addr())
         .expect("a port");
-    let request = Request {
-        url: format!("http://{closed}/x"),
-        ..Request::default()
-    };
+    let request = Request::new(format!("http://{closed}/x"));
     let failed = runtime.block_on(net.request("@a/b", request, |_| Ok(())));
     assert_eq!(failed.map_err(|error| error.code), Err(Code::Unreachable));
     let note = crate::trace::tracer(&kernel);
@@ -210,15 +197,10 @@ fn an_edited_file_is_put_back_without_the_plugin() {
     let file = dir.path().join("settings.json");
     let before = "{ \"mine\": 1 } // yes\n";
     std::fs::write(&file, before).expect("written");
-    let edit = Edit {
-        path: to_slash(&file),
-        content: "{ \"mine\": 1, \"hooks\": [{ \"run\": \"/h/fuyu x\" }] } // yes\n".into(),
-        undo: vec![Step::CutItems {
+    let edit = Edit::new(to_slash(&file), "{ \"mine\": 1, \"hooks\": [{ \"run\": \"/h/fuyu x\" }] } // yes\n".into(), vec![Step::CutItems {
             under: vec!["hooks".into()],
             words: "/h/fuyu".into(),
-        }],
-        ..Edit::default()
-    };
+        }]);
     let kernel = start();
     let files = kernel.service::<FsV1>();
     let caller = Caller::of(&Arc::from("@a/b"));

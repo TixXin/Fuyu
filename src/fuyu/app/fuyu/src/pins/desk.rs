@@ -47,17 +47,7 @@ pub fn run(inbox: Inbox, cx: &mut App) {
 }
 
 fn shown(id: &str, state: PinState) -> Shown {
-    Shown {
-        id: id.to_owned(),
-        at: Point {
-            x: state.at.x,
-            y: state.at.y,
-        },
-        zoom: state.zoom,
-        opacity: state.opacity,
-        folded: state.folded,
-        scale: state.scale,
-    }
+    Shown::new(id.to_owned(), Point::new(state.at.x, state.at.y), state.zoom, state.opacity, state.folded, state.scale)
 }
 
 fn gone(id: &str) -> Error {
@@ -207,7 +197,7 @@ pub(super) async fn hear(desk: &Held, order: Order, cx: &mut AsyncApp) {
                 .into_iter()
                 .filter_map(|(id, window)| with(window, cx, |pin, _, _| shown(&id, pin.state())))
                 .collect();
-            drop(answer.send(Ok(Listed { pins, hidden })));
+            drop(answer.send(Ok(Listed::new(pins, hidden))));
         }
         Order::Release { plugin } => {
             let windows = desk.borrow().of(&plugin);
@@ -339,10 +329,7 @@ fn done(desk: &Weak<RefCell<Desk>>, plugin: &str, id: &str, deed: &PinDeed, cx: 
     };
     match deed {
         PinDeed::Changed(state) => told(PinEvent::Changed(shown(id, *state))),
-        PinDeed::Chosen(entry) => told(PinEvent::Chosen {
-            id: id.to_owned(),
-            entry: entry.clone(),
-        }),
+        PinDeed::Chosen(entry) => told(PinEvent::chosen(id.to_owned(), entry.clone())),
         PinDeed::Annotated(picture) => {
             let Some((to, written)) = desk
                 .borrow_mut()
@@ -356,7 +343,7 @@ fn done(desk: &Weak<RefCell<Desk>>, plugin: &str, id: &str, deed: &PinDeed, cx: 
                 .spawn(async move {
                     match file::write(&to, &picture) {
                         Ok(()) => {
-                            let _ = sinks.send(&plugin, &PinEvent::Annotated { id, path: written });
+                            let _ = sinks.send(&plugin, &PinEvent::annotated(id, written));
                         }
                         Err(error) => {
                             log::warn!("the marked up picture of {plugin} was not saved: {error}")
@@ -370,7 +357,7 @@ fn done(desk: &Weak<RefCell<Desk>>, plugin: &str, id: &str, deed: &PinDeed, cx: 
                 return;
             };
             let last = desk.borrow().up.is_empty();
-            told(PinEvent::Closed { id: id.to_owned() });
+            told(PinEvent::closed(id.to_owned()));
             cx.defer(move |cx| {
                 drop(
                     up.window

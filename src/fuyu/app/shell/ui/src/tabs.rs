@@ -8,7 +8,7 @@ use app_shell_core::pages::header::HeaderTabs;
 use gpui::{
     AnimationExt, AnyElement, AppContext, Context, Div, InteractiveElement, IntoElement,
     ParentElement, Render, Role, SharedString, SpringAnimation, StatefulInteractiveElement, Styled,
-    Window, div, prelude::FluentBuilder, relative, transparent_black,
+    Window, canvas, div, prelude::FluentBuilder, relative, transparent_black,
 };
 
 use crate::{host::PageEntry, island::Island, letters::lettered, words::Word};
@@ -60,6 +60,11 @@ fn tab(
         theme.colors.edge_over,
     );
     let paint = if active { Tone::Accent } else { Tone::Dim };
+    let watch = cx.weak_entity();
+    let (measured, hovered, moved) = (key.clone(), key.clone(), key.clone());
+    let bounds = canvas(move |bounds, _, cx| {
+        drop(watch.update(cx, |island, _| island.tab_bounds(measured, bounds)));
+    }, |_, (), _, _| {}).absolute().size_full();
     let tab = div()
         .id(page.key.clone())
         .role(Role::Tab)
@@ -80,6 +85,14 @@ fn tab(
         .justify_center()
         .rounded_full()
         .cursor_pointer()
+        .relative()
+        .child(bounds)
+        .on_hover(cx.listener(move |island, over: &bool, window, cx| {
+            island.tab_hover(&hovered, *over, window, cx);
+        }))
+        .on_mouse_move(cx.listener(move |island, _, window, cx| {
+            island.tab_hover(&moved, true, window, cx);
+        }))
         .child(Icon::new(page.icon.clone()).size(Size::M).paint(paint))
         .when(!active, |made| {
             made.hover(move |style| style.bg(hover).border_color(over))

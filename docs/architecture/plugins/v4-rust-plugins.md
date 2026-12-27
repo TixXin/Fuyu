@@ -5,6 +5,7 @@ last_reviewed: 2026-12-23
 
 # 插件平台第 4 版：纯 Rust 的万物皆插件（方案）
 
+> **2026-12-26 决定**　Rust 插件和 Node 插件都正式支持，先做基座、设置和插件工具。下文「没有 Node」「只收纯 Rust」和旧插件一律改写的安排作废，见 [Node 插件接入方案](v4-node-plugins.md)。
 > 状态：**2026-12-23 已点头，可以做 M0。** 六件事都定了，你 12-15 定过的两条也有了结论，见[下面](#12-15-定过的两条)。
 >
 > 这份只讲插件系统怎么设计。做成什么产品、分几步，看 [PRD](../rust-rewrite/prd.md)；代码放哪，看[目录结构](../rust-rewrite/layout.md)；每个功能怎么拆，看[功能拆分](../rust-rewrite/features.md)。
@@ -404,6 +405,10 @@ impl Plugin for Water {
 
 写在插件自己的 `Cargo.toml` 里，打包时由构建工具变成包里的 `plugin.toml`。**插件没起来，浮屿也要知道的事都写在这里**：叫什么、放哪些页、有哪些命令和设置、什么时候起它。
 
+插件作者可以选 Rust 或 Node。按 2026-12-26 的决定，本文早先只收 Rust 插件的说法作废。在 `package.metadata.fuyu` 表里写 `runtime`。打包后它在 `plugin.toml` 的顶层，市场按版本标出类型。只认小写的 `"rust"` 和 `"node"`。旧清单没写时按 Rust 插件读。写错会报错。
+
+Rust 插件由工具编成 `plugin.wasm`。Node 插件目前可以打包和安装。命令行会带上已有的 `dist/` 和 `package.json`，不编 wasm。主程序会显示「这一版还跑不了 Node 插件」，等 Node 宿主接入后再启动。
+
 拿 GitHub 问题写全一份，设置项和旧版一样，键名也不改，旧设置搬过来就能用：
 
 ```toml
@@ -416,6 +421,7 @@ repository = "https://github.com/TixXin/fuyu"
 
 [package.metadata.fuyu]
 id = "@fuyu/github-issues"
+runtime = "rust"
 title = { zh = "GitHub 问题", en = "GitHub Issues" }
 summary = { zh = "盯着几个仓库，有新问题就告诉你", en = "Watch a few repositories and hear about new issues" }
 icon = "assets/icon.svg"
@@ -463,6 +469,7 @@ settings = [
 |---|---|---|
 | `[package]` 里的 `version`、`license`、`repository` | 版本、许可、源码地址。市场照源码地址构建 | 必填 |
 | `id` | `@作者/名字`，定了不能改 | 必填 |
+| `runtime` | `"rust"` 是 Rust 插件，`"node"` 是 Node 插件 | `"rust"` |
 | `title`、`summary` | 名字和一句介绍，中英都要 | 必填 |
 | `icon` | 图标文件 | 必填 |
 | `categories`、`keywords`、`screenshots` | 市场里的分类、搜索词、截图 | 分类必填，其余没有 |

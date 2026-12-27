@@ -1,0 +1,4 @@
+empty = "No readable text"
+cut = "Showing part of the article"
+items = "Article list"
+failed = "Could not open the link"

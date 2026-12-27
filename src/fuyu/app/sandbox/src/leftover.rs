@@ -27,7 +27,13 @@ struct Trace<P> {
 }
 
 pub struct Alive {
-    _tell: watch::Sender<()>,
+    tell: watch::Sender<()>,
+}
+
+impl Alive {
+    pub fn until_gone(&self) -> watch::Receiver<()> {
+        self.tell.subscribe()
+    }
 }
 
 pub struct Crowd<P> {
@@ -35,7 +41,7 @@ pub struct Crowd<P> {
     pub plugins: Vec<Arc<str>>,
 }
 
-async fn wait_over(mut gone: watch::Receiver<()>) {
+pub(crate) async fn wait_over(mut gone: watch::Receiver<()>) {
     while gone.changed().await.is_ok() {}
 }
 
@@ -62,7 +68,7 @@ impl<P> Leftovers<P> {
             leaving: None,
         };
         lock(&self.copies).insert(copy, trace);
-        Alive { _tell: tell }
+        Alive { tell }
     }
 
     pub fn leaving(&self, copy: u32) {
@@ -134,6 +140,13 @@ impl<P> Leftovers<P> {
             doubled || full
         });
         processes
+    }
+
+    pub fn pending(&self, plugin: &str) -> Option<fuyu_api::BoxFuture<'static, ()>> {
+        let mut copies = lock(&self.copies);
+        copies.retain(|_, trace| !trace.over());
+        let trace = copies.values().find(|trace| *trace.plugin == *plugin)?;
+        Some(Box::pin(wait_over(trace.gone.clone())))
     }
 
     pub async fn room_for(&self, plugin: &str, clear: impl Fn()) {

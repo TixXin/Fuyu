@@ -22,6 +22,8 @@ mod store;
 mod tray;
 mod trouble;
 mod updates;
+pub mod view_mount;
+pub mod widget_target;
 mod window;
 mod wings;
 mod words;
@@ -29,16 +31,25 @@ mod words;
 pub use commands::{Command, NoKeys, NotFree};
 pub use deputy::{Deputy, Hook};
 pub use desktop::OLD as OLD_DESKTOP;
-pub use desk::Desk;
-pub use fresh::{FreshSettings, open_fresh};
+pub use desk::{BarMove, BarMoveReceipt, Desk, DesktopSave};
+pub use desk::{LookError, LookReceipt, LookSave, LookSnapshot, LookUndo};
+pub use desk::{NoticeSnapshot, NoticeSourceState};
+pub use fresh::{FreshSettings, SettingsLayout, SettingsPlace, OpenFresh, open_fresh};
 pub use mac::MacSettings;
-pub use pages::{PLUGIN_SETTINGS, TRAY, TROUBLE, WINGS, ids as pages};
+pub use pages::{
+    DEVELOPER, LAYOUT, MARKET, PLUGIN_SETTINGS, PLUGINS, PROVIDERS, SHORTCUTS, TRAY, TROUBLE,
+    WINGS, ids as pages,
+};
 pub use permissions::{Grants, Tell, Watching};
 pub use phones::{Phone, Phones};
 pub use place::Place;
 pub use proxy::{Proxy, ProxyMode, ProxyPassword, ProxyRoute, ProxyScheme};
 pub use shop::{Going, Good, Hitch, Moved, Seller, Shop, Stock, good_icon};
-pub use source::{Act, Card, Doing, Facts, Offer, Source};
+pub use source::{Act, BarItemsSave, Card, Doing, Facts, Offer, Source};
+pub use source::BarMoveSave;
+pub use source::GeneralSave;
+pub use source::{NoticeEdit, NoticeSave, NoticeSaveError, NoticeSourceEdit, NoticeSwitchEdit};
+pub use spec::sections as plugin_sections;
 pub use startup::{AtLogin, LoginItem};
 pub use store::{Entry, Store};
 pub use trouble::{

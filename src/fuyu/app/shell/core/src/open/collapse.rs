@@ -70,6 +70,10 @@ impl Holds {
     pub fn holds(&self, page: Option<&str>) -> bool {
         page.is_some_and(|page| self.pages.contains(page))
     }
+
+    pub fn retain(&mut self, keep: impl Fn(&str) -> bool) {
+        self.pages.retain(|page| keep(page));
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

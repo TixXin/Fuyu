@@ -18,6 +18,18 @@ pub(super) struct BannerNote {
     pub on: String,
     pub page: Option<SharedString>,
     pub timer: bool,
+    waits: bool,
+}
+
+impl BannerNote {
+    fn of(notice: &Notice) -> Self {
+        Self {
+            on: notice.on.clone(),
+            page: notice.page.clone(),
+            timer: notice.banner.cause == Cause::Timer,
+            waits: waits_for_answer(&notice.banner),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,6 +46,18 @@ fn waits_for_answer(banner: &Banner) -> bool {
 }
 
 impl Island {
+    pub(crate) fn matches_banner(&self, plugin: &str, id: &str, revision: u64, serial: u64) -> bool {
+        if self.picture.is_some() {
+            return false;
+        }
+        if revision == 0 && self.said_is(plugin, id) {
+            return true;
+        }
+        self.shown.scroll.serial == serial && self.measured_card().is_some_and(|banner| {
+            banner.is(plugin, id) && banner.revision == revision
+        })
+    }
+
     pub fn notify_user(
         &mut self,
         notice: Notice,
@@ -45,25 +69,36 @@ impl Island {
             ..notice
         };
         let banner = cleaned.banner.clone();
-        let note = BannerNote {
-            on: cleaned.on.clone(),
-            page: cleaned.page.clone(),
-            timer: banner.cause == Cause::Timer,
-        };
+        if self.desk.banners().position(&banner.plugin, &banner.id).is_none()
+            && self.reminders.duplicate(&cleaned, now(cx))
+        {
+            return Reply::Nowhere;
+        }
+        let note = BannerNote::of(&cleaned);
         let place = self
             .notices
             .iter()
             .position(|notice| notice.banner.is(&banner.plugin, &banner.id));
-        match place {
-            Some(at) => self.notices[at] = cleaned,
-            None => self.notices.push(cleaned),
-        }
         let (reply, told) = self.desk.banner(banner.clone(), now(cx));
-        if matches!(reply, Reply::Refused(_) | Reply::Nowhere) {
-            if place.is_none() {
-                self.notices.pop();
+        if matches!(reply, Reply::Shown | Reply::Queued { .. }) {
+            if !self.is_hidden() && self.desk.may_light(&banner.plugin)
+                && (matches!(reply, Reply::Queued { .. }) || place.is_some())
+                && place.is_none_or(|index| self.notices[index] != cleaned)
+            {
+                self.lights.offer(&cleaned, &self.reminders.settings, now(cx));
             }
-        } else {
+            match place {
+                Some(at) => {
+                    if self.shown.is_card(&banner)
+                        && ((banner.revision == 0 && self.notices[at].banner != banner)
+                            || self.notices[at].on != cleaned.on)
+                    {
+                        self.reset_card(cx);
+                    }
+                    self.notices[at] = cleaned;
+                }
+                None => self.notices.push(cleaned),
+            }
             let key = (banner.plugin.clone(), banner.id.clone());
             self.banner_notes.retain(|(known, _)| *known != key);
             if self.banner_notes.len() >= KEPT_BANNERS {
@@ -100,6 +135,7 @@ impl Island {
         }
         let told = self.desk.dismiss(plugin, id, now(cx));
         self.hear(told, cx);
+        self.check_demotion(plugin, cx);
         self.changed(window, cx);
     }
 
@@ -111,6 +147,11 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.desk.banners().banner(plugin, id).is_some_and(|banner| {
+            banner.buttons.iter().any(|button| button.action == action)
+        }) {
+            return;
+        }
         let deed = Deed::BannerPressed {
             plugin: plugin.to_owned(),
             id: id.to_owned(),
@@ -122,17 +163,9 @@ impl Island {
         self.changed(window, cx);
     }
 
-    fn note_of(&self, plugin: &str, id: &str, given: Option<&Notice>) -> Option<BannerNote> {
-        let from_notice = |notice: &Notice| BannerNote {
-            on: notice.on.clone(),
-            page: notice.page.clone(),
-            timer: notice.banner.cause == Cause::Timer,
-        };
-        if let Some(notice) = given {
-            return Some(from_notice(notice));
-        }
+    fn note_of(&self, plugin: &str, id: &str) -> Option<BannerNote> {
         if let Some(notice) = self.notices.iter().find(|one| one.banner.is(plugin, id)) {
-            return Some(from_notice(notice));
+            return Some(BannerNote::of(notice));
         }
         self.banner_notes
             .iter()
@@ -156,16 +189,12 @@ impl Island {
     }
 
     pub(super) fn can_open_notice(&self, notice: &Notice) -> bool {
-        let shown = self
-            .desk
-            .banners()
-            .shown()
-            .is_some_and(|banner| banner.is(&notice.banner.plugin, &notice.banner.id));
-        let note = self.note_of(&notice.banner.plugin, &notice.banner.id, Some(notice));
-        shown
-            && self
-                .what_opens(&notice.banner.plugin, note.as_ref())
-                .is_some()
+        let banner = &notice.banner;
+        self.picture.is_none()
+            && self.desk.banners().shown().is_some_and(|shown| {
+                shown.is(&banner.plugin, &banner.id) && shown.revision == banner.revision
+            })
+            && self.what_opens(&banner.plugin, Some(&BannerNote::of(notice))).is_some()
     }
 
     fn open_for_banner(
@@ -176,8 +205,23 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let note = self.note_of(plugin, id, None);
-        match self.what_opens(plugin, note.as_ref()) {
+        let note = self.note_of(plugin, id);
+        let mut open = self.what_opens(plugin, note.as_ref());
+        if note.as_ref().is_some_and(|note| note.waits) {
+            let Some(banner) = self.desk.banners().banner(plugin, id) else {
+                return false;
+            };
+            if let Some(BannerOpen::Act(action)) = &open {
+                if self.host.inspect_banner(banner, action, cx) {
+                    return true;
+                }
+                if banner.revision != 0 {
+                    let Some(page) = self.page_of(plugin) else { return false };
+                    open = Some(BannerOpen::Page(page));
+                }
+            }
+        }
+        match open {
             Some(BannerOpen::Act(action)) => {
                 let deed = Deed::BannerPressed {
                     plugin: plugin.to_owned(),
@@ -187,19 +231,12 @@ impl Island {
                 self.tell(deed, cx);
                 true
             }
-            _ if from_toast => {
-                let deed = Deed::ToastOpened {
-                    plugin: plugin.to_owned(),
-                    id: id.to_owned(),
-                };
-                self.tell(deed, cx);
-                true
-            }
-            Some(BannerOpen::Page(page)) => {
+            Some(BannerOpen::Page(page)) if !from_toast => {
                 self.open_at(Some(&page), OpenedBy::Click, window, cx);
                 true
             }
-            Some(BannerOpen::Host) => {
+            None if !from_toast => false,
+            _ => {
                 let deed = Deed::ToastOpened {
                     plugin: plugin.to_owned(),
                     id: id.to_owned(),
@@ -207,7 +244,6 @@ impl Island {
                 self.tell(deed, cx);
                 true
             }
-            None => false,
         }
     }
 
@@ -218,13 +254,17 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(banner) = self.desk.banners().banner(plugin, id).cloned() else {
+        let Some(banner) = self.desk.banners().shown().filter(|banner| banner.is(plugin, id)) else {
             return;
         };
+        let waits = waits_for_answer(banner);
+        if self.picture.is_some() || (waits && self.measured_card().is_none()) {
+            return;
+        }
         if !self.open_for_banner(plugin, id, false, window, cx) {
             return;
         }
-        if !waits_for_answer(&banner) {
+        if !waits {
             let told = self.desk.act(plugin, id, now(cx));
             self.hear(told, cx);
         }
@@ -239,6 +279,9 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.picture.is_some() {
+            return;
+        }
         let queued = self.desk.banners().banner(plugin, id).cloned();
         if let Some(action) = action {
             let Some(banner) = queued.filter(Banner::travels) else {
@@ -318,8 +361,12 @@ impl Island {
                         .notices
                         .iter()
                         .position(|notice| notice.banner.is(&banner.plugin, &banner.id));
+                    self.lights.close(&banner, why);
                     let gone = at.map(|at| self.notices.remove(at));
-                    if self.shown.is_card(&banner.plugin, &banner.id) {
+                    if let Some(notice) = &gone {
+                        self.reminders.closed(notice, now(cx));
+                    }
+                    if self.shown.is_card(&banner) && self.face != super::Face::Bar {
                         self.leaving = gone;
                     }
                     why_closed(banner.plugin, banner.id, why)

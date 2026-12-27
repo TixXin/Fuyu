@@ -51,7 +51,7 @@ impl Todos for FakeTodos {
         }
         let title = request.title.clone();
         self.added.lock().unwrap_or_else(PoisonError::into_inner).push(request);
-        Box::pin(std::future::ready(Ok(Todo { id: "t1".into(), title, ..Todo::default() })))
+        Box::pin(std::future::ready(Ok(Todo::new("t1".into(), title))))
     }
 
     fn update(&self, _caller: Caller, _request: Update) -> BoxFuture<'_, Result<Todo, Failure>> {
@@ -64,7 +64,7 @@ impl Todos for FakeTodos {
 }
 
 pub fn bound(open: Option<&str>, explain: Option<&str>) -> Vec<Command> {
-    let one = |plugin: &str, id: &str, key: Option<&str>| Command { plugin: plugin.into(), id: id.into(), key: key.map(str::to_owned), ..Command::default() };
+    let one = |plugin: &str, id: &str, key: Option<&str>| Command::new().with_plugin(plugin.into()).with_id(id.into()).with_key(key.map(str::to_owned));
     vec![one("@a/other", "open", Some("F1")), one("@fuyu/text-actions", "open", open), one("@fuyu/text-actions", "explain", explain)]
 }
 
@@ -84,9 +84,9 @@ impl Default for World {
         let commands = Arc::new(FakeCommands::default());
         commands.set_commands(bound(Some("Alt+Shift+S"), Some("Ctrl+Alt+D")));
         commands.set_plugins(vec![
-            InstalledPlugin { id: "@fuyu/text-actions".into(), title: "划词动作".into(), on: true },
-            InstalledPlugin { id: "@fuyu/todos".into(), title: "待办".into(), on: true },
-            InstalledPlugin { id: "@fuyu/search".into(), title: "搜索".into(), on: true },
+            InstalledPlugin::new().with_id("@fuyu/text-actions".into()).with_title("划词动作".into()).with_on(true),
+            InstalledPlugin::new().with_id("@fuyu/todos".into()).with_title("待办".into()).with_on(true),
+            InstalledPlugin::new().with_id("@fuyu/search".into()).with_title("搜索".into()).with_on(true),
         ]);
         Self {
             ai: Arc::new(FakeAi::default()),
@@ -104,7 +104,7 @@ impl Default for World {
 impl World {
     pub fn ready_ai() -> Self {
         let world = Self::default();
-        world.ai.set_status(Status { engine: "fake".into(), ready: true, local: true, ..Status::default() });
+        world.ai.set_status(Status::new().with_engine("fake".into()).with_ready(true).with_local(true));
         world
     }
 

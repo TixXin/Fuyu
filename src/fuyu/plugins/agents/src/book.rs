@@ -66,10 +66,7 @@ pub fn name(session: &Session) -> String {
 
 pub fn key_of(name: &str) -> Option<Key> {
     let (agent, id) = name.split_once('/')?;
-    Some(Key {
-        agent: agent.to_owned(),
-        id: id.to_owned(),
-    })
+    Some(Key::new(agent.to_owned(), id.to_owned()))
 }
 
 fn named(key: &Key) -> String {
@@ -147,6 +144,7 @@ fn advance(before: Option<&Kept>, session: Session) -> Kept {
         Status::Working => false,
         Status::Waiting => over,
         Status::Idle | Status::Done | Status::Failed => true,
+        _ => false,
     };
     Kept {
         session,

@@ -77,12 +77,10 @@ fn record(line: &str) -> Option<Usage> {
     }
     let limits = &payload["rate_limits"];
     let written = record["timestamp"].as_str().and_then(parse::iso_ms);
-    let mut usage = Usage {
-        updated_ms: written,
-        plan: parse::capitalized(&limits["plan_type"]),
-        source: Source::Codex,
-        ..Usage::default()
-    };
+    let mut usage = Usage::new()
+        .with_updated_ms(written)
+        .with_plan(parse::capitalized(&limits["plan_type"]))
+        .with_source(Source::Codex);
     for (key, short) in [("primary", true), ("secondary", false)] {
         let window = &limits[key];
         let Some(used) = window["used_percent"]

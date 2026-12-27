@@ -171,6 +171,10 @@ fn scheme_of(target: &str) -> Option<String> {
     valid.then(|| scheme.to_ascii_lowercase())
 }
 
+pub(crate) fn executable_extension(extension: &str) -> bool {
+    RUNS_CODE.contains(&extension) || RUNS_CODE_TOO.contains(&extension)
+}
+
 fn runs_code(path: &Path) -> bool {
     let Some(name) = path
         .file_name()
@@ -184,7 +188,7 @@ fn runs_code(path: &Path) -> bool {
     }
     let listed = name.rsplit_once('.').is_some_and(|(_, extension)| {
         let extension = extension.to_ascii_lowercase();
-        RUNS_CODE.contains(&extension.as_str()) || RUNS_CODE_TOO.contains(&extension.as_str())
+        executable_extension(&extension)
     });
     listed || (marked_executable(path) && !opens_as_data(path))
 }

@@ -38,8 +38,8 @@ fn form_texts(node: &Node) -> Vec<String> {
                 }
                 match &field.control {
                     Control::Status { text, .. } => out.push(text.clone()),
-                    Control::Button { label } => out.push(label.clone()),
-                    Control::Text { value, placeholder } => {
+                    Control::Button { label, .. } => out.push(label.clone()),
+                    Control::Text { value, placeholder, .. } => {
                         if !value.is_empty() {
                             out.push(value.clone());
                         }
@@ -165,15 +165,7 @@ fn empty_state_config_watch_custom_host_crud_and_isolated_ssh_config_work() {
     world.put_ssh_config("Host zcm6 ln2\n");
     fake.emit(
         FsV1::changed(),
-        &FsChanged {
-            path: "C:/Users/ada/.ssh".to_owned(),
-            changes: vec![Change {
-                path: SSH_CONFIG_PATH.to_owned(),
-                kind: ChangeKind::Modified,
-                dir: false,
-            }],
-            gone: false,
-        },
+        &FsChanged::new("C:/Users/ada/.ssh".to_owned(), vec![Change::new(SSH_CONFIG_PATH.to_owned(), ChangeKind::Modified, false)]).with_gone(false),
     );
     assert_eq!(fake.plugin().all_host_names(), vec!["zcm6", "ln2"]);
 
@@ -301,13 +293,7 @@ fn proxy_timer_stops_when_idle_and_reconnects_tunnels_when_local_proxy_changes()
     );
     fake.emit(
         TimerV1::due(),
-        &Due {
-            id: PROXY_TIMER.to_owned(),
-            seq: 1,
-            due_ms: 15_000,
-            fired_ms: 15_000,
-            missed: false,
-        },
+        &Due::new(PROXY_TIMER.to_owned(), 1, 15_000, 15_000).with_missed(false),
     );
     let keeps = world.process.kept.keeps();
     assert_eq!(keeps.len(), 2);
@@ -433,13 +419,7 @@ fn tunnel_failure_keeps_real_reason_backs_off_and_resets_after_stable_minute() {
 
     fake.emit(
         TimerV1::due(),
-        &Due {
-            id: "retry:zcm6".to_owned(),
-            seq: 1,
-            due_ms: 5_000,
-            fired_ms: 5_000,
-            missed: false,
-        },
+        &Due::new("retry:zcm6".to_owned(), 1, 5_000, 5_000).with_missed(false),
     );
     assert_eq!(world.timer.set_for("retry:zcm6"), Some(10_000));
 }
@@ -477,7 +457,7 @@ fn a_tunnel_is_connected_only_once_ssh_says_so_and_then_only_its_end_is_heard() 
 
     let noise = world.process.print(1, 3, "debug1: channel 0: new [127.0.0.1]");
     assert_eq!(fake.emit(ProcessV1::said(), &noise), 0, "each connection would wake the plugin");
-    let gone = Exit { pid: 10_001, code: Some(255) };
+    let gone = Exit::new(10_001).with_code(Some(255));
     assert_eq!(fake.emit(ProcessV1::exit(), &gone), 1);
     for said in [
         world.process.print(1, 4, "Connection closed by remote host."),
@@ -499,13 +479,7 @@ fn a_tunnel_that_was_up_for_a_minute_starts_over_with_a_short_wait() {
         world.process.queue_tunnel("zcm6", died());
     }
     let (mut fake, _) = open_tunnel(&world);
-    let due = Due {
-        id: "retry:zcm6".to_owned(),
-        seq: 1,
-        due_ms: 5_000,
-        fired_ms: 5_000,
-        missed: false,
-    };
+    let due = Due::new("retry:zcm6".to_owned(), 1, 5_000, 5_000).with_missed(false);
     fake.emit(TimerV1::due(), &due);
     assert_eq!(world.timer.set_for("retry:zcm6"), Some(5_000));
     world.process.set_started(u64::MAX);
@@ -519,7 +493,7 @@ fn a_new_instance_goes_on_with_the_tunnels_of_the_one_before() {
     let (mut fake, page) = open_tunnel(&world);
     let said = world.process.print(1, 1, UP);
     fake.emit(ProcessV1::said(), &said);
-    let left = Keep { id: "tunnel:gone".into(), program: "ssh".into(), ..Keep::default() };
+    let left = Keep::new("tunnel:gone".into(), "ssh".into());
     drop(world.process.kept.keep(Caller::default(), left));
     let state = fake.stop();
     assert!(world.process.kept.let_go_of().is_empty(), "a restart must not end a tunnel");
@@ -533,7 +507,7 @@ fn a_new_instance_goes_on_with_the_tunnels_of_the_one_before() {
 
     next.toggle(&page, "zcm6 的代理隧道", false);
     assert_eq!(world.process.kept.let_go_of(), ["tunnel:gone", "tunnel:zcm6"]);
-    let gone = Exit { pid: 10_001, code: None };
+    let gone = Exit::new(10_001).with_code(None);
     assert_eq!(next.emit(ProcessV1::exit(), &gone), 0);
 }
 
@@ -549,13 +523,7 @@ fn a_tunnel_switched_off_while_it_starts_is_let_go_of() {
     fake.toggle(&page, "zcm6 的代理隧道", true);
     answer(&mut fake, "run", &ok_output("", ""));
     answer(&mut fake, "run", &ok_output("hostname zcm6\nport 22\n", ""));
-    let kept = Kept {
-        id: "tunnel:zcm6".into(),
-        pid: 7,
-        run: 1,
-        started_ms: 0,
-        ended: None,
-    };
+    let kept = Kept::new("tunnel:zcm6".into(), 7, 1, 0).with_ended(None);
     let starting = waiting(&fake, "keep").expect("the tunnel starts");
     fake.toggle(&page, "zcm6 的代理隧道", false);
     answer(&mut fake, "let_go", &false);
@@ -617,21 +585,13 @@ fn narrow_window_and_hundreds_of_hosts_stay_within_view_limits() {
         Some(&state),
         "zh-CN",
         &page,
-        Frame {
-            width: 640,
-            height: 420,
-            dark: true,
-        },
+        Frame::new(640, 420, true),
     );
     let narrow_node = render_in_frame(
         Some(&state),
         "zh-CN",
         &page,
-        Frame {
-            width: 300,
-            height: 420,
-            dark: true,
-        },
+        Frame::new(300, 420, true),
     );
     assert_ne!(wide_node, narrow_node);
     let Node::Stack(narrow_root) = narrow_node else {

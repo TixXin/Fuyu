@@ -47,14 +47,22 @@ pub enum Format {
 
 /// Ask what a picture is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Probe {
     /// The picture.
     pub source: Source,
 }
 
+impl Probe {
+    pub const fn new(source: Source) -> Self {
+        Self { source }
+    }
+}
+
 /// What a picture is, without changing it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Info {
     /// Pixels across, as it is meant to be shown (a camera's turn applied).
     pub width: u32,
@@ -65,6 +73,14 @@ pub struct Info {
     /// The size of the stored data.
     pub size: u64,
 }
+
+impl Info {
+    pub const fn new(width: u32, height: u32, format: Format, size: u64) -> Self {
+        Self { width, height, format, size }
+    }
+}
+
+fuyu_api::setters!(Info { with_width => width: u32, with_height => height: u32, with_size => size: u64 });
 
 /// Where a result goes: `"blob"`, `{"file": "..."}` or `"inline"`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,6 +99,7 @@ pub enum Output {
 /// A picture that was made.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Made {
     /// Pixels across.
     pub width: u32,
@@ -103,9 +120,22 @@ pub struct Made {
     pub bytes: Option<Bytes>,
 }
 
+impl Made {
+    pub fn new(width: u32, height: u32, format: Format, size: u64) -> Self {
+        Self { width, height, format, size, ..Self::default() }
+    }
+}
+
+fuyu_api::setters!(Made {
+    with_blob => blob: Option<u64>,
+    with_path => path: Option<String>,
+    with_bytes => bytes: Option<Bytes>,
+});
+
 /// Read a picture, take it through `steps` in order and store the result once.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Run {
     /// The picture to start with.
     pub source: Source,
@@ -123,6 +153,19 @@ pub struct Run {
     #[serde(default)]
     pub output: Output,
 }
+
+impl Run {
+    pub fn new(source: Source) -> Self {
+        Self { source, steps: Default::default(), format: None, quality: None, output: Default::default() }
+    }
+}
+
+fuyu_api::setters!(Run {
+    with_steps => steps: Vec<Step>,
+    with_format => format: Option<Format>,
+    with_quality => quality: Option<u8>,
+    with_output => output: Output,
+});
 
 /// One change to the picture as the steps before left it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -155,6 +198,7 @@ pub enum Step {
 /// A new size. With one side given the other follows the proportions.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Resize {
     /// Pixels across.
     pub width: Option<u32>,
@@ -164,6 +208,18 @@ pub struct Resize {
     /// fits inside them.
     pub stretch: bool,
 }
+
+impl Resize {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Resize {
+    with_width => width: Option<u32>,
+    with_height => height: Option<u32>,
+    with_stretch => stretch: bool,
+});
 
 /// A turn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,6 +246,7 @@ pub enum Axis {
 /// Hide a part behind squares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Mosaic {
     /// What to hide.
     pub area: Rect,
@@ -197,9 +254,16 @@ pub struct Mosaic {
     pub block: u32,
 }
 
+impl Mosaic {
+    pub const fn new(area: Rect, block: u32) -> Self {
+        Self { area, block }
+    }
+}
+
 /// Blur.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Blur {
     /// What to blur; without it the whole picture.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -208,9 +272,18 @@ pub struct Blur {
     pub radius: u32,
 }
 
+impl Blur {
+    pub fn new(radius: u32) -> Self {
+        Self { radius, area: None }
+    }
+}
+
+fuyu_api::setters!(Blur { with_area => area: Option<Rect> });
+
 /// Clear pixels to add on each side.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Padding {
     /// On the left.
     pub left: u32,
@@ -225,9 +298,24 @@ pub struct Padding {
     pub ratio: Option<(u32, u32)>,
 }
 
+impl Padding {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Padding {
+    with_left => left: u32,
+    with_top => top: u32,
+    with_right => right: u32,
+    with_bottom => bottom: u32,
+    with_ratio => ratio: Option<(u32, u32)>,
+});
+
 /// One black shadow.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Layer {
     /// How soft, 0 to [`MAX_BLUR`] pixels.
     pub blur: u32,
@@ -239,9 +327,18 @@ pub struct Layer {
     pub opacity: f32,
 }
 
+impl Layer {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Layer { with_blur => blur: u32, with_x => x: i32, with_y => y: i32, with_opacity => opacity: f32 });
+
 /// A colour; `a` is how solid, 255 when left out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Color {
     /// Red.
     pub r: u8,
@@ -253,6 +350,14 @@ pub struct Color {
     #[serde(default = "solid")]
     pub a: u8,
 }
+
+impl Color {
+    pub fn new(r: u8, g: u8, b: u8) -> Self {
+        Self { r, g, b, a: solid() }
+    }
+}
+
+fuyu_api::setters!(Color { with_a => a: u8 });
 
 fn solid() -> u8 {
     255
@@ -294,6 +399,7 @@ pub enum Direction {
 /// Join pictures.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Stitch {
     /// The pictures after this one, in order, at most [`MAX_STITCHED`].
     pub with: Vec<Source>,
@@ -307,9 +413,18 @@ pub struct Stitch {
     pub overlap: bool,
 }
 
+impl Stitch {
+    pub fn new(with: Vec<Source>) -> Self {
+        Self { with, direction: Default::default(), overlap: Default::default() }
+    }
+}
+
+fuyu_api::setters!(Stitch { with_direction => direction: Direction, with_overlap => overlap: bool });
+
 /// A small picture of a picture.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Thumbnail {
     /// The picture.
     pub source: Source,
@@ -320,9 +435,18 @@ pub struct Thumbnail {
     pub output: Output,
 }
 
+impl Thumbnail {
+    pub fn new(source: Source, side: u32) -> Self {
+        Self { source, side, output: Default::default() }
+    }
+}
+
+fuyu_api::setters!(Thumbnail { with_output => output: Output });
+
 /// The icon the system shows for a file, folder or program.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct IconOf {
     /// A full path, or one relative to the plugin's data folder. On Windows an installed app
     /// may also be named as `shell:AppsFolder\<app id>`.
@@ -333,6 +457,14 @@ pub struct IconOf {
     #[serde(default)]
     pub output: Output,
 }
+
+impl IconOf {
+    pub fn new(path: String, side: u32) -> Self {
+        Self { path, side, output: Default::default() }
+    }
+}
+
+fuyu_api::setters!(IconOf { with_output => output: Output });
 
 service! {
     /// Read, change and store pictures.

@@ -44,15 +44,12 @@ pub fn fingerprint(notice: Option<&Notice>) -> String {
 }
 
 fn notice(env: &Env, title: String, body: String, completable: bool, expires: Option<i64>) -> Notice {
-    let actions = if completable { vec![Action { id: DONE.into(), label: env.t("notice.done").into() }] } else { Vec::new() };
-    Notice {
-        title,
-        body,
-        actions,
-        snooze: true,
-        expires_after_ms: expires.and_then(|expires| u64::try_from(expires).ok()),
-        ..Notice::default()
-    }
+    let actions = if completable { vec![Action::new(DONE.into(), env.t("notice.done").into())] } else { Vec::new() };
+    Notice::new(title)
+        .with_body(body)
+        .with_actions(actions)
+        .with_snooze(true)
+        .with_expires_after_ms(expires.and_then(|expires| u64::try_from(expires).ok()))
 }
 
 fn timed(book: &Book, rules: &Rules, env: &Env, now: i64, offset: i32, wanted: &mut Vec<Wanted>) {
@@ -140,7 +137,7 @@ fn scheduled(book: &Book, rules: &Rules, env: &Env, now: i64, offset: i32, wante
         let Some(date) = todo.planned.as_deref().filter(|date| *date <= until.as_str()) else {
             continue;
         };
-        if !rules.due_scope.takes(todo.priority) {
+        if !rules.due_scope.takes(todo.priority.clone()) {
             continue;
         }
         let Some(at) = day::boundary(date, rules.day_start, offset).filter(|at| *at > now) else {

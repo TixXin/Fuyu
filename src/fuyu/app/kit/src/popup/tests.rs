@@ -75,3 +75,21 @@ fn what_opens_stays_where_it_was_opened_unless_the_area_ends() {
     assert_eq!(at(bounds(450.0, 200.0, 0.0, 0.0), true), gpui::point(px(372.0), px(142.0)), "past the right and the bottom");
     assert_eq!(at(bounds(90.0, 100.0, 40.0, 20.0), false), gpui::point(px(108.0), px(8.0)), "past the left and the top");
 }
+
+#[gpui::test]
+fn an_oversized_popup_fits_inside_a_narrow_stage(cx: &mut TestAppContext) {
+    let cx = show(cx, |window, cx| {
+        let target = Bounds::new(gpui::point(px(30.0), px(10.0)), size(px(600.0), px(20.0)));
+        let body = div().w_full().h(px(300.0));
+        div().child(super::popup(&crate::Theme::of(cx), target, 600.0, body, window, cx))
+    });
+    cx.simulate_resize(size(px(150.0), px(90.0)));
+    cx.redraw();
+    cx.update(|window, cx| {
+        let quad = window.painted_quads().into_iter().find(|quad| quad.border_color == crate::Theme::of(cx).colors.line_strong).expect("a popup");
+        let bounds = quad.bounds;
+        let scale = window.scale_factor();
+        assert!(bounds.left().0 >= 0.0 && bounds.right().0 <= 150.0 * scale && bounds.size.width.0 > 0.0, "{bounds:?}");
+        assert!(bounds.top().0 >= 0.0 && bounds.bottom().0 <= 90.0 * scale && bounds.size.height.0 > 0.0, "{bounds:?}");
+    });
+}

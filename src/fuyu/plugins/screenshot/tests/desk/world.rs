@@ -8,7 +8,7 @@ use fuyu_contracts_capture::actions::Run;
 use fuyu_contracts_plugins::commands::{CommandsV1, Plugin as Installed};
 use fuyu_plugin::Runtime;
 use fuyu_plugin::api::{
-    Caller, Closed, Contract, Failure, Inbound, Outbound, PROTOCOL, Parts, Point, Signal, Start, Surface,
+    Caller, Closed, Contract, Failure, Inbound, Outbound, Parts, Point, Signal, Start, Surface,
     UserAct, Wire, raw, read_batch,
 };
 use fuyu_plugin::view::{Action, Banner, Rows};
@@ -99,7 +99,7 @@ impl Builder {
     pub fn plugins(self, plugins: &[(&str, bool)]) -> Self {
         let list = plugins
             .iter()
-            .map(|(id, on)| Installed { id: (*id).to_owned(), title: (*id).to_owned(), on: *on })
+            .map(|(id, on)| Installed::new().with_id((*id).to_owned()).with_title((*id).to_owned()).with_on(*on))
             .collect();
         self.desk.commands.set_plugins(list);
         self
@@ -158,17 +158,14 @@ impl World {
             next: 10,
         };
         let state = builder.state.as_ref().map(|s| raw(s).expect("state"));
-        world.send(Inbound::Start(Box::new(Start {
-            id: 1,
-            protocol: PROTOCOL,
-            settings: builder.settings,
-            state,
-            memory: None,
-            locale: builder.locale,
-            utc_offset_min: 480,
-            data_dir: builder.data_dir,
-            system: "windows".to_owned(),
-        })));
+        world.send(Inbound::Start(Box::new(Start::new(1)
+            .with_settings(builder.settings)
+            .with_state(state)
+            .with_memory(None)
+            .with_locale(builder.locale)
+            .with_utc_offset_min(480)
+            .with_data_dir(builder.data_dir)
+            .with_system("windows".to_owned()))));
         let ready = world.done.remove(&1).expect("start answer").expect("started");
         world.serves = serde_json::from_value(ready["serves"].clone()).unwrap_or_default();
         world
@@ -296,7 +293,7 @@ impl World {
 
     pub fn act_on(&mut self, surface: Surface, act: &Act) {
         let seq = self.alloc();
-        let user = UserAct { action: Action::of(act), ..UserAct::default() };
+        let user = UserAct::new(Action::of(act));
         self.send(Inbound::Act { seq, surface, act: user });
     }
 
@@ -318,19 +315,19 @@ impl World {
 
     pub fn shot(&self) -> Shot {
         let blob = self.desk.blob.put(OWNER, PICTURE.to_vec());
-        Shot { blob, area: area(), display: "1".to_owned(), window: None }
+        Shot::new(blob, area(), "1".to_owned()).with_window(None)
     }
 
     pub fn finish_shot(&mut self) {
         let shot = self.shot();
         let session = self.desk.pick.opens().len() as u64;
-        self.emit(ScreenPickV1::picked(), &Picked { session, what: What::Done(shot) });
+        self.emit(ScreenPickV1::picked(), &Picked::new(session, What::Done(shot)));
     }
 
     pub fn press_toolbar(&mut self, button: &str) {
         let shot = self.shot();
         let session = self.desk.pick.opens().len() as u64;
-        self.emit(ScreenPickV1::picked(), &Picked { session, what: What::Button { button: button.to_owned(), shot } });
+        self.emit(ScreenPickV1::picked(), &Picked::new(session, What::button(button.to_owned(), shot)));
     }
 
     pub fn wanted_count(&self) -> usize {

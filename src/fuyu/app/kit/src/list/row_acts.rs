@@ -43,7 +43,7 @@ pub(super) enum Peek {
 
 impl List {
     pub(super) fn about(&self, at: usize) -> Vec<SharedString> {
-        let Some(row) = self.held.find(at) else {
+        let Some(row) = self.held.current(at) else {
             return Vec::new();
         };
         if self.ways.many && self.picks.ids.contains(&row.id) { self.picks.ids.clone() } else { vec![row.id.clone()] }
@@ -68,7 +68,11 @@ impl List {
             Some((menu, _)) => menu.clone(),
             None => {
                 let menu = cx.new(Menu::new);
-                let heard = cx.subscribe(&menu, |this, _, MenuPicked(item), cx| cx.emit(ListDone::Menu { rows: this.acts.about.clone(), item: item.clone() }));
+                let heard = cx.subscribe(&menu, |this, _, MenuPicked(item, _), cx| {
+                    if this.acts.about.iter().all(|id| this.held.fresh_place(id).is_some()) {
+                        cx.emit(ListDone::Menu { rows: this.acts.about.clone(), item: item.clone() });
+                    }
+                });
                 self.acts.menu = Some((menu.clone(), heard));
                 menu
             }
@@ -87,7 +91,7 @@ impl List {
             return false;
         };
         if self.ways.renames && stroke.key == "f2" && !stroke.modifiers.modified() {
-            if let Some(id) = self.held.find(at).map(|row| row.id.clone()) {
+            if let Some(id) = self.held.current(at).map(|row| row.id.clone()) {
                 self.rename(&id, window, cx);
             }
             return true;
@@ -119,7 +123,7 @@ impl List {
         let Some(at) = self.held.place(id) else {
             return;
         };
-        let Some(old) = self.held.find(at).map(super::Row::name) else {
+        let Some(old) = self.held.current(at).map(super::Row::name) else {
             return;
         };
         let input = name_field(&old, window, cx);
@@ -164,7 +168,7 @@ impl List {
         let Some(Item::Row(at)) = self.items.get(self.at).copied() else {
             return None;
         };
-        self.held.find(at).map(|row| row.id.clone())
+        self.held.current(at).map(|row| row.id.clone())
     }
 
     pub(super) fn space_down(&mut self, wait: Duration, cx: &mut Context<Self>) {

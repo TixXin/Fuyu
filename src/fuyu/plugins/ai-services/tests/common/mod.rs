@@ -8,7 +8,7 @@ use ai_services::AiServices;
 use ai_services::choices::Choices;
 use fuyu_contracts_plugins::commands::{CommandsV1, FakeCommands, Plugin};
 use fuyu_plugin::Runtime;
-use fuyu_plugin::api::{Caller, Contract, Failure, Inbound, Outbound, PROTOCOL, Parts, Start, Wire, raw, read_batch};
+use fuyu_plugin::api::{Caller, Contract, Failure, Inbound, Outbound, Parts, Start, Wire, raw, read_batch};
 use fuyu_system_base::blob::{Blob, BlobV1, FakeBlob, Lend};
 use fuyu_system_base::timer::{FakeTimer, TimerV1};
 use fuyu_system_legacy::{FakeLegacy, Legacy, LegacyV1};
@@ -51,7 +51,7 @@ fn wire<C: Contract>(api: Arc<C::Api>) -> (String, Arc<dyn Wire>) {
 }
 
 fn installed(plugins: &[(&str, bool)]) -> Vec<Plugin> {
-    plugins.iter().map(|(id, on)| Plugin { id: (*id).to_owned(), on: *on, ..Plugin::default() }).collect()
+    plugins.iter().map(|(id, on)| Plugin::new().with_id((*id).to_owned()).with_on(*on)).collect()
 }
 
 impl World {
@@ -103,17 +103,14 @@ impl World {
             canceled: Vec::new(),
             seen: Vec::new(),
         };
-        world.send(Inbound::Start(Box::new(Start {
-            id: 1,
-            protocol: PROTOCOL,
-            memory: None,
-            locale: "zh-CN".to_owned(),
-            settings: BTreeMap::new(),
-            state: state.as_ref().map(|state| raw(state).unwrap()),
-            utc_offset_min: 480,
-            data_dir: String::new(),
-            system: "windows".to_owned(),
-        })));
+        world.send(Inbound::Start(Box::new(Start::new(1)
+            .with_memory(None)
+            .with_locale("zh-CN".to_owned())
+            .with_settings(BTreeMap::new())
+            .with_state(state.as_ref().map(|state| raw(state).unwrap()))
+            .with_utc_offset_min(480)
+            .with_data_dir(String::new())
+            .with_system("windows".to_owned()))));
         world.done.remove(&1).unwrap().unwrap();
         world
     }
@@ -179,7 +176,7 @@ impl World {
     }
 
     pub fn lend(&self, from: &str, blob: u64) {
-        let mut lending = self.blobs.lend(Caller::of(&Arc::from(from)), Lend { id: blob, plugin: PLUGIN.to_owned(), seconds: 300 });
+        let mut lending = self.blobs.lend(Caller::of(&Arc::from(from)), Lend::new(blob, PLUGIN.to_owned(), 300));
         assert_eq!(lending.as_mut().poll(&mut Context::from_waker(Waker::noop())), Poll::Ready(Ok(())));
     }
 
@@ -241,7 +238,7 @@ impl World {
     }
 
     pub fn reply(&self, status: u16, body: &str) {
-        self.net.answer(vec![head(status, "application/json"), Chunk::Text { text: body.to_owned() }]);
+        self.net.answer(vec![head(status, "application/json"), Chunk::text(body.to_owned())]);
     }
 
     pub fn said(&self, text: &str) {
@@ -250,7 +247,7 @@ impl World {
 
     pub fn streams(&self, lines: &[&str]) {
         let mut chunks = vec![head(200, "text/event-stream; charset=utf-8")];
-        chunks.extend(lines.iter().map(|line| Chunk::Line { line: (*line).to_owned() }));
+        chunks.extend(lines.iter().map(|line| Chunk::line((*line).to_owned())));
         self.net.answer(chunks);
     }
 
@@ -260,13 +257,7 @@ impl World {
 }
 
 pub fn head(status: u16, kind: &str) -> Chunk {
-    Chunk::Head {
-        status,
-        url: String::new(),
-        headers: vec![("Content-Type".to_owned(), kind.to_owned())],
-        not_modified: false,
-        validators: Validators::default(),
-    }
+    Chunk::head(status, String::new(), vec![("Content-Type".to_owned(), kind.to_owned())], false, Validators::default())
 }
 
 pub fn line(text: &str) -> String {

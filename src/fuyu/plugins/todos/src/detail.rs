@@ -11,15 +11,15 @@ fn options(env: &Env, none: &str, items: impl IntoIterator<Item = (&'static str,
 }
 
 fn number(value: Option<u32>, most: u32) -> Control {
-    Control::Number { value: f64::from(value.unwrap_or(0)), min: 0.0, max: f64::from(most), step: 1.0 }
+    Control::number(f64::from(value.unwrap_or(0)), 0.0, f64::from(most), 1.0)
 }
 
 fn main_fields(env: &Env, todo: &Todo, scheduled: bool, today: &str) -> Vec<Field> {
-    let priorities = PRIORITIES.map(|priority| (priority_id(priority), format!("priority.{}", priority_id(priority))));
+    let priorities = PRIORITIES.map(|priority| (priority_id(&priority), format!("priority.{}", priority_id(&priority))));
     let colors = Color::ALL.map(|color| (color.id(), format!("color.{}", color.id())));
     let date = todo.planned.clone().filter(|_| scheduled).unwrap_or_else(|| today.to_owned());
     let mut fields =
-        vec![Field::new("title", env.t("field.title"), Control::Text { value: todo.title.clone(), placeholder: String::new() })];
+        vec![Field::new("title", env.t("field.title"), Control::text(todo.title.clone(), String::new()))];
     if !scheduled {
         fields.push(Field::new("done", env.t("field.done"), Control::Toggle(todo.completed)));
     }
@@ -27,31 +27,22 @@ fn main_fields(env: &Env, todo: &Todo, scheduled: bool, today: &str) -> Vec<Fiel
         Field::new(
             "project",
             env.t("field.project"),
-            Control::Text {
-                value: todo.project.clone().unwrap_or_default(),
-                placeholder: env.t("project.placeholder").to_owned(),
-            },
+            Control::text(todo.project.clone().unwrap_or_default(), env.t("project.placeholder").to_owned()),
         ),
         Field::new(
             "priority",
             env.t("field.priority"),
-            Control::Select {
-                options: options(env, "priority.none", priorities),
-                value: todo.priority.map_or("none", priority_id).to_owned(),
-            },
+            Control::select(options(env, "priority.none", priorities), todo.priority.as_ref().map_or("none", priority_id).to_owned()),
         ),
         Field::new(
             "color",
             env.t("field.color"),
-            Control::Select {
-                options: options(env, "color.none", colors),
-                value: todo.color.map_or("none", Color::id).to_owned(),
-            },
+            Control::select(options(env, "color.none", colors), todo.color.map_or("none", Color::id).to_owned()),
         ),
-        Field::new("date", env.t("field.date"), Control::Date { value: date }),
-        Field::new("time", env.t("field.time"), Control::Time { value: todo.time_key().unwrap_or_default() }),
-        Field::new("deadline", env.t("field.deadline"), Control::Date { value: todo.deadline.clone().unwrap_or_default() }),
-        Field::new("note", env.t("field.note"), Control::Long { value: todo.note.clone(), placeholder: String::new(), lines: 4 }),
+        Field::new("date", env.t("field.date"), Control::date(date)),
+        Field::new("time", env.t("field.time"), Control::time(todo.time_key().unwrap_or_default())),
+        Field::new("deadline", env.t("field.deadline"), Control::date(todo.deadline.clone().unwrap_or_default())),
+        Field::new("note", env.t("field.note"), Control::long(todo.note.clone(), String::new(), 4)),
     ]);
     fields
 }
@@ -64,7 +55,7 @@ fn repeat_fields(env: &Env, todo: &Todo) -> Vec<Field> {
         .map(|kind| (kind.id(), format!("repeat.{}", kind.id())));
     let value = current.map_or("none", |repeat| repeat.kind.id()).to_owned();
     let mut fields =
-        vec![Field::new("repeat", env.t("field.repeat"), Control::Select { options: options(env, "repeat.none", kinds), value })];
+        vec![Field::new("repeat", env.t("field.repeat"), Control::select(options(env, "repeat.none", kinds), value))];
     let Some(repeat) = current else {
         return fields;
     };
@@ -74,7 +65,7 @@ fn repeat_fields(env: &Env, todo: &Todo) -> Vec<Field> {
     fields.push(remaining);
     if repeat.kind == RepeatKind::Weekly {
         let values = repeat.weekdays.clone();
-        fields.push(Field::new("weekdays", env.t("field.weekdays"), Control::Weekdays { values }));
+        fields.push(Field::new("weekdays", env.t("field.weekdays"), Control::weekdays(values)));
     }
     if matches!(repeat.kind, RepeatKind::Yearly) {
         fields.push(Field::new("month", env.t("field.month"), number(repeat.month, 12)));
@@ -126,8 +117,8 @@ pub(crate) fn view(env: &Env, todo: &Todo, scheduled: bool, today: &str) -> Stac
         text(todo.title.as_str()).bold().lines(2).grow().into(),
     ]);
     let sections = [
-        Section { rows: main_fields(env, todo, scheduled, today), ..Section::default() },
-        Section { title: env.t("field.repeat").to_owned(), rows: repeat_fields(env, todo), ..Section::default() },
+        Section::new(main_fields(env, todo, scheduled, today)),
+        Section::new(repeat_fields(env, todo)).with_title(env.t("field.repeat").to_owned()),
     ];
     let mut page =
         column([Node::from(header), form(sections).on(Act::Field(todo.id.clone())).into(), subtasks(env, todo).into()]);

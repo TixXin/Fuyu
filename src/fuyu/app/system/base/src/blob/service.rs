@@ -6,7 +6,7 @@ use fuyu_system_base::{
 };
 
 use super::Blobs;
-use crate::reply::{owner, reply, within_time};
+use crate::reply::{owner, reply};
 
 const BUDGET: Duration = Duration::from_secs(60);
 
@@ -17,7 +17,7 @@ type Answer<'a, T> = BoxFuture<'a, Result<T, Failure>>;
 impl Contract for BlobService {
     fn read(&self, caller: Caller, request: Read) -> Answer<'_, Bytes> {
         let (blobs, who) = (self.0.clone(), owner(&caller).to_owned());
-        within_time(BUDGET, move || {
+        self.0.inner.calls.run(owner(&caller), BUDGET, move |_| {
             blobs
                 .read(&who, request.id, request.offset, request.length)
                 .map(Bytes)
@@ -30,9 +30,9 @@ impl Contract for BlobService {
 
     fn save(&self, caller: Caller, request: Save) -> Answer<'_, Saved> {
         let (blobs, who) = (self.0.clone(), owner(&caller).to_owned());
-        within_time(BUDGET, move || {
-            let path = blobs.save(&who, request.id, &request.path)?;
-            Ok(Saved { path })
+        self.0.inner.calls.run(owner(&caller), BUDGET, move |call| {
+            let path = blobs.save_for(&who, request.id, &request.path, &call)?;
+            Ok(Saved::new(path))
         })
     }
 

@@ -11,7 +11,7 @@ mod tests;
 use std::{
     collections::BTreeSet,
     path::PathBuf,
-    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, mpsc::Receiver},
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, atomic::{AtomicBool, Ordering}, mpsc::Receiver},
     thread::{self, Thread},
     time::{Duration, Instant},
 };
@@ -39,7 +39,34 @@ pub struct Setup {
 }
 
 #[derive(Clone)]
-pub struct Relay(Arc<Inner>);
+pub struct Relay(Arc<Inner>, Option<Arc<Workers>>);
+
+struct Workers {
+    inner: Arc<Inner>,
+    threads: Mutex<Vec<thread::JoinHandle<()>>>,
+}
+
+impl Workers {
+    fn shutdown(&self) {
+        let mut threads = self.threads.lock().unwrap_or_else(PoisonError::into_inner);
+        self.inner.stopped.store(true, Ordering::Release);
+        for handle in threads.iter() {
+            handle.thread().unpark();
+        }
+        self.inner.desk.shutdown();
+        for handle in threads.drain(..) {
+            if handle.thread().id() != thread::current().id() {
+                let _ = handle.join();
+            }
+        }
+    }
+}
+
+impl Drop for Workers {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
 
 struct Inner {
     home: PathBuf,
@@ -52,6 +79,7 @@ struct Inner {
     opened: Instant,
     grace: Duration,
     sweeper: OnceLock<Thread>,
+    stopped: AtomicBool,
 }
 
 impl Relay {
@@ -79,27 +107,48 @@ impl Relay {
         let (opened, grace) = (Instant::now(), setup.grace);
         let (choosing, state) = (Mutex::new(()), Mutex::new(state));
         let sweeper = OnceLock::new();
-        let relay = Relay(Arc::new(Inner { home: setup.home, desk, events, gate, phones: setup.phones, choosing, state, opened, grace, sweeper }));
-        let pumping = relay.clone();
-        thread::Builder::new().name("relay-pump".to_owned()).spawn(move || pumping.pump(&received)).map_err(|error| error.to_string())?;
-        let sweeping = relay.clone();
+        let inner = Arc::new(Inner {
+            home: setup.home, desk, events, gate, phones: setup.phones, choosing, state, opened, grace,
+            sweeper, stopped: AtomicBool::default(),
+        });
+        let workers = Arc::new(Workers { inner: Arc::clone(&inner), threads: Mutex::default() });
+        let pumping = Relay(Arc::clone(&inner), None);
+        let pump = thread::Builder::new()
+            .name("relay-pump".to_owned())
+            .spawn(move || pumping.pump(&received))
+            .map_err(|error| error.to_string())?;
+        workers.threads.lock().unwrap_or_else(PoisonError::into_inner).push(pump);
+        let sweeping = Relay(Arc::clone(&inner), None);
         let sweeper = thread::Builder::new()
             .name("relay-unclaimed".to_owned())
             .spawn(move || loop {
+                if sweeping.0.stopped.load(Ordering::Acquire) {
+                    return;
+                }
                 let due = sweeping.state().unclaimed_due(sweeping.0.grace);
                 match due {
                     Some(at) => thread::park_timeout(at.saturating_duration_since(Instant::now())),
                     None => thread::park(),
                 }
-                sweeping.drop_unclaimed();
+                if !sweeping.0.stopped.load(Ordering::Acquire) {
+                    sweeping.drop_unclaimed();
+                }
             })
             .map_err(|error| error.to_string())?;
-        let _ = relay.0.sweeper.set(sweeper.thread().clone());
-        Ok(relay)
+        let _ = inner.sweeper.set(sweeper.thread().clone());
+        sweeper.thread().unpark();
+        workers.threads.lock().unwrap_or_else(PoisonError::into_inner).push(sweeper);
+        Ok(Relay(inner, Some(workers)))
     }
 
     pub fn hand_back_all(&self, within: Duration) {
         self.0.desk.hand_back_all(within);
+    }
+
+    pub fn shutdown(&self) {
+        if let Some(workers) = &self.1 {
+            workers.shutdown();
+        }
     }
 
     pub fn release(&self, owner: &str) {
@@ -146,7 +195,7 @@ impl Relay {
     pub fn vouch(&self, caller: &str, vouch: Vouch) -> bool {
         let may = self.0.gate.taker(&vouch.agent).is_none_or(|taker| taker == vouch.plugin);
         if !may {
-            let Vouch { agent, plugin } = vouch;
+            let Vouch { agent, plugin, .. } = vouch;
             self.0.gate.note(caller, &Noted::ReportRefused { agent, plugin });
         }
         may
@@ -162,7 +211,7 @@ impl Relay {
         let moves = self.state().settle(Instant::now());
         for (owner, id) in moves.gone {
             self.0.phones.moved(&id);
-            self.emit(&owner, event::GONE, &Gone { id });
+            self.emit(&owner, event::GONE, &Gone::new(id));
         }
         for (owner, asked) in moves.asked {
             self.emit(&owner, event::ASKED, &asked);
@@ -200,7 +249,7 @@ impl Relay {
             }
             Ok(phone) if !self.0.gate.taker(&agent).is_some_and(|holder| self.0.phones.is_shipped(&holder)) => {
                 self.0.phones.moved(&shown.id);
-                Some((Some(phone), Failure::new(code::NOT_SHIPPED, "the plugin that asks did not come with Fuyu")))
+                Some((Some(phone), Failure::new(code::NOT_SHIPPED, "请求审批的插件未通过官方市场验证 / The requesting plugin is not verified by the official market")))
             }
             Ok(_) => None,
             Err((phone, why)) => Some((phone.as_ref(), phones::not_allowed(why))),
@@ -214,7 +263,7 @@ impl Relay {
     }
 
     fn redeem(&self, caller: &Caller, owner: &str, respond: &Respond) -> Option<String> {
-        let shown = Shown { id: respond.id.clone(), digest: respond.digest.clone() };
+        let shown = Shown::new(respond.id.clone(), respond.digest.clone());
         let phone = self.0.phones.redeem(caller, owner, &shown)?;
         (respond.reply == Reply::Allow).then(|| phone.shown())
     }
@@ -305,6 +354,9 @@ impl Relay {
 
     fn pump(&self, received: &Receiver<Event>) {
         for event in received {
+            if self.0.stopped.load(Ordering::Acquire) {
+                return;
+            }
             match event {
                 Event::Card(card) => self.arrived(*card),
                 Event::Note(request) => self.reported(told(*request, now_ms())),
@@ -356,7 +408,7 @@ impl Relay {
     fn closed(&self, id: &str) {
         let owner = self.forget(id).and_then(|held| held.owner);
         if let Some(owner) = owner {
-            self.emit(&owner, event::GONE, &Gone { id: id.to_owned() });
+            self.emit(&owner, event::GONE, &Gone::new(id.to_owned()));
         }
     }
 
@@ -399,18 +451,17 @@ impl Relay {
 
 fn asked(card: Card) -> Asked {
     let Request { id, channel, args, body, cwd, env, ancestors: above, .. } = card.request;
-    Asked {
-        id,
-        channel,
-        args,
-        body: String::from_utf8_lossy(&body).into_owned(),
-        cwd,
-        env,
-        ancestors: ancestors(above),
-        arrived_ms: card.arrived_ms,
-        deadline_ms: card.deadline_ms,
-        digest: card.digest,
-    }
+    Asked::new()
+        .with_id(id)
+        .with_channel(channel)
+        .with_args(args)
+        .with_body(String::from_utf8_lossy(&body).into_owned())
+        .with_cwd(cwd)
+        .with_env(env)
+        .with_ancestors(ancestors(above))
+        .with_arrived_ms(card.arrived_ms)
+        .with_deadline_ms(card.deadline_ms)
+        .with_digest(card.digest)
 }
 
 fn now_ms() -> u64 {
@@ -418,17 +469,16 @@ fn now_ms() -> u64 {
 }
 
 fn told(request: Request, arrived_ms: u64) -> Told {
-    Told {
-        channel: request.channel,
-        args: request.args,
-        body: String::from_utf8_lossy(&request.body).into_owned(),
-        cwd: request.cwd,
-        env: request.env,
-        ancestors: ancestors(request.ancestors),
-        arrived_ms,
-    }
+    Told::new()
+        .with_channel(request.channel)
+        .with_args(request.args)
+        .with_body(String::from_utf8_lossy(&request.body).into_owned())
+        .with_cwd(request.cwd)
+        .with_env(request.env)
+        .with_ancestors(ancestors(request.ancestors))
+        .with_arrived_ms(arrived_ms)
 }
 
 fn ancestors(above: Vec<fuyu_relay::Ancestor>) -> Vec<Ancestor> {
-    above.into_iter().map(|one| Ancestor { pid: one.pid, name: one.name, started: one.started }).collect()
+    above.into_iter().map(|one| Ancestor::new().with_pid(one.pid).with_name(one.name).with_started(one.started)).collect()
 }

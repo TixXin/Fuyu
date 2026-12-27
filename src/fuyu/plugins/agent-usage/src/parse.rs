@@ -102,11 +102,7 @@ pub fn capitalized(value: &Value) -> Option<String> {
 }
 
 pub fn window(name: &str, used: f64, resets_at_ms: Option<i64>) -> Window {
-    Window {
-        name: name.to_owned(),
-        used,
-        resets_at_ms,
-    }
+    Window::new().with_name(name.to_owned()).with_used(used).with_resets_at_ms(resets_at_ms)
 }
 
 pub fn has_windows(usage: &Usage) -> bool {

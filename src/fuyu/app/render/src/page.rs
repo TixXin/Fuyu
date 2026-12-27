@@ -1,11 +1,17 @@
-use std::{cell::RefCell, rc::Rc, sync::Arc};
+#[cfg(test)]
+mod list_height;
+mod picture;
 
-use app_kit::{Live, grid::Grid, image::Trouble, input::Input, list::List, table::Table, textarea::Pasted, timeline::Timeline, toast::Toasts};
+use std::{cell::RefCell, rc::Rc};
+
+use app_kit::{Live, grid::Grid, image::Trouble, input::{Autofocus, Input}, list::List, table::Table, textarea::Pasted, timeline::Timeline, toast::Toasts};
 use fuyu_api::Edit;
 use fuyu_view::{Node, Row};
 use gpui::{App, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled, Task, Window, div};
 
 use crate::{at::{At, Drawn, Shared}, draw, event::Event, kept::{Kept, Renew}};
+
+pub use picture::PagePicture;
 
 const TALLEST_LIST: f32 = 360.0;
 
@@ -14,16 +20,37 @@ pub struct Page {
     pub(crate) tree: Option<Rc<Node>>,
     pub(crate) kept: Kept,
     pub(crate) tallest: f32,
-    box_waits: bool,
+    pub(crate) autofocus: Autofocus,
+    frames: picture::Frames,
 }
 
 impl Page {
     pub fn new(send: impl Fn(Event) + 'static) -> Self {
-        let shared = Shared { send: Box::new(send), svgs: RefCell::new(None), pictures: RefCell::new(None), keeps: RefCell::new(None), drawn: RefCell::new(Drawn::default()), typing: RefCell::default(), typed: RefCell::default(), unread: Default::default() };
-        Self { shared: Rc::new(shared), tree: None, kept: Kept::default(), tallest: TALLEST_LIST, box_waits: false }
+        Self::with_sender(Some(Box::new(send)))
     }
 
-    pub fn svgs(self, find: impl Fn(&str) -> Option<Arc<[u8]>> + 'static) -> Self {
+    fn with_sender(send: Option<Box<dyn Fn(Event)>>) -> Self {
+        let still = send.is_none();
+        let shared = Shared {
+            still,
+            send: send.unwrap_or_else(|| Box::new(|_| {})),
+            svgs: RefCell::new(None),
+            pictures: RefCell::new(None),
+            resolved: RefCell::default(),
+            remote: if still { Rc::new(|_, _| Task::ready(Err(Trouble::Blocked))) } else { draw::remote_loader() },
+            keeps: RefCell::new(None),
+            drawn: RefCell::new(Drawn::default()),
+            typing: RefCell::default(),
+            typed: RefCell::default(),
+            unread: Default::default(),
+        };
+        Self {
+            shared: Rc::new(shared), tree: None, kept: Kept::default(), tallest: TALLEST_LIST,
+            autofocus: Autofocus::default(), frames: picture::Frames::default(),
+        }
+    }
+
+    pub fn svgs(self, find: impl Fn(&str) -> Option<app_kit::icon::IconSource> + 'static) -> Self {
         *self.shared.svgs.borrow_mut() = Some(Box::new(find));
         self
     }
@@ -50,11 +77,19 @@ impl Page {
     }
 
     pub fn list_height(mut self, tallest: f32) -> Self {
-        self.tallest = tallest;
+        self.set_list_height(tallest);
         self
     }
 
+    pub fn set_list_height(&mut self, tallest: f32) {
+        self.tallest = tallest;
+    }
+
     pub fn set(&mut self, tree: Node, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.shared.still {
+            self.shared.resolved.take();
+        }
+        self.frames.replace();
         self.tree = Some(Rc::new(tree));
         self.keep_lists(window, cx);
         self.keep_data(cx);
@@ -63,20 +98,32 @@ impl Page {
     }
 
     pub fn put_rows(&mut self, list: &str, from: u32, rows: Vec<Row>, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.shared.still {
+            return false;
+        }
         let from = from as usize;
         let Some(end) = self.take_rows(list, from, rows, cx) else {
             return false;
         };
+        self.frames.received(list, from..end, &self.kept);
         self.keep(&Renew::Rows(SharedString::from(list.to_owned()), from..end), window, cx);
         cx.notify();
         true
     }
 
     pub fn rows_changed(&mut self, list: &str, cx: &mut Context<Self>) -> bool {
-        self.mark_stale(list, cx)
+        if self.shared.still || !self.mark_stale(list, cx) {
+            return false;
+        }
+        self.frames.discard_rows(list);
+        cx.notify();
+        true
     }
 
     pub fn edit(&mut self, key: &str, edit: Edit, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.shared.still || edit == Edit::Unknown {
+            return false;
+        }
         let inserted = matches!(edit, Edit::Insert(_));
         let text = if let Some(kept) = self.kept.inputs.get(key) {
             kept.entity.update(cx, |input, cx| {
@@ -84,6 +131,7 @@ impl Page {
                     Edit::Clear => input.set_text("", window, cx),
                     Edit::Set(text) => input.set_text(text, window, cx),
                     Edit::Insert(text) => input.insert(text, window, cx),
+                    _ => {}
                 }
                 input.text(cx)
             })
@@ -93,6 +141,7 @@ impl Page {
                     Edit::Clear => area.set_text("", window, cx),
                     Edit::Set(text) => area.set_text(text, window, cx),
                     Edit::Insert(text) => area.insert(text, window, cx),
+                    _ => {}
                 }
                 area.text(cx)
             })
@@ -130,20 +179,8 @@ impl Page {
     }
 
     pub fn focus_box_once_drawn(&mut self, cx: &mut Context<Self>) {
-        self.box_waits = true;
+        self.autofocus.request();
         cx.notify();
-    }
-
-    fn focus_box(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if let Some(kept) = self.kept.inputs.values().find(|kept| kept.entity.read(cx).wants_focus()) {
-            kept.entity.update(cx, |input, cx| input.focus(window, cx));
-            return true;
-        }
-        if let Some(kept) = self.kept.areas.values().find(|kept| kept.entity.read(cx).wants_focus()) {
-            kept.entity.update(cx, |area, cx| area.focus(window, cx));
-            return true;
-        }
-        false
     }
 
     pub fn input(&self, key: &str) -> Option<Entity<Input>> {
@@ -169,9 +206,6 @@ impl Page {
 
 impl Render for Page {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.tree.is_some() && std::mem::take(&mut self.box_waits) {
-            cx.defer_in(window, |page, window, cx| _ = page.focus_box(window, cx));
-        }
         let at = At::top(&self.shared);
         let tree = self.tree.clone().map(|tree| draw::node(&tree, "root".into(), &at, window, cx));
         div().id(("page", cx.entity_id())).w_full().min_w_0().flex().flex_col().children(tree)

@@ -42,7 +42,7 @@ fn render_in(plugin: &Devices, locale: &str, width: u32, height: u32, dark: bool
         .serve::<TimerV1>(Arc::new(FakeTimer::default()))
         .serve::<LegacyV1>(Arc::new(FakeLegacy::default()))
         .start();
-    probe.send(Inbound::Render { id: 999_999, surface: page(), frame: Frame { width, height, dark } });
+    probe.send(Inbound::Render { id: 999_999, surface: page(), frame: Frame::new(width, height, dark) });
     let node = probe.render(&page());
     assert_eq!(check(&node), Ok(()));
     node
@@ -56,19 +56,19 @@ fn texts_are_valid_and_aligned() {
 #[test]
 fn power_source_baseline_does_not_alert_but_plug_and_unplug_do() {
     let (mut fake, _, _, _) = start_default();
-    assert_eq!(fake.emit(PowerV1::source(), &Source { battery: false }), 1);
+    assert_eq!(fake.emit(PowerV1::source(), &Source::new(false)), 1);
     assert!(fake.banner(ALERT_BANNER).is_none());
 
-    assert_eq!(fake.emit(PowerV1::source(), &Source { battery: false }), 1);
+    assert_eq!(fake.emit(PowerV1::source(), &Source::new(false)), 1);
     assert!(fake.banner(ALERT_BANNER).is_none());
 
-    assert_eq!(fake.emit(PowerV1::source(), &Source { battery: true }), 1);
+    assert_eq!(fake.emit(PowerV1::source(), &Source::new(true)), 1);
     let unplugged = fake.banner(ALERT_BANNER).expect("unplugged banner");
     assert_eq!(unplugged.title, "已拔下电源");
     assert_eq!(unplugged.tone, Tone::Plain);
     assert_eq!(unplugged.ttl_ms, DEVICE_ALERT_MS);
 
-    assert_eq!(fake.emit(PowerV1::source(), &Source { battery: false }), 1);
+    assert_eq!(fake.emit(PowerV1::source(), &Source::new(false)), 1);
     let charging = fake.banner(ALERT_BANNER).expect("charging banner");
     assert_eq!(charging.title, "正在充电");
     assert_eq!(charging.tone, Tone::Good);
@@ -87,11 +87,11 @@ fn english_locale_renders_alerts_and_page_text() {
         .serve::<LegacyV1>(Arc::new(FakeLegacy::default()))
         .start();
 
-    fake.emit(PowerV1::source(), &Source { battery: true });
+    fake.emit(PowerV1::source(), &Source::new(true));
     assert!(fake.banner(ALERT_BANNER).is_none());
-    fake.emit(PowerV1::source(), &Source { battery: false });
+    fake.emit(PowerV1::source(), &Source::new(false));
     assert_eq!(fake.banner(ALERT_BANNER).expect("banner").title, "Charging");
-    fake.emit(PowerV1::source(), &Source { battery: true });
+    fake.emit(PowerV1::source(), &Source::new(true));
     assert_eq!(fake.banner(ALERT_BANNER).expect("banner").title, "Unplugged");
 
     fake.show(&page());
@@ -106,18 +106,18 @@ fn english_locale_renders_alerts_and_page_text() {
 #[test]
 fn turning_off_device_alerts_hides_banner_unwatches_and_resets_baseline() {
     let (mut fake, _, _, _) = start_default();
-    fake.emit(PowerV1::source(), &Source { battery: false });
-    fake.emit(PowerV1::source(), &Source { battery: true });
+    fake.emit(PowerV1::source(), &Source::new(false));
+    fake.emit(PowerV1::source(), &Source::new(true));
     assert!(fake.banner(ALERT_BANNER).is_some());
 
     fake.change_settings(BTreeMap::from([("deviceAlerts".to_owned(), Value::from(false))]));
     assert!(fake.banner(ALERT_BANNER).is_none());
-    assert_eq!(fake.emit(PowerV1::source(), &Source { battery: false }), 0);
+    assert_eq!(fake.emit(PowerV1::source(), &Source::new(false)), 0);
 
     fake.change_settings(BTreeMap::from([("deviceAlerts".to_owned(), Value::from(true))]));
-    assert_eq!(fake.emit(PowerV1::source(), &Source { battery: false }), 1);
+    assert_eq!(fake.emit(PowerV1::source(), &Source::new(false)), 1);
     assert!(fake.banner(ALERT_BANNER).is_none());
-    assert_eq!(fake.emit(PowerV1::source(), &Source { battery: true }), 1);
+    assert_eq!(fake.emit(PowerV1::source(), &Source::new(true)), 1);
     assert_eq!(fake.banner(ALERT_BANNER).expect("banner").title, "已拔下电源");
 }
 
@@ -143,7 +143,7 @@ fn page_shows_loading_then_error_and_recovers_on_retry() {
 
     fake.click(&page(), "重试");
     let retry = fake.calls().iter().find(|call| call.service == "power/v1" && call.method == "source").expect("retry call").clone();
-    fake.reply(retry.id, &Source { battery: false });
+    fake.reply(retry.id, &Source::new(false));
 
     let ready = fake.texts(&page());
     assert!(ready.iter().any(|line| line == "已接通电源"), "{ready:?}");
@@ -154,7 +154,7 @@ fn page_shows_loading_then_error_and_recovers_on_retry() {
 fn wake_event_queries_power_source_and_alerts_on_change() {
     let (mut fake, power, _, _) = start_default();
     power.set_battery(false);
-    fake.emit(PowerV1::source(), &Source { battery: false });
+    fake.emit(PowerV1::source(), &Source::new(false));
     assert!(fake.banner(ALERT_BANNER).is_none());
 
     power.set_battery(true);
@@ -166,7 +166,7 @@ fn wake_event_queries_power_source_and_alerts_on_change() {
 #[test]
 fn narrow_and_wide_frames_pass_checks_in_both_locales() {
     let (mut fake, _, _, _) = start_default();
-    fake.emit(PowerV1::source(), &Source { battery: false });
+    fake.emit(PowerV1::source(), &Source::new(false));
     for locale in ["zh-CN", "en"] {
         render_in(fake.plugin(), locale, 260, 320, true);
         render_in(fake.plugin(), locale, 640, 360, false);
@@ -238,8 +238,8 @@ fn page_and_alerts_pass_the_shared_checks_with_history_and_without() {
             fake.audit(&page());
             fake.show(&page());
             fake.audit(&page());
-            fake.emit(PowerV1::source(), &Source { battery: false });
-            fake.emit(PowerV1::source(), &Source { battery: true });
+            fake.emit(PowerV1::source(), &Source::new(false));
+            fake.emit(PowerV1::source(), &Source::new(true));
             fake.audit(&Surface::new(Point::Banner, ALERT_BANNER));
             fake.audit(&page());
         }

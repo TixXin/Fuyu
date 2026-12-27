@@ -48,8 +48,12 @@ pub fn look(path: &Path) -> io::Result<Seen> {
 }
 
 pub fn copy(from: &Path, to: &Path) -> io::Result<Seen> {
+    copy_into(from, || create(to))
+}
+
+pub fn copy_into(from: &Path, open: impl FnOnce() -> io::Result<File>) -> io::Result<Seen> {
     let mut source = retrying(|| File::open(from))?;
-    let mut target = create(to)?;
+    let mut target = open()?;
     let seen = pour(&mut source, Some(&mut target))?;
     reach_disk(&target)?;
     Ok(seen)

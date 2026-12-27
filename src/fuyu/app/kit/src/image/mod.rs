@@ -1,3 +1,4 @@
+mod qr;
 mod store;
 
 use std::{rc::Rc, sync::Arc, time::Duration};
@@ -6,7 +7,7 @@ use gpui::{App, Bounds, Context, Corners, DevicePixels, ElementId, Entity, Inter
 
 use crate::{control::{Press, Ring, Tip, clock}, icon::Icon, popup::notify_later, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
-pub use store::{Decoded, Frame, LoadPicture, Shown, Trouble, Wanted, serve_pictures};
+pub use store::{Decoded, Frame, LoadPicture, Shown, Trouble, Wanted, forget_pictures, serve_pictures};
 pub(crate) use store::{Got, any_size, left, picture};
 
 const SHORTEST: Duration = Duration::from_millis(20);
@@ -30,6 +31,7 @@ pub enum Fit {
 pub struct Image {
     id: ElementId,
     source: Source,
+    load: Option<LoadPicture>,
     name: SharedString,
     ratio: Option<f32>,
     fit: Fit,
@@ -42,6 +44,7 @@ pub struct Image {
 
 pub(crate) struct Seen {
     pub token: Rc<()>,
+    keys: Vec<Wanted>,
     began: Duration,
     waited: bool,
     step: Option<Task<()>>,
@@ -51,7 +54,20 @@ pub(crate) struct Seen {
 impl Seen {
     pub fn new(cx: &mut Context<Self>) -> Self {
         cx.on_release(|_, cx| left(cx)).detach();
-        Self { token: Rc::default(), began: clock(cx), waited: false, step: None, longest: 0.0 }
+        Self { token: Rc::default(), keys: Vec::new(), began: clock(cx), waited: false, step: None, longest: 0.0 }
+    }
+
+    pub(crate) fn holding(seen: &Entity<Self>, keys: &[Wanted], cx: &mut App) -> Rc<()> {
+        if seen.read(cx).keys != keys {
+            seen.update(cx, |seen, cx| {
+                if !seen.keys.is_empty() {
+                    seen.token = Rc::default();
+                    left(cx);
+                }
+                seen.keys = keys.to_vec();
+            });
+        }
+        seen.read(cx).token.clone()
     }
 
     fn later(&mut self, wait: Duration, cx: &mut Context<Self>) {
@@ -117,7 +133,18 @@ pub(crate) fn natural(image: &RenderImage) -> gpui::Size<DevicePixels> {
 
 impl Image {
     pub fn new(id: impl Into<ElementId>, source: Source, name: impl Into<SharedString>) -> Self {
-        Self { id: id.into(), source, name: name.into(), ratio: None, fit: Fit::Cover, radius: Radius::Medium, width: None, height: None, tallest: None, on_press: None }
+        Self { id: id.into(), source, load: None, name: name.into(), ratio: None, fit: Fit::Cover, radius: Radius::Medium, width: None, height: None, tallest: None, on_press: None }
+    }
+
+    pub fn loaded(id: impl Into<ElementId>, key: impl Into<SharedString>, name: impl Into<SharedString>, load: LoadPicture) -> Self {
+        Self { load: Some(load), ..Self::new(id, Source::Key(key.into()), name) }
+    }
+
+    pub fn qr(id: impl Into<ElementId>, text: &str, name: impl Into<SharedString>) -> Self {
+        let load: LoadPicture = Rc::new(|wanted, cx| cx.background_executor().spawn(async move {
+            qr::render(wanted.key.strip_prefix("qr:").ok_or(Trouble::Broken)?)
+        }));
+        Self::loaded(id, format!("qr:{text}"), name, load).fit(Fit::Contain).ratio(1.0).radius(Radius::Small)
     }
 
     pub fn ratio(mut self, ratio: f32) -> Self {
@@ -164,6 +191,7 @@ impl RenderOnce for Image {
         let scale = window.scale_factor();
         let guess = [self.width, self.height].into_iter().flatten().reduce(f32::max).map_or(0.0, |side| f32::from(unit(side).to_pixels(window.rem_size())) * scale);
         let longest = seen.read(cx).longest.max(guess);
+        let custom = self.load.is_some();
         let got = match &self.source {
             Source::Ready(image) => {
                 let size = natural(image);
@@ -171,8 +199,9 @@ impl RenderOnce for Image {
             }
             Source::Key(_) if longest == 0.0 => Got::Coming,
             Source::Key(key) => {
-                let token = Rc::clone(&seen.read(cx).token);
-                picture(&Wanted::within(key.clone(), longest), &token, seen.entity_id(), cx)
+                let wanted = if self.load.is_some() { Wanted { key: key.clone(), longest: None } } else { Wanted::within(key.clone(), longest) };
+                let token = Seen::holding(&seen, std::slice::from_ref(&wanted), cx);
+                store::fetch(&wanted, self.load, &token, seen.entity_id(), cx)
             }
         };
         let (shown, trouble) = match got {
@@ -217,6 +246,10 @@ impl RenderOnce for Image {
             .rounded(theme.radius(self.radius))
             .map(|made| match (self.width, self.height) {
                 (Some(width), Some(height)) => made.w(unit(width)).h(unit(height)),
+                (Some(width), None) if custom => made.w(unit(width)).max_w_full().map(|mut made| {
+                    made.style().aspect_ratio = Some(ratio);
+                    made
+                }),
                 (Some(width), None) => made.w(unit(width)).h(unit(width / ratio)),
                 (None, Some(height)) => made.h(unit(height)).w(unit(height * ratio)),
                 (None, None) => made.w_full().map(|mut made| {

@@ -184,7 +184,7 @@ pub fn view(weather: &Weather, env: &Env) -> Node {
     let is_loading = weather.is_loading(&city.id);
     let mut blocks: Vec<Node> = Vec::new();
     if weather.cities.len() > 1 {
-        let tab = |city: &crate::model::City| Tab { id: city.id.clone(), label: city.name.clone(), ..Tab::default() };
+        let tab = |city: &crate::model::City| Tab::new().with_id(city.id.clone()).with_label(city.name.clone());
         let mut strip = tabs(city.id.as_str(), weather.cities.iter().map(tab)).on(Act::Pick);
         strip.name = env.t("city.saved").to_owned();
         blocks.push(strip.into());

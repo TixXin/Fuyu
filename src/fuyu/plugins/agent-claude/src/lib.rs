@@ -7,7 +7,6 @@ use std::{future::Future, sync::Arc};
 use fuyu_libs_agents::{Desk, Desktop, Found, Harness, config_file};
 use fuyu_plugin::{Movable, Texts};
 use fuyu_system_data::fs::Fs;
-use fuyu_system_relay::Relay;
 
 pub use crate::setup::HOOKS;
 
@@ -46,30 +45,18 @@ impl Harness for ClaudeCode {
         config_file(configured, listed_first(from_env), home, ".claude", "settings.json")
     }
 
-    fn check(
-        fs: Arc<dyn Fs>,
-        relay: Arc<dyn Relay>,
-        path: String,
-        program: String,
-    ) -> impl Future<Output = Found> + Movable + 'static {
+    fn check(context: fuyu_libs_agents::HookContext) -> impl Future<Output = Found> + Movable + 'static {
+        let fuyu_libs_agents::HookContext { fs, relay, path, program, .. } = context;
         files::check(fs, relay, path, program)
     }
 
-    fn install(
-        fs: Arc<dyn Fs>,
-        relay: Arc<dyn Relay>,
-        path: String,
-        program: String,
-    ) -> impl Future<Output = Result<Vec<String>, String>> + Movable + 'static {
+    fn install(context: fuyu_libs_agents::HookContext) -> impl Future<Output = Result<Vec<String>, String>> + Movable + 'static {
+        let fuyu_libs_agents::HookContext { fs, relay, path, program, .. } = context;
         files::install(fs, relay, path, program)
     }
 
-    fn uninstall(
-        fs: Arc<dyn Fs>,
-        path: String,
-        program: String,
-        _kept: Vec<String>,
-    ) -> impl Future<Output = Result<(), String>> + Movable + 'static {
+    fn uninstall(context: fuyu_libs_agents::Uninstall) -> impl Future<Output = Result<(), String>> + Movable + 'static {
+        let fuyu_libs_agents::Uninstall { fs, path, program, .. } = context;
         files::uninstall(fs, path, program)
     }
 }

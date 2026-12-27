@@ -112,19 +112,15 @@ fn write_and_read_text_html_image_and_files_on_unique_pasteboard() {
     let path_a = app_system_base::path::to_slash(&file_a);
     let path_b = app_system_base::path::to_slash(&file_b);
 
-    let combined = Content {
-        text: Some(Data::Inline("浮屿 text".into())),
-        html: Some(Data::Inline("<b>浮屿</b>".into())),
-        image: Some(Data::Inline(STANDARD.encode(&png))),
-        files: vec![path_a.clone()],
-    };
+    let combined = Content::new()
+        .with_text(Some(Data::Inline("浮屿 text".into())))
+        .with_html(Some(Data::Inline("<b>浮屿</b>".into())))
+        .with_image(Some(Data::Inline(STANDARD.encode(&png))))
+        .with_files(vec![path_a.clone()]);
     clipboard
         .write(
             "notes",
-            Write {
-                content: combined.clone(),
-                unrecorded: false,
-            },
+            Write::new(combined.clone()).with_unrecorded(false),
         )
         .expect("write");
     let current = clipboard.read("notes", &Read::default()).expect("read");
@@ -140,14 +136,10 @@ fn write_and_read_text_html_image_and_files_on_unique_pasteboard() {
     clipboard
         .write(
             "notes",
-            Write {
-                content: Content {
-                    image: Some(Data::Inline(STANDARD.encode(&png))),
-                    files: vec![path_a.clone(), path_b.clone()],
-                    ..Content::default()
-                },
-                unrecorded: false,
-            },
+            Write::new(Content::new()
+                    .with_image(Some(Data::Inline(STANDARD.encode(&png))))
+                    .with_files(vec![path_a.clone(), path_b.clone()]))
+                .with_unrecorded(false),
         )
         .expect("write multi files + image");
     let multi = clipboard.read("notes", &Read::default()).expect("read");
@@ -218,10 +210,7 @@ fn privacy_marks_universal_clipboard_and_source_bundle_work_on_real_pasteboard()
     clipboard
         .write(
             "vault",
-            Write {
-                content: Content::text("otp-482913"),
-                unrecorded: true,
-            },
+            Write::new(Content::text("otp-482913")).with_unrecorded(true),
         )
         .expect("write unrecorded");
     let change = next(marks::PRIVATE_TYPES.len() + 1);
@@ -234,10 +223,7 @@ fn privacy_marks_universal_clipboard_and_source_bundle_work_on_real_pasteboard()
     let included = clipboard
         .read(
             "vault",
-            &Read {
-                include_private: true,
-                ..Read::default()
-            },
+            &Read::new().with_include_private(true),
         )
         .expect("read private");
     assert_eq!(
@@ -302,10 +288,7 @@ fn borrow_restores_multi_item_and_custom_types_silently_and_clear_then_fill_is_w
     assert_eq!(next(1)["files"], json!(["/tmp/a.txt"]));
 
     let loan = clipboard.borrow("paste").expect("borrow");
-    loan.write(Write {
-        content: Content::text("temporary"),
-        unrecorded: false,
-    })
+    loan.write(Write::new(Content::text("temporary")).with_unrecorded(false))
     .expect("temp write");
     loan.give_back().expect("give back");
     assert_eq!(

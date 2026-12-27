@@ -222,7 +222,7 @@ impl Plugin for Music {
             Act::AddThis(program) => self.add(&program, cx),
             Act::Page => {
                 let island = cx.service::<IslandCalls>();
-                cx.send(async move { island.open(Caller::default(), Open { page: PAGE.to_owned() }).await });
+                cx.send(async move { island.open(Caller::default(), Open::new().with_page(PAGE.to_owned())).await });
             }
             Act::OldRead(found) => self.old_read(found, cx),
             Act::Sessions(sessions) => self.told(sessions, cx),

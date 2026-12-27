@@ -55,6 +55,14 @@ pub type OnRecorded = Arc<dyn Fn(Option<Accelerator>) + Send + Sync>;
 pub trait Keyboard: Send + Sync {
     fn claim(&self, accelerator: Accelerator, force: bool, on: OnPress) -> Result<Subscription>;
     fn record(&self, done: OnRecorded) -> Result<Subscription>;
+
+    fn can_force(&self, accelerator: Accelerator) -> bool {
+        rule::can_force(accelerator)
+    }
+
+    fn probe(&self, accelerator: Accelerator) -> Result<()> {
+        self.claim(accelerator, false, Arc::new(|_| {})).map(drop)
+    }
 }
 
 struct Held {
@@ -121,7 +129,7 @@ impl Hotkeys {
         check_id(&request.id)?;
         let accelerator = Accelerator::parse(&request.accelerator)
             .ok_or_else(|| Error::invalid("that is not a shortcut"))?;
-        let force = request.force && rule::can_force(accelerator);
+        let force = request.force && self.keyboard.can_force(accelerator);
         let on = self.press(owner, &request.id);
         self.hold(owner, &request.id, accelerator, force, on)
     }
@@ -142,7 +150,7 @@ impl Hotkeys {
                 pressed();
             }
         });
-        self.hold(owner, id, accelerator, force && rule::can_force(accelerator), on)
+        self.hold(owner, id, accelerator, force && self.keyboard.can_force(accelerator), on)
     }
 
     pub fn grab(&self, owner: &str, request: Grab) -> Result<()> {
@@ -188,13 +196,10 @@ impl Hotkeys {
                 }
             };
             if let Some(reason) = reason {
-                conflicts.push(Conflict {
-                    accelerator: text,
-                    reason,
-                });
+                conflicts.push(Conflict::new(text, reason));
             }
         }
-        Ok(Conflicts { conflicts })
+        Ok(Conflicts::new(conflicts))
     }
 
     pub fn record(&self, owner: &str) -> Result<()> {
@@ -275,28 +280,24 @@ impl Hotkeys {
     ) -> Result<()> {
         let key = (owner.to_owned(), id.to_owned());
         let mut held = lock(&self.held);
-        let same_keys = match held.get(&key) {
+        match held.get(&key) {
             Some(old) if old.accelerator == accelerator && old.force == force => return Ok(()),
-            Some(old) => old.accelerator == accelerator,
+            Some(_) => {}
             None => {
                 let count = held.keys().filter(|held| held.0 == owner).count();
                 if count >= MAX_HOTKEYS {
                     return Err(Error::busy("too many shortcuts are held"));
                 }
-                false
             }
-        };
+        }
         let elsewhere = held
             .iter()
             .any(|(other, held)| other != &key && held.accelerator == accelerator);
         if elsewhere {
             return Err(Error::busy("that shortcut is already in use"));
         }
-        if same_keys {
-            drop(held.remove(&key));
-        }
         let claim = self.keyboard.claim(accelerator, force, on)?;
-        held.insert(
+        let old = held.insert(
             key,
             Held {
                 accelerator,
@@ -304,13 +305,15 @@ impl Hotkeys {
                 _claim: claim,
             },
         );
+        drop(held);
+        drop(old);
         Ok(())
     }
 
     fn press(&self, owner: &str, id: &str) -> OnPress {
         let sinks = self.sinks.clone();
         let owner = owner.to_owned();
-        let hit = Hit { id: id.to_owned() };
+        let hit = Hit::new(id.to_owned());
         Arc::new(move |press| {
             let sink = match press {
                 Press::Down => &sinks.pressed,
@@ -321,11 +324,8 @@ impl Hotkeys {
     }
 
     fn probe(&self, accelerator: Accelerator) -> Result<Option<Reason>> {
-        match self.keyboard.claim(accelerator, false, Arc::new(|_| {})) {
-            Ok(claim) => {
-                drop(claim);
-                Ok(None)
-            }
+        match self.keyboard.probe(accelerator) {
+            Ok(()) => Ok(None),
             Err(error) if error.code == Code::Busy => Ok(Some(Reason::Taken)),
             Err(error) if error.code == Code::Unsupported => Ok(Some(Reason::Invalid)),
             Err(error) => Err(error),
@@ -363,9 +363,7 @@ fn finish(
 }
 
 fn tell(sinks: &Sinks, owner: &str, accelerator: Option<Accelerator>) {
-    let recorded = Recorded {
-        accelerator: accelerator.map(|accelerator| accelerator.label()),
-    };
+    let recorded = Recorded::new(accelerator.map(|accelerator| accelerator.label()));
     sinks.recorded.send(owner, &recorded);
 }
 

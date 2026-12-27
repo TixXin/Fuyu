@@ -1,0 +1,115 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use app_system_base::{
+    Code,
+    flow::{Heard, begin},
+    oneshot::wait,
+    trace::silent,
+};
+use fuyu_system_base::Caller;
+use fuyu_system_integration::notify::{Button, FakeNotify, Notify};
+use serde_json::json;
+
+use super::*;
+
+#[derive(Default)]
+struct Desk {
+    shown: Mutex<Vec<String>>,
+    asks: AtomicUsize,
+}
+
+impl Native for Desk {
+    fn state(&self) -> Result<Quiet> {
+        let access = if self.asks.load(Ordering::Relaxed) == 0 {
+            Access::Undecided
+        } else {
+            Access::Allowed
+        };
+        Ok(Quiet {
+            access,
+            ..Quiet::default()
+        })
+    }
+
+    fn authorize(&self) -> Result<bool> {
+        self.asks.fetch_add(1, Ordering::Relaxed);
+        Ok(true)
+    }
+
+    fn show(&self, tag: &str, _: &Post) -> Result<()> {
+        self.shown.lock().unwrap().push(tag.to_owned());
+        Ok(())
+    }
+
+    fn close(&self, tag: &str) -> Result<()> {
+        self.shown.lock().unwrap().retain(|t| t != tag);
+        Ok(())
+    }
+}
+
+fn notice() -> Post {
+    Post {
+        id: "1".into(),
+        title: "Title".into(),
+        buttons: vec![Button {
+            id: "open".into(),
+            label: "Open".into(),
+        }],
+        ..Post::default()
+    }
+}
+
+#[test]
+fn only_a_user_can_prompt_and_only_the_sender_gets_the_button() {
+    let desk = Arc::new(Desk::default());
+    let posts = Posting {
+        routes: Arc::default(),
+        native: desk.clone(),
+    };
+    let show =
+        |owner: &str, update, user| posts.put(owner, notice(), update, user, &silent(), || false);
+    assert_eq!(
+        show("a", false, false).unwrap_err().code,
+        Code::OsPermission
+    );
+    assert_eq!(posts.state().unwrap().access, Access::Undecided);
+    assert_eq!(show("b", true, true).unwrap_err().code, Code::NotFound);
+    show("a", false, true).unwrap();
+    show("b", false, false).unwrap();
+    show("a", true, false).unwrap();
+    assert_eq!(desk.asks.load(Ordering::Relaxed), 1);
+    let tags = desk.shown.lock().unwrap().clone();
+    assert_eq!(tags[0], tags[2]);
+    assert_ne!(tags[0], tags[1]);
+    let (a, b) = (Heard::default(), Heard::default());
+    let (mut watch_a, mut watch_b) = (posts.watch("a", a.out()), posts.watch("b", b.out()));
+    assert!(begin(&mut watch_a).is_pending() && begin(&mut watch_b).is_pending());
+    posts.routes.clicked(&tags[0], Some(3));
+    posts.routes.clicked(&tags[0], Some(0));
+    posts.routes.clicked(&tags[0], None);
+    assert_eq!(a.take(), [json!({"id":"1","button":"open"})]);
+    posts.release("b");
+    posts.routes.clicked(&tags[1], None);
+    assert!(b.take().is_empty());
+    assert!(!desk.shown.lock().unwrap().contains(&tags[1]));
+}
+
+#[test]
+fn fake_replaces_and_withdraws_only_its_own_notification() {
+    let fake = FakeNotify::default();
+    fake.set_quiet(Quiet {
+        access: Access::Allowed,
+        ..Quiet::default()
+    });
+    let caller = || Caller::of(&Arc::from("test"));
+    wait(fake.show(caller(), notice())).unwrap();
+    let edited = Post {
+        title: "New".into(),
+        ..notice()
+    };
+    wait(fake.update(caller(), edited.clone())).unwrap();
+    assert_eq!(fake.posted(), [edited]);
+    assert!(!wait(fake.close(Caller::default(), "1".into())).unwrap());
+    assert!(wait(fake.close(caller(), "1".into())).unwrap());
+    assert!(fake.posted().is_empty());
+}

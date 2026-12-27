@@ -46,8 +46,8 @@ impl System {
         }
     }
 
-    fn register(&self, window: &Window, id: i32, accelerator: Accelerator) -> Result<()> {
-        window.run(move |handle: HWND| {
+    fn register(&self, window: &Window, id: i32, accelerator: Accelerator) -> Result<Subscription> {
+        window.register(move |handle: HWND| {
             let modifiers = HOT_KEY_MODIFIERS(accelerator.modifiers) | MOD_NOREPEAT;
             unsafe { RegisterHotKey(Some(handle), id, modifiers, accelerator.key) }.map_err(
                 |error| {
@@ -61,7 +61,9 @@ impl System {
                     }
                 },
             )
-        })?
+        }, move |handle, ()| {
+            let _ = unsafe { UnregisterHotKey(Some(handle), id) };
+        })
     }
 }
 
@@ -111,10 +113,10 @@ impl Keyboard for System {
             }
             None
         });
-        self.register(&window, id, accelerator)?;
+        let registration = self.register(&window, id, accelerator)?;
         Ok(Subscription::new(move || {
-            let _ = window.run(move |handle| unsafe { UnregisterHotKey(Some(handle), id) }.os());
             drop(listener);
+            drop(registration);
         }))
     }
 
@@ -140,22 +142,26 @@ mod tests {
         let accelerator = Accelerator::parse("Ctrl+Alt+Shift+Win+F24").unwrap();
         let (give, take) = std::sync::mpsc::channel();
         let give = Mutex::new(give);
-        let claim = system
-            .claim(
-                accelerator,
-                false,
-                Arc::new(move |press| {
-                    let _ = give.lock().map(|give| give.send(press));
-                }),
-            )
-            .unwrap();
+        let on: OnPress = Arc::new(move |press| {
+            let _ = give.lock().map(|give| give.send(press));
+        });
+        let check_presses = || {
+            let wait = Duration::from_secs(2);
+            assert_eq!(take.recv_timeout(wait), Ok(Press::Down));
+            assert_eq!(take.recv_timeout(wait), Ok(Press::Up));
+        };
+        if !crate::desktop::available("注册、占用和释放全局快捷键") {
+            let press = pressed(&system.poller, accelerator.key, on);
+            press();
+            check_presses();
+            return;
+        }
+        let claim = system.claim(accelerator, false, on).unwrap();
         let again = system.claim(accelerator, false, Arc::new(|_| {}));
         assert_eq!(again.err().map(|error| error.code), Some(Code::Busy));
         let window = messages.open().unwrap();
         unsafe { SendMessageW(window.handle(), WM_HOTKEY, Some(WPARAM(1)), Some(LPARAM(0))) };
-        let wait = Duration::from_secs(2);
-        assert_eq!(take.recv_timeout(wait), Ok(Press::Down));
-        assert_eq!(take.recv_timeout(wait), Ok(Press::Up));
+        check_presses();
         drop(claim);
         let claim = system.claim(accelerator, false, Arc::new(|_| {})).unwrap();
         drop((claim, window));

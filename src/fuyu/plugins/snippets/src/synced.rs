@@ -39,13 +39,8 @@ fn entries(book: &Book, store: &str, since: u64) -> Vec<Entry> {
     let gone = if store == LINKS { &book.gone_links } else { &book.gone_phrases };
     let mut found: Vec<Entry> = live
         .into_iter()
-        .map(|(id, at, value)| Entry { id, at_ms: millis(at), deleted: false, value })
-        .chain(gone.iter().map(|(id, at)| Entry {
-            id: id.clone(),
-            at_ms: millis(*at),
-            deleted: true,
-            value: Value::Null,
-        }))
+        .map(|(id, at, value)| Entry::new().with_id(id).with_at_ms(millis(at)).with_deleted(false).with_value(value))
+        .chain(gone.iter().map(|(id, at)| Entry::new().with_id(id.clone()).with_at_ms(millis(*at)).with_deleted(true).with_value(Value::Null)))
         .filter(|entry| since == 0 || entry.at_ms > since)
         .collect();
     found.sort_by_key(|entry| entry.at_ms);
@@ -53,7 +48,7 @@ fn entries(book: &Book, store: &str, since: u64) -> Vec<Entry> {
 }
 
 pub fn pages(book: &Book, ask: u64, store: &str, since: u64) -> Vec<Page> {
-    let mut pages = vec![Page { ask, store: store.to_owned(), mark: since, ..Page::default() }];
+    let mut pages = vec![Page::default().with_ask(ask).with_store(store.to_owned()).with_mark(since)];
     let mut bytes = 0;
     for entry in entries(book, store, since) {
         let size = entry.id.len() + entry.value.to_string().len();
@@ -65,7 +60,7 @@ pub fn pages(book: &Book, ask: u64, store: &str, since: u64) -> Vec<Page> {
             if let Some(page) = pages.last_mut() {
                 page.more = true;
             }
-            pages.push(Page { ask, store: store.to_owned(), mark, ..Page::default() });
+            pages.push(Page::default().with_ask(ask).with_store(store.to_owned()).with_mark(mark));
             bytes = 0;
         }
         bytes += size;

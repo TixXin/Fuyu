@@ -13,6 +13,7 @@ fn a_language_can_be_picked_and_put_back(cx: &mut TestAppContext) {
     let (told, _, cx) = show(cx, Target::Page(GENERAL), 980.0);
     press(cx, Role::RadioButton, "中文");
     assert_eq!(told.take(), [Said::Language(Language::Chinese)]);
+    press(cx, Role::Tab, "Home");
     press(cx, Role::Tab, "Changed by me");
     assert!(has(cx, "General") && has(cx, "Language"));
     press(cx, Role::Tab, "General");

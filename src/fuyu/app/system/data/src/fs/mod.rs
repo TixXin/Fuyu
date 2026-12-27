@@ -31,10 +31,12 @@ use std::{
 use app_system_base::{
     Error, Result,
     blob::Blobs,
+    files,
     ledger::Ledger,
     path::to_slash,
     place::{self, Place, Places},
     replace,
+    reply::{Call, Calls},
     trace::Touch,
 };
 use fuyu_system_base::{Bytes, Content, blob::MAX_READ};
@@ -46,13 +48,22 @@ pub use service::FsService;
 
 pub trait Bin: Send + Sync {
     fn put(&self, path: &Path) -> Result<()>;
+
+    fn put_for(&self, path: &Path, call: &Call) -> Result<()> {
+        call.check()?;
+        self.put(path)
+    }
 }
 
 struct SystemBin;
 
 impl Bin for SystemBin {
     fn put(&self, path: &Path) -> Result<()> {
-        system::trash(path)
+        self.put_for(path, &Call::default())
+    }
+
+    fn put_for(&self, path: &Path, call: &Call) -> Result<()> {
+        system::trash(path, call)
     }
 }
 
@@ -61,9 +72,11 @@ struct Inner {
     blobs: Blobs,
     ledger: Arc<dyn Ledger>,
     editing: Mutex<()>,
+    calls: Calls,
     bin: Arc<dyn Bin>,
     disks: stat::Disks,
     stat_wait: Duration,
+    scans: watch::Scans,
     watches: Mutex<HashMap<u64, watch::Watching>>,
     next: AtomicU64,
 }
@@ -71,6 +84,7 @@ struct Inner {
 #[derive(Clone)]
 pub struct Fs {
     inner: Arc<Inner>,
+    call: Call,
 }
 
 impl Fs {
@@ -90,14 +104,17 @@ impl Fs {
             blobs,
             ledger,
             editing: Mutex::new(()),
+            calls: Calls::new(16),
             bin,
             disks: stat::Disks::default(),
             stat_wait,
+            scans: watch::Scans::default(),
             watches: Mutex::default(),
             next: AtomicU64::new(1),
         };
         Self {
             inner: Arc::new(inner),
+            call: Call::default(),
         }
     }
 
@@ -125,11 +142,21 @@ impl Fs {
         file.seek(io::SeekFrom::Start(request.offset.min(found.len())))
             .map_err(failed)?;
         let length = request.length.unwrap_or(u64::MAX);
+        let mut source = Reading {
+            reader: file.take(length),
+            call: &self.call,
+        };
         let content = if request.blob {
-            Content::Blob(self.inner.blobs.put_from(owner, &mut file.take(length))?)
+            let id = self.inner.blobs.put_from(owner, &mut source)?;
+            if let Err(error) = self.call.check() {
+                self.inner.blobs.remove(owner, id);
+                return Err(error);
+            }
+            Content::Blob(id)
         } else {
             let mut bytes = Vec::new();
-            file.take(length.min(MAX_READ + 1))
+            source
+                .take(MAX_READ + 1)
                 .read_to_end(&mut bytes)
                 .map_err(failed)?;
             if bytes.len() as u64 > MAX_READ {
@@ -139,17 +166,14 @@ impl Fs {
             }
             Content::Bytes(Bytes(bytes))
         };
-        Ok(Contents {
-            content,
-            size: found.len(),
-        })
+        Ok(Contents::new(content, found.len()))
     }
 
     pub fn write(&self, owner: &str, request: Put) -> Result<()> {
         let mut data = self.source(owner, request.content)?;
         let place = self.writable(owner, &request.path)?;
-        replace::whole(&place.path, !place.outside, |file| {
-            io::copy(&mut data, file).map(drop)
+        replace::publish(&place.path, !place.outside, true, &self.call, |file| {
+            replace::copy(&mut data, file, &self.call)
         })
         .map_err(|error| place::failed(&place.path, &error))
     }
@@ -163,10 +187,12 @@ impl Fs {
         if !place.outside {
             std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
         }
-        replace::retrying(|| options.open(&place.path))
-            .and_then(|mut file| io::copy(&mut data, &mut file))
-            .map(drop)
-            .map_err(|error| place::failed(&place.path, &error))
+        replace::retrying(|| {
+            self.call.check_io()?;
+            options.open(&place.path)
+        })
+        .and_then(|mut file| replace::copy(&mut data, &mut file, &self.call))
+        .map_err(|error| place::failed(&place.path, &error))
     }
 
     pub fn list(&self, owner: &str, path: &str) -> Result<Listing> {
@@ -178,27 +204,31 @@ impl Fs {
                 path.display()
             )));
         }
-        let mut entries: Vec<Entry> = fs::read_dir(&path)
-            .map_err(failed)?
-            .filter_map(|found| {
-                let found = found.ok()?;
-                let metadata = found.metadata().ok()?;
-                Some(Entry {
-                    name: found.file_name().to_string_lossy().into_owned(),
-                    kind: kind(&metadata),
-                    size: size(&metadata),
-                    modified_ms: modified_ms(&metadata),
-                })
-            })
-            .collect();
+        let mut entries = Vec::new();
+        let mut truncated = false;
+        for found in fs::read_dir(&path).map_err(failed)? {
+            self.call.check()?;
+            let Ok(found) = found else { continue };
+            let Ok(metadata) = found.metadata() else {
+                continue;
+            };
+            entries.push(Entry::new(found.file_name().to_string_lossy().into_owned(), kind(&metadata), size(&metadata)).with_modified_ms(modified_ms(&metadata)));
+            if entries.len() == 2 * MAX_ENTRIES {
+                entries.sort_by(|one, two| one.name.cmp(&two.name));
+                entries.truncate(MAX_ENTRIES);
+                truncated = true;
+            }
+        }
+        self.call.check()?;
         entries.sort_by(|one, two| one.name.cmp(&two.name));
-        let truncated = entries.len() > MAX_ENTRIES;
+        truncated |= entries.len() > MAX_ENTRIES;
         entries.truncate(MAX_ENTRIES);
-        Ok(Listing { entries, truncated })
+        Ok(Listing::new(entries, truncated))
     }
 
     pub fn create_dir(&self, owner: &str, path: &str) -> Result<()> {
         let path = self.inner.places.reach(owner, path, Touch::Write)?.path;
+        self.call.check()?;
         fs::create_dir_all(&path).map_err(|error| place::failed(&path, &error))
     }
 
@@ -213,21 +243,24 @@ impl Fs {
         not_a_drive(&from)?;
         not_a_drive(&to)?;
         let found = fs::symlink_metadata(&from).map_err(|error| place::failed(&from, &error))?;
-        let same = app_system_base::files::same_path(&from, &to);
-        if !request.replace
-            && let Ok(existing) = fs::symlink_metadata(&to)
-        {
-            #[cfg(target_os = "macos")]
-            let same = same && same_inode(&found, &existing);
-            #[cfg(not(target_os = "macos"))]
-            let _ = existing;
-            if !same {
-                return Err(Error::invalid(format!("{} already exists", to.display())));
-            }
+        if from == to {
+            return Ok(());
         }
-        match replace::retrying(|| fs::rename(&from, &to)) {
+        match replace::move_to(&from, &to, request.replace, &self.call) {
             Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
-                carry_over(&from, &to, &found)
+                carry_over(&from, &to, &found, request.replace, &self.call)
+            }
+            Err(error)
+                if !request.replace
+                    && error.kind() == io::ErrorKind::AlreadyExists
+                    && files::same_path(&from, &to)
+                    && !found.is_symlink()
+                    && fs::symlink_metadata(&to).is_ok_and(|other| !other.is_symlink())
+                    && files::identity(&from).is_ok_and(|source| {
+                        files::identity(&to).is_ok_and(|dest| source.is_same_file(&dest))
+                    }) =>
+            {
+                change_case(&from, &to, &self.call).map_err(|error| place::failed(&from, &error))
             }
             done => done.map_err(|error| place::failed(&from, &error)),
         }
@@ -246,13 +279,20 @@ impl Fs {
         {
             return Err(Error::invalid(format!("{} is not empty", path.display())));
         }
+        self.call.check()?;
         if !request.permanent && (owner.is_empty() || place.outside) {
-            return self.inner.bin.put(path);
+            return self.inner.bin.put_for(path, &self.call);
         }
         let done = if found.file_type().is_symlink() {
-            fs::remove_file(path).or_else(|_| fs::remove_dir(path))
+            fs::remove_file(path).or_else(|_| {
+                self.call.check_io()?;
+                fs::remove_dir(path)
+            })
         } else if !found.is_dir() {
-            replace::retrying(|| fs::remove_file(path))
+            replace::retrying(|| {
+                self.call.check_io()?;
+                fs::remove_file(path)
+            })
         } else if request.recursive {
             fs::remove_dir_all(path)
         } else {
@@ -265,7 +305,8 @@ impl Fs {
         let path = self.inner.places.reach(owner, path, Touch::Delete)?.path;
         not_a_drive(&path)?;
         fs::symlink_metadata(&path).map_err(|error| place::failed(&path, &error))?;
-        self.inner.bin.put(&path)
+        self.call.check()?;
+        self.inner.bin.put_for(&path, &self.call)
     }
 
     pub fn known_dirs(&self, owner: &str) -> Result<KnownDirs> {
@@ -280,6 +321,7 @@ impl Fs {
     }
 
     pub fn release(&self, owner: &str) {
+        self.inner.calls.release(owner);
         self.watches().retain(|_, watching| {
             let theirs = watching.owner == owner;
             if theirs {
@@ -342,25 +384,51 @@ fn under(home: &Path) -> KnownDirs {
             at(&["AppData", "Local", "Temp"]),
         )
     };
-    KnownDirs {
-        home: at(&[]),
-        desktop: at(&["Desktop"]),
-        documents: at(&["Documents"]),
-        downloads: at(&["Downloads"]),
-        pictures: at(&["Pictures"]),
-        music: at(&["Music"]),
-        videos,
-        config,
-        local_data,
-        temp,
-        data: None,
+    KnownDirs::new()
+        .with_home(at(&[]))
+        .with_desktop(at(&["Desktop"]))
+        .with_documents(at(&["Documents"]))
+        .with_downloads(at(&["Downloads"]))
+        .with_pictures(at(&["Pictures"]))
+        .with_music(at(&["Music"]))
+        .with_videos(videos)
+        .with_config(config)
+        .with_local_data(local_data)
+        .with_temp(temp)
+        .with_data(None)
+}
+
+struct Reading<'a, R> {
+    reader: R,
+    call: &'a Call,
+}
+
+impl<R: Read> Read for Reading<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.call.check_io()?;
+        self.reader.read(buf)
     }
 }
 
-#[cfg(target_os = "macos")]
-fn same_inode(first: &fs::Metadata, second: &fs::Metadata) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    first.dev() == second.dev() && first.ino() == second.ino()
+fn change_case(from: &Path, to: &Path, call: &Call) -> io::Result<()> {
+    let parent = from.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    call.check_io()?;
+    let folder = tempfile::tempdir_in(parent)?.keep();
+    let staged = folder.join("original");
+    let result = replace::move_to(from, &staged, false, call).and_then(|()| {
+        if let Err(error) = replace::move_to(&staged, to, false, call) {
+            replace::move_to(&staged, from, false, &Call::default()).map_err(|rollback| {
+                io::Error::other(format!(
+                    "{error}; original kept at {}: {rollback}",
+                    staged.display()
+                ))
+            })?;
+            return Err(error);
+        }
+        Ok(())
+    });
+    let _ = fs::remove_dir(folder);
+    result
 }
 
 fn not_a_drive(path: &Path) -> Result<()> {
@@ -370,17 +438,51 @@ fn not_a_drive(path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn carry_over(from: &Path, to: &Path, found: &fs::Metadata) -> Result<()> {
+fn carry_over(
+    from: &Path,
+    to: &Path,
+    found: &fs::Metadata,
+    replace: bool,
+    call: &Call,
+) -> Result<()> {
     if !found.is_file() {
         return Err(Error::unsupported(
             "a folder or a link cannot be moved to another drive yet",
         ));
     }
-    replace::whole(to, false, |file| {
-        io::copy(&mut File::open(from)?, file).map(drop)
+    let failed = |error: io::Error| place::failed(from, &error);
+    let mut source = File::open(from).map_err(failed)?;
+    let original = files::file_identity(&source).map_err(failed)?;
+    replace::publish(to, false, replace, call, |file| {
+        replace::copy(&mut source, file, call)
     })
     .map_err(|error| place::failed(to, &error))?;
-    replace::retrying(|| fs::remove_file(from)).map_err(|error| place::failed(from, &error))
+    remove_original(from, original, found, call)
+}
+
+fn remove_original(
+    from: &Path,
+    original: files::Identity,
+    found: &fs::Metadata,
+    call: &Call,
+) -> Result<()> {
+    replace::retrying(|| {
+        call.check_io()?;
+        let current = fs::symlink_metadata(from)?;
+        if !current.is_file()
+            || current.len() != found.len()
+            || current.modified().ok() != found.modified().ok()
+            || !files::identity(from)?.is_same_file(&original)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::ResourceBusy,
+                "the source changed during the move",
+            ));
+        }
+        call.check_io()?;
+        fs::remove_file(from)
+    })
+    .map_err(|error| place::failed(from, &error))
 }
 
 fn kind(found: &fs::Metadata) -> Kind {

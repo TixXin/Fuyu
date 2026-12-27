@@ -1,3 +1,6 @@
+mod settings_options;
+pub(crate) mod settings_patch;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
@@ -9,8 +12,8 @@ use std::{
 };
 
 use fuyu_api::{
-    BoxFuture, Caller, Command, Contract, Failure, Frame, Manifest, Parts, Point, Signal, Surface,
-    UserAct, Wire, decode, encode,
+    BoxFuture, Caller, Command, Contract, Failure, Frame, Manifest, Parts, PluginRuntime, Point,
+    Signal, Surface, UserAct, Wire, decode, encode, method_budget_ms,
 };
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, value::RawValue};
@@ -35,7 +38,7 @@ use crate::{
     package::Package,
     roster::{Holder, Roster, Why},
     runner::Runner,
-    shared::{Book, Shared},
+    shared::{Book, CancelOnDrop, Shared},
     source::Source,
     store::Store,
     system::{Ctx, Systems},
@@ -74,6 +77,7 @@ pub struct Options {
 
 #[derive(Debug, Clone)]
 pub struct Plugin {
+    pub runtime: PluginRuntime,
     pub id: Arc<str>,
     pub version: String,
     pub official: bool,
@@ -100,6 +104,7 @@ pub struct Kernel(pub(crate) Arc<Shared>);
 struct Wired {
     shared: Arc<Shared>,
     service: &'static str,
+    within: &'static [(&'static str, u32)],
 }
 
 impl Wire for Wired {
@@ -110,14 +115,16 @@ impl Wire for Wired {
         body: Vec<u8>,
         parts: Parts,
     ) -> BoxFuture<'a, Result<Vec<u8>, Failure>> {
+        let runtime = self.shared.runtime.clone();
+        let _here = runtime.enter();
+        let budget = method_budget_ms(self.within, method)
+            .map_or(self.shared.limits.call, |ms| Duration::from_millis(ms.into()));
         let cause = Cause {
             path: caller.path,
-            deadline: None,
+            deadline: Some(Instant::now() + budget),
             by_user: caller.by_user.then(Instant::now),
             click: caller.click,
         };
-        let runtime = self.shared.runtime.clone();
-        let _here = runtime.enter();
         let call = self.shared.call(cause, self.service, method, body, parts);
         Box::pin(within(&runtime, call))
     }
@@ -167,6 +174,7 @@ impl Kernel {
             fallback: options.fallback,
             board: Board::default(),
             store,
+            changes: Arc::default(),
             trail,
             ledger,
             records: AtomicBool::new(false),
@@ -183,6 +191,7 @@ impl Kernel {
             runtime: options.runtime.clone(),
             setting: Mutex::new(()),
             launched: Mutex::default(),
+            verify_market: Default::default(),
             tickets: AtomicU64::new(1),
             me: me.clone(),
         });
@@ -205,8 +214,11 @@ impl Kernel {
         release: impl Fn(&str) + Send + Sync + 'static,
         start: impl FnOnce(&mut Ctx) -> Result<(), String>,
     ) -> Result<(), String> {
-        let module = Systems::of(name, Box::new(release), start)?;
-        lock(&self.0.systems).join(module)
+        let release = move |plugin: &str| {
+            release(plugin);
+            Ok(())
+        };
+        self.system_with_result(name, release, start)
     }
 
     pub async fn start(&self, which: Which) {
@@ -244,13 +256,10 @@ impl Kernel {
                 .map_or_else(Vec::new, |hunt| hunt.paused.clone())
         };
         for (id, entry) in entries {
-            let read = Package::read(&self.0.packages().join(&entry.folder)).and_then(|package| {
-                if *package.id == *id {
-                    Ok(package)
-                } else {
-                    Err(format!("its folder holds {}", package.id))
-                }
-            });
+            if entry.updating.is_some() {
+                continue;
+            }
+            let read = Package::installed(&self.0.packages().join(&entry.folder), &id, entry.runtime);
             let Some(unit) = self.0.unit(&id) else { return };
             match read {
                 Ok(package) => {
@@ -323,6 +332,9 @@ impl Kernel {
         for unit in units.values() {
             let _ = unit.tx.send(Msg::Quit);
         }
+        for id in units.keys() {
+            self.0.runner.wait_stopped(id).await;
+        }
         let kept = "writing down what plugins keep";
         self.watched(kept, self.0.store.flush()).await;
         let put_back = self.0.put_back(None, Undo::UntilStopped);
@@ -339,6 +351,14 @@ impl Kernel {
         }
     }
 
+    pub async fn prepare_backup(&self) -> Result<Option<tokio::sync::OwnedRwLockWriteGuard<()>>, String> {
+        let Ok(held) = Arc::clone(&self.0.changes).try_write_owned() else {
+            return Ok(None);
+        };
+        within(&self.0.runtime, self.0.store.flush_checked()).await?;
+        Ok(Some(held))
+    }
+
     pub fn plugins(&self) -> Vec<Plugin> {
         let book = lock(&self.0.book);
         let mut all: Vec<Plugin> = book
@@ -347,6 +367,7 @@ impl Kernel {
             .iter()
             .map(|(id, entry)| Plugin {
                 id: Arc::from(id.as_str()),
+                runtime: entry.runtime,
                 version: entry.version.clone(),
                 official: entry.official,
                 source: entry.source(),
@@ -368,6 +389,16 @@ impl Kernel {
             .collect();
         all.sort_by(|a, b| (a.since, &a.id).cmp(&(b.since, &b.id)));
         all
+    }
+
+    pub fn disabled_plugins(&self) -> BTreeSet<String> {
+        let book = lock(&self.0.book);
+        book.roster
+            .plugins
+            .iter()
+            .filter(|(_, entry)| entry.off.is_some())
+            .map(|(id, _)| id.clone())
+            .collect()
     }
 
     pub fn status(&self, plugin: &str) -> Option<Status> {
@@ -450,31 +481,6 @@ impl Kernel {
             || lock(&self.0.systems).wires.contains_key(contract)
     }
 
-    pub async fn turn_off(&self, plugin: &str, why: Why) -> Result<(), String> {
-        let id: Arc<str> = plugin.into();
-        self.steadily(move |shared| async move {
-            let unit = shared.unit(&id).ok_or("Fuyu is closing")?;
-            let _one_at_a_time = unit.gate.lock_owned().await;
-            let undo = Undo::after(Some(&why));
-            let there = lock(&shared.book)
-                .roster
-                .change(|roster| roster.turn_off(&id, why.clone()));
-            if !there.map_err(|error| error.to_string())? {
-                return Err(format!("{id} is not installed"));
-            }
-            shared
-                .ask_unit(&id, |done| Msg::Off {
-                    why: Some(why),
-                    done,
-                })
-                .await?;
-            shared.put_back(Some(&id), undo).await;
-            shared.holder_changed();
-            Ok(())
-        })
-        .await
-    }
-
     pub fn holder(&self, thing: &str) -> Holder {
         self.0.holder(thing)
     }
@@ -499,6 +505,7 @@ impl Kernel {
         C::proxy(Arc::new(Wired {
             shared: Arc::clone(&self.0),
             service: C::NAME,
+            within: C::WITHIN,
         }))
     }
 
@@ -627,30 +634,32 @@ impl Kernel {
         self.0.board.at(point)
     }
 
-    async fn question(&self, plugin: &str, question: Question) -> Result<Vec<u8>, Failure> {
+    pub(crate) async fn question(&self, plugin: &str, question: Question) -> Result<Vec<u8>, Failure> {
         let (reply, answer) = oneshot::channel();
-        if !self.0.send(
-            plugin,
-            Msg::Ask(Ask {
-                question,
-                reply,
-                since: Instant::now(),
-            }),
-        ) {
-            return Err(Failure::new(
-                Failure::NOT_READY,
-                format!("{plugin} is not installed"),
-            ));
-        }
+        let ticket = self.0.tickets.fetch_add(1, Ordering::Relaxed);
+        let unit = self.question_target(plugin, &question)?;
+        let missing = || Failure::new(Failure::NOT_READY, format!("{plugin} is not installed"));
+        let unit = unit.ok_or_else(missing)?;
+        unit.send(Msg::Ask(Ask {
+            ticket,
+            question,
+            reply,
+            since: Instant::now(),
+        }))
+        .map_err(|_| missing())?;
+        let mut cancel = CancelOnDrop::new(unit, ticket);
         let limit = self.0.limits.ask;
         let answer = async { tokio::time::timeout(limit, answer).await };
         match within(&self.0.runtime, answer).await {
-            Ok(answer) => answer.unwrap_or_else(|_| {
-                Err(Failure::new(
-                    Failure::PEER_GONE,
-                    format!("{plugin} went away"),
-                ))
-            }),
+            Ok(answer) => {
+                cancel.answered();
+                answer.unwrap_or_else(|_| {
+                    Err(Failure::new(
+                        Failure::PEER_GONE,
+                        format!("{plugin} went away"),
+                    ))
+                })
+            }
             Err(_) => Err(Failure::new(
                 Failure::TIMEOUT,
                 format!("{plugin} did not answer in time"),
@@ -664,8 +673,16 @@ impl Kernel {
         surface: Surface,
         frame: Frame,
     ) -> Result<Vec<u8>, Failure> {
-        self.question(plugin, Question::Render { surface, frame })
+        self.question(plugin, Question::Render { surface, frame, widget: None })
             .await
+    }
+
+    pub async fn render_widget(&self, plugin: &str, surface: Surface, frame: Frame, widget: Box<fuyu_api::WidgetContext>) -> Result<Vec<u8>, Failure> {
+        self.question(plugin, Question::Render { surface, frame, widget: Some(widget) }).await
+    }
+
+    pub fn drive(&self, plugin: &str, name: String, value: f64, final_value: bool) {
+        self.0.send(plugin, Msg::Drive { name, value, final_value });
     }
 
     pub async fn rows(
@@ -683,23 +700,6 @@ impl Kernel {
                 list,
                 from,
                 to,
-            },
-        )
-        .await
-    }
-
-    pub async fn command(
-        &self,
-        plugin: &str,
-        command: &str,
-        input: Option<Value>,
-    ) -> Result<Vec<u8>, Failure> {
-        self.open_for(plugin, command);
-        self.question(
-            plugin,
-            Question::Command {
-                command: command.to_owned(),
-                input,
             },
         )
         .await
@@ -740,13 +740,13 @@ impl Kernel {
     }
 
     fn change(&self, plugin: &str, key: &str, value: Option<Value>, adopting: bool) -> Result<bool, String> {
-        let package = lock(&self.0.book).packages.get(plugin).cloned();
+        let (package, recipient) = self.settings_recipient(plugin);
         let package = package.ok_or_else(|| format!("{plugin} is not installed"))?;
         let declared = package.manifest.settings.iter().find(|setting| setting.key == key);
         let Some(declared) = declared else {
             return if adopting { Ok(false) } else { Err(format!("{plugin} has no setting {key}")) };
         };
-        let now = {
+        {
             let _one_at_a_time = lock(&self.0.setting);
             let (paper, mut set) = self.0.settings_paper(plugin).map_err(|error| {
                 format!("its settings cannot be read, so they are not overwritten: {error}")
@@ -767,16 +767,11 @@ impl Kernel {
                 ));
             }
             paper.save(&bytes).map_err(|error| error.to_string())?;
-            package.settings(&set)
-        };
-        if matches!(self.status(plugin), Some(Status::NotNeeded)) {
-            self.look_for_needed();
+            if let Some(unit) = recipient {
+                unit.settings_changed(package.settings(&set));
+            }
         }
-        self.0.send(plugin, Msg::Settings(now));
-        let mut commands = package.manifest.commands.iter();
-        if commands.any(|command| command.extra.get(WIN_V_SETTING).and_then(Value::as_str) == Some(key)) {
-            self.0.commands_changed();
-        }
+        self.settings_saved(&package, |name| name == key);
         Ok(true)
     }
 }

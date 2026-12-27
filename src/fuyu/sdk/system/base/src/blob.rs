@@ -22,17 +22,48 @@ pub const PIECE: u64 = 512 * 1024;
 /// Reads a whole blob a piece at a time, whatever its size, and answers how many bytes it had.
 pub async fn each_piece(blob: &dyn Blob, id: u64, mut take: impl FnMut(&[u8])) -> Result<u64, Failure> {
     let size = blob.size(Caller::default(), Id { id }).await?;
+    read_pieces(blob, id, size, &mut take).await
+}
+
+async fn read_pieces(blob: &dyn Blob, id: u64, size: u64, mut take: impl FnMut(&[u8])) -> Result<u64, Failure> {
     let mut offset = 0;
     while offset < size {
-        let request = Read { id, offset, length: Some(PIECE) };
+        let length = PIECE.min(size - offset);
+        let request = Read { id, offset, length: Some(length) };
         let bytes = blob.read(Caller::default(), request).await?.0;
-        if bytes.is_empty() {
-            break;
+        if bytes.is_empty() || bytes.len() as u64 > length {
+            return Err(Failure::new(Failure::BAD_RESULT, "invalid blob piece"));
         }
         offset += bytes.len() as u64;
         take(&bytes);
     }
     Ok(offset)
+}
+
+/// 先查总大小，超过上限就不读。借用的 blob 仍归原主。
+pub async fn read_bytes(blob: &dyn Blob, id: u64, limit: u64) -> Result<Bytes, Failure> {
+    let size = blob.size(Caller::default(), Id { id }).await?;
+    let mut data = Vec::new();
+    if size > limit || usize::try_from(size).ok().is_none_or(|len| data.try_reserve_exact(len).is_err()) {
+        return Err(Failure::new(Failure::TOO_LARGE, "blob exceeds read limit"));
+    }
+    read_pieces(blob, id, size, |piece| data.extend_from_slice(piece)).await?;
+    Ok(Bytes(data))
+}
+
+/// 只交自己持有的编号。任务成功或返回错误后逐个释放，重复编号只放一次。
+/// 除非任务正常跑完，否则无法等待异步释放。释放失败记日志，保留任务原来的结果。
+pub async fn with_owned<T>(blob: &dyn Blob, ids: impl IntoIterator<Item = u64>, work: impl Future<Output = T>) -> T {
+    let mut ids: Vec<_> = ids.into_iter().collect();
+    ids.sort_unstable();
+    ids.dedup();
+    let result = work.await;
+    for id in ids {
+        if let Err(failure) = blob.release(Caller::default(), Id { id }).await {
+            eprintln!("could not release blob: {}", failure.code);
+        }
+    }
+    result
 }
 
 /// The most bytes one plugin holds in blobs at a time. Past it, making a blob answers
@@ -52,13 +83,21 @@ pub const MAX_BORROWERS: usize = 16;
 
 /// One blob.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Id {
     /// The id the main program gave.
     pub id: u64,
 }
 
+impl Id {
+    pub const fn new(id: u64) -> Self {
+        Self { id }
+    }
+}
+
 /// A range of a blob.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Read {
     /// The blob.
     pub id: u64,
@@ -70,8 +109,17 @@ pub struct Read {
     pub length: Option<u64>,
 }
 
+impl Read {
+    pub fn new(id: u64) -> Self {
+        Self { id, offset: Default::default(), length: None }
+    }
+}
+
+fuyu_api::setters!(Read { with_offset => offset: u64, with_length => length: Option<u64> });
+
 /// Write a blob to a file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Save {
     /// The blob.
     pub id: u64,
@@ -79,11 +127,24 @@ pub struct Save {
     pub path: String,
 }
 
+impl Save {
+    pub const fn new(id: u64, path: String) -> Self {
+        Self { id, path }
+    }
+}
+
 /// Where a blob was written.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Saved {
     /// The full path, with forward slashes.
     pub path: String,
+}
+
+impl Saved {
+    pub const fn new(path: String) -> Self {
+        Self { path }
+    }
 }
 
 /// Lend a blob to another plugin.
@@ -93,6 +154,7 @@ pub struct Saved {
 /// capability takes it from the borrower. The loan ends after `seconds` or when the blob is
 /// released, whichever comes first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Lend {
     /// A blob of your own.
     pub id: u64,
@@ -100,6 +162,12 @@ pub struct Lend {
     pub plugin: String,
     /// For how long, from 1 to [`MAX_LEND_SECONDS`].
     pub seconds: u32,
+}
+
+impl Lend {
+    pub const fn new(id: u64, plugin: String, seconds: u32) -> Self {
+        Self { id, plugin, seconds }
+    }
 }
 
 service! {

@@ -18,7 +18,7 @@ fn spelled(text: &str) -> Spelling {
         text.chars().filter_map(|one| known.iter().find(|(han, _)| *han == one)).map(|(_, syllable)| *syllable).collect()
     };
     let all = syllables(text);
-    Spelling { full: all.concat(), initials: all.iter().map(|syllable| &syllable[..1]).collect() }
+    Spelling::new().with_full(all.concat()).with_initials(all.iter().map(|syllable| &syllable[..1]).collect())
 }
 
 fn score(text: &str, title: &str) -> f64 {
@@ -26,11 +26,11 @@ fn score(text: &str, title: &str) -> f64 {
 }
 
 fn source(id: &str, order: i32) -> Source {
-    Source { id: id.into(), title: id.into(), order, ..Source::default() }
+    Source::new(id.into(), id.into()).with_order(order)
 }
 
 fn put(book: &mut Book, plugin: &str, source: &str, mark: &str, items: Vec<Item>) {
-    let order = book.order_put(plugin, Items { source: source.into(), mark: mark.into(), items }).expect("registered");
+    let order = book.order_put(plugin, Items::new(source.into(), items).with_mark(mark.into())).expect("registered");
     let words = order.unknown.iter().map(|text| spelled(text)).collect();
     book.fill(order, Some(words)).expect("kept");
 }
@@ -83,7 +83,7 @@ fn mixed_titles_are_found_by_their_chinese_and_by_their_letters() {
 #[test]
 fn a_better_match_wins_and_the_same_thing_shows_once_and_what_is_used_climbs() {
     let mut book = book();
-    let same = |id: &str, title: &str| Item { same_as: "/apps/settings".into(), ..Item::new(id, title) };
+    let same = |id: &str, title: &str| Item::new(id, title).with_same_as("/apps/settings".into());
     put(&mut book, "@a/commands", "commands", "", vec![Item::new("c", "打开设置")]);
     put(&mut book, "@a/apps", "apps", "", vec![same("a", "设置"), same("b", "系统设置")]);
     assert_eq!(found(&book, "shezhi"), ["a", "c"]);
@@ -106,7 +106,7 @@ fn an_empty_box_lists_what_was_used_lately() {
 #[test]
 fn eight_are_shown_and_words_count_less_than_titles() {
     let mut book = book();
-    let word = Item { words: vec!["report".into()], ..Item::new("word", "Zed") };
+    let word = Item::new("word", "Zed").with_words(vec!["report".into()]);
     let mut items = vec![word, Item::new("title", "Report")];
     items.extend((0..30).map(|at| Item::new(format!("n{at}"), format!("My report {at}"))));
     put(&mut book, "@a/apps", "apps", "", items);
@@ -118,17 +118,17 @@ fn eight_are_shown_and_words_count_less_than_titles() {
 #[test]
 fn a_keyword_searches_one_source_or_lists_its_items() {
     let mut book = book();
-    book.register("@a/files", Source { keyword: "f".into(), ..source("files", 70) }).expect("allowed");
-    book.register("@b/other", Source { keyword: "f".into(), ..source("other", 1) }).expect("allowed");
+    book.register("@a/files", source("files", 70).with_keyword("f".into())).expect("allowed");
+    book.register("@b/other", source("other", 1).with_keyword("f".into())).expect("allowed");
     put(&mut book, "@a/files", "files", "", vec![Item::new("r", "report")]);
     put(&mut book, "@b/other", "other", "", vec![Item::new("o", "report")]);
-    put(&mut book, "@a/apps", "apps", "", vec![Item { keyword: "WT".into(), ..Item::new("w", "Weather") }]);
+    put(&mut book, "@a/apps", "apps", "", vec![Item::new("w", "Weather").with_keyword("WT".into())]);
     assert_eq!(found(&book, "f  report "), ["r"]);
     assert_eq!(found(&book, "F "), Vec::<String>::new());
     assert_eq!(found(&book, "wt now"), ["w"]);
     let taken: Vec<bool> = book.sources.iter().map(|kept| book.has_keyword(kept)).collect();
     assert_eq!(taken, [false, false, true, false]);
-    book.set_plugins(vec![Plugin { id: "@b/other".into(), title: String::new(), on: true }], 0);
+    book.set_plugins(vec![Plugin::new().with_id("@b/other".into()).with_title(String::new()).with_on(true)], 0);
     assert_eq!(found(&book, "f report"), ["o"]);
 }
 
@@ -136,13 +136,10 @@ fn a_keyword_searches_one_source_or_lists_its_items() {
 fn a_list_changes_step_by_step_and_known_words_are_not_spelled_again() {
     let mut book = book();
     put(&mut book, "@a/apps", "apps", "1", vec![Item::new("a", "微信"), Item::new("b", "音乐"), Item::new("a", "again")]);
-    let change = |was: &str| Change {
-        source: "apps".into(),
-        was: was.into(),
-        mark: "2".into(),
-        put: vec![Item::new("a", "微信"), Item::new("c", "设置")],
-        gone: vec!["b".into()],
-    };
+    let change = |was: &str| Change::new("apps".into(), was.into())
+        .with_mark("2".into())
+        .with_put(vec![Item::new("a", "微信"), Item::new("c", "设置")])
+        .with_gone(vec!["b".into()]);
     assert!(book.order_change("@a/apps", change("0")).is_err_and(|failure| failure.is(STALE)));
     assert!(book.order_change("@a/none", change("1")).is_err_and(|failure| failure.is(Failure::NOT_FOUND)));
     let order = book.order_change("@a/apps", change("1")).expect("the marks fit");
@@ -157,7 +154,7 @@ fn a_list_changes_step_by_step_and_known_words_are_not_spelled_again() {
 #[test]
 fn an_older_list_that_is_ready_last_does_not_come_back() {
     let mut book = book();
-    let items = |id: &str, title: &str| Items { source: "apps".into(), mark: id.into(), items: vec![Item::new(id, title)] };
+    let items = |id: &str, title: &str| Items::new("apps".into(), vec![Item::new(id, title)]).with_mark(id.into());
     let old = book.order_put("@a/apps", items("old", "微信")).expect("registered");
     let new = book.order_put("@a/apps", items("new", "wechat")).expect("registered");
     book.fill(new, None).expect("kept");
@@ -169,7 +166,7 @@ fn an_older_list_that_is_ready_last_does_not_come_back() {
 #[test]
 fn a_list_whose_pinyin_is_missing_is_asked_for_again() {
     let mut book = book();
-    let items = Items { source: "apps".into(), mark: "1".into(), items: vec![Item::new("a", "微信")] };
+    let items = Items::new("apps".into(), vec![Item::new("a", "微信")]).with_mark("1".into());
     let order = book.order_put("@a/apps", items).expect("registered");
     assert_eq!(book.fill(order, None).map(|held| held.mark), Ok(String::new()));
     assert_eq!(found(&book, "微"), ["a"]);
@@ -180,7 +177,7 @@ fn sources_of_a_plugin_that_is_off_hide_and_of_one_that_is_gone_leave() {
     let mut book = book();
     put(&mut book, "@a/apps", "apps", "", vec![Item::new("a", "Notes")]);
     put(&mut book, "@a/commands", "commands", "", vec![Item::new("c", "Notes")]);
-    let plugin = |id: &str, on: bool| Plugin { id: id.into(), title: String::new(), on };
+    let plugin = |id: &str, on: bool| Plugin::new().with_id(id.into()).with_title(String::new()).with_on(on);
     let early = book.number();
     book.register("@a/new", source("new", 5)).expect("allowed");
     book.set_plugins(vec![plugin("@a/apps", false)], early);
@@ -194,9 +191,9 @@ fn sources_of_a_plugin_that_is_off_hide_and_of_one_that_is_gone_leave() {
 #[test]
 fn only_sources_that_answer_are_asked_and_late_answers_are_refused() {
     let mut book = book();
-    let asks = |min_chars, wait_ms| Some(Asks { min_chars, wait_ms });
-    book.register("@a/files", Source { asks: asks(2, 9_000), ..source("files", 1) }).expect("allowed");
-    book.register("@a/sums", Source { asks: asks(0, 0), ..source("sums", 2) }).expect("allowed");
+    let asks = |min_chars, wait_ms| Some(Asks::new().with_min_chars(min_chars).with_wait_ms(wait_ms));
+    book.register("@a/files", source("files", 1).with_asks(asks(2, 9_000))).expect("allowed");
+    book.register("@a/sums", source("sums", 2).with_asks(asks(0, 0))).expect("allowed");
     let one = book.begin("r", None).expect("somebody is asked");
     assert_eq!(book.questions[&one].pending, [(Who::new("@a/sums", "sums"), 800)]);
     let two = book.begin("re", None).expect("somebody is asked");
@@ -313,7 +310,7 @@ fn a_source_that_sends_too_much_is_cut_short() {
 #[test]
 fn apps_the_launcher_leaves_out_are_not_found_here_either() {
     let mut book = book();
-    let same = |title: &str| Item { same_as: title.to_lowercase(), ..Item::new(title, title) };
+    let same = |title: &str| Item::new(title, title).with_same_as(title.to_lowercase());
     book.register("@fuyu/launcher", source("apps", 1)).expect("allowed");
     book.register("@fuyu/search", source("apps", 10)).expect("allowed");
     put(&mut book, "@fuyu/search", "apps", "", vec![same("Paint"), same("Painter")]);
@@ -329,7 +326,7 @@ fn apps_the_launcher_leaves_out_are_not_found_here_either() {
     assert_eq!(shown, [("@fuyu/search".to_owned(), "Painter".to_owned())]);
     assert_eq!(found(&book, ""), ["Painter"]);
 
-    let plugin = |id: &str, on| Plugin { id: id.into(), title: String::new(), on };
+    let plugin = |id: &str, on| Plugin::new().with_id(id.into()).with_title(String::new()).with_on(on);
     book.set_plugins(vec![plugin("@fuyu/launcher", false)], 0);
     assert_eq!(found(&book, "pain"), all);
 }

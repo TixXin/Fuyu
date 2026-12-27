@@ -34,6 +34,7 @@ use self::connection::{Access, Store};
 
 const BUDGET: Duration = Duration::from_secs(10);
 const LONG_BUDGET: Duration = Duration::from_secs(30);
+const MAX_SHARED_FILES: usize = 1_024;
 const MEMORY: &str = ":memory:";
 
 pub type DataDir = Arc<dyn Fn(&str) -> PathBuf + Send + Sync>;
@@ -91,6 +92,18 @@ impl Table {
         self.releases.get(owner).copied().unwrap_or_default()
     }
 
+    fn prune(&mut self) {
+        self.files.retain(|_, (_, file)| file.strong_count() != 0);
+    }
+
+    fn room_for_file(&mut self, place: &Place) -> Result<()> {
+        self.prune();
+        if self.files.len() >= MAX_SHARED_FILES && !self.files.contains_key(place) {
+            return Err(Error::busy("too many database files are open"));
+        }
+        Ok(())
+    }
+
     fn shared(&self, place: Option<&Place>) -> Option<(u64, Arc<File>)> {
         let (key, file) = self.files.get(place?)?;
         Some((*key, file.upgrade()?))
@@ -134,8 +147,11 @@ impl Db {
             .as_ref()
             .map(|turn| turn.lock().unwrap_or_else(PoisonError::into_inner));
         let shared = {
-            let table = self.inner.lock();
+            let mut table = self.inner.lock();
             table.room(owner)?;
+            if let Some(place) = &place {
+                table.room_for_file(place)?;
+            }
             table.shared(place.as_ref())
         };
         let (key, file, set_aside) = match shared {
@@ -152,6 +168,7 @@ impl Db {
             return Err(Error::gone("the plugin went away"));
         }
         if let Some(place) = place {
+            table.room_for_file(&place)?;
             table.files.insert(place, (key, Arc::downgrade(&file)));
         }
         let db = self.inner.next.fetch_add(1, Ordering::SeqCst);
@@ -163,10 +180,7 @@ impl Db {
                 key,
             },
         );
-        Ok(Opened {
-            db,
-            set_aside: set_aside.map(|path| to_slash(&path)),
-        })
+        Ok(Opened::new(db).with_set_aside(set_aside.map(|path| to_slash(&path))))
     }
 
     pub fn close(&self, owner: &str, db: u64) -> Result<()> {
@@ -177,6 +191,7 @@ impl Db {
             table.handles.remove(&db)
         };
         drop(handle);
+        self.inner.lock().prune();
         Ok(())
     }
 
@@ -198,6 +213,7 @@ impl Db {
                 .collect()
         };
         drop(gone);
+        self.inner.lock().prune();
     }
 
     pub fn changed(&self, owner: &str, db: u64, out: Out<Changed>) -> Flow {
@@ -441,10 +457,7 @@ impl Inner {
                 .collect()
         };
         for (db, out) in listeners {
-            let changed = Changed {
-                db,
-                tables: changes.to_vec(),
-            };
+            let changed = Changed::new(db, changes.to_vec());
             let _ = out.send(&changed);
         }
     }

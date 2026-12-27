@@ -21,10 +21,12 @@ pub(super) fn calendar(made: &view::Calendar, id: SharedString, at: &At) -> AnyE
             note = note.paint(paint);
         }
         if let Some(mark) = one.mark {
-            note = note.mark(match mark {
+            let mark = match mark {
                 view::DayMark::Rest => DayMark::Rest,
                 view::DayMark::Work => DayMark::Work,
-            });
+                _ => return Some(note),
+            };
+            note = note.mark(mark);
         }
         Some(note)
     });
@@ -60,6 +62,7 @@ pub(super) fn chart(made: &view::Chart, id: SharedString, at: &At) -> AnyElement
         view::ChartKind::Spark => ChartKind::Spark,
         view::ChartKind::Heat => ChartKind::Heat,
         view::ChartKind::Share => ChartKind::Share,
+        _ => ChartKind::Line,
     };
     let series = made.series.iter().map(|one| {
         let series = Series::new(one.name.clone(), one.values.iter().copied());
@@ -114,12 +117,14 @@ pub(super) fn waveform(made: &view::Waveform, id: SharedString, at: &At) -> AnyE
             Some(live) => Waveform::live(id, name, live),
             None => Waveform::levels(id, name, []),
         },
+        _ => Waveform::levels(id, name, []),
     };
     if let Some(style) = made.style {
         wave = wave.style(match style {
             view::WaveStyle::Bars(count) => WaveStyle::Bars(count),
             view::WaveStyle::Wave => WaveStyle::Wave,
             view::WaveStyle::Trace => WaveStyle::Trace,
+            _ => WaveStyle::Wave,
         });
     }
     if let Some(paint) = convert::paint(made.tone) {
@@ -141,13 +146,13 @@ pub(super) fn timed_text(made: &view::TimedText, id: SharedString, at: &At, wind
     }));
     let bound = match &made.playhead {
         view::Playhead::Live(channel) => at.live(channel),
-        view::Playhead::At(_) | view::Playhead::Walking { .. } => None,
+        _ => None,
     };
     let live = bound.unwrap_or_else(|| {
         let wanted = match made.playhead {
             view::Playhead::At(millis) => Live::number(millis as f64),
-            view::Playhead::Walking { millis, at, rate } => Live::walking(millis as f64, at, rate),
-            view::Playhead::Live(_) => Live::default(),
+            view::Playhead::Walking { millis, at, rate, .. } => Live::walking(millis as f64, at, rate),
+            _ => Live::default(),
         };
         let held = window.use_keyed_state((gpui::ElementId::from(id.clone()), "playhead"), cx, |_, _| Live::default());
         if *held.read(cx) != wanted {
@@ -161,6 +166,7 @@ pub(super) fn timed_text(made: &view::TimedText, id: SharedString, at: &At, wind
             view::TimedFill::Smooth => Fill::Smooth,
             view::TimedFill::Words => Fill::Words,
             view::TimedFill::Whole => Fill::Whole,
+            _ => Fill::Whole,
         })
         .even(made.even)
         .size(convert::size(made.size))

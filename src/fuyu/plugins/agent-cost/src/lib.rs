@@ -185,31 +185,19 @@ impl AgentCost {
         let now = now_i64(cx);
         let at_ms = next_midnight_ms(now, self.offset_min(cx));
         let timer = cx.service::<TimerV1>();
-        let request = At {
-            id: TIMER_MIDNIGHT.to_owned(),
-            at_ms,
-            notice: None,
-        };
+        let request = At::new(TIMER_MIDNIGHT.to_owned(), at_ms);
         cx.send(async move { timer.at(Caller::default(), request).await });
     }
 
     fn schedule_tick(&self, cx: &mut Cx<Act>) {
         let timer = cx.service::<TimerV1>();
-        let request = After {
-            id: TIMER_TICK.to_owned(),
-            millis: SCAN_INTERVAL_MS as u64,
-            notice: None,
-        };
+        let request = After::new(TIMER_TICK.to_owned(), SCAN_INTERVAL_MS as u64);
         cx.send(async move { timer.after(Caller::default(), request).await });
     }
 
     fn schedule_prices(&self, cx: &mut Cx<Act>, millis: u64) {
         let timer = cx.service::<TimerV1>();
-        let request = After {
-            id: TIMER_PRICES.to_owned(),
-            millis,
-            notice: None,
-        };
+        let request = After::new(TIMER_PRICES.to_owned(), millis);
         cx.send(async move { timer.after(Caller::default(), request).await });
     }
 
@@ -376,14 +364,12 @@ impl AgentCost {
         let mut rev = self.rt.banner_lines.iter().rev();
         let title = rev.next().cloned().unwrap_or_default();
         let body = rev.cloned().collect::<Vec<_>>().join("\n");
-        let banner = Banner {
-            title,
-            body,
-            tone: Tone::Warn,
-            level: Level::Active,
-            buttons: vec![button(cx.t("budget.gotIt")).on(Act::DismissBudget)],
-            ..Banner::default()
-        };
+        let banner = Banner::new()
+            .with_title(title)
+            .with_body(body)
+            .with_tone(Tone::Warn)
+            .with_level(Level::Active)
+            .with_buttons(vec![button(cx.t("budget.gotIt")).on(Act::DismissBudget)]);
         cx.banner(BANNER_BUDGET, &banner);
     }
 }
@@ -608,11 +594,7 @@ impl Plugin for AgentCost {
                         self.update_afresh(cx);
                         let wait = retry_after(self.rt.save_failures);
                         let timer = cx.service::<TimerV1>();
-                        let request = After {
-                            id: TIMER_SAVE_RETRY.to_owned(),
-                            millis: wait,
-                            notice: None,
-                        };
+                        let request = After::new(TIMER_SAVE_RETRY.to_owned(), wait);
                         cx.send(async move { timer.after(Caller::default(), request).await });
                     }
                 }

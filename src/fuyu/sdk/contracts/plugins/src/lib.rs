@@ -2,3 +2,6 @@
 
 pub mod backup;
 pub mod commands;
+pub mod intents;
+pub mod notifications;
+pub mod services;

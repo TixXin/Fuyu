@@ -39,12 +39,7 @@ async fn read_chunked(
     let mut bytes = Vec::new();
     let mut offset = 0_u64;
     loop {
-        let req = Read {
-            path: path.clone(),
-            offset,
-            length: Some(CHUNK_BYTES),
-            blob: false,
-        };
+        let req = Read::new(path.clone()).with_offset(offset).with_length(Some(CHUNK_BYTES)).with_blob(false);
         match fs.read(Caller::default(), req).await {
             Ok(contents) => {
                 let piece = match contents.content {

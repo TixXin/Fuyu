@@ -3,48 +3,52 @@ use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
     rc::{Rc, Weak},
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 
 use app_kernel::{Kernel, News};
 use app_render::{Event, Page};
 use app_shell_core::{pages::layout::PageLayout, tray::Deed as TrayDeed};
-use app_shell_ui::{Deed, HeaderEntry, Host, Island, PageEntry, board::Piece, tray::TrayCard};
+use app_shell_settings::widget_target::Selection;
+use app_shell_ui::{Deed, HeaderEntry, Host, IslandRoute, PageEntry, tray::TrayCard};
 use app_system_base::blob::Blobs;
-use fuyu_api::{Closed, Point, Surface, UserAct};
+use fuyu_api::{Closed, DeliveryState, Point, Surface, UserAct};
+use fuyu_contracts_island::WindowHost;
 use fuyu_view::{Action, Node, Rows};
 use futures::{
     StreamExt,
     channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded},
 };
-use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, SharedString, Size, StatefulInteractiveElement, Styled, Window, WindowHandle, div};
+use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, EntityId, IntoElement, ParentElement, Pixels, SharedString, Size, Styled, Window, div};
 
 use super::{
     assets, convert, desktop::Desk, faces::Faces, home,
-    pictures,
+    pictures, live::Bindings, refresh::{Refresh, Range, Request},
     popups::{Held, Places},
     takes::Takes,
     wings::Wings,
 };
 
 type Keeping = (PathBuf, home::OldLayout);
-type OpenSettings = Box<dyn Fn(&str)>;
+type OpenSettings = Box<dyn Fn(Selection)>;
 type OnTrayDeed = Box<dyn Fn(TrayDeed, &mut App)>;
 type OnTrayMenu = Box<dyn Fn(&mut App)>;
 
-pub enum Msg {
+pub(super) enum Msg {
     Ready(Arc<Kernel>),
     News(News),
-    Told { at: At, event: Event },
+    Told { at: At, source: EntityId, version: u64, event: Event },
     Seen { key: SharedString, seen: bool },
     Headers { keys: Vec<SharedString> },
     TrayCards { plugins: Vec<SharedString> },
-    Drawn { at: At, tree: Box<Node>, escaped: u64 },
-    Rows { at: At, list: String, rows: Rows },
+    Drawn { at: At, serial: u64, request: Box<Request>, tree: Result<Box<Node>, super::failed::Issue> },
+    RetryView(At),
+    Rows { at: At, range: Range, rows: Option<Rows> },
     Built { plugin: Arc<str>, failure: Option<String> },
     Stores { blobs: Blobs, data: PathBuf },
     Kept(Box<home::Kept>),
-    Widget { piece: Piece, tree: Box<Node> },
+    HomeSaveResult(home::Report),
+    Level(super::live::Level),
     Editing(bool),
     ToastOpened { plugin: String },
 }
@@ -71,24 +75,27 @@ impl At {
 }
 
 #[derive(Clone)]
-pub struct Teller(UnboundedSender<Msg>);
+pub struct Teller {
+    inbox: UnboundedSender<Msg>,
+    pub windows: Arc<OnceLock<Arc<dyn WindowHost>>>,
+}
 
 impl Teller {
     #[cfg_attr(test, allow(dead_code))]
     pub fn stores(&self, blobs: Blobs, data: PathBuf) {
-        drop(self.0.unbounded_send(Msg::Stores { blobs, data }));
+        drop(self.inbox.unbounded_send(Msg::Stores { blobs, data }));
     }
 
     pub fn ready(&self, kernel: Arc<Kernel>) {
-        drop(self.0.unbounded_send(Msg::Ready(kernel)));
+        drop(self.inbox.unbounded_send(Msg::Ready(kernel)));
     }
 
     pub fn news(&self, news: News) {
-        drop(self.0.unbounded_send(Msg::News(news)));
+        drop(self.inbox.unbounded_send(Msg::News(news)));
     }
 
     pub fn built(&self, plugin: &str, failure: Option<String>) {
-        drop(self.0.unbounded_send(Msg::Built { plugin: plugin.into(), failure }));
+        drop(self.inbox.unbounded_send(Msg::Built { plugin: plugin.into(), failure }));
     }
 }
 
@@ -96,13 +103,22 @@ pub struct Bridge {
     pub(super) kernel: RefCell<Option<Arc<Kernel>>>,
     pub(super) inbox: UnboundedSender<Msg>,
     messages: RefCell<Option<UnboundedReceiver<Msg>>>,
+    windows: Arc<OnceLock<Arc<dyn WindowHost>>>,
     pub(super) views: RefCell<HashMap<At, Entity<Page>>>,
+    pub(super) failed: RefCell<HashSet<At>>,
     pub(super) failures: RefCell<HashMap<Arc<str>, Entity<Page>>>,
     pub(super) shown: RefCell<HashSet<At>>,
     read: RefCell<HashSet<At>>,
-    pub(super) drawn: RefCell<HashMap<At, u64>>,
+    pub(super) banner_visible: RefCell<Option<At>>,
+    pub(super) drawn: RefCell<HashMap<At, super::inspect::DrawnBanner>>,
+    pub(super) pending_banners: RefCell<HashMap<At, u64>>,
     presses: RefCell<HashMap<(Point, SharedString), Action>>,
-    pub(super) room: Cell<(u32, u32)>,
+    pub(super) rooms: RefCell<HashMap<At, (u32, u32)>>,
+    pub(super) refresh: RefCell<Refresh>,
+    pub(super) svgs: assets::Svgs,
+    pub(super) pictures: pictures::Registry,
+    pub(super) bindings: RefCell<Bindings>,
+    pub(super) owners: RefCell<HashMap<At, AnyWindowHandle>>,
     pub(super) popups: RefCell<HashMap<At, Held>>,
     pub(super) places: Places,
     pub(super) data: RefCell<Option<PathBuf>>,
@@ -110,7 +126,7 @@ pub struct Bridge {
     pub(super) held: RefCell<HashSet<At>>,
     pub(super) widest: RefCell<HashMap<SharedString, String>>,
     lined: RefCell<Option<At>>,
-    pub(super) hovered: RefCell<Vec<At>>,
+    pub(super) hovered: RefCell<super::hovers::Hovers>,
     pub(super) takes: RefCell<HashMap<At, Takes>>,
     pub(super) dropped: RefCell<HashMap<At, Vec<PathBuf>>>,
     pub(super) escapes: RefCell<HashMap<At, Action>>,
@@ -120,6 +136,7 @@ pub struct Bridge {
     pub(super) desktop: RefCell<Option<Desk>>,
     keeping: RefCell<Option<Keeping>>,
     pub(super) settings: RefCell<Option<OpenSettings>>,
+    pub(super) settings_views: super::settings_view::Views,
     pub(super) wanted: RefCell<Option<Box<dyn Fn()>>>,
     pub(super) tray_card: RefCell<Option<Entity<TrayCard>>>,
     pub(super) tray_window: Cell<Option<AnyWindowHandle>>,
@@ -133,17 +150,27 @@ pub struct Bridge {
 impl Bridge {
     pub fn new(chinese: bool) -> (Rc<Self>, Teller) {
         let (inbox, messages) = unbounded();
+        let teller = Teller { inbox: inbox.clone(), windows: Arc::default() };
         let bridge = Rc::new_cyclic(|me| Self {
             kernel: RefCell::default(),
-            inbox: inbox.clone(),
+            inbox,
             messages: RefCell::new(Some(messages)),
+            windows: Arc::clone(&teller.windows),
             views: RefCell::default(),
+            failed: RefCell::default(),
             failures: RefCell::default(),
             read: RefCell::default(),
+            banner_visible: RefCell::default(),
             shown: RefCell::default(),
             drawn: RefCell::default(),
+            pending_banners: RefCell::default(),
             presses: RefCell::default(),
-            room: Cell::new((640, 360)),
+            rooms: RefCell::default(),
+            refresh: RefCell::default(),
+            svgs: assets::Svgs::default(),
+            pictures: pictures::Registry::default(),
+            bindings: RefCell::default(),
+            owners: RefCell::default(),
             popups: RefCell::default(),
             places: Places::default(),
             data: RefCell::default(),
@@ -161,6 +188,7 @@ impl Bridge {
             desktop: RefCell::default(),
             keeping: RefCell::default(),
             settings: RefCell::default(),
+            settings_views: super::settings_view::Views::default(),
             wanted: RefCell::default(),
             tray_card: RefCell::default(),
             tray_window: Cell::default(),
@@ -170,14 +198,14 @@ impl Bridge {
             wings: Wings::default(),
             me: me.clone(),
         });
-        (bridge, Teller(inbox))
+        (bridge, teller)
     }
 
     pub fn keeps_board(&self, file: PathBuf, old: impl FnOnce() -> Option<String> + Send + 'static) {
         *self.keeping.borrow_mut() = Some((file, Box::new(old)));
     }
 
-    pub fn on_settings(&self, open: impl Fn(&str) + 'static) {
+    pub(crate) fn on_widget_settings(&self, open: impl Fn(Selection) + 'static) {
         *self.settings.borrow_mut() = Some(Box::new(open));
     }
 
@@ -185,17 +213,45 @@ impl Bridge {
         *self.wanted.borrow_mut() = Some(Box::new(show));
     }
 
-    pub fn feed(self: &Rc<Self>, island: WindowHandle<Island>, cx: &mut App) {
+    pub fn feed(self: &Rc<Self>, island: impl Into<IslandRoute>, cx: &mut App) {
+        self.feed_route(Some(island.into()), cx);
+    }
+
+    pub fn feed_settings(self: &Rc<Self>, cx: &mut App) {
+        self.feed_route(None, cx);
+    }
+
+    fn feed_route(self: &Rc<Self>, route: Option<IslandRoute>, cx: &mut App) {
         let Some(mut messages) = self.messages.borrow_mut().take() else { return };
-        pictures::serve(cx);
-        if let Some((file, old)) = self.keeping.borrow_mut().take() {
+        if route.is_some() && self.places.connected.get() {
+            self.windows.get_or_init(|| self.window_host(cx));
+        }
+        self.pictures.serve(cx);
+        if route.is_some() { self.watch_previews(cx); }
+        if route.is_some() && let Some((file, old)) = self.keeping.borrow_mut().take() {
             home::keep(file, old, self.inbox.clone(), cx);
         }
         let bridge = self.clone();
         cx.spawn(async move |cx| {
             while let Some(msg) = messages.next().await {
-                if island.update(cx, |island, window, cx| bridge.take(msg, island, window, cx)).is_err() {
-                    break;
+                let Some(msg) = bridge.route_settings(msg, cx) else { continue };
+                let Some(route) = &route else {
+                    cx.update(|cx| bridge.without_island(msg, cx));
+                    continue;
+                };
+                let mut pending = Some(msg);
+                let mut deliver = |island: &mut app_shell_ui::Island, window: &mut Window, cx: &mut gpui::Context<app_shell_ui::Island>| {
+                    if let Some(msg) = pending.take() {
+                        bridge.invalidate_previews(&msg, cx);
+                        bridge.refresh_hovers(&msg, cx);
+                        bridge.take(msg, island, window, cx);
+                    }
+                };
+                if route.handle().update(cx, &mut deliver).is_err()
+                    && route.relay().update(cx, deliver).is_err()
+                {
+                    if let Some(msg) = pending { cx.update(|cx| bridge.without_island(msg, cx)); }
+                    log::warn!("the plugin UI is unavailable");
                 }
             }
         })
@@ -217,6 +273,9 @@ impl Bridge {
 
     pub(super) fn view(&self, kernel: &Arc<Kernel>, at: &At, cx: &mut App) -> Entity<Page> {
         if let Some(view) = self.element(at) {
+            if at.surface.point == Point::Window && let Some(tallest) = self.tallest_list(at) {
+                view.update(cx, |page, _| page.set_list_height(tallest));
+            }
             return view;
         }
         let view = self.page_for(kernel, at, self.tallest_list(at), cx);
@@ -229,15 +288,47 @@ impl Bridge {
 
     pub(super) fn page_for(&self, kernel: &Arc<Kernel>, at: &At, tallest: Option<f32>, cx: &mut App) -> Entity<Page> {
         let (inbox, told) = (self.inbox.clone(), at.clone());
-        let (assets, pictures) = (assets::following(kernel, at.plugin.clone()), pictures::given(assets::pictures(kernel, at.plugin.clone(), self.data.borrow().clone())));
+        let (assets, pictures) = (self.svgs.following(kernel, at.plugin.clone()), self.pictures.given(at.clone(), assets::pictures(kernel, at.plugin.clone(), self.data.borrow().clone())));
         let keeper = pictures::keeper(at.plugin.clone());
-        cx.new(|_| {
-            let page = Page::new(move |event| drop(inbox.unbounded_send(Msg::Told { at: told.clone(), event }))).svgs(assets).pictures(pictures).keeps(keeper);
+        let host = self.me.clone();
+        cx.new(|cx| {
+            let source = cx.entity_id();
+            let page = Page::new(move |event| {
+                if told.surface.point == Point::Settings {
+                    if let Some(bridge) = host.upgrade() { bridge.tell_settings(&told, source, event); }
+                    return;
+                }
+                let version = match &event {
+                    Event::Rows { list, .. } => host.upgrade().map_or(0, |bridge| bridge.refresh.borrow().version(&told, list)),
+                    _ => 0,
+                };
+                drop(inbox.unbounded_send(Msg::Told { at: told.clone(), source, version, event }));
+            }).svgs(assets).pictures(pictures).keeps(keeper);
             if let Some(tallest) = tallest { page.list_height(tallest) } else { page }
         })
     }
 
+    pub(super) fn release_banner(&self, at: &At, cx: &mut App) {
+        self.failed.borrow_mut().remove(at);
+        self.mark_read(at.clone(), false, cx);
+        self.drawn.borrow_mut().remove(at);
+        let pending = self.pending_banners.borrow().get(at).copied();
+        if pending.is_some() && pending != self.kernel().and_then(|kernel| kernel.banner_revision(&at.plugin, &at.surface.id)) {
+            self.pending_banners.borrow_mut().remove(at);
+        }
+        self.views.borrow_mut().remove(at);
+        self.refresh.borrow_mut().cancel(at);
+        self.pictures.forget(at, cx);
+        self.unbind(at, cx);
+        if self.banner_visible.borrow().as_ref() == Some(at) {
+            self.banner_visible.take();
+        }
+    }
+
     fn mark_read(&self, at: At, read: bool, cx: &mut App) {
+        if read && !self.drawn.borrow().contains_key(&at) {
+            return;
+        }
         if let Some(view) = self.element(&at) {
             view.update(cx, |page, cx| page.set_read(read, cx));
         }
@@ -249,14 +340,23 @@ impl Bridge {
     }
 
     pub(super) fn element(&self, at: &At) -> Option<Entity<Page>> {
+        if at.surface.point == Point::Settings { return self.settings_views.page(at); }
         self.views.borrow().get(at).cloned()
+    }
+
+    fn page_body(&self, at: Option<&At>, size: Size<Pixels>, cx: &App) -> AnyElement {
+        let failure = at.and_then(|at| self.failures.borrow().get(&at.plugin).cloned());
+        let inside = at.and_then(|at| self.element(at));
+        let missing = at.filter(|_| inside.is_none()).map(|at| self.missing_page(at));
+        let toasts = inside.as_ref().and_then(|view| view.read(cx).toasts());
+        div().relative().w(size.width).min_h(size.height).children(failure).children(missing).children(inside).children(toasts).into_any_element()
     }
 
     pub(super) fn act(&self, at: &At, action: Action, seal: String) {
         if let Some(kernel) = self.kernel()
             && !action.is_empty()
         {
-            kernel.press(&at.plugin, at.surface.clone(), UserAct { action, ..UserAct::default() }, seal);
+            kernel.press(&at.plugin, at.surface.clone(), UserAct::new(action), seal);
         }
     }
 
@@ -268,7 +368,9 @@ impl Bridge {
 
     pub(super) fn pressed(&self, point: Point, key: &SharedString) {
         let action = self.presses.borrow().get(&(point, key.clone())).cloned();
-        if let (Some(action), Some(at)) = (action, At::of(point, key)) {
+        if let (Some(action), Some(at)) = (action, At::of(point, key))
+            && !self.retry_failed(&at, &action)
+        {
             self.act(&at, action, String::new());
         }
     }
@@ -279,22 +381,22 @@ impl Host for Bridge {
         jiff::ZonedDateTime::now().offset().seconds() / 60
     }
 
-    fn page(&self, page: &PageEntry, size: Size<Pixels>, _: &mut Window, cx: &mut App) -> AnyElement {
+    fn page(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
         if page.key == home::HOME {
             return self.home_page(size, cx);
         }
-        self.room.set((f32::from(size.width).max(0.0) as u32, f32::from(size.height).max(0.0) as u32));
         let at = At::of(Point::IslandPage, &page.key);
-        let failure = at.as_ref().and_then(|at| self.failures.borrow().get(&at.plugin).cloned());
-        let inside = at.and_then(|at| self.element(&at));
-        let toasts = inside.as_ref().and_then(|view| view.read(cx).toasts());
-        let body = div()
-            .id(SharedString::from(format!("plugin-page {}", page.key)))
-            .size_full()
-            .overflow_y_scroll()
-            .children(failure)
-            .children(inside);
-        div().relative().w(size.width).h(size.height).child(body).children(toasts).into_any_element()
+        if let Some(at) = &at {
+            self.bind_window(at, window.window_handle(), cx);
+            if self.wings.window_of(at).is_none() {
+                self.measured(at, (f32::from(size.width) as u32, f32::from(size.height) as u32), cx);
+            }
+        }
+        self.page_body(at.as_ref(), size, cx)
+    }
+
+    fn page_picture(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
+        self.preview(page, size, window, cx)
     }
 
     fn banner(&self, plugin: &str, id: &str, _: &mut Window, _: &mut App) -> AnyElement {
@@ -302,13 +404,34 @@ impl Host for Bridge {
         div().w_full().children(inside).into_any_element()
     }
 
+    fn inspect_banner(&self, banner: &app_shell_core::arbiter::banner::Banner, action: &str, _: &mut App) -> bool {
+        self.inspect(banner, action)
+    }
+
+    fn banner_seen(&self, visible: Option<(&str, &str)>, cx: &mut App) {
+        let at = visible.map(|(plugin, id)| At::new(plugin, Point::Banner, id));
+        if *self.banner_visible.borrow() == at {
+            return;
+        }
+        if let Some(before) = self.banner_visible.replace(at.clone()) {
+            self.unbind(&before, cx);
+        }
+        if let Some(at) = at && let Some(view) = self.element(&at) {
+            self.bind(&at, &view, cx);
+        }
+    }
+
     fn banner_read(&self, plugin: &str, id: &str, read: bool, cx: &mut App) {
         self.mark_read(At::new(plugin, Point::Banner, id), read, cx);
     }
 
-    fn header(&self, entry: &HeaderEntry, _: &mut Window, _: &mut App) -> AnyElement {
+    fn header(&self, entry: &HeaderEntry, window: &mut Window, cx: &mut App) -> AnyElement {
         if entry.key == home::ADJUST {
             return self.adjust_button();
+        }
+        if super::preview::in_settings(window) {
+            let inside = self.preview_content(Point::Header, &entry.key, &entry.plugin, window, cx);
+            return div().children(inside).into_any_element();
         }
         self.header_view(entry)
     }
@@ -352,7 +475,11 @@ impl Host for Bridge {
         self.opens_in_a_wing(page, by_user, cx)
     }
 
-    fn escape(&self, page: &SharedString, _: &mut App) -> bool {
+    fn escape(&self, page: &SharedString, cx: &mut App) -> bool {
+        if page.as_ref() == home::HOME && let Some(board) = self.board() && board.read(cx).is_editing() {
+            board.update(cx, |board, cx| board.edit(false, cx));
+            return true;
+        }
         At::of(Point::IslandPage, page).is_some_and(|at| self.takes_escape(&at))
     }
 
@@ -367,18 +494,34 @@ impl Host for Bridge {
             Deed::HoverSeen { keys } => self.hovers_seen(&keys),
             Deed::HoverPressed { key, action } => self.hover_pressed(&key, action),
             Deed::BannerPressed { plugin, id, action } => {
-                let (action, seal) = convert::unpacked(action);
-                self.act(&At::new(&plugin, Point::Banner, &id), action, seal);
+                let at = At::new(&plugin, Point::Banner, &id);
+                let revision = self.drawn_revision(&at);
+                if let (Some(kernel), Some(revision)) = (self.kernel(), revision)
+                    && kernel.take_banner_action(&plugin, &id, revision)
+                {
+                    self.forget_inspection(&at);
+                    let (action, seal) = convert::unpacked(action);
+                    self.act(&at, action, seal);
+                }
             }
             Deed::Retry { plugin } => self.retry(plugin.to_string(), cx),
             Deed::BannerClosed { plugin, id, why } => {
-                self.mark_read(At::new(&plugin, Point::Banner, &id), false, cx);
-                if let Some(kernel) = self.kernel() {
-                    kernel.closed(&plugin, Surface::new(Point::Banner, &id), convert::closed(why));
+                let at = At::new(&plugin, Point::Banner, &id);
+                let revision = self.drawn_revision(&at);
+                if let (Some(kernel), Some(revision)) = (self.kernel(), revision) {
+                    kernel.finish_banner(&plugin, &id, revision, convert::closed(why));
                 }
+                self.release_banner(&at, cx);
             }
             Deed::ToastOpened { plugin, .. } => drop(self.inbox.unbounded_send(Msg::ToastOpened { plugin })),
-            Deed::BannerShown { .. } | Deed::LastPage { .. } | Deed::Toast(_) => {}
+            Deed::BannerShown { plugin, id } => {
+                if let Some(revision) = self.banner_revision(&plugin, &id)
+                    && let Some(kernel) = self.kernel()
+                {
+                    kernel.banner_delivery(&plugin, &id, revision, DeliveryState::Shown);
+                }
+            }
+            Deed::LastPage { .. } | Deed::Toast(_) => {}
         }
     }
 }

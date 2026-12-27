@@ -23,6 +23,7 @@ reqwest.workspace = true
 rustls-platform-verifier.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 socket2 = { workspace = true, features = ["all"] }
 tokio = { workspace = true, features = ["io-util", "net"] }
 tokio-rustls.workspace = true
@@ -32,6 +33,7 @@ tokio-tungstenite.workspace = true
 rcgen.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+block2.workspace = true
 libc.workspace = true
 
 [target.'cfg(windows)'.dependencies]

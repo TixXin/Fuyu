@@ -1,6 +1,8 @@
 mod edit;
 mod hand;
+mod picture;
 mod shown;
+mod welcome;
 
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
@@ -162,8 +164,14 @@ impl Bench<'_> {
     }
 
     pub fn middle(&mut self, label: &str) -> Point<Pixels> {
+        self.middle_for(label, None)
+    }
+
+    fn middle_for(&mut self, label: &str, role: Option<Role>) -> Point<Pixels> {
         let nodes = self.nodes();
-        let Some(node) = nodes.iter().find(|node| node.label() == Some(label)) else {
+        let Some(node) = nodes.iter().find(|node| {
+            node.label() == Some(label) && role.is_none_or(|role| node.role() == role)
+        }) else {
             panic!("no {label:?} in {:?}", self.labels());
         };
         let bounds = node.bounds().expect("a drawn node has bounds");

@@ -1,3 +1,5 @@
+mod placement;
+
 use std::{
     cell::{Cell, RefCell},
     sync::Mutex,
@@ -476,4 +478,229 @@ fn choosing_text_does_not_carry_the_card(cx: &mut TestAppContext) {
     assert_eq!(bench.stored("1").1, frame(16.0, 16.0));
     bench.does(|desktop, cx| desktop.remove("1", cx));
     assert_eq!((bench.writing(), bench.windows()), (None, 1));
+}
+
+#[gpui::test]
+fn a_size_pick_belongs_to_the_opening_copy_and_its_current_offers(cx: &mut TestAppContext) {
+    let mut bench = two_cards(cx);
+    let original = (bench.stored("1"), bench.stored("2"));
+    let mut wide = String::new();
+    bench.does(|desktop, cx| {
+        wide = ids(&desktop.rows("1", Lang::Zh))
+            .into_iter()
+            .find(|id| id.ends_with("|size|w"))
+            .unwrap();
+        assert!(desktop.picked("desktop|2|size|w", cx));
+        desktop.rows("1", Lang::Zh);
+        let mut sun = kind("sun", Standing::Ready);
+        sun.sizes = vec![WidgetSize::S, WidgetSize::M];
+        desktop.set_kinds(vec![sun], cx);
+        assert!(desktop.picked(&wide, cx));
+    });
+    assert_eq!((bench.stored("1"), bench.stored("2")), original);
+    bench.does(|desktop, cx| {
+        desktop.set_kinds(vec![kind("sun", Standing::Ready)], cx);
+        desktop.rows("1", Lang::En);
+        desktop.set(
+            DesktopSettings {
+                locked: true,
+                ..on()
+            },
+            desktop.cards().clone(),
+            cx,
+        );
+        assert!(desktop.picked(&wide, cx));
+        let rows = ids(&desktop.rows("2", Lang::En));
+        assert!(!rows.iter().any(|id| id.contains("|size|")));
+        assert!(rows.contains(&"desktop|2|lock".to_owned()));
+    });
+    bench.click("2", TEXT);
+    assert_eq!(bench.writing().as_deref(), Some("2"));
+    assert_eq!((bench.stored("1"), bench.stored("2")), original);
+    assert!(
+        !bench
+            .heard
+            .deeds
+            .take()
+            .iter()
+            .any(|deed| matches!(deed, DesktopDeed::Changed(_)))
+    );
+    bench.does(|desktop, cx| {
+        assert!(desktop.picked("desktop|2|lock", cx));
+        desktop.rows("1", Lang::En);
+        assert!(desktop.picked(&wide, cx));
+    });
+    assert_eq!(bench.stored("1").1.width, 480.0);
+    assert_eq!(bench.stored("2"), original.1);
+}
+
+#[gpui::test]
+fn a_reused_card_id_does_not_inherit_an_old_size_menu(cx: &mut TestAppContext) {
+    let mut bench = two_cards(cx);
+    let first = bench.window("1");
+    let second = bench.window("2");
+    bench.does(|desktop, cx| {
+        desktop.rows("1", Lang::Zh);
+        let mut cards = desktop.cards().clone();
+        cards.items[0].widget = "moon".into();
+        desktop.set_kinds(
+            vec![kind("sun", Standing::Ready), kind("moon", Standing::Ready)],
+            cx,
+        );
+        desktop.set(on(), cards, cx);
+    });
+    assert_ne!(bench.window("1"), first);
+    assert_eq!(bench.window("2"), second);
+    bench.does(|desktop, cx| assert!(desktop.picked("desktop|1|size|w", cx)));
+    assert_eq!(bench.stored("1").1, frame(16.0, 16.0));
+}
+
+#[gpui::test]
+fn locked_copies_keep_their_recovery_actions_when_native_adoption_fails(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_quit_mode(gpui::QuitMode::Explicit));
+    let mut bench = bench(cx);
+    let mut both = cards(&[("side", frame(16.0, 16.0)), ("side", frame(16.0, 400.0))]);
+    for card in &mut both.items {
+        card.click_through = true;
+    }
+    both.items[1].revision = 7;
+    bench.does(|desktop, cx| {
+        desktop.needs_panel = true;
+        desktop.set(
+            DesktopSettings {
+                locked: true,
+                ..on()
+            },
+            both.clone(),
+            cx,
+        );
+    });
+    assert_eq!((bench.windows(), bench.showing()), (0, 0));
+    assert!(bench.heard.deeds.take().is_empty());
+    bench.does(|desktop, _| {
+        assert_eq!(desktop.cards(), &both);
+        assert!(desktop.window_of("1").is_none());
+        desktop.needs_panel = false;
+    });
+    for _ in 0..3 {
+        bench.change(two());
+        assert_eq!(bench.windows(), 0);
+    }
+    bench.does(Desktop::look);
+    assert_eq!((bench.windows(), bench.showing()), (2, 2));
+    bench.does(|desktop, cx| {
+        for id in ["1", "2"] {
+            let rows = ids(&desktop.rows(id, Lang::Zh));
+            let restore = format!("desktop|{id}|through|off");
+            assert!(rows.contains(&restore));
+            assert!(!rows.iter().any(|id| id.contains("|size|")));
+            assert!(desktop.picked(&restore, cx));
+            assert!(both.set_click_through(id, false));
+            assert_eq!(desktop.cards(), &both);
+        }
+        assert!(desktop.settings().locked);
+    });
+}
+
+#[gpui::test]
+fn a_lost_window_releases_only_its_own_input_and_visibility(cx: &mut TestAppContext) {
+    let mut bench = two_cards(cx);
+    bench.click("1", TEXT);
+    let first = bench.window("1");
+    let second = bench.window("2");
+    first
+        .update(bench.cx, |_, window, _| window.remove_window())
+        .unwrap();
+    bench.cx.run_until_parked();
+    assert_eq!(bench.writing(), None);
+    assert_eq!((bench.windows(), bench.showing()), (1, 1));
+    assert!(matches!(
+        bench.heard.deeds.take().as_slice(),
+        [DesktopDeed::Showing(pieces)] if pieces.len() == 1 && pieces[0].id == "2"
+    ));
+    bench.does(Desktop::look);
+    assert_ne!(bench.window("1"), first);
+    assert_eq!(bench.window("2"), second);
+    assert_eq!((bench.windows(), bench.showing()), (2, 2));
+}
+
+#[gpui::test]
+fn stale_openings_and_a_hidden_plugin_never_report_a_visible_copy(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.put(&[("main", frame(16.0, 16.0))]);
+    let kept = bench.window("1");
+    bench.does(|desktop, cx| {
+        desktop.add("@a/daily", "sun", None, cx);
+        desktop.remove("2", cx);
+        desktop.add("@a/daily", "sun", None, cx);
+    });
+    assert_eq!(bench.window("1"), kept);
+    assert_eq!((bench.windows(), bench.showing()), (2, 2));
+    let deeds = bench.heard.deeds.take();
+    let shown: Vec<_> = deeds
+        .iter()
+        .filter_map(|deed| match deed {
+            DesktopDeed::Showing(pieces) => Some(pieces),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(shown.len(), 1);
+    assert!(shown[0].iter().all(|piece| piece.id != "2"));
+    bench.does(|desktop, cx| desktop.set_kinds(vec![kind("sun", Standing::Stuck)], cx));
+    assert_eq!((bench.windows(), bench.showing()), (2, 0));
+    bench.does(|desktop, cx| {
+        desktop.add("@a/daily", "sun", None, cx);
+        desktop.set(DesktopSettings::default(), desktop.cards().clone(), cx);
+    });
+    assert_eq!((bench.windows(), bench.showing()), (0, 0));
+}
+
+#[gpui::test]
+fn a_missing_delivery_expires_once_and_its_late_answer_cannot_take_the_new_copy(
+    cx: &mut TestAppContext,
+) {
+    let mut bench = two_cards(cx);
+    let old = bench.window("1");
+    let other = bench.window("2");
+    let (send, done) = futures::channel::oneshot::channel();
+    bench.does(|desktop, cx| {
+        let receipt = recovery::receipt(cx, done, |desktop, ok, cx| desktop.placed("1", ok, cx));
+        desktop.seats.get_mut("1").unwrap().placing = Some(receipt);
+    });
+    bench.cx.executor().advance_clock(recovery::DELIVERY_LIMIT);
+    bench.cx.run_until_parked();
+    assert_eq!((bench.windows(), bench.showing()), (1, 1));
+    assert_eq!(bench.window("2"), other);
+    bench.does(Desktop::look);
+    let current = bench.window("1");
+    assert_ne!(current, old);
+    assert!(send.send(true).is_err());
+    bench.cx.run_until_parked();
+    assert_eq!(bench.window("1"), current);
+    assert_eq!((bench.windows(), bench.showing()), (2, 2));
+}
+
+#[gpui::test]
+fn the_desktop_can_be_released_with_an_unfinished_open(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.put(&[("side", frame(16.0, 16.0))]);
+    bench.cx.update(|cx| {
+        bench
+            .desktop
+            .update(cx, |desktop, cx| desktop.add("@a/daily", "sun", None, cx));
+    });
+    drop(bench.desktop);
+    bench.cx.run_until_parked();
+    assert!(bench.cx.windows().is_empty());
+    let deeds = bench.heard.deeds.take();
+    assert!(
+        deeds
+            .iter()
+            .any(|deed| matches!(deed, DesktopDeed::Showing(pieces) if pieces.is_empty()))
+    );
+    assert!(
+        !deeds
+            .iter()
+            .any(|deed| matches!(deed, DesktopDeed::Showing(pieces) if !pieces.is_empty()))
+    );
 }

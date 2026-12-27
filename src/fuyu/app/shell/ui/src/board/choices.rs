@@ -20,13 +20,19 @@ fn item(id: &'static str, icon: &'static str, word: Word, lang: Lang) -> MenuIte
     MenuItem::new(id, word.shared(lang)).icon(icon)
 }
 
+fn ids(key: &str) -> Option<(&str, &str)> {
+    let (length, pair) = key.split_once(':')?;
+    pair.split_at_checked(length.parse().ok()?)
+}
+
 impl Board {
     fn addable(&self) -> MenuGroup {
-        let kinds = self.kinds.iter().enumerate();
+        let kinds = self.kinds.iter();
         MenuGroup::new(
             kinds
-                .map(|(at, kind)| {
-                    MenuItem::new(format!("add:{at}"), kind.title.clone())
+                .map(|kind| {
+                    let id = format!("add:{}:{}{}", kind.plugin.len(), kind.plugin, kind.widget);
+                    MenuItem::new(id, kind.title.clone())
                         .icon(kind.icon.clone())
                         .hint(kind.maker.clone())
                         .disabled(self.layout.is_full())
@@ -96,6 +102,9 @@ impl Board {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let Some(menu) = self.menu().cloned() else {
+            return;
+        };
         let lang = Theme::of(cx).lang;
         let mut groups = id.map(|id| self.for_widget(id, lang)).unwrap_or_default();
         let mut whole = Vec::new();
@@ -111,8 +120,7 @@ impl Board {
         let name = id.map_or_else(|| Word::Board.shared(lang), |id| self.name_of(id));
         self.menu_for = id.map(str::to_owned);
         let spec = MenuSpec::new(name, groups);
-        self.menu
-            .update(cx, |menu, cx| menu.open(spec, place, window, cx));
+        menu.update(cx, |menu, cx| menu.open(spec, place, window, cx));
     }
 
     pub(super) fn open_adding(
@@ -121,11 +129,13 @@ impl Board {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let Some(menu) = self.menu().cloned() else {
+            return;
+        };
         let mut spec = MenuSpec::new(Word::Add.shared(Theme::of(cx).lang), vec![self.addable()]);
         spec.search = self.kinds.len() >= SEARCH_FROM;
         self.menu_for = None;
-        self.menu
-            .update(cx, |menu, cx| menu.toggle(spec, place, window, cx));
+        menu.update(cx, |menu, cx| menu.toggle(spec, place, window, cx));
     }
 
     pub(super) fn picked(
@@ -134,16 +144,16 @@ impl Board {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(at) = picked.strip_prefix("add:") {
-            let kind = at
-                .parse()
-                .ok()
-                .and_then(|at: usize| self.kinds.get(at))
-                .cloned();
-            if let Some(kind) = kind {
+        if self.is_picture() {
+            return;
+        }
+        if let Some((plugin, widget)) = picked.strip_prefix("add:").and_then(ids) {
+            if !self.layout.is_full() && self.kind(plugin, widget).is_some() {
                 self.edit(true, cx);
-                self.add(&kind.plugin, &kind.widget, None, cx);
-                window.focus(&self.focus, cx);
+                if self.is_editing {
+                    self.add(plugin, widget, None, cx);
+                    window.focus(&self.focus, cx);
+                }
             }
             return;
         }

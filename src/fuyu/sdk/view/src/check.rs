@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use crate::{Button, Field, List, Menu, MenuGroup, Node, Row, Table, Timeline};
+use crate::{Button, Columns, Control, Field, List, Menu, MenuGroup, Node, Opt, Playhead, Row, Selection, Table, TimedLine, Timeline};
 
 /// 一棵树最多多少个节点。列表里直接带的行也算。
 pub const NODE_LIMIT: usize = 500;
@@ -16,6 +16,13 @@ pub const ROWS_PER_ASK: u32 = 60;
 /// 一个菜单最多多少项，子页里的也算。
 pub const MENU_LIMIT: usize = 100;
 
+const FORM_ITEMS: usize = 100;
+const GRID_COLUMNS: u32 = 32;
+const CHART_SERIES: usize = 32;
+const CHART_POINTS: usize = 16_384;
+const CHART_CELLS: usize = 32_768;
+const LAST_MILLIS: u64 = (1 << 53) - 1;
+
 /// 树为什么不能画。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Broken {
@@ -29,6 +36,14 @@ pub enum Broken {
     /// 能点的东西没有读屏名字。
     Unnamed(&'static str),
     TooManyItems,
+    TooManyFormItems,
+    InvalidColumns,
+    ChartTooLarge,
+    InvalidTime,
+    InvalidCanvas,
+    InvalidChat,
+    InvalidSprite,
+    InvalidImage,
     /// 列表的行里放了提示条。
     ToastInRow,
     TooManyLines,
@@ -46,6 +61,14 @@ impl std::fmt::Display for Broken {
             Broken::NestedList => write!(f, "列表的行里不能再放列表"),
             Broken::Unnamed(kind) => write!(f, "能点的{kind}没有读屏名字"),
             Broken::TooManyItems => write!(f, "菜单超过 {MENU_LIMIT} 项"),
+            Broken::TooManyFormItems => write!(f, "表单小列表超过 {FORM_ITEMS} 项"),
+            Broken::InvalidColumns => write!(f, "宫格须设置 1 到 {GRID_COLUMNS} 列，或指定有限的正列宽"),
+            Broken::ChartTooLarge => write!(f, "图表最多 {CHART_SERIES} 组，每组最多 {CHART_POINTS} 点，组数乘最长点数不能超过 {CHART_CELLS}"),
+            Broken::InvalidImage => write!(f, "图片网址或二维码内容不合要求"),
+            Broken::InvalidSprite => write!(f, "雪碧图的图集、格子或动作帧不合要求"),
+            Broken::InvalidChat => write!(f, "对话的轮次、内容块或追加片段不合要求"),
+            Broken::InvalidCanvas => write!(f, "画布尺寸、绘图指令或裁剪范围不合要求"),
+            Broken::InvalidTime => write!(f, "走字时刻超过 {LAST_MILLIS} 毫秒"),
             Broken::ToastInRow => write!(f, "列表的行里不能放提示条"),
             Broken::TooManyLines => write!(f, "表格超过 {TABLE_LIMIT} 行"),
             Broken::Misplaced(kind, place) => write!(f, "{place}里不能放{kind}"),
@@ -56,7 +79,18 @@ impl std::fmt::Display for Broken {
 impl std::error::Error for Broken {}
 
 fn menu(menu: &Menu) -> Result<(), Broken> {
+    if blank(&menu.name) || blank(&menu.label) {
+        return Err(Broken::Unnamed("菜单"));
+    }
     items(&menu.groups, 1, &mut BTreeSet::new())
+}
+
+fn blank(text: &str) -> bool {
+    !text.is_empty() && text.trim().is_empty()
+}
+
+fn named_options(items: &[Opt]) -> Result<(), Broken> {
+    if items.iter().any(|item| item.label.trim().is_empty()) { Err(Broken::Unnamed("选项")) } else { Ok(()) }
 }
 
 fn items<'a>(groups: &'a [MenuGroup], depth: usize, seen: &mut BTreeSet<&'a str>) -> Result<(), Broken> {
@@ -64,7 +98,7 @@ fn items<'a>(groups: &'a [MenuGroup], depth: usize, seen: &mut BTreeSet<&'a str>
         return Err(Broken::TooDeep);
     }
     for item in groups.iter().flat_map(|group| &group.items) {
-        if item.label.is_empty() {
+        if item.label.trim().is_empty() {
             return Err(Broken::Unnamed("菜单项"));
         }
         if !seen.insert(&item.id) {
@@ -88,6 +122,7 @@ fn stateful(node: &Node) -> Option<&'static str> {
         Node::Form(_) => "表单",
         Node::List(_) => "列表",
         Node::Table(_) => "表格",
+        Node::Chat(_) => "对话",
         Node::Timeline(_) => "时间线",
         Node::Viewer(_) => "看图框",
         Node::Popover(_) => "弹层",
@@ -116,7 +151,40 @@ pub fn check_rows(rows: &[Row]) -> Result<(), Broken> {
     }
     let mut walk = Walk { inside: None, nodes: 0, ids: BTreeSet::new(), toasts: BTreeSet::new() };
     unique(rows.iter().map(|row| row.id.as_str()))?;
-    rows.iter().try_for_each(|row| walk.row(row, 1))
+    rows.iter().try_for_each(|row| walk.row(row, 1, false))
+}
+
+impl Row {
+    /// 收到分页时，按所在列表能否选中行补查读屏名字。
+    pub fn check_title(&self, selectable: bool) -> Result<(), Broken> {
+        if (selectable || !self.on.is_empty() || !self.children.is_empty()) && self.title.iter().all(|span| span.text.trim().is_empty()) {
+            return Err(Broken::Unnamed("行"));
+        }
+        Ok(())
+    }
+}
+
+impl TimedLine {
+    /// 页面和收起条上的走字都要能用浮点数精确表示每一毫秒。
+    pub fn check_time(&self) -> Result<(), Broken> {
+        if self.from > LAST_MILLIS || self.until.is_some_and(|end| end > LAST_MILLIS)
+            || self.words.iter().any(|word| word.from > LAST_MILLIS || word.until > LAST_MILLIS)
+        {
+            return Err(Broken::InvalidTime);
+        }
+        Ok(())
+    }
+}
+
+impl Playhead {
+    /// 检查播放位置和开始计时的时刻。
+    pub fn check_time(&self) -> Result<(), Broken> {
+        match self {
+            Self::At(millis) if *millis > LAST_MILLIS => Err(Broken::InvalidTime),
+            Self::Walking { millis, at, .. } if *millis > LAST_MILLIS || *at > LAST_MILLIS => Err(Broken::InvalidTime),
+            _ => Ok(()),
+        }
+    }
 }
 
 fn unique<'a>(ids: impl IntoIterator<Item = &'a str>) -> Result<(), Broken> {
@@ -138,14 +206,34 @@ impl Walk {
     }
 
     fn button(&mut self, button: &Button) -> Result<(), Broken> {
-        if button.label.is_empty() && button.name.is_empty() { Err(Broken::Unnamed("按钮")) } else { Ok(()) }
+        let name = if button.name.is_empty() { &button.label } else { &button.name };
+        if name.trim().is_empty() || blank(&button.confirm) { Err(Broken::Unnamed("按钮")) } else { Ok(()) }
     }
 
-    fn row(&mut self, row: &Row, depth: usize) -> Result<(), Broken> {
+    fn field(&mut self, field: &Field) -> Result<(), Broken> {
         self.count()?;
-        if !row.on.is_empty() && row.title.iter().all(|span| span.text.is_empty()) {
-            return Err(Broken::Unnamed("行"));
+        if field.title.trim().is_empty() {
+            return Err(Broken::Unnamed("表单行"));
         }
+        match &field.control {
+            Control::List { items, .. } => {
+                let reset = field.default.as_ref().and_then(|value| value.as_array()).map_or(0, Vec::len);
+                let count = items.len().max(reset);
+                if count > FORM_ITEMS {
+                    return Err(Broken::TooManyFormItems);
+                }
+                (0..count).try_for_each(|_| self.count())
+            }
+            Control::Button { label, .. } if label.trim().is_empty() => Err(Broken::Unnamed("表单按钮")),
+            Control::Choice { options: items, .. } | Control::Multi { options: items, .. }
+            | Control::Select { options: items, .. } | Control::Switches { options: items, .. } => named_options(items),
+            _ => Ok(()),
+        }
+    }
+
+    fn row(&mut self, row: &Row, depth: usize, selectable: bool) -> Result<(), Broken> {
+        self.count()?;
+        row.check_title(selectable)?;
         self.maybe(row.lead.as_deref(), depth + 1, true)?;
         self.all(&row.meta, depth + 1, true)?;
         self.maybe(row.extra.as_deref(), depth + 1, true)?;
@@ -163,9 +251,19 @@ impl Walk {
         if list.total > LIST_LIMIT {
             return Err(Broken::TooManyRows);
         }
+        if let Some(cells) = list.cells {
+            match cells.columns {
+                Columns::Count(count) if !(1..=GRID_COLUMNS).contains(&count) => return Err(Broken::InvalidColumns),
+                Columns::Least(width) if !width.is_finite() || width <= 0.0 => return Err(Broken::InvalidColumns),
+                _ => {}
+            }
+        }
+        if list.groups.iter().any(|group| group.title.trim().is_empty()) {
+            return Err(Broken::Unnamed("列表分组"));
+        }
         unique(list.rows.iter().map(|row| row.id.as_str()))?;
         unique(list.groups.iter().map(|group| group.id.as_str()))?;
-        list.rows.iter().try_for_each(|row| self.row(row, depth + 1))?;
+        list.rows.iter().try_for_each(|row| self.row(row, depth + 1, list.selection != Selection::None))?;
         self.maybe(list.empty.as_deref(), depth + 1, false)
     }
 
@@ -184,8 +282,13 @@ impl Walk {
         if table.rows.len() > TABLE_LIMIT {
             return Err(Broken::TooManyLines);
         }
-        if table.columns.iter().any(|column| column.title.is_empty()) {
+        if table.columns.iter().any(|column| column.title.trim().is_empty()) {
             return Err(Broken::Unnamed("表格列"));
+        }
+        for row in &table.rows {
+            if (!table.on_pick.is_empty() || !row.on.is_empty()) && row.cells.first().is_none_or(|cell| cell.text.trim().is_empty()) {
+                return Err(Broken::Unnamed("表格行"));
+            }
         }
         unique(table.columns.iter().map(|column| column.id.as_str()))?;
         unique(table.rows.iter().map(|row| row.id.as_str()))?;
@@ -204,7 +307,7 @@ impl Walk {
         unique(timeline.moments.iter().map(|moment| moment.id.as_str()))?;
         for moment in &timeline.moments {
             self.count()?;
-            if !moment.on.is_empty() && moment.title.iter().all(|span| span.text.is_empty()) {
+            if (!moment.on.is_empty() || !moment.inside.is_empty()) && moment.title.iter().all(|span| span.text.trim().is_empty()) {
                 return Err(Broken::Unnamed("时刻"));
             }
             self.all(&moment.meta, depth + 1, true)?;
@@ -231,29 +334,36 @@ impl Walk {
         }
         match node {
             Node::Stack(stack) => {
-                if !stack.on.is_empty() && stack.name.is_empty() {
+                if (!stack.on.is_empty() && stack.name.trim().is_empty()) || (stack.open.is_some() && stack.title.trim().is_empty()) {
                     return Err(Broken::Unnamed("区块"));
                 }
                 self.all(&stack.children, depth + 1, in_row)
             }
             Node::Button(button) => self.button(button),
             Node::Empty(empty) => empty.action.as_deref().map_or(Ok(()), |button| self.button(button)),
-            Node::Toggle(toggle) if toggle.label.is_empty() => Err(Broken::Unnamed("开关")),
-            Node::Choice(choice) if choice.name.is_empty() => Err(Broken::Unnamed("选项组")),
-            Node::Select(select) if select.name.is_empty() => Err(Broken::Unnamed("下拉")),
-            Node::Choice(choice) => unique(choice.options.iter().map(|option| option.id.as_str())),
-            Node::Select(select) => unique(select.options.iter().map(|option| option.id.as_str())),
+            Node::Toggle(toggle) if toggle.label.trim().is_empty() => Err(Broken::Unnamed("开关")),
+            Node::Choice(choice) if choice.name.trim().is_empty() => Err(Broken::Unnamed("选项组")),
+            Node::Select(select) if select.name.trim().is_empty() => Err(Broken::Unnamed("下拉")),
+            Node::Choice(choice) => {
+                named_options(&choice.options)?;
+                unique(choice.options.iter().map(|option| option.id.as_str()))
+            }
+            Node::Select(select) => {
+                named_options(&select.options)?;
+                unique(select.options.iter().map(|option| option.id.as_str()))
+            }
+            Node::Tabs(tabs) if blank(&tabs.name) || tabs.items.iter().any(|tab| tab.label.trim().is_empty()) => Err(Broken::Unnamed("标签页")),
             Node::Tabs(tabs) => unique(tabs.items.iter().map(|tab| tab.id.as_str())),
-            Node::Slider(slider) if slider.name.is_empty() => Err(Broken::Unnamed("滑条")),
+            Node::Slider(slider) if slider.name.trim().is_empty() => Err(Broken::Unnamed("滑条")),
             Node::Textarea(area) => {
-                if area.name.is_empty() {
+                if area.name.trim().is_empty() {
                     return Err(Broken::Unnamed("输入框"));
                 }
                 self.id(&area.key)
             }
-            Node::Viewer(viewer) if viewer.name.is_empty() => Err(Broken::Unnamed("看图框")),
+            Node::Viewer(viewer) if viewer.name.trim().is_empty() => Err(Broken::Unnamed("看图框")),
             Node::Input(input) => {
-                if input.name.is_empty() {
+                if input.name.trim().is_empty() {
                     return Err(Broken::Unnamed("输入框"));
                 }
                 self.id(&input.key)?;
@@ -261,34 +371,50 @@ impl Walk {
                 self.maybe(input.after.as_deref(), depth + 1, in_row)
             }
             Node::Form(form) => {
-                let fields: Vec<&Field> = form.sections.iter().flat_map(|section| &section.rows).collect();
-                if fields.iter().any(|field| field.title.is_empty()) {
-                    return Err(Broken::Unnamed("表单行"));
-                }
-                unique(fields.iter().map(|field| field.key.as_str()))?;
-                fields.iter().try_for_each(|_| self.count())
+                let fields = || form.sections.iter().flat_map(|section| &section.rows);
+                fields().try_for_each(|field| self.field(field))?;
+                unique(fields().map(|field| field.key.as_str()))
             }
             Node::List(list) => self.list(list, depth, in_row),
-            Node::Image(image) if image.name.is_empty() => Err(Broken::Unnamed("图片")),
+            Node::Image(image) => image.check(),
             Node::Menu(made) => menu(made),
             Node::Popover(popover) => {
-                if popover.name.is_empty() {
+                if popover.name.trim().is_empty() {
                     return Err(Broken::Unnamed("弹层"));
                 }
                 self.node(&popover.trigger, depth + 1, in_row)?;
                 self.node(&popover.content, depth + 1, in_row)
             }
             Node::Toast(_) if in_row => Err(Broken::ToastInRow),
-            Node::Toast(toast) if toast.text.is_empty() => Err(Broken::Unnamed("提示条")),
+            Node::Toast(toast) if toast.text.trim().is_empty() || blank(&toast.label) => Err(Broken::Unnamed("提示条")),
             Node::Toast(toast) => {
                 if self.toasts.insert(toast.id.clone()) { Ok(()) } else { Err(Broken::DuplicateId(toast.id.clone())) }
             }
             Node::Table(table) => self.table(table, depth, in_row),
             Node::Timeline(timeline) => self.timeline(timeline, depth, in_row),
-            Node::Calendar(calendar) if calendar.name.is_empty() => Err(Broken::Unnamed("月历")),
-            Node::Chart(chart) if chart.name.is_empty() => Err(Broken::Unnamed("图表")),
-            Node::TimedText(timed) if timed.name.is_empty() => Err(Broken::Unnamed("走字")),
-            Node::Preview(preview) if preview.name.is_empty() => Err(Broken::Unnamed("预览")),
+            Node::Calendar(calendar) if calendar.name.trim().is_empty() => Err(Broken::Unnamed("月历")),
+            Node::Chat(_) if in_row => Err(Broken::Misplaced("对话", ROW)),
+            Node::Chat(chat) => {
+                chat.check()?;
+                self.id(&chat.id)
+            }
+            Node::Sprite(sprite) => sprite.check(),
+            Node::Canvas(board) => board.check(),
+            Node::Chart(chart) if chart.name.trim().is_empty() => Err(Broken::Unnamed("图表")),
+            Node::Chart(chart) => {
+                let groups = chart.series.len();
+                let longest = chart.series.iter().map(|one| one.values.len()).max().unwrap_or(0);
+                if groups > CHART_SERIES || longest > CHART_POINTS || groups.saturating_mul(longest) > CHART_CELLS {
+                    return Err(Broken::ChartTooLarge);
+                }
+                Ok(())
+            }
+            Node::TimedText(timed) if timed.name.trim().is_empty() => Err(Broken::Unnamed("走字")),
+            Node::TimedText(timed) => {
+                timed.playhead.check_time()?;
+                timed.lines.iter().try_for_each(TimedLine::check_time)
+            }
+            Node::Preview(preview) if preview.name.trim().is_empty() => Err(Broken::Unnamed("预览")),
             Node::Preview(preview) => self.within(PREVIEW, &preview.content, depth + 1),
             _ => Ok(()),
         }

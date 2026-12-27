@@ -28,7 +28,7 @@ fn build_trail(state: &Countdown, today: &str, cx: &Cx<Act>) -> Option<Trail> {
         Reading::Past(_) if settings.past_mode == PastMode::Dim => Tone::Dim,
         _ => Tone::Plain,
     };
-    Some(Trail { icon, text, name, tone, level: Level::Ambient, ..Trail::default() })
+    Some(Trail::new().with_icon(icon).with_text(text).with_name(name).with_tone(tone).with_level(Level::Ambient))
 }
 
 pub fn place(state: &Countdown, today: &str, cx: &mut Cx<Act>) {

@@ -36,7 +36,7 @@ pub async fn put(shelf: &Shared, fs: &dyn Fs, paths: Vec<String>) -> Result<(Add
     let (missing, found): (Vec<_>, Vec<_>) = looked.into_iter().partition(|one| one.state == State::Missing);
     refused.extend(missing.into_iter().map(|one| one.path));
     let put = shelf.lock().put(found, now());
-    Ok((Added { ids: put.ids, refused }, put.pushed_out))
+    Ok((Added::new().with_ids(put.ids).with_refused(refused), put.pushed_out))
 }
 
 impl shelf::FileShelf for Server {

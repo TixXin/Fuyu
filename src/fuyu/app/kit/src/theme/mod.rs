@@ -1,5 +1,6 @@
 mod color;
 mod fonts;
+mod ground;
 mod motion;
 pub mod openings;
 mod palette;
@@ -14,12 +15,13 @@ use gpui::{App, Hsla, SharedString};
 pub(crate) use color::best_on;
 pub use color::{contrast, hex, legible, over};
 pub use fonts::with_latin_letters;
+pub use ground::Ground;
 pub use motion::Motion;
-pub(crate) use motion::ease_out;
+pub(crate) use motion::{ease_out, slide, travel};
 pub use palette::Palette;
 pub use scale::{Radius, Size, unit};
-pub use scope::{Scope, scope};
-pub(crate) use scope::{Area, area, layer, lively, pressed_layer};
+pub use scope::{PopupStack, Scope, scope};
+pub(crate) use scope::{Area, area, layer, lively, popup_layer, popups, pressed_layer};
 
 use crate::words::Lang;
 
@@ -108,6 +110,7 @@ impl Default for Spec {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Theme {
+    source: Spec,
     pub look: Look,
     pub skin: Skin,
     pub lang: Lang,
@@ -123,6 +126,7 @@ pub struct Theme {
 impl Theme {
     pub fn new(spec: &Spec) -> Self {
         Self {
+            source: spec.clone(),
             look: spec.look,
             skin: spec.skin,
             lang: spec.lang,
@@ -134,6 +138,16 @@ impl Theme {
             zone: spec.zone.clone(),
             contrast: spec.contrast,
         }
+    }
+
+    pub fn with_look(&self, look: Look) -> Self {
+        let mut made = self.clone();
+        if look != self.look {
+            made.look = look;
+            made.source.look = look;
+            made.colors = Palette::new(&made.source);
+        }
+        made
     }
 
     pub fn of(cx: &App) -> Rc<Self> {

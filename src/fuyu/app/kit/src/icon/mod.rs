@@ -9,11 +9,14 @@ const LOST: &str = "image-off";
 const SPIN_FPS: f32 = 30.0;
 const CORNER: f32 = 0.6;
 
+pub type FetchSvg = Arc<dyn Fn(&mut App) -> Option<Arc<[u8]>> + Send + Sync>;
+
 #[derive(Clone)]
 pub enum IconSource {
     Name(SharedString),
     Emoji(SharedString),
     Svg(Arc<[u8]>),
+    DeferredSvg(SharedString, FetchSvg),
     Picture(Arc<RenderImage>),
     Key(SharedString),
     FileType(SharedString),
@@ -24,6 +27,7 @@ impl PartialEq for IconSource {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Name(one), Self::Name(two)) | (Self::Emoji(one), Self::Emoji(two)) | (Self::FileType(one), Self::FileType(two)) | (Self::Key(one), Self::Key(two)) => one == two,
+            (Self::DeferredSvg(one, _), Self::DeferredSvg(two, _)) => one == two,
             (Self::Svg(one), Self::Svg(two)) => one == two,
             (Self::Picture(one), Self::Picture(two)) => Arc::ptr_eq(one, two),
             (Self::Swatch(one), Self::Swatch(two)) => one == two,
@@ -37,6 +41,7 @@ impl std::fmt::Debug for IconSource {
         match self {
             Self::Name(name) => write!(out, "Name({name})"),
             Self::Emoji(emoji) => write!(out, "Emoji({emoji})"),
+            Self::DeferredSvg(key, _) => write!(out, "DeferredSvg({key})"),
             Self::Svg(bytes) => write!(out, "Svg({} bytes)", bytes.len()),
             Self::Picture(_) => write!(out, "Picture"),
             Self::Key(_) => write!(out, "Key"),
@@ -83,12 +88,14 @@ pub struct Icon {
     paint: Option<Paint>,
     badge: Option<BadgeKind>,
     spin: bool,
+    scale: f32,
+    turn: f32,
     name: SharedString,
 }
 
 impl Icon {
     pub fn new(source: impl Into<IconSource>) -> Self {
-        Self { source: source.into(), size: Size::M, paint: None, badge: None, spin: false, name: SharedString::default() }
+        Self { source: source.into(), size: Size::M, paint: None, badge: None, spin: false, scale: 1.0, turn: 0.0, name: SharedString::default() }
     }
 
     pub fn size(mut self, size: Size) -> Self {
@@ -111,6 +118,16 @@ impl Icon {
         self
     }
 
+    pub fn scale(mut self, scale: f32) -> Self {
+        self.scale = scale;
+        self
+    }
+
+    pub fn turn(mut self, turn: f32) -> Self {
+        self.turn = turn;
+        self
+    }
+
     pub fn name(mut self, name: impl Into<SharedString>) -> Self {
         self.name = name.into();
         self
@@ -123,6 +140,9 @@ impl Icon {
             let shape = shape.size(size).flex_none().text_color(color);
             if self.spin {
                 shape.with_timed_transformation(TimedTransformation::rotation(theme.motion.spin, Transformation::default()).with_max_fps(SPIN_FPS)).into_any_element()
+            } else if (self.scale - 1.0).abs() > f32::EPSILON || self.turn.abs() > f32::EPSILON {
+                let made = Transformation::scale(gpui::size(self.scale, self.scale)).with_rotation(gpui::percentage(self.turn.rem_euclid(1.0)));
+                shape.with_transformation(made).into_any_element()
             } else {
                 shape.into_any_element()
             }
@@ -131,6 +151,10 @@ impl Icon {
             IconSource::Name(name) => line(svg().path(icon_path(if has_icon(name) { name } else { UNKNOWN }))),
             IconSource::FileType(ending) => line(svg().path(icon_path(file_icon(ending)))),
             IconSource::Svg(bytes) => line(svg().data(bytes)),
+            IconSource::DeferredSvg(_, fetch) => match fetch(cx) {
+                Some(bytes) => line(svg().data(&bytes)),
+                None => div().size(size).flex_none().into_any_element(),
+            },
             IconSource::Emoji(emoji) => div().size(size).flex_none().flex().items_center().justify_center().text_size(size * 0.86).line_height(size).child(emoji.clone()).into_any_element(),
             IconSource::Picture(picture) => img(Arc::clone(picture)).size(size).flex_none().object_fit(ObjectFit::Contain).into_any_element(),
             IconSource::Key(key) => match fetched(key, size, window, cx) {

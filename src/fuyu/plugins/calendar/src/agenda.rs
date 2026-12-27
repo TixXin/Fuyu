@@ -56,7 +56,7 @@ pub fn todo_events(todos: &[Todo], today: i64, offset: i32, calendar: &str) -> V
         .filter(|todo| !todo.completed)
         .filter_map(|todo| {
             let event = timed_event(&todo.title, todo.time.as_deref(), midnight)?;
-            let event = Event { uid: format!("todo:{}", todo.id), calendar: calendar.to_owned(), ..event };
+            let event = event.with_uid(format!("todo:{}", todo.id)).with_calendar(calendar.to_owned());
             Some(Shown { calendars: vec![event.calendar.clone()], event, todo: true })
         })
         .collect()
@@ -70,14 +70,12 @@ pub fn scheduled_events(todos: &[Todo], offset: i32, calendar: &str, timed: bool
         .filter_map(|todo| {
             let day = parse_date(&todo.date)?;
             let midnight = day * DAY_MS - shift;
-            let event = timed_event(&todo.title, todo.time.as_deref(), midnight).filter(|_| timed).unwrap_or_else(|| Event {
-                title: todo.title.trim().to_owned(),
-                start_ms: midnight,
-                end_ms: midnight + DAY_MS,
-                all_day: true,
-                ..Event::default()
-            });
-            let event = Event { uid: format!("scheduled:{}", todo.id), calendar: calendar.to_owned(), ..event };
+            let event = timed_event(&todo.title, todo.time.as_deref(), midnight).filter(|_| timed).unwrap_or_else(|| Event::new()
+                .with_title(todo.title.trim().to_owned())
+                .with_start_ms(midnight)
+                .with_end_ms(midnight + DAY_MS)
+                .with_all_day(true));
+            let event = event.with_uid(format!("scheduled:{}", todo.id)).with_calendar(calendar.to_owned());
             Some(Shown { calendars: vec![event.calendar.clone()], event, todo: true })
         })
         .collect()
@@ -91,13 +89,11 @@ fn timed_event(written: &str, set: Option<&str>, midnight: i64) -> Option<Event>
     let link = https_links(body).next().map(str::to_owned);
     let without = link.as_deref().map(|link| body.replacen(link, "", 1));
     let title = without.map(|title| title.trim().to_owned()).filter(|title| !title.is_empty());
-    Some(Event {
-        title: title.unwrap_or_else(|| body.to_owned()),
-        start_ms: midnight + start,
-        end_ms: midnight + end.unwrap_or(start + 30 * MINUTE_MS),
-        meeting_link: link,
-        ..Event::default()
-    })
+    Some(Event::new()
+        .with_title(title.unwrap_or_else(|| body.to_owned()))
+        .with_start_ms(midnight + start)
+        .with_end_ms(midnight + end.unwrap_or(start + 30 * MINUTE_MS))
+        .with_meeting_link(link))
 }
 
 fn all_in(calendars: &[String], listed: &[String]) -> bool {

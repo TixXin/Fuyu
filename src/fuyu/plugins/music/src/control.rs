@@ -51,13 +51,13 @@ pub struct Intent {
 pub async fn give(sessions: Arc<dyn MediaSession>, route: Route, command: Command) -> Result<(), Failure> {
     let caller = Caller::default();
     match (route, command) {
-        (Route::Session(id), Command::PlayPause) => sessions.play_pause(caller, Target { id }).await,
-        (Route::Session(id), Command::Next) => sessions.next(caller, Target { id }).await,
-        (Route::Session(id), Command::Previous) => sessions.previous(caller, Target { id }).await,
-        (Route::Session(id), Command::Seek(position_ms)) => sessions.seek(caller, Seek { id, position_ms }).await,
-        (Route::Keys, Command::PlayPause) => sessions.press(caller, Press { key: Key::PlayPause }).await,
-        (Route::Keys, Command::Next) => sessions.press(caller, Press { key: Key::Next }).await,
-        (Route::Keys, Command::Previous) => sessions.press(caller, Press { key: Key::Previous }).await,
+        (Route::Session(id), Command::PlayPause) => sessions.play_pause(caller, Target::new().with_id(id)).await,
+        (Route::Session(id), Command::Next) => sessions.next(caller, Target::new().with_id(id)).await,
+        (Route::Session(id), Command::Previous) => sessions.previous(caller, Target::new().with_id(id)).await,
+        (Route::Session(id), Command::Seek(position_ms)) => sessions.seek(caller, Seek::new(position_ms).with_id(id)).await,
+        (Route::Keys, Command::PlayPause) => sessions.press(caller, Press::new(Key::PlayPause)).await,
+        (Route::Keys, Command::Next) => sessions.press(caller, Press::new(Key::Next)).await,
+        (Route::Keys, Command::Previous) => sessions.press(caller, Press::new(Key::Previous)).await,
         (Route::Keys, Command::Seek(_)) | (Route::Nothing, _) => {
             Err(Failure::new(Failure::UNSUPPORTED, "this player cannot be controlled"))
         }

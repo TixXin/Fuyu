@@ -48,7 +48,7 @@ impl Playback {
     pub fn playhead(&self, now_ms: u64, total_ms: u64, looping: bool) -> Playhead {
         let pos = self.current_position_ms(now_ms, total_ms, looping);
         if self.is_walking(total_ms) && (looping || pos < total_ms) {
-            Playhead::Walking { millis: pos, at: now_ms, rate: 1.0 }
+            Playhead::walking(pos, now_ms, 1.0)
         } else {
             Playhead::At(pos)
         }

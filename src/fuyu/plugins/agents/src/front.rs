@@ -59,11 +59,11 @@ impl Agents {
         if asked.is_empty() {
             return;
         }
-        let keys: Vec<Key> = asked.iter().map(|one| Key { agent: one.agent.clone(), id: one.id.clone() }).collect();
+        let keys: Vec<Key> = asked.iter().map(|one| Key::new(one.agent.clone(), one.id.clone())).collect();
         let sessions = asked.into_iter().map(jump::goto).collect();
         let terminals = cx.service::<TerminalsV1>();
         cx.run(
-            async move { terminals.in_front(Caller::default(), Sessions { sessions }).await.unwrap_or_default() },
+            async move { terminals.in_front(Caller::default(), Sessions::new(sessions)).await.unwrap_or_default() },
             move |front| Act::InFront(keys.clone(), front),
         );
     }
@@ -79,7 +79,7 @@ impl Agents {
             for child in known {
                 let its = child.agent == parent.agent && child.parent_id == parent.id && child.host == parent.host;
                 if its && child.unseen {
-                    self.book.see(&Key { agent: child.agent.clone(), id: child.id.clone() });
+                    self.book.see(&Key::new(child.agent.clone(), child.id.clone()));
                 }
             }
         }

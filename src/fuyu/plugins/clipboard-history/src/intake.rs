@@ -35,7 +35,7 @@ pub fn files_hash(paths: &[String]) -> String {
 }
 
 async fn size(blob: &dyn Blob, id: u64) -> Result<u64, Failure> {
-    blob.size(Caller::default(), Id { id }).await
+    blob.size(Caller::default(), Id::new(id)).await
 }
 
 struct Text {
@@ -110,8 +110,8 @@ async fn image(id: u64, blob: &dyn Blob, fs: &dyn Fs) -> Result<Option<Incoming>
     };
     let hash = hex(digest);
     let path = format!("{IMAGE_FOLDER}/{hash}.png");
-    fs.create_dir(Caller::default(), At { path: IMAGE_FOLDER.to_owned() }).await?;
-    blob.save(Caller::default(), Save { id, path: path.clone() }).await?;
+    fs.create_dir(Caller::default(), At::new(IMAGE_FOLDER.to_owned())).await?;
+    blob.save(Caller::default(), Save::new(id, path.clone())).await?;
     let image = Image { width, height, byte_size: total, original_path: path, thumbnail_path: String::new() };
     Ok(Some(Incoming::Image { hash, image }))
 }
@@ -155,7 +155,7 @@ async fn read(
 pub async fn release(content: &Content, blob: &dyn Blob) {
     for data in [&content.text, &content.html, &content.image].into_iter().flatten() {
         if let Data::Blob(id) = data
-            && let Err(failure) = blob.release(Caller::default(), Id { id: *id }).await
+            && let Err(failure) = blob.release(Caller::default(), Id::new(*id)).await
         {
             eprintln!("release: {failure}");
         }
@@ -194,7 +194,7 @@ pub async fn take(change: Change, rules: Rules, services: Services) -> Result<Op
     if change.missing.iter().any(|kind| wanted(*kind, &rules)) {
         release(&content, &*blob).await;
         let kinds = change.kinds.into_iter().filter(|kind| wanted(*kind, &rules)).collect();
-        let again = Reread { kinds, include_private: false, seq: Some(change.seq) };
+        let again = Reread::new().with_kinds(kinds).with_include_private(false).with_seq(Some(change.seq));
         match clipboard.read(Caller::default(), again).await {
             Ok(current) if current.private => {
                 release(&current.content, &*blob).await;

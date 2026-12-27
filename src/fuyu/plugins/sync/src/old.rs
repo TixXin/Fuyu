@@ -30,9 +30,7 @@ async fn file_present(fs: &dyn Fs, path: &str) -> Result<bool, String> {
     let statuses = fs
         .stat(
             Caller::default(),
-            Stat {
-                paths: vec![path.to_owned()],
-            },
+            Stat::new(vec![path.to_owned()]),
         )
         .await
         .map_err(|e| e.message)?;
@@ -65,9 +63,7 @@ async fn resolve_old_dir(fs: &dyn Fs, legacy: &dyn Legacy) -> Result<Option<Stri
         let statuses = fs
             .stat(
                 Caller::default(),
-                Stat {
-                    paths: vec![candidate.clone()],
-                },
+                Stat::new(vec![candidate.clone()]),
             )
             .await
             .map_err(|e| e.message)?;
@@ -114,9 +110,7 @@ pub async fn import_old(
         match fs
             .list(
                 Caller::default(),
-                At {
-                    path: old_state_dir.clone(),
-                },
+                At::new(old_state_dir.clone()),
             )
             .await
         {

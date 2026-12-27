@@ -17,7 +17,7 @@ impl Screenshot {
 
     fn remove_file(path: String, cx: &mut Cx<Act>) {
         let fs = cx.service::<FsV1>();
-        cx.send(async move { fs.remove(Caller::default(), Remove { path, recursive: false, permanent: true }).await });
+        cx.send(async move { fs.remove(Caller::default(), Remove::new(path).with_recursive(false).with_permanent(true)).await });
     }
 
     pub(crate) fn prune(&mut self, cx: &mut Cx<Act>) {
@@ -33,12 +33,12 @@ impl Screenshot {
         let full = full_path(cx.data_dir(), &file);
         let (fs, clipboard) = (cx.service::<FsV1>(), cx.service::<ClipboardV1>());
         let work = async move {
-            let states = fs.stat(Caller::default(), Stat { paths: vec![file] }).await?;
+            let states = fs.stat(Caller::default(), Stat::new(vec![file])).await?;
             if states.first().is_some_and(|status| status.state == State::Missing) {
                 return Ok(false);
             }
-            let content = Content { image: Some(Data::Path(full.clone())), files: vec![full], ..Content::default() };
-            clipboard.write(Caller::default(), Write { content, unrecorded: false }).await?;
+            let content = Content::new().with_image(Some(Data::Path(full.clone()))).with_files(vec![full]);
+            clipboard.write(Caller::default(), Write::new(content).with_unrecorded(false)).await?;
             Ok(true)
         };
         cx.run(work, move |copied| Act::Copied(name, copied));
@@ -66,7 +66,7 @@ impl Screenshot {
     pub(crate) fn delete(&self, name: String, cx: &mut Cx<Act>) {
         let Some(path) = self.entry(&name).map(Entry::file) else { return };
         let fs = cx.service::<FsV1>();
-        let remove = Remove { path, recursive: false, permanent: true };
+        let remove = Remove::new(path).with_recursive(false).with_permanent(true);
         cx.run(async move { fs.remove(Caller::default(), remove).await }, move |removed| Act::Removed(name, removed));
     }
 
@@ -79,7 +79,7 @@ impl Screenshot {
 
     pub(crate) fn forget(&self, cx: &mut Cx<Act>) {
         let fs = cx.service::<FsV1>();
-        let remove = Remove { path: FOLDER.to_owned(), recursive: true, permanent: true };
+        let remove = Remove::new(FOLDER.to_owned()).with_recursive(true).with_permanent(true);
         cx.run(async move { fs.remove(Caller::default(), remove).await }, Act::Forgot);
     }
 
@@ -92,7 +92,7 @@ impl Screenshot {
 
     pub(crate) fn open_folder(path: String, cx: &mut Cx<Act>) {
         let shell = cx.service::<ShellIntegrationV1>();
-        cx.send(async move { shell.open(Caller::default(), Open { target: path }).await });
+        cx.send(async move { shell.open(Caller::default(), Open::new(path)).await });
     }
 
     pub(crate) fn read_next(&mut self, cx: &mut Cx<Act>) {
@@ -103,7 +103,7 @@ impl Screenshot {
         let (name, path) = (entry.name.clone(), full_path(cx.data_dir(), &entry.file()));
         self.reading = true;
         let ocr = cx.service::<OcrV1>();
-        let look = Look { source: Source::Path(path), region: None };
+        let look = Look::new(Source::Path(path)).with_region(None);
         cx.run(async move { ocr.recognize(Caller::default(), look).await }, move |text| Act::Read(name, text));
     }
 

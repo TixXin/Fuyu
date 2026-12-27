@@ -75,10 +75,7 @@ fn every_surface_and_state_passes_shared_audit_in_zh_and_en() {
 
         win_fake.act(
             &status_widget(),
-            UserAct {
-                action: Action::of(&Act::ShowWidgetMemoryTop(true)),
-                ..UserAct::default()
-            },
+            UserAct::new(Action::of(&Act::ShowWidgetMemoryTop(true))),
         );
         win_fake.audit(&status_widget());
 
@@ -91,11 +88,7 @@ fn every_surface_and_state_passes_shared_audit_in_zh_and_en() {
         desktop_fake.audit(&page());
 
         let mac_world = World::macos();
-        mac_world.sysinfo.set_battery(Some(BatteryInfo {
-            percent: 12.0,
-            charging: false,
-            plugged_in: false,
-        }));
+        mac_world.sysinfo.set_battery(Some(BatteryInfo::new().with_percent(12.0).with_charging(false).with_plugged_in(false)));
         let mut mac_fake = mac_world
             .fake()
             .system("macos")
@@ -144,11 +137,7 @@ fn responsive_frames_switch_columns_at_600px_adapt_program_rows_and_switch_widge
         "zh-CN",
         "auto",
         &page(),
-        Frame {
-            width: 420,
-            height: 400,
-            dark: true,
-        },
+        Frame::new(420, 400, true),
         true,
     );
     assert!(
@@ -161,11 +150,7 @@ fn responsive_frames_switch_columns_at_600px_adapt_program_rows_and_switch_widge
         "en",
         "auto",
         &page(),
-        Frame {
-            width: 720,
-            height: 400,
-            dark: true,
-        },
+        Frame::new(720, 400, true),
         true,
     );
     assert!(
@@ -178,11 +163,7 @@ fn responsive_frames_switch_columns_at_600px_adapt_program_rows_and_switch_widge
         "zh-CN",
         "single",
         &page(),
-        Frame {
-            width: 720,
-            height: 400,
-            dark: true,
-        },
+        Frame::new(720, 400, true),
         true,
     );
     assert!(!has_stack_key(&forced_single, "monitor-columns"));
@@ -192,11 +173,7 @@ fn responsive_frames_switch_columns_at_600px_adapt_program_rows_and_switch_widge
         "en",
         "double",
         &page(),
-        Frame {
-            width: 420,
-            height: 400,
-            dark: true,
-        },
+        Frame::new(420, 400, true),
         true,
     );
     assert!(has_stack_key(&forced_double, "monitor-columns"));
@@ -206,11 +183,7 @@ fn responsive_frames_switch_columns_at_600px_adapt_program_rows_and_switch_widge
         "en",
         "double",
         &page(),
-        Frame {
-            width: 720,
-            height: 170,
-            dark: true,
-        },
+        Frame::new(720, 170, true),
         true,
     );
     let tall_panel = render_at_frame(
@@ -218,11 +191,7 @@ fn responsive_frames_switch_columns_at_600px_adapt_program_rows_and_switch_widge
         "en",
         "double",
         &page(),
-        Frame {
-            width: 720,
-            height: 460,
-            dark: true,
-        },
+        Frame::new(720, 460, true),
         true,
     );
     let short_rows = list_row_count(&short_panel, PROGRAMS_LIST_ID).expect("short rows");
@@ -235,11 +204,7 @@ fn responsive_frames_switch_columns_at_600px_adapt_program_rows_and_switch_widge
         "en",
         "auto",
         &status_widget(),
-        Frame {
-            width: 208,
-            height: 144,
-            dark: true,
-        },
+        Frame::new(208, 144, true),
         true,
     );
     assert_eq!(list_row_count(&small_widget, WIDGET_APPS_LIST_ID), None);
@@ -249,11 +214,7 @@ fn responsive_frames_switch_columns_at_600px_adapt_program_rows_and_switch_widge
         "en",
         "auto",
         &status_widget(),
-        Frame {
-            width: 320,
-            height: 176,
-            dark: true,
-        },
+        Frame::new(320, 176, true),
         true,
     );
     assert_eq!(list_row_count(&medium_widget, WIDGET_APPS_LIST_ID), Some(5));

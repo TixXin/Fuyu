@@ -121,18 +121,6 @@ export function packaging(identities, more = {}) {
     return commit;
   }
 
-  function bundledPlugins() {
-    return JSON.parse(readFileSync(join(source, "src/fuyu/app/packaging/bundled.json"), "utf8")).plugins;
-  }
-
-  function buildPlugins(cli, into) {
-    for (const name of bundledPlugins()) {
-      const from = join("src/fuyu/plugins", name);
-      const env = { ...process.env, CARGO_ENCODED_RUSTFLAGS: remapFlags(places).join("\x1f") };
-      run(cli, ["plugin", "build", from, "--out", join(into, name), "--target-dir", join(targets, "wasm")], { env });
-    }
-  }
-
   function workspaceVersion() {
     const text = readFileSync(join(source, "src/fuyu/app/Cargo.toml"), "utf8");
     const found = /\[workspace\.package\][^[]*?\nversion = "([^"]+)"/.exec(text);
@@ -156,5 +144,5 @@ export function packaging(identities, more = {}) {
 
   const refuseLeaks = (files) => refuseLocalPaths(files, places);
 
-  return { refuseLeaks, values, identity, targets, out, stage, source, cleaned: [stage, source, fresh], run, cargo, takeCommit, bundledPlugins, buildPlugins, workspaceVersion, stampOf, keepTwo };
+  return { refuseLeaks, values, identity, targets, out, stage, source, cleaned: [stage, source, fresh], run, cargo, takeCommit, workspaceVersion, stampOf, keepTwo };
 }

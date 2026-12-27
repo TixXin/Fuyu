@@ -33,12 +33,11 @@ impl Default for FakeAgents {
             sessions: Mutex::default(),
             opened: Mutex::default(),
             fail: Mutex::default(),
-            landed: Mutex::new(Landed {
-                reach: Reach::Session,
-                app: "Windows Terminal".to_owned(),
-                why: None,
-                extension: String::new(),
-            }),
+            landed: Mutex::new(Landed::new()
+                .with_reach(Reach::Session)
+                .with_app("Windows Terminal".to_owned())
+                .with_why(None)
+                .with_extension(String::new())),
         }
     }
 }
@@ -145,19 +144,16 @@ impl World {
 }
 
 pub fn session(id: &str, status: Status, detail: &str, updated_ms: u64) -> Session {
-    Session {
-        id: id.to_owned(),
-        agent: "claudeCode".to_owned(),
-        title: format!("Task {id}"),
-        folder: "/projects/fuyu".to_owned(),
-        status,
-        detail: detail.to_owned(),
-        started_ms: START_MS - 30_000,
-        updated_ms,
-        turn_ms: START_MS - 20_000,
-        last_prompt: "Run checks".to_owned(),
-        listed: true,
-        unseen: true,
-        ..Session::default()
-    }
+    Session::new(id.to_owned())
+        .with_agent("claudeCode".to_owned())
+        .with_title(format!("Task {id}"))
+        .with_folder("/projects/fuyu".to_owned())
+        .with_status(status)
+        .with_detail(detail.to_owned())
+        .with_started_ms(START_MS - 30_000)
+        .with_updated_ms(updated_ms)
+        .with_turn_ms(START_MS - 20_000)
+        .with_last_prompt("Run checks".to_owned())
+        .with_listed(true)
+        .with_unseen(true)
 }

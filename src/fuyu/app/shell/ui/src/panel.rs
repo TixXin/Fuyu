@@ -7,8 +7,8 @@ use app_kit::{
 };
 use app_shell_core::place::Notch;
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, Context, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, Role, ScrollHandle, SharedString, SpringAnimation,
+    Animation, AnimationExt, AnyElement, App, Bounds, Context, FocusHandle, InteractiveElement, IntoElement,
+    MouseButton, ParentElement, Pixels, Role, ScrollHandle, SharedString, SpringAnimation,
     StatefulInteractiveElement, Styled, Window, canvas, div, prelude::FluentBuilder, px, relative,
     size, transparent_black,
 };
@@ -53,14 +53,65 @@ pub struct Panel<'a> {
     pub turned: bool,
     pub scroll: &'a ScrollHandle,
     pub notch: Option<Notch>,
+    pub share: f32,
+    pub scale: f32,
+}
+
+struct PageFocus {
+    area: FocusHandle,
+    restore: Option<FocusHandle>,
+}
+
+fn protect(
+    island: gpui::WeakEntity<Island>,
+    select: fn(&[Bounds<Pixels>]) -> &[Bounds<Pixels>],
+) -> impl Fn(Vec<Bounds<Pixels>>, &mut Window, &mut App) {
+    move |areas, _, cx| {
+        drop(island.update(cx, |island, _| island.panel_controls(select(&areas))));
+    }
+}
+
+impl Island {
+    pub fn has_panel(&self) -> bool {
+        self.seat().is_some()
+    }
 }
 
 impl Panel<'_> {
-    fn above_page(&self) -> f32 {
-        let header = self.notch.map_or(TOP + HEADER, |notch| {
-            (notch.height as f32).max(LOWEST_HEADER)
+    fn below_header(&self, rem: gpui::Pixels) -> f32 {
+        let header = self.notch.map_or_else(
+            || TOP * self.share + f32::from(unit(HEADER).to_pixels(rem)),
+            |notch| (notch.height as f32).max(LOWEST_HEADER),
+        );
+        (self.height - header).max(0.0)
+    }
+
+    fn page_focus(
+        &self,
+        alone: bool,
+        window: &mut Window,
+        cx: &mut Context<Island>,
+    ) -> FocusHandle {
+        let key = self.active.map_or("", |page| page.key.as_ref());
+        let id = SharedString::from(format!("page-focus-{key}"));
+        let focus = window.use_keyed_state(id, cx, |_, cx| PageFocus {
+            area: cx.focus_handle(),
+            restore: None,
         });
-        header + GAP
+        focus.update(cx, |focus, cx| {
+            if alone {
+                if focus.restore.is_none() && focus.area.contains_focused(window, cx) {
+                    focus.restore = window.focused(cx);
+                }
+            } else if let Some(before) = focus.restore.take() {
+                window.defer(cx, move |window, cx| {
+                    if before.is_rendered(window) {
+                        window.focus(&before, cx);
+                    }
+                });
+            }
+            focus.area.clone()
+        })
     }
 
     pub fn draw(
@@ -71,23 +122,41 @@ impl Panel<'_> {
         cx: &mut Context<Island>,
     ) -> AnyElement {
         let header = self.header(theme, window, cx);
-        let card = self
-            .card
-            .as_ref()
-            .map(|card| card.draw(host, theme, window, cx));
-        let body = self.body(host, theme, window, cx);
+        let rem = window.rem_size() * self.scale;
+        let height = self.below_header(rem);
+        let row = f32::from(theme.control_height(Size::M).to_pixels(rem));
+        let (gap, bottom) = if self.card.is_some() && height < 6.0 * row {
+            (
+                f32::from(theme.space(Size::S).to_pixels(rem)),
+                f32::from(theme.space(Size::M).to_pixels(rem)),
+            )
+        } else {
+            (GAP * self.share, SIDE * self.share)
+        };
+        let available = (height - gap - bottom).max(0.0);
+        let floor = row + f32::from(theme.space(Size::L).to_pixels(rem));
+        let card = self.card.as_ref().map(|card| {
+            window.with_rem_size(Some(rem), |window| {
+                card.place(available, gap + floor, host, theme, window, cx)
+            })
+        });
+        let left = available - card.as_ref().map_or(0.0, |card| card.height + gap);
+        let alone = card.is_some() && left < floor - 1.0;
+        let focus = self.page_focus(alone, window, cx);
+        let body = (!alone).then(|| self.body(host, theme, left, &focus, window, cx));
         lettered(theme)
             .w(px(self.width))
             .h(px(self.height))
-            .px(px(SIDE))
-            .when(self.notch.is_none(), |made| made.pt(px(TOP)))
-            .pb(px(SIDE))
+            .px(px(SIDE * self.share))
+            .when(self.notch.is_none(), |made| made.pt(px(TOP * self.share)))
+            .pb(px(bottom))
             .flex()
             .flex_col()
-            .gap(px(GAP))
+            .gap(px(gap))
             .child(header)
-            .children(card)
-            .child(body)
+            .children(card.map(|card| card.element))
+            .children(body)
+            .on_children_prepainted(protect(cx.weak_entity(), |rows| &rows[1..]))
             .into_any_element()
     }
 
@@ -214,9 +283,14 @@ impl Panel<'_> {
         let pages = half()
             .child(measure.absolute().size_full())
             .child(tabs(&self.pages, self.active, room, theme, cx))
+            .on_children_prepainted(protect(island.clone(), |pages| &pages[1..2]))
             .child(blank("blank", cx));
-        let row = div().w_full().flex().flex_none().items_center().child(pages);
+        let row = div().w_full().flex().flex_none().items_center().child(pages)
+            .on_scroll(cx.listener(|island, event, window, cx| {
+                island.page_wheel(event, true, window, cx);
+            }));
         let buttons = |made: gpui::Div| {
+            let made = made.on_children_prepainted(protect(island.clone(), |row| &row[1..]));
             made.children(self.headers.drain(..).map(|made| {
                 div()
                     .max_h(unit(HEADER))
@@ -267,6 +341,8 @@ impl Panel<'_> {
         &self,
         host: &dyn Host,
         theme: &Theme,
+        height: f32,
+        focus: &FocusHandle,
         window: &mut Window,
         cx: &mut Context<Island>,
     ) -> AnyElement {
@@ -279,14 +355,27 @@ impl Panel<'_> {
             .hint(Word::NoPagesHint.text(theme.lang));
             return centered(empty).into_any_element();
         };
-        let inside = match page.standing {
-            Standing::Ready => {
-                let room = size(
-                    px(self.width - 2.0 * SIDE),
-                    px(self.height - self.above_page() - SIDE),
-                );
-                host.page(page, room, window, cx)
+        let initial = size(
+            px(self.width - 2.0 * SIDE * self.share),
+            px(height.max(0.0)),
+        );
+        let bounds = window.use_keyed_state(
+            SharedString::from(format!("page-room-{}", page.key)), cx, move |_, _| (initial, initial),
+        );
+        let (wanted, measured) = *bounds.read(cx);
+        let room = if wanted == initial { measured } else { initial };
+        let measure = canvas(move |area, _, cx| {
+            if *bounds.read(cx) != (initial, area.size) && area.size.height > px(0.0) {
+                bounds.update(cx, |known, cx| {
+                    *known = (initial, area.size);
+                    if room != area.size {
+                        cx.notify();
+                    }
+                });
             }
+        }, |_, (), _, _| {}).absolute().size_full();
+        let inside = match page.standing {
+            Standing::Ready => host.page(page, room, window, cx),
             Standing::Starting => centered(Empty::new(
                 "starting",
                 EmptyKind::Loading,
@@ -314,6 +403,7 @@ impl Panel<'_> {
         let page_id = SharedString::from(format!("page-{}", page.key));
         let scroller = div()
             .id(page_id)
+            .track_focus(focus)
             .role(Role::TabPanel)
             .aria_label(page.title.clone())
             .size_full()
@@ -335,9 +425,11 @@ impl Panel<'_> {
             .w_full()
             .flex_1()
             .min_h_0()
+            .child(measure)
             .child(shown)
             .children(self.arrow(false, theme, cx))
             .children(self.arrow(true, theme, cx))
+            .on_children_prepainted(protect(cx.weak_entity(), |body| &body[2..]))
             .into_any_element()
     }
 }

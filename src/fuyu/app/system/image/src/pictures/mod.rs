@@ -17,6 +17,7 @@ use app_system_base::{
     path::to_slash,
     place::{self, DataDir, Places},
     replace,
+    reply::{Call, Calls},
     trace::{self, Touch, Tracer, What, record},
 };
 use fuyu_system_image::{
@@ -96,6 +97,7 @@ pub struct Pictures {
     loader: Loader,
     icons: Icons,
     cache: Mutex<Cache>,
+    calls: Calls,
 }
 
 impl Pictures {
@@ -109,6 +111,7 @@ impl Pictures {
                 line: icon::Line::new(icon::of),
             },
             cache: Mutex::default(),
+            calls: Calls::new(4),
         }
     }
 
@@ -124,27 +127,28 @@ impl Pictures {
                 (load::probe_bytes(bytes)?, size)
             }
         };
-        Ok(Info {
-            width,
-            height,
-            format,
-            size,
-        })
+        Ok(Info::new(width, height, format, size))
     }
 
     pub fn run(&self, owner: &str, request: Run) -> Result<Made> {
+        self.run_for(owner, request, &Call::default())
+    }
+
+    fn run_for(&self, owner: &str, request: Run, call: &Call) -> Result<Made> {
         if request.steps.len() > MAX_STEPS {
             return Err(Error::invalid(format!("at most {MAX_STEPS} steps at once")));
         }
         let format = encode::chosen(request.format, &request.output)?;
         let mut picture = self.loader.picture(owner, &request.source)?;
         for step in &request.steps {
+            call.check()?;
             picture = self.apply(owner, picture, step)?;
         }
         let (width, height) = picture.dimensions();
+        call.check()?;
         let data = encode::encode(&picture, format, request.quality)?;
         drop(picture);
-        self.store(owner, (width, height), format, data, &request.output)
+        self.store(owner, (width, height), format, data, &request.output, call)
     }
 
     fn apply(&self, owner: &str, mut picture: RgbaImage, step: &Step) -> Result<RgbaImage> {
@@ -178,6 +182,10 @@ impl Pictures {
     }
 
     pub fn thumbnail(&self, owner: &str, request: Thumbnail) -> Result<Made> {
+        self.thumbnail_for(owner, request, &Call::default())
+    }
+
+    fn thumbnail_for(&self, owner: &str, request: Thumbnail, call: &Call) -> Result<Made> {
         let side = request.side;
         if side == 0 || side > MAX_THUMBNAIL_SIDE {
             return Err(Error::invalid(format!(
@@ -195,10 +203,14 @@ impl Pictures {
             }
             source => shrink(&self.loader.picture(owner, source)?, side)?,
         };
-        self.hand_over(owner, small, &request.output)
+        self.hand_over(owner, small, &request.output, call)
     }
 
     pub fn icon_of(&self, owner: &str, request: IconOf) -> Result<Made> {
+        self.icon_of_for(owner, request, &Call::default())
+    }
+
+    fn icon_of_for(&self, owner: &str, request: IconOf, call: &Call) -> Result<Made> {
         let side = request.side;
         if side == 0 || side > MAX_ICON_SIDE {
             return Err(Error::invalid(format!(
@@ -242,7 +254,7 @@ impl Pictures {
                 png: Arc::new(encode::encode(&picture, Format::Png, None)?),
             })
         })?;
-        self.hand_over(owner, small, &request.output)
+        self.hand_over(owner, small, &request.output, call)
     }
 
     fn cached(&self, key: Key, make: impl FnOnce() -> Result<Small>) -> Result<Small> {
@@ -255,7 +267,7 @@ impl Pictures {
         Ok(small)
     }
 
-    fn hand_over(&self, owner: &str, small: Small, output: &Output) -> Result<Made> {
+    fn hand_over(&self, owner: &str, small: Small, output: &Output, call: &Call) -> Result<Made> {
         let data = Arc::unwrap_or_clone(small.png);
         self.store(
             owner,
@@ -263,6 +275,7 @@ impl Pictures {
             Format::Png,
             data,
             output,
+            call,
         )
     }
 
@@ -273,21 +286,31 @@ impl Pictures {
         format: Format,
         data: Vec<u8>,
         output: &Output,
+        call: &Call,
     ) -> Result<Made> {
-        let mut made = Made {
-            width,
-            height,
-            format,
-            size: data.len() as u64,
-            ..Made::default()
-        };
+        call.check()?;
+        let mut made = Made::new(width, height, format, data.len() as u64);
         match output {
-            Output::Blob => made.blob = Some(self.loader.blobs().put(owner, data)?),
+            Output::Blob => {
+                let blobs = self.loader.blobs();
+                let id = blobs.put(owner, data)?;
+                if let Err(error) = call.check() {
+                    blobs.remove(owner, id);
+                    return Err(error);
+                }
+                made.blob = Some(id);
+            }
             Output::File(written) => {
                 let place = self.loader.places().reach(owner, written, Touch::Write)?;
                 replace::refuse_link(&place.path)?;
-                replace::whole(&place.path, !place.outside, |file| file.write_all(&data))
-                    .map_err(|error| place::failed(&place.path, &error))?;
+                replace::publish(&place.path, !place.outside, true, call, |file| {
+                    for chunk in data.chunks(64 * 1024) {
+                        call.check_io()?;
+                        file.write_all(chunk)?;
+                    }
+                    Ok(())
+                })
+                .map_err(|error| place::failed(&place.path, &error))?;
                 made.path = Some(to_slash(&place.path));
             }
             Output::Inline => {

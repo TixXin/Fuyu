@@ -39,10 +39,14 @@ fn identity(node: &Node) -> String {
         Node::Table(made) => format!("table:{}", made.id),
         Node::Timeline(made) => format!("timeline:{}", made.id),
         Node::Calendar(made) => format!("calendar:{}", made.name),
+        Node::Canvas(made) => format!("canvas:{}", made.name),
+        Node::Chat(made) => format!("chat:{}", made.id),
+        Node::Sprite(made) => format!("sprite:{}", made.name),
         Node::Chart(made) => format!("chart:{}", made.name),
         Node::Waveform(made) => format!("waveform:{}", made.name),
         Node::TimedText(made) => format!("timed:{}", made.name),
         Node::Preview(made) => format!("preview:{}", made.name),
+        _ => "unknown".to_owned(),
     }
 }
 

@@ -6,3 +6,7 @@ pub mod secrets;
 pub mod sysinfo;
 mod turns;
 pub mod volumes;
+
+#[cfg(all(test, windows))]
+#[path = "../../../tests/desktop/win.rs"]
+mod desktop;

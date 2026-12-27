@@ -437,7 +437,7 @@ fn switching_a_service_off_moves_on_and_leaves_one() {
 #[test]
 fn a_full_list_of_engines_makes_room_only_where_one_is_gone() {
     let mut registry = Registry::default();
-    let engine = |index: usize| Engine { id: format!("e{index}"), ..Engine::default() };
+    let engine = |index: usize| Engine::new(format!("e{index}"));
     for index in 0..MAX_ENGINES {
         assert_eq!(registry.put("@a/b", engine(index)), Ok(true));
     }

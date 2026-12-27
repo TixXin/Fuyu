@@ -139,12 +139,11 @@ impl Clock {
 
     pub fn place(&self, now_ms: u64) -> Place {
         let (position_ms, at_ms) = self.held(now_ms).unwrap_or((self.position_ms, self.at_ms));
-        Place {
-            position_ms,
-            at_ms: i64::try_from(at_ms).unwrap_or(i64::MAX),
-            rate: if self.rate > 0.0 { self.rate } else { 1.0 },
-            clock: if self.counted() { From::Counted } else { From::Player },
-            from_start: self.from_start,
-        }
+        Place::new()
+            .with_position_ms(position_ms)
+            .with_at_ms(i64::try_from(at_ms).unwrap_or(i64::MAX))
+            .with_rate(if self.rate > 0.0 { self.rate } else { 1.0 })
+            .with_clock(if self.counted() { From::Counted } else { From::Player })
+            .with_from_start(self.from_start)
     }
 }

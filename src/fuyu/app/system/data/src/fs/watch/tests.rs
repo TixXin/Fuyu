@@ -38,10 +38,7 @@ fn until(mut done: impl FnMut() -> bool) {
 fn subscribe(fs: &Fs, path: &str, recursive: bool, heard: &Heard) -> Flow {
     let ready = || fs.watches().values().filter(|one| one.ready).count();
     let before = ready();
-    let watch = Watch {
-        path: path.into(),
-        recursive,
-    };
+    let watch = Watch::new().with_path(path.into()).with_recursive(recursive);
     let mut flow = fs.watch("a", watch, heard.out());
     assert!(begin(&mut flow).is_pending());
     until(|| ready() > before);
@@ -175,7 +172,7 @@ fn only_the_first_level_is_watched_unless_asked_and_a_lost_folder_ends_it() {
     let root = dir.join("data").join("a").join("w");
     fs::create_dir_all(root.join("sub")).unwrap();
     let (heard, mut told) = (Heard::default(), Told::default());
-    let _flow = subscribe(&fs, "w/", false, &heard);
+    let mut flow = subscribe(&fs, "w/", false, &heard);
 
     fs::write(root.join("sub").join("deep"), "1").unwrap();
     fs::write(root.join("near"), "1").unwrap();
@@ -188,6 +185,14 @@ fn only_the_first_level_is_watched_unless_asked_and_a_lost_folder_ends_it() {
     until(|| {
         told.take(&heard);
         told.gone
+    });
+    until(|| fs.watches().is_empty());
+    until(|| match begin(&mut flow) {
+        Poll::Ready(result) => {
+            result.unwrap();
+            true
+        }
+        Poll::Pending => false,
     });
     assert!(
         told.changes
@@ -202,20 +207,24 @@ fn a_change_the_system_never_reported_is_found_by_listing_again() {
     fs::create_dir_all(&root).unwrap();
     let heard = Heard::default();
     let target = Target::of(&root, false).unwrap();
+    let stop = Stop::new().unwrap();
     let listener = Listener {
-        seen: target.scan().unwrap(),
+        stop: stop.clone(),
+        scans: Scans::default(),
+        seen: target
+            .scan(&Seen::new(), &stop, |p| fs::read_dir(p))
+            .unwrap(),
         target,
         asked: "w".into(),
         cost: Duration::ZERO,
         out: heard.out(),
     };
-    let stop = Stop::new().unwrap();
     let ears = Ears::deaf(&stop);
     let running = thread::spawn(move || listener.run(ears, Duration::from_millis(20)));
     fs::write(root.join("quiet"), "1").unwrap();
     Told::default().wait_for(&heard, "w/quiet", ChangeKind::Created);
     stop.set();
-    running.join().unwrap();
+    running.join().unwrap().unwrap();
 }
 
 #[test]
@@ -223,10 +232,7 @@ fn watches_that_cannot_be_kept_are_refused_and_stopping_a_plugin_ends_them() {
     let dir = TestDir::new("watch-refused");
     let fs = files(&dir);
     let heard = Heard::default();
-    let watch = Watch {
-        path: "no/such/place".into(),
-        recursive: false,
-    };
+    let watch = Watch::new().with_path("no/such/place".into()).with_recursive(false);
     let mut flow = fs.watch("a", watch.clone(), heard.out());
     let mut refused = None;
     until(|| match begin(&mut flow) {
@@ -264,9 +270,14 @@ fn a_folder_that_grew_too_large_is_not_told_as_files_going_away() {
     let mut target = Target::of(dir.path(), false).unwrap();
     target.most = 2;
     let heard = Heard::default();
+    let stop = Stop::new().unwrap();
     let mut listener = Listener {
+        scans: Scans::default(),
         asked: "folder".into(),
-        seen: target.scan().unwrap(),
+        seen: target
+            .scan(&Seen::new(), &stop, |p| fs::read_dir(p))
+            .unwrap(),
+        stop,
         target,
         cost: Duration::ZERO,
         out: heard.out(),
@@ -274,12 +285,12 @@ fn a_folder_that_grew_too_large_is_not_told_as_files_going_away() {
     for name in ["a", "b", "c", "d"] {
         make(name);
     }
-    assert!(listener.look());
+    assert_eq!(listener.look().unwrap_err().code, Code::Busy);
     assert!(heard.take().is_empty());
     for name in ["b", "c", "d", "x"] {
         fs::remove_file(dir.join(name)).unwrap();
     }
-    assert!(listener.look());
+    assert!(listener.look().unwrap());
     let mut told = Told::default();
     told.take(&heard);
     told.changes.sort_by(|one, two| one.0.cmp(&two.0));
@@ -288,4 +299,63 @@ fn a_folder_that_grew_too_large_is_not_told_as_files_going_away() {
         ("folder/x".to_owned(), ChangeKind::Removed, false),
     ];
     assert_eq!(told.changes, expected);
+}
+
+#[test]
+fn an_unreadable_subtree_keeps_its_snapshot_while_other_changes_are_reported() {
+    let dir = TestDir::new("watch-unreadable");
+    fs::create_dir(dir.join("sub")).unwrap();
+    fs::write(dir.join("sub/old"), "old").unwrap();
+    let target = Target::of(dir.path(), true).unwrap();
+    let stop = Stop::new().unwrap();
+    let before = target
+        .scan(&Seen::new(), &stop, |p| fs::read_dir(p))
+        .unwrap();
+    fs::write(dir.join("new"), "new").unwrap();
+    let after = target
+        .scan(&before, &stop, |path| {
+            if path.ends_with("sub") {
+                Err(io::ErrorKind::PermissionDenied.into())
+            } else {
+                fs::read_dir(path)
+            }
+        })
+        .unwrap();
+    let mut changes = Vec::new();
+    differences(&before, &after, &stop, |path, kind, _| {
+        changes.push((path.to_owned(), kind));
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(changes, [(PathBuf::from("new"), ChangeKind::Created)]);
+}
+
+#[test]
+fn stopping_during_a_scan_prevents_descent_and_late_delivery() {
+    let dir = TestDir::new("watch-stop-scan");
+    fs::create_dir(dir.join("sub")).unwrap();
+    fs::write(dir.join("sub/child"), "x").unwrap();
+    let target = Target::of(dir.path(), true).unwrap();
+    let stop = Stop::new().unwrap();
+    let heard = Heard::default();
+    let seen = target
+        .scan(&Seen::new(), &stop, |path| {
+            assert!(!path.ends_with("sub"));
+            stop.set();
+            fs::read_dir(path)
+        })
+        .unwrap();
+    assert!(seen.is_empty());
+    let mut listener = Listener {
+        stop,
+        scans: Scans::default(),
+        asked: "folder".into(),
+        seen,
+        target,
+        cost: Duration::ZERO,
+        out: heard.out(),
+    };
+    listener.tell(Vec::new(), true).unwrap();
+    assert!(!listener.look().unwrap());
+    assert!(heard.take().is_empty());
 }

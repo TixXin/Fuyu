@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use fuyu_plugin::api::{
-    BoxFuture, Caller, Failure, Frame, Inbound, Outbound, PROTOCOL, Point, Start, Surface, raw,
+    BoxFuture, Caller, Failure, Frame, Inbound, Outbound, Point, Start, Surface, raw,
     read_batch,
 };
 use fuyu_plugin::fake::Fake;
@@ -41,21 +41,11 @@ pub fn settings_surface() -> Surface {
 }
 
 pub fn ok_output(stdout: impl Into<String>, stderr: impl Into<String>) -> Output {
-    Output {
-        code: Some(0),
-        stdout: stdout.into(),
-        stderr: stderr.into(),
-        truncated: false,
-    }
+    Output::new(stdout.into(), stderr.into(), false).with_code(Some(0))
 }
 
 pub fn fail_output(code: i32, stderr: impl Into<String>) -> Output {
-    Output {
-        code: Some(code),
-        stdout: String::new(),
-        stderr: stderr.into(),
-        truncated: false,
-    }
+    Output::new(String::new(), stderr.into(), false).with_code(Some(code))
 }
 
 #[derive(Default)]
@@ -89,16 +79,10 @@ impl MockProcess {
     pub fn add_running(&self, pid: u32, name: &str, path: Option<&str>) {
         self.lock().running.insert(
             pid,
-            Info {
-                pid,
-                parent: 1,
-                name: name.to_owned(),
-                path: path.map(str::to_owned),
-                args: vec![name.to_owned()],
-                env: BTreeMap::new(),
-                tty: None,
-                started: Some(1),
-            },
+            Info::new(pid, 1, name.to_owned(), vec![name.to_owned()], BTreeMap::new())
+                .with_path(path.map(str::to_owned))
+                .with_tty(None)
+                .with_started(Some(1)),
         );
     }
 
@@ -127,14 +111,14 @@ impl MockProcess {
     }
 
     pub fn print(&self, run: u64, seq: u64, line: &str) -> Said {
-        let said = Said { seq, line: line.to_owned(), error: true, ended: None };
+        let said = Said::new(seq, line.to_owned(), true).with_ended(None);
         self.kept.say(run, said.clone());
         said
     }
 
     pub fn finish(&self, run: u64, seq: u64, code: i32) -> Said {
-        let ended = Some(Ended { code: Some(code), ..Ended::default() });
-        let said = Said { seq, line: String::new(), error: false, ended };
+        let ended = Some(Ended::new().with_code(Some(code)));
+        let said = Said::new(seq, String::new(), false).with_ended(ended);
         self.kept.say(run, said.clone());
         said
     }
@@ -267,11 +251,7 @@ impl Process for MockProcess {
             .lock()
             .running
             .values()
-            .map(|info| Entry {
-                pid: info.pid,
-                parent: info.parent,
-                name: info.name.clone(),
-            })
+            .map(|info| Entry::new(info.pid, info.parent, info.name.clone()))
             .collect();
         ready(Ok(entries))
     }
@@ -282,7 +262,7 @@ impl Process for MockProcess {
     }
 
     fn info_env(&self, caller: Caller, request: Named) -> BoxFuture<'_, Result<Info, Failure>> {
-        self.info(caller, Pid { pid: request.pid })
+        self.info(caller, Pid::new(request.pid))
     }
 }
 
@@ -332,13 +312,11 @@ impl Default for World {
 impl World {
     pub fn new() -> Self {
         let fs = Arc::new(FakeFs::default());
-        fs.set_known(KnownDirs {
-            home: Some(HOME_DIR.to_owned()),
-            config: Some(CONFIG_DIR.to_owned()),
-            local_data: Some(LOCAL_DATA_DIR.to_owned()),
-            data: Some("data/test-plugin".to_owned()),
-            ..KnownDirs::default()
-        });
+        fs.set_known(KnownDirs::new()
+            .with_home(Some(HOME_DIR.to_owned()))
+            .with_config(Some(CONFIG_DIR.to_owned()))
+            .with_local_data(Some(LOCAL_DATA_DIR.to_owned()))
+            .with_data(Some("data/test-plugin".to_owned())));
         Self {
             fs,
             timer: Arc::new(FakeTimer::default()),
@@ -389,20 +367,17 @@ pub fn render_in_frame(
 ) -> Node {
     let mut runtime = Runtime::<SshHosts>::default();
     let state_raw = state.map(|saved| raw(saved).expect("raw state"));
-    let start = Inbound::Start(Box::new(Start {
-        id: 1,
-        protocol: PROTOCOL,
-        settings: BTreeMap::from([
+    let start = Inbound::Start(Box::new(Start::new(1)
+        .with_settings(BTreeMap::from([
             ("localProxy".to_owned(), Value::from("auto")),
             ("customPort".to_owned(), Value::from(7897)),
-        ]),
-        state: state_raw,
-        memory: None,
-        locale: locale.to_owned(),
-        utc_offset_min: 480,
-        data_dir: String::new(),
-        system: "windows".to_owned(),
-    }));
+        ]))
+        .with_state(state_raw)
+        .with_memory(None)
+        .with_locale(locale.to_owned())
+        .with_utc_offset_min(480)
+        .with_data_dir(String::new())
+        .with_system("windows".to_owned())));
     let wire = serde_json::to_vec(&[
         start,
         Inbound::Render {

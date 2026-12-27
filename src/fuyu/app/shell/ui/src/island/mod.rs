@@ -2,6 +2,7 @@ mod aiming;
 mod away;
 mod banners;
 mod beside;
+mod column;
 mod dim;
 mod events;
 mod files;
@@ -9,13 +10,19 @@ mod gestures;
 mod headers;
 mod input;
 mod layer;
+mod lights;
 mod lines;
 mod look;
 #[cfg(target_os = "macos")]
 pub(crate) mod mac;
 mod more;
+mod notices;
+mod page_return;
 mod peek;
+mod paging;
+mod picture;
 mod reading;
+mod resize;
 mod said;
 
 pub(crate) use aiming::Buttons;
@@ -35,7 +42,7 @@ use app_shell_core::{
         collapse::{CollapseRules, Holds},
         focus::{Keyboard, Retry},
         linger::{Bounds, Linger},
-        session::Session,
+        session::{Session, Visit},
     },
     pages::{
         book::{Book, Page},
@@ -74,26 +81,38 @@ pub struct Room {
 
 pub(crate) struct Seat {
     pub panel: Panel,
-    pub signals: Signals,
+    pub signals: Option<Rc<Signals>>,
 }
 
 pub struct Island {
     host: Rc<dyn Host>,
     settings: IslandSettings,
     room: Room,
+    picture: Option<picture::Picture>,
     seat: Option<Seat>,
     window: Cell<Option<AnyWindowHandle>>,
+    pub(crate) relay: Option<AnyWindowHandle>,
+    carrying: Option<gpui::Subscription>,
+    visit: Visit,
+    declared: Vec<PageEntry>,
     pages: Vec<PageEntry>,
     book: Vec<Page>,
     sides: Sides,
     trail: Vec<TrailEntry>,
     desk: Desk,
+    reminders: notices::Reminders,
+    lights: lights::Lights,
     notices: Vec<Notice>,
     banner_notes: VecDeque<((String, String), banners::BannerNote)>,
     leaving: Option<Notice>,
     session: Session,
     presses: Presses,
+    popups: app_kit::PopupStack,
+    repaint: Option<Task<()>>,
+    needs_repaint: bool,
     swipe: Swipe,
+    paging: paging::Paging,
+    resize: resize::Resize,
     linger: Linger,
     spot: Option<(f64, f64)>,
     retry: Retry,
@@ -105,12 +124,14 @@ pub struct Island {
     big: Face,
     morph: Option<Morph>,
     plan: Plan,
+    column_height: f64,
     bare_width: f64,
     drawn: Option<Outline>,
     cut: Option<Outline>,
     pointer_was_in_window: bool,
     keyboard: Keyboard,
     pub(crate) fullscreen: Fullscreen,
+    pub(crate) low_power: bool,
     pub(crate) follow: Follow,
     pub(crate) put: Put,
     pub(crate) front_app: Option<FrontApp>,
@@ -146,25 +167,47 @@ pub(crate) fn now(cx: &App) -> f64 {
     since.as_secs_f64() * 1000.0
 }
 
+impl crate::window::IslandRoute {
+    pub fn update<R>(
+        &self,
+        cx: &mut gpui::AsyncApp,
+        update: impl FnOnce(&mut Island, &mut Window, &mut Context<Island>) -> R,
+    ) -> gpui::Result<R> {
+        self.handle().update(cx, update)
+    }
+}
+
 impl Island {
     pub fn new(host: Rc<dyn Host>, settings: IslandSettings, desk: Desk, room: Room) -> Self {
         Self {
             host,
             settings: settings.cleaned(),
             room,
+            picture: None,
             seat: None,
             window: Cell::new(None),
+            relay: None,
+            carrying: None,
+            visit: Visit::Off,
+            declared: Vec::new(),
             pages: Vec::new(),
             book: Vec::new(),
             sides: Sides::default(),
             trail: Vec::new(),
             desk,
+            reminders: notices::Reminders::default(),
+            lights: lights::Lights::default(),
             notices: Vec::new(),
             banner_notes: VecDeque::new(),
             leaving: None,
             session: Session::default(),
             presses: Presses::default(),
+            popups: Default::default(),
+            repaint: None,
+            needs_repaint: false,
             swipe: Swipe::default(),
+            paging: Default::default(),
+            resize: Default::default(),
             linger: Linger::default(),
             spot: None,
             retry: Retry::default(),
@@ -176,12 +219,14 @@ impl Island {
             big: Face::Panel,
             morph: None,
             plan: Plan::default(),
+            column_height: 0.0,
             bare_width: 0.0,
             drawn: None,
             cut: None,
             pointer_was_in_window: false,
             keyboard: Keyboard::default(),
             fullscreen: Fullscreen::default(),
+            low_power: false,
             follow: Follow::default(),
             put: Put::default(),
             front_app: None,
@@ -215,11 +260,32 @@ impl Island {
     }
 
     pub fn set_settings(&mut self, settings: IslandSettings, cx: &mut Context<Self>) {
+        let home = settings.form != self.settings.form
+            || settings.margin_y != self.settings.margin_y
+            || settings.menu_bar_placement != self.settings.menu_bar_placement;
+        if self.settings.wishes != settings.wishes {
+            self.set_wishes(settings.wishes.clone());
+        }
         self.settings = settings.cleaned();
-        self.watch_idle(now(cx));
+        self.paging = Default::default();
+        self.label_pages();
+        if self.is_open() && self.active.as_deref().is_none_or(|key| !self.book().is_shown(key)) {
+            self.active = self.first_page();
+        }
         self.peek_sync(now(cx));
         self.report_hovers(cx);
-        self.sit(cx);
+        if home {
+            self.send_home(cx);
+        } else {
+            self.sit(cx);
+        }
+        self.report_page(cx);
+        self.refresh_waits(cx);
+        cx.notify();
+    }
+
+    fn refresh_waits(&mut self, cx: &mut Context<Self>) {
+        self.watch_idle(now(cx));
         if let Some(handle) = self.window.get() {
             let island = cx.weak_entity();
             cx.defer(move |cx| {
@@ -228,34 +294,65 @@ impl Island {
                 }));
             });
         }
-        cx.notify();
+    }
+
+    fn label_pages(&mut self) {
+        self.pages.clone_from(&self.declared);
+        let layout = &self.settings.layout;
+        for page in &mut self.pages {
+            if let Some(name) = layout.name(&page.key) {
+                page.title = name.to_owned().into();
+            }
+            if let Some(icon) = layout.icon(&page.key).filter(|icon| app_kit::has_icon(icon)) {
+                page.icon = app_kit::icon::IconSource::Name(icon.to_owned().into());
+            }
+        }
     }
 
     pub fn set_pages(&mut self, pages: Vec<PageEntry>, cx: &mut Context<Self>) {
+        self.holds.retain(|key| pages.iter().any(|page| page.key == key));
         self.book = pages
             .iter()
             .map(|page| Page::new(page.key.to_string(), page.rank))
             .collect();
-        self.pages = pages;
+        self.paging = Default::default();
+        self.declared = pages;
+        self.label_pages();
+        self.quiet_button(cx);
         if self.session.is_open() && self.active_entry().is_none() {
             self.active = self.first_page();
+            self.refresh_waits(cx);
         }
         self.report_page(cx);
         cx.notify();
     }
 
     pub fn beside_wings(&self) -> (Option<Edge>, Vec<String>) {
-        let edge = self.position().and_then(|position| position.edge);
+        let edge = self.put.stage().attached_edge.filter(|_| !self.is_hidden());
         (edge, self.never_fullscreen())
     }
 
     pub fn set_trail(&mut self, trail: Vec<TrailEntry>, cx: &mut Context<Self>) {
         self.trail = trail;
+        self.quiet_button(cx);
         cx.notify();
     }
 
     pub fn face(&self) -> Face {
         self.face
+    }
+
+    fn power(&self) -> app_shell_core::settings::PowerMode {
+        if self.low_power {
+            app_shell_core::settings::PowerMode::Saver
+        } else {
+            self.settings.power_mode
+        }
+    }
+
+    pub fn poll_interval(&self) -> std::time::Duration {
+        let active = self.is_open() || self.session.is_hovering() || self.shows_card() || self.fullscreen.here;
+        self.power().interval(active)
     }
 
     pub fn is_open(&self) -> bool {
@@ -284,12 +381,13 @@ impl Island {
     }
 
     pub fn set_sides(&mut self, sides: Sides, cx: &mut Context<Self>) {
-        self.sides = sides;
-        let active = self.active.as_deref();
-        if active.is_some_and(|page| !self.book().order().contains(&page)) {
-            self.active = self.first_page();
+        if self.sides == sides {
+            return;
         }
-        self.report_page(cx);
+        let previous = std::mem::replace(&mut self.sides, sides);
+        if self.is_open() {
+            self.refresh_side_pages(previous, cx);
+        }
         cx.notify();
     }
 
@@ -321,12 +419,22 @@ impl Island {
         self.host.told(deed, cx);
     }
 
+    pub(crate) fn stop_showing(&mut self, cx: &mut Context<Self>) {
+        self.set_hidden(true);
+        self.report_page(cx);
+        self.turn_lines(cx);
+        self.report_keys(cx);
+    }
+
     fn report_page(&mut self, cx: &mut App) {
         self.report_headers(cx);
         let showing = self
             .active
             .clone()
-            .filter(|key| self.session.is_open() && self.entry(key).is_some());
+            .filter(|key| !self.is_hidden() && self.session.is_open() && self.entry(key).is_some());
+        if self.is_hidden() || showing != self.seen {
+            self.cancel_page_waits();
+        }
         if showing == self.seen {
             return;
         }
@@ -338,15 +446,12 @@ impl Island {
         }
     }
 
+    fn panel_scale(&self) -> f64 {
+        self.settings.expanded_scale * f64::from(self.picture_share())
+    }
+
     pub(crate) fn panel_size(&self) -> PanelSize {
-        let shared_with = self.settings.same_size_everywhere.then(|| {
-            self.book()
-                .order()
-                .first()
-                .copied()
-                .unwrap_or_default()
-                .to_owned()
-        });
+        let shared_with = self.settings.same_size_everywhere.then(|| self.size_key());
         let sizes = PageSizes {
             panel: self.settings.panel,
             own: &self.settings.page_sizes,
@@ -354,12 +459,12 @@ impl Island {
         };
         let declared = self.active_entry().and_then(|page| page.height);
         let wanted = sizes.of(self.active.as_deref().unwrap_or_default(), declared);
+        let scale = self.panel_scale();
         PanelSize {
-            width: wanted
-                .width
+            width: (wanted.width * scale)
                 .min(max_expanded_width(1.0, self.room.width))
-                .min(self.room.width - 32.0),
-            height: wanted.height.min(self.room.height - 32.0),
+                .min((self.room.width - 32.0).max(1.0)),
+            height: (wanted.height * scale).min((self.room.height - 32.0).max(1.0)),
         }
     }
 
@@ -385,7 +490,11 @@ impl Island {
         now: f64,
     ) -> Frame {
         let face = self.wanted_face();
-        let radius = self.settings.corner_radius;
+        let radius = self.settings.corner_radius * if face == Face::Panel {
+            self.panel_scale()
+        } else {
+            self.settings.collapsed_scale
+        };
         let bar_height = self.bar_height();
         let (width, height) = self.bar_size();
         let bar = Shape {
@@ -422,7 +531,7 @@ impl Island {
             }
         };
         let mut motion = self.settings.motion;
-        motion.reduced |= reduced;
+        motion.reduced |= reduced || self.power() == app_shell_core::settings::PowerMode::Saver;
         let slides = matches!(
             (self.face, face),
             (Face::Bar, Face::Strip) | (Face::Strip, Face::Bar)
@@ -444,6 +553,9 @@ impl Island {
         } else {
             timing::turn(&motion, lengths, direction)
         };
+        if self.resizing() {
+            self.morph = None;
+        }
         let morph = self.morph.get_or_insert_with(|| Morph::still(target));
         let big = matches!(face, Face::Peek | Face::Card | Face::Panel);
         let full = matches!(face, Face::Card | Face::Panel);
@@ -483,7 +595,49 @@ impl Island {
         Theme::of(cx)
     }
 
+    pub(crate) fn unseat(&mut self) {
+        if let Some(signals) = self.seat.take().and_then(|seat| seat.signals) {
+            signals.follow_presses(false);
+        }
+        self.window.set(self.relay);
+        self.carrying = None;
+        self.resize = Default::default();
+        self.paging = Default::default();
+        self.linger.reset();
+        self.away.pressing = false;
+        self.spot = None;
+        self.said = None;
+        self.morph = None;
+        self.cut = None;
+        self.drawn = None;
+        self.pointer_was_in_window = false;
+        self.fullscreen = Fullscreen::default();
+        self.away.yielding = Default::default();
+        self.away.passed = false;
+    }
+
+    pub fn temporary(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if on {
+            let open = self.is_open();
+            self.visit.begin(open, now(cx));
+            if self.relay.is_some() && self.seat.is_none() {
+                self.set_hidden(false);
+                self.look_where(cx);
+            }
+        } else {
+            self.visit = Visit::Off;
+        }
+        self.schedule(window, cx);
+    }
+
+    pub fn visit_ended(&self) -> bool {
+        self.visit == Visit::Ended && !self.is_open()
+    }
+
     pub(crate) fn sit_in(&mut self, seat: Seat) {
+        if self.relay.is_some() {
+            self.set_hidden(true);
+        }
         self.seat = Some(seat);
         self.follows_presses = false;
     }
@@ -493,7 +647,15 @@ impl Island {
     }
 
     pub(crate) fn bar_size(&self) -> (f64, f64) {
-        (self.plan.width, self.bar_height() + self.row_height())
+        if self.shows_column() {
+            (app_shell_core::place::SIDE_COLUMN_WIDTH * self.settings.collapsed_scale, self.column_height)
+        } else {
+            (self.plan.width, self.bar_height() + self.row_height())
+        }
+    }
+
+    pub(crate) fn column_height(&self) -> f64 {
+        self.column_height.max(app_shell_core::place::SIDE_COLUMN_MIN_HEIGHT)
     }
 
     pub(crate) fn settings(&self) -> &IslandSettings {
@@ -522,7 +684,14 @@ impl Island {
     }
 
     pub fn hold_page(&mut self, page: &str, held: bool, cx: &mut Context<Self>) {
-        if self.holds.set(page, held) {
+        if held && self.entry(page).is_none() {
+            return;
+        }
+        if self.holds.set(page, held) && self.is_open() && self.active.as_deref() == Some(page) {
+            if held {
+                self.cancel_page_waits();
+            }
+            self.refresh_waits(cx);
             cx.notify();
         }
     }
@@ -601,7 +770,10 @@ impl Island {
         let now_ms = now(cx);
         let due = [
             self.session.due_at(),
+            self.visit.due_at(),
             self.desk.due_at(),
+            self.reminders.panel_due(),
+            self.lights.due_at(),
             self.retry.due_at(),
             self.away.tuck.due_at(),
             self.away.idle.due_at(),

@@ -17,13 +17,12 @@ pub struct Found {
 
 pub fn card(found: Found) -> Card {
     let mac: Vec<String> = found.mac.iter().map(|byte| format!("{byte:02x}")).collect();
-    Card {
-        name: found.name,
-        address: found.address.to_string(),
-        netmask: found.netmask.to_string(),
-        mac: mac.join(":"),
-        internal: found.internal,
-    }
+    Card::new()
+        .with_name(found.name)
+        .with_address(found.address.to_string())
+        .with_netmask(found.netmask.to_string())
+        .with_mac(mac.join(":"))
+        .with_internal(found.internal)
 }
 
 pub fn told_on(cards: &[Card]) -> Vec<Ipv4Addr> {

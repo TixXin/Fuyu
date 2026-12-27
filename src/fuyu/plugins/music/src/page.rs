@@ -83,7 +83,7 @@ fn since(now: &Now) -> u64 {
 pub fn amount(now: &Now, song: &Song, playing: bool, env: &Env) -> Amount {
     if playing {
         let from = since(now);
-        return Amount::Span { from, until: from + (song.duration_ms as f64 / now.place.rate) as u64 };
+        return Amount::span(from, from + (song.duration_ms as f64 / now.place.rate) as u64);
     }
     let position = now.place.at(i64::try_from(env.now_ms()).unwrap_or(i64::MAX), playing, song.duration_ms);
     Amount::Value(position as f64 / song.duration_ms as f64)

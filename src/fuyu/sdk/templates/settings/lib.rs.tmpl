@@ -1,0 +1,21 @@
+use fuyu_plugin::view::text;
+use fuyu_plugin::{Cx, Env, Node, Plugin, Surface, Texts};
+use serde::{Deserialize, Serialize};
+
+#[derive(Default, Serialize, Deserialize)]
+pub struct Greeting {}
+
+impl Plugin for Greeting {
+    type Act = ();
+
+    const TEXT: Texts = Texts { zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml") };
+
+    fn view(&self, _surface: &Surface, env: &Env) -> Node {
+        let key = if env.setting::<bool>("formal") { "page.formal" } else { "page.hello" };
+        text(env.t(key)).into()
+    }
+
+    fn act(&mut self, _: (), _: &mut Cx<()>) {}
+}
+
+fuyu_plugin::export!(Greeting);

@@ -94,7 +94,7 @@ async fn the_first_opening_of_a_resting_plugin_draws_and_keeps_it_for_the_usual_
         .kernel
         .render("@a/page", Surface::page("p"), Frame::default())
         .await;
-    assert_eq!(drawn.unwrap(), b"\"page\"");
+    assert_eq!(drawn.unwrap(), serde_json::to_vec(&fake::page()).unwrap());
     world.kernel.visible("@a/page", Surface::page("p"), false);
     stays(&world, "@a/page").await;
 }
@@ -104,10 +104,7 @@ async fn the_first_click_on_a_bar_and_a_banner_button_reach_a_resting_plugin_onc
     for point in [Point::Collapsed, Point::Banner] {
         let world = with("@a/bar", "quiet", quiet, "").await;
         resting(&world, "@a/bar").await;
-        let act = UserAct {
-            value: Some(json!("pressed")),
-            ..UserAct::default()
-        };
+        let act = UserAct::default().with_value(Some(json!("pressed")));
         world.kernel.act("@a/bar", Surface::new(point, "b"), act);
         world
             .until(|world| world.heard("@a/bar", "pressed") == 1)

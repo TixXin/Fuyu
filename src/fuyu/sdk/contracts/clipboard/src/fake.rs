@@ -87,6 +87,7 @@ fn wanted(entry: &Entry, only: Only) -> bool {
         Only::Files => entry.kind == Kind::Files,
         Only::Links => entry.preview.starts_with("http://") || entry.preview.starts_with("https://"),
         Only::Colors => entry.preview.starts_with('#'),
+        Only::Unknown => false,
     }
 }
 
@@ -125,6 +126,13 @@ impl History for FakeHistory {
                 text: text.clone().filter(|_| !entry.masked),
                 html: None,
             })
+        })
+    }
+
+    fn get_part(&self, caller: Caller, request: crate::ReadPart) -> Answer<'_, crate::TextPart> {
+        Box::pin(async move {
+            let detail = self.get(caller, Id { id: request.id }).await?;
+            detail.part(request.html, request.offset)
         })
     }
 

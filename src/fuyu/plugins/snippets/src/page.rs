@@ -121,11 +121,8 @@ fn links(snippets: &Snippets, book: &Book, env: &Env) -> Vec<Node> {
         .empty(nothing)
         .sorts(Act::Move)
         .takes(Act::Drop);
-    let file = Field {
-        help: env.t("link.importHint").to_owned(),
-        ..Field::new("import", env.t("link.import"), Control::Path { value: String::new(), folder: false })
-    };
-    let chooser = form([Section { rows: vec![file], ..Section::default() }]).on(Act::Import);
+    let file = Field::new("import", env.t("link.import"), Control::path(String::new(), false)).with_help(env.t("link.importHint").to_owned());
+    let chooser = form([Section::new(vec![file])]).on(Act::Import);
     let mut blocks: Vec<Node> = vec![table.into(), chooser.into()];
     if !book.links.is_empty() {
         blocks.push(button(env.t("link.export")).ghost().icon("download").on(Act::Export).into());
@@ -145,7 +142,7 @@ pub fn page(snippets: &Snippets, env: &Env) -> Node {
     }
     let on_links = snippets.tab == TAB_LINKS;
     let items = [(TAB_PHRASES, "tab.phrases"), (TAB_LINKS, "tab.links")]
-        .map(|(id, key)| Tab { id: id.to_owned(), label: env.t(key).to_owned(), ..Tab::default() });
+        .map(|(id, key)| Tab::new().with_id(id.to_owned()).with_label(env.t(key).to_owned()));
     let active = if on_links { TAB_LINKS } else { TAB_PHRASES };
     blocks.push(tabs(active, items).name(env.t("page.tabs")).on(Act::Tab).into());
     if !book.loaded {

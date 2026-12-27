@@ -28,7 +28,11 @@ pub(super) enum Way {
 
 pub(super) fn lines(total: usize, groups: &[Group], closed: &HashSet<SharedString>, columns: usize) -> Vec<Line> {
     let mut made = Vec::new();
-    let cells = |made: &mut Vec<Line>, range: Range<usize>| made.extend(range.clone().step_by(columns.max(1)).map(|start| Line::Cells(start..(start + columns.max(1)).min(range.end))));
+    let columns = columns.clamp(1, super::MAX_COLUMNS);
+    let cells = |made: &mut Vec<Line>, range: Range<usize>| {
+        let end = range.end;
+        made.extend(range.step_by(columns).map(|start| Line::Cells(start..start.saturating_add(columns).min(end))));
+    };
     for (at, group) in groups.iter().enumerate() {
         made.push(Line::Head(at));
         if !closed.contains(&group.id) {
@@ -57,7 +61,7 @@ pub(super) fn column_of(lines: &[Line], spot: Spot) -> Option<usize> {
 fn spot_in(line: &Line, column: usize) -> Spot {
     match line {
         Line::Head(group) => Spot::Head(*group),
-        Line::Cells(range) => Spot::Cell((range.start + column).min(range.end - 1)),
+        Line::Cells(range) => Spot::Cell(range.start.saturating_add(column).min(range.end - 1)),
     }
 }
 
@@ -69,7 +73,7 @@ pub(super) fn step(lines: &[Line], spot: Spot, way: Way, column: usize) -> Optio
     let cell = |line: usize, at: usize| Some(spot_in(lines.get(line)?, at));
     match way {
         Way::Up(by) => cell(here.saturating_sub(by), column),
-        Way::Down(by) => cell((here + by).min(last), column),
+        Way::Down(by) => cell(here.saturating_add(by).min(last), column),
         Way::First => cell(0, 0),
         Way::Last => cell(last, usize::MAX / 2),
         Way::Left | Way::Right => {

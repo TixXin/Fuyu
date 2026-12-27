@@ -1,8 +1,10 @@
+mod download;
+
 use std::{
     collections::HashMap,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -15,10 +17,10 @@ use app_system_base::{
 use bytes::Bytes;
 use fuyu_system_net::net::{Chunk, MAX_RUNNING, ProxyChoice, Request, Validators};
 use reqwest::{Method, Proxy, Url, header, redirect};
-use tokio::{runtime::Runtime, task::AbortHandle, time::timeout};
+use tokio::{runtime::Runtime, sync::OwnedSemaphorePermit, task::AbortHandle, time::timeout};
 
 use crate::{
-    body::{Sources, assemble},
+    body::{Budget, Sources, Upload},
     network::{QUIET, once_quiet},
     proxy::{Os, Proxies, ProxySettings, SystemSource, explicit, without_account},
     receive::Cutter,
@@ -44,12 +46,36 @@ type Clients = HashMap<(Duration, Option<String>, bool), reqwest::Client>;
 
 #[derive(Default)]
 struct Running {
-    tasks: HashMap<u64, (String, AbortHandle)>,
+    tasks: HashMap<u64, Active>,
+}
+
+struct Active {
+    owner: String,
+    task: AbortHandle,
+    slots: usize,
+    download: Option<(String, Arc<AtomicBool>)>,
+}
+
+impl Active {
+    fn downloading(&self, owner: &str, path: &str) -> bool {
+        self.owner == owner && self.download.as_ref().is_some_and(|(file, _)| file == path)
+    }
+
+    fn stop(&self) -> bool {
+        if let Some((_, flag)) = &self.download
+            && flag.swap(true, Ordering::AcqRel)
+        {
+            return false;
+        }
+        self.task.abort();
+        true
+    }
 }
 
 struct Inner {
     agent: String,
     sources: Arc<dyn Sources>,
+    uploads: Budget,
     proxies: Arc<Proxies>,
     trace: Tracer,
     clients: Mutex<Clients>,
@@ -67,13 +93,14 @@ pub struct Net {
 struct Ticket {
     inner: Arc<Inner>,
     id: u64,
-    task: AbortHandle,
 }
 
 impl Drop for Ticket {
     fn drop(&mut self) {
-        self.task.abort();
-        lock(&self.inner.running).tasks.remove(&self.id);
+        let active = lock(&self.inner.running).tasks.remove(&self.id);
+        if let Some(active) = active {
+            active.stop();
+        }
     }
 }
 
@@ -91,6 +118,7 @@ impl Net {
         let inner = Inner {
             agent: agent.to_owned(),
             sources,
+            uploads: Budget::default(),
             proxies: Arc::new(Proxies::new(system)),
             trace,
             clients: Mutex::default(),
@@ -139,9 +167,9 @@ impl Net {
     }
 
     pub fn release(&self, owner: &str) {
-        for (held_by, task) in lock(&self.inner.running).tasks.values() {
-            if held_by == owner {
-                task.abort();
+        for active in lock(&self.inner.running).tasks.values() {
+            if active.owner == owner {
+                active.stop();
             }
         }
     }
@@ -190,31 +218,49 @@ impl Net {
             name => Method::from_bytes(name.as_bytes())
                 .map_err(|_| Error::invalid("not a request method"))?,
         };
+        let text = self.inner.uploads.reserve(&request.body)?;
+        let inner = Arc::clone(&self.inner);
+        let who = owner.to_owned();
+        self.track(owner, 1, None, async move {
+            give.send(run(inner, who, url, method, request, text, send).await);
+        })
+    }
+
+    fn track(
+        &self,
+        owner: &str,
+        slots: usize,
+        download: Option<(String, Arc<AtomicBool>)>,
+        work: impl Future<Output = ()> + Send + 'static,
+    ) -> Result<Ticket> {
         let handle = self.runtime()?;
         let mut running = lock(&self.inner.running);
-        if running
-            .tasks
-            .values()
-            .filter(|(held_by, _)| held_by == owner)
-            .count()
-            >= MAX_RUNNING
+        if let Some((file, _)) = &download
+            && running.tasks.values().any(|task| task.downloading(owner, file))
         {
+            return Err(Error::busy("already downloading to that file"));
+        }
+        let used = running.tasks.values().filter(|task| task.owner == owner)
+            .map(|task| task.slots).sum::<usize>();
+        if used + slots > MAX_RUNNING {
             return Err(Error::busy(format!(
                 "a plugin can have {MAX_RUNNING} requests running"
             )));
         }
         let id = self.inner.next.fetch_add(1, Ordering::SeqCst);
-        let inner = Arc::clone(&self.inner);
-        let who = owner.to_owned();
-        let task = handle.spawn(async move {
-            give.send(run(inner, who, url, method, request, send).await);
-        });
-        let task = task.abort_handle();
-        running.tasks.insert(id, (owner.to_owned(), task.clone()));
+        let task = handle.spawn(work).abort_handle();
+        running.tasks.insert(
+            id,
+            Active {
+                owner: owner.to_owned(),
+                task,
+                slots,
+                download,
+            },
+        );
         Ok(Ticket {
             inner: Arc::clone(&self.inner),
             id,
-            task,
         })
     }
 
@@ -335,19 +381,49 @@ impl Inner {
     }
 }
 
-struct Outgoing {
+trait ReplayBody: Default {
+    fn size(&self) -> usize;
+    fn replay(&self) -> Option<reqwest::Body>;
+}
+
+impl ReplayBody for Bytes {
+    fn size(&self) -> usize {
+        self.len()
+    }
+
+    fn replay(&self) -> Option<reqwest::Body> {
+        (!self.is_empty()).then(|| self.clone().into())
+    }
+}
+
+impl ReplayBody for Option<Arc<Upload>> {
+    fn size(&self) -> usize {
+        self.as_ref().map_or(0, |upload| upload.total)
+    }
+
+    fn replay(&self) -> Option<reqwest::Body> {
+        self.as_ref().map(Upload::body)
+    }
+}
+
+struct Outgoing<B> {
     method: Method,
     url: Url,
     headers: header::HeaderMap,
     secrets: header::HeaderMap,
-    body: Bytes,
+    body: B,
 }
 
-impl Outgoing {
+impl<B: ReplayBody> Outgoing<B> {
     fn sent_headers(&self) -> header::HeaderMap {
         let mut headers = self.headers.clone();
         for (name, value) in &self.secrets {
             headers.insert(name.clone(), value.clone());
+        }
+        let size = self.body.size();
+        if size != 0 {
+            headers.remove(header::TRANSFER_ENCODING);
+            headers.insert(header::CONTENT_LENGTH, header::HeaderValue::from(size as u64));
         }
         headers
     }
@@ -357,12 +433,12 @@ impl Outgoing {
             || (matches!(status, 301 | 302) && self.method == Method::POST);
         if becomes_get {
             self.method = Method::GET;
-            self.body = Bytes::new();
+            self.body = B::default();
             for name in [header::CONTENT_TYPE, header::CONTENT_LENGTH] {
                 self.headers.remove(name);
             }
         }
-        redirects::check(&self.url, &to, starts_here, !self.body.is_empty())?;
+        redirects::check(&self.url, &to, starts_here, self.body.size() != 0)?;
         if to.origin() != self.url.origin() {
             let carried = [
                 header::ACCEPT,
@@ -435,12 +511,61 @@ fn redirected(response: &reqwest::Response, from: &Url) -> Result<Option<Url>> {
         .ok_or_else(|| Error::failed("the server redirected to something that is not an address"))
 }
 
+async fn send_http(
+    inner: &Arc<Inner>,
+    owner: &str,
+    mut outgoing: Outgoing<impl ReplayBody>,
+    connect: Duration,
+    idle: Duration,
+    proxy: ProxyChoice,
+    no_redirect: bool,
+) -> Result<reqwest::Response> {
+    let silent = || Error::timeout("the server said nothing for too long");
+    let mut hops = 0;
+    let mut only_elsewhere = false;
+    loop {
+        let prepare = Arc::clone(inner);
+        let (who, target) = (owner.to_owned(), outgoing.url.clone());
+        let choice = proxy.clone();
+        let (client, is_direct) = tokio::task::spawn_blocking(move || {
+            prepare.route(&who, &target, connect, &choice, only_elsewhere)
+        })
+        .await
+        .map_err(|error| Error::failed(error.to_string()))??;
+        let mut builder = client
+            .request(outgoing.method.clone(), outgoing.url.clone())
+            .headers(outgoing.sent_headers());
+        if let Some(body) = outgoing.body.replay() {
+            builder = builder.body(body);
+        }
+        let response = timeout(idle, builder.send())
+            .await
+            .map_err(|_| silent())?
+            .map_err(failure)?;
+        if no_redirect {
+            return Ok(response);
+        }
+        let Some(to) = redirected(&response, &outgoing.url)? else {
+            return Ok(response);
+        };
+        if hops == MAX_REDIRECTS {
+            return Err(Error::failed("the server redirected too many times"));
+        }
+        hops += 1;
+        let connected = response.remote_addr().filter(|_| is_direct);
+        let starts_here = redirects::is_here(&outgoing.url, connected);
+        outgoing.follow(response.status().as_u16(), to, starts_here)?;
+        only_elsewhere = !starts_here;
+    }
+}
+
 async fn run(
     inner: Arc<Inner>,
     owner: String,
     url: Url,
     method: Method,
     request: Request,
+    text: OwnedSemaphorePermit,
     mut send: impl FnMut(Chunk) -> Result<()>,
 ) -> Result<()> {
     let millis = |value: u32, default: Duration| match value {
@@ -467,54 +592,29 @@ async fn run(
         let prepare = Arc::clone(&inner);
         let parts = request.body;
         let who = owner.clone();
-        let body =
-            tokio::task::spawn_blocking(move || assemble(&who, &parts, prepare.sources.as_ref()))
-                .await
-                .map_err(|error| Error::failed(error.to_string()))??;
-        let mut outgoing = Outgoing {
+        let body = tokio::task::spawn_blocking(move || {
+            prepare.uploads.plan(who, parts, Arc::clone(&prepare.sources), text)
+        })
+        .await
+        .map_err(|error| Error::failed(error.to_string()))??;
+        let outgoing = Outgoing {
             method,
             url,
             headers,
             secrets,
-            body: body.into(),
+            body,
         };
         let silent = || Error::timeout("the server said nothing for too long");
-        let mut hops = 0;
-        let mut only_elsewhere = false;
-        let mut response = loop {
-            let prepare = Arc::clone(&inner);
-            let (who, target) = (owner.clone(), outgoing.url.clone());
-            let choice = request.proxy.clone();
-            let (client, is_direct) = tokio::task::spawn_blocking(move || {
-                prepare.route(&who, &target, connect, &choice, only_elsewhere)
-            })
-            .await
-            .map_err(|error| Error::failed(error.to_string()))??;
-            let mut builder = client
-                .request(outgoing.method.clone(), outgoing.url.clone())
-                .headers(outgoing.sent_headers());
-            if !outgoing.body.is_empty() {
-                builder = builder.body(outgoing.body.clone());
-            }
-            let response = timeout(idle, builder.send())
-                .await
-                .map_err(|_| silent())?
-                .map_err(failure)?;
-            if request.no_redirect {
-                break response;
-            }
-            let Some(to) = redirected(&response, &outgoing.url)? else {
-                break response;
-            };
-            if hops == MAX_REDIRECTS {
-                return Err(Error::failed("the server redirected too many times"));
-            }
-            hops += 1;
-            let connected = response.remote_addr().filter(|_| is_direct);
-            let starts_here = redirects::is_here(&outgoing.url, connected);
-            outgoing.follow(response.status().as_u16(), to, starts_here)?;
-            only_elsewhere = !starts_here;
-        };
+        let mut response = send_http(
+            &inner,
+            &owner,
+            outgoing,
+            connect,
+            idle,
+            request.proxy,
+            request.no_redirect,
+        )
+        .await?;
         send(head(&response))?;
         let mut cutter = Cutter::new(request.receive);
         let mut bytes = 0;
@@ -531,7 +631,7 @@ async fn run(
         if let Some(chunk) = cutter.finish() {
             send(chunk)?;
         }
-        send(Chunk::End { bytes })
+        send(Chunk::end(bytes))
     };
 
     match total {
@@ -549,10 +649,7 @@ fn head(response: &reqwest::Response) -> Chunk {
             .get(name)
             .map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned())
     };
-    Chunk::Head {
-        status: response.status().as_u16(),
-        url: response.url().to_string(),
-        headers: response
+    Chunk::head(response.status().as_u16(), response.url().to_string(), response
             .headers()
             .iter()
             .map(|(name, value)| {
@@ -561,13 +658,7 @@ fn head(response: &reqwest::Response) -> Chunk {
                     String::from_utf8_lossy(value.as_bytes()).into_owned(),
                 )
             })
-            .collect(),
-        not_modified: response.status() == reqwest::StatusCode::NOT_MODIFIED,
-        validators: Validators {
-            etag: text(header::ETAG),
-            last_modified: text(header::LAST_MODIFIED),
-        },
-    }
+            .collect(), response.status() == reqwest::StatusCode::NOT_MODIFIED, Validators::new().with_etag(text(header::ETAG)).with_last_modified(text(header::LAST_MODIFIED)))
 }
 
 fn failure(error: reqwest::Error) -> Error {

@@ -6,7 +6,7 @@ use fuyu_relay::home_of_program;
 use serde::Deserialize;
 
 const FILE: &str = "local-api.json";
-const POINTER: &str = "home.json";
+const POINTER: &str = "home-next.json";
 const PORTABLE: &str = "fuyu-portable.txt";
 const BESIDE: &str = "data";
 const BEFORE: &str = ".fuyu";
@@ -51,7 +51,11 @@ fn pointed(app_data: &Path) -> Option<PathBuf> {
     struct Pointer {
         home: String,
     }
-    let text = std::fs::read_to_string(app_data.join(POINTER)).ok()?;
+    let text = match std::fs::read_to_string(app_data.join(POINTER)) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => std::fs::read_to_string(app_data.join("home.json")).ok()?,
+        Err(_) => return None,
+    };
     let pointer: Pointer = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
     absolute(pointer.home.trim())
 }
@@ -191,13 +195,17 @@ mod tests {
         assert_eq!(find(), app_data.join("local-api.json"));
         computer.write(&stick, PORTABLE, "");
         computer.write(&app_data, POINTER, &format!("\u{feff}{}", serde_json::json!({ "home": moved, "since": 1 })));
+        let old = computer.write(&computer.0.join("legacy"), FILE, "{}");
+        computer.write(&app_data, "home.json", &serde_json::json!({ "home": old.parent().unwrap() }).to_string());
         let places = [&carried, &app_data, &moved, &asked, &computer.0.join(".fuyu")];
         let files = places.map(|folder| computer.write(folder, "local-api.json", "{}"));
         for file in &files {
             assert_eq!(&find(), file);
             std::fs::remove_file(file).unwrap();
         }
-        assert_eq!(find(), files[0], "with no file at all it is the place where it should be");
+        assert_eq!(find(), files[0], "an old pointer cannot override the new one");
+        std::fs::remove_file(app_data.join(POINTER)).unwrap();
+        assert_eq!(find(), old);
     }
 
     #[test]

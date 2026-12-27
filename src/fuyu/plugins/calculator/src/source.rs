@@ -224,31 +224,21 @@ pub fn hit_to_found(hit: SearchHit, subtitle: &str) -> Found {
 }
 
 pub fn register(cx: &mut Cx<Act>) {
-    let open_action = Action {
-        id: "open".to_owned(),
-        title: cx.t("search.open").to_owned(),
-        icon: "calculator".to_owned(),
-    };
-    let source = Source {
-        id: SOURCE.to_owned(),
-        title: cx.t("search.title").to_owned(),
-        icon: "calculator".to_owned(),
-        order: ORDER,
-        asks: Some(Asks { min_chars: 1, wait_ms: WAIT_MS }),
-        actions: vec![open_action],
-        ..Source::default()
-    };
+    let open_action = Action::new()
+        .with_id("open".to_owned())
+        .with_title(cx.t("search.open").to_owned())
+        .with_icon("calculator".to_owned());
+    let source = Source::new(SOURCE.to_owned(), cx.t("search.title").to_owned())
+        .with_icon("calculator".to_owned())
+        .with_order(ORDER)
+        .with_asks(Some(Asks::new().with_min_chars(1).with_wait_ms(WAIT_MS)))
+        .with_actions(vec![open_action]);
     let search = cx.service::<SearchSourceV1>();
     cx.send(async move { search.register(Default::default(), source).await.map(drop) });
 }
 
 pub fn send_answer(query: u64, items: Vec<Found>, cx: &mut Cx<Act>) {
-    let answer = Answer {
-        query,
-        source: SOURCE.to_owned(),
-        items,
-        problem: None,
-    };
+    let answer = Answer::new(query, SOURCE.to_owned(), items).with_problem(None);
     let search = cx.service::<SearchSourceV1>();
     cx.send(async move { search.answer(Default::default(), answer).await.map(drop) });
 }

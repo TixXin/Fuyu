@@ -50,6 +50,13 @@ fn the_real_clipboard_code_works_in_a_window_station_of_its_own() {
         Ok("broker") => broker(),
         Ok("inside") => inside(),
         _ => {
+            let board = System::default();
+            let here = app_system_base::path::to_slash(&env::temp_dir().join("here"));
+            assert!(!board.is_network(&here), "{here}");
+            assert!(board.is_network("//server/share/a.txt"));
+            if !crate::desktop::available("在独立窗口站中读写和监听剪贴板") {
+                return;
+            }
             let output = Command::new(env::current_exe().expect("this program"))
                 .args([test_name().as_str(), "--exact", "--nocapture"])
                 .env(ROLE, "broker")
@@ -210,7 +217,7 @@ fn inside() {
     let blobs = Blobs::new(dir.join("spill"), places);
     let board = Arc::new(System::default());
     let clipboard = Clipboard::new(
-        board.clone(),
+        board,
         dir.join("kept"),
         blobs.clone(),
         Arc::new(SystemClock),
@@ -218,24 +225,17 @@ fn inside() {
         silent(),
     );
     let other = System::default();
-    let here = app_system_base::path::to_slash(&dir.join("here"));
-    assert!(!board.is_network(&here), "{here}");
-    assert!(board.is_network("//server/share/a.txt"));
 
     let png = picture::sample_png(5, 4);
-    let content = Content {
-        text: Some(Data::Inline("浮屿 text".into())),
-        html: Some(Data::Inline("<b>浮屿</b>".into())),
-        image: Some(Data::Inline(STANDARD.encode(&png))),
-        files: Vec::new(),
-    };
+    let content = Content::new()
+        .with_text(Some(Data::Inline("浮屿 text".into())))
+        .with_html(Some(Data::Inline("<b>浮屿</b>".into())))
+        .with_image(Some(Data::Inline(STANDARD.encode(&png))))
+        .with_files(Vec::new());
     clipboard
         .write(
             "vault",
-            Write {
-                content: content.clone(),
-                unrecorded: false,
-            },
+            Write::new(content.clone()).with_unrecorded(false),
         )
         .expect("write");
     let current = clipboard.read("vault", &Read::default()).expect("read");
@@ -270,10 +270,7 @@ fn inside() {
     clipboard
         .write(
             "notes",
-            Write {
-                content: Content::text("by notes"),
-                unrecorded: false,
-            },
+            Write::new(Content::text("by notes")).with_unrecorded(false),
         )
         .expect("write");
     let change = next(1);
@@ -337,17 +334,11 @@ fn inside() {
     let file = dir.join("copied 文件.txt");
     std::fs::write(&file, b"x").expect("file");
     let file = app_system_base::path::to_slash(&file);
-    let files = Content {
-        files: vec![file.clone()],
-        ..Content::default()
-    };
+    let files = Content::new().with_files(vec![file.clone()]);
     clipboard
         .write(
             "notes",
-            Write {
-                content: files,
-                unrecorded: false,
-            },
+            Write::new(files).with_unrecorded(false),
         )
         .expect("write");
     assert_eq!(next(6)["files"], json!([file]));
@@ -360,10 +351,7 @@ fn inside() {
     another_program_puts(&other, original);
     assert_eq!(next(7)["text"]["inline"], json!("original"));
     let loan = clipboard.borrow("paste").expect("borrow");
-    loan.write(Write {
-        content: Content::text("temporary"),
-        unrecorded: false,
-    })
+    loan.write(Write::new(Content::text("temporary")).with_unrecorded(false))
     .expect("write");
     loan.give_back().expect("give back");
     assert_eq!(

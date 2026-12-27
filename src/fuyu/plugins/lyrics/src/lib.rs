@@ -245,7 +245,7 @@ impl Lyrics {
             let mine = self.screen.looks.load(Ordering::Relaxed);
             let (timer, looks) = (cx.service::<TimerV1>(), Arc::clone(&self.screen.looks));
             let pause =
-                async move { unless(timer.wait(Caller::default(), Wait { millis }), || looks.load(Ordering::Relaxed) != mine).await };
+                async move { unless(timer.wait(Caller::default(), Wait::new(millis)), || looks.load(Ordering::Relaxed) != mine).await };
             cx.run(pause, move |over| if over.is_some_and(|over| over.is_ok()) { Act::Retry(mine) } else { Act::Nothing });
         }
         self.show_line(cx);
@@ -280,7 +280,7 @@ impl Lyrics {
         if let Some(millis) = line.wake_ms {
             let (timer, wakes) = (cx.service::<TimerV1>(), Arc::clone(&self.screen.wakes));
             let pause =
-                async move { unless(timer.wait(Caller::default(), Wait { millis }), || wakes.load(Ordering::Relaxed) != mine).await };
+                async move { unless(timer.wait(Caller::default(), Wait::new(millis)), || wakes.load(Ordering::Relaxed) != mine).await };
             cx.run(pause, move |over| if over.is_some_and(|over| over.is_ok()) { Act::Woken(mine) } else { Act::Nothing });
         }
     }
@@ -290,7 +290,7 @@ impl Lyrics {
         let seek_to = |playing: &Playing| {
             let offset_ms = wishes::offset_ms(cx, playing, &self.players, &self.songs);
             let target = i64::try_from(from_ms).unwrap_or(i64::MAX).saturating_add(offset_ms);
-            Seek { player: Some(playing.player.id.clone()), position_ms: u64::try_from(target).unwrap_or(0) }
+            Seek::new(u64::try_from(target).unwrap_or(0)).with_player(Some(playing.player.id.clone()))
         };
         let seek = seek_to(playing);
         let told = seek_to(&playing.telling());
@@ -337,12 +337,12 @@ impl Lyrics {
         let typed = value.as_ref().and_then(Value::as_str).unwrap_or_default().trim().to_owned();
         match field {
             Some(page::TOKEN_ROW) if value_fits(&typed) && typed.bytes().all(|byte| byte.is_ascii_graphic()) => {
-                let set = Set { name: TOKEN.to_owned(), value: typed };
+                let set = Set::new(TOKEN.to_owned(), typed);
                 cx.run(async move { secrets.set(Caller::default(), set).await }, |done| Act::TokenDone(true, done));
             }
             Some(page::TOKEN_ROW) => self.screen.notice = Some(Notice::TokenRefused),
             Some(page::FORGET_ROW) => {
-                let gone = Remove { name: TOKEN.to_owned() };
+                let gone = Remove::new(TOKEN.to_owned());
                 cx.run(async move { secrets.remove(Caller::default(), gone).await.map(|_| ()) }, |done| Act::TokenDone(false, done));
             }
             _ => {}
@@ -407,7 +407,7 @@ impl Plugin for Lyrics {
             Act::Again => self.start_over(true, cx),
             Act::Page => {
                 let island = cx.service::<IslandCalls>();
-                cx.send(async move { island.open(Caller::default(), Open { page: PAGE.to_owned() }).await });
+                cx.send(async move { island.open(Caller::default(), Open::new().with_page(PAGE.to_owned())).await });
             }
             Act::Settings => {
                 let island = cx.service::<IslandCalls>();

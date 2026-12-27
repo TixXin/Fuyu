@@ -93,14 +93,11 @@ pub async fn stream(
 ) -> Result<Answer, Problem> {
     let mut headers = vec![("User-Agent".to_owned(), AGENT.to_owned())];
     headers.extend(call.headers);
-    let request = Request {
-        method: call.method.to_owned(),
-        url: call.url.to_owned(),
-        headers,
-        body: if call.body.is_empty() { Vec::new() } else { vec![Part::Text { text: call.body }] },
-        total_timeout_ms: call.timeout_ms,
-        ..Request::default()
-    };
+    let request = Request::new(call.url.to_owned())
+        .with_method(call.method.to_owned())
+        .with_headers(headers)
+        .with_body(if call.body.is_empty() { Vec::new() } else { vec![Part::Text { text: call.body }] })
+        .with_total_timeout_ms(call.timeout_ms);
     let heard = Arc::new(Mutex::new(Answer::default()));
     let into = Arc::clone(&heard);
     let limit = call.limit;
@@ -109,7 +106,7 @@ pub async fn stream(
         let mut answer = into.lock().unwrap_or_else(PoisonError::into_inner);
         match chunk {
             Chunk::Head { status, url, .. } => (answer.status, answer.url) = (status, url),
-            Chunk::Text { text } => {
+            Chunk::Text { text, .. } => {
                 answer.bytes += text.len() as u64;
                 if answer.bytes <= limit && answer.status / 100 == 2 {
                     take(&text);
@@ -195,7 +192,7 @@ async fn secret_of(services: &Services, task: &Task) -> Result<String, Problem> 
     if let Some(secret) = &task.secret {
         return Ok(secret.clone());
     }
-    let get = fuyu_system_machine::secrets::Get { name: task.source.id.clone(), plugin: None };
+    let get = fuyu_system_machine::secrets::Get::new(task.source.id.clone()).with_plugin(None);
     services.secrets.get(Caller::default(), get).await.map(|secret| secret.value).map_err(|failure| {
         if failure.code == "not-found" {
             Problem::new("calendar.secretMissing")

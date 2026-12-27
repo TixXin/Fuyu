@@ -90,6 +90,9 @@ impl Setup {
         chosen: Option<&str>,
     ) -> Option<Self> {
         let (install, name) = home_of(program, cfg!(target_os = "macos"))?;
+        if cfg!(windows) && app_migrate::package::of(&install) == app_migrate::package::Package::Store {
+            return None;
+        }
         let mut setup = Self {
             endpoints: official(),
             key: KEY.to_owned(),
@@ -143,6 +146,8 @@ mod tests {
         assert_eq!((trial.key.as_str(), trial.portable, trial.first, trial.endpoints.mirrors.len()), ("k", true, Duration::from_millis(5), 0));
         let ignored = Setup::read(true, |_| Some(told.clone().into()), &program, &data, None).unwrap();
         assert_eq!(ignored.key, KEY);
+        std::fs::write(folder.path().join("AppxManifest.xml"), "").unwrap();
+        assert_eq!(Setup::read(true, |_| None, &program, &data, None), None);
     }
 
     #[test]

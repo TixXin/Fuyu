@@ -11,7 +11,7 @@ fn each_control_hands_back_the_value_a_plugin_reads(cx: &mut TestAppContext) {
         fuyu_view::Node::from(toggle("响铃", true).on("ring")),
         choice("声音", [Opt::new("bell", "铃声"), Opt::new("wood", "木鱼")]).pick("bell").on("sound").into(),
         choice("星期", [Opt::new("mon", "周一"), Opt::new("tue", "周二")]).multiple().pick("mon").on("days").into(),
-        tabs("a", [Tab { id: "a".into(), label: "进行中".into(), ..Tab::default() }, Tab { id: "b".into(), label: "完成".into(), ..Tab::default() }]).on("tab").into(),
+        tabs("a", [Tab::new().with_id("a".into()).with_label("进行中".into()), Tab::new().with_id("b".into()).with_label("完成".into())]).on("tab").into(),
         button("开始").on("start").into(),
     ]);
     let (_, told, cx) = show(cx, tree);
@@ -75,7 +75,11 @@ fn a_bound_slider_drives_the_channel_while_it_moves(cx: &mut TestAppContext) {
     cx.keys("tab home");
     assert_eq!(told.take(), [json!({ "drive": "volume/output", "value": 0.0 })]);
     cx.wait(1000);
-    assert_eq!(told.take(), [act("volume", 0.0)]);
+    assert_eq!(told.take(), [json!({ "drive": "volume/output", "value": 0.0, "final": true }), act("volume", 0.0)]);
+    cx.keys("right left");
+    told.take();
+    cx.wait(1000);
+    assert_eq!(told.take(), [json!({ "drive": "volume/output", "value": 0.0, "final": true }), act("volume", 0.0)]);
     set(&page, cx, column([toggle("静音", false).on("mute")]));
     assert!(cx.update(|_, cx| page.read(cx).channels()).is_empty());
 }
@@ -106,7 +110,7 @@ fn a_link_in_the_text_is_handed_to_the_host(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn tabs_are_read_out_by_their_name_or_a_plain_one(cx: &mut TestAppContext) {
-    let items = || [Tab { id: "a".into(), label: "进行中".into(), ..Tab::default() }];
+    let items = || [Tab::new().with_id("a".into()).with_label("进行中".into())];
     let (_, _, cx) = show(cx, column([tabs("a", items()).name("待办范围").on("scope"), tabs("a", items()).on("other")]));
     cx.need(Role::TabList, "待办范围");
     cx.need(Role::TabList, "标签页");

@@ -41,10 +41,7 @@ impl Monitors for System {
             let (percent, can_set) = reading
                 .ok_or_else(|| Error::unsupported("no display offers its brightness to be read"))?;
             settable = Some(can_set);
-            Ok(Brightness {
-                level: percent as f32 / 100.0,
-                settable: can_set,
-            })
+            Ok(Brightness::new(percent as f32 / 100.0, can_set))
         })
     }
 
@@ -91,11 +88,7 @@ fn composed(area: Rect, white: Option<f32>) -> Option<Picture> {
     let monitor = monitor_at(area)?;
     let display = color::bounds(monitor)?;
     let (left, top) = (area.x - display.x, area.y - display.y);
-    let part = Rect {
-        x: left,
-        y: top,
-        ..area
-    };
+    let part = area.with_x(left).with_y(top);
     wgc::grab(Item::Display(monitor), white, |_| part)
 }
 
@@ -103,12 +96,7 @@ fn visible_part(window: HWND, whole: Rect) -> Rect {
     let found = shown::outer(window)
         .zip(shown::frame(window))
         .and_then(|(outer, frame)| {
-            let part = Rect {
-                x: (frame.left - outer.left).max(0),
-                y: (frame.top - outer.top).max(0),
-                width: frame.right - frame.left,
-                height: frame.bottom - frame.top,
-            };
+            let part = Rect::new((frame.left - outer.left).max(0), (frame.top - outer.top).max(0), frame.right - frame.left, frame.bottom - frame.top);
             (part.width > 0
                 && part.height > 0
                 && part.x + part.width <= whole.width
@@ -155,11 +143,7 @@ impl Camera for System {
             .and_then(|white| wgc::grab(Item::Window(window), Some(white), part))
             .or_else(|| wgc::grab(Item::Window(window), None, part))
             .ok_or_else(|| Error::failed("this window cannot be captured"))?;
-        let area = Rect {
-            width: picture.width as i32,
-            height: picture.height as i32,
-            ..area
-        };
+        let area = area.with_width(picture.width as i32).with_height(picture.height as i32);
         Ok((area, picture))
     }
 

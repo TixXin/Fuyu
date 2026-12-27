@@ -154,12 +154,22 @@ fn tidy(path: &Path) -> PathBuf {
 }
 
 pub(crate) fn inside(root: &Path, path: &Path) -> bool {
-    let mut parts = path.components();
-    root.components().all(|part| {
-        parts.next().is_some_and(|other| {
-            files::same_path(Path::new(part.as_os_str()), Path::new(other.as_os_str()))
-        })
-    })
+    if path.components().any(|part| part == Component::ParentDir) {
+        return false;
+    }
+    if path.starts_with(root) {
+        return true;
+    }
+    let prefix: PathBuf = path.components().take(root.components().count()).collect();
+    if !files::same_path(root, &prefix)
+        || !std::fs::symlink_metadata(&prefix).is_ok_and(|entry| entry.is_dir())
+    {
+        return false;
+    }
+    match (files::identity(root), files::identity(&prefix)) {
+        (Ok(own), Ok(found)) => own.is_same_file(&found),
+        _ => false,
+    }
 }
 
 pub fn failed(path: &Path, error: &io::Error) -> Error {
@@ -178,6 +188,17 @@ pub fn failed(path: &Path, error: &io::Error) -> Error {
         io::ErrorKind::TimedOut => Error::timeout(message),
         _ => Error::failed(message),
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_case_variant_without_a_matching_directory_is_not_known_to_be_ours() {
+    let dir = crate::test_dir::TestDir::new("place-case-identity");
+    let root = dir.join("plugin");
+    let other = dir.join("PLUGIN").join("file");
+    assert!(!inside(&root, &other));
+    std::fs::create_dir(&root).unwrap();
+    assert_eq!(inside(&root, &other), dir.join("PLUGIN").is_dir());
 }
 
 #[cfg(test)]

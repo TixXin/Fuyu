@@ -198,12 +198,7 @@ impl Movable for Element {
     fn bounds(&self) -> Option<Bounds> {
         let [x, y] = self.pair("AXPosition", POINT)?;
         let [width, height] = self.pair("AXSize", SIZE)?;
-        Some(Bounds {
-            x,
-            y,
-            width,
-            height,
-        })
+        Some(Bounds::new(x, y, width, height))
     }
 }
 
@@ -265,12 +260,7 @@ fn bounds(facts: &Facts) -> Option<Bounds> {
         .ok()?;
     let found: CFRetained<Facts> = unsafe { CFRetained::cast_unchecked(found) };
     let side = |key| number(&found, key).map(|value| value.round() as i32);
-    Some(Bounds {
-        x: side("X")?,
-        y: side("Y")?,
-        width: side("Width")?,
-        height: side("Height")?,
-    })
+    Some(Bounds::new(side("X")?, side("Y")?, side("Width")?, side("Height")?))
 }
 
 fn read(options: u32) -> Vec<Found> {
@@ -285,15 +275,7 @@ fn read(options: u32) -> Vec<Found> {
         Some(Found {
             layer: number(&facts, "kCGWindowLayer")? as i64,
             alpha: number(&facts, "kCGWindowAlpha").unwrap_or(1.0),
-            window: Window {
-                id: number(&facts, "kCGWindowNumber")? as u64,
-                title: title.unwrap_or_default(),
-                app: None,
-                pid: number(&facts, "kCGWindowOwnerPID")? as u32,
-                bounds: bounds(&facts)?,
-                minimized: false,
-                maximized: false,
-            },
+            window: Window::new(number(&facts, "kCGWindowNumber")? as u64, title.unwrap_or_default(), number(&facts, "kCGWindowOwnerPID")? as u32, bounds(&facts)?, false, false).with_app(None),
         })
     };
     list.iter().filter_map(one).collect()
@@ -441,6 +423,12 @@ impl Reach for Target {
 #[derive(Default)]
 pub struct System;
 
+fn front_window(process: i32) -> Option<Window> {
+    let front = u32::try_from(process).ok()?;
+    let window = on_screen().into_iter().find(|window| window.pid == front)?;
+    describe(vec![window], Vec::new()).pop()
+}
+
 impl Desk for System {
     fn list(&self) -> Result<Vec<Window>> {
         let seen = on_screen();
@@ -449,9 +437,12 @@ impl Desk for System {
     }
 
     fn front(&self) -> Option<Window> {
-        let front = u32::try_from(front_process()?).ok()?;
-        let window = on_screen().into_iter().find(|window| window.pid == front)?;
-        describe(vec![window], Vec::new()).pop()
+        front_process().and_then(front_window)
+    }
+
+    fn follow(self: std::sync::Arc<Self>) -> Box<dyn Fn() -> Option<Window> + Send> {
+        let watch = app_system_base::front::follow();
+        Box::new(move || watch.process().and_then(front_window))
     }
 
     fn focus(&self, id: u64) -> Result<()> {

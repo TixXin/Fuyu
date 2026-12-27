@@ -5,7 +5,7 @@ use std::rc::Rc;
 use gpui::{App, AppContext, Context, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, transparent_black};
 use gpui_base::input::{Enter, InputAccessibility, InputEvent, MoveDown, MoveUp, Paste, Textarea as Editor, TextareaState};
 
-use crate::{button::Button, control::{Draw, Edged, FADED, Lettered, ring_width}, icon::Icon, image::{Image, Source, Trouble}, input::{Past, SendWhen, keeps_arrows, looks, shut}, paste_hold::InTurn, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{button::Button, control::{Draw, Edged, FADED, Lettered, ring_width}, icon::Icon, image::{Image, Source, Trouble}, input::{Autofocus, Past, SendWhen, keeps_arrows, looks, shut}, paste_hold::InTurn, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use pasted::{KeepPicture, Pasted, keep_pictures};
 
@@ -72,6 +72,7 @@ struct Held {
 
 pub struct Textarea {
     spec: TextareaSpec,
+    autofocus: Autofocus,
     state: Entity<TextareaState>,
     past: Past,
     sent: SharedString,
@@ -107,8 +108,6 @@ impl TextareaSpec {
 
 impl Textarea {
     pub fn new(spec: TextareaSpec, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let me = cx.weak_entity();
-        shortcut::input(Rc::new(move |window, cx| Some(me.upgrade()?.read(cx).composing(window, cx))), window, cx);
         let applied = spec.applied();
         let (off, enters, fewest, tallest) = applied;
         let state = cx.new(|cx| {
@@ -124,13 +123,9 @@ impl Textarea {
             cx.subscribe_in(&state, window, |this, _, event: &InputEvent, window, cx| this.hear(event, window, cx)),
             cx.observe(&state, |_, _, cx| cx.notify()),
         ];
-        if spec.autofocus {
-            let state = state.clone();
-            window.defer(cx, move |window, cx| state.update(cx, |state, cx| state.focus(window, cx)));
-        }
         let sent = spec.value.clone();
         let good = (spec.value.clone(), spec.value.len());
-        Self { spec, state, past: Past::default(), sent, waiting: None, pictures: Vec::new(), count: 0, eager: false, full: false, applied, good, offered: None, _heard: heard }
+        Self { spec, autofocus: Autofocus::default(), state, past: Past::default(), sent, waiting: None, pictures: Vec::new(), count: 0, eager: false, full: false, applied, good, offered: None, _heard: heard }
     }
 
     pub fn text(&self, cx: &App) -> SharedString {
@@ -139,7 +134,7 @@ impl Textarea {
 
     pub(crate) fn unsent(&self, cx: &App) -> Option<SharedString> {
         let text = self.text(cx);
-        (self.spec.send != SendWhen::Enter && !self.state.read(cx).is_composing() && text != self.sent).then_some(text)
+        (!self.spec.disabled && self.spec.send != SendWhen::Enter && !self.state.read(cx).is_composing() && text != self.sent).then_some(text)
     }
 
     pub fn pictures(&self) -> Vec<SharedString> {
@@ -178,6 +173,10 @@ impl Textarea {
     }
 
     pub fn respec(&mut self, spec: TextareaSpec, window: &mut Window, cx: &mut Context<Self>) {
+        if spec.disabled || self.spec.send != spec.send {
+            self.waiting = None;
+            self.eager = false;
+        }
         if spec.placeholder != self.spec.placeholder {
             let placeholder = spec.placeholder.clone();
             self.state.update(cx, |state, cx| state.set_placeholder(placeholder, window, cx));
@@ -200,6 +199,11 @@ impl Textarea {
         (!self.state.read(cx).is_composing()).then(|| self.text(cx))
     }
 
+    pub fn with_autofocus(mut self, request: Autofocus) -> Self {
+        self.autofocus = request;
+        self
+    }
+
     pub fn wants_focus(&self) -> bool {
         self.spec.autofocus && !self.spec.disabled
     }
@@ -213,11 +217,6 @@ impl Textarea {
         if let Some(text) = self.offered.take() {
             self.set_text(text, window, cx);
         }
-    }
-
-    pub(crate) fn composing(&self, window: &Window, cx: &App) -> bool {
-        let state = self.state.read(cx);
-        state.is_composing() && state.focus_handle(cx).is_focused(window)
     }
 
     fn next(&mut self) -> usize {
@@ -237,6 +236,7 @@ impl Textarea {
                     self.enter(cx);
                 }
             }
+            InputEvent::Blur if self.spec.disabled || self.state.read(cx).is_composing() => {}
             InputEvent::Blur => {
                 if self.spec.send != SendWhen::Enter {
                     self.hand_over(cx);
@@ -267,7 +267,7 @@ impl Textarea {
     fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.eager = false;
         self.offered = None;
-        if self.state.read(cx).is_composing() {
+        if self.spec.disabled || self.state.read(cx).is_composing() {
             return;
         }
         self.waiting = None;
@@ -279,6 +279,9 @@ impl Textarea {
                     loop {
                         cx.background_executor().timer(pause).await;
                         let waits = this.update(cx, |this, cx| {
+                            if this.spec.disabled || this.spec.send != SendWhen::Pause {
+                                return false;
+                            }
                             let composing = this.state.read(cx).is_composing();
                             if !composing {
                                 this.hand_over(cx);
@@ -297,6 +300,9 @@ impl Textarea {
     }
 
     fn hand_over(&mut self, cx: &mut Context<Self>) {
+        if self.spec.disabled || self.spec.send == SendWhen::Enter || self.state.read(cx).is_composing() {
+            return;
+        }
         self.waiting = None;
         let text = self.text(cx);
         if self.sent != text {
@@ -420,6 +426,9 @@ impl Textarea {
         } else if gone.is_some_and(|held| matches!(held.kept, Kept::Here(_))) {
             cx.emit(TextareaSent::Pictures(self.pictures()));
         }
+        if self.eager {
+            self.enter(cx);
+        }
         cx.notify();
     }
 
@@ -447,8 +456,24 @@ impl Render for Textarea {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::of(cx);
         let colors = theme.colors;
+        if !crate::theme::lively(cx) {
+            let text = self.text(cx);
+            let empty = text.is_empty();
+            let shown = if empty { self.spec.placeholder.clone() } else { text };
+            let (_, _, fewest, most) = self.spec.applied();
+            let line = theme.line_height(Size::M).to_pixels(window.rem_size());
+            return div()
+                .w_full().min_w_0().flex().flex_col()
+                .rounded(theme.radius(Radius::Medium)).bg(colors.sunken).p(theme.space(Size::M))
+                .when(self.spec.disabled, |made| made.opacity(FADED))
+                .when(!self.pictures.is_empty(), |made| made.child(self.strip(&theme, cx)))
+                .child(div().min_h(line * fewest as f32).max_h(line * most as f32).overflow_hidden().when(empty, |made| made.text_color(colors.faint)).child(shown))
+                .when_some(self.spec.after.clone(), |made, after| made.child(after(window, cx)))
+                .into_any_element();
+        }
         let (accessibility, style) = looks(&theme, Role::MultilineTextInput, &self.spec.name, &self.spec.placeholder);
-        self.state.update(cx, |state, _| {
+        self.state.update(cx, |state, cx| {
+            shortcut::input(state, false, window, cx);
             state.set_accessibility(accessibility);
             state.set_editor_style(style);
         });
@@ -467,6 +492,8 @@ impl Render for Textarea {
         let after = self.spec.after.clone();
         div()
             .id(("textarea", cx.entity_id()))
+            .relative()
+            .when(self.wants_focus() && self.autofocus.pending(), |made| made.child(self.autofocus.when_visible(&self.state)))
             .w_full()
             .min_w_0()
             .flex()
@@ -525,6 +552,7 @@ impl Render for Textarea {
             .when_some(words, |made, words| {
                 made.child(div().id("problem").role(Role::Alert).aria_label(words.clone()).px(theme.space(Size::M)).sized(&theme, Size::Xs).text_color(colors.danger).child(words))
             })
+            .into_any_element()
     }
 }
 

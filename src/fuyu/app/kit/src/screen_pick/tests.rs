@@ -567,3 +567,30 @@ fn text_laid_over_the_picture_switches_off_and_on_undoes_and_leaves_with_a_moved
     lay(&mut stage, &["你好"]);
     assert!(patches_on(&mut stage).is_empty(), "an answer for the old box is dropped");
 }
+
+#[gpui::test]
+fn the_size_is_reachable_by_tab_and_activates_on_space(cx: &mut TestAppContext) {
+    let mut stage = open(cx, PickSpec::default());
+    stage.drag((10.0, 200.0), (110.0, 260.0), Modifiers::default());
+    let button = stage.cx.need(Role::Button, "改选区大小 100 × 60");
+    assert!(button.supports_action(gpui::accesskit::Action::Focus));
+    assert!(button.supports_action(gpui::accesskit::Action::Click));
+    stage.cx.keys("shift-tab space");
+    stage.cx.need(Role::TextInput, "改选区大小");
+    stage.cx.simulate_input("40x30");
+    stage.cx.keys("enter");
+    assert_eq!(stage.selection(), Some(cut(10, 200, 40, 30)));
+}
+
+#[gpui::test]
+fn cancellation_before_composition_finishes_does_not_deliver_a_picture(cx: &mut TestAppContext) {
+    let mut stage = open(cx, PickSpec::default());
+    stage.click(200.0, 120.0);
+    let (view, session) = (stage.view.clone(), stage.session.clone());
+    stage.cx.update(|window, cx| {
+        view.update(cx, |view, cx| view.finish(None, window, cx));
+        session.update(cx, |session, cx| session.cancel(cx));
+    });
+    stage.cx.run_until_parked();
+    assert!(matches!(stage.told.take()[..], [PickEvent::Cancelled]));
+}

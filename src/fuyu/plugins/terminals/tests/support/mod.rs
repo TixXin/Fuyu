@@ -44,15 +44,7 @@ fn no(code: &str) -> Failure {
 
 pub fn window(id: u64, pid: u32, app: &str, title: &str) -> Window {
     let path = format!("C:/apps/{app}/{app}.exe");
-    Window {
-        id,
-        title: title.to_string(),
-        app: Some(App { name: app.to_string(), file: format!("{app}.exe"), path, own: false }),
-        pid,
-        bounds: Bounds::default(),
-        minimized: false,
-        maximized: false,
-    }
+    Window::new(id, title.to_string(), pid, Bounds::default(), false, false).with_app(Some(App::new(app.to_string(), format!("{app}.exe"), path, false)))
 }
 
 pub struct Desk {
@@ -129,7 +121,7 @@ impl Tmux {
         let other = request.args.get(1).and_then(|socket| self.others.get(socket));
         let (panes, clients) = other.map_or((&self.panes, &self.clients), |(panes, clients)| (panes, clients));
         let stdout = listed("list-panes", panes) + &listed("list-clients", clients);
-        Some(Ok(Output { code: Some(self.code), stdout, ..Output::default() }))
+        Some(Ok(Output::default().with_code(Some(self.code)).with_stdout(stdout)))
     }
 }
 
@@ -143,7 +135,7 @@ impl Process for Machine {
         }
         let found = lock(&self.says).iter().find(|(start, _, _)| line.starts_with(start.as_str())).cloned();
         now(found
-            .map(|(_, code, stdout)| Output { code: Some(code), stdout, ..Output::default() })
+            .map(|(_, code, stdout)| Output::default().with_code(Some(code)).with_stdout(stdout))
             .ok_or_else(|| no(Failure::NOT_FOUND)))
     }
 
@@ -173,7 +165,7 @@ impl Process for Machine {
     }
 
     fn list(&self, _: Caller, (): ()) -> Answer<'_, Vec<Entry>> {
-        let entry = |info: &Info| Entry { pid: info.pid, parent: info.parent, name: info.name.clone() };
+        let entry = |info: &Info| Entry::new(info.pid, info.parent, info.name.clone());
         now(Ok(lock(&self.alive).values().map(entry).collect()))
     }
 
@@ -278,7 +270,7 @@ impl World {
         let hands = Arc::new(Hands::default());
         *lock(&hands.desk) = Some(desk.clone());
         let fs = Arc::new(FakeFs::default());
-        fs.set_known(KnownDirs { home: Some("C:\\home".to_owned()), ..KnownDirs::default() });
+        fs.set_known(KnownDirs::new().with_home(Some("C:\\home".to_owned())));
         let net = Arc::new(FakeNet::default());
         let jumper = Jumper {
             net: net.clone(),
@@ -304,16 +296,10 @@ impl World {
     pub fn runs(&self, chain: &[(u32, &str)]) {
         for (at, &(pid, name)) in chain.iter().enumerate() {
             let parent = chain.get(at + 1).map_or(0, |above| above.0);
-            let info = Info {
-                pid,
-                parent,
-                name: format!("{name}.exe"),
-                path: Some(format!("C:/apps/{name}.exe")),
-                args: Vec::new(),
-                env: BTreeMap::new(),
-                tty: None,
-                started: Some(u64::from(pid) * 100),
-            };
+            let info = Info::new(pid, parent, format!("{name}.exe"), Vec::new(), BTreeMap::new())
+                .with_path(Some(format!("C:/apps/{name}.exe")))
+                .with_tty(None)
+                .with_started(Some(u64::from(pid) * 100));
             lock(&self.machine.alive).insert(pid, info);
         }
     }
@@ -410,20 +396,17 @@ impl World {
 }
 
 pub fn host(pids: &[u32], env: &[(&str, &str)]) -> Host {
-    Host {
-        processes: pids.iter().map(|&pid| Proc { pid, name: String::new(), started: None }).collect(),
-        env: env.iter().map(|(name, value)| ((*name).to_string(), (*value).to_string())).collect(),
-    }
+    Host::new()
+        .with_processes(pids.iter().map(|&pid| Proc::new().with_pid(pid).with_name(String::new()).with_started(None)).collect())
+        .with_env(env.iter().map(|(name, value)| ((*name).to_string(), (*value).to_string())).collect())
 }
 
 pub fn goto(agent: &str, session: &str, folder: &str, title: &str) -> Goto {
-    Goto {
-        agent: agent.to_string(),
-        session: session.to_string(),
-        folder: folder.to_string(),
-        title: title.to_string(),
-        ..Goto::default()
-    }
+    Goto::new()
+        .with_agent(agent.to_string())
+        .with_session(session.to_string())
+        .with_folder(folder.to_string())
+        .with_title(title.to_string())
 }
 
 pub fn element(id: u64, role: terminals::missing::Role, name: &str) -> Element {

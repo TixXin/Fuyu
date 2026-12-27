@@ -177,10 +177,7 @@ fn compose_island_hold_send_failure_preserves_draft_and_stale_reply_draft_discar
     rig.fake.audit(&page);
     assert_eq!(
         rig.island.held(),
-        vec![Hold {
-            page: "main".into(),
-            held: true,
-        }]
+        vec![Hold::new("main".into(), true)]
     );
     let compose = rig.fake.plugin().compose.as_ref().expect("compose form");
     assert_eq!(compose.to, "reply-alice@example.com");
@@ -212,10 +209,7 @@ fn compose_island_hold_send_failure_preserves_draft_and_stale_reply_draft_discar
     assert!(rig.fake.plugin().compose.is_none());
     assert_eq!(
         rig.island.held().last(),
-        Some(&Hold {
-            page: "main".into(),
-            held: false,
-        })
+        Some(&Hold::new("main".into(), false))
     );
     assert_eq!(rig.server.sent_mails().len(), 1);
     assert_eq!(rig.server.sent_mails()[0].smtp_host, "smtp.qq.com");
@@ -235,10 +229,7 @@ fn compose_island_hold_send_failure_preserves_draft_and_stale_reply_draft_discar
     };
     rig.fake.act(
         &page,
-        fuyu_plugin::api::UserAct {
-            action: fuyu_plugin::view::Action::of(&stale_act),
-            ..fuyu_plugin::api::UserAct::default()
-        },
+        fuyu_plugin::api::UserAct::new(fuyu_plugin::view::Action::of(&stale_act)),
     );
     assert!(rig.fake.plugin().compose.is_none());
     assert_eq!(

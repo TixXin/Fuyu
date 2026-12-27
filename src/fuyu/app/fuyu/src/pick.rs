@@ -56,7 +56,11 @@ impl Picking {
                 }
             }
             Order::Escape { session } => self.on(session, cx, |covers, cx| covers.escape(false, cx)),
-            Order::Long { session, area, ear } => self.scroll(session, area, ear, cx),
+            Order::Long { session, area, ear, live } => {
+                if live.upgrade().is_some() {
+                    self.scroll(session, area, ear, cx);
+                }
+            }
             Order::Progress { session, progress } => {
                 let longs = self.1.borrow().as_ref().filter(|shown| shown.session == session).map(|shown| shown.longs.clone());
                 if let Some(longs) = longs {
@@ -199,20 +203,15 @@ fn spec(open: &contract::Open) -> PickSpec {
 }
 
 fn styled(style: Style) -> contract::Style {
-    contract::Style {
-        color: style.color,
-        level: match style.level {
+    contract::Style::new(style.color, match style.level {
             Level::Thin => contract::Level::Thin,
             Level::Medium => contract::Level::Medium,
             Level::Thick => contract::Level::Thick,
-        },
-        fill: match style.fill {
+        }, match style.fill {
             Fill::None => contract::Fill::None,
             Fill::Soft => contract::Fill::Soft,
             Fill::Solid => contract::Fill::Solid,
-        },
-        boxed: style.boxed,
-    }
+        }, style.boxed)
 }
 
 fn tool(tool: contract::Tool) -> Tool {
@@ -255,7 +254,7 @@ fn selection(button: Option<String>, picked: &Picked) -> Box<Selection> {
     Box::new(Selection {
         button,
         screen: picked.screen,
-        area: Area { x: area.x, y: area.y, width: area.width as i32, height: area.height as i32 },
+        area: Area::new(area.x, area.y, area.width as i32, area.height as i32),
         window: picked.window,
         picture: Grab { width: picked.picture.width(), height: picked.picture.height(), rgba },
     })

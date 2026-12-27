@@ -1,0 +1,27 @@
+[package]
+name = "rust-bar"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+fuyu-plugin = { path = "../../../plugin" }
+fuyu-contracts-plugins = { path = "../../../contracts/plugins" }
+serde = { version = "1", features = ["derive"] }
+
+[workspace]
+
+[package.metadata.fuyu]
+id = "@demo/rust-bar"
+runtime = "rust"
+title = { zh = "Rust 工具条", en = "Rust toolbar" }
+summary = { zh = "列出其他插件提供的动作", en = "Show actions from other plugins" }
+icon = "assets/icon.svg"
+categories = ["tools"]
+uses = ["commands/v1"]
+points = [{ kind = "island.page/v2", id = "main", title = { zh = "Rust 工具条", en = "Rust toolbar" } }]
+action_slots = [{ name = "toolbar", version = 1 }]

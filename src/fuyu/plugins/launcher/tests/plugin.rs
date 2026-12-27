@@ -2,7 +2,7 @@ mod world;
 
 use std::collections::BTreeMap;
 
-use fuyu_plugin::api::{Contract, Frame, Inbound, Outbound, PROTOCOL, Point, Start, raw};
+use fuyu_plugin::api::{Contract, Frame, Inbound, Outbound, Point, Start, raw};
 use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
 use fuyu_plugin::view::{Button, IconSource, Size};
 use fuyu_plugin::{Node, Plugin, Runtime, Surface};
@@ -62,7 +62,7 @@ fn typing_finds_by_name_initials_camel_case_and_folder() {
 #[test]
 fn chinese_names_are_found_by_pinyin() {
     let world = World::with(vec![app("网易云音乐", ""), app("Notepad", "")]);
-    world.text.answer(vec![Spelling { full: "wangyiyunyinyue".into(), initials: "wyyyy".into() }]);
+    world.text.answer(vec![Spelling::new().with_full("wangyiyunyinyue".into()).with_initials("wyyyy".into())]);
     let mut fake = world.open();
     for typed in ["wyy", "wangyiyun", "yinyue"] {
         fake.type_into(&page(), "search", typed);
@@ -383,19 +383,16 @@ fn buttons(node: &Node) -> Vec<Button> {
 fn drawn(count: usize, width: u32, height: u32) -> Vec<Button> {
     let quick: Vec<_> = (0..count).map(|at| json!({ "path": path(&format!("App {at}")), "name": format!("App {at}") })).collect();
     let mut runtime = Runtime::<Launcher>::default();
-    let start = Start {
-        id: 1,
-        protocol: PROTOCOL,
-        settings: BTreeMap::new(),
-        state: Some(raw(&json!({ "imported": true, "quick": quick })).expect("json")),
-        memory: None,
-        locale: "zh-CN".into(),
-        utc_offset_min: 0,
-        data_dir: String::new(),
-        system: "windows".into(),
-    };
+    let start = Start::new(1)
+        .with_settings(BTreeMap::new())
+        .with_state(Some(raw(&json!({ "imported": true, "quick": quick })).expect("json")))
+        .with_memory(None)
+        .with_locale("zh-CN".into())
+        .with_utc_offset_min(0)
+        .with_data_dir(String::new())
+        .with_system("windows".into());
     let _ = runtime.turn(vec![Ok(Inbound::Start(Box::new(start)))]);
-    let frame = Frame { width, height, dark: true };
+    let frame = Frame::new(width, height, true);
     let out = runtime.turn(vec![Ok(Inbound::Render { id: 2, surface: on_card(), frame })]);
     let body = out.into_iter().find_map(|message| match message {
         Outbound::Done { id: 2, body } => Some(body),

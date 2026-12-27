@@ -20,14 +20,24 @@ pub const MAX_RESULTS: u32 = 50;
 /// Open search on the island.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Open {
     /// What to put in the box, at most [`MAX_TEXT`] characters.
     pub text: String,
 }
 
+impl Open {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Open { with_text => text: String });
+
 /// A source that can be searched.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Listed {
     /// Whose it is.
     pub who: Who,
@@ -47,9 +57,27 @@ pub struct Listed {
     pub problem: Option<String>,
 }
 
+impl Listed {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Listed {
+    with_who => who: Who,
+    with_title => title: String,
+    with_icon => icon: String,
+    with_keyword => keyword: String,
+    with_order => order: i32,
+    with_count => count: u32,
+    with_asks => asks: bool,
+    with_problem => problem: Option<String>,
+});
+
 /// Search without showing anything.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Query {
     /// What to look for, at most [`MAX_TEXT`] characters. A leading keyword of a source works as
     /// in the box. Empty for what was used recently.
@@ -60,9 +88,18 @@ pub struct Query {
     pub limit: u32,
 }
 
+impl Query {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Query { with_text => text: String, with_only => only: Option<Who>, with_limit => limit: u32 });
+
 /// Something that was found.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Hit {
     /// Where it is from.
     pub who: Who,
@@ -70,9 +107,18 @@ pub struct Hit {
     pub item: Item,
 }
 
+impl Hit {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Hit { with_who => who: Who, with_item => item: Item });
+
 /// Do something with an item, as if the user had picked it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Pick {
     /// Where it is from.
     pub who: Who,
@@ -86,9 +132,24 @@ pub struct Pick {
     pub text: String,
 }
 
+impl Pick {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Pick {
+    with_who => who: Who,
+    with_item => item: String,
+    with_title => title: String,
+    with_action => action: String,
+    with_text => text: String,
+});
+
 /// How a [`Pick`] went.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Done {
     /// Something the source wants to tell the user.
     pub message: String,
@@ -96,15 +157,23 @@ pub struct Done {
     pub page: String,
 }
 
+impl Done {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Done { with_message => message: String, with_page => page: String });
+
 service! {
     /// Search everything.
     pub trait Search as SearchV1 = "search/v1" {
         /// Open search on the island.
         async fn open(Open) -> ();
         /// Every source, the first in order first.
-        async fn sources(()) -> Vec<Listed>;
+        async fn sources(()) -> Vec<Listed>, items;
         /// Search, the best first. Waits for the sources that are asked, a few seconds at most.
-        async fn query(Query) -> Vec<Hit>;
+        async fn query(Query) -> Vec<Hit>, items;
         /// Do something with an item. Fails with `not-found` when its source is not there,
         /// `timeout` when it does not report within 10 seconds, and `failed` with its words when
         /// it could not do it.

@@ -1,6 +1,6 @@
 use app_shell_core::{
     bar::{
-        items::{Placement, Zone},
+        items::{Offered, Placement, Zone, arrange},
         lanes::Side,
         room::WidthMode,
     },
@@ -10,7 +10,7 @@ use app_shell_core::{
 use gpui::TestAppContext;
 
 use super::{Bench, bench_with, trail};
-use crate::TrailEntry;
+use crate::{Island, TrailEntry};
 
 const WIDE: f64 = 600.0;
 
@@ -255,4 +255,126 @@ fn what_a_plugin_put_in_the_middle_keeps_its_place(cx: &mut TestAppContext) {
         looks.push((middle, words));
     }
     assert_eq!(looks[0], looks[1]);
+}
+
+fn ranked(key: &'static str, side: Side, rank: u32) -> TrailEntry {
+    TrailEntry { name: "same".into(), side, rank, ..trail(key, None) }
+}
+
+#[gpui::test]
+fn proposed_places_predict_the_picture_without_changing_its_draft(cx: &mut TestAppContext) {
+    let left = |id| Placement::new(id, Zone::Left);
+    let saved = vec![left("C")];
+    let mut bench = bench_with(cx, IslandSettings { bar_items: saved.clone(), ..wide() });
+    let entries = vec![ranked("A", Side::Left, 0), ranked("C", Side::Right, 1), ranked("B", Side::Left, 2)];
+    let originals = [
+        Offered::new("A", Zone::Left, 0),
+        Offered::new("C", Zone::Right, 1),
+        Offered::new("B", Zone::Left, 2),
+    ];
+    bench.ask(|real, _, cx| {
+        real.set_trail(entries, cx);
+        assert_eq!(real.bar_originals(), originals);
+        assert_eq!(real.bar_offers_for(&saved), real.bar_layout().offered);
+    });
+    bench.cx.update(|_, cx| {
+        let picture = Island::picture_of(&bench.island, cx);
+        picture.update(cx, |island, cx| {
+            let initial = island.bar_layout();
+            assert!(initial.measured.is_none() && !initial.drafting);
+            let auto = island.bar_offers_for(&[]);
+            assert_eq!(auto[1], Offered::new("C", Zone::Left, 131_073));
+            for (proposed, expected) in [
+                (vec![], ["A", "B", "C"]),
+                (vec![left("C")], ["C", "A", "B"]),
+                (vec![left("C"), left("A")], ["C", "B", "A"]),
+                (vec![left("C"), left("B")], ["C", "B", "A"]),
+            ] {
+                let before = island.bar_layout();
+                let offered = island.bar_offers_for(&proposed);
+                assert_eq!(island.bar_originals(), originals);
+                assert_eq!(island.bar_offers_for(&[]), auto);
+                assert_eq!(island.bar_layout(), before);
+                assert_eq!(arrange(&offered, &proposed), expected.map(left));
+                island.set_picture_bar_items(Some(proposed), cx);
+                let replay = island.bar_layout();
+                assert!(replay.drafting && replay.measured.is_none());
+                assert_eq!(replay.saved, saved);
+                assert_eq!(replay.offered, offered);
+                assert_eq!(replay.items, expected.map(left));
+            }
+            island.set_picture_bar_items(None, cx);
+            assert_eq!(island.bar_layout(), initial);
+        });
+    });
+}
+
+#[gpui::test]
+fn original_ranks_survive_saturation_hiding_and_overflow(cx: &mut TestAppContext) {
+    let hidden = Placement { hidden: true, ..Placement::new("A", Zone::Right) };
+    let more = Placement { in_more: true, ..Placement::new("B", Zone::Left) };
+    let saved = vec![hidden, more];
+    let mut bench = bench_with(cx, IslandSettings { bar_items: saved.clone(), ..wide() });
+    put(&mut bench, vec![
+        ranked("A", Side::Left, u32::MAX - 1),
+        ranked("B", Side::Right, u32::MAX - 7),
+        TrailEntry { center: true, ..ranked("M", Side::Right, 2) },
+        silent("X"),
+    ]);
+    bench.ask(|island, _, cx| {
+        let before = island.bar_layout();
+        let originals = [
+            Offered::new("A", Zone::Left, u32::MAX - 1),
+            Offered::new("B", Zone::Right, u32::MAX - 7),
+            Offered::new("M", Zone::Center, 2),
+            Offered::new("X", Zone::Right, 0),
+        ];
+        assert_eq!(island.bar_originals(), originals);
+        assert_eq!(island.bar_offers_for(&saved), originals);
+        let auto = island.bar_offers_for(&[]);
+        assert_eq!(auto[0], Offered::new("A", Zone::Left, u32::MAX));
+        assert_eq!(auto[1], Offered::new("B", Zone::Left, u32::MAX));
+        assert_eq!(auto[2..], originals[2..]);
+        assert_eq!(island.bar_layout(), before);
+        island.set_notch(Some(Notch::real(200.0, 32.0)), cx);
+        assert_eq!(island.bar_offers_for(&[]), originals);
+    });
+}
+
+#[gpui::test]
+fn a_draft_uses_new_entries_and_cancel_restores_the_latest_saved_places(cx: &mut TestAppContext) {
+    let mut bench = bench_with(cx, wide());
+    bench.ask(|real, _, cx| real.set_trail(vec![trail("A", None), trail("B", None)], cx));
+    let picture = bench.cx.update(|_, cx| Island::picture_of(&bench.island, cx));
+    let draft = vec![Placement::new("B", Zone::Left)];
+    bench.cx.update(|_, cx| {
+        picture.update(cx, |island, cx| island.set_picture_bar_items(Some(draft.clone()), cx));
+    });
+    let saved = vec![Placement::new("C", Zone::Center)];
+    bench.ask(|real, _, cx| {
+        real.set_trail(vec![ranked("C", Side::Right, 4), ranked("B", Side::Left, 7)], cx);
+        real.set_settings(IslandSettings { bar_items: saved.clone(), ..wide() }, cx);
+    });
+    bench.cx.update(|_, cx| {
+        let island = picture.read(cx);
+        assert_eq!(island.bar_originals(), [
+            Offered::new("C", Zone::Right, 4),
+            Offered::new("B", Zone::Left, 7),
+        ]);
+        assert_eq!(island.bar_layout().offered, island.bar_offers_for(&draft));
+        assert_eq!(island.bar_offers_for(&[])[1].rank, 65_543);
+    });
+    bench.ask(|real, _, cx| {
+        real.set_settings(IslandSettings { shows_text: false, bar_items: saved.clone(), ..wide() }, cx);
+    });
+    bench.cx.update(|_, cx| {
+        picture.update(cx, |island, cx| {
+            assert_eq!(island.bar_offers_for(&[]), island.bar_originals());
+            island.set_picture_bar_items(None, cx);
+            let restored = island.bar_layout();
+            assert!(!restored.drafting);
+            assert_eq!(restored.saved, saved);
+            assert_eq!(restored.items, arrange(&island.bar_originals(), &saved));
+        });
+    });
 }

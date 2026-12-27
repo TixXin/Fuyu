@@ -6,7 +6,7 @@ use translation::{PEEK, Translation, surface};
 use crate::desk::Desk;
 
 fn show(fake: &mut Fake<Translation>, text: &str, translated: Option<&str>) {
-    let request = Show { text: text.to_owned(), translated: translated.map(str::to_owned) };
+    let request = Show::new(text.to_owned()).with_translated(translated.map(str::to_owned));
     fake.send(Inbound::Call {
         id: 9_000,
         service: TranslationV1::NAME.to_owned(),

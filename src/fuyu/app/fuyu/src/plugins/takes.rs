@@ -82,6 +82,6 @@ impl Bridge {
             return;
         };
         let paths = paths.iter().map(|path| Value::String(path.to_string_lossy().into_owned())).collect();
-        kernel.act(&at.plugin, at.surface.clone(), UserAct { action, list: Some(list), value: Some(Value::Array(paths)), ..UserAct::default() });
+        kernel.act(&at.plugin, at.surface.clone(), UserAct::new(action).with_list(Some(list)).with_value(Some(Value::Array(paths))));
     }
 }

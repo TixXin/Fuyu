@@ -23,30 +23,29 @@ const ASK: &str = "@fuyu/ask";
 const SHELF: &str = "@fuyu/file-shelf";
 
 fn action(id: &str, title: &str) -> Action {
-    Action { id: id.to_owned(), title: title.to_owned(), icon: "pin".to_owned(), ..Action::default() }
+    Action::new().with_id(id.to_owned()).with_title(title.to_owned()).with_icon("pin".to_owned())
 }
 
 fn toolbar_action(id: &str, title: &str, order: i32, key: &str) -> Action {
-    Action {
-        id: id.to_owned(),
-        title: title.to_owned(),
-        icon: "pin".to_owned(),
-        order,
-        places: vec![Place::Toolbar, Place::Card, Place::History],
-        key: key.to_owned(),
-        reads_text: false,
-    }
+    Action::new()
+        .with_id(id.to_owned())
+        .with_title(title.to_owned())
+        .with_icon("pin".to_owned())
+        .with_order(order)
+        .with_places(vec![Place::Toolbar, Place::Card, Place::History])
+        .with_key(key.to_owned())
+        .with_reads_text(false)
 }
 
 fn window(name: &str, title: &str) -> Window {
-    let app = App { name: name.to_owned(), file: format!("{name}.exe"), path: format!("C:/apps/{name}.exe"), own: false };
-    Window { id: 1, title: title.to_owned(), app: Some(app), pid: 7, bounds: Bounds::default(), minimized: false, maximized: false }
+    let app = App::new(name.to_owned(), format!("{name}.exe"), format!("C:/apps/{name}.exe"), false);
+    Window::new(1, title.to_owned(), 7, Bounds::default(), false, false).with_app(Some(app))
 }
 
 fn set_plugins(world: &mut World, plugins: &[(&str, bool)]) {
     let list = plugins
         .iter()
-        .map(|(id, on)| Installed { id: (*id).to_owned(), title: (*id).to_owned(), on: *on })
+        .map(|(id, on)| Installed::new().with_id((*id).to_owned()).with_title((*id).to_owned()).with_on(*on))
         .collect();
     world.desk.commands.set_plugins(list);
     world.emit(CommandsV1::changed(), &());
@@ -57,14 +56,14 @@ fn service_is_provided_and_rejects_bad_registrations_atomically() {
     let mut world = Builder::new().start();
     assert!(world.serves.iter().any(|name| name == SERVICE));
 
-    let no_plugin = world.call_raw(Vec::new(), SERVICE, "set", &Actions { actions: vec![action("pin", "贴住")] });
+    let no_plugin = world.call_raw(Vec::new(), SERVICE, "set", &Actions::new(vec![action("pin", "贴住")]));
     assert_eq!(no_plugin.unwrap_err().code, Failure::BAD_PARAMS);
-    let no_plugin_ran = world.call_raw(Vec::new(), SERVICE, "ran", &Ran { run: 1, ..Ran::default() });
+    let no_plugin_ran = world.call_raw(Vec::new(), SERVICE, "ran", &Ran::new(1));
     assert_eq!(no_plugin_ran.unwrap_err().code, Failure::BAD_PARAMS);
 
     let long_title = "一".repeat(MAX_TITLE + 8);
     world
-        .call::<()>(PINS, SERVICE, "set", &Actions { actions: vec![action("pin", &long_title)] })
+        .call::<()>(PINS, SERVICE, "set", &Actions::new(vec![action("pin", &long_title)]))
         .expect("valid action");
 
     let too_many: Vec<Action> = (0..=MAX_ACTIONS).map(|n| action(&format!("a{n}"), "好")).collect();
@@ -81,7 +80,7 @@ fn service_is_provided_and_rejects_bad_registrations_atomically() {
         too_many,
     ];
     for batch in bad_batches {
-        let err = world.call::<()>(PINS, SERVICE, "set", &Actions { actions: batch }).unwrap_err();
+        let err = world.call::<()>(PINS, SERVICE, "set", &Actions::new(batch)).unwrap_err();
         assert_eq!(err.code, Failure::BAD_PARAMS);
     }
 
@@ -99,7 +98,7 @@ fn service_is_provided_and_rejects_bad_registrations_atomically() {
 fn wanted_fires_when_empty_and_for_unseen_open_plugins_only() {
     let mut world = Builder::new().plugins(&[(OWNER, true), (PINS, true)]).start();
     assert_eq!(world.wanted_count(), 1);
-    world.call::<()>(PINS, SERVICE, "set", &Actions { actions: vec![action("pin", "贴住")] }).unwrap();
+    world.call::<()>(PINS, SERVICE, "set", &Actions::new(vec![action("pin", "贴住")])).unwrap();
 
     set_plugins(&mut world, &[(OWNER, true), (PINS, true), (ASK, false)]);
     assert_eq!(world.wanted_count(), 1, "disabled plugins are not woken");
@@ -119,8 +118,8 @@ fn wanted_fires_when_empty_and_for_unseen_open_plugins_only() {
 #[test]
 fn disabled_plugins_hide_buttons_while_uninstalled_ones_are_dropped() {
     let mut world = Builder::new().plugins(&[(OWNER, true), (PINS, true), (ASK, true)]).start();
-    world.call::<()>(PINS, SERVICE, "set", &Actions { actions: vec![toolbar_action("pin", "贴住", 10, "t")] }).unwrap();
-    world.call::<()>(ASK, SERVICE, "set", &Actions { actions: vec![toolbar_action("ask", "问 AI", 20, "q")] }).unwrap();
+    world.call::<()>(PINS, SERVICE, "set", &Actions::new(vec![toolbar_action("pin", "贴住", 10, "t")])).unwrap();
+    world.call::<()>(ASK, SERVICE, "set", &Actions::new(vec![toolbar_action("ask", "问 AI", 20, "q")])).unwrap();
 
     set_plugins(&mut world, &[(OWNER, true), (PINS, false), (ASK, true)]);
     world.command("region");
@@ -133,7 +132,7 @@ fn disabled_plugins_hide_buttons_while_uninstalled_ones_are_dropped() {
     let session = world.desk.pick.opens().len() as u64;
     world.emit(
         fuyu_system_capture::pick::ScreenPickV1::picked(),
-        &fuyu_system_capture::pick::Picked { session, what: fuyu_system_capture::pick::What::Cancelled },
+        &fuyu_system_capture::pick::Picked::new(session, fuyu_system_capture::pick::What::Cancelled),
     );
     world.command("region");
     let open = world.desk.pick.opens().pop().expect("open");
@@ -152,13 +151,11 @@ fn toolbar_sorts_caps_at_max_buttons_and_drops_clashing_keys() {
             ASK,
             SERVICE,
             "set",
-            &Actions {
-                actions: vec![
+            &Actions::new(vec![
                     toolbar_action("b", "乙", 5, "t"),
                     toolbar_action("a", "甲", 5, "ctrl-s"),
                     toolbar_action("c", "丙", 50, "r"),
-                ],
-            },
+                ]),
         )
         .unwrap();
     world
@@ -166,13 +163,11 @@ fn toolbar_sorts_caps_at_max_buttons_and_drops_clashing_keys() {
             PINS,
             SERVICE,
             "set",
-            &Actions {
-                actions: vec![
+            &Actions::new(vec![
                     toolbar_action("pin", "贴住", -10, "t"),
                     toolbar_action("two", "二", 10, "u"),
                     toolbar_action("three", "三", 60, "v"),
-                ],
-            },
+                ]),
         )
         .unwrap();
 
@@ -198,7 +193,7 @@ fn toolbar_sorts_caps_at_max_buttons_and_drops_clashing_keys() {
     );
 
     let mut quick = Builder::new().setting("afterSelect", "copy").start();
-    quick.call::<()>(PINS, SERVICE, "set", &Actions { actions: vec![toolbar_action("pin", "贴住", 0, "t")] }).unwrap();
+    quick.call::<()>(PINS, SERVICE, "set", &Actions::new(vec![toolbar_action("pin", "贴住", 0, "t")])).unwrap();
     quick.command("region");
     assert!(quick.desk.pick.opens().pop().expect("open").buttons.is_empty());
 }
@@ -207,7 +202,7 @@ fn toolbar_sorts_caps_at_max_buttons_and_drops_clashing_keys() {
 fn toolbar_action_closes_cover_keeps_region_queries_window_and_cleans_tmp_when_history_is_off() {
     let mut world = Builder::new().data_dir(r"C:\Users\me\fuyu-data").setting("historyDays", 0).start();
     world.desk.windows.set_windows(vec![window("Code", "lib.rs")]);
-    world.call::<()>(PINS, SERVICE, "set", &Actions { actions: vec![toolbar_action("pin", "贴住", 0, "t")] }).unwrap();
+    world.call::<()>(PINS, SERVICE, "set", &Actions::new(vec![toolbar_action("pin", "贴住", 0, "t")])).unwrap();
 
     world.command("region");
     world.desk.fs.put(&format!("data/{OWNER}/tmp/run-1.png"), PICTURE);
@@ -219,22 +214,22 @@ fn toolbar_action_closes_cover_keeps_region_queries_window_and_cleans_tmp_when_h
     let run = &runs[0];
     assert_eq!((run.plugin.as_str(), run.action.as_str(), run.place), (PINS, "pin", Place::Toolbar));
     assert_eq!(run.picture.path, "C:/Users/me/fuyu-data/tmp/run-1.png");
-    assert_eq!(run.picture.at, Some(ScreenPoint { x: 100, y: 50 }));
+    assert_eq!(run.picture.at, Some(ScreenPoint::new(100, 50)));
     assert_eq!((run.picture.width, run.picture.height), (640, 480));
     assert_eq!((run.picture.app.as_str(), run.picture.title.as_str()), ("Code", "lib.rs"));
     assert_eq!(world.desk.timer.set_for(&format!("run-{}", run.run)), Some(u64::from(RUN_MS)));
 
-    let wrong = world.call::<bool>(ASK, SERVICE, "ran", &Ran { run: run.run, message: "抢答".to_owned(), ..Ran::default() }).unwrap();
+    let wrong = world.call::<bool>(ASK, SERVICE, "ran", &Ran::new(run.run).with_message("抢答".to_owned())).unwrap();
     assert!(!wrong, "only the owner plugin can report ran");
     assert!(world.desk.fs.file(&format!("data/{OWNER}/tmp/run-1.png")).is_some());
 
-    let accepted = world.call::<bool>(PINS, SERVICE, "ran", &Ran { run: run.run, message: "已贴上".to_owned(), ..Ran::default() }).unwrap();
+    let accepted = world.call::<bool>(PINS, SERVICE, "ran", &Ran::new(run.run).with_message("已贴上".to_owned())).unwrap();
     assert!(accepted);
     assert!(world.desk.fs.file(&format!("data/{OWNER}/tmp/run-1.png")).is_none(), "tmp picture removed on ran");
     assert!(world.desk.timer.set_ids().is_empty());
     assert_eq!(world.banner("card").expect("card").title, "已贴上");
 
-    let stale = world.call::<bool>(PINS, SERVICE, "ran", &Ran { run: run.run, ..Ran::default() }).unwrap();
+    let stale = world.call::<bool>(PINS, SERVICE, "ran", &Ran::new(run.run)).unwrap();
     assert!(!stale);
 
     world.command("last");
@@ -244,17 +239,17 @@ fn toolbar_action_closes_cover_keeps_region_queries_window_and_cleans_tmp_when_h
 #[test]
 fn timeout_and_startup_both_clean_tmp_files_and_report_failure_in_both_languages() {
     let mut world = Builder::new().locale("en").setting("historyDays", 0).start();
-    world.call::<()>(PINS, SERVICE, "set", &Actions { actions: vec![toolbar_action("pin", "Pin", 0, "t")] }).unwrap();
+    world.call::<()>(PINS, SERVICE, "set", &Actions::new(vec![toolbar_action("pin", "Pin", 0, "t")])).unwrap();
     world.command("region");
     world.desk.fs.put(&format!("data/{OWNER}/tmp/run-1.png"), PICTURE);
     world.press_toolbar("@fuyu/pins/pin");
     let run_id = world.runs()[0].run;
 
-    let due = Due { id: format!("run-{run_id}"), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+    let due = Due::new(format!("run-{run_id}"), 1, 0, 0).with_missed(false);
     world.emit(TimerV1::due(), &due);
     assert!(world.desk.fs.file(&format!("data/{OWNER}/tmp/run-1.png")).is_none(), "tmp picture removed on timeout");
     assert_eq!(world.banner("card").expect("card").title, "Could not finish the action");
-    assert!(!world.call::<bool>(PINS, SERVICE, "ran", &Ran { run: run_id, ..Ran::default() }).unwrap());
+    assert!(!world.call::<bool>(PINS, SERVICE, "ran", &Ran::new(run_id)).unwrap());
 
     let orphan_builder = Builder::new();
     orphan_builder.desk.fs.put(&format!("data/{OWNER}/tmp/orphan.png"), PICTURE);
@@ -266,8 +261,8 @@ fn timeout_and_startup_both_clean_tmp_files_and_report_failure_in_both_languages
 fn card_and_history_actions_deduplicate_handle_problems_and_plugin_shutdown() {
     let mut world = Builder::new().plugins(&[(OWNER, true), (ASK, true), (SHELF, true)]).start();
     world.desk.windows.set_windows(vec![window("Browser", "Docs")]);
-    world.call::<()>(ASK, SERVICE, "set", &Actions { actions: vec![action("ask", "问 AI")] }).unwrap();
-    world.call::<()>(SHELF, SERVICE, "set", &Actions { actions: vec![action("keep", "暂存")] }).unwrap();
+    world.call::<()>(ASK, SERVICE, "set", &Actions::new(vec![action("ask", "问 AI")])).unwrap();
+    world.call::<()>(SHELF, SERVICE, "set", &Actions::new(vec![action("keep", "暂存")])).unwrap();
 
     world.command("region");
     world.finish_shot();
@@ -285,7 +280,7 @@ fn card_and_history_actions_deduplicate_handle_problems_and_plugin_shutdown() {
     world.close_banner("card", Closed::Acted);
     let long_problem = "错".repeat(MAX_MESSAGE + 20);
     world
-        .call::<bool>(ASK, SERVICE, "ran", &Ran { run: world.runs()[0].run, problem: Some(long_problem), ..Ran::default() })
+        .call::<bool>(ASK, SERVICE, "ran", &Ran::new(world.runs()[0].run).with_problem(Some(long_problem)))
         .unwrap();
     let shown = world.banner("card").expect("card stays on problem");
     assert_eq!(shown.title.chars().count(), MAX_MESSAGE);
@@ -301,7 +296,7 @@ fn card_and_history_actions_deduplicate_handle_problems_and_plugin_shutdown() {
 
     world.act_on(card_surface, &Act::CardAction(SHELF.to_owned(), "keep".to_owned()));
     let run_id = world.runs()[2].run;
-    world.call::<bool>(SHELF, SERVICE, "ran", &Ran { run: run_id, message: String::new(), ..Ran::default() }).unwrap();
+    world.call::<bool>(SHELF, SERVICE, "ran", &Ran::new(run_id).with_message(String::new())).unwrap();
     assert!(world.banner("card").is_none(), "empty message dismisses the card");
 }
 
@@ -310,8 +305,8 @@ fn reads_text_uses_short_history_cache_rereads_truncated_and_tolerates_ocr_error
     let short = entry("short.png", NOW - 2_000, Some("cached short"));
     let truncated = entry("long.png", NOW - 1_000, Some(&"字".repeat(1_000)));
     let mut world = Builder::new().state(json!({ "history": [short, truncated] })).start();
-    let reader = Action { reads_text: true, ..action("read", "读字") };
-    world.call::<()>(ASK, SERVICE, "set", &Actions { actions: vec![reader] }).unwrap();
+    let reader = action("read", "读字").with_reads_text(true);
+    world.call::<()>(ASK, SERVICE, "set", &Actions::new(vec![reader])).unwrap();
 
     let rows = world.rows("history", 0, 10).rows;
     let button_names: Vec<_> = rows[0].buttons.iter().map(|b| b.name.as_str()).collect();
@@ -323,7 +318,7 @@ fn reads_text_uses_short_history_cache_rereads_truncated_and_tolerates_ocr_error
     assert_eq!((world.runs()[0].picture.app.as_str(), world.runs()[0].picture.title.as_str()), ("", ""));
 
     let huge = "文".repeat(MAX_TEXT + 500);
-    world.desk.ocr.set_text(Recognized { text: huge, ..Recognized::default() });
+    world.desk.ocr.set_text(Recognized::new().with_text(huge));
     world.act_on(page(), &Act::HistoryAction("long.png".to_owned(), ASK.to_owned(), "read".to_owned()));
     assert_eq!(world.desk.ocr.asked().len(), 1, "1000-char cached text is re-read for full text");
     assert_eq!(world.runs()[1].picture.text.chars().count(), MAX_TEXT);
@@ -332,7 +327,7 @@ fn reads_text_uses_short_history_cache_rereads_truncated_and_tolerates_ocr_error
     let mut broken = Builder::new().setting("historyText", false).state(json!({ "history": [uncached] })).start();
     broken.desk.ocr.set_failure(Some(ImageError::unsupported("no language")));
     broken
-        .call::<()>(ASK, SERVICE, "set", &Actions { actions: vec![Action { reads_text: true, ..action("read", "读字") }] })
+        .call::<()>(ASK, SERVICE, "set", &Actions::new(vec![action("read", "读字").with_reads_text(true)]))
         .unwrap();
     broken.act_on(page(), &Act::HistoryAction("none.png".to_owned(), ASK.to_owned(), "read".to_owned()));
     assert_eq!(broken.runs().len(), 1, "OCR failure does not block Run");

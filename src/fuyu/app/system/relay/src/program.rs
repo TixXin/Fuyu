@@ -66,14 +66,14 @@ pub fn hook(home: &Path, args: &[String]) -> Result<HookCommand, Failure> {
     let words: Vec<&str> = std::iter::once("relay").chain(args.iter().map(String::as_str)).collect();
     let shell = args.get(1).map_or(Shell::Any, |agent| Shell::of(agent));
     if !cfg!(windows) || (shell == Shell::Bash && git_bash().is_some()) {
-        return Ok(HookCommand { command: bash_hook(&program, &words), bash: true });
+        return Ok(HookCommand::new(bash_hook(&program, &words), true));
     }
     if shell == Shell::Unquoted {
         let short = || unquoted_hook(&short_path(&place)?, &words);
         if let Some(command) = unquoted_hook(&program, &words).or_else(short) {
-            return Ok(HookCommand { command, bash: false });
+            return Ok(HookCommand::new(command, false));
         }
     }
     let system = system_directory().ok_or_else(|| Failure::new("io", "the system folder is not known"))?;
-    Ok(HookCommand { command: plain_hook(&system, &program, &words), bash: false })
+    Ok(HookCommand::new(plain_hook(&system, &program, &words), false))
 }

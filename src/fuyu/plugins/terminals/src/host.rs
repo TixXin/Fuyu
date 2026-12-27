@@ -145,7 +145,7 @@ fn program(name: &str) -> String {
 
 pub async fn info(process: &dyn Process, pid: u32) -> Option<Info> {
     let env = ENV.iter().map(|name| name.to_string()).collect();
-    process.info_env(Caller::default(), Named { pid, env }).await.ok()
+    process.info_env(Caller::default(), Named::new(pid).with_env(env)).await.ok()
 }
 
 pub async fn alive(process: &dyn Process, pid: u32, started: Option<u64>) -> Option<Info> {

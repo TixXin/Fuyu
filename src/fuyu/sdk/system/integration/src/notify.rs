@@ -3,6 +3,11 @@
 //! Windows lets a program read the notifications of others only after the user allowed it. A Mac
 //! has no way to read them, only the counts, and those need the Accessibility permission.
 
+mod post;
+
+pub use post::{Button, Post, Pressed, Quiet};
+
+use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use fuyu_api::{BoxFuture, Caller, Failure, service};
@@ -18,6 +23,7 @@ pub const MAX_TEXT: usize = 4 * 1024;
 /// Whether the user lets Fuyu read this.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum Access {
     /// Yes.
     Allowed,
@@ -28,11 +34,14 @@ pub enum Access {
     /// This system has no such thing.
     #[default]
     Unsupported,
+    #[serde(other)]
+    Unknown,
 }
 
 /// What Fuyu may read.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Allowed {
     /// The notifications of other programs; `unsupported` on a Mac.
     pub others: Access,
@@ -40,15 +49,32 @@ pub struct Allowed {
     pub badges: Access,
 }
 
+impl Allowed {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Allowed { with_others => others: Access, with_badges => badges: Access });
+
 /// A program that shows notifications.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Sender {
     /// Its id in the system, such as `com.squirrel.Discord.Discord`. Remember it by this.
     pub id: String,
     /// The name the system shows for it.
     pub name: String,
 }
+
+impl Sender {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Sender { with_id => id: String, with_name => name: String });
 
 /// Which programs to hear. Upper and lower case do not matter.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,14 +112,22 @@ impl Rule {
 /// Hear these programs. The texts of any other are never read.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Wanted {
     /// A program one of these means is heard; at most [`MAX_RULES`].
     pub from: Vec<Rule>,
 }
 
+impl Wanted {
+    pub const fn new(from: Vec<Rule>) -> Self {
+        Self { from }
+    }
+}
+
 /// One notification of another program.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Notice {
     /// The system's number of it. It is used again later, so tell two apart by `at_ms` as well.
     pub id: u32,
@@ -105,9 +139,23 @@ pub struct Notice {
     pub texts: Vec<String>,
 }
 
+impl Notice {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Notice {
+    with_id => id: u32,
+    with_sender => sender: Sender,
+    with_at_ms => at_ms: i64,
+    with_texts => texts: Vec<String>,
+});
+
 /// What the notification centre holds of the programs you wanted.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Notices {
     /// Whether they can be read. Anything but `allowed` comes with an empty list.
     pub access: Access,
@@ -116,17 +164,33 @@ pub struct Notices {
     pub notices: Vec<Notice>,
 }
 
+impl Notices {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Notices { with_access => access: Access, with_notices => notices: Vec<Notice> });
+
 /// Watch the icons of these programs.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Icons {
     /// Bundle ids, at most [`MAX_RULES`].
     pub apps: Vec<String>,
 }
 
+impl Icons {
+    pub const fn new(apps: Vec<String>) -> Self {
+        Self { apps }
+    }
+}
+
 /// The mark on one icon in the Dock.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Badge {
     /// The bundle id.
     pub app: String,
@@ -136,9 +200,18 @@ pub struct Badge {
     pub text: String,
 }
 
+impl Badge {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Badge { with_app => app: String, with_running => running: bool, with_text => text: String });
+
 /// The marks of the icons you watch.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct Badges {
     /// Whether they can be read. Anything but `allowed` comes with an empty list.
     pub access: Access,
@@ -146,9 +219,27 @@ pub struct Badges {
     pub badges: Vec<Badge>,
 }
 
+impl Badges {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Badges { with_access => access: Access, with_badges => badges: Vec<Badge> });
+
 service! {
-    /// Read the notifications of other programs.
+    /// 收发系统通知。
     pub trait Notify as NotifyV1 = "notify/v1" {
+        /// 发送或替换一条通知。只有用户操作触发的首次发送才可能弹系统授权框。
+        async fn show(Post) -> (), within 300;
+        /// 替换自己发过的通知，不弹授权框。
+        async fn update(Post) -> ();
+        /// 撤销自己的通知，返回是否找到。
+        async fn close(String) -> bool;
+        /// 只查询，不会申请授权。
+        async fn quiet_state(()) -> Quiet;
+        /// 本插件的通知被点击。测试用这个信号模拟点击。
+        event pressed -> Pressed;
         /// What the user allowed. It never asks.
         async fn access(()) -> Allowed;
         /// Have the system ask the user, and answer what is allowed after that. Call it only when
@@ -167,6 +258,8 @@ service! {
 
 #[derive(Default)]
 struct Held {
+    quiet: Quiet,
+    posts: BTreeMap<(String, String), Post>,
     allowed: Allowed,
     answer: Option<Allowed>,
     asked: usize,
@@ -204,6 +297,25 @@ impl FakeNotify {
 }
 
 impl Notify for FakeNotify {
+    fn show(&self, caller: Caller, post: Post) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(async move { self.put(caller.plugin().unwrap_or(""), post, false) })
+    }
+
+    fn update(&self, caller: Caller, post: Post) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(async move { self.put(caller.plugin().unwrap_or(""), post, true) })
+    }
+
+    fn close(&self, caller: Caller, id: String) -> BoxFuture<'_, Result<bool, Failure>> {
+        Box::pin(async move {
+            let key = (caller.plugin().unwrap_or("").to_owned(), id);
+            Ok(self.lock().posts.remove(&key).is_some())
+        })
+    }
+
+    fn quiet_state(&self, _: Caller, _: ()) -> BoxFuture<'_, Result<Quiet, Failure>> {
+        Box::pin(async move { Ok(self.lock().quiet) })
+    }
+
     fn access(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Allowed, Failure>> {
         Box::pin(async move { Ok(self.lock().allowed) })
     }

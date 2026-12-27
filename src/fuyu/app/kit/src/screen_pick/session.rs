@@ -37,6 +37,7 @@ pub struct PickSession {
     unsaved: BTreeSet<u64>,
     asked: Option<(Duration, u64)>,
     forgetting: Option<Task<()>>,
+    delivery: Option<Task<()>>,
     over: bool,
     cancelled: bool,
 }
@@ -56,6 +57,10 @@ impl PickSession {
         self.over
     }
 
+    pub(super) fn delivering(&self) -> bool {
+        self.delivery.is_some()
+    }
+
     pub fn unsaved(&self) -> bool {
         !self.unsaved.is_empty()
     }
@@ -70,6 +75,7 @@ impl PickSession {
 
     pub(super) fn claim(&mut self, screen: u64, cx: &mut Context<Self>) {
         if self.holder != Some(screen) {
+            self.delivery = None;
             self.holder = Some(screen);
             cx.notify();
         }
@@ -113,11 +119,33 @@ impl PickSession {
         self.finish(PickEvent::Cancelled, cx);
     }
 
+    pub(super) fn deliver(
+        &mut self,
+        made: Task<Option<(Picture, Vec<Mark>)>>,
+        event: impl FnOnce(Picture, Vec<Mark>, &mut Context<Self>) -> PickEvent + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        self.delivery = Some(cx.spawn(async move |session, cx| {
+            let result = made.await;
+            drop(session.update(cx, |session, cx| {
+                session.delivery = None;
+                let Some((picture, marks)) = result else { return };
+                let event = event(picture, marks, cx);
+                if matches!(event, PickEvent::Button(..)) {
+                    session.tell(event, cx);
+                } else {
+                    session.finish(event, cx);
+                }
+            }));
+        }));
+    }
+
     pub(super) fn finish(&mut self, event: PickEvent, cx: &mut Context<Self>) {
         let cancels = matches!(event, PickEvent::Cancelled);
         if self.cancelled || (self.over && !cancels) {
             return;
         }
+        self.delivery = None;
         self.over = true;
         self.cancelled = cancels;
         self.asked = None;
@@ -130,6 +158,7 @@ impl PickSession {
     }
 
     pub fn retry(&mut self, cx: &mut Context<Self>) {
+        self.delivery = None;
         self.over = false;
         self.cancelled = false;
         cx.notify();

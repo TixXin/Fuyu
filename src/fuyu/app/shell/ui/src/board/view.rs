@@ -2,6 +2,8 @@ use app_kit::{
     Radius, Theme,
     button::{Button, ButtonStyle},
     empty::{Empty, EmptyKind},
+    preview::Preview,
+    unit,
 };
 use app_shell_core::board::{layout::Layout, plan::Plan};
 use gpui::{
@@ -152,7 +154,8 @@ impl Board {
         } else {
             Word::NoneHint
         };
-        let title = Word::Empty.text(theme.lang);
+        let cleared = self.arrival.as_ref().is_some_and(|here| here.chosen);
+        let title = if cleared { Word::Cleared } else { Word::Empty }.text(theme.lang);
         let mut empty = Empty::new("empty", EmptyKind::Nothing, title).hint(hint.text(theme.lang));
         if can_add && !self.is_editing {
             let board = cx.entity().downgrade();
@@ -199,8 +202,9 @@ impl Board {
     }
 }
 
-impl Render for Board {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+impl Board {
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        self.bind_window(window, cx);
         let theme = Theme::of(cx);
         let lang = theme.lang;
         let scene = self.scene(cx);
@@ -208,7 +212,8 @@ impl Render for Board {
             window.request_animation_frame();
         }
         let is_empty = self.layout.items.is_empty();
-        let is_walked = self.focus.is_focused(window) && window.last_input_was_keyboard();
+        let interactive = !self.is_picture();
+        let is_walked = interactive && self.focus.is_focused(window) && window.last_input_was_keyboard();
         let slots = if self.is_editing && !is_empty {
             self.slots(&scene.free, &theme)
         } else {
@@ -258,29 +263,31 @@ impl Render for Board {
                 }
             });
         let is_plain = is_walked && !self.is_editing;
-        lettered(&theme)
+        let board = lettered(&theme)
             .id("board")
             .role(Role::Group)
             .aria_label(Word::Board.text(lang))
             .when(self.is_editing, |made| {
                 made.aria_description(keys(lang))
             })
-            .track_focus(&self.focus)
-            .tab_index(0)
             .relative()
             .w(px(self.room.width as f32))
             .h(px(self.room.height as f32))
-            .on_key_down(cx.listener(Self::key_down))
-            .on_scroll(cx.listener(Self::scrolled))
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(|board, event: &gpui::MouseDownEvent, window, cx| {
-                    cx.stop_propagation();
-                    let place = Bounds::new(event.position, size(px(1.0), px(1.0)));
-                    board.open_menu(None, place, window, cx);
-                }),
-            )
-            .child(self.eyes(cx))
+            .when(interactive, |made| {
+                made.track_focus(&self.focus)
+                    .tab_index(0)
+                    .on_key_down(cx.listener(Self::key_down))
+                    .on_scroll(cx.listener(Self::scrolled))
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(|board, event: &gpui::MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            let place = Bounds::new(event.position, size(px(1.0), px(1.0)));
+                            board.open_menu(None, place, window, cx);
+                        }),
+                    )
+                    .child(self.eyes(cx))
+            })
             .child(window_on_page)
             .children(float)
             .children(self.bar(&scene, &theme, cx))
@@ -291,6 +298,23 @@ impl Render for Board {
                     .rounded(theme.radius(Radius::Large));
                 made.child(ring.border_2().border_color(theme.colors.focus))
             })
-            .child(self.menu.clone())
+            .children(self.menu().cloned());
+        self.greeted(board.into_any_element(), &theme)
+    }
+}
+
+impl Render for Board {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.is_picture() {
+            return self.draw(window, cx);
+        }
+        let board = cx.entity();
+        let name = Word::Board.text(Theme::of(cx).lang);
+        let (width, height) = (self.room.width as f32, self.room.height as f32);
+        let scale = f32::from(unit(1.0).to_pixels(window.rem_size()));
+        let preview = Preview::new("board-preview", name, (width / scale, height / scale), move |window, cx| {
+            board.update(cx, |board, cx| board.draw(window, cx))
+        });
+        div().w(px(width)).h(px(height)).child(preview).into_any_element()
     }
 }

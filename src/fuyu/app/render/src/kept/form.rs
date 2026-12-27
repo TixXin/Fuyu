@@ -33,6 +33,17 @@ pub(crate) struct Typed {
     early: Option<Json>,
 }
 
+fn field_event(outer: Option<&(SharedString, SharedString)>, field: &str, value: Option<Json>) -> (Option<String>, Option<String>, Option<Json>) {
+    let Some((list, row)) = outer else {
+        return (None, Some(field.to_owned()), value);
+    };
+    let mut data = serde_json::json!({ "field": field });
+    if let Some(value) = value {
+        data["value"] = value;
+    }
+    (Some(list.to_string()), Some(row.to_string()), Some(data))
+}
+
 impl Shared {
     pub(super) fn hand_over_forms(&self) {
         let pending: Vec<_> = self
@@ -42,19 +53,25 @@ impl Shared {
             .filter_map(|one| {
                 let now = one.now.take()?;
                 one.early = Some(now.clone());
-                Some((one.form.action.clone(), one.field.to_string(), now))
+                Some((one.form.clone(), one.field.clone(), now))
             })
             .collect();
-        for (action, field, value) in pending {
-            self.act(&view::Action(action), None, Some(field), Some(value));
+        for (form, field, value) in pending {
+            let (list, row, value) = field_event(form.row.as_ref(), &field, Some(value));
+            self.act(&view::Action::new(form.action), list, row, value);
         }
     }
 }
 
 impl FormKept {
+    fn tell(&self, action: &view::Action, field: &SharedString, value: Option<Json>) {
+        let (list, row, value) = field_event(self.at.row.as_ref(), field, value);
+        self.at.tell(action, list, row, value);
+    }
+
     pub(super) fn let_go(&self) {
         if let Some(row) = &self.hearing {
-            self.at.tell(&self.listening, None, Some(row.to_string()), Some(Json::Bool(false)));
+            self.tell(&self.listening, row, Some(Json::Bool(false)));
         }
     }
 }
@@ -90,27 +107,28 @@ type Lives = HashMap<String, Entity<Live>>;
 fn control(field: &view::Field, at: &At, lives: &Lives, lang: Lang) -> Control {
     match &field.control {
         view::Control::Toggle(value) => Control::Toggle(*value),
-        view::Control::Number { value, min, max, step } => Control::Number { value: *value, limits: Limits { min: *min, max: *max, step: *step } },
-        view::Control::Slider { value, min, max, step, bind } => {
+        view::Control::Number { value, min, max, step, .. } => Control::Number { value: *value, limits: Limits { min: *min, max: *max, step: *step } },
+        view::Control::Slider { value, min, max, step, bind, .. } => {
             let limits = Limits { min: *min, max: *max, step: *step };
             Control::Slider { value: *value, limits, unit: SharedString::default(), bound: lives.get(bind).cloned() }
         }
-        view::Control::Choice { options, value } => Control::Choice { options: convert::options(options, at), value: value.clone().into(), cards: false },
-        view::Control::Multi { options, values } => Control::Multi { options: convert::options(options, at), values: shared(values) },
-        view::Control::Select { options, value } => Control::Select { options: convert::options(options, at), value: value.clone().into(), search: false },
-        view::Control::Text { value, placeholder } => Control::Text { value: value.clone().into(), placeholder: placeholder.clone().into() },
-        view::Control::List { items, max, placeholder } => Control::Items { items: shared(items), most: *max as usize, placeholder: placeholder.clone().into() },
-        view::Control::Status { text, tone } => Control::Status { text: text.clone().into(), tone: convert::tone(*tone) },
-        view::Control::Button { label } => Control::Button { label: label.clone().into(), tone: Tone::Plain, confirm: None },
-        view::Control::Long { value, placeholder, lines } => Control::Long { value: value.clone().into(), placeholder: placeholder.clone().into(), lines: *lines as usize },
-        view::Control::Shortcut { value, trouble } => Control::Shortcut { value: value.clone().into(), trouble: trouble.clone().into() },
-        view::Control::Secret { kept, placeholder } => Control::Secret { kept: *kept, placeholder: placeholder.clone().into() },
-        view::Control::Time { value } => Control::Time { value: value.clone().into() },
-        view::Control::Date { value } => Control::Date { value: value.clone().into() },
-        view::Control::Color { value } => Control::Color { value: value.clone().into() },
-        view::Control::Path { value, folder } => Control::Path { value: value.clone().into(), folder: *folder },
-        view::Control::Switches { options, on, least } => Control::Switches { options: convert::options(options, at), on: shared(on), least: *least as usize },
-        view::Control::Weekdays { values } => Control::weekdays(weekdays(values.iter().map(|day| u64::from(*day)).collect()), lang),
+        view::Control::Choice { options, value, .. } => Control::Choice { options: convert::options(options, at), value: value.clone().into(), cards: false },
+        view::Control::Multi { options, values, .. } => Control::Multi { options: convert::options(options, at), values: shared(values) },
+        view::Control::Select { options, value, .. } => Control::Select { options: convert::options(options, at), value: value.clone().into(), search: false },
+        view::Control::Text { value, placeholder, .. } => Control::Text { value: value.clone().into(), placeholder: placeholder.clone().into() },
+        view::Control::List { items, max, placeholder, .. } => Control::Items { items: shared(items), most: *max as usize, placeholder: placeholder.clone().into() },
+        view::Control::Status { text, tone, .. } => Control::Status { text: text.clone().into(), tone: convert::tone(*tone) },
+        view::Control::Button { label, .. } => Control::Button { label: label.clone().into(), tone: Tone::Plain, confirm: None },
+        view::Control::Long { value, placeholder, lines, .. } => Control::Long { value: value.clone().into(), placeholder: placeholder.clone().into(), lines: *lines as usize },
+        view::Control::Shortcut { value, trouble, .. } => Control::Shortcut { value: value.clone().into(), trouble: trouble.clone().into() },
+        view::Control::Secret { kept, placeholder, .. } => Control::Secret { kept: *kept, placeholder: placeholder.clone().into() },
+        view::Control::Time { value, .. } => Control::Time { value: value.clone().into() },
+        view::Control::Date { value, .. } => Control::Date { value: value.clone().into() },
+        view::Control::Color { value, .. } => Control::Color { value: value.clone().into() },
+        view::Control::Path { value, folder, .. } => Control::Path { value: value.clone().into(), folder: *folder },
+        view::Control::Switches { options, on, least, .. } => Control::Switches { options: convert::options(options, at), on: shared(on), least: *least as usize },
+        view::Control::Weekdays { values, .. } => Control::weekdays(weekdays(values.iter().map(|day| u64::from(*day)).collect()), lang),
+        _ => Control::Status { text: SharedString::default(), tone: Tone::Plain },
     }
 }
 
@@ -139,7 +157,7 @@ fn spec(made: &view::Form, at: &At, lives: &Lives, lang: Lang) -> FormSpec {
     let sections = made.sections.iter().map(|section| Section {
         title: section.title.clone().into(),
         hint: section.hint.clone().into(),
-        fields: section.rows.iter().map(|row| field(row, at, lives, lang)).collect(),
+        fields: section.rows.iter().filter(|row| !matches!(row.control, view::Control::Unknown(_))).map(|row| field(row, at, lives, lang)).collect(),
     });
     let name = made.sections.first().map_or_else(SharedString::default, |section| section.title.clone().into());
     FormSpec { name, sections: sections.collect(), search: false }
@@ -206,7 +224,7 @@ impl Page {
             let Some(path) = paths.first().map(|path| path.to_string_lossy().into_owned()) else { return };
             let _ = page.update(cx, |page, _| {
                 if let Some(kept) = page.kept.forms.get(&key) {
-                    kept.at.tell(&kept.on, None, Some(field.to_string()), Some(Json::String(path)));
+                    kept.tell(&kept.on, &field, Some(Json::String(path)));
                 }
             });
         }));
@@ -226,7 +244,7 @@ impl Page {
     fn hear_listening(&mut self, key: &FormKey, event: &FormListening) {
         if let Some(kept) = self.kept.forms.get_mut(key) {
             kept.hearing = event.on.then(|| event.key.clone());
-            kept.at.tell(&kept.listening, None, Some(event.key.to_string()), Some(Json::Bool(event.on)));
+            kept.tell(&kept.listening, &event.key, Some(Json::Bool(event.on)));
         }
     }
 
@@ -234,7 +252,7 @@ impl Page {
         if let Some(kept) = self.kept.forms.get(key)
             && let Some(channel) = kept.drives.get(&moved.key)
         {
-            kept.at.drive(channel, moved.value);
+            kept.at.drive(channel, moved.value, false);
         }
     }
 
@@ -249,11 +267,16 @@ impl Page {
         let Some(kept) = self.kept.forms.get(key) else {
             return;
         };
+        if let FormEvent::Change { key, value: Value::Number(value) } = event
+            && let Some(channel) = kept.drives.get(key)
+        {
+            kept.at.drive(channel, *value, true);
+        }
         let (row, value) = match event {
             FormEvent::Change { key, value: Value::Many(days) } if kept.days.contains(key) => (key, Some(Json::Array(days.iter().filter_map(|day| day.parse::<u8>().ok()).map(Json::from).collect()))),
             FormEvent::Change { key, value } => (key, Some(json(value))),
-            FormEvent::Press(key) => (key, None),
+            FormEvent::Press(key) => (key, Some(Json::Null)),
         };
-        kept.at.tell(&kept.on, None, Some(row.to_string()), value);
+        kept.tell(&kept.on, row, value);
     }
 }

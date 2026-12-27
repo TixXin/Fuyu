@@ -34,9 +34,7 @@ impl Mail {
             island
                 .open(
                     Caller::default(),
-                    OpenPage {
-                        page: PAGE.to_owned(),
-                    },
+                    OpenPage::new().with_page(PAGE.to_owned()),
                 )
                 .await
         });
@@ -320,7 +318,7 @@ impl Mail {
         cx.run(
             async move {
                 secrets
-                    .remove(Caller::default(), SecretRemove { name: key })
+                    .remove(Caller::default(), SecretRemove::new(key))
                     .await
                     .is_ok()
             },

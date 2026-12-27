@@ -1,7 +1,7 @@
 #[path = "../src/plugins/mod.rs"]
 mod plugins;
 #[path = "../../kernel/tests/fake/mod.rs"]
-mod fake;
+pub(crate) mod fake;
 #[path = "bridge/asks.rs"]
 mod asks;
 #[path = "bridge/desktop.rs"]
@@ -26,6 +26,10 @@ mod tray;
 mod windows;
 #[path = "bridge/wings.rs"]
 mod wings;
+
+mod offer {
+    pub(crate) use crate::fake;
+}
 
 use std::{
     collections::BTreeSet,
@@ -428,7 +432,7 @@ impl Bench {
     }
 
     fn act(&self, action: &str) {
-        let act = UserAct { action: Action(action.into()), ..UserAct::default() };
+        let act = UserAct::new(Action::new(action.into()));
         self.kernel.act(&self.id, Surface::new(Point::IslandPage, "main"), act);
     }
 

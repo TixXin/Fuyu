@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use fuyu_contracts_island::{FakeIsland, IslandV1};
 use fuyu_contracts_planner::holidays::{Between, Changed, Day, Days, FakeHolidays, Holidays, HolidaysV1};
-use fuyu_plugin::api::{BoxFuture, Caller, Frame, Inbound, Outbound, PROTOCOL, Start, UserAct};
+use fuyu_plugin::api::{BoxFuture, Caller, Frame, Inbound, Outbound, Start, UserAct};
 use fuyu_plugin::fake::{Fake, LOCALES, assert_texts};
 use fuyu_plugin::view::{Action, Clock, Figure, IconSource, Node, check};
 use fuyu_plugin::{Closed, Failure, Plugin, Point, Runtime, Surface};
@@ -73,17 +73,14 @@ fn base_fake(at_ms: u64) -> (Fake<OffWork>, Arc<FakeTimer>, Arc<FakeHolidays>, A
 fn render_with_runtime(at_ms: u64, locale: &str, settings: BTreeMap<String, Value>, frame: Frame) -> Node {
     let mut runtime = Runtime::<OffWork>::default();
     runtime.set_clock(at_ms);
-    let _ = runtime.turn(vec![Ok(Inbound::Start(Box::new(Start {
-        id: 1,
-        protocol: PROTOCOL,
-        settings,
-        state: None,
-        memory: None,
-        locale: locale.to_owned(),
-        utc_offset_min: OFFSET_CN,
-        data_dir: String::new(),
-        system: "windows".to_owned(),
-    })))]);
+    let _ = runtime.turn(vec![Ok(Inbound::Start(Box::new(Start::new(1)
+        .with_settings(settings)
+        .with_state(None)
+        .with_memory(None)
+        .with_locale(locale.to_owned())
+        .with_utc_offset_min(OFFSET_CN)
+        .with_data_dir(String::new())
+        .with_system("windows".to_owned()))))]);
     let out = runtime.turn(vec![Ok(Inbound::Render { id: 2, surface: Surface::page(PAGE), frame })]);
     let body = out
         .into_iter()
@@ -103,7 +100,7 @@ fn texts_match_and_page_renders_in_zh_en_and_narrow_width() {
 
     let at = utc_for_local(2026, 11, 19, 10, 30, OFFSET_CN);
     let (fake, _, holidays, _) = base_fake(at);
-    holidays.set(vec![Day { date: "2026-10-01".into(), name: "国庆节".into(), off: true }]);
+    holidays.set(vec![Day::new().with_date("2026-10-01".into()).with_name("国庆节".into()).with_off(true)]);
     let mut fake = fake.setting("showEarnings", true).setting("monthlySalary", 21_000.0).start();
 
     let page = Surface::page(PAGE);
@@ -124,7 +121,7 @@ fn texts_match_and_page_renders_in_zh_en_and_narrow_width() {
         ("showEarnings".into(), json!(true)),
         ("monthlySalary".into(), json!(21_000.0)),
     ]);
-    let narrow = render_with_runtime(at, "zh-CN", settings, Frame { width: 320, height: 340, dark: true });
+    let narrow = render_with_runtime(at, "zh-CN", settings, Frame::new(320, 340, true));
     let Node::Stack(root_narrow) = narrow else { panic!("expected column") };
     assert!(!root_narrow.children.iter().any(|node| matches!(node, Node::Stack(s) if s.across && s.narrow == 380)));
 
@@ -191,7 +188,7 @@ fn off_work_banner_fires_at_clock_out_and_persists_dismissal_across_restart() {
     assert!(timer.set_ids().contains(&"off-work".to_owned()));
 
     fake.pass(60_000);
-    let due = Due { id: "off-work".into(), seq: 1, due_ms: fake.now() as i64, fired_ms: fake.now() as i64, missed: false };
+    let due = Due::new("off-work".into(), 1, fake.now() as i64, fake.now() as i64).with_missed(false);
     fake.emit(TimerV1::due(), &due);
     let banner = fake.banner(BANNER).expect("clock-out banner");
     assert_eq!(banner.title, "下班啦");
@@ -213,7 +210,7 @@ fn off_work_banner_button_dismisses_and_expired_window_does_not_show() {
     let (fake, _, _, _) = base_fake(clock_out);
     let mut fake = fake.setting("offWorkBubble", true).start();
     let banner = fake.banner(BANNER).expect("banner at 18:00");
-    let pressed = UserAct { action: banner.buttons[0].on.clone(), ..UserAct::default() };
+    let pressed = UserAct::new(banner.buttons[0].on.clone());
     fake.act(&Surface::new(Point::Banner, BANNER), pressed);
     assert!(fake.banner(BANNER).is_none());
 
@@ -241,7 +238,7 @@ fn overnight_shift_displays_badge_and_triggers_banner_saturday_morning() {
     assert!(fake.banner(BANNER).is_none());
 
     fake.pass(4 * 3_600_000);
-    let due = Due { id: "off-work".into(), seq: 1, due_ms: fake.now() as i64, fired_ms: fake.now() as i64, missed: false };
+    let due = Due::new("off-work".into(), 1, fake.now() as i64, fake.now() as i64).with_missed(false);
     fake.emit(TimerV1::due(), &due);
     assert!(fake.banner(BANNER).is_some());
 }
@@ -275,14 +272,13 @@ fn holiday_errors_preserve_cache_retry_and_recover_on_change_or_refresh() {
     assert!(texts.iter().any(|t| t.contains("拉取失败（仍保留已有缓存）：mirror timeout")));
     assert!(timer.set_ids().contains(&HOLIDAY_RETRY_TIMER.to_owned()));
 
-    holidays.succeed(Days {
-        days: vec![
-            Day { date: "2026-10-01".into(), name: "国庆节".into(), off: true },
-            Day { date: "2026-10-10".into(), name: "国庆节".into(), off: false },
-        ],
-        unknown_years: vec![2027],
-    });
-    fake.emit(HolidaysV1::changed(), &Changed { years: vec![2026] });
+    holidays.succeed(Days::new()
+        .with_days(vec![
+            Day::new().with_date("2026-10-01".into()).with_name("国庆节".into()).with_off(true),
+            Day::new().with_date("2026-10-10".into()).with_name("国庆节".into()).with_off(false),
+        ])
+        .with_unknown_years(vec![2027]));
+    fake.emit(HolidaysV1::changed(), &Changed::new().with_years(vec![2026]));
     let recovered = fake.texts(&page);
     assert!(recovered.iter().any(|t| t.contains("已缓存 2026 年节假日（2027 年尚未公布）")));
     assert!(!timer.set_ids().contains(&HOLIDAY_RETRY_TIMER.to_owned()));
@@ -323,7 +319,7 @@ fn timezone_change_event_recalculates_schedule_and_rearms_timers() {
     let page = Surface::page(PAGE);
     assert!(fake.texts(&page).contains(&"距午休".to_owned()));
 
-    fake.emit(TimerV1::clock(), &Now { unix_ms: at as i64, utc_offset_minutes: 0 });
+    fake.emit(TimerV1::clock(), &Now::new(at as i64, 0));
     assert!(fake.texts(&page).contains(&"距今日上班".to_owned()));
 }
 
@@ -360,7 +356,7 @@ fn invalid_shift_and_no_workday_and_settings_failure_render_clear_states() {
     let all_off: Vec<Day> = (0..70)
         .map(|offset| {
             let (y, m, d) = civil_from_days(start_day + offset);
-            Day { date: format_date_key(y, m, d), name: "长假".into(), off: true }
+            Day::new().with_date(format_date_key(y, m, d)).with_name("长假".into()).with_off(true)
         })
         .collect();
     let (fake_empty, _, holidays, _) = base_fake(utc_for_local(2026, 1, 1, 10, 0, OFFSET_CN));
@@ -456,17 +452,17 @@ fn manual_refresh_button_command_toggle_and_stop_work_cleanly() {
     let at = utc_for_local(2026, 11, 19, 10, 30, OFFSET_CN);
     let (fake, _, holidays, _) = base_fake(at);
     let mut fake = fake.start();
-    holidays.set(vec![Day { date: "2027-01-01".into(), name: "元旦".into(), off: true }]);
+    holidays.set(vec![Day::new().with_date("2027-01-01".into()).with_name("元旦".into()).with_off(true)]);
     let page = Surface::page(PAGE);
     fake.click(&page, "刷新节假日");
     assert_eq!(fake.plugin().holidays.get("2027-01-01").map(|d| d.name.as_str()), Some("元旦"));
 
-    holidays.set(vec![Day { date: "2027-05-01".into(), name: "劳动节".into(), off: true }]);
-    fake.act(&page, UserAct { action: Action::of(&Act::RefreshHolidays), ..UserAct::default() });
+    holidays.set(vec![Day::new().with_date("2027-05-01".into()).with_name("劳动节".into()).with_off(true)]);
+    fake.act(&page, UserAct::new(Action::of(&Act::RefreshHolidays)));
     assert_eq!(fake.plugin().holidays.get("2027-05-01").map(|d| d.name.as_str()), Some("劳动节"));
 
     fake.change_settings(BTreeMap::from([("useHolidays".into(), json!(false))]));
-    holidays.set(vec![Day { date: "2026-11-19".into(), name: "临时假".into(), off: true }]);
+    holidays.set(vec![Day::new().with_date("2026-11-19".into()).with_name("临时假".into()).with_off(true)]);
     fake.change_settings(BTreeMap::from([("useHolidays".into(), json!(true))]));
     assert!(fake.texts(&page).iter().any(|t| t.contains("临时假假期剩余")));
 
@@ -478,7 +474,7 @@ fn manual_refresh_button_command_toggle_and_stop_work_cleanly() {
 fn alternate_week_and_makeup_workday_badges_render_on_page() {
     let makeup_sat = utc_for_local(2026, 10, 10, 10, 30, OFFSET_CN);
     let (fake, _, holidays, _) = base_fake(makeup_sat);
-    holidays.set(vec![Day { date: "2026-10-10".into(), name: "国庆节".into(), off: false }]);
+    holidays.set(vec![Day::new().with_date("2026-10-10".into()).with_name("国庆节".into()).with_off(false)]);
     let mut fake = fake.start();
     let page = Surface::page(PAGE);
     let texts = fake.texts(&page);
@@ -500,12 +496,12 @@ fn alternate_week_and_makeup_workday_badges_render_on_page() {
 fn midnight_phase_timer_refreshes_holidays_when_entering_november() {
     let oct_31 = utc_for_local(2026, 10, 31, 23, 59, OFFSET_CN);
     let (fake, _, holidays, _) = base_fake(oct_31);
-    holidays.set(vec![Day { date: "2027-10-01".into(), name: "国庆节".into(), off: true }]);
+    holidays.set(vec![Day::new().with_date("2027-10-01".into()).with_name("国庆节".into()).with_off(true)]);
     let mut fake = fake.start();
     assert!(!fake.plugin().holiday_years.contains(&2027));
 
     fake.pass(2 * 60_000);
-    let due = Due { id: "phase".into(), seq: 1, due_ms: fake.now() as i64, fired_ms: fake.now() as i64, missed: false };
+    let due = Due::new("phase".into(), 1, fake.now() as i64, fake.now() as i64).with_missed(false);
     fake.emit(TimerV1::due(), &due);
     assert!(fake.plugin().holiday_years.contains(&2027));
 }

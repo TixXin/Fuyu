@@ -15,20 +15,7 @@ const ORDINARY: u32 = 7;
 const HELPER: u32 = 8;
 
 fn window(id: u64, pid: u32, width: i32, height: i32) -> Window {
-    Window {
-        id,
-        title: String::new(),
-        app: None,
-        pid,
-        bounds: Bounds {
-            x: 40,
-            y: 60,
-            width,
-            height,
-        },
-        minimized: false,
-        maximized: false,
-    }
+    Window::new(id, String::new(), pid, Bounds::new(40, 60, width, height), false, false).with_app(None)
 }
 
 fn found(window: Window) -> Found {
@@ -316,12 +303,7 @@ fn windows_on_screen_can_be_listed() {
 
 #[test]
 fn nothing_is_moved_when_there_is_no_such_window() {
-    let bounds = Bounds {
-        x: 0,
-        y: 0,
-        width: 400,
-        height: 300,
-    };
+    let bounds = Bounds::new(0, 0, 400, 300);
     for id in [0, u64::MAX] {
         assert_eq!(System.place(id, bounds).unwrap_err().code, Code::Gone);
     }

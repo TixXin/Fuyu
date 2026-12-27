@@ -1,0 +1,29 @@
+{
+  "name": "@cedar/node-list",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.ts",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "test": "node --experimental-strip-types --test ../transfer.test.mjs test/flow.test.mjs"
+  },
+  "devDependencies": {
+    "@fuyu/plugin": "file:../../../node",
+    "esbuild": "0.28.1",
+    "typescript": "~5.8.3"
+  },
+  "fuyu": {
+    "runtime": "node",
+    "min_fuyu": "0.1.0",
+    "title": { "zh": "雪松清单", "en": "Cedar List" },
+    "summary": { "zh": "用文件交接清单的 Node 插件示例", "en": "A Node plugin for handing over to-do lists" },
+    "icon": "assets/icon.svg",
+    "categories": ["tools"],
+    "uses": ["fs/v1"],
+    "points": [
+      { "kind": "island.page/v2", "id": "main", "title": { "zh": "雪松清单", "en": "Cedar List" } }
+    ]
+  }
+}

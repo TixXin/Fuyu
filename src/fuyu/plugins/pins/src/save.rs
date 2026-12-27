@@ -35,7 +35,7 @@ async fn free_path(fs: &dyn Fs, folder: &str, stem: &str) -> Result<String, Fail
     for copy in 1..=MOST_COPIES {
         let number = if copy == 1 { String::new() } else { format!("_{copy}") };
         let path = format!("{folder}/{stem}{number}.png");
-        let states = fs.stat(Caller::default(), Stat { paths: vec![path.clone()] }).await?;
+        let states = fs.stat(Caller::default(), Stat::new(vec![path.clone()])).await?;
         match states.first().map(|status| status.state) {
             Some(State::Missing) => return Ok(path),
             Some(State::Present) => {}
@@ -49,7 +49,7 @@ pub async fn save(fs: &dyn Fs, image: &dyn Image, own: Own) -> Result<String, Fa
     let pictures = fs.known_dirs(Caller::default(), ()).await?.pictures;
     let pictures = pictures.ok_or_else(|| Failure::new(Failure::NOT_FOUND, "there is no pictures folder"))?;
     let folder = format!("{}/{}", pictures.trim_end_matches(['/', '\\']), own.folder_name);
-    fs.create_dir(Caller::default(), At { path: folder.clone() }).await?;
+    fs.create_dir(Caller::default(), At::new(folder.clone())).await?;
     let (date, time) = civil(own.local_ms);
     let path = free_path(fs, &folder, &format!("Fuyu_{date}_{time}")).await?;
     intake::make(image, Source::Path(own.source), Vec::new(), path.clone()).await?;

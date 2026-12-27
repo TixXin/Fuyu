@@ -35,11 +35,11 @@ impl World {
     fn says_with(&self, status: u16, url: &str, headers: &[(&str, &str)], body: Value) {
         let url = if url.is_empty() { "https://api.github.com/x".to_owned() } else { url.to_owned() };
         let headers = headers.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())).collect();
-        let validators = Validators { etag: Some("v1".into()), last_modified: None };
+        let validators = Validators::new().with_etag(Some("v1".into())).with_last_modified(None);
         self.net.answer(vec![
-            Chunk::Head { status, url, headers, not_modified: status == 304, validators },
-            Chunk::Text { text: body.to_string() },
-            Chunk::End { bytes: 0 },
+            Chunk::head(status, url, headers, status == 304, validators),
+            Chunk::text(body.to_string()),
+            Chunk::end(0),
         ]);
     }
 
@@ -130,7 +130,7 @@ fn a_failed_refresh_keeps_the_list_and_only_newer_numbers_are_announced() {
     assert!(shown.contains(&"加载失败：boom".to_owned()) && shown.contains(&"a".to_owned()), "{shown:?}");
 
     world.says(200, json!([issue(7, "a, edited"), issue(9, "fresh")]));
-    let due = Due { id: "refresh".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+    let due = Due::new("refresh".into(), 1, 0, 0).with_missed(false);
     fake.emit(TimerV1::due(), &due);
     assert_eq!(fake.banner(NOTICE).unwrap().body, "#9 fresh");
     assert_eq!(world.net.asked()[2].unless.etag.as_deref(), Some("v1"));
@@ -456,12 +456,12 @@ fn timer_registers_updates_cancels_and_refreshes_on_due() {
     fake.change_settings([("refreshMinutes".to_owned(), json!(30))].into());
     assert_eq!(world.timer.set_for("refresh"), Some(30 * 60_000));
 
-    let ignored = Due { id: "other".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false };
+    let ignored = Due::new("other".into(), 1, 0, 0).with_missed(false);
     fake.emit(TimerV1::due(), &ignored);
     assert_eq!(world.urls().len(), 1);
 
     world.says(200, json!([issue(2, "after sleep")]));
-    let after_sleep = Due { id: "refresh".into(), seq: 2, due_ms: 1_800_000_900_000, fired_ms: 1_800_005_000_000, missed: false };
+    let after_sleep = Due::new("refresh".into(), 2, 1_800_000_900_000, 1_800_005_000_000).with_missed(false);
     assert_eq!(fake.emit(TimerV1::due(), &after_sleep), 1);
     assert_eq!(world.urls().len(), 2);
     assert!(lines(&mut fake).contains(&"after sleep".to_owned()));
@@ -663,7 +663,7 @@ fn every_surface_passes_the_shared_screen_checks() {
         fake.audit(&Surface::new(Point::Collapsed, BAR));
 
         world.says(200, json!([issue(13, "fresh")]));
-        fake.emit(TimerV1::due(), &Due { id: "refresh".into(), seq: 1, due_ms: 0, fired_ms: 0, missed: false });
+        fake.emit(TimerV1::due(), &Due::new("refresh".into(), 1, 0, 0).with_missed(false));
         fake.audit(&Surface::new(Point::Banner, NOTICE));
 
         let mut empty = World::new().fake().locale(locale).start();

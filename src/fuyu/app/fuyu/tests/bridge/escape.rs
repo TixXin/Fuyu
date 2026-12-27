@@ -93,7 +93,7 @@ fn a_page_asked_for_before_the_press_does_not_take_the_next_one(cx: &mut TestApp
     escape(&mut rig, cx);
     assert!(rig.is_open(cx));
     DRAWS_SLOWLY.store(false, Ordering::Release);
-    let asked_after_it = rig.world.kernel.render("@a/one", Surface::page("late"), Frame { width: 640, height: 360, dark: true });
+    let asked_after_it = rig.world.kernel.render("@a/one", Surface::page("late"), Frame::new(640, 360, true));
     rig.runtime.block_on(asked_after_it).expect("a page");
     rig.frame(cx);
     escape(&mut rig, cx);

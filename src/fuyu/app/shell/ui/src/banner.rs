@@ -1,5 +1,6 @@
-use std::time::Duration;
+mod layout;
 
+use layout::Layout;
 use app_kit::{
     Radius, Size, Theme, Tone,
     badge::Keys,
@@ -7,17 +8,20 @@ use app_kit::{
     icon::Icon,
     unit,
 };
-use app_shell_core::place::{Notch, starts_drag};
+use app_shell_core::{
+    arbiter::banner::Button as Answer,
+    place::{Notch, starts_drag},
+};
 use gpui::{
     AnyElement, BoxShadow, ClickEvent, Context, DefiniteLength, Div, FontWeight, Hsla,
     InteractiveElement, IntoElement, MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement,
     Pixels, Point, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window,
-    accesskit::Live, div, prelude::FluentBuilder, px,
+    accesskit::Live, canvas, div, prelude::FluentBuilder, px,
 };
 
 use crate::{
     host::{Host, Notice},
-    island::Island,
+    island::{Island, now},
     letters::lettered,
     words::{Word, more_banners},
 };
@@ -45,97 +49,112 @@ fn dragged(from: Point<Pixels>, to: Point<Pixels>) -> bool {
     starts_drag(spot(from), spot(to))
 }
 
+#[derive(Default)]
+pub(crate) struct CardScroll {
+    pub handle: ScrollHandle,
+    pub serial: u64,
+    pub shown_at: Option<f64>,
+    pub read_at: Option<f64>,
+}
+
+impl CardScroll {
+    pub fn ready_at(&self, button: &Answer) -> Option<f64> {
+        let start = if button.after_reading { self.read_at } else { self.shown_at };
+        Some(start? + f64::from(button.delay_ms))
+    }
+
+    pub fn is_ready(&self, button: &Answer, at: f64) -> bool {
+        self.ready_at(button).is_some_and(|until| at >= until)
+    }
+}
+
 pub struct Card<'a> {
     pub notice: &'a Notice,
     pub more: usize,
     pub width: f32,
     pub inside_panel: bool,
     pub notch: Option<Notch>,
-    pub tallest: f32,
-    pub scroll: &'a ScrollHandle,
+    pub scroll: &'a CardScroll,
     pub has_more: bool,
     pub is_read: bool,
+    pub asking: Option<&'a Answer>,
     pub can_open: bool,
 }
 
 impl Card<'_> {
-    fn reading(
-        &self,
-        body: Option<Div>,
-        view: Option<AnyElement>,
-        theme: &Theme,
-        cx: &mut Context<Island>,
-    ) -> Div {
+    fn next_page(&self, theme: &Theme, icon_only: bool, cx: &mut Context<Island>) -> AnyElement {
         let banner = &self.notice.banner;
-        let text = SharedString::from(format!("text {} {}", banner.plugin, banner.id));
-        let more = self.has_more.then(|| {
-            let island = cx.entity().downgrade();
-            let down = Button::new("more-below", Word::MoreBelow.text(theme.lang))
-                .icon("chevron-down")
-                .size(Size::S)
-                .on_press(move |_, cx| {
-                    drop(island.update(cx, |island, cx| island.page_card(cx)));
-                });
-            div()
-                .absolute()
-                .bottom_0()
-                .w_full()
-                .flex()
-                .justify_center()
-                .child(
-                    div()
-                        .id(SharedString::from(format!(
-                            "more-below {} {}",
-                            banner.plugin, banner.id
-                        )))
-                        .rounded(theme.radius(Radius::Medium))
-                        .bg(theme.colors.base)
-                        .cursor_default()
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .on_click(|_, _, cx| cx.stop_propagation())
-                        .child(down),
-                )
+        let serial = self.scroll.serial;
+        let island = cx.entity().downgrade();
+        let (plugin, id, revision) = (banner.plugin.clone(), banner.id.clone(), banner.revision);
+        let label = Word::MoreBelow.text(theme.lang);
+        let down = if icon_only {
+            Button::icon_only("more-below", "chevron-down", label).style(ButtonStyle::Plain)
+        } else {
+            Button::new("more-below", label).icon("chevron-down")
+        };
+        let down = down.size(Size::Xs).on_press(move |_, cx| {
+            drop(island.update(cx, |island, cx| {
+                if island.matches_banner(&plugin, &id, revision, serial) {
+                    island.page_card(cx);
+                }
+            }));
         });
         div()
-            .relative()
-            .w_full()
-            .child(
-                div()
-                    .id(text)
-                    .w_full()
-                    .max_h(px(self.tallest))
-                    .overflow_y_scroll()
-                    .track_scroll(self.scroll)
-                    .flex()
-                    .flex_col()
-                    .gap(unit(2.0))
-                    .children(body)
-                    .children(view.map(|view| {
-                        div()
-                            .id(SharedString::from(format!(
-                                "view {} {}",
-                                banner.plugin, banner.id
-                            )))
-                            .w_full()
-                            .flex_none()
-                            .mt(unit(6.0))
-                            .cursor_default()
-                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                            .on_click(|_, _, cx| cx.stop_propagation())
-                            .child(view)
-                    })),
-            )
-            .children(more)
+            .id("next-page")
+            .flex_none()
+            .cursor_default()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(|_, _, cx| cx.stop_propagation())
+            .child(down)
+            .into_any_element()
     }
 
-    pub fn draw(
+    fn reading(
         &self,
-        host: &dyn Host,
+        layout: Layout,
+        body: Option<Div>,
+        view: Option<AnyElement>,
+        foot: Option<Div>,
+    ) -> AnyElement {
+        div()
+            .id("text")
+            .w_full()
+            .flex_none()
+            .max_h(px(layout.reader))
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll.handle)
+            .flex()
+            .flex_col()
+            .gap(unit(2.0))
+            .children(body)
+            .children(view.map(|view| {
+                div()
+                    .id("view")
+                    .w_full()
+                    .flex_none()
+                    .mt(unit(if layout.compact { 2.0 } else { 6.0 }))
+                    .cursor_default()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(|_, _, cx| cx.stop_propagation())
+                    .child(view)
+            }))
+            .children(foot)
+            .into_any_element()
+    }
+
+    fn draw(
+        &self,
+        layout: Layout,
+        host: Option<&dyn Host>,
         theme: &Theme,
         window: &mut Window,
         cx: &mut Context<Island>,
     ) -> AnyElement {
         let banner = &self.notice.banner;
+        let revision = banner.revision;
+        let serial = self.scroll.serial;
+        let at = now(cx);
         let tone = self.notice.tone;
         let words = if banner.body.is_empty() {
             SharedString::from(banner.title.clone())
@@ -143,23 +162,55 @@ impl Card<'_> {
             SharedString::from(format!("{} {}", banner.title, banner.body))
         };
         let (plugin, id) = (banner.plugin.clone(), banner.id.clone());
+        let key = format!("{plugin:?} {id:?} {revision} {serial}");
+        let island = cx.entity().downgrade();
+        let line = theme.line_height(Size::M);
+        let scroll_buttons = layout.scroll_buttons;
+        let measure = canvas(
+            |_, _, _| (),
+            move |bounds, (), window, cx| {
+                let clip = window.content_mask().bounds;
+                let line = f64::from(f32::from(line.to_pixels(window.rem_size())));
+                let height = f64::from(f32::from(bounds.size.height));
+                cx.defer(move |cx| {
+                    drop(island.update(cx, |island, cx| {
+                        island.look_at_card(serial, height, clip, line, scroll_buttons, cx)
+                    }));
+                });
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
         let close = {
             let island = cx.entity().downgrade();
             let (plugin, id) = (plugin.clone(), id.clone());
-            let button = Button::icon_only("dismiss", "x", Word::Dismiss.text(theme.lang))
+            let action = host.and_then(|host| host.dismiss_action(banner));
+            let answers = action.is_some();
+            let name = SharedString::from(format!("dismiss {key} {action:?}"));
+            let button = Button::icon_only(name, "x", Word::Dismiss.text(theme.lang))
                 .size(Size::S)
                 .on_press(move |window, cx| {
                     drop(island.update(cx, |island, cx| {
-                        island.dismiss(&plugin, &id, window, cx);
+                        if !island.matches_banner(&plugin, &id, revision, serial) {
+                            return;
+                        }
+                        match &action {
+                            Some(action) => island.answer(&plugin, &id, action, window, cx),
+                            None => island.dismiss(&plugin, &id, window, cx),
+                        }
                     }));
                 });
             div()
-                .id(SharedString::from(format!(
-                    "close {} {}",
-                    banner.plugin, banner.id
-                )))
+                .id("close")
                 .flex_none()
                 .cursor_default()
+                .when(answers, |close| close.capture_any_mouse_down(|event, _, cx| {
+                    if event.button == MouseButton::Left && event.click_count > 1 {
+                        cx.stop_propagation();
+                    }
+                }))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(|_, _, cx| cx.stop_propagation())
                 .child(button)
@@ -169,45 +220,58 @@ impl Card<'_> {
             .buttons
             .iter()
             .enumerate()
-            .map(|(at, button)| {
+            .map(|(index, button)| {
                 let island = cx.entity().downgrade();
                 let (plugin, id) = (plugin.clone(), id.clone());
                 let action = button.action.clone();
-                let first = !one_is_primary && at == 0 && !button.danger;
-                let locked = button.after_reading && !self.is_read;
+                let first = !one_is_primary && index == 0 && !button.danger;
+                let locked = button.disabled || (button.after_reading && !self.is_read)
+                    || !self.scroll.is_ready(button, at);
+                let asking = self.asking == Some(button);
                 let style = if button.primary || first {
                     ButtonStyle::Primary
                 } else {
                     ButtonStyle::Plain
                 };
-                let tone = if button.danger {
+                let tone = if button.danger || asking {
                     Tone::Danger
                 } else {
                     Tone::Plain
                 };
-                let name = SharedString::from(format!("answer {plugin} {id} {action} {locked}"));
-                Button::new((name, at), button.label.clone())
+                let name = SharedString::from(format!("answer {key} {action} {locked}"));
+                let label = if asking { &button.confirm } else { &button.label };
+                let offered = button.clone();
+                Button::new((name, index), label.clone())
+                    .busy(button.busy)
                     .style(style)
                     .tone(tone)
                     .shortcut(Keys::system_wide(&button.shortcut).shown())
                     .disabled(locked)
-                    .delay(Duration::from_millis(button.delay_ms.into()))
                     .size(Size::S)
                     .on_press(move |window, cx| {
                         drop(island.update(cx, |island, cx| {
-                            island.answer(&plugin, &id, &action, window, cx);
+                            if island.matches_banner(&plugin, &id, revision, serial) {
+                                island.press_answer(&offered, window, cx);
+                            }
                         }));
                     })
             })
             .collect();
-        let view = banner
-            .has_view
-            .then(|| host.banner(&plugin, &id, window, cx));
+        let has_text = banner.has_view || !banner.body.is_empty();
         let title = div()
+            .when(layout.compact, |title| title.text_size(theme.text_size(Size::S)))
             .min_w_0()
             .truncate()
             .font_weight(FontWeight::SEMIBOLD)
             .child(banner.title.clone());
+        let title = div()
+            .flex()
+            .min_w_0()
+            .items_center()
+            .gap(theme.space(if layout.compact { Size::Xs } else { Size::M }))
+            .when(has_text || layout.scroll_buttons, |row| row.h(theme.control_height(Size::Xs)))
+            .child(title)
+            .when(self.has_more, |row| row.child(self.next_page(theme, layout.icon_hint, cx)));
         let body = (!banner.body.is_empty()).then(|| {
             div()
                 .w_full()
@@ -215,11 +279,8 @@ impl Card<'_> {
                 .text_size(theme.text_size(Size::S))
                 .line_height(theme.line_height(Size::S))
                 .text_color(theme.colors.dim)
-                .line_clamp(3)
                 .child(banner.body.clone())
         });
-        let has_text = body.is_some() || view.is_some();
-        let reading = self.reading(body, view, theme, cx);
         let more = (self.more > 0).then(|| {
             div()
                 .flex_none()
@@ -228,17 +289,16 @@ impl Card<'_> {
                 .child(more_banners(self.more, theme.lang))
         });
         let has_foot = !buttons.is_empty() || more.is_some();
-        let foot = has_foot.then(|| {
+        let gap = theme.space(if layout.compact { Size::Xs } else { Size::M });
+        let mut foot = has_foot.then(|| {
             let buttons = (!buttons.is_empty()).then(|| {
                 div()
-                    .id(SharedString::from(format!(
-                        "buttons {} {}",
-                        banner.plugin, banner.id
-                    )))
+                    .id("buttons")
                     .flex()
                     .flex_wrap()
                     .items_center()
-                    .gap(theme.space(Size::M))
+                    .gap(gap)
+                    .min_w_0()
                     .cursor_default()
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(|_, _, cx| cx.stop_propagation())
@@ -246,14 +306,24 @@ impl Card<'_> {
             });
             div()
                 .w_full()
-                .mt(unit(6.0))
+                .flex_none()
+                .mt(unit(if layout.compact { 2.0 } else { 6.0 }))
                 .flex()
                 .flex_wrap()
                 .items_center()
-                .gap(theme.space(Size::M))
+                .gap(gap)
+                .justify_between()
                 .children(buttons)
-                .child(div().flex_1())
                 .children(more)
+        });
+        let reading = (has_text || layout.scroll_buttons).then(|| {
+            let inside = if layout.scroll_buttons { foot.take() } else { None };
+            if let Some(host) = host {
+                let view = banner.has_view.then(|| host.banner(&plugin, &id, window, cx));
+                self.reading(layout, body, view, inside)
+            } else {
+                div().flex_none().h(px(layout.reader)).into_any_element()
+            }
         });
         let icon = self.notice.icon.clone().map(|icon| {
             let paint = if tone == Tone::Plain {
@@ -263,7 +333,7 @@ impl Card<'_> {
             };
             div()
                 .flex_none()
-                .size(unit(32.0))
+                .size(if layout.compact { theme.control_height(Size::Xs) } else { unit(32.0) })
                 .flex()
                 .items_center()
                 .justify_center()
@@ -271,7 +341,28 @@ impl Card<'_> {
                 .bg(theme.wash(paint))
                 .child(Icon::new(icon).size(Size::M).paint(paint))
         });
-        let one_line = !has_text && foot.is_none();
+        let one_line = !has_text && !has_foot;
+        let column = div().min_w_0().flex().flex_col().gap(unit(2.0));
+        let content = if layout.compact {
+            let header = div()
+                .w_full()
+                .flex()
+                .items_center()
+                .gap(theme.space(Size::Xs))
+                .children(icon)
+                .child(title.flex_1())
+                .child(close);
+            column.w_full().child(header).children(reading).children(foot)
+        } else {
+            div()
+                .w_full()
+                .flex()
+                .map(|made| if one_line { made.items_center() } else { made.items_start() })
+                .gap(theme.space(Size::L))
+                .children(icon)
+                .child(column.flex_1().child(title.w_full()).children(reading).children(foot))
+                .child(close)
+        };
         let live = if banner.stays() {
             Live::Assertive
         } else {
@@ -285,22 +376,16 @@ impl Card<'_> {
             Role::Status
         };
         lettered(theme)
-            .id("banner")
+            .id(SharedString::from(format!("banner {key}")))
             .role(role)
             .aria_label(words)
             .a11y_synthetic_children(move |tree| tree.parent_node().set_live(live))
             .w(px(self.width))
-            .flex()
-            .map(|made| {
-                if one_line {
-                    made.items_center()
-                } else {
-                    made.items_start()
-                }
-            })
-            .gap(theme.space(Size::L))
+            .flex_none()
+            .on_scroll(|_, _, cx| cx.stop_propagation())
             .when(self.inside_panel, |made| {
-                made.p(theme.space(Size::L))
+                made.px(theme.space(if layout.compact { Size::M } else { Size::L }))
+                    .py(theme.space(if layout.compact { Size::Xs } else { Size::L }))
                     .rounded(theme.radius(Radius::Large))
                     .bg(theme.colors.card)
                     .shadow(edged(theme.colors.edge))
@@ -308,12 +393,13 @@ impl Card<'_> {
             .when(!self.inside_panel, |made| {
                 let (above, below) = if one_line { (10.0, 10.0) } else { (12.0, 16.0) };
                 let above = below_notch(self.notch).unwrap_or_else(|| unit(above).into());
-                made.px(unit(18.0)).pt(above).pb(unit(below))
+                let side = if layout.compact { 12.0 } else { 18.0 };
+                made.px(unit(side)).pt(above).pb(unit(below))
             })
             .when(self.can_open, |made| {
                 let focus = theme.colors.focus;
                 let press = window.use_keyed_state(
-                    SharedString::from(format!("press {plugin} {id}")),
+                    SharedString::from(format!("press {key}")),
                     cx,
                     |_, _| CardPress::default(),
                 );
@@ -353,22 +439,13 @@ impl Card<'_> {
                             return;
                         }
                         cx.stop_propagation();
-                        island.open_banner(&plugin, &id, window, cx);
+                        if island.matches_banner(&plugin, &id, revision, serial) {
+                            island.open_banner(&plugin, &id, window, cx);
+                        }
                     }))
             })
-            .children(icon)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap(unit(2.0))
-                    .child(title)
-                    .when(has_text, |made| made.child(reading))
-                    .children(foot),
-            )
-            .child(close)
+            .child(content)
+            .child(measure)
             .into_any_element()
     }
 }

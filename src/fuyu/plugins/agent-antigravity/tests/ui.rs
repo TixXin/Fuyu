@@ -18,11 +18,7 @@ fn assert_narrow_renders(world: &mut World) {
     for width in [360, 320, 280] {
         for dark in [true, false] {
             next_id += 1;
-            let frame = Frame {
-                width,
-                height: 420,
-                dark,
-            };
+            let frame = Frame::new(width, 420, dark);
             world.fake.send(Inbound::Render {
                 id: next_id,
                 surface: surface.clone(),
@@ -89,12 +85,7 @@ fn every_surface_and_state_passes_audit_in_chinese_and_english_and_narrow_frames
         let mut rich = rich_b.start();
         let install_label = if locale == "en" { "Install hooks" } else { "安装钩子" };
         rich.click(install_label);
-        rich.ai.set_status(AiStatus {
-            engine: "local".to_owned(),
-            ready: true,
-            local: true,
-            ..AiStatus::default()
-        });
+        rich.ai.set_status(AiStatus::new().with_engine("local".to_owned()).with_ready(true).with_local(true));
         rich.fake.emit(AiV1::changed(), &());
         rich.fake.audit(&page);
 
@@ -145,12 +136,10 @@ fn every_surface_and_state_passes_audit_in_chinese_and_english_and_narrow_frames
         rich.fake.audit(&Surface::new(Point::Banner, "approval"));
         assert_narrow_renders(&mut rich);
 
-        rich.terminals.answer(Landed {
-            reach: Reach::Nowhere,
-            why: Some(Why::Hidden),
-            extension: "VS Code".to_owned(),
-            ..Landed::default()
-        });
+        rich.terminals.answer(Landed::new()
+            .with_reach(Reach::Nowhere)
+            .with_why(Some(Why::Hidden))
+            .with_extension("VS Code".to_owned()));
         let back_label = if locale == "en" {
             "Leave to Antigravity"
         } else {

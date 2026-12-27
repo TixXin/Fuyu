@@ -1,3 +1,8 @@
+use app_system_base::{Error, Result};
+use fuyu_system_image::MAX_DECODED;
+
+use crate::load::check_size;
+
 const DETAIL: i32 = 10;
 const MIN_MATCHES: usize = 6;
 
@@ -104,6 +109,10 @@ fn find_shift(before: &[Row], after: &[Row], top: u32, bottom: u32) -> Option<u3
 }
 
 impl Scroller {
+    pub fn max_height(width: u32) -> u32 {
+        (MAX_DECODED / (u64::from(width.max(1)) * 4)) as u32
+    }
+
     pub fn new(width: u32, height: u32, first: Vec<u8>) -> Self {
         let edge = (width / 40).clamp(24, 48);
         Self {
@@ -168,31 +177,52 @@ impl Scroller {
     }
 
     pub fn push(&mut self, frame: Vec<u8>) -> Step {
-        if frame.len() != self.last.len() {
-            return Step::Lost;
+        self.try_push(frame, None).unwrap_or(Step::Lost)
+    }
+
+    pub fn try_push(&mut self, frame: Vec<u8>, limit: Option<u32>) -> Result<Step> {
+        let height = self.height();
+        let limit = limit.map(|rows| rows.min(Self::max_height(self.width)));
+        if limit.is_some_and(|rows| height >= rows) {
+            return Ok(Step::Unchanged);
+        }
+        let pixels = u64::from(self.width) * u64::from(self.height);
+        if frame.len() != self.last.len() || pixels.checked_mul(4) != Some(frame.len() as u64) {
+            return Ok(Step::Lost);
         }
         let next = rows(&frame, self.width, self.edge);
         if next == self.rows {
-            return Step::Unchanged;
+            return Ok(Step::Unchanged);
         }
         let Some((top, bottom)) = self.fixed.or_else(|| fixed_bands(&self.rows, &next)) else {
-            return Step::Unchanged;
+            return Ok(Step::Unchanged);
         };
         let Some(shift) = find_shift(&self.rows, &next, top, bottom) else {
-            return Step::Lost;
+            return Ok(Step::Lost);
         };
+        let added = limit.map_or(shift, |rows| shift.min(rows - height));
+        let total = u64::from(height) + u64::from(added);
+        check_size(self.width.into(), total)?;
         let row_bytes = self.width as usize * 4;
+        let bytes = total as usize * row_bytes;
+        if bytes > self.body.capacity() {
+            let ceiling = limit.unwrap_or_else(|| Self::max_height(self.width)) as usize * row_bytes;
+            let growth = self.body.capacity().saturating_mul(2).min(ceiling);
+            self.body
+                .try_reserve_exact(bytes.max(growth) - self.body.len())
+                .map_err(|_| Error::failed("not enough memory for the stitched picture"))?;
+        }
         if self.fixed.is_none() {
             self.fixed = Some((top, bottom));
             self.body
                 .extend_from_slice(&self.last[..(self.height - bottom) as usize * row_bytes]);
         }
-        let end = (self.height - bottom) as usize;
+        let start = (self.height - bottom - shift) as usize;
         self.body
-            .extend_from_slice(&frame[(end - shift as usize) * row_bytes..end * row_bytes]);
+            .extend_from_slice(&frame[start * row_bytes..(start + added as usize) * row_bytes]);
         self.rows = next;
         self.last = frame;
-        Step::Added(shift)
+        Ok(Step::Added(added))
     }
 
     pub fn finish(self) -> (u32, Vec<u8>) {

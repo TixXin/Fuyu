@@ -191,14 +191,7 @@ pub fn system_prompt(source: &ShotSource) -> String {
 
 pub fn opening_message(source: &ShotSource, question: &str) -> Message {
     match source {
-        ShotSource::Image { blob } => Message {
-            role: Role::User,
-            text: question.to_owned(),
-            pictures: vec![Picture {
-                blob: *blob,
-                format: AiFormat::Jpeg,
-            }],
-        },
+        ShotSource::Image { blob } => Message::new(Role::User, question.to_owned()).with_pictures(vec![Picture::new(*blob, AiFormat::Jpeg)]),
         ShotSource::Text { text, .. } => {
             Message::user(format!("<screenshot-text>\n{text}\n</screenshot-text>\n\n{question}"))
         }
@@ -296,17 +289,14 @@ pub fn screenshot_text_of(recognized: &Recognized) -> String {
 }
 
 pub fn toolbar_actions(title: String) -> Actions {
-    Actions {
-        actions: vec![Action {
-            id: ACTION_ID.to_owned(),
-            title,
-            icon: "message-circle-question".to_owned(),
-            order: 20,
-            places: vec![Place::Toolbar, Place::Card, Place::History],
-            key: String::new(),
-            reads_text: false,
-        }],
-    }
+    Actions::new(vec![Action::new()
+            .with_id(ACTION_ID.to_owned())
+            .with_title(title)
+            .with_icon("message-circle-question".to_owned())
+            .with_order(20)
+            .with_places(vec![Place::Toolbar, Place::Card, Place::History])
+            .with_key(String::new())
+            .with_reads_text(false)])
 }
 
 pub(crate) async fn encode_source_to_jpeg(
@@ -314,16 +304,12 @@ pub(crate) async fn encode_source_to_jpeg(
     source: Source,
 ) -> Result<u64, Failure> {
     let info = image
-        .info(Caller::default(), Probe { source: source.clone() })
+        .info(Caller::default(), Probe::new(source.clone()))
         .await?;
     let (width, height) = fit_within(info.width, info.height, MAX_IMAGE_SIDE);
     let mut steps = Vec::new();
     if width != info.width || height != info.height {
-        steps.push(ResizeStep::Resize(Resize {
-            width: Some(width),
-            height: Some(height),
-            stretch: false,
-        }));
+        steps.push(ResizeStep::Resize(Resize::new().with_width(Some(width)).with_height(Some(height)).with_stretch(false)));
     }
     let made = image
         .run(
@@ -351,7 +337,7 @@ pub(crate) async fn prepare_blob_image(
     }
     match encode_source_to_jpeg(&*image, Source::Blob(pending.id)).await {
         Ok(jpeg) => {
-            let _ = blobs.release(Caller::default(), BlobId { id: pending.id }).await;
+            let _ = blobs.release(Caller::default(), BlobId::new(pending.id)).await;
             Ok(jpeg)
         }
         Err(failure) => Err((pending, failure)),
@@ -366,13 +352,10 @@ pub(crate) async fn read_blob_text(
     let result = ocr
         .recognize(
             Caller::default(),
-            Look {
-                source: Source::Blob(blob),
-                region: None,
-            },
+            Look::new(Source::Blob(blob)).with_region(None),
         )
         .await;
-    let _ = blobs.release(Caller::default(), BlobId { id: blob }).await;
+    let _ = blobs.release(Caller::default(), BlobId::new(blob)).await;
     match result {
         Ok(recognized) => {
             let text = screenshot_text_of(&recognized);
@@ -401,28 +384,19 @@ pub(crate) async fn handle_screenshot_action(
             let _ = screenshots
                 .ran(
                     Caller::default(),
-                    Ran {
-                        run: run.run,
-                        problem: None,
-                        message: String::new(),
-                    },
+                    Ran::new(run.run).with_problem(None).with_message(String::new()),
                 )
                 .await;
             let _ = island
                 .open(
                     Caller::default(),
-                    IslandOpen {
-                        page: PAGE.to_owned(),
-                    },
+                    IslandOpen::new().with_page(PAGE.to_owned()),
                 )
                 .await;
             let status = ai
                 .status(
                     Caller::default(),
-                    Which {
-                        pictures: true,
-                        choice: None,
-                    },
+                    Which::new().with_pictures(true).with_choice(None),
                 )
                 .await;
             ActionOutcome::Prepared { blob, status }
@@ -436,11 +410,7 @@ pub(crate) async fn handle_screenshot_action(
             let _ = screenshots
                 .ran(
                     Caller::default(),
-                    Ran {
-                        run: run.run,
-                        problem: Some(problem),
-                        message: String::new(),
-                    },
+                    Ran::new(run.run).with_problem(Some(problem)).with_message(String::new()),
                 )
                 .await;
             ActionOutcome::Failed
@@ -452,11 +422,7 @@ pub(crate) async fn lend_picture(blobs: &dyn AskBlob, blob: u64) -> Result<(), F
     blobs
         .lend(
             Caller::default(),
-            Lend {
-                id: blob,
-                plugin: SERVICES_ID.to_owned(),
-                seconds: LOAN_SECONDS,
-            },
+            Lend::new(blob, SERVICES_ID.to_owned(), LOAN_SECONDS),
         )
         .await
 }
@@ -470,17 +436,14 @@ pub(crate) async fn open_pick(pick: Arc<dyn AskScreenPick>) -> Result<u64, Failu
 pub(crate) async fn close_pick(pick: Arc<dyn AskScreenPick>, session: u64) -> Result<(), Failure> {
     pick.finish(
         Caller::default(),
-        Finish {
-            session,
-            then: Then::Close,
-        },
+        Finish::new(session, Then::Close),
     )
     .await
 }
 
 pub(crate) async fn release_shot(blobs: Arc<dyn AskBlob>, shot: PickedShot) -> Result<(), Failure> {
     blobs
-        .release(Caller::default(), BlobId { id: shot.blob })
+        .release(Caller::default(), BlobId::new(shot.blob))
         .await
         .map(drop)
 }

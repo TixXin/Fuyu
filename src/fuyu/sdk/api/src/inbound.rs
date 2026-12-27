@@ -4,7 +4,7 @@ use serde::{Deserialize, Deserializer, de::DeserializeOwned, de::Error};
 use serde_json::value::RawValue;
 
 use crate::message::{Inbound, Start, UserAct};
-use crate::surface::Frame;
+use crate::surface::{Frame, ViewFrame};
 use crate::small_map::SmallMap;
 use crate::view::Action;
 
@@ -17,6 +17,10 @@ impl Fields {
 
     fn need<T: DeserializeOwned>(&self, key: &str) -> Option<T> {
         serde_json::from_str(self.0.get(key)?.get()).ok()
+    }
+
+    fn value(&self, key: &str) -> Option<Option<serde_json::Value>> {
+        self.0.get(key).map(|raw| serde_json::from_str(raw.get())).transpose().ok()
     }
 
     fn take(&mut self, key: &str) -> Option<Box<RawValue>> {
@@ -39,22 +43,24 @@ fn start(mut fields: Fields) -> Option<Start> {
         utc_offset_min: fields.need("utc_offset_min")?,
         data_dir: fields.need("data_dir")?,
         system: fields.or_default("system")?,
+        view_nodes: fields.or_default("view_nodes")?,
     })
 }
 
 fn user_act(body: &RawValue) -> Option<UserAct> {
     let fields = Fields::of(body)?;
     Some(UserAct {
-        action: Action(fields.need("action")?),
+        action: Action::new(fields.need("action")?),
         list: fields.or_default("list")?,
         row: fields.or_default("row")?,
-        value: fields.or_default("value")?,
+        value: fields.value("value")?,
     })
 }
 
-fn frame(body: &RawValue) -> Option<Frame> {
+fn frame(body: &RawValue) -> Option<ViewFrame> {
     let fields = Fields::of(body)?;
-    Some(Frame { width: fields.need("width")?, height: fields.need("height")?, dark: fields.need("dark")? })
+    let area = Frame { width: fields.need("width")?, height: fields.need("height")?, dark: fields.need("dark")? };
+    Some(ViewFrame { area, widget: fields.or_default("widget")? })
 }
 
 fn read(kind: &str, body: &RawValue) -> Option<Inbound> {
@@ -67,13 +73,24 @@ fn read(kind: &str, body: &RawValue) -> Option<Inbound> {
         "part" => Inbound::Part { id: f.need("id")?, body: f.take("body")? },
         "cancel" => Inbound::Cancel { id: f.need("id")? },
         "signal" => Inbound::Signal { watch: f.need("watch")?, seq: f.need("seq")?, body: f.take("body")? },
-        "render" => Inbound::Render { id: f.need("id")?, surface: f.need("surface")?, frame: frame(&f.take("frame")?)? },
+        "watch-failed" => Inbound::WatchFailed { watch: f.need("watch")?, failure: f.need("failure")?, retrying: f.need("retrying")? },
+        "gap" => Inbound::Gap { watch: f.need("watch")?, from: f.need("from")?, to: f.need("to")? },
+        "render" => {
+            let (id, surface, frame) = (f.need("id")?, f.need("surface")?, frame(&f.take("frame")?)?);
+            if frame.widget.is_some() {
+                Inbound::RenderWidget { id, surface, frame }
+            } else {
+                Inbound::Render { id, surface, frame: frame.area }
+            }
+        }
+        "drive" => Inbound::Drive { name: f.need("name")?, value: f.need("value")?, final_value: f.need("final_value")? },
         "rows" => Inbound::Rows { id: f.need("id")?, surface: f.need("surface")?, list: f.need("list")?, from: f.need("from")?, to: f.need("to")? },
         "act" => Inbound::Act { seq: f.or_default("seq")?, surface: f.need("surface")?, act: user_act(&f.take("act")?)? },
         "visible" => Inbound::Visible { surface: f.need("surface")?, visible: f.need("visible")? },
+        "delivery" => Inbound::Delivery { surface: f.need("surface")?, revision: f.need("revision")?, state: f.need("state")? },
         "closed" => Inbound::Closed { surface: f.need("surface")?, why: f.need("why")? },
         "settings" => Inbound::Settings { values: f.need("values")? },
-        "command" => Inbound::Command { id: f.need("id")?, command: f.need("command")?, input: f.or_default("input")? },
+        "command" => Inbound::Command { id: f.need("id")?, command: f.need("command")?, input: f.value("input")? },
         "stop" => Inbound::Stop { id: f.need("id")? },
         "saved" => Inbound::Saved { saved: f.need("saved")? },
         _ => return None,

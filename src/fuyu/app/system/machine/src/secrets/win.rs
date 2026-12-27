@@ -185,7 +185,20 @@ mod tests {
 
     #[test]
     fn an_entry_that_was_never_written_reads_as_nothing() {
+        use windows::Win32::Foundation::ERROR_NO_SUCH_LOGON_SESSION;
+        use windows::core::Error as WinError;
+
+        let missing = WinError::from_hresult(ERROR_NOT_FOUND.to_hresult());
+        assert_eq!(absent(missing, "read"), Ok(()));
+        let unavailable = WinError::from_hresult(ERROR_NO_SUCH_LOGON_SESSION.to_hresult());
+        let failure = absent(unavailable, "read").unwrap_err();
+        assert_eq!(failure.code, app_system_base::Code::Failed);
+
         let service = format!("fuyu-test-never-written-{}", std::process::id());
-        assert_eq!(System.read(&service, "absent").unwrap(), None);
+        let read = System.read(&service, "absent");
+        if read.as_ref().err() == Some(&failure) && !crate::desktop::available("在登录会话中读取不存在的条目") {
+            return;
+        }
+        assert!(read.unwrap().is_none());
     }
 }

@@ -60,6 +60,13 @@ fn helper() {
             (1..=4000).for_each(|at| println!("line {at}"));
             std::process::exit(5);
         }
+        "both" => {
+            for at in 0..300 {
+                println!("line out {at}");
+                eprintln!("line err {at}");
+            }
+            std::process::exit(0);
+        }
         "count" => {
             (1..=700).for_each(|at| println!("line {at}"));
             std::process::exit(5);
@@ -70,14 +77,18 @@ fn helper() {
             }
             thread::sleep(Duration::from_secs(60));
         }
-        "leave" | "nest" => {
+        "leave" | "nest" | "separate" => {
             let file = std::env::var(PID_FILE).unwrap();
             let mut command = Command::new(std::env::current_exe().unwrap());
             command.args(HELPER).env(ACT, "sleep");
+            #[cfg(target_os = "macos")]
+            if act == "separate" {
+                std::os::unix::process::CommandExt::process_group(&mut command, 0);
+            }
             #[allow(clippy::zombie_processes)]
             let _child = command.spawn().unwrap();
             assert!(written(Path::new(&file)).is_some());
-            if act == "nest" {
+            if act != "leave" {
                 thread::sleep(Duration::from_secs(60));
             }
             std::process::exit(0);
@@ -107,7 +118,7 @@ pub(super) fn until<T>(mut check: impl FnMut() -> Option<T>) -> Option<T> {
 }
 
 pub(super) fn ended(pid: u32) -> bool {
-    let watch = Watch { pid, started: None };
+    let watch = Watch::new(pid).with_started(None);
     until(|| match system::Alive::open(watch).unwrap() {
         Some(process) if process.ended().is_none() => None,
         _ => Some(()),
@@ -145,13 +156,10 @@ pub(super) fn own_program() -> String {
 }
 
 fn acting(act: &str) -> Run {
-    Run {
-        program: own_program(),
-        args: HELPER.map(str::to_owned).to_vec(),
-        env: [(ACT.to_owned(), act.to_owned())].into(),
-        timeout_ms: Some(60_000),
-        ..Run::default()
-    }
+    Run::new(own_program())
+        .with_args(HELPER.map(str::to_owned).to_vec())
+        .with_env([(ACT.to_owned(), act.to_owned())].into())
+        .with_timeout_ms(Some(60_000))
 }
 
 fn answer(processes: &Processes, run: Run) -> std::result::Result<Output, Failure> {
@@ -165,10 +173,7 @@ fn code_of(result: std::result::Result<Output, Failure>) -> String {
 #[test]
 fn a_run_takes_input_and_gives_back_both_streams_and_the_code() {
     let (processes, traced, _) = processes();
-    let run = Run {
-        stdin: Some("你好".into()),
-        ..acting("speak")
-    };
+    let run = acting("speak").with_stdin(Some("你好".into()));
     let output = answer(&processes, run).unwrap();
     assert_eq!(output.code, Some(3));
     assert!(output.stdout.contains("heard[你好] 浮屿"), "{output:?}");
@@ -189,20 +194,14 @@ fn a_run_can_leave_out_variables_it_would_inherit() {
     let (processes, _, _) = processes();
     let seen = |run: Run| answer(&processes, run).unwrap().stdout;
     assert!(seen(acting("look")).contains("path[true]"));
-    let without = Run {
-        env_remove: vec!["PATH".into()],
-        ..acting("look")
-    };
+    let without = acting("look").with_env_remove(vec!["PATH".into()]);
     assert!(seen(without).contains("path[false]"));
 }
 
 #[test]
 fn output_past_the_limit_is_cut_at_a_whole_letter() {
     let (processes, _, _) = processes();
-    let run = Run {
-        max_output: Some(1000),
-        ..acting("flood")
-    };
+    let run = acting("flood").with_max_output(Some(1000));
     let output = answer(&processes, run).unwrap();
     assert_eq!(output.code, Some(0));
     assert!(output.truncated);
@@ -216,10 +215,7 @@ fn a_run_that_takes_too_long_ends_with_everything_it_started() {
     let folder = TestDir::new("process-timeout");
     let grandchild = [5_000, 15_000, 45_000].into_iter().find_map(|limit| {
         let file = folder.join(&limit.to_string());
-        let mut run = Run {
-            timeout_ms: Some(limit),
-            ..acting("nest")
-        };
+        let mut run = acting("nest").with_timeout_ms(Some(limit));
         run.env
             .insert(PID_FILE.into(), file.to_string_lossy().into_owned());
         assert_eq!(code_of(answer(&processes, run)), "timeout");
@@ -268,10 +264,7 @@ fn a_run_nobody_waits_for_and_one_of_a_plugin_that_stops_are_ended() {
 #[test]
 fn a_run_that_cannot_start_says_why() {
     let (processes, traced, _) = processes();
-    let named = |program: &str| Run {
-        program: program.into(),
-        ..Run::default()
-    };
+    let named = |program: &str| Run::new(program.into());
     assert_eq!(
         code_of(answer(&processes, named("fuyu-no-such-program"))),
         "not-found"
@@ -299,13 +292,10 @@ fn a_batch_program_is_found_by_its_bare_name_and_its_arguments_stay_arguments() 
     let script = "@echo off\r\necho [%1][%2][%3]\r\ncd\r\n";
     std::fs::write(folder.join("fuyu-npx.cmd"), script).unwrap();
     let path = folder.path().to_string_lossy().into_owned();
-    let run = Run {
-        program: "fuyu-npx".into(),
-        args: vec!["a b".into(), "x&echo injected".into(), "%PATH%".into()],
-        cwd: Some(to_slash(folder.path())),
-        env: [("Path".to_owned(), path.clone())].into(),
-        ..Run::default()
-    };
+    let run = Run::new("fuyu-npx".into())
+        .with_args(vec!["a b".into(), "x&echo injected".into(), "%PATH%".into()])
+        .with_cwd(Some(to_slash(folder.path())))
+        .with_env([("Path".to_owned(), path.clone())].into());
     let output = answer(&processes, run).unwrap();
     assert_eq!(output.code, Some(0), "{output:?}");
     let mut lines = output.stdout.lines();
@@ -320,12 +310,9 @@ fn a_batch_program_is_found_by_its_bare_name_and_its_arguments_stay_arguments() 
             .ends_with(folder.path().file_name().unwrap().to_str().unwrap())
     );
     assert!(traced.take()[0].detail.ends_with("/fuyu-npx.cmd"));
-    let run = Run {
-        program: "fuyu-npx".into(),
-        args: vec!["two\nlines".into()],
-        env: [("PATH".to_owned(), path)].into(),
-        ..Run::default()
-    };
+    let run = Run::new("fuyu-npx".into())
+        .with_args(vec!["two\nlines".into()])
+        .with_env([("PATH".to_owned(), path)].into());
     assert_eq!(code_of(answer(&processes, run)), "bad-params");
 }
 
@@ -334,7 +321,7 @@ fn which_tells_the_full_path() {
     let (processes, _, _) = processes();
     let service = ProcessService(processes);
     let ask = |name: &str| {
-        let which = Which { name: name.into() };
+        let which = Which::new(name.into());
         oneshot::wait(service.which(Caller::default(), which)).unwrap()
     };
     let shell = if cfg!(windows) { "cmd" } else { "sh" };
@@ -364,10 +351,7 @@ fn a_running_process_is_listed_and_described() {
     let entry = all.iter().find(|entry| entry.pid == pid).expect("listed");
     assert_eq!(entry.parent, std::process::id());
     let info = until(|| {
-        let asked = Named {
-            pid,
-            env: vec![ACT.to_owned(), "FUYU_PROCESS_WORD".to_owned()],
-        };
+        let asked = Named::new(pid).with_env(vec![ACT.to_owned(), "FUYU_PROCESS_WORD".to_owned()]);
         let info = oneshot::wait(service.info_env(Caller::default(), asked)).unwrap();
         (!info.args.is_empty() && info.env.contains_key(ACT)).then_some(info)
     })
@@ -378,12 +362,12 @@ fn a_running_process_is_listed_and_described() {
     assert_eq!(&info.args[1..], HELPER);
     assert_eq!(info.env["FUYU_PROCESS_WORD"], "浮屿 = x");
     assert_eq!(info.env.len(), 2);
-    let plain = oneshot::wait(service.info(Caller::default(), Pid { pid })).unwrap();
+    let plain = oneshot::wait(service.info(Caller::default(), Pid::new(pid))).unwrap();
     assert!(plain.env.is_empty());
     assert!(info.started.is_some());
     child.kill().unwrap();
     child.wait().unwrap();
-    let gone = oneshot::wait(service.info(Caller::default(), Pid { pid: u32::MAX - 1 }));
+    let gone = oneshot::wait(service.info(Caller::default(), Pid::new(u32::MAX - 1)));
     assert_eq!(gone.unwrap_err().code, "not-found");
 }
 
@@ -394,7 +378,7 @@ fn the_end_of_a_process_is_told_once_with_its_code() {
     let pid = child.id();
     let started = system::details(pid).unwrap().started;
     let heard = Heard::default();
-    let mut flow = processes.watch_exit(Watch { pid, started }, heard.out());
+    let mut flow = processes.watch_exit(Watch::new(pid).with_started(started), heard.out());
     assert!(begin(&mut flow).is_pending());
     thread::sleep(Duration::from_millis(300));
     assert!(heard.take().is_empty());
@@ -409,10 +393,7 @@ fn the_end_of_a_process_is_told_once_with_its_code() {
     assert!(until(|| (!poller.is_running()).then_some(())).is_some());
     child.wait().unwrap();
     drop(flow);
-    let other = Watch {
-        pid: std::process::id(),
-        started: Some(1),
-    };
+    let other = Watch::new(std::process::id()).with_started(Some(1));
     let mut flow = processes.watch_exit(other, heard.out());
     assert!(begin(&mut flow).is_pending());
     assert_eq!(
@@ -443,4 +424,15 @@ fn a_shell_that_does_not_answer_is_left_alone_for_a_minute() {
     assert_eq!(told_by(&login, after(60), || Ok(env.clone())).unwrap(), env);
     let later = told_by(&login, after(9000), || panic!("it is known"));
     assert_eq!(later.unwrap(), env);
+}
+
+#[test]
+fn an_expired_run_does_not_even_look_up_or_start_a_program() {
+    let (processes, traced, _) = processes();
+    let mut run = acting("look");
+    run.timeout_ms = Some(0);
+    assert_eq!(code_of(answer(&processes, run.clone())), "timeout");
+    run.program = "fuyu-missing-on-purpose".into();
+    assert_eq!(code_of(answer(&processes, run)), "timeout");
+    assert!(traced.take().is_empty());
 }

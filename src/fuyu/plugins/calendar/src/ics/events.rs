@@ -84,18 +84,17 @@ pub(super) fn unfold(kept: Vec<Kept>, zones: &HashMap<String, Zone>, reading: &R
         let mut give = |at: i64| {
             let (from, to) = (at - shift, at + length - shift);
             if to.max(from + 1) > window.0 && from < window.1 {
-                out.push(Event {
-                    uid: event.uid.clone(),
-                    title: event.title.clone(),
-                    start_ms: at,
-                    end_ms: at + length,
-                    all_day,
-                    location: event.location.clone(),
-                    meeting_link: event.link.clone(),
-                    calendar: String::new(),
-                    declined: event.declined,
-                    free: event.free,
-                });
+                out.push(Event::new()
+                    .with_uid(event.uid.clone())
+                    .with_title(event.title.clone())
+                    .with_start_ms(at)
+                    .with_end_ms(at + length)
+                    .with_all_day(all_day)
+                    .with_location(event.location.clone())
+                    .with_meeting_link(event.link.clone())
+                    .with_calendar(String::new())
+                    .with_declined(event.declined)
+                    .with_free(event.free));
             }
         };
         let rule = event.rule.as_deref().filter(|_| event.replaces.is_none());

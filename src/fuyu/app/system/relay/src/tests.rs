@@ -111,7 +111,7 @@ fn caller(plugin: &str) -> Caller {
 }
 
 fn pressed(on: &Respond) -> Caller {
-    Caller { by_user: true, click: Some(Click::new(on.seal())), ..caller("@a/b") }
+    caller("@a/b").with_by_user(true).with_click(Some(Click::new(on.seal())))
 }
 
 fn request(channel: &str, agent: &str, wait: bool, body: &str) -> Request {
@@ -143,7 +143,7 @@ fn wait_for(heard: &Recorder, event: &str) -> Emitted {
 }
 
 fn hooks_of(agent: &str) -> Listen {
-    Listen { channels: vec!["approval".to_owned(), "status".to_owned()], agent: agent.to_owned() }
+    Listen::new().with_channels(vec!["approval".to_owned(), "status".to_owned()]).with_agent(agent.to_owned())
 }
 
 fn listen(relay: &Relay, agent: &str) {
@@ -163,9 +163,9 @@ fn a_request_reaches_its_taker_and_gets_the_answer() {
     let sent = send(&home.0, &request("approval", "claudeCode", true, "{}"));
     let asked = asked(wait_for(&heard, "asked"));
     assert_eq!(relay.pending("@a/b"), vec![asked.clone()]);
-    let other = Respond { id: asked.id.clone(), digest: asked.digest.clone(), reply: Reply::Answer("x".to_owned()) };
+    let other = Respond::new(asked.id.clone(), asked.digest.clone(), Reply::Answer("x".to_owned()));
     assert_eq!(relay.respond(&caller("@c/d"), other.clone()).unwrap_err().code, code::UNKNOWN);
-    let changed = Respond { digest: "0".to_owned(), ..other.clone() };
+    let changed = other.clone().with_digest("0".to_owned());
     assert_eq!(relay.respond(&pressed(&changed), changed).unwrap_err().code, code::CHANGED);
     relay.respond(&pressed(&other), other).unwrap();
     assert_eq!(sent.join().unwrap(), Outcome::Answer(b"x".to_vec()));
@@ -180,7 +180,7 @@ fn allow_is_written_the_way_the_agent_reads_it() {
     let body = r#"{"session_id":"s","tool_name":"Bash","tool_input":{"command":"ls"}}"#;
     let sent = send(&home.0, &request("approval", "claudeCode", true, body));
     let asked = asked(wait_for(&heard, "asked"));
-    let allow = Respond { id: asked.id, digest: asked.digest, reply: Reply::Allow };
+    let allow = Respond::new(asked.id, asked.digest, Reply::Allow);
     relay.respond(&pressed(&allow), allow).unwrap();
     let Outcome::Answer(answer) = sent.join().unwrap() else { panic!("no answer") };
     let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
@@ -198,7 +198,7 @@ fn a_request_that_came_first_waits_for_its_taker() {
     let asked = asked(wait_for(&heard, "asked"));
     relay.release("@a/b");
     assert_eq!(sent.join().unwrap(), Outcome::HandBack);
-    assert!(relay.respond(&caller("@a/b"), Respond { id: asked.id, digest: asked.digest, reply: Reply::HandBack }).is_err());
+    assert!(relay.respond(&caller("@a/b"), Respond::new(asked.id, asked.digest, Reply::HandBack)).is_err());
 }
 
 #[test]
@@ -225,7 +225,7 @@ fn an_agent_hears_nothing_of_a_request_that_never_became_a_card() {
         listen(&relay, agent);
         let sent = send(&home.0, &request("approval", agent, true, WAITS_FOR_A_COMMAND));
         let asked = asked(wait_for(&heard, "asked"));
-        let silent = Respond { id: asked.id, digest: asked.digest, reply: Reply::Silent };
+        let silent = Respond::new(asked.id, asked.digest, Reply::Silent);
         relay.respond(&caller("@a/b"), silent).unwrap();
         assert_eq!(sent.join().unwrap(), Outcome::HandBack, "{agent}: the plugin stands aside");
     }
@@ -243,7 +243,7 @@ fn what_was_on_a_card_is_asked_again_in_the_terminal() {
         if stops {
             relay.release("@a/b");
         } else {
-            let back = Respond { id: asked.id, digest: asked.digest, reply: Reply::HandBack };
+            let back = Respond::new(asked.id, asked.digest, Reply::HandBack);
             relay.respond(&caller("@a/b"), back).unwrap();
         }
         let Outcome::Answer(answer) = sent.join().unwrap() else { panic!("no answer") };
@@ -265,7 +265,7 @@ fn a_plugin_installed_later_gets_nothing_by_starting_first() {
     assert!(relay.pending("@c/d").is_empty());
     listen(&relay, "claudeCode");
     let asked = asked(wait_for(&heard, "asked"));
-    let allow = Respond { id: asked.id, digest: asked.digest, reply: Reply::Allow };
+    let allow = Respond::new(asked.id, asked.digest, Reply::Allow);
     assert_eq!(relay.respond(&caller("@c/d"), allow).unwrap_err().code, code::UNKNOWN);
     assert_eq!(relay.listen("@c/d", hooks_of("claudeCode")).unwrap_err().code, code::TAKEN);
     assert_eq!(relay.pending("@a/b").len(), 1);
@@ -289,7 +289,7 @@ fn a_new_choice_moves_what_still_waits() {
     assert!(relay.listen("@c/d", hooks_of("claudeCode")).is_err());
     let sent = send(&home.0, &request("approval", "claudeCode", true, "{}"));
     let asked = asked(wait_for(&heard, "asked"));
-    let back = Respond { id: asked.id, digest: asked.digest, reply: Reply::HandBack };
+    let back = Respond::new(asked.id, asked.digest, Reply::HandBack);
     let is = |events: &[(&str, &str)]| {
         events.iter().map(|(owner, event)| ((*owner).to_owned(), (*event).to_owned())).collect::<Vec<_>>()
     };
@@ -337,7 +337,7 @@ fn a_plugin_cannot_allow_on_its_own() {
     listen(&relay, "claudeCode");
     let sent = send(&home.0, &request("approval", "claudeCode", true, "{}"));
     let asked = asked(wait_for(&heard, "asked"));
-    let respond = |reply| Respond { id: asked.id.clone(), digest: asked.digest.clone(), reply };
+    let respond = |reply| Respond::new(asked.id.clone(), asked.digest.clone(), reply);
     for reply in [Reply::Allow, Reply::Answer("{}".to_owned()), Reply::Answer("no".to_owned())] {
         assert_eq!(relay.respond(&caller("@a/b"), respond(reply)).unwrap_err().code, code::NOT_USER);
     }
@@ -357,7 +357,7 @@ fn two_waiting(relay: &Relay, heard: &Recorder, home: &Home) -> [(Respond, threa
     ["one", "two"].map(|body| {
         let sent = send(&home.0, &request("approval", "claudeCode", true, body));
         let asked = asked(wait_for(heard, "asked"));
-        (Respond { id: asked.id, digest: asked.digest, reply: Reply::Answer("y".to_owned()) }, sent)
+        (Respond::new(asked.id, asked.digest, Reply::Answer("y".to_owned())), sent)
     })
 }
 
@@ -366,11 +366,11 @@ fn a_press_of_another_button_lets_nothing_through() {
     let home = Home::new();
     let (relay, heard) = home.open(Duration::from_secs(20));
     let [(first, sent), _second] = two_waiting(&relay, &heard, &home);
-    let unsealed = Caller { by_user: true, ..caller("@a/b") };
+    let unsealed = caller("@a/b").with_by_user(true);
     assert_eq!(relay.respond(&unsealed, first.clone()).unwrap_err().code, code::NOT_USER);
-    let other = Caller { click: Some(Click::new("another button")), ..unsealed };
+    let other = unsealed.with_click(Some(Click::new("another button")));
     assert_eq!(relay.respond(&other, first.clone()).unwrap_err().code, code::NOT_USER);
-    let refusing = pressed(&Respond { reply: Reply::Deny(None), ..first.clone() });
+    let refusing = pressed(&first.clone().with_reply(Reply::Deny(None)));
     assert_eq!(relay.respond(&refusing, first.clone()).unwrap_err().code, code::NOT_USER);
     assert_eq!(relay.pending("@a/b").len(), 2);
     assert!(!sent.is_finished());
@@ -383,9 +383,9 @@ fn a_press_for_one_request_does_not_answer_another() {
     let [(first, sent), (second, other)] = two_waiting(&relay, &heard, &home);
     let click = pressed(&second);
     assert_eq!(relay.respond(&click, first.clone()).unwrap_err().code, code::NOT_USER);
-    let borrowed = Respond { digest: first.digest.clone(), ..second.clone() };
+    let borrowed = second.clone().with_digest(first.digest.clone());
     assert_eq!(relay.respond(&click, borrowed).unwrap_err().code, code::NOT_USER);
-    let more = Respond { reply: Reply::Answer("y, always".to_owned()), ..second.clone() };
+    let more = second.clone().with_reply(Reply::Answer("y, always".to_owned()));
     assert_eq!(relay.respond(&click, more).unwrap_err().code, code::NOT_USER);
     relay.respond(&click, second).unwrap();
     assert_eq!(other.join().unwrap(), Outcome::Answer(b"y".to_vec()));
@@ -399,7 +399,7 @@ fn a_press_counts_once() {
     let (relay, heard) = home.open(Duration::from_secs(20));
     let [(first, sent), _second] = two_waiting(&relay, &heard, &home);
     let click = pressed(&first);
-    let changed = Respond { digest: "0".to_owned(), ..first.clone() };
+    let changed = first.clone().with_digest("0".to_owned());
     let copy = click.clone();
     assert!(click.click.as_ref().is_some_and(|click| click.take(&first.seal())));
     assert_eq!(relay.respond(&click, first.clone()).unwrap_err().code, code::NOT_USER);
@@ -462,13 +462,13 @@ fn a_call_passed_on_by_another_plugin_is_not_the_users_click() {
     listen(&relay, "claudeCode");
     let sent = send(&home.0, &request("approval", "claudeCode", true, "{}"));
     let asked = asked(wait_for(&heard, "asked"));
-    let allow = Respond { id: asked.id, digest: asked.digest, reply: Reply::Answer("y".to_owned()) };
-    let passed_on = Caller { path: vec![Arc::from("@x/y"), Arc::from("@a/b")], ..pressed(&allow) };
+    let allow = Respond::new(asked.id, asked.digest, Reply::Answer("y".to_owned()));
+    let passed_on = pressed(&allow).with_path(vec![Arc::from("@x/y"), Arc::from("@a/b")]);
     assert_eq!(relay.respond(&passed_on, allow.clone()).unwrap_err().code, code::NOT_USER);
     assert!(!sent.is_finished());
     *gate.proxy.lock().unwrap() = Some("@a/b".to_owned());
     assert_eq!(relay.respond(&passed_on, allow.clone()).unwrap_err().code, code::NOT_USER);
-    let further = Caller { path: vec![Arc::from("@z/z"), Arc::from("@x/y"), Arc::from("@a/b")], ..pressed(&allow) };
+    let further = pressed(&allow).with_path(vec![Arc::from("@z/z"), Arc::from("@x/y"), Arc::from("@a/b")]);
     *gate.proxy.lock().unwrap() = Some("@x/y".to_owned());
     assert_eq!(relay.respond(&further, allow.clone()).unwrap_err().code, code::NOT_USER);
     assert!(!sent.is_finished());
@@ -484,7 +484,7 @@ fn a_plugin_nobody_vouches_for_can_only_refuse_or_hand_back() {
     let body = r#"{"session_id":"s","tool_name":"Bash","tool_input":{"command":"ls"}}"#;
     let sent = send(&home.0, &request("approval", "claudeCode", true, body));
     let asked = asked(wait_for(&heard, "asked"));
-    let respond = |reply| Respond { id: asked.id.clone(), digest: asked.digest.clone(), reply };
+    let respond = |reply| Respond::new(asked.id.clone(), asked.digest.clone(), reply);
     assert_eq!(relay.respond(&caller("@a/b"), respond(Reply::Allow)).unwrap_err().code, code::NOT_USER);
     relay.respond(&caller("@a/b"), respond(Reply::Deny(None))).unwrap();
     let Outcome::Answer(answer) = sent.join().unwrap() else { panic!("no answer") };
@@ -498,7 +498,7 @@ fn the_processes_above_a_hook_reach_the_plugin() {
     let (relay, heard) = home.open(Duration::from_secs(20));
     listen(&relay, "claudeCode");
     let above = fuyu_relay::Ancestor { pid: 42, name: "claude.exe".to_owned(), started: Some(7) };
-    let wanted = vec![fuyu_system_relay::Ancestor { pid: 42, name: "claude.exe".to_owned(), started: Some(7) }];
+    let wanted = vec![fuyu_system_relay::Ancestor::new().with_pid(42).with_name("claude.exe".to_owned()).with_started(Some(7))];
     let report = Request { ancestors: vec![above.clone()], ..request("status", "claudeCode", false, "{}") };
     send(&home.0, &report).join().unwrap();
     let told: fuyu_system_relay::Told = serde_json::from_value(wait_for(&heard, "told").body).unwrap();
@@ -507,7 +507,7 @@ fn the_processes_above_a_hook_reach_the_plugin() {
     let sent = send(&home.0, &approval);
     let asked = asked(wait_for(&heard, "asked"));
     assert_eq!(asked.ancestors, wanted);
-    let back = Respond { id: asked.id, digest: asked.digest, reply: Reply::HandBack };
+    let back = Respond::new(asked.id, asked.digest, Reply::HandBack);
     relay.respond(&caller("@a/b"), back).unwrap();
     assert_eq!(sent.join().unwrap(), Outcome::HandBack);
 }
@@ -518,14 +518,14 @@ fn only_the_plugin_that_takes_an_agents_hooks_may_speak_for_it() {
     let gate = Arc::new(Chosen::default());
     let (relay, _heard) = home.open_with(Duration::from_secs(20), gate.clone());
     let may = |plugin: &str| {
-        let vouch = Vouch { agent: "claudeCode".to_owned(), plugin: plugin.to_owned() };
+        let vouch = Vouch::new("claudeCode".to_owned(), plugin.to_owned());
         relay.vouch("@x/list", vouch)
     };
     assert!(relay.listen("@c/d", hooks_of("claudeCode")).is_err());
     assert!(!may("@c/d"));
     assert!(may("@a/b"));
     let holds = |plugin: &str| {
-        let vouch = Vouch { agent: "claudeCode".to_owned(), plugin: plugin.to_owned() };
+        let vouch = Vouch::new("claudeCode".to_owned(), plugin.to_owned());
         relay.holds(vouch)
     };
     assert!(holds("@a/b"));
@@ -676,4 +676,27 @@ fn a_disk_that_takes_no_writes_does_not_close_it_when_what_is_there_will_do() {
     std::fs::write(&placed, b"old").unwrap();
     assert!(open(&home.0).is_ok());
     assert_eq!(std::fs::read(&placed).unwrap(), b"old");
+}
+
+#[test]
+fn closing_or_dropping_the_last_relay_releases_the_endpoint_and_the_pump() {
+    let home = Home::new();
+    let (relay, heard) = home.open(Duration::from_secs(30));
+    let last = relay.clone();
+    let released = Arc::downgrade(&heard);
+    drop((heard, relay));
+    assert!(released.upgrade().is_some());
+    drop(last);
+    assert!(released.upgrade().is_none());
+
+    let (again, heard) = home.open(Duration::from_secs(30));
+    listen(&again, "claudeCode");
+    let sent = send(&home.0, &request("approval", "claudeCode", true, "{}"));
+    wait_for(&heard, "asked");
+    again.hand_back_all(Duration::from_secs(5));
+    again.shutdown();
+    assert_eq!(sent.join().unwrap(), Outcome::HandBack);
+    let (third, _) = home.open(Duration::from_secs(30));
+    third.shutdown();
+    third.shutdown();
 }

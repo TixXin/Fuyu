@@ -191,18 +191,15 @@ impl WebdavTransport {
                 }]
             }
         };
-        let req = Request {
-            method: method.to_owned(),
-            url: url.to_url_string(),
-            headers,
-            body: parts,
-            receive: Receive::Base64,
-            connect_timeout_ms: 10_000,
-            idle_timeout_ms: 20_000,
-            total_timeout_ms: 30_000,
-            no_redirect: true,
-            ..Request::default()
-        };
+        let req = Request::new(url.to_url_string())
+            .with_method(method.to_owned())
+            .with_headers(headers)
+            .with_body(parts)
+            .with_receive(Receive::Base64)
+            .with_connect_timeout_ms(10_000)
+            .with_idle_timeout_ms(20_000)
+            .with_total_timeout_ms(30_000)
+            .with_no_redirect(true);
         let (out, heard) = collect::<Chunk>();
         let call_res = self.net.request(Caller::default(), req, out).await;
         if staged {
@@ -210,11 +207,7 @@ impl WebdavTransport {
                 .fs
                 .remove(
                     Caller::default(),
-                    Remove {
-                        path: WEBDAV_STAGING_FILE.into(),
-                        recursive: false,
-                        permanent: true,
-                    },
+                    Remove::new(WEBDAV_STAGING_FILE.into()).with_recursive(false).with_permanent(true),
                 )
                 .await;
         }
@@ -239,7 +232,7 @@ impl WebdavTransport {
                     status = s;
                     resp_headers = headers;
                 }
-                Chunk::Text { text } => {
+                Chunk::Text { text, .. } => {
                     if (out_bytes.len() + text.len()) as u64 > MAX_SYNC_FILE_BYTES {
                         return Err(TransportError::Failed(ErrorInfo::FileTooLarge {
                             path: url.path.clone(),
@@ -248,7 +241,7 @@ impl WebdavTransport {
                     pace.spend(text.len()).await;
                     out_bytes.extend_from_slice(text.as_bytes());
                 }
-                Chunk::Line { line } => {
+                Chunk::Line { line, .. } => {
                     if (out_bytes.len() + line.len() + 1) as u64 > MAX_SYNC_FILE_BYTES {
                         return Err(TransportError::Failed(ErrorInfo::FileTooLarge {
                             path: url.path.clone(),
@@ -258,7 +251,7 @@ impl WebdavTransport {
                     out_bytes.extend_from_slice(line.as_bytes());
                     out_bytes.push(b'\n');
                 }
-                Chunk::Bytes { data } => {
+                Chunk::Bytes { data, .. } => {
                     let decoded = BASE64.decode(data.as_bytes()).map_err(|_| {
                         TransportError::Failed(ErrorInfo::IoFailed {
                             why: "invalid base64 chunk from net/v1".into(),
@@ -273,6 +266,7 @@ impl WebdavTransport {
                     out_bytes.extend_from_slice(&decoded);
                 }
                 Chunk::End { .. } => {}
+                _ => {},
             }
         }
         Ok((status, resp_headers, out_bytes))
@@ -301,7 +295,7 @@ impl WebdavTransport {
                         attempt += 1;
                         let _ = self
                             .timer
-                            .wait(Caller::default(), Wait { millis: wait_ms })
+                            .wait(Caller::default(), Wait::new(wait_ms))
                             .await;
                         self.now_ms = self.now_ms.saturating_add(wait_ms);
                         continue;

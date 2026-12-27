@@ -561,12 +561,7 @@ async fn read_slice(fs: &dyn Fs, path: &str, offset: u64, length: u64) -> Option
     let res = fs
         .read(
             Caller::default(),
-            Read {
-                path: path.to_owned(),
-                offset,
-                length: Some(length),
-                blob: false,
-            },
+            Read::new(path.to_owned()).with_offset(offset).with_length(Some(length)).with_blob(false),
         )
         .await
         .ok()?;
@@ -580,7 +575,7 @@ async fn read_slice(fs: &dyn Fs, path: &str, offset: u64, length: u64) -> Option
 
 async fn file_size(fs: &dyn Fs, path: &str) -> Option<u64> {
     let stats = fs
-        .stat(Caller::default(), Stat { paths: vec![path.to_owned()] })
+        .stat(Caller::default(), Stat::new(vec![path.to_owned()]))
         .await
         .ok()?;
     let first = stats.first()?;

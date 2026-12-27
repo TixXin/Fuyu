@@ -27,10 +27,10 @@ const FRAME: &str = "TaskbarFrame";
 const TRAY: &str = "SystemTray.";
 const PATIENCE_MS: u32 = 500;
 
-struct Apartment(bool);
+pub(super) struct Apartment(bool);
 
 impl Apartment {
-    fn enter() -> Self {
+    pub(super) fn enter() -> Self {
         Self(unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok())
     }
 }
@@ -134,6 +134,14 @@ fn guests(bar: HWND, area: Pixels, windows: &[HWND]) -> Vec<TaskbarPart> {
         .filter(|guest| guest.overlap(&area).is_some())
         .map(TaskbarPart::Other)
         .collect()
+}
+
+#[must_use]
+pub fn taskbar_at_top(screen: Pixels, work: Pixels) -> bool {
+    work.top > screen.top && windows().into_iter().any(|window| {
+        matches!(order::class(window).as_str(), FIRST | OTHERS)
+            && order::frame(window).is_some_and(|area| crate::rules::topmost::is_top_bar(&area, &screen, &work))
+    })
 }
 
 #[must_use]

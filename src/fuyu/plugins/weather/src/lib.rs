@@ -202,9 +202,9 @@ impl Weather {
             self.every = every;
             let timer = cx.service::<TimerV1>();
             if every == 0 {
-                cx.send(async move { timer.cancel(Caller::default(), Cancel { id: REFRESH.into() }).await.map(drop) });
+                cx.send(async move { timer.cancel(Caller::default(), Cancel::new(REFRESH.into())).await.map(drop) });
             } else {
-                cx.send(async move { timer.every(Caller::default(), Every { id: REFRESH.into(), millis: every }).await });
+                cx.send(async move { timer.every(Caller::default(), Every::new(REFRESH.into(), every)).await });
             }
         }
         self.sync_bar(cx);
@@ -222,20 +222,18 @@ impl Weather {
         let now = &entry.forecast.current;
         let (temp, cond) = (prefs.temp(now.temp), say::condition(now.code, true, cx));
         let name = cx.tf("bar.name", &[("place", &city.line()), ("cond", &cond), ("temp", &temp)]);
-        let trail = Trail {
-            icon: (prefs.bar_style != "temp").then(|| IconSource::Name(icon_of(now.code, now.day).to_owned())),
-            text: if prefs.bar_style == "text" { format!("{cond} {temp}") } else { temp },
-            name,
-            level: Level::Ambient,
-            ..Trail::default()
-        };
+        let trail = Trail::new()
+            .with_icon((prefs.bar_style != "temp").then(|| IconSource::Name(icon_of(now.code, now.day).to_owned())))
+            .with_text(if prefs.bar_style == "text" { format!("{cond} {temp}") } else { temp })
+            .with_name(name)
+            .with_level(Level::Ambient);
         cx.trail(BAR, &trail);
         self.on_bar = true;
     }
 
     fn after(&self, id: &str, millis: u64, cx: &mut Cx<Act>) {
         let timer = cx.service::<TimerV1>();
-        let request = After { id: id.to_owned(), millis, notice: None };
+        let request = After::new(id.to_owned(), millis);
         cx.send(async move { timer.after(Caller::default(), request).await });
     }
 
@@ -348,7 +346,7 @@ impl Weather {
             self.failures = 0;
             if std::mem::take(&mut self.retrying) {
                 let timer = cx.service::<TimerV1>();
-                cx.send(async move { timer.cancel(Caller::default(), Cancel { id: RETRY.into() }).await.map(drop) });
+                cx.send(async move { timer.cancel(Caller::default(), Cancel::new(RETRY.into())).await.map(drop) });
             }
         }
         self.sync(cx);
@@ -362,15 +360,13 @@ impl Weather {
         let is_silent = prefs.quiet && is_quiet(self.local(now, cx), &prefs.quiet_from, &prefs.quiet_to);
         let place = self.primary().map(|city| city.name.clone()).unwrap_or_default();
         let Some(entry) = self.entries.get_mut(id) else { return };
-        let banner = |title: &str, body: String, icon: &str, ttl_ms: u64| Banner {
-            title: title.to_owned(),
-            body,
-            icon: Some(IconSource::Name(icon.to_owned())),
-            tone: Tone::Info,
-            on: Action::of(&Act::OpenPage),
-            ttl_ms,
-            ..Banner::default()
-        };
+        let banner = |title: &str, body: String, icon: &str, ttl_ms: u64| Banner::new()
+            .with_title(title.to_owned())
+            .with_body(body)
+            .with_icon(Some(IconSource::Name(icon.to_owned())))
+            .with_tone(Tone::Info)
+            .with_on(Action::of(&Act::OpenPage))
+            .with_ttl_ms(ttl_ms);
         if prefs.rain_alert {
             match rain_of(&entry.forecast, prefs.lead_minutes) {
                 Rain::Raining => entry.rain_quiet = entry.rain_quiet.max(now + RAINING_QUIET_MS),

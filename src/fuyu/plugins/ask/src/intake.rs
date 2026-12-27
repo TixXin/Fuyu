@@ -81,11 +81,7 @@ pub(crate) async fn read_clipboard(
     let Ok(current) = clipboard
         .read(
             Caller::default(),
-            ClipRead {
-                kinds,
-                include_private: by_hand,
-                seq: None,
-            },
+            ClipRead::new().with_kinds(kinds).with_include_private(by_hand).with_seq(None),
         )
         .await
     else {
@@ -93,17 +89,17 @@ pub(crate) async fn read_clipboard(
     };
     if current.private && !by_hand {
         if let Some(Data::Blob(id)) = current.image {
-            let _ = blobs.release(Caller::default(), BlobId { id }).await;
+            let _ = blobs.release(Caller::default(), BlobId::new(id)).await;
         }
         if let Some(Data::Blob(id)) = current.text {
-            let _ = blobs.release(Caller::default(), BlobId { id }).await;
+            let _ = blobs.release(Caller::default(), BlobId::new(id)).await;
         }
         return ClipboardFound::Skipped;
     }
     match current.text {
         Some(Data::Inline(raw)) => {
             if let Some(Data::Blob(id)) = current.image {
-                let _ = blobs.release(Caller::default(), BlobId { id }).await;
+                let _ = blobs.release(Caller::default(), BlobId::new(id)).await;
             }
             if raw.trim().is_empty() {
                 return ClipboardFound::Empty;
@@ -115,10 +111,10 @@ pub(crate) async fn read_clipboard(
         }
         Some(Data::Blob(id)) => {
             if let Some(Data::Blob(img_id)) = current.image {
-                let _ = blobs.release(Caller::default(), BlobId { id: img_id }).await;
+                let _ = blobs.release(Caller::default(), BlobId::new(img_id)).await;
             }
             let text = read_text_blob(&*blobs, timer, id).await;
-            let _ = blobs.release(Caller::default(), BlobId { id }).await;
+            let _ = blobs.release(Caller::default(), BlobId::new(id)).await;
             match text {
                 Some(found) if !found.trim().is_empty() => {
                     if !by_hand && looks_like_secret(&found) {
@@ -133,7 +129,7 @@ pub(crate) async fn read_clipboard(
         Some(Data::Path(_)) | None => match current.image {
             Some(Data::Blob(id)) if by_hand => ClipboardFound::Picture(id),
             Some(Data::Blob(id)) => {
-                let _ = blobs.release(Caller::default(), BlobId { id }).await;
+                let _ = blobs.release(Caller::default(), BlobId::new(id)).await;
                 ClipboardFound::Empty
             }
             _ => ClipboardFound::Empty,
@@ -142,7 +138,7 @@ pub(crate) async fn read_clipboard(
 }
 
 async fn read_text_blob(blobs: &dyn AskBlob, timer: Arc<dyn Timer>, id: u64) -> Option<String> {
-    let total = blobs.size(Caller::default(), BlobId { id }).await.ok()?;
+    let total = blobs.size(Caller::default(), BlobId::new(id)).await.ok()?;
     if total == 0 {
         return Some(String::new());
     }
@@ -160,11 +156,7 @@ async fn read_text_blob(blobs: &dyn AskBlob, timer: Arc<dyn Timer>, id: u64) -> 
         let bytes = blobs
             .read(
                 Caller::default(),
-                BlobRead {
-                    id,
-                    offset,
-                    length: Some(length),
-                },
+                BlobRead::new(id).with_offset(offset).with_length(Some(length)),
             )
             .await
             .ok()?;
@@ -186,12 +178,10 @@ pub(crate) async fn fetch_legacy(
     legacy: Arc<dyn AskLegacy>,
     timer: Arc<dyn Timer>,
 ) -> Result<Option<LegacyAsk>, Failure> {
-    let wanted = Wanted {
-        keys: vec![
+    let wanted = Wanted::new(vec![
             CONSENT_KEY.to_owned(),
             TRANSLATION_SETTINGS_KEY.to_owned(),
-        ],
-    };
+        ]);
     let settings = legacy.settings(Caller::default(), wanted).await?;
     let has_any = settings.values.contains_key(CONSENT_KEY)
         || settings.values.contains_key(TRANSLATION_SETTINGS_KEY);

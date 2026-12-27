@@ -13,7 +13,7 @@ use fuyu_contracts_planner::todos::{
     Add, Day, Id, List, Listing, Range, Todo, Todos, TodosV1, Update,
 };
 use fuyu_plugin::api::{
-    BoxFuture, Caller, Failure, Frame, Inbound, Outbound, PROTOCOL, Start, raw,
+    BoxFuture, Caller, Failure, Frame, Inbound, Outbound, Start, raw,
 };
 use fuyu_plugin::fake::Fake;
 use fuyu_plugin::view::{BYTE_LIMIT, Node, check};
@@ -76,11 +76,7 @@ impl Todos for FakeTodos {
         let title = request.title.clone();
         held.added.push(request);
         let id = format!("todo-{}", held.added.len());
-        ready(Ok(Todo {
-            id,
-            title,
-            ..Todo::default()
-        }))
+        ready(Ok(Todo::new(id, title)))
     }
 
     fn update(&self, _: Caller, _: Update) -> BoxFuture<'_, Result<Todo, Failure>> {
@@ -119,13 +115,12 @@ impl World {
         let notes = Arc::new(FakeNotes::default());
         notes.set_today("2027-01-15");
         let ai = Arc::new(FakeAi::default());
-        ai.set_status(Status {
-            engine: "deepseek".to_owned(),
-            ready: true,
-            missing: None,
-            local: false,
-            pictures: false,
-        });
+        ai.set_status(Status::new()
+            .with_engine("deepseek".to_owned())
+            .with_ready(true)
+            .with_missing(None)
+            .with_local(false)
+            .with_pictures(false));
         Self {
             ai,
             todos: Arc::new(FakeTodos::default()),
@@ -195,28 +190,21 @@ pub fn latest_ask_call(fake: &Fake<AskPlugin>) -> Option<u64> {
 pub fn render_at_width(plugin_state: Option<serde_json::Value>, locale: &str, width: u32) -> Node {
     let mut runtime = Runtime::<AskPlugin>::default();
     let state = plugin_state.as_ref().map(|val| raw(val).expect("state"));
-    let _ = runtime.turn(vec![Ok(Inbound::Start(Box::new(Start {
-        id: 1,
-        protocol: PROTOCOL,
-        settings: BTreeMap::from([
+    let _ = runtime.turn(vec![Ok(Inbound::Start(Box::new(Start::new(1)
+        .with_settings(BTreeMap::from([
             ("keepOpenWhileAsking".to_owned(), serde_json::Value::Bool(true)),
             ("pasteClipboardOnOpen".to_owned(), serde_json::Value::Bool(false)),
-        ]),
-        state,
-        memory: None,
-        locale: locale.to_owned(),
-        utc_offset_min: 480,
-        data_dir: String::new(),
-        system: "windows".to_owned(),
-    })))]);
+        ]))
+        .with_state(state)
+        .with_memory(None)
+        .with_locale(locale.to_owned())
+        .with_utc_offset_min(480)
+        .with_data_dir(String::new())
+        .with_system("windows".to_owned()))))]);
     let out = runtime.turn(vec![Ok(Inbound::Render {
         id: 2,
         surface: page(),
-        frame: Frame {
-            width,
-            height: 360,
-            dark: true,
-        },
+        frame: Frame::new(width, 360, true),
     })]);
     let node_body = out
         .into_iter()
@@ -237,25 +225,18 @@ pub fn render_at_width(plugin_state: Option<serde_json::Value>, locale: &str, wi
 
 pub fn render_chat_at_width(locale: &str, width: u32) -> Node {
     let mut runtime = Runtime::<AskPlugin>::default();
-    let _ = runtime.turn(vec![Ok(Inbound::Start(Box::new(Start {
-        id: 1,
-        protocol: PROTOCOL,
-        settings: BTreeMap::from([
+    let _ = runtime.turn(vec![Ok(Inbound::Start(Box::new(Start::new(1)
+        .with_settings(BTreeMap::from([
             ("keepOpenWhileAsking".to_owned(), serde_json::Value::Bool(true)),
             ("pasteClipboardOnOpen".to_owned(), serde_json::Value::Bool(false)),
-        ]),
-        state: None,
-        memory: None,
-        locale: locale.to_owned(),
-        utc_offset_min: 480,
-        data_dir: String::new(),
-        system: "windows".to_owned(),
-    })))]);
-    let submit = fuyu_plugin::api::UserAct {
-        action: fuyu_plugin::view::Action::of(&ask::Act::Submit),
-        value: Some(serde_json::Value::String("什么是浮屿".to_owned())),
-        ..Default::default()
-    };
+        ]))
+        .with_state(None)
+        .with_memory(None)
+        .with_locale(locale.to_owned())
+        .with_utc_offset_min(480)
+        .with_data_dir(String::new())
+        .with_system("windows".to_owned()))))]);
+    let submit = fuyu_plugin::api::UserAct::new(fuyu_plugin::view::Action::of(&ask::Act::Submit)).with_value(Some(serde_json::Value::String("什么是浮屿".to_owned())));
     let out = runtime.turn(vec![Ok(Inbound::Act {
         seq: 2,
         surface: page(),
@@ -276,17 +257,12 @@ pub fn render_chat_at_width(locale: &str, width: u32) -> Node {
     let _ = runtime.turn(vec![
         Ok(Inbound::Part {
             id: ask_call_id,
-            body: raw(&Piece::From {
-                engine: "custom".to_owned(),
-                local: true,
-            })
+            body: raw(&Piece::from_engine("custom".to_owned(), true))
             .expect("from"),
         }),
         Ok(Inbound::Part {
             id: ask_call_id,
-            body: raw(&Piece::Text {
-                text: "桌面效率悬浮岛".to_owned(),
-            })
+            body: raw(&Piece::text("桌面效率悬浮岛".to_owned()))
             .expect("text"),
         }),
         Ok(Inbound::Done {
@@ -297,11 +273,7 @@ pub fn render_chat_at_width(locale: &str, width: u32) -> Node {
     let rendered = runtime.turn(vec![Ok(Inbound::Render {
         id: 99,
         surface: page(),
-        frame: Frame {
-            width,
-            height: 360,
-            dark: true,
-        },
+        frame: Frame::new(width, 360, true),
     })]);
     let body = rendered
         .into_iter()

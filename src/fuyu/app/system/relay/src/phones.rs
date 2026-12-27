@@ -222,7 +222,7 @@ impl Phones {
 
     pub fn told(&self, caller: &Caller, phones: Vec<Phone>) -> Result<(), Failure> {
         if !only_said_by(caller, &[self.remote()]) || !self.is_shipped(self.remote()) {
-            return Err(not_allowed("only the phone remote that came with Fuyu tells the phones"));
+            return Err(not_allowed("只有通过市场验签的手机插件能上报设备 / Only the verified phone plugin can report phones"));
         }
         if phones.len() > MOST_PHONES || phones.iter().any(|phone| phone.public.0.len() != PUBLIC) {
             return Err(Failure::new(Failure::BAD_PARAMS, "not a list of phones"));
@@ -241,7 +241,7 @@ impl Phones {
 
     pub fn number(&self, caller: &Caller, shown: &Shown) -> Result<u64, Failure> {
         if caller.plugin() != Some(self.remote()) || !self.is_shipped(self.remote()) {
-            return Err(not_allowed("only the phone remote that came with Fuyu gets numbers"));
+            return Err(not_allowed("只有通过市场验签的手机插件能获取编号 / Only the verified phone plugin can get numbers"));
         }
         let mut book = self.book();
         if let Some((number, _)) = book.numbers.iter().find(|(_, known)| *known == shown) {
@@ -265,7 +265,7 @@ impl Phones {
 
     pub fn pass(&self, caller: &Caller, shown: &Shown) -> Result<Paired, (Option<Paired>, &'static str)> {
         if !self.is_phone(caller) {
-            return Err((None, "only what came with Fuyu passes on what a phone allows"));
+            return Err((None, "只有通过市场验签的官方插件能转交手机审批 / Only verified official plugins can pass on phone approvals"));
         }
         let mut book = self.book();
         book.age();

@@ -1,6 +1,6 @@
 use app_kit::Lang;
 use app_shell_core::board::size::WidgetSize;
-use gpui::{TestAppContext, size};
+use gpui::{IntoElement, TestAppContext, point, px, size};
 
 use super::{Bench, bench, kind, layout};
 use crate::{
@@ -68,11 +68,65 @@ fn a_stuck_widget_offers_to_start_its_plugin_again(cx: &mut TestAppContext) {
     };
     bench.ask(|board, cx| board.set_kinds(vec![stuck, kind("b", &["m"])], cx));
     assert_eq!(ids(&mut bench).unwrap(), ["2"]);
+    assert!(bench.shows("Retry"));
+    bench.edit();
+    assert!(!bench.shows("Retry"));
+    assert!(bench.nodes().iter().any(|node| {
+        node.label() == Some("The a, 1 of 2, 2 by 1")
+            && node.description() == Some("Not responding")
+    }));
+    let at = bench.middle("The a, 1 of 2, 2 by 1");
+    let to = at + point(px(120.0), px(0.0));
+    bench.down(at);
+    bench.drag_to(to);
+    assert!(!bench.shows("Retry"));
+    bench.keys("escape");
+    bench.up(to);
+    assert!(!bench.shows("Retry"));
+    bench.press("Done");
     bench.press("Retry");
     let retry = BoardDeed::Retry {
         plugin: "maker".into(),
     };
     assert!(bench.deeds().contains(&retry));
+}
+
+#[gpui::test]
+fn only_the_failed_plugin_can_retry_even_when_titles_match(cx: &mut TestAppContext) {
+    let initial = [("a", "s"), ("a", "s"), ("gone", "s")];
+    let mut bench = bench(cx, &initial);
+    let mut items = layout(&initial);
+    items.add("other", "a", WidgetSize::S).unwrap();
+    let mut other = kind("a", &["s"]);
+    other.plugin = "other".into();
+    other.standing = Standing::Stuck;
+    bench.ask(|board, cx| {
+        board.set_room(size(760.0, 286.0), cx);
+        board.set_layout(items, cx);
+        board.set_kinds(vec![kind("a", &["s"]), other.clone()], cx);
+    });
+    assert_eq!(ids(&mut bench).unwrap(), ["1", "2"]);
+    bench.edit();
+    assert!(bench.nodes().iter().any(|node| {
+        node.label() == Some("gone, 3 of 4, 1 by 1")
+            && node.description() == Some("Plugin missing or off")
+    }));
+    assert!(!bench.shows("Retry"));
+    bench.keys("escape");
+    assert_eq!(bench.showing(), None);
+    for result in [Standing::Stuck, Standing::Ready] {
+        bench.press("Retry");
+        assert!(bench.deeds().contains(&BoardDeed::Retry {
+            plugin: "other".into(),
+        }));
+        other.standing = Standing::Starting;
+        bench.ask(|board, cx| board.set_kinds(vec![kind("a", &["s"]), other.clone()], cx));
+        assert!(!bench.shows("Retry"));
+        other.standing = result;
+        bench.ask(|board, cx| board.set_kinds(vec![kind("a", &["s"]), other.clone()], cx));
+    }
+    assert!(!bench.shows("Retry"));
+    assert_eq!(ids(&mut bench).unwrap(), ["1", "2", "4"]);
 }
 
 #[gpui::test]
@@ -110,6 +164,39 @@ fn plugins_can_be_pressed_until_the_layout_is_being_edited(cx: &mut TestAppConte
     bench.cx.simulate_click(at, gpui::Modifiers::default());
     bench.redraw();
     assert!(bench.presses().is_empty());
+}
+
+#[gpui::test]
+fn editing_takes_widget_buttons_out_of_the_keyboard_controls(cx: &mut TestAppContext) {
+    struct WithButton;
+
+    impl super::BoardHost for WithButton {
+        fn widget(
+            &self,
+            _: &super::Piece,
+            _: &mut gpui::Window,
+            _: &mut gpui::App,
+        ) -> gpui::AnyElement {
+            app_kit::button::Button::new("action", "Widget action").into_any_element()
+        }
+    }
+
+    let mut bench = bench(cx, &[("a", "m")]);
+    bench.ask(|board, cx| {
+        board.host = std::rc::Rc::new(WithButton);
+        cx.notify();
+    });
+    let actionable = |bench: &mut Bench| {
+        bench.nodes().iter().any(|node| {
+            node.role() == gpui::Role::Button && node.label() == Some("Widget action")
+        })
+    };
+    assert!(actionable(&mut bench));
+    bench.edit();
+    assert!(!actionable(&mut bench));
+    assert!(bench.shows("Remove: The a"));
+    bench.keys("escape");
+    assert!(actionable(&mut bench));
 }
 
 #[gpui::test]

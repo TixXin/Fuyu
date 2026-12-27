@@ -1,20 +1,39 @@
+use std::time::{Duration, Instant};
+
 use app_shell_core::{
-    arbiter::banner::Button,
+    arbiter::banner::{Banner, Button},
     open::reading::{Reading, View},
 };
-use gpui::{Context, ScrollHandle, Window, point, px};
+use gpui::{Bounds, Context, Pixels, Task, Window, point, px};
 
 use super::{Island, now};
+use crate::{CardKeyTarget, banner::CardScroll};
+
+#[cfg(test)]
+mod tests;
+
+#[derive(Default)]
+struct Published {
+    serial: Option<u64>,
+    targets: Vec<CardKeyTarget>,
+    measured: bool,
+}
 
 #[derive(Default)]
 pub(super) struct Shown {
-    of: Option<(String, String)>,
-    pub scroll: ScrollHandle,
+    of: Option<Banner>,
+    pub scroll: CardScroll,
     reading: Reading,
-    since: Vec<(String, f64)>,
-    read_at: Option<f64>,
-    keys: Vec<String>,
+    page_step: f64,
+    published: Published,
+    shown_at: Option<Instant>,
+    read_at: Option<Instant>,
+    ignore_through: Option<Instant>,
     pub has_more: bool,
+    pub asking: Option<Button>,
+    asked_at: Option<Instant>,
+    forget: Option<Task<()>>,
+    unlock: Option<(f64, Task<()>)>,
 }
 
 impl Shown {
@@ -22,64 +41,79 @@ impl Shown {
         self.reading.is_done()
     }
 
-    pub fn is_card(&self, plugin: &str, id: &str) -> bool {
-        let of = self.of.as_ref();
-        of.is_some_and(|(of, card)| of == plugin && card == id)
+    pub fn is_card(&self, banner: &Banner) -> bool {
+        self.of.as_ref().is_some_and(|shown| {
+            banner.is(&shown.plugin, &shown.id) && banner.revision == shown.revision
+        })
     }
 
-    fn is_ready(&self, button: &Button, at: f64) -> bool {
-        let known = self
-            .since
-            .iter()
-            .find(|(action, _)| *action == button.action);
-        let since = known.map_or(f64::INFINITY, |(_, since)| *since);
-        let from = if button.after_reading {
-            since.max(self.read_at.unwrap_or(f64::INFINITY))
-        } else {
-            since
-        };
-        at >= from + f64::from(button.delay_ms)
+    fn same_request(&self, banner: &Banner) -> bool {
+        self.is_card(banner) && self.of.as_ref().is_some_and(|old| {
+            banner.title == old.title && banner.body == old.body
+                && banner.has_view == old.has_view && banner.sealed == old.sealed
+                && banner.buttons == old.buttons
+        })
     }
 
-    fn offer(&mut self, buttons: &[Button], at: f64) {
-        let since = |action: &String| {
-            let known = self.since.iter().find(|(known, _)| known == action);
-            known.map_or(at, |(_, since)| *since)
-        };
-        let offered: Vec<_> = buttons
-            .iter()
-            .map(|button| (button.action.clone(), since(&button.action)))
-            .collect();
-        let is_new = |button: &Button| {
-            button.after_reading && !self.since.iter().any(|(known, _)| *known == button.action)
-        };
-        if buttons.iter().any(is_new) {
-            self.reading.again();
+    fn end_confirmation(&mut self, at: Instant) {
+        if self.asking.is_none() && self.asked_at.take().is_some() {
+            self.ignore_through = Some(at);
         }
-        self.since = offered;
+    }
+
+    fn accept_hit(&mut self, pressed_at: Instant, at: Instant, button: &Button) -> bool {
+        self.end_confirmation(at);
+        if !self.published.measured || pressed_at > at
+            || self.ignore_through.is_some_and(|last| pressed_at <= last)
+        {
+            return false;
+        }
+        self.ignore_through = Some(pressed_at);
+        if button.after_reading && !self.is_read() {
+            return true;
+        }
+        let start = if button.after_reading { self.read_at } else { self.shown_at };
+        start.is_some_and(|start| {
+            pressed_at > start && pressed_at - start >= Duration::from_millis(button.delay_ms.into())
+        })
     }
 
     fn view(&self) -> View {
         let size = |length: gpui::Pixels| f64::from(f32::from(length));
-        let height = size(self.scroll.bounds().size.height);
+        let scroll = &self.scroll.handle;
+        let height = size(scroll.bounds().size.height);
         View {
-            top: -size(self.scroll.offset().y),
+            top: -size(scroll.offset().y),
             height,
-            whole: height + size(self.scroll.max_offset().y),
+            whole: height + size(scroll.max_offset().y),
         }
     }
 }
 
 impl Island {
+    fn visible_banner(&self) -> Option<&Banner> {
+        self.desk.banners().shown().filter(|_| !self.is_hidden() && self.draws_a_card())
+    }
+
+    pub(super) fn measured_card(&self) -> Option<&Banner> {
+        self.visible_banner().filter(|banner| {
+            self.shown.is_card(banner) && self.shown.scroll.shown_at.is_some()
+        })
+    }
+
     pub fn page_card(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.shown.reading.is_done() || self.shown.of.is_none() {
+        if self.measured_card().is_none() {
             return false;
         }
-        if let Some(top) = self.shown.view().next_page() {
-            let left = self.shown.scroll.offset().x;
-            self.shown.scroll.set_offset(point(left, px(-top as f32)));
-            cx.notify();
+        let view = self.shown.view();
+        let Some(next) = view.next_page() else { return false };
+        let top = next.min(view.top + self.shown.page_step);
+        if top <= view.top {
+            return false;
         }
+        let scroll = &self.shown.scroll.handle;
+        scroll.set_offset(point(scroll.offset().x, px(-top as f32)));
+        cx.notify();
         true
     }
 
@@ -89,76 +123,258 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let pressed = self.shown_buttons().find_map(|(plugin, id, button)| {
-            let same = button.shortcut == key;
-            same.then(|| (plugin.to_owned(), id.to_owned(), button.clone()))
-        });
-        let Some((plugin, id, button)) = pressed else {
+        let Some(banner) = self.visible_banner() else { return false };
+        let Some(button) = banner.buttons.iter().find(|button| button.shortcut == key) else {
             return false;
         };
-        if button.after_reading && self.page_card(cx) {
-            return true;
-        }
-        if self.shown.is_ready(&button, now(cx)) {
-            self.answer(&plugin, &id, &button.action, window, cx);
-        }
+        self.press_card_button(button.clone(), None, window, cx);
         true
     }
 
-    fn shown_buttons(&self) -> impl Iterator<Item = (&str, &str, &Button)> {
-        let visible = self.is_open() || self.shows_card();
-        let shown = self.desk.banners().shown().filter(|_| visible);
-        shown.into_iter().flat_map(|banner| {
-            let (plugin, id) = (banner.plugin.as_str(), banner.id.as_str());
-            banner
-                .buttons
-                .iter()
-                .map(move |button| (plugin, id, button))
-        })
+    pub fn press_card_hit(
+        &mut self,
+        target: &CardKeyTarget,
+        pressed_at: Instant,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.picture.is_some() || !self.shown.published.targets.contains(target) {
+            return false;
+        }
+        let Some(banner) = self.measured_card().filter(|banner| self.shown.same_request(banner)) else {
+            return false;
+        };
+        let Some(button) = target.button(banner, self.shown.scroll.serial) else { return false };
+        self.press_card_button(button.clone(), Some(pressed_at), window, cx)
+    }
+
+    fn press_card_button(
+        &mut self,
+        button: Button,
+        pressed_at: Option<Instant>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if button.disabled || button.busy {
+            return false;
+        }
+        if let Some(pressed) = pressed_at
+            && !self.shown.accept_hit(pressed, cx.background_executor().now(), &button)
+        {
+            return false;
+        }
+        if button.after_reading && !self.shown.is_read() {
+            return self.page_card(cx);
+        }
+        self.try_answer(&button, pressed_at, window, cx)
+    }
+
+    pub(crate) fn press_answer(
+        &mut self,
+        button: &Button,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.try_answer(button, None, window, cx);
+    }
+
+    fn try_answer(
+        &mut self,
+        button: &Button,
+        pressed_at: Option<Instant>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(banner) = self.measured_card() else { return false };
+        if button.disabled || button.busy || !self.shown.scroll.is_ready(button, now(cx))
+            || !banner.buttons.contains(button)
+        {
+            return false;
+        }
+        if !button.confirm.is_empty() {
+            let motion = app_kit::Theme::of(cx).motion;
+            let patience = motion.confirm;
+            let at = cx.background_executor().now();
+            let pressed = pressed_at.unwrap_or(at);
+            if self.shown.asking.as_ref() == Some(button)
+                && let Some(start) = self.shown.asked_at
+                && pressed.saturating_duration_since(start) < patience
+            {
+                if pressed.saturating_duration_since(start) < motion.press_gap || at - start >= patience {
+                    return false;
+                }
+            } else {
+                let serial = self.shown.scroll.serial;
+                self.shown.asking = Some(button.clone());
+                self.shown.asked_at = Some(at);
+                self.shown.ignore_through = Some(at);
+                self.shown.forget = Some(cx.spawn(async move |island, cx| {
+                    cx.background_executor().timer(patience).await;
+                    drop(island.update(cx, |island, cx| {
+                        if island.shown.scroll.serial == serial && island.shown.asked_at == Some(at)
+                            && island.shown.asking.take().is_some()
+                        {
+                            island.shown.end_confirmation(cx.background_executor().now());
+                            cx.notify();
+                        }
+                    }));
+                }));
+                cx.notify();
+                return true;
+            }
+        }
+        let (plugin, id) = (banner.plugin.clone(), banner.id.clone());
+        self.answer(&plugin, &id, &button.action, window, cx);
+        true
+    }
+
+    pub(super) fn reset_card(&mut self, cx: &mut Context<Self>) {
+        if self.shown.is_read()
+            && let Some(old) = &self.shown.of
+            && self.desk.banners().banner(&old.plugin, &old.id).is_some()
+        {
+            self.host.banner_read(&old.plugin, &old.id, false, cx);
+        }
+        let serial = self.shown.scroll.serial.wrapping_add(1);
+        self.shown = Shown {
+            of: self.desk.banners().shown().cloned(),
+            scroll: CardScroll { serial, ..CardScroll::default() },
+            published: std::mem::take(&mut self.shown.published),
+            ..Shown::default()
+        };
+    }
+
+    fn sync_card(&mut self, cx: &mut Context<Self>) {
+        let same = match self.desk.banners().shown() {
+            Some(banner) => self.shown.same_request(banner),
+            None => self.shown.of.is_none(),
+        };
+        if !same {
+            self.reset_card(cx);
+        }
     }
 
     pub(super) fn report_keys(&mut self, cx: &mut Context<Self>) {
-        let keys: Vec<String> = self
-            .shown_buttons()
-            .filter(|(_, _, button)| !button.shortcut.is_empty())
-            .map(|(_, _, button)| button.shortcut.clone())
-            .collect();
-        if keys != self.shown.keys {
-            self.host.card_keys(&keys, cx);
-            self.shown.keys = keys;
-        }
+        self.sync_card(cx);
+        let shown = self.visible_banner();
+        self.host.banner_seen(shown.map(|banner| (banner.plugin.as_str(), banner.id.as_str())), cx);
+        self.publish_targets(cx);
     }
 
-    pub(super) fn turn_to_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let shown = self.desk.banners().shown();
-        let of = shown.map(|banner| (banner.plugin.clone(), banner.id.clone()));
-        if of != self.shown.of {
-            self.shown = Shown {
-                of,
-                keys: std::mem::take(&mut self.shown.keys),
-                ..Shown::default()
-            };
-        }
-        if let Some(banner) = self.desk.banners().shown() {
-            self.shown.offer(&banner.buttons, now(cx));
-            cx.defer_in(window, |island, _, cx| island.look_at_card(cx));
-        }
-    }
-
-    fn look_at_card(&mut self, cx: &mut Context<Self>) {
-        let view = self.shown.view();
-        let has_more = view.next_page().is_some();
-        if std::mem::replace(&mut self.shown.has_more, has_more) != has_more {
-            cx.notify();
-        }
-        if !self.shown.reading.look(view) {
+    fn publish_targets(&mut self, cx: &mut Context<Self>) {
+        if self.picture.is_some() {
             return;
         }
-        let done = self.shown.is_read();
-        self.shown.read_at = done.then(|| now(cx));
-        if let Some((plugin, id)) = &self.shown.of {
-            self.host.banner_read(plugin, id, done, cx);
+        let visible = self.visible_banner();
+        let serial = visible.map(|_| self.shown.scroll.serial);
+        if serial == self.shown.published.serial {
+            return;
         }
-        cx.notify();
+        let mut targets = Vec::new();
+        if let Some(banner) = visible {
+            for (index, button) in banner.buttons.iter().enumerate() {
+                if !button.disabled && !button.busy && !button.shortcut.is_empty() {
+                    targets.push(CardKeyTarget::new(banner, self.shown.scroll.serial, index));
+                }
+            }
+        }
+        let previous = &self.shown.published.targets;
+        if !targets.is_empty() || !previous.is_empty() {
+            let keys_changed = previous.iter().map(CardKeyTarget::key)
+                .ne(targets.iter().map(CardKeyTarget::key));
+            self.host.card_targets(&targets, keys_changed, cx);
+        }
+        self.shown.published = Published { serial, targets, measured: false };
+        if serial.is_none() {
+            self.shown.asking = None;
+            self.shown.asked_at = None;
+            self.shown.forget = None;
+        }
+    }
+
+    pub(super) fn turn_to_card(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        self.sync_card(cx);
+        self.publish_targets(cx);
+        let Some(banner) = self.desk.banners().shown() else { return };
+        if self.shown.asking.as_ref().is_some_and(|asked| !banner.buttons.contains(asked)) {
+            self.shown.asking = None;
+            self.shown.forget = None;
+        }
+        self.shown.end_confirmation(cx.background_executor().now());
+        let at = now(cx);
+        let next = banner.buttons.iter()
+            .filter_map(|button| self.shown.scroll.ready_at(button))
+            .filter(|until| *until > at)
+            .min_by(f64::total_cmp);
+        if self.shown.unlock.as_ref().map(|(until, _)| *until) != next {
+            let serial = self.shown.scroll.serial;
+            self.shown.unlock = next.map(|until| {
+                let delay = Duration::from_millis((until - at).ceil() as u64);
+                let wake = cx.spawn(async move |island, cx| {
+                    cx.background_executor().timer(delay).await;
+                    drop(island.update(cx, |island, cx| {
+                        if island.shown.scroll.serial == serial {
+                            island.shown.unlock = None;
+                            cx.notify();
+                        }
+                    }));
+                });
+                (until, wake)
+            });
+        }
+    }
+
+    pub(crate) fn look_at_card(
+        &mut self,
+        serial: u64,
+        height: f64,
+        clip: Bounds<Pixels>,
+        line: f64,
+        scroll_buttons: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(banner) = self.visible_banner() else { return };
+        if serial != self.shown.scroll.serial || !self.shown.is_card(banner) || height <= 0.0 {
+            return;
+        }
+        let has_text = banner.has_view || !banner.body.is_empty();
+        let scrollable = has_text || scroll_buttons;
+        let needs_reading = has_text || banner.buttons.iter().any(|button| button.after_reading);
+        let view = if scrollable {
+            self.shown.view()
+        } else {
+            View { top: 0.0, height, whole: height }
+        };
+        let visible_height = if scrollable {
+            let bounds = self.shown.scroll.handle.bounds();
+            f64::from(f32::from(bounds.intersect(&clip).size.height)).max(0.0)
+        } else {
+            0.0
+        };
+        let visible = !scrollable || visible_height + 1.0 >= view.height;
+        self.shown.page_step = visible_height - line.min(visible_height * 0.5);
+        let first = self.shown.scroll.shown_at.is_none();
+        let at = now(cx);
+        self.shown.scroll.shown_at.get_or_insert(at);
+        let measured = cx.background_executor().now();
+        self.shown.shown_at.get_or_insert(measured);
+        if !self.shown.published.measured {
+            self.shown.published.measured = true;
+            self.shown.ignore_through = Some(measured);
+        }
+        let has_more = view.height > 0.0 && view.next_page().is_some();
+        let changed = std::mem::replace(&mut self.shown.has_more, has_more) != has_more;
+        if needs_reading && visible && !self.shown.is_read() && !has_more
+            && self.shown.reading.look(view)
+        {
+            self.shown.scroll.read_at = Some(at);
+            self.shown.read_at = Some(measured);
+            if let Some(shown) = &self.shown.of {
+                self.host.banner_read(&shown.plugin, &shown.id, true, cx);
+            }
+            cx.notify();
+        } else if first || changed {
+            cx.notify();
+        }
     }
 }

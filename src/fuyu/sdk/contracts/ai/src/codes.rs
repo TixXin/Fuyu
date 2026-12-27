@@ -80,6 +80,7 @@ pub const UNREADABLE: &str = "net.unreadable";
 
 /// The kinds of failure most callers tell apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Kind {
     /// The user has to set something up first, or type the key again: offer the way to the settings.
     Setup,
@@ -91,6 +92,7 @@ pub enum Kind {
     Unsupported,
     /// The service or the network failed; trying again may help.
     Service,
+    Unknown,
 }
 
 /// What kind of failure a code is. Codes this version does not know are [`Kind::Service`].

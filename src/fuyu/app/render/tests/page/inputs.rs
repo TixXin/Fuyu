@@ -140,3 +140,27 @@ fn a_box_that_came_before_its_page_was_shown_still_gets_the_keyboard(cx: &mut Te
     });
     assert_eq!(held.as_deref(), Some("搜索"));
 }
+
+#[gpui::test]
+fn only_the_first_visible_editor_gets_autofocus_in_tree_order(cx: &mut TestAppContext) {
+    use fuyu_view::{button, popover, textarea};
+    let boxes = column([
+        Node::from(popover("详情", button("展开"), input("hidden", "隐藏").autofocus())),
+        textarea("first", "正文").autofocus().into(),
+        input("last", "标题").autofocus().into(),
+    ]);
+    let (page, _, cx) = show(cx, boxes);
+    let focused = |cx: &mut VisualTestContext| {
+        cx.redraw();
+        cx.update(|window, _| {
+            let tree = window.last_a11y_tree_update().expect("a tree");
+            tree.nodes.iter().find(|(id, _)| *id == tree.focus).and_then(|(_, node)| node.label().map(str::to_owned))
+        })
+    };
+    assert_eq!(focused(cx).as_deref(), Some("正文"));
+    cx.press(Role::TextInput, "标题");
+    assert_eq!(focused(cx).as_deref(), Some("标题"));
+    cx.update(|_, cx| page.update(cx, |page, cx| page.focus_box_once_drawn(cx)));
+    cx.run_until_parked();
+    assert_eq!(focused(cx).as_deref(), Some("正文"));
+}

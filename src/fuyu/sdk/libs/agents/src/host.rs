@@ -6,9 +6,9 @@ use fuyu_system_relay::Ancestor;
 const ORCA: [&str; 3] = ["ORCA_AGENT_SESSION_ID", "ORCA_PANE_KEY", "ORCA_TERMINAL_HANDLE"];
 
 pub fn place(sessions: &mut [Session], id: &str, ancestors: &[Ancestor], env: &BTreeMap<String, String>) {
-    let processes = ancestors.iter().map(|one| jump::Proc { pid: one.pid, name: one.name.clone(), started: one.started });
+    let processes = ancestors.iter().map(|one| jump::Proc::new().with_pid(one.pid).with_name(one.name.clone()).with_started(one.started));
     let env = jump::ENV.iter().filter_map(|name| Some(((*name).to_owned(), env.get(*name)?.clone())));
-    let host = jump::Host { processes: processes.collect(), env: env.collect() };
+    let host = jump::Host::new().with_processes(processes.collect()).with_env(env.collect());
     if !host.is_empty()
         && let Some(session) = sessions.iter_mut().find(|one| one.id == id)
     {

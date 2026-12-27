@@ -85,14 +85,14 @@ async fn all_gone(fs: &dyn Fs, paths: &[String]) -> bool {
     if paths.is_empty() || paths.iter().any(|path| is_remote_path(path)) {
         return false;
     }
-    let request = Stat { paths: paths.to_vec() };
+    let request = Stat::new(paths.to_vec());
     let states = fs.stat(Caller::default(), request).await.unwrap_or_default();
     !states.is_empty() && states.iter().all(|status| status.state == State::Missing)
 }
 
 async fn put_long(fs: &dyn Fs, path: &str, text: &str) -> Result<(), Failure> {
     for (n, piece) in store::pieces(text).enumerate() {
-        let put = Put { path: path.to_owned(), content: Piece::Text(piece.to_owned()) };
+        let put = Put::new(path.to_owned(), Piece::Text(piece.to_owned()));
         match n {
             0 => fs.write(Caller::default(), put).await?,
             _ => fs.append(Caller::default(), put).await?,
@@ -109,11 +109,11 @@ async fn hand_over(book: &Shared, services: &Services, mut content: Content, unr
         return Err(Failure::new(Failure::TOO_LARGE, "a long private text is not written to a file"));
     }
     if !is_long {
-        return services.clipboard.write(Caller::default(), Write { content, unrecorded }).await;
+        return services.clipboard.write(Caller::default(), Write::new(content).with_unrecorded(unrecorded)).await;
     }
     let data_dir = lock(book).data_dir.clone();
     let fs = &*services.fs;
-    fs.create_dir(Caller::default(), At { path: HANDED.to_owned() }).await?;
+    fs.create_dir(Caller::default(), At::new(HANDED.to_owned())).await?;
     let mut files = Vec::new();
     let mut done = Ok(());
     for (data, ending) in [(&mut content.text, "txt"), (&mut content.html, "html")] {
@@ -127,10 +127,10 @@ async fn hand_over(book: &Shared, services: &Services, mut content: Content, unr
         }
     }
     if done.is_ok() {
-        done = services.clipboard.write(Caller::default(), Write { content, unrecorded }).await;
+        done = services.clipboard.write(Caller::default(), Write::new(content).with_unrecorded(unrecorded)).await;
     }
     for path in files {
-        let request = Remove { path, recursive: false, permanent: true };
+        let request = Remove::new(path).with_recursive(false).with_permanent(true);
         if let Err(failure) = fs.remove(Caller::default(), request).await {
             eprintln!("a long text was not cleared away: {}", failure.code);
         }
@@ -155,17 +155,15 @@ pub async fn copy_out(
                 unrecorded = true;
                 Content::text(flatten_command(split))
             }
-            None => Content {
-                text: text.map(Data::Inline),
-                html: html.filter(|_| form == Form::Original).map(Data::Inline),
-                ..Content::default()
-            },
+            None => Content::new()
+                .with_text(text.map(Data::Inline))
+                .with_html(html.filter(|_| form == Form::Original).map(Data::Inline)),
         },
         Kind::Image => {
             let image = item.image.as_ref().filter(|_| !item.lost).ok_or_else(missing)?;
             let path = full_path(&lock(&book).data_dir, &image.original_path);
             if form == Form::Original {
-                Content { image: Some(Data::Path(path)), ..Content::default() }
+                Content::new().with_image(Some(Data::Path(path)))
             } else {
                 unrecorded = true;
                 Content::text(quoted(&path))
@@ -177,12 +175,13 @@ pub async fn copy_out(
                 if all_gone(&*services.fs, &files).await {
                     return Err(missing());
                 }
-                Content { files, ..Content::default() }
+                Content::new().with_files(files)
             } else {
                 unrecorded = true;
                 Content::text(files.iter().map(|path| quoted(path)).collect::<Vec<_>>().join(" "))
             }
         }
+        _ => return Err(missing()),
     };
     hand_over(&book, &services, content, unrecorded, item.private).await?;
     lock(&book).note_copied(&id, at);
@@ -227,15 +226,14 @@ impl History for Server {
                 let query = Query::read(&request.query);
                 let found = select(&book.items, request.only, &query, now(), book.offset_ms);
                 let limit = if request.limit == 0 { PAGE } else { request.limit.min(PAGE) };
-                Listing {
-                    total: u32::try_from(found.len()).unwrap_or(u32::MAX),
-                    entries: found
+                Listing::new()
+                    .with_total(u32::try_from(found.len()).unwrap_or(u32::MAX))
+                    .with_entries(found
                         .into_iter()
                         .skip(request.offset as usize)
                         .take(limit as usize)
                         .map(Item::entry)
-                        .collect(),
-                }
+                        .collect())
             })
         })
     }
@@ -245,7 +243,14 @@ impl History for Server {
             self.read(|_| ())?;
             let (item, text, html) = whole(&self.book, &*self.services.db, &request.id).await?;
             let shown = !item.masked && item.kind == Kind::Text;
-            Ok(Detail { entry: item.entry(), text: text.filter(|_| shown), html: html.filter(|_| shown) })
+            Ok(Detail::new().with_entry(item.entry()).with_text(text.filter(|_| shown)).with_html(html.filter(|_| shown)))
+        })
+    }
+
+    fn get_part(&self, caller: Caller, request: fuyu_contracts_clipboard::ReadPart) -> Answer<'_, fuyu_contracts_clipboard::TextPart> {
+        Box::pin(async move {
+            let detail = self.get(caller, Id::new(request.id)).await?;
+            detail.part(request.html, request.offset)
         })
     }
 
@@ -262,15 +267,15 @@ impl History for Server {
     }
 
     fn set_favorite(&self, _caller: Caller, request: SetFavorite) -> Answer<'_, Count> {
-        Box::pin(self.change(move |book| Ok(Count { count: book.set_favorite(&request.ids, request.favorite) })))
+        Box::pin(self.change(move |book| Ok(Count::new(book.set_favorite(&request.ids, request.favorite)))))
     }
 
     fn remove(&self, _caller: Caller, request: Ids) -> Answer<'_, Count> {
-        Box::pin(self.change(move |book| Ok(Count { count: book.remove(&request.ids, now()) })))
+        Box::pin(self.change(move |book| Ok(Count::new(book.remove(&request.ids, now())))))
     }
 
     fn restore(&self, _caller: Caller, _: ()) -> Answer<'_, Count> {
-        Box::pin(self.change(|book| Ok(Count { count: book.restore(now()) })))
+        Box::pin(self.change(|book| Ok(Count::new(book.restore(now())))))
     }
 
     fn set_note(&self, _caller: Caller, request: SetNote) -> Answer<'_, Entry> {
@@ -294,7 +299,7 @@ impl History for Server {
     }
 
     fn clear(&self, _caller: Caller, _: ()) -> Answer<'_, Count> {
-        Box::pin(self.change(|book| Ok(Count { count: book.clear() })))
+        Box::pin(self.change(|book| Ok(Count::new(book.clear()))))
     }
 
     fn pause(&self, _caller: Caller, request: Pause) -> Answer<'_, Status> {

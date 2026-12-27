@@ -4,35 +4,56 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 
-use fuyu_api::{BoxFuture, Contract, Edit, Failure, Outbound, Point, Signal, SmallMap, Surface, UserAct, Wire, raw};
+use fuyu_api::{BoxFuture, Client, Contract, Edit, Failure, Outbound, Point, Signal, SmallMap, Surface, UserAct, Wire, raw};
 use fuyu_view::{Banner, Hover, Line, Trail};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::value::RawValue;
 
 use crate::Movable;
 use crate::env::Env;
-use crate::link::{HostWire, Link};
+use crate::link::{HostWire, Link, Origin};
 
 /// 一路订阅，退订时用。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Watch(u64);
+pub struct Watch(pub(crate) u64);
+
+type Posted<A> = Vec<(Option<u64>, A)>;
 
 /// 给本插件提供的服务实现用：它们拿不到 `&mut self`，把动作交回来处理。
-pub struct Handle<A>(Arc<Mutex<Vec<A>>>);
+pub struct Handle<A> {
+    origin: Origin,
+    clock: crate::clock::Clock,
+    acts: Arc<Mutex<Posted<A>>>,
+}
+
+const _: fn(Handle<()>) = |handle| {
+    fn send_sync(_: impl Send + Sync) {}
+    send_sync(handle);
+};
 
 impl<A> Clone for Handle<A> {
     fn clone(&self) -> Self {
-        Self(Arc::clone(&self.0))
+        Self { origin: self.origin.clone(), clock: self.clock.clone(), acts: Arc::clone(&self.acts) }
     }
 }
 
 impl<A> Handle<A> {
-    pub fn post(&self, act: A) {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).push(act);
+    /// 和插件共用同一个时钟，测试时跟随 Fake::at 和 Fake::pass。
+    pub fn time(&self) -> crate::Time {
+        self.clock.time()
     }
 
-    pub(crate) fn take(&self) -> Vec<A> {
-        std::mem::take(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    pub fn now_ms(&self) -> u64 {
+        self.time().unix_ms
+    }
+
+    pub fn post(&self, act: A) {
+        let during = self.origin.get();
+        self.acts.lock().unwrap_or_else(PoisonError::into_inner).push((during, act));
+    }
+
+    pub(crate) fn take(&self) -> Posted<A> {
+        std::mem::take(&mut self.acts.lock().unwrap_or_else(PoisonError::into_inner))
     }
 }
 
@@ -48,21 +69,26 @@ pub(crate) struct Core<A> {
     pub env: Env,
     pub link: Link,
     pub tasks: Vec<Task<A>>,
+    pub targeted: bool,
     pub watches: SmallMap<u64, OnSignal<A>>,
     pub served: SmallMap<&'static str, Arc<dyn Wire>>,
     pub posted: Handle<A>,
+    pub delivery_revision: Option<u64>,
     pub user: Option<(Option<Surface>, UserAct)>,
 }
 
 impl<A> Default for Core<A> {
     fn default() -> Self {
+        let link = Link::default();
         Self {
-            env: Env::default(),
-            link: Link::default(),
+            env: Env { clock: link.clock.clone(), ..Env::default() },
+            targeted: false,
+            posted: Handle { origin: link.origin.clone(), clock: link.clock.clone(), acts: Arc::default() },
+            link,
             tasks: Vec::new(),
             watches: SmallMap::default(),
             served: SmallMap::default(),
-            posted: Handle(Arc::default()),
+            delivery_revision: None,
             user: None,
         }
     }
@@ -87,6 +113,11 @@ impl<A: Movable + 'static> Cx<'_, A> {
         C::proxy(Arc::new(HostWire { link: self.core.link.clone(), service: C::NAME, within: C::WITHIN }))
     }
 
+    /// 和 `service` 同一份契约。引入服务 trait 后直接调方法，编译时能裁掉不用的方法。
+    pub fn client<C: Contract>(&self) -> Client<C> {
+        Client::new(Arc::new(HostWire { link: self.core.link.clone(), service: C::NAME, within: C::WITHIN }))
+    }
+
     /// 跑一件要等的事，做完变成一个动作回来。
     pub fn run<F>(&mut self, future: F, then: impl FnOnce(F::Output) -> A + Movable + 'static)
     where
@@ -109,7 +140,7 @@ impl<A: Movable + 'static> Cx<'_, A> {
     }
 
     fn task(&mut self, future: BoxFuture<'static, Option<A>>) {
-        let during = self.core.link.lock().during;
+        let during = self.core.link.origin.get();
         self.core.tasks.push(Task { serves: None, during, future });
     }
 
@@ -129,7 +160,13 @@ impl<A: Movable + 'static> Cx<'_, A> {
 
     /// 同 [`Cx::watch`]，但可以放过一次：返回 `None` 时插件不动，界面也不重画。
     pub fn watch_some<P: Serialize, T: DeserializeOwned + 'static>(&mut self, signal: Signal<P, T>, param: P, mut then: impl FnMut(T) -> Option<A> + 'static) -> Watch {
-        let body = raw(&param).unwrap_or_else(|_| RawValue::NULL.to_owned());
+        let body = match raw(&param) {
+            Ok(body) => body,
+            Err(error) => {
+                eprintln!("{} {}: {error}", signal.service, signal.name);
+                return Watch(0);
+            }
+        };
         let id = {
             let mut queue = self.core.link.lock();
             let id = queue.id();
@@ -137,10 +174,17 @@ impl<A: Movable + 'static> Cx<'_, A> {
             id
         };
         let name = signal.name;
+        let clock = (signal.service == "timer/v1" && name == "clock").then(|| self.core.env.clock.clone());
+        let read = signal.reader();
         self.core.watches.insert(
             id,
-            Box::new(move |body| match serde_json::from_str::<T>(body.get()) {
-                Ok(value) => then(value),
+            Box::new(move |body| match read(body.get().as_bytes()) {
+                Ok(value) => {
+                    if let Some(clock) = &clock {
+                        clock.update(body.get().as_bytes());
+                    }
+                    then(value)
+                }
                 Err(error) => {
                     eprintln!("{name}: {error}");
                     None
@@ -161,13 +205,21 @@ impl<A: Movable + 'static> Cx<'_, A> {
         self.core.served.insert(C::NAME, C::serve(api));
     }
 
-    /// 本插件提供的服务有了新状态或新事件。
-    pub fn publish<P, T: Serialize>(&mut self, signal: Signal<P, T>, value: &T) {
-        if let Ok(body) = raw(value) {
-            let during = self.core.link.lock().during;
-            let (service, name) = (signal.service.to_owned(), signal.name.to_owned());
-            self.core.link.push(Outbound::Publish { service, signal: name, kind: signal.kind, body, during });
-        }
+    /// 发布无参数的事件或完整状态。状态一律发全量。
+    pub fn publish<T: Serialize>(&mut self, signal: Signal<(), T>, value: &T) {
+        self.publish_for(signal, (), value);
+    }
+
+    /// 只发给参数相同的订阅。状态必须传入契约声明的完整值。
+    pub fn publish_for<P: Serialize, T: Serialize>(&mut self, signal: Signal<P, T>, param: P, value: &T) {
+        let (param, body) = match raw(&param).and_then(|param| raw(value).map(|body| (param, body))) {
+            Ok(pair) => pair,
+            Err(error) => return eprintln!("{} {}: {error}", signal.service, signal.name),
+        };
+        let during = self.core.link.origin.get();
+        let (service, name) = (signal.service.to_owned(), signal.name.to_owned());
+        let param = (param.get() != "null").then_some(param);
+        self.core.link.push(Outbound::Publish { service, signal: name, kind: signal.kind, param, full: true, body, during });
     }
 
     fn put(&mut self, surface: Surface, content: &impl Serialize) {
@@ -207,7 +259,12 @@ impl<A: Movable + 'static> Cx<'_, A> {
         self.remove(Point::Hover, id);
     }
 
-    /// 弹一条横幅；同一个 `id` 再弹一次就是改它。
+    /// 收横幅回执时，返回主程序给这次提交的修订号。
+    pub fn delivery_revision(&self) -> Option<u64> {
+        self.core.delivery_revision
+    }
+
+    /// 弹一条横幅。同一个 `id` 再弹一次就是改它。
     pub fn banner(&mut self, id: &str, banner: &Banner) {
         self.put(Surface::new(Point::Banner, id), banner);
     }
@@ -222,14 +279,59 @@ impl<A: Movable + 'static> Cx<'_, A> {
         self.core.link.push(Outbound::Afresh { wanted });
     }
 
-    /// 只有这个列表的行变了，不用重画整块。
+    pub fn live_put(&mut self, name: &str, seq: u64, value: fuyu_api::LiveValue) {
+        self.core.link.push(Outbound::LivePut { name: name.to_owned(), seq, value });
+    }
+
+    /// 请求修改一份组件的配置。保留动作结束时的默认重画。只改这一份可用 [`Cx::only_update_widget`]。
+    pub fn update_widget(&mut self, instance: &str, expected_revision: u64, patch: std::collections::BTreeMap<String, serde_json::Value>) {
+        self.core.link.push(Outbound::WidgetUpdate { instance: instance.to_owned(), expected_revision, patch });
+    }
+
+    /// 只发配置请求，取消本次动作的默认重画。实例号为空或与当前实例不符时不发。
+    /// 主程序接受后会重画这一份。版本冲突时忽略请求。没有保存回执，配置和版本以下次收到的帧为准。
+    pub fn only_update_widget(&mut self, instance: &str, expected_revision: u64, patch: std::collections::BTreeMap<String, serde_json::Value>) {
+        self.core.targeted = true;
+        if instance.is_empty() || self.widget_instance().is_some_and(|current| current != instance) {
+            return;
+        }
+        self.update_widget(instance, expected_revision, patch);
+    }
+
+    fn target(&self, surface: &Surface) -> Surface {
+        self.core.env.current.as_ref().filter(|one| surface.instance.is_none() && one.point == surface.point && one.id == surface.id).unwrap_or(surface).clone()
+    }
+
+    fn change(&self, surface: &Surface, list: Option<&str>) {
+        let target = self.target(surface);
+        if target.point == Point::Widget && target.instance.as_deref().is_none_or(str::is_empty) {
+            return;
+        }
+        self.core.link.lock().change(&target, list);
+    }
+
+    /// 本次动作只重画指定的界面。可多次调用，也可搭配 [`Cx::only_rows_changed`]。
+    /// 组件省略实例号时，只补同一接入点、同一 id 的当前实例。找不到就不发，也不改成全刷。
+    /// 延迟动作请传入事先保存的完整 [`Surface`]。重画不会确认配置已保存。
+    pub fn redraw(&mut self, surface: &Surface) {
+        self.core.targeted = true;
+        self.change(surface, None);
+    }
+
+    /// 通知列表重新取行。实例号规则同 [`Cx::redraw`]，保留动作结束时的默认重画。
     pub fn rows_changed(&mut self, surface: &Surface, list: &str) {
-        self.core.link.push(Outbound::Changed { surface: surface.clone(), list: Some(list.to_owned()) });
+        self.change(surface, Some(list));
+    }
+
+    /// 只让这个列表重新取行。实例号规则同 [`Cx::redraw`]。同一批里整页重画只覆盖该实例的列表请求。
+    pub fn only_rows_changed(&mut self, surface: &Surface, list: &str) {
+        self.core.targeted = true;
+        self.rows_changed(surface, list);
     }
 
     /// 改某个输入框里的字。
     pub fn edit(&mut self, surface: &Surface, key: &str, edit: Edit) {
-        self.core.link.push(Outbound::Edit { surface: surface.clone(), key: key.to_owned(), edit });
+        self.core.link.push(Outbound::Edit { surface: self.target(surface), key: key.to_owned(), edit });
     }
 
     /// 当前动作是用户在哪一块上做的；任务和订阅来的动作是 `None`。
@@ -244,7 +346,18 @@ impl<A: Movable + 'static> Cx<'_, A> {
 
     /// 控件带回来的值：开关的布尔、滑条的数、输入框里的字。
     pub fn value<T: DeserializeOwned>(&self) -> Option<T> {
-        let value = self.core.user.as_ref()?.1.value.clone()?;
-        serde_json::from_value(value).ok()
+        self.try_value().ok().flatten()
+    }
+
+    /// 没传返回 Ok(None)。用 Option<T> 读显式 null，会得到 Ok(Some(None))。
+    pub fn try_value<T: DeserializeOwned>(&self) -> Result<Option<T>, serde_json::Error> {
+        self.core.user.as_ref().and_then(|(_, act)| act.value.clone())
+            .map(serde_json::from_value).transpose()
+    }
+
+    /// 读表单事件，包括列表内的表单。拿不到行号时返回 None。
+    pub fn form_event<T: DeserializeOwned>(&self) -> Result<Option<fuyu_view::FormEvent<'_, T>>, serde_json::Error> {
+        let Some((_, act)) = &self.core.user else { return Ok(None) };
+        act.row.as_deref().map(|row| fuyu_view::FormEvent::read(row, act.list.is_some(), act.value.as_ref())).transpose()
     }
 }

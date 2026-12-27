@@ -4,6 +4,7 @@ use crate::base::{Action, Opt, is_default};
 
 /// 开关。点了交回动作，新的值在事件的 `value` 里（`true` 或 `false`）。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Toggle {
     pub value: bool,
     /// 名字，也是读屏名字。
@@ -14,6 +15,14 @@ pub struct Toggle {
     pub disabled: bool,
     pub on: Action,
 }
+
+impl Toggle {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Toggle { with_label => label: String, with_disabled => disabled: bool });
 
 pub fn toggle(label: impl Into<String>, value: bool) -> Toggle {
     Toggle { label: label.into(), value, ..Toggle::default() }
@@ -33,6 +42,7 @@ impl Toggle {
 
 /// 摊开来选一个或几个。交回的 `value` 是选中项 id 的数组。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Choice {
     pub name: String,
     pub options: Vec<Opt>,
@@ -43,6 +53,14 @@ pub struct Choice {
     pub cards: bool,
     pub on: Action,
 }
+
+impl Choice {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Choice { with_options => options: Vec<Opt>, with_picked => picked: Vec<String> });
 
 pub fn choice(name: impl Into<String>, options: impl IntoIterator<Item = Opt>) -> Choice {
     Choice { name: name.into(), options: options.into_iter().collect(), ..Choice::default() }
@@ -72,6 +90,7 @@ impl Choice {
 
 /// 下拉。交回的 `value` 是选中项的 id。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Select {
     pub name: String,
     pub options: Vec<Opt>,
@@ -85,6 +104,18 @@ pub struct Select {
     pub disabled: bool,
     pub on: Action,
 }
+
+impl Select {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Select {
+    with_options => options: Vec<Opt>,
+    with_placeholder => placeholder: String,
+    with_disabled => disabled: bool,
+});
 
 pub fn select(name: impl Into<String>, options: impl IntoIterator<Item = Opt>) -> Select {
     Select { name: name.into(), options: options.into_iter().collect(), ..Select::default() }
@@ -109,6 +140,7 @@ impl Select {
 
 /// 滑条。交回的 `value` 是数字。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Slider {
     pub name: String,
     pub min: f64,
@@ -133,13 +165,30 @@ pub struct Slider {
     pub on: Action,
 }
 
+impl Slider {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Slider { with_min => min: f64, with_max => max: f64 });
+
 /// 滑条怎么自己走：`from` 那一刻是 `value`，之后每毫秒加 `rate`，走到 `max` 停。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Runs {
     /// Unix 毫秒。
     pub from: u64,
     pub rate: f64,
 }
+
+impl Runs {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Runs { with_from => from: u64, with_rate => rate: f64 });
 
 pub fn slider(name: impl Into<String>, min: f64, max: f64, value: f64) -> Slider {
     Slider { name: name.into(), min, max, value, step: 1.0, ..Slider::default() }
@@ -187,6 +236,7 @@ impl Slider {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Tab {
     pub id: String,
     pub label: String,
@@ -196,8 +246,22 @@ pub struct Tab {
     pub dot: bool,
 }
 
+impl Tab {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Tab {
+    with_id => id: String,
+    with_label => label: String,
+    with_count => count: Option<u32>,
+    with_dot => dot: bool,
+});
+
 /// 标签条。交回的 `value` 是点中的标签 id；下面放什么由插件按自己的状态决定。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Tabs {
     /// 这条标签是干什么的，读屏用。
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -206,6 +270,14 @@ pub struct Tabs {
     pub active: String,
     pub on: Action,
 }
+
+impl Tabs {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+crate::setters!(Tabs { with_items => items: Vec<Tab>, with_active => active: String });
 
 pub fn tabs(active: impl Into<String>, items: impl IntoIterator<Item = Tab>) -> Tabs {
     Tabs { name: String::new(), active: active.into(), items: items.into_iter().collect(), on: Action::default() }

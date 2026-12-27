@@ -28,7 +28,7 @@ pub struct Found {
 }
 
 async fn text(files: &dyn Fs, path: String, most: u64) -> Result<Option<Option<String>>, Failure> {
-    let request = Read { path, offset: 0, length: Some(most + 1), blob: false };
+    let request = Read::new(path).with_offset(0).with_length(Some(most + 1)).with_blob(false);
     match files.read(Caller::default(), request).await {
         Ok(found) => Ok(Some(match found.content {
             Content::Bytes(Bytes(bytes)) if found.size <= most => String::from_utf8(bytes).ok(),
@@ -43,7 +43,7 @@ async fn text(files: &dyn Fs, path: String, most: u64) -> Result<Option<Option<S
 async fn fetch(legacy: Arc<dyn Legacy>, files: Arc<dyn Fs>) -> Result<Option<Found>, Failure> {
     let Some(home) = legacy.home(Caller::default(), ()).await?.path else { return Ok(None) };
     let base = format!("{}/{BASE}", home.trim_end_matches(['/', '\\']));
-    let listing = match files.list(Caller::default(), At { path: format!("{base}/actions") }).await {
+    let listing = match files.list(Caller::default(), At::new(format!("{base}/actions"))).await {
         Ok(listing) => listing,
         Err(failure) if failure.code == Failure::NOT_FOUND => return Ok(None),
         Err(failure) => return Err(failure),
