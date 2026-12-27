@@ -68,6 +68,7 @@ pub use runner::{
 pub use source::{InstallError, Source};
 pub use system::{Ctx, Provided};
 pub use trail::{Did, Trace, Trail};
+pub use turn_on::{SwitchAction, SwitchError, SwitchOutcome, SwitchReason, SwitchSnapshot, SwitchStart};
 pub use unit::Status;
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
