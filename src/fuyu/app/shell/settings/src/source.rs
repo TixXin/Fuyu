@@ -368,6 +368,10 @@ pub trait Source: Send + Sync + 'static {
 
     fn act(&self, plugin: &str, act: Act) -> Doing;
 
+    fn node_manager(&self) -> Option<std::sync::Arc<dyn crate::NodeManager>> {
+        None
+    }
+
     fn check_market(&self) -> Doing {
         Box::pin(async { Ok(()) })
     }

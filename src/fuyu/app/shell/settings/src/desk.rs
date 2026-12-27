@@ -688,6 +688,10 @@ impl Source for Desk {
         })
     }
 
+    fn node_manager(&self) -> Option<Arc<dyn crate::NodeManager>> {
+        self.seller().ok()?.node_manager()
+    }
+
     fn check_market(&self) -> Doing {
         let seller = self.seller();
         Box::pin(async move { seller?.check().await })

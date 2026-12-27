@@ -1,3 +1,5 @@
+pub mod node;
+
 use app_kit::{has_icon, icon::IconSource};
 use fuyu_api::{PluginRuntime, Words};
 
@@ -69,6 +71,10 @@ pub struct Shop {
 
 pub trait Seller: Send + Sync + 'static {
     fn shop(&self) -> Shop;
+
+    fn node_manager(self: std::sync::Arc<Self>) -> Option<std::sync::Arc<dyn node::NodeManager>> {
+        None
+    }
 
     fn put(&self, plugin: &str, also_moved: bool) -> Doing;
 

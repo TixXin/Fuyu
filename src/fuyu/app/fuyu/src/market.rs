@@ -1,3 +1,5 @@
+mod node;
+
 use std::{path::Path, sync::Arc};
 
 use app_kernel::{Kernel, Patience};
@@ -105,6 +107,10 @@ fn good(item: Item) -> Good {
 }
 
 impl Seller for Stall {
+    fn node_manager(self: Arc<Self>) -> Option<Arc<dyn app_shell_settings::NodeManager>> {
+        Some(self)
+    }
+
     fn shop(&self) -> Shop {
         let shelf = self.market.shelf();
         Shop {
