@@ -475,6 +475,134 @@ fn missing_default_listener_still_detects_device_switch_on_reopen() {
     drop(watch);
 }
 
+#[derive(Default)]
+struct FakeOutputsState {
+    system_ok: bool,
+    system_sender: Option<Sender<Message>>,
+    device_senders: Vec<(AudioObjectID, Sender<Message>)>,
+    outputs: Vec<(AudioObjectID, Output)>,
+    events: Vec<String>,
+}
+
+#[derive(Clone)]
+struct FakeOutputsBackend(Arc<Mutex<FakeOutputsState>>);
+
+impl FakeOutputsBackend {
+    fn new(system_ok: bool) -> Self {
+        Self(Arc::new(Mutex::new(FakeOutputsState {
+            system_ok,
+            ..FakeOutputsState::default()
+        })))
+    }
+
+    fn lock(&self) -> MutexGuard<'_, FakeOutputsState> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn notify_system(&self) {
+        let sender = self.lock().system_sender.clone();
+        if let Some(sender) = sender {
+            let _ = sender.send(Message::Device);
+        }
+    }
+}
+
+struct FakeSystemOutputsGuard(FakeOutputsBackend);
+
+impl Drop for FakeSystemOutputsGuard {
+    fn drop(&mut self) {
+        let mut state = self.0.lock();
+        state.system_sender = None;
+        state.events.push("drop-system".into());
+    }
+}
+
+struct FakeDeviceOutputsGuard(FakeOutputsBackend);
+
+impl Drop for FakeDeviceOutputsGuard {
+    fn drop(&mut self) {
+        let mut state = self.0.lock();
+        state.device_senders.clear();
+        state.events.push("drop-devices".into());
+    }
+}
+
+impl outputs::mac::OutputsWatchBackend for FakeOutputsBackend {
+    type SystemGuard = FakeSystemOutputsGuard;
+    type DeviceGuard = FakeDeviceOutputsGuard;
+
+    fn watch_system(&self, sender: Sender<Message>) -> Option<Self::SystemGuard> {
+        let mut state = self.lock();
+        if !state.system_ok {
+            return None;
+        }
+        state.system_sender = Some(sender);
+        state.events.push("watch-system".into());
+        Some(FakeSystemOutputsGuard(self.clone()))
+    }
+
+    fn watch_devices(&self, ids: &[AudioObjectID], sender: Sender<Message>) -> Self::DeviceGuard {
+        let mut state = self.lock();
+        state.device_senders = ids.iter().map(|&id| (id, sender.clone())).collect();
+        state.events.push(format!("watch-devices-{ids:?}"));
+        FakeDeviceOutputsGuard(self.clone())
+    }
+
+    fn read_outputs(&self) -> Result<(std::collections::BTreeSet<AudioObjectID>, Vec<Output>)> {
+        let state = self.lock();
+        let ids = state.outputs.iter().map(|(id, _)| *id).collect();
+        let list = state.outputs.iter().map(|(_, item)| item.clone()).collect();
+        Ok((ids, list))
+    }
+}
+
+#[test]
+fn outputs_watch_rebinds_device_listeners_on_hotplug_and_cleans_up_on_drop() {
+    use fuyu_system_sound::audio::OutputKind;
+
+    let backend = FakeOutputsBackend::new(true);
+    backend.lock().outputs = vec![(
+        1,
+        Output::new("builtin".into(), "Speakers".into(), OutputKind::Speaker, true),
+    )];
+    let (tx, rx) = mpsc::channel();
+    let watch = outputs::mac::spawn_outputs_watch(
+        backend.clone(),
+        Duration::from_millis(25),
+        Box::new(move |list| {
+            let _ = tx.send(list);
+        }),
+    )
+    .expect("outputs watch");
+
+    backend.lock().outputs = vec![
+        (
+            2,
+            Output::new("pods".into(), "AirPods".into(), OutputKind::Bluetooth, true),
+        ),
+        (
+            1,
+            Output::new("builtin".into(), "Speakers".into(), OutputKind::Speaker, false),
+        ),
+    ];
+    backend.notify_system();
+    let reported = wait_for(&rx, "hotplugged outputs");
+    assert_eq!(reported.len(), 2);
+    assert_eq!(reported[0].id, "pods");
+    drop(watch);
+    assert_eq!(
+        backend.lock().events,
+        [
+            "watch-system",
+            "watch-devices-[1]",
+            "drop-devices",
+            "watch-devices-[1, 2]",
+            "drop-devices",
+            "drop-system",
+        ]
+    );
+}
+
 #[test]
 #[ignore = "requires macOS audio hardware and someone present"]
 fn the_real_output_can_be_read_and_watched_and_plays_silence() {

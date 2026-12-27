@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  AccessibilityV1, AgentsV1, AppsV1, BlobV1, ClipboardV1, DbV1, HistoryV1, HttpServerV1, NetV1, ProcessV1, SelectionV1, TimerV1,
+  AccessibilityV1, AgentsV1, AppsV1, AudioV1, BlobV1, ClipboardV1, DbV1, HistoryV1, HttpServerV1, NetV1, ProcessV1, SelectionV1, TimerV1,
   action, base64, bytes, definePlugin, page, stringifyWire, view
 } from '@fuyu/plugin'
 import { Fake } from '@fuyu/plugin/fake'
@@ -168,6 +168,39 @@ test('watch ids share no names with queries, filter parameters and handle replac
   cancel[0]()
   cancel[1]()
   assert.deepEqual(host.send({ signal: { watch: 2n, seq: 4n, body: {} } }), [{ unwatch: { id: 1n } }])
+})
+
+test('audio outputs list, watch state and switch default output through fake host', async () => {
+  let chosen = 'spk'
+  const list = () => [
+    { id: 'spk', name: 'Speakers', kind: 'speaker', isDefault: chosen === 'spk' },
+    { id: 'pods', name: 'AirPods', kind: 'bluetooth', isDefault: chosen === 'pods' }
+  ]
+  const host = new Fake(definePlugin({
+    initial: () => ({ ids: [], err: '' }),
+    start(_, cx) {
+      cx.watch(AudioV1.states.outputs, null, outputs => ({ outputs }))
+    },
+    view: state => view.column(state.ids.map(id => view.button(id, { pick: id }))),
+    act(state, act, cx) {
+      if ('outputs' in act) { state.ids = act.outputs.map(o => `${o.id}:${o.kind}:${o.isDefault}`); return }
+      if ('err' in act) { state.err = act.err; return }
+      cx.run(cx.service(AudioV1).set_output({ id: act.pick }), () => ({ outputs: list() }), e => ({ err: e.code }))
+    }
+  })).serve(AudioV1, {
+    outputs: () => list(),
+    set_output({ id }) { chosen = id }
+  }).start()
+  assert.equal(host.emit(AudioV1.states.outputs, [
+    ...list(),
+    { id: 'vr', name: 'VR Headset', kind: 'future-kind', isDefault: false }
+  ]), 1)
+  assert.deepEqual(host.saved().ids, ['spk:speaker:true', 'pods:bluetooth:false', 'vr:other:false'])
+  host.show(page())
+  host.click(page(), 'pods:bluetooth:false')
+  await host.settle()
+  assert.equal(chosen, 'pods')
+  assert.deepEqual(host.saved().ids, ['spk:speaker:false', 'pods:bluetooth:true'])
 })
 
 test('the clock uses one sample and picks up a new offset from timer/v1', async () => {

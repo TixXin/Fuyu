@@ -11,6 +11,7 @@ test('开发包的类型和消息表与现有 Rust 契约重新生成的结果�
   assert.equal(HttpServerV1.methods.pending.split, 'pending_parts')
   assert.equal(IslandV1.name, 'island/v1')
   assert.equal(decode('api.Closed', 'future-reason'), 'unknown')
+  assert.equal(decode('system.sound.audio.OutputKind', 'future-kind'), 'other')
   assert.equal(decode('api.Point', 'future/v1'), 'unknown')
   assert.equal(decode('api.Edit', { future: 42 }), 'unknown')
   assert.equal(decode('api.Edit', { clear: null }), 'clear')

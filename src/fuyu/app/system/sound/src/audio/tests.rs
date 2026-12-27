@@ -2,8 +2,11 @@ use std::sync::MutexGuard;
 
 use app_system_base::{
     Code,
+    contract::Caller,
     flow::{Heard, begin},
+    oneshot::wait,
 };
+use fuyu_system_sound::audio::{Audio as Contract, OutputKind};
 use serde_json::json;
 
 use super::*;
@@ -13,6 +16,9 @@ struct State {
     volume: Option<Volume>,
     report: Option<Report>,
     watches: usize,
+    outputs: Vec<Output>,
+    outputs_report: Option<OutputsReport>,
+    outputs_watches: usize,
     started: usize,
     stopped: usize,
     played: Vec<PathBuf>,
@@ -39,6 +45,14 @@ impl Fake {
         if let Some(mut report) = report {
             report(Volume::new(level, muted, false));
             self.state().report = Some(report);
+        }
+    }
+
+    fn report_outputs(&self, outputs: Vec<Output>) {
+        let report = self.state().outputs_report.take();
+        if let Some(mut report) = report {
+            report(outputs);
+            self.state().outputs_report = Some(report);
         }
     }
 }
@@ -77,6 +91,33 @@ impl Device for Fake {
         let fake = self.clone();
         Ok(Subscription::new(move || {
             let report = fake.state().report.take();
+            drop(report);
+        }))
+    }
+
+    fn outputs(&self) -> Result<Vec<Output>> {
+        Ok(self.state().outputs.clone())
+    }
+
+    fn set_output(&self, id: &str) -> Result<()> {
+        let mut state = self.state();
+        if !state.outputs.iter().any(|item| item.id == id) {
+            return Err(Error::not_found("no such output device"));
+        }
+        for item in &mut state.outputs {
+            item.is_default = item.id == id;
+        }
+        outputs::sort_outputs(&mut state.outputs);
+        Ok(())
+    }
+
+    fn watch_outputs(&self, report: OutputsReport) -> Result<Subscription> {
+        let mut state = self.state();
+        state.outputs_report = Some(report);
+        state.outputs_watches += 1;
+        let fake = self.clone();
+        Ok(Subscription::new(move || {
+            let report = fake.state().outputs_report.take();
             drop(report);
         }))
     }
@@ -162,6 +203,59 @@ fn only_visible_changes_are_passed_on_and_the_watch_ends_with_the_flow() {
     assert_eq!(heard.take().len(), 1);
     drop(flow);
     assert!(fake.state().report.is_none());
+}
+
+#[test]
+fn outputs_watch_publishes_changes_deduplicates_and_stops_on_drop() {
+    let fake = Fake::default();
+    let speaker = Output::new("spk".into(), "Speakers".into(), OutputKind::Speaker, true);
+    let pods = Output::new("pods".into(), "AirPods".into(), OutputKind::Bluetooth, false);
+    fake.state().outputs = vec![speaker.clone()];
+    let audio = audio(&fake);
+    let heard = Heard::default();
+    let mut flow = audio.watch_outputs(heard.out());
+    assert!(begin(&mut flow).is_pending());
+    assert_eq!(fake.state().outputs_watches, 1);
+    assert_eq!(
+        heard.take(),
+        [json!([{"id": "spk", "name": "Speakers", "kind": "speaker", "isDefault": true}])]
+    );
+    fake.report_outputs(vec![speaker.clone()]);
+    assert!(heard.take().is_empty());
+    let switched = vec![
+        pods.with_is_default(true),
+        speaker.with_is_default(false),
+    ];
+    fake.report_outputs(switched);
+    assert_eq!(heard.take().len(), 1);
+    drop(flow);
+    assert!(fake.state().outputs_report.is_none());
+}
+
+#[test]
+fn switching_output_requires_by_user_and_validates_target_id() {
+    let fake = Fake::default();
+    fake.state().outputs = vec![
+        Output::new("spk".into(), "Speakers".into(), OutputKind::Speaker, true),
+        Output::new("usb".into(), "USB DAC".into(), OutputKind::Usb, false),
+    ];
+    let service = AudioService(Arc::new(audio(&fake)));
+    let denied = wait(service.set_output(Caller::default(), SetOutput::new("usb".into())));
+    assert_eq!(denied.unwrap_err().code, Code::Unsupported.as_str());
+    assert!(fake.state().outputs[0].id == "spk" && fake.state().outputs[0].is_default);
+
+    let user = Caller::default().with_by_user(true);
+    let bad = wait(service.set_output(user.clone(), SetOutput::new(String::new())));
+    assert_eq!(bad.unwrap_err().code, Code::Invalid.as_str());
+    let nul = wait(service.set_output(user.clone(), SetOutput::new("a\0b".into())));
+    assert_eq!(nul.unwrap_err().code, Code::Invalid.as_str());
+    let missing = wait(service.set_output(user.clone(), SetOutput::new("gone".into())));
+    assert_eq!(missing.unwrap_err().code, Code::NotFound.as_str());
+
+    wait(service.set_output(user, SetOutput::new("usb".into()))).expect("switched");
+    let now = wait(service.outputs(Caller::default(), ())).expect("listed");
+    assert_eq!(now[0].id, "usb");
+    assert!(now[0].is_default && !now[1].is_default);
 }
 
 #[test]
@@ -326,6 +420,16 @@ fn the_real_output_can_be_read_and_watched_and_plays_silence() {
     }
     let watch = System.watch(Box::new(|_| {})).expect("watch");
     drop(watch);
+    let listed = System.outputs().expect("outputs");
+    for item in &listed {
+        assert!(!item.id.is_empty() && !item.name.is_empty());
+    }
+    let outputs_watch = System.watch_outputs(Box::new(|_| {})).expect("watch outputs");
+    drop(outputs_watch);
+    assert_eq!(
+        System.set_output("__fuyu_no_such_output__").unwrap_err().code,
+        Code::NotFound
+    );
     let missing = System.play(Path::new("Z:/no/such.wav"), 0.0, false, Box::new(|| {}));
     assert_eq!(missing.err().map(|error| error.code), Some(Code::NotFound));
 

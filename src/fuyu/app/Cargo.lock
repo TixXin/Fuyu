@@ -673,6 +673,7 @@ dependencies = [
  "fuyu-system-sound",
  "objc2 0.6.5",
  "objc2-core-audio",
+ "objc2-core-foundation",
  "objc2-foundation 0.3.2",
  "serde_json",
  "windows",

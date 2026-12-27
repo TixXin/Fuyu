@@ -1,4 +1,4 @@
-//! `audio/v1`: play sounds, read and set the output volume.
+//! `audio/v1`: play sounds, read and set the output volume, and list or switch output devices.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -175,8 +175,78 @@ impl Mute {
     }
 }
 
+/// What kind of audio output device an [`Output`] is, for choosing an icon.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
+pub enum OutputKind {
+    /// Built-in or desk speakers.
+    Speaker,
+    /// Wired headphones or earphones without a microphone.
+    Headphones,
+    /// Wired or USB headset with a microphone.
+    Headset,
+    /// Bluetooth headphones, headset or speaker.
+    Bluetooth,
+    /// Display audio over HDMI or DisplayPort.
+    Monitor,
+    /// External USB audio adapter or DAC.
+    Usb,
+    /// Any other or unrecognised output.
+    #[default]
+    #[serde(other)]
+    Other,
+}
+
+/// One active audio output device.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct Output {
+    /// Identifies this device in [`SetOutput`]: the endpoint id on Windows, the CoreAudio device
+    /// UID on macOS.
+    pub id: String,
+    /// The human-readable name reported by the system.
+    pub name: String,
+    /// What kind of output device this appears to be, for choosing an icon.
+    pub kind: OutputKind,
+    /// Whether this is currently the system's default output device.
+    pub is_default: bool,
+}
+
+impl Output {
+    /// Build an [`Output`] description.
+    pub const fn new(id: String, name: String, kind: OutputKind, is_default: bool) -> Self {
+        Self { id, name, kind, is_default }
+    }
+}
+
+fuyu_api::setters!(Output {
+    with_name => name: String,
+    with_kind => kind: OutputKind,
+    with_is_default => is_default: bool,
+});
+
+/// Switch the system's default audio output device.
+///
+/// Only succeeds during a direct user action (`Caller::by_user`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct SetOutput {
+    /// The [`Output::id`] to make the default output.
+    pub id: String,
+}
+
+impl SetOutput {
+    /// Switch the default output to `id`.
+    pub const fn new(id: String) -> Self {
+        Self { id }
+    }
+}
+
 service! {
-    /// Play sounds, read and set the output volume.
+    /// Play sounds, read and set the output volume, and list or switch output devices.
     pub trait Audio as AudioV1 = "audio/v1" {
         /// Start a sound.
         async fn play(Play) -> ();
@@ -188,9 +258,18 @@ service! {
         async fn set_volume(SetVolume) -> ();
         /// Mute or unmute.
         async fn mute(Mute) -> ();
+        /// Active audio output devices, with the current default first when present.
+        async fn outputs(()) -> Vec<Output>;
+        /// Switch the system's default audio output device. Requires a direct user action
+        /// (`Caller::by_user`); background calls fail with `unsupported`, and an unknown or
+        /// disconnected id fails with `not-found`.
+        async fn set_output(SetOutput) -> ();
         /// The output volume and mute state, sent again whenever either changes, or
         /// [`Volume::UNAVAILABLE`] when no output has volume control.
         state volume -> Volume;
+        /// Active audio output devices, sent when subscribing and again whenever a device is
+        /// connected, disconnected, renamed or made the default output.
+        state outputs -> Vec<Output>;
     }
 }
 
@@ -198,18 +277,59 @@ service! {
 #[derive(Default)]
 pub struct FakeAudio {
     state: Mutex<FakeState>,
+    simulate_click: bool,
 }
 
 #[derive(Default)]
 struct FakeState {
     volume: Option<Volume>,
+    outputs: Vec<Output>,
     playing: Vec<String>,
 }
 
+fn sort_fake_outputs(outputs: &mut [Output]) {
+    outputs.sort_by(|left, right| {
+        right
+            .is_default
+            .cmp(&left.is_default)
+            .then_with(|| left.name.to_ascii_lowercase().cmp(&right.name.to_ascii_lowercase()))
+            .then_with(|| left.id.cmp(&right.id))
+    });
+}
+
 impl FakeAudio {
+    /// For fake hosts that do not populate [`Caller::by_user`] on button clicks: treats every
+    /// `set_output` call as user-initiated.
+    pub fn for_clicks() -> Self {
+        Self {
+            simulate_click: true,
+            ..Self::default()
+        }
+    }
+
     /// What the output is from here on; without it volume calls fail with `not-found`.
     pub fn set_output(&self, volume: Volume) {
         self.state().volume = Some(volume);
+    }
+
+    /// The connected output devices from here on.
+    pub fn set_outputs(&self, mut outputs: Vec<Output>) {
+        sort_fake_outputs(&mut outputs);
+        self.state().outputs = outputs;
+    }
+
+    /// The connected output devices currently stored in this fake.
+    pub fn outputs_now(&self) -> Vec<Output> {
+        self.state().outputs.clone()
+    }
+
+    /// The id of the output currently marked as default, when there is one.
+    pub fn default_output(&self) -> Option<String> {
+        self.state()
+            .outputs
+            .iter()
+            .find(|output| output.is_default)
+            .map(|output| output.id.clone())
     }
 
     /// The ids that were started and not stopped.
@@ -263,6 +383,41 @@ impl Audio for FakeAudio {
 
     fn mute(&self, _caller: Caller, request: Mute) -> BoxFuture<'_, Result<(), Failure>> {
         done(self.output(|volume| volume.muted = request.muted).map(drop))
+    }
+
+    fn outputs(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Vec<Output>, Failure>> {
+        done(Ok(self.state().outputs.clone()))
+    }
+
+    fn set_output(
+        &self,
+        caller: Caller,
+        request: SetOutput,
+    ) -> BoxFuture<'_, Result<(), Failure>> {
+        if !self.simulate_click && !caller.by_user {
+            return done(Err(Failure::new(
+                Failure::UNSUPPORTED,
+                "a user action is required",
+            )));
+        }
+        if request.id.is_empty() || request.id.contains('\0') {
+            return done(Err(Failure::new(
+                Failure::BAD_PARAMS,
+                "the output id is empty",
+            )));
+        }
+        let mut state = self.state();
+        if !state.outputs.iter().any(|output| output.id == request.id) {
+            return done(Err(Failure::new(
+                Failure::NOT_FOUND,
+                "no such output device",
+            )));
+        }
+        for output in &mut state.outputs {
+            output.is_default = output.id == request.id;
+        }
+        sort_fake_outputs(&mut state.outputs);
+        done(Ok(()))
     }
 }
 
@@ -337,5 +492,63 @@ mod tests {
         assert!(unavailable_text.contains(r#""unavailable":true"#), "{unavailable_text}");
         let back: Volume = fuyu_api::decode(&unavailable).expect("decode unavailable");
         assert_eq!(back, Volume::UNAVAILABLE);
+    }
+
+    fn ready<T>(mut future: BoxFuture<'_, T>) -> T {
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        match future.as_mut().poll(&mut cx) {
+            std::task::Poll::Ready(value) => value,
+            std::task::Poll::Pending => panic!("fake audio future must be ready"),
+        }
+    }
+
+    #[test]
+    fn output_types_round_trip_and_unknown_kinds_fall_back_to_other() {
+        let device = Output::new(
+            "pods".into(),
+            "AirPods Pro".into(),
+            OutputKind::Bluetooth,
+            true,
+        );
+        let bytes = fuyu_api::encode(&device).expect("encode output");
+        let text = String::from_utf8(bytes.clone()).expect("utf8");
+        assert!(text.contains(r#""isDefault":true"#) && text.contains(r#""kind":"bluetooth""#));
+        assert_eq!(fuyu_api::decode::<Output>(&bytes).expect("decode"), device);
+        let unknown: OutputKind = fuyu_api::decode(br#""spatial-array""#).expect("fallback");
+        assert_eq!(unknown, OutputKind::Other);
+    }
+
+    #[test]
+    fn fake_audio_enforces_by_user_and_switches_default_output() {
+        let audio = FakeAudio::default();
+        audio.set_outputs(vec![
+            Output::new("usb".into(), "USB DAC".into(), OutputKind::Usb, false),
+            Output::new("spk".into(), "Speakers".into(), OutputKind::Speaker, true),
+        ]);
+        let listed = ready(audio.outputs(Caller::default(), ())).expect("outputs");
+        assert_eq!(listed[0].id, "spk");
+
+        let service: &dyn Audio = &audio;
+        let denied = ready(service.set_output(Caller::default(), SetOutput::new("usb".into())));
+        assert_eq!(denied.unwrap_err().code, Failure::UNSUPPORTED);
+        assert_eq!(audio.default_output().as_deref(), Some("spk"));
+
+        let user = Caller::default().with_by_user(true);
+        let empty = ready(service.set_output(user.clone(), SetOutput::new(String::new())));
+        assert_eq!(empty.unwrap_err().code, Failure::BAD_PARAMS);
+        let missing = ready(service.set_output(user.clone(), SetOutput::new("gone".into())));
+        assert_eq!(missing.unwrap_err().code, Failure::NOT_FOUND);
+
+        ready(service.set_output(user, SetOutput::new("usb".into()))).expect("switch");
+        assert_eq!(audio.default_output().as_deref(), Some("usb"));
+        let after = audio.outputs_now();
+        assert!(after[0].is_default && after[0].id == "usb" && !after[1].is_default);
+
+        let clicks = FakeAudio::for_clicks();
+        clicks.set_outputs(after);
+        let click_service: &dyn Audio = &clicks;
+        ready(click_service.set_output(Caller::default(), SetOutput::new("spk".into())))
+            .expect("click");
+        assert_eq!(clicks.default_output().as_deref(), Some("spk"));
     }
 }

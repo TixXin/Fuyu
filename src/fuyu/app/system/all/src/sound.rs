@@ -15,9 +15,14 @@ pub fn sound(kernel: &Kernel, levels: &Levels) -> Result<Arc<Audio>, String> {
         "sound",
         move |plugin| released.release(plugin),
         move |ctx| {
+            let outputs = Arc::clone(&served);
             ctx.provide::<AudioV1>(Arc::new(AudioService(Arc::clone(&served))))
                 .state(AudioV1::volume(), move |_, (), out| {
                     served.watch(Out::new(levels.heard(out.into_parts())))
+                })
+                .by_user()
+                .state(AudioV1::outputs(), move |_, (), out| {
+                    outputs.watch_outputs(out)
                 })
                 .by_user();
             Ok(())

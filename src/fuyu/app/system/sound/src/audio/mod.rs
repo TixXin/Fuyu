@@ -1,3 +1,4 @@
+mod outputs;
 mod rule;
 mod service;
 mod wav;
@@ -41,11 +42,14 @@ use app_system_base::{
     path::from_slash,
     subscription::Subscription,
 };
-use fuyu_system_sound::audio::{MAX_ID, MAX_PLAYING, Mute, Play, SetVolume, Stop, Volume, chime};
+use fuyu_system_sound::audio::{
+    MAX_ID, MAX_PLAYING, Mute, Output, Play, SetOutput, SetVolume, Stop, Volume, chime,
+};
 
 pub use service::AudioService;
 
 pub type Report = Box<dyn FnMut(Volume) + Send>;
+pub type OutputsReport = Box<dyn FnMut(Vec<Output>) + Send>;
 pub type Finished = Box<dyn FnOnce() + Send>;
 
 pub trait Device: Send + Sync {
@@ -53,6 +57,15 @@ pub trait Device: Send + Sync {
     fn set_level(&self, level: f32) -> Result<()>;
     fn set_muted(&self, muted: bool) -> Result<()>;
     fn watch(&self, report: Report) -> Result<Subscription>;
+    fn outputs(&self) -> Result<Vec<Output>> {
+        Err(Error::unsupported("audio outputs are unavailable"))
+    }
+    fn set_output(&self, _id: &str) -> Result<()> {
+        Err(Error::unsupported("switching audio output is unavailable"))
+    }
+    fn watch_outputs(&self, _report: OutputsReport) -> Result<Subscription> {
+        Err(Error::unsupported("watching audio outputs is unavailable"))
+    }
     fn play(
         &self,
         path: &Path,
@@ -145,6 +158,29 @@ impl Audio {
             let heard = Arc::clone(&latest);
             let watch = device.watch(Box::new(move |now| heard.publish(published(now))))?;
             latest.publish_with(|| device.read().ok().map(published));
+            Ok(watch)
+        })
+    }
+
+    pub fn outputs(&self) -> Result<Vec<Output>> {
+        self.device.outputs()
+    }
+
+    pub fn set_output(&self, request: SetOutput) -> Result<()> {
+        if request.id.is_empty() || request.id.contains('\0') {
+            return Err(Error::invalid("the output id is empty"));
+        }
+        let _one_at_a_time = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
+        self.device.set_output(&request.id)
+    }
+
+    pub fn watch_outputs(&self, out: Out<Vec<Output>>) -> Flow {
+        let device = Arc::clone(&self.device);
+        hold(move || {
+            let latest = Latest::new(out);
+            let heard = Arc::clone(&latest);
+            let watch = device.watch_outputs(Box::new(move |now| heard.publish(now)))?;
+            latest.publish_with(|| device.outputs().ok());
             Ok(watch)
         })
     }
