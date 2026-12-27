@@ -179,6 +179,7 @@ impl FreshSettings {
         div().w_full().flex().flex_col().gap(theme.space(Size::L))
             .child(Stack::new("make").fill(Fill::Card).padded(Size::L).gap(Size::M).child(head).children(trouble).children(leaving))
             .child(list)
+            .child(self.carry_card(theme, cx))
             .into_any_element()
     }
 }

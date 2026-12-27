@@ -3,6 +3,7 @@ mod appearance;
 mod backup;
 mod body;
 mod capture;
+mod carry;
 mod changes;
 mod general;
 mod ground;
@@ -99,6 +100,7 @@ pub struct FreshSettings {
     market: market::Market,
     helping: trouble::Helping,
     safe: backup::Safe,
+    carry: carry::Carry,
     reading: Cell<u64>,
     loaded: bool,
     panels: Panels,
@@ -187,6 +189,7 @@ impl FreshSettings {
             market: market::Market::new(Theme::of(cx).lang, window, cx),
             helping: trouble::Helping::default(),
             safe: backup::Safe::default(),
+            carry: carry::Carry::default(),
             reading: Cell::new(0),
             loaded: false,
             panels: Panels::new(window, cx),
