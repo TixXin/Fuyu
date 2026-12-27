@@ -21,12 +21,14 @@ mod pages;
 mod panels;
 mod places;
 mod plugin_about;
+mod plugin_beside;
 mod plugin_edit;
 mod plugins;
 mod save_issues;
 mod size;
 mod themes;
 mod topics;
+mod trail;
 mod trouble;
 #[cfg(test)]
 mod tests;
@@ -112,12 +114,14 @@ pub struct FreshSettings {
     panels: Panels,
     at: SharedString,
     origin: Option<&'static str>,
+    trail: trail::Trail,
     arrive: Arrive,
     stage: Stage,
     shelf: Shelf,
     places: places::Places,
     form: Entity<Form>,
     plugin_form: changes::PluginForm,
+    beside: plugin_beside::Beside,
     rows: Vec<SharedString>,
     bare: bool,
     scroll: ScrollHandle,
@@ -229,11 +233,13 @@ impl FreshSettings {
             panels: Panels::new(window, cx),
             at: pages::HOME.into(),
             origin: None,
+            trail: trail::Trail::default(),
             arrive: Arrive::default(),
             stage,
             shelf: Shelf::new(Theme::of(cx).lang, window, cx),
             places: places::Places::new(Theme::of(cx).lang, window, cx),
             plugin_form: changes::PluginForm::new(&form, None, window, cx),
+            beside: plugin_beside::Beside::new(window, cx),
             form,
             rows: Vec::new(),
             bare: true,
@@ -338,7 +344,8 @@ impl FreshSettings {
             self.pending_scroll = None;
             self.wanted = None;
             self.origin = parent.filter(|&page| self.at == page);
-            self.at = to;
+            let left = std::mem::replace(&mut self.at, to);
+            self.trail.left(left);
             self.look_at_apps();
             self.problem = None;
             self.arrive.start(deeper, cx);
@@ -408,15 +415,20 @@ impl FreshSettings {
             return;
         }
         let back = held.number_of_modifiers() == 1 && (key == "[" && held.platform || key == "left" && held.alt);
+        let ahead = held.number_of_modifiers() == 1 && (key == "]" && held.platform || key == "right" && held.alt);
         let escape = key == "escape" && !held.modified();
-        if !(back || escape) || event.is_held || window.default_prevented() || cx.has_active_drag() || DragOut::is_on(cx) {
+        if !(back || ahead || escape) || event.is_held || window.default_prevented() || cx.has_active_drag() || DragOut::is_on(cx) {
             return;
         }
         let focus = editor_focus(window, cx);
         if focus == EditorFocus::Composing || escape && !matches!(focus, EditorFocus::Floor | EditorFocus::Control) {
             return;
         }
-        self.up(window, cx);
+        if escape {
+            self.up(window, cx);
+        } else {
+            self.step(back, window, cx);
+        }
     }
 
     pub const fn ground(&self) -> Ground {
@@ -457,9 +469,9 @@ impl FreshSettings {
         };
         let card = cards.iter().find(|card| card.plugin == plugin);
         let settings = if self.bare && self.loaded {
-            Text::plain("none", Word::NoPluginSettings.shared(lang)).paint(Tone::Dim).into_any_element()
+            self.beside.is_bare().then(|| Text::plain("none", Word::NoPluginSettings.shared(lang)).paint(Tone::Dim).into_any_element())
         } else {
-            self.form.clone().into_any_element()
+            Some(self.form.clone().into_any_element())
         };
         div()
             .id("page")
@@ -477,7 +489,8 @@ impl FreshSettings {
                     .children(card.map(|card| Stack::new("head").fill(Fill::Card).padded(Size::L).child(self.plugin_head(card, lang, cx))))
                     .children(card.and_then(|card| self.plugin_news(card, theme, cx)))
                     .children(card.and_then(|card| self.plugin_off(card, theme, cx)).filter(|_| !self.bare))
-                    .child(settings)
+                    .children(settings)
+                    .children(self.plugin_beside(theme, cx))
                     .children(card.map(|card| self.plugin_about(card, theme, cx)))),
             )
             .into_any_element()
@@ -553,7 +566,8 @@ impl Render for FreshSettings {
         div()
             .id("fresh-settings")
             .size_full()
-            .on_mouse_down(MouseButton::Navigate(NavigationDirection::Back), cx.listener(|this, _, window, cx| this.up(window, cx)))
+            .on_mouse_down(MouseButton::Navigate(NavigationDirection::Back), cx.listener(|this, _, window, cx| this.step(true, window, cx)))
+            .on_mouse_down(MouseButton::Navigate(NavigationDirection::Forward), cx.listener(|this, _, window, cx| this.step(false, window, cx)))
             .on_key_down(cx.listener(Self::back_key))
             .on_action(|_: &CloseWindow, window, _| window.remove_window())
             .on_action(|_: &MinimizeWindow, window, _| window.minimize_window())

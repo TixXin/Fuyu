@@ -173,7 +173,8 @@ words! {
     KeysPages: "去侧栏第几页", "Go to a page in the sidebar";
     KeysTo: "到", "to";
     KeysSide: "收起或展开侧栏", "Hide or show the sidebar";
-    KeysBack: "回上一层", "Go back one level";
+    KeysBack: "后退、前进", "Back and forward";
+    KeysUp: "回上一层", "Go up one level";
     KeysUndo: "撤销刚才的改动", "Undo the last change";
     TuckHint: "藏起来就是这样，鼠标移到图上看它滑出来", "This is the tucked island. Point at the picture to see it slide out";
     AppsOpen: "正在开着的程序", "Open apps";
@@ -414,6 +415,7 @@ words! {
     Trail: "它碰过什么", "What it touched";
     TrailNothing: "还没有碰过自己以外的东西", "It has not touched anything outside itself";
     PluginNew: "有新版本 {}", "Version {} is out";
+    PluginPlaces: "显示在哪", "Where it shows";
     PluginNeeds: "能配合的插件", "Works with";
     ShowAll: "全部 {} 条", "Show all {}";
     ShowFewer: "收起", "Show fewer";

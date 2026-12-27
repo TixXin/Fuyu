@@ -239,6 +239,7 @@ impl FreshSettings {
         self.bare = made.sections.is_empty();
         self.plugin_form.mount.respec(&self.form, made, &self.known.facts.entries, lang, window, cx);
         self.show_places(cx);
+        self.show_beside(window, cx);
     }
 
     pub(super) fn rest(&mut self) -> impl FnOnce() + Send + 'static {

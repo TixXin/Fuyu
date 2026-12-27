@@ -1,6 +1,7 @@
 mod find;
 mod home;
 mod plan;
+mod steps;
 
 use std::{
     cell::Cell,
@@ -253,6 +254,7 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
             cx.background_executor().timer(frame).await;
         }
     }
+    steps::walk(shown, cx).await?;
     let mut pictures = Vec::new();
     if shot.sixty && let Some((start, keys)) = sixty::keys(shot.page) {
         let mut walk = Walk { shown, shot, frame, keys: Vec::new(), pictures: &mut pictures };
