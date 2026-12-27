@@ -209,6 +209,7 @@ impl Island {
 
     pub(super) fn opened(&mut self, page: Option<&str>, _: &mut Window, cx: &mut Context<Self>) {
         self.visit.opened();
+        self.pace.turned(true, now(cx));
         self.paging.changed(now(cx));
         self.repaint = None;
         self.needs_repaint = false;
@@ -248,6 +249,7 @@ impl Island {
     }
 
     pub(super) fn closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.pace.turned(false, now(cx));
         self.close_notice_panel(cx);
         self.end_resize(cx);
         self.resize.menu = false;

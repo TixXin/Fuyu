@@ -17,6 +17,7 @@ mod look;
 pub(crate) mod mac;
 mod more;
 mod notices;
+mod pace;
 mod page_return;
 mod peek;
 mod paging;
@@ -126,6 +127,7 @@ pub struct Island {
     face: Face,
     big: Face,
     morph: Option<Morph>,
+    pace: pace::Pace,
     plan: Plan,
     column_height: f64,
     bare_width: f64,
@@ -222,6 +224,7 @@ impl Island {
             face: Face::Bar,
             big: Face::Panel,
             morph: None,
+            pace: Default::default(),
             plan: Plan::default(),
             column_height: 0.0,
             bare_width: 0.0,

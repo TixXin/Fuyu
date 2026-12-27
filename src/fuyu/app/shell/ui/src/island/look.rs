@@ -87,7 +87,11 @@ impl Island {
     }
 
     fn keep_moving(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.moving(now(cx), cx) {
+        let moving = self.moving(now(cx), cx);
+        if let Some(note) = self.pace.drawn(moving, now(cx)) {
+            log::info!("{note}");
+        }
+        if moving {
             cx.on_next_frame(window, |_, _, cx| cx.notify());
         } else {
             if self.face != Face::Card {
