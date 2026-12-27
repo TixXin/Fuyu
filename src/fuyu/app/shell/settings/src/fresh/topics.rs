@@ -58,6 +58,9 @@ impl FreshSettings {
             section.fields.retain(|field| !pages::is_placed_at_home(&field.key) && !Self::is_in_about_head(&field.key));
         }
         sections.retain(|section| !section.fields.is_empty());
+        if self.at == SHORTCUTS {
+            sections.sort_by_key(|section| section.fields.iter().any(|field| field.key == crate::row::key("arrows")));
+        }
         sections
     }
 
