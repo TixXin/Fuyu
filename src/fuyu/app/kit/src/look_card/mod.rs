@@ -23,6 +23,8 @@ impl Colors {
     }
 }
 
+type Hover = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+
 #[derive(IntoElement)]
 pub struct LookCard {
     id: ElementId,
@@ -34,11 +36,12 @@ pub struct LookCard {
     focus: Option<FocusHandle>,
     place: Option<(usize, usize)>,
     on_press: Option<Press>,
+    on_hover: Option<Hover>,
 }
 
 impl LookCard {
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, colors: Colors) -> Self {
-        Self { id: id.into(), name: name.into(), colors, family: None, radius: 24.0, picked: false, focus: None, place: None, on_press: None }
+        Self { id: id.into(), name: name.into(), colors, family: None, radius: 24.0, picked: false, focus: None, place: None, on_press: None, on_hover: None }
     }
 
     pub fn family(mut self, family: Option<impl Into<SharedString>>) -> Self {
@@ -56,6 +59,11 @@ impl LookCard {
         self
     }
 
+    pub fn on_hover(mut self, hover: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
+        self.on_hover = Some(Rc::new(hover));
+        self
+    }
+
     pub fn on_press(mut self, press: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_press = Some(Rc::new(press));
         self
@@ -64,7 +72,7 @@ impl LookCard {
 
 impl RenderOnce for LookCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, name, colors, family, radius, picked, focus: held, place, on_press } = self;
+        let Self { id, name, colors, family, radius, picked, focus: held, place, on_press, on_hover } = self;
         let theme = Theme::of(cx);
         let lit = window.use_keyed_state((id.clone(), "lit"), cx, |_, _| Tween::new(f32::from(u8::from(picked))));
         lit.update(cx, |lit, cx| lit.aim(f32::from(u8::from(picked)), cx));
@@ -135,6 +143,7 @@ impl RenderOnce for LookCard {
                 move |style| style.bg(hover)
             })
             .active(|style| style.opacity(0.7))
+            .when_some(on_hover, |made, hover| made.on_hover(move |over, window, cx| hover(*over, window, cx)))
             .when_some(on_press, |made, press| made.on_click(move |_, window, cx| press(window, cx)))
             .child(art)
             .child(label)

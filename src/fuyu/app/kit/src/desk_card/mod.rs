@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, App, Bounds, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, Size, StatefulInteractiveElement, Styled, Window, div};
 
-use crate::{control::{Choose, Press, Tip}, popup::watch_bounds, theme::{Theme, scope, unit}};
+use crate::{control::{Choose, Press, Tip}, popup::watch_bounds, theme::{Theme, scope, unit}, tween::Tween};
 
 use dock::Dock;
 use shine::Shine;
@@ -30,6 +30,33 @@ struct Mark {
     key: SharedString,
     spot: Spot,
     hover: Hover,
+}
+
+struct Worn {
+    from: Rc<Theme>,
+    to: Rc<Theme>,
+    along: Tween,
+}
+
+impl Worn {
+    fn new(theme: Rc<Theme>) -> Self {
+        Self { from: Rc::clone(&theme), to: theme, along: Tween::new(1.0) }
+    }
+
+    fn wear(&mut self, theme: Rc<Theme>, window: &Window, cx: &App) -> Rc<Theme> {
+        if self.to.colors != theme.colors {
+            self.from = self.now(window, cx);
+            self.along = Tween::new(0.0);
+            self.along.aim(1.0, cx);
+        }
+        self.to = theme;
+        self.now(window, cx)
+    }
+
+    fn now(&self, window: &Window, cx: &App) -> Rc<Theme> {
+        let part = self.along.now(window, cx);
+        if part < 1.0 { Rc::new(self.from.between(&self.to, part)) } else { Rc::clone(&self.to) }
+    }
 }
 
 #[derive(IntoElement)]
@@ -123,6 +150,8 @@ impl RenderOnce for DeskCard {
         let shown = size.zip(picture).map(|(size, draw)| {
             let inside = draw(size, window, cx);
             let theme = theme.unwrap_or_else(|| Rc::clone(&around));
+            let worn = window.use_keyed_state((id.clone(), "worn"), cx, |_, _| Worn::new(Rc::clone(&theme)));
+            let theme = worn.update(cx, |worn, cx| worn.wear(theme, window, cx));
             div().absolute().inset_0().child(scope(theme, div().size_full().child(inside)).still())
         });
         let spot = spot.map(|Spot { at, name, press }| {

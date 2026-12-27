@@ -124,6 +124,7 @@ pub struct FreshSettings {
     wanted: Option<SharedString>,
     traced: Option<String>,
     worn: Option<themes::Worn>,
+    tried: Option<&'static app_shell_core::settings::Preset>,
     busy: HashMap<String, bool>,
     problem: Option<changes::Problem>,
     changes: u64,
@@ -239,6 +240,7 @@ impl FreshSettings {
             wanted: None,
             traced: None,
             worn: None,
+            tried: None,
             busy: HashMap::new(),
             problem: None,
             changes: 0,
@@ -327,6 +329,7 @@ impl FreshSettings {
             self.send_typed(window, cx);
             self.appearance.leave();
             self.worn = None;
+            self.tried = None;
             self.leave_topic();
             self.pending_scroll = None;
             self.wanted = None;

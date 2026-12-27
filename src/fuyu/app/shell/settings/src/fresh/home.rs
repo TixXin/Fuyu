@@ -132,7 +132,7 @@ impl FreshSettings {
         let is_open = island.read(cx).is_open();
         let dock = if has_dock { DeskCard::DOCK } else { 0.0 };
         let (drawn, turned, pressed) = (island.clone(), island.clone(), island.clone());
-        card = card.picture(Theme::of(cx), move |size, _, cx| {
+        card = card.picture(self.picture_theme(cx), move |size, _, cx| {
             let room = (f32::from(size.width), f32::from(size.height) - dock * one);
             drawn.update(cx, |island, cx| island.draw_picture_in(room, cx));
             drawn.clone().into_any_element()

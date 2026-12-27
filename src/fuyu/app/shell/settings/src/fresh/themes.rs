@@ -1,12 +1,14 @@
+use std::rc::Rc;
+
 use app_kit::{
-    Size, Theme, Tone,
+    Look, Size, Spec, Theme, Tone,
     button::{Button, ButtonStyle},
     look_card::{Colors, LookCard, LookWall},
     side_shell::SideShell,
     text::Text,
 };
-use app_shell_core::settings::{LookSettings, PRESETS, Preset};
-use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, Window, div};
+use app_shell_core::settings::{LookSettings, PRESETS, Preset, Shade};
+use gpui::{AnyElement, App, Context, IntoElement, ParentElement, Styled, Window, div};
 
 use super::FreshSettings;
 use crate::{Source, Word, row::say};
@@ -75,6 +77,30 @@ impl FreshSettings {
         cx.notify();
     }
 
+    fn try_on(&mut self, preset: &'static Preset, over: bool, cx: &mut Context<Self>) {
+        let next = if over { Some(preset) } else { self.tried.filter(|tried| tried.id != preset.id) };
+        if self.tried != next {
+            self.tried = next;
+            cx.notify();
+        }
+    }
+
+    pub(super) fn picture_theme(&self, cx: &App) -> Rc<Theme> {
+        let around = Theme::of(cx);
+        let Some(preset) = self.tried.filter(|_| self.at == crate::pages::LOOK) else { return around };
+        Rc::new(Theme::new(&Spec {
+            look: if preset.shade == Shade::Light { Look::Light } else { Look::Dark },
+            lang: around.lang,
+            base: preset.base,
+            accent: preset.accent,
+            font: preset.face.family(&self.known.facts.fonts).map(Into::into),
+            font_scale: around.font_scale,
+            zone: around.zone.clone(),
+            contrast: around.contrast,
+            ..Spec::default()
+        }))
+    }
+
     fn take_off(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(Worn { look, radius }) = self.worn.take() else { return };
         put_back(&mut self.known.look.shown, &look);
@@ -92,12 +118,15 @@ impl FreshSettings {
         let fonts = &self.known.facts.fonts;
         let worn = PRESETS.iter().find(|preset| look.wears(preset));
         let cards = PRESETS.iter().map(|preset| {
-            let this = cx.weak_entity();
+            let (this, tried) = (cx.weak_entity(), cx.weak_entity());
             let colors = Colors { base: preset.base.unwrap_or(USUAL.base), accent: preset.accent.unwrap_or(USUAL.accent) };
             LookCard::new(preset.id, say(preset.name, lang), colors)
                 .family(preset.face.family(fonts))
                 .radius(preset.radius as f32)
                 .picked(worn.is_some_and(|worn| worn.id == preset.id))
+                .on_hover(move |over, _, cx| {
+                    let _ = tried.update(cx, |this, cx| this.try_on(preset, over, cx));
+                })
                 .on_press(move |window, cx| {
                     let _ = this.update(cx, |this, cx| this.put_on(preset, window, cx));
                 })
