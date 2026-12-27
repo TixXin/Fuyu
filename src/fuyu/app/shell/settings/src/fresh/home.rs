@@ -4,6 +4,7 @@ mod link;
 mod panel;
 mod save;
 mod tabs;
+mod tuck;
 
 use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
 
@@ -59,6 +60,7 @@ pub(super) struct Stage {
     revision: u64,
     aim: Option<SharedString>,
     desk_at: Rc<Cell<Bounds<Pixels>>>,
+    is_out: bool,
 }
 
 fn image(picture: Picture) -> Option<Arc<RenderImage>> {
@@ -99,6 +101,7 @@ impl Stage {
             revision: 0,
             aim: None,
             desk_at: Rc::default(),
+            is_out: false,
         }
     }
 
@@ -124,10 +127,14 @@ impl Stage {
 }
 
 impl FreshSettings {
+    fn bare_desk(&self, tall: f32, cx: &App) -> DeskCard {
+        DeskCard::new("desk", Word::StageName.shared(Theme::of(cx).lang), tall).wall(self.stage.wall.clone())
+    }
+
     fn desk(&self, theme: &Rc<Theme>, tall: f32, has_dock: bool, window: &Window, cx: &Context<Self>) -> DeskCard {
         let lang = theme.lang;
         let one = f32::from(window.rem_size()) / 16.0;
-        let mut card = DeskCard::new("desk", Word::StageName.shared(lang), tall).wall(self.stage.wall.clone());
+        let mut card = self.bare_desk(tall, cx);
         let Some(island) = &self.stage.island else { return card };
         let is_open = island.read(cx).is_open();
         let dock = if has_dock { DeskCard::DOCK } else { 0.0 };
@@ -188,6 +195,9 @@ impl FreshSettings {
 
     pub(super) fn stage_strip(&self, theme: &Rc<Theme>, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
         self.stage.island.as_ref()?;
+        if self.at == "tuck" {
+            return self.tuck_strip(theme, cx);
+        }
         let (tall, has_dock): (f32, bool) = match self.at.as_ref() {
             crate::pages::LOOK | "bar" => (104.0, false),
             "panel" => (268.0, false),

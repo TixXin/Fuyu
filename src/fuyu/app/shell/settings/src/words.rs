@@ -152,6 +152,7 @@ words! {
     KeysSide: "收起或展开侧栏", "Hide or show the sidebar";
     KeysBack: "回上一层", "Go back one level";
     KeysUndo: "撤销刚才的改动", "Undo the last change";
+    TuckHint: "藏起来就是这样，鼠标移到图上看它滑出来", "This is the tucked island. Point at the picture to see it slide out";
     Themes: "主题", "Themes";
     ThemesOwn: "现在是你自己调的", "Now showing your own mix";
     TabBackup: "备份", "Backups";
