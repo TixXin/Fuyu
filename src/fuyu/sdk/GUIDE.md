@@ -488,7 +488,7 @@ form([Section {
 | `Switches { options, on, least }` | 一组开关，至少开着 `least` 个 | 开着的值的字符串数组 |
 | `Weekdays { values }` | 选星期几 | 数字数组，1 是周一、7 是周日 |
 
-`Path` 只把用户挑中的路径交给你，主程序不替插件读里面的东西。
+`Path` 适合在表单里填一个文件或目录，主程序不替插件读文件。要记住配置，在清单的 `settings` 里用 `file` 或 `folder`。侧边栏里点「导入」多选文件，或点「另存为」选位置，见[用按钮打开系统文件选择框](#用按钮打开系统文件选择框)。
 
 `Shortcut { value, trouble }` 交回的写法和 `hotkey/v1` 一样，空字符串是清掉了。被别的程序占了就把原因写进 `trouble`。自己注册了全局快捷键的插件，录键时要先撤掉，不然按到的键录不进来：
 
@@ -895,6 +895,7 @@ cx.put_line("peek", &line);
 屏幕左右边上拉开的抽屉。用户在设置的「侧边翼」页打开，再把页放过去，默认关。
 
 - 岛的页（`island.page/v2`）不用改就能放过去，动作、`visible` 都一样。`env.frame()` 是抽屉里能画的大小，和岛上不同，别写死宽度。
+- 页内按钮要选文件、目录或保存位置，见[系统文件选择框](#用按钮打开系统文件选择框)。
 - 想在图标条上放一个按钮，`points` 里写一条，`command` 是自己 `commands` 里的 id，点了就执行它。每个插件最多 4 个，所有插件一共显示 6 个。没写 `command` 或对不上的不显示。
 
 ```toml
@@ -1641,6 +1642,57 @@ cx.run(notices.show({
 - 系统确认后回 `shown`。勿扰、关了打扰、锁屏、无法确认锁屏状态、系统拒绝或迟迟没有回音时回 `unavailable`。同一插件的同一 id 同时只走一个出口。每个插件最多保留 50 条活动通知和待确认点击，合计到上限时先关闭不用的通知。岛内仍用 `cx.banner`。普通定时继续用 `timer.due` 和 `timer.acted`。
 - `acted` 只给原插件。点正文时 `action` 为空，按钮给原来的动作名。`seq` 对应回执的 `revision`。晚到的旧按钮会被丢弃。插件没收完就退出，下次订阅时补送。要跨崩溃去重，请随业务状态记下已处理的 `seq`。
 - Rust 测试挂 `FakeServices`、`FakeIntents`、`FakeNotifications`，用 `fake.emit` 发变化和点击。Node 测试用 `const bus = new FakeBus(host)`，在 `host.start()` 前设置 `bus.targets` 和 `bus.setService(...)`，用 `bus.press(id, seq, action)` 模拟点击。
+
+### 用按钮打开系统文件选择框
+
+在 `Cargo.toml` 的 `[package.metadata.fuyu]` 里写 `uses = ["dialog/v1"]`，已有列表就追加。保留 `fuyu-plugin` 和开了 `derive` 的 `serde`。在 `[dependencies]` 加 `fuyu-system-integration = { path = "<sdk>/system/integration" }`，换成自己的 SDK 路径。
+
+见[选择框专题](../../../docs/plugins/next/dialog.md)和[三按钮示例](examples/dialog/src/lib.rs)。下面沿用它的[文案](examples/dialog/text/)，演示两扇窗各自接收多选结果。在 `view` 里画 `view::button(env.t("files")).on(Act::Files)`，按 `self.status.get(surface)` 显示结果。
+
+- `Act` 留两项，`Files` 和 `Chosen(Surface, u64, Result<Option<Vec<String>>, Failure>)`。`Surface`、`Failure` 和 `Cx` 都从 `fuyu_plugin` 引入。
+- 从 `std::collections` 引入 `BTreeMap`。给状态加 `next: u64`、`pending: BTreeMap<Surface, u64>` 和 `status: BTreeMap<Surface, String>`，各标 `#[serde(skip)]`。
+
+```rust
+fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
+    use fuyu_plugin::api::Caller;
+    use fuyu_system_integration::dialog::{Dialog, DialogV1, OpenFiles};
+    match act {
+        Act::Files => {
+            let Some(source) = cx.surface().cloned() else { return };
+            if self.pending.contains_key(&source) { return; }
+            self.next += 1;
+            let n = self.next;
+            self.pending.insert(source.clone(), n);
+            let dialog = cx.client::<DialogV1>();
+            cx.run(async move {
+                dialog.open_files(Caller::default(), OpenFiles::new().with_multiple(true)).await
+            }, move |result| Act::Chosen(source, n, result));
+        }
+        Act::Chosen(source, n, result) => {
+            if self.pending.get(&source) != Some(&n) { return; }
+            self.pending.remove(&source);
+            if !cx.is_visible(&source) { return; }
+            let text = match result {
+                Ok(Some(paths)) => cx.tf("selected", &[("count", &paths.len())]),
+                Ok(None) => cx.t("cancelled").to_owned(),
+                Err(e) if e.is("busy") => cx.t("busy").to_owned(),
+                Err(e) if e.is("cancelled") => return,
+                Err(_) => cx.t("failed").to_owned(),
+            };
+            self.status.insert(source, text);
+        }
+    }
+}
+```
+
+两窗按钮同名时，按原 `Surface`（完整 id 和实例都保留）和操作编号接收。任务回来时 `cx.surface()` 为空，别按焦点猜。`visible` 收到 `false` 时从两张表移除该页，保留 `next`，重开后就能丢掉旧答复。用假主程序时先 `host.show(&page)` 再点。
+
+另两个按钮的结果动作都收 `Result<Option<String>, Failure>`。选目录用 `dialog.open_folder(Caller::default(), ()).await`。选保存位置从同一模块引入 `SaveFile`，在 `act` 里取 `let request = SaveFile::new(cx.t("suggested"));`，再在任务里调 `dialog.save_file(Caller::default(), request).await`。建议名只给文件名。选择框只返回用户最终确认的路径，另行写入成功后才算保存成功。
+
+- 在按钮的 `act` 里直接发起。主程序填写调用者，只认 10 秒内的用户动作。动作缺失、过期或缺插件身份报 `unsupported`。三个方法各最多等 300 秒，上层时限可能更短，超时报 `timeout`。
+- `Ok(None)` 是用户取消。已有插件选择框时新请求报 `busy`，不排队。服务或窗口不可用、界面断开可报 `not-ready`。停用或重载会取消等待（`cancelled`），旧实例未必收到回调。丢弃等待中的调用也会撤销请求。
+- 系统框不保证挂在发起窗口。关窗或停用后它可能还开着，关掉前其他请求仍可能报 `busy`。别自动重试，也别把旧答复交给新实例。
+- 返回绝对路径。Windows 保留盘符和网络路径开头的双斜杠，如 `C:/照片/甲.png`、`//nas/共享/甲.png`。Mac 能否选文件包由系统决定，返回的 `.app` 路径不展开。超过 256 项或路径合计超过 512 KiB（UTF-8）整批报 `too-large`。对照 [Rust 契约](system/integration/src/dialog.rs)和 [Node 写法](node/GUIDE.md#用按钮打开系统文件选择框)。
 
 ### 打开网址和文件 `ShellIntegrationV1`
 
@@ -2391,4 +2443,3 @@ cx.run(async move {
 - Markdown 不会替插件下载网络图片。单独的 `image` 节点支持符合第 4 节要求的 HTTPS 网址。
 - 插件不能主动开关弹层。提示条跟着页面显示。没查到全岛共用的提示条，也没查到任意块的右键菜单。
 - 设置页不能改 `password`，可以在自己的页面用表单的 `Secret`。没查到插件任意改写用户设置的接口。
-- 没查到供插件随时弹出系统文件选择框的服务。表单可以用 `Path`，设置项可以用 `file`、`folder`。
