@@ -1,20 +1,25 @@
+mod tea;
+
 use std::sync::Arc;
 
+use app_kernel::PluginRecord;
 use app_kit::{
     Lang, Spec, Theme,
     form::{Field, Value},
     install,
 };
 use app_shell_core::desktop::{frame::Frame, ground::Home, settings::Saved};
-use gpui::{Role, TestAppContext, px, size};
+use fuyu_api::PluginRuntime;
+use gpui::{Role, TestAppContext, VisualTestContext, accesskit::Toggled, px, size};
+use tea::{ID, with_tea};
 
 use super::{
     lock,
-    source::{Said, Told, facts, offer},
-    window::{press, wait},
+    source::{Said, Told, offer},
+    window::{nodes, press, wait},
 };
 use crate::{
-    Facts, SettingsWindow, Target,
+    SettingsWindow, Source, Target, Word,
     desktop::{sections, store},
     pages::DESKTOP,
 };
@@ -66,32 +71,94 @@ fn the_page_says_how_many_old_cards_wait() {
     assert!(hint(1, Lang::En).is_ascii());
 }
 
-#[gpui::test]
-fn a_switch_on_the_page_keeps_where_a_card_was_dragged_meanwhile(cx: &mut TestAppContext) {
-    let told = Arc::new(Told::default());
-    *lock(&told.facts) = Facts {
-        widgets: vec![offer("tea#card"), offer("tea#pot")],
-        ..facts()
-    };
+fn turn_on(cx: &mut TestAppContext, source: Arc<dyn Source>) -> &mut VisualTestContext {
     let spec = Spec {
         lang: Lang::En,
         ..Spec::default()
     };
     cx.update(|cx| install(Theme::new(&spec), cx));
-    let given = Arc::clone(&told);
     let (_, cx) = cx.add_window_view(|window, cx| {
-        SettingsWindow::new(given, Target::Page(DESKTOP), window, cx)
+        SettingsWindow::new(source, Target::Page(DESKTOP), window, cx)
     });
     cx.simulate_resize(size(px(980.0), px(900.0)));
     cx.simulate_accessibility_activation();
     wait(cx);
     press(cx, Role::Switch, "Show widgets on the desktop");
-    let place = Frame { left: 40.0, top: 56.0, width: 208.0, height: 144.0 };
-    let pot = lock(&told.desktop).cards.add("tea", "pot", Home::default(), place);
-    press(cx, Role::Switch, "tea#card");
-    let kept = lock(&told.desktop).clone();
-    assert!(kept.settings.on && kept.cards.has("tea", "card"));
-    let pot = kept.cards.get(&pot.expect("added")).expect("still there");
-    assert_eq!(pot.frame, place);
-    assert_eq!(told.take().last(), Some(&Said::Desktop(kept.clone())));
+    cx
+}
+
+const PLACE: Frame = Frame::new(40.0, 56.0, 208.0, 144.0);
+const CARD: &str = "Tea · Card";
+
+fn press_card(cx: &mut VisualTestContext, expected: Toggled) {
+    press(cx, Role::Switch, CARD);
+    let all = nodes(cx);
+    let not_saved = Word::NotSaved.text(Lang::En);
+    let refused = all.iter().any(|node| {
+        node.role() == Role::Alert && node.label().is_some_and(|text| text.starts_with(not_saved))
+    });
+    assert_eq!(refused, expected == Toggled::False);
+    let card = all.iter().find(|node| {
+        node.role() == Role::Switch && node.label() == Some(CARD)
+    });
+    assert_eq!(card.expect("card switch").toggled(), Some(expected));
+}
+
+fn check_drag(cx: &mut TestAppContext, kind: PluginRuntime) {
+    with_tea(kind, |desk, preferences, writes| {
+        let states = desk.plugin_states().expect("plugin states");
+        let Some(PluginRecord::Installed(owner)) = states.get(ID) else {
+            panic!("没有安装 {ID}");
+        };
+        assert_eq!(owner.runtime, kind);
+        for widget in ["card", "pot"] {
+            assert_eq!(owner.declares_widget(widget), Some(true));
+        }
+        let cx = turn_on(cx, desk.clone());
+        let mut on = Saved::default();
+        on.settings.on = true;
+        assert_eq!(desk.desktop(), (on.clone(), None));
+
+        let mut moved = on.clone();
+        let pot = moved.cards.add(ID, "pot", Home::default(), PLACE).expect("added");
+        preferences.set("desktop", &moved).unwrap();
+        press_card(cx, Toggled::True);
+
+        let (kept, trouble) = desk.desktop();
+        assert_eq!(trouble, None);
+        assert!(kept.settings.on && kept.cards.has(ID, "card"));
+        assert_eq!(kept.cards.items.len(), 2);
+        let pot = kept.cards.get(&pot).expect("still there");
+        assert_eq!(pot.plugin, ID);
+        assert_eq!(pot.widget, "pot");
+        assert_eq!(pot.frame, PLACE);
+        assert_eq!(writes.try_iter().collect::<Vec<_>>(), [on, moved, kept]);
+    });
+}
+
+#[gpui::test]
+fn a_switch_on_the_page_keeps_where_a_card_was_dragged_meanwhile(cx: &mut TestAppContext) {
+    check_drag(cx, PluginRuntime::Rust);
+}
+
+#[gpui::test]
+fn a_node_widget_switch_also_keeps_the_concurrent_drag(cx: &mut TestAppContext) {
+    check_drag(cx, PluginRuntime::Node);
+}
+
+#[gpui::test]
+fn visible_widgets_without_provider_identity_cannot_overwrite_a_drag(cx: &mut TestAppContext) {
+    with_tea(PluginRuntime::Rust, |desk, _, _| {
+        let told = Arc::new(Told::default());
+        *lock(&told.facts) = desk.facts();
+        let cx = turn_on(cx, told.clone());
+        let mut moved = Saved::default();
+        moved.settings.on = true;
+        assert_eq!(told.take(), [Said::Desktop(moved.clone())]);
+        moved.cards.add(ID, "pot", Home::default(), PLACE).unwrap();
+        *lock(&told.desktop) = moved.clone();
+        press_card(cx, Toggled::False);
+        assert_eq!(told.desktop(), (moved, None));
+        assert!(told.take().is_empty());
+    });
 }

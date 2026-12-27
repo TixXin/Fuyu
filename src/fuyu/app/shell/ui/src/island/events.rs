@@ -10,14 +10,14 @@ use app_shell_core::{
         focus::{DWELL_MS, FocusMove, Pointer},
         session::{Change, HoverRules, OpenedBy},
     },
-    pages::start::{Opening, active_page},
+    pages::start::{Opening, StartPage, active_page},
 };
 use app_shell_native::Reason;
 use futures::channel::oneshot;
 use gpui::{Context, MouseDownEvent, Pixels, Point, ScrollHandle, SharedString, Window, px};
 
-use super::{Face, Island, now};
-use crate::{drag::is_beyond, host::Deed, panel::Pulse};
+use super::{Face, Island, now, trail::{Drawn, Slot, TrailRoute}};
+use crate::{TrailReply, drag::is_beyond, host::Deed, panel::Pulse};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ask {
@@ -87,6 +87,7 @@ impl Island {
         self.give_way(window, cx);
         self.peek_sync(now(cx));
         self.note_tuck(cx);
+        self.check_trail_layer(window, cx);
         self.follow_presses();
         self.turn_lines(cx);
         self.watch_quiet(now(cx));
@@ -97,23 +98,38 @@ impl Island {
         cx.notify();
     }
 
-    fn follow_presses(&mut self) {
+    fn wants_presses(&self) -> bool {
         let passes = self.desk.banners().shown().is_some_and(|one| !one.stays());
-        let wanted = self.is_open() || self.lists_more() || self.shows_peek() || passes;
+        !self.is_hidden() && (self.is_open() || self.lists_more() || self.shows_peek() || passes)
+    }
+
+    pub(crate) fn accepts_presses(&self, window: &Window) -> bool {
+        self.follows_presses
+            && self.wants_presses()
+            && self.window.get() == Some(window.window_handle())
+            && self.relay != Some(window.window_handle())
+            && self.drawn.is_some()
+    }
+
+    pub(crate) fn follow_presses(&mut self) {
+        let wanted = self.wants_presses();
         if wanted != self.follows_presses
             && let Some(signals) = self.seat.as_ref().and_then(|seat| seat.signals.as_ref())
         {
-            signals.follow_presses(wanted);
-            self.follows_presses = wanted;
+            self.follows_presses = signals.follow_presses(wanted) && wanted;
         }
     }
 
     fn live_page(&self) -> Option<SharedString> {
+        if self.settings.start != StartPage::Active {
+            return None;
+        }
         let line = self.line_page();
-        let plan = &self.plan;
-        let bar = [&plan.center, &plan.left, &plan.right, &plan.more];
-        let shown = bar.into_iter().flatten();
-        let mut live: Vec<_> = shown.filter_map(|at| self.trail.get(*at)).collect();
+        let mut live = self
+            .peek
+            .item_spots
+            .borrow()
+            .live_entries(&self.trail, &self.settings);
         live.sort_by_key(|entry| std::cmp::Reverse(self.desk.lane(&entry.plugin, entry.lane)));
         let live = live
             .into_iter()
@@ -479,6 +495,10 @@ impl Island {
 
     fn pointer(&mut self, inside: bool, window: &mut Window, cx: &mut Context<Self>) {
         if inside == self.session.is_hovering() {
+            if !inside && self.listing {
+                self.listing = false;
+                self.changed(window, cx);
+            }
             return;
         }
         let at = now(cx);
@@ -566,7 +586,8 @@ impl Island {
     }
 
     pub fn pressed_outside(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.back_one_layer(window, cx) {
+        self.cancel_trail();
+        if self.is_hidden() || self.back_one_layer(window, cx) {
             return;
         }
         if self.is_open() {
@@ -619,25 +640,48 @@ impl Island {
 
     pub(crate) fn trail_pressed(
         &mut self,
-        key: &SharedString,
+        drawn: &Drawn,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.put.was_dragged() {
+        if !self.current_trail(drawn, window, cx) {
             return;
         }
-        if key.as_ref() == super::notices::QUIET {
-            self.host.toggle_notices(cx);
-            return;
-        }
-        let page = self
-            .trail
-            .iter()
-            .find(|entry| entry.key == *key)
-            .and_then(|entry| entry.page.clone());
-        self.tell(Deed::TrailPressed { key: key.clone() }, cx);
+        let page = match &drawn.route {
+            TrailRoute::Rejected if drawn.local() => {
+                self.host.toggle_notices(cx);
+                None
+            }
+            TrailRoute::Rejected => return,
+            TrailRoute::Legacy => {
+                self.tell(Deed::TrailPressed { key: drawn.key.clone() }, cx);
+                drawn.page.as_ref()
+            }
+            TrailRoute::Bound(target) => match self.host.try_trail(target, cx) {
+                TrailReply::Rejected => return,
+                TrailReply::Accepted => None,
+                TrailReply::Open(page) => {
+                    if target.page() != Some(&page) || !self.current_trail(drawn, window, cx) {
+                        return;
+                    }
+                    target.page()
+                }
+            },
+        };
+        let more = matches!(drawn.slot, Slot::More(_));
         if let Some(page) = page {
-            self.open_at(Some(&page), OpenedBy::Click, window, cx);
+            if !self.book().is_enabled(page) || self.settings.layout.is_hidden(page) {
+                return;
+            }
+            if self.book().is_shown(page) {
+                self.open_at(Some(page), OpenedBy::Click, window, cx);
+            } else if !self.host.opens_beside(page, true, cx) {
+                return;
+            }
+        }
+        if more && !self.is_open() {
+            self.listing = false;
+            self.changed(window, cx);
         }
     }
 
@@ -654,6 +698,7 @@ impl Island {
         self.lights.signals.stop(plugin);
         self.banner_notes.retain(|((owner, _), _)| owner != plugin);
         self.trail.retain(|entry| entry.plugin != plugin);
+        self.recheck_trail();
         self.drop_headers(plugin);
         self.drop_lines(plugin, cx);
         self.drop_hovers(plugin, cx);

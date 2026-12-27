@@ -46,17 +46,36 @@ words! {
     Unpin: "取消固定", "Stop keeping open";
     Dismiss: "知道了", "Dismiss";
     MoreBelow: "往下还有", "More below";
+    ReadToEnd: "先读到末尾", "Read to end";
+    AtEndWait: "已到底，请稍候", "At end. Please wait.";
+    WaitBriefly: "请稍候", "Please wait";
+    AnswerDisabled: "已停用", "Disabled";
+    ConfirmAgain: "再按一次确认", "Press again to confirm";
     Starting: "加载中", "Loading";
     Stuck: "没反应", "Not responding";
     StuckHint: "这个插件停下了，重试会重新启动它", "This plugin has stopped. Retry starts it again.";
     Retry: "重试", "Retry";
-    NoPages: "还没有插件", "No plugins yet";
-    NoPagesHint: "装上插件以后，它们的页会出现在这里", "Pages from your plugins will show up here";
+    NoPages: "暂无可显示的页面", "No pages to show";
+    NoPagesHint: "可在设置中查看页面和插件", "Check your pages and plugins in Settings.";
+    PagesHidden: "所有页面都已隐藏", "All pages are hidden";
+    ShowPagesHint: "在设置的「展开面板」里选要显示的页面", "Choose pages in Settings under Open panel.";
+    OpenSettings: "打开设置", "Open Settings";
+    PagesLeft: "页面在左翼", "Pages are in the left panel";
+    PagesRight: "页面在右翼", "Pages are in the right panel";
+    PagesBoth: "页面在左右两翼", "Pages are in both side panels";
+    OtherPagesHidden: "其余页面已隐藏", "Other pages are hidden.";
     NoWingPages: "这一侧还没有页面", "Nothing on this side yet";
     NoWingPagesHint: "在设置里选几个插件的页面放到这里", "Pick the plugin pages to keep here in Settings";
     ChoosePages: "选页面", "Choose pages";
     HoverPreview: "悬停预览", "Hover preview";
     TodaySummary: "今日一切就绪 · 点击展开", "All clear today - click to open";
+}
+
+pub fn same_title(index: usize, count: usize, lang: Lang) -> SharedString {
+    match lang {
+        Lang::Zh => format!("同名页 {index}/{count}").into(),
+        Lang::En => format!("{index} of {count} with this title").into(),
+    }
 }
 
 pub fn turn_to(forward: bool, page: &str, lang: Lang) -> SharedString {
@@ -79,6 +98,13 @@ pub fn more_banners(count: usize, lang: Lang) -> SharedString {
     match lang {
         Lang::Zh => format!("还有 {count} 条").into(),
         Lang::En => format!("{count} more").into(),
+    }
+}
+
+pub fn close_with(label: &str, lang: Lang) -> SharedString {
+    match lang {
+        Lang::Zh => format!("关闭并选择「{label}」").into(),
+        Lang::En => format!("Close ({label})").into(),
     }
 }
 

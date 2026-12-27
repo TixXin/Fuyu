@@ -5,7 +5,7 @@ use std::{collections::HashMap, rc::Rc, time::Duration};
 use gpui::{AnimationExt, AnyElement, App, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, relative, transparent_black};
 use jiff::tz::TimeZone;
 
-use crate::{button::{Button, ButtonStyle}, control::{Choose, Edged, FADED, Lettered, Ring, Tip, by_keyboard, even_digits}, live::{now_ms, wake_in}, theme::{lively, Paint, Radius, Size, Theme, Tone, unit}, words::{Lang, Word}};
+use crate::{button::{Button, ButtonStyle}, control::{Choose, Cut, Edged, FADED, Lettered, Ring, Tip, by_keyboard, even_digits}, live::{now_ms, wake_in}, theme::{lively, Paint, Radius, Size, Theme, Tone, unit}, words::{Lang, Word}};
 
 pub use day::{Day, Month, WeekStart};
 
@@ -196,7 +196,7 @@ impl Cell<'_> {
         });
         let dots = div().h(unit(DOT)).flex().justify_center().gap(unit(2.0)).children(self.note.into_iter().flat_map(|note| note.dots.iter().take(DOTS)).map(|paint| div().size(unit(DOT)).rounded_full().bg(on(theme.paint(*paint)))));
         let text = (!self.compact).then(|| {
-            div().mx(unit(-SPILL)).h(theme.line_height(Size::Xs)).text_center().sized(theme, Size::Xs).children(self.note.map(|note| div().w_full().truncate().text_color(on(theme.paint(note.paint))).child(note.text.clone())))
+            div().mx(unit(-SPILL)).h(theme.line_height(Size::Xs)).text_center().sized(theme, Size::Xs).children(self.note.map(|note| div().w_full().cut().text_color(on(theme.paint(note.paint))).child(note.text.clone())))
         });
         let face = div()
             .relative()
@@ -337,7 +337,7 @@ fn header(month: Month, home: bool, now: Day, cursor: Day, hand: &Hand, theme: &
         .items_center()
         .gap(unit(2.0))
         .pb(theme.space(Size::Xs))
-        .child(div().id("title").role(Role::Heading).aria_label(month.title(lang)).flex_1().min_w_0().truncate().pl(unit(6.0)).font_weight(FontWeight::SEMIBOLD).child(month.title(lang)))
+        .child(div().id("title").role(Role::Heading).aria_label(month.title(lang)).flex_1().min_w_0().cut().pl(unit(6.0)).font_weight(FontWeight::SEMIBOLD).child(month.title(lang)))
         .when(!home && hand.within(Month::of(now)), |made| {
             made.child(Button::new("today", Word::Today.shared(lang)).style(ButtonStyle::Ghost).size(Size::S).on_press(move |window, cx| {
                 back.go(now, window, cx);

@@ -97,7 +97,8 @@ impl Bridge {
         window: &mut Window,
         cx: &mut Context<SettingsWindow>,
     ) {
-        settings.connect_view_host(self.settings_host(kernel), window, cx);
+        settings.connect_view_host(self.settings_host(kernel.clone()), window, cx);
+        settings.connect_plugin_options(move |plugin, query| kernel.settings_options(plugin, query), window, cx);
     }
 
     pub(crate) fn settings_host(&self, kernel: Arc<Kernel>) -> ViewHost {

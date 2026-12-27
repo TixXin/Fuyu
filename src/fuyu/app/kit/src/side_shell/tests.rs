@@ -24,6 +24,8 @@ fn the_sidebar_hides_and_a_hidden_one_opens_on_the_side_it_moves_to(cx: &mut Tes
             div()
         })
     });
+    cx.simulate_resize(size(px(980.0), px(420.0)));
+    cx.run_until_parked();
     assert_eq!(cx.need(Role::Button, "收起侧栏").is_expanded(), Some(true));
     cx.press(Role::Button, "收起侧栏");
     cx.wait(1000);

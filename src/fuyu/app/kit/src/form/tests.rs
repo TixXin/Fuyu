@@ -68,10 +68,12 @@ fn change(key: &str, value: Value) -> FormEvent {
 #[test]
 fn a_search_looks_at_titles_help_and_options() {
     let sections = spec().sections;
-    assert_eq!(found(&sections, ""), [(0, vec![0, 1, 2]), (1, vec![0, 1, 2])]);
-    assert_eq!(found(&sections, "木鱼"), [(0, vec![1])]);
-    assert_eq!(found(&sections, "时长 分钟"), [(1, vec![0])]);
-    assert!(found(&sections, "没有的").is_empty());
+    assert_eq!(found(&sections, "", None), [(0, vec![0, 1, 2]), (1, vec![0, 1, 2])]);
+    assert_eq!(found(&sections, "木鱼", None), [(0, vec![1])]);
+    assert_eq!(found(&sections, "时长 分钟", None), [(1, vec![0])]);
+    assert!(found(&sections, "没有的", None).is_empty());
+    assert!(found(&sections, "sy", None).is_empty());
+    assert_eq!(found(&sections, "sy", Some(|title, word| title == "声音" && word == "sy")), [(0, vec![1])]);
 }
 
 #[gpui::test]
@@ -497,4 +499,26 @@ fn a_number_changed_elsewhere_reaches_the_box_once_it_is_left(cx: &mut TestAppCo
     cx.wait(400);
     assert_eq!(log.take(), [change("length", Value::Number(35.0))]);
     assert!(shown(cx, "35"));
+}
+
+#[test]
+fn a_menu_grows_with_its_longest_choice_up_to_a_point() {
+    let wide = |label: &'static str| spec::select_width(&[Opt::new("a", "短"), Opt::new("b", label)]);
+    assert_eq!(wide("Follow global"), 180.0);
+    assert!(wide("Only via button or shortcut") > 230.0);
+    assert_eq!(wide("一个长得不能再长、谁也不会这么写的选项名字"), 250.0);
+}
+
+#[test]
+fn a_few_short_options_sit_beside_their_name_and_more_go_below() {
+    let choice = |labels: &[&'static str], cards| Control::Choice {
+        options: labels.iter().map(|label| Opt::new(*label, *label)).collect(),
+        value: "".into(),
+        cards,
+    };
+    assert!(!choice(&["最前面", "最后面"], false).below());
+    assert!(!choice(&["Fit the content", "Fixed", "Top strip"], false).below());
+    assert!(choice(&["最前面", "最后面"], true).below());
+    assert!(choice(&["1", "2", "3", "4", "5"], false).below());
+    assert!(choice(&["跟着现在打开的那个窗口", "一直放在主屏幕上"], false).below());
 }

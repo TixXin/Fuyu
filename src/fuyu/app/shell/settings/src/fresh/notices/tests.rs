@@ -6,6 +6,7 @@ use gpui::TestAppContext;
 use serde_json::json;
 
 use super::*;
+use super::feedback::Action;
 use crate::{Desk, NoticeEdit, NoticeSourceEdit, fresh::OpenFresh, pages::GENERAL, tests::words};
 
 fn offer(key: &str) -> Offer {
@@ -93,14 +94,15 @@ fn an_island_pause_survives_a_style_edit_and_conflicts_wait_for_a_choice(cx: &mu
         view.reload(cx);
         view.notice_event(&change(MODE, "panel"), window, cx);
         view.notice_event(&change(MODE, "line"), window, cx);
-        assert_eq!(view.form.read(cx).value(MODE), Some(Value::Text("banner".into())));
+        assert_eq!(view.known.notices.values.mode, Mode::Banner);
     });
     cx.run_until_parked();
     assert_eq!(kept.get::<serde_json::Value>("notices").unwrap().unwrap(),
         json!({"paused": true, "mode": "panel", "panel_seconds": 6}));
     view.update_in(cx, |view, _, cx| {
+        assert!(view.rows.iter().any(|key| key == SECONDS));
         assert_eq!(view.form.read(cx).value(PAUSED), Some(Value::Flag(true)));
-        assert_eq!(view.form.read(cx).value(SECONDS), Some(Value::Number(6.0)));
+        assert_eq!(view.known.notices.values.panel_seconds, 6);
     });
 
     kept.set("notices", &json!({"paused": true, "mode": "banner", "panel_seconds": 6})).unwrap();
@@ -113,12 +115,21 @@ fn an_island_pause_survives_a_style_edit_and_conflicts_wait_for_a_choice(cx: &mu
     cx.run_until_parked();
     assert_eq!(source.notices().0.mode, Mode::Banner);
     view.update_in(cx, |view, window, cx| {
-        assert_eq!(view.form.read(cx).value(MODE), Some(Value::Text("banner".into())));
+        assert_eq!(view.known.notices.values.mode, Mode::Banner);
+        let writes = view.changes;
         view.notice_event(&change(&format!("{RESOLVE}{MODE}"), "apply"), window, cx);
+        assert_eq!(view.changes, writes);
+        assert!(!view.notices.pending());
+        view.decide_notice(&MODE.into(), Action::Apply, window, cx);
     });
     cx.run_until_parked();
     assert_eq!(source.notices().0.mode, Mode::Line);
     assert_eq!(source.notices().0.panel_seconds, 6);
+    view.update_in(cx, |view, window, cx| view.decide_notice(&MODE.into(), Action::Undo, window, cx));
+    cx.run_until_parked();
+    assert_eq!(source.notices().0.mode, Mode::Banner);
+    assert!(source.notices().0.paused);
+    view.update_in(cx, |view, _, _| assert!(view.notices.undo.is_none()));
 }
 
 #[test]
@@ -156,50 +167,93 @@ fn a_failed_pause_survives_navigation_and_only_retries_on_request(cx: &mut TestA
     assert!(!source.notices().0.paused);
     view.update_in(cx, |view, window, cx| {
         assert_eq!(view.form.read(cx).value(PAUSED), Some(Value::Flag(false)));
-        view.notice_event(&change(&format!("{RESOLVE}{PAUSED}"), "apply"), window, cx);
+        view.decide_notice(&PAUSED.into(), Action::Retry, window, cx);
     });
     cx.run_until_parked();
     assert!(source.notices().0.paused);
 }
 
 #[test]
-fn a_receipt_must_match_the_latest_value_and_an_unchanged_write_is_not_a_save() {
-    let mut snapshot = Snapshot::default();
+fn only_a_verified_save_offers_one_undo_and_it_keeps_the_written_origin() {
+    let home = tempfile::tempdir().unwrap();
+    let kept = Preferences::open(home.path().join("settings.json")).0;
+    let desk = Desk::new(kept.clone());
     let mut page = Page::default();
-    page.attempts.insert(MODE.into(), Attempt { target: Setting::Mode(Mode::Panel), result: None });
-    snapshot.values.mode = Mode::Panel;
-    page.received(MODE, Ok(NoticeSave::Unchanged), &snapshot);
-    let style = &page.sections(&snapshot, Lang::En)[1].fields[0];
-    assert_eq!(style.help, Word::NoticeUnchanged.text(Lang::En));
-    snapshot.values.mode = Mode::Line;
-    page.attempts.insert(MODE.into(), Attempt { target: Setting::Mode(Mode::Banner), result: None });
-    page.received(MODE, Ok(NoticeSave::Saved), &snapshot);
-    let fields = &page.sections(&snapshot, Lang::En)[1].fields;
-    assert_eq!(fields[0].control.value(), Some(Value::Text("line".into())));
-    assert_eq!(fields[1].title, Word::ChangedOutside.text(Lang::En));
-    assert!(fields[1].help.contains("Banner"));
+    let key: SharedString = MODE.into();
+    let change = Change {
+        from: Arc::new(desk.notice_snapshot().unwrap()),
+        target: Setting::Mode(Mode::Panel),
+        undo: false,
+    };
+    for expected in [NoticeSave::Saved, NoticeSave::Unchanged] {
+        page.attempts.insert(key.clone(), Attempt { change: change.clone(), result: None, confirmed: false });
+        let (result, latest) = change.run(&desk);
+        assert_eq!(result, Ok(expected));
+        page.received(&key, result, &latest);
+        if expected == NoticeSave::Saved {
+            let (_, undo) = page.undo.take().unwrap();
+            assert_eq!(undo.target.edit(), NoticeEdit { mode: Some(Mode::Banner), ..Default::default() });
+            kept.set("notices", &json!({"mode":"line"})).unwrap();
+            assert_eq!(undo.run(&desk).0, Err(NoticeSaveError::Conflict));
+            assert_eq!(desk.notices().0.mode, Mode::Line);
+            kept.set("notices", &json!({"mode":"panel"})).unwrap();
+        } else {
+            assert!(page.undo.is_none());
+        }
+    }
 }
 
 #[test]
 fn failed_writes_remain_actionable_after_a_refresh_and_never_claim_success() {
-    for (reason, word) in [
-        (NoticeSaveError::WriteFailed, Word::NotSaved),
-        (NoticeSaveError::Unavailable, Word::NoticeUnavailable),
-        (NoticeSaveError::InvalidData, Word::NoticeInvalid),
-    ] {
-        let snapshot = Snapshot::default();
-        let mut page = Page::default();
-        page.attempts.insert(PAUSED.into(), Attempt { target: Setting::Paused(true), result: None });
-        page.received(PAUSED, Err(reason), &snapshot);
+    let home = tempfile::tempdir().unwrap();
+    let kept = Preferences::open(home.path().join("settings.json")).0;
+    let desk = Desk::new(kept.clone());
+    kept.set("notices", &json!({"mode":"panel"})).unwrap();
+    let snapshot = Snapshot::read(&desk);
+    let mut page = Page::default();
+    let key: SharedString = SECONDS.into();
+    let change = Change {
+        from: snapshot.raw.clone().unwrap(),
+        target: Setting::Seconds(5),
+        undo: false,
+    };
+    for reason in [NoticeSaveError::WriteFailed, NoticeSaveError::Unavailable, NoticeSaveError::InvalidData] {
+        page.attempts.insert(key.clone(), Attempt { change: change.clone(), result: None, confirmed: false });
+        page.received(&key, Err(reason), &snapshot);
         page.reloaded(&snapshot);
-        let rows = page.sections(&snapshot, Lang::En);
-        let row = rows.iter().flat_map(|s| &s.fields).find(|f| f.title == word.text(Lang::En)).unwrap();
-        if reason == NoticeSaveError::InvalidData {
-            assert_eq!(row.key, RELOAD);
-        } else {
-            assert_eq!(rows[0].fields[0].control.value(), Some(Value::Flag(false)));
-            assert!(matches!(&row.control, Control::Choice { options, .. }
-                if options.iter().any(|opt| opt.label == Word::RetrySetting.text(Lang::En))));
-        }
+        assert!(page.undo.is_none());
+        let action = page.choices(&key, &page.attempts[&key], &snapshot).1;
+        assert_eq!(action == Some(Action::Retry), reason != NoticeSaveError::InvalidData);
     }
+    kept.set("notices", &json!({"mode":"banner"})).unwrap();
+    let latest = Snapshot::read(&desk);
+    page.reloaded(&latest);
+    assert_eq!(change.run(&desk).0, Err(NoticeSaveError::Conflict));
+    let rows = page.sections(&latest, Lang::En);
+    let fields: Vec<_> = rows.iter().flat_map(|s| &s.fields).collect();
+    assert!(!fields.iter().any(|f| f.key == SECONDS));
+    assert!(fields.iter().any(|f| f.title.contains(Word::NoticeDurationFirst.text(Lang::En))));
+    assert_eq!(desk.notices().0.panel_seconds, 8);
+}
+
+#[test]
+fn a_new_save_leaves_an_older_undo_failure_visible_but_not_retryable() {
+    let home = tempfile::tempdir().unwrap();
+    let kept = Preferences::open(home.path().join("settings.json")).0;
+    kept.set("notices", &json!({"paused":true})).unwrap();
+    let desk = Desk::new(kept);
+    let before = Snapshot::read(&desk);
+    let from = before.raw.clone().unwrap();
+    let undo = Change { from: from.clone(), target: Setting::Paused(false), undo: true };
+    let mut page = Page { undo: Some((PAUSED.into(), undo.clone())), ..Page::default() };
+    page.attempts.insert(PAUSED.into(), Attempt {
+        change: undo, result: Some(Err(NoticeSaveError::WriteFailed)), confirmed: false,
+    });
+    assert!(page.choices(PAUSED, &page.attempts[PAUSED], &before).1 == Some(Action::Retry));
+    let change = Change { from, target: Setting::Mode(Mode::Panel), undo: false };
+    let (result, after) = change.run(&desk);
+    page.attempts.insert(MODE.into(), Attempt { change, result: None, confirmed: false });
+    page.received(&MODE.into(), result, &after);
+    assert!(page.choices(PAUSED, &page.attempts[PAUSED], &after).1.is_none());
+    assert_eq!(page.undo.unwrap().0, MODE);
 }

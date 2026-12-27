@@ -4,7 +4,7 @@ use std::{collections::HashMap, rc::Rc};
 
 use gpui::{AnyElement, App, AppContext, ClickEvent, Context, Div, DragMoveEvent, EventEmitter, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, ListAlignment, ListState, ParentElement, Pixels, Render, Role, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder, px};
 
-use crate::{code::hold_sideways, control::{Draw, Edged, Lettered, Outlined, Ring, even_digits, ring_width}, fit::{Tall, fitted}, empty::{Empty, EmptyKind}, icon::Icon, popup::{notify_later, watch_width}, stack::bar, text::Text, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{code::hold_sideways, control::{Cut, Draw, Edged, Lettered, Outlined, Ring, even_digits, ring_width}, fit::{Tall, fitted}, empty::{Empty, EmptyKind}, icon::Icon, popup::{notify_later, watch_width}, stack::bar, text::Text, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use cells::{Cell, Column, Key, Line, Side, Sort, Width};
 use cells::{order, starts_down, widths};
@@ -215,7 +215,7 @@ impl Table {
             None => column.title.clone(),
         };
         let arrow = sorted.map(|down| Icon::new(if down { "arrow-down" } else { "arrow-up" }).size(Size::Xs).paint(Tone::Accent));
-        let words = div().min_w_0().truncate().child(column.title.clone());
+        let words = div().min_w_0().cut().child(column.title.clone());
         let edge = {
             let (pulled, reset) = (Pulled { table: cx.entity_id(), column: id.clone() }, id.clone());
             div()

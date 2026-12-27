@@ -15,8 +15,9 @@ use objc2_foundation::{NSNotification, NSNotificationCenter, NSNotificationName,
 
 use super::screens::cursor;
 use crate::{
-    panel::{Moment, Told},
+    panel::{Moment, Press, Presses, Told},
     rules::mac::LeftButton,
+    screen::Point,
 };
 
 pub(super) struct Watch {
@@ -121,7 +122,8 @@ impl Drop for Ears {
 
 pub struct Signals {
     told: Told,
-    presses: RefCell<Option<Ears>>,
+    presses: Presses,
+    ears: RefCell<Option<Ears>>,
     _watches: Vec<Watch>,
 }
 
@@ -163,23 +165,31 @@ impl Signals {
                 watch(&shared, NSWorkspaceWillPowerOffNotification, Moment::SessionEnding),
             ]
         };
-        Ok(Self { told, presses: RefCell::default(), _watches: watches })
+        Ok(Self { told, presses: Presses::new(), ears: RefCell::default(), _watches: watches })
     }
 
     pub fn follow_presses(&self, on: bool) -> bool {
-        self.presses.replace(None);
-        if !on {
-            return true;
-        }
-        let told = Rc::clone(&self.told);
-        let pressed = Rc::new(move || {
-            if let Some(at) = cursor() {
-                told(Moment::Pressed(at));
+        self.presses.follow(on, |watch| {
+            let Some(watch) = watch else {
+                self.ears.take();
+                return true;
+            };
+            let told = Rc::clone(&self.told);
+            let pressed = Rc::new(move || {
+                if let Some(at) = cursor() {
+                    told(watch.pressed(at));
+                }
+            });
+            let ears = Ears::open(NSEventMask::LeftMouseDown | NSEventMask::RightMouseDown | NSEventMask::OtherMouseDown, pressed);
+            if !ears.whole() {
+                return false;
             }
-        });
-        let ears = Ears::open(NSEventMask::LeftMouseDown | NSEventMask::RightMouseDown | NSEventMask::OtherMouseDown, pressed);
-        let whole = ears.whole();
-        self.presses.replace(Some(ears));
-        whole
+            self.ears.replace(Some(ears));
+            true
+        })
+    }
+
+    pub fn press_position(&self, press: Press) -> Option<Point> {
+        self.presses.position(press)
     }
 }

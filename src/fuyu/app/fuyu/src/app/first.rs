@@ -1,10 +1,12 @@
 mod batch;
+mod feed;
+pub(super) mod restore;
 #[cfg(test)]
 mod tests;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    sync::{Arc, atomic::{AtomicBool, Ordering}},
+    sync::{Arc, atomic::{AtomicBool, AtomicU64, Ordering}},
     time::Duration,
 };
 
@@ -12,11 +14,12 @@ use app_kernel::Preferences;
 use app_shell_settings::{TROUBLE, Target};
 use app_shell_ui::board::welcome::{Action, Stage, Welcome};
 use futures::{StreamExt, channel::mpsc::{UnboundedSender, unbounded}};
+use fuyu_api::PluginRuntime;
 use gpui::{AsyncApp, PathPromptOptions};
 use serde::{Deserialize, Serialize};
 
 use super::{Event, Front, Running};
-use crate::{offer, words::Lang};
+use crate::{offer, old, words::Lang};
 use batch::{Batch, Official};
 
 const KEY: &str = "first_open";
@@ -68,14 +71,27 @@ struct Record {
     total: usize,
     #[serde(default)]
     defaults: bool,
+    #[serde(default, skip_serializing_if = "restore::Decision::undecided")]
+    restoration: restore::Decision,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    runtimes: BTreeMap<String, PluginRuntime>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    review: BTreeSet<String>,
 }
 
 impl Record {
+    fn selectable(&self, id: &str) -> bool {
+        !self.done.contains(id) && !self.review.contains(id)
+    }
+
     fn begin(&mut self, chosen: BTreeSet<String>, defaults: bool) {
         self.defaults = defaults;
         self.seen = Some(VERSION.to_owned());
-        self.pending = chosen.difference(&self.done).cloned().collect();
+        self.pending = chosen.into_iter().filter(|id| self.selectable(id)).collect();
         self.total = self.pending.len();
+        if !self.pending.is_empty() && self.restoration == restore::Decision::Confirmed {
+            self.restoration = restore::Decision::WelcomeAfterRestore;
+        }
     }
 }
 
@@ -95,20 +111,26 @@ struct Guide {
     details: bool,
     stage: Stage,
     lang: Lang,
+    switch_revision: u64,
 }
 
 impl Guide {
     fn load(kept: &Preferences, returning: bool, lang: Lang) -> Result<Self, String> {
         let list: List = serde_json::from_str(LIST).map_err(|error| error.to_string())?;
-        let record = kept.get::<Record>(KEY)?.unwrap_or_else(|| Record {
+        let mut record = kept.get::<Record>(KEY)?.unwrap_or_else(|| Record {
             seen: returning.then(|| VERSION.to_owned()),
             ..Record::default()
         });
-        if !record.pending.iter().all(|id| list.known(id)) {
+        if !record.pending.iter().chain(&record.review).all(|id| list.known(id)) {
             return Err("unknown first-install item".into());
         }
-        let page = if record.seen.is_none() && record.pending.is_empty() { Page::Hello } else { Page::Idle };
-        Ok(Self { list, record, page, picked: BTreeSet::new(), details: false, stage: Stage::Installing, lang })
+        record.check_restoration()?;
+        let hello = record.seen.is_none() && record.pending.is_empty() && record.review.is_empty();
+        let page = if hello { Page::Hello } else { Page::Idle };
+        Ok(Self {
+            list, record, page, picked: BTreeSet::new(), details: false,
+            stage: Stage::Installing, lang, switch_revision: 0,
+        })
     }
 
     fn installed(&mut self, id: &str, mut adopt: impl FnMut(&str, bool)) {
@@ -120,6 +142,9 @@ impl Guide {
             }
         }
         self.record.pending.remove(id);
+        self.record.runtimes.remove(id);
+        self.record.review.remove(id);
+        self.record.finish_welcome();
         if self.list.known(id) {
             self.record.done.insert(id.to_owned());
         }
@@ -127,6 +152,23 @@ impl Guide {
         if self.record.seen.is_none() {
             self.act(Action::Empty);
         }
+    }
+
+    fn save(&mut self, kept: &Preferences, saved: &mut Option<Record>, decision: Option<Record>) -> Result<(), String> {
+        let next = decision.as_ref().unwrap_or(&self.record);
+        if saved.as_ref() != Some(next) {
+            kept.set(KEY, next)?;
+            *saved = Some(next.clone());
+        }
+        if let Some(record) = decision {
+            if !record.pending.is_empty() && record.pending != self.record.pending {
+                self.page = Page::Idle;
+                self.stage = Stage::Installing;
+                self.details = false;
+            }
+            self.record = record;
+        }
+        Ok(())
     }
 
     fn card(&self) -> Welcome {
@@ -146,7 +188,7 @@ impl Guide {
                 profiles: self.list.profiles.iter().map(|(zh, en, _)| (if lang == Lang::Zh { zh } else { en }).clone()).collect(),
                 choices: self.list.names.iter().map(|(name, pair)| {
                     let id = self.list.id(name);
-                    let allowed = !self.record.done.contains(&id);
+                    let allowed = self.record.selectable(&id);
                     (pair[usize::from(lang == Lang::En)].clone(), allowed.then(|| self.picked.contains(&id)))
                 }).collect(),
             },
@@ -158,9 +200,17 @@ impl Guide {
     }
 
     fn act(&mut self, action: Action) {
-        if !self.record.pending.is_empty() {
+        if !self.record.pending.is_empty() || action == Action::Stop && !self.record.review.is_empty() {
             match action {
-                Action::Stop => self.record.pending.clear(),
+                Action::Stop => {
+                    self.record.pending.clear();
+                    self.record.runtimes.clear();
+                    if self.record.restoration == restore::Decision::Confirmed {
+                        self.record.review.clear();
+                        self.record.restoration = restore::Decision::Skipped;
+                    }
+                    self.record.finish_welcome();
+                }
                 Action::Details => self.details = !self.details,
                 Action::Guide => self.details = true,
                 Action::Retry => self.stage = Stage::Installing,
@@ -177,18 +227,18 @@ impl Guide {
                 }
             }
             Action::Choose => {
-                self.picked.retain(|id| !self.record.done.contains(id));
+                self.picked.retain(|id| self.record.selectable(id));
                 self.page = Page::Choose;
             }
             Action::Profile(index) => {
                 if let Some((_, _, names)) = self.list.profiles.get(index) {
-                    self.picked = names.iter().map(|name| self.list.id(name)).filter(|id| !self.record.done.contains(id)).collect();
+                    self.picked = names.iter().map(|name| self.list.id(name)).filter(|id| self.record.selectable(id)).collect();
                 }
             }
             Action::Toggle(index) => {
                 if let Some(name) = self.list.names.keys().nth(index) {
                     let id = self.list.id(name);
-                    if !self.record.done.contains(&id) && !self.picked.remove(&id) {
+                    if self.record.selectable(&id) && !self.picked.remove(&id) {
                         self.picked.insert(id);
                     }
                 }
@@ -214,15 +264,21 @@ impl Guide {
 enum Input {
     Plugins,
     Market,
+    Switches,
+    Restore(restore::Answer),
     Language(Lang),
     Action(Action),
     Installed(u64, String),
+    Review(u64, String),
     Finished(u64, Result<(), Stage>),
     Retry(u64),
     Resumed,
 }
 
-pub(super) struct First(Arc<UnboundedSender<Input>>);
+pub(super) struct First {
+    send: Arc<UnboundedSender<Input>>,
+    restoration: Arc<tokio::sync::watch::Receiver<restore::Notice>>,
+}
 
 impl First {
     pub(super) fn start(
@@ -232,6 +288,18 @@ impl First {
         let (send, mut inbox) = unbounded();
         let send = Arc::new(send);
         let weak = Arc::downgrade(&send);
+        let (publish, restoration) = restore::channel(weak.clone());
+        let restoration = Arc::new(restoration);
+        let shown = Arc::downgrade(&restoration);
+        let changed = weak.clone();
+        let switches = Arc::new(AtomicU64::new(0));
+        let revision = switches.clone();
+        kept.on_change(move |key| {
+            if key == old::SWITCHES && let Some(next) = changed.upgrade() {
+                revision.fetch_add(1, Ordering::Release);
+                drop(next.unbounded_send(Input::Switches));
+            }
+        });
         let later = cx.background_executor().clone();
         cx.background_executor().spawn(async move {
             let mut guide = None;
@@ -246,8 +314,13 @@ impl First {
                     lang = new;
                 }
                 let Some(engine) = engine.get() else { continue };
-                if safe {
+                if safe || engine.in_safe_mode() {
+                    if let Some(stop) = batch.take() {
+                        stop.store(true, Ordering::Release);
+                        turn += 1;
+                    }
                     if last != Welcome::Safe {
+                        publish(restore::State::Safe);
                         last = Welcome::Safe;
                         show(last.clone());
                     }
@@ -260,6 +333,8 @@ impl First {
                         Ok(loaded) => guide = Some(loaded),
                         Err(error) => {
                             log::error!("first install: {error}");
+                            publish(restore::State::Storage);
+                            last = Welcome::Storage;
                             show(Welcome::Storage);
                             continue;
                         }
@@ -267,6 +342,7 @@ impl First {
                 }
                 let Some(guide) = guide.as_mut() else { continue };
                 guide.lang = lang;
+                guide.switch_revision = switches.load(Ordering::Acquire);
                 let found = |guide: &mut Guide, id: &str| {
                     guide.installed(id, |key, value| {
                         if let Err(error) = kernel.adopt(id, key, value.into()) {
@@ -275,7 +351,21 @@ impl First {
                     });
                 };
                 let plugins_changed = matches!(input, Input::Plugins);
+                let mut decision = None;
                 match input {
+                    Input::Restore(answer) => {
+                        let Some(feed) = shown.upgrade() else { break };
+                        let notice = feed.borrow().clone();
+                        if !matches!(notice.state, restore::State::Ready(_) | restore::State::WaitingForMarket) {
+                            continue;
+                        }
+                        let fresh = guide.restoration(&kept, engine, batch.is_some());
+                        decision = notice.answer(&guide.record, &fresh, answer, switches.load(Ordering::Acquire));
+                        if decision.is_none() {
+                            publish(fresh);
+                            continue;
+                        }
+                    }
                     Input::Action(action) => {
                         if action == Action::Stop || guide.record.pending.is_empty() && batch.is_some() {
                             if let Some(stop) = batch.take() {
@@ -285,7 +375,10 @@ impl First {
                         }
                         guide.act(action);
                     }
-                    Input::Installed(token, id) if token == turn => {
+                    Input::Review(token, id) if token == turn && batch.is_some() => {
+                        guide.record.pause(id);
+                    }
+                    Input::Installed(token, id) if token == turn && batch.is_some() => {
                         if kernel.plugins().iter().any(|plugin| *plugin.id == *id) {
                             found(guide, &id);
                         } else {
@@ -294,7 +387,11 @@ impl First {
                     }
                     Input::Finished(token, result) if token == turn => {
                         batch = None;
-                        checked = engine.stall().and_then(|stall| stall.market.shelf().checked);
+                        checked = engine.stall().and_then(|stall| {
+                            let shelf = stall.market.shelf();
+                            guide.record.pause_changed(&shelf);
+                            shelf.checked
+                        });
                         if let Err(stage) = result {
                             guide.stage = stage;
                         }
@@ -308,33 +405,42 @@ impl First {
                     }
                     Input::Retry(token) if token == turn => guide.act(Action::Retry),
                     Input::Resumed if guide.stage == Stage::Offline => guide.act(Action::Retry),
-                    Input::Market if !guide.record.pending.is_empty() && matches!(guide.stage, Stage::Offline | Stage::Missing) => {
-                        let Some(stall) = engine.stall() else { continue };
-                        let shelf = stall.market.shelf();
-                        if shelf.is_checking || shelf.trouble.is_some() || shelf.checked == checked {
+                    Input::Market if !guide.record.pending.is_empty() && batch.is_none() => {
+                        let refreshed = engine.stall().is_some_and(|stall| {
+                            let shelf = stall.market.shelf();
+                            guide.record.pause_changed(&shelf);
+                            !shelf.is_checking && shelf.trouble.is_none() && shelf.checked != checked
+                        });
+                        if refreshed && matches!(guide.stage, Stage::Offline | Stage::Missing) {
+                            guide.act(Action::Retry);
+                        } else if guide.record.review.is_empty() {
                             continue;
                         }
-                        guide.act(Action::Retry);
                     }
-                    Input::Language(_) | Input::Plugins => {}
+                    Input::Market | Input::Resumed | Input::Switches
+                        if !guide.record.pending.is_empty() && (batch.is_some() || guide.record.review.is_empty()) => continue,
+                    Input::Language(_) | Input::Plugins | Input::Market | Input::Resumed | Input::Switches => {}
                     _ => continue,
                 }
-                if plugins_changed || !guide.record.pending.is_empty() {
+                if decision.is_none() && (plugins_changed || !guide.record.pending.is_empty() || !guide.record.review.is_empty()) {
                     for plugin in kernel.plugins() {
                         found(guide, &plugin.id);
                     }
-                }
-                if saved.as_ref() != Some(&guide.record) {
-                    if let Err(error) = kept.set(KEY, &guide.record) {
-                        log::error!("first install: {error}");
-                        if let Some(stop) = &batch {
-                            stop.store(true, Ordering::Release);
-                        }
-                        last = Welcome::Storage;
-                        show(last.clone());
-                        continue;
+                    if (!guide.record.review.is_empty() || !guide.record.runtimes.is_empty())
+                        && let Some(stall) = engine.stall()
+                    {
+                        guide.retire_removed(|id| stall.market.was_installed(id));
                     }
-                    saved = Some(guide.record.clone());
+                }
+                if let Err(error) = guide.save(&kept, &mut saved, decision) {
+                    log::error!("first install: {error}");
+                    if let Some(stop) = &batch {
+                        stop.store(true, Ordering::Release);
+                    }
+                    last = Welcome::Storage;
+                    publish(restore::State::Storage);
+                    show(last.clone());
+                    continue;
                 }
                 if !guide.record.pending.is_empty() && batch.is_none() && guide.stage == Stage::Installing {
                     if let Some(stall) = engine.stall() {
@@ -344,10 +450,17 @@ impl First {
                         let stop = Arc::new(AtomicBool::new(false));
                         batch = Some(Arc::clone(&stop));
                         let ids = guide.record.pending.iter().cloned().collect();
+                        let runtimes = (guide.record.restoration == restore::Decision::Confirmed)
+                            .then(|| guide.record.runtimes.clone());
                         let official = Official { market: stall.market };
                         let work = stall.runtime.spawn(async move {
                             let done = |id| drop(report.unbounded_send(Input::Installed(token, id)));
-                            official.install(ids, stop, done).await
+                            if let Some(runtimes) = runtimes {
+                                let review = |id| drop(report.unbounded_send(Input::Review(token, id)));
+                                official.run(ids, Some(&runtimes), stop, done, review).await
+                            } else {
+                                official.install(ids, stop, done).await
+                            }
                         });
                         let next = weak.clone();
                         later.spawn(async move {
@@ -360,6 +473,7 @@ impl First {
                         guide.stage = Stage::Unavailable;
                     }
                 }
+                publish(guide.restoration(&kept, engine, batch.is_some()));
                 let card = guide.card();
                 if last != card {
                     last = card.clone();
@@ -367,23 +481,27 @@ impl First {
                 }
             }
         }).detach();
-        Self(send)
+        Self { send, restoration }
     }
 
     pub(super) fn resumed(&self) {
-        drop(self.0.unbounded_send(Input::Resumed));
+        drop(self.send.unbounded_send(Input::Resumed));
     }
 
     pub(super) fn plugins(&self) {
-        drop(self.0.unbounded_send(Input::Plugins));
+        drop(self.send.unbounded_send(Input::Plugins));
     }
 
     pub(super) fn market(&self) {
-        drop(self.0.unbounded_send(Input::Market));
+        use restore::State;
+        if matches!(self.restoration.borrow().state, State::Missing | State::Damaged | State::Skipped | State::Safe) {
+            return;
+        }
+        drop(self.send.unbounded_send(Input::Market));
     }
 
     pub(super) fn language(&self, lang: Lang) {
-        drop(self.0.unbounded_send(Input::Language(lang)));
+        drop(self.send.unbounded_send(Input::Language(lang)));
     }
 }
 
@@ -418,6 +536,6 @@ impl Front {
             }
             _ => {}
         }
-        drop(self.first.0.unbounded_send(Input::Action(action)));
+        drop(self.first.send.unbounded_send(Input::Action(action)));
     }
 }

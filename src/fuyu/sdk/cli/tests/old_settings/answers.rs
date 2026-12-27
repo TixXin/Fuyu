@@ -1,7 +1,7 @@
 use super::*;
 
 const LATE: Duration = Duration::from_secs(21);
-const ADDED: &str = "  fuyu plugin <new|check|build|dev|docs> ... Make a plugin for Fuyu (fuyu plugin --help)\n";
+const ADDED: &str = "  fuyu plugin <new|check|build|pack|dev|docs> ... Make a plugin for Fuyu (fuyu plugin --help)\n";
 
 #[derive(Deserialize)]
 struct Exchange {

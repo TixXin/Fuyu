@@ -4,7 +4,7 @@ use fuyu_api::{SmallMap, Surface, ViewFrame};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-const EXTRA_FRAMES: usize = 128;
+const MAX_HIDDEN_FRAMES: usize = 128;
 
 /// 画界面时读得到的东西。
 #[derive(Debug, Default)]
@@ -111,10 +111,13 @@ impl Env {
             *saved = (self.frame_order, frame);
             return;
         }
-        if self.frames.entries().len() >= self.visible.entries().len() + EXTRA_FRAMES {
+        if self.frames.entries().len() >= MAX_HIDDEN_FRAMES && self.visible.get(surface).is_none() {
+            let mut hidden = 0;
             let oldest = self.frames.entries().iter()
                 .filter(|(key, _)| self.visible.get(key).is_none())
+                .inspect(|_| hidden += 1)
                 .min_by_key(|(_, (order, _))| *order)
+                .filter(|_| hidden >= MAX_HIDDEN_FRAMES)
                 .map(|(key, _)| key.clone());
             if let Some(key) = oldest {
                 self.frames.remove(&key);

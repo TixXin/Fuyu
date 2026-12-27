@@ -21,7 +21,7 @@ use crate::{
     ahead::Ahead,
     board::Board,
     caught::caught,
-    cause::Cause,
+    cause::{Cause, SYSTEM_USER_AT},
     hub::{Hub, Key, Publish},
     hunt::Hunting,
     kernel::Which,
@@ -271,9 +271,10 @@ impl Shared {
         Box::pin(async move {
             let work: BoxFuture<'static, Result<Vec<u8>, Failure>> = match provider {
                 Provider::System(wire) => {
-                    let caller = cause.caller();
                     let named = service.clone();
-                    let work = async move { wire.call(caller, &method, body, parts).await };
+                    let work = SYSTEM_USER_AT.scope(cause.by_user, async move {
+                        wire.call(cause.caller(), &method, body, parts).await
+                    });
                     Box::pin(async move {
                         caught(work).await.unwrap_or_else(|panic| {
                             Err(Failure::new("broken", format!("{named}: {panic}")))
@@ -332,6 +333,14 @@ impl Shared {
             .units
             .get(plugin)
             .is_some_and(|unit| unit.tx.send(msg).is_ok())
+    }
+
+    pub fn send_answer(&self, plugin: &str, pending: crate::board::PendingAnswer) {
+        let tx = self.book.try_lock().ok()
+            .and_then(|book| book.units.get(plugin).map(|unit| unit.tx.clone()));
+        if let Some(tx) = tx {
+            let _ = tx.send(Msg::BannerAnswer(pending));
+        }
     }
 
     pub fn publish(&self, key: &Key, publish: Publish) {

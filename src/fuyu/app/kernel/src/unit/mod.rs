@@ -8,7 +8,7 @@ mod pump;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     path::PathBuf,
-    sync::{Arc, Mutex, atomic::AtomicBool},
+    sync::{Arc, Mutex, Weak, atomic::AtomicBool},
 };
 
 use fuyu_api::{Failure, Frame, Parts, Surface, UserAct};
@@ -82,7 +82,7 @@ pub(crate) enum Question {
         command: String,
         input: Option<Value>,
         cause: Cause,
-        accepts: Option<String>,
+        intent: Option<crate::opening::Intent>,
     },
 }
 
@@ -106,6 +106,7 @@ pub(crate) enum Msg {
         act: UserAct,
         seal: String,
     },
+    BannerAnswer(crate::board::PendingAnswer),
     Visible {
         surface: Surface,
         visible: bool,
@@ -188,10 +189,15 @@ pub(crate) enum Msg {
     Quit,
 }
 
+struct AnswerOrigin {
+    owner: Weak<Package>,
+    pressed: Instant,
+}
+
 enum Queued {
     Call(Incoming),
     Ask(Ask),
-    User(Surface, UserAct, String),
+    User(Surface, UserAct, String, Option<AnswerOrigin>),
     Raw((String, Option<parts::Space>)),
 }
 
@@ -481,7 +487,7 @@ impl Unit {
             Msg::Call(incoming) => self.called(incoming),
             Msg::CancelCall(ticket) => self.call_cancelled(ticket),
             Msg::Ask(ask) => {
-                if matches!(&ask.question, Question::Command { cause, .. } if cause.is_by_user()) {
+                if matches!(&ask.question, Question::Command { cause, intent: None, .. } if cause.is_by_user()) {
                     self.user_at = Some(Instant::now());
                     self.unopened = false;
                 }
@@ -495,7 +501,12 @@ impl Unit {
             Msg::Act { surface, act, seal } => {
                 self.user_at = Some(Instant::now());
                 self.unopened = false;
-                self.user(surface, act, seal);
+                self.user(surface, act, seal, None);
+            }
+            Msg::BannerAnswer(pending) => {
+                let (claim, reply) = pending.receive();
+                let outcome = self.enqueue_answer(claim);
+                reply.send_replace(outcome);
             }
             Msg::Delivery { surface, revision, state } => {
                 if !matches!(self.phase, Phase::Off) {

@@ -4,6 +4,7 @@ mod items;
 mod order;
 mod picks;
 mod point;
+mod reset;
 mod spec;
 
 use std::{collections::HashMap, rc::Rc};
@@ -11,9 +12,10 @@ use std::{collections::HashMap, rc::Rc};
 use gpui::{AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder};
 
 pub use blocks::{FormAction, Record, RecordEdit, Request};
-pub use spec::{Control, Field, FormSpec, Section, Value};
+pub use reset::FormReset;
+pub use spec::{Control, Field, FormSpec, Section, Sounds, Value};
 
-use crate::{badge::Badge, button::Button, choice::Choice, control::{FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, popup::watch_bounds, select::Select, slider::Slider, textarea::{Textarea, TextareaSent, TextareaSpec}, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::Word};
+use crate::{badge::Badge, button::Button, choice::Choice, control::{Cut, FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, popup::watch_bounds, select::Select, slider::Slider, textarea::{Textarea, TextareaSent, TextareaSpec}, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::{Lang, Word}};
 
 use catch::Listening;
 use items::Items;
@@ -58,9 +60,16 @@ pub struct Form {
     search: Option<(Entity<Input>, Subscription)>,
     inputs: HashMap<SharedString, (Entity<Input>, [Subscription; 2])>,
     longs: HashMap<SharedString, (Entity<Textarea>, [Subscription; 2])>,
+    sliders: HashMap<SharedString, Entity<gpui::FocusHandle>>,
     listening: Option<Listening>,
     pointed: Option<Pointed>,
     unsent: HashMap<SharedString, Value>,
+    reset_keys: HashMap<SharedString, bool>,
+    reset_revision: usize,
+    reset_press: Option<reset::ResetPress>,
+    sounds: Option<Sounds>,
+    is_stale: bool,
+    search_lang: Option<Lang>,
 }
 
 impl EventEmitter<FormEvent> for Form {}
@@ -77,25 +86,38 @@ impl EventEmitter<FormBrowse> for Form {}
 
 impl Form {
     pub fn new(spec: FormSpec, _: &mut Context<Self>) -> Self {
-        Self { blocks: blocks::Blocks::default(), spec, query: SharedString::default(), search: None, inputs: HashMap::new(), longs: HashMap::new(), listening: None, pointed: None, unsent: HashMap::new() }
+        Self { blocks: blocks::Blocks::default(), spec, query: SharedString::default(), search: None, inputs: HashMap::new(), longs: HashMap::new(), sliders: HashMap::new(), listening: None, pointed: None, unsent: HashMap::new(), reset_keys: HashMap::new(), reset_revision: 0, reset_press: None, sounds: None, is_stale: false, search_lang: None }
+    }
+
+    pub fn sounding(mut self, sounds: Sounds) -> Self {
+        self.sounds = Some(sounds);
+        self
     }
 
     pub fn respec(&mut self, spec: FormSpec, window: &mut Window, cx: &mut Context<Self>) {
+        self.reset_keys.clear();
+        self.reset_press = None;
+        self.reset_revision += 1;
         let heard = self.listening.as_ref().map(|listening| (listening.key.clone(), self.value(&listening.key)));
         self.inputs.retain(|key, _| {
             let credential = |spec: &FormSpec| spec.sections.iter().flat_map(|s| &s.fields)
                 .any(|f| f.key == *key && matches!(f.control, Control::Credential { .. } | Control::Secret { .. }));
             credential(&self.spec) == credential(&spec)
         });
+        self.is_stale |= self.spec.name != spec.name;
         self.spec = spec;
         self.prune_blocks();
         if let Some((key, before)) = heard && (self.value(&key) != before || self.field(&key).is_none_or(|field| !field.blocked.is_empty())) {
             self.unlisten(window, cx);
         }
-        let fields: HashMap<_, _> = self.spec.sections.iter().flat_map(|section| &section.fields).flat_map(|f| std::iter::once(f).chain(f.cells())).map(|field| (field.key.clone(), typed(&field.control))).collect();
+        let fields: HashMap<_, _> = self.spec.sections.iter().flat_map(|section| &section.fields).flat_map(|f| std::iter::once(f).chain(f.cells())).map(|field| {
+            let slider = matches!(field.control, Control::Slider { .. }) && field.blocked.is_empty();
+            (field.key.clone(), (typed(&field.control), slider))
+        }).collect();
+        self.sliders.retain(|key, _| matches!(fields.get(key), Some((_, true))));
         self.inputs.retain(|key, _| fields.contains_key(key));
         for (key, (input, _)) in &self.inputs {
-            let Some(Some(text)) = fields.get(key) else {
+            let Some((Some(text), _)) = fields.get(key) else {
                 continue;
             };
             let busy = gpui::Focusable::focus_handle(input.read(cx), cx).is_focused(window);
@@ -111,7 +133,7 @@ impl Form {
             self.note(&key, None, cx);
         }
         for (key, (long, _)) in &self.longs {
-            let Some(Some(text)) = fields.get(key) else {
+            let Some((Some(text), _)) = fields.get(key) else {
                 continue;
             };
             let busy = gpui::Focusable::focus_handle(long.read(cx), cx).is_focused(window);
@@ -148,12 +170,19 @@ impl Form {
         let Some(field) = field.filter(|field| field.blocked.is_empty() && (field.control.follows() || field.control.value().as_ref() != Some(&value))) else {
             return;
         };
+        if let Some(press) = self.reset_press.as_mut().filter(|press| press.key == *key) {
+            press.edit = Some(value);
+            return;
+        }
         field.control.set(&value);
         cx.emit(FormEvent::Change { key: key.clone(), value });
         cx.notify();
     }
 
     fn note(&mut self, key: &SharedString, text: Option<SharedString>, cx: &mut Context<Self>) {
+        if text.is_none() && self.reset_press.as_ref().is_some_and(|press| press.key == *key && press.edit.is_some()) {
+            return;
+        }
         let value = text.and_then(|text| match self.field(key)?.control {
             Control::Number { .. } => text.parse().ok().map(Value::Number),
             Control::Text { .. } | Control::Long { .. } | Control::Limited { .. } | Control::Time { .. } => Some(Value::Text(text)),
@@ -167,23 +196,6 @@ impl Form {
             None => self.unsent.remove(key),
         };
         cx.emit(FormTyped { key: key.clone(), value });
-    }
-
-    fn reset(&mut self, key: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
-        if matches!(self.field(key).map(|f| &f.control), Some(Control::Records { .. })) {
-            cx.emit(FormAction::Record { key: key.clone(), edit: RecordEdit::Reset });
-            return;
-        }
-        let Some(value) = self.field(key).and_then(|field| field.default.clone()) else {
-            return;
-        };
-        self.change(key, value, cx);
-        if let (Some((input, _)), Some(text)) = (self.inputs.get(key), self.field(key).and_then(|field| typed(&field.control))) {
-            input.update(cx, |input, cx| input.set_text(text, window, cx));
-        }
-        if let (Some((long, _)), Some(text)) = (self.longs.get(key), self.field(key).and_then(|field| typed(&field.control))) {
-            long.update(cx, |long, cx| long.set_text(text, window, cx));
-        }
     }
 
     fn long(&mut self, field: &Field, placeholder: &SharedString, lines: usize, window: &mut Window, cx: &mut Context<Self>) -> Entity<Textarea> {
@@ -213,7 +225,9 @@ impl Form {
                 spec.kind = InputKind::Number;
                 spec.limits = *limits;
             }
-            Control::Text { placeholder, .. } => spec.placeholder = placeholder.clone(),
+            Control::Text { placeholder, .. } => {
+                spec.placeholder = if placeholder.is_empty() { Word::NotSet.shared(Theme::of(cx).lang) } else { placeholder.clone() };
+            }
             Control::Limited { placeholder, max, .. } => {
                 spec.placeholder = placeholder.clone();
                 spec.max_chars = *max;
@@ -286,7 +300,11 @@ impl Form {
         input
     }
 
-    fn search(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> Entity<Input> {
+    pub fn is_searching(&self) -> bool {
+        self.spec.search && !self.query.is_empty()
+    }
+
+    fn search(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let word = Word::Search.shared(theme.lang);
         let (input, _) = self.search.get_or_insert_with(|| {
             let look = crate::input::draw(|_, _| Icon::new("search").size(Size::S).paint(Tone::Dim).into_any_element());
@@ -298,7 +316,27 @@ impl Form {
             });
             (input, heard)
         });
-        input.clone()
+        if self.search_lang.replace(theme.lang).is_some_and(|lang| lang != theme.lang) {
+            let look = crate::input::draw(|_, _| Icon::new("search").size(Size::S).paint(Tone::Dim).into_any_element());
+            let word = Word::Search.shared(theme.lang);
+            input.update(cx, |input, cx| input.respec(InputSpec { name: word.clone(), placeholder: word, send: SendWhen::Every, before: Some(look), ..InputSpec::default() }, window, cx));
+        }
+        let (input, this) = (input.clone(), cx.entity().downgrade());
+        let clear = (!self.query.is_empty()).then(|| {
+            Button::icon_only("clear-search", "x", Word::Clear.shared(theme.lang)).on_press(move |window, cx| {
+                let _ = this.update(cx, |this, cx| {
+                    this.query = SharedString::default();
+                    if let Some((input, _)) = &this.search {
+                        input.update(cx, |input, cx| {
+                            input.set_text("", window, cx);
+                            input.focus(window, cx);
+                        });
+                    }
+                    cx.notify();
+                });
+            })
+        });
+        div().w_full().flex().items_center().gap(theme.space(Size::Xs)).child(div().flex_1().min_w_0().child(input)).children(clear).into_any_element()
     }
 
     fn control(&mut self, field: &Field, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -345,21 +383,40 @@ impl Form {
             Control::Switches { options, on, least } => Self::switches(field, &Switches { options, on, least: *least }, theme, cx),
             Control::Long { placeholder, lines, .. } => self.long(field, placeholder, *lines, window, cx).into_any_element(),
             Control::Shortcut { value, .. } => self.shortcut(field, value, theme, cx),
-            Control::Slider { value, limits, unit, bound } => Slider::new("control", name, limits.min, limits.max, *value)
-                .step(limits.step)
-                .unit(unit.clone())
-                .reading(true)
-                .wheel(false)
-                .disabled(off)
-                .when_some(bound.clone(), Slider::bound)
-                .on_move({
-                    let (this, key) = (cx.entity().downgrade(), field.key.clone());
-                    move |value, _, cx| {
-                        let _ = this.update(cx, |_, cx| cx.emit(FormMoved { key: key.clone(), value }));
-                    }
-                })
-                .on_change(move |value, _, cx| tell(Value::Number(value), cx))
-                .into_any_element(),
+            Control::Slider { value, limits, unit, bound } => {
+                let slot = self.sliders.entry(field.key.clone()).or_insert_with(|| cx.new(|cx| cx.focus_handle()));
+                let (moving, done) = (slot.downgrade(), slot.downgrade());
+                let (this, key) = (cx.entity().downgrade(), field.key.clone());
+                let slider = Slider::new(("control", slot.entity_id()), name, limits.min, limits.max, *value)
+                    .step(limits.step)
+                    .unit(unit.clone())
+                    .reading(true)
+                    .wheel(false)
+                    .disabled(off)
+                    .when_some(bound.clone(), Slider::bound)
+                    .on_move(move |value, _, cx| {
+                        if moving.upgrade().is_some() {
+                            let _ = this.update(cx, |_, cx| cx.emit(FormMoved { key: key.clone(), value }));
+                        }
+                    })
+                    .on_change(move |value, _, cx| {
+                        if done.upgrade().is_some() {
+                            tell(Value::Number(value), cx);
+                        }
+                    });
+                let focus = slot.read(cx).clone();
+                if focus.is_focused(window) {
+                    let start = focus.clone();
+                    window.defer(cx, move |window, cx| {
+                        if start.is_focused(window) && start.is_rendered(window) {
+                            window.focus_next(cx);
+                        }
+                    });
+                    div().w_full().track_focus(&focus).child(slider).into_any_element()
+                } else {
+                    slider.into_any_element()
+                }
+            }
             Control::Choice { options, value, cards } => Choice::new("control", name, options.clone())
                 .picked([value.clone()])
                 .cards(*cards)
@@ -411,7 +468,7 @@ impl Form {
                 .items_center()
                 .gap(theme.space(Size::S))
                 .child(Badge::new(crate::badge::BadgeKind::Dot).paint(*tone))
-                .child(div().min_w_0().truncate().child(text.clone()))
+                .child(div().min_w_0().cut().child(text.clone()))
                 .into_any_element(),
             Control::Button { label, tone, confirm } => {
                 let (this, key) = (cx.entity().downgrade(), field.key.clone());
@@ -436,12 +493,7 @@ impl Form {
         if matches!(field.control, Control::Group { .. }) {
             return div().id(field.key.clone()).w_full().py(theme.space(Size::S)).child(control).into_any_element();
         }
-        let reset = changed.then(|| {
-            let (this, key) = (cx.entity().downgrade(), field.key.clone());
-            Button::icon_only("reset", "rotate-ccw", format!("{} {}", Word::Reset.text(theme.lang), field.title)).size(Size::Xs).on_press(move |window, cx| {
-                let _ = this.update(cx, |this, cx| this.reset(&key, window, cx));
-            })
-        });
+        let reset = self.reset_button(field, theme, window, cx);
         let title = div()
             .flex()
             .items_center()
@@ -454,7 +506,7 @@ impl Form {
         let note = |words: &SharedString, color| (!words.is_empty()).then(|| div().sized(theme, Size::S).text_color(color).child(words.clone()));
         let label = div()
             .flex_1()
-            .min_w(unit(120.0))
+            .min_w(unit(if matches!(field.control, Control::Choice { .. }) { 220.0 } else { 120.0 }))
             .flex()
             .flex_col()
             .child(title.when(off, |made| made.opacity(FADED + 0.25)))
@@ -464,8 +516,10 @@ impl Form {
         let wide = match &field.control {
             Control::Slider { .. } => Some(200.0),
             Control::Secret { .. } | Control::Credential { .. } => Some(220.0),
-            Control::Text { .. } | Control::Select { .. } => Some(180.0),
+            Control::Select { options, .. } => Some(spec::select_width(options)),
+            Control::Text { .. } => Some(180.0),
             Control::Number { .. } | Control::Time { .. } => Some(132.0),
+            Control::Custom(_) if field.beside => Some(200.0),
             _ => None,
         };
         let holder = div().max_w_full().map(|made| match wide {
@@ -475,6 +529,9 @@ impl Form {
         div()
             .id(SharedString::from(format!("field-{}", field.key)))
             .w_full()
+            .when(matches!(field.control, Control::Button { .. } | Control::Status { .. }), |made| {
+                made.role(Role::Group).aria_label(field.title.clone()).aria_description(field.help.clone())
+            })
             .when(self.pointed.as_ref().is_some_and(|pointed| pointed.key == field.key), |made| {
                 let this = cx.entity().downgrade();
                 made.relative().rounded(theme.radius(Radius::Large)).bg(if theme.contrast { theme.wash(Tone::Accent) } else { colors.selection }).chosen(true, theme).child(watch_bounds(move |row, cx| {
@@ -485,7 +542,7 @@ impl Form {
             .py(unit(9.0))
             .when(!first, |made| made.border_t_1().border_color(colors.line))
             .flex()
-            .map(|made| if field.control.below() { made.flex_col().gap(theme.space(Size::S)).child(label.w_full()).child(div().w_full().child(control)) } else { made.flex_wrap().items_center().gap(theme.space(Size::M)).child(label).child(holder.child(control)) })
+            .map(|made| if field.control.below() && !field.beside { made.flex_col().gap(theme.space(Size::S)).child(label.w_full()).child(div().w_full().child(control)) } else { made.flex_wrap().items_center().gap(theme.space(Size::M)).child(label).child(holder.child(control)) })
             .into_any_element()
     }
 }
@@ -501,12 +558,18 @@ fn typed(control: &Control) -> Option<SharedString> {
 impl Render for Form {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::of(cx);
+        if std::mem::take(&mut self.is_stale) && !self.query.is_empty() {
+            self.query = SharedString::default();
+            if let Some((input, _)) = &self.search {
+                input.update(cx, |input, cx| input.set_text("", window, cx));
+            }
+        }
         let search = self.spec.search.then(|| self.search(&theme, window, cx));
         let query = if self.spec.search { self.query.clone() } else { SharedString::default() };
         for field in self.spec.sections.iter_mut().flat_map(|section| &mut section.fields) {
             field.control.follow(cx);
         }
-        let shown = found(&self.spec.sections, &query);
+        let shown = found(&self.spec.sections, &query, self.sounds);
         let nothing = shown.is_empty() && !query.is_empty();
         let mut sections = Vec::with_capacity(shown.len());
         for (at, fields) in shown {
@@ -523,7 +586,7 @@ impl Render for Form {
                     .flex()
                     .flex_col()
                     .gap(theme.space(Size::S))
-                    .when(!title.is_empty(), |made| made.child(div().px(theme.space(Size::Xs)).sized(&theme, Size::S).font_weight(FontWeight::MEDIUM).text_color(theme.colors.dim).child(title)))
+                    .when(!title.is_empty(), |made| made.child(div().px(theme.space(Size::Xs)).sized(&theme, Size::S).font_weight(FontWeight::SEMIBOLD).text_color(theme.colors.text).child(title)))
                     .when(!hint.is_empty(), |made| made.child(div().px(theme.space(Size::Xs)).sized(&theme, Size::S).text_color(theme.colors.dim).child(hint)))
                     .when(!rows.is_empty(), |made| made.child(div().w_full().flex().flex_col().rounded(theme.radius(Radius::Large)).bg(theme.colors.card).children(rows))),
             );

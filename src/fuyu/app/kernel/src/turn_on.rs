@@ -1,3 +1,12 @@
+mod apply;
+mod snapshot;
+
+#[cfg(test)]
+mod tests;
+
+pub use apply::{SwitchAction, SwitchError, SwitchOutcome, SwitchStart};
+pub use snapshot::{SwitchReason, SwitchSnapshot};
+
 use std::sync::Arc;
 
 use crate::{hunt::Hunt, kernel::Kernel, ledger::Undo, lock, roster::Why, shared::Shared, unit::Msg};

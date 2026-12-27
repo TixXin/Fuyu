@@ -26,7 +26,7 @@ use tokio::{
 use crate::{
     ahead::Ahead,
     board::{Board, Placed},
-    cause::Cause,
+    cause::{Cause, user_at},
     hub::{Hub, Key},
     hunt::Hunting,
     install::Snapshot,
@@ -122,7 +122,7 @@ impl Wire for Wired {
         let cause = Cause {
             path: caller.path,
             deadline: Some(Instant::now() + budget),
-            by_user: caller.by_user.then(Instant::now),
+            by_user: user_at(caller.by_user),
             click: caller.click,
         };
         let call = self.shared.call(cause, self.service, method, body, parts);
@@ -360,7 +360,10 @@ impl Kernel {
     }
 
     pub fn plugins(&self) -> Vec<Plugin> {
-        let book = lock(&self.0.book);
+        self.plugins_in(&lock(&self.0.book))
+    }
+
+    pub(crate) fn plugins_in(&self, book: &Book) -> Vec<Plugin> {
         let mut all: Vec<Plugin> = book
             .roster
             .plugins
@@ -711,6 +714,10 @@ impl Kernel {
 
     pub fn press(&self, plugin: &str, surface: Surface, act: UserAct, seal: String) {
         self.0.send(plugin, Msg::Act { surface, act, seal });
+    }
+
+    pub fn answer_ticket(&self, plugin: &str, id: &str, revision: u64, index: usize) -> crate::AnswerTicket {
+        crate::AnswerTicket::new(&self.0, plugin, id, revision, index)
     }
 
     pub fn closed(&self, plugin: &str, surface: Surface, why: fuyu_api::Closed) {

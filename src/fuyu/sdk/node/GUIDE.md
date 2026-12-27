@@ -40,13 +40,173 @@ export default definePlugin<{ count: number }, 'add'>({
 
 Put `count = "已点 {n} 次"` in `text/zh.toml` and `count = "Clicks: {n}"` in `text/en.toml`. Both tables need matching keys and support one section level. `initial` runs only without a saved state. State and `cx.remember` each have a 1 MiB limit. Use JSON values and store large integers as decimal strings. `stateSaved` receives save failures. Clear volatile memory with `cx.remember(null)`.
 
-`view` 只读状态。`view.button(label, act)` 自动编码动作。给其他节点的 `on` 传 `view.action(act)`。`view.row` 和 `view.column` 接收子节点数组。可用节点以 `@fuyu/plugin` 导出的 `nodes` 为准，例如 `view.timeText({ clock: { ago: 1000n } })`。当前表里没有 `chat`、`sprite`、`canvas`。每棵树最多 500 个节点、12 层、256 KiB。`rows(state, surface, list, from, to, env)` 返回所需范围内的行，左闭右开。一次最多 60 行。只改行时调用 `cx.onlyRowsChanged(surface, list)`。
+`view` 只读状态。`view.button(label, act)` 自动编码动作。给其他节点的 `on` 传 `view.action(act)`。`view.row` 和 `view.column` 接收子节点数组。开发包有哪些构造方法，看 `@fuyu/plugin` 导出的 `nodes`，例如 `view.timeText({ clock: { ago: 1000n } })`。每棵树最多 500 个节点、12 层、256 KiB。`rows(state, surface, list, from, to, env)` 返回所需范围内的行，左闭右开。一次最多 60 行。只改行时调用 `cx.onlyRowsChanged(surface, list)`。
 
-Treat state as read-only in `view`. The button shortcut encodes actions. Use `view.action(act)` for an `on` prop. Rows and columns take child arrays. Check the exported `nodes` for available builders. The current list omits `chat`, `sprite` and `canvas`. A tree may have up to 500 nodes, 12 levels and 256 KiB. Return at most 60 rows for the half-open interval in `rows`. Use `cx.onlyRowsChanged(surface, list)` for a list-only refresh.
+Treat state as read-only in `view`. The button shortcut encodes actions. Use `view.action(act)` for an `on` prop. Rows and columns take child arrays. Check the exported `nodes` for SDK builders. A tree may have up to 500 nodes, 12 levels and 256 KiB. Return at most 60 rows for the half-open interval in `rows`. Use `cx.onlyRowsChanged(surface, list)` for a list-only refresh.
+
+当前开发包有下面三个构造方法，都要填非空白的 `name`。`nodes` 只列开发包认识的节点。Node 的 `env` 没有查询主程序节点支持情况的方法。兼容性不明时用文字兜底。必须用这些节点时，在 `fuyu.min_fuyu` 和市场版本里注明已核实的最低主程序版本。
+
+The SDK exports all three builders below. Each requires a nonblank `name`. The `nodes` list describes the SDK. Node’s `env` has no host capability check for these nodes. Use text when support is uncertain. If a node is essential, specify the verified minimum host version in `fuyu.min_fuyu` and the marketplace release.
+
+| 构造方法 / Builder | 使用条件 / Requirements |
+|---|---|
+| `view.chat` | 给非空且唯一的 `id`，最多 200 轮。不能放在列表行、表格单元格或预览内容里。 / Use a unique, nonblank `id` and up to 200 turns. Keep it outside list rows, table cells and previews. |
+| `view.sprite` | `atlas` 用本地图片，填 `cell` 和非空的 `action`。`frames` 给 1 到 256 帧，每帧至少 20 毫秒。 / Supply a local atlas, cell size, nonblank action and 1–256 frames of at least 20 ms each. |
+| `view.canvas` | `width` 和 `height` 各为 1 到 4096，`ops` 最多 512 条，`clip` 要配对 `restore`。 / Use dimensions of 1–4096 and at most 512 operations. Balance clips with restores. |
 
 按清单读设置时，从 `@fuyu/plugin` 导入 `readSettings`。把清单里的设置数组以 `as const` 声明，传给 `readSettings(cx.env, fields)`。TypeScript 会推断各键的类型。只在缺键时用默认值。没有默认值报 `not-found`。数字和数字字符串可以互读，其他类型错误报 `bad-params`。
 
 按钮和 `view.action` 只收可保存的 JSON 值。服务返回的 `bigint` 编号要先转十进制字符串，例如 `view.button('打开', { id: String(id) })`。处理动作时用 `BigInt(event.id)` 还原。列表宫格用 `cells.columns.count` 指定 1 到 32 列，或用 `cells.columns.least` 指定有限的正列宽。
+
+### 用按钮打开系统文件选择框
+
+侧边栏页内的按钮可以一次选多个文件。只在表单里填一个路径，用 `Path`（Node 写 `{ path: { value: '', folder: false } }`，选目录改成 `true`）。要记住配置，在 `fuyu.settings` 用 `file` 或 `folder`。
+
+[三按钮示例](../examples/dialog/src/index.ts)只在一页显示结果。要同时开两份侧栏，按[自己的窗口](#自己的窗口)和 [Node 清单](../examples/window-control/README.md#node-插件)改 `package.json`。在 `fuyu` 里保留 `"runtime": "node"` 和岛页 `main`，只加一条普通窗口 `plugin-window/v1`，id 为 `doc`。把 `"island/v1"` 和 `"dialog/v1"` 都并入 `uses`。
+
+把[三按钮文案](../examples/dialog/text/)复制到插件里。给 `text/zh.toml` 加 `open = "打开两扇窗"` 和 `timeout = "选择超时"`，给 `text/en.toml` 加 `open = "Open both windows"` 和 `timeout = "Selection timed out"`。用下面这份替换 `src/index.ts`，只留一个默认导出。
+
+Keep the island page and declare one window. The **Open both windows** button opens `doc` and `doc#two`. Each window shows its own three buttons and result.
+
+```ts
+import { definePlugin, DialogV1, IslandV1, points, view, type Surface } from '@fuyu/plugin'
+
+type Live = { next: number; pending: Map<string, number>; status: Map<string, string> }
+type Answer = { count: number | null } | { code: string }
+type Act = 'open' | 'files' | 'folder' | 'save' | ({ source: Surface; n: number } & Answer)
+const live = new WeakMap<object, Live>()
+const key = (s: Surface) => JSON.stringify([s.point, s.id, s.instance ?? null])
+
+export default definePlugin<object, Act>({
+  initial: () => ({}),
+  start(state) {
+    live.set(state, { next: 0, pending: new Map(), status: new Map() })
+  },
+  view(state, surface, env) {
+    if (surface.point !== points.Window) return view.button(env.text('open'), 'open')
+    const status = live.get(state)!.status.get(key(surface))
+    return view.column([
+      view.button(env.text('files'), 'files'),
+      view.button(env.text('folder'), 'folder'),
+      view.button(env.text('save'), 'save'),
+      ...(status ? [view.text(status)] : [])
+    ])
+  },
+  visible(state, surface, shown) {
+    if (shown) return
+    const m = live.get(state)!
+    m.pending.delete(key(surface))
+    m.status.delete(key(surface))
+  },
+  act(state, act, cx) {
+    if (act === 'open') {
+      const island = cx.service(IslandV1)
+      async function openBoth() {
+        await island.open_window({ window: 'doc' })
+        await island.open_window({ window: 'doc', instance: 'two' })
+      }
+      cx.run(openBoth(), () => undefined)
+      return
+    }
+    const m = live.get(state)!
+    const text = cx.env.text
+    if (typeof act === 'string') {
+      if (act !== 'files' && act !== 'folder' && act !== 'save') return
+      const source = cx.surface
+      if (!source || source.point !== points.Window || !cx.env.isVisible(source)) return
+      const id = key(source)
+      if (m.pending.has(id) || m.next === Number.MAX_SAFE_INTEGER) return
+      const n = ++m.next
+      m.pending.set(id, n)
+      m.status.delete(id)
+      const dialog = cx.service(DialogV1)
+      const options = { signal: cx.signal }
+      const task: Promise<string[] | string | null> = act === 'files'
+        ? dialog.open_files({ multiple: true }, options)
+        : act === 'folder' ? dialog.open_folder(null, options)
+        : dialog.save_file({ name: text('suggested') }, options)
+      cx.run(task,
+        value => ({ source, n, count: value === null ? null : Array.isArray(value) ? value.length : 1 }),
+        e => ({ source, n, code: e instanceof Error && 'code' in e ? String(e.code) : 'failed' }))
+      return
+    }
+    const id = key(act.source)
+    if (m.pending.get(id) !== act.n) return
+    m.pending.delete(id)
+    if (!cx.env.isVisible(act.source)) return
+    if ('count' in act) {
+      m.status.set(id, act.count === null ? text('cancelled')
+        : text('selected').replace('{count}', String(act.count)))
+    } else if (act.code !== 'cancelled') {
+      m.status.set(id, text(act.code === 'busy' || act.code === 'timeout' ? act.code : 'failed'))
+    }
+  }
+})
+```
+
+**哪些会存档**　[启动时](runtime.mjs#L195-L242)只取一次 `state`。[绘制和点击](runtime.mjs#L278-L294)、[任务回调](runtime.mjs#L362-L368)用的都是这个对象。用它做 `WeakMap` 的键，每份状态各有一份临时表。`view` 只读。新示例从空状态开始，序列化结果是 `{}`。
+
+状态变动和[停止](runtime.mjs#L320-L323)时都会序列化 `state`。下次启动再清，挡不住上次存档。旧示例存的是编号、等待表和提示文字，没有真实路径。升级已有插件时，保留原来的状态类型、初始值和用户偏好。在 `start` 里只删旧示例留下的 `next`、`pending`、`status`。
+
+**结果回哪扇窗**　`cx.run` 把结果送回 `act`，这时没有点击时的 `cx.surface`。三种按钮都带回原来的 `point`、完整 `id`、`instance` 和编号。先比编号，再删等待。隐藏只清这一窗的等待和提示，保留全插件递增的 `next`。
+
+**用假主程序看两份**　在插件根目录另写一个 `.mjs`，和[单窗示例](../examples/dialog/test.mjs)一样用支持直接导入 TypeScript 的 Node。这次不用 `.serve`，由你[按调用 id 答复](fake.mjs#L173-L192)。`host.show()` 和 `host.hide()` 省参都指岛页 `main`。窗口要[显式传入](fake.mjs#L207-L208)，具名窗的 `#two` 已在 id 里。
+
+```js
+import { points, surface } from '@fuyu/plugin'
+import { fake } from '@fuyu/plugin/fake'
+import plugin from './src/index.ts'
+
+const zh = {
+  open: '打开两扇窗', files: '选文件', folder: '选目录', save: '选保存位置',
+  suggested: '报告 1.txt', selected: '已选 {count} 项', cancelled: '已取消',
+  busy: '请先关掉上一个选择框', timeout: '选择超时', failed: '无法选择路径'
+}
+const host = fake(plugin, { texts: { zh, en: {} } }).start()
+const a = surface(points.Window, 'doc')
+const b = surface(points.Window, 'doc#two')
+host.show(a)
+host.show(b)
+host.click(a, '选文件')
+const a1 = host.calls().at(-1).id
+host.click(b, '选文件')
+const b2 = host.calls().at(-1).id
+host.fail(b2, 'busy', 'busy')
+await host.settle()
+host.hide(a)
+host.show(a)
+host.click(a, '选文件')
+const a3 = host.calls().at(-1).id
+host.reply(a1, ['C:/照片/甲.png'])
+await host.settle()
+host.reply(a3, null)
+await host.settle()
+console.log(host.texts(a), host.texts(b))
+host.hide(a)
+host.hide(b)
+host.stop()
+```
+
+**推演晚回**　A1 发起，B2 收到 `busy`，只有 B 显示「请先关掉上一个选择框」。隐藏 A，再同名重开。用户发起 A3 后，A1 才回到 `act`。旧成功、取消和错误都因编号不符被丢掉，A3 仍在等。最后用户取消 A3，A 显示「已取消」，B 的提示不变。这里的调用 id 由假主程序记录，和插件的操作编号分开。真机上若旧系统框还开着，A3 自己也可能收到 `busy`。
+
+Keep user preferences in `state`. The counter, pending requests and messages stay in memory. Hiding a window clears only its entries. A late reply must match both the original surface and the request number.
+
+选目录和选保存位置都返回单个路径或 `null`。建议名 `suggested` 只给文件名。这里仅显示数量。选好位置后还要另行写入，写入成功才算保存成功。见[选择框专题](../../../../docs/plugins/next/dialog.md)。
+
+- 从按钮的 `act` 直接发起。主程序只认 10 秒内的用户动作。动作缺失、过期或缺插件身份报 `unsupported`。三个方法各最多等 300 秒，上层时限可能更短，超时报 `timeout`。
+- 用户取消走成功回调，值为 `null`。已有插件选择框时新请求报 `busy`，不排队。服务或窗口不可用、界面断开可报 `not-ready`。中止传入的信号会报 `cancelled`。停用或重载会中止等待，停止后不再派发回调。
+- 系统框不保证挂在发起窗口。关窗或停用后它可能还开着，关掉前其他请求仍可能报 `busy`。别自动重试，也别把旧答复交给新实例。
+- 返回绝对路径。Windows 保留盘符和网络路径开头的双斜杠，如 `C:/照片/甲.png`、`//nas/共享/甲.png`。Mac 能否选文件包由系统决定，返回的 `.app` 路径不展开。超过 256 项或路径合计超过 512 KiB（UTF-8）整批报 `too-large`。对照 [Node 签名](generated/services.d.ts#L237-L240)和 [Rust 写法](../GUIDE.md#用按钮打开系统文件选择框)。
+
+### 拖入文件
+
+普通列表和宫格都在 `view.list` 里写 `takes: true, on_files: action('dock-files')`。从 `@fuyu/plugin` 导入 `action`。多个列表可以共用一个动作，见[两个宫格的示例](../examples/drop-target/README.md)。
+
+- 先核对 `cx.list`，再核对 `cx.row`。两个列表都能有 `editor`，行号只在各自的列表里唯一。多实例还要看 `cx.surface?.instance`。普通表单的 `cx.row` 是字段键，没有列表编号。
+- 主程序能确认目标才给行号。空白、组头、空列表、未加载的行、过期画面或旧主程序都可能让 `cx.row == null`。不要用选中项补行号。缺列表或收到陌生编号时不要猜落点。
+- 先检查 `Array.isArray(cx.value)` 和 `cx.value.every(path => typeof path === 'string')`。Windows 和 macOS 都交完整路径数组，保留分隔符、顺序和重复项。主程序不替插件读文件。
+
+**假主程序**用 `host.dropFilesOn(bar, 'dock', 'editor', paths)` 指定行，用 `host.dropFiles(bar, 'dock', paths)` 模拟没有行号。这里的 `bar` 是示例里的窗口，`paths` 是完整路径数组。指定行时只查本次渲染里该列表自带的行，行号为空、目标不存在或不收文件会抛错。它不拉取或缓存分页，不判断旧画面、鼠标坐标或系统路径是否有效。
 
 ### 自画设置块
 
@@ -201,6 +361,130 @@ Keep lifecycle callbacks synchronous. Route Promise results through `cx.run` and
 - 64 位字段和编号都用 `bigint`。数据库的 `1n` 是整数，`1` 是浮点数。图片和二进制用 `Uint8Array`。`await cx.blobs.read({ blob: id }, { release: true })` 分段读完并释放自己持有的 blob，默认限 64 MiB。借来的不要释放。 / Use `bigint` for 64-bit fields and ids. SQL distinguishes integer `1n` from real `1`. Use `Uint8Array` for binary data. The blob reader fetches chunks and optionally releases owned blobs, even on failure. Its default limit is 64 MiB. Keep release off for borrowed blobs.
 
 同时拿到多个自己的 blob，用 `cx.blobs.withOwned(ids, async () => ...)` 包住整个任务。任务失败也会逐个释放。借来的编号不放进去。读剪贴板历史的大记录用 `HistoryV1.methods.get_part` 对应的客户端方法。文字和 HTML 分开读，`offset` 从 `0n` 开始，下次传答复里的 `next`。没有下一段就结束。
+
+### 窗口可见时每秒读一次 / Sample while visible
+
+沿用[选屏示例的清单](../examples/taskbar-screen/node/package.json)和[文案](../examples/taskbar-screen/node/text/)。接入点只取岛页 `main` 和窗口 `strip`，保留 `display` 设置。下面是精简的 `src/index.ts`。用户点开窗口后，上行显示已用内存，下行显示下载速度。
+
+在 `package.json` 的 `fuyu` 里合并 `"uses": ["island/v1", "timer/v1", "sysinfo/v1"]`。`island/v1` 用来开窗，保留列屏按钮时再加 `"screen/v1"`。
+
+Use the [sample manifest](../examples/taskbar-screen/node/package.json) and text files. Add `timer/v1` and `sysinfo/v1` to `fuyu.uses`. This entry opens `strip` from `main` and shows two readings.
+
+```ts
+import { definePlugin, IslandV1, points, surface, SysinfoV1, TimerV1, view,
+  type Context, type Surface, type System } from '@fuyu/plugin'
+
+const target = surface(points.Window, 'strip')
+const matches = (s: Surface) => s.point === target.point && s.id === target.id && s.instance == null
+const id = 'strip.sample'
+type Reading = System.MachineSysinfoBaseReading
+type Act = 'open' | { visit: number; awake: boolean } | { tick: number }
+  | { timer: boolean; ok: boolean } | { round: number; value: Reading | null }
+
+class Live {
+  offScreen: (() => void) | undefined
+  offDue: (() => void) | undefined
+  visit = 0
+  round = 0
+  armed = false
+  switching = false
+  busy = false
+  value: Reading | null = null
+
+  set(on: boolean, cx: Context<Act>) {
+    if (on !== !!this.offDue) {
+      const tick = ++this.round
+      this.value = null
+      this.offDue?.()
+      this.offDue = on ? cx.watch(TimerV1.events.due, null,
+        d => d.id === id ? { tick } : undefined) : undefined
+    }
+    if (this.switching || this.armed === on) return
+    this.switching = true
+    const timer = cx.service(TimerV1).methods
+    const task = on ? timer.every({ id, millis: 1000n }) : timer.cancel({ id })
+    cx.run<boolean | null>(task, () => ({ timer: on, ok: true }), () => ({ timer: on, ok: false }))
+  }
+
+  hide(cx: Context<Act>) {
+    this.offScreen?.()
+    this.offScreen = undefined
+    this.set(false, cx)
+  }
+}
+
+const live = new WeakMap<object, Live>()
+export default definePlugin<object, Act>({
+  initial: () => ({}),
+  start(state) { live.set(state, new Live()) },
+  visible(state, s, shown, cx) {
+    const m = live.get(state)!
+    if (!matches(s) || shown === !!m.offScreen) return
+    if (!shown) return m.hide(cx)
+    const visit = ++m.visit
+    m.offScreen = cx.watch(SysinfoV1.states.displays_awake, null,
+      d => ({ visit, awake: d.awake === true }), () => ({ visit, awake: false }))
+  },
+  act(state, a, cx) {
+    const m = live.get(state)!
+    const visible = cx.env.isVisible(target)
+    if (a === 'open') {
+      cx.run(cx.service(IslandV1).open_window({ window: target.id }), () => undefined)
+    } else if ('visit' in a) {
+      if (a.visit === m.visit && m.offScreen) m.set(visible && a.awake, cx)
+    } else if ('timer' in a) {
+      m.switching = false
+      m.armed = a.timer && a.ok
+      if (a.timer !== !!m.offDue) m.set(!a.timer, cx)
+    } else if ('tick' in a) {
+      if (!visible || !m.offDue || a.tick !== m.round) return
+      cx.redraw(target)
+      if (!m.armed || m.switching || m.busy) return
+      m.busy = true
+      const round = m.round
+      const task = cx.service(SysinfoV1).methods.base({ memory: true, network: true })
+      cx.run(task, value => ({ round, value }), () => ({ round, value: null }))
+    } else {
+      m.busy = false
+      if (visible && m.offDue && a.round === m.round) {
+        m.value = a.value
+        cx.redraw(target)
+      }
+    }
+  },
+  view(state, s, env) {
+    if (!matches(s)) return view.button(env.text('open'), 'open')
+    const r = live.get(state)?.value
+    const ram = r?.memoryUsedBytes
+    const down = r?.network?.downBytesPerSec
+    return view.column([
+      view.text(ram == null ? 'RAM —' : `RAM ${ram / 1048576n} MiB`, { size: 'xs' }),
+      view.text(down == null ? '↓ —' : `↓ ${down} B/s`, { size: 'xs' })
+    ], { gap: 'none' })
+  },
+  stop(state, cx) {
+    const m = live.get(state)!
+    m.hide(cx)
+    if (m.switching && !m.armed) cx.run(cx.service(TimerV1).cancel({ id }), () => undefined)
+  }
+})
+```
+
+- **开停**。先等 `displays_awake` 报亮屏，再订 `due`，最后调 `every`。定时器 id 是插件内共用的字符串，长 1 到 128 字节。熄屏退订 `due`，用原 id 调 `cancel`，保留亮屏订阅。隐藏时两路都退掉。退订函数只停消息。`cancel` 回 `false` 也表示已经没有这条定时。
+- **快速重开**。`switching` 让开表和停表逐个完成。插件停止时若登记还没回，就直接发撤销请求。别依赖 `stop` 之后的异步回调。示例不自动重试失败的定时器调用。
+- **慢回包**。生命周期回调保持同步。`base` 的成功和失败都经 `cx.run` 送回动作，上一笔没结束就跳过这一秒。停表不会取消已发出的 `base`。`visit` 区分每次开窗，`round` 区分亮灭前后。旧读数回来只清 `busy`。只在仍可见且轮次相同时更新。
+- **重画和保存**。`act` 默认刷新可见页。用 `cx.redraw(target)` 限定这次重画。临时读数和限长曲线放 `WeakMap`。SDK 会比较 `state` 的 JSON，变化才发存档。选屏和单位放清单设置。
+- **读数**。`millis`、`due.seq`、内存字节数 `memoryUsedBytes` 和 `memoryTotalBytes`、网速 `network.downBytesPerSec` 和 `network.upBytesPerSec` 都用 `bigint`。网速已经是字节/秒。CPU 无近期样本时会先采约 200 毫秒，网速没有前次计数时先留空。用 `== null` 同时查 `undefined` 和 `null`，保留真的 `0n`。要温度再传 `cpuTemperature: true`。`cpuTemperature.sensorC` 和 `cpuTemperature.zoneC` 都可能缺失，Mac 两项都空。
+
+Subscribe before starting the timer. Cancel by id when dark and unsubscribe from both signals on hide. Skip ticks while a read is pending and ignore stale replies. Keep samples outside saved state. Rates are bytes per second. A first sample can lack a network baseline. Show a dash for missing values and keep real zeros.
+
+**放在哪、何时重开**
+
+- Windows 横向任务栏用 `"window": "taskbar"`。`screen` 填 `primary` 或 `screen/v1` 的显示器 id，`screen_setting` 指向优先读取的字符串设置。所有屏幕和插件共用一个位置。别传 `instance` 或 `at`。主动隐藏仍占位，关闭才释放。见[选屏示例](../examples/taskbar-screen/README.md)。
+- 小条已经显示过，任务栏短时消失时，主程序会继续找位置。按 `visible` 回调停采和恢复，不要反复开窗。首次打开可能报 `busy` 或 `unsupported`。
+- 浮屿重启后不要依赖自动重开。保留岛页按钮，打开和主动重新显示都要用户触发。Mac 没有这种小条，放开示例的 Windows 限制，用下节的普通窗口，或从[菜单栏项目](../examples/menu-item/node/)打开弹窗。保持窗口 id 为 `strip`，也可以同步改 `target`。布局和恢复要在真机确认。
+
+All plugins and displays share one horizontal Windows taskbar slot. Choose a screen with `screen` or `screen_setting`. An existing strip can become visible again when the taskbar returns. After a Fuyu restart, keep a user action to reopen it. Use a regular window or menu item on macOS. Verify recovery on real hardware.
 
 ### 自己的窗口
 

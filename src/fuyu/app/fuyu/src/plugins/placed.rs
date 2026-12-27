@@ -18,42 +18,60 @@ use super::{
     takes::Takes,
 };
 
+mod presses;
+pub(super) use presses::{LinePress, Presses};
+
 const _: () = assert!(app_kernel::most(Point::Banner) == app_shell_core::arbiter::banner::PER_PLUGIN);
 
 pub(super) trait Reply: DeserializeOwned {
-    fn validate(&self) -> Result<(), Broken> {
+    fn validate(&self) -> Result<(), String> {
         Ok(())
     }
 }
 
+fn invalid(error: Broken) -> String {
+    error.to_string()
+}
+
 impl Reply for Node {
-    fn validate(&self) -> Result<(), Broken> {
-        check(self)
+    fn validate(&self) -> Result<(), String> {
+        check(self).map_err(invalid)
     }
 }
 
 impl Reply for fuyu_view::Rows {
-    fn validate(&self) -> Result<(), Broken> {
-        fuyu_view::check_rows(&self.rows)
+    fn validate(&self) -> Result<(), String> {
+        fuyu_view::check_rows(&self.rows).map_err(invalid)
     }
 }
 
 impl Reply for Trail {
-    fn validate(&self) -> Result<(), Broken> {
+    fn validate(&self) -> Result<(), String> {
         if let Some(sung) = &self.sung {
-            sung.line.check_time()?;
-            sung.playhead.check_time()?;
+            sung.line.check_time().map_err(invalid)?;
+            sung.playhead.check_time().map_err(invalid)?;
         }
         Ok(())
     }
 }
 
 impl Reply for Banner {
-    fn validate(&self) -> Result<(), Broken> {
+    fn validate(&self) -> Result<(), String> {
         if let Some(content) = &self.content {
-            check(content)?;
+            content.validate()?;
         }
-        self.buttons.iter().try_for_each(|button| check(&Node::from(button.clone())))
+        for button in &self.buttons {
+            Node::from(button.clone()).validate()?;
+            if convert::banner_label::text(button).is_empty() {
+                return Err(invalid(Broken::Unnamed("按钮")));
+            }
+        }
+        if let Some(index) = self.buttons.iter().position(|button| !button.disabled && !button.busy && button.on.is_empty())
+            && convert::banner_base(self, None).is_request()
+        {
+            return Err(format!("审批横幅的第 {} 个按钮没有动作", index + 1));
+        }
+        Ok(())
     }
 }
 
@@ -65,13 +83,17 @@ pub(super) fn decode<T: Reply>(bytes: &[u8]) -> Result<T, String> {
         return Err(format!("view exceeds {BYTE_LIMIT} bytes"));
     }
     let value: T = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
-    value.validate().map_err(|error| error.to_string())?;
+    value.validate()?;
     Ok(value)
 }
 
 fn read<T: Reply>(placed: &Placed) -> Option<T> {
     decode(placed.content.get().as_bytes())
-        .inspect_err(|error| log::warn!("plugins: {} put something unreadable at {}: {error}", placed.plugin, placed.surface.id))
+        .inspect_err(|error| {
+            if !matches!(placed.surface.point, Point::Collapsed | Point::Line) {
+                log::warn!("plugins: {} put something unreadable at {}: {error}", placed.plugin, placed.surface.id);
+            }
+        })
         .ok()
 }
 
@@ -117,8 +139,12 @@ impl Bridge {
         cx: &mut Context<Island>,
     ) {
         let Some(kernel) = self.kernel() else { return };
-        let placed = kernel.placed(point);
+        let mut placed = kernel.placed(point);
         let revisions: Vec<_> = placed.iter().map(|one| one.revision).collect();
+        let on_bar = matches!(point, Point::Collapsed | Point::Line);
+        if on_bar {
+            self.presses.borrow_mut().prepare(point, &mut placed);
+        }
         let decoded = cx.background_executor().spawn(async move {
             placed.into_iter().map(|one| {
                 let value = read::<T>(&one);
@@ -129,18 +155,39 @@ impl Bridge {
         cx.spawn(async move |island, cx| {
             let items = decoded.await;
             let Some(bridge) = me.upgrade() else { return };
-            if kernel.placed(point).iter().map(|one| one.revision).eq(revisions) {
-                bridge.failed.borrow_mut().retain(|at| at.surface.point != point);
-                let items = items.into_iter().map(|(one, value)| {
-                    let drawn = value.unwrap_or_else(|| {
-                        bridge.failed.borrow_mut().insert(At { plugin: one.plugin.clone(), surface: one.surface.clone() });
-                        T::missing(bridge.chinese.get())
-                    });
-                    (one, drawn)
-                }).collect();
-                drop(island.update(cx, |island, cx| show(&bridge, items, island, cx)));
+            if bridge.kernel().is_none_or(|current| !Arc::ptr_eq(&current, &kernel)) {
+                return;
             }
+            let current = kernel.placed(point);
+            if !current.iter().map(|one| one.revision).eq(revisions) {
+                if on_bar {
+                    bridge.presses.borrow_mut().observe(point, &current);
+                }
+                return;
+            }
+            drop(island.update(cx, |island, cx| {
+                let items = bridge.with_fallbacks(point, items);
+                show(&bridge, items, island, cx);
+            }));
         }).detach();
+    }
+
+    fn with_fallbacks<T: Fallback>(&self, point: Point, items: PlacedItems<Option<T>>) -> PlacedItems<T> {
+        let mut failed = self.failed.borrow_mut();
+        let mut missing = Vec::new();
+        let items = items.into_iter().map(|(one, value)| {
+            let drawn = value.unwrap_or_else(|| {
+                missing.push(At { plugin: one.plugin.clone(), surface: one.surface.clone() });
+                T::missing(self.chinese.get())
+            });
+            (one, drawn)
+        }).collect();
+        if matches!(point, Point::Collapsed | Point::Line) && missing.iter().any(|at| !failed.contains(at)) {
+            log::warn!("plugins: invalid view at {}", point.name());
+        }
+        failed.retain(|at| at.surface.point != point);
+        failed.extend(missing);
+        items
     }
 
     pub(super) fn banners(&self, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
@@ -266,8 +313,12 @@ impl Bridge {
     }
 
     pub(super) fn draw(&self, at: &At, tree: Node, window: &mut Window, cx: &mut App) {
+        self.install(at, tree, window, cx, |_| {});
+    }
+
+    pub(super) fn install(&self, at: &At, tree: Node, window: &mut Window, cx: &mut App, installed: impl FnOnce(gpui::EntityId)) {
         let Some(kernel) = self.kernel() else { return };
-        let is_new_page = at.surface.point == Point::IslandPage && self.element(at).is_none();
+        let is_new_page = at.surface.point == Point::IslandPage && (self.element(at).is_none() || self.first_install(at).is_some());
         if at.surface.point != Point::Banner {
             self.pictures.renew(at, None, cx);
         }
@@ -275,6 +326,7 @@ impl Bridge {
         let (takes, escape) = (Takes::of(&tree), tree.escape().cloned());
         view.update(cx, |page, cx| {
             page.set(tree, window, cx);
+            installed(view.entity_id());
             if is_new_page {
                 page.focus_box_once_drawn(cx);
             }
@@ -286,17 +338,18 @@ impl Bridge {
 
     pub(super) fn trails(&self, items: PlacedItems<Trail>, island: &mut Island, cx: &mut Context<Island>) {
         let Some(kernel) = self.kernel() else { return };
-        let mut entries = Vec::new();
-        let mut presses = Vec::new();
+        let states = kernel.plugin_states();
+        let mut entries = Vec::with_capacity(items.len());
         for (rank, (placed, trail)) in items.into_iter().enumerate() {
+            let Some(owner) = presses::trail_owner(&states, &placed.plugin) else { continue };
             let (svg, picture) = self.finders(&kernel, &placed, cx);
-            let page = first_page(&kernel, &placed.plugin);
+            let page = if trail.on.is_empty() { first_page(&kernel, &placed.plugin) } else { None };
             let entry = convert::entry(&placed.plugin, &placed.surface.id, &trail, rank as u32, page, Assets { svg: &svg, picture: &picture });
-            presses.push((entry.key.clone(), trail.on));
-            entries.push(entry);
+            let target = self.bar_target(placed, trail.on, entry.page.clone());
+            entries.push((entry, owner.clone(), target));
         }
-        self.pressable(Point::Collapsed, presses);
-        island.set_trail(entries, cx);
+        let entries = self.presses.borrow_mut().bind_trails(entries);
+        island.set_bound_trail(entries, cx);
     }
 
     pub(super) fn lines(&self, items: PlacedItems<Line>, island: &mut Island, cx: &mut Context<Island>) {
@@ -305,24 +358,29 @@ impl Bridge {
         let before = self.widest.take();
         let mut widest = HashMap::new();
         let mut entries = Vec::new();
-        let mut presses = Vec::new();
+        let mut targets = HashMap::new();
         for (placed, line) in items {
+            let now = said(&line);
+            if now.is_empty() {
+                continue;
+            }
             let (svg, picture) = self.finders(&kernel, &placed, cx);
             let page = first_page(&kernel, &placed.plugin);
             let entry = convert::line(&placed.plugin, &placed.surface.id, &line, page, Assets { svg: &svg, picture: &picture });
-            let now = said(&line);
             let longest = before.get(&entry.key).filter(|kept| text_units(kept) >= text_units(&now)).cloned();
             widest.insert(entry.key.clone(), longest.unwrap_or(now));
-            presses.push((entry.key.clone(), line.on));
             let name = named(&plugins, &placed.plugin, &placed.surface, self.locale());
-            entries.push(LineEntry { name, revision: placed.revision, ..entry });
+            let revision = placed.revision;
+            targets.insert(entry.key.clone(), self.bar_target(placed, line.on, entry.page.clone()));
+            entries.push(LineEntry { name, revision, ..entry });
         }
         let longest = widest.values().max_by(|one, other| text_units(one).total_cmp(&text_units(other))).cloned();
         let measure = SharedString::from(longest.unwrap_or_default());
         entries.iter_mut().for_each(|entry| entry.measure = measure.clone());
         *self.widest.borrow_mut() = widest;
-        self.pressable(Point::Line, presses);
+        self.presses.borrow_mut().replace_lines(targets);
         island.set_lines(entries, cx);
+        self.sync_line();
     }
 }
 
@@ -331,7 +389,29 @@ mod tests {
     use app_shell_ui::{Deed, Host};
     use gpui::AppContext;
     use super::*;
-    use fuyu_view::{BYTE_LIMIT, Rows, button, row_item, text};
+    use fuyu_view::{BYTE_LIMIT, Button, Level, Rows, button, row_item, text};
+
+    #[test]
+    fn a_third_instance_cannot_restore_an_ambiguous_key_or_reorder_its_neighbours() {
+        for point in [Point::Collapsed, Point::Line] {
+            let placed = |id: &str, instance: &str, revision| Placed {
+                plugin: "demo".into(),
+                surface: Surface::new(point, id).with_instance(Some(instance.into())),
+                content: serde_json::value::to_raw_value(&()).unwrap().into(),
+                revision,
+                by_user: false,
+            };
+            let mut entries = vec![
+                placed("words", "a", 1),
+                placed("other", "a", 2),
+                placed("words", "b", 3),
+                placed("end", "c", 4),
+                placed("words", "c", 5),
+            ];
+            Presses::default().prepare(point, &mut entries);
+            assert_eq!(entries.iter().map(|one| one.surface.id.as_str()).collect::<Vec<_>>(), ["other", "end"]);
+        }
+    }
 
     #[test]
     fn a_placed_view_is_limited_by_its_original_json_bytes() {
@@ -349,6 +429,49 @@ mod tests {
         };
         assert!(read::<Banner>(&placed(0)).is_some());
         assert!(read::<Banner>(&placed(1)).is_none());
+    }
+
+    #[test]
+    fn a_missing_answer_rejects_the_whole_rust_or_node_request_before_packing() {
+        let allow = Button::icon_only("check", "允许").seals("draft");
+        let deny = button("拒绝").shortcut("Ctrl+N").confirm("确认拒绝？").with_delay_ms(600).after_reading();
+        let card = Banner::new().with_title("Draft".into()).with_body("Private".into()).with_on(fuyu_view::Action::of(&"inspect"));
+        for (buttons, yes, no, index) in [
+            (vec![allow.clone(), deny.clone().on(false)], "", "false", 1),
+            (vec![allow.on(true), deny], "true", "", 2),
+        ] {
+            let rust = fuyu_api::raw(&card.clone().with_buttons(buttons)).unwrap();
+            let node = serde_json::json!({"title":"Draft","body":"Private","on":"\"inspect\"","buttons":[
+                {"icon":{"name":"check"},"style":"ghost","name":"允许","seal":"draft","on":yes},
+                {"label":"拒绝","shortcut":"Ctrl+N","confirm":"确认拒绝？","delay_ms":600,"after_reading":true,"on":no}
+            ]}).to_string();
+            for payload in [rust.get(), node.as_str()] {
+                let error = decode::<Banner>(payload.as_bytes()).unwrap_err();
+                assert_eq!(error, format!("审批横幅的第 {index} 个按钮没有动作"));
+            }
+        }
+    }
+
+    #[test]
+    fn only_actionable_request_buttons_require_an_action() {
+        let reminder = Banner::new().with_buttons(vec![button("知道了")]);
+        let urgent = reminder.clone().with_level(Level::Urgent);
+        let with_view = reminder.clone().with_content(Some(Box::new(text("Review").into())));
+        let request = with_view.clone().with_level(Level::Urgent);
+        let rust = fuyu_api::raw(&request).unwrap();
+        let node = r#"{"title":"","level":"urgent","content":{"text":{"spans":[{"text":"Review"}]}},
+            "buttons":[{"label":"知道了","on":""}]}"#;
+        for payload in [rust.get(), node] {
+            assert_eq!(decode::<Banner>(payload.as_bytes()).unwrap_err(), "审批横幅的第 1 个按钮没有动作");
+        }
+        let body = request.with_buttons(Vec::new());
+        let placeholders = body.clone().with_buttons(vec![
+            button("允许").disabled(true).seals("draft"), button("拒绝").busy(true), button("稍后").on(0),
+        ]);
+        for card in [reminder, urgent, with_view, body, placeholders] {
+            let raw = fuyu_api::raw(&card).unwrap();
+            assert_eq!(decode::<Banner>(raw.get().as_bytes()).unwrap(), card);
+        }
     }
 
     #[test]

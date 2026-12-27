@@ -23,6 +23,7 @@ pub(super) struct Row {
     title: SharedString,
     runtime: Word,
     summary: SharedString,
+    twin: Option<SharedString>,
     icon: IconSource,
     status: Word,
     tone: Tone,
@@ -40,6 +41,7 @@ impl Row {
             title: said(&card.title, lang),
             runtime: Word::runtime(card.runtime),
             summary: said(&card.summary, lang),
+            twin: view.known.facts.told_apart(card, |other| other.official == card.official, lang),
             icon: card.icon.clone().unwrap_or_else(|| "puzzle".into()),
             status: if status == Word::StateBroken { Word::PluginFailed } else { status },
             tone,
@@ -50,7 +52,8 @@ impl Row {
     }
 
     fn name(&self, action: Word, lang: Lang) -> String {
-        format!("{} · {} · {} · {}", action.text(lang), self.title, self.runtime.text(lang), self.plugin)
+        let twin = self.twin.as_ref().map(|twin| format!(" · {twin}")).unwrap_or_default();
+        format!("{} · {}{twin}", action.text(lang), self.title)
     }
 
     fn toggle(&self, this: &WeakEntity<FreshSettings>, lang: Lang) -> Toggle {
@@ -82,19 +85,22 @@ impl Row {
                 this.enter(pages::plugin_page(&plugin).into(), window, cx);
             });
         };
-        let mut note = format!("{} · {}", self.runtime.text(lang), self.plugin);
+        let note = match (&self.twin, self.summary.is_empty()) {
+            (Some(twin), false) if room != Room::Narrow => format!("{twin} · {}", self.summary),
+            (Some(twin), _) => twin.to_string(),
+            (None, true) => self.plugin.clone(),
+            _ => self.summary.to_string(),
+        };
         let name = format!("{} · {note} · {}", self.title, self.label(Room::Narrow).text(lang));
-        let tip = format!("{}\n{note}\n{}", self.title, self.status.text(lang));
-        if room != Room::Narrow && !self.summary.is_empty() {
-            note.push_str(" · ");
-            note.push_str(&self.summary);
-        }
+        let tip = format!("{}\n{}\n{}", self.title, self.plugin, self.status.text(lang));
         let mut entry = Entry::new(SharedString::from(self.plugin.clone()), self.title.clone())
             .name(name)
             .focus(focus)
             .note(note)
-            .badge(self.label(room).shared(lang), self.tone)
             .on_press(open.clone());
+        if !matches!(self.status, Word::StateRunning | Word::StateIdle | Word::StateOff) {
+            entry = entry.badge(self.label(room).shared(lang), self.tone);
+        }
         if room != Room::Narrow {
             entry = entry.icon(self.icon.clone());
         }

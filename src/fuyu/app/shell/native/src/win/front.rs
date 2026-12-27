@@ -1,9 +1,9 @@
-use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
+use windows::{Win32::{Foundation::{HWND, LPARAM}, UI::WindowsAndMessaging::*}, core::BOOL};
 
 use super::{browsers::is_browser, fullscreen::program, order};
 use crate::rules::{
     browsers::file_name,
-    front::{Front, FrontApp, FrontKind, is_flyout, is_renaming},
+    front::{Front, FrontApp, FrontKind, OpenApp, is_flyout, is_renaming, listed},
     topmost::SHELL_CLASSES,
 };
 
@@ -51,4 +51,39 @@ pub fn front() -> Option<Front> {
         FrontKind::Plain
     };
     Some(Front { id: window.0 as isize, kind })
+}
+
+const NOT_APPS: [&str; 3] = ["explorer.exe", "applicationframehost.exe", "textinputhost.exe"];
+
+unsafe extern "system" fn each(window: HWND, found: LPARAM) -> BOOL {
+    unsafe { (*(found.0 as *mut Vec<HWND>)).push(window) };
+    BOOL::from(true)
+}
+
+fn is_app(window: HWND) -> bool {
+    let owned = unsafe { GetWindow(window, GW_OWNER) }.is_ok_and(|owner| !owner.is_invalid());
+    let shown = unsafe { IsWindowVisible(window).as_bool() && GetWindowTextLengthW(window) > 0 };
+    shown
+        && !owned
+        && !order::style(window).contains(WS_EX_TOOLWINDOW)
+        && !order::is_cloaked(window)
+}
+
+#[must_use]
+pub fn open_apps() -> Vec<OpenApp> {
+    let mut windows: Vec<HWND> = Vec::new();
+    _ = unsafe { EnumWindows(Some(each), LPARAM((&raw mut windows) as isize)) };
+    listed(windows.into_iter().filter(|window| is_app(*window)).filter_map(|window| {
+        let process = order::owner_process(window);
+        if process == std::process::id() {
+            return None;
+        }
+        let path = program(process)?;
+        let file = file_name(&path).to_owned();
+        if file.is_empty() || NOT_APPS.iter().any(|one| one.eq_ignore_ascii_case(&file)) {
+            return None;
+        }
+        let name = file.rsplit_once('.').map_or(file.as_str(), |(name, _)| name).to_owned();
+        Some(OpenApp { process: file, name })
+    }).collect())
 }

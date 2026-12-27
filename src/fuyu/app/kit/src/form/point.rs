@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use gpui::{Bounds, Context, Pixels, ScrollHandle, SharedString, Task, point, px};
 
-use super::Form;
+use super::{Form, spec::found};
 use crate::popup::notify_later;
 
 const SHOWN: Duration = Duration::from_millis(1_800);
@@ -23,7 +23,11 @@ impl Form {
                 cx.notify();
             });
         });
-        self.pointed = Some(Pointed { key: key.into(), scroll, _over: over });
+        let key = key.into();
+        let is_shown = found(&self.spec.sections, &self.query, self.sounds).iter()
+            .any(|(at, fields)| fields.iter().any(|field| self.spec.sections[*at].fields[*field].key == key));
+        self.is_stale |= !is_shown;
+        self.pointed = Some(Pointed { key, scroll, _over: over });
         cx.notify();
     }
 

@@ -18,7 +18,7 @@ pub const PARTS: &[Part] = &[Part {
         row(
             "motion.preset",
             ("开合动画", "Animation"),
-            Kind::Pick(&[
+            Kind::Drop(&[
                 ("unified", "一体弹", "Unified"),
                 ("pop", "弹开", "Pop"),
                 ("lively", "灵动", "Lively"),

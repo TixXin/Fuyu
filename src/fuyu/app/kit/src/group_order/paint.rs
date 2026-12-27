@@ -4,7 +4,7 @@ use gpui::{AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement
 
 use crate::{
     Lang, Radius, Size, Theme, Tone, Word,
-    control::{Edged, FADED, Lettered, Ring, Tip, by_keyboard},
+    control::{Cut, Edged, FADED, Lettered, Ring, Tip, by_keyboard},
     icon::Icon,
     list::carry::{Carried, Ghost},
     popup::watch_bounds,
@@ -19,7 +19,7 @@ fn line(top: bool, theme: &Theme) -> Div {
         .map(|made| if top { made.top(unit(-2.0)) } else { made.bottom(unit(-2.0)) })
 }
 
-fn reveal(scroll: Option<ScrollHandle>) -> impl IntoElement {
+pub(super) fn reveal(scroll: Option<ScrollHandle>) -> impl IntoElement {
     canvas(move |bounds, window, _| {
         let bounds = bounds.dilate(unit(6.0).to_pixels(window.rem_size()));
         let Some(scroll) = scroll else {
@@ -46,7 +46,7 @@ impl GroupOrder {
             .h(theme.control_height(Size::S)).flex().items_center()
             .px(theme.space(Size::S)).gap(theme.space(Size::M))
             .sized(theme, Size::S).font_weight(FontWeight::SEMIBOLD).text_color(theme.colors.dim)
-            .child(div().min_w_0().truncate().child(column.title.clone()))
+            .child(div().min_w_0().cut().child(column.title.clone()))
             .child(div().flex_1().h(unit(1.0)).bg(theme.colors.line));
         let mut lane = div().id(column.id.clone()).role(Role::Group).aria_label(column.title.clone())
             .relative().min_w_0().flex().flex_col().gap(theme.space(Size::Xs))
@@ -82,7 +82,7 @@ impl GroupOrder {
             .ring_when(focused, theme).bg(colors.sunken).edged(colors.edge)
             .sized(theme, Size::S).text_color(colors.dim)
             .child(Icon::new("square-dashed").size(Size::S))
-            .child(div().min_w_0().truncate().child(label))
+            .child(div().min_w_0().cut().child(label))
             .when(target, |made| made.child(line(true, theme)))
             .when(here && self.reveal, |made| made.child(reveal(self.spec.scroll.clone())))
             .when(!self.spec.disabled, |made| made.on_mouse_down(MouseButton::Left, cx.listener(move |this, _, window, cx| {
@@ -118,10 +118,10 @@ impl GroupOrder {
         let height = if stacked { unit(46.0 * theme.font_scale.max(1.0)) } else { theme.control_height(Size::Xl) };
         let label = div().min_w_0().flex_1().flex()
             .map(|made| if stacked { made.flex_col() } else { made.items_center().gap(theme.space(Size::S)) })
-            .child(div().min_w_0().truncate().sized(theme, Size::M).child(row.name()))
+            .child(div().min_w_0().cut().sized(theme, Size::M).child(row.name()))
             .children(source.map(|source| {
                 div().flex_none().when(!stacked, |made| made.max_w(gpui::relative(0.58)))
-                    .truncate().sized(theme, Size::Xs).text_color(colors.dim).child(source.clone())
+                    .cut().sized(theme, Size::Xs).text_color(colors.dim).child(source.clone())
             }));
         let mut item = div().id("grip").min_w_0().h_full().flex_1().flex().items_center().gap(theme.space(if self.compact { Size::Xs } else { Size::S }))
             .child(Icon::new(if disabled { "lock" } else { "grip-vertical" }).size(Size::S).paint(Tone::Dim))

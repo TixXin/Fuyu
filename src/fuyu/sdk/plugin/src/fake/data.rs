@@ -28,14 +28,24 @@ impl<P: Plugin> Fake<P> {
 
     fn taking(&mut self, surface: &Surface, list: &str) -> List {
         let made = self.list_at(surface, list);
-        assert!(!made.on_files.is_empty(), "列表 {list} 不收文件");
+        assert!(made.takes && !made.on_files.is_empty(), "列表 {list} 不收文件");
         made
     }
 
-    /// 把几个文件拖进一个收文件的列表或宫格。`paths` 和主程序给的一样，应当是完整路径。
+    /// 把文件拖到列表或宫格的空白处，只带列表编号和完整路径，不带行号。
     pub fn drop_files(&mut self, surface: &Surface, list: &str, paths: &[&str]) {
         let made = self.taking(surface, list);
         self.send_action(surface, made.on_files, Some(list), None, Some(json!(paths)));
+    }
+
+    /// 把文件拖到指定列表的一行或宫格的一格。路径原样传给插件。
+    /// 只认这次画面自带的行，不请求分页。列表不收文件、行号为空或找不到目标时会 panic。
+    pub fn drop_files_on(&mut self, surface: &Surface, list: &str, row: &str, paths: &[&str]) {
+        let made = self.taking(surface, list);
+        assert!(!row.is_empty(), "列表 {list} 的目标行号为空");
+        let loaded = made.rows.iter().take(made.total as usize).any(|item| item.id == row);
+        assert!(loaded, "列表 {list} 里没有已加载的行 {row}");
+        self.send_action(surface, made.on_files, Some(list), Some(row), Some(json!(paths)));
     }
 
     /// 把一行拖到某一组里 `before` 这行前面，`None` 是拖到这一组末尾。没开 `crosses` 的列表只能在原来那组里挪。

@@ -12,9 +12,10 @@ use app_kit::{
 use app_shell_core::settings::Language;
 use gpui::{AnyElement, Context, FocusHandle, SharedString, Window};
 
-use self::save::{Change, Outcome, Receipt, Setting};
+pub(super) use self::save::{Change, Setting};
+use self::save::{Outcome, Receipt};
 use super::{FreshSettings, known::Known};
-use crate::{AtLogin, Word, language, pages::GENERAL, startup};
+use crate::{AtLogin, SaveId, SaveRequest, Word, language, pages::GENERAL, startup};
 
 pub(super) const SHOW: &str = "show-island";
 
@@ -91,6 +92,7 @@ struct Notice {
 #[derive(Default)]
 pub(super) struct General {
     pending: HashSet<&'static str>,
+    pub(super) outstanding: HashSet<&'static str>,
     reading: HashSet<SharedString>,
     undo: Option<Change>,
     notices: Vec<Notice>,
@@ -98,10 +100,14 @@ pub(super) struct General {
 }
 
 impl General {
+    pub(super) fn saving(&self, key: &str) -> bool {
+        self.pending.contains(key) || self.outstanding.contains(key)
+    }
+
     pub(super) fn sections(&self, known: &Known, lang: Lang) -> Vec<Section> {
         let mut groups = sections(known, lang);
         for field in groups.iter_mut().flat_map(|section| &mut section.fields) {
-            if self.pending.contains(field.key.as_ref()) {
+            if self.saving(&field.key) {
                 field.blocked = Word::SavingSetting.shared(lang);
             } else if self.reading.contains(&field.key) {
                 field.blocked = Word::ReadingSetting.shared(lang);
@@ -177,36 +183,78 @@ impl FreshSettings {
     }
 
     fn save_general(&mut self, change: Change, window: &mut Window, cx: &mut Context<Self>) {
+        if self.at == GENERAL {
+            self.submit_general(change, None, window, cx);
+        }
+    }
+
+    pub(super) fn submit_general(
+        &mut self,
+        change: Change,
+        retry: Option<&SaveId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let key = change.to.key();
-        if self.at != GENERAL || change.from == change.to
+        if change.from == change.to || self.general.saving(key)
             || change.from.current(&self.known) != Some(change.from)
-            || !self.general.pending.insert(key)
         {
             return;
         }
+        let registration = match &mut self.issues {
+            Some(review) => {
+                let Some(request) = review.register(change, retry) else {
+                    self.reload(cx);
+                    return;
+                };
+                Some(request)
+            }
+            None if retry.is_some() => return,
+            None => None,
+        };
+        let id = registration.as_ref().map(SaveRequest::id);
+        let retrying = retry.is_some();
+        self.general.pending.insert(key);
         self.changes += 1;
         let request = self.changes;
-        self.fill(window, cx);
+        if self.at == GENERAL {
+            self.fill(window, cx);
+        }
         cx.notify();
         let kept = self.kept.clone();
         self.save(
-            move |source| change.run(source, &kept),
+            move |source| {
+                let receipt = if retrying { change.retry(source, &kept) } else { change.run(source, &kept) };
+                if let Some(registration) = registration {
+                    registration.finish(receipt.outcome(change));
+                }
+                receipt
+            },
             move |this, receipt, window, cx| {
+                if let Some(id) = &id && !this.issues.as_ref().is_some_and(|review| review.current(id, change)) {
+                    this.general.pending.remove(key);
+                    this.reload(cx);
+                    return;
+                }
                 this.general.received(change, receipt, &mut this.known);
+                if id.is_some() {
+                    this.general.notices.retain(|notice| !notice.problem());
+                }
                 if this.at == GENERAL {
                     this.fill(window, cx);
-                    if this.changes == request {
+                    if !retrying && this.changes == request {
                         this.point_general(key, cx);
                     }
                 }
                 this.panels.look_again(&this.known, cx);
+                cx.notify();
             },
             window,
             cx,
         );
     }
 
-    fn point_general(&self, key: &'static str, cx: &mut Context<Self>) {
+    pub(super) fn point_general(&self, key: &'static str, cx: &mut Context<Self>) {
         let scroll = self.scroll.clone();
         self.form.update(cx, |form, cx| form.point(key, Some(scroll), cx));
     }

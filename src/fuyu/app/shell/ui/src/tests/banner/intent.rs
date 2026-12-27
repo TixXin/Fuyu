@@ -1,6 +1,6 @@
 use std::{cell::RefCell, rc::Rc};
 
-use app_kit::{Spec, Theme, install};
+use app_kit::{Lang, Spec, Theme, install};
 use app_shell_core::{
     arbiter::desk::{Desk, Wishes},
     open::collapse::Trigger,
@@ -95,6 +95,10 @@ fn put(bench: &mut Bench<'_>, card: Notice) {
     bench.ask(|island, window, cx| island.notify_user(card, window, cx));
     bench.redraw();
     bench.wait(1_000);
+}
+
+fn describes(bench: &mut Bench<'_>, text: &str) -> bool {
+    bench.nodes().iter().any(|node| node.description() == Some(text))
 }
 
 fn title(bench: &mut Bench<'_>) -> Point<Pixels> {
@@ -229,6 +233,7 @@ fn separate_controls_and_confirmation_do_not_inspect_or_answer_the_card(cx: &mut
     assert!(host.events.take().is_empty());
     bench.press("deny");
     assert!(bench.shows("sure?"));
+    assert!(describes(&mut bench, "sure?：再按一次确认"));
     assert!(host.events.take().is_empty());
     bench.ask(|island, window, cx| island.open_banner("a", "controls", window, cx));
     assert_eq!(host.events.take(), [Event::Inspect(card.banner, card.on)]);
@@ -245,6 +250,8 @@ fn inspecting_a_long_card_neither_marks_it_read_nor_skips_its_delay(cx: &mut Tes
     let at = title(&mut bench);
     bench.click(at);
     assert!(bench.shows("往下还有"));
+    assert!(describes(&mut bench, "allow：先读到末尾"));
+    assert!(!describes(&mut bench, "allow：已到底，请稍候"));
     assert!(bench.host.read.take().is_empty());
     bench.press("allow");
     assert_eq!(host.events.take(), [Event::Inspect(card.banner.clone(), card.on.clone())]);
@@ -255,15 +262,42 @@ fn inspecting_a_long_card_neither_marks_it_read_nor_skips_its_delay(cx: &mut Tes
         bench.redraw();
     }
     assert_eq!(bench.host.read.take(), [("long".into(), true)]);
+    assert!(!bench.shows("往下还有"));
+    assert!(!describes(&mut bench, "allow：先读到末尾"));
+    assert!(describes(&mut bench, "allow：已到底，请稍候"));
     bench.click(at);
     assert!(key(&mut bench, YES));
     assert_eq!(host.events.take(), [Event::Inspect(card.banner, card.on)]);
-    bench.wait(600);
+    bench.wait(499);
+    assert!(describes(&mut bench, "allow：已到底，请稍候"));
+    bench.wait(101);
+    assert!(!describes(&mut bench, "allow：已到底，请稍候"));
     assert!(key(&mut bench, YES));
     assert_eq!(host.events.take(), [
         press("a", "long", "allow"),
         Event::Told(closed("a", "long", Closed::Acted)),
     ]);
+}
+
+#[gpui::test]
+fn busy_and_disabled_answers_do_not_promise_to_unlock_after_reading(cx: &mut TestAppContext) {
+    let (mut bench, host) = recording(cx);
+    let mut card = request(14);
+    card.banner.id = "long".into();
+    card.banner.buttons[0].disabled = true;
+    card.banner.buttons[1].busy = true;
+    put(&mut bench, card);
+    host.events.take();
+    assert!(bench.shows("往下还有"));
+    assert!(describes(&mut bench, "allow：已停用"));
+    assert!(!describes(&mut bench, "allow：先读到末尾"));
+    assert!(bench.nodes().iter().any(|node| {
+        node.label() == Some("deny") && node.description() == Some("正在处理")
+    }));
+    bench.press("allow");
+    bench.press("deny");
+    assert!(host.events.take().is_empty());
+    assert!(bench.host.read.take().is_empty());
 }
 
 #[gpui::test]
@@ -315,8 +349,10 @@ fn offer(plugin: &str, token: &str) -> Notice {
     card
 }
 
+const CLOSE_OFFER: &str = "关闭并选择「skip」";
+
 fn hold_close(bench: &mut Bench<'_>) -> Point<Pixels> {
-    let (left, top, right, bottom) = bench.sides("知道了").unwrap();
+    let (left, top, right, bottom) = bench.sides(CLOSE_OFFER).unwrap();
     let at = point(px(((left + right) / 2.0) as f32), px(((top + bottom) / 2.0) as f32));
     bench.cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
     at
@@ -325,6 +361,49 @@ fn hold_close(bench: &mut Bench<'_>) -> Point<Pixels> {
 fn release(bench: &mut Bench<'_>, at: Point<Pixels>) {
     bench.cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
     bench.redraw();
+}
+
+#[gpui::test]
+fn the_close_button_uses_the_hosts_exact_choice_in_either_order(cx: &mut TestAppContext) {
+    let (mut bench, host) = recording(cx);
+    let mut card = offer("a", "decline:42");
+    card.banner.buttons[0].label = "Not now".into();
+    card.banner.buttons[1].action = "decline:420".into();
+    card.banner.buttons.reverse();
+    bench.ask(|_, _, cx| Theme::new(&Spec { lang: Lang::En, ..Spec::default() }).install(cx));
+    put(&mut bench, card.clone());
+    assert!(bench.shows("Dismiss"));
+    host.events.take();
+    bench.press("Dismiss");
+    assert_eq!(host.events.take(), [Event::Told(closed("a", "package", Closed::Dismissed))]);
+    host.cancel.replace(Some("decline:42".into()));
+    put(&mut bench, card);
+    host.events.take();
+    assert!(!bench.shows("Dismiss"));
+    assert!(bench.shows("Not now") && bench.shows("install"));
+    focus_card(&mut bench, "Close (Not now)");
+    bench.press_key("enter");
+    assert_eq!(host.events.take(), [
+        press("a", "package", "decline:42"),
+        Event::Told(closed("a", "package", Closed::Acted)),
+    ]);
+}
+
+#[gpui::test]
+fn a_missing_or_ambiguous_label_never_turns_an_internal_action_into_a_name(cx: &mut TestAppContext) {
+    for (label, duplicate) in [("", false), ("private:1", false), ("skip", true)] {
+        let (mut bench, host) = recording(cx);
+        let mut card = offer("a", "private:1");
+        card.banner.buttons[0].label = label.into();
+        if duplicate {
+            card.banner.buttons[1].action = "private:1".into();
+        }
+        host.cancel.replace(Some("private:1".into()));
+        put(&mut bench, card);
+        assert!(bench.shows("关闭"));
+        assert!(!bench.shows(CLOSE_OFFER));
+        assert!(!bench.shows("关闭并选择「private:1」"));
+    }
 }
 
 #[gpui::test]
@@ -344,10 +423,11 @@ fn only_the_drawn_offer_can_be_cancelled_by_its_close_button(cx: &mut TestAppCon
         release(&mut bench, at);
         assert!(host.events.take().is_empty());
         assert!(bench.shows("install"));
+        assert!(!bench.shows("知道了"));
         if owner == "a" {
-            bench.press("知道了");
+            bench.press(CLOSE_OFFER);
         } else {
-            focus_card(&mut bench, "知道了");
+            focus_card(&mut bench, CLOSE_OFFER);
             bench.press_key("space");
         }
         assert_eq!(host.events.take(), [
@@ -384,7 +464,8 @@ fn an_unlisted_cancel_action_never_falls_back_to_dismissal(cx: &mut TestAppConte
     host.cancel.replace(Some("obsolete".into()));
     put(&mut bench, offer("a", "current"));
     host.events.take();
-    bench.press("知道了");
+    assert!(!bench.shows(CLOSE_OFFER));
+    bench.press("关闭");
     assert!(host.events.take().is_empty());
     assert!(bench.shows("install"));
     bench.press("skip");
@@ -392,6 +473,21 @@ fn an_unlisted_cancel_action_never_falls_back_to_dismissal(cx: &mut TestAppConte
         press("a", "package", "current"),
         Event::Told(closed("a", "package", Closed::Acted)),
     ]);
+}
+
+fn click_after_close(bench: &mut Bench<'_>, host: &Recorder, at: Point<Pixels>) {
+    assert_eq!(bench.face(), Face::Bar);
+    bench.click(at);
+    if bench.face() == Face::Panel {
+        assert_eq!(bench.active().as_deref(), Some("a"));
+        assert_eq!(host.events.take(), [
+            Event::Told(Deed::LastPage { key: "a".into() }),
+            Event::Told(Deed::PageSeen { key: "a".into(), seen: true }),
+        ]);
+    } else {
+        assert_eq!(bench.face(), Face::Bar);
+        assert!(host.events.take().is_empty());
+    }
 }
 
 #[gpui::test]
@@ -434,21 +530,6 @@ fn hiding_and_restoring_an_offer_invalidates_the_press_without_cancelling(cx: &m
     click_after_close(&mut bench, &host, at);
 }
 
-fn click_after_close(bench: &mut Bench<'_>, host: &Recorder, at: Point<Pixels>) {
-    assert_eq!(bench.face(), Face::Bar);
-    bench.click(at);
-    if bench.face() == Face::Panel {
-        assert_eq!(bench.active().as_deref(), Some("a"));
-        assert_eq!(host.events.take(), [
-            Event::Told(Deed::LastPage { key: "a".into() }),
-            Event::Told(Deed::PageSeen { key: "a".into(), seen: true }),
-        ]);
-    } else {
-        assert_eq!(bench.face(), Face::Bar);
-        assert!(host.events.take().is_empty());
-    }
-}
-
 #[gpui::test]
 fn a_double_click_on_close_does_not_answer_the_next_offer(cx: &mut TestAppContext) {
     let (mut bench, host) = recording(cx);
@@ -476,7 +557,7 @@ fn a_double_click_on_close_does_not_answer_the_next_offer(cx: &mut TestAppContex
     ]);
     assert!(bench.shows("install"));
     bench.wait(600);
-    bench.press("知道了");
+    bench.press(CLOSE_OFFER);
     assert_eq!(host.events.take(), [
         press("b", "package", "second"),
         Event::Told(closed("b", "package", Closed::Acted)),

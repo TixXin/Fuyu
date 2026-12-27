@@ -6,34 +6,60 @@ use std::{
 };
 
 use app_kernel::{Kernel, Status};
-use app_kit::{Draw, form::{Form, FormAction, FormTyped, RecordEdit, Value}};
+use app_kit::{Draw, form::{Form, FormAction, FormTyped, Value}};
 use fuyu_api::{BlockKind, BoxFuture, Failure, Setting, SettingKind, SettingsOptions, SettingsQuery, Surface, view::Node};
 use gpui::{App, AppContext, Context, Entity, PathPromptOptions, SharedString, Window};
 use serde_json::Value as Json;
 
-use super::SettingsWindow;
+use super::{SettingsWindow, plugin_patch::{Patch, Reply, Stamp}};
 use crate::view_mount::{ViewForm, ViewHost};
-use crate::{Act, Entry, Source, Store, commands, pages, spec};
+use crate::{Act, Entry, LoginReceipt, LoginRequest, Source, commands, pages, spec};
 
 pub(crate) type Write = Box<dyn FnOnce(&dyn Source) -> Result<Option<PathBuf>, String> + Send>;
 
-#[derive(Default)]
-pub(crate) struct Writes {
-    waiting: Mutex<VecDeque<Write>>,
-    writing: Mutex<()>,
-    cells: Mutex<BTreeMap<String, (String, RecordEdit)>>,
+pub(super) enum Work {
+    Local(Write),
+    Login(LoginRequest),
+    Island(Box<super::island_write::Pending>),
+    Plugin(Patch),
+}
+
+pub(super) enum ResultOfWrite {
+    Local(Result<Option<PathBuf>, String>),
+    Login(Option<LoginReceipt>),
+    Island(Box<super::island_write::Reply>),
+    Plugin(Reply),
+}
+
+pub(super) type WindowWrites = Writes<Work, tokio::sync::Mutex<()>>;
+
+pub(crate) struct Writes<W = Write, Gate = Mutex<()>> {
+    waiting: Mutex<VecDeque<W>>,
+    writing: Gate,
     kernel: Mutex<Option<Arc<Kernel>>>,
+}
+
+impl<W, Gate: Default> Default for Writes<W, Gate> {
+    fn default() -> Self {
+        Self {
+            waiting: Mutex::default(),
+            writing: Gate::default(),
+            kernel: Mutex::default(),
+        }
+    }
 }
 
 fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
     value.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-impl Writes {
-    pub fn push(&self, write: Write) {
+impl<W, Gate> Writes<W, Gate> {
+    pub fn push(&self, write: W) {
         lock(&self.waiting).push_back(write);
     }
+}
 
+impl Writes {
     pub fn next(&self, source: &dyn Source) -> Result<Option<PathBuf>, String> {
         let _alone = lock(&self.writing);
         let write = lock(&self.waiting).pop_front();
@@ -57,49 +83,94 @@ impl Writes {
     }
 }
 
+impl WindowWrites {
+    pub(super) fn connect(&self, kernel: Arc<Kernel>) {
+        *lock(&self.kernel) = Some(kernel);
+    }
+
+    pub(super) fn kernel(&self) -> Option<Arc<Kernel>> {
+        lock(&self.kernel).clone()
+    }
+
+    pub(super) async fn run_next(&self, source: &dyn Source) -> Option<ResultOfWrite> {
+        let _alone = self.writing.lock().await;
+        let work = lock(&self.waiting).pop_front()?;
+        Some(match work {
+            Work::Local(write) => ResultOfWrite::Local(write(source)),
+            Work::Login(request) => ResultOfWrite::Login(source.login_saves().map(|saves| saves.save(&request))),
+            Work::Island(pending) => {
+                ResultOfWrite::Island(Box::new(pending.save(|edit| source.edit_island(edit))))
+            }
+            Work::Plugin(patch) => ResultOfWrite::Plugin(patch.save(self.kernel()).await),
+        })
+    }
+
+    pub(super) async fn finish(&self, source: &dyn Source) {
+        while let Some(result) = self.run_next(source).await {
+            match result {
+                ResultOfWrite::Local(Ok(Some(aside))) => {
+                    log::info!("settings: previous file kept as {}", aside.display());
+                }
+                ResultOfWrite::Local(Err(why)) => {
+                    log::warn!("settings: a change was not saved while the window closed: {why}");
+                }
+                ResultOfWrite::Login(reply) => super::login_write::closed(reply),
+                ResultOfWrite::Plugin(reply) if !reply.saved() => {
+                    log::warn!("settings: plugin changes were not saved while the window closed");
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
 impl SettingsWindow {
+    pub(super) fn owns_form(&self, form: &Entity<Form>, window: &Window) -> bool {
+        self.form.entity_id() == form.entity_id()
+            && self.plugin_views.options.window_id() == window.window_handle().window_id()
+    }
+
     pub(super) fn note_typed(
         &mut self,
         form: &Entity<Form>,
         event: &FormTyped,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some((key, edit)) = event.value.as_ref().and_then(|v| form.read(cx).cell_edit(&event.key, v)) {
-            lock(&self.writes.cells).insert(event.key.to_string(), (key.to_string(), edit));
-            return;
+        if !self.owns_form(form, window) { return; }
+        if self.note_plugin_input(form, event, cx) { return; }
+        if let Some(value) = &event.value {
+            self.half_typed.insert(event.key.clone(), value.clone());
         }
-        lock(&self.writes.cells).remove(event.key.as_ref());
-        match &event.value {
-            Some(value) => self.half_typed.insert(event.key.clone(), value.clone()),
-            None => self.half_typed.remove(&event.key),
-        };
     }
 
     pub(super) fn send_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let cells = mem::take(&mut *lock(&self.writes.cells));
-        for (_, (key, edit)) in cells {
-            self.change_row(&key, &edit, window, cx);
+        for patch in self.finish_plugins() {
+            self.send_patch(window, cx, patch);
         }
         for (key, value) in mem::take(&mut self.half_typed) {
             self.change(&key, &value, window, cx);
         }
     }
 
-    pub(super) fn rest(&mut self) -> impl FnOnce() + Send + 'static {
-        let cells = mem::take(&mut *lock(&self.writes.cells));
-        for (_, (key, edit)) in cells {
-            if let Some(write) = self.row_write(&key, &edit) { self.writes.push(write); }
+    pub(super) fn rest(&mut self) -> impl Future<Output = ()> + Send + 'static + use<> {
+        self.login_edit = None;
+        self.island_edits.closing();
+        for patch in self.finish_plugins() {
+            self.writes.push(Work::Plugin(patch));
         }
         for (key, value) in mem::take(&mut self.half_typed) {
-            if let Some(write) = self.written(&key, &value) {
-                self.writes.push(write);
+            if key.starts_with(crate::row::PREFIX) {
+                let work = self.island_work(&key, &value);
+                self.writes.push(work);
+            } else if let Some(write) = self.written(&key, &value) {
+                self.writes.push(Work::Local(write));
             }
         }
         let (source, writes) = (Arc::clone(&self.source), Arc::clone(&self.writes));
         let place = self.place.take();
-        move || {
-            writes.rest(source.as_ref());
+        async move {
+            writes.finish(source.as_ref()).await;
             if let Some(place) = place {
                 source.set_place(place);
             }
@@ -107,7 +178,7 @@ impl SettingsWindow {
     }
 }
 
-fn paths_fit(field: &Setting, value: &Json) -> bool {
+pub(super) fn paths_fit(field: &Setting, value: &Json) -> bool {
     if !matches!(field.kind, SettingKind::File | SettingKind::Folder) { return true; }
     let Ok(d) = field.details() else { return false };
     let fits = |value: &Json| {
@@ -133,7 +204,7 @@ fn running(kernel: &Kernel, plugin: &str) -> bool {
 type Draft = BTreeMap<String, Json>;
 
 impl SettingsWindow {
-    fn plugin_entry(&self, plugin: &str) -> Option<&Entry> {
+    pub(super) fn plugin_entry(&self, plugin: &str) -> Option<&Entry> {
         self.facts.entries.iter().find(|entry| entry.plugin == plugin && !entry.values.failed)
     }
 
@@ -148,62 +219,8 @@ impl SettingsWindow {
         entry.editable(s).then_some((entry, s))
     }
 
-    fn keep_plugin_value(&mut self, key: &str, value: Json) -> Option<Write> {
-        let (entry, setting) = self.plugin_field(key)?;
-        if setting.kind == SettingKind::Password || !setting.accepts(&value) { return None; }
-        let (plugin, setting) = (entry.plugin.clone(), setting.clone());
-        let before = entry.now(&setting).clone();
-        let kept = (!spec::same(&value, &setting.default)).then(|| value.clone());
-        let kernel = lock(&self.writes.kernel).clone();
-        self.plugin_entry_mut(&plugin)?.values.insert(setting.key.clone(), value.clone());
-        Some(Box::new(move |source| {
-            if !paths_fit(&setting, &value) {
-                return Err("路径或扩展名不符合要求 / Invalid path or extension".into());
-            }
-            if let Some(kernel) = kernel {
-                let current = kernel.settings(&plugin).map_err(|_| "读取失败，未覆盖 / Could not read settings. Nothing overwritten.")?;
-                if !current.get(&setting.key).is_some_and(|now| spec::same(now, &before)) {
-                    return Err("这项已在别处修改，请重新检查 / This setting changed elsewhere. Check it again.".into());
-                }
-                Store::write(kernel.as_ref(), &plugin, &setting.key, kept)?;
-            } else {
-                source.set(&plugin, &setting.key, kept)?;
-            }
-            Ok(None)
-        }))
-    }
-
-    pub fn plugin_write(&mut self, key: &str, value: &Value) -> Option<Write> {
-        let (_, field) = self.plugin_field(key)?;
-        let Some(value) = spec::stored(field, value) else {
-            self.problem = Some(spec::text(self.lang, "输入不符合设置要求，未保存", "Invalid setting. Changes were not saved."));
-            return None;
-        };
-        self.keep_plugin_value(key, value)
-    }
-
-    fn row_write(&mut self, key: &str, edit: &RecordEdit) -> Option<Write> {
-        let (entry, field) = self.plugin_field(key)?;
-        let value = spec::edit_records(entry, field, edit)?;
-        let (plugin, name) = (entry.plugin.clone(), field.key.clone());
-        if !field.accepts(&value) {
-            self.plugin_entry_mut(&plugin)?.values.drafts.insert(name, value);
-            return None;
-        }
-        self.plugin_entry_mut(&plugin)?.values.drafts.remove(&name);
-        self.keep_plugin_value(key, value)
-    }
-
-    fn change_row(&mut self, key: &str, edit: &RecordEdit, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(write) = self.row_write(key, edit) {
-            self.send_all(window, cx, write);
-        } else {
-            self.problem = Some(spec::text(self.lang, "检查列表的数量、格式和重复值", "Check the list size, format and duplicate values."));
-            self.rebuild(window, cx);
-        }
-    }
-
-    pub fn plugin_form(&mut self, _: &Entity<Form>, event: &FormAction, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn plugin_form(&mut self, form: &Entity<Form>, event: &FormAction, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.owns_form(form, window) { return; }
         match event {
             FormAction::Record { key, edit } => self.change_row(key, edit, window, cx),
             FormAction::Browse { key } => self.pick_paths(key, window, cx),
@@ -229,24 +246,32 @@ impl SettingsWindow {
         }
     }
 
-    fn apply_paths(&mut self, key: &str, paths: Vec<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((_, field)) = self.plugin_field(key) else { return };
+    fn apply_paths(&mut self, key: &SharedString, paths: Vec<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((field, _)) = self.editable_plugin_field(key) else {
+            self.unavailable();
+            cx.notify();
+            return;
+        };
         if !matches!(field.kind, SettingKind::File | SettingKind::Folder) { return; }
         let Ok(d) = field.details() else { return };
-        let value = if d.multiple { Value::Many(paths) } else { Value::Text(paths.into_iter().next().unwrap_or_default()) };
-        if let Some(write) = self.plugin_write(key, &value) {
-            self.send_all(window, cx, write);
-        } else {
-            cx.notify();
+        if paths.is_empty() {
+            self.clear_paths(key, window, cx);
+            return;
         }
+        let value = if d.multiple { Value::Many(paths) } else { Value::Text(paths[0].clone()) };
+        self.change_plugin(key, &value, window, cx);
     }
 
-    fn pick_paths(&mut self, key: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((entry, field)) = self.plugin_field(key) else { return };
+    pub(super) fn pick_paths(&mut self, key: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((plugin, _)) = spec::parts(key) else { return };
+        let (Some(stamp), Some((field, old))) = (self.forms.stamp(plugin), self.editable_plugin_field(key)) else {
+            self.unavailable();
+            cx.notify();
+            return;
+        };
         if !matches!(field.kind, SettingKind::File | SettingKind::Folder) { return; }
         let Ok(d) = field.details() else { return };
         let key = key.clone();
-        let old = entry.now(field).clone();
         let folder = field.kind == SettingKind::Folder;
         let chosen: BoxFuture<'static, Option<Vec<PathBuf>>> = if d.mode == "save" {
             let path = Path::new(old.as_str().unwrap_or_default());
@@ -259,17 +284,31 @@ impl SettingsWindow {
         self.asking = cx.spawn_in(window, async move |this, cx| {
             let Some(paths) = chosen.await.filter(|paths| !paths.is_empty()) else { return };
             let paths = paths.into_iter().map(|p| p.to_string_lossy().into_owned().into()).collect();
-            let _ = this.update_in(cx, |this, window, cx| {
-                if this.plugin_field(&key).is_some_and(|(entry, field)| entry.now(field) == &old) {
-                    this.apply_paths(&key, paths, window, cx);
-                }
-            });
+            let _ = this.update_in(cx, |this, window, cx| this.picked_paths(&stamp, &key, paths, window, cx));
         });
     }
 
+    pub(super) fn picked_paths(
+        &mut self, stamp: &Stamp, key: &SharedString, paths: Vec<SharedString>,
+        window: &mut Window, cx: &mut Context<Self>,
+    ) {
+        if stamp.owns(key) && self.forms.current(stamp)
+            && self.writes.kernel().is_some_and(|kernel| stamp.installed(&kernel)) {
+            self.apply_paths(key, paths, window, cx);
+        } else {
+            self.problem = Some(spec::text(self.lang, "这一页刚变了，重新选一次路径", "Form changed. Choose the path again."));
+            cx.notify();
+        }
+    }
+
     fn run_block(&mut self, plugin: &str, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(kernel) = lock(&self.writes.kernel).clone() else { return };
-        let Some(entry) = self.plugin_entry_mut(plugin) else { return };
+        let Some(kernel) = self.writes.kernel() else { return };
+        let Some(stamp) = self.forms.stamp(plugin).filter(|s| s.installed(&kernel)) else {
+            self.unavailable();
+            cx.notify();
+            return;
+        };
+        let Some(entry) = self.plugin_entry(plugin) else { return };
         let Some(block) = entry.values.blocks.iter().find(|b| b.id == id) else { return };
         if matches!(block.kind, BlockKind::View | BlockKind::Preview) {
             if running(&kernel, plugin) {
@@ -282,34 +321,38 @@ impl SettingsWindow {
         if block.kind != BlockKind::Action { return; }
         let command = block.command.clone();
         let result = entry.settings.iter().find(|field| field.key == block.result_from
-            && !matches!(field.kind, SettingKind::Password | SettingKind::File | SettingKind::Folder))
+            && !matches!(field.kind, SettingKind::Password | SettingKind::File | SettingKind::Folder)
+            && !field.extra.contains_key("secret_id"))
             .map(|s| (s.key.clone(), entry.now(s).clone()));
-        let busy_key = format!("block {plugin} {id}");
         if !entry.values.running || entry.values.busy.contains_key(id) || !running(&kernel, plugin) { return; }
-        entry.values.busy.insert(id.into(), true);
+        let busy_key = format!("block {plugin} {id}");
         if !self.busy.insert(busy_key.clone()) { return; }
+        if let Some(entry) = self.plugin_entry_mut(plugin) {
+            entry.values.busy.insert(id.into(), true);
+        }
         let (plugin, id) = (plugin.to_owned(), id.to_owned());
         self.rebuild(window, cx);
         cx.spawn_in(window, async move |this, cx| {
             let done = kernel.command(&plugin, &command, None).await.is_ok();
-            let owner = plugin.clone();
-            let received = cx.background_spawn(async move {
-                let (name, before) = result?;
-                let after = kernel.settings(&owner).ok()?.remove(&name)?;
-                Some((name, before, after))
-            }).await;
+            let received = if let Some((name, before)) = result {
+                kernel.settings_snapshot(&plugin).await.ok().filter(|s| stamp.matches(s))
+                    .map(|s| s.values().get(&name).is_some_and(|after| *after != before))
+            } else {
+                Some(false)
+            };
             let _ = this.update_in(cx, |this, window, cx| {
                 this.busy.remove(&busy_key);
-                if let Some(entry) = this.plugin_entry_mut(&plugin) {
-                    entry.values.busy.remove(&id);
-                    entry.values.results.insert(id, done);
-                    if let Some((name, before, after)) = received
-                        && entry.values.get(&name) == Some(&before)
-                        && entry.settings.iter().any(|s| s.key == name && s.accepts(&after)) {
-                        entry.values.insert(name, after);
+                if !this.forms.same_form(&stamp) { return; }
+                let current = this.forms.current(&stamp) && stamp.installed(&kernel);
+                let Some(entry) = this.plugin_entry_mut(&plugin) else { return };
+                entry.values.busy.remove(&id);
+                if current {
+                    entry.values.results.insert(id, done && received.is_some());
+                    if received == Some(true) {
+                        this.reload(window, cx);
                     }
-                    this.rebuild(window, cx);
                 }
+                this.rebuild(window, cx);
             });
         }).detach();
     }
@@ -328,11 +371,13 @@ impl SettingsWindow {
     }
 
     pub fn connect_view_host(&mut self, host: ViewHost, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.begin_plugin_pages(host.kernel()) { return; }
-        *lock(&self.writes.kernel) = Some(host.kernel().clone());
+        if self.plugin_views.options.window_id() != window.window_handle().window_id()
+            || !self.begin_plugin_pages(host.kernel()) { return; }
+        self.writes.connect(host.kernel().clone());
         self.plugin_views.mount.listen(&self.form, window, cx, |this, window| {
-            this.plugin_form_visible(window).then(|| ViewForm::new(&this.form, &this.facts.entries, &this.half_typed))
+            this.plugin_form_visible(window).then(|| ViewForm::new(&this.form, this.view_entries(), &this.half_typed))
         }, Some(host));
+        self.reload(window, cx);
     }
 
     pub fn plugin_view_changed(&self, plugin: &str, view: &str, cx: &mut Context<Self>) {
@@ -348,52 +393,15 @@ impl SettingsWindow {
         }
     }
 
-    pub fn receive_plugin_options(
-        &mut self, plugin: &str, query: SettingsQuery, options: SettingsOptions,
-        window: &mut Window, cx: &mut Context<Self>,
-    ) -> bool {
-        let Some(entry) = self.plugin_entry_mut(plugin) else { return false };
-        let key = query.key.clone();
-        if !entry.receive_options(query, options) { return false; }
-        entry.values.results.insert(key.clone(), true);
-        let refresh = spec::key(plugin, &format!("{}{key}", spec::OPTIONS));
-        self.form.update(cx, |form, cx| form.finish_request(&refresh, cx));
-        self.rebuild(window, cx);
-        true
-    }
-
     pub fn connect_plugin_options(
         &mut self,
         ask: impl Fn(String, SettingsQuery) -> BoxFuture<'static, Result<SettingsOptions, Failure>> + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self._heard.push(cx.subscribe_in(&self.form, window, move |this, _, event: &FormAction, window, cx| {
-            let FormAction::Load { key, request } = event else { return };
-            let Some((plugin, name)) = spec::parts(key) else { return };
-            let Some(name) = name.strip_prefix(spec::OPTIONS) else { return };
-            let Some(query) = this.plugin_entry(plugin).and_then(|entry| entry.query(name)) else { return };
-            let (plugin, key, request) = (plugin.to_owned(), key.clone(), *request);
-            if !this.form.read(cx).current(&key, request) { return; }
-            let answer = ask(plugin.clone(), query.clone());
-            cx.spawn_in(window, async move |this, cx| {
-                let deadline = cx.background_executor().timer(std::time::Duration::from_secs(8));
-                let options = match futures::future::select(answer, Box::pin(deadline)).await {
-                    futures::future::Either::Left((options, _)) => options,
-                    futures::future::Either::Right(_) => Err(Failure::new(Failure::TIMEOUT, "settings.options")),
-                };
-                let _ = this.update_in(cx, |this, window, cx| {
-                    if !this.form.read(cx).current(&key, request) { return; }
-                    this.form.update(cx, |form, cx| form.loaded(&key, request, None, cx));
-                    if let Some(entry) = this.plugin_entry_mut(&plugin) {
-                        let field = query.key.clone();
-                        let ok = options.is_ok_and(|options| entry.receive_options(query, options));
-                        entry.values.results.insert(field, ok);
-                        this.rebuild(window, cx);
-                    }
-                });
-            }).detach();
-        }));
+        if self.plugin_views.options.window_id() != window.window_handle().window_id() { return; }
+        let kernel = self.writes.kernel();
+        self.plugin_views.options.connect(kernel, ask, cx);
     }
 
     pub fn connect_plugin_secrets(

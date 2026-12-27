@@ -178,7 +178,7 @@ fn write_down(news: &News) {
         News::Status { plugin, status: Status::Broken { why } } => log::warn!("{plugin} is broken: {why}"),
         News::Status { plugin, status } => log::info!("{plugin}: {status:?}"),
         News::Trouble { plugin, detail } => log::warn!("plugins: {}: {detail}", plugin.as_deref().unwrap_or("kernel")),
-        News::Live { .. } | News::WidgetUpdate { .. } | News::Plugins | News::Commands | News::Open { .. } | News::Fold | News::Settings { .. } | News::OpenWindow { .. } | News::CloseWindow { .. } | News::Hold { .. } | News::Stay { .. } | News::Changed { .. } | News::Placed { .. } | News::Edit { .. } | News::Log { .. } => {}
+        News::Live { .. } | News::WidgetUpdate { .. } | News::Plugins | News::Commands | News::Open { .. } | News::Fold | News::FoldRequested { .. } | News::Settings { .. } | News::OpenWindow { .. } | News::CloseWindow { .. } | News::Hold { .. } | News::Stay { .. } | News::Changed { .. } | News::Placed { .. } | News::Edit { .. } | News::Log { .. } => {}
     }
 }
 
@@ -271,6 +271,7 @@ impl Engine {
         let timer = usable("timers", system::timer(&kernel, home.join("timers.json"), setup.bells));
         usable("archives", system::archive(&kernel, folder.clone()));
         usable("notifications", system::notify(&kernel, Arc::clone(&setup.main)));
+        usable("file dialogs", dialog::files::register(&kernel, setup.events.clone()));
         let permissions = system::permissions(Arc::clone(&setup.main));
         usable("system permissions", system::permission(&kernel, Arc::clone(&permissions)));
         usable("databases", system::data(&kernel, folder.clone()));

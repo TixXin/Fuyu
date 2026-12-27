@@ -1,13 +1,12 @@
-use app_kit::badge::measuring;
 use app_shell_core::{bar::line::LineSize, motion::shape::Frame, pages::layout::Step};
 use gpui::{
-    AnyElement, AvailableSpace, Context, DragMoveEvent, ExternalPaths, InteractiveElement,
+    AnyElement, Context, DragMoveEvent, ExternalPaths, InteractiveElement,
     IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement, Render,
-    Role, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, size,
+    Role, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
     transparent_black,
 };
 
-use super::{Face, Island, files::ring, now};
+use super::{Face, Island, files::ring, more::More, now};
 use crate::{
     banner::{Card, WIDTH},
     bar::{Bar, measured_plan},
@@ -122,7 +121,11 @@ impl Island {
         }
     }
 
-    fn frame(&mut self, window: &mut Window, cx: &mut Context<Self>) -> (Frame, Option<AnyElement>) {
+    fn frame(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Frame, Option<AnyElement>, Option<More>) {
         let theme = Self::theme(cx);
         #[cfg(target_os = "macos")]
         self.step_mac(cx);
@@ -160,6 +163,7 @@ impl Island {
         let width = WIDTH.max(self.bare_width) as f32;
         let standalone = self.wanted_face() == Face::Card || self.big == Face::Card;
         let notice = standalone.then(|| self.notice()).flatten();
+        let more = notice.is_none().then(|| self.prepare_more(window, cx)).flatten();
         let (card, card_height) = if let Some(notice) = notice {
             let card = self.card(&notice, width, false);
             let placed = card.place(
@@ -171,22 +175,12 @@ impl Island {
                 cx,
             );
             (Some(placed.element), Some(f64::from(placed.height)))
-        } else if self.lists_more() {
-            let room = size(
-                AvailableSpace::Definite(px(width)),
-                AvailableSpace::MaxContent,
-            );
-            let mut card = self.more_card(width, cx);
-            let drawn = measuring(window, cx, |window, cx| {
-                card.layout_as_root(room, window, cx)
-            });
-            (None, Some(f64::from(f32::from(drawn.height))))
         } else {
-            (None, None)
+            (None, more.as_ref().map(More::height))
         };
         let lengths = Self::theme(cx).motion;
         let frame = self.aim(card_height, &lengths, cx.reduce_motion(), now(cx));
-        (frame, card)
+        (frame, card, more)
     }
 }
 
@@ -202,20 +196,24 @@ impl Render for Island {
         }
         #[cfg(test)]
         self.draws.set(self.draws.get() + 1);
+        self.check_trail_layer(window, cx);
         self.popups.clear();
         self.window.set(Some(window.window_handle()));
-        if self.picture.is_none() {
+        if self.picture.is_none() && !self.is_hidden() {
             self.watch_window_edge(window, cx);
         }
         self.turn_to_card(window, cx);
         let theme = Self::theme(cx);
-        let (frame, card) = self.frame(window, cx);
+        let (frame, card, more) = self.frame(window, cx);
         let (ground_opacity, opacity) = self.see_through(window, cx);
         if self.picture.is_none() {
             let stage = window.viewport_size();
             self.put.drawn_in(stage.width.into(), stage.height.into());
         }
-        let corner = self.put.spot_of((frame.shape.width, frame.shape.height));
+        let mut corner = self.put.spot_of((frame.shape.width, frame.shape.height));
+        if frame.expanded > 0.0 && let Some(more) = &more {
+            corner.1 = more.fit_top(corner.1, frame.shape.height);
+        }
         let shape = outline(frame.shape, corner, self.put.hugs_the_top());
         let shape = match self.lines.notch() {
             Some(notch) => behind(notch, shape),
@@ -224,6 +222,9 @@ impl Render for Island {
         self.cut_window(shape);
         self.put_down(window, cx);
         self.keep_moving(window, cx);
+        if self.is_hidden() && self.said.is_none() {
+            return div().into_any_element();
+        }
         let layer = |width: f32, opacity: f64, inside: AnyElement| {
             div()
                 .absolute()
@@ -260,6 +261,7 @@ impl Render for Island {
                     .flatten(),
                 buttons: &self.aiming.buttons,
                 items: &self.peek.item_spots,
+                routes: self.trail_routes(),
             };
             let inside = scaled(self.settings.collapsed_scale, bar.draw(&theme, cx));
             layer(self.plan.width as f32, frame.collapsed, inside)
@@ -273,8 +275,8 @@ impl Render for Island {
                 }
                 Face::Card => {
                     let width = WIDTH.max(self.bare_width) as f32;
-                    let inside = card.unwrap_or_else(|| self.more_card(width, cx));
-                    Some(layer(width, frame.expanded, inside))
+                    let inside = card.or_else(|| self.more_card(width, more.as_ref(), window, cx));
+                    inside.map(|inside| layer(width, frame.expanded, inside))
                 }
                 Face::Panel => {
                     let width = self.panel_size().width as f32;
@@ -289,6 +291,7 @@ impl Render for Island {
         #[cfg(not(target_os = "macos"))]
         let sweep: Option<AnyElement> = None;
         let (color, lights) = self.draw_lights(&theme, shape, window, cx);
+        self.check_trail_layer(window, cx);
         let island = div()
             .id("island")
             .role(Role::Group)
@@ -313,7 +316,7 @@ impl Render for Island {
                         .role(Role::Button)
                         .aria_label(Word::Open.shared(theme.lang))
                         .aria_expanded(false)
-                        .tab_index(0)
+                        .tab_index(0).tab_stop(app_kit::lively(cx))
                         .absolute()
                         .top_0()
                         .left_0()
@@ -326,11 +329,18 @@ impl Render for Island {
                         .focus_visible(move |style| style.border_color(ring))
                         .cursor_pointer()
                         .on_mouse_down(MouseButton::Left, cx.listener(Self::hand_down))
-                        .on_click(cx.listener(Self::island_clicked))
+                        .on_click(cx.listener(|island, click: &gpui::ClickEvent, window, cx| {
+                            if click.is_keyboard() || !island.peek.item_spots.borrow().input.mouse {
+                                island.island_clicked(click, window, cx);
+                            }
+                        }))
                         .on_aux_click(cx.listener(Self::island_aux_clicked))
                 })
             })
             .children(collapsed)
+            .when(frame.collapsed == 0.0 && more.is_some(), |made| {
+                made.child(div().id("more").absolute().size_0().invisible())
+            })
             .children(sweep)
             .children(lights)
             .when(self.files.is_ringed(), |made| {
@@ -358,6 +368,7 @@ impl Render for Island {
             return div()
                 .size_full()
                 .opacity(opacity)
+                .children(self.picture_anchor())
                 .child(ground(shape, color))
                 .child(island)
                 .into_any_element();
@@ -366,6 +377,9 @@ impl Render for Island {
             .size_full()
             .when(opacity < 1.0, |made| made.opacity(opacity))
             .capture_key_down(cx.listener(|island, event: &KeyDownEvent, window, cx| {
+                if !event.is_held {
+                    island.cancel_trail();
+                }
                 if event.keystroke.key != "escape" {
                     island.take_over_panel();
                 }
@@ -375,6 +389,8 @@ impl Render for Island {
                 }
             }))
             .capture_any_mouse_down(cx.listener(|island, event: &MouseDownEvent, window, cx| {
+                island.cancel_trail();
+                island.peek.item_spots.borrow_mut().input.mouse = false;
                 island.take_over_panel();
                 if island.size_press(event, window, cx) {
                     cx.stop_propagation();
@@ -384,11 +400,29 @@ impl Render for Island {
                 island.peek_mouse_down(event.position, window, cx);
                 island.pressing(true, window, cx);
             }))
+            .on_mouse_down(MouseButton::Left, cx.listener(|island, _, window, cx| {
+                island.watch_trail_focus(window, cx);
+            }))
             .capture_any_mouse_up(cx.listener(|island, _, window, cx| {
+                if island.peek.item_spots.borrow().input.mouse {
+                    cx.defer_in(window, |island, _, _| {
+                        island.peek.item_spots.borrow_mut().input.mouse = false;
+                        island.cancel_trail();
+                    });
+                }
                 island.files_let_go(window, cx);
                 island.pressing(false, window, cx);
             }))
             .on_modifiers_changed(cx.listener(Self::modifiers_changed))
+            .when_some(more.filter(|_| self.lists_more()), |made, more| {
+                let up = more.clone();
+                made.capture_key_down(cx.listener(move |island, event, window, cx| {
+                    island.more_key_down(&more, event, window, cx);
+                }))
+                .capture_key_up(cx.listener(move |island, event, window, cx| {
+                    island.more_key_up(&up, event, window, cx);
+                }))
+            })
             .on_key_down(cx.listener(Self::key_down))
             .on_drag_move(cx.listener(
                 |island, moved: &DragMoveEvent<ExternalPaths>, window, cx| {
@@ -397,6 +431,7 @@ impl Render for Island {
             ))
             .on_file_drop_exit(cx.listener(|island, _, window, cx| island.files_left(window, cx)))
             .on_mouse_move(cx.listener(|island, event: &MouseMoveEvent, window, cx| {
+                island.trail_moved(event);
                 if !island.files.take_seen() {
                     island.pointer_seen(Some(spot(event)), window, cx);
                 }

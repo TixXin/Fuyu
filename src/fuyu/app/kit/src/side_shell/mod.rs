@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, App, Bounds, Entity, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, point, prelude::FluentBuilder, px};
 
-use crate::{glow::Glows, strip::{SideDrag, Strip, StripButton}, theme::{Ground, Palette, Spec, Theme, scope, unit}, tween::Tween, words::Word};
+use crate::{glow::Glows, strip::{SideDrag, Strip, StripButton, WIDE}, theme::{Ground, Palette, Spec, Theme, scope, unit}, tween::Tween, words::Word};
 
 pub use icon::SideIcon;
 pub use sides::{Sides, SidesChanged};
@@ -16,6 +16,8 @@ const GAP: f32 = 6.0;
 const BESIDE_TABS: f32 = 6.5;
 const OVER_SIDEBAR: f32 = 6.0;
 const BEFORE_WORDS: f32 = 6.5;
+const ROOMY: f32 = 712.0;
+const SCRIM: f32 = 0.3;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ShellStyle {
@@ -62,9 +64,11 @@ pub struct SideShell {
     sides: Entity<Sides>,
     ground: Ground,
     style: ShellStyle,
+    keys: SharedString,
     strip: Strip,
     tabs: Option<Tabs>,
     trail: Option<AnyElement>,
+    shut: Option<[AnyElement; 2]>,
     name: SharedString,
     sidebar: Option<Drawn>,
     sheet: Option<AnyElement>,
@@ -75,7 +79,7 @@ impl SideShell {
     pub const INSET: f32 = 28.0;
 
     pub fn new(sides: &Entity<Sides>, ground: Ground) -> Self {
-        Self { sides: sides.clone(), ground, style: ShellStyle::default(), strip: Strip::new(), tabs: None, trail: None, name: SharedString::default(), sidebar: None, sheet: None }
+        Self { sides: sides.clone(), ground, style: ShellStyle::default(), keys: SharedString::default(), strip: Strip::new(), tabs: None, trail: None, shut: None, name: SharedString::default(), sidebar: None, sheet: None }
     }
 
     pub fn appearance(mut self, style: ShellStyle) -> Self {
@@ -98,6 +102,16 @@ impl SideShell {
         self
     }
 
+    pub fn keys(mut self, keys: impl Into<SharedString>) -> Self {
+        self.keys = keys.into();
+        self
+    }
+
+    pub fn when_shut(mut self, sides: [impl IntoElement; 2]) -> Self {
+        self.shut = Some(sides.map(IntoElement::into_any_element));
+        self
+    }
+
     pub fn sidebar<E: IntoElement>(mut self, name: impl Into<SharedString>, draw: impl Fn(bool, &mut Window, &mut App) -> E + 'static) -> Self {
         self.name = name.into();
         self.sidebar = Some(Box::new(move |on_right, window, cx| draw(on_right, window, cx).into_any_element()));
@@ -110,12 +124,12 @@ impl SideShell {
     }
 }
 
-fn button(sides: Entity<Sides>, drag: &Entity<SideDrag>, on_right: bool, bar: f32, theme: &Theme, cx: &App) -> StripButton {
+fn button(sides: Entity<Sides>, drag: &Entity<SideDrag>, on_right: bool, bar: f32, keys: &str, theme: &Theme, cx: &App) -> StripButton {
     let shown = sides.read(cx);
     let (open, now_on_right) = (shown.is_open(), shown.is_on_right());
     let words = if open { Word::SideHide } else { Word::SideShow };
     let other = if now_on_right { Word::SideToLeft } else { Word::SideToRight };
-    let tip = format!("{}\n{}", words.text(theme.lang), other.text(theme.lang));
+    let tip = format!("{}\n{}", format!("{} {keys}", words.text(theme.lang)).trim_end(), other.text(theme.lang));
     let (pressed, moved, turned) = (sides.clone(), sides.clone(), sides.clone());
     let made = StripButton::new(("side-button", usize::from(on_right)), words.shared(theme.lang), move |scale| SideIcon::new(bar, on_right).scale(scale))
         .tip(tip)
@@ -130,7 +144,7 @@ fn button(sides: Entity<Sides>, drag: &Entity<SideDrag>, on_right: bool, bar: f3
 
 impl RenderOnce for SideShell {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { sides, ground, style, strip, tabs, trail, name, sidebar, sheet } = self;
+        let Self { sides, ground, style, keys, strip, tabs, trail, shut, name, sidebar, sheet } = self;
         let radius = style.radius.unwrap_or(ROUND);
         let gap = style.gap.unwrap_or(GAP);
         let around = Theme::of(cx);
@@ -155,7 +169,10 @@ impl RenderOnce for SideShell {
             kept.want(ground, radius * one, window, cx);
             kept.paint(if part < 0.5 { from } else { ground })
         });
+        let is_narrow = f32::from(window.viewport_size().width) / one < ROOMY * around.font_scale.max(1.0);
+        sides.update(cx, |sides, cx| sides.fit(is_narrow, cx));
         let (on_left, on_right) = sides.read(cx).shown(window, cx);
+        let (slid, at_right) = (sides.read(cx).drawer(window, cx), sides.read(cx).is_on_right());
         let (hop, bar) = sides.read(cx).button(window, cx);
         let drag = window.use_keyed_state(("side-drag", sides.entity_id()), cx, |_, _| SideDrag::default());
         let watched = drag.clone();
@@ -188,6 +205,34 @@ impl RenderOnce for SideShell {
             div().relative().flex_none().w(unit(Self::SIDE * shown)).h_full().overflow_hidden().children(inside)
         };
         let (left_side, right_side) = (beside(false, on_left), beside(true, on_right));
+        let drawer = (slid > 0.0).then(|| {
+            let close = sides.clone();
+            let inside = sidebar.as_ref().map(|draw| draw(at_right, window, cx));
+            let away = unit(gap - (Self::SIDE + gap * 5.0) * (1.0 - slid));
+            let scrim = div().id("scrim").absolute().inset_0().occlude().bg(gpui::black().opacity(SCRIM * slid))
+                .on_click(move |_, _, cx| {
+                    close.update(cx, |sides, cx| sides.close_drawer(cx));
+                });
+            let panel = div()
+                .id("drawer")
+                .role(Role::Dialog)
+                .aria_label(name.clone())
+                .absolute()
+                .top_0()
+                .bottom(unit(gap))
+                .map(|made| if at_right { made.right(away) } else { made.left(away) })
+                .w(unit(Self::SIDE))
+                .pt(unit(OVER_SIDEBAR + 2.0))
+                .rounded(unit(radius))
+                .overflow_hidden()
+                .occlude()
+                .bg(theme.colors.base)
+                .border_1()
+                .border_color(theme.colors.line)
+                .shadow_lg()
+                .child(div().id("drawer-pages").role(Role::Navigation).aria_label(name.clone()).size_full().children(inside));
+            div().absolute().top(unit(Strip::HEIGHT)).left_0().right_0().bottom_0().overflow_hidden().child(scrim).child(panel)
+        });
         let card = div()
             .id("sheet")
             .role(Role::Main)
@@ -197,12 +242,20 @@ impl RenderOnce for SideShell {
             .shadow(vec![inner.sheet_rim()])
             .overflow_hidden()
             .children(sheet);
-        let sheet = div().flex_1().min_w_0().h_full().pl(unit(margin(on_left))).pr(unit(margin(on_right))).pb(unit(gap)).child(scope(inner, card));
-        let strip = strip.roaming(hop, [false, true].map(|right| button(sides.clone(), &drag, right, bar, &theme, cx)));
+        let sheet = div().flex_1().min_w_0().h_full().pl(unit(margin(on_left))).pr(unit(margin(on_right))).pb(unit(gap)).child(if slid > 0.5 { scope(inner, card).still() } else { scope(inner, card) });
+        let (seen_left, seen_right) = if at_right { (on_left, on_right.max(slid)) } else { (on_left.max(slid), on_right) };
+        let strip = match shut {
+            Some(shut) => {
+                let hidden = 1.0 - seen_left.max(seen_right);
+                strip.coming(WIDE, [hidden * (1.0 - hop), hidden * hop], shut)
+            }
+            None => strip,
+        };
+        let strip = strip.roaming(hop, [false, true].map(|right| button(sides.clone(), &drag, right, bar, &keys, &theme, cx)));
         let strip = match tabs {
             Some((wide, [left, right])) => {
                 let edge = || div().w_full().flex();
-                strip.coming(wide + BESIDE_TABS, [on_left, on_right], [edge().child(left), edge().justify_end().child(right)])
+                strip.coming(wide + BESIDE_TABS, [seen_left, seen_right], [edge().child(left), edge().justify_end().child(right)])
             }
             None => strip,
         };
@@ -222,6 +275,7 @@ impl RenderOnce for SideShell {
             .child(div().absolute().inset_0().opacity(glows).child(glow.size_full()))
             .child(strip)
             .child(div().flex_1().min_h_0().w_full().flex().child(left_side).child(sheet).child(right_side))
+            .children(drawer)
             .when(drag.read(cx).held(), |made| {
                 let mark = drag.read(cx).target().map(|right| guide::landing(right, &theme));
                 made.child(div().absolute().inset_0().occlude().cursor_grabbing().children(mark))

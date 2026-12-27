@@ -1,11 +1,17 @@
 use std::sync::{Arc, atomic::Ordering};
 
-use fuyu_api::{Failure, Inbound, SettingsQuery, Surface, UserAct};
+use fuyu_api::{Failure, Inbound, SettingsQuery, Surface, UserAct, view};
 use serde_json::value::RawValue;
 use tokio::time::Instant;
 
-use super::{Ask, Incoming, Phase, Question, Queued, Turn, Unit, Waiting, is_fresh, not_ready};
-use crate::{cause::Cause, hub::Content, lock, news::News, runner::BATCH_LIMIT};
+use super::{
+    After, AnswerOrigin, Ask, Incoming, Phase, Question, Queued, Status, Turn, Unit, Waiting,
+    is_fresh, not_ready,
+};
+use crate::{
+    AnswerOutcome, board::AnswerClaim, cause::Cause, hub::Content, lock, news::News,
+    runner::BATCH_LIMIT,
+};
 
 const MESSAGES: usize = 256;
 const BATCH: usize = 1 << 20;
@@ -71,10 +77,78 @@ impl Unit {
         }
     }
 
-    pub(super) fn user(&mut self, surface: Surface, act: UserAct, seal: String) {
-        if !matches!(self.phase, Phase::Off) && self.queue.len() < self.shared.limits.queued {
-            self.queue.push_back(Queued::User(surface, act, seal));
+    pub(super) fn user(
+        &mut self,
+        surface: Surface,
+        act: UserAct,
+        seal: String,
+        origin: Option<AnswerOrigin>,
+    ) -> bool {
+        if matches!(self.phase, Phase::Off) || self.queue.len() >= self.shared.limits.queued {
+            return false;
         }
+        self.queue.push_back(Queued::User(surface, act, seal, origin));
+        true
+    }
+
+    fn answer_button(&self, claim: &AnswerClaim) -> Option<view::Button> {
+        let content = claim.content(&self.shared.board)?;
+        if content.get().len() > view::BYTE_LIMIT {
+            return None;
+        }
+        let banner: view::Banner = serde_json::from_str(content.get()).ok()?;
+        let request = (banner.level == view::Level::Urgent && banner.content.is_some())
+            || banner.buttons.iter().any(|button| !button.seal.is_empty());
+        if !request {
+            return None;
+        }
+        banner.buttons.into_iter().nth(claim.index())
+            .filter(|button| !button.disabled && !button.busy && !button.on.is_empty())
+    }
+
+    fn taking_answers(&self) -> bool {
+        !self.closing && self.rest.is_none() && self.trial.is_none()
+            && matches!(*lock(&self.status), Status::Idle | Status::Starting | Status::Running)
+            && match self.phase {
+                Phase::Idle | Phase::Launching | Phase::Starting { .. } => true,
+                Phase::Stopping { then: After::Idle | After::Afresh, .. } => true,
+                Phase::Running => self.open(),
+                _ => false,
+            }
+    }
+
+    pub(super) fn enqueue_answer(&mut self, claim: AnswerClaim) -> AnswerOutcome {
+        use AnswerOutcome::{NotQueued, Queued, Stale};
+        if claim.plugin() != self.id.as_ref() {
+            return Stale;
+        }
+        let Some(button) = self.answer_button(&claim) else { return Stale };
+        let shared = Arc::clone(&self.shared);
+        let book = lock(&shared.book);
+        let Some(admission) = claim.admission(&shared.board) else { return Stale };
+        let Some(unit) = book.units.get(&self.id) else { return NotQueued };
+        if unit.tx.is_closed() || !unit.tx.same_channel(&self.tx) || !book.roster.on(&self.id)
+            || book.roster.plugins.get(self.id.as_ref()).is_none_or(|entry| entry.updating.is_some())
+            || !self.taking_answers()
+        {
+            return NotQueued;
+        }
+        let Some(package) = self.package.as_ref() else { return NotQueued };
+        if !claim.owner.ptr_eq(&Arc::downgrade(package))
+            || !book.packages.get(&self.id).is_some_and(|now| Arc::ptr_eq(now, package))
+        {
+            return Stale;
+        }
+        let origin = AnswerOrigin { owner: claim.owner.clone(), pressed: claim.pressed };
+        if package.code.is_none()
+            || !self.user(claim.surface().clone(), UserAct::new(button.on), button.seal, Some(origin))
+        {
+            return NotQueued;
+        }
+        admission.queued();
+        self.user_at = self.user_at.max(Some(claim.pressed));
+        self.unopened = false;
+        Queued
     }
 
     fn refusal(&self) -> Option<Failure> {
@@ -115,6 +189,19 @@ impl Unit {
     }
 
     pub(super) fn asked(&mut self, ask: Ask) {
+        if let Question::Command { intent: Some(intent), cause, .. } = &ask.question {
+            if ask.reply.is_closed() {
+                return;
+            }
+            if self.closing || matches!(self.phase, Phase::Off) {
+                let _ = ask.reply.send(Err(Failure::new(Failure::PEER_GONE, "the target went away")));
+                return;
+            }
+            if let Err(failure) = intent.check(&self.shared, &self.id, cause) {
+                let _ = ask.reply.send(Err(failure));
+                return;
+            }
+        }
         if let Question::SettingsOptions { package, query } = &ask.question {
             if ask.reply.is_closed() {
                 return;
@@ -287,15 +374,38 @@ impl Unit {
             }
             let (text, space, request) = match queued {
                 Queued::Raw((text, space)) => (text, space, None),
-                Queued::User(surface, act, seal) => {
+                Queued::User(surface, act, seal, origin) => {
+                    if let Some(origin) = &origin
+                        && !self.package.as_ref().is_some_and(|now| origin.owner.ptr_eq(&Arc::downgrade(now)))
+                    {
+                        continue;
+                    }
                     let seq = self.number();
-                    self.causes.remember(seq, Cause::by_a_press(seal));
-                    let Some(text) = self.text(&Inbound::Act { seq, surface, act }) else {
+                    let answer = match origin {
+                        Some(origin) => Some((origin, seal)),
+                        None => {
+                            self.causes.remember(seq, Cause::by_a_press(seal));
+                            None
+                        }
+                    };
+                    let message = Inbound::Act { seq, surface, act };
+                    let Some(text) = self.text(&message) else {
                         continue;
                     };
                     if text.len() > LARGEST {
                         self.log(too_large("the request", text.len()).to_string());
                         continue;
+                    }
+                    if let Some((origin, seal)) = answer {
+                        if size > 0 && size + text.len() > LARGEST {
+                            let Inbound::Act { surface, act, .. } = message else { unreachable!() };
+                            kept.push_back(Queued::User(surface, act, seal, Some(origin)));
+                            break;
+                        }
+                        self.causes.remember(seq, Cause {
+                            by_user: Some(origin.pressed),
+                            ..Cause::by_a_press(seal)
+                        });
                     }
                     (text, None, None)
                 }
@@ -320,6 +430,10 @@ impl Unit {
                 break;
             }
             if let Some((id, request)) = request {
+                if let Err(failure) = self.prepare_intent(&request) {
+                    request.refuse(&failure);
+                    continue;
+                }
                 self.sent(id, request);
             }
             size += text.len() + 1;
@@ -385,6 +499,24 @@ impl Unit {
         }
     }
 
+    fn prepare_intent(&mut self, request: &Queued) -> Result<(), Failure> {
+        let Queued::Ask(ask) = request else { return Ok(()) };
+        let Question::Command { command, cause, intent: Some(intent), .. } = &ask.question else {
+            return Ok(());
+        };
+        if self.closing || ask.reply.is_closed() {
+            return Err(Failure::new(Failure::PEER_GONE, "the command was cancelled"));
+        }
+        intent.check(&self.shared, &self.id, cause)?;
+        intent.prepare()?;
+        if cause.is_by_user() && let Some(package) = &self.package {
+            self.user_at = Some(Instant::now());
+            self.unopened = false;
+            crate::Kernel(Arc::clone(&self.shared)).open_intent(package, command, &self.settings, cause.by_user);
+        }
+        Ok(())
+    }
+
     fn sent(&mut self, id: u64, request: Queued) {
         let waiting = match request {
             Queued::Call(incoming) => {
@@ -436,6 +568,9 @@ impl Queued {
                 if ask.reply.is_closed() {
                     return Ok(None);
                 }
+                if let Question::Command { intent: Some(intent), .. } = &ask.question {
+                    intent.check_active(active)?;
+                }
                 match ask.question.clone() {
                     Question::Render { surface, frame, widget: None } => Inbound::Render { id, surface, frame },
                     Question::Render { surface, frame, widget } => Inbound::RenderWidget {
@@ -461,5 +596,156 @@ impl Queued {
             return Err(too_large("the request", text.len()));
         }
         Ok(Some(text))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{Msg, UnitHandle, UnitSeed};
+    use super::{Arc, Inbound, Instant, Phase, Status, Surface, Unit, lock, view};
+    use crate::{AnswerOutcome::*, AnswerTicket, Hears, Kernel, Launch, Launching, Limits, Options, Package, Runner, Running};
+    use fuyu_api::{Manifest, PluginRuntime::{self, Node, Rust}, Point, raw};
+    use tokio::sync::mpsc;
+
+    const ID: &str = "@sample/ask";
+    struct Host;
+
+    impl Runner for Host {
+        fn launch(&self, _: Launch, _: Arc<dyn Hears>) -> Launching<'_> {
+            panic!("不应启动实际插件")
+        }
+    }
+
+    impl Running for Host {
+        fn stop(&self) {}
+        fn turn(&self, count: u32, batch: Vec<u8>) {
+            assert_eq!(count, 1);
+            let acts: Vec<Inbound> = serde_json::from_slice(&batch).unwrap();
+            assert!(matches!(&acts[..], [Inbound::Act { act, .. }] if act.action == view::Action::of(&"yes")));
+        }
+    }
+
+    fn setup(runtime: PluginRuntime) -> (Kernel, Unit, mpsc::UnboundedReceiver<Msg>) {
+        let home = tempfile::tempdir().unwrap();
+        let kernel = Kernel::new(Options {
+            home: home.path().to_owned(), runner: Arc::new(Host), tells: Arc::new(drop),
+            locale: "zh".into(), utc_offset_min: Box::new(|| 0), fallback: Default::default(),
+            limits: Limits { queued: 1, ..Default::default() }, runtime: tokio::runtime::Handle::current(),
+        });
+        let (tx, rx) = mpsc::unbounded_channel();
+        let seed = UnitSeed {
+            id: ID.into(), shared: kernel.0.clone(), tx, slowed: Arc::default(),
+            status: Arc::new(std::sync::Mutex::new(Status::Idle)),
+        };
+        let mut unit = Unit::new(&seed);
+        let manifest = Manifest::new(ID.into(), "1".into(), "MIT".into(), Default::default(), Default::default(), "i".into());
+        let package = Arc::new(Package {
+            id: seed.id.clone(), manifest: Arc::new(manifest.with_runtime(runtime)),
+            folder: home.path().join("packages/a"), code: Some("entry".into()),
+        });
+        unit.package = Some(package.clone());
+        unit.phase = Phase::Idle;
+        let mut book = lock(&kernel.0.book);
+        let entry = serde_json::json!({"version":"1","folder":"a","runtime":runtime,"since":1});
+        book.roster.plugins.insert(ID.into(), serde_json::from_value(entry).unwrap());
+        book.packages.insert(seed.id.clone(), package);
+        book.units.insert(seed.id, UnitHandle { tx: seed.tx, slowed: seed.slowed, status: seed.status, gate: Arc::default() });
+        drop(book);
+        (kernel, unit, rx)
+    }
+
+    fn card(kernel: &Kernel, unit: &Unit, title: &str) -> u64 {
+        let at = Surface::new(Point::Banner, "a");
+        let banner = view::Banner::new().with_title(title.into())
+            .with_buttons(vec![view::button("答").on("yes").seals("one"), view::button("拒").on("no")]);
+        let owner = Arc::downgrade(unit.package.as_ref().unwrap());
+        kernel.0.board.put_from(&unit.id, &at, raw(&banner).unwrap().into(), 1, false, owner).unwrap();
+        kernel.banner_revision(ID, "a").unwrap()
+    }
+
+    fn submit(kernel: &Kernel, revision: u64, index: usize) -> AnswerTicket {
+        let ticket = kernel.answer_ticket(ID, "a", revision, index);
+        ticket.submit();
+        ticket
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn only_a_fresh_ticket_can_retry_and_wake_the_unit_with_the_original_press() {
+        for runtime in [Rust, Node] {
+            let (k, mut u, mut rx) = setup(runtime);
+            let rev = card(&k, &u, "初");
+            u.say(&Inbound::Cancel { id: 1 });
+            let full = submit(&k, rev, 0);
+            u.hear(rx.try_recv().unwrap()).await;
+            assert_eq!((full.wait().await, u.queue.len(), u.user_at, u.unopened), (NotQueued, 1, None, true));
+            u.queue.clear();
+            let pressed = Instant::now();
+            let first = submit(&k, rev, 0);
+            full.submit();
+            first.clone().submit();
+            assert_eq!(submit(&k, rev, 1).outcome(), NotQueued);
+            assert!(!k.take_banner_action(ID, "a", rev));
+            assert!(tokio::time::timeout(std::time::Duration::from_secs(2), first.wait()).await.is_err());
+            assert_eq!((first.outcome(), rx.len()), (Unknown, 1));
+            u.hear(rx.try_recv().unwrap()).await;
+            assert_eq!((first.wait().await, u.queue.len(), u.user_at), (Queued, 1, Some(pressed)));
+            assert!(u.wants_to_run());
+            assert_eq!(submit(&k, rev, 1).outcome(), Stale);
+            k.retire_banner(ID, "a", rev);
+            u.phase = Phase::Running;
+            u.copy = Some(Arc::new(Host));
+            u.pump();
+            let cause = u.causes.of(Some(u.next));
+            assert_eq!(cause.by_user, Some(pressed));
+            let click = cause.by(&u.id).caller().click.unwrap();
+            assert!(click.take("one") && !click.take("one"));
+            assert_eq!((full.outcome(), first.outcome(), u.queue.len()), (NotQueued, Queued, 0));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_late_claim_cannot_spend_or_release_the_next_card() {
+        let (k, mut u, mut rx) = setup(Rust);
+        let old = submit(&k, card(&k, &u, "旧"), 0);
+        let rev = card(&k, &u, "新");
+        let new = submit(&k, rev, 0);
+        u.hear(rx.try_recv().unwrap()).await;
+        assert_eq!((old.outcome(), new.outcome(), u.queue.len()), (Stale, Unknown, 0));
+        assert!(!k.take_banner_action(ID, "a", rev));
+        u.phase = Phase::Off;
+        u.hear(rx.try_recv().unwrap()).await;
+        assert_eq!((new.outcome(), u.queue.len(), u.user_at), (NotQueued, 0, None));
+        let lost = submit(&k, rev, 0);
+        drop(rx);
+        assert_eq!(lost.wait().await, NotQueued);
+        assert_eq!(submit(&k, rev, 0).outcome(), NotQueued);
+        assert!(k.take_banner_action(ID, "a", rev));
+    }
+
+    #[tokio::test]
+    async fn losing_the_reply_or_cancelling_queued_input_never_reopens_the_card() {
+        let (k, mut u, mut rx) = setup(Node);
+        let rev = card(&k, &u, "答");
+        let (a, b) = std::thread::scope(|scope| {
+            let second = scope.spawn(|| submit(&k, rev, 1));
+            (submit(&k, rev, 0), second.join().unwrap())
+        });
+        let (lost, other) = if a.outcome() == Unknown { (a, b) } else { (b, a) };
+        assert_eq!((other.outcome(), rx.len()), (NotQueued, 1));
+        let Msg::BannerAnswer(pending) = rx.try_recv().unwrap() else { panic!() };
+        let (claim, reply) = pending.receive();
+        drop(reply);
+        assert_eq!(lost.wait().await, Unknown);
+        lost.submit();
+        assert_eq!(u.enqueue_answer(claim), Queued);
+        assert_eq!(u.queue.len(), 1);
+        u.package = u.package.as_deref().cloned().map(Arc::new);
+        u.phase = Phase::Running;
+        u.copy = Some(Arc::new(Host));
+        u.pump();
+        assert!(u.queue.is_empty() && u.turn.is_none());
+        lost.submit();
+        assert_eq!((lost.outcome(), submit(&k, rev, 0).outcome()), (Unknown, Stale));
+        assert!(rx.is_empty() && !k.take_banner_action(ID, "a", rev));
     }
 }

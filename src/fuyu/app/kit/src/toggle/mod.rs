@@ -8,6 +8,31 @@ const WIDE: f32 = 34.0;
 const HIGH: f32 = 20.0;
 const KNOB: f32 = 16.0;
 const EDGE: f32 = 2.0;
+const SMALL: f32 = 0.75;
+
+pub(crate) fn track(value: bool, small: bool, theme: &Theme) -> gpui::Div {
+    let colors = theme.colors;
+    let scale = if small { SMALL } else { 1.0 };
+    let (wide, high, knob, edge) = (WIDE * scale, HIGH * scale, KNOB * scale, EDGE * scale);
+    let travel = wide - knob - edge * 2.0;
+    div()
+        .flex_none()
+        .relative()
+        .w(unit(wide))
+        .h(unit(high))
+        .rounded_full()
+        .bg(if value { colors.accent } else { colors.track })
+        .when(!value, |made| made.outlined(colors.edge_over))
+        .child(
+            div()
+                .absolute()
+                .top(unit(edge))
+                .size(unit(knob))
+                .rounded_full()
+                .bg(if value { colors.on_accent } else { colors.knob })
+                .with_spring("knob", SpringAnimation::new(theme.motion.glide()).to(if value { 1.0 } else { 0.0 }), move |made, at| made.left(unit(edge + travel * at.clamp(0.0, 1.0)))),
+        )
+}
 
 #[derive(IntoElement)]
 pub struct Toggle {
@@ -51,24 +76,7 @@ impl RenderOnce for Toggle {
         let theme = Theme::of(cx);
         let colors = theme.colors;
         let value = self.value;
-        let travel = WIDE - KNOB - EDGE * 2.0;
-        let track = div()
-            .flex_none()
-            .relative()
-            .w(unit(WIDE))
-            .h(unit(HIGH))
-            .rounded_full()
-            .bg(if value { colors.accent } else { colors.track })
-            .when(!value, |made| made.outlined(colors.edge_over))
-            .child(
-                div()
-                    .absolute()
-                    .top(unit(EDGE))
-                    .size(unit(KNOB))
-                    .rounded_full()
-                    .bg(if value { colors.on_accent } else { colors.knob })
-                    .with_spring("knob", SpringAnimation::new(theme.motion.glide()).to(if value { 1.0 } else { 0.0 }), move |knob, at| knob.left(unit(EDGE + travel * at.clamp(0.0, 1.0)))),
-            );
+        let track = track(value, false, &theme);
         let change = self.on_change;
         div()
             .id(self.id)

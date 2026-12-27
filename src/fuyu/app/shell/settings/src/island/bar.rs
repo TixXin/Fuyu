@@ -21,6 +21,11 @@ const WHERE: &str = "bar_items.";
 const GESTURES: Kind = Kind::Drop(&[
     ("none", "什么都不做", "Do nothing"),
     ("toggle-expand", "展开或收起", "Open or close"),
+    ("volume-up", "调高音量", "Volume up"),
+    ("volume-down", "调低音量", "Volume down"),
+    ("media-play-pause", "播放或暂停", "Play or pause"),
+    ("media-previous", "上一首", "Previous track"),
+    ("media-next", "下一首", "Next track"),
 ]);
 
 pub const PARTS: &[Part] = &[
@@ -34,8 +39,8 @@ pub const PARTS: &[Part] = &[
             row(
                 "shows_more",
                 (
-                    "放不下的项目收进「+N」",
-                    "Put items that do not fit behind +N",
+                    "放不下的项目收进「更多」",
+                    "Put items that do not fit in the overflow",
                 ),
                 Kind::Toggle,
             )
@@ -205,13 +210,32 @@ fn place(now: &IslandSettings, item: &str) -> &'static str {
     }
 }
 
+pub fn is_on_island(now: &IslandSettings, item: &str) -> bool {
+    now.bar_items.iter().find(|placed| placed.id == item).is_none_or(|placed| !placed.hidden)
+}
+
+pub fn turned(now: &IslandSettings, item: &str, on: bool) -> (SharedString, Value) {
+    let placed = now.bar_items.iter().find(|placed| placed.id == item);
+    let chosen = match placed {
+        _ if !on => "hidden",
+        Some(placed) if placed.in_more => "more",
+        Some(placed) => match placed.zone {
+            Zone::Left => "left",
+            Zone::Center => "center",
+            Zone::Right => "right",
+        },
+        None => "",
+    };
+    (key(&format!("{WHERE}{item}")), Value::Text(chosen.into()))
+}
+
 fn items(now: &IslandSettings, facts: &Facts, lang: Lang) -> Vec<Field> {
     let options = [
         ("", ("自动", "Automatic")),
         ("left", ("左边", "Left")),
         ("center", ("中间", "Middle")),
         ("right", ("右边", "Right")),
-        ("more", ("收进「+N」", "Behind +N")),
+        ("more", ("收进「更多」", "In the overflow")),
         ("hidden", ("不显示", "Hidden")),
     ]
     .map(|(id, words)| Opt::new(id, say(words, lang)));
@@ -260,4 +284,100 @@ fn store_item(now: &mut IslandSettings, _: &Facts, path: &str, value: &Value) ->
         None => now.bar_items.push(placed),
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::{IslandEdit, island};
+
+    fn gestures(settings: &IslandSettings, lang: Lang) -> Vec<Field> {
+        PARTS.iter()
+            .flat_map(|part| part.fields(settings, &Facts::default(), lang))
+            .filter(|field| field.key.starts_with("island/gestures."))
+            .collect()
+    }
+
+    #[test]
+    fn all_four_triggers_start_unbound_and_offer_only_supported_actions_in_both_languages() {
+        let settings = IslandSettings::default();
+        for lang in [Lang::Zh, Lang::En] {
+            let fields = gestures(&settings, lang);
+            assert_eq!(fields.len(), 4);
+            for trigger in ["double_click", "middle_click", "wheel_up", "wheel_down"] {
+                let path = key(&format!("gestures.{trigger}"));
+                let field = fields.iter().find(|field| field.key == path).unwrap();
+                let Control::Select { options, value, .. } = &field.control else { panic!() };
+                assert_eq!(value.as_ref(), "none");
+                assert!(!field.changed());
+                let mut ids: Vec<&str> = options.iter().map(|opt| opt.id.as_ref()).collect();
+                ids.sort_unstable();
+                assert_eq!(ids, [
+                    "media-next", "media-play-pause", "media-previous", "none",
+                    "toggle-expand", "volume-down", "volume-up",
+                ]);
+                assert!(options.iter().all(|opt|
+                    !opt.label.is_empty() && opt.label.is_ascii() == (lang == Lang::En)
+                ));
+            }
+        }
+    }
+
+    #[test]
+    fn dormant_bindings_cannot_be_picked_for_another_trigger_or_reselected_after_replacement() {
+        let mut settings: IslandSettings = serde_json::from_value(json!({
+            "gestures": {"double_click": "open-search", "middle_click": "screenshot"}
+        })).unwrap();
+        for before in [true, false] {
+            for field in gestures(&settings, Lang::En) {
+                let Control::Select { options, value, .. } = field.control else { panic!() };
+                for option in options {
+                    if matches!(option.id.as_ref(), "open-search" | "screenshot") {
+                        assert!(before && option.id == value);
+                    }
+                }
+            }
+            if before {
+                for path in ["gestures.double_click", "gestures.middle_click"] {
+                    assert!(island::store(&mut settings, &Facts::default(), &key(path), &Value::Text("media-next".into())));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn opening_the_form_and_editing_other_fields_preserves_raw_bindings() {
+        let mut raw = json!({"gestures": {
+            "double_click": "command:node/p:go:now", "middle_click": "command:rust/p:run",
+            "wheel_down": "future-action", "future_trigger": "other"
+        }});
+        let mut expected = raw.clone();
+        let facts = Facts::default();
+        for (path, value) in [
+            ("shows_more", Value::Flag(false)),
+            ("gestures.wheel_up", Value::Text("volume-up".into())),
+        ] {
+            let shown: IslandSettings = serde_json::from_value(raw.clone()).unwrap();
+            let fields = gestures(&shown, Lang::En);
+            for trigger in ["double_click", "middle_click"] {
+                let name = key(&format!("gestures.{trigger}"));
+                let field = fields.iter().find(|field| field.key == name).unwrap();
+                let id = raw["gestures"][trigger].as_str().unwrap();
+                assert_eq!(field.control.value(), Some(Value::Text(id.to_owned().into())));
+            }
+            let mut next = shown.clone();
+            let name = key(path);
+            assert!(island::store(&mut next, &facts, &name, &value));
+            let edit = IslandEdit::plan(&raw, &shown, &mut next, &facts, &name, &value, [false; 2]).unwrap();
+            edit.apply(&mut raw).unwrap();
+            if path == "shows_more" {
+                expected["shows_more"] = json!(false);
+            } else {
+                expected["gestures"]["wheel_up"] = json!("volume-up");
+            }
+            assert_eq!(raw, expected);
+        }
+    }
 }

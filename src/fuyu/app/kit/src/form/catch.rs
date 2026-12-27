@@ -95,7 +95,7 @@ impl Form {
         let left = cx.on_blur(&focus, window, |this, window, cx| this.unlisten(window, cx));
         window.focus(&focus, cx);
         let this = cx.entity().downgrade();
-        shortcut::catch(Some(std::rc::Rc::new(move |pressed: &Keystroke, window: &mut Window, cx: &mut gpui::App| this.update(cx, |this, cx| this.hear_keys(pressed, window, cx)).unwrap_or_default())), window, cx);
+        shortcut::catch(cx.entity_id(), Some(std::rc::Rc::new(move |pressed: &Keystroke, window: &mut Window, cx: &mut gpui::App| this.update(cx, |this, cx| this.hear_keys(pressed, window, cx)).unwrap_or_default())), window, cx);
         self.listening = Some(Listening { key: key.clone(), focus, trouble: None, _left: left });
         cx.emit(FormListening { key, on: true });
         cx.notify();
@@ -103,7 +103,7 @@ impl Form {
 
     pub(super) fn unlisten(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(listening) = self.listening.take() {
-            shortcut::catch(None, window, cx);
+            shortcut::catch(cx.entity_id(), None, window, cx);
             cx.emit(FormListening { key: listening.key, on: false });
             cx.notify();
         }

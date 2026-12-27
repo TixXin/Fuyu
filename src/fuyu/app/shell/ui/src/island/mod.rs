@@ -21,9 +21,11 @@ mod page_return;
 mod peek;
 mod paging;
 mod picture;
+pub use picture::PictureSpots;
 mod reading;
 mod resize;
 mod said;
+pub(crate) mod trail;
 
 pub(crate) use aiming::Buttons;
 
@@ -99,6 +101,7 @@ pub struct Island {
     book: Vec<Page>,
     sides: Sides,
     trail: Vec<TrailEntry>,
+    trail_bindings: Option<trail::Bindings>,
     desk: Desk,
     reminders: notices::Reminders,
     lights: lights::Lights,
@@ -194,6 +197,7 @@ impl Island {
             book: Vec::new(),
             sides: Sides::default(),
             trail: Vec::new(),
+            trail_bindings: None,
             desk,
             reminders: notices::Reminders::default(),
             lights: lights::Lights::default(),
@@ -330,12 +334,6 @@ impl Island {
     pub fn beside_wings(&self) -> (Option<Edge>, Vec<String>) {
         let edge = self.put.stage().attached_edge.filter(|_| !self.is_hidden());
         (edge, self.never_fullscreen())
-    }
-
-    pub fn set_trail(&mut self, trail: Vec<TrailEntry>, cx: &mut Context<Self>) {
-        self.trail = trail;
-        self.quiet_button(cx);
-        cx.notify();
     }
 
     pub fn face(&self) -> Face {
@@ -596,6 +594,7 @@ impl Island {
     }
 
     pub(crate) fn unseat(&mut self) {
+        self.follows_presses = false;
         if let Some(signals) = self.seat.take().and_then(|seat| seat.signals) {
             signals.follow_presses(false);
         }
@@ -635,6 +634,12 @@ impl Island {
     }
 
     pub(crate) fn sit_in(&mut self, seat: Seat) {
+        if self.seat.is_some() {
+            self.unseat();
+        }
+        if let Some(signals) = &seat.signals {
+            signals.follow_presses(false);
+        }
         if self.relay.is_some() {
             self.set_hidden(true);
         }

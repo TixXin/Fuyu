@@ -84,8 +84,8 @@ fn desktops(now: &MacSettings, lang: Lang) -> Section {
             SPACE_SWEEP,
             ("切换桌面时刘海扫光", "Notch light sweep on desktop switch"),
             (
-                "收起的岛贴在真刘海上时，往右切桌面一道光从左扫到右，往左切反过来；开启减弱动态效果时不扫光",
-                "Sends a light streak around the real camera notch when switching desktops while collapsed: left to right when moving right, and reversed when moving left; skipped when Reduce motion is on",
+                "往右切桌面时，刘海上一道光从左扫到右，往左切反过来。打开「减少动画」时没有",
+                "A light runs along the camera notch when you switch desktops, in the direction you move. Off with Reduce motion",
             ),
             Control::Toggle(now.space_sweep),
             Value::Flag(true),
@@ -95,7 +95,7 @@ fn desktops(now: &MacSettings, lang: Lang) -> Section {
             SPACE_NUMBER,
             ("切换桌面时显示是第几个", "Show the desktop number on switch"),
             (
-                "收起的岛在真刘海下面多出一行，短暂显示「桌面 2」；只有一个桌面或切到全屏程序时不显示",
+                "岛在真刘海下面多一行，短暂显示「桌面 2」。只有一个桌面或切到全屏程序时不显示",
                 "Drops a row below the real notch on the collapsed island briefly showing \"Desktop 2\"; skipped with a single desktop or for a full-screen app",
             ),
             Control::Toggle(now.space_number),
@@ -115,8 +115,8 @@ fn trackpad(now: &MacSettings, lang: Lang) -> Section {
         HOVER_HAPTIC,
         ("鼠标进岛时触控板轻震", "Trackpad haptic on island hover"),
         (
-            "鼠标从外面移进收起的岛时轻震一下；展开后在面板里移动不震，短时间内来回划过不连震",
-            "Gives a subtle trackpad tap when the pointer enters the collapsed island; ignored while expanded or during rapid back-and-forth passes",
+            "鼠标移进收起的岛时轻震一下，在展开的面板里移动不震",
+            "A light trackpad tap when the pointer enters the closed island. The open panel stays quiet",
         ),
         Control::Toggle(now.hover_haptic),
         Value::Flag(false),

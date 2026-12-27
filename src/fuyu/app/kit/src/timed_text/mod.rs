@@ -7,7 +7,7 @@ use std::{rc::Rc, time::Duration};
 
 use gpui::{AnyElement, App, Entity, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, ScrollDelta, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, prelude::FluentBuilder, px};
 
-use crate::{control::{Choose, Edged, Lettered, Outlined, Ring, by_keyboard, plain_key}, live::{Live, now_ms, wake_in}, theme::{Paint, Radius, Size, Theme, Tone, ease_out, lively, unit}, words::Word};
+use crate::{control::{Choose, Cut, Edged, Lettered, Outlined, Ring, by_keyboard, plain_key}, live::{Live, now_ms, wake_in}, theme::{Paint, Radius, Size, Theme, Tone, ease_out, lively, unit}, words::Word};
 
 use draw::{Lit, Singing, singing};
 use look::Cover;
@@ -196,11 +196,11 @@ impl TimedText {
         if self.lead.is_empty() || now == TimedNow::Gap {
             return self.notes(on, theme);
         }
-        div().size_full().truncate().when(self.center, |made| made.text_center()).text_color(theme.colors.dim).child(self.lead.clone()).into_any_element()
+        div().size_full().cut().when(self.center, |made| made.text_center()).text_color(theme.colors.dim).child(self.lead.clone()).into_any_element()
     }
 
     fn side(&self, text: SharedString, theme: &Theme) -> gpui::Div {
-        div().h(theme.line_height(self.under())).truncate().sized(theme, self.under()).when(self.center, |made| made.text_center()).text_color(theme.colors.dim).child(text)
+        div().h(theme.line_height(self.under())).cut().sized(theme, self.under()).when(self.center, |made| made.text_center()).text_color(theme.colors.dim).child(text)
     }
 
     fn under(&self) -> Size {
@@ -390,7 +390,7 @@ impl RenderOnce for TimedText {
                 } else if let Some(one) = current.take_if(|_| singing_at == Some(row)) {
                     singing(one, state.clone())
                 } else {
-                    div().truncate().when(self.center, |made| made.text_center()).text_color(theme.colors.faint).child(if blank { NOTE.into() } else { line.text.clone() }).into_any_element()
+                    div().cut().when(self.center, |made| made.text_center()).text_color(theme.colors.faint).child(if blank { NOTE.into() } else { line.text.clone() }).into_any_element()
                 };
                 let extra = translation(row).filter(|_| worded);
                 let label = match &extra {

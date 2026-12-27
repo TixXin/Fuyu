@@ -60,10 +60,11 @@ impl Island {
 
     pub fn notify_user(
         &mut self,
-        notice: Notice,
+        mut notice: Notice,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Reply {
+        crate::banner::distinguish(&mut notice.banner);
         let cleaned = Notice {
             banner: notice.banner.cleaned(),
             ..notice

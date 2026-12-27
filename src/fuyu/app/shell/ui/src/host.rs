@@ -15,8 +15,13 @@ use app_shell_core::{
 };
 use gpui::{AnyElement, App, IntoElement, Pixels, SharedString, Size, Window, div};
 
+mod answer;
 mod card_keys;
+mod trail;
+pub use crate::island::trail::TrailTarget;
+pub use answer::{AnswerCard, AnswerDisplay, AnswerOutcome, AnswerReceipt, AnswerReply, AnswerRequest, AnswerState, AnswerWait};
 pub use card_keys::CardKeyTarget;
+pub use trail::{TrailId, TrailReply};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Standing {
@@ -237,7 +242,27 @@ pub trait Host {
         false
     }
 
+    fn submit_answer(&self, _request: &AnswerRequest, _cx: &mut App) -> AnswerReply {
+        AnswerReply::Unsupported
+    }
+
+    fn answer_status(&self, request: &AnswerRequest, _cx: &mut App) -> AnswerReceipt {
+        request.receipt(AnswerOutcome::Unknown)
+    }
+
+    fn request_closed(&self, card: &AnswerCard, why: Closed, cx: &mut App) {
+        self.told(Deed::BannerClosed {
+            plugin: card.plugin().to_owned(),
+            id: card.id().to_owned(),
+            why,
+        }, cx);
+    }
+
     fn told(&self, deed: Deed, cx: &mut App);
+
+    fn try_trail(&self, _target: &TrailTarget, _cx: &mut App) -> TrailReply {
+        TrailReply::Rejected
+    }
 
     fn utc_offset_minutes(&self) -> i32;
 

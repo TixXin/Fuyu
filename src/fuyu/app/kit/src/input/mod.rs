@@ -1,3 +1,4 @@
+mod autofocus;
 mod words;
 
 use std::{cell::Cell, rc::Rc};
@@ -5,9 +6,10 @@ use std::{cell::Cell, rc::Rc};
 use gpui::{AppContext, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, ParentElement, Render, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, transparent_black};
 use gpui_base::input::{Escape, Input as Editor, InputAccessibility, InputEditorStyle, InputEvent, InputState, MoveDown, MoveUp};
 
-use crate::{button::Button, control::{Draw, Edged, FADED, Lettered, even_digits, ring_width}, icon::Icon, paste_hold::InTurn, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{button::Button, control::{Cut, Draw, Edged, FADED, Lettered, even_digits, ring_width}, icon::Icon, paste_hold::InTurn, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use crate::shortcut::{EditorFocus, editor_focus};
+pub use autofocus::Autofocus;
 pub use words::{InputKind, Limits, number_text};
 pub(crate) use words::Past;
 
@@ -54,44 +56,9 @@ pub(crate) enum Told {
     Reset,
 }
 
-#[derive(Clone)]
-pub struct Autofocus(Rc<Cell<bool>>);
-
-impl Default for Autofocus {
-    fn default() -> Self {
-        Self(Rc::new(Cell::new(true)))
-    }
-}
-
-impl Autofocus {
-    pub fn request(&self) {
-        self.0.set(true);
-    }
-
-    pub(crate) fn pending(&self) -> bool {
-        self.0.get()
-    }
-
-    pub(crate) fn when_visible<M: gpui_base::input::InputModeKind>(&self, state: &Entity<gpui_base::input::InputBaseState<M>>) -> impl IntoElement + use<M> {
-        let pending = self.clone();
-        let state = state.downgrade();
-        gpui::canvas(|_, _, _| (), move |bounds, (), window, cx| {
-            if crate::theme::lively(cx) && !bounds.intersect(&window.content_mask().bounds).is_empty() && pending.0.replace(false) {
-                window.defer(cx, move |window, cx| {
-                    let _ = state.update(cx, |state, cx| {
-                        if state.focus_handle(cx).is_rendered(window) {
-                            state.focus(window, cx);
-                        }
-                    });
-                });
-            }
-        }).absolute().inset_0()
-    }
-}
-
 pub struct Input {
     spec: InputSpec,
-    autofocus: Autofocus,
+    autofocus: Option<Autofocus>,
     state: Entity<InputState>,
     past: Past,
     sent: SharedString,
@@ -165,7 +132,7 @@ impl Input {
             }),
         ];
         let (sent, applied) = (spec.value.clone(), (false, spec.kind == InputKind::Password));
-        Self { spec, autofocus: Autofocus::default(), state, past: Past::default(), sent, offered: None, waiting: None, problem: None, shown: false, applied, most, _heard: heard }
+        Self { spec, autofocus: None, state, past: Past::default(), sent, offered: None, waiting: None, problem: None, shown: false, applied, most, _heard: heard }
     }
 
     pub fn text(&self, cx: &gpui::App) -> SharedString {
@@ -196,6 +163,9 @@ impl Input {
     }
 
     pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(request) = &self.autofocus {
+            request.cancel(window);
+        }
         self.state.update(cx, |state, cx| state.focus(window, cx));
     }
 
@@ -204,10 +174,8 @@ impl Input {
     }
 
     pub(crate) fn take_all(&self, window: &mut Window, cx: &mut Context<Self>) {
-        self.state.update(cx, |state, cx| {
-            state.focus(window, cx);
-            state.select_all(window, cx);
-        });
+        self.focus(window, cx);
+        self.state.update(cx, |state, cx| state.select_all(window, cx));
     }
 
     pub fn respec(&mut self, spec: InputSpec, window: &mut Window, cx: &mut Context<Self>) {
@@ -228,7 +196,7 @@ impl Input {
     }
 
     pub fn with_autofocus(mut self, request: Autofocus) -> Self {
-        self.autofocus = request;
+        self.autofocus = Some(request);
         self
     }
 
@@ -259,6 +227,9 @@ impl Input {
     fn hear(&mut self, event: &InputEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             InputEvent::Change => {
+                if let Some(request) = &self.autofocus && self.state.focus_handle(cx).is_focused(window) {
+                    request.cancel(window);
+                }
                 self.past.stay();
                 self.changed(window, cx);
             }
@@ -418,7 +389,7 @@ impl Render for Input {
                 .rounded(theme.radius(Radius::Medium)).bg(colors.sunken).px(theme.space(Size::M)).h(theme.control_height(Size::M))
                 .when(self.spec.disabled, |made| made.opacity(FADED))
                 .when_some(self.spec.before.clone(), |made, before| made.child(before(window, cx)))
-                .child(div().flex_1().min_w_0().truncate().when(empty, |made| made.text_color(colors.faint)).child(shown))
+                .child(div().flex_1().min_w_0().cut().when(empty, |made| made.text_color(colors.faint)).child(shown))
                 .when(secret, |made| made.child(Icon::new("eye").size(Size::Xs)))
                 .when(self.spec.kind == InputKind::Number, |made| made.child(self.steppers(&theme, cx)))
                 .when_some(self.spec.after.clone(), |made, after| made.child(after(window, cx)))
@@ -460,7 +431,13 @@ impl Render for Input {
         div()
             .id(("input", cx.entity_id()))
             .relative()
-            .when(self.wants_focus() && self.autofocus.pending(), |made| made.child(self.autofocus.when_visible(&self.state)))
+            .map(|made| {
+                let wants = self.wants_focus();
+                if wants {
+                    self.autofocus.get_or_insert_default();
+                }
+                made.when_some(self.autofocus.as_ref(), |made, request| request.track(made, &self.state, wants, window, cx))
+            })
             .w_full()
             .min_w_0()
             .flex()

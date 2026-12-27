@@ -1,5 +1,21 @@
 use app_shell_core::board::layout::{Item, Layout};
 
+pub(super) struct Step {
+    pub layout: Layout,
+    pub target: Option<String>,
+}
+
+impl Step {
+    pub fn new(layout: Layout, id: &str, selected: Option<&str>) -> Self {
+        let target = layout
+            .item(id)
+            .or_else(|| selected.and_then(|previous| layout.item(previous)))
+            .or_else(|| layout.items.last())
+            .map(|item| item.id.clone());
+        Self { layout, target }
+    }
+}
+
 fn same_instance(a: &Item, b: &Item) -> bool {
     a.id == b.id && a.plugin == b.plugin && a.widget == b.widget
 }

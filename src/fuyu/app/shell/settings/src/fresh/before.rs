@@ -1,0 +1,65 @@
+use app_kit::form::Value;
+use app_shell_core::{bar::items::Placement, desktop::settings::Saved};
+use gpui::{Context, Window};
+
+use super::{FreshSettings, kept::read, pages};
+use crate::{Proxy, Source, desktop, proxy, tray, window::writes::Write};
+
+pub(super) enum Before {
+    Value(Value),
+    Bar(Vec<Placement>),
+    Proxy(Box<Proxy>),
+    Widgets(Box<Saved>),
+    Tray(Vec<String>),
+}
+
+impl FreshSettings {
+    pub(super) fn before(&self, key: &str, value: Option<Value>) -> Option<Before> {
+        let known = &self.known;
+        if pages::is_on_bar(key) {
+            Some(Before::Bar(known.island.bar_items.clone()))
+        } else if key.starts_with(proxy::PREFIX) {
+            Some(Before::Proxy(Box::new(known.proxy.clone())))
+        } else if desktop::is_card(key) {
+            Some(Before::Widgets(Box::new(known.desktop.clone())))
+        } else if tray::is_card(key) {
+            Some(Before::Tray(known.tray.cards.clone()))
+        } else {
+            value.map(Before::Value)
+        }
+    }
+
+    pub(super) fn return_to(&mut self, key: &str, before: Before, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let known = &mut self.known;
+        let write: Write = match before {
+            Before::Value(value) if pages::plugin_of(&self.at).is_some() => return self.return_plugin(key, value, window, cx),
+            Before::Value(value) => return self.topic_change(key, &value, window, cx),
+            Before::Bar(items) => known.keep_bar(items),
+            Before::Proxy(before) => known.swap_proxy(*before),
+            Before::Tray(cards) => {
+                known.tray.cards.clone_from(&cards);
+                Box::new(move |source: &dyn Source| {
+                    let mut now = read(source.tray())?;
+                    now.cards = cards;
+                    source.set_tray(&now)
+                })
+            }
+            Before::Widgets(before) => {
+                let key = key.to_owned();
+                desktop::put_back(&mut known.desktop, &before, &key);
+                Box::new(move |source: &dyn Source| {
+                    let now = read(source.desktop())?;
+                    let mut next = now.clone();
+                    desktop::put_back(&mut next, &before, &key);
+                    if source.set_desktop_from(&now, &next)? == crate::DesktopSave::Conflict {
+                        return Err("conflict".to_owned());
+                    }
+                    Ok(None)
+                })
+            }
+        };
+        self.tell(move |source| write(source).map(|_| ()), window, cx);
+        self.reload(cx);
+        true
+    }
+}

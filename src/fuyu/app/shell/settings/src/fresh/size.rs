@@ -1,3 +1,5 @@
+mod persist;
+
 use std::rc::Rc;
 
 use app_kit::{
@@ -5,9 +7,9 @@ use app_kit::{
     context_menu::{MenuGroup, MenuItem, MenuSpec},
 };
 use gpui::{App, Bounds, Context, DisplayId, Pixels, PlatformDisplay, SharedString, Size, Window, WindowBounds, point, px, size};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
-use super::{FreshSettings, SIZES};
+use super::FreshSettings;
 use crate::Word;
 
 pub(super) const LEAST: (f32, f32) = (600.0, 420.0);
@@ -25,24 +27,38 @@ const DROP: &str = "drop ";
 const SAVE: &str = "save";
 const STAY: &str = "stay";
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 struct Spot {
     at: (f32, f32),
     screen: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+type Dimensions = (f32, f32);
+
+#[derive(Default)]
+struct Geometry {
+    last: Option<Dimensions>,
+    spot: Option<Spot>,
+}
+
 pub(super) struct Sizes {
-    last: Option<(f32, f32)>,
-    saved: Vec<(f32, f32)>,
+    last: Option<Dimensions>,
+    saved: Vec<Dimensions>,
     stay: bool,
     spot: Option<Spot>,
+    record: persist::Record,
+    opened: Geometry,
+    changed: Geometry,
+    remember_here: bool,
 }
 
 impl Default for Sizes {
     fn default() -> Self {
-        Self { last: None, saved: Vec::new(), stay: true, spot: None }
+        Self {
+            last: None, saved: Vec::new(), stay: true, spot: None,
+            record: persist::Record::default(), opened: Geometry::default(), changed: Geometry::default(),
+            remember_here: false,
+        }
     }
 }
 
@@ -91,14 +107,67 @@ fn name(display: &Rc<dyn PlatformDisplay>) -> Option<String> {
     display.uuid().ok().map(|id| id.to_string())
 }
 
+fn valid((wide, high): Dimensions) -> bool {
+    wide.is_finite() && high.is_finite() && wide > 0.0 && high > 0.0
+}
+
+fn origin(bounds: Bounds<Pixels>) -> (f32, f32) {
+    (f32::from(bounds.origin.x).round(), f32::from(bounds.origin.y).round())
+}
+
+impl Spot {
+    fn valid(&self) -> bool {
+        self.at.0.is_finite() && self.at.1.is_finite() && !self.screen.is_empty()
+    }
+}
+
+impl Geometry {
+    fn sample(window: &Window, cx: &App, stay: bool, target: Option<Bounds<Pixels>>) -> Self {
+        let WindowBounds::Windowed(bounds) = window.window_bounds() else { return Self::default() };
+        let last = sides(bounds.size);
+        if !valid(last) || target.is_some_and(|to| {
+            last != sides(to.size) || stay && origin(bounds) != origin(to)
+        }) {
+            return Self::default();
+        }
+        let spot = if stay && let Some(screen) = window.display(cx).as_ref().and_then(name) {
+            Some(Spot { at: origin(bounds), screen }).filter(Spot::valid)
+        } else {
+            None
+        };
+        Self { last: Some(last), spot }
+    }
+}
+
 impl Sizes {
+    pub(super) fn opened(&mut self, window: &Window, cx: &App) {
+        self.opened = Geometry::sample(window, cx, self.stay, None);
+    }
+
+    fn observed(&mut self, now: Geometry) {
+        if let Some(last) = now.last.filter(|size| valid(*size)) {
+            let start = *self.opened.last.get_or_insert(last);
+            self.changed.last = (!same(start, last)).then_some(last);
+        }
+        if self.stay && let Some(spot) = now.spot.filter(Spot::valid) {
+            if self.remember_here {
+                self.changed.spot = Some(spot);
+            } else if let Some(start) = &self.opened.spot {
+                let moved = start.screen != spot.screen || !same(start.at, spot.at);
+                self.changed.spot = moved.then_some(spot);
+            } else {
+                self.opened.spot = Some(spot);
+            }
+        }
+    }
+
     pub(super) fn first(&self, cx: &App) -> (Bounds<Pixels>, Option<DisplayId>) {
-        let spot = self.spot.as_ref().filter(|spot| self.stay && spot.at.0.is_finite() && spot.at.1.is_finite());
+        let spot = self.spot.as_ref().filter(|spot| self.stay && spot.valid());
         let there = spot.and_then(|spot| {
             let screen = cx.displays().into_iter().find(|display| name(display).as_ref() == Some(&spot.screen))?;
             Some((spot.at, screen))
         });
-        let (mut wide, mut high) = self.last.filter(|(wide, high)| wide.is_finite() && high.is_finite()).unwrap_or(USUAL);
+        let (mut wide, mut high) = self.last.filter(|size| valid(*size)).unwrap_or(USUAL);
         let screen = there.as_ref().map(|(_, screen)| screen.clone()).or_else(|| cx.primary_display());
         if let Some(screen) = screen {
             let room = screen.visible_bounds().size;
@@ -159,29 +228,33 @@ impl FreshSettings {
         self.sizes.menu(sides(window.bounds().size), room, window.is_fullscreen(), lang)
     }
 
-    pub(super) fn size_picked(&mut self, id: &str, window: &Window, cx: &mut Context<Self>) {
+    pub(super) fn size_picked(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(to) = id.strip_prefix(TO).and_then(read) {
             let now = window.bounds();
             let area = window.display(cx).map(|display| display.visible_bounds());
             let mut along = Tween::new(0.0);
             along.aim(1.0, cx);
             self.stretch = Some(Stretch { from: now, to: moved(now, to, area), along });
-            self.sizes.last = Some(to);
             cx.notify();
         } else if let Some(gone) = id.strip_prefix(DROP).and_then(read) {
-            self.sizes.saved.retain(|one| !same(*one, gone));
+            let original = self.sizes.saved.clone();
+            let mut proposed = original.clone();
+            proposed.retain(|one| !same(*one, gone));
+            self.save_sizes(&original, proposed, window, cx);
         } else if id == SAVE {
             let now = sides(window.bounds().size);
             if self.sizes.listed(now).is_none() {
-                self.sizes.saved.push(now);
-                let extra = self.sizes.saved.len().saturating_sub(MOST);
-                self.sizes.saved.drain(..extra);
+                let original = self.sizes.saved.clone();
+                let mut proposed = original.clone();
+                proposed.push(now);
+                let extra = proposed.len().saturating_sub(MOST);
+                proposed.drain(..extra);
+                self.save_sizes(&original, proposed, window, cx);
             }
         } else if id == STAY {
-            self.sizes.stay = !self.sizes.stay;
+            self.toggle_stay(window, cx);
             cx.notify();
         }
-        self.keep(SIZES, self.sizes.clone(), cx);
     }
 
     pub(super) fn stretch(&mut self, window: &mut Window, cx: &App) {
@@ -198,17 +271,8 @@ impl FreshSettings {
     }
 
     pub(super) fn sized(&mut self, window: &Window, cx: &App) {
-        if let WindowBounds::Windowed(bounds) = window.window_bounds() {
-            let now = sides(bounds.size);
-            if !same(self.sizes.last.unwrap_or(USUAL), now) {
-                self.sizes.last = Some(now);
-            }
-            let Some(screen) = window.display(cx).as_ref().and_then(name) else { return };
-            let at = (f32::from(bounds.origin.x).round(), f32::from(bounds.origin.y).round());
-            if self.sizes.spot.as_ref().is_none_or(|spot| spot.screen != screen || !same(spot.at, at)) {
-                self.sizes.spot = Some(Spot { at, screen });
-            }
-        }
+        let target = self.stretch.map(|stretch| stretch.to);
+        self.sizes.observed(Geometry::sample(window, cx, self.sizes.stay, target));
     }
 }
 

@@ -4,7 +4,10 @@ use app_system_net::Net;
 use fuyu_api::PluginRuntime;
 
 use super::{Doing, Market, Stuck};
-use crate::node::{Failure, NodeRuntime, Phase, Program, State, Usage};
+use crate::node::{Failure, NodeRuntime, Package, Phase, Program, State, Usage};
+
+#[cfg(test)]
+mod tests;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NodeCache {
@@ -46,6 +49,10 @@ impl Market {
         self.node.as_ref().ok()?.active()
     }
 
+    pub fn node_package(&self) -> Result<&Package, Failure> {
+        self.node.as_ref().map(NodeRuntime::package).map_err(Clone::clone)
+    }
+
     pub fn verify_node(&self, path: &Path) -> Result<Program, Failure> {
         self.node.as_ref().map_err(Clone::clone)?.verify_launch(path)
     }
@@ -68,8 +75,42 @@ impl Market {
         Ok(NodeCache { bytes, installed: usage.installed, removable })
     }
 
+    pub async fn import_node(&self, archive: &Path) -> Result<Program, Failure> {
+        let result = self.import_archive(archive).await;
+        (self.tell)();
+        result
+    }
+
+    async fn import_archive(&self, archive: &Path) -> Result<Program, Failure> {
+        let node = self.node.as_ref().map_err(Clone::clone)?;
+        if !self.now().using_node.is_empty() {
+            return Err(Failure::Busy);
+        }
+        let was_ready = node.active().is_some();
+        if let Err(why) = self.follow_node(node, None, node.import(archive)).await {
+            if why != Failure::Busy && was_ready && node.active().is_none() {
+                let _ = node.program().await;
+            }
+            return Err(why);
+        }
+        match node.status() {
+            State::Ready(active) => Ok(active),
+            State::Broken(why) => Err(why),
+            _ => node.active().ok_or(Failure::Missing),
+        }
+    }
+
     pub async fn remove_node(&self) -> Result<(), Failure> {
-        let result = self.node.as_ref().map_err(Clone::clone)?.remove().await;
+        let result = match &self.node {
+            Ok(node) => {
+                let result = node.remove().await;
+                if matches!(&result, Err(why) if *why != Failure::Busy) {
+                    let _ = node.program().await;
+                }
+                result
+            }
+            Err(why) => Err(why.clone()),
+        };
         (self.tell)();
         result
     }
@@ -79,23 +120,27 @@ impl Market {
         let zh = (self.locale)().starts_with("zh");
         let say = |a: &str, b: &str| if zh { a.to_owned() } else { b.to_owned() };
         let detail = match why {
-            Failure::Network(why) => return Stuck::Offline(format!("Node: {why}")),
+            Failure::Network(_) => return Stuck::Offline(say(
+                "Node 下载失败，请检查网络后重试。", "Could not download Node. Check your connection and try again.",
+            )),
             Failure::DiskFull => return Stuck::Disk(say(
                 "磁盘空间不足。腾出空间后再试。", "Not enough disk space. Free some space and try again.",
             )),
-            Failure::Disk(why) => return Stuck::Disk(format!("Node: {why}")),
+            Failure::Disk(_) => return Stuck::Disk(say(
+                "无法读写 Node 文件，请检查后重试。", "Could not read or write Node files. Check them and try again.",
+            )),
             Failure::BadPath => return Stuck::Disk(say(
                 "Node 目录不可用，请检查后重试。", "The Node folder is unavailable. Check it and try again.",
             )),
-            Failure::Unpinned(name) => format!("{name} · {}", say(
+            Failure::Unpinned(_) => say(
                 "此版本缺少 Node 包大小或校验值，无法安装。", "The Node size or checksum is missing from this build.",
-            )),
+            ),
             Failure::Unsupported => say("此系统不支持 Node 插件。", "Node plugins are unavailable on this system."),
             Failure::Status(code) => format!("Node HTTP {code} · {}", say("下载失败，请重试。", "Download failed. Try again.")),
             Failure::ArchiveHash | Failure::Program | Failure::Signature | Failure::Archive | Failure::Size | Failure::Range =>
                 say("Node 校验失败，请重新下载。", "Node verification failed. Download it again."),
             Failure::Busy => say("Node 正忙，请稍后重试。", "Node is busy. Try again later."),
-            _ => format!("{} ({why})", say("Node 准备失败，请重试。", "Could not prepare Node. Try again.")),
+            _ => say("Node 准备失败，请重试。", "Could not prepare Node. Try again."),
         };
         Stuck::Refused(detail)
     }
@@ -107,32 +152,42 @@ impl Market {
             return Err(Stuck::Refused("Node 宿主未连接 / Node host not connected".into()));
         }
         self.does(id, Doing::Waiting);
+        self.follow_node(node, Some(id), node.prepare()).await
+            .map(drop).map_err(|why| self.node_error(id, &why))
+    }
+
+    async fn follow_node(
+        &self,
+        node: &NodeRuntime,
+        plugin: Option<&str>,
+        work: impl Future<Output = Result<Program, Failure>>,
+    ) -> Result<Program, Failure> {
         let mut progress = node.subscribe();
-        let mut prepare = std::pin::pin!(node.prepare());
+        let mut work = std::pin::pin!(work);
         let mut last = None;
         loop {
             tokio::select! {
-                result = &mut prepare => {
-                    result.map_err(|why| self.node_error(id, &why))?;
-                    return Ok(());
-                }
+                result = &mut work => return result,
                 changed = progress.changed() => {
                     if changed.is_err() {
-                        return Err(self.node_error(id, &Failure::Cancelled));
+                        return Err(Failure::Cancelled);
                     }
-                    let state = progress.borrow_and_update().clone();
-                    if let State::Downloading(at) = state {
-                        let doing = match at.phase {
-                            Phase::Waiting => Doing::Waiting,
-                            Phase::Download(_) | Phase::Import => Doing::Downloading { have: at.have, all: at.all },
-                            Phase::Verify | Phase::Extract => Doing::Installing,
-                        };
-                        let percent = (at.have * 100 / at.all.max(1), std::mem::discriminant(&doing));
-                        if last != Some(percent) {
-                            last = Some(percent);
-                            self.does(id, doing);
-                        }
+                    let State::Downloading(at) = progress.borrow_and_update().clone() else { continue };
+                    let step = (std::mem::discriminant(&at.phase), at.have * 100 / at.all.max(1));
+                    if last == Some(step) {
+                        continue;
                     }
+                    last = Some(step);
+                    let Some(id) = plugin else {
+                        (self.tell)();
+                        continue;
+                    };
+                    let doing = match at.phase {
+                        Phase::Waiting => Doing::Waiting,
+                        Phase::Download(_) | Phase::Import => Doing::Downloading { have: at.have, all: at.all },
+                        Phase::Verify | Phase::Extract => Doing::Installing,
+                    };
+                    self.does(id, doing);
                 }
             }
         }

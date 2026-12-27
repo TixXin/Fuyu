@@ -1,9 +1,9 @@
 use std::rc::Rc;
 
-use gpui::{App, AppContext, Bounds, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseDownEvent, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
+use gpui::{AccessibleAction, App, AppContext, Bounds, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseDownEvent, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
 use gpui_base::input::{Enter, Escape, Input as Editor, InputEvent, InputState, MoveDown, MoveUp};
 
-use crate::{control::{Choose, Edged, FADED, Opt, Ring, by_keyboard, plain_key, ring_width, step_index}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{Options, give_back, notify_later, options, popup, room, watch_bounds}, shortcut::TYPING, stage::{NextField, PreviousField}, theme::{lively, Radius, Size, Theme, unit}, words::Word};
+use crate::{control::{Choose, Cut, Edged, FADED, Opt, Ring, by_keyboard, plain_key, ring_width, step_index}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{Options, give_back, notify_later, options, popup, room, watch_bounds}, shortcut::{PICKING, TYPING}, stage::{NextField, PreviousField}, theme::{lively, Radius, Size, Theme, unit}, words::Word};
 
 #[derive(IntoElement)]
 pub struct Select {
@@ -313,7 +313,7 @@ impl RenderOnce for Select {
                     .px(theme.space(Size::M))
                     .bg(colors.hover)
                     .children(picked.as_ref().and_then(|opt| opt.icon.clone()).map(|icon| Icon::new(icon).size(Size::S)))
-                    .child(div().flex_1().min_w_0().truncate().when(picked.is_none(), |made| made.text_color(colors.faint)).child(said.clone()))
+                    .child(div().flex_1().min_w_0().cut().when(picked.is_none(), |made| made.text_color(colors.faint)).child(said.clone()))
                     .child(Icon::new("chevrons-up-down").size(Size::Xs).paint(crate::Tone::Dim)),
             })
             .when(interactive && !off, |made| {
@@ -337,6 +337,7 @@ impl RenderOnce for Select {
         if off || !interactive {
             return whole;
         }
+        let pressed = hand.clone();
         let (up, down, enter, escape, next, previous) = (hand.clone(), hand.clone(), hand.clone(), hand.clone(), hand.clone(), hand.clone());
         let leave = |hand: Hand| {
             move |window: &mut Window, cx: &mut App| {
@@ -356,7 +357,7 @@ impl RenderOnce for Select {
         };
         let (up, down, enter, escape) = (act(up, "up"), act(down, "down"), act(enter, "enter"), act(escape, "escape"));
         whole
-            .key_context(TYPING)
+            .key_context(if open { TYPING } else { PICKING })
             .track_focus(&handle.clone().tab_stop(lively(cx)))
             .capture_action(move |_: &MoveUp, window, cx| up(window, cx))
             .capture_action(move |_: &MoveDown, window, cx| down(window, cx))
@@ -364,6 +365,9 @@ impl RenderOnce for Select {
             .capture_action(move |_: &Escape, window, cx| escape(window, cx))
             .on_action(move |_: &NextField, window, cx| next(window, cx))
             .on_action(move |_: &PreviousField, window, cx| previous(window, cx))
+            .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
+                if pressed.state.read(cx).open { pressed.close(window, cx) } else { pressed.open(window, cx) }
+            })
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 if handle.is_focused(window)
                     && let Some(key) = plain_key(event)

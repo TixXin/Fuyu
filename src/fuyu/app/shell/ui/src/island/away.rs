@@ -55,6 +55,9 @@ impl Island {
 
     pub(crate) fn set_hidden(&mut self, hidden: bool) {
         self.away.hidden = hidden;
+        if hidden {
+            self.gestures = Default::default();
+        }
     }
 
     pub fn watches_front(&self) -> bool {

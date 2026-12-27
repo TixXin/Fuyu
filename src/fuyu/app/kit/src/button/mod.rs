@@ -1,8 +1,8 @@
 use std::{rc::Rc, time::Duration};
 
-use gpui::{App, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Task, WeakEntity, Window, div, prelude::FluentBuilder, relative};
+use gpui::{App, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Task, WeakEntity, Window, accesskit::Live, div, prelude::FluentBuilder, relative};
 
-use crate::{badge::{Badge, BadgeKind}, control::{Edged, FADED, Lettered, Press, Ring, Tip, clock, plain_key}, icon::{Icon, IconSource}, shortcut::{self, Shortcut}, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, control::{Cut, Edged, FADED, Lettered, Press, Ring, Tip, clock}, icon::{Icon, IconSource}, shortcut::{self, Shortcut}, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonStyle {
@@ -29,20 +29,43 @@ pub struct Button {
     confirm: Option<SharedString>,
     delay: Duration,
     name: SharedString,
+    tooltip: bool,
+    more: SharedString,
     repeats: bool,
     expanded: Option<bool>,
     on_press: Option<Press>,
+}
+
+#[derive(PartialEq)]
+struct Question {
+    label: SharedString,
+    name: SharedString,
+    prompt: SharedString,
+    shortcut: SharedString,
 }
 
 #[derive(Default)]
 pub(crate) struct Pressing {
     pub shortcut: Option<Shortcut>,
     pub press: Option<Press>,
+    question: Option<Question>,
     asking: Option<Task<()>>,
     ready: bool,
     waiting: Option<Task<()>>,
     last: Option<Duration>,
     born: Option<Duration>,
+}
+
+impl Pressing {
+    pub(crate) fn asking(&self) -> bool {
+        self.asking.is_some()
+    }
+
+    pub(crate) fn cancel(&mut self, cx: &mut Context<Self>) {
+        self.asking = None;
+        self.last = None;
+        cx.notify();
+    }
 }
 
 impl Button {
@@ -63,6 +86,8 @@ impl Button {
             confirm: None,
             delay: Duration::ZERO,
             name: SharedString::default(),
+            tooltip: true,
+            more: SharedString::default(),
             repeats: false,
             expanded: None,
             on_press: None,
@@ -134,6 +159,16 @@ impl Button {
         self
     }
 
+    pub fn explain(mut self, more: impl Into<SharedString>) -> Self {
+        self.more = more.into();
+        self
+    }
+
+    pub fn without_tooltip(mut self) -> Self {
+        self.tooltip = false;
+        self
+    }
+
     pub fn repeats(mut self) -> Self {
         self.repeats = true;
         self
@@ -152,7 +187,7 @@ impl Button {
     fn pressed(&self, state: WeakEntity<Pressing>, theme: &Theme) -> Press {
         let gap = theme.motion.press_gap;
         let patience = theme.motion.confirm;
-        let (confirm, repeats, press) = (self.confirm.is_some(), self.repeats, self.on_press.clone());
+        let (repeats, press) = (self.repeats, self.on_press.clone());
         Rc::new(move |window, cx| {
             let now = clock(cx);
             let act = state.update(cx, |state, cx| {
@@ -160,14 +195,12 @@ impl Button {
                     return false;
                 }
                 state.last = Some(now);
-                if confirm && state.asking.is_none() {
+                if state.question.is_some() && !state.asking() {
                     state.asking = Some(cx.spawn(async move |state, cx| {
                         cx.background_executor().timer(patience).await;
-                        let _ = state.update(cx, |state, cx| {
-                            state.asking = None;
-                            cx.notify();
-                        });
+                        let _ = state.update(cx, Pressing::cancel);
                     }));
+                    shortcut::asked(cx.weak_entity(), window, cx);
                     cx.notify();
                     return false;
                 }
@@ -181,20 +214,17 @@ impl Button {
             }
         })
     }
-}
 
-impl RenderOnce for Button {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = Theme::of(cx);
+    fn bind(&self, theme: &Theme, window: &mut Window, cx: &mut App) -> (bool, bool, Option<Press>) {
         let state = window.use_keyed_state((self.id.clone(), "press"), cx, |_, _| Pressing::default());
         let now = clock(cx);
-        let interactive = lively(cx);
         let delay = self.delay;
-        state.update(cx, |state, cx| {
+        let pressed = self.pressed(state.downgrade(), theme);
+        let fresh = state.update(cx, |state, cx| {
             let born = *state.born.get_or_insert(now);
             let left = (born + delay).saturating_sub(now);
             state.ready = left.is_zero();
-            if interactive && !state.ready && state.waiting.is_none() {
+            if !state.ready && state.waiting.is_none() {
                 state.waiting = Some(cx.spawn(async move |state, cx| {
                     cx.background_executor().timer(left).await;
                     let _ = state.update(cx, |state, cx| {
@@ -203,29 +233,43 @@ impl RenderOnce for Button {
                     });
                 }));
             }
-        });
-        let asking = state.read(cx).asking.is_some();
-        let ready = state.read(cx).ready;
-        let off = self.disabled || !ready;
-        let live = interactive && !off && !self.busy;
-
-        let pressed = self.pressed(state.downgrade(), &theme);
-        let fresh = state.update(cx, |state, _| {
-            if !interactive {
-                state.shortcut = None;
-                state.press = None;
-                return false;
+            let live = state.ready && !self.disabled && !self.busy;
+            let question = self.confirm.as_ref().map(|prompt| Question {
+                label: self.label.clone(),
+                name: self.name.clone(),
+                prompt: prompt.clone(),
+                shortcut: self.shortcut.clone(),
+            });
+            if state.asking() && (!live || state.question != question) {
+                state.asking = None;
+                state.last = None;
             }
+            state.question = question;
             let fresh = state.shortcut.is_none() && !self.shortcut.is_empty();
             if state.shortcut.as_ref().map_or("", |(words, _)| words.as_ref()) != self.shortcut.as_ref() {
                 state.shortcut = shortcut::read(&self.shortcut).map(|keys| (self.shortcut.clone(), keys));
             }
-            state.press = live.then(|| Rc::clone(&pressed));
+            state.press = live.then_some(pressed);
             fresh && state.shortcut.is_some()
         });
         if fresh {
             shortcut::button(state.downgrade(), window, cx);
         }
+        let state = state.read(cx);
+        (state.asking(), state.ready, state.press.clone())
+    }
+}
+
+impl RenderOnce for Button {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = Theme::of(cx);
+        let interactive = lively(cx) && !shortcut::is_measuring(window, cx);
+        let (asking, ready, pressed) = if interactive {
+            self.bind(&theme, window, cx)
+        } else {
+            (false, self.delay.is_zero(), None)
+        };
+        let off = self.disabled || !ready;
 
         let colors = theme.colors;
         let tone = if asking { Tone::Danger } else { self.tone };
@@ -269,10 +313,12 @@ impl RenderOnce for Button {
             Size::Xl => Size::L,
         }));
         let tip = if bare { said.clone() } else if self.name != self.label { self.name.clone() } else { SharedString::default() };
+        let tip = if self.more.is_empty() { tip } else { format!("{tip}\n{}", self.more).into() };
 
         div()
             .id(self.id)
             .when(interactive, |made| made.role(Role::Button).aria_label(said))
+            .when(asking, |made| made.a11y_synthetic_children(|tree| tree.parent_node().set_live(Live::Polite)))
             .aria_disabled(off)
             .when(self.busy, |made| made.aria_description(Word::Busy.shared(theme.lang)))
             .when(!self.shortcut.is_empty(), |made| made.aria_keyshortcuts(self.shortcut.clone()))
@@ -294,28 +340,19 @@ impl RenderOnce for Button {
             .sized(&theme, letters)
             .font_weight(if self.style == ButtonStyle::Ghost { FontWeight::NORMAL } else { FontWeight::MEDIUM })
             .children(picture)
-            .when(!bare, |made| made.child(div().min_w_0().truncate().child(label)))
+            .when(!bare, |made| made.child(div().min_w_0().cut().child(label)))
             .when(!bare && !self.unseen && !self.shortcut.is_empty(), |made| made.child(Badge::new(BadgeKind::Key(self.shortcut.clone())).map(|keys| if filled { keys.paint(match tone {
                 Tone::Plain => Tone::Accent,
                 tone => tone,
             }).solid() } else { keys })))
-            .when(interactive, |made| made.tip(tip, &theme))
+            .when(!self.more.is_empty(), |made| made.aria_description(self.more.clone()))
+            .when(interactive && self.tooltip, |made| made.tip(tip, &theme))
             .when(off, |made| made.opacity(FADED))
             .when(interactive && !off, |made| made.focusable().tab_stop(true))
-            .when(live, |made| {
-                let calm = state.clone();
+            .when_some(pressed, |made, pressed| {
                 made.cursor_pointer()
                     .hover(move |style| style.bg(over).edged(rim))
                     .active(move |style| style.bg(down).lined(3.0, held))
-                    .on_key_down(move |event, _, cx| {
-                        if plain_key(event) == Some("escape") && calm.read(cx).asking.is_some() {
-                            cx.stop_propagation();
-                            calm.update(cx, |state, cx| {
-                                state.asking = None;
-                                cx.notify();
-                            });
-                        }
-                    })
                     .on_click(move |_, window, cx| {
                         cx.stop_propagation();
                         pressed(window, cx);

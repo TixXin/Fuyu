@@ -1,10 +1,10 @@
 use std::{cell::Cell, rc::Rc};
 
-use gpui::{Bounds, Context, DragMoveEvent, IntoElement, MouseButton, MouseExitEvent, Pixels, Point, Styled, Window, canvas, px};
+use gpui::{Bounds, Context, DragMoveEvent, IntoElement, MouseButton, MouseExitEvent, Pixels, Point, Size, Styled, Window, canvas, px};
 
 use crate::list::{carry::{Carried, EDGE, PACE}, rows::{Gap, home}};
 
-use super::{Cursor, GroupOrder, OrderEvent, OrderSpec, Placement};
+use super::{Cursor, GroupOrder, OrderEvent, OrderSpec, Piece, Placement};
 
 #[derive(Clone)]
 pub(super) struct Moving(pub Carried);
@@ -12,7 +12,11 @@ pub(super) struct Moving(pub Carried);
 pub(super) struct Drag {
     pub origin: Placement,
     pub target: Option<Placement>,
-    gap: Option<Gap>,
+    pub gap: Option<Gap>,
+    pub from: usize,
+    pub size: Size<Pixels>,
+    grip: Point<Pixels>,
+    looked: Option<(Point<Pixels>, Point<Pixels>)>,
 }
 
 #[derive(Default)]
@@ -20,6 +24,7 @@ pub(super) struct Layout {
     visible: Cell<Bounds<Pixels>>,
     pub lanes: Vec<Cell<Bounds<Pixels>>>,
     pub rows: Vec<Cell<Bounds<Pixels>>>,
+    pub empties: Vec<Cell<Bounds<Pixels>>>,
 }
 
 impl Layout {
@@ -28,6 +33,7 @@ impl Layout {
             visible: Cell::default(),
             lanes: spec.groups.iter().map(|_| Cell::default()).collect(),
             rows: (0..spec.total).map(|_| Cell::default()).collect(),
+            empties: spec.groups.iter().map(|_| Cell::default()).collect(),
         }
     }
 
@@ -91,8 +97,10 @@ impl GroupOrder {
         }
         window.focus(&self.handle, cx);
         self.cursor = Some(Cursor::Row(id.clone()));
-        self.drag = Some(Drag { origin, target: None, gap: None });
-        self.preview(window.mouse_position(), cx);
+        let point = window.mouse_position();
+        let place = self.places.at(&Piece::Pill(id.clone())).unwrap_or_default();
+        self.drag = Some(Drag { origin, target: None, gap: None, from: at, size: place.size, grip: point - place.origin, looked: None });
+        self.preview(point, cx);
         cx.notify();
     }
 
@@ -113,7 +121,11 @@ impl GroupOrder {
             return;
         }
         let point = window.mouse_position();
-        self.preview(point, cx);
+        let scrolled = self.spec.scroll.as_ref().map(gpui::ScrollHandle::offset).unwrap_or_default();
+        let looked = self.drag.as_mut().and_then(|drag| drag.looked.replace((point, scrolled)));
+        if self.spec.trays.is_empty() || looked != Some((point, scrolled)) {
+            self.preview(point, cx);
+        }
         let Some(scroll) = &self.spec.scroll else { return };
         let room = scroll.bounds();
         if !self.layout.visible.get().contains(&point) || !room.contains(&point) {
@@ -137,9 +149,27 @@ impl GroupOrder {
         }
     }
 
+    pub(super) fn gap_at(&self, point: Point<Pixels>) -> Option<Gap> {
+        let drag = self.drag.as_ref()?;
+        if self.spec.trays.is_empty() {
+            return self.layout.gap(&self.spec, point, self.across, drag.gap);
+        }
+        self.tray_gap(point, point - drag.grip + gpui::point(drag.size.width / 2.0, drag.size.height / 2.0), drag.from)
+    }
+
+    pub(super) fn land(&self, drag: &Drag, window: &Window) {
+        if !self.spec.trays.is_empty() {
+            self.places.starts(Piece::Pill(drag.origin.id.clone()), Bounds::new(window.mouse_position() - drag.grip, drag.size));
+        }
+    }
+
     fn preview(&mut self, point: Point<Pixels>, cx: &mut Context<Self>) {
+        if self.drag.is_none() {
+            return;
+        }
+        let (gap, landed) = self.target_at(point);
+        self.aim(landed.map(|group| self.spec.groups[group].id.clone()), cx);
         let Some(drag) = &mut self.drag else { return };
-        let gap = self.layout.gap(&self.spec, point, self.across, drag.gap);
         if gap == drag.gap {
             return;
         }
@@ -156,8 +186,10 @@ impl GroupOrder {
         if moving.0.list != cx.entity_id() {
             return;
         }
+        let gap = self.target_at(window.mouse_position()).0;
         let Some(drag) = self.drag.take() else { return };
-        let gap = self.layout.gap(&self.spec, window.mouse_position(), self.across, drag.gap);
+        self.land(&drag, window);
+        self.aim(None, cx);
         if !self.handle.is_focused(window) || moving.0.id != drag.origin.id || !gap.is_some_and(|gap| self.confirm(&drag.origin.id, gap, cx)) {
             cx.emit(OrderEvent::Cancel(drag.origin));
             cx.notify();
@@ -166,6 +198,8 @@ impl GroupOrder {
 
     pub(super) fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(drag) = self.drag.take() {
+            self.land(&drag, window);
+            self.aim(None, cx);
             cx.stop_active_drag(window);
             cx.emit(OrderEvent::Cancel(drag.origin));
             cx.notify();

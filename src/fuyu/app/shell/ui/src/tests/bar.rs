@@ -4,13 +4,15 @@ use app_shell_core::{
         lanes::Side,
         room::WidthMode,
     },
+    open::session::OpenedBy,
+    pages::start::StartPage,
     place::Notch,
     settings::{BarTextAlign, IslandSettings},
 };
 use gpui::TestAppContext;
 
-use super::{Bench, bench_with, trail};
-use crate::{Island, TrailEntry};
+use super::{Bench, bench_with, page, trail};
+use crate::{Deed, Island, PageEntry, TrailEntry};
 
 const WIDE: f64 = 600.0;
 
@@ -377,4 +379,88 @@ fn a_draft_uses_new_entries_and_cancel_restores_the_latest_saved_places(cx: &mut
             assert_eq!(restored.items, arrange(&island.bar_originals(), &saved));
         });
     });
+}
+
+fn active_settings() -> IslandSettings {
+    IslandSettings {
+        start: StartPage::Active,
+        bar_items: vec![
+            Placement::new("A", Zone::Left),
+            Placement { hidden: true, ..Placement::new("B", Zone::Left) },
+        ],
+        ..wide()
+    }
+}
+
+fn active_bar(cx: &mut TestAppContext, settings: IslandSettings) -> Bench<'_> {
+    let mut bench = bench_with(cx, settings);
+    bench.ask(|island, _, cx| {
+        island.set_pages(vec![page("a"), page("b"), PageEntry { rank: Some(0), ..page("c") }], cx);
+    });
+    put(&mut bench, vec![trail("A", Some("a")), trail("B", Some("b"))]);
+    bench
+}
+
+#[gpui::test]
+fn expanding_before_repaint_follows_the_item_on_screen(cx: &mut TestAppContext) {
+    let mut bench = active_bar(cx, active_settings());
+    assert!(bench.shows("trail A：some words"));
+    assert!(!bench.shows("trail B：some words"));
+    let mut a = trail("A", Some("a"));
+    a.text = "new title".into();
+    a.time = Some(app_kit::time_text::Clock::Held(60_000));
+    a.progress = Some(app_kit::Amount::Value(0.5));
+    bench.ask(|island, window, cx| {
+        island.set_trail(vec![trail("B", Some("b")), a], cx);
+        island.unfold(OpenedBy::Click, window, cx);
+    });
+    assert_eq!(bench.active().as_deref(), Some("a"));
+    assert!(!bench.deeds().iter().any(|d| matches!(d, Deed::TrailPressed { .. })));
+}
+
+#[gpui::test]
+fn a_new_item_source_or_destination_must_be_drawn_first(cx: &mut TestAppContext) {
+    let mut bench = active_bar(cx, active_settings());
+    for replacement in [
+        trail("other", Some("b")),
+        TrailEntry { plugin: "other".into(), ..trail("A", Some("a")) },
+        trail("A", Some("b")),
+    ] {
+        bench.ask(|island, window, cx| {
+            island.set_trail(vec![replacement, trail("B", Some("b"))], cx);
+            island.unfold(OpenedBy::Click, window, cx);
+        });
+        assert_eq!(bench.active().as_deref(), Some("c"));
+        bench.ask(|island, window, cx| island.fold(window, cx));
+        put(&mut bench, vec![trail("A", Some("a")), trail("B", Some("b"))]);
+    }
+    bench.ask(|island, window, cx| {
+        island.plugin_stopped("A", window, cx);
+        island.unfold(OpenedBy::Click, window, cx);
+    });
+    assert_eq!(bench.active().as_deref(), Some("c"));
+}
+
+#[gpui::test]
+fn disabling_more_or_hiding_an_item_skips_it_before_repaint(cx: &mut TestAppContext) {
+    let mut settings = active_settings();
+    settings.bar_items[0].in_more = true;
+    let mut bench = active_bar(cx, settings.clone());
+    assert_eq!(bench.ask(|island, _, _| island.hidden_count()), 1);
+    settings.shows_more = false;
+    bench.ask(|island, window, cx| {
+        island.set_settings(settings.clone(), cx);
+        island.unfold(OpenedBy::Click, window, cx);
+    });
+    assert_eq!(bench.active().as_deref(), Some("c"));
+    bench.ask(|island, window, cx| island.fold(window, cx));
+    settings.bar_items[0].in_more = false;
+    settings.bar_items[1].hidden = false;
+    change(&mut bench, settings.clone());
+    settings.bar_items[0].hidden = true;
+    bench.ask(|island, window, cx| {
+        island.set_settings(settings, cx);
+        island.unfold(OpenedBy::Click, window, cx);
+    });
+    assert_eq!(bench.active().as_deref(), Some("b"));
 }

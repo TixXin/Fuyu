@@ -4,7 +4,6 @@ mod tests;
 
 use app_kernel::Preferences;
 use app_kit::form::Value as FormValue;
-use app_shell_core::settings::LookSettings;
 use serde_json::{Map, Value, json};
 
 use self::LookError::{Conflict, InvalidData, InvalidKey, Unavailable, WriteFailed};
@@ -42,6 +41,7 @@ pub struct LookReceipt {
 pub struct LookUndo {
     kept: Preferences,
     key: String,
+    condition: Option<row::Condition>,
     before: Fields,
     after: Fields,
     created: bool,
@@ -65,14 +65,6 @@ impl LookReceipt {
     }
 }
 
-fn current(parts: &Fields, name: &str) -> Result<Fields, LookError> {
-    match parts.get(LOOK) {
-        None => Ok(Fields::new()),
-        Some(Value::Object(raw)) => Ok(row::selected(raw, name)),
-        Some(_) => Err(InvalidData),
-    }
-}
-
 fn put(parts: &mut Fields, name: &str, values: &Fields, remove_empty: bool) -> Result<(), LookError> {
     let raw = parts.entry(LOOK).or_insert_with(|| json!({}));
     let raw = raw.as_object_mut().ok_or(InvalidData)?;
@@ -89,44 +81,55 @@ fn put(parts: &mut Fields, name: &str, values: &Fields, remove_empty: bool) -> R
     Ok(())
 }
 
-fn changed(before: &Fields, name: &str, proposed: &LookSettings) -> Fields {
-    let defaults = json!(LookSettings::default());
-    let next = json!(proposed);
-    let mut after = before.clone();
-    for part in row::names(name) {
-        if next[part] != defaults[part] {
-            after.insert(part.to_owned(), next[part].clone());
-        } else if after.get(part) != defaults.get(part) {
-            after.remove(part);
-        }
-    }
-    after
-}
-
 enum Request<'a> {
     Save(&'a LookSnapshot, &'a row::Proposal),
     Undo(&'a LookUndo),
 }
 
 impl Request<'_> {
+    fn current(
+        &self,
+        parts: &Fields,
+        name: &str,
+        condition: Option<row::Condition>,
+    ) -> Result<Fields, LookError> {
+        let empty = Fields::new();
+        let raw = match parts.get(LOOK) {
+            None => &empty,
+            Some(Value::Object(raw)) => raw,
+            Some(_) => return Err(InvalidData),
+        };
+        if let Some(condition) = condition {
+            let was_enabled = match self {
+                Self::Save(original, _) => original.enabled_by(condition)?,
+                Self::Undo(_) => true,
+            };
+            if !condition.allows(raw)? || !was_enabled {
+                return Err(Conflict);
+            }
+        }
+        Ok(row::selected(raw, name))
+    }
+
     fn target(&self, name: &str, before: &Fields) -> Result<Option<Fields>, LookError> {
         match self {
             Self::Undo(undo) if *before == undo.before => Ok(None),
             Self::Undo(undo) if *before == undo.after => Ok(Some(undo.before.clone())),
             Self::Undo(_) => Err(Conflict),
             Self::Save(original, proposed) => {
-                let expected = row::selected(&original.raw, name);
-                let now = row::decode(&Value::Object(before.clone()));
-                if *before != expected {
-                    if original.valid(name) && now.as_ref() == Ok(&proposed.settings) {
+                if !original.matches_raw(name, before) {
+                    if original.valid(name) && *before == proposed.stored(name) {
                         return Ok(None);
                     }
                     return Err(Conflict);
                 }
-                if now? == proposed.settings || proposed.same_form_value {
+                let now = row::decode(&Value::Object(before.clone()))?;
+                if let row::Proposal::Edit { settings, same_form_value } = proposed
+                    && (*same_form_value || now == *settings)
+                {
                     return Ok(None);
                 }
-                Ok(Some(changed(before, name, &proposed.settings)))
+                Ok(Some(proposed.stored(name)))
             }
         }
     }
@@ -135,8 +138,12 @@ impl Request<'_> {
         let Some(name) = key.strip_prefix(look::PREFIX) else {
             return LookReceipt::failed(kept, InvalidKey);
         };
+        let condition = match &self {
+            Self::Save(original, _) => original.condition(key),
+            Self::Undo(undo) => undo.condition,
+        };
         let apply = |parts: &mut Fields| {
-            let before = current(parts, name)?;
+            let before = self.current(parts, name, condition)?;
             let Some(after) = self.target(name, &before)? else { return Ok(None) };
             if after == before {
                 return Ok(None);
@@ -149,9 +156,12 @@ impl Request<'_> {
         let written = kept.edit(|parts| Ok(apply(parts))).unwrap_or(Err(WriteFailed));
         let latest = read(kept);
         let result = written.and_then(|change| {
+            let now = latest.as_ref().map_err(|error| *error);
+            if let Some(condition) = condition && !now?.enabled_by(condition)? {
+                return Err(Conflict);
+            }
             let Some((before, after, created)) = change else { return Ok(LookSave::Unchanged) };
-            let now = latest.as_ref().map_err(|error| *error)?;
-            if row::selected(&now.raw, name) != after {
+            if !now?.matches_raw(name, &after) {
                 return Err(Conflict);
             }
             if matches!(self, Self::Undo(_)) {
@@ -160,6 +170,7 @@ impl Request<'_> {
             Ok(LookSave::Saved(LookUndo {
                 kept: kept.clone(),
                 key: key.to_owned(),
+                condition,
                 before,
                 after,
                 created,
@@ -187,8 +198,9 @@ impl LookUndo {
     }
 
     pub fn is_current(&self, latest: &LookSnapshot) -> bool {
-        self.key.strip_prefix(look::PREFIX)
-            .is_some_and(|name| row::selected(&latest.raw, name) == self.after)
+        self.condition.is_none_or(|condition| latest.enabled_by(condition) == Ok(true))
+            && self.key.strip_prefix(look::PREFIX)
+                .is_some_and(|name| latest.matches_raw(name, &self.after))
     }
 
     pub fn undo(self) -> LookReceipt {

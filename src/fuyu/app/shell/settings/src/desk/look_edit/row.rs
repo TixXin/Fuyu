@@ -1,8 +1,14 @@
+use std::{
+    collections::HashMap,
+    sync::{Arc, OnceLock},
+};
+
 use app_kit::{
     Lang,
     form::{Control, Field, Section, Value as FormValue},
 };
 use app_shell_core::settings::LookSettings;
+use gpui::SharedString;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -14,6 +20,28 @@ use crate::{Word, look};
 
 const FONT: &str = "font";
 const FACE: &str = "face";
+
+struct Row {
+    name: &'static str,
+    differs: fn(&LookSettings, &LookSettings) -> bool,
+}
+
+const ROWS: &[Row] = &[
+    Row { name: "shade", differs: |a, b| a.shade != b.shade },
+    Row { name: "accent_from_system", differs: |a, b| a.accent_from_system != b.accent_from_system },
+    Row { name: "accent", differs: |a, b| a.accent != b.accent },
+    Row { name: "pulse", differs: |a, b| a.pulse != b.pulse },
+    Row { name: "pulse_brightness", differs: |a, b| a.pulse_brightness != b.pulse_brightness },
+    Row { name: "base", differs: |a, b| a.base != b.base },
+    Row { name: "ink", differs: |a, b| a.ink != b.ink },
+    Row { name: FONT, differs: |a, b| a.font != b.font || a.face != b.face },
+    Row { name: "font_scale", differs: |a, b| a.font_scale != b.font_scale },
+    Row { name: "opacity", differs: |a, b| a.opacity != b.opacity },
+    Row { name: "island_opacity", differs: |a, b| a.island_opacity != b.island_opacity },
+    Row { name: "idle_dim", differs: |a, b| a.idle_dim != b.idle_dim },
+    Row { name: "idle_dim_seconds", differs: |a, b| a.idle_dim_seconds != b.idle_dim_seconds },
+    Row { name: "idle_dim_opacity", differs: |a, b| a.idle_dim_opacity != b.idle_dim_opacity },
+];
 
 pub(super) fn names(name: &str) -> impl Iterator<Item = &str> {
     std::iter::once(name).chain((name == FONT).then_some(FACE))
@@ -37,19 +65,58 @@ pub(super) fn decode(raw: &Value) -> Result<LookSettings, LookError> {
     Ok(settings)
 }
 
-fn field(settings: &LookSettings, key: &str) -> Result<Field, LookError> {
+fn fields(settings: &LookSettings) -> impl Iterator<Item = Field> {
     look::sections(settings, &[], Lang::Zh)
         .into_iter()
         .flat_map(|section| section.fields)
-        .find(|field| field.key == key)
-        .ok_or(InvalidKey)
+}
+
+type FormValues = HashMap<SharedString, FormValue>;
+
+#[derive(Clone, Copy)]
+pub(super) enum Condition {
+    ManualAccent,
+    IdleDim,
+}
+
+impl Condition {
+    fn for_key(key: &str) -> Option<Self> {
+        match key {
+            "look/accent" => Some(Self::ManualAccent),
+            "look/idle_dim_seconds" | "look/idle_dim_opacity" => Some(Self::IdleDim),
+            _ => None,
+        }
+    }
+
+    fn prerequisite(self) -> (&'static str, bool) {
+        match self {
+            Self::ManualAccent => ("look/accent_from_system", false),
+            Self::IdleDim => ("look/idle_dim", true),
+        }
+    }
+
+    pub(super) fn allows(self, raw: &Fields) -> Result<bool, LookError> {
+        let (parent, required) = self.prerequisite();
+        let name = parent.strip_prefix(look::PREFIX).ok_or(InvalidKey)?;
+        let actual = match raw.get(name) {
+            None => match self {
+                Self::ManualAccent => LookSettings::default().accent_from_system,
+                Self::IdleDim => LookSettings::default().idle_dim,
+            },
+            Some(Value::Bool(value)) => *value,
+            Some(_) => return Err(InvalidData),
+        };
+        Ok(actual == required)
+    }
 }
 
 #[derive(Clone)]
 pub struct LookSnapshot {
-    pub(super) raw: Fields,
+    raw: Fields,
     settings: LookSettings,
     invalid: Vec<String>,
+    values: Arc<OnceLock<FormValues>>,
+    require_enabled: bool,
 }
 
 impl LookSnapshot {
@@ -65,7 +132,24 @@ impl LookSnapshot {
             }
         }
         let settings = LookSettings::deserialize(&shown).map_err(|_| InvalidData)?;
-        Ok(Self { raw, settings, invalid })
+        Ok(Self { raw, settings, invalid, values: Arc::default(), require_enabled: false })
+    }
+
+    #[must_use]
+    pub fn requiring_enabled(&self) -> Self {
+        Self { require_enabled: true, ..self.clone() }
+    }
+
+    pub fn prerequisite(key: &str) -> Option<(&'static str, bool)> {
+        Condition::for_key(key).map(Condition::prerequisite)
+    }
+
+    pub(super) fn condition(&self, key: &str) -> Option<Condition> {
+        if self.require_enabled { Condition::for_key(key) } else { None }
+    }
+
+    pub(super) fn enabled_by(&self, condition: Condition) -> Result<bool, LookError> {
+        condition.allows(&self.raw)
     }
 
     pub fn settings(&self) -> &LookSettings {
@@ -76,12 +160,45 @@ impl LookSnapshot {
         !names(name).any(|part| self.invalid.iter().any(|bad| bad == part))
     }
 
-    pub fn value(&self, key: &str) -> Result<FormValue, LookError> {
-        let field = field(&self.settings, key)?;
-        if !self.valid(key.strip_prefix(look::PREFIX).ok_or(InvalidKey)?) {
+    fn row(&self, key: &str) -> Result<&'static Row, LookError> {
+        let name = key.strip_prefix(look::PREFIX).ok_or(InvalidKey)?;
+        let row = ROWS.iter().find(|row| row.name == name).ok_or(InvalidKey)?;
+        if !self.valid(name) {
             return Err(InvalidData);
         }
-        field.control.value().ok_or(InvalidKey)
+        Ok(row)
+    }
+
+    pub(super) fn matches_raw(&self, name: &str, expected: &Fields) -> bool {
+        names(name).all(|part| self.raw.get(part) == expected.get(part))
+    }
+
+    pub fn changed(&self, key: &str) -> Result<bool, LookError> {
+        let row = self.row(key)?;
+        Ok((row.differs)(&self.settings, &LookSettings::default()))
+    }
+
+    pub fn is_explicit(&self, key: &str) -> Result<bool, LookError> {
+        let row = self.row(key)?;
+        Ok(names(row.name).any(|part| self.raw.contains_key(part)))
+    }
+
+    pub fn same_raw(&self, key: &str, other: &Self) -> Result<bool, LookError> {
+        let row = self.row(key)?;
+        if !other.valid(row.name) {
+            return Err(InvalidData);
+        }
+        Ok(self.matches_raw(row.name, &other.raw))
+    }
+
+    pub fn value(&self, key: &str) -> Result<FormValue, LookError> {
+        self.row(key)?;
+        let values = self.values.get_or_init(|| {
+            fields(&self.settings)
+                .filter_map(|field| Some((field.key, field.control.value()?)))
+                .collect()
+        });
+        values.get(key).cloned().ok_or(InvalidKey)
     }
 
     pub fn sections(&self, fonts: &[String], lang: Lang) -> Vec<Section> {
@@ -97,9 +214,22 @@ impl LookSnapshot {
     }
 }
 
-pub(super) struct Proposal {
-    pub(super) settings: LookSettings,
-    pub(super) same_form_value: bool,
+pub(super) enum Proposal {
+    Reset,
+    Edit { settings: LookSettings, same_form_value: bool },
+}
+
+impl Proposal {
+    pub(super) fn stored(&self, name: &str) -> Fields {
+        let settings = match self {
+            Self::Reset => return Fields::new(),
+            Self::Edit { settings, .. } => settings,
+        };
+        let part = if name == FONT && settings.font.is_none() { FACE } else { name };
+        let mut values = Fields::new();
+        values.insert(part.to_owned(), json!(settings)[part].take());
+        values
+    }
 }
 
 pub(super) fn proposal(
@@ -107,10 +237,9 @@ pub(super) fn proposal(
     key: &str,
     value: Option<&FormValue>,
 ) -> Result<Proposal, LookError> {
-    let field = field(original.settings(), key)?;
-    let mut settings = LookSettings::default();
+    let field = fields(original.settings()).find(|field| field.key == key).ok_or(InvalidKey)?;
     let Some(value) = value else {
-        return Ok(Proposal { settings, same_form_value: false });
+        return Ok(Proposal::Reset);
     };
     match (&field.control, value) {
         (Control::Color { .. }, FormValue::Text(text)) if !text.is_empty() => {
@@ -134,8 +263,9 @@ pub(super) fn proposal(
         }
         _ => {}
     }
+    let mut settings = LookSettings::default();
     if !look::store(&mut settings, key, value) {
         return Err(InvalidInput);
     }
-    Ok(Proposal { settings, same_form_value: field.control.value().as_ref() == Some(value) })
+    Ok(Proposal::Edit { settings, same_form_value: field.control.value().as_ref() == Some(value) })
 }

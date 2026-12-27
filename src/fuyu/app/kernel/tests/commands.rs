@@ -1,8 +1,18 @@
 mod fake;
 
-use app_kernel::{News, Why};
-use fake::{World, lock, quiet};
+use std::{
+    sync::{Arc, atomic::Ordering},
+    time::Duration,
+};
+
+use app_kernel::{KernelRef, News, Patience, Why};
+use fake::{World, lock, plain, quiet};
+use fuyu_api::{BoxFuture, Caller, Failure, Inbound, Surface, UserAct, service};
 use serde_json::json;
+use tokio::{
+    sync::Notify,
+    time::{advance, sleep, timeout},
+};
 
 fn listed(world: &World) -> Vec<(String, Option<String>, bool)> {
     let all = world.kernel.commands().into_iter();
@@ -69,7 +79,7 @@ async fn the_first_plugin_holds_a_key_until_the_user_says_otherwise() {
     assert_eq!(listed(&world), [on(first, "Alt+Q", true)]);
 }
 
-const PAGES: &str = "points = [\n  { kind = \"island.page/v2\", id = \"main\", title = { zh = \"甲\", en = \"A\" } },\n  { kind = \"island.page/v2\", id = \"more\", title = { zh = \"乙\", en = \"B\" } },\n]\ncommands = [\n  { id = \"open\", title = { zh = \"开\", en = \"Open\" }, opens_island = true, view = \"more\" },\n  { id = \"quiet\", title = { zh = \"静\", en = \"Quiet\" } },\n]\n";
+const PAGES: &str = "points = [\n  { kind = \"island.page/v2\", id = \"main\", title = { zh = \"甲\", en = \"A\" } },\n  { kind = \"island.page/v2\", id = \"more\", title = { zh = \"乙\", en = \"B\" } },\n]\ncommands = [\n  { id = \"open\", title = { zh = \"开\", en = \"Open\" }, opens_island = true, view = \"more\" },\n  { id = \"quiet\", title = { zh = \"静\", en = \"Quiet\" }, accepts = [\"files\"] },\n]\n";
 
 fn opened(world: &World) -> Vec<(String, bool)> {
     let news = std::mem::take(&mut *lock(&world.news));
@@ -101,6 +111,163 @@ async fn a_command_that_opens_the_island_says_which_page_first() {
     world.kernel.turn_off("@a/pages", Why::User).await.unwrap();
     assert!(world.kernel.open_page("@a/pages", "main", true).is_err());
     assert_eq!(opened(&world), []);
+}
+
+service! {
+    trait Relay as RelayV1 = "relay/v1" {
+        async fn run(String) -> ();
+        async fn files(String) -> ();
+        async fn page(u64) -> bool;
+        async fn user(()) -> bool;
+    }
+}
+
+struct Forward(KernelRef);
+
+impl Relay for Forward {
+    fn run(&self, caller: Caller, plugin: String) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(async move {
+            tokio::task::yield_now().await;
+            self.0.upgrade().unwrap().command_from(&plugin, "quiet", caller).await
+        })
+    }
+
+    fn files(&self, caller: Caller, plugin: String) -> BoxFuture<'_, Result<(), Failure>> {
+        Box::pin(async move {
+            let kernel = self.0.upgrade().unwrap();
+            let package = |id: &str| {
+                let found = kernel.receiver_packages().find(|p| &*p.id == id).unwrap();
+                Arc::downgrade(&found)
+            };
+            let source = package(caller.plugin().unwrap());
+            kernel.dispatch(
+                (&plugin, package(&plugin)), "quiet", "files", json!({"files": ["example.txt"]}),
+                (caller, Some(source)), || Ok(()),
+            ).await
+        })
+    }
+
+    fn page(&self, caller: Caller, wait: u64) -> BoxFuture<'_, Result<bool, Failure>> {
+        Box::pin(async move {
+            let kernel = self.0.upgrade().unwrap();
+            if wait > 0 {
+                sleep(Duration::from_millis(wait)).await;
+            }
+            kernel.open_page(caller.plugin().unwrap(), "main", caller.by_user)?;
+            kernel.service::<RelayV1>().user(caller, ()).await
+        })
+    }
+
+    fn user(&self, caller: Caller, (): ()) -> BoxFuture<'_, Result<bool, Failure>> {
+        Box::pin(async move { Ok(caller.by_user) })
+    }
+}
+
+fn relay(world: &World) {
+    world.kernel.system("relay", |_| {}, |ctx| {
+        ctx.provide::<RelayV1>(Arc::new(Forward(world.kernel.downgrade())));
+        Ok(())
+    }).unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn forwarding_between_runtimes_keeps_the_first_press_through_two_commands() {
+    let (a, b, c) = ("@a/start", "@b/second", "@c/third");
+    for (node_first, method) in [(false, "run"), (true, "run"), (false, "files"), (true, "files")] {
+        let world = World::new();
+        relay(&world);
+        world.fakes.node.store(true, Ordering::SeqCst);
+        let replied = Arc::new(Notify::new());
+        let signal = replied.clone();
+        world.fakes.script("relay", move || {
+            let signal = signal.clone();
+            let mut during = None;
+            plain(&[], move |message, out| {
+                match message {
+                    Inbound::Act { seq, .. } => {
+                        during = Some(*seq);
+                        signal.notify_one();
+                    }
+                    Inbound::Command { id, .. } => {
+                        during = Some(*id);
+                        out.done(*id, json!(null));
+                    }
+                    Inbound::Drive { name, .. } => {
+                        match name.as_str() {
+                            "page" => out.call("relay/v1", "page", json!(0), during),
+                            "background" => out.call("relay/v1", "page", json!(0), None),
+                            _ => out.call("relay/v1", method, json!(name), during),
+                        };
+                    }
+                    Inbound::Done { .. } => signal.notify_one(),
+                    _ => {}
+                }
+                Ok(())
+            })
+        });
+        for (plugin, node) in [(a, node_first), (b, !node_first), (c, node_first)] {
+            if node {
+                let manifest = format!("runtime = \"node\"\n{PAGES}");
+                let folder = world.package(plugin, "1.0.0", "relay", &manifest);
+                std::fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
+                world.kernel.install(folder, false, Patience::User).await.unwrap();
+            } else {
+                world.install(plugin, "relay", PAGES).await;
+            }
+            world.up(plugin).await;
+        }
+        let reply = || timeout(Duration::from_secs(1), replied.notified());
+        let send = |plugin, name: &str| {
+            world.kernel.drive(plugin, name.to_owned(), 0.0, true);
+            reply()
+        };
+        world.kernel.press(a, Surface::page("main"), UserAct::default(), "here".into());
+        reply().await.unwrap();
+        advance(Duration::from_millis(9500)).await;
+        send(a, b).await.unwrap();
+        advance(Duration::from_millis(200)).await;
+        send(b, c).await.unwrap();
+        advance(Duration::from_millis(300)).await;
+        send(c, "page").await.unwrap();
+        send(b, "background").await.unwrap();
+        advance(Duration::from_millis(300)).await;
+        send(b, "page").await.unwrap();
+        send(c, "page").await.unwrap();
+        assert_eq!(opened(&world), [
+            (format!("{c}/main"), true),
+            (format!("{b}/main"), false),
+            (format!("{b}/main"), false),
+            (format!("{c}/main"), false),
+        ]);
+        world.kernel.close().await;
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn overlapping_requests_recheck_their_own_press_before_opening_and_calling_another_service() {
+    let world = World::new();
+    relay(&world);
+    world.fakes.script("quiet", quiet);
+    world.install("@a/pages", "quiet", PAGES).await;
+    world.install("@b/pages", "quiet", PAGES).await;
+    let api = world.kernel.service::<RelayV1>();
+    let press = |id: &str| Caller::of(&Arc::from(id)).with_by_user(true);
+    let (first, (second, other)) = tokio::join!(
+        api.page(press("@a/pages"), 10300),
+        async {
+            sleep(Duration::from_millis(9500)).await;
+            tokio::join!(api.page(press("@a/pages"), 1000), api.page(press("@b/pages"), 1200))
+        },
+    );
+    assert!(!first.unwrap());
+    assert!(second.unwrap());
+    assert!(other.unwrap());
+    assert_eq!(opened(&world), [
+        ("@a/pages/main".to_owned(), false),
+        ("@a/pages/main".to_owned(), true),
+        ("@b/pages/main".to_owned(), true),
+    ]);
+    world.kernel.close().await;
 }
 
 #[tokio::test(start_paused = true)]

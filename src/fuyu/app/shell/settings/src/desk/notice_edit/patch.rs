@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use app_shell_core::arbiter::{
     desk::Switches,
-    notices::{NOTICES, Notices, Route},
+    notices::{Mode, NOTICES, Notices, Route},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -112,6 +112,13 @@ impl<'a> Patch<'a> {
     fn globals(&mut self, edit: &NoticeEdit) -> Result<(), NoticeSaveError> {
         let usual = Notices::default();
         self.set(&["mode"], usual.mode, edit.mode)?;
+        if edit.panel_seconds.is_some() && edit.mode.is_none() {
+            let before = self.original.get(&["mode"])?;
+            let current = self.now.get(&["mode"])?;
+            if before == Some(&json!(Mode::Panel)) && current != before {
+                return Err(Conflict);
+            }
+        }
         self.set(&["panel_seconds"], usual.panel_seconds, edit.panel_seconds)?;
         self.set(&["paused"], usual.paused, edit.paused)?;
         self.set(&["quiet_button"], usual.quiet_button, edit.quiet_button)?;
@@ -214,6 +221,9 @@ impl<'a> Patch<'a> {
         now: &'a Fields,
         edit: &NoticeEdit,
     ) -> Result<Self, NoticeSaveError> {
+        if edit.order.as_ref().is_some_and(|ids| !ids.is_empty()) {
+            list::<String>(now, "order")?;
+        }
         let mut patch = Self { original, now, updates: Vec::new() };
         patch.globals(edit)?;
         patch.routes(edit)?;

@@ -15,6 +15,8 @@ use serde_json::{Number, Value as Json};
 
 use crate::{Entry, Word};
 
+mod dynamic;
+
 const SYSTEM: &str = if cfg!(windows) { "windows" } else { "macos" };
 const WHOLE_BELOW: f64 = 9_007_199_254_740_992.0;
 pub(crate) const RETRY: &str = "retry read";
@@ -94,6 +96,9 @@ fn grouped(entry: &Entry, entries: &[Entry], lang: Lang) -> Vec<Field> {
         let mut made = field(entry, s, &d, lang);
         if bad { made.blocked = invalid(lang); }
         let mut rows = vec![made];
+        if !d.options_from.is_empty() && let Some(status) = dynamic::describe(entry, s, &mut rows[0], lang) {
+            rows.push(status);
+        }
         if !d.options_from.is_empty() && entry.values.running && !bad {
             let mut refresh = Field::new(key(&entry.plugin, &format!("{OPTIONS}{}", s.key)),
                 text(lang, "刷新选项", "Refresh choices"),
@@ -236,7 +241,11 @@ fn field(entry: &Entry, s: &Setting, d: &SettingDetails, lang: Lang) -> Field {
         else if disabled { d.disabled_reason.as_ref().map(|w| said(w, lang))
             .unwrap_or_else(|| text(lang, "当前条件下不可改", "Disabled by another setting")) }
         else if !d.options_from.is_empty() && !entry.values.running { paused(lang) }
-        else if !d.options_from.is_empty() && !entry.ready(s) { text(lang, "等候新选项", "Waiting for choices") }
+        else if !d.options_from.is_empty() && !entry.ready(s) {
+            if entry.values.results.get(&s.key) == Some(&false) {
+                text(lang, "没取到选项，请刷新重试", "Could not load choices. Refresh to retry.")
+            } else { text(lang, "等候新选项", "Waiting for choices") }
+        }
         else { SharedString::default() };
     if entry.values.drafts.contains_key(&s.key) {
         help.push(text(lang, "草稿未保存，请检查必填项和重复值", "Unsaved draft. Check required fields and duplicates."));
@@ -256,7 +265,15 @@ fn field(entry: &Entry, s: &Setting, d: &SettingDetails, lang: Lang) -> Field {
         Field::new(name, label, control)
     } else {
         let mut made = Field::new(name, label, control(entry, s, d, value, lang));
-        if !s.default.is_null() { made.default = control(entry, s, d, &s.default, lang).value(); }
+        if !s.default.is_null() {
+            made.default = if d.options_from.is_empty() {
+                control(entry, s, d, &s.default, lang).value()
+            } else if same(value, &s.default) {
+                made.control.value()
+            } else {
+                Some(dynamic::reset(s))
+            };
+        }
         made
     };
     made.help = help.iter().filter(|s| !s.is_empty()).map(|s| s.as_ref()).collect::<Vec<&str>>().join(" · ").into();
@@ -274,16 +291,21 @@ fn control(entry: &Entry, s: &Setting, d: &SettingDetails, value: &Json, lang: L
         Kind::Slider if limits.min.is_finite() && limits.max.is_finite() && limits.min < limits.max =>
             Control::Slider { value: number, limits, unit: translated(&d.unit, lang), bound: None },
         Kind::Number | Kind::Slider => Control::Number { value: number, limits },
-        Kind::Choice if !d.searchable => {
+        Kind::Choice | Kind::Select | Kind::Multi => {
             let options = options(entry, s, lang);
-            let cards = options.iter().any(|opt| opt.icon.is_some());
-            if !cards && options.len() > 4 {
-                Control::Select { options, value: string, search: false }
-            } else { Control::Choice { options, value: string, cards } }
+            if s.kind == Kind::Multi {
+                let values = if d.options_from.is_empty() { many(value) }
+                    else { value.as_array().into_iter().flatten().map(|v| dynamic::key(v).into()).collect() };
+                if d.searchable { Control::SearchMulti { options, values } }
+                else { Control::Multi { options, values } }
+            } else {
+                let value = if d.options_from.is_empty() { string } else { dynamic::key(value).into() };
+                let cards = options.iter().any(|opt| opt.icon.is_some());
+                if s.kind == Kind::Choice && !d.searchable && (cards || options.len() <= 4) {
+                    Control::Choice { options, value, cards }
+                } else { Control::Select { options, value, search: d.searchable } }
+            }
         }
-        Kind::Multi if d.searchable => Control::SearchMulti { options: options(entry, s, lang), values: many(value) },
-        Kind::Multi => Control::Multi { options: options(entry, s, lang), values: many(value) },
-        Kind::Choice | Kind::Select => Control::Select { options: options(entry, s, lang), value: string, search: d.searchable },
         Kind::Text | Kind::Multiline if d.max_length.is_some() => Control::Limited {
             value: string, placeholder, max: d.max_length.unwrap_or_default(),
             lines: if s.kind == Kind::Text { 1 } else { d.lines.unwrap_or(4) },
@@ -396,14 +418,23 @@ pub fn change(
     let entry = entries.iter_mut().find(|entry| entry.plugin == plugin)?;
     let setting = entry.settings.iter().find(|setting| setting.key == name)?;
     if !entry.editable(setting) { return None; }
-    let value = stored(setting, value)?;
+    let value = checked_value(entry, setting, value)?;
     let kept = (!same(&value, &setting.default)).then(|| value.clone());
-    entry.values.insert(name.to_owned(), value);
+    entry.set_current(name, value);
     Some((plugin.to_owned(), name.to_owned(), kept))
 }
 
+pub(crate) fn checked_value(entry: &Entry, setting: &Setting, input: &Value) -> Option<Json> {
+    let is_dynamic = setting.extra.contains_key("options_from");
+    if is_dynamic && !dynamic::allowed(entry, setting, input) { return None; }
+    let value = stored(setting, input)?;
+    (!is_dynamic || !same(entry.now(setting), &value)).then_some(value)
+}
+
 pub fn stored(s: &Setting, value: &Value) -> Option<Json> {
-    let result = converted(s, value)?;
+    let result = if s.extra.contains_key("options_from") {
+        dynamic::stored(s, value)?
+    } else { converted(s, value)? };
     s.accepts(&result).then_some(result)
 }
 
@@ -435,26 +466,21 @@ fn picked(setting: &Setting, chosen: &str) -> Option<Json> {
 }
 
 fn options(entry: &Entry, s: &Setting, lang: Lang) -> Vec<Opt> {
+    let dynamic = s.extra.contains_key("options_from");
+    if dynamic && !entry.ready(s) { return Vec::new(); }
     let label = match lang { Lang::Zh => "zh", Lang::En => "en" };
     let mut options: Vec<_> = s.options.iter().map(|option| {
-        let value = id(option.get("value").unwrap_or(option));
-        let shown = option.get(label).and_then(Json::as_str).map_or_else(|| value.clone(), str::to_owned);
-        let mut item = Opt::new(value, shown);
+        let value = option.get("value").unwrap_or(option);
+        let shown = option.get(label).and_then(Json::as_str).map_or_else(|| id(value), str::to_owned);
+        let key = if dynamic { dynamic::key(value) } else { id(value) };
+        let mut item = Opt::new(key, shown);
         if let Some(path) = option.get("preview").and_then(Json::as_str)
             && let Some(svg) = entry.values.previews.get(path) {
             item.icon = Some(IconSource::Svg(svg.clone()));
         }
         item
     }).collect();
-    if s.extra.contains_key("options_from") {
-        let value = entry.now(s);
-        let selected = if s.kind == Kind::Multi { many(value) } else { vec![id(value).into()] };
-        for item in selected {
-            if !item.is_empty() && !options.iter().any(|opt| opt.id == item) {
-                options.push(Opt::new(item.clone(), item));
-            }
-        }
-    }
+    if dynamic { dynamic::distinguish(&mut options); }
     options
 }
 

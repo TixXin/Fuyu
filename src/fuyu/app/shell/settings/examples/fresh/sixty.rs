@@ -1,5 +1,5 @@
 use app_kernel::{Status, Why, supports_runtime};
-use app_shell_settings::{Card, Source};
+use app_shell_settings::{Card, Offer, Source};
 use fuyu_api::{PluginRuntime, Words};
 
 use crate::demo::Demo;
@@ -10,7 +10,10 @@ pub const PAGES: &[&str] = &[
     "missing-row", "long-row", "faults",
     "key-rust", "key-node", "return", "loading",
     "home-tab", "first-tab", "shift-tab", "reopen", "escape", "crumb", "capsule-back", "query-return", "filtered-out",
+    "layout", "wings", "desktop", "tray", "home", "closing",
 ];
+
+const PLACED: &[&str] = &["layout", "wings", "desktop", "tray", "home", "closing"];
 
 pub const SAMPLES: &[&str] = &[
     "core-plugins en dark 600x420 left-open",
@@ -113,8 +116,41 @@ pub fn demo(page: &str) -> Demo {
             }
         }
     }
+    if PLACED.contains(&page) {
+        demo.places = Some(places(&cards));
+    }
     demo.fresh_plugins = Some((cards, entries));
     demo
+}
+
+pub fn places(cards: &[Card]) -> [Vec<Offer>; 4] {
+    let mut made: [Vec<Offer>; 4] = Default::default();
+    let offer = |key: String, title: (&str, &str), from: &Words| Offer { key, title: Words::new(title.0.into(), title.1.into()), from: from.clone() };
+    for (at, card) in cards.iter().enumerate() {
+        let (plugin, from) = (&card.plugin, &card.title);
+        if at % 3 != 2 {
+            made[0].push(offer(format!("{plugin}#bar"), ("状态", "Status"), from));
+        }
+        if at % 8 == 3 {
+            made[0].push(offer(format!("{plugin}#count"), ("数字", "Count"), from));
+        }
+        if at % 2 == 0 {
+            made[1].push(offer(format!("{plugin}#main"), (from.zh.as_str(), from.en.as_str()), from));
+        }
+        match at % 5 {
+            0 => made[2].push(offer(format!("{plugin}#card"), ("小卡片", "Small card"), from)),
+            1 => {
+                for (id, title) in [("small", ("小卡片", "Small card")), ("large", ("大卡片", "Large card")), ("line", ("一行字", "One line"))] {
+                    made[2].push(offer(format!("{plugin}#{id}"), title, from));
+                }
+            }
+            _ => {}
+        }
+        if at % 6 == 1 {
+            made[3].push(offer(plugin.clone(), ("卡片", "Card"), from));
+        }
+    }
+    made
 }
 
 pub fn target(page: &str) -> &'static str {
@@ -128,7 +164,7 @@ pub fn target(page: &str) -> &'static str {
         "faults" => "plugin:demo/bookmarks",
         "no-settings" => "plugin:@sky/bridge",
         "other-plugins" | "disabled" | "mixed" => "other-plugins",
-        _ => "core-plugins",
+        page => PLACED.iter().find(|placed| **placed == page).unwrap_or(&"core-plugins"),
     }
 }
 

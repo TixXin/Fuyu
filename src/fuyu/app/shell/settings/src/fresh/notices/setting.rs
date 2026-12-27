@@ -79,10 +79,28 @@ impl Setting {
         }
     }
 
+    pub(super) fn current(&self, values: &Notices) -> Self {
+        match self {
+            Self::Paused(_) => Self::Paused(values.paused),
+            Self::Mode(_) => Self::Mode(values.mode),
+            Self::Seconds(_) => Self::Seconds(values.panel_seconds),
+            Self::Source(pair, _) => Self::Source(pair.clone(), enabled(values, pair)),
+        }
+    }
+
+    pub(super) fn title(&self, lang: Lang) -> SharedString {
+        match self {
+            Self::Paused(_) => Word::NoticePause.shared(lang),
+            Self::Mode(_) => Word::NoticeMode.shared(lang),
+            Self::Seconds(_) => Word::NoticeDuration.shared(lang),
+            Self::Source((plugin, id), _) => format!("{plugin}#{id}").into(),
+        }
+    }
+
     pub(super) fn label(&self, lang: Lang) -> SharedString {
         match self {
-            Self::Paused(true) => Word::NoticePause.shared(lang),
-            Self::Paused(false) => Word::NoticeResume.shared(lang),
+            Self::Paused(true) => Word::NoticeSuspended.shared(lang),
+            Self::Paused(false) => Word::NoticeActive.shared(lang),
             Self::Mode(mode) => mode_option(*mode).1.shared(lang),
             Self::Seconds(n) => format!("{n}{}", Word::NoticeSeconds.text(lang)).into(),
             Self::Source(_, on) => state_option(*on).1.shared(lang),

@@ -9,7 +9,8 @@ use std::sync::Arc;
 
 use app_kernel::Preferences;
 use app_kit::{Assets, Lang, Look, Spec, Theme, install};
-use app_shell_settings::{CloseWindow, MinimizeWindow, OpenFresh, open_fresh};
+use futures::StreamExt;
+use app_shell_settings::{Source, CloseWindow, MinimizeWindow, OpenFresh, open_fresh};
 use gpui::{App, Application, KeyBinding};
 
 fn main() {
@@ -39,9 +40,26 @@ fn main() {
                 demo::Demo::new(has("empty"), true)
             };
             let kept = Preferences::open(kept).0;
-            let samples = items::setup(&mut source, if has("empty") { "empty" } else { "home" }, &kept);
+            if !has("empty") && matches!(kept.get::<serde_json::Value>("island"), Ok(None)) {
+                let _ = items::seed("rich", &kept);
+            }
+            let samples = items::setup(&mut source, if has("empty") { "empty" } else { "rich" }, &kept);
             let island = Some(items::make(&source, &samples, &kept, spec.lang, cx));
+            let mut changes = source.look_changes();
             let source = Arc::new(source);
+            let (desk, lang) = (Arc::clone(&source), spec.lang);
+            cx.spawn(async move |cx| {
+                while changes.next().await.is_some() {
+                    let look = desk.look().0;
+                    cx.update(|cx| {
+                        let made = Spec {
+                            lang, look: if look.is_dark(true) { Look::Dark } else { Look::Light },
+                            base: look.base, ink: look.ink, accent: look.accent, font_scale: look.font_scale as f32, ..Spec::default()
+                        };
+                        Theme::new(&made).install(cx);
+                    });
+                }
+            }).detach();
             let opening = open_fresh(OpenFresh { source, kept, island }, cx);
             cx.spawn(async move |cx| match opening.await {
                 Ok(_) => cx.update(|cx| cx.activate(true)),

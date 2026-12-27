@@ -1,11 +1,12 @@
 use std::{cell::RefCell, collections::HashMap, rc::Rc, time::Duration};
 
 use gpui_base::input::{InputBaseState, InputModeKind};
-use gpui::{App, Context, EntityId, FocusHandle, Focusable, Global, KeyContext, Keystroke, Modifiers, SharedString, Subscription, WeakEntity, Window, WindowId};
+use gpui::{App, Context, Entity, EntityId, FocusHandle, Focusable, Global, KeyContext, KeyDownEvent, Keystroke, Modifiers, SharedString, Subscription, WeakEntity, Window, WindowId};
 
 use crate::{button::Pressing, control::clock};
 
 pub(crate) const TYPING: &str = "Typing";
+pub(crate) const PICKING: &str = "Picking";
 const EDITING: [&str; 13] = ["a", "c", "v", "x", "y", "z", "left", "right", "up", "down", "home", "end", "backspace"];
 const MOVING: [&str; 10] = ["enter", "space", "tab", "escape", "left", "right", "up", "down", "home", "end"];
 const STUCK: Duration = Duration::from_millis(1200);
@@ -29,10 +30,24 @@ pub(crate) type Shortcut = (SharedString, Keystroke);
 struct Room {
     floor: Option<FocusHandle>,
     buttons: Vec<WeakEntity<Pressing>>,
+    asking: Vec<WeakEntity<Pressing>>,
+    escape_held: bool,
     inputs: HashMap<EntityId, Editing>,
     held: Option<(Keystroke, Duration)>,
-    catch: Option<Catch>,
+    catch: Option<(EntityId, Catch)>,
     measuring: bool,
+}
+
+impl Room {
+    fn latest(&mut self, cx: &App) -> Option<Entity<Pressing>> {
+        while let Some(last) = self.asking.last() {
+            if let Some(button) = last.upgrade().filter(|button| button.read(cx).asking()) {
+                return Some(button);
+            }
+            self.asking.pop();
+        }
+        None
+    }
 }
 
 struct Shortcuts {
@@ -74,20 +89,56 @@ pub(crate) fn on_floor(window: &Window, cx: &App) -> bool {
     window.focused(cx).is_none_or(|focused| floor.is_some_and(|floor| floor == focused))
 }
 
+fn remember(list: &mut Vec<WeakEntity<Pressing>>, state: WeakEntity<Pressing>) {
+    list.retain(|kept| kept.entity_id() != state.entity_id() && kept.upgrade().is_some());
+    list.push(state);
+}
+
 pub(crate) fn button(state: WeakEntity<Pressing>, window: &Window, cx: &App) {
-    within(window, cx, |room| {
-        if room.measuring {
-            return;
-        }
-        room.buttons.retain(|kept| kept.entity_id() != state.entity_id() && kept.upgrade().is_some());
-        room.buttons.push(state);
-    });
+    within(window, cx, |room| remember(&mut room.buttons, state));
+}
+
+pub(crate) fn asked(state: WeakEntity<Pressing>, window: &Window, cx: &App) {
+    within(window, cx, |room| remember(&mut room.asking, state));
+}
+
+fn bare_escape(key: &Keystroke) -> bool {
+    key.key == "escape" && !key.modifiers.modified()
+}
+
+pub(crate) fn cancel_confirmation(event: &KeyDownEvent, window: &mut Window, cx: &mut App) {
+    if !bare_escape(&event.keystroke) || window.default_prevented() || cx.has_active_drag() || crate::DragOut::is_on(cx) {
+        return;
+    }
+    let Some((held, latest)) = within(window, cx, |room| (room.escape_held, room.latest(cx))) else {
+        return;
+    };
+    if held || event.is_held && latest.is_some() {
+        cx.stop_propagation();
+    } else if let Some(button) = latest && editor_focus(window, cx) != EditorFocus::Composing {
+        within(window, cx, |room| {
+            room.asking.pop();
+            room.escape_held = true;
+        });
+        button.update(cx, Pressing::cancel);
+        cx.stop_propagation();
+    }
+}
+
+pub(crate) fn release_escape(window: &Window, cx: &App) {
+    within(window, cx, |room| room.escape_held = false);
+}
+
+pub(crate) fn is_measuring(window: &Window, cx: &App) -> bool {
+    within(window, cx, |room| room.measuring).unwrap_or(false)
 }
 
 pub fn measuring<R>(window: &mut Window, cx: &mut App, work: impl FnOnce(&mut Window, &mut App) -> R) -> R {
-    within(window, cx, |room| room.measuring = true);
+    let previous = within(window, cx, |room| {
+        std::mem::replace(&mut room.measuring, true)
+    });
     let made = work(window, cx);
-    within(window, cx, |room| room.measuring = false);
+    within(window, cx, |room| room.measuring = previous.unwrap_or(false));
     made
 }
 
@@ -132,19 +183,30 @@ pub fn editor_focus(window: &Window, cx: &App) -> EditorFocus {
     if let Some(focus) = within(window, cx, |room| room.inputs.values().find_map(|read| read(window, cx))).flatten() {
         return focus;
     }
-    if window.context_stack().iter().any(|context| context.contains(TYPING) || context.contains("Input")) {
+    if window.context_stack().iter().any(|context| context.contains(TYPING) || context.contains(PICKING) || context.contains("Input")) {
         EditorFocus::Arrows
     } else {
         EditorFocus::Control
     }
 }
 
-pub(crate) fn catch(catch: Option<Catch>, window: &Window, cx: &App) {
-    within(window, cx, |room| room.catch = catch);
+pub(crate) fn catch(owner: EntityId, catch: Option<Catch>, window: &Window, cx: &App) {
+    within(window, cx, |room| match catch {
+        Some(catch) => room.catch = Some((owner, catch)),
+        None if room.catch.as_ref().is_some_and(|(holder, _)| *holder == owner) => room.catch = None,
+        None => {}
+    });
 }
 
-pub(crate) fn lifted(window: &Window, cx: &App) {
-    within(window, cx, |room| room.held = None);
+pub(crate) fn lifted(key: &Keystroke, window: &Window, cx: &App) {
+    within(window, cx, |room| {
+        if key.key == "escape" {
+            room.escape_held = false;
+        }
+        if room.held.as_ref().is_some_and(|(pressed, _)| pressed.key == key.key) {
+            room.held = None;
+        }
+    });
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -402,14 +464,20 @@ fn belongs_elsewhere(pressed: &Keystroke, contexts: &[KeyContext], on_floor: boo
     if typing {
         return if bare { !function } else { EDITING.contains(&key) };
     }
+    if contexts.iter().any(|context| context.contains(PICKING)) {
+        return bare && !function;
+    }
     bare && !on_floor && MOVING.contains(&key)
 }
 
 fn hear(pressed: &Keystroke, contexts: &[KeyContext], window: &mut Window, cx: &mut App) -> bool {
-    if let Some(catch) = within(window, cx, |room| room.catch.clone()).flatten()
+    if let Some((_, catch)) = within(window, cx, |room| room.catch.clone()).flatten()
         && editor_focus(window, cx) != EditorFocus::Composing && catch(pressed, window, cx)
     {
         return true;
+    }
+    if bare_escape(pressed) && within(window, cx, |room| room.escape_held || room.latest(cx).is_some()) == Some(true) {
+        return false;
     }
     let Some((floor, buttons)) = within(window, cx, |room| {
         room.buttons.retain(|kept| kept.upgrade().is_some());
@@ -439,151 +507,5 @@ fn hear(pressed: &Keystroke, contexts: &[KeyContext], window: &mut Window, cx: &
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[gpui::test]
-    fn released_editors_leave_no_keyboard_checks(cx: &mut gpui::TestAppContext) {
-        use gpui::ParentElement;
-        use crate::{input::{Input, InputSpec}, testing::Seen};
-        let visible = Rc::new(std::cell::Cell::new(true));
-        let shown = Rc::clone(&visible);
-        let cx = crate::testing::show(cx, move |window, cx| {
-            let count = if shown.get() { 8 } else { 0 };
-            gpui::div().children((0..count).map(|index: usize| window.use_keyed_state(("input", index), cx, |window, cx| Input::new(InputSpec::default(), window, cx))))
-        });
-        let count = |cx: &mut gpui::VisualTestContext| cx.update(|window, cx| within(window, cx, |room| room.inputs.len()));
-        assert_eq!(count(cx), Some(8));
-        visible.set(false);
-        cx.redraw();
-        cx.redraw();
-        cx.simulate_keystrokes("a");
-        assert_eq!(count(cx), Some(0));
-    }
-
-    #[test]
-    fn a_shortcut_is_read_into_keys() {
-        let keys = read("Ctrl+Shift+Enter").expect("it has a key");
-        assert_eq!(keys.key, "enter");
-        assert!(keys.modifiers.shift && (keys.modifiers.control || keys.modifiers.platform));
-        assert_eq!(read("Esc").map(|keys| keys.key), Some("escape".to_owned()));
-        assert!(read("Ctrl").is_none());
-        assert!(read("A+B").is_none());
-        assert!(read("").is_none());
-    }
-
-    const WRITTEN: [&str; 14] = [
-        "Ctrl+Alt+Y",
-        "Control+Alt+Y",
-        "Ctrl+Shift+W",
-        "Ctrl+Alt+Cmd+Space",
-        "Shift+Win+V",
-        "Alt+Shift+J",
-        "Ctrl+Shift+Tab",
-        "Ctrl+Alt+Left",
-        "Ctrl+Enter",
-        "Ctrl+Backspace",
-        "Ctrl+Delete",
-        "Ctrl+PageUp",
-        "F5",
-        "PrintScreen",
-    ];
-
-    #[test]
-    fn what_is_drawn_can_be_read_back_as_the_very_same_keys() {
-        for text in WRITTEN {
-            for keys in [Keys::system_wide(text), Keys::in_window(text)] {
-                let again = Keys::in_window(&keys.shown());
-                assert_eq!(again, keys, "{text}");
-                assert_eq!(again.caps(), keys.caps(), "{text}");
-                assert_eq!(keys.keystroke(), read(&keys.shown()), "{text}");
-            }
-        }
-    }
-
-    #[test]
-    fn what_is_registered_is_written_the_way_it_always_was() {
-        let written = |text: &str| Keys::system_wide(text).accelerator();
-        for text in ["Ctrl+Alt+Y", "Ctrl+Shift+1", "Ctrl+Alt+Win+Space", "Shift+Win+V", "F5", "K"] {
-            assert_eq!(written(text).as_deref(), Some(text));
-        }
-        assert_eq!(written("cmd + shift + v").as_deref(), Some("Shift+Win+v"));
-        for text in ["", "Ctrl", "Ctrl+A+B", "Ctrl+Hyper+A"] {
-            assert_eq!(written(text), None, "{text}");
-        }
-    }
-
-    #[test]
-    fn the_same_words_mean_other_keys_in_a_window_and_everywhere() {
-        let drawn = |text: &str| [Keys::system_wide(text).shown(), Keys::in_window(text).shown()];
-        #[cfg(target_os = "macos")]
-        {
-            assert_eq!(drawn("Ctrl+Alt+Y"), ["⌃⌥Y", "⌥⌘Y"]);
-            assert_eq!(drawn("Control+Shift+W"), ["⌃⇧W", "⌃⇧W"]);
-            assert_eq!(drawn("Cmd+Shift+Enter"), ["⇧⌘↩", "⇧⌘↩"]);
-            assert_eq!(drawn("Win+V"), ["⌘V", "⌘V"]);
-            assert_eq!(drawn("Ctrl+Alt+Cmd+Space"), ["⌃⌥⌘Space", "⌥⌘Space"]);
-            assert_eq!(drawn("Delete"), ["⌦", "⌦"]);
-        }
-        #[cfg(not(target_os = "macos"))]
-        for text in ["Ctrl+Alt+Y", "Shift+Ctrl+W", "Ctrl+Shift+Enter", "Win+V", "Escape", "Delete", "Ctrl+0", "Alt+Left"] {
-            assert_eq!(drawn(text), [text, text]);
-        }
-        assert_eq!(drawn(""), ["", ""]);
-    }
-
-    #[gpui::test]
-    fn a_sign_above_a_digit_is_that_digit_with_shift(cx: &mut gpui::TestAppContext) {
-        let with_digit = |pressed: &Keystroke| cx.update(|cx| with_digit(pressed, cx));
-        let press = |key: &str, modifiers| Keystroke { modifiers, key: key.to_owned(), ..Keystroke::default() };
-        for (digit, sign) in ABOVE_DIGITS.iter().enumerate() {
-            for held in [Modifiers::control(), Modifiers::alt(), Modifiers::command()] {
-                let shifted = Modifiers { shift: true, ..held };
-                assert_eq!(with_digit(&press(sign, held)), press(&digit.to_string(), shifted), "{sign}");
-            }
-        }
-        for other in ["ctrl-3", "ctrl-shift-3", "ctrl-shift-k", "ctrl-[", "ctrl-;", "ctrl-tab", "alt-pageup", "f5"] {
-            let pressed = Keystroke::parse(other).expect("keys");
-            assert_eq!(with_digit(&pressed), pressed, "{other}");
-        }
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    #[test]
-    fn the_digit_row_is_that_of_the_layout() {
-        let row = |alone: [&str; 10], above: [&str; 10]| std::array::from_fn(|at| (alone[at].to_owned(), above[at].to_owned()));
-        let digits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
-        let german = row(digits, ["=", "!", "\"", "§", "$", "%", "&", "/", "(", ")"]);
-        let french = row(["à", "&", "é", "\"", "'", "(", "-", "è", "_", "ç"], digits);
-        let read = |row: &[(String, String); 10], key: &str| {
-            let pressed = Keystroke { key: key.to_owned(), modifiers: Modifiers::control(), ..Keystroke::default() };
-            digit_of_row(&pressed, row).map(|keys| (keys.key, keys.modifiers.shift))
-        };
-        assert_eq!([read(&german, "&"), read(&german, "/"), read(&german, "3")], [("6", true), ("7", true), ("3", false)].map(|(key, shift)| Some((key.to_owned(), shift))));
-        assert_eq!([read(&french, "&"), read(&french, "1"), read(&french, "é")], [("1", false), ("1", true), ("2", false)].map(|(key, shift)| Some((key.to_owned(), shift))));
-        assert_eq!([read(&german, "#"), read(&french, "§")], [None, None]);
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn the_signs_above_the_digits_are_those_of_the_layout() {
-        let german = ["=", "!", "\"", "§", "$", "%", "&", "/", "(", ")"];
-        let put_back = |sign: &str| {
-            let pressed = Keystroke { key: sign.to_owned(), modifiers: Modifiers::control(), ..Keystroke::default() };
-            digit_put_back(&pressed, &german).map(|keys| (keys.key, keys.modifiers))
-        };
-        let held = Modifiers { shift: true, ..Modifiers::control() };
-        assert_eq!(put_back("&"), Some(("6".to_owned(), held)));
-        assert_eq!(put_back("§"), Some(("3".to_owned(), held)));
-        assert_eq!(put_back("#"), None);
-    }
-
-    #[test]
-    fn a_sign_alone_and_nonsense_are_drawn_as_they_are() {
-        assert_eq!(Keys::in_window("A+B").shown(), "A+B");
-        assert_eq!(Keys::in_window("Ctrl").shown(), if MAC { "⌘" } else { "Ctrl" });
-        assert_eq!(Keys::system_wide("Ctrl").shown(), if MAC { "⌃" } else { "Ctrl" });
-        assert_ne!(Keys::system_wide("Ctrl+A"), Keys::system_wide("Ctrl+B"));
-        assert_eq!(Keys::system_wide("Shift+Ctrl+A"), Keys::system_wide("Control+Shift+a"));
-    }
-}
+#[path = "shortcut_tests.rs"]
+mod tests;

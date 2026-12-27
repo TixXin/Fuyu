@@ -7,14 +7,14 @@ use std::{
     sync::Arc,
 };
 
-use app_kernel::{Kernel, Plugin, Status};
+use app_kernel::{Kernel, Plugin, SettingIssue, Status};
 use fuyu_api::{
     BlockKind, Manifest, Point, Setting, SettingKind, SettingsBlock, SettingsGroup, SettingsOptions,
     SettingsQuery, Words, conditions_hold, is_wanted,
 };
 use serde_json::Value;
 
-use crate::{Deputy, Hook};
+use crate::{Deputy, Hook, PluginPatchError};
 
 #[cfg(test)]
 mod tests;
@@ -106,16 +106,16 @@ fn blocks(manifest: &Manifest) -> Vec<SettingsBlock> {
 
 impl Entry {
     pub fn from_manifest(manifest: &Manifest, values: Result<BTreeMap<String, Value>, String>, running: bool) -> Self {
-        Self::with_blocks(manifest, values, running, blocks(manifest))
+        Self::with_blocks(manifest, values.ok(), running, blocks(manifest))
     }
 
     fn with_blocks(
         manifest: &Manifest,
-        values: Result<BTreeMap<String, Value>, String>,
+        values: Option<BTreeMap<String, Value>>,
         running: bool,
         blocks: Vec<SettingsBlock>,
     ) -> Self {
-        let failed = values.is_err();
+        let failed = values.is_none();
         let mut settings = if failed { Vec::new() } else { manifest.settings.clone() };
         let mut current = values.unwrap_or_default();
         for field in &mut settings {
@@ -147,7 +147,14 @@ impl Entry {
         let now = |field: &Setting| self.now(field).clone();
         is_wanted(&self.settings, &s.key, &now)
             && s.disabled_if().is_ok_and(|tests| tests.is_empty() || !conditions_hold(&self.settings, &tests, &now))
-            && (!s.extra.contains_key("options_from") || self.values.running && self.ready(s))
+            && (!s.extra.contains_key("options_from") || self.ready(s) && self.has_choice_action(s))
+    }
+
+    pub(crate) fn has_choice_action(&self, s: &Setting) -> bool {
+        let current = self.now(s);
+        !s.options.is_empty()
+            || !s.default.is_null() && !crate::spec::same(current, &s.default)
+            || s.kind == SettingKind::Multi && current.as_array().is_some_and(|items| !items.is_empty())
     }
 
     pub(crate) fn watching(&self, names: &[String]) -> Option<BTreeMap<String, Value>> {
@@ -183,24 +190,24 @@ impl Entry {
         self.values.queried.get(&s.key).is_some_and(|asked| self.query(&s.key).as_ref() == Some(asked))
     }
 
+    pub(crate) fn set_current(&mut self, key: &str, value: Value) {
+        for field in &mut self.settings {
+            if self.values.queried.is_empty() { break; }
+            let dependency = self.values.queried.get(&field.key).and_then(|query| query.values.get(key));
+            if dependency.is_some_and(|old| old != &value) {
+                self.values.queried.remove(&field.key);
+                self.values.results.remove(&field.key);
+                field.options.clear();
+            }
+        }
+        self.values.insert(key.to_owned(), value);
+    }
+
     pub fn receive_options(&mut self, query: SettingsQuery, answer: SettingsOptions) -> bool {
         if answer.key != query.key || self.query(&query.key).as_ref() != Some(&query)
             || Setting::check_options(&answer.items).is_err() { return false; }
         let Some(s) = self.settings.iter_mut().find(|s| s.key == answer.key) else { return false };
-        let mut items = answer.items;
-        let selected = self.values.current.get(&s.key).unwrap_or(&s.default);
-        let old: &[Value] = selected.as_array().map_or_else(|| std::slice::from_ref(selected), Vec::as_slice);
-        if !selected.is_null() {
-            for value in old.iter().chain(std::iter::once(&s.default).filter(|v| !v.is_array() && !v.is_null()))
-                .chain(s.default.as_array().into_iter().flatten()) {
-                let same = |option: &Value| crate::spec::same(option.get("value").unwrap_or(option), value);
-                if !items.iter().any(same) {
-                    items.push(s.options.iter().find(|option| same(option)).unwrap_or(value).clone());
-                }
-            }
-        }
-        if Setting::check_options(&items).is_err() { return false; }
-        s.options = items;
+        s.options = answer.items;
         self.values.queried.insert(answer.key, query);
         true
     }
@@ -224,26 +231,43 @@ fn target(block: &SettingsBlock) -> Option<&str> {
     block.extra.get("target").and_then(Value::as_str).filter(|id| *id != "self")
 }
 
+pub(crate) struct Declaration<'a> {
+    pub plugin: &'a Plugin,
+    pub manifest: &'a Arc<Manifest>,
+    blocks: Vec<SettingsBlock>,
+}
+
+impl Declaration<'_> {
+    pub fn entry(self, values: Option<BTreeMap<String, Value>>) -> Entry {
+        let running = crate::desk::available(self.plugin)
+            && matches!(self.plugin.status, Status::Running | Status::Idle | Status::Starting);
+        let mut entry = Entry::with_blocks(self.manifest, values, running, self.blocks);
+        entry.values.previews = previews(&self.plugin.folder, self.manifest);
+        entry
+    }
+}
+
+pub(crate) fn declarations(plugins: &[Plugin]) -> Vec<Declaration<'_>> {
+    let mut targets = BTreeSet::new();
+    let mut declared: Vec<_> = plugins.iter().filter_map(|plugin| {
+        let manifest = plugin.manifest.as_ref()?;
+        let blocks = blocks(manifest);
+        targets.extend(blocks.iter().filter_map(target).map(str::to_owned));
+        Some(Declaration { plugin, manifest, blocks })
+    }).collect();
+    declared.retain(|item| {
+        !item.manifest.settings.is_empty() || !item.blocks.is_empty() || targets.contains(&item.manifest.id)
+    });
+    declared
+}
+
 pub(crate) fn read_entries(
     plugins: &[Plugin],
     mut read: impl FnMut(&str) -> Result<BTreeMap<String, Value>, String>,
 ) -> Vec<Entry> {
-    let mut targets = BTreeSet::new();
-    let declared: Vec<_> = plugins.iter().filter_map(|plugin| {
-        let manifest = plugin.manifest.as_deref()?;
-        let blocks = blocks(manifest);
-        targets.extend(blocks.iter().filter_map(target).map(str::to_owned));
-        Some((plugin, manifest, blocks))
-    }).collect();
-    declared.into_iter().filter_map(|(plugin, manifest, blocks)| {
-        if manifest.settings.is_empty() && blocks.is_empty() && !targets.contains(&manifest.id) {
-            return None;
-        }
-        let running = crate::desk::available(plugin)
-            && matches!(plugin.status, Status::Running | Status::Idle | Status::Starting);
-        let mut entry = Entry::with_blocks(manifest, read(&plugin.id), running, blocks);
-        entry.values.previews = previews(&plugin.folder, manifest);
-        Some(entry)
+    declarations(plugins).into_iter().map(|item| {
+        let values = read(&item.plugin.id).ok();
+        item.entry(values)
     }).collect()
 }
 
@@ -311,12 +335,24 @@ fn check_write(plugins: &[Plugin], plugin: &str, key: &str, value: Option<&Value
         return Err("插件正在变更，请刷新后重试 / Plugin changed. Refresh and retry.");
     }
     let field = manifest.settings.iter().find(|s| s.key == key).ok_or("未知设置 / Unknown setting")?;
-    if matches!(field.kind, SettingKind::Password | SettingKind::Unknown)
-        || value.is_some_and(|v| !field.accepts(v)) {
-        return Err("设置值不符合当前清单 / Invalid value for the current setting");
+    check_write_value(field, value).map_err(|error| match error {
+        PluginPatchError::InvalidPath => "路径不符合要求 / Invalid path",
+        _ => "设置值不符合当前清单 / Invalid value for the current setting",
+    })
+}
+
+pub(crate) fn check_write_value(field: &Setting, value: Option<&Value>) -> Result<(), PluginPatchError> {
+    if field.kind == SettingKind::Password {
+        return Err(PluginPatchError::Invalid(SettingIssue::Protected));
+    }
+    if field.kind == SettingKind::Unknown {
+        return Err(PluginPatchError::Invalid(SettingIssue::InvalidDeclaration));
+    }
+    if value.is_some_and(|v| !field.accepts(v)) {
+        return Err(PluginPatchError::Invalid(SettingIssue::InvalidValue));
     }
     if value.is_some_and(|v| !paths_fit(field, v)) {
-        return Err("路径不符合要求 / Invalid path");
+        return Err(PluginPatchError::InvalidPath);
     }
     Ok(())
 }
@@ -333,28 +369,7 @@ impl Store for Kernel {
     }
 
     fn deputy(&self) -> Deputy {
-        Deputy {
-            chosen: Kernel::deputy(self).map(|id| id.to_string()),
-            lapsed: self.lapsed_deputy().map(|id| {
-                let mut all = self.plugins().into_iter().filter(|plugin| plugin.id == id);
-                let manifest = all.next().and_then(|plugin| plugin.manifest);
-                let title = manifest.map(|manifest| manifest.title.clone());
-                title.unwrap_or_else(|| Words::new(id.to_string(), id.to_string()))
-            }),
-            able: self
-                .plugins()
-                .into_iter()
-                .filter(crate::desk::available)
-                .filter_map(|plugin| {
-                    let manifest = plugin.manifest?;
-                    manifest
-                        .uses
-                        .iter()
-                        .any(|used| used == ANSWERS_THROUGH)
-                        .then(|| (plugin.id.to_string(), manifest.title.clone()))
-                })
-                .collect(),
-        }
+        deputy(self, &self.plugins())
     }
 
     fn choose_deputy(&self, plugin: Option<&str>) -> Result<(), String> {
@@ -362,29 +377,42 @@ impl Store for Kernel {
     }
 
     fn hooks(&self) -> Vec<Hook> {
-        let titles: BTreeMap<String, Words> = self
-            .plugins()
-            .into_iter()
-            .filter_map(|plugin| Some((plugin.id.to_string(), plugin.manifest?.title.clone())))
-            .collect();
-        Kernel::hooks(self)
-            .into_iter()
-            .map(|hooked| Hook {
-                agent: hooked.agent,
-                taker: hooked.taker.map(|id| id.to_string()),
-                able: hooked
-                    .able
-                    .iter()
-                    .filter_map(|id| {
-                        let id = id.to_string();
-                        titles.get(&id).map(|title| (id.clone(), title.clone()))
-                    })
-                    .collect(),
-            })
-            .collect()
+        hooks(self, &self.plugins())
     }
 
     fn choose_hooks(&self, agent: &str, plugin: &str) -> Result<(), String> {
         Kernel::choose_hooks(self, agent, plugin)
     }
+}
+
+pub(crate) fn deputy(kernel: &Kernel, plugins: &[Plugin]) -> Deputy {
+    Deputy {
+        chosen: kernel.deputy().map(|id| id.to_string()),
+        lapsed: kernel.lapsed_deputy().map(|id| {
+            plugins.iter().find(|plugin| plugin.id == id)
+                .and_then(|plugin| plugin.manifest.as_ref())
+                .map(|manifest| manifest.title.clone())
+                .unwrap_or_else(|| Words::new(id.to_string(), id.to_string()))
+        }),
+        able: plugins.iter().filter(|plugin| crate::desk::available(plugin))
+            .filter_map(|plugin| {
+                let manifest = plugin.manifest.as_ref()?;
+                manifest.uses.iter().any(|used| used == ANSWERS_THROUGH)
+                    .then(|| (plugin.id.to_string(), manifest.title.clone()))
+            })
+            .collect(),
+    }
+}
+
+pub(crate) fn hooks(kernel: &Kernel, plugins: &[Plugin]) -> Vec<Hook> {
+    let titles: BTreeMap<_, _> = plugins.iter()
+        .filter_map(|plugin| Some((plugin.id.as_ref(), &plugin.manifest.as_ref()?.title)))
+        .collect();
+    kernel.hooks().into_iter().map(|hooked| Hook {
+        agent: hooked.agent,
+        taker: hooked.taker.map(|id| id.to_string()),
+        able: hooked.able.iter().filter_map(|id| {
+            titles.get(id.as_ref()).map(|&title| (id.to_string(), title.clone()))
+        }).collect(),
+    }).collect()
 }

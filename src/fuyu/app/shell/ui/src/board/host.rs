@@ -38,6 +38,10 @@ pub enum BoardDeed {
 pub trait BoardHost {
     fn widget(&self, piece: &Piece, window: &mut Window, cx: &mut App) -> AnyElement;
 
+    fn restoration(&self, _board: gpui::EntityId) -> Option<crate::restoration::Subscription> {
+        None
+    }
+
     fn told(&self, _deed: BoardDeed, _cx: &mut App) {}
 }
 

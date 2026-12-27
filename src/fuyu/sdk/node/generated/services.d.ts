@@ -234,6 +234,10 @@ export declare const AppearanceV1: Service<"appearance/v1",
   { current: Method<null, import('./system.js').IntegrationAppearanceLook, false>; theme: Method<null, import('./system.js').IntegrationAppearanceTheme, false>; accent: Method<null, number | null, false>; locale: Method<null, string, false> },
   { changed: Signal<null, import('./system.js').IntegrationAppearanceLook, "state"> },
   {  }>
+export declare const DialogV1: Service<"dialog/v1",
+  { open_files: Method<import('./system.js').IntegrationDialogOpenFiles, Array<string> | null, false>; open_folder: Method<null, string | null, false>; save_file: Method<import('./system.js').IntegrationDialogSaveFile, string | null, false> },
+  {  },
+  {  }>
 export declare const NotifyV1: Service<"notify/v1",
   { show: Method<import('./system.js').IntegrationNotifyPostPost, null, false>; update: Method<import('./system.js').IntegrationNotifyPostPost, null, false>; close: Method<string, boolean, false>; quiet_state: Method<null, import('./system.js').IntegrationNotifyPostQuiet, false>; access: Method<null, import('./system.js').IntegrationNotifyAllowed, false>; ask: Method<null, import('./system.js').IntegrationNotifyAllowed, false>; senders: Method<null, Array<import('./system.js').IntegrationNotifySender>, false> },
   { others: Signal<import('./system.js').IntegrationNotifyWanted, import('./system.js').IntegrationNotifyNotices, "state">; badges: Signal<import('./system.js').IntegrationNotifyIcons, import('./system.js').IntegrationNotifyBadges, "state"> },

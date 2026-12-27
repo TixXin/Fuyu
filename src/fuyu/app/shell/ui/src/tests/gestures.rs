@@ -1,6 +1,7 @@
 use app_shell_core::{
     bar::gestures::{BarGestures, Gesture},
     open::collapse::Trigger,
+    pages::size::{MIN_HEIGHT, MIN_WIDTH, PanelSize},
     settings::IslandSettings,
 };
 use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, TestAppContext};
@@ -66,12 +67,21 @@ fn the_middle_button_and_the_wheel_work_on_the_bar_only(cx: &mut TestAppContext)
     let mut bench = bench_with(
         cx,
         bound(BarGestures {
+            double_click: Gesture::PlayPause,
             middle_click: Gesture::Toggle,
             wheel_up: Gesture::VolumeUp,
             wheel_down: Gesture::VolumeDown,
-            ..BarGestures::default()
         }),
     );
+    click(&mut bench, MouseButton::Left, 1);
+    bench.ask(|island, window, cx| island.show(false, window, cx));
+    bench.redraw();
+    bench.wheel(BAR, 40.0);
+    click(&mut bench, MouseButton::Middle, 1);
+    assert!(bench.host.gestures.take().is_empty());
+    assert_eq!(bench.face(), Face::Bar);
+    bench.ask(|island, window, cx| island.show(true, window, cx));
+    bench.redraw();
     bench.wheel(BAR, 40.0);
     bench.wheel(BAR, 40.0);
     bench.wait(300);
@@ -88,10 +98,26 @@ fn the_middle_button_and_the_wheel_work_on_the_bar_only(cx: &mut TestAppContext)
 
 #[gpui::test]
 fn a_right_click_on_the_bar_opens_the_size_menu(cx: &mut TestAppContext) {
-    let mut bench = bench_with(cx, bound(BarGestures::default()));
+    let mut bench = bench_with(
+        cx,
+        bound(BarGestures {
+            middle_click: Gesture::PlayPause,
+            ..BarGestures::default()
+        }),
+    );
     click(&mut bench, MouseButton::Right, 1);
     bench.wait(1_000);
     assert_eq!(bench.face(), Face::Panel);
     assert!(bench.shows("紧凑"));
     assert!(bench.host.gestures.take().is_empty());
+    bench.keys("escape");
+    assert!(!bench.shows("紧凑"));
+    assert_eq!(bench.face(), Face::Panel);
+    assert!(bench.host.sizes.take().is_empty());
+    assert!(bench.host.escapes.take().is_empty());
+    click(&mut bench, MouseButton::Right, 1);
+    bench.press("紧凑");
+    assert!(!bench.shows("紧凑"));
+    let compact = PanelSize { width: MIN_WIDTH, height: MIN_HEIGHT };
+    assert_eq!(bench.host.sizes.take(), [crate::SizeChange::Page("a".into(), compact)]);
 }

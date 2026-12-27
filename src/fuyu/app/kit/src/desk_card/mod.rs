@@ -1,24 +1,62 @@
 mod dock;
+mod shine;
 mod wall;
 
 use std::rc::Rc;
 
 use gpui::{AnyElement, App, Bounds, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, Size, StatefulInteractiveElement, Styled, Window, div};
 
-use crate::{control::{Choose, Press, Tip}, popup::watch_bounds, theme::{Theme, scope, unit}};
+use crate::{control::{Choose, Press, Tip}, popup::watch_bounds, theme::{Theme, scope, unit}, tween::Tween};
 
 use dock::Dock;
+use shine::Shine;
 
+pub use shine::Glow;
 pub use wall::Wall;
 
 const ROUND: f32 = 20.0;
 
 type Picture = Box<dyn Fn(Size<Pixels>, &mut Window, &mut App) -> AnyElement>;
 
+type Hover = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+
 struct Spot {
     at: Bounds<Pixels>,
     name: SharedString,
     press: Press,
+}
+
+struct Mark {
+    key: SharedString,
+    spot: Spot,
+    hover: Hover,
+}
+
+struct Worn {
+    from: Rc<Theme>,
+    to: Rc<Theme>,
+    along: Tween,
+}
+
+impl Worn {
+    fn new(theme: Rc<Theme>) -> Self {
+        Self { from: Rc::clone(&theme), to: theme, along: Tween::new(1.0) }
+    }
+
+    fn wear(&mut self, theme: Rc<Theme>, window: &Window, cx: &App) -> Rc<Theme> {
+        if self.to.colors != theme.colors {
+            self.from = self.now(window, cx);
+            self.along = Tween::new(0.0);
+            self.along.aim(1.0, cx);
+        }
+        self.to = theme;
+        self.now(window, cx)
+    }
+
+    fn now(&self, window: &Window, cx: &App) -> Rc<Theme> {
+        let part = self.along.now(window, cx);
+        if part < 1.0 { Rc::new(self.from.between(&self.to, part)) } else { Rc::clone(&self.to) }
+    }
 }
 
 #[derive(IntoElement)]
@@ -30,6 +68,8 @@ pub struct DeskCard {
     theme: Option<Rc<Theme>>,
     picture: Option<Picture>,
     spot: Option<Spot>,
+    marks: Vec<Mark>,
+    glow: Option<(Bounds<Pixels>, Glow)>,
     options: Vec<(SharedString, SharedString)>,
     picked: SharedString,
     on_pick: Option<Choose<SharedString>>,
@@ -39,7 +79,7 @@ impl DeskCard {
     pub const DOCK: f32 = dock::HIGH + 10.0;
 
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, tall: f32) -> Self {
-        Self { id: id.into(), name: name.into(), tall, wall: Wall::Drawn, theme: None, picture: None, spot: None, options: Vec::new(), picked: SharedString::default(), on_pick: None }
+        Self { id: id.into(), name: name.into(), tall, wall: Wall::Drawn, theme: None, picture: None, spot: None, marks: Vec::new(), glow: None, options: Vec::new(), picked: SharedString::default(), on_pick: None }
     }
 
     pub fn wall(mut self, wall: Wall) -> Self {
@@ -55,6 +95,24 @@ impl DeskCard {
 
     pub fn spot(mut self, at: Bounds<Pixels>, name: impl Into<SharedString>, press: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.spot = Some(Spot { at, name: name.into(), press: Rc::new(press) });
+        self
+    }
+
+    pub fn mark(
+        mut self,
+        key: impl Into<SharedString>,
+        at: Bounds<Pixels>,
+        name: impl Into<SharedString>,
+        press: impl Fn(&mut Window, &mut App) + 'static,
+        hover: impl Fn(bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        let spot = Spot { at, name: name.into(), press: Rc::new(press) };
+        self.marks.push(Mark { key: key.into(), spot, hover: Rc::new(hover) });
+        self
+    }
+
+    pub fn glow(mut self, glow: Option<(Bounds<Pixels>, Glow)>) -> Self {
+        self.glow = glow;
         self
     }
 
@@ -76,7 +134,7 @@ impl DeskCard {
 
 impl RenderOnce for DeskCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, name, tall, wall, theme, picture, spot, options, picked, on_pick } = self;
+        let Self { id, name, tall, wall, theme, picture, spot, marks, glow, options, picked, on_pick } = self;
         let around = Theme::of(cx);
         let seen = window.use_keyed_state((id.clone(), "size"), cx, |_, _| None::<Size<Pixels>>);
         let size = *seen.read(cx);
@@ -92,6 +150,8 @@ impl RenderOnce for DeskCard {
         let shown = size.zip(picture).map(|(size, draw)| {
             let inside = draw(size, window, cx);
             let theme = theme.unwrap_or_else(|| Rc::clone(&around));
+            let worn = window.use_keyed_state((id.clone(), "worn"), cx, |_, _| Worn::new(Rc::clone(&theme)));
+            let theme = worn.update(cx, |worn, cx| worn.wear(theme, window, cx));
             div().absolute().inset_0().child(scope(theme, div().size_full().child(inside)).still())
         });
         let spot = spot.map(|Spot { at, name, press }| {
@@ -108,6 +168,26 @@ impl RenderOnce for DeskCard {
                 .on_click(move |_, window, cx| press(window, cx))
                 .tip(name, &around)
         });
+        let wash = around.wash(crate::Tone::Accent);
+        let marks = marks.into_iter().map(|Mark { key, spot: Spot { at, name, press }, hover }| {
+            div()
+                .id(SharedString::from(format!("mark-{key}")))
+                .role(Role::Button)
+                .aria_label(name.clone())
+                .absolute()
+                .left(at.left())
+                .top(at.top())
+                .w(at.size.width)
+                .h(at.size.height)
+                .rounded_full()
+                .cursor_pointer()
+                .occlude()
+                .hover(move |style| style.bg(wash))
+                .on_click(move |_, window, cx| press(window, cx))
+                .on_hover(move |over, window, cx| hover(*over, window, cx))
+                .tip(name, &around)
+        }).collect::<Vec<_>>();
+        let shine = Shine { id: id.clone(), at: glow };
         let dock = (!options.is_empty()).then(|| Dock { name: name.clone(), options, picked, on_pick });
         div()
             .id(id)
@@ -123,7 +203,9 @@ impl RenderOnce for DeskCard {
             .child(wall::Hung { wall, round: ROUND })
             .children(shown)
             .child(div().absolute().inset_0().occlude())
+            .child(shine)
             .children(spot)
+            .children(marks)
             .children(dock)
     }
 }

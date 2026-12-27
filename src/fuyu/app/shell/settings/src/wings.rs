@@ -252,6 +252,19 @@ pub fn is_on(now: &WingSettings) -> bool {
     now.left.on || now.right.on
 }
 
+pub fn offered(mut section: Section, now: &WingSettings) -> Section {
+    for field in &mut section.fields {
+        if let Control::Choice { options, value, .. } = &mut field.control {
+            options.retain(|side| match side.id.as_ref() {
+                LEFT => now.left.on || *value == LEFT,
+                RIGHT => now.right.on || *value == RIGHT,
+                _ => true,
+            });
+        }
+    }
+    section
+}
+
 pub fn sections(now: &WingSettings, lang: Lang) -> Vec<Section> {
     let (json, usual) = (
         to_value(now).unwrap_or_default(),
@@ -308,7 +321,7 @@ fn places(now: &IslandSettings, facts: &Facts, lang: Lang) -> Vec<Field> {
         };
         Field::new(
             key(&format!("{PLACE}{}", page.key)),
-            page.name(lang),
+            facts.page_name(page, lang),
             control,
         )
         .default(Value::Text(TOP.into()))

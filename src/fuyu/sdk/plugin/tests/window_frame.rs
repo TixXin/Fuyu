@@ -332,6 +332,44 @@ fn a_legacy_render_replaces_widget_data_and_a_mismatched_frame_is_rejected() {
 }
 
 #[test]
+fn only_rendered_hidden_surfaces_count_toward_the_last_128_frames() {
+    let mut app = Runtime::default();
+    let meter = Surface::new(Point::Widget, "meter");
+    let a = meter.clone().with_instance(Some("desktop/1".into()));
+    let b = meter.clone().with_instance(Some("desktop/2".into()));
+    let preview = |id| window(&format!("preview#{id}"));
+    turn(&mut app, [show(&a, true), draw(1, &meter, STRIP), draw(2, &b, NARROW)]);
+    turn(&mut app, (3..=128).map(|id| draw(id, &preview(id), STRIP)));
+    app.plugin().seen.borrow_mut().clear();
+    turn(&mut app, [click(&meter), draw(129, &preview(129), STRIP), click(&meter), click(&a)]);
+    assert_eq!(app.plugin().seen.take(), [
+        (Click(meter.clone()), plain(STRIP)),
+        (View(preview(129)), plain(STRIP)),
+        (Click(meter), ViewFrame::default()),
+        (Click(a.clone()), ViewFrame::default()),
+    ]);
+
+    let frame = widget("desktop/1", WIDE, 1);
+    turn(&mut app, [
+        draw_widget(130, &a, &frame), click(&b), draw(131, &b, STRIP), draw(132, &b, WIDE),
+        rows(133, &preview(3)), draw(134, &preview(130), NARROW),
+        click(&preview(3)), click(&preview(4)), click(&b), click(&a),
+    ]);
+    assert_eq!(app.plugin().seen.take(), [
+        (View(a.clone()), frame.clone()),
+        (Click(b.clone()), plain(NARROW)),
+        (View(b.clone()), plain(STRIP)),
+        (View(b.clone()), plain(WIDE)),
+        (Rows(preview(3)), plain(STRIP)),
+        (View(preview(130)), plain(NARROW)),
+        (Click(preview(3)), ViewFrame::default()),
+        (Click(preview(4)), plain(STRIP)),
+        (Click(b), plain(WIDE)),
+        (Click(a), frame),
+    ]);
+}
+
+#[test]
 fn unannounced_renders_expire_without_evicting_visible_windows() {
     let mut app = Runtime::default();
     let open = window("open");

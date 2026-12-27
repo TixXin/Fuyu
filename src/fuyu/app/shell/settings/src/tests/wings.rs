@@ -1,7 +1,7 @@
 use app_kernel::Preferences;
 use app_kit::{
     Lang,
-    form::{Field, Value},
+    form::{Control, Field, Section, Value},
 };
 use app_shell_core::{
     pages::layout::Dock,
@@ -9,10 +9,10 @@ use app_shell_core::{
     wing::{Opens, WingEdge, WingSettings},
 };
 
-use super::source::{facts, offer};
+use super::{source::{facts, offer}, words};
 use crate::{
     Desk, Facts, Source, island,
-    wings::{PLACES, sections, store},
+    wings::{PLACES, offered, sections, store},
 };
 
 fn keys(now: &WingSettings) -> Vec<String> {
@@ -87,6 +87,31 @@ fn a_page_can_be_sent_to_a_side_and_back() {
     assert!(PLACES[0].fields(&now, &facts, Lang::En)[0].changed());
     to(&mut now, "top");
     assert!(now.layout.docks.is_empty());
+}
+
+#[test]
+fn only_sides_that_are_on_or_in_use_are_offered() {
+    let facts = Facts { pages: vec![offer("one#main"), offer("two#main")], ..facts() };
+    let mut island = IslandSettings::default();
+    island.layout.docks.insert("two#main".into(), Dock::Left);
+    let mut now = WingSettings::default();
+    now.right.on = true;
+    let fields = PLACES[0].fields(&island, &facts, Lang::En);
+    let section = offered(Section { fields, ..Section::default() }, &now);
+    let sides = |at: usize| match &section.fields[at].control {
+        Control::Choice { options, .. } => options.iter().map(|side| side.id.to_string()).collect::<Vec<_>>(),
+        _ => panic!(),
+    };
+    assert_eq!(sides(0), ["top", "right"]);
+    assert_eq!(sides(1), ["top", "left", "right"]);
+}
+
+#[test]
+fn a_page_goes_by_its_plugin_unless_the_plugin_has_more() {
+    let page = |key: &str, title: &str, from: &str| crate::Offer { key: key.into(), title: words("", title), from: words("", from) };
+    let facts = Facts { pages: vec![page("a#main", "Notes", "Daily notes"), page("b#one", "One", "Two pages"), page("b#two", "Two", "Two pages")], ..facts() };
+    let names: Vec<_> = facts.pages.iter().map(|page| facts.page_name(page, Lang::En).to_string()).collect();
+    assert_eq!(names, ["Daily notes", "Two pages · One", "Two pages · Two"]);
 }
 
 #[test]

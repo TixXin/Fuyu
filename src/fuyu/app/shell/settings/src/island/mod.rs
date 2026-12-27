@@ -24,6 +24,10 @@ pub const PANEL: &[Part] = panel::PARTS;
 pub const CORNERS: &[Part] = panel::CORNERS;
 pub const KEYS: &[Part] = keys::PARTS;
 
+pub use bar::{is_on_island, turned as turned_item};
+pub use opening::usual_close;
+pub use panel::{is_page_on, turned_page};
+
 const ALL: [&[Part]; 9] = [
     OPENING,
     MOTION,

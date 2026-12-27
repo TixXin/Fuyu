@@ -1,6 +1,6 @@
 use super::{
     center::Zones,
-    items::{Offered, Placement, Zone, arrange, ids_in_more, ids_in_zone},
+    items::{Offered, Placement, Zone, arrange_indexed},
     pill::{ChipRules, TriPill},
     width::bare_width,
 };
@@ -62,25 +62,30 @@ impl Plan {
 }
 
 pub(super) fn zones(items: &[Measured], saved: &[Placement]) -> (Zones<usize>, Vec<usize>) {
+    if items.is_empty() {
+        return (Zones::default(), Vec::new());
+    }
     let offered: Vec<Offered> = items.iter().map(|item| item.offered.clone()).collect();
-    let placements = arrange(&offered, saved);
-    let index_of = |id: &String| items.iter().position(|item| item.offered.id == *id);
-    let zone = |zone| -> Vec<usize> {
-        ids_in_zone(&placements, zone, &offered)
-            .iter()
-            .filter_map(index_of)
-            .filter(|index| items[*index].width > 0.0)
-            .collect()
-    };
-    let zones = Zones {
-        left: zone(Zone::Left),
-        center: zone(Zone::Center),
-        right: zone(Zone::Right),
-    };
-    let more = ids_in_more(&placements, &offered)
-        .iter()
-        .filter_map(index_of)
-        .collect();
+    let (placements, sources) = arrange_indexed(&offered, saved);
+    let mut zones = Zones::default();
+    let mut more = Vec::new();
+    for (placement, source) in placements.iter().zip(sources) {
+        let Some(index) = source else {
+            continue;
+        };
+        if placement.hidden {
+            continue;
+        }
+        if placement.in_more {
+            more.push(index);
+        } else if items[index].width > 0.0 {
+            match placement.zone {
+                Zone::Left => zones.left.push(index),
+                Zone::Center => zones.center.push(index),
+                Zone::Right => zones.right.push(index),
+            }
+        }
+    }
     (zones, more)
 }
 

@@ -1,6 +1,9 @@
 mod drag;
+mod landing;
 mod menu;
 mod paint;
+mod roam;
+mod trays;
 
 use std::{collections::{HashMap, HashSet}, rc::Rc};
 
@@ -10,12 +13,17 @@ use crate::{
     Choose, Draw, Lang, Opt, Size, Theme, Word,
     context_menu::{Menu, MenuPicked, asks_for_menu},
     list::{Group, ListDone, Row, rows::{Gap, Held, home, resettle, span}},
+    places::Places,
     popup::{notify_later, watch_width},
     theme::lively,
     unit,
 };
 
 use drag::{Drag, Layout};
+use landing::Flash;
+use trays::Piece;
+pub use landing::{Landing, Landings, OrderHint};
+pub use trays::{Tray, TrayKind};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Placement {
@@ -35,6 +43,7 @@ pub enum OrderEvent {
 pub struct OrderSpec {
     pub name: SharedString,
     pub sources: HashMap<SharedString, SharedString>,
+    pub notes: HashMap<SharedString, SharedString>,
     pub locked: HashSet<SharedString>,
     pub disabled: bool,
     pub empty_reason: SharedString,
@@ -43,6 +52,7 @@ pub struct OrderSpec {
     pub actions: Vec<Opt>,
     pub on_action: Option<Choose<(SharedString, SharedString)>>,
     groups: Vec<Group>,
+    trays: Vec<Tray>,
     rows: Held,
     total: usize,
 }
@@ -120,6 +130,9 @@ impl OrderSpec {
 
     fn placement(&self, id: &SharedString, gap: Gap) -> Option<Placement> {
         let group = gap.group?;
+        if self.trays.get(group).is_some_and(|tray| tray.kind != TrayKind::Column) {
+            return Some(Placement { id: id.clone(), group: self.groups[group].id.clone(), before: None });
+        }
         let at = gap.at + usize::from(self.rows.place(id)? == gap.at && self.range(group).contains(&gap.at));
         let before = if at < self.range(group).end { Some(self.rows.find(at)?.id.clone()) } else { None };
         Some(Placement { id: id.clone(), group: self.groups[group].id.clone(), before })
@@ -142,10 +155,18 @@ pub struct GroupOrder {
     across: bool,
     compact: bool,
     layout: Rc<Layout>,
+    places: Places<Piece>,
+    unfolded: bool,
     reveal: bool,
+    landings: Landings,
+    aimed: Option<SharedString>,
+    flashes: Vec<Flash>,
+    turns: u64,
 }
 
 impl EventEmitter<OrderEvent> for GroupOrder {}
+
+impl EventEmitter<OrderHint> for GroupOrder {}
 
 impl Focusable for GroupOrder {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -167,7 +188,10 @@ impl GroupOrder {
             this.picked(key, window, cx);
         }).detach();
         let cursor = spec.cursor(0, 0);
-        Self { spec, handle, cursor, menu, about: None, drag: None, across: false, compact: false, layout: Rc::default(), reveal: false }
+        Self {
+            spec, handle, cursor, menu, about: None, drag: None, across: false, compact: false, layout: Rc::default(), places: Places::default(), unfolded: false, reveal: false,
+            landings: Landings::default(), aimed: None, flashes: Vec::new(), turns: 0,
+        }
     }
 
     pub fn respec(&mut self, spec: OrderSpec, window: &mut Window, cx: &mut Context<Self>) {
@@ -211,6 +235,7 @@ impl GroupOrder {
         let (group, offset) = self.spec.position(self.cursor.as_ref()?)?;
         let groups = &self.spec.groups;
         match key {
+            _ if !self.spec.trays.is_empty() => self.roam(key),
             "home" => self.spec.cursor(0, 0),
             "end" => self.spec.cursor(groups.len() - 1, usize::MAX),
             "left" => self.spec.cursor(group.checked_sub(1)?, offset),
@@ -238,6 +263,9 @@ impl GroupOrder {
             }
             return false;
         }
+        if !held.modified() && matches!(key, "space" | "delete" | "backspace") && self.quick_key(key == "space", window, cx) {
+            return true;
+        }
         if (asks_for_menu(stroke) || (!held.modified() && matches!(key, "enter" | "space")))
             && let Some(Cursor::Row(id)) = self.cursor.clone()
         {
@@ -247,7 +275,7 @@ impl GroupOrder {
             return false;
         }
         if held.alt {
-            if let Some(Cursor::Row(id)) = self.cursor.clone() && let Some(gap) = self.spec.gap(&id, key) {
+            if let Some(Cursor::Row(id)) = self.cursor.clone() && let Some(gap) = self.next_gap(&id, key) {
                 return self.confirm(&id, gap, cx);
             }
             return false;
@@ -281,9 +309,11 @@ impl Render for GroupOrder {
                 self.cancel(window, cx);
             }
         }
+        self.settle_flashes(window, cx);
         self.layout = Rc::new(Layout::new(&self.spec));
-        let count = self.spec.groups.len() as f32;
-        let least = 180.0 * theme.font_scale;
+        let in_trays = !self.spec.trays.is_empty();
+        let count = if in_trays { self.spec.columns() } else { self.spec.groups.len() } as f32;
+        let least = if in_trays { 158.0 } else { 180.0 } * theme.font_scale;
         let limit = unit(count * least + (count - 1.0) * 16.0);
         let this = cx.weak_entity();
         let width = watch_width(move |width, window, cx| {
@@ -293,6 +323,7 @@ impl Render for GroupOrder {
                 if (this.across, this.compact) != (across, compact) {
                     this.across = across;
                     this.compact = compact;
+                    this.places.rest();
                     notify_later(cx);
                 }
             });
@@ -316,10 +347,14 @@ impl Render for GroupOrder {
                     this.cancel(window, cx);
                 }
             }))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, window, cx| this.cancel(window, cx)))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, window, cx| this.drop_out(window, cx)))
             .on_drop(cx.listener(Self::drop_here));
-        for group in 0..self.spec.groups.len() {
-            root = root.child(self.lane(group, &theme, window, cx));
+        if in_trays {
+            root = root.child(self.trays(&theme, window, cx));
+        } else {
+            for group in 0..self.spec.groups.len() {
+                root = root.child(self.lane(group, &theme, window, cx));
+            }
         }
         self.reveal = false;
         root.child(div().absolute().size_0().child(self.menu.clone()))

@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, path::PathBuf, pin::Pin};
 
 use app_kernel::{Status, Trace};
-use app_kit::{Lang, Opt, icon::IconSource};
+use app_kit::{Lang, icon::IconSource};
 use app_shell_core::{
     arbiter::notices::{Demotions, Mode, Notices},
     bar::items::{Offered, Placement},
@@ -39,8 +39,8 @@ impl Offer {
         }
     }
 
-    pub fn option(&self, lang: Lang) -> Opt {
-        Opt::new(self.key.clone(), self.name(lang))
+    pub fn plugin(&self) -> &str {
+        self.key.split_once('#').map_or(&self.key, |(plugin, _)| plugin)
     }
 }
 
@@ -81,9 +81,32 @@ pub struct Facts {
     pub updates: Option<News>,
 }
 
+impl Card {
+    pub fn author(&self, lang: Lang) -> SharedString {
+        if self.official {
+            return crate::Word::ShopOfficial.shared(lang);
+        }
+        self.plugin.split_once('/').map_or(self.plugin.as_str(), |(author, _)| author).to_owned().into()
+    }
+}
+
 impl Facts {
+    pub fn told_apart(&self, card: &Card, among: impl Fn(&Card) -> bool, lang: Lang) -> Option<SharedString> {
+        let title = said(&card.title, lang);
+        let twins: Vec<_> = self.cards.iter().filter(|other| other.plugin != card.plugin && among(other) && said(&other.title, lang) == title).collect();
+        let author = card.author(lang);
+        let is_shared = twins.iter().any(|twin| twin.author(lang) == author);
+        (!twins.is_empty()).then(|| if is_shared { card.plugin.clone().into() } else { author })
+    }
+
     pub fn card(&self, id: &str) -> Option<&Card> {
         self.cards.iter().find(|card| card.plugin == id)
+    }
+
+    pub fn page_name(&self, page: &Offer, lang: Lang) -> SharedString {
+        let owner = page.plugin();
+        let alone = self.pages.iter().filter(|other| other.plugin() == owner).count() == 1;
+        Some(said(&page.from, lang)).filter(|from| alone && !from.is_empty()).unwrap_or_else(|| page.name(lang))
     }
 
     pub fn has_plugin(&self, id: &str) -> bool {
@@ -169,6 +192,18 @@ pub enum GeneralSave<T> {
 }
 
 pub trait Source: Send + Sync + 'static {
+    fn restoration(&self) -> Option<app_shell_ui::restoration::Subscription> {
+        None
+    }
+
+    fn save_issues(&self) -> Option<crate::SaveIssues> {
+        None
+    }
+
+    fn backups(&self) -> Option<crate::backups::Backups> {
+        None
+    }
+
     fn widget_targets(&self) -> Option<&crate::widget_target::Openings> {
         None
     }
@@ -217,6 +252,35 @@ pub trait Source: Send + Sync + 'static {
 
     fn set_island(&self, settings: &IslandSettings) -> Result<Option<PathBuf>, String>;
 
+    fn island_snapshot(&self) -> crate::IslandSnapshot {
+        crate::IslandSnapshot::unavailable(self.island())
+    }
+
+    fn edit_island(&self, _edit: &crate::IslandEdit) -> Result<Option<PathBuf>, crate::IslandError> {
+        Err(crate::IslandError::Unavailable)
+    }
+
+    fn island_failures(&self) -> Option<crate::IslandFailures> {
+        None
+    }
+
+    fn read_behavior(&self) -> Result<crate::BehaviorSnapshot, crate::BehaviorError> {
+        Err(crate::BehaviorError::Unavailable)
+    }
+
+    fn edit_behavior(
+        &self,
+        _original: &crate::BehaviorSnapshot,
+        _key: &str,
+        _value: &app_kit::form::Value,
+    ) -> crate::BehaviorReceipt {
+        crate::BehaviorReceipt::unavailable()
+    }
+
+    fn reset_behavior(&self, _original: &crate::BehaviorSnapshot, _key: &str) -> crate::BehaviorReceipt {
+        crate::BehaviorReceipt::unavailable()
+    }
+
     fn set_bar_items(
         &self,
         _original: &[Placement],
@@ -239,6 +303,10 @@ pub trait Source: Send + Sync + 'static {
         _before: &[Placement],
         _id: &str,
     ) -> Result<BarItemsSave, String> {
+        Err("bar item settings unavailable".to_owned())
+    }
+
+    fn arrange_bar(&self, _original: &[Placement], _proposed: &[Placement]) -> Result<BarMoveSave, String> {
         Err("bar item settings unavailable".to_owned())
     }
 
@@ -279,6 +347,19 @@ pub trait Source: Send + Sync + 'static {
         Err("desktop editing unavailable".to_owned())
     }
 
+    fn desktop_before_cleanup(&self) -> (Saved, Option<String>) {
+        self.desktop()
+    }
+
+    fn set_desktop_widget_from(
+        &self,
+        _original: &Saved,
+        _proposed: &Saved,
+        _expected: Option<&app_kernel::PluginState>,
+    ) -> Result<crate::DesktopSave, String> {
+        Ok(crate::DesktopSave::Conflict)
+    }
+
     fn tray(&self) -> (TraySettings, Option<String>);
 
     fn set_tray(&self, settings: &TraySettings) -> Result<Option<PathBuf>, String>;
@@ -289,6 +370,10 @@ pub trait Source: Send + Sync + 'static {
 
     fn set_wings(&self, _settings: &WingSettings) -> Result<Option<PathBuf>, String> {
         Ok(None)
+    }
+
+    fn open_apps(&self) -> Vec<app_shell_native::OpenApp> {
+        Vec::new()
     }
 
     fn island_off(&self) -> bool {
@@ -336,6 +421,10 @@ pub trait Source: Send + Sync + 'static {
 
     fn set_at_login(&self, on: bool) -> Result<(), String>;
 
+    fn login_saves(&self) -> Option<&crate::LoginSaves> {
+        None
+    }
+
     fn open_permission(&self, name: &str) -> Result<(), String>;
 
     fn watch_permissions(&self, tell: Tell) -> Option<Watching>;
@@ -345,6 +434,20 @@ pub trait Source: Send + Sync + 'static {
     fn set_place(&self, place: Place);
 
     fn facts(&self) -> Facts;
+
+    fn fresh_facts(&self) -> crate::FreshFacts {
+        crate::FreshFacts::read_only(self.facts())
+    }
+
+    fn patch_plugin(
+        &self,
+        _plugin: &str,
+        _expected: &crate::PluginSnapshot,
+        _values: BTreeMap<String, Value>,
+        _clear: std::collections::BTreeSet<String>,
+    ) -> Result<crate::PluginSnapshot, crate::PluginPatchError> {
+        Err(crate::PluginPatchError::Unavailable)
+    }
 
     fn plugin_states(&self) -> Option<app_kernel::PluginStates> {
         None
@@ -363,6 +466,10 @@ pub trait Source: Send + Sync + 'static {
     fn set_key(&self, plugin: &str, command: &str, key: Option<&str>) -> Result<(), String>;
 
     fn act(&self, plugin: &str, act: Act) -> Doing;
+
+    fn node_manager(&self) -> Option<std::sync::Arc<dyn crate::NodeManager>> {
+        None
+    }
 
     fn check_market(&self) -> Doing {
         Box::pin(async { Ok(()) })

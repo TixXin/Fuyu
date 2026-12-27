@@ -32,16 +32,16 @@ pub fn commands() -> Vec<Command> {
 pub fn hint(owner: &str, id: &str) -> Words {
     match (owner, id) {
         (OWNER, OPEN) => words(
-            "在任何程序里按下可展开岛的面板，已展开时再按一次收起；默认不设。",
-            "Pressed anywhere, expands the island panel; press again while open to collapse it. Off by default.",
+            "在任何程序里按下就展开岛，再按一次收起",
+            "Opens the island from any app. Press again to close it",
         ),
         (OWNER, LAYER) if cfg!(target_os = "macos") => words(
-            "按一次，岛退到所有窗口下面，不再挡住菜单栏和窗口顶部；再按一次回到最前。默认不设；退下去前岛上会提示一下，菜单栏图标的卡片里也能叫回最前。只改前后层，位置和贴边不变；重启浮屿后回到最前。",
-            "Press once to put the island behind every window so it no longer covers the menu bar or window tops; press again to bring it back to the front. Off by default; the island says so before it goes, and the menu bar card can bring it back. Only the stacking order changes, not the position or tuck; Fuyu starts in front again after a restart.",
+            "按一次，岛退到窗口后面，不挡菜单栏。再按一次，或点菜单栏图标的卡片，就回到最前",
+            "Puts the island behind your windows, off the menu bar. Press again, or use the menu bar card, to bring it back",
         ),
         (OWNER, LAYER) => words(
-            "按一次，岛退到所有窗口下面，不再挡住浏览器标签页、工具栏；再按一次回到最前。默认不设；退下去前岛上会提示一下，托盘卡片里也能叫回最前。只改前后层，位置和贴边不变；重启浮屿后回到最前。",
-            "Press once to put the island behind every window so it no longer covers browser tabs or toolbars; press again to bring it back to the front. Off by default; the island says so before it goes, and the tray card can bring it back. Only the stacking order changes, not the position or tuck; Fuyu starts in front again after a restart.",
+            "按一次，岛退到窗口后面，不挡标签页和工具栏。再按一次，或点托盘卡片，就回到最前",
+            "Puts the island behind your windows, off tabs and toolbars. Press again, or use the tray card, to bring it back",
         ),
         _ => Words::default(),
     }

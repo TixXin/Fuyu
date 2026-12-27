@@ -65,7 +65,7 @@ pub const PARTS: &[Part] = &[
                 ]),
             )
             .help(
-                "离开就恢复。哪些软件算，在「全屏与指定软件」里加",
+                "离开就恢复。哪些软件算，在「全屏与软件」里加",
                 "It comes back afterwards. Choose the apps under Full screen and apps",
             )
             .item(),

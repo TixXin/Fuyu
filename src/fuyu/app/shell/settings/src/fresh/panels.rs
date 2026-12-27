@@ -2,21 +2,22 @@ use std::collections::HashSet;
 
 use app_kit::{
     Arrive, Lang, Radius, Size, Theme, Tone,
+    button::{Button, ButtonStyle},
     capsule::Capsule,
     empty::{Empty, EmptyKind},
     icon::Icon,
     input::{EditorFocus, Input, InputSent, InputSpec, SendWhen, draw, editor_focus},
     side_nav::{NavItem, NavPicked, NavSection, NavState, SideNav},
-    text::Text,
+    text::{Span, Text},
     unit,
 };
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, InteractiveElement,
     IntoElement, KeyDownEvent, ParentElement, Render, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, transparent_black,
+    StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, prelude::FluentBuilder, transparent_black,
 };
 
-use super::{FreshSettings, known::Known, pages};
+use super::{FreshSettings, before::Before, known::Known, marks, pages};
 use crate::{Word, pages::NOTICES};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -53,8 +54,13 @@ pub(super) struct Panels {
     found: Entity<Results>,
     changed: Entity<NavState>,
     changes: Vec<NavSection>,
+    marks: marks::Marks,
     after_read: Option<Jump>,
-    lang: Lang,
+    restored: Vec<(SharedString, Before)>,
+    restored_rows: usize,
+    pub(super) undo_keys: &'static str,
+    pub(super) back: WeakEntity<FreshSettings>,
+    pub(super) lang: Lang,
     arrive: Arrive,
     _heard: [Subscription; 4],
 }
@@ -85,21 +91,26 @@ impl Panels {
         let changed = cx.new(|cx| NavState::new("", cx));
         let search = cx.new(|cx| Input::new(looks(Word::Search, lang), window, cx));
         let heard = [
-            cx.subscribe_in(&menu, window, |this, _, NavPicked(page): &NavPicked, window, cx| this.go(page.clone(), window, cx)),
+            cx.subscribe_in(&menu, window, |this, _, NavPicked(page): &NavPicked, window, cx| {
+                if !window.last_input_was_keyboard() {
+                    this.land(window, cx);
+                }
+                this.go(page.clone(), window, cx);
+            }),
             cx.subscribe_in(&found, window, |this, _, NavPicked(id): &NavPicked, window, cx| {
                 this.follow(Panel::Search, id, window, cx);
             }),
             cx.subscribe_in(&changed, window, |this, _, NavPicked(id): &NavPicked, window, cx| {
                 this.follow(Panel::Changed, id, window, cx);
             }),
-            cx.subscribe_in(&search, window, |this, _, sent: &InputSent, _, cx| {
+            cx.subscribe_in(&search, window, |this, _, sent: &InputSent, window, cx| {
                 let (InputSent::Text(text) | InputSent::Entered(text)) = sent;
                 if this.panels.query != *text {
                     this.panels.query = text.clone();
                     this.panels.find(&this.known, true, cx);
                 }
-                if matches!(sent, InputSent::Entered(_)) {
-                    this.panels.found.update(cx, |results, cx| results.first(cx));
+                if matches!(sent, InputSent::Entered(_)) && this.panels.found.update(cx, |results, cx| results.first(cx)) {
+                    this.land(window, cx);
                 }
             }),
         ];
@@ -113,7 +124,12 @@ impl Panels {
             found,
             changed,
             changes: Vec::new(),
+            marks: Vec::new(),
             after_read: None,
+            restored: Vec::new(),
+            restored_rows: 0,
+            undo_keys: "",
+            back: cx.weak_entity(),
             lang,
             arrive: Arrive::default(),
             _heard: heard,
@@ -122,6 +138,7 @@ impl Panels {
 
     pub(super) fn look_again(&mut self, known: &Known, cx: &mut Context<FreshSettings>) {
         (self.index, self.changes) = pages::Index::read(known, self.lang, &self.layout);
+        self.marks = marks::read(known, self.lang);
         self.changed.update(cx, |list, cx| {
             if !self.changes.iter().flat_map(|group| &group.items).any(|row| row.id == *list.picked()) {
                 list.clear(cx);
@@ -152,15 +169,33 @@ impl Panels {
             Panel::Changed => (self.changed.read(cx).picked(), &self.changes),
             Panel::Menu => return false,
         };
-        picked == id && groups.iter().flat_map(|group| &group.items).any(|row| row.id == *id)
+        picked == id && groups.iter().flat_map(|group| &group.items).any(|row| row.id == *id || pages::page_of(&row.id) == id.as_ref())
+    }
+
+    pub(super) fn fields(&self) -> Vec<String> {
+        self.index.keys()
+    }
+
+    pub(super) fn found(&mut self, query: &str, known: &Known) -> Vec<NavSection> {
+        self.index.search(query, known, self.lang)
     }
 
     fn find(&mut self, known: &Known, typed: bool, cx: &mut Context<FreshSettings>) {
         if typed {
             self.after_read = None;
         }
-        let groups = self.index.search(&self.query, known, self.lang);
-        self.found.update(cx, |results, cx| results.replace(groups, typed, cx));
+        let is_idle = self.query.trim().is_empty();
+        let mut groups = if is_idle { self.index.common() } else { self.index.search(&self.query, known, self.lang) };
+        if pages::asks_to_reset(&self.query) {
+            let (_, _, word, icon) = Panel::ALL[Panel::Changed as usize];
+            groups.insert(0, NavSection::new([NavItem::new(TO_CHANGED, word.shared(self.lang))]).titled(word.shared(self.lang)).icon(icon));
+        }
+        let words = self.query.to_lowercase().split_whitespace().map(str::to_owned).collect();
+        self.found.update(cx, |results, cx| {
+            results.is_idle = is_idle;
+            results.words = words;
+            results.replace(groups, typed, cx);
+        });
         cx.notify();
     }
 
@@ -193,9 +228,25 @@ impl Panels {
         });
     }
 
+    pub(super) fn enter(&self, window: &mut Window, cx: &mut App) {
+        match self.panel {
+            Panel::Menu => self.menu.update(cx, |menu, cx| menu.focus(window, cx)),
+            Panel::Changed => self.changed.update(cx, |list, cx| list.focus(window, cx)),
+            Panel::Search => self.search.update(cx, |search, cx| search.focus(window, cx)),
+        }
+    }
+
+    pub(super) fn is_in_list(&self, window: &Window, cx: &App) -> bool {
+        match self.panel {
+            Panel::Menu => self.menu.read(cx).is_focused(window),
+            Panel::Changed => self.changed.read(cx).is_focused(window),
+            Panel::Search => self.found.read(cx).focus.is_focused(window),
+        }
+    }
+
     pub(super) fn capsule(&self, on_right: bool, cx: &Context<FreshSettings>) -> Capsule {
         let this = cx.entity().downgrade();
-        let mut made = Capsule::new(("panels", usize::from(on_right)), Word::Pages.shared(self.lang));
+        let mut made = Capsule::new(("panels", usize::from(on_right)), Word::SidebarShows.shared(self.lang));
         for (_, id, word, icon) in Panel::ALL {
             made = made.option(id, word.shared(self.lang), icon);
         }
@@ -217,7 +268,13 @@ impl Panels {
         let dress = self.arrive.dress(window, cx);
         let mut note = None;
         let nav = match panel {
-            Panel::Menu => Some((pages::menu(lang, &self.layout), self.menu.clone())),
+            Panel::Menu => {
+                let mut groups = pages::menu(lang, &self.layout);
+                for row in groups.iter_mut().flat_map(|group| &mut group.items) {
+                    row.mark = marks::of(&self.marks, &row.id);
+                }
+                Some((groups, self.menu.clone()))
+            }
             Panel::Changed => {
                 let mut groups = self.changes.clone();
                 for row in groups.iter_mut().flat_map(|group| &mut group.items) {
@@ -226,6 +283,13 @@ impl Panels {
                     {
                         note = Some(format!("{title} · {hint}"));
                         row.label = title.to_owned().into();
+                    }
+                    if self.index.can_restore(&row.id) {
+                        let mut name = format!("{} · {}", Word::RestoreOne.text(lang), row.label);
+                        if let Some(turn) = self.index.turn(&row.id) {
+                            name = format!("{name}\n{turn}");
+                        }
+                        row.act = Some(("rotate-ccw", name.into()));
                     }
                 }
                 Some((groups, self.changed.clone()))
@@ -241,8 +305,11 @@ impl Panels {
         };
         let search = (panel == Panel::Search).then(|| self.search.clone());
         let results = self.found.clone();
-        let about = pages::about(lang, &self.layout);
-        move |on_right, _, _| {
+        let about = pages::about(lang, &self.layout).mark(marks::of(&self.marks, pages::ABOUT_ID));
+        let tail = (panel == Panel::Changed).then(|| self.restore_tail(cx)).flatten();
+        let back = self.back.clone();
+        let (wipe, has_query) = (self.back.clone(), !self.query.is_empty());
+        move |on_right, _, cx| {
             let down = results.clone();
             let search = search.clone().map(|search| {
                 div()
@@ -259,7 +326,12 @@ impl Panels {
                             });
                         }
                     })
-                    .child(search)
+                    .child(div().flex().items_center().gap(unit(4.0)).child(div().flex_1().min_w_0().child(search)).children(has_query.then(|| {
+                        let wipe = wipe.clone();
+                        Button::icon_only("wipe", "x", Word::ClearSearch.shared(lang)).style(ButtonStyle::Ghost).size(Size::S).on_press(move |window, cx| {
+                            let _ = wipe.update(cx, |this, cx| this.wipe_search(window, cx));
+                        })
+                    })))
             });
             let below = match (nothing, &nav) {
                 (Some((kind, title, hint)), _) => div()
@@ -271,6 +343,12 @@ impl Panels {
                     let mut list = SideNav::new((panel.id(), usize::from(on_right)), state);
                     for section in sections {
                         list = list.section(section.clone());
+                    }
+                    if panel == Panel::Changed {
+                        let back = back.clone();
+                        list = list.on_act(move |id, window, cx| {
+                            let _ = back.update(cx, |this, cx| this.restore(vec![id], window, cx));
+                        });
                     }
                     if panel == Panel::Menu {
                         list = list.foot(about.clone());
@@ -284,6 +362,7 @@ impl Panels {
                 .flex_col()
                 .children(search)
                 .child(div().flex_1().min_h_0().w_full().child(below))
+                .children(tail.as_ref().map(|tail| tail(cx)))
                 .children(note.clone().map(|note| {
                     div().flex_none().px(unit(16.0)).py(unit(8.0))
                         .child(Text::plain("prerequisite", note).size(Size::S).paint(Tone::Dim))
@@ -293,14 +372,94 @@ impl Panels {
     }
 }
 
+impl Panels {
+    pub(super) fn is_restoring(&self) -> bool {
+        self.panel == Panel::Changed && !self.restored.is_empty()
+    }
+
+    fn restore_tail(&self, cx: &App) -> Option<impl Fn(&App) -> AnyElement + use<>> {
+        let (lang, theme) = (self.lang, Theme::of(cx));
+        let ids: Vec<_> = self.changes.iter().flat_map(|group| &group.items).map(|row| row.id.clone()).filter(|id| self.index.can_restore(id)).collect();
+        let (undo, back) = (if self.is_restoring() { self.restored_rows } else { 0 }, self.back.clone());
+        let skipped = self.changes.iter().flat_map(|group| &group.items).filter(|row| !self.index.can_restore(&row.id)).count();
+        if ids.is_empty() && undo == 0 && skipped == 0 {
+            return None;
+        }
+        let keys = self.undo_keys;
+        Some(move |_: &App| {
+            let (all, one) = (back.clone(), back.clone());
+            let ids = ids.clone();
+            let label = Word::RestoreAll.text(lang).replace("{}", &ids.len().to_string());
+            div().flex_none().w_full().px(unit(8.0)).py(theme.space(Size::M)).flex().flex_col().gap(theme.space(Size::S))
+                .children((undo > 0).then(|| {
+                    let words = Word::Restored.text(lang).replace("{}", &undo.to_string());
+                    div().w_full().flex().items_center().gap(theme.space(Size::S))
+                        .child(div().flex_1().min_w_0().pl(theme.space(Size::S)).child(Text::plain("restored", words).size(Size::S).paint(Tone::Dim)))
+                        .child(Button::new("undo-restore", Word::UndoSetting.shared(lang)).size(Size::S).icon("undo-2").shortcut(keys).on_press(move |window, cx| {
+                            let _ = one.update(cx, |this, cx| this.undo_restore(window, cx));
+                        }))
+                }))
+                .children((skipped > 0).then(|| div().px(theme.space(Size::S)).child(Text::plain("skipped", Word::RestoreSkipped.text(lang).replace("{}", &skipped.to_string())).size(Size::S).paint(Tone::Dim))))
+                .children((!ids.is_empty()).then(|| Button::new("restore-all", label).wide(true).icon("rotate-ccw").confirm(Word::RestoreAllAsk.shared(lang)).on_press(move |window, cx| {
+                    let ids = ids.clone();
+                    let _ = all.update(cx, |this, cx| this.restore(ids, window, cx));
+                })))
+                .into_any_element()
+        })
+    }
+}
+
 impl FreshSettings {
+    fn restore(&mut self, ids: Vec<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
+        let wanted: Vec<_> = ids.iter().flat_map(|id| self.panels.index.usual(id)).collect();
+        self.panels.restored_rows = ids.len();
+        let mut done: Vec<(SharedString, Before)> = Vec::new();
+        for (key, [usual, now]) in wanted {
+            let is_bar = pages::is_on_bar(&key);
+            if is_bar && done.iter().any(|(key, _)| pages::is_on_bar(key)) {
+                continue;
+            }
+            let Some(before) = self.before(&key, Some(now)) else { continue };
+            let is_kept = if is_bar {
+                self.return_to(&key, Before::Bar(Vec::new()), window, cx)
+            } else {
+                self.topic_change(&key, &usual, window, cx)
+            };
+            if is_kept {
+                done.push((key, before));
+            }
+        }
+        self.panels.restored = done;
+        self.can_undo(super::undo::UndoOf::Restore);
+        self.reload(cx);
+        cx.notify();
+    }
+
+    fn undo_restore(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for (key, before) in std::mem::take(&mut self.panels.restored).into_iter().rev() {
+            self.return_to(&key, before, window, cx);
+        }
+        self.reload(cx);
+        cx.notify();
+    }
+
     fn follow(&mut self, panel: Panel, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
         if !self.panels.selected(panel, id, cx) {
             return;
         }
+        if id == TO_CHANGED {
+            self.show(Panel::Changed, window, cx);
+            return;
+        }
+        if !window.last_input_was_keyboard() {
+            self.land(window, cx);
+        }
         let page = pages::page_of(id);
         let entering = self.at != page;
         self.go(page.to_owned().into(), window, cx);
+        if page == pages::HOME && let Some(key) = pages::field_of(id) {
+            self.show_stage(key.ends_with(pages::TABS), window, cx);
+        }
         let waiting = self.panels.after_read.take().is_some();
         if self.loaded && page == NOTICES && pages::field_of(id).is_some() && (entering || waiting) {
             self.panels.after_read = Some(Jump {
@@ -322,10 +481,34 @@ impl FreshSettings {
         }
     }
 
+    fn wipe_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.panels.search.update(cx, |search, cx| {
+            search.set_text("", window, cx);
+            search.focus(window, cx);
+        });
+        self.panels.query = SharedString::default();
+        self.panels.find(&self.known, true, cx);
+    }
+
+    pub(super) fn leave_search(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let is_here = self.panels.panel == Panel::Search
+            && (self.panels.search.read(cx).is_focused(window, cx) || self.panels.found.read(cx).focus.is_focused(window));
+        if is_here {
+            if self.panels.query.is_empty() {
+                self.show(Panel::Menu, window, cx);
+                self.panels.menu.update(cx, |menu, cx| menu.focus(window, cx));
+            } else {
+                self.wipe_search(window, cx);
+            }
+        }
+        is_here
+    }
+
     pub(super) fn show(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
         let before = self.panels.panel;
         if before != panel {
             self.panels.after_read = None;
+            self.panels.restored.clear();
             self.panels.panel = panel;
             let from = if panel as usize > before as usize { 1.0 } else { -1.0 };
             self.panels.arrive.start(from, cx);
@@ -338,7 +521,44 @@ impl FreshSettings {
     }
 }
 
+fn lit(title: &str, words: &[String]) -> Vec<Span> {
+    let low = title.to_ascii_lowercase();
+    let mut marks = vec![false; title.len()];
+    for word in words.iter().filter(|word| !word.is_empty()) {
+        for (at, _) in low.match_indices(word.as_str()) {
+            marks[at..at + word.len()].fill(true);
+        }
+    }
+    let mut spans: Vec<Span> = Vec::new();
+    let mut from = 0;
+    while from < title.len() {
+        let on = marks[from];
+        let to = marks[from..].iter().position(|mark| *mark != on).map_or(title.len(), |more| from + more);
+        let span = Span::new(title[from..to].to_owned());
+        spans.push(if on { Span { tone: Some(Tone::Accent), ..span.bold() } } else { span });
+        from = to;
+    }
+    spans
+}
+
+const TO_CHANGED: &str = "@changed";
+const OPEN_GROUPS: usize = 8;
+const MANY: usize = 10;
+
+fn alone(group: &NavSection) -> Option<NavItem> {
+    let [item] = group.items.as_slice() else { return None };
+    let label = match item.label.split_once('\n') {
+        Some((_, more)) if pages::field_of(&item.id).is_none() => format!("{}\n{more}", group.title).into(),
+        _ if pages::field_of(&item.id).is_none() => group.title.clone(),
+        Some((title, more)) => format!("{title}\n{} · {more}", group.title).into(),
+        None => format!("{}\n{}", item.label, group.title).into(),
+    };
+    Some(NavItem { icon: group.icon.clone(), label, ..item.clone() })
+}
+
 struct Results {
+    is_idle: bool,
+    words: Vec<String>,
     groups: Vec<NavSection>,
     folded: HashSet<usize>,
     picked: SharedString,
@@ -351,6 +571,8 @@ impl EventEmitter<NavPicked> for Results {}
 impl Results {
     fn new(cx: &mut Context<Self>) -> Self {
         Self {
+            is_idle: true,
+            words: Vec::new(),
             groups: Vec::new(),
             folded: HashSet::new(),
             picked: SharedString::default(),
@@ -359,12 +581,15 @@ impl Results {
         }
     }
 
-    fn replace(&mut self, groups: Vec<NavSection>, typed: bool, cx: &mut Context<Self>) {
+    fn replace(&mut self, mut groups: Vec<NavSection>, typed: bool, cx: &mut Context<Self>) {
+        for group in groups.iter_mut().filter(|group| group.items.len() > 1) {
+            group.items.retain(|item| pages::field_of(&item.id).is_some());
+        }
         fn page(group: &NavSection) -> Option<&str> {
             group.items.first().map(|item| pages::page_of(&item.id))
         }
         if typed || !self.groups.iter().map(page).eq(groups.iter().map(page)) {
-            self.folded.clear();
+            self.folded = (OPEN_GROUPS..groups.len()).collect();
         }
         self.groups = groups;
         if typed || !self.groups.iter().flat_map(|group| &group.items).any(|row| row.id == self.picked) {
@@ -376,8 +601,9 @@ impl Results {
 
     fn visible(&self) -> impl Iterator<Item = (usize, &SharedString)> {
         self.groups.iter().enumerate().flat_map(|(at, group)| {
-            let items = if self.folded.contains(&at) { &[][..] } else { &group.items[..] };
-            std::iter::once(None).chain(items.iter().map(|row| Some(&row.id)))
+            let is_alone = group.items.len() == 1;
+            let items = if self.folded.contains(&at) && !is_alone { &[][..] } else { &group.items[..] };
+            (!is_alone).then_some(None).into_iter().chain(items.iter().map(|row| Some(&row.id)))
         }).enumerate().filter_map(|(at, id)| id.map(|id| (at, id)))
     }
 
@@ -407,7 +633,9 @@ impl Results {
             _ => return,
         };
         if let Some(&(at, id)) = rows.get(next) {
-            cx.stop_propagation();
+            if event.keystroke.key != "enter" {
+                cx.stop_propagation();
+            }
             self.scroll.scroll_to_item(at);
             self.pick(id.clone(), cx);
         }
@@ -421,12 +649,12 @@ impl Results {
         let (title, detail) = item.label.split_once('\n').unwrap_or((&item.label, ""));
         div()
             .id(id.clone())
-            .role(Role::Tab)
+            .role(Role::ListBoxOption)
             .aria_label(item.label.clone())
             .aria_selected(picked)
             .flex_none()
-            .ml(unit(24.0))
-            .pl(unit(8.0))
+            .when(item.icon.is_none(), |row| row.ml(unit(24.0)))
+            .pl(theme.space(Size::M))
             .pr(theme.space(Size::S))
             .py(theme.space(Size::S))
             .rounded(theme.radius(Radius::Medium))
@@ -439,8 +667,11 @@ impl Results {
                 window.focus(&this.focus, cx);
                 this.pick(id.clone(), cx);
             }))
-            .child(Text::plain("title", title.to_owned()).paint(if picked { Tone::Plain } else { Tone::Dim }))
-            .when(!detail.is_empty(), |row| row.child(Text::plain("detail", detail.to_owned()).size(Size::S).paint(Tone::Dim)))
+            .child(div().flex().items_center().gap(theme.space(Size::M))
+                .children(item.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(Tone::Dim)))
+                .child(div().flex_1().min_w_0().child(Text::new("title", lit(title, &self.words)).paint(if picked || item.icon.is_some() { Tone::Plain } else { Tone::Dim }))))
+            .when(!detail.is_empty(), |row| row.child(div().when(item.icon.is_some(), |line| line.pl(theme.icon_size(Size::M) + theme.space(Size::M)))
+                .child(Text::plain("detail", detail.to_owned()).size(Size::S).paint(Tone::Dim))))
     }
 }
 
@@ -450,7 +681,7 @@ impl Render for Results {
         let colors = theme.colors;
         let mut list = div()
             .id("search-results")
-            .role(Role::TabList)
+            .role(Role::ListBox)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::navigate))
             .size_full()
@@ -458,13 +689,41 @@ impl Render for Results {
             .px(unit(8.0)).pb(unit(8.0))
             .overflow_y_scroll()
             .track_scroll(&self.scroll);
+        let total: usize = self.groups.iter().map(|group| group.items.len()).sum();
+        let caption = if self.is_idle {
+            Some(Word::SearchCommon.shared(theme.lang))
+        } else {
+            (total > MANY).then(|| Word::SearchTotal.text(theme.lang).replace("{}", &total.to_string()).into())
+        };
+        if let Some(caption) = caption {
+            list = list.child(div().flex_none().px(theme.space(Size::M)).py(theme.space(Size::S)).child(Text::plain("caption", caption).size(Size::S).paint(Tone::Dim)));
+        }
         for (at, group) in self.groups.iter().enumerate() {
+            if let Some(item) = alone(group) {
+                list = list.child(self.row(&item, &theme, window, cx));
+                continue;
+            }
             let folded = self.folded.contains(&at);
+            let page = group.items.first().map(|item| SharedString::from(pages::page_of(&item.id).to_owned()));
+            let fold = Button::icon_only("fold", if folded { "chevron-right" } else { "chevron-down" }, format!("{} · {}", Word::FoldGroup.text(theme.lang), group.title))
+                .style(ButtonStyle::Ghost).size(Size::S).expanded(!folded)
+                .on_press({
+                    let this = cx.weak_entity();
+                    move |_, cx| {
+                        let _ = this.update(cx, |this, cx| {
+                            if !this.folded.remove(&at) {
+                                this.folded.insert(at);
+                            }
+                            cx.notify();
+                        });
+                    }
+                });
             let heading = div()
                 .id(("group", at))
+                .tab_index(0)
+                .focus_visible(move |style| style.bg(colors.hover))
                 .role(Role::Button)
                 .aria_label(group.title.clone())
-                .aria_expanded(!folded)
                 .flex_none()
                 .flex().items_center().gap(theme.space(Size::M))
                 .when(at > 0, |row| row.mt(theme.space(Size::M)))
@@ -472,20 +731,38 @@ impl Render for Results {
                 .rounded(theme.radius(Radius::Medium))
                 .cursor_pointer()
                 .hover(move |style| style.bg(colors.hover))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if !this.folded.remove(&at) {
-                        this.folded.insert(at);
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    window.focus(&this.focus, cx);
+                    if let Some(page) = &page {
+                        this.pick(page.clone(), cx);
                     }
-                    cx.notify();
                 }))
                 .children(group.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(Tone::Dim)))
                 .child(div().flex_1().min_w_0().child(Text::plain("page", group.title.clone())))
-                .child(Icon::new(if folded { "chevron-right" } else { "chevron-down" }).size(Size::S).paint(Tone::Dim));
+                .children(folded.then(|| Text::plain("count", group.items.len().to_string()).size(Size::S).paint(Tone::Dim)))
+                .child(fold);
             list = list.child(heading);
             if !folded {
                 list = list.children(group.items.iter().map(|item| self.row(item, &theme, window, cx)));
             }
         }
         list
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_was_typed_is_lit_in_a_title_and_nothing_else() {
+        let parts = |title: &str, words: &[&str]| {
+            let words: Vec<_> = words.iter().map(|word| (*word).to_owned()).collect();
+            lit(title, &words).into_iter().map(|span| (span.text.to_string(), span.bold)).collect::<Vec<_>>()
+        };
+        assert_eq!(parts("剪贴板历史", &["贴板"]), [("剪".into(), false), ("贴板".into(), true), ("历史".into(), false)]);
+        assert_eq!(parts("Clipboard history", &["clip", "hist"]), [("Clip".into(), true), ("board ".into(), false), ("hist".into(), true), ("ory".into(), false)]);
+        assert_eq!(parts("计时器", &["jsq"]), [("计时器".into(), false)]);
+        assert!(parts("", &["a"]).is_empty());
     }
 }

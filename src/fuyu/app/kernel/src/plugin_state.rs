@@ -77,6 +77,66 @@ fn status_without_details(status: &Status) -> Status {
 }
 
 impl Kernel {
+    pub async fn with_desktop_widget<T>(
+        &self,
+        plugin: &str,
+        widget: &str,
+        expected: Option<&PluginState>,
+        restoring_clicks: bool,
+        save: impl FnOnce() -> T,
+    ) -> Option<T> {
+        let Some(expected) = expected else {
+            if !restoring_clicks {
+                return None;
+            }
+            let _exclusive = self.0.changes.try_write().ok()?;
+            {
+                let book = lock(&self.0.book);
+                if book.roster.plugins.contains_key(plugin)
+                    || book.roster.skipped().iter().any(|id| id == plugin)
+                    || book.packages.contains_key(plugin)
+                    || book.units.contains_key(plugin)
+                {
+                    return None;
+                }
+            }
+            return Some(save());
+        };
+        let _changing = self.0.changes.try_read().ok()?;
+        let unit = {
+            let book = lock(&self.0.book);
+            let package = book.packages.get(plugin)?;
+            if expected.matches_manifest(&package.manifest) != Some(true)
+                || book.roster.plugins.get(plugin)?.updating.is_some()
+            {
+                return None;
+            }
+            book.units.get(plugin)?.clone()
+        };
+        let _gate = unit.gate.lock_owned().await;
+        {
+            let book = lock(&self.0.book);
+            let current = book.units.get(plugin)?;
+            let entry = book.roster.plugins.get(plugin)?;
+            let package = book.packages.get(plugin)?;
+            if !unit.tx.same_channel(&current.tx)
+                || current.tx.is_closed()
+                || matches!(*lock(&current.status), Status::Updating)
+                || entry.updating.is_some()
+                || (!restoring_clicks && !book.roster.enabled(plugin))
+                || package.manifest.id != plugin
+                || package.manifest.version != entry.version
+                || package.manifest.runtime != entry.runtime
+                || package.folder != self.0.packages().join(&entry.folder)
+                || expected.matches_manifest(&package.manifest) != Some(true)
+                || expected.declares_widget(widget) != Some(true)
+            {
+                return None;
+            }
+        }
+        Some(save())
+    }
+
     pub fn plugin_states(&self) -> PluginStates {
         let folders = self.0.packages();
         let book = lock(&self.0.book);

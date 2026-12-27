@@ -10,7 +10,7 @@ use app_shell_core::{
     bar::gestures::Gesture,
     place::Position,
 };
-use app_shell_ui::{Deed, HeaderEntry, Host, Notice as Shown, PageEntry, SizeChange};
+use app_shell_ui::{Deed, HeaderEntry, Host, Notice as Shown, PageEntry, SizeChange, TrailReply, TrailTarget};
 use app_system_base::timer::{DueSink, Presentation, Timer};
 use fuyu_system_base::timer::{Due, Notice};
 use futures::channel::mpsc::UnboundedSender;
@@ -27,6 +27,8 @@ use crate::{
     words::{Lang, Word},
 };
 
+mod media;
+
 pub const FUYU: &str = "fuyu";
 const HEAD: &str = "ring ";
 const LATER: &str = "later";
@@ -40,7 +42,10 @@ pub enum Ring {
 }
 
 #[derive(Clone, Default)]
-pub struct Queued(Rc<RefCell<HashMap<String, Presentation>>>);
+pub struct Queued {
+    presentations: Rc<RefCell<HashMap<String, Presentation>>>,
+    media: Rc<media::Queue>,
+}
 
 impl Queued {
     pub fn offer(&self, key: String, ticket: Option<Presentation>, show: impl FnOnce() -> Reply) {
@@ -53,20 +58,20 @@ impl Queued {
         match reply {
             Reply::Shown => ticket.show(|| true),
             Reply::Queued { .. } => {
-                self.0.borrow_mut().insert(key, ticket);
+                self.presentations.borrow_mut().insert(key, ticket);
             }
             Reply::Nowhere | Reply::Refused(_) => {}
         }
     }
 
     fn shown(&self, key: &str) {
-        if let Some(ticket) = self.0.borrow_mut().remove(key) {
+        if let Some(ticket) = self.presentations.borrow_mut().remove(key) {
             ticket.show(|| true);
         }
     }
 
     pub fn forget(&self, key: &str) {
-        self.0.borrow_mut().remove(key);
+        self.presentations.borrow_mut().remove(key);
     }
 }
 
@@ -229,6 +234,10 @@ impl Host for Desktop {
         self.plugins.line_pressed(key, cx);
     }
 
+    fn try_trail(&self, target: &TrailTarget, cx: &mut App) -> TrailReply {
+        self.plugins.try_trail(target, cx)
+    }
+
     fn line_over(&self, key: &SharedString, revision: u64, cx: &mut App) {
         self.plugins.line_over(key, revision, cx);
     }
@@ -241,17 +250,12 @@ impl Host for Desktop {
         self.plugins.banner_read(plugin, id, read, cx);
     }
 
-    fn card_keys(&self, keys: &[String], cx: &mut App) {
-        self.card_keys.want(keys);
-        let card_keys = Arc::clone(&self.card_keys);
-        cx.background_executor().spawn(async move { card_keys.hold() }).detach();
+    fn card_targets(&self, targets: &[app_shell_ui::CardKeyTarget], _: bool, cx: &mut App) {
+        self.card_keys.publish(targets, cx);
     }
 
-    fn bar_gesture(&self, gesture: &Gesture, _: &mut App) {
-        match (gesture, self.engine.get()) {
-            (Gesture::Command { plugin, command }, Some(engine)) => engine.press(plugin, command),
-            _ => log::info!("nothing answers the gesture {gesture:?}"),
-        }
+    fn bar_gesture(&self, gesture: &Gesture, cx: &mut App) {
+        self.queued.media.dispatch(gesture, self.engine.get(), cx);
     }
 
     fn visit_ended(&self) {

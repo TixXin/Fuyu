@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{App, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder, transparent_black};
 
-use crate::{control::{Choose, Edged, FADED, Lettered, Opt, Outlined, Ring, by_keyboard, mark, plain_key, step_index}, icon::Icon, theme::{lively, Radius, Size, Theme, Tone, unit}};
+use crate::{control::{Choose, Cut, Edged, FADED, Lettered, Opt, Outlined, Ring, by_keyboard, mark, plain_key, step_index}, icon::Icon, theme::{lively, Radius, Size, Theme, Tone, unit}};
 
 type Picks = Vec<SharedString>;
 
@@ -142,7 +142,7 @@ impl RenderOnce for Choice {
                     .text_color(if on { colors.accent } else { colors.text })
                     .when(on && self.multiple, |made| made.child(Icon::new("check").size(Size::Xs)))
                     .children(opt.icon.clone().map(|icon| Icon::new(icon).size(Size::S)))
-                    .child(div().min_w_0().truncate().child(opt.label.clone()))
+                    .child(div().min_w_0().cut().child(opt.label.clone()))
             }
         }).collect::<Vec<_>>();
 

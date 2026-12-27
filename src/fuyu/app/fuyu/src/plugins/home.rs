@@ -1,8 +1,10 @@
+mod adjust;
 mod save;
 
 use std::{
     path::PathBuf,
     rc::{Rc, Weak},
+    sync::{self, Arc},
 };
 
 use app_kernel::{Kernel, Plugin, Preferences, Status, Why};
@@ -12,6 +14,7 @@ use app_shell_settings::widget_target::Place as WidgetPlace;
 use app_shell_ui::{
     HeaderEntry, Island, PageEntry, Standing,
     board::{Board, BoardDeed, BoardHost, Piece, WidgetKind, welcome::{Action, Inventory, Welcome}},
+    restoration::Subscription,
 };
 use fuyu_api::{Point, PointEntry};
 use futures::channel::mpsc::UnboundedSender;
@@ -66,6 +69,7 @@ const USUAL: [(&str, WidgetSize); 29] = {
 };
 
 pub(super) type OldLayout = Box<dyn FnOnce() -> Option<String> + Send>;
+pub(super) type Subscribe = Box<dyn Fn(sync::Weak<()>) -> Option<Subscription>>;
 
 pub struct Kept {
     layout: Option<Layout>,
@@ -75,22 +79,25 @@ pub struct Kept {
 
 pub(super) struct Home {
     board: Entity<Board>,
+    _owner: Arc<()>,
     save: save::State,
     old: Option<String>,
     chosen: bool,
     seen: bool,
 }
 
-impl Home {
-    fn new(board: Entity<Board>) -> Self {
-        let save = save::State::new(board.entity_id());
-        Self { board, save, old: None, chosen: false, seen: false }
-    }
-}
-
-struct Shelf(Weak<Bridge>, EntityId);
+struct Shelf(Weak<Bridge>, EntityId, sync::Weak<()>);
 
 impl BoardHost for Shelf {
+    fn restoration(&self, board: EntityId) -> Option<Subscription> {
+        if board != self.1 || self.2.strong_count() == 0 {
+            return None;
+        }
+        let bridge = self.0.upgrade()?;
+        let subscribe = bridge.restoration.get()?;
+        subscribe(self.2.clone())
+    }
+
     fn widget(&self, piece: &Piece, window: &mut Window, cx: &mut App) -> AnyElement {
         let inside = self.0.upgrade().and_then(|bridge| {
             let picture = bridge.faces.borrow().previews.contains(&window.window_handle().window_id());
@@ -160,20 +167,27 @@ fn inventory(plugins: &[Plugin]) -> Inventory {
 }
 
 impl Bridge {
-    fn new_board(&self, window: &mut Window, cx: &mut App) -> Entity<Board> {
-        cx.new(|cx| {
-            let host = Rc::new(Shelf(self.me.clone(), cx.entity_id()));
+    pub(crate) fn on_restoration(&self, subscribe: impl Fn(sync::Weak<()>) -> Option<Subscription> + 'static) {
+        self.restoration.get_or_init(|| Box::new(subscribe));
+    }
+
+    fn new_home(&self, window: &mut Window, cx: &mut App) -> Home {
+        let owner = Arc::new(());
+        let board = cx.new(|cx| {
+            let host = Rc::new(Shelf(self.me.clone(), cx.entity_id(), Arc::downgrade(&owner)));
             let mut board = Board::new(host, Layout::default(), window, cx);
             board.set_shown(false, cx);
             board
-        })
+        });
+        let save = save::State::new(board.entity_id());
+        Home { board, _owner: owner, save, old: None, chosen: false, seen: false }
     }
 
     #[cfg_attr(test, allow(dead_code))]
     pub fn begin_home(&self, send: impl Fn(Action) + 'static, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
-        let board = self.new_board(window, cx);
-        board.update(cx, |board, _| board.on_welcome(send));
-        *self.home.borrow_mut() = Some(Home::new(board));
+        let home = self.new_home(window, cx);
+        home.board.update(cx, |board, _| board.on_welcome(send));
+        *self.home.borrow_mut() = Some(home);
         island.set_pages(vec![self.home_entry()], cx);
     }
 
@@ -191,7 +205,7 @@ impl Bridge {
 
     pub(super) fn kept(&self, kept: Kept, island: &mut Island, window: &mut Window, cx: &mut Context<Island>) {
         let Kept { layout, old, store } = kept;
-        let mut home = self.home.take().unwrap_or_else(|| Home::new(self.new_board(window, cx)));
+        let mut home = self.home.take().unwrap_or_else(|| self.new_home(window, cx));
         if !home.chosen {
             home.chosen = layout.is_some();
             home.old = old;
@@ -285,13 +299,8 @@ impl Bridge {
     }
 
     pub(super) fn adjust_button(&self) -> AnyElement {
-        let board = self.board();
         let name = if self.chinese.get() { "调整布局" } else { "Edit layout" };
-        let button = Button::icon_only("fuyu-adjust", IconSource::Name("layout-grid".into()), name).on_press(move |_, cx| {
-            if let Some(board) = &board {
-                board.update(cx, |board, cx| board.edit(true, cx));
-            }
-        });
+        let button = Button::icon_only("fuyu-adjust", IconSource::Name("layout-grid".into()), name).on_press(adjust::press(self));
         div().child(button).into_any_element()
     }
 
@@ -343,5 +352,51 @@ mod tests {
         assert!(widgets(Some(r#"{"version":1,"panels":[{"id":"fuyu","items":[]}]}"#)).is_empty());
         let carried = r#"{"version":1,"panels":[{"id":"fuyu","items":[{"widget":"levels","size":"s"},{"widget":"battery","size":"m"}]}]}"#;
         assert_eq!(widgets(Some(carried)), ["levels"]);
+    }
+
+    struct Preview(Entity<Board>, Option<EntityId>);
+
+    impl gpui::Render for Preview {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let picture = Board::picture_of(&self.0, gpui::size(300.0, 160.0), window, cx);
+            self.1 = Some(picture.entity_id());
+            picture
+        }
+    }
+
+    #[gpui::test]
+    fn only_the_owning_board_can_subscribe_even_when_a_picture_keeps_its_host(cx: &mut gpui::TestAppContext) {
+        use app_shell_ui::restoration::{Notice, State};
+        use futures::{StreamExt, stream};
+
+        cx.update(|cx| app_kit::install(app_kit::Theme::new(&app_kit::Spec::default()), cx));
+        let (bridge, _) = Bridge::new(true);
+        let host = bridge.clone();
+        let island = cx.add_window(move |_, _| {
+            Island::new(host, Default::default(), Default::default(), app_shell_ui::Room { width: 1000.0, height: 700.0 })
+        });
+        bridge.on_restoration(|_| Some(Subscription {
+            initial: Notice { state: State::Starting, confirm: None, skip: None },
+            changes: stream::empty().boxed(),
+        }));
+        let rebuild = |cx: &mut gpui::TestAppContext| {
+            island.update(cx, |island, window, cx| bridge.begin_home(|_| {}, island, window, cx)).unwrap();
+            let here = bridge.home.borrow();
+            let home = here.as_ref().unwrap();
+            let shelf = Shelf(bridge.me.clone(), home.board.entity_id(), Arc::downgrade(&home._owner));
+            (home.board.clone(), shelf)
+        };
+        let (real, old) = rebuild(cx);
+        let shown = real.clone();
+        let preview = cx.add_window(move |_, _| Preview(shown, None));
+        cx.run_until_parked();
+        let picture = preview.update(cx, |preview, _, _| preview.1.unwrap()).unwrap();
+        assert!(old.restoration(real.entity_id()).is_some());
+        assert!(old.restoration(picture).is_none());
+        let (new, shelf) = rebuild(cx);
+        assert!(old.restoration(real.entity_id()).is_none());
+        assert!(old.restoration(new.entity_id()).is_none());
+        assert!(shelf.restoration(real.entity_id()).is_none());
+        assert!(shelf.restoration(new.entity_id()).is_some());
     }
 }

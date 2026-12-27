@@ -140,7 +140,7 @@ impl Catalog {
     }
 
     pub(super) fn check(&self, original: Option<&Self>, edit: &NoticeEdit) -> Result<(), NoticeSaveError> {
-        let verify = |plugin: &str, id: Option<&str>| {
+        for (plugin, id) in super::targets(edit) {
             let now = self.package(plugin, id).map_err(|state| match state {
                 Missing | Disabled => Conflict,
                 _ => Unavailable,
@@ -151,13 +151,6 @@ impl Catalog {
                     return Err(Conflict);
                 }
             }
-            Ok(())
-        };
-        for (plugin, id) in edit.sources.keys() {
-            verify(plugin, Some(id))?;
-        }
-        for plugin in edit.switches.keys().chain(edit.order.iter().flatten()) {
-            verify(plugin, None)?;
         }
         Ok(())
     }

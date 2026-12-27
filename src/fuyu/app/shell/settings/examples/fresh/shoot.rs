@@ -1,6 +1,7 @@
 mod find;
 mod home;
 mod plan;
+mod steps;
 
 use std::{
     cell::Cell,
@@ -70,6 +71,8 @@ fn start(words: &[String]) -> Done<()> {
     result.take().ok_or("出图前窗口已退出 / application exited before capturing the window")?
 }
 
+const CARRIED: &str = r#"{"fuyu_settings":1,"version":"0.6.0","parts":{"look":{"font_scale":1.1},"language":"en","settings-ground":"soft-light","tray":{"visible":true,"cards":[]}}}"#;
+
 fn draw(shown: WindowHandle<FreshSettings>, cx: &mut App) -> Done<()> {
     cx.update_window(shown.into(), |_, window, cx| {
         window.refresh();
@@ -104,11 +107,17 @@ async fn all(folder: &Path, jobs: Vec<(Shot, Preferences, std::path::PathBuf)>, 
 }
 
 fn target(shot: Shot, source: &Demo) -> Done<String> {
-    if shot.page.starts_with("home-") {
+    if shot.page.starts_with("home-") || shot.page == "drawer" {
         return Ok("home".to_owned());
     }
     if shot.sixty {
         return Ok(sixty::target(shot.page).to_owned());
+    }
+    if shot.page.starts_with("carry") {
+        return Ok("backup".to_owned());
+    }
+    if shot.page.starts_with("layout") {
+        return Ok("layout".to_owned());
     }
     let runtime = match shot.page {
         "node" => PluginRuntime::Node,
@@ -123,16 +132,21 @@ fn target(shot: Shot, source: &Demo) -> Done<String> {
 }
 
 async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut AsyncApp) -> Done<Vec<(Shot, BgraImage)>> {
-    let Shot { lang, ground, size: (width, height), .. } = shot;
+    let Shot { lang, size: (width, height), .. } = shot;
     let mut source = if shot.find {
         find::demo(shot.page)?
     } else if shot.sixty {
         sixty::demo(shot.page)
     } else {
-        Demo::new(false, shot.page != "node")
+        Demo::new(shot.page == "layout-empty", shot.page != "node")
     };
+    if !shot.sixty && shot.page.starts_with("layout") && shot.page != "layout-empty" {
+        source.places = Some(sixty::places(&source.facts().cards));
+    }
     let samples = if shot.page.starts_with("home") {
         items::setup(&mut source, shot.page, &bar)
+    } else if matches!(shot.page, "look" | "bar" | "panel" | "motion") {
+        items::setup(&mut source, "rich", &bar)
     } else {
         Vec::new()
     };
@@ -145,8 +159,8 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
             (true, "blocks", Lang::Zh) => Lang::En,
             _ => lang,
         };
-        let font_scale = if shot.page == "home-long" { 1.25 } else { 1.0 };
-        Theme::new(&Spec { lang: initial, look: ground.look(), font_scale, ..Spec::default() }).install(cx);
+        let font_scale = if shot.is_big || shot.page == "home-long" { 1.25 } else { 1.0 };
+        Theme::new(&Spec { lang: initial, font_scale, ..Spec::default() }).install(cx);
         let island = match shot.page {
             "home-offline" => None,
             "home-conflict" => Some(crate::island::made(lang, &samples, source.island().0, cx)),
@@ -170,6 +184,16 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
             return find::search(shot, view, window, cx);
         };
         view.go(target.into(), window, cx);
+        if shot.page == "backup" || shot.page.starts_with("carry") {
+            view.capture_backups(items::backups(), cx);
+        }
+        if shot.page.starts_with("carry") {
+            let folder = std::env::temp_dir().join("fuyu-carry");
+            std::fs::create_dir_all(&folder)?;
+            let path = folder.join(format!("{}.json", shot.page));
+            std::fs::write(&path, if shot.page == "carry-other" { "{}" } else { CARRIED })?;
+            view.capture_carry(&path, shot.page == "carry-done", cx);
+        }
         if shot.sixty && let Some((filter, query)) = sixty::filter(shot.page) {
             let mut place = serde_json::to_value(view.bookmark(window, cx))?;
             place["filter"] = filter.into();
@@ -187,7 +211,7 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
         Ok(())
     }))??;
     if shot.find && shot.page == "blocks" {
-        cx.update(|cx| Theme::new(&Spec { lang, look: ground.look(), ..Spec::default() }).install(cx));
+        cx.update(|cx| Theme::new(&Spec { lang, ..Spec::default() }).install(cx));
     }
     let frames = if loading { 0 } else { 5 };
     for _ in 0..frames {
@@ -197,6 +221,32 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
     if shot.page.starts_with("home-") {
         home::prepare(shown, shot, prefs, cx).await?;
     }
+    if shot.page == "drawer" {
+        cx.update(|cx| shown.update(cx, |view, _, cx| view.open_drawer(cx)))?;
+        for _ in 0..4 {
+            cx.update(|cx| draw(shown, cx))?;
+            cx.background_executor().timer(frame).await;
+        }
+    }
+    if let Some(keys) = layout_keys(shot.page) {
+        cx.update(|cx| shown.update(cx, |view, window, cx| view.focus_places(window, cx)))?;
+        for &key in keys {
+            cx.update(|cx| {
+                draw(shown, cx)?;
+                let keystroke = gpui::Keystroke::parse(key)?;
+                cx.update_window(shown.into(), |_, window, cx| {
+                    window.dispatch_keystroke(keystroke.clone(), cx);
+                    window.dispatch_event(KeyUpEvent { keystroke }.to_platform_input(), cx);
+                })?;
+                Done::Ok(())
+            })?;
+            cx.background_executor().timer(frame).await;
+        }
+        for _ in 0..3 {
+            cx.update(|cx| draw(shown, cx))?;
+            cx.background_executor().timer(frame).await;
+        }
+    }
     if let Some(key) = shot.key {
         cx.update(|cx| find::press(shown, key, cx))?;
         for _ in 0..3 {
@@ -204,6 +254,7 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
             cx.background_executor().timer(frame).await;
         }
     }
+    steps::walk(shown, cx).await?;
     let mut pictures = Vec::new();
     if shot.sixty && let Some((start, keys)) = sixty::keys(shot.page) {
         let mut walk = Walk { shown, shot, frame, keys: Vec::new(), pictures: &mut pictures };
@@ -248,6 +299,14 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
         pictures.push((shot, picture));
         Done::Ok(pictures)
     })
+}
+
+fn layout_keys(page: &str) -> Option<&'static [&'static str]> {
+    match page {
+        "layout-keys" => Some(&["right", "right", "down", "down"]),
+        "layout-menu" => Some(&["down", "end", "enter"]),
+        _ => None,
+    }
 }
 
 struct Walk<'a> {

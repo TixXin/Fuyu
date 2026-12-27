@@ -46,7 +46,13 @@ impl Island {
 
     fn can_turn(&self) -> bool {
         self.is_open() && !self.is_hidden() && !self.popups.is_open() && !self.resize.menu
-            && !self.away.pressing && !self.put.is_dragging()
+            && !self.away.pressing && !self.put.is_dragging() && !self.resizing()
+    }
+
+    pub(super) fn reset_page_gestures(&mut self) {
+        self.swipe = Default::default();
+        self.paging.wheel = Wheel::default();
+        self.paging.leave();
     }
 
     pub(super) fn cancel_page_waits(&mut self) {

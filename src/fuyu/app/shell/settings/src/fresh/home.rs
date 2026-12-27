@@ -1,12 +1,17 @@
 mod board;
 mod edit;
+mod idle;
+mod link;
 mod panel;
 mod save;
+mod tabs;
+mod tuck;
 
-use std::{rc::Rc, sync::Arc, time::Duration};
+use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
 
 use app_kit::{
-    Size, Theme,
+    Lang, Opt, Size, Theme, Tween,
+    choice::Choice,
     desk_card::{DeskCard, Wall},
     group_order::{GroupOrder, OrderSpec},
     side_shell::SideShell,
@@ -17,8 +22,8 @@ use app_shell_native::wallpaper::{self, Picture};
 use app_shell_core::bar::items::Placement;
 use app_shell_ui::{BarFrame, Island};
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, ImageFrame, InteractiveElement, IntoElement,
-    ParentElement, RenderImage, SharedString, StatefulInteractiveElement, Styled, Task, Window,
+    AnyElement, App, AppContext, Bounds, Context, Entity, ImageFrame, InteractiveElement, IntoElement,
+    ParentElement, Pixels, RenderImage, SharedString, StatefulInteractiveElement, Styled, Task, Window,
     canvas, div, px,
 };
 
@@ -29,6 +34,10 @@ use crate::Word;
 const TALLEST: f32 = 392.0;
 const SHORTEST: f32 = 128.0;
 const SHARE: f32 = 0.62;
+const SHARE_CLOSED: f32 = 0.45;
+const RESERVE: f32 = 298.0;
+const SHORT: f32 = 450.0;
+const WIDEST: f32 = super::body::FORM_WIDTH;
 const LONGEST: u32 = 2048;
 const OPEN: &str = "open";
 const CLOSED: &str = "closed";
@@ -38,9 +47,11 @@ pub(super) struct Stage {
     wall: Wall,
     _reading: Task<()>,
     order: Entity<GroupOrder>,
+    tabs: tabs::Tabs,
     board: Board,
     measured: Option<BarFrame>,
     drag: Option<Drag>,
+    pending: Option<save::Pending>,
     busy: bool,
     unreadable: bool,
     committed: Option<Vec<Placement>>,
@@ -49,6 +60,11 @@ pub(super) struct Stage {
     feedback: Option<Feedback>,
     detail: Option<SharedString>,
     revision: u64,
+    aim: Option<SharedString>,
+    desk_at: Rc<Cell<Bounds<Pixels>>>,
+    is_out: bool,
+    sliding: Task<()>,
+    idle: Vec<String>,
 }
 
 fn image(picture: Picture) -> Option<Arc<RenderImage>> {
@@ -58,6 +74,18 @@ fn image(picture: Picture) -> Option<Arc<RenderImage>> {
 }
 
 impl Stage {
+    pub(super) fn is_open(&self, cx: &App) -> bool {
+        self.island.as_ref().is_some_and(|island| island.read(cx).is_open())
+    }
+
+    pub(super) const fn has_undo(&self) -> bool {
+        self.undo.is_some()
+    }
+
+    pub(super) const fn has_tabs_undo(&self) -> bool {
+        self.tabs.has_undo()
+    }
+
     pub(super) fn new(real: Option<&Entity<Island>>, hidden: bool, window: &mut Window, cx: &mut Context<FreshSettings>) -> Self {
         let island = real.map(|real| Island::picture_of(real, cx));
         if let Some(picture) = &island {
@@ -67,16 +95,18 @@ impl Stage {
         }
         let order = cx.new(|cx| GroupOrder::new(OrderSpec::default(), window, cx));
         cx.subscribe_in(&order, window, FreshSettings::ordered).detach();
+        cx.subscribe_in(&order, window, FreshSettings::hinted).detach();
         let (wall, reading) = if hidden {
             (Wall::Drawn, Task::ready(()))
         } else {
             (Wall::Coming, Self::wallpaper(cx))
         };
         Self {
-            island, wall, order, _reading: reading,
+            island, wall, order, tabs: tabs::Tabs::new(window, cx), _reading: reading,
             board: Board::default(),
             measured: None,
             drag: None,
+            pending: None,
             busy: false,
             unreadable: false,
             committed: None,
@@ -85,6 +115,11 @@ impl Stage {
             feedback: None,
             detail: None,
             revision: 0,
+            aim: None,
+            desk_at: Rc::default(),
+            is_out: false,
+            sliding: Task::ready(()),
+            idle: Vec::new(),
         }
     }
 
@@ -101,6 +136,7 @@ impl Stage {
     }
 
     pub(super) fn let_go(&mut self, cx: &mut App) {
+        self.pending = None;
         self.preview(None, cx);
         if let Wall::Picture(image) = std::mem::take(&mut self.wall) {
             cx.drop_image(image, None);
@@ -109,39 +145,106 @@ impl Stage {
 }
 
 impl FreshSettings {
-    pub(super) fn home(&self, theme: &Rc<Theme>, window: &Window, cx: &Context<Self>) -> AnyElement {
+    fn bare_desk(&self, tall: f32, cx: &App) -> DeskCard {
+        DeskCard::new("desk", Word::StageName.shared(Theme::of(cx).lang), tall).wall(self.stage.wall.clone())
+    }
+
+    fn desk(&self, theme: &Rc<Theme>, tall: f32, has_dock: bool, window: &Window, cx: &Context<Self>) -> DeskCard {
         let lang = theme.lang;
+        let one = f32::from(window.rem_size()) / 16.0;
+        let mut card = self.bare_desk(tall, cx);
+        let Some(island) = &self.stage.island else { return card };
+        let is_open = island.read(cx).is_open();
+        let dock = if has_dock { DeskCard::DOCK } else { 0.0 };
+        let (drawn, turned, pressed) = (island.clone(), island.clone(), island.clone());
+        card = card.picture(self.picture_theme(cx), move |size, _, cx| {
+            let room = (f32::from(size.width), f32::from(size.height) - dock * one);
+            drawn.update(cx, |island, cx| island.draw_picture_in(room, cx));
+            drawn.clone().into_any_element()
+        });
+        if !has_dock {
+            return card;
+        }
+        card = card
+            .option(CLOSED, Word::StageClosed.shared(lang))
+            .option(OPEN, Word::StageOpen.shared(lang))
+            .picked(if is_open { OPEN } else { CLOSED })
+            .on_pick(move |id, window, cx| {
+                turned.update(cx, |island, cx| island.show_picture_open(id == OPEN, window, cx));
+            });
+        let Some(at) = island.read(cx).outline_drawn() else { return card };
+        let card = self.link_desk(card, theme, window, cx);
+        let word = if is_open { Word::StagePressToClose } else { Word::StagePressToOpen };
+        card.spot(at, word.shared(lang), move |window, cx| {
+            pressed.update(cx, |island, cx| island.show_picture_open(!is_open, window, cx));
+        })
+    }
+
+    fn is_short(window: &Window) -> bool {
+        let one = f32::from(window.rem_size()) / 16.0;
+        f32::from(window.viewport_size().height) / one - Strip::HEIGHT < SHORT
+    }
+
+    pub(super) fn stage_choice(&self, lang: Lang, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
+        let island = self.stage.island.as_ref().filter(|_| Self::is_short(window))?.clone();
+        let options = [(CLOSED, Word::StageClosed), (OPEN, Word::StageOpen)].map(|(id, word)| Opt::new(id, word.shared(lang)));
+        let now = if island.read(cx).is_open() { OPEN } else { CLOSED };
+        let choice = Choice::new("stage", Word::StageName.shared(lang), options).picked([now]).on_pick(move |picks, window, cx| {
+            let open = picks.first().is_some_and(|id| id.as_ref() == OPEN);
+            island.update(cx, |island, cx| island.show_picture_open(open, window, cx));
+        });
+        Some(div().flex_none().child(choice).into_any_element())
+    }
+
+    pub(super) fn turn_stage(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let open = match self.at.as_ref() {
+            "panel" => true,
+            crate::pages::LOOK | "bar" | "tuck" => false,
+            _ => return,
+        };
+        self.show_stage(open, window, cx);
+    }
+
+    pub(super) fn show_stage(&self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(island) = &self.stage.island {
+            island.update(cx, |island, cx| island.show_picture_open(open, window, cx));
+        }
+    }
+
+    pub(super) fn stage_strip(&self, theme: &Rc<Theme>, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
+        self.stage.island.as_ref()?;
+        if self.at == "tuck" {
+            return self.tuck_strip(theme, cx);
+        }
+        let (tall, has_dock): (f32, bool) = match self.at.as_ref() {
+            crate::pages::LOOK | "bar" => (104.0, false),
+            "panel" => (268.0, false),
+            "motion" => (268.0, true),
+            _ => return None,
+        };
+        let one = f32::from(window.rem_size()) / 16.0;
+        let sheet = f32::from(window.viewport_size().height) / one - Strip::HEIGHT;
+        let tall = tall.min(sheet * 0.42);
+        Some(div().flex_none().px(unit(SideShell::INSET)).pt(unit(if sheet < 450.0 { 12.0 } else { 20.0 }))
+            .child(div().w_full().max_w(unit(super::body::FORM_WIDTH)).mx_auto().child(self.desk(theme, tall, has_dock, window, cx)))
+            .into_any_element())
+    }
+
+    pub(super) fn home(&self, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let one = f32::from(window.rem_size()) / 16.0;
         let sheet = f32::from(window.viewport_size().height) / one - Strip::HEIGHT;
         let is_open = self.stage.island.as_ref().is_some_and(|island| island.read(cx).is_open());
-        let reserve = if is_open { 118.0 } else { 298.0 };
         let tall = if self.stage.island.is_none() {
             SHORTEST
         } else {
-            (sheet * SHARE).min(sheet - reserve).clamp(SHORTEST, TALLEST)
+            let share = window.use_keyed_state("desk-share", cx, |_, _| Tween::new(if is_open { SHARE } else { SHARE_CLOSED }));
+            let share = share.update(cx, |share, cx| {
+                share.aim(if is_open { SHARE } else { SHARE_CLOSED }, cx);
+                share.now(window, cx)
+            });
+            (sheet * share).min(sheet - RESERVE).clamp(SHORTEST, TALLEST)
         };
-        let mut card = DeskCard::new("desk", Word::StageName.shared(lang), tall).wall(self.stage.wall.clone());
-        if let Some(island) = &self.stage.island {
-            let (drawn, turned, pressed) = (island.clone(), island.clone(), island.clone());
-            card = card
-                .picture(Rc::clone(theme), move |size, _, cx| {
-                    let room = (f32::from(size.width), f32::from(size.height) - DeskCard::DOCK * one);
-                    drawn.update(cx, |island, cx| island.draw_picture_in(room, cx));
-                    drawn.clone().into_any_element()
-                })
-                .option(CLOSED, Word::StageClosed.shared(lang))
-                .option(OPEN, Word::StageOpen.shared(lang))
-                .picked(if is_open { OPEN } else { CLOSED })
-                .on_pick(move |id, window, cx| {
-                    turned.update(cx, |island, cx| island.show_picture_open(id == OPEN, window, cx));
-                });
-            if let Some(at) = island.read(cx).outline_drawn() {
-                let word = if is_open { Word::StagePressToClose } else { Word::StagePressToOpen };
-                card = card.spot(at, word.shared(lang), move |window, cx| {
-                    pressed.update(cx, |island, cx| island.show_picture_open(!is_open, window, cx));
-                });
-            }
-        }
+        let card = self.desk(theme, tall, self.stage.island.is_some() && !Self::is_short(window), window, cx);
         let scroll = self.scroll.clone();
         let wheel = div().absolute().inset_0()
             .on_scroll(move |event, window, cx| {
@@ -154,12 +257,12 @@ impl FreshSettings {
             });
         let desk = div().relative().flex_none().px(unit(SideShell::INSET))
             .pt(unit(if sheet < 450.0 { 12.0 } else { 24.0 }))
-            .child(card).child(wheel);
+            .child(div().relative().w_full().max_w(unit(WIDEST)).mx_auto().child(card).child(self.landing_watch(window, cx))).child(wheel);
         let bottom = if sheet < 450.0 { theme.space(Size::M) } else { unit(SideShell::INSET) };
         let editor = div().id("home-items").mt(theme.space(Size::M)).flex_1().min_h_0().w_full()
             .overflow_y_scroll().track_scroll(&self.scroll)
-            .child(div().px(unit(SideShell::INSET)).pt(theme.space(Size::M)).pb(bottom)
-                .child(self.items_panel(theme, is_open, cx)));
+            .child(div().px(unit(SideShell::INSET)).pt(theme.space(Size::M)).pb(bottom).child(div().w_full().max_w(unit(WIDEST)).mx_auto()
+                .child(if is_open { self.tabs_panel(theme, window, cx) } else { self.items_panel(theme, window, cx) })));
         let this = cx.weak_entity();
         let measured = canvas(|_, _, _| (), move |_, (), window, cx| {
             let changed = this.read_with(cx, |view, cx| {
@@ -175,6 +278,7 @@ impl FreshSettings {
                 });
             }
         }).absolute().inset_0();
-        div().relative().size_full().flex().flex_col().child(desk).child(editor).child(measured).into_any_element()
+        div().relative().size_full().flex().flex_col().child(desk).child(editor)
+            .children(self.topic_feedback(theme, cx).map(super::body::docked)).child(measured).into_any_element()
     }
 }

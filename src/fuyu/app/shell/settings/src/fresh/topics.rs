@@ -1,0 +1,401 @@
+use std::time::Duration;
+
+use app_kit::{
+    Lang, Size, Theme, Tone,
+    button::Button,
+    empty::{Empty, EmptyKind},
+    entry::Entry,
+    form::{FormEvent, FormSpec, Section, Value},
+    icon::Icon,
+    stack::{Fill, Stack},
+    text::Text,
+    unit,
+};
+use futures::{StreamExt, channel::mpsc::unbounded};
+use gpui::{
+    AnyElement, AppContext, Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
+    StatefulInteractiveElement, Styled, Task, Window, div,
+};
+
+use super::{FreshSettings, before::Before, pages, undo::UndoOf};
+use crate::{
+    Source, Watching, Word, commands, deputy, desktop,
+    pages::{self as old, NETWORK, PERMISSIONS, PROVIDERS, SHORTCUTS},
+    permissions, phones, proxy, startup, updates,
+};
+
+struct Done {
+    page: SharedString,
+    key: SharedString,
+    title: SharedString,
+    from: Option<Before>,
+    undone: bool,
+}
+
+const MANY: usize = 16;
+const HOME_PAGE: &str = "fuyu#home";
+const ROWS: [&str; 4] = ["desktop/card/", "tray/card/", "island/wing_page/", "island/collapse_by_page."];
+
+#[derive(Default)]
+pub(super) struct Topics {
+    done: Option<Done>,
+    replay: Option<Task<()>>,
+    watching: Option<(Watching, Task<()>)>,
+}
+
+fn note(page: &str) -> Option<Word> {
+    Some(match page {
+        "bar" => Word::NoteClosed,
+        "panel" => Word::NotePanel,
+        "motion" => Word::NoteMotion,
+        pages::CLOSING => Word::NoteClosing,
+        "tuck" => Word::NoteTuck,
+        "yielding" => Word::NoteApps,
+        _ => return None,
+    })
+}
+
+impl FreshSettings {
+    fn topic_sections(&self, lang: Lang) -> Vec<Section> {
+        if self.at == pages::HOME {
+            return self.idle_sections(lang);
+        }
+        let now = self.known.now(lang);
+        let mut sections: Vec<_> = pages::sources(&self.at).iter().filter_map(|id| old::find(id)).flat_map(|page| page.sections(&now)).collect();
+        for section in &mut sections {
+            section.fields.retain(|field| pages::stays(&self.at, &field.key) && !pages::is_placed_at_home(&field.key) && !Self::is_in_about_head(&field.key) && (self.at != SHORTCUTS || !pages::is_paging(&field.key)));
+        }
+        if self.at == pages::OPEN_PANEL && let Some(look) = old::find(old::LOOK) {
+            sections.extend(look.sections(&now).into_iter().map(|mut section| {
+                section.fields.retain(|field| pages::is_corner(&field.key));
+                section
+            }));
+        }
+        if self.at == pages::BEHAVIOR && let Some(keys) = old::find(SHORTCUTS) {
+            sections.extend(keys.sections(&now).into_iter().map(|mut section| {
+                section.fields.retain(|field| pages::is_paging(&field.key));
+                section
+            }));
+        }
+        sections.retain(|section| !section.fields.is_empty());
+        if self.at == pages::CLOSING && let Some(section) = sections.first_mut() {
+            section.title = SharedString::default();
+            section.hint = Word::ClosingHint.text(lang).replace("{}", &crate::island::usual_close(&self.known.island, lang)).into();
+        }
+        for section in &mut sections {
+            self.tidy_plugins(section, lang);
+        }
+        if self.at == old::WINGS && !crate::wings::is_on(&self.known.wings) && let Some(section) = sections.first_mut() {
+            section.hint = Word::WingsOffHint.text(lang).replace("{}", &self.known.facts.pages.len().to_string()).into();
+        }
+        if self.at == super::open_apps::PAGE {
+            self.offer_apps(&mut sections, lang);
+        }
+        if self.at == SHORTCUTS {
+            sections.sort_by_key(|section| section.fields.iter().all(|field| matches!(field.control, app_kit::form::Control::Toggle(_))));
+        }
+        sections
+    }
+
+    fn tidy_plugins(&self, section: &mut Section, lang: Lang) {
+        let place = |field: &app_kit::form::Field| ROWS.iter().find_map(|rows| field.key.strip_prefix(rows)).map(str::to_owned);
+        if section.fields.is_empty() || !section.fields.iter().all(|field| place(field).is_some()) {
+            return;
+        }
+        let facts = &self.known.facts;
+        for field in &mut section.fields {
+            let owner = place(field).map(|key| super::places::rows::owner(&key, &facts.cards)).unwrap_or_default();
+            if field.help.is_empty() && let Some(apart) = facts.card(&owner).and_then(|card| facts.told_apart(card, |_| true, lang)) {
+                field.help = apart;
+            }
+        }
+        section.fields.sort_by_cached_key(|field| (!field.key.ends_with(HOME_PAGE), self.order_of(&field.title, lang)));
+    }
+
+    pub(super) fn topic_spec(&self, lang: Lang) -> Option<FormSpec> {
+        if pages::sources(&self.at).is_empty() {
+            return None;
+        }
+        let sections = self.topic_sections(lang);
+        let grows = matches!(self.at.as_ref(), pages::CLOSING | old::DESKTOP | old::WINGS | old::TRAY);
+        let rows: usize = sections.iter().map(|section| section.fields.len()).sum();
+        Some(FormSpec {
+            name: pages::title(&self.at, &self.known.facts.cards, lang, &self.panels.layout),
+            sections,
+            search: self.at == SHORTCUTS || grows && rows > MANY,
+        })
+    }
+
+    pub(super) fn leave_topic(&mut self) {
+        self.topics.done = None;
+        self.topics.watching = None;
+        self.topics.replay = None;
+    }
+
+    pub(super) fn watch_topic(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.turn_stage(window, cx);
+        if self.at == old::TROUBLE {
+            self.read_report(window, cx);
+        }
+        if self.at == super::backup::PAGE {
+            self.read_backups(cx);
+        }
+        if self.at != PERMISSIONS || self.topics.watching.is_some() {
+            return;
+        }
+        let (tell, mut told) = unbounded();
+        let Some(watching) = self.source.watch_permissions(Box::new(move || drop(tell.unbounded_send(())))) else { return };
+        let follow = cx.spawn_in(window, async move |this, cx| {
+            while told.next().await.is_some() {
+                if this.update(cx, |this, cx| this.reload(cx)).is_err() {
+                    return;
+                }
+            }
+        });
+        self.topics.watching = Some((watching, follow));
+    }
+
+    pub(super) fn tell(&mut self, write: impl FnOnce(&dyn Source) -> Result<(), String> + Send + 'static, window: &mut Window, cx: &mut Context<Self>) {
+        self.changes += 1;
+        self.problem = None;
+        self.send(Box::new(move |source| write(source).map(|()| None)), cx);
+        self.fill(window, cx);
+        self.panels.look_again(&self.known, cx);
+    }
+
+    pub(super) fn topic_event(&mut self, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let before = match event {
+            FormEvent::Press(key) => self.before(key, None),
+            FormEvent::Change { .. } => None,
+        };
+        match event {
+            FormEvent::Press(key) if key.as_ref() == deputy::OFF => self.choose_deputy(None, window, cx),
+            FormEvent::Press(key) if key.as_ref() == proxy::SAVE => match self.known.save_proxy() {
+                Ok(write) => {
+                    self.tell(move |source| write(source).map(|_| ()), window, cx);
+                    self.remember(key.clone(), Word::TabNetwork.shared(Theme::of(cx).lang), before, cx);
+                }
+                Err(why) => self.say_problem(Word::NotSaved, why.text(Theme::of(cx).lang), cx),
+            },
+            FormEvent::Press(key) => {
+                if key.as_ref() == updates::CHECK {
+                    self.pick_update(window, cx);
+                }
+                if let Some(name) = key.strip_prefix(permissions::PREFIX) {
+                    self.open_permission(name.to_owned(), cx);
+                }
+            }
+            FormEvent::Change { key, value } => {
+                let lang = Theme::of(cx).lang;
+                let sections = self.topic_sections(lang);
+                let field = sections.iter().flat_map(|section| &section.fields).find(|field| field.key == *key);
+                let before = field.map(|field| (field.title.clone(), field.control.value()));
+                let whole = self.before(key, before.as_ref().and_then(|(_, from)| from.clone()));
+                let is_kept = self.topic_change(key, value, window, cx);
+                self.replay(window, cx);
+                if is_kept && let Some((title, from)) = before
+                    && from.as_ref() != Some(value)
+                    && key.as_ref() != proxy::PASSWORD
+                    && (!key.starts_with(proxy::PREFIX) || self.known.is_proxy_saved())
+                {
+                    self.remember(key.clone(), title, whole, cx);
+                }
+            }
+        }
+    }
+
+    fn replay(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if self.at != "motion" {
+            return;
+        }
+        self.topics.replay = Some(cx.spawn_in(window, async move |this, cx| {
+            for (open, wait) in [(true, 160), (false, 1400)] {
+                cx.background_executor().timer(Duration::from_millis(wait)).await;
+                let _ = this.update_in(cx, |this, window, cx| this.show_stage(open, window, cx));
+            }
+        }));
+    }
+
+    pub(super) fn forget_topic(&mut self) {
+        self.topics.done = None;
+    }
+
+    pub(super) fn remember(&mut self, key: SharedString, title: SharedString, from: Option<Before>, cx: &mut Context<Self>) {
+        self.forget_bar_undo();
+        self.topics.done = Some(Done { page: self.at.clone(), key, title, from, undone: false });
+        self.can_undo(UndoOf::Topic);
+        cx.notify();
+    }
+
+    pub(super) fn topic_change(&mut self, key: &str, value: &Value, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let text = || if let Value::Text(text) = value { Some(text.to_string()) } else { None };
+        if key == startup::KEY {
+            if let Value::Flag(on) = *value {
+                self.known.facts.at_login = Some(if on { crate::AtLogin::On } else { crate::AtLogin::Off });
+                self.tell(move |source| source.set_at_login(on), window, cx);
+                self.reload(cx);
+            }
+        } else if key == updates::CHANNEL {
+            let beta = text().as_deref() == Some("beta");
+            if let Some(news) = &mut self.known.facts.updates {
+                news.beta = beta;
+            }
+            self.tell(move |source| source.take_beta_updates(beta), window, cx);
+        } else if key == deputy::KEY {
+            self.choose_deputy(text().filter(|id| !id.is_empty()), window, cx);
+        } else if let Some(agent) = key.strip_prefix(deputy::HOOKS) {
+            let (Some(chosen), agent) = (text(), agent.to_owned()) else { return false };
+            if let Some(hook) = self.known.facts.hooks.iter_mut().find(|hook| hook.agent == agent) {
+                hook.taker = Some(chosen.clone());
+            }
+            self.tell(move |source| source.choose_hooks(&agent, &chosen), window, cx);
+        } else if let Some(public) = key.strip_prefix(phones::PREFIX) {
+            let (Value::Flag(may), public) = (value.clone(), public.to_owned()) else { return false };
+            if let Some(phone) = self.known.facts.phones.iter_mut().find(|phone| phone.public == public) {
+                phone.may_allow = may;
+            }
+            self.tell(move |source| source.let_phone_allow(&public, may), window, cx);
+        } else if let Some((plugin, command)) = commands::parts(key) {
+            let Some(keys) = text() else { return false };
+            return self.set_keys(plugin.to_owned(), command.to_owned(), keys, window, cx);
+        } else if let Some(write) = self.written(key, value) {
+            self.tell(move |source| write(source).map(|_| ()), window, cx);
+            if key.starts_with(desktop::PREFIX) {
+                self.reload(cx);
+            }
+            if pages::is_on_bar(key) {
+                self.idle_placed(window, cx);
+            }
+        } else {
+            self.problem = None;
+            self.fill(window, cx);
+            return false;
+        }
+        true
+    }
+
+    fn choose_deputy(&mut self, chosen: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        self.known.facts.deputy.chosen.clone_from(&chosen);
+        self.known.facts.deputy.lapsed = None;
+        self.tell(move |source| source.choose_deputy(chosen.as_deref()), window, cx);
+    }
+
+    fn set_keys(&mut self, plugin: String, command: String, keys: String, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let mut all = self.known.facts.commands.iter_mut();
+        let Some(known) = all.find(|one| one.plugin == plugin && one.id == command) else { return false };
+        known.key.clone_from(&keys);
+        known.not_free = None;
+        let kept = (keys != known.usual).then_some(keys);
+        self.tell(move |source| source.set_key(&plugin, &command, kept.as_deref()), window, cx);
+        self.reload(cx);
+        true
+    }
+
+    pub(super) fn pick_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::Stage;
+        let version = match self.known.facts.updates.as_ref().map(|news| &news.stage) {
+            Some(Stage::Idle) => None,
+            Some(Stage::Ready(version) | Stage::Portable(version)) => Some(version.clone()),
+            _ => return,
+        };
+        self.tell(move |source| {
+            source.pick_update(version);
+            Ok(())
+        }, window, cx);
+        self.reload(cx);
+    }
+
+    fn open_permission(&mut self, name: String, cx: &mut Context<Self>) {
+        self.problem = None;
+        cx.notify();
+        let source = std::sync::Arc::clone(&self.source);
+        cx.spawn(async move |this, cx| {
+            let opened = cx.background_spawn(async move { source.open_permission(&name) }).await;
+            if let Err(why) = opened {
+                let _ = this.update(cx, |this, cx| this.say_problem(Word::NotDone, &why, cx));
+            }
+        }).detach();
+    }
+
+    fn undo_topic(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut done) = self.topics.done.take().filter(|done| done.page == self.at && !done.undone) else { return };
+        let Some(from) = done.from.take() else { return };
+        if self.return_to(&done.key, from, window, cx) {
+            self.topics.done = Some(Done { undone: true, ..done });
+        }
+        cx.notify();
+    }
+
+    pub(super) fn has_topic_undo(&self) -> bool {
+        self.topics.done.as_ref().is_some_and(|done| done.page == self.at && !done.undone && done.from.is_some())
+    }
+
+    pub(super) fn topic_feedback(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        let done = self.topics.done.as_ref().filter(|done| done.page == self.at && self.problem.is_none())?;
+        let lang = theme.lang;
+        let word = if done.undone { Word::UndoneSetting } else { Word::SavedSetting };
+        let message: SharedString = format!("{} · {}", done.title, word.text(lang)).into();
+        let this = cx.weak_entity();
+        let undo = (!done.undone && done.from.is_some()).then(|| {
+            Button::new("undo-topic", Word::UndoSetting.shared(lang)).size(Size::S).icon("undo-2").shortcut(self.undo_keys(UndoOf::Topic, cx)).on_press(move |window, cx| {
+                let _ = this.update(cx, |this, cx| this.undo_topic(window, cx));
+            })
+        });
+        Some(div().id("topic-feedback").role(Role::Status).aria_label(message.clone()).w_full().flex().items_center().gap(theme.space(Size::S))
+            .child(div().flex_1().min_w_0().child(Text::plain("result", message).size(Size::S).paint(Tone::Dim).lines(1)))
+            .children(undo)
+            .into_any_element())
+    }
+
+    pub(super) fn topic_links(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        let mut rows = pages::inside(&self.at).peekable();
+        rows.peek()?;
+        let lang = theme.lang;
+        let links = rows.map(|(id, icon, word, _)| {
+            let this = cx.weak_entity();
+            Entry::new(id, word.shared(lang))
+                .icon(icon)
+                .note(note(id).map(|note| note.shared(lang)).unwrap_or_default())
+                .after(Icon::new("chevron-right").size(Size::S).paint(Tone::Dim))
+                .on_press(move |window, cx| {
+                    let _ = this.update(cx, |this, cx| this.enter(id.into(), window, cx));
+                })
+                .into_any_element()
+        });
+        let tiles = links.enumerate().map(|(at, link)| div().flex_1().min_w(unit(200.0)).child(Stack::new(("inside", at)).fill(Fill::Card).child(link)));
+        Some(div().w_full().flex().flex_wrap().gap(theme.space(Size::M)).children(tiles).into_any_element())
+    }
+
+    pub(super) fn to_tabs(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+        let this = cx.weak_entity();
+        let entry = Entry::new("to-tabs", Word::TabsTitle.shared(theme.lang)).icon("house").note(Word::TabsAtHome.shared(theme.lang))
+            .after(Icon::new("chevron-right").size(Size::S).paint(Tone::Dim))
+            .on_press(move |window, cx| {
+                let _ = this.update(cx, |this, cx| {
+                    this.enter(pages::HOME.into(), window, cx);
+                    this.show_stage(true, window, cx);
+                });
+            });
+        Stack::new("to-tabs").fill(Fill::Card).child(entry).into_any_element()
+    }
+
+    pub(super) fn topic_empty(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {
+        let (title, hint) = match self.at.as_ref() {
+            PROVIDERS => (Word::NoHandlers, Some(Word::NoHandlersHint)),
+            PERMISSIONS => (Word::NoPermissions, None),
+            NETWORK => (Word::ReadFailed, None),
+            _ => return div().into_any_element(),
+        };
+        let mut empty = Empty::new("nothing", EmptyKind::Nothing, title.shared(lang));
+        if let Some(hint) = hint {
+            empty = empty.hint(hint.shared(lang));
+        }
+        if self.at == PROVIDERS {
+            let this = cx.weak_entity();
+            empty = empty.action(Button::new("market", Word::BrowseMarket.shared(lang)).on_press(move |window, cx| {
+                let _ = this.update(cx, |this, cx| this.enter(old::MARKET.into(), window, cx));
+            }));
+        }
+        div().pt(unit(40.0)).child(empty).into_any_element()
+    }
+}

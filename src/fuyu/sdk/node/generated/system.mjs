@@ -181,6 +181,8 @@ export default {
   "system.input.selection.Selection": ["enum",{"text":["object",{"text":"String","cut?":"bool"}],"nothing":null,"elevated":null,"unsaved":null,"busy":null,"unpermitted":null},"got"],
   "system.integration.appearance.Look": ["object",{"theme?":"system.integration.appearance.Theme","accent?":["option","u32"],"reduceMotion?":"bool","highContrast?":"bool","locale?":"String"}],
   "system.integration.appearance.Theme": ["enum",{"light":null,"dark":null},null],
+  "system.integration.dialog.OpenFiles": ["object",{"multiple?":"bool"}],
+  "system.integration.dialog.SaveFile": ["object",{"name":"String"}],
   "system.integration.notify.post.Post": ["object",{"id?":"String","title?":"String","body?":"String","buttons?":["array","system.integration.notify.post.Button"],"image?":["option","String"],"silent?":"bool"}],
   "system.integration.notify.post.Button": ["object",{"id":"String","label":"String"}],
   "system.integration.notify.post.Quiet": ["object",{"access":"system.integration.notify.Access","quiet?":["option","bool"],"hideLocked?":["option","bool"]}],

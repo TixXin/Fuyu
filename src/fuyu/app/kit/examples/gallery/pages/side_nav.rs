@@ -1,4 +1,4 @@
-use app_kit::{side_nav::{NavItem, NavSection, NavState, SideNav}, unit};
+use app_kit::{Tone, side_nav::{NavItem, NavMark, NavSection, NavState, SideNav}, unit};
 use gpui::{App, AppContext, ParentElement, Styled, Window, div};
 
 use super::{State, say, state};
@@ -20,7 +20,7 @@ pub fn states(_: &mut Window, cx: &mut App) -> Vec<State> {
         state("groups that fold and one at the bottom", move |_, cx| {
             let pages = NavSection::new([
                 NavItem::new("home", say(cx, "首页", "Home")).icon("house"),
-                NavItem::new("look", say(cx, "外观", "Appearance")).icon("palette"),
+                NavItem::new("look", say(cx, "外观", "Appearance")).icon("palette").mark(Some(NavMark { count: 2, tone: Tone::Danger, says: say(cx, "2 个出了问题", "2 need attention") })),
                 NavItem::new("keys", say(cx, "快捷键", "Shortcuts")).icon("keyboard"),
             ]);
             let core = NavSection::new([

@@ -1,6 +1,6 @@
 use gpui::{App, Entity, SharedString};
 
-use crate::{control::{Draw, Opt}, input::Limits, live::Live, theme::Tone, words::Lang};
+use crate::{control::{Draw, Opt}, input::Limits, live::Live, theme::Tone, words::{Lang, Word}};
 
 use super::order::ordered;
 
@@ -45,6 +45,25 @@ pub enum Control {
     AutoColor { value: SharedString },
     Limited { value: SharedString, placeholder: SharedString, max: usize, lines: usize },
     Custom(Draw),
+}
+
+const BESIDE_OPTIONS: usize = 4;
+const BESIDE_LETTERS: usize = 32;
+const USUAL_LETTERS: usize = 18;
+const MOST_LETTERS: usize = 28;
+
+fn letters(option: &Opt) -> usize {
+    option.label.chars().map(|letter| if letter.is_ascii() { 1 } else { 2 }).sum()
+}
+
+pub(super) fn select_width(options: &[Opt]) -> f32 {
+    let longest = options.iter().map(letters).max().unwrap_or_default().min(MOST_LETTERS);
+    180.0 + longest.saturating_sub(USUAL_LETTERS) as f32 * 7.0
+}
+
+fn fits_beside(options: &[Opt]) -> bool {
+    let letters: usize = options.iter().map(letters).sum();
+    options.len() <= BESIDE_OPTIONS && letters <= BESIDE_LETTERS
 }
 
 impl Control {
@@ -105,7 +124,20 @@ impl Control {
         }
     }
 
+    fn says(&self, value: &Value, lang: Lang) -> Option<String> {
+        match (self, value) {
+            (Self::Toggle(_), Value::Flag(on)) => Some(if *on { Word::ValueOn } else { Word::ValueOff }.text(lang).to_owned()),
+            (Self::Slider { unit, .. }, Value::Number(number)) => Some(format!("{}{unit}", (number * 100.0).round() / 100.0)),
+            (Self::Number { .. }, Value::Number(number)) => Some(number.to_string()),
+            (Self::Choice { options, .. } | Self::Select { options, .. }, Value::Text(id)) => options.iter().find(|option| option.id == *id).map(|option| option.label.to_string()),
+            _ => None,
+        }
+    }
+
     pub(crate) fn below(&self) -> bool {
+        if let Self::Choice { options, cards: false, .. } = self {
+            return !fits_beside(options);
+        }
         matches!(self, Self::Choice { .. } | Self::Multi { .. } | Self::Items { .. } | Self::Strings { .. } | Self::SearchMulti { .. } | Self::Long { .. } | Self::Path { .. } | Self::Switches { .. } | Self::Custom(_) | Self::Records { .. } | Self::Files { .. } | Self::Embed { .. } | Self::Limited { lines: 2.., .. })
     }
 
@@ -126,11 +158,12 @@ pub struct Field {
     pub default: Option<Value>,
     pub blocked: SharedString,
     pub new: bool,
+    pub beside: bool,
 }
 
 impl Field {
     pub fn new(key: impl Into<SharedString>, title: impl Into<SharedString>, control: Control) -> Self {
-        Self { key: key.into(), title: title.into(), help: SharedString::default(), control, default: None, blocked: SharedString::default(), new: false }
+        Self { key: key.into(), title: title.into(), help: SharedString::default(), control, default: None, blocked: SharedString::default(), new: false, beside: false }
     }
 
     pub fn help(mut self, help: impl Into<SharedString>) -> Self {
@@ -151,6 +184,11 @@ impl Field {
     pub fn newly(mut self) -> Self {
         self.new = true;
         self
+    }
+
+    pub fn turn(&self, lang: Lang) -> Option<String> {
+        let (from, to) = (self.control.says(&self.control.value()?, lang)?, self.control.says(self.default.as_ref()?, lang)?);
+        Some(Word::TurnsBack.text(lang).replace("{from}", &from).replace("{to}", &to))
     }
 
     pub fn changed(&self) -> bool {
@@ -178,14 +216,16 @@ pub struct FormSpec {
     pub search: bool,
 }
 
-pub(crate) fn found(sections: &[Section], query: &str) -> Vec<(usize, Vec<usize>)> {
+pub type Sounds = fn(&str, &str) -> bool;
+
+pub(crate) fn found(sections: &[Section], query: &str, sounds: Option<Sounds>) -> Vec<(usize, Vec<usize>)> {
     let words: Vec<_> = query.to_lowercase().split_whitespace().map(str::to_owned).collect();
     sections
         .iter()
         .enumerate()
         .map(|(at, section)| {
             let title = section.title.to_lowercase();
-            let fields = section.fields.iter().enumerate().filter(|(_, field)| words.iter().all(|word| title.contains(word) || field.has(word))).map(|(at, _)| at).collect::<Vec<_>>();
+            let fields = section.fields.iter().enumerate().filter(|(_, field)| words.iter().all(|word| title.contains(word) || field.has(word) || sounds.is_some_and(|sounds| sounds(&section.title, word) || sounds(&field.title, word)))).map(|(at, _)| at).collect::<Vec<_>>();
             (at, fields)
         })
         .filter(|(at, fields)| !fields.is_empty() || (words.is_empty() && !sections[*at].title.is_empty()))

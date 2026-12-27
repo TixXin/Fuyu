@@ -169,20 +169,29 @@ fn hiding_the_window_counts_as_leaving(cx: &mut TestAppContext) {
     let mut bench = bench(cx);
     bench.move_to(BAR);
     bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Panel);
     bench.ask(|island, window, cx| {
         island.show(false, window, cx);
         island.show(false, window, cx);
     });
     bench.wait(1_000);
     assert_eq!(bench.face(), Face::Bar);
+    bench.deeds();
     bench.move_to(point(px(505.0), px(12.0)));
+    bench.keys("down");
+    assert!(!bench.ask(|island, _, _| island.is_open()));
+    bench.click(BAR);
     bench.wait(1_000);
     assert_eq!(bench.face(), Face::Bar);
+    assert!(bench.deeds().is_empty());
     bench.move_to(AWAY);
     bench.ask(|island, window, cx| island.show(true, window, cx));
+    bench.redraw();
+    assert_eq!(bench.face(), Face::Bar);
     bench.move_to(BAR);
     bench.wait(1_000);
     assert_eq!(bench.face(), Face::Panel);
+    assert!(bench.shows("inside a"));
 }
 
 #[gpui::test]
@@ -337,6 +346,7 @@ fn hiding_and_showing_the_island_does_not_reuse_a_leave(cx: &mut TestAppContext)
     let mut bench = leaving(cx);
     bench.ask(|island, window, cx| {
         island.show(false, window, cx);
+        island.pressed_outside(window, cx);
         island.show(true, window, cx);
     });
     bench.wait(600);

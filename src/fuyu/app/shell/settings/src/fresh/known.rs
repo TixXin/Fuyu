@@ -1,14 +1,16 @@
+use std::collections::BTreeMap;
+
 use app_kernel::Preferences;
 use app_kit::Lang;
 use app_shell_core::{
     desktop::settings::Saved,
-    settings::{IslandSettings, Language, LookSettings},
+    settings::{IslandSettings, Language},
     tray::TraySettings,
     wing::WingSettings,
 };
 
 use crate::{
-    Facts, MacSettings, Offer, Source,
+    Facts, FreshFacts, MacSettings, Offer, PluginPatchError, Source,
     pages::Now,
     proxy::{Draft, Proxy},
 };
@@ -16,31 +18,38 @@ use crate::{
 #[derive(Default)]
 pub(super) struct Known {
     pub(super) facts: Facts,
+    pub(super) plugins: BTreeMap<String, Result<super::plugin_edit::Owner, PluginPatchError>>,
     pub(super) notices: super::notices::Snapshot,
-    island: IslandSettings,
-    look: LookSettings,
+    pub(super) island: IslandSettings,
+    pub(super) look: super::appearance::Snapshot,
     pub(super) language: Language,
     pub(super) language_error: Option<String>,
     pub(super) island_off: bool,
     pub(super) visibility_error: Option<String>,
-    desktop: Saved,
-    tray: TraySettings,
-    tray_cards: Vec<Offer>,
-    wings: WingSettings,
-    mac: MacSettings,
-    proxy: Proxy,
-    draft: Draft,
+    pub(super) desktop: Saved,
+    pub(super) tray: TraySettings,
+    pub(super) tray_cards: Vec<Offer>,
+    pub(super) wings: WingSettings,
+    pub(super) mac: MacSettings,
+    pub(super) proxy: Proxy,
+    pub(super) draft: Draft,
 }
 
 impl Known {
     pub(super) fn read(source: &dyn Source) -> Self {
         let proxy = source.proxy().0;
         let (language, language_error) = source.language();
+        let FreshFacts { facts, snapshots } = source.fresh_facts();
+        let plugins = snapshots.into_iter().map(|(id, snapshot)| {
+            let owner = snapshot.and_then(|saved| super::plugin_edit::Owner::open(&facts, &id, saved));
+            (id, owner)
+        }).collect();
         Self {
-            facts: source.facts(),
+            facts,
+            plugins,
             notices: super::notices::Snapshot::read(source),
             island: source.island().0,
-            look: source.look().0,
+            look: source.read_look().into(),
             language,
             language_error,
             island_off: source.island_off(),
@@ -60,10 +69,14 @@ impl Known {
         self
     }
 
+    pub(super) fn is_proxy_saved(&self) -> bool {
+        self.draft == Draft::of(&self.proxy)
+    }
+
     pub(super) const fn now(&self, lang: Lang) -> Now<'_> {
         Now {
             island: &self.island,
-            look: &self.look,
+            look: &self.look.shown,
             language: self.language,
             desktop: &self.desktop,
             tray: &self.tray,

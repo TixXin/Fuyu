@@ -51,7 +51,7 @@ pub const PARTS: &[Part] = &[
         ],
     },
     Part {
-        title: ("快捷键", "Shortcuts"),
+        title: ("翻页键", "Keys that turn pages"),
         items: &[
             row(
                 "digits",

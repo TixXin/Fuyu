@@ -2,8 +2,10 @@ mod catalog;
 mod fields;
 mod patch;
 
-use app_kernel::Preferences;
-use app_shell_core::arbiter::notices::Notices;
+use std::collections::BTreeSet;
+
+use app_kernel::{Preferences, SettingsError};
+use app_shell_core::arbiter::notices::{Mode, NOTICES, Notices};
 
 use super::{Desk, ISLAND};
 use crate::{
@@ -14,12 +16,15 @@ use crate::{
 use catalog::Catalog;
 pub use catalog::NoticeSourceState;
 use fields::Fields;
+pub use fields::{NoticeSeconds, NoticeValue};
 use patch::Patch;
 
 type SourceKey = (String, String);
 
-fn needs_sources(edit: &NoticeEdit) -> bool {
-    !edit.sources.is_empty() || !edit.switches.is_empty() || edit.order.as_ref().is_some_and(|ids| !ids.is_empty())
+fn targets(edit: &NoticeEdit) -> impl Iterator<Item = (&str, Option<&str>)> {
+    let sources = edit.sources.keys().map(|(plugin, id)| (plugin.as_str(), Some(id.as_str())));
+    let plugins = edit.switches.keys().chain(edit.order.iter().flatten());
+    sources.chain(plugins.map(|plugin| (plugin.as_str(), None)))
 }
 
 #[derive(Clone)]
@@ -33,6 +38,18 @@ impl NoticeSnapshot {
         self.fields.display()
     }
 
+    pub fn paused(&self) -> NoticeValue<bool> {
+        self.fields.paused()
+    }
+
+    pub fn mode(&self) -> NoticeValue<Mode> {
+        self.fields.mode()
+    }
+
+    pub fn panel_seconds(&self) -> NoticeSeconds {
+        self.fields.panel_seconds()
+    }
+
     pub fn sources(&self) -> Option<&[Offer]> {
         self.catalog.as_ref().map(|catalog| catalog.offers.as_slice())
     }
@@ -43,7 +60,7 @@ impl NoticeSnapshot {
 
     pub fn check_sources(&self, latest: &Self, edit: &NoticeEdit) -> Result<(), NoticeSaveError> {
         patch::validate(edit)?;
-        if needs_sources(edit) {
+        if targets(edit).next().is_some() {
             let before = self.catalog.as_ref().ok_or(Unavailable)?;
             latest.catalog.as_ref().ok_or(Unavailable)?.check(Some(before), edit)?;
         }
@@ -57,7 +74,7 @@ impl NoticeSnapshot {
 }
 
 fn read(kept: &Preferences) -> Result<Fields, NoticeSaveError> {
-    kept.edit(|parts| Ok(Fields::read(parts))).map_err(|_| Unavailable)
+    kept.edit(|parts| Ok(Fields::read(parts))).map_err(|_| InvalidData)
 }
 
 pub(super) fn notices(kept: &Preferences) -> (Notices, Option<String>) {
@@ -73,21 +90,27 @@ pub(super) fn snapshot(desk: &Desk) -> Option<NoticeSnapshot> {
     Some(NoticeSnapshot { fields, catalog })
 }
 
-fn check(
+fn with_sources<T>(
     desk: &Desk,
     original: Option<&NoticeSnapshot>,
     edit: &NoticeEdit,
-) -> Result<Option<Catalog>, NoticeSaveError> {
-    if !needs_sources(edit) {
-        return Ok(None);
+    write: impl FnOnce() -> Result<T, NoticeSaveError>,
+) -> Result<T, NoticeSaveError> {
+    let ids: BTreeSet<_> = targets(edit).map(|(plugin, _)| plugin).collect();
+    if ids.is_empty() {
+        return write();
     }
-    let Some(kernel) = desk.plugin_kernel() else {
-        return if original.is_some() { Err(Unavailable) } else { Ok(None) };
-    };
     let before = original.map(|snapshot| snapshot.catalog.as_ref().ok_or(Unavailable)).transpose()?;
-    let current = Catalog::read(&kernel);
-    current.check(before, edit)?;
-    Ok(Some(current))
+    let Some(kernel) = desk.plugin_kernel() else {
+        return if original.is_some() { Err(Unavailable) } else { write() };
+    };
+    kernel.try_with_installed_providers(ids, || {
+        Catalog::read(&kernel).check(before, edit)?;
+        write()
+    }).map_err(|error| match error {
+        SettingsError::NotInstalled | SettingsError::Conflict => Conflict,
+        _ => Unavailable,
+    })?
 }
 
 fn merge(
@@ -96,8 +119,42 @@ fn merge(
     edit: &NoticeEdit,
 ) -> Result<(NoticeSave, Fields), NoticeSaveError> {
     let now = Fields::read(parts);
-    let result = Patch::plan(original, &now, edit)?.apply(parts);
+    let patch = Patch::plan(original, &now, edit)?;
+    let previous = parts.get(NOTICES).cloned();
+    let result = match patch.apply(parts) {
+        NoticeSave::Saved if parts.get(NOTICES) == previous.as_ref() => NoticeSave::Unchanged,
+        result => result,
+    };
     Ok((result, now))
+}
+
+#[must_use]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoticeReceipt {
+    Written(Result<(), NoticeSaveError>),
+    Unchanged,
+    Rejected(NoticeSaveError),
+    Unknown(NoticeSaveError),
+}
+
+impl NoticeReceipt {
+    pub fn result(self) -> Result<NoticeSave, NoticeSaveError> {
+        match self {
+            Self::Written(verified) => verified.map(|()| NoticeSave::Saved),
+            Self::Unchanged => Ok(NoticeSave::Unchanged),
+            Self::Rejected(error) | Self::Unknown(error) => Err(error),
+        }
+    }
+}
+
+impl From<Result<NoticeSave, NoticeSaveError>> for NoticeReceipt {
+    fn from(result: Result<NoticeSave, NoticeSaveError>) -> Self {
+        match result {
+            Ok(NoticeSave::Saved) => Self::Written(Ok(())),
+            Ok(NoticeSave::Unchanged) => Self::Unchanged,
+            Err(error) => Self::Unknown(error),
+        }
+    }
 }
 
 fn save(
@@ -105,19 +162,31 @@ fn save(
     fields: &Fields,
     original: Option<&NoticeSnapshot>,
     edit: &NoticeEdit,
-) -> Result<NoticeSave, NoticeSaveError> {
-    patch::validate(edit)?;
-    let checked = check(desk, original, edit)?;
-    let (result, before) = desk.kept.edit(|parts| Ok(merge(parts, fields, edit))).map_err(|_| WriteFailed)??;
-    if result == NoticeSave::Saved {
-        let latest = read(&desk.kept)?;
-        Patch::verify(&before, &latest, edit)?;
-        if let Some(checked) = checked {
-            let kernel = desk.plugin_kernel().ok_or(Unavailable)?;
-            Catalog::read(&kernel).check(Some(&checked), edit)?;
-        }
+) -> NoticeReceipt {
+    if let Err(error) = patch::validate(edit) {
+        return NoticeReceipt::Rejected(error);
     }
-    Ok(result)
+    let written = with_sources(desk, original, edit, || {
+        desk.kept.edit(|parts| Ok(merge(parts, fields, edit))).map_err(|_| WriteFailed)?
+    });
+    match written {
+        Err(WriteFailed) => NoticeReceipt::Unknown(WriteFailed),
+        Err(error) => NoticeReceipt::Rejected(error),
+        Ok((NoticeSave::Unchanged, _)) => NoticeReceipt::Unchanged,
+        Ok((NoticeSave::Saved, before)) => NoticeReceipt::Written(
+            read(&desk.kept).and_then(|latest| Patch::verify(&before, &latest, edit)),
+        ),
+    }
+}
+
+impl Desk {
+    pub fn edit_notices_with_receipt(
+        &self,
+        original: &NoticeSnapshot,
+        edit: &NoticeEdit,
+    ) -> NoticeReceipt {
+        save(self, &original.fields, Some(original), edit)
+    }
 }
 
 pub(super) fn legacy(
@@ -125,7 +194,7 @@ pub(super) fn legacy(
     original: &Notices,
     edit: &NoticeEdit,
 ) -> Result<NoticeSave, NoticeSaveError> {
-    save(desk, &Fields::legacy(original), None, edit)
+    save(desk, &Fields::legacy(original), None, edit).result()
 }
 
 pub(super) fn guarded(
@@ -133,7 +202,7 @@ pub(super) fn guarded(
     original: &NoticeSnapshot,
     edit: &NoticeEdit,
 ) -> Result<NoticeSave, NoticeSaveError> {
-    save(desk, &original.fields, Some(original), edit)
+    desk.edit_notices_with_receipt(original, edit).result()
 }
 
 #[cfg(test)]

@@ -1,16 +1,17 @@
 use app_kit::{Size, Theme, badge::measuring, button::Button, unit};
 use gpui::{
-    AnyElement, App, AvailableSpace, Context, FontWeight, IntoElement, ParentElement, Styled, Window,
-    div, px, size,
+    AnyElement, App, AvailableSpace, Context, Div, FontWeight, IntoElement, ParentElement,
+    SharedString, Styled, Window, div, px, relative, size,
 };
 
-use super::Card;
+use super::{Card, answer_button, labels};
 use crate::{host::Host, island::Island, letters::lettered, words::Word};
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct Layout {
     pub reader: f32,
     pub icon_hint: bool,
+    pub icon_with_caption: bool,
     pub compact: bool,
     pub scroll_buttons: bool,
 }
@@ -20,6 +21,23 @@ pub(crate) struct Placed {
     pub height: f32,
 }
 
+impl Layout {
+    pub fn caption(label: &str, message: SharedString, theme: &Theme) -> Div {
+        div()
+            .ml_auto()
+            .max_w(relative(0.6))
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(theme.space(Size::Xs))
+            .text_size(theme.text_size(Size::Xs))
+            .text_color(theme.colors.dim)
+            .children((!label.is_empty()).then(|| div().min_w_0().truncate().child(label.to_owned())))
+            .children((!label.is_empty()).then(|| div().flex_none().child("·")))
+            .child(div().flex_none().max_w_full().truncate().child(message))
+    }
+}
+
 impl Card<'_> {
     fn heading(&self, theme: &Theme, window: &mut Window, cx: &mut Context<Island>) -> Layout {
         let rem = window.rem_size();
@@ -27,7 +45,8 @@ impl Card<'_> {
         let side = if self.inside_panel { theme.space(Size::L) } else { unit(18.0) };
         let icon = if self.notice.icon.is_some() { unit(32.0) + theme.space(Size::L) } else { unit(0.0) };
         let close = theme.control_height(Size::S) + theme.space(Size::L);
-        let width = self.width - px_of(side + side + icon + close + theme.space(Size::M));
+        let column = self.width - px_of(side + side + icon + close);
+        let width = column - px_of(theme.space(Size::M));
         let natural = |mut element: AnyElement, window: &mut Window, cx: &mut App| {
             let room = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
             f32::from(element.layout_as_root(room, window, cx).width)
@@ -38,14 +57,25 @@ impl Card<'_> {
         let hint = Button::new("hint-width", Word::MoreBelow.text(theme.lang))
             .icon("chevron-down")
             .size(Size::Xs);
-        let (title, hint) = measuring(window, cx, |window, cx| {
+        let (title, hint, wide_answer) = measuring(window, cx, |window, cx| {
             let title = natural(title.into_any_element(), window, cx);
             let hint = natural(div().flex().child(hint).into_any_element(), window, cx);
-            (title, hint)
+            let wide_answer = self.notice.banner.buttons.iter().any(|button| {
+                if !labels::abbreviated(&button.label) {
+                    return false;
+                }
+                let answer = answer_button("answer-width", button, &button.label);
+                let row = lettered(theme).flex().child(answer);
+                natural(row.into_any_element(), window, cx) > column
+            });
+            (title, hint, wide_answer)
         });
+        let gated = self.notice.banner.buttons.iter().any(|button| button.after_reading);
         Layout {
-            compact: title + px_of(theme.control_height(Size::Xs)) > width,
+            compact: wide_answer || title + px_of(theme.control_height(Size::Xs)) > width
+                || (gated && title + hint > width),
             icon_hint: title + hint > width,
+            icon_with_caption: title + hint + width * 0.4 > width,
             ..Layout::default()
         }
     }
@@ -63,7 +93,9 @@ impl Card<'_> {
         let line = f32::from(theme.line_height(Size::S).to_pixels(rem));
         let banner = &self.notice.banner;
         let mut layout = Layout::default();
-        if banner.has_view || !banner.body.is_empty() {
+        if banner.has_view || !banner.body.is_empty()
+            || banner.buttons.iter().any(|button| labels::abbreviated(&button.label))
+        {
             layout = self.heading(theme, window, cx);
         }
         let sample = if banner.has_view {

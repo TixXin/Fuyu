@@ -9,7 +9,7 @@ use crate::demo::Demo;
 
 pub(super) const PAGES: &[&str] = &[
     "behavior", "motion", "language", "crowd", "layout", "parents", "child", "blocks", "fallback",
-    "shortcut", "initials", "node", "rust", "clipboard", "show", "platform",
+    "words", "shortcut", "initials", "node", "rust", "clipboard", "show", "platform",
 ];
 
 fn words(zh: &str, en: &str) -> Words {
@@ -88,7 +88,16 @@ pub(super) fn demo(page: &str) -> Done<Demo> {
 }
 
 pub(super) fn search(shot: Shot, view: &mut FreshSettings, window: &mut Window, cx: &mut Context<FreshSettings>) -> Done<()> {
+    if shot.page == "words" {
+        if std::env::var_os("FUYU_FIELDS").is_some() {
+            println!("{}", view.capture_fields().join("\n"));
+        }
+        for word in std::env::var("FUYU_FIND")?.split(',') {
+            println!("{word}\t{}", view.capture_found(word).into_iter().take(4).collect::<Vec<_>>().join(" | "));
+        }
+    }
     let (zh, en) = match shot.page {
+        "words" => ("字号", "Text size"),
         "behavior" => ("behavior", "behavior"),
         "motion" => ("behaviorMotion", "behaviorMotion"),
         "language" => ("界面语言", "App language"),
@@ -110,7 +119,7 @@ pub(super) fn search(shot: Shot, view: &mut FreshSettings, window: &mut Window, 
     if shot.page == "layout" {
         let mut layout: serde_json::Value = serde_json::from_slice(include_bytes!("../../../live.json"))?;
         layout["menu"] = json!(["look", "home", "behavior", "notices", "shortcuts", "core-plugins", "other-plugins"]);
-        layout["more"] = json!(["general"]);
+        layout["more"] = json!(["general", "layout", "wings", "desktop", "tray", "network", "providers", "permissions", "backup", "trouble"]);
         layout["labels"]["look"] = json!(["语言", "Language"]);
         view.arrange(SettingsLayout::parse(&serde_json::to_vec(&layout)?)?, cx);
     }

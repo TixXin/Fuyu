@@ -19,6 +19,8 @@ use app_shell_ui::{HoverButton, HoverCover, HoverEntry, LineEntry, Notice, Trail
 use fuyu_view as view;
 use gpui::SharedString;
 
+pub(super) mod banner_label;
+
 const SEALED: &str = "sealed ";
 
 #[derive(Clone, Copy)]
@@ -91,12 +93,19 @@ pub struct Arrival {
     pub at: f64,
 }
 
-fn cause(banner: &view::Banner, arrival: Arrival) -> Cause {
+pub(super) fn banner_base(banner: &view::Banner, user_at: Option<f64>) -> Banner {
     let answerable = !banner.buttons.is_empty() || banner.content.is_some();
-    match banner.level {
-        view::Level::Urgent if answerable => Cause::NeedsAnswer,
-        _ if arrival.by_user => Cause::UserEvent { at: arrival.at },
+    let cause = match (banner.level, user_at) {
+        (view::Level::Urgent, _) if answerable => Cause::NeedsAnswer,
+        (_, Some(at)) => Cause::UserEvent { at },
         _ => Cause::Plugin,
+    };
+    Banner {
+        lane: lane(banner.level),
+        cause,
+        has_view: banner.content.is_some(),
+        sealed: banner.buttons.iter().any(|button| !button.seal.is_empty()),
+        ..Banner::default()
     }
 }
 
@@ -123,23 +132,28 @@ pub fn closed(why: Closed) -> fuyu_api::Closed {
 }
 
 pub fn notice(plugin: &str, id: &str, banner: &view::Banner, page: Option<SharedString>, arrival: Arrival, assets: Assets) -> Notice {
-    let button = |button: &view::Button| Button { action: packed(button), label: button.label.clone(), delay_ms: button.waits_ms(), danger: button.tone == view::Tone::Danger, primary: button.style == view::ButtonStyle::Primary, after_reading: button.after_reading, disabled: button.disabled, busy: button.busy, confirm: button.confirm.clone(), shortcut: button.shortcut.clone() };
+    let button = |button: &view::Button| Button {
+        action: packed(button),
+        label: banner_label::text(button),
+        delay_ms: button.waits_ms(),
+        danger: button.tone == view::Tone::Danger,
+        primary: button.style == view::ButtonStyle::Primary,
+        after_reading: button.after_reading,
+        disabled: button.disabled,
+        busy: button.busy,
+        confirm: button.confirm.clone(),
+        shortcut: button.shortcut.clone(),
+    };
     let buttons = banner.buttons.iter().map(button).collect();
     Notice {
         banner: Banner {
-            revision: 0,
             plugin: plugin.to_owned(),
             id: id.to_owned(),
-            lane: lane(banner.level),
-            cause: cause(banner, arrival),
-            stack: None,
             title: banner.title.clone(),
             body: banner.body.clone(),
-            icon: None,
             buttons,
-            has_view: banner.content.is_some(),
-            sealed: banner.buttons.iter().any(|button| !button.seal.is_empty()),
             lasts_ms: (banner.ttl_ms > 0).then_some(banner.ttl_ms as f64),
+            ..banner_base(banner, arrival.by_user.then_some(arrival.at))
         },
         icon: banner.icon.as_ref().and_then(|source| icon(source, assets)),
         tone: tone(banner.tone),
@@ -365,6 +379,29 @@ mod tests {
         let kept: Vec<_> = made.into_iter().map(|button| (button.delay_ms, unpacked(button.action))).collect();
         let on = |action: &str, seal: &str| (view::Action::new(action.into()), seal.to_owned());
         assert_eq!(kept, [(0, on("1", "")), (500, on("2", "s"))]);
+    }
+
+    #[test]
+    fn encoded_empty_string_false_zero_and_null_are_distinct_answers() {
+        let mut custom = view::button("E");
+        custom.on = view::Action::new(r#"{ "id": 7 }"#.into());
+        let rust = view::Banner::new().with_title("Draft".into()).with_buttons(vec![
+            view::button("A").on("").seals("draft"), view::button("B").on(false),
+            view::button("C").on(0), view::button("D").on(()), custom,
+        ]);
+        let rust = fuyu_api::raw(&rust).unwrap();
+        let node = r#"{"title":"Draft","buttons":[
+            {"label":"A","seal":"draft","on":"\"\""},{"label":"B","on":"false"},
+            {"label":"C","on":"0"},{"label":"D","on":"null"},{"label":"E","on":"{ \"id\": 7 }"}
+        ]}"#;
+        for payload in [rust.get(), node] {
+            let card = crate::plugins::placed::decode::<view::Banner>(payload.as_bytes()).unwrap();
+            let made = notice("@a/b", "c", &card, None, Arrival { by_user: true, at: 5.0 }, NONE).banner.cleaned();
+            assert!(made.is_request());
+            let actions: Vec<_> = made.buttons.into_iter().map(|b| unpacked(b.action).0).collect();
+            let expected = ["\"\"", "false", "0", "null", r#"{ "id": 7 }"#];
+            assert_eq!(actions, expected.map(|encoded| view::Action::new(encoded.into())));
+        }
     }
 
     #[test]

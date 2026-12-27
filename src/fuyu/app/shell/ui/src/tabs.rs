@@ -1,8 +1,10 @@
+use std::collections::HashMap;
+
 use app_kit::{
-    Radius, Size, Theme, Tone,
+    Lang, Radius, Size, Theme, Tone,
     context_menu::{MenuButton, MenuGroup, MenuItem, MenuSpec},
     icon::Icon,
-    unit,
+    lively, unit,
 };
 use app_shell_core::pages::header::HeaderTabs;
 use gpui::{
@@ -11,12 +13,44 @@ use gpui::{
     Window, canvas, div, prelude::FluentBuilder, relative, transparent_black,
 };
 
-use crate::{host::PageEntry, island::Island, letters::lettered, words::Word};
+use crate::{host::PageEntry, island::Island, letters::lettered, words::{Word, named, same_title}};
 
 const WIDTH: f32 = 34.0;
 const HEIGHT: f32 = 26.0;
 const GAP: f32 = 2.0;
 const SLOT: f32 = WIDTH + GAP;
+
+struct Tab<'a> {
+    page: &'a PageEntry,
+    hint: SharedString,
+}
+
+impl Tab<'_> {
+    fn name(&self) -> SharedString {
+        if self.hint.is_empty() {
+            self.page.title.clone()
+        } else {
+            format!("{} · {}", self.page.title, self.hint).into()
+        }
+    }
+}
+
+fn named_tabs<'a>(pages: &[&'a PageEntry], lang: Lang) -> Vec<Tab<'a>> {
+    let mut counts = HashMap::<&str, (usize, usize)>::new();
+    for page in pages {
+        counts.entry(&page.title).or_default().1 += 1;
+    }
+    pages.iter().map(|&page| {
+        let (index, total) = counts.entry(&page.title).or_default();
+        *index += 1;
+        let hint = if *total > 1 {
+            same_title(*index, *total, lang)
+        } else {
+            SharedString::default()
+        };
+        Tab { page, hint }
+    }).collect()
+}
 
 struct Name(SharedString);
 
@@ -47,13 +81,14 @@ fn slot(inside: impl IntoElement) -> Div {
 }
 
 fn tab(
-    page: &PageEntry,
+    entry: &Tab<'_>,
     active: bool,
     (at, count): (usize, usize),
     theme: &Theme,
     cx: &mut Context<Island>,
 ) -> AnyElement {
-    let (key, name) = (page.key.clone(), page.title.clone());
+    let page = entry.page;
+    let (key, name) = (page.key.clone(), entry.name());
     let (hover, focus, over) = (
         theme.colors.hover,
         theme.colors.focus,
@@ -68,12 +103,12 @@ fn tab(
     let tab = div()
         .id(page.key.clone())
         .role(Role::Tab)
-        .aria_label(page.title.clone())
+        .aria_label(name.clone())
         .aria_selected(active)
         .aria_position_in_set(at + 1)
         .aria_size_of_set(count)
         .focusable()
-        .tab_stop(true)
+        .tab_stop(lively(cx))
         .border_1()
         .border_color(transparent_black())
         .focus_visible(move |style| style.border_color(focus))
@@ -106,25 +141,31 @@ fn tab(
     slot(tab).w(unit(SLOT)).into_any_element()
 }
 
-fn others(pages: &[&PageEntry], active: usize, theme: &Theme, cx: &Context<Island>) -> AnyElement {
+fn others(pages: &[Tab<'_>], active: Option<usize>, theme: &Theme, cx: &Context<Island>) -> AnyElement {
     let items: Vec<_> = pages
         .iter()
         .enumerate()
-        .map(|(at, page)| {
+        .map(|(at, tab)| {
+            let page = tab.page;
             MenuItem::new(page.key.clone(), page.title.clone())
                 .icon(page.icon.clone())
-                .checked(at == active)
+                .hint(tab.hint.clone())
+                .checked(Some(at) == active)
         })
         .collect();
     let name = Word::MorePages.shared(theme.lang);
+    let button_name = match active.and_then(|at| pages.get(at)) {
+        Some(tab) => named(&name, &tab.name(), theme.lang),
+        None => name.clone(),
+    };
     let spec = MenuSpec {
-        name: name.clone(),
+        name,
         groups: vec![MenuGroup::new(items)],
         ..MenuSpec::default()
     };
     let island = cx.entity().downgrade();
     let button = MenuButton::new("more-pages", move |_, _| spec.clone())
-        .name(name)
+        .name(button_name)
         .size(Size::S)
         .on_pick(move |key, window, cx| {
             drop(island.update(cx, |island, cx| island.go(&key, window, cx)));
@@ -159,11 +200,11 @@ pub fn tabs(
     cx: &mut Context<Island>,
 ) -> AnyElement {
     let at = active.and_then(|active| pages.iter().position(|page| page.key == active.key));
-    let seen = fitting(pages.len(), room);
-    let (seen, rest) = pages.split_at(seen);
+    let entries = named_tabs(pages, theme.lang);
+    let (seen, rest) = entries.split_at(fitting(entries.len(), room));
     let more = (!rest.is_empty()).then(|| {
         let active = at.and_then(|at| at.checked_sub(seen.len()));
-        others(rest, active.unwrap_or(rest.len()), theme, cx)
+        others(rest, active, theme, cx)
     });
     let slots = (seen.len() + usize::from(!rest.is_empty())) as f32;
     let pill = at.map(|at| {

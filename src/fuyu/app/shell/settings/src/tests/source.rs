@@ -50,6 +50,8 @@ pub enum Said {
 pub struct Told {
     pub facts: Mutex<Facts>,
     pub island: Mutex<IslandSettings>,
+    pub island_raw: Mutex<Option<Value>>,
+    pub island_failures: crate::IslandFailures,
     pub look: Mutex<LookSettings>,
     pub language: Mutex<Language>,
     pub desktop: Mutex<Saved>,
@@ -76,6 +78,12 @@ impl Drop for Listening {
 }
 
 impl Told {
+    fn raw_island(&self, settings: &IslandSettings) -> Value {
+        lock(&self.island_raw).as_ref().filter(|raw| {
+            serde_json::from_value::<IslandSettings>((*raw).clone()).as_ref().ok() == Some(settings)
+        }).cloned().unwrap_or_else(|| json!(settings))
+    }
+
     pub fn take(&self) -> Vec<Said> {
         std::mem::take(&mut lock(&self.said))
     }
@@ -159,6 +167,26 @@ impl Source for Told {
         self.note(Said::Island(Box::new(settings.clone())))?;
         *lock(&self.island) = settings.clone();
         Ok(lock(&self.aside).clone())
+    }
+
+    fn island_snapshot(&self) -> crate::IslandSnapshot {
+        let shown = lock(&self.island).clone();
+        crate::IslandSnapshot { raw: Ok(self.raw_island(&shown)), shown, trouble: None }
+    }
+
+    fn edit_island(&self, edit: &crate::IslandEdit) -> Result<Option<PathBuf>, crate::IslandError> {
+        let mut current = lock(&self.island);
+        let mut raw = self.raw_island(&current);
+        edit.apply(&mut raw)?;
+        let next = serde_json::from_value::<IslandSettings>(raw.clone()).map_err(|_| crate::IslandError::Invalid)?;
+        self.note(Said::Island(Box::new(next.clone()))).map_err(crate::IslandError::Other)?;
+        *lock(&self.island_raw) = Some(raw);
+        *current = next;
+        Ok(lock(&self.aside).clone())
+    }
+
+    fn island_failures(&self) -> Option<crate::IslandFailures> {
+        Some(self.island_failures.clone())
     }
 
     fn look(&self) -> (LookSettings, Option<String>) {

@@ -1,8 +1,10 @@
 mod state;
 
+use std::rc::Rc;
+
 use gpui::{App, ElementId, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
-use crate::{control::{Lettered, Tip, by_keyboard, plain_key, ring_width}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}};
+use crate::{badge::{Badge, BadgeKind}, control::{Choose, Cut, Lettered, Tip, by_keyboard, plain_key, ring_width}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}};
 
 pub use state::{NavPicked, NavState};
 
@@ -20,6 +22,15 @@ pub struct NavItem {
     pub id: SharedString,
     pub label: SharedString,
     pub icon: Option<IconSource>,
+    pub act: Option<(&'static str, SharedString)>,
+    pub mark: Option<NavMark>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NavMark {
+    pub count: u32,
+    pub tone: Tone,
+    pub says: SharedString,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -29,6 +40,7 @@ pub struct NavSection {
     pub icon: Option<IconSource>,
     pub items: Vec<NavItem>,
     pub empty: SharedString,
+    pub folds: bool,
 }
 
 #[derive(IntoElement)]
@@ -37,15 +49,26 @@ pub struct SideNav {
     state: Entity<NavState>,
     sections: Vec<(ElementId, NavSection)>,
     foot: Vec<NavItem>,
+    on_act: Option<Choose<SharedString>>,
 }
 
 impl NavItem {
     pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
-        Self { id: id.into(), label: label.into(), icon: None }
+        Self { id: id.into(), label: label.into(), icon: None, act: None, mark: None }
+    }
+
+    pub fn act(mut self, icon: &'static str, name: impl Into<SharedString>) -> Self {
+        self.act = Some((icon, name.into()));
+        self
     }
 
     pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
         self.icon = Some(icon.into());
+        self
+    }
+
+    pub fn mark(mut self, mark: Option<NavMark>) -> Self {
+        self.mark = mark;
         self
     }
 }
@@ -70,6 +93,11 @@ impl NavSection {
         self
     }
 
+    pub fn folds_when_short(mut self) -> Self {
+        self.folds = true;
+        self
+    }
+
     pub fn empty(mut self, words: impl Into<SharedString>) -> Self {
         self.empty = words.into();
         self
@@ -78,7 +106,7 @@ impl NavSection {
 
 impl SideNav {
     pub fn new(id: impl Into<ElementId>, state: &Entity<NavState>) -> Self {
-        Self { id: id.into(), state: state.clone(), sections: Vec::new(), foot: Vec::new() }
+        Self { id: id.into(), state: state.clone(), sections: Vec::new(), foot: Vec::new(), on_act: None }
     }
 
     pub fn section(mut self, section: NavSection) -> Self {
@@ -98,13 +126,43 @@ impl SideNav {
         self
     }
 
+    pub fn on_act(mut self, act: impl Fn(SharedString, &mut Window, &mut App) + 'static) -> Self {
+        self.on_act = Some(Rc::new(act));
+        self
+    }
+
     pub fn foot(mut self, item: NavItem) -> Self {
         self.foot.push(item);
         self
     }
 }
 
-fn row(item: &NavItem, picked: bool, live: bool, state: &Entity<NavState>, theme: &Theme) -> impl IntoElement + use<> {
+fn act(item: &NavItem, on_act: Option<&Choose<SharedString>>, theme: &Rc<Theme>) -> Option<impl IntoElement + use<>> {
+    let (icon, name) = item.act.clone()?;
+    let (choose, id, colors) = (on_act?.clone(), item.id.clone(), theme.colors);
+    Some(div()
+        .id("act")
+        .role(Role::Button)
+        .aria_label(name.clone())
+        .flex_none()
+        .size(unit(22.0))
+        .mr(unit(-4.0))
+        .rounded(unit(6.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_color(colors.dim)
+        .cursor_pointer()
+        .hover(move |style| style.bg(colors.press).text_color(colors.text))
+        .tip(name, theme)
+        .on_click(move |_, window, cx| {
+            cx.stop_propagation();
+            choose(id.clone(), window, cx);
+        })
+        .child(Icon::new(icon).size(Size::S)))
+}
+
+fn row(item: &NavItem, picked: bool, live: bool, state: &Entity<NavState>, on_act: Option<&Choose<SharedString>>, theme: &Rc<Theme>) -> impl IntoElement + use<> {
     let colors = theme.colors;
     let (id, press) = (item.id.clone(), state.clone());
     let tone = if picked { Tone::Plain } else { Tone::Dim };
@@ -123,12 +181,15 @@ fn row(item: &NavItem, picked: bool, live: bool, state: &Entity<NavState>, theme
             made.role(Role::Tab)
                 .aria_label(item.label.clone())
                 .aria_selected(picked)
+                .when_some(item.mark.clone(), |made, mark| made.aria_description(mark.says.clone()).tip(mark.says, theme))
                 .cursor_pointer()
                 .when(!picked, |made| made.hover(move |style| style.bg(colors.hover.opacity(0.5)).text_color(colors.text)))
                 .on_click(move |_, _, cx| press.update(cx, |state, cx| state.pick(&id, cx)))
         })
         .children(item.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(tone)))
-        .child(div().flex_1().min_w_0().truncate().sized(theme, Size::M).child(item.label.clone()))
+        .child(div().flex_1().min_w_0().cut().sized(theme, Size::M).child(item.label.clone()))
+        .children(item.mark.as_ref().map(|mark| Badge::new(BadgeKind::Count(mark.count)).paint(mark.tone)))
+        .children(act(item, on_act.filter(|_| live), theme))
 }
 
 fn divider(top: f32, inset: f32, theme: &Theme) -> impl IntoElement + use<> {
@@ -137,7 +198,7 @@ fn divider(top: f32, inset: f32, theme: &Theme) -> impl IntoElement + use<> {
 
 impl RenderOnce for SideNav {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, state, sections, foot } = self;
+        let Self { id, state, sections, foot, on_act } = self;
         let theme = Theme::of(cx);
         let colors = theme.colors;
         let metrics = state::Metrics::new(window);
@@ -195,7 +256,7 @@ impl RenderOnce for SideNav {
                     .tip(section.title.clone(), &theme)
                     .when(focused, |made| made.child(div().absolute().inset_0().rounded(unit(ROUND)).border(ring_width(&theme)).border_color(colors.focus)))
                     .children(section.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(Tone::Dim)))
-                    .child(div().flex_1().min_w_0().truncate().sized(&theme, Size::M).child(section.title.clone()))
+                    .child(div().flex_1().min_w_0().cut().sized(&theme, Size::M).child(section.title.clone()))
                     .child(
                         div()
                             .id("fold")
@@ -224,7 +285,7 @@ impl RenderOnce for SideNav {
                     .items_center()
                     .text_color(colors.faint)
                     .sized(&theme, Size::S)
-                    .child(div().min_w_0().truncate().child(section.empty.clone()))
+                    .child(div().min_w_0().cut().child(section.empty.clone()))
             });
             let items = if drawn { &section.items[..] } else { &[] };
             list = list.child(
@@ -245,7 +306,7 @@ impl RenderOnce for SideNav {
                             .flex_col()
                             .gap(unit(GAP))
                             .children(line)
-                            .children(items.iter().map(|item| row(item, item.id == picked, is_open, &state, &theme)))
+                            .children(items.iter().map(|item| row(item, item.id == picked, is_open, &state, on_act.as_ref(), &theme)))
                             .children(nothing),
                     ),
             );
@@ -261,7 +322,7 @@ impl RenderOnce for SideNav {
                 .flex_col()
                 .gap(unit(GAP))
                 .when(!sections.is_empty(), |made| made.child(divider(SIDE * 0.5, SIDE + INSIDE, &theme)))
-                .children(foot.iter().map(|item| row(item, item.id == picked, true, &state, &theme)))
+                .children(foot.iter().map(|item| row(item, item.id == picked, true, &state, on_act.as_ref(), &theme)))
         });
         let measured = scroll.clone();
         div()

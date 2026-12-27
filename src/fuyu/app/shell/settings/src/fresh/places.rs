@@ -1,0 +1,281 @@
+pub(super) mod rows;
+
+use std::rc::Rc;
+
+use app_kit::{
+    Draw, Lang, Size, Theme, Tone,
+    button::{Button, ButtonStyle},
+    empty::{Empty, EmptyKind},
+    form::Value,
+    icon::Icon,
+    input::{Input, InputSent, draw},
+    side_shell::SideShell,
+    switch_table::{SwitchEvent, SwitchTable, SwitchTableSpec, Way},
+    text::Text,
+    unit,
+};
+use gpui::{
+    AnyElement, App, AppContext, Context, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, SharedString, Styled,
+    Subscription, WeakEntity, Window, div,
+};
+
+use super::{FreshSettings, body::FORM_WIDTH, pages, panels::looks};
+use crate::{
+    Word, desktop, island,
+    pages::{DESKTOP, GENERAL, LAYOUT, MARKET, TRAY},
+    tray,
+    window::hits::Query,
+};
+
+const OUTDENT: f32 = 8.0;
+
+pub(super) struct Places {
+    table: Entity<SwitchTable>,
+    search: Entity<Input>,
+    query: SharedString,
+    rest: usize,
+    _heard: Vec<Subscription>,
+}
+
+impl Places {
+    pub(super) fn new(lang: Lang, window: &mut Window, cx: &mut Context<FreshSettings>) -> Self {
+        let table = cx.new(|cx| SwitchTable::new(SwitchTableSpec::default(), cx));
+        let search = cx.new(|cx| Input::new(looks(Word::PlacesSearch, lang), window, cx));
+        let heard = vec![
+            cx.subscribe_in(&search, window, |this, _, sent: &InputSent, window, cx| match sent {
+                InputSent::Entered(_) => {
+                    this.places.table.update(cx, |table, cx| table.focus_first(window, cx));
+                }
+                InputSent::Text(text) if this.places.query != *text => {
+                    this.places.query = text.clone();
+                    this.show_places(cx);
+                }
+                InputSent::Text(_) => {}
+            }),
+            cx.subscribe_in(&table, window, |this, _, event: &SwitchEvent, window, cx| this.placed(event, window, cx)),
+        ];
+        Self { table, search, query: SharedString::default(), rest: 0, _heard: heard }
+    }
+
+    pub(super) fn speak(&self, lang: Lang, window: &mut Window, cx: &mut App) {
+        self.search.update(cx, |search, cx| search.respec(looks(Word::PlacesSearch, lang), window, cx));
+    }
+
+    pub(super) fn back(&self, window: &mut Window, cx: &mut App) {
+        self.table.update(cx, |table, cx| table.focus_first(window, cx));
+    }
+
+    fn clear(&mut self, window: &mut Window, cx: &mut App) {
+        self.query = SharedString::default();
+        self.search.update(cx, |search, cx| {
+            search.set_text("", window, cx);
+            search.focus(window, cx);
+        });
+    }
+}
+
+pub(super) fn ways(lang: Lang) -> Vec<Way> {
+    let (tray, short) = if cfg!(target_os = "macos") { (Word::PlacesMenuBar, Word::PlacesMenuBar) } else { (Word::PlacesTray, Word::PlacesTrayShort) };
+    vec![
+        Way::new(rows::BAR, Word::PlacesBar.shared(lang), "rectangle-horizontal").short(Word::PlacesBarShort.shared(lang)),
+        Way::new(rows::PAGES, Word::PlacesPages.shared(lang), "app-window").short(Word::PlacesPagesShort.shared(lang)),
+        Way::new(rows::WIDGETS, Word::PlacesWidgets.shared(lang), "layout-grid").short(Word::PlacesWidgetsShort.shared(lang)),
+        Way::new(rows::TRAY, tray.shared(lang), "panel-bottom").short(short.shared(lang)),
+    ]
+}
+
+fn go_to(this: &WeakEntity<FreshSettings>, page: &'static str) -> impl Fn(&mut Window, &mut App) + 'static {
+    let this = this.clone();
+    move |window, cx| {
+        let _ = this.update(cx, |this, cx| this.enter(page.into(), window, cx));
+    }
+}
+
+impl FreshSettings {
+    pub(super) fn show_places(&mut self, cx: &mut Context<Self>) {
+        let lang = Theme::of(cx).lang;
+        let mut initials = self.shelf.initials.borrow_mut();
+        let query = Query::new(&self.places.query, &mut initials, true);
+        let made = rows::made(&self.known, query, lang, |title| self.order_of(title, lang));
+        drop(initials);
+        self.places.rest = made.rest;
+        let spec = SwitchTableSpec {
+            name: pages::title(LAYOUT, &self.known.facts.cards, lang, &self.panels.layout),
+            head: Word::PlacesPlugin.shared(lang),
+            ways: ways(lang),
+            rows: made.rows,
+            on: Word::PlacesShown.shared(lang),
+            off: Word::PlacesHidden.shared(lang),
+            none: Word::PlacesNone.shared(lang),
+            opens: Word::PlacesOpens.shared(lang),
+            empty: Some(self.places_empty(made.all, lang, cx)),
+        };
+        self.places.table.update(cx, |table, cx| table.respec(spec, cx));
+    }
+
+    fn places_empty(&self, all: usize, lang: Lang, cx: &Context<Self>) -> Draw {
+        let this = cx.entity().downgrade();
+        let facts = &self.known.facts;
+        if all > 0 {
+            return draw(move |_, _| {
+                let this = this.clone();
+                let clear = Button::new("clear", Word::ClearSearch.shared(lang)).on_press(move |window, cx| {
+                    let _ = this.update(cx, |this, cx| {
+                        this.places.clear(window, cx);
+                        this.show_places(cx);
+                    });
+                });
+                Empty::new("nothing", EmptyKind::NoMatch, Word::SearchNothing.shared(lang)).action(clear).into_any_element()
+            });
+        }
+        if !facts.trouble.is_running && facts.cards.is_empty() {
+            return draw(move |_, _| Empty::new("failed", EmptyKind::Failed, Word::PluginsNotRunning.shared(lang)).into_any_element());
+        }
+        let title = if facts.cards.is_empty() { Word::PluginsNothing } else { Word::PlacesNoneToPlace };
+        draw(move |_, _| {
+            let market = Button::new("market", Word::PlacesToMarket.shared(lang)).icon("package").on_press(go_to(&this, MARKET));
+            Empty::new("nothing", EmptyKind::Nothing, title.shared(lang)).hint(Word::PlacesNothingHint.shared(lang)).action(market).into_any_element()
+        })
+    }
+
+    fn placed(&mut self, event: &SwitchEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            SwitchEvent::Open(plugin) => {
+                self.enter(pages::plugin_page(plugin).into(), window, cx);
+                self.origin = Some(LAYOUT);
+                self.panels.point(&self.at, &LAYOUT.into(), cx);
+                cx.notify();
+            }
+            SwitchEvent::Turn { way, switch, on, .. } => self.place(way, switch, *on, cx),
+        }
+    }
+
+    pub(super) fn place(&mut self, way: &str, key: &str, on: bool, cx: &mut Context<Self>) {
+        let (field, value) = match way {
+            rows::BAR => island::turned_item(&self.known.island, key, on),
+            rows::PAGES => island::turned_page(&self.known.island, &self.known.facts, key, on),
+            rows::WIDGETS => (desktop::card_key(key), Value::Flag(on)),
+            rows::TRAY => (tray::card_key(key), Value::Flag(on)),
+            _ => return,
+        };
+        let name = [&self.known.facts.bar, &self.known.facts.pages, &self.known.facts.widgets, &self.known.tray_cards].into_iter()
+            .flatten().find(|offer| offer.key == key).map_or_else(|| key.to_owned().into(), |offer| offer.name(Theme::of(cx).lang));
+        let tabs = (way == rows::PAGES).then(|| island::turned_page(&self.known.island, &self.known.facts, key, !on).1);
+        let undo = self.before(&field, tabs);
+        if let Some(write) = self.known.keep(&field, &value) {
+            self.changes += 1;
+            self.problem = None;
+            self.send(write, cx);
+            self.panels.look_again(&self.known, cx);
+            if way == rows::WIDGETS {
+                self.reload(cx);
+            }
+            self.remember(field, name, undo, cx);
+        }
+        self.show_places(cx);
+        cx.notify();
+    }
+
+    fn places_notes(&self, theme: &Rc<Theme>, cx: &Context<Self>) -> Vec<AnyElement> {
+        let (known, lang) = (&self.known, theme.lang);
+        let tray_off = if cfg!(target_os = "macos") { Word::PlacesMenuBarOff } else { Word::PlacesTrayOff };
+        let island = !known.facts.bar.is_empty() || !known.facts.pages.is_empty();
+        let notes = [
+            (known.island_off && island, Word::PlacesIslandOff, GENERAL),
+            (!known.desktop.settings.on && !known.facts.widgets.is_empty(), Word::PlacesDeskOff, DESKTOP),
+            (!known.tray.visible && !known.tray_cards.is_empty(), tray_off, TRAY),
+        ];
+        let this = cx.entity().downgrade();
+        notes.into_iter().filter(|(shown, ..)| *shown).map(|(_, word, page)| {
+            let go = Button::new(SharedString::from(format!("turn-on-{page}")), Word::PlacesTurnOn.shared(lang))
+                .style(ButtonStyle::Ghost)
+                .size(Size::S)
+                .on_press(go_to(&this, page));
+            div()
+                .flex_none()
+                .w_full()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .gap(theme.space(Size::S))
+                .px(theme.space(Size::M))
+                .py(theme.space(Size::Xs))
+                .rounded(theme.radius(app_kit::Radius::Medium))
+                .bg(theme.wash(Tone::Warn))
+                .child(Icon::new("eye-off").size(Size::S).paint(Tone::Warn))
+                .child(div().flex_1().min_w_0().child(Text::plain("note", word.shared(lang)).size(Size::S).lines(2)))
+                .child(go)
+                .into_any_element()
+        }).collect()
+    }
+
+    pub(super) fn places_page(&self, theme: &Rc<Theme>, cx: &Context<Self>) -> AnyElement {
+        let lang = theme.lang;
+        if !self.loaded {
+            return Empty::new("loading", EmptyKind::Loading, "").rows(6).into_any_element();
+        }
+        let this = cx.entity().downgrade();
+        let clear = (!self.places.query.is_empty()).then(|| {
+            Button::icon_only("clear", "x", Word::ClearSearch.shared(lang)).on_press(move |window, cx| {
+                let _ = this.update(cx, |this, cx| {
+                    this.places.clear(window, cx);
+                    this.show_places(cx);
+                });
+            })
+        });
+        let table = self.places.table.clone();
+        let search = div()
+            .flex_none()
+            .w_full()
+            .flex()
+            .items_center()
+            .gap(unit(4.0))
+            .child(div().flex_1().min_w_0().child(self.places.search.clone()))
+            .children(clear)
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "down" && !event.keystroke.modifiers.modified() && table.update(cx, |table, cx| table.focus_first(window, cx)) {
+                    cx.stop_propagation();
+                }
+            });
+        let rest = (self.places.rest > 0 && self.places.query.is_empty()).then(|| {
+            let off = self.known.facts.cards.iter().filter(|card| matches!(card.status, app_kernel::Status::Off { .. })).count();
+            let words = if off > 0 { Word::PlacesOff.text(lang).replace("{}", &off.to_string()) } else if self.places.rest == 1 { Word::PlacesRestOne.text(lang).to_owned() } else { Word::PlacesRest.text(lang).replace("{}", &self.places.rest.to_string()) };
+            let to = cx.weak_entity();
+            let open = (off > 0).then(|| Button::new("to-plugins", Word::ToPlugins.shared(lang)).size(Size::S).on_press(move |window, cx| {
+                let _ = to.update(cx, |this, cx| {
+                    let is_off = |card: &&crate::Card| matches!(card.status, app_kernel::Status::Off { .. });
+                    let page = if this.known.facts.cards.iter().filter(is_off).any(|card| card.official) { pages::CORE } else { pages::OTHER };
+                    this.enter(page.into(), window, cx);
+                    this.shelf.shown = super::plugins::Shown::Off;
+                });
+            }));
+            div().flex_none().pt(theme.space(Size::S)).flex().items_center().gap(theme.space(Size::M))
+                .child(div().flex_1().min_w_0().child(Text::plain("rest", words).size(Size::S).paint(Tone::Dim).lines(2)))
+                .children(open)
+        });
+        let column = div()
+            .size_full()
+            .max_w(unit(FORM_WIDTH)).mx_auto()
+            .flex()
+            .flex_col()
+            .gap(theme.space(Size::M))
+            .child(search)
+            .children(self.places_notes(theme, cx))
+            .child(div().flex_1().min_h_0().mx(unit(-OUTDENT)).child(self.places.table.clone()))
+            .children(rest)
+            .children(self.topic_feedback(theme, cx));
+        div()
+            .size_full()
+            .px(unit(SideShell::INSET))
+            .pt(unit(super::body::TOP))
+            .pb(theme.space(Size::M))
+            .child(column)
+            .into_any_element()
+    }
+}
+
+impl FreshSettings {
+    pub fn focus_places(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.places.back(window, cx);
+    }
+}

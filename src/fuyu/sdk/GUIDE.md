@@ -488,7 +488,7 @@ form([Section {
 | `Switches { options, on, least }` | 一组开关，至少开着 `least` 个 | 开着的值的字符串数组 |
 | `Weekdays { values }` | 选星期几 | 数字数组，1 是周一、7 是周日 |
 
-`Path` 只把用户挑中的路径交给你，主程序不替插件读里面的东西。
+`Path` 适合在表单里填一个文件或目录，主程序不替插件读文件。要记住配置，在清单的 `settings` 里用 `file` 或 `folder`。侧边栏里点「导入」多选文件，或点「另存为」选位置，见[用按钮打开系统文件选择框](#用按钮打开系统文件选择框)。
 
 `Shortcut { value, trouble }` 交回的写法和 `hotkey/v1` 一样，空字符串是清掉了。被别的程序占了就把原因写进 `trouble`。自己注册了全局快捷键的插件，录键时要先撤掉，不然按到的键录不进来：
 
@@ -524,7 +524,11 @@ List::of("todos", self.todos.iter().map(|todo| {
 - `.renames(Act::Renamed)` 能就地改名（F2，或行菜单里带 `.renames()` 的项）。改完时 `cx.row()` 是那一行，`cx.value::<String>()` 是新名字；自己改状态，不改就还是旧名字。没改字、按了 Esc 都不发。
 - `.peeks(Act::Peek)` 能按住空格看一行。按住时发一次（`cx.value()` 是 `true`），松开或焦点离开再发一次（`false`），`cx.row()` 是那一行。看什么由插件画在页上。轻敲空格还是照常选或点这一行。
 - `.crosses(Act::Moved)` 能在组之间拖（自带 `.sorts`）。这时 `cx.value::<Moved>()` 是 `{ group, before }`：放进哪一组、排在哪一行前面（组尾是 `None`）。
-- `.takes(Act::Dropped)` 收从系统拖进来的文件。`cx.value::<Vec<String>>()` 是完整路径；行不够或没有行时也能拖进来。主程序只交路径，不替插件读文件。开着的页里有这样的列表，或有收图的多行框，拖文件时岛留在那一页；松在列表外面，也交给页里第一个这样的列表。想让收起的岛也接文件，在清单的 `island.page/v2` 那一条加 `takes_files = true`：拖上来就翻到这一页，几个插件都写时用排在最前的页。
+- 普通列表和宫格用 `.takes(Act::Dropped)` 收文件。多个列表可以共用一个动作。先看 `cx.list()`，再看 `cx.row()`。两个列表都能有 `editor`，行号只在各自的列表里唯一。多实例还要看 `cx.surface()` 里的实例号。普通表单也有 `row`，那是字段键，`cx.list()` 返回 `None`。
+  - 落在图标或行上时，主程序能确认目标才给行号。空白、组头、空列表、未加载的行和过期画面都可能没有行号。旧主程序也可能省略它。此时 `cx.row()` 是 `None`，不要拿选中项来补。缺列表或收到陌生编号时不要猜落点。
+  - `cx.value::<Vec<String>>()` 读出完整路径数组。Windows 和 macOS 用同一套消息。保留分隔符、顺序和重复项。主程序不替插件读文件。见[两个宫格共用一个动作](examples/drop-target/README.md)。
+  - **假主程序**用 `fake.drop_files_on(&page, "dock", "editor", &paths)` 指定行，用原来的 `fake.drop_files(&page, "dock", &paths)` 模拟没有行号。前者只认本次渲染里该列表自带的行，行号为空、目标不存在或不收文件会 panic。它不拉取或缓存分页，不判断旧画面、鼠标坐标或系统路径是否有效。
+  - 岛打开的页里有收文件的列表或收图的多行框，拖文件时岛留在那一页。松在列表外面，岛会交给页里第一个收文件的列表，不带行号。想让收起的岛也接文件，在清单的 `island.page/v2` 那一条加 `takes_files = true`。几个插件都写时用排在最前的页。
 - 行上的 `.files([完整路径])` 让这一行能拖到别的程序里（资源管理器、聊天窗口），带走这些文件；相对路径和磁盘上没有的不带。多选时拖一行选中的，选中行的文件一起带走（按行要数据的长列表只算已经给过的行）。宫格的格子一样。
 - `.on_dragged(Act::Gone)` 在带文件的行拖到别的程序里放下以后叫一次，`cx.value::<Vec<String>>()` 是这些行的 id。按 Esc 取消、放回浮屿自己的窗口、说不准放没放成，都不叫。对方是复制还是只要了路径不知道，所以别去删用户的文件。
 - `.keys_from("search")` 让同一页上 `key` 是 `search` 的输入框带着这个列表走：光标留在框里，↑ ↓、翻页键和回车归列表（回车等于点那一行，框的 `.submit` 收不到），框空着时开了的数字键、按住空格看，还有 Home、End、Delete 也归列表，字一变回到第一行。这个框要写 `.send(SendWhen::Every)`：用停手交字时，字还没交出去就按的回车归框，不选行。宫格没有这个。
@@ -891,6 +895,7 @@ cx.put_line("peek", &line);
 屏幕左右边上拉开的抽屉。用户在设置的「侧边翼」页打开，再把页放过去，默认关。
 
 - 岛的页（`island.page/v2`）不用改就能放过去，动作、`visible` 都一样。`env.frame()` 是抽屉里能画的大小，和岛上不同，别写死宽度。
+- 页内按钮要选文件、目录或保存位置，见[系统文件选择框](#用按钮打开系统文件选择框)。
 - 想在图标条上放一个按钮，`points` 里写一条，`command` 是自己 `commands` 里的 id，点了就执行它。每个插件最多 4 个，所有插件一共显示 6 个。没写 `command` 或对不上的不显示。
 
 ```toml
@@ -1395,7 +1400,7 @@ fn rows(&self, request: RowsRequest<'_>) -> Vec<Row> {
 
 调用一次 `let t = cx.time();`。用 `t.unix_ms` 记 UTC 时刻，用 `t.local_ms` 算本地日期。后者是有符号毫秒，允许早于 1970 年。时区直接读 `t.utc_offset_minutes` 或 `cx.utc_offset_minutes()`。等待时长用 `Wait.millis`。单独读时间还可以用 `cx.now_ms()` 和 `cx.local_ms()`，二者返回 `u64`。Node 用 `cx.env.time()`，字段是 `unixMs`、`localMs` 和 `utcOffsetMinutes`。前两个用 `bigint`。
 
-页面上走的倒计时用 `time_text`，不需要定时器。要在某个时刻做事，用 `timer/v1`，它在系统服务里：
+页面上走的倒计时用 `time_text`，不需要定时器。要在某个时刻做事，用 `timer/v1`。在 `Cargo.toml` 的 `[package.metadata.fuyu]` 里把它并入 `uses`，例如 `uses = ["timer/v1"]`。下面这行放进 `[dependencies]`，把 `<sdk>` 换成开发包路径。
 
 ```toml
 fuyu-system-base = { path = "<sdk>/system/base" }
@@ -1403,12 +1408,25 @@ fuyu-system-base = { path = "<sdk>/system/base" }
 
 | 方法 | 参数 | 说明 |
 |---|---|---|
-| `every` | `Every { id: String, millis: u64 }` | 大约每隔这么久，最少 1000 毫秒。不保存，每次 `start` 重新登记 |
+| `every` | `Every { id: String, millis: u64 }` | 大约每隔这么久，最少 1000 毫秒。不保存。常驻任务在 `start` 登记，只给窗口用的等窗口可见再登记 |
 | `after` | `After { id: String, millis: u64, notice: Option<Notice> }` | 过这么久响一次，浮屿重启后还在 |
 | `ensure` | 同 `after` 的 `After` | 这个 `id` 还在就不动，回 `false`；没有才设。插件起来时重新登记用它 |
 | `at` | `At { id: String, at_ms: i64, notice: Option<Notice> }` | 到某个时刻响一次，重启后还在 |
 | `cancel` | `Cancel { id: String }` | 撤掉，返回有没有这一条 |
 | `now` | `()` | `Now { unix_ms: i64, utc_offset_minutes: i32 }` |
+
+表里是字段速查。这些请求标了 `#[non_exhaustive]`，包外要用构造函数。下面的 `let` 放在函数里，只构造请求。登记和撤销的完整调用见[窗口可见时每秒读一次](#窗口可见时每秒读一次)。
+
+```rust
+use fuyu_system_base::timer::{After, At, Cancel, Every};
+
+let every = Every::new("strip.sample".into(), 1_000_u64);
+let cancel = Cancel::new(every.id.clone());
+let after = After::new("break".into(), 60_000);
+let at = At::new("alarm".into(), 1_900_000_000_000_i64);
+```
+
+`id` 在插件内共用，长度为 1 到 128 字节。先订 `TimerV1::due()`，只收自己要的 `due.id`。`cx.unwatch` 只退订，停表还要用原 id 调 `cancel`。`Ok(false)` 表示已没有这条定时。
 
 `at_ms` 和 `due` 里的时刻是 `i64`，`cx.now_ms()` 是 `u64`，填的时候写 `as i64`。一个插件最多 256 个定时。
 
@@ -1625,6 +1643,164 @@ cx.run(notices.show({
 - `acted` 只给原插件。点正文时 `action` 为空，按钮给原来的动作名。`seq` 对应回执的 `revision`。晚到的旧按钮会被丢弃。插件没收完就退出，下次订阅时补送。要跨崩溃去重，请随业务状态记下已处理的 `seq`。
 - Rust 测试挂 `FakeServices`、`FakeIntents`、`FakeNotifications`，用 `fake.emit` 发变化和点击。Node 测试用 `const bus = new FakeBus(host)`，在 `host.start()` 前设置 `bus.targets` 和 `bus.setService(...)`，用 `bus.press(id, seq, action)` 模拟点击。
 
+### 用按钮打开系统文件选择框
+
+[三按钮示例](examples/dialog/src/lib.rs)只在一页显示结果。要同时开两份侧栏，按[自己的窗口](#自己的窗口)和 [Rust 清单](examples/window-control/README.md#rust-插件)改 `Cargo.toml`。
+
+- 在 `[package.metadata.fuyu]` 保留岛页 `main`，只加一条普通窗口 `plugin-window/v1`，id 为 `doc`。把 `"island/v1"` 和 `"dialog/v1"` 都并入 `uses`。
+- 在 `[dependencies]` 保留 `fuyu-plugin` 和开了 `derive` 的 `serde`。加上 `fuyu-contracts-island = { path = "<sdk>/contracts/island" }` 和 `fuyu-system-integration = { path = "<sdk>/system/integration" }`。把 `<sdk>` 换成自己的 SDK 路径。
+- 复制[三按钮文案](examples/dialog/text/)。给 `text/zh.toml` 加 `open = "打开两扇窗"` 和 `timeout = "选择超时"`，给 `text/en.toml` 加 `open = "Open both windows"` 和 `timeout = "Selection timed out"`。
+
+用下面这份替换 `src/lib.rs`，只导出一次。岛页按钮打开默认窗 `doc` 和具名窗 `doc#two`。每扇窗的 `view` 只读自己的提示。
+
+```rust
+use std::collections::BTreeMap;
+use fuyu_contracts_island::{IslandV1, OpenInstance, OpenWindow};
+use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Surface, Texts, api::Caller, view};
+use fuyu_system_integration::dialog::{Dialog, DialogV1, OpenFiles, SaveFile};
+use serde::{Deserialize, Serialize};
+
+#[derive(Default, Serialize, Deserialize)]
+struct Sample {
+    #[serde(skip)]
+    next: u64,
+    #[serde(skip)]
+    pending: BTreeMap<Surface, u64>,
+    #[serde(skip)]
+    status: BTreeMap<Surface, String>,
+}
+
+#[derive(Serialize, Deserialize)]
+enum Pick { Files, Folder, Save }
+
+#[derive(Serialize, Deserialize)]
+enum Act {
+    Open,
+    Choose(Pick),
+    Answer(Surface, u64, Result<Option<usize>, Failure>),
+}
+
+impl Plugin for Sample {
+    type Act = Act;
+    const TEXT: Texts = Texts {
+        zh: include_str!("../text/zh.toml"),
+        en: include_str!("../text/en.toml"),
+    };
+
+    fn view(&self, surface: &Surface, env: &Env) -> Node {
+        if surface.point != Point::Window {
+            return view::button(env.t("open")).on(Act::Open).into();
+        }
+        let mut rows = vec![
+            Node::from(view::button(env.t("files")).on(Act::Choose(Pick::Files))),
+            view::button(env.t("folder")).on(Act::Choose(Pick::Folder)).into(),
+            view::button(env.t("save")).on(Act::Choose(Pick::Save)).into(),
+        ];
+        if let Some(text) = self.status.get(surface) {
+            rows.push(view::text(text).into());
+        }
+        view::column(rows).into()
+    }
+
+    fn visible(&mut self, surface: &Surface, shown: bool, _: &mut Cx<Act>) {
+        if !shown {
+            self.pending.remove(surface);
+            self.status.remove(surface);
+        }
+    }
+
+    fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
+        match act {
+            Act::Open => {
+                let island = cx.service::<IslandV1>();
+                cx.send(async move {
+                    island.open_window(Caller::default(), OpenWindow::new("doc".into())).await?;
+                    let second = OpenInstance {
+                        window: "doc".into(), instance: Some("two".into()), at: None,
+                    };
+                    island.open_instance(Caller::default(), second).await
+                });
+            }
+            Act::Choose(pick) => {
+                let Some(source) = cx.surface().cloned() else { return };
+                if source.point != Point::Window || !cx.is_visible(&source) { return; }
+                if self.pending.contains_key(&source) { return; }
+                let Some(n) = self.next.checked_add(1) else { return };
+                self.next = n;
+                self.pending.insert(source.clone(), n);
+                self.status.remove(&source);
+                let dialog = cx.client::<DialogV1>();
+                let caller = Caller::default();
+                let save = SaveFile::new(cx.t("suggested"));
+                cx.run(async move {
+                    match pick {
+                        Pick::Files => {
+                            let files = dialog.open_files(caller, OpenFiles::new().with_multiple(true)).await?;
+                            Ok(files.map(|paths| paths.len()))
+                        }
+                        Pick::Folder => Ok(dialog.open_folder(caller, ()).await?.map(|_| 1)),
+                        Pick::Save => Ok(dialog.save_file(caller, save).await?.map(|_| 1)),
+                    }
+                }, move |result| Act::Answer(source, n, result));
+            }
+            Act::Answer(source, n, result) => {
+                if self.pending.get(&source) != Some(&n) { return; }
+                self.pending.remove(&source);
+                if !cx.is_visible(&source) { return; }
+                let text = match result {
+                    Ok(Some(count)) => cx.tf("selected", &[("count", &count)]),
+                    Ok(None) => cx.t("cancelled").to_owned(),
+                    Err(e) if e.is("busy") => cx.t("busy").to_owned(),
+                    Err(e) if e.is("timeout") => cx.t("timeout").to_owned(),
+                    Err(e) if e.is("cancelled") => return,
+                    Err(_) => cx.t("failed").to_owned(),
+                };
+                self.status.insert(source, text);
+            }
+        }
+    }
+}
+
+fuyu_plugin::export!(Sample);
+```
+
+**哪些会存档**　`next`、`pending`、`status` 各有 `#[serde(skip)]`，这份示例只序列化出 `{}`。已有插件要保留需要保存的偏好字段。三个按钮只把数量、取消或错误交回 `act`，不存路径。
+
+**结果回哪扇窗**　任务回来时 `cx.surface()` 为空。`Act::Answer` 带回点击时的整个 `Surface`（`point`、完整 `id`、`instance`）和操作编号。先比编号，再删等待。隐藏只清这一窗的等待和提示，保留全插件递增的 `next`。
+
+**用假主程序看两份**　下面一段放在本机测试函数里。[单窗示例](examples/dialog/src/tests.rs)用 `FakeDialog::for_clicks()` 按顺序给答复。挂到 `serve` 的实现要[当场回答](plugin/src/fake.rs#L320-L329)。要让第一单晚回，直接启动假主程序，用 [`calls`、`fail` 和 `reply`](plugin/src/fake.rs#L665-L678) 按调用 id 答复。给 [`show` 和 `hide`](plugin/src/fake.rs#L416-L423) 传窗口引用。具名窗的 `#two` 已在 id 里。
+
+```rust
+let mut host = fuyu_plugin::fake::Fake::<Sample>::new().start();
+let a = Surface::new(Point::Window, "doc");
+let b = Surface::new(Point::Window, "doc#two");
+host.show(&a);
+host.show(&b);
+host.click(&a, "选文件");
+let a1 = host.calls().last().expect("A1").id;
+host.click(&b, "选文件");
+let b2 = host.calls().last().expect("B2").id;
+host.fail(b2, "busy", "busy");
+host.hide(&a);
+host.show(&a);
+host.click(&a, "选文件");
+let a3 = host.calls().last().expect("A3").id;
+host.reply(a1, &Some(vec!["C:/照片/甲.png"]));
+host.reply(a3, &None::<Vec<String>>);
+println!("{:?} {:?}", host.texts(&a), host.texts(&b));
+host.hide(&a);
+host.hide(&b);
+```
+
+**推演晚回**　A1 发起，B2 收到 `busy`，只有 B 显示「请先关掉上一个选择框」。隐藏 A，再同名重开。用户发起 A3 后，A1 才回到 `act`。旧成功、取消和错误都因编号不符被丢掉，A3 仍在等。最后用户取消 A3，A 显示「已取消」，B 的提示不变。这里的调用 id 由假主程序记录，和插件的操作编号分开。真机上若旧系统框还开着，A3 自己也可能收到 `busy`。
+
+选目录和选保存位置都返回 `Result<Option<String>, Failure>`。建议名 `suggested` 只给文件名。选好位置后还要另行写入，写入成功才算保存成功。见[选择框专题](../../../docs/plugins/next/dialog.md)。
+
+- 在按钮的 `act` 里直接发起。主程序填写调用者，只认 10 秒内的用户动作。动作缺失、过期或缺插件身份报 `unsupported`。三个方法各最多等 300 秒，上层时限可能更短，超时报 `timeout`。
+- `Ok(None)` 是用户取消。已有插件选择框时新请求报 `busy`，不排队。服务或窗口不可用、界面断开可报 `not-ready`。停用或重载会取消等待（`cancelled`），旧实例未必收到回调。丢弃等待中的调用也会撤销请求。
+- 系统框不保证挂在发起窗口。关窗或停用后它可能还开着，关掉前其他请求仍可能报 `busy`。别自动重试，也别把旧答复交给新实例。
+- 返回绝对路径。Windows 保留盘符和网络路径开头的双斜杠，如 `C:/照片/甲.png`、`//nas/共享/甲.png`。Mac 能否选文件包由系统决定，返回的 `.app` 路径不展开。超过 256 项或路径合计超过 512 KiB（UTF-8）整批报 `too-large`。对照 [Rust 契约](system/integration/src/dialog.rs)和 [Node 写法](node/GUIDE.md#用按钮打开系统文件选择框)。
+
 ### 打开网址和文件 `ShellIntegrationV1`
 
 | 方法 | 参数 | 返回 |
@@ -1820,7 +1996,174 @@ cx.send(async move {
 | `top_programs` | `TopProgramsRequest { limit }` | `Vec<ProgramUse>`：最占处理器的和最占内存的各 `limit` 个，合在一起、不重复、不排序；一个程序的多个进程合成一行 |
 | `disk`、`battery` | `()` | 系统盘 `Option<DiskInfo>`、电池 `Option<BatteryInfo>`，没有就是 `None` |
 
-没人问就不采样，要多久读一次由插件自己用定时器定，页面看不见时别问。占用是「离上次有人问」这段时间的；头一次问会自己等 0.2 秒。订阅 `displays_awake()` 来 `DisplaysAwake { awake }`，屏幕熄了就停。
+在 `[package.metadata.fuyu]` 的 `uses` 里加 `"sysinfo/v1"`。在 `[dependencies]` 里加 `fuyu-system-machine = { path = "<sdk>/system/machine" }`，把 `<sdk>` 换成开发包路径。表里的请求也有 `#[non_exhaustive]`。包外这样构造，`let` 放在函数里。
+
+```rust
+use fuyu_system_machine::sysinfo::{BaseRequest, GpuRequest, TopProgramsRequest};
+
+let base = BaseRequest::new().with_memory(true).with_network(true).with_cpu_temperature(false);
+let gpu = GpuRequest::new().with_detail(true).with_memory(true);
+let top = TopProgramsRequest::new(5);
+```
+
+`BaseRequest::new()` 的三个开关默认都关。没人问就不采样。拿到 `BaseReading` 后这样读。
+
+| 字段 | 单位和缺值 |
+|---|---|
+| `cpu_percent`、`cores` | 总占用和各核占用，0 到 100。各插件共用采样，通常比较前后两次计数。当前实现首次或间隔达到 60 秒时会采约 200 毫秒。400 毫秒内再问可复用读数 |
+| `memory_used_bytes`、`memory_total_bytes` | 已用是 `Option<u64>`，没要时为 `None`。总量是 `u64`。都是字节，除以 1,048,576 得 MiB。算比例前先确认总量大于 0 |
+| `network` | `Option<NetworkRate>`。没要或没有可比计数时为 `None`。首次或旧样本过期时先记计数，下次再算。`down_bytes_per_sec` 是接收，`up_bytes_per_sec` 是发送，都是 `u64` 字节/秒，不用再除以间隔 |
+| `cpu_temperature` | 没要时为 `None`。要了也要分别看 `sensor_c`（处理器传感器）和 `zone_c`（主板热区），两项都是 `Option<f64>`，单位 °C。Mac 两项都为空 |
+
+#### 窗口可见时每秒读一次
+
+沿用[选屏示例的清单](examples/taskbar-screen/rust/Cargo.toml)和[文案](examples/taskbar-screen/rust/text/)。接入点只取岛页 `main` 和窗口 `strip`，保留 `display` 设置。下面是简化的 `src/lib.rs`。用户点开窗口后，上行显示已用内存，下行显示下载速度。
+
+保留 `fuyu-plugin`、`serde` 和 `fuyu-contracts-island`，加上第 8 节的 `fuyu-system-base` 和上面的 `fuyu-system-machine`。本例用 `uses = ["island/v1", "timer/v1", "sysinfo/v1"]`。保留列屏按钮时再加 `"screen/v1"`。
+
+```rust
+use fuyu_contracts_island::{IslandV1, OpenWindow};
+use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Surface, Texts, Watch, api::Caller};
+use fuyu_plugin::view::{Size, button, column, text};
+use fuyu_system_base::timer::{Cancel, Every, TimerV1};
+use fuyu_system_machine::sysinfo::{BaseReading, BaseRequest, SysinfoV1};
+use serde::{Deserialize, Serialize};
+
+const ID: &str = "strip.sample";
+fn target() -> Surface { Surface::new(Point::Window, "strip") }
+
+#[derive(Default, Serialize, Deserialize)]
+pub struct Meter {
+    #[serde(skip)]
+    live: Live,
+}
+
+#[derive(Default)]
+struct Live {
+    screen: Option<Watch>,
+    due: Option<Watch>,
+    armed: bool,
+    switching: bool,
+    busy: bool,
+    round: u64,
+    value: Option<BaseReading>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum Act {
+    Open,
+    #[serde(skip)] Awake(bool),
+    #[serde(skip)] Tick,
+    #[serde(skip)] Timer(bool, Result<(), Failure>),
+    #[serde(skip)] Read(u64, Option<BaseReading>),
+}
+
+impl Live {
+    fn set(&mut self, on: bool, cx: &mut Cx<Act>) {
+        if on != self.due.is_some() {
+            self.round += 1;
+            self.value = None;
+            if on {
+                self.due = Some(cx.watch_some(TimerV1::due(), (), |d| (d.id == ID).then_some(Act::Tick)));
+            } else if let Some(w) = self.due.take() {
+                cx.unwatch(w);
+            }
+        }
+        if self.switching || self.armed == on { return; }
+        self.switching = true;
+        let timer = cx.service::<TimerV1>();
+        cx.run(async move {
+            if on {
+                timer.every(Caller::default(), Every::new(ID.into(), 1_000)).await
+            } else {
+                timer.cancel(Caller::default(), Cancel::new(ID.into())).await.map(|_| ())
+            }
+        }, move |result| Act::Timer(on, result));
+    }
+}
+
+impl Plugin for Meter {
+    type Act = Act;
+    const TEXT: Texts = Texts {
+        zh: include_str!("../text/zh.toml"), en: include_str!("../text/en.toml"),
+    };
+
+    fn visible(&mut self, s: &Surface, shown: bool, cx: &mut Cx<Act>) {
+        let m = &mut self.live;
+        if s != &target() || shown == m.screen.is_some() { return; }
+        if shown {
+            m.screen = Some(cx.watch(SysinfoV1::displays_awake(), (), |d| Act::Awake(d.awake)));
+        } else if let Some(w) = m.screen.take() {
+            cx.unwatch(w);
+            m.set(false, cx);
+        }
+    }
+
+    fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
+        let m = &mut self.live;
+        match act {
+            Act::Open => {
+                let island = cx.service::<IslandV1>();
+                let open = OpenWindow::new(target().id);
+                cx.send(async move { island.open_window(Caller::default(), open).await });
+            }
+            Act::Awake(on) => m.set(on && cx.is_visible(&target()), cx),
+            Act::Timer(on, result) => {
+                m.switching = false;
+                m.armed = on && result.is_ok();
+                if let Err(e) = result { eprintln!("{e}"); }
+                if on != m.due.is_some() { m.set(!on, cx); }
+            }
+            Act::Tick => {
+                if m.due.is_none() || !cx.is_visible(&target()) { return; }
+                cx.redraw(&target());
+                if m.busy || !m.armed || m.switching { return; }
+                m.busy = true;
+                let round = m.round;
+                let sys = cx.service::<SysinfoV1>();
+                let req = BaseRequest::new().with_memory(true).with_network(true);
+                cx.run(async move { sys.base(Caller::default(), req).await }, move |r| Act::Read(round, r.ok()));
+            }
+            Act::Read(round, value) => {
+                m.busy = false;
+                if round == m.round && m.due.is_some() && cx.is_visible(&target()) {
+                    m.value = value;
+                    cx.redraw(&target());
+                }
+            }
+        }
+    }
+
+    fn view(&self, s: &Surface, env: &Env) -> Node {
+        if s != &target() { return button(env.t("open")).on(Act::Open).into(); }
+        let r = self.live.value.as_ref();
+        let ram = r.and_then(|v| v.memory_used_bytes).map(|n| format!("{} MiB", n / 1_048_576));
+        let down = r.and_then(|v| v.network).map(|n| format!("{} B/s", n.down_bytes_per_sec));
+        let line = |label: &str, v: Option<String>| text(format!("{label} {}", v.as_deref().unwrap_or("—"))).size(Size::Xs);
+        column([line("RAM", ram), line("↓", down)]).gap(Size::None).into()
+    }
+
+    fn stop(&mut self, cx: &mut Cx<Act>) {
+        self.visible(&target(), false, cx);
+        if self.live.switching && !self.live.armed {
+            let timer = cx.service::<TimerV1>();
+            cx.send(async move { timer.cancel(Caller::default(), Cancel::new(ID.into())).await.map(|_| ()) });
+        }
+    }
+}
+
+fuyu_plugin::export!(Meter);
+```
+
+先订 `SysinfoV1::displays_awake()`。等 `DisplaysAwake` 的 `awake` 为 `true`，再订 `due`、开表。熄屏只留亮屏订阅，隐藏连它也退掉。`switching` 让登记和撤销排队，收到答复后再按当前需要开停。插件停止时若登记还没回，就直接发撤销请求。示例不自动重试失败的定时器调用。
+
+`busy` 到读完才清，错过的秒不补。停表不会取消已发出的 `base`。重新显示或亮屏后，旧轮次的结果只能清掉 `busy`。读取失败或字段缺失显示 `—`，真实的 0 照常显示。
+
+SDK 先更新可见性再调 `visible`。`act` 默认让所有可见页重画。到点和收到有效答复时用 `cx.redraw` 只刷目标窗。SDK 会比较序列化后的状态，变了才发存档。临时曲线也放在 `#[serde(skip)]` 的 `live` 里，限制点数。选屏、单位等用户偏好放清单设置。
+
+- **选屏**。Windows 横向任务栏用 `window = "taskbar"`。`screen` 填 `primary` 或 `screen/v1` 的显示器 id，`screen_setting` 指向优先读取的字符串设置。所有插件、所有屏幕合计只占一处。别传 `instance` 或 `at`。主动隐藏仍占位，关闭才释放。见[选屏、隐藏和关闭](examples/taskbar-screen/README.md)。
+- **任务栏短时消失**。小条已经显示过，主程序会继续找位置。`visible` 收到 `false` 时停采，等再次可见再采。不要循环开窗。首次打开就没位置或没有横向任务栏，可能报 `busy` 或 `unsupported`。
+- **浮屿重启**。别假定小条会自动重开。选屏设置只管放在哪。保留岛页按钮，让用户点开。主动重新显示也需要用户操作。Mac 没有这种小条，改用同 id 的[普通窗口](#自己的窗口)，放开示例的 Windows 限制，或从[菜单栏项目](examples/menu-item/)打开弹窗。实际遮挡、恢复和两行能否放下都要在真机确认。
 
 ### U 盘和移动硬盘 `VolumesV1`
 
@@ -2211,4 +2554,3 @@ cx.run(async move {
 - Markdown 不会替插件下载网络图片。单独的 `image` 节点支持符合第 4 节要求的 HTTPS 网址。
 - 插件不能主动开关弹层。提示条跟着页面显示。没查到全岛共用的提示条，也没查到任意块的右键菜单。
 - 设置页不能改 `password`，可以在自己的页面用表单的 `Secret`。没查到插件任意改写用户设置的接口。
-- 没查到供插件随时弹出系统文件选择框的服务。表单可以用 `Path`，设置项可以用 `file`、`folder`。

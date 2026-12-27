@@ -41,6 +41,7 @@ mod within;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 pub use board::{Placed, most};
+pub use board::{AnswerOutcome, AnswerTicket};
 pub use chosen::{Deputies, Hooked};
 pub use copy::Launched;
 pub use diagnostics::About;
@@ -68,6 +69,7 @@ pub use runner::{
 pub use source::{InstallError, Source};
 pub use system::{Ctx, Provided};
 pub use trail::{Did, Trace, Trail};
+pub use turn_on::{SwitchAction, SwitchError, SwitchOutcome, SwitchReason, SwitchSnapshot, SwitchStart};
 pub use unit::Status;
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {

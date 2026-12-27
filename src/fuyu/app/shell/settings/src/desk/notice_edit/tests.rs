@@ -1,3 +1,7 @@
+mod providers;
+mod receipt;
+mod seconds;
+
 use std::sync::mpsc;
 
 use app_kernel::Preferences;

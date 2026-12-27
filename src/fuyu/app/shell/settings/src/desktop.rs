@@ -48,6 +48,27 @@ fn is_there(now: &Saved, widget: &str) -> bool {
     split(widget).is_some_and(|(plugin, widget)| now.cards.has(plugin, widget))
 }
 
+pub fn is_on(now: &Saved, widget: &str) -> bool {
+    is_there(now, widget)
+}
+
+pub fn card_key(widget: &str) -> SharedString {
+    key(&format!("{CARD}{widget}"))
+}
+
+pub fn is_card(key: &str) -> bool {
+    key.strip_prefix(PREFIX).is_some_and(|name| name.starts_with(CARD))
+}
+
+pub fn put_back(now: &mut Saved, before: &Saved, key: &str) {
+    let name = key.strip_prefix(PREFIX).and_then(|name| name.strip_prefix(CARD));
+    if let Some((plugin, widget)) = name.and_then(split) {
+        let is_it = |card: &app_shell_core::desktop::cards::Card| card.plugin == plugin && card.widget == widget;
+        now.cards.items.retain(|card| !is_it(card));
+        now.cards.items.extend(before.cards.items.iter().filter(|card| is_it(card)).cloned());
+    }
+}
+
 pub fn sections(now: &Saved, widgets: &[Offer], waiting: usize, lang: Lang) -> Vec<Section> {
     let main = Section {
         title: say(("桌面组件", "Desktop widgets"), lang),
@@ -73,8 +94,8 @@ pub fn sections(now: &Saved, widgets: &[Offer], waiting: usize, lang: Lang) -> V
             )
             .help(say(
                 (
-                    "锁定只限制拖动和缩放，点穿可以单独设置。",
-                    "Locking prevents moving and resizing. Click-through is set separately.",
+                    "锁住以后拖不动、也改不了大小",
+                    "Widgets can no longer be moved or resized",
                 ),
                 lang,
             ))
@@ -104,7 +125,7 @@ fn available(now: &Saved, widgets: &[Offer], lang: Lang) -> Section {
         .map(|offer| {
             let is_on = is_there(now, &offer.key);
             let mut field = Field::new(
-                key(&format!("{CARD}{}", offer.key)),
+                card_key(&offer.key),
                 offer.name(lang),
                 Control::Toggle(is_on),
             )
@@ -118,39 +139,42 @@ fn available(now: &Saved, widgets: &[Offer], lang: Lang) -> Section {
     Section {
         title: say(("桌面上的组件", "On the desktop"), lang),
         hint: say(
-            (
-                "打开可添加组件。拖动可挪位置，拖边角可改大小，右键可添加另一份。关闭会移除同类的所有组件。",
-                "Turn on to add a widget. Drag to move, drag an edge to resize or right-click to add a copy. Turning off removes all copies.",
-            ),
+            if !now.settings.on {
+                ("上面的总开关还关着，打开它，下面放好的才会出现在桌面上", "The switch above is off. Turn it on to see these on the desktop")
+            } else {
+                (
+                    "打开就放到桌面上。拖动挪位置，拖边角改大小，右键能再放一份。关掉会拿走同一种的全部",
+                    "Turn one on to put it on the desktop. Drag to move, drag an edge to resize, right-click to add a copy. Turning it off removes every copy",
+                )
+            },
             lang,
         ),
         fields,
     }
 }
 
-fn location(card: &Card, lang: Lang) -> SharedString {
+fn location(card: &Card, several: bool, lang: Lang) -> SharedString {
     if !card.frame.is_good() {
         return say(("等待放到桌面上", "Waiting for a spot on the desktop"), lang);
     }
-    let Frame {
-        left, top, width, height,
-    } = card.frame;
-    let place = format!("({left:.0}, {top:.0}) · {width:.0} × {height:.0}");
-    let screen = if card.home.key.is_empty() {
-        &card.home.id
-    } else {
-        &card.home.key
+    let Frame { left, top, width, height } = card.frame;
+    let mut place = match lang {
+        Lang::Zh => format!("离左边 {left:.0}、离上边 {top:.0} · 大小 {width:.0} × {height:.0}"),
+        Lang::En => format!("{left:.0} from the left, {top:.0} from the top · {width:.0} × {height:.0}"),
     };
-    match (lang, screen.is_empty()) {
-        (Lang::Zh, true) => format!("保存的位置 {place}"),
-        (Lang::En, true) => format!("Saved position {place}"),
-        (Lang::Zh, false) => format!("保存的位置 {place} · 屏幕 {screen}"),
-        (Lang::En, false) => format!("Saved position {place} · Display {screen}"),
+    if several && let Some((_, size)) = card.home.key.split_once(':') {
+        let size = size.replace('x', " × ");
+        place = match lang {
+            Lang::Zh => format!("{place} · 在 {size} 的屏幕上"),
+            Lang::En => format!("{place} · on the {size} display"),
+        };
     }
-    .into()
+    place.into()
 }
 
 fn instances(now: &Saved, widgets: &[Offer], lang: Lang) -> Section {
+    let cards = &now.cards.items;
+    let several = cards.iter().any(|card| card.home != cards[0].home);
     let field = |card: &Card| {
         let kind = format!("{}#{}", card.plugin, card.widget);
         let name = widgets
@@ -159,25 +183,26 @@ fn instances(now: &Saved, widgets: &[Offer], lang: Lang) -> Section {
             .map(|offer| offer.name(lang))
             .filter(|name| !name.is_empty())
             .unwrap_or_else(|| kind.into());
-        let label = say(("点穿", "Click-through"), lang);
+        let copies = cards.iter().filter(|other| other.plugin == card.plugin && other.widget == card.widget).count();
+        let title = if copies > 1 { format!("#{} · {name}", card.id).into() } else { name };
         Field::new(
             key(&format!("{CLICK_THROUGH}{}", card.id)),
-            format!("{label} #{} · {name}", card.id),
+            title,
             Control::Toggle(card.click_through),
         )
-        .help(location(card, lang))
+        .help(location(card, several, lang))
         .default(Value::Flag(false))
     };
     Section {
-        title: say(("逐个设置点穿", "Click-through by widget"), lang),
+        title: say(("让鼠标穿过去", "Click through"), lang),
         hint: say(
             (
-                "打开后，点击会落到组件下方。关掉对应开关即可恢复。临时操作时，把鼠标放到组件上，按住 Shift 等边框亮起。",
-                "Turn on to pass clicks to the desktop below. Turn off to interact again. For temporary access, hover over a widget and hold Shift until its border lights up.",
+                "打开后点它等于点它下面的桌面。想临时用一下，把鼠标放上去按住 Shift，等边框亮起",
+                "Clicks go to the desktop below. To use the widget for a moment, hover over it and hold Shift until its border lights up",
             ),
             lang,
         ),
-        fields: now.cards.items.iter().map(field).collect(),
+        fields: cards.iter().map(field).collect(),
     }
 }
 
@@ -247,5 +272,21 @@ mod tests {
         assert!(saved.cards.get("2").unwrap().click_through);
         assert!(store(&mut saved, two, &Value::Flag(false)));
         assert_eq!(saved, before);
+    }
+
+    #[test]
+    fn a_widget_that_was_turned_off_comes_back_with_its_copies_and_places() {
+        let mut before = Saved::default();
+        for (widget, left) in [("w", 16.0), ("w", 400.0), ("x", 800.0)] {
+            before.cards.add("p", widget, Home::default(), Frame::new(left, 32.0, 208.0, 144.0));
+        }
+        let key = card_key("p#w");
+        let mut now = before.clone();
+        assert!(store(&mut now, &key, &Value::Flag(false)));
+        assert!(!is_on(&now, "p#w") && is_on(&now, "p#x"));
+        put_back(&mut now, &before, &key);
+        let copies = |saved: &Saved| saved.cards.items.iter().filter(|card| card.widget == "w").cloned().collect::<Vec<_>>();
+        assert_eq!(copies(&now), copies(&before));
+        assert_eq!(now.cards.items.len(), 3);
     }
 }

@@ -2,7 +2,7 @@ use std::{path::Path, rc::Rc};
 
 use gpui::{AnyElement, Context, ExternalPaths, Hsla, InteractiveElement, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, div, prelude::FluentBuilder};
 
-use crate::{button::{Button, ButtonStyle}, calendar_month::{CalendarMonth, Day}, control::{Lettered, Ring}, icon::Icon, popover::Popover, slider::Slider, theme::{Radius, Size, Theme, Tone, best_on, hex, unit}, words::{Lang, Word}};
+use crate::{button::{Button, ButtonStyle}, calendar_month::{CalendarMonth, Day}, control::{Cut, Lettered, Ring}, icon::Icon, popover::Popover, slider::Slider, theme::{Radius, Size, Theme, Tone, best_on, hex, unit}, words::{Lang, Word}};
 
 use super::{Field, Form, FormBrowse, Value};
 
@@ -160,7 +160,7 @@ impl Form {
                     })
             })
             .child(Icon::new(if folder { "folder" } else { "file" }).size(Size::S).paint(Tone::Dim))
-            .child(div().id("where").role(Role::Label).aria_label(if value.is_empty() { words.clone() } else { value.clone() }).flex_1().min_w_0().truncate().sized(theme, Size::S).text_color(theme.colors.dim).child(words))
+            .child(div().id("where").role(Role::Label).aria_label(if value.is_empty() { words.clone() } else { value.clone() }).flex_1().min_w_0().cut().sized(theme, Size::S).text_color(theme.colors.dim).child(words))
             .children(clear)
             .child(browse)
             .into_any_element()

@@ -2,10 +2,11 @@ use std::rc::Rc;
 
 use gpui::{App, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, transparent_black};
 
-use crate::{control::{Choose, Lettered}, theme::{Size, Theme, lively, unit}, tween::Tween};
+use crate::{control::{Choose, Cut, Lettered}, theme::{Size, Theme, lively, unit}, tween::Tween};
 
 const WIDEST: f32 = 180.0;
 const COMING: f32 = 8.0;
+const FIRST: f32 = 60.0;
 
 #[derive(IntoElement)]
 pub struct Crumbs {
@@ -49,7 +50,7 @@ impl RenderOnce for Crumbs {
                 let came = came.read(cx).now(window, cx);
                 let slash = (at > 0).then(|| div().flex_none().px(unit(4.0)).text_color(colors.faint).child("/"));
                 let shown = div()
-                    .id(crumb.clone())
+                    .id((crumb.clone(), at))
                     .aria_label(label.clone())
                     .min_w_0()
                     .px(unit(5.0))
@@ -57,7 +58,7 @@ impl RenderOnce for Crumbs {
                     .rounded(unit(6.0))
                     .border(px(1.5))
                     .border_color(transparent_black())
-                    .truncate();
+                    .cut();
                 let shown = if at == last {
                     shown.role(Role::Heading).font_weight(FontWeight::SEMIBOLD).text_color(colors.text)
                 } else {
@@ -78,8 +79,11 @@ impl RenderOnce for Crumbs {
                     .relative()
                     .left(unit(COMING * (1.0 - came)))
                     .opacity(came)
-                    .when(at == last, Styled::min_w_0)
-                    .when(at < last, Styled::flex_shrink_0)
+                    .min_w_0()
+                    .when(at < last, |mut made| {
+                        made.style().flex_shrink = Some(FIRST);
+                        made
+                    })
                     .flex()
                     .items_center()
                     .children(slash)

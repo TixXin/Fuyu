@@ -10,7 +10,7 @@ use app_kernel::{Kernel, News};
 use app_render::{Event, Page};
 use app_shell_core::{pages::layout::PageLayout, tray::Deed as TrayDeed};
 use app_shell_settings::widget_target::Selection;
-use app_shell_ui::{Deed, HeaderEntry, Host, IslandRoute, PageEntry, tray::TrayCard};
+use app_shell_ui::{Deed, HeaderEntry, Host, IslandRoute, PageEntry, TrailReply, TrailTarget, tray::TrayCard};
 use app_system_base::blob::Blobs;
 use fuyu_api::{Closed, DeliveryState, Point, Surface, UserAct};
 use fuyu_contracts_island::WindowHost;
@@ -24,6 +24,7 @@ use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, EntityId, IntoE
 use super::{
     assets, convert, desktop::Desk, faces::Faces, home,
     pictures, live::Bindings, refresh::{Refresh, Range, Request},
+    placed::{LinePress, Presses},
     popups::{Held, Places},
     takes::Takes,
     wings::Wings,
@@ -42,6 +43,7 @@ pub(super) enum Msg {
     Headers { keys: Vec<SharedString> },
     TrayCards { plugins: Vec<SharedString> },
     Drawn { at: At, serial: u64, request: Box<Request>, tree: Result<Box<Node>, super::failed::Issue> },
+    Recovery(super::recovery::Reply),
     RetryView(At),
     Rows { at: At, range: Range, rows: Option<Rows> },
     Built { plugin: Arc<str>, failure: Option<String> },
@@ -112,9 +114,11 @@ pub struct Bridge {
     pub(super) banner_visible: RefCell<Option<At>>,
     pub(super) drawn: RefCell<HashMap<At, super::inspect::DrawnBanner>>,
     pub(super) pending_banners: RefCell<HashMap<At, u64>>,
-    presses: RefCell<HashMap<(Point, SharedString), Action>>,
+    pub(super) presses: RefCell<Presses>,
+    rejected_page: RefCell<Option<SharedString>>,
     pub(super) rooms: RefCell<HashMap<At, (u32, u32)>>,
     pub(super) refresh: RefCell<Refresh>,
+    pub(super) recovery: super::recovery::Recovery,
     pub(super) svgs: assets::Svgs,
     pub(super) pictures: pictures::Registry,
     pub(super) bindings: RefCell<Bindings>,
@@ -132,6 +136,7 @@ pub struct Bridge {
     pub(super) escapes: RefCell<HashMap<At, Action>>,
     pub(super) escaped: RefCell<HashMap<At, u64>>,
     pub(super) home: RefCell<Option<home::Home>>,
+    pub(super) restoration: std::cell::OnceCell<home::Subscribe>,
     pub(super) faces: RefCell<Faces>,
     pub(super) desktop: RefCell<Option<Desk>>,
     keeping: RefCell<Option<Keeping>>,
@@ -165,8 +170,10 @@ impl Bridge {
             drawn: RefCell::default(),
             pending_banners: RefCell::default(),
             presses: RefCell::default(),
+            rejected_page: RefCell::default(),
             rooms: RefCell::default(),
             refresh: RefCell::default(),
+            recovery: super::recovery::Recovery::default(),
             svgs: assets::Svgs::default(),
             pictures: pictures::Registry::default(),
             bindings: RefCell::default(),
@@ -184,6 +191,7 @@ impl Bridge {
             escapes: RefCell::default(),
             escaped: RefCell::default(),
             home: RefCell::default(),
+            restoration: Default::default(),
             faces: RefCell::default(),
             desktop: RefCell::default(),
             keeping: RefCell::default(),
@@ -236,7 +244,7 @@ impl Bridge {
             while let Some(msg) = messages.next().await {
                 let Some(msg) = bridge.route_settings(msg, cx) else { continue };
                 let Some(route) = &route else {
-                    cx.update(|cx| bridge.without_island(msg, cx));
+                    cx.update(|cx| bridge.undelivered(msg, cx));
                     continue;
                 };
                 let mut pending = Some(msg);
@@ -244,13 +252,16 @@ impl Bridge {
                     if let Some(msg) = pending.take() {
                         bridge.invalidate_previews(&msg, cx);
                         bridge.refresh_hovers(&msg, cx);
+                        if let Msg::News(news) = &msg {
+                            bridge.refresh_trails(news, cx);
+                        }
                         bridge.take(msg, island, window, cx);
                     }
                 };
                 if route.handle().update(cx, &mut deliver).is_err()
                     && route.relay().update(cx, deliver).is_err()
                 {
-                    if let Some(msg) = pending { cx.update(|cx| bridge.without_island(msg, cx)); }
+                    if let Some(msg) = pending { cx.update(|cx| bridge.undelivered(msg, cx)); }
                     log::warn!("the plugin UI is unavailable");
                 }
             }
@@ -360,18 +371,24 @@ impl Bridge {
         }
     }
 
-    pub(super) fn pressable(&self, point: Point, found: Vec<(SharedString, Action)>) {
-        let mut presses = self.presses.borrow_mut();
-        presses.retain(|(of, _), _| *of != point);
-        presses.extend(found.into_iter().map(|(key, action)| ((point, key), action)));
+    fn dispatch_bar(&self, at: At, action: Action) {
+        if !self.retry_failed(&at, &action) {
+            self.act(&at, action, String::new());
+        }
     }
 
-    pub(super) fn pressed(&self, point: Point, key: &SharedString) {
-        let action = self.presses.borrow().get(&(point, key.clone())).cloned();
-        if let (Some(action), Some(at)) = (action, At::of(point, key))
-            && !self.retry_failed(&at, &action)
-        {
-            self.act(&at, action, String::new());
+    pub(super) fn sync_line(&self) {
+        let Some(kernel) = self.kernel() else { return };
+        let now = self.presses.borrow_mut().visible_line(&kernel);
+        let before = self.lined.replace(now.clone());
+        if before == now {
+            return;
+        }
+        if let Some(at) = before {
+            kernel.visible(&at.plugin, at.surface, false);
+        }
+        if let Some(at) = now {
+            kernel.visible(&at.plugin, at.surface, true);
         }
     }
 }
@@ -441,28 +458,40 @@ impl Host for Bridge {
     }
 
     fn line_seen(&self, key: Option<&SharedString>, _: &mut App) {
-        let Some(kernel) = self.kernel() else { return };
-        let now = key.and_then(|key| At::of(Point::Line, key));
-        let before = self.lined.replace(now.clone());
-        if before == now {
-            return;
-        }
-        if let Some(at) = before {
-            kernel.visible(&at.plugin, at.surface, false);
-        }
-        if let Some(at) = now {
-            kernel.visible(&at.plugin, at.surface, true);
+        self.presses.borrow_mut().seen = key.cloned();
+        self.sync_line();
+    }
+
+    fn line_pressed(&self, key: &SharedString, cx: &mut App) {
+        self.rejected_page.take();
+        match self.line_press(key) {
+            LinePress::Dispatch(at, action) => self.dispatch_bar(at, action),
+            LinePress::BlockPage(page) => {
+                self.rejected_page.replace(Some(page));
+                let me = self.me.clone();
+                cx.defer(move |_| {
+                    if let Some(bridge) = me.upgrade() {
+                        bridge.rejected_page.take();
+                    }
+                });
+            }
+            LinePress::Ignore => {}
         }
     }
 
-    fn line_pressed(&self, key: &SharedString, _: &mut App) {
-        self.pressed(Point::Line, key);
+    fn try_trail(&self, target: &TrailTarget, _: &mut App) -> TrailReply {
+        let Some((at, action)) = self.checked_trail(target) else { return TrailReply::Rejected };
+        if action.is_empty() {
+            return target.page().cloned().map_or(TrailReply::Rejected, TrailReply::Open);
+        }
+        self.dispatch_bar(at, action);
+        TrailReply::Accepted
     }
 
     fn line_over(&self, key: &SharedString, revision: u64, _: &mut App) {
-        let (Some(kernel), Some(at)) = (self.kernel(), At::of(Point::Line, key)) else { return };
-        let there = kernel.placed(Point::Line);
-        if there.iter().any(|placed| placed.plugin == at.plugin && placed.surface == at.surface && placed.revision == revision) {
+        if let Some(kernel) = self.kernel()
+            && let Some(at) = self.presses.borrow_mut().expired_line(&kernel, key, revision)
+        {
             kernel.closed(&at.plugin, at.surface, Closed::Expired);
         }
     }
@@ -472,6 +501,9 @@ impl Host for Bridge {
     }
 
     fn opens_beside(&self, page: &str, by_user: bool, cx: &mut App) -> bool {
+        if by_user && self.rejected_page.take().as_deref() == Some(page) {
+            return true;
+        }
         self.opens_in_a_wing(page, by_user, cx)
     }
 
@@ -489,8 +521,8 @@ impl Host for Bridge {
 
     fn told(&self, deed: Deed, cx: &mut App) {
         match deed {
-            Deed::PageSeen { key, seen } => drop(self.inbox.unbounded_send(Msg::Seen { key, seen })),
-            Deed::TrailPressed { key } => self.pressed(Point::Collapsed, &key),
+            Deed::PageSeen { key, seen } => self.page_seen(key, seen),
+            Deed::TrailPressed { .. } => {}
             Deed::HoverSeen { keys } => self.hovers_seen(&keys),
             Deed::HoverPressed { key, action } => self.hover_pressed(&key, action),
             Deed::BannerPressed { plugin, id, action } => {
@@ -524,4 +556,96 @@ impl Host for Bridge {
             Deed::LastPage { .. } | Deed::Toast(_) => {}
         }
     }
+}
+
+#[cfg(test)]
+#[path = "placed/tests.rs"]
+mod bar_tests;
+
+#[cfg(test)]
+#[gpui::test]
+fn only_the_corrected_request_can_answer_after_an_invalid_replacement(cx: &mut gpui::TestAppContext) {
+    use app_shell_ui::{Island, Room};
+    use fuyu_api::{Inbound, Outbound, raw};
+    use fuyu_view::{Banner, Button, Level, button};
+    use crate::offer::fake;
+
+    const PLUGIN: &str = "@one/review";
+    const KEY: &str = "Ctrl+Alt+N";
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let world = runtime.block_on(async {
+        let world = fake::World::new();
+        world.fakes.script("review", || fake::plain(&[], |message, out| {
+            if let Inbound::Command { id, input, .. } = message {
+                if let Some(card) = input {
+                    out.said.push(Outbound::Put { surface: Surface::new(Point::Banner, "ask"), content: raw(card).unwrap() });
+                }
+                out.done(*id, serde_json::Value::Null);
+            }
+            Ok(())
+        }));
+        world.install(PLUGIN, "review", r#"
+            points = [{ kind = "island.banner/v2", id = "ask", title = { zh = "审批", en = "Review" } }]
+            commands = [{ id = "post", title = { zh = "发送", en = "Post" } }]"#).await;
+        world.up(PLUGIN).await;
+        world
+    });
+    let (bridge, _) = Bridge::new(true);
+    bridge.kernel.replace(Some(world.kernel.clone()));
+    let host = bridge.clone();
+    cx.update(|cx| app_kit::install(app_kit::Theme::new(&app_kit::Spec::default()), cx));
+    let (island, cx) = cx.add_window_view(move |_, _| {
+        Island::new(host, Default::default(), Default::default(), Room { width: 1000.0, height: 700.0 })
+    });
+    cx.simulate_resize(gpui::size(gpui::px(1000.0), gpui::px(700.0)));
+    let at = At::new(PLUGIN, Point::Banner, "ask");
+    let post = |cx: &mut gpui::VisualTestContext, deny: Button| {
+        let card = Banner::new().with_title("Review".into()).with_level(Level::Urgent)
+            .with_buttons(vec![button("允许").on(true).seals("draft"), deny.shortcut(KEY)]);
+        runtime.block_on(world.kernel.command(PLUGIN, "post", Some(serde_json::json!(card)))).unwrap();
+        cx.update(|window, cx| island.update(cx, |island, cx| bridge.placed(&at, island, window, cx)));
+        cx.run_until_parked();
+        cx.update(|_, cx| island.read(cx).desk().banners().shown().cloned().unwrap())
+    };
+    let press = |cx: &mut gpui::VisualTestContext| {
+        cx.update(|window, cx| island.update(cx, |island, cx| island.press_card_key(KEY, window, cx)))
+    };
+    let deny = Button::icon_only("x", "拒绝");
+    let unnamed = post(cx, Button::icon_only("x", "\u{200b}").on(false));
+    assert!(unnamed.buttons.is_empty());
+    assert!(!press(cx));
+    let first = post(cx, deny.clone().on("old"));
+    assert_eq!(first.buttons[1].shortcut, KEY);
+    let failed = post(cx, deny.clone());
+    assert!(failed.buttons.is_empty() && failed.has_view);
+    assert!(!press(cx));
+    assert!(!world.kernel.take_banner_action(PLUGIN, "ask", failed.revision));
+    let fixed = post(cx, deny.on(false));
+    assert_eq!(fixed.buttons[1].label, "拒绝");
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    assert!(press(cx));
+    assert!(!press(cx));
+    runtime.block_on(world.kernel.command(PLUGIN, "post", None)).unwrap();
+    let mut deliveries = Vec::new();
+    let mut answers = Vec::new();
+    let mut closed = Vec::new();
+    for (_, text) in fake::lock(&world.fakes.heard).iter() {
+        match serde_json::from_str::<Inbound>(text).unwrap() {
+            Inbound::Delivery { revision, state, .. } => deliveries.push((revision, state)),
+            Inbound::Act { act, .. } => answers.push(act.action),
+            Inbound::Closed { why, .. } => closed.push(why),
+            _ => {}
+        }
+    }
+    assert_eq!(deliveries, [
+        (unnamed.revision, DeliveryState::Unavailable),
+        (first.revision, DeliveryState::Shown),
+        (failed.revision, DeliveryState::Unavailable),
+        (fixed.revision, DeliveryState::Shown),
+    ]);
+    assert_eq!(answers, [Action::of(&false)]);
+    assert_eq!(closed, [Closed::Acted]);
+    runtime.block_on(world.kernel.close());
 }

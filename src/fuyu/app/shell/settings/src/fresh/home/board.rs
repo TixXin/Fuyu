@@ -4,21 +4,20 @@ use std::rc::Rc;
 use app_kernel::Status;
 use app_kit::{
     Lang, Opt, Size, Theme, Tone,
-    group_order::OrderSpec, icon::Icon, list::Row,
+    group_order::{OrderSpec, Placement as Drop, Tray, TrayKind}, icon::Icon, list::Row,
 };
 use app_shell_core::bar::items::{Offered, Placement, Zone};
-use app_shell_ui::{BarFrame, BarLayout};
+use app_shell_ui::{BarFrame, BarLayout, Island};
 use fuyu_api::{PluginRuntime, Words};
 use gpui::{Context, IntoElement, SharedString};
 
 use super::FreshSettings;
 use crate::{Facts, Offer, Word, spec::said};
 
-const ZONES: [(Zone, &str, Word); 3] = [
-    (Zone::Left, "left", Word::BarLeft),
-    (Zone::Center, "center", Word::BarCenter),
-    (Zone::Right, "right", Word::BarRight),
-];
+const ZONES: [(Zone, &str); 3] = [(Zone::Left, "left"), (Zone::Center, "center"), (Zone::Right, "right")];
+
+pub(super) const MORE: &str = "more";
+pub(super) const OFF: &str = "off";
 
 pub(super) fn zone(key: &str) -> Option<Zone> {
     ZONES.iter().find(|z| z.1 == key).map(|z| z.0)
@@ -35,6 +34,8 @@ pub(super) fn heading(zone: Zone) -> Word {
 #[derive(Default, PartialEq)]
 pub(super) struct Board {
     pub saved: Vec<Placement>,
+    pub originals: Vec<Offered>,
+    pub automatic: Vec<Offered>,
     pub offered: Vec<Offered>,
     pub items: Vec<Placement>,
     origins: HashMap<String, Origin>,
@@ -58,10 +59,11 @@ fn unique<'a>(mut keys: impl Iterator<Item = &'a str>) -> bool {
 }
 
 impl Board {
-    pub fn new(layout: Option<BarLayout>, saved: &[Placement], facts: &Facts) -> Self {
-        let (saved, offered, items) = match layout {
-            Some(layout) => (layout.saved, layout.offered, layout.items),
-            None => (saved.to_vec(), Vec::new(), saved.to_vec()),
+    pub fn new(layout: Option<BarLayout>, saved: &[Placement], island: Option<&Island>, facts: &Facts) -> Self {
+        let saved = saved.to_vec();
+        let (offered, items) = match layout {
+            Some(layout) => (layout.offered, layout.items),
+            None => (Vec::new(), saved.clone()),
         };
         let invalid = !unique(items.iter().map(|i| i.id.as_str()))
             || !unique(offered.iter().map(|i| i.id.as_str()))
@@ -81,7 +83,14 @@ impl Board {
             let plugin = card.map(|c| (c.runtime, c.title.clone()));
             origins.insert(id.clone(), Origin { offer, plugin, lock });
         }
-        Self { saved, items, offered, origins, invalid }
+        let originals = island.map(Island::bar_originals).unwrap_or_default();
+        let automatic = island.map(|island| island.bar_offers_for(&[])).unwrap_or_default();
+        Self { saved, items, originals, automatic, offered, origins, invalid }
+    }
+
+    pub fn is_idle(&self, id: &str, offers: &[Offer]) -> bool {
+        let is_away = self.origins.get(id).is_none_or(|origin| origin.lock == Some(Word::BarAway));
+        is_away && offers.iter().any(|offer| offer.key == id)
     }
 
     pub fn editable(&self, id: &str) -> bool {
@@ -91,7 +100,52 @@ impl Board {
     pub fn title(&self, id: &str, lang: Lang) -> SharedString {
         self.origins.get(id).and_then(|o| o.offer.as_ref())
             .map(|o| said(&o.title, lang)).filter(|name| !name.is_empty())
-            .unwrap_or_else(|| id.into())
+            .or_else(|| self.origins.get(id).and_then(|o| o.plugin.as_ref()).map(|(_, name)| said(name, lang)).filter(|name| !name.is_empty()))
+            .unwrap_or_else(|| Word::BarGone.shared(lang))
+    }
+
+    pub fn is_apart(&self, to: &Drop) -> bool {
+        zone(&to.group).is_none() || self.items.iter().any(|item| item.id == to.id.as_ref() && !item.on_bar())
+    }
+
+    pub fn placed(&self, to: &Drop) -> Option<Vec<Placement>> {
+        if !self.editable(&to.id) {
+            return None;
+        }
+        let mut items = self.items.clone();
+        let from = items.iter().position(|item| item.id == to.id.as_ref())?;
+        let old = items[from].clone();
+        let Some(zone) = zone(&to.group) else {
+            items[from].hidden = to.group == OFF;
+            items[from].in_more = to.group == MORE;
+            return (items[from] != old).then_some(items);
+        };
+        let mut moved = items.remove(from);
+        (moved.zone, moved.hidden, moved.in_more) = (zone, false, false);
+        let before = to.before.as_deref().and_then(|id| items.iter().position(|item| item.id == id));
+        let last = items.iter().rposition(|item| item.zone == zone).map(|at| at + 1);
+        let at = before.or(last).unwrap_or_else(|| match zone {
+            Zone::Left => 0,
+            Zone::Center => items.iter().position(|item| item.zone == Zone::Right).unwrap_or(items.len()),
+            Zone::Right => items.len(),
+        });
+        items.insert(at, moved);
+        Some(items)
+    }
+
+    fn note(&self, item: &Placement, measured: Option<&BarFrame>, lang: Lang) -> Option<SharedString> {
+        let origin = &self.origins[&item.id];
+        if let Some(lock) = origin.lock {
+            return Some(lock.shared(lang));
+        }
+        if item.on_bar() && measured.and_then(|frame| temporary(item, frame)) == Some(Word::BarOverflow) {
+            return Some(Word::BarFull.shared(lang));
+        }
+        let title = self.title(&item.id, lang);
+        let twins = || self.origins.iter().filter(|(id, _)| **id != item.id && self.title(id, lang) == title);
+        twins().next()?;
+        origin.plugin.as_ref().map(|(_, from)| said(from, lang)).filter(|from| !from.is_empty() && *from != title)
+            .or_else(|| Some(plugin(&item.id).to_owned().into()))
     }
 
     pub fn source(&self, item: &Placement, measured: Option<&BarFrame>, lang: Lang) -> String {
@@ -137,23 +191,14 @@ impl Board {
         parts.join(" · ")
     }
 
-    pub fn hint(&self, has_island: bool, is_open: bool, measured: bool) -> Option<Word> {
+    pub fn hint(&self, has_island: bool) -> Option<Word> {
         if !has_island {
             return Some(if self.saved.is_empty() { Word::BarNoPreview } else { Word::BarNoIsland });
         }
         if self.items.is_empty() {
             return None;
         }
-        if self.offered.is_empty() || self.items.iter().all(|item| !self.editable(&item.id)) {
-            return Some(Word::BarWaiting);
-        }
-        if self.items.iter().filter(|item| self.editable(&item.id)).all(|item| item.hidden) {
-            return Some(Word::BarAllHidden);
-        }
-        if is_open {
-            return Some(Word::BarExpanded);
-        }
-        (!measured).then_some(Word::BarMeasuring)
+        None
     }
 }
 
@@ -182,36 +227,68 @@ impl FreshSettings {
         let board = &stage.board;
         let mut spec = OrderSpec::new(Word::BarItems.shared(lang));
         spec.scroll = Some(self.scroll.clone());
-        spec.disabled = stage.unreadable || !board.items.iter().any(|i| board.editable(&i.id));
+        spec.disabled = stage.unreadable || (stage.idle.is_empty() && !board.items.is_empty() && !board.items.iter().any(|i| board.editable(&i.id)));
         spec.empty_reason = if self.known.facts.bar.is_empty() { Word::BarEmpty } else { Word::BarInactive }.shared(lang);
         if board.invalid {
             spec.empty_reason = Word::BarUnavailable.shared(lang);
             return spec;
         }
-        for (zone, key, heading) in ZONES {
-            let mut rows = Vec::new();
-            for item in board.items.iter().filter(|i| i.zone == zone) {
-                let id = SharedString::from(item.id.clone());
-                if stage.busy || !board.editable(&id) {
-                    spec.locked.insert(id.clone());
-                }
-                let source = board.source(item, stage.measured.as_ref(), lang);
-                spec.sources.insert(id.clone(), source.into());
-                let mut row = Row::new(id.clone(), board.title(&id, lang));
-                if let Some(icon) = self.known.facts.card(plugin(&id)).and_then(|c| c.icon.clone()) {
-                    row.lead = Some(Rc::new(move |_, _| {
-                        Icon::new(icon.clone()).size(Size::S).paint(Tone::Accent).into_any_element()
-                    }));
-                }
-                rows.push(row);
+        if !board.items.iter().any(|item| board.editable(&item.id)) && self.stage.idle.is_empty() {
+            let has_plugins = !self.known.facts.cards.is_empty();
+            let runs = self.known.facts.cards.iter().any(|card| !matches!(card.status, Status::Off { .. }));
+            spec.disabled = stage.unreadable;
+            spec.empty_reason = match (has_plugins, runs) {
+                (false, _) => Word::BarEmpty,
+                (true, false) => Word::BarAllOff,
+                (true, true) => Word::BarNoneYet,
+            }.shared(lang);
+            spec.next = Some(if has_plugins && !runs { self.to_plugins(lang, cx) } else { self.to_market(lang, cx) });
+            return spec;
+        }
+        let items = stage.pending.as_ref().map_or(board.items.as_slice(), |pending| pending.items.as_slice());
+        let mut trays: [Vec<Row>; 5] = Default::default();
+        for item in items {
+            let id = SharedString::from(item.id.clone());
+            if board.origins[&item.id].lock == Some(Word::BarMissing) || board.is_idle(&item.id, &self.known.facts.bar) {
+                continue;
             }
-            spec = spec.group(key, heading.shared(lang), rows);
+            if stage.busy || !board.editable(&id) {
+                spec.locked.insert(id.clone());
+            }
+            spec.sources.insert(id.clone(), board.source(item, stage.measured.as_ref(), lang).into());
+            if let Some(note) = board.note(item, stage.measured.as_ref(), lang) {
+                spec.notes.insert(id.clone(), note);
+            }
+            let mut row = Row::new(id.clone(), board.title(&id, lang));
+            let icon = self.known.facts.card(plugin(&id)).and_then(|card| card.icon.clone()).unwrap_or_else(|| "puzzle".into());
+            row.lead = Some(Rc::new(move |_, _| {
+                Icon::new(icon.clone()).size(Size::S).paint(Tone::Accent).into_any_element()
+            }));
+            let at = match item {
+                Placement { hidden: true, .. } => 4,
+                Placement { in_more: true, .. } => 3,
+                Placement { zone: Zone::Left, .. } => 0,
+                Placement { zone: Zone::Center, .. } => 1,
+                Placement { zone: Zone::Right, .. } => 2,
+            };
+            trays[at].push(row);
+        }
+        let take_off = Opt::new("hide", Word::BarTakeOff.shared(lang)).icon("minus".into());
+        let put_on = Opt::new("show", Word::BarPutOn.shared(lang)).icon("plus".into());
+        let kinds = [
+            ("left", Word::BarLeft, TrayKind::Column, Word::BarDropHere, Word::BarToLeft, "align-horizontal-justify-start"),
+            ("center", Word::BarCenter, TrayKind::Column, Word::BarDropHere, Word::BarToCenter, "align-horizontal-justify-center"),
+            ("right", Word::BarRight, TrayKind::Column, Word::BarDropHere, Word::BarToRight, "align-horizontal-justify-end"),
+            (MORE, Word::BarInMore, TrayKind::Line, Word::BarMoreEmpty, Word::BarKeepMore, "list-collapse"),
+            (OFF, Word::BarNotOn, TrayKind::Store, Word::BarAllOn, Word::BarTakeOff, "minus"),
+        ];
+        for ((id, title, kind, empty, send, icon), rows) in kinds.into_iter().zip(trays) {
+            let quick = Some(if kind == TrayKind::Store { put_on.clone() } else { take_off.clone() });
+            let tray = Tray { kind, empty: empty.shared(lang), send: Opt::new(id, send.shared(lang)).icon(icon.into()), quick };
+            spec = spec.tray(id, title.shared(lang), rows, tray);
         }
         spec.actions = [
             ("auto", Word::BarAuto, "rotate-ccw"),
-            ("show", Word::BarShow, "eye"),
-            ("more", Word::BarKeepMore, "list-collapse"),
-            ("hide", Word::BarHide, "eye-off"),
             ("details", Word::BarDetails, "info"),
         ].map(|(id, word, icon)| Opt::new(id, word.shared(lang)).icon(icon.into())).into();
         let this = cx.weak_entity();
