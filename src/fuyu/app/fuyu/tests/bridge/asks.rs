@@ -101,10 +101,14 @@ impl Rig {
     }
 
     pub fn see(&mut self, cx: &mut TestAppContext, what: &str, ready: impl Fn(&str, &fake::World) -> bool) -> String {
+        self.see_in(cx, what, |frame, rig| ready(frame, &rig.world))
+    }
+
+    pub fn see_in(&mut self, cx: &mut TestAppContext, what: &str, ready: impl Fn(&str, &mut Self) -> bool) -> String {
         let began = Instant::now();
         loop {
             let frame = self.frame(cx);
-            if ready(&frame, &self.world) {
+            if ready(&frame, self) {
                 return frame;
             }
             assert!(began.elapsed() < Duration::from_secs(20), "{what} did not happen: {frame}");
@@ -350,23 +354,27 @@ fn the_box_that_asked_for_it_has_the_keyboard_every_time_its_page_opens(cx: &mut
     let page = [point("island.page/v2", "main", "")];
     let mut rig = Rig::with(cx, searching, &[("@a/one", &page)], |_| {});
     rig.ready(cx);
-    let held = |rig: &mut Rig, cx: &mut TestAppContext| {
-        rig.frame(cx);
+    let held = |rig: &mut Rig| {
         rig.window.update(|window, _| {
-            let tree = window.last_a11y_tree_update().expect("a tree");
-            tree.nodes.iter().find(|(id, _)| *id == tree.focus).and_then(|(_, node)| node.label().map(str::to_owned))
+            let tree = window.last_a11y_tree_update()?;
+            let (_, node) = tree.nodes.iter().find(|(id, node)| *id == tree.focus && node.role() == gpui::Role::TextInput)?;
+            node.label().map(str::to_owned)
         })
     };
+    let search_focused = |_: &str, rig: &mut Rig| held(rig).as_deref() == Some("搜索");
     rig.open(cx, "@a/one#main");
-    rig.see(cx, "the page", |frame, _| frame.contains("搜索"));
-    assert_eq!(held(&mut rig, cx).as_deref(), Some("搜索"));
-    rig.press(cx, "备注");
-    assert_eq!(held(&mut rig, cx).as_deref(), Some("备注"));
-    rig.fold(cx);
+    rig.see_in(cx, "the search box taking focus", search_focused);
     rig.frame(cx);
+    assert_eq!(held(&mut rig).as_deref(), Some("搜索"));
+    rig.press(cx, "备注");
+    rig.frame(cx);
+    assert_eq!(held(&mut rig).as_deref(), Some("备注"));
+    rig.fold(cx);
+    rig.see(cx, "the page hidden", |frame, _| frame.contains("展开浮屿") && !frame.contains("搜索") && !frame.contains("备注"));
     rig.open(cx, "@a/one#main");
-    rig.see(cx, "the page again", |frame, _| frame.contains("搜索"));
-    assert_eq!(held(&mut rig, cx).as_deref(), Some("搜索"));
+    rig.see_in(cx, "the search box taking focus again", search_focused);
+    rig.frame(cx);
+    assert_eq!(held(&mut rig).as_deref(), Some("搜索"));
     rig.close(cx);
 }
 

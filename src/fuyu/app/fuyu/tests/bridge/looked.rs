@@ -13,7 +13,8 @@ fn telling_the_look() -> fake::Act {
         match message {
             Inbound::Start(start) => out.done(start.id, json!({ "serves": [] })),
             Inbound::Stop { id } => out.done(*id, json!(null)),
-            Inbound::Render { id, surface, frame } => {
+            Inbound::Render { id, surface, frame }
+            | Inbound::RenderWidget { id, surface, frame: fuyu_api::ViewFrame { area: frame, .. } } => {
                 let look = if frame.dark { "dark" } else { "light" };
                 let said = format!("drawn:{}:{look}", surface.id);
                 let tree: fuyu_view::Node = if surface.point == Point::Header { fuyu_view::button(said).on("Pressed").into() } else { fuyu_view::text(said).into() };
