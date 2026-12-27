@@ -610,6 +610,37 @@ Node 插件共用一个进程。停用或崩溃只结束当前 Worker 时，直�
 
 `memory_mb` 限制每个 Worker 的 V8 老生代。Buffer 等外部内存仍占用整个进程的内存。进程耗尽内存或被回收时，同进程的其他 Node 插件也会中断。读大文件要分块，限制同时处理的份数。内联字节和 blob 都受 `cx.blobs.read` 的 `limit` 和 `signal` 约束。
 
+### 列出和切换音频输出设备
+
+从 `@fuyu/plugin` 导入 `AudioV1`，在 `fuyu.uses` 写入 `audio/v1`。单次读取调 `cx.service(AudioV1).outputs()`，跟进耳机插拔和系统默认设备变化用 `cx.watch(AudioV1.states.outputs, null, list => …)`（退订后主程序自动停掉底层监听）。每项是 `{ id, name, kind, isDefault }`，当前默认输出排在最前；`kind` 为 `'speaker' | 'headphones' | 'headset' | 'bluetooth' | 'monitor' | 'usb' | 'other'`。
+
+```ts
+import { AudioV1, definePlugin, view, type System } from '@fuyu/plugin'
+
+type Output = System.SoundAudioOutput
+type Act = { outputs: Output[] } | { pick: string } | { failed: string }
+
+export default definePlugin<{ outputs: Output[]; problem: string }, Act>({
+  initial: () => ({ outputs: [], problem: '' }),
+  start(_, cx) {
+    cx.onDispose(cx.watch(AudioV1.states.outputs, null, outputs => ({ outputs })))
+  },
+  view: state => view.column(state.outputs.map(item =>
+    view.button(item.isDefault ? `● ${item.name}` : item.name, { pick: item.id })
+  )),
+  act(state, act, cx) {
+    if ('outputs' in act) { state.outputs = act.outputs; state.problem = ''; return }
+    if ('failed' in act) { state.problem = act.failed; return }
+    cx.run(cx.service(AudioV1).set_output({ id: act.pick }), () => undefined,
+      e => ({ failed: e instanceof Error && 'code' in e ? String(e.code) : 'failed' }))
+  }
+})
+```
+
+- **必须在用户动作里切换**。`set_output({ id })` 只能由按钮点击等 10 秒内的用户操作触发（`by_user`），后台定时或事件回调直接调用会收到 `unsupported`。
+- **平台支持与错误码**。Windows 和 macOS 都支持列举、监听插拔与外部切换及改默认输出；系统不允许切换时回 `unsupported`，设备已断开或 `id` 不存在回 `not-found`，空 `id` 回 `bad-params`。其他平台没有桌面宿主实现，调用回 `unsupported`。
+- **假主程序测试**。用 `host.serve(AudioV1, { outputs: () => list, set_output: ({ id }) => { … } })` 接管调用，用 `host.emit(AudioV1.states.outputs, list)` 推送插拔或外部切换后的新列表。
+
 ## 4. 测试和打包 / Test and bundle
 
 在项目里保存 `test/counter.test.mjs`。Node 22.12 开发机先执行 `fuyu plugin build`，再执行 `node --test`。假主程序也能直接接收用 ESM 写的插件。异步回调可用 `await host.settle()` 等当前事件循环的工作结束。文件读写等外部任务要等它们自己的完成信号。

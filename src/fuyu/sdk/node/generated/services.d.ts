@@ -15,7 +15,7 @@ export declare const ControlV1: Service<"agents.control/v1",
   {  },
   {  }>
 export declare const HarnessV1: Service<"agents.harness/v1",
-  { put: Method<Array<import('./contracts.js').AgentsSession>, null, false>; seen: Method<Array<import('./contracts.js').AgentsAgentsKey>, null, false>; approvals: Method<Array<import('./contracts.js').AgentsApprovalsApproval>, null, false>; answered: Method<import('./contracts.js').AgentsHarnessAnswered, null, false> },
+  { put: Method<import('./contracts.js').AgentsHarnessPut, null, false>; seen: Method<import('./contracts.js').AgentsHarnessSeen, null, false>; approvals: Method<import('./contracts.js').AgentsHarnessApprovals, null, false>; answered: Method<import('./contracts.js').AgentsHarnessAnswered, null, false> },
   {  },
   { decide: Signal<null, import('./contracts.js').AgentsApprovalsDecide, "event">; wanted: Signal<null, null, "event"> }>
 export declare const TerminalsV1: Service<"terminals/v1",
@@ -315,8 +315,8 @@ export declare const RelayV1: Service<"relay/v1",
   {  },
   { asked: Signal<null, import('./system.js').RelayAsked, "event">; told: Signal<null, import('./system.js').RelayTold, "event">; gone: Signal<null, import('./system.js').RelayGone, "event">; holders: Signal<null, null, "event"> }>
 export declare const AudioV1: Service<"audio/v1",
-  { play: Method<import('./system.js').SoundAudioPlay, null, false>; stop: Method<import('./system.js').SoundAudioStop, null, false>; volume: Method<null, import('./system.js').SoundAudioVolume, false>; set_volume: Method<import('./system.js').SoundAudioSetVolume, null, false>; mute: Method<import('./system.js').SoundAudioMute, null, false> },
-  { volume: Signal<null, import('./system.js').SoundAudioVolume, "state"> },
+  { play: Method<import('./system.js').SoundAudioPlay, null, false>; stop: Method<import('./system.js').SoundAudioStop, null, false>; volume: Method<null, import('./system.js').SoundAudioVolume, false>; set_volume: Method<import('./system.js').SoundAudioSetVolume, null, false>; mute: Method<import('./system.js').SoundAudioMute, null, false>; outputs: Method<null, Array<import('./system.js').SoundAudioOutput>, false>; set_output: Method<import('./system.js').SoundAudioSetOutput, null, false> },
+  { volume: Signal<null, import('./system.js').SoundAudioVolume, "state">; outputs: Signal<null, Array<import('./system.js').SoundAudioOutput>, "state"> },
   {  }>
 export declare const MediaSessionV1: Service<"media-session/v1",
   { sessions: Method<null, import('./system.js').SoundMediaSessionSessions, false>; sounding: Method<null, Array<import('./system.js').SoundMediaSessionSounding>, false>; artwork: Method<import('./system.js').SoundMediaSessionTarget, import('./system.js').SoundMediaSessionArtwork | null, false>; play_pause: Method<import('./system.js').SoundMediaSessionTarget, null, false>; next: Method<import('./system.js').SoundMediaSessionTarget, null, false>; previous: Method<import('./system.js').SoundMediaSessionTarget, null, false>; seek: Method<import('./system.js').SoundMediaSessionSeek, null, false>; shuffle: Method<import('./system.js').SoundMediaSessionSetShuffle, null, false>; repeat: Method<import('./system.js').SoundMediaSessionSetRepeat, null, false>; press: Method<import('./system.js').SoundMediaSessionPress, null, false> },

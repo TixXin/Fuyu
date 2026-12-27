@@ -1592,7 +1592,7 @@ Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(Com
 | 系统外观 | `integration`（`appearance`） | `AppearanceV1` | `FakeAppearance` 的 `set` |
 | SQLite | `data`（`db`） | `DbV1` | `FakeDb`：`answer(Page)`、`ran()` |
 | 打开网址和文件、登记打开方式 | `integration`（`shell`） | `ShellIntegrationV1` | `FakeShellIntegration`：`opened()`、`revealed()`、`osd_hidden()`、`registered()` |
-| 音量和声音 | `sound`（`audio`） | `AudioV1` | `FakeAudio`：`set_output(Volume)`、`playing()` |
+| 音量和声音 | `sound`（`audio`） | `AudioV1` | `FakeAudio`：`set_output(Volume)`、`set_outputs(Vec<Output>)`、`for_clicks()`、`default_output()`、`playing()` |
 | 显示器、亮度、截图 | `capture`（`screen`） | `ScreenV1` | `FakeScreen`：`set_displays`、`set_reading`、`set_windows`、`set_color`、`captures()` |
 | 摄像头麦克风、大写键 | `machine`（`device`） | `DeviceV1` | `FakeDevice`：`set(InUse, 大写, 数字)` |
 | 运行程序、常驻程序 | `machine`（`process`） | `ProcessV1` | `FakeProcess`：`answer(…)`、`ran()`、`keeps()`、`let_go_of()`、`end_kept(名字, 码)` |
@@ -1918,8 +1918,28 @@ async fn titles(db: Arc<dyn Db>) -> Result<Vec<String>, Failure> {
 | `volume` | `()` | `Volume { level: f32, muted: bool }` |
 | `set_volume` | `SetVolume { level: f32, from: Option<f32> }`：`from` 只在拖滑条时填拖之前的值，平时 `None` | `()` |
 | `mute` | `Mute { muted: bool }` | `()` |
+| `outputs` | `()` | `Vec<Output>`：`Output { id: String, name: String, kind: OutputKind, is_default: bool }`，当前默认输出排在最前 |
+| `set_output` | `SetOutput { id: String }`：填 `Output.id`，必须由用户点击等直接动作发起（`Caller::by_user`） | `()` |
 
-订阅 `volume()`，来 `Volume`。最多同时放 8 个，单个文件 32 MiB。
+订阅 `volume()`，来 `Volume`；订阅 `outputs()`，连接时先送一次当前列表，之后插拔设备、改名或系统设置里切了默认输出都会再送一份 `Vec<Output>`。最多同时放 8 个，单个文件 32 MiB。
+
+#### 列出和切换输出设备
+
+`OutputKind` 有 `Speaker`、`Headphones`、`Headset`、`Bluetooth`、`Monitor`、`Usb`、`Other`（未知新枚举自动落回 `Other`），方便插件选图标。Windows 和 macOS 都支持列举、监听设备变化与切换默认输出（Windows 走 WASAPI 与 `IPolicyConfig`，macOS 走 CoreAudio 默认输出属性）；若系统拒绝改默认设备或调用不是用户点击触发（`!caller.by_user`），返回 `unsupported`；设备已拔掉或 `id` 不存在返回 `not-found`；空 `id` 返回 `bad-params`。没人订阅 `outputs()` 时主程序不留监听线程。
+
+```rust
+use fuyu_plugin::api::Caller;
+use fuyu_system_sound::audio::{AudioV1, Output, SetOutput};
+
+let watch = cx.watch(AudioV1::outputs(), (), Act::Outputs);
+
+let audio = cx.service::<AudioV1>();
+cx.run(async move {
+    audio.set_output(Caller::default(), SetOutput::new(chosen_id)).await
+}, Act::Switched);
+```
+
+测试里用 `FakeAudio::set_outputs(vec![…])` 预置列表、用 `fake.emit(AudioV1::outputs(), &list)` 模拟插拔或外部切换；若通过 `fuyu_plugin::fake::Fake` 的 `host.click(…)` 测按钮切设备，用 `FakeAudio::for_clicks()` 构造假服务，再用 `audio.default_output()` 断言切到了哪个 `id`。
 
 到点响铃交给到点单（`timer/v1` 的 `Notice.sound` 直接填 `chime::COMPLETE` 等名字，不用 `own`）；插件自己放一声浮屿自带的提示音（例如待办勾掉时「叮」一声），用 `audio.play` 配 `chime::own(COMPLETE)`。十个自带提示音常量都在 `fuyu_system_sound::audio::chime` 里（`ACK`、`APPROVAL`、`COMPACT`、`COMPLETE`、`ERROR`、`IDLE`、`QUESTION`、`QUOTA_LOW`、`QUOTA_RESET`、`START`）：
 

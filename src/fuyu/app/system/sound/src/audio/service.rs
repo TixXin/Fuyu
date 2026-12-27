@@ -1,8 +1,13 @@
 use std::sync::Arc;
 
-use app_system_base::contract::{BoxFuture, Caller, Failure};
-use app_system_base::reply::{in_background, owner, reply};
-use fuyu_system_sound::audio::{Audio as Contract, Mute, Play, SetVolume, Stop, Volume};
+use app_system_base::{
+    Error,
+    contract::{BoxFuture, Caller, Failure},
+    reply::{in_background, owner, reply},
+};
+use fuyu_system_sound::audio::{
+    Audio as Contract, Mute, Output, Play, SetOutput, SetVolume, Stop, Volume,
+};
 
 use super::Audio;
 
@@ -30,5 +35,18 @@ impl Contract for AudioService {
 
     fn mute(&self, _: Caller, request: Mute) -> BoxFuture<'_, Result<(), Failure>> {
         reply(self.0.mute(request))
+    }
+
+    fn outputs(&self, _: Caller, _: ()) -> BoxFuture<'_, Result<Vec<Output>, Failure>> {
+        let audio = Arc::clone(&self.0);
+        in_background(move || audio.outputs())
+    }
+
+    fn set_output(&self, caller: Caller, request: SetOutput) -> BoxFuture<'_, Result<(), Failure>> {
+        if !caller.by_user {
+            return reply(Err(Error::unsupported("a user action is required")));
+        }
+        let audio = Arc::clone(&self.0);
+        in_background(move || audio.set_output(request))
     }
 }

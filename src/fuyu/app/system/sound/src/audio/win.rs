@@ -8,11 +8,11 @@ use std::{
 };
 
 use app_system_base::{Error, Result, os_error, subscription::Subscription};
-use fuyu_system_sound::audio::Volume;
+use fuyu_system_sound::audio::{Output, Volume};
 use windows::{Win32::Foundation::ERROR_NOT_FOUND, core::HRESULT};
 
 use super::{
-    Device, Finished, Report, decode, endpoint,
+    Device, Finished, OutputsReport, Report, decode, endpoint, outputs,
     player::{Player, Signal},
 };
 
@@ -34,6 +34,18 @@ impl Device for System {
     fn watch(&self, report: Report) -> Result<Subscription> {
         let watch = endpoint::watch(report).map_err(Error::failed)?;
         Ok(Subscription::new(move || drop(watch)))
+    }
+
+    fn outputs(&self) -> Result<Vec<Output>> {
+        outputs::win::outputs()
+    }
+
+    fn set_output(&self, id: &str) -> Result<()> {
+        outputs::win::set_output(id)
+    }
+
+    fn watch_outputs(&self, report: OutputsReport) -> Result<Subscription> {
+        outputs::win::watch_outputs(report)
     }
 
     fn play(
