@@ -6,7 +6,7 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use serde_json::json;
 
 use super::*;
-use crate::{Desk, Target, tests::source::{Told, facts, offer}};
+use crate::{Desk, Source, Target, tests::{source::{Told, facts, offer}, words}};
 
 const DELAY: &str = "island/open_delay_ms";
 
@@ -77,7 +77,9 @@ fn a_conflict_does_not_authorize_the_next_queued_value_or_cancel_unrelated_edits
     shown.read_with(cx, |view, _| {
         assert_eq!(view.island.open_delay_ms, 350.0);
         let warning = view.problem.as_ref().unwrap();
-        assert!(warning.contains("Hover time") && warning.contains("Conflicting"));
+        assert_eq!(warning.matches("Hover time").count(), 1);
+        assert!(warning.contains("Conflicting") && warning.contains("not submitted"));
+        assert!(!warning.contains("Write failed"));
     });
 }
 
@@ -107,7 +109,10 @@ fn closing_does_not_retry_a_failed_write_and_reopening_reports_it_once(cx: &mut 
     let (shown, first) = open(cx, desk.clone(), Lang::Zh);
     fs::create_dir(&path).unwrap();
     first.update(move |window, cx| {
-        shown.update(cx, |view, cx| view.change(DELAY, &Number(200.0), window, cx));
+        shown.update(cx, |view, cx| {
+            view.change(DELAY, &Number(200.0), window, cx);
+            view.change(DELAY, &Number(450.0), window, cx);
+        });
         window.remove_window();
     });
     first.run_until_parked();
@@ -115,7 +120,10 @@ fn closing_does_not_retry_a_failed_write_and_reopening_reports_it_once(cx: &mut 
     let (shown, next) = open(cx, desk.clone(), Lang::En);
     shown.read_with(next, |view, _| {
         let message = view.problem.as_ref().unwrap();
-        assert!(message.contains("Hover time") && message.contains("Write failed"));
+        assert_eq!(message.matches("Hover time").count(), 1);
+        assert_eq!(message.matches("Write failed").count(), 1);
+        assert!(message.contains("not submitted") && !message.contains("Conflict"));
+        assert!(!message.contains("200") && !message.contains("450"));
         assert_eq!(view.island.open_delay_ms, 0.0);
     });
     next.update(move |window, _| {
@@ -131,11 +139,11 @@ fn closing_does_not_retry_a_failed_write_and_reopening_reports_it_once(cx: &mut 
 #[gpui::test]
 fn an_undelivered_receipt_reaches_an_already_reopened_window(cx: &mut TestAppContext) {
     let (home, kept, desk) = setup();
-    let mut edits = Edits { mailbox: desk.island_failures(), ..Edits::default() };
+    let mut edits = Edits { mailbox: desk.island_failures().unwrap(), ..Edits::default() };
     let (mut island, _) = edits.loaded(desk.island_snapshot());
     let work = edits.plan(&mut island, &Facts::default(), DELAY, &Number(500.0), [false; 2]);
     fs::create_dir(home.path().join("settings.json")).unwrap();
-    let receipt = work.save(desk.as_ref());
+    let receipt = work.save(|edit| desk.edit_island(edit));
     let (shown, cx) = open(cx, desk, Lang::Zh);
     drop(receipt);
     cx.run_until_parked();
@@ -174,6 +182,183 @@ fn closing_right_after_receiving_an_error_keeps_the_failure_but_not_the_request(
     assert_eq!(kept.get::<Json>("island").unwrap(), None);
 }
 
+#[gpui::test]
+fn the_second_receipt_updates_the_reopened_warning_without_delivering_it_twice(cx: &mut TestAppContext) {
+    let (home, kept, desk) = setup();
+    let path = home.path().join("settings.json");
+    let (shown, first) = open(cx, desk.clone(), Lang::Zh);
+    let [parent, child] = first.update(|_, cx| {
+        shown.update(cx, |view, _| {
+            [200.0, 450.0].map(|ms| {
+                view.plugin_views.options.writing();
+                let Work::Island(work) = view.island_work(DELAY, &Number(ms)) else { panic!() };
+                work
+            })
+        })
+    });
+    fs::create_dir(&path).unwrap();
+    let mut writes = 0;
+    let reply = parent.save(|edit| {
+        writes += 1;
+        desk.edit_island(edit)
+    });
+    first.update(move |window, cx| {
+        shown.update(cx, |view, cx| view.receive_island(reply, window, cx));
+        drop(shown);
+        window.remove_window();
+    });
+    first.run_until_parked();
+    fs::remove_dir(path).unwrap();
+    let (shown, next) = open(cx, desk.clone(), Lang::Zh);
+    shown.read_with(next, |view, _| assert!(view.problem.as_ref().unwrap().contains("写入失败")));
+    kept.set("island", &json!({"open_delay_ms":200.0})).unwrap();
+    drop(child.save(|edit| {
+        writes += 1;
+        desk.edit_island(edit)
+    }));
+    assert_eq!(writes, 1);
+    next.run_until_parked();
+    shown.read_with(next, |view, _| {
+        let message = view.problem.as_ref().unwrap();
+        assert_eq!(message.matches("写入失败").count(), 1);
+        assert!(message.contains("未提交") && !message.contains("冲突"));
+        assert_eq!(view.island.open_delay_ms, 200.0);
+    });
+    next.update(|window, cx| {
+        install(Theme::new(&Spec { lang: Lang::En, ..Spec::default() }), cx);
+        window.refresh();
+    });
+    next.run_until_parked();
+    shown.read_with(next, |view, _| {
+        let message = view.problem.as_ref().unwrap();
+        assert_eq!(message.matches("Hover time").count(), 1);
+        assert!(message.contains("Write failed") && message.contains("not submitted"));
+        assert!(!message.contains("悬停"));
+    });
+    next.update(move |window, _| {
+        drop(shown);
+        window.remove_window();
+    });
+    next.run_until_parked();
+    let (shown, last) = open(cx, desk, Lang::Zh);
+    shown.read_with(last, |view, _| assert!(view.problem.is_none()));
+    assert_eq!(kept.get::<Json>("island").unwrap(), Some(json!({"open_delay_ms":200.0})));
+}
+
+#[gpui::test]
+fn newer_independent_results_win_even_when_the_old_receipt_arrives_last(cx: &mut TestAppContext) {
+    let (home, kept, desk) = setup();
+    let path = home.path().join("settings.json");
+    let mut edits = Edits { mailbox: desk.island_failures().unwrap(), ..Edits::default() };
+    let (mut island, _) = edits.loaded(desk.island_snapshot());
+    let old = edits.plan(&mut island, &Facts::default(), DELAY, &Number(150.0), [false; 2]);
+    fs::create_dir(&path).unwrap();
+    let late = old.save(|edit| desk.edit_island(edit));
+    fs::remove_dir(path).unwrap();
+    let (shown, cx) = open(cx, desk, Lang::En);
+    cx.update(|window, cx| {
+        shown.update(cx, |view, cx| view.change(DELAY, &Number(200.0), window, cx));
+        kept.set("island", &json!({"open_delay_ms":350})).unwrap();
+    });
+    cx.run_until_parked();
+    drop(late);
+    cx.run_until_parked();
+    shown.read_with(cx, |view, _| {
+        let message = view.problem.as_ref().unwrap();
+        assert_eq!(message.matches("Hover time").count(), 1);
+        assert!(message.contains("Conflicting") && !message.contains("Write failed"));
+    });
+    cx.update(|window, cx| {
+        shown.update(cx, |view, cx| view.change(DELAY, &Number(450.0), window, cx));
+    });
+    cx.run_until_parked();
+    shown.read_with(cx, |view, _| assert!(view.problem.is_none()));
+    assert_eq!(kept.get::<Json>("island").unwrap(), Some(json!({"open_delay_ms":450.0})));
+}
+
+#[test]
+fn a_newer_success_clears_only_its_own_chain_even_if_it_finishes_first() {
+    let source = Told::default();
+    let data = Facts::default();
+    let mut old = Edits { mailbox: source.island_failures.clone(), ..Edits::default() };
+    let (mut shown, _) = old.loaded(source.island_snapshot());
+    let [first, second] = [100.0, 150.0].map(|ms| {
+        old.plan(&mut shown, &data, DELAY, &Number(ms), [false; 2])
+    });
+    let other = old.plan(&mut shown, &data, "island/arrows", &Flag(false), [false; 2]);
+    let mut next = Edits { mailbox: source.island_failures.clone(), ..Edits::default() };
+    let (mut shown, _) = next.loaded(source.island_snapshot());
+    let fresh = next.plan(&mut shown, &data, DELAY, &Number(300.0), [false; 2]);
+    assert!(fresh.save(|edit| source.edit_island(edit)).result.is_ok());
+    drop(first.save(|_| Err(IslandError::WriteFailed)));
+    drop(second.save(|_| panic!("a dependent change reached the writer")));
+    drop(other.save(|_| Err(IslandError::Other("draft /private/settings.json".into()))));
+    let failures = source.island_failures.take();
+    assert_eq!(failures.len(), 1);
+    let message = failures.values().next().unwrap().message(Lang::En, true);
+    assert!(message.contains("Page arrows") && !message.contains("Hover time"));
+    assert!(!message.contains("draft") && !message.contains("settings.json"));
+    assert_eq!(source.island().0.open_delay_ms, 300.0);
+}
+
+#[test]
+fn matching_page_titles_keep_their_own_results_and_do_not_cross_desks() {
+    let (home, _, desk) = setup();
+    let (_, _, other) = setup();
+    let mut data = Facts::default();
+    for (key, name) in [("rust#page", "North"), ("node/more#page.1/a", "South")] {
+        let mut page = offer(key);
+        page.from = words(name, name);
+        page.title = words("主页", "Main");
+        data.pages.push(page);
+    }
+    let mut edits = Edits { mailbox: desk.island_failures().unwrap(), ..Edits::default() };
+    let (mut shown, _) = edits.loaded(desk.island_snapshot());
+    let [first, second] = ["island/wing_page/rust#page", "island/wing_page/node/more#page.1/a"]
+        .map(|key| edits.plan(&mut shown, &data, key, &Text("right".into()), [false; 2]));
+    fs::create_dir(home.path().join("settings.json")).unwrap();
+    let first = first.save(|edit| desk.edit_island(edit));
+    drop(second.save(|edit| desk.edit_island(edit)));
+    drop(first);
+    assert!(other.island_failures().unwrap().take().is_empty());
+    let failures = desk.island_failures().unwrap().take();
+    let messages: Vec<_> = failures.values().map(|f| f.message(Lang::En, false)).collect();
+    assert_eq!(messages.len(), 2);
+    assert!(messages[0].contains("North") && messages[1].contains("South"));
+    assert!(messages.iter().all(|m| m.contains("Write failed") && !m.contains('#')));
+}
+
+#[test]
+fn reordering_and_hiding_pages_share_one_cause_across_both_slots() {
+    let data = facts();
+    let mut edits = Edits::default();
+    let (mut shown, _) = edits.loaded(Told::default().island_snapshot());
+    let pending = [
+        vec!["second#c", "first#a"],
+        vec!["first#a", "first#b", "second#c"],
+        vec!["first#b", "first#a"],
+    ].map(|pages| {
+        let value = Value::Many(pages.into_iter().map(Into::into).collect());
+        edits.plan(&mut shown, &data, "island/layout.pages", &value, [false; 2])
+    });
+    let mut writes = 0;
+    let [first, second, third] = pending.map(|work| work.save(|_| {
+        writes += 1;
+        Err(IslandError::WriteFailed)
+    }));
+    assert_eq!(writes, 1);
+    drop(third);
+    let failures = edits.mailbox.take();
+    assert_eq!(failures.len(), 1);
+    let text = failures.values().next().unwrap().message(Lang::Zh, true);
+    assert_eq!(text.matches("写入失败").count(), 1);
+    assert_eq!(text.matches("未提交").count(), 1);
+    assert!(!text.contains('#') && !text.contains("冲突"));
+    drop(second);
+    drop(first);
+    assert!(edits.mailbox.take().is_empty());
+}
+
 #[test]
 fn two_rules_and_a_page_with_a_slash_are_distinct_operations() {
     let source = Told::default();
@@ -189,7 +374,7 @@ fn two_rules_and_a_page_with_a_slash_are_distinct_operations() {
     ];
     let pending = operations.map(|(key, input)| edits.plan(&mut shown, &facts, key, &input, [false; 2]));
     for write in pending {
-        assert!(write.save(&source).result.is_ok());
+        assert!(write.save(|edit| source.edit_island(edit)).result.is_ok());
     }
     let saved = source.island().0;
     assert_eq!(saved, shown);
@@ -208,11 +393,13 @@ fn a_reset_then_another_edit_uses_absence_and_a_later_external_value_is_not_adop
     let [clear, first, second] = [0.0, 500.0, 200.0].map(|ms| {
         edits.plan(&mut shown, &Facts::default(), DELAY, &Number(ms), [false; 2])
     });
-    assert!(clear.save(desk.as_ref()).result.is_ok());
+    assert!(clear.save(|edit| desk.edit_island(edit)).result.is_ok());
     assert_eq!(kept.get::<Json>("island").unwrap(), Some(json!({})));
-    assert!(first.save(desk.as_ref()).result.is_ok());
+    assert!(first.save(|edit| desk.edit_island(edit)).result.is_ok());
     kept.set("island", &json!({"open_delay_ms":300})).unwrap();
-    assert_eq!(second.save(desk.as_ref()).result, Err(IslandError::Conflict));
+    let reply = second.save(|edit| desk.edit_island(edit));
+    let message = reply.result.as_ref().unwrap_err().message(Lang::En, true);
+    assert!(message.contains("Conflicting") && !message.contains("not submitted"));
     assert_eq!(kept.get::<Json>("island").unwrap(), Some(json!({"open_delay_ms":300})));
 }
 
@@ -226,10 +413,18 @@ fn a_failed_parent_cannot_be_replayed_by_a_child_even_if_the_external_choice_mat
     let child = edits.plan(&mut shown, &data, "island/peek.layout", &Text("dual".into()), [false; 2]);
     let path = home.path().join("settings.json");
     fs::create_dir(&path).unwrap();
-    assert_eq!(parent.save(desk.as_ref()).result, Err(IslandError::WriteFailed));
+    let first = parent.save(|edit| desk.edit_island(edit));
+    assert!(first.result.as_ref().unwrap_err().message(Lang::Zh, true).contains("写入失败"));
     fs::remove_dir(path).unwrap();
     kept.set("island", &json!({"trigger":"preview"})).unwrap();
-    assert_eq!(child.save(desk.as_ref()).result, Err(IslandError::Conflict));
+    drop(child.save(|edit| desk.edit_island(edit)));
+    drop(first);
+    let failures = edits.mailbox.take();
+    assert_eq!(failures.len(), 1);
+    let message = failures.values().next().unwrap().message(Lang::Zh, true);
+    assert!(message.contains("展开方式") && message.contains("预览布局"));
+    assert_eq!(message.matches("写入失败").count(), 1);
+    assert!(message.contains("未提交") && !message.contains("冲突"));
     assert_eq!(kept.get::<Json>("island").unwrap(), Some(json!({"trigger":"preview"})));
 }
 
@@ -244,7 +439,7 @@ fn a_write_after_the_save_before_delivery_is_read_back_instead_of_the_stale_repl
         })
     });
     let Work::Island(work) = work else { panic!() };
-    let reply = work.save(desk.as_ref());
+    let reply = work.save(|edit| desk.edit_island(edit));
     assert!(reply.result.is_ok());
     kept.set("island", &json!({"open_delay_ms":400})).unwrap();
     cx.update(move |window, cx| {

@@ -1,22 +1,25 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     mem,
     path::PathBuf,
-    sync::{Arc, OnceLock},
+    sync::{
+        Arc, OnceLock,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use app_kit::{Lang, form::{Control, Field, Value}};
 use app_shell_core::settings::IslandSettings;
-use gpui::{Context, Task, Window};
+use gpui::{Context, SharedString, Task, Window};
 use serde_json::Value as Json;
 
 use super::{SettingsWindow, Work};
 use crate::{
-    Facts, IslandEdit, IslandError, IslandFailures, IslandSnapshot, Source, Word,
+    Facts, IslandEdit, IslandError, IslandFailures, IslandSnapshot, Word,
     desk::island_edit::Failure, island, pages, row,
 };
 
-type Ticket = Arc<OnceLock<bool>>;
+type Ticket = Arc<OnceLock<Result<(), Arc<Failure>>>>;
 
 #[derive(Default)]
 pub(super) struct Edits {
@@ -24,47 +27,55 @@ pub(super) struct Edits {
     slots: HashMap<Vec<String>, Ticket>,
     last: Option<Ticket>,
     failed: bool,
-    mailbox: Option<IslandFailures>,
+    mailbox: IslandFailures,
     listener: Option<Task<()>>,
-    here: Vec<Failure>,
-    reopened: Vec<Failure>,
+    failures: BTreeMap<u64, Arc<Failure>>,
+    displayed: Option<SharedString>,
 }
 
 pub(super) struct Pending {
     edit: Result<IslandEdit, IslandError>,
     prior: Vec<Ticket>,
     ticket: Ticket,
-    key: String,
+    number: u64,
+    latest: Arc<AtomicU64>,
     title: [String; 2],
     mailbox: Option<IslandFailures>,
 }
 
 pub(super) struct Reply {
     pending: Pending,
-    result: Result<Option<PathBuf>, IslandError>,
+    result: Result<Option<PathBuf>, Arc<Failure>>,
 }
 
 impl Pending {
-    pub(super) fn save(self, source: &dyn Source) -> Reply {
-        let result = if self.prior.iter().all(|ticket| ticket.get() == Some(&true)) {
-            self.edit.as_ref().map_err(Clone::clone).and_then(|edit| source.edit_island(edit))
+    pub(super) fn save(self, write: impl FnOnce(&IslandEdit) -> Result<Option<PathBuf>, IslandError>) -> Reply {
+        let result = if self.prior.iter().any(|ticket| ticket.get().is_none()) {
+            Err(self.failure(None))
+        } else if let Some(first) = self.prior.iter()
+            .filter_map(|ticket| ticket.get()?.as_ref().err())
+            .min_by_key(|failure| failure.number())
+        {
+            first.block(self.number, self.latest.clone(), self.title.clone());
+            Err(first.clone())
         } else {
-            Err(IslandError::Conflict)
+            let saved = self.edit.as_ref().map_err(Clone::clone).and_then(write);
+            self.latest.fetch_max(self.number, Ordering::Relaxed);
+            saved.map_err(|error| self.failure(Some(error)))
         };
-        let _ = self.ticket.set(result.is_ok());
+        let _ = self.ticket.set(result.as_ref().map(|_| ()).map_err(Arc::clone));
         Reply { pending: self, result }
     }
 
-    fn failure(&self, error: IslandError) -> Failure {
-        Failure { key: self.key.clone(), title: self.title.clone(), error }
+    fn failure(&self, error: Option<IslandError>) -> Arc<Failure> {
+        Arc::new(Failure::new(self.number, self.latest.clone(), self.title.clone(), error))
     }
 }
 
 impl Drop for Reply {
     fn drop(&mut self) {
         if let Some(mailbox) = self.pending.mailbox.take() {
-            let failures = self.result.as_ref().err().map(|e| self.pending.failure(e.clone()));
-            mailbox.publish(failures.into_iter().collect());
+            mailbox.publish(self.result.as_ref().err().cloned());
         }
     }
 }
@@ -81,8 +92,17 @@ fn field(shown: &IslandSettings, facts: &Facts, key: &str, lang: Lang) -> Option
         part.items.iter().find_map(|item| {
             let row::Item::Own(own) = item else { return None };
             let mut field = (own.fields)(shown, facts, lang).into_iter().find(|f| f.key == key)?;
-            if ["bar_items.", "collapse_by_page.", "wing_page/"].iter().any(|prefix| path.starts_with(prefix)) {
-                field.title = format!("{} · {}", row::say(part.title, lang), field.title).into();
+            if path.starts_with("scenes.apps.action.") {
+                field.title = row::say(("软件在前台时", "Foreground app behavior"), lang);
+            } else if path.starts_with("scenes.apps.filled.") {
+                field.title = row::say(("软件铺满屏幕时才贴边", "Tuck only when the app fills the screen"), lang);
+            } else if ["bar_items.", "collapse_by_page.", "wing_page/"].iter().any(|prefix| path.starts_with(prefix)) {
+                let group = row::say(part.title, lang);
+                field.title = if field.title.trim().is_empty() || field.title.contains(['/', '\\', '#', '\n', '\r']) {
+                    group
+                } else {
+                    format!("{group} · {}", field.title).into()
+                };
             }
             Some(field)
         })
@@ -127,9 +147,11 @@ impl Edits {
     ) -> Pending {
         let zh = field(shown, facts, key, Lang::Zh);
         let en = field(shown, facts, key, Lang::En);
-        let title = [zh.as_ref(), en.as_ref()].map(|field| {
-            field.map_or_else(|| key.to_owned(), |f| f.title.to_string())
-        });
+        let title = [
+            zh.as_ref().map_or_else(|| "岛屿设置".into(), |f| f.title.to_string()),
+            en.as_ref().map_or_else(|| "Island setting".into(), |f| f.title.to_string()),
+        ];
+        let (number, latest) = self.mailbox.begin(key);
         let ticket = Ticket::default();
         let mut prior = Vec::new();
         let edit = (|| {
@@ -146,7 +168,9 @@ impl Edits {
             let edit = IslandEdit::plan(raw, shown, &mut proposed, facts, key, value, sides)?;
             edit.apply(raw)?;
             for (path, changed) in edit.slots() {
-                if let Some(previous) = self.slots.get(&path) {
+                if let Some(previous) = self.slots.get(&path)
+                    && !prior.iter().any(|other| Arc::ptr_eq(other, previous))
+                {
                     prior.push(previous.clone());
                 }
                 if changed {
@@ -157,18 +181,13 @@ impl Edits {
             Ok(edit)
         })();
         self.last = Some(ticket.clone());
-        Pending { edit, prior, ticket, key: key.into(), title, mailbox: self.mailbox.clone() }
-    }
-
-    pub(super) fn dismiss(&mut self) {
-        self.here.clear();
-        self.reopened.clear();
+        Pending { edit, prior, ticket, number, latest, title, mailbox: Some(self.mailbox.clone()) }
     }
 
     pub(super) fn closing(&mut self) {
         self.listener = None;
-        if let Some(mailbox) = &self.mailbox && !self.here.is_empty() {
-            mailbox.publish(mem::take(&mut self.here));
+        if !self.failures.is_empty() {
+            self.mailbox.publish(mem::take(&mut self.failures).into_values());
         }
     }
 }
@@ -184,13 +203,13 @@ impl SettingsWindow {
     pub(super) fn watch_island_writes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(mailbox) = self.source.island_failures() else { return };
         let mut changes = mailbox.subscribe();
-        self.island_edits.reopened = mailbox.take();
-        self.island_edits.mailbox = Some(mailbox.clone());
+        self.island_edits.failures = mailbox.take();
+        self.island_edits.mailbox = mailbox.clone();
         self.show_island_failures();
         self.island_edits.listener = Some(cx.spawn_in(window, async move |this, cx| {
             while changes.changed().await.is_ok() {
                 if this.update_in(cx, |this, window, cx| {
-                    this.island_edits.reopened.extend(mailbox.take());
+                    this.island_edits.failures.extend(mailbox.take());
                     if this.island_edits.last.is_none() {
                         this.island = this.island_edits.loaded(this.source.island_snapshot()).0;
                         this.rebuild(window, cx);
@@ -205,11 +224,17 @@ impl SettingsWindow {
     }
 
     pub(super) fn show_island_failures(&mut self) {
-        let edits = &self.island_edits;
-        let errors: Vec<_> = edits.reopened.iter().chain(&edits.here)
-            .map(|f| f.message(self.lang)).collect();
+        let edits = &mut self.island_edits;
+        if edits.displayed.take().is_some_and(|text| self.problem.as_ref() == Some(&text)) {
+            self.problem = None;
+        }
+        edits.failures.retain(|_, failure| failure.current());
+        let only = edits.failures.len() == 1;
+        let errors: Vec<_> = edits.failures.values().map(|f| f.message(self.lang, only))
+            .filter(|message| !message.is_empty()).collect();
         if !errors.is_empty() {
             self.say_problem(Word::NotSaved, &errors.join(" / "));
+            self.island_edits.displayed.clone_from(&self.problem);
         }
     }
 
@@ -221,24 +246,24 @@ impl SettingsWindow {
             if reply.result.is_ok() && let Ok(edit) = &reply.pending.edit
                 && !snapshot.raw.as_ref().is_ok_and(|raw| edit.current(raw))
             {
-                reply.result = Err(IslandError::Conflict);
+                reply.result = Err(reply.pending.failure(Some(IslandError::Conflict)));
             }
             self.island = self.island_edits.loaded(snapshot).0;
             self.rebuild(window, cx);
         }
         self.plugin_views.options.written(reply.result.is_ok(), cx);
         self.island_edits.failed |= reply.result.is_err();
-        if last && mem::take(&mut self.island_edits.failed) {
+        if self.island_edits.last.is_none() && mem::take(&mut self.island_edits.failed) {
             self.plugin_views.options.reloaded(cx);
         }
         match &reply.result {
-            Err(why) => {
-                let errors = &mut self.island_edits.here;
-                errors.retain(|other| other.key != reply.pending.key);
-                errors.push(reply.pending.failure(why.clone()));
+            Err(failure) => {
+                self.island_edits.failures.insert(failure.number(), failure.clone());
             }
-            Ok(Some(aside)) => self.say_problem(Word::SetAside, &aside.display().to_string()),
-            Ok(None) => {}
+            Ok(Some(aside)) if reply.pending.latest.load(Ordering::Relaxed) == reply.pending.number => {
+                self.say_problem(Word::SetAside, &aside.display().to_string());
+            }
+            Ok(_) => {}
         }
         self.show_island_failures();
         cx.notify();
