@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use app_kernel::{ServicePhase, Status, Trace};
 use app_kit::{
     Size, Theme, Tone,
@@ -16,12 +18,21 @@ use crate::{Act, Card, Word, spec::said, window::plugins::did};
 
 const FIRST: usize = 5;
 
-fn row(at: usize, trace: &Trace, theme: &Theme) -> AnyElement {
+fn short(what: &str, home: Option<&Path>) -> String {
+    let plain = |path: &str| path.replace('\\', "/");
+    let home = home.map(|home| plain(&home.to_string_lossy())).filter(|home| home.len() > 1);
+    match home.and_then(|home| plain(what).strip_prefix(&home).map(str::to_owned)) {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("~{rest}"),
+        _ => what.to_owned(),
+    }
+}
+
+fn row(at: usize, trace: &Trace, home: Option<&Path>, theme: &Theme) -> AnyElement {
     let lang = theme.lang;
     let text = |id: &'static str, words: SharedString| Text::plain((id, at), words).size(Size::S);
     div().w_full().flex().items_baseline().gap(theme.space(Size::M))
         .child(div().flex_none().w(unit(132.0)).child(text("did", did(trace.did).shared(lang)).paint(Tone::Dim).lines(1)))
-        .child(div().flex_1().min_w_0().child(text("what", trace.what.clone().into()).lines(2).selectable(true)))
+        .child(div().flex_1().min_w_0().child(text("what", short(&trace.what, home).into()).lines(2).selectable(true)))
         .child(div().flex_none().flex().gap(theme.space(Size::S))
             .child(text("times", format!("{} {}", trace.times, Word::Times.text(lang)).into()).paint(Tone::Dim))
             .child(TimeText::new(("last", at), Clock::Ago(trace.last)).size(Size::S).paint(Tone::Dim)))
@@ -121,10 +132,11 @@ impl FreshSettings {
                 });
             })
         });
+        let home = std::env::home_dir();
         let nothing = traces.is_empty().then(|| Text::plain("nothing", Word::TrailNothing.shared(lang)).size(Size::S).paint(Tone::Dim));
         let trail = Stack::new("trail").fill(Fill::Card).padded(Size::L).gap(Size::S)
             .children(nothing)
-            .children(traces[..shown].iter().enumerate().map(|(at, trace)| row(at, trace, theme)))
+            .children(traces[..shown].iter().enumerate().map(|(at, trace)| row(at, trace, home.as_deref(), theme)))
             .children(more.map(|more| div().child(more)));
         headed(Word::Trail.shared(lang), trail, theme)
     }
@@ -171,5 +183,21 @@ impl FreshSettings {
 
     pub(super) fn plugin_news(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         self.plugin_update(card, theme, cx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_path_in_the_home_folder_is_shown_without_it() {
+        let shown = |what: &str| short(what, Some(Path::new("/Users/me")));
+        assert_eq!(shown("/Users/me/Library/Notes"), "~/Library/Notes");
+        assert_eq!(shown("/Users/me"), "~");
+        assert_eq!(shown("/Users/meg/Notes"), "/Users/meg/Notes");
+        assert_eq!(shown("api.github.com"), "api.github.com");
+        assert_eq!(short("/Users/me/x", None), "/Users/me/x");
+        assert_eq!(short("C:/Users/me/Notes", Some(Path::new("C:\\Users\\me"))), "~/Notes");
     }
 }
