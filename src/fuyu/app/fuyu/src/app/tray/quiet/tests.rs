@@ -9,9 +9,9 @@ use serde_json::{Value, json};
 use super::*;
 use crate::words::Lang;
 
-const DEFAULT: bool = cfg!(not(target_os = "macos"));
+pub(super) const DEFAULT: bool = cfg!(not(target_os = "macos"));
 
-fn setup() -> (tempfile::TempDir, Preferences, Desk) {
+pub(super) fn setup() -> (tempfile::TempDir, Preferences, Desk) {
     let home = tempfile::tempdir().unwrap();
     let kept = Preferences::open(home.path().join("settings.json")).0;
     let desk = Desk::new(kept.clone());
@@ -22,7 +22,7 @@ fn stored(kept: &Preferences) -> Option<Value> {
     kept.get(ISLAND).unwrap()
 }
 
-fn refresh(tray: &Quiet, kept: &Preferences, desk: &Desk) -> IslandRead {
+pub(super) fn refresh(tray: &Quiet, kept: &Preferences, desk: &Desk) -> IslandRead {
     let ticket = tray.0.borrow_mut().request(false).unwrap();
     IslandRead::new(ticket, kept, desk)
 }
@@ -278,23 +278,4 @@ fn warnings_include_the_effective_switch_in_both_languages() {
             assert!(english.to_lowercase().contains("not saved") && english.ends_with(en));
         }
     }
-}
-
-#[test]
-fn a_new_click_or_a_changed_value_retires_the_previous_warning() {
-    let (_home, kept, desk) = setup();
-    let tray = Quiet::default();
-    let (cancel, mut stop) = oneshot::channel();
-    tray.0.borrow_mut().warning = Some((DEFAULT, cancel));
-    let unchanged = refresh(&tray, &kept, &desk);
-    assert!(tray.accept(unchanged).is_some());
-    assert!(matches!(stop.try_recv(), Ok(None)));
-    kept.set(ISLAND, &json!({"scenes":{"quiet_in_fullscreen":!DEFAULT}})).unwrap();
-    let changed = refresh(&tray, &kept, &desk);
-    assert!(tray.accept(changed).is_some());
-    assert!(stop.try_recv().is_err());
-    let (cancel, mut stop) = oneshot::channel();
-    tray.0.borrow_mut().warning = Some((!DEFAULT, cancel));
-    assert!(tray.0.borrow_mut().start(DEFAULT));
-    assert!(stop.try_recv().is_err());
 }

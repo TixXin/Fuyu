@@ -8,7 +8,7 @@ use app_kernel::Preferences;
 use app_kit::form::Value::Flag;
 use app_shell_core::{arbiter::notices::{Demotions, Notices}, settings::IslandSettings, tray::Deed};
 use app_shell_settings::{BehaviorError, BehaviorSnapshot, Desk, Source};
-use futures::channel::{mpsc::UnboundedSender, oneshot};
+use futures::channel::mpsc::UnboundedSender;
 use gpui::AsyncApp;
 
 use super::{Event, Front};
@@ -74,7 +74,8 @@ struct Queue {
     busy: bool,
     waiting: VecDeque<bool>,
     finished: Option<Result<bool, BehaviorError>>,
-    warning: Option<(bool, oneshot::Sender<()>)>,
+    warning_number: u64,
+    warning: Option<(bool, Rc<feedback::Current>)>,
 }
 
 impl Queue {
@@ -139,10 +140,13 @@ pub(in crate::app) struct Quiet(Rc<RefCell<Queue>>);
 impl Quiet {
     pub(in crate::app) fn listen(bridge: &Bridge, events: UnboundedSender<Event>) -> Self {
         let quiet = Self::default();
-        let queue = Rc::clone(&quiet.0);
+        let queue = Rc::downgrade(&quiet.0);
         bridge.on_tray_deed(move |deed, _| {
-            if let Deed::Quiet(on) = deed && !queue.borrow_mut().start(on) {
-                return;
+            if let Deed::Quiet(on) = deed {
+                let Some(queue) = queue.upgrade() else { return };
+                if !queue.borrow_mut().start(on) {
+                    return;
+                }
             }
             drop(events.unbounded_send(Event::TrayDeed(deed)));
         });
@@ -199,10 +203,10 @@ impl Front {
 
     pub(in crate::app) fn quiet_finished(&self, on: bool, cx: &mut AsyncApp) {
         let Some(result) = self.quiet.0.borrow_mut().take_result(on) else { return };
-        cx.update(|cx| self.settings.reload(cx));
         if let Err(error) = result && !self.leaving.get() {
             log::warn!("game mode was not saved: {error:?}");
             self.quiet_warning(on, error, cx);
         }
+        cx.update(|cx| self.settings.reload(cx));
     }
 }
