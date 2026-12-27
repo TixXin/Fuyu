@@ -23,7 +23,6 @@ const SMALLEST: f32 = 0.5;
 pub(super) struct Picture {
     size: (f32, f32),
     zoom: f32,
-    page: Option<SharedString>,
     saved_bar_items: Option<Vec<Placement>>,
     saved_corner: Option<f64>,
     at: Rc<Cell<Point<Pixels>>>,
@@ -100,13 +99,8 @@ impl Island {
         self.sides = real.sides;
         self.last.clone_from(&real.last);
         self.copy_headers(real);
-        let page = real.active.as_ref().filter(|key| real.is_open() && self.book().is_shown(key)).cloned();
-        if let Some(picture) = &mut self.picture {
-            picture.page.clone_from(&page);
-        }
         if self.is_open() {
-            let current = self.active.as_ref().filter(|key| self.book().is_shown(key)).cloned();
-            let next = page.or(current).or_else(|| self.first_page());
+            let next = self.first_page();
             if self.active != next {
                 self.active = next;
                 self.scroll = gpui::ScrollHandle::new();
@@ -220,12 +214,11 @@ impl Island {
     }
 
     pub fn show_picture_open(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(picture) = &self.picture else { return };
-        if self.is_open() == open {
+        if self.picture.is_none() || self.is_open() == open {
             return;
         }
         if open {
-            let page = picture.page.clone();
+            let page = self.first_page();
             self.open_at(page.as_deref(), OpenedBy::Hover, window, cx);
         } else {
             self.fold(window, cx);

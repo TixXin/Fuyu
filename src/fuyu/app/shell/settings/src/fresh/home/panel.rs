@@ -3,19 +3,17 @@ use app_kit::{
     button::{Button, ButtonStyle},
     text::Text,
 };
-use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role, StatefulInteractiveElement, Styled, Window, div};
+use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role, StatefulInteractiveElement, Styled, div};
 
 use super::{super::undo::UndoOf, FreshSettings};
 use crate::Word;
 
 impl FreshSettings {
-    fn items_head(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> AnyElement {
+    fn items_head(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let stage = &self.stage;
         let board = &stage.board;
         let revision = stage.revision;
-        let choice = self.stage_choice(lang, window, cx);
-        let is_short = choice.is_some();
         let title = Word::BarItems.shared(lang);
         let is_usable = self.loaded && !stage.unreadable && !board.invalid;
         let can_move = is_usable && board.items.iter().any(|item| board.editable(&item.id));
@@ -23,9 +21,9 @@ impl FreshSettings {
             .child(div().id("items-title").role(Role::Heading).aria_label(title.clone()).flex_none()
                 .child(Text::plain("title", title).size(Size::L).bold(true)))
             .child(div().flex_1().min_w_0().pl(theme.space(Size::S))
-                .children((can_move && !is_short).then(|| Text::plain("tip", Word::BarTip.shared(lang)).size(Size::S).paint(Tone::Dim).lines(1))));
+                .children(can_move.then(|| Text::plain("tip", Word::BarTip.shared(lang)).size(Size::S).paint(Tone::Dim).lines(1))));
         if !is_usable || stage.busy || stage.island.is_none() {
-            return head.children(choice).into_any_element();
+            return head.into_any_element();
         }
         if stage.has_undo() {
             let this = cx.weak_entity();
@@ -64,14 +62,14 @@ impl FreshSettings {
                     });
                 }));
         }
-        head.children(choice).into_any_element()
+        head.into_any_element()
     }
 
-    pub(super) fn items_panel(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn items_panel(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let stage = &self.stage;
         let board = &stage.board;
-        let panel = div().w_full().min_w_0().flex().flex_col().gap(theme.space(Size::S)).child(self.items_head(theme, window, cx));
+        let panel = div().w_full().min_w_0().flex().flex_col().gap(theme.space(Size::S)).child(self.items_head(theme, cx));
         if !self.loaded {
             return panel.child(Text::plain("reading", Word::BarReading.shared(lang)).paint(Tone::Dim)).into_any_element();
         }
