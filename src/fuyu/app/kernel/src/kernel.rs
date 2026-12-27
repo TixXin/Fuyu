@@ -360,7 +360,10 @@ impl Kernel {
     }
 
     pub fn plugins(&self) -> Vec<Plugin> {
-        let book = lock(&self.0.book);
+        self.plugins_in(&lock(&self.0.book))
+    }
+
+    pub(crate) fn plugins_in(&self, book: &Book) -> Vec<Plugin> {
         let mut all: Vec<Plugin> = book
             .roster
             .plugins
