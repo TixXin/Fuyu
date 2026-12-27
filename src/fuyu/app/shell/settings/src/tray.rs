@@ -45,6 +45,10 @@ fn offers(cards: &[Offer]) -> Vec<CardOffer> {
         .collect()
 }
 
+pub fn is_card(key: &str) -> bool {
+    key.strip_prefix(PREFIX).is_some_and(|name| name.starts_with(CARD))
+}
+
 pub fn card_key(plugin: &str) -> SharedString {
     key(&format!("{CARD}{plugin}"))
 }

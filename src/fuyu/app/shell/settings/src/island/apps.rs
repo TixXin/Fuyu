@@ -100,13 +100,13 @@ fn store_never(now: &mut IslandSettings, _: &Facts, path: &str, value: &Value) -
 fn rules(now: &IslandSettings, _: &Facts, lang: Lang) -> Vec<Field> {
     let help = if MAC {
         (
-            "写活动监视器里的进程名。加进来后在下面选它在前台时岛怎么让开",
-            "Use the process name shown in Activity Monitor. Once added, choose below how the island makes way",
+            "也可以自己写活动监视器里的进程名。加进来后选它在前台时岛怎么让开",
+            "You can also type the process name from Activity Monitor. Then choose how the island makes way",
         )
     } else {
         (
-            "写任务管理器「详细信息」里的进程名，也可以粘贴程序的完整路径。加进来后在下面选它在前台时岛怎么让开",
-            "Use the process name shown in Task Manager, or paste the full path. Once added, choose below how the island makes way",
+            "也可以自己写任务管理器里的进程名，或粘贴程序的完整路径。加进来后选它在前台时岛怎么让开",
+            "You can also type the process name from Task Manager or paste a full path. Then choose how the island makes way",
         )
     };
     let title = say(("软件名单", "Apps"), lang);

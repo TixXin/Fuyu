@@ -1,12 +1,14 @@
 use std::rc::Rc;
 
-use gpui::{App, ElementId, FocusHandle, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, rgb, transparent_black};
+use gpui::{App, ElementId, FocusHandle, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder, px, rgb, transparent_black};
 
 use crate::{control::{Lettered, Press}, icon::Icon, theme::{Radius, Size, Theme, lively, unit}, tween::Tween};
 
 const LIGHT_INK: u32 = 0xf8_f6f0;
 const DARK_INK: u32 = 0x18_181e;
 const TALL: f32 = 58.0;
+const AROUND: f32 = 4.0;
+const EDGE: f32 = 1.5;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Colors {
@@ -21,6 +23,8 @@ impl Colors {
     }
 }
 
+type Hover = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+
 #[derive(IntoElement)]
 pub struct LookCard {
     id: ElementId,
@@ -30,12 +34,14 @@ pub struct LookCard {
     radius: f32,
     picked: bool,
     focus: Option<FocusHandle>,
+    place: Option<(usize, usize)>,
     on_press: Option<Press>,
+    on_hover: Option<Hover>,
 }
 
 impl LookCard {
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, colors: Colors) -> Self {
-        Self { id: id.into(), name: name.into(), colors, family: None, radius: 24.0, picked: false, focus: None, on_press: None }
+        Self { id: id.into(), name: name.into(), colors, family: None, radius: 24.0, picked: false, focus: None, place: None, on_press: None, on_hover: None }
     }
 
     pub fn family(mut self, family: Option<impl Into<SharedString>>) -> Self {
@@ -53,6 +59,11 @@ impl LookCard {
         self
     }
 
+    pub fn on_hover(mut self, hover: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
+        self.on_hover = Some(Rc::new(hover));
+        self
+    }
+
     pub fn on_press(mut self, press: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_press = Some(Rc::new(press));
         self
@@ -61,7 +72,7 @@ impl LookCard {
 
 impl RenderOnce for LookCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, name, colors, family, radius, picked, focus: held, on_press } = self;
+        let Self { id, name, colors, family, radius, picked, focus: held, place, on_press, on_hover } = self;
         let theme = Theme::of(cx);
         let lit = window.use_keyed_state((id.clone(), "lit"), cx, |_, _| Tween::new(f32::from(u8::from(picked))));
         lit.update(cx, |lit, cx| lit.aim(f32::from(u8::from(picked)), cx));
@@ -110,12 +121,13 @@ impl RenderOnce for LookCard {
             .id(id)
             .role(Role::RadioButton)
             .aria_label(name)
-            .aria_selected(picked)
+            .aria_toggled(if picked { Toggled::True } else { Toggled::False })
+            .when_some(place, |made, (at, all)| made.aria_position_in_set(at).aria_size_of_set(all))
             .w_full()
             .min_w_0()
-            .p(unit(4.0))
+            .p(unit(AROUND))
             .rounded(theme.radius(Radius::Large))
-            .border(px(1.5))
+            .border(px(EDGE))
             .border_color(transparent_black())
             .flex()
             .flex_col()
@@ -131,6 +143,7 @@ impl RenderOnce for LookCard {
                 move |style| style.bg(hover)
             })
             .active(|style| style.opacity(0.7))
+            .when_some(on_hover, |made, hover| made.on_hover(move |over, window, cx| hover(*over, window, cx)))
             .when_some(on_press, |made, press| made.on_click(move |_, window, cx| press(window, cx)))
             .child(art)
             .child(label)
@@ -181,14 +194,15 @@ impl RenderOnce for LookWall {
             .or_else(|| cards.iter().position(|card| card.picked)).unwrap_or(0);
         let live = lively(cx);
         let cards = cards.into_iter().zip(handles.clone()).enumerate().map(|(at, (mut card, handle))| {
+            card.place = Some((at + 1, count));
             card.focus = Some(handle.tab_index(0).tab_stop(live && at == entry));
             div().min_w_0().child(card)
         }).collect::<Vec<_>>();
-        div()
+        let grid = div()
             .id(id)
             .role(Role::RadioGroup)
             .aria_label(name)
-            .w_full()
+            .mx(unit(-AROUND - EDGE))
             .grid()
             .grid_cols(columns)
             .gap(gap)
@@ -203,7 +217,8 @@ impl RenderOnce for LookWall {
                     window.refresh();
                 }
             })
-            .children(cards)
+            .children(cards);
+        div().w_full().child(grid)
     }
 }
 

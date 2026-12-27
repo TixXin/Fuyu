@@ -64,6 +64,7 @@ pub struct SideShell {
     sides: Entity<Sides>,
     ground: Ground,
     style: ShellStyle,
+    keys: SharedString,
     strip: Strip,
     tabs: Option<Tabs>,
     trail: Option<AnyElement>,
@@ -78,7 +79,7 @@ impl SideShell {
     pub const INSET: f32 = 28.0;
 
     pub fn new(sides: &Entity<Sides>, ground: Ground) -> Self {
-        Self { sides: sides.clone(), ground, style: ShellStyle::default(), strip: Strip::new(), tabs: None, trail: None, shut: None, name: SharedString::default(), sidebar: None, sheet: None }
+        Self { sides: sides.clone(), ground, style: ShellStyle::default(), keys: SharedString::default(), strip: Strip::new(), tabs: None, trail: None, shut: None, name: SharedString::default(), sidebar: None, sheet: None }
     }
 
     pub fn appearance(mut self, style: ShellStyle) -> Self {
@@ -101,6 +102,11 @@ impl SideShell {
         self
     }
 
+    pub fn keys(mut self, keys: impl Into<SharedString>) -> Self {
+        self.keys = keys.into();
+        self
+    }
+
     pub fn when_shut(mut self, sides: [impl IntoElement; 2]) -> Self {
         self.shut = Some(sides.map(IntoElement::into_any_element));
         self
@@ -118,12 +124,12 @@ impl SideShell {
     }
 }
 
-fn button(sides: Entity<Sides>, drag: &Entity<SideDrag>, on_right: bool, bar: f32, theme: &Theme, cx: &App) -> StripButton {
+fn button(sides: Entity<Sides>, drag: &Entity<SideDrag>, on_right: bool, bar: f32, keys: &str, theme: &Theme, cx: &App) -> StripButton {
     let shown = sides.read(cx);
     let (open, now_on_right) = (shown.is_open(), shown.is_on_right());
     let words = if open { Word::SideHide } else { Word::SideShow };
     let other = if now_on_right { Word::SideToLeft } else { Word::SideToRight };
-    let tip = format!("{}\n{}", words.text(theme.lang), other.text(theme.lang));
+    let tip = format!("{}\n{}", format!("{} {keys}", words.text(theme.lang)).trim_end(), other.text(theme.lang));
     let (pressed, moved, turned) = (sides.clone(), sides.clone(), sides.clone());
     let made = StripButton::new(("side-button", usize::from(on_right)), words.shared(theme.lang), move |scale| SideIcon::new(bar, on_right).scale(scale))
         .tip(tip)
@@ -138,7 +144,7 @@ fn button(sides: Entity<Sides>, drag: &Entity<SideDrag>, on_right: bool, bar: f3
 
 impl RenderOnce for SideShell {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { sides, ground, style, strip, tabs, trail, shut, name, sidebar, sheet } = self;
+        let Self { sides, ground, style, keys, strip, tabs, trail, shut, name, sidebar, sheet } = self;
         let radius = style.radius.unwrap_or(ROUND);
         let gap = style.gap.unwrap_or(GAP);
         let around = Theme::of(cx);
@@ -245,7 +251,7 @@ impl RenderOnce for SideShell {
             }
             None => strip,
         };
-        let strip = strip.roaming(hop, [false, true].map(|right| button(sides.clone(), &drag, right, bar, &theme, cx)));
+        let strip = strip.roaming(hop, [false, true].map(|right| button(sides.clone(), &drag, right, bar, &keys, &theme, cx)));
         let strip = match tabs {
             Some((wide, [left, right])) => {
                 let edge = || div().w_full().flex();

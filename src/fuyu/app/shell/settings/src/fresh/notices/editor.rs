@@ -2,7 +2,7 @@ use std::{rc::Rc, sync::Arc};
 
 use app_kit::{
     form::{Control, Field, Value},
-    select::Select, slider::Slider, unit,
+    select::Select, slider::Slider,
 };
 use gpui::{App, InteractiveElement, IntoElement, MouseButton, ParentElement,
     Styled, Window, div};
@@ -20,6 +20,7 @@ pub(super) fn bind(field: &mut Field, snapshot: &Snapshot) {
     if !field.changed() {
         field.default = None;
     }
+    field.beside = true;
     field.control = Control::Custom(Rc::new(move |window, cx| {
         let start = window.use_keyed_state(key.clone(), cx, |_, _| None::<Arc<NoticeSnapshot>>);
         let original = from.clone();
@@ -48,7 +49,7 @@ pub(super) fn bind(field: &mut Field, snapshot: &Snapshot) {
             _ => unreachable!(),
         };
         div()
-            .w_full().max_w(unit(if slide { 300.0 } else { 200.0 }))
+            .w_full()
             .capture_any_mouse_down(move |event, _, cx| {
                 if event.button == MouseButton::Left {
                     mouse.update(cx, |start, _| *start = Some(down.clone()));

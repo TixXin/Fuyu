@@ -37,7 +37,7 @@ const PARTS: [(&str, Word, Check); 8] = [
     ("look", Word::TabLook, reads::<LookSettings>),
     ("language", Word::CarryLanguage, reads::<Language>),
     ("notices", Word::TabNotices, reads::<Notices>),
-    ("tray", Word::TabTray, reads::<TraySettings>),
+    ("tray", if cfg!(target_os = "macos") { Word::TabMenuBar } else { Word::TabTray }, reads::<TraySettings>),
     ("wings", Word::TabWings, reads::<WingSettings>),
     ("mac", Word::CarryMac, reads::<MacSettings>),
     (GROUND, Word::CarryGround, reads::<String>),
@@ -117,17 +117,32 @@ impl FreshSettings {
             let Ok(Ok(Some(paths))) = chosen.await else { return };
             let Some(path) = paths.into_iter().next() else { return };
             let read = cx.background_spawn(async move { load(&path) }).await;
-            let _ = this.update(cx, |this, cx| {
-                match read {
-                    Ok(sheet) => {
-                        this.carry.said = None;
-                        this.carry.pending = Some(sheet);
-                    }
-                    Err(why) => this.say_carry(why, Tone::Warn, cx),
-                }
-                cx.notify();
-            });
+            let _ = this.update(cx, |this, cx| this.offer(read, cx));
         });
+    }
+
+    fn offer(&mut self, read: Result<Sheet, Word>, cx: &mut Context<Self>) {
+        match read {
+            Ok(sheet) => {
+                self.carry.said = None;
+                self.carry.pending = Some(sheet);
+            }
+            Err(why) => self.say_carry(why, Tone::Warn, cx),
+        }
+        cx.notify();
+    }
+
+    fn apply_carried(&mut self, cx: &mut Context<Self>) {
+        if let Some(sheet) = self.carry.pending.take() {
+            self.swap_parts(sheet.parts.into_iter().map(|(part, value)| (part, Some(value))).collect(), false, cx);
+        }
+    }
+
+    pub fn capture_carry(&mut self, path: &PathBuf, is_applied: bool, cx: &mut Context<Self>) {
+        self.offer(load(path), cx);
+        if is_applied {
+            self.apply_carried(cx);
+        }
     }
 
     fn swap_parts(&mut self, parts: Vec<(String, Option<Value>)>, is_undo: bool, cx: &mut Context<Self>) {
@@ -146,9 +161,7 @@ impl FreshSettings {
                     }
                     Err(why) => this.say_problem(Word::NotSaved, &why, cx),
                 }
-                if let Some(ground) = this.kept.get::<String>(GROUND).ok().flatten().and_then(|id| Ground::find(&id)) {
-                    this.ground = ground;
-                }
+                this.ground = this.kept.get::<String>(GROUND).ok().flatten().and_then(|id| Ground::find(&id)).unwrap_or_default();
                 this.reload(cx);
             });
         }).detach();
@@ -161,11 +174,7 @@ impl FreshSettings {
         let words = Word::CarryAsk.text(lang).replace("{from}", &sheet.version).replace("{parts}", &names);
         let (yes, no) = (cx.weak_entity(), cx.weak_entity());
         let apply = Button::new("apply", Word::CarryApply.shared(lang)).style(ButtonStyle::Primary).on_press(move |_, cx| {
-            let _ = yes.update(cx, |this, cx| {
-                if let Some(sheet) = this.carry.pending.take() {
-                    this.swap_parts(sheet.parts.into_iter().map(|(part, value)| (part, Some(value))).collect(), false, cx);
-                }
-            });
+            let _ = yes.update(cx, |this, cx| this.apply_carried(cx));
         });
         let cancel = Button::new("cancel", Word::CarryCancel.shared(lang)).style(ButtonStyle::Ghost).on_press(move |_, cx| {
             let _ = no.update(cx, |this, cx| {

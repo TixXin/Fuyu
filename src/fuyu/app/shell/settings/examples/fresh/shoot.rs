@@ -70,6 +70,8 @@ fn start(words: &[String]) -> Done<()> {
     result.take().ok_or("出图前窗口已退出 / application exited before capturing the window")?
 }
 
+const CARRIED: &str = r#"{"fuyu_settings":1,"version":"0.6.0","parts":{"look":{"font_scale":1.1},"language":"en","settings-ground":"soft-light","tray":{"visible":true,"cards":[]}}}"#;
+
 fn draw(shown: WindowHandle<FreshSettings>, cx: &mut App) -> Done<()> {
     cx.update_window(shown.into(), |_, window, cx| {
         window.refresh();
@@ -110,6 +112,9 @@ fn target(shot: Shot, source: &Demo) -> Done<String> {
     if shot.sixty {
         return Ok(sixty::target(shot.page).to_owned());
     }
+    if shot.page.starts_with("carry") {
+        return Ok("backup".to_owned());
+    }
     if shot.page.starts_with("layout") {
         return Ok("layout".to_owned());
     }
@@ -126,7 +131,7 @@ fn target(shot: Shot, source: &Demo) -> Done<String> {
 }
 
 async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut AsyncApp) -> Done<Vec<(Shot, BgraImage)>> {
-    let Shot { lang, ground, size: (width, height), .. } = shot;
+    let Shot { lang, size: (width, height), .. } = shot;
     let mut source = if shot.find {
         find::demo(shot.page)?
     } else if shot.sixty {
@@ -153,8 +158,8 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
             (true, "blocks", Lang::Zh) => Lang::En,
             _ => lang,
         };
-        let font_scale = if shot.page == "home-long" { 1.25 } else { 1.0 };
-        Theme::new(&Spec { lang: initial, look: ground.look(), font_scale, ..Spec::default() }).install(cx);
+        let font_scale = if shot.is_big || shot.page == "home-long" { 1.25 } else { 1.0 };
+        Theme::new(&Spec { lang: initial, font_scale, ..Spec::default() }).install(cx);
         let island = match shot.page {
             "home-offline" => None,
             "home-conflict" => Some(crate::island::made(lang, &samples, source.island().0, cx)),
@@ -178,8 +183,15 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
             return find::search(shot, view, window, cx);
         };
         view.go(target.into(), window, cx);
-        if shot.page == "backup" {
+        if shot.page == "backup" || shot.page.starts_with("carry") {
             view.capture_backups(items::backups(), cx);
+        }
+        if shot.page.starts_with("carry") {
+            let folder = std::env::temp_dir().join("fuyu-carry");
+            std::fs::create_dir_all(&folder)?;
+            let path = folder.join(format!("{}.json", shot.page));
+            std::fs::write(&path, if shot.page == "carry-other" { "{}" } else { CARRIED })?;
+            view.capture_carry(&path, shot.page == "carry-done", cx);
         }
         if shot.sixty && let Some((filter, query)) = sixty::filter(shot.page) {
             let mut place = serde_json::to_value(view.bookmark(window, cx))?;
@@ -198,7 +210,7 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
         Ok(())
     }))??;
     if shot.find && shot.page == "blocks" {
-        cx.update(|cx| Theme::new(&Spec { lang, look: ground.look(), ..Spec::default() }).install(cx));
+        cx.update(|cx| Theme::new(&Spec { lang, ..Spec::default() }).install(cx));
     }
     let frames = if loading { 0 } else { 5 };
     for _ in 0..frames {

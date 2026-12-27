@@ -156,13 +156,8 @@ impl FreshSettings {
         };
         let name = [&self.known.facts.bar, &self.known.facts.pages, &self.known.facts.widgets, &self.known.tray_cards].into_iter()
             .flatten().find(|offer| offer.key == key).map_or_else(|| key.to_owned().into(), |offer| offer.name(Theme::of(cx).lang));
-        let undo = match way {
-            rows::BAR => Some(island::turned_item(&self.known.island, key, !on)),
-            rows::PAGES => Some(island::turned_page(&self.known.island, &self.known.facts, key, !on)),
-            rows::WIDGETS if on => Some((desktop::card_key(key), Value::Flag(false))),
-            rows::TRAY => Some((tray::card_key(key), Value::Flag(!on))),
-            _ => None,
-        };
+        let tabs = (way == rows::PAGES).then(|| island::turned_page(&self.known.island, &self.known.facts, key, !on).1);
+        let undo = self.before(&field, tabs);
         if let Some(write) = self.known.keep(&field, &value) {
             self.changes += 1;
             self.problem = None;
@@ -171,7 +166,7 @@ impl FreshSettings {
             if way == rows::WIDGETS {
                 self.reload(cx);
             }
-            self.remember(field, name, undo.map(|(_, value)| value), cx);
+            self.remember(field, name, undo, cx);
         }
         self.show_places(cx);
         cx.notify();
@@ -241,7 +236,13 @@ impl FreshSettings {
         let rest = (self.places.rest > 0 && self.places.query.is_empty()).then(|| {
             let off = self.known.facts.cards.iter().filter(|card| matches!(card.status, app_kernel::Status::Off { .. })).count();
             let words = if off > 0 { Word::PlacesOff.text(lang).replace("{}", &off.to_string()) } else if self.places.rest == 1 { Word::PlacesRestOne.text(lang).to_owned() } else { Word::PlacesRest.text(lang).replace("{}", &self.places.rest.to_string()) };
-            div().flex_none().pt(theme.space(Size::S)).child(Text::plain("rest", words).size(Size::S).paint(Tone::Dim).lines(2))
+            let to = cx.weak_entity();
+            let open = (off > 0).then(|| Button::new("to-plugins", Word::ToPlugins.shared(lang)).size(Size::S).on_press(move |window, cx| {
+                let _ = to.update(cx, |this, cx| this.enter(pages::CORE.into(), window, cx));
+            }));
+            div().flex_none().pt(theme.space(Size::S)).flex().items_center().gap(theme.space(Size::M))
+                .child(div().flex_1().min_w_0().child(Text::plain("rest", words).size(Size::S).paint(Tone::Dim).lines(2)))
+                .children(open)
         });
         let column = div()
             .size_full()
@@ -257,7 +258,7 @@ impl FreshSettings {
         div()
             .size_full()
             .px(unit(SideShell::INSET))
-            .pt(unit(20.0))
+            .pt(unit(super::body::TOP))
             .pb(theme.space(Size::M))
             .child(column)
             .into_any_element()

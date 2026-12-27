@@ -1,6 +1,7 @@
 mod about;
 mod appearance;
 mod backup;
+mod before;
 mod body;
 mod capture;
 mod carry;
@@ -8,11 +9,13 @@ mod changes;
 mod general;
 mod ground;
 mod home;
+mod keys;
 mod kept;
 mod known;
 mod layout;
 mod market;
 mod notices;
+mod open_apps;
 mod place;
 mod pages;
 mod panels;
@@ -122,6 +125,8 @@ pub struct FreshSettings {
     wanted: Option<SharedString>,
     traced: Option<String>,
     worn: Option<themes::Worn>,
+    tried: Option<&'static app_shell_core::settings::Preset>,
+    open_apps: Vec<app_shell_native::OpenApp>,
     busy: HashMap<String, bool>,
     problem: Option<changes::Problem>,
     changes: u64,
@@ -237,6 +242,8 @@ impl FreshSettings {
             wanted: None,
             traced: None,
             worn: None,
+            tried: None,
+            open_apps: Vec::new(),
             busy: HashMap::new(),
             problem: None,
             changes: 0,
@@ -326,11 +333,13 @@ impl FreshSettings {
             self.send_typed(window, cx);
             self.appearance.leave();
             self.worn = None;
+            self.tried = None;
             self.leave_topic();
             self.pending_scroll = None;
             self.wanted = None;
             self.origin = parent.filter(|&page| self.at == page);
             self.at = to;
+            self.look_at_apps();
             self.problem = None;
             self.arrive.start(deeper, cx);
             self.scroll = ScrollHandle::new();
@@ -372,7 +381,7 @@ impl FreshSettings {
 
     fn search_button(&self, on_right: bool, lang: Lang, cx: &Context<Self>) -> StripButton {
         let this = cx.entity().downgrade();
-        StripButton::icon(("look-for", usize::from(on_right)), Word::Search.shared(lang), "search").on_press(move |window, cx| {
+        StripButton::icon(("look-for", usize::from(on_right)), Word::Search.shared(lang), "search").tip(format!("{} {}", Word::Search.text(lang), keys::drawn(keys::FIND))).on_press(move |window, cx| {
             let _ = this.update(cx, |this, cx| this.look_for(window, cx));
         })
     }
@@ -394,9 +403,7 @@ impl FreshSettings {
             cx.stop_propagation();
             return;
         }
-        let command = if cfg!(target_os = "macos") { held.platform } else { held.control };
-        if key == "f" && command && held.number_of_modifiers() == 1 && !event.is_held {
-            self.look_for(window, cx);
+        if self.window_key(event, window, cx) {
             cx.stop_propagation();
             return;
         }
@@ -460,7 +467,7 @@ impl FreshSettings {
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
             .child(
-                div().px(unit(SideShell::INSET)).pt(theme.space(Size::Xl)).pb(unit(SideShell::INSET)).child(div()
+                div().px(unit(SideShell::INSET)).pt(unit(body::TOP)).pb(unit(SideShell::INSET)).child(div()
                     .w_full()
                     .max_w(unit(body::FORM_WIDTH))
                     .mx_auto()
@@ -518,7 +525,8 @@ impl Render for FreshSettings {
             let words = message.size(Size::S).paint(Tone::Danger).lines(3);
             div().id("plugin-feedback").flex_none().px(unit(SideShell::INSET)).pt(theme.space(Size::L)).child(words)
         }));
-        let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(self.page(&theme, window, cx));
+        let sheet = Rc::new(theme.on_sheet(self.ground));
+        let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(self.page(&sheet, window, cx));
         let (read, picked, lang) = (cx.entity().downgrade(), cx.entity().downgrade(), theme.lang);
         let menu = move |window: &mut Window, cx: &mut App| {
             let made = read.read_with(cx, |this, cx| this.size_menu(lang, window, cx));
@@ -532,9 +540,10 @@ impl Render for FreshSettings {
                 let _ = picked.update(cx, |this, cx| this.size_picked(&id, window, cx));
             });
         let ground = self.ground_button(lang, cx);
-        let review = self.review_entry(&theme, cx);
+        let review = self.review_entry(&sheet, cx);
         let shell = SideShell::new(&self.sides, self.ground)
             .appearance(self.panels.layout.style)
+            .keys(keys::drawn(keys::SIDE))
             .strip(Strip::new().right(sizes).right(ground))
             .tabs(Panels::wide(), capsules)
             .trail(trail)

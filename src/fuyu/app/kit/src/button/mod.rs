@@ -30,6 +30,7 @@ pub struct Button {
     delay: Duration,
     name: SharedString,
     tooltip: bool,
+    more: SharedString,
     repeats: bool,
     expanded: Option<bool>,
     on_press: Option<Press>,
@@ -86,6 +87,7 @@ impl Button {
             delay: Duration::ZERO,
             name: SharedString::default(),
             tooltip: true,
+            more: SharedString::default(),
             repeats: false,
             expanded: None,
             on_press: None,
@@ -154,6 +156,11 @@ impl Button {
 
     pub fn name(mut self, name: impl Into<SharedString>) -> Self {
         self.name = name.into();
+        self
+    }
+
+    pub fn explain(mut self, more: impl Into<SharedString>) -> Self {
+        self.more = more.into();
         self
     }
 
@@ -306,6 +313,7 @@ impl RenderOnce for Button {
             Size::Xl => Size::L,
         }));
         let tip = if bare { said.clone() } else if self.name != self.label { self.name.clone() } else { SharedString::default() };
+        let tip = if self.more.is_empty() { tip } else { format!("{tip}\n{}", self.more).into() };
 
         div()
             .id(self.id)
@@ -337,6 +345,7 @@ impl RenderOnce for Button {
                 Tone::Plain => Tone::Accent,
                 tone => tone,
             }).solid() } else { keys })))
+            .when(!self.more.is_empty(), |made| made.aria_description(self.more.clone()))
             .when(interactive && self.tooltip, |made| made.tip(tip, &theme))
             .when(off, |made| made.opacity(FADED))
             .when(interactive && !off, |made| made.focusable().tab_stop(true))

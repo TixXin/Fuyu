@@ -187,7 +187,7 @@ impl FreshSettings {
         let checked = shop.checked.map(|at| Stack::new("checked").across().gap(Size::Xs)
             .child(Text::plain("checked", Word::ShopChecked.shared(lang)).size(Size::S).paint(Tone::Dim))
             .child(TimeText::new("at", Clock::Ago(at)).size(Size::S).paint(Tone::Dim)));
-        Stack::new("updates").fill(Fill::Card).padded(Size::L).gap(Size::M).child(by_itself).children(checked).into_any_element()
+        Stack::new("updates").fill(Fill::Card).padded(Size::L).gap(Size::M).child(super::body::flush(by_itself)).children(checked).into_any_element()
     }
 
     pub(super) fn market_page(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
@@ -319,7 +319,7 @@ impl FreshSettings {
             .child(Text::plain("size", size).size(Size::S).paint(Tone::Dim).selectable(true))
             .children((!notes.is_empty()).then(|| Stack::new("notes").title(Word::ShopNotes.shared(lang)).fill(Fill::Sunken).padded(Size::L)
                 .child(Text::plain("notes", notes).size(Size::S))))
-            .children(betas)
+            .children(betas.map(super::body::flush))
             .into_any_element()
     }
 }

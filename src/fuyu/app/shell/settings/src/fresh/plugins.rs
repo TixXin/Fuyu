@@ -35,14 +35,16 @@ pub(super) enum Shown {
     On,
     Settings,
     Off,
+    Trouble,
 }
 
 impl Shown {
-    const EVERY: [(Self, &str, Word); 4] = [
+    const EVERY: [(Self, &str, Word); 5] = [
         (Self::All, "all", Word::ShownAll),
         (Self::On, "on", Word::ShownOn),
         (Self::Off, "off", Word::StateOff),
         (Self::Settings, "settings", Word::ShownSettings),
+        (Self::Trouble, "trouble", Word::ShownTrouble),
     ];
 
     fn takes(self, card: &Card) -> bool {
@@ -51,6 +53,7 @@ impl Shown {
             Self::On => enabled(card),
             Self::Off => matches!(card.status, Status::Off { .. }),
             Self::Settings => card.settings,
+            Self::Trouble => needs_care(card),
         }
     }
 }
@@ -76,6 +79,10 @@ pub(super) struct Shelf {
 
 fn enabled(card: &Card) -> bool {
     supports_runtime(card.runtime) && !matches!(card.status, Status::Off { .. })
+}
+
+fn needs_care(card: &Card) -> bool {
+    matches!(crate::window::plugins::state(card).1, Tone::Warn | Tone::Danger)
 }
 
 fn matches(card: &Card, words: &[&str]) -> bool {
@@ -158,8 +165,10 @@ impl Shelf {
         self.clear(window, cx);
     }
 
-    fn filter(&self, lang: Lang, cx: &Context<FreshSettings>) -> AnyElement {
-        let options = Shown::EVERY.map(|(_, id, word)| Opt::new(id, word.shared(lang)));
+    fn filter(&self, lang: Lang, troubled: usize, cx: &Context<FreshSettings>) -> AnyElement {
+        let options: Vec<_> = Shown::EVERY.iter().filter(|(shown, ..)| *shown != Shown::Trouble || troubled > 0 || self.shown == *shown).map(|(shown, id, word)| {
+            if *shown == Shown::Trouble { Opt::new(*id, format!("{} {troubled}", word.text(lang))) } else { Opt::new(*id, word.shared(lang)) }
+        }).collect();
         let value = Shown::EVERY.iter().find(|one| one.0 == self.shown).map_or("all", |one| one.1);
         let name = Word::ShownName.shared(lang);
         let this = cx.entity().downgrade();
@@ -187,7 +196,7 @@ impl Shelf {
             .into_any_element()
     }
 
-    fn toolbar(&self, lang: Lang, cx: &Context<FreshSettings>) -> impl IntoElement + use<> {
+    fn toolbar(&self, lang: Lang, troubled: usize, cx: &Context<FreshSettings>) -> impl IntoElement + use<> {
         let this = cx.entity().downgrade();
         let clear = (!self.query.is_empty()).then(|| {
             Button::icon_only("clear", "x", Word::ClearSearch.shared(lang)).on_press(move |window, cx| {
@@ -237,7 +246,7 @@ impl Shelf {
             .when(narrow, |made| made.flex_col())
             .child(measure)
             .child(search)
-            .child(self.filter(lang, cx))
+            .child(self.filter(lang, troubled, cx))
     }
 }
 
@@ -287,6 +296,7 @@ impl FreshSettings {
         } else {
             None
         };
+        let troubled = cards.iter().filter(|(_, card)| needs_care(card)).count();
         let query = self.shelf.query.to_lowercase();
         let words: Vec<_> = query.split_whitespace().collect();
         cards.retain(|(_, card)| self.shelf.shown.takes(card) && matches(card, &words));
@@ -321,9 +331,9 @@ impl FreshSettings {
         div()
             .size_full()
             .px(unit(SideShell::INSET))
-            .pt(unit(20.0))
+            .pt(unit(super::body::TOP))
             .child(div().size_full().max_w(unit(super::body::FORM_WIDTH)).mx_auto().flex().flex_col()
-            .child(self.shelf.toolbar(lang, cx))
+            .child(self.shelf.toolbar(lang, troubled, cx))
             .child(self.market_row(lang, cx))
             .child(div().flex_1().min_h_0().w_full().pb(unit(SideShell::INSET)).child(list)))
             .into_any_element()

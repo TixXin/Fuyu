@@ -96,8 +96,10 @@ impl Row {
             .name(name)
             .focus(focus)
             .note(note)
-            .badge(self.label(room).shared(lang), self.tone)
             .on_press(open.clone());
+        if !matches!(self.status, Word::StateRunning | Word::StateIdle | Word::StateOff) {
+            entry = entry.badge(self.label(room).shared(lang), self.tone);
+        }
         if room != Room::Narrow {
             entry = entry.icon(self.icon.clone());
         }

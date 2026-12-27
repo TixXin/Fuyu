@@ -323,6 +323,7 @@ impl Render for GroupOrder {
                 if (this.across, this.compact) != (across, compact) {
                     this.across = across;
                     this.compact = compact;
+                    this.places.rest();
                     notify_later(cx);
                 }
             });

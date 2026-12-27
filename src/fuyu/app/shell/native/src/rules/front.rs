@@ -21,6 +21,18 @@ pub struct FrontApp {
     pub browser: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenApp {
+    pub process: String,
+    pub name: String,
+}
+
+pub(crate) fn listed(mut all: Vec<OpenApp>) -> Vec<OpenApp> {
+    all.sort_by_cached_key(|app| (app.name.to_lowercase(), app.process.clone()));
+    all.dedup_by(|one, other| one.process.eq_ignore_ascii_case(&other.process));
+    all
+}
+
 #[cfg(any(windows, test))]
 mod shell {
     const FLYOUTS: [&str; 3] = ["startmenuexperiencehost.exe", "searchhost.exe", "searchapp.exe"];

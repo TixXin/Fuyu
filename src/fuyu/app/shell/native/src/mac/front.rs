@@ -1,12 +1,12 @@
 use objc2::{msg_send, rc::Retained, runtime::AnyObject};
-use objc2_app_kit::{NSRunningApplication, NSWorkspace};
+use objc2_app_kit::{NSApplicationActivationPolicy, NSRunningApplication, NSWorkspace};
 use objc2_foundation::NSString;
 
 use super::fullscreen;
 use crate::{
     rules::{
         browsers::file_name,
-        front::{Front, FrontApp, FrontKind},
+        front::{Front, FrontApp, FrontKind, OpenApp, listed},
         mac::is_mac_browser,
     },
     screen::Pixels,
@@ -56,4 +56,19 @@ pub(super) fn app(island: Pixels, before: Option<FrontApp>) -> Option<FrontApp> 
 #[must_use]
 pub fn front() -> Option<Front> {
     process().map(|process| Front { id: process as isize, kind: FrontKind::Plain })
+}
+
+#[must_use]
+pub fn open_apps() -> Vec<OpenApp> {
+    let own = std::process::id();
+    listed(NSWorkspace::sharedWorkspace().runningApplications().iter().filter_map(|app| {
+        let process = app.processIdentifier();
+        if app.activationPolicy() != NSApplicationActivationPolicy::Regular || u32::try_from(process).is_ok_and(|process| process == own) {
+            return None;
+        }
+        let path = program(process)?;
+        let file = file_name(path.trim_end_matches('/')).to_owned();
+        let name = app.localizedName().map_or_else(|| file.clone(), |name| name.to_string());
+        (!file.is_empty()).then_some(OpenApp { process: file, name })
+    }).collect())
 }

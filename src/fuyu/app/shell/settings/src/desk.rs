@@ -343,6 +343,10 @@ impl Desk {
 }
 
 impl Source for Desk {
+    fn open_apps(&self) -> Vec<app_shell_native::OpenApp> {
+        app_shell_native::open_apps()
+    }
+
     fn restoration(&self) -> Option<Subscription> {
         let subscribe = self.restoration.get()?;
         subscribe()

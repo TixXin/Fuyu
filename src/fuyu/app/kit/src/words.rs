@@ -186,6 +186,9 @@ words! {
     MoveLeft: "往左挪一位", "Move left";
     MoveRight: "往右挪一位", "Move right";
     Reset: "恢复默认", "Reset";
+    ValueOn: "开", "on";
+    ValueOff: "关", "off";
+    TurnsBack: "现在是「{from}」，恢复成「{to}」", "Now {from}, goes back to {to}";
     Changed: "改过", "Changed";
     New: "新", "New";
     PictureGone: "图片不在了", "The picture is gone";

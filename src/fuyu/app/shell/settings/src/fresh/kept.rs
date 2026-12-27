@@ -1,11 +1,12 @@
 use app_kit::form::Value;
+use app_shell_core::bar::items::Placement;
 
 use super::{FreshSettings, known::Known};
 use crate::{
     Source, desktop, island, language, look, mac, proxy::{self, Draft}, row, spec, tray, window::writes::Write, wings,
 };
 
-fn read<T>((now, trouble): (T, Option<String>)) -> Result<T, String> {
+pub(super) fn read<T>((now, trouble): (T, Option<String>)) -> Result<T, String> {
     trouble.map_or(Ok(now), Err)
 }
 
@@ -81,6 +82,15 @@ impl Known {
         Some(Box::new(move |source| source.set(&plugin, &name, kept).map(|()| None)))
     }
 
+    pub(super) fn keep_bar(&mut self, items: Vec<Placement>) -> Write {
+        self.island.bar_items.clone_from(&items);
+        Box::new(move |source: &dyn Source| {
+            let mut now = read(source.island())?;
+            now.bar_items = items;
+            source.set_island(&now)
+        })
+    }
+
     fn use_proxy(&mut self) -> Result<Write, crate::Word> {
         let next = self.draft.checked()?;
         self.draft = Draft::of(&next);
@@ -100,6 +110,12 @@ impl Known {
             return None;
         }
         self.use_proxy().ok()
+    }
+
+    pub(super) fn swap_proxy(&mut self, proxy: proxy::Proxy) -> Write {
+        self.draft = Draft::of(&proxy);
+        self.proxy = proxy.clone();
+        Box::new(move |source| source.set_proxy(&proxy))
     }
 
     pub(super) fn save_proxy(&mut self) -> Result<Write, crate::Word> {

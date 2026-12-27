@@ -1,12 +1,14 @@
 #[path = "demo/appearance.rs"]
 mod appearance;
+#[path = "demo/held.rs"]
+mod held;
 #[path = "demo/notices.rs"]
 mod notices;
 #[path = "demo/plugin_edit.rs"]
 mod plugin_edit;
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     path::PathBuf,
     sync::{Arc, Mutex, PoisonError},
 };
@@ -20,23 +22,26 @@ use app_shell_core::{
     settings::{IslandSettings, Language, LookSettings},
     desktop::settings::Saved,
     tray::TraySettings,
+    wing::WingSettings,
 };
 use app_shell_settings::{
-    BarItemsSave, BarMove, BarMoveSave, Desk,
-    LookError, LookReceipt, LookSnapshot,
-    NoticeEdit, NoticeSave, NoticeSaveError,
+    BarItemsSave, BarMove, BarMoveSave, Desk, LookError, LookReceipt, LookSnapshot,
     FreshFacts, PluginPatchError, PluginSnapshot,
+    NoticeEdit, NoticeSave, NoticeSaveError, NoticeSnapshot,
     Act, Answer, AtLogin, Card, Command, Deputy, Doing, Entry, Facts, Going, Good, Hitch, Level,
-    Moved, Offer, Place, Proxy, ProxyMode, Reopen, Reporting, Safe, Searching, Shop, Source, Step,
+    DesktopSave, GeneralSave, MacSettings, Moved, Offer, Place, Proxy, ProxyMode, Reopen, Reporting, Safe, Searching, Shop, Source, Step,
     Stock, Tell, Trouble, Watching, good_icon,
 };
 use fuyu_api::{Setting, SettingKind, Words};
 use fuyu_system_desktop::permission;
 use serde_json::{Value, json};
 
+use held::Held;
+
 type Kept = Arc<Mutex<BTreeMap<String, Value>>>;
 
 pub struct Demo {
+    held: Held,
     empty: bool,
     fresh: bool,
     pub fresh_plugins: Option<(Vec<Card>, Vec<Entry>)>,
@@ -52,16 +57,12 @@ pub struct Demo {
 impl Demo {
     pub fn new(empty: bool, fresh: bool) -> Self {
         Self {
-            empty,
-            fresh,
-            fresh_plugins: None,
-            fresh_bar: None,
-            places: None,
+            held: Held::default(), empty, fresh,
+            fresh_plugins: None, fresh_bar: None, places: None,
             notices: notices::Sample::new(empty),
             appearance: appearance::Sample::default(),
             plugin_edit: plugin_edit::Sample::default(),
-            set: Kept::default(),
-            on: Kept::default(),
+            set: Kept::default(), on: Kept::default(),
         }
     }
 }
@@ -121,13 +122,7 @@ fn card(plugin: &str, title: Words, summary: Words, status: Status) -> Card {
 }
 
 fn trace(did: Did, what: &str, times: u64, last: u64) -> Trace {
-    Trace {
-        did,
-        what: what.into(),
-        times,
-        first: last,
-        last,
-    }
+    Trace { did, what: what.into(), times, first: last, last }
 }
 
 fn cards(fresh: bool) -> Vec<Card> {
@@ -333,11 +328,7 @@ const MORE: [(&str, &str); 26] = [
 ];
 
 fn offer(key: &str, title: Words, from: Words) -> Offer {
-    Offer {
-        key: key.into(),
-        title,
-        from,
-    }
+    Offer { key: key.into(), title, from }
 }
 
 fn command(plugin: &str, of: Words, id: &str, title: Words, key: &str) -> Command {
@@ -475,7 +466,11 @@ impl Source for Demo {
         self.notices.sources.clone()
     }
 
-    fn edit_notices(&self, original: &Notices, edit: &NoticeEdit) -> Result<NoticeSave, NoticeSaveError> {
+    fn notice_snapshot(&self) -> Option<NoticeSnapshot> {
+        self.notices.snapshot()
+    }
+
+    fn edit_notices_from(&self, original: &NoticeSnapshot, edit: &NoticeEdit) -> Result<NoticeSave, NoticeSaveError> {
         self.notices.edit(original, edit)
     }
 
@@ -483,23 +478,28 @@ impl Source for Demo {
         if let Some((desk, _)) = &self.fresh_bar {
             return desk.island();
         }
-        let mut settings = IslandSettings::default();
-        if self.empty {
-            return (settings, None);
-        }
-        settings.open_delay_ms = 150.0;
-        settings.scenes.apps = vec![AppRule {
-            process: "cs2.exe".into(),
-            name: "Counter-Strike 2".into(),
-            action: AppAction::Both,
-            only_when_filled: true,
-        }];
-        settings.tuck.lip_width = 160.0;
-        (settings, None)
+        self.held.island.read(|| {
+            let mut settings = IslandSettings::default();
+            if self.empty {
+                return settings;
+            }
+            settings.open_delay_ms = 150.0;
+            settings.scenes.apps = vec![AppRule {
+                process: "cs2.exe".into(),
+                name: "Counter-Strike 2".into(),
+                action: AppAction::Both,
+                only_when_filled: true,
+            }];
+            settings.tuck.lip_width = 160.0;
+            settings
+        })
     }
 
-    fn set_island(&self, _: &IslandSettings) -> Result<Option<PathBuf>, String> {
-        Ok(None)
+    fn set_island(&self, settings: &IslandSettings) -> Result<Option<PathBuf>, String> {
+        match &self.fresh_bar {
+            Some((desk, _)) => desk.set_island(settings),
+            None => self.held.island.write(settings),
+        }
     }
 
     fn arrange_bar(&self, original: &[Placement], proposed: &[Placement]) -> Result<BarMoveSave, String> {
@@ -543,24 +543,46 @@ impl Source for Demo {
     }
 
     fn desktop(&self) -> (Saved, Option<String>) {
-        (Saved::default(), None)
+        self.held.desktop.read(Saved::default)
     }
 
-    fn set_desktop(&self, _: &Saved) -> Result<Option<PathBuf>, String> {
-        Ok(None)
+    fn set_desktop(&self, settings: &Saved) -> Result<Option<PathBuf>, String> {
+        self.held.desktop.write(settings)
+    }
+
+    fn set_desktop_from(&self, original: &Saved, proposed: &Saved) -> Result<DesktopSave, String> {
+        if self.desktop().0 != *original {
+            return Ok(DesktopSave::Conflict);
+        }
+        self.held.desktop.write(proposed).map(|_| DesktopSave::Saved)
+    }
+
+    fn wings(&self) -> (WingSettings, Option<String>) {
+        self.held.wings.read(WingSettings::default)
+    }
+
+    fn set_wings(&self, settings: &WingSettings) -> Result<Option<PathBuf>, String> {
+        self.held.wings.write(settings)
+    }
+
+    fn mac(&self) -> (MacSettings, Option<String>) {
+        self.held.mac.read(MacSettings::default)
+    }
+
+    fn set_mac(&self, settings: &MacSettings) -> Result<Option<PathBuf>, String> {
+        self.held.mac.write(settings)
     }
 
     fn tray(&self) -> (TraySettings, Option<String>) {
         let cards = ["music", "agents", "tides", "tea"].map(str::to_owned);
-        let picked = TraySettings {
+        self.held.tray.read(|| TraySettings {
             cards: cards.to_vec(),
             ..TraySettings::default()
-        };
-        (picked, None)
+        })
     }
 
-    fn set_tray(&self, _: &TraySettings) -> Result<Option<PathBuf>, String> {
-        Ok(None)
+    fn set_tray(&self, settings: &TraySettings) -> Result<Option<PathBuf>, String> {
+        self.held.tray.write(settings)
     }
 
     fn tray_cards(&self) -> Vec<Offer> {
@@ -588,36 +610,53 @@ impl Source for Demo {
     }
 
     fn language(&self) -> (Language, Option<String>) {
-        (Language::System, None)
+        self.held.language.read(|| Language::System)
     }
 
-    fn set_language(&self, _: Language) -> Result<Option<PathBuf>, String> {
-        Ok(None)
+    fn set_language(&self, language: Language) -> Result<Option<PathBuf>, String> {
+        self.held.language.write(&language)
+    }
+
+    fn set_language_from(&self, original: Language, proposed: Language) -> GeneralSave<Language> {
+        let now = self.language().0;
+        if now != original {
+            return GeneralSave::Changed(now);
+        }
+        let _ = self.held.language.write(&proposed);
+        GeneralSave::Saved
+    }
+
+    fn open_apps(&self) -> Vec<app_shell_native::OpenApp> {
+        [("steam_osx", "Steam"), ("Keynote", "Keynote"), ("WeChat", "微信"), ("Google Chrome", "Google Chrome"), ("Code", "Visual Studio Code"), ("Music", "音乐")]
+            .map(|(process, name)| app_shell_native::OpenApp { process: process.into(), name: name.into() })
+            .into()
+    }
+
+    fn island_off(&self) -> bool {
+        self.held.hidden.read(|| false).0
+    }
+
+    fn set_island_shown_from(&self, _: bool, proposed: bool) -> GeneralSave<bool> {
+        let _ = self.held.hidden.write(&!proposed);
+        GeneralSave::Saved
     }
 
     fn proxy(&self) -> (Proxy, Option<String>) {
-        if self.empty {
-            return (Proxy::default(), None);
-        }
-        let proxy = Proxy {
-            mode: ProxyMode::Manual,
-            host: "127.0.0.1".into(),
-            port: Some(7890),
-            ..Proxy::default()
-        };
-        (proxy, None)
+        self.held.proxy.read(|| if self.empty { Proxy::default() } else {
+            Proxy { mode: ProxyMode::Manual, host: "127.0.0.1".into(), port: Some(7890), ..Proxy::default() }
+        })
     }
 
-    fn set_proxy(&self, _: &Proxy) -> Result<Option<PathBuf>, String> {
-        Ok(None)
+    fn set_proxy(&self, proxy: &Proxy) -> Result<Option<PathBuf>, String> {
+        self.held.proxy.write(proxy)
     }
 
     fn set_proxy_password(&self, _: Option<&str>) -> Result<(), String> {
         Ok(())
     }
 
-    fn set_at_login(&self, _: bool) -> Result<(), String> {
-        Ok(())
+    fn set_at_login(&self, on: bool) -> Result<(), String> {
+        self.held.at_login.write(&if on { AtLogin::On } else { AtLogin::Off }).map(|_| ())
     }
 
     fn open_permission(&self, _: &str) -> Result<(), String> {
@@ -648,11 +687,11 @@ impl Source for Demo {
                 undone: Some(app_shell_settings::Undone { version: "0.5.9".into(), installed: true }),
                 ..app_shell_settings::News::default()
             }),
-            widgets: self.places.as_ref().map_or_else(|| self.tray_cards(), |places| places[2].clone()),
+            widgets: self.places.as_ref().map_or_else(|| self.tray_cards().into_iter().map(|card| Offer { key: format!("{}#card", card.key), ..card }).collect(), |places| places[2].clone()),
             waiting_cards: 2,
             fonts: Vec::new(),
             proxy_password: Some(true),
-            at_login: Some(AtLogin::Blocked),
+            at_login: Some(self.held.at_login.read(|| AtLogin::Blocked).0),
             permissions: if self.fresh || cfg!(target_os = "macos") {
                 vec![
                     (permission::ACCESSIBILITY, permission::State::Granted),
@@ -671,7 +710,7 @@ impl Source for Demo {
                 step: Some(2),
             },
             entries: self.entries(),
-            deputy: Deputy::default(),
+            deputy: Deputy { chosen: self.held.deputy.read(|| None).0, ..Deputy::default() },
             hooks: Vec::new(),
             phones: ["8B2F-11C0-9D4E-73A6-52F1", "04CD-6A97-E1B3-2F58-90D4"]
                 .map(|fingerprint| app_shell_settings::Phone {
@@ -683,8 +722,12 @@ impl Source for Demo {
                 })
                 .into(),
             cards: self.cards(),
-            commands: commands(),
-            pages: if let Some(places) = &self.places { places[1].clone() } else { vec![
+            commands: self.held.commands(commands()),
+            pages: if let Some(places) = &self.places { places[1].clone() } else if self.fresh_bar.is_some() { vec![
+                offer("demo/timer#main", clock(), clock()),
+                offer("demo/more-2#main", words("待办", "To-dos"), words("待办", "To-dos")),
+                offer("demo/more-4#main", words("天气", "Weather"), words("天气", "Weather")),
+            ] } else { vec![
                 offer(&format!("{history}#main"), clipboard(), clipboard()),
                 offer("demo/timer#main", clock(), clock()),
                 offer("demo/github-issues#main", issues(), issues()),
@@ -716,16 +759,18 @@ impl Source for Demo {
         Ok(())
     }
 
-    fn choose_deputy(&self, _: Option<&str>) -> Result<(), String> {
-        Ok(())
+    fn choose_deputy(&self, plugin: Option<&str>) -> Result<(), String> {
+        self.held.deputy.write(&plugin.map(str::to_owned)).map(|_| ())
     }
 
     fn choose_hooks(&self, _: &str, _: &str) -> Result<(), String> {
         Ok(())
     }
 
-    fn set_key(&self, _: &str, _: &str, _: Option<&str>) -> Result<(), String> {
-        Ok(())
+    fn set_key(&self, plugin: &str, command: &str, key: Option<&str>) -> Result<(), String> {
+        let mut keys = self.held.keys.read(HashMap::default).0;
+        keys.insert(format!("{plugin} {command}"), key.map(str::to_owned));
+        self.held.keys.write(&keys).map(|_| ())
     }
 
     fn act(&self, plugin: &str, act: Act) -> Doing {
