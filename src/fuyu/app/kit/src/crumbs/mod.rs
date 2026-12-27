@@ -50,7 +50,7 @@ impl RenderOnce for Crumbs {
                 let came = came.read(cx).now(window, cx);
                 let slash = (at > 0).then(|| div().flex_none().px(unit(4.0)).text_color(colors.faint).child("/"));
                 let shown = div()
-                    .id(crumb.clone())
+                    .id((crumb.clone(), at))
                     .aria_label(label.clone())
                     .min_w_0()
                     .px(unit(5.0))

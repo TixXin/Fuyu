@@ -478,8 +478,7 @@ impl Bar<'_> {
             let ring = theme.colors.focus;
             item_contents(entry, theme, true, self.settings.shows_text)
                 .id(entry.key.clone())
-                .role(Role::Button)
-                .aria_label(entry.label(theme.lang))
+                .when(lively(cx), |made| made.role(Role::Button).aria_label(entry.label(theme.lang)))
                 .tab_index(0).tab_stop(lively(cx))
                 .rounded(theme.radius(Radius::Small))
                 .focus_visible(move |style| style.shadow(outlined(ring)))
@@ -601,8 +600,7 @@ impl Bar<'_> {
             div()
                 .id("more")
                 .relative()
-                .role(Role::Button)
-                .aria_label(hidden_items(count, theme.lang))
+                .when(lively(cx), |made| made.role(Role::Button).aria_label(hidden_items(count, theme.lang)))
                 .tab_index(0).tab_stop(lively(cx))
                 .focus_visible(move |style| style.shadow(outlined(ring)))
                 .cursor_pointer()
@@ -637,8 +635,9 @@ impl Bar<'_> {
                 || div().child(entry.name.chars().take(1).collect::<String>()).into_any_element(),
                 |icon| Icon::new(icon).size(Size::M).paint(entry.tone).into_any_element(),
             );
-            div().id(key.clone()).relative().role(Role::Button)
-                .aria_label(entry.label(theme.lang)).tab_index(0).tab_stop(lively(cx))
+            div().id(key.clone()).relative()
+                .when(lively(cx), |made| made.role(Role::Button).aria_label(entry.label(theme.lang)))
+                .tab_index(0).tab_stop(lively(cx))
                 .size(unit(app_shell_core::bar::column::ROW_HEIGHT as f32))
                 .flex().flex_none().items_center().justify_center().cursor_pointer()
                 .child(icon).child(self.spot(key.clone()))

@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use gpui::{App, ElementId, FocusHandle, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, rgb, transparent_black};
+use gpui::{App, ElementId, FocusHandle, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder, px, rgb, transparent_black};
 
 use crate::{control::{Lettered, Press}, icon::Icon, theme::{Radius, Size, Theme, lively, unit}, tween::Tween};
 
@@ -32,12 +32,13 @@ pub struct LookCard {
     radius: f32,
     picked: bool,
     focus: Option<FocusHandle>,
+    place: Option<(usize, usize)>,
     on_press: Option<Press>,
 }
 
 impl LookCard {
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, colors: Colors) -> Self {
-        Self { id: id.into(), name: name.into(), colors, family: None, radius: 24.0, picked: false, focus: None, on_press: None }
+        Self { id: id.into(), name: name.into(), colors, family: None, radius: 24.0, picked: false, focus: None, place: None, on_press: None }
     }
 
     pub fn family(mut self, family: Option<impl Into<SharedString>>) -> Self {
@@ -63,7 +64,7 @@ impl LookCard {
 
 impl RenderOnce for LookCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, name, colors, family, radius, picked, focus: held, on_press } = self;
+        let Self { id, name, colors, family, radius, picked, focus: held, place, on_press } = self;
         let theme = Theme::of(cx);
         let lit = window.use_keyed_state((id.clone(), "lit"), cx, |_, _| Tween::new(f32::from(u8::from(picked))));
         lit.update(cx, |lit, cx| lit.aim(f32::from(u8::from(picked)), cx));
@@ -112,7 +113,8 @@ impl RenderOnce for LookCard {
             .id(id)
             .role(Role::RadioButton)
             .aria_label(name)
-            .aria_selected(picked)
+            .aria_toggled(if picked { Toggled::True } else { Toggled::False })
+            .when_some(place, |made, (at, all)| made.aria_position_in_set(at).aria_size_of_set(all))
             .w_full()
             .min_w_0()
             .p(unit(AROUND))
@@ -183,6 +185,7 @@ impl RenderOnce for LookWall {
             .or_else(|| cards.iter().position(|card| card.picked)).unwrap_or(0);
         let live = lively(cx);
         let cards = cards.into_iter().zip(handles.clone()).enumerate().map(|(at, (mut card, handle))| {
+            card.place = Some((at + 1, count));
             card.focus = Some(handle.tab_index(0).tab_stop(live && at == entry));
             div().min_w_0().child(card)
         }).collect::<Vec<_>>();

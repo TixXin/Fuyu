@@ -9,7 +9,7 @@ use app_kit::{
     unit,
 };
 use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
+    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement,
     Styled, Window, div,
 };
 
@@ -20,7 +20,7 @@ pub(super) const FORM_WIDTH: f32 = 880.0;
 
 pub(super) fn headed(title: SharedString, card: impl IntoElement, theme: &Theme) -> AnyElement {
     div().w_full().flex().flex_col().gap(theme.space(Size::S))
-        .child(div().px(theme.space(Size::Xs)).child(Text::plain("heading", title).size(Size::S).paint(Tone::Dim)))
+        .child(div().id(title.clone()).role(Role::Heading).aria_label(title.clone()).px(theme.space(Size::Xs)).child(Text::plain("heading", title).size(Size::S).paint(Tone::Dim)))
         .child(card)
         .into_any_element()
 }
