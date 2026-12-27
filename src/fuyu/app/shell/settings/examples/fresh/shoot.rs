@@ -70,6 +70,8 @@ fn start(words: &[String]) -> Done<()> {
     result.take().ok_or("出图前窗口已退出 / application exited before capturing the window")?
 }
 
+const CARRIED: &str = r#"{"fuyu_settings":1,"version":"0.6.0","parts":{"look":{"font_scale":1.1},"language":"en","settings-ground":"soft-light","tray":{"visible":true,"cards":[]}}}"#;
+
 fn draw(shown: WindowHandle<FreshSettings>, cx: &mut App) -> Done<()> {
     cx.update_window(shown.into(), |_, window, cx| {
         window.refresh();
@@ -109,6 +111,9 @@ fn target(shot: Shot, source: &Demo) -> Done<String> {
     }
     if shot.sixty {
         return Ok(sixty::target(shot.page).to_owned());
+    }
+    if shot.page.starts_with("carry") {
+        return Ok("backup".to_owned());
     }
     if shot.page.starts_with("layout") {
         return Ok("layout".to_owned());
@@ -178,8 +183,15 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
             return find::search(shot, view, window, cx);
         };
         view.go(target.into(), window, cx);
-        if shot.page == "backup" {
+        if shot.page == "backup" || shot.page.starts_with("carry") {
             view.capture_backups(items::backups(), cx);
+        }
+        if shot.page.starts_with("carry") {
+            let folder = std::env::temp_dir().join("fuyu-carry");
+            std::fs::create_dir_all(&folder)?;
+            let path = folder.join(format!("{}.json", shot.page));
+            std::fs::write(&path, if shot.page == "carry-other" { "{}" } else { CARRIED })?;
+            view.capture_carry(&path, shot.page == "carry-done", cx);
         }
         if shot.sixty && let Some((filter, query)) = sixty::filter(shot.page) {
             let mut place = serde_json::to_value(view.bookmark(window, cx))?;

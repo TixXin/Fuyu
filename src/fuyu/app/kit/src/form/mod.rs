@@ -493,6 +493,9 @@ impl Form {
         div()
             .id(SharedString::from(format!("field-{}", field.key)))
             .w_full()
+            .when(matches!(field.control, Control::Button { .. } | Control::Status { .. }), |made| {
+                made.role(Role::Group).aria_label(field.title.clone()).aria_description(field.help.clone())
+            })
             .when(self.pointed.as_ref().is_some_and(|pointed| pointed.key == field.key), |made| {
                 let this = cx.entity().downgrade();
                 made.relative().rounded(theme.radius(Radius::Large)).bg(if theme.contrast { theme.wash(Tone::Accent) } else { colors.selection }).chosen(true, theme).child(watch_bounds(move |row, cx| {
