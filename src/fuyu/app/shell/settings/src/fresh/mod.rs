@@ -139,25 +139,28 @@ pub struct FreshSettings {
 }
 
 impl FreshSettings {
+    #[cfg(test)]
     fn new(opened: OpenFresh, window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self::make(opened, false, window, cx)
     }
 
     pub fn new_offscreen(opened: OpenFresh, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let stage = Stage::new(opened.island.as_ref(), true, window, cx);
-        Self::with_stage(opened, false, stage, window, cx)
+        let sizes = Sizes::load(&opened.kept);
+        Self::with_stage(opened, false, stage, sizes, window, cx)
     }
 
     fn make(opened: OpenFresh, hidden: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let stage = Stage::new(opened.island.as_ref(), hidden, window, cx);
-        Self::with_stage(opened, hidden, stage, window, cx)
+        let sizes = Sizes::load(&opened.kept);
+        Self::with_stage(opened, hidden, stage, sizes, window, cx)
     }
 
-    fn with_stage(opened: OpenFresh, hidden: bool, stage: Stage, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn with_stage(opened: OpenFresh, hidden: bool, stage: Stage, mut sizes: Sizes, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let OpenFresh { source, kept, .. } = opened;
         let ground = kept.get::<String>(GROUND).ok().flatten();
         let side = kept.get::<Side>(SIDEBAR).ok().flatten().unwrap_or_default();
-        let sizes = kept.get::<Sizes>(SIZES).ok().flatten().unwrap_or_default();
+        sizes.opened(window, cx);
         let sides = cx.new(|cx| Sides::new(side.open, side.on_right, cx));
         let slid = cx.observe_in(&sides, window, |this, sides, window, cx| {
             let is_out = sides.read(cx).is_drawer_open();
@@ -554,7 +557,7 @@ pub fn open_fresh(
     opened: OpenFresh,
     cx: &mut App,
 ) -> Task<gpui::Result<WindowHandle<FreshSettings>>> {
-    let sizes = opened.kept.get::<Sizes>(SIZES).ok().flatten().unwrap_or_default();
+    let sizes = Sizes::load(&opened.kept);
     let (bounds, display_id) = sizes.first(cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -562,7 +565,10 @@ pub fn open_fresh(
         ..window_options(cx)
     };
     cx.open_window(options, move |window, cx| {
-        cx.new(|cx| FreshSettings::new(opened, window, cx))
+        cx.new(|cx| {
+            let stage = Stage::new(opened.island.as_ref(), false, window, cx);
+            FreshSettings::with_stage(opened, false, stage, sizes, window, cx)
+        })
     })
 }
 
