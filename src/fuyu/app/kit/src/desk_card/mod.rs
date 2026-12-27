@@ -1,4 +1,5 @@
 mod dock;
+mod shine;
 mod wall;
 
 use std::rc::Rc;
@@ -8,7 +9,9 @@ use gpui::{AnyElement, App, Bounds, ElementId, InteractiveElement, IntoElement, 
 use crate::{control::{Choose, Press, Tip}, popup::watch_bounds, theme::{Theme, scope, unit}};
 
 use dock::Dock;
+use shine::Shine;
 
+pub use shine::Glow;
 pub use wall::Wall;
 
 const ROUND: f32 = 20.0;
@@ -21,6 +24,7 @@ struct Spot {
     press: Press,
 }
 
+
 #[derive(IntoElement)]
 pub struct DeskCard {
     id: ElementId,
@@ -30,6 +34,7 @@ pub struct DeskCard {
     theme: Option<Rc<Theme>>,
     picture: Option<Picture>,
     spot: Option<Spot>,
+    glow: Option<(Bounds<Pixels>, Glow)>,
     options: Vec<(SharedString, SharedString)>,
     picked: SharedString,
     on_pick: Option<Choose<SharedString>>,
@@ -39,7 +44,7 @@ impl DeskCard {
     pub const DOCK: f32 = dock::HIGH + 10.0;
 
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, tall: f32) -> Self {
-        Self { id: id.into(), name: name.into(), tall, wall: Wall::Drawn, theme: None, picture: None, spot: None, options: Vec::new(), picked: SharedString::default(), on_pick: None }
+        Self { id: id.into(), name: name.into(), tall, wall: Wall::Drawn, theme: None, picture: None, spot: None, glow: None, options: Vec::new(), picked: SharedString::default(), on_pick: None }
     }
 
     pub fn wall(mut self, wall: Wall) -> Self {
@@ -55,6 +60,11 @@ impl DeskCard {
 
     pub fn spot(mut self, at: Bounds<Pixels>, name: impl Into<SharedString>, press: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.spot = Some(Spot { at, name: name.into(), press: Rc::new(press) });
+        self
+    }
+
+    pub fn glow(mut self, glow: Option<(Bounds<Pixels>, Glow)>) -> Self {
+        self.glow = glow;
         self
     }
 
@@ -76,7 +86,7 @@ impl DeskCard {
 
 impl RenderOnce for DeskCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, name, tall, wall, theme, picture, spot, options, picked, on_pick } = self;
+        let Self { id, name, tall, wall, theme, picture, spot, glow, options, picked, on_pick } = self;
         let around = Theme::of(cx);
         let seen = window.use_keyed_state((id.clone(), "size"), cx, |_, _| None::<Size<Pixels>>);
         let size = *seen.read(cx);
@@ -108,6 +118,7 @@ impl RenderOnce for DeskCard {
                 .on_click(move |_, window, cx| press(window, cx))
                 .tip(name, &around)
         });
+        let shine = Shine { id: id.clone(), at: glow };
         let dock = (!options.is_empty()).then(|| Dock { name: name.clone(), options, picked, on_pick });
         div()
             .id(id)
@@ -123,6 +134,7 @@ impl RenderOnce for DeskCard {
             .child(wall::Hung { wall, round: ROUND })
             .children(shown)
             .child(div().absolute().inset_0().occlude())
+            .child(shine)
             .children(spot)
             .children(dock)
     }

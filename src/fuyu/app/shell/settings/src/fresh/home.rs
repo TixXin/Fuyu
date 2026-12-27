@@ -1,10 +1,11 @@
 mod board;
 mod edit;
+mod link;
 mod panel;
 mod save;
 mod tabs;
 
-use std::{rc::Rc, sync::Arc, time::Duration};
+use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
 
 use app_kit::{
     Size, Theme,
@@ -18,8 +19,8 @@ use app_shell_native::wallpaper::{self, Picture};
 use app_shell_core::bar::items::Placement;
 use app_shell_ui::{BarFrame, Island};
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, ImageFrame, InteractiveElement, IntoElement,
-    ParentElement, RenderImage, SharedString, StatefulInteractiveElement, Styled, Task, Window,
+    AnyElement, App, AppContext, Bounds, Context, Entity, ImageFrame, InteractiveElement, IntoElement,
+    ParentElement, Pixels, RenderImage, SharedString, StatefulInteractiveElement, Styled, Task, Window,
     canvas, div, px,
 };
 
@@ -52,6 +53,8 @@ pub(super) struct Stage {
     feedback: Option<Feedback>,
     detail: Option<SharedString>,
     revision: u64,
+    aim: Option<SharedString>,
+    desk_at: Rc<Cell<Bounds<Pixels>>>,
 }
 
 fn image(picture: Picture) -> Option<Arc<RenderImage>> {
@@ -70,6 +73,7 @@ impl Stage {
         }
         let order = cx.new(|cx| GroupOrder::new(OrderSpec::default(), window, cx));
         cx.subscribe_in(&order, window, FreshSettings::ordered).detach();
+        cx.subscribe_in(&order, window, FreshSettings::hinted).detach();
         let (wall, reading) = if hidden {
             (Wall::Drawn, Task::ready(()))
         } else {
@@ -88,6 +92,8 @@ impl Stage {
             feedback: None,
             detail: None,
             revision: 0,
+            aim: None,
+            desk_at: Rc::default(),
         }
     }
 
@@ -136,6 +142,7 @@ impl FreshSettings {
                 turned.update(cx, |island, cx| island.show_picture_open(id == OPEN, window, cx));
             });
         let Some(at) = island.read(cx).outline_drawn() else { return card };
+        let card = self.link_desk(card, theme, window, cx);
         let word = if is_open { Word::StagePressToClose } else { Word::StagePressToOpen };
         card.spot(at, word.shared(lang), move |window, cx| {
             pressed.update(cx, |island, cx| island.show_picture_open(!is_open, window, cx));
@@ -195,7 +202,7 @@ impl FreshSettings {
             });
         let desk = div().relative().flex_none().px(unit(SideShell::INSET))
             .pt(unit(if sheet < 450.0 { 12.0 } else { 24.0 }))
-            .child(card).child(wheel);
+            .child(div().relative().child(card).child(self.landing_watch(window, cx))).child(wheel);
         let bottom = if sheet < 450.0 { theme.space(Size::M) } else { unit(SideShell::INSET) };
         let editor = div().id("home-items").mt(theme.space(Size::M)).flex_1().min_h_0().w_full()
             .overflow_y_scroll().track_scroll(&self.scroll)

@@ -1,4 +1,5 @@
 mod drag;
+mod landing;
 mod menu;
 mod paint;
 mod roam;
@@ -20,6 +21,7 @@ use crate::{
 
 use drag::{Drag, Layout};
 use trays::Piece;
+pub use landing::{Landing, Landings, OrderHint};
 pub use trays::{Tray, TrayKind};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -155,9 +157,13 @@ pub struct GroupOrder {
     places: Places<Piece>,
     unfolded: bool,
     reveal: bool,
+    landings: Landings,
+    aimed: Option<SharedString>,
 }
 
 impl EventEmitter<OrderEvent> for GroupOrder {}
+
+impl EventEmitter<OrderHint> for GroupOrder {}
 
 impl Focusable for GroupOrder {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -179,7 +185,10 @@ impl GroupOrder {
             this.picked(key, window, cx);
         }).detach();
         let cursor = spec.cursor(0, 0);
-        Self { spec, handle, cursor, menu, about: None, drag: None, across: false, compact: false, layout: Rc::default(), places: Places::default(), unfolded: false, reveal: false }
+        Self {
+            spec, handle, cursor, menu, about: None, drag: None, across: false, compact: false, layout: Rc::default(), places: Places::default(), unfolded: false, reveal: false,
+            landings: Landings::default(), aimed: None,
+        }
     }
 
     pub fn respec(&mut self, spec: OrderSpec, window: &mut Window, cx: &mut Context<Self>) {
@@ -333,7 +342,7 @@ impl Render for GroupOrder {
                     this.cancel(window, cx);
                 }
             }))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, window, cx| this.cancel(window, cx)))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, window, cx| this.drop_out(window, cx)))
             .on_drop(cx.listener(Self::drop_here));
         if in_trays {
             root = root.child(self.trays(&theme, window, cx));

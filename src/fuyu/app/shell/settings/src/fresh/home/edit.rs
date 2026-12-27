@@ -93,6 +93,8 @@ impl FreshSettings {
         self.stage.drag = None;
         self.stage.detail = None;
         self.stage.preview(None, cx);
+        self.stage.aim = None;
+        self.stage.order.read(cx).landings().set(Vec::new());
     }
 
     fn lock_order(&self, window: &mut Window, cx: &mut Context<Self>) {

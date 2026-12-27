@@ -149,7 +149,7 @@ impl GroupOrder {
         }
     }
 
-    fn gap_at(&self, point: Point<Pixels>) -> Option<Gap> {
+    pub(super) fn gap_at(&self, point: Point<Pixels>) -> Option<Gap> {
         let drag = self.drag.as_ref()?;
         if self.spec.trays.is_empty() {
             return self.layout.gap(&self.spec, point, self.across, drag.gap);
@@ -157,14 +157,18 @@ impl GroupOrder {
         self.tray_gap(point, point - drag.grip + gpui::point(drag.size.width / 2.0, drag.size.height / 2.0), drag.from)
     }
 
-    fn land(&self, drag: &Drag, window: &Window) {
+    pub(super) fn land(&self, drag: &Drag, window: &Window) {
         if !self.spec.trays.is_empty() {
             self.places.starts(Piece::Pill(drag.origin.id.clone()), Bounds::new(window.mouse_position() - drag.grip, drag.size));
         }
     }
 
     fn preview(&mut self, point: Point<Pixels>, cx: &mut Context<Self>) {
-        let gap = self.gap_at(point);
+        if self.drag.is_none() {
+            return;
+        }
+        let (gap, landed) = self.target_at(point);
+        self.aim(landed.map(|group| self.spec.groups[group].id.clone()), cx);
         let Some(drag) = &mut self.drag else { return };
         if gap == drag.gap {
             return;
@@ -182,9 +186,10 @@ impl GroupOrder {
         if moving.0.list != cx.entity_id() {
             return;
         }
-        let gap = self.gap_at(window.mouse_position());
+        let gap = self.target_at(window.mouse_position()).0;
         let Some(drag) = self.drag.take() else { return };
         self.land(&drag, window);
+        self.aim(None, cx);
         if !self.handle.is_focused(window) || moving.0.id != drag.origin.id || !gap.is_some_and(|gap| self.confirm(&drag.origin.id, gap, cx)) {
             cx.emit(OrderEvent::Cancel(drag.origin));
             cx.notify();
@@ -194,6 +199,7 @@ impl GroupOrder {
     pub(super) fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(drag) = self.drag.take() {
             self.land(&drag, window);
+            self.aim(None, cx);
             cx.stop_active_drag(window);
             cx.emit(OrderEvent::Cancel(drag.origin));
             cx.notify();
