@@ -268,6 +268,7 @@ impl Index {
                     continue;
                 }
                 for mut section in source.sections(&now) {
+                    section.fields.retain(|field| super::stays(id, &field.key));
                     let placed = section.fields.extract_if(.., |field| super::is_placed_at_home(&field.key)).collect();
                     let at_home = Section { title: Word::BarItems.shared(lang), fields: placed, ..Section::default() };
                     if let Some(home) = index.pages.iter().position(|page| page.id == super::HOME) {

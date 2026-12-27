@@ -19,6 +19,7 @@ pub(super) const NICKNAMES: &[(&str, &[&str])] = &[
     ("notices", &["声音", "提示音", "弹窗", "推送", "消息", "sound", "popup"]),
     ("yielding|island/scenes.quiet_in_fullscreen", &["免打扰", "勿扰", "游戏模式", "演示", "投屏", "放映", "presentation", "gaming", "do not disturb"]),
     ("yielding", &["全屏", "黑名单", "白名单", "进程名", "正在运行的程序", "最近用过的应用", "blocklist", "exceptions"]),
+    ("closing", &["单独收起", "不自动收起", "这一页别收起", "一直开着", "keep open", "stay open"]),
     ("tuck", &["自动隐藏", "藏起来", "收起来", "贴边", "挡住", "挡着", "auto hide", "in the way"]),
     ("bar", &["岛的宽度", "岛的高度", "位置", "居中", "显示器", "哪个屏幕", "副屏", "外接屏", "monitor", "position", "display"]),
     ("panel", &["面板大小", "面板太小", "展开大小", "panel size"]),

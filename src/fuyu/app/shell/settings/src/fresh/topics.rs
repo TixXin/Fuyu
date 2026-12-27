@@ -44,6 +44,7 @@ fn note(page: &str) -> Option<Word> {
         "bar" => Word::NoteClosed,
         "panel" => Word::NotePanel,
         "motion" => Word::NoteMotion,
+        pages::CLOSING => Word::NoteClosing,
         "tuck" => Word::NoteTuck,
         "yielding" => Word::NoteApps,
         _ => return None,
@@ -58,7 +59,7 @@ impl FreshSettings {
         let now = self.known.now(lang);
         let mut sections: Vec<_> = pages::sources(&self.at).iter().filter_map(|id| old::find(id)).flat_map(|page| page.sections(&now)).collect();
         for section in &mut sections {
-            section.fields.retain(|field| !pages::is_placed_at_home(&field.key) && !Self::is_in_about_head(&field.key) && (self.at != SHORTCUTS || !pages::is_paging(&field.key)));
+            section.fields.retain(|field| pages::stays(&self.at, &field.key) && !pages::is_placed_at_home(&field.key) && !Self::is_in_about_head(&field.key) && (self.at != SHORTCUTS || !pages::is_paging(&field.key)));
         }
         if self.at == pages::OPEN_PANEL && let Some(look) = old::find(old::LOOK) {
             sections.extend(look.sections(&now).into_iter().map(|mut section| {
@@ -73,6 +74,10 @@ impl FreshSettings {
             }));
         }
         sections.retain(|section| !section.fields.is_empty());
+        if self.at == pages::CLOSING && let Some(section) = sections.first_mut() {
+            section.title = SharedString::default();
+            section.hint = Word::ClosingHint.text(lang).replace("{}", &crate::island::usual_close(&self.known.island, lang)).into();
+        }
         if self.at == SHORTCUTS {
             sections.sort_by_key(|section| section.fields.iter().all(|field| matches!(field.control, app_kit::form::Control::Toggle(_))));
         }

@@ -91,6 +91,9 @@ words! {
     TabClosed: "收起的岛", "Closed island";
     TabPanel: "展开面板", "Open panel";
     TabMotion: "动画", "Animation";
+    TabClosing: "按页面收起", "Closing by page";
+    NoteClosing: "个别页面用别的收起方式", "Pages that close differently";
+    ClosingHint: "没单独选的页，跟着「行为」里的来，现在是「{}」", "Pages left on Follow global do what Behavior says: {}";
     TabTuck: "贴边隐藏", "Tucking away";
     TabApps: "全屏与软件", "Full screen and apps";
     TabMarket: "插件市场", "Plugin market";
