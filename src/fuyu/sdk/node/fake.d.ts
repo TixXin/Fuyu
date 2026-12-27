@@ -53,6 +53,8 @@ export declare class Fake<S, A> {
   show(surface?: Surface): void
   hide(surface?: Surface): void
   act(surface: Surface, act: UserAct): void
+  dropFiles(surface: Surface, list: string, paths: readonly string[]): void
+  dropFilesOn(surface: Surface, list: string, row: string, paths: readonly string[]): void
   command(command: string, input?: Json): void
   changeSettings(values: Record<string, Json>): void
   deliverBanner(id: string, revision: bigint, state: DeliveryState, instance?: string | null): void

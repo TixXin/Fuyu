@@ -16,5 +16,47 @@
       "seq": 4, "surface": { "point": "plugin-window/v1", "id": "bar" },
       "act": { "action": "\"dock-files\"", "list": "dock", "value": ["/tmp/z.txt"] }
     }
+  },
+  {
+    "act": {
+      "seq": 5, "surface": { "point": "plugin-window/v1", "id": "bar" },
+      "act": { "action": "\"dock-files\"", "list": "running", "row": "editor", "value": ["D:\\z.txt", "D:\\a.txt", "D:\\z.txt"] }
+    }
+  },
+  {
+    "act": {
+      "seq": 6, "surface": { "point": "plugin-window/v1", "id": "bar" },
+      "act": { "action": "\"dock-files\"", "list": "missing", "row": "editor", "value": ["/tmp/a.txt"] }
+    }
+  },
+  {
+    "act": {
+      "seq": 7, "surface": { "point": "plugin-window/v1", "id": "bar" },
+      "act": { "action": "\"dock-files\"", "row": "editor", "value": ["/tmp/a.txt"] }
+    }
+  },
+  {
+    "act": {
+      "seq": 8, "surface": { "point": "plugin-window/v1", "id": "bar" },
+      "act": { "action": "\"dock-files\"", "list": "running", "row": "", "value": ["/tmp/a.txt"] }
+    }
+  },
+  {
+    "act": {
+      "seq": 9, "surface": { "point": "plugin-window/v1", "id": "bar" },
+      "act": { "action": "\"dock-files\"", "list": "running", "row": "photos", "value": ["/tmp/a.txt"] }
+    }
+  },
+  {
+    "act": {
+      "seq": 10, "surface": { "point": "plugin-window/v1", "id": "bar" },
+      "act": { "action": "\"dock-files\"", "list": "dock", "row": "editor", "value": ["/tmp/a.txt", false] }
+    }
+  },
+  {
+    "act": {
+      "seq": 11, "surface": { "point": "plugin-window/v1", "id": "bar" },
+      "act": { "action": "\"dock-files\"", "list": "running", "row": null, "value": ["/tmp/a.txt"] }
+    }
   }
 ]

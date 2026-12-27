@@ -339,7 +339,12 @@ impl<A: Movable + 'static> Cx<'_, A> {
         self.core.user.as_ref().and_then(|(surface, _)| surface.as_ref())
     }
 
-    /// 点的是哪一行：列表的行编号，或表单里那一行的 `key`。
+    /// 当前动作带的列表编号。普通表单和后台动作没有列表，返回 `None`。
+    pub fn list(&self) -> Option<&str> {
+        self.core.user.as_ref().and_then(|(_, act)| act.list.as_deref())
+    }
+
+    /// 列表里的行编号，或普通表单的字段 `key`。拖到空白处或无法确认落点时是 `None`。
     pub fn row(&self) -> Option<&str> {
         self.core.user.as_ref().and_then(|(_, act)| act.row.as_deref())
     }

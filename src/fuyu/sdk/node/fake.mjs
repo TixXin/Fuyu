@@ -188,6 +188,24 @@ export class Fake {
   show(surface = page()) { this.send({ visible: { surface, visible: true } }) }
   hide(surface = page()) { this.send({ visible: { surface, visible: false } }) }
   act(surface, act) { this.send({ act: { surface, seq: ++this.#id, act } }) }
+  dropFiles(s, list, paths) {
+    this.#dropFiles(s, list, undefined, paths)
+  }
+  dropFilesOn(s, list, row, paths) {
+    if (typeof row !== 'string' || !row) throw TypeError('Expected a non-empty row id')
+    this.#dropFiles(s, list, row, paths)
+  }
+  #dropFiles(s, list, row, paths) {
+    const { item } = this.#find(s, (kind, x) => kind === 'list' && x.id === list)
+    if (!item.takes || !item.on_files) throw Error('List does not accept files: ' + list)
+    if (row !== undefined && !item.rows?.some((r, i) => i < item.total && r.id === row)) {
+      throw Error('Row not loaded in ' + list + ': ' + row)
+    }
+    if (!Array.isArray(paths) || !paths.every(path => typeof path === 'string')) throw TypeError('Expected file paths')
+    const act = { action: item.on_files, list, value: paths }
+    if (row !== undefined) act.row = row
+    this.act(s, act)
+  }
   command(command, input) { this.#ask('command', input === undefined ? { command } : { command, input }) }
   changeSettings(values) {
     this.#start.settings = { ...this.#start.settings, ...values }
