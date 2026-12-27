@@ -154,7 +154,7 @@ fn card_keys_do_not_report_plugin_shortcuts_as_taken_and_restore_them_on_release
     let teller = crate::plugins::Bridge::new(false).1;
     let events = futures::channel::mpsc::unbounded().0;
     let worker = std::thread::spawn(move || {
-        follow(&rx, &teller, &me, Some(&shortcuts), &card_keys, &|| {}, &move |all| *seen.lock().unwrap() = all, &events);
+        follow(&rx, &teller, &me, Some(&shortcuts), &card_keys, (&|| {}, &move |all| *seen.lock().unwrap() = all), &events);
     });
     tell.send(Signal::News(News::Commands)).unwrap();
     let start = std::time::Instant::now();
