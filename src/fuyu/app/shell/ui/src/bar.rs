@@ -1,16 +1,20 @@
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
+mod press;
+mod spots;
+
+pub(crate) use spots::ItemSpots;
+
+use std::rc::Rc;
 
 use app_kit::{
     Amount, Lang, Radius, Size, Theme, Tone,
     icon::Icon,
     progress::{Progress, ProgressStyle},
-    time_text::{Clock, TimeText},
+    time_text::TimeText,
     timed_text::{Sung, SungText},
     unit,
 };
 use app_shell_core::{
     bar::{
-        column::ColumnHeight,
         items::{Offered, Placement, Zone},
         lanes::Side,
         line::{LineSize, plan_around, plan_beside},
@@ -29,7 +33,7 @@ use gpui::{
 
 use crate::{
     host::TrailEntry,
-    island::{Buttons, Island},
+    island::{Buttons, Island, trail::{Bindings, Slot}},
     letters::lettered,
     words::{Word, hidden_items, named},
 };
@@ -61,148 +65,6 @@ pub struct BarFrame {
     pub width: f64,
     pub notch: Option<Notch>,
     pub notch_space: f64,
-}
-
-#[derive(PartialEq)]
-struct BarItem {
-    key: SharedString,
-    plugin: SharedString,
-    page: Option<SharedString>,
-    rank: u32,
-    side: Side,
-    center: bool,
-    icon: bool,
-    progress: bool,
-    time: Option<Clock>,
-    text: SharedString,
-}
-
-impl From<&TrailEntry> for BarItem {
-    fn from(entry: &TrailEntry) -> Self {
-        Self {
-            key: entry.key.clone(),
-            plugin: entry.plugin.clone(),
-            page: entry.page.clone(),
-            rank: entry.rank,
-            side: entry.side,
-            center: entry.center,
-            icon: entry.icon.is_some(),
-            progress: entry.progress.is_some(),
-            time: entry.time.clone(),
-            text: entry_text(entry),
-        }
-    }
-}
-
-#[derive(PartialEq)]
-struct BarOptions {
-    scale: f64,
-    side_height: ColumnHeight,
-    mode: WidthMode,
-    extra: f64,
-    fixed: f64,
-    percent: f64,
-    align: BarTextAlign,
-    name: bool,
-    text: bool,
-    more: bool,
-}
-
-impl From<&IslandSettings> for BarOptions {
-    fn from(settings: &IslandSettings) -> Self {
-        Self {
-            scale: settings.collapsed_scale,
-            side_height: settings.side_height,
-            mode: settings.bar_mode,
-            extra: settings.bar_width_extra,
-            fixed: settings.bar_fixed_width,
-            percent: settings.bar_strip_percent,
-            align: settings.text_align,
-            name: settings.shows_name,
-            text: settings.shows_text,
-            more: settings.shows_more,
-        }
-    }
-}
-
-#[derive(Default)]
-pub(crate) struct BarSpots {
-    bounds: Vec<(SharedString, Bounds)>,
-    entries: Vec<BarItem>,
-    live_order: Vec<usize>,
-    saved: Vec<Placement>,
-    options: Option<BarOptions>,
-    frame: BarFrame,
-}
-
-pub(crate) type ItemSpots = Rc<RefCell<BarSpots>>;
-
-impl BarSpots {
-    pub(crate) fn iter(&self) -> impl Iterator<Item = &(SharedString, Bounds)> {
-        self.bounds.iter()
-    }
-
-    pub(crate) fn clear(&mut self) {
-        self.bounds.clear();
-        self.live_order.clear();
-        self.options = None;
-    }
-
-    pub(crate) fn live_entries<'a>(
-        &self,
-        trail: &'a [TrailEntry],
-        settings: &IslandSettings,
-    ) -> Vec<&'a TrailEntry> {
-        if self.live_order.is_empty() || trail.is_empty() {
-            return Vec::new();
-        }
-        let mut current: HashMap<&str, Option<&TrailEntry>> = HashMap::with_capacity(trail.len());
-        for entry in trail {
-            current
-                .entry(entry.key.as_ref())
-                .and_modify(|found| *found = None)
-                .or_insert(Some(entry));
-        }
-        for item in &settings.bar_items {
-            if item.hidden || (item.in_more && !settings.shows_more) {
-                current.remove(item.id.as_str());
-            }
-        }
-        if !settings.shows_more {
-            for key in &self.frame.more {
-                current.remove(key.as_ref());
-            }
-        }
-        self.live_order
-            .iter()
-            .filter_map(|&at| {
-                let drawn = &self.entries[at];
-                let entry = current.get(drawn.key.as_ref()).copied().flatten()?;
-                (drawn.plugin == entry.plugin && drawn.page.is_some() && drawn.page == entry.page)
-                    .then_some(entry)
-            })
-            .collect()
-    }
-
-    pub(crate) fn measured(
-        &self,
-        trail: &[TrailEntry],
-        settings: &IslandSettings,
-        notch: Option<Notch>,
-        vertical: bool,
-    ) -> Option<BarFrame> {
-        let ready = !trail.is_empty()
-            && self.frame.width > 0.0
-            && self.frame.notch == notch
-            && self.frame.vertical == vertical
-            && self.options == Some(settings.into())
-            && self.saved == settings.bar_items
-            && self.entries.len() == trail.len()
-            && self.entries.iter().zip(trail).all(|(item, entry)| {
-                *item == BarItem::from(entry)
-            });
-        ready.then(|| self.frame.clone())
-    }
 }
 
 fn outlined(color: Hsla) -> Vec<BoxShadow> {
@@ -423,6 +285,7 @@ pub struct Bar<'a> {
     pub line: Option<AnyElement>,
     pub buttons: &'a Buttons,
     pub items: &'a ItemSpots,
+    pub routes: Bindings,
 }
 
 impl Bar<'_> {
@@ -432,51 +295,19 @@ impl Bar<'_> {
         })
     }
 
-    fn record(&self, left: &[usize], center: &[usize], vertical: bool) {
-        self.buttons.borrow_mut().clear();
-        let mut spots = self.items.borrow_mut();
-        spots.bounds.clear();
-        spots.options = Some(self.settings.into());
-        if spots.saved != self.settings.bar_items {
-            spots.saved.clone_from(&self.settings.bar_items);
-        }
-        spots.entries.clear();
-        spots.entries.extend(self.trail.iter().map(BarItem::from));
-        let order = [&self.plan.center, &self.plan.left, &self.plan.right, &self.plan.more];
-        spots.live_order.clear();
-        spots.live_order.extend(order.into_iter().flatten().copied());
-        let keys = |target: &mut Vec<SharedString>, indices: &[usize]| {
-            target.clear();
-            target.extend(indices.iter().map(|&i| self.trail[i].key.clone()));
-        };
-        let frame = &mut spots.frame;
-        keys(&mut frame.left, left);
-        keys(&mut frame.center, center);
-        keys(&mut frame.right, &self.plan.right);
-        keys(&mut frame.more, &self.plan.more);
-        frame.chip_on_left = !vertical && self.plan.chip_on_left;
-        frame.vertical = vertical;
-        frame.width = if vertical {
-            app_shell_core::place::SIDE_COLUMN_WIDTH * self.settings.collapsed_scale
-        } else {
-            self.plan.width
-        };
-        frame.notch = self.notch;
-        frame.notch_space = self.notch_space();
-    }
-
     fn side(
         &self,
+        side: Zone,
         zone: &[usize],
         name: Option<gpui::Div>,
         theme: &Theme,
         cx: &mut Context<Island>,
     ) -> gpui::Div {
-        let item = |index: &usize| {
+        let item = |(at, index): (usize, &usize)| {
             let entry = &self.trail[*index];
-            let key = entry.key.clone();
+            let target = self.routes.drawn(entry, Slot::Bar(side, at));
             let ring = theme.colors.focus;
-            item_contents(entry, theme, true, self.settings.shows_text)
+            let made = item_contents(entry, theme, true, self.settings.shows_text)
                 .id(entry.key.clone())
                 .role(Role::Button)
                 .aria_label(entry.label(theme.lang))
@@ -485,11 +316,8 @@ impl Bar<'_> {
                 .focus_visible(move |style| style.shadow(outlined(ring)))
                 .cursor_pointer()
                 .child(self.spot(entry.key.clone()))
-                .when(entry.page.is_none(), |made| made.child(self.place()))
-                .on_click(cx.listener(move |island, _, window, cx| {
-                    cx.stop_propagation();
-                    island.trail_pressed(&key, window, cx);
-                }))
+                .when(entry.page.is_none(), |made| made.child(self.place()));
+            press::button(made, target, cx)
         };
         let says = |index: &usize| says(&self.trail[*index], self.settings.shows_text);
         let at = zone.iter().position(says);
@@ -499,9 +327,9 @@ impl Bar<'_> {
             .flex_none()
             .items_center()
             .gap(unit(GAP as f32))
-            .children(before.iter().map(item))
+            .children(before.iter().enumerate().map(item))
             .children(name)
-            .children(after.iter().map(item))
+            .children((before.len()..).zip(after).map(item))
     }
 
     fn around_the_words(
@@ -519,14 +347,14 @@ impl Bar<'_> {
             .partition(|index| self.among_the_words(*index));
         self.record(&left, &words, false);
         let right = &self.plan.right;
-        let middle = self.side(&words, self.name(theme), theme, cx).mx_auto();
+        let middle = self.side(Zone::Center, &words, self.name(theme), theme, cx).mx_auto();
         row.gap(unit(GAP as f32))
             .when(!left.is_empty(), |made| {
-                made.child(self.side(&left, None, theme, cx))
+                made.child(self.side(Zone::Left, &left, None, theme, cx))
             })
             .child(div().flex_1().min_w_0().flex().child(middle))
             .when(!right.is_empty() || more.is_some(), |made| {
-                made.child(self.side(right, None, theme, cx).children(more))
+                made.child(self.side(Zone::Right, right, None, theme, cx).children(more))
             })
     }
 
@@ -630,23 +458,20 @@ impl Bar<'_> {
 
     pub(crate) fn vertical(&self, theme: &Theme, cx: &mut Context<Island>) -> AnyElement {
         self.record(&self.plan.left, &[], true);
-        let rows = self.plan.left.iter().map(|index| {
+        let rows = self.plan.left.iter().enumerate().map(|(at, index)| {
             let entry = &self.trail[*index];
-            let key = entry.key.clone();
+            let target = self.routes.drawn(entry, Slot::Column(at));
             let icon = entry.icon.clone().map_or_else(
                 || div().child(entry.name.chars().take(1).collect::<String>()).into_any_element(),
                 |icon| Icon::new(icon).size(Size::M).paint(entry.tone).into_any_element(),
             );
-            div().id(key.clone()).relative().role(Role::Button)
+            let made = div().id(entry.key.clone()).relative().role(Role::Button)
                 .aria_label(entry.label(theme.lang)).tab_index(0)
                 .size(unit(app_shell_core::bar::column::ROW_HEIGHT as f32))
                 .flex().flex_none().items_center().justify_center().cursor_pointer()
-                .child(icon).child(self.spot(key.clone()))
-                .when(entry.page.is_none(), |made| made.child(self.place()))
-                .on_click(cx.listener(move |island, _, window, cx| {
-                    cx.stop_propagation();
-                    island.trail_pressed(&key, window, cx);
-                }))
+                .child(icon).child(self.spot(entry.key.clone()))
+                .when(entry.page.is_none(), |made| made.child(self.place()));
+            press::button(made, target, cx)
         });
         lettered(theme).w(unit(app_shell_core::place::SIDE_COLUMN_WIDTH as f32))
             .h(px(self.height as f32)).flex().flex_col().gap(unit(6.0))
@@ -679,10 +504,10 @@ impl Bar<'_> {
         };
         let name = self.name(theme);
         let has_left = !plan.left.is_empty() || name.is_some();
-        let left = self.side(&plan.left, name, theme, cx).children(on_left);
-        let center = self.side(&plan.center, None, theme, cx);
+        let left = self.side(Zone::Left, &plan.left, name, theme, cx).children(on_left);
+        let center = self.side(Zone::Center, &plan.center, None, theme, cx);
         let right = self
-            .side(&plan.right, None, theme, cx)
+            .side(Zone::Right, &plan.right, None, theme, cx)
             .children(on_right);
         let has_center = !plan.center.is_empty();
         let is_beside = self.notch.is_none();

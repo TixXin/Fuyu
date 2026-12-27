@@ -16,8 +16,8 @@ use app_shell_native::Reason;
 use futures::channel::oneshot;
 use gpui::{Context, MouseDownEvent, Pixels, Point, ScrollHandle, SharedString, Window, px};
 
-use super::{Face, Island, now};
-use crate::{drag::is_beyond, host::Deed, panel::Pulse};
+use super::{Face, Island, now, trail::{Drawn, Slot, TrailRoute}};
+use crate::{TrailReply, drag::is_beyond, host::Deed, panel::Pulse};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ask {
@@ -87,6 +87,7 @@ impl Island {
         self.give_way(window, cx);
         self.peek_sync(now(cx));
         self.note_tuck(cx);
+        self.check_trail_layer(window, cx);
         self.follow_presses();
         self.turn_lines(cx);
         self.watch_quiet(now(cx));
@@ -574,6 +575,7 @@ impl Island {
     }
 
     pub fn pressed_outside(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.cancel_trail();
         if self.is_hidden() || self.back_one_layer(window, cx) {
             return;
         }
@@ -627,25 +629,48 @@ impl Island {
 
     pub(crate) fn trail_pressed(
         &mut self,
-        key: &SharedString,
+        drawn: &Drawn,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.put.was_dragged() {
+        if !self.current_trail(drawn, window, cx) {
             return;
         }
-        if key.as_ref() == super::notices::QUIET {
-            self.host.toggle_notices(cx);
-            return;
-        }
-        let page = self
-            .trail
-            .iter()
-            .find(|entry| entry.key == *key)
-            .and_then(|entry| entry.page.clone());
-        self.tell(Deed::TrailPressed { key: key.clone() }, cx);
+        let page = match &drawn.route {
+            TrailRoute::Rejected if drawn.local() => {
+                self.host.toggle_notices(cx);
+                None
+            }
+            TrailRoute::Rejected => return,
+            TrailRoute::Legacy => {
+                self.tell(Deed::TrailPressed { key: drawn.key.clone() }, cx);
+                drawn.page.as_ref()
+            }
+            TrailRoute::Bound(target) => match self.host.try_trail(target, cx) {
+                TrailReply::Rejected => return,
+                TrailReply::Accepted => None,
+                TrailReply::Open(page) => {
+                    if target.page() != Some(&page) || !self.current_trail(drawn, window, cx) {
+                        return;
+                    }
+                    target.page()
+                }
+            },
+        };
+        let more = matches!(drawn.slot, Slot::More(_));
         if let Some(page) = page {
-            self.open_at(Some(&page), OpenedBy::Click, window, cx);
+            if !self.book().is_enabled(page) || self.settings.layout.is_hidden(page) {
+                return;
+            }
+            if self.book().is_shown(page) {
+                self.open_at(Some(page), OpenedBy::Click, window, cx);
+            } else if !self.host.opens_beside(page, true, cx) {
+                return;
+            }
+        }
+        if more && !self.is_open() {
+            self.listing = false;
+            self.changed(window, cx);
         }
     }
 
@@ -662,6 +687,7 @@ impl Island {
         self.lights.signals.stop(plugin);
         self.banner_notes.retain(|((owner, _), _)| owner != plugin);
         self.trail.retain(|entry| entry.plugin != plugin);
+        self.recheck_trail();
         self.drop_headers(plugin);
         self.drop_lines(plugin, cx);
         self.drop_hovers(plugin, cx);

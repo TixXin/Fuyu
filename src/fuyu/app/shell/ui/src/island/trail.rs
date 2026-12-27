@@ -1,8 +1,15 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, rc::{Rc, Weak}};
 
-use gpui::{Context, SharedString};
+use app_shell_core::{
+    bar::items::Zone,
+    place::{Edge, Notch, Rect, starts_drag},
+};
+use gpui::{
+    AnyWindowHandle, App, Context, FocusHandle, MouseButton, MouseMoveEvent, Pixels, Point, SharedString,
+    Subscription, WeakEntity, Window,
+};
 
-use super::{Island, notices::QUIET};
+use super::{Face, Island, more::Rows, notices::QUIET};
 use crate::{TrailEntry, TrailId};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -11,8 +18,6 @@ pub(super) struct Binding {
     plugin: SharedString,
     page: Option<SharedString>,
 }
-
-pub(super) type Bindings = HashMap<SharedString, Option<Binding>>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TrailTarget {
@@ -45,42 +50,139 @@ pub(crate) enum TrailRoute {
     Rejected,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Slot {
+    Bar(Zone, usize),
+    Column(usize),
+    More(usize),
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct Drawn {
+    pub(crate) key: SharedString,
+    pub(crate) plugin: SharedString,
+    pub(crate) page: Option<SharedString>,
+    pub(crate) slot: Slot,
+    pub(crate) route: TrailRoute,
+}
+
+impl Drawn {
+    pub(crate) fn same_item(&self, entry: &TrailEntry) -> bool {
+        self.key == entry.key && self.plugin == entry.plugin
+    }
+
+    pub(crate) fn local(&self) -> bool {
+        self.key == QUIET && self.plugin == "fuyu" && self.page.is_none()
+    }
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct Bindings(Rc<HashMap<SharedString, TrailRoute>>);
+
+impl Bindings {
+    pub(super) fn same_data(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+
+    fn route(&self, entry: &TrailEntry) -> TrailRoute {
+        match self.0.get(&entry.key) {
+            Some(TrailRoute::Legacy) => TrailRoute::Legacy,
+            Some(TrailRoute::Bound(target))
+                if *target.plugin() == entry.plugin && target.page() == entry.page.as_ref() =>
+            {
+                TrailRoute::Bound(target.clone())
+            }
+            _ => TrailRoute::Rejected,
+        }
+    }
+
+    pub(crate) fn drawn(&self, entry: &TrailEntry, slot: Slot) -> Drawn {
+        Drawn {
+            key: entry.key.clone(),
+            plugin: entry.plugin.clone(),
+            page: entry.page.clone(),
+            slot,
+            route: self.route(entry),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Press {
+    Mouse,
+    Enter,
+    Space,
+}
+
+#[derive(PartialEq)]
+struct Surface {
+    window: AnyWindowHandle,
+    scale: f32,
+    area: Rect,
+    edge: Option<Edge>,
+    notch: Option<Notch>,
+    face: Face,
+}
+
+struct Held {
+    source: Press,
+    start: Option<Point<Pixels>>,
+    surface: Surface,
+    target: Drawn,
+    focus: Option<FocusHandle>,
+    watch: Vec<Subscription>,
+}
+
+#[derive(Default)]
+pub(crate) struct TrailInput {
+    held: Option<Held>,
+    pub(crate) mouse: bool,
+    pub(super) more: Weak<Rows>,
+}
+
 impl Island {
     pub fn set_trail(&mut self, trail: Vec<TrailEntry>, cx: &mut Context<Self>) {
-        self.replace_trail(trail, None, cx);
+        self.replace_trail(trail.into_iter().map(|entry| (entry, None)), cx);
     }
 
     pub fn set_bound_trail(&mut self, entries: Vec<(TrailEntry, TrailId)>, cx: &mut Context<Self>) {
-        let mut trail = Vec::with_capacity(entries.len());
-        let mut bindings = Bindings::with_capacity(entries.len());
-        for (entry, id) in entries {
-            if entry.key != QUIET {
-                bindings
-                    .entry(entry.key.clone())
-                    .and_modify(|slot| *slot = None)
-                    .or_insert_with(|| {
-                        Some(Binding {
-                            id,
-                            plugin: entry.plugin.clone(),
-                            page: entry.page.clone(),
-                        })
-                    });
-            }
-            trail.push(entry);
-        }
-        self.replace_trail(trail, Some(bindings), cx);
+        self.replace_trail(entries.into_iter().map(|(entry, id)| (entry, Some(id))), cx);
     }
 
     fn replace_trail(
         &mut self,
-        trail: Vec<TrailEntry>,
-        bindings: Option<Bindings>,
+        entries: impl ExactSizeIterator<Item = (TrailEntry, Option<TrailId>)>,
         cx: &mut Context<Self>,
     ) {
+        let mut trail = Vec::with_capacity(entries.len());
+        let mut routes = HashMap::with_capacity(entries.len());
+        for (entry, id) in entries {
+            if entry.key != QUIET {
+                routes.entry(entry.key.clone())
+                    .and_modify(|slot| *slot = TrailRoute::Rejected)
+                    .or_insert_with(|| match id {
+                        Some(id) => TrailRoute::Bound(TrailTarget {
+                            key: entry.key.clone(),
+                            binding: Binding {
+                                id,
+                                plugin: entry.plugin.clone(),
+                                page: entry.page.clone(),
+                            },
+                        }),
+                        None => TrailRoute::Legacy,
+                    });
+            }
+            trail.push(entry);
+        }
         self.trail = trail;
-        self.trail_bindings = bindings;
+        self.trail_bindings = Some(Bindings(Rc::new(routes)));
         self.quiet_button(cx);
+        self.recheck_trail();
         cx.notify();
+    }
+
+    pub(super) fn trail_routes(&self) -> Bindings {
+        self.trail_bindings.clone().filter(|_| self.picture.is_none()).unwrap_or_default()
     }
 
     pub fn trail_target(&self, key: &str) -> Option<TrailTarget> {
@@ -101,19 +203,197 @@ impl Island {
         if current.next().is_some() {
             return TrailRoute::Rejected;
         }
-        let Some(bindings) = &self.trail_bindings else {
-            return TrailRoute::Legacy;
-        };
-        match bindings.get(&entry.key) {
-            Some(Some(binding)) if binding.plugin == entry.plugin && binding.page == entry.page => {
-                TrailRoute::Bound(TrailTarget {
-                    key: entry.key.clone(),
-                    binding: binding.clone(),
-                })
-            }
-            _ => TrailRoute::Rejected,
+        self.trail_routes().route(entry)
+    }
+
+    fn trail_surface(&self, window: &Window) -> Surface {
+        Surface {
+            window: window.window_handle(),
+            scale: window.scale_factor(),
+            area: self.put.window(),
+            edge: self.put.stage().attached_edge,
+            notch: self.lines.notch(),
+            face: self.face,
         }
     }
+
+    fn trail_layer(&self, slot: Slot, window: &Window, cx: &App) -> bool {
+        if self.picture.is_some()
+            || self.window.get() != Some(window.window_handle())
+            || self.relay == Some(window.window_handle())
+            || self.is_hidden()
+            || self.is_tucked()
+            || self.put.is_dragging()
+            || self.put.was_dragged()
+            || self.resizing()
+            || self.resize.menu
+            || self.popups.is_open()
+            || self.shown.asking.is_some()
+            || self.said.is_some()
+            || self.files.is_over()
+            || self.away.carrying
+            || cx.has_active_drag()
+        {
+            return false;
+        }
+        match slot {
+            Slot::More(_) => self.settings.shows_more && self.accepts_more(window),
+            _ => matches!(self.face, Face::Bar | Face::Peek)
+                && self.wanted_face() == self.face
+                && !self.flashing()
+                && self.shows_column() == matches!(slot, Slot::Column(_)),
+        }
+    }
+
+    fn matches_trail(&self, target: &Drawn) -> bool {
+        if target.local() {
+            return self.picture.is_none()
+                && self.trail.iter().any(|entry| target.same_item(entry) && entry.page.is_none());
+        }
+        match (&target.route, self.trail_route(&target.key)) {
+            (TrailRoute::Bound(held), TrailRoute::Bound(now)) => *held == now,
+            (TrailRoute::Legacy, TrailRoute::Legacy) => self.trail.iter().any(|entry| {
+                target.same_item(entry) && target.page == entry.page
+            }),
+            _ => false,
+        }
+    }
+
+    pub(super) fn current_trail(&self, target: &Drawn, window: &Window, cx: &App) -> bool {
+        self.trail_layer(target.slot, window, cx)
+            && self.matches_trail(target)
+            && self.trail_position(target)
+    }
+
+    fn trail_position(&self, target: &Drawn) -> bool {
+        let placement = self.settings.bar_items.iter().find(|p| p.id == target.key.as_ref());
+        if placement.is_some_and(|p| p.hidden) {
+            return false;
+        }
+        let spots = self.peek.item_spots.borrow();
+        match target.slot {
+            Slot::More(at) => spots.input.more.upgrade()
+                .is_some_and(|rows| rows.target(at) == Some(target)),
+            _ => spots.contains(target, placement),
+        }
+    }
+
+    pub(crate) fn cancel_trail(&self) {
+        self.peek.item_spots.borrow_mut().input.held = None;
+    }
+
+    pub(super) fn recheck_trail(&self) {
+        let mut spots = self.peek.item_spots.borrow_mut();
+        if let Some(held) = &spots.input.held
+            && !self.matches_trail(&held.target)
+        {
+            spots.input.held = None;
+        }
+    }
+
+    pub(super) fn check_trail_layer(&self, window: &Window, cx: &App) {
+        let cancel = self.peek.item_spots.borrow().input.held.as_ref().is_some_and(|held| {
+            held.surface != self.trail_surface(window)
+                || !self.trail_layer(held.target.slot, window, cx)
+                || !self.trail_position(&held.target)
+        });
+        if cancel {
+            self.cancel_trail();
+        }
+    }
+
+    pub(super) fn trail_moved(&self, event: &MouseMoveEvent) {
+        let mut spots = self.peek.item_spots.borrow_mut();
+        if let Some(start) = spots.input.held.as_ref().and_then(|held| held.start)
+            && (event.pressed_button != Some(MouseButton::Left) || moved(start, event.position))
+        {
+            spots.input.held = None;
+        }
+    }
+
+    pub(crate) fn hold_trail(
+        &self,
+        target: &Drawn,
+        source: Press,
+        start: Option<Point<Pixels>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.cancel_trail();
+        if source == Press::Mouse {
+            self.peek.item_spots.borrow_mut().input.mouse = true;
+        }
+        if !self.current_trail(target, window, cx) {
+            return;
+        }
+        let watch = vec![
+            cx.observe_window_activation(window, |island, window, _| {
+                if !window.is_window_active() {
+                    island.cancel_trail();
+                }
+            }),
+            cx.observe_window_display(window, |island, _, _| island.cancel_trail()),
+        ];
+        self.peek.item_spots.borrow_mut().input.held = Some(Held {
+            source,
+            start,
+            surface: self.trail_surface(window),
+            target: target.clone(),
+            focus: None,
+            watch,
+        });
+        if source != Press::Mouse {
+            self.watch_trail_focus(window, cx);
+        }
+    }
+
+    pub(super) fn watch_trail_focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut spots = self.peek.item_spots.borrow_mut();
+        if let Some(held) = &mut spots.input.held
+            && held.surface.window == window.window_handle()
+            && let Some(focus) = window.focused(cx)
+        {
+            held.watch.push(cx.on_blur(&focus, window, |island, _, _| island.cancel_trail()));
+            held.focus = Some(focus);
+        }
+    }
+
+    pub(crate) fn release_trail(
+        &mut self,
+        target: &Drawn,
+        source: Press,
+        end: Option<Point<Pixels>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let held = self.peek.item_spots.borrow_mut().input.held.take();
+        if let Some(held) = held
+            && held.source == source
+            && held.target == *target
+            && held.surface == self.trail_surface(window)
+            && held.focus.is_none_or(|focus| focus.is_focused(window))
+            && !held.start.zip(end).is_some_and(|(start, end)| moved(start, end))
+        {
+            self.trail_pressed(&held.target, window, cx);
+        }
+    }
+}
+
+pub(crate) fn accessible_press(
+    island: WeakEntity<Island>,
+    drawn: Drawn,
+) -> impl Fn(Option<&gpui::accesskit::ActionData>, &mut Window, &mut App) {
+    move |_, window, cx| {
+        drop(island.update(cx, |island, cx| {
+            island.cancel_trail();
+            island.trail_pressed(&drawn, window, cx);
+        }));
+    }
+}
+
+fn moved(start: Point<Pixels>, end: Point<Pixels>) -> bool {
+    let spot = |p: Point<Pixels>| (f64::from(p.x), f64::from(p.y));
+    starts_drag(spot(start), spot(end))
 }
 
 #[cfg(test)]
