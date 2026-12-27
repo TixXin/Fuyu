@@ -13,7 +13,7 @@ use gpui::{
 
 use super::{
     Banner, Bench, Button, Cause, Closed, Deed, Face, Lane, Notice, YES, approval, closed,
-    focus_card, key, notice, shown,
+    focus_card, key, notice, shown, wait_for_deny,
 };
 use crate::{
     Host, Island, PageEntry,
@@ -225,10 +225,12 @@ fn separate_controls_and_confirmation_do_not_inspect_or_answer_the_card(cx: &mut
     let mut card = request(12);
     card.banner.id = "controls".into();
     card.banner.buttons[1].confirm = "sure?".into();
-    put(&mut bench, card.clone());
-    host.events.take();
+    bench.ask(|island, window, cx| island.notify_user(card.clone(), window, cx));
+    wait_for_deny(&mut bench, 1_000);
+    assert_eq!(host.events.take(), [Event::Told(shown("a", "controls"))]);
     bench.press("volume");
     bench.press("row one");
+    assert!(host.events.take().is_empty());
     bench.press("deny");
     assert!(bench.shows("sure?"));
     assert!(describes(&mut bench, "sure?：再按一次确认"));
@@ -473,6 +475,21 @@ fn an_unlisted_cancel_action_never_falls_back_to_dismissal(cx: &mut TestAppConte
     ]);
 }
 
+fn click_after_close(bench: &mut Bench<'_>, host: &Recorder, at: Point<Pixels>) {
+    assert_eq!(bench.face(), Face::Bar);
+    bench.click(at);
+    if bench.face() == Face::Panel {
+        assert_eq!(bench.active().as_deref(), Some("a"));
+        assert_eq!(host.events.take(), [
+            Event::Told(Deed::LastPage { key: "a".into() }),
+            Event::Told(Deed::PageSeen { key: "a".into(), seen: true }),
+        ]);
+    } else {
+        assert_eq!(bench.face(), Face::Bar);
+        assert!(host.events.take().is_empty());
+    }
+}
+
 #[gpui::test]
 fn installing_while_holding_close_leaves_no_second_answer(cx: &mut TestAppContext) {
     let (mut bench, host) = recording(cx);
@@ -482,11 +499,11 @@ fn installing_while_holding_close_leaves_no_second_answer(cx: &mut TestAppContex
     let at = hold_close(&mut bench);
     assert!(key(&mut bench, YES));
     release(&mut bench, at);
-    bench.click(at);
     assert_eq!(host.events.take(), [
         press("a", "package", "accept file"),
         Event::Told(closed("a", "package", Closed::Acted)),
     ]);
+    click_after_close(&mut bench, &host, at);
 }
 
 #[gpui::test]
@@ -506,11 +523,11 @@ fn hiding_and_restoring_an_offer_invalidates_the_press_without_cancelling(cx: &m
     }));
     host.events.take();
     bench.click(at);
-    bench.click(at);
     assert_eq!(host.events.take(), [
         press("a", "package", "file"),
         Event::Told(closed("a", "package", Closed::Acted)),
     ]);
+    click_after_close(&mut bench, &host, at);
 }
 
 #[gpui::test]

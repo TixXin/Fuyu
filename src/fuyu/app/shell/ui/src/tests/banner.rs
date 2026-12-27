@@ -215,13 +215,14 @@ fn a_short_card_is_read_as_soon_as_it_is_drawn_and_each_card_is_read_anew(cx: &m
 
 pub(super) const YES: &str = "Ctrl+Alt+Y";
 const NO: &str = "Ctrl+Alt+N";
+const ANSWER_DELAY_MS: u32 = 500;
 
 pub(super) fn approval(id: &str) -> Notice {
     let mut approval = asking(id);
     let button = |label: &str, shortcut: &str, after_reading| Button {
         action: label.to_owned(),
         label: label.to_owned(),
-        delay_ms: 500,
+        delay_ms: ANSWER_DELAY_MS,
         shortcut: shortcut.to_owned(),
         after_reading,
         ..Button::default()
@@ -242,6 +243,22 @@ pub(super) fn key(bench: &mut Bench<'_>, key: &str) -> bool {
     let known = bench.ask(|island, window, cx| island.press_card_key(key, window, cx));
     bench.redraw();
     known
+}
+
+fn wait_for_deny(bench: &mut Bench<'_>, budget_ms: u64) {
+    let mut elapsed = 0;
+    loop {
+        if bench.nodes().iter().any(|node| {
+            node.role() == gpui::Role::Button && node.label() == Some("deny") && !node.is_disabled()
+        }) {
+            assert!(elapsed >= u64::from(ANSWER_DELAY_MS));
+            return;
+        }
+        assert!(elapsed < budget_ms, "deny did not unlock within {budget_ms} ms");
+        let step = (budget_ms - elapsed).min(50);
+        bench.wait(step);
+        elapsed += step;
+    }
 }
 
 #[gpui::test]
@@ -273,9 +290,11 @@ fn a_long_request_can_be_denied_without_reading_it(cx: &mut TestAppContext) {
     bench.ask(|island, window, cx| island.notify_user(approval("long"), window, cx));
     assert!(key(&mut bench, NO));
     assert_eq!(answers(&bench), [""; 0]);
-    bench.wait(600);
+    wait_for_deny(&mut bench, 600);
+    assert!(bench.shows("往下还有"));
     assert!(key(&mut bench, NO));
     assert_eq!(answers(&bench), ["deny"]);
+    assert!(bench.host.read.take().is_empty());
 }
 
 #[gpui::test]
@@ -285,15 +304,18 @@ fn the_keys_of_a_card_are_held_only_while_it_shows(cx: &mut TestAppContext) {
         island.notify_user(approval("one"), window, cx);
         island.notify_user(approval("two"), window, cx);
     });
-    bench.wait(1_000);
+    wait_for_deny(&mut bench, 1_000);
     assert_eq!(
         bench.host.keys.take(),
         [vec![YES.to_owned(), NO.to_owned()]]
     );
     assert!(key(&mut bench, NO));
-    bench.wait(1_000);
+    assert_eq!(answers(&bench), ["deny"]);
+    wait_for_deny(&mut bench, 1_000);
+    assert!(bench.shows("title two"));
     assert!(bench.host.keys.take().is_empty());
     assert!(key(&mut bench, NO));
+    assert_eq!(answers(&bench), ["deny"]);
     bench.wait(1_000);
     assert_eq!(bench.host.keys.take(), [Vec::<String>::new()]);
 }
