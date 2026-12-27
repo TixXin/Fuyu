@@ -125,19 +125,136 @@ fuyu_api::setters!(Page {
     with_missing => missing: Option<Missing>,
 });
 
+/// Which tool output of which session.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct ToolAsk {
+    /// [`crate::Session::agent`].
+    pub agent: String,
+    /// [`crate::Session::id`].
+    pub id: String,
+    /// The id of the tool call in the record.
+    pub call_id: String,
+    /// The most UTF-8 bytes of output to return; 0 for the provider's default limit.
+    pub max_bytes: u32,
+}
+
+impl ToolAsk {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(ToolAsk {
+    with_agent => agent: String,
+    with_id => id: String,
+    with_call_id => call_id: String,
+    with_max_bytes => max_bytes: u32,
+});
+
+/// The full or bounded output of one tool call.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct ToolOutput {
+    /// Whether this tool call was found in the record.
+    pub found: bool,
+    /// The output text, with secrets masked.
+    pub output: String,
+    /// The total UTF-8 byte length before cutting.
+    pub total_bytes: u64,
+    /// Whether [`ToolOutput::output`] was cut to fit the byte limit.
+    pub cut: bool,
+    /// Set when the session or its record cannot be read.
+    pub missing: Option<Missing>,
+}
+
+impl ToolOutput {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(ToolOutput {
+    with_found => found: bool,
+    with_output => output: String,
+    with_total_bytes => total_bytes: u64,
+    with_cut => cut: bool,
+    with_missing => missing: Option<Missing>,
+});
+
+/// Where a live reply stream stands.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
+pub enum Phase {
+    /// More words of this turn are arriving.
+    #[default]
+    Delta,
+    /// The streamed turn finished.
+    Done,
+    /// The streamed turn stopped before finishing.
+    Abort,
+    #[serde(other)]
+    Unknown,
+}
+
+/// One live piece of an in-flight agent turn.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct Piece {
+    /// Identifies this streamed turn; a new turn uses a new id.
+    pub stream_id: String,
+    /// Monotonically increasing sequence number within [`Piece::stream_id`], starting at 1.
+    pub seq: u64,
+    /// Whether this piece adds words, finishes the stream, or aborts it.
+    pub phase: Phase,
+    /// Answer Markdown to append, or to replace with when [`Piece::replace`] is true.
+    pub text: String,
+    /// Thinking Markdown to append, or to replace with when [`Piece::replace`] is true.
+    pub thinking: String,
+    /// Replace what was streamed for this turn so far instead of appending.
+    pub replace: bool,
+}
+
+impl Piece {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+fuyu_api::setters!(Piece {
+    with_stream_id => stream_id: String,
+    with_seq => seq: u64,
+    with_phase => phase: Phase,
+    with_text => text: String,
+    with_thinking => thinking: String,
+    with_replace => replace: bool,
+});
+
 service! {
     /// What the sessions said.
     pub trait Transcripts as TranscriptV1 = "agents.transcript/v1" {
         /// A page of one session.
         async fn page(Ask) -> Page;
+        /// The output of one tool call in a session.
+        async fn tool_output(ToolAsk) -> ToolOutput;
+        /// A finished entry added to the session record.
+        event appended(Key) -> Entry;
+        /// A live piece of an in-flight reply or thinking block.
+        event stream(Key) -> Piece;
     }
 }
 
-/// For tests of plugins that show conversations: it answers the pages the test set.
+/// For tests of plugins that show conversations: it answers the pages and tool outputs the test set.
 #[derive(Default)]
 pub struct FakeTranscripts {
     held: Mutex<BTreeMap<(Key, u64), Page>>,
+    tools: Mutex<BTreeMap<(Key, String), ToolOutput>>,
     asked: Mutex<Vec<Ask>>,
+    tool_asked: Mutex<Vec<ToolAsk>>,
 }
 
 impl FakeTranscripts {
@@ -146,14 +263,36 @@ impl FakeTranscripts {
         lock(&self.held).insert((session, before), page);
     }
 
+    /// The output answered for this session and tool call.
+    pub fn set_tool_output(&self, session: Key, call_id: String, output: ToolOutput) {
+        lock(&self.tools).insert((session, call_id), output);
+    }
+
     /// Every page asked for so far.
     pub fn asked(&self) -> Vec<Ask> {
         lock(&self.asked).clone()
+    }
+
+    /// Every tool output asked for so far.
+    pub fn tool_asked(&self) -> Vec<ToolAsk> {
+        lock(&self.tool_asked).clone()
     }
 }
 
 fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
     held.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn cut_utf8(text: &mut String, limit: usize) -> bool {
+    if limit == 0 || text.len() <= limit {
+        return false;
+    }
+    let mut end = limit;
+    while end > 0 && !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text.truncate(end);
+    true
 }
 
 impl Transcripts for FakeTranscripts {
@@ -163,5 +302,29 @@ impl Transcripts for FakeTranscripts {
         let found = lock(&self.held).get(&(session, request.before)).cloned();
         let page = found.unwrap_or_else(|| Page { missing: Some(Missing::Unknown), ..Page::default() });
         Box::pin(async move { Ok(page) })
+    }
+
+    fn tool_output(&self, _caller: Caller, request: ToolAsk) -> BoxFuture<'_, Result<ToolOutput, Failure>> {
+        lock(&self.tool_asked).push(request.clone());
+        let session = Key { agent: request.agent, id: request.id };
+        let found = lock(&self.tools).get(&(session.clone(), request.call_id)).cloned();
+        let answer = match found {
+            Some(mut output) => {
+                if output.total_bytes == 0 {
+                    output.total_bytes = output.output.len() as u64;
+                }
+                if cut_utf8(&mut output.output, request.max_bytes as usize) {
+                    output.cut = true;
+                }
+                output
+            }
+            None => {
+                let known = lock(&self.held).keys().any(|(key, _)| *key == session);
+                let known = known || lock(&self.tools).keys().any(|(key, _)| *key == session);
+                let missing = (!known).then_some(Missing::Unknown);
+                ToolOutput { missing, ..ToolOutput::default() }
+            }
+        };
+        Box::pin(async move { Ok(answer) })
     }
 }

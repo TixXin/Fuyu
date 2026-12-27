@@ -11,11 +11,11 @@ export declare const ApprovalsV1: Service<"agents.approvals/v1",
   {  },
   { arrived: Signal<null, import('./contracts.js').AgentsApprovalsApproval, "event">; closed: Signal<null, import('./contracts.js').AgentsApprovalsClosed, "event"> }>
 export declare const ControlV1: Service<"agents.control/v1",
-  { can: Method<import('./contracts.js').AgentsAgentsKey, import('./contracts.js').AgentsControlCan, false>; send: Method<import('./contracts.js').AgentsControlSay, import('./contracts.js').AgentsControlOutcome, false>; interrupt: Method<import('./contracts.js').AgentsAgentsKey, import('./contracts.js').AgentsControlOutcome, false>; archive: Method<import('./contracts.js').AgentsControlMark, null, false>; pin: Method<import('./contracts.js').AgentsControlMark, null, false>; seen: Method<import('./contracts.js').AgentsAgentsKey, null, false> },
+  { can: Method<import('./contracts.js').AgentsAgentsKey, import('./contracts.js').AgentsControlCan, false>; send: Method<import('./contracts.js').AgentsControlSay, import('./contracts.js').AgentsControlOutcome, false>; interrupt: Method<import('./contracts.js').AgentsAgentsKey, import('./contracts.js').AgentsControlOutcome, false>; new_session_options: Method<import('./contracts.js').AgentsControlNewSessionAsk, import('./contracts.js').AgentsControlNewSessionOptions, false>; start_session: Method<import('./contracts.js').AgentsControlStartSession, import('./contracts.js').AgentsControlStartedSession, false>; archive: Method<import('./contracts.js').AgentsControlMark, null, false>; pin: Method<import('./contracts.js').AgentsControlMark, null, false>; seen: Method<import('./contracts.js').AgentsAgentsKey, null, false> },
   {  },
   {  }>
 export declare const HarnessV1: Service<"agents.harness/v1",
-  { put: Method<Array<import('./contracts.js').AgentsSession>, null, false>; seen: Method<Array<import('./contracts.js').AgentsAgentsKey>, null, false>; approvals: Method<Array<import('./contracts.js').AgentsApprovalsApproval>, null, false>; answered: Method<import('./contracts.js').AgentsHarnessAnswered, null, false> },
+  { put: Method<import('./contracts.js').AgentsHarnessPut, null, false>; seen: Method<import('./contracts.js').AgentsHarnessSeen, null, false>; approvals: Method<import('./contracts.js').AgentsHarnessApprovals, null, false>; answered: Method<import('./contracts.js').AgentsHarnessAnswered, null, false> },
   {  },
   { decide: Signal<null, import('./contracts.js').AgentsApprovalsDecide, "event">; wanted: Signal<null, null, "event"> }>
 export declare const TerminalsV1: Service<"terminals/v1",
@@ -27,9 +27,9 @@ export declare const KeepAwakeV1: Service<"keep-awake/v1",
   { status: Signal<null, import('./contracts.js').AgentsKeepAwakeStatus, "state"> },
   {  }>
 export declare const TranscriptV1: Service<"agents.transcript/v1",
-  { page: Method<import('./contracts.js').AgentsTranscriptAsk, import('./contracts.js').AgentsTranscriptPage, false> },
+  { page: Method<import('./contracts.js').AgentsTranscriptAsk, import('./contracts.js').AgentsTranscriptPage, false>; tool_output: Method<import('./contracts.js').AgentsTranscriptToolAsk, import('./contracts.js').AgentsTranscriptToolOutput, false> },
   {  },
-  {  }>
+  { appended: Signal<import('./contracts.js').AgentsAgentsKey, import('./contracts.js').AgentsTranscriptEntry, "event">; stream: Signal<import('./contracts.js').AgentsAgentsKey, import('./contracts.js').AgentsTranscriptPiece, "event"> }>
 export declare const AiV1: Service<"ai/v1",
   { ask: Method<import('./contracts.js').AiAiAsk, import('./contracts.js').AiAiPiece, true>; status: Method<import('./contracts.js').AiAiWhich, import('./contracts.js').AiAiStatus, false> },
   {  },

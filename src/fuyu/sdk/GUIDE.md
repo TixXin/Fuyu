@@ -1623,6 +1623,15 @@ Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(Com
 
 `changed` 带 `revision` 和可能变化的 `names`。空列表、跳号或漏事件时重取整个快照。旧快照晚到就丢掉。查询不会唤醒目标。真正调用时仍要处理 `not-ready`、目标离开和方法缺失，主页面照常打开。
 
+### AI 会话流、工具输出和新建会话
+
+AI 会话契约在 `fuyu-contracts-agents`（清单写 `agents.transcript/v1`、`agents.control/v1`），Windows 和 macOS 共用同一套契约，没有平台不支持的项。运行期由会话插件提供：提供方未启用时回 `not-ready`，旧提供方还没实现某个新方法时回 `unsupported`。
+
+- **实时流与追加记录**（`TranscriptV1`）：按会话 `Key::new(agent, id)` 定向订阅，只收这一个会话的消息。`cx.watch(TranscriptV1::stream(), key.clone(), Act::Piece)` 收正在生成的 `Piece`（`stream_id`、`seq`、`phase` 为 `Delta` / `Done` / `Abort`、`text`、`thinking`；`replace` 为真时替换本轮已显示内容，否则往后接）；`cx.watch(TranscriptV1::appended(), key.clone(), Act::Entry)` 收落盘的 `Entry`。不看这个会话时用 `cx.unwatch` 退订。
+- **工具输出**（`TranscriptV1`）：调 `transcripts.tool_output(Caller::default(), ToolAsk::new().with_agent(agent).with_id(id).with_call_id(call_id).with_max_bytes(65_536))`，返回 `ToolOutput`（`found`、`output`、`total_bytes`、`cut`、`missing`）。
+- **新建会话**（`ControlV1`）：先调 `control.new_session_options(Caller::default(), NewSessionAsk::new())` 取可选目录 `dirs`、可用代理 `agents`（含 `permission_modes`、`effort_options`）与限流 `limits`；再调 `control.start_session(Caller::default(), StartSession::new().with_agent(agent).with_dir_id(dir_id).with_text(prompt))` 启动会话，返回 `StartedSession`。
+- **发带参信号与假实现**：提供服务的插件在 Rust 用 `cx.publish_for(TranscriptV1::stream(), key, &piece)`，在 Node 用 `cx.publish([TranscriptV1.events.stream, key], piece)`。测试挂 `FakeTranscripts`（`set_tool_output`、`tool_asked`）和 `FakeControl`（`set_new_session_options`、`answer_start_session`、`options_asked`、`started_sessions`），带参事件用 `fake.emit_for(TranscriptV1::stream(), key, &piece)` 触发。
+
 ### 通知和消息
 
 `fuyu-system-integration` 的 `notify/v1` 可以查看通知访问状态、列来源和订阅其他程序的通知。发送原生通知见本节的「系统通知」。用 `FUYU plugin docs notify` 看参数。要把消息交给浮屿的消息插件，用 `messages/v1` 的 `post(Post)`。定时弹横幅见第 8 节。

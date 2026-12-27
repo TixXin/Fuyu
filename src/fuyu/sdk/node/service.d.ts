@@ -68,5 +68,7 @@ export interface ServiceContext<A> {
     then: (value: SignalValue<S>, meta: { watch: bigint; seq: bigint }) => A | undefined,
     failed?: (failure: Failure, meta: { watch: bigint; retrying?: boolean }) => A | undefined,
     gap?: (gap: Extract<Inbound, { gap: unknown }>['gap']) => A | undefined): () => void
-  publish<S extends Signal<null>>(spec: S, value: SignalValue<S>): void
+  publish<S extends Signal<null>>(spec: S & { readonly param?: never }, value: SignalValue<NoInfer<S>>): void
+  publish<S extends Signal>(target: readonly [spec: S, param: WatchParam<NoInfer<S>>], value: SignalValue<NoInfer<S>>): void
+  publish<S extends Signal>(target: S & { readonly param: WatchParam<NoInfer<S>> }, value: SignalValue<NoInfer<S>>): void
 }
