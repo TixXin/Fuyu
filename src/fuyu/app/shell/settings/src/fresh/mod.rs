@@ -28,6 +28,7 @@ mod save_issues;
 mod size;
 mod themes;
 mod topics;
+mod trail;
 mod trouble;
 #[cfg(test)]
 mod tests;
@@ -113,6 +114,7 @@ pub struct FreshSettings {
     panels: Panels,
     at: SharedString,
     origin: Option<&'static str>,
+    trail: trail::Trail,
     arrive: Arrive,
     stage: Stage,
     shelf: Shelf,
@@ -231,6 +233,7 @@ impl FreshSettings {
             panels: Panels::new(window, cx),
             at: pages::HOME.into(),
             origin: None,
+            trail: trail::Trail::default(),
             arrive: Arrive::default(),
             stage,
             shelf: Shelf::new(Theme::of(cx).lang, window, cx),
@@ -340,7 +343,8 @@ impl FreshSettings {
             self.pending_scroll = None;
             self.wanted = None;
             self.origin = parent.filter(|&page| self.at == page);
-            self.at = to;
+            let left = std::mem::replace(&mut self.at, to);
+            self.trail.left(left);
             self.look_at_apps();
             self.problem = None;
             self.arrive.start(deeper, cx);
@@ -410,15 +414,20 @@ impl FreshSettings {
             return;
         }
         let back = held.number_of_modifiers() == 1 && (key == "[" && held.platform || key == "left" && held.alt);
+        let ahead = held.number_of_modifiers() == 1 && (key == "]" && held.platform || key == "right" && held.alt);
         let escape = key == "escape" && !held.modified();
-        if !(back || escape) || event.is_held || window.default_prevented() || cx.has_active_drag() || DragOut::is_on(cx) {
+        if !(back || ahead || escape) || event.is_held || window.default_prevented() || cx.has_active_drag() || DragOut::is_on(cx) {
             return;
         }
         let focus = editor_focus(window, cx);
         if focus == EditorFocus::Composing || escape && !matches!(focus, EditorFocus::Floor | EditorFocus::Control) {
             return;
         }
-        self.up(window, cx);
+        if escape {
+            self.up(window, cx);
+        } else {
+            self.step(back, window, cx);
+        }
     }
 
     pub const fn ground(&self) -> Ground {
@@ -553,7 +562,8 @@ impl Render for FreshSettings {
         div()
             .id("fresh-settings")
             .size_full()
-            .on_mouse_down(MouseButton::Navigate(NavigationDirection::Back), cx.listener(|this, _, window, cx| this.up(window, cx)))
+            .on_mouse_down(MouseButton::Navigate(NavigationDirection::Back), cx.listener(|this, _, window, cx| this.step(true, window, cx)))
+            .on_mouse_down(MouseButton::Navigate(NavigationDirection::Forward), cx.listener(|this, _, window, cx| this.step(false, window, cx)))
             .on_key_down(cx.listener(Self::back_key))
             .on_action(|_: &CloseWindow, window, _| window.remove_window())
             .on_action(|_: &MinimizeWindow, window, _| window.minimize_window())

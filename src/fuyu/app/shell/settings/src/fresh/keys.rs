@@ -12,6 +12,8 @@ pub(super) const FIND: &str = "Ctrl+F";
 pub(super) const SIDE: &str = "Ctrl+B";
 const UNDO: &str = "Ctrl+Z";
 const BACK: &str = if cfg!(target_os = "macos") { "Ctrl+[" } else { "Alt+Left" };
+const AHEAD: &str = if cfg!(target_os = "macos") { "Ctrl+]" } else { "Alt+Right" };
+const UP: &str = "Escape";
 
 pub(super) fn drawn(keys: &str) -> SharedString {
     Keys::in_window(keys).shown()
@@ -52,7 +54,8 @@ impl FreshSettings {
                 cap(&format!("Ctrl+{last}")),
             ]),
             (Word::KeysSide, vec![cap(SIDE)]),
-            (Word::KeysBack, vec![cap(BACK)]),
+            (Word::KeysBack, vec![cap(BACK), cap(AHEAD)]),
+            (Word::KeysUp, vec![cap(UP)]),
             (Word::KeysUndo, vec![cap(UNDO)]),
         ];
         let rows = rows.into_iter().enumerate().map(|(at, (word, keys))| {
