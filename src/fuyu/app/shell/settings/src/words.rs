@@ -95,7 +95,7 @@ words! {
     TabApps: "全屏与软件", "Full screen and apps";
     TabMarket: "插件市场", "Plugin market";
     NoteClosed: "宽度、厚度和文字", "Width, height and text";
-    NotePanel: "宽度和高度", "Width and height";
+    NotePanel: "宽度、高度和圆角", "Width, height and corners";
     NoteMotion: "弹开的力度、快慢和曲线", "Bounce, speed and curve";
     NoteTuck: "什么时候贴边，露出多少", "When it tucks away and how much shows";
     NoteApps: "打游戏、全屏时岛怎么让开", "How the island steps aside in games and full screen";

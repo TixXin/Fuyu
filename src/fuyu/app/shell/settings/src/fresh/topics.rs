@@ -57,6 +57,12 @@ impl FreshSettings {
         for section in &mut sections {
             section.fields.retain(|field| !pages::is_placed_at_home(&field.key) && !Self::is_in_about_head(&field.key) && (self.at != SHORTCUTS || !pages::is_paging(&field.key)));
         }
+        if self.at == pages::OPEN_PANEL && let Some(look) = old::find(old::LOOK) {
+            sections.extend(look.sections(&now).into_iter().map(|mut section| {
+                section.fields.retain(|field| pages::is_corner(&field.key));
+                section
+            }));
+        }
         if self.at == pages::BEHAVIOR && let Some(keys) = old::find(SHORTCUTS) {
             sections.extend(keys.sections(&now).into_iter().map(|mut section| {
                 section.fields.retain(|field| pages::is_paging(&field.key));

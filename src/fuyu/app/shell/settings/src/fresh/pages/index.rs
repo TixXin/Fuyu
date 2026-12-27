@@ -229,6 +229,12 @@ impl Index {
             index.pages.push(item(page, lang, layout));
             let names = [Lang::Zh, Lang::En].map(|lang| layout.label(id, word, lang));
             index.names.push((at, names));
+            if id == super::OPEN_PANEL && let Some(look) = old::find(old::LOOK) {
+                for mut section in look.sections(&now) {
+                    section.fields.retain(|field| super::is_corner(&field.key));
+                    index.rows(old::LOOK, at, section, &mut changes);
+                }
+            }
             for source in sources.iter().filter_map(|id| old::find(id)) {
                 if !source.is_listed(now.facts) {
                     continue;
@@ -338,6 +344,12 @@ impl Index {
         }
         let off = matches!(field.control, Control::Toggle(false)) && field.blocked.is_empty();
         self.fields.insert((source, field.key), Row { at, title: field.title, group, off, hint });
+    }
+
+    pub(in crate::fresh) fn keys(&self) -> Vec<String> {
+        let mut keys: Vec<_> = self.fields.iter().map(|((_, key), row)| format!("{}|{key}", self.pages[row.at].id)).collect();
+        keys.sort();
+        keys
     }
 
     pub(in crate::fresh) fn common(&self) -> Vec<NavSection> {
@@ -568,5 +580,17 @@ mod tests {
         assert_eq!(ids, ["home|bar"]);
         assert!(index.can_restore("home|bar"));
         assert_eq!(index.usual("home|bar").len(), 2);
+    }
+
+    #[test]
+    fn every_field_of_the_old_window_has_a_place_here() {
+        let known = Known::default();
+        let index = Index::read(&known, Lang::Zh, &SettingsLayout::default()).0;
+        let now = known.now(Lang::Zh);
+        for page in old::all().filter(|page| ![old::GENERAL, old::NOTICES, PLUGINS].contains(&page.id)) {
+            for field in page.sections(&now).into_iter().flat_map(|section| section.fields).filter(searchable) {
+                assert!(index.fields.keys().any(|(_, key)| *key == field.key), "{} on {}", field.key, page.id);
+            }
+        }
     }
 }

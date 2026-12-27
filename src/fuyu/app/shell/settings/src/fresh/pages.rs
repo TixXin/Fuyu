@@ -84,10 +84,15 @@ pub(super) fn is_on_bar(key: &str) -> bool {
     key.strip_prefix(crate::row::PREFIX).is_some_and(|field| field.starts_with("bar_items."))
 }
 
+pub(super) fn is_corner(key: &str) -> bool {
+    key.strip_prefix(crate::row::PREFIX) == Some("corner_radius")
+}
+
 pub(super) fn is_paging(key: &str) -> bool {
     matches!(key.strip_prefix(crate::row::PREFIX), Some("arrows" | "swipe"))
 }
 
+pub(super) const OPEN_PANEL: &str = "panel";
 pub(super) const BEHAVIOR: &str = "behavior";
 pub(super) const TABS: &str = "layout.pages";
 

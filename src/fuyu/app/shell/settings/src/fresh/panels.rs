@@ -167,6 +167,10 @@ impl Panels {
         picked == id && groups.iter().flat_map(|group| &group.items).any(|row| row.id == *id || pages::page_of(&row.id) == id.as_ref())
     }
 
+    pub(super) fn fields(&self) -> Vec<String> {
+        self.index.keys()
+    }
+
     pub(super) fn found(&mut self, query: &str, known: &Known) -> Vec<NavSection> {
         self.index.search(query, known, self.lang)
     }

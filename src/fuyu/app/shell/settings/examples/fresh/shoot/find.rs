@@ -89,6 +89,9 @@ pub(super) fn demo(page: &str) -> Done<Demo> {
 
 pub(super) fn search(shot: Shot, view: &mut FreshSettings, window: &mut Window, cx: &mut Context<FreshSettings>) -> Done<()> {
     if shot.page == "words" {
+        if std::env::var_os("FUYU_FIELDS").is_some() {
+            println!("{}", view.capture_fields().join("\n"));
+        }
         for word in std::env::var("FUYU_FIND")?.split(',') {
             println!("{word}\t{}", view.capture_found(word).into_iter().take(4).collect::<Vec<_>>().join(" | "));
         }
