@@ -10,6 +10,8 @@ const USAGE: &str = "用法 / usage:
   fuyu plugin check [--json]  (Node 插件目录内 / in a Node plugin directory)
   fuyu plugin docs [<服务或接入点 service or point>]
   fuyu plugin build [<文件夹 dir>] [--target-dir <dir>] [--out <dir>]
+  fuyu plugin pack <构建目录 build dir> --out <文件 file.fuyu>  (本地未审核包 / unreviewed local package)
+    示例 / example: fuyu plugin pack out/demo --out demo.fuyu
   fuyu plugin dev [<文件夹 dir>] [--app <主程序 app exe>] [--target-dir <dir>] [--out <dir>]";
 
 pub fn run(args: &[String]) -> ExitCode {
@@ -34,6 +36,20 @@ fn command(mut args: Vec<String>) -> Result<ExitCode, Failed> {
     let command = args.remove(0);
     if command == "check" {
         return check_plugin(args);
+    }
+    if command == "pack" {
+        if matches!(args.as_slice(), [arg] if arg == "--help" || arg == "-h") {
+            println!("{USAGE}");
+            return Ok(ExitCode::SUCCESS);
+        }
+        let out = flag(&mut args, "--out")?.filter(|s| !s.starts_with('-')).ok_or_else(usage)?;
+        let dir = directory(args)?.filter(|p| !p.as_os_str().is_empty()).ok_or_else(usage)?;
+        let packed = fuyu_command::pack(&dir, std::path::Path::new(&out))?;
+        for warning in &packed.warnings {
+            eprintln!("提醒 / warning: {warning}");
+        }
+        println!("{packed}");
+        return Ok(ExitCode::SUCCESS);
     }
     if command == "docs" {
         if args.len() > 1 || args.first().is_some_and(|arg| arg.starts_with('-')) {
