@@ -236,7 +236,13 @@ impl Form {
                 spec.kind = InputKind::Password;
                 spec.send = SendWhen::Leave;
                 spec.max_chars = 8192;
-                spec.placeholder = if *kept == Some(true) { Word::Kept.shared(Theme::of(cx).lang) } else { placeholder.clone() };
+                spec.sealed = true;
+                let lang = Theme::of(cx).lang;
+                spec.placeholder = match kept {
+                    Some(true) => Word::Kept.shared(lang),
+                    _ if placeholder.is_empty() => Word::NotFilled.shared(lang),
+                    _ => format!("{} · {placeholder}", Word::NotFilled.text(lang)).into(),
+                };
             }
             Control::Time { .. } => spec.kind = InputKind::Time,
             Control::Secret { kept, placeholder } => {
@@ -298,6 +304,21 @@ impl Form {
         let seen = cx.observe(&input, move |this, input, cx| this.note(&key, input.read(cx).unsent(cx), cx));
         self.inputs.insert(field.key.clone(), (input.clone(), [heard, seen]));
         input
+    }
+
+    pub fn secrets_held(&self, cx: &gpui::App) -> Vec<(SharedString, SharedString)> {
+        self.inputs.iter().filter_map(|(key, (input, _))| {
+            let field = self.field(key).filter(|field| field.blocked.is_empty())?;
+            matches!(field.control, Control::Credential { kept: Some(_), .. }).then(|| input.read(cx).held(cx))?.map(|text| (key.clone(), text))
+        }).collect()
+    }
+
+    pub fn give_back(&mut self, key: &str, secret: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !matches!(self.field(key).map(|field| &field.control), Some(Control::Credential { .. })) { return false; }
+        let Some((input, _)) = self.inputs.get(key) else { return false };
+        if !input.read(cx).text(cx).is_empty() { return false; }
+        input.update(cx, |input, cx| input.set_text(secret.to_owned(), window, cx));
+        true
     }
 
     pub fn is_searching(&self) -> bool {

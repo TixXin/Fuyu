@@ -55,7 +55,13 @@ impl Form {
 
     pub(super) fn clear(field: &Field, theme: &Theme, cx: &Context<Self>) -> Button {
         let tell = Self::hand(field, cx);
-        Button::icon_only("clear", "x", format!("{} {}", Word::Clear.text(theme.lang), field.title)).size(Size::S).style(ButtonStyle::Ghost).on_press(move |_, cx| tell(SharedString::default(), cx))
+        let asks = matches!(field.control, super::Control::Credential { .. });
+        Button::icon_only("clear", "x", format!("{} {}", Word::Clear.text(theme.lang), field.title)).size(Size::S).style(ButtonStyle::Ghost)
+            .when(asks, |button| button.confirm(Word::ClearSure.shared(theme.lang)))
+            .on_press(move |window, cx| {
+                if asks && window.last_input_was_keyboard() { window.focus_next(cx); }
+                tell(SharedString::default(), cx);
+            })
     }
 
     pub(super) fn color(field: &Field, value: &SharedString, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {

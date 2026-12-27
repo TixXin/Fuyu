@@ -26,7 +26,7 @@ impl Lang {
 }
 
 impl Lang {
-    pub(crate) fn weekday(self, from_monday: usize) -> SharedString {
+    pub fn weekday(self, from_monday: usize) -> SharedString {
         let at = from_monday.min(6);
         match self {
             Self::Zh => ["周一", "周二", "周三", "周四", "周五", "周六", "周日"][at],
@@ -156,6 +156,8 @@ words! {
     NoChange: "没有改动", "No changes";
     PressKeys: "按下新的快捷键", "Press the new keys";
     Kept: "已填，再填会换掉", "Set. Type to replace";
+    NotFilled: "没填", "Not set";
+    ClearSure: "真的清空？", "Really clear?";
     Browse: "选择…", "Choose...";
     Hue: "色相", "Hue";
     Strength: "鲜艳", "Strength";

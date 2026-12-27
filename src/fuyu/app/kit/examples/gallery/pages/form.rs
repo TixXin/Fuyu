@@ -1,4 +1,4 @@
-use app_kit::{Opt, Theme, Tone, form::{Control, Field, Form, FormEvent, FormSpec, Section, Value}, input::Limits};
+use app_kit::{Opt, Theme, Tone, form::{Control, Field, Form, FormEvent, FormSpec, Record, Section, Value}, input::Limits};
 use gpui::{App, AppContext, Window};
 
 use super::{State, say, state};
@@ -77,4 +77,36 @@ pub fn picks(_: &mut Window, cx: &mut App) -> Vec<State> {
     };
     let form = cx.new(|cx| Form::new(spec, cx));
     vec![state("rows that pick something", move |_, _| form.clone())]
+}
+
+pub fn tables(_: &mut Window, cx: &mut App) -> Vec<State> {
+    let row = |id: &'static str, name, title, host: &'static str, wrong| Record {
+        id: id.into(),
+        name,
+        cells: vec![
+            Field::new(format!("record hosts 1:{id} name"), say(cx, "名字", "Name"), Control::Text { value: title, placeholder: "".into() }),
+            Field::new(format!("record hosts 1:{id} host"), say(cx, "地址", "Address"), Control::Text { value: host.into(), placeholder: "".into() }).wrong(wrong),
+        ],
+    };
+    let rows = vec![
+        row("a", say(cx, "1 · 机房", "1 · Rack"), say(cx, "机房", "Rack"), "10.0.0.8", "".into()),
+        row("b", say(cx, "2 · 家里", "2 · Home"), say(cx, "家里", "Home"), "", say(cx, "还没填", "Not filled in yet")),
+    ];
+    let spec = FormSpec {
+        name: say(cx, "连接", "Connections"),
+        search: false,
+        sections: vec![Section {
+            title: "".into(),
+            hint: "".into(),
+            fields: vec![
+                Field::new("key", say(cx, "访问密钥", "Access key"), Control::Credential { kept: Some(true), placeholder: "".into(), revision: 0 }),
+                Field::new("spare", say(cx, "备用密钥", "Spare key"), Control::Credential { kept: Some(false), placeholder: "".into(), revision: 0 })
+                    .wrong(say(cx, "没存上，按回车再试", "Not saved. Press Enter to try again")),
+                Field::new("hosts", say(cx, "主机", "Hosts"), Control::Records { rows, min: 1, max: 4, sortable: true, changed: true })
+                    .wrong(say(cx, "有 1 处要改，改好就存", "1 thing to fix before it saves")),
+            ],
+        }],
+    };
+    let form = cx.new(|cx| Form::new(spec, cx));
+    vec![state("rows with several cells", move |_, _| form.clone())]
 }
