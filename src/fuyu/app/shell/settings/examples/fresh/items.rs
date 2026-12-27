@@ -3,7 +3,7 @@ use std::sync::Arc;
 use app_kernel::{Preferences, Status};
 use app_kit::Lang;
 use app_shell_core::bar::items::{Placement, Zone};
-use app_shell_settings::{Desk, Offer, Source};
+use app_shell_settings::{Desk, Offer, Source, backups::{Backup, Reason}};
 use app_shell_ui::Island;
 use fuyu_api::{PluginRuntime, Words};
 use futures::{StreamExt, channel::mpsc};
@@ -60,6 +60,21 @@ fn samples(scene: &str) -> Vec<Sample> {
     items
 }
 
+pub fn backups() -> Vec<Backup> {
+    const HOUR: i64 = 3_600_000;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |time| time.as_millis() as i64);
+    [(2, Reason::Asked, "0.5.0", 3_400_000), (31, Reason::Update, "0.4.4", 3_100_000), (240, Reason::BeforeRestore, "0.4.3", 2_900_000)].map(|(hours, reason, version, bytes)| {
+        let mut backup = Backup::default();
+        backup.name = format!("{hours}");
+        backup.version = version.into();
+        backup.made_at = now - hours * HOUR;
+        backup.reason = reason;
+        backup.files = 128;
+        backup.bytes = bytes;
+        backup
+    }).into()
+}
+
 pub fn arrangement() -> Vec<Placement> {
     let place = |id: &str, zone| Placement::new(id, zone);
     let off = |id: &str| Placement { hidden: true, ..Placement::new(id, Zone::Right) };
@@ -111,7 +126,7 @@ pub fn seed(scene: &str, kept: &Preferences) -> Result<(), String> {
                 saved.push(Placement { in_more: true, ..Placement::new(&samples(scene)[1].key(), Zone::Left) });
             }
         }
-        "rich" | "home-rich" => saved = arrangement(),
+        "rich" | "home-rich" | "look" | "bar" | "panel" | "motion" => saved = arrangement(),
         "home-hidden" => {
             saved.extend(samples(scene).iter().map(|sample| Placement {
                 hidden: true, ..Placement::new(&sample.key(), Zone::Left)

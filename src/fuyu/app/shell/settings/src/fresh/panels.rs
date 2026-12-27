@@ -54,7 +54,7 @@ pub(super) struct Panels {
     changed: Entity<NavState>,
     changes: Vec<NavSection>,
     after_read: Option<Jump>,
-    lang: Lang,
+    pub(super) lang: Lang,
     arrive: Arrive,
     _heard: [Subscription; 4],
 }

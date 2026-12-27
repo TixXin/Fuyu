@@ -36,8 +36,7 @@ impl FreshSettings {
 
     pub fn resume(&mut self, place: SettingsPlace, window: &mut Window, cx: &mut Context<Self>) {
         let SettingsPlace { page, panel, search, filter, plugins, scroll, list } = place;
-        let valid = pages::PAGES.iter().any(|one| one.0 == page) || pages::ABOUT.0 == page || pages::plugin_of(&page).is_some();
-        if valid {
+        if pages::is_known(&page) {
             self.go(page.into(), window, cx);
         }
         self.shelf.shown = filter;

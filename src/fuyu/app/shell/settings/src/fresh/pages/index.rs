@@ -9,7 +9,7 @@ use app_kit::{
 };
 use gpui::SharedString;
 
-use super::{ABOUT, SettingsLayout, category, item, listed, plugin_of, plugin_page};
+use super::{ABOUT, INSIDE, SettingsLayout, category, item, listed, plugin_of, plugin_page};
 use crate::{
     Facts, Word,
     fresh::{appearance, known::Known},
@@ -207,7 +207,7 @@ impl Index {
         let mut changes = Changes::default();
         let plugins = plugin_pages(now.facts, lang);
         let menu = layout.menu.iter().chain(&layout.more).filter_map(|id| listed(id));
-        for page @ (id, _, word, sources) in menu.chain([ABOUT]) {
+        for page @ (id, _, word, sources) in menu.chain([ABOUT]).chain(INSIDE.into_iter().map(|(_, page)| page)) {
             let at = index.pages.len();
             index.pages.push(item(page, lang, layout));
             let names = [Lang::Zh, Lang::En].map(|lang| layout.label(id, word, lang));
@@ -237,7 +237,12 @@ impl Index {
                     index.ordinary_rows(source.id, at, sections, lang, &mut changes);
                     continue;
                 }
-                for section in source.sections(&now) {
+                for mut section in source.sections(&now) {
+                    let placed = section.fields.extract_if(.., |field| super::is_placed_at_home(&field.key)).collect();
+                    let at_home = Section { title: Word::BarItems.shared(lang), fields: placed, ..Section::default() };
+                    if let Some(home) = index.pages.iter().position(|page| page.id == super::HOME) {
+                        index.rows(source.id, home, at_home, &mut changes);
+                    }
                     index.rows(source.id, at, section, &mut changes);
                 }
             }
@@ -371,7 +376,7 @@ mod tests {
             let mut layout = SettingsLayout::default();
             let mut index = Index::read(&known, lang, &layout).0;
             for (query, first) in [
-                (" behavior ", "behavior"), ("行为", "behavior"), ("behaviorMotion", "look"),
+                (" behavior ", "behavior"), ("行为", "behavior"), ("behaviorMotion", "motion"),
                 ("界面语言", "general|language"), ("App language", "general|language"),
                 ("显示浮屿", "general|show-island"), ("Show Fuyu", "general|show-island"),
             ] {

@@ -17,19 +17,19 @@ use crate::{
 pub(super) struct Known {
     pub(super) facts: Facts,
     pub(super) notices: super::notices::Snapshot,
-    island: IslandSettings,
+    pub(super) island: IslandSettings,
     pub(super) look: super::appearance::Snapshot,
     pub(super) language: Language,
     pub(super) language_error: Option<String>,
     pub(super) island_off: bool,
     pub(super) visibility_error: Option<String>,
-    desktop: Saved,
-    tray: TraySettings,
-    tray_cards: Vec<Offer>,
-    wings: WingSettings,
-    mac: MacSettings,
-    proxy: Proxy,
-    draft: Draft,
+    pub(super) desktop: Saved,
+    pub(super) tray: TraySettings,
+    pub(super) tray_cards: Vec<Offer>,
+    pub(super) wings: WingSettings,
+    pub(super) mac: MacSettings,
+    pub(super) proxy: Proxy,
+    pub(super) draft: Draft,
 }
 
 impl Known {
@@ -58,6 +58,10 @@ impl Known {
     pub(super) fn checked(mut self, kept: &Preferences) -> Self {
         self.visibility_error = kept.get::<bool>("island_off").err();
         self
+    }
+
+    pub(super) fn is_proxy_saved(&self) -> bool {
+        self.draft == Draft::of(&self.proxy)
     }
 
     pub(super) const fn now(&self, lang: Lang) -> Now<'_> {

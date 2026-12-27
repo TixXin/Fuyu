@@ -5,7 +5,7 @@ use futures::FutureExt;
 use gpui::{AppContext, Context, Entity, PathPromptOptions, SharedString, Window};
 
 use super::{FreshSettings, SIZES, pages};
-use crate::{Source, Word, pages as old, spec, window::writes::Write};
+use crate::{Source, Word, pages as old, window::writes::Write};
 
 impl FreshSettings {
     pub(super) fn say_problem(&mut self, what: Word, why: &str, cx: &mut Context<Self>) {
@@ -48,11 +48,6 @@ impl FreshSettings {
                 let _ = this.update_in(cx, |this, window, cx| reply(this, result, window, cx));
             }
         }).shared();
-    }
-
-    fn written(&mut self, key: &str, value: &Value) -> Option<Write> {
-        let (plugin, name, kept) = spec::change(&mut self.known.facts.entries, key, value)?;
-        Some(Box::new(move |source| source.set(&plugin, &name, kept).map(|()| None)))
     }
 
     fn change(&mut self, key: &str, value: &Value, window: &mut Window, cx: &mut Context<Self>) {

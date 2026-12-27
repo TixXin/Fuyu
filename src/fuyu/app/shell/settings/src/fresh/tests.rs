@@ -70,6 +70,9 @@ fn the_button_hides_the_sidebar_and_a_right_click_moves_it_to_the_other_side(cx:
 fn a_plugin_is_one_level_below_the_page_that_lists_it() {
     let page = plugin_page("someone/unknown");
     assert_eq!(above("look", &[]), None);
+    assert_eq!(above("motion", &[]), Some("look"));
+    let inner: Vec<_> = trail("motion", &[], Lang::Zh, &super::SettingsLayout::default()).into_iter().map(|(id, _)| id.to_string()).collect();
+    assert_eq!(inner, ["home", "look", "motion"]);
     assert_eq!(above(&page, &[]), Some("other-plugins"));
     let ids: Vec<_> = trail(&page, &[], Lang::Zh, &super::SettingsLayout::default()).into_iter().map(|(id, _)| id.to_string()).collect();
     assert_eq!(ids, ["home", "other-plugins", page.as_str()]);
@@ -105,14 +108,15 @@ fn a_search_finds_pages_and_settings_in_both_languages() {
         assert!(made.iter().any(|(_, ids)| ids.iter().any(|id| page_of(id) == "about")));
     }
     let made = listed(&search("animation", &known, Lang::Zh, &super::SettingsLayout::default()));
-    assert!(made.iter().any(|(title, _)| title == "外观"));
+    assert!(made.iter().any(|(_, ids)| ids.iter().any(|id| page_of(id) == "motion")));
 }
 
 #[test]
 fn rearranging_the_menu_keeps_search_and_breadcrumbs_on_the_same_page() {
     let mut file: serde_json::Value = serde_json::from_slice(include_bytes!("../../live.json")).unwrap();
     file["menu"] = serde_json::json!(["home", "general", "behavior", "notices", "shortcuts", "core-plugins", "other-plugins"]);
-    file["more"] = serde_json::json!(["look"]);
+    let more: Vec<_> = file["more"].as_array().unwrap().clone();
+    file["more"] = std::iter::once(serde_json::json!("look")).chain(more).collect();
     file["labels"]["look"] = serde_json::json!(["我的配色", "My colors"]);
     let layout = super::SettingsLayout::parse(&serde_json::to_vec(&file).unwrap()).unwrap();
     let menu = super::pages::menu(Lang::Zh, &layout);
