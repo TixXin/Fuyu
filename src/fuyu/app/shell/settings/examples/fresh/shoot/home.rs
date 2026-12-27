@@ -15,27 +15,31 @@ use crate::{demo::Demo, items};
 
 type View = WindowHandle<FreshSettings>;
 
-fn pointer(view: View, event: PlatformInput, cx: &mut App) -> Done<()> {
+pub(super) fn pointer(view: View, event: PlatformInput, cx: &mut App) -> Done<()> {
     cx.update_window(view.into(), |_, window, cx| {
         window.dispatch_event(event, cx);
     })?;
     draw(view, cx)
 }
 
-fn down(view: View, position: Point<Pixels>, cx: &mut App) -> Done<()> {
+pub(super) fn moved(view: View, position: Point<Pixels>, cx: &mut App) -> Done<()> {
+    pointer(view, PlatformInput::MouseMove(MouseMoveEvent { position, ..Default::default() }), cx)
+}
+
+pub(super) fn down(view: View, position: Point<Pixels>, cx: &mut App) -> Done<()> {
     pointer(view, PlatformInput::MouseMove(MouseMoveEvent { position, ..Default::default() }), cx)?;
     pointer(view, PlatformInput::MouseDown(MouseDownEvent {
         button: MouseButton::Left, position, click_count: 1, modifiers: Default::default(), first_mouse: false,
     }), cx)
 }
 
-fn up(view: View, position: Point<Pixels>, cx: &mut App) -> Done<()> {
+pub(super) fn up(view: View, position: Point<Pixels>, cx: &mut App) -> Done<()> {
     pointer(view, PlatformInput::MouseUp(MouseUpEvent {
         button: MouseButton::Left, position, click_count: 1, modifiers: Default::default(),
     }), cx)
 }
 
-fn key(view: View, key: &'static str, cx: &mut App) -> Done<()> {
+pub(super) fn key(view: View, key: &'static str, cx: &mut App) -> Done<()> {
     let keystroke = Keystroke::parse(key)?;
     cx.update_window(view.into(), |_, window, cx| {
         window.dispatch_keystroke(keystroke.clone(), cx);
@@ -44,7 +48,7 @@ fn key(view: View, key: &'static str, cx: &mut App) -> Done<()> {
     draw(view, cx)
 }
 
-async fn frames(view: View, count: usize, cx: &mut AsyncApp) -> Done<()> {
+pub(super) async fn frames(view: View, count: usize, cx: &mut AsyncApp) -> Done<()> {
     let frame = cx.update(|cx| Theme::of(cx).motion.frame);
     for _ in 0..count {
         cx.update(|cx| draw(view, cx))?;
