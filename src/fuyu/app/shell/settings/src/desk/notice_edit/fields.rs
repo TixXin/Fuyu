@@ -5,6 +5,14 @@ use serde_json::{Map, Value, json};
 use super::{ISLAND, InvalidData, NoticeSaveError, SourceKey};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoticeValue<T> {
+    Stored(T),
+    Defaulted(T),
+    Invalid,
+    Unreadable,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoticeSeconds {
     Stored(u8),
     Defaulted(u8),
@@ -139,6 +147,23 @@ impl Fields {
             }
         }
         fields
+    }
+
+    fn global<T: serde::de::DeserializeOwned>(&self, key: &str, default: T) -> NoticeValue<T> {
+        match self.get(&[key]) {
+            Ok(Some(value)) => T::deserialize(value).map_or(NoticeValue::Invalid, NoticeValue::Stored),
+            Ok(None) => NoticeValue::Defaulted(default),
+            Err(_) if self.bad.iter().any(Vec::is_empty) => NoticeValue::Unreadable,
+            Err(_) => NoticeValue::Invalid,
+        }
+    }
+
+    pub(super) fn paused(&self) -> NoticeValue<bool> {
+        self.global("paused", Notices::default().paused)
+    }
+
+    pub(super) fn mode(&self) -> NoticeValue<Mode> {
+        self.global("mode", Notices::default().mode)
     }
 
     pub(super) fn panel_seconds(&self) -> NoticeSeconds {

@@ -1,3 +1,4 @@
+mod notice;
 mod target;
 #[cfg(test)]
 mod tests;
@@ -9,15 +10,25 @@ use std::sync::{
 
 use tokio::sync::watch;
 
+pub use super::notice_edit::NoticeValue;
+pub use notice::{NoticeAction, NoticeChange, NoticeCompletion, NoticeRecord, NoticeRequest};
 pub use target::{LookField, PluginLocation, SaveTarget};
+
+#[derive(Debug)]
+struct Completion {
+    revision: u64,
+    outcome: SaveOutcome,
+    notice: Option<NoticeCompletion>,
+}
 
 #[derive(Debug)]
 struct Order {
     window: u64,
     number: u64,
     retry_field: Option<RetryField>,
+    notice: Option<(NoticeAction, NoticeChange)>,
     superseded: AtomicBool,
-    completion: OnceLock<(u64, SaveOutcome)>,
+    completion: OnceLock<Completion>,
 }
 
 #[derive(Clone, Debug)]
@@ -41,7 +52,7 @@ impl SaveId {
     }
 
     pub fn completion(&self) -> Option<(u64, SaveOutcome)> {
-        self.0.completion.get().copied()
+        self.0.completion.get().map(|done| (done.revision, done.outcome))
     }
 
     fn superseded(&self) -> bool {
@@ -190,7 +201,7 @@ impl State {
             .map(|entry| entry.target.clone())
     }
 
-    fn finish(&mut self, id: &SaveId, outcome: SaveOutcome) {
+    fn finish(&mut self, id: &SaveId, outcome: SaveOutcome, notice: Option<NoticeCompletion>) {
         self.revise().finish(id, outcome);
         let revision = self.view.snapshot.revision;
         self.view.completed_revision = revision;
@@ -204,7 +215,7 @@ impl State {
                 retry.reload_revision = revision;
             }
         }
-        let _ = id.0.completion.set((revision, outcome));
+        let _ = id.0.completion.set(Completion { revision, outcome, notice });
     }
 }
 
@@ -346,17 +357,22 @@ impl SaveWindow {
     }
 
     pub fn begin(&self, target: SaveTarget) -> SaveRequest {
-        self.begin_locked(self.issues.0.lock(), target)
+        self.begin_locked(self.issues.0.lock(), target, None)
     }
 
     pub fn claim_retry(&self, shown: &Arc<SaveSnapshot>, id: &SaveId) -> Option<(SaveTarget, SaveRequest)> {
         let mut state = self.issues.0.lock_shown(shown)?;
         let target = state.retry_target(id)?;
-        let request = self.begin_locked(state, target.clone());
+        let request = self.begin_locked(state, target.clone(), None);
         Some((target, request))
     }
 
-    fn begin_locked(&self, mut state: MutexGuard<'_, State>, target: SaveTarget) -> SaveRequest {
+    fn begin_locked(
+        &self,
+        mut state: MutexGuard<'_, State>,
+        target: SaveTarget,
+        notice: Option<(NoticeAction, NoticeChange)>,
+    ) -> SaveRequest {
         state.number += 1;
         let retry_field = match &target {
             SaveTarget::Language { .. } => Some(RetryField::Language),
@@ -370,6 +386,7 @@ impl SaveWindow {
             window: self.generation,
             number: state.number,
             retry_field,
+            notice,
             superseded: AtomicBool::new(false),
             completion: OnceLock::new(),
         }));
@@ -392,13 +409,13 @@ impl SaveRequest {
     }
 
     pub fn finish(mut self, outcome: SaveOutcome) {
-        self.complete(outcome);
+        self.complete(outcome, None);
     }
 
-    fn complete(&mut self, outcome: SaveOutcome) {
+    fn complete(&mut self, outcome: SaveOutcome, notice: Option<NoticeCompletion>) {
         if let Some(issues) = self.issues.take() {
             let mut state = issues.0.lock();
-            state.finish(&self.id, outcome);
+            state.finish(&self.id, outcome, notice);
             issues.0.publish(state);
         }
     }
@@ -406,6 +423,7 @@ impl SaveRequest {
 
 impl Drop for SaveRequest {
     fn drop(&mut self) {
-        self.complete(SaveOutcome::Unknown);
+        let notice = self.id.0.notice.map(|_| NoticeCompletion::Abandoned);
+        self.complete(SaveOutcome::Unknown, notice);
     }
 }

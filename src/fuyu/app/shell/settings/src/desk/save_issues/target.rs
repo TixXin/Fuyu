@@ -2,6 +2,7 @@ use app_kernel::is_plugin_id;
 use app_shell_core::settings::Language;
 use fuyu_api::{PluginRuntime, SettingKind};
 
+use super::NoticeChange;
 use crate::{Entry, Offer};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,6 +95,14 @@ impl SaveTarget {
                 && !field.extra.contains_key("secret_id"))
             .map(|field| field.key.as_str());
         Self::PluginSetting(PluginLocation::new(&entry.plugin, runtime, field))
+    }
+
+    pub(super) fn notice(change: NoticeChange) -> Self {
+        match change {
+            NoticeChange::Paused { .. } => Self::NoticePaused,
+            NoticeChange::Mode { .. } => Self::NoticeMode,
+            NoticeChange::Seconds { .. } => Self::NoticeSeconds,
+        }
     }
 
     pub fn notice_source(offer: &Offer, runtime: PluginRuntime) -> Self {
