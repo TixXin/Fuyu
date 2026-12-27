@@ -72,6 +72,18 @@ fn image(picture: Picture) -> Option<Arc<RenderImage>> {
 }
 
 impl Stage {
+    pub(super) fn is_open(&self, cx: &App) -> bool {
+        self.island.as_ref().is_some_and(|island| island.read(cx).is_open())
+    }
+
+    pub(super) const fn has_undo(&self) -> bool {
+        self.undo.is_some()
+    }
+
+    pub(super) const fn has_tabs_undo(&self) -> bool {
+        self.tabs.has_undo()
+    }
+
     pub(super) fn new(real: Option<&Entity<Island>>, hidden: bool, window: &mut Window, cx: &mut Context<FreshSettings>) -> Self {
         let island = real.map(|real| Island::picture_of(real, cx));
         if let Some(picture) = &island {

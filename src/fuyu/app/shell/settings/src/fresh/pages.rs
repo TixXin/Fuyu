@@ -117,6 +117,7 @@ pub(super) fn menu(lang: Lang, layout: &SettingsLayout) -> Vec<NavSection> {
     vec![
         NavSection::new(layout.menu.iter().filter_map(row)),
         NavSection::new(layout.more.iter().filter_map(row))
+            .folds_when_short()
             .titled(layout.label("more", Word::GroupMore, lang))
             .icon(layout.icon("more", "ellipsis"))
             .empty(layout.label("empty", Word::MoreEmpty, lang)),

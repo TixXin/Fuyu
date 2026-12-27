@@ -14,7 +14,7 @@ use fuyu_api::{Setting, SettingKind};
 use gpui::{AppContext, Context, Entity, EntityId, SharedString, Subscription, Window};
 use serde_json::Value as Json;
 
-use super::{FreshSettings, pages};
+use super::{FreshSettings, before::Before, pages};
 use crate::{Entry, Facts, PluginEdits, PluginPatchError as Error, PluginSnapshot, Source, Word, spec, store};
 
 type Saved = Result<PluginSnapshot, Error>;
@@ -155,6 +155,7 @@ pub(super) struct State {
     typing: BTreeMap<SharedString, Input>,
     pending: BTreeMap<SharedString, Pending>,
     failed: BTreeMap<String, Failure>,
+    returning: Option<u64>,
 }
 
 impl State {
@@ -214,7 +215,7 @@ impl FreshSettings {
         self.plugin_edit.page = page;
         self.plugin_edit.picker = None;
         self.plugin_edit.fields.clear();
-        self.form = cx.new(|cx| Form::new(FormSpec::default(), cx));
+        self.form = cx.new(|cx| Form::new(FormSpec::default(), cx).sounding(crate::window::hits::sounds_like));
         self.plugin_edit.listeners = State::listen(&self.form, window, cx);
     }
 
@@ -282,6 +283,14 @@ impl FreshSettings {
         }
     }
 
+    pub(super) fn return_plugin(&mut self, key: &str, value: Value, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(target) = self.plugin_target(&key.to_owned().into()) else { return false };
+        let before = self.changes;
+        self.submit_plugin(Input { target, value }, window, cx);
+        self.plugin_edit.returning = (self.changes != before).then_some(self.changes);
+        true
+    }
+
     fn prepare_plugin(&mut self, input: Input) -> Option<(Ticket, Patch)> {
         let target = &input.target;
         if !self.current_target(target) {
@@ -343,8 +352,14 @@ impl FreshSettings {
                     entry.values.extend(snapshot.values().clone());
                 }
                 owner.confirmed = snapshot;
-                if self.plugin_edit.pending.get(&key).is_some_and(|pending| pending.serial == serial) {
-                    self.plugin_edit.pending.remove(&key);
+                if self.plugin_edit.pending.get(&key).is_some_and(|pending| pending.serial == serial)
+                    && let Some(Pending { input: Input { target, value }, .. }) = self.plugin_edit.pending.remove(&key)
+                    && self.plugin_edit.returning != Some(serial) && target.page == self.at
+                {
+                    let from = target.row.control.value();
+                    if from.as_ref() != Some(&value) {
+                        self.remember(key, target.row.title.clone(), from.map(Before::Value), cx);
+                    }
                 }
                 self.panels.look_again(&self.known, cx);
             }

@@ -30,12 +30,20 @@ impl FreshSettings {
         self.stage.undo = None;
     }
 
+    pub(in crate::fresh) fn idle_placed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.at == pages::HOME && !self.stage.busy {
+            self.stage.committed = Some(self.known.island.bar_items.clone());
+            self.sync_home(window, cx);
+        }
+    }
+
     pub(super) fn follow_idle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.at != pages::HOME || !self.loaded {
             return;
         }
         let offers = &self.known.facts.bar;
-        let idle: Vec<String> = offers.iter().filter(|offer| self.stage.board.is_idle(&offer.key, offers)).map(|offer| offer.key.clone()).collect();
+        let has_island = !self.stage.board.invalid && !self.stage.unreadable && self.stage.island.is_some();
+        let idle: Vec<String> = offers.iter().filter(|offer| has_island && self.stage.board.is_idle(&offer.key, offers)).map(|offer| offer.key.clone()).collect();
         if self.stage.idle != idle {
             self.stage.idle = idle;
             self.fill(window, cx);

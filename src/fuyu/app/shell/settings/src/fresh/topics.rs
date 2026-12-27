@@ -17,7 +17,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Task, Window, div,
 };
 
-use super::{FreshSettings, before::Before, pages};
+use super::{FreshSettings, before::Before, pages, undo::UndoOf};
 use crate::{
     Source, Watching, Word, commands, deputy, desktop,
     pages::{self as old, NETWORK, PERMISSIONS, PROVIDERS, SHORTCUTS},
@@ -197,6 +197,7 @@ impl FreshSettings {
     pub(super) fn remember(&mut self, key: SharedString, title: SharedString, from: Option<Before>, cx: &mut Context<Self>) {
         self.forget_bar_undo();
         self.topics.done = Some(Done { page: self.at.clone(), key, title, from, undone: false });
+        self.can_undo(UndoOf::Topic);
         cx.notify();
     }
 
@@ -229,13 +230,15 @@ impl FreshSettings {
             }
             self.tell(move |source| source.let_phone_allow(&public, may), window, cx);
         } else if let Some((plugin, command)) = commands::parts(key) {
-            if let Some(keys) = text() {
-                self.set_keys(plugin.to_owned(), command.to_owned(), keys, window, cx);
-            }
+            let Some(keys) = text() else { return false };
+            return self.set_keys(plugin.to_owned(), command.to_owned(), keys, window, cx);
         } else if let Some(write) = self.written(key, value) {
             self.tell(move |source| write(source).map(|_| ()), window, cx);
             if key.starts_with(desktop::PREFIX) {
                 self.reload(cx);
+            }
+            if pages::is_on_bar(key) {
+                self.idle_placed(window, cx);
             }
         } else {
             self.problem = None;
@@ -251,14 +254,15 @@ impl FreshSettings {
         self.tell(move |source| source.choose_deputy(chosen.as_deref()), window, cx);
     }
 
-    fn set_keys(&mut self, plugin: String, command: String, keys: String, window: &mut Window, cx: &mut Context<Self>) {
+    fn set_keys(&mut self, plugin: String, command: String, keys: String, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let mut all = self.known.facts.commands.iter_mut();
-        let Some(known) = all.find(|one| one.plugin == plugin && one.id == command) else { return };
+        let Some(known) = all.find(|one| one.plugin == plugin && one.id == command) else { return false };
         known.key.clone_from(&keys);
         known.not_free = None;
         let kept = (keys != known.usual).then_some(keys);
         self.tell(move |source| source.set_key(&plugin, &command, kept.as_deref()), window, cx);
         self.reload(cx);
+        true
     }
 
     pub(super) fn pick_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -290,9 +294,14 @@ impl FreshSettings {
     fn undo_topic(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(mut done) = self.topics.done.take().filter(|done| done.page == self.at && !done.undone) else { return };
         let Some(from) = done.from.take() else { return };
-        self.return_to(&done.key, from, window, cx);
-        self.topics.done = Some(Done { undone: true, ..done });
+        if self.return_to(&done.key, from, window, cx) {
+            self.topics.done = Some(Done { undone: true, ..done });
+        }
         cx.notify();
+    }
+
+    pub(super) fn has_topic_undo(&self) -> bool {
+        self.topics.done.as_ref().is_some_and(|done| done.page == self.at && !done.undone && done.from.is_some())
     }
 
     pub(super) fn topic_feedback(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
@@ -302,7 +311,7 @@ impl FreshSettings {
         let message: SharedString = format!("{} · {}", done.title, word.text(lang)).into();
         let this = cx.weak_entity();
         let undo = (!done.undone && done.from.is_some()).then(|| {
-            Button::new("undo-topic", Word::UndoSetting.shared(lang)).size(Size::S).shortcut(if self.panels.is_restoring() { "" } else { "Ctrl+Z" }).on_press(move |window, cx| {
+            Button::new("undo-topic", Word::UndoSetting.shared(lang)).size(Size::S).icon("undo-2").shortcut(self.undo_keys(UndoOf::Topic, cx)).on_press(move |window, cx| {
                 let _ = this.update(cx, |this, cx| this.undo_topic(window, cx));
             })
         });

@@ -34,7 +34,7 @@ struct Room {
     escape_held: bool,
     inputs: HashMap<EntityId, Editing>,
     held: Option<(Keystroke, Duration)>,
-    catch: Option<Catch>,
+    catch: Option<(EntityId, Catch)>,
     measuring: bool,
 }
 
@@ -190,8 +190,12 @@ pub fn editor_focus(window: &Window, cx: &App) -> EditorFocus {
     }
 }
 
-pub(crate) fn catch(catch: Option<Catch>, window: &Window, cx: &App) {
-    within(window, cx, |room| room.catch = catch);
+pub(crate) fn catch(owner: EntityId, catch: Option<Catch>, window: &Window, cx: &App) {
+    within(window, cx, |room| match catch {
+        Some(catch) => room.catch = Some((owner, catch)),
+        None if room.catch.as_ref().is_some_and(|(holder, _)| *holder == owner) => room.catch = None,
+        None => {}
+    });
 }
 
 pub(crate) fn lifted(key: &Keystroke, window: &Window, cx: &App) {
@@ -467,7 +471,7 @@ fn belongs_elsewhere(pressed: &Keystroke, contexts: &[KeyContext], on_floor: boo
 }
 
 fn hear(pressed: &Keystroke, contexts: &[KeyContext], window: &mut Window, cx: &mut App) -> bool {
-    if let Some(catch) = within(window, cx, |room| room.catch.clone()).flatten()
+    if let Some((_, catch)) = within(window, cx, |room| room.catch.clone()).flatten()
         && editor_focus(window, cx) != EditorFocus::Composing && catch(pressed, window, cx)
     {
         return true;

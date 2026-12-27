@@ -32,6 +32,7 @@ impl FreshSettings {
     pub(super) fn return_to(&mut self, key: &str, before: Before, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let known = &mut self.known;
         let write: Write = match before {
+            Before::Value(value) if pages::plugin_of(&self.at).is_some() => return self.return_plugin(key, value, window, cx),
             Before::Value(value) => return self.topic_change(key, &value, window, cx),
             Before::Bar(items) => known.keep_bar(items),
             Before::Proxy(before) => known.swap_proxy(*before),

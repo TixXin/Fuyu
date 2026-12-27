@@ -10,7 +10,7 @@ use app_kit::{
 use app_shell_core::settings::{LookSettings, PRESETS, Preset, Shade};
 use gpui::{AnyElement, App, Context, IntoElement, ParentElement, Styled, Window, div};
 
-use super::{FreshSettings, kept::read};
+use super::{FreshSettings, kept::read, undo::UndoOf};
 use crate::{Source, Word, row::say};
 
 const USUAL: Colors = Colors { base: 0x03_0303, accent: 0x74_d6ff };
@@ -62,6 +62,8 @@ impl FreshSettings {
         self.known.look.shown.wear(preset);
         self.known.island.corner_radius = preset.radius;
         self.worn.get_or_insert(before);
+        self.left_page();
+        self.can_undo(UndoOf::Theme);
         self.changes += 1;
         self.problem = None;
         self.send(Box::new(move |source| write(source, |look| look.wear(preset), preset.radius).map(|()| None)), cx);
@@ -80,7 +82,8 @@ impl FreshSettings {
 
     pub(super) fn picture_theme(&self, cx: &App) -> Rc<Theme> {
         let around = Theme::of(cx);
-        let Some(preset) = self.tried.filter(|_| self.at == crate::pages::LOOK) else { return around };
+        let tried = self.tried.filter(|_| self.at == crate::pages::LOOK);
+        let Some(preset) = tried.or_else(|| PRESETS.iter().find(|preset| self.known.look.shown.wears(preset))) else { return around };
         Rc::new(Theme::new(&Spec {
             look: if preset.shade == Shade::Light { Look::Light } else { Look::Dark },
             lang: around.lang,
@@ -126,7 +129,7 @@ impl FreshSettings {
         });
         let undo = self.worn.is_some().then(|| {
             let this = cx.weak_entity();
-            Button::new("undo-theme", Word::UndoSetting.shared(lang)).icon("undo-2").style(ButtonStyle::Ghost).size(Size::S).on_press(move |window, cx| {
+            Button::new("undo-theme", Word::UndoSetting.shared(lang)).icon("undo-2").style(ButtonStyle::Ghost).size(Size::S).shortcut(self.undo_keys(UndoOf::Theme, cx)).on_press(move |window, cx| {
                 let _ = this.update(cx, |this, cx| this.take_off(window, cx));
             })
         });

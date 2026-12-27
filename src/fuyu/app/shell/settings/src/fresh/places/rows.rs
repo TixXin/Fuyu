@@ -22,6 +22,7 @@ pub(super) struct Made {
 #[derive(Default)]
 struct Owned {
     from: SharedString,
+    words: [String; 2],
     cells: [Vec<Switch>; 4],
 }
 
@@ -65,8 +66,7 @@ pub(in crate::fresh) fn of(known: &Known, plugin: &str, lang: Lang) -> [Vec<Swit
     made
 }
 
-fn matches(row: &SwitchRow, card: Option<&Card>, query: &mut Query) -> bool {
-    let (zh, en) = card.map_or((row.title.as_ref(), ""), |card| (card.title.zh.as_str(), card.title.en.as_str()));
+fn matches(row: &SwitchRow, [zh, en]: &[String; 2], query: &mut Query) -> bool {
     let others: Vec<_> = [row.title.as_ref(), row.id.as_ref()].into_iter().chain(row.cells.iter().flatten().map(|one| one.title.as_ref())).collect();
     query.rank(zh, en, &others).is_some()
 }
@@ -80,13 +80,16 @@ pub(super) fn made(known: &Known, mut query: Option<Query>, lang: Lang, order: i
             let owned = owners.entry(owner(&offer.key, &facts.cards)).or_default();
             if owned.from.is_empty() {
                 owned.from = said(&offer.from, lang);
+                owned.words = [offer.from.zh.clone(), offer.from.en.clone()];
             }
             owned.cells[way].push(switch(known, way, offer, lang));
         }
     }
     let rest = facts.cards.iter().filter(|card| !owners.contains_key(&card.plugin)).count();
+    let mut names = BTreeMap::new();
     let mut rows: Vec<_> = owners.into_iter().map(|(plugin, owned)| {
         let card = facts.card(&plugin);
+        names.insert(SharedString::from(plugin.clone()), card.map_or(owned.words, |card| [card.title.zh.clone(), card.title.en.clone()]));
         let title = card.map(|card| said(&card.title, lang)).filter(|title| !title.is_empty())
             .or_else(|| Some(owned.from.clone()).filter(|from| !from.is_empty()))
             .unwrap_or_else(|| plugin.clone().into());
@@ -95,7 +98,7 @@ pub(super) fn made(known: &Known, mut query: Option<Query>, lang: Lang, order: i
         owned.cells.into_iter().fold(row, SwitchRow::cell)
     }).collect();
     let all = rows.len();
-    rows.retain(|row| query.as_mut().is_none_or(|query| matches(row, facts.card(&row.id), query)));
+    rows.retain(|row| query.as_mut().is_none_or(|query| matches(row, &names[&row.id], query)));
     rows.sort_by_cached_key(|row| (order(&row.title), row.id.clone()));
     let titles: Vec<_> = rows.iter().map(|row| row.title.clone()).collect();
     for row in &mut rows {

@@ -6,6 +6,7 @@ pub(crate) mod island_edit;
 mod login_edit;
 mod look_edit;
 mod notice_edit;
+mod offers;
 pub(crate) mod plugin_patch;
 #[cfg(test)]
 mod plugin_state;
@@ -37,6 +38,8 @@ use app_shell_ui::restoration::Subscription;
 use fuyu_api::{Manifest, Point, Words};
 use fuyu_system_desktop::permission::State;
 use serde_json::{Map, Value};
+
+use offers::{home, offers, pages, tray_offers};
 
 use crate::{
     Act, Answer, Card, Doing, Facts, Grants, Helper, LoginItem, MacSettings, Offer, Phones, Reopen,
@@ -238,32 +241,6 @@ pub(crate) fn available(plugin: &Plugin) -> bool {
     app_kernel::supports_runtime(plugin.runtime) && !matches!(plugin.status, Status::Off { .. })
 }
 
-fn home() -> Offer {
-    let title = Words::new("首页".into(), "Home".into());
-    Offer { key: "fuyu#home".into(), from: title.clone(), title }
-}
-
-fn offers(plugins: &[Plugin], point: Point) -> Vec<Offer> {
-    let on = plugins.iter().filter(|plugin| available(plugin));
-    on.filter_map(|plugin| Some((&plugin.id, plugin.manifest.as_ref()?)))
-        .flat_map(|(id, manifest)| {
-            let of_kind = manifest.points.iter().filter(move |one| one.kind == point);
-            of_kind.map(move |one| Offer {
-                key: format!("{id}#{}", one.id),
-                title: one.title.clone(),
-                from: manifest.title.clone(),
-            })
-        })
-        .collect()
-}
-
-fn pages(plugins: &[Plugin]) -> Vec<Offer> {
-    let mut made = offers(plugins, Point::IslandPage);
-    made.sort_by(|a, b| a.key.cmp(&b.key));
-    made.insert(0, home());
-    made
-}
-
 fn commands(kernel: &Kernel, plugins: &[Plugin], refused: &[NotFree]) -> Vec<Command> {
     let title = |id: &str| {
         if id == island_keys::OWNER {
@@ -302,20 +279,6 @@ fn commands(kernel: &Kernel, plugins: &[Plugin], refused: &[NotFree]) -> Vec<Com
                 .and_then(|key| not_free(refused, &one.plugin, &one.command.id, key)),
         })
         .collect()
-}
-
-fn tray_offers(plugins: &[Plugin]) -> Vec<Offer> {
-    let on = plugins.iter().filter(|plugin| available(plugin));
-    on.filter_map(|plugin| {
-        let manifest = plugin.manifest.as_ref()?;
-        let point = manifest.points.iter().find(|one| one.kind == Point::Tray)?;
-        Some(Offer {
-            key: plugin.id.to_string(),
-            title: point.title.clone(),
-            from: manifest.title.clone(),
-        })
-    })
-    .collect()
 }
 
 fn demotion_records(parts: &mut Map<String, Value>) -> Result<&mut Map<String, Value>, String> {

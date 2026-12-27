@@ -1,8 +1,8 @@
 use app_kit::{
-    Lang, Size, Theme,
+    Lang, Theme,
     form::{Control, Field, Form, FormEvent, FormSpec, Section, Value},
 };
-use gpui::{AnyElement, AppContext, Context, Entity, IntoElement, ParentElement, SharedString, Styled, Subscription, Window, div};
+use gpui::{AnyElement, AppContext, Context, Entity, IntoElement, SharedString, Subscription, Window};
 
 use super::{
     FreshSettings, pages,
@@ -57,7 +57,12 @@ impl FreshSettings {
     }
 
     pub(super) fn show_beside(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(plugin) = pages::plugin_of(&self.at) else { return };
+        let Some(plugin) = pages::plugin_of(&self.at) else {
+            if !std::mem::replace(&mut self.beside.is_bare, true) {
+                self.beside.form.update(cx, |form, cx| form.respec(FormSpec::default(), window, cx));
+            }
+            return;
+        };
         let lang = Theme::of(cx).lang;
         let sections: Vec<_> = [
             (Word::PluginPlaces, self.placed_fields(plugin, lang)),
@@ -88,13 +93,7 @@ impl FreshSettings {
         self.show_beside(window, cx);
     }
 
-    pub(super) fn plugin_beside(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
-        let feedback = self.topic_feedback(theme, cx);
-        (!self.beside.is_bare || feedback.is_some()).then(|| {
-            div().w_full().flex().flex_col().gap(theme.space(Size::M))
-                .children((!self.beside.is_bare).then(|| self.beside.form.clone()))
-                .children(feedback)
-                .into_any_element()
-        })
+    pub(super) fn plugin_beside(&self) -> Option<AnyElement> {
+        (!self.beside.is_bare).then(|| self.beside.form.clone().into_any_element())
     }
 }

@@ -4,7 +4,7 @@ use app_kit::{Lang, group_order::Placement as Drop};
 use app_shell_core::bar::items::{Offered, Placement, Zone};
 use gpui::{Context, SharedString, Window};
 
-use super::{Board, FreshSettings, board::{MORE, OFF, heading}, pages};
+use super::{super::undo::UndoOf, Board, FreshSettings, board::{MORE, OFF, heading}, pages};
 use crate::{BarItemsSave, BarMove, BarMoveReceipt, BarMoveSave, Source, Word};
 
 pub(super) struct Pending {
@@ -228,6 +228,7 @@ impl FreshSettings {
         };
         self.stage.pending = Some(Pending { items, _request: request });
         self.stage.busy = true;
+        self.can_undo(UndoOf::Bar);
         self.stage.preview(Some(next), cx);
         self.stage.detail = None;
         self.stage.feedback = Some(Feedback::message(Word::BarSaving));

@@ -71,7 +71,7 @@ pub(super) struct Shelf {
     pub(super) search: Entity<Input>,
     pub(super) query: SharedString,
     pub(super) shown: Shown,
-    held: HashSet<String>,
+    pub(super) held: HashSet<String>,
     pub(super) scroll: UniformListScrollHandle,
     visible: RefCell<HashMap<String, FocusHandle>>,
     revealed: Option<(usize, Room)>,
@@ -361,7 +361,12 @@ impl FreshSettings {
         }
         let Slot::Vacant(slot) = self.busy.entry(plugin.clone()) else { return };
         slot.insert(on);
-        self.shelf.held.insert(plugin.clone());
+        if matches!(self.at.as_ref(), super::pages::CORE | super::pages::OTHER) {
+            self.shelf.held.insert(plugin.clone());
+        }
+        if super::pages::plugin_of(&self.at) == Some(plugin.as_str()) {
+            self.forget_topic();
+        }
         self.problem = None;
         cx.notify();
         let source = Arc::clone(&self.source);

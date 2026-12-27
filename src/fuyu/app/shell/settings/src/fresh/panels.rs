@@ -58,6 +58,7 @@ pub(super) struct Panels {
     after_read: Option<Jump>,
     restored: Vec<(SharedString, Before)>,
     restored_rows: usize,
+    pub(super) undo_keys: &'static str,
     back: WeakEntity<FreshSettings>,
     pub(super) lang: Lang,
     arrive: Arrive,
@@ -92,7 +93,7 @@ impl Panels {
         let heard = [
             cx.subscribe_in(&menu, window, |this, _, NavPicked(page): &NavPicked, window, cx| {
                 if !window.last_input_was_keyboard() {
-                    this.sides.update(cx, |sides, cx| sides.close_drawer(cx));
+                    this.land(window, cx);
                 }
                 this.go(page.clone(), window, cx);
             }),
@@ -102,14 +103,14 @@ impl Panels {
             cx.subscribe_in(&changed, window, |this, _, NavPicked(id): &NavPicked, window, cx| {
                 this.follow(Panel::Changed, id, window, cx);
             }),
-            cx.subscribe_in(&search, window, |this, _, sent: &InputSent, _, cx| {
+            cx.subscribe_in(&search, window, |this, _, sent: &InputSent, window, cx| {
                 let (InputSent::Text(text) | InputSent::Entered(text)) = sent;
                 if this.panels.query != *text {
                     this.panels.query = text.clone();
                     this.panels.find(&this.known, true, cx);
                 }
-                if matches!(sent, InputSent::Entered(_)) {
-                    this.panels.found.update(cx, |results, cx| results.first(cx));
+                if matches!(sent, InputSent::Entered(_)) && this.panels.found.update(cx, |results, cx| results.first(cx)) {
+                    this.land(window, cx);
                 }
             }),
         ];
@@ -127,6 +128,7 @@ impl Panels {
             after_read: None,
             restored: Vec::new(),
             restored_rows: 0,
+            undo_keys: "",
             back: cx.weak_entity(),
             lang,
             arrive: Arrive::default(),
@@ -229,6 +231,14 @@ impl Panels {
             Panel::Menu => self.menu.update(cx, |menu, cx| menu.focus(window, cx)),
             Panel::Changed => self.changed.update(cx, |list, cx| list.focus(window, cx)),
             Panel::Search => self.search.update(cx, |search, cx| search.focus(window, cx)),
+        }
+    }
+
+    pub(super) fn is_in_list(&self, window: &Window, cx: &App) -> bool {
+        match self.panel {
+            Panel::Menu => self.menu.read(cx).is_focused(window),
+            Panel::Changed => self.changed.read(cx).is_focused(window),
+            Panel::Search => self.found.read(cx).focus.is_focused(window),
         }
     }
 
@@ -370,9 +380,10 @@ impl Panels {
         let ids: Vec<_> = self.changes.iter().flat_map(|group| &group.items).map(|row| row.id.clone()).filter(|id| self.index.can_restore(id)).collect();
         let (undo, back) = (if self.is_restoring() { self.restored_rows } else { 0 }, self.back.clone());
         let skipped = self.changes.iter().flat_map(|group| &group.items).filter(|row| !self.index.can_restore(&row.id)).count();
-        if ids.is_empty() && undo == 0 {
+        if ids.is_empty() && undo == 0 && skipped == 0 {
             return None;
         }
+        let keys = self.undo_keys;
         Some(move |_: &App| {
             let (all, one) = (back.clone(), back.clone());
             let ids = ids.clone();
@@ -382,7 +393,7 @@ impl Panels {
                     let words = Word::Restored.text(lang).replace("{}", &undo.to_string());
                     div().w_full().flex().items_center().gap(theme.space(Size::S))
                         .child(div().flex_1().min_w_0().pl(theme.space(Size::S)).child(Text::plain("restored", words).size(Size::S).paint(Tone::Dim)))
-                        .child(Button::new("undo-restore", Word::UndoSetting.shared(lang)).size(Size::S).shortcut("Ctrl+Z").on_press(move |window, cx| {
+                        .child(Button::new("undo-restore", Word::UndoSetting.shared(lang)).size(Size::S).icon("undo-2").shortcut(keys).on_press(move |window, cx| {
                             let _ = one.update(cx, |this, cx| this.undo_restore(window, cx));
                         }))
                 }))
@@ -417,6 +428,7 @@ impl FreshSettings {
             }
         }
         self.panels.restored = done;
+        self.can_undo(super::undo::UndoOf::Restore);
         self.reload(cx);
         cx.notify();
     }
@@ -438,7 +450,7 @@ impl FreshSettings {
             return;
         }
         if !window.last_input_was_keyboard() {
-            self.sides.update(cx, |sides, cx| sides.close_drawer(cx));
+            self.land(window, cx);
         }
         let page = pages::page_of(id);
         let entering = self.at != page;
@@ -596,7 +608,9 @@ impl Results {
             _ => return,
         };
         if let Some(&(at, id)) = rows.get(next) {
-            cx.stop_propagation();
+            if event.keystroke.key != "enter" {
+                cx.stop_propagation();
+            }
             self.scroll.scroll_to_item(at);
             self.pick(id.clone(), cx);
         }

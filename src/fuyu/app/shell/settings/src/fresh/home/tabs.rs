@@ -11,7 +11,7 @@ use app_kit::{
 };
 use gpui::{AnyElement, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, div};
 
-use super::{FreshSettings, pages::{self, TABS as FIELD}};
+use super::{super::undo::UndoOf, FreshSettings, pages::{self, TABS as FIELD}};
 use crate::{Word, pages as old, row};
 
 const ON: &str = "on";
@@ -20,6 +20,12 @@ const OFF: &str = "off";
 pub(super) struct Tabs {
     order: Entity<GroupOrder>,
     before: Option<Vec<SharedString>>,
+}
+
+impl Tabs {
+    pub(super) const fn has_undo(&self) -> bool {
+        self.before.is_some()
+    }
 }
 
 struct Shown {
@@ -120,6 +126,7 @@ impl FreshSettings {
         if next != on && next.len() >= least {
             self.write_tabs(next, window, cx);
             self.stage.tabs.before = Some(on);
+            self.can_undo(UndoOf::Tabs);
         }
         self.show_tabs(window, cx);
     }
@@ -141,7 +148,7 @@ impl FreshSettings {
         let title = Word::TabsTitle.shared(lang);
         let undo = self.stage.tabs.before.is_some().then(|| {
             let this = cx.weak_entity();
-            Button::new("undo-tabs", Word::UndoSetting.shared(lang)).icon("undo-2").style(ButtonStyle::Ghost).size(Size::S).shortcut("Ctrl+Z")
+            Button::new("undo-tabs", Word::UndoSetting.shared(lang)).icon("undo-2").style(ButtonStyle::Ghost).size(Size::S).shortcut(self.undo_keys(UndoOf::Tabs, cx))
                 .on_press(move |window, cx| {
                     let _ = this.update(cx, |this, cx| {
                         if let Some(before) = this.stage.tabs.before.take() {

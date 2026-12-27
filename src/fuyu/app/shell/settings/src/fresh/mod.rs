@@ -31,6 +31,7 @@ mod themes;
 mod topics;
 mod trail;
 mod trouble;
+mod undo;
 #[cfg(test)]
 mod tests;
 
@@ -116,6 +117,7 @@ pub struct FreshSettings {
     at: SharedString,
     origin: Option<&'static str>,
     trail: trail::Trail,
+    undos: Vec<undo::UndoOf>,
     arrive: Arrive,
     stage: Stage,
     shelf: Shelf,
@@ -174,13 +176,15 @@ impl FreshSettings {
         let sides = cx.new(|cx| Sides::new(side.open, side.on_right, cx));
         let slid = cx.observe_in(&sides, window, |this, sides, window, cx| {
             let is_out = sides.read(cx).is_drawer_open();
-            if std::mem::replace(&mut this.is_drawer_out, is_out) == is_out || !window.last_input_was_keyboard() {
+            if std::mem::replace(&mut this.is_drawer_out, is_out) == is_out {
                 return;
             }
             if is_out {
                 this.panels.enter(window, cx);
-            } else {
+            } else if window.last_input_was_keyboard() {
                 sides.update(cx, |sides, cx| sides.focus(window, cx));
+            } else {
+                window.blur(cx);
             }
         });
         let moved = cx.subscribe(&sides, |this, _, now: &SidesChanged, cx| {
@@ -190,7 +194,7 @@ impl FreshSettings {
             };
             this.keep(SIDEBAR, side, cx);
         });
-        let form = cx.new(|cx| Form::new(FormSpec::default(), cx));
+        let form = cx.new(|cx| Form::new(FormSpec::default(), cx).sounding(crate::window::hits::sounds_like));
         let plugin_edit = plugin_edit::State::new(&form, window, cx);
         let mut heard = vec![
             moved,
@@ -235,6 +239,7 @@ impl FreshSettings {
             at: pages::HOME.into(),
             origin: None,
             trail: trail::Trail::default(),
+            undos: Vec::new(),
             arrive: Arrive::default(),
             stage,
             shelf: Shelf::new(Theme::of(cx).lang, window, cx),
@@ -311,6 +316,7 @@ impl FreshSettings {
                     this.known.same_draft(&before);
                     this.loaded = true;
                     this.plugin_form.reloaded(cx);
+                    this.leave_gone_plugin(window, cx);
                     this.home_reloaded(bar_error, window, cx);
                     this.prepare_appearance(window, cx);
                     this.fill(window, cx);
@@ -327,7 +333,7 @@ impl FreshSettings {
     }
 
     pub fn go(&mut self, to: SharedString, window: &mut Window, cx: &mut Context<Self>) {
-        let from = self.parent();
+        let (from, origin) = (self.parent(), self.origin);
         let before = from.map_or_else(|| self.at.clone(), SharedString::from);
         let parent = if self.at == to { from } else { pages::above(&to, &self.known.facts.cards) };
         let after = parent.map_or_else(|| to.clone(), SharedString::from);
@@ -346,7 +352,8 @@ impl FreshSettings {
             self.wanted = None;
             self.origin = parent.filter(|&page| self.at == page);
             let left = std::mem::replace(&mut self.at, to);
-            self.trail.left(left);
+            self.trail.left((left, origin));
+            self.left_page();
             self.look_at_apps();
             self.problem = None;
             self.arrive.start(deeper, cx);
@@ -394,6 +401,13 @@ impl FreshSettings {
         })
     }
 
+    pub(super) fn land(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.sides.update(cx, |sides, cx| sides.close_drawer(cx)) {
+            self.is_drawer_out = false;
+            window.blur(cx);
+        }
+    }
+
     fn up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(above) = self.parent() {
             self.enter(above.into(), window, cx);
@@ -408,6 +422,11 @@ impl FreshSettings {
             return;
         }
         if key == "escape" && !held.modified() && editor_focus(window, cx) != EditorFocus::Composing && self.leave_search(window, cx) {
+            cx.stop_propagation();
+            return;
+        }
+        if matches!(key, "enter" | "space") && !held.modified() && !event.is_held && self.is_drawer_out && self.panels.is_in_list(window, cx) {
+            self.land(window, cx);
             cx.stop_propagation();
             return;
         }
@@ -474,13 +493,16 @@ impl FreshSettings {
         } else {
             Some(self.form.clone().into_any_element())
         };
-        div()
+        let latest = self.topic_feedback(theme, cx);
+        let bottom = if latest.is_some() { theme.space(Size::S) } else { unit(SideShell::INSET) };
+        let page = div()
             .id("page")
-            .size_full()
+            .min_h_0()
+            .w_full()
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
             .child(
-                div().px(unit(SideShell::INSET)).pt(unit(body::TOP)).pb(unit(SideShell::INSET)).child(div()
+                div().px(unit(SideShell::INSET)).pt(unit(body::TOP)).pb(bottom).child(div()
                     .w_full()
                     .max_w(unit(body::FORM_WIDTH))
                     .mx_auto()
@@ -491,10 +513,10 @@ impl FreshSettings {
                     .children(card.and_then(|card| self.plugin_news(card, theme, cx)))
                     .children(card.and_then(|card| self.plugin_off(card, theme, cx)).filter(|_| !self.bare))
                     .children(settings)
-                    .children(self.plugin_beside(theme, cx))
+                    .children(self.plugin_beside())
                     .children(card.map(|card| self.plugin_about(card, theme, cx)))),
-            )
-            .into_any_element()
+            );
+        div().size_full().flex().flex_col().child(page).children(latest.map(body::docked)).into_any_element()
     }
 }
 
@@ -511,6 +533,7 @@ impl Render for FreshSettings {
             self.fill(window, cx);
         }
         let capsules = [false, true].map(|on_right| self.panels.capsule(on_right, cx));
+        self.panels.undo_keys = self.undo_keys(undo::UndoOf::Restore, cx);
         let sidebar = self.panels.sidebar(window, cx);
         let this = cx.entity().downgrade();
         let mut trail = pages::trail(&self.at, &self.known.facts.cards, theme.lang, &self.panels.layout);
@@ -560,7 +583,7 @@ impl Render for FreshSettings {
             .keys(keys::drawn(keys::SIDE))
             .strip(Strip::new().right(sizes).right(ground))
             .tabs(Panels::wide(), capsules)
-            .trail(trail)
+            .trail(div().flex().items_center().min_w_0().children(self.steps(theme.lang, cx)).child(trail))
             .when_shut([false, true].map(|on_right| self.search_button(on_right, lang, cx)))
             .sidebar(Word::Pages.shared(theme.lang), sidebar)
             .sheet(div().size_full().flex().flex_col().children(review).children(problem).child(page));

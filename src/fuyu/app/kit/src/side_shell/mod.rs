@@ -215,7 +215,7 @@ impl RenderOnce for SideShell {
                 });
             let panel = div()
                 .id("drawer")
-                .role(Role::Navigation)
+                .role(Role::Dialog)
                 .aria_label(name.clone())
                 .absolute()
                 .top_0()
@@ -230,7 +230,7 @@ impl RenderOnce for SideShell {
                 .border_1()
                 .border_color(theme.colors.line)
                 .shadow_lg()
-                .children(inside);
+                .child(div().id("drawer-pages").role(Role::Navigation).aria_label(name.clone()).size_full().children(inside));
             div().absolute().top(unit(Strip::HEIGHT)).left_0().right_0().bottom_0().overflow_hidden().child(scrim).child(panel)
         });
         let card = div()

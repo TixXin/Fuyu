@@ -205,14 +205,16 @@ pub struct FormSpec {
     pub search: bool,
 }
 
-pub(crate) fn found(sections: &[Section], query: &str) -> Vec<(usize, Vec<usize>)> {
+pub type Sounds = fn(&str, &str) -> bool;
+
+pub(crate) fn found(sections: &[Section], query: &str, sounds: Option<Sounds>) -> Vec<(usize, Vec<usize>)> {
     let words: Vec<_> = query.to_lowercase().split_whitespace().map(str::to_owned).collect();
     sections
         .iter()
         .enumerate()
         .map(|(at, section)| {
             let title = section.title.to_lowercase();
-            let fields = section.fields.iter().enumerate().filter(|(_, field)| words.iter().all(|word| title.contains(word) || field.has(word))).map(|(at, _)| at).collect::<Vec<_>>();
+            let fields = section.fields.iter().enumerate().filter(|(_, field)| words.iter().all(|word| title.contains(word) || field.has(word) || sounds.is_some_and(|sounds| sounds(&section.title, word) || sounds(&field.title, word)))).map(|(at, _)| at).collect::<Vec<_>>();
             (at, fields)
         })
         .filter(|(at, fields)| !fields.is_empty() || (words.is_empty() && !sections[*at].title.is_empty()))

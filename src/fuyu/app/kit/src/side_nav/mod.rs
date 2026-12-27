@@ -40,6 +40,7 @@ pub struct NavSection {
     pub icon: Option<IconSource>,
     pub items: Vec<NavItem>,
     pub empty: SharedString,
+    pub folds: bool,
 }
 
 #[derive(IntoElement)]
@@ -89,6 +90,11 @@ impl NavSection {
 
     pub fn picks(mut self, id: impl Into<SharedString>) -> Self {
         self.id = Some(id.into());
+        self
+    }
+
+    pub fn folds_when_short(mut self) -> Self {
+        self.folds = true;
         self
     }
 
