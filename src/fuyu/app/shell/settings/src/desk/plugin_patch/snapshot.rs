@@ -95,12 +95,20 @@ impl PluginSnapshot {
     }
 
     pub fn edits(&self) -> PluginEdits {
-        PluginEdits(Arc::new(Mutex::new(self.clone())))
+        PluginEdits(Arc::new(Mutex::new(Session {
+            latest: self.clone(),
+            changed_at: BTreeMap::new(),
+        })))
     }
 }
 
+struct Session {
+    latest: PluginSnapshot,
+    changed_at: BTreeMap<String, u64>,
+}
+
 #[derive(Clone)]
-pub struct PluginEdits(Arc<Mutex<PluginSnapshot>>);
+pub struct PluginEdits(Arc<Mutex<Session>>);
 
 impl PluginEdits {
     pub fn same_session(&self, other: &Self) -> bool {
@@ -117,23 +125,56 @@ impl PluginEdits {
         self.advance(plugin, |expected| source.patch_plugin(plugin, expected, values, clear))
     }
 
+    pub(crate) fn patch_one(
+        &self,
+        source: &dyn Source,
+        plugin: &str,
+        key: &str,
+        value: Option<Value>,
+        serial: u64,
+        check: impl FnOnce(&PluginSnapshot, &BTreeMap<String, u64>) -> Result<(), PluginPatchError>,
+    ) -> Result<PluginSnapshot, PluginPatchError> {
+        self.with_latest(plugin, Some((key, serial)), |expected, changed_at| {
+            check(expected, changed_at)?;
+            let (values, clear) = match value {
+                Some(value) => ([(key.to_owned(), value)].into(), BTreeSet::new()),
+                None => (BTreeMap::new(), [key.to_owned()].into()),
+            };
+            source.patch_plugin(plugin, expected, values, clear)
+        })
+    }
+
     fn advance(
         &self,
         plugin: &str,
         write: impl FnOnce(&PluginSnapshot) -> Result<PluginSnapshot, PluginPatchError>,
     ) -> Result<PluginSnapshot, PluginPatchError> {
-        let mut latest = self.0.try_lock().map_err(|error| match error {
+        self.with_latest(plugin, None, |expected, _| write(expected))
+    }
+
+    fn with_latest(
+        &self,
+        plugin: &str,
+        edit: Option<(&str, u64)>,
+        write: impl FnOnce(&PluginSnapshot, &BTreeMap<String, u64>) -> Result<PluginSnapshot, PluginPatchError>,
+    ) -> Result<PluginSnapshot, PluginPatchError> {
+        let mut session = self.0.try_lock().map_err(|error| match error {
             TryLockError::WouldBlock => Busy,
             TryLockError::Poisoned(_) => Unavailable,
         })?;
-        if latest.plugin() != plugin {
+        if session.latest.plugin() != plugin {
             return Err(Conflict);
         }
-        let saved = write(&latest)?;
-        if !latest.same_owner(&saved) {
+        let saved = write(&session.latest, &session.changed_at)?;
+        if !session.latest.same_owner(&saved) {
             return Err(Conflict);
         }
-        *latest = saved.clone();
+        if let Some((key, serial)) = edit
+            && session.latest.values().get(key) != saved.values().get(key)
+        {
+            session.changed_at.insert(key.to_owned(), serial);
+        }
+        session.latest = saved.clone();
         Ok(saved)
     }
 }

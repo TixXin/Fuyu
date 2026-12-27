@@ -1,3 +1,4 @@
+mod condition;
 mod fields;
 mod paths;
 
@@ -111,7 +112,8 @@ struct Patch {
     session: PluginEdits,
     stopped: Arc<OnceLock<Error>>,
     plugin: String,
-    field: Setting,
+    serial: u64,
+    condition: Result<condition::Condition, Error>,
     stored: Result<Option<Json>, Error>,
 }
 
@@ -121,13 +123,12 @@ impl Patch {
             return Err(*error);
         }
         let result = self.stored.and_then(|value| {
-            store::check_write_value(&self.field, value.as_ref())?;
-            let key = self.field.key;
-            let (values, clear) = match value {
-                Some(value) => ([(key, value)].into(), Default::default()),
-                None => (Default::default(), [key].into()),
-            };
-            self.session.patch(source, &self.plugin, values, clear)
+            let condition = self.condition?;
+            store::check_write_value(&condition.field, value.as_ref())?;
+            let key = condition.field.key.clone();
+            self.session.patch_one(source, &self.plugin, &key, value, self.serial, |expected, changed_at| {
+                condition.check(expected, changed_at)
+            })
         });
         if let Err(error) = result {
             let _ = self.stopped.set(error);
@@ -309,8 +310,9 @@ impl FreshSettings {
             read: target.read, serial, session: target.session.clone(), plugin: plugin.clone(), key: key.clone(),
         };
         let patch = Patch {
-            session: target.session.clone(), stopped: owner.stopped.clone(), plugin,
-            field: target.field.clone(), stored: stored.clone(),
+            session: target.session.clone(), stopped: owner.stopped.clone(), plugin, serial,
+            condition: condition::Condition::capture(entry, &target.field, owner.answered),
+            stored: stored.clone(),
         };
         self.plugin_edit.pending.insert(key, Pending { serial, input, stored });
         Some((ticket, patch))
