@@ -71,7 +71,7 @@ impl ScreenPick {
                     this.update(cx, |this, cx| {
                         if this.bounds != bounds {
                             this.bounds = bounds;
-                            cx.notify();
+                            crate::popup::notify_later(cx);
                         }
                     });
                 }

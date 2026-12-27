@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, App, Bounds, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, Size, StatefulInteractiveElement, Styled, Window, div};
 
-use crate::{control::{Choose, Press, Tip}, popup::watch_bounds, theme::{Theme, scope, unit}, tween::Tween};
+use crate::{control::{Choose, Press, Tip}, popup::{notify_later, watch_bounds}, theme::{Theme, scope, unit}, tween::Tween};
 
 use dock::Dock;
 use shine::Shine;
@@ -143,7 +143,7 @@ impl RenderOnce for DeskCard {
             let _ = watched.update(cx, |seen, cx| {
                 if *seen != Some(bounds.size) {
                     *seen = Some(bounds.size);
-                    cx.notify();
+                    notify_later(cx);
                 }
             });
         });
@@ -166,7 +166,6 @@ impl RenderOnce for DeskCard {
                 .h(at.size.height)
                 .cursor_pointer()
                 .on_click(move |_, window, cx| press(window, cx))
-                .tip(name, &around)
         });
         let wash = around.wash(crate::Tone::Accent);
         let marks = marks.into_iter().map(|Mark { key, spot: Spot { at, name, press }, hover }| {

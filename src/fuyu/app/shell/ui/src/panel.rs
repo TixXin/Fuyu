@@ -219,10 +219,9 @@ impl Panel<'_> {
                 let one = unit(1.0).to_pixels(window.rem_size());
                 let now = (bounds.size.width / one).floor();
                 if *measured.read(cx) != now {
-                    measured.update(cx, |room, cx| {
-                        *room = now;
-                        cx.notify();
-                    });
+                    measured.update(cx, |room, _| *room = now);
+                    let measured = measured.clone();
+                    cx.defer(move |cx| measured.update(cx, |_, cx| cx.notify()));
                 }
             },
             |_, (), _, _| {},
@@ -334,12 +333,10 @@ impl Panel<'_> {
         let room = if wanted == initial { measured } else { initial };
         let measure = canvas(move |area, _, cx| {
             if *bounds.read(cx) != (initial, area.size) && area.size.height > px(0.0) {
-                bounds.update(cx, |known, cx| {
-                    *known = (initial, area.size);
-                    if room != area.size {
-                        cx.notify();
-                    }
-                });
+                bounds.update(cx, |known, _| *known = (initial, area.size));
+                if room != area.size {
+                    cx.defer(move |cx| bounds.update(cx, |_, cx| cx.notify()));
+                }
             }
         }, |_, (), _, _| {}).absolute().size_full();
         let inside = match page.standing {

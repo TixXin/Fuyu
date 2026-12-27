@@ -27,3 +27,24 @@ fn the_picture_knows_how_much_room_it_has_and_the_dock_switches(cx: &mut TestApp
     cx.press(Role::Button, "点一下展开");
     assert!(log.take().contains(&"press".to_owned()));
 }
+
+#[gpui::test]
+fn the_picture_gets_its_new_room_without_another_reason_to_draw(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let given = log.clone();
+    let cx = show(cx, move |_, cx| {
+        let drawn = given.clone();
+        DeskCard::new("desk", "岛的样子", 300.0).picture(Theme::of(cx), move |size, _, _| {
+            drawn.add(format!("wide {}", f32::from(size.width)));
+            div().into_any_element()
+        })
+    });
+    cx.redraw();
+    let before = log.take().last().cloned();
+    cx.simulate_resize(size(px(420.0), px(500.0)));
+    cx.run_until_parked();
+    let after = log.take().last().cloned();
+    assert_ne!(after, before);
+    cx.redraw();
+    assert_eq!(log.take().last().cloned(), after);
+}

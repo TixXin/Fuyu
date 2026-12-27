@@ -20,6 +20,7 @@ use slide::{Ring, Slide};
 
 const ROUND: f64 = 30.0;
 const EDGE: f64 = 2.0;
+const DRAWS_TO_SETTLE: usize = 3;
 const TRIES: usize = 15;
 const BETWEEN_TRIES: Duration = Duration::from_millis(3);
 const SHADOW_LATE_BY: f64 = 1.08;
@@ -86,6 +87,7 @@ impl Glider {
     pub fn land(&self) {
         if let Some((stage, window)) = self.0.stage.borrow().as_ref().zip(self.0.window.load()) && window.frame() != stage.to {
             window.setFrame_display(stage.to, true);
+            settle(&window);
         }
     }
 
@@ -269,7 +271,21 @@ fn quietly(work: impl FnOnce()) {
     CATransaction::commit();
 }
 
+fn settle(window: &NSWindow) {
+    let Some(content) = window.contentView() else { return };
+    let layers: Vec<_> = content.subviews().iter().filter_map(|view| view.layer()).chain(content.layer()).collect();
+    for _ in 0..DRAWS_TO_SETTLE {
+        CATransaction::flush();
+        for layer in &layers {
+            layer.setNeedsDisplay();
+            layer.displayIfNeeded();
+        }
+    }
+    CATransaction::flush();
+}
+
 fn fresh(window: &NSWindow) -> Option<Picture> {
+    settle(window);
     (0..TRIES).find_map(|at| {
         if at > 0 {
             std::thread::sleep(BETWEEN_TRIES);
