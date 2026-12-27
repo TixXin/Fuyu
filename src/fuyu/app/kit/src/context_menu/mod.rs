@@ -1,33 +1,59 @@
+mod keys;
 mod spec;
 
 use std::rc::Rc;
 
 use gpui::{AnyElement, App, AppContext, Bounds, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Toggled, Window, div, prelude::FluentBuilder};
-use gpui_base::input::{Enter, Escape, Input as Editor, InputEvent, InputState, MoveDown, MoveUp};
+use gpui_base::input::{Input as Editor, InputEvent, InputState};
 
 use crate::{button::Button, control::{Choose, FADED, Lettered, Outlined, Press}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{give_back, height, menu_room, popup, watch_bounds}, shortcut::TYPING, strip::{StripButton, SwapIcon}, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use spec::{MenuGroup, MenuItem, MenuSpec};
-use spec::found;
+use spec::{Binding, found};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct MenuPicked(pub SharedString, pub Option<bool>);
 
 struct Open {
     spec: MenuSpec,
+    original: Option<MenuSpec>,
     place: Bounds<Pixels>,
     path: Vec<SharedString>,
     at: Option<usize>,
+    reselect: bool,
     search: Option<Entity<InputState>>,
     before: Option<FocusHandle>,
     button: Option<Bounds<Pixels>>,
     _heard: Vec<Subscription>,
 }
 
+impl Open {
+    fn shown(&self, cx: &App) -> Vec<(SharedString, MenuItem)> {
+        let query = self.search.as_ref().map(|search| search.read(cx).value()).unwrap_or_default();
+        self.spec.page(&self.path).map(|(groups, _)| found(groups, &query)).unwrap_or_default()
+    }
+
+    fn retain_path(&mut self, spec: &MenuSpec) -> bool {
+        let mut before = self.spec.groups.as_slice();
+        let mut after = spec.groups.as_slice();
+        for (depth, id) in self.path.iter().enumerate() {
+            let pair = spec::branch(before, id).zip(spec::branch(after, id));
+            let Some((old, new)) = pair.filter(|(old, new)| old.label == new.label) else {
+                self.path.truncate(depth);
+                return false;
+            };
+            before = &old.inside;
+            after = &new.inside;
+        }
+        true
+    }
+}
+
 pub struct Menu {
     open: Option<Open>,
     handle: FocusHandle,
     scroll: ScrollHandle,
+    revision: usize,
 }
 
 impl EventEmitter<MenuPicked> for Menu {}
@@ -40,7 +66,7 @@ impl Focusable for Menu {
 
 impl Menu {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        Self { open: None, handle: cx.focus_handle(), scroll: ScrollHandle::new() }
+        Self { open: None, handle: cx.focus_handle(), scroll: ScrollHandle::new(), revision: 0 }
     }
 
     pub fn is_open(&self) -> bool {
@@ -49,6 +75,7 @@ impl Menu {
 
     pub fn open(&mut self, spec: MenuSpec, place: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         if spec.groups.iter().all(|group| group.items.is_empty()) {
+            self.close(window, cx);
             return;
         }
         let before = self.open.take().map_or_else(|| window.focused(cx), |open| open.before);
@@ -59,8 +86,10 @@ impl Menu {
         })];
         let search = spec.search.then(|| cx.new(|cx| crate::input::search_state(window, cx)));
         if let Some(search) = &search {
+            keys::bind_search(cx);
             heard.push(cx.subscribe(search, |this, _, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
+                    this.new_rows(cx);
                     this.point(0, true, cx);
                 }
             }));
@@ -68,10 +97,9 @@ impl Menu {
         } else {
             window.focus(&self.handle, cx);
         }
-        self.scroll = ScrollHandle::new();
         let at = (search.is_some() || window.last_input_was_keyboard()).then_some(0);
-        self.open = Some(Open { spec, place, path: Vec::new(), at, search, before, button: None, _heard: heard });
-        cx.notify();
+        self.open = Some(Open { spec, original: None, place, path: Vec::new(), at, reselect: false, search, before, button: None, _heard: heard });
+        self.new_rows(cx);
     }
 
     pub fn toggle(&mut self, spec: MenuSpec, button: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
@@ -86,13 +114,29 @@ impl Menu {
     }
 
     pub fn respec(&mut self, spec: MenuSpec, cx: &mut Context<Self>) {
-        if let Some(open) = self.open.as_mut().filter(|open| open.spec != spec) {
-            while !open.path.is_empty() && spec.page(&open.path).is_none() {
-                open.path.pop();
-            }
-            open.spec = spec;
-            cx.notify();
+        let Some(open) = &mut self.open else {
+            return;
+        };
+        if open.original.as_ref().unwrap_or(&open.spec) == &spec {
+            return;
         }
+        let selected = open.at.and_then(|at| open.shown(cx).into_iter().nth(at));
+        let lost = !open.retain_path(&spec) || open.spec.name != spec.name;
+        open.spec = spec;
+        open.original = None;
+        let at = selected.as_ref().filter(|_| !lost).and_then(|old| open.shown(cx).iter().position(|row| row == old));
+        open.at = at;
+        open.reselect |= lost || selected.is_some() && at.is_none();
+        self.new_rows(cx);
+        if let Some(at) = at {
+            self.scroll.scroll_to_item(at);
+        }
+    }
+
+    fn new_rows(&mut self, cx: &mut Context<Self>) {
+        self.scroll = ScrollHandle::new();
+        self.revision = self.revision.wrapping_add(1);
+        cx.notify();
     }
 
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -110,18 +154,15 @@ impl Menu {
     }
 
     fn shown(&self, cx: &App) -> Vec<(SharedString, MenuItem)> {
-        let Some(open) = &self.open else {
-            return Vec::new();
-        };
-        let query = open.search.as_ref().map(|search| search.read(cx).value()).unwrap_or_default();
-        open.spec.page(&open.path).map(|(groups, _)| found(groups, &query)).unwrap_or_default()
+        self.open.as_ref().map(|open| open.shown(cx)).unwrap_or_default()
     }
 
     fn point(&mut self, at: usize, reveal: bool, cx: &mut Context<Self>) {
         if let Some(open) = &mut self.open
-            && open.at != Some(at)
+            && (open.at != Some(at) || open.reselect)
         {
             open.at = Some(at);
+            open.reselect = false;
             cx.notify();
         }
         if reveal {
@@ -136,13 +177,12 @@ impl Menu {
         let back = open.path.get(path.len()).cloned();
         open.path = path;
         open.at = None;
-        self.scroll = ScrollHandle::new();
         if let Some(search) = open.search.clone() {
             search.update(cx, |search, cx| search.set_value("", window, cx));
         }
+        self.new_rows(cx);
         let at = back.and_then(|id| self.shown(cx).iter().position(|(_, item)| item.id == id)).unwrap_or(0);
         self.point(at, true, cx);
-        cx.notify();
     }
 
     fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
@@ -160,7 +200,7 @@ impl Menu {
         let Some((_, item)) = self.shown(cx).into_iter().nth(at) else {
             return;
         };
-        if item.disabled {
+        if item.disabled || self.open.as_ref().is_none_or(|open| !open.spec.identifiable(&item)) {
             return;
         }
         if !item.inside.is_empty() {
@@ -169,16 +209,24 @@ impl Menu {
             }
             return;
         }
-        self.choose(item.id, Some(at), window, cx);
+        self.choose(item, Some(at), window, cx);
     }
 
-    fn choose(&mut self, id: SharedString, at: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(item) = self.open.as_mut().and_then(|open| enabled(&mut open.spec.groups, &id)) else {
+    fn choose(&mut self, item: MenuItem, at: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(open) = &mut self.open else {
             return;
         };
-        item.checked = item.checked.map(|checked| !checked);
-        let picked = MenuPicked(id, item.checked);
+        if item.danger && (open.reselect || !at.is_some_and(|at| keys::visible(&self.scroll, at))) {
+            return;
+        }
+        let picked = MenuPicked(item.id, item.checked.map(|checked| !checked));
         if item.stays {
+            if picked.1.is_some() {
+                open.original.get_or_insert_with(|| open.spec.clone());
+                if let Some(item) = enabled(&mut open.spec.groups, &picked.0) {
+                    item.checked = picked.1;
+                }
+            }
             if let Some(at) = at {
                 self.point(at, false, cx);
             }
@@ -203,17 +251,36 @@ impl Menu {
     }
 
     pub fn key(&mut self, stroke: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.handle_key(stroke, false, window, cx)
+    }
+
+    fn handle_key(&mut self, stroke: &Keystroke, repeated: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(open) = &self.open else {
             return false;
         };
         if open.search.as_ref().is_some_and(|search| search.read(cx).is_composing()) {
             return false;
         }
-        let searching = open.search.is_some();
+        let searching = open.search.as_ref().is_some_and(|search| search.focus_handle(cx).is_focused(window));
+        if !searching && !self.handle.is_focused(window) {
+            return false;
+        }
         let at = open.at;
-        if let Some(id) = open.spec.meant(stroke).filter(|_| !searching || stroke.modifiers.control || stroke.modifiers.platform || stroke.modifiers.alt) {
-            self.choose(id, None, window, cx);
-            return true;
+        if !searching || !keys::editing(stroke) {
+            let Some((page, _)) = open.spec.page(&open.path) else {
+                return true;
+            };
+            match open.spec.binding(stroke, cfg!(target_os = "macos"), page) {
+                Binding::Hit(item) => {
+                    if !repeated || !item.danger {
+                        let at = if item.danger { open.shown(cx).iter().position(|(_, row)| row == item) } else { None };
+                        self.choose(item.clone(), at, window, cx);
+                    }
+                    return true;
+                }
+                Binding::Blocked => return true,
+                Binding::Miss => {}
+            }
         }
         let held = stroke.modifiers;
         if held.control || held.alt || held.platform || held.function {
@@ -228,17 +295,12 @@ impl Menu {
                     self.close(window, cx);
                 }
             }
-            "enter" => {
-                if let Some(at) = at {
+            "enter" | "space" if !searching || stroke.key == "enter" => {
+                if let Some(at) = at.filter(|_| !repeated) {
                     self.pick(at, window, cx);
                 }
             }
             _ if searching => return false,
-            "space" => {
-                if let Some(at) = at {
-                    self.pick(at, window, cx);
-                }
-            }
             "left" | "backspace" => {
                 self.back(window, cx);
             }
@@ -266,7 +328,7 @@ impl Menu {
         true
     }
 
-    fn row(at: usize, count: usize, item: MenuItem, here: bool, columns: (bool, bool), theme: &Theme, cx: &Context<Self>) -> AnyElement {
+    fn row((at, count): (usize, usize), item: MenuItem, here: bool, columns: (bool, bool), theme: &Theme, cx: &Context<Self>, revision: usize) -> AnyElement {
         let colors = theme.colors;
         let folds = !item.inside.is_empty();
         let keys = item.keys();
@@ -311,9 +373,16 @@ impl Menu {
             .when(folds, |made| made.child(Icon::new("chevron-right").size(Size::S).paint(Tone::Dim)))
             .when(item.disabled, |made| made.opacity(FADED))
             .when(!item.disabled, |made| {
-                made.cursor_pointer().on_mouse_move(cx.listener(move |this, _, _, cx| this.point(at, false, cx))).on_click(cx.listener(move |this, _, window, cx| {
+                made.cursor_pointer().on_mouse_move(cx.listener(move |this, _, _, cx| {
+                    if this.revision == revision {
+                        this.point(at, false, cx);
+                    }
+                })).on_click(cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
-                    this.pick(at, window, cx);
+                    if this.revision == revision {
+                        this.point(at, false, cx);
+                        this.pick(at, window, cx);
+                    }
                 }))
             })
             .into_any_element()
@@ -321,7 +390,7 @@ impl Menu {
 }
 
 fn way(groups: &[MenuGroup], id: &SharedString) -> Option<Vec<SharedString>> {
-    for item in groups.iter().flat_map(|group| &group.items).filter(|item| !item.inside.is_empty()) {
+    for item in groups.iter().flat_map(|group| &group.items).filter(|item| !item.disabled && !item.inside.is_empty()) {
         if item.id == *id {
             return Some(vec![id.clone()]);
         }
@@ -374,7 +443,7 @@ impl Render for Menu {
                 .border_b_1()
                 .border_color(colors.line)
                 .child(Icon::new("search").size(Size::S).paint(Tone::Dim))
-                .child(div().flex_1().min_w_0().pasted_in_turn().child(Editor::new(search)))
+                .child(div().flex_1().min_w_0().when(!search.read(cx).is_composing(), |field| field.key_context(keys::SEARCH)).pasted_in_turn().child(Editor::new(search)))
         });
         let above = field.is_some();
         let heading = parent.map(|title| {
@@ -411,24 +480,10 @@ impl Render for Menu {
                 let line = new && place > 0;
                 let words = (new && !title.is_empty()).then(|| div().px(theme.space(Size::M)).pt(theme.space(Size::Xs)).pb(unit(2.0)).sized(&theme, Size::Xs).text_color(colors.faint).child(title.clone()));
                 last = Some(title);
-                rows.push(div().flex().flex_col().when(line, |made| made.child(div().h(unit(1.0)).my(unit(4.0)).bg(colors.line))).children(words).child(Self::row(place, count, item, at == Some(place), columns, &theme, cx)));
+                rows.push(div().flex().flex_col().when(line, |made| made.child(div().h(unit(1.0)).my(unit(4.0)).bg(colors.line))).children(words).child(Self::row((place, count), item, at == Some(place), columns, &theme, cx, self.revision)));
             }
-            div().id("items").role(Role::Menu).aria_label(name).aria_size_of_set(count).p(unit(4.0)).max_h(tallest.max(gpui::px(0.0))).overflow_y_scroll().track_scroll(&self.scroll).children(rows).into_any_element()
+            div().id(("items", self.revision)).role(Role::Menu).aria_label(name).aria_size_of_set(count).p(unit(4.0)).max_h(tallest.max(gpui::px(0.0))).overflow_y_scroll().track_scroll(&self.scroll).children(rows).into_any_element()
         };
-        let act = |key: &'static str| {
-            let this = cx.entity().downgrade();
-            move |window: &mut Window, cx: &mut App| {
-                let Ok(stroke) = Keystroke::parse(key) else {
-                    return;
-                };
-                let _ = this.update(cx, |this, cx| {
-                    if this.key(&stroke, window, cx) {
-                        cx.stop_propagation();
-                    }
-                });
-            }
-        };
-        let (up, down, enter, escape) = (act("up"), act("down"), act("enter"), act("escape"));
         let sheet = div()
             .id("menu")
             .key_context(TYPING)
@@ -444,12 +499,13 @@ impl Render for Menu {
                     this.close(window, cx);
                 }
             }))
-            .capture_action(move |_: &MoveUp, window, cx| up(window, cx))
-            .capture_action(move |_: &MoveDown, window, cx| down(window, cx))
-            .capture_action(move |_: &Enter, window, cx| enter(window, cx))
-            .capture_action(move |_: &Escape, window, cx| escape(window, cx))
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if this.key(&event.keystroke, window, cx) {
+                if !event.prefer_character_input && this.handle_key(&event.keystroke, event.is_held, window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if let Some(open) = &this.open && keys::protect(open, event, window, cx) {
                     cx.stop_propagation();
                 }
             }));
@@ -525,6 +581,10 @@ impl RenderOnce for ContextMenu {
         }
         let state = kept(&self.id, self.on_pick, window, cx);
         let menu = state.read(cx).menu.clone();
+        if menu.read(cx).is_open() {
+            let spec = (self.menu)(window, cx);
+            menu.update(cx, |menu, cx| menu.respec(spec, cx));
+        }
         let (by_mouse, by_key) = ((menu.clone(), Rc::clone(&self.menu)), (menu.clone(), self.menu, state.clone()));
         div()
             .id(self.id)
@@ -540,19 +600,37 @@ impl RenderOnce for ContextMenu {
             })
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 let (menu, made, state) = &by_key;
-                if menu.read(cx).is_open() || crate::input::editor_focus(window, cx) == crate::input::EditorFocus::Composing {
+                use crate::input::{EditorFocus, editor_focus};
+                if menu.read(cx).is_open() || event.prefer_character_input {
                     return;
                 }
-                let mut spec = made(window, cx);
-                if asks_for_menu(&event.keystroke) {
+                let focus = editor_focus(window, cx);
+                let stroke = &event.keystroke;
+                if focus == EditorFocus::Composing {
+                    return;
+                }
+                if asks_for_menu(stroke) {
                     cx.stop_propagation();
                     let target = state.read(cx).target;
+                    let spec = made(window, cx);
                     menu.update(cx, |menu, cx| menu.open(spec, target, window, cx));
-                } else if let Some(id) = spec.meant(&event.keystroke)
-                    && let Some(item) = enabled(&mut spec.groups, &id)
-                {
-                    cx.stop_propagation();
-                    menu.update(cx, |_, cx| cx.emit(MenuPicked(id, item.checked.map(|checked| !checked))));
+                    return;
+                }
+                let editing = !matches!(focus, EditorFocus::Floor | EditorFocus::Control);
+                if editing && keys::editing(stroke) {
+                    return;
+                }
+                let spec = made(window, cx);
+                match spec.binding(stroke, cfg!(target_os = "macos"), &spec.groups) {
+                    Binding::Hit(item) => {
+                        cx.stop_propagation();
+                        if !item.danger || !event.is_held && !editing {
+                            let picked = MenuPicked(item.id.clone(), item.checked.map(|checked| !checked));
+                            menu.update(cx, |_, cx| cx.emit(picked));
+                        }
+                    }
+                    Binding::Blocked => cx.stop_propagation(),
+                    Binding::Miss => {}
                 }
             })
     }
@@ -640,7 +718,7 @@ impl RenderOnce for MenuButton {
         let state = kept(&self.id, self.on_pick, window, cx);
         let menu = state.read(cx).menu.clone();
         let open = menu.read(cx).is_open();
-        if open && self.in_the_strip {
+        if open {
             let spec = (self.menu)(window, cx);
             menu.update(cx, |menu, cx| menu.respec(spec, cx));
         }

@@ -30,6 +30,22 @@ pub struct MenuSpec {
     pub search: bool,
 }
 
+pub(super) enum Binding<'a> {
+    Miss,
+    Blocked,
+    Hit(&'a MenuItem),
+}
+
+fn visit<'a>(groups: &'a [MenuGroup], disabled: bool, see: &mut impl FnMut(&'a MenuItem, bool)) {
+    for item in groups.iter().flat_map(|group| &group.items) {
+        let disabled = disabled || item.disabled;
+        see(item, disabled);
+        if !item.inside.is_empty() {
+            visit(&item.inside, disabled, see);
+        }
+    }
+}
+
 impl MenuItem {
     pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
         Self { id: id.into(), label: label.into(), ..Self::default() }
@@ -110,40 +126,66 @@ impl MenuSpec {
     }
 
     pub(super) fn meant_on(&self, pressed: &Keystroke, mac: bool) -> Option<SharedString> {
-        let mut found = self.bound(pressed);
-        if found.is_empty() && mac && pressed.key == "backspace" && pressed.modifiers == Modifiers::command() {
-            found = self.bound(&Keystroke { key: "delete".into(), ..Keystroke::default() });
+        match self.binding(pressed, mac, &self.groups) {
+            Binding::Hit(item) => Some(item.id.clone()),
+            _ => None,
         }
-        (found.len() == 1).then(|| found.remove(0))
     }
 
-    fn bound(&self, pressed: &Keystroke) -> Vec<SharedString> {
-        fn find(groups: &[MenuGroup], pressed: &Keystroke, found: &mut Vec<SharedString>) {
-            for item in groups.iter().flat_map(|group| &group.items).filter(|item| !item.disabled) {
-                if item.inside.is_empty() {
-                    if shortcut::read(&item.shortcut).is_some_and(|keys| shortcut::same(&keys, pressed)) {
-                        found.push(item.id.clone());
-                    }
-                } else {
-                    find(&item.inside, pressed, found);
-                }
-            }
+    pub(super) fn binding(&self, pressed: &Keystroke, mac: bool, page: &[MenuGroup]) -> Binding<'_> {
+        let bound = self.bound(pressed, page);
+        if matches!(bound, Binding::Miss) && mac && pressed.key == "backspace" && pressed.modifiers == Modifiers::command() {
+            return self.bound(&Keystroke { key: "delete".into(), ..Keystroke::default() }, page);
         }
-        let mut found = Vec::new();
-        find(&self.groups, pressed, &mut found);
-        found
+        bound
+    }
+
+    fn bound(&self, pressed: &Keystroke, page: &[MenuGroup]) -> Binding<'_> {
+        let mut matched = None;
+        let mut conflict = false;
+        let mut blocked = false;
+        visit(&self.groups, false, &mut |item, disabled| {
+            if !item.inside.is_empty() || item.shortcut.is_empty() || !shortcut::read(&item.shortcut).is_some_and(|keys| shortcut::same(&keys, pressed)) {
+                return;
+            }
+            if disabled || item.danger && !page.iter().flat_map(|group| &group.items).any(|row| std::ptr::eq(row, item)) {
+                blocked = true;
+            } else if matched.replace(item).is_some() {
+                conflict = true;
+            }
+        });
+        match matched {
+            Some(item) if !conflict && self.identifiable(item) => Binding::Hit(item),
+            None if !blocked => Binding::Miss,
+            _ => Binding::Blocked,
+        }
+    }
+
+    pub(super) fn identifiable(&self, item: &MenuItem) -> bool {
+        if item.danger && (item.id.trim().is_empty() || item.label.trim().is_empty()) {
+            return false;
+        }
+        let mut count = 0;
+        visit(&self.groups, false, &mut |other, _| count += usize::from(other.id == item.id));
+        count == 1
     }
 
     pub(super) fn page(&self, path: &[SharedString]) -> Option<(&[MenuGroup], Option<&MenuItem>)> {
         let mut groups = self.groups.as_slice();
         let mut parent = None;
         for id in path {
-            let item = groups.iter().flat_map(|group| &group.items).find(|item| item.id == *id && !item.disabled && !item.inside.is_empty())?;
+            let item = branch(groups, id)?;
             groups = &item.inside;
             parent = Some(item);
         }
         Some((groups, parent))
     }
+}
+
+pub(super) fn branch<'a>(groups: &'a [MenuGroup], id: &SharedString) -> Option<&'a MenuItem> {
+    let mut matches = groups.iter().flat_map(|group| &group.items).filter(|item| item.id == *id);
+    let item = matches.next()?;
+    (!item.disabled && !item.inside.is_empty() && matches.next().is_none()).then_some(item)
 }
 
 fn fits(item: &MenuItem, query: &str) -> bool {
