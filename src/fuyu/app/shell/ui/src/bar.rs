@@ -1,4 +1,4 @@
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use app_kit::{
     Amount, Lang, Radius, Size, Theme, Tone,
@@ -66,6 +66,8 @@ pub struct BarFrame {
 #[derive(PartialEq)]
 struct BarItem {
     key: SharedString,
+    plugin: SharedString,
+    page: Option<SharedString>,
     rank: u32,
     side: Side,
     center: bool,
@@ -79,6 +81,8 @@ impl From<&TrailEntry> for BarItem {
     fn from(entry: &TrailEntry) -> Self {
         Self {
             key: entry.key.clone(),
+            plugin: entry.plugin.clone(),
+            page: entry.page.clone(),
             rank: entry.rank,
             side: entry.side,
             center: entry.center,
@@ -125,6 +129,7 @@ impl From<&IslandSettings> for BarOptions {
 pub(crate) struct BarSpots {
     bounds: Vec<(SharedString, Bounds)>,
     entries: Vec<BarItem>,
+    live_order: Vec<usize>,
     saved: Vec<Placement>,
     options: Option<BarOptions>,
     frame: BarFrame,
@@ -139,7 +144,44 @@ impl BarSpots {
 
     pub(crate) fn clear(&mut self) {
         self.bounds.clear();
+        self.live_order.clear();
         self.options = None;
+    }
+
+    pub(crate) fn live_entries<'a>(
+        &self,
+        trail: &'a [TrailEntry],
+        settings: &IslandSettings,
+    ) -> Vec<&'a TrailEntry> {
+        if self.live_order.is_empty() || trail.is_empty() {
+            return Vec::new();
+        }
+        let mut current: HashMap<&str, Option<&TrailEntry>> = HashMap::with_capacity(trail.len());
+        for entry in trail {
+            current
+                .entry(entry.key.as_ref())
+                .and_modify(|found| *found = None)
+                .or_insert(Some(entry));
+        }
+        for item in &settings.bar_items {
+            if item.hidden || (item.in_more && !settings.shows_more) {
+                current.remove(item.id.as_str());
+            }
+        }
+        if !settings.shows_more {
+            for key in &self.frame.more {
+                current.remove(key.as_ref());
+            }
+        }
+        self.live_order
+            .iter()
+            .filter_map(|&at| {
+                let drawn = &self.entries[at];
+                let entry = current.get(drawn.key.as_ref()).copied().flatten()?;
+                (drawn.plugin == entry.plugin && drawn.page.is_some() && drawn.page == entry.page)
+                    .then_some(entry)
+            })
+            .collect()
     }
 
     pub(crate) fn measured(
@@ -400,6 +442,9 @@ impl Bar<'_> {
         }
         spots.entries.clear();
         spots.entries.extend(self.trail.iter().map(BarItem::from));
+        let order = [&self.plan.center, &self.plan.left, &self.plan.right, &self.plan.more];
+        spots.live_order.clear();
+        spots.live_order.extend(order.into_iter().flatten().copied());
         let keys = |target: &mut Vec<SharedString>, indices: &[usize]| {
             target.clear();
             target.extend(indices.iter().map(|&i| self.trail[i].key.clone()));

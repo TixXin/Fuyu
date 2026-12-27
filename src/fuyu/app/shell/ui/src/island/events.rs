@@ -10,7 +10,7 @@ use app_shell_core::{
         focus::{DWELL_MS, FocusMove, Pointer},
         session::{Change, HoverRules, OpenedBy},
     },
-    pages::start::{Opening, active_page},
+    pages::start::{Opening, StartPage, active_page},
 };
 use app_shell_native::Reason;
 use futures::channel::oneshot;
@@ -109,11 +109,15 @@ impl Island {
     }
 
     fn live_page(&self) -> Option<SharedString> {
+        if self.settings.start != StartPage::Active {
+            return None;
+        }
         let line = self.line_page();
-        let plan = &self.plan;
-        let bar = [&plan.center, &plan.left, &plan.right, &plan.more];
-        let shown = bar.into_iter().flatten();
-        let mut live: Vec<_> = shown.filter_map(|at| self.trail.get(*at)).collect();
+        let mut live = self
+            .peek
+            .item_spots
+            .borrow()
+            .live_entries(&self.trail, &self.settings);
         live.sort_by_key(|entry| std::cmp::Reverse(self.desk.lane(&entry.plugin, entry.lane)));
         let live = live
             .into_iter()
