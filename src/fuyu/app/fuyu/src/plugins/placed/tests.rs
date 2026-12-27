@@ -1,6 +1,6 @@
 use std::{rc::Rc, sync::atomic::Ordering};
 
-use app_kernel::Patience;
+use app_kernel::{Patience, Why};
 use app_kit::{Spec, Theme};
 use app_shell_core::{
     arbiter::desk::Desk,
@@ -8,7 +8,7 @@ use app_shell_core::{
     open::session::OpenedBy,
     settings::IslandSettings,
 };
-use app_shell_ui::{BarLayout, Deed, Host, Island, Room};
+use app_shell_ui::{BarLayout, Deed, Host, Island, Room, TrailReply, TrailTarget};
 use fuyu_api::{Closed, Inbound, Outbound, Point, Surface, raw};
 use fuyu_view::{Action, Line, Span, Trail};
 use gpui::{SharedString, TestAppContext, WindowHandle};
@@ -117,12 +117,24 @@ impl Rig {
         self.island.update(cx, |island, _, _| island.bar_layout()).unwrap()
     }
 
+    fn held(&self, cx: &mut TestAppContext, key: &str) -> TrailTarget {
+        self.island.update(cx, |island, _, _| island.trail_target(key)).unwrap().unwrap()
+    }
+
+    fn release(&self, cx: &mut TestAppContext, target: &TrailTarget) -> TrailReply {
+        cx.update(|cx| self.bridge.try_trail(target, cx))
+    }
+
     fn press(&self, cx: &mut TestAppContext, point: Point, key: &'static str) {
-        cx.update(|cx| match point {
-            Point::Collapsed => self.bridge.told(Deed::TrailPressed { key: key.into() }, cx),
+        self.island.update(cx, |island, _, cx| match point {
+            Point::Collapsed => {
+                if let Some(target) = island.trail_target(key) {
+                    self.bridge.try_trail(&target, cx);
+                }
+            }
             Point::Line => self.bridge.line_pressed(&key.into(), cx),
             _ => unreachable!(),
-        });
+        }).unwrap();
     }
 
     fn heard(&self, plugin: &str) -> Vec<Inbound> {
@@ -169,6 +181,7 @@ fn the_same_id_on_the_bar_in_more_and_on_a_line_keeps_each_owner(cx: &mut TestAp
     assert_eq!(layout.saved, saved());
     assert_eq!(ids_in_zone(&layout.items, Zone::Right, &layout.offered), [BASIC]);
     assert_eq!(ids_in_more(&layout.items, &layout.offered), [MULTI]);
+    cx.update(|cx| rig.bridge.told(Deed::TrailPressed { key: MULTI.into() }, cx));
     for point in POINTS {
         rig.press(cx, point, BASIC);
         rig.press(cx, point, MULTI);
@@ -176,6 +189,125 @@ fn the_same_id_on_the_bar_in_more_and_on_a_line_keeps_each_owner(cx: &mut TestAp
     assert_eq!(rig.acts(RUST), POINTS.map(|point| (slot(point, ""), Action::of(&"basic"))));
     assert_eq!(rig.acts(NODE), POINTS.map(|point| (slot(point, "one#two"), Action::of(&"retry-view"))));
     assert!(rig.retries().is_empty());
+    rig.finish(cx);
+}
+
+#[gpui::test]
+fn a_held_trail_survives_the_clock_but_not_a_round_trip_between_actions_or_instances(cx: &mut TestAppContext) {
+    let rig = Rig::new(cx);
+    let point = Point::Collapsed;
+    let a = slot(point, "one#two");
+    let b = slot(point, "two");
+    let original = view(point, "first", "go");
+    rig.change(NODE, &a, original.clone());
+    rig.draw(cx);
+    let held = rig.held(cx, MULTI);
+    let mut tick = view(point, "second", "go");
+    tick["time"] = json!(fuyu_view::Clock::Held(500));
+    tick["progress"] = json!(fuyu_view::Amount::Value(0.5));
+    rig.change(NODE, &a, tick);
+    rig.draw(cx);
+    assert_eq!(rig.held(cx, MULTI), held);
+    assert_eq!(rig.release(cx, &held), TrailReply::Accepted);
+    for next in [view(point, "first", "other"), view(point, "first", "")] {
+        let before = rig.held(cx, MULTI);
+        rig.change(NODE, &a, next);
+        rig.draw(cx);
+        let during = rig.held(cx, MULTI);
+        assert_eq!(rig.release(cx, &before), TrailReply::Rejected);
+        rig.change(NODE, &a, original.clone());
+        rig.draw(cx);
+        assert_eq!(rig.release(cx, &during), TrailReply::Rejected);
+        assert_eq!(rig.release(cx, &before), TrailReply::Rejected);
+    }
+    let before = rig.held(cx, MULTI);
+    rig.change(NODE, &a, Value::Null);
+    rig.change(NODE, &b, original.clone());
+    rig.draw(cx);
+    rig.change(NODE, &b, Value::Null);
+    rig.change(NODE, &a, original);
+    rig.draw(cx);
+    assert_eq!(rig.release(cx, &before), TrailReply::Rejected);
+    assert_eq!(rig.acts(NODE), [(a, Action::of(&"go"))]);
+    rig.finish(cx);
+}
+
+#[gpui::test]
+fn a_superseded_change_or_withdrawal_breaks_the_original_binding(cx: &mut TestAppContext) {
+    let rig = Rig::new(cx);
+    let point = Point::Collapsed;
+    let a = slot(point, "a");
+    let original = view(point, "first", "go");
+    rig.change(NODE, &a, original.clone());
+    rig.draw(cx);
+    for next in [view(point, "first", "stop"), Value::Null] {
+        let held = rig.held(cx, MULTI);
+        rig.change(NODE, &a, next);
+        rig.island.update(cx, |_, _, cx| {
+            rig.bridge.read_all(point, Bridge::trails, cx);
+            rig.change(NODE, &a, original.clone());
+            assert_eq!(rig.bridge.try_trail(&held, cx), TrailReply::Rejected);
+        }).unwrap();
+        rig.draw(cx);
+        assert_ne!(rig.held(cx, MULTI).id(), held.id());
+        assert_eq!(rig.release(cx, &held), TrailReply::Rejected);
+    }
+    assert!(rig.acts(NODE).is_empty());
+    rig.finish(cx);
+}
+
+#[gpui::test]
+fn replacing_the_same_version_or_disabling_it_invalidates_the_held_trail(cx: &mut TestAppContext) {
+    let rig = Rig::new(cx);
+    let point = Point::Collapsed;
+    let surface = slot(point, "");
+    rig.change(RUST, &surface, view(point, "first", "go"));
+    rig.draw(cx);
+    let held = rig.held(cx, BASIC);
+    rig.world.fakes.script("again", || {
+        let mut run = script();
+        Box::new(move |message, out| {
+            if matches!(message, Inbound::Start(_)) {
+                let point = Point::Collapsed;
+                let content = raw(&view(point, "first", "go")).unwrap();
+                out.said.push(Outbound::Put { surface: slot(point, ""), content });
+            }
+            run(message, out)
+        })
+    });
+    rig.runtime.block_on(rig.world.install(RUST, "again", MANIFEST));
+    rig.runtime.block_on(rig.world.up(RUST));
+    assert_eq!(rig.release(cx, &held), TrailReply::Rejected);
+    rig.island.update(cx, |_, _, cx| rig.bridge.refresh_trails(&app_kernel::News::Plugins, cx)).unwrap();
+    cx.run_until_parked();
+    let current = rig.held(cx, BASIC);
+    assert_ne!(current.id(), held.id());
+    assert_eq!(rig.release(cx, &current), TrailReply::Accepted);
+    assert_eq!(rig.acts(RUST), [(surface, Action::of(&"go"))]);
+    rig.runtime.block_on(rig.world.kernel.turn_off(RUST, Why::User)).unwrap();
+    assert_eq!(rig.release(cx, &current), TrailReply::Rejected);
+    rig.finish(cx);
+}
+
+#[gpui::test]
+fn only_the_new_binding_can_open_a_changed_default_page(cx: &mut TestAppContext) {
+    let rig = Rig::new(cx);
+    let point = Point::Collapsed;
+    let put = || rig.change(RUST, &slot(point, "one#two"), view(point, "first", ""));
+    put();
+    rig.draw(cx);
+    let held = rig.held(cx, BASIC);
+    assert_eq!(held.page().unwrap().as_ref(), "@a/basic#main");
+    let changed = MANIFEST.replace("id = \"main\"", "id = \"second\"");
+    rig.runtime.block_on(rig.world.install(RUST, "slots", &changed));
+    rig.runtime.block_on(rig.world.up(RUST));
+    put();
+    rig.draw(cx);
+    let current = rig.held(cx, BASIC);
+    assert_ne!(current.id(), held.id());
+    assert_eq!(rig.release(cx, &held), TrailReply::Rejected);
+    assert_eq!(rig.release(cx, &current), TrailReply::Open("@a/basic#second".into()));
+    assert!(rig.acts(RUST).is_empty());
     rig.finish(cx);
 }
 
@@ -285,6 +417,7 @@ fn an_observed_conflict_revokes_the_old_click_even_when_its_redraw_is_superseded
         rig.change(NODE, &slot(point, "a"), view(point, "first", "go"));
     }
     rig.draw(cx);
+    let held = rig.held(cx, MULTI);
     for point in POINTS {
         rig.change(NODE, &slot(point, "b"), view(point, "second", "go"));
     }
@@ -301,6 +434,8 @@ fn an_observed_conflict_revokes_the_old_click_even_when_its_redraw_is_superseded
     }
     assert!(rig.acts(NODE).is_empty());
     rig.draw(cx);
+    assert_ne!(rig.held(cx, MULTI).id(), held.id());
+    assert_eq!(rig.release(cx, &held), TrailReply::Rejected);
     for point in POINTS {
         rig.press(cx, point, MULTI);
     }
@@ -316,7 +451,12 @@ fn only_a_unique_failed_view_can_retry_and_it_never_sends_an_action(cx: &mut Tes
         let other = slot(point, "other");
         rig.change(NODE, &broken, json!(7));
         rig.draw(cx);
-        rig.press(cx, point, MULTI);
+        if point == Point::Collapsed {
+            let held = rig.held(cx, MULTI);
+            assert_eq!(rig.release(cx, &held), TrailReply::Accepted);
+        } else {
+            rig.press(cx, point, MULTI);
+        }
         assert_eq!(rig.retries(), [At { plugin: NODE.into(), surface: broken.clone() }]);
         rig.change(NODE, &other, view(point, "second", "retry-view"));
         rig.press(cx, point, MULTI);
@@ -348,7 +488,14 @@ fn a_stale_default_page_cannot_open_from_the_same_click(cx: &mut TestAppContext)
         let clicked = |cx: &mut TestAppContext| {
             rig.island.update(cx, |island, window, cx| {
                 match point {
-                    Point::Collapsed => rig.bridge.told(Deed::TrailPressed { key: MULTI.into() }, cx),
+                    Point::Collapsed => {
+                        let target = island.trail_target(MULTI).unwrap();
+                        match rig.bridge.try_trail(&target, cx) {
+                            TrailReply::Rejected => return false,
+                            TrailReply::Open(page) => assert_eq!(page.as_ref(), PAGE),
+                            TrailReply::Accepted => panic!(),
+                        }
+                    }
                     Point::Line => rig.bridge.line_pressed(&MULTI.into(), cx),
                     _ => unreachable!(),
                 }
