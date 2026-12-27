@@ -359,8 +359,10 @@ impl Render for Island {
             }))
             .children(self.said_over(&theme))
             .children(self.grips(&theme, shape, cx))
+            .children(self.size_note(&theme, window, cx))
             .children(self.size_menu(&theme, cx));
         let color = color.opacity(ground_opacity);
+        let guides = self.size_guides(&theme, shape);
         let island = div()
             .absolute()
             .left(px(shape.left))
@@ -443,6 +445,7 @@ impl Render for Island {
             .child(hand(cx))
             .child(ground(shape, color))
             .child(island)
+            .children(guides)
             .into_any_element()
     }
 }

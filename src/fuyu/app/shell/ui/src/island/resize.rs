@@ -19,7 +19,7 @@ use gpui::{
     point, px, size,
 };
 
-use super::{Face, Island, now};
+use super::{Face, Island, guides::{Note, Pulled}, now};
 use crate::{SizeChange, drag::Layout, words::Word};
 
 const LIFT_GAP: f64 = 10.0;
@@ -36,6 +36,7 @@ pub(super) struct Resize {
     wait: Option<Task<()>>,
     fade: Option<Tween>,
     mark: Option<(Handle, Tween)>,
+    pub(super) note: Option<Note>,
     alt: bool,
     pub menu: bool,
     pub released: bool,
@@ -68,6 +69,22 @@ struct Drag {
     moved: bool,
     after: f64,
     change: Option<SizeChange>,
+}
+
+impl Drag {
+    fn pulled(&self) -> Option<Pulled<'_>> {
+        let Grips::Panel { wall, .. } = self.grips else { return None };
+        let handle = self.pull.handle;
+        Some(Pulled {
+            key: &self.key,
+            usual: self.usual,
+            wide: handle != Handle::Free,
+            tall: !matches!(handle, Handle::Left | Handle::Right),
+            corner: handle.is_corner(),
+            from_above: self.pull.flipped,
+            wall,
+        })
+    }
 }
 
 impl Resize {
@@ -142,7 +159,11 @@ impl Island {
         }
     }
 
-    fn limits(&self, key: &str) -> (Limits, Limits) {
+    pub(super) fn pulled(&self) -> Option<Pulled<'_>> {
+        self.resize.pull.as_ref().filter(|drag| drag.moved)?.pulled()
+    }
+
+    pub(super) fn limits(&self, key: &str) -> (Limits, Limits) {
         let (w, h) = self.put.stage().work_room.unwrap_or((self.room.width, self.room.height));
         let scale = self.settings.expanded_scale;
         let low = if key.is_empty() { MIN_PANEL_HEIGHT } else { MIN_HEIGHT };
@@ -206,6 +227,14 @@ impl Island {
     }
 
     pub(super) fn around(&self, drawn: Outline) -> Option<Outline> {
+        if self.resizing() && self.face == Face::Panel {
+            let (window, scale) = (self.put.window(), self.put.scale() as f32);
+            return Some(Outline {
+                width: window.width as f32 / scale,
+                height: window.height as f32 / scale,
+                ..Outline::default()
+            });
+        }
         let reach = self.margins();
         let grown = |radius: f32, by: f64| if radius > 0.0 { radius + by as f32 } else { radius };
         (reach != Margins::default()).then(|| Outline {
@@ -519,6 +548,9 @@ impl Island {
         self.resize.at = Some(at);
         let changed = now(cx) >= drag.after && self.pull_to_cursor(&mut drag);
         let lifts = drag.lift.is_some();
+        if drag.moved {
+            self.note_size(drag.pulled(), false, cx);
+        }
         self.resize.pull = Some(drag);
         if changed {
             self.settle(lifts, cx);
@@ -542,6 +574,9 @@ impl Island {
                 self.end_at_rest();
                 self.settle(drag.lift.is_some(), cx);
             }
+            if drag.moved || changed {
+                self.note_size(drag.pulled(), true, cx);
+            }
         }
         if let Some(lift) = drag.lift {
             let position = self.position();
@@ -554,6 +589,10 @@ impl Island {
         self.report_headers(cx);
         cx.notify();
         true
+    }
+
+    pub(super) fn stands_still(&self, cx: &Context<Self>) -> bool {
+        self.settings.motion.reduced || cx.reduce_motion() || self.power() == PowerMode::Saver
     }
 
     fn paint_grips(&mut self, shape: Outline, window: &mut Window, cx: &mut Context<Self>) {
@@ -577,7 +616,7 @@ impl Island {
         }
         let near = held.map_or(hover.near, |handle| handle == Handle::Grab);
         let target = if near { 1.0 } else { 0.0 };
-        let still = self.settings.motion.reduced || cx.reduce_motion() || self.power() == PowerMode::Saver;
+        let still = self.stands_still(cx);
         let fade = self.resize.fade.get_or_insert_with(|| Tween::new(0.0));
         if still {
             *fade = Tween::new(target);
@@ -596,7 +635,9 @@ impl Island {
         if opacity == 0.0 && active.is_none() {
             return;
         }
-        let colors = Self::theme(cx).colors;
+        let theme = Self::theme(cx);
+        let on_guide = self.is_on_guide(theme.lang);
+        let colors = theme.colors;
         let accent = colors.accent.opacity(self.resize.mark.as_ref().map_or(1.0, |(_, shown)| shown.now(window, cx)));
         let dimensions = (f64::from(shape.width), f64::from(shape.height));
         for (handle, area) in grips.regions(dimensions) {
@@ -608,6 +649,8 @@ impl Island {
                 let width = (area.width as f32).min(if hot { 48.0 } else { 40.0 });
                 let mark = Bounds::centered_at(center, size(px(width), px(4.0)));
                 window.paint_quad(fill(mark, color.opacity(opacity)).corner_radii(px(2.0)));
+            } else if on_guide {
+                continue;
             } else if active == Some(handle) && handle.is_corner() {
                 paint_corner(handle, handle.lifts() || grips.flipped(), shape, accent, window);
             } else if active == Some(handle) && handle.waits() {

@@ -77,6 +77,24 @@ fn presets_snap_both_sides_at_once_and_fit_small_screens() {
 }
 
 #[test]
+fn only_the_usual_size_and_the_nearest_stop_are_marked() {
+    let detents = width_detents(800.0, WIDTH);
+    let marked = |value| {
+        let guides = detent_guides(value, &detents);
+        guides.iter().map(|guide| (guide.of.stop, guide.strength, guide.on)).collect::<Vec<_>>()
+    };
+    assert_eq!(marked(900.0), [(Stop::Usual, 0.55, false)]);
+    assert_eq!(marked(800.0), [(Stop::Usual, 0.55, true)]);
+    assert_eq!(marked(980.0), [(Stop::Usual, 0.55, false), (Stop::Wide, 0.5, false)]);
+    assert_eq!(marked(1_010.0), [(Stop::Usual, 0.55, false), (Stop::Wide, 1.0, false)]);
+    assert_eq!(marked(1_040.0), [(Stop::Usual, 0.55, false), (Stop::Wide, 1.0, true)]);
+    let presets = panel_presets((800.0, 386.0), WIDTH, HEIGHT);
+    let shown = |width, height| preset_guides(width, height, &presets).iter().map(|guide| (guide.of.size, guide.on)).collect::<Vec<_>>();
+    assert_eq!(shown(900.0, 450.0), [(PresetSize::Usual, false)]);
+    assert_eq!(shown(1_040.0, 560.0), [(PresetSize::Usual, false), (PresetSize::Large, true)]);
+}
+
+#[test]
 fn the_grab_the_corners_and_the_edges_of_a_panel_keep_apart() {
     let at = |x, y, flipped| panel_zone((x, y), (800.0, 400.0), flipped);
     let grab = at(400.0, 390.0, false);

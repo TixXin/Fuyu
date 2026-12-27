@@ -7,6 +7,7 @@ mod dim;
 mod events;
 mod files;
 mod gestures;
+mod guides;
 mod headers;
 mod input;
 mod layer;

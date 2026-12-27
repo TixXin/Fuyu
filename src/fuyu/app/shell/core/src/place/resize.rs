@@ -8,6 +8,9 @@ const MIN_GAP: f64 = 40.0;
 const EDGE: f64 = 10.0;
 const OUTSIDE: f64 = 4.0;
 const REACH: f64 = 12.0;
+const NEARBY: f64 = 80.0;
+const CLEAR: f64 = 40.0;
+const QUIET: f64 = 0.55;
 const CORNER_WIDTH: f64 = 26.0;
 const CORNER_HEIGHT: f64 = 22.0;
 const GRAB_ZONE: f64 = 40.0;
@@ -143,6 +146,30 @@ pub fn snap_preset(width: f64, height: f64, presets: &[Preset]) -> Option<Preset
         .filter(|preset| away(preset) <= PRESET_SNAP)
         .min_by(|a, b| away(a).total_cmp(&away(b)))
         .copied()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Guide<T> {
+    pub of: T,
+    pub strength: f64,
+    pub on: bool,
+}
+
+fn guides<T: Copy>(all: &[T], is_usual: impl Fn(&T) -> bool, away: impl Fn(&T) -> f64) -> Vec<Guide<T>> {
+    let made = |of: &T, strength| Guide { of: *of, strength, on: away(of) < 0.5 };
+    let usual = all.iter().find(|one| is_usual(one)).map(|one| made(one, QUIET));
+    let nearest = all.iter().filter(|one| !is_usual(one)).min_by(|a, b| away(a).total_cmp(&away(b)));
+    let near = nearest.filter(|one| away(one) < NEARBY).map(|one| made(one, ((NEARBY - away(one)) / CLEAR).min(1.0)));
+    usual.into_iter().chain(near).collect()
+}
+
+pub fn detent_guides(value: f64, detents: &[Detent]) -> Vec<Guide<Detent>> {
+    guides(detents, |detent| detent.stop == Stop::Usual, |detent| (detent.at - value).abs())
+}
+
+pub fn preset_guides(width: f64, height: f64, presets: &[Preset]) -> Vec<Guide<Preset>> {
+    let away = |preset: &Preset| (preset.width - width).hypot(preset.height - height);
+    guides(presets, |preset| preset.size == PresetSize::Usual, away)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

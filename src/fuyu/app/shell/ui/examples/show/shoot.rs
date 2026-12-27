@@ -212,11 +212,12 @@ fn point_at(island: &WindowHandle<Island>, (x, y): (f32, f32), cx: &mut gpui::Ap
     Ok(())
 }
 
-fn lift(island: &WindowHandle<Island>, at: (f32, f32), round: usize, cx: &mut App) -> Done<()> {
+fn pull(island: &WindowHandle<Island>, at: (f32, f32), by: (i32, i32), round: usize, cx: &mut App) -> Done<()> {
     let position = point(px(at.0), px(at.1));
     let (put, event) = match round {
-        0 => ((0, 0), PlatformInput::MouseDown(MouseDownEvent { button: MouseButton::Left, position, click_count: 1, ..MouseDownEvent::default() })),
-        1 => ((-40, -60), PlatformInput::MouseMove(MouseMoveEvent { position, pressed_button: Some(MouseButton::Left), ..MouseMoveEvent::default() })),
+        0 => return point_at(island, at, cx),
+        1 => ((0, 0), PlatformInput::MouseDown(MouseDownEvent { button: MouseButton::Left, position, click_count: 1, ..MouseDownEvent::default() })),
+        2 => (by, PlatformInput::MouseMove(MouseMoveEvent { position, pressed_button: Some(MouseButton::Left), ..MouseMoveEvent::default() })),
         _ => return Ok(()),
     };
     scenes::CURSOR.set(Some(app_shell_native::Point { x: put.0, y: put.1 }));
@@ -308,7 +309,12 @@ fn prepare(shot: Shot, island: &WindowHandle<Island>, round: usize, cx: &mut App
                 "float-top-corner" | "bottom-top-corner" => (left + 6.0, top + 6.0),
                 "float-corner" | "top-corner" => (right - 6.0, bottom - 6.0),
                 "float-outside" => (right + 8.0, top + 160.0),
-                "float-lifted" => return lift(island, (left - 8.0, top - 8.0), round, cx),
+                "float-lifted" => return pull(island, (left - 8.0, top - 8.0), (-40, -60), round, cx),
+                "size-near" => return pull(island, (right - 5.0, top + 100.0), (95, 0), round, cx),
+                "size-on" => return pull(island, (right - 5.0, top + 100.0), (119, 0), round, cx),
+                "size-height" => return pull(island, (left + 120.0, bottom - 5.0), (0, 180), round, cx),
+                "size-corner" => return pull(island, (right - 6.0, bottom - 6.0), (100, 200), round, cx),
+                "size-corner-on" => return pull(island, (right - 6.0, bottom - 6.0), (118, 236), round, cx),
                 _ => return Ok(()),
             };
             point_at(island, at, cx)?
