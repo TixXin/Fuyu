@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use app_kernel::Status;
 use app_kit::{
     Lang,
     switch_table::{Switch, SwitchRow},
@@ -34,6 +35,13 @@ pub(in crate::fresh) fn owner(key: &str, cards: &[Card]) -> String {
     )
 }
 
+fn lists(known: &Known) -> [Vec<&Offer>; 4] {
+    let facts = &known.facts;
+    let is_idle = |offer: &Offer| facts.card(&owner(&offer.key, &facts.cards)).is_some_and(|card| matches!(card.status, Status::NotNeeded));
+    let on_desk = facts.widgets.iter().filter(|offer| desktop::is_on(&known.desktop, &offer.key) || !is_idle(offer));
+    [facts.bar.iter().collect(), facts.pages.iter().collect(), on_desk.collect(), known.tray_cards.iter().collect()]
+}
+
 fn switch(known: &Known, way: usize, offer: &Offer, lang: Lang) -> Switch {
     let now = &known.island;
     let on = match way {
@@ -58,10 +66,9 @@ fn switch(known: &Known, way: usize, offer: &Offer, lang: Lang) -> Switch {
 
 pub(in crate::fresh) fn of(known: &Known, plugin: &str, lang: Lang) -> [Vec<Switch>; 4] {
     let facts = &known.facts;
-    let lists: [&[Offer]; 4] = [&facts.bar, &facts.pages, &facts.widgets, &known.tray_cards];
     let mut made: [Vec<Switch>; 4] = Default::default();
-    for (way, offers) in lists.into_iter().enumerate() {
-        made[way].extend(offers.iter().filter(|offer| owner(&offer.key, &facts.cards) == plugin).map(|offer| switch(known, way, offer, lang)));
+    for (way, offers) in lists(known).into_iter().enumerate() {
+        made[way].extend(offers.into_iter().filter(|offer| owner(&offer.key, &facts.cards) == plugin).map(|offer| switch(known, way, offer, lang)));
     }
     made
 }
@@ -73,9 +80,8 @@ fn matches(row: &SwitchRow, [zh, en]: &[String; 2], query: &mut Query) -> bool {
 
 pub(super) fn made(known: &Known, mut query: Option<Query>, lang: Lang, order: impl Fn(&str) -> String) -> Made {
     let facts = &known.facts;
-    let lists: [&[Offer]; 4] = [&facts.bar, &facts.pages, &facts.widgets, &known.tray_cards];
     let mut owners: BTreeMap<String, Owned> = BTreeMap::new();
-    for (way, offers) in lists.into_iter().enumerate() {
+    for (way, offers) in lists(known).into_iter().enumerate() {
         for offer in offers {
             let owned = owners.entry(owner(&offer.key, &facts.cards)).or_default();
             if owned.from.is_empty() {
@@ -111,6 +117,8 @@ pub(super) fn made(known: &Known, mut query: Option<Query>, lang: Lang, order: i
 
 #[cfg(test)]
 mod tests {
+    use app_kit::form::Value;
+
     use super::*;
 
     fn card(plugin: &str) -> Card {
@@ -139,5 +147,16 @@ mod tests {
         assert_eq!(bar.iter().map(|switch| switch.id.as_ref()).collect::<Vec<_>>(), ["demo/timer#left"]);
         assert_eq!((pages.len(), widgets.len(), tray.len()), (1, 0, 0));
         assert!(!pages[0].blocked.is_empty());
+    }
+
+    #[test]
+    fn a_plugin_without_its_partner_app_keeps_only_the_widgets_already_out() {
+        let mut known = Known::default();
+        known.facts.cards = vec![crate::tests::source::card("demo/timer", Status::NotNeeded)];
+        known.facts.widgets = vec![crate::tests::source::offer("demo/timer#small")];
+        let shown = |known: &Known| made(known, None, Lang::En, str::to_owned).rows.len();
+        assert_eq!(shown(&known), 0);
+        assert!(desktop::store(&mut known.desktop, &desktop::card_key("demo/timer#small"), &Value::Flag(true)));
+        assert_eq!(shown(&known), 1);
     }
 }

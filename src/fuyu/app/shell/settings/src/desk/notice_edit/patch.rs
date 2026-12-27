@@ -221,6 +221,9 @@ impl<'a> Patch<'a> {
         now: &'a Fields,
         edit: &NoticeEdit,
     ) -> Result<Self, NoticeSaveError> {
+        if edit.order.as_ref().is_some_and(|ids| !ids.is_empty()) {
+            list::<String>(now, "order")?;
+        }
         let mut patch = Self { original, now, updates: Vec::new() };
         patch.globals(edit)?;
         patch.routes(edit)?;

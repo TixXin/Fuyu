@@ -43,7 +43,7 @@ words! {
     PluginEditReturn: "查看未保存的草稿", "Review unsaved draft";
     PluginEditHidden: "已隐藏路径", "Path hidden";
     PluginEditLocked: "只读", "Read only";
-    PluginEditPrevious: "上次读到的设置 · 只读", "Last known settings · Read only";
+    PluginEditPrevious: "上次读到的设置 · 只读", "Last known settings (read only)";
     PluginEditEmpty: "未设置", "Not set";
     PluginEditRefresh: "表单已刷新。请核对未保存的草稿，重新读取后再改。", "Form refreshed. Review the unsaved draft, reload and edit again.";
     PluginEditMissing: "找不到这个插件。请检查安装状态后重新读取。", "Plugin not found. Check the installation and reload.";
@@ -288,7 +288,7 @@ words! {
     BarToRight: "放到右边", "Put on the right";
     BarTakeOff: "拿下来", "Take off";
     BarPutOn: "放上岛", "Put on the island";
-    BarTip: "拖着换位置，点 − 拿下来", "Drag to rearrange. Press − to take one off";
+    BarTip: "拖着换位置，点 − 拿下来", "Drag to rearrange. Press - to take one off";
     BarReading: "正在读取组件…", "Loading items...";
     BarUnavailable: "现在读不到组件的排列，先不能改", "The arrangement cannot be read right now";
     BarNoIsland: "岛暂不可用。可以还原已存的设置，等岛回来再移动组件。", "The island is unavailable. You can reset saved items now and move them when it returns.";
@@ -297,7 +297,7 @@ words! {
     BarInactive: "插件暂时没有提供组件", "No plugin items are active right now";
     BarWaiting: "插件暂未提供组件，已保留原来的位置", "No items are active. Saved positions are kept.";
     TabsTitle: "展开时的页面", "Pages on the open island";
-    TabsTip: "拖着换先后，点 − 不显示", "Drag to change the order. Press − to hide one";
+    TabsTip: "拖着换先后，点 − 不显示", "Drag to change the order. Press - to hide one";
     TabsOn: "页签，从左到右", "Tabs, left to right";
     TabsOff: "没显示", "Hidden";
     TabsAllOn: "都显示了", "All pages are shown";
@@ -358,8 +358,8 @@ words! {
     NoticePaused: "已暂停，关掉这个开关就恢复", "Paused. Turn this off to resume";
     NoticeResumeHint: "恢复后，部分积压提醒可能再次出现。全屏勿扰时不会立即显示。", "Some earlier alerts may appear when you resume. Full-screen Do Not Disturb still applies.";
     NoticeDefaultHint: "跟随默认时，部分提醒可能不会显示。", "The default may hide some alerts.";
-    NoticeSnapshotMissing: "暂时无法核对通知设置", "Can’t check notification settings right now";
-    NoticeCatalogMissing: "暂时无法查询提醒来源", "Can’t check alert sources right now";
+    NoticeSnapshotMissing: "暂时无法核对通知设置", "Cannot check notification settings right now";
+    NoticeCatalogMissing: "暂时无法查询提醒来源", "Cannot check alert sources right now";
     NoticeGone: "这个提醒来源已不存在", "This alert source is gone";
     NoticeReplaced: "插件已更换，请重新选择", "The plugin was replaced. Choose again.";
     NoticeInactive: "这个来源暂不可用", "This source is inactive";
@@ -370,8 +370,8 @@ words! {
     NoticeDrop: "放弃修改", "Discard change";
     NoticeDifferent: "这项设置又变了", "This setting changed again";
     NoticeCompare: "这项设置已在别处更改", "This setting changed elsewhere";
-    NoticeUndoChanged: "设置已更改，无法撤销", "Setting changed. Can’t undo.";
-    NoticeUndoTo: "撤销后恢复为「{}」", "Undo restores “{}”.";
+    NoticeUndoChanged: "设置已更改，无法撤销", "Setting changed. Cannot undo.";
+    NoticeUndoTo: "撤销后恢复为「{}」", "Undo restores \"{}\".";
     NoticeActive: "未暂停", "Not paused";
     NoticeSuspended: "已暂停", "Paused";
     NoticeStyle: "提醒方式", "Alert style";

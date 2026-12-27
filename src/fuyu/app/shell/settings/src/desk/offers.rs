@@ -14,7 +14,10 @@ pub(super) fn home() -> Offer {
 }
 
 pub(super) fn offers(plugins: &[Plugin], point: Point) -> Vec<Offer> {
-    let on = plugins.iter().filter(|plugin| is_on_screen(plugin));
+    let on = plugins.iter().filter(|plugin| match point {
+        Point::Widget => available(plugin),
+        _ => is_on_screen(plugin),
+    });
     on.filter_map(|plugin| Some((&plugin.id, plugin.manifest.as_ref()?)))
         .flat_map(|(id, manifest)| {
             let of_kind = manifest.points.iter().filter(move |one| one.kind == point);
