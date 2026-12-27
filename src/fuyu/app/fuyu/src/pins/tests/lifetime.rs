@@ -237,12 +237,14 @@ fn a_crash_it_is_started_again_from_keeps_the_windows_and_the_third_closes_them(
     world.plugin.crash();
     world.obey();
     assert_eq!(world.bench.windows(), 0);
-    assert!(matches!(
-        world.kernel.status(PLUGIN),
-        Some(Status::Off {
-            why: Some(Why::Faults { .. })
-        })
-    ));
+    world.until("turned off", |world| {
+        matches!(
+            world.kernel.status(PLUGIN),
+            Some(Status::Off {
+                why: Some(Why::Faults { .. })
+            })
+        )
+    });
 }
 
 #[gpui::test]
