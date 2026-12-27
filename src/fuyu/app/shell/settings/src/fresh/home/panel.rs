@@ -1,7 +1,6 @@
 use app_kit::{
     Size, Theme, Tone,
     button::{Button, ButtonStyle},
-    context_menu::{MenuButton, MenuGroup, MenuItem, MenuSpec},
     text::Text,
 };
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role, StatefulInteractiveElement, Styled, Window, div};
@@ -40,18 +39,15 @@ impl FreshSettings {
                     });
                 }));
         }
-        let missing = board.saved.iter().filter(|item| !board.editable(&item.id) && !board.is_idle(&item.id, &self.known.facts.bar))
-            .map(|item| MenuItem::new(item.id.clone(), board.title(&item.id, lang))).collect::<Vec<_>>();
-        if !missing.is_empty() {
+        let missing = board.saved.iter().filter(|item| self.is_missing(item)).count();
+        if missing > 0 {
             let this = cx.weak_entity();
-            let label = Word::BarResetMissing.shared(lang);
-            head = head.child(MenuButton::new(("missing-items", revision), move |_, _| {
-                MenuSpec::new(Word::BarResetMissing.shared(lang), vec![MenuGroup::new(missing.clone())])
-            }).icon("unplug").size(Size::S).name(label.clone()).label(label.clone())
-                .on_pick(move |id, window, cx| {
+            head = head.child(Button::new(("clear-missing", revision), Word::BarClearMissing.text(lang).replace("{}", &missing.to_string()))
+                .icon("unplug").style(ButtonStyle::Ghost).size(Size::S)
+                .on_press(move |window, cx| {
                     let _ = this.update(cx, |this, cx| {
                         if revision == this.stage.revision {
-                            this.bar_action(&id, "reset-missing", window, cx);
+                            this.clear_missing(window, cx);
                         }
                     });
                 }));
@@ -88,7 +84,7 @@ impl FreshSettings {
             .map(|hint| Text::plain("hint", hint.shared(lang)).size(Size::S).paint(Tone::Dim));
         let detail = stage.detail.as_ref().and_then(|id| {
             let item = board.items.iter().find(|item| item.id == id.as_ref())?;
-            let text = format!("{} · {} · {id}", board.title(id, lang), board.source(item, stage.measured.as_ref(), lang));
+            let text = format!("{} · {}", board.title(id, lang), board.source(item, stage.measured.as_ref(), lang));
             let this = cx.weak_entity();
             Some(div().id("item-detail").role(Role::Status).aria_label(text.clone())
                 .flex().items_start().gap(theme.space(Size::S))
@@ -110,7 +106,6 @@ impl FreshSettings {
         panel.children(hint).children(detail).children(trouble)
             .children((stage.island.is_some() || !board.items.is_empty()).then(|| stage.order.clone()))
             .children((!stage.idle.is_empty() && !self.bare).then(|| div().w_full().pt(theme.space(Size::M)).child(self.form.clone())))
-            .children(self.topic_feedback(theme, cx))
             .into_any_element()
     }
 }

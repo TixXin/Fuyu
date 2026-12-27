@@ -17,7 +17,7 @@ use gpui::{
 use super::{FreshSettings, backup, pages};
 use crate::pages::{GENERAL, LAYOUT, LOOK, MARKET, TROUBLE};
 
-pub(super) const FORM_WIDTH: f32 = 880.0;
+pub(super) const FORM_WIDTH: f32 = 920.0;
 
 const AROUND_TOGGLE: f32 = 6.0;
 pub(super) const TOP: f32 = 20.0;

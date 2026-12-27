@@ -178,7 +178,7 @@ words! {
     KeysBack: "后退、前进", "Back and forward";
     KeysUp: "回上一层", "Go up one level";
     KeysUndo: "撤销刚才的改动", "Undo the last change";
-    TuckHint: "藏起来就是这样，鼠标移到图上看它滑出来", "This is the tucked island. Point at the picture to see it slide out";
+    TuckHint: "藏起来就是这样，把鼠标移到图的顶边看它滑出来", "This is the tucked island. Point at the top edge to see it slide out";
     AppsOpen: "正在开着的程序", "Open apps";
     AppsHelp: "点一下就加进上面的名单", "Press one to add it to the list above";
     AppsAdd: "加进名单", "Add to the list";
@@ -321,6 +321,7 @@ words! {
     BarAuto: "还原为自动", "Reset to automatic";
     BarResetAll: "全部还原", "Reset all";
     BarConfirmAll: "确认全部还原", "Confirm reset all";
+    BarClearMissing: "清掉不在的 {} 个", "Clear {} missing";
     BarResetMissing: "清掉不在的组件", "Clear missing items";
     BarSaving: "正在保存…", "Saving...";
     BarSaved: "已保存", "Saved";
