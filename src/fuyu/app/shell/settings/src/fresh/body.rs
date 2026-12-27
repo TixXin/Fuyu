@@ -49,9 +49,10 @@ impl FreshSettings {
         }
     }
 
-    fn special(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+    fn special(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
         Some(match self.at.as_ref() {
-            LOOK => self.themes(theme, cx),
+            LOOK => self.themes(theme, window, cx),
+            "panel" => self.to_tabs(theme, cx),
             MARKET => self.market_page(theme, cx),
             TROUBLE => self.trouble_page(theme, cx),
             backup::PAGE => self.backup_page(theme, cx),
@@ -64,7 +65,7 @@ impl FreshSettings {
         if self.at == LAYOUT {
             return self.places_page(theme, cx);
         }
-        let special = self.loaded.then(|| self.special(theme, cx)).flatten();
+        let special = self.loaded.then(|| self.special(theme, window, cx)).flatten();
         if self.bare && self.loaded && special.is_none() {
             return self.topic_empty(theme.lang, cx);
         }

@@ -236,7 +236,7 @@ impl RenderOnce for SideShell {
             .shadow(vec![inner.sheet_rim()])
             .overflow_hidden()
             .children(sheet);
-        let sheet = div().flex_1().min_w_0().h_full().pl(unit(margin(on_left))).pr(unit(margin(on_right))).pb(unit(gap)).child(scope(inner, card));
+        let sheet = div().flex_1().min_w_0().h_full().pl(unit(margin(on_left))).pr(unit(margin(on_right))).pb(unit(gap)).child(if slid > 0.5 { scope(inner, card).still() } else { scope(inner, card) });
         let (seen_left, seen_right) = if at_right { (on_left, on_right.max(slid)) } else { (on_left.max(slid), on_right) };
         let strip = match shut {
             Some(shut) => {

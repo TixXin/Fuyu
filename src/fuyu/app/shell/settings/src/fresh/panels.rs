@@ -89,7 +89,12 @@ impl Panels {
         let changed = cx.new(|cx| NavState::new("", cx));
         let search = cx.new(|cx| Input::new(looks(Word::Search, lang), window, cx));
         let heard = [
-            cx.subscribe_in(&menu, window, |this, _, NavPicked(page): &NavPicked, window, cx| this.go(page.clone(), window, cx)),
+            cx.subscribe_in(&menu, window, |this, _, NavPicked(page): &NavPicked, window, cx| {
+                if !window.last_input_was_keyboard() {
+                    this.sides.update(cx, |sides, cx| sides.close_drawer(cx));
+                }
+                this.go(page.clone(), window, cx);
+            }),
             cx.subscribe_in(&found, window, |this, _, NavPicked(id): &NavPicked, window, cx| {
                 this.follow(Panel::Search, id, window, cx);
             }),
@@ -254,6 +259,7 @@ impl Panels {
         let about = pages::about(lang, &self.layout);
         let tail = (panel == Panel::Changed).then(|| self.restore_tail(cx)).flatten();
         let back = self.back.clone();
+        let (wipe, has_query) = (self.back.clone(), !self.query.is_empty());
         move |on_right, _, cx| {
             let down = results.clone();
             let search = search.clone().map(|search| {
@@ -271,7 +277,19 @@ impl Panels {
                             });
                         }
                     })
-                    .child(search)
+                    .child(div().flex().items_center().gap(unit(4.0)).child(div().flex_1().min_w_0().child(search)).children(has_query.then(|| {
+                        let wipe = wipe.clone();
+                        Button::icon_only("wipe", "x", Word::ClearSearch.shared(lang)).style(ButtonStyle::Ghost).size(Size::S).on_press(move |window, cx| {
+                            let _ = wipe.update(cx, |this, cx| {
+                                this.panels.search.update(cx, |search, cx| {
+                                    search.set_text("", window, cx);
+                                    search.focus(window, cx);
+                                });
+                                this.panels.query = SharedString::default();
+                                this.panels.find(&this.known, true, cx);
+                            });
+                        })
+                    })))
             });
             let below = match (nothing, &nav) {
                 (Some((kind, title, hint)), _) => div()
@@ -313,10 +331,15 @@ impl Panels {
 }
 
 impl Panels {
+    pub(super) fn is_restoring(&self) -> bool {
+        self.panel == Panel::Changed && !self.restored.is_empty()
+    }
+
     fn restore_tail(&self, cx: &App) -> Option<impl Fn(&App) -> AnyElement + use<>> {
         let (lang, theme) = (self.lang, Theme::of(cx));
         let ids: Vec<_> = self.changes.iter().flat_map(|group| &group.items).map(|row| row.id.clone()).filter(|id| self.index.usual(id).is_some()).collect();
         let (undo, back) = (self.restored.len(), self.back.clone());
+        let skipped = self.changes.iter().flat_map(|group| &group.items).filter(|row| self.index.usual(&row.id).is_none()).count();
         if ids.is_empty() && undo == 0 {
             return None;
         }
@@ -333,6 +356,7 @@ impl Panels {
                             let _ = one.update(cx, |this, cx| this.undo_restore(window, cx));
                         }))
                 }))
+                .children((skipped > 0).then(|| div().px(theme.space(Size::S)).child(Text::plain("skipped", Word::RestoreSkipped.text(lang).replace("{}", &skipped.to_string())).size(Size::S).paint(Tone::Dim))))
                 .children((!ids.is_empty()).then(|| Button::new("restore-all", label).wide(true).icon("rotate-ccw").confirm(Word::RestoreAllAsk.shared(lang)).on_press(move |window, cx| {
                     let ids = ids.clone();
                     let _ = all.update(cx, |this, cx| this.restore(ids, window, cx));
@@ -418,6 +442,7 @@ impl FreshSettings {
 }
 
 const OPEN_GROUPS: usize = 8;
+const MANY: usize = 10;
 
 fn is_page(group: &NavSection) -> bool {
     matches!(group.items.as_slice(), [item] if pages::field_of(&item.id).is_none())
@@ -548,6 +573,10 @@ impl Render for Results {
             .px(unit(8.0)).pb(unit(8.0))
             .overflow_y_scroll()
             .track_scroll(&self.scroll);
+        let total: usize = self.groups.iter().map(|group| group.items.len()).sum();
+        if total > MANY {
+            list = list.child(div().flex_none().px(theme.space(Size::M)).py(theme.space(Size::S)).child(Text::plain("total", Word::SearchTotal.text(theme.lang).replace("{}", &total.to_string())).size(Size::S).paint(Tone::Dim)));
+        }
         for (at, group) in self.groups.iter().enumerate() {
             if is_page(group) {
                 let item = NavItem { icon: group.icon.clone(), ..group.items[0].clone() };

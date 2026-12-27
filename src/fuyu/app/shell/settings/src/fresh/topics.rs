@@ -55,12 +55,15 @@ impl FreshSettings {
         let now = self.known.now(lang);
         let mut sections: Vec<_> = pages::sources(&self.at).iter().filter_map(|id| old::find(id)).flat_map(|page| page.sections(&now)).collect();
         for section in &mut sections {
-            section.fields.retain(|field| !pages::is_placed_at_home(&field.key) && !Self::is_in_about_head(&field.key));
+            section.fields.retain(|field| !pages::is_placed_at_home(&field.key) && !Self::is_in_about_head(&field.key) && (self.at != SHORTCUTS || !pages::is_paging(&field.key)));
+        }
+        if self.at == pages::BEHAVIOR && let Some(keys) = old::find(SHORTCUTS) {
+            sections.extend(keys.sections(&now).into_iter().map(|mut section| {
+                section.fields.retain(|field| pages::is_paging(&field.key));
+                section
+            }));
         }
         sections.retain(|section| !section.fields.is_empty());
-        if self.at == SHORTCUTS {
-            sections.sort_by_key(|section| section.fields.iter().any(|field| field.key == crate::row::key("arrows")));
-        }
         sections
     }
 
@@ -160,7 +163,7 @@ impl FreshSettings {
         }));
     }
 
-    fn remember(&mut self, key: SharedString, title: SharedString, from: Option<Value>, cx: &mut Context<Self>) {
+    pub(super) fn remember(&mut self, key: SharedString, title: SharedString, from: Option<Value>, cx: &mut Context<Self>) {
         self.topics.done = Some(Done { page: self.at.clone(), key, title, from, undone: false });
         cx.notify();
     }
@@ -265,7 +268,7 @@ impl FreshSettings {
         let message: SharedString = format!("{} · {}", done.title, word.text(lang)).into();
         let this = cx.weak_entity();
         let undo = (!done.undone && done.from.is_some()).then(|| {
-            Button::new("undo-topic", Word::UndoSetting.shared(lang)).size(Size::S).shortcut("Ctrl+Z").on_press(move |window, cx| {
+            Button::new("undo-topic", Word::UndoSetting.shared(lang)).size(Size::S).shortcut(if self.panels.is_restoring() { "" } else { "Ctrl+Z" }).on_press(move |window, cx| {
                 let _ = this.update(cx, |this, cx| this.undo_topic(window, cx));
             })
         });
@@ -292,6 +295,19 @@ impl FreshSettings {
         });
         let tiles = links.enumerate().map(|(at, link)| div().flex_1().min_w(unit(200.0)).child(Stack::new(("inside", at)).fill(Fill::Card).child(link)));
         Some(div().w_full().flex().flex_wrap().gap(theme.space(Size::M)).children(tiles).into_any_element())
+    }
+
+    pub(super) fn to_tabs(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+        let this = cx.weak_entity();
+        let entry = Entry::new("to-tabs", Word::TabsTitle.shared(theme.lang)).icon("house").note(Word::TabsAtHome.shared(theme.lang))
+            .after(Icon::new("chevron-right").size(Size::S).paint(Tone::Dim))
+            .on_press(move |window, cx| {
+                let _ = this.update(cx, |this, cx| {
+                    this.enter(pages::HOME.into(), window, cx);
+                    this.show_stage(true, window, cx);
+                });
+            });
+        Stack::new("to-tabs").fill(Fill::Card).child(entry).into_any_element()
     }
 
     pub(super) fn topic_empty(&self, lang: Lang, cx: &Context<Self>) -> AnyElement {

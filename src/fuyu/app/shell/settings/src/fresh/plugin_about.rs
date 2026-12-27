@@ -6,9 +6,10 @@ use app_kit::{
     stack::{Fill, Stack},
     text::Text,
     time_text::{Clock, TimeText},
+    toast::Toast,
     unit,
 };
-use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div};
+use gpui::{AnyElement, AppContext, Context, IntoElement, ParentElement, SharedString, Styled, Window, div};
 
 use super::{FreshSettings, body::headed};
 use crate::{Act, Card, Word, spec::said, window::plugins::did};
@@ -28,6 +29,38 @@ fn row(at: usize, trace: &Trace, theme: &Theme) -> AnyElement {
 }
 
 impl FreshSettings {
+    fn uninstall(&mut self, plugin: String, keep_data: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.busy.contains_key(&plugin) {
+            return;
+        }
+        let lang = Theme::of(cx).lang;
+        let title = self.known.facts.card(&plugin).map_or_else(|| plugin.clone().into(), |card| said(&card.title, lang));
+        self.busy.insert(plugin.clone(), true);
+        self.problem = None;
+        cx.notify();
+        let (source, id) = (std::sync::Arc::clone(&self.source), plugin.clone());
+        cx.spawn_in(window, async move |this, cx| {
+            let done = cx.background_spawn(async move { source.act(&id, Act::Uninstall { keep_data }).await }).await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.busy.remove(&plugin);
+                match done {
+                    Ok(()) => {
+                        if super::pages::plugin_of(&this.at) == Some(plugin.as_str()) && let Some(above) = this.parent() {
+                            this.enter(above.into(), window, cx);
+                        }
+                        let handle = window.window_handle();
+                        let words = Word::Uninstalled.text(lang).replace("{}", &title);
+                        cx.defer(move |cx| {
+                            Toast::new("uninstalled", words).show_over(handle, cx);
+                        });
+                    }
+                    Err(why) => this.say_problem(Word::NotDone, &format!("{title} · {why}"), cx),
+                }
+                this.reload(cx);
+            });
+        }).detach();
+    }
+
     fn plugin_update(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         let lang = theme.lang;
         let good = self.known.facts.shop.as_ref()?.goods.iter().find(|good| good.id == card.plugin && good.can_update)?;
@@ -90,13 +123,7 @@ impl FreshSettings {
                 .disabled(self.busy.contains_key(&card.plugin))
                 .on_press(move |window, cx| {
                     let plugin = plugin.clone();
-                    let _ = this.update(cx, |this, cx| {
-                        let id = plugin.clone();
-                        this.do_in_market(Some(plugin), move |source| source.act(&id, Act::Uninstall { keep_data }), cx);
-                        if let Some(above) = this.parent() {
-                            this.enter(above.into(), window, cx);
-                        }
-                    });
+                    let _ = this.update(cx, |this, cx| this.uninstall(plugin, keep_data, window, cx));
                 })
         };
         div().w_full().flex().flex_wrap().gap(theme.space(Size::S))
@@ -114,7 +141,7 @@ impl FreshSettings {
     }
 
     pub(super) fn plugin_off(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
-        if !matches!(card.status, Status::Off { .. }) || !app_kernel::supports_runtime(card.runtime) {
+        if matches!(card.status, Status::Off { why: Some(app_kernel::Why::Faults { .. }) }) || !matches!(card.status, Status::Off { .. }) || !app_kernel::supports_runtime(card.runtime) {
             return None;
         }
         let (this, plugin) = (cx.weak_entity(), card.plugin.clone());

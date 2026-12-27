@@ -244,6 +244,10 @@ impl Index {
                     if let Some(home) = index.pages.iter().position(|page| page.id == super::HOME) {
                         index.rows(source.id, home, at_home, &mut changes);
                     }
+                    let paging = Section { title: section.title.clone(), fields: section.fields.extract_if(.., |field| super::is_paging(&field.key)).collect(), ..Section::default() };
+                    if let Some(behavior) = index.pages.iter().position(|page| page.id == super::BEHAVIOR) {
+                        index.rows(source.id, behavior, paging, &mut changes);
+                    }
                     index.rows(source.id, at, section, &mut changes);
                 }
             }

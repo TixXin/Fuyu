@@ -47,7 +47,7 @@ impl FreshSettings {
             let label = Word::BarResetMissing.shared(lang);
             head = head.child(MenuButton::new(("missing-items", revision), move |_, _| {
                 MenuSpec::new(Word::BarResetMissing.shared(lang), vec![MenuGroup::new(missing.clone())])
-            }).icon("unplug").size(Size::S).name(label.clone())
+            }).icon("unplug").size(Size::S).name(label.clone()).label(label.clone())
                 .on_pick(move |id, window, cx| {
                     let _ = this.update(cx, |this, cx| {
                         if revision == this.stage.revision {

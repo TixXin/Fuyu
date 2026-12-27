@@ -34,6 +34,7 @@ const SHORTEST: f32 = 128.0;
 const SHARE: f32 = 0.62;
 const RESERVE: f32 = 298.0;
 const SHORT: f32 = 450.0;
+const WIDEST: f32 = 1080.0;
 const LONGEST: u32 = 2048;
 const OPEN: &str = "open";
 const CLOSED: &str = "closed";
@@ -220,12 +221,12 @@ impl FreshSettings {
             });
         let desk = div().relative().flex_none().px(unit(SideShell::INSET))
             .pt(unit(if sheet < 450.0 { 12.0 } else { 24.0 }))
-            .child(div().relative().child(card).child(self.landing_watch(window, cx))).child(wheel);
+            .child(div().relative().w_full().max_w(unit(WIDEST)).mx_auto().child(card).child(self.landing_watch(window, cx))).child(wheel);
         let bottom = if sheet < 450.0 { theme.space(Size::M) } else { unit(SideShell::INSET) };
         let editor = div().id("home-items").mt(theme.space(Size::M)).flex_1().min_h_0().w_full()
             .overflow_y_scroll().track_scroll(&self.scroll)
-            .child(div().px(unit(SideShell::INSET)).pt(theme.space(Size::M)).pb(bottom)
-                .child(if is_open { self.tabs_panel(theme, window, cx) } else { self.items_panel(theme, window, cx) }));
+            .child(div().px(unit(SideShell::INSET)).pt(theme.space(Size::M)).pb(bottom).child(div().w_full().max_w(unit(WIDEST)).mx_auto()
+                .child(if is_open { self.tabs_panel(theme, window, cx) } else { self.items_panel(theme, window, cx) })));
         let this = cx.weak_entity();
         let measured = canvas(|_, _, _| (), move |_, (), window, cx| {
             let changed = this.read_with(cx, |view, cx| {

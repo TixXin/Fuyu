@@ -2,11 +2,11 @@ use app_kit::{
     Size, Theme, Tone,
     button::{Button, ButtonStyle},
     look_card::{Colors, LookCard},
+    side_shell::SideShell,
     text::Text,
-    unit,
 };
 use app_shell_core::settings::{LookSettings, PRESETS, Preset};
-use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, Window, div};
+use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role, StatefulInteractiveElement, Styled, Window, div};
 
 use super::FreshSettings;
 use crate::{Source, Word, row::say};
@@ -36,6 +36,28 @@ fn write(source: &dyn Source, look: impl FnOnce(&mut LookSettings), radius: f64)
     Ok(())
 }
 
+fn put_back(now: &mut LookSettings, before: &LookSettings) {
+    now.shade = before.shade;
+    now.accent_from_system = before.accent_from_system;
+    now.accent = before.accent;
+    now.base = before.base;
+    now.ink = before.ink;
+    now.face = before.face;
+    now.font.clone_from(&before.font);
+}
+
+fn columns(window: &Window) -> u16 {
+    let one = f32::from(window.rem_size()) / 16.0;
+    let wide = f32::from(window.viewport_size().width) / one;
+    let sheet = if wide < 712.0 { wide } else { wide - SideShell::SIDE };
+    match (sheet - SideShell::INSET * 2.0).min(super::body::FORM_WIDTH) {
+        wide if wide >= 660.0 => 6,
+        wide if wide >= 460.0 => 4,
+        wide if wide >= 340.0 => 3,
+        _ => 2,
+    }
+}
+
 impl FreshSettings {
     fn put_on(&mut self, preset: &'static Preset, window: &mut Window, cx: &mut Context<Self>) {
         let before = Worn { look: self.known.look.shown.clone(), radius: self.known.island.corner_radius };
@@ -44,7 +66,7 @@ impl FreshSettings {
         }
         self.known.look.shown.wear(preset);
         self.known.island.corner_radius = preset.radius;
-        self.worn = Some(before);
+        self.worn.get_or_insert(before);
         self.changes += 1;
         self.problem = None;
         self.send(Box::new(move |source| write(source, |look| look.wear(preset), preset.radius).map(|()| None)), cx);
@@ -55,16 +77,16 @@ impl FreshSettings {
 
     fn take_off(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(Worn { look, radius }) = self.worn.take() else { return };
-        self.known.look.shown = look.clone();
+        put_back(&mut self.known.look.shown, &look);
         self.known.island.corner_radius = radius;
         self.changes += 1;
-        self.send(Box::new(move |source| write(source, |now| *now = look, radius).map(|()| None)), cx);
+        self.send(Box::new(move |source| write(source, |now| put_back(now, &look), radius).map(|()| None)), cx);
         self.fill(window, cx);
         self.reload(cx);
         cx.notify();
     }
 
-    pub(super) fn themes(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn themes(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let look = &self.known.look.shown;
         let fonts = &self.known.facts.fonts;
@@ -72,7 +94,7 @@ impl FreshSettings {
         let cards = PRESETS.iter().map(|preset| {
             let this = cx.weak_entity();
             let colors = Colors { base: preset.base.unwrap_or(USUAL.base), accent: preset.accent.unwrap_or(USUAL.accent) };
-            div().flex_1().min_w(unit(112.0)).child(LookCard::new(preset.id, say(preset.name, lang), colors)
+            div().min_w_0().child(LookCard::new(preset.id, say(preset.name, lang), colors)
                 .family(preset.face.family(fonts))
                 .radius(preset.radius as f32)
                 .picked(worn.is_some_and(|worn| worn.id == preset.id))
@@ -93,7 +115,7 @@ impl FreshSettings {
             .child(div().flex_1())
             .children(undo);
         div().w_full().flex().flex_col().gap(theme.space(Size::Xs)).child(head)
-            .child(div().w_full().flex().flex_wrap().gap(theme.space(Size::Xs)).children(cards))
+            .child(div().id("theme-cards").role(Role::RadioGroup).aria_label(Word::Themes.shared(lang)).w_full().grid().grid_cols(columns(window)).gap(theme.space(Size::Xs)).children(cards))
             .into_any_element()
     }
 }

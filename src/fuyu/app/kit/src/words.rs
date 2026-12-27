@@ -82,6 +82,17 @@ impl Lang {
         }
     }
 
+    pub(crate) fn placed_of(self, on: usize, all: usize) -> String {
+        match self {
+            Self::Zh if on == 0 => "没放".to_owned(),
+            Self::En if on == 0 => "None".to_owned(),
+            Self::Zh if on == all => format!("{all} 个都放了"),
+            Self::En if on == all => format!("All {all}"),
+            Self::Zh => format!("放了 {on} 个"),
+            Self::En => format!("{on} of {all}"),
+        }
+    }
+
     pub(crate) fn some_of(self, on: usize, all: usize) -> String {
         match self {
             Self::Zh => format!("{all} 个里开了 {on} 个"),

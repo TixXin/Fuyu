@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 use app_kernel::Preferences;
 use app_kit::{
-    Lang, Size, Theme, Tone,
+    Ground, Lang, Size, Theme, Tone,
     button::{Button, ButtonStyle},
     stack::{Fill, Stack},
     text::Text,
@@ -145,6 +145,9 @@ impl FreshSettings {
                         this.say_carry(if is_undo { Word::CarryUndone } else { Word::CarryApplied }, Tone::Good, cx);
                     }
                     Err(why) => this.say_problem(Word::NotSaved, &why, cx),
+                }
+                if let Some(ground) = this.kept.get::<String>(GROUND).ok().flatten().and_then(|id| Ground::find(&id)) {
+                    this.ground = ground;
                 }
                 this.reload(cx);
             });

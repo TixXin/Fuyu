@@ -18,6 +18,7 @@ const ROUND: f32 = 22.0;
 const WIDEST: f32 = 220.0;
 const FOLDED: usize = 14;
 const NOTE_FIRST: f32 = 40.0;
+const NOTE_LEAST: f32 = 26.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TrayKind {
@@ -62,7 +63,7 @@ fn dressed(theme: &Theme, first: Option<AnyElement>, lead: Option<AnyElement>, n
         .children(lead.map(|lead| div().flex_none().child(lead)))
         .child(div().min_w_0().truncate().sized(theme, Size::M).child(name))
         .children(note.map(|note| {
-            let mut made = div().min_w_0().truncate().sized(theme, Size::Xs).text_color(theme.colors.dim).child(note);
+            let mut made = div().min_w(unit(NOTE_LEAST)).truncate().sized(theme, Size::Xs).text_color(theme.colors.dim).child(note);
             made.style().flex_shrink = Some(NOTE_FIRST);
             made
         }))
