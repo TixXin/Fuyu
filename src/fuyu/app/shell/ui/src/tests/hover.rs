@@ -1,6 +1,6 @@
 use app_shell_core::{
     arbiter::{attention::Cause, banner::Closed, desk::Reply, lane::Lane},
-    bar::room::WidthMode,
+    bar::{items::{Placement, Zone}, room::WidthMode},
     open::{
         collapse::Trigger,
         heading::{Heading, Sample},
@@ -211,6 +211,136 @@ fn crowded_items() -> Vec<TrailEntry> {
         ..trail(key, Some("b"))
     });
     entries.to_vec()
+}
+
+fn sixty(cx: &mut TestAppContext) -> (Bench<'_>, Vec<TrailEntry>) {
+    let entries: Vec<_> = (1..=60)
+        .map(|rank| TrailEntry {
+            key: format!("button-{rank}").into(),
+            plugin: format!("source-{rank}").into(),
+            name: format!("name {rank}").into(),
+            rank,
+            ..trail("seed", Some(if rank == 60 { "c" } else { "b" }))
+        })
+        .collect();
+    let settings = IslandSettings {
+        trigger: Trigger::Click,
+        bar_items: entries.iter().map(|entry| Placement {
+            in_more: true,
+            ..Placement::new(&entry.key, Zone::Right)
+        }).collect(),
+        ..IslandSettings::default()
+    };
+    let mut bench = bench_with(cx, settings);
+    bench.cx.simulate_scale_factor_change(1.25);
+    bench.cx.simulate_resize(gpui::size(px(1000.0), px(240.0)));
+    put(&mut bench, entries.clone());
+    bench.wait(1_000);
+    let chip = "还有 60 项没放下";
+    let place = middle(&mut bench, chip);
+    bench.move_to(place);
+    bench.press(chip);
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Card);
+    bench.deeds();
+    (bench, entries)
+}
+
+fn last_row(bench: &mut Bench<'_>) {
+    let (_, top, _, bottom) = bench.sides("name 60：some words").unwrap();
+    assert!(top >= 0.0 && bottom <= 240.0 && bottom - top >= 33.0);
+}
+
+fn activations(bench: &Bench<'_>) -> Vec<Deed> {
+    bench.deeds().into_iter().filter(|deed| matches!(deed, Deed::TrailPressed { .. })).collect()
+}
+
+#[gpui::test]
+fn the_last_overflow_item_is_reachable_by_wheel(cx: &mut TestAppContext) {
+    let (mut bench, _) = sixty(cx);
+    let first = middle(&mut bench, "name 1：some words");
+    bench.wheel(first, -4_000.0);
+    last_row(&mut bench);
+    bench.press("name 60：some words");
+    assert_eq!(activations(&bench), [pressed("button-60")]);
+    assert_eq!(bench.active().as_deref(), Some("c"));
+}
+
+#[gpui::test]
+fn overflow_navigation_keeps_the_panel_closed_until_enter(cx: &mut TestAppContext) {
+    let (mut bench, _) = sixty(cx);
+    bench.keys("down home end up down");
+    assert_eq!(bench.face(), Face::Card);
+    last_row(&mut bench);
+    bench.press_key("enter");
+    assert_eq!(activations(&bench), [pressed("button-60")]);
+    assert_eq!(bench.active().as_deref(), Some("c"));
+}
+
+#[gpui::test]
+fn shrinking_overflow_tracks_the_key_but_cancels_a_pending_press(cx: &mut TestAppContext) {
+    let (mut bench, entries) = sixty(cx);
+    bench.keys("end space");
+    put(&mut bench, entries[55..].to_vec());
+    bench.wait(1_000);
+    let keystroke = gpui::Keystroke::parse("space").unwrap();
+    bench.cx.simulate_event(gpui::KeyUpEvent { keystroke });
+    assert!(activations(&bench).is_empty());
+    last_row(&mut bench);
+    bench.press_key("space");
+    assert_eq!(activations(&bench), [pressed("button-60")]);
+}
+
+#[gpui::test]
+fn removing_all_overflow_items_dismisses_the_list(cx: &mut TestAppContext) {
+    let (mut bench, _) = sixty(cx);
+    bench.keys("end");
+    put(&mut bench, Vec::new());
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Bar);
+    assert!(!bench.shows("没放下的项目"));
+    assert!(activations(&bench).is_empty());
+}
+
+#[gpui::test]
+fn stopping_a_source_during_a_click_cannot_open_the_replacement(cx: &mut TestAppContext) {
+    let (mut bench, _) = sixty(cx);
+    bench.keys("end");
+    let at = middle(&mut bench, "name 60：some words");
+    bench.move_to(at);
+    let plain = gpui::Modifiers::default();
+    bench.cx.simulate_mouse_down(at, gpui::MouseButton::Left, plain);
+    bench.ask(|island, window, cx| island.plugin_stopped("source-60", window, cx));
+    bench.redraw();
+    bench.cx.simulate_mouse_up(at, gpui::MouseButton::Left, plain);
+    assert!(activations(&bench).is_empty());
+    assert_eq!(bench.face(), Face::Card);
+    bench.keys("escape");
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Bar);
+    assert!(bench.shows("还有 59 项没放下"));
+}
+
+#[gpui::test]
+fn escape_restores_the_more_button_in_an_active_window(cx: &mut TestAppContext) {
+    let (mut bench, _) = sixty(cx);
+    bench.keys("escape");
+    bench.wait(1_000);
+    bench.cx.update(|window, _| window.activate_window());
+    let at = middle(&mut bench, "还有 60 项没放下");
+    bench.move_to(at);
+    let plain = gpui::Modifiers::default();
+    bench.cx.simulate_mouse_down(at, gpui::MouseButton::Left, plain);
+    let trigger = bench.cx.update(|window, cx| window.focused(cx).unwrap());
+    bench.cx.simulate_mouse_up(at, gpui::MouseButton::Left, plain);
+    bench.wait(1_000);
+    bench.keys("end");
+    assert!(!bench.cx.update(|window, _| trigger.is_focused(window)));
+    bench.keys("escape");
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Bar);
+    assert!(bench.cx.update(|window, _| trigger.is_focused(window)));
+    assert!(activations(&bench).is_empty());
 }
 
 #[gpui::test]
