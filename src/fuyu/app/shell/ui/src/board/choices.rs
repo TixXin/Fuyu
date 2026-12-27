@@ -1,5 +1,5 @@
 use app_kit::{
-    Lang, Theme,
+    Lang, Size, Theme,
     badge::Keys,
     context_menu::{MenuGroup, MenuItem, MenuSpec},
 };
@@ -7,17 +7,77 @@ use app_shell_core::board::{
     size::WidgetSize,
     target::{nudged, to_page},
 };
-use gpui::{Bounds, Context, Pixels, SharedString, Window};
+use gpui::{App, Bounds, Context, Pixels, SharedString, Window};
 
 use super::{
-    Board, BoardDeed,
+    Board, BoardDeed, Mode,
     words::{Word, size},
 };
+use crate::island::now;
 
 const SEARCH_FROM: usize = 9;
 
+pub(super) struct Owner {
+    id: String,
+    plugin: String,
+    widget: String,
+    index: usize,
+    turn: usize,
+    pub(super) rem: Pixels,
+    actions: Vec<MenuGroup>,
+}
+
+impl Owner {
+    fn visible(&self, board: &Board, cx: &App) -> bool {
+        let Some(index) = board.layout.index(&self.id) else {
+            return false;
+        };
+        let item = &board.layout.items[index];
+        if item.plugin != self.plugin
+            || item.widget != self.widget
+            || index != self.index
+            || board.turned != self.turn
+            || board.hand.carried().is_some()
+        {
+            return false;
+        }
+        let plan = board.plan();
+        let view = board.view_height();
+        if plan.page_of(index) != board.page || board.room.width <= 0.0 || view <= 0.0 {
+            return false;
+        }
+        if board.deepest() == 0.0 {
+            return true;
+        }
+        let frame = plan.frame(index);
+        let top = frame.top * plan.grid.scale;
+        let height = frame.height * plan.grid.scale;
+        let theme = Theme::of(cx);
+        let pixels = |rem: gpui::Rems| f64::from(f32::from(rem.to_pixels(self.rem)));
+        let inset = pixels(theme.space(Size::Xs));
+        let title = inset + pixels(theme.control_height(Size::Xs));
+        let needed = title.max((height * 2.0 / 3.0).min(view));
+        let clear = |y: f64| y + inset >= board.down && y + needed <= board.down + view + 0.5;
+        let drawn = board.spots.get(&self.id).map_or(top, |spot| {
+            spot.top + board.glides.offset(&self.id, board.length(cx), now(cx)).1
+        });
+        clear(top) && clear(drawn)
+    }
+}
+
 fn item(id: &'static str, icon: &'static str, word: Word, lang: Lang) -> MenuItem {
     MenuItem::new(id, word.shared(lang)).icon(icon)
+}
+
+fn removal_hint(name: &str, number: usize, lang: Lang) -> SharedString {
+    let mut short: String = name.chars().take(16).collect();
+    if short.len() < name.len() {
+        short.push('…');
+    }
+    match lang {
+        Lang::Zh => format!("第 {number} 个 · {short}").into(),
+        Lang::En => format!("#{number} · {short}").into(),
+    }
 }
 
 fn ids(key: &str) -> Option<(&str, &str)> {
@@ -41,10 +101,9 @@ impl Board {
         )
     }
 
-    fn for_widget(&self, id: &str, lang: Lang) -> Vec<MenuGroup> {
-        let Some(shown) = self.layout.item(id) else {
-            return Vec::new();
-        };
+    fn for_widget(&self, index: usize, name: &str, lang: Lang) -> Vec<MenuGroup> {
+        let shown = &self.layout.items[index];
+        let id = shown.id.as_str();
         let mut groups = Vec::new();
         let offered = self.sizes_of(id);
         if offered.len() > 1 {
@@ -85,6 +144,7 @@ impl Board {
         if self.is_editing {
             last.push(
                 item("remove", "trash-2", Word::Remove, lang)
+                    .hint(removal_hint(name, index + 1, lang))
                     .shortcut(Keys::in_window("Delete").shown())
                     .danger(),
             );
@@ -95,18 +155,7 @@ impl Board {
         groups
     }
 
-    pub(super) fn open_menu(
-        &mut self,
-        id: Option<&str>,
-        place: Bounds<Pixels>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(menu) = self.menu().cloned() else {
-            return;
-        };
-        let lang = Theme::of(cx).lang;
-        let mut groups = id.map(|id| self.for_widget(id, lang)).unwrap_or_default();
+    fn menu_spec(&self, name: SharedString, mut groups: Vec<MenuGroup>, lang: Lang) -> MenuSpec {
         let mut whole = Vec::new();
         if !self.kinds.is_empty() {
             whole.push(item("add", "plus", Word::Add, lang).inside(vec![self.addable()]));
@@ -117,10 +166,62 @@ impl Board {
             item("edit", "layout-grid", Word::Edit, lang)
         });
         groups.push(MenuGroup::new(whole));
-        let name = id.map_or_else(|| Word::Board.shared(lang), |id| self.name_of(id));
-        self.menu_for = id.map(str::to_owned);
-        let spec = MenuSpec::new(name, groups);
+        MenuSpec::new(name, groups)
+    }
+
+    pub(super) fn check_menu(&mut self, cx: &mut Context<Self>) {
+        let Some(mut owner) = self.menu_for.take() else {
+            return;
+        };
+        if !owner.actions.is_empty() && !owner.visible(self, cx) {
+            let mut actions = std::mem::take(&mut owner.actions);
+            if let Some(menu) = self.menu().filter(|menu| menu.read(cx).is_open()) {
+                for item in actions.iter_mut().flat_map(|group| &mut group.items) {
+                    item.disabled = true;
+                }
+                let lang = Theme::of(cx).lang;
+                let spec = self.menu_spec(Word::Board.shared(lang), actions, lang);
+                menu.update(cx, |menu, cx| menu.respec(spec, cx));
+            }
+        }
+        self.menu_for = Some(owner);
+    }
+
+    pub(super) fn open_menu(
+        &mut self,
+        id: Option<&str>,
+        place: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(menu) = self.start_menu(false, window, cx) else {
+            return;
+        };
+        let lang = Theme::of(cx).lang;
+        let spec = if let Some(id) = id {
+            let Some(index) = self.layout.index(id) else {
+                return;
+            };
+            let shown = &self.layout.items[index];
+            let name = self
+                .kind_of(id)
+                .map_or_else(|| Word::GoneShort.shared(lang), |kind| kind.title.clone());
+            let actions = self.for_widget(index, &name, lang);
+            self.menu_for = Some(Owner {
+                id: id.to_owned(),
+                plugin: shown.plugin.clone(),
+                widget: shown.widget.clone(),
+                index,
+                turn: self.turned,
+                rem: window.rem_size(),
+                actions: actions.clone(),
+            });
+            self.menu_spec(name, actions, lang)
+        } else {
+            self.menu_spec(Word::Board.shared(lang), Vec::new(), lang)
+        };
         menu.update(cx, |menu, cx| menu.open(spec, place, window, cx));
+        self.check_menu(cx);
     }
 
     pub(super) fn open_adding(
@@ -129,12 +230,11 @@ impl Board {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(menu) = self.menu().cloned() else {
+        let Some(menu) = self.start_menu(true, window, cx) else {
             return;
         };
         let mut spec = MenuSpec::new(Word::Add.shared(Theme::of(cx).lang), vec![self.addable()]);
         spec.search = self.kinds.len() >= SEARCH_FROM;
-        self.menu_for = None;
         menu.update(cx, |menu, cx| menu.toggle(spec, place, window, cx));
     }
 
@@ -144,7 +244,14 @@ impl Board {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.is_picture() {
+        let Mode::Island { bound, picked: heard, .. } = &mut self.mode else {
+            return;
+        };
+        if *bound != window.window_handle() || heard.take().is_none() {
+            return;
+        }
+        let owner = self.menu_for.take();
+        if !self.is_shown || !self.focus.is_rendered(window) {
             return;
         }
         if let Some((plugin, widget)) = picked.strip_prefix("add:").and_then(ids) {
@@ -166,18 +273,25 @@ impl Board {
             "done" => return self.edit(false, cx),
             _ => {}
         }
-        let Some(id) = self.menu_for.take() else {
+        let Some(owner) = owner.filter(|owner| !owner.actions.is_empty() && owner.visible(self, cx)) else {
             return;
         };
+        let id = owner.id;
         if let Some(size) = picked.strip_prefix("size:").and_then(WidgetSize::named) {
-            return self.resize(&id, size, cx);
+            if self.sizes_of(&id).contains(&size) {
+                self.resize(&id, size, cx);
+            }
+            return;
         }
         match picked.as_ref() {
+            "settings" if self.kind_of(&id).is_some_and(|kind| kind.settings) => {
+                self.tell(BoardDeed::Settings { id: id.into() }, cx)
+            }
+            _ if !self.is_editing => {}
             "earlier" => self.nudge(&id, false, cx),
             "later" => self.nudge(&id, true, cx),
             "page-back" => self.send(&id, false, cx),
             "page-on" => self.send(&id, true, cx),
-            "settings" => self.tell(BoardDeed::Settings { id: id.into() }, cx),
             "remove" => self.remove(&id, cx),
             _ => {}
         }
