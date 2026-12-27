@@ -1,4 +1,5 @@
 mod notice;
+mod plugin;
 mod target;
 #[cfg(test)]
 mod tests;
@@ -12,6 +13,7 @@ use tokio::sync::watch;
 
 pub use super::notice_edit::NoticeValue;
 pub use notice::{NoticeAction, NoticeChange, NoticeCompletion, NoticeRecord, NoticeRequest};
+pub use plugin::{PluginCompletion, PluginRequest, PluginSaveRecord};
 pub use target::{LookField, PluginLocation, SaveTarget};
 
 #[derive(Debug)]
@@ -19,6 +21,7 @@ struct Completion {
     revision: u64,
     outcome: SaveOutcome,
     notice: Option<NoticeCompletion>,
+    plugin: Option<PluginCompletion>,
 }
 
 #[derive(Debug)]
@@ -27,6 +30,7 @@ struct Order {
     number: u64,
     retry_field: Option<RetryField>,
     notice: Option<(NoticeAction, NoticeChange)>,
+    plugin: Option<plugin::Installation>,
     superseded: AtomicBool,
     completion: OnceLock<Completion>,
 }
@@ -201,7 +205,13 @@ impl State {
             .map(|entry| entry.target.clone())
     }
 
-    fn finish(&mut self, id: &SaveId, outcome: SaveOutcome, notice: Option<NoticeCompletion>) {
+    fn finish(
+        &mut self,
+        id: &SaveId,
+        outcome: SaveOutcome,
+        notice: Option<NoticeCompletion>,
+        plugin: Option<PluginCompletion>,
+    ) {
         self.revise().finish(id, outcome);
         let revision = self.view.snapshot.revision;
         self.view.completed_revision = revision;
@@ -215,7 +225,7 @@ impl State {
                 retry.reload_revision = revision;
             }
         }
-        let _ = id.0.completion.set(Completion { revision, outcome, notice });
+        let _ = id.0.completion.set(Completion { revision, outcome, notice, plugin });
     }
 }
 
@@ -284,7 +294,7 @@ impl SaveIssues {
     }
 
     pub fn acknowledge(&self, id: &SaveId) -> bool {
-        self.acknowledge_locked(self.0.lock(), id)
+        id.0.plugin.is_none() && self.acknowledge_locked(self.0.lock(), id)
     }
 
     pub fn acknowledge_shown(&self, shown: &Arc<SaveSnapshot>, id: &SaveId) -> bool {
@@ -369,9 +379,19 @@ impl SaveWindow {
 
     fn begin_locked(
         &self,
+        state: MutexGuard<'_, State>,
+        target: SaveTarget,
+        notice: Option<(NoticeAction, NoticeChange)>,
+    ) -> SaveRequest {
+        self.register(state, target, notice, None)
+    }
+
+    fn register(
+        &self,
         mut state: MutexGuard<'_, State>,
         target: SaveTarget,
         notice: Option<(NoticeAction, NoticeChange)>,
+        plugin: Option<plugin::Installation>,
     ) -> SaveRequest {
         state.number += 1;
         let retry_field = match &target {
@@ -387,6 +407,7 @@ impl SaveWindow {
             number: state.number,
             retry_field,
             notice,
+            plugin,
             superseded: AtomicBool::new(false),
             completion: OnceLock::new(),
         }));
@@ -413,9 +434,13 @@ impl SaveRequest {
     }
 
     fn complete(&mut self, outcome: SaveOutcome, notice: Option<NoticeCompletion>) {
+        self.settle(outcome, notice, None);
+    }
+
+    fn settle(&mut self, outcome: SaveOutcome, notice: Option<NoticeCompletion>, plugin: Option<PluginCompletion>) {
         if let Some(issues) = self.issues.take() {
             let mut state = issues.0.lock();
-            state.finish(&self.id, outcome, notice);
+            state.finish(&self.id, outcome, notice, plugin);
             issues.0.publish(state);
         }
     }
@@ -424,6 +449,7 @@ impl SaveRequest {
 impl Drop for SaveRequest {
     fn drop(&mut self) {
         let notice = self.id.0.notice.map(|_| NoticeCompletion::Abandoned);
-        self.complete(SaveOutcome::Unknown, notice);
+        let plugin = self.id.0.plugin.as_ref().map(|_| PluginCompletion::Unknown);
+        self.settle(SaveOutcome::Unknown, notice, plugin);
     }
 }
