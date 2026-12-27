@@ -19,6 +19,10 @@ use crate::{
     shoot::{ROOM, STATES, Set},
 };
 
+thread_local! {
+    pub static CURSOR: std::cell::Cell<Option<app_shell_native::Point>> = const { std::cell::Cell::new(None) };
+}
+
 #[derive(Clone, Copy)]
 pub enum Scene {
     Original(Set),
@@ -80,6 +84,12 @@ const EXTRA: &[(&str, &str, Scene)] = &[
     ("edges", "right-panel", Dock(Edge::Right, true)),
     ("edges", "float-bar", Floating(false)),
     ("edges", "float-panel", Floating(true)),
+    ("edges", "float-top", Floating(true)),
+    ("edges", "float-top-corner", Floating(true)),
+    ("edges", "float-corner", Floating(true)),
+    ("edges", "float-lifted", Floating(true)),
+    ("edges", "bottom-top-corner", Dock(Edge::Bottom, true)),
+    ("edges", "top-corner", Dock(Edge::Top, true)),
     ("edges", "camera-bar", Notch(false)),
     ("edges", "camera-panel", Notch(true)),
     ("edges", "camera-banner", NotchBanner),
@@ -206,7 +216,7 @@ impl Scene {
                     notch,
                 }]
             }),
-            cursor: Rc::new(|| None),
+            cursor: Rc::new(|| CURSOR.get()),
         }
     }
 

@@ -152,6 +152,9 @@ pub enum Handle {
     LeftCorner,
     RightCorner,
     Grab,
+    Top,
+    TopLeft,
+    TopRight,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -165,13 +168,36 @@ pub enum Pointer {
 
 impl Handle {
     pub fn waits(self) -> bool {
-        matches!(self, Self::Left | Self::Right | Self::Free)
+        matches!(self, Self::Left | Self::Right | Self::Free | Self::Top)
+    }
+
+    pub fn lifts(self) -> bool {
+        matches!(self, Self::Top | Self::TopLeft | Self::TopRight)
+    }
+
+    pub fn is_corner(self) -> bool {
+        matches!(self, Self::LeftCorner | Self::RightCorner | Self::TopLeft | Self::TopRight)
+    }
+
+    pub fn is_left(self) -> bool {
+        matches!(self, Self::Left | Self::LeftCorner | Self::TopLeft)
+    }
+
+    pub fn across_from(self) -> Self {
+        match self {
+            Self::Top => Self::Free,
+            Self::TopLeft => Self::LeftCorner,
+            Self::TopRight => Self::RightCorner,
+            other => other,
+        }
     }
 
     pub fn pointer(self, flipped: bool) -> Pointer {
         match (self, flipped) {
             (Self::Grab, _) => Pointer::Move,
-            (Self::Free, _) => Pointer::Upright,
+            (Self::Free | Self::Top, _) => Pointer::Upright,
+            (Self::TopLeft, _) => Pointer::Falling,
+            (Self::TopRight, _) => Pointer::Rising,
             (Self::Left | Self::Right, _) => Pointer::Sideways,
             (Self::LeftCorner, false) | (Self::RightCorner, true) => Pointer::Rising,
             (Self::LeftCorner, true) | (Self::RightCorner, false) => Pointer::Falling,
@@ -182,7 +208,7 @@ impl Handle {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Grips {
     Bar,
-    Panel { flipped: bool, wall: Option<Edge> },
+    Panel { flipped: bool, wall: Option<Edge>, both: bool },
 }
 
 impl Grips {
@@ -199,13 +225,15 @@ impl Grips {
             Self::Bar => (None, 0.0),
             Self::Panel { wall, .. } => (wall, CORNER_HEIGHT.min(height)),
         };
+        let both = matches!(self, Self::Panel { both: true, .. });
         let left = wall != Some(Edge::Left);
         let right = wall != Some(Edge::Right);
         let inset = CORNER_WIDTH.min(width / 2.0);
         let strip = EDGE.min(inset);
         let depth = EDGE.min(height);
-        let side_top = if self.flipped() { corner } else { 0.0 };
-        let side = |x| Area::new(x, side_top, strip, height - corner);
+        let side_top = if self.flipped() || both { corner } else { 0.0 };
+        let corners = if both { 2.0 * corner } else { corner };
+        let side = |x| Area::new(x, side_top, strip, height - corners);
         let knob = |x| Area::new(x, self.free_top(height, corner), inset, corner);
         let grab = GRAB_WIDTH.min(width - 2.0 * inset);
         let middle = (width - grab) / 2.0;
@@ -219,6 +247,9 @@ impl Grips {
             (panel, Handle::Free, free(inset, middle - inset)),
             (panel, Handle::Grab, free(middle, grab)),
             (panel, Handle::Free, free(middle + grab, middle - inset)),
+            (both && left, Handle::TopLeft, Area::new(0.0, 0.0, inset, corner)),
+            (both && right, Handle::TopRight, Area::new(width - inset, 0.0, inset, corner)),
+            (both, Handle::Top, Area::new(inset, 0.0, width - 2.0 * inset, depth)),
         ]
         .into_iter()
         .filter_map(|(enabled, handle, area)| {
@@ -270,7 +301,7 @@ pub fn panel_zone(at: (f64, f64), size: (f64, f64), flipped: bool) -> Zone {
         return Zone::default();
     }
     let (left, right) = (at.0, size.0 - at.0);
-    let grips = Grips::Panel { flipped, wall: None };
+    let grips = Grips::Panel { flipped, wall: None, both: false };
     let free = (at.1 - grips.free_top(size.1, 0.0)).abs();
     let off_middle = (at.0 - size.0 / 2.0).abs();
     let near = picked([
@@ -306,7 +337,7 @@ impl Pull {
         let side = match self.handle {
             Handle::Left | Handle::LeftCorner => -1.0,
             Handle::Right | Handle::RightCorner | Handle::Grab => 1.0,
-            Handle::Free => 0.0,
+            _ => 0.0,
         };
         let down = if self.flipped {
             self.from.1 - at.1

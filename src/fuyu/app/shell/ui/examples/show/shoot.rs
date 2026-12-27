@@ -201,13 +201,27 @@ pub fn picture(island: &WindowHandle<Island>, cx: &mut gpui::App) -> Done<gpui::
     Ok(island.update(cx, |_, window, _| window.render_to_image())??)
 }
 
-fn point_at(island: &WindowHandle<Island>, x: f32, cx: &mut gpui::App) -> Done<()> {
+fn point_at(island: &WindowHandle<Island>, (x, y): (f32, f32), cx: &mut gpui::App) -> Done<()> {
     let moved = MouseMoveEvent {
-        position: point(px(x), px(190.0)),
+        position: point(px(x), px(y)),
         ..MouseMoveEvent::default()
     };
     cx.update_window((*island).into(), |_, window, cx| {
         window.dispatch_event(PlatformInput::MouseMove(moved), cx);
+    })?;
+    Ok(())
+}
+
+fn lift(island: &WindowHandle<Island>, at: (f32, f32), round: usize, cx: &mut App) -> Done<()> {
+    let position = point(px(at.0), px(at.1));
+    let (put, event) = match round {
+        0 => ((0, 0), PlatformInput::MouseDown(MouseDownEvent { button: MouseButton::Left, position, click_count: 1, ..MouseDownEvent::default() })),
+        1 => ((-40, -60), PlatformInput::MouseMove(MouseMoveEvent { position, pressed_button: Some(MouseButton::Left), ..MouseMoveEvent::default() })),
+        _ => return Ok(()),
+    };
+    scenes::CURSOR.set(Some(app_shell_native::Point { x: put.0, y: put.1 }));
+    cx.update_window((*island).into(), |_, window, cx| {
+        window.dispatch_event(event, cx);
     })?;
     Ok(())
 }
@@ -276,8 +290,8 @@ fn open_menu(island: &WindowHandle<Island>, scene: Scene, cx: &mut App) -> Done<
 fn prepare(shot: Shot, island: &WindowHandle<Island>, round: usize, cx: &mut App) -> Done<()> {
     draw(island, cx)?;
     match shot.scene {
-        Scene::Original(_) if shot.name == "panel-pointed" => point_at(island, 842.0, cx)?,
-        Scene::Original(_) if shot.name == "panel-near" => point_at(island, 800.0, cx)?,
+        Scene::Original(_) if shot.name == "panel-pointed" => point_at(island, (842.0, 190.0), cx)?,
+        Scene::Original(_) if shot.name == "panel-near" => point_at(island, (800.0, 190.0), cx)?,
         Scene::Original(_) if shot.name == "approval-read" => {
             island.update(cx, |island, _, cx| {
                 for _ in 0..12 {
@@ -286,6 +300,18 @@ fn prepare(shot: Shot, island: &WindowHandle<Island>, round: usize, cx: &mut App
             })?
         }
         Scene::Original(_) if shot.name == "panel-files" => drag_files(island, cx)?,
+        Scene::Floating(true) | Scene::Dock(_, true) => {
+            let Some(shown) = island.update(cx, |island, _, _| island.outline_drawn())? else { return Ok(()) };
+            let [left, top, right, bottom] = [shown.left(), shown.top(), shown.right(), shown.bottom()].map(f32::from);
+            let at = match shot.name {
+                "float-top" => (left + 120.0, top + 5.0),
+                "float-top-corner" | "bottom-top-corner" => (left + 6.0, top + 6.0),
+                "float-corner" | "top-corner" => (right - 6.0, bottom - 6.0),
+                "float-lifted" => return lift(island, (left + 6.0, top + 6.0), round, cx),
+                _ => return Ok(()),
+            };
+            point_at(island, at, cx)?
+        }
         Scene::Actions | Scene::Menu | Scene::Pages if round == 1 => {
             open_menu(island, shot.scene, cx)?
         }

@@ -4,7 +4,7 @@ use super::edges::{
 use super::fit::{StageAlign, shell_left, shell_top};
 use super::hit::island_area;
 use super::notch::under_menu_bar;
-use super::screens::{Screen, dropped_mark, dropped_on, home_screen, screen_at};
+use super::screens::{Screen, dropped_mark, dropped_on, home_screen, position_to_save, screen_at};
 use super::side::{
     EDGE_SNAP_DISTANCE, along_for, is_outer, is_outer_edge, near_side, side_position,
 };
@@ -458,6 +458,13 @@ pub fn drop_island(
     on_side()
         .or_else(|| drop.on_bottom(position))
         .unwrap_or_else(|| drop.at_top_or_free(drop.off_the_edge(position)))
+}
+
+pub fn lifted_position(stage: &Stage, screens: &[Screen], window: Rect, scale: f64, y: i32) -> Position {
+    let width = stage.window_width();
+    let position = Position::at(window.left + stage.drag_shift.0, y);
+    let screen = dropped_mark(position, screens, width, scale);
+    position_to_save(Position { screen, ..position }, width, scale)
 }
 
 pub fn drop_on_taskbar(

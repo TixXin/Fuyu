@@ -99,7 +99,7 @@ fn the_grab_the_corners_and_the_edges_of_a_panel_keep_apart() {
 fn the_middle_grip_only_takes_its_part_of_the_free_edge() {
     let size = (800.0, 320.0);
     for (flipped, edge, other, hint) in [(false, 315.0, 5.0, 300.0), (true, 5.0, 315.0, 20.0)] {
-        let grips = Grips::Panel { flipped, wall: None };
+        let grips = Grips::Panel { flipped, wall: None, both: false };
         let hit = |x, y| grips.hit((x, y), size);
         for x in [26.0, 200.0, 344.0, 456.0, 773.5] {
             assert_eq!(hit(x, edge), Some(Handle::Free));
@@ -126,7 +126,7 @@ fn the_middle_grip_only_takes_its_part_of_the_free_edge() {
 
 #[test]
 fn each_grip_owns_its_boundary_and_a_wall_has_no_corner() {
-    let at = |flipped, wall, x, y| Grips::Panel { flipped, wall }.hit((x, y), (800.0, 320.0));
+    let at = |flipped, wall, x, y| Grips::Panel { flipped, wall, both: false }.hit((x, y), (800.0, 320.0));
     assert_eq!(at(false, None, 400.0, 310.0), Some(Handle::Grab));
     assert_eq!(at(false, None, 400.0, 309.5), None);
     assert_eq!(at(true, None, 400.0, 0.0), Some(Handle::Grab));
@@ -147,6 +147,25 @@ fn each_grip_owns_its_boundary_and_a_wall_has_no_corner() {
         assert_eq!(hit(corner, 315.0), None);
         assert_eq!(hit(far, 315.0), Some(handle));
     }
+}
+
+#[test]
+fn a_panel_away_from_the_top_edge_can_be_pulled_from_above_too() {
+    let at = |wall, x, y| Grips::Panel { flipped: false, wall, both: true }.hit((x, y), (800.0, 320.0));
+    assert_eq!(at(None, 5.0, 5.0), Some(Handle::TopLeft));
+    assert_eq!(at(None, 795.0, 5.0), Some(Handle::TopRight));
+    assert_eq!(at(None, 400.0, 5.0), Some(Handle::Top));
+    assert_eq!(at(None, 400.0, 10.0), None);
+    assert_eq!(at(None, 5.0, 21.5), Some(Handle::TopLeft));
+    assert_eq!(at(None, 5.0, 22.0), Some(Handle::Left));
+    assert_eq!(at(None, 5.0, 297.5), Some(Handle::Left));
+    assert_eq!(at(None, 5.0, 298.0), Some(Handle::LeftCorner));
+    assert_eq!(at(None, 400.0, 315.0), Some(Handle::Grab));
+    assert_eq!(at(Some(Edge::Left), 5.0, 5.0), None);
+    assert_eq!(at(Some(Edge::Left), 795.0, 5.0), Some(Handle::TopRight));
+    assert_eq!(Handle::TopLeft.pointer(false), Pointer::Falling);
+    assert_eq!(Handle::TopRight.pointer(false), Pointer::Rising);
+    assert_eq!(Handle::Top.pointer(false), Pointer::Upright);
 }
 
 #[test]
