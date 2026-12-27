@@ -20,3 +20,14 @@ fn words_stay_readable_on_any_base() {
     assert_eq!(Colors { base: 0xf6_efe2, accent: 0 }.ink(), DARK_INK);
     assert_eq!(Colors { base: 0x0d_182e, accent: 0 }.ink(), LIGHT_INK);
 }
+
+#[test]
+fn arrows_walk_the_wall_and_stop_at_its_edges() {
+    assert_eq!(stepped("right", 0, 3, 7), Some(1));
+    assert_eq!(stepped("down", 3, 3, 7), Some(6));
+    assert_eq!(stepped("up", 6, 3, 7), Some(3));
+    assert_eq!(stepped("end", 0, 3, 7), Some(6));
+    for (key, at) in [("left", 0), ("right", 6), ("up", 2), ("down", 5), ("a", 1)] {
+        assert_eq!(stepped(key, at, 3, 7), None, "{key} {at}");
+    }
+}
