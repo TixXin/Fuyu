@@ -66,10 +66,8 @@ export function glideIndicator({ container, from, to, axis, mode, speed, ghostCl
     settled = true;
     withoutTransition(to, () => to.classList.remove(ARRIVING_CLASS));
     ghost.remove();
+    animation.cancel();
   };
   void animation.finished.then(settle, settle);
-  return () => {
-    animation.cancel();
-    settle();
-  };
+  return settle;
 }

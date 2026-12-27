@@ -19,7 +19,7 @@ export const MOTION_GHOST = "agent-motion-ghost";
 export type MotionEntry = { key: string; light?: SessionLight; open?: number };
 
 type Box = { top: number; left: number; width: number; height: number };
-type Snapshot = { order: string; boxes: Map<string, Box>; ghosts: Array<{ node: HTMLElement; box: Box }> };
+type Snapshot = { order: string; boxes: Map<string, Box>; ghosts: Array<{ key: string; node: HTMLElement; box: Box }> };
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const moving = new WeakMap<HTMLElement, Animation>();
@@ -49,7 +49,7 @@ function snapshot(list: HTMLElement, order: string, staying: ReadonlySet<string>
     const key = row.dataset.sessionKey ?? "";
     const box = boxOf(row, list, frame);
     boxes.set(key, box);
-    if (!staying.has(key) && box.height > 0) ghosts.push({ node: row.cloneNode(true) as HTMLElement, box });
+    if (!staying.has(key) && box.height > 0) ghosts.push({ key, node: row.cloneNode(true) as HTMLElement, box });
   }
   return { order, boxes, ghosts };
 }
@@ -93,16 +93,19 @@ function leave(list: HTMLElement, node: HTMLElement, box: Box) {
     pointerEvents: "none",
   });
   list.append(node);
-  void node
-    .animate(
-      [
-        { opacity: 1, transform: "none" },
-        { opacity: 0, transform: SHIFT },
-      ],
-      { duration: LEAVE_MS, easing: EASING, fill: "forwards" },
-    )
-    .finished.catch(() => undefined)
-    .finally(() => node.remove());
+  const animation = node.animate(
+    [
+      { opacity: 1, transform: "none" },
+      { opacity: 0, transform: SHIFT },
+    ],
+    { duration: LEAVE_MS, easing: EASING, fill: "forwards" },
+  );
+  void animation.finished
+    .catch(() => undefined)
+    .finally(() => {
+      node.remove();
+      animation.cancel();
+    });
 }
 
 function play(list: HTMLElement, shot: Snapshot) {
@@ -124,7 +127,8 @@ function play(list: HTMLElement, shot: Snapshot) {
       row.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: MOVE_MS, easing: EASING }),
     );
   }
-  for (const { node, box } of shot.ghosts) leave(list, node, box);
+  const present = new Set(current.map((row) => row.dataset.sessionKey ?? ""));
+  for (const { key, node, box } of shot.ghosts) if (!present.has(key)) leave(list, node, box);
 }
 
 function pulse(list: HTMLElement, key: string) {
