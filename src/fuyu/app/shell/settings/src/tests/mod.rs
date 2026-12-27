@@ -5,6 +5,7 @@ mod inventory;
 mod island;
 mod keys;
 mod language;
+mod live;
 mod look;
 mod mac;
 mod menu;

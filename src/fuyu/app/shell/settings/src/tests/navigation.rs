@@ -1,12 +1,9 @@
 use app_kit::form::Value;
-use fuyu_api::{PluginRuntime, SettingKind};
 use gpui::{Role, TestAppContext, px, size};
-use serde_json::json;
 
 use super::{
-    entry, setting,
-    source::{Said, facts},
-    window::{has, nodes, press, show, show_with, wait},
+    source::Said,
+    window::{has, nodes, press, show, wait},
 };
 use crate::{
     Target,
@@ -87,31 +84,4 @@ fn compact_navigation_and_search_share_the_same_pages(cx: &mut TestAppContext) {
     assert_eq!(shown.read_with(cx, |shown, _| shown.page()), SHORTCUTS);
     press(cx, Role::Button, "Back to results");
     assert!(shown.read_with(cx, |shown, _| shown.query == "kjj"));
-}
-
-#[gpui::test]
-fn direct_search_switches_use_the_original_plugin_and_do_not_index_values(cx: &mut TestAppContext) {
-    let mut facts = facts();
-    facts.cards[0].runtime = PluginRuntime::Node;
-    let mut plugin = entry("first", vec![
-        setting("sound", SettingKind::Toggle, json!(true)),
-        setting("folder", SettingKind::Folder, json!("")),
-    ]);
-    plugin.values.insert("folder".into(), json!("private-folder-value"));
-    facts.entries = vec![plugin];
-    let (told, shown, cx) = show_with(cx, facts, Target::Overview, 980.0);
-    cx.simulate_keystrokes("secondary-f");
-    cx.simulate_input("private-folder-value");
-    wait(cx);
-    assert!(shown.read_with(cx, |shown, _| shown.hits.is_empty()));
-    press(cx, Role::Button, "Clear search");
-    cx.simulate_input("node first sound");
-    wait(cx);
-    press(cx, Role::Switch, "sound");
-    assert_eq!(told.take(), [Said::Set("first".into(), "sound".into(), Some(json!(false)))]);
-    assert!(shown.read_with(cx, |shown, _| shown.query == "node first sound"));
-    press(cx, Role::Button, "Clear search");
-    cx.simulate_input("Ctrl+Shift+W");
-    wait(cx);
-    assert!(shown.read_with(cx, |shown, _| shown.hits.iter().any(|hit| hit.page == SHORTCUTS)));
 }

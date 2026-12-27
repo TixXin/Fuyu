@@ -376,6 +376,7 @@ fn completed_choices_are_not_editable_when_the_same_screen_returns(cx: &mut Test
 
 #[gpui::test]
 fn a_replaced_classic_form_does_not_accept_or_repeat_a_same_version_query(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
     let world = World::new(cx, "node");
     let (store, kernel) = (world.store.clone(), world.kernel.clone());
     let requests = Rc::new(Cell::new(0));

@@ -72,8 +72,8 @@ fn a_search_looks_at_titles_help_and_options() {
     assert_eq!(found(&sections, "木鱼", None), [(0, vec![1])]);
     assert_eq!(found(&sections, "时长 分钟", None), [(1, vec![0])]);
     assert!(found(&sections, "没有的", None).is_empty());
-    assert!(found(&sections, "my", None).is_empty());
-    assert_eq!(found(&sections, "my", Some(|title, word| title.contains("木鱼") && word == "my")), [(0, vec![1])]);
+    assert!(found(&sections, "sy", None).is_empty());
+    assert_eq!(found(&sections, "sy", Some(|title, word| title == "声音" && word == "sy")), [(0, vec![1])]);
 }
 
 #[gpui::test]
