@@ -19,6 +19,8 @@ use app_shell_ui::{HoverButton, HoverCover, HoverEntry, LineEntry, Notice, Trail
 use fuyu_view as view;
 use gpui::SharedString;
 
+mod banner_label;
+
 const SEALED: &str = "sealed ";
 
 #[derive(Clone, Copy)]
@@ -123,7 +125,18 @@ pub fn closed(why: Closed) -> fuyu_api::Closed {
 }
 
 pub fn notice(plugin: &str, id: &str, banner: &view::Banner, page: Option<SharedString>, arrival: Arrival, assets: Assets) -> Notice {
-    let button = |button: &view::Button| Button { action: packed(button), label: button.label.clone(), delay_ms: button.waits_ms(), danger: button.tone == view::Tone::Danger, primary: button.style == view::ButtonStyle::Primary, after_reading: button.after_reading, disabled: button.disabled, busy: button.busy, confirm: button.confirm.clone(), shortcut: button.shortcut.clone() };
+    let button = |button: &view::Button| Button {
+        action: packed(button),
+        label: banner_label::text(button),
+        delay_ms: button.waits_ms(),
+        danger: button.tone == view::Tone::Danger,
+        primary: button.style == view::ButtonStyle::Primary,
+        after_reading: button.after_reading,
+        disabled: button.disabled,
+        busy: button.busy,
+        confirm: button.confirm.clone(),
+        shortcut: button.shortcut.clone(),
+    };
     let buttons = banner.buttons.iter().map(button).collect();
     Notice {
         banner: Banner {
