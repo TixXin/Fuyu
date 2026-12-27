@@ -187,7 +187,7 @@ impl Page {
             WINGS => &["sideDocks"],
             DESKTOP => &["desktopWidgets"],
             PLUGINS => &[PLUGIN_SETTINGS, "pluginSettings", "pluginsV3", "aboutPlugins", "installed", "插件设置", "已安装"],
-            PROVIDERS => &["owner", "deputy", "agentApprovals", "谁当家"],
+            PROVIDERS => &["owner", "deputy", "agentApprovals", "谁当家", "默认处理者", "Default handlers", "审批", "允许", "approve", "allow"],
             SHORTCUTS => &["keys", "shortcutsIsland", "shortcutsReference", "岛上按键", "Keys on the island"],
             MARKET => &["pluginMarket", "插件市场", "Plugin market"],
             NETWORK => &["generalNetwork"],

@@ -1,6 +1,6 @@
-use app_kernel::{ServicePhase, Trace};
+use app_kernel::{ServicePhase, Status, Trace};
 use app_kit::{
-    Lang, Size, Theme, Tone,
+    Size, Theme, Tone,
     button::{Button, ButtonStyle},
     icon::Icon,
     stack::{Fill, Stack},
@@ -10,7 +10,7 @@ use app_kit::{
 };
 use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div};
 
-use super::FreshSettings;
+use super::{FreshSettings, body::headed};
 use crate::{Act, Card, Word, spec::said, window::plugins::did};
 
 const FIRST: usize = 5;
@@ -40,7 +40,8 @@ impl FreshSettings {
         Some(Stack::new("update").fill(Fill::Card).padded(Size::L).child(line).into_any_element())
     }
 
-    fn plugin_services(&self, card: &Card, lang: Lang) -> Option<AnyElement> {
+    fn plugin_services(&self, card: &Card, theme: &Theme) -> Option<AnyElement> {
+        let lang = theme.lang;
         let lines: Vec<_> = card.services.iter().enumerate().map(|(at, service)| {
             let (word, tone) = match service.phase {
                 ServicePhase::Ready => (Word::ServiceReady, Tone::Dim),
@@ -53,7 +54,7 @@ impl FreshSettings {
             let words = [Some(service.name.clone()), from, Some(word.text(lang).to_owned())].into_iter().flatten().collect::<Vec<_>>().join(" · ");
             Text::plain(("service", at), words).size(Size::S).paint(tone).lines(3)
         }).collect();
-        (!lines.is_empty()).then(|| Stack::new("services").title(Word::PluginNeeds.shared(lang)).fill(Fill::Card).padded(Size::L).gap(Size::S).children(lines).into_any_element())
+        (!lines.is_empty()).then(|| headed(Word::PluginNeeds.shared(lang), Stack::new("services").fill(Fill::Card).padded(Size::L).gap(Size::S).children(lines), theme))
     }
 
     fn plugin_traces(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> AnyElement {
@@ -74,11 +75,11 @@ impl FreshSettings {
             })
         });
         let nothing = traces.is_empty().then(|| Text::plain("nothing", Word::TrailNothing.shared(lang)).size(Size::S).paint(Tone::Dim));
-        Stack::new("trail").title(Word::Trail.shared(lang)).fill(Fill::Card).padded(Size::L).gap(Size::S)
+        let trail = Stack::new("trail").fill(Fill::Card).padded(Size::L).gap(Size::S)
             .children(nothing)
             .children(traces[..shown].iter().enumerate().map(|(at, trace)| row(at, trace, theme)))
-            .children(more.map(|more| div().child(more)))
-            .into_any_element()
+            .children(more.map(|more| div().child(more)));
+        headed(Word::Trail.shared(lang), trail, theme)
     }
 
     fn plugin_away(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> AnyElement {
@@ -106,10 +107,25 @@ impl FreshSettings {
 
     pub(super) fn plugin_about(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         div().w_full().flex().flex_col().gap(theme.space(Size::L))
-            .children(self.plugin_services(card, theme.lang))
+            .children(self.plugin_services(card, theme))
             .child(self.plugin_traces(card, theme, cx))
             .child(self.plugin_away(card, theme, cx))
             .into_any_element()
+    }
+
+    pub(super) fn plugin_off(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        if !matches!(card.status, Status::Off { .. }) || !app_kernel::supports_runtime(card.runtime) {
+            return None;
+        }
+        let (this, plugin) = (cx.weak_entity(), card.plugin.clone());
+        let turn_on = Button::new("turn-on", Word::PluginTurnOn.shared(theme.lang)).size(Size::S).disabled(self.busy.contains_key(&card.plugin))
+            .on_press(move |_, cx| {
+                let _ = this.update(cx, |this, cx| this.turn(plugin.clone(), true, cx));
+            });
+        Some(div().w_full().flex().items_center().gap(theme.space(Size::M))
+            .child(div().flex_1().min_w_0().child(Text::plain("off", Word::PluginOffNote.shared(theme.lang)).size(Size::S).paint(Tone::Dim)))
+            .child(turn_on)
+            .into_any_element())
     }
 
     pub(super) fn plugin_news(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {

@@ -393,7 +393,7 @@ impl FreshSettings {
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
             .child(
-                div().px(unit(SideShell::INSET)).pt(unit(14.0)).pb(unit(SideShell::INSET)).child(div()
+                div().px(unit(SideShell::INSET)).pt(theme.space(Size::Xl)).pb(unit(SideShell::INSET)).child(div()
                     .w_full()
                     .max_w(unit(body::FORM_WIDTH))
                     .mx_auto()
@@ -402,6 +402,7 @@ impl FreshSettings {
                     .gap(unit(14.0))
                     .children(card.map(|card| self.plugin_head(card, lang, cx)))
                     .children(card.and_then(|card| self.plugin_news(card, theme, cx)))
+                    .children(card.and_then(|card| self.plugin_off(card, theme, cx)).filter(|_| !self.bare))
                     .child(settings)
                     .children(card.map(|card| self.plugin_about(card, theme, cx)))),
             )

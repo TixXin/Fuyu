@@ -2,8 +2,10 @@ use std::collections::HashSet;
 
 use app_kit::{
     Arrive, Lang, Radius, Size, Theme, Tone,
+    button::Button,
     capsule::Capsule,
     empty::{Empty, EmptyKind},
+    form::Value,
     icon::Icon,
     input::{EditorFocus, Input, InputSent, InputSpec, SendWhen, draw, editor_focus},
     side_nav::{NavItem, NavPicked, NavSection, NavState, SideNav},
@@ -13,7 +15,7 @@ use app_kit::{
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, InteractiveElement,
     IntoElement, KeyDownEvent, ParentElement, Render, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, transparent_black,
+    StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, prelude::FluentBuilder, transparent_black,
 };
 
 use super::{FreshSettings, known::Known, pages};
@@ -54,6 +56,8 @@ pub(super) struct Panels {
     changed: Entity<NavState>,
     changes: Vec<NavSection>,
     after_read: Option<Jump>,
+    restored: Vec<(SharedString, Value)>,
+    back: WeakEntity<FreshSettings>,
     pub(super) lang: Lang,
     arrive: Arrive,
     _heard: [Subscription; 4],
@@ -114,6 +118,8 @@ impl Panels {
             changed,
             changes: Vec::new(),
             after_read: None,
+            restored: Vec::new(),
+            back: cx.weak_entity(),
             lang,
             arrive: Arrive::default(),
             _heard: heard,
@@ -227,6 +233,10 @@ impl Panels {
                         note = Some(format!("{title} · {hint}"));
                         row.label = title.to_owned().into();
                     }
+                    if self.index.usual(&row.id).is_some() {
+                        let name = format!("{} · {}", Word::RestoreOne.text(lang), row.label);
+                        row.act = Some(("rotate-ccw", name.into()));
+                    }
                 }
                 Some((groups, self.changed.clone()))
             }
@@ -242,7 +252,9 @@ impl Panels {
         let search = (panel == Panel::Search).then(|| self.search.clone());
         let results = self.found.clone();
         let about = pages::about(lang, &self.layout);
-        move |on_right, _, _| {
+        let tail = (panel == Panel::Changed).then(|| self.restore_tail(cx)).flatten();
+        let back = self.back.clone();
+        move |on_right, _, cx| {
             let down = results.clone();
             let search = search.clone().map(|search| {
                 div()
@@ -272,6 +284,12 @@ impl Panels {
                     for section in sections {
                         list = list.section(section.clone());
                     }
+                    if panel == Panel::Changed {
+                        let back = back.clone();
+                        list = list.on_act(move |id, window, cx| {
+                            let _ = back.update(cx, |this, cx| this.restore(vec![id], window, cx));
+                        });
+                    }
                     if panel == Panel::Menu {
                         list = list.foot(about.clone());
                     }
@@ -284,6 +302,7 @@ impl Panels {
                 .flex_col()
                 .children(search)
                 .child(div().flex_1().min_h_0().w_full().child(below))
+                .children(tail.as_ref().map(|tail| tail(cx)))
                 .children(note.clone().map(|note| {
                     div().flex_none().px(unit(16.0)).py(unit(8.0))
                         .child(Text::plain("prerequisite", note).size(Size::S).paint(Tone::Dim))
@@ -293,7 +312,60 @@ impl Panels {
     }
 }
 
+impl Panels {
+    fn restore_tail(&self, cx: &App) -> Option<impl Fn(&App) -> AnyElement + use<>> {
+        let (lang, theme) = (self.lang, Theme::of(cx));
+        let ids: Vec<_> = self.changes.iter().flat_map(|group| &group.items).map(|row| row.id.clone()).filter(|id| self.index.usual(id).is_some()).collect();
+        let (undo, back) = (self.restored.len(), self.back.clone());
+        if ids.is_empty() && undo == 0 {
+            return None;
+        }
+        Some(move |_: &App| {
+            let (all, one) = (back.clone(), back.clone());
+            let ids = ids.clone();
+            let label = Word::RestoreAll.text(lang).replace("{}", &ids.len().to_string());
+            div().flex_none().w_full().px(unit(8.0)).py(theme.space(Size::M)).flex().flex_col().gap(theme.space(Size::S))
+                .children((undo > 0).then(|| {
+                    let words = Word::Restored.text(lang).replace("{}", &undo.to_string());
+                    div().w_full().flex().items_center().gap(theme.space(Size::S))
+                        .child(div().flex_1().min_w_0().pl(theme.space(Size::S)).child(Text::plain("restored", words).size(Size::S).paint(Tone::Dim)))
+                        .child(Button::new("undo-restore", Word::UndoSetting.shared(lang)).size(Size::S).shortcut("Ctrl+Z").on_press(move |window, cx| {
+                            let _ = one.update(cx, |this, cx| this.undo_restore(window, cx));
+                        }))
+                }))
+                .children((!ids.is_empty()).then(|| Button::new("restore-all", label).wide(true).icon("rotate-ccw").confirm(Word::RestoreAllAsk.shared(lang)).on_press(move |window, cx| {
+                    let ids = ids.clone();
+                    let _ = all.update(cx, |this, cx| this.restore(ids, window, cx));
+                })))
+                .into_any_element()
+        })
+    }
+}
+
 impl FreshSettings {
+    fn restore(&mut self, ids: Vec<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
+        let wanted: Vec<_> = ids.iter().filter_map(|id| {
+            let [usual, now] = self.panels.index.usual(id)?.clone();
+            Some((SharedString::from(pages::field_of(id)?.to_owned()), usual, now))
+        }).collect();
+        let mut done = Vec::new();
+        for (key, usual, now) in wanted {
+            self.topic_change(&key, &usual, window, cx);
+            done.push((key, now));
+        }
+        self.panels.restored = done;
+        self.reload(cx);
+        cx.notify();
+    }
+
+    fn undo_restore(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for (key, before) in std::mem::take(&mut self.panels.restored) {
+            self.topic_change(&key, &before, window, cx);
+        }
+        self.reload(cx);
+        cx.notify();
+    }
+
     fn follow(&mut self, panel: Panel, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
         if !self.panels.selected(panel, id, cx) {
             return;
@@ -326,6 +398,7 @@ impl FreshSettings {
         let before = self.panels.panel;
         if before != panel {
             self.panels.after_read = None;
+            self.panels.restored.clear();
             self.panels.panel = panel;
             let from = if panel as usize > before as usize { 1.0 } else { -1.0 };
             self.panels.arrive.start(from, cx);
@@ -421,7 +494,7 @@ impl Results {
         let (title, detail) = item.label.split_once('\n').unwrap_or((&item.label, ""));
         div()
             .id(id.clone())
-            .role(Role::Tab)
+            .role(Role::ListBoxOption)
             .aria_label(item.label.clone())
             .aria_selected(picked)
             .flex_none()
@@ -450,7 +523,7 @@ impl Render for Results {
         let colors = theme.colors;
         let mut list = div()
             .id("search-results")
-            .role(Role::TabList)
+            .role(Role::ListBox)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::navigate))
             .size_full()

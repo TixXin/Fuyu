@@ -1,14 +1,15 @@
 use std::rc::Rc;
 
 use app_kit::{
-    Lang, Size, Theme,
+    Lang, Size, Theme, Tone,
     empty::{Empty, EmptyKind},
     form::{FormEvent, FormSpec},
     side_shell::SideShell,
+    text::Text,
     unit,
 };
 use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
+    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
     Styled, Window, div,
 };
 
@@ -16,6 +17,13 @@ use super::{FreshSettings, backup, pages};
 use crate::pages::{GENERAL, LOOK, MARKET, TROUBLE};
 
 pub(super) const FORM_WIDTH: f32 = 880.0;
+
+pub(super) fn headed(title: SharedString, card: impl IntoElement, theme: &Theme) -> AnyElement {
+    div().w_full().flex().flex_col().gap(theme.space(Size::S))
+        .child(div().px(theme.space(Size::Xs)).child(Text::plain("heading", title).size(Size::S).paint(Tone::Dim)))
+        .child(card)
+        .into_any_element()
+}
 
 impl FreshSettings {
     pub(super) fn body_spec(&self, lang: Lang) -> Option<FormSpec> {

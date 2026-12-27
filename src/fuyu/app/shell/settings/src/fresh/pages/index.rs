@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, hash_map::Entry};
 
 use app_kit::{
     Lang,
-    form::{Control, Field, Section},
+    form::{Control, Field, Section, Value},
     side_nav::{NavItem, NavSection},
 };
 use gpui::SharedString;
@@ -29,6 +29,7 @@ pub(in crate::fresh) struct Index {
     prerequisites: HashMap<SharedString, SharedString>,
     redirects: HashMap<SharedString, SharedString>,
     initials: HashMap<String, String>,
+    values: HashMap<SharedString, [Value; 2]>,
 }
 
 struct Row {
@@ -305,9 +306,16 @@ impl Index {
                 format!("{}\n{hint}", field.title).into()
             };
             changes.push(at, &self.pages[at], &field.key, label);
+            if source != old::NOTICES && let (Some(usual), Some(now)) = (field.default.clone(), field.control.value()) {
+                self.values.insert(format!("{}|{}", self.pages[at].id, field.key).into(), [usual, now]);
+            }
         }
         let off = matches!(field.control, Control::Toggle(false)) && field.blocked.is_empty();
         self.fields.insert((source, field.key), Row { at, title: field.title, group, off, hint });
+    }
+
+    pub(in crate::fresh) fn usual(&self, id: &str) -> Option<&[Value; 2]> {
+        self.values.get(id)
     }
 
     pub(in crate::fresh) fn target<'a>(&'a self, id: &'a str) -> Option<&'a str> {
