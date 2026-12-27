@@ -515,7 +515,8 @@ impl Render for FreshSettings {
             div().id("problem").role(Role::Alert).aria_label(said).flex_none().w_full().px(unit(SideShell::INSET)).pt(theme.space(Size::L))
                 .flex().items_center().gap(theme.space(Size::S)).child(div().flex_1().min_w_0().child(words)).child(dismiss)
         });
-        let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(self.page(&theme, window, cx));
+        let sheet = Rc::new(theme.on_sheet(self.ground));
+        let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(self.page(&sheet, window, cx));
         let (read, picked, lang) = (cx.entity().downgrade(), cx.entity().downgrade(), theme.lang);
         let menu = move |window: &mut Window, cx: &mut App| {
             let made = read.read_with(cx, |this, cx| this.size_menu(lang, window, cx));
@@ -529,7 +530,7 @@ impl Render for FreshSettings {
                 let _ = picked.update(cx, |this, cx| this.size_picked(&id, window, cx));
             });
         let ground = self.ground_button(lang, cx);
-        let review = self.review_entry(&theme, cx);
+        let review = self.review_entry(&sheet, cx);
         let shell = SideShell::new(&self.sides, self.ground)
             .appearance(self.panels.layout.style)
             .strip(Strip::new().right(sizes).right(ground))

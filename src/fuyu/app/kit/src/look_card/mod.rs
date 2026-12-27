@@ -7,6 +7,8 @@ use crate::{control::{Lettered, Press}, icon::Icon, theme::{Radius, Size, Theme,
 const LIGHT_INK: u32 = 0xf8_f6f0;
 const DARK_INK: u32 = 0x18_181e;
 const TALL: f32 = 58.0;
+const AROUND: f32 = 4.0;
+const EDGE: f32 = 1.5;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Colors {
@@ -113,9 +115,9 @@ impl RenderOnce for LookCard {
             .aria_selected(picked)
             .w_full()
             .min_w_0()
-            .p(unit(4.0))
+            .p(unit(AROUND))
             .rounded(theme.radius(Radius::Large))
-            .border(px(1.5))
+            .border(px(EDGE))
             .border_color(transparent_black())
             .flex()
             .flex_col()
@@ -184,11 +186,11 @@ impl RenderOnce for LookWall {
             card.focus = Some(handle.tab_index(0).tab_stop(live && at == entry));
             div().min_w_0().child(card)
         }).collect::<Vec<_>>();
-        div()
+        let grid = div()
             .id(id)
             .role(Role::RadioGroup)
             .aria_label(name)
-            .w_full()
+            .mx(unit(-AROUND - EDGE))
             .grid()
             .grid_cols(columns)
             .gap(gap)
@@ -203,7 +205,8 @@ impl RenderOnce for LookWall {
                     window.refresh();
                 }
             })
-            .children(cards)
+            .children(cards);
+        div().w_full().child(grid)
     }
 }
 

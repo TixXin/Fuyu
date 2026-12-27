@@ -126,7 +126,7 @@ fn target(shot: Shot, source: &Demo) -> Done<String> {
 }
 
 async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut AsyncApp) -> Done<Vec<(Shot, BgraImage)>> {
-    let Shot { lang, ground, size: (width, height), .. } = shot;
+    let Shot { lang, size: (width, height), .. } = shot;
     let mut source = if shot.find {
         find::demo(shot.page)?
     } else if shot.sixty {
@@ -154,7 +154,7 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
             _ => lang,
         };
         let font_scale = if shot.page == "home-long" { 1.25 } else { 1.0 };
-        Theme::new(&Spec { lang: initial, look: ground.look(), font_scale, ..Spec::default() }).install(cx);
+        Theme::new(&Spec { lang: initial, font_scale, ..Spec::default() }).install(cx);
         let island = match shot.page {
             "home-offline" => None,
             "home-conflict" => Some(crate::island::made(lang, &samples, source.island().0, cx)),
@@ -198,7 +198,7 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
         Ok(())
     }))??;
     if shot.find && shot.page == "blocks" {
-        cx.update(|cx| Theme::new(&Spec { lang, look: ground.look(), ..Spec::default() }).install(cx));
+        cx.update(|cx| Theme::new(&Spec { lang, ..Spec::default() }).install(cx));
     }
     let frames = if loading { 0 } else { 5 };
     for _ in 0..frames {

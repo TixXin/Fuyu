@@ -258,7 +258,7 @@ impl SwitchTable {
             .h(theme.control_height(Size::S))
             .px(theme.space(Size::M))
             .gap(theme.space(Size::Xs))
-            .bg(if lit { theme.wash(Tone::Accent) } else { colors.track })
+            .bg(if lit { theme.wash(Tone::Accent) } else { colors.hover })
             .text_color(if lit { colors.accent } else { colors.dim })
             .hover(move |style| style.edged(colors.edge_over))
             .sized(theme, Size::S)
