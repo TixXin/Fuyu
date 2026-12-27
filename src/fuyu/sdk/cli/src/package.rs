@@ -48,7 +48,7 @@ fn cargo() -> Command {
     Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
 }
 
-fn described(manifest_path: &Path) -> Result<(Value, PathBuf), Failed> {
+fn described(manifest_path: &Path) -> Result<(Value, PathBuf, bool), Failed> {
     let text = std::fs::read_to_string(manifest_path)?;
     let raw: Value = toml::from_str(&text).map_err(|error| Failed(format!("Cargo.toml: {error}")))?;
     let package = &raw["package"];
@@ -60,7 +60,7 @@ fn described(manifest_path: &Path) -> Result<(Value, PathBuf), Failed> {
             if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')) {
                 return Err(Failed(format!("插件包名不对 / invalid package name: {name:?}")));
             }
-            return Ok((package.clone(), manifest_path.with_file_name("target")));
+            return Ok((package.clone(), manifest_path.with_file_name("target"), false));
         }
     }
     let output = cargo().args(["metadata", "--no-deps", "--format-version", "1", "--manifest-path"]).arg(manifest_path).output()?;
@@ -78,7 +78,8 @@ fn described(manifest_path: &Path) -> Result<(Value, PathBuf), Failed> {
         })
         .ok_or_else(|| Failed(format!("{} 不是一个包 / is not a package", manifest_path.display())))?;
     let target = metadata["target_directory"].as_str().unwrap_or("target");
-    Ok((package.clone(), PathBuf::from(target)))
+    let optimize = metadata["metadata"]["fuyu"]["optimize-wasm"] == true;
+    Ok((package.clone(), PathBuf::from(target), optimize))
 }
 
 pub(crate) fn excerpt(lines: impl IntoIterator<Item = String>) -> String {
@@ -112,7 +113,7 @@ pub(crate) fn id_of(options: &Options) -> Option<String> {
     if crate::node::selected(&options.dir) {
         return crate::node::id(&options.dir);
     }
-    let (package, _) = described(&options.dir.join("Cargo.toml")).ok()?;
+    let (package, _, _) = described(&options.dir.join("Cargo.toml")).ok()?;
     manifest_of(&package).ok().map(|manifest| manifest.id)
 }
 
@@ -120,12 +121,12 @@ pub fn build(options: &Options) -> Result<Built, Failed> {
     attempt(options, None)
 }
 
-pub(crate) fn attempt(options: &Options, said: Option<&mut String>) -> Result<Built, Failed> {
+pub(crate) fn attempt(options: &Options, mut said: Option<&mut String>) -> Result<Built, Failed> {
     if crate::node::selected(&options.dir) {
         return crate::node::build(options);
     }
     let manifest_path = options.dir.join("Cargo.toml");
-    let (package, default_target) = described(&manifest_path)?;
+    let (package, default_target, optimize) = described(&manifest_path)?;
     let name = package["name"].as_str().unwrap_or_default().to_owned();
     let manifest = manifest_of(&package)?;
     let found = problems(&manifest, &options.dir);
@@ -147,7 +148,7 @@ pub(crate) fn attempt(options: &Options, said: Option<&mut String>) -> Result<Bu
         command.args(["--config", setting]);
     }
     command.env("CARGO_ENCODED_RUSTFLAGS", wasm_flags());
-    if !compile(&mut command, said)? {
+    if !compile(&mut command, said.as_deref_mut())? {
         return Err(Failed(format!("{name}: 编译没过 / build failed")));
     }
 
@@ -155,7 +156,28 @@ pub(crate) fn attempt(options: &Options, said: Option<&mut String>) -> Result<Bu
     if !wasm.is_file() {
         return Err(Failed(format!("没编出 {}：[lib] 里要写 crate-type = [\"cdylib\", \"rlib\"] / no wasm; add the cdylib crate type", wasm.display())));
     }
-    fill(&folder, &options.dir, Some(&wasm), &manifest)?;
+    let bytes = std::fs::metadata(&wasm)?.len();
+    let temporary;
+    let artifact = if optimize && bytes > 600 * 1024 {
+        temporary = tempfile::tempdir()?;
+        let output = temporary.path().join("plugin.wasm");
+        let mut tool = cargo();
+        tool.args(["run", "--quiet", "--manifest-path"]).arg(&manifest_path)
+            .arg("--target-dir").arg(&target_dir)
+            .args(["-p", "fuyu-wasm-opt", "--features", "fuyu-wasm-opt/binaryen", "--"]).arg(&wasm).arg(&output);
+        if cfg!(target_env = "msvc") {
+            let mut flags = std::env::var_os("CL").unwrap_or_default();
+            flags.push(" /utf-8");
+            tool.env("CL", flags);
+        }
+        if !compile(&mut tool, said)? {
+            return Err(Failed(format!("{name}: 优化插件失败 / failed to optimize plugin")));
+        }
+        if std::fs::metadata(&output)?.len() < bytes { output } else { wasm }
+    } else {
+        wasm
+    };
+    fill(&folder, &options.dir, Some(&artifact), &manifest)?;
     Ok(Built { runtime, wasm_bytes: std::fs::metadata(folder.join("plugin.wasm"))?.len(), folder })
 }
 
