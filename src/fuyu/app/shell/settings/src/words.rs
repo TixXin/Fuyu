@@ -203,6 +203,7 @@ words! {
     ShownAll: "全部", "All";
     ShownOn: "已开启", "On";
     ShownSettings: "有设置", "With settings";
+    ShownTrouble: "有问题", "Needs attention";
     SizeName: "窗口尺寸", "Window size";
     SizeSmall: "小", "Small";
     SizeUsual: "标准", "Standard";
