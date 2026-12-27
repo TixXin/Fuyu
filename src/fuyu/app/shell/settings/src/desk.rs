@@ -519,6 +519,20 @@ impl Source for Desk {
         desktop_edit::save(&self.kept, original, proposed)
     }
 
+    fn desktop_before_cleanup(&self) -> (Saved, Option<String>) {
+        self.kept.read(DESKTOP)
+    }
+
+    fn set_desktop_widget_from(
+        &self,
+        original: &Saved,
+        proposed: &Saved,
+        expected: Option<&app_kernel::PluginState>,
+    ) -> Result<DesktopSave, String> {
+        let Some(kernel) = self.plugin_kernel() else { return Ok(DesktopSave::Conflict) };
+        desktop_edit::save_widget(&self.kept, &kernel, original, proposed, expected)
+    }
+
     fn tray(&self) -> (TraySettings, Option<String>) {
         let (kept, trouble) = self.kept.read::<TraySettings>(TRAY);
         (kept.cleaned(), trouble)

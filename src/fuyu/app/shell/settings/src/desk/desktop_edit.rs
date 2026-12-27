@@ -1,7 +1,8 @@
 use std::collections::BTreeSet;
 
-use app_kernel::Preferences;
+use app_kernel::{Kernel, PluginState, Preferences};
 use app_shell_core::desktop::{cards::Card, edit::merge, frame::Frame, settings::Saved};
+use futures::FutureExt;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -125,14 +126,101 @@ pub(super) fn save(
     original: &Saved,
     proposed: &Saved,
 ) -> Result<DesktopSave, String> {
+    commit(kept, original, proposed, None)
+}
+
+#[derive(Clone, Copy)]
+enum WidgetEdit<'a> {
+    Add(&'a Card),
+    Remove(&'a Card),
+    Switch(&'a Card),
+}
+
+impl<'a> WidgetEdit<'a> {
+    fn between(original: &'a Saved, proposed: &'a Saved) -> Option<Self> {
+        let mut check = original.clone();
+        let cards = &mut check.cards;
+        let change = if let Some(card) = proposed.cards.items.get(cards.items.len()) {
+            if cards.has(&card.plugin, &card.widget) || proposed.cards.made <= cards.made {
+                return None;
+            }
+            cards.made = proposed.cards.made - 1;
+            cards.add(&card.plugin, &card.widget, Default::default(), Frame::default())?;
+            Self::Add(card)
+        } else {
+            let card = original.cards.items.iter().find(|&c| proposed.cards.get(&c.id) != Some(c))?;
+            if proposed.cards.get(&card.id).is_some() {
+                cards.set_click_through(&card.id, !card.click_through);
+                Self::Switch(card)
+            } else {
+                cards.items.retain(|c| c.plugin != card.plugin || c.widget != card.widget);
+                Self::Remove(card)
+            }
+        };
+        (check == *proposed).then_some(change)
+    }
+
+    fn accepts(self, original: &Saved, current: &Saved, raw: Option<&Value>) -> bool {
+        let cards = &current.cards;
+        let numbered = |id: &str| {
+            raw.and_then(|value| value.get("items")).and_then(Value::as_array)
+                .is_some_and(|list| list.iter().any(|v| v["id"] == id))
+        };
+        match self {
+            Self::Add(card) => !cards.has(&card.plugin, &card.widget) && cards.get(&card.id).is_none(),
+            Self::Switch(before) => {
+                let Some(now) = cards.get(&before.id) else { return false };
+                numbered(&before.id)
+                    && now.plugin == before.plugin
+                    && now.widget == before.widget
+                    && (now.revision > before.revision
+                        || (now.revision == before.revision && now.settings == before.settings))
+            }
+            Self::Remove(group) => original.cards.items.iter()
+                .filter(|card| card.plugin == group.plugin && card.widget == group.widget)
+                .all(|card| cards.get(&card.id).is_none() || numbered(&card.id)),
+        }
+    }
+}
+
+pub(super) fn save_widget(
+    kept: &Preferences,
+    kernel: &Kernel,
+    original: &Saved,
+    proposed: &Saved,
+    expected: Option<&PluginState>,
+) -> Result<DesktopSave, String> {
+    let Some(edit) = WidgetEdit::between(original, proposed) else {
+        return Ok(DesktopSave::Conflict);
+    };
+    let card = match edit {
+        WidgetEdit::Add(card) | WidgetEdit::Remove(card) | WidgetEdit::Switch(card) => card,
+    };
+    let restoring = matches!(edit, WidgetEdit::Switch(before) if before.click_through);
+    kernel.with_desktop_widget(&card.plugin, &card.widget, expected, restoring, || {
+        commit(kept, original, proposed, Some(edit))
+    }).now_or_never().flatten().unwrap_or(Ok(DesktopSave::Conflict))
+}
+
+fn commit(
+    kept: &Preferences,
+    original: &Saved,
+    proposed: &Saved,
+    widget: Option<WidgetEdit<'_>>,
+) -> Result<DesktopSave, String> {
     kept.edit(|parts| {
         let current = read(parts.get(DESKTOP))?;
+        if widget.is_some_and(|edit| !edit.accepts(original, &current, parts.get(DESKTOP))) {
+            return Ok(DesktopSave::Conflict);
+        }
         let merged = merge(original, &current, proposed)?;
         let changed = merged.desktop != current;
         if changed {
             write(parts, &current, &merged.desktop)?;
         }
-        Ok(if merged.conflict {
+        let remaining = matches!(widget, Some(WidgetEdit::Remove(card))
+            if merged.desktop.cards.has(&card.plugin, &card.widget));
+        Ok(if merged.conflict || remaining {
             DesktopSave::Conflict
         } else if changed {
             DesktopSave::Saved

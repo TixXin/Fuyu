@@ -190,7 +190,7 @@ impl SettingsWindow {
             found,
             _heard: heard,
         };
-        made.read_kept();
+        made.read_kept(desktop_write::Batch::initial(made.source.as_ref()));
         made.go(target, window, cx);
         made
     }
@@ -212,15 +212,17 @@ impl SettingsWindow {
             if !this.update_in(cx, |this, _, _| this.reading == reading).unwrap_or(false) {
                 return;
             }
-            let (facts, tray_cards, forms) = cx
+            let (facts, tray_cards, forms, desktop) = cx
                 .background_spawn(async move {
                     let fonts = match known.is_empty() {
                         true => look::listed(text.all_font_names()),
                         false => known,
                     };
+                    let providers = source.plugin_states();
                     let mut facts = Facts { fonts, ..source.facts() };
                     let forms = plugin_patch::read(&mut facts, kernel).await;
-                    (facts, source.tray_cards(), forms)
+                    let desktop = desktop_write::load(source.as_ref(), providers, &facts);
+                    (facts, source.tray_cards(), forms, desktop)
                 })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
@@ -236,7 +238,7 @@ impl SettingsWindow {
                 if this.page == TROUBLE && ran != this.facts.trouble.is_running {
                     this.read_report(window, cx);
                 }
-                this.read_kept();
+                this.read_kept(desktop);
                 this.rebuild(window, cx);
                 this.land_when_ready(window, cx);
                 this.plugin_views.options.reloaded(cx);
@@ -245,11 +247,11 @@ impl SettingsWindow {
         });
     }
 
-    fn read_kept(&mut self) {
+    fn read_kept(&mut self, batch: desktop_write::Batch) {
         let (island, of_island) = self.source.island();
         let (look, of_look) = self.source.look();
         let (language, of_language) = self.source.language();
-        let (desktop, of_desktop) = self.source.desktop();
+        let (desktop, of_desktop) = self.desktop_edits.loaded(batch);
         let (tray, of_tray) = self.source.tray();
         let (wings, of_wings) = self.source.wings();
         let (mac, of_mac) = self.source.mac();
@@ -258,7 +260,6 @@ impl SettingsWindow {
         self.look = look;
         self.language = language;
         self.desktop = desktop;
-        self.desktop_edits.read(of_desktop.is_none());
         self.tray = tray;
         self.wings = wings;
         self.mac = mac;
