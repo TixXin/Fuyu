@@ -97,6 +97,9 @@ impl Unit {
     }
 
     pub(super) fn launch(&mut self) {
+        if self.is_closing() {
+            return;
+        }
         if lock(&self.shared.systems).pending(&self.id) {
             self.phase = Phase::Pausing { until: Some(Instant::now()) };
             return;
@@ -477,6 +480,9 @@ impl Unit {
         if let Phase::Stopping { .. } = self.phase {
             return self.stopped().await;
         }
+        if self.is_closing() {
+            return self.phase = Phase::Resting;
+        }
         match wait {
             None => self.launch(),
             Some(wait) => {
@@ -513,6 +519,7 @@ impl Unit {
             return;
         };
         match then {
+            After::Idle if self.is_closing() => self.phase = Phase::Resting,
             After::Idle => {
                 self.unopened = false;
                 self.show(Status::Idle);
@@ -521,6 +528,7 @@ impl Unit {
                     self.launch();
                 }
             }
+            After::Afresh if self.is_closing() => self.phase = Phase::Resting,
             After::Afresh => self.launch(),
             After::Off { why, done } => {
                 let result = self.off(why).await;
@@ -567,7 +575,8 @@ impl Unit {
             Phase::Idle | Phase::Pausing { .. } | Phase::Off | Phase::Resting
         );
         let running = matches!(self.phase, Phase::Running) && (late || self.calm());
-        let cut = late && matches!(self.phase, Phase::Starting { .. } | Phase::Launching);
+        let cut = late
+            && (self.trial.is_some() || matches!(self.phase, Phase::Starting { .. } | Phase::Launching));
         if !(still || running || cut) {
             return;
         }
@@ -578,7 +587,7 @@ impl Unit {
             let _ = done.send(self.state.clone());
             return;
         }
-        if !self.closing {
+        if !self.is_closing() {
             self.show(Status::Updating);
         }
         if still || cut {
@@ -598,9 +607,13 @@ impl Unit {
         forgets: bool,
         done: Told<Result<(), InstallError>>,
     ) {
-        if self.closing || !matches!(self.phase, Phase::Resting) {
+        if self.is_closing() || self.retry.is_some() || !matches!(self.phase, Phase::Resting | Phase::Off) {
             let _ = done.send(Err(InstallError::Failed("it is not at rest".into())));
             return;
+        }
+        if matches!(self.phase, Phase::Off) {
+            self.phase = Phase::Resting;
+            self.show(Status::Updating);
         }
         self.settings = package.settings(&self.stored_settings());
         let runs = package.code.is_some();
@@ -624,6 +637,8 @@ impl Unit {
         let Some(held) = self.held.take() else { return };
         self.memory_before = None;
         self.faults.clear();
+        self.releases = None;
+        self.failed_launches = 0;
         if self.copy.is_none() {
             self.phase = Phase::Idle;
             self.show(Status::Idle);
@@ -654,21 +669,40 @@ impl Unit {
 
     pub(super) async fn go_back(
         &mut self,
-        package: Arc<Package>,
+        package: Option<Arc<Package>>,
         state: Option<Box<RawValue>>,
+        restore: Option<Status>,
         done: Told<()>,
     ) {
         self.end_run(false).await;
-        if self.closing || matches!(self.phase, Phase::Off) {
-            let _ = done.send(());
-            return;
-        }
-        self.settings = package.settings(&self.stored_settings());
-        self.package = Some(package);
-        self.state = state;
         if let Some(memory) = self.memory_before.take() {
             self.remember(memory);
         }
+        if let Some(status) = restore {
+            self.settings = package
+                .as_ref()
+                .map(|pkg| pkg.settings(&self.stored_settings()))
+                .unwrap_or_default();
+            self.package = package;
+            self.state = state;
+            self.phase = Phase::Off;
+            if !self.is_closing() {
+                self.show(status);
+            }
+            let _ = done.send(());
+            return;
+        }
+        if self.is_closing() || matches!(self.phase, Phase::Off) {
+            let _ = done.send(());
+            return;
+        }
+        let Some(package) = package else {
+            let _ = done.send(());
+            return;
+        };
+        self.settings = package.settings(&self.stored_settings());
+        self.package = Some(package);
+        self.state = state;
         self.phase = Phase::Idle;
         if self.package.as_ref().is_some_and(|now| now.code.is_none()) {
             self.show(Status::Idle);

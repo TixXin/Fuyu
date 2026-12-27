@@ -556,3 +556,67 @@ async fn same_timestamp_and_same_display_cannot_hide_a_change_to_an_existing_fil
     assert!(notifications(&world).await.is_empty());
     assert_eq!(shortcuts(&world), 0);
 }
+
+#[tokio::test]
+async fn direct_set_and_adopt_enforce_validation_and_respect_backup_and_update_locks() {
+    let world = World::new();
+    world.fakes.script("echo", echo);
+    let (finish, ready) = oneshot::channel();
+    let (waiting, waits) = oneshot::channel();
+    *lock(&world.fakes.leaving) = Some(Box::pin(async move {
+        waiting.send(()).unwrap();
+        ready.await.unwrap();
+    }));
+    let manifest = r#"
+provides = ["echo/v1"]
+commands = [
+  { id = "open", title = { zh = "开", en = "Open" }, win_v_setting = "take" }
+]
+settings = [
+  { key = "screen", kind = "text", default = "main", title = { zh = "屏", en = "S" } },
+  { key = "size", kind = "number", min = 1, max = 4, title = { zh = "大", en = "Z" } },
+  { key = "take", kind = "toggle", default = false, title = { zh = "接", en = "T" } },
+  { key = "secret", kind = "password", secret_id = "s1", title = { zh = "密", en = "P" } },
+  { key = "marked", kind = "text", secret_id = "s2", title = { zh = "标", en = "M" } }
+]
+"#;
+    world.install(ID, "echo", manifest).await;
+    world.up(ID).await;
+    let k = &world.kernel;
+
+    for (key, bad) in [
+        ("secret", json!("pw")),
+        ("marked", json!("pw")),
+        ("size", json!(9)),
+        ("size", json!("2")),
+        ("screen", json!(false)),
+    ] {
+        assert!(k.set(ID, key, Some(bad.clone())).is_err(), "{key}");
+        assert!(!k.adopt(ID, key, bad).unwrap(), "{key}");
+    }
+    assert!(k.set(ID, "secret", None).is_err());
+    assert!(k.set(ID, "marked", None).is_err());
+    assert!(!world.inside(FILE).exists());
+
+    assert!(k.adopt(ID, "size", json!(3)).unwrap());
+    assert_eq!(stored(&world), json!({"size": 3}));
+
+    let backup = k.prepare_backup().await.unwrap().unwrap();
+    assert!(k.set(ID, "size", Some(json!(2))).is_err());
+    assert!(k.adopt(ID, "screen", json!("left")).is_err());
+    assert!(k.set_key(ID, "open", Some("Ctrl+K")).is_err());
+    assert!(k.choose("echo/v1", ID).is_err());
+    assert!(k.choose_deputy(Some(ID)).is_err());
+    drop(backup);
+
+    let folder = world.package(ID, "2.0.0", "echo", manifest);
+    let updating = Arc::clone(k);
+    let update = tokio::spawn(async move { updating.install(folder, false, Patience::User).await });
+    timeout(Duration::from_secs(5), waits).await.unwrap().unwrap();
+    assert!(k.set(ID, "size", Some(json!(2))).is_err());
+    assert!(k.adopt(ID, "screen", json!("left")).is_err());
+    finish.send(()).unwrap();
+    update.await.unwrap().unwrap();
+    assert_eq!(stored(&world), json!({"size": 3}));
+    k.close().await;
+}

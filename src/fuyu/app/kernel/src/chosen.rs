@@ -67,9 +67,15 @@ impl Kernel {
     }
 
     pub fn choose_deputy(&self, plugin: Option<&str>) -> Result<(), String> {
+        let changing = self
+            .0
+            .changes
+            .try_read()
+            .map_err(|_| "a backup is in progress".to_owned())?;
         let chosen = lock(&self.0.book)
             .roster
             .change(|roster| roster.choose_deputy(plugin));
+        drop(changing);
         if !chosen.map_err(|error| error.to_string())? {
             let plugin = plugin.unwrap_or_default();
             return Err(format!("{plugin} is not there or is off"));

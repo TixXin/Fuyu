@@ -279,3 +279,44 @@ async fn finding_a_plugin_during_its_trial_finishes_rollback_and_releases_the_ba
     assert!(matches!(world.kernel.status(id), Some(Status::Off { why: Some(Why::Faults { .. }) })));
     assert_eq!(world.fakes.running(id), 0);
 }
+
+#[tokio::test(start_paused = true)]
+async fn hunting_in_official_safe_mode_resumes_good_official_plugins_and_keeps_others_paused() {
+    let world = World::new();
+    world.fakes.script("quiet", quiet);
+    for name in ["@fuyu/bad", "@fuyu/good", "@z/third"] {
+        world.install(name, "quiet", "").await;
+        world.up(name).await;
+    }
+    let world = world.again_with(Which::Official).await;
+    world.up("@fuyu/bad").await;
+    world.up("@fuyu/good").await;
+    let paused = Some(Status::Off { why: Some(Why::Paused) });
+    assert_eq!(world.kernel.status("@z/third"), paused);
+
+    let hunt = world.kernel.begin_hunt().await.unwrap();
+    assert_eq!(hunt.suspects, ["@fuyu/bad", "@fuyu/good"]);
+    assert!(running(&world).is_empty());
+
+    let Verdict::Again(step) = world.kernel.answer_hunt(false).await.unwrap() else {
+        panic!("expected another step");
+    };
+    assert_eq!(step.paused, ["@fuyu/bad"]);
+    world.up("@fuyu/good").await;
+    assert_eq!(running(&world), ["@fuyu/good"]);
+    assert_eq!(world.kernel.status("@z/third"), paused);
+
+    assert_eq!(world.kernel.answer_hunt(false).await.unwrap(), Verdict::Found("@fuyu/bad".into()));
+    assert!(matches!(
+        world.kernel.status("@fuyu/bad"),
+        Some(Status::Off { why: Some(Why::Faults { .. }) })
+    ));
+    assert_eq!(world.kernel.status("@fuyu/good"), Some(Status::Running));
+    assert_eq!(world.kernel.status("@z/third"), paused);
+
+    world.kernel.begin_hunt().await.unwrap();
+    assert!(running(&world).is_empty());
+    world.kernel.end_hunt().await.unwrap();
+    world.up("@fuyu/good").await;
+    assert_eq!(world.kernel.status("@z/third"), paused);
+}
