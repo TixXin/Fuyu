@@ -19,7 +19,7 @@ use super::{
 };
 
 mod presses;
-pub(super) use presses::{BarPress, Presses};
+pub(super) use presses::{LinePress, Presses};
 
 const _: () = assert!(app_kernel::most(Point::Banner) == app_shell_core::arbiter::banner::PER_PLUGIN);
 
@@ -329,17 +329,18 @@ impl Bridge {
 
     pub(super) fn trails(&self, items: PlacedItems<Trail>, island: &mut Island, cx: &mut Context<Island>) {
         let Some(kernel) = self.kernel() else { return };
-        let mut entries = Vec::new();
-        let mut targets = HashMap::new();
+        let states = kernel.plugin_states();
+        let mut entries = Vec::with_capacity(items.len());
         for (rank, (placed, trail)) in items.into_iter().enumerate() {
+            let Some(owner) = presses::trail_owner(&states, &placed.plugin) else { continue };
             let (svg, picture) = self.finders(&kernel, &placed, cx);
-            let page = first_page(&kernel, &placed.plugin);
+            let page = if trail.on.is_empty() { first_page(&kernel, &placed.plugin) } else { None };
             let entry = convert::entry(&placed.plugin, &placed.surface.id, &trail, rank as u32, page, Assets { svg: &svg, picture: &picture });
-            targets.insert(entry.key.clone(), self.bar_target(placed, trail.on, entry.page.clone()));
-            entries.push(entry);
+            let target = self.bar_target(placed, trail.on, entry.page.clone());
+            entries.push((entry, owner.clone(), target));
         }
-        self.presses.borrow_mut().replace(Point::Collapsed, targets);
-        island.set_trail(entries, cx);
+        let entries = self.presses.borrow_mut().bind_trails(entries);
+        island.set_bound_trail(entries, cx);
     }
 
     pub(super) fn lines(&self, items: PlacedItems<Line>, island: &mut Island, cx: &mut Context<Island>) {
@@ -368,7 +369,7 @@ impl Bridge {
         let measure = SharedString::from(longest.unwrap_or_default());
         entries.iter_mut().for_each(|entry| entry.measure = measure.clone());
         *self.widest.borrow_mut() = widest;
-        self.presses.borrow_mut().replace(Point::Line, targets);
+        self.presses.borrow_mut().replace_lines(targets);
         island.set_lines(entries, cx);
         self.sync_line();
     }

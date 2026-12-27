@@ -10,7 +10,7 @@ use app_shell_core::{
     bar::gestures::Gesture,
     place::Position,
 };
-use app_shell_ui::{Deed, HeaderEntry, Host, Notice as Shown, PageEntry, SizeChange};
+use app_shell_ui::{Deed, HeaderEntry, Host, Notice as Shown, PageEntry, SizeChange, TrailReply, TrailTarget};
 use app_system_base::timer::{DueSink, Presentation, Timer};
 use fuyu_system_base::timer::{Due, Notice};
 use futures::channel::mpsc::UnboundedSender;
@@ -227,6 +227,10 @@ impl Host for Desktop {
 
     fn line_pressed(&self, key: &SharedString, cx: &mut App) {
         self.plugins.line_pressed(key, cx);
+    }
+
+    fn try_trail(&self, target: &TrailTarget, cx: &mut App) -> TrailReply {
+        self.plugins.try_trail(target, cx)
     }
 
     fn line_over(&self, key: &SharedString, revision: u64, cx: &mut App) {

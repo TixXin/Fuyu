@@ -10,7 +10,7 @@ use app_kernel::{Kernel, News};
 use app_render::{Event, Page};
 use app_shell_core::{pages::layout::PageLayout, tray::Deed as TrayDeed};
 use app_shell_settings::widget_target::Selection;
-use app_shell_ui::{Deed, HeaderEntry, Host, IslandRoute, PageEntry, tray::TrayCard};
+use app_shell_ui::{Deed, HeaderEntry, Host, IslandRoute, PageEntry, TrailReply, TrailTarget, tray::TrayCard};
 use app_system_base::blob::Blobs;
 use fuyu_api::{Closed, DeliveryState, Point, Surface, UserAct};
 use fuyu_contracts_island::WindowHost;
@@ -24,7 +24,7 @@ use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, EntityId, IntoE
 use super::{
     assets, convert, desktop::Desk, faces::Faces, home,
     pictures, live::Bindings, refresh::{Refresh, Range, Request},
-    placed::{BarPress, Presses},
+    placed::{LinePress, Presses},
     popups::{Held, Places},
     takes::Takes,
     wings::Wings,
@@ -252,6 +252,9 @@ impl Bridge {
                     if let Some(msg) = pending.take() {
                         bridge.invalidate_previews(&msg, cx);
                         bridge.refresh_hovers(&msg, cx);
+                        if let Msg::News(news) = &msg {
+                            bridge.refresh_trails(news, cx);
+                        }
                         bridge.take(msg, island, window, cx);
                     }
                 };
@@ -368,24 +371,9 @@ impl Bridge {
         }
     }
 
-    fn pressed(&self, point: Point, key: &SharedString, cx: &mut App) {
-        self.rejected_page.take();
-        match self.bar_press(point, key) {
-            BarPress::Dispatch(at, action) => {
-                if !self.retry_failed(&at, &action) {
-                    self.act(&at, action, String::new());
-                }
-            }
-            BarPress::BlockPage(page) => {
-                self.rejected_page.replace(Some(page));
-                let me = self.me.clone();
-                cx.defer(move |_| {
-                    if let Some(bridge) = me.upgrade() {
-                        bridge.rejected_page.take();
-                    }
-                });
-            }
-            BarPress::Ignore => {}
+    fn dispatch_bar(&self, at: At, action: Action) {
+        if !self.retry_failed(&at, &action) {
+            self.act(&at, action, String::new());
         }
     }
 
@@ -475,7 +463,29 @@ impl Host for Bridge {
     }
 
     fn line_pressed(&self, key: &SharedString, cx: &mut App) {
-        self.pressed(Point::Line, key, cx);
+        self.rejected_page.take();
+        match self.line_press(key) {
+            LinePress::Dispatch(at, action) => self.dispatch_bar(at, action),
+            LinePress::BlockPage(page) => {
+                self.rejected_page.replace(Some(page));
+                let me = self.me.clone();
+                cx.defer(move |_| {
+                    if let Some(bridge) = me.upgrade() {
+                        bridge.rejected_page.take();
+                    }
+                });
+            }
+            LinePress::Ignore => {}
+        }
+    }
+
+    fn try_trail(&self, target: &TrailTarget, _: &mut App) -> TrailReply {
+        let Some((at, action)) = self.checked_trail(target) else { return TrailReply::Rejected };
+        if action.is_empty() {
+            return target.page().cloned().map_or(TrailReply::Rejected, TrailReply::Open);
+        }
+        self.dispatch_bar(at, action);
+        TrailReply::Accepted
     }
 
     fn line_over(&self, key: &SharedString, revision: u64, _: &mut App) {
@@ -512,7 +522,7 @@ impl Host for Bridge {
     fn told(&self, deed: Deed, cx: &mut App) {
         match deed {
             Deed::PageSeen { key, seen } => self.page_seen(key, seen),
-            Deed::TrailPressed { key } => self.pressed(Point::Collapsed, &key, cx),
+            Deed::TrailPressed { .. } => {}
             Deed::HoverSeen { keys } => self.hovers_seen(&keys),
             Deed::HoverPressed { key, action } => self.hover_pressed(&key, action),
             Deed::BannerPressed { plugin, id, action } => {
