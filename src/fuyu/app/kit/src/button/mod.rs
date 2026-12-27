@@ -29,6 +29,7 @@ pub struct Button {
     confirm: Option<SharedString>,
     delay: Duration,
     name: SharedString,
+    tooltip: bool,
     repeats: bool,
     expanded: Option<bool>,
     on_press: Option<Press>,
@@ -84,6 +85,7 @@ impl Button {
             confirm: None,
             delay: Duration::ZERO,
             name: SharedString::default(),
+            tooltip: true,
             repeats: false,
             expanded: None,
             on_press: None,
@@ -152,6 +154,11 @@ impl Button {
 
     pub fn name(mut self, name: impl Into<SharedString>) -> Self {
         self.name = name.into();
+        self
+    }
+
+    pub fn without_tooltip(mut self) -> Self {
+        self.tooltip = false;
         self
     }
 
@@ -330,7 +337,7 @@ impl RenderOnce for Button {
                 Tone::Plain => Tone::Accent,
                 tone => tone,
             }).solid() } else { keys })))
-            .when(interactive, |made| made.tip(tip, &theme))
+            .when(interactive && self.tooltip, |made| made.tip(tip, &theme))
             .when(off, |made| made.opacity(FADED))
             .when(interactive && !off, |made| made.focusable().tab_stop(true))
             .when_some(pressed, |made, pressed| {

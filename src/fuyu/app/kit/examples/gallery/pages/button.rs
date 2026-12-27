@@ -1,4 +1,4 @@
-use app_kit::{Size, Tone, button::{Button, ButtonStyle}, stack::{Fill, Stack}};
+use app_kit::{Size, Tone, button::{Button, ButtonStyle}, stack::{Fill, Stack}, text::Text};
 use gpui::{App, ParentElement, Window};
 
 use super::{State, say, state};
@@ -28,5 +28,11 @@ pub fn states(_: &mut Window, _: &mut App) -> Vec<State> {
                 .child(Stack::new("b").fill(Fill::Card).padded(Size::Xs).child(b))
         }),
         state("wide, long words", |_, cx| Button::new("wide", say(cx, "这个按钮上的字特别特别长，放不下的时候省略，不会撑破外面的框", "The words on this button are far too long, so they end with an ellipsis instead of breaking the frame")).wide(true)),
+        state("inline help", |_, cx| {
+            let help = say(cx, "关闭（暂不安装）", "Close (Not now)");
+            Stack::new("inline").across().gap(Size::S)
+                .child(Button::icon_only("close", "x", help.clone()).without_tooltip())
+                .child(Text::plain("help", help))
+        }),
     ]
 }
