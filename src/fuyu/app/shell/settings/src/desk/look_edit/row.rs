@@ -159,9 +159,22 @@ impl LookSnapshot {
     }
 }
 
-pub(super) struct Proposal {
-    pub(super) settings: LookSettings,
-    pub(super) same_form_value: bool,
+pub(super) enum Proposal {
+    Reset,
+    Edit { settings: LookSettings, same_form_value: bool },
+}
+
+impl Proposal {
+    pub(super) fn stored(&self, name: &str) -> Fields {
+        let settings = match self {
+            Self::Reset => return Fields::new(),
+            Self::Edit { settings, .. } => settings,
+        };
+        let part = if name == FONT && settings.font.is_none() { FACE } else { name };
+        let mut values = Fields::new();
+        values.insert(part.to_owned(), json!(settings)[part].take());
+        values
+    }
 }
 
 pub(super) fn proposal(
@@ -170,9 +183,8 @@ pub(super) fn proposal(
     value: Option<&FormValue>,
 ) -> Result<Proposal, LookError> {
     let field = fields(original.settings()).find(|field| field.key == key).ok_or(InvalidKey)?;
-    let mut settings = LookSettings::default();
     let Some(value) = value else {
-        return Ok(Proposal { settings, same_form_value: false });
+        return Ok(Proposal::Reset);
     };
     match (&field.control, value) {
         (Control::Color { .. }, FormValue::Text(text)) if !text.is_empty() => {
@@ -196,8 +208,9 @@ pub(super) fn proposal(
         }
         _ => {}
     }
+    let mut settings = LookSettings::default();
     if !look::store(&mut settings, key, value) {
         return Err(InvalidInput);
     }
-    Ok(Proposal { settings, same_form_value: field.control.value().as_ref() == Some(value) })
+    Ok(Proposal::Edit { settings, same_form_value: field.control.value().as_ref() == Some(value) })
 }

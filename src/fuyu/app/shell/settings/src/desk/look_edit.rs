@@ -4,7 +4,6 @@ mod tests;
 
 use app_kernel::Preferences;
 use app_kit::form::Value as FormValue;
-use app_shell_core::settings::LookSettings;
 use serde_json::{Map, Value, json};
 
 use self::LookError::{Conflict, InvalidData, InvalidKey, Unavailable, WriteFailed};
@@ -89,20 +88,6 @@ fn put(parts: &mut Fields, name: &str, values: &Fields, remove_empty: bool) -> R
     Ok(())
 }
 
-fn changed(before: &Fields, name: &str, proposed: &LookSettings) -> Fields {
-    let defaults = json!(LookSettings::default());
-    let next = json!(proposed);
-    let mut after = before.clone();
-    for part in row::names(name) {
-        if next[part] != defaults[part] {
-            after.insert(part.to_owned(), next[part].clone());
-        } else if after.get(part) != defaults.get(part) {
-            after.remove(part);
-        }
-    }
-    after
-}
-
 enum Request<'a> {
     Save(&'a LookSnapshot, &'a row::Proposal),
     Undo(&'a LookUndo),
@@ -115,17 +100,19 @@ impl Request<'_> {
             Self::Undo(undo) if *before == undo.after => Ok(Some(undo.before.clone())),
             Self::Undo(_) => Err(Conflict),
             Self::Save(original, proposed) => {
-                let now = row::decode(&Value::Object(before.clone()));
                 if !original.matches_raw(name, before) {
-                    if original.valid(name) && now.as_ref() == Ok(&proposed.settings) {
+                    if original.valid(name) && *before == proposed.stored(name) {
                         return Ok(None);
                     }
                     return Err(Conflict);
                 }
-                if now? == proposed.settings || proposed.same_form_value {
+                let now = row::decode(&Value::Object(before.clone()))?;
+                if let row::Proposal::Edit { settings, same_form_value } = proposed
+                    && (*same_form_value || now == *settings)
+                {
                     return Ok(None);
                 }
-                Ok(Some(changed(before, name, &proposed.settings)))
+                Ok(Some(proposed.stored(name)))
             }
         }
     }
