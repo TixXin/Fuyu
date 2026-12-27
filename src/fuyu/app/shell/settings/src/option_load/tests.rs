@@ -1,13 +1,17 @@
-use app_kit::{Spec, Theme, form::Value, install};
+mod shared;
+
+use std::time::Duration;
+
+use app_kit::{Spec, Theme, form::{FormSpec, Value}, install};
 use futures::channel::oneshot;
 use fuyu_api::SettingKind;
-use gpui::{TestAppContext, VisualTestContext, px, size};
+use gpui::{AppContext, IntoElement, Render, TestAppContext, VisualTestContext, px, size};
 use serde_json::json;
 
 use super::*;
 use crate::{
     SettingsWindow, Target,
-    tests::{entry, lock, setting, source::{Said, Told, facts}},
+    tests::{entry, lock, setting, source::{Said, Told}},
 };
 
 fn screens(plugin: &str) -> Entry {
@@ -28,23 +32,84 @@ fn choices(key: &str, items: &[&str]) -> SettingsOptions {
     SettingsOptions { key: key.into(), items: items.iter().map(|item| json!(item)).collect() }
 }
 
-fn open(cx: &mut TestAppContext) -> (Arc<Told>, Entity<SettingsWindow>, &mut VisualTestContext) {
+struct Page {
+    form: Entity<Form>,
+    shown: FormSpec,
+    entries: Vec<Entry>,
+    chosen: Option<String>,
+    load: OptionLoad,
+    store: Arc<Told>,
+}
+
+impl Render for Page {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        self.form.clone()
+    }
+}
+
+impl Page {
+    fn new(store: Arc<Told>, entries: Vec<Entry>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let form = cx.new(|cx| Form::new(Default::default(), cx));
+        let load = OptionLoad::subscribe(&form, window, cx, |this, _| {
+            OptionForm::new(&this.form, &mut this.entries, this.chosen.as_deref()?)
+        }, Self::rebuild);
+        let chosen = Some(entries[0].plugin.clone());
+        let mut page = Self { form, shown: FormSpec::default(), entries, chosen, load, store };
+        page.rebuild(window, cx);
+        page
+    }
+
+    fn rebuild(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let sections = spec::sections(&self.entries, app_kit::Lang::En).into_iter()
+            .filter_map(|(id, section)| (self.chosen.as_ref() == Some(&id)).then_some(section))
+            .collect();
+        self.shown = FormSpec { sections, ..FormSpec::default() };
+        self.form.update(cx, |form, cx| form.respec(self.shown.clone(), window, cx));
+        cx.notify();
+    }
+
+    fn go(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
+        self.chosen = match target { Target::Plugin(plugin) => Some(plugin), _ => None };
+        self.rebuild(window, cx);
+    }
+
+    fn connect_plugin_options(
+        &self, ask: impl Fn(String, SettingsQuery) -> BoxFuture<'static, query::Answer> + 'static,
+        _: &mut Window, cx: &mut Context<Self>,
+    ) {
+        self.load.connect(None, ask, cx);
+    }
+
+    fn change(&mut self, key: &str, value: &Value, window: &mut Window, cx: &mut Context<Self>) {
+        let before = self.entries.clone();
+        let Some((plugin, field, value)) = spec::change(&mut self.entries, key, value) else { return };
+        self.load.writing();
+        self.rebuild(window, cx);
+        cx.defer_in(window, move |this, window, cx| {
+            let saved = crate::Source::set(this.store.as_ref(), &plugin, &field, value).is_ok();
+            this.load.written(saved, cx);
+            if !saved {
+                this.entries = before;
+                this.rebuild(window, cx);
+                this.load.reloaded(cx);
+            }
+        });
+    }
+}
+
+fn open(cx: &mut TestAppContext) -> (Arc<Told>, Entity<Page>, &mut VisualTestContext) {
     cx.update(|cx| install(Theme::new(&Spec::default()), cx));
     let source = Arc::new(Told::default());
-    let mut data = facts();
-    data.entries = vec![screens("first"), screens("second")];
-    data.cards[1].status = app_kernel::Status::Running;
-    *lock(&source.facts) = data;
     let given = source.clone();
     let (view, cx) = cx.add_window_view(|window, cx| {
-        SettingsWindow::new(given, Target::Plugin("first".into()), window, cx)
+        Page::new(given, vec![screens("first"), screens("second")], window, cx)
     });
     cx.simulate_resize(size(px(1100.0), px(900.0)));
     cx.run_until_parked();
     (source, view, cx)
 }
 
-fn refresh(view: &Entity<SettingsWindow>, cx: &mut VisualTestContext, key: &str) {
+fn refresh(view: &Entity<Page>, cx: &mut VisualTestContext, key: &str) {
     cx.update(|_, cx| view.read(cx).form.clone().update(cx, |form, cx| form.retry(key, cx)));
     cx.run_until_parked();
 }
@@ -196,12 +261,16 @@ fn empty_keeps_selection_and_default_and_failures_cannot_replace_them() {
         Ok(choices("layout", &["same", "same"])),
         Err(Failure::new(Failure::UNSUPPORTED, "settings.options")),
         Err(Failure::new(Failure::TIMEOUT, "settings.options")),
+        Err(Failure::new(Failure::CANCELLED, "settings changed")),
     ] {
         assert!(ask(&entry).receive(&mut entry, &source, result));
         assert!(!entry.values.results["layout"]);
         assert_eq!(entry.settings[1].options, kept);
         assert_eq!(entry.values.get("layout").cloned(), original);
     }
+    assert!(!entry.ready(&entry.settings[1]));
+    assert!(ask(&entry).receive(&mut entry, &source, Ok(choices("layout", &["recovered"]))));
+    assert!(entry.ready(&entry.settings[1]));
 }
 
 #[test]
@@ -251,7 +320,8 @@ fn a_stalled_first_load_stops_at_eight_seconds_and_close_cancels_refresh(cx: &mu
     cx.executor().advance_clock(Duration::from_secs(8));
     cx.run_until_parked();
     assert!(first.is_canceled());
-    refresh(&view, cx, "first options layout");
+    cx.update(|_, cx| view.read(cx).form.clone().update(cx, |form, cx| form.retry("first options layout", cx)));
+    cx.run_until_parked();
     let next = pending.take().unwrap();
     assert!(!next.is_canceled());
     cx.update(|window, _| window.remove_window());

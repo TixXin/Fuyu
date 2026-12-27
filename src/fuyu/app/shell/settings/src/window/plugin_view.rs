@@ -21,7 +21,11 @@ impl Views {
     pub(super) fn new(form: &Entity<Form>, window: &mut Window, cx: &mut Context<SettingsWindow>) -> Self {
         let options = OptionLoad::subscribe(form, window, cx, |this, window| {
             if this.page != PLUGINS || !this.loaded || !this.plugin_form_visible(window) { return None; }
-            OptionForm::new(&this.form, &mut this.facts.entries, this.chosen.as_deref()?)
+            let plugin = this.chosen.as_deref()?;
+            let installed = this.writes.kernel().is_none_or(|kernel| {
+                this.forms.stamp(plugin).is_some_and(|stamp| stamp.installed(&kernel))
+            });
+            Some(OptionForm::new(&this.form, &mut this.facts.entries, plugin)?.installed(installed))
         }, SettingsWindow::rebuild);
         Self { mount: ViewMount::default(), options, kernel: Default::default(), waiting: false }
     }
