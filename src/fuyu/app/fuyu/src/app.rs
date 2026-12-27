@@ -42,7 +42,7 @@ use crate::{
     plugins::Bridge,
     proxy::Password,
     revival::Mood,
-    ring::{self, Bells, Desktop, FUYU, Ring},
+    ring::{self, Bells, Desktop, Ring},
     settings::Settings,
     start::Asks,
     tastes::Tastes,
@@ -162,8 +162,10 @@ struct Front {
     spaces: app_shell_native::space::Spaces,
     settings: widget_settings::Host,
     plugins: Rc<Bridge>,
+    wing_saves: beside::WingSaves,
     offers: RefCell<Offers>,
     handed: RefCell<Hander>,
+    pending_notices: RefCell<files::StagedNotices>,
     handed_armed: Cell<Option<Instant>>,
     picking: Picking,
     dialogs: crate::dialog::files::Dialogs,
@@ -267,6 +269,8 @@ impl Front {
         self.plugins.stop_recording();
         drop(self.tray.take());
         self.offers.borrow_mut().stop();
+        self.drop_pending_notices();
+        self.queued.hush_all(&self.slips);
         self.dialogs.disconnect();
         self.slips.stop();
         drop(self.island().update(cx, |island, window, cx| island.close_up(window, cx)));
@@ -356,6 +360,7 @@ impl Front {
                 let desk = self.settings.desk();
                 drop(self.island().update(cx, |island, window, cx| {
                     self.offers.borrow_mut().refresh_notices(island, |island| island.configure_notices(desk.notices().0, desk.notice_demotions(), window, cx));
+                    ring::refresh_notices(&self.queued, &self.slips, island, window, cx);
                 }));
                 cx.update(|cx| self.settings.reload(cx));
             }
@@ -366,6 +371,7 @@ impl Front {
                 drop(self.island().update(cx, |island, window, cx| {
                     island.set_settings(settings, cx);
                     self.offers.borrow_mut().refresh_notices(island, |island| island.configure_notices(notices, demotions, window, cx));
+                    ring::refresh_notices(&self.queued, &self.slips, island, window, cx);
                 }));
                 cx.update(|cx| {
                     self.plugins.set_tray_layout(layout, cx);
@@ -376,8 +382,16 @@ impl Front {
             }
             Event::Wings => {
                 let settings = self.tastes.wings();
-                cx.update(|cx| self.plugins.set_wings(settings, cx));
-                beside::follow(&self.plugins, self.island(), cx);
+                let changed = cx.update(|cx| {
+                    let changed = self.wing_saves.heard(settings, &self.plugins, cx);
+                    if changed {
+                        self.settings.reload(cx);
+                    }
+                    changed
+                });
+                if changed {
+                    beside::follow(&self.plugins, self.island(), cx);
+                }
             }
             Event::ChooseWings => cx.update(|cx| self.settings.show(Target::Page(WINGS), cx)),
             Event::Look => cx.update(|cx| self.redress(cx)),
@@ -472,6 +486,7 @@ impl Front {
             Event::Trouble => cx.update(|cx| self.settings.show(Target::Page(TROUBLE), cx)),
             Event::IslandLost => {
                 log::warn!(target: "app_island_visibility", "window lost");
+                self.drop_pending_notices();
                 self.windows.lost(cx);
                 self.offers.borrow_mut().lost(self.island(), cx);
                 self.turn_to(if self.off.get() { IslandNow::Off } else { IslandNow::Hidden }, cx);
@@ -496,53 +511,31 @@ impl Front {
         if self.leaving.get() {
             return;
         }
-        if self.off.get() && matches!(told, Told::Read(_) | Told::Unread { .. }) {
-            self.step(IslandStep::Show { focused: true }, cx);
-        }
-        let notice = match told {
-            Told::Files { files, lang, engine } => return self.offers.borrow_mut().read_files(files, lang, engine, self.events.clone(), cx),
-            Told::Read(offer) => {
-                let now = self.engine.get().and_then(|engine| engine.version_of(&offer.id));
-                return self.offers.borrow_mut().present(offer, now.as_deref(), self.lang.get(), |notice| {
-                    offer::notify(self.island(), notice, cx)
-                });
-            }
+        match told {
+            Told::Files { files, lang, engine } => self.offers.borrow_mut().read_files(files, lang, engine, self.events.clone(), cx),
+            Told::Read(offer) => self.present_offer(offer, cx),
             Told::Unread { file, why } => {
                 log::warn!("{file} cannot be installed: {}", why.detail);
-                offer::unread(&file, &why, self.lang.get())
+                self.show_host_notice(offer::unread(&file, &why, self.lang.get()), cx);
             }
             Told::Pressed { key, action } => {
                 let wanted = self.offers.borrow_mut().answered(&key, &action);
                 if let (Some(offer), Some(engine)) = (wanted, self.engine.get()) {
                     engine.put_in(offer, self.events.clone());
                 }
-                return;
             }
             Told::Installed { title, well, off } => {
                 if well {
                     self.first.plugins();
                 }
-                offer::installed(&title, well, off, self.lang.get())
+                self.show_host_notice(offer::installed(&title, well, off, self.lang.get()), cx);
             }
-        };
-        _ = offer::notify(self.island(), notice, cx);
+        }
     }
 
     fn ring(&self, ring: Ring, cx: &mut AsyncApp) {
-        drop(self.island().update(cx, |island, window, cx| match ring {
-            Ring::Rang { owner, id, notice, ticket } => self.queued.offer(ring::key(&owner, &id), ticket, || {
-                let shown = ring::banner(&owner, &id, &notice, self.lang.get());
-                self.slips.sounds_by_itself(FUYU, &shown.banner.id, notice.sound.is_some());
-                let answer = island.notify_user(shown, window, cx);
-                log::info!("a timer of {owner} rang: {answer:?}");
-                answer
-            }),
-            Ring::Over { owner, id } => {
-                let key = ring::key(&owner, &id);
-                self.queued.forget(&key);
-                self.slips.sounds_by_itself(FUYU, &key, false);
-                island.withdraw(FUYU, &key, window, cx);
-            }
+        drop(self.island().update(cx, |island, window, cx| {
+            ring::deliver(&self.queued, &self.slips, ring, self.lang.get(), island, window, cx);
         }));
     }
 }
@@ -610,11 +603,13 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     let changes = events.clone();
     let card_keys = Arc::new(CardKeys::new(events.clone()));
     beside::windows(&bridge, &tastes);
-    beside::wings(&bridge, &tastes, events.clone(), cx);
+    let reload_wings = settings.clone();
+    let wing_saves = beside::wings(&bridge, &tastes, events.clone(), move |cx| reload_wings.reload(cx), cx);
     let last_page = tastes.last_page();
     let begins_at = last_page.read();
     let (pins, pinned) = pins::wire();
     cx.update(|cx| pins::run(pinned, cx));
+    let queued = ring::Queued::with_chime(Arc::clone(&chime));
     let setup = Setup {
         places, lang, safe: mood.level(), asks: asks.clone(),
         sandbox: Arc::clone(&sandbox), teller, slips: Some(Arc::clone(&slips)),
@@ -637,7 +632,6 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         last.hear(moment);
         drop(moments.unbounded_send(Event::Moment(moment)));
     });
-    let queued = ring::Queued::default();
     let notices = settings.desk().notices().0;
     let demotions = settings.desk().notice_demotions();
     let open = async {
@@ -731,8 +725,9 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         mac: Cell::new(initial_mac),
         #[cfg(target_os = "macos")]
         spaces: app_shell_native::space::Spaces::now(),
-        settings, plugins: bridge, offers: RefCell::default(),
-        handed: RefCell::new(handed), handed_armed: Cell::new(None),
+        settings, plugins: bridge, wing_saves, offers: RefCell::default(),
+        handed: RefCell::new(handed), pending_notices: RefCell::default(),
+        handed_armed: Cell::new(None),
         picking: Picking::default(), pins, events,
         dialogs: Default::default(),
         tray: RefCell::new(tray), tray_card, login, quiet,

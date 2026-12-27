@@ -41,10 +41,11 @@ impl IslandRead {
 }
 
 fn read(kept: &Preferences, desk: &Desk) -> (IslandSettings, Snapshot) {
-    let (mut settings, trouble) = kept.read::<IslandSettings>(ISLAND);
+    let (settings, trouble) = kept.read::<IslandSettings>(ISLAND);
     if trouble.is_some() {
         log::warn!("some island settings could not be read and use defaults");
     }
+    let mut settings = settings.cleaned();
     let original = desk.read_behavior();
     if let Ok(on) = value(&original) {
         settings.scenes.quiet_in_fullscreen = on;

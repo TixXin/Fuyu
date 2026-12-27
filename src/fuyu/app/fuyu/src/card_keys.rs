@@ -22,6 +22,7 @@ const RELEASE_WAIT: Duration = Duration::from_secs(2);
 pub struct CardKeys {
     events: UnboundedSender<Event>,
     hotkeys: OnceLock<Arc<Hotkeys>>,
+    released: OnceLock<Arc<dyn Fn() + Send + Sync>>,
     state: Mutex<State>,
 }
 
@@ -29,6 +30,7 @@ pub struct CardKeys {
 struct State {
     wanted: Vec<(Accelerator, CardKeyTarget)>,
     held: HashMap<Accelerator, Registration>,
+    releasing: HashSet<Accelerator>,
     down: HashSet<Accelerator>,
     dirty: bool,
     working: bool,
@@ -47,7 +49,17 @@ pub fn registered(key: &str) -> String {
 
 impl CardKeys {
     pub fn new(events: UnboundedSender<Event>) -> Self {
-        Self { events, hotkeys: OnceLock::new(), state: Mutex::default() }
+        Self { events, hotkeys: OnceLock::new(), released: OnceLock::new(), state: Mutex::default() }
+    }
+
+    pub fn on_release(&self, notify: impl Fn() + Send + Sync + 'static) {
+        drop(self.released.set(Arc::new(notify)));
+    }
+
+    pub fn holds(&self, shortcut: &str) -> bool {
+        let Some(key) = Accelerator::parse(&registered(shortcut)) else { return false };
+        let state = self.state();
+        state.held.contains_key(&key) || state.releasing.contains(&key)
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -131,6 +143,7 @@ impl CardKeys {
             return;
         }
         state.working = true;
+        let mut freed = false;
         while state.dirty {
             state.dirty = false;
             let mut obsolete = Vec::new();
@@ -144,10 +157,20 @@ impl CardKeys {
             let missing: Vec<_> = state.wanted.iter()
                 .filter(|(key, _)| !state.held.contains_key(key))
                 .cloned().collect();
+            state.releasing.extend(obsolete.iter().copied());
             drop(state);
 
-            for key in obsolete {
+            if !obsolete.is_empty() {
+                freed = true;
+            }
+            for key in &obsolete {
                 drop(hotkeys.unregister(OWNER, Unregister::new(key.label())));
+            }
+            if !obsolete.is_empty() {
+                let mut state = self.state();
+                for key in obsolete {
+                    state.releasing.remove(&key);
+                }
             }
             for (key, target) in missing {
                 self.bind(hotkeys, key, target);
@@ -155,6 +178,10 @@ impl CardKeys {
             state = self.state();
         }
         state.working = false;
+        drop(state);
+        if freed && let Some(notify) = self.released.get() {
+            notify();
+        }
     }
 
     fn bind(self: &Arc<Self>, hotkeys: &Hotkeys, key: Accelerator, target: CardKeyTarget) {

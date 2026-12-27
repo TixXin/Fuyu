@@ -302,6 +302,7 @@ impl Bridge {
         self.views.borrow_mut().remove(at);
         self.rooms.borrow_mut().remove(at);
         self.takes.borrow_mut().remove(at);
+        self.dropped.borrow_mut().remove(at);
     }
 
     pub(super) fn bind_window(&self, at: &At, window: AnyWindowHandle, cx: &mut App) {

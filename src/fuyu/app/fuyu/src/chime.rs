@@ -162,6 +162,30 @@ impl Chime {
 }
 
 #[cfg(test)]
+impl Chime {
+    pub(crate) fn test_recorded(folder: PathBuf) -> (Arc<Self>, Arc<Mutex<Vec<Play>>>, Arc<Mutex<Vec<String>>>) {
+        #[derive(Default)]
+        struct Recorded {
+            played: Arc<Mutex<Vec<Play>>>,
+            stopped: Arc<Mutex<Vec<String>>>,
+        }
+        impl Speaker for Recorded {
+            fn play(&self, request: Play) -> Result<()> {
+                self.played.lock().unwrap().push(request);
+                Ok(())
+            }
+            fn stop(&self, request: &Stop) {
+                self.stopped.lock().unwrap().push(request.id.clone());
+            }
+        }
+        let speaker = Arc::new(Recorded::default());
+        let chime = Arc::new(Self::new(folder));
+        drop(chime.audio.set(speaker.clone()));
+        (chime, Arc::clone(&speaker.played), Arc::clone(&speaker.stopped))
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
 

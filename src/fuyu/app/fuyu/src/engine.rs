@@ -195,20 +195,58 @@ fn refusal(unheld: &Unheld) -> NotFree {
     NotFree { plugin: shortcut.plugin.clone(), command: shortcut.command.clone(), key: shortcut.key.clone(), why }
 }
 
-fn follow(news: &Receiver<News>, teller: &Teller, kernel: &Weak<Kernel>, shortcuts: Option<&Shortcuts>, changed: &dyn Fn(), not_free: &dyn Fn(Vec<NotFree>), events: &UnboundedSender<Event>) {
+enum Signal {
+    News(News),
+    CardKeysReleased,
+}
+
+fn sync_shortcuts(
+    kernel: &Weak<Kernel>,
+    shortcuts: &Shortcuts,
+    card_keys: &CardKeys,
+    not_free: &dyn Fn(Vec<NotFree>),
+    taken: &mut Vec<Unheld>,
+    always_report: bool,
+) -> Option<bool> {
+    let commands = kernel.upgrade()?.commands();
+    let external: Vec<_> = shortcuts
+        .sync(&system::shortcuts(commands).into_iter().map(wanted).collect::<Vec<_>>())
+        .into_iter()
+        .filter(|unheld| !(unheld.error.code == Code::Busy && card_keys.holds(&unheld.shortcut.key)))
+        .collect();
+    for unheld in external.iter().filter(|unheld| !taken.contains(*unheld)) {
+        let Unheld { shortcut, error } = unheld;
+        log::warn!("{} for {} of {} is not free: {}", shortcut.key, shortcut.command, shortcut.plugin, error.message);
+    }
+    let changed = external != *taken;
+    if always_report || changed {
+        not_free(external.iter().map(refusal).collect());
+    }
+    *taken = external;
+    Some(changed)
+}
+
+fn follow(news: &Receiver<Signal>, teller: &Teller, kernel: &Weak<Kernel>, shortcuts: Option<&Shortcuts>, card_keys: &CardKeys, changed: &dyn Fn(), not_free: &dyn Fn(Vec<NotFree>), events: &UnboundedSender<Event>) {
     let mut taken = Vec::new();
-    for news in news {
+    for signal in news {
+        let news = match signal {
+            Signal::News(news) => news,
+            Signal::CardKeysReleased => {
+                if let Some(shortcuts) = shortcuts {
+                    let Some(updated) = sync_shortcuts(kernel, shortcuts, card_keys, not_free, &mut taken, false) else { return };
+                    if updated {
+                        changed();
+                    }
+                }
+                continue;
+            }
+        };
         write_down(&news);
         let is_change = matches!(news, News::Plugins | News::Commands | News::Status { .. });
-        if let Some(shortcuts) = shortcuts.filter(|_| is_change) {
-            let Some(commands) = kernel.upgrade().map(|kernel| kernel.commands()) else { return };
-            let unheld = shortcuts.sync(&system::shortcuts(commands).into_iter().map(wanted).collect::<Vec<_>>());
-            for unheld in unheld.iter().filter(|unheld| !taken.contains(*unheld)) {
-                let Unheld { shortcut, error } = unheld;
-                log::warn!("{} for {} of {} is not free: {}", shortcut.key, shortcut.command, shortcut.plugin, error.message);
-            }
-            not_free(unheld.iter().map(refusal).collect());
-            taken = unheld;
+        if let Some(shortcuts) = shortcuts.filter(|_| is_change)
+            && sync_shortcuts(kernel, shortcuts, card_keys, not_free, &mut taken, true).is_none()
+        {
+            return;
         }
         if let News::Settings { plugin } = &news {
             drop(events.unbounded_send(Event::Settings(plugin.to_string())));
@@ -243,12 +281,13 @@ impl Engine {
     pub fn start(setup: Setup) -> io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(WORKERS).thread_name("engine").enable_time().build()?;
         let (tell, news) = mpsc::channel();
+        let card_released = tell.clone();
         let tell = Mutex::new(tell);
         let home = setup.places.engine();
         let kernel = Arc::new(Kernel::new(Options {
             home: home.clone(),
             runner: setup.sandbox.clone(),
-            tells: Arc::new(move |news| drop(tell.lock().unwrap_or_else(PoisonError::into_inner).send(news))),
+            tells: Arc::new(move |news| drop(tell.lock().unwrap_or_else(PoisonError::into_inner).send(Signal::News(news)))),
             locale: setup.lang.locale().to_owned(),
             utc_offset_min: Box::new(utc_offset),
             fallback: BTreeSet::new(),
@@ -290,6 +329,9 @@ impl Engine {
             usable("the local server", system::http_server(&kernel, blobs.clone(), SERVER_PORT));
         }
         let secrets = usable("passwords", system::secrets(&kernel, &home, &places::passwords()));
+        if let Some(secrets) = &secrets {
+            setup.teller.secrets(secrets.clone());
+        }
         let phones = phones_that_may_allow(&kernel, secrets.clone())?;
         if let Some(secrets) = &secrets {
             usable("keys", system::crypto(&kernel, secrets.clone(), phones.clone()));
@@ -338,6 +380,7 @@ impl Engine {
         let shortcuts = system::input(&kernel, setup.main, pressed, clipboard.clone());
         let shortcuts = usable("shortcuts", shortcuts);
         if let Some(shortcuts) = &shortcuts {
+            setup.card_keys.on_release(move || drop(card_released.send(Signal::CardKeysReleased)));
             setup.card_keys.held_by(shortcuts.hotkeys());
         }
         if let (Some(screens), Some(blobs)) = (screens, blobs) {
@@ -355,8 +398,8 @@ impl Engine {
         let teller = setup.teller.clone();
         let developing = setup.teller.clone();
         std::thread::Builder::new().name("news".into()).spawn({
-            let (teller, changed, not_free, events) = (setup.teller, setup.changed, setup.not_free, setup.events);
-            move || follow(&news, &teller, &me, shortcuts.as_ref(), &*changed, &*not_free, &events)
+            let (teller, card_keys, changed, not_free, events) = (setup.teller, setup.card_keys, setup.changed, setup.not_free, setup.events);
+            move || follow(&news, &teller, &me, shortcuts.as_ref(), &card_keys, &*changed, &*not_free, &events)
         })?;
         let speaks = Arc::new(Mutex::new(setup.lang));
         let market = net.clone().filter(|_| setup.safe.is_none()).and_then(|net| {
@@ -608,122 +651,4 @@ impl Engine {
 }
 
 #[cfg(test)]
-mod tests {
-    use app_sandbox::Options as Room;
-    use app_system_base::{poll::Poller, subscription::Subscription};
-    use app_system_input::hotkey::{Accelerator, Hotkeys, Keyboard, OnCommandPress, OnPress, OnRecorded};
-
-    use super::*;
-    use crate::ring::Bells;
-
-    fn setup(folder: &std::path::Path, safe: Option<Level>) -> Setup {
-        let sandbox = Sandbox::new(Room { program: PathBuf::from("no-such-program"), args: Vec::new(), reopen: None, note: Arc::new(|_| {}) });
-        let chime = Arc::new(Chime::new(folder.join("sounds")));
-        Setup {
-            places: Places { data: folder.to_owned(), plugins: None },
-            lang: Lang::En,
-            safe,
-            asks: Asks::default(),
-            sandbox: Arc::new(sandbox),
-            teller: crate::plugins::Bridge::new(false).1,
-            slips: None,
-            bells: Arc::new(Bells { events: futures::channel::mpsc::unbounded().0, chime: Arc::clone(&chime) }),
-            chime,
-            card_keys: Arc::new(CardKeys::new(futures::channel::mpsc::unbounded().0)),
-            stage: crate::pick::stage(futures::channel::mpsc::unbounded().0),
-            pins: crate::pins::wire().0,
-            kept: Preferences::open(folder.join("settings.json")).0,
-            changed: Arc::new(|| {}),
-            not_free: Arc::new(|_| {}),
-            events: futures::channel::mpsc::unbounded().0,
-            main: Arc::new(|work| work()),
-        }
-    }
-
-    #[test]
-    fn a_test_copy_moves_the_keys_the_installed_one_uses() {
-        assert_eq!(moved("Ctrl+Shift+W"), "Alt+Ctrl+Shift+W");
-        assert_eq!(moved("Ctrl+Alt+W"), "Ctrl+Alt+W");
-    }
-
-    struct NoKeyIsFree;
-
-    impl Keyboard for NoKeyIsFree {
-        fn claim(&self, _: Accelerator, _: bool, _: OnPress) -> app_system_base::Result<Subscription> {
-            Err(app_system_base::Error::busy("another program holds that shortcut"))
-        }
-
-        fn record(&self, _: OnRecorded) -> app_system_base::Result<Subscription> {
-            Ok(Subscription::new(|| {}))
-        }
-    }
-
-    #[test]
-    fn a_key_another_program_holds_is_told_apart_from_one_the_system_refuses() {
-        let hotkeys = Arc::new(Hotkeys::new(Arc::new(NoKeyIsFree), Poller::default()));
-        let press = OnCommandPress { front: Arc::new(|| None), select: Arc::new(|| unreachable!()), then: Arc::new(|_, _, _| {}) };
-        let wanted = |command: &str, key: &str| super::wanted(Shortcut { plugin: "@a/x".into(), command: command.into(), key: key.into(), only_in: Vec::new(), takes_selection: false, win_v: false });
-        let unheld = Shortcuts::new(hotkeys, press).sync(&[wanted("one", "Ctrl+Alt+K"), wanted("two", "K")]);
-        let told: Vec<_> = unheld.iter().map(refusal).map(|one| (one.plugin, one.command, one.key, one.why)).collect();
-        let told_of = |command: &str, key: &str, why| ("@a/x".to_owned(), command.to_owned(), key.to_owned(), why);
-        assert_eq!(told, [told_of("one", "Ctrl+Alt+K", NoKeys::Taken), told_of("two", "K", NoKeys::NotAllowed)]);
-    }
-
-    #[test]
-    fn the_keys_of_the_island_go_to_the_island_and_not_to_a_plugin() {
-        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
-        let (events, mut inbox) = futures::channel::mpsc::unbounded();
-        let press = pressed(Weak::new(), runtime.handle().clone(), events);
-        press(island_keys::OWNER, island_keys::LAYER, None);
-        assert!(matches!(inbox.try_recv(), Ok(Event::IslandKey(command)) if command == island_keys::LAYER));
-        press("@a/x", island_keys::LAYER, None);
-        assert!(inbox.try_recv().is_err());
-    }
-
-    #[derive(Clone, Default)]
-    struct EveryKeyIsFree(Arc<Mutex<Vec<Accelerator>>>);
-
-    impl Keyboard for EveryKeyIsFree {
-        fn claim(&self, accelerator: Accelerator, _: bool, _: OnPress) -> app_system_base::Result<Subscription> {
-            self.0.lock().unwrap().push(accelerator);
-            Ok(Subscription::new(|| {}))
-        }
-
-        fn record(&self, _: OnRecorded) -> app_system_base::Result<Subscription> {
-            Ok(Subscription::new(|| {}))
-        }
-    }
-
-    #[test]
-    fn a_command_is_registered_with_the_keys_that_are_drawn_for_it() {
-        use app_kit::badge::Keys;
-        let keyboard = EveryKeyIsFree::default();
-        let press = OnCommandPress { front: Arc::new(|| None), select: Arc::new(|| unreachable!()), then: Arc::new(|_, _, _| {}) };
-        let shortcuts = Shortcuts::new(Arc::new(Hotkeys::new(Arc::new(keyboard.clone()), Poller::default())), press);
-        for key in ["Ctrl+Shift+W", "shift + control + e", "Cmd+Shift+V", "Ctrl+Alt+Cmd+Space", "F8"] {
-            let command = Shortcut { plugin: "@a/x".into(), command: "open".into(), key: key.into(), only_in: Vec::new(), takes_selection: false, win_v: false };
-            assert!(shortcuts.sync(&[super::wanted(command)]).is_empty());
-            let claimed = keyboard.0.lock().unwrap().pop().unwrap();
-            assert_eq!(Some(claimed), Accelerator::parse(key));
-            assert_eq!(Keys::system_wide(&claimed.label()), Keys::system_wide(key));
-        }
-    }
-
-    #[test]
-    fn each_level_of_safe_mode_starts_what_it_says() {
-        assert_eq!(started_with(None), Which::All);
-        assert_eq!(started_with(Some(Level::Official)), Which::Official);
-        assert_eq!(started_with(Some(Level::Nothing)), Which::Nothing);
-    }
-
-    #[test]
-    fn it_opens_in_an_empty_folder_and_closes_twice() {
-        let folder = tempfile::tempdir().unwrap();
-        for safe in [None, Some(Level::Official), Some(Level::Nothing)] {
-            let engine = Engine::start(setup(folder.path(), safe)).unwrap();
-            assert!(engine.kernel.plugins().is_empty());
-            engine.close();
-            engine.close();
-        }
-    }
-}
+mod tests;

@@ -445,6 +445,21 @@ impl Hander {
         }
     }
 
+    pub fn has_choice(&self) -> bool {
+        self.asking.is_none()
+            && self.waiting.front().is_some_and(|job| matches!(job.ready.item, Item::File(_)))
+    }
+
+    pub fn drop_unasked_choices(&mut self) -> bool {
+        let mut dropped = false;
+        while self.has_choice() {
+            self.waiting.pop_front();
+            self.flush();
+            dropped = true;
+        }
+        dropped
+    }
+
     pub fn choice(&mut self, lang: Lang) -> Option<Notice> {
         if self.asking.is_some() {
             return None;

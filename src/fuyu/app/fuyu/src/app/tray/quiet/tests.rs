@@ -269,6 +269,19 @@ fn a_failed_third_click_restores_the_second_and_reports_once(cx: &mut TestAppCon
 }
 
 #[test]
+fn out_of_range_island_fields_are_cleaned_before_reaching_the_island() {
+    let (home, kept, desk) = setup();
+    kept.set(ISLAND, &json!({"margin_y": 320.0, "corner_radius": 900.0})).unwrap();
+    let tray = Quiet::default();
+    let read = refresh(&tray, &kept, &desk);
+    let (settings, _, _, _) = tray.accept(read).unwrap();
+    assert_eq!(settings.margin_y, 160.0);
+    assert_eq!(settings.corner_radius, app_shell_core::settings::MAX_CORNER_RADIUS);
+    let tastes = crate::tastes::Tastes::open(home.path().join("settings.json"), unbounded().0);
+    assert_eq!(tastes.island().margin_y, 160.0);
+}
+
+#[test]
 fn warnings_include_the_effective_switch_in_both_languages() {
     for error in [Conflict, WriteFailed, InvalidData] {
         for (on, zh, en) in [(true, "开启", "on."), (false, "关闭", "off.")] {
