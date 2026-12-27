@@ -1,0 +1,377 @@
+mod fields;
+mod paths;
+
+use std::{
+    collections::{BTreeMap, HashMap},
+    mem,
+    sync::{Arc, OnceLock},
+};
+
+use app_kernel::{SettingIssue, Status};
+use app_kit::form::{Field, Form, FormEvent, FormSpec, FormTyped, Value};
+use fuyu_api::{Setting, SettingKind};
+use gpui::{AppContext, Context, Entity, EntityId, SharedString, Subscription, Window};
+use serde_json::Value as Json;
+
+use super::{FreshSettings, pages};
+use crate::{Entry, Facts, PluginEdits, PluginPatchError as Error, PluginSnapshot, Source, Word, spec, store};
+
+type Saved = Result<PluginSnapshot, Error>;
+
+pub(super) struct Owner {
+    confirmed: PluginSnapshot,
+    session: PluginEdits,
+    stopped: Arc<OnceLock<Error>>,
+    issued: u64,
+    answered: u64,
+}
+
+impl Owner {
+    pub(super) fn open(facts: &Facts, id: &str, snapshot: PluginSnapshot) -> Result<Self, Error> {
+        if facts.card(id).is_some_and(|card| matches!(card.status, Status::Updating)) {
+            return Err(Error::Busy);
+        }
+        let mut entries = facts.entries.iter().filter(|entry| entry.plugin == id);
+        let entry = entries.next().ok_or(Error::Unavailable)?;
+        if entry.values.failed {
+            return Err(Error::ReadFailed);
+        }
+        if id != snapshot.plugin() || entries.next().is_some()
+            || entry.settings.iter().any(|field| {
+                snapshot.values().get(&field.key).is_some_and(|value| value != entry.now(field))
+            })
+        {
+            return Err(Error::Conflict);
+        }
+        for field in entry.settings.iter().filter(|field| ordinary(field)) {
+            if snapshot.is_set(&field.key)
+                && !snapshot.values().get(&field.key).is_some_and(|value| field.accepts(value)) {
+                return Err(Error::ReadFailed);
+            }
+        }
+        Ok(Self {
+            session: snapshot.edits(),
+            confirmed: snapshot,
+            stopped: Arc::default(),
+            issued: 0,
+            answered: 0,
+        })
+    }
+}
+
+struct Target {
+    page: SharedString,
+    form: EntityId,
+    read: u64,
+    row: Field,
+    field: Setting,
+    snapshot: PluginSnapshot,
+    session: PluginEdits,
+    issued: u64,
+}
+
+impl Target {
+    fn plugin(&self) -> &str {
+        self.snapshot.plugin()
+    }
+
+    fn path(&self) -> bool {
+        matches!(self.field.kind, SettingKind::File | SettingKind::Folder)
+    }
+
+    fn stored(&self, entry: &Entry, input: &Value) -> Result<Option<Json>, Error> {
+        if self.path() && matches!(input, Value::Text(s) if s.is_empty()) {
+            return Ok(None);
+        }
+        let (_, _, value) = spec::change(&mut [entry.clone()], &self.row.key, input).ok_or_else(|| {
+            if self.path() { Error::InvalidPath } else { Error::Invalid(SettingIssue::InvalidValue) }
+        })?;
+        Ok(value)
+    }
+}
+
+struct Input {
+    target: Target,
+    value: Value,
+}
+
+struct Pending {
+    serial: u64,
+    input: Input,
+    stored: Result<Option<Json>, Error>,
+}
+
+struct Failure {
+    reason: Word,
+    drafts: BTreeMap<SharedString, fields::Draft>,
+    discard: bool,
+}
+
+struct Patch {
+    session: PluginEdits,
+    stopped: Arc<OnceLock<Error>>,
+    plugin: String,
+    field: Setting,
+    stored: Result<Option<Json>, Error>,
+}
+
+impl Patch {
+    fn write(self, source: &dyn Source) -> Saved {
+        if let Some(error) = self.stopped.get() {
+            return Err(*error);
+        }
+        let result = self.stored.and_then(|value| {
+            store::check_write_value(&self.field, value.as_ref())?;
+            let key = self.field.key;
+            let (values, clear) = match value {
+                Some(value) => ([(key, value)].into(), Default::default()),
+                None => (Default::default(), [key].into()),
+            };
+            self.session.patch(source, &self.plugin, values, clear)
+        });
+        if let Err(error) = result {
+            let _ = self.stopped.set(error);
+        }
+        result
+    }
+}
+
+struct Ticket {
+    read: u64,
+    serial: u64,
+    session: PluginEdits,
+    plugin: String,
+    key: SharedString,
+}
+
+#[derive(Default)]
+pub(super) struct State {
+    read: u64,
+    page: Option<SharedString>,
+    listeners: Vec<Subscription>,
+    fields: HashMap<SharedString, Field>,
+    picker: Option<Word>,
+    typing: BTreeMap<SharedString, Input>,
+    pending: BTreeMap<SharedString, Pending>,
+    failed: BTreeMap<String, Failure>,
+}
+
+impl State {
+    pub(super) fn new(form: &Entity<Form>, window: &mut Window, cx: &mut Context<FreshSettings>) -> Self {
+        Self {
+            listeners: Self::listen(form, window, cx),
+            ..Self::default()
+        }
+    }
+
+    fn listen(form: &Entity<Form>, window: &mut Window, cx: &mut Context<FreshSettings>) -> Vec<Subscription> {
+        vec![
+            cx.subscribe_in(form, window, FreshSettings::hear),
+            cx.subscribe(form, FreshSettings::look_moved),
+            cx.subscribe_in(form, window, FreshSettings::browse),
+            cx.subscribe_in(form, window, FreshSettings::plugin_action),
+            cx.subscribe(form, FreshSettings::note_typed),
+        ]
+    }
+
+    fn retain_draft(&mut self, input: Input, reason: Word) {
+        let failed = self.failed.entry(input.target.plugin().to_owned()).or_insert_with(|| Failure {
+            reason, drafts: BTreeMap::new(), discard: false,
+        });
+        failed.drafts.insert(input.target.row.key.clone(), input.into());
+    }
+
+    fn stop(&mut self, plugin: &str, reason: Error) {
+        let reason = fields::message(reason);
+        for (_, pending) in self.pending.extract_if(.., |_, p| p.input.target.plugin() == plugin).collect::<Vec<_>>() {
+            self.retain_draft(pending.input, reason);
+        }
+        for (_, input) in self.typing.extract_if(.., |_, i| i.target.plugin() == plugin).collect::<Vec<_>>() {
+            self.retain_draft(input, reason);
+        }
+    }
+
+    pub(super) fn reloaded(&mut self, request: u64) {
+        self.read = request;
+        self.page = None;
+        self.failed.retain(|_, issue| !issue.discard);
+        for (_, pending) in mem::take(&mut self.pending) {
+            self.retain_draft(pending.input, Word::PluginEditRefresh);
+        }
+        for (_, input) in mem::take(&mut self.typing) {
+            self.retain_draft(input, Word::PluginEditRefresh);
+        }
+    }
+}
+
+impl FreshSettings {
+    pub(super) fn bind_plugin_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let page = pages::plugin_of(&self.at).map(|_| self.at.clone());
+        if page == self.plugin_edit.page {
+            return;
+        }
+        self.plugin_edit.page = page;
+        self.plugin_edit.picker = None;
+        self.plugin_edit.fields.clear();
+        self.form = cx.new(|cx| Form::new(FormSpec::default(), cx));
+        self.plugin_edit.listeners = State::listen(&self.form, window, cx);
+    }
+
+    fn plugin_target(&self, key: &SharedString) -> Option<Target> {
+        let state = &self.plugin_edit;
+        if !self.loaded || state.page.as_ref() != Some(&self.at) {
+            return None;
+        }
+        let row = state.fields.get(key)?;
+        let (plugin, name) = spec::parts(key)?;
+        if state.failed.contains_key(plugin) {
+            return None;
+        }
+        let owner = self.known.plugins.get(plugin)?.as_ref().ok()?;
+        let entry = self.known.facts.entries.iter().find(|entry| entry.plugin == plugin)?;
+        let field = entry.settings.iter().find(|field| field.key == name)?;
+        if !entry.editable(field) || !ordinary(field) || !owner.confirmed.values().contains_key(name) {
+            return None;
+        }
+        Some(Target {
+            page: self.at.clone(),
+            form: self.form.entity_id(),
+            read: state.read,
+            row: row.clone(),
+            field: field.clone(),
+            snapshot: owner.confirmed.clone(),
+            session: owner.session.clone(),
+            issued: owner.issued,
+        })
+    }
+
+    fn current_target(&self, target: &Target) -> bool {
+        target.form == self.form.entity_id() && target.read == self.plugin_edit.read
+            && target.page == self.at && self.plugin_edit.fields.contains_key(&target.row.key)
+            && !self.plugin_edit.failed.contains_key(target.plugin())
+            && self.known.plugins.get(target.plugin()).and_then(|r| r.as_ref().ok())
+                .is_some_and(|owner| owner.session.same_session(&target.session))
+    }
+
+    pub(super) fn plugin_typed(&mut self, event: &FormTyped) {
+        let typing = &mut self.plugin_edit.typing;
+        let Some(value) = &event.value else {
+            typing.remove(&event.key);
+            return;
+        };
+        if let Some(input) = typing.get_mut(&event.key) {
+            input.value = value.clone();
+        } else if let Some(target) = self.plugin_target(&event.key) {
+            self.plugin_edit.typing.insert(event.key.clone(), Input { target, value: value.clone() });
+        }
+    }
+
+    pub(super) fn plugin_event(&mut self, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            FormEvent::Change { key, value } => {
+                let target = self.plugin_edit.typing.remove(key).map(|input| input.target)
+                    .or_else(|| self.plugin_target(key));
+                if let Some(target) = target {
+                    self.submit_plugin(Input { target, value: value.clone() }, window, cx);
+                } else {
+                    self.fill(window, cx);
+                }
+            }
+            FormEvent::Press(key) => self.discard_plugin(key, window, cx),
+        }
+    }
+
+    fn prepare_plugin(&mut self, input: Input) -> Option<(Ticket, Patch)> {
+        let target = &input.target;
+        if !self.current_target(target) {
+            self.plugin_edit.retain_draft(input, Word::PluginEditRefresh);
+            return None;
+        }
+        let plugin = target.plugin().to_owned();
+        let owner = self.known.plugins.get_mut(&plugin)?.as_mut().ok()?;
+        let key = target.row.key.clone();
+        let entry = self.known.facts.entries.iter().find(|entry| entry.plugin == plugin)?;
+        let stored = target.stored(entry, &input.value);
+        let name = &target.field.key;
+        let unchanged = match self.plugin_edit.pending.get(&key) {
+            Some(previous) => previous.stored == stored && stored.is_ok(),
+            None => match &stored {
+                Ok(Some(value)) => owner.confirmed.is_set(name) && owner.confirmed.values().get(name) == Some(value),
+                Ok(None) => !owner.confirmed.is_set(name),
+                Err(_) => false,
+            },
+        };
+        if unchanged { return None; }
+        self.changes += 1;
+        let serial = self.changes;
+        owner.issued = serial;
+        let ticket = Ticket {
+            read: target.read, serial, session: target.session.clone(), plugin: plugin.clone(), key: key.clone(),
+        };
+        let patch = Patch {
+            session: target.session.clone(), stopped: owner.stopped.clone(), plugin,
+            field: target.field.clone(), stored: stored.clone(),
+        };
+        self.plugin_edit.pending.insert(key, Pending { serial, input, stored });
+        Some((ticket, patch))
+    }
+
+    fn submit_plugin(&mut self, input: Input, window: &mut Window, cx: &mut Context<Self>) {
+        self.plugin_edit.picker = None;
+        if let Some((ticket, patch)) = self.prepare_plugin(input) {
+            self.save(move |source| patch.write(source), move |this, result, window, cx| {
+                this.plugin_reply(ticket, result, window, cx);
+            }, window, cx);
+        }
+        self.fill(window, cx);
+        cx.notify();
+    }
+
+    fn plugin_reply(&mut self, ticket: Ticket, saved: Saved, window: &mut Window, cx: &mut Context<Self>) {
+        let Ticket { read, serial, session, plugin, key } = ticket;
+        let Some(Ok(owner)) = self.known.plugins.get_mut(&plugin) else { return };
+        if self.plugin_edit.read != read || !owner.session.same_session(&session)
+            || serial <= owner.answered || serial > owner.issued {
+            return;
+        }
+        owner.answered = serial;
+        match saved {
+            Ok(snapshot) => {
+                if let Some(entry) = self.known.facts.entries.iter_mut().find(|entry| entry.plugin == plugin) {
+                    entry.values.extend(snapshot.values().clone());
+                }
+                owner.confirmed = snapshot;
+                if self.plugin_edit.pending.get(&key).is_some_and(|pending| pending.serial == serial) {
+                    self.plugin_edit.pending.remove(&key);
+                }
+                self.panels.look_again(&self.known, cx);
+            }
+            Err(error) => self.plugin_edit.stop(&plugin, error),
+        }
+        if pages::plugin_of(&self.at).is_some() {
+            self.fill(window, cx);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn send_plugin_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for (_, input) in mem::take(&mut self.plugin_edit.typing) {
+            self.submit_plugin(input, window, cx);
+        }
+    }
+
+    pub(super) fn finish_plugin_edits(&mut self) {
+        for (_, input) in mem::take(&mut self.plugin_edit.typing) {
+            if let Some((_, patch)) = self.prepare_plugin(input) {
+                self.writes.push(Box::new(move |source| {
+                    patch.write(source).map(|_| None).map_err(|_| "plugin settings not saved".to_owned())
+                }));
+            }
+        }
+    }
+}
+
+fn ordinary(field: &Setting) -> bool {
+    !matches!(field.kind, SettingKind::Password | SettingKind::Unknown)
+        && !field.extra.contains_key("secret_id") && !field.extra.contains_key("item_fields")
+}

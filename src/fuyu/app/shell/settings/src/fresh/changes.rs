@@ -1,11 +1,11 @@
-use std::{mem, sync::Arc};
+use std::sync::Arc;
 
-use app_kit::form::{Form, FormBrowse, FormEvent, FormSpec, FormTyped, Value};
+use app_kit::form::{Form, FormEvent, FormSpec, FormTyped};
 use futures::FutureExt;
-use gpui::{AppContext, Context, Entity, PathPromptOptions, SharedString, Window};
+use gpui::{AppContext, Context, Entity, SharedString, Window};
 
 use super::{FreshSettings, SIZES, pages};
-use crate::{Source, Word, pages as old, spec, window::writes::Write};
+use crate::{Source, Word, pages as old, window::writes::Write};
 
 impl FreshSettings {
     pub(super) fn say_problem(&mut self, what: Word, why: &str, cx: &mut Context<Self>) {
@@ -50,68 +50,37 @@ impl FreshSettings {
         }).shared();
     }
 
-    fn written(&mut self, key: &str, value: &Value) -> Option<Write> {
-        let (plugin, name, kept) = spec::change(&mut self.known.facts.entries, key, value)?;
-        Some(Box::new(move |source| source.set(&plugin, &name, kept).map(|()| None)))
-    }
-
-    fn change(&mut self, key: &str, value: &Value, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(write) = self.written(key, value) else { return };
-        self.changes += 1;
-        self.problem = None;
-        self.send(write, cx);
-        self.fill(window, cx);
-        self.panels.look_again(&self.known, cx);
-    }
-
-    pub(super) fn hear(&mut self, _: &Entity<Form>, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn hear(&mut self, form: &Entity<Form>, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if form != &self.form { return; }
         if self.at == old::NOTICES {
             self.notice_event(event, window, cx);
         } else if pages::plugin_of(&self.at).is_none() {
             self.body_event(event, window, cx);
-        } else if let FormEvent::Change { key, value } = event {
-            self.change(key, value, window, cx);
+        } else {
+            self.plugin_event(event, window, cx);
         }
     }
 
-    pub(super) fn note_typed(&mut self, _: Entity<Form>, event: &FormTyped, _: &mut Context<Self>) {
+    pub(super) fn note_typed(&mut self, form: Entity<Form>, event: &FormTyped, _: &mut Context<Self>) {
+        if form != self.form { return; }
         if event.key == super::appearance::SECONDS {
             if self.at == old::LOOK {
                 self.appearance.typed(event, &self.known.look);
             }
             return;
         }
-        match &event.value {
-            Some(value) => self.half_typed.insert(event.key.clone(), value.clone()),
-            None => self.half_typed.remove(&event.key),
-        };
+        self.plugin_typed(event);
     }
 
     pub(super) fn send_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.at == old::LOOK {
             self.send_look_typed(window, cx);
         }
-        for (key, value) in mem::take(&mut self.half_typed) {
-            self.change(&key, &value, window, cx);
-        }
-    }
-
-    pub(super) fn browse(&mut self, _: &Entity<Form>, event: &FormBrowse, window: &mut Window, cx: &mut Context<Self>) {
-        let chosen = cx.prompt_for_paths(PathPromptOptions {
-            files: !event.folder,
-            directories: event.folder,
-            multiple: false,
-            prompt: None,
-        });
-        let key = event.key.clone();
-        self.asking = cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(paths))) = chosen.await else { return };
-            let Some(path) = paths.first().map(|path| path.to_string_lossy().into_owned()) else { return };
-            let _ = this.update_in(cx, |this, window, cx| this.change(&key, &Value::Text(path.into()), window, cx));
-        });
+        self.send_plugin_typed(window, cx);
     }
 
     pub(super) fn fill(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.bind_plugin_form(window, cx);
         let lang = app_kit::Theme::of(cx).lang;
         let mut made = FormSpec::default();
         if let Some(plugin) = pages::plugin_of(&self.at) {
@@ -121,6 +90,7 @@ impl FreshSettings {
             for section in &mut made.sections {
                 section.title = SharedString::default();
             }
+            self.plugin_fields(&mut made, lang);
         } else if self.at == old::NOTICES {
             made.name = pages::title(&self.at, &self.known.facts.cards, lang, &self.panels.layout);
             made.sections = self.notices.sections(&self.known.notices, lang);
@@ -136,11 +106,7 @@ impl FreshSettings {
         if let Some(write) = self.appearance.rest(&self.known.look) {
             self.writes.push(write);
         }
-        for (key, value) in mem::take(&mut self.half_typed) {
-            if let Some(write) = self.written(&key, &value) {
-                self.writes.push(write);
-            }
-        }
+        self.finish_plugin_edits();
         let (kept, sizes) = (self.kept.clone(), self.sizes.clone());
         self.writes.push(Box::new(move |_| kept.set(SIZES, &sizes).map(|()| None).map_err(|error| error.to_string())));
         let (source, writes) = (Arc::clone(&self.source), Arc::clone(&self.writes));

@@ -2,6 +2,8 @@
 mod appearance;
 #[path = "demo/notices.rs"]
 mod notices;
+#[path = "demo/plugin_edit.rs"]
+mod plugin_edit;
 
 use std::{
     collections::BTreeMap,
@@ -23,6 +25,7 @@ use app_shell_settings::{
     BarItemsSave, BarMove, BarMoveSave, Desk,
     LookError, LookReceipt, LookSnapshot,
     NoticeEdit, NoticeSave, NoticeSaveError,
+    FreshFacts, PluginPatchError, PluginSnapshot,
     Act, Answer, AtLogin, Card, Command, Deputy, Doing, Entry, Facts, Going, Good, Hitch, Level,
     Moved, Offer, Place, Proxy, ProxyMode, Reopen, Reporting, Safe, Searching, Shop, Source, Step,
     Stock, Tell, Trouble, Watching, good_icon,
@@ -40,13 +43,14 @@ pub struct Demo {
     pub fresh_bar: Option<(Arc<Desk>, Vec<Offer>)>,
     notices: notices::Sample,
     appearance: appearance::Sample,
+    plugin_edit: plugin_edit::Sample,
     set: Kept,
     on: Kept,
 }
 
 impl Demo {
     pub fn new(empty: bool, fresh: bool) -> Self {
-        Self { empty, fresh, fresh_plugins: None, fresh_bar: None, notices: notices::Sample::new(empty), appearance: appearance::Sample::default(), set: Kept::default(), on: Kept::default() }
+        Self { empty, fresh, fresh_plugins: None, fresh_bar: None, notices: notices::Sample::new(empty), appearance: appearance::Sample::default(), plugin_edit: plugin_edit::Sample::default(), set: Kept::default(), on: Kept::default() }
     }
 }
 
@@ -661,6 +665,17 @@ impl Source for Demo {
                 offer("demo/timer#left", words("还剩多久", "Time left"), clock()),
             ] },
         }
+    }
+
+    fn fresh_facts(&self) -> FreshFacts {
+        self.plugin_edit.read(self)
+    }
+
+    fn patch_plugin(
+        &self, plugin: &str, expected: &PluginSnapshot, values: BTreeMap<String, Value>,
+        clear: std::collections::BTreeSet<String>,
+    ) -> Result<PluginSnapshot, PluginPatchError> {
+        self.plugin_edit.patch(self, plugin, expected, values, clear)
     }
 
     fn set(&self, plugin: &str, key: &str, value: Option<Value>) -> Result<(), String> {

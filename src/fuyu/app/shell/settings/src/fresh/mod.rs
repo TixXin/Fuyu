@@ -11,6 +11,7 @@ mod notices;
 mod place;
 mod pages;
 mod panels;
+mod plugin_edit;
 mod plugins;
 mod save_issues;
 mod size;
@@ -33,7 +34,7 @@ use app_kit::{
     Arrive, DragOut, Ground, Size, Theme, Tone,
     context_menu::MenuButton,
     crumbs::Crumbs,
-    form::{Form, FormSpec, Value},
+    form::{Form, FormSpec},
     input::{EditorFocus, editor_focus},
     side_shell::{SideShell, Sides, SidesChanged},
     stage,
@@ -102,7 +103,7 @@ pub struct FreshSettings {
     busy: HashMap<String, bool>,
     problem: Option<SharedString>,
     changes: u64,
-    half_typed: HashMap<SharedString, Value>,
+    plugin_edit: plugin_edit::State,
     asking: Task<()>,
     writes: Arc<Writes>,
     writing: Shared<Task<()>>,
@@ -143,12 +144,9 @@ impl FreshSettings {
             this.keep(SIDEBAR, side, cx);
         });
         let form = cx.new(|cx| Form::new(FormSpec::default(), cx));
+        let plugin_edit = plugin_edit::State::new(&form, window, cx);
         let mut heard = vec![
             moved,
-            cx.subscribe_in(&form, window, Self::hear),
-            cx.subscribe(&form, Self::look_moved),
-            cx.subscribe_in(&form, window, Self::browse),
-            cx.subscribe(&form, Self::note_typed),
             cx.observe_window_bounds(window, |this, window, cx| this.sized(window, cx)),
         ];
         if !hidden {
@@ -194,7 +192,7 @@ impl FreshSettings {
             busy: HashMap::new(),
             problem: None,
             changes: 0,
-            half_typed: HashMap::new(),
+            plugin_edit,
             asking: Task::ready(()),
             writes: Arc::default(),
             writing: Task::ready(()).shared(),
@@ -245,6 +243,7 @@ impl FreshSettings {
                     }
                     this.appearance.reloaded(&known.look);
                     this.notices.reloaded(&known.notices);
+                    this.plugin_edit.reloaded(request);
                     this.known = known;
                     this.loaded = true;
                     this.home_reloaded(bar_error, window, cx);
@@ -408,8 +407,9 @@ impl Render for FreshSettings {
         let trail = trail.on_pick(move |id, window, cx| {
             let _ = this.update(cx, |this, cx| this.enter(id, window, cx));
         });
-        let problem = self.problem.clone().map(|problem| {
-            let words = Text::plain("problem", problem).size(Size::S).paint(Tone::Danger).lines(3);
+        let problem = self.problem.clone().map(|why| Text::plain("problem", why));
+        let problem = problem.or_else(|| self.plugin_feedback(theme.lang, cx)).map(|message| {
+            let words = message.size(Size::S).paint(Tone::Danger).lines(3);
             div().flex_none().px(unit(SideShell::INSET)).pt(unit(14.0)).child(words)
         });
         let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(self.page(&theme, window, cx));
