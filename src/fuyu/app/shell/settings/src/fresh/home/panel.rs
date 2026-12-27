@@ -29,8 +29,7 @@ impl FreshSettings {
         }
         if stage.undo.is_some() {
             let this = cx.weak_entity();
-            head = head.child(Button::new("undo-move", Word::UndoSetting.shared(lang))
-                .icon("undo-2").style(ButtonStyle::Ghost).size(Size::S).shortcut(self.undo_keys(UndoOf::Bar, cx))
+            head = head.child(Button::undo("undo-move", Word::UndoSetting.shared(lang), self.undo_keys(UndoOf::Bar, cx))
                 .on_press(move |window, cx| {
                     let _ = this.update(cx, |this, cx| {
                         if revision == this.stage.revision {

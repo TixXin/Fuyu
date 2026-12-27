@@ -108,9 +108,14 @@ fn with_now(mut options: Vec<Opt>, now: &SharedString) -> Vec<Opt> {
 fn held(ids: &[&'static str], now: &SharedString) -> Vec<Opt> {
     let drawn = |id: &str| Keys::system_wide(id).shown();
     let is_mac = cfg!(target_os = "macos");
-    let label = |id: &str| {
+    let label = |id: &str| -> SharedString {
         if is_mac {
-            drawn(id)
+            let names: Vec<_> = id.split('+').map(|key| match key {
+                "Ctrl" => "Control",
+                "Alt" => "Option",
+                key => key,
+            }).collect();
+            format!("{} {}", drawn(id), names.join(" + ")).into()
         } else {
             id.replace('+', " + ").into()
         }

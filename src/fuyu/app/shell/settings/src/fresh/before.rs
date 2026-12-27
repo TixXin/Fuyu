@@ -1,9 +1,10 @@
 use app_kit::form::Value;
-use app_shell_core::{bar::items::Placement, desktop::settings::Saved};
+use app_shell_core::{bar::items::Placement, desktop::settings::Saved, pages::layout::Dock};
 use gpui::{Context, Window};
+use serde_json::Value as Json;
 
 use super::{FreshSettings, kept::read, pages};
-use crate::{Proxy, Source, desktop, proxy, tray, window::writes::Write};
+use crate::{Proxy, Source, desktop, proxy, spec, tray, window::writes::Write};
 
 pub(super) enum Before {
     Value(Value),
@@ -11,6 +12,8 @@ pub(super) enum Before {
     Proxy(Box<Proxy>),
     Widgets(Box<Saved>),
     Tray(Vec<String>),
+    Page { hidden: bool, dock: Dock },
+    Table { from: Json, to: Json },
 }
 
 impl FreshSettings {
@@ -32,9 +35,11 @@ impl FreshSettings {
     pub(super) fn return_to(&mut self, key: &str, before: Before, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let known = &mut self.known;
         let write: Write = match before {
-            Before::Value(value) if pages::plugin_of(&self.at).is_some() => return self.return_plugin(key, value, window, cx),
+            Before::Value(value) if spec::parts(key).is_some_and(|(plugin, _)| pages::plugin_of(&self.at) == Some(plugin)) => return self.return_plugin(key, value, window, cx),
             Before::Value(value) => return self.topic_change(key, &value, window, cx),
+            Before::Table { from, to } => return self.return_table(key, from, &to, window, cx),
             Before::Bar(items) => known.keep_bar(items),
+            Before::Page { hidden, dock } => known.seat_page(key, hidden, dock),
             Before::Proxy(before) => known.swap_proxy(*before),
             Before::Tray(cards) => {
                 known.tray.cards.clone_from(&cards);

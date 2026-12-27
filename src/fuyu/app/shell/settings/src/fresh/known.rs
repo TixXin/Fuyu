@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use app_kernel::Preferences;
+use app_kernel::{Preferences, Status};
 use app_kit::Lang;
 use app_shell_core::{
     desktop::settings::Saved,
@@ -9,8 +9,9 @@ use app_shell_core::{
     wing::WingSettings,
 };
 
+use super::places::rows::owner;
 use crate::{
-    Facts, FreshFacts, MacSettings, Offer, PluginPatchError, Source,
+    Facts, FreshFacts, MacSettings, Offer, PluginPatchError, Source, desktop,
     pages::Now,
     proxy::{Draft, Proxy},
 };
@@ -35,11 +36,19 @@ pub(super) struct Known {
     pub(super) draft: Draft,
 }
 
+fn without_idle_widgets(facts: &mut Facts, desk: &Saved) {
+    let idle = |offer: &Offer| facts.card(&owner(&offer.key, &facts.cards)).is_some_and(|card| matches!(card.status, Status::NotNeeded));
+    let kept: Vec<_> = facts.widgets.iter().filter(|offer| desktop::is_on(desk, &offer.key) || !idle(offer)).cloned().collect();
+    facts.widgets = kept;
+}
+
 impl Known {
     pub(super) fn read(source: &dyn Source) -> Self {
         let proxy = source.proxy().0;
         let (language, language_error) = source.language();
-        let FreshFacts { facts, snapshots } = source.fresh_facts();
+        let FreshFacts { mut facts, snapshots } = source.fresh_facts();
+        let desktop = source.desktop().0;
+        without_idle_widgets(&mut facts, &desktop);
         let plugins = snapshots.into_iter().map(|(id, snapshot)| {
             let owner = snapshot.and_then(|saved| super::plugin_edit::Owner::open(&facts, &id, saved));
             (id, owner)
@@ -54,7 +63,7 @@ impl Known {
             language_error,
             island_off: source.island_off(),
             visibility_error: None,
-            desktop: source.desktop().0,
+            desktop,
             tray: source.tray().0,
             tray_cards: source.tray_cards(),
             wings: source.wings().0,
@@ -89,5 +98,27 @@ impl Known {
             facts: &self.facts,
             lang,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use app_kit::form::Value;
+
+    use super::*;
+    use crate::tests::source::{card, offer};
+
+    #[test]
+    fn a_plugin_without_its_partner_app_offers_only_the_widgets_already_out() {
+        let mut facts = Facts {
+            cards: vec![card("demo/timer", Status::NotNeeded), card("demo/clock", Status::Running)],
+            widgets: vec![offer("demo/timer#small"), offer("demo/timer#large"), offer("demo/clock#small")],
+            ..Facts::default()
+        };
+        let mut desk = Saved::default();
+        assert!(desktop::store(&mut desk, &desktop::card_key("demo/timer#large"), &Value::Flag(true)));
+        without_idle_widgets(&mut facts, &desk);
+        let left: Vec<_> = facts.widgets.iter().map(|offer| offer.key.as_str()).collect();
+        assert_eq!(left, ["demo/timer#large", "demo/clock#small"]);
     }
 }

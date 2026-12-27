@@ -16,6 +16,7 @@ use serde_json::{Number, Value as Json};
 use crate::{Entry, Word};
 
 mod dynamic;
+pub(crate) mod table;
 
 const SYSTEM: &str = if cfg!(windows) { "windows" } else { "macos" };
 const WHOLE_BELOW: f64 = 9_007_199_254_740_992.0;
@@ -247,11 +248,11 @@ fn field(entry: &Entry, s: &Setting, d: &SettingDetails, lang: Lang) -> Field {
             } else { text(lang, "等候新选项", "Waiting for choices") }
         }
         else { SharedString::default() };
-    if entry.values.drafts.contains_key(&s.key) {
-        help.push(text(lang, "草稿未保存，请检查必填项和重复值", "Unsaved draft. Check required fields and duplicates."));
-    }
-    let mut made = if s.kind == Kind::List && !d.item_fields.is_empty() {
-        Field::new(name.clone(), label, records(entry, s, d, &name, &blocked, lang))
+    let is_table = s.kind == Kind::List && !d.item_fields.is_empty();
+    if is_table { help.push(table::room(s, d, entry.draft(s), lang)); }
+    let mut made = if is_table {
+        let made = Field::new(name.clone(), label, records(entry, s, d, &name, &blocked, lang));
+        if matches!(made.control, Control::Records { .. }) { made.wrong(table::troubles(s, d, entry.draft(s), lang).all) } else { made }
     } else if s.kind == Kind::Hotkey && !d.command.is_empty() {
         Field::new(name, label, Control::Run { label: text(lang, "去快捷键", "Go to shortcuts"), tone: Tone::Plain, confirm: None })
     } else if s.kind == Kind::Password {
@@ -338,8 +339,9 @@ fn records(entry: &Entry, s: &Setting, d: &SettingDetails, name: &str, blocked: 
     if !entry.values.drafts.contains_key(&s.key) && !value.is_null() && !s.accepts(value) {
         return Control::Status { text: text(lang, "列表格式不对，已保留原值", "Invalid list. Original values kept."), tone: Tone::Warn };
     }
+    let troubles = table::troubles(s, d, value, lang);
     let mut rows = Vec::new();
-    for row in value.as_array().into_iter().flatten() {
+    for (at, row) in value.as_array().into_iter().flatten().enumerate() {
         let Some(id) = row.get(&d.id_key).and_then(Json::as_str) else { continue };
         let now = |col: &Setting| row.get(&col.key).unwrap_or(&col.default).clone();
         let mut cells = Vec::new();
@@ -348,65 +350,24 @@ fn records(entry: &Entry, s: &Setting, d: &SettingDetails, name: &str, blocked: 
             let Ok(details) = col.details() else { continue };
             let cell_key = format!("record {name} {}:{id} {}", id.len(), col.key);
             let mut cell = Field::new(cell_key, said(&col.title, lang), control(entry, col, &details, &now(col), lang))
-                .help(translated(&col.help, lang)).blocked(blocked.clone());
+                .help(translated(&col.help, lang)).blocked(blocked.clone()).wrong(troubles.cell(at, &col.key));
             if let Ok(tests) = col.disabled_if() && !tests.is_empty() && conditions_hold(&d.item_fields, &tests, &now) {
                 cell.blocked = details.disabled_reason.as_ref().map(|w| said(w, lang))
                     .unwrap_or_else(|| text(lang, "当前条件下不可改", "Disabled by another field"));
             }
             cells.push(cell);
         }
-        rows.push(Record { id: id.to_owned().into(), cells });
+        rows.push(Record { id: id.to_owned().into(), name: table::name(d, row, at, lang), cells });
     }
     Control::Records {
-        rows, min: d.min_items, max: s.max.unwrap_or(100.0) as usize, sortable: d.sortable.unwrap_or(false),
+        rows, min: d.min_items, max: table::most(s), sortable: d.sortable.unwrap_or(false),
         changed: !s.default.is_null() && !same(value, &s.default),
     }
 }
 
-fn initial(col: &Setting) -> Json {
-    if !col.default.is_null() { return col.default.clone(); }
-    match col.kind {
-        Kind::Toggle => Json::Bool(false),
-        Kind::Number | Kind::Slider => number_json(col.min.unwrap_or(0.0)).unwrap_or_default(),
-        Kind::Multi | Kind::Weekday => Json::Array(Vec::new()),
-        Kind::Choice | Kind::Select => col.options.first().map(|v| v.get("value").unwrap_or(v).clone()).unwrap_or_default(),
-        _ => Json::String(String::new()),
-    }
-}
-
 pub(crate) fn edit_records(entry: &Entry, s: &Setting, edit: &RecordEdit) -> Option<Json> {
-    let d = s.details().ok()?;
-    if s.kind != Kind::List || d.item_fields.is_empty() || !entry.editable(s) { return None; }
-    let current = entry.draft(s);
-    let mut rows = if current.is_null() { Vec::new() } else { current.as_array()?.clone() };
-    let at = |id: &SharedString| rows.iter().position(|row| row.get(&d.id_key).and_then(Json::as_str) == Some(id.as_ref()));
-    match edit {
-        RecordEdit::Reset => return Some(s.default.clone()),
-        RecordEdit::Add => {
-            let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos();
-            let id = (seed..).map(|n| format!("row-{n}")).find(|id| !rows.iter().any(|row| row.get(&d.id_key).and_then(Json::as_str) == Some(id.as_str())))?;
-            let mut record = Json::Object(d.item_fields.iter().map(|col| (col.key.clone(), initial(col))).collect());
-            record[&d.id_key] = id.into();
-            rows.push(record);
-        }
-        RecordEdit::Remove(id) => { let index = at(id)?; rows.remove(index); }
-        RecordEdit::Move(id, to) if d.sortable == Some(true) => {
-            let (from, to) = (at(id)?, at(to)?);
-            let row = rows.remove(from);
-            rows.insert(to, row);
-        }
-        RecordEdit::Cell { id, column, value } if column.as_ref() != d.id_key => {
-            let col = d.item_fields.iter().find(|col| col.key == column.as_ref())?;
-            let index = at(id)?;
-            let now = |f: &Setting| rows[index].get(&f.key).unwrap_or(&f.default).clone();
-            let tests = col.disabled_if().ok()?;
-            if !shown(col) || !is_wanted(&d.item_fields, &col.key, &now)
-                || (!tests.is_empty() && conditions_hold(&d.item_fields, &tests, &now)) { return None; }
-            rows[index][&col.key] = converted(col, value)?;
-        }
-        _ => return None,
-    }
-    Some(Json::Array(rows))
+    if !entry.editable(s) { return None; }
+    table::edited(s, entry.draft(s), edit)
 }
 
 pub fn change(

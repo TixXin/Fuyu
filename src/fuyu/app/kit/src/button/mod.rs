@@ -69,6 +69,10 @@ impl Pressing {
 }
 
 impl Button {
+    pub fn undo(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>, keys: impl Into<SharedString>) -> Self {
+        Self::new(id, label).icon("undo-2").style(ButtonStyle::Ghost).size(Size::S).shortcut(keys)
+    }
+
     pub fn new(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),

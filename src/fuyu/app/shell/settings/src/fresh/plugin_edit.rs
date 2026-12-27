@@ -1,6 +1,10 @@
 mod condition;
 mod fields;
 mod paths;
+mod secrets;
+mod tables;
+#[cfg(test)]
+mod tests;
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -9,13 +13,16 @@ use std::{
 };
 
 use app_kernel::{SettingIssue, Status};
-use app_kit::form::{Field, Form, FormEvent, FormSpec, FormTyped, Value};
+use app_kit::{Lang, form::{Field, Form, FormEvent, FormSpec, FormTyped, Value}};
 use fuyu_api::{Setting, SettingKind};
 use gpui::{AppContext, Context, Entity, EntityId, SharedString, Subscription, Window};
 use serde_json::Value as Json;
 
 use super::{FreshSettings, before::Before, pages};
-use crate::{Entry, Facts, PluginEdits, PluginPatchError as Error, PluginSnapshot, Source, Word, spec, store};
+use crate::{
+    Entry, Facts, PluginEdits, PluginPatchError as Error, PluginSnapshot, Source, Word,
+    spec::{self, table::is_table}, store,
+};
 
 type Saved = Result<PluginSnapshot, Error>;
 
@@ -44,7 +51,7 @@ impl Owner {
         {
             return Err(Error::Conflict);
         }
-        for field in entry.settings.iter().filter(|field| ordinary(field)) {
+        for field in entry.settings.iter().filter(|field| ordinary(field) && !is_table(field)) {
             if snapshot.is_set(&field.key)
                 && !snapshot.values().get(&field.key).is_some_and(|value| field.accepts(value)) {
                 return Err(Error::ReadFailed);
@@ -60,6 +67,7 @@ impl Owner {
     }
 }
 
+#[derive(Clone)]
 struct Target {
     page: SharedString,
     form: EntityId,
@@ -80,7 +88,11 @@ impl Target {
         matches!(self.field.kind, SettingKind::File | SettingKind::Folder)
     }
 
-    fn stored(&self, entry: &Entry, input: &Value) -> Result<Option<Json>, Error> {
+    fn stored(&self, entry: &Entry, input: &Given) -> Result<Option<Json>, Error> {
+        let input = match input {
+            Given::Plain(value) => value,
+            Given::Table(table) => return Ok((!spec::same(table, &self.field.default)).then(|| table.clone())),
+        };
         if self.path() && matches!(input, Value::Text(s) if s.is_empty()) {
             return Ok(None);
         }
@@ -91,9 +103,21 @@ impl Target {
     }
 }
 
+#[derive(Clone)]
+enum Given {
+    Plain(Value),
+    Table(Json),
+}
+
+impl From<Value> for Given {
+    fn from(value: Value) -> Self {
+        Self::Plain(value)
+    }
+}
+
 struct Input {
     target: Target,
-    value: Value,
+    value: Given,
 }
 
 struct Pending {
@@ -153,6 +177,10 @@ pub(super) struct State {
     fields: HashMap<SharedString, Field>,
     picker: Option<Word>,
     typing: BTreeMap<SharedString, Input>,
+    cells: BTreeMap<SharedString, tables::Typing>,
+    tables: BTreeMap<SharedString, tables::Held>,
+    secrets: BTreeMap<SharedString, secrets::Kept>,
+    lang: Lang,
     pending: BTreeMap<SharedString, Pending>,
     failed: BTreeMap<String, Failure>,
     returning: Option<u64>,
@@ -185,15 +213,18 @@ impl State {
 
     fn stop(&mut self, plugin: &str, reason: Error) {
         let reason = fields::message(reason);
+        self.fold_cells();
         for (_, pending) in self.pending.extract_if(.., |_, p| p.input.target.plugin() == plugin).collect::<Vec<_>>() {
             self.retain_draft(pending.input, reason);
         }
         for (_, input) in self.typing.extract_if(.., |_, i| i.target.plugin() == plugin).collect::<Vec<_>>() {
             self.retain_draft(input, reason);
         }
+        self.stop_tables(plugin, reason);
     }
 
     pub(super) fn reloaded(&mut self, request: u64) {
+        self.fold_cells();
         self.read = request;
         self.page = None;
         self.failed.retain(|_, issue| !issue.discard);
@@ -212,6 +243,7 @@ impl FreshSettings {
         if page == self.plugin_edit.page {
             return;
         }
+        self.plugin_edit.keep_secrets_of(pages::plugin_of(&self.at));
         self.plugin_edit.page = page;
         self.plugin_edit.picker = None;
         self.plugin_edit.fields.clear();
@@ -262,9 +294,9 @@ impl FreshSettings {
             return;
         };
         if let Some(input) = typing.get_mut(&event.key) {
-            input.value = value.clone();
+            input.value = value.clone().into();
         } else if let Some(target) = self.plugin_target(&event.key) {
-            self.plugin_edit.typing.insert(event.key.clone(), Input { target, value: value.clone() });
+            self.plugin_edit.typing.insert(event.key.clone(), Input { target, value: value.clone().into() });
         }
     }
 
@@ -274,19 +306,23 @@ impl FreshSettings {
                 let target = self.plugin_edit.typing.remove(key).map(|input| input.target)
                     .or_else(|| self.plugin_target(key));
                 if let Some(target) = target {
-                    self.submit_plugin(Input { target, value: value.clone() }, window, cx);
+                    self.submit_plugin(Input { target, value: value.clone().into() }, window, cx);
                 } else {
                     self.fill(window, cx);
                 }
             }
-            FormEvent::Press(key) => self.discard_plugin(key, window, cx),
+            FormEvent::Press(key) => {
+                if !self.ask_secret_again(key, window, cx) {
+                    self.discard_plugin(key, window, cx);
+                }
+            }
         }
     }
 
     pub(super) fn return_plugin(&mut self, key: &str, value: Value, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(target) = self.plugin_target(&key.to_owned().into()) else { return false };
         let before = self.changes;
-        self.submit_plugin(Input { target, value }, window, cx);
+        self.submit_plugin(Input { target, value: value.into() }, window, cx);
         self.plugin_edit.returning = (self.changes != before).then_some(self.changes);
         true
     }
@@ -352,8 +388,9 @@ impl FreshSettings {
                     entry.values.extend(snapshot.values().clone());
                 }
                 owner.confirmed = snapshot;
+                self.saved_up_to(&plugin, serial);
                 if self.plugin_edit.pending.get(&key).is_some_and(|pending| pending.serial == serial)
-                    && let Some(Pending { input: Input { target, value }, .. }) = self.plugin_edit.pending.remove(&key)
+                    && let Some(Pending { input: Input { target, value: Given::Plain(value) }, .. }) = self.plugin_edit.pending.remove(&key)
                     && self.plugin_edit.returning != Some(serial) && target.page == self.at
                 {
                     let from = target.row.control.value();
@@ -363,7 +400,10 @@ impl FreshSettings {
                 }
                 self.panels.look_again(&self.known, cx);
             }
-            Err(error) => self.plugin_edit.stop(&plugin, error),
+            Err(error) => {
+                self.plugin_edit.stop(&plugin, error);
+                self.forget_unsaved(&plugin);
+            }
         }
         if pages::plugin_of(&self.at).is_some() {
             self.fill(window, cx);
@@ -375,10 +415,14 @@ impl FreshSettings {
         for (_, input) in mem::take(&mut self.plugin_edit.typing) {
             self.submit_plugin(input, window, cx);
         }
+        self.send_cells(window, cx);
+        self.send_secrets(window, cx);
     }
 
     pub(super) fn finish_plugin_edits(&mut self) {
-        for (_, input) in mem::take(&mut self.plugin_edit.typing) {
+        let typed = mem::take(&mut self.plugin_edit.typing).into_values();
+        let inputs: Vec<_> = typed.chain(self.finished_tables()).collect();
+        for input in inputs {
             if let Some((_, patch)) = self.prepare_plugin(input) {
                 self.writes.push(Box::new(move |source| {
                     patch.write(source).map(|_| None).map_err(|_| "plugin settings not saved".to_owned())
@@ -390,5 +434,5 @@ impl FreshSettings {
 
 fn ordinary(field: &Setting) -> bool {
     !matches!(field.kind, SettingKind::Password | SettingKind::Unknown)
-        && !field.extra.contains_key("secret_id") && !field.extra.contains_key("item_fields")
+        && !field.extra.contains_key("secret_id")
 }

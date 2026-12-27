@@ -14,12 +14,13 @@ use app_kit::{
     text::Text,
     unit,
 };
+use app_shell_core::pages::layout::Dock;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, SharedString, Styled,
     Subscription, WeakEntity, Window, div,
 };
 
-use super::{FreshSettings, body::FORM_WIDTH, pages, panels::looks};
+use super::{FreshSettings, before::Before, body::FORM_WIDTH, pages, panels::looks};
 use crate::{
     Word, desktop, island,
     pages::{DESKTOP, GENERAL, LAYOUT, MARKET, TRAY},
@@ -74,14 +75,18 @@ impl Places {
     }
 }
 
-pub(super) fn ways(lang: Lang) -> Vec<Way> {
-    let (tray, short) = if cfg!(target_os = "macos") { (Word::PlacesMenuBar, Word::PlacesMenuBar) } else { (Word::PlacesTray, Word::PlacesTrayShort) };
-    vec![
-        Way::new(rows::BAR, Word::PlacesBar.shared(lang), "rectangle-horizontal").short(Word::PlacesBarShort.shared(lang)),
-        Way::new(rows::PAGES, Word::PlacesPages.shared(lang), "app-window").short(Word::PlacesPagesShort.shared(lang)),
-        Way::new(rows::WIDGETS, Word::PlacesWidgets.shared(lang), "layout-grid").short(Word::PlacesWidgetsShort.shared(lang)),
-        Way::new(rows::TRAY, tray.shared(lang), "panel-bottom").short(short.shared(lang)),
-    ]
+pub(super) fn ways(ids: &[&'static str], lang: Lang) -> Vec<Way> {
+    let (tray, small) = if cfg!(target_os = "macos") { (Word::PlacesMenuBar, Word::PlacesMenuBar) } else { (Word::PlacesTray, Word::PlacesTrayShort) };
+    ids.iter().map(|&id| {
+        let (title, short, icon) = match id {
+            rows::BAR => (Word::PlacesBar, Word::PlacesBarShort, "rectangle-horizontal"),
+            rows::PAGES => (Word::PlacesPages, Word::PlacesPagesShort, "app-window"),
+            rows::WINGS => (Word::TabWings, Word::PlacesWingsShort, "panel-right"),
+            rows::WIDGETS => (Word::PlacesWidgets, Word::PlacesWidgetsShort, "layout-grid"),
+            _ => (tray, small, "panel-bottom"),
+        };
+        Way::new(id, title.shared(lang), icon).short(short.shared(lang))
+    }).collect()
 }
 
 fn go_to(this: &WeakEntity<FreshSettings>, page: &'static str) -> impl Fn(&mut Window, &mut App) + 'static {
@@ -102,7 +107,7 @@ impl FreshSettings {
         let spec = SwitchTableSpec {
             name: pages::title(LAYOUT, &self.known.facts.cards, lang, &self.panels.layout),
             head: Word::PlacesPlugin.shared(lang),
-            ways: ways(lang),
+            ways: ways(&rows::columns(&self.known), lang),
             rows: made.rows,
             on: Word::PlacesShown.shared(lang),
             off: Word::PlacesHidden.shared(lang),
@@ -150,7 +155,33 @@ impl FreshSettings {
         }
     }
 
+    fn dock(&mut self, page: &str, dock: Dock, cx: &mut Context<Self>) {
+        let lang = Theme::of(cx).lang;
+        let layout = &self.known.island.layout;
+        let before = Before::Page { hidden: layout.is_hidden(page), dock: layout.docks.get(page).copied().unwrap_or_default() };
+        let name = self.known.facts.pages.iter().find(|offer| offer.key == page).map_or_else(|| page.to_owned().into(), |offer| offer.name(lang));
+        let write = self.known.seat_page(page, false, dock);
+        self.changes += 1;
+        self.problem = None;
+        self.send(write, cx);
+        self.panels.look_again(&self.known, cx);
+        self.remember(page.to_owned().into(), name, Some(before), cx);
+        self.show_places(cx);
+        cx.notify();
+    }
+
+    pub(super) fn seat(&mut self, page: &str, side: &str, cx: &mut Context<Self>) {
+        let dock = rows::dock_named(side);
+        self.dock(page, dock, cx);
+    }
+
     pub(super) fn place(&mut self, way: &str, key: &str, on: bool, cx: &mut Context<Self>) {
+        if let Some((dock, page)) = rows::side_of(key).filter(|_| way == rows::WINGS) {
+            return self.dock(page, if on { dock } else { Dock::Top }, cx);
+        }
+        if way == rows::PAGES && on && rows::docked(&self.known, key) != Dock::Top {
+            return self.dock(key, Dock::Top, cx);
+        }
         let (field, value) = match way {
             rows::BAR => island::turned_item(&self.known.island, key, on),
             rows::PAGES => island::turned_page(&self.known.island, &self.known.facts, key, on),

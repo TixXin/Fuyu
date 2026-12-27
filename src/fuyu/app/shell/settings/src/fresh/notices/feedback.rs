@@ -4,11 +4,12 @@ use app_kit::{
     Lang, Size, Theme, Tone, button::Button,
     form::{Control, Field, Section},
 };
-use gpui::{App, Context, InteractiveElement, IntoElement, ParentElement, Role,
+use gpui::{AnyElement, App, Context, InteractiveElement, IntoElement, ParentElement, Role,
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
 
 use super::{Attempt, FreshSettings, NOTICES, NoticeSave, NoticeSaveError, Page, RESOLVE,
     Snapshot, Word, editor, reload_section, sections};
+use crate::fresh::{body::said, undo::UndoOf};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Action {
@@ -97,29 +98,13 @@ impl Page {
                             let title = self.choices(&key, attempt, snapshot).0;
                             field.blocked = title.shared(lang);
                         }
-                        Some(Ok(result)) => {
-                            let word = match result {
-                                NoticeSave::Unchanged => Word::NoticeUnchanged,
-                                NoticeSave::Saved if attempt.change.undo => Word::UndoneSetting,
-                                NoticeSave::Saved => Word::SavedSetting,
-                            };
-                            field.help = if field.help.is_empty() {
-                                word.shared(lang)
-                            } else {
-                                format!("{} · {}", word.text(lang), field.help).into()
-                            };
-                        }
+                        Some(Ok(_)) => {}
                     }
                 }
                 editor::bind(&mut field, snapshot);
                 group.fields.push(field);
                 if let Some(attempt) = attempt && matches!(attempt.result, Some(Err(_))) {
                     group.fields.push(self.decision(key, attempt, snapshot, lang, false));
-                } else if let Some((saved, change)) = &self.undo && saved == &key && !self.pending() {
-                    let label = Word::NoticeUndoTo.text(lang).replace("{}", &change.target.label(lang));
-                    let undo = self.action(&key, Action::Undo, Word::UndoSetting, lang);
-                    let control = Control::Custom(Rc::new(move |_, _| undo().shortcut("Ctrl+Z").into_any_element()));
-                    group.fields.push(Field::new(format!("{RESOLVE}{key}"), label, control));
                 }
             }
         }
@@ -220,13 +205,39 @@ impl Page {
 }
 
 impl FreshSettings {
+    pub(in crate::fresh) fn notices_feedback(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        let page = &self.notices;
+        let lang = theme.lang;
+        let (attempt, result) = page.attempts.values().find_map(|attempt| match attempt.result {
+            Some(Ok(result)) => Some((attempt, result)),
+            _ => None,
+        })?;
+        let word = match result {
+            NoticeSave::Unchanged => Word::NoticeUnchanged,
+            NoticeSave::Saved if attempt.change.undo => Word::UndoneSetting,
+            NoticeSave::Saved => Word::SavedSetting,
+        };
+        let message: SharedString = format!("{} · {}", attempt.change.target.title(lang), word.text(lang)).into();
+        let next = page.undo.as_ref().filter(|_| !page.pending());
+        let undo = next.map(|(key, change)| {
+            let label = if attempt.change.undo { Word::UndoMore } else { Word::UndoSetting };
+            let handler = page.handler(key, Action::Undo);
+            let name = format!("{} · {} · {}", label.text(lang), change.target.title(lang), change.target.label(lang));
+            Button::undo("undo-notice", label.shared(lang), self.undo_keys(UndoOf::Page, cx)).name(name).disabled(page.reading)
+                .on_press(move |window, cx| handler(window, cx))
+        });
+        Some(said("notice-feedback", message, undo, theme))
+    }
+
     pub(super) fn decide_notice(&mut self, key: &SharedString, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         if self.at != NOTICES || self.notices.reading {
             return;
         }
         if action == Action::Undo {
             if !self.notices.pending() && let Some((saved, change)) = &self.notices.undo && saved == key {
-                self.save_notice(key.clone(), change.clone(), false, window, cx);
+                let change = change.clone();
+                self.undid(UndoOf::Page);
+                self.save_notice(key.clone(), change, false, window, cx);
             }
             return;
         }

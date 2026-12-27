@@ -15,7 +15,7 @@ use app_kit::{
 use app_shell_core::arbiter::notices::{Mode, Notices};
 use gpui::{Context, FocusHandle, SharedString, Window};
 
-pub(super) use self::setting::{MODE, PAUSED, SECONDS, SOURCE};
+pub(super) use self::setting::{BELL, MODE, PAUSED, SECONDS, SOURCE};
 use self::setting::{MODES, STATES, Setting, enabled, mode_option, source_id, state_option};
 use super::FreshSettings;
 use crate::{NoticeSave, NoticeSaveError, NoticeSnapshot, NoticeSourceState, Offer, Source, Word, pages::NOTICES};
@@ -117,6 +117,9 @@ fn make_sections(snapshot: &Snapshot, lang: Lang, for_index: bool) -> Vec<Sectio
     if values.paused {
         pause.help = Word::NoticeResumeHint.shared(lang);
     }
+    let bell = Field::new(BELL, Word::NoticeBell.shared(lang), Control::Toggle(values.quiet_button))
+        .default(Value::Flag(defaults.quiet_button))
+        .help(Word::NoticeBellHint.shared(lang));
     let mut style = Section {
         title: Word::NoticeStyle.shared(lang),
         fields: vec![select(
@@ -171,7 +174,7 @@ fn make_sections(snapshot: &Snapshot, lang: Lang, for_index: bool) -> Vec<Sectio
     } else if !for_index {
         by_source.hint = Word::NoticeDefaultHint.shared(lang);
     }
-    vec![Section { fields: vec![pause], ..Section::default() }, style, by_source]
+    vec![Section { fields: vec![pause, bell], ..Section::default() }, style, by_source]
 }
 
 type Outcome = Result<NoticeSave, NoticeSaveError>;
@@ -220,6 +223,7 @@ struct Attempt {
 pub(super) struct Page {
     attempts: BTreeMap<SharedString, Attempt>,
     undo: Option<(SharedString, Change)>,
+    older: Vec<(SharedString, Change)>,
     focus: Option<(SharedString, FocusHandle)>,
     revision: u64,
     reading: bool,
@@ -233,10 +237,10 @@ impl Page {
 
     fn reconcile(&mut self, snapshot: &Snapshot) {
         self.revision += 1;
-        if self.undo.as_ref().is_some_and(|(_, change)| {
-            snapshot.check(change).is_err() || !change.original().matches(&snapshot.values)
-        }) {
-            self.undo = None;
+        let stands = |(_, change): &(SharedString, Change)| snapshot.check(change).is_ok() && change.original().matches(&snapshot.values);
+        self.undo = self.undo.take().filter(stands);
+        while self.undo.is_none() && let Some(prior) = self.older.pop() {
+            self.undo = Some(prior).filter(stands);
         }
         self.attempts.retain(|_, attempt| {
             !matches!(attempt.result, Some(Ok(_)))
@@ -249,14 +253,19 @@ impl Page {
         let change = &attempt.change;
         attempt.result = Some(result);
         if result == Ok(NoticeSave::Saved) && let Some(after) = &snapshot.raw {
-            self.undo = (!change.undo).then(|| (key.clone(), Change {
-                from: Arc::clone(after),
-                target: change.original(),
-                undo: true,
-            }));
+            if change.undo {
+                self.undo = None;
+            } else {
+                let next = (key.clone(), Change { from: Arc::clone(after), target: change.original(), undo: true });
+                self.older.extend(self.undo.replace(next));
+            }
             self.attempts.retain(|other, attempt| key == other || !matches!(attempt.result, Some(Ok(_))));
         }
         self.reconcile(snapshot);
+    }
+
+    pub(super) fn has_undo(&self) -> bool {
+        self.pending() || self.undo.is_some()
     }
 
     fn pending(&self) -> bool {

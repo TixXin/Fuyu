@@ -157,17 +157,24 @@ pub struct Field {
     pub control: Control,
     pub default: Option<Value>,
     pub blocked: SharedString,
+    pub wrong: SharedString,
     pub new: bool,
     pub beside: bool,
+    pub go: SharedString,
 }
 
 impl Field {
     pub fn new(key: impl Into<SharedString>, title: impl Into<SharedString>, control: Control) -> Self {
-        Self { key: key.into(), title: title.into(), help: SharedString::default(), control, default: None, blocked: SharedString::default(), new: false, beside: false }
+        Self { key: key.into(), title: title.into(), help: SharedString::default(), control, default: None, blocked: SharedString::default(), wrong: SharedString::default(), new: false, beside: false, go: SharedString::default() }
     }
 
     pub fn help(mut self, help: impl Into<SharedString>) -> Self {
         self.help = help.into();
+        self
+    }
+
+    pub fn go(mut self, label: impl Into<SharedString>) -> Self {
+        self.go = label.into();
         self
     }
 
@@ -178,6 +185,11 @@ impl Field {
 
     pub fn blocked(mut self, reason: impl Into<SharedString>) -> Self {
         self.blocked = reason.into();
+        self
+    }
+
+    pub fn wrong(mut self, why: impl Into<SharedString>) -> Self {
+        self.wrong = why.into();
         self
     }
 

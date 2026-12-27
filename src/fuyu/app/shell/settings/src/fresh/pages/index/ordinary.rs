@@ -52,6 +52,7 @@ impl Names {
                     aliases.push(LANGS.map(|lang| word.shared(lang)));
                 }
             }
+            (old::NOTICES, notices::BELL) => terms.push("暂停按钮 pause button"),
             (old::NOTICES, notices::MODE) => {
                 if let (Control::Select { options, .. }, Control::Select { options: other, .. }) = (&zh.control, &en.control) {
                     for option in options {

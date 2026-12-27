@@ -89,7 +89,7 @@ pub enum SaveTarget {
 
 impl SaveTarget {
     pub fn look(key: &str) -> Option<Self> {
-        const FIELDS: [&str; 14] = [
+        const FIELDS: [&str; 12] = [
             "look/shade",
             "look/accent_from_system",
             "look/accent",
@@ -97,8 +97,6 @@ impl SaveTarget {
             "look/ink",
             "look/font",
             "look/font_scale",
-            "look/pulse",
-            "look/pulse_brightness",
             "look/opacity",
             "look/island_opacity",
             "look/idle_dim",

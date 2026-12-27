@@ -79,9 +79,11 @@ try {
   click(first);
   check(reveal()[0] === "100% 200% @ 0% 100%" && reveal().length === 2, `连着往上点，上一段立刻收尾，新页从上面拉开（${reveal().join(" → ")}）`);
   check(document.querySelectorAll(".settings-sidebar__ghost").length === 1, "连着点只留一个高亮块");
+  const extras = [...document.querySelectorAll<HTMLElement>(".settings-sidebar__ghost, [data-page-switch-overlay]")].flatMap((node) => node.getAnimations());
   await finishAll();
   check(!document.querySelector(".settings-sidebar__ghost") && !document.querySelector(".settings-switch-arriving"), "播完高亮块删掉，新那一项画回自己的高亮");
   check(!document.querySelector("[data-page-switch-overlay]"), "播完幕布边上的亮线也删掉");
+  check(extras.length === 2 && extras.every((animation) => animation.playState === "idle"), "高亮块和亮线删掉后，它们的动画也取消，不留在页面里");
 
   const behavior = items().find((item) => item.dataset.category === "islandLayout");
   check(behavior, "侧栏里有岛");

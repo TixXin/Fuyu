@@ -112,6 +112,7 @@ const ROWS: [Row; 7] = [
     ),
 ];
 
+const OPEN_SYSTEM: Say = ("去系统设置", "Open System Settings");
 const NOT_ALLOWED: Say = ("现在没有允许。", "Not allowed. ");
 
 pub fn asked(grants: &dyn Grants) -> Vec<(&'static str, State)> {
@@ -130,7 +131,7 @@ fn field(row: &Row, state: State, lang: Lang) -> Field {
     let (control, help) = match state {
         State::Missing => {
             let button = Control::Button {
-                label: say(("去系统设置", "Open System Settings"), lang),
+                label: say(OPEN_SYSTEM, lang),
                 tone: Tone::Accent,
                 confirm: None,
             };
@@ -145,7 +146,8 @@ fn field(row: &Row, state: State, lang: Lang) -> Field {
         }
     };
     let key = format!("{PREFIX}{}", row.name);
-    Field::new(key, say(row.title, lang), control).help(help)
+    let field = Field::new(key, say(row.title, lang), control).help(help);
+    if state == State::Missing { field } else { field.go(say(OPEN_SYSTEM, lang)) }
 }
 
 pub fn sections(granted: &[(&'static str, State)], lang: Lang) -> Vec<Section> {

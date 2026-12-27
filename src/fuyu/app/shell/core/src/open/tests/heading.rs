@@ -1,5 +1,5 @@
 use crate::open::{
-    heading::{Heading, Intent, PROBE_MS, Sample, is_on, open_delay},
+    heading::{Heading, Intent, PROBE_MS, Sample, is_on, is_within, open_delay},
     linger::Bounds,
 };
 
@@ -35,6 +35,13 @@ fn a_button_reaches_a_little_past_its_edge_and_over_the_gap_to_the_next() {
     for (x, on) in [(280.0, true), (314.0, true), (252.0, true), (120.0, false)] {
         assert_eq!(is_on(&BUTTONS, x, 18.0), on, "{x}");
     }
+}
+
+#[test]
+fn the_reach_around_a_button_can_be_given() {
+    let within = |x, y| is_within(&BUTTONS, (x, y), (5.0, 6.0));
+    assert!(within(314.0, 18.0) && within(280.0, 35.0));
+    assert!(!within(254.0, 18.0) && !within(280.0, 37.0));
 }
 
 #[test]

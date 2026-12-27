@@ -15,7 +15,7 @@ pub use blocks::{FormAction, Record, RecordEdit, Request};
 pub use reset::FormReset;
 pub use spec::{Control, Field, FormSpec, Section, Sounds, Value};
 
-use crate::{badge::Badge, button::Button, choice::Choice, control::{Cut, FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, popup::watch_bounds, select::Select, slider::Slider, textarea::{Textarea, TextareaSent, TextareaSpec}, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::{Lang, Word}};
+use crate::{badge::Badge, button::{Button, ButtonStyle}, choice::Choice, control::{Cut, FADED, Lettered, Outlined}, empty::{Empty, EmptyKind}, icon::Icon, input::{Input, InputKind, InputSent, InputSpec, SendWhen, number_text}, popup::watch_bounds, select::Select, slider::Slider, textarea::{Textarea, TextareaSent, TextareaSpec}, theme::{Radius, Size, Theme, Tone, unit}, toggle::Toggle, words::{Lang, Word}};
 
 use catch::Listening;
 use items::Items;
@@ -236,7 +236,13 @@ impl Form {
                 spec.kind = InputKind::Password;
                 spec.send = SendWhen::Leave;
                 spec.max_chars = 8192;
-                spec.placeholder = if *kept == Some(true) { Word::Kept.shared(Theme::of(cx).lang) } else { placeholder.clone() };
+                spec.sealed = true;
+                let lang = Theme::of(cx).lang;
+                spec.placeholder = match kept {
+                    Some(true) => Word::Kept.shared(lang),
+                    _ if placeholder.is_empty() => Word::NotFilled.shared(lang),
+                    _ => format!("{} · {placeholder}", Word::NotFilled.text(lang)).into(),
+                };
             }
             Control::Time { .. } => spec.kind = InputKind::Time,
             Control::Secret { kept, placeholder } => {
@@ -300,12 +306,27 @@ impl Form {
         input
     }
 
+    pub fn secrets_held(&self, cx: &gpui::App) -> Vec<(SharedString, SharedString)> {
+        self.inputs.iter().filter_map(|(key, (input, _))| {
+            let field = self.field(key).filter(|field| field.blocked.is_empty())?;
+            matches!(field.control, Control::Credential { kept: Some(_), .. }).then(|| input.read(cx).held(cx))?.map(|text| (key.clone(), text))
+        }).collect()
+    }
+
+    pub fn give_back(&mut self, key: &str, secret: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !matches!(self.field(key).map(|field| &field.control), Some(Control::Credential { .. })) { return false; }
+        let Some((input, _)) = self.inputs.get(key) else { return false };
+        if !input.read(cx).text(cx).is_empty() { return false; }
+        input.update(cx, |input, cx| input.set_text(secret.to_owned(), window, cx));
+        true
+    }
+
     pub fn is_searching(&self) -> bool {
         self.spec.search && !self.query.is_empty()
     }
 
     fn search(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let word = Word::Search.shared(theme.lang);
+        let word = Word::SearchPage.shared(theme.lang);
         let (input, _) = self.search.get_or_insert_with(|| {
             let look = crate::input::draw(|_, _| Icon::new("search").size(Size::S).paint(Tone::Dim).into_any_element());
             let input = cx.new(|cx| Input::new(InputSpec { name: word.clone(), placeholder: word, send: SendWhen::Every, before: Some(look), ..InputSpec::default() }, window, cx));
@@ -318,7 +339,7 @@ impl Form {
         });
         if self.search_lang.replace(theme.lang).is_some_and(|lang| lang != theme.lang) {
             let look = crate::input::draw(|_, _| Icon::new("search").size(Size::S).paint(Tone::Dim).into_any_element());
-            let word = Word::Search.shared(theme.lang);
+            let word = Word::SearchPage.shared(theme.lang);
             input.update(cx, |input, cx| input.respec(InputSpec { name: word.clone(), placeholder: word, send: SendWhen::Every, before: Some(look), ..InputSpec::default() }, window, cx));
         }
         let (input, this) = (input.clone(), cx.entity().downgrade());
@@ -469,6 +490,12 @@ impl Form {
                 .gap(theme.space(Size::S))
                 .child(Badge::new(crate::badge::BadgeKind::Dot).paint(*tone))
                 .child(div().min_w_0().cut().child(text.clone()))
+                .children((!field.go.is_empty()).then(|| {
+                    let (this, key) = (cx.entity().downgrade(), field.key.clone());
+                    Button::icon_only("go", "external-link", format!("{} · {}", field.go, field.title)).style(ButtonStyle::Ghost).size(Size::S).on_press(move |_, cx| {
+                        let _ = this.update(cx, |_, cx| cx.emit(FormEvent::Press(key.clone())));
+                    })
+                }))
                 .into_any_element(),
             Control::Button { label, tone, confirm } => {
                 let (this, key) = (cx.entity().downgrade(), field.key.clone());
@@ -534,7 +561,7 @@ impl Form {
             })
             .when(self.pointed.as_ref().is_some_and(|pointed| pointed.key == field.key), |made| {
                 let this = cx.entity().downgrade();
-                made.relative().rounded(theme.radius(Radius::Large)).bg(if theme.contrast { theme.wash(Tone::Accent) } else { colors.selection }).chosen(true, theme).child(watch_bounds(move |row, cx| {
+                made.relative().rounded(theme.radius(Radius::Large)).bg(theme.wash(Tone::Accent)).chosen(true, theme).child(watch_bounds(move |row, cx| {
                     let _ = this.update(cx, |this, cx| this.reach(row, cx));
                 }))
             })

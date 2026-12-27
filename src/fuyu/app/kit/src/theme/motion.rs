@@ -32,6 +32,8 @@ pub struct Motion {
 }
 
 impl Motion {
+    pub const TRAVEL: [f32; 4] = [0.65, 0.05, 0.36, 1.0];
+
     pub const STANDARD: Self = Self {
         fast: Duration::from_millis(120),
         base: Duration::from_millis(160),
@@ -101,7 +103,7 @@ pub fn slide(time: f32) -> f32 {
 }
 
 pub fn travel(time: f32) -> f32 {
-    curve([0.65, 0.05, 0.36, 1.0], time)
+    curve(Motion::TRAVEL, time)
 }
 
 pub fn ease_out(time: f32) -> f32 {

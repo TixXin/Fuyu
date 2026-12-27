@@ -98,7 +98,7 @@ pub const PARTS: &[Part] = &[
             )
             .help(
                 "选「点岛外才收起」时，悬停展开后没点过岛的，鼠标离开仍会收起",
-                "With When clicking outside, an island opened by hover that you never clicked still closes when the pointer leaves",
+                "With 'When clicking outside', an island you only hovered still closes when the pointer leaves",
             )
             .item(),
             row(

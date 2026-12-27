@@ -6,7 +6,7 @@ pub const ROW_HEIGHT: f64 = 28.0;
 pub const COVER_HEIGHT: f64 = 40.0;
 pub const USUAL_MAX_HEIGHT: f64 = 300.0;
 pub const BUBBLE_HEIGHT: f64 = 38.0;
-const ROW_GAP: f64 = 6.0;
+pub const ROW_GAP: f64 = 6.0;
 const PADDING: f64 = 10.0;
 const MIN_HEIGHT: f64 = 48.0;
 

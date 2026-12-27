@@ -28,6 +28,8 @@ impl FreshSettings {
                     self.plugin_paths(target, paths.clone(), window, cx);
                 }
             }
+            FormAction::Record { key, edit } => self.change_table(key, edit, window, cx),
+            FormAction::Secret { key, replacement } => self.change_secret(key, replacement.clone(), window, cx),
             _ => {}
         }
     }
@@ -89,6 +91,6 @@ impl FreshSettings {
         } else {
             Value::Text(paths[0].clone())
         };
-        self.submit_plugin(Input { target, value }, window, cx);
+        self.submit_plugin(Input { target, value: value.into() }, window, cx);
     }
 }

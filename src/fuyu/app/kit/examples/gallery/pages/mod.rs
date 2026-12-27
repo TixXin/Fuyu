@@ -117,6 +117,7 @@ pub const ALL: &[Page] = &[
     page("metric", metric::states, &[]),
     page("preview", preview::states, &[]),
     page("form_picks", form::picks, &["tab"]),
+    page("form_tables", form::tables, &[]),
     page("progress", progress::states, &[]),
     page("image", image::states, &[]),
     page("image_annotate", image_annotate::states, &["r"]),

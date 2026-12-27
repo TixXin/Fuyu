@@ -1,5 +1,5 @@
 use app_kit::{
-    Lang, Radius, Size, Theme, Tone,
+    Lang, Radius, Size, Theme, Tip, Tone,
     badge::Keys,
     context_menu::{ContextMenu, MenuGroup, MenuItem, MenuSpec},
     icon::IconSource,
@@ -14,7 +14,7 @@ use gpui::{
 
 use super::{
     Card, Feature, Switch, TrayCard,
-    draw::{icon, tipped},
+    draw::icon,
     words::{Word, open_page, turned_off, update_to, version_and},
 };
 use crate::Standing;
@@ -130,7 +130,7 @@ impl TrayCard {
     ) -> Stateful<Div> {
         let press = move |card: &mut Self, cx: &mut Context<Self>| card.act(deed.clone(), cx);
         let made = self.tap(id, name.clone(), Role::Button, theme, press, cx);
-        tipped(made, name, theme)
+        made.tip(name, &Theme::of(cx))
             .flex_none()
             .size(unit(BUTTON))
             .justify_center()
@@ -146,7 +146,7 @@ impl TrayCard {
                 let name = version_and(&version, &says, theme.lang);
                 let press = move |card: &mut Self, cx: &mut Context<Self>| card.act(Deed::Update(update.to_string()), cx);
                 let made = self.tap("update", name, Role::Button, theme, press, cx);
-                tipped(made, says, theme)
+                made.tip(says, &Theme::of(cx))
                     .px(theme.space(Size::S))
                     .gap(theme.space(Size::S))
                     .child(shown)
@@ -229,7 +229,7 @@ impl TrayCard {
             .aria_toggled(toggled(front))
             .aria_description(hint.shared(theme.lang));
         let tone = if front { Tone::Accent } else { Tone::Dim };
-        let made = tipped(made, hint.shared(theme.lang), theme);
+        let made = made.tip(hint.shared(theme.lang), &Theme::of(cx));
         let state = (style == TrayStyle::Entry).then(|| short.shared(theme.lang));
         tile(made, style, icon(picture, tone), name, state, theme)
             .when(front, |made| made.border_color(theme.colors.line_strong))
@@ -262,7 +262,7 @@ impl TrayCard {
             chooses.then(|| Word::MoreHint.shared(lang))
         };
         let made = match hint {
-            Some(hint) => tipped(made.aria_description(hint.clone()), hint, theme),
+            Some(hint) => made.aria_description(hint.clone()).tip(hint, &Theme::of(cx)),
             None => made,
         };
         let shortcut = Keys::system_wide(&feature.shortcut).shown();

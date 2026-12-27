@@ -5,7 +5,7 @@ use app_shell_core::{place::TuckStyle, settings::TuckSettings};
 use app_shell_ui::Island;
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, Role, Size,
-    StatefulInteractiveElement, Styled, Window, div, point, px, relative, transparent_black,
+    StatefulInteractiveElement, Styled, Task, Window, div, point, px, relative, transparent_black,
 };
 
 use super::super::{FreshSettings, body::FORM_WIDTH};
@@ -70,6 +70,7 @@ impl FreshSettings {
             .on_hover(cx.listener(|this, over, _, cx| this.slide_tucked(*over, cx)))
             .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
                 if event.is_keyboard() {
+                    this.stage.sliding = Task::ready(());
                     this.stage.is_out = !this.stage.is_out;
                     cx.notify();
                 }

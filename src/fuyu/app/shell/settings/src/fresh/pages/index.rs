@@ -32,7 +32,7 @@ pub(in crate::fresh) struct Index {
     prerequisites: HashMap<SharedString, SharedString>,
     redirects: HashMap<SharedString, SharedString>,
     initials: HashMap<String, String>,
-    parents: HashMap<usize, SharedString>,
+    parents: Parents,
     values: HashMap<SharedString, [Value; 2]>,
     together: HashMap<SharedString, Vec<SharedString>>,
     turns: HashMap<SharedString, SharedString>,
@@ -53,10 +53,15 @@ const COMMON: [&str; 9] = [
     "island/motion.reduced", "island/arrow_keys", "proxy/mode",
 ];
 
-fn path(pages: &[NavItem], page: &NavItem) -> SharedString {
-    INSIDE.iter().find(|(_, inner)| inner.0 == page.id.as_ref())
+type Parents = HashMap<usize, SharedString>;
+
+fn path(pages: &[NavItem], parents: &Parents, at: usize) -> SharedString {
+    let page = &pages[at];
+    let above = INSIDE.iter().find(|(_, inner)| inner.0 == page.id.as_ref())
         .and_then(|(above, _)| pages.iter().find(|page| page.id.as_ref() == *above))
-        .map_or_else(|| page.label.clone(), |above| format!("{} › {}", above.label, page.label).into())
+        .map(|above| &above.label)
+        .or_else(|| parents.get(&at));
+    above.map_or_else(|| page.label.clone(), |above| format!("{above} › {}", page.label).into())
 }
 
 fn searchable(field: &Field) -> bool {
@@ -77,7 +82,7 @@ impl Changes {
         }
     }
 
-    fn finish(self, pages: &[NavItem]) -> Vec<NavSection> {
+    fn finish(self, pages: &[NavItem], parents: &Parents) -> Vec<NavSection> {
         let mut items: Vec<_> = self.items.into_iter().collect();
         items.sort_by_key(|&(at, _)| {
             let above = INSIDE.iter().find(|(_, inner)| inner.0 == pages[at].id.as_ref()).map(|(above, _)| above);
@@ -85,7 +90,7 @@ impl Changes {
         });
         items.into_iter().map(|(at, items)| {
             let page = &pages[at];
-            let mut section = NavSection::new(items).titled(path(pages, page));
+            let mut section = NavSection::new(items).titled(path(pages, parents, at));
             section.icon = page.icon.clone();
             section
         }).collect()
@@ -186,7 +191,7 @@ impl Matches {
         self.push(id, Match { at: row.at, rank: Rank::from_match(rank, kind), label, group, hint, redirect });
     }
 
-    fn finish(self, pages: &[NavItem], redirects: &mut HashMap<SharedString, SharedString>) -> Vec<NavSection> {
+    fn finish(self, pages: &[NavItem], parents: &Parents, redirects: &mut HashMap<SharedString, SharedString>) -> Vec<NavSection> {
         let mut rows = self.rows;
         rows.sort_by_key(|(_, row)| (row.rank, row.at));
         rows.truncate(hits::MOST);
@@ -202,7 +207,7 @@ impl Matches {
         for (id, row) in rows {
             let at = *positions.entry(row.at).or_insert_with(|| {
                 let page = &pages[row.at];
-                let mut section = NavSection::default().titled(path(pages, page));
+                let mut section = NavSection::default().titled(path(pages, parents, row.at));
                 section.icon = page.icon.clone();
                 groups.push(section);
                 groups.len() - 1
@@ -295,7 +300,7 @@ impl Index {
             }
         }
         index.distinguish_plugins(now.facts, lang);
-        let changes = changes.finish(&index.pages);
+        let changes = changes.finish(&index.pages, &index.parents);
         (index, changes)
     }
 
@@ -309,7 +314,8 @@ impl Index {
         }
         for page in &mut self.pages {
             if let Some(id) = plugin_of(&page.id) && repeated.contains(&page.label) {
-                let apart = facts.card(id).and_then(|card| facts.told_apart(card, |_| true, lang)).unwrap_or_else(|| id.to_owned().into());
+                let Some(card) = facts.card(id) else { continue };
+                let apart = facts.told_apart(card, |_| true, lang).unwrap_or_else(|| card.author(lang));
                 page.label = format!("{} · {apart}", page.label).into();
             }
         }
@@ -372,7 +378,7 @@ impl Index {
         COMMON.iter().filter_map(|key| {
             let (_, row) = self.fields.iter().find(|((_, field), _)| field.as_ref() == *key)?;
             let page = &self.pages[row.at];
-            let mut section = NavSection::new([NavItem::new(format!("{}|{key}", page.id), row.title.clone())]).titled(path(&self.pages, page));
+            let mut section = NavSection::new([NavItem::new(format!("{}|{key}", page.id), row.title.clone())]).titled(path(&self.pages, &self.parents, row.at));
             section.icon = page.icon.clone();
             Some(section)
         }).collect()
@@ -448,7 +454,7 @@ impl Index {
                 }
             }
         }
-        found.finish(&self.pages, &mut self.redirects)
+        found.finish(&self.pages, &self.parents, &mut self.redirects)
     }
 }
 

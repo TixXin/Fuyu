@@ -381,6 +381,24 @@ fn a_draft_uses_new_entries_and_cancel_restores_the_latest_saved_places(cx: &mut
     });
 }
 
+#[gpui::test]
+fn a_corner_tried_on_the_picture_goes_back_to_the_latest_saved_one(cx: &mut TestAppContext) {
+    let mut bench = bench_with(cx, IslandSettings { corner_radius: 24.0, ..wide() });
+    let picture = bench.cx.update(|_, cx| Island::picture_of(&bench.island, cx));
+    let tries = |bench: &mut Bench<'_>, corner| {
+        bench.cx.update(|_, cx| picture.update(cx, |island, cx| {
+            island.try_picture_corner(corner, cx);
+            island.settings().corner_radius
+        }))
+    };
+    assert_eq!(tries(&mut bench, Some(8.0)), 8.0);
+    assert_eq!(tries(&mut bench, Some(14.0)), 14.0);
+    assert_eq!(tries(&mut bench, None), 24.0);
+    assert_eq!(tries(&mut bench, Some(8.0)), 8.0);
+    bench.ask(|real, _, cx| real.set_settings(IslandSettings { corner_radius: 18.0, ..wide() }, cx));
+    assert_eq!(tries(&mut bench, None), 18.0);
+}
+
 fn active_settings() -> IslandSettings {
     IslandSettings {
         start: StartPage::Active,

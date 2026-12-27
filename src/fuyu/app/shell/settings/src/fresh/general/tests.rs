@@ -112,7 +112,7 @@ fn queued_changes_survive_a_reread_and_undo_checks_for_external_edits(cx: &mut T
     cx.run_until_parked();
     assert_eq!(source.language().0, Language::System);
     view.update_in(cx, |view, window, cx| {
-        assert!(view.general.undo.is_none());
+        assert!(view.general.undo.is_some_and(|undo| undo.to == Setting::Show(true)));
         view.general_event(&FormEvent::Change { key: language::KEY.into(), value: Value::Text("zh".into()) }, window, cx);
     });
     cx.run_until_parked();
@@ -121,7 +121,7 @@ fn queued_changes_survive_a_reread_and_undo_checks_for_external_edits(cx: &mut T
     cx.run_until_parked();
     assert_eq!(source.language().0, Language::English);
     view.update_in(cx, |view, _, cx| {
-        assert!(view.general.undo.is_none());
+        assert!(view.general.undo.is_some_and(|undo| undo.to == Setting::Show(true)));
         assert_eq!(view.form.read(cx).value(language::KEY), Some(Value::Text("en".into())));
     });
 }

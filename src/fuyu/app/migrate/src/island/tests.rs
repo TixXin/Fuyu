@@ -73,7 +73,7 @@ fn see_through_and_dimming_come_over_as_shares() {
     assert_eq!(
         Value::Object(changed(&old, &Value::Null).look),
         json!({
-            "pulse": 0xff_6b3d, "pulse_brightness": 1.1, "opacity": 0.8, "island_opacity": 0.6,
+            "opacity": 0.8, "island_opacity": 0.6,
             "idle_dim": true, "idle_dim_seconds": 90.0, "idle_dim_opacity": 0.2,
         })
     );

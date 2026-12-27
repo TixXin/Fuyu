@@ -30,8 +30,6 @@ const ROWS: &[Row] = &[
     Row { name: "shade", differs: |a, b| a.shade != b.shade },
     Row { name: "accent_from_system", differs: |a, b| a.accent_from_system != b.accent_from_system },
     Row { name: "accent", differs: |a, b| a.accent != b.accent },
-    Row { name: "pulse", differs: |a, b| a.pulse != b.pulse },
-    Row { name: "pulse_brightness", differs: |a, b| a.pulse_brightness != b.pulse_brightness },
     Row { name: "base", differs: |a, b| a.base != b.base },
     Row { name: "ink", differs: |a, b| a.ink != b.ink },
     Row { name: FONT, differs: |a, b| a.font != b.font || a.face != b.face },

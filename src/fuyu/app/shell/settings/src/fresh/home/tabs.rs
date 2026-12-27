@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use app_kit::{
     Draw, Lang, Opt, Size, Theme, Tone,
-    button::{Button, ButtonStyle},
+    button::Button,
     form::{Control, Value},
     group_order::{GroupOrder, OrderEvent, OrderSpec, Tray, TrayKind},
     icon::{Icon, IconSource},
@@ -148,7 +148,7 @@ impl FreshSettings {
         let title = Word::TabsTitle.shared(lang);
         let undo = self.stage.tabs.before.is_some().then(|| {
             let this = cx.weak_entity();
-            Button::new("undo-tabs", Word::UndoSetting.shared(lang)).icon("undo-2").style(ButtonStyle::Ghost).size(Size::S).shortcut(self.undo_keys(UndoOf::Tabs, cx))
+            Button::undo("undo-tabs", Word::UndoSetting.shared(lang), self.undo_keys(UndoOf::Tabs, cx))
                 .on_press(move |window, cx| {
                     let _ = this.update(cx, |this, cx| {
                         if let Some(before) = this.stage.tabs.before.take() {

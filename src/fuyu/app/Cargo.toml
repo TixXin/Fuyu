@@ -153,3 +153,6 @@ wasmi_core = { path = "../../../vendor/wasmi_core" }
 
 [profile.dev.package.wasmi]
 opt-level = 3
+
+[profile.dev.package.app-shell-native]
+opt-level = 3

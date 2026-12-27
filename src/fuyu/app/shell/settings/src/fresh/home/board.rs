@@ -133,7 +133,7 @@ impl Board {
         Some(items)
     }
 
-    fn note(&self, item: &Placement, measured: Option<&BarFrame>, lang: Lang) -> Option<SharedString> {
+    fn note(&self, item: &Placement, measured: Option<&BarFrame>, facts: &Facts, lang: Lang) -> Option<SharedString> {
         let origin = &self.origins[&item.id];
         if let Some(lock) = origin.lock {
             return Some(lock.shared(lang));
@@ -145,7 +145,7 @@ impl Board {
         let twins = || self.origins.iter().filter(|(id, _)| **id != item.id && self.title(id, lang) == title);
         twins().next()?;
         origin.plugin.as_ref().map(|(_, from)| said(from, lang)).filter(|from| !from.is_empty() && *from != title)
-            .or_else(|| Some(plugin(&item.id).to_owned().into()))
+            .or_else(|| facts.told_apart(facts.card(plugin(&item.id))?, |_| true, lang))
     }
 
     pub fn source(&self, item: &Placement, measured: Option<&BarFrame>, lang: Lang) -> String {
@@ -233,7 +233,8 @@ impl FreshSettings {
             spec.empty_reason = Word::BarUnavailable.shared(lang);
             return spec;
         }
-        if !board.items.iter().any(|item| board.editable(&item.id)) && self.stage.idle.is_empty() {
+        let is_here = stage.island.is_some();
+        if is_here && !board.items.iter().any(|item| board.editable(&item.id)) && self.stage.idle.is_empty() {
             let has_plugins = !self.known.facts.cards.is_empty();
             let runs = self.known.facts.cards.iter().any(|card| !matches!(card.status, Status::Off { .. }));
             spec.disabled = stage.unreadable;
@@ -249,14 +250,17 @@ impl FreshSettings {
         let mut trays: [Vec<Row>; 5] = Default::default();
         for item in items {
             let id = SharedString::from(item.id.clone());
-            if board.origins[&item.id].lock == Some(Word::BarMissing) || board.is_idle(&item.id, &self.known.facts.bar) {
+            if board.origins[&item.id].lock == Some(Word::BarMissing) || is_here && board.is_idle(&item.id, &self.known.facts.bar) {
                 continue;
             }
             if stage.busy || !board.editable(&id) {
                 spec.locked.insert(id.clone());
+                if self.is_missing(item) {
+                    spec.loose.insert(id.clone());
+                }
             }
             spec.sources.insert(id.clone(), board.source(item, stage.measured.as_ref(), lang).into());
-            if let Some(note) = board.note(item, stage.measured.as_ref(), lang) {
+            if let Some(note) = board.note(item, stage.measured.as_ref(), &self.known.facts, lang) {
                 spec.notes.insert(id.clone(), note);
             }
             let mut row = Row::new(id.clone(), board.title(&id, lang));
@@ -283,6 +287,10 @@ impl FreshSettings {
             (OFF, Word::BarNotOn, TrayKind::Store, Word::BarAllOn, Word::BarTakeOff, "minus"),
         ];
         for ((id, title, kind, empty, send, icon), rows) in kinds.into_iter().zip(trays) {
+            if !is_here && kind == TrayKind::Store && rows.is_empty() {
+                continue;
+            }
+            let empty = if is_here { empty } else { Word::BarEmptySpot };
             let quick = Some(if kind == TrayKind::Store { put_on.clone() } else { take_off.clone() });
             let tray = Tray { kind, empty: empty.shared(lang), send: Opt::new(id, send.shared(lang)).icon(icon.into()), quick };
             spec = spec.tray(id, title.shared(lang), rows, tray);

@@ -75,8 +75,6 @@ fn all_rows_use_the_form_units_and_can_reset_independently() {
         ("look/shade", text("system")),
         (FOLLOW, Flag(true)),
         (ACCENT, color(1)),
-        ("look/pulse", color(2)),
-        ("look/pulse_brightness", Number(50.0)),
         ("look/base", color(3)),
         ("look/ink", color(4)),
         (FONT, text("Lost family")),
@@ -103,7 +101,7 @@ fn all_rows_use_the_form_units_and_can_reset_independently() {
         flags(&now, key, true, true);
     }
     assert_eq!(stored(&kept), Some(json!({
-        "shade":"system", "accent_from_system":true, "accent":1, "pulse":2, "pulse_brightness":0.5,
+        "shade":"system", "accent_from_system":true, "accent":1,
         "base":3, "ink":4, "font":"Lost family", "font_scale":1.25, "opacity":0.5,
         "island_opacity":0.2, "idle_dim":true, "idle_dim_seconds":3600.0, "idle_dim_opacity":0.05
     })));
@@ -429,7 +427,7 @@ fn invalid_input_never_reaches_storage_and_old_sources_do_not_claim_success() {
         (SIZE, text("110"), InvalidInput),
         (SIZE, Number(f64::NAN), NonFinite),
         ("look/opacity", Number(f64::INFINITY), NonFinite),
-        ("look/pulse_brightness", Number(161.0), OutOfRange),
+        ("look/pulse", color(2), InvalidKey),
         (SIZE, Number(84.9), OutOfRange),
         ("look/idle_dim_seconds", Number(0.0), OutOfRange),
         ("look/idle_dim_seconds", Number(3601.0), OutOfRange),
@@ -438,7 +436,7 @@ fn invalid_input_never_reaches_storage_and_old_sources_do_not_claim_success() {
         (ACCENT, text(" "), InvalidColor),
         (ACCENT, text("#123"), InvalidColor),
         ("look/ink", text("#+12345"), InvalidColor),
-        ("look/pulse", text("##123456"), InvalidColor),
+        ("look/ink", text("##123456"), InvalidColor),
         ("look/base", color(0x11_22_33_44), InvalidColor),
         (ACCENT, text("#GGHHII"), InvalidColor),
     ] {

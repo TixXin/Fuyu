@@ -10,6 +10,7 @@ use crate::{
     permissions::Grants,
     phones::Allowed,
     places::Places,
+    plugin_secrets::Keychain,
     proxy::Password,
     tastes::Tastes,
 };
@@ -33,6 +34,7 @@ pub(super) fn start_engine(engine: &Running, setup: Setup, settings: Arc<Setting
         Ok(engine) => {
             settings.ready(engine.kernel());
             if let Some(secrets) = engine.secrets() {
+                settings.secrets_ready(Arc::new(Keychain(secrets.clone())));
                 settings.passwords_ready(Arc::new(Password { secrets, events: events.clone() }));
             }
             if let Some(stall) = engine.stall() {

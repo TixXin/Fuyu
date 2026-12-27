@@ -5,8 +5,6 @@ pub(super) const NICKNAMES: &[(&str, &[&str])] = &[
     ("look|look/font_scale", &["字体大小", "字大小", "大字", "字太小", "字太大", "变大", "变小", "太小", "太大", "放大", "缩小", "大小", "看不清", "zoom", "bigger", "smaller", "too small", "too big", "font size", "size"]),
     ("look|look/shade", &["暗黑模式", "暗色", "黑色", "黑暗模式", "夜间模式", "深色模式", "浅色模式", "白色", "日间模式", "深浅模式", "外观模式", "保持深色", "dark mode", "light mode", "night mode"]),
     ("look", &["主题", "皮肤", "换肤", "配色", "样式", "风格", "预设", "换颜色", "好看", "theme", "skin", "style"]),
-    ("look|look/pulse", &["亮点颜色", "小圆点", "呼吸灯", "dot color"]),
-    ("look|look/pulse_brightness", &["亮点亮度", "dot brightness"]),
     ("look|look/font", &["换字体", "电脑上的字体", "typeface"]),
     ("look|look/idle_dim", &["自动变淡", "变淡", "淡出", "fade"]),
     ("look|look/island_opacity", &["透明一点", "半透明", "毛玻璃", "transparent", "transparency", "glass"]),

@@ -1,19 +1,19 @@
 use std::collections::HashMap;
 
 use app_kit::{
-    Lang, Radius, Size, Theme, Tone,
+    Lang, Size, Theme, Tip, Tone,
     context_menu::{MenuButton, MenuGroup, MenuItem, MenuSpec},
     icon::Icon,
     lively, unit,
 };
 use app_shell_core::pages::header::HeaderTabs;
 use gpui::{
-    AnimationExt, AnyElement, AppContext, Context, Div, InteractiveElement, IntoElement,
-    ParentElement, Render, Role, SharedString, SpringAnimation, StatefulInteractiveElement, Styled,
-    Window, canvas, div, prelude::FluentBuilder, relative, transparent_black,
+    AnimationExt, AnyElement, Context, Div, InteractiveElement, IntoElement,
+    ParentElement, Role, SharedString, SpringAnimation, StatefulInteractiveElement, Styled,
+    canvas, div, prelude::FluentBuilder, relative, transparent_black,
 };
 
-use crate::{host::PageEntry, island::Island, letters::lettered, words::{Word, named, same_title}};
+use crate::{host::PageEntry, island::Island, words::{Word, named, same_title}};
 
 const WIDTH: f32 = 34.0;
 const HEIGHT: f32 = 26.0;
@@ -50,25 +50,6 @@ fn named_tabs<'a>(pages: &[&'a PageEntry], lang: Lang) -> Vec<Tab<'a>> {
         };
         Tab { page, hint }
     }).collect()
-}
-
-struct Name(SharedString);
-
-impl Render for Name {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = Theme::of(cx);
-        lettered(&theme)
-            .text_size(theme.text_size(Size::S))
-            .line_height(theme.line_height(Size::S))
-            .max_w(unit(280.0))
-            .px(theme.space(Size::M))
-            .py(theme.space(Size::Xs))
-            .rounded(theme.radius(Radius::Small))
-            .bg(theme.colors.popup)
-            .border_1()
-            .border_color(theme.colors.line)
-            .child(self.0.clone())
-    }
 }
 
 fn slot(inside: impl IntoElement) -> Div {
@@ -132,8 +113,7 @@ fn tab(
         .when(!active, |made| {
             made.hover(move |style| style.bg(hover).border_color(over))
         })
-        .tooltip_show_delay(theme.motion.tooltip)
-        .tooltip(move |_, cx| cx.new(|_| Name(name.clone())).into())
+        .tip(name, &Theme::of(cx))
         .on_click(cx.listener(move |island, _, window, cx| {
             cx.stop_propagation();
             island.go(&key, window, cx);

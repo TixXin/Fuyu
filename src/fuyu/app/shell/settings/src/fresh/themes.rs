@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use app_kit::{
     Look, Size, Spec, Theme, Tone,
-    button::{Button, ButtonStyle},
+    button::Button,
     look_card::{Colors, LookCard, LookWall},
     side_shell::SideShell,
     text::Text,
@@ -62,7 +62,7 @@ impl FreshSettings {
         self.known.look.shown.wear(preset);
         self.known.island.corner_radius = preset.radius;
         self.worn.get_or_insert(before);
-        self.left_page();
+        self.appearance.set_all_aside();
         self.can_undo(UndoOf::Theme);
         self.changes += 1;
         self.problem = None;
@@ -74,10 +74,16 @@ impl FreshSettings {
 
     fn try_on(&mut self, preset: &'static Preset, over: bool, cx: &mut Context<Self>) {
         let next = if over { Some(preset) } else { self.tried.filter(|tried| tried.id != preset.id) };
-        if self.tried != next {
-            self.tried = next;
-            cx.notify();
+        self.show_tried(next, cx);
+    }
+
+    pub(super) fn show_tried(&mut self, next: Option<&'static Preset>, cx: &mut Context<Self>) {
+        if self.tried == next {
+            return;
         }
+        self.tried = next;
+        self.stage.try_corner(next.map(|preset| preset.radius), cx);
+        cx.notify();
     }
 
     pub(super) fn picture_theme(&self, cx: &App) -> Rc<Theme> {
@@ -129,7 +135,7 @@ impl FreshSettings {
         });
         let undo = self.worn.is_some().then(|| {
             let this = cx.weak_entity();
-            Button::new("undo-theme", Word::UndoSetting.shared(lang)).icon("undo-2").style(ButtonStyle::Ghost).size(Size::S).shortcut(self.undo_keys(UndoOf::Theme, cx)).on_press(move |window, cx| {
+            Button::undo("undo-theme", Word::UndoSetting.shared(lang), self.undo_keys(UndoOf::Theme, cx)).on_press(move |window, cx| {
                 let _ = this.update(cx, |this, cx| this.take_off(window, cx));
             })
         });

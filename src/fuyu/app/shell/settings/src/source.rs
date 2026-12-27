@@ -96,7 +96,14 @@ impl Facts {
         let twins: Vec<_> = self.cards.iter().filter(|other| other.plugin != card.plugin && among(other) && said(&other.title, lang) == title).collect();
         let author = card.author(lang);
         let is_shared = twins.iter().any(|twin| twin.author(lang) == author);
-        (!twins.is_empty()).then(|| if is_shared { card.plugin.clone().into() } else { author })
+        let tail = |id: &str| id.rsplit_once('/').map_or(id, |(_, name)| name).to_owned();
+        let own = tail(&card.plugin);
+        let is_same = twins.iter().any(|twin| tail(&twin.plugin) == own);
+        (!twins.is_empty()).then(|| match (is_shared, is_same) {
+            (false, _) => author,
+            (true, false) => own.into(),
+            (true, true) => format!("{author} · {own}").into(),
+        })
     }
 
     pub fn card(&self, id: &str) -> Option<&Card> {
@@ -310,6 +317,10 @@ pub trait Source: Send + Sync + 'static {
         Err("bar item settings unavailable".to_owned())
     }
 
+    fn clear_bar_items(&self, _original: &[Placement], _ids: &[String]) -> Result<BarMoveSave, String> {
+        Err("bar item settings unavailable".to_owned())
+    }
+
     fn save_bar_move(
         &self,
         _plan: &crate::BarMove,
@@ -447,6 +458,14 @@ pub trait Source: Send + Sync + 'static {
         _clear: std::collections::BTreeSet<String>,
     ) -> Result<crate::PluginSnapshot, crate::PluginPatchError> {
         Err(crate::PluginPatchError::Unavailable)
+    }
+
+    fn is_secret_kept(&self, _expected: &crate::PluginSnapshot, _key: &str) -> Result<bool, crate::SecretError> {
+        Err(crate::SecretError::Unavailable)
+    }
+
+    fn keep_secret(&self, _expected: &crate::PluginSnapshot, _key: &str, _secret: Option<&str>) -> Result<(), crate::SecretError> {
+        Err(crate::SecretError::Unavailable)
     }
 
     fn plugin_states(&self) -> Option<app_kernel::PluginStates> {

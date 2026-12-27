@@ -6,6 +6,7 @@ use super::Snapshot;
 use crate::{NoticeEdit, NoticeSourceEdit, Word};
 
 pub(in crate::fresh) const PAUSED: &str = "notices/paused";
+pub(in crate::fresh) const BELL: &str = "notices/quiet_button";
 pub(in crate::fresh) const MODE: &str = "notices/mode";
 pub(in crate::fresh) const SECONDS: &str = "notices/panel_seconds";
 pub(in crate::fresh) const SOURCE: &str = "notices/source/";
@@ -45,6 +46,7 @@ pub(super) fn enabled(notices: &Notices, pair: &(String, String)) -> Option<bool
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Setting {
     Paused(bool),
+    Bell(bool),
     Mode(Mode),
     Seconds(u8),
     Source((String, String), Option<bool>),
@@ -54,6 +56,7 @@ impl Setting {
     pub(super) fn from_field(key: &str, value: &Value, snapshot: &Snapshot) -> Option<Self> {
         match (key, value) {
             (PAUSED, Value::Flag(on)) => Some(Self::Paused(*on)),
+            (BELL, Value::Flag(on)) => Some(Self::Bell(*on)),
             (MODE, Value::Text(pick)) => MODES.into_iter()
                 .find(|mode| pick == mode_option(*mode).0)
                 .map(Self::Mode),
@@ -73,6 +76,7 @@ impl Setting {
     pub(super) fn matches(&self, values: &Notices) -> bool {
         match self {
             Self::Paused(on) => *on == values.paused,
+            Self::Bell(on) => *on == values.quiet_button,
             Self::Mode(mode) => *mode == values.mode,
             Self::Seconds(seconds) => *seconds == values.panel_seconds,
             Self::Source(pair, on) => *on == enabled(values, pair),
@@ -82,6 +86,7 @@ impl Setting {
     pub(super) fn current(&self, values: &Notices) -> Self {
         match self {
             Self::Paused(_) => Self::Paused(values.paused),
+            Self::Bell(_) => Self::Bell(values.quiet_button),
             Self::Mode(_) => Self::Mode(values.mode),
             Self::Seconds(_) => Self::Seconds(values.panel_seconds),
             Self::Source(pair, _) => Self::Source(pair.clone(), enabled(values, pair)),
@@ -91,6 +96,7 @@ impl Setting {
     pub(super) fn title(&self, lang: Lang) -> SharedString {
         match self {
             Self::Paused(_) => Word::NoticePause.shared(lang),
+            Self::Bell(_) => Word::NoticeBell.shared(lang),
             Self::Mode(_) => Word::NoticeMode.shared(lang),
             Self::Seconds(_) => Word::NoticeDuration.shared(lang),
             Self::Source((plugin, id), _) => format!("{plugin}#{id}").into(),
@@ -101,6 +107,7 @@ impl Setting {
         match self {
             Self::Paused(true) => Word::NoticeSuspended.shared(lang),
             Self::Paused(false) => Word::NoticeActive.shared(lang),
+            Self::Bell(on) => state_option(Some(*on)).1.shared(lang),
             Self::Mode(mode) => mode_option(*mode).1.shared(lang),
             Self::Seconds(n) => format!("{n}{}", Word::NoticeSeconds.text(lang)).into(),
             Self::Source(_, on) => state_option(*on).1.shared(lang),
@@ -111,6 +118,7 @@ impl Setting {
         let mut edit = NoticeEdit::default();
         match self {
             Self::Paused(on) => edit.paused = Some(*on),
+            Self::Bell(on) => edit.quiet_button = Some(*on),
             Self::Mode(mode) => edit.mode = Some(*mode),
             Self::Seconds(seconds) => edit.panel_seconds = Some(*seconds),
             Self::Source(pair, on) => {

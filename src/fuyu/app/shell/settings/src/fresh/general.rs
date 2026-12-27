@@ -14,7 +14,7 @@ use gpui::{AnyElement, Context, FocusHandle, SharedString, Window};
 
 pub(super) use self::save::{Change, Setting};
 use self::save::{Outcome, Receipt};
-use super::{FreshSettings, known::Known};
+use super::{FreshSettings, known::Known, undo::UndoOf};
 use crate::{AtLogin, SaveId, SaveRequest, Word, language, pages::GENERAL, startup};
 
 pub(super) const SHOW: &str = "show-island";
@@ -95,11 +95,16 @@ pub(super) struct General {
     pub(super) outstanding: HashSet<&'static str>,
     reading: HashSet<SharedString>,
     undo: Option<Change>,
+    older: Vec<Change>,
     notices: Vec<Notice>,
     focus: Option<FocusHandle>,
 }
 
 impl General {
+    pub(super) fn has_undo(&self) -> bool {
+        !self.pending.is_empty() || self.undo.is_some()
+    }
+
     pub(super) fn saving(&self, key: &str) -> bool {
         self.pending.contains(key) || self.outstanding.contains(key)
     }
@@ -124,6 +129,9 @@ impl General {
     fn reconcile(&mut self, known: &Known) {
         if let Some(undo) = self.undo && undo.from.current(known) != Some(undo.from) {
             self.undo = None;
+        }
+        while self.undo.is_none() && let Some(prior) = self.older.pop() {
+            self.undo = Some(prior).filter(|prior| prior.from.current(known) == Some(prior.from));
         }
         self.notices.retain_mut(|notice| {
             let current = notice.change.to.current(known);
@@ -152,6 +160,7 @@ impl General {
         {
             self.undo = None;
         } else if saved && !change.undo {
+            self.older.extend(self.undo.take());
             self.undo = change.reverse();
         }
         self.reconcile(known);
@@ -184,6 +193,9 @@ impl FreshSettings {
 
     fn save_general(&mut self, change: Change, window: &mut Window, cx: &mut Context<Self>) {
         if self.at == GENERAL {
+            if change.undo {
+                self.undid(UndoOf::Page);
+            }
             self.submit_general(change, None, window, cx);
         }
     }
@@ -242,7 +254,7 @@ impl FreshSettings {
                 }
                 if this.at == GENERAL {
                     this.fill(window, cx);
-                    if !retrying && this.changes == request {
+                    if !retrying && this.changes == request && this.general.notices.last().is_some_and(Notice::problem) {
                         this.point_general(key, cx);
                     }
                 }
@@ -260,6 +272,6 @@ impl FreshSettings {
     }
 
     pub(super) fn general_feedback(&self, theme: &Theme, cx: &Context<Self>) -> Vec<AnyElement> {
-        self.general.feedback(theme, cx)
+        self.general.feedback(self.undo_keys(UndoOf::Page, cx), theme, cx)
     }
 }

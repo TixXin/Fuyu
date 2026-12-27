@@ -11,6 +11,7 @@ pub(crate) mod plugin_patch;
 #[cfg(test)]
 mod plugin_state;
 pub(crate) mod save_issues;
+mod secrets;
 
 pub use bar_items::{BarMove, BarMoveReceipt};
 pub use behavior_edit::{BehaviorError, BehaviorReceipt, BehaviorRetry, BehaviorSave, BehaviorSnapshot, BehaviorUndo};
@@ -19,6 +20,7 @@ pub use login_edit::{LoginOutcome, LoginReceipt, LoginRequest, LoginSaves};
 pub use look_edit::{LookError, LookReceipt, LookSave, LookSnapshot, LookUndo};
 pub use notice_edit::{NoticeSnapshot, NoticeSourceState};
 pub use notice_edit::{NoticeReceipt, NoticeSeconds};
+pub use secrets::{PluginSecrets, SecretError};
 
 use std::{
     path::{Component, Path, PathBuf},
@@ -77,6 +79,7 @@ pub struct Desk {
     widget_targets: crate::widget_target::Openings,
     kernel: Mutex<Option<Arc<Kernel>>>,
     password: Mutex<Option<Arc<dyn ProxyPassword>>>,
+    secrets: Mutex<Option<Arc<dyn PluginSecrets>>>,
     phones: Mutex<Option<Arc<dyn Phones>>>,
     not_free: Mutex<Vec<NotFree>>,
     login: std::sync::OnceLock<LoginSaves>,
@@ -96,6 +99,7 @@ impl Desk {
             widget_targets: Default::default(),
             kernel: Mutex::new(None),
             password: Mutex::new(None),
+            secrets: Mutex::new(None),
             phones: Mutex::new(None),
             not_free: Mutex::default(),
             login: Default::default(),
@@ -487,6 +491,10 @@ impl Source for Desk {
         bar_items::replace(&self.kept, original, proposed)
     }
 
+    fn clear_bar_items(&self, original: &[app_shell_core::bar::items::Placement], ids: &[String]) -> Result<crate::BarMoveSave, String> {
+        bar_items::clear(&self.kept, original, ids)
+    }
+
     fn look(&self) -> (LookSettings, Option<String>) {
         let (kept, trouble) = self.kept.read::<LookSettings>(LOOK);
         (kept.cleaned(), trouble)
@@ -650,6 +658,14 @@ impl Source for Desk {
         clear: std::collections::BTreeSet<String>,
     ) -> Result<crate::PluginSnapshot, crate::PluginPatchError> {
         plugin_patch::save(self, plugin, expected, values, clear)
+    }
+
+    fn is_secret_kept(&self, expected: &crate::PluginSnapshot, key: &str) -> Result<bool, SecretError> {
+        self.holds_secret(expected, key)
+    }
+
+    fn keep_secret(&self, expected: &crate::PluginSnapshot, key: &str, secret: Option<&str>) -> Result<(), SecretError> {
+        self.store_secret(expected, key, secret)
     }
 
     fn set(&self, plugin: &str, key: &str, value: Option<Value>) -> Result<(), String> {

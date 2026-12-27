@@ -80,6 +80,29 @@ fn tab_reaches_an_empty_group_below_the_fold_and_reveals_its_hint_above_the_foot
 }
 
 #[gpui::test]
+fn the_picked_page_is_in_sight_at_first_and_after_it_changes(cx: &mut TestAppContext) {
+    let (state, _) = listen("page-9", cx);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let given = state.clone();
+    let cx = show(cx, move |_, _| {
+        let pages = (0..12).map(|i| NavItem::new(format!("page-{i}"), format!("页面 {i}")));
+        div().w(px(200.0)).h(px(158.0)).child(SideNav::new("nav", &given).section(NavSection::new(pages)))
+    });
+    let mut in_sight = |name: &str| {
+        cx.redraw();
+        let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+        let row = cx.need(Role::Tab, name).bounds().unwrap();
+        row.y0 >= 0.0 && row.y1 <= 158.0 * scale
+    };
+    assert!(in_sight("页面 9"));
+    assert!(!in_sight("页面 0"));
+    cx.update(|_, cx| state.update(cx, |state, cx| state.point(&"page-0".into(), cx)));
+    cx.redraw();
+    let row = cx.need(Role::Tab, "页面 0").bounds().unwrap();
+    assert!(row.y0 >= 0.0);
+}
+
+#[gpui::test]
 fn folding_a_selected_child_survives_translating_and_reordering_namesakes(cx: &mut TestAppContext) {
     let (state, log) = listen("node/log", cx);
     let switched = Rc::new(Cell::new(false));

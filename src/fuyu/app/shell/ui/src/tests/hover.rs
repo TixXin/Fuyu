@@ -1,5 +1,5 @@
 use app_shell_core::{
-    arbiter::{attention::Cause, banner::Closed, desk::Reply, lane::Lane},
+    arbiter::{attention::Cause, banner::Closed, desk::Reply, lane::Lane, notices::Notices},
     bar::{items::{Placement, Zone}, room::WidthMode},
     open::{
         collapse::Trigger,
@@ -169,6 +169,29 @@ fn a_button_on_the_bar_can_be_reached_and_the_rest_of_the_bar_still_opens(cx: &m
     bench.move_to(AWAY);
     bench.move_to(BAR);
     bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Panel);
+}
+
+#[gpui::test]
+fn the_bell_only_holds_the_island_back_while_the_pointer_is_on_it(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.ask(|island, window, cx| {
+        let settings = Notices { quiet_button: true, ..Notices::default() };
+        island.configure_notices(settings, Default::default(), window, cx);
+    });
+    bench.wait(1_000);
+    let bell = middle(&mut bench, "暂停提醒");
+    let (left, ..) = bench.sides("暂停提醒").unwrap();
+    let beside = point(px(left as f32 - 8.0), bell.y);
+    bench.move_to(beside);
+    assert_eq!(bench.face(), Face::Panel);
+    bench.move_to(AWAY);
+    bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Bar);
+    bench.move_to(point(bell.x, px(1.0)));
+    bench.wait(2_000);
+    assert_eq!(bench.face(), Face::Bar);
+    bench.move_to(beside);
     assert_eq!(bench.face(), Face::Panel);
 }
 

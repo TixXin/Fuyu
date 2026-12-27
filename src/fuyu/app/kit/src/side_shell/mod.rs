@@ -4,7 +4,7 @@ mod sides;
 
 use std::rc::Rc;
 
-use gpui::{AnyElement, App, Bounds, Entity, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, point, prelude::FluentBuilder, px};
+use gpui::{AnyElement, App, Bounds, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, point, prelude::FluentBuilder, px};
 
 use crate::{glow::Glows, strip::{SideDrag, Strip, StripButton, WIDE}, theme::{Ground, Palette, Spec, Theme, scope, unit}, tween::Tween, words::Word};
 
@@ -74,9 +74,20 @@ pub struct SideShell {
     sheet: Option<AnyElement>,
 }
 
+fn is_narrow(wide: Pixels, one: f32, theme: &Theme) -> bool {
+    f32::from(wide) / one < ROOMY * theme.font_scale.max(1.0)
+}
+
 impl SideShell {
     pub const SIDE: f32 = 252.0;
     pub const INSET: f32 = 28.0;
+
+    pub fn still(sides: &Sides, wide: Pixels, window: &Window, cx: &App) -> (Pixels, Pixels, Pixels) {
+        let one = f32::from(window.rem_size()) / 16.0;
+        let side = px(if sides.stays_open() && !is_narrow(wide, one, &Theme::of(cx)) { Self::SIDE * one } else { 0.0 });
+        let (left, right) = if sides.is_on_right() { (px(0.0), side) } else { (side, px(0.0)) };
+        (px(Strip::HEIGHT * one), left, right)
+    }
 
     pub fn new(sides: &Entity<Sides>, ground: Ground) -> Self {
         Self { sides: sides.clone(), ground, style: ShellStyle::default(), keys: SharedString::default(), strip: Strip::new(), tabs: None, trail: None, shut: None, name: SharedString::default(), sidebar: None, sheet: None }
@@ -169,7 +180,7 @@ impl RenderOnce for SideShell {
             kept.want(ground, radius * one, window, cx);
             kept.paint(if part < 0.5 { from } else { ground })
         });
-        let is_narrow = f32::from(window.viewport_size().width) / one < ROOMY * around.font_scale.max(1.0);
+        let is_narrow = is_narrow(window.viewport_size().width, one, &around);
         sides.update(cx, |sides, cx| sides.fit(is_narrow, cx));
         let (on_left, on_right) = sides.read(cx).shown(window, cx);
         let (slid, at_right) = (sides.read(cx).drawer(window, cx), sides.read(cx).is_on_right());
@@ -244,6 +255,7 @@ impl RenderOnce for SideShell {
             .children(sheet);
         let sheet = div().flex_1().min_w_0().h_full().pl(unit(margin(on_left))).pr(unit(margin(on_right))).pb(unit(gap)).child(if slid > 0.5 { scope(inner, card).still() } else { scope(inner, card) });
         let (seen_left, seen_right) = if at_right { (on_left, on_right.max(slid)) } else { (on_left.max(slid), on_right) };
+        let strip = if slid > 0.5 { strip.hushed(&theme) } else { strip };
         let strip = match shut {
             Some(shut) => {
                 let hidden = 1.0 - seen_left.max(seen_right);
@@ -260,7 +272,10 @@ impl RenderOnce for SideShell {
             None => strip,
         };
         let strip = match trail {
-            Some(trail) => strip.trail(taken(on_left) + Self::INSET - BEFORE_WORDS, trail),
+            Some(trail) => {
+                let trail = scope(Rc::clone(&theme), trail);
+                strip.trail(taken(on_left) + Self::INSET - BEFORE_WORDS, if slid > 0.5 { trail.still() } else { trail })
+            }
             None => strip,
         };
         let frame = div()

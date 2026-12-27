@@ -1,5 +1,5 @@
 use app_kit::form::Value;
-use app_shell_core::bar::items::Placement;
+use app_shell_core::{bar::items::Placement, pages::layout::{Dock, PageLayout}};
 
 use super::{FreshSettings, known::Known};
 use crate::{
@@ -11,6 +11,20 @@ pub(super) fn read<T>((now, trouble): (T, Option<String>)) -> Result<T, String> 
 }
 
 impl Known {
+    pub(super) fn seat_page(&mut self, page: &str, hidden: bool, dock: Dock) -> Write {
+        let seat = move |layout: &mut PageLayout, page: &str| {
+            layout.set_hidden(page, hidden);
+            layout.set_dock(page, dock);
+        };
+        seat(&mut self.island.layout, page);
+        let page = page.to_owned();
+        Box::new(move |source: &dyn Source| {
+            let mut now = read(source.island())?;
+            seat(&mut now.layout, &page);
+            source.set_island(&now)
+        })
+    }
+
     pub(super) fn keep(&mut self, key: &str, value: &Value) -> Option<Write> {
         let (name, new) = (key.to_owned(), value.clone());
         if key.starts_with(row::PREFIX) {

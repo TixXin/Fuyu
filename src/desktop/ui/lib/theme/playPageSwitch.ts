@@ -59,7 +59,11 @@ export function playPageSwitch({ stage, targets, effect, direction, axis, origin
     const animation = animate(node, overlay.layer, "both");
     if (animation) {
       animations.push(animation);
-      void animation.finished.then(() => node.remove(), () => node.remove());
+      const clear = () => {
+        node.remove();
+        animation.cancel();
+      };
+      void animation.finished.then(clear, clear);
     } else node.remove();
   }
   return {
