@@ -177,6 +177,11 @@ fn hiding_the_window_counts_as_leaving(cx: &mut TestAppContext) {
     assert_eq!(bench.face(), Face::Bar);
     bench.move_to(point(px(505.0), px(12.0)));
     bench.wait(1_000);
+    assert_eq!(bench.face(), Face::Bar);
+    bench.move_to(AWAY);
+    bench.ask(|island, window, cx| island.show(true, window, cx));
+    bench.move_to(BAR);
+    bench.wait(1_000);
     assert_eq!(bench.face(), Face::Panel);
 }
 

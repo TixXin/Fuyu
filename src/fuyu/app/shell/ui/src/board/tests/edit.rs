@@ -282,7 +282,9 @@ fn the_same_widget_can_be_added_again(cx: &mut TestAppContext) {
     let mut bench = bench(cx, &[("a", "s")]);
     bench.edit();
     bench.press("Add widget");
-    bench.press("The a");
+    let at = bench.middle_for("The a", Some(gpui::Role::MenuItem));
+    bench.cx.simulate_click(at, gpui::Modifiers::default());
+    bench.redraw();
     assert_eq!((bench.order(), bench.sizes()), ("aa".into(), "sm".into()));
     let ids = bench.ask(|board, _| {
         let items = board.layout().items.iter();
