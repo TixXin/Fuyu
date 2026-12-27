@@ -221,6 +221,23 @@ pub trait Source: Send + Sync + 'static {
 
     fn set_island(&self, settings: &IslandSettings) -> Result<Option<PathBuf>, String>;
 
+    fn read_behavior(&self) -> Result<crate::BehaviorSnapshot, crate::BehaviorError> {
+        Err(crate::BehaviorError::Unavailable)
+    }
+
+    fn edit_behavior(
+        &self,
+        _original: &crate::BehaviorSnapshot,
+        _key: &str,
+        _value: &app_kit::form::Value,
+    ) -> crate::BehaviorReceipt {
+        crate::BehaviorReceipt::unavailable()
+    }
+
+    fn reset_behavior(&self, _original: &crate::BehaviorSnapshot, _key: &str) -> crate::BehaviorReceipt {
+        crate::BehaviorReceipt::unavailable()
+    }
+
     fn set_bar_items(
         &self,
         _original: &[Placement],
