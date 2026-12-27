@@ -1,20 +1,30 @@
+mod about;
 mod appearance;
+mod backup;
 mod body;
 mod capture;
+mod carry;
 mod changes;
 mod general;
 mod ground;
 mod home;
+mod kept;
 mod known;
 mod layout;
+mod market;
 mod notices;
 mod place;
 mod pages;
 mod panels;
+mod places;
+mod plugin_about;
 mod plugin_edit;
 mod plugins;
 mod save_issues;
 mod size;
+mod themes;
+mod topics;
+mod trouble;
 #[cfg(test)]
 mod tests;
 
@@ -31,26 +41,28 @@ use std::{
 use app_kernel::Preferences;
 use app_shell_ui::Island;
 use app_kit::{
-    Arrive, DragOut, Ground, Size, Theme, Tone,
+    Arrive, DragOut, Ground, Lang, Size, Theme, Tone,
+    button::{Button, ButtonStyle},
     context_menu::MenuButton,
     crumbs::Crumbs,
     form::{Form, FormSpec},
     input::{EditorFocus, editor_focus},
     side_shell::{SideShell, Sides, SidesChanged},
     stage,
-    strip::Strip,
+    stack::{Fill, Stack},
+    strip::{Strip, StripButton},
     text::Text,
     unit,
 };
 use futures::{FutureExt, future::Shared};
 use gpui::{
     AnyElement, AnyWindowHandle, App, AppContext, Context, Entity, InteractiveElement, IntoElement,
-    KeyDownEvent, MouseButton, NavigationDirection, ParentElement, Render, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, TitlebarOptions, Window, WindowBounds,
+    KeyDownEvent, MouseButton, NavigationDirection, ParentElement, Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, TitlebarOptions, Window, WindowBounds,
     WindowHandle, WindowOptions, div, point, px, size,
 };
 use serde::{Deserialize, Serialize};
 
-use self::{home::Stage, known::Known, panels::Panels, plugins::Shelf, size::{LEAST, Sizes, Stretch}};
+use self::{home::Stage, known::Known, panels::{Panel, Panels}, plugins::Shelf, size::{LEAST, Sizes, Stretch}};
 use crate::{CloseWindow, MinimizeWindow, Source, Word, ZoomWindow, window::writes::Writes};
 
 const GROUND: &str = "settings-ground";
@@ -87,6 +99,11 @@ pub struct FreshSettings {
     issues: Option<save_issues::Review>,
     appearance: appearance::Page,
     notices: notices::Page,
+    topics: topics::Topics,
+    market: market::Market,
+    helping: trouble::Helping,
+    safe: backup::Safe,
+    carry: carry::Carry,
     reading: Cell<u64>,
     loaded: bool,
     panels: Panels,
@@ -95,13 +112,18 @@ pub struct FreshSettings {
     arrive: Arrive,
     stage: Stage,
     shelf: Shelf,
+    places: places::Places,
     form: Entity<Form>,
+    plugin_form: changes::PluginForm,
     rows: Vec<SharedString>,
     bare: bool,
     scroll: ScrollHandle,
     pending_scroll: Option<(f32, f32)>,
+    wanted: Option<SharedString>,
+    traced: Option<String>,
+    worn: Option<themes::Worn>,
     busy: HashMap<String, bool>,
-    problem: Option<SharedString>,
+    problem: Option<changes::Problem>,
     changes: u64,
     plugin_edit: plugin_edit::State,
     asking: Task<()>,
@@ -109,6 +131,7 @@ pub struct FreshSettings {
     writing: Shared<Task<()>>,
     ground: Ground,
     sides: Entity<Sides>,
+    is_drawer_out: bool,
     sizes: Sizes,
     stretch: Option<Stretch>,
     window: AnyWindowHandle,
@@ -136,6 +159,17 @@ impl FreshSettings {
         let side = kept.get::<Side>(SIDEBAR).ok().flatten().unwrap_or_default();
         let sizes = kept.get::<Sizes>(SIZES).ok().flatten().unwrap_or_default();
         let sides = cx.new(|cx| Sides::new(side.open, side.on_right, cx));
+        let slid = cx.observe_in(&sides, window, |this, sides, window, cx| {
+            let is_out = sides.read(cx).is_drawer_open();
+            if std::mem::replace(&mut this.is_drawer_out, is_out) == is_out || !window.last_input_was_keyboard() {
+                return;
+            }
+            if is_out {
+                this.panels.enter(window, cx);
+            } else {
+                sides.update(cx, |sides, cx| sides.focus(window, cx));
+            }
+        });
         let moved = cx.subscribe(&sides, |this, _, now: &SidesChanged, cx| {
             let side = Side {
                 open: now.open,
@@ -147,12 +181,13 @@ impl FreshSettings {
         let plugin_edit = plugin_edit::State::new(&form, window, cx);
         let mut heard = vec![
             moved,
+            slid,
             cx.observe_window_bounds(window, |this, window, cx| this.sized(window, cx)),
         ];
         if !hidden {
             heard.push(cx.observe_window_activation(window, |this, window, cx| {
                 if this.loaded && window.is_window_active()
-                    && matches!(this.at.as_ref(), pages::HOME | crate::pages::GENERAL | crate::pages::LOOK | crate::pages::NOTICES)
+                    && matches!(this.at.as_ref(), pages::HOME | crate::pages::GENERAL | crate::pages::LOOK | crate::pages::NOTICES | crate::pages::LAYOUT)
                 {
                     this.reload(cx);
                 }
@@ -176,6 +211,11 @@ impl FreshSettings {
             issues: None,
             appearance: appearance::Page::new(hidden),
             notices: notices::Page::default(),
+            topics: topics::Topics::default(),
+            market: market::Market::new(Theme::of(cx).lang, window, cx),
+            helping: trouble::Helping::default(),
+            safe: backup::Safe::default(),
+            carry: carry::Carry::default(),
             reading: Cell::new(0),
             loaded: false,
             panels: Panels::new(window, cx),
@@ -184,11 +224,16 @@ impl FreshSettings {
             arrive: Arrive::default(),
             stage,
             shelf: Shelf::new(Theme::of(cx).lang, window, cx),
+            places: places::Places::new(Theme::of(cx).lang, window, cx),
+            plugin_form: changes::PluginForm::new(&form, None, window, cx),
             form,
             rows: Vec::new(),
             bare: true,
             scroll: ScrollHandle::new(),
             pending_scroll: None,
+            wanted: None,
+            traced: None,
+            worn: None,
             busy: HashMap::new(),
             problem: None,
             changes: 0,
@@ -202,6 +247,7 @@ impl FreshSettings {
                 .unwrap_or_default(),
             kept,
             sides,
+            is_drawer_out: false,
             sizes,
             stretch: None,
             _heard: heard,
@@ -244,13 +290,16 @@ impl FreshSettings {
                     this.appearance.reloaded(&known.look);
                     this.notices.reloaded(&known.notices);
                     this.plugin_edit.reloaded(request);
-                    this.known = known;
+                    let before = std::mem::replace(&mut this.known, known);
+                    this.known.same_draft(&before);
                     this.loaded = true;
+                    this.plugin_form.reloaded(cx);
                     this.home_reloaded(bar_error, window, cx);
                     this.prepare_appearance(window, cx);
                     this.fill(window, cx);
                     this.panels.look_again(&this.known, cx);
                     this.restore_scroll(cx);
+                    this.point_wanted(cx);
                 })
             });
         })
@@ -273,7 +322,10 @@ impl FreshSettings {
             let deeper = f32::from(u8::from(after != to)) - f32::from(u8::from(before != self.at));
             self.send_typed(window, cx);
             self.appearance.leave();
+            self.worn = None;
+            self.leave_topic();
             self.pending_scroll = None;
+            self.wanted = None;
             self.origin = parent.filter(|&page| self.at == page);
             self.at = to;
             self.problem = None;
@@ -283,6 +335,7 @@ impl FreshSettings {
                 self.sync_home(window, cx);
             }
             self.fill(window, cx);
+            self.watch_topic(window, cx);
             if self.loaded && matches!(self.at.as_ref(), crate::pages::NOTICES | crate::pages::LOOK) {
                 self.reload(cx);
             }
@@ -295,12 +348,30 @@ impl FreshSettings {
     }
 
     pub(super) fn enter(&mut self, to: SharedString, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(plugin) = pages::plugin_of(&self.at).filter(|_| self.parent() == Some(to.as_ref())) {
+        if pages::plugin_of(&self.at).is_some() && self.parent() == Some(crate::pages::LAYOUT) && to == crate::pages::LAYOUT {
+            self.places.back(window, cx);
+        } else if let Some(plugin) = pages::plugin_of(&self.at).filter(|_| self.parent() == Some(to.as_ref())) {
             self.shelf.return_to(plugin, window, cx);
         } else {
             window.blur(cx);
         }
         self.go(to, window, cx);
+    }
+
+    fn look_for(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sides.update(cx, |sides, cx| {
+            if !sides.is_open() {
+                sides.toggle(cx);
+            }
+        });
+        self.show(Panel::Search, window, cx);
+    }
+
+    fn search_button(&self, on_right: bool, lang: Lang, cx: &Context<Self>) -> StripButton {
+        let this = cx.entity().downgrade();
+        StripButton::icon(("look-for", usize::from(on_right)), Word::Search.shared(lang), "search").on_press(move |window, cx| {
+            let _ = this.update(cx, |this, cx| this.look_for(window, cx));
+        })
     }
 
     fn up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -312,6 +383,20 @@ impl FreshSettings {
 
     fn back_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let (key, held) = (event.keystroke.key.as_str(), event.keystroke.modifiers);
+        if key == "escape" && !held.modified() && editor_focus(window, cx) != EditorFocus::Composing && self.sides.update(cx, |sides, cx| sides.close_drawer(cx)) {
+            cx.stop_propagation();
+            return;
+        }
+        if key == "escape" && !held.modified() && editor_focus(window, cx) != EditorFocus::Composing && self.leave_search(window, cx) {
+            cx.stop_propagation();
+            return;
+        }
+        let command = if cfg!(target_os = "macos") { held.platform } else { held.control };
+        if key == "f" && command && held.number_of_modifiers() == 1 && !event.is_held {
+            self.look_for(window, cx);
+            cx.stop_propagation();
+            return;
+        }
         let back = held.number_of_modifiers() == 1 && (key == "[" && held.platform || key == "left" && held.alt);
         let escape = key == "escape" && !held.modified();
         if !(back || escape) || event.is_held || window.default_prevented() || cx.has_active_drag() || DragOut::is_on(cx) {
@@ -358,7 +443,7 @@ impl FreshSettings {
             _ => {}
         }
         let Some(plugin) = pages::plugin_of(&self.at) else {
-            return self.body(theme, cx);
+            return self.body(theme, window, cx);
         };
         let card = cards.iter().find(|card| card.plugin == plugin);
         let settings = if self.bare && self.loaded {
@@ -372,15 +457,18 @@ impl FreshSettings {
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
             .child(
-                div()
-                    .px(unit(SideShell::INSET))
-                    .pt(unit(14.0))
-                    .pb(unit(SideShell::INSET))
+                div().px(unit(SideShell::INSET)).pt(theme.space(Size::Xl)).pb(unit(SideShell::INSET)).child(div()
+                    .w_full()
+                    .max_w(unit(body::FORM_WIDTH))
+                    .mx_auto()
                     .flex()
                     .flex_col()
                     .gap(unit(14.0))
-                    .children(card.map(|card| self.plugin_head(card, lang, cx)))
-                    .child(settings),
+                    .children(card.map(|card| Stack::new("head").fill(Fill::Card).padded(Size::L).child(self.plugin_head(card, lang, cx))))
+                    .children(card.and_then(|card| self.plugin_news(card, theme, cx)))
+                    .children(card.and_then(|card| self.plugin_off(card, theme, cx)).filter(|_| !self.bare))
+                    .child(settings)
+                    .children(card.map(|card| self.plugin_about(card, theme, cx)))),
             )
             .into_any_element()
     }
@@ -393,6 +481,8 @@ impl Render for FreshSettings {
         if self.panels.speak(&self.known, window, cx) {
             window.set_window_title(Word::Settings.text(theme.lang));
             self.shelf.speak(theme.lang, window, cx);
+            self.places.speak(theme.lang, window, cx);
+            self.market.speak(theme.lang, window, cx);
             self.translate_home(window, cx);
             self.fill(window, cx);
         }
@@ -407,11 +497,24 @@ impl Render for FreshSettings {
         let trail = trail.on_pick(move |id, window, cx| {
             let _ = this.update(cx, |this, cx| this.enter(id, window, cx));
         });
-        let problem = self.problem.clone().map(|why| Text::plain("problem", why));
-        let problem = problem.or_else(|| self.plugin_feedback(theme.lang, cx)).map(|message| {
+        let (close, lang) = (cx.entity().downgrade(), theme.lang);
+        let problem = self.problem.as_ref().map(|problem| {
+            let words = Stack::new("words").gap(Size::Xs)
+                .child(Text::plain("problem", problem.what.clone()).paint(Tone::Danger).bold(true))
+                .child(Text::plain("why", problem.why.clone()).size(Size::S).paint(Tone::Dim).lines(3).selectable(true));
+            let said = format!("{}. {}", problem.what, problem.why);
+            let dismiss = Button::icon_only("dismiss", "x", Word::BarClose.shared(lang)).size(Size::S).style(ButtonStyle::Ghost).on_press(move |_, cx| {
+                let _ = close.update(cx, |this, cx| {
+                    this.problem = None;
+                    cx.notify();
+                });
+            });
+            div().id("problem").role(Role::Alert).aria_label(said).flex_none().w_full().px(unit(SideShell::INSET)).pt(theme.space(Size::L))
+                .flex().items_center().gap(theme.space(Size::S)).child(div().flex_1().min_w_0().child(words)).child(dismiss)
+        }).or_else(|| self.plugin_feedback(lang, cx).map(|message| {
             let words = message.size(Size::S).paint(Tone::Danger).lines(3);
-            div().flex_none().px(unit(SideShell::INSET)).pt(unit(14.0)).child(words)
-        });
+            div().id("plugin-feedback").flex_none().px(unit(SideShell::INSET)).pt(theme.space(Size::L)).child(words)
+        }));
         let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(self.page(&theme, window, cx));
         let (read, picked, lang) = (cx.entity().downgrade(), cx.entity().downgrade(), theme.lang);
         let menu = move |window: &mut Window, cx: &mut App| {
@@ -432,6 +535,7 @@ impl Render for FreshSettings {
             .strip(Strip::new().right(sizes).right(ground))
             .tabs(Panels::wide(), capsules)
             .trail(trail)
+            .when_shut([false, true].map(|on_right| self.search_button(on_right, lang, cx)))
             .sidebar(Word::Pages.shared(theme.lang), sidebar)
             .sheet(div().size_full().flex().flex_col().children(review).children(problem).child(page));
         div()

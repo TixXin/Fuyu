@@ -202,12 +202,25 @@ pub(super) fn confirm(
     plan: &BarMove,
     offered: &[Offered],
 ) -> Result<BarMoveSave, String> {
-    plan.submit(offered, || save_plan(kept, plan))
+    plan.submit(offered, || replace_if(kept, plan.original(), plan.proposed(), || plan.active()))
 }
 
-fn save_plan(kept: &Preferences, plan: &BarMove) -> Result<BarMoveSave, String> {
+pub(super) fn replace(
+    kept: &Preferences,
+    original: &[Placement],
+    proposed: &[Placement],
+) -> Result<BarMoveSave, String> {
+    replace_if(kept, original, proposed, || true)
+}
+
+fn replace_if(
+    kept: &Preferences,
+    original: &[Placement],
+    proposed: &[Placement],
+    active: impl FnOnce() -> bool,
+) -> Result<BarMoveSave, String> {
     let (result, previous) = kept.edit(|parts| {
-        if !plan.active() {
+        if !active() {
             return Ok((BarItemsSave::Conflict, Previous::List));
         }
         let previous = match parts.get(ISLAND) {
@@ -215,15 +228,15 @@ fn save_plan(kept: &Preferences, plan: &BarMove) -> Result<BarMoveSave, String> 
             Some(island) if island.get(ITEMS).is_none() => Previous::NoItems,
             Some(_) => Previous::List,
         };
-        let result = apply(parts, plan.original(), plan.proposed(), Removal::None)?;
+        let result = apply(parts, original, proposed, Removal::None)?;
         Ok((result, previous))
     })?;
     Ok(match result {
         BarItemsSave::Saved => BarMoveSave::Saved(BarMoveReceipt(Some(WrittenMove {
             kept: kept.clone(),
             previous,
-            original: plan.original().to_vec(),
-            saved: plan.proposed().to_vec(),
+            original: original.to_vec(),
+            saved: proposed.to_vec(),
         }))),
         BarItemsSave::Unchanged => BarMoveSave::Unchanged,
         BarItemsSave::Conflict => BarMoveSave::Conflict,

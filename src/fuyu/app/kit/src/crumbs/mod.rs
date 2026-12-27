@@ -6,6 +6,7 @@ use crate::{control::{Choose, Lettered}, theme::{Size, Theme, lively, unit}, twe
 
 const WIDEST: f32 = 180.0;
 const COMING: f32 = 8.0;
+const FIRST: f32 = 60.0;
 
 #[derive(IntoElement)]
 pub struct Crumbs {
@@ -78,8 +79,11 @@ impl RenderOnce for Crumbs {
                     .relative()
                     .left(unit(COMING * (1.0 - came)))
                     .opacity(came)
-                    .when(at == last, Styled::min_w_0)
-                    .when(at < last, Styled::flex_shrink_0)
+                    .min_w_0()
+                    .when(at < last, |mut made| {
+                        made.style().flex_shrink = Some(FIRST);
+                        made
+                    })
                     .flex()
                     .items_center()
                     .children(slash)

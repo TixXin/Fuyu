@@ -32,7 +32,7 @@ pub fn commands() -> Vec<Command> {
 pub fn hint(owner: &str, id: &str) -> Words {
     match (owner, id) {
         (OWNER, OPEN) => words(
-            "在任何程序里按下可展开岛的面板，已展开时再按一次收起；默认不设。",
+            "在任何程序里按下就展开岛，再按一次收起",
             "Pressed anywhere, expands the island panel; press again while open to collapse it. Off by default.",
         ),
         (OWNER, LAYER) if cfg!(target_os = "macos") => words(

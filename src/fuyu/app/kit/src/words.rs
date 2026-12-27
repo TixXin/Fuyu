@@ -81,6 +81,31 @@ impl Lang {
             Self::En => format!("most on {day}, {value}"),
         }
     }
+
+    pub(crate) fn placed_of(self, on: usize, all: usize) -> String {
+        match self {
+            Self::Zh if on == 0 => "没放".to_owned(),
+            Self::En if on == 0 => "None".to_owned(),
+            Self::Zh if on == all => format!("{all} 个都放了"),
+            Self::En if on == all => format!("All {all}"),
+            Self::Zh => format!("放了 {on} 个"),
+            Self::En => format!("{on} of {all}"),
+        }
+    }
+
+    pub(crate) fn some_of(self, on: usize, all: usize) -> String {
+        match self {
+            Self::Zh => format!("{all} 个里开了 {on} 个"),
+            Self::En => format!("{on} of {all} on"),
+        }
+    }
+
+    pub(crate) const fn comma(self) -> &'static str {
+        match self {
+            Self::Zh => "，",
+            Self::En => ", ",
+        }
+    }
 }
 
 macro_rules! words {
@@ -158,6 +183,8 @@ words! {
     Remove: "删除", "Remove";
     MoveUp: "上移", "Move up";
     MoveDown: "下移", "Move down";
+    MoveLeft: "往左挪一位", "Move left";
+    MoveRight: "往右挪一位", "Move right";
     Reset: "恢复默认", "Reset";
     Changed: "改过", "Changed";
     New: "新", "New";

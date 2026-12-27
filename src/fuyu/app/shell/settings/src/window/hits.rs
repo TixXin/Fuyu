@@ -58,6 +58,18 @@ fn spell(title: &str) -> String {
     syllables.iter().filter_map(|syllable| syllable.chars().next()).collect()
 }
 
+pub(crate) fn sound(title: &str) -> String {
+    let options = PinyinOptions { tone_type: ToneType::None, type_mode: TypeMode::Array, ..PinyinOptions::default() };
+    match pinyin(title, options) {
+        PinyinOutput::Arr(syllables) => syllables.concat().to_lowercase(),
+        _ => title.to_lowercase(),
+    }
+}
+
+fn is_old_id(text: &str) -> bool {
+    text.is_ascii() && !text.contains(' ') && text.starts_with(|first: char| first.is_ascii_lowercase()) && text.contains(|one: char| one.is_ascii_uppercase())
+}
+
 impl<'a> Query<'a> {
     pub(crate) fn new(text: &str, initials: &'a mut HashMap<String, String>, indexed: bool) -> Option<Self> {
         let exact = text.trim().to_lowercase();
@@ -85,7 +97,7 @@ impl<'a> Query<'a> {
             {
                 continue;
             }
-            if !other.iter().any(|text| text.to_lowercase().contains(word)) {
+            if !other.iter().any(|text| if is_old_id(text) { text.to_lowercase() == *word } else { text.to_lowercase().contains(word) }) {
                 return None;
             }
             rank = 2;

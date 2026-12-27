@@ -83,6 +83,19 @@ fn listed(facts: &Facts) -> Vec<&str> {
     facts.pages.iter().map(|page| page.key.as_str()).collect()
 }
 
+pub fn is_page_on(now: &IslandSettings, page: &str) -> bool {
+    !now.layout.is_hidden(page)
+}
+
+pub fn turned_page(now: &IslandSettings, facts: &Facts, page: &str, on: bool) -> (SharedString, Value) {
+    let shown = arrange(&listed(facts), &now.layout.order)
+        .into_iter()
+        .filter(|id| if id == page { on } else { is_page_on(now, id) })
+        .map(SharedString::from)
+        .collect();
+    (key(PAGES), Value::Many(shown))
+}
+
 fn pages(now: &IslandSettings, facts: &Facts, lang: Lang) -> Vec<Field> {
     let listed = listed(facts);
     if listed.is_empty() {

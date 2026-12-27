@@ -41,6 +41,7 @@ pub struct Demo {
     fresh: bool,
     pub fresh_plugins: Option<(Vec<Card>, Vec<Entry>)>,
     pub fresh_bar: Option<(Arc<Desk>, Vec<Offer>)>,
+    pub places: Option<[Vec<Offer>; 4]>,
     notices: notices::Sample,
     appearance: appearance::Sample,
     plugin_edit: plugin_edit::Sample,
@@ -50,7 +51,18 @@ pub struct Demo {
 
 impl Demo {
     pub fn new(empty: bool, fresh: bool) -> Self {
-        Self { empty, fresh, fresh_plugins: None, fresh_bar: None, notices: notices::Sample::new(empty), appearance: appearance::Sample::default(), plugin_edit: plugin_edit::Sample::default(), set: Kept::default(), on: Kept::default() }
+        Self {
+            empty,
+            fresh,
+            fresh_plugins: None,
+            fresh_bar: None,
+            places: None,
+            notices: notices::Sample::new(empty),
+            appearance: appearance::Sample::default(),
+            plugin_edit: plugin_edit::Sample::default(),
+            set: Kept::default(),
+            on: Kept::default(),
+        }
     }
 }
 
@@ -443,6 +455,17 @@ impl Demo {
     }
 }
 
+impl Demo {
+    #[allow(dead_code)]
+    pub fn look_changes(&self) -> futures::channel::mpsc::UnboundedReceiver<()> {
+        let (changed, changes) = futures::channel::mpsc::unbounded();
+        self.appearance.kept().1.on_change(move |_| {
+            let _ = changed.unbounded_send(());
+        });
+        changes
+    }
+}
+
 impl Source for Demo {
     fn notices(&self) -> (Notices, Option<String>) {
         self.notices.read()
@@ -479,6 +502,10 @@ impl Source for Demo {
         Ok(None)
     }
 
+    fn arrange_bar(&self, original: &[Placement], proposed: &[Placement]) -> Result<BarMoveSave, String> {
+        self.fresh_bar.as_ref().ok_or("bar item settings unavailable")?.0.arrange_bar(original, proposed)
+    }
+
     fn save_bar_move(&self, plan: &BarMove, offered: &[Offered]) -> Result<BarMoveSave, String> {
         self.fresh_bar.as_ref().ok_or("bar item settings unavailable")?.0.save_bar_move(plan, offered)
     }
@@ -496,11 +523,11 @@ impl Source for Demo {
     }
 
     fn look(&self) -> (LookSettings, Option<String>) {
-        (LookSettings::default(), None)
+        self.appearance.desk().look()
     }
 
-    fn set_look(&self, _: &LookSettings) -> Result<Option<PathBuf>, String> {
-        Ok(None)
+    fn set_look(&self, settings: &LookSettings) -> Result<Option<PathBuf>, String> {
+        self.appearance.desk().set_look(settings)
     }
 
     fn read_look(&self) -> Result<LookSnapshot, LookError> {
@@ -537,6 +564,12 @@ impl Source for Demo {
     }
 
     fn tray_cards(&self) -> Vec<Offer> {
+        if let Some(places) = &self.places {
+            return places[3].clone();
+        }
+        if self.empty {
+            return Vec::new();
+        }
         vec![
             offer(
                 "music",
@@ -615,7 +648,7 @@ impl Source for Demo {
                 undone: Some(app_shell_settings::Undone { version: "0.5.9".into(), installed: true }),
                 ..app_shell_settings::News::default()
             }),
-            widgets: self.tray_cards(),
+            widgets: self.places.as_ref().map_or_else(|| self.tray_cards(), |places| places[2].clone()),
             waiting_cards: 2,
             fonts: Vec::new(),
             proxy_password: Some(true),
@@ -651,12 +684,12 @@ impl Source for Demo {
                 .into(),
             cards: self.cards(),
             commands: commands(),
-            pages: vec![
+            pages: if let Some(places) = &self.places { places[1].clone() } else { vec![
                 offer(&format!("{history}#main"), clipboard(), clipboard()),
                 offer("demo/timer#main", clock(), clock()),
                 offer("demo/github-issues#main", issues(), issues()),
-            ],
-            bar: if let Some((_, offers)) = &self.fresh_bar { offers.clone() } else { vec![
+            ] },
+            bar: if let Some(places) = &self.places { places[0].clone() } else if let Some((_, offers)) = &self.fresh_bar { offers.clone() } else { vec![
                 offer(
                     &format!("{history}#copied"),
                     words("刚复制的", "Just copied"),

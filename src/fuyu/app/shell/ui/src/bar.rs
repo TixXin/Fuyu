@@ -11,7 +11,7 @@ use app_kit::{
     progress::{Progress, ProgressStyle},
     time_text::TimeText,
     timed_text::{Sung, SungText},
-    unit,
+    lively, unit,
 };
 use app_shell_core::{
     bar::{
@@ -311,7 +311,7 @@ impl Bar<'_> {
                 .id(entry.key.clone())
                 .role(Role::Button)
                 .aria_label(entry.label(theme.lang))
-                .tab_index(0)
+                .tab_index(0).tab_stop(lively(cx))
                 .rounded(theme.radius(Radius::Small))
                 .focus_visible(move |style| style.shadow(outlined(ring)))
                 .cursor_pointer()
@@ -431,7 +431,7 @@ impl Bar<'_> {
                 .relative()
                 .role(Role::Button)
                 .aria_label(hidden_items(count, theme.lang))
-                .tab_index(0)
+                .tab_index(0).tab_stop(lively(cx))
                 .focus_visible(move |style| style.shadow(outlined(ring)))
                 .cursor_pointer()
                 .child(self.place())
@@ -466,7 +466,7 @@ impl Bar<'_> {
                 |icon| Icon::new(icon).size(Size::M).paint(entry.tone).into_any_element(),
             );
             let made = div().id(entry.key.clone()).relative().role(Role::Button)
-                .aria_label(entry.label(theme.lang)).tab_index(0)
+                .aria_label(entry.label(theme.lang)).tab_index(0).tab_stop(lively(cx))
                 .size(unit(app_shell_core::bar::column::ROW_HEIGHT as f32))
                 .flex().flex_none().items_center().justify_center().cursor_pointer()
                 .child(icon).child(self.spot(entry.key.clone()))

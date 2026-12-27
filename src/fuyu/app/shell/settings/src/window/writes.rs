@@ -289,7 +289,7 @@ impl SettingsWindow {
             && self.writes.kernel().is_some_and(|kernel| stamp.installed(&kernel)) {
             self.apply_paths(key, paths, window, cx);
         } else {
-            self.problem = Some(spec::text(self.lang, "表单已变更，请重新选择路径。", "Form changed. Choose the path again."));
+            self.problem = Some(spec::text(self.lang, "这一页刚变了，重新选一次路径", "Form changed. Choose the path again."));
             cx.notify();
         }
     }

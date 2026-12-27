@@ -14,9 +14,10 @@ fn read(saved: serde_json::Value) -> Known {
     let home = tempfile::tempdir().unwrap();
     let kept = Preferences::open(home.path().join("settings.json")).0;
     kept.set("notices", &saved).unwrap();
-    let mut known = Known::default();
-    known.notices = notices::Snapshot::read(&Desk::new(kept));
-    known
+    Known {
+        notices: notices::Snapshot::read(&Desk::new(kept)),
+        ..Known::default()
+    }
 }
 
 fn items(groups: &[NavSection]) -> impl Iterator<Item = &NavItem> {

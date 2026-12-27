@@ -283,6 +283,10 @@ pub trait Source: Send + Sync + 'static {
         Err("bar item settings unavailable".to_owned())
     }
 
+    fn arrange_bar(&self, _original: &[Placement], _proposed: &[Placement]) -> Result<BarMoveSave, String> {
+        Err("bar item settings unavailable".to_owned())
+    }
+
     fn save_bar_move(
         &self,
         _plan: &crate::BarMove,

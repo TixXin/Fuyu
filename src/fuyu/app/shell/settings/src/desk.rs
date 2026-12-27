@@ -508,6 +508,10 @@ impl Source for Desk {
         bar_items::confirm(&self.kept, plan, offered)
     }
 
+    fn arrange_bar(&self, original: &[app_shell_core::bar::items::Placement], proposed: &[app_shell_core::bar::items::Placement]) -> Result<crate::BarMoveSave, String> {
+        bar_items::replace(&self.kept, original, proposed)
+    }
+
     fn look(&self) -> (LookSettings, Option<String>) {
         let (kept, trouble) = self.kept.read::<LookSettings>(LOOK);
         (kept.cleaned(), trouble)

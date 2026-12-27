@@ -44,7 +44,7 @@ pub(crate) fn state(card: &Card) -> (Word, Tone, Option<&str>) {
     }
 }
 
-fn did(did: Did) -> Word {
+pub(crate) fn did(did: Did) -> Word {
     match did {
         Did::OtherSecret => Word::DidOtherSecret,
         Did::Lent => Word::DidLent,

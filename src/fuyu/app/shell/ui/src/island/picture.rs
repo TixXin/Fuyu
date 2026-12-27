@@ -1,4 +1,4 @@
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 use app_shell_core::{
     arbiter::desk::{Desk, Wishes},
@@ -6,7 +6,7 @@ use app_shell_core::{
     open::{collapse::CollapseMode, session::OpenedBy},
     settings::IslandSettings,
 };
-use gpui::{AnyElement, App, AppContext, Bounds, Context, Entity, Pixels, SharedString, Size, Window, point, px, size};
+use gpui::{AnyElement, App, AppContext, Bounds, Context, Entity, IntoElement, Pixels, Point, SharedString, Size, Styled, Window, canvas, point, px, size};
 
 use super::{Face, Island, Room};
 use crate::{
@@ -24,6 +24,12 @@ pub(super) struct Picture {
     size: (f32, f32),
     page: Option<SharedString>,
     saved_bar_items: Option<Vec<Placement>>,
+    at: Rc<Cell<Point<Pixels>>>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PictureSpots {
+    pub items: Vec<(SharedString, Bounds<Pixels>)>,
 }
 
 struct Quiet(Rc<dyn Host>);
@@ -196,6 +202,27 @@ impl Island {
             self.open_at(page.as_deref(), OpenedBy::Hover, window, cx);
         } else {
             self.fold(window, cx);
+        }
+    }
+
+    pub(super) fn picture_anchor(&self) -> Option<impl IntoElement + use<>> {
+        let at = Rc::clone(&self.picture.as_ref()?.at);
+        Some(canvas(move |bounds, _, _| at.set(bounds.origin), |_, (), _, _| {}).absolute().size_full())
+    }
+
+    pub fn picture_spots(&self) -> PictureSpots {
+        let Some(picture) = &self.picture else { return PictureSpots::default() };
+        if self.is_open() || self.drawn.is_none() || !matches!(self.face, Face::Bar | Face::Peek) {
+            return PictureSpots::default();
+        }
+        let at = picture.at.get();
+        let local = |spot: &app_shell_core::open::linger::Bounds| {
+            let corner = point(px(spot.left as f32), px(spot.top as f32)) - at;
+            Bounds::new(corner, size(px((spot.right - spot.left) as f32), px((spot.bottom - spot.top) as f32)))
+        };
+        let spots = self.peek.item_spots.borrow();
+        PictureSpots {
+            items: spots.iter().map(|(key, spot)| (key.clone(), local(spot))).collect(),
         }
     }
 

@@ -1,16 +1,138 @@
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
-use app_kit::form::{Form, FormEvent, FormSpec, FormTyped};
+use app_kernel::{Kernel, supports_runtime};
+use app_kit::form::{Form, FormAction, FormEvent, FormSpec, FormTyped, Value};
+use fuyu_api::{BlockKind, SettingKind};
 use futures::FutureExt;
-use gpui::{AppContext, Context, Entity, SharedString, Window};
+use gpui::{AppContext, Context, Entity, SharedString, Subscription, Window};
 
 use super::{FreshSettings, SIZES, pages};
-use crate::{Source, Word, pages as old, window::writes::Write};
+use crate::{
+    Source, Word, option_load::{OptionForm, OptionLoad}, pages as old, spec,
+    view_mount::{ViewForm, ViewMount}, window::writes::Write,
+};
+
+pub(super) struct PluginForm {
+    mount: ViewMount,
+    options: OptionLoad,
+    kernel: Option<Arc<Kernel>>,
+    typed: HashMap<SharedString, Value>,
+    _run: Subscription,
+}
+
+impl PluginForm {
+    pub(super) fn new(
+        form: &Entity<Form>, kernel: Option<Arc<Kernel>>, window: &mut Window, cx: &mut Context<FreshSettings>,
+    ) -> Self {
+        let mount = ViewMount::subscribe(form, window, cx, |this, _| {
+            pages::plugin_of(&this.at)?;
+            Some(ViewForm::new(&this.form, &this.known.facts.entries, &this.plugin_form.typed))
+        });
+        let options = OptionLoad::subscribe(form, window, cx, |this, _| {
+            let plugin = pages::plugin_of(&this.at).filter(|_| this.loaded)?;
+            OptionForm::new(&this.form, &mut this.known.facts.entries, plugin)
+        }, FreshSettings::fill);
+        if let Some(kernel) = &kernel {
+            options.connect_kernel(Arc::clone(kernel), cx);
+        }
+        Self {
+            mount, options, kernel, typed: HashMap::new(),
+            _run: cx.subscribe_in(form, window, FreshSettings::run_plugin_action),
+        }
+    }
+
+    pub(super) fn reloaded(&self, cx: &mut Context<FreshSettings>) {
+        self.options.reloaded(cx);
+    }
+}
+
+pub(super) struct Problem {
+    pub what: SharedString,
+    pub why: SharedString,
+}
+
+fn in_words(why: &str) -> Option<Word> {
+    let why = why.to_lowercase();
+    let has = |marks: &[&str]| marks.iter().any(|mark| why.contains(mark));
+    if has(&["permission denied", "access is denied", "os error 13", "os error 5)"]) {
+        Some(Word::WhyDenied)
+    } else if has(&["no space", "os error 28", "os error 112", "disk full"]) {
+        Some(Word::WhyFull)
+    } else if has(&["timed out", "timeout"]) {
+        Some(Word::WhySlow)
+    } else if has(&["being used by another", "os error 32"]) {
+        Some(Word::WhyInUse)
+    } else if has(&["conflict"]) {
+        Some(Word::WhyChanged)
+    } else {
+        None
+    }
+}
 
 impl FreshSettings {
-    pub(super) fn say_problem(&mut self, what: Word, why: &str, cx: &mut Context<Self>) {
+    pub fn connect_plugins(&mut self, kernel: Arc<Kernel>, cx: &mut Context<Self>) {
+        if self.plugin_form.kernel.as_ref().is_some_and(|old| Arc::ptr_eq(old, &kernel)) {
+            return;
+        }
+        self.plugin_form.options.connect_kernel(Arc::clone(&kernel), cx);
+        self.plugin_form.kernel = Some(kernel);
+        self.reload(cx);
+    }
+
+    fn run_plugin_action(&mut self, form: &Entity<Form>, event: &FormAction, window: &mut Window, cx: &mut Context<Self>) {
+        let FormAction::Run { key } = event else { return };
+        if form != &self.form || !self.rows.contains(key) { return; }
+        let Some((plugin, name)) = spec::parts(key) else { return };
+        if name == spec::RETRY {
+            self.reload(cx);
+        } else if let Some(id) = name.strip_prefix(spec::BLOCK) {
+            self.run_block(plugin.to_owned(), id.to_owned(), window, cx);
+        }
+    }
+
+    fn run_block(&mut self, plugin: String, id: String, window: &mut Window, cx: &mut Context<Self>) {
         let lang = app_kit::Theme::of(cx).lang;
-        self.problem = Some(format!("{}: {why}", what.text(lang)).into());
+        let Some(kernel) = self.plugin_form.kernel.clone() else {
+            self.say_problem(Word::NotDone, Word::PluginsNotRunning.text(lang), cx);
+            return;
+        };
+        let runs = self.known.facts.card(&plugin).is_some_and(|card| supports_runtime(card.runtime));
+        let Some(entry) = self.known.facts.entries.iter_mut().find(|entry| entry.plugin == plugin) else { return };
+        let Some(block) = entry.values.blocks.iter().find(|block| block.id == id && block.kind == BlockKind::Action) else { return };
+        if !runs || !entry.values.running || entry.values.busy.contains_key(&id) {
+            return;
+        }
+        let command = block.command.clone();
+        let watched = entry.settings.iter()
+            .any(|field| field.key == block.result_from && field.kind != SettingKind::Password);
+        entry.values.busy.insert(id.clone(), true);
+        self.fill(window, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let done = kernel.command(&plugin, &command, None).await.is_ok();
+            let _ = this.update_in(cx, |this, window, cx| {
+                if let Some(entry) = this.known.facts.entries.iter_mut().find(|entry| entry.plugin == plugin) {
+                    entry.values.busy.remove(&id);
+                    entry.values.results.insert(id, done);
+                }
+                if watched {
+                    this.reload(cx);
+                }
+                this.fill(window, cx);
+            });
+        }).detach();
+    }
+
+    pub(super) fn say_problem(&mut self, what: Word, why: &str, cx: &mut Context<Self>) {
+        self.say_problem_of("", what, why, cx);
+    }
+
+    pub(super) fn say_problem_of(&mut self, name: &str, what: Word, why: &str, cx: &mut Context<Self>) {
+        let lang = app_kit::Theme::of(cx).lang;
+        let what = what.text(lang);
+        self.problem = Some(Problem {
+            what: if name.is_empty() { what.into() } else { format!("{name} · {what}").into() },
+            why: in_words(why).map_or_else(|| why.trim().to_owned().into(), |word| word.shared(lang)),
+        });
         cx.notify();
     }
 
@@ -57,6 +179,10 @@ impl FreshSettings {
         } else if pages::plugin_of(&self.at).is_none() {
             self.body_event(event, window, cx);
         } else {
+            if let FormEvent::Change { key, .. } = event {
+                self.plugin_form.typed.remove(key);
+                self.problem = None;
+            }
             self.plugin_event(event, window, cx);
         }
     }
@@ -69,7 +195,13 @@ impl FreshSettings {
             }
             return;
         }
-        self.plugin_typed(event);
+        if pages::plugin_of(&self.at).is_some() {
+            match &event.value {
+                Some(value) => self.plugin_form.typed.insert(event.key.clone(), value.clone()),
+                None => self.plugin_form.typed.remove(&event.key),
+            };
+            self.plugin_typed(event);
+        }
     }
 
     pub(super) fn send_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -80,7 +212,13 @@ impl FreshSettings {
     }
 
     pub(super) fn fill(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let previous = self.form.entity_id();
         self.bind_plugin_form(window, cx);
+        if self.form.entity_id() != previous {
+            self.plugin_form.mount.close(cx);
+            let kernel = self.plugin_form.kernel.take();
+            self.plugin_form = PluginForm::new(&self.form, kernel, window, cx);
+        }
         let lang = app_kit::Theme::of(cx).lang;
         let mut made = FormSpec::default();
         if let Some(plugin) = pages::plugin_of(&self.at) {
@@ -99,7 +237,8 @@ impl FreshSettings {
         }
         self.rows = made.sections.iter().flat_map(|section| &section.fields).map(|field| field.key.clone()).collect();
         self.bare = made.sections.is_empty();
-        self.form.update(cx, |form, cx| form.respec(made, window, cx));
+        self.plugin_form.mount.respec(&self.form, made, &self.known.facts.entries, lang, window, cx);
+        self.show_places(cx);
     }
 
     pub(super) fn rest(&mut self) -> impl FnOnce() + Send + 'static {

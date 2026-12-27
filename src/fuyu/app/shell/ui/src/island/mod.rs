@@ -21,6 +21,7 @@ mod page_return;
 mod peek;
 mod paging;
 mod picture;
+pub use picture::PictureSpots;
 mod reading;
 mod resize;
 mod said;

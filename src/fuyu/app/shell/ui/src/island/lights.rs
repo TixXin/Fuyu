@@ -1,4 +1,4 @@
-use app_kit::{Size, Theme, Tone, over, unit};
+use app_kit::{Size, Theme, Tone, lively, over, unit};
 use app_shell_core::arbiter::{
     attention::{FLASH_MAX_MS, Interrupt},
     banner::{Banner, Closed},
@@ -150,7 +150,7 @@ impl Island {
             .child(side(&banner.body).text_right())
             .when(can_open, |made| {
                 let focus = theme.colors.focus;
-                made.tab_index(0).cursor_pointer()
+                made.tab_index(0).tab_stop(lively(cx)).cursor_pointer()
                     .focus_visible(move |style| style.bg(focus.opacity(0.25)))
                     .on_click(cx.listener(move |island, click, window, cx| {
                         cx.stop_propagation();

@@ -1,0 +1,121 @@
+use std::collections::BTreeMap;
+
+use app_kit::{
+    Lang,
+    switch_table::{Switch, SwitchRow},
+};
+use gpui::SharedString;
+
+use crate::{Card, Offer, Word, desktop, fresh::known::Known, island, spec::said, tray};
+
+pub(super) const BAR: &str = "bar";
+pub(super) const PAGES: &str = "pages";
+pub(super) const WIDGETS: &str = "widgets";
+pub(super) const TRAY: &str = "tray";
+
+pub(super) struct Made {
+    pub(super) rows: Vec<SwitchRow>,
+    pub(super) all: usize,
+    pub(super) rest: usize,
+}
+
+#[derive(Default)]
+struct Owned {
+    from: SharedString,
+    cells: [Vec<Switch>; 4],
+}
+
+pub(super) fn owner(key: &str, cards: &[Card]) -> String {
+    let fits = |card: &&Card| key == card.plugin || key.strip_prefix(card.plugin.as_str()).is_some_and(|rest| rest.starts_with(['#', '/']));
+    cards.iter().filter(fits).max_by_key(|card| card.plugin.len()).map_or_else(
+        || key.rsplit_once('#').map_or(key, |(plugin, _)| plugin).to_owned(),
+        |card| card.plugin.clone(),
+    )
+}
+
+fn switch(known: &Known, way: usize, offer: &Offer, lang: Lang) -> Switch {
+    let now = &known.island;
+    let on = match way {
+        0 => island::is_on_island(now, &offer.key),
+        1 => island::is_page_on(now, &offer.key),
+        2 => desktop::is_on(&known.desktop, &offer.key),
+        _ => known.tray.cards.contains(&offer.key),
+    };
+    let blocked = match way {
+        1 if on && known.facts.pages.iter().filter(|page| island::is_page_on(now, &page.key)).count() <= 1 => Some(Word::PlacesKeepOne),
+        2 if !on && known.desktop.cards.is_full() => Some(Word::PlacesDeskFull),
+        3 if !on && tray::is_full(&known.tray, &known.tray_cards) => Some(Word::PlacesTrayFull),
+        _ => None,
+    };
+    let title = Some(said(&offer.title, lang)).filter(|title| !title.is_empty()).unwrap_or_else(|| offer.name(lang));
+    let made = Switch::new(offer.key.clone(), title, on);
+    match blocked {
+        Some(word) => made.blocked(word.shared(lang)),
+        None => made,
+    }
+}
+
+fn matches(row: &SwitchRow, card: Option<&Card>, words: &[String]) -> bool {
+    let mut texts = vec![row.title.to_lowercase(), row.id.to_lowercase()];
+    if let Some(card) = card {
+        texts.extend([card.title.zh.to_lowercase(), card.title.en.to_lowercase()]);
+    }
+    texts.extend(row.cells.iter().flatten().map(|one| one.title.to_lowercase()));
+    words.iter().all(|word| texts.iter().any(|text| text.contains(word.as_str())))
+}
+
+pub(super) fn made(known: &Known, query: &str, lang: Lang) -> Made {
+    let facts = &known.facts;
+    let lists: [&[Offer]; 4] = [&facts.bar, &facts.pages, &facts.widgets, &known.tray_cards];
+    let mut owners: BTreeMap<String, Owned> = BTreeMap::new();
+    for (way, offers) in lists.into_iter().enumerate() {
+        for offer in offers {
+            let owned = owners.entry(owner(&offer.key, &facts.cards)).or_default();
+            if owned.from.is_empty() {
+                owned.from = said(&offer.from, lang);
+            }
+            owned.cells[way].push(switch(known, way, offer, lang));
+        }
+    }
+    let rest = facts.cards.iter().filter(|card| !owners.contains_key(&card.plugin)).count();
+    let mut rows: Vec<_> = owners.into_iter().map(|(plugin, owned)| {
+        let card = facts.card(&plugin);
+        let title = card.map(|card| said(&card.title, lang)).filter(|title| !title.is_empty())
+            .or_else(|| Some(owned.from.clone()).filter(|from| !from.is_empty()))
+            .unwrap_or_else(|| plugin.clone().into());
+        let icon = card.and_then(|card| card.icon.clone()).unwrap_or_else(|| "app-window".into());
+        let row = SwitchRow::new(plugin, title).icon(icon).opens(card.is_some());
+        owned.cells.into_iter().fold(row, SwitchRow::cell)
+    }).collect();
+    let all = rows.len();
+    let words: Vec<_> = query.to_lowercase().split_whitespace().map(str::to_owned).collect();
+    rows.retain(|row| matches(row, facts.card(&row.id), &words));
+    rows.sort_by_cached_key(|row| (row.title.to_lowercase(), row.id.clone()));
+    let titles: Vec<_> = rows.iter().map(|row| row.title.clone()).collect();
+    for row in &mut rows {
+        if titles.iter().filter(|title| **title == row.title).count() > 1 {
+            row.note = row.id.clone();
+        }
+    }
+    Made { rows, all, rest }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn card(plugin: &str) -> Card {
+        crate::tests::source::card(plugin, app_kernel::Status::Running)
+    }
+
+    #[test]
+    fn a_key_belongs_to_the_longest_plugin_it_starts_with() {
+        let cards = [card("demo/timer"), card("demo/timer-pro"), card("demo")];
+        assert_eq!(owner("demo/timer#left", &cards), "demo/timer");
+        assert_eq!(owner("demo/timer-pro#main", &cards), "demo/timer-pro");
+        assert_eq!(owner("demo/timer-pro", &cards), "demo/timer-pro");
+        assert_eq!(owner("demo/clock/main", &cards), "demo");
+        assert_eq!(owner("other/notes#desk", &cards), "other/notes");
+        assert_eq!(owner("music", &cards), "music");
+    }
+}

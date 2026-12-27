@@ -316,7 +316,7 @@ impl Render for Island {
                         .role(Role::Button)
                         .aria_label(Word::Open.shared(theme.lang))
                         .aria_expanded(false)
-                        .tab_index(0)
+                        .tab_index(0).tab_stop(app_kit::lively(cx))
                         .absolute()
                         .top_0()
                         .left_0()
@@ -368,6 +368,7 @@ impl Render for Island {
             return div()
                 .size_full()
                 .opacity(opacity)
+                .children(self.picture_anchor())
                 .child(ground(shape, color))
                 .child(island)
                 .into_any_element();

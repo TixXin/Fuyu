@@ -91,7 +91,7 @@ pub(crate) fn layer(cx: &App) -> u32 {
     here(cx).map_or(0, |here| here.layer)
 }
 
-pub(crate) fn lively(cx: &App) -> bool {
+pub fn lively(cx: &App) -> bool {
     here(cx).is_none_or(|here| !here.still)
 }
 

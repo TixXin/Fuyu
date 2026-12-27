@@ -84,8 +84,8 @@ fn desktops(now: &MacSettings, lang: Lang) -> Section {
             SPACE_SWEEP,
             ("切换桌面时刘海扫光", "Notch light sweep on desktop switch"),
             (
-                "收起的岛贴在真刘海上时，往右切桌面一道光从左扫到右，往左切反过来；开启减弱动态效果时不扫光",
-                "Sends a light streak around the real camera notch when switching desktops while collapsed: left to right when moving right, and reversed when moving left; skipped when Reduce motion is on",
+                "收起的岛贴在真刘海上时，往右切桌面一道光从左扫到右，往左切反过来；打开「减少动画」时不扫光",
+                "Sends a light streak around the real camera notch when switching desktops while collapsed: left to right when moving right, and reversed when moving left; skipped when Reduce animations is on",
             ),
             Control::Toggle(now.space_sweep),
             Value::Flag(true),
