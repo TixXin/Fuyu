@@ -772,6 +772,7 @@ impl Island {
             ..drawn
         };
         let around = self.around(drawn);
+        self.share_rim();
         if self.cut == Some(outline) && self.cut_around == around && self.away.passed == self.lets_through() {
             return;
         }

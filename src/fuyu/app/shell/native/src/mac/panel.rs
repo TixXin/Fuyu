@@ -53,6 +53,8 @@ struct Inner {
     through: Cell<bool>,
     catch: Cell<Catch>,
     outlines: RefCell<Option<Vec<Outline>>>,
+    brink: Cell<Option<Outline>>,
+    on_brink: Cell<bool>,
     ears: RefCell<Option<Ears>>,
     glass: RefCell<Option<Glass>>,
     borrowed: RefCell<Borrowed>,
@@ -138,7 +140,11 @@ impl Inner {
         if let Some(ignore) = caught.ignore {
             self.window.setIgnoresMouseEvents(ignore);
         }
-        if caught.turned {
+        let local = |at: Point| Point { x: at.x.saturating_sub(frame.left), y: at.y.saturating_sub(frame.top) };
+        let near = catch.lets_go() && !self.through.get() && !left_down
+            && self.brink.get().zip(at).is_some_and(|(brink, at)| crate::shape::covers(&[brink], local(at)));
+        let left_brink = self.on_brink.replace(near) && !near;
+        if caught.turned || near || left_brink {
             self.tell_the_view();
         }
     }
@@ -149,7 +155,7 @@ impl Inner {
             if let Some(inner) = me.upgrade()
                 && inner.alive.get()
             {
-                let at = if inner.catch.get().lets_go() { FAR_AWAY } else { inner.window.mouseLocationOutsideOfEventStream() };
+                let at = if inner.catch.get().lets_go() && !inner.on_brink.get() { FAR_AWAY } else { inner.window.mouseLocationOutsideOfEventStream() };
                 if let Some(event) = moved_to(at, inner.window.windowNumber()) {
                     inner.view.mouseMoved(&event);
                 }
@@ -211,6 +217,8 @@ impl Panel {
             through: Cell::new(false),
             catch: Cell::default(),
             outlines: RefCell::new(outlines),
+            brink: Cell::new(None),
+            on_brink: Cell::new(false),
             ears: RefCell::default(),
             glass: RefCell::default(),
             borrowed: RefCell::default(),
@@ -359,6 +367,13 @@ impl Panel {
         self.0.inner.ensure_pointer_ears();
         self.0.inner.sync_glass();
         self.0.inner.follow_pointer();
+    }
+
+    pub fn nearby(&self, area: Option<Outline>) {
+        self.0.inner.brink.set(area);
+        if self.alive() {
+            self.0.inner.follow_pointer();
+        }
     }
 
     pub fn pass_through(&self, on: bool) {
