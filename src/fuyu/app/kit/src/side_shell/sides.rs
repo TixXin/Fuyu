@@ -96,6 +96,10 @@ impl Sides {
         if self.is_narrow() { self.is_drawer_open } else { self.open }
     }
 
+    pub(super) const fn stays_open(&self) -> bool {
+        self.open
+    }
+
     pub const fn is_on_right(&self) -> bool {
         self.on_right
     }

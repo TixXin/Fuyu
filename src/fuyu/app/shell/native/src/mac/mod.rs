@@ -18,7 +18,7 @@ mod window;
 pub use comfort::comfort;
 pub use front::{front, open_apps};
 pub use fullscreen::{covered, desks};
-pub use glide::glide;
+pub use glide::Glider;
 pub use panel::Panel;
 pub use screens::{cursor, front_spot, left_button_down, screens, shift_down};
 pub use signals::Signals;

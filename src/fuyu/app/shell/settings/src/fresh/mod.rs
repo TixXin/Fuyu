@@ -146,6 +146,7 @@ pub struct FreshSettings {
     is_drawer_out: bool,
     sizes: Sizes,
     heading: Option<Heading>,
+    glider: Option<app_shell_native::Glider>,
     window: AnyWindowHandle,
     _heard: Vec<Subscription>,
 }
@@ -272,6 +273,7 @@ impl FreshSettings {
             is_drawer_out: false,
             sizes,
             heading: None,
+            glider: None,
             _heard: heard,
         };
         if !hidden {

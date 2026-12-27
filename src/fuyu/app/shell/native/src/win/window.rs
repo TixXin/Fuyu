@@ -6,7 +6,6 @@ use windows::Win32::{
 };
 
 use super::order;
-use crate::Glide;
 
 pub fn in_dock(_: bool) {}
 
@@ -20,10 +19,6 @@ fn raise(window: HWND) {
         }
     }
     order::bring_forward(window);
-}
-
-pub fn glide(_: &impl HasWindowHandle, _: Glide) -> Option<Box<dyn FnOnce()>> {
-    None
 }
 
 pub fn to_front(window: &impl HasWindowHandle) -> Option<Box<dyn FnOnce()>> {
