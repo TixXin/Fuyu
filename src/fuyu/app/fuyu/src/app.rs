@@ -123,7 +123,7 @@ pub enum Event {
     FreshSettings,
     Trouble,
     Reopen(Reopen),
-    CardKey(String),
+    CardKey(app_shell_ui::CardKeyTarget, Instant),
     IslandKey(String),
     Popup { plugin: String, id: String },
     Leave { plugin: String, answer: oneshot::Sender<bool> },
@@ -458,9 +458,8 @@ impl Front {
             Event::WidgetSettings(request) => cx.update(|cx| self.settings.widget(&self.plugins, *request, cx)),
             Event::Overview => cx.update(|cx| self.settings.show(Target::Overview, cx)),
             Event::FreshSettings => cx.update(|cx| self.settings.show_fresh(self.island().entity(cx).ok(), cx)),
-            Event::CardKey(key) => {
-                let known = self.island().update(cx, |island, window, cx| island.press_card_key(&key, window, cx));
-                log::info!("{key} was pressed for the card: {known:?}");
+            Event::CardKey(target, pressed_at) => {
+                drop(self.island().update(cx, |island, window, cx| island.press_card_hit(&target, pressed_at, window, cx)));
             }
             Event::IslandKey(command) => self.island_key(&command, cx),
             Event::Popup { plugin, id } => cx.update(|cx| self.plugins.press_popup(&plugin, &id, cx)),

@@ -68,7 +68,12 @@ pub trait Keyboard: Send + Sync {
 struct Held {
     accelerator: Accelerator,
     force: bool,
-    _claim: Subscription,
+    claim: Claim,
+}
+
+enum Claim {
+    Pending(Arc<()>),
+    Live { _subscription: Subscription },
 }
 
 struct Recording {
@@ -151,6 +156,44 @@ impl Hotkeys {
             }
         });
         self.hold(owner, id, accelerator, force && self.keyboard.can_force(accelerator), on)
+    }
+
+    pub fn bind_edges(&self, owner: &str, shortcut: &str, on: OnPress) -> Result<()> {
+        check_id(shortcut)?;
+        let accelerator = Accelerator::parse(shortcut)
+            .ok_or_else(|| Error::invalid("that is not a shortcut"))?;
+        let key = (owner.to_owned(), shortcut.to_owned());
+        let token = Arc::new(());
+        {
+            let mut held = lock(&self.held);
+            if held.contains_key(&key) {
+                return Err(Error::busy("that shortcut is already in use"));
+            }
+            check_free(&held, &key, accelerator)?;
+            held.insert(key.clone(), Held {
+                accelerator,
+                force: false,
+                claim: Claim::Pending(Arc::clone(&token)),
+            });
+        }
+        let claim = self.keyboard.claim(accelerator, false, on);
+        let mut held = lock(&self.held);
+        let Some(entry) = held.get_mut(&key).filter(|entry| {
+            matches!(&entry.claim, Claim::Pending(id) if Arc::ptr_eq(id, &token))
+        }) else {
+            drop(held);
+            return Err(Error::gone("the shortcut was released"));
+        };
+        match claim {
+            Ok(subscription) => {
+                entry.claim = Claim::Live { _subscription: subscription };
+                Ok(())
+            }
+            Err(error) => {
+                held.remove(&key);
+                Err(error)
+            }
+        }
     }
 
     pub fn grab(&self, owner: &str, request: Grab) -> Result<()> {
@@ -280,29 +323,22 @@ impl Hotkeys {
     ) -> Result<()> {
         let key = (owner.to_owned(), id.to_owned());
         let mut held = lock(&self.held);
-        match held.get(&key) {
-            Some(old) if old.accelerator == accelerator && old.force == force => return Ok(()),
-            Some(_) => {}
-            None => {
-                let count = held.keys().filter(|held| held.0 == owner).count();
-                if count >= MAX_HOTKEYS {
-                    return Err(Error::busy("too many shortcuts are held"));
-                }
+        if let Some(old) = held.get(&key) {
+            if matches!(old.claim, Claim::Pending(_)) {
+                return Err(Error::busy("that shortcut is already in use"));
+            }
+            if old.accelerator == accelerator && old.force == force {
+                return Ok(());
             }
         }
-        let elsewhere = held
-            .iter()
-            .any(|(other, held)| other != &key && held.accelerator == accelerator);
-        if elsewhere {
-            return Err(Error::busy("that shortcut is already in use"));
-        }
+        check_free(&held, &key, accelerator)?;
         let claim = self.keyboard.claim(accelerator, force, on)?;
         let old = held.insert(
             key,
             Held {
                 accelerator,
                 force,
-                _claim: claim,
+                claim: Claim::Live { _subscription: claim },
             },
         );
         drop(held);
@@ -331,6 +367,16 @@ impl Hotkeys {
             Err(error) => Err(error),
         }
     }
+}
+
+fn check_free(held: &HashMap<Id, Held>, key: &Id, accelerator: Accelerator) -> Result<()> {
+    if !held.contains_key(key) && held.keys().filter(|id| id.0 == key.0).count() >= MAX_HOTKEYS {
+        return Err(Error::busy("too many shortcuts are held"));
+    }
+    if held.iter().any(|(other, held)| other != key && held.accelerator == accelerator) {
+        return Err(Error::busy("that shortcut is already in use"));
+    }
+    Ok(())
 }
 
 fn check_id(id: &str) -> Result<()> {

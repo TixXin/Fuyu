@@ -241,10 +241,8 @@ impl Host for Desktop {
         self.plugins.banner_read(plugin, id, read, cx);
     }
 
-    fn card_keys(&self, keys: &[String], cx: &mut App) {
-        self.card_keys.want(keys);
-        let card_keys = Arc::clone(&self.card_keys);
-        cx.background_executor().spawn(async move { card_keys.hold() }).detach();
+    fn card_targets(&self, targets: &[app_shell_ui::CardKeyTarget], _: bool, cx: &mut App) {
+        self.card_keys.publish(targets, cx);
     }
 
     fn bar_gesture(&self, gesture: &Gesture, _: &mut App) {
