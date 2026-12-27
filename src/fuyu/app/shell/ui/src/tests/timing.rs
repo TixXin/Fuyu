@@ -18,7 +18,6 @@ fn every_opening_of_the_theme_ends_before_the_window_shrinks() {
                     bounce,
                     reduced,
                     speed: 1.0,
-                    ..MotionSettings::default()
                 };
                 for direction in [Direction::Open, Direction::Close] {
                     let timing = turn(&settings, &Motion::STANDARD, direction);
