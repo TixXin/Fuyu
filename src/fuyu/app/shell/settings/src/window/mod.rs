@@ -604,7 +604,7 @@ impl SettingsWindow {
     fn enqueue(&mut self, window: &mut Window, cx: &mut Context<Self>, write: Work) {
         self.changes += 1;
         self.problem = None;
-        self.island_edits.dismiss();
+        self.show_island_failures();
         self.plugin_views.options.writing();
         self.rebuild(window, cx);
         self.writes.push(write);

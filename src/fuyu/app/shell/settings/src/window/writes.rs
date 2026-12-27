@@ -95,7 +95,9 @@ impl WindowWrites {
         let work = lock(&self.waiting).pop_front()?;
         Some(match work {
             Work::Local(write) => ResultOfWrite::Local(write(source)),
-            Work::Island(pending) => ResultOfWrite::Island(Box::new(pending.save(source))),
+            Work::Island(pending) => {
+                ResultOfWrite::Island(Box::new(pending.save(|edit| source.edit_island(edit))))
+            }
             Work::Plugin(patch) => ResultOfWrite::Plugin(patch.save(self.kernel()).await),
         })
     }
