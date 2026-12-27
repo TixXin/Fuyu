@@ -1,12 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use app_kernel::{Plugin, Source, Status};
-use app_kit::{Lang, form::Value as Input};
+use app_kit::{Lang, form::{Control, Field, Value as Input}};
 use fuyu_api::{Manifest, PluginRuntime, Point, PointEntry, SettingKind as Kind, SettingsOptions};
 use serde_json::{Value, json};
 
 use super::{check_write, read_entries, settings_pages};
-use crate::{spec, tests::{entry, setting, words}};
+use crate::{Entry, Source as SettingsSource, spec, tests::{entry, setting, source::{Said, Told}, words}};
 
 fn manifest(id: &str) -> Manifest {
     let title = words("同名", "Same title");
@@ -90,6 +90,151 @@ fn dynamic_choices_and_object_lists_keep_their_json_types() {
     assert!(check("rows", json!([{"id": "x"}, {"id": "y"}])).is_ok());
     assert!(check("rows", json!([{"id": "x"}, {"id": "x"}])).is_err());
     assert!(check("rows", json!(["x"])).is_err());
+}
+
+fn layouts(runtime: PluginRuntime, kind: Kind, default: Value, current: Value) -> Entry {
+    let mut layout = setting("layout", kind, default);
+    layout.extra.insert("options_from".into(), json!("layouts"));
+    layout.extra.insert("depends_on".into(), json!(["screen"]));
+    layout.extra.insert("disabled_if".into(), json!({"key": "locked"}));
+    let fields = vec![layout, setting("screen", Kind::Text, json!("A")), setting("locked", Kind::Toggle, json!(false))];
+    let mut plugin = installed(manifest("@demo/screens").with_runtime(runtime).with_settings(fields));
+    plugin.status = Status::Running;
+    read_entries(&[plugin], |_| Ok(BTreeMap::from([("layout".into(), current.clone())]))).pop().unwrap()
+}
+
+fn answer(entry: &mut Entry, items: Vec<Value>) -> bool {
+    let query = entry.query("layout").unwrap();
+    entry.receive_options(query, SettingsOptions { key: "layout".into(), items })
+}
+
+fn rows(entry: &Entry, lang: Lang) -> Vec<Field> {
+    spec::sections(std::slice::from_ref(entry), lang).pop().unwrap().1.fields
+}
+
+fn submit(entry: &mut Entry, store: &Told, input: Input) {
+    if let Some((plugin, key, value)) = spec::change(std::slice::from_mut(entry), "@demo/screens layout", &input) {
+        store.set(&plugin, &key, value).unwrap();
+    }
+}
+
+fn wrote(value: Option<Value>) -> Said {
+    Said::Set("@demo/screens".into(), "layout".into(), value)
+}
+
+#[test]
+fn switching_screens_only_offers_the_answer_and_reset_is_separate() {
+    for (runtime, kind) in [(PluginRuntime::Rust, Kind::Choice), (PluginRuntime::Node, Kind::Select)] {
+        let mut page = layouts(runtime, kind, json!("auto"), json!("wide"));
+        let store = Told::default();
+        assert!(answer(&mut page, vec![json!("wide"), json!("other")]));
+        let old = page.query("layout").unwrap();
+        spec::change(std::slice::from_mut(&mut page), "@demo/screens screen", &Input::Text("B".into())).unwrap();
+        assert!(!page.receive_options(old, SettingsOptions { key: "layout".into(), items: vec![json!("other")] }));
+        assert!(!rows(&page, Lang::En)[0].blocked.is_empty());
+        submit(&mut page, &store, Input::Text("other".into()));
+        let items = vec![json!({"value": 2, "zh": "竖屏", "en": "Portrait"}),
+            json!({"value": false, "zh": "竖屏", "en": "Portrait"})];
+        assert!(answer(&mut page, items.clone()));
+        assert_eq!(page.settings[0].options, items);
+        assert!(page.settings[0].accepts(&json!("auto")));
+        let fields = rows(&page, Lang::Zh);
+        let (Control::Choice { options, value, .. } | Control::Select { options, value, .. }) = &fields[0].control else { panic!() };
+        assert_eq!(value, "wide");
+        assert!(matches!(&fields[1].control, Control::Status { text, .. } if text.contains("wide")));
+        assert_eq!(options.len(), 2);
+        assert_ne!(options[0].label, options[1].label);
+        for input in [Input::Text("auto".into()), Input::Text("wide".into()), Input::Flag(true), Input::Number(3.0)] {
+            assert!(spec::stored(&page.settings[0], &input).is_none());
+            submit(&mut page, &store, input);
+        }
+        assert_eq!(page.values["layout"], "wide");
+        assert!(store.take().is_empty());
+        submit(&mut page, &store, Input::Text(options[0].id.clone()));
+        submit(&mut page, &store, Input::Text("wide".into()));
+        assert_eq!(store.take(), [wrote(Some(json!(2)))]);
+        assert!(answer(&mut page, vec![]));
+        submit(&mut page, &store, Input::Text(options[1].id.clone()));
+        assert_eq!(page.values["layout"], json!(2));
+        assert!(store.take().is_empty());
+        let reset = rows(&page, Lang::En)[0].default.clone().unwrap();
+        assert_eq!(spec::stored(&page.settings[0], &reset), Some(json!("auto")));
+        submit(&mut page, &store, reset);
+        assert_eq!(page.values["layout"], "auto");
+        assert_eq!(store.take(), [wrote(None)]);
+        assert!(!rows(&page, Lang::En)[0].blocked.is_empty());
+    }
+}
+
+#[test]
+fn removing_unavailable_choices_keeps_live_values_and_does_not_offer_them_again() {
+    for searchable in [false, true] {
+        let original = json!(["wide", false, 2, "2"]);
+        let mut page = layouts(PluginRuntime::Node, Kind::Multi, json!(["auto"]), original.clone());
+        page.settings[0].extra.insert("searchable".into(), json!(searchable));
+        let store = Told::default();
+        assert!(answer(&mut page, vec![json!(2), json!("portrait"), json!(false)]));
+        let fields = rows(&page, Lang::En);
+        let Control::Multi { options, .. } = &fields[0].control else { panic!() };
+        assert_eq!(options.len(), 1);
+        assert!(options[0].label.contains("Remove"));
+        let previous = fields[0].control.value().unwrap();
+        let remove = Input::Many(vec![options[0].id.clone()]);
+        submit(&mut page, &store, Input::Many(vec!["portrait".into()]));
+        assert!(store.take().is_empty());
+        assert_eq!(page.values["layout"], original);
+        assert_eq!(spec::stored(&page.settings[0], &remove), Some(json!([false, 2])));
+        submit(&mut page, &store, remove.clone());
+        assert_eq!(store.take(), [wrote(Some(json!([false, 2])))]);
+        let fields = rows(&page, Lang::Zh);
+        let (Control::Multi { options, .. } | Control::SearchMulti { options, .. }) = &fields[0].control else { panic!() };
+        assert_eq!(options.len(), 3);
+        submit(&mut page, &store, Input::Many(vec!["false".into(), "2".into(), "portrait".into()]));
+        submit(&mut page, &store, remove);
+        submit(&mut page, &store, previous);
+        for id in ["wide", "auto"] {
+            let input = Input::Many(vec!["portrait".into(), id.into()]);
+            assert!(spec::stored(&page.settings[0], &input).is_none());
+            submit(&mut page, &store, input);
+        }
+        assert_eq!(store.take(), [wrote(Some(json!([false, 2, "portrait"])))]);
+        submit(&mut page, &store, fields[0].default.clone().unwrap());
+        assert_eq!(store.take(), [wrote(None)]);
+        assert_eq!(page.values["layout"], json!(["auto"]));
+        assert!(answer(&mut page, vec![]));
+        let fields = rows(&page, Lang::En);
+        let Control::Multi { options, .. } = &fields[0].control else { panic!() };
+        submit(&mut page, &store, Input::Many(vec![options[0].id.clone()]));
+        assert_eq!(store.take(), [wrote(Some(json!([])))]);
+    }
+}
+
+#[test]
+fn read_only_and_failed_refresh_keep_the_value_and_a_round_trip_requires_a_fresh_answer() {
+    let mut page = layouts(PluginRuntime::Rust, Kind::Select, json!("auto"), json!("saved"));
+    let store = Told::default();
+    let full: Vec<_> = (0..1024).map(Value::from).collect();
+    assert!(answer(&mut page, full.clone()));
+    assert!(!answer(&mut page, vec![json!(1), json!("1")]));
+    assert_eq!(page.settings[0].options, full);
+    assert_eq!(spec::stored(&page.settings[0], &Input::Text("1023".into())), Some(json!(1023)));
+    page.values.insert("locked".into(), json!(true));
+    assert!(!rows(&page, Lang::En)[0].blocked.is_empty());
+    submit(&mut page, &store, Input::Text("1023".into()));
+    page.values.insert("locked".into(), json!(false));
+    page.values.running = false;
+    assert!(matches!(&rows(&page, Lang::Zh)[1].control, Control::Status { text, .. } if text.contains("saved")));
+    submit(&mut page, &store, Input::Text("1023".into()));
+    page.values.running = true;
+    for screen in ["B", "A"] {
+        spec::change(std::slice::from_mut(&mut page), "@demo/screens screen", &Input::Text(screen.into())).unwrap();
+        submit(&mut page, &store, Input::Text("1023".into()));
+    }
+    assert_eq!(page.values["layout"], "saved");
+    assert!(store.take().is_empty());
+    assert!(answer(&mut page, vec![json!(false)]));
+    submit(&mut page, &store, Input::Text("false".into()));
+    assert_eq!(store.take(), [wrote(Some(json!(false)))]);
 }
 
 #[test]
