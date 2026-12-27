@@ -1,8 +1,12 @@
+use std::collections::BTreeSet;
+
 use fuyu_plugin::api::{BoxFuture, Caller, SettingsOptions, SettingsQuery};
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, SettingsContext, Surface, Texts, view::text};
 use fuyu_system_capture::screen::{Display, Displays, ScreenV1};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+
+const PRIMARY: &str = "primary";
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Demo {
@@ -13,9 +17,10 @@ pub struct Demo {
 }
 
 fn pick<'a>(displays: &'a [Display], id: &str) -> Option<&'a Display> {
-    displays.iter().find(|d| d.id == id)
-        .or_else(|| displays.iter().find(|d| d.primary))
-        .or_else(|| displays.first())
+    if id != PRIMARY && let Some(selected) = displays.iter().find(|d| d.id == id) {
+        return Some(selected);
+    }
+    displays.iter().find(|d| d.primary).or_else(|| displays.first())
 }
 
 fn layouts(display: &Display) -> &'static [&'static str] {
@@ -34,10 +39,16 @@ fn label(display: &Display, points: bool) -> String {
 
 fn choices(query: SettingsQuery, displays: &[Display], points: bool) -> Result<SettingsOptions, Failure> {
     let items = match (query.key.as_str(), query.options_from.as_str()) {
-        ("screen", "screens") => displays.iter().map(|d| {
-            let title = label(d, points);
-            json!({ "value": d.id, "zh": title, "en": title })
-        }).collect(),
+        ("screen", "screens") => {
+            let mut items = vec![json!({ "value": PRIMARY, "zh": "跟随主屏", "en": "Follow primary" })];
+            let mut seen = BTreeSet::from([PRIMARY]);
+            for display in displays {
+                if !seen.insert(display.id.as_str()) { continue; }
+                let title = label(display, points);
+                items.push(json!({ "value": display.id, "zh": title, "en": title }));
+            }
+            items
+        }
         ("layout", "layouts") => {
             let id = query.values.get("screen").and_then(Value::as_str)
                 .ok_or_else(|| Failure::new(Failure::BAD_PARAMS, "screen"))?;
@@ -78,7 +89,7 @@ impl Plugin for Demo {
 
     fn view(&self, _: &Surface, env: &Env) -> Node {
         let setting = |key| env.settings().get(key).and_then(Value::as_str);
-        let id = setting("screen").unwrap_or("primary");
+        let id = setting("screen").unwrap_or(PRIMARY);
         let Some(display) = pick(&self.displays, id) else {
             return text(env.t("none")).into();
         };
@@ -86,7 +97,7 @@ impl Plugin for Demo {
         let works = layouts(display).contains(&saved);
         let current = if works { saved } else { "1 × 1" };
         let mut lines = vec![label(display, self.points), format!("{} · {current}", env.t("current"))];
-        if id != "primary" && id != display.id { lines.push(env.t("disconnected").into()); }
+        if id != PRIMARY && id != display.id { lines.push(env.t("disconnected").into()); }
         if !works { lines.push(env.t("fallback").into()); }
         text(lines.join("\n")).into()
     }

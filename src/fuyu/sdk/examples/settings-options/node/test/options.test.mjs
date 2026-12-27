@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createRuntime } from '@fuyu/plugin'
+import { createRuntime, points, ScreenV1, surface } from '@fuyu/plugin'
+import { fake } from '@fuyu/plugin/fake'
 import demo from '../src/index.ts'
 
 function start(system) {
@@ -66,23 +67,81 @@ test('切屏取消旧请求，拔屏临时选主屏，空列表不写回', { tim
       runtime.turn([{ done: { id: first.call.id, body: { displays: [wide] } } }])
       async function request(id, screen, displays) {
         next = Promise.withResolvers()
-        const [request] = runtime.turn([ask(id, screen)])
+        const calls = runtime.turn([ask(id, screen)])
+        assert.equal(calls.length, 1)
+        const [request] = calls
         assert.equal(request.call.service, 'screen/v1')
         assert.equal(request.call.method, 'displays')
-        runtime.turn([{ done: { id: request.call.id, body: { displays } } }])
+        assert.deepEqual(runtime.turn([{ done: { id: request.call.id, body: { displays } } }]), [])
         const batch = await next.promise
         assert.equal(batch.length, 1)
         assert.equal(batch[0].done.id, id)
+        assert.equal(batch[0].done.body.key, screen === undefined ? 'screen' : 'layout')
         return batch[0].done.body.items
       }
-      assert.deepEqual(await request(3n, 'tall', [wide, tall]), ['1 × 1', '1 × 2', '1 × 3'])
-      assert.deepEqual(await request(4n, 'tall', [wide]), ['1 × 1', '2 × 1', '3 × 1'])
+      const rows = ['1 × 1', '1 × 2', '1 × 3']
+      const columns = ['1 × 1', '2 × 1', '3 × 1']
+      assert.deepEqual(await request(3n, 'tall', [wide, tall]), rows)
+      assert.deepEqual(await request(4n, 'tall', [wide]), columns)
       assert.deepEqual(await request(5n, 'tall', []), [])
-      const [option] = await request(6n, undefined, [wide])
-      assert.equal(option.value, 'wide')
-      assert.equal(option.zh, 'wide · 1920×1080 ' + (system === 'macos' ? 'pt' : 'px'))
+      const reserved = display('primary', 900, 1600, false)
+      const duplicate = display('tall', 1280, 720, false)
+      const follow = { value: 'primary', zh: '跟随主屏', en: 'Follow primary' }
+      const unit = system === 'macos' ? 'pt' : 'px'
+      const portrait = 'tall · 1080×1920 ' + unit
+      const landscape = 'wide · 1920×1080 ' + unit
+      assert.deepEqual(await request(6n, undefined, [tall, reserved, wide, duplicate]), [
+        follow,
+        { value: 'tall', zh: portrait, en: portrait },
+        { value: 'wide', zh: landscape, en: landscape }
+      ])
+      assert.deepEqual(await request(7n, undefined, [wide]), [follow, { value: 'wide', zh: landscape, en: landscape }])
+      assert.deepEqual(await request(8n, undefined, []), [follow])
+      const screens = [reserved, wide, tall, duplicate]
+      assert.deepEqual(await request(9n, 'tall', screens), rows)
+      assert.deepEqual(await request(10n, 'primary', screens), columns)
+      const secondary = { ...wide, primary: false }
+      const swapped = [reserved, secondary, { ...tall, primary: true }, duplicate]
+      assert.deepEqual(await request(11n, 'primary', swapped), rows)
+      assert.deepEqual(await request(12n, 'wide', swapped), columns)
+      assert.deepEqual(await request(13n, 'primary', [reserved, secondary]), rows)
+      assert.deepEqual(await request(14n, 'primary', [secondary]), columns)
+      assert.deepEqual(await request(15n, 'primary', []), [])
     } finally {
       runtime.dispose()
     }
+  }
+})
+
+test('预览从副屏切回跟随主屏，临时回退不覆盖屏幕和布局', () => {
+  const texts = { zh: { disconnected: '所选屏幕已断开', none: '没有可用屏幕' }, en: {} }
+  const host = fake(demo, { texts }).setting('screen', 'tall').setting('layout', '1 × 2').start()
+  const page = surface(points.Settings, 'current')
+  const preview = () => host.texts(page).join('\n')
+  const update = displays => host.emit(ScreenV1.states.displays, { displays })
+  const reserved = display('primary', 900, 1600, false)
+  const wide = display('wide', 1920, 1080, true)
+  const tall = display('tall', 1080, 1920, false)
+  try {
+    update([reserved, wide, tall])
+    assert.match(preview(), /^tall · 1080×1920 px/)
+    update([reserved, wide])
+    assert.match(preview(), /^wide · 1920×1080 px.*所选屏幕已断开/s)
+    update([reserved, wide, tall])
+    assert.match(preview(), /1 × 2/)
+    host.changeSettings({ screen: 'primary' })
+    assert.match(preview(), /^wide · 1920×1080 px.*1 × 1/s)
+    assert.doesNotMatch(preview(), /已断开/)
+    const secondary = { ...wide, primary: false }
+    update([reserved, secondary, { ...tall, primary: true }])
+    assert.match(preview(), /^tall · 1080×1920 px.*1 × 2/s)
+    update([reserved, secondary])
+    assert.match(preview(), /^primary · 900×1600 px/)
+    update([])
+    assert.deepEqual(host.texts(page), ['没有可用屏幕'])
+    assert.deepEqual(host.calls(), [])
+    assert.equal(host.saved(), undefined)
+  } finally {
+    host.stop()
   }
 })
