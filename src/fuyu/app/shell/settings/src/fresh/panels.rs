@@ -8,7 +8,7 @@ use app_kit::{
     icon::Icon,
     input::{EditorFocus, Input, InputSent, InputSpec, SendWhen, draw, editor_focus},
     side_nav::{NavItem, NavPicked, NavSection, NavState, SideNav},
-    text::Text,
+    text::{Span, Text},
     unit,
 };
 use gpui::{
@@ -190,8 +190,10 @@ impl Panels {
             let (_, _, word, icon) = Panel::ALL[Panel::Changed as usize];
             groups.insert(0, NavSection::new([NavItem::new(TO_CHANGED, word.shared(self.lang))]).titled(word.shared(self.lang)).icon(icon));
         }
+        let words = self.query.to_lowercase().split_whitespace().map(str::to_owned).collect();
         self.found.update(cx, |results, cx| {
             results.is_idle = is_idle;
+            results.words = words;
             results.replace(groups, typed, cx);
         });
         cx.notify();
@@ -519,6 +521,26 @@ impl FreshSettings {
     }
 }
 
+fn lit(title: &str, words: &[String]) -> Vec<Span> {
+    let low = title.to_ascii_lowercase();
+    let mut marks = vec![false; title.len()];
+    for word in words.iter().filter(|word| !word.is_empty()) {
+        for (at, _) in low.match_indices(word.as_str()) {
+            marks[at..at + word.len()].fill(true);
+        }
+    }
+    let mut spans: Vec<Span> = Vec::new();
+    let mut from = 0;
+    while from < title.len() {
+        let on = marks[from];
+        let to = marks[from..].iter().position(|mark| *mark != on).map_or(title.len(), |more| from + more);
+        let span = Span::new(title[from..to].to_owned());
+        spans.push(if on { Span { tone: Some(Tone::Accent), ..span.bold() } } else { span });
+        from = to;
+    }
+    spans
+}
+
 const TO_CHANGED: &str = "@changed";
 const OPEN_GROUPS: usize = 8;
 const MANY: usize = 10;
@@ -536,6 +558,7 @@ fn alone(group: &NavSection) -> Option<NavItem> {
 
 struct Results {
     is_idle: bool,
+    words: Vec<String>,
     groups: Vec<NavSection>,
     folded: HashSet<usize>,
     picked: SharedString,
@@ -549,6 +572,7 @@ impl Results {
     fn new(cx: &mut Context<Self>) -> Self {
         Self {
             is_idle: true,
+            words: Vec::new(),
             groups: Vec::new(),
             folded: HashSet::new(),
             picked: SharedString::default(),
@@ -645,7 +669,7 @@ impl Results {
             }))
             .child(div().flex().items_center().gap(theme.space(Size::M))
                 .children(item.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(Tone::Dim)))
-                .child(div().flex_1().min_w_0().child(Text::plain("title", title.to_owned()).paint(if picked || item.icon.is_some() { Tone::Plain } else { Tone::Dim }))))
+                .child(div().flex_1().min_w_0().child(Text::new("title", lit(title, &self.words)).paint(if picked || item.icon.is_some() { Tone::Plain } else { Tone::Dim }))))
             .when(!detail.is_empty(), |row| row.child(div().when(item.icon.is_some(), |line| line.pl(theme.icon_size(Size::M) + theme.space(Size::M)))
                 .child(Text::plain("detail", detail.to_owned()).size(Size::S).paint(Tone::Dim))))
     }
@@ -723,5 +747,22 @@ impl Render for Results {
             }
         }
         list
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_was_typed_is_lit_in_a_title_and_nothing_else() {
+        let parts = |title: &str, words: &[&str]| {
+            let words: Vec<_> = words.iter().map(|word| (*word).to_owned()).collect();
+            lit(title, &words).into_iter().map(|span| (span.text.to_string(), span.bold)).collect::<Vec<_>>()
+        };
+        assert_eq!(parts("剪贴板历史", &["贴板"]), [("剪".into(), false), ("贴板".into(), true), ("历史".into(), false)]);
+        assert_eq!(parts("Clipboard history", &["clip", "hist"]), [("Clip".into(), true), ("board ".into(), false), ("hist".into(), true), ("ory".into(), false)]);
+        assert_eq!(parts("计时器", &["jsq"]), [("计时器".into(), false)]);
+        assert!(parts("", &["a"]).is_empty());
     }
 }
