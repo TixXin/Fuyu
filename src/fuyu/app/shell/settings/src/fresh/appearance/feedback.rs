@@ -157,7 +157,7 @@ impl Page {
         }
     }
 
-    fn button(&self, notice: &Notice, action: Action, lines: &Lines, look: &Snapshot, keys: &'static str, lang: Lang, cx: &Context<FreshSettings>) -> Button {
+    fn button(&self, notice: &Notice, action: Action, lines: &Lines, look: &Snapshot, lang: Lang, cx: &Context<FreshSettings>) -> Button {
         let this = cx.entity().downgrade();
         let serial = notice.serial;
         let is_more = action == Action::Undo && !notice.is_saved();
@@ -178,7 +178,7 @@ impl Page {
                 let _ = this.update(cx, |this, cx| this.look_action(serial, action, window, cx));
             });
         match action {
-            Action::Undo => button.icon("undo-2").style(ButtonStyle::Ghost).shortcut(keys),
+            Action::Undo => button.icon("undo-2").style(ButtonStyle::Ghost),
             Action::Retry => button.tone(Tone::Accent),
             _ => button,
         }
@@ -200,7 +200,10 @@ impl Page {
             let more = details(&lines, lang);
             let buttons = (!actions.is_empty() || more.is_some()).then(|| {
                 div().flex_none().max_w_full().flex().flex_wrap().items_center().gap(theme.space(Size::S))
-                    .children(actions.into_iter().map(|action| self.button(notice, action, &lines, look, keys, lang, cx)))
+                    .children(actions.into_iter().map(|action| {
+                        let button = self.button(notice, action, &lines, look, lang, cx);
+                        if action == Action::Undo { button.shortcut(keys) } else { button }
+                    }))
                     .children(more)
             });
             let values = div()
