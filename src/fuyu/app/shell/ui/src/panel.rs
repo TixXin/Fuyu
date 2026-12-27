@@ -1,3 +1,5 @@
+mod focus;
+
 use app_kit::{
     Radius, Size, Theme, Tone,
     button::{Button, ButtonStyle},
@@ -57,11 +59,6 @@ pub struct Panel<'a> {
     pub scale: f32,
 }
 
-struct PageFocus {
-    area: FocusHandle,
-    restore: Option<FocusHandle>,
-}
-
 fn protect(
     island: gpui::WeakEntity<Island>,
     select: fn(&[Bounds<Pixels>]) -> &[Bounds<Pixels>],
@@ -84,34 +81,6 @@ impl Panel<'_> {
             |notch| (notch.height as f32).max(LOWEST_HEADER),
         );
         (self.height - header).max(0.0)
-    }
-
-    fn page_focus(
-        &self,
-        alone: bool,
-        window: &mut Window,
-        cx: &mut Context<Island>,
-    ) -> FocusHandle {
-        let key = self.active.map_or("", |page| page.key.as_ref());
-        let id = SharedString::from(format!("page-focus-{key}"));
-        let focus = window.use_keyed_state(id, cx, |_, cx| PageFocus {
-            area: cx.focus_handle(),
-            restore: None,
-        });
-        focus.update(cx, |focus, cx| {
-            if alone {
-                if focus.restore.is_none() && focus.area.contains_focused(window, cx) {
-                    focus.restore = window.focused(cx);
-                }
-            } else if let Some(before) = focus.restore.take() {
-                window.defer(cx, move |window, cx| {
-                    if before.is_rendered(window) {
-                        window.focus(&before, cx);
-                    }
-                });
-            }
-            focus.area.clone()
-        })
     }
 
     pub fn draw(
@@ -148,9 +117,9 @@ impl Panel<'_> {
         });
         let left = available - card.as_ref().map_or(0.0, |card| card.height + gap);
         let alone = self.active.is_some() && card.is_some() && left < floor - 1.0;
-        let focus = self.page_focus(alone, window, cx);
+        let (panel, focus) = self.page_focus(lettered(theme), alone, window, cx);
         let body = (!alone).then(|| self.body(host, theme, left, &focus, window, cx));
-        lettered(theme)
+        panel
             .w(px(self.width))
             .h(px(self.height))
             .px(px(SIDE * self.share))
@@ -162,7 +131,6 @@ impl Panel<'_> {
             .child(header)
             .children(card.map(|card| card.element))
             .children(body)
-            .on_children_prepainted(protect(cx.weak_entity(), |rows| &rows[1..]))
             .into_any_element()
     }
 
