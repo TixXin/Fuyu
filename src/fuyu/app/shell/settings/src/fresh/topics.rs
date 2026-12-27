@@ -32,6 +32,8 @@ struct Done {
     undone: bool,
 }
 
+const MANY: usize = 16;
+
 #[derive(Default)]
 pub(super) struct Topics {
     done: Option<Done>,
@@ -88,10 +90,13 @@ impl FreshSettings {
         if pages::sources(&self.at).is_empty() {
             return None;
         }
+        let sections = self.topic_sections(lang);
+        let grows = matches!(self.at.as_ref(), pages::CLOSING | old::DESKTOP | old::WINGS | old::TRAY);
+        let rows: usize = sections.iter().map(|section| section.fields.len()).sum();
         Some(FormSpec {
             name: pages::title(&self.at, &self.known.facts.cards, lang, &self.panels.layout),
-            sections: self.topic_sections(lang),
-            search: self.at == SHORTCUTS,
+            sections,
+            search: self.at == SHORTCUTS || grows && rows > MANY,
         })
     }
 

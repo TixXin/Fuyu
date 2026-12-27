@@ -10,8 +10,10 @@ pub const PAGES: &[&str] = &[
     "missing-row", "long-row", "faults",
     "key-rust", "key-node", "return", "loading",
     "home-tab", "first-tab", "shift-tab", "reopen", "escape", "crumb", "capsule-back", "query-return", "filtered-out",
-    "layout",
+    "layout", "wings", "desktop", "tray", "home", "closing",
 ];
+
+const PLACED: &[&str] = &["layout", "wings", "desktop", "tray", "home", "closing"];
 
 pub const SAMPLES: &[&str] = &[
     "core-plugins en dark 600x420 left-open",
@@ -114,7 +116,7 @@ pub fn demo(page: &str) -> Demo {
             }
         }
     }
-    if page == "layout" {
+    if PLACED.contains(&page) {
         demo.places = Some(places(&cards));
     }
     demo.fresh_plugins = Some((cards, entries));
@@ -162,8 +164,7 @@ pub fn target(page: &str) -> &'static str {
         "faults" => "plugin:demo/bookmarks",
         "no-settings" => "plugin:@sky/bridge",
         "other-plugins" | "disabled" | "mixed" => "other-plugins",
-        "layout" => "layout",
-        _ => "core-plugins",
+        page => PLACED.iter().find(|placed| **placed == page).unwrap_or(&"core-plugins"),
     }
 }
 
