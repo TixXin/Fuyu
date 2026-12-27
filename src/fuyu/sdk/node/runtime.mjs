@@ -289,14 +289,15 @@ export function createRuntime(plugin, options = {}) {
         const current = surfaces.env(env, m.surface)
         return update('act', [json(parseWire(action))], m.seq || undefined, { ...user, surface: m.surface, env: current })
       }
-      case 'visible': {
-        const current = surfaces.visible(env, m.surface, m.visible)
-        return update('visible', [m.surface, m.visible], undefined, { surface: m.surface, env: current }, false)
-      }
+      case 'visible':
+        return surfaces.visible(env, m.surface, m.visible, current =>
+          update('visible', [m.surface, m.visible], undefined, { surface: m.surface, env: current }, false))
       case 'delivery':
         if (m.surface.point === points.Banner) update('bannerDelivery', [m.surface.id, m.state], undefined, { deliveryRevision: m.revision })
         return
-      case 'closed': return update('bannerClosed', [m.surface.id, m.why])
+      case 'closed':
+        surfaces.closed(m.surface, m.why)
+        return update('bannerClosed', [m.surface.id, m.why])
       case 'settings':
         env.settings = m.values
         return update('settingsChanged', [])

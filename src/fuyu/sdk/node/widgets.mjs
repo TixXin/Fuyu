@@ -4,6 +4,7 @@ import { points } from './generated/services.mjs'
 export const declarationKey = s => JSON.stringify([s.point, s.id])
 export const keyOf = s => JSON.stringify([s.point, s.id, s.instance ?? null])
 const sameDeclaration = (one, other) => one.point === other.point && one.id === other.id
+const extraFrameLimit = 128
 
 function snapshot(surface, frame) {
   const widget = frame.widget
@@ -31,6 +32,7 @@ function update(instance, expectedRevision, patch) {
 
 export class Surfaces {
   #frames = new Map()
+  #extra = new Set()
   #visible = new Map()
 
   constructor(send, changed) {
@@ -50,22 +52,39 @@ export class Surfaces {
     return { ...env, frame, widgetInstance: surface.instance ?? undefined }
   }
 
+  #forget(key) {
+    this.#extra.delete(key)
+    this.#frames.delete(key)
+  }
+
   render(env, surface, frame) {
     const key = keyOf(surface)
-    this.#frames.delete(key)
+    this.#forget(key)
     this.#frames.set(key, snapshot(surface, frame))
+    if (!this.#visible.has(key)) {
+      this.#extra.add(key)
+      if (this.#extra.size > extraFrameLimit) this.#forget(this.#extra.values().next().value)
+    }
     return this.env(env, surface)
   }
 
-  visible(env, surface, visible) {
+  visible(env, surface, visible, notify) {
     const key = keyOf(surface)
-    const current = this.env(env, surface)
-    if (visible) this.#visible.set(key, { ...surface })
-    else {
-      this.#visible.delete(key)
-      this.#frames.delete(key)
+    if (visible) {
+      this.#extra.delete(key)
+      this.#visible.set(key, { ...surface })
+    } else this.#visible.delete(key)
+    try {
+      return notify(this.env(env, surface))
+    } finally {
+      if (!visible) this.#forget(key)
     }
-    return current
+  }
+
+  closed(surface, why) {
+    const key = keyOf(surface)
+    if (surface.point === points.Window && why === 'handed-back' && this.#visible.has(key)) return
+    this.#forget(key)
   }
 
   changes(current) {
@@ -108,5 +127,6 @@ export class Surfaces {
   clear() {
     this.#visible.clear()
     this.#frames.clear()
+    this.#extra.clear()
   }
 }
