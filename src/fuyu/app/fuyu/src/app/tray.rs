@@ -1,3 +1,5 @@
+mod quiet;
+
 use std::sync::Arc;
 
 use app_kit::badge::Keys;
@@ -11,7 +13,9 @@ use futures::channel::mpsc::UnboundedSender;
 use gpui::{App, AsyncApp};
 
 use super::{Event, Front};
-use crate::{tastes, words::Lang};
+use crate::words::Lang;
+pub(super) use quiet::Quiet;
+pub use quiet::IslandRead;
 
 pub(super) const OFF: &str = "island_off";
 const GUIDE: &str = "guide";
@@ -176,22 +180,7 @@ impl Front {
                 }
             }
             Deed::TurnOnFeature { plugin, .. } => cx.update(|cx| self.settings.show(Target::Plugin(plugin), cx)),
-            Deed::Quiet(on) => {
-                let mut settings = self.tastes.island();
-                settings.scenes.quiet_in_fullscreen = on;
-                drop(self.island().update(cx, |island, _, cx| island.set_settings(settings.clone(), cx)));
-                cx.update(|cx| self.tray_card.update(cx, |card, cx| card.update_state(|state| state.quiet = Some(on), cx)));
-                let (kept, shown, events) = (self.tastes.kept(), self.settings.clone(), self.events.clone());
-                cx.spawn(async move |cx| {
-                    let work = cx.background_executor().spawn(async move { kept.replace(tastes::ISLAND, &settings) });
-                    if let Err(error) = work.await {
-                        log::warn!("game mode was not kept: {error}");
-                        drop(events.unbounded_send(Event::Tastes));
-                    }
-                    cx.update(|cx| shown.reload(cx));
-                })
-                .detach();
-            }
+            Deed::Quiet(on) => self.quiet.save(on, self.settings.desk(), self.events.clone(), cx),
             Deed::StartWithSystem(on) => {
                 let Some(item) = self.login.clone() else { return };
                 let events = self.events.clone();

@@ -94,6 +94,7 @@ pub enum Event {
     Wings,
     ChooseWings,
     Tastes,
+    IslandRead(Box<tray::IslandRead>),
     Notices,
     Look,
     Language,
@@ -170,6 +171,7 @@ struct Front {
     events: UnboundedSender<Event>,
     tray: RefCell<Option<Menu>>,
     tray_card: Entity<TrayCard>,
+    quiet: tray::Quiet,
     login: Option<Arc<dyn LoginItem>>,
     shown: Cell<IslandNow>,
     off: Cell<bool>,
@@ -351,6 +353,7 @@ impl Front {
                 self.wanted(asks, cx);
             }
             Event::Ring(ring) => self.ring(ring, cx),
+            Event::Notices if self.quiet.pending() => self.read_island(true, cx),
             Event::Notices => {
                 let desk = self.settings.desk();
                 drop(self.island().update(cx, |island, window, cx| {
@@ -358,20 +361,20 @@ impl Front {
                 }));
                 cx.update(|cx| self.settings.reload(cx));
             }
-            Event::Tastes => {
-                let settings = self.tastes.island();
-                let desk = self.settings.desk();
-                let quiet = settings.scenes.quiet_in_fullscreen;
+            Event::Tastes => self.read_island(false, cx),
+            Event::IslandRead(read) => {
+                let Some((settings, quiet, notices, demotions)) = self.quiet.accept(*read) else { return };
                 let layout = settings.layout.clone();
                 drop(self.island().update(cx, |island, window, cx| {
                     island.set_settings(settings, cx);
-                    self.offers.borrow_mut().refresh_notices(island, |island| island.configure_notices(desk.notices().0, desk.notice_demotions(), window, cx));
+                    self.offers.borrow_mut().refresh_notices(island, |island| island.configure_notices(notices, demotions, window, cx));
                 }));
                 cx.update(|cx| {
                     self.plugins.set_tray_layout(layout, cx);
                     self.tray_card.update(cx, |card, cx| card.update_state(|state| state.quiet = Some(quiet), cx));
                 });
                 beside::follow(&self.plugins, self.island(), cx);
+                self.quiet_finished(quiet, cx);
             }
             Event::Wings => {
                 let settings = self.tastes.wings();
@@ -587,8 +590,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     bridge.keeps_board(places.engine().join("board.json"), old::board);
     let wanted_by = events.clone();
     bridge.on_wanted(move || drop(wanted_by.unbounded_send(Event::Wanted)));
-    let tray_deeds = events.clone();
-    bridge.on_tray_deed(move |deed, _| drop(tray_deeds.unbounded_send(Event::TrayDeed(deed))));
+    let quiet = tray::Quiet::listen(&bridge, events.clone());
     let tray_menus = events.clone();
     bridge.on_tray_menu(move |_| drop(tray_menus.unbounded_send(Event::TrayMenu)));
     let chime = Arc::new(Chime::new(places.sounds()));
@@ -700,7 +702,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
     }
     tray::ask_login(login.as_ref(), &events, cx);
     let started = start_engine(&engine, setup, settings.desk());
-    let initial_island = tastes.island();
+    let initial_island = quiet.initial(tastes.kept(), settings.desk(), cx).await;
     let initial_tray = tastes.tray();
     let icon_on = icon_shown(initial_tray.visible, !off);
     let tray_card = cx.update(|cx| {
@@ -743,7 +745,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         handed: RefCell::new(handed), handed_armed: Cell::new(None),
         picking: Picking::default(), pins, events,
         dialogs: Default::default(),
-        tray: RefCell::new(tray), tray_card, login,
+        tray: RefCell::new(tray), tray_card, login, quiet,
         shown: Cell::new(IslandNow::at_start(off)),
         off: Cell::new(off), saving_off: Cell::new(false),
         first, said_who: Cell::new(false), slips, queued, updates,
