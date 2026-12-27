@@ -23,7 +23,7 @@ fn titles_and_system_fields_win_even_after_rearranging_the_menu() {
         ] {
             assert_eq!(index.search(query, &known, lang)[0].items[0].id, first, "{query}");
         }
-        let mut file: serde_json::Value = serde_json::from_slice(include_bytes!("../../../live.json")).unwrap();
+        let mut file: serde_json::Value = serde_json::from_slice(include_bytes!("../../../../live.json")).unwrap();
         file["labels"]["home"] = json!(["语言", "Language"]);
         layout = SettingsLayout::parse(&serde_json::to_vec(&file).unwrap()).unwrap();
         let mut index = Index::read(&known, lang, &layout).0;
