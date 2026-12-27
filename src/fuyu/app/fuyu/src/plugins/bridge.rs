@@ -42,6 +42,7 @@ pub(super) enum Msg {
     Headers { keys: Vec<SharedString> },
     TrayCards { plugins: Vec<SharedString> },
     Drawn { at: At, serial: u64, request: Box<Request>, tree: Result<Box<Node>, super::failed::Issue> },
+    Recovery(super::recovery::Reply),
     RetryView(At),
     Rows { at: At, range: Range, rows: Option<Rows> },
     Built { plugin: Arc<str>, failure: Option<String> },
@@ -115,6 +116,7 @@ pub struct Bridge {
     presses: RefCell<HashMap<(Point, SharedString), Action>>,
     pub(super) rooms: RefCell<HashMap<At, (u32, u32)>>,
     pub(super) refresh: RefCell<Refresh>,
+    pub(super) recovery: super::recovery::Recovery,
     pub(super) svgs: assets::Svgs,
     pub(super) pictures: pictures::Registry,
     pub(super) bindings: RefCell<Bindings>,
@@ -167,6 +169,7 @@ impl Bridge {
             presses: RefCell::default(),
             rooms: RefCell::default(),
             refresh: RefCell::default(),
+            recovery: super::recovery::Recovery::default(),
             svgs: assets::Svgs::default(),
             pictures: pictures::Registry::default(),
             bindings: RefCell::default(),
@@ -236,7 +239,7 @@ impl Bridge {
             while let Some(msg) = messages.next().await {
                 let Some(msg) = bridge.route_settings(msg, cx) else { continue };
                 let Some(route) = &route else {
-                    cx.update(|cx| bridge.without_island(msg, cx));
+                    cx.update(|cx| bridge.undelivered(msg, cx));
                     continue;
                 };
                 let mut pending = Some(msg);
@@ -250,7 +253,7 @@ impl Bridge {
                 if route.handle().update(cx, &mut deliver).is_err()
                     && route.relay().update(cx, deliver).is_err()
                 {
-                    if let Some(msg) = pending { cx.update(|cx| bridge.without_island(msg, cx)); }
+                    if let Some(msg) = pending { cx.update(|cx| bridge.undelivered(msg, cx)); }
                     log::warn!("the plugin UI is unavailable");
                 }
             }
@@ -489,7 +492,7 @@ impl Host for Bridge {
 
     fn told(&self, deed: Deed, cx: &mut App) {
         match deed {
-            Deed::PageSeen { key, seen } => drop(self.inbox.unbounded_send(Msg::Seen { key, seen })),
+            Deed::PageSeen { key, seen } => self.page_seen(key, seen),
             Deed::TrailPressed { key } => self.pressed(Point::Collapsed, &key),
             Deed::HoverSeen { keys } => self.hovers_seen(&keys),
             Deed::HoverPressed { key, action } => self.hover_pressed(&key, action),

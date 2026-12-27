@@ -11,19 +11,45 @@ use super::bridge::{At, Bridge, Msg};
 
 const AGAIN: &str = "retry-view";
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Issue {
     Unavailable,
     Invalid,
+    Interrupted,
+    Paused,
+    Read,
+    Write,
 }
 
 impl Issue {
+    pub(super) fn automatic(self) -> bool {
+        matches!(self, Self::Unavailable | Self::Invalid)
+    }
+
     fn title(self, chinese: bool) -> &'static str {
         match (self, chinese) {
             (Self::Unavailable, true) => "插件没能加载画面",
             (Self::Unavailable, false) => "The plugin couldn’t load this view",
             (Self::Invalid, true) => "插件发来的画面无法显示",
             (Self::Invalid, false) => "Fuyu couldn’t display the plugin’s view",
+            (Self::Interrupted, true) => "上次绘制中断",
+            (Self::Interrupted, false) => "Drawing was interrupted last time",
+            (Self::Paused, true) => "上次的页面内容无法显示",
+            (Self::Paused, false) => "The previous page content couldn’t be displayed",
+            (Self::Read, true) => "无法读取页面恢复记录",
+            (Self::Read, false) => "Couldn’t read the page recovery record",
+            (Self::Write, true) => "无法保存页面恢复记录",
+            (Self::Write, false) => "Couldn’t save the page recovery record",
+        }
+    }
+
+    fn hint(self, chinese: bool) -> &'static str {
+        match (self, chinese) {
+            (Self::Interrupted | Self::Paused, true) => "已暂停此页。点重试可再加载一次。",
+            (Self::Interrupted | Self::Paused, false) => "This page is paused. Retry to load it once.",
+            (Self::Read | Self::Write, true) => "请检查数据目录和磁盘空间后重试。",
+            (Self::Read | Self::Write, false) => "Check the data folder and free disk space, then retry.",
+            _ => hint(chinese),
         }
     }
 }
@@ -86,7 +112,7 @@ impl Bridge {
         }
         let mut children = vec![Node::from(text(issue.title(chinese)).tone(Tone::Warn).bold())];
         if at.surface.point != Point::Widget {
-            children.push(text(hint(chinese)).dim().into());
+            children.push(text(issue.hint(chinese)).dim().into());
         }
         children.push(again.primary().into());
         column(children).into()
@@ -142,6 +168,7 @@ impl Bridge {
             }
             Point::Line | Point::Collapsed | Point::Hover => self.placed(&at, island, window, cx),
             Point::Widget => self.redraw_widgets(&at, cx),
+            Point::IslandPage if self.active(&at) && self.element(&at).is_some() => self.render_page(at, true, cx),
             _ if self.active(&at) => self.render(at, cx),
             _ => {}
         }

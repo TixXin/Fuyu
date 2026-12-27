@@ -1,7 +1,7 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::{Arc, Weak}};
 
 use app_shell_ui::board::Piece;
-use fuyu_api::{Frame, WidgetContext};
+use fuyu_api::{Frame, Point, WidgetContext};
 use fuyu_view::{Node, Rows};
 use gpui::{App, EntityId};
 
@@ -12,6 +12,9 @@ struct Flight {
     active: u64,
     pending: Option<Request>,
     cancelled: bool,
+    manual: bool,
+    pending_manual: bool,
+    installing: Option<Arc<()>>,
 }
 
 pub(super) struct Request {
@@ -71,6 +74,8 @@ impl Refresh {
     pub fn cancel(&mut self, at: &At) {
         if let Some(flight) = self.flights.get_mut(at) {
             flight.pending = None;
+            flight.pending_manual = false;
+            flight.installing = None;
             flight.cancelled = true;
         }
         self.versions.remove(at);
@@ -85,11 +90,40 @@ impl Refresh {
         self.change(at, None);
         if let Some(flight) = self.flights.get_mut(at) {
             flight.pending = Some(request);
+            flight.installing = None;
             return None;
         }
         let active = self.tick();
         self.flights.insert(at.clone(), Flight { active, ..Flight::default() });
         Some((active, request))
+    }
+
+    fn schedule(&mut self, at: &At, request: Request, manual: bool) -> Option<(u64, Request)> {
+        if manual && self.flights.get(at).is_some_and(|flight| {
+            flight.pending_manual || flight.manual && !flight.cancelled
+        }) {
+            return None;
+        }
+        let started = self.start(at, request);
+        let flight = self.flights.get_mut(at)?;
+        if started.is_some() {
+            flight.manual = manual;
+        } else {
+            flight.pending_manual = manual;
+        }
+        started
+    }
+
+    pub(super) fn current(&self, at: &At, serial: u64) -> bool {
+        self.flights.get(at).is_some_and(|flight| {
+            flight.active == serial && !flight.cancelled && flight.pending.is_none()
+        })
+    }
+
+    pub(super) fn reserve(&mut self, at: &At) -> Option<(bool, Weak<()>)> {
+        let flight = self.flights.get_mut(at)?;
+        let alive = Arc::downgrade(flight.installing.insert(Arc::new(())));
+        Some((flight.manual, alive))
     }
 
     fn finish(&mut self, at: &At, serial: u64) -> Option<Flight> {
@@ -102,10 +136,24 @@ impl Refresh {
 
 impl Bridge {
     pub(super) fn request(&self, at: At, request: Request, cx: &mut App) {
+        self.request_from(at, request, false, cx);
+    }
+
+    pub(super) fn request_from(&self, at: At, request: Request, manual: bool, cx: &mut App) {
         let Some(kernel) = self.kernel() else { return };
-        let Some((serial, request)) = self.refresh.borrow_mut().start(&at, request) else { return };
+        if self.recovery.closed() { return; }
+        let Some((serial, request)) = self.refresh.borrow_mut().schedule(&at, request, manual) else { return };
+        let first = self.first_install(&at);
         let inbox = self.inbox.clone();
         cx.background_executor().spawn(async move {
+            if let Some(recording) = first {
+                let check = recording.check(&at, manual).await;
+                if recording.closed() { return; }
+                if let Err(issue) = check {
+                    drop(inbox.unbounded_send(Msg::Drawn { at, serial, request: Box::new(request), tree: Err(issue) }));
+                    return;
+                }
+            }
             let answer = match &request.widget {
                 Some((_, widget)) => kernel.render_widget(&at.plugin, at.surface.clone(), request.frame, widget.clone()).await,
                 None => kernel.render(&at.plugin, at.surface.clone(), request.frame).await,
@@ -125,18 +173,26 @@ impl Bridge {
         .detach();
     }
 
-    pub(super) fn completed(&self, at: &At, serial: u64, mut request: Request, failed: bool, cx: &mut App) -> Option<Request> {
+    pub(super) fn finish_request(&self, at: &At, serial: u64, cx: &mut App) -> Option<bool> {
         let flight = self.refresh.borrow_mut().finish(at, serial)?;
-        if let Some(latest) = flight.pending {
-            self.request(at.clone(), latest, cx);
-        } else if !flight.cancelled {
-            if !failed || request.retry {
-                self.refresh.borrow_mut().change(at, None);
-                return Some(request);
-            }
-            request.retry = true;
-            self.request(at.clone(), request, cx);
+        if self.recovery.closed() || at.surface.point == Point::IslandPage && !self.active(at) {
+            return None;
         }
+        if let Some(latest) = flight.pending {
+            self.request_from(at.clone(), latest, flight.pending_manual, cx);
+            return None;
+        }
+        (!flight.cancelled).then_some(flight.manual)
+    }
+
+    pub(super) fn completed(&self, at: &At, serial: u64, mut request: Request, retryable: bool, cx: &mut App) -> Option<Request> {
+        let manual = self.finish_request(at, serial, cx)?;
+        if !retryable || request.retry || manual {
+            self.refresh.borrow_mut().change(at, None);
+            return Some(request);
+        }
+        request.retry = true;
+        self.request(at.clone(), request, cx);
         None
     }
 
