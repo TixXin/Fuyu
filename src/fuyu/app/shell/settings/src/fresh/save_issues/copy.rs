@@ -101,10 +101,10 @@ impl Review {
         let hint = match entry.target {
             SaveTarget::Language { .. } => Word::AppLanguageHelp.shared(lang),
             SaveTarget::IslandShown { .. } if cfg!(target_os = "macos") => {
-                text(lang, "隐藏后浮屿仍在运行，可从菜单栏找回岛屿。", "Fuyu keeps running. Restore the island from the menu bar.")
+                text(lang, "隐藏后浮屿仍在运行，可从菜单栏找回岛", "Fuyu keeps running. Restore the island from the menu bar")
             }
             SaveTarget::IslandShown { .. } => {
-                text(lang, "隐藏后浮屿仍在运行，可从系统托盘找回岛屿。", "Fuyu keeps running. Restore the island from the system tray.")
+                text(lang, "隐藏后浮屿仍在运行，可从系统托盘找回岛", "Fuyu keeps running. Restore the island from the system tray")
             }
             SaveTarget::AtLogin if now == Some(Setting::Login(AtLogin::Blocked)) => {
                 if cfg!(target_os = "macos") { Word::LoginPendingMac } else { Word::LoginPending }.shared(lang)

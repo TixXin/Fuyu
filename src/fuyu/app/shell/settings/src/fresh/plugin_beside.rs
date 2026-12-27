@@ -8,7 +8,7 @@ use super::{
     FreshSettings, pages,
     places::{rows, ways},
 };
-use crate::{Word, commands, spec::said, wings};
+use crate::{Word, commands, island, spec::said, wings};
 
 const PLACE: &str = "place/";
 const WING: &str = "island/wing_page/";
@@ -41,7 +41,7 @@ impl FreshSettings {
             (!known.desktop.settings.on).then_some(Word::PlacesDeskOff),
             (!known.tray.visible).then_some(tray_off),
         ];
-        ways(lang).into_iter().zip(rows::of(known, plugin, lang)).zip(hidden).flat_map(|((way, switches), hidden)| {
+        ways(&rows::OWN, lang).into_iter().zip(rows::of(known, plugin, lang)).zip(hidden).flat_map(|((way, switches), hidden)| {
             let many = switches.len() > 1;
             switches.into_iter().map(move |switch| {
                 let title = if many { format!("{} · {}", way.title, switch.title).into() } else { way.title.clone() };
@@ -62,6 +62,11 @@ impl FreshSettings {
         let mut section = wings::offered(Section { fields, ..Section::default() }, &known.wings);
         let is_alone = section.fields.len() == 1;
         for field in &mut section.fields {
+            if let (Some(page), Control::Choice { value, .. }) = (field.key.strip_prefix(WING), &mut field.control)
+                && !island::is_page_on(&known.island, page)
+            {
+                *value = wings::TOP.into();
+            }
             let word = Word::TabWings.text(lang);
             field.title = if is_alone { word.into() } else { format!("{word} · {}", field.title).into() };
         }
@@ -98,12 +103,8 @@ impl FreshSettings {
             if let Value::Flag(on) = value {
                 self.place(way, switch, *on, cx);
             }
-        } else if key.starts_with(WING) {
-            let field = self.wing_fields(pages::plugin_of(&self.at).unwrap_or_default(), Theme::of(cx).lang).into_iter().find(|field| field.key == *key);
-            let before = self.before(key, field.and_then(|field| field.control.value()));
-            if self.topic_change(key, value, window, cx) {
-                self.remember(key.clone(), Word::TabWings.shared(Theme::of(cx).lang), before, cx);
-            }
+        } else if let (Some(page), Value::Text(side)) = (key.strip_prefix(WING), value) {
+            self.seat(page, side, cx);
         } else if let Some((plugin, id)) = commands::parts(key)
             && let Some(command) = self.known.facts.commands.iter().find(|command| command.plugin == plugin && command.id == id)
         {

@@ -16,7 +16,7 @@ const STYLE: &str = "style";
 const CARD: &str = "card/";
 
 const STYLES: [(TrayStyle, Choice); 3] = [
-    (TrayStyle::Entry, ("entry", "入口型", "Shortcuts")),
+    (TrayStyle::Entry, ("entry", "入口型", "Quick actions")),
     (TrayStyle::Status, ("status", "状态型", "Status")),
     (TrayStyle::Compact, ("compact", "精简型", "Compact")),
 ];

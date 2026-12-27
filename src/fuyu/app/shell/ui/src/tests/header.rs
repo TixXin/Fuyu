@@ -1,5 +1,5 @@
 use app_shell_core::open::session::OpenedBy;
-use gpui::{KeyUpEvent, Keystroke, Role, TestAppContext, accesskit::Live};
+use gpui::{KeyUpEvent, Keystroke, Role, TestAppContext, accesskit::Live, point, px};
 
 use super::{Bench, bench, notice, page};
 
@@ -38,6 +38,23 @@ fn pages_without_room_wait_in_a_menu_and_can_be_opened(cx: &mut TestAppContext) 
     bench.wait(1_000);
     bench.press("page z");
     assert_eq!(bench.active().as_deref(), Some("z"));
+}
+
+#[gpui::test]
+fn the_name_of_a_page_stays_inside_the_island_and_clear_of_the_pointer(cx: &mut TestAppContext) {
+    let mut bench = opened(3, cx);
+    for name in ["page a", "page c"] {
+        let (left, top, right, bottom) = bench.sides(name).unwrap();
+        let at = point(px(((left + right) / 2.0) as f32), px(((top + bottom) / 2.0) as f32));
+        bench.move_to(at);
+        bench.wait(700);
+        let tip = bench.cx.debug_bounds("tip").expect("resting on a page says its name");
+        assert!(tip.top() - at.y >= px(20.0), "{name}: {tip:?}");
+        let inside = bench.ask(|island, _, _| [tip.left(), tip.right()].map(|x| island.covers((f32::from(x), f32::from(tip.bottom())))));
+        assert_eq!(inside, [true, true], "{name}: {tip:?}");
+        bench.move_to(point(at.x, at.y + px(200.0)));
+        bench.wait(100);
+    }
 }
 
 #[gpui::test]

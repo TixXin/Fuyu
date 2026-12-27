@@ -1,8 +1,8 @@
 use std::path::Path;
 
-use app_kernel::{ServicePhase, Status, Trace};
+use app_kernel::{Did, ServicePhase, Status, Trace};
 use app_kit::{
-    Size, Theme, Tone,
+    Lang, Size, Theme, Tone,
     button::{Button, ButtonStyle},
     icon::Icon,
     stack::{Fill, Stack},
@@ -27,12 +27,20 @@ fn short(what: &str, home: Option<&Path>) -> String {
     }
 }
 
+fn told(trace: &Trace, home: Option<&Path>, lang: Lang) -> SharedString {
+    match (trace.did, trace.what.as_ref()) {
+        (Did::Clipboard, "borrowed it") => Word::ClipBorrowed.shared(lang),
+        (Did::Clipboard, "read content marked not to be recorded") => Word::ClipPrivate.shared(lang),
+        (_, what) => short(what, home).into(),
+    }
+}
+
 fn row(at: usize, trace: &Trace, home: Option<&Path>, theme: &Theme) -> AnyElement {
     let lang = theme.lang;
     let text = |id: &'static str, words: SharedString| Text::plain((id, at), words).size(Size::S);
     div().w_full().flex().items_baseline().gap(theme.space(Size::M))
         .child(div().flex_none().w(unit(132.0)).child(text("did", did(trace.did).shared(lang)).paint(Tone::Dim).lines(1)))
-        .child(div().flex_1().min_w_0().child(text("what", short(&trace.what, home).into()).lines(2).selectable(true)))
+        .child(div().flex_1().min_w_0().child(text("what", told(trace, home, lang)).lines(2).selectable(true)))
         .child(div().flex_none().flex().gap(theme.space(Size::S))
             .child(text("times", format!("{} {}", trace.times, Word::Times.text(lang)).into()).paint(Tone::Dim))
             .child(TimeText::new(("last", at), Clock::Ago(trace.last)).size(Size::S).paint(Tone::Dim)))
@@ -175,18 +183,12 @@ impl FreshSettings {
             .into_any_element()
     }
 
-    pub(super) fn plugin_off(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(super) fn plugin_off(card: &Card, theme: &Theme) -> Option<AnyElement> {
         if matches!(card.status, Status::Off { why: Some(app_kernel::Why::Faults { .. }) }) || !matches!(card.status, Status::Off { .. }) || !app_kernel::supports_runtime(card.runtime) {
             return None;
         }
-        let (this, plugin) = (cx.weak_entity(), card.plugin.clone());
-        let turn_on = Button::new("turn-on", Word::PluginTurnOn.shared(theme.lang)).size(Size::S).disabled(self.busy.contains_key(&card.plugin))
-            .on_press(move |_, cx| {
-                let _ = this.update(cx, |this, cx| this.turn(plugin.clone(), true, cx));
-            });
-        Some(div().w_full().flex().items_center().gap(theme.space(Size::M))
-            .child(div().flex_1().min_w_0().child(Text::plain("off", Word::PluginOffNote.shared(theme.lang)).size(Size::S).paint(Tone::Dim)))
-            .child(turn_on)
+        Some(div().w_full()
+            .child(Text::plain("off", Word::PluginOffNote.shared(theme.lang)).size(Size::S).paint(Tone::Dim))
             .into_any_element())
     }
 

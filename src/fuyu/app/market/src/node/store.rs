@@ -9,7 +9,7 @@ use app_system_base::replace::reach_disk;
 use serde::{Deserialize, Serialize};
 
 use super::{Action, Answer, Failure, Inner, Package, Phase, Program, Reporter, download, extract};
-use crate::backup::files;
+use crate::{backup::files, held};
 
 const ACTIVE: &str = ".fuyu-node-active.json";
 const LOCK: &str = ".fuyu-node.lock";
@@ -129,7 +129,7 @@ impl Inner {
         inspect(&path, false)?;
         let lock = File::options().read(true).write(true).create(true).truncate(false).open(path)?;
         loop {
-            match lock.try_lock() {
+            match held::hold(&lock) {
                 Ok(()) => return Ok(lock),
                 Err(TryLockError::WouldBlock) => {
                     let report = waiting.ok_or(Failure::Busy)?;

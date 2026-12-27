@@ -2,6 +2,8 @@
 mod appearance;
 #[path = "demo/held.rs"]
 mod held;
+#[path = "demo/more.rs"]
+mod more;
 #[path = "demo/notices.rs"]
 mod notices;
 #[path = "demo/plugin_edit.rs"]
@@ -26,7 +28,7 @@ use app_shell_core::{
 };
 use app_shell_settings::{
     BarItemsSave, BarMove, BarMoveSave, Desk, LookError, LookReceipt, LookSnapshot,
-    FreshFacts, PluginPatchError, PluginSnapshot,
+    FreshFacts, PluginPatchError, PluginSnapshot, SecretError,
     NoticeEdit, NoticeSave, NoticeSaveError, NoticeSnapshot,
     Act, Answer, AtLogin, Card, Command, Deputy, Doing, Entry, Facts, Going, Good, Hitch, Level,
     DesktopSave, GeneralSave, MacSettings, Moved, Offer, Place, Proxy, ProxyMode, Reopen, Reporting, Safe, Searching, Shop, Source, Step,
@@ -37,6 +39,7 @@ use fuyu_system_desktop::permission;
 use serde_json::{Value, json};
 
 use held::Held;
+use more::MORE;
 
 type Kept = Arc<Mutex<BTreeMap<String, Value>>>;
 
@@ -50,6 +53,7 @@ pub struct Demo {
     notices: notices::Sample,
     appearance: appearance::Sample,
     plugin_edit: plugin_edit::Sample,
+    secrets: more::Secrets,
     set: Kept,
     on: Kept,
 }
@@ -61,7 +65,7 @@ impl Demo {
             fresh_plugins: None, fresh_bar: None, places: None,
             notices: notices::Sample::new(empty),
             appearance: appearance::Sample::default(),
-            plugin_edit: plugin_edit::Sample::default(),
+            plugin_edit: plugin_edit::Sample::default(), secrets: more::Secrets::default(),
             set: Kept::default(), on: Kept::default(),
         }
     }
@@ -136,7 +140,7 @@ fn cards(fresh: bool) -> Vec<Card> {
         Status::Running,
     );
     history.traces = vec![
-        trace(Did::Clipboard, "text", 248, 1_798_100_000_000),
+        trace(Did::Clipboard, "read content marked not to be recorded", 248, 1_798_100_000_000),
         trace(Did::Program, "ffmpeg.exe", 3, 1_798_000_000_000),
         trace(
             Did::OutsideWrite,
@@ -288,44 +292,10 @@ fn entries() -> Vec<Entry> {
         entry("demo/timer", clock(), vec![at, days, color, folder]),
     ];
     all.extend(MORE.iter().enumerate().map(|(at, (zh, en))| {
-        let sound = words("提示音", "Play a sound");
-        let sound = setting("sound", SettingKind::Toggle, sound, json!(true));
-        entry(&format!("demo/more-{at}"), words(zh, en), vec![sound])
+        entry(&format!("demo/more-{at}"), words(zh, en), more::settings(at))
     }));
     all
 }
-
-const MORE: [(&str, &str); 26] = [
-    ("音乐", "Music"),
-    ("歌词", "Lyrics"),
-    ("待办", "To-dos"),
-    ("日历", "Calendar"),
-    ("天气", "Weather"),
-    ("笔记", "Notes"),
-    ("翻译", "Translation"),
-    ("提词器", "Teleprompter"),
-    ("下班倒计时", "Off-work countdown"),
-    (
-        "外接硬盘和移动存储",
-        "External storage and removable drives",
-    ),
-    ("SSH 主机和隧道", "SSH hosts and tunnels"),
-    ("截图图床", "Image host"),
-    ("手机推送", "Phone push"),
-    ("健康提醒", "Health reminders"),
-    ("保持唤醒", "Keep awake"),
-    ("AI 用量", "AI usage"),
-    ("AI 会话", "AI sessions"),
-    ("AI 会话历史", "AI session history"),
-    ("本机接口", "Local API"),
-    ("设备", "Devices"),
-    ("股票", "Stocks"),
-    ("世界时钟", "World clock"),
-    ("计算器", "Calculator"),
-    ("词典", "Dictionary"),
-    ("邮件", "Mail"),
-    ("窗口吸附", "Window snapping"),
-];
 
 fn offer(key: &str, title: Words, from: Words) -> Offer {
     Offer { key: key.into(), title, from }
@@ -504,6 +474,10 @@ impl Source for Demo {
 
     fn arrange_bar(&self, original: &[Placement], proposed: &[Placement]) -> Result<BarMoveSave, String> {
         self.fresh_bar.as_ref().ok_or("bar item settings unavailable")?.0.arrange_bar(original, proposed)
+    }
+
+    fn clear_bar_items(&self, original: &[Placement], ids: &[String]) -> Result<BarMoveSave, String> {
+        self.fresh_bar.as_ref().ok_or("bar item settings unavailable")?.0.clear_bar_items(original, ids)
     }
 
     fn save_bar_move(&self, plan: &BarMove, offered: &[Offered]) -> Result<BarMoveSave, String> {
@@ -752,6 +726,14 @@ impl Source for Demo {
         clear: std::collections::BTreeSet<String>,
     ) -> Result<PluginSnapshot, PluginPatchError> {
         self.plugin_edit.patch(self, plugin, expected, values, clear)
+    }
+
+    fn is_secret_kept(&self, expected: &PluginSnapshot, key: &str) -> Result<bool, SecretError> {
+        Ok(self.secrets.has(expected.plugin(), key))
+    }
+
+    fn keep_secret(&self, expected: &PluginSnapshot, key: &str, secret: Option<&str>) -> Result<(), SecretError> {
+        self.secrets.keep(expected.plugin(), key, secret)
     }
 
     fn set(&self, plugin: &str, key: &str, value: Option<Value>) -> Result<(), String> {

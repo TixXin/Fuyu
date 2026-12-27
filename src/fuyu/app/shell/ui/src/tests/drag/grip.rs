@@ -142,3 +142,64 @@ fn swipes_on_either_side_of_a_grip_do_not_add_up(cx: &mut TestAppContext) {
     swipe(&mut desk, -45.0);
     assert_eq!(desk.bench.active().as_deref(), Some("b"));
 }
+
+#[gpui::test]
+fn a_floating_panel_pulled_from_above_keeps_its_bottom_and_remembers_its_new_place(cx: &mut TestAppContext) {
+    let mut desk = desktop_with(cx, IslandSettings::default(), Some(Position::at(550, 300)));
+    desk.unfold();
+    let before = desk.shown();
+    let at = (before.0 as i32 + 100, before.1 as i32 + 4);
+    desk.move_to(at);
+    desk.bench.wait(250);
+    desk.down(at);
+    desk.carry((at.0, at.1 - 60));
+    let during = desk.shown();
+    assert_eq!((during.1, during.3), (before.1 - 60.0, before.3));
+    assert!(desk.told().is_empty());
+    desk.up();
+    assert_eq!(desk.shown(), during);
+    assert_eq!(desk.told().last().copied().flatten().map(|position| position.y), Some(240));
+    assert_eq!(desk.bench.host.sizes.take().len(), 1);
+
+    let corner = (during.2 as i32 - 4, during.1 as i32 + 4);
+    desk.down(corner);
+    desk.carry((corner.0 + 40, corner.1 + 40));
+    desk.up();
+    let after = desk.shown();
+    assert_eq!((after.1, after.3), (during.1 + 40.0, during.3));
+    assert_eq!(after.2 - after.0, during.2 - during.0 + 80.0);
+}
+
+#[gpui::test]
+fn a_panel_at_the_top_edge_has_no_grip_above(cx: &mut TestAppContext) {
+    let mut desk = desktop(cx);
+    desk.unfold();
+    let shown = desk.shown();
+    let at = (shown.0 as i32 + 4, shown.1 as i32 + 4);
+    desk.move_to(at);
+    desk.bench.wait(100);
+    desk.down((shown.0 as i32 + 16, shown.1 as i32 + 4));
+    assert!(!desk.bench.ask(|island, _, _| island.resizing()));
+    desk.up();
+}
+
+#[gpui::test]
+fn a_panel_opened_by_hover_stays_and_can_be_pulled_from_just_outside(cx: &mut TestAppContext) {
+    let mut desk = desktop(cx);
+    desk.bench.ask(|island, window, cx| island.unfold(app_shell_core::open::session::OpenedBy::Hover, window, cx));
+    desk.bench.wait(1_000);
+    let shown = desk.shown();
+    let middle = (shown.1 + 90.0) as i32;
+    desk.move_to((shown.2 as i32 - 100, middle));
+    let at = (shown.2 as i32 + 8, middle);
+    desk.move_to(at);
+    desk.bench.wait(1_000);
+    assert_eq!(desk.bench.face(), crate::Face::Panel);
+    desk.down(at);
+    desk.carry((at.0 + 20, at.1));
+    desk.up();
+    assert_eq!(desk.shown().2 - desk.shown().0, shown.2 - shown.0 + 40.0);
+    desk.move_to((at.0 + 60, middle));
+    desk.bench.wait(1_000);
+    assert_eq!(desk.bench.face(), crate::Face::Bar);
+}

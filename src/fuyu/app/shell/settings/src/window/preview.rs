@@ -51,8 +51,6 @@ impl SettingsWindow {
             .rounded(px((self.island.corner_radius as f32).min(24.0)))
             .bg(colors.base)
             .text_color(colors.text)
-            .child(spot(Word::PreviewPulse, LOOK, "look/pulse")
-                .child(div().size(px(8.0)).rounded_full().bg(colors.pulse)))
             .child(spot(Word::PreviewFont, LOOK, "look/font")
                 .text_size(unit(14.0 * theme.font_scale))
                 .child(say(("浮屿", "Fuyu"), self.lang)))

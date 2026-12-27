@@ -56,6 +56,22 @@ fn duplicate_names_use_only_the_selected_pair_even_after_reordering() {
 }
 
 #[test]
+fn the_bell_stays_off_the_island_until_it_is_switched_on() {
+    let snapshot = Snapshot::default();
+    let fields = sections(&snapshot, Lang::Zh).remove(0).fields;
+    let bell = fields.iter().find(|field| field.key == BELL).unwrap();
+    assert_eq!(bell.control.value(), Some(Value::Flag(false)));
+    let home = tempfile::tempdir().unwrap();
+    let desk = Desk::new(Preferences::open(home.path().join("settings.json")).0);
+    let target = Setting::from_field(BELL, &Value::Flag(true), &snapshot).unwrap();
+    let change = Change { from: Snapshot::read(&desk).raw.unwrap(), target, undo: false };
+    assert_eq!(change.original(), Setting::Bell(false));
+    let (result, after) = change.run(&desk);
+    assert_eq!(result, Ok(NoticeSave::Saved));
+    assert!(after.values.quiet_button && !after.values.paused);
+}
+
+#[test]
 fn panel_time_is_an_independent_integer_and_is_not_sent_when_switching_styles() {
     let mut snapshot = Snapshot::default();
     assert!(Setting::from_field(SECONDS, &Value::Number(5.0), &snapshot).is_none());
@@ -234,6 +250,29 @@ fn failed_writes_remain_actionable_after_a_refresh_and_never_claim_success() {
     assert!(!fields.iter().any(|f| f.key == SECONDS));
     assert!(fields.iter().any(|f| f.title.contains(Word::NoticeDurationFirst.text(Lang::En))));
     assert_eq!(desk.notices().0.panel_seconds, 8);
+}
+
+#[test]
+fn two_changes_are_undone_from_the_latest_to_the_first() {
+    let home = tempfile::tempdir().unwrap();
+    let desk = Desk::new(Preferences::open(home.path().join("settings.json")).0);
+    let mut page = Page::default();
+    for (key, target) in [(PAUSED, Setting::Paused(true)), (MODE, Setting::Mode(Mode::Panel))] {
+        let change = Change { from: Snapshot::read(&desk).raw.unwrap(), target, undo: false };
+        let (result, after) = change.run(&desk);
+        page.attempts.insert(key.into(), Attempt { change, result: None, confirmed: false });
+        page.received(&key.into(), result, &after);
+    }
+    for expected in [MODE, PAUSED] {
+        let (key, change) = page.undo.clone().unwrap();
+        assert_eq!(key, expected);
+        let (result, after) = change.run(&desk);
+        assert_eq!(result, Ok(NoticeSave::Saved));
+        page.attempts.insert(key.clone(), Attempt { change, result: None, confirmed: false });
+        page.received(&key, result, &after);
+    }
+    assert!(page.undo.is_none() && page.older.is_empty());
+    assert_eq!(desk.notices().0, Default::default());
 }
 
 #[test]

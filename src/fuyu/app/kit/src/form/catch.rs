@@ -144,7 +144,7 @@ impl Form {
         match (mine, &field.control) {
             (Some(listening), _) => listening.trouble.map(|word| naming(word.text(theme.lang))).unwrap_or_default(),
             (None, Control::Shortcut { trouble, .. }) => trouble.clone(),
-            _ => SharedString::default(),
+            _ => field.wrong.clone(),
         }
     }
 

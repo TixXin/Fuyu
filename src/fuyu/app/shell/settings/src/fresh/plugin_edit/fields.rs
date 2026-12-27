@@ -5,10 +5,10 @@ use app_kit::{
     form::{Control, Field, FormSpec, Section, Value},
     text::{Span, Text},
 };
-use fuyu_api::Words;
+use fuyu_api::{Setting, Words};
 use gpui::{Context, IntoElement, SharedString, Window};
 
-use super::{Error, FreshSettings, Input, Word, ordinary, pages, spec};
+use super::{Error, FreshSettings, Given, Input, Json, Word, ordinary, pages, secrets::is_secret, spec};
 
 const RELOAD: &str = " reload ";
 
@@ -26,7 +26,8 @@ pub(super) fn message(error: Error) -> Word {
     }
 }
 
-fn display(control: &mut Control, input: &Value) {
+fn display(control: &mut Control, input: &Given) {
+    let Given::Plain(input) = input else { return };
     match (control, input) {
         (Control::Toggle(now), Value::Flag(value)) => *now = *value,
         (Control::Number { value, .. } | Control::Slider { value, .. }, Value::Number(n)) => *value = *n,
@@ -44,21 +45,32 @@ fn display(control: &mut Control, input: &Value) {
     }
 }
 
+enum Content {
+    Hidden,
+    Control(Box<Control>),
+    Table(Box<Setting>, Json),
+}
+
 pub(super) struct Draft {
     page: SharedString,
     title: Words,
-    control: Option<Control>,
+    content: Content,
 }
 
 impl From<Input> for Draft {
     fn from(input: Input) -> Self {
         let target = input.target;
-        let control = (!target.path()).then(|| {
-            let mut control = target.row.control;
-            display(&mut control, &input.value);
-            control
-        });
-        Self { page: target.page, title: target.field.title, control }
+        let (page, title) = (target.page.clone(), target.field.title.clone());
+        let content = match input.value {
+            Given::Table(table) => Content::Table(Box::new(target.field), table),
+            Given::Plain(_) if target.path() => Content::Hidden,
+            value => {
+                let mut control = target.row.control;
+                display(&mut control, &value);
+                Content::Control(Box::new(control))
+            }
+        };
+        Self { page, title, content }
     }
 }
 
@@ -82,14 +94,28 @@ fn read_only(control: Option<&Control>, lang: Lang, tone: Tone) -> Control {
         Some(Value::Many(items)) => items.into_iter().map(label).collect::<Vec<_>>().join(" · ").into(),
         None => return status(Word::PluginEditEmpty),
     };
+    written(text, tone)
+}
+
+fn written(text: SharedString, tone: Tone) -> Control {
     Control::Custom(Rc::new(move |_, _| {
         Text::plain("review", text.clone()).paint(tone).selectable(true).into_any_element()
     }))
 }
 
+fn table_read_only(field: &Setting, table: &Json, lang: Lang, tone: Tone) -> Control {
+    let text = spec::table::written_out(field, table, lang);
+    if text.is_empty() { Control::Status { text: Word::PluginEditEmpty.shared(lang), tone } } else { written(text, tone) }
+}
+
 impl Draft {
     fn row(&self, key: &str, lang: Lang) -> Field {
-        Field::new(format!(" draft {key}"), spec::said(&self.title, lang), read_only(self.control.as_ref(), lang, Tone::Warn))
+        let control = match &self.content {
+            Content::Hidden => read_only(None, lang, Tone::Warn),
+            Content::Control(control) => read_only(Some(control), lang, Tone::Warn),
+            Content::Table(field, table) => table_read_only(field, table, lang, Tone::Warn),
+        };
+        Field::new(format!(" draft {key}"), spec::said(&self.title, lang), control)
     }
 }
 
@@ -141,6 +167,7 @@ impl FreshSettings {
     pub(in crate::fresh) fn plugin_fields(&mut self, made: &mut FormSpec, lang: Lang) {
         let mut errors = self.plugin_errors();
         let state = &mut self.plugin_edit;
+        state.lang = lang;
         state.fields.clear();
         for section in &mut made.sections {
             let mut last_known = false;
@@ -149,25 +176,36 @@ impl FreshSettings {
                 if key == spec::RETRY && errors.contains_key(plugin) {
                     return false;
                 }
-                if row.control.value().is_none() { return true; }
                 let Some(entry) = self.known.facts.entries.iter().find(|entry| entry.plugin == plugin) else {
                     return true;
                 };
                 let Some(field) = entry.settings.iter().find(|s| s.key == key) else { return true };
-                if !ordinary(field) {
+                let (table, secret) = (matches!(row.control, Control::Records { .. }), is_secret(field));
+                if !secret && !table && row.control.value().is_none() { return true; }
+                if !secret && !ordinary(field) {
                     row.blocked = Word::PluginEditLocked.shared(lang);
                     return true;
                 }
                 let source = self.known.plugins.get(plugin);
                 let problem = match source {
-                    Some(Ok(owner)) if owner.confirmed.values().contains_key(key) => None,
+                    Some(Ok(owner)) if secret || owner.confirmed.values().contains_key(key) => None,
                     Some(Err(error)) => Some(*error),
                     _ => Some(Error::Unavailable),
                 };
                 if let Some(reason) = problem {
                     errors.entry(plugin.to_owned()).or_insert(message(reason));
                 }
-                if state.failed.contains_key(plugin) {
+                let is_off = state.failed.contains_key(plugin) || problem.is_some();
+                if secret && is_off {
+                    row.control = Control::Status { text: Word::PluginEditLocked.shared(lang), tone: Tone::Dim };
+                } else if secret {
+                    state.show_secret(row, lang);
+                } else if table && (is_off || !row.blocked.is_empty()) {
+                    last_known |= state.failed.contains_key(plugin);
+                    row.wrong = SharedString::default();
+                    row.control = table_read_only(field, entry.now(field), lang, Tone::Plain);
+                    if problem.is_some() { row.blocked = Word::PluginEditLocked.shared(lang); }
+                } else if state.failed.contains_key(plugin) {
                     last_known = true;
                     row.default = None;
                     row.control = read_only(Some(&row.control), lang, Tone::Plain);

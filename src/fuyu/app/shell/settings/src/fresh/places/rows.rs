@@ -4,14 +4,19 @@ use app_kit::{
     Lang,
     switch_table::{Switch, SwitchRow},
 };
+use app_shell_core::pages::layout::{Dock, Sides};
 use gpui::SharedString;
 
-use crate::{Card, Offer, Word, desktop, fresh::known::Known, island, spec::said, tray, window::hits::Query};
+use crate::{Card, Offer, Word, desktop, fresh::known::Known, island, spec::said, tray, window::hits::Query, wings};
 
 pub(super) const BAR: &str = "bar";
 pub(super) const PAGES: &str = "pages";
+pub(super) const WINGS: &str = "wings";
 pub(super) const WIDGETS: &str = "widgets";
 pub(super) const TRAY: &str = "tray";
+pub(in crate::fresh) const OWN: [&str; 4] = [BAR, PAGES, WIDGETS, TRAY];
+
+const SIDES: [(&str, Dock, Word); 2] = [("left", Dock::Left, Word::PlacesLeft), ("right", Dock::Right, Word::PlacesRight)];
 
 pub(super) struct Made {
     pub(super) rows: Vec<SwitchRow>,
@@ -23,7 +28,7 @@ pub(super) struct Made {
 struct Owned {
     from: SharedString,
     words: [String; 2],
-    cells: [Vec<Switch>; 4],
+    cells: BTreeMap<&'static str, Vec<Switch>>,
 }
 
 pub(in crate::fresh) fn owner(key: &str, cards: &[Card]) -> String {
@@ -34,36 +39,85 @@ pub(in crate::fresh) fn owner(key: &str, cards: &[Card]) -> String {
     )
 }
 
-fn switch(known: &Known, way: usize, offer: &Offer, lang: Lang) -> Switch {
-    let now = &known.island;
-    let on = match way {
-        0 => island::is_on_island(now, &offer.key),
-        1 => island::is_page_on(now, &offer.key),
-        2 => desktop::is_on(&known.desktop, &offer.key),
-        _ => known.tray.cards.contains(&offer.key),
-    };
-    let blocked = match way {
-        1 if on && known.facts.pages.iter().filter(|page| island::is_page_on(now, &page.key)).count() <= 1 => Some(Word::PlacesKeepOne),
-        2 if !on && known.desktop.cards.is_full() => Some(Word::PlacesDeskFull),
-        3 if !on && tray::is_full(&known.tray, &known.tray_cards) => Some(Word::PlacesTrayFull),
-        _ => None,
-    };
-    let title = Some(said(&offer.title, lang)).filter(|title| !title.is_empty()).unwrap_or_else(|| offer.name(lang));
-    let made = Switch::new(offer.key.clone(), title, on);
-    match blocked {
-        Some(word) => made.blocked(word.shared(lang)),
-        None => made,
+pub(super) fn columns(known: &Known) -> Vec<&'static str> {
+    let has_wings = wings::is_on(&known.wings) && !known.facts.pages.is_empty();
+    [BAR, PAGES, WINGS, WIDGETS, TRAY].into_iter().filter(|way| *way != WINGS || has_wings).collect()
+}
+
+pub(super) fn dock_named(side: &str) -> Dock {
+    SIDES.iter().find(|(id, ..)| *id == side).map_or(Dock::Top, |(_, dock, _)| *dock)
+}
+
+pub(super) fn side_of(key: &str) -> Option<(Dock, &str)> {
+    let (side, page) = key.split_once(':')?;
+    Some((dock_named(side), page)).filter(|(dock, _)| *dock != Dock::Top)
+}
+
+fn sides(known: &Known) -> Sides {
+    Sides { left: known.wings.left.on, right: known.wings.right.on }
+}
+
+pub(super) fn docked(known: &Known, page: &str) -> Dock {
+    known.island.layout.dock(page, sides(known))
+}
+
+fn is_on_top(known: &Known, page: &str) -> bool {
+    island::is_page_on(&known.island, page) && docked(known, page) == Dock::Top
+}
+
+fn offers<'a>(known: &'a Known, way: &str) -> Vec<&'a Offer> {
+    let facts = &known.facts;
+    match way {
+        BAR => facts.bar.iter().collect(),
+        PAGES | WINGS => facts.pages.iter().collect(),
+        WIDGETS => facts.widgets.iter().collect(),
+        _ => known.tray_cards.iter().collect(),
     }
 }
 
-pub(in crate::fresh) fn of(known: &Known, plugin: &str, lang: Lang) -> [Vec<Switch>; 4] {
-    let facts = &known.facts;
-    let lists: [&[Offer]; 4] = [&facts.bar, &facts.pages, &facts.widgets, &known.tray_cards];
-    let mut made: [Vec<Switch>; 4] = Default::default();
-    for (way, offers) in lists.into_iter().enumerate() {
-        made[way].extend(offers.iter().filter(|offer| owner(&offer.key, &facts.cards) == plugin).map(|offer| switch(known, way, offer, lang)));
+fn switches(known: &Known, way: &str, offer: &Offer, lang: Lang) -> Vec<Switch> {
+    let key = &offer.key;
+    let title = Some(said(&offer.title, lang)).filter(|title| !title.is_empty()).unwrap_or_else(|| offer.name(lang));
+    if way == WINGS {
+        let is_shown = island::is_page_on(&known.island, key);
+        let is_there = |dock: Dock| if dock == Dock::Left { known.wings.left.on } else { known.wings.right.on };
+        let own = |offer: &Offer| owner(&offer.key, &known.facts.cards);
+        let mine = own(offer);
+        let is_alone = known.facts.pages.iter().filter(|page| own(page) == mine).count() == 1;
+        return SIDES.into_iter().filter(|(_, dock, _)| is_there(*dock)).map(|(id, dock, word)| {
+            let side = word.text(lang);
+            let title = if is_alone { side.to_owned() } else { format!("{title} · {side}") };
+            Switch::new(format!("{id}:{key}"), title, is_shown && docked(known, key) == dock)
+        }).collect();
     }
-    made
+    let (on, blocked) = match way {
+        BAR => (island::is_on_island(&known.island, key), None),
+        PAGES => {
+            let on = is_on_top(known, key);
+            let is_last = on && known.facts.pages.iter().filter(|page| is_on_top(known, &page.key)).count() <= 1;
+            (on, is_last.then_some(Word::PlacesKeepOne))
+        }
+        WIDGETS => {
+            let on = desktop::is_on(&known.desktop, key);
+            (on, (!on && known.desktop.cards.is_full()).then_some(Word::PlacesDeskFull))
+        }
+        _ => {
+            let on = known.tray.cards.contains(key);
+            (on, (!on && tray::is_full(&known.tray, &known.tray_cards)).then_some(Word::PlacesTrayFull))
+        }
+    };
+    let made = Switch::new(key.clone(), title, on);
+    vec![match blocked {
+        Some(word) => made.blocked(word.shared(lang)),
+        None => made,
+    }]
+}
+
+pub(in crate::fresh) fn of(known: &Known, plugin: &str, lang: Lang) -> [Vec<Switch>; 4] {
+    OWN.map(|way| {
+        let own = offers(known, way).into_iter().filter(|offer| owner(&offer.key, &known.facts.cards) == plugin);
+        own.flat_map(|offer| switches(known, way, offer, lang)).collect()
+    })
 }
 
 fn matches(row: &SwitchRow, [zh, en]: &[String; 2], query: &mut Query) -> bool {
@@ -73,21 +127,21 @@ fn matches(row: &SwitchRow, [zh, en]: &[String; 2], query: &mut Query) -> bool {
 
 pub(super) fn made(known: &Known, mut query: Option<Query>, lang: Lang, order: impl Fn(&str) -> String) -> Made {
     let facts = &known.facts;
-    let lists: [&[Offer]; 4] = [&facts.bar, &facts.pages, &facts.widgets, &known.tray_cards];
     let mut owners: BTreeMap<String, Owned> = BTreeMap::new();
-    for (way, offers) in lists.into_iter().enumerate() {
-        for offer in offers {
+    let ways = columns(known);
+    for &way in &ways {
+        for offer in offers(known, way) {
             let owned = owners.entry(owner(&offer.key, &facts.cards)).or_default();
             if owned.from.is_empty() {
                 owned.from = said(&offer.from, lang);
                 owned.words = [offer.from.zh.clone(), offer.from.en.clone()];
             }
-            owned.cells[way].push(switch(known, way, offer, lang));
+            owned.cells.entry(way).or_default().extend(switches(known, way, offer, lang));
         }
     }
     let rest = facts.cards.iter().filter(|card| !owners.contains_key(&card.plugin)).count();
     let mut names = BTreeMap::new();
-    let mut rows: Vec<_> = owners.into_iter().map(|(plugin, owned)| {
+    let mut rows: Vec<_> = owners.into_iter().map(|(plugin, mut owned)| {
         let card = facts.card(&plugin);
         names.insert(SharedString::from(plugin.clone()), card.map_or(owned.words, |card| [card.title.zh.clone(), card.title.en.clone()]));
         let title = card.map(|card| said(&card.title, lang)).filter(|title| !title.is_empty())
@@ -95,7 +149,7 @@ pub(super) fn made(known: &Known, mut query: Option<Query>, lang: Lang, order: i
             .unwrap_or_else(|| plugin.clone().into());
         let icon = card.and_then(|card| card.icon.clone()).unwrap_or_else(|| "app-window".into());
         let row = SwitchRow::new(plugin, title).icon(icon).opens(card.is_some());
-        owned.cells.into_iter().fold(row, SwitchRow::cell)
+        ways.iter().fold(row, |row, way| row.cell(owned.cells.remove(way).unwrap_or_default()))
     }).collect();
     let all = rows.len();
     rows.retain(|row| query.as_mut().is_none_or(|query| matches(row, &names[&row.id], query)));
@@ -139,5 +193,26 @@ mod tests {
         assert_eq!(bar.iter().map(|switch| switch.id.as_ref()).collect::<Vec<_>>(), ["demo/timer#left"]);
         assert_eq!((pages.len(), widgets.len(), tray.len()), (1, 0, 0));
         assert!(!pages[0].blocked.is_empty());
+    }
+
+    #[test]
+    fn a_page_on_a_side_is_not_on_the_island_too() {
+        let mut known = Known::default();
+        known.facts.cards = vec![card("demo/timer")];
+        known.facts.pages = vec![crate::tests::source::offer("demo/timer#a"), crate::tests::source::offer("demo/timer#b")];
+        known.island.layout.set_dock("demo/timer#a", Dock::Right);
+        let on = |known: &Known, way: &str| -> Vec<String> {
+            let rows = made(known, None, Lang::En, str::to_owned).rows;
+            let at = columns(known).iter().position(|one| *one == way).unwrap();
+            rows[0].cells[at].iter().filter(|switch| switch.on).map(|switch| switch.id.to_string()).collect()
+        };
+        assert_eq!(columns(&known), OWN);
+        assert_eq!(on(&known, PAGES), ["demo/timer#a", "demo/timer#b"]);
+        known.wings.right.on = true;
+        assert_eq!(on(&known, PAGES), ["demo/timer#b"]);
+        assert_eq!(on(&known, WINGS), ["right:demo/timer#a"]);
+        assert_eq!(side_of("right:demo/timer#a"), Some((Dock::Right, "demo/timer#a")));
+        known.island.layout.set_hidden("demo/timer#a", true);
+        assert!(on(&known, WINGS).is_empty());
     }
 }

@@ -20,7 +20,7 @@ use gpui::{
     prelude::FluentBuilder,
 };
 
-use super::{FreshSettings, pages, panels::looks};
+use super::{FreshSettings, before::Before, pages, panels::looks};
 use crate::{
     Act, Doing, Source, Word,
     shop::{Going, Good, Hitch, Moved, Shop, Stock},
@@ -56,6 +56,8 @@ impl Kind {
         }
     }
 }
+
+pub(super) const BY_ITSELF: &str = "market/by-itself";
 
 pub(super) struct Market {
     kind: Kind,
@@ -115,7 +117,9 @@ fn on_its_way(good: &Good, lang: Lang) -> Option<AnyElement> {
     };
     let word = word.shared(lang);
     Some(match part {
-        Some(part) => Progress::new("going", word, Amount::Value(part)).size(Size::S).into_any_element(),
+        Some(part) => Stack::new("going").gap(Size::Xs)
+            .child(Text::plain("part", format!("{word} {:.0}%", part * 100.0)).size(Size::S).paint(Tone::Info))
+            .child(Progress::new("progress", word, Amount::Value(part)).size(Size::S)).into_any_element(),
         None => Text::plain("going", word).size(Size::S).paint(Tone::Info).into_any_element(),
     })
 }
@@ -182,7 +186,7 @@ impl FreshSettings {
                     }
                     this.changes += 1;
                     this.send(Box::new(move |source| source.update_by_itself(on).map(|()| None)), cx);
-                    cx.notify();
+                    this.remember(BY_ITSELF.into(), Word::ShopByItself.shared(lang), Some(Before::Market { beta_of: None, on: !on }), cx);
                 });
             });
         let checked = shop.checked.map(|at| Stack::new("checked").across().gap(Size::Xs)
@@ -234,6 +238,11 @@ impl FreshSettings {
             (None, _) => Word::ShopInstall,
             (Some(_), true) => Word::ShopUpdate,
             (Some(_), false) => return None,
+        };
+        let word = match good.going {
+            Some(Going::Downloading(_)) => Word::GoingDownloading,
+            Some(Going::Installing) => Word::GoingInstalling,
+            _ => word,
         };
         let (this, plugin, also_moved) = (cx.weak_entity(), good.id.clone(), good.moved.is_some());
         Some(Button::new("put", word.shared(lang))
@@ -312,9 +321,10 @@ impl FreshSettings {
                         good.beta = on;
                     }
                     this.changes += 1;
+                    let before = Before::Market { beta_of: Some(plugin.clone()), on: !on };
+                    this.remember(format!("market/beta {plugin}").into(), Word::ShopBeta.shared(lang), Some(before), cx);
                     this.send(Box::new(move |source| source.take_betas(&plugin, on).map(|()| None)), cx);
                     this.reload(cx);
-                    cx.notify();
                 });
             })
         });

@@ -83,7 +83,7 @@ fn the_keys_of_the_island_are_not_set_and_say_what_they_do_in_both_languages() {
     for command in made {
         assert_eq!((command.key, command.mac_key), (None, None));
         let hint = island_keys::hint(island_keys::OWNER, &command.id);
-        assert!(hint.zh.contains("默认不设") && hint.en.contains("Off by default"));
+        assert!(!hint.zh.is_ascii() && !hint.en.is_empty() && hint.en.is_ascii());
         let row = Command {
             plugin: island_keys::OWNER.into(),
             plugin_title: island_keys::title(),

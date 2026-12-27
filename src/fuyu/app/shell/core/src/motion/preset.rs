@@ -10,14 +10,15 @@ use crate::number::round_half_up;
 
 pub const MIN_SPEED: f64 = 0.5;
 pub const MAX_SPEED: f64 = 2.0;
+const USUAL_SPEED: f64 = 1.5;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Preset {
-    #[default]
     Unified,
     Pop,
     Lively,
+    #[default]
     Spring,
     Snappy,
     Soft,
@@ -66,7 +67,7 @@ impl Default for MotionSettings {
         Self {
             preset: Preset::default(),
             bounce: Bounce::default(),
-            speed: 1.0,
+            speed: USUAL_SPEED,
             reduced: false,
         }
     }

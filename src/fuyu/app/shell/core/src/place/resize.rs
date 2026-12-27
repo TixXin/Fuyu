@@ -1,12 +1,16 @@
 use super::{Area, Edge};
-use crate::number::round_half_up;
+use crate::{number::round_half_up, open::linger::Bounds};
 
 pub const FREE_SNAP: f64 = 10.0;
 pub const PRESET_SNAP: f64 = 28.0;
-pub const EDGE_DWELL: std::time::Duration = std::time::Duration::from_millis(180);
+pub const EDGE_DWELL: std::time::Duration = std::time::Duration::from_millis(80);
 const MIN_GAP: f64 = 40.0;
 const EDGE: f64 = 10.0;
 const OUTSIDE: f64 = 4.0;
+const REACH: f64 = 12.0;
+const NEARBY: f64 = 80.0;
+const CLEAR: f64 = 40.0;
+const QUIET: f64 = 0.55;
 const CORNER_WIDTH: f64 = 26.0;
 const CORNER_HEIGHT: f64 = 22.0;
 const GRAB_ZONE: f64 = 40.0;
@@ -144,6 +148,30 @@ pub fn snap_preset(width: f64, height: f64, presets: &[Preset]) -> Option<Preset
         .copied()
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Guide<T> {
+    pub of: T,
+    pub strength: f64,
+    pub on: bool,
+}
+
+fn guides<T: Copy>(all: &[T], is_usual: impl Fn(&T) -> bool, away: impl Fn(&T) -> f64) -> Vec<Guide<T>> {
+    let made = |of: &T, strength| Guide { of: *of, strength, on: away(of) < 0.5 };
+    let usual = all.iter().find(|one| is_usual(one)).map(|one| made(one, QUIET));
+    let nearest = all.iter().filter(|one| !is_usual(one)).min_by(|a, b| away(a).total_cmp(&away(b)));
+    let near = nearest.filter(|one| away(one) < NEARBY).map(|one| made(one, ((NEARBY - away(one)) / CLEAR).min(1.0)));
+    usual.into_iter().chain(near).collect()
+}
+
+pub fn detent_guides(value: f64, detents: &[Detent]) -> Vec<Guide<Detent>> {
+    guides(detents, |detent| detent.stop == Stop::Usual, |detent| (detent.at - value).abs())
+}
+
+pub fn preset_guides(width: f64, height: f64, presets: &[Preset]) -> Vec<Guide<Preset>> {
+    let away = |preset: &Preset| (preset.width - width).hypot(preset.height - height);
+    guides(presets, |preset| preset.size == PresetSize::Usual, away)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Handle {
     Left,
@@ -152,6 +180,9 @@ pub enum Handle {
     LeftCorner,
     RightCorner,
     Grab,
+    Top,
+    TopLeft,
+    TopRight,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -165,13 +196,36 @@ pub enum Pointer {
 
 impl Handle {
     pub fn waits(self) -> bool {
-        matches!(self, Self::Left | Self::Right | Self::Free)
+        matches!(self, Self::Left | Self::Right | Self::Free | Self::Top)
+    }
+
+    pub fn lifts(self) -> bool {
+        matches!(self, Self::Top | Self::TopLeft | Self::TopRight)
+    }
+
+    pub fn is_corner(self) -> bool {
+        matches!(self, Self::LeftCorner | Self::RightCorner | Self::TopLeft | Self::TopRight)
+    }
+
+    pub fn is_left(self) -> bool {
+        matches!(self, Self::Left | Self::LeftCorner | Self::TopLeft)
+    }
+
+    pub fn across_from(self) -> Self {
+        match self {
+            Self::Top => Self::Free,
+            Self::TopLeft => Self::LeftCorner,
+            Self::TopRight => Self::RightCorner,
+            other => other,
+        }
     }
 
     pub fn pointer(self, flipped: bool) -> Pointer {
         match (self, flipped) {
             (Self::Grab, _) => Pointer::Move,
-            (Self::Free, _) => Pointer::Upright,
+            (Self::Free | Self::Top, _) => Pointer::Upright,
+            (Self::TopLeft, _) => Pointer::Falling,
+            (Self::TopRight, _) => Pointer::Rising,
             (Self::Left | Self::Right, _) => Pointer::Sideways,
             (Self::LeftCorner, false) | (Self::RightCorner, true) => Pointer::Rising,
             (Self::LeftCorner, true) | (Self::RightCorner, false) => Pointer::Falling,
@@ -182,12 +236,29 @@ impl Handle {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Grips {
     Bar,
-    Panel { flipped: bool, wall: Option<Edge> },
+    Panel { flipped: bool, wall: Option<Edge>, both: bool },
 }
 
 impl Grips {
     pub fn flipped(self) -> bool {
         matches!(self, Self::Panel { flipped: true, .. })
+    }
+
+    pub fn reach(self) -> Bounds {
+        let Self::Panel { flipped, wall, both } = self else { return Bounds::default() };
+        let side = |reaches: bool| if reaches { REACH } else { 0.0 };
+        Bounds {
+            left: side(wall != Some(Edge::Left)),
+            top: side(flipped || both),
+            right: side(wall != Some(Edge::Right)),
+            bottom: side(!flipped),
+        }
+    }
+
+    pub fn pulled_in(self, (x, y): (f64, f64), (width, height): (f64, f64)) -> Option<(f64, f64)> {
+        let reach = self.reach();
+        let near = (-reach.left..width + reach.right).contains(&x) && (-reach.top..height + reach.bottom).contains(&y);
+        near.then(|| (x.clamp(0.0, (width - 0.5).max(0.0)), y.clamp(0.0, (height - 0.5).max(0.0))))
     }
 
     fn free_top(self, height: f64, depth: f64) -> f64 {
@@ -199,13 +270,15 @@ impl Grips {
             Self::Bar => (None, 0.0),
             Self::Panel { wall, .. } => (wall, CORNER_HEIGHT.min(height)),
         };
+        let both = matches!(self, Self::Panel { both: true, .. });
         let left = wall != Some(Edge::Left);
         let right = wall != Some(Edge::Right);
         let inset = CORNER_WIDTH.min(width / 2.0);
         let strip = EDGE.min(inset);
         let depth = EDGE.min(height);
-        let side_top = if self.flipped() { corner } else { 0.0 };
-        let side = |x| Area::new(x, side_top, strip, height - corner);
+        let side_top = if self.flipped() || both { corner } else { 0.0 };
+        let corners = if both { 2.0 * corner } else { corner };
+        let side = |x| Area::new(x, side_top, strip, height - corners);
         let knob = |x| Area::new(x, self.free_top(height, corner), inset, corner);
         let grab = GRAB_WIDTH.min(width - 2.0 * inset);
         let middle = (width - grab) / 2.0;
@@ -219,6 +292,9 @@ impl Grips {
             (panel, Handle::Free, free(inset, middle - inset)),
             (panel, Handle::Grab, free(middle, grab)),
             (panel, Handle::Free, free(middle + grab, middle - inset)),
+            (both && left, Handle::TopLeft, Area::new(0.0, 0.0, inset, corner)),
+            (both && right, Handle::TopRight, Area::new(width - inset, 0.0, inset, corner)),
+            (both, Handle::Top, Area::new(inset, 0.0, width - 2.0 * inset, depth)),
         ]
         .into_iter()
         .filter_map(|(enabled, handle, area)| {
@@ -270,7 +346,7 @@ pub fn panel_zone(at: (f64, f64), size: (f64, f64), flipped: bool) -> Zone {
         return Zone::default();
     }
     let (left, right) = (at.0, size.0 - at.0);
-    let grips = Grips::Panel { flipped, wall: None };
+    let grips = Grips::Panel { flipped, wall: None, both: false };
     let free = (at.1 - grips.free_top(size.1, 0.0)).abs();
     let off_middle = (at.0 - size.0 / 2.0).abs();
     let near = picked([
@@ -306,7 +382,7 @@ impl Pull {
         let side = match self.handle {
             Handle::Left | Handle::LeftCorner => -1.0,
             Handle::Right | Handle::RightCorner | Handle::Grab => 1.0,
-            Handle::Free => 0.0,
+            _ => 0.0,
         };
         let down = if self.flipped {
             self.from.1 - at.1

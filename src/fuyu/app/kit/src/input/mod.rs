@@ -40,6 +40,8 @@ pub struct InputSpec {
     pub escape_leaves: bool,
     pub max_chars: usize,
     pub disabled: bool,
+    pub sealed: bool,
+    pub wipes: bool,
     pub before: Option<Draw>,
     pub after: Option<Draw>,
 }
@@ -144,6 +146,11 @@ impl Input {
             return None;
         }
         self.spec.kind.tidy(&self.text(cx), &self.spec.limits).ok().filter(|text| *text != self.sent.as_ref()).map(Into::into)
+    }
+
+    pub(crate) fn held(&self, cx: &gpui::App) -> Option<SharedString> {
+        let text = self.settled(cx)?;
+        (!self.spec.disabled && !text.is_empty() && text != self.sent).then_some(text)
     }
 
     pub fn set_text(&mut self, text: impl Into<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
@@ -390,7 +397,7 @@ impl Render for Input {
                 .when(self.spec.disabled, |made| made.opacity(FADED))
                 .when_some(self.spec.before.clone(), |made, before| made.child(before(window, cx)))
                 .child(div().flex_1().min_w_0().cut().when(empty, |made| made.text_color(colors.faint)).child(shown))
-                .when(secret, |made| made.child(Icon::new("eye").size(Size::Xs)))
+                .when(secret && !self.spec.sealed, |made| made.child(Icon::new("eye").size(Size::Xs)))
                 .when(self.spec.kind == InputKind::Number, |made| made.child(self.steppers(&theme, cx)))
                 .when_some(self.spec.after.clone(), |made, after| made.child(after(window, cx)))
                 .into_any_element();
@@ -399,7 +406,7 @@ impl Render for Input {
         let secret = self.spec.kind == InputKind::Password;
         dress(&self.state, &theme, &self.spec.name, &self.spec.placeholder, secret, cx);
         let off = self.spec.disabled;
-        let masked = secret && !self.shown;
+        let masked = secret && (!self.shown || self.spec.sealed);
         if std::mem::replace(&mut self.applied, (off, masked)) != (off, masked) {
             self.state.update(cx, |state, cx| {
                 state.set_disabled(off, cx);
@@ -417,7 +424,17 @@ impl Render for Input {
         });
         let numeric = matches!(self.spec.kind, InputKind::Number | InputKind::Time);
         let (before, after) = (self.spec.before.clone(), self.spec.after.clone());
-        let eye = secret.then(|| {
+        let wipe = (self.spec.wipes && !off && !self.text(cx).is_empty()).then(|| {
+            let this = cx.entity().downgrade();
+            Button::icon_only("wipe", "x", format!("{} {}", Word::Clear.text(theme.lang), self.spec.name)).size(Size::Xs).on_press(move |window, cx| {
+                let _ = this.update(cx, |this, cx| {
+                    this.set_text("", window, cx);
+                    this.focus(window, cx);
+                    cx.emit(InputSent::Text(SharedString::default()));
+                });
+            })
+        });
+        let eye = (secret && !self.spec.sealed).then(|| {
             let this = cx.entity().downgrade();
             let (icon, word) = if self.shown { ("eye-off", Word::HidePassword) } else { ("eye", Word::ShowPassword) };
             Button::icon_only("eye", icon, word.shared(theme.lang)).size(Size::Xs).disabled(off).on_press(move |_, cx| {
@@ -489,6 +506,7 @@ impl Render for Input {
                         None => Editor::new(&self.state).into_any_element(),
                     }))
                     .when(caps, |made| made.child(Icon::new("arrow-big-up").size(Size::S).paint(Tone::Warn)))
+                    .children(wipe)
                     .children(eye)
                     .when(self.spec.kind == InputKind::Number, |made| made.child(self.steppers(&theme, cx)))
                     .when_some(after, |made, after| made.child(div().flex_none().child(after(window, cx)))),

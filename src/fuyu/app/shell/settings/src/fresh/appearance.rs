@@ -14,7 +14,7 @@ use gpui::{AppContext, Context, Entity, SharedString, Window};
 
 use self::feedback::{Notice, Outcome};
 use self::values::Intent;
-use super::FreshSettings;
+use super::{FreshSettings, undo::MOST};
 use crate::{
     LookError, LookReceipt, LookSave, LookSnapshot, LookUndo, Source, Word, look,
     pages::LOOK, window::writes::Write,
@@ -134,6 +134,7 @@ pub(super) struct Page {
     moving: HashMap<SharedString, LookSnapshot>,
     typed: Option<Edit>,
     notices: Vec<Notice>,
+    older: Vec<Notice>,
 }
 
 impl Page {
@@ -150,6 +151,24 @@ impl Page {
     pub(super) fn reloaded(&mut self, look: &Snapshot) {
         self.reconcile(look, self.reading);
         self.reading = false;
+        if self.notices.is_empty() && let Some(at) = self.next_undo(look) {
+            self.notices.push(self.older.remove(at));
+        }
+    }
+
+    pub(super) fn set_all_aside(&mut self) {
+        self.set_aside(|_| true);
+    }
+
+    fn set_aside(&mut self, which: impl Fn(&Notice) -> bool) {
+        let saved = self.notices.extract_if(.., |prior| prior.is_saved() && which(prior));
+        self.older.extend(saved);
+        let extra = self.older.len().saturating_sub(MOST);
+        self.older.drain(..extra);
+    }
+
+    fn next_undo(&self, look: &Snapshot) -> Option<usize> {
+        self.older.iter().rposition(|prior| prior.can_undo(look))
     }
 
     fn reconcile(&mut self, look: &Snapshot, rechecking: bool) {
@@ -195,6 +214,9 @@ impl Page {
     fn receive(&mut self, mut notice: Notice, receipt: LookReceipt, edit: Option<Edit>, look: &mut Snapshot) {
         self.pending.remove(&notice.key);
         *look = receipt.latest.into();
+        if matches!(receipt.result, Ok(LookSave::Saved(_))) {
+            self.set_aside(|prior| prior.key == notice.key);
+        }
         self.reconcile(look, false);
         if let Some(edit) = &edit {
             notice.intent = Intent::edit(edit);
@@ -216,9 +238,11 @@ impl Page {
             Err(error) => Outcome::Error(error),
         };
         notice.review(look, false, self.fonts.is_some());
-        self.notices.retain(|prior| prior.key != notice.key && (
+        let stays = |prior: &Notice| prior.key != notice.key && (
             prior.outcome.problem() || notice.outcome.problem() && matches!(prior.outcome, Outcome::Saved(_))
-        ));
+        );
+        self.set_aside(|prior| !stays(prior));
+        self.notices.retain(stays);
         self.notices.push(notice);
     }
 }

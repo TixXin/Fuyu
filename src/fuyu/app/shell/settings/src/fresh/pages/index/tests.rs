@@ -1,9 +1,9 @@
-use app_kernel::Status;
+use app_kernel::{Preferences, Status};
 use fuyu_api::{PluginRuntime, SettingKind};
 use serde_json::json;
 
 use super::*;
-use crate::tests::{entry, setting, source::{card, command, offer}, words};
+use crate::{Desk, Source, tests::{entry, setting, source::{card, command, offer}, words}};
 
 fn results(known: &Known, lang: Lang, text: &str) -> Vec<NavItem> {
     let mut index = Index::read(known, lang, &SettingsLayout::default()).0;
@@ -148,7 +148,9 @@ fn items_on_the_island_are_one_change_that_restores_each_of_them() {
 
 #[test]
 fn every_field_of_the_old_window_has_a_place_here() {
-    let known = Known::default();
+    let home = tempfile::tempdir().unwrap();
+    let desk = Desk::new(Preferences::open(home.path().join("settings.json")).0);
+    let known = Known { look: desk.read_look().into(), ..Known::default() };
     let index = Index::read(&known, Lang::Zh, &SettingsLayout::default()).0;
     let now = known.now(Lang::Zh);
     for page in old::all().filter(|page| ![old::GENERAL, old::NOTICES, PLUGINS].contains(&page.id)) {

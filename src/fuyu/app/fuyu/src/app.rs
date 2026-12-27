@@ -40,6 +40,7 @@ use crate::{
     pins,
     places::{self, Places},
     plugins::Bridge,
+    plugin_secrets::Keychain,
     proxy::Password,
     revival::Mood,
     ring::{self, Bells, Desktop, Ring},
@@ -549,6 +550,7 @@ fn start_engine(engine: &Running, setup: Setup, settings: Arc<SettingsDesk>) -> 
         Ok(engine) => {
             settings.ready(engine.kernel());
             if let Some(secrets) = engine.secrets() {
+                settings.secrets_ready(Arc::new(Keychain(secrets.clone())));
                 settings.passwords_ready(Arc::new(Password { secrets, events }));
             }
             if let Some(stall) = engine.stall() {

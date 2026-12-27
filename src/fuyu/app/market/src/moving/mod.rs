@@ -11,11 +11,14 @@ use std::{
 use app_kernel::home::{LOCAL_LOCK, LOCK, POINTER, PREVIOUS_POINTER, Taken, taken, this_computer};
 use serde::{Deserialize, Serialize};
 
-use crate::backup::{
-    files,
-    names::first_clash,
-    scan::{Scene, leads_through_a_link, scan_for},
-    store::{Kept, SPARE},
+use crate::{
+    backup::{
+        files,
+        names::first_clash,
+        scan::{Scene, leads_through_a_link, scan_for},
+        store::{Kept, SPARE},
+    },
+    held,
 };
 use places::{is_inside, is_plain, is_same, overlap, parts, takes};
 
@@ -142,7 +145,7 @@ fn hold(folder: &Path) -> Result<File, Trouble> {
     let mut options = OpenOptions::new();
     let options = options.create(true).truncate(false).write(true);
     let file = options.open(&path).map_err(at(&path))?;
-    file.try_lock().map_err(|_| Trouble::InUse)?;
+    held::hold(&file).map_err(|_| Trouble::InUse)?;
     if taken(folder, &this_computer()) != Taken::Free {
         return Err(Trouble::InUse);
     }

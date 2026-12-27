@@ -78,6 +78,7 @@ pub(super) fn looks(word: Word, lang: Lang) -> InputSpec {
         placeholder: word.shared(lang),
         send: SendWhen::Every,
         max_chars: 100,
+        wipes: true,
         before: Some(draw(|_, _| Icon::new("search").size(Size::S).paint(Tone::Dim).into_any_element())),
         ..InputSpec::default()
     }
@@ -308,7 +309,6 @@ impl Panels {
         let about = pages::about(lang, &self.layout).mark(marks::of(&self.marks, pages::ABOUT_ID));
         let tail = (panel == Panel::Changed).then(|| self.restore_tail(cx)).flatten();
         let back = self.back.clone();
-        let (wipe, has_query) = (self.back.clone(), !self.query.is_empty());
         move |on_right, _, cx| {
             let down = results.clone();
             let search = search.clone().map(|search| {
@@ -326,12 +326,7 @@ impl Panels {
                             });
                         }
                     })
-                    .child(div().flex().items_center().gap(unit(4.0)).child(div().flex_1().min_w_0().child(search)).children(has_query.then(|| {
-                        let wipe = wipe.clone();
-                        Button::icon_only("wipe", "x", Word::ClearSearch.shared(lang)).style(ButtonStyle::Ghost).size(Size::S).on_press(move |window, cx| {
-                            let _ = wipe.update(cx, |this, cx| this.wipe_search(window, cx));
-                        })
-                    })))
+                    .child(div().flex().items_center().gap(unit(4.0)).child(div().flex_1().min_w_0().child(search)))
             });
             let below = match (nothing, &nav) {
                 (Some((kind, title, hint)), _) => div()
@@ -395,7 +390,7 @@ impl Panels {
                     let words = Word::Restored.text(lang).replace("{}", &undo.to_string());
                     div().w_full().flex().items_center().gap(theme.space(Size::S))
                         .child(div().flex_1().min_w_0().pl(theme.space(Size::S)).child(Text::plain("restored", words).size(Size::S).paint(Tone::Dim)))
-                        .child(Button::new("undo-restore", Word::UndoSetting.shared(lang)).size(Size::S).icon("undo-2").shortcut(keys).on_press(move |window, cx| {
+                        .child(Button::undo("undo-restore", Word::UndoSetting.shared(lang), keys).on_press(move |window, cx| {
                             let _ = one.update(cx, |this, cx| this.undo_restore(window, cx));
                         }))
                 }))
@@ -548,7 +543,7 @@ const MANY: usize = 10;
 fn alone(group: &NavSection) -> Option<NavItem> {
     let [item] = group.items.as_slice() else { return None };
     let label = match item.label.split_once('\n') {
-        Some((_, more)) if pages::field_of(&item.id).is_none() => format!("{}\n{more}", group.title).into(),
+        Some(_) if pages::field_of(&item.id).is_none() => item.label.clone(),
         _ if pages::field_of(&item.id).is_none() => group.title.clone(),
         Some((title, more)) => format!("{title}\n{} · {more}", group.title).into(),
         None => format!("{}\n{}", item.label, group.title).into(),

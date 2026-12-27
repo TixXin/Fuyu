@@ -97,7 +97,6 @@ pub(super) fn palette(plain: &Palette, spec: &Spec) -> Palette {
         info,
         focus: accent,
         selection: highlight(accent),
-        pulse: plain.pulse,
         mark: highlight(warn),
         shadow: plain.shadow,
     }

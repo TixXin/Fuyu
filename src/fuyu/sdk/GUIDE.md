@@ -1289,10 +1289,10 @@ fn main() {
 
 在插件的模块里写 `include!(concat!(env!("OUT_DIR"), "/settings.rs"));`。上例会生成 `GOAL`、`SOUND`、`UNIT`。调用 `GOAL.read(env)?` 得到 `i64`。只有缺键时才用清单默认值。没有默认值就报 `not-found`。
 
-- 能改的 `kind`：`toggle`、`number`、`slider`（要写 `min`、`max`）、`choice`、`multi`、`select`、`text`、`multiline`、`list`、`color`、`file`、`folder`、`hotkey`、`time`、`weekday`、`date`。只有 `password` 能写进清单但设置页上暂时改不了。
+- 能改的 `kind`：`toggle`、`number`、`slider`（要写 `min`、`max`）、`choice`、`multi`、`select`、`text`、`multiline`、`list`、`color`、`file`、`folder`、`hotkey`、`time`、`weekday`、`date`。`password` 只在新设置窗口里能填、换和清空，旧窗口还不行。
 - `weekday` 存的是数字数组，1 是周一、7 是周日，读成 `Vec<u8>`。
 - `settings_groups` 声明组，设置项的 `section` 填组 id。对象列表用 `kind = "list"`、`item_fields` 和指向文本列的 `id_key`。`env.try_setting::<Vec<T>>(键)` 能区分缺键和类型错误。
-- `password` 要写唯一的 `secret_id`，不填默认值。`options_from` 能声明动态候选。两者在主程序里的接入限制见第 16 节。
+- `password` 要写唯一的 `secret_id`，不填默认值。用户填的内容存进系统钥匙串，插件用 `secrets/v1` 按 `secret_id` 这个名字读，设置值里没有它；改了不会通知插件，用的时候现读。`options_from` 能声明动态候选。两者在主程序里的接入限制见第 16 节。
 - 可以写 `help = { zh, en }`、`min`、`max`、`systems = ["windows"]`。
 - 还没做好的设置写 `hidden = true`：设置页不显示它，键和存过的值留着，读到的还是存的值或默认值。
 - 改了之后调 `settings_changed`；看得见的页自动重画。
@@ -2621,4 +2621,4 @@ cx.run(async move {
 - 单行输入框没有日期选择和手动标红。日期可以用表单的 `Date` 或月历。
 - Markdown 不会替插件下载网络图片。单独的 `image` 节点支持符合第 4 节要求的 HTTPS 网址。
 - 插件不能主动开关弹层。提示条跟着页面显示。没查到全岛共用的提示条，也没查到任意块的右键菜单。
-- 设置页不能改 `password`，可以在自己的页面用表单的 `Secret`。没查到插件任意改写用户设置的接口。
+- 旧设置窗口不能改 `password`（新窗口可以），要在旧窗口也能填，就在自己的页面用表单的 `Secret`。没查到插件任意改写用户设置的接口。

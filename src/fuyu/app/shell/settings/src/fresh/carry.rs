@@ -135,6 +135,7 @@ impl FreshSettings {
             }
             Err(why) => self.say_carry(why, Tone::Warn, cx),
         }
+        self.scroll.scroll_to_bottom();
         cx.notify();
     }
 
@@ -204,7 +205,7 @@ impl FreshSettings {
         let import = Button::new("import", Word::CarryIn.shared(lang)).icon("download").on_press(move |_, cx| {
             let _ = load.update(cx, |this, cx| this.carry_in(cx));
         });
-        let undo = self.carry.before.is_some().then(|| Button::new("undo-carry", Word::UndoSetting.shared(lang)).size(Size::S).icon("undo-2").shortcut(self.undo_keys(UndoOf::Carry, cx)).on_press(move |_, cx| {
+        let undo = self.carry.before.is_some().then(|| Button::undo("undo-carry", Word::UndoSetting.shared(lang), self.undo_keys(UndoOf::Carry, cx)).on_press(move |_, cx| {
             let _ = back.update(cx, |this, cx| {
                 if let Some(before) = this.carry.before.take() {
                     this.swap_parts(before, true, cx);

@@ -2,7 +2,7 @@ use std::{rc::Rc, time::Duration};
 
 use gpui::{App, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Task, WeakEntity, Window, accesskit::Live, div, prelude::FluentBuilder, relative};
 
-use crate::{badge::{Badge, BadgeKind}, control::{Cut, Edged, FADED, Lettered, Press, Ring, Tip, clock}, icon::{Icon, IconSource}, shortcut::{self, Shortcut}, theme::{lively, Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{badge::{Badge, BadgeKind}, control::{Cut, Edged, FADED, Lettered, Press, Ring, Tip, clock}, icon::{Icon, IconSource}, shortcut::{self, Shortcut}, theme::{circles, lively, Radius, Size, Theme, Tone, unit}, words::Word};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonStyle {
@@ -69,6 +69,10 @@ impl Pressing {
 }
 
 impl Button {
+    pub fn undo(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>, keys: impl Into<SharedString>) -> Self {
+        Self::new(id, label).icon("undo-2").style(ButtonStyle::Ghost).size(Size::S).shortcut(keys)
+    }
+
     pub fn new(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
@@ -270,22 +274,25 @@ impl RenderOnce for Button {
             (false, self.delay.is_zero(), None)
         };
         let off = self.disabled || !ready;
+        let bare = self.icon_only && !asking;
+        let circle = bare && circles(cx);
+        let style = if circle && self.style == ButtonStyle::Ghost { ButtonStyle::Plain } else { self.style };
 
         let colors = theme.colors;
         let tone = if asking { Tone::Danger } else { self.tone };
         let toned = tone != Tone::Plain;
-        let filled = self.style == ButtonStyle::Primary || asking;
+        let filled = style == ButtonStyle::Primary || asking;
         let (back, front) = if filled {
             let back = theme.fill(tone);
             (back, if tone == Tone::Danger { colors.on_danger } else if toned { crate::theme::best_on(back) } else { colors.on_accent })
         } else {
-            let front = if toned { theme.tone(tone) } else if self.style == ButtonStyle::Ghost { colors.dim } else { colors.text };
-            let back = if self.style == ButtonStyle::Ghost { gpui::transparent_black() } else if toned { theme.wash(tone) } else { colors.hover };
+            let front = if toned { theme.tone(tone) } else if style == ButtonStyle::Ghost { colors.dim } else { colors.text };
+            let back = if style == ButtonStyle::Ghost { gpui::transparent_black() } else if toned { theme.wash(tone) } else { colors.hover };
             (back, front)
         };
         let over = if filled { theme.thin(back, 0.88) } else if toned { theme.wash_more(tone, 0.24) } else { colors.press };
         let down = if filled { theme.thin(back, 0.76) } else if toned { theme.wash_more(tone, 0.32) } else { colors.press };
-        let rest = if filled || self.style == ButtonStyle::Ghost { gpui::transparent_black() } else { colors.edge };
+        let rest = if filled || style == ButtonStyle::Ghost { gpui::transparent_black() } else { colors.edge };
         let (rim, held) = if filled { (theme.rim(front), theme.rim(front)) } else { (colors.edge_over, colors.edge_on) };
 
         let label = if asking {
@@ -294,8 +301,7 @@ impl RenderOnce for Button {
             self.label.clone()
         };
         let said = if asking || self.name.is_empty() { label.clone() } else { self.name.clone() };
-        let height = theme.control_height(self.size);
-        let bare = self.icon_only && !asking;
+        let height = theme.control_height(if circle { Size::M } else { self.size });
         let letters = match self.size {
             Size::Xs | Size::S => Size::S,
             Size::Xl => Size::L,
@@ -332,13 +338,13 @@ impl RenderOnce for Button {
             .max_w(relative(1.0))
             .map(|made| if bare { made.w(height) } else { made.px(unit(if self.size == Size::Xs { 6.0 } else { 10.0 })) })
             .when(self.wide, |made| made.w_full())
-            .rounded(theme.radius(Radius::Medium))
+            .rounded(theme.radius(if circle { Radius::Pill } else { Radius::Medium }))
             .ring(&theme)
             .edged(rest)
             .bg(back)
             .text_color(front)
             .sized(&theme, letters)
-            .font_weight(if self.style == ButtonStyle::Ghost { FontWeight::NORMAL } else { FontWeight::MEDIUM })
+            .font_weight(if style == ButtonStyle::Ghost { FontWeight::NORMAL } else { FontWeight::MEDIUM })
             .children(picture)
             .when(!bare, |made| made.child(div().min_w_0().cut().child(label)))
             .when(!bare && !self.unseen && !self.shortcut.is_empty(), |made| made.child(Badge::new(BadgeKind::Key(self.shortcut.clone())).map(|keys| if filled { keys.paint(match tone {

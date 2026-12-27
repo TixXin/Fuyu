@@ -91,6 +91,30 @@ fn only_a_confirmed_current_write_offers_undo() {
     assert!(!page.editable(IDLE, &look));
 }
 
+#[test]
+fn changing_one_row_twice_can_be_undone_twice() {
+    let dir = tempfile::tempdir().unwrap();
+    let kept = Preferences::open(dir.path().join("settings.json")).0;
+    let desk = Desk::new(kept.clone());
+    let mut page = Page::default();
+    let mut look = Snapshot::from(desk.read_look());
+    for (serial, size) in [(1, 110.0), (2, 125.0)] {
+        let change = Edit { key: SIZE.into(), original: desk.read_look().unwrap(), value: Some(Value::Number(size)) };
+        page.receive(Notice::new(serial, SIZE, &look), change.run(&desk), Some(change), &mut look);
+    }
+    for (serial, size) in [(3, 110.0), (4, 100.0)] {
+        let shown = page.notices.pop().unwrap();
+        let prior = if shown.is_saved() { shown } else { page.older.remove(page.next_undo(&look).unwrap()) };
+        let Outcome::Saved(undo) = prior.outcome else { panic!() };
+        let mut notice = Notice::new(serial, SIZE, &look);
+        notice.intent = prior.intent.undo();
+        page.receive(notice, undo.undo(), None, &mut look);
+        assert!(matches!(page.notices[0].outcome, Outcome::Undone));
+        assert_eq!(look.raw.as_ref().unwrap().value(SIZE), Ok(Value::Number(size)));
+    }
+    assert!(page.next_undo(&look).is_none());
+}
+
 #[gpui::test]
 fn moving_does_not_save_and_an_external_change_during_a_drag_survives_navigation(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();

@@ -159,7 +159,7 @@ fn every_paired_phone_has_its_own_switch_and_two_of_one_name_are_told_apart() {
         .map(|field| field.title.as_ref())
         .collect();
     assert!(titles[0].contains("AAAA") && titles[2].contains("CCCC"));
-    assert_eq!(titles[1], "Let Two press Allow");
+    assert_eq!(titles[1], "Let Two answer for you");
     assert_eq!(
         section.fields[1].help.as_ref(),
         "Fingerprint BBBB-1111, paired since 2026-12-20"

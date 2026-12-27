@@ -127,7 +127,7 @@ impl NavState {
             inside: Tween::new(0.0),
             in_foot: Tween::new(0.0),
             settled: false,
-            wanted: None,
+            wanted: Some(Target::Picked),
             keyboard: None,
             viewport: 0.0,
             handle: cx.focus_handle(),
@@ -147,6 +147,7 @@ impl NavState {
     pub fn point(&mut self, id: &SharedString, cx: &mut Context<Self>) {
         if self.picked != *id {
             self.picked = id.clone();
+            self.wanted = Some(Target::Picked);
             cx.notify();
         }
     }

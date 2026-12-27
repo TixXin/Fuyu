@@ -4,7 +4,6 @@ use super::within;
 use crate::open::dim::{Fading, SeeThrough};
 
 pub const FONT_SCALE_RANGE: (f64, f64) = (0.85, 1.25);
-pub const PULSE_BRIGHTNESS_RANGE: (f64, f64) = (0.5, 1.6);
 pub const OPACITY_RANGE: (f64, f64) = (0.5, 1.0);
 pub const ISLAND_OPACITY_RANGE: (f64, f64) = (0.2, 1.0);
 pub const DIM_SECONDS_RANGE: (f64, f64) = (1.0, 3_600.0);
@@ -62,8 +61,6 @@ pub struct LookSettings {
     pub font: Option<String>,
     pub custom_font: Option<String>,
     pub font_scale: f64,
-    pub pulse: Option<u32>,
-    pub pulse_brightness: f64,
     pub opacity: f64,
     pub island_opacity: f64,
     pub idle_dim: bool,
@@ -83,8 +80,6 @@ impl Default for LookSettings {
             font: None,
             custom_font: None,
             font_scale: 1.0,
-            pulse: None,
-            pulse_brightness: 1.6,
             opacity: 1.0,
             island_opacity: 1.0,
             idle_dim: false,
@@ -114,12 +109,6 @@ impl LookSettings {
             font: named(self.font),
             custom_font: named(self.custom_font),
             font_scale: held(self.font_scale, usual.font_scale, FONT_SCALE_RANGE),
-            pulse: color(self.pulse),
-            pulse_brightness: held(
-                self.pulse_brightness,
-                usual.pulse_brightness,
-                PULSE_BRIGHTNESS_RANGE,
-            ),
             opacity: held(self.opacity, usual.opacity, OPACITY_RANGE),
             island_opacity: held(
                 self.island_opacity,

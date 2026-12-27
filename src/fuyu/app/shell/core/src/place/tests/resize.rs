@@ -77,6 +77,24 @@ fn presets_snap_both_sides_at_once_and_fit_small_screens() {
 }
 
 #[test]
+fn only_the_usual_size_and_the_nearest_stop_are_marked() {
+    let detents = width_detents(800.0, WIDTH);
+    let marked = |value| {
+        let guides = detent_guides(value, &detents);
+        guides.iter().map(|guide| (guide.of.stop, guide.strength, guide.on)).collect::<Vec<_>>()
+    };
+    assert_eq!(marked(900.0), [(Stop::Usual, 0.55, false)]);
+    assert_eq!(marked(800.0), [(Stop::Usual, 0.55, true)]);
+    assert_eq!(marked(980.0), [(Stop::Usual, 0.55, false), (Stop::Wide, 0.5, false)]);
+    assert_eq!(marked(1_010.0), [(Stop::Usual, 0.55, false), (Stop::Wide, 1.0, false)]);
+    assert_eq!(marked(1_040.0), [(Stop::Usual, 0.55, false), (Stop::Wide, 1.0, true)]);
+    let presets = panel_presets((800.0, 386.0), WIDTH, HEIGHT);
+    let shown = |width, height| preset_guides(width, height, &presets).iter().map(|guide| (guide.of.size, guide.on)).collect::<Vec<_>>();
+    assert_eq!(shown(900.0, 450.0), [(PresetSize::Usual, false)]);
+    assert_eq!(shown(1_040.0, 560.0), [(PresetSize::Usual, false), (PresetSize::Large, true)]);
+}
+
+#[test]
 fn the_grab_the_corners_and_the_edges_of_a_panel_keep_apart() {
     let at = |x, y, flipped| panel_zone((x, y), (800.0, 400.0), flipped);
     let grab = at(400.0, 390.0, false);
@@ -99,7 +117,7 @@ fn the_grab_the_corners_and_the_edges_of_a_panel_keep_apart() {
 fn the_middle_grip_only_takes_its_part_of_the_free_edge() {
     let size = (800.0, 320.0);
     for (flipped, edge, other, hint) in [(false, 315.0, 5.0, 300.0), (true, 5.0, 315.0, 20.0)] {
-        let grips = Grips::Panel { flipped, wall: None };
+        let grips = Grips::Panel { flipped, wall: None, both: false };
         let hit = |x, y| grips.hit((x, y), size);
         for x in [26.0, 200.0, 344.0, 456.0, 773.5] {
             assert_eq!(hit(x, edge), Some(Handle::Free));
@@ -126,7 +144,7 @@ fn the_middle_grip_only_takes_its_part_of_the_free_edge() {
 
 #[test]
 fn each_grip_owns_its_boundary_and_a_wall_has_no_corner() {
-    let at = |flipped, wall, x, y| Grips::Panel { flipped, wall }.hit((x, y), (800.0, 320.0));
+    let at = |flipped, wall, x, y| Grips::Panel { flipped, wall, both: false }.hit((x, y), (800.0, 320.0));
     assert_eq!(at(false, None, 400.0, 310.0), Some(Handle::Grab));
     assert_eq!(at(false, None, 400.0, 309.5), None);
     assert_eq!(at(true, None, 400.0, 0.0), Some(Handle::Grab));
@@ -147,6 +165,47 @@ fn each_grip_owns_its_boundary_and_a_wall_has_no_corner() {
         assert_eq!(hit(corner, 315.0), None);
         assert_eq!(hit(far, 315.0), Some(handle));
     }
+}
+
+#[test]
+fn a_panel_away_from_the_top_edge_can_be_pulled_from_above_too() {
+    let at = |wall, x, y| Grips::Panel { flipped: false, wall, both: true }.hit((x, y), (800.0, 320.0));
+    assert_eq!(at(None, 5.0, 5.0), Some(Handle::TopLeft));
+    assert_eq!(at(None, 795.0, 5.0), Some(Handle::TopRight));
+    assert_eq!(at(None, 400.0, 5.0), Some(Handle::Top));
+    assert_eq!(at(None, 400.0, 10.0), None);
+    assert_eq!(at(None, 5.0, 21.5), Some(Handle::TopLeft));
+    assert_eq!(at(None, 5.0, 22.0), Some(Handle::Left));
+    assert_eq!(at(None, 5.0, 297.5), Some(Handle::Left));
+    assert_eq!(at(None, 5.0, 298.0), Some(Handle::LeftCorner));
+    assert_eq!(at(None, 400.0, 315.0), Some(Handle::Grab));
+    assert_eq!(at(Some(Edge::Left), 5.0, 5.0), None);
+    assert_eq!(at(Some(Edge::Left), 795.0, 5.0), Some(Handle::TopRight));
+    assert_eq!(Handle::TopLeft.pointer(false), Pointer::Falling);
+    assert_eq!(Handle::TopRight.pointer(false), Pointer::Rising);
+    assert_eq!(Handle::Top.pointer(false), Pointer::Upright);
+}
+
+#[test]
+fn a_panel_can_be_pulled_from_just_outside_except_where_it_touches_the_screen() {
+    let size = (800.0, 320.0);
+    let at = |flipped, wall, both, x, y| {
+        let grips = Grips::Panel { flipped, wall, both };
+        grips.pulled_in((x, y), size).and_then(|at| grips.hit(at, size))
+    };
+    assert_eq!(at(false, None, false, -12.0, 150.0), Some(Handle::Left));
+    assert_eq!(at(false, None, false, -12.5, 150.0), None);
+    assert_eq!(at(false, None, false, 811.5, 150.0), Some(Handle::Right));
+    assert_eq!(at(false, None, false, 812.0, 150.0), None);
+    assert_eq!(at(false, None, false, 200.0, 331.0), Some(Handle::Free));
+    assert_eq!(at(false, None, false, 808.0, 328.0), Some(Handle::RightCorner));
+    assert_eq!(at(false, None, false, 200.0, -1.0), None);
+    assert_eq!(at(false, None, true, 200.0, -8.0), Some(Handle::Top));
+    assert_eq!(at(false, None, true, -8.0, -8.0), Some(Handle::TopLeft));
+    assert_eq!(at(true, None, false, 200.0, -8.0), Some(Handle::Free));
+    assert_eq!(at(true, None, false, 200.0, 321.0), None);
+    assert_eq!(at(false, Some(Edge::Left), true, -1.0, 150.0), None);
+    assert_eq!(Grips::Bar.reach(), Default::default());
 }
 
 #[test]

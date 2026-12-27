@@ -5,6 +5,7 @@ mod inventory;
 mod island;
 mod keys;
 mod language;
+mod live;
 mod look;
 mod mac;
 mod menu;
@@ -44,6 +45,27 @@ pub fn setting(key: &str, kind: SettingKind, default: Value) -> Setting {
         .with_max(None)
         .with_systems(Vec::new())
         .with_extra(BTreeMap::new())
+}
+
+pub fn hosts() -> Setting {
+    let with = |mut field: Setting, key: &str, value: Value| {
+        field.extra.insert(key.into(), value);
+        field
+    };
+    let mut port = setting("port", SettingKind::Number, json!(1));
+    (port.min, port.max) = (Some(1.0), Some(9.0));
+    let columns = json!([
+        setting("id", SettingKind::Text, json!("")),
+        with(setting("name", SettingKind::Text, json!("")), "validate", json!("non-empty")),
+        with(setting("site", SettingKind::Text, json!("https://example.com")), "validate", json!("url")),
+        port,
+    ]);
+    let mut table = setting("hosts", SettingKind::List, json!([{"id": "a", "name": "one"}]));
+    table.max = Some(3.0);
+    for (key, value) in [("item_fields", columns), ("id_key", json!("id")), ("unique_by", json!("name")), ("sortable", json!(true)), ("min_items", json!(1))] {
+        table = with(table, key, value);
+    }
+    table
 }
 
 pub fn entry(plugin: &str, settings: Vec<Setting>) -> Entry {

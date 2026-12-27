@@ -81,6 +81,7 @@ async function runChecks() {
     const beforeFocused = row("claudeCode:c").getBoundingClientRect().top;
     await render(allDoneReordered, { view: "focused" });
     check(moving(row("claudeCode:c")) && transformed(row("claudeCode:c")) && Math.abs(row("claudeCode:c").getBoundingClientRect().top - beforeFocused) < 4, "focused：重排时平滑平移到新位置");
+    check(ghosts() === 0, "focused：分区标题还在，重排时不给它留影子");
     await until(settled);
 
     await render(REORDERED);
@@ -95,8 +96,10 @@ async function runChecks() {
     await render([session("d", 0), ...REORDERED].filter((item) => item.sessionId !== "b"));
     check(ghosts() === 1 && !row("claudeCode:b") && keys().length === 3, "会话退出时留一个收起中的影子，DOM 里已经没有它");
     check(document.querySelector<HTMLElement>(".agent-motion-ghost")?.getAttribute("aria-hidden") === "true", "影子对读屏隐藏");
+    const leaving = document.querySelector<HTMLElement>(".agent-motion-ghost")!.getAnimations();
     await until(() => ghosts() === 0 && settled());
     check(ghosts() === 0 && settled(), "收起结束后影子移除");
+    check(leaving.length > 0 && leaving.every((animation) => animation.playState === "idle"), "影子移除后它的动画也取消，不留在页面里");
 
     const waiting = [session("a", 4, "running"), session("c", 1)];
     await render(waiting);

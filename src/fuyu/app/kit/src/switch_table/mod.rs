@@ -30,6 +30,7 @@ const ROW: f32 = 40.0;
 const HEAD: f32 = 34.0;
 const DASH: f32 = 10.0;
 const INDENT: f32 = 30.0;
+const LARGE: f32 = 1.1;
 const MOVES: [&str; 8] = ["left", "right", "up", "down", "home", "end", "pageup", "pagedown"];
 
 type Spot = (SharedString, usize);
@@ -40,7 +41,7 @@ pub struct SwitchTable {
     handles: HashMap<Spot, FocusHandle>,
     places: Rc<RefCell<HashMap<Spot, Bounds<Pixels>>>>,
     menu: Entity<Menu>,
-    menu_for: Option<Spot>,
+    menu_for: Option<(Spot, SharedString)>,
     room: Pixels,
     scroll: ScrollHandle,
     _heard: Subscription,
@@ -66,6 +67,12 @@ impl SwitchTable {
         self.handles.retain(|(row, _), _| rows.contains(row));
         self.places.borrow_mut().retain(|(row, _), _| rows.contains(row));
         self.spec = spec;
+        if self.menu.read(cx).is_open() && let Some(((row, column), name)) = self.menu_for.clone()
+            && let Some(at) = self.spec.rows.iter().position(|one| one.id == row)
+        {
+            let choices = self.choices(at, column, name);
+            self.menu.update(cx, |menu, cx| menu.respec(choices, cx));
+        }
         cx.notify();
     }
 
@@ -134,17 +141,22 @@ impl SwitchTable {
         let line = &self.spec.rows[row];
         let spot = (line.id.clone(), column);
         let Some(place) = self.places.borrow().get(&spot).copied() else { return };
-        let items = line.switches(column - 1).iter().map(|one| {
-            MenuItem::new(one.id.clone(), one.title.clone()).checked(one.on).stays().disabled(one.is_blocked() && !one.on).hint(one.blocked.clone())
-        });
-        let spec = MenuSpec::new(said(&self.spec, line, column - 1, lang), vec![MenuGroup::new(items.collect())]);
-        self.menu_for = Some(spot);
+        let name = said(&self.spec, line, column - 1, lang);
+        let spec = self.choices(row, column, name.clone());
+        self.menu_for = Some((spot, name));
         self.menu.update(cx, |menu, cx| menu.toggle(spec, place, window, cx));
         cx.notify();
     }
 
+    fn choices(&self, row: usize, column: usize, name: SharedString) -> MenuSpec {
+        let items = self.spec.rows[row].switches(column - 1).iter().map(|one| {
+            MenuItem::new(one.id.clone(), one.title.clone()).checked(one.on).stays().disabled(one.is_blocked() && !one.on).hint(one.blocked.clone())
+        });
+        MenuSpec::new(name, vec![MenuGroup::new(items.collect())])
+    }
+
     fn picked(&mut self, picked: &MenuPicked, cx: &mut Context<Self>) {
-        let (Some((id, column)), Some(on)) = (self.menu_for.clone(), picked.1) else { return };
+        let (Some(((id, column), _)), Some(on)) = (self.menu_for.clone(), picked.1) else { return };
         let Some(row) = self.spec.rows.iter().position(|one| one.id == id) else { return };
         if let Some(way) = column.checked_sub(1) {
             self.turn(row, way, &picked.0, on, cx);
@@ -249,7 +261,7 @@ impl SwitchTable {
                 .into_any_element();
         }
         let (on, all) = counted(&switches);
-        let open = self.menu.read(cx).is_open() && self.menu_for.as_ref().is_some_and(|(row, column)| *row == id && *column == way + 1);
+        let open = self.menu.read(cx).is_open() && self.menu_for.as_ref().is_some_and(|((row, column), _)| *row == id && *column == way + 1);
         let places = Rc::clone(&self.places);
         let key = (id, way + 1);
         let lit = on > 0;
@@ -320,6 +332,7 @@ impl SwitchTable {
     fn head(&self, theme: &Rc<Theme>) -> impl IntoElement + use<> {
         let colors = theme.colors;
         let ways: Vec<_> = self.spec.ways.iter().enumerate().map(|(at, way)| {
+            let words = if theme.font_scale > LARGE { &way.short } else { &way.title };
             div()
                 .id(("way", at))
                 .role(Role::ColumnHeader)
@@ -332,7 +345,7 @@ impl SwitchTable {
                 .gap(theme.space(Size::Xs))
                 .tip(way.title.clone(), theme)
                 .child(Icon::new(way.icon.clone()).size(Size::Xs).paint(Tone::Dim))
-                .child(div().min_w_0().cut().child(way.title.clone()))
+                .child(div().min_w_0().cut().child(words.clone()))
         }).collect();
         let name = div().id("who").role(Role::ColumnHeader).aria_label(self.spec.head.clone()).flex_1().min_w_0().pl(theme.space(Size::Xs)).cut().child(self.spec.head.clone());
         div()

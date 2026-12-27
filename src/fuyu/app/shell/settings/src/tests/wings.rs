@@ -28,8 +28,8 @@ fn both_sides_are_off_and_only_the_switches_show_until_one_is_on() {
     assert_eq!(
         keys(&now),
         [
-            "wings/right.on",
             "wings/left.on",
+            "wings/right.on",
             "wings/hides_in_fullscreen"
         ]
     );

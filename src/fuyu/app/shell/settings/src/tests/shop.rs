@@ -59,7 +59,7 @@ fn a_plugin_is_installed_and_updated_from_the_market(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_switches_and_the_button_reach_the_market(cx: &mut TestAppContext) {
     let (told, _, cx) = show_with(cx, stocked(vec![good("have", Some("2.0.0"))]), Target::Page(MARKET), 980.0);
-    press(cx, Role::Switch, "Update plugins by themselves");
+    press(cx, Role::Switch, "Update plugins automatically");
     press(cx, Role::Button, "Look for new ones");
     press(cx, Role::Button, "have: Details");
     assert!(has(cx, "Mended"));

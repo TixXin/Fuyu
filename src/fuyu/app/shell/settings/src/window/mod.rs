@@ -79,7 +79,7 @@ pub struct SettingsWindow {
     mac: MacSettings,
     proxy: Proxy,
     draft: Draft,
-    facts: Facts,
+    pub(crate) facts: Facts,
     loaded: bool,
     lang: Lang,
     page: &'static str,

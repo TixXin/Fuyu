@@ -1,24 +1,25 @@
 use std::collections::HashMap;
 
 use app_kit::{
-    Lang, Radius, Size, Theme, Tone,
+    Lang, Size, Theme, Tip, Tone,
     context_menu::{MenuButton, MenuGroup, MenuItem, MenuSpec},
     icon::Icon,
     lively, unit,
 };
 use app_shell_core::pages::header::HeaderTabs;
 use gpui::{
-    AnimationExt, AnyElement, AppContext, Context, Div, InteractiveElement, IntoElement,
-    ParentElement, Render, Role, SharedString, SpringAnimation, StatefulInteractiveElement, Styled,
-    Window, canvas, div, prelude::FluentBuilder, relative, transparent_black,
+    AnimationExt, AnyElement, Context, Div, InteractiveElement, IntoElement,
+    ParentElement, Role, SharedString, SpringAnimation, StatefulInteractiveElement, Styled,
+    canvas, div, prelude::FluentBuilder, relative, transparent_black,
 };
 
-use crate::{host::PageEntry, island::Island, letters::lettered, words::{Word, named, same_title}};
+use crate::{host::PageEntry, island::Island, words::{Word, named, same_title}};
 
-const WIDTH: f32 = 34.0;
-const HEIGHT: f32 = 26.0;
-const GAP: f32 = 2.0;
-const SLOT: f32 = WIDTH + GAP;
+const GAP: f32 = 6.0;
+
+fn slot_width(theme: &Theme) -> f32 {
+    theme.control_height(Size::M).0 / unit(1.0).0 + GAP
+}
 
 struct Tab<'a> {
     page: &'a PageEntry,
@@ -50,25 +51,6 @@ fn named_tabs<'a>(pages: &[&'a PageEntry], lang: Lang) -> Vec<Tab<'a>> {
         };
         Tab { page, hint }
     }).collect()
-}
-
-struct Name(SharedString);
-
-impl Render for Name {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = Theme::of(cx);
-        lettered(&theme)
-            .text_size(theme.text_size(Size::S))
-            .line_height(theme.line_height(Size::S))
-            .max_w(unit(280.0))
-            .px(theme.space(Size::M))
-            .py(theme.space(Size::Xs))
-            .rounded(theme.radius(Radius::Small))
-            .bg(theme.colors.popup)
-            .border_1()
-            .border_color(theme.colors.line)
-            .child(self.0.clone())
-    }
 }
 
 fn slot(inside: impl IntoElement) -> Div {
@@ -112,8 +94,8 @@ fn tab(
         .border_1()
         .border_color(transparent_black())
         .focus_visible(move |style| style.border_color(focus))
-        .w(unit(WIDTH))
-        .h(unit(HEIGHT))
+        .w(theme.control_height(Size::M))
+        .h(theme.control_height(Size::M))
         .flex()
         .flex_none()
         .items_center()
@@ -128,17 +110,16 @@ fn tab(
         .on_mouse_move(cx.listener(move |island, _, window, cx| {
             island.tab_hover(&moved, true, window, cx);
         }))
-        .child(Icon::new(page.icon.clone()).size(Size::M).paint(paint))
+        .child(Icon::new(page.icon.clone()).size(Size::S).paint(paint))
         .when(!active, |made| {
             made.hover(move |style| style.bg(hover).border_color(over))
         })
-        .tooltip_show_delay(theme.motion.tooltip)
-        .tooltip(move |_, cx| cx.new(|_| Name(name.clone())).into())
+        .tip(name, &Theme::of(cx))
         .on_click(cx.listener(move |island, _, window, cx| {
             cx.stop_propagation();
             island.go(&key, window, cx);
         }));
-    slot(tab).w(unit(SLOT)).into_any_element()
+    slot(tab).w(unit(slot_width(theme))).into_any_element()
 }
 
 fn others(pages: &[Tab<'_>], active: Option<usize>, theme: &Theme, cx: &Context<Island>) -> AnyElement {
@@ -171,13 +152,13 @@ fn others(pages: &[Tab<'_>], active: Option<usize>, theme: &Theme, cx: &Context<
             drop(island.update(cx, |island, cx| island.go(&key, window, cx)));
         });
     slot(button)
-        .w(unit(SLOT))
-        .h(unit(HEIGHT))
+        .w(unit(slot_width(theme)))
+        .h(theme.control_height(Size::M))
         .into_any_element()
 }
 
-fn fitting(count: usize, room: f32) -> usize {
-    let widths = vec![f64::from(SLOT); count];
+fn fitting(count: usize, room: f32, slot: f32) -> usize {
+    let widths = vec![f64::from(slot); count];
     let tabs = HeaderTabs {
         available: f64::from(room),
         beside_title: 0,
@@ -186,7 +167,7 @@ fn fitting(count: usize, room: f32) -> usize {
         title_with_text: 0.0,
         title_with_icons: 0.0,
         row_min: 0.0,
-        more: f64::from(SLOT),
+        more: f64::from(slot),
         gap: 0.0,
     };
     tabs.fit().visible
@@ -201,7 +182,7 @@ pub fn tabs(
 ) -> AnyElement {
     let at = active.and_then(|active| pages.iter().position(|page| page.key == active.key));
     let entries = named_tabs(pages, theme.lang);
-    let (seen, rest) = entries.split_at(fitting(entries.len(), room));
+    let (seen, rest) = entries.split_at(fitting(entries.len(), room, slot_width(theme)));
     let more = (!rest.is_empty()).then(|| {
         let active = at.and_then(|at| at.checked_sub(seen.len()));
         others(rest, active, theme, cx)
@@ -210,8 +191,8 @@ pub fn tabs(
     let pill = at.map(|at| {
         let slide = SpringAnimation::new(theme.motion.glide()).to(at.min(seen.len()) as f32);
         let pill = div()
-            .w(unit(WIDTH))
-            .h(unit(HEIGHT))
+            .w(theme.control_height(Size::M))
+            .h(theme.control_height(Size::M))
             .rounded_full()
             .bg(theme.colors.press)
             .border_1()
@@ -230,6 +211,7 @@ pub fn tabs(
         .role(Role::TabList)
         .aria_label(Word::Pages.shared(theme.lang))
         .relative()
+        .ml(unit(-GAP / 2.0))
         .flex()
         .flex_none()
         .items_center()

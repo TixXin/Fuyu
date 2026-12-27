@@ -34,7 +34,7 @@ pub use language::Language;
 pub use themes::{PRESETS, Preset};
 pub use look::{
     DIM_OPACITY_RANGE, DIM_SECONDS_RANGE, FONT_SCALE_RANGE, Face, ISLAND_OPACITY_RANGE,
-    LookSettings, OPACITY_RANGE, PULSE_BRIGHTNESS_RANGE, Shade,
+    LookSettings, OPACITY_RANGE, Shade,
 };
 pub use tuck::{
     IDLE_SECONDS_RANGE, MAX_RETRACT_DELAY_MS, MAX_TOUCH_DELAY_MS, Touched, TuckSettings,

@@ -6,6 +6,7 @@ use super::*;
 use crate::{Desk, fresh::SettingsLayout};
 
 const PAUSE: &str = "notices|notices/paused";
+const BELL: &str = "notices|notices/quiet_button";
 const STYLE: &str = "notices|notices/mode";
 const TIME: &str = "notices|notices/panel_seconds";
 const PINE: &str = "notices|notices/source/@pine/timer#end";
@@ -35,6 +36,7 @@ fn both_languages_and_initials_find_the_control_without_indexing_feedback() {
             ("Resume island alerts", PAUSE), ("zttx", PAUSE), ("单行预览", STYLE),
             ("横幅", STYLE), ("Banner", STYLE), ("自动展开", STYLE),
             ("停留时间", TIME), ("Stay open for", TIME), ("tlsj", TIME),
+            ("铃铛", BELL), ("Show the bell", BELL), ("暂停按钮", BELL),
         ] {
             let groups = index.search(query, &known, lang);
             assert_eq!(groups[0].items[0].id, first, "{query}");
@@ -103,7 +105,7 @@ fn translated_sources_match_by_full_id_even_when_the_other_language_is_reordered
         });
         let mut changes = Changes::default();
         index.ordinary_rows(old::NOTICES, at, pair, lang, &mut changes);
-        let changes = changes.finish(&index.pages);
+        let changes = changes.finish(&index.pages, &index.parents);
         assert_eq!(items(&changes).map(|row| row.id.as_ref()).collect::<Vec<_>>(), [PINE]);
         for query in ["Pine countdown", "计时器 @pine", "@pine/timer#end"] {
             let groups = index.search(query, &known, lang);

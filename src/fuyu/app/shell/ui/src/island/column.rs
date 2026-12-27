@@ -23,7 +23,8 @@ impl Island {
             };
             Offered::new(&entry.key, zone, entry.rank)
         }).collect();
-        let placements = arrange(&offered, &self.settings.bar_items);
+        let mut placements = arrange(&offered, &self.settings.bar_items);
+        placements.sort_by_key(|item| item.zone);
         let mut rows = Vec::new();
         let mut shown = Vec::new();
         let mut more = Vec::new();

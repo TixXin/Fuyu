@@ -7,13 +7,14 @@ use gpui::{
 
 use super::{Control, Field, Form, Value, order::{Lifted, Shade}};
 use crate::{
-    Draw, Lang, Look, Size, Theme, Tone, Word, button::Button, control::{Cut, Ring, plain_key},
-    icon::Icon, popup::watch_bounds, unit,
+    Draw, Lang, Look, Size, Theme, Tone, Word, button::Button, control::{Cut, Lettered, Ring, plain_key},
+    icon::Icon, popup::watch_bounds, theme::Radius, unit,
 };
 
 #[derive(Clone)]
 pub struct Record {
     pub id: SharedString,
+    pub name: SharedString,
     pub cells: Vec<Field>,
 }
 
@@ -63,6 +64,13 @@ pub(super) struct Blocks {
     collapsed: HashMap<SharedString, bool>,
     ticket: u64,
     moving: Option<(SharedString, SharedString, usize)>,
+    landing: Option<Landing>,
+}
+
+struct Landing {
+    key: SharedString,
+    at: usize,
+    count: usize,
 }
 
 impl Field {
@@ -87,6 +95,12 @@ impl Field {
 impl Form {
     pub(super) fn prune_blocks(&mut self) {
         self.blocks.moving = None;
+        let still = self.blocks.landing.as_ref().is_some_and(|landing| {
+            matches!(self.field(&landing.key).map(|field| &field.control), Some(Control::Records { rows, .. }) if rows.len() != landing.count)
+        });
+        if !still {
+            self.blocks.landing = None;
+        }
         self.blocks.loaded.retain(|key, loaded| {
             self.spec.sections.iter().flat_map(|s| &s.fields).any(|f| {
                 f.key == *key && f.revision() == Some(loaded.request.revision)
@@ -280,7 +294,7 @@ impl Form {
 
     fn grip(&self, field: &Field, row: &Record, theme: &Rc<Theme>, cx: &Context<Self>) -> AnyElement {
         let lifted = Lifted { form: cx.entity_id(), key: field.key.clone(), id: row.id.clone() };
-        let (keys, name, shade) = (lifted.clone(), row.id.clone(), theme.clone());
+        let (keys, name, shade) = (lifted.clone(), row.name.clone(), theme.clone());
         let this = cx.entity().downgrade();
         let label = match theme.lang { Lang::Zh => "空格拿起，上下移动，再按空格放下", Lang::En => "Space to pick up or drop, arrows to move" };
         let target = self.blocks.moving.as_ref().filter(|(list, id, _)| *list == field.key && *id == row.id);
@@ -297,25 +311,39 @@ impl Form {
             }).into_any_element()
     }
 
+    fn land(&mut self, field: &Field, rows: &[Record], window: &mut Window, cx: &mut Context<Self>) {
+        let Some(landing) = self.blocks.landing.take_if(|landing| landing.key == field.key && landing.count != rows.len()) else { return };
+        let Some(row) = rows.get(landing.at.min(rows.len().saturating_sub(1))) else { return };
+        let Some((input, _)) = row.cells.iter().find_map(|cell| self.inputs.get(&cell.key)) else { return };
+        let input = input.clone();
+        window.defer(cx, move |window, cx| input.update(cx, |input, cx| input.focus(window, cx)));
+    }
+
     pub(super) fn records(&mut self, field: &Field, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Control::Records { rows, min, max, sortable, .. } = &field.control else { unreachable!() };
         let off = !field.blocked.is_empty();
         let this = cx.entity().downgrade();
-        let key = field.key.clone();
-        let send = move |edit, cx: &mut App| {
-            let _ = this.update(cx, |_, cx| cx.emit(FormAction::Record { key: key.clone(), edit }));
+        let (key, count) = (field.key.clone(), rows.len());
+        let send = move |edit, at: Option<usize>, cx: &mut App| {
+            let _ = this.update(cx, |this, cx| {
+                this.blocks.landing = at.map(|at| Landing { key: key.clone(), at, count });
+                cx.emit(FormAction::Record { key: key.clone(), edit });
+            });
         };
-        let mut list = div().id("records").role(Role::List).aria_label(field.title.clone()).flex().flex_col().gap(theme.space(Size::S));
+        let mut list = div().id("records").role(Role::List).aria_label(field.title.clone()).aria_size_of_set(rows.len()).flex().flex_col().gap(theme.space(Size::S));
         for (at, row) in rows.iter().enumerate() {
             let button = |id: &'static str, word: Word, icon: &'static str, edit: RecordEdit, disabled: bool| {
                 let send = send.clone();
-                Button::icon_only(id, icon, format!("{} {}", word.text(theme.lang), row.id))
-                    .size(Size::S).disabled(off || disabled).on_press(move |_, cx| send(edit.clone(), cx))
+                Button::icon_only(id, icon, format!("{} {}", word.text(theme.lang), row.name))
+                    .size(Size::Xs).disabled(off || disabled).on_press(move |window, cx| {
+                        let leaves = matches!(edit, RecordEdit::Remove(_)) && window.last_input_was_keyboard();
+                        send(edit.clone(), leaves.then_some(at), cx);
+                    })
             };
             let step = |to: usize| RecordEdit::Move(row.id.clone(), rows.get(to).unwrap_or(row).id.clone());
             let grip = (*sortable && !off && rows.len() > 1).then(|| self.grip(field, row, theme, cx));
-            let head = div().w_full().flex().items_center().children(grip)
-                .child(div().flex_1().min_w_0().cut().child(row.id.clone()))
+            let head = div().w_full().flex().items_center().gap(unit(2.0)).pl(theme.space(Size::M)).pr(unit(5.0)).py(unit(5.0)).children(grip)
+                .child(div().flex_1().min_w_0().sized(theme, Size::S).text_color(theme.colors.dim).cut().child(row.name.clone()))
                 .when(*sortable, |made| made
                     .child(button("up", Word::MoveUp, "chevron-up", step(at.saturating_sub(1)), at == 0))
                     .child(button("down", Word::MoveDown, "chevron-down", step(at+1), at+1 == rows.len())))
@@ -323,16 +351,21 @@ impl Form {
             let cells: Vec<_> = row.cells.iter().map(|cell| self.row(cell, false, theme, window, cx)).collect();
             let (form, key, target) = (cx.entity_id(), field.key.clone(), row.id.clone());
             let (drop_at, change, accent) = (target.clone(), send.clone(), theme.colors.accent);
-            let item = div().id(row.id.clone()).role(Role::ListItem).w_full().flex().flex_col()
+            let item = div().id(row.id.clone()).role(Role::ListItem).aria_label(row.name.clone())
+                .aria_position_in_set(at + 1).aria_size_of_set(rows.len())
+                .w_full().flex().flex_col().rounded(theme.radius(Radius::Medium)).border_1().border_color(theme.colors.line)
                 .when(*sortable && !off, |made| made
                     .can_drop(move |dragged, _, _| dragged.downcast_ref::<Lifted>()
                         .is_some_and(|lifted| lifted.form == form && lifted.key == key && lifted.id != target))
                     .drag_over::<Lifted>(move |style, _, _, _| style.border_t_1().border_color(accent))
-                    .on_drop(move |lifted: &Lifted, _, cx| change(RecordEdit::Move(lifted.id.clone(), drop_at.clone()), cx)))
+                    .on_drop(move |lifted: &Lifted, _, cx| change(RecordEdit::Move(lifted.id.clone(), drop_at.clone()), None, cx)))
                 .child(head).children(cells);
             list = list.child(item);
         }
-        list.child(Button::new("add", Word::Add.shared(theme.lang)).tone(Tone::Plain)
-            .disabled(off || rows.len() >= *max).on_press(move |_, cx| send(RecordEdit::Add, cx))).into_any_element()
+        let add = Word::Add.shared(theme.lang);
+        list = list.child(Button::new("add", add.clone()).name(format!("{add} {}", field.title)).icon("plus").size(Size::S)
+            .disabled(off || rows.len() >= *max).on_press(move |_, cx| send(RecordEdit::Add, Some(count), cx)));
+        self.land(field, rows, window, cx);
+        list.into_any_element()
     }
 }

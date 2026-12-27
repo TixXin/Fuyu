@@ -6,7 +6,7 @@ use app_kit::{
 };
 use app_shell_core::settings::{
     DIM_OPACITY_RANGE, DIM_SECONDS_RANGE, FONT_SCALE_RANGE, Face, ISLAND_OPACITY_RANGE,
-    LookSettings, OPACITY_RANGE, PULSE_BRIGHTNESS_RANGE, Shade,
+    LookSettings, OPACITY_RANGE, Shade,
 };
 use gpui::SharedString;
 
@@ -28,8 +28,6 @@ const FACES: [(Face, Choice); 4] = [
     (Face::Mono, ("face:mono", "等宽", "Monospace")),
     (Face::Pixel, ("face:pixel", "像素", "Pixel")),
 ];
-const PULSE: &str = "pulse";
-const PULSE_BRIGHTNESS: &str = "pulse_brightness";
 const OPACITY: &str = "opacity";
 const ISLAND_OPACITY: &str = "island_opacity";
 const IDLE_DIM: &str = "idle_dim";
@@ -147,19 +145,6 @@ pub fn sections(now: &LookSettings, fonts: &[String], lang: Lang) -> Vec<Section
                     now.accent,
                 ),
                 painted(
-                    PULSE,
-                    ("亮点的颜色", "Color of the pulse dot"),
-                    ("收起条上那个亮点", "The dot on the closed bar"),
-                    now.pulse,
-                ),
-                field(
-                    PULSE_BRIGHTNESS,
-                    ("亮点的亮度", "Brightness of the pulse dot"),
-                    ("", ""),
-                    share(now.pulse_brightness, PULSE_BRIGHTNESS_RANGE, lang),
-                    Value::Number(160.0),
-                ),
-                painted(
                     BASE,
                     ("岛的底色", "Background"),
                     (
@@ -180,7 +165,7 @@ pub fn sections(now: &LookSettings, fonts: &[String], lang: Lang) -> Vec<Section
             ],
         ),
         section(
-            ("文字", "Text"),
+            ("岛上的文字", "Text on the island"),
             vec![
                 field(
                     FONT,
@@ -296,11 +281,6 @@ pub fn store(settings: &mut LookSettings, key: &str, value: &Value) -> bool {
         }
         (Some(FONT_SCALE), Value::Number(percent)) => {
             settings.font_scale = percent / WHOLE;
-            Some(())
-        }
-        (Some(PULSE), Value::Text(text)) => read_color(text).map(|color| settings.pulse = color),
-        (Some(PULSE_BRIGHTNESS), Value::Number(percent)) => {
-            settings.pulse_brightness = percent / WHOLE;
             Some(())
         }
         (Some(OPACITY), Value::Number(percent)) => {

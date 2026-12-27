@@ -33,6 +33,13 @@ pub(super) fn down(view: View, position: Point<Pixels>, cx: &mut App) -> Done<()
     }), cx)
 }
 
+pub(super) fn second(view: View, position: Point<Pixels>, cx: &mut App) -> Done<()> {
+    pointer(view, PlatformInput::MouseMove(MouseMoveEvent { position, ..Default::default() }), cx)?;
+    pointer(view, PlatformInput::MouseDown(MouseDownEvent {
+        button: MouseButton::Right, position, click_count: 1, modifiers: Default::default(), first_mouse: false,
+    }), cx)
+}
+
 pub(super) fn up(view: View, position: Point<Pixels>, cx: &mut App) -> Done<()> {
     pointer(view, PlatformInput::MouseUp(MouseUpEvent {
         button: MouseButton::Left, position, click_count: 1, modifiers: Default::default(),
@@ -55,6 +62,11 @@ pub(super) async fn frames(view: View, count: usize, cx: &mut AsyncApp) -> Done<
         cx.background_executor().timer(frame).await;
     }
     Ok(())
+}
+
+async fn fold(view: View, cx: &mut AsyncApp) -> Done<()> {
+    cx.update(|cx| view.update(cx, |view, window, cx| view.set_stage_open(false, window, cx)))?;
+    frames(view, 8, cx).await
 }
 
 fn spot(view: View, what: &str, cx: &App) -> Done<Point<Pixels>> {
@@ -99,20 +111,14 @@ fn interact(view: View, shot: Shot, cx: &mut App) -> Done<()> {
     let area = cx.update_window(view.into(), |_, window, _| window.viewport_size())?;
     let sheet = f32::from(area.height) - 52.0;
     let narrow = shot.size.0 == 600;
-    let closing = shot.page == "close";
     let reserve = 298.0;
     let bottom = 52.0 + if narrow { 12.0 } else { 24.0 }
         + (sheet * 0.62).min(sheet - reserve).clamp(128.0, 392.0);
     let left = if shot.side == "left-open" { 280.0 } else { 34.0 };
     let right = f32::from(area.width) - if shot.side == "right-open" { 280.0 } else { 34.0 };
-    if shot.page == "home-open" && narrow {
-        view.update(cx, |view, window, cx| view.open_stage(window, cx))?;
+    if matches!(shot.page, "home-open" | "close") {
+        view.update(cx, |view, window, cx| view.set_stage_open(shot.page == "home-open", window, cx))?;
         return draw(view, cx);
-    }
-    if shot.page == "home-open" || closing {
-        let dock = point(px((left + right) * 0.5 + if closing { -52.0 } else { 52.0 }), px(bottom - 26.0));
-        down(view, dock, cx)?;
-        return up(view, dock, cx);
     }
     let wrap = narrow && shot.side.ends_with("-open") && shot.lang == Lang::En;
     if let Some(scene) = shot.page.strip_prefix("home-island-") {
@@ -160,6 +166,9 @@ fn interact(view: View, shot: Shot, cx: &mut App) -> Done<()> {
 pub(super) async fn prepare(view: View, shot: Shot, kept: Preferences, cx: &mut AsyncApp) -> Done<()> {
     if items::sequence(shot.page).is_some() {
         return sequence(shot, kept, cx).await;
+    }
+    if shot.page.starts_with("home-") && shot.page != "home-open" {
+        fold(view, cx).await?;
     }
     match shot.page {
         "home-return" => {
@@ -233,7 +242,7 @@ impl Session {
             }
             frames(view, 1, cx).await?;
         }
-        frames(view, 5, cx).await?;
+        fold(view, cx).await?;
         Ok(Self { view, island, kept })
     }
 

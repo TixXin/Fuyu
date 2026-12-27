@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use fuyu_api::{Setting, SettingKind, SettingsQuery, is_wanted};
 
-use super::{Entry, Error, Json, PluginSnapshot, ordinary, spec};
+use super::{Entry, Error, Json, PluginSnapshot, is_table, ordinary, spec};
 
 #[cfg(test)]
 mod tests;
@@ -61,7 +61,8 @@ impl Condition {
         }
         for field in &entry.settings {
             let value = expected.values().get(&field.key).ok_or(Error::Conflict)?;
-            if expected.is_set(&field.key) && !field.accepts(value) {
+            let replaced = field.key == key && is_table(field);
+            if expected.is_set(&field.key) && !field.accepts(value) && !replaced {
                 return Err(Error::ReadFailed);
             }
             entry.values.insert(field.key.clone(), value.clone());

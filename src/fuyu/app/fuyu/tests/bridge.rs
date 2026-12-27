@@ -51,7 +51,7 @@ use app_shell_core::{
     open::session::OpenedBy,
     settings::IslandSettings,
 };
-use app_shell_ui::{Deed, Host, Island, PageEntry, Room, Standing};
+use app_shell_ui::{Host, Island, PageEntry, Room, Standing};
 use app_system_base::{Result, poll::Poller, subscription::Subscription, timer::DueSink};
 use app_system_machine::device::{DeviceService, Devices, Report, Sensors};
 use fuyu_api::{Point, Surface, UserAct};
@@ -237,9 +237,11 @@ fn caps_lock_reaches_the_island_and_the_badge_turns_it_off(cx: &mut TestAppConte
     fake.caps.store(true, Ordering::SeqCst);
     until(cx, "a caps lock banner", |cx| shown(cx, island) == Some((id.to_string(), "caps-lock".to_owned())));
 
-    let badge = format!("{id}#caps-badge").into();
+    let badge = format!("{id}#caps-badge");
     until(cx, "caps lock turned off from the badge", |cx| {
-        cx.update(|cx| bridge.told(Deed::TrailPressed { key: Clone::clone(&badge) }, cx));
+        if let Ok(Some(item)) = island.update(cx, |island, _, _| island.trail_target(&badge)) {
+            cx.update(|cx| bridge.try_trail(&item, cx));
+        }
         std::thread::sleep(Duration::from_millis(100));
         !fake.caps.load(Ordering::SeqCst)
     });

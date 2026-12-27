@@ -18,7 +18,7 @@ fn selected(bench: &mut Bench<'_>, id: &str, page: usize) {
     let position = bench.ask(|board, _| {
         assert_eq!(board.page(), page);
         assert_eq!(board.at.as_deref(), Some(id));
-        board.layout().index(id).unwrap() + 1
+        board.layout().index(id).unwrap()
     });
     assert!(bench.nodes().iter().any(|node| {
         node.role() == Role::ListItem

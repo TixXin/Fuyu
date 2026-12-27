@@ -438,7 +438,7 @@ impl Island {
             && self.peek.armed
             && !self.peek.alt_down
         {
-            self.peek.opening = Some(HoverWait::Delay(at + self.opens_after()));
+            self.peek.opening = Some(HoverWait::Delay(at + self.settings.open_delay_ms));
         }
     }
 
@@ -532,7 +532,7 @@ impl Island {
         {
             if self.hover_blocked() || !self.can_peek(at) {
                 self.close_peek(false);
-            } else if let Some(wait) = self.aim_wait(at) {
+            } else if let Some(wait) = self.aim_wait() {
                 self.peek.opening = Some(wait);
             } else {
                 self.open_peek_now(at);

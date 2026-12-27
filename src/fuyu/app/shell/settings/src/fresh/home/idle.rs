@@ -1,8 +1,8 @@
 use app_kit::{Lang, form::{Field, Section}};
 use gpui::{Context, Window};
 
-use super::{FreshSettings, pages};
-use crate::{Word, pages as old, row};
+use super::{super::undo::UndoOf, FreshSettings, pages};
+use crate::{Offer, Word, pages as old, row, spec::said};
 
 const WHERE: &str = "bar_items.";
 
@@ -19,6 +19,15 @@ impl FreshSettings {
         let sections = old::find("bar").map(|page| page.sections(&self.known.now(lang))).unwrap_or_default();
         let fields: Vec<_> = sections.into_iter().flat_map(|section| section.fields)
             .filter(|field| item(field).is_some_and(|id| board.is_idle(id, &facts.bar)))
+            .map(|mut field| {
+                let offer = item(&field).and_then(|id| facts.bar.iter().find(|offer| offer.key == id));
+                let is_twin = |offer: &&Offer| facts.bar.iter().any(|other| other.plugin() != offer.plugin() && said(&other.title, lang) == said(&offer.title, lang));
+                let apart = offer.filter(is_twin).and_then(|offer| facts.told_apart(facts.card(offer.plugin())?, |_| true, lang));
+                if let Some(apart) = apart {
+                    field.title = format!("{} · {apart}", field.title).into();
+                }
+                field
+            })
             .collect();
         if fields.is_empty() {
             return Vec::new();
@@ -27,7 +36,8 @@ impl FreshSettings {
     }
 
     pub(in crate::fresh) fn forget_bar_undo(&mut self) {
-        self.stage.undo = None;
+        self.stage.undo.clear();
+        self.cannot_undo(UndoOf::Bar);
     }
 
     pub(in crate::fresh) fn idle_placed(&mut self, window: &mut Window, cx: &mut Context<Self>) {

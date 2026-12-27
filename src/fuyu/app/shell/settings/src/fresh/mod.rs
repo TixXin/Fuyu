@@ -69,7 +69,7 @@ use gpui::{
 };
 use serde::{Deserialize, Serialize};
 
-use self::{home::Stage, known::Known, panels::{Panel, Panels}, plugins::Shelf, size::{LEAST, Sizes, Stretch}};
+use self::{home::Stage, known::Known, panels::{Panel, Panels}, plugins::Shelf, size::{Heading, LEAST, Sizes}};
 use crate::{CloseWindow, MinimizeWindow, Source, Word, ZoomWindow, window::writes::Writes};
 
 const GROUND: &str = "settings-ground";
@@ -131,7 +131,7 @@ pub struct FreshSettings {
     pending_scroll: Option<(f32, f32)>,
     wanted: Option<SharedString>,
     traced: Option<String>,
-    worn: Option<themes::Worn>,
+    worn: Vec<themes::Worn>,
     tried: Option<&'static app_shell_core::settings::Preset>,
     open_apps: Vec<app_shell_native::OpenApp>,
     busy: HashMap<String, bool>,
@@ -145,7 +145,8 @@ pub struct FreshSettings {
     sides: Entity<Sides>,
     is_drawer_out: bool,
     sizes: Sizes,
-    stretch: Option<Stretch>,
+    heading: Option<Heading>,
+    glider: Option<app_shell_native::Glider>,
     window: AnyWindowHandle,
     _heard: Vec<Subscription>,
 }
@@ -212,12 +213,12 @@ impl FreshSettings {
             heard.push(cx.on_release(|this, cx| {
                 this.issues = None;
                 this.stage.let_go(cx);
-                let rest = this.rest();
+                let rest = this.rest(cx);
                 cx.background_spawn(async move { rest() }).detach();
             }));
-            heard.push(cx.on_app_quit(|this, _| {
+            heard.push(cx.on_app_quit(|this, cx| {
                 this.issues = None;
-                this.rest()();
+                this.rest(cx)();
                 async {}
             }));
         }
@@ -253,7 +254,7 @@ impl FreshSettings {
             pending_scroll: None,
             wanted: None,
             traced: None,
-            worn: None,
+            worn: Vec::new(),
             tried: None,
             open_apps: Vec::new(),
             busy: HashMap::new(),
@@ -271,12 +272,14 @@ impl FreshSettings {
             sides,
             is_drawer_out: false,
             sizes,
-            stretch: None,
+            heading: None,
+            glider: None,
             _heard: heard,
         };
         if !hidden {
             made.observe_saves(window, cx);
         }
+        made.turn_stage(window, cx);
         made.reload(cx);
         made
     }
@@ -345,8 +348,8 @@ impl FreshSettings {
             let deeper = f32::from(u8::from(after != to)) - f32::from(u8::from(before != self.at));
             self.send_typed(window, cx);
             self.appearance.leave();
-            self.worn = None;
-            self.tried = None;
+            self.worn.clear();
+            self.show_tried(None, cx);
             self.leave_topic();
             self.pending_scroll = None;
             self.wanted = None;
@@ -511,7 +514,7 @@ impl FreshSettings {
                     .gap(unit(14.0))
                     .children(card.map(|card| Stack::new("head").fill(Fill::Card).padded(Size::L).child(self.plugin_head(card, lang, cx))))
                     .children(card.and_then(|card| self.plugin_news(card, theme, cx)))
-                    .children(card.and_then(|card| self.plugin_off(card, theme, cx)).filter(|_| !self.bare))
+                    .children(card.and_then(|card| Self::plugin_off(card, theme)).filter(|_| !self.bare))
                     .children(settings)
                     .children(self.plugin_beside())
                     .children(card.map(|card| self.plugin_about(card, theme, cx)))),
@@ -523,7 +526,6 @@ impl FreshSettings {
 impl Render for FreshSettings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::of(cx);
-        self.stretch(window, cx);
         if self.panels.speak(&self.known, window, cx) {
             window.set_window_title(Word::Settings.text(theme.lang));
             self.shelf.speak(theme.lang, window, cx);
@@ -565,6 +567,7 @@ impl Render for FreshSettings {
         let sheet = Rc::new(theme.on_sheet(self.ground));
         let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(self.page(&sheet, window, cx));
         let (read, picked, lang) = (cx.entity().downgrade(), cx.entity().downgrade(), theme.lang);
+        let next = picked.clone();
         let menu = move |window: &mut Window, cx: &mut App| {
             let made = read.read_with(cx, |this, cx| this.size_menu(lang, window, cx));
             made.unwrap_or_default()
@@ -573,6 +576,10 @@ impl Render for FreshSettings {
             .in_the_strip()
             .icon("two-corners")
             .name(Word::SizeName.shared(lang))
+            .tip(self.size_tip(lang, window))
+            .on_press(move |window, cx| {
+                let _ = next.update(cx, |this, cx| this.next_size(window, cx));
+            })
             .on_pick(move |id, window, cx| {
                 let _ = picked.update(cx, |this, cx| this.size_picked(&id, window, cx));
             });

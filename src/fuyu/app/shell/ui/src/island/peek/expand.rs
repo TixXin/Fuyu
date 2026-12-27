@@ -1,4 +1,4 @@
-use app_shell_core::{bar::peek, open::heading::is_on};
+use app_shell_core::bar::peek;
 use gpui::{Pixels, Point, SharedString};
 
 use super::{Face, Island};
@@ -77,7 +77,7 @@ impl Island {
         };
         self.bounds().is_some_and(|bounds| bounds.contains(spot))
             && !self.in_peek_drawer_spot(spot)
-            && !is_on(&self.aiming.buttons.borrow(), spot.0, spot.1)
+            && !self.rests_on_button()
             && !self.points_at_mapped_peek_item(spot)
     }
 

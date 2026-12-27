@@ -6,6 +6,7 @@ use gpui::{AnyElement, App, Bounds, BoxShadow, Context, Deferred, Div, FocusHand
 
 use crate::{control::{Choose, Cut, Lettered, Opt, Outlined, frame}, icon::Icon, shortcut::on_floor, theme::{Radius, Size, Theme, Tone, area, layer, pressed_layer, scope, unit}};
 
+pub(crate) use within::placed;
 use within::within;
 
 const EDGE: f32 = 8.0;

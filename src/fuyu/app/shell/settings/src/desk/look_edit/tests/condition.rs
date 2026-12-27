@@ -313,7 +313,7 @@ fn opting_in_still_compares_raw_children_and_only_their_own_fields() {
         assert!(matches!(desk.reset_look(&original, key).result, Err(Conflict)));
     }
     assert!(heard.try_recv().is_err());
-    for key in [IDLE, FOLLOW, SIZE, FONT, "look/opacity", "look/pulse"] {
+    for key in [IDLE, FOLLOW, SIZE, FONT, "look/opacity", "look/ink"] {
         assert_eq!(LookSnapshot::prerequisite(key), None);
     }
     newer["idle_dim"] = Value::Null;

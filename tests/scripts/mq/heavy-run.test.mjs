@@ -40,7 +40,7 @@ test("a re-runnable remote job aborted for silence is retried once, other jobs a
     const calls = [];
     const logs = [];
     const code = run(["--label", label, "--", "node", "scripts/mq/land-check.mjs"], env, {
-      afterJob: () => {},
+      afterJob: () => {}, room: () => true,
       log: (line) => logs.push(line),
       remote: () => { calls.push(label); return codes[calls.length - 1]; },
       hostOf: () => ({ host: "winrel-test", root: "C:/fuyu-runner", worktrees: 1, fallback: "fail" }),
@@ -67,7 +67,7 @@ test("cargo build commands without a target dir default to src/desktop/tauri/tar
       let spawnedEnv = null;
       const logs = [];
       const code = run(["--", "cargo", sub, "--manifest-path", "src/desktop/tauri/Cargo.toml"], baseEnv, {
-        afterJob: () => {},
+        afterJob: () => {}, room: () => true,
         log: (line) => logs.push(line),
         spawn: (_cmd, _args, options) => {
           spawnedEnv = options.env;
@@ -81,7 +81,7 @@ test("cargo build commands without a target dir default to src/desktop/tauri/tar
     const isolated = path.join(dir, "wt-2", "src", "desktop", "tauri", "target");
     let isolatedEnv = null;
     const isolatedCode = run(["--", "cargo", "test", "--manifest-path", "src/desktop/tauri/Cargo.toml"], { ...baseEnv, FUYU_CARGO_TARGET_ROOT: isolated }, {
-      afterJob: () => {},
+      afterJob: () => {}, room: () => true,
       log: () => {},
       spawn: (_cmd, _args, options) => {
         isolatedEnv = options.env;
@@ -102,7 +102,7 @@ test("cargo commands that already specify a target dir keep it unchanged", () =>
     let envFromVar = null;
     const logsFromVar = [];
     run(["--", "cargo", "test"], { ...baseEnv, CARGO_TARGET_DIR: "src/desktop/tauri/target/release" }, {
-      afterJob: () => {},
+      afterJob: () => {}, room: () => true,
       log: (line) => logsFromVar.push(line),
       spawn: (_cmd, _args, options) => {
         envFromVar = options.env;
@@ -115,7 +115,7 @@ test("cargo commands that already specify a target dir keep it unchanged", () =>
     let envFromFlag = null;
     const logsFromFlag = [];
     run(["--", "cargo", "test", "--target-dir", "src/desktop/tauri/target/release"], baseEnv, {
-      afterJob: () => {},
+      afterJob: () => {}, room: () => true,
       log: (line) => logsFromFlag.push(line),
       spawn: (_cmd, _args, options) => {
         envFromFlag = options.env;
@@ -127,7 +127,7 @@ test("cargo commands that already specify a target dir keep it unchanged", () =>
 
     let envFromEqFlag = null;
     run(["--", "cargo", "+1.100.0", "clippy", "--target-dir=src/desktop/tauri/target/release"], baseEnv, {
-      afterJob: () => {},
+      afterJob: () => {}, room: () => true,
       log: () => {},
       spawn: (_cmd, _args, options) => {
         envFromEqFlag = options.env;
@@ -148,7 +148,7 @@ test("tauri build does not get the default agents target dir", () => {
       let spawnedEnv = null;
       const logs = [];
       run(cmd, baseEnv, {
-        afterJob: () => {},
+        afterJob: () => {}, room: () => true,
         log: (line) => logs.push(line),
         spawn: (_cmd, _args, options) => {
           spawnedEnv = options.env;
@@ -209,7 +209,7 @@ test("Windows heavy preserves sh -c quoted command without dropping into interac
     const code = run(
       ["--", "sh", "-c", 'node -e "process.exit(process.argv[1] === \'hello world\' ? 0 : 9)" "hello world"'],
       env,
-      { afterJob: () => {}, log: () => {} },
+      { afterJob: () => {}, room: () => true, log: () => {} },
     );
     assert.equal(code, 0);
   } finally {

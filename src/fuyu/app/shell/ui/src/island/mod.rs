@@ -7,6 +7,7 @@ mod dim;
 mod events;
 mod files;
 mod gestures;
+mod guides;
 mod headers;
 mod input;
 mod layer;
@@ -17,6 +18,8 @@ mod look;
 pub(crate) mod mac;
 mod more;
 mod notices;
+mod nearby;
+mod pace;
 mod page_return;
 mod peek;
 mod paging;
@@ -26,6 +29,7 @@ mod reading;
 mod resize;
 mod said;
 pub(crate) mod trail;
+mod wake;
 
 pub(crate) use aiming::Buttons;
 
@@ -126,11 +130,13 @@ pub struct Island {
     face: Face,
     big: Face,
     morph: Option<Morph>,
+    pace: pace::Pace,
     plan: Plan,
     column_height: f64,
     bare_width: f64,
     drawn: Option<Outline>,
     cut: Option<Outline>,
+    cut_around: Option<Outline>,
     pointer_was_in_window: bool,
     keyboard: Keyboard,
     pub(crate) fullscreen: Fullscreen,
@@ -142,6 +148,7 @@ pub struct Island {
     wake: Option<Task<()>>,
     turned: bool,
     pulse: Option<Pulse>,
+    nearby: nearby::Nearby,
     away: away::Away,
     aiming: aiming::Aiming,
     listing: bool,
@@ -222,11 +229,13 @@ impl Island {
             face: Face::Bar,
             big: Face::Panel,
             morph: None,
+            pace: Default::default(),
             plan: Plan::default(),
             column_height: 0.0,
             bare_width: 0.0,
             drawn: None,
             cut: None,
+            cut_around: None,
             pointer_was_in_window: false,
             keyboard: Keyboard::default(),
             fullscreen: Fullscreen::default(),
@@ -238,6 +247,7 @@ impl Island {
             wake: None,
             turned: false,
             pulse: None,
+            nearby: nearby::Nearby::default(),
             away: away::Away::default(),
             aiming: aiming::Aiming::default(),
             listing: false,
@@ -709,7 +719,14 @@ impl Island {
         let ((left, top), width, height) = if self.is_open() {
             let panel = self.panel_size();
             let size = (panel.width, panel.height);
-            (self.put.spot_of(size), size.0, size.1)
+            let (left, top) = self.put.spot_of(size);
+            let reach = self.margins();
+            return Some(Bounds {
+                left: left - reach.left,
+                top: top - reach.top,
+                right: left + size.0 + reach.right,
+                bottom: top + size.1 + reach.bottom,
+            });
         } else if self.shows_peek() {
             let size = self.peek_size();
             (self.put.spot_of(size), size.0, size.1)
@@ -754,47 +771,22 @@ impl Island {
             height: (bottom - top) as f32,
             ..drawn
         };
-        if self.cut == Some(outline) && self.away.passed == self.lets_through() {
+        let around = self.around(drawn);
+        if self.cut == Some(outline) && self.cut_around == around && self.away.passed == self.lets_through() {
             return;
         }
         self.cut = Some(outline);
+        self.cut_around = around;
         let through = self.lets_through();
         if through != self.away.passed && !self.files.stands_aside() {
             self.pass_clicks(through);
         }
         if let Some(seat) = &self.seat {
-            seat.panel.soon(move |panel| panel.outline(&[outline]));
+            seat.panel.soon(move |panel| match around {
+                Some(around) => panel.outline(&[outline, around]),
+                None => panel.outline(&[outline]),
+            });
         }
         self.away.passed = through;
-    }
-
-    fn schedule(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let dwell = self
-            .dwells_since
-            .map(|since| since + app_shell_core::open::focus::DWELL_MS);
-        let now_ms = now(cx);
-        let due = [
-            self.session.due_at(),
-            self.visit.due_at(),
-            self.desk.due_at(),
-            self.reminders.panel_due(),
-            self.lights.due_at(),
-            self.retry.due_at(),
-            self.away.tuck.due_at(),
-            self.away.idle.due_at(),
-            self.dim.due_at(now(cx)),
-            self.peek_due_at(now_ms),
-            dwell,
-        ]
-        .into_iter()
-        .flatten()
-        .min_by(f64::total_cmp);
-        self.wake = due.map(|due| {
-            let wait = std::time::Duration::from_secs_f64((due - now_ms).max(0.0) / 1000.0);
-            cx.spawn_in(window, async move |island, cx| {
-                cx.background_executor().timer(wait).await;
-                drop(island.update_in(cx, Self::tick));
-            })
-        });
     }
 }

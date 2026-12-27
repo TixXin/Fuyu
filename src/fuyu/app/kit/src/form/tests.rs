@@ -72,8 +72,8 @@ fn a_search_looks_at_titles_help_and_options() {
     assert_eq!(found(&sections, "木鱼", None), [(0, vec![1])]);
     assert_eq!(found(&sections, "时长 分钟", None), [(1, vec![0])]);
     assert!(found(&sections, "没有的", None).is_empty());
-    assert!(found(&sections, "my", None).is_empty());
-    assert_eq!(found(&sections, "my", Some(|title, word| title.contains("木鱼") && word == "my")), [(0, vec![1])]);
+    assert!(found(&sections, "sy", None).is_empty());
+    assert_eq!(found(&sections, "sy", Some(|title, word| title == "声音" && word == "sy")), [(0, vec![1])]);
 }
 
 #[gpui::test]
@@ -140,7 +140,7 @@ fn a_button_in_the_form_asks_first(cx: &mut TestAppContext) {
 #[gpui::test]
 fn searching_hides_the_rest(cx: &mut TestAppContext) {
     let (_, _, cx) = form(cx);
-    cx.press(Role::TextInput, "搜索");
+    cx.press(Role::TextInput, "在本页搜索");
     cx.simulate_input("木鱼");
     assert!(cx.node(Role::Switch, "响一声").is_none());
     cx.need(Role::RadioGroup, "声音");
@@ -521,4 +521,98 @@ fn a_few_short_options_sit_beside_their_name_and_more_go_below() {
     assert!(choice(&["最前面", "最后面"], true).below());
     assert!(choice(&["1", "2", "3", "4", "5"], false).below());
     assert!(choice(&["跟着现在打开的那个窗口", "一直放在主屏幕上"], false).below());
+}
+
+fn hosts(rows: &[(&'static str, &'static str)]) -> FormSpec {
+    let rows = rows.iter().enumerate().map(|(at, (id, name))| Record {
+        id: (*id).into(),
+        name: format!("{} · {name}", at + 1).into(),
+        cells: vec![Field::new(format!("record hosts 1:{id} name"), "名字", Control::Text { value: (*name).into(), placeholder: "".into() }).wrong(if name.is_empty() { "还没填" } else { "" })],
+    }).collect();
+    let fields = vec![Field::new("hosts", "主机", Control::Records { rows, min: 1, max: 3, sortable: true, changed: false })];
+    FormSpec { name: "连接".into(), search: false, sections: vec![Section { title: "".into(), hint: "".into(), fields }] }
+}
+
+fn edits(form: &Entity<Form>, cx: &mut VisualTestContext) -> Log<String> {
+    let log = Log::default();
+    let told = log.clone();
+    cx.update(|_, cx| cx.subscribe(form, move |_, event: &FormAction, _| match event {
+        FormAction::Record { edit, .. } => told.add(match edit {
+            RecordEdit::Add => "add".into(),
+            RecordEdit::Remove(id) => format!("remove {id}"),
+            RecordEdit::Move(id, to) => format!("move {id} {to}"),
+            RecordEdit::Cell { id, column, value } => format!("{id} {column} {value:?}"),
+            RecordEdit::Reset => "reset".into(),
+        }),
+        FormAction::Secret { key, replacement } => told.add(format!("{key} {replacement:?}")),
+        _ => {}
+    }).detach());
+    log
+}
+
+#[gpui::test]
+fn a_table_names_its_rows_and_stops_at_its_first_and_last_one(cx: &mut TestAppContext) {
+    let (form, _, cx) = form_of(cx, || hosts(&[("a", "机房"), ("b", "家里")]));
+    let log = edits(&form, cx);
+    assert_eq!(cx.need(Role::ListItem, "2 · 家里").position_in_set(), Some(1));
+    cx.press(Role::Button, "上移 1 · 机房");
+    cx.press(Role::Button, "下移 1 · 机房");
+    cx.press(Role::Button, "删除 2 · 家里");
+    cx.press(Role::Button, "添加 主机");
+    assert_eq!(log.take(), ["move a b", "remove b", "add"]);
+    cx.update(|window, cx| form.update(cx, |form, cx| form.respec(hosts(&[("a", "机房")]), window, cx)));
+    cx.run_until_parked();
+    cx.press(Role::Button, "删除 1 · 机房");
+    assert!(log.take().is_empty());
+}
+
+#[gpui::test]
+fn a_new_row_is_ready_to_be_typed_into(cx: &mut TestAppContext) {
+    let (form, _, cx) = form_of(cx, || hosts(&[("a", "机房")]));
+    let log = edits(&form, cx);
+    cx.press(Role::Button, "添加 主机");
+    assert_eq!(log.take(), ["add"]);
+    cx.update(|window, cx| form.update(cx, |form, cx| form.respec(hosts(&[("a", "机房"), ("b", "")]), window, cx)));
+    cx.wait(50);
+    cx.simulate_input("nas");
+    cx.wait(600);
+    assert_eq!(log.take(), ["b name Text(\"nas\")"]);
+}
+
+fn credential(kept: bool) -> FormSpec {
+    let fields = vec![Field::new("key", "访问密钥", Control::Credential { kept: Some(kept), placeholder: "".into(), revision: 0 })];
+    FormSpec { name: "连接".into(), search: false, sections: vec![Section { title: "".into(), hint: "".into(), fields }] }
+}
+
+#[gpui::test]
+fn a_credential_cannot_be_revealed_and_is_cleared_only_after_asking(cx: &mut TestAppContext) {
+    let (form, _, cx) = form_of(cx, || credential(true));
+    let log = edits(&form, cx);
+    assert!(!cx.nodes().iter().any(|node| node.label() == Some("显示密码")));
+    cx.press(Role::PasswordInput, "访问密钥");
+    cx.simulate_input("made-up");
+    assert_eq!(cx.update(|_, cx| form.read(cx).secrets_held(cx)), [("key".into(), "made-up".into())]);
+    cx.keys("enter");
+    assert_eq!(log.take(), ["key Some(\"made-up\")"]);
+    assert!(cx.update(|_, cx| form.read(cx).secrets_held(cx)).is_empty());
+    assert!(cx.nodes().iter().all(|node| node.value() != Some("made-up")));
+    cx.press(Role::Button, "清空 访问密钥");
+    assert!(log.take().is_empty());
+    cx.wait(600);
+    cx.press(Role::Button, "真的清空？");
+    assert_eq!(log.take(), ["key None"]);
+}
+
+#[gpui::test]
+fn a_refused_credential_goes_back_into_its_empty_box_for_another_try(cx: &mut TestAppContext) {
+    let (form, _, cx) = form_of(cx, || credential(false));
+    let log = edits(&form, cx);
+    cx.press(Role::PasswordInput, "访问密钥");
+    cx.simulate_input("made-up");
+    cx.keys("enter");
+    assert_eq!(log.take(), ["key Some(\"made-up\")"]);
+    assert!(cx.update(|window, cx| form.update(cx, |form, cx| form.give_back("key", "made-up", window, cx))));
+    assert!(!cx.update(|window, cx| form.update(cx, |form, cx| form.give_back("key", "older", window, cx))));
+    cx.keys("enter");
+    assert_eq!(log.take(), ["key Some(\"made-up\")"]);
 }

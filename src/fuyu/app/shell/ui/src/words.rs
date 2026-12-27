@@ -29,6 +29,10 @@ words! {
     CompactSize: "紧凑", "Compact";
     NormalSize: "默认", "Default";
     LargeSize: "大", "Large";
+    LeastSize: "最小", "Minimum";
+    MediumSize: "适中", "Medium";
+    WideSize: "宽", "Wide";
+    TallSize: "高", "Tall";
     MaxSize: "最大", "Maximum";
     ResetPosition: "回到顶部正中", "Reset position";
     MoreHeaders: "更多操作", "More actions";

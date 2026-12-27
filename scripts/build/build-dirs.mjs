@@ -8,6 +8,10 @@ export function mainCheckout(cwd = process.cwd()) {
   return path.dirname(path.resolve(cwd, common));
 }
 
+export function currentCheckout(cwd = process.cwd()) {
+  return path.resolve(execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8" }).trim());
+}
+
 export function targetDir(main, name = "", env = process.env) {
   const root = env[TARGET_ROOT_ENV]?.trim();
   return path.join(root || path.join(main, "src", "desktop", "tauri", "target"), name);

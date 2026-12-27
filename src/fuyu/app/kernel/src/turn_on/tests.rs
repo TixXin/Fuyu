@@ -512,7 +512,8 @@ async fn save_failure_has_no_runtime_effect_and_failed_cleanup_keeps_the_user_ch
 #[tokio::test]
 async fn faults_can_be_retried_but_revocation_and_a_hunt_cannot_be_overridden() {
     let world = World::new();
-    world.install(Rust, true).await;
+    world.install(Rust, false).await;
+    world.running(1).await;
     let why = Why::Faults { detail: "private failure".into() };
     world.kernel.turn_off(ID, why).await.unwrap();
     let fault = world.snapshot();
@@ -521,7 +522,7 @@ async fn faults_can_be_retried_but_revocation_and_a_hunt_cannot_be_overridden() 
     let debug = format!("{fault:?}");
     assert!(!debug.contains("private failure") && !debug.contains("packages"));
     assert_eq!(world.apply(&fault, Retry).await, Ok(Enabled { written: true, start: Requested }));
-    world.running(1).await;
+    world.running(2).await;
     assert!(world.saved_off().is_null());
 
     world.kernel.begin_hunt().await.unwrap();
@@ -532,7 +533,7 @@ async fn faults_can_be_retried_but_revocation_and_a_hunt_cannot_be_overridden() 
     assert_eq!(world.apply(&paused, Retry).await, Err(Paused));
     world.untouched(before);
     world.kernel.end_hunt().await.unwrap();
-    world.running(2).await;
+    world.running(3).await;
     let why = Why::Revoked { detail: "private notice".into() };
     world.kernel.turn_off(ID, why).await.unwrap();
     let revoked = world.snapshot();
@@ -543,7 +544,7 @@ async fn faults_can_be_retried_but_revocation_and_a_hunt_cannot_be_overridden() 
     }
     world.untouched(before);
     world.kernel.no_longer_revoked(ID).await.unwrap();
-    world.running(3).await;
+    world.running(4).await;
     world.kernel.close().await;
 }
 

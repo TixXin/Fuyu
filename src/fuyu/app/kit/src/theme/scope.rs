@@ -55,6 +55,7 @@ struct Here {
     layer: u32,
     popups: Option<PopupStack>,
     still: bool,
+    circles: bool,
 }
 
 struct Installed {
@@ -95,12 +96,16 @@ pub fn lively(cx: &App) -> bool {
     here(cx).is_none_or(|here| !here.still)
 }
 
+pub(crate) fn circles(cx: &App) -> bool {
+    here(cx).is_some_and(|here| here.circles)
+}
+
 pub(crate) fn pressed_layer(cx: &App) -> Rc<Cell<u32>> {
     cx.try_global::<Installed>().map(|installed| Rc::clone(&installed.pressed)).unwrap_or_default()
 }
 
 pub fn scope(theme: Rc<Theme>, child: impl IntoElement) -> Scope {
-    Scope { theme, area: None, popups: None, raised: false, still: false, child: child.into_any_element() }
+    Scope { theme, area: None, popups: None, raised: false, still: false, circles: false, child: child.into_any_element() }
 }
 
 pub struct Scope {
@@ -109,12 +114,18 @@ pub struct Scope {
     raised: bool,
     popups: Option<PopupStack>,
     still: bool,
+    circles: bool,
     child: AnyElement,
 }
 
 impl Scope {
     pub fn track_popups(mut self, popups: Option<PopupStack>) -> Self {
         self.popups = popups;
+        self
+    }
+
+    pub fn circles(mut self) -> Self {
+        self.circles = true;
         self
     }
 
@@ -141,9 +152,10 @@ impl Scope {
         let outer = inner.borrow().last().cloned();
         let area = self.area.clone().or_else(|| outer.as_ref().and_then(|outer| outer.area.clone()));
         let still = self.still || outer.as_ref().is_some_and(|outer| outer.still);
+        let circles = self.circles || !self.raised && outer.as_ref().is_some_and(|outer| outer.circles);
         let popups = self.popups.clone().or_else(|| outer.as_ref()?.popups.clone());
         let layer = outer.map_or(0, |outer| outer.layer) + u32::from(self.raised);
-        inner.borrow_mut().push(Here { theme: Rc::clone(&self.theme), area, layer, popups, still });
+        inner.borrow_mut().push(Here { theme: Rc::clone(&self.theme), area, layer, popups, still, circles });
         let made = work(&mut self.child, cx);
         inner.borrow_mut().pop();
         made

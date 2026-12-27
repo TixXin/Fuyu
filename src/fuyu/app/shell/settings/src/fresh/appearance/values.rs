@@ -16,7 +16,6 @@ impl Data {
     fn read(key: &str, settings: &LookSettings) -> Option<Self> {
         Some(match key {
             "look/font_scale" => Self::Ratio(settings.font_scale),
-            "look/pulse_brightness" => Self::Ratio(settings.pulse_brightness),
             "look/opacity" => Self::Ratio(settings.opacity),
             "look/island_opacity" => Self::Ratio(settings.island_opacity),
             TARGET => Self::Ratio(settings.idle_dim_opacity),
@@ -26,7 +25,6 @@ impl Data {
             ACCENT => Self::Color(settings.accent),
             "look/base" => Self::Color(settings.base),
             "look/ink" => Self::Color(settings.ink),
-            "look/pulse" => Self::Color(settings.pulse),
             FOLLOW => Self::Switch(settings.accent_from_system),
             IDLE => Self::Switch(settings.idle_dim),
             _ => return None,

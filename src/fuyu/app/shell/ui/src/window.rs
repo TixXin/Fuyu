@@ -392,7 +392,7 @@ impl Island {
             (at.x - frame.left) as f32 / scale,
             (at.y - frame.top) as f32 / scale,
         );
-        if !self.covers(spot) {
+        if !self.reaches(spot) {
             self.pressed_outside(window, cx);
         }
     }

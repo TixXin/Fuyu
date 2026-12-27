@@ -4,7 +4,7 @@ use app_kernel::{Hears, Launch, Launching, News, Options, Patience, Runner, Runn
 use app_kit::{Lang, Spec, Theme, install};
 use futures::channel::oneshot;
 use fuyu_api::{Inbound, Outbound, PluginRuntime, Ready, SettingsOptions, SettingsQuery, raw, read_batch};
-use gpui::{Modifiers, Role, TestAppContext, VisualTestContext, point, px, size};
+use gpui::{KeyUpEvent, Keystroke, Modifiers, Role, TestAppContext, VisualTestContext, point, px, size};
 use serde_json::json;
 use tokio::sync::Notify;
 
@@ -233,6 +233,7 @@ fn only_a_visible_dynamic_form_can_reload_and_field_refresh_stays_local(cx: &mut
             tree.nodes.iter().any(|(id, node)| *id == tree.focus && node.label() == Some("Reload"))
         })) {
             cx.simulate_keystrokes("enter");
+            cx.simulate_event(KeyUpEvent { keystroke: Keystroke::parse("enter").unwrap() });
             cx.run_until_parked();
             break;
         }

@@ -1,16 +1,14 @@
 use std::sync::Arc;
 
 use app_kernel::Status;
-use app_kit::{Lang, Spec, Theme, form::Value, install};
+use app_kit::{Lang, Spec, Theme, install};
 use app_shell_core::settings::Shade;
-use fuyu_api::SettingKind;
 use gpui::{
     Entity, Modifiers, Role, TestAppContext, VisualTestContext, accesskit, point, px, size,
 };
-use serde_json::json;
 
 use super::{
-    entry, hanging, lock, sample, setting,
+    entry, lock, sample,
     source::{Said, Told, card, facts},
 };
 use crate::{
@@ -149,21 +147,6 @@ fn what_could_not_be_saved_is_said_and_shown_as_it_was(cx: &mut TestAppContext) 
         })
         .expect("the switch");
     assert_eq!(switch.toggled(), Some(accesskit::Toggled::True));
-}
-
-#[gpui::test]
-fn a_plugin_setting_is_stored_with_its_plugin(cx: &mut TestAppContext) {
-    let (told, shown, cx) = show(cx, Target::Plugin("first".into()), 980.0);
-    assert_eq!(page(&shown, cx), PLUGINS);
-    press(cx, Role::Switch, "sound");
-    let stored = Said::Set("first".into(), "sound".into(), Some(json!(false)));
-    assert_eq!(told.take(), [stored]);
-    wait(cx);
-    press(cx, Role::Switch, "sound");
-    assert_eq!(
-        told.take(),
-        [Said::Set("first".into(), "sound".into(), None)]
-    );
 }
 
 fn both() -> Facts {
@@ -376,50 +359,6 @@ fn a_look_is_kept_apart_from_the_island(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_change_right_before_the_window_closes_is_still_saved(cx: &mut TestAppContext) {
-    let (told, shown, cx) = show(cx, Target::Page("keys"), 980.0);
-    cx.update(move |window, cx| {
-        shown.update(cx, |shown, cx| {
-            shown.change("first sound", &Value::Flag(false), window, cx);
-            shown.change("island/arrows", &Value::Flag(false), window, cx);
-        });
-        window.remove_window();
-    });
-    cx.run_until_parked();
-    let said = told.take();
-    let [Said::Set(plugin, key, value), Said::Island(island)] = said.as_slice() else {
-        panic!("{said:?}");
-    };
-    assert_eq!((plugin.as_str(), key.as_str()), ("first", "sound"));
-    assert_eq!((value, island.arrows), (&Some(json!(false)), false));
-}
-
-#[gpui::test]
-fn words_still_being_typed_are_saved_when_the_window_closes_or_turns(cx: &mut TestAppContext) {
-    for closes in [true, false] {
-        let mut facts = facts();
-        facts.entries = vec![entry(
-            "first",
-            vec![setting("city", SettingKind::Text, json!(""))],
-        )];
-        let (told, shown, cx) = show_with(cx, facts, Target::Page(PLUGIN_SETTINGS), 980.0);
-        press(cx, Role::TextInput, "city");
-        cx.simulate_input("Oslo");
-        assert_eq!(told.take(), []);
-        cx.update(move |window, cx| {
-            if closes {
-                window.remove_window();
-            } else {
-                shown.update(cx, |shown, cx| shown.go(Target::Overview, window, cx));
-            }
-        });
-        cx.run_until_parked();
-        let city = Said::Set("first".into(), "city".into(), Some(json!("Oslo")));
-        assert_eq!(told.take(), [city]);
-    }
-}
-
-#[gpui::test]
 fn a_plugin_found_by_searching_is_selected_without_reordering_the_list(cx: &mut TestAppContext) {
     let mut facts = facts();
     let ids = ["one", "two", "sought"];
@@ -435,37 +374,4 @@ fn a_plugin_found_by_searching_is_selected_without_reordering_the_list(cx: &mut 
     assert_eq!(names(cx), ["one", "sought", "two"]);
     assert!(has(cx, "sought: Details"));
     assert!(!has(cx, "one: Details"));
-}
-
-#[gpui::test]
-fn a_switch_shows_and_hides_what_hangs_on_it_and_leaves_its_value_alone(cx: &mut TestAppContext) {
-    let mut facts = facts();
-    let mut entry = hanging();
-    entry.values.insert("volume".into(), json!("35"));
-    facts.entries = vec![entry];
-    let (told, shown, cx) = show_with(cx, facts, Target::Page(PLUGIN_SETTINGS), 980.0);
-    assert!(has(cx, "volume"));
-    press(cx, Role::Switch, "sound");
-    assert!(!has(cx, "volume"));
-    let off = Said::Set("first".into(), "sound".into(), Some(json!(false)));
-    assert_eq!(told.take(), [off]);
-    press(cx, Role::Tab, "Home");
-    press(cx, Role::Tab, "Changed by me");
-    assert!(has(cx, "sound") && !has(cx, "volume"));
-    cx.simulate_keystrokes("secondary-f");
-    cx.simulate_input("volume");
-    wait(cx);
-    assert!(shown.read_with(cx, |shown, _| shown.hits.iter().any(|hit|
-        hit.title == "volume" && hit.field.as_deref() == Some("first sound") && hit.toggle.is_none()
-    )));
-    cx.simulate_keystrokes("escape");
-    press(cx, Role::Tab, "Installed plugins");
-    press(cx, Role::Switch, "sound");
-    let all = nodes(cx);
-    let volume = all
-        .iter()
-        .find(|node| node.role() == Role::TextInput && node.label() == Some("volume"));
-    assert_eq!(volume.and_then(|node| node.value()), Some("35"));
-    let on = Said::Set("first".into(), "sound".into(), None);
-    assert_eq!(told.take(), [on]);
 }

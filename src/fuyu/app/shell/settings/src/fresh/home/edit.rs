@@ -62,7 +62,7 @@ impl Stage {
         self.preview(None, cx);
     }
 
-    fn plan(&self, to: &Drop) -> Result<Option<BarMove>, ()> {
+    pub(super) fn plan(&self, to: &Drop) -> Result<Option<BarMove>, ()> {
         let board = &self.board;
         if !board.editable(&to.id) {
             return Err(());
@@ -200,8 +200,8 @@ impl FreshSettings {
             self.stage.revision += 1;
             self.stage.board = board;
             self.stage.detail = None;
-            if self.stage.undo.as_ref().is_some_and(|undo| undo.written != self.stage.board.saved) {
-                self.stage.undo = None;
+            if self.stage.undo.last().is_some_and(|undo| undo.written != self.stage.board.saved) {
+                self.forget_bar_undo();
             }
         }
         self.follow_idle(window, cx);

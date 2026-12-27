@@ -64,15 +64,15 @@ impl Island {
                 self.card(notice, size.width as f32 - 2.0 * SIDE * self.picture_share(), true)
             }),
             headers: self.draw_headers(window, cx),
-            shows_fold: self.collapse_rules().shows_button(),
             beside: self.beside(),
-            hovered: self.session.is_hovering(),
+            near: self.near_arrow(),
             pulse: self.pulse,
             turned: self.turned,
             scroll: &self.scroll,
             notch: self.lines.notch(),
             share: self.picture_share(),
             scale: self.panel_scale() as f32,
+            radius: (self.settings.corner_radius * self.panel_scale()) as f32,
         };
         panel.draw(self.host.as_ref(), &theme, window, cx)
     }
@@ -87,7 +87,11 @@ impl Island {
     }
 
     fn keep_moving(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.moving(now(cx), cx) {
+        let moving = self.moving(now(cx), cx);
+        if let Some(note) = self.pace.drawn(moving, now(cx)) {
+            log::info!("{note}");
+        }
+        if moving {
             cx.on_next_frame(window, |_, _, cx| cx.notify());
         } else {
             if self.face != Face::Card {
@@ -355,8 +359,10 @@ impl Render for Island {
             }))
             .children(self.said_over(&theme))
             .children(self.grips(&theme, shape, cx))
+            .children(self.size_note(&theme, window, cx))
             .children(self.size_menu(&theme, cx));
         let color = color.opacity(ground_opacity);
+        let guides = self.size_guides(&theme, shape);
         let island = div()
             .absolute()
             .left(px(shape.left))
@@ -439,6 +445,7 @@ impl Render for Island {
             .child(hand(cx))
             .child(ground(shape, color))
             .child(island)
+            .children(guides)
             .into_any_element()
     }
 }

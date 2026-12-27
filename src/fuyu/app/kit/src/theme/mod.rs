@@ -21,7 +21,7 @@ pub(crate) use motion::{ease_out, slide, travel};
 pub use palette::Palette;
 pub use scale::{Radius, Size, unit};
 pub use scope::{PopupStack, Scope, lively, scope};
-pub(crate) use scope::{Area, area, layer, popup_layer, popups, pressed_layer};
+pub(crate) use scope::{Area, area, circles, layer, popup_layer, popups, pressed_layer};
 
 use crate::words::Lang;
 
@@ -81,8 +81,6 @@ pub struct Spec {
     pub base: Option<u32>,
     pub ink: Option<u32>,
     pub accent: Option<u32>,
-    pub pulse: Option<u32>,
-    pub pulse_brightness: f32,
     pub font: Option<SharedString>,
     pub font_scale: f32,
     pub zone: Option<SharedString>,
@@ -98,8 +96,6 @@ impl Default for Spec {
             base: None,
             ink: None,
             accent: None,
-            pulse: None,
-            pulse_brightness: 1.6,
             font: None,
             font_scale: 1.0,
             zone: None,

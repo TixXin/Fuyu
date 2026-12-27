@@ -1,13 +1,13 @@
 mod focus;
 
 use app_kit::{
-    Radius, Size, Theme, Tone,
+    Size, Theme, Tone,
     button::{Button, ButtonStyle},
     empty::{Empty, EmptyKind},
     icon::Icon,
-    lively, unit,
+    lively, scope, unit,
 };
-use app_shell_core::place::Notch;
+use app_shell_core::{pages::nearby::Near, place::Notch};
 use gpui::{
     Animation, AnimationExt, AnyElement, App, Bounds, Context, FocusHandle, InteractiveElement, IntoElement,
     MouseButton, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, SpringAnimation,
@@ -25,14 +25,14 @@ use crate::{
 };
 
 pub const SIDE: f32 = 20.0;
-const TOP: f32 = 10.0;
-const HEADER: f32 = 34.0;
+const INSETS: (f32, f32) = (6.0, 14.0);
 const GAP: f32 = 14.0;
-const ARROW: gpui::Size<f32> = size(16.0, 56.0);
-const FAINT: f32 = 0.28;
+const BETWEEN: f32 = 6.0;
+const ARROW: f32 = 56.0;
+const CAPSULE: gpui::Size<f32> = size(14.0, 40.0);
+const NEARBY: f32 = 0.6;
 const NUDGE: f32 = 4.0;
 const BESIDE_NOTCH: f32 = 8.0;
-const LOWEST_HEADER: f32 = 28.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pulse {
@@ -48,15 +48,15 @@ pub struct Panel<'a> {
     pub active: Option<&'a PageEntry>,
     pub card: Option<Card<'a>>,
     pub headers: Vec<AnyElement>,
-    pub shows_fold: bool,
     pub beside: Option<[&'a PageEntry; 2]>,
-    pub hovered: bool,
+    pub near: Option<Near>,
     pub pulse: Option<Pulse>,
     pub turned: bool,
     pub scroll: &'a ScrollHandle,
     pub notch: Option<Notch>,
     pub share: f32,
     pub scale: f32,
+    pub radius: f32,
 }
 
 fn protect(
@@ -75,12 +75,16 @@ impl Island {
 }
 
 impl Panel<'_> {
-    fn below_header(&self, rem: gpui::Pixels) -> f32 {
-        let header = self.notch.map_or_else(
-            || TOP * self.share + f32::from(unit(HEADER).to_pixels(rem)),
-            |notch| (notch.height as f32).max(LOWEST_HEADER),
-        );
-        (self.height - header).max(0.0)
+    fn inset(&self, theme: &Theme, rem: Pixels) -> f32 {
+        let circle = f32::from(theme.control_height(Size::M).to_pixels(rem));
+        let radius = self.radius.min(self.height / 2.0).min(self.width / 2.0);
+        (radius - circle / 2.0).clamp(INSETS.0 * self.scale, INSETS.1 * self.scale)
+    }
+
+    fn header_height(&self, theme: &Theme, rem: Pixels) -> f32 {
+        let circle = f32::from(theme.control_height(Size::M).to_pixels(rem));
+        let least = self.notch.map_or(0.0, |notch| notch.height as f32);
+        (self.inset(theme, rem) + circle).max(least)
     }
 
     pub fn draw(
@@ -90,17 +94,20 @@ impl Panel<'_> {
         window: &mut Window,
         cx: &mut Context<Island>,
     ) -> AnyElement {
-        let header = self.header(theme, window, cx);
         let rem = window.rem_size() * self.scale;
-        let height = self.below_header(rem);
+        let inset = self.inset(theme, rem);
+        let above = self.header_height(theme, rem);
+        let header = self.header(theme, (above, inset), window, cx);
+        let height = (self.height - above).max(0.0);
         let row = f32::from(theme.control_height(Size::M).to_pixels(rem));
-        let (gap, bottom) = if self.card.is_some() && height < 6.0 * row {
+        let is_tight = self.card.is_some() && height < 6.0 * row;
+        let (gap, bottom) = if is_tight {
             (
                 f32::from(theme.space(Size::S).to_pixels(rem)),
                 f32::from(theme.space(Size::M).to_pixels(rem)),
             )
         } else {
-            (GAP * self.share, SIDE * self.share)
+            (GAP * self.share, inset + row)
         };
         let available = (height - gap - bottom).max(0.0);
         let floor = row + f32::from(theme.space(Size::L).to_pixels(rem));
@@ -119,11 +126,12 @@ impl Panel<'_> {
         let alone = self.active.is_some() && card.is_some() && left < floor - 1.0;
         let (panel, focus) = self.page_focus(lettered(theme), alone, window, cx);
         let body = (!alone).then(|| self.body(host, theme, left, &focus, window, cx));
+        let footer = (!is_tight).then(|| footer(theme, inset, cx));
         panel
+            .relative()
             .w(px(self.width))
             .h(px(self.height))
             .px(px(SIDE * self.share))
-            .when(self.notch.is_none(), |made| made.pt(px(TOP * self.share)))
             .pb(px(bottom))
             .flex()
             .flex_col()
@@ -131,6 +139,7 @@ impl Panel<'_> {
             .child(header)
             .children(card.map(|card| card.element))
             .children(body)
+            .children(footer)
             .into_any_element()
     }
 
@@ -142,12 +151,13 @@ impl Panel<'_> {
             ("previous", "chevron-left")
         };
         let pulse = self.pulse.filter(|pulse| pulse.forward == forward);
-        let shown = match (pulse, self.hovered) {
-            (Some(Pulse { lit: true, .. }), _) => 1.0,
-            (_, true) => FAINT,
+        let near = self.near.filter(|near| near.forward == forward);
+        let shown = match (pulse, near) {
+            (Some(Pulse { lit: true, .. }), _) | (_, Some(Near { over: true, .. })) => 1.0,
+            (_, Some(_)) => NEARBY,
             _ => 0.0,
         };
-        let sign = Icon::new(icon).size(Size::S).paint(Tone::Plain);
+        let sign = Icon::new(icon).size(Size::Xs).paint(Tone::Plain);
         let sign = match pulse {
             Some(pulse) => {
                 let away = if forward { NUDGE } else { -NUDGE };
@@ -164,37 +174,49 @@ impl Panel<'_> {
             None => sign.into_any_element(),
         };
         let (hover, focus, over) = (
-            theme.colors.hover,
+            theme.colors.press,
             theme.colors.focus,
             theme.colors.edge_over,
         );
+        let side = SIDE * self.share;
+        let capsule = div()
+            .w(px(CAPSULE.width * self.share))
+            .h(px(CAPSULE.height * self.share))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .border_1()
+            .border_color(transparent_black())
+            .group_hover(id, move |style| style.bg(hover).border_color(over))
+            .child(sign);
         let arrow = div()
             .id(id)
+            .group(id)
             .role(Role::Button)
             .aria_label(turn_to(forward, &page.title, theme.lang))
             .tab_index(0).tab_stop(lively(cx))
             .border_1()
             .border_color(transparent_black())
+            .rounded_full()
             .focus_visible(move |style| style.opacity(1.0).border_color(focus))
             .absolute()
             .top(relative(0.5))
-            .mt(px(-ARROW.height / 2.0))
-            .w(px(ARROW.width))
-            .h(px(ARROW.height))
+            .mt(px(-ARROW / 2.0))
+            .w(px(side))
+            .h(px(ARROW))
             .map(|made| {
                 if forward {
-                    made.right(px(-SIDE))
+                    made.right(px(-side))
                 } else {
-                    made.left(px(-SIDE))
+                    made.left(px(-side))
                 }
             })
             .flex()
             .items_center()
             .justify_center()
-            .rounded(theme.radius(Radius::Medium))
             .cursor_pointer()
-            .hover(move |style| style.opacity(1.0).bg(hover).border_color(over))
-            .child(sign)
+            .child(capsule)
             .on_click(cx.listener(move |island, _, window, cx| {
                 cx.stop_propagation();
                 island.step(forward, window, cx);
@@ -209,9 +231,11 @@ impl Panel<'_> {
     fn header(
         &mut self,
         theme: &Theme,
+        (height, inset): (f32, f32),
         window: &mut Window,
         cx: &mut Context<Island>,
     ) -> AnyElement {
+        let circle = theme.control_height(Size::M);
         let room = window.use_keyed_state("tabs-room", cx, |_, _| f32::INFINITY);
         let measured = room.clone();
         let measure = canvas(
@@ -219,36 +243,24 @@ impl Panel<'_> {
                 let one = unit(1.0).to_pixels(window.rem_size());
                 let now = (bounds.size.width / one).floor();
                 if *measured.read(cx) != now {
-                    measured.update(cx, |room, cx| {
-                        *room = now;
-                        cx.notify();
-                    });
+                    measured.update(cx, |room, _| *room = now);
+                    let measured = measured.clone();
+                    cx.defer(move |cx| measured.update(cx, |_, cx| cx.notify()));
                 }
             },
             |_, (), _, _| {},
         );
         let room = *room.read(cx);
         let island = cx.entity().downgrade();
-        let fold = self.shows_fold.then(|| {
-            let island = island.clone();
-            Button::icon_only("fold", "chevron-up", Word::Fold.text(theme.lang))
-                .size(Size::S)
-                .on_press(move |window, cx| {
-                    drop(island.update(cx, |island, cx| island.fold(window, cx)));
-                })
-        });
-        let asking = island.clone();
-        let ask = move |_: &mut Window, cx: &mut App| {
-            drop(asking.update(cx, |island, cx| island.ask_settings(cx)));
-        };
-        let asking = island.clone();
-        let ask_fresh = move |_: &mut Window, cx: &mut App| {
-            drop(asking.update(cx, |island, cx| island.ask_fresh_settings(cx)));
-        };
+        let folding = island.clone();
+        let fold = Button::icon_only("fold", "chevron-up", Word::Fold.text(theme.lang))
+            .on_press(move |window, cx| {
+                drop(folding.update(cx, |island, cx| island.fold(window, cx)));
+            });
         let half = || {
             div()
                 .relative()
-                .h_full()
+                .h(circle)
                 .flex_1()
                 .min_w_0()
                 .flex()
@@ -259,15 +271,22 @@ impl Panel<'_> {
             .child(tabs(&self.pages, self.active, room, theme, cx))
             .on_children_prepainted(protect(island.clone(), |pages| &pages[1..2]))
             .child(blank("blank", cx));
-        let row = div().w_full().flex().flex_none().items_center().child(pages)
+        let row = div()
+            .w(px(self.width - 2.0 * inset))
+            .mx(px(inset - SIDE * self.share))
+            .h(px(height))
+            .pt(px(inset))
+            .flex()
+            .flex_none()
+            .items_start()
+            .child(pages)
             .on_scroll(cx.listener(|island, event, window, cx| {
                 island.page_wheel(event, true, window, cx);
             }));
-        let buttons = |made: gpui::Div| {
-            let made = made.on_children_prepainted(protect(island.clone(), |row| &row[1..]));
-            made.children(self.headers.drain(..).map(|made| {
+        let buttons = circles(protect(island.clone(), |row| row))
+            .children(self.headers.drain(..).map(|made| {
                 div()
-                    .max_h(unit(HEADER))
+                    .max_h(circle)
                     .flex()
                     .flex_none()
                     .items_center()
@@ -275,38 +294,20 @@ impl Panel<'_> {
                     .child(made)
             }))
             .child(
-                Button::icon_only(
-                    "fresh-settings",
-                    "sliders-horizontal",
-                    Word::FreshSettings.text(theme.lang),
-                )
-                .size(Size::S)
-                .on_press(ask_fresh),
-            )
-            .child(
-                Button::icon_only("settings", "settings", Word::Settings.text(theme.lang))
-                    .size(Size::S)
-                    .on_press(ask),
-            )
-            .child(
                 Button::icon_only("tuck", "arrow-up-to-line", Word::Tuck.text(theme.lang))
-                    .size(Size::S)
                     .on_press(move |window, cx| {
                         drop(island.update(cx, |island, cx| island.tuck_away(window, cx)));
                     }),
             )
-            .children(fold)
-        };
+            .child(fold);
+        let buttons = scope(Theme::of(cx), buttons).circles();
         match self.notch {
             Some(notch) => {
                 let camera = notch.width as f32 + 2.0 * BESIDE_NOTCH;
-                let rest = half().gap(unit(2.0)).child(blank("blank-beside", cx));
-                row.h(px(notch.height as f32))
-                    .min_h(px(LOWEST_HEADER))
-                    .child(div().flex_none().w(px(camera)))
-                    .child(buttons(rest))
+                row.child(div().flex_none().w(px(camera)))
+                    .child(half().child(blank("blank-beside", cx)).child(buttons))
             }
-            None => buttons(row.h(unit(HEADER)).gap(unit(2.0))),
+            None => row.child(buttons),
         }
         .into_any_element()
     }
@@ -334,12 +335,10 @@ impl Panel<'_> {
         let room = if wanted == initial { measured } else { initial };
         let measure = canvas(move |area, _, cx| {
             if *bounds.read(cx) != (initial, area.size) && area.size.height > px(0.0) {
-                bounds.update(cx, |known, cx| {
-                    *known = (initial, area.size);
-                    if room != area.size {
-                        cx.notify();
-                    }
-                });
+                bounds.update(cx, |known, _| *known = (initial, area.size));
+                if room != area.size {
+                    cx.defer(move |cx| bounds.update(cx, |_, cx| cx.notify()));
+                }
             }
         }, |_, (), _, _| {}).absolute().size_full();
         let inside = match page.standing {
@@ -397,7 +396,15 @@ impl Panel<'_> {
             .child(shown)
             .children(self.arrow(false, theme, cx))
             .children(self.arrow(true, theme, cx))
-            .on_children_prepainted(protect(cx.weak_entity(), |body| &body[2..]))
+            .on_children_prepainted({
+                let island = cx.weak_entity();
+                move |body, _, cx| {
+                    drop(island.update(cx, |island, _| {
+                        island.panel_controls(&body[2..]);
+                        island.panel_arrows(&body[2..]);
+                    }));
+                }
+            })
             .into_any_element()
     }
 }
@@ -449,6 +456,29 @@ impl RenderOnce for VacantPanel {
         }
         centered(empty).flex_1().min_h_0()
     }
+}
+
+fn circles(told: impl Fn(Vec<Bounds<Pixels>>, &mut Window, &mut App) + 'static) -> gpui::Div {
+    div().flex().flex_none().items_center().gap(unit(BETWEEN)).on_children_prepainted(told)
+}
+
+fn footer(theme: &Theme, inset: f32, cx: &mut Context<Island>) -> impl IntoElement + use<> {
+    let island = cx.weak_entity();
+    let asking = island.clone();
+    let ask = move |_: &mut Window, cx: &mut App| {
+        drop(asking.update(cx, |island, cx| island.ask_settings(cx)));
+    };
+    let asking = island.clone();
+    let ask_fresh = move |_: &mut Window, cx: &mut App| {
+        drop(asking.update(cx, |island, cx| island.ask_fresh_settings(cx)));
+    };
+    let buttons = circles(protect(island, |row| row))
+        .child(
+            Button::icon_only("fresh-settings", "sliders-horizontal", Word::FreshSettings.text(theme.lang))
+                .on_press(ask_fresh),
+        )
+        .child(Button::icon_only("settings", "settings", Word::Settings.text(theme.lang)).on_press(ask));
+    div().absolute().right(px(inset)).bottom(px(inset)).child(scope(Theme::of(cx), buttons).circles())
 }
 
 fn blank(id: &'static str, cx: &mut Context<Island>) -> impl IntoElement + use<> {

@@ -7,6 +7,8 @@ use crate::{control::{Choose, Cut, Lettered}, theme::{Size, Theme, lively, unit}
 const WIDEST: f32 = 180.0;
 const COMING: f32 = 8.0;
 const FIRST: f32 = 60.0;
+const ROOT: f32 = 46.0;
+const PARENT: f32 = 84.0;
 
 #[derive(IntoElement)]
 pub struct Crumbs {
@@ -30,6 +32,11 @@ impl Crumbs {
         self.on_pick = Some(Rc::new(pick));
         self
     }
+}
+
+fn least(label: &str, at: usize) -> f32 {
+    let words: f32 = label.chars().map(|letter| if letter.is_ascii() { 7.0 } else { 13.5 }).sum();
+    (words + 11.0 + if at > 0 { 12.0 } else { 0.0 }).min(if at > 0 { PARENT } else { ROOT })
 }
 
 impl RenderOnce for Crumbs {
@@ -79,7 +86,7 @@ impl RenderOnce for Crumbs {
                     .relative()
                     .left(unit(COMING * (1.0 - came)))
                     .opacity(came)
-                    .min_w_0()
+                    .min_w(unit(if at < last { least(&label, at) } else { 0.0 }))
                     .when(at < last, |mut made| {
                         made.style().flex_shrink = Some(FIRST);
                         made
