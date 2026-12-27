@@ -295,7 +295,11 @@ impl Form {
         input
     }
 
-    fn search(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> Entity<Input> {
+    pub fn is_searching(&self) -> bool {
+        self.spec.search && !self.query.is_empty()
+    }
+
+    fn search(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let word = Word::Search.shared(theme.lang);
         let (input, _) = self.search.get_or_insert_with(|| {
             let look = crate::input::draw(|_, _| Icon::new("search").size(Size::S).paint(Tone::Dim).into_any_element());
@@ -307,7 +311,22 @@ impl Form {
             });
             (input, heard)
         });
-        input.clone()
+        let (input, this) = (input.clone(), cx.entity().downgrade());
+        let clear = (!self.query.is_empty()).then(|| {
+            Button::icon_only("clear-search", "x", Word::Clear.shared(theme.lang)).on_press(move |window, cx| {
+                let _ = this.update(cx, |this, cx| {
+                    this.query = SharedString::default();
+                    if let Some((input, _)) = &this.search {
+                        input.update(cx, |input, cx| {
+                            input.set_text("", window, cx);
+                            input.focus(window, cx);
+                        });
+                    }
+                    cx.notify();
+                });
+            })
+        });
+        div().w_full().flex().items_center().gap(theme.space(Size::Xs)).child(div().flex_1().min_w_0().child(input)).children(clear).into_any_element()
     }
 
     fn control(&mut self, field: &Field, theme: &Rc<Theme>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
