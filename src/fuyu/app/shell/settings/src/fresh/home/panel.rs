@@ -40,7 +40,7 @@ impl FreshSettings {
                     });
                 }));
         }
-        let missing = board.saved.iter().filter(|item| !board.editable(&item.id))
+        let missing = board.saved.iter().filter(|item| !board.editable(&item.id) && !board.is_idle(&item.id, &self.known.facts.bar))
             .map(|item| MenuItem::new(item.id.clone(), board.title(&item.id, lang))).collect::<Vec<_>>();
         if !missing.is_empty() {
             let this = cx.weak_entity();

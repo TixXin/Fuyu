@@ -178,6 +178,9 @@ words! {
     AppsAdd: "加进名单", "Add to the list";
     IdleItems: "有内容时才出现", "Shown when there is something to show";
     IdleItemsHelp: "这些现在没内容，先定好来了以后放哪", "Nothing to show right now. Choose where they go when there is";
+    ServiceOpen: "去看看", "Open";
+    PartnerOff: "停着。打开它，两个就能一起用", "Off. Turn it on to use them together";
+    PartnerNone: "还没装能提供它的插件", "No installed plugin provides it";
     Themes: "主题", "Themes";
     ThemesOwn: "现在是你自己调的", "Now showing your own mix";
     TabBackup: "备份", "Backups";
@@ -408,7 +411,7 @@ words! {
     Trail: "它碰过什么", "What it touched";
     TrailNothing: "还没有碰过自己以外的东西", "It has not touched anything outside itself";
     PluginNew: "有新版本 {}", "Version {} is out";
-    PluginNeeds: "它要用到的服务", "Services it uses";
+    PluginNeeds: "能配合的插件", "Works with";
     ShowAll: "全部 {} 条", "Show all {}";
     ShowFewer: "收起", "Show fewer";
     Uninstall: "卸载，留着数据", "Uninstall, keep its data";

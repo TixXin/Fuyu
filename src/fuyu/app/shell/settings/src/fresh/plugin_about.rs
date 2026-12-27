@@ -9,9 +9,9 @@ use app_kit::{
     toast::Toast,
     unit,
 };
-use gpui::{AnyElement, AppContext, Context, IntoElement, ParentElement, SharedString, Styled, Window, div};
+use gpui::{AnyElement, AppContext, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Window, div};
 
-use super::{FreshSettings, body::headed};
+use super::{FreshSettings, body::headed, pages};
 use crate::{Act, Card, Word, spec::said, window::plugins::did};
 
 const FIRST: usize = 5;
@@ -45,7 +45,7 @@ impl FreshSettings {
                 this.busy.remove(&plugin);
                 match done {
                     Ok(()) => {
-                        if super::pages::plugin_of(&this.at) == Some(plugin.as_str()) && let Some(above) = this.parent() {
+                        if pages::plugin_of(&this.at) == Some(plugin.as_str()) && let Some(above) = this.parent() {
                             this.enter(above.into(), window, cx);
                         }
                         let handle = window.window_handle();
@@ -73,21 +73,35 @@ impl FreshSettings {
         Some(Stack::new("update").fill(Fill::Card).padded(Size::L).child(line).into_any_element())
     }
 
-    fn plugin_services(&self, card: &Card, theme: &Theme) -> Option<AnyElement> {
+    fn plugin_services(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         let lang = theme.lang;
-        let lines: Vec<_> = card.services.iter().enumerate().map(|(at, service)| {
+        let mut told = Vec::new();
+        let rows: Vec<_> = card.services.iter().filter(|service| service.phase != ServicePhase::Ready).enumerate().filter_map(|(at, service)| {
+            let partner = service.provider.as_deref().and_then(|id| self.known.facts.card(id));
+            let name = partner.map_or_else(|| service.name.clone(), |card| said(&card.title, lang).to_string());
+            if told.contains(&name) {
+                return None;
+            }
+            told.push(name.clone());
             let (word, tone) = match service.phase {
-                ServicePhase::Ready => (Word::ServiceReady, Tone::Dim),
-                ServicePhase::Starting => (Word::StateStarting, Tone::Info),
-                ServicePhase::Missing => (Word::ServiceMissing, Tone::Warn),
-                ServicePhase::Off => (Word::ServiceOff, Tone::Warn),
+                ServicePhase::Ready | ServicePhase::Starting => (Word::StateStarting, Tone::Info),
+                ServicePhase::Missing => (Word::PartnerNone, Tone::Dim),
+                ServicePhase::Off => (Word::PartnerOff, Tone::Dim),
                 ServicePhase::Failed => (Word::ServiceFailed, Tone::Danger),
             };
-            let from = service.provider.as_deref().map(|id| self.known.facts.card(id).map_or_else(|| id.to_owned(), |card| said(&card.title, lang).to_string()));
-            let words = [Some(service.name.clone()), from, Some(word.text(lang).to_owned())].into_iter().flatten().collect::<Vec<_>>().join(" · ");
-            Text::plain(("service", at), words).size(Size::S).paint(tone).lines(3)
+            let open = partner.map(|partner| {
+                let (this, page) = (cx.weak_entity(), pages::plugin_page(&partner.plugin));
+                Button::new("open", Word::ServiceOpen.shared(lang)).name(format!("{} · {name}", Word::ServiceOpen.text(lang))).size(Size::S).on_press(move |window, cx| {
+                    let _ = this.update(cx, |this, cx| this.enter(page.clone().into(), window, cx));
+                })
+            });
+            Some(div().id(("service", at)).w_full().flex().items_center().gap(theme.space(Size::L))
+                .child(div().flex_1().min_w_0().flex().flex_col()
+                    .child(Text::plain("name", name))
+                    .child(Text::plain("state", word.shared(lang)).size(Size::S).paint(tone)))
+                .children(open))
         }).collect();
-        (!lines.is_empty()).then(|| headed(Word::PluginNeeds.shared(lang), Stack::new("services").fill(Fill::Card).padded(Size::L).gap(Size::S).children(lines), theme))
+        (!rows.is_empty()).then(|| headed(Word::PluginNeeds.shared(lang), Stack::new("services").fill(Fill::Card).padded(Size::L).gap(Size::M).children(rows), theme))
     }
 
     fn plugin_traces(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> AnyElement {
@@ -134,7 +148,7 @@ impl FreshSettings {
 
     pub(super) fn plugin_about(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         div().w_full().flex().flex_col().gap(theme.space(Size::L))
-            .children(self.plugin_services(card, theme))
+            .children(self.plugin_services(card, theme, cx))
             .child(self.plugin_traces(card, theme, cx))
             .child(self.plugin_away(card, theme, cx))
             .into_any_element()
