@@ -194,6 +194,25 @@ impl FreshSettings {
         Board::new(layout, stage.committed.as_deref().unwrap_or_default(), &self.known.facts) == *board
     }
 
+    fn place_apart(&mut self, to: &Drop, confirm: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(next) = self.stage.board.placed(to) else {
+            self.stage.restore(cx);
+            if confirm {
+                self.sync_home(window, cx);
+            }
+            return;
+        };
+        if confirm {
+            self.stage.drag = None;
+            self.place_item(to, next, window, cx);
+            return;
+        }
+        self.stage.preview(Some(next), cx);
+        if let Some(now) = self.stage.layout(cx) {
+            self.stage.drag = Some(Drag { id: to.id.clone(), offered: now.offered, saved: now.saved });
+        }
+    }
+
     pub(super) fn ordered(
         &mut self,
         _: &Entity<GroupOrder>,
@@ -214,6 +233,10 @@ impl FreshSettings {
         };
         let confirm = matches!(event, OrderEvent::Confirm(_));
         let valid = self.current(cx) && self.stage.drag.as_ref().is_none_or(|drag| drag.id == to.id);
+        if valid && self.stage.board.is_apart(to) {
+            self.place_apart(to, confirm, window, cx);
+            return;
+        }
         let result = if valid { self.stage.plan(to, cx) } else { Err(()) };
         match result {
             Ok(Some((plan, now))) if confirm => {

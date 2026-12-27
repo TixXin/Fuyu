@@ -43,7 +43,34 @@ fn samples(scene: &str) -> Vec<Sample> {
         items[2].title = title;
         items.push(Sample { plugin: "demo/more-9", point: "forecast", title, icon: "cloud-rain", runtime: PluginRuntime::Rust });
     }
+    if matches!(scene, "rich" | "home-rich" | "home-many") {
+        let more = [
+            ("demo/more-1", "calendar-days", ("日历", "Calendar")), ("demo/more-3", "music", ("音乐", "Music")),
+            ("demo/more-5", "clipboard", ("剪贴板历史", "Clipboard history")), ("demo/more-6", "bot", ("AI 会话", "AI sessions")),
+            ("demo/more-7", "globe", ("世界时钟", "World clock")), ("demo/more-8", "message-square", ("消息", "Messages")),
+            ("demo/more-9", "folder-down", ("文件中转", "File shelf")),
+        ];
+        items.extend(more.into_iter().enumerate().map(|(at, (plugin, icon, title))| Sample {
+            plugin, point: "bar", title, icon, runtime: if at % 2 == 0 { PluginRuntime::Node } else { PluginRuntime::Rust },
+        }));
+    }
+    if scene == "home-many" {
+        items.extend((0..24).map(|_| Sample { plugin: "demo/more-10", point: "x", title: ("组件", "Item"), icon: "box", runtime: PluginRuntime::Rust }));
+    }
     items
+}
+
+pub fn arrangement() -> Vec<Placement> {
+    let place = |id: &str, zone| Placement::new(id, zone);
+    let off = |id: &str| Placement { hidden: true, ..Placement::new(id, Zone::Right) };
+    vec![
+        place("demo/timer#left", Zone::Left),
+        place("demo/more-2#count", Zone::Center),
+        place("demo/more-7#bar", Zone::Right),
+        place("demo/more-4#now", Zone::Right),
+        Placement { in_more: true, ..place("demo/more-1#bar", Zone::Right) },
+        off("demo/more-3#bar"), off("demo/more-5#bar"), off("demo/more-6#bar"), off("demo/more-8#bar"), off("demo/more-9#bar"),
+    ]
 }
 
 pub fn setup(source: &mut Demo, scene: &str, kept: &Preferences) -> Vec<Sample> {
@@ -84,6 +111,7 @@ pub fn seed(scene: &str, kept: &Preferences) -> Result<(), String> {
                 saved.push(Placement { in_more: true, ..Placement::new(&samples(scene)[1].key(), Zone::Left) });
             }
         }
+        "rich" | "home-rich" => saved = arrangement(),
         "home-hidden" => {
             saved.extend(samples(scene).iter().map(|sample| Placement {
                 hidden: true, ..Placement::new(&sample.key(), Zone::Left)
