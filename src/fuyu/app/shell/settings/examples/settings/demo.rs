@@ -717,7 +717,11 @@ impl Source for Demo {
                 .into(),
             cards: self.cards(),
             commands: self.held.commands(commands()),
-            pages: if let Some(places) = &self.places { places[1].clone() } else { vec![
+            pages: if let Some(places) = &self.places { places[1].clone() } else if self.fresh_bar.is_some() { vec![
+                offer("demo/timer#main", clock(), clock()),
+                offer("demo/more-2#main", words("待办", "To-dos"), words("待办", "To-dos")),
+                offer("demo/more-4#main", words("天气", "Weather"), words("天气", "Weather")),
+            ] } else { vec![
                 offer(&format!("{history}#main"), clipboard(), clipboard()),
                 offer("demo/timer#main", clock(), clock()),
                 offer("demo/github-issues#main", issues(), issues()),
