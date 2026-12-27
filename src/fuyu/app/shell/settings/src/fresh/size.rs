@@ -3,7 +3,7 @@ mod persist;
 use std::rc::Rc;
 
 use app_kit::{
-    Lang, Tween,
+    Lang,
     context_menu::{MenuGroup, MenuItem, MenuSpec},
 };
 use gpui::{App, Bounds, Context, DisplayId, Pixels, PlatformDisplay, SharedString, Size, Window, WindowBounds, point, px, size};
@@ -60,13 +60,6 @@ impl Default for Sizes {
             remember_here: false,
         }
     }
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct Stretch {
-    from: Bounds<Pixels>,
-    to: Bounds<Pixels>,
-    along: Tween,
 }
 
 fn same(one: (f32, f32), other: (f32, f32)) -> bool {
@@ -132,12 +125,10 @@ impl Spot {
 }
 
 impl Geometry {
-    fn sample(window: &Window, cx: &App, stay: bool, target: Option<Bounds<Pixels>>) -> Self {
+    fn sample(window: &Window, cx: &App, stay: bool) -> Self {
         let WindowBounds::Windowed(bounds) = window.window_bounds() else { return Self::default() };
         let last = sides(bounds.size);
-        if !valid(last) || target.is_some_and(|to| {
-            last != sides(to.size) || stay && origin(bounds) != origin(to)
-        }) {
+        if !valid(last) {
             return Self::default();
         }
         let spot = if stay && let Some(screen) = window.display(cx).as_ref().and_then(name) {
@@ -151,7 +142,7 @@ impl Geometry {
 
 impl Sizes {
     pub(super) fn opened(&mut self, window: &Window, cx: &App) {
-        self.opened = Geometry::sample(window, cx, self.stay, None);
+        self.opened = Geometry::sample(window, cx, self.stay);
     }
 
     fn observed(&mut self, now: Geometry) {
@@ -256,28 +247,21 @@ impl FreshSettings {
         format!("{} · {}\n{}", word.text(lang), shown(now), Word::SizeMore.text(lang)).into()
     }
 
-    pub(super) fn next_size(&mut self, window: &Window, cx: &mut Context<Self>) {
+    pub(super) fn next_size(&self, window: &mut Window, cx: &App) {
         if window.is_fullscreen() {
             return;
         }
         let area = window.display(cx).map(|display| display.visible_bounds());
-        let now = self.stretch.map_or_else(|| window.bounds(), |stretch| stretch.to);
+        let now = window.bounds();
         if let Some(next) = self.sizes.after(sides(now.size), area.map(|area| sides(area.size))) {
-            self.stretch_to(hung(now, next, area), window, cx);
+            window.set_bounds(hung(now, next, area), None);
         }
-    }
-
-    fn stretch_to(&mut self, to: Bounds<Pixels>, window: &Window, cx: &mut Context<Self>) {
-        let mut along = Tween::new(0.0);
-        along.aim(1.0, cx);
-        self.stretch = Some(Stretch { from: window.bounds(), to, along });
-        cx.notify();
     }
 
     pub(super) fn size_picked(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(to) = id.strip_prefix(TO).and_then(read) {
             let area = window.display(cx).map(|display| display.visible_bounds());
-            self.stretch_to(moved(window.bounds(), to, area), window, cx);
+            window.set_bounds(moved(window.bounds(), to, area), None);
         } else if let Some(gone) = id.strip_prefix(DROP).and_then(read) {
             let original = self.sizes.saved.clone();
             let mut proposed = original.clone();
@@ -299,22 +283,8 @@ impl FreshSettings {
         }
     }
 
-    pub(super) fn stretch(&mut self, window: &mut Window, cx: &App) {
-        let Some(Stretch { from, to, along }) = self.stretch else { return };
-        let part = along.now(window, cx);
-        let is_there = part >= 1.0;
-        let between = |from: Pixels, to: Pixels| if is_there { to } else { (from + (to - from) * part).round() };
-        let origin = point(between(from.origin.x, to.origin.x), between(from.origin.y, to.origin.y));
-        let size = size(between(from.size.width, to.size.width), between(from.size.height, to.size.height));
-        window.set_bounds(Bounds::new(origin, size), None);
-        if is_there {
-            self.stretch = None;
-        }
-    }
-
     pub(super) fn sized(&mut self, window: &Window, cx: &App) {
-        let target = self.stretch.map(|stretch| stretch.to);
-        self.sizes.observed(Geometry::sample(window, cx, self.sizes.stay, target));
+        self.sizes.observed(Geometry::sample(window, cx, self.sizes.stay));
     }
 }
 

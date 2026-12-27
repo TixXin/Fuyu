@@ -69,7 +69,7 @@ use gpui::{
 };
 use serde::{Deserialize, Serialize};
 
-use self::{home::Stage, known::Known, panels::{Panel, Panels}, plugins::Shelf, size::{LEAST, Sizes, Stretch}};
+use self::{home::Stage, known::Known, panels::{Panel, Panels}, plugins::Shelf, size::{LEAST, Sizes}};
 use crate::{CloseWindow, MinimizeWindow, Source, Word, ZoomWindow, window::writes::Writes};
 
 const GROUND: &str = "settings-ground";
@@ -145,7 +145,6 @@ pub struct FreshSettings {
     sides: Entity<Sides>,
     is_drawer_out: bool,
     sizes: Sizes,
-    stretch: Option<Stretch>,
     window: AnyWindowHandle,
     _heard: Vec<Subscription>,
 }
@@ -271,7 +270,6 @@ impl FreshSettings {
             sides,
             is_drawer_out: false,
             sizes,
-            stretch: None,
             _heard: heard,
         };
         if !hidden {
@@ -523,7 +521,6 @@ impl FreshSettings {
 impl Render for FreshSettings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::of(cx);
-        self.stretch(window, cx);
         if self.panels.speak(&self.known, window, cx) {
             window.set_window_title(Word::Settings.text(theme.lang));
             self.shelf.speak(theme.lang, window, cx);
