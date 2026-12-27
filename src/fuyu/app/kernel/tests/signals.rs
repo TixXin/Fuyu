@@ -481,6 +481,7 @@ async fn only_what_the_user_just_did_marks_a_banner() {
     let puts = banner.clone();
     world.fakes.script("shows", move || {
         let puts = puts.clone();
+        let mut update = 0;
         plain(&[], move |message, out| {
             match message {
                 Inbound::Start(_) => drop(out.watch("clock/v1", "now", SignalKind::State)),
@@ -490,9 +491,10 @@ async fn only_what_the_user_just_did_marks_a_banner() {
                 Inbound::Signal { .. } | Inbound::Visible { .. } | Inbound::Act { .. } => {}
                 _ => return Ok(()),
             }
+            update += 1;
             out.said.push(Outbound::Put {
                 surface: puts.clone(),
-                content: fuyu_api::raw(&"x").unwrap(),
+                content: fuyu_api::raw(&format!("update {update}")).unwrap(),
             });
             Ok(())
         })

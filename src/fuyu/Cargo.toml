@@ -8,6 +8,7 @@ members = [
   "sdk/plugin",
   "sdk/relay",
   "sdk/cli",
+  "sdk/wasm-opt",
   "sdk/libs/*",
   "sdk/fixtures/*",
   "plugins/*",
@@ -18,7 +19,15 @@ version = "0.1.0"
 edition = "2024"
 repository = "https://github.com/TixXin/fuyu"
 
+[workspace.metadata.fuyu]
+optimize-wasm = true
+
+[profile.dev.package.wasm-opt-sys]
+opt-level = 1
+debug = false
+
 [workspace.dependencies]
+wasm-opt = "0.133"
 base64 = "0.22"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
