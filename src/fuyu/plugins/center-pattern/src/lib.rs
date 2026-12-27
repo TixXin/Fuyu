@@ -8,14 +8,14 @@ mod view;
 use fuyu_contracts_agents::Session;
 use fuyu_contracts_agents::agents::AgentsV1;
 use fuyu_contracts_media::media::{MediaV1, Now as MediaNow};
-use fuyu_contracts_plugins::commands::{CommandsV1, Plugin as InstalledPlugin};
+use fuyu_contracts_plugins::commands::{Commands as _, CommandsV1, Plugin as InstalledPlugin};
 use fuyu_plugin::api::Caller;
 use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Surface, Texts};
-use fuyu_system_base::blob::{BlobV1, Id as BlobId};
+use fuyu_system_base::blob::{Blob as _, BlobV1, Id as BlobId};
 use fuyu_system_base::timer::{At, Cancel, Due, Now as TimerNow, TimerV1};
 use fuyu_system_data::fs::FsV1;
 use fuyu_system_image::Source;
-use fuyu_system_image::image::{Format, ImageV1, Made, Output, Resize, Run, Step};
+use fuyu_system_image::image::{Format, Image as _, ImageV1, Made, Output, Resize, Run, Step};
 use fuyu_system_legacy::LegacyV1;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -277,7 +277,7 @@ impl CenterPattern {
     }
 
     fn release_blob(blob_id: u64, cx: &mut Cx<Act>) {
-        let blob = cx.service::<BlobV1>();
+        let blob = cx.client::<BlobV1>();
         cx.send(async move { blob.release(Caller::default(), BlobId::new(blob_id)).await.map(drop) });
     }
 
@@ -362,7 +362,7 @@ impl CenterPattern {
             mood,
             height,
         });
-        let image = cx.service::<ImageV1>();
+        let image = cx.client::<ImageV1>();
         let request = Run::new(Source::Path(entry.sheet_path))
             .with_steps(vec![
                 Step::Crop(rect),
@@ -538,7 +538,7 @@ impl Plugin for CenterPattern {
                 self.music_playing = now.player.as_ref().is_some_and(|player| player.playing);
             }
             Act::PluginsChanged => {
-                let commands = cx.service::<CommandsV1>();
+                let commands = cx.client::<CommandsV1>();
                 cx.run(async move { commands.plugins(Caller::default(), ()).await }, Act::PluginsListed);
             }
             Act::PluginsListed(Ok(plugins)) => {

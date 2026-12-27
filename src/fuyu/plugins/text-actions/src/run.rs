@@ -1,14 +1,14 @@
-use fuyu_contracts_ai::ai::{AiV1, Piece, Status, Which};
-use fuyu_contracts_ai::ask::{AskV1, Open as AskOpen};
-use fuyu_contracts_ai::translator::{Engines, Translate, Translated, TranslatorV1};
+use fuyu_contracts_ai::ai::{Ai as _, AiV1, Piece, Status, Which};
+use fuyu_contracts_ai::ask::{QuickAsk as _, AskV1, Open as AskOpen};
+use fuyu_contracts_ai::translator::{Engines, Translate, Translated, Translator as _, TranslatorV1};
 use fuyu_contracts_island::{Hold, IslandV1, Settings};
-use fuyu_contracts_planner::todos::TodosV1;
-use fuyu_contracts_plugins::commands::{Command, CommandsV1, Plugin as InstalledPlugin};
-use fuyu_contracts_search::search::{Open as SearchOpen, SearchV1};
+use fuyu_contracts_planner::todos::{Todos as _, TodosV1};
+use fuyu_contracts_plugins::commands::{Command, Commands as _, CommandsV1, Plugin as InstalledPlugin};
+use fuyu_contracts_search::search::{Open as SearchOpen, Search as _, SearchV1};
 use fuyu_plugin::api::{Caller, Edit};
 use fuyu_plugin::view::Tone;
 use fuyu_plugin::{Cx, Failure, each};
-use fuyu_system_input::clipboard::{ClipboardV1, Content, Write};
+use fuyu_system_input::clipboard::{Clipboard as _, ClipboardV1, Content, Write};
 use fuyu_system_input::selection::Selection;
 
 use crate::actions::{
@@ -17,7 +17,7 @@ use crate::actions::{
     problem_of, search_query_of, take_safe, todo_of,
 };
 use crate::stop::Stop;
-use crate::system::{ACCESSIBILITY, Open, ShellV1};
+use crate::system::{ACCESSIBILITY, Open, Shell as _, ShellV1};
 use crate::{Act, ActiveRun, BoundKeys, CaptureIssue, PAGE, PluginAvailability, ResultView, RunState, ServiceState, StatusNote, TextActions, TranslatorState, surface};
 
 const OWN: &str = "@fuyu/text-actions";
@@ -33,11 +33,11 @@ impl TextActions {
     }
 
     pub(crate) fn refresh_services(&self, cx: &mut Cx<Act>) {
-        let ai = cx.service::<AiV1>();
+        let ai = cx.client::<AiV1>();
         cx.run(async move { ai.status(Caller::default(), Which::default()).await }, Act::AiStatus);
-        let translator = cx.service::<TranslatorV1>();
+        let translator = cx.client::<TranslatorV1>();
         cx.run(async move { translator.engines(Caller::default(), ()).await }, Act::Engines);
-        let commands = cx.service::<CommandsV1>();
+        let commands = cx.client::<CommandsV1>();
         let keys = commands.clone();
         cx.run(async move { commands.plugins(Caller::default(), ()).await }, Act::Plugins);
         cx.run(async move { keys.list(Caller::default(), ()).await }, Act::Commands);
@@ -226,7 +226,7 @@ impl TextActions {
             ..ResultView::default()
         });
         self.set_hold(true, cx);
-        let translator = cx.service::<TranslatorV1>();
+        let translator = cx.client::<TranslatorV1>();
         let request = Translate::new(text);
         let work = stop.until(async move { translator.translate(Caller::default(), request).await });
         cx.run(work, move |answer| Act::Translated(id, answer));
@@ -302,7 +302,7 @@ impl TextActions {
             ..ResultView::default()
         });
         self.set_hold(true, cx);
-        let ai = cx.service::<AiV1>();
+        let ai = cx.client::<AiV1>();
         let handle = cx.handle();
         let piece_stop = stop.clone();
         let (out, handled) = each::<Piece>(move |piece| {
@@ -431,7 +431,7 @@ impl TextActions {
             return;
         };
         self.clear_result(cx);
-        let todos = cx.service::<TodosV1>();
+        let todos = cx.client::<TodosV1>();
         cx.run(async move { todos.add(Caller::default(), todo).await.map(|_| ()) }, Act::TodoAdded);
     }
 
@@ -447,7 +447,7 @@ impl TextActions {
     }
 
     fn hand_to_ask(&mut self, cx: &mut Cx<Act>) {
-        let ask = cx.service::<AskV1>();
+        let ask = cx.client::<AskV1>();
         let request = AskOpen::new().with_text(self.selection.clone());
         cx.run(async move { ask.open(Caller::default(), request).await }, Act::Handed);
     }
@@ -461,7 +461,7 @@ impl TextActions {
 
     fn open_search(&mut self, cx: &mut Cx<Act>) {
         let query = search_query_of(&self.selection);
-        let search = cx.service::<SearchV1>();
+        let search = cx.client::<SearchV1>();
         cx.run(async move { search.open(Caller::default(), SearchOpen::new().with_text(query)).await }, Act::Searched);
     }
 
@@ -484,7 +484,7 @@ impl TextActions {
         };
         let id = self.next_seq();
         self.copy_seq = id;
-        let clipboard = cx.service::<ClipboardV1>();
+        let clipboard = cx.client::<ClipboardV1>();
         let write = Write::new(Content::text(answer.clone())).with_unrecorded(false);
         cx.run(async move { clipboard.write(Caller::default(), write).await }, move |result| Act::Copied(id, answer, result));
     }
@@ -519,7 +519,7 @@ impl TextActions {
     }
 
     pub(crate) fn open_system_settings(cx: &mut Cx<Act>) {
-        let shell = cx.service::<ShellV1>();
+        let shell = cx.client::<ShellV1>();
         let request = Open { target: ACCESSIBILITY.to_owned() };
         cx.run(async move { shell.open(Caller::default(), request).await }, Act::SystemSettingsOpened);
     }
