@@ -1,7 +1,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
-    sync::{Arc, Mutex, TryLockError},
+    sync::{Arc, Mutex, TryLockError, Weak},
 };
 
 use app_kernel::SettingsSnapshot;
@@ -63,6 +63,16 @@ impl PluginSnapshot {
 
     pub fn is_demo(&self) -> bool {
         matches!(self.0.as_ref(), Origin::Demo { .. })
+    }
+
+    pub(in crate::desk) fn installation(&self) -> Option<Weak<Manifest>> {
+        self.installed_parts().map(|(manifest, _)| Arc::downgrade(manifest))
+    }
+
+    pub(in crate::desk) fn matches_installation(&self, original: &Weak<Manifest>) -> bool {
+        self.installed_parts().is_some_and(|(manifest, snapshot)| {
+            original.ptr_eq(&Arc::downgrade(manifest)) && snapshot.matches_manifest(manifest)
+        })
     }
 
     fn same_owner(&self, other: &Self) -> bool {

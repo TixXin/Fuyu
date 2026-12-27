@@ -360,7 +360,10 @@ impl Kernel {
     }
 
     pub fn plugins(&self) -> Vec<Plugin> {
-        let book = lock(&self.0.book);
+        self.plugins_in(&lock(&self.0.book))
+    }
+
+    pub(crate) fn plugins_in(&self, book: &Book) -> Vec<Plugin> {
         let mut all: Vec<Plugin> = book
             .roster
             .plugins
@@ -711,6 +714,10 @@ impl Kernel {
 
     pub fn press(&self, plugin: &str, surface: Surface, act: UserAct, seal: String) {
         self.0.send(plugin, Msg::Act { surface, act, seal });
+    }
+
+    pub fn answer_ticket(&self, plugin: &str, id: &str, revision: u64, index: usize) -> crate::AnswerTicket {
+        crate::AnswerTicket::new(&self.0, plugin, id, revision, index)
     }
 
     pub fn closed(&self, plugin: &str, surface: Surface, why: fuyu_api::Closed) {

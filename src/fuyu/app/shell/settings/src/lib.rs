@@ -48,6 +48,7 @@ pub use desk::save_issues::{
 pub use desk::save_issues::{
     NoticeAction, NoticeChange, NoticeCompletion, NoticeRecord, NoticeRequest, NoticeValue,
 };
+pub use desk::save_issues::{PluginCompletion, PluginRequest, PluginSaveRecord};
 pub use fresh::{FreshSettings, SettingsLayout, SettingsPlace, OpenFresh, open_fresh};
 pub use mac::MacSettings;
 pub use pages::{

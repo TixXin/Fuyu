@@ -8,7 +8,7 @@ mod pump;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     path::PathBuf,
-    sync::{Arc, Mutex, atomic::AtomicBool},
+    sync::{Arc, Mutex, Weak, atomic::AtomicBool},
 };
 
 use fuyu_api::{Failure, Frame, Parts, Surface, UserAct};
@@ -106,6 +106,7 @@ pub(crate) enum Msg {
         act: UserAct,
         seal: String,
     },
+    BannerAnswer(crate::board::PendingAnswer),
     Visible {
         surface: Surface,
         visible: bool,
@@ -188,10 +189,15 @@ pub(crate) enum Msg {
     Quit,
 }
 
+struct AnswerOrigin {
+    owner: Weak<Package>,
+    pressed: Instant,
+}
+
 enum Queued {
     Call(Incoming),
     Ask(Ask),
-    User(Surface, UserAct, String),
+    User(Surface, UserAct, String, Option<AnswerOrigin>),
     Raw((String, Option<parts::Space>)),
 }
 
@@ -495,7 +501,12 @@ impl Unit {
             Msg::Act { surface, act, seal } => {
                 self.user_at = Some(Instant::now());
                 self.unopened = false;
-                self.user(surface, act, seal);
+                self.user(surface, act, seal, None);
+            }
+            Msg::BannerAnswer(pending) => {
+                let (claim, reply) = pending.receive();
+                let outcome = self.enqueue_answer(claim);
+                reply.send_replace(outcome);
             }
             Msg::Delivery { surface, revision, state } => {
                 if !matches!(self.phase, Phase::Off) {

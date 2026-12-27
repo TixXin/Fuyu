@@ -6,6 +6,7 @@ mod frame;
 pub(crate) mod hits;
 mod island_write;
 mod layout;
+mod login_write;
 mod names;
 mod navigation;
 mod open;
@@ -46,7 +47,7 @@ use gpui::{
 };
 
 use crate::{
-    AtLogin, Facts, MacSettings, Offer, Source, Watching, Word, commands, deputy, desktop, language,
+    Facts, MacSettings, Offer, Source, Watching, Word, commands, deputy, desktop, language,
     look, mac,
     pages::{self, MARKET, Now, OVERVIEW, PLUGINS, Page, TROUBLE},
     permissions, phones,
@@ -69,6 +70,7 @@ pub struct SettingsWindow {
     island_edits: island_write::Edits,
     look: LookSettings,
     language: Language,
+    login_edit: Option<login_write::Edit>,
     desktop: Saved,
     desktop_edits: desktop_write::Edits,
     tray: TraySettings,
@@ -149,6 +151,7 @@ impl SettingsWindow {
             island_edits: island_write::Edits::default(),
             look: LookSettings::default(),
             language: Language::default(),
+            login_edit: None,
             desktop: Saved::default(),
             desktop_edits: desktop_write::Edits::default(),
             tray: TraySettings::default(),
@@ -344,6 +347,7 @@ impl SettingsWindow {
     }
 
     fn rebuild(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.refresh_login_notice();
         self.name_plugins(cx);
         self.display_form(window, cx);
         cx.notify();
@@ -481,12 +485,6 @@ impl SettingsWindow {
         None
     }
 
-    fn open_at_login(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.facts.at_login = Some(if on { AtLogin::On } else { AtLogin::Off });
-        self.send(window, cx, move |source| source.set_at_login(on));
-        self.reload(window, cx);
-    }
-
     fn choose(&mut self, chosen: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         self.facts.deputy.chosen = chosen.clone();
         self.facts.deputy.lapsed = None;
@@ -621,6 +619,11 @@ impl SettingsWindow {
             let Ok(Some(result)) = receive.await else { return };
             let _ = this.update_in(cx, |this, window, cx| {
                 let written = match result {
+                    ResultOfWrite::Login(reply) => {
+                        let saved = this.receive_login(reply, window, cx);
+                        this.plugin_views.options.written(saved, cx);
+                        return;
+                    }
                     ResultOfWrite::Island(reply) => {
                         this.receive_island(*reply, window, cx);
                         return;

@@ -41,8 +41,8 @@ fn offered(s: &Setting) -> BTreeMap<String, &Json> {
     }).collect()
 }
 
-fn removal(kept: &[String]) -> SharedString {
-    format!("{REMOVE}{}", Json::from(kept.to_vec())).into()
+fn removal(current: &[Json], kept: &[String]) -> SharedString {
+    format!("{REMOVE}{}", serde_json::json!([current, kept])).into()
 }
 
 pub(super) fn describe(entry: &Entry, s: &Setting, field: &mut Field, lang: Lang) -> Option<Field> {
@@ -73,7 +73,7 @@ pub(super) fn describe(entry: &Entry, s: &Setting, field: &mut Field, lang: Lang
         }
         let label = text(lang, "移除失效项", "Remove unavailable choices");
         field.control = Control::Multi {
-            options: vec![Opt::new(removal(&kept), label)],
+            options: vec![Opt::new(removal(current, &kept), label)],
             values: current.iter().map(|item| key(item).into()).collect(),
         };
     } else if ready {
@@ -93,7 +93,7 @@ pub(super) fn allowed(entry: &Entry, s: &Setting, value: &Value) -> bool {
     let current = entry.now(s).as_array().map_or(&[][..], Vec::as_slice);
     let kept: Vec<_> = current.iter().map(key).filter(|id| choices.contains_key(id)).collect();
     if kept.len() != current.len() {
-        return matches!(items.as_slice(), [action] if *action == removal(&kept));
+        return matches!(items.as_slice(), [action] if *action == removal(current, &kept));
     }
     !items.iter().any(|id| id.starts_with(REMOVE))
 }
@@ -109,7 +109,8 @@ pub(super) fn stored(s: &Setting, value: &Value) -> Option<Json> {
         (Kind::Multi, Value::Many(items)) => {
             let ids = if let [action] = items.as_slice()
                 && let Some(json) = action.strip_prefix(REMOVE) {
-                serde_json::from_str::<Vec<String>>(json).ok()?
+                let (_, kept): (serde::de::IgnoredAny, Vec<String>) = serde_json::from_str(json).ok()?;
+                kept
             } else {
                 if choices.is_empty() { return None; }
                 items.iter().map(ToString::to_string).collect()

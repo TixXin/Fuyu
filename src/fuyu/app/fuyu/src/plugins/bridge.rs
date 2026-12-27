@@ -561,3 +561,91 @@ impl Host for Bridge {
 #[cfg(test)]
 #[path = "placed/tests.rs"]
 mod bar_tests;
+
+#[cfg(test)]
+#[gpui::test]
+fn only_the_corrected_request_can_answer_after_an_invalid_replacement(cx: &mut gpui::TestAppContext) {
+    use app_shell_ui::{Island, Room};
+    use fuyu_api::{Inbound, Outbound, raw};
+    use fuyu_view::{Banner, Button, Level, button};
+    use crate::offer::fake;
+
+    const PLUGIN: &str = "@one/review";
+    const KEY: &str = "Ctrl+Alt+N";
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let world = runtime.block_on(async {
+        let world = fake::World::new();
+        world.fakes.script("review", || fake::plain(&[], |message, out| {
+            if let Inbound::Command { id, input, .. } = message {
+                if let Some(card) = input {
+                    out.said.push(Outbound::Put { surface: Surface::new(Point::Banner, "ask"), content: raw(card).unwrap() });
+                }
+                out.done(*id, serde_json::Value::Null);
+            }
+            Ok(())
+        }));
+        world.install(PLUGIN, "review", r#"
+            points = [{ kind = "island.banner/v2", id = "ask", title = { zh = "审批", en = "Review" } }]
+            commands = [{ id = "post", title = { zh = "发送", en = "Post" } }]"#).await;
+        world.up(PLUGIN).await;
+        world
+    });
+    let (bridge, _) = Bridge::new(true);
+    bridge.kernel.replace(Some(world.kernel.clone()));
+    let host = bridge.clone();
+    cx.update(|cx| app_kit::install(app_kit::Theme::new(&app_kit::Spec::default()), cx));
+    let (island, cx) = cx.add_window_view(move |_, _| {
+        Island::new(host, Default::default(), Default::default(), Room { width: 1000.0, height: 700.0 })
+    });
+    cx.simulate_resize(gpui::size(gpui::px(1000.0), gpui::px(700.0)));
+    let at = At::new(PLUGIN, Point::Banner, "ask");
+    let post = |cx: &mut gpui::VisualTestContext, deny: Button| {
+        let card = Banner::new().with_title("Review".into()).with_level(Level::Urgent)
+            .with_buttons(vec![button("允许").on(true).seals("draft"), deny.shortcut(KEY)]);
+        runtime.block_on(world.kernel.command(PLUGIN, "post", Some(serde_json::json!(card)))).unwrap();
+        cx.update(|window, cx| island.update(cx, |island, cx| bridge.placed(&at, island, window, cx)));
+        cx.run_until_parked();
+        cx.update(|_, cx| island.read(cx).desk().banners().shown().cloned().unwrap())
+    };
+    let press = |cx: &mut gpui::VisualTestContext| {
+        cx.update(|window, cx| island.update(cx, |island, cx| island.press_card_key(KEY, window, cx)))
+    };
+    let deny = Button::icon_only("x", "拒绝");
+    let unnamed = post(cx, Button::icon_only("x", "\u{200b}").on(false));
+    assert!(unnamed.buttons.is_empty());
+    assert!(!press(cx));
+    let first = post(cx, deny.clone().on("old"));
+    assert_eq!(first.buttons[1].shortcut, KEY);
+    let failed = post(cx, deny.clone());
+    assert!(failed.buttons.is_empty() && failed.has_view);
+    assert!(!press(cx));
+    assert!(!world.kernel.take_banner_action(PLUGIN, "ask", failed.revision));
+    let fixed = post(cx, deny.on(false));
+    assert_eq!(fixed.buttons[1].label, "拒绝");
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    assert!(press(cx));
+    assert!(!press(cx));
+    runtime.block_on(world.kernel.command(PLUGIN, "post", None)).unwrap();
+    let mut deliveries = Vec::new();
+    let mut answers = Vec::new();
+    let mut closed = Vec::new();
+    for (_, text) in fake::lock(&world.fakes.heard).iter() {
+        match serde_json::from_str::<Inbound>(text).unwrap() {
+            Inbound::Delivery { revision, state, .. } => deliveries.push((revision, state)),
+            Inbound::Act { act, .. } => answers.push(act.action),
+            Inbound::Closed { why, .. } => closed.push(why),
+            _ => {}
+        }
+    }
+    assert_eq!(deliveries, [
+        (unnamed.revision, DeliveryState::Unavailable),
+        (first.revision, DeliveryState::Shown),
+        (failed.revision, DeliveryState::Unavailable),
+        (fixed.revision, DeliveryState::Shown),
+    ]);
+    assert_eq!(answers, [Action::of(&false)]);
+    assert_eq!(closed, [Closed::Acted]);
+    runtime.block_on(world.kernel.close());
+}

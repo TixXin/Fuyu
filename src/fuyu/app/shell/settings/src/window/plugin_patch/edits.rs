@@ -58,6 +58,10 @@ pub(super) fn apply(entry: &mut Entry, input: &Input, edits: &mut Edits) -> Resu
         Input::Clear(_) => return Err(Issue::Invalid),
         Input::Field(_, Value::Text(text)) if path && text.is_empty()
             && field.details().is_ok_and(|details| !details.multiple) => None,
+        Input::Field(_, value) if field.kind == SettingKind::Multi && field.extra.contains_key("options_from") => {
+            let Some(value) = spec::checked_value(entry, field, value) else { return Ok(()) };
+            Some(value)
+        }
         Input::Field(_, value) => Some(spec::stored(field, value).ok_or(Issue::Invalid)?),
         Input::Row(_, RecordEdit::Reset) if field.kind == SettingKind::List && field.extra.contains_key("item_fields") => None,
         Input::Row(_, edit) => {

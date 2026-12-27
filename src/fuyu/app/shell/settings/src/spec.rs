@@ -418,14 +418,17 @@ pub fn change(
     let entry = entries.iter_mut().find(|entry| entry.plugin == plugin)?;
     let setting = entry.settings.iter().find(|setting| setting.key == name)?;
     if !entry.editable(setting) { return None; }
-    if setting.extra.contains_key("options_from") && !dynamic::allowed(entry, setting, value) {
-        return None;
-    }
-    let value = stored(setting, value)?;
-    if setting.extra.contains_key("options_from") && same(entry.now(setting), &value) { return None; }
+    let value = checked_value(entry, setting, value)?;
     let kept = (!same(&value, &setting.default)).then(|| value.clone());
     entry.set_current(name, value);
     Some((plugin.to_owned(), name.to_owned(), kept))
+}
+
+pub(crate) fn checked_value(entry: &Entry, setting: &Setting, input: &Value) -> Option<Json> {
+    let is_dynamic = setting.extra.contains_key("options_from");
+    if is_dynamic && !dynamic::allowed(entry, setting, input) { return None; }
+    let value = stored(setting, input)?;
+    (!is_dynamic || !same(entry.now(setting), &value)).then_some(value)
 }
 
 pub fn stored(s: &Setting, value: &Value) -> Option<Json> {

@@ -1,4 +1,5 @@
 mod notice;
+mod plugin;
 
 use std::{
     sync::{Arc, Barrier, atomic::{AtomicBool, Ordering}},

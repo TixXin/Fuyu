@@ -13,18 +13,20 @@ use serde_json::Value as Json;
 
 use super::{SettingsWindow, plugin_patch::{Patch, Reply, Stamp}};
 use crate::view_mount::{ViewForm, ViewHost};
-use crate::{Act, Entry, Source, commands, pages, spec};
+use crate::{Act, Entry, LoginReceipt, LoginRequest, Source, commands, pages, spec};
 
 pub(crate) type Write = Box<dyn FnOnce(&dyn Source) -> Result<Option<PathBuf>, String> + Send>;
 
 pub(super) enum Work {
     Local(Write),
+    Login(LoginRequest),
     Island(Box<super::island_write::Pending>),
     Plugin(Patch),
 }
 
 pub(super) enum ResultOfWrite {
     Local(Result<Option<PathBuf>, String>),
+    Login(Option<LoginReceipt>),
     Island(Box<super::island_write::Reply>),
     Plugin(Reply),
 }
@@ -95,6 +97,7 @@ impl WindowWrites {
         let work = lock(&self.waiting).pop_front()?;
         Some(match work {
             Work::Local(write) => ResultOfWrite::Local(write(source)),
+            Work::Login(request) => ResultOfWrite::Login(source.login_saves().map(|saves| saves.save(&request))),
             Work::Island(pending) => {
                 ResultOfWrite::Island(Box::new(pending.save(|edit| source.edit_island(edit))))
             }
@@ -111,6 +114,7 @@ impl WindowWrites {
                 ResultOfWrite::Local(Err(why)) => {
                     log::warn!("settings: a change was not saved while the window closed: {why}");
                 }
+                ResultOfWrite::Login(reply) => super::login_write::closed(reply),
                 ResultOfWrite::Plugin(reply) if !reply.saved() => {
                     log::warn!("settings: plugin changes were not saved while the window closed");
                 }
@@ -150,6 +154,7 @@ impl SettingsWindow {
     }
 
     pub(super) fn rest(&mut self) -> impl Future<Output = ()> + Send + 'static + use<> {
+        self.login_edit = None;
         self.island_edits.closing();
         for patch in self.finish_plugins() {
             self.writes.push(Work::Plugin(patch));

@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
 
@@ -72,24 +72,56 @@ fn insertion_point(placements: &[Placement], zone: Zone) -> usize {
 }
 
 pub fn arrange(offered: &[Offered], saved: &[Placement]) -> Vec<Placement> {
-    let rank_of = |id: &str| {
-        offered
-            .iter()
-            .find(|item| item.id == id)
-            .map_or(u32::MAX, |item| item.rank)
-    };
+    if offered.is_empty() {
+        return saved.to_vec();
+    }
+    arrange_indexed(offered, saved).0
+}
+
+pub(super) fn arrange_indexed(
+    offered: &[Offered],
+    saved: &[Placement],
+) -> (Vec<Placement>, Vec<Option<usize>>) {
+    const LINEAR_LIMIT: usize = 8;
+    let mut by_id = (offered.len() > LINEAR_LIMIT).then(|| HashMap::with_capacity(offered.len()));
+    let mut arriving = Vec::with_capacity(offered.len());
+    for (index, item) in offered.iter().enumerate() {
+        let first = match &mut by_id {
+            Some(map) => *map.entry(item.id.as_str()).or_insert(index),
+            None => offered[..index]
+                .iter()
+                .position(|other| other.id == item.id)
+                .unwrap_or(index),
+        };
+        arriving.push((item, first));
+    }
     let mut placements = saved.to_vec();
-    let mut arriving: Vec<_> = offered.iter().collect();
-    arriving.sort_by_key(|item| (item.rank, item.id.as_str()));
-    for item in arriving {
-        if placements.iter().any(|placement| placement.id == item.id) {
+    let mut sources = Vec::with_capacity(saved.len() + offered.len());
+    let mut placed = vec![false; offered.len()];
+    for placement in saved {
+        let source = match &by_id {
+            Some(map) => map.get(placement.id.as_str()).copied(),
+            None => offered.iter().position(|item| item.id == placement.id),
+        };
+        if let Some(index) = source {
+            placed[index] = true;
+        }
+        sources.push(source);
+    }
+    arriving.sort_by_key(|(item, _)| (item.rank, item.id.as_str()));
+    for (item, first) in arriving {
+        if placed[first] {
             continue;
         }
+        placed[first] = true;
         let mut after: Option<(usize, u32)> = None;
         for (index, placement) in placements.iter().enumerate() {
-            let rank = rank_of(&placement.id);
+            if placement.zone != item.zone {
+                continue;
+            }
+            let rank = sources[index].map_or(u32::MAX, |source| offered[source].rank);
             let follows = after.is_none_or(|(_, best)| rank >= best);
-            if placement.zone == item.zone && rank <= item.rank && follows {
+            if rank <= item.rank && follows {
                 after = Some((index, rank));
             }
         }
@@ -101,6 +133,7 @@ pub fn arrange(offered: &[Offered], saved: &[Placement]) -> Vec<Placement> {
                     .position(|placement| placement.zone == item.zone)
             })
             .unwrap_or_else(|| insertion_point(&placements, item.zone));
+        sources.insert(at, Some(first));
         placements.insert(
             at,
             Placement {
@@ -109,7 +142,7 @@ pub fn arrange(offered: &[Offered], saved: &[Placement]) -> Vec<Placement> {
             },
         );
     }
-    placements
+    (placements, sources)
 }
 
 fn present(offered: &[Offered]) -> BTreeSet<&str> {
