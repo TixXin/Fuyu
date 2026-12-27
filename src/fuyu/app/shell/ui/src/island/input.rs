@@ -143,7 +143,7 @@ impl Island {
         let digit = pressed_digit(press.key, held, press.repeat, &self.settings.digits)
             .and_then(|digit| self.book().for_digit(digit))
             .map(str::to_owned);
-        if let Some(page) = digit {
+        if !self.resizing() && let Some(page) = digit {
             cx.stop_propagation();
             self.go(&page, window, cx);
             return;
@@ -163,7 +163,7 @@ impl Island {
             Some(KeyAction::Turn(step)) => Some(step),
             _ => None,
         };
-        if let Some(step) = cycled.or(turned) {
+        if !self.resizing() && let Some(step) = cycled.or(turned) {
             cx.stop_propagation();
             self.step(step == Step::Forward, window, cx);
         } else if !matches!(focus, Focus::FilledText | Focus::ArrowOwner) && !modifiers.modified() && self.leaf(press.key, cx) {
@@ -218,7 +218,7 @@ impl Island {
         let ScrollDelta::Pixels(delta) = event.delta else {
             return;
         };
-        if !self.is_open() || !self.settings.swipe {
+        if !self.is_open() || !self.settings.swipe || self.resizing() {
             return;
         }
         let (x, y) = (f64::from(f32::from(delta.x)), f64::from(f32::from(delta.y)));

@@ -14,6 +14,7 @@ use gpui::{Modifiers, MouseButton, Pixels, Point, TestAppContext, point, px, siz
 use super::{Bench, bench_with, page, trail};
 use crate::{Face, Ground, PageEntry};
 
+mod grip;
 const NAME: &str = "浮屿";
 const MIDDLE: f64 = 960.0;
 
