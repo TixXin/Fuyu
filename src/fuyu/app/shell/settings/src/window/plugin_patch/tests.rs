@@ -1,8 +1,8 @@
 use std::fs;
 
 use app_kernel::{Hears, Launch, Launching, Options, Patience, Runner, Source};
-use app_kit::{Spec, Theme, form::{FormTyped, RecordEdit, Value}, install};
-use fuyu_api::PluginRuntime;
+use app_kit::{Spec, Theme, form::{Control, FormEvent, FormTyped, RecordEdit, Value}, install};
+use fuyu_api::{PluginRuntime, SettingsOptions};
 use gpui::{Task, TestAppContext};
 use serde_json::json;
 
@@ -26,6 +26,7 @@ settings = [
   { key = "sound", kind = "toggle", default = true, title = { zh = "声音", en = "Sound" } },
   { key = "file", kind = "file", default = "", must_exist = true, title = { zh = "文件", en = "File" } },
   { key = "tags", kind = "multi", default = [], options = [1, 2], title = { zh = "标签", en = "Tags" } },
+  { key = "modes", kind = "multi", default = ["A", "B"], options_from = "modes", title = { zh = "模式", en = "Modes" } },
   { key = "rows", kind = "list", default = [], id_key = "id", unique_by = "name", title = { zh = "行", en = "Rows" }, item_fields = [
     { key = "id", kind = "text", title = { zh = "编号", en = "ID" } },
     { key = "name", kind = "text", title = { zh = "名称", en = "Name" } }
@@ -97,6 +98,68 @@ fn change(name: &str, value: Json) -> Edits {
 
 fn field(name: &str, value: Value) -> Input {
     Input::Field(spec::key(ID, name), value)
+}
+
+fn removal(shown: &mut Entry, items: Vec<Json>) -> Value {
+    let query = shown.query("modes").unwrap();
+    assert!(shown.receive_options(query, SettingsOptions { key: "modes".into(), items }));
+    let fields = spec::sections(std::slice::from_ref(shown), Lang::Zh).pop().unwrap().1.fields;
+    let row = fields.iter().find(|row| row.key == spec::key(ID, "modes")).unwrap();
+    assert!(row.blocked.is_empty());
+    let Control::Multi { options, .. } = &row.control else { panic!() };
+    let [remove] = options.as_slice() else { panic!() };
+    Value::Many(vec![remove.id.clone()])
+}
+
+#[test]
+fn removal_requires_the_current_selection_and_a_ready_query() {
+    let mut modes = setting("modes", SettingKind::Multi, json!([]));
+    modes.extra.insert("options_from".into(), json!("recent"));
+    modes.extra.insert("depends_on".into(), json!(["screen"]));
+    modes.extra.insert("disabled_if".into(), json!({"key": "locked"}));
+    let mut shown = entry(ID, vec![
+        modes,
+        setting("screen", SettingKind::Text, json!("A")),
+        setting("locked", SettingKind::Toggle, json!(false)),
+    ]);
+    shown.values.running = true;
+    shown.set_current("modes", json!(["gone", false, "2", 2]));
+    let choices = vec![json!(2), json!("C"), json!(false)];
+    let old = field("modes", removal(&mut shown, choices.clone()));
+    let mut edits = Edits::new();
+    shown.set_current("locked", json!(true));
+    assert!(apply(&mut shown, &old, &mut edits).is_err());
+    shown.set_current("locked", json!(false));
+    for screen in ["B", "A"] {
+        shown.set_current("screen", json!(screen));
+        assert!(apply(&mut shown, &old, &mut edits).is_err());
+    }
+    assert!(edits.is_empty());
+    shown.set_current("modes", json!(["gone", false, "C", "2", 2]));
+    let before_refresh = field("modes", removal(&mut shown, vec![json!(2), json!(false)]));
+    let current = field("modes", removal(&mut shown, choices));
+    let plain = field("modes", Value::Many(vec!["false".into(), "C".into(), "2".into()]));
+    for input in [&old, &before_refresh, &plain] {
+        assert!(apply(&mut shown, input, &mut edits).is_ok());
+        assert_eq!(shown.values["modes"], json!(["gone", false, "C", "2", 2]));
+        assert!(edits.is_empty());
+    }
+    assert!(apply(&mut shown, &current, &mut edits).is_ok());
+    assert_eq!(edits, change("modes", json!([false, "C", 2])));
+    let empty = field("modes", Value::Many(vec![]));
+    assert!(apply(&mut shown, &empty, &mut edits).is_ok());
+    assert_eq!(edits, change("modes", json!([])));
+    edits.clear();
+    shown.set_current("modes", json!(["gone"]));
+    let stale = removal(&mut shown, vec![]);
+    shown.set_current("modes", json!(["later"]));
+    assert!(spec::change(std::slice::from_mut(&mut shown), &spec::key(ID, "modes"), &stale).is_none());
+    assert!(apply(&mut shown, &field("modes", stale), &mut edits).is_ok());
+    assert_eq!(shown.values["modes"], json!(["later"]));
+    assert!(edits.is_empty());
+    let last = field("modes", removal(&mut shown, vec![]));
+    assert!(apply(&mut shown, &last, &mut edits).is_ok());
+    assert_eq!(edits, change("modes", json!([])));
 }
 
 #[tokio::test]
@@ -261,6 +324,68 @@ fn a_window_without_a_kernel_never_calls_the_legacy_setter(cx: &mut TestAppConte
     }));
     cx.run_until_parked();
     assert!(source.take().is_empty());
+}
+
+#[gpui::test]
+async fn replaying_a_removal_cannot_overwrite_pending_or_saved_picks_on_close(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_time().build().unwrap();
+    cx.update(|cx| install(Theme::new(&Spec::default()), cx));
+    for kind in ["rust", "node"] {
+        let example = runtime.spawn(Example::new(kind)).await.unwrap();
+        let source = Arc::new(Told::default());
+        let given = source.clone();
+        let kernel = example.kernel.clone();
+        let (view, cx) = cx.add_window_view(|window, cx| {
+            let mut view = SettingsWindow::new(given, Target::Plugin(ID.into()), window, cx);
+            view.connect_plugin_pages(kernel, |_, _, _, _, _, _| None, window, cx);
+            view
+        });
+        cx.update(|_, cx| view.update(cx, |view, _| std::mem::replace(&mut view.queue, Task::ready(())))).await;
+        let key = spec::key(ID, "modes");
+        let (event, queue) = cx.update(|window, cx| view.update(cx, |view, cx| {
+            let entry = &mut view.facts.entries[0];
+            entry.values.running = true;
+            let value = removal(entry, vec![json!("B"), json!("C")]);
+            let event = FormEvent::Change { key: key.clone(), value };
+            let form = view.form.clone();
+            let before = view.changes;
+            view.rebuild(window, cx);
+            assert_eq!(view.changes, before);
+            view.hear(&form, &event, window, cx);
+            view.hear(&form, &event, window, cx);
+            assert_eq!(view.changes, before + 1);
+            assert_eq!(view.editable_plugin_field(&key).unwrap().1, json!(["B"]));
+            view.change(&key, &Value::Many(vec!["B".into(), "C".into()]), window, cx);
+            view.hear(&form, &event, window, cx);
+            assert_eq!(view.changes, before + 2);
+            assert_eq!(view.editable_plugin_field(&key).unwrap().1, json!(["B", "C"]));
+            (event, std::mem::replace(&mut view.queue, Task::ready(())))
+        }));
+        queue.await;
+        assert_eq!(example.snapshot().await.values()["modes"], json!(["B", "C"]));
+        let (rest, queue) = cx.update(|window, cx| view.update(cx, |view, cx| {
+            let before = view.changes;
+            let form = view.form.clone();
+            view.hear(&form, &event, window, cx);
+            assert_eq!(view.changes, before);
+            let pick = Value::Many(vec!["C".into()]);
+            view.change(&key, &pick, window, cx);
+            view.change(&key, &pick, window, cx);
+            view.hear(&form, &event, window, cx);
+            assert_eq!(view.changes, before + 1);
+            let stamp = view.forms.stamp(ID).unwrap();
+            let rest = view.rest();
+            assert!(view.forms.current(&stamp));
+            window.remove_window();
+            (rest, std::mem::replace(&mut view.queue, Task::ready(())))
+        }));
+        runtime.spawn(rest).await.unwrap();
+        queue.await;
+        assert_eq!(example.snapshot().await.values()["modes"], json!(["C"]));
+        assert!(source.take().is_empty());
+        example.kernel.close().await;
+    }
 }
 
 #[gpui::test]
