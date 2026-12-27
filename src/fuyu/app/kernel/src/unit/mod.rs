@@ -82,7 +82,7 @@ pub(crate) enum Question {
         command: String,
         input: Option<Value>,
         cause: Cause,
-        accepts: Option<String>,
+        intent: Option<crate::opening::Intent>,
     },
 }
 
@@ -481,7 +481,7 @@ impl Unit {
             Msg::Call(incoming) => self.called(incoming),
             Msg::CancelCall(ticket) => self.call_cancelled(ticket),
             Msg::Ask(ask) => {
-                if matches!(&ask.question, Question::Command { cause, .. } if cause.is_by_user()) {
+                if matches!(&ask.question, Question::Command { cause, intent: None, .. } if cause.is_by_user()) {
                     self.user_at = Some(Instant::now());
                     self.unopened = false;
                 }
