@@ -1645,49 +1645,156 @@ cx.run(notices.show({
 
 ### 用按钮打开系统文件选择框
 
-在 `Cargo.toml` 的 `[package.metadata.fuyu]` 里写 `uses = ["dialog/v1"]`，已有列表就追加。保留 `fuyu-plugin` 和开了 `derive` 的 `serde`。在 `[dependencies]` 加 `fuyu-system-integration = { path = "<sdk>/system/integration" }`，换成自己的 SDK 路径。
+[三按钮示例](examples/dialog/src/lib.rs)只在一页显示结果。要同时开两份侧栏，按[自己的窗口](#自己的窗口)和 [Rust 清单](examples/window-control/README.md#rust-插件)改 `Cargo.toml`。
 
-见[选择框专题](../../../docs/plugins/next/dialog.md)和[三按钮示例](examples/dialog/src/lib.rs)。下面沿用它的[文案](examples/dialog/text/)，演示两扇窗各自接收多选结果。在 `view` 里画 `view::button(env.t("files")).on(Act::Files)`，按 `self.status.get(surface)` 显示结果。
+- 在 `[package.metadata.fuyu]` 保留岛页 `main`，只加一条普通窗口 `plugin-window/v1`，id 为 `doc`。把 `"island/v1"` 和 `"dialog/v1"` 都并入 `uses`。
+- 在 `[dependencies]` 保留 `fuyu-plugin` 和开了 `derive` 的 `serde`。加上 `fuyu-contracts-island = { path = "<sdk>/contracts/island" }` 和 `fuyu-system-integration = { path = "<sdk>/system/integration" }`。把 `<sdk>` 换成自己的 SDK 路径。
+- 复制[三按钮文案](examples/dialog/text/)。给 `text/zh.toml` 加 `open = "打开两扇窗"` 和 `timeout = "选择超时"`，给 `text/en.toml` 加 `open = "Open both windows"` 和 `timeout = "Selection timed out"`。
 
-- `Act` 留两项，`Files` 和 `Chosen(Surface, u64, Result<Option<Vec<String>>, Failure>)`。`Surface`、`Failure` 和 `Cx` 都从 `fuyu_plugin` 引入。
-- 从 `std::collections` 引入 `BTreeMap`。给状态加 `next: u64`、`pending: BTreeMap<Surface, u64>` 和 `status: BTreeMap<Surface, String>`，各标 `#[serde(skip)]`。
+用下面这份替换 `src/lib.rs`，只导出一次。岛页按钮打开默认窗 `doc` 和具名窗 `doc#two`。每扇窗的 `view` 只读自己的提示。
 
 ```rust
-fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
-    use fuyu_plugin::api::Caller;
-    use fuyu_system_integration::dialog::{Dialog, DialogV1, OpenFiles};
-    match act {
-        Act::Files => {
-            let Some(source) = cx.surface().cloned() else { return };
-            if self.pending.contains_key(&source) { return; }
-            self.next += 1;
-            let n = self.next;
-            self.pending.insert(source.clone(), n);
-            let dialog = cx.client::<DialogV1>();
-            cx.run(async move {
-                dialog.open_files(Caller::default(), OpenFiles::new().with_multiple(true)).await
-            }, move |result| Act::Chosen(source, n, result));
+use std::collections::BTreeMap;
+use fuyu_contracts_island::{IslandV1, OpenInstance, OpenWindow};
+use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Point, Surface, Texts, api::Caller, view};
+use fuyu_system_integration::dialog::{Dialog, DialogV1, OpenFiles, SaveFile};
+use serde::{Deserialize, Serialize};
+
+#[derive(Default, Serialize, Deserialize)]
+struct Sample {
+    #[serde(skip)]
+    next: u64,
+    #[serde(skip)]
+    pending: BTreeMap<Surface, u64>,
+    #[serde(skip)]
+    status: BTreeMap<Surface, String>,
+}
+
+#[derive(Serialize, Deserialize)]
+enum Pick { Files, Folder, Save }
+
+#[derive(Serialize, Deserialize)]
+enum Act {
+    Open,
+    Choose(Pick),
+    Answer(Surface, u64, Result<Option<usize>, Failure>),
+}
+
+impl Plugin for Sample {
+    type Act = Act;
+    const TEXT: Texts = Texts {
+        zh: include_str!("../text/zh.toml"),
+        en: include_str!("../text/en.toml"),
+    };
+
+    fn view(&self, surface: &Surface, env: &Env) -> Node {
+        if surface.point != Point::Window {
+            return view::button(env.t("open")).on(Act::Open).into();
         }
-        Act::Chosen(source, n, result) => {
-            if self.pending.get(&source) != Some(&n) { return; }
-            self.pending.remove(&source);
-            if !cx.is_visible(&source) { return; }
-            let text = match result {
-                Ok(Some(paths)) => cx.tf("selected", &[("count", &paths.len())]),
-                Ok(None) => cx.t("cancelled").to_owned(),
-                Err(e) if e.is("busy") => cx.t("busy").to_owned(),
-                Err(e) if e.is("cancelled") => return,
-                Err(_) => cx.t("failed").to_owned(),
-            };
-            self.status.insert(source, text);
+        let mut rows = vec![
+            Node::from(view::button(env.t("files")).on(Act::Choose(Pick::Files))),
+            view::button(env.t("folder")).on(Act::Choose(Pick::Folder)).into(),
+            view::button(env.t("save")).on(Act::Choose(Pick::Save)).into(),
+        ];
+        if let Some(text) = self.status.get(surface) {
+            rows.push(view::text(text).into());
+        }
+        view::column(rows).into()
+    }
+
+    fn visible(&mut self, surface: &Surface, shown: bool, _: &mut Cx<Act>) {
+        if !shown {
+            self.pending.remove(surface);
+            self.status.remove(surface);
+        }
+    }
+
+    fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
+        match act {
+            Act::Open => {
+                let island = cx.service::<IslandV1>();
+                cx.send(async move {
+                    island.open_window(Caller::default(), OpenWindow::new("doc".into())).await?;
+                    let second = OpenInstance {
+                        window: "doc".into(), instance: Some("two".into()), at: None,
+                    };
+                    island.open_instance(Caller::default(), second).await
+                });
+            }
+            Act::Choose(pick) => {
+                let Some(source) = cx.surface().cloned() else { return };
+                if source.point != Point::Window || !cx.is_visible(&source) { return; }
+                if self.pending.contains_key(&source) { return; }
+                let Some(n) = self.next.checked_add(1) else { return };
+                self.next = n;
+                self.pending.insert(source.clone(), n);
+                self.status.remove(&source);
+                let dialog = cx.client::<DialogV1>();
+                let caller = Caller::default();
+                let save = SaveFile::new(cx.t("suggested"));
+                cx.run(async move {
+                    match pick {
+                        Pick::Files => {
+                            let files = dialog.open_files(caller, OpenFiles::new().with_multiple(true)).await?;
+                            Ok(files.map(|paths| paths.len()))
+                        }
+                        Pick::Folder => Ok(dialog.open_folder(caller, ()).await?.map(|_| 1)),
+                        Pick::Save => Ok(dialog.save_file(caller, save).await?.map(|_| 1)),
+                    }
+                }, move |result| Act::Answer(source, n, result));
+            }
+            Act::Answer(source, n, result) => {
+                if self.pending.get(&source) != Some(&n) { return; }
+                self.pending.remove(&source);
+                if !cx.is_visible(&source) { return; }
+                let text = match result {
+                    Ok(Some(count)) => cx.tf("selected", &[("count", &count)]),
+                    Ok(None) => cx.t("cancelled").to_owned(),
+                    Err(e) if e.is("busy") => cx.t("busy").to_owned(),
+                    Err(e) if e.is("timeout") => cx.t("timeout").to_owned(),
+                    Err(e) if e.is("cancelled") => return,
+                    Err(_) => cx.t("failed").to_owned(),
+                };
+                self.status.insert(source, text);
+            }
         }
     }
 }
+
+fuyu_plugin::export!(Sample);
 ```
 
-两窗按钮同名时，按原 `Surface`（完整 id 和实例都保留）和操作编号接收。任务回来时 `cx.surface()` 为空，别按焦点猜。`visible` 收到 `false` 时从两张表移除该页，保留 `next`，重开后就能丢掉旧答复。用假主程序时先 `host.show(&page)` 再点。
+**哪些会存档**　`next`、`pending`、`status` 各有 `#[serde(skip)]`，这份示例只序列化出 `{}`。已有插件要保留需要保存的偏好字段。三个按钮只把数量、取消或错误交回 `act`，不存路径。
 
-另两个按钮的结果动作都收 `Result<Option<String>, Failure>`。选目录用 `dialog.open_folder(Caller::default(), ()).await`。选保存位置从同一模块引入 `SaveFile`，在 `act` 里取 `let request = SaveFile::new(cx.t("suggested"));`，再在任务里调 `dialog.save_file(Caller::default(), request).await`。建议名只给文件名。选择框只返回用户最终确认的路径，另行写入成功后才算保存成功。
+**结果回哪扇窗**　任务回来时 `cx.surface()` 为空。`Act::Answer` 带回点击时的整个 `Surface`（`point`、完整 `id`、`instance`）和操作编号。先比编号，再删等待。隐藏只清这一窗的等待和提示，保留全插件递增的 `next`。
+
+**用假主程序看两份**　下面一段放在本机测试函数里。[单窗示例](examples/dialog/src/tests.rs)用 `FakeDialog::for_clicks()` 按顺序给答复。挂到 `serve` 的实现要[当场回答](plugin/src/fake.rs#L320-L329)。要让第一单晚回，直接启动假主程序，用 [`calls`、`fail` 和 `reply`](plugin/src/fake.rs#L665-L678) 按调用 id 答复。给 [`show` 和 `hide`](plugin/src/fake.rs#L416-L423) 传窗口引用。具名窗的 `#two` 已在 id 里。
+
+```rust
+let mut host = fuyu_plugin::fake::Fake::<Sample>::new().start();
+let a = Surface::new(Point::Window, "doc");
+let b = Surface::new(Point::Window, "doc#two");
+host.show(&a);
+host.show(&b);
+host.click(&a, "选文件");
+let a1 = host.calls().last().expect("A1").id;
+host.click(&b, "选文件");
+let b2 = host.calls().last().expect("B2").id;
+host.fail(b2, "busy", "busy");
+host.hide(&a);
+host.show(&a);
+host.click(&a, "选文件");
+let a3 = host.calls().last().expect("A3").id;
+host.reply(a1, &Some(vec!["C:/照片/甲.png"]));
+host.reply(a3, &None::<Vec<String>>);
+println!("{:?} {:?}", host.texts(&a), host.texts(&b));
+host.hide(&a);
+host.hide(&b);
+```
+
+**推演晚回**　A1 发起，B2 收到 `busy`，只有 B 显示「请先关掉上一个选择框」。隐藏 A，再同名重开。用户发起 A3 后，A1 才回到 `act`。旧成功、取消和错误都因编号不符被丢掉，A3 仍在等。最后用户取消 A3，A 显示「已取消」，B 的提示不变。这里的调用 id 由假主程序记录，和插件的操作编号分开。真机上若旧系统框还开着，A3 自己也可能收到 `busy`。
+
+选目录和选保存位置都返回 `Result<Option<String>, Failure>`。建议名 `suggested` 只给文件名。选好位置后还要另行写入，写入成功才算保存成功。见[选择框专题](../../../docs/plugins/next/dialog.md)。
 
 - 在按钮的 `act` 里直接发起。主程序填写调用者，只认 10 秒内的用户动作。动作缺失、过期或缺插件身份报 `unsupported`。三个方法各最多等 300 秒，上层时限可能更短，超时报 `timeout`。
 - `Ok(None)` 是用户取消。已有插件选择框时新请求报 `busy`，不排队。服务或窗口不可用、界面断开可报 `not-ready`。停用或重载会取消等待（`cancelled`），旧实例未必收到回调。丢弃等待中的调用也会撤销请求。
