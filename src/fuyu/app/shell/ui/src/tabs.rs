@@ -15,8 +15,7 @@ use gpui::{
 
 use crate::{host::PageEntry, island::Island, words::{Word, named, same_title}};
 
-const WIDTH: f32 = 34.0;
-const HEIGHT: f32 = 26.0;
+const WIDTH: f32 = 36.0;
 const GAP: f32 = 2.0;
 const SLOT: f32 = WIDTH + GAP;
 
@@ -94,7 +93,7 @@ fn tab(
         .border_color(transparent_black())
         .focus_visible(move |style| style.border_color(focus))
         .w(unit(WIDTH))
-        .h(unit(HEIGHT))
+        .h(theme.control_height(Size::M))
         .flex()
         .flex_none()
         .items_center()
@@ -152,7 +151,7 @@ fn others(pages: &[Tab<'_>], active: Option<usize>, theme: &Theme, cx: &Context<
         });
     slot(button)
         .w(unit(SLOT))
-        .h(unit(HEIGHT))
+        .h(theme.control_height(Size::M))
         .into_any_element()
 }
 
@@ -191,7 +190,7 @@ pub fn tabs(
         let slide = SpringAnimation::new(theme.motion.glide()).to(at.min(seen.len()) as f32);
         let pill = div()
             .w(unit(WIDTH))
-            .h(unit(HEIGHT))
+            .h(theme.control_height(Size::M))
             .rounded_full()
             .bg(theme.colors.press)
             .border_1()
@@ -210,6 +209,7 @@ pub fn tabs(
         .role(Role::TabList)
         .aria_label(Word::Pages.shared(theme.lang))
         .relative()
+        .ml(unit(-GAP / 2.0))
         .flex()
         .flex_none()
         .items_center()

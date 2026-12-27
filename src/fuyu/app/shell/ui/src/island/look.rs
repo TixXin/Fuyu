@@ -72,6 +72,7 @@ impl Island {
             notch: self.lines.notch(),
             share: self.picture_share(),
             scale: self.panel_scale() as f32,
+            radius: (self.settings.corner_radius * self.panel_scale()) as f32,
         };
         panel.draw(self.host.as_ref(), &theme, window, cx)
     }

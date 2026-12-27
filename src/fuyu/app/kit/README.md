@@ -5,7 +5,7 @@
 ## 怎么用
 
 - 程序启动时调一次 `install(Theme::new(&Spec { … }), cx)`，换外观、皮肤、语言、字号时再调一次。
-- 每个窗口最外面包一层 `stage(theme, …)`，Tab 键和字体从这里来。窗口里某一块要用另一套颜色，包 `scope(theme, …)`。
+- 每个窗口最外面包一层 `stage(theme, …)`，Tab 键和字体从这里来。窗口里某一块要用另一套颜色，包 `scope(theme, …)`。再加 `.circles()`，里面只有图标的按钮都画成一样大的圆，弹层里的不受影响。
 - 颜色、圆角、间距、动效时长只从 `Theme` 拿。别处不写颜色值和毫秒数，`pnpm check` 会查。
 - 图标写 lucide 的名字，全部都在 `app/assets/icons/lucide.tsv` 里；lucide 没有的自己画，加进 `src/assets.rs` 的 `OURS`；不认识的名字画成虚线框。
 - 收到的回调都在主线程上，里面不做慢活。
