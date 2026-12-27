@@ -51,6 +51,8 @@ log.workspace = true
 objc2.workspace = true
 objc2-app-kit = { workspace = true, features = [
   "NSAccessibility",
+  "NSAnimation",
+  "NSAnimationContext",
   "NSApplication",
   "NSColor",
   "NSColorSpace",
@@ -89,7 +91,7 @@ objc2-foundation = { workspace = true, features = [
   "block2",
   "objc2-core-foundation",
 ] }
-objc2-quartz-core = { workspace = true, features = ["CALayer", "objc2-core-foundation", "objc2-core-graphics"] }
+objc2-quartz-core = { workspace = true, features = ["CALayer", "CAMediaTimingFunction", "objc2-core-foundation", "objc2-core-graphics"] }
 objc2-user-notifications = { workspace = true, features = [
   "UNNotification",
   "UNNotificationAction",

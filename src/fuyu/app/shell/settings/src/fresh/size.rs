@@ -1,3 +1,4 @@
+mod glide;
 mod persist;
 
 use std::rc::Rc;
@@ -11,6 +12,8 @@ use serde::Deserialize;
 
 use super::FreshSettings;
 use crate::Word;
+
+pub(super) use glide::Heading;
 
 pub(super) const LEAST: (f32, f32) = (600.0, 420.0);
 const USUAL: (f32, f32) = (1120.0, 760.0);
@@ -238,37 +241,37 @@ impl Sizes {
 impl FreshSettings {
     pub(super) fn size_menu(&self, lang: Lang, window: &Window, cx: &App) -> MenuSpec {
         let room = window.display(cx).map(|display| sides(display.visible_bounds().size));
-        self.sizes.menu(sides(window.bounds().size), room, window.is_fullscreen(), lang)
+        self.sizes.menu(sides(self.stands(window).size), room, window.is_fullscreen(), lang)
     }
 
     pub(super) fn size_tip(&self, lang: Lang, window: &Window) -> SharedString {
-        let now = sides(window.bounds().size);
+        let now = sides(self.stands(window).size);
         let word = BUILT_IN.iter().find(|(_, one)| same(*one, now)).map_or(Word::SizeName, |(word, _)| *word);
         format!("{} · {}\n{}", word.text(lang), shown(now), Word::SizeMore.text(lang)).into()
     }
 
-    pub(super) fn next_size(&self, window: &mut Window, cx: &App) {
+    pub(super) fn next_size(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if window.is_fullscreen() {
             return;
         }
         let area = window.display(cx).map(|display| display.visible_bounds());
-        let now = window.bounds();
+        let now = self.stands(window);
         if let Some(next) = self.sizes.after(sides(now.size), area.map(|area| sides(area.size))) {
-            window.set_bounds(hung(now, next, area), None);
+            self.glide_to(hung(now, next, area), window, cx);
         }
     }
 
     pub(super) fn size_picked(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(to) = id.strip_prefix(TO).and_then(read) {
             let area = window.display(cx).map(|display| display.visible_bounds());
-            window.set_bounds(moved(window.bounds(), to, area), None);
+            self.glide_to(moved(self.stands(window), to, area), window, cx);
         } else if let Some(gone) = id.strip_prefix(DROP).and_then(read) {
             let original = self.sizes.saved.clone();
             let mut proposed = original.clone();
             proposed.retain(|one| !same(*one, gone));
             self.save_sizes(&original, proposed, window, cx);
         } else if id == SAVE {
-            let now = sides(window.bounds().size);
+            let now = sides(self.stands(window).size);
             if self.sizes.listed(now).is_none() {
                 let original = self.sizes.saved.clone();
                 let mut proposed = original.clone();
@@ -284,7 +287,9 @@ impl FreshSettings {
     }
 
     pub(super) fn sized(&mut self, window: &Window, cx: &App) {
-        self.sizes.observed(Geometry::sample(window, cx, self.sizes.stay));
+        if self.heading.is_none() {
+            self.sizes.observed(Geometry::sample(window, cx, self.sizes.stay));
+        }
     }
 }
 

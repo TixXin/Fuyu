@@ -69,7 +69,7 @@ use gpui::{
 };
 use serde::{Deserialize, Serialize};
 
-use self::{home::Stage, known::Known, panels::{Panel, Panels}, plugins::Shelf, size::{LEAST, Sizes}};
+use self::{home::Stage, known::Known, panels::{Panel, Panels}, plugins::Shelf, size::{Heading, LEAST, Sizes}};
 use crate::{CloseWindow, MinimizeWindow, Source, Word, ZoomWindow, window::writes::Writes};
 
 const GROUND: &str = "settings-ground";
@@ -145,6 +145,7 @@ pub struct FreshSettings {
     sides: Entity<Sides>,
     is_drawer_out: bool,
     sizes: Sizes,
+    heading: Option<Heading>,
     window: AnyWindowHandle,
     _heard: Vec<Subscription>,
 }
@@ -270,6 +271,7 @@ impl FreshSettings {
             sides,
             is_drawer_out: false,
             sizes,
+            heading: None,
             _heard: heard,
         };
         if !hidden {

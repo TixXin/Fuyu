@@ -1,5 +1,6 @@
 mod comfort;
 mod desktop;
+mod glide;
 mod panel;
 mod rules;
 mod screen;
@@ -22,13 +23,14 @@ use win as system;
 
 pub use comfort::{Comfort, low_power};
 pub use desktop::{Desk, Seen};
+pub use glide::Glide;
 #[cfg(target_os = "macos")]
 pub use mac::{haptic, menu, space};
 pub use panel::{Kind, Moment, Press, Tint, Told};
 pub use rules::{focus::Reason, front::{Front, FrontApp, FrontKind, OpenApp}, fullscreen::Fullscreen, topmost::Note};
 pub use screen::{Pixels, Point, Screen, Spot, nearest};
 pub use shape::Outline;
-pub use system::{Panel, Signals, comfort, covered, cursor, desks, front, front_spot, in_dock, left_button_down, open_apps, screens, shift_down, taskbars, to_front};
+pub use system::{Panel, Signals, comfort, covered, cursor, desks, front, front_spot, glide, in_dock, left_button_down, open_apps, screens, shift_down, taskbars, to_front};
 #[cfg(windows)]
 pub use win::taskbar_at_top;
 pub use taskbar::{Taskbar, TaskbarPart};
