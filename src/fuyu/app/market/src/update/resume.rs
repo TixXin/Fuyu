@@ -8,7 +8,10 @@ use super::{
     kept::restore,
     swap::{HEALTHY, PENDING, Plan, clear, note_failure},
 };
-use crate::backup::{Backups, Reason, Trouble, files, scan};
+use crate::{
+    backup::{Backups, Reason, Trouble, files, scan},
+    held,
+};
 
 pub const TRIES: &str = "tries";
 pub const FORMAT: &str = "format";
@@ -39,7 +42,7 @@ fn lock_file(work: &Path) -> std::io::Result<File> {
 
 pub(super) fn watch_over(work: &Path) -> Result<File, TryLockError> {
     let file = lock_file(work).map_err(TryLockError::Error)?;
-    file.try_lock()?;
+    held::hold(&file)?;
     Ok(file)
 }
 

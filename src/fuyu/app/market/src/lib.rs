@@ -2,6 +2,7 @@ pub mod backup;
 #[cfg(test)]
 #[path = "../../kernel/tests/fake/mod.rs"]
 mod fake;
+mod held;
 pub mod market;
 pub mod moving;
 pub mod node;
