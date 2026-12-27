@@ -1,16 +1,20 @@
 use gpui::{AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId, ParentElement, Pixels, Point, Position, Size, Style, Window, point, px};
 
+type Spot = Box<dyn Fn(Size<Pixels>) -> Point<Pixels>>;
+
 pub(crate) struct Within {
-    target: Bounds<Pixels>,
-    area: Bounds<Pixels>,
-    below: bool,
+    spot: Spot,
     children: Vec<AnyElement>,
 }
 
 pub(super) const GAP: f32 = 4.0;
 
+pub(crate) fn placed(spot: impl Fn(Size<Pixels>) -> Point<Pixels> + 'static) -> Within {
+    Within { spot: Box::new(spot), children: Vec::new() }
+}
+
 pub(crate) fn within(target: Bounds<Pixels>, area: Bounds<Pixels>, below: bool) -> Within {
-    Within { target, area, below, children: Vec::new() }
+    placed(move |size| place(target, area, below, size))
 }
 
 pub(super) fn available(area: Bounds<Pixels>) -> Size<Pixels> {
@@ -65,7 +69,7 @@ impl Element for Within {
         let Some(taken) = children.iter().map(|id| window.layout_bounds(*id)).reduce(|all, one| all.union(&one)) else {
             return;
         };
-        let moved = place(self.target, self.area, self.below, taken.size) - bounds.origin;
+        let moved = (self.spot)(taken.size) - bounds.origin;
         window.with_element_offset(point(moved.x.round(), moved.y.round()), |window| {
             for child in &mut self.children {
                 child.prepaint(window, cx);

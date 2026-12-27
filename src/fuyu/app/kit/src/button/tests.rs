@@ -187,4 +187,17 @@ fn the_pointer_does_not_cover_the_name_of_a_button(cx: &mut TestAppContext) {
     cx.redraw();
     let tip = cx.debug_bounds("tip").expect("resting on it says what it is");
     assert!(tip.top() - there.y >= px(20.0), "the words start below the pointer: {tip:?}");
+    assert!(tip.left() >= px(0.0), "and stay in the window: {tip:?}");
+}
+
+#[gpui::test]
+fn the_name_of_a_button_hangs_to_the_left_of_the_pointer(cx: &mut TestAppContext) {
+    let cx = show(cx, |_, _| gpui::div().pl(px(200.0)).child(Button::icon_only("more", "ellipsis", "更多").on_press(|_, _| {})));
+    let there = gpui::point(px(212.0), px(10.0));
+    cx.simulate_mouse_move(there, None, gpui::Modifiers::default());
+    cx.wait(700);
+    cx.redraw();
+    let tip = cx.debug_bounds("tip").expect("resting on it says what it is");
+    assert!((tip.right() - there.x).abs() <= px(1.0), "the words end at the pointer: {tip:?}");
+    assert!(tip.top() - there.y >= px(20.0), "and start below it: {tip:?}");
 }

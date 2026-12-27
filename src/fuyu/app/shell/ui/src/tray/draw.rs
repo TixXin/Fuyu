@@ -1,39 +1,15 @@
 use app_kit::{Radius, Size, Theme, Tone, icon::Icon, unit};
 use app_shell_core::tray::{Part, parts};
 use gpui::{
-    AnyElement, AppContext, Context, Div, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, Render, Role, SharedString, Stateful, StatefulInteractiveElement, Styled,
-    Window, canvas, div, px, transparent_black,
+    AnyElement, Context, Div, InteractiveElement, IntoElement, KeyDownEvent,
+    ParentElement, Role, SharedString, Stateful, StatefulInteractiveElement, Styled,
+    canvas, div, px, transparent_black,
 };
 
 use super::{Card, TrayCard, words::Word};
 use crate::letters::lettered;
 
 pub(super) const FRAME: f32 = 2.0;
-
-struct Name(SharedString);
-
-impl Render for Name {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = Theme::of(cx);
-        lettered(&theme)
-            .text_size(theme.text_size(Size::S))
-            .line_height(theme.line_height(Size::S))
-            .max_w(unit(280.0))
-            .px(theme.space(Size::M))
-            .py(theme.space(Size::Xs))
-            .rounded(theme.radius(Radius::Small))
-            .bg(theme.colors.popup)
-            .border_1()
-            .border_color(theme.colors.line)
-            .child(self.0.clone())
-    }
-}
-
-pub(super) fn tipped(made: Stateful<Div>, says: SharedString, theme: &Theme) -> Stateful<Div> {
-    made.tooltip_show_delay(theme.motion.tooltip)
-        .tooltip(move |_, cx| cx.new(|_| Name(says.clone())).into())
-}
 
 pub(super) fn icon(source: impl Into<app_kit::icon::IconSource>, tone: Tone) -> Icon {
     Icon::new(source).size(Size::M).paint(tone)

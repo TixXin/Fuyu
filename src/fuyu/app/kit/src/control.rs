@@ -1,15 +1,18 @@
-use std::{rc::Rc, time::Duration};
+use std::{cell::Cell, rc::Rc, time::Duration};
 
-use gpui::{AbsoluteLength, AnyElement, App, BoxShadow, Context, Div, FontFeatureTag, FontFeatures, Global, Hsla, IntoElement, InteractiveElement, ParentElement, Pixels, Point, Render, SharedString, StatefulInteractiveElement, Styled, TextOverflow, Window, div, prelude::FluentBuilder, px, transparent_black};
+use gpui::{AbsoluteLength, AnyElement, App, Bounds, BoxShadow, Context, Div, FontFeatureTag, FontFeatures, Global, Hsla, IntoElement, InteractiveElement, ParentElement, Pixels, Point, Render, SharedString, StatefulInteractiveElement, Styled, TextOverflow, Window, canvas, div, point, prelude::FluentBuilder, px, transparent_black};
 
-use crate::{icon::{Icon, IconSource}, theme::{Radius, Size, Theme, unit}};
+use crate::{icon::{Icon, IconSource}, popup::placed, theme::{Radius, Size, Theme, area, unit}};
 
 pub type Press = Rc<dyn Fn(&mut Window, &mut App)>;
 pub type Choose<T> = Rc<dyn Fn(T, &mut Window, &mut App)>;
 pub type Draw = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 
-const BELOW_THE_POINTER: f32 = 20.0;
-const BESIDE_THE_POINTER: f32 = 6.0;
+const POINTER: f32 = 20.0;
+const TIP_GAP: f32 = 6.0;
+const TIP_EDGE: f32 = 8.0;
+const TIP_WIDEST: f32 = 280.0;
+const TALL: f32 = 64.0;
 pub(crate) const RING: f32 = 1.5;
 pub(crate) const FADED: f32 = 0.45;
 const STRONG_RING: f32 = 3.0;
@@ -116,35 +119,75 @@ fn rests_after_press(window: &Window, cx: &App) -> bool {
     cx.try_global::<PressedAt>().and_then(|pressed| pressed.0).is_some_and(|pressed| (at.x - pressed.x).abs().max((at.y - pressed.y).abs()) < px(STILL))
 }
 
-pub(crate) trait Tip: StatefulInteractiveElement + Sized {
+#[derive(Clone, Copy, Debug, Default)]
+struct Around {
+    control: Bounds<Pixels>,
+    area: Bounds<Pixels>,
+}
+
+impl Around {
+    fn spot(&self, pointer: Point<Pixels>, size: gpui::Size<Pixels>) -> Point<Pixels> {
+        let (gap, edge) = (px(TIP_GAP), px(TIP_EDGE));
+        let tall = self.control.is_empty() || self.control.size.height > px(TALL);
+        let (top, bottom) = if tall { (pointer.y, pointer.y) } else { (self.control.top(), self.control.bottom()) };
+        let below = (bottom + gap).max(pointer.y + px(POINTER));
+        let above = (top.min(pointer.y) - gap) - size.height;
+        let lowest = self.area.bottom() - edge - size.height;
+        let y = if below <= lowest {
+            below
+        } else if above >= self.area.top() {
+            above
+        } else {
+            lowest.max(self.area.top())
+        };
+        let right = pointer.x.min(self.area.right() - edge);
+        point((right - size.width).max(self.area.left() + edge), y)
+    }
+}
+
+pub trait Tip: StatefulInteractiveElement + ParentElement + Sized {
     fn tip(self, words: SharedString, theme: &Rc<Theme>) -> Self {
         if words.is_empty() {
             return self;
         }
         let theme = Rc::clone(theme);
         let delay = theme.motion.tooltip;
-        self.tooltip_show_delay(delay).tooltip(move |window, cx| {
+        let around = Rc::new(Cell::new(Around::default()));
+        let seen = Rc::clone(&around);
+        let watch = canvas(
+            move |bounds, window, cx| {
+                let control = bounds.intersect(&window.content_mask().bounds);
+                seen.set(Around { control, area: area(window, cx) });
+            },
+            |_, (), _, _| {},
+        );
+        self.child(watch.absolute().top_0().left_0().size_full()).tooltip_show_delay(delay).tooltip(move |window, cx| {
             use gpui::AppContext;
             if rests_after_press(window, cx) {
                 return cx.new(|_| gpui::Empty).into();
             }
-            cx.new(|_| Bubble { words: words.clone(), theme: Rc::clone(&theme) }).into()
+            let (around, pointer) = (around.get(), window.mouse_position());
+            cx.new(|_| Bubble { words: words.clone(), theme: Rc::clone(&theme), around, pointer }).into()
         })
     }
 }
 
-impl<E: StatefulInteractiveElement> Tip for E {}
+impl<E: StatefulInteractiveElement + ParentElement> Tip for E {}
 
 struct Bubble {
     words: SharedString,
     theme: Rc<Theme>,
+    around: Around,
+    pointer: Point<Pixels>,
 }
 
 impl Render for Bubble {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let (around, pointer) = (self.around, self.pointer);
+        let room = (around.area.size.width - px(TIP_EDGE * 2.0)).max(px(0.0));
         let bubble = frame(&self.theme)
             .debug_selector(|| "tip".into())
-            .max_w(unit(280.0))
+            .max_w(unit(TIP_WIDEST).to_pixels(window.rem_size()).min(room))
             .px(self.theme.space(Size::M))
             .py(self.theme.space(Size::Xs))
             .rounded(self.theme.radius(Radius::Small))
@@ -153,7 +196,7 @@ impl Render for Bubble {
             .border_color(self.theme.colors.line)
             .sized(&self.theme, Size::S)
             .child(self.words.clone());
-        div().pt(unit(BELOW_THE_POINTER)).pl(unit(BESIDE_THE_POINTER)).child(bubble)
+        placed(move |size| around.spot(pointer, size)).child(bubble)
     }
 }
 
@@ -248,6 +291,27 @@ mod tests {
         let line = strong.expect("there is an edge").remove(0);
         assert!(line.inset && line.spread_radius >= px(1.0) && line.color.a == 1.0);
         assert!(thick.to_pixels(px(16.0)) >= thin.to_pixels(px(16.0)) * 2.0);
+    }
+
+    fn block(x: f32, y: f32, width: f32, height: f32) -> Bounds<Pixels> {
+        Bounds::new(point(px(x), px(y)), gpui::size(px(width), px(height)))
+    }
+
+    #[test]
+    fn a_tip_hangs_at_the_lower_left_of_the_pointer_and_never_under_it() {
+        let area = block(100.0, 0.0, 400.0, 300.0);
+        let spot = |control, x, y, width, height| Around { control, area }.spot(point(px(x), px(y)), gpui::size(px(width), px(height)));
+        let button = block(300.0, 10.0, 36.0, 36.0);
+        assert_eq!(spot(button, 318.0, 20.0, 60.0, 26.0), point(px(258.0), px(52.0)));
+        assert_eq!(spot(button, 318.0, 40.0, 60.0, 26.0), point(px(258.0), px(60.0)), "clear of the pointer at the lower edge");
+        let first = block(104.0, 10.0, 36.0, 36.0);
+        assert_eq!(spot(first, 120.0, 28.0, 60.0, 26.0), point(px(108.0), px(52.0)), "no room to the left");
+        let last = block(464.0, 10.0, 36.0, 36.0);
+        assert_eq!(spot(last, 498.0, 28.0, 60.0, 26.0), point(px(432.0), px(52.0)), "kept off the right edge");
+        let low = block(300.0, 260.0, 36.0, 36.0);
+        assert_eq!(spot(low, 318.0, 278.0, 60.0, 26.0), point(px(258.0), px(228.0)), "above when there is no room below");
+        let tall = block(300.0, 10.0, 180.0, 200.0);
+        assert_eq!(spot(tall, 400.0, 50.0, 60.0, 26.0), point(px(340.0), px(70.0)), "beside the pointer on a tall control");
     }
 
     #[test]
