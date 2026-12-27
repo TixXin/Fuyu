@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use gpui::{App, ElementId, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
-use crate::{badge::{Badge, BadgeKind}, control::{Choose, Lettered, Tip, by_keyboard, plain_key, ring_width}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}};
+use crate::{badge::{Badge, BadgeKind}, control::{Choose, Cut, Lettered, Tip, by_keyboard, plain_key, ring_width}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}};
 
 pub use state::{NavPicked, NavState};
 
@@ -181,7 +181,7 @@ fn row(item: &NavItem, picked: bool, live: bool, state: &Entity<NavState>, on_ac
                 .on_click(move |_, _, cx| press.update(cx, |state, cx| state.pick(&id, cx)))
         })
         .children(item.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(tone)))
-        .child(div().flex_1().min_w_0().truncate().sized(theme, Size::M).child(item.label.clone()))
+        .child(div().flex_1().min_w_0().cut().sized(theme, Size::M).child(item.label.clone()))
         .children(item.mark.as_ref().map(|mark| Badge::new(BadgeKind::Count(mark.count)).paint(mark.tone)))
         .children(act(item, on_act.filter(|_| live), theme))
 }
@@ -250,7 +250,7 @@ impl RenderOnce for SideNav {
                     .tip(section.title.clone(), &theme)
                     .when(focused, |made| made.child(div().absolute().inset_0().rounded(unit(ROUND)).border(ring_width(&theme)).border_color(colors.focus)))
                     .children(section.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(Tone::Dim)))
-                    .child(div().flex_1().min_w_0().truncate().sized(&theme, Size::M).child(section.title.clone()))
+                    .child(div().flex_1().min_w_0().cut().sized(&theme, Size::M).child(section.title.clone()))
                     .child(
                         div()
                             .id("fold")
@@ -279,7 +279,7 @@ impl RenderOnce for SideNav {
                     .items_center()
                     .text_color(colors.faint)
                     .sized(&theme, Size::S)
-                    .child(div().min_w_0().truncate().child(section.empty.clone()))
+                    .child(div().min_w_0().cut().child(section.empty.clone()))
             });
             let items = if drawn { &section.items[..] } else { &[] };
             list = list.child(

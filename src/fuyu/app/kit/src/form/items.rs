@@ -1,6 +1,7 @@
 use gpui::{Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder};
 
 use super::{Control, Form, Value};
+use crate::control::Cut;
 use crate::{button::Button, input::Input, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 const MAX_ITEMS: usize = 100;
@@ -66,7 +67,7 @@ impl Form {
                 .h(theme.control_height(Size::M))
                 .rounded(theme.radius(Radius::Small))
                 .bg(theme.colors.hover)
-                .child(div().flex_1().min_w_0().truncate().child(item.clone()))
+                .child(div().flex_1().min_w_0().cut().child(item.clone()))
                 .when(count > 1 && given.sortable, |made| {
                     made.child(change("up", "chevron-up", Word::MoveUp, Some(at.saturating_sub(1)), at == 0))
                         .child(change("down", "chevron-down", Word::MoveDown, Some(at + 1), at + 1 == count))

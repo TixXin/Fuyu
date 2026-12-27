@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{App, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, transparent_black};
 
-use crate::{control::{Choose, Lettered}, theme::{Size, Theme, lively, unit}, tween::Tween};
+use crate::{control::{Choose, Cut, Lettered}, theme::{Size, Theme, lively, unit}, tween::Tween};
 
 const WIDEST: f32 = 180.0;
 const COMING: f32 = 8.0;
@@ -58,7 +58,7 @@ impl RenderOnce for Crumbs {
                     .rounded(unit(6.0))
                     .border(px(1.5))
                     .border_color(transparent_black())
-                    .truncate();
+                    .cut();
                 let shown = if at == last {
                     shown.role(Role::Heading).font_weight(FontWeight::SEMIBOLD).text_color(colors.text)
                 } else {

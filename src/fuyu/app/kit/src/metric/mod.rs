@@ -1,6 +1,6 @@
 use gpui::{App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
 
-use crate::{control::{Lettered, even_digits}, input::number_text, live::Live, theme::{Paint, Size, Theme, Tone}, time_text::{self, Clock}};
+use crate::{control::{Cut, Lettered, even_digits}, input::number_text, live::Live, theme::{Paint, Size, Theme, Tone}, time_text::{self, Clock}};
 
 #[derive(Clone, Debug)]
 pub enum Figure {
@@ -107,7 +107,7 @@ impl RenderOnce for Metric {
                         div()
                             .min_w_0()
                             .max_w_full()
-                            .truncate()
+                            .cut()
                             .text_size(size)
                             .line_height(size * 1.2)
                             .font_weight(FontWeight::SEMIBOLD)
@@ -118,7 +118,7 @@ impl RenderOnce for Metric {
                     .when(!self.unit.is_empty(), |made| made.child(div().flex_none().sized(&theme, small).text_color(theme.colors.dim).child(self.unit)))
                     .when_some(self.delta, |made, delta| made.child(div().flex_none().sized(&theme, small).font_features(even_digits()).text_color(theme.tone(delta.tone)).child(delta.text))),
             )
-            .when(!self.caption.is_empty(), |made| made.child(div().max_w_full().truncate().sized(&theme, Size::S).text_color(theme.colors.dim).child(self.caption)))
+            .when(!self.caption.is_empty(), |made| made.child(div().max_w_full().cut().sized(&theme, Size::S).text_color(theme.colors.dim).child(self.caption)))
     }
 }
 

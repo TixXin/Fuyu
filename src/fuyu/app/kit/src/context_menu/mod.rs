@@ -5,7 +5,7 @@ use std::rc::Rc;
 use gpui::{AnyElement, App, AppContext, Bounds, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Toggled, Window, div, prelude::FluentBuilder};
 use gpui_base::input::{Enter, Escape, Input as Editor, InputEvent, InputState, MoveDown, MoveUp};
 
-use crate::{button::Button, control::{Choose, FADED, Lettered, Outlined, Press}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{give_back, height, menu_room, popup, watch_bounds}, shortcut::TYPING, strip::{StripButton, SwapIcon}, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{button::Button, control::{Choose, Cut, FADED, Lettered, Outlined, Press}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{give_back, height, menu_room, popup, watch_bounds}, shortcut::TYPING, strip::{StripButton, SwapIcon}, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use spec::{MenuGroup, MenuItem, MenuSpec};
 use spec::found;
@@ -303,7 +303,7 @@ impl Menu {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .child(div().truncate().child(item.label))
+                    .child(div().cut().child(item.label))
                     .when(!item.hint.is_empty(), |made| made.child(div().sized(theme, Size::Xs).text_color(colors.dim).child(item.hint))),
             )
             .when(!item.note.is_empty(), |made| made.child(div().flex_none().pl(theme.space(Size::L)).sized(theme, Size::S).text_color(colors.dim).child(item.note)))
@@ -393,7 +393,7 @@ impl Render for Menu {
                 .cursor_pointer()
                 .hover(move |style| style.text_color(colors.text))
                 .child(Icon::new("chevron-left").size(Size::S))
-                .child(div().min_w_0().truncate().child(title))
+                .child(div().min_w_0().cut().child(title))
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.back(window, cx);
                 }))

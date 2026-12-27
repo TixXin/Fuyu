@@ -4,7 +4,7 @@ use gpui::{AnyElement, App, Context, Entity, FocusHandle, InteractiveElement, In
 
 use crate::{
     Choose, Draw, Lang, Radius, Size, Theme, Tone, button::{Button, ButtonStyle}, code::copy_button,
-    control::{Lettered, Ring, plain_key}, markdown::Markdown, stack::bar, text::Text, theme::{lively, unit},
+    control::{Cut, Lettered, Ring, plain_key}, markdown::Markdown, stack::bar, text::Text, theme::{lively, unit},
 };
 
 #[derive(Clone)]
@@ -162,7 +162,7 @@ impl Chat {
             .bg(if turn.mine { theme.wash(Tone::Accent) } else { theme.colors.card })
             .rounded(theme.radius(Radius::Large)).p(theme.space(Size::M))
             .child(div().w_full().flex().items_center().justify_between().gap(theme.space(Size::S))
-                .child(div().min_w_0().truncate().sized(theme, Size::S).text_color(theme.colors.dim).child(author.clone()))
+                .child(div().min_w_0().cut().sized(theme, Size::S).text_color(theme.colors.dim).child(author.clone()))
                 .child(copy));
         let mut at = 0;
         while let Some(block) = turn.blocks.get(at) {

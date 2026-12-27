@@ -5,7 +5,7 @@ use std::{ops::Range, rc::Rc};
 use gpui::{App, ElementId, HighlightStyle, InteractiveElement, IntoElement, ParentElement, Rems, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, UnderlineStyle, Window, combine_highlights, div, prelude::FluentBuilder, px};
 use gpui_base::SelectableText;
 
-use crate::{code::{fold, highlights}, control::Lettered, theme::{Palette, Radius, Size, Theme, Tone, over}, words::Word};
+use crate::{code::{fold, highlights}, control::{Cut, Lettered}, theme::{Palette, Radius, Size, Theme, Tone, over}, words::Word};
 
 const MOST_ROWS: usize = 400;
 
@@ -211,7 +211,7 @@ impl RenderOnce for Diff {
                         .gap(theme.space(Size::M))
                         .px(theme.space(Size::M))
                         .py(theme.space(Size::S))
-                        .child(div().flex_1().min_w_0().truncate().child(self.name.clone()))
+                        .child(div().flex_1().min_w_0().cut().child(self.name.clone()))
                         .child(div().flex_none().text_color(over(theme.tone(Tone::Good), colors.surface)).child(format!("+{}", made.added)))
                         .child(div().flex_none().text_color(over(theme.tone(Tone::Danger), colors.surface)).child(format!("−{}", made.removed))),
                 )

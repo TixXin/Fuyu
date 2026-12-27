@@ -1,6 +1,6 @@
 use std::{rc::Rc, time::Duration};
 
-use gpui::{AbsoluteLength, AnyElement, App, BoxShadow, Context, Div, FontFeatureTag, FontFeatures, Global, Hsla, IntoElement, InteractiveElement, ParentElement, Pixels, Point, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, transparent_black};
+use gpui::{AbsoluteLength, AnyElement, App, BoxShadow, Context, Div, FontFeatureTag, FontFeatures, Global, Hsla, IntoElement, InteractiveElement, ParentElement, Pixels, Point, Render, SharedString, StatefulInteractiveElement, Styled, TextOverflow, Window, div, prelude::FluentBuilder, px, transparent_black};
 
 use crate::{icon::{Icon, IconSource}, theme::{Radius, Size, Theme, unit}};
 
@@ -164,6 +164,20 @@ pub(crate) trait Lettered: Styled + Sized {
 }
 
 impl<E: Styled> Lettered for E {}
+
+const DOTS: SharedString = SharedString::new_static("...");
+
+pub trait Cut: Styled + Sized {
+    fn cut(self) -> Self {
+        self.whitespace_nowrap().dotted()
+    }
+
+    fn dotted(self) -> Self {
+        self.overflow_hidden().text_overflow(TextOverflow::Truncate(DOTS))
+    }
+}
+
+impl<E: Styled> Cut for E {}
 
 pub(crate) fn frame(theme: &Theme) -> Div {
     use gpui::FontFallbacks;

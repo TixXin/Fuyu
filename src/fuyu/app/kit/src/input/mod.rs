@@ -6,7 +6,7 @@ use std::{cell::Cell, rc::Rc};
 use gpui::{AppContext, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, ParentElement, Render, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, transparent_black};
 use gpui_base::input::{Escape, Input as Editor, InputAccessibility, InputEditorStyle, InputEvent, InputState, MoveDown, MoveUp};
 
-use crate::{button::Button, control::{Draw, Edged, FADED, Lettered, even_digits, ring_width}, icon::Icon, paste_hold::InTurn, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{button::Button, control::{Cut, Draw, Edged, FADED, Lettered, even_digits, ring_width}, icon::Icon, paste_hold::InTurn, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
 pub use crate::shortcut::{EditorFocus, editor_focus};
 pub use autofocus::Autofocus;
@@ -389,7 +389,7 @@ impl Render for Input {
                 .rounded(theme.radius(Radius::Medium)).bg(colors.sunken).px(theme.space(Size::M)).h(theme.control_height(Size::M))
                 .when(self.spec.disabled, |made| made.opacity(FADED))
                 .when_some(self.spec.before.clone(), |made, before| made.child(before(window, cx)))
-                .child(div().flex_1().min_w_0().truncate().when(empty, |made| made.text_color(colors.faint)).child(shown))
+                .child(div().flex_1().min_w_0().cut().when(empty, |made| made.text_color(colors.faint)).child(shown))
                 .when(secret, |made| made.child(Icon::new("eye").size(Size::Xs)))
                 .when(self.spec.kind == InputKind::Number, |made| made.child(self.steppers(&theme, cx)))
                 .when_some(self.spec.after.clone(), |made, after| made.child(after(window, cx)))

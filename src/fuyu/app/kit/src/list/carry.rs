@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{AppContext, Context, Div, DragMoveEvent, IntoElement, ParentElement, Pixels, Point, Render, SharedString, Styled, Window, div, prelude::FluentBuilder, px};
 
-use crate::{control::frame, theme::{Radius, Size, Theme, unit}};
+use crate::{control::{Cut, frame}, theme::{Radius, Size, Theme, unit}};
 
 use super::{List, rows::{Gap, Item, home, resettle, span}};
 
@@ -33,7 +33,7 @@ impl Render for Ghost {
                 .bg(self.theme.colors.popup)
                 .border_1()
                 .border_color(self.theme.colors.line_strong)
-                .child(div().truncate().child(self.name.clone())),
+                .child(div().cut().child(self.name.clone())),
         )
     }
 }
