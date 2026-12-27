@@ -716,6 +716,10 @@ impl Kernel {
         self.0.send(plugin, Msg::Act { surface, act, seal });
     }
 
+    pub fn answer_ticket(&self, plugin: &str, id: &str, revision: u64, index: usize) -> crate::AnswerTicket {
+        crate::AnswerTicket::new(&self.0, plugin, id, revision, index)
+    }
+
     pub fn closed(&self, plugin: &str, surface: Surface, why: fuyu_api::Closed) {
         self.0.send(plugin, Msg::Closed { surface, why });
     }
