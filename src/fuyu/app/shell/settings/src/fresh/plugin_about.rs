@@ -1,8 +1,8 @@
 use std::path::Path;
 
-use app_kernel::{ServicePhase, Status, Trace};
+use app_kernel::{Did, ServicePhase, Status, Trace};
 use app_kit::{
-    Size, Theme, Tone,
+    Lang, Size, Theme, Tone,
     button::{Button, ButtonStyle},
     icon::Icon,
     stack::{Fill, Stack},
@@ -27,12 +27,20 @@ fn short(what: &str, home: Option<&Path>) -> String {
     }
 }
 
+fn told(trace: &Trace, home: Option<&Path>, lang: Lang) -> SharedString {
+    match (trace.did, trace.what.as_ref()) {
+        (Did::Clipboard, "borrowed it") => Word::ClipBorrowed.shared(lang),
+        (Did::Clipboard, "read content marked not to be recorded") => Word::ClipPrivate.shared(lang),
+        (_, what) => short(what, home).into(),
+    }
+}
+
 fn row(at: usize, trace: &Trace, home: Option<&Path>, theme: &Theme) -> AnyElement {
     let lang = theme.lang;
     let text = |id: &'static str, words: SharedString| Text::plain((id, at), words).size(Size::S);
     div().w_full().flex().items_baseline().gap(theme.space(Size::M))
         .child(div().flex_none().w(unit(132.0)).child(text("did", did(trace.did).shared(lang)).paint(Tone::Dim).lines(1)))
-        .child(div().flex_1().min_w_0().child(text("what", short(&trace.what, home).into()).lines(2).selectable(true)))
+        .child(div().flex_1().min_w_0().child(text("what", told(trace, home, lang)).lines(2).selectable(true)))
         .child(div().flex_none().flex().gap(theme.space(Size::S))
             .child(text("times", format!("{} {}", trace.times, Word::Times.text(lang)).into()).paint(Tone::Dim))
             .child(TimeText::new(("last", at), Clock::Ago(trace.last)).size(Size::S).paint(Tone::Dim)))

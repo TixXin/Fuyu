@@ -140,7 +140,7 @@ fn cards(fresh: bool) -> Vec<Card> {
         Status::Running,
     );
     history.traces = vec![
-        trace(Did::Clipboard, "text", 248, 1_798_100_000_000),
+        trace(Did::Clipboard, "read content marked not to be recorded", 248, 1_798_100_000_000),
         trace(Did::Program, "ffmpeg.exe", 3, 1_798_000_000_000),
         trace(
             Did::OutsideWrite,
