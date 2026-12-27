@@ -108,6 +108,7 @@ pub enum Event {
     Slip(Slip),
     Wanted,
     Pick(app_system_all::Order),
+    FileDialog(crate::dialog::files::Request),
     Plugins,
     PluginsFailed,
     Guide(Action),
@@ -164,6 +165,7 @@ struct Front {
     handed: RefCell<Hander>,
     handed_armed: Cell<Option<Instant>>,
     picking: Picking,
+    dialogs: crate::dialog::files::Dialogs,
     pins: pins::Pins,
     events: UnboundedSender<Event>,
     tray: RefCell<Option<Menu>>,
@@ -261,6 +263,7 @@ impl Front {
         }
         drop(self.tray.take());
         self.offers.borrow_mut().stop();
+        self.dialogs.disconnect();
         self.slips.stop();
         drop(self.island().update(cx, |island, window, cx| island.close_up(window, cx)));
         let (said, heard) = oneshot::channel::<()>();
@@ -410,6 +413,7 @@ impl Front {
             Event::Slip(slip) => self.slip(slip, cx),
             Event::Wanted => self.step(IslandStep::Show { focused: false }, cx),
             Event::Pick(order) => self.picking.hear(order, cx),
+            Event::FileDialog(request) => if !self.leaving.get() { self.dialogs.show(request, self.island.relay().window_id(), cx); },
             Event::PluginsFailed => cx.update(|cx| self.plugins.welcome(Welcome::Failed, cx)),
             Event::Welcome(card) => {
                 let reveal = matches!(card, Welcome::Hello | Welcome::Changes(_));
@@ -736,6 +740,7 @@ async fn run_desk(boot: Boot, engine: Running, goodbye: Arc<Goodbye>, restart: A
         settings, plugins: bridge, offers: RefCell::default(),
         handed: RefCell::new(handed), handed_armed: Cell::new(None),
         picking: Picking::default(), pins, events,
+        dialogs: Default::default(),
         tray: RefCell::new(tray), tray_card, login,
         shown: Cell::new(IslandNow::at_start(off)),
         off: Cell::new(off), saving_off: Cell::new(false),

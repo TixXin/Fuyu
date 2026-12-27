@@ -1,0 +1,8 @@
+files = "选文件"
+folder = "选目录"
+save = "选保存位置"
+suggested = "报告 1.txt"
+selected = "已选 {count} 项"
+cancelled = "已取消"
+busy = "请先关掉上一个选择框"
+failed = "无法选择路径"

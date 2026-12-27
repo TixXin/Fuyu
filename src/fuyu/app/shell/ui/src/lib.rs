@@ -7,6 +7,7 @@ pub mod board;
 mod covers;
 pub mod desktop;
 mod drag;
+pub mod file_picker;
 mod follow;
 mod host;
 mod island;
