@@ -1,7 +1,7 @@
 use app_kit::{Size, Theme, badge::measuring, button::Button, unit};
 use gpui::{
-    AnyElement, App, AvailableSpace, Context, FontWeight, IntoElement, ParentElement, Styled, Window,
-    div, px, size,
+    AnyElement, App, AvailableSpace, Context, Div, FontWeight, IntoElement, ParentElement,
+    SharedString, Styled, Window, div, px, relative, size,
 };
 
 use super::Card;
@@ -11,6 +11,7 @@ use crate::{host::Host, island::Island, letters::lettered, words::Word};
 pub(super) struct Layout {
     pub reader: f32,
     pub icon_hint: bool,
+    pub icon_with_caption: bool,
     pub compact: bool,
     pub scroll_buttons: bool,
 }
@@ -18,6 +19,23 @@ pub(super) struct Layout {
 pub(crate) struct Placed {
     pub element: AnyElement,
     pub height: f32,
+}
+
+impl Layout {
+    pub fn caption(label: &str, message: SharedString, theme: &Theme) -> Div {
+        div()
+            .ml_auto()
+            .max_w(relative(0.6))
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(theme.space(Size::Xs))
+            .text_size(theme.text_size(Size::Xs))
+            .text_color(theme.colors.dim)
+            .children((!label.is_empty()).then(|| div().min_w_0().truncate().child(label.to_owned())))
+            .children((!label.is_empty()).then(|| div().flex_none().child("·")))
+            .child(div().flex_none().max_w_full().truncate().child(message))
+    }
 }
 
 impl Card<'_> {
@@ -43,9 +61,12 @@ impl Card<'_> {
             let hint = natural(div().flex().child(hint).into_any_element(), window, cx);
             (title, hint)
         });
+        let gated = self.notice.banner.buttons.iter().any(|button| button.after_reading);
         Layout {
-            compact: title + px_of(theme.control_height(Size::Xs)) > width,
+            compact: title + px_of(theme.control_height(Size::Xs)) > width
+                || (gated && title + hint > width),
             icon_hint: title + hint > width,
+            icon_with_caption: title + hint + width * 0.4 > width,
             ..Layout::default()
         }
     }
