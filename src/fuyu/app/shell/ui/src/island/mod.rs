@@ -594,6 +594,7 @@ impl Island {
     }
 
     pub(crate) fn unseat(&mut self) {
+        self.follows_presses = false;
         if let Some(signals) = self.seat.take().and_then(|seat| seat.signals) {
             signals.follow_presses(false);
         }
@@ -633,6 +634,12 @@ impl Island {
     }
 
     pub(crate) fn sit_in(&mut self, seat: Seat) {
+        if self.seat.is_some() {
+            self.unseat();
+        }
+        if let Some(signals) = &seat.signals {
+            signals.follow_presses(false);
+        }
         if self.relay.is_some() {
             self.set_hidden(true);
         }

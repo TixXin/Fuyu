@@ -98,14 +98,25 @@ impl Island {
         cx.notify();
     }
 
-    fn follow_presses(&mut self) {
+    fn wants_presses(&self) -> bool {
         let passes = self.desk.banners().shown().is_some_and(|one| !one.stays());
-        let wanted = !self.is_hidden() && (self.is_open() || self.lists_more() || self.shows_peek() || passes);
+        !self.is_hidden() && (self.is_open() || self.lists_more() || self.shows_peek() || passes)
+    }
+
+    pub(crate) fn accepts_presses(&self, window: &Window) -> bool {
+        self.follows_presses
+            && self.wants_presses()
+            && self.window.get() == Some(window.window_handle())
+            && self.relay != Some(window.window_handle())
+            && self.drawn.is_some()
+    }
+
+    pub(crate) fn follow_presses(&mut self) {
+        let wanted = self.wants_presses();
         if wanted != self.follows_presses
             && let Some(signals) = self.seat.as_ref().and_then(|seat| seat.signals.as_ref())
         {
-            signals.follow_presses(wanted);
-            self.follows_presses = wanted;
+            self.follows_presses = signals.follow_presses(wanted) && wanted;
         }
     }
 

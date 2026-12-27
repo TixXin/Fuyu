@@ -6,7 +6,7 @@ use app_shell_core::{
     place::{Edge, Stage, blocks_push, chosen_screen, place_sized, settle},
     settings::IslandSettings,
 };
-use app_shell_native::{Kind, Panel, Point as Spot, Screen, Signals, Told};
+use app_shell_native::{Kind, Panel, Point as Spot, Press, Screen, Signals, Told};
 use gpui::{
     AppContext, AsyncApp, Bounds, Context, Keystroke, Modifiers, Window,
     WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions, point, px,
@@ -186,6 +186,9 @@ impl IslandWindows {
 
     pub fn lost(&self, cx: &mut AsyncApp) {
         self.route.current.set(None);
+        if let Some(signals) = &self.signals {
+            signals.follow_presses(false);
+        }
         drop(self.route.relay.update(cx, |island, window, cx| {
             island.unseat();
             island.set_hidden(true);
@@ -196,16 +199,22 @@ impl IslandWindows {
 
     pub fn detach(&self, cx: &mut AsyncApp) {
         let Some(handle) = self.route.current.take() else { return };
+        if let Some(signals) = &self.signals {
+            signals.follow_presses(false);
+        }
         let panel = handle.update(cx, |island, _, _| island.seat().map(|seat| seat.panel.clone()));
         if let Ok(Some(panel)) = panel && panel.alive() && panel.in_front() {
             panel.give_back_keyboard(app_shell_native::Reason::Asked);
         }
-        drop(handle.update(cx, |island, window, cx| {
+        let removed = handle.update(cx, |island, window, cx| {
             island.show(false, window, cx);
             island.unseat();
             window.remove_window();
-        }));
+        });
         drop(self.route.relay.update(cx, |island, window, cx| {
+            if removed.is_err() {
+                island.unseat();
+            }
             island.changed(window, cx);
         }));
     }
@@ -303,6 +312,7 @@ impl Island {
     pub fn close_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.appear(false, window, cx);
         self.stop_showing(cx);
+        self.follow_presses();
     }
 
     pub(crate) fn appear(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -371,16 +381,18 @@ impl Island {
         self.look_around(front.as_ref(), window, cx);
     }
 
-    pub fn pressed(&mut self, at: Spot, window: &mut Window, cx: &mut Context<Self>) {
-        let outside = self.seat().is_some_and(|seat| {
-            let (frame, scale) = (seat.panel.frame(), seat.panel.scale());
-            let spot = (
-                (at.x - frame.left) as f32 / scale,
-                (at.y - frame.top) as f32 / scale,
-            );
-            !self.covers(spot)
-        });
-        if outside {
+    pub fn pressed(&mut self, press: Press, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(seat) = self.seat() else { return };
+        let Some(at) = seat.signals.as_ref().and_then(|signals| signals.press_position(press)) else { return };
+        if !self.accepts_presses(window) || !seat.panel.alive() || !seat.panel.visible() {
+            return;
+        }
+        let (frame, scale) = (seat.panel.frame(), seat.panel.scale());
+        let spot = (
+            (at.x - frame.left) as f32 / scale,
+            (at.y - frame.top) as f32 / scale,
+        );
+        if !self.covers(spot) {
             self.pressed_outside(window, cx);
         }
     }

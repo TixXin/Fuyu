@@ -14,7 +14,7 @@ use windows::{
 };
 
 use super::screens::cursor;
-use crate::panel::{Moment, Told};
+use crate::{panel::{Moment, Press, Presses, Told}, screen::Point};
 
 const CLASS: PCWSTR = w!("FuyuSignals");
 const LEAVE_EARLY: u32 = 0x380;
@@ -30,10 +30,13 @@ thread_local! {
     static LISTENER: Cell<Option<HWND>> = const { Cell::new(None) };
 }
 
+type Listener = Rc<dyn Fn(u32, WPARAM, LPARAM)>;
+
 pub struct Signals {
     window: HWND,
     front: HWINEVENTHOOK,
-    told: *mut Told,
+    told: *mut Listener,
+    presses: Rc<Presses>,
 }
 
 fn pressed(input: LPARAM) -> bool {
@@ -65,15 +68,26 @@ fn moment(message: u32, w: WPARAM, l: LPARAM) -> Option<Moment> {
         WM_ENDSESSION => Some(Moment::SessionOver),
         WM_CLOSE => Some(Moment::AskedToClose),
         FRONT_CHANGED => Some(Moment::FrontChanged),
-        WM_INPUT if pressed(l) => cursor().map(Moment::Pressed),
         _ => None,
     }
 }
 
+fn listener(told: Told, presses: Rc<Presses>) -> Listener {
+    Rc::new(move |message, w, l| {
+        if message == WM_INPUT {
+            if let Some(watch) = presses.current() && pressed(l) && let Some(at) = cursor() {
+                told(watch.pressed(at));
+            }
+        } else if let Some(moment) = moment(message, w, l) {
+            told(moment);
+        }
+    })
+}
+
 unsafe extern "system" fn answer(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    let told = unsafe { GetWindowLongPtrW(window, GWLP_USERDATA) } as *const Told;
-    if let (Some(told), Some(moment)) = (unsafe { told.as_ref() }, moment(message, w, l)) {
-        Rc::clone(told)(moment);
+    let told = unsafe { GetWindowLongPtrW(window, GWLP_USERDATA) } as *const Listener;
+    if let Some(told) = unsafe { told.as_ref() } {
+        Rc::clone(told)(message, w, l);
     }
     match message {
         WM_CLOSE => LRESULT(0),
@@ -88,19 +102,26 @@ impl Signals {
             let instance = GetModuleHandleW(None)?;
             RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(answer), hInstance: instance.into(), lpszClassName: CLASS, ..Default::default() });
             let window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, CLASS, PCWSTR::null(), WS_POPUP, 0, 0, 0, 0, None, None, Some(instance.into()), None)?;
-            let told = Box::into_raw(Box::new(told));
+            let presses = Rc::new(Presses::new());
+            let told = Box::into_raw(Box::new(listener(told, Rc::clone(&presses))));
             SetWindowLongPtrW(window, GWLP_USERDATA, told as isize);
             drop(SetProcessShutdownParameters(LEAVE_EARLY, 0));
             LISTENER.set(Some(window));
             let front = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(front_changed), 0, 0, WINEVENT_OUTOFCONTEXT);
-            Ok(Self { window, front, told })
+            Ok(Self { window, front, told, presses })
         }
     }
 
     pub fn follow_presses(&self, on: bool) -> bool {
-        let (flags, target) = if on { (RIDEV_INPUTSINK, self.window) } else { (RIDEV_REMOVE, HWND::default()) };
-        let device = RAWINPUTDEVICE { usUsagePage: PAGE_DESKTOP, usUsage: USAGE_MOUSE, dwFlags: flags, hwndTarget: target };
-        unsafe { RegisterRawInputDevices(&[device], size_of::<RAWINPUTDEVICE>() as u32) }.is_ok()
+        self.presses.follow(on, |watch| {
+            let (flags, target) = if watch.is_some() { (RIDEV_INPUTSINK, self.window) } else { (RIDEV_REMOVE, HWND::default()) };
+            let device = RAWINPUTDEVICE { usUsagePage: PAGE_DESKTOP, usUsage: USAGE_MOUSE, dwFlags: flags, hwndTarget: target };
+            unsafe { RegisterRawInputDevices(&[device], size_of::<RAWINPUTDEVICE>() as u32) }.is_ok()
+        })
+    }
+
+    pub fn press_position(&self, press: Press) -> Option<Point> {
+        self.presses.position(press)
     }
 }
 
