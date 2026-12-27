@@ -487,6 +487,10 @@ impl Source for Desk {
         bar_items::replace(&self.kept, original, proposed)
     }
 
+    fn clear_bar_items(&self, original: &[app_shell_core::bar::items::Placement], ids: &[String]) -> Result<crate::BarMoveSave, String> {
+        bar_items::clear(&self.kept, original, ids)
+    }
+
     fn look(&self) -> (LookSettings, Option<String>) {
         let (kept, trouble) = self.kept.read::<LookSettings>(LOOK);
         (kept.cleaned(), trouble)

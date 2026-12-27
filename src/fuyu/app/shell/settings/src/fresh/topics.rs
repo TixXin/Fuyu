@@ -320,8 +320,10 @@ impl FreshSettings {
     fn undo_topic(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(mut done) = self.topics.done.take().filter(|done| done.page == self.at && !done.undone) else { return };
         let Some(from) = done.from.take() else { return };
-        if self.return_to(&done.key, from, window, cx) {
-            self.topics.done = Some(Done { undone: true, ..done });
+        let undone = self.return_to(&done.key, from, window, cx);
+        self.topics.done = undone.then(|| Done { undone, ..done });
+        if !undone {
+            self.say_problem(Word::UndoFailed, "", cx);
         }
         cx.notify();
     }

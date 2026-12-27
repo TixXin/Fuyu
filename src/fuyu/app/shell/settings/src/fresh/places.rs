@@ -170,6 +170,11 @@ impl FreshSettings {
         cx.notify();
     }
 
+    pub(super) fn seat(&mut self, page: &str, side: &str, cx: &mut Context<Self>) {
+        let dock = rows::dock_named(side);
+        self.dock(page, dock, cx);
+    }
+
     pub(super) fn place(&mut self, way: &str, key: &str, on: bool, cx: &mut Context<Self>) {
         if let Some((dock, page)) = rows::side_of(key).filter(|_| way == rows::WINGS) {
             return self.dock(page, if on { dock } else { Dock::Top }, cx);

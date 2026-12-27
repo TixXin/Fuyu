@@ -506,6 +506,10 @@ impl Source for Demo {
         self.fresh_bar.as_ref().ok_or("bar item settings unavailable")?.0.arrange_bar(original, proposed)
     }
 
+    fn clear_bar_items(&self, original: &[Placement], ids: &[String]) -> Result<BarMoveSave, String> {
+        self.fresh_bar.as_ref().ok_or("bar item settings unavailable")?.0.clear_bar_items(original, ids)
+    }
+
     fn save_bar_move(&self, plan: &BarMove, offered: &[Offered]) -> Result<BarMoveSave, String> {
         self.fresh_bar.as_ref().ok_or("bar item settings unavailable")?.0.save_bar_move(plan, offered)
     }

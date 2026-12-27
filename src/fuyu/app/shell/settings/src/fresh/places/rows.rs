@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
 
-use app_kernel::Status;
 use app_kit::{
     Lang,
     switch_table::{Switch, SwitchRow},
@@ -45,9 +44,13 @@ pub(super) fn columns(known: &Known) -> Vec<&'static str> {
     [BAR, PAGES, WINGS, WIDGETS, TRAY].into_iter().filter(|way| *way != WINGS || has_wings).collect()
 }
 
+pub(super) fn dock_named(side: &str) -> Dock {
+    SIDES.iter().find(|(id, ..)| *id == side).map_or(Dock::Top, |(_, dock, _)| *dock)
+}
+
 pub(super) fn side_of(key: &str) -> Option<(Dock, &str)> {
     let (side, page) = key.split_once(':')?;
-    SIDES.iter().find(|(id, ..)| *id == side).map(|(_, dock, _)| (*dock, page))
+    Some((dock_named(side), page)).filter(|(dock, _)| *dock != Dock::Top)
 }
 
 fn sides(known: &Known) -> Sides {
@@ -64,11 +67,10 @@ fn is_on_top(known: &Known, page: &str) -> bool {
 
 fn offers<'a>(known: &'a Known, way: &str) -> Vec<&'a Offer> {
     let facts = &known.facts;
-    let is_idle = |offer: &Offer| facts.card(&owner(&offer.key, &facts.cards)).is_some_and(|card| matches!(card.status, Status::NotNeeded));
     match way {
         BAR => facts.bar.iter().collect(),
         PAGES | WINGS => facts.pages.iter().collect(),
-        WIDGETS => facts.widgets.iter().filter(|offer| desktop::is_on(&known.desktop, &offer.key) || !is_idle(offer)).collect(),
+        WIDGETS => facts.widgets.iter().collect(),
         _ => known.tray_cards.iter().collect(),
     }
 }
@@ -79,7 +81,9 @@ fn switches(known: &Known, way: &str, offer: &Offer, lang: Lang) -> Vec<Switch> 
     if way == WINGS {
         let is_shown = island::is_page_on(&known.island, key);
         let is_there = |dock: Dock| if dock == Dock::Left { known.wings.left.on } else { known.wings.right.on };
-        let is_alone = known.facts.pages.iter().filter(|page| page.plugin() == offer.plugin()).count() == 1;
+        let own = |offer: &Offer| owner(&offer.key, &known.facts.cards);
+        let mine = own(offer);
+        let is_alone = known.facts.pages.iter().filter(|page| own(page) == mine).count() == 1;
         return SIDES.into_iter().filter(|(_, dock, _)| is_there(*dock)).map(|(id, dock, word)| {
             let side = word.text(lang);
             let title = if is_alone { side.to_owned() } else { format!("{title} · {side}") };
@@ -161,8 +165,6 @@ pub(super) fn made(known: &Known, mut query: Option<Query>, lang: Lang, order: i
 
 #[cfg(test)]
 mod tests {
-    use app_kit::form::Value;
-
     use super::*;
 
     fn card(plugin: &str) -> Card {
@@ -191,17 +193,6 @@ mod tests {
         assert_eq!(bar.iter().map(|switch| switch.id.as_ref()).collect::<Vec<_>>(), ["demo/timer#left"]);
         assert_eq!((pages.len(), widgets.len(), tray.len()), (1, 0, 0));
         assert!(!pages[0].blocked.is_empty());
-    }
-
-    #[test]
-    fn a_plugin_without_its_partner_app_keeps_only_the_widgets_already_out() {
-        let mut known = Known::default();
-        known.facts.cards = vec![crate::tests::source::card("demo/timer", Status::NotNeeded)];
-        known.facts.widgets = vec![crate::tests::source::offer("demo/timer#small")];
-        let shown = |known: &Known| made(known, None, Lang::En, str::to_owned).rows.len();
-        assert_eq!(shown(&known), 0);
-        assert!(desktop::store(&mut known.desktop, &desktop::card_key("demo/timer#small"), &Value::Flag(true)));
-        assert_eq!(shown(&known), 1);
     }
 
     #[test]

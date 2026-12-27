@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
-use app_kit::{Lang, Theme, group_order::Placement as Drop};
+use app_kit::{Lang, group_order::Placement as Drop};
 use app_shell_core::bar::items::{Offered, Placement, Zone};
 use gpui::{Context, SharedString, Window};
 
-use super::{super::{before::Before, undo::UndoOf}, Board, FreshSettings, board::{MORE, OFF, heading}, pages};
+use super::{super::undo::UndoOf, Board, FreshSettings, board::{MORE, OFF, heading}, pages};
 use crate::{BarItemsSave, BarMove, BarMoveReceipt, BarMoveSave, Source, Word};
 
 pub(super) struct Pending {
@@ -88,18 +88,15 @@ impl Write {
                 BarMoveSave::Unchanged => BarItemsSave::Unchanged,
                 BarMoveSave::Conflict => BarItemsSave::Conflict,
             }),
-            Self::Clear(ids) => {
-                let mut left = original;
-                let mut result = Ok(BarItemsSave::Unchanged);
-                for id in ids {
-                    result = source.reset_bar_item(&left, &id);
-                    if !matches!(result, Ok(BarItemsSave::Saved)) {
-                        break;
-                    }
-                    left.retain(|item| item.id != id);
+            Self::Clear(ids) => source.clear_bar_items(&original, &ids).map(|saved| match saved {
+                BarMoveSave::Saved(receipt) => {
+                    let written = original.iter().filter(|item| !ids.contains(&item.id)).cloned().collect();
+                    undo = Some(Undo { written, original, receipt });
+                    BarItemsSave::Saved
                 }
-                result
-            }
+                BarMoveSave::Unchanged => BarItemsSave::Unchanged,
+                BarMoveSave::Conflict => BarItemsSave::Conflict,
+            }),
             Self::Reset(id) => source.reset_bar_item(&original, &id),
             Self::ResetAll => source.reset_all_bar_items(&original),
             Self::Undo(mut last) => {
@@ -233,7 +230,6 @@ impl FreshSettings {
         let undoing = matches!(work, Write::Undo(_));
         self.forget_topic();
         let original = self.stage.board.saved.clone();
-        let cleared = matches!(work, Write::Clear(_)).then(|| original.clone());
         let request = Arc::new(());
         let current = Arc::downgrade(&request);
         let source = Arc::downgrade(&self.source);
@@ -296,7 +292,6 @@ impl FreshSettings {
             };
             let intent = matches!(word, Word::BarFailed | Word::BarConflict).then_some(intent);
             stage.feedback = Some(Feedback { word, intent });
-            let cleared = cleared.filter(|_| word == Word::BarSaved);
             if this.at == pages::HOME {
                 if matches!(word, Word::BarFailed | Word::BarConflict) {
                     this.scroll.set_offset(Default::default());
@@ -304,10 +299,6 @@ impl FreshSettings {
                 this.sync_home(window, cx);
             } else {
                 stage.preview(None, cx);
-            }
-            if let Some(before) = cleared {
-                let title = Word::BarResetMissing.shared(Theme::of(cx).lang);
-                this.remember("island/bar_items.".into(), title, Some(Before::Bar(before)), cx);
             }
             this.reload(cx);
         }, window, cx);

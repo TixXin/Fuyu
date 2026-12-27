@@ -59,6 +59,7 @@ enum Removal<'a> {
     None,
     Only(&'a str),
     Added(&'a BTreeSet<&'a str>),
+    These(&'a BTreeSet<&'a str>),
     All,
 }
 
@@ -95,7 +96,7 @@ fn reordered(
         match removal {
             Removal::All => {}
             Removal::Only(target) if target == id => {}
-            Removal::Added(added) if added.contains(id) => {}
+            Removal::Added(ids) | Removal::These(ids) if ids.contains(id) => {}
             _ => return Err("incomplete arrangement omits saved bar items".to_owned()),
         }
         let fields = value.as_object().ok_or("invalid bar item")?;
@@ -202,7 +203,7 @@ pub(super) fn confirm(
     plan: &BarMove,
     offered: &[Offered],
 ) -> Result<BarMoveSave, String> {
-    plan.submit(offered, || replace_if(kept, plan.original(), plan.proposed(), || plan.active()))
+    plan.submit(offered, || replace_if(kept, plan.original(), plan.proposed(), Removal::None, || plan.active()))
 }
 
 pub(super) fn replace(
@@ -210,13 +211,20 @@ pub(super) fn replace(
     original: &[Placement],
     proposed: &[Placement],
 ) -> Result<BarMoveSave, String> {
-    replace_if(kept, original, proposed, || true)
+    replace_if(kept, original, proposed, Removal::None, || true)
+}
+
+pub(super) fn clear(kept: &Preferences, original: &[Placement], ids: &[String]) -> Result<BarMoveSave, String> {
+    let gone: BTreeSet<_> = ids.iter().map(String::as_str).collect();
+    let left: Vec<_> = original.iter().filter(|item| !gone.contains(item.id.as_str())).cloned().collect();
+    replace_if(kept, original, &left, Removal::These(&gone), || true)
 }
 
 fn replace_if(
     kept: &Preferences,
     original: &[Placement],
     proposed: &[Placement],
+    removal: Removal<'_>,
     active: impl FnOnce() -> bool,
 ) -> Result<BarMoveSave, String> {
     let (result, previous) = kept.edit(|parts| {
@@ -228,7 +236,7 @@ fn replace_if(
             Some(island) if island.get(ITEMS).is_none() => Previous::NoItems,
             Some(_) => Previous::List,
         };
-        let result = apply(parts, original, proposed, Removal::None)?;
+        let result = apply(parts, original, proposed, removal)?;
         Ok((result, previous))
     })?;
     Ok(match result {
@@ -349,6 +357,22 @@ mod tests {
         assert_eq!(reopened.set_bar_items(&before, &visible), Ok(Saved));
         assert_eq!(reopened.undo_bar_item_move(&proposed, &before, id), Ok(Conflict));
         assert_eq!(reopened.island().0.bar_items, visible);
+    }
+
+    #[test]
+    fn several_items_are_cleared_in_one_write_and_come_back_where_they_were() {
+        let (_home, kept, desk) = setup();
+        let ids = ["one#bar", "two#bar", "three#bar", "four#bar"];
+        let items = ids.map(|id| Placement::new(id, Zone::Left));
+        kept.set("island", &json!({"bar_items":items})).unwrap();
+        let heard = notifications(&kept);
+        let gone = ["one#bar".to_owned(), "three#bar".to_owned()];
+        let crate::BarMoveSave::Saved(mut receipt) = desk.clear_bar_items(&items, &gone).unwrap() else { panic!() };
+        assert_eq!(desk.island().0.bar_items, [items[1].clone(), items[3].clone()]);
+        assert_eq!(heard.try_iter().collect::<Vec<_>>(), ["island"]);
+        assert!(matches!(desk.clear_bar_items(&items[..2], &gone), Ok(crate::BarMoveSave::Conflict)));
+        assert_eq!(receipt.undo(), Ok(Saved));
+        assert_eq!(desk.island().0.bar_items, items);
     }
 
     #[test]

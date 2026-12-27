@@ -40,7 +40,7 @@ pub struct SwitchTable {
     handles: HashMap<Spot, FocusHandle>,
     places: Rc<RefCell<HashMap<Spot, Bounds<Pixels>>>>,
     menu: Entity<Menu>,
-    menu_for: Option<Spot>,
+    menu_for: Option<(Spot, SharedString)>,
     room: Pixels,
     scroll: ScrollHandle,
     _heard: Subscription,
@@ -66,6 +66,12 @@ impl SwitchTable {
         self.handles.retain(|(row, _), _| rows.contains(row));
         self.places.borrow_mut().retain(|(row, _), _| rows.contains(row));
         self.spec = spec;
+        if self.menu.read(cx).is_open() && let Some(((row, column), name)) = self.menu_for.clone()
+            && let Some(at) = self.spec.rows.iter().position(|one| one.id == row)
+        {
+            let choices = self.choices(at, column, name);
+            self.menu.update(cx, |menu, cx| menu.respec(choices, cx));
+        }
         cx.notify();
     }
 
@@ -134,17 +140,22 @@ impl SwitchTable {
         let line = &self.spec.rows[row];
         let spot = (line.id.clone(), column);
         let Some(place) = self.places.borrow().get(&spot).copied() else { return };
-        let items = line.switches(column - 1).iter().map(|one| {
-            MenuItem::new(one.id.clone(), one.title.clone()).checked(one.on).stays().disabled(one.is_blocked() && !one.on).hint(one.blocked.clone())
-        });
-        let spec = MenuSpec::new(said(&self.spec, line, column - 1, lang), vec![MenuGroup::new(items.collect())]);
-        self.menu_for = Some(spot);
+        let name = said(&self.spec, line, column - 1, lang);
+        let spec = self.choices(row, column, name.clone());
+        self.menu_for = Some((spot, name));
         self.menu.update(cx, |menu, cx| menu.toggle(spec, place, window, cx));
         cx.notify();
     }
 
+    fn choices(&self, row: usize, column: usize, name: SharedString) -> MenuSpec {
+        let items = self.spec.rows[row].switches(column - 1).iter().map(|one| {
+            MenuItem::new(one.id.clone(), one.title.clone()).checked(one.on).stays().disabled(one.is_blocked() && !one.on).hint(one.blocked.clone())
+        });
+        MenuSpec::new(name, vec![MenuGroup::new(items.collect())])
+    }
+
     fn picked(&mut self, picked: &MenuPicked, cx: &mut Context<Self>) {
-        let (Some((id, column)), Some(on)) = (self.menu_for.clone(), picked.1) else { return };
+        let (Some(((id, column), _)), Some(on)) = (self.menu_for.clone(), picked.1) else { return };
         let Some(row) = self.spec.rows.iter().position(|one| one.id == id) else { return };
         if let Some(way) = column.checked_sub(1) {
             self.turn(row, way, &picked.0, on, cx);
@@ -249,7 +260,7 @@ impl SwitchTable {
                 .into_any_element();
         }
         let (on, all) = counted(&switches);
-        let open = self.menu.read(cx).is_open() && self.menu_for.as_ref().is_some_and(|(row, column)| *row == id && *column == way + 1);
+        let open = self.menu.read(cx).is_open() && self.menu_for.as_ref().is_some_and(|((row, column), _)| *row == id && *column == way + 1);
         let places = Rc::clone(&self.places);
         let key = (id, way + 1);
         let lit = on > 0;

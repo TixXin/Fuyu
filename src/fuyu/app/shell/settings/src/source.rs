@@ -310,6 +310,10 @@ pub trait Source: Send + Sync + 'static {
         Err("bar item settings unavailable".to_owned())
     }
 
+    fn clear_bar_items(&self, _original: &[Placement], _ids: &[String]) -> Result<BarMoveSave, String> {
+        Err("bar item settings unavailable".to_owned())
+    }
+
     fn save_bar_move(
         &self,
         _plan: &crate::BarMove,

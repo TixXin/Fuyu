@@ -21,7 +21,7 @@ use crate::{
 
 pub const PREFIX: &str = "wings/";
 const PLACE: &str = "wing_page/";
-const TOP: &str = "top";
+pub const TOP: &str = "top";
 const LEFT: &str = "left";
 const RIGHT: &str = "right";
 

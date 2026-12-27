@@ -97,6 +97,7 @@ fn the_picked_page_is_in_sight_at_first_and_after_it_changes(cx: &mut TestAppCon
     assert!(in_sight("页面 9"));
     assert!(!in_sight("页面 0"));
     cx.update(|_, cx| state.update(cx, |state, cx| state.point(&"page-0".into(), cx)));
+    cx.redraw();
     let row = cx.need(Role::Tab, "页面 0").bounds().unwrap();
     assert!(row.y0 >= 0.0);
 }
