@@ -1,0 +1,112 @@
+use app_kernel::is_plugin_id;
+use app_shell_core::settings::Language;
+use fuyu_api::{PluginRuntime, SettingKind};
+
+use crate::{Entry, Offer};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LookField(&'static str);
+
+impl LookField {
+    pub fn key(self) -> &'static str {
+        self.0
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PluginLocation {
+    plugin: Option<Box<str>>,
+    runtime: PluginRuntime,
+    field: Option<Box<str>>,
+}
+
+impl PluginLocation {
+    fn new(plugin: &str, runtime: PluginRuntime, field: Option<&str>) -> Self {
+        let plugin = is_plugin_id(plugin).then(|| Box::<str>::from(plugin));
+        let field = field.filter(|key| {
+            plugin.is_some()
+                && key.len() <= 64
+                && key.starts_with(|c: char| c.is_ascii_alphanumeric())
+                && key.bytes().all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+        }).map(Box::<str>::from);
+        Self { plugin, runtime, field }
+    }
+
+    pub fn plugin(&self) -> Option<&str> {
+        self.plugin.as_deref()
+    }
+
+    pub fn runtime(&self) -> PluginRuntime {
+        self.runtime
+    }
+
+    pub fn field(&self) -> Option<&str> {
+        self.field.as_deref()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SaveTarget {
+    Language { original: Language, proposed: Language },
+    IslandShown { original: bool, proposed: bool },
+    AtLogin,
+    Look(LookField),
+    BarItems,
+    NoticePaused,
+    NoticeMode,
+    NoticeSeconds,
+    NoticeSource(PluginLocation),
+    PluginSwitch(PluginLocation),
+    PluginSetting(PluginLocation),
+    Ground,
+    Sidebar,
+    Sizes,
+}
+
+impl SaveTarget {
+    pub fn look(key: &str) -> Option<Self> {
+        const FIELDS: [&str; 14] = [
+            "look/shade",
+            "look/accent_from_system",
+            "look/accent",
+            "look/base",
+            "look/ink",
+            "look/font",
+            "look/font_scale",
+            "look/pulse",
+            "look/pulse_brightness",
+            "look/opacity",
+            "look/island_opacity",
+            "look/idle_dim",
+            "look/idle_dim_seconds",
+            "look/idle_dim_opacity",
+        ];
+        FIELDS.into_iter().find(|name| *name == key).map(|name| Self::Look(LookField(name)))
+    }
+
+    pub fn plugin_switch(plugin: &str, runtime: PluginRuntime) -> Self {
+        Self::PluginSwitch(PluginLocation::new(plugin, runtime, None))
+    }
+
+    pub fn plugin_setting(entry: &Entry, key: &str, runtime: PluginRuntime) -> Self {
+        let field = entry.settings.iter().find(|field| field.key == key)
+            .filter(|field| !matches!(field.kind, SettingKind::Password | SettingKind::Unknown)
+                && !field.extra.contains_key("secret_id"))
+            .map(|field| field.key.as_str());
+        Self::PluginSetting(PluginLocation::new(&entry.plugin, runtime, field))
+    }
+
+    pub fn notice_source(offer: &Offer, runtime: PluginRuntime) -> Self {
+        let (plugin, field) = offer.key.split_once('#').unwrap_or_default();
+        Self::NoticeSource(PluginLocation::new(plugin, runtime, Some(field)))
+    }
+
+    pub(super) fn same_field(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Language { .. }, Self::Language { .. })
+            | (Self::IslandShown { .. }, Self::IslandShown { .. }) => true,
+            (Self::PluginSwitch(_) | Self::PluginSetting(_) | Self::NoticeSource(_), _) => false,
+            _ => self == other,
+        }
+    }
+}
