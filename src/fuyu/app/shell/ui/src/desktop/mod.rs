@@ -31,6 +31,7 @@ pub use host::{DesktopDeed, DesktopHost};
 pub use words::Word;
 
 use crate::board::{Piece, WidgetKind};
+pub(crate) use eyes::pop_up;
 use eyes::{ground, pixels};
 use hand::Hold;
 use keys::close;

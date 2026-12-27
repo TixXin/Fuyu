@@ -220,6 +220,18 @@ fn the_bar_is_only_pulled_by_its_two_ends() {
 }
 
 #[test]
+fn a_bar_pulled_back_to_its_content_fits_it_again() {
+    let range = (220.0, 900.0);
+    assert_eq!(bar_width(400.0, Some(340.0), range), BarWidth::Fixed(400.0));
+    assert_eq!(bar_width(349.0, Some(340.0), range), BarWidth::Fitting);
+    assert_eq!(bar_width(331.0, Some(340.0), range), BarWidth::Fitting);
+    assert_eq!(bar_width(100.0, Some(340.0), range), BarWidth::Fixed(220.0));
+    assert_eq!(bar_width(2_000.0, None, range), BarWidth::Fixed(900.0));
+    assert_eq!(bar_width(200.0, Some(140.0), range), BarWidth::Fixed(220.0));
+    assert_eq!(bar_width(170.0, Some(140.0), range), BarWidth::Fitting);
+}
+
+#[test]
 fn the_pointer_shows_which_way_a_handle_pulls() {
     for flipped in [false, true] {
         assert_eq!(Handle::Left.pointer(flipped), Pointer::Sideways);

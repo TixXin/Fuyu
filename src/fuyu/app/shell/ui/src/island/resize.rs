@@ -1,7 +1,9 @@
+mod bar;
+
 use app_kit::{DragOut, Radius, Size, Theme, Tween, button::Button, unit};
 use app_shell_core::{
+    open::linger::Bounds as Margins,
     bar::room::WidthMode,
-    open::{linger::Bounds as Margins, session::OpenedBy},
     pages::size::{MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, PageSizes, PanelSize},
     place::{
         DRAG_HOLD, Edge, Position, lifted_position,
@@ -10,7 +12,7 @@ use app_shell_core::{
             panel_zone, snap, snap_preset, width_detents,
         },
     },
-    settings::{BAR_FIXED_RANGE, BarResize, MIN_PANEL_HEIGHT, PowerMode},
+    settings::{BarResize, MIN_PANEL_HEIGHT, PowerMode},
 };
 use app_shell_native::Outline;
 use gpui::{
@@ -37,6 +39,8 @@ pub(super) struct Resize {
     fade: Option<Tween>,
     mark: Option<(Handle, Tween)>,
     pub(super) note: Option<Note>,
+    natural: Option<f64>,
+    rim: Option<Outline>,
     alt: bool,
     pub menu: bool,
     pub released: bool,
@@ -58,6 +62,7 @@ struct Lift {
 
 struct Drag {
     held: Handle,
+    fits: bool,
     lift: Option<Lift>,
     pull: Pull,
     grips: Grips,
@@ -227,6 +232,9 @@ impl Island {
     }
 
     pub(super) fn around(&self, drawn: Outline) -> Option<Outline> {
+        if let Some(around) = self.bar_around() {
+            return Some(around);
+        }
         if self.resizing() && self.face == Face::Panel {
             let (window, scale) = (self.put.window(), self.put.scale() as f32);
             return Some(Outline {
@@ -296,6 +304,7 @@ impl Island {
             {
                 self.panel_hover(grips, at, shape)
             }
+            (_, Some(_), Some(at)) if !self.away.pressing && !cx.has_active_drag() && !DragOut::is_on(cx) => self.bar_hover(at),
             _ => Hover::default(),
         };
         self.set_grip_hover(hover, cx);
@@ -323,7 +332,7 @@ impl Island {
     }
 
     pub(super) fn track_grip(&mut self, spot: Option<(f64, f64)>, cx: &mut Context<Self>) {
-        if self.face != Face::Panel || self.resizing() || self.resize.at == spot {
+        if !matches!(self.face, Face::Panel | Face::Bar) || self.resizing() || self.resize.at == spot {
             return;
         }
         self.resize.at = spot;
@@ -365,15 +374,18 @@ impl Island {
         let x = f32::from(event.position.x) - shape.left;
         let y = f32::from(event.position.y) - shape.top;
         let inside = (0.0..shape.width).contains(&x) && (0.0..shape.height).contains(&y);
-        let around = event.button == MouseButton::Left && self.reaches((f32::from(event.position.x), f32::from(event.position.y)));
+        let bar = self.face == Face::Bar && !self.is_open();
+        let end = self.bar_end(Self::spot_of_press(event.position), event.modifiers.alt || self.resize.alt).filter(|_| bar);
+        let around = event.button == MouseButton::Left
+            && (end.is_some() || self.reaches((f32::from(event.position.x), f32::from(event.position.y))));
         if !inside && !around {
             return false;
         }
-        let bar = self.face == Face::Bar && !self.is_open();
-        if event.button == MouseButton::Right && (bar || self.is_open() && y < 44.0) {
-            if bar {
-                self.unfold(OpenedBy::Click, window, cx);
-            }
+        if event.button == MouseButton::Right && bar {
+            self.open_bar_menu(window, cx);
+            return true;
+        }
+        if event.button == MouseButton::Right && self.is_open() && y < 44.0 {
             self.resize.menu = true;
             cx.notify();
             return true;
@@ -381,12 +393,12 @@ impl Island {
         if event.button != MouseButton::Left {
             return false;
         }
-        let point = (f64::from(x), f64::from(y));
         let size = (f64::from(shape.width), f64::from(shape.height));
-        let Some(grips) = self.resize_grips(event.modifiers.alt || self.resize.alt) else { return false };
+        let grips = if end.is_some() { Some(Grips::Bar) } else { self.resize_grips(event.modifiers.alt || self.resize.alt) };
+        let Some(grips) = grips else { return false };
         let at = (f64::from(f32::from(event.position.x)), f64::from(f32::from(event.position.y)));
         let handle = match grips {
-            Grips::Bar => grips.hit(point, size),
+            Grips::Bar => end.filter(|(handle, waits)| !waits || self.resize.ready(self.resize.hover) == Some(*handle)).map(|(handle, _)| handle),
             Grips::Panel { .. } => self.resize.ready(self.panel_hover(grips, at, shape)),
         };
         let Some(handle) = handle else {
@@ -405,13 +417,16 @@ impl Island {
             let panel = self.panel_size();
             self.fitted(&key, PanelSize { width: panel.width / scale, height: panel.height / scale })
         };
+        if bar {
+            self.resize.natural = (self.settings.bar_mode == WidthMode::Auto).then_some(start.width);
+        }
         let hold = bar && self.settings.bar_resize == BarResize::Hold;
         let after = now(cx) + if hold { DRAG_HOLD.as_secs_f64() * 1000.0 } else { 0.0 };
         let reset = (handle == Handle::Grab && event.click_count == 2).then(|| self.default_size(&key));
         self.resize.at = Some(at);
         let lift = self.put.layout().filter(|_| handle.lifts()).and_then(|layout| self.lift(shape, &layout));
         self.resize.pull = Some(Drag {
-            held: handle, lift, pull, grips, start, original: self.stored_size(&key), key, usual: self.settings.panel,
+            held: handle, fits: bar && event.click_count == 2, lift, pull, grips, start, original: self.stored_size(&key), key, usual: self.settings.panel,
             reset, moved: false, after, change: None,
         });
         self.reset_page_gestures();
@@ -484,14 +499,7 @@ impl Island {
             return false;
         }
         if drag.grips == Grips::Bar {
-            let work = self.put.stage().work_room.map_or(self.room.width, |area| area.0);
-            let (least, most) = BAR_FIXED_RANGE;
-            let cap = ((work - 56.0) / self.settings.collapsed_scale).floor().clamp(least, most);
-            let width = (drag.start.width + dx).round().clamp(least, cap);
-            self.settings.bar_fixed_width = width;
-            self.settings.bar_mode = WidthMode::Fixed;
-            drag.change = Some(SizeChange::Bar(width));
-            return true;
+            return self.pull_bar(drag, dx);
         }
         let mut size = self.panel_drag(drag, dx, dy);
         if let Some(lift) = &drag.lift {
@@ -548,7 +556,9 @@ impl Island {
         self.resize.at = Some(at);
         let changed = now(cx) >= drag.after && self.pull_to_cursor(&mut drag);
         let lifts = drag.lift.is_some();
-        if drag.moved {
+        if drag.moved && drag.grips == Grips::Bar {
+            self.note_words(self.bar_words(&Self::theme(cx)), false, cx);
+        } else if drag.moved {
             self.note_size(drag.pulled(), false, cx);
         }
         self.resize.pull = Some(drag);
@@ -577,6 +587,13 @@ impl Island {
             if drag.moved || changed {
                 self.note_size(drag.pulled(), true, cx);
             }
+        }
+        if drag.grips == Grips::Bar && (drag.moved || drag.fits) {
+            if !drag.moved {
+                self.fit_bar(&mut drag);
+                self.sit(cx);
+            }
+            self.note_words(self.bar_words(&Self::theme(cx)), true, cx);
         }
         if let Some(lift) = drag.lift {
             let position = self.position();
@@ -689,7 +706,7 @@ impl Island {
             }
         }
         self.resize.controls.clear();
-        let alt = self.resize.alt || self.resizing();
+        let alt = self.resize.alt && !self.resizing();
         let grips = self.resize_grips(alt);
         if matches!(grips, Some(Grips::Panel { .. })) {
             let island = cx.weak_entity();
@@ -698,7 +715,9 @@ impl Island {
             });
             return vec![marks.absolute().size_full().into_any_element()];
         }
-        self.resize.clear_hover();
+        if !self.bar_pulls() {
+            self.resize.clear_hover();
+        }
         let Some(grips) = grips else { return Vec::new() };
         let size = (f64::from(shape.width), f64::from(shape.height));
         grips.regions(size).map(|(handle, area)| {

@@ -213,12 +213,18 @@ pub enum SizeChange {
     Page(String, app_shell_core::pages::size::PanelSize),
     Panel(app_shell_core::pages::size::PanelSize),
     Bar(f64),
+    BarFits,
+    BarItems(Vec<app_shell_core::bar::items::Placement>),
 }
 
 pub trait Host {
     fn visit_ended(&self) {}
 
     fn resized(&self, _change: SizeChange, _cx: &mut App) {}
+
+    fn show_menu(&self, rows: Vec<app_shell_native::Row>, window: &mut Window, cx: &mut App) {
+        crate::desktop::pop_up(rows, window, cx);
+    }
 
     fn page(
         &self,

@@ -7,7 +7,7 @@ pub const EDGE_DWELL: std::time::Duration = std::time::Duration::from_millis(80)
 const MIN_GAP: f64 = 40.0;
 const EDGE: f64 = 10.0;
 const OUTSIDE: f64 = 4.0;
-const REACH: f64 = 12.0;
+pub const REACH: f64 = 12.0;
 const NEARBY: f64 = 80.0;
 const CLEAR: f64 = 40.0;
 const QUIET: f64 = 0.55;
@@ -146,6 +146,19 @@ pub fn snap_preset(width: f64, height: f64, presets: &[Preset]) -> Option<Preset
         .filter(|preset| away(preset) <= PRESET_SNAP)
         .min_by(|a, b| away(a).total_cmp(&away(b)))
         .copied()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum BarWidth {
+    Fitting,
+    Fixed(f64),
+}
+
+pub fn bar_width(wanted: f64, natural: Option<f64>, (least, most): (f64, f64)) -> BarWidth {
+    let fits = natural.is_some_and(|natural| {
+        (wanted - natural).abs() <= FREE_SNAP || natural < least && wanted < f64::midpoint(natural, least)
+    });
+    if fits { BarWidth::Fitting } else { BarWidth::Fixed(wanted.round().clamp(least, most)) }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

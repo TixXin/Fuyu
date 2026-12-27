@@ -98,6 +98,24 @@ pub(super) fn sizes(kept: app_kernel::Preferences, cx: &AsyncApp) -> futures::ch
                         fields.insert("bar_mode".to_owned(), json!("fixed"));
                         fields.insert("bar_fixed_width".to_owned(), json!(width));
                     }
+                    SizeChange::BarFits => {
+                        fields.insert("bar_mode".to_owned(), json!("auto"));
+                    }
+                    SizeChange::BarItems(items) => {
+                        let stored = fields.get("bar_items").and_then(|stored| stored.as_array()).cloned().unwrap_or_default();
+                        let kept = items.iter().map(|item| {
+                            let mut one = json!(item);
+                            let before = stored.iter().find(|before| before["id"] == item.id.as_str()).and_then(|before| before.as_object());
+                            for (key, value) in before.into_iter().flatten() {
+                                if one.get(key).is_none() {
+                                    one[key] = value.clone();
+                                }
+                            }
+                            one
+                        });
+                        let kept: Vec<_> = kept.collect();
+                        fields.insert("bar_items".to_owned(), json!(kept));
+                    }
                 }
                 Ok(())
             });

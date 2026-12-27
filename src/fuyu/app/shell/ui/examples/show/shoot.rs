@@ -319,6 +319,16 @@ fn prepare(shot: Shot, island: &WindowHandle<Island>, round: usize, cx: &mut App
             };
             point_at(island, at, cx)?
         }
+        Scene::Dock(_, false) | Scene::Floating(false) => {
+            let Some(shown) = island.update(cx, |island, _, _| island.outline_drawn())? else { return Ok(()) };
+            let at = (f32::from(shown.right()) + 6.0, f32::from(shown.top()) + 20.0);
+            match shot.name {
+                "bar-rim" => point_at(island, at, cx)?,
+                "bar-wide" | "bar-float-wide" => return pull(island, at, (45, 0), round, cx),
+                "bar-fits" => return pull(island, at, (3, 0), round, cx),
+                _ => {}
+            }
+        }
         Scene::Actions | Scene::Menu | Scene::Pages if round == 1 => {
             open_menu(island, shot.scene, cx)?
         }

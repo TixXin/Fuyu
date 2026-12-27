@@ -203,3 +203,54 @@ fn a_panel_opened_by_hover_stays_and_can_be_pulled_from_just_outside(cx: &mut Te
     desk.bench.wait(1_000);
     assert_eq!(desk.bench.face(), crate::Face::Bar);
 }
+
+fn pointed(desk: &mut Desktop<'_>, at: (i32, i32), alt: bool) {
+    let position = desk.inside(at);
+    let modifiers = gpui::Modifiers { alt, ..gpui::Modifiers::default() };
+    desk.bench.cx.simulate_mouse_move(position, None, modifiers);
+    desk.bench.redraw();
+}
+
+#[gpui::test]
+fn the_closed_island_is_widened_from_just_outside_and_stays_closed(cx: &mut TestAppContext) {
+    let mut desk = desktop(cx);
+    let shown = desk.shown();
+    let at = (shown.2 as i32 + 6, shown.1 as i32 + 16);
+    desk.move_to(at);
+    desk.bench.wait(1_000);
+    assert_eq!(desk.bench.face(), crate::Face::Bar);
+    desk.down(at);
+    desk.carry((at.0 + 120, at.1));
+    desk.up();
+    assert_eq!(desk.bench.face(), crate::Face::Bar);
+    let sizes = desk.bench.host.sizes.take();
+    let [SizeChange::Bar(width)] = sizes.as_slice() else { panic!("{sizes:?}") };
+    assert_eq!(*width, (shown.2 - shown.0 + 240.0).round());
+}
+
+#[gpui::test]
+fn holding_alt_keeps_hover_from_opening_until_it_is_let_go(cx: &mut TestAppContext) {
+    let mut desk = desktop(cx);
+    let shown = desk.shown();
+    let middle = (((shown.0 + shown.2) / 2.0) as i32, shown.1 as i32 + 16);
+    pointed(&mut desk, middle, true);
+    desk.bench.wait(1_000);
+    assert_eq!(desk.bench.face(), crate::Face::Bar);
+    pointed(&mut desk, (middle.0 + 1, middle.1), false);
+    desk.bench.wait(1_000);
+    assert_eq!(desk.bench.face(), crate::Face::Panel);
+}
+
+#[gpui::test]
+fn the_menu_of_the_closed_island_hides_an_item_and_fits_the_width(cx: &mut TestAppContext) {
+    let mut desk = desktop(cx);
+    desk.bench.ask(|island, _, cx| island.set_trail(vec![super::trail("a", None)], cx));
+    let picked = |desk: &mut Desktop<'_>, row: &'static str| desk.bench.ask(|island, _, cx| island.menu_picked(row, cx));
+    assert!(!picked(&mut desk, "desktop|1|lock"));
+    assert!(picked(&mut desk, "island-bar|show|a"));
+    assert!(picked(&mut desk, "island-bar|fit"));
+    assert!(picked(&mut desk, "island-bar|fit"));
+    let sizes = desk.bench.host.sizes.take();
+    let [SizeChange::BarItems(items), SizeChange::Bar(_), SizeChange::BarFits] = sizes.as_slice() else { panic!("{sizes:?}") };
+    assert!(items.iter().any(|item| item.id == "a" && item.hidden));
+}

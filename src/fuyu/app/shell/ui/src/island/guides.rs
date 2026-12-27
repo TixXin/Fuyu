@@ -8,7 +8,7 @@ use app_shell_core::{
 };
 use app_shell_native::Outline;
 use gpui::{
-    AnyElement, Bounds, Context, Hsla, IntoElement, ParentElement, PathBuilder, Pixels, SharedString, Styled, Task, Window, canvas, div,
+    AnyElement, Bounds, Context, Div, Hsla, IntoElement, ParentElement, PathBuilder, Pixels, SharedString, Styled, Task, Window, canvas, div,
     point, px, size,
 };
 
@@ -30,8 +30,8 @@ pub(super) struct Pulled<'a> {
 }
 
 pub(super) struct Note {
-    words: SharedString,
-    shown: Tween,
+    pub words: SharedString,
+    pub shown: Tween,
     _goes: Option<Task<()>>,
 }
 
@@ -170,8 +170,12 @@ impl Island {
 
     pub(super) fn note_size(&mut self, pulled: Option<Pulled<'_>>, done: bool, cx: &mut Context<Self>) {
         let Some(pulled) = pulled else { return };
+        let words = self.size_words(&pulled, Self::theme(cx).lang);
+        self.note_words(words, done, cx);
+    }
+
+    pub(super) fn note_words(&mut self, words: SharedString, done: bool, cx: &mut Context<Self>) {
         let theme = Self::theme(cx);
-        let words = self.size_words(&pulled, theme.lang);
         let still = self.stands_still(cx);
         let mut shown = self.resize.note.take().map_or_else(|| Tween::new(0.0), |note| note.shown);
         if still {
@@ -259,7 +263,12 @@ impl Mark {
 }
 
 fn badge(words: SharedString, shown: f32, theme: &Theme) -> AnyElement {
-    let label = div()
+    let label = label(words, theme);
+    div().absolute().left_0().bottom(unit(16.0)).w_full().flex().justify_center().opacity(shown).child(label).into_any_element()
+}
+
+pub(super) fn label(words: SharedString, theme: &Theme) -> Div {
+    div()
         .h(unit(26.0))
         .px(theme.space(Size::M))
         .flex()
@@ -270,6 +279,5 @@ fn badge(words: SharedString, shown: f32, theme: &Theme) -> AnyElement {
         .border_color(theme.colors.line)
         .text_size(theme.text_size(Size::S))
         .text_color(theme.colors.text)
-        .child(words);
-    div().absolute().left_0().bottom(unit(16.0)).w_full().flex().justify_center().opacity(shown).child(label).into_any_element()
+        .child(words)
 }

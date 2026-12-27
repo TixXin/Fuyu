@@ -457,6 +457,7 @@ impl Island {
             || self.picture.is_some()
             || self.resize.blocks_hover()
             || self.over_bar_grip()
+            || self.holds_back()
             || self.popups.is_open()
             || self.shown.asking.is_some()
             || self.said.is_some()
@@ -494,7 +495,7 @@ impl Island {
         })
     }
 
-    fn pointer(&mut self, inside: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn pointer(&mut self, inside: bool, window: &mut Window, cx: &mut Context<Self>) {
         if inside == self.session.is_hovering() {
             if !inside && self.listing {
                 self.listing = false;

@@ -512,7 +512,7 @@ impl Island {
 
     pub(super) fn set_alt_down(&mut self, alt: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.resize_alt(alt, cx);
-        self.peek.alt_down = alt;
+        let let_go = std::mem::replace(&mut self.peek.alt_down, alt) && !alt;
         if alt {
             let had = self.peek.open || self.peek.opening.is_some();
             if self.session.is_hovering() {
@@ -522,7 +522,21 @@ impl Island {
             if had {
                 self.changed(window, cx);
             }
+            self.cancel_blocked_hover();
+        } else if let_go && self.settings.trigger == Trigger::Hover && self.face == Face::Bar && self.session.is_hovering() {
+            self.pointer(false, window, cx);
+            self.pointer(true, window, cx);
         }
+    }
+
+    pub(super) fn hears_alt(&mut self, alt: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.peek.alt_down != alt {
+            self.set_alt_down(alt, window, cx);
+        }
+    }
+
+    pub(super) fn holds_back(&self) -> bool {
+        self.peek.alt_down && self.face == Face::Bar && !self.is_open()
     }
 
     pub(super) fn peek_tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
