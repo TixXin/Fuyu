@@ -72,7 +72,7 @@ struct Held {
 
 pub struct Textarea {
     spec: TextareaSpec,
-    autofocus: Autofocus,
+    autofocus: Option<Autofocus>,
     state: Entity<TextareaState>,
     past: Past,
     sent: SharedString,
@@ -125,7 +125,7 @@ impl Textarea {
         ];
         let sent = spec.value.clone();
         let good = (spec.value.clone(), spec.value.len());
-        Self { spec, autofocus: Autofocus::default(), state, past: Past::default(), sent, waiting: None, pictures: Vec::new(), count: 0, eager: false, full: false, applied, good, offered: None, _heard: heard }
+        Self { spec, autofocus: None, state, past: Past::default(), sent, waiting: None, pictures: Vec::new(), count: 0, eager: false, full: false, applied, good, offered: None, _heard: heard }
     }
 
     pub fn text(&self, cx: &App) -> SharedString {
@@ -169,6 +169,9 @@ impl Textarea {
     }
 
     pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(request) = &self.autofocus {
+            request.cancel(window);
+        }
         self.state.update(cx, |state, cx| state.focus(window, cx));
     }
 
@@ -200,7 +203,7 @@ impl Textarea {
     }
 
     pub fn with_autofocus(mut self, request: Autofocus) -> Self {
-        self.autofocus = request;
+        self.autofocus = Some(request);
         self
     }
 
@@ -227,6 +230,9 @@ impl Textarea {
     fn hear(&mut self, event: &InputEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             InputEvent::Change => {
+                if let Some(request) = &self.autofocus && self.state.focus_handle(cx).is_focused(window) {
+                    request.cancel(window);
+                }
                 self.hold_back(window, cx);
                 self.past.stay();
                 self.changed(window, cx);
@@ -493,7 +499,13 @@ impl Render for Textarea {
         div()
             .id(("textarea", cx.entity_id()))
             .relative()
-            .when(self.wants_focus() && self.autofocus.pending(), |made| made.child(self.autofocus.when_visible(&self.state)))
+            .map(|made| {
+                let wants = self.wants_focus();
+                if wants {
+                    self.autofocus.get_or_insert_default();
+                }
+                made.when_some(self.autofocus.as_ref(), |made, request| request.track(made, &self.state, wants, window, cx))
+            })
             .w_full()
             .min_w_0()
             .flex()
