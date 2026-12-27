@@ -1,5 +1,7 @@
+mod copy;
 mod feedback;
 mod rows;
+mod values;
 #[cfg(test)]
 mod tests;
 
@@ -11,6 +13,7 @@ use app_shell_native::Comfort;
 use gpui::{AppContext, Context, Entity, SharedString, Window};
 
 use self::feedback::{Notice, Outcome};
+use self::values::Intent;
 use super::FreshSettings;
 use crate::{
     LookError, LookReceipt, LookSave, LookSnapshot, LookUndo, Source, Word, look,
@@ -58,6 +61,12 @@ struct Edit {
 }
 
 impl Edit {
+    fn applies(&self, snapshot: &LookSnapshot) -> bool {
+        snapshot.same_raw(&self.key, &self.original) == Ok(true)
+            && enabled(snapshot, &self.key)
+            && enabled(&self.original, &self.key)
+    }
+
     fn run(&self, source: &dyn Source) -> LookReceipt {
         match &self.value {
             Some(value) => source.edit_look(&self.original, &self.key, value),
@@ -66,23 +75,49 @@ impl Edit {
     }
 }
 
+fn enabled(snapshot: &LookSnapshot, key: &str) -> bool {
+    prerequisite(key).is_none_or(|parent| snapshot.value(parent) == Ok(Value::Flag(parent == IDLE)))
+}
+
 enum Request {
     Edit(Edit),
-    Undo(LookUndo),
+    Retry(Edit),
+    Undo(LookUndo, Intent),
 }
 
 impl Request {
     fn key(&self) -> &str {
         match self {
-            Self::Edit(edit) => &edit.key,
-            Self::Undo(undo) => undo.key(),
+            Self::Edit(edit) | Self::Retry(edit) => &edit.key,
+            Self::Undo(undo, _) => undo.key(),
         }
     }
 
-    fn send(self, source: &dyn Source) -> (LookReceipt, Option<Edit>) {
+    fn applies(&self, current: &LookSnapshot) -> bool {
         match self {
-            Self::Edit(edit) => (edit.run(source), Some(edit)),
-            Self::Undo(undo) => (undo.undo(), None),
+            Self::Edit(edit) | Self::Retry(edit) => edit.applies(current),
+            Self::Undo(undo, _) => current.value(undo.key()).is_ok()
+                && enabled(current, undo.key()) && undo.is_current(current),
+        }
+    }
+
+    fn rejected(self, latest: Result<LookSnapshot, LookError>) -> (LookReceipt, Option<Edit>) {
+        let error = if latest.is_err() { LookError::Unavailable } else { LookError::Conflict };
+        let edit = match self {
+            Self::Edit(edit) | Self::Retry(edit) => Some(edit),
+            Self::Undo(..) => None,
+        };
+        (LookReceipt { result: Err(error), latest }, edit)
+    }
+
+    fn send(self, source: &dyn Source) -> (LookReceipt, Option<Edit>) {
+        let latest = source.read_look();
+        if !latest.as_ref().is_ok_and(|snapshot| self.applies(snapshot)) {
+            return self.rejected(latest);
+        }
+        match self {
+            Self::Edit(edit) | Self::Retry(edit) => (edit.run(source), Some(edit)),
+            Self::Undo(undo, _) => (undo.undo(), None),
         }
     }
 }
@@ -113,19 +148,13 @@ impl Page {
     }
 
     pub(super) fn reloaded(&mut self, look: &Snapshot) {
-        if self.reading && let Ok(current) = &look.raw {
-            self.notices.retain(|notice| {
-                !matches!(notice.outcome, Outcome::Unconfirmed | Outcome::Error(LookError::InvalidData))
-                    || current.value(&notice.key).is_err()
-            });
-        }
+        self.reconcile(look, self.reading);
         self.reading = false;
-        self.reconcile(look);
     }
 
-    fn reconcile(&mut self, look: &Snapshot) {
+    fn reconcile(&mut self, look: &Snapshot, rechecking: bool) {
         for notice in &mut self.notices {
-            notice.review(look);
+            notice.review(look, rechecking, self.fonts.is_some());
         }
     }
 
@@ -134,9 +163,7 @@ impl Page {
         if self.pending.contains(key) || snapshot.value(key).is_err() || key == FONT && self.fonts.is_none() {
             return false;
         }
-        prerequisite(key).is_none_or(|parent| {
-            !self.pending.contains(parent) && snapshot.value(parent) == Ok(Value::Flag(parent == IDLE))
-        })
+        enabled(snapshot, key) && prerequisite(key).is_none_or(|parent| !self.pending.contains(parent))
     }
 
     pub(super) fn typed(&mut self, event: &FormTyped, look: &Snapshot) {
@@ -156,11 +183,11 @@ impl Page {
 
     pub(super) fn rest(&mut self, look: &Snapshot) -> Option<Write> {
         let edit = self.typed.take()?;
-        if !self.editable(&edit.key, look) {
+        if !self.editable(&edit.key, look) || !look.raw.as_ref().is_ok_and(|snapshot| edit.applies(snapshot)) {
             return None;
         }
         Some(Box::new(move |source| {
-            let receipt = edit.run(source);
+            let (receipt, _) = Request::Edit(edit).send(source);
             receipt.result.and(receipt.latest).map(|_| None).map_err(|why| format!("{why:?}"))
         }))
     }
@@ -168,15 +195,27 @@ impl Page {
     fn receive(&mut self, mut notice: Notice, receipt: LookReceipt, edit: Option<Edit>, look: &mut Snapshot) {
         self.pending.remove(&notice.key);
         *look = receipt.latest.into();
-        self.reconcile(look);
+        self.reconcile(look, false);
+        if let Some(edit) = &edit {
+            notice.intent = Intent::edit(edit);
+            if matches!(receipt.result, Err(LookError::Conflict)) && let Ok(snapshot) = &look.raw {
+                notice.raw_difference = notice.intent.before == values::Reading::read(snapshot, &edit.key)
+                    && snapshot.same_raw(&edit.key, &edit.original) == Ok(false);
+            }
+            if matches!(receipt.result, Err(LookError::InvalidInput | LookError::InvalidColor
+                | LookError::NonFinite | LookError::OutOfRange))
+            {
+                notice.intent.target = None;
+            }
+        }
         notice.outcome = match receipt.result {
             Ok(LookSave::Saved(undo)) => Outcome::Saved(undo),
             Ok(LookSave::Unchanged) => Outcome::Unchanged,
             Ok(LookSave::Undone) => Outcome::Undone,
-            Err(LookError::WriteFailed) => Outcome::Failed(edit),
+            Err(LookError::WriteFailed) => edit.map_or(Outcome::UndoFailed, Outcome::Failed),
             Err(error) => Outcome::Error(error),
         };
-        notice.review(look);
+        notice.review(look, false, self.fonts.is_some());
         self.notices.retain(|prior| prior.key != notice.key && (
             prior.outcome.problem() || notice.outcome.problem() && matches!(prior.outcome, Outcome::Saved(_))
         ));
@@ -222,7 +261,9 @@ impl FreshSettings {
         if self.at == LOOK && let Ok(snapshot) = &self.known.look.raw {
             let value = Value::Number(event.value);
             if form.read(cx).value(&event.key).as_ref() == Some(&value)
-                && self.appearance.moving.get(&event.key).is_some_and(|start| start.value(&event.key) == Ok(value))
+                && self.appearance.moving.get(&event.key).is_some_and(|start| {
+                    start.value(&event.key) == Ok(value) && snapshot.same_raw(&event.key, start) == Ok(true)
+                })
             {
                 self.appearance.moving.remove(&event.key);
             } else {
@@ -268,17 +309,28 @@ impl FreshSettings {
         }
     }
 
-    fn save_look(&mut self, request: Request, window: &mut Window, cx: &mut Context<Self>) {
+    fn save_look(&mut self, mut request: Request, window: &mut Window, cx: &mut Context<Self>) {
         let key = request.key();
-        if self.at != LOOK || !self.loaded || !self.appearance.editable(key, &self.known.look) {
-            if self.at == LOOK {
-                self.fill(window, cx);
-            }
+        if self.at != LOOK || !self.loaded || self.appearance.pending.contains(key) {
             return;
         }
         self.changes += 1;
         let serial = self.changes;
-        let notice = Notice::new(serial, key, &self.known.look);
+        let mut notice = Notice::new(serial, key, &self.known.look);
+        notice.retrying = matches!(request, Request::Retry(_));
+        if let Request::Undo(_, intent) = &mut request {
+            notice.intent = std::mem::take(intent);
+        }
+        let key = notice.key.as_ref();
+        if !self.appearance.editable(key, &self.known.look)
+            || !self.known.look.raw.as_ref().is_ok_and(|snapshot| request.applies(snapshot))
+        {
+            let (receipt, edit) = request.rejected(self.known.look.raw.clone());
+            self.appearance.receive(notice, receipt, edit, &mut self.known.look);
+            self.fill(window, cx);
+            cx.notify();
+            return;
+        }
         let offset = self.scroll.offset();
         self.appearance.reveal = matches!(key, IDLE | SECONDS | TARGET).then_some(serial);
         self.appearance.pending.insert(notice.key.clone());
