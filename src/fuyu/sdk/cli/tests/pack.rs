@@ -370,7 +370,7 @@ fn large_incompressible_output_is_removed_after_finalizing_the_zip() {
     let mut state = 0x37ab_759c_5a3d_3e09u64;
     let mut buffer = [0u8; 8192];
     for _ in 0..(21 << 20) / buffer.len() {
-        for chunk in buffer.chunks_exact_mut(8) {
+        for chunk in buffer.as_chunks_mut::<8>().0 {
             state ^= state << 13;
             state ^= state >> 7;
             state ^= state << 17;
