@@ -1,3 +1,4 @@
+import { createAnswers } from './answer.mjs'
 import { decode, encode, error, failure, json, messageLimit, parseWire, size, stringifyWire } from './codec.mjs'
 import { points, protocol } from './generated/services.mjs'
 import { Services, blobs, settingsWriter } from './service.mjs'
@@ -107,7 +108,6 @@ export function createRuntime(plugin, options = {}) {
     pendingBytes += cost
     retry ??= setTimeout(flush, 20)
   }
-
   function schedule() {
     if (!busy && !queued && !stopped && push) {
       queued = true
@@ -148,11 +148,11 @@ export function createRuntime(plugin, options = {}) {
     if (value.content) checkView(value.content)
     send({ put: { surface: s, content: value } })
   }
-  const images = new Map()
+  const images = new Map(), answers = createAnswers({ images, done, send, diagnostic, live: () => !stopped })
   function context(during, user = {}, changes = surfaces.changes(user.surface)) {
     const cx = {
       env, ...user, ...changes.controls, signal: life.signal,
-      post: act => post(act, during),
+      post: act => post(act, during), answer: result => answers.give(during, result),
       run(task, then, failed) {
         const finish = (callback, value) => {
           if (stopped) return
@@ -252,7 +252,7 @@ export function createRuntime(plugin, options = {}) {
     pendingBytes = 0
     surfaces.clear()
     life.abort()
-    images.clear()
+    answers.clear()
     settings.dispose()
     services.dispose()
     posted.length = 0
@@ -270,7 +270,7 @@ export function createRuntime(plugin, options = {}) {
         if (!m.caller.length && m.service === settingsName && m.method === 'options') return settings.serve(m)
         return services.serve(m)
       case 'done': case 'part': case 'failed': return services.answer(tag, m)
-      case 'cancel': images.delete(m.id); settings.cancel(m.id); return services.cancel(m.id)
+      case 'cancel': answers.drop(m.id); settings.cancel(m.id); return services.cancel(m.id)
       case 'signal': return services.signal(m)
       case 'watch-failed': return services.watchFailed(m)
       case 'gap': return services.gap(m, plugin.eventsMissed
@@ -309,8 +309,8 @@ export function createRuntime(plugin, options = {}) {
           value.image = decode('u64', value.image)
           images.set(m.id, { pending: 0 })
         }
-        update('command', [m.command], m.id, Object.hasOwn(m, 'input') ? { value } : {})
-        if (images.get(m.id)?.pending) return
+        answers.during(m.id, () => update('command', [m.command], m.id, Object.hasOwn(m, 'input') ? { value } : {}))
+        if (answers.has(m.id) || images.get(m.id)?.pending) return
         images.delete(m.id)
         return done(m.id, null)
       }
@@ -340,7 +340,7 @@ export function createRuntime(plugin, options = {}) {
     const [[tag, body]] = Object.entries(message)
     try { dispatch(tag, body) }
     catch (e) {
-      if (tag === 'command') images.delete(body.id)
+      if (tag === 'command') answers.drop(body.id)
       if (['start', 'render', 'rows', 'call', 'command', 'stop'].includes(tag)) send({ failed: { id: body.id, failure: failure(e) } })
       else diagnostic(failure(e))
     } finally {

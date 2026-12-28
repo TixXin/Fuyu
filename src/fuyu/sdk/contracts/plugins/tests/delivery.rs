@@ -238,3 +238,35 @@ fn a_locked_screen_still_takes_notifications_but_no_button_presses() {
     assert!(fake.press("n", sent.revision, Some("go")).is_none());
     assert_eq!(fake.press("n", sent.revision, None).unwrap().seq, sent.revision);
 }
+
+#[test]
+fn call_returns_the_text_and_keeps_both_kinds_of_choice_apart() {
+    let fake = FakeIntents::default();
+    let sender = Caller::of(&"sender".into());
+    let (_, target) = handler("editor", "tidy");
+    fake.set_answering(vec![(Kind::Text, target, Ok("done".into()))]);
+    let payload = Payload::Text("raw".into());
+    assert!(now(fake.find(sender.clone(), payload.query().unwrap())).unwrap().is_empty());
+    let target = now(fake.answering(sender.clone(), payload.clone())).unwrap().remove(0);
+    let request = Dispatch { target, payload: payload.clone() };
+    assert_eq!(now(fake.call(sender.clone(), request.clone())).unwrap().text, "done");
+    assert!(now(fake.call(sender.clone(), request)).unwrap_err().is(Failure::PEER_GONE));
+    let target = now(fake.answering(sender.clone(), payload.clone())).unwrap().remove(0);
+    let refused = now(fake.dispatch(sender, Dispatch { target, payload })).unwrap_err();
+    assert!(refused.is(Failure::BAD_PARAMS));
+}
+
+#[test]
+fn a_choice_made_before_a_reinstall_cannot_be_called() {
+    let fake = FakeIntents::default();
+    let sender = Caller::of(&"sender".into());
+    let (_, target) = handler("editor", "tidy");
+    fake.set_answering(vec![(Kind::Text, target, Err(Failure::new(Failure::TIMEOUT, "slow")))]);
+    let payload = Payload::Text("raw".into());
+    let target = now(fake.answering(sender.clone(), payload.clone())).unwrap().remove(0);
+    fake.reinstall("editor");
+    let gone = now(fake.call(sender.clone(), Dispatch { target, payload: payload.clone() })).unwrap_err();
+    assert!(gone.is(Failure::PEER_GONE));
+    let target = now(fake.answering(sender.clone(), payload.clone())).unwrap().remove(0);
+    assert!(now(fake.call(sender, Dispatch { target, payload })).unwrap_err().is(Failure::TIMEOUT));
+}

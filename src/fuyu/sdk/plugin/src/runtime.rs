@@ -232,15 +232,17 @@ impl<P: Plugin> Runtime<P> {
                     .is_some_and(|fields| fields.len() == 1 && fields.get("image").is_some_and(|id| id.is_u64()));
                 let act = UserAct::default().with_value(input);
                 self.core.user = Some((None, act));
+                self.core.command = Some(id);
                 let (plugin, mut cx) = self.cx();
                 plugin.command(&command, &mut cx);
                 self.core.user = None;
+                let answered = self.core.command.take().is_none();
                 self.changed();
                 self.dirty = true;
-                if image {
-                    self.images.push(id);
-                } else {
-                    self.done(id, &());
+                match (answered, image) {
+                    (true, _) => {}
+                    (false, true) => self.images.push(id),
+                    (false, false) => self.done(id, &()),
                 }
             }
             Inbound::Stop { id } => {

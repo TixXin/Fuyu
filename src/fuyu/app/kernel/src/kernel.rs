@@ -676,6 +676,10 @@ impl Kernel {
     }
 
     pub(crate) async fn question(&self, plugin: &str, question: Question) -> Result<Vec<u8>, Failure> {
+        self.question_within(plugin, question, self.0.limits.ask).await
+    }
+
+    pub(crate) async fn question_within(&self, plugin: &str, question: Question, limit: Duration) -> Result<Vec<u8>, Failure> {
         let missing = || Failure::new(Failure::NOT_READY, format!("{plugin} is not installed"));
         let unit = match question.render_owner() {
             Some(owner) => owner.current(&lock(&self.0.book), plugin)?.tx.clone(),
@@ -694,7 +698,6 @@ impl Kernel {
             _ => missing(),
         })?;
         let mut cancel = CancelOnDrop::new(unit, ticket);
-        let limit = self.0.limits.ask;
         let answer = async { tokio::time::timeout(limit, answer).await };
         match within(&self.0.runtime, answer).await {
             Ok(answer) => {

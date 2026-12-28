@@ -210,6 +210,7 @@ export type PluginsIntentsTarget = { plugin: string; command: string; title: str
 export type PluginsIntentsDispatch = { target: PluginsIntentsTarget; payload: PluginsIntentsPayload }
 export type PluginsIntentsPayload = { "text": string } | { "files": Array<string> } | { "image": bigint } | { "url": string }
 export type PluginsIntentsReceipt = { plugin: string; command: string }
+export type PluginsIntentsAnswered = { plugin: string; command: string; text: string }
 export type PluginsNotificationsShow = { id: string; title: string; body?: string; actions?: Array<PluginsNotificationsAction>; replace?: boolean }
 export type PluginsNotificationsAction = { action: string; label: string }
 export type PluginsNotificationsDelivery = { id: string; revision: bigint; state: import('./api.js').DeliveryState }

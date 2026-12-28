@@ -391,6 +391,13 @@ impl<P: Plugin> Fake<P> {
         self.run_command(command, Some(input));
     }
 
+    /// 按一下会回文字的命令，拿回它用 `cx.answer` 给的文字。要等宿主回话的结果这里拿不到。
+    pub fn command_answer(&mut self, command: &str, input: &impl Serialize) -> String {
+        let command = command.to_owned();
+        let input = serde_json::to_value(input).unwrap_or_else(|error| panic!("命令的输入写不成 JSON：{error}"));
+        self.ask(|id| Inbound::Command { id, command, input: Some(input) })
+    }
+
     pub fn act(&mut self, surface: &Surface, act: UserAct) {
         self.press(surface, act, "");
     }
