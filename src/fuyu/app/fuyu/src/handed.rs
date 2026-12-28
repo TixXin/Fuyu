@@ -4,16 +4,17 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
     sync::{
-        Arc,
+        Arc, Weak,
         mpsc::{self, Sender},
     },
     time::{Duration, Instant},
 };
 
-use app_kernel::Kernel;
+use app_kernel::{Kernel, Package};
 use app_shell_core::arbiter::{attention::Cause, banner::{Banner, Button}, lane::Lane};
 use app_shell_ui::Notice;
 use futures::channel::mpsc::UnboundedSender;
+use fuyu_api::{Command, Words};
 use fuyu_contracts_island::Handed;
 
 use crate::{
@@ -22,14 +23,14 @@ use crate::{
     words::{Lang, Word},
 };
 
-const MAX_FILE_BYTES: usize = 64 * 1024;
+const MAX_FILE_BYTES: usize = Kernel::HANDED_FILE_LIMIT;
 pub const CHOOSE: &str = "file-choice ";
 const MAX_CHOICES: usize = 6;
 const MAX_PENDING: usize = 8;
 const WAIT_PLUGINS: Duration = Duration::from_secs(10);
 const MAX_LINKS_PER_SECOND: usize = 5;
 const LINK_WINDOW: Duration = Duration::from_secs(1);
-const LONGEST_LINK: usize = 8 * 1024;
+const LONGEST_LINK: usize = Kernel::HANDED_LINK_LIMIT;
 const LINK_SCHEME: &str = "fuyu://";
 const SAID_MS: f64 = 8_000.0;
 const MOST_NOTICES: usize = 3;
@@ -116,13 +117,32 @@ impl Item {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
+pub struct Choice {
+    plugin: Arc<str>,
+    command: String,
+    package: Weak<Package>,
+    name: Words,
+    title: Words,
+}
+
+impl Choice {
+    fn from_handler((package, command): (Arc<Package>, Command)) -> Self {
+        Self {
+            plugin: package.id.clone(),
+            command: command.id,
+            package: Arc::downgrade(&package),
+            name: package.manifest.title.clone(),
+            title: command.title,
+        }
+    }
+}
+
+#[derive(Debug)]
 pub struct Ready {
     pub index: u64,
-    pub plugin: Arc<str>,
-    pub command: String,
     pub item: Item,
-    choices: Vec<(Arc<str>, String)>,
+    choices: Vec<Choice>,
 }
 
 #[derive(Default, Debug)]
@@ -133,17 +153,17 @@ pub struct Outcome {
 }
 
 pub trait Lookup {
-    fn link(&self, link: &str) -> Option<(Arc<str>, String)>;
-    fn files(&self, name: &str) -> Vec<(Arc<str>, String)>;
+    fn link(&self, link: &str) -> Option<Choice>;
+    fn files(&self, name: &str) -> Vec<Choice>;
 }
 
 impl Lookup for Kernel {
-    fn link(&self, link: &str) -> Option<(Arc<str>, String)> {
-        self.command_for_link(link)
+    fn link(&self, link: &str) -> Option<Choice> {
+        self.link_handler(link).map(Choice::from_handler)
     }
 
-    fn files(&self, name: &str) -> Vec<(Arc<str>, String)> {
-        self.commands_for_file(name)
+    fn files(&self, name: &str) -> Vec<Choice> {
+        self.file_handlers(name).into_iter().map(Choice::from_handler).collect()
     }
 }
 
@@ -194,6 +214,7 @@ fn notice(failed: &Failed, lang: Lang) -> Notice {
             let body = match why {
                 Reason::BadLink => Word::BadLink,
                 Reason::QueueFull => Word::TooManyAtOnce,
+                Reason::CommandFailed => Word::HandlerFailed,
                 _ => Word::NoHandler,
             };
             (Word::LinkNotOpened.text(lang).to_owned(), body.text(lang).to_owned())
@@ -205,6 +226,7 @@ fn notice(failed: &Failed, lang: Lang) -> Notice {
                 Reason::NotAFile => Word::NotAFile,
                 Reason::Unreadable => Word::FileUnreadable,
                 Reason::QueueFull => Word::TooManyAtOnce,
+                Reason::CommandFailed => Word::HandlerFailed,
                 _ => Word::NoHandler,
             };
             let body = if name.is_empty() { reason.text(lang).to_owned() } else { format!("{name} · {}", reason.text(lang)) };
@@ -286,8 +308,8 @@ impl Router {
             Item::File(path) => lookup.files(&file_name(path)),
         };
         choices.truncate(MAX_CHOICES);
-        let (plugin, command) = choices.first()?.clone();
-        Some(Ready { index, plugin, command, item: item.clone(), choices })
+        choices.first()?;
+        Some(Ready { index, item: item.clone(), choices })
     }
 
     fn queue(&mut self, index: u64, item: Item, now: Instant, out: &mut Outcome) {
@@ -375,12 +397,9 @@ struct Job {
 
 fn deliver_one(kernel: &Kernel, ready: Ready) -> Result<(), (Failed, String)> {
     let kind = ready.item.kind();
-    let matches = match &ready.item {
-        Item::File(path) => kernel.commands_for_file(&file_name(path)).contains(&(ready.plugin.clone(), ready.command.clone())),
-        Item::Link(link) => kernel.command_for_link(link).is_some_and(|(id, cmd)| id == ready.plugin && cmd == ready.command),
-    };
     let failed = || (ready.item.failed(ready.index, Reason::CommandFailed), log_line(ready.index, kind, Reason::CommandFailed));
-    if !matches {
+    let [choice] = ready.choices.as_slice() else { return Err(failed()) };
+    if !kernel.is_current_handler(&choice.plugin, &choice.package) {
         return Err(failed());
     }
     let payload = match &ready.item {
@@ -395,10 +414,8 @@ fn deliver_one(kernel: &Kernel, ready: Ready) -> Result<(), (Failed, String)> {
         },
     };
     let value = serde_json::to_value(payload).map_err(|_| failed())?;
-    if futures::executor::block_on(kernel.command(&ready.plugin, &ready.command, Some(value))).is_err() {
-        return Err(failed());
-    }
-    Ok(())
+    let target = (&*choice.plugin, choice.package.clone());
+    futures::executor::block_on(kernel.dispatch_handed(target, &choice.command, value)).map_err(|_| failed())
 }
 
 pub struct Hander {
@@ -468,12 +485,10 @@ impl Hander {
         let ready = &job.ready;
         let Item::File(path) = &ready.item else { return None };
         self.asking = Some(ready.index);
-        let plugins = job.kernel.plugins();
-        let buttons = ready.choices.iter().enumerate().map(|(at, (plugin, command))| {
-            let manifest = plugins.iter().find(|one| one.id == *plugin).and_then(|p| p.manifest.as_ref());
-            let name = manifest.map_or(&**plugin, |m| m.title.get(lang.locale()));
-            let title = manifest.and_then(|m| m.commands.iter().find(|c| c.id == *command))
-                .map_or(command.as_str(), |c| c.title.get(lang.locale()));
+        let buttons = ready.choices.iter().enumerate().map(|(at, choice)| {
+            let plugin = &choice.plugin;
+            let name = choice.name.get(lang.locale());
+            let title = choice.title.get(lang.locale());
             Button {
                 action: at.to_string(),
                 label: format!("{}. {name} · {title} · {plugin}", at + 1),
@@ -506,11 +521,9 @@ impl Hander {
         }
         self.asking = None;
         if let Some(mut job) = self.waiting.pop_front()
-            && let Some((plugin, command)) = at.and_then(|at| job.ready.choices.get(at)).cloned()
+            && let Some(choice) = at.and_then(|at| job.ready.choices.get(at)).cloned()
         {
-            job.ready.plugin = plugin;
-            job.ready.command = command;
-            job.ready.choices.truncate(1);
+            job.ready.choices = vec![choice];
             self.waiting.push_front(job);
         }
         self.flush();
