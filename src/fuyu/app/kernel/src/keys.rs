@@ -72,6 +72,33 @@ impl Set {
         self.keys.get(plugin)?.get(command).map(String::as_str)
     }
 
+    fn preferred(&self, rows: &[Listed]) -> HashMap<String, usize> {
+        let mut preferred = HashMap::new();
+        if self.chosen.is_empty() {
+            return preferred;
+        }
+        let bindings: HashMap<_, _> = rows
+            .iter()
+            .enumerate()
+            .filter_map(|(at, row)| {
+                let key = same_key(row.key.as_deref()?)?;
+                Some(((row.plugin.as_ref(), row.command.id.as_str(), key), at))
+            })
+            .collect();
+        for (written, (plugin, command)) in &self.chosen {
+            let Some(key) = same_key(written) else { continue };
+            let binding = (plugin.as_str(), command.as_str(), key);
+            let Some(&at) = bindings.get(&binding) else { continue };
+            let key = binding.2;
+            if key == *written {
+                preferred.insert(key, at);
+            } else {
+                preferred.entry(key).or_insert(at);
+            }
+        }
+        preferred
+    }
+
     fn assign(&mut self, plugin: &str, command: &str, key: Option<&str>) {
         let of = self.keys.entry(plugin.to_owned()).or_default();
         match key {
@@ -112,6 +139,30 @@ fn modifier(part: &str) -> Option<usize> {
     })
 }
 
+fn main_key(key: String) -> String {
+    if let Some(number) = key.strip_prefix("f0").and_then(|rest| rest.parse::<u32>().ok())
+        && (1..=24).contains(&number)
+    {
+        return format!("f{number}");
+    }
+    let name = match key.as_str() {
+        "escape" => "esc",
+        "return" => "enter",
+        "del" => "delete",
+        "ins" => "insert",
+        "page up" => "pageup",
+        "page down" => "pagedown",
+        "arrowup" => "up",
+        "arrowdown" => "down",
+        "arrowleft" => "left",
+        "arrowright" => "right",
+        "print screen" | "prtsc" | "prtscr" | "snapshot" => "printscreen",
+        "pausebreak" => "pause",
+        _ => return key,
+    };
+    name.to_owned()
+}
+
 pub fn same_key(key: &str) -> Option<String> {
     let mut held = [false; 4];
     let mut last = None;
@@ -125,7 +176,7 @@ pub fn same_key(key: &str) -> Option<String> {
     let names = ["ctrl", "alt", "shift", "win"];
     let on = names.iter().zip(held).filter(|(_, held)| *held);
     let mut parts: Vec<String> = on.map(|(name, _)| (*name).to_owned()).collect();
-    parts.push(last?);
+    parts.push(main_key(last?));
     Some(parts.join("+"))
 }
 
@@ -214,9 +265,8 @@ impl Keys {
                     command.key = command.key.as_deref().map(usual);
                 }
                 let set = self.set.override_key(&plugin, &command.id);
-                let key = set.or(command.key.as_deref()).map(str::to_owned);
                 Listed {
-                    key: key.filter(|key| same_key(key).is_some()),
+                    key: set.or(command.key.as_deref()).map(str::to_owned),
                     plugin,
                     command,
                     holds_key: false,
@@ -224,16 +274,12 @@ impl Keys {
                 }
             })
             .collect();
-        let mut held: HashMap<String, usize> = HashMap::new();
-        for (at, listed) in all.iter().enumerate() {
-            let Some(key) = listed.key.as_deref().and_then(same_key) else {
-                continue;
-            };
-            let chosen = self.set.chosen.get(&key).is_some_and(|(plugin, command)| {
-                *plugin == *listed.plugin && *command == listed.command.id
-            });
-            if chosen || !held.contains_key(&key) {
-                held.insert(key, at);
+        let mut held = self.set.preferred(&all);
+        for (at, listed) in all.iter_mut().enumerate() {
+            if let Some(key) = listed.key.as_deref().and_then(same_key) {
+                held.entry(key).or_insert(at);
+            } else {
+                listed.key = None;
             }
         }
         for &at in held.values() {
