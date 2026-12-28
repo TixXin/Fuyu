@@ -4,7 +4,7 @@ use app_kit::{
     Motion, Size, Theme, Tone,
     icon::Icon,
     text::{Span, Text},
-    lively, unit,
+    unit,
 };
 use app_shell_core::{
     arbiter::lane::Lane,
@@ -13,7 +13,6 @@ use app_shell_core::{
         curve::EASE,
         preset::{Timing, Track},
     },
-    open::session::OpenedBy,
     place::{NOTCH_DROP_HEIGHT, Notch},
 };
 use gpui::{
@@ -25,6 +24,8 @@ use gpui::{
 use super::{Face, Island, live::Source, now};
 use crate::{host::LineEntry, letters::lettered, words::named};
 
+mod press;
+
 #[derive(Clone, Copy, Debug)]
 struct Fade {
     leaves: bool,
@@ -35,6 +36,7 @@ struct Fade {
 
 #[derive(Default)]
 pub(super) struct Lines {
+    input: press::Input,
     entries: Vec<LineEntry>,
     preview: Option<LineEntry>,
     book: Book,
@@ -215,6 +217,7 @@ impl Island {
 
     pub fn set_notch(&mut self, notch: Option<Notch>, cx: &mut Context<Self>) {
         self.lines.notch = notch;
+        self.recheck_line(cx);
         cx.notify();
     }
 
@@ -246,6 +249,7 @@ impl Island {
         self.live.borrow_mut().line.take_if(|line| {
             !valid(&line.key, &line.plugin, Some(&line.page))
         });
+        self.recheck_line(cx);
         self.lines.wake = self.lines.book.due_at(at).map(|due| {
             let wait = Duration::from_secs_f64((due - at).max(0.0) / 1000.0);
             cx.spawn(async move |island, cx| {
@@ -284,18 +288,22 @@ impl Island {
         {
             return None;
         }
-        let source = Source {
+        let source = entry.page.clone().filter(|page| !page.is_empty()).map(|page| Source {
             key: entry.key.clone(),
             plugin: entry.plugin.clone(),
-            page: entry.page.clone().filter(|page| !page.is_empty())?,
-        };
+            page,
+        });
+        let painted = self.lines.input.painted.clone();
         let live = self.live.clone();
         Some(gpui::canvas(
             |_, _, _| (),
             move |bounds, (), window, _| {
                 let mut frame = live.borrow_mut();
                 if frame.bar && !bounds.intersect(&window.content_mask().bounds).is_empty() {
-                    frame.line = Some(source);
+                    painted.set(true);
+                    if let Some(source) = source {
+                        frame.line = Some(source);
+                    }
                 }
             },
         ).absolute().top_0().left_0().size_full().into_any_element())
@@ -312,14 +320,15 @@ impl Island {
         if wanted != Face::Bar && self.morph.is_some() {
             self.lines.fade = None;
             self.lines.opacity = 1.0;
-            return;
+        } else {
+            let still = self.settings.motion.reduced
+                || cx.reduce_motion()
+                || self.morph.is_none()
+                || self.face != Face::Bar;
+            let lengths = Self::theme(cx).motion;
+            self.lines.step(still, &lengths, now(cx));
         }
-        let still = self.settings.motion.reduced
-            || cx.reduce_motion()
-            || self.morph.is_none()
-            || self.face != Face::Bar;
-        let lengths = Self::theme(cx).motion;
-        self.lines.step(still, &lengths, now(cx));
+        self.prepare_line_input(cx);
     }
 
     pub(super) fn bar_height(&self) -> f64 {
@@ -359,28 +368,15 @@ impl Island {
             text.lines(1).size(Size::S).into_any_element()
         });
         let focus = theme.colors.focus;
-        let accessible = key.clone();
-        let island = cx.weak_entity();
-        let made = row(theme)
-            .id(SharedString::from(format!("line {key}")))
+        let made = self.line_button(row(theme), entry, window, cx)
             .role(Role::Button)
             .aria_label(named(&entry.name, &written(entry), theme.lang))
-            .tab_index(0).tab_stop(lively(cx))
             .focus_visible(move |style| style.bg(focus.opacity(0.25)))
-            .on_a11y_action(gpui::accesskit::Action::Click, move |_, window, cx| {
-                drop(island.update(cx, |island, cx| island.line_pressed(&accessible, window, cx)));
-            })
             .min_w_0()
             .max_w_full()
             .overflow_hidden()
             .cursor_pointer()
             .opacity(self.lines.opacity as f32)
-            .on_click(cx.listener(move |island, click, window, cx| {
-                cx.stop_propagation();
-                if !island.was_dragged(click) {
-                    island.line_pressed(&key, window, cx);
-                }
-            }))
             .children(icon(entry))
             .children(self.line_marker(entry))
             .when_some(width, |made, width| made.w(width))
@@ -392,20 +388,6 @@ impl Island {
                     .child(inside),
             );
         Some(made.into_any_element())
-    }
-
-    fn line_pressed(&mut self, key: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
-        if key.starts_with("notice ") {
-            return self.press_preview(key, window, cx);
-        }
-        let entry = self.lines.entries.iter().find(|entry| entry.key == *key);
-        let Some(page) = entry.map(|entry| entry.page.clone()) else {
-            return;
-        };
-        self.host.line_pressed(key, cx);
-        if let Some(page) = page {
-            self.open_at(Some(&page), OpenedBy::Click, window, cx);
-        }
     }
 }
 
