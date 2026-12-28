@@ -1,12 +1,12 @@
 use std::sync::{Arc, OnceLock};
 
 use app_kernel::Preferences;
-use app_kit::Theme;
+use app_kit::{Lang, Theme};
 use gpui::{Context, Window};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use super::{Dimensions, FreshSettings, Sizes, Spot, valid};
+use super::{Dimensions, FreshSettings, Sizes, Spot, slots::{Change, Undo}, valid};
 use crate::{Word, fresh::SIZES, window::writes::Write};
 
 type Fields = Map<String, Value>;
@@ -22,6 +22,21 @@ pub(super) struct Record {
     saved: Option<Basis>,
     stay: Option<Basis>,
     geometry: Option<Original>,
+}
+
+impl Record {
+    pub(super) fn readable(&self) -> bool {
+        self.saved.is_some()
+    }
+
+    pub(super) fn list(&self) -> Result<Vec<Value>, Word> {
+        let basis = self.saved.as_ref().ok_or(Word::ReadFailed)?;
+        match basis.get() {
+            Some(Some(Value::Array(list))) => Ok(list.clone()),
+            Some(None) => Ok(Vec::new()),
+            _ => Err(Word::SizeChanged),
+        }
+    }
 }
 
 fn saved(raw: Option<&Value>) -> Option<Vec<Dimensions>> {
@@ -76,13 +91,11 @@ impl Edit {
     fn write(self, kept: &Preferences) -> Result<bool, String> {
         let before = self.before.get().ok_or("conflict")?;
         let changed = edit(kept, SIZES, |fields| {
-            let (key, reached) = match self.key {
-                Key::Saved => ("saved", saved(fields.get("saved")) == saved(Some(&self.proposed))),
-                Key::Stay => ("stay", stay(fields.get("stay")) == self.proposed.as_bool()),
+            let key = match self.key {
+                Key::Saved => "saved",
+                Key::Stay if stay(fields.get("stay")) == self.proposed.as_bool() => return Ok(false),
+                Key::Stay => "stay",
             };
-            if reached {
-                return Ok(false);
-            }
             if fields.get(key) != before.as_ref() {
                 return Err("conflict".into());
             }
@@ -118,19 +131,17 @@ impl Sizes {
         }
     }
 
-    fn edit_saved(&mut self, original: &[Dimensions], proposed: Vec<Dimensions>) -> Result<Option<Edit>, Word> {
+    fn edit_saved(&mut self, original: &[Dimensions], proposed: Value) -> Result<Option<Edit>, Word> {
         let basis = self.record.saved.as_mut().ok_or(Word::ReadFailed)?;
         if self.saved.as_slice() != original {
             return Err(Word::WhyChanged);
         }
-        if !proposed.iter().copied().all(valid) {
-            return Err(Word::ReadFailed);
-        }
-        if original == proposed.as_slice() {
+        let next = saved(Some(&proposed)).ok_or(Word::ReadFailed)?;
+        if original == next.as_slice() {
             return Ok(None);
         }
-        let edit = Edit::new(Key::Saved, basis, json!(proposed));
-        self.saved = proposed;
+        let edit = Edit::new(Key::Saved, basis, proposed);
+        self.saved = next;
         Ok(Some(edit))
     }
 
@@ -156,6 +167,8 @@ impl Sizes {
             Key::Saved => {
                 self.saved = current.saved;
                 self.record.saved = current.record.saved;
+                let current = self.record.saved.as_ref().and_then(|basis| basis.get()).and_then(Option::as_ref);
+                self.slots.undo = self.slots.undo.take().filter(|undo| current.is_some_and(|list| undo.matches(list)));
             }
             Key::Stay => {
                 self.stay = current.stay;
@@ -212,11 +225,10 @@ fn same_spot(original: Option<&Value>, current: Option<&Value>) -> bool {
 }
 
 impl FreshSettings {
-    pub(super) fn save_sizes(
-        &mut self, original: &[Dimensions], proposed: Vec<Dimensions>, window: &mut Window, cx: &mut Context<Self>,
-    ) {
-        let edit = self.sizes.edit_saved(original, proposed);
-        self.submit_size(edit, window, cx);
+    pub(super) fn save_sizes(&mut self, change: Change, window: &mut Window, cx: &mut Context<Self>) {
+        let original = std::mem::take(&mut self.sizes.slots.original);
+        let edit = self.sizes.edit_saved(&original, change.proposed);
+        self.submit_size(edit, change.undo, window, cx);
     }
 
     pub(super) fn toggle_stay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -224,10 +236,10 @@ impl FreshSettings {
         if edit.is_ok() && self.sizes.stay {
             self.sized(window, cx);
         }
-        self.submit_size(edit.map(Some), window, cx);
+        self.submit_size(edit.map(Some), None, window, cx);
     }
 
-    fn submit_size(&mut self, edit: Result<Option<Edit>, Word>, window: &mut Window, cx: &mut Context<Self>) {
+    fn submit_size(&mut self, edit: Result<Option<Edit>, Word>, undo: Option<Undo>, window: &mut Window, cx: &mut Context<Self>) {
         let edit = match edit {
             Ok(Some(edit)) => edit,
             Ok(None) => return,
@@ -237,13 +249,35 @@ impl FreshSettings {
             }
         };
         let (kept, key, confirmed) = (self.kept.clone(), edit.key, Arc::clone(&edit.confirmed));
+        if matches!(key, Key::Saved) {
+            self.sizes.slots.saving = true;
+            cx.notify();
+        }
         self.save(move |_| edit.write(&kept), move |this, result, _, cx| {
+            if matches!(key, Key::Saved) {
+                this.sizes.slots.saving = false;
+                if result == Ok(true) {
+                    this.sizes.slots.undo = undo;
+                    if this.problem.as_ref().is_some_and(|problem| {
+                        [Lang::Zh, Lang::En].iter().any(|lang| problem.what == Word::SizeNotSaved.text(*lang))
+                    }) {
+                        this.problem = None;
+                    }
+                }
+                cx.notify();
+            }
             if result == Ok(true) {
                 return;
             }
             this.sizes.refresh(key, &confirmed, &this.kept);
             if let Err(why) = result {
-                this.say_problem(Word::NotSaved, &why, cx);
+                match key {
+                    Key::Saved => {
+                        let why = if why == "conflict" { Word::SizeChanged.text(Theme::of(cx).lang) } else { &why };
+                        this.say_problem(Word::SizeNotSaved, why, cx);
+                    }
+                    Key::Stay => this.say_problem(Word::NotSaved, &why, cx),
+                }
             }
             cx.notify();
         }, window, cx);

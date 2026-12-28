@@ -39,6 +39,79 @@ fn open(kept: &Preferences) -> Sizes {
     sizes
 }
 
+fn choices(sizes: &mut Sizes, now: Dimensions) -> Vec<app_kit::context_menu::MenuItem> {
+    sizes.slots.open(&sizes.saved, now);
+    let mut menu = sizes.menu(now, None, false, app_kit::Lang::Zh);
+    menu.groups.remove(menu.groups.len() - 2).items
+}
+
+#[test]
+fn the_ninth_size_needs_a_specific_slot_from_the_same_menu_and_undo_restores_its_exact_value() {
+    let list = json!([A, B, C, [900.1,700], [900.4,700], [901,700], [1150,725], [1152,725]]);
+    let (_folder, kept, writes) = setup(Some(json!({"saved":list, "stay":false})));
+    let mut sizes = open(&kept);
+    let now = (600.0, 420.0);
+    let old = choices(&mut sizes, now);
+    let actions = choices(&mut sizes, now);
+    let replace = &actions[0];
+    let targets = &replace.inside[0].items;
+    assert_eq!(targets.len(), 8);
+    assert_ne!(targets[3].label, targets[4].label);
+    assert!(sizes.change(&replace.id, now, false).is_err());
+    assert!(sizes.change(&old[0].inside[0].items[3].id, now, false).is_err());
+    let target = &targets[3].id;
+    assert!(sizes.change(target, (601.0, 420.0), false).is_err());
+    assert!(sizes.change(target, now, true).is_err());
+    assert_eq!(writes.try_iter().count(), 0);
+
+    let change = sizes.change(target, now, false).unwrap();
+    let before = sizes.saved.clone();
+    let edit = sizes.edit_saved(&before, change.proposed).unwrap().unwrap();
+    assert!(edit.write(&kept).unwrap());
+    sizes.slots.undo = change.undo;
+    let mut expected = list.clone();
+    expected[3] = json!(now);
+    assert_eq!(raw(&kept).unwrap()["saved"], expected);
+    let actions = choices(&mut sizes, now);
+    let undo = sizes.change(&actions.last().unwrap().id, now, false).unwrap();
+    assert!(undo.undo.is_none());
+    let before = sizes.saved.clone();
+    sizes.edit_saved(&before, undo.proposed).unwrap().unwrap().write(&kept).unwrap();
+    close(&mut sizes, &kept);
+    assert_eq!(raw(&kept).unwrap(), json!({"saved":list, "stay":false}));
+    assert_eq!(writes.try_iter().count(), 2);
+}
+
+#[test]
+fn deleting_a_neighbour_does_not_delete_both_and_undo_cannot_erase_a_later_addition() {
+    let list = json!([[900,700], [901,700], A, A]);
+    let (_folder, kept, writes) = setup(Some(json!({"saved":list})));
+    let mut sizes = open(&kept);
+    let actions = choices(&mut sizes, C);
+    let targets = &actions[1].inside[0].items;
+    assert!(targets[2].disabled && targets[3].disabled);
+    assert!(sizes.change(&targets[2].id, C, false).is_err());
+    let change = sizes.change(&targets[0].id, C, false).unwrap();
+    let before = sizes.saved.clone();
+    let edit = sizes.edit_saved(&before, change.proposed).unwrap().unwrap();
+    assert!(edit.write(&kept).unwrap());
+    sizes.slots.undo = change.undo;
+    assert_eq!(raw(&kept).unwrap()["saved"], json!([[901,700], A, A]));
+    let actions = choices(&mut sizes, C);
+    let undo = sizes.change(&actions.last().unwrap().id, C, false).unwrap();
+    let other = json!({"saved":[[901,700], A, A, B]});
+    kept.set(SIZES, &other).unwrap();
+    let before = sizes.saved.clone();
+    let edit = sizes.edit_saved(&before, undo.proposed).unwrap().unwrap();
+    let confirmed = edit.confirmed.clone();
+    assert!(edit.write(&kept).is_err());
+    sizes.refresh(Key::Saved, &confirmed, &kept);
+    assert!(sizes.slots.undo.is_none());
+    close(&mut sizes, &kept);
+    assert_eq!(raw(&kept), Some(other));
+    assert_eq!(writes.try_iter().count(), 2);
+}
+
 fn close(sizes: &mut Sizes, kept: &Preferences) {
     if let Some(write) = sizes.rest(SIZES, kept) {
         let source = Told::default();
@@ -55,7 +128,7 @@ fn late_close_cannot_restore_a_deleted_entry_or_move_after_remembering_was_disab
     older.observed(frame(A, -800.0, "two"));
     let late = older.rest(SIZES, &kept).unwrap();
     let mut newer = open(&kept);
-    newer.edit_saved(&[A, B], vec![A]).unwrap().unwrap().write(&kept).unwrap();
+    newer.edit_saved(&[A, B], json!([A])).unwrap().unwrap().write(&kept).unwrap();
     newer.turn().unwrap().write(&kept).unwrap();
     assert_eq!(late(&Told::default()), Ok(None));
     close(&mut older, &kept);
@@ -71,7 +144,7 @@ fn opening_and_leaving_even_a_clipped_window_alone_writes_nothing() {
         let mut sizes = open(&kept);
         sizes.opened.spot = None;
         sizes.observed(frame(A, 20.0, "one"));
-        assert!(sizes.edit_saved(&[], vec![]).unwrap().is_none());
+        assert!(sizes.edit_saved(&[], json!([])).unwrap().is_none());
         close(&mut sizes, &kept);
         close(&mut sizes, &kept);
         let mut again = open(&kept);
@@ -88,7 +161,7 @@ fn deletion_leaves_unreadable_geometry_intact_even_if_the_window_was_resized() {
     let initial = json!({"saved":[A], "last":"bad", "spot":{"screen":[]}, "future":true});
     let (_folder, kept, writes) = setup(Some(initial));
     let mut sizes = open(&kept);
-    sizes.edit_saved(&[A], vec![]).unwrap().unwrap().write(&kept).unwrap();
+    sizes.edit_saved(&[A], json!([])).unwrap().unwrap().write(&kept).unwrap();
     sizes.observed(frame(B, 120.0, "one"));
     close(&mut sizes, &kept);
     assert_eq!(writes.try_iter().count(), 1);
@@ -124,9 +197,9 @@ fn rapid_switches_follow_only_their_own_successful_predecessors() {
 fn consecutive_list_edits_check_exact_originals_and_never_repeat_on_close() {
     let (_folder, kept, writes) = setup(Some(json!({"saved":[A]})));
     let mut sizes = open(&kept);
-    let added = sizes.edit_saved(&[A], vec![A, B]).unwrap().unwrap();
-    assert!(sizes.edit_saved(&[A, (B.0 + 1.0, B.1)], vec![C]).is_err());
-    let removed = sizes.edit_saved(&[A, B], vec![B]).unwrap().unwrap();
+    let added = sizes.edit_saved(&[A], json!([A, B])).unwrap().unwrap();
+    assert!(sizes.edit_saved(&[A, (B.0 + 1.0, B.1)], json!([C])).is_err());
+    let removed = sizes.edit_saved(&[A, B], json!([B])).unwrap().unwrap();
     assert_eq!(added.write(&kept), Ok(true));
     assert_eq!(removed.write(&kept), Ok(true));
     close(&mut sizes, &kept);
@@ -138,12 +211,12 @@ fn consecutive_list_edits_check_exact_originals_and_never_repeat_on_close() {
 fn an_external_list_cannot_be_used_to_rebase_old_edits() {
     let (_folder, kept, writes) = setup(Some(json!({"saved":[A]})));
     let mut sizes = open(&kept);
-    let first = sizes.edit_saved(&[A], vec![B]).unwrap().unwrap();
-    let second = sizes.edit_saved(&[B], vec![C]).unwrap().unwrap();
+    let first = sizes.edit_saved(&[A], json!([B])).unwrap().unwrap();
+    let second = sizes.edit_saved(&[B], json!([C])).unwrap().unwrap();
     let first_reply = first.confirmed.clone();
     let second_reply = second.confirmed.clone();
     let mut other = open(&kept);
-    other.edit_saved(&[A], vec![]).unwrap().unwrap().write(&kept).unwrap();
+    other.edit_saved(&[A], json!([])).unwrap().unwrap().write(&kept).unwrap();
     assert!(first.write(&kept).is_err());
     sizes.refresh(Key::Saved, &first_reply, &kept);
     assert_eq!(sizes.saved, [C]);
@@ -172,8 +245,8 @@ fn a_disabled_position_does_not_cancel_an_independent_size_change() {
 fn a_failed_save_is_not_a_basis_for_pending_edits_or_a_reason_to_retry_at_close() {
     let (folder, kept, writes) = setup(None);
     let mut sizes = open(&kept);
-    let add = sizes.edit_saved(&[], vec![A]).unwrap().unwrap();
-    let next = sizes.edit_saved(&[A], vec![A, B]).unwrap().unwrap();
+    let add = sizes.edit_saved(&[], json!([A])).unwrap().unwrap();
+    let next = sizes.edit_saved(&[A], json!([A, B])).unwrap().unwrap();
     let off = sizes.turn().unwrap();
     let on = sizes.turn().unwrap();
     let path = folder.path().join("settings.json");
@@ -195,7 +268,7 @@ fn a_bad_section_or_field_is_never_replaced_by_the_display_default() {
     for bad in [json!(null), json!(false), json!("broken"), json!([])] {
         let (_folder, kept, writes) = setup(Some(bad.clone()));
         let mut sizes = open(&kept);
-        assert!(sizes.edit_saved(&[], vec![A]).is_err());
+        assert!(sizes.edit_saved(&[], json!([A])).is_err());
         assert!(sizes.turn().is_err());
         sizes.observed(frame(B, 0.0, "two"));
         close(&mut sizes, &kept);
@@ -205,7 +278,7 @@ fn a_bad_section_or_field_is_never_replaced_by_the_display_default() {
     let bad = json!({"saved":[A,null], "stay":"false", "spot":{"at":"bad"}, "last":A});
     let (_folder, kept, writes) = setup(Some(bad.clone()));
     let mut sizes = open(&kept);
-    assert!(sizes.edit_saved(&[], vec![B]).is_err());
+    assert!(sizes.edit_saved(&[], json!([B])).is_err());
     assert!(sizes.turn().is_err());
     sizes.observed(frame(C, 50.0, "one"));
     close(&mut sizes, &kept);
@@ -219,7 +292,7 @@ fn a_bad_section_or_field_is_never_replaced_by_the_display_default() {
 fn a_late_malformed_section_blocks_all_queued_changes() {
     let (_folder, kept, writes) = setup(None);
     let mut sizes = open(&kept);
-    let add = sizes.edit_saved(&[], vec![A]).unwrap().unwrap();
+    let add = sizes.edit_saved(&[], json!([A])).unwrap().unwrap();
     sizes.observed(frame(B, -100.0, "two"));
     let finish = sizes.rest(SIZES, &kept).unwrap();
     kept.set(SIZES, &json!("broken")).unwrap();

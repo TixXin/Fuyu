@@ -267,6 +267,14 @@ words! {
     SizeStay: "记住窗口位置", "Remember where the window is";
     SizeListed: "上面已经有了", "Already in the list";
     SizeDrop: "删掉存过的", "Delete a saved size";
+    SizeReplace: "替换已存尺寸…", "Replace a saved size…";
+    SizeLimit: "已存满 8 档，选一档换成 {}", "All 8 slots full. Replace one with {}";
+    SizeUndoReplace: "撤销替换", "Undo replacement";
+    SizeUndoDrop: "撤销删除", "Undo deletion";
+    SizeDuplicate: "尺寸重复，无法区分", "Duplicate size";
+    SizeChanged: "尺寸或列表变了，请重新打开菜单再选", "The size or list changed. Reopen the menu and choose again";
+    SizeNotSaved: "尺寸列表没有存上", "Could not save window sizes";
+    SizeOverLimit: "已超过 8 档，请先删除多余的尺寸", "More than 8 sizes saved. Delete extra sizes first";
     SizeTooBig: "这块屏幕放不下", "Does not fit on this screen";
     SizeFull: "全屏时不能改", "Not while in full screen";
     LookToLight: "换成浅色", "Switch to light";
