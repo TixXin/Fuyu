@@ -1,7 +1,7 @@
 import type { Closed, DeliveryState, Edit, Failure, Inbound, Outbound, Point, Surface, UserAct } from './generated/api.js'
 import type { Action, Banner, Button, Hover, Line, Node, Row, Stack, Text, Trail } from './generated/view.js'
 import type { nodes, points } from './generated/services.js'
-import type { Blobs, Json, ServiceContext, Stored } from './service.js'
+import type { Blobs, CustomService, Json, ServiceContext, ServiceSpec, Stored } from './service.js'
 import type { WidgetControls, WidgetFrame } from './widgets.js'
 import type { SettingsOptions, SettingsQuery } from './generated/api.js'
 
@@ -19,6 +19,17 @@ export declare function surface<P extends Point>(point: P, id: string, instance:
 export declare function surface<P extends Point>(point: P, id: string, instance?: string | null): { point: P; id: string; instance?: string }
 export declare function page(id?: string): { point: typeof points.IslandPage; id: string }
 export declare function checkView(node: Node): Node
+/**
+ * Declare a service of your own that other plugins, written in Rust or Node, can provide or call.
+ * Name it `@author/name/v1` and list it in `fuyu.provides` or `fuyu.uses`.
+ *
+ * `T` types the service. Each entry is `[request, answer]` for a method (add a third `true` for a
+ * streaming one) and `[param, value]` for a state or event, with `null` where there is nothing to send.
+ * Keys and field names go over the wire as written, so match the Rust side, usually snake_case.
+ * The second argument repeats the names for the runtime: `{ stream: true, budgetMs }` for methods,
+ * `{ param: true }` for filtered signals.
+ */
+export declare function defineService<T extends object>(name: `@${string}/${string}/v${number}`, spec: ServiceSpec<NoInfer<T>>): CustomService<T>
 export declare function base64(value: Uint8Array): string
 export declare function bytes(text: string): Uint8Array
 export declare function parseWire(text: string): unknown

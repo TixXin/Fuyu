@@ -1,0 +1,3 @@
+mine = "我这边：{count}"
+theirs = "Node 那边：{count}"
+press = "让 Node 加一"

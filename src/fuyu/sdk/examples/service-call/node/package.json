@@ -1,0 +1,24 @@
+{
+  "name": "@demo/node-tally",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "engines": { "node": ">=22.12" },
+  "devDependencies": {
+    "@fuyu/plugin": "file:../../../node",
+    "esbuild": "0.28.1",
+    "typescript": "~5.8.3"
+  },
+  "fuyu": {
+    "runtime": "node",
+    "title": { "zh": "Node 记数", "en": "Node tally" },
+    "summary": { "zh": "提供自己的记数服务，也调用 Rust 那份。", "en": "Serves its own tally and calls the Rust one." },
+    "icon": "assets/icon.svg",
+    "categories": ["tools"],
+    "provides": ["@demo/node-tally/v1"],
+    "uses": ["@demo/rust-tally/v1"],
+    "points": [{ "kind": "island.page/v2", "id": "main", "title": { "zh": "Node 记数", "en": "Node tally" } }]
+  }
+}

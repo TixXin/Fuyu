@@ -646,6 +646,15 @@ impl<P: Plugin> Fake<P> {
         &self.calls
     }
 
+    /// 像别的插件那样调这个插件提供的服务，把答复读回来。插件还在等别的东西、没有答复时返回 `None`。
+    pub fn call_service(&mut self, service: &str, method: &str, request: &impl Serialize) -> Option<Result<Value, Failure>> {
+        let id = self.id();
+        let body = raw(request).expect("request");
+        let caller = vec!["@test/plugin".to_owned()];
+        self.send(Inbound::Call { id, service: service.to_owned(), method: method.to_owned(), body, caller });
+        self.answers.remove(&id)
+    }
+
     pub fn trail(&self, id: &str) -> Option<Trail> {
         self.placed_at(Point::Collapsed, id)
     }

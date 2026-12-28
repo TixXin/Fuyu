@@ -1630,6 +1630,35 @@ Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(Com
 
 类型都在 `fuyu_system_<组>::<模块>` 里，例如 `fuyu_system_integration::shell::{Open, ShellIntegrationV1}`。下面是每个方法收什么、给什么；`()` 是直接传 `()`。两个 `Open`（打开网址、打开数据库）和联网的 `Request`、定时的 `Notice` 带 `Default`，可以只填要的字段，其余 `..Default::default()`。
 
+### 自己定义服务，给别的插件用
+
+别的插件（Rust 或 Node 写的都行）能调你的方法、订阅你的状态和事件。服务名写成 `@作者/名字/v1`，名字只用小写字母、数字和连字符。不带 `@` 的名字留给浮屿自带的服务，打包时会拒绝认不出的名字。提供方在清单写 `provides`，调用方写 `uses`。Windows 和 macOS 都支持。
+
+用 `fuyu_plugin::service!` 声明契约。调用方要用同一个插件外的契约时，照着抄一份声明即可，对得上的是服务名、方法名和 JSON 字段。
+
+```rust
+#[derive(Serialize, Deserialize)]
+pub struct Add { pub by: u32 }
+#[derive(Clone, Copy, Serialize, Deserialize)]
+pub struct Tally { pub total: u32 }
+
+fuyu_plugin::service! {
+    pub trait RustTally as RustTallyV1 = "@demo/rust-tally/v1" {
+        async fn add(Add) -> Tally;
+        state total -> Tally;
+    }
+}
+```
+
+提供方在 `start` 里 `cx.provide::<RustTallyV1>(…)`，调用方 `cx.service::<RustTallyV1>()`，写法和系统服务一样。对方是 Node 插件时：
+
+- 字段名按写出来的样子上线，两边要一字不差。没有参数或返回值写 `()`，Node 那边是 `null`。
+- 超过 2^53 的整数到了 Node 是 `bigint`。带参订阅按参数的 JSON 文本匹配，参数里别用小数。
+- 慢方法两边都要写时限：这边 `, within 120`，Node 那边 `budgetMs: 120000`。
+- 提供方停用或没装，调用回 `not-ready`。两个插件提供同一个名字时只认排在前面的那个（一般是先装的），设置里目前没有切换的地方，所以名字里的作者段写自己的。
+
+完整的两插件互调见[示例](examples/service-call/README.md)。测试里用 `fake.call_service("@demo/rust-tally/v1", "add", &json!({ "by": 1 }))` 扮演调用方，拿回答复。
+
 ### 先查服务，再决定要不要显示按钮
 
 把 `services/v1` 写进 `uses`。Rust 用 `fuyu_contracts_plugins::services::ServicesV1`。先 `cx.watch(ServicesV1::changed(), (), Act::Changed)`，再调 `resolve(Caller::default(), vec!["example/v1".into()])` 取快照。Node 用 `cx.watch(ServicesV1.events.changed, null, onChange)` 和 `cx.service(ServicesV1).resolve(['example/v1'])`。

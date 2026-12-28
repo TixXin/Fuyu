@@ -37,6 +37,23 @@ export interface Service<
   readonly states: States
   readonly events: Events
 }
+type Part<T, K> = K extends keyof T ? NonNullable<T[K]> : {}
+type Ask<E> = E extends readonly [infer I, unknown, ...unknown[]] ? I : never
+type Reply<E> = E extends readonly [unknown, infer O, ...unknown[]] ? O : never
+type Streamed<E> = E extends readonly [unknown, unknown, true] ? true : false
+export type ServiceSpec<T> = {
+  [S in keyof T]: {
+    [K in keyof T[S]]: S extends 'methods'
+      ? { budgetMs?: number } & (Streamed<T[S][K]> extends true ? { stream: true } : { stream?: false })
+      : Ask<T[S][K]> extends null ? { param?: false } : { param: true }
+  }
+}
+export type CustomService<T> = Service<
+  string,
+  { [K in keyof Part<T, 'methods'>]: Method<Ask<Part<T, 'methods'>[K]>, Reply<Part<T, 'methods'>[K]>, Streamed<Part<T, 'methods'>[K]>> },
+  { [K in keyof Part<T, 'states'>]: Signal<Ask<Part<T, 'states'>[K]>, Reply<Part<T, 'states'>[K]>, 'state'> },
+  { [K in keyof Part<T, 'events'>]: Signal<Ask<Part<T, 'events'>[K]>, Reply<Part<T, 'events'>[K]>, 'event'> }
+>
 export type Request<M> = M extends Method<infer I> ? I : never
 export type Answer<M> = M extends Method<unknown, infer O> ? O : never
 export type WatchParam<S> = S extends Signal<infer I> ? I : never

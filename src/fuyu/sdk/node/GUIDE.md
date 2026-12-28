@@ -362,6 +362,37 @@ Keep lifecycle callbacks synchronous. Route Promise results through `cx.run` and
 
 同时拿到多个自己的 blob，用 `cx.blobs.withOwned(ids, async () => ...)` 包住整个任务。任务失败也会逐个释放。借来的编号不放进去。读剪贴板历史的大记录用 `HistoryV1.methods.get_part` 对应的客户端方法。文字和 HTML 分开读，`offset` 从 `0n` 开始，下次传答复里的 `next`。没有下一段就结束。
 
+### 自己定义服务 / Your own service
+
+别的插件（Rust 或 Node）能调你的方法、订阅你的状态和事件。服务名写成 `@作者/名字/v1`，提供方写进 `fuyu.provides`，调用方写进 `fuyu.uses`。用 `defineService` 声明。Windows 和 macOS 都支持。
+
+Declare a service that Rust and Node plugins can share. Name it `@author/name/v1`, list it in `fuyu.provides` or `fuyu.uses`, and declare it with `defineService`. Works on Windows and macOS.
+
+```ts
+import { defineService } from '@fuyu/plugin'
+
+type Room = {
+  methods: { add: [{ by: number }, { total: number }], tail: [{ since: number }, string, true] }
+  states: { total: [null, { total: number }] }
+  events: { moved: [{ room: string }, boolean] }
+}
+export const RoomV1 = defineService<Room>('@demo/room/v1', {
+  methods: { add: {}, tail: { stream: true, budgetMs: 120000 } },
+  states: { total: {} },
+  events: { moved: { param: true } }
+})
+```
+
+- 类型里方法写 `[参数, 返回]`，流式方法再加一个 `true`。状态和事件写 `[订阅参数, 值]`。没有就写 `null`。第二个实参把名字列给运行时，漏写或多写会过不了类型检查。/ Methods are `[request, answer]`, plus `true` for streams. Signals are `[param, value]`. The second argument repeats the names for the runtime.
+- 之后和系统服务一样：`cx.provide(RoomV1, 实现)`、`cx.service(RoomV1).add({ by: 1 })`、`cx.watch(RoomV1.states.total, null, …)`、`cx.publish(RoomV1.states.total, 值)`。
+- 数据按 JSON 原样传，不做字段检查，收到别人的参数要自己核对。对方是 Rust 时字段名按它的结构体写（通常是下划线小写）。不要放值为 `undefined` 的字段。/ Values travel as plain JSON without field checks, so validate what you receive and avoid `undefined` fields.
+- 超过 2^53 的整数收到时是 `bigint`。带参订阅按参数的 JSON 文本匹配，别用小数。
+- 在实现里改了状态，再 `cx.post(动作)` 一下，画面和存档才会更新。/ After changing state inside a provider, post an action so the view and saved state update.
+- 提供方停用或没装，调用回 `not-ready`。两个插件提供同一个名字时只认排在前面的那个（一般是先装的）。/ A missing or disabled provider yields `not-ready`. With two providers, the earlier one wins.
+- 打包时会提示「请核对动态调用的 uses」，确认 `fuyu.uses` 写全了就行。
+
+完整的两插件互调见[示例](../examples/service-call/README.md)。测试里用 `host.serve(RoomV1, 实现)` 扮演提供方，用 `host.emit` 发信号。
+
 ### 带参信号与 AI 会话实时流 / Filtered signals and live AI streams
 
 `TranscriptV1`（`agents.transcript/v1`）和 `ControlV1`（`agents.control/v1`）在 Windows 和 macOS 上完全一致，没有平台不支持的项。运行期需要会话提供方插件已启用；提供方未启用报 `not-ready`，旧提供方未实现新方法报 `unsupported`。
