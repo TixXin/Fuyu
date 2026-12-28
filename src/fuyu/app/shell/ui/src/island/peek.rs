@@ -452,7 +452,7 @@ impl Island {
             self.peek.hovered_item = None;
             self.peek.armed = true;
             if self.peek.open && self.peek.close_at.is_none() {
-                self.peek.close_at = Some(at + peek::LEAVE_MS);
+                self.peek.close_at = Some(at + self.settings.close_delay_ms.max(0.0));
             }
             return;
         }

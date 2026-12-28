@@ -3,7 +3,6 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 pub const ROTATE_MS: f64 = 4_000.0;
-pub const LEAVE_MS: f64 = 220.0;
 pub const DRAWER: f64 = 52.0;
 pub const LEAST_BAR: f64 = 38.0;
 const LEAST_WIDTH: f64 = 400.0;

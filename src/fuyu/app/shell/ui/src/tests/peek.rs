@@ -93,11 +93,12 @@ fn scroll_x(bench: &mut Bench<'_>, at: Point<Pixels>, dx: f32) {
 }
 
 #[gpui::test]
-fn hovering_waits_out_the_delay_keeps_words_still_and_waits_220ms_on_leave(
+fn hovering_waits_out_the_delay_keeps_words_still_and_waits_the_close_delay(
     cx: &mut TestAppContext,
 ) {
     let settings = IslandSettings {
         open_delay_ms: 200.0,
+        close_delay_ms: 200.0,
         ..preview_settings()
     };
     let mut bench = bench_with(cx, settings);
