@@ -4,7 +4,7 @@ use app_kit::{Lang, icon::IconSource, side_shell::ShellStyle};
 use gpui::SharedString;
 use serde::Deserialize;
 
-use super::pages::{ABOUT, PAGES};
+use super::pages::{ABOUT, INSIDE, PAGES};
 use crate::Word;
 
 #[derive(Default, Deserialize)]
@@ -60,7 +60,7 @@ impl SettingsLayout {
         if menu.is_empty() || ids != expected {
             return Err(format!("Use each page once in menu or more, with at least one in menu: {expected:?}"));
         }
-        let known = |id: &String| expected.contains(&id.as_str()) || matches!(id.as_str(), "more" | "empty" | "settings") || id == ABOUT.0;
+        let known = |id: &String| expected.contains(&id.as_str()) || matches!(id.as_str(), "more" | "empty" | "settings") || id == ABOUT.0 || INSIDE.iter().any(|(_, inner)| inner.0 == id);
         if labels.iter().any(|(id, pair)| !known(id) || pair.iter().any(|text| text.trim().is_empty() || text.len() > 256)) {
             return Err("Expected a known id and two non-empty labels [zh, en]".into());
         }

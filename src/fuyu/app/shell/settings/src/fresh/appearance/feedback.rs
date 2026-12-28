@@ -5,10 +5,10 @@ use gpui::{
 };
 
 use super::{
-    Edit, FONT, FreshSettings, Intent, LOOK, LookError, LookUndo, Page, Request, Snapshot, Word,
+    Edit, FONT, FreshSettings, Intent, LookError, LookUndo, Page, Request, Snapshot, Word,
     blocked_by, copy::{Detail, Lines}, enabled, values::Reading,
 };
-use crate::fresh::undo::UndoOf;
+use crate::fresh::{pages::is_tab, undo::UndoOf};
 
 pub(super) enum Outcome {
     Saved(LookUndo),
@@ -237,9 +237,28 @@ impl Page {
     }
 }
 
+impl Page {
+    pub(in crate::fresh) fn has_trouble(&self) -> bool {
+        self.notices.iter().any(|notice| notice.outcome.problem())
+    }
+
+    pub(in crate::fresh) fn said(&self, lang: Lang) -> Option<SharedString> {
+        let notice = self.notices.last().filter(|notice| !notice.outcome.problem())?;
+        let word = if matches!(notice.outcome, Outcome::Undone) { Word::UndoneSetting } else { Word::SavedSetting };
+        Some(format!("{} · {}", notice.title(lang), word.text(lang)).into())
+    }
+}
+
 impl FreshSettings {
+    pub(in crate::fresh) fn undo_look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (page, look) = (&self.appearance, &self.known.look);
+        let Some(notice) = page.notices.iter().rev().find(|notice| page.actions(notice, look).contains(&Action::Undo)) else { return };
+        let expected = page.next_undo(look).map(|at| page.older[at].serial);
+        self.look_action(notice.serial, Action::Undo, expected, window, cx);
+    }
+
     fn look_action(&mut self, serial: u64, action: Action, expected: Option<u64>, window: &mut Window, cx: &mut Context<Self>) {
-        if self.at != LOOK || !self.loaded {
+        if !is_tab(&self.at) || !self.loaded {
             return;
         }
         let page = &mut self.appearance;

@@ -4,7 +4,7 @@ use app_kit::{form::{Form, FormReset, Value}, input::{EditorFocus, editor_focus}
 use gpui::{Context, Entity, SharedString, Window};
 
 use super::{Edit, FreshSettings, LOOK, LookReceipt, Notice, Request, SECONDS};
-use crate::fresh::undo::UndoOf;
+use crate::{Word, fresh::undo::UndoOf};
 
 impl FreshSettings {
     fn editing_seconds(&self, window: &Window, cx: &Context<Self>) -> bool {
@@ -94,6 +94,7 @@ impl FreshSettings {
     ) {
         let reset_failed = receipt.result.is_err() && notice.key == SECONDS
             && edit.as_ref().is_some_and(|edit| edit.value.is_none());
+        let failed = receipt.result.is_err().then_some(if edit.is_some() { Word::NotSaved } else { Word::UndoFailed });
         self.appearance.receive(notice, receipt, edit, &mut self.known.look);
         if self.at == LOOK {
             if reset_failed && self.appearance.typed.is_none() && self.editing_seconds(window, cx)
@@ -102,6 +103,8 @@ impl FreshSettings {
                 window.blur(cx);
             }
             self.fill(window, cx);
+        } else if let Some(word) = failed {
+            self.say_problem(word, "", cx);
         }
     }
 }

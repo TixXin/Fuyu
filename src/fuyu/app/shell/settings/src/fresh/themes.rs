@@ -2,7 +2,6 @@ use std::rc::Rc;
 
 use app_kit::{
     Look, Size, Spec, Theme, Tone,
-    button::Button,
     look_card::{Colors, LookCard, LookWall},
     side_shell::SideShell,
     text::Text,
@@ -90,7 +89,7 @@ impl FreshSettings {
 
     pub(super) fn picture_theme(&self, cx: &App) -> Rc<Theme> {
         let around = Theme::of(cx);
-        let tried = self.tried.filter(|_| self.at == crate::pages::LOOK);
+        let tried = self.tried.filter(|_| self.at == super::pages::THEMES);
         let Some(preset) = tried.or_else(|| PRESETS.iter().find(|preset| self.known.look.shown.wears(preset))) else { return around };
         Rc::new(Theme::new(&Spec {
             look: if preset.shade == Shade::Light { Look::Light } else { Look::Dark },
@@ -105,7 +104,7 @@ impl FreshSettings {
         }))
     }
 
-    fn take_off(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn take_off(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(Worn { look, radius }) = self.worn.pop() else { return };
         put_back(&mut self.known.look.shown, &look);
         self.known.island.corner_radius = radius;
@@ -114,22 +113,6 @@ impl FreshSettings {
         self.fill(window, cx);
         self.reload(cx);
         cx.notify();
-    }
-
-    pub(super) fn theme_feedback(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
-        let keys = self.undo_keys(UndoOf::Theme, cx);
-        if self.worn.is_empty() || keys.is_empty() {
-            return None;
-        }
-        let this = cx.weak_entity();
-        let undo = Button::undo("undo-theme", Word::UndoSetting.shared(theme.lang), keys).on_press(move |window, cx| {
-            let _ = this.update(cx, |this, cx| {
-                this.take_off(window, cx);
-                this.undid(UndoOf::Theme);
-            });
-        });
-        let message = format!("{} · {}", Word::Themes.text(theme.lang), Word::SavedSetting.text(theme.lang));
-        Some(super::body::said("theme-feedback", message.into(), Some(undo), theme))
     }
 
     pub(super) fn themes(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> AnyElement {
@@ -151,10 +134,11 @@ impl FreshSettings {
                     let _ = this.update(cx, |this, cx| this.put_on(preset, window, cx));
                 })
         });
-        let own = worn.is_none().then(|| Text::plain("own", Word::ThemesOwn.shared(lang)).size(Size::S).paint(Tone::Dim));
+        let tip = if worn.is_none() { Word::ThemesOwn } else { Word::ThemesTip };
+        let tip = Text::plain("tip", tip.shared(lang)).size(Size::S).paint(Tone::Dim).lines(1);
         let head = div().w_full().min_h(theme.control_height(Size::S)).flex().items_center().gap(theme.space(Size::M)).px(theme.space(Size::Xs))
             .child(Text::plain("themes", Word::Themes.shared(lang)).size(Size::S).bold(true))
-            .children(own);
+            .child(div().flex_1().min_w_0().child(tip));
         div().w_full().flex().flex_col().gap(theme.space(Size::Xs)).child(head)
             .child(LookWall::new("theme-cards", Word::Themes.shared(lang), columns(window)).cards(cards))
             .into_any_element()

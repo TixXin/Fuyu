@@ -8,7 +8,7 @@
     "sidebar": null,
     "sheet": null
   },
-  "menu": ["home", "general", "look", "behavior", "notices", "shortcuts", "core-plugins", "other-plugins"],
+  "menu": ["home", "general", "behavior", "notices", "shortcuts", "core-plugins", "other-plugins"],
   "more": ["layout", "wings", "desktop", "tray", "network", "providers", "permissions", "backup", "trouble"],
   "labels": {
     "more": ["更多", "More"],

@@ -21,14 +21,16 @@ use crate::{
 pub(super) use index::{Index, asks_to_reset};
 
 pub(super) const HOME: &str = "home";
+pub(super) const THEMES: &str = "themes";
+pub(super) const BAR: &str = "bar";
+pub(super) const MOTION: &str = "motion";
 const PLUGIN: &str = "plugin:";
 pub(super) const CORE: &str = "core-plugins";
 pub(super) const OTHER: &str = "other-plugins";
 type Page = (&'static str, &'static str, Word, &'static [&'static str]);
-pub(super) const PAGES: [Page; 17] = [
+pub(super) const PAGES: [Page; 16] = [
     (HOME, "house", Word::TabHome, &[OVERVIEW]),
     (GENERAL, "sliders-horizontal", Word::TabGeneral, &[GENERAL]),
-    (LOOK, "palette", Word::TabLook, &[LOOK]),
     (BEHAVIOR, "mouse-pointer-click", Word::TabBehavior, &["opening"]),
     (NOTICES, "bell", Word::TabNotices, &[NOTICES]),
     (SHORTCUTS, "keyboard", Word::TabShortcuts, &[SHORTCUTS]),
@@ -45,10 +47,12 @@ pub(super) const PAGES: [Page; 17] = [
     (TROUBLE, "life-buoy", Word::TabTrouble, &[TROUBLE, DEVELOPER]),
 ];
 
-pub(super) const INSIDE: [(&str, Page); 7] = [
-    (LOOK, ("bar", "rectangle-horizontal", Word::TabClosed, &["bar"])),
-    (LOOK, ("panel", "app-window", Word::TabPanel, &["panel"])),
-    (LOOK, ("motion", "sparkles", Word::TabMotion, &["motion"])),
+pub(super) const INSIDE: [(&str, Page); 9] = [
+    (HOME, (THEMES, "palette", Word::Themes, &[])),
+    (HOME, (LOOK, "type", Word::TabPaint, &[LOOK])),
+    (HOME, (BAR, "scaling", Word::TabClosed, &["bar"])),
+    (HOME, (OPEN_PANEL, "scaling", Word::TabPanel, &["panel"])),
+    (HOME, (MOTION, "sparkles", Word::TabMotion, &["motion"])),
     (BEHAVIOR, ("tuck", "panel-top-close", Word::TabTuck, &["tuck"])),
     (BEHAVIOR, ("yielding", "gamepad-2", Word::TabApps, &["yielding"])),
     (BEHAVIOR, (CLOSING, "chevrons-down-up", Word::TabClosing, &["opening"])),
@@ -85,12 +89,23 @@ pub(super) fn is_on_bar(key: &str) -> bool {
     key.strip_prefix(crate::row::PREFIX).is_some_and(|field| field.starts_with("bar_items."))
 }
 
-pub(super) fn is_corner(key: &str) -> bool {
-    key.strip_prefix(crate::row::PREFIX) == Some("corner_radius")
+pub(super) fn moved(key: &str) -> Option<&'static str> {
+    let field = key.strip_prefix(crate::row::PREFIX)?;
+    Some(match field {
+        "corner_radius" => OPEN_PANEL,
+        "shows_more" | "shows_text" | "shows_name" | "text_align" => HOME,
+        "arrows" | "swipe" | "screen" => BEHAVIOR,
+        _ if field.starts_with("gestures.") => BEHAVIOR,
+        _ => return None,
+    })
 }
 
-pub(super) fn is_paging(key: &str) -> bool {
-    matches!(key.strip_prefix(crate::row::PREFIX), Some("arrows" | "swipe"))
+pub(super) fn is_tab(page: &str) -> bool {
+    page == HOME || INSIDE.iter().any(|(above, inner)| *above == HOME && inner.0 == page)
+}
+
+pub(super) fn is_same_place(one: &str, other: &str) -> bool {
+    one == other || is_tab(one) && is_tab(other)
 }
 
 pub(super) fn stays(page: &str, key: &str) -> bool {
@@ -106,6 +121,10 @@ pub(super) fn home_of(old: &str) -> Option<&'static str> {
     let old = crate::pages::find(old)?.id;
     let inner = INSIDE.iter().map(|(_, page)| page);
     PAGES.iter().chain([&ABOUT]).chain(inner).find(|page| page.3.contains(&old)).map(|page| page.0)
+}
+
+pub(super) fn home_of_field(old: &str, key: &str) -> Option<&'static str> {
+    if is_placed_at_home(key) { Some(HOME) } else { moved(key).or_else(|| home_of(old)) }
 }
 
 pub(super) fn sources(id: &str) -> &'static [&'static str] {
@@ -146,6 +165,7 @@ pub(super) fn above(page: &str, cards: &[Card]) -> Option<&'static str> {
 }
 
 pub(super) fn trail(page: &str, cards: &[Card], lang: Lang, layout: &SettingsLayout) -> Vec<(SharedString, SharedString)> {
+    let page = if is_tab(page) { HOME } else { page };
     let mut trail = vec![(HOME.into(), layout.label("settings", Word::Settings, lang))];
     trail.extend(above(page, cards).map(|above| (above.into(), title(above, cards, lang, layout))));
     trail.push((page.to_owned().into(), title(page, cards, lang, layout)));

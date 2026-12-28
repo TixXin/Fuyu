@@ -25,7 +25,7 @@ mod page_return;
 mod peek;
 mod paging;
 mod picture;
-pub use picture::PictureSpots;
+pub use picture::{PictureSize, PictureSpots, wear_size};
 mod reading;
 mod resize;
 mod said;
@@ -461,7 +461,7 @@ impl Island {
         self.settings.expanded_scale * f64::from(self.picture_share())
     }
 
-    pub(crate) fn panel_size(&self) -> PanelSize {
+    fn panel_wanted(&self) -> PanelSize {
         let shared_with = self.settings.same_size_everywhere.then(|| self.size_key());
         let sizes = PageSizes {
             panel: self.settings.panel,
@@ -469,7 +469,11 @@ impl Island {
             shared_with: shared_with.as_deref(),
         };
         let declared = self.active_entry().and_then(|page| page.height);
-        let wanted = sizes.of(self.active.as_deref().unwrap_or_default(), declared);
+        sizes.of(self.active.as_deref().unwrap_or_default(), declared)
+    }
+
+    pub(crate) fn panel_size(&self) -> PanelSize {
+        let wanted = self.panel_wanted();
         let scale = self.panel_scale();
         PanelSize {
             width: (wanted.width * scale)

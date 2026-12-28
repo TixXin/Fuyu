@@ -205,7 +205,7 @@ impl FreshSettings {
         if !hidden {
             heard.push(cx.observe_window_activation(window, |this, window, cx| {
                 if this.loaded && window.is_window_active()
-                    && matches!(this.at.as_ref(), pages::HOME | crate::pages::GENERAL | crate::pages::LOOK | crate::pages::NOTICES | crate::pages::LAYOUT)
+                    && (pages::is_tab(&this.at) || matches!(this.at.as_ref(), crate::pages::GENERAL | crate::pages::NOTICES | crate::pages::LAYOUT))
                 {
                     this.reload(cx);
                 }
@@ -342,6 +342,7 @@ impl FreshSettings {
         let before = from.map_or_else(|| self.at.clone(), SharedString::from);
         let parent = if self.at == to { from } else { pages::above(&to, &self.known.facts.cards) };
         let after = parent.map_or_else(|| to.clone(), SharedString::from);
+        let stays = pages::is_tab(&self.at) && pages::is_tab(&to);
         if self.at != to {
             self.close_review(cx);
             if self.at == pages::HOME {
@@ -350,19 +351,25 @@ impl FreshSettings {
             let deeper = f32::from(u8::from(after != to)) - f32::from(u8::from(before != self.at));
             self.send_typed(window, cx);
             self.appearance.leave();
-            self.worn.clear();
             self.show_tried(None, cx);
-            self.leave_topic();
+            self.leave_topic(stays);
+            self.stage.drop_pull(cx);
             self.pending_scroll = None;
             self.wanted = None;
             self.origin = parent.filter(|&page| self.at == page);
             let left = std::mem::replace(&mut self.at, to);
-            self.trail.left((left, origin));
-            self.left_page();
+            if !stays {
+                self.worn.clear();
+                self.trail.left((left, origin));
+                self.left_page();
+            }
             self.restoration_page(cx);
             self.look_at_apps();
             self.problem = None;
-            self.arrive.start(deeper, cx);
+            if !stays {
+                self.arrive.start(deeper, cx);
+            }
+            self.stage.stays = stays;
             self.scroll = ScrollHandle::new();
             if self.at == pages::HOME {
                 self.sync_home(window, cx);
@@ -415,7 +422,7 @@ impl FreshSettings {
     }
 
     fn up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(above) = self.parent() {
+        if let Some(above) = self.parent().filter(|_| !pages::is_tab(&self.at)) {
             self.enter(above.into(), window, cx);
             cx.stop_propagation();
         }
@@ -485,7 +492,7 @@ impl FreshSettings {
         let lang = theme.lang;
         let cards = &self.known.facts.cards;
         match self.at.as_ref() {
-            pages::HOME => return self.home(theme, window, cx),
+            page if pages::is_tab(page) => return self.home(theme, window, cx),
             pages::CORE => return self.plugin_list(true, lang, window, cx),
             pages::OTHER => return self.plugin_list(false, lang, window, cx),
             _ => {}

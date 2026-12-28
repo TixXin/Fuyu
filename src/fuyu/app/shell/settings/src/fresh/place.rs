@@ -62,9 +62,10 @@ impl FreshSettings {
                 self.show(Panel::Changed, window, cx);
                 return;
             }
+            Target::Page(old) if crate::pages::find(old).is_some_and(|page| page.id == crate::pages::LOOK) => (pages::THEMES.to_owned(), None),
             Target::Page(old) => (pages::home_of(old).unwrap_or(pages::HOME).to_owned(), None),
             Target::Field { page, plugin, key } => {
-                let page = plugin.as_ref().map_or_else(|| pages::home_of(page).unwrap_or(pages::HOME).to_owned(), |plugin| pages::plugin_page(plugin));
+                let page = plugin.as_ref().map_or_else(|| pages::home_of_field(page, key).unwrap_or(pages::HOME).to_owned(), |plugin| pages::plugin_page(plugin));
                 (page, Some(key.clone()))
             }
         };

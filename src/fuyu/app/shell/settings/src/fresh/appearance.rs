@@ -15,7 +15,7 @@ use gpui::{AppContext, Context, Entity, SharedString, Subscription, Window};
 
 use self::feedback::{Notice, Outcome};
 use self::values::Intent;
-use super::{FreshSettings, undo::MOST};
+use super::{FreshSettings, pages::is_tab, undo::MOST};
 use crate::{
     LookError, LookReceipt, LookSave, LookSnapshot, LookUndo, Source, Word, look,
     pages::LOOK, window::writes::Write,
@@ -306,6 +306,9 @@ impl FreshSettings {
     }
 
     pub(super) fn look_moved(&mut self, form: Entity<Form>, event: &FormMoved, cx: &mut Context<Self>) {
+        if form == self.form && is_tab(&self.at) {
+            self.size_moved(event, cx);
+        }
         if form == self.form && self.at == LOOK && let Some(snapshot) = self.appearance.registered.get(&event.key) {
             let value = Value::Number(event.value);
             if form.read(cx).value(&event.key).as_ref() == Some(&value)
@@ -346,7 +349,7 @@ impl FreshSettings {
 
     fn save_look(&mut self, mut request: Request, window: &mut Window, cx: &mut Context<Self>) {
         let key = request.key();
-        if self.at != LOOK || !self.loaded || self.appearance.reading.get() || self.appearance.pending.contains(key) {
+        if !is_tab(&self.at) || !self.loaded || self.appearance.reading.get() || self.appearance.pending.contains(key) {
             return;
         }
         self.changes += 1;
@@ -382,6 +385,7 @@ impl FreshSettings {
                     this.form.update(cx, |form, cx| form.point(key, Some(scroll), cx));
                 }
                 this.panels.look_again(&this.known, cx);
+                cx.notify();
             },
             window,
             cx,
