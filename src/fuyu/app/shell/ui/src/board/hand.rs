@@ -41,6 +41,10 @@ pub(super) struct Hand {
 }
 
 impl Hand {
+    pub(super) fn cancel_press(&mut self) {
+        self.press = None;
+    }
+
     pub fn carried(&self) -> Option<&str> {
         self.carry.as_ref().map(|carry| carry.id.as_str())
     }
@@ -148,7 +152,7 @@ impl Board {
         };
         let far = (pointer.0 - press.at.0).hypot(pointer.1 - press.at.1) > SLOP;
         if !is_down || far && press.hold.is_some() {
-            self.hand.press = None;
+            self.hand.cancel_press();
         } else if far && let Some(press) = self.hand.press.take() {
             self.pick_up(press.id, press.grip, pointer, press.at, cx);
         }
