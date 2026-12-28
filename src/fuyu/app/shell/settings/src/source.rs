@@ -444,6 +444,18 @@ pub trait Source: Send + Sync + 'static {
         crate::FreshFacts::read_only(self.facts())
     }
 
+    fn fresh_facts_with_switches(&self) -> (crate::FreshFacts, crate::PluginSwitches) {
+        (self.fresh_facts(), crate::PluginSwitches::default())
+    }
+
+    fn apply_plugin_switch(
+        &self,
+        _expected: &app_kernel::SwitchSnapshot,
+        _action: app_kernel::SwitchAction,
+    ) -> crate::SwitchTask {
+        Box::pin(async { Err(app_kernel::SwitchError::Unavailable) })
+    }
+
     fn patch_plugin(
         &self,
         _plugin: &str,
