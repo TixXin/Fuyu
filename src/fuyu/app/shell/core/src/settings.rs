@@ -1,5 +1,6 @@
 mod language;
 mod look;
+mod material;
 mod themes;
 mod tuck;
 
@@ -31,6 +32,7 @@ use crate::{
 };
 
 pub use language::Language;
+pub use material::Material;
 pub use themes::{PRESETS, Preset};
 pub use look::{
     DIM_OPACITY_RANGE, DIM_SECONDS_RANGE, FONT_SCALE_RANGE, Face, ISLAND_OPACITY_RANGE,

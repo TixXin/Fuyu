@@ -193,7 +193,7 @@ impl FreshSettings {
     pub(super) fn note_typed(&mut self, form: &Entity<Form>, event: &FormTyped, window: &mut Window, cx: &mut Context<Self>) {
         if form != &self.form { return; }
         if event.key == super::appearance::SECONDS {
-            if self.at == old::LOOK {
+            if pages::is_look(&self.at) {
                 self.appearance.typed(event, &self.known.look);
             }
             return;
@@ -214,7 +214,7 @@ impl FreshSettings {
     }
 
     pub(super) fn send_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.at == old::LOOK {
+        if pages::is_look(&self.at) {
             self.send_look_typed(window, cx);
         }
         self.send_plugin_typed(window, cx);

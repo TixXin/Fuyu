@@ -64,6 +64,9 @@ impl Rescue {
         cx.update(|cx| self.settings.show(Target::Page(TROUBLE), cx));
         let picking = Picking::default();
         while let Some(event) = self.inbox.next().await {
+            if super::tray::ask_quit(&event, &self.settings, cx) {
+                continue;
+            }
             if let Some(end) = ending(&event) {
                 self.restart.want(match end {
                     Ending::Quit => None,

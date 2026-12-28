@@ -60,7 +60,7 @@ export type DshWallet = {
 
 export type WorkbuddyEdition = "cn" | "ai";
 
-export type BalanceState = "ready" | "notRunning" | "notConnected" | "signedOut" | "accessDenied" | "rateLimited" | "unrecognized" | "untrusted" | "unreported" | "failed";
+export type BalanceState = "ready" | "saved" | "notRunning" | "notConnected" | "signedOut" | "accessDenied" | "rateLimited" | "unrecognized" | "untrusted" | "unreported" | "failed";
 
 export type BalanceParts = { base: number; gift: number; purchased: number; reward: number };
 

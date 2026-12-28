@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{App, Context, ElementId, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, transparent_black};
 
-use crate::{control::{Choose, Lettered, by_keyboard, plain_key, step_index}, icon::Icon, popup::{notify_later, watch_bounds}, theme::{Size, Theme, Tone, lively, unit}, tween::Tween};
+use crate::{control::{Choose, Lettered, Tip, by_keyboard, plain_key, step_index}, icon::Icon, popup::{notify_later, watch_bounds}, theme::{Size, Theme, Tone, lively, unit}, tween::Tween};
 
 const AROUND: f32 = 3.0;
 
@@ -20,6 +20,7 @@ pub struct TabPill {
     parts: Vec<Part>,
     picked: SharedString,
     icons: bool,
+    words: bool,
     on_pick: Option<Choose<SharedString>>,
 }
 
@@ -57,7 +58,7 @@ impl Measured {
 
 impl TabPill {
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>) -> Self {
-        Self { id: id.into(), name: name.into(), parts: Vec::new(), picked: SharedString::default(), icons: true, on_pick: None }
+        Self { id: id.into(), name: name.into(), parts: Vec::new(), picked: SharedString::default(), icons: true, words: true, on_pick: None }
     }
 
     pub fn tab(mut self, id: impl Into<SharedString>, label: impl Into<SharedString>, icon: &'static str) -> Self {
@@ -75,6 +76,11 @@ impl TabPill {
         self
     }
 
+    pub const fn words(mut self, words: bool) -> Self {
+        self.words = words;
+        self
+    }
+
     pub fn on_pick(mut self, pick: impl Fn(SharedString, &mut Window, &mut App) + 'static) -> Self {
         self.on_pick = Some(Rc::new(pick));
         self
@@ -83,7 +89,7 @@ impl TabPill {
 
 impl RenderOnce for TabPill {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, name, parts, picked, icons, on_pick } = self;
+        let Self { id, name, parts, picked, icons, words, on_pick } = self;
         let theme = Theme::of(cx);
         let colors = theme.colors;
         let count = parts.len();
@@ -153,8 +159,9 @@ impl RenderOnce for TabPill {
                     .sized(&theme, Size::M)
                     .when(!on, |made| made.text_color(colors.dim).hover(move |style| style.text_color(colors.text)))
                     .child(watch_bounds(move |bounds, cx| seen.update(cx, |seen, cx| seen.saw(index, bounds.size.width, cx))))
-                    .children(icons.then(|| Icon::new(part.icon).size(Size::S).paint(if on { Tone::Plain } else { Tone::Dim })))
-                    .child(part.label)
+                    .children((icons || !words).then(|| Icon::new(part.icon).size(Size::S).paint(if on { Tone::Plain } else { Tone::Dim })))
+                    .children(words.then(|| part.label.clone()))
+                    .when(!words, |made| made.tip(part.label, &theme))
                     .when_some(pick.filter(|_| !on), |made, pick| made.on_click(move |_, window, cx| pick(id.clone(), window, cx)))
             }))
     }

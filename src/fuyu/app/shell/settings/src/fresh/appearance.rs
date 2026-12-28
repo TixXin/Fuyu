@@ -15,10 +15,10 @@ use gpui::{AppContext, Context, Entity, SharedString, Subscription, Window};
 
 use self::feedback::{Notice, Outcome};
 use self::values::Intent;
-use super::{FreshSettings, pages::is_tab, undo::MOST};
+use super::{FreshSettings, pages::{is_look, is_tab}, undo::MOST};
 use crate::{
     LookError, LookReceipt, LookSave, LookSnapshot, LookUndo, Source, Word, look,
-    pages::LOOK, window::writes::Write,
+    window::writes::Write,
 };
 
 const RELOAD: &str = "reload-look";
@@ -145,6 +145,10 @@ pub(super) struct Page {
 }
 
 impl Page {
+    pub(super) fn system_accent(&self) -> Option<u32> {
+        self.comfort?.accent
+    }
+
     pub(super) fn new(hidden: bool) -> Self {
         Self { hidden, ..Self::default() }
     }
@@ -273,7 +277,7 @@ impl Page {
 
 impl FreshSettings {
     pub(super) fn prepare_appearance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.at != LOOK || !self.loaded || self.known.look.raw.is_err() {
+        if !is_look(&self.at) || !self.loaded || self.known.look.raw.is_err() {
             return;
         }
         if self.appearance.hidden {
@@ -298,7 +302,7 @@ impl FreshSettings {
                     this.appearance.fonts = Some(fonts);
                 }
                 this.appearance.listing = false;
-                if changed && this.at == LOOK {
+                if changed && is_look(&this.at) {
                     this.fill(window, cx);
                 }
             });
@@ -309,7 +313,7 @@ impl FreshSettings {
         if form == self.form && is_tab(&self.at) {
             self.size_moved(event, cx);
         }
-        if form == self.form && self.at == LOOK && let Some(snapshot) = self.appearance.registered.get(&event.key) {
+        if form == self.form && is_look(&self.at) && let Some(snapshot) = self.appearance.registered.get(&event.key) {
             let value = Value::Number(event.value);
             if form.read(cx).value(&event.key).as_ref() == Some(&value)
                 && self.appearance.moving.get(&event.key).is_some_and(|start| {
@@ -340,7 +344,7 @@ impl FreshSettings {
     }
 
     fn reload_look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.at == LOOK && !self.appearance.reading.get() && self.appearance.pending.is_empty() {
+        if is_look(&self.at) && !self.appearance.reading.get() && self.appearance.pending.is_empty() {
             self.appearance.rechecking = true;
             self.reload(cx);
             self.fill(window, cx);
@@ -379,7 +383,7 @@ impl FreshSettings {
                 let reveal = receipt.result.is_ok() && this.appearance.reveal == Some(serial) && this.scroll.offset() == offset;
                 let row = notice.key.clone();
                 this.receive_look(notice, receipt, edit, window, cx);
-                if this.at == LOOK && reveal && this.known.look.shown.idle_dim {
+                if is_look(&this.at) && reveal && this.known.look.shown.idle_dim {
                     let key = if row == IDLE { SECONDS.into() } else { row };
                     let scroll = this.scroll.clone();
                     this.form.update(cx, |form, cx| form.point(key, Some(scroll), cx));

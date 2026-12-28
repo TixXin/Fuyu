@@ -40,6 +40,10 @@ impl Helper for Help {
         self.log.clone()
     }
 
+    fn request_quit(&self) -> bool {
+        self.events.unbounded_send(Event::Moment(app_shell_native::Moment::AskedToClose)).is_ok()
+    }
+
     fn reopen(&self, how: Reopen) {
         drop(self.events.unbounded_send(Event::Reopen(how)));
     }

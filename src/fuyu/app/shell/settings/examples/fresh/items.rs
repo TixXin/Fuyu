@@ -176,7 +176,7 @@ pub fn seed(scene: &str, kept: &Preferences) -> Result<(), String> {
                 saved.push(Placement { in_more: true, ..Placement::new(&samples(scene)[1].key(), Zone::Left) });
             }
         }
-        "rich" | "home-rich" | "look" | "themes" | "bar" | "panel" | "motion" => saved = arrangement(),
+        "look-clear" | "look-matte" | "look-frosted" | "look-liquid" | "rich" | "home-rich" | "look" | "text" | "bar" | "panel" | "motion" | "behavior" => saved = arrangement(),
         "home-hidden" => {
             saved.extend(samples(scene).iter().map(|sample| Placement {
                 hidden: true, ..Placement::new(&sample.key(), Zone::Left)

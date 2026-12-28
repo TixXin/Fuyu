@@ -31,7 +31,7 @@ export async function checkWorkbuddyBalance(check: (condition: unknown, message:
   const toggle = () => row()!.querySelector<HTMLInputElement>("input[type=checkbox], [role=switch]")!;
   const isOn = () => toggle().checked ?? toggle().getAttribute("aria-checked") === "true";
   check(row() && isOn(), "「显示 WorkBuddy 可用积分」默认开着");
-  check(["连接密钥", "不读取你的登录令牌", "手机上加密存一份", "能读用量的也看得到", "不是 WorkBuddy 公开的接口", "可能失效", "不符合它的用户协议", "封号甚至注销账号", "立刻不再连接"].every((part) => row()?.textContent?.includes(part)), `风险直接写在开关下面，不藏在气泡里：${row()?.textContent}`);
+  check(["连接密钥", "不读取你的登录令牌", "在这台电脑上存一份", "超过 24 小时不再用", "存的那份也删掉", "手机上加密存一份", "能读用量的也看得到", "不是 WorkBuddy 公开的接口", "可能失效", "不符合它的用户协议", "封号甚至注销账号", "立刻不再连接"].every((part) => row()?.textContent?.includes(part)), `风险直接写在开关下面，不藏在气泡里：${row()?.textContent}`);
   check(asked() === 0, "只看设置页不去问 WorkBuddy");
 
   const probe = createRoot(document.createElement("div"));

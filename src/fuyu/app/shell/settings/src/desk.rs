@@ -14,7 +14,6 @@ pub(crate) mod plugin_switch;
 mod plugin_state;
 pub(crate) mod save_issues;
 mod secrets;
-mod theme_edit;
 
 pub use bar_items::{BarMove, BarMoveReceipt};
 pub use behavior_edit::{BehaviorError, BehaviorReceipt, BehaviorRetry, BehaviorSave, BehaviorSnapshot, BehaviorUndo};
@@ -24,7 +23,6 @@ pub use look_edit::{LookError, LookReceipt, LookSave, LookSnapshot, LookUndo};
 pub use notice_edit::{NoticeSnapshot, NoticeSourceState};
 pub use notice_edit::{NoticeReceipt, NoticeSeconds};
 pub use secrets::{PluginSecrets, SecretError};
-pub use theme_edit::{ThemeError, ThemeReceipt, ThemeRequest, ThemeSave, ThemeSnapshot, ThemeUndo};
 
 use std::{
     path::{Component, Path, PathBuf},
@@ -786,6 +784,10 @@ impl Source for Desk {
     fn copy_unrecorded(&self, text: &str) -> bool {
         self.helper()
             .is_some_and(|helper| helper.copy_unrecorded(text))
+    }
+
+    fn request_quit(&self) -> bool {
+        self.helper().is_some_and(|helper| helper.request_quit())
     }
 
     fn reopen(&self, how: Reopen) -> Result<(), String> {

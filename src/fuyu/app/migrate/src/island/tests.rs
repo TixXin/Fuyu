@@ -138,3 +138,11 @@ fn a_bar_never_arranged_brings_nothing() {
         assert_eq!(super::bar::changed(&old), None, "{old}");
     }
 }
+
+#[test]
+fn old_glass_becomes_the_nearest_material() {
+    for (backdrop, blur, material) in [("native", 24, "frosted"), ("native", 12, "liquid"), ("wallpaper", 22, "matte"), ("none", 24, "clear")] {
+        let old = json!({ "appearanceMode": "liquidGlass", "glassBackdrop": backdrop, "glassBlur": blur, "glassIntensity": 38, "opacity": 80 });
+        assert_eq!(Value::Object(changed(&old, &Value::Null).look), json!({ "material": material, "opacity": 0.38 }));
+    }
+}

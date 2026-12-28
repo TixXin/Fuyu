@@ -80,7 +80,7 @@ words! {
     TabGeneral: "通用", "General";
     TabLook: "外观", "Appearance";
     TabItems: "组件", "Items";
-    TabPaint: "颜色和文字", "Colors and text";
+    TabText: "文字", "Text";
     TabSize: "大小", "Size";
     TabGroup: "浮屿的设置", "Settings of Fuyu";
     LookColors: "岛的颜色", "Island colors";
@@ -210,7 +210,9 @@ words! {
     ServiceOpen: "去看看", "Open";
     PartnerOff: "停着。打开它，两个就能一起用", "Off. Turn it on to use them together";
     PartnerNone: "还没装能提供它的插件", "No installed plugin provides it";
-    Themes: "主题", "Themes";
+    Themes: "配色", "Colors";
+    Materials: "材质", "Material";
+    MaterialsTip: "岛的底是实的，还是透出后面", "Whether the island is solid or shows what is behind it";
     ThemesTip: "鼠标停上去先试穿，点一下换上", "Point at one to try it on, click to wear it";
     ThemesOwn: "现在是你自己调的", "Now showing your own mix";
     TabBackup: "备份", "Backups";
@@ -262,6 +264,11 @@ words! {
     BackupUnknown: "没等到结果，看看列表里有没有多一份", "No answer came back. Check whether the list has a new one";
     BackupFailed: "没有做成", "It did not work";
     TabAbout: "关于", "About";
+    QuitAsk: "确定退出浮屿吗？", "Quit Fuyu?";
+    QuitConfirm: "确认退出", "Confirm Quit";
+    QuitCancel: "取消", "Cancel";
+    QuitFuyu: "退出浮屿", "Quit Fuyu";
+    QuitUnavailable: "暂时无法退出浮屿，请稍后重试", "Couldn’t quit Fuyu. Try again later.";
     PanelMenu: "菜单", "Menu";
     PanelSearch: "搜索", "Search";
     PanelChanged: "改过的设置", "Changed settings";

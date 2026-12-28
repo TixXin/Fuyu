@@ -90,7 +90,7 @@ const HELP = new Set(["--help", "-h"]);
 const IDLE_ABORT_EXIT = 124;
 const RETRY_ON_IDLE = new Set(["verify", "build:exe", "test:regression"]);
 
-export function run(argv, env = process.env, { afterJob = () => pruneMainTarget({ quiet: true }), spawn = spawnSync, log = console.log, remote = runRemote, macHealth = null, hostOf = remoteConfig, releaseOf = releaseJob, room = makeRoom } = {}) {
+export function run(argv, env = process.env, { afterJob = () => pruneMainTarget({ quiet: true, onlyWhenDue: true }), spawn = spawnSync, log = console.log, remote = runRemote, macHealth = null, hostOf = remoteConfig, releaseOf = releaseJob, room = makeRoom } = {}) {
   const split = argv.indexOf("--");
   if (argv.slice(0, split === -1 ? 1 : split).some((arg) => HELP.has(arg))) {
     log(USAGE);
@@ -207,7 +207,7 @@ export function run(argv, env = process.env, { afterJob = () => pruneMainTarget(
     return result.status ?? 1;
   } finally {
     try {
-      afterJob();
+      if (!isRegression(command)) afterJob();
     } finally {
       release();
       endPass?.();

@@ -39,7 +39,6 @@ pub use desk::island_edit::{IslandEdit, IslandError, IslandFailures, IslandSnaps
 pub use desk::{LoginOutcome, LoginReceipt, LoginRequest, LoginSaves};
 pub use desk::{BehaviorError, BehaviorReceipt, BehaviorRetry, BehaviorSave, BehaviorSnapshot, BehaviorUndo};
 pub use desk::{LookError, LookReceipt, LookSave, LookSnapshot, LookUndo};
-pub use desk::{ThemeError, ThemeReceipt, ThemeRequest, ThemeSave, ThemeSnapshot, ThemeUndo};
 pub use desk::{NoticeSnapshot, NoticeSourceState};
 pub use desk::{NoticeReceipt, NoticeSeconds};
 pub use desk::{PluginSecrets, SecretError};
@@ -53,7 +52,7 @@ pub use desk::save_issues::{
     NoticeAction, NoticeChange, NoticeCompletion, NoticeRecord, NoticeRequest, NoticeValue,
 };
 pub use desk::save_issues::{PluginCompletion, PluginRequest, PluginSaveRecord};
-pub use fresh::{FreshSettings, SettingsLayout, SettingsPlace, OpenFresh, open_fresh};
+pub use fresh::{FreshSettings, SettingsLayout, SettingsPlace, OpenFresh, open_fresh, quit_prompt};
 pub use mac::MacSettings;
 pub use pages::{
     DEVELOPER, LAYOUT, MARKET, PLUGIN_SETTINGS, PLUGINS, PROVIDERS, SHORTCUTS, TRAY, TROUBLE,

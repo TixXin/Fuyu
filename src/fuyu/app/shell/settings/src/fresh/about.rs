@@ -1,13 +1,17 @@
 use app_kit::{
-    Lang, Size, Theme, Tone,
+    Lang, Size, Theme, Tip, Tone,
     button::{Button, ButtonStyle},
     entry::Entry,
     icon::{Icon, IconSource},
+    popover::Popover,
     stack::{Fill, Stack},
     text::Text,
     unit,
 };
-use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div};
+use gpui::{
+    AnyElement, App, Context, InteractiveElement, IntoElement, ParentElement,
+    Role, SharedString, StatefulInteractiveElement, Styled, WeakEntity, Window, div,
+};
 
 use super::FreshSettings;
 use crate::{Last, News, Stage, Word, updates};
@@ -35,7 +39,85 @@ fn state(news: Option<&News>, lang: Lang) -> (SharedString, Tone) {
     }
 }
 
+pub(super) fn quit_button(this: WeakEntity<FreshSettings>, cx: &App) -> impl IntoElement + use<> {
+    let theme = Theme::of(cx);
+    let (colors, lang) = (theme.colors, theme.lang);
+    let name = Word::QuitFuyu.shared(lang);
+    div()
+        .id("quit-fuyu")
+        .role(Role::Button)
+        .aria_label(name.clone())
+        .focusable()
+        .tab_stop(true)
+        .size_full()
+        .rounded(unit(8.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_color(colors.dim)
+        .cursor_pointer()
+        .focus_visible(move |style| style.border_1().border_color(colors.focus))
+        .hover(move |style| style.bg(colors.danger).text_color(colors.on_danger))
+        .tip(name, &theme)
+        .on_click(move |_, _, cx| {
+            cx.stop_propagation();
+            let _ = this.update(cx, FreshSettings::ask_quit);
+        })
+        .child(Icon::new("power").size(Size::S))
+}
+
+pub fn quit_prompt(theme: &Theme, answer: impl Fn(bool, &mut Window, &mut App) + Clone + 'static) -> AnyElement {
+    let lang = theme.lang;
+    let cancel = answer.clone();
+    let cancel = Button::new("cancel-quit", Word::QuitCancel.shared(lang))
+        .on_press(move |window, cx| cancel(false, window, cx));
+    let confirm = Button::new("confirm-quit", Word::QuitConfirm.shared(lang))
+        .style(ButtonStyle::Primary)
+        .tone(Tone::Danger)
+        .on_press(move |window, cx| answer(true, window, cx));
+    div().flex().flex_col().gap(theme.space(Size::Xl))
+        .child(Text::plain("quit-title", Word::QuitAsk.shared(lang)).size(Size::L).bold(true))
+        .child(div().flex().flex_wrap().justify_end().gap(theme.space(Size::S)).child(cancel).child(confirm))
+        .into_any_element()
+}
+
 impl FreshSettings {
+    pub fn ask_quit(&mut self, cx: &mut Context<Self>) {
+        self.asking_quit = true;
+        cx.notify();
+    }
+
+    pub(super) fn quit_dialog(&self, lang: Lang, cx: &Context<Self>) -> Popover {
+        let view = cx.weak_entity();
+        let dismiss = view.clone();
+        Popover::middle("quit-dialog", self.asking_quit, move |_, cx| {
+            let view = view.clone();
+            quit_prompt(&Theme::of(cx), move |confirmed, _, cx| {
+                let _ = view.update(cx, |this, cx| {
+                    if !this.asking_quit {
+                        return;
+                    }
+                    this.close_quit_dialog(cx);
+                    if confirmed && !this.source.request_quit() {
+                        this.say_problem(Word::NotDone, Word::QuitUnavailable.text(lang), cx);
+                    }
+                });
+            })
+        })
+        .name(Word::QuitAsk.shared(lang))
+        .own_shortcuts()
+        .on_open(move |open, _, cx| {
+            if !open {
+                let _ = dismiss.update(cx, |this, cx| this.close_quit_dialog(cx));
+            }
+        })
+    }
+
+    fn close_quit_dialog(&mut self, cx: &mut Context<Self>) {
+        self.asking_quit = false;
+        cx.notify();
+    }
+
     pub(super) fn about_head(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let news = self.known.facts.updates.as_ref();

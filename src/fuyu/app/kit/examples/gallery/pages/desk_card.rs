@@ -1,4 +1,4 @@
-use app_kit::{Theme, desk_card::{DeskCard, Wall}, unit};
+use app_kit::{Theme, desk_card::{DeskCard, Wall}, tab_pill::TabPill, unit};
 use gpui::{App, AppContext, IntoElement, ParentElement, SharedString, Styled, Window, div};
 
 use super::{State, say, state};
@@ -25,6 +25,12 @@ pub fn states(_: &mut Window, cx: &mut App) -> Vec<State> {
                         cx.notify();
                     });
                 })
+        }),
+        state("a row of tabs and an open hint at the foot", |_, cx| {
+            let (one, two) = (say(cx, "组件", "Items"), say(cx, "主题", "Themes"));
+            DeskCard::new("foot", say(cx, "桌面", "Desktop"), 160.0)
+                .foot(move |_, _, _| TabPill::new("tabs", one.clone()).tab("one", one, "layout-grid").tab("two", two, "palette").picked("one").into_any_element())
+                .hint(say(cx, "点岛收起", "Click the island to close it"), true)
         }),
         state("the wallpaper is still being read", |_, cx| DeskCard::new("coming", say(cx, "桌面", "Desktop"), 120.0).wall(Wall::Coming)),
     ]

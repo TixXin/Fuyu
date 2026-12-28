@@ -4,9 +4,10 @@ use gpui::TestAppContext;
 use serde_json::json;
 
 use super::*;
-use crate::{Desk, fresh::{OpenFresh, SettingsLayout, known::Known, pages}, pages::GENERAL};
+use crate::{Desk, fresh::{OpenFresh, SettingsLayout, known::Known, pages}, pages::{GENERAL, LOOK}};
 
 const SIZE: &str = "look/font_scale";
+const WHOLE: &str = "look/island_opacity";
 
 #[test]
 fn a_bad_field_blocks_only_that_row_and_an_unreadable_group_has_no_edits() {
@@ -19,7 +20,7 @@ fn a_bad_field_blocks_only_that_row_and_an_unreadable_group_has_no_edits() {
     assert!(!page.editable(SIZE, &known.look));
     assert!(page.editable("look/opacity", &known.look));
     for lang in [Lang::Zh, Lang::En] {
-        let groups = page.sections(&known.look, lang);
+        let groups = page.sections(&known.look, pages::TEXT, lang);
         let fields = &groups[0].fields;
         assert_eq!(fields[0].key, SIZE);
         assert!(matches!(fields[0].control, Control::Button { .. }));
@@ -29,10 +30,10 @@ fn a_bad_field_blocks_only_that_row_and_an_unreadable_group_has_no_edits() {
     }
     kept.set("look", &json!("wrong")).unwrap();
     let known = Known::read(&desk);
-    let fields: Vec<_> = page.sections(&known.look, Lang::Zh).into_iter().flat_map(|group| group.fields).collect();
+    let fields: Vec<_> = page.sections(&known.look, LOOK, Lang::Zh).into_iter().flat_map(|group| group.fields).collect();
     assert_eq!(fields.len(), 1);
     assert!(matches!(fields[0].control, Control::Button { .. }));
-    assert!(known.look.index_sections(Lang::En).is_empty());
+    assert!(known.look.index_sections(LOOK, Lang::En).is_empty());
 }
 
 #[test]
@@ -127,17 +128,17 @@ fn moving_does_not_save_and_an_external_change_during_a_drag_survives_navigation
     cx.run_until_parked();
     view.update_in(cx, |view, window, cx| {
         view.go(LOOK.into(), window, cx);
-        for value in [110.0, 120.0, 125.0] {
-            view.form.update(cx, |_, cx| cx.emit(FormMoved { key: SIZE.into(), value }));
+        for value in [70.0, 60.0, 55.0] {
+            view.form.update(cx, |_, cx| cx.emit(FormMoved { key: WHOLE.into(), value }));
         }
     });
     cx.run_until_parked();
     assert_eq!(kept.get::<serde_json::Value>("look").unwrap(), None);
-    kept.set("look", &json!({"font_scale": 0.85, "idle_dim": true})).unwrap();
+    kept.set("look", &json!({"island_opacity": 0.85, "idle_dim": true})).unwrap();
     view.update_in(cx, |view, _, cx| view.reload(cx));
     cx.run_until_parked();
     view.update_in(cx, |view, window, cx| {
-        for (key, value) in [(SIZE, 125.0), ("look/opacity", 65.0)] {
+        for (key, value) in [(WHOLE, 55.0), ("look/opacity", 65.0)] {
             view.body_event(&FormEvent::Change { key: key.into(), value: Value::Number(value) }, window, cx);
         }
         view.go(GENERAL.into(), window, cx);
@@ -145,14 +146,14 @@ fn moving_does_not_save_and_an_external_change_during_a_drag_survives_navigation
     cx.run_until_parked();
     view.update_in(cx, |view, window, cx| {
         assert_eq!(view.at, GENERAL);
-        assert_eq!(view.form.read(cx).value(SIZE), None);
+        assert_eq!(view.form.read(cx).value(WHOLE), None);
         view.go(LOOK.into(), window, cx);
-        assert_eq!(view.form.read(cx).value(SIZE), Some(Value::Number(85.0)));
-        assert!(view.appearance.notices.iter().any(|notice| notice.key == SIZE
+        assert_eq!(view.form.read(cx).value(WHOLE), Some(Value::Number(85.0)));
+        assert!(view.appearance.notices.iter().any(|notice| notice.key == WHOLE
             && matches!(notice.outcome, Outcome::Error(LookError::Conflict))));
         assert_eq!(view.form.read(cx).value("look/opacity"), Some(Value::Number(65.0)));
     });
     assert_eq!(kept.get::<String>("settings-ground").unwrap().as_deref(), Some("soft-light"));
     assert_eq!(kept.get::<serde_json::Value>("look").unwrap().unwrap(),
-        json!({"font_scale": 0.85, "idle_dim": true, "opacity": 0.65}));
+        json!({"island_opacity": 0.85, "idle_dim": true, "opacity": 0.65}));
 }

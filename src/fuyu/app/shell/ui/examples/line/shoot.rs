@@ -109,6 +109,7 @@ fn clear(
     cx: &mut Context<Island>,
 ) {
     let look = SeeThrough {
+        material: app_shell_core::settings::Material::Clear,
         ground,
         island: whole,
         idle: None,
