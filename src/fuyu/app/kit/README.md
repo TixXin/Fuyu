@@ -28,7 +28,7 @@
 | `button` | 按钮、只有图标的按钮 | 「撤销」一律用 `Button::undo(id, 字, 快捷键)`，各处长得一样；`confirm` 要再点一次；连点两下只算一次，除非 `repeats`；`shortcut` 见下。只有旁边已有同义说明时，才用 `.without_tooltip()` 关掉这个按钮的悬停提示，读屏名照常保留。 |
 | `toggle` | 开关 | 整行能点；`bare` 只画开关本身 |
 | `choice` | 几个里选一个或几个 | 选项多于六七个就换 `select` |
-| `select` | 下拉选择 | `search(true)` 在里面加搜索框；打字也能跳到对应的项 |
+| `select` | 下拉选择 | `search(true)` 加搜索框，打字也能跳到对应的项。`on_pick` 只报与当前值不同的选择。要区分重选和取消，改用 `on_selection`。打开时的回调先收 `Selection::Opened`，再收一次 `Changed(id)`、`Reselected(id)` 或 `Cancelled`。重选按打开时的值判断，重画不换回调。 |
 | `slider` | 滑条 | 拖的时候走 `on_move`，松手才走 `on_change`；能滚动的页面里关掉 `wheel`；点过之后方向键能接着调 |
 | `input` | 一行输入：文字、数字、时间、密码 | 框里有字时，← → ↑ 不往外传，免得外面当成翻页；空着时照传（`textarea` 一样）。拼音没选完不算输入；失焦、停手或回车才发，由 `send` 定。同页的 `input` 和 `textarea` 用 `with_autofocus` 共用一次自动聚焦，用户先选了别处，晚出现的框就不抢焦点，重开页面可用 `request()` 再申请一次。 |
 | `form` | 一组设置项，带搜索、改过的标记、恢复默认 | 给了 `default` 才有标记。单选 `Choice` 不超过 4 项、字也短时排在名字右边，否则在名字下面另起一行，不用自己指定。只读的状态（`Control::Status`）后面要放个去处时用 `.go(名字)`，点了发 `Press`。页内搜索要认拼音这类读音时，新建时 `sounding(判断函数)`。普通行点还原一般发 `Change`。要区分还原和手动修改，订阅 `FormReset`，在新建和每次 `respec` 后用 `set_reset_keys([(完整键, 是否有覆盖), …], cx)` 一次登记本页的键。登记的行点还原只发带完整键的 `FormReset`，手动选回默认仍发 `Change`。有覆盖但显示值等于默认时只显示箭头，不加改动点。正在打字的那一格不会被新值盖掉；拖滑条时每一步另发 `FormMoved`；打了还没交的字另发 `FormTyped`（`None` 是已经交了或没写完），要抢在别的动作前先交就用它；快捷键行开始听和听完各发一次 `FormListening`，用的人在这段时间先停掉全局快捷键（或同时用 `hotkey/v1` 的录制，录到了直接 `respec` 新值），占用、冲突的话写在 `trouble` 里；密码行 `Secret` 不收现在的值，只收填没填过；插件的密钥用 `Credential`，离开或按回车就发 `FormAction::Secret`，没有「显示」按钮，清空要点两次，没存上时用 `give_back` 把字放回框里；表格用 `Records`，每行给 `id` 和 `name`，增删改排序发 `FormAction::Record`，格子和整张表哪里不对写在 `wrong` 里；文件、文件夹行点「选择…」发 `FormBrowse`，由用的人开系统的选择框再 `respec`；能拖着排的开关行 `Switches` 报的是开着的那几个，按现在的先后；`point(key, 滚动柄)` 把那一行滚到看得见的地方并亮一会儿，搜到设置后跳过去用它，滚动柄要和外面 `Stack::scrolls_by` 用的是同一个 |

@@ -2,7 +2,7 @@ use std::{rc::Rc, sync::Arc};
 
 use app_kit::{
     form::{Control, Field, Value},
-    select::Select, slider::Slider,
+    select::{Select, Selection}, slider::Slider,
 };
 use gpui::{App, InteractiveElement, IntoElement, MouseButton, ParentElement,
     Styled, Window, div};
@@ -21,12 +21,41 @@ pub(super) fn bind(field: &mut Field, snapshot: &Snapshot) {
         field.default = None;
     }
     field.beside = true;
+    if let Control::Select { options, value, .. } = control {
+        let choices: Rc<[_]> = options.iter().filter_map(|option| {
+            let target = Setting::from_field(&key, &Value::Text(option.id.clone()), snapshot)?;
+            Some((option.id.clone(), target))
+        }).collect();
+        field.control = Control::Custom(Rc::new(move |_, _| {
+            let (key, from, choices) = (key.clone(), from.clone(), choices.clone());
+            Select::new(key.clone(), title.clone(), options.clone())
+                .value(value.clone())
+                .on_selection(move |event, window, cx| {
+                    let Some(view) = window.root::<FreshSettings>().flatten() else { return };
+                    match event {
+                        Selection::Opened => {
+                            view.update(cx, |this, _| { this.notices.checking.remove(&key); });
+                        }
+                        Selection::Changed(id) | Selection::Reselected(id) => {
+                            if let Some((_, target)) = choices.iter().find(|(option, _)| *option == id) {
+                                view.update(cx, |this, cx| {
+                                    this.start_notice(key.clone(), from.clone(), target.clone(), window, cx);
+                                });
+                            }
+                        }
+                        Selection::Cancelled => {}
+                    }
+                })
+                .into_any_element()
+        }));
+        return;
+    }
+    let Control::Slider { value, limits, unit, .. } = control else { return };
     field.control = Control::Custom(Rc::new(move |window, cx| {
         let start = window.use_keyed_state(key.clone(), cx, |_, _| None::<Arc<NoticeSnapshot>>);
         let original = from.clone();
         let (mouse, keys) = (start.clone(), start.clone());
         let (down, open) = (from.clone(), from.clone());
-        let slide = matches!(control, Control::Slider { .. });
         let key = key.clone();
         let send = move |value: Value, window: &mut Window, cx: &mut App| {
             let from = start.update(cx, |start, _| start.take()).unwrap_or_else(|| original.clone());
@@ -37,17 +66,9 @@ pub(super) fn bind(field: &mut Field, snapshot: &Snapshot) {
                 }
             });
         };
-        let widget = match &control {
-            Control::Select { options, value, .. } => Select::new("pick", title.clone(), options.clone())
-                .value(value.clone())
-                .on_pick(move |value, window, cx| send(Value::Text(value), window, cx))
-                .into_any_element(),
-            Control::Slider { value, limits, unit, .. } => Slider::new("seconds", title.clone(), limits.min, limits.max, *value)
-                .step(limits.step).unit(unit.clone()).reading(true).wheel(false)
-                .on_change(move |value, window, cx| send(Value::Number(value), window, cx))
-                .into_any_element(),
-            _ => unreachable!(),
-        };
+        let widget = Slider::new("seconds", title.clone(), limits.min, limits.max, value)
+            .step(limits.step).unit(unit.clone()).reading(true).wheel(false)
+            .on_change(move |value, window, cx| send(Value::Number(value), window, cx));
         div()
             .w_full()
             .capture_any_mouse_down(move |event, _, cx| {
@@ -57,14 +78,7 @@ pub(super) fn bind(field: &mut Field, snapshot: &Snapshot) {
             })
             .capture_key_down(move |event, _, cx| {
                 keys.update(cx, |start, _| match event.keystroke.key.as_str() {
-                    "escape" | "tab" if !slide => *start = None,
-                    "enter" | "space" if !slide => {
-                        start.get_or_insert_with(|| open.clone());
-                    }
-                    "up" | "down" => {
-                        start.get_or_insert_with(|| open.clone());
-                    }
-                    "left" | "right" | "home" | "end" | "pageup" | "pagedown" if slide => {
+                    "up" | "down" | "left" | "right" | "home" | "end" | "pageup" | "pagedown" => {
                         start.get_or_insert_with(|| open.clone());
                     }
                     _ => {}

@@ -1,9 +1,14 @@
+mod session;
+
 use std::rc::Rc;
 
 use gpui::{AccessibleAction, App, AppContext, Bounds, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseDownEvent, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
 use gpui_base::input::{Enter, Escape, Input as Editor, InputEvent, InputState, MoveDown, MoveUp};
 
-use crate::{control::{Choose, Cut, Edged, FADED, Opt, Ring, by_keyboard, plain_key, ring_width, step_index}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{Options, give_back, notify_later, options, popup, room, watch_bounds}, shortcut::{PICKING, TYPING}, stage::{NextField, PreviousField}, theme::{lively, Radius, Size, Theme, unit}, words::Word};
+use crate::{control::{Cut, Edged, FADED, Opt, Ring, by_keyboard, plain_key, ring_width, step_index}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{Options, notify_later, options, popup, room, watch_bounds}, shortcut::{PICKING, TYPING}, stage::{NextField, PreviousField}, theme::{lively, Radius, Size, Theme, unit}, words::Word};
+
+pub use session::Selection;
+use session::{Listener, Session};
 
 #[derive(IntoElement)]
 pub struct Select {
@@ -15,7 +20,7 @@ pub struct Select {
     search: bool,
     disabled: bool,
     small: Option<IconSource>,
-    on_pick: Option<Choose<SharedString>>,
+    on_pick: Option<Listener>,
 }
 
 struct Opened {
@@ -25,7 +30,7 @@ struct Opened {
     handle: FocusHandle,
     scroll: ScrollHandle,
     search: Option<Entity<InputState>>,
-    _heard: Option<gpui::Subscription>,
+    _heard: Option<Session>,
 }
 
 pub(crate) fn matching(options: &[Opt], query: &str) -> Vec<Opt> {
@@ -97,7 +102,12 @@ impl Select {
     }
 
     pub fn on_pick(mut self, pick: impl Fn(SharedString, &mut Window, &mut App) + 'static) -> Self {
-        self.on_pick = Some(Rc::new(pick));
+        self.on_pick = Some(Listener::Change(Rc::new(pick)));
+        self
+    }
+
+    pub fn on_selection(mut self, listen: impl Fn(Selection, &mut Window, &mut App) + 'static) -> Self {
+        self.on_pick = Some(Listener::Selection(Rc::new(listen)));
         self
     }
 }
@@ -109,11 +119,14 @@ struct Hand {
     shown: Rc<Vec<Opt>>,
     value: SharedString,
     search: bool,
-    on_pick: Option<Choose<SharedString>>,
+    on_pick: Option<Listener>,
 }
 
 impl Hand {
     fn open(&self, window: &mut Window, cx: &mut App) {
+        if self.state.read(cx).open {
+            return;
+        }
         let search = self.search.then(|| cx.new(|cx| crate::input::search_state(window, cx)));
         let heard = search.as_ref().map(|search| {
             let state = self.state.downgrade();
@@ -129,6 +142,9 @@ impl Hand {
         });
         if let Some(search) = &search {
             search.update(cx, |search, cx| search.focus(window, cx));
+        } else {
+            let handle = self.state.read(cx).handle.clone();
+            window.focus(&handle, cx);
         }
         let at = self.options.iter().position(|opt| opt.id == self.value).unwrap_or(0);
         self.state.update(cx, |state, cx| {
@@ -137,20 +153,16 @@ impl Hand {
             state.scroll = ScrollHandle::new();
             state.scroll.scroll_to_item(at);
             state.search = search;
-            state._heard = heard;
+            state._heard = Some(Session::new(self, heard, &state.handle, window, cx));
             cx.notify();
         });
+        if let Some(Listener::Selection(listen)) = &self.on_pick {
+            listen(Selection::Opened, window, cx);
+        }
     }
 
     fn close(&self, window: &mut Window, cx: &mut App) {
-        let handle = self.state.update(cx, |state, cx| {
-            state.open = false;
-            state.search = None;
-            state._heard = None;
-            cx.notify();
-            state.handle.clone()
-        });
-        give_back(handle, window, cx);
+        self.finish(None, window, cx);
     }
 
     fn point(&self, at: usize, reveal: bool, cx: &mut App) {
@@ -167,12 +179,7 @@ impl Hand {
 
     fn pick(&self, at: usize, window: &mut Window, cx: &mut App) {
         let picked = self.shown.get(at).map(|opt| opt.id.clone());
-        self.close(window, cx);
-        if let (Some(id), Some(on_pick)) = (picked, &self.on_pick)
-            && id != self.value
-        {
-            on_pick(id, window, cx);
-        }
+        self.finish(picked, window, cx);
     }
 
     fn key(&self, key: &str, window: &mut Window, cx: &mut App) -> bool {
@@ -218,9 +225,12 @@ impl RenderOnce for Select {
             search: None,
             _heard: None,
         });
+        if (self.disabled || !lively(cx)) && state.read(cx).open {
+            state.update(cx, |state, cx| state.cancel(window, cx));
+        }
         let (open, at, target, handle, scroll, search) = {
             let state = state.read(cx);
-            (state.open && !self.disabled && lively(cx), state.at, state.target, state.handle.clone(), state.scroll.clone(), state.search.clone())
+            (state.open, state.at, state.target, state.handle.clone(), state.scroll.clone(), state.search.clone())
         };
         let picked = self.options.iter().find(|opt| opt.id == self.value).cloned();
         let query = search.as_ref().map(|search| search.read(cx).value()).unwrap_or_default();
