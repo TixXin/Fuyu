@@ -275,6 +275,18 @@ impl Source for Told {
         Ok(None)
     }
 
+    fn set_language_from(&self, original: Language, proposed: Language) -> crate::GeneralSave<Language> {
+        let mut current = lock(&self.language);
+        if *current != original || *current == proposed {
+            return crate::GeneralSave::Changed(*current);
+        }
+        if self.note(Said::Language(proposed)).is_err() {
+            return crate::GeneralSave::Failed(Some(*current));
+        }
+        *current = proposed;
+        crate::GeneralSave::Saved
+    }
+
     fn proxy(&self) -> (Proxy, Option<String>) {
         (lock(&self.proxy).clone(), None)
     }

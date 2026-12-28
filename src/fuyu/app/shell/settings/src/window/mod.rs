@@ -5,6 +5,7 @@ mod find;
 mod frame;
 pub(crate) mod hits;
 mod island_write;
+mod language_write;
 mod layout;
 mod login_write;
 mod names;
@@ -70,6 +71,7 @@ pub struct SettingsWindow {
     island_edits: island_write::Edits,
     look: LookSettings,
     language: Language,
+    language_edits: language_write::Edits,
     login_edit: Option<login_write::Edit>,
     desktop: Saved,
     desktop_edits: desktop_write::Edits,
@@ -145,12 +147,14 @@ impl SettingsWindow {
                 }
             }),
         ];
+        let language_edits = language_write::Edits::new(source.as_ref());
         let mut made = Self {
             source,
             island: IslandSettings::default(),
             island_edits: island_write::Edits::default(),
             look: LookSettings::default(),
             language: Language::default(),
+            language_edits,
             login_edit: None,
             desktop: Saved::default(),
             desktop_edits: desktop_write::Edits::default(),
@@ -258,7 +262,7 @@ impl SettingsWindow {
     fn read_kept(&mut self, batch: desktop_write::Batch) {
         let (island, of_island) = self.island_edits.loaded(self.source.island_snapshot());
         let (look, of_look) = self.source.look();
-        let (language, of_language) = self.source.language();
+        let of_language = self.read_language();
         let (desktop, of_desktop) = self.desktop_edits.loaded(batch);
         let (tray, of_tray) = self.source.tray();
         let (wings, of_wings) = self.source.wings();
@@ -266,7 +270,6 @@ impl SettingsWindow {
         let (proxy, of_proxy) = self.source.proxy();
         self.island = island;
         self.look = look;
-        self.language = language;
         self.desktop = desktop;
         self.tray = tray;
         self.wings = wings;
@@ -348,6 +351,7 @@ impl SettingsWindow {
 
     fn rebuild(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.refresh_login_notice();
+        self.refresh_language_notice();
         self.name_plugins(cx);
         self.display_form(window, cx);
         cx.notify();
@@ -441,6 +445,10 @@ impl SettingsWindow {
         if key.starts_with(row::PREFIX) {
             let work = self.island_work(key, value);
             self.enqueue(window, cx, work);
+        } else if key == language::KEY {
+            if let Some(work) = self.language_work(value) {
+                self.enqueue(window, cx, work);
+            }
         } else if let Some(write) = self.written(key, value) {
             self.send_all(window, cx, write);
             if key.starts_with(desktop::PREFIX) {
@@ -470,11 +478,6 @@ impl SettingsWindow {
                 let settings = self.wings.clone();
                 Box::new(move |source: &dyn Source| source.set_wings(&settings)) as Write
             });
-        }
-        if key == language::KEY {
-            let picked = language::read(value)?;
-            self.language = picked;
-            return Some(Box::new(move |source| source.set_language(picked)));
         }
         if key.starts_with(mac::PREFIX) {
             return mac::store(&mut self.mac, key, value).then(|| {
@@ -626,6 +629,10 @@ impl SettingsWindow {
                     }
                     ResultOfWrite::Island(reply) => {
                         this.receive_island(*reply, window, cx);
+                        return;
+                    }
+                    ResultOfWrite::Language(reply) => {
+                        this.receive_language(reply, window, cx);
                         return;
                     }
                     ResultOfWrite::Plugin(reply) => {
