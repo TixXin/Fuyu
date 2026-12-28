@@ -1,16 +1,39 @@
 use std::sync::Arc;
 
-use app_kernel::Kernel;
+use app_kernel::{Kernel, KernelRef};
 use app_system_base::{main_thread::MainThread, reply::owner};
 use app_system_integration::appearance::AppearanceService;
-use app_system_integration::notify::{Notifications, NotifyService};
+use app_system_integration::notify::{Notifications, NotifyService, Plugins};
 use fuyu_system_integration::{appearance::AppearanceV1, notify::NotifyV1};
 
 use crate::trace::tracer;
 
+struct Installed(KernelRef);
+
+impl Plugins for Installed {
+    fn installation(&self, plugin: &str) -> Option<String> {
+        let found = self.0.upgrade()?.plugins().into_iter();
+        let mut found = found.filter(|one| &*one.id == plugin);
+        let one = found.next()?;
+        Some(format!("{} {}", one.since, one.folder.display()))
+    }
+
+    fn name(&self, plugin: &str) -> Option<String> {
+        let kernel = self.0.upgrade()?;
+        let locale = kernel.locale();
+        let one = kernel.plugins().into_iter().find(|one| &*one.id == plugin)?;
+        Some(one.manifest?.title.get(&locale).to_owned())
+    }
+
+    fn locale(&self) -> String {
+        self.0.upgrade().map_or_else(String::new, |kernel| kernel.locale())
+    }
+}
+
 pub fn notify(kernel: &Kernel, main: MainThread) -> Result<(), String> {
     let looks = Arc::new(AppearanceService::new(main.clone()));
-    let notifications = Arc::new(Notifications::system(main, tracer(kernel)));
+    let installed = Arc::new(Installed(kernel.downgrade()));
+    let notifications = Arc::new(Notifications::system(main, tracer(kernel), installed));
     let released = Arc::clone(&notifications);
     kernel.system(
         "notify",

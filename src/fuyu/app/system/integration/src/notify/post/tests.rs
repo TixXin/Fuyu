@@ -1,4 +1,7 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::{
+    collections::HashMap,
+    sync::atomic::{AtomicBool, AtomicUsize, Ordering},
+};
 
 use app_system_base::{
     Code,
@@ -15,10 +18,29 @@ use super::*;
 #[derive(Default)]
 struct Desk {
     shown: Mutex<Vec<String>>,
+    posts: Mutex<Vec<(Post, bool)>>,
     asks: AtomicUsize,
+    locked: AtomicBool,
 }
 
-impl Native for Desk {
+#[derive(Default)]
+struct Installed(Mutex<HashMap<String, u32>>);
+
+impl Plugins for Installed {
+    fn installation(&self, plugin: &str) -> Option<String> {
+        self.0.lock().unwrap().get(plugin).map(u32::to_string)
+    }
+
+    fn name(&self, plugin: &str) -> Option<String> {
+        Some(format!("name of {plugin}"))
+    }
+
+    fn locale(&self) -> String {
+        "en-US".into()
+    }
+}
+
+impl Native for Arc<Desk> {
     fn state(&self) -> Result<Quiet> {
         let access = if self.asks.load(Ordering::Relaxed) == 0 {
             Access::Undecided
@@ -36,7 +58,16 @@ impl Native for Desk {
         Ok(true)
     }
 
-    fn show(&self, tag: &str, _: &Post) -> Result<()> {
+    fn locked(&self) -> Option<bool> {
+        Some(self.locked.load(Ordering::SeqCst))
+    }
+
+    fn words_when_locked(&self) -> bool {
+        false
+    }
+
+    fn show(&self, tag: &str, post: &Post, passive: bool) -> Result<()> {
+        self.posts.lock().unwrap().push((post.clone(), passive));
         self.shown.lock().unwrap().push(tag.to_owned());
         Ok(())
     }
@@ -44,6 +75,12 @@ impl Native for Desk {
     fn close(&self, tag: &str) -> Result<()> {
         self.shown.lock().unwrap().retain(|t| t != tag);
         Ok(())
+    }
+}
+
+fn posting(desk: &Arc<Desk>, installed: Arc<Installed>) -> Posting {
+    Posting {
+        routes: Arc::new(Routes::new(Box::new(desk.clone()), installed)),
     }
 }
 
@@ -62,10 +99,7 @@ fn notice() -> Post {
 #[test]
 fn only_a_user_can_prompt_and_only_the_sender_gets_the_button() {
     let desk = Arc::new(Desk::default());
-    let posts = Posting {
-        routes: Arc::default(),
-        native: desk.clone(),
-    };
+    let posts = posting(&desk, Arc::default());
     let show =
         |owner: &str, update, user| posts.put(owner, notice(), update, user, &silent(), || false);
     assert_eq!(
@@ -112,4 +146,53 @@ fn fake_replaces_and_withdraws_only_its_own_notification() {
     assert!(!wait(fake.close(Caller::default(), "1".into())).unwrap());
     assert!(wait(fake.close(caller(), "1".into())).unwrap());
     assert!(fake.posted().is_empty());
+}
+
+#[test]
+fn a_late_press_reaches_only_the_installation_that_sent_it() {
+    let desk = Arc::new(Desk::default());
+    let installed = Arc::new(Installed::default());
+    installed.0.lock().unwrap().insert("a".into(), 1);
+    let posts = posting(&desk, installed.clone());
+    posts.put("a", notice(), false, true, &silent(), || false).unwrap();
+    let old = desk.shown.lock().unwrap()[0].clone();
+    let heard = Heard::default();
+    let mut watch = posts.watch("a", heard.out());
+    assert!(begin(&mut watch).is_pending());
+    installed.0.lock().unwrap().insert("a".into(), 2);
+    posts.routes.clicked(&old, None);
+    assert!(heard.take().is_empty());
+    assert!(desk.shown.lock().unwrap().is_empty());
+    let gone = posts.put("a", notice(), true, false, &silent(), || false);
+    assert_eq!(gone.unwrap_err().code, Code::NotFound);
+}
+
+#[test]
+fn a_locked_screen_takes_the_words_buttons_and_picture_until_it_opens() {
+    let desk = Arc::new(Desk::default());
+    desk.locked.store(true, Ordering::SeqCst);
+    let posts = posting(&desk, Arc::default());
+    let post = Post {
+        body: "secret".into(),
+        image: Some(if cfg!(windows) { "C:/a.png" } else { "/a.png" }.into()),
+        ..notice()
+    };
+    posts.put("a", post.clone(), false, true, &silent(), || false).unwrap();
+    let covered = desk.posts.lock().unwrap()[0].0.clone();
+    assert_eq!(covered.title, "name of a");
+    assert!(covered.buttons.is_empty() && covered.image.is_none());
+    assert!(!covered.body.contains("secret"));
+    let tag = desk.shown.lock().unwrap()[0].clone();
+    let heard = Heard::default();
+    let mut watch = posts.watch("a", heard.out());
+    assert!(begin(&mut watch).is_pending());
+    posts.routes.clicked(&tag, Some(0));
+    assert!(heard.take().is_empty());
+    desk.locked.store(false, Ordering::SeqCst);
+    posts.routes.look();
+    let (shown, passive) = desk.posts.lock().unwrap().last().cloned().unwrap();
+    assert!(passive && shown.silent);
+    assert_eq!((shown.body, shown.buttons), (post.body, post.buttons));
+    posts.routes.clicked(&tag, Some(0));
+    assert_eq!(heard.take(), [json!({"id":"1","button":"open"})]);
 }

@@ -668,6 +668,9 @@ cx.run(island.remove_widget({ instance: 'desktop/3' }), () => ({ removed: true }
 - 横幅用 `cx.banner` 和 `cx.hideBanner`。在 `bannerDelivery(state, id, delivery, cx)` 读 `cx.deliveryRevision` 和 `queued`、`shown`、`unavailable`。关闭另走 `bannerClosed`。
 - 发系统通知先订阅 `NotificationsV1.events.acted`。调用 `cx.service(NotificationsV1).show({ id, title, body, actions, replace })` 后，点击事件的 `seq` 等于回执的 `revision`。测试时从 `@fuyu/plugin/fake` 导入 `FakeBus`，在 `host.start()` 前调用 `new FakeBus(host)`。
 - 锁屏时系统通知照常送达，回 `shown`，插件不用改。浮屿按系统锁屏设置遮住内容（Mac 一律遮住），拿掉按钮，确认解锁后静默换回；判断不出是否锁屏时按锁着处理。锁着时 `acted` 只收点正文。测试里设 `bus.locked = true`。
+- 要三个按钮或配图用 `NotifyV1`（`fuyu.uses` 写 `notify/v1`）：先 `cx.watch(NotifyV1.events.pressed, null, ({ id, button }) => ({ id, button }))`，再 `cx.service(NotifyV1).show({ id, title, body, buttons: [{ id: 'copy', label: 'Copy' }], image, silent })`。点正文时 `button` 为 `null`。按钮至多三个；`image` 是 PNG、JPEG 或 GIF 的本机绝对路径，只在用户操作时能传，Mac 上限 8 MiB。Windows 和 Mac 都支持。
+- `NotifyV1` 的点击在插件休眠时照样送到并叫醒它（订阅要写在启动时）；插件换过包后旧通知点了作废；浮屿退出前发的通知，重开后点了收不到。锁屏时照常送达，拿掉按钮，系统不让显示内容时连标题、正文和图一起换掉，解锁后静默换回。
+- 假主程序里用 `host.serve(NotifyV1, { show: post => null })` 看发了什么，用 `host.emit(NotifyV1.events.pressed, { id: 'report', button: 'copy' })` 模拟点击。
 
 ### 键鼠空闲与锁屏睡眠
 

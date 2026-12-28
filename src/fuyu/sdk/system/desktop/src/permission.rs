@@ -128,7 +128,8 @@ service! {
         async fn state(About) -> State;
         /// Open the page of the system settings where the permission is granted. A second time
         /// for the same name within 10 seconds opens nothing and answers as done. Fails with
-        /// `unsupported` where there is no such page: on Windows and for [`KEYCHAIN`].
+        /// `unsupported` where there is no such page: for [`KEYCHAIN`], and on Windows for
+        /// everything but [`NOTIFICATIONS`].
         async fn open_settings(Page) -> ();
         /// A permission stands otherwise than before. It is only looked at while something is
         /// missing: every 2 seconds for 3 minutes after the settings were opened, every 30
@@ -138,7 +139,7 @@ service! {
 }
 
 /// A permission service for plugin tests. What the test did not set is as on Windows: not needed,
-/// with no page to open.
+/// with a page to open only for [`NOTIFICATIONS`].
 #[derive(Default)]
 pub struct FakeOsPermission {
     state: Mutex<FakeState>,
@@ -190,11 +191,12 @@ impl OsPermission for FakeOsPermission {
     fn open_settings(&self, _caller: Caller, request: Page) -> BoxFuture<'_, Result<(), Failure>> {
         let answer = known(&request.name).and_then(|()| {
             let mut state = self.lock();
-            let has_page = request.name != KEYCHAIN
-                && state
-                    .set
-                    .iter()
-                    .any(|((name, _), now)| *name == request.name && *now != State::NotNeeded);
+            let has_page = request.name == NOTIFICATIONS
+                || (request.name != KEYCHAIN
+                    && state
+                        .set
+                        .iter()
+                        .any(|((name, _), now)| *name == request.name && *now != State::NotNeeded));
             if !has_page {
                 return Err(Failure::new(Failure::UNSUPPORTED, "no page to open here"));
             }
@@ -272,6 +274,10 @@ mod tests {
             Ok("null".into())
         );
         assert_eq!(fake.opened(), ["accessibility"]);
+        assert_eq!(
+            call(&wire, "open_settings", r#"{"name":"notifications"}"#),
+            Ok("null".into())
+        );
         fake.set(KEYCHAIN, None, State::Unknown);
         let keychain = r#"{"name":"keychain"}"#;
         assert_eq!(
@@ -282,6 +288,6 @@ mod tests {
         for method in ["state", "open_settings"] {
             assert_eq!(call(&wire, method, nothing), Err("bad-params".into()));
         }
-        assert_eq!(fake.opened(), ["accessibility"]);
+        assert_eq!(fake.opened(), ["accessibility", "notifications"]);
     }
 }

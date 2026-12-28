@@ -1950,9 +1950,15 @@ async fn remind(notify: &dyn Notify, title: String, label: String) -> Result<(),
 }
 ```
 
-`quiet_state(Caller::default(), ())` 只查发送权限、勿扰和锁屏隐藏状态。留空表示系统没告诉浮屿。`access` 和 `ask` 管的是读别人的通知。Mac 也能用 `os-permission/v1` 查 `notifications`。只有用户操作触发的首次 `show` 才会申请授权。收到 `os-permission` 时，在用户操作后提示去系统设置的通知页。
+`quiet_state(Caller::default(), ())` 只查发送权限、勿扰和锁屏隐藏状态。留空表示系统没告诉浮屿。`access` 和 `ask` 管的是读别人的通知。Mac 也能用 `os-permission/v1` 查 `notifications`。只有用户操作触发的首次 `show` 才会申请授权。收到 `os-permission` 时，在用户操作后提示用户，并用 `os-permission/v1` 的 `open_settings` 打开系统设置的通知页（Windows 和 Mac 都支持）。
 
-同一编号再发会替换。用 `update` 传整条新内容，找不到回 `not-found`。用 `close(Caller::default(), "report".into())` 撤掉。停用时会撤掉本插件的通知。每个插件最多保留 64 条，每条最多三个按钮。图片只在用户操作时传本机绝对路径，Mac 上限 8 MiB。测试可用 `FakeNotify::set_quiet`、`posted()` 和 `fake.emit(NotifyV1::pressed(), &pressed)`。
+同一编号再发会替换。用 `update` 传整条新内容，找不到回 `not-found`。用 `close(Caller::default(), "report".into())` 撤掉。停用时会撤掉本插件的通知。每个插件最多保留 64 条，每条最多三个按钮。图片只在用户操作时传本机绝对路径，用 PNG、JPEG 或 GIF，Mac 上限 8 MiB。测试可用 `FakeNotify::set_quiet`、`set_locked`、`posted()` 和 `fake.emit(NotifyV1::pressed(), &pressed)`。
+
+要三个按钮或配图就用 `notify/v1`；`notifications/v1` 最多两个按钮、不带图。
+
+- **休眠后点击**：在 `start` 里订阅 `pressed`。插件休眠时点了通知，照样送到并叫醒它。浮屿退出前发的通知，重开后点了收不到。
+- **换包作废**：点击只送给发这条通知的那次安装。插件更新或重装后，旧通知点了就撤掉，不送给新包。
+- **锁屏**：锁着或读不到锁屏状态时照常送达，但没有按钮。系统设置不让锁屏显示内容时（Mac 一律不让），标题换成插件名、正文换成浮屿的一句话，不带图。确认解锁后静默换回原内容。锁着时只收点正文。
 
 ### 摘要、签消息和随机字节
 
