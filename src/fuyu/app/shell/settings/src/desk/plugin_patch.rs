@@ -4,7 +4,7 @@ mod tests;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    sync::{Arc, PoisonError},
+    sync::Arc,
     thread,
 };
 
@@ -12,7 +12,7 @@ use app_kernel::{Kernel, Plugin, SettingIssue, SettingsError, SettingsSnapshot, 
 use fuyu_api::{Manifest, Point, SettingKind};
 use serde_json::Value;
 
-use super::{Desk, card, commands, home, offers, pages};
+use super::{Desk, card, home, offers, pages};
 use crate::{Entry, Facts, Trouble, desktop, store};
 pub use snapshot::{PluginEdits, PluginSnapshot};
 use PluginPatchError::{Busy, Conflict, Invalid, NotInstalled, ReadFailed, Unavailable};
@@ -100,11 +100,6 @@ impl Desk {
         let plugins = list(&kernel);
         let entries = read(&kernel, &plugins);
         let settings = store::settings_pages(&entries);
-        let refused = self
-            .not_free
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
         Facts {
             entries,
             deputy: store::deputy(&kernel, &plugins),
@@ -113,7 +108,7 @@ impl Desk {
                 .phones()
                 .map(|phones| phones.list())
                 .unwrap_or_default(),
-            commands: commands(&kernel, &plugins, &refused),
+            commands: self.commands(&kernel, &plugins),
             pages: pages(&plugins),
             bar: offers(&plugins, Point::Collapsed),
             widgets: offers(&plugins, Point::Widget),
