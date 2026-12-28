@@ -1563,6 +1563,7 @@ let notice = Notice::new(cx.t("remind.title").to_owned())
 | `db/v1`、`fs/v1`、`blob/v1` | 支持 | 支持 | 0.1.0 | 文件、SQLite 和大数据。单条消息上限 4 MiB |
 | `timer/v1`、`net/v1`、`http-server/v1` | 支持 | 支持 | 0.1.0 | 网络请求按段收，`pending` 的分段由 SDK 合并 |
 | `clipboard/v1`、`selection/v1`、`apps/v1`、`accessibility/v1` | 支持 | 支持 | 0.1.0 | 可用范围受系统授权和前台程序限制 |
+| `paste/v1`、`keyboard/v1` | 支持 | 支持 | 0.1.0 | 打字、按键和向指定窗口粘贴要求用户刚触发（`by_user`），密码框和密码管理器一律拒绝。Mac 要「辅助功能」权限 |
 
 Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(CommandsV1.events.changed, null, ...)` 订阅。方法、状态、事件分别在 `methods`、`states`、`events`，名称相同也互不覆盖。别从 Rust 字段名猜 JSON，按生成的 TypeScript 类型写。
 
@@ -1603,6 +1604,8 @@ Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(Com
 | 别的程序的窗口 | `desktop`（`windows`） | `WindowsV1` | `FakeWindows`：`set_windows`、`places()`、`refuse_places(…)` |
 | 前台程序、已装的程序 | `desktop`（`apps`） | `AppsV1` | `FakeApps`：`set_front(…)`、`set_installed(…)`、`set_info(…)`、`launched()` |
 | 选中的文字 | `input`（`selection`） | `SelectionV1` | `FakeSelections`：`answer(Selection)` |
+| 粘贴、向指定窗口粘贴和打断 | `input`（`paste`） | `PasteV1` | `FakePasting`：`for_clicks()`、`answer(Pasted)`、`aim`、`asked()`、`pasted_to()`、`keys_sent()` |
+| 逐字打字和发按键 | `input`（`keyboard`） | `KeyboardV1` | `FakeKeyboard`：`for_clicks()`、`for_macos()`、`answer`、`typed()`、`tapped()` |
 | 全局快捷键 | `input`（`hotkey`） | `HotkeyV1` | `FakeHotkey`：`held()`、`set_taken(键)` |
 
 类型都在 `fuyu_system_<组>::<模块>` 里，例如 `fuyu_system_integration::shell::{Open, ShellIntegrationV1}`。下面是每个方法收什么、给什么；`()` 是直接传 `()`。两个 `Open`（打开网址、打开数据库）和联网的 `Request`、定时的 `Notice` 带 `Default`，可以只填要的字段，其余 `..Default::default()`。
@@ -2252,6 +2255,65 @@ cx.run(async move { apps.info(Caller::default(), path).await }, Act::GotInfo);
 ### 选中的文字 `SelectionV1`
 
 `get(())` 返回 `Selection`（见第 6 节，多一个 `Busy`：上一次还没取完）。
+
+### 粘贴、向指定窗口粘贴和打断 `PasteV1`
+
+清单 `uses` 加 `"paste/v1"`，依赖 `fuyu-system-input`，类型在 `fuyu_system_input::paste`。
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `paste` | `Paste { enter: bool }`：收起弹窗并向刚才的窗口发粘贴快捷键，可选再按回车 | `Pasted` |
+| `target` | `()`：粘贴会落到的程序 | `Option<App>` |
+| `paste_to` | `PasteTo { window: u64, text: String, submit: SubmitKey, preserve_clipboard: bool }`：聚焦指定窗口、写入并粘贴文本，可选按提交键并还原原剪贴板 | `Pasted` |
+| `send_key` | `WindowKey { window: u64, key: Key }`：聚焦指定窗口并发送控制键（现支持 `Key::Escape`） | `Pasted` |
+
+```rust
+use fuyu_plugin::api::Caller;
+use fuyu_system_input::paste::{PasteTo, PasteV1, Pasting, SubmitKey, WindowKey};
+
+let paste = cx.client::<PasteV1>();
+cx.run(async move {
+    let ask = PasteTo::new(window_id, "请继续").with_submit(SubmitKey::CommandEnter);
+    paste.paste_to(Caller::default(), ask).await
+}, Act::Pasted);
+
+let interrupt = cx.client::<PasteV1>();
+cx.send(async move {
+    interrupt.send_key(Caller::default(), WindowKey::new(window_id)).await.map(|_| ())
+});
+```
+
+- `paste_to`、`send_key` 只在用户刚点了按钮或触发命令后可用（`by_user`），后台自行调用失败并回 `unsupported`。`paste_to` 的 `text` 为空或含 NUL 回 `bad-params`。目标框禁止粘贴时改用下面的 `KeyboardV1`。
+- `Pasted` 有 `Sent`、`Elevated`、`Unpermitted`、`NoTarget`、`Protected`、`Unsaved`。用 `pasted.is_sent()` 判断是否送出。`paste_to` 和 `send_key` 碰到密码框、密码管理器回 `Protected`，碰到管理员窗口回 `Elevated`。
+- `paste_to` 的 `window` 填 `WindowsV1` 查到的窗口 `id`。`preserve_clipboard` 默认 `true`：先快照全格式剪贴板，临时写入标为不进剪贴板历史，粘贴前和按 `submit` 前两次核对未锁屏且前台仍是 `window`，最后在剪贴板未被他人改写时还原；快照或写剪贴板失败时什么都不按，回 `Unsaved`。`SubmitKey::CommandEnter` 在 Windows 发 `Ctrl+Enter`，在 Mac 发 `Command+Enter`。
+- 浮屿不监听用户在别的程序里按下的键。做顺序粘贴队列时，由用户在插件里触发下一条，收到 `Pasted::Sent` 回执后再把队列往前推一格。`Sent` 只表示按键发出去了，不保证目标程序接收了内容。
+- Mac 发按键和核对焦点需要系统「辅助功能」权限，未授权回 `Pasted::Unpermitted`。测试里 `fuyu_plugin::fake::Fake` 默认不带 `by_user`，测点击流程用 `FakePasting::for_clicks()`，单测无用户动作拦截用 `FakePasting::default()`。
+
+### 逐字打字和发按键 `KeyboardV1`
+
+清单 `uses` 加 `"keyboard/v1"`，依赖 `fuyu-system-input`，类型在 `fuyu_system_input::keyboard`。适合语音听写直接敲字、远程桌面禁粘贴输入框和按键动作。
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `type_text` | `TypeText { text: String, enter: bool }`：收起调用方打开的弹窗，向当前焦点窗口逐字输入 1 到 2000 个字符（`\n` 和 `\r\n` 按回车，`\t` 按 Tab），不动剪贴板 | `()` |
+| `key_tap` | `KeyTap { key: String, modifiers: Vec<Modifier> }`：收起调用方打开的弹窗，按一次单键或组合键，`Modifier` 为 `Ctrl`、`Alt`、`Shift`、`Meta` | `()` |
+
+```rust
+use fuyu_plugin::api::Caller;
+use fuyu_system_input::keyboard::{KeyTap, Keyboard, KeyboardV1, Modifier, TypeText};
+
+let keyboard = cx.client::<KeyboardV1>();
+cx.send(async move {
+    keyboard.type_text(Caller::default(), TypeText::new("你好").with_enter(true)).await?;
+    let chord = KeyTap::new("k").with_modifiers(vec![Modifier::Ctrl]);
+    keyboard.key_tap(Caller::default(), chord).await
+});
+```
+
+- 两个方法都要求近期用户操作（`by_user`），否则回 `unsupported`。在收起弹窗前先校验参数：空串、超过 2000 个字符、含其他控制字符或未知键名回 `bad-params`。
+- 密码框、密码管理器和管理员窗口回 `protected`。锁屏、没有别的程序窗口在前台、或打字途中焦点切走回 `gone`。没人调用时不挂全局钩子、不开常驻线程。
+- 键名大小写不敏感：支持 `"a"`..`"z"`、`"0"`..`"9"`、`"f1"`..`"f24"`、`"enter"`、`"tab"`、`"space"`、`"escape"`、`"backspace"`、`"delete"`、`"insert"`、`"home"`、`"end"`、`"pageUp"`、`"pageDown"`、`"up"`、`"down"`、`"left"`、`"right"`、`"printScreen"`、`"pause"`，以及美式标点（`"-"`、`"="`、`"["`、`"]"`、`"\\"`、`";"`、``"`"``、`","`、`"."`、`"/"`、`"'"`）。`Modifier::Meta` 在 Windows 是 `Win`，在 Mac 是 `Command`。
+- **平台限制**：Mac 需要系统「辅助功能」权限，缺少时回 `os-permission`（`permission` 为 `"accessibility"`）。Mac 没有 `Insert`、`PrintScreen`、`Pause` 和 `F21`–`F24`，调用这些键回 `unsupported`。测试用 `FakeKeyboard::for_clicks()` 模拟点击后的调用，加 `.for_macos()` 可在任意机器上检查 Mac 不支持的键。
 
 ### 全局快捷键 `HotkeyV1`
 

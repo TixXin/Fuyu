@@ -362,7 +362,7 @@ impl Engine {
             setup.chime.plays_on(audio);
         }
         let screens = usable("screens", system::screen_keeping(&kernel, blobs.clone(), &levels));
-        usable("pasting", system::paste(&kernel, leaves(setup.events.clone())));
+        usable("pasting", system::paste(&kernel, leaves(setup.events.clone()), clipboard.clone()));
         #[cfg(windows)]
         let covering: system::Covering = Arc::new(covered_screens);
         #[cfg(target_os = "macos")]
