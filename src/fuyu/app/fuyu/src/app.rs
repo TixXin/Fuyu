@@ -232,20 +232,6 @@ impl Front {
         self.list_in_tray();
     }
 
-    fn list_in_tray(&self) {
-        let kernel = self.engine.get().map(Engine::kernel);
-        let update = self.updates.as_ref().map(Updates::state);
-        if let Some(Err(error)) = self.tray.borrow_mut().as_mut().map(|tray| tray.set(kernel.as_deref(), self.shown.get(), update.as_ref())) {
-            log::warn!("the tray menu stays as it was: {error}");
-        }
-    }
-
-    fn pick_update(&self, version: Option<String>) {
-        if let Some(updates) = &self.updates {
-            updates.pick(version);
-        }
-    }
-
     fn updated(&self, said: Updated, cx: &mut AsyncApp) {
         if said == Updated::Leaving {
             return self.hear(Event::TrayDeed(Deed::Quit), cx);
