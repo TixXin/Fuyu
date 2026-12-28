@@ -863,6 +863,7 @@ cx.run(paste.send_key({ window: windowId }), outcome => outcome, err => String(e
 - `type_text` 限 1 到 2000 个字符，`\n` 和 `\r\n` 按回车，`\t` 按 Tab，不改剪贴板。目标框禁止粘贴时（终端、远程桌面、虚拟机）用它。
 - `window` 填 `WindowsV1` 返回的窗口编号（`bigint`）。`preserveClipboard` 默认 `true`：先存下原剪贴板，临时写入不进剪贴板历史，贴完还原。`submit` 是 `'none'`、`'enter'` 或 `'command-enter'`，最后一种在 Windows 发 `Ctrl+Enter`，在 Mac 发 `Command+Enter`。`send_key` 现在只发 `Escape`。
 - `KeyboardV1` 用错误说明原因：密码框和管理员窗口是 `protected`，锁屏或焦点切走是 `gone`。`PasteV1` 用返回值：`'sent'`、`'elevated'`、`'unpermitted'`、`'no-target'`、`'protected'`、`'unsaved'`。
+- `paste.paste({ enter: false })` 把键盘交回刚才的窗口再发粘贴快捷键（先用 `ClipboardV1` 写好内容）。弹窗、岛页、侧翼、托盘卡、桌面卡里点按钮都能用；插件没开弹窗时要用户刚点过或触发过命令（`by_user`）。原窗口关了或键盘没回去，返回 `'no-target'`，不会贴进别的程序。Mac 上按程序认原窗口，同一程序里换了窗口认不出。
 - 浮屿不监听用户在别的程序里按的键。做顺序粘贴队列时，收到 `'sent'` 再推进下一条。
 - Mac 要「辅助功能」权限，缺少时 `KeyboardV1` 报 `os-permission`，`PasteV1` 返回 `'unpermitted'`。Mac 没有 `Insert`、`PrintScreen`、`Pause` 和 `F21`–`F24`，按这些键报 `unsupported`。
 

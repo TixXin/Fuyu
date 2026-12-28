@@ -1,6 +1,7 @@
 #[macro_use]
 mod words;
 
+mod back;
 mod banner;
 mod bar;
 pub mod board;

@@ -25,7 +25,7 @@ fn require_user(caller: &Caller, what: &str) -> Result<(), Failure> {
 
 impl<D: Desk> Contract for PasteService<D> {
     fn paste(&self, caller: Caller, request: Paste) -> BoxFuture<'_, Result<Pasted, Failure>> {
-        let left = (self.leave)(owner(&caller));
+        let left = (self.leave)(owner(&caller), caller.by_user);
         let paster = Arc::clone(&self.paster);
         Box::pin(async move {
             if !left.await {
@@ -54,7 +54,7 @@ impl<D: Desk> Contract for PasteService<D> {
         if request.window == 0 {
             return Box::pin(async { Ok(Pasted::NoTarget) });
         }
-        let left = (self.leave)(owner(&caller));
+        let left = (self.leave)(owner(&caller), caller.by_user);
         let paster = Arc::clone(&self.paster);
         Box::pin(async move {
             let _ = left.await;
@@ -75,7 +75,7 @@ impl<D: Desk> Contract for PasteService<D> {
         if request.window == 0 {
             return Box::pin(async { Ok(Pasted::NoTarget) });
         }
-        let left = (self.leave)(owner(&caller));
+        let left = (self.leave)(owner(&caller), caller.by_user);
         let paster = Arc::clone(&self.paster);
         Box::pin(async move {
             let _ = left.await;

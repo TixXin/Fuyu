@@ -2,12 +2,13 @@ use std::time::{Duration, Instant};
 
 use app_kit::Theme;
 use app_shell_native::{Panel, Reason};
-use gpui::{App, Context, KeyDownEvent, Window};
+use gpui::{App, Context, KeyDownEvent, Task, Window};
 
 use super::{
     Desktop, Seat,
     sheet::Sheet,
 };
+use crate::{NotBack, back};
 
 const FRESH: Duration = Duration::from_secs(1);
 
@@ -112,6 +113,19 @@ impl Desktop {
         if self.panel(card).is_none_or(|panel| !panel.in_front()) {
             self.stop_writing(Some(card), cx);
         }
+    }
+
+    pub fn hand_back(&mut self, cx: &mut Context<Self>) -> Task<Result<(), NotBack>> {
+        let held = self.seats.keys().find_map(|card| {
+            let panel = self.panel(card).filter(|panel| panel.in_front())?;
+            Some((card.clone(), panel.clone()))
+        });
+        let Some((card, panel)) = held else {
+            return Task::ready(Ok(()));
+        };
+        let back = back::hand_back(&panel, cx);
+        self.release_input(&card, cx);
+        back
     }
 
     pub(super) fn touched(&mut self, card: &str, cx: &mut Context<Self>) {

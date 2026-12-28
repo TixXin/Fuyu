@@ -219,7 +219,7 @@ fn service(desk: &Fake, left: bool) -> KeyboardService<Fake> {
     let noted = desk.clone();
     KeyboardService {
         typer: Arc::new(Typer::new(desk.clone())),
-        leave: Arc::new(move |plugin| {
+        leave: Arc::new(move |plugin, _| {
             noted.note(format!("leave {plugin}"));
             Box::pin(async move { left })
         }),

@@ -17,7 +17,7 @@ use app_shell_core::{
 use app_shell_native::{Fullscreen, Moment, Panel, Reason};
 use gpui::{AnyElement, AnyWindowHandle, App, Context, Pixels, SharedString, Size, Task, Window};
 
-use crate::host::PageEntry;
+use crate::{NotBack, back, host::PageEntry};
 use drawer::Drawer;
 use handle::Handle;
 use placement::Placement;
@@ -364,6 +364,23 @@ impl SideWing {
         }
         self.view.close_at(self.visible() && self.over_handle());
         self.sync(cx);
+    }
+
+    pub fn hand_back(&mut self, cx: &mut Context<Self>) -> Task<Result<(), NotBack>> {
+        let held = [&self.drawer, &self.handle]
+            .into_iter()
+            .filter_map(|pane| pane.made.as_ref()?.panel.clone())
+            .find(Panel::in_front);
+        let Some(panel) = held else {
+            return Task::ready(Ok(()));
+        };
+        let back = back::hand_back(&panel, cx);
+        self.wants_keyboard = false;
+        if !self.settings.side(self.edge).pinned {
+            self.view.close_at(self.visible() && self.over_handle());
+            self.sync(cx);
+        }
+        back
     }
 
     fn press(&mut self, cx: &mut Context<Self>) {

@@ -470,6 +470,16 @@ impl Panel {
         taken
     }
 
+    #[must_use]
+    pub fn lender(&self) -> Option<isize> {
+        self.0.inner.borrowed.borrow().lender()
+    }
+
+    #[must_use]
+    pub fn came_back(&self, lender: isize) -> bool {
+        !self.in_front() && order::external_front() == Some(lender)
+    }
+
     pub fn give_back_keyboard(&self, why: Reason) {
         let process = self.0.inner.borrowed.borrow_mut().take(why);
         let holds_asked = self.0.inner.borrowed.borrow().holds();

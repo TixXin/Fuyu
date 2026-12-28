@@ -149,6 +149,10 @@ impl Wings {
         self.settings.borrow().sides(self.island_on.get())
     }
 
+    pub(super) fn all(&self) -> Vec<Entity<SideWing>> {
+        self.sides.borrow().values().cloned().collect()
+    }
+
     pub(super) fn window_of(&self, at: &At) -> Option<AnyWindowHandle> {
         self.shown.borrow().get(at).map(|shown| shown.window)
     }

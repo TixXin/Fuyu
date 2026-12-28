@@ -17,7 +17,7 @@ use app_shell_ui::{IslandRoute, IslandWindows, board::welcome::{Action, Welcome}
 use futures::{StreamExt, channel::{mpsc::{UnboundedReceiver, UnboundedSender}, oneshot}};
 #[cfg(target_os = "macos")]
 use gpui::WindowingRequest;
-use gpui::{App, AppContext, AsyncApp, Entity, QuitMode};
+use gpui::{App, AppContext, AsyncApp, Entity, QuitMode, Task};
 
 use crate::{
     again::Again,
@@ -129,7 +129,7 @@ pub enum Event {
     CardKey(app_shell_ui::CardKeyTarget, Instant),
     IslandKey(String),
     Popup { plugin: String, id: String },
-    Leave { plugin: String, answer: oneshot::Sender<bool> },
+    Leave { plugin: String, by_user: bool, answer: oneshot::Sender<bool> },
     Drag { files: Vec<std::path::PathBuf>, answer: oneshot::Sender<fuyu_system_input::drag::DragOutcome> },
     Work(Box<dyn FnOnce() + Send>),
 }
@@ -484,8 +484,11 @@ impl Front {
             Event::IslandKey(command) => self.island_key(&command, cx),
             Event::Popup { plugin, id } => cx.update(|cx| self.plugins.press_popup(&plugin, &id, cx)),
             Event::Drag { files, answer } => cx.update(|cx| carry_out(files, answer, cx)),
-            Event::Leave { plugin, answer } => {
-                let left = cx.update(|cx| self.plugins.leave(&plugin, cx));
+            Event::Leave { plugin, by_user, answer } => {
+                let island = |cx: &mut App| {
+                    self.island().update(cx, |island, window, cx| island.hand_back(window, cx)).unwrap_or_else(|_| Task::ready(Ok(())))
+                };
+                let left = cx.update(|cx| self.plugins.leave(&plugin, by_user, island, cx));
                 cx.spawn(async move |_| _ = answer.send(left.await)).detach();
             }
             Event::Trouble => cx.update(|cx| self.settings.show(Target::Page(TROUBLE), cx)),
