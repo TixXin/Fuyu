@@ -9,6 +9,9 @@ use tokio::{sync::watch, time::Instant};
 
 use crate::{Kernel, Package, lock, shared::Shared, unit::Msg};
 
+mod trail_stamp;
+pub use trail_stamp::TrailStamp;
+
 #[derive(Debug, Clone)]
 pub struct Placed {
     pub plugin: Arc<str>,
@@ -24,6 +27,7 @@ struct Stored {
     pending: Weak<Reservation>,
     answer_owner: Weak<Package>,
     presses: Box<[(Action, String)]>,
+    trail: Option<Box<trail_stamp::StoredTrail>>,
     content: Arc<RawValue>,
     revision: u64,
     run: u64,
@@ -147,6 +151,16 @@ impl AnswerClaim {
 }
 
 impl Stored {
+    fn placed(&self, plugin: &Arc<str>, surface: &Surface) -> Placed {
+        Placed {
+            plugin: Arc::clone(plugin),
+            surface: surface.clone(),
+            content: Arc::clone(&self.content),
+            revision: self.revision,
+            by_user: self.by_user,
+        }
+    }
+
     fn available(&self, revision: u64) -> bool {
         self.revision == revision && !self.acted && self.delivery != Some(DeliveryState::Unavailable)
     }
@@ -279,6 +293,7 @@ impl Board {
         answer_owner: Weak<Package>,
     ) -> Result<Option<u64>, (u64, String)> {
         let presses = banner_presses(surface, &content);
+        let trail = (surface.point == Point::Collapsed).then(|| trail_stamp::action(&content));
         let mut table = lock(&self.0);
         let key = (Arc::clone(plugin), surface.clone());
         if surface.point == Point::Banner && !by_user
@@ -308,6 +323,7 @@ impl Board {
                 )));
             }
         }
+        let trail = trail.map(|on| table.place_trail(&key, on));
         let before = table.all.insert(
             key,
             Stored {
@@ -316,6 +332,7 @@ impl Board {
                 pending: Weak::new(),
                 answer_owner,
                 presses,
+                trail,
                 content,
                 revision,
                 run,
@@ -343,10 +360,10 @@ impl Board {
     }
 
     pub fn remove(&self, plugin: &Arc<str>, surface: &Surface) -> Option<(u64, bool)> {
-        lock(&self.0)
-            .all
-            .remove(&(Arc::clone(plugin), surface.clone()))
-            .map(|item| (item.revision, item.delivery.is_some()))
+        let mut table = lock(&self.0);
+        let item = table.all.remove(&(Arc::clone(plugin), surface.clone()))?;
+        table.trail_removed(plugin, surface);
+        Some((item.revision, item.delivery.is_some()))
     }
 
     pub fn holds(&self, plugin: &str) -> bool {
@@ -378,13 +395,17 @@ impl Board {
         keep: &dyn Fn(&Surface) -> bool,
     ) -> Vec<Surface> {
         let mut gone = Vec::new();
-        lock(&self.0).all.retain(|(owner, surface), stored| {
+        let mut table = lock(&self.0);
+        table.all.retain(|(owner, surface), stored| {
             let stays = **owner != *plugin || stored.run >= run || keep(surface);
             if !stays {
                 gone.push(surface.clone());
             }
             stays
         });
+        for surface in &gone {
+            table.trail_removed(plugin, surface);
+        }
         gone
     }
 
@@ -394,14 +415,7 @@ impl Board {
             .all
             .iter()
             .filter(|((_, surface), _)| surface.point == point);
-        here.map(|((plugin, surface), stored)| Placed {
-            plugin: Arc::clone(plugin),
-            surface: surface.clone(),
-            content: Arc::clone(&stored.content),
-            revision: stored.revision,
-            by_user: stored.by_user,
-        })
-        .collect()
+        here.map(|((plugin, surface), stored)| stored.placed(plugin, surface)).collect()
     }
 }
 
