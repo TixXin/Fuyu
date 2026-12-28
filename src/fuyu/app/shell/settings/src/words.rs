@@ -485,6 +485,12 @@ words! {
     PluginSettingsOpen: "它的设置", "Its settings";
     Trail: "它碰过什么", "What it touched";
     TrailSince: "次数累计自", "Counted since";
+    TrailDid: "做了什么", "What it did";
+    TrailWhat: "对象", "Target";
+    TrailTimes: "次数", "Times";
+    TrailLast: "最后一次", "Last";
+    TrailClear: "清除记录", "Clear log";
+    TrailClearAsk: "再点一次清除", "Press again to clear";
     TrailNothing: "还没有碰过自己以外的东西", "It has not touched anything outside itself";
     PluginNew: "有新版本 {}", "Version {} is out";
     PluginPlaces: "显示在哪", "Where it shows";

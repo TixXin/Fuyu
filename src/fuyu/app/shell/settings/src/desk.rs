@@ -687,6 +687,10 @@ impl Source for Desk {
             let kernel = kernel?;
             match act {
                 Act::Put { also_moved } => seller?.put(&plugin, also_moved).await,
+                Act::ClearTrail => {
+                    kernel.trail().clear(&plugin);
+                    Ok(())
+                }
                 Act::TurnOn => {
                     kernel.turn_on(&plugin).await?;
                     if let Ok(seller) = seller {

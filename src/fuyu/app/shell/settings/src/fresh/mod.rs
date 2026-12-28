@@ -27,6 +27,7 @@ mod panels;
 mod places;
 mod plugin_about;
 mod plugin_beside;
+mod plugin_trail;
 mod plugin_edit;
 mod plugins;
 mod route;
@@ -55,6 +56,7 @@ use std::{
 use app_kernel::Preferences;
 use app_shell_ui::Island;
 use app_kit::{
+    table::{Table, TableSpec},
     Arrive, DragOut, Ground, Lang, Size, Theme, Tone,
     button::{Button, ButtonStyle},
     context_menu::MenuButton,
@@ -139,7 +141,7 @@ pub struct FreshSettings {
     pending_scroll: Option<(f32, f32)>,
     wanted: Option<SharedString>,
     later: Option<Target>,
-    traced: Option<String>,
+    touched: Entity<Table>,
     worn: Vec<themes::Worn>,
     tried: Option<themes::Dress>,
     open_apps: Vec<app_shell_native::OpenApp>,
@@ -265,7 +267,7 @@ impl FreshSettings {
             pending_scroll: None,
             wanted: None,
             later: None,
-            traced: None,
+            touched: cx.new(|cx| Table::new(TableSpec { sort: plugin_trail::sorted_first(), ..TableSpec::default() }, cx)),
             worn: Vec::new(),
             tried: None,
             open_apps: Vec::new(),
@@ -338,6 +340,7 @@ impl FreshSettings {
                     this.home_reloaded(bar_error, window, cx);
                     this.prepare_appearance(window, cx);
                     this.fill(window, cx);
+                    this.fill_trail(cx);
                     this.panels.look_again(&this.known, cx);
                     this.restore_scroll(cx);
                     this.arrive_at_target(window, cx);
@@ -399,6 +402,7 @@ impl FreshSettings {
                 self.sync_home(window, cx);
             }
             self.fill(window, cx);
+            self.fill_trail(cx);
             self.watch_topic(window, cx);
             if self.loaded && (pages::is_notices(&self.at) || pages::is_look(&self.at)) {
                 self.reload(cx);
@@ -568,6 +572,7 @@ impl Render for FreshSettings {
             self.market.speak(theme.lang, window, cx);
             self.translate_home(window, cx);
             self.fill(window, cx);
+            self.fill_trail(cx);
         }
         let capsules = [false, true].map(|on_right| self.panels.capsule(on_right, cx));
         self.panels.undo_keys = self.undo_keys(undo::UndoOf::Restore, cx);

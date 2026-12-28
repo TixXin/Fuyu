@@ -121,6 +121,7 @@ pub enum Act {
     TurnOff,
     Uninstall { keep_data: bool },
     Put { also_moved: bool },
+    ClearTrail,
 }
 
 pub type Doing = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
