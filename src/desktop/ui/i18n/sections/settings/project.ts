@@ -59,7 +59,7 @@ export type SettingsProjectText = {
     copyFailed: string; loadFailed: string; close: string;
     version: string; system: string; architecture: string; channel: string;
     autoCheck: string; interval: string; lastCheck: string; stage: string;
-    enabled: string; disabled: string;
+    workbuddyCredits: string; enabled: string; disabled: string;
   };
   community: {
     title: string;
@@ -261,7 +261,7 @@ export const zhCN: SettingsProjectText = {
     loadFailed: "无法读取系统信息，请重试。", close: "收起",
     version: "应用版本", system: "操作系统", architecture: "架构", channel: "更新通道",
     autoCheck: "自动检查", interval: "检查频率", lastCheck: "上次成功检查", stage: "更新状态",
-    enabled: "开启", disabled: "关闭",
+    workbuddyCredits: "WorkBuddy 可用积分", enabled: "开启", disabled: "关闭",
   },
   community: {
     title: "交流群",
@@ -470,7 +470,7 @@ export const en: SettingsProjectText = {
     loadFailed: "Couldn't read system information. Please try again.", close: "Hide",
     version: "App version", system: "Operating system", architecture: "Architecture", channel: "Update channel",
     autoCheck: "Automatic checks", interval: "Check frequency", lastCheck: "Last successful check", stage: "Update status",
-    enabled: "On", disabled: "Off",
+    workbuddyCredits: "WorkBuddy credits left", enabled: "On", disabled: "Off",
   },
   community: {
     title: "Community",

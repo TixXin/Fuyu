@@ -91,6 +91,18 @@ impl Drop for Fake {
     }
 }
 
+async fn read(root: &Path, limit: Duration) -> Result<Reading, Fail> {
+    wbipc::read(root, limit, &mut Trace::default()).await
+}
+
+fn closed() -> bool {
+    false
+}
+
+fn open() -> bool {
+    true
+}
+
 fn fresh_name() -> String {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     format!("{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::SeqCst))
@@ -129,7 +141,13 @@ impl Fake {
     }
 
     async fn read(&self, limit: Duration) -> Result<Reading, Fail> {
-        wbipc::read(&self.root, limit).await
+        read(&self.root, limit).await
+    }
+
+    async fn trace(&self, limit: Duration) -> String {
+        let mut trace = Trace::default();
+        let _ = wbipc::read(&self.root, limit, &mut trace).await;
+        trace.to_string()
     }
 
     async fn heard(&self, kind: &str) {
@@ -272,7 +290,9 @@ fn sends_no_proof_to_a_program_that_cannot_prove_itself() {
 fn says_nothing_to_a_program_of_another_user() {
     run(async {
         let fake = Fake::start(answers(personal()));
-        assert_eq!(wbipc::read_from(&fake.root, LONG, |_| false).await, Err(Fail::Untrusted));
+        let mut trace = Trace::default();
+        assert_eq!(wbipc::read_from(&fake.root, LONG, |_| false, &mut trace).await, Err(Fail::Untrusted));
+        assert_eq!(trace.to_string(), "step=peer cause=-");
         assert!(fake.frames().is_empty());
     });
 }
@@ -344,23 +364,86 @@ fn refuses_an_address_that_is_not_a_local_workbuddy_pipe() {
     run(async {
         let root = root_folder(&fresh_name());
         fs::create_dir_all(&root).unwrap();
-        assert_eq!(wbipc::read(&root, SHORT).await, Err(Fail::NotRunning));
+        assert_eq!(read(&root, SHORT).await, Err(Fail::NotRunning));
         for endpoint in [r"\\server\pipe\wbipc-1", r"\\.\pipe\other-1", r"\\.\pipe\wbipc-", r"\\.\pipe\wbipc-a\..\b", "127.0.0.1:80", "wbipc/socket"] {
             assert!(!wbipc::is_local_endpoint(endpoint));
             write_discovery(&root, &json!({ "endpoint": endpoint, "ticket": TICKET }));
-            assert_eq!(wbipc::read(&root, SHORT).await, Err(Fail::Untrusted));
+            assert_eq!(read(&root, SHORT).await, Err(Fail::Untrusted));
         }
         #[cfg(windows)]
         {
             write_discovery(&root, &json!({ "endpoint": r"\\.\pipe\wbipc-fuyu-test-nobody", "ticket": TICKET }));
-            assert_eq!(wbipc::read(&root, SHORT).await, Err(Fail::NotRunning));
+            assert_eq!(read(&root, SHORT).await, Err(Fail::NotRunning));
         }
         write_discovery(&root, &json!({ "endpoint": 5 }));
-        assert_eq!(wbipc::read(&root, SHORT).await, Err(Fail::Unrecognized));
+        assert_eq!(read(&root, SHORT).await, Err(Fail::Unrecognized));
         fs::write(root.join("wbipc").join("endpoint.json"), "x".repeat(20 * 1024)).unwrap();
-        assert_eq!(wbipc::read(&root, SHORT).await, Err(Fail::Unrecognized));
+        assert_eq!(read(&root, SHORT).await, Err(Fail::Unrecognized));
         let _ = root.parent().map(fs::remove_dir_all);
     });
+}
+
+#[test]
+fn an_open_app_without_its_endpoint_file_is_not_called_closed() {
+    run(async {
+        let _turn = TESTS.lock().await;
+        let root = root_folder(&fresh_name());
+        fs::create_dir_all(&root).unwrap();
+        for (app_running, expected) in [(closed as fn() -> bool, BalanceState::NotRunning), (open, BalanceState::NotConnected)] {
+            memory().forget();
+            let shown = ask_with(&root, false, SHORT, || true, app_running).await.unwrap();
+            assert_eq!((shown.state, shown.remaining), (expected, None));
+            assert_eq!((memory().gap(false), memory().failures), (SHORT_GAP_MS, 0));
+        }
+        write_discovery(&root, &json!({ "endpoint": 5 }));
+        assert_eq!(look(&root, SHORT, open).await.0, Err(Fail::Unrecognized));
+        memory().forget();
+        let _ = root.parent().map(fs::remove_dir_all);
+    });
+}
+
+#[test]
+fn a_failure_says_which_step_it_stopped_at_and_nothing_secret() {
+    run(async {
+        let refused = |status| Act::Answer { summary: (status, String::new()), enterprise: (500, String::new()) };
+        for (act, limit, expected) in [
+            (Act::WrongProof, LONG, "step=handshake cause=-"),
+            (Act::Silent, SHORT, "step=handshake cause=timeout"),
+            (Act::SignedOut, LONG, "step=channel cause=-"),
+            (Act::LosesSession, LONG, "step=summary cause=refused-E_NOT_CONNECTED"),
+            (refused(502), LONG, "step=summary cause=http-502"),
+            (answers(nothing_personal()), LONG, "step=enterprise-usage cause=http-500"),
+        ] {
+            assert_eq!(Fake::start(act).trace(limit).await, expected);
+        }
+        let root = root_folder(&fresh_name());
+        fs::create_dir_all(&root).unwrap();
+        let mut trace = Trace::default();
+        assert_eq!(wbipc::read(&root, SHORT, &mut trace).await, Err(Fail::NotRunning));
+        assert!(trace.to_string().starts_with("step=endpoint-file cause=NotFound"), "{trace}");
+        let _ = root.parent().map(fs::remove_dir_all);
+
+        trace.refusal(Some("ticket-that-must-stay-inside"));
+        assert_eq!(trace.to_string(), "step=endpoint-file cause=refused");
+        assert_eq!(trace::line("t", "0.4.5", BalanceState::NotConnected, &trace), "t v0.4.5 state=not-connected step=endpoint-file cause=refused\n");
+        assert_eq!(trace::line("t", "0.4.5", BalanceState::Ready, &trace), "t v0.4.5 state=ready\n");
+    });
+}
+
+#[test]
+fn only_a_change_is_worth_a_line_in_the_log() {
+    let mut memory = Memory::new();
+    let mut trace = Trace::default();
+    assert_eq!(memory.changed(&trace), None);
+    memory.settle(Err(Fail::NotConnected), 1);
+    assert_eq!(memory.changed(&trace), Some(BalanceState::NotConnected));
+    assert_eq!(memory.changed(&trace), None);
+    trace.enter(trace::Step::Pipe);
+    assert_eq!(memory.changed(&trace), Some(BalanceState::NotConnected));
+    memory.settle(Ok(Reading::default()), 2);
+    assert_eq!(memory.changed(&trace), Some(BalanceState::Ready));
+    trace.enter(trace::Step::Summary);
+    assert_eq!(memory.changed(&trace), None);
 }
 
 #[test]
@@ -371,11 +454,11 @@ fn asks_once_for_several_readers_and_shows_no_secret() {
         let fake = Fake::start(answers(personal()));
         let on = || true;
         let root = fake.root.clone();
-        let other = tokio::spawn(async move { ask_with(&root, true, LONG, || true).await });
-        let first = ask_with(&fake.root, false, LONG, on).await;
+        let other = tokio::spawn(async move { ask_with(&root, true, LONG, || true, closed).await });
+        let first = ask_with(&fake.root, false, LONG, on, closed).await;
         let second = other.await.unwrap();
         assert_eq!(first, second);
-        assert_eq!(ask_with(&fake.root, false, LONG, on).await, first);
+        assert_eq!(ask_with(&fake.root, false, LONG, on, closed).await, first);
         assert_eq!(cached_with(on), first);
         assert_eq!(fake.connections(), 1);
         let shown = serde_json::to_string(&first).unwrap();
@@ -394,7 +477,7 @@ fn reading_the_cache_never_connects() {
         memory().forget();
         let fake = Fake::start(answers(personal()));
         assert_eq!(cached_with(|| true), None);
-        assert_eq!(ask_with(&fake.root, true, LONG, || false).await, None);
+        assert_eq!(ask_with(&fake.root, true, LONG, || false, closed).await, None);
         assert_eq!(fake.connections(), 0);
     });
 }
@@ -407,7 +490,7 @@ fn switching_off_hangs_up_at_once_and_forgets() {
         let fake = Fake::start(Act::Silent);
         let allowed = Arc::new(AtomicBool::new(true));
         let (root, switch) = (fake.root.clone(), allowed.clone());
-        let asking = tokio::spawn(async move { ask_with(&root, false, Duration::from_secs(60), move || switch.load(Ordering::SeqCst)).await });
+        let asking = tokio::spawn(async move { ask_with(&root, false, Duration::from_secs(60), move || switch.load(Ordering::SeqCst), closed).await });
         fake.heard("session_hello").await;
         let since = Instant::now();
         configure(json!({ "workbuddyBalance": false }).as_object().unwrap());

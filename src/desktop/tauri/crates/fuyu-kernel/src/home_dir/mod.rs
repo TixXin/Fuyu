@@ -1,5 +1,6 @@
 pub mod commands;
 pub mod crash_notice;
+pub mod credits_log;
 pub mod data_home;
 pub mod diagnostics;
 pub mod frontend_log;

@@ -1,5 +1,5 @@
 use super::{build_diagnostic_summary, sanitize_diagnostic_line, DiagnosticMeta, MAX_SUMMARY_BYTES};
-use crate::home_dir::{frontend_log, panic_log, PLUGIN_HOST_LOG, WEBVIEW_CRASH_LOG, WEBVIEW_GPU_FILE};
+use crate::home_dir::{credits_log, frontend_log, panic_log, PLUGIN_HOST_LOG, WEBVIEW_CRASH_LOG, WEBVIEW_GPU_FILE};
 use std::fs;
 
 fn sample_meta(user_home: Option<&str>) -> DiagnosticMeta {
@@ -284,6 +284,25 @@ fn includes_the_island_visibility_log_in_summary_without_flagging_new_crash() {
     assert_eq!(panic_log::latest_crash_log(&root), None);
     assert!(summary.markdown.contains("### island-visibility.log"));
     assert!(summary.markdown.contains("tucked=true tuck_style=hidden"));
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn includes_the_workbuddy_credits_log_and_finds_its_latest_line() {
+    let root = std::env::temp_dir().join(format!("fuyu-diag-credits-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    assert_eq!(credits_log::latest(&root), None);
+    credits_log::append(&root, "t1 v0.4.5 state=ready\n");
+    credits_log::append(&root, "t2 v0.4.5 state=not-connected step=endpoint-file cause=NotFound/os-2\n");
+
+    assert_eq!(credits_log::latest(&root).as_deref(), Some("t2 v0.4.5 state=not-connected step=endpoint-file cause=NotFound/os-2"));
+    let summary = build_diagnostic_summary(&root, &sample_meta(None));
+    assert_eq!(summary.latest_crash_at_ms, None);
+    assert_eq!(panic_log::latest_crash_log(&root), None);
+    assert!(summary.markdown.contains("### workbuddy-credits.log"));
+    assert!(summary.markdown.contains("state=not-connected step=endpoint-file cause=NotFound/os-2"));
 
     let _ = fs::remove_dir_all(&root);
 }

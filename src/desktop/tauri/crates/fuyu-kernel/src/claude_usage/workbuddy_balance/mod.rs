@@ -1,6 +1,7 @@
 mod reply;
 #[cfg(test)]
 mod tests;
+mod trace;
 mod wbipc;
 
 use std::{
@@ -13,8 +14,8 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use tokio::task::AbortHandle;
 
-use self::reply::Reading;
-use crate::builtins;
+use self::{reply::Reading, trace::Trace};
+use crate::{agent_status::workbuddy::china_app_running, builtins};
 
 const SWITCH: &str = "workbuddyBalance";
 const AGENTS_PLUGIN: &str = "agents";
@@ -26,6 +27,7 @@ const MAX_READING_AGE_MS: i64 = 24 * 60 * 60_000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Fail {
     NotRunning,
+    NotConnected,
     SignedOut,
     AccessDenied,
     RateLimited,
@@ -40,6 +42,7 @@ pub(super) enum Fail {
 pub enum BalanceState {
     Ready,
     NotRunning,
+    NotConnected,
     SignedOut,
     AccessDenied,
     RateLimited,
@@ -49,10 +52,28 @@ pub enum BalanceState {
     Failed,
 }
 
+impl BalanceState {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::NotRunning => "not-running",
+            Self::NotConnected => "not-connected",
+            Self::SignedOut => "signed-out",
+            Self::AccessDenied => "access-denied",
+            Self::RateLimited => "rate-limited",
+            Self::Unrecognized => "unrecognized",
+            Self::Untrusted => "untrusted",
+            Self::Unreported => "unreported",
+            Self::Failed => "failed",
+        }
+    }
+}
+
 impl From<Fail> for BalanceState {
     fn from(fail: Fail) -> Self {
         match fail {
             Fail::NotRunning => Self::NotRunning,
+            Fail::NotConnected => Self::NotConnected,
             Fail::SignedOut => Self::SignedOut,
             Fail::AccessDenied => Self::AccessDenied,
             Fail::RateLimited => Self::RateLimited,
@@ -89,6 +110,7 @@ pub struct WorkbuddyBalance {
 struct Memory {
     epoch: u64,
     state: Option<BalanceState>,
+    noted: Option<(BalanceState, Trace)>,
     asked_at: i64,
     failures: u32,
     reading: Option<(i64, Reading)>,
@@ -97,14 +119,14 @@ struct Memory {
 
 impl Memory {
     const fn new() -> Self {
-        Self { epoch: 0, state: None, asked_at: 0, failures: 0, reading: None, running: None }
+        Self { epoch: 0, state: None, noted: None, asked_at: 0, failures: 0, reading: None, running: None }
     }
 
     fn gap(&self, manual: bool) -> i64 {
         let gap = match self.state {
             None => return 0,
             Some(BalanceState::Ready) => CACHE_MS,
-            Some(BalanceState::NotRunning | BalanceState::AccessDenied | BalanceState::SignedOut) => SHORT_GAP_MS,
+            Some(BalanceState::NotRunning | BalanceState::NotConnected | BalanceState::AccessDenied | BalanceState::SignedOut) => SHORT_GAP_MS,
             Some(_) => CACHE_MS.saturating_mul(1 << self.failures.saturating_sub(1).min(4)).min(MAX_BACKOFF_MS),
         };
         if manual && self.state != Some(BalanceState::RateLimited) {
@@ -128,12 +150,22 @@ impl Memory {
             }
             Err(fail) => {
                 self.state = Some(fail.into());
-                self.failures = if matches!(fail, Fail::NotRunning | Fail::AccessDenied | Fail::SignedOut) { 0 } else { self.failures.saturating_add(1) };
+                self.failures = if matches!(fail, Fail::NotRunning | Fail::NotConnected | Fail::AccessDenied | Fail::SignedOut) { 0 } else { self.failures.saturating_add(1) };
                 if matches!(fail, Fail::SignedOut | Fail::Untrusted) {
                     self.reading = None;
                 }
             }
         }
+    }
+
+    fn changed(&mut self, trace: &Trace) -> Option<BalanceState> {
+        let state = self.state?;
+        let now = (state, if state == BalanceState::Ready { Trace::default() } else { trace.clone() });
+        if self.noted.as_ref() == Some(&now) {
+            return None;
+        }
+        self.noted = Some(now);
+        Some(state)
     }
 
     fn shown(&self, now: i64) -> Option<WorkbuddyBalance> {
@@ -202,10 +234,19 @@ fn cached_with(on: impl Fn() -> bool) -> Option<WorkbuddyBalance> {
 }
 
 pub(super) async fn ask(root: &Path, manual: bool) -> Option<WorkbuddyBalance> {
-    ask_with(root, manual, wbipc::SESSION_TIMEOUT, switched_on).await
+    ask_with(root, manual, wbipc::SESSION_TIMEOUT, switched_on, china_app_running).await
 }
 
-async fn ask_with(root: &Path, manual: bool, limit: Duration, on: impl Fn() -> bool) -> Option<WorkbuddyBalance> {
+async fn look(root: &Path, limit: Duration, app_running: fn() -> bool) -> (Result<Reading, Fail>, Trace) {
+    let mut trace = Trace::default();
+    let outcome = match wbipc::read(root, limit, &mut trace).await {
+        Err(Fail::NotRunning) if tokio::task::spawn_blocking(app_running).await.unwrap_or(false) => Err(Fail::NotConnected),
+        outcome => outcome,
+    };
+    (outcome, trace)
+}
+
+async fn ask_with(root: &Path, manual: bool, limit: Duration, on: impl Fn() -> bool, app_running: fn() -> bool) -> Option<WorkbuddyBalance> {
     let _turn = TURN.lock().await;
     let now = super::workbuddy::now_ms();
     let epoch = memory().epoch;
@@ -220,7 +261,7 @@ async fn ask_with(root: &Path, manual: bool, limit: Duration, on: impl Fn() -> b
         }
     }
     let root = root.to_path_buf();
-    let query = tokio::spawn(async move { wbipc::read(&root, limit).await });
+    let query = tokio::spawn(async move { look(&root, limit, app_running).await });
     let _stop = AbortOnDrop(query.abort_handle());
     {
         let mut memory = memory();
@@ -229,7 +270,7 @@ async fn ask_with(root: &Path, manual: bool, limit: Duration, on: impl Fn() -> b
         }
         memory.running = Some(query.abort_handle());
     }
-    let outcome = query.await.ok()?;
+    let (outcome, trace) = query.await.ok()?;
     if !on() {
         memory().forget();
         return None;
@@ -241,5 +282,11 @@ async fn ask_with(root: &Path, manual: bool, limit: Duration, on: impl Fn() -> b
     memory.running = None;
     let now = super::workbuddy::now_ms();
     memory.settle(outcome, now);
-    memory.shown(now)
+    let news = memory.changed(&trace);
+    let shown = memory.shown(now);
+    drop(memory);
+    if let Some(state) = news {
+        trace::record(fuyu_base::home_dir::current(), state, &trace);
+    }
+    shown
 }

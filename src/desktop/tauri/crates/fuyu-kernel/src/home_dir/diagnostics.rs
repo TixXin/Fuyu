@@ -5,7 +5,7 @@ use std::{
     time::UNIX_EPOCH,
 };
 
-use super::{frontend_log, panic_log, visibility_log, zorder_log, PLUGIN_HOST_LOG, WEBVIEW_CRASH_LOG, WEBVIEW_GPU_FILE};
+use super::{credits_log, frontend_log, panic_log, visibility_log, zorder_log, PLUGIN_HOST_LOG, WEBVIEW_CRASH_LOG, WEBVIEW_GPU_FILE};
 use fuyu_base::log_redact::redact_sensitive;
 
 const MAX_SUMMARY_BYTES: usize = 8 * 1024;
@@ -24,6 +24,7 @@ const SUMMARY_LOG_FILES: &[&str] = &[
     PLUGIN_HOST_LOG,
     zorder_log::FILE_NAME,
     visibility_log::FILE_NAME,
+    credits_log::FILE_NAME,
 ];
 
 #[derive(Debug, Clone, Serialize)]

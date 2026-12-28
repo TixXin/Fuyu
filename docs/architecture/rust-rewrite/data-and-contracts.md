@@ -303,7 +303,7 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 | `calendar-background.json`、`messages-background.json` | `{ eveReminded, healthDismissed }`、`{ healthDismissed }`：节假日前一天提醒过哪天、关掉过哪些连接提示；坏了当空 | 能，可能重复提醒一次 |
 | `macos-widgets-bindings.json`（只有 Mac） | Mac 小组件的绑定 | 没核实 |
 | 用户目录的 `.fuyu/editor-bridges/`（家目录换了也在这里） | 编辑器扩展写的 `{ pid, port, bearer }`，浮屿只读，单个 ≤16 KiB，最多看 32 个 | 能，扩展重写 |
-| `crash.log`、`frontend-errors.log`、`island-frames.log`、`webview-crashes.log`、`plugin-host-errors.log`、`island-zorder.log`、`island-visibility.log`、`window-open-trace.log`、`clipboard-open-trace.log`、`agent-focus.log` | 有上限的日志，超了删旧的一半；写进去前去掉密钥、令牌、邮箱，**用户名和路径还在原文里**，只在生成给用户复制的诊断信息时才去掉；`window-open-trace.log`、`clipboard-open-trace.log` 只在设了环境变量 `FUYU_WINDOW_TRACE=1`、`FUYU_CLIPBOARD_TRACE=1` 时才写 | 能 |
+| `crash.log`、`frontend-errors.log`、`island-frames.log`、`webview-crashes.log`、`plugin-host-errors.log`、`island-zorder.log`、`island-visibility.log`、`workbuddy-credits.log`、`window-open-trace.log`、`clipboard-open-trace.log`、`agent-focus.log` | 有上限的日志，超了删旧的一半；写进去前去掉密钥、令牌、邮箱，**用户名和路径还在原文里**，只在生成给用户复制的诊断信息时才去掉；`window-open-trace.log`、`clipboard-open-trace.log` 只在设了环境变量 `FUYU_WINDOW_TRACE=1`、`FUYU_CLIPBOARD_TRACE=1` 时才写 | 能 |
 | `lyrics-cache/`（≤2000）、`theme-market-copy.json`、`tray-mark.bin`、`models/`、`runtime/`、`updates/staged/`（单个 ≤300 MB） | 缓存、下载的模型和 Node、待装的更新包 | 能，会重下 |
 | `wechat-gate/` | `gate-cache.json` 是缓存；`gate-on.json` 记着异常退出后怎么把微信里改过的开关还原 | `gate-cache.json` 能；`gate-on.json` 别删 |
 | `startup-trace.json`、`startup-trace.enabled`、`island-lab.json`、`dev-priority.json` | 开发和排查用 | 能 |
