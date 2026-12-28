@@ -20,6 +20,7 @@ use app_shell_ui::{
     Deed, HeaderEntry, Host, Island, Notice as Shown, PageEntry, SizeChange, TrailReply,
     TrailTarget,
 };
+use app_shell_ui::{PauseReply, PauseRequest};
 use app_system_base::timer::{DueSink, Presentation, Timer};
 use fuyu_system_base::timer::{Due, Notice};
 use futures::channel::mpsc::UnboundedSender;
@@ -37,6 +38,7 @@ use crate::{
 };
 
 mod media;
+mod pause;
 
 #[cfg(test)]
 mod tests;
@@ -298,6 +300,15 @@ impl Desktop {
 }
 
 impl Host for Desktop {
+    fn read_notices_paused(&self, cx: &mut App) -> gpui::Task<Option<bool>> {
+        let desk = Arc::clone(&self.notices);
+        cx.background_executor().spawn(async move { pause::read(&desk) })
+    }
+
+    fn set_notices_paused(&self, request: PauseRequest, cx: &mut App) -> PauseReply {
+        pause::submit(Arc::clone(&self.notices), request, cx)
+    }
+
     fn toggle_notices(&self, cx: &mut App) {
         let desk = self.notices.clone();
         cx.background_executor().spawn(async move {

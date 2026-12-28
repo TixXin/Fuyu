@@ -17,10 +17,12 @@ use gpui::{AnyElement, App, IntoElement, Pixels, SharedString, Size, Window, div
 
 mod answer;
 mod card_keys;
+mod pause;
 mod trail;
 pub use crate::island::trail::TrailTarget;
 pub use answer::{AnswerCard, AnswerDisplay, AnswerOutcome, AnswerReceipt, AnswerReply, AnswerRequest, AnswerState, AnswerWait};
 pub use card_keys::CardKeyTarget;
+pub use pause::{PauseOutcome, PauseReceipt, PauseReply, PauseRequest};
 pub use trail::{TrailId, TrailReply};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -273,6 +275,14 @@ pub trait Host {
     fn utc_offset_minutes(&self) -> i32;
 
     fn toggle_notices(&self, _cx: &mut App) {}
+
+    fn read_notices_paused(&self, _cx: &mut App) -> gpui::Task<Option<bool>> {
+        gpui::Task::ready(None)
+    }
+
+    fn set_notices_paused(&self, request: PauseRequest, _cx: &mut App) -> PauseReply {
+        request.unavailable()
+    }
 
     fn demoted(&self, _plugin: String, _demotion: app_shell_core::arbiter::attention::Demotion, _cx: &mut App) {}
 
