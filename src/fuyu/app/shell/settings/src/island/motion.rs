@@ -57,5 +57,15 @@ pub const PARTS: &[Part] = &[Part {
         )
         .when(|now| !now.motion.reduced && now.motion.preset != Preset::Still)
         .item(),
+        row(
+            "power_mode",
+            ("省电", "Power saving"),
+            Kind::Pick(&[
+                ("normal", "不省电", "Off"),
+                ("smart", "自动", "Automatic"),
+                ("saver", "一直省电", "Always"),
+            ]),
+        )
+        .item(),
     ],
 }];

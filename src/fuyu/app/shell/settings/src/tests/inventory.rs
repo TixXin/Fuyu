@@ -45,6 +45,7 @@ fn before(mode: WidthMode, is_mac: bool) -> Vec<String> {
         bar_items.first#bar shows_more shows_text shows_name text_align bar_mode bar_height bar_corner_radius
         gestures.double_click gestures.middle_click gestures.wheel_up gestures.wheel_down screen form margin_y
         arrows arrow_keys hover_takes_keyboard swipe digits next previous
+        hover_switch wheel_switch wheel_modifier collapsed_scale expanded_scale bar_resize side_height power_mode
         wing_page/first#a wing_page/first#b wing_page/second#c");
     add("wings", "right.on left.on hides_in_fullscreen opens hover_delay_ms leave_delay_ms strip
         reveals takes_files drawer_width drawer_height radius header strip_look density gap
@@ -58,7 +59,8 @@ fn before(mode: WidthMode, is_mac: bool) -> Vec<String> {
     if mode != WidthMode::Auto {
         add("island", "fixed_page peek.layout peek.rotates peek.follows_item peek.empty
             peek_auto_expand_ms motion.bounce tuck.idle_seconds tuck.waits tuck.lip_width
-            scenes.apps.action.editor scenes.apps.filled.editor");
+            scenes.apps.action.editor scenes.apps.filled.editor
+            hover_switch_delay_ms");
     }
     if is_mac {
         add("permission", "accessibility");
@@ -112,6 +114,7 @@ fn the_new_menu_keeps_every_old_form_key_once() {
                         only_when_filled: false,
                     });
                     island.tuck.lip_width = 160.0;
+                    island.hover_switch = true;
                     island.motion.preset = Preset::Pop;
                 }
                 let mut wings = WingSettings::default();

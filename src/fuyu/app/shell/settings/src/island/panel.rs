@@ -49,6 +49,12 @@ pub const PARTS: &[Part] = &[
             )
             .item(),
             row(
+                "expanded_scale",
+                ("展开面板整体缩放", "Scale of the open panel"),
+                super::bar::SCALE,
+            )
+            .item(),
+            row(
                 "same_size_everywhere",
                 ("所有页面一样大", "Same size for all pages"),
                 Kind::Toggle,

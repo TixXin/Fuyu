@@ -187,7 +187,7 @@ pub(super) fn moved(key: &str) -> Option<&'static str> {
         _ if field.starts_with("peek.") => OPENING,
         _ if field.starts_with("collapse_by_page.") => CLOSING,
         _ if field.starts_with("tuck.") => TUCK,
-        "arrows" | "swipe" => GESTURES,
+        "arrows" | "swipe" | "hover_switch" | "hover_switch_delay_ms" | "wheel_switch" | "wheel_modifier" => GESTURES,
         _ if field.starts_with("gestures.") => GESTURES,
         _ => return None,
     })

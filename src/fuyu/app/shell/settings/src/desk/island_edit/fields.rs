@@ -84,6 +84,7 @@ fn dependencies(path: &str) -> &'static [&'static str] {
         | "peek.follows_item" | "peek.empty" => &["trigger"],
         "close_delay_ms" => &["collapse"],
         "fixed_page" => &["start"],
+        "hover_switch_delay_ms" => &["hover_switch"],
         "shows_name" | "text_align" => &["shows_text"],
         "bar_width_extra" | "bar_fixed_width" | "bar_strip_percent" => &["bar_mode"],
         "motion.preset" => &["motion.reduced"],
