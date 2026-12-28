@@ -1,10 +1,59 @@
+use std::{collections::HashMap, path::PathBuf};
+
+use app_kernel::{PluginRecord, PluginState, PluginStates, Status};
 use app_kit::form::Value;
-use app_shell_core::{bar::items::Placement, pages::layout::{Dock, PageLayout}, settings::IslandSettings};
+use app_shell_core::{
+    bar::items::Placement,
+    desktop::{cards::Card, settings::Saved},
+    pages::layout::{Dock, PageLayout},
+    settings::IslandSettings,
+};
 
 use super::{FreshSettings, known::Known};
 use crate::{
-    Source, desktop, island, language, look, mac, proxy::{self, Draft}, row, tray, window::writes::Write, wings,
+    DesktopSave, Facts, Source, desktop, island, language, look, mac, proxy::{self, Draft}, row, tray,
+    window::writes::Write, wings,
 };
+
+#[derive(Clone)]
+pub(super) enum Provider {
+    Installed(PluginState),
+    Absent,
+}
+
+pub(super) type Providers = HashMap<String, Provider>;
+
+pub(super) fn providers(before: Option<PluginStates>, after: Option<PluginStates>, facts: &Facts, desk: &Saved) -> Providers {
+    let (Some(before), Some(after)) = (before, after) else { return Providers::new() };
+    let installed = facts.cards.iter().filter_map(|card| {
+        let id = &card.plugin;
+        let (Some(PluginRecord::Installed(first)), Some(PluginRecord::Installed(last))) =
+            (before.get(id), after.get(id)) else { return None };
+        let settled = first.same_package(last) == Some(true)
+            && first.runtime == card.runtime
+            && first.version.as_ref() == Some(&card.version)
+            && !first.update_pending
+            && !last.update_pending
+            && !matches!(card.status, Status::Updating)
+            && !matches!(first.status, Some(Status::Updating))
+            && !matches!(last.status, Some(Status::Updating));
+        settled.then(|| (id.clone(), Provider::Installed(first.clone())))
+    });
+    let absent = desk.cards.items.iter().map(|card| &card.plugin).filter(|&id| {
+        !before.contains_key(id)
+            && !after.contains_key(id)
+            && !facts.has_plugin(id)
+            && !facts.widgets.iter().any(|offer| offer.key.rsplit_once('#').is_some_and(|(plugin, _)| plugin == id))
+    });
+    installed.chain(absent.map(|id| (id.clone(), Provider::Absent))).collect()
+}
+
+fn settled(saved: DesktopSave) -> Result<Option<PathBuf>, String> {
+    match saved {
+        DesktopSave::Saved | DesktopSave::Unchanged => Ok(None),
+        DesktopSave::Conflict => Err("conflict".to_owned()),
+    }
+}
 
 pub(super) fn read<T>((now, trouble): (T, Option<String>)) -> Result<T, String> {
     trouble.map_or(Ok(now), Err)
@@ -51,16 +100,7 @@ impl Known {
             });
         }
         if key.starts_with(desktop::PREFIX) {
-            return desktop::store(&mut self.desktop, key, value).then(|| {
-                Box::new(move |source: &dyn Source| {
-                    let now = read(source.desktop())?;
-                    let mut next = now.clone();
-                    if desktop::store(&mut next, &name, &new) && source.set_desktop_from(&now, &next)? == crate::DesktopSave::Conflict {
-                        return Err("conflict".to_owned());
-                    }
-                    Ok(None)
-                }) as Write
-            });
+            return self.keep_desktop(key, value);
         }
         if key.starts_with(tray::PREFIX) {
             let cards = self.tray_cards.clone();
@@ -96,6 +136,58 @@ impl Known {
             return Some(Box::new(move |source| source.set_language(picked)));
         }
         None
+    }
+
+    fn provider(&self, card: &Card, restoring: bool) -> Option<Provider> {
+        let provider = self.providers.get(&card.plugin)?;
+        let key = format!("{}#{}", card.plugin, card.widget);
+        match provider {
+            Provider::Installed(owner)
+                if owner.declares_widget(&card.widget) == Some(true)
+                    && (restoring || self.facts.widgets.iter().any(|offer| offer.key == key)) =>
+            {
+                Some(provider.clone())
+            }
+            Provider::Absent if restoring => Some(Provider::Absent),
+            _ => None,
+        }
+    }
+
+    fn keep_desktop(&mut self, key: &str, value: &Value) -> Option<Write> {
+        let original = self.desktop.clone();
+        if !desktop::store(&mut self.desktop, key, value) || self.desktop == original {
+            return None;
+        }
+        let mut proposed = self.desktop.clone();
+        if original.cards == proposed.cards {
+            return Some(Box::new(move |source: &dyn Source| {
+                read(source.desktop())?;
+                settled(source.set_desktop_from(&original, &proposed)?)
+            }));
+        }
+        let changed = original.cards.items.iter().find(|&card| proposed.cards.get(&card.id) != Some(card));
+        let target = changed.or_else(|| proposed.cards.items.get(original.cards.items.len()));
+        let provider = target.and_then(|card| {
+            let restoring = card.click_through
+                && proposed.cards.get(&card.id).is_some_and(|next| !next.click_through);
+            self.provider(card, restoring)
+        });
+        Some(Box::new(move |source: &dyn Source| {
+            let current = read(source.desktop())?;
+            if let Some(card) = proposed.cards.items.get_mut(original.cards.items.len())
+                && current.cards.made >= proposed.cards.made
+            {
+                proposed.cards.made = current.cards.made.saturating_add(1);
+                card.id = proposed.cards.made.to_string();
+            }
+            settled(match provider {
+                Some(Provider::Installed(owner)) => {
+                    source.set_desktop_widget_from(&original, &proposed, Some(&owner))?
+                }
+                Some(Provider::Absent) => source.set_desktop_widget_from(&original, &proposed, None)?,
+                None => DesktopSave::Conflict,
+            })
+        }))
     }
 
     pub(super) fn keep_size(&mut self, size: IslandSettings) -> Write {
@@ -157,5 +249,42 @@ impl Known {
 impl FreshSettings {
     pub(super) fn written(&mut self, key: &str, value: &Value) -> Option<Write> {
         if key.starts_with(proxy::PREFIX) { self.known.keep_proxy(key, value) } else { self.known.keep(key, value) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use app_kernel::Preferences;
+
+    use super::*;
+    use crate::{Desk, tests::source::offer};
+
+    fn desk() -> (tempfile::TempDir, Desk) {
+        let folder = tempfile::tempdir().unwrap();
+        let kept = Preferences::open(folder.path().join("settings.json")).0;
+        (folder, Desk::new(kept))
+    }
+
+    #[test]
+    fn a_widget_of_an_unverified_plugin_is_not_written() {
+        let (_folder, desk) = desk();
+        let mut known = Known::default();
+        known.facts.widgets = vec![offer("demo/clock#small")];
+        let write = known.keep(&desktop::card_key("demo/clock#small"), &Value::Flag(true)).unwrap();
+        assert_eq!(write(&desk), Err("conflict".to_owned()));
+        assert_eq!(desk.desktop().0, Saved::default());
+    }
+
+    #[test]
+    fn a_switch_keeps_cards_added_elsewhere() {
+        let (_folder, desk) = desk();
+        let mut known = Known::default();
+        let mut elsewhere = Saved::default();
+        assert!(desktop::store(&mut elsewhere, &desktop::card_key("demo/clock#small"), &Value::Flag(true)));
+        desk.set_desktop(&elsewhere).unwrap();
+        let write = known.keep("desktop/on", &Value::Flag(true)).unwrap();
+        assert_eq!(write(&desk), Ok(None));
+        let saved = desk.desktop().0;
+        assert!(saved.settings.on && saved.cards.has("demo/clock", "small"));
     }
 }
