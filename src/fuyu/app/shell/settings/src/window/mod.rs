@@ -133,6 +133,7 @@ impl SettingsWindow {
         let executor = cx.background_executor().clone();
         let heard = vec![
             cx.subscribe_in(&form, window, Self::hear),
+            cx.subscribe_in(&form, window, Self::reset_plugin),
             cx.subscribe_in(&form, window, Self::plugin_form),
             cx.subscribe_in(&form, window, Self::browse),
             cx.subscribe_in(&form, window, Self::note_typed),
@@ -385,7 +386,10 @@ impl SettingsWindow {
                     self.open_permission(name.to_owned(), window, cx);
                 }
             }
-            FormEvent::Change { key, value } => self.change(key, value, window, cx),
+            FormEvent::Change { key, value } => {
+                if self.plugin_key(key) && !self.current_plugin_change(key, value, cx) { return; }
+                self.change(key, value, window, cx);
+            }
         }
     }
 

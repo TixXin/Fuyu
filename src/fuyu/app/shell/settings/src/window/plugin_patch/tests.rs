@@ -14,6 +14,7 @@ use crate::{
 };
 
 mod lists;
+mod reset;
 
 const ID: &str = "@demo/forms";
 
@@ -88,9 +89,13 @@ impl Example {
     }
 
     async fn install(&self, runtime: &str) {
+        self.install_fields(runtime, FIELDS).await;
+    }
+
+    async fn install_fields(&self, runtime: &str, fields: &str) {
         let folder = self.home.path().join("sample");
         fs::create_dir_all(&folder).unwrap();
-        fs::write(folder.join("plugin.toml"), format!("runtime = \"{runtime}\"\n{FIELDS}")).unwrap();
+        fs::write(folder.join("plugin.toml"), format!("runtime = \"{runtime}\"\n{fields}")).unwrap();
         let code = if runtime == "rust" { "plugin.wasm" } else { "plugin.mjs" };
         fs::write(folder.join(code), b"unused").unwrap();
         self.kernel.install_local(folder, Source::File, Patience::User, true).await.unwrap();
@@ -321,6 +326,9 @@ fn only_the_editable_owner_can_change_a_field() {
         field("marked", Value::Text("ignored".into())),
         Input::Field("@demo/host sound".into(), Value::Flag(false)),
         Input::Clear(spec::key(ID, "sound")),
+        Input::Reset(spec::key(ID, "hidden")),
+        Input::Reset(spec::key(ID, "marked")),
+        Input::Reset("@demo/host sound".into()),
     ] {
         assert!(apply(&mut shown, &input, &mut edits).is_err());
     }

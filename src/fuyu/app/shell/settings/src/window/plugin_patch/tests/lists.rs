@@ -11,7 +11,7 @@ fn number(column: &'static str, value: f64) -> Input {
     cell("a", column, Value::Number(value))
 }
 
-fn press_first(cx: &mut VisualTestContext, role: Role, name: &str) {
+pub(super) fn press_first(cx: &mut VisualTestContext, role: Role, name: &str) {
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
     let middle = cx.update(|window, _| {

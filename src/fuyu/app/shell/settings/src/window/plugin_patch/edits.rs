@@ -11,12 +11,13 @@ pub(super) enum Input {
     Field(SharedString, Value),
     Row(SharedString, RecordEdit),
     Clear(SharedString),
+    Reset(SharedString),
 }
 
 impl Input {
     fn key(&self) -> &SharedString {
         match self {
-            Self::Field(key, _) | Self::Row(key, _) | Self::Clear(key) => key,
+            Self::Field(key, _) | Self::Row(key, _) | Self::Clear(key) | Self::Reset(key) => key,
         }
     }
 
@@ -66,7 +67,8 @@ fn stage(entry: &mut Entry, input: &Input, edits: &mut Edits, tables: &mut Edits
     let path = matches!(field.kind, SettingKind::File | SettingKind::Folder);
     let edit = match input {
         Input::Clear(_) if path => None,
-        Input::Clear(_) => return Err(Issue::Invalid),
+        Input::Reset(_) if super::reset::resettable(field) => None,
+        Input::Clear(_) | Input::Reset(_) => return Err(Issue::Invalid),
         Input::Field(_, Value::Text(text)) if path && text.is_empty()
             && field.details().is_ok_and(|details| !details.multiple) => None,
         Input::Field(_, value) if field.kind == SettingKind::Multi && field.extra.contains_key("options_from") => {
@@ -230,7 +232,7 @@ impl SettingsWindow {
         groups.into_iter().filter_map(|(plugin, inputs)| self.batch(&plugin, inputs)).collect()
     }
 
-    fn submit(&mut self, input: Input, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn submit(&mut self, input: Input, window: &mut Window, cx: &mut Context<Self>) {
         let Some((plugin, _)) = spec::parts(input.key()) else { return };
         let plugin = plugin.to_owned();
         self.forms.typing.retain(|key, previous| {
