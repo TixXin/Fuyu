@@ -248,6 +248,8 @@ words! {
     BackupUnknown: "没等到结果，看看列表里有没有多一份", "No answer came back. Check whether the list has a new one";
     BackupFailed: "没有做成", "It did not work";
     TabAbout: "关于", "About";
+    QuitAsk: "确定退出浮屿吗？", "Quit Fuyu?";
+    QuitCancel: "取消", "Cancel";
     QuitFuyu: "退出浮屿", "Quit Fuyu";
     QuitUnavailable: "暂时无法退出浮屿，请稍后重试", "Couldn’t quit Fuyu. Try again later.";
     PanelMenu: "菜单", "Menu";

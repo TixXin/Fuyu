@@ -1,5 +1,5 @@
 use app_kit::{
-    Lang, Size, Theme, Tone,
+    Lang, Size, Theme, Tip, Tone,
     button::{Button, ButtonStyle},
     entry::Entry,
     icon::{Icon, IconSource},
@@ -7,7 +7,10 @@ use app_kit::{
     text::Text,
     unit,
 };
-use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div};
+use gpui::{
+    AnyElement, App, Context, InteractiveElement, IntoElement, ParentElement, PromptButton, PromptLevel,
+    Role, SharedString, StatefulInteractiveElement, Styled, WeakEntity, div,
+};
 
 use super::FreshSettings;
 use crate::{Last, News, Stage, Word, updates};
@@ -35,13 +38,48 @@ fn state(news: Option<&News>, lang: Lang) -> (SharedString, Tone) {
     }
 }
 
-impl FreshSettings {
-    pub(super) fn quit_fuyu(&mut self, cx: &mut Context<Self>) {
-        if !self.source.request_quit() {
-            self.say_problem(Word::NotDone, Word::QuitUnavailable.text(Theme::of(cx).lang), cx);
-        }
-    }
+pub(super) fn quit_button(this: WeakEntity<FreshSettings>, cx: &App) -> impl IntoElement + use<> {
+    let theme = Theme::of(cx);
+    let (colors, lang) = (theme.colors, theme.lang);
+    let name = Word::QuitFuyu.shared(lang);
+    div()
+        .id("quit-fuyu")
+        .role(Role::Button)
+        .aria_label(name.clone())
+        .focusable()
+        .tab_stop(true)
+        .size_full()
+        .rounded(unit(8.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_color(colors.dim)
+        .cursor_pointer()
+        .focus_visible(move |style| style.border_1().border_color(colors.focus))
+        .hover(move |style| style.bg(colors.danger).text_color(colors.on_danger))
+        .tip(name, &theme)
+        .on_click(move |_, window, cx| {
+            cx.stop_propagation();
+            if window.has_active_prompt() {
+                return;
+            }
+            let buttons = [PromptButton::cancel(Word::QuitCancel.shared(lang)), PromptButton::new(Word::QuitFuyu.shared(lang))];
+            let answer = window.prompt(PromptLevel::Warning, Word::QuitAsk.text(lang), None, &buttons, cx);
+            let this = this.clone();
+            cx.spawn(async move |cx| {
+                if let Ok(1) = answer.await {
+                    let _ = this.update(cx, |this, cx| {
+                        if !this.source.request_quit() {
+                            this.say_problem(Word::NotDone, Word::QuitUnavailable.text(lang), cx);
+                        }
+                    });
+                }
+            }).detach();
+        })
+        .child(Icon::new("power").size(Size::S))
+}
 
+impl FreshSettings {
     pub(super) fn about_head(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let news = self.known.facts.updates.as_ref();
