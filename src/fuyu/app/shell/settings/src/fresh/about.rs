@@ -36,6 +36,12 @@ fn state(news: Option<&News>, lang: Lang) -> (SharedString, Tone) {
 }
 
 impl FreshSettings {
+    pub(super) fn quit_fuyu(&mut self, cx: &mut Context<Self>) {
+        if !self.source.request_quit() {
+            self.say_problem(Word::NotDone, Word::QuitUnavailable.text(Theme::of(cx).lang), cx);
+        }
+    }
+
     pub(super) fn about_head(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let news = self.known.facts.updates.as_ref();

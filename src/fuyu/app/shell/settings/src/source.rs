@@ -560,5 +560,9 @@ pub trait Source: Send + Sync + 'static {
 
     fn copy_unrecorded(&self, text: &str) -> bool;
 
+    fn request_quit(&self) -> bool {
+        false
+    }
+
     fn reopen(&self, how: Reopen) -> Result<(), String>;
 }

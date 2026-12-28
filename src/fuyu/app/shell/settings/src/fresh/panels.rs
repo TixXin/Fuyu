@@ -361,7 +361,12 @@ impl Panels {
                         });
                     }
                     if panel == Panel::Menu {
-                        list = list.foot(about.clone());
+                        let back = back.clone();
+                        list = list.foot(about.clone().act("power", Word::QuitFuyu.shared(lang))).on_act(move |id, _, cx| {
+                            if id == pages::ABOUT_ID {
+                                let _ = back.update(cx, |this, cx| this.quit_fuyu(cx));
+                            }
+                        });
                     }
                     list.into_any_element()
                 }

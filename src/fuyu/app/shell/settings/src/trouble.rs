@@ -53,6 +53,10 @@ pub trait Helper: Send + Sync + 'static {
 
     fn log(&self) -> PathBuf;
 
+    fn request_quit(&self) -> bool {
+        false
+    }
+
     fn reopen(&self, how: Reopen);
 
     fn copy_unrecorded(&self, text: &str) -> bool;
