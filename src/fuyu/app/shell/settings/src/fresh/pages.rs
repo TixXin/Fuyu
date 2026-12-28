@@ -92,7 +92,7 @@ fn listed(id: &str) -> Option<Page> {
 }
 
 pub(super) fn inside(page: &str) -> impl Iterator<Item = Page> + use<'_> {
-    INSIDE.iter().filter(move |(above, inner)| *above == page && inner.0 != MARKET && !is_deep(inner.0)).map(|(_, inner)| *inner)
+    INSIDE.iter().filter(move |(above, inner)| *above == page && inner.0 != MARKET && (!is_deep(inner.0) || is_linked(inner.0))).map(|(_, inner)| *inner)
 }
 
 fn known(id: &str) -> Option<Page> {
@@ -120,7 +120,11 @@ pub(super) fn is_look(page: &str) -> bool {
 }
 
 pub(super) fn is_deep(page: &str) -> bool {
-    matches!(page, MATERIAL | COLORS | FADE | OPENING | CLOSING | TUCK)
+    matches!(page, MATERIAL | COLORS | FADE | OPENING | CLOSING | TUCK) || is_linked(page)
+}
+
+pub(super) fn is_linked(page: &str) -> bool {
+    matches!(page, GESTURES | super::open_apps::PAGE)
 }
 
 pub(super) fn has_ways(page: &str) -> bool {

@@ -182,6 +182,6 @@ fn what_is_not_a_look_moved_to_the_page_about_behavior() {
     ] {
         assert_eq!(home_of_field(page, key), Some(home), "{key}");
     }
-    assert!(is_same_place("home", "behavior") && !is_same_place("home", "yielding"));
+    assert!(is_same_place("home", "behavior") && !is_same_place("home", "general"));
     assert!(is_same_place("look", "look-fade") && !is_same_place("behavior", "gestures"));
 }
