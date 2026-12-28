@@ -12,7 +12,7 @@ use crate::{
     Kernel, Package, Status,
     cause::{Cause, recent, user_at},
     lock,
-    news::{News, OpenTarget, WindowAt},
+    news::{News, OpenTarget, UserAction, WindowAt},
     shared::{Book, Shared},
     unit::{Msg, Question},
 };
@@ -265,11 +265,7 @@ impl Kernel {
 
     fn request_page(&self, plugin: &str, page: &str, by_user: Option<Instant>) -> Result<(), Failure> {
         let (plugin, page) = self.page_of(plugin, page)?;
-        self.0.tell(News::Open {
-            plugin,
-            page: page.into(),
-            by_user: recent(by_user),
-        });
+        self.0.tell(News::open_page(plugin, page.into(), by_user));
         Ok(())
     }
 
@@ -292,9 +288,10 @@ impl Kernel {
     }
 
     pub fn fold_from(&self, caller: Caller) {
-        self.0.tell(News::FoldRequested {
-            plugin: caller.path.last().cloned(),
-            by_user: recent(user_at(caller.by_user)),
+        let plugin = caller.path.last().cloned();
+        self.0.tell(match UserAction::from_time(user_at(caller.by_user)) {
+            Some(action) => News::FoldByUser { plugin, action },
+            None => News::FoldRequested { plugin, by_user: false },
         });
     }
 
@@ -365,16 +362,7 @@ impl Kernel {
         at: Option<WindowAt>,
         by_user: bool,
     ) -> Result<(), Failure> {
-        self.request_window(plugin, window, at, user_at(by_user))
-    }
-
-    fn request_window(
-        &self,
-        plugin: &str,
-        window: &str,
-        at: Option<WindowAt>,
-        by_user: Option<Instant>,
-    ) -> Result<(), Failure> {
+        let by_user = user_at(by_user);
         let plugin = self.window_of(plugin, window)?;
         if !recent(by_user) {
             let refused = "a window opens only when the user asked for it";
@@ -552,20 +540,19 @@ impl Kernel {
             .and_then(|key| settings.get(key)).and_then(Value::as_str);
         let plugin = &package.id;
         let news = match command_view(known, view(manifest, known, chosen)) {
-            Some(CommandView::Window(window)) if recent(by_user) => News::OpenWindow {
-                plugin: plugin.clone(),
-                window: OpenTarget::received(package, Point::Window, window.to_owned()),
-                at: None,
-            },
+            Some(CommandView::Window(window)) => {
+                let Some(action) = UserAction::from_time(by_user) else { return };
+                let target = OpenTarget::received(package, Point::Window, window.to_owned());
+                News::command_window(plugin.clone(), target, action)
+            }
             Some(CommandView::Page(page)) => match page_in(plugin, manifest, page) {
-                Ok(page) => News::Open {
-                    plugin: plugin.clone(),
-                    page: OpenTarget::received(package, Point::IslandPage, page),
-                    by_user: recent(by_user),
-                },
+                Ok(page) => {
+                    let target = OpenTarget::received(package, Point::IslandPage, page);
+                    News::open_page(plugin.clone(), target, by_user)
+                }
                 Err(failure) => return self.0.trouble(None, failure.message),
             },
-            _ => return,
+            None => return,
         };
         self.0.tell(news);
     }
@@ -573,12 +560,15 @@ impl Kernel {
     fn open_view(&self, plugin: &str, known: &Command, view: Option<&PointEntry>, by_user: Option<Instant>) {
         let opened = match command_view(known, view) {
             Some(CommandView::Window(window)) => {
-                recent(by_user).then(|| self.request_window(plugin, window, None, by_user))
+                let Some(action) = UserAction::from_time(by_user) else { return };
+                self.window_of(plugin, window).map(|plugin| {
+                    self.0.tell(News::command_window(plugin, window.into(), action));
+                })
             }
-            Some(CommandView::Page(page)) => Some(self.request_page(plugin, page, by_user)),
-            None => None,
+            Some(CommandView::Page(page)) => self.request_page(plugin, page, by_user),
+            None => return,
         };
-        if let Some(Err(failure)) = opened {
+        if let Err(failure) = opened {
             self.0.trouble(None, failure.message);
         }
     }
@@ -719,6 +709,9 @@ commands = [
         k.install(package(&world, SOURCE, "sender", Rust), false, Patience::User).await.unwrap();
         k.install(package(&world, TARGET, "old", Node), false, Patience::User).await.unwrap();
         let targets = received(&world).await;
+        assert!(targets.iter().all(|target| !target.action_expired()));
+        tokio::time::advance(std::time::Duration::from_millis(10_300)).await;
+        assert!(targets.iter().all(OpenTarget::action_expired));
         world.until(|w| w.kernel.status(TARGET) == Some(Status::Idle)).await;
         check(k, &targets, true);
         k.command(TARGET, "receive", None).await.unwrap();
