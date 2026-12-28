@@ -9,6 +9,7 @@ mod capture;
 mod carry;
 mod changes;
 mod command_keys;
+mod demo;
 mod general;
 mod ground;
 mod home;

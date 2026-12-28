@@ -4,7 +4,7 @@ use app_kit::{Lang, pointer::Pointer};
 use app_shell_core::{open::{collapse::{CollapseMode, Trigger}, scenes::When}, place::TuckStyle, settings::TuckSettings};
 use gpui::{Context, Task, Window};
 
-use super::super::FreshSettings;
+use super::super::{FreshSettings, demo::{self, Shown}};
 use crate::row::{Say, say};
 
 const AWAY: (f32, f32) = (0.8, 0.66);
@@ -20,6 +20,23 @@ pub(in crate::fresh) enum Act {
     Close(CollapseMode),
     Tuck(When),
     Edge(TuckStyle),
+    Turn,
+    Poke(Poke, Does),
+    Show(Shown),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::fresh) enum Poke {
+    Double,
+    Middle,
+    Wheel,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::fresh) enum Does {
+    Unset,
+    Toggle,
+    Says(Say),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -32,11 +49,14 @@ enum Step {
     Point((f32, f32)),
     PointAtClose,
     Press,
+    Unpoint,
+    Turn,
+    Put(Shown),
     Say(Say),
     Wait(u64),
 }
 
-use Step::{Fold, Hide, Open, Peek, Point, PointAtClose, Press, Show, Wait};
+use Step::{Fold, Hide, Open, Peek, Point, PointAtClose, Press, Put, Show, Turn, Unpoint, Wait};
 
 fn script(act: Act) -> Vec<Step> {
     let told = |zh, en| Step::Say((zh, en));
@@ -61,6 +81,26 @@ fn script(act: Act) -> Vec<Step> {
             &[Wait(900), Hide, Wait(1300), told("鼠标推到顶边，它就回来", "Push the pointer to the edge to bring it back"), Point((0.5, 0.01)), Wait(560), Show],
         ),
         Act::Edge(_) => from_outside(told("藏起来就是这样", "This is how it looks when tucked"), &[Hide]),
+        Act::Turn => from_inside(told("点两侧箭头，或左右滑，换一页", "Use the side arrows or swipe to change pages"), &[Point((0.68, 0.36)), Wait(500), Press, Wait(200), Turn, Wait(1200), Press, Wait(200), Turn]),
+        Act::Poke(poke, does) => {
+            let words = match poke {
+                Poke::Double => told("双击收起的岛", "Double-click the closed island"),
+                Poke::Middle => told("中键点收起的岛", "Middle-click the closed island"),
+                Poke::Wheel => told("在收起的岛上滚滚轮", "Scroll on the closed island"),
+            };
+            let mut steps = from_outside(words, &[Point(ON_BAR), Wait(600), Press]);
+            if poke == Poke::Double {
+                steps.extend([Wait(160), Press]);
+            }
+            steps.push(Wait(500));
+            steps.extend(match does {
+                Does::Unset => vec![told("还没设动作，在「行为」里选一个", "No action yet. Choose one under Behavior")],
+                Does::Toggle => vec![Open],
+                Does::Says(effect) => vec![Step::Say(effect)],
+            });
+            steps
+        }
+        Act::Show(shown) => vec![Fold, Show, Unpoint, Put(shown), Step::Say(shown.words())],
     }
 }
 
@@ -97,7 +137,7 @@ impl Acting {
             Act::Tuck(_) => Some((*saved, !self.is_hidden)),
             Act::Edge(style) if style == saved.style => Some((*saved, !self.is_hidden)),
             Act::Edge(style) => Some((TuckSettings { style, lip_height: 0.0, ..*saved }, !self.is_hidden)),
-            Act::Open(_) | Act::Close(_) => None,
+            Act::Open(_) | Act::Close(_) | Act::Turn | Act::Poke(..) | Act::Show(_) => None,
         }
     }
 }
@@ -120,14 +160,21 @@ impl FreshSettings {
     pub(in crate::fresh) fn end_act(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(acting) = self.stage.acting.take() else { return };
         self.show_peek(false, window, cx);
+        self.show_shown(None, window, cx);
         self.show_stage(acting.was_open, window, cx);
         cx.notify();
+    }
+
+    pub(in crate::fresh) fn act_again(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
+        let was_open = self.stage.acting.as_ref().map_or_else(|| self.stage.is_open(cx), |acting| acting.was_open);
+        self.start_act(act, was_open, window, cx);
     }
 
     fn start_act(&mut self, act: Act, was_open: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.stage.island.is_none() || self.stage.is_vertical() {
             return;
         }
+        self.show_shown(None, window, cx);
         let steps = if cx.reduce_motion() { outcome(act) } else { script(act) };
         let playing = cx.spawn_in(window, async move |this, cx| {
             for step in steps {
@@ -152,7 +199,8 @@ impl FreshSettings {
         });
         let Some(acting) = &mut self.stage.acting else { return };
         match step {
-            Fold | Open | Peek | Wait(_) => {}
+            Fold | Open | Peek | Turn | Put(_) | Wait(_) => {}
+            Unpoint => acting.pointer = None,
             Hide => acting.is_hidden = true,
             Show => acting.is_hidden = false,
             Point(at) => acting.pointer = Some(at),
@@ -166,9 +214,27 @@ impl FreshSettings {
                 self.show_stage(step == Open, window, cx);
             }
             Peek => self.show_peek(true, window, cx),
+            Turn => {
+                if let Some(island) = &self.stage.island {
+                    island.update(cx, |island, cx| island.turn_picture_page(window, cx));
+                }
+            }
+            Put(shown) => self.show_shown(Some(shown), window, cx),
             _ => {}
         }
         cx.notify();
+    }
+
+    fn show_shown(&self, shown: Option<Shown>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(island) = &self.stage.island else { return };
+        let lang = app_kit::Theme::of(cx).lang;
+        let now = demo::now_ms(cx);
+        let trail = shown.and_then(|shown| shown.trail(lang, now));
+        let notice = shown.and_then(|shown| shown.notice(lang, now));
+        island.update(cx, |island, cx| {
+            island.try_picture_trail(trail, window, cx);
+            island.try_picture_notice(notice, window, cx);
+        });
     }
 
     fn show_peek(&self, on: bool, window: &mut Window, cx: &mut Context<Self>) {

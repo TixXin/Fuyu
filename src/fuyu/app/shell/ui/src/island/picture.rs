@@ -12,7 +12,7 @@ pub use super::dim::{Backing, material_picture};
 use super::{Face, Island, Room};
 use crate::{
     bar::{BarLayout, offer, original},
-    host::{Deed, HeaderEntry, Host, PageEntry},
+    host::{Deed, HeaderEntry, Host, Notice, PageEntry, TrailEntry},
     outline::SHOULDER,
 };
 
@@ -28,6 +28,9 @@ pub(super) struct Picture {
     saved_bar_items: Option<Vec<Placement>>,
     saved_corner: Option<f64>,
     saved_size: Option<Box<IslandSettings>>,
+    saved_trail: Option<Vec<TrailEntry>>,
+    shown: Option<String>,
+    plays: u64,
     at: Rc<Cell<Point<Pixels>>>,
 }
 
@@ -120,7 +123,10 @@ impl Island {
         self.put.picture_of(real.put.stage());
         self.pages.clone_from(&real.pages);
         self.book.clone_from(&real.book);
-        self.trail.clone_from(&real.trail);
+        match self.picture.as_mut().and_then(|p| p.saved_trail.as_mut()) {
+            Some(saved) => saved.clone_from(&real.trail),
+            None => self.trail.clone_from(&real.trail),
+        }
         self.sides = real.sides;
         self.last.clone_from(&real.last);
         self.copy_headers(real);
@@ -223,6 +229,51 @@ impl Island {
             wear_size(&mut self.settings, &saved);
         }
         cx.notify();
+    }
+
+    pub fn try_picture_trail(&mut self, entry: Option<TrailEntry>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(picture) = &mut self.picture else { return };
+        if let Some(entry) = entry {
+            picture.saved_trail.get_or_insert_with(|| std::mem::take(&mut self.trail));
+            self.trail = vec![entry];
+        } else {
+            let Some(saved) = picture.saved_trail.take() else { return };
+            self.trail = saved;
+        }
+        self.recheck_trail();
+        self.changed(window, cx);
+    }
+
+    pub fn try_picture_notice(&mut self, notice: Option<Notice>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(picture) = &mut self.picture else { return };
+        let before = picture.shown.take();
+        picture.plays += 1;
+        let plays = picture.plays;
+        if let Some(id) = before {
+            self.withdraw("", &id, window, cx);
+        }
+        let Some(mut notice) = notice else { return };
+        notice.banner.id = format!("{}-{plays}", notice.banner.id);
+        notice.banner.plugin.clear();
+        if let Some(picture) = &mut self.picture {
+            picture.shown = Some(notice.banner.id.clone());
+        }
+        self.notify_user(notice, window, cx);
+    }
+
+    pub fn turn_picture_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.picture.is_none() || !self.is_open() {
+            return;
+        }
+        let next = {
+            let book = self.book();
+            let order = book.order();
+            let now = self.active.as_ref().and_then(|active| order.iter().position(|key| *key == active.as_ref()));
+            now.and_then(|at| order.get((at + 1) % order.len())).map(|key| SharedString::from((*key).to_owned()))
+        };
+        if let Some(next) = next {
+            self.open_at(Some(&next), OpenedBy::Hover, window, cx);
+        }
     }
 
     pub fn picture_size(&self) -> PictureSize {

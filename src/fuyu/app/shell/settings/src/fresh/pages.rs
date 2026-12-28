@@ -23,6 +23,7 @@ pub(super) use index::{Index, asks_to_reset};
 pub(super) const HOME: &str = "home";
 pub(super) const ENTRY: &str = LOOK;
 pub(super) const TEXT: &str = "text";
+pub(super) const DEMO: &str = "demo";
 pub(super) const BAR: &str = "bar";
 pub(super) const MOTION: &str = "motion";
 pub(super) const MATERIAL: &str = "look-material";
@@ -56,9 +57,10 @@ pub(super) const PAGES: [Page; 15] = [
     (TROUBLE, "life-buoy", Word::TabTrouble, &[TROUBLE, DEVELOPER]),
 ];
 
-pub(super) const INSIDE: [(&str, Page); 18] = [
+pub(super) const INSIDE: [(&str, Page); 19] = [
     (HOME, (LOOK, "palette", Word::TabLook, &[LOOK])),
     (HOME, (TEXT, "type", Word::TabText, &[])),
+    (HOME, (DEMO, "play", Word::TabDemo, &[])),
     (HOME, (BAR, "scaling", Word::TabClosed, &["bar"])),
     (HOME, (OPEN_PANEL, "scaling", Word::TabPanel, &["panel"])),
     (HOME, (MOTION, "sparkles", Word::TabMotion, &["motion"])),

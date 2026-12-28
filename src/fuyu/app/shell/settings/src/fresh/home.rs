@@ -43,7 +43,7 @@ const LOW: f32 = 450.0;
 const WIDEST: f32 = super::body::FORM_WIDTH;
 const LONGEST: u32 = 2048;
 
-pub(super) use act::Act;
+pub(super) use act::{Act, Does, Poke};
 
 pub(super) struct Stage {
     island: Option<Entity<Island>>,
@@ -253,7 +253,7 @@ impl FreshSettings {
     pub(super) fn turn_stage(&self, window: &mut Window, cx: &mut Context<Self>) {
         let open = match self.at.as_ref() {
             pages::OPEN_PANEL => true,
-            pages::BAR => false,
+            pages::BAR | pages::DEMO => false,
             page if pages::is_tab(page) && !self.stage.stays => true,
             _ => return,
         };
@@ -274,7 +274,7 @@ impl FreshSettings {
             pages::OPEN_PANEL => pages::BAR.into(),
             page => pages::tab_of(page).to_owned().into(),
         };
-        let (with_icons, with_words) = if lang == Lang::Zh { (500.0, 350.0) } else { (620.0, 460.0) };
+        let (with_icons, with_words) = if lang == Lang::Zh { (580.0, 410.0) } else { (720.0, 540.0) };
         let grown = theme.font_scale.max(1.0);
         move |room, _, _| {
             TabPill::new("home-tabs", Word::TabGroup.shared(lang)).icons(room >= with_icons * grown).words(room >= with_words * grown)
@@ -284,6 +284,7 @@ impl FreshSettings {
                 .tab(pages::HOME, Word::TabItems.shared(lang), "layout-grid")
                 .tab(pages::BAR, Word::TabSize.shared(lang), "scaling")
                 .tab(pages::TEXT, Word::TabText.shared(lang), "type")
+                .tab(pages::DEMO, Word::TabDemo.shared(lang), "play")
                 .picked(picked)
                 .on_pick(move |id, window, cx| {
                     let to = if id == pages::BAR && is_open { pages::OPEN_PANEL.into() } else { id };
@@ -308,6 +309,9 @@ impl FreshSettings {
         }
         if !self.loaded {
             return Empty::new("loading", EmptyKind::Loading, "").rows(3).into_any_element();
+        }
+        if self.at == pages::DEMO {
+            return self.demo(theme, cx);
         }
         div().w_full().flex().flex_col().gap(theme.space(Size::L))
             .children((pages::is_look(&self.at) && self.at != pages::TEXT).then(|| self.themes(theme, window, cx)))
