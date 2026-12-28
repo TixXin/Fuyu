@@ -140,7 +140,7 @@ fn plugins_are_turned_on_and_off(cx: &mut TestAppContext) {
 #[gpui::test]
 fn uninstalling_asks_first_and_says_what_goes(cx: &mut TestAppContext) {
     let (told, _, cx) = show(cx, Target::Page(PLUGINS), 480.0);
-    press(cx, Role::Button, "first · About it · Running");
+    press(cx, Role::Button, "first · Rust plugin · About it · Running");
     cx.simulate_resize(size(px(480.0), px(3000.0)));
     cx.run_until_parked();
     assert!(has(cx, "It has not touched anything outside itself"));

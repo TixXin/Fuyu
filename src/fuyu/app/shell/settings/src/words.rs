@@ -725,4 +725,11 @@ impl Word {
             fuyu_api::PluginRuntime::Node => Self::NodePlugin,
         }
     }
+
+    pub const fn runtime_brief(runtime: fuyu_api::PluginRuntime) -> &'static str {
+        match runtime {
+            fuyu_api::PluginRuntime::Rust => "Rust",
+            fuyu_api::PluginRuntime::Node => "Node",
+        }
+    }
 }

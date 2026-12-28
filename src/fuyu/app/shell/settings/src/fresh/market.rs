@@ -278,6 +278,7 @@ impl FreshSettings {
         let from = if good.official { Word::ShopOfficial.shared(lang) } else { good.publisher.clone().into() };
         let heading = Stack::new("heading").across().wrap(true).gap(Size::S)
             .child(Text::plain("title", title.clone()).bold(true))
+            .child(Badge::text(Word::runtime(good.runtime).shared(lang)).paint(Tone::Dim))
             .child(Text::plain("version", format!("{from} · {versions}")).size(Size::Xs).paint(Tone::Dim))
             .children((good.installed.is_some() && !good.can_update).then(|| Badge::text(Word::ShopInstalled.shared(lang)).paint(Tone::Good)));
         let about = Stack::new("about").gap(Size::Xs)

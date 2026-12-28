@@ -22,6 +22,7 @@ pub(super) struct Row {
     plugin: String,
     title: SharedString,
     runtime: Word,
+    brief: &'static str,
     summary: SharedString,
     twin: Option<SharedString>,
     icon: IconSource,
@@ -40,6 +41,7 @@ impl Row {
             plugin: card.plugin.clone(),
             title: said(&card.title, lang),
             runtime: Word::runtime(card.runtime),
+            brief: Word::runtime_brief(card.runtime),
             summary: said(&card.summary, lang),
             twin: view.known.facts.told_apart(card, |other| other.official == card.official, lang),
             icon: card.icon.clone().unwrap_or_else(|| "puzzle".into()),
@@ -91,12 +93,14 @@ impl Row {
             (None, true) => self.plugin.clone(),
             _ => self.summary.to_string(),
         };
-        let name = format!("{} · {note} · {}", self.title, self.label(Room::Narrow).text(lang));
+        let kind = if room == Room::Narrow { self.brief.into() } else { self.runtime.shared(lang) };
+        let name = format!("{} · {} · {note} · {}", self.title, self.runtime.text(lang), self.label(Room::Narrow).text(lang));
         let tip = format!("{}\n{}\n{}", self.title, self.plugin, self.status.text(lang));
         let mut entry = Entry::new(SharedString::from(self.plugin.clone()), self.title.clone())
             .name(name)
             .focus(focus)
             .note(note)
+            .badge(kind, Tone::Dim)
             .on_press(open.clone());
         if !matches!(self.status, Word::StateRunning | Word::StateIdle | Word::StateOff) {
             entry = entry.badge(self.label(room).shared(lang), self.tone);

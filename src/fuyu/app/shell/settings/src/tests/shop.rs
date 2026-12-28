@@ -103,7 +103,7 @@ fn the_page_of_installed_plugins_says_what_a_node_plugin_is_missing(cx: &mut Tes
     second.runtime = PluginRuntime::Node;
     let facts = Facts { cards: vec![card("first", Status::Running), second], ..facts() };
     let (_, _, cx) = show_with(cx, facts, Target::Page(PLUGINS), 980.0);
-    assert!(has(cx, "second · About it · Needs Node"));
+    assert!(has(cx, "second · Node plugin · About it · Needs Node"));
 }
 
 #[gpui::test]
