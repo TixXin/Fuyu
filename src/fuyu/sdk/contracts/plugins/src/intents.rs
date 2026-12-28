@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 
 pub const SERVICE: &str = "intents/v1";
 pub const MAX_FILES: u32 = 256;
+/// `call` 最多等这么久。
+pub const ANSWER_SECS: u32 = 120;
 pub type BlobId = u64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,10 +105,24 @@ pub struct Receipt {
     pub command: String,
 }
 
+/// 接收方改好的文字。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Answered {
+    pub plugin: String,
+    pub command: String,
+    pub text: String,
+}
+
 service! {
     pub trait Intents as IntentsV1 = "intents/v1" {
         async fn find(Find) -> Vec<Target>;
         async fn dispatch(Dispatch) -> Receipt;
+        /// 只列清单里写了 `answers = true`、按这份内容能用的命令。写了 `max_chars` 的命令，文字或链接超过这么多字时不列。
+        async fn answering(Payload) -> Vec<Target>;
+        /// 把内容交给 `answering` 列出的一项，拿回改好的文字。最多等 120 秒。
+        /// 超时回 `timeout`。对方停用、换包或不见了回 `peer-gone` 之类的失败。对方没给文字回 `unsupported`。
+        /// 失败后别自动重发。丢掉这次调用就是取消，对方会收到取消。
+        async fn call(Dispatch) -> Answered, within 120;
     }
 }
 
@@ -186,12 +202,50 @@ impl Choices {
 struct Simulation {
     choices: Choices,
     targets: Vec<(Kind, Target)>,
+    answering: Vec<(Kind, Target, Result<String, Failure>)>,
     disabled: HashSet<String>,
     sent: Vec<Dispatch>,
 }
 
 fn declaration(kind: Kind, target: &Target) -> (&str, &str, &str) {
     (&target.plugin, &target.command, kind.name())
+}
+
+impl Simulation {
+    fn keep_declared(&mut self) {
+        let current: HashSet<_> = self.targets.iter().map(|(kind, t)| declaration(*kind, t))
+            .chain(self.answering.iter().map(|(kind, t, _)| declaration(*kind, t)))
+            .collect();
+        self.choices.invalidate(|_, kind, t| !current.contains(&declaration(kind, t)));
+    }
+
+    fn offer<'a>(&self, caller: &Caller, query: Find, declared: impl Iterator<Item = (Kind, &'a Target)>)
+        -> Result<Vec<Target>, Failure>
+    {
+        query.check()?;
+        let owner = caller.plugin().unwrap_or_default();
+        if self.disabled.contains(owner) {
+            return Err(Failure::new(Failure::PEER_GONE, "the sender is disabled"));
+        }
+        let matches = declared
+            .filter(|(kind, t)| {
+                *kind == query.kind && !self.disabled.contains(&t.plugin) && !in_path(caller, &t.plugin)
+            })
+            .map(|(_, t)| t.clone())
+            .collect();
+        Ok(self.choices.offer(owner, query, matches))
+    }
+
+    fn pick(&mut self, caller: &Caller, request: &Dispatch) -> Result<(Receipt, Kind), Failure> {
+        let (receipt, kind) = self.choices.take(caller.plugin().unwrap_or_default(), request)?;
+        if in_path(caller, &receipt.plugin) {
+            return Err(Failure::new(Failure::BAD_PARAMS, "circular command"));
+        }
+        if self.disabled.contains(&receipt.plugin) {
+            return Err(Failure::new(Failure::PEER_GONE, "the target went away"));
+        }
+        Ok((receipt, kind))
+    }
 }
 
 fn in_path(caller: &Caller, plugin: &str) -> bool {
@@ -237,10 +291,17 @@ impl FakeIntents {
     /// 只撤接收命令不影响该插件发起的查询。整包替换另调 [`Self::reinstall`]。
     /// 休眠唤醒或试装失败后恢复原对象时，保留原列表即可。
     pub fn set(&self, targets: Vec<(Kind, Target)>) {
-        let current: HashSet<_> = targets.iter().map(|(kind, t)| declaration(*kind, t)).collect();
         let mut state = self.lock();
-        state.choices.invalidate(|_, kind, t| !current.contains(&declaration(kind, t)));
         state.targets = targets;
+        state.keep_declared();
+    }
+
+    /// 给出会回文字的接收列表，规矩同 [`Self::set`]。第三项是 `call` 拿到的结果：
+    /// 给 `Err` 可以模拟超时、对方不见了。成功的调用同样记进 [`Self::sent`]。
+    pub fn set_answering(&self, targets: Vec<(Kind, Target, Result<String, Failure>)>) {
+        let mut state = self.lock();
+        state.answering = targets;
+        state.keep_declared();
     }
 
     /// 同版重装、换运行时或主动回退成功时调用。这个插件发起的旧查询和指向它的旧选择都失效。
@@ -268,37 +329,50 @@ impl FakeIntents {
 impl Intents for FakeIntents {
     fn find(&self, caller: Caller, query: Find) -> BoxFuture<'_, Result<Vec<Target>, Failure>> {
         Box::pin(async move {
-            query.check()?;
             let state = self.lock();
-            let owner = caller.plugin().unwrap_or_default();
-            if state.disabled.contains(owner) {
-                return Err(Failure::new(Failure::PEER_GONE, "the sender is disabled"));
-            }
-            let matches = state.targets.iter()
-                .filter(|(kind, t)| {
-                    *kind == query.kind && !state.disabled.contains(&t.plugin) && !in_path(&caller, &t.plugin)
-                })
-                .map(|(_, t)| t.clone())
-                .collect();
-            Ok(state.choices.offer(owner, query, matches))
+            state.offer(&caller, query, state.targets.iter().map(|(kind, t)| (*kind, t)))
+        })
+    }
+
+    fn answering(&self, caller: Caller, payload: Payload) -> BoxFuture<'_, Result<Vec<Target>, Failure>> {
+        Box::pin(async move {
+            let query = payload.query()?;
+            let state = self.lock();
+            state.offer(&caller, query, state.answering.iter().map(|(kind, t, _)| (*kind, t)))
         })
     }
 
     fn dispatch(&self, caller: Caller, request: Dispatch) -> BoxFuture<'_, Result<Receipt, Failure>> {
         Box::pin(async move {
             let mut state = self.lock();
-            let (receipt, kind) = state.choices.take(caller.plugin().unwrap_or_default(), &request)?;
-            if in_path(&caller, &receipt.plugin) {
-                return Err(Failure::new(Failure::BAD_PARAMS, "circular command"));
-            }
+            let (receipt, kind) = state.pick(&caller, &request)?;
             let chosen = declaration(kind, &request.target);
-            if state.disabled.contains(&receipt.plugin)
-                || !state.targets.iter().any(|(kind, t)| declaration(*kind, t) == chosen)
-            {
+            if state.answering.iter().any(|(kind, t, _)| declaration(*kind, t) == chosen) {
+                return Err(Failure::new(Failure::BAD_PARAMS, "use call for this choice"));
+            }
+            if !state.targets.iter().any(|(kind, t)| declaration(*kind, t) == chosen) {
                 return Err(Failure::new(Failure::PEER_GONE, "the target went away"));
             }
             state.sent.push(request);
             Ok(receipt)
+        })
+    }
+
+    fn call(&self, caller: Caller, request: Dispatch) -> BoxFuture<'_, Result<Answered, Failure>> {
+        Box::pin(async move {
+            let mut state = self.lock();
+            let (receipt, kind) = state.pick(&caller, &request)?;
+            let chosen = declaration(kind, &request.target);
+            if state.targets.iter().any(|(kind, t)| declaration(*kind, t) == chosen) {
+                return Err(Failure::new(Failure::BAD_PARAMS, "use dispatch for this choice"));
+            }
+            let answer = state.answering.iter()
+                .find(|(kind, t, _)| declaration(*kind, t) == chosen)
+                .map(|(.., answer)| answer.clone())
+                .ok_or_else(|| Failure::new(Failure::PEER_GONE, "the target went away"))?;
+            let text = answer?;
+            state.sent.push(request);
+            Ok(Answered { plugin: receipt.plugin, command: receipt.command, text })
         })
     }
 }

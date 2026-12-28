@@ -765,6 +765,7 @@ Set `settings = true` and `card_settings = true` on a `widget/v2` point to give 
 
 ### 投递和回执
 
+- 要把改好的文字拿回来：接收方给命令写 `answers: true`（可加 `max_chars`，超过这么多字就不列出），在 `command` 里叫一次 `cx.answer(字符串或 Promise)`，别给它配快捷键（别处按到时最多等 10 秒）。发起方先 `cx.service(IntentsV1).answering({ text })`，选中后 `call({ target, payload: { text } })`，拿到 `{ plugin, command, text }`。最多等 120 秒：超时回 `timeout`，对方停用或不见了回 `peer-gone` 等，没给结果回 `unsupported`。浮屿不替你粘贴。测试用 `bus.setAnswering([...])` 和 `await host.commandAnswer(name, { text })`。Windows 和 Mac 一样。
 - 在 `fuyu.commands` 的命令里写 `accepts: ["text", "files", "image", "url"]`。只写支持的种类。发送方先调 `cx.service(IntentsV1).find({ kind, count })`。选中后把原样的 `target` 和 `payload` 传给 `dispatch`。一次查询只投一个目标。接收方用 `command(state, name, cx)` 读 `cx.value`。图片用 `cx.run(cx.blobs.read({ blob: cx.value.image }), onRead)` 读，不要释放借来的图片。
 - 先订阅 `ServicesV1.events.changed`，再用 `cx.service(ServicesV1).resolve(names)` 取快照。只对 `ready` 开按钮。收到空名字列表、修订号跳过或 `eventsMissed` 时重新取全量。
 - 横幅用 `cx.banner` 和 `cx.hideBanner`。在 `bannerDelivery(state, id, delivery, cx)` 读 `cx.deliveryRevision` 和 `queued`、`shown`、`unavailable`。关闭另走 `bannerClosed`。

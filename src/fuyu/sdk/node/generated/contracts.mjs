@@ -211,6 +211,7 @@ export default {
   "contracts.plugins.intents.Dispatch": ["object",{"target":"contracts.plugins.intents.Target","payload":"contracts.plugins.intents.Payload"}],
   "contracts.plugins.intents.Payload": ["enum",{"text":"String","files":["array","String"],"image":"u64","url":"String"},null],
   "contracts.plugins.intents.Receipt": ["object",{"plugin":"String","command":"String"}],
+  "contracts.plugins.intents.Answered": ["object",{"plugin":"String","command":"String","text":"String"}],
   "contracts.plugins.notifications.Show": ["object",{"id":"String","title":"String","body?":"String","actions?":["array","contracts.plugins.notifications.Action"],"replace?":"bool"}],
   "contracts.plugins.notifications.Action": ["object",{"action":"String","label":"String"}],
   "contracts.plugins.notifications.Delivery": ["object",{"id":"String","revision":"u64","state":"api.DeliveryState"}],

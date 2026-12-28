@@ -21,6 +21,7 @@ function payloadQuery(payload) {
 export class FakeIntents {
   #nextTicket
   #targets = []
+  #answering = []
   #disabled = new Set()
   #pending = new Map()
 
@@ -35,8 +36,14 @@ export class FakeIntents {
 
   set(targets) {
     this.#observe(this.#targets)
-    this.#observe(targets)
     this.#targets = targets
+    this.#observe(this.#targets)
+  }
+
+  setAnswering(targets) {
+    this.#observe(this.#targets)
+    this.#answering = targets
+    this.#observe(this.#targets)
   }
 
   reinstall(plugin) {
@@ -60,7 +67,7 @@ export class FakeIntents {
 
   #observe(targets) {
     if (!this.#pending.size) return
-    const current = new Set(targets.map(declaration))
+    const current = new Set([...targets, ...this.#answering].map(declaration))
     this.#invalidate(candidate => !current.has(candidate.key))
   }
 
@@ -74,12 +81,20 @@ export class FakeIntents {
     }
   }
 
-  find(path, { kind, count }) {
+  find(path, query) {
+    return this.#offer(path, query, this.#targets)
+  }
+
+  answeringFor(path, payload) {
+    return this.#offer(path, payloadQuery(payload), this.#answering)
+  }
+
+  #offer(path, { kind, count }, declared) {
     this.#observe(this.#targets)
     checkCount(kind, count)
     const owner = path.at(-1) ?? ''
     if (this.#disabled.has(owner)) throw error('peer-gone', 'Sender is disabled')
-    const matches = this.#targets.filter(t =>
+    const matches = declared.filter(t =>
       t.kind === kind && !this.#disabled.has(t.plugin) && !path.includes(t.plugin))
     if (!matches.length) return []
 
@@ -87,6 +102,7 @@ export class FakeIntents {
     const candidates = matches.map(t => ({
       target: { plugin: t.plugin, command: t.command, title: t.title, ticket },
       key: declaration(t),
+      answering: declared === this.#answering,
       gone: false
     }))
     const groups = this.#pending.get(owner) ?? new Map()
@@ -96,7 +112,19 @@ export class FakeIntents {
     return candidates.map(({ target }) => ({ ...target }))
   }
 
-  dispatch(path, { target, payload }) {
+  dispatch(path, request) {
+    const { plugin, command } = this.#take(path, request, false)
+    return { plugin, command }
+  }
+
+  call(path, request) {
+    const { plugin, command, key } = this.#take(path, request, true)
+    const { answer } = this.#answering.find(t => declaration(t) === key)
+    if (answer instanceof Error) throw answer
+    return { plugin, command, text: answer }
+  }
+
+  #take(path, { target, payload }, answering) {
     this.#observe(this.#targets)
     const { kind, count } = payloadQuery(payload)
     const owner = path.at(-1) ?? ''
@@ -105,13 +133,13 @@ export class FakeIntents {
     const offer = groups?.get(ticket)
     if (!offer) throw error('peer-gone', 'Expired choice')
     const chosen = offer.candidates.find(one => isDeepStrictEqual(one.target, target))
-    if (!chosen || offer.kind !== kind || offer.count !== count) {
+    if (!chosen || chosen.answering !== answering || offer.kind !== kind || offer.count !== count) {
       throw error('bad-params', 'Wrong target or payload')
     }
     groups.delete(ticket)
     if (!groups.size) this.#pending.delete(owner)
     if (chosen.gone) throw error('peer-gone', 'Target went away')
     if (path.includes(plugin)) throw error('bad-params', 'Circular command')
-    return { plugin, command }
+    return { plugin, command, key: chosen.key }
   }
 }

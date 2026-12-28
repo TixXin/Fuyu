@@ -127,7 +127,7 @@ export declare const CommandsV1: Service<"commands/v1",
   {  },
   { changed: Signal<null, null, "event"> }>
 export declare const IntentsV1: Service<"intents/v1",
-  { find: Method<import('./contracts.js').PluginsIntentsFind, Array<import('./contracts.js').PluginsIntentsTarget>, false>; dispatch: Method<import('./contracts.js').PluginsIntentsDispatch, import('./contracts.js').PluginsIntentsReceipt, false> },
+  { find: Method<import('./contracts.js').PluginsIntentsFind, Array<import('./contracts.js').PluginsIntentsTarget>, false>; dispatch: Method<import('./contracts.js').PluginsIntentsDispatch, import('./contracts.js').PluginsIntentsReceipt, false>; answering: Method<import('./contracts.js').PluginsIntentsPayload, Array<import('./contracts.js').PluginsIntentsTarget>, false>; call: Method<import('./contracts.js').PluginsIntentsDispatch, import('./contracts.js').PluginsIntentsAnswered, false> },
   {  },
   {  }>
 export declare const NotificationsV1: Service<"notifications/v1",

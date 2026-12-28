@@ -201,6 +201,16 @@ export class Fake {
     this.act(s, act)
   }
   command(command, input) { this.#ask('command', input === undefined ? { command } : { command, input }) }
+  async commandAnswer(command, input) {
+    const id = ++this.#id
+    this.send({ command: { command, input, id } })
+    for (let turn = 0; turn < 100; turn++) {
+      const reply = this.messages.find(m => m.done?.id === id || m.failed?.id === id)
+      if (reply?.failed) throw error(reply.failed.failure.code, reply.failed.failure.message)
+      if (reply) return reply.done.body; await setImmediate()
+    }
+    throw Error('Missing reply to command')
+  }
   changeSettings(values) {
     this.#start.settings = { ...this.#start.settings, ...values }
     this.send({ settings: { values: this.#start.settings } })
@@ -343,6 +353,7 @@ export class FakeBus {
   get targets() { return this.#intents.targets }
   set targets(targets) { this.set(targets) }
   set(targets) { this.#intents.set(targets) }
+  setAnswering(targets) { this.#intents.setAnswering(targets) }
   reinstall(plugin) { this.#intents.reinstall(plugin) }
   setEnabled(plugin, enabled) { this.#intents.setEnabled(plugin, enabled) }
 
@@ -350,6 +361,12 @@ export class FakeBus {
     const path = typeof caller === 'string' ? [caller] : caller?.slice()
     host.serve(IntentsV1, {
       find: (query, cx) => this.#intents.find(path ?? cx.caller, query),
+      answering: (payload, cx) => this.#intents.answeringFor(path ?? cx.caller, payload),
+      call: (request, cx) => {
+        const answered = this.#intents.call(path ?? cx.caller, request)
+        this.sent.push(request)
+        return answered
+      },
       dispatch: (request, cx) => {
         const receipt = this.#intents.dispatch(path ?? cx.caller, request)
         this.sent.push(request)

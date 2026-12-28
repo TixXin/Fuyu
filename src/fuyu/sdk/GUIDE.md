@@ -1301,6 +1301,41 @@ if let Some(target) = targets.get(selected_index).cloned() {
 - 接收方在 `command` 里读 `cx.value::<Payload>()`。图片只传自己的 blob 编号。用 `cx.run` 在这次命令里读完。命令结束、超时或取消就收回借用。接收方不释放原图。
 - Node 插件从 `@fuyu/plugin` 引入 `IntentsV1`。用 `cx.service(IntentsV1).find({ kind: 'files', count: paths.length })` 和 `dispatch({ target, payload: { files: paths } })`。接收方的 `cx.value` 只有一个键，分别为 `text`、`files`、`image` 或 `url`。图片编号是 `bigint`。
 
+### 改好文字再拿回来
+
+划词或剪贴板面板要“改写后填回去”时用这一套。改写方单独写一条命令，清单里加 `answers = true` 和 `accepts`。`max_chars = 4000` 表示超过这么多字就不列出来（按文字或链接的字数算）。这种命令不要配快捷键：别处按到时结果没人要，还最多只等 10 秒。
+
+```toml
+commands = [{ id = "tidy", title = { zh = "整理 JSON", en = "Tidy JSON" }, accepts = ["text"], answers = true }]
+```
+
+接收方在 `command` 里叫一次 `cx.answer`，可以等异步的事做完再给：
+
+```rust
+fn command(&mut self, command: &str, cx: &mut Cx<Act>) {
+    if command == "tidy" && let Some(Payload::Text(text)) = cx.value::<Payload>() {
+        cx.answer(async move { tidy(&text).ok_or_else(|| Failure::new(Failure::BAD_PARAMS, "不是 JSON")) });
+    }
+}
+```
+
+发起方用 `answering` 按选中的内容列按钮（列不出就隐藏），点了再 `call`：
+
+```rust
+let payload = Payload::Text(selected);
+let targets = intents.answering(Caller::default(), payload.clone()).await?;
+if let Some(target) = targets.first().cloned() {
+    let done = intents.call(Caller::default(), Dispatch { target, payload }).await?;
+    eprintln!("{}", done.text);
+}
+```
+
+- `find` 和 `dispatch` 不列、不接这种命令；`call` 也只接 `answering` 给的那一项。选择只能用一次，规矩同上。
+- 最多等 120 秒，超时回 `timeout`，对方会收到取消。对方停用、换包、崩了回失败（`peer-gone` 等）。对方没叫 `cx.answer` 回 `unsupported`。发起方插件停掉时这次调用一起取消。
+- 每次调用的结果只回到发起它的那一次。同一个插件连着发几次时，在动作里带上自己的序号，旧序号的结果丢掉。
+- 文字只回给发起方，浮屿不替你粘贴。图片投递时要在给出结果前读完。
+- 测试：发起方用 `FakeIntents::set_answering`，接收方用 `Fake::command_answer`。Windows 和 Mac 一样。
+
 ### 接链接和文件
 
 命令可以声明自己接 `fuyu://` 链接或双击打开的文件，不需要设快捷键，通常同时写 `opens_island = true` 和 `view`：

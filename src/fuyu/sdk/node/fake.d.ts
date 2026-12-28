@@ -56,6 +56,8 @@ export declare class Fake<S, A> {
   dropFiles(surface: Surface, list: string, paths: readonly string[]): void
   dropFilesOn(surface: Surface, list: string, row: string, paths: readonly string[]): void
   command(command: string, input?: Json): void
+  /** 按一下会回文字的命令，等它用 `cx.answer` 给出结果。 */
+  commandAnswer(command: string, input?: Json): Promise<string>
   changeSettings(values: Record<string, Json>): void
   applySettings(patch: import('./generated/contracts.js').PluginsOwnSettingsPatch): void
   deliverBanner(id: string, revision: bigint, state: DeliveryState, instance?: string | null): void
@@ -86,6 +88,8 @@ export declare class FakeBus<S, A> {
   /** Pretends the screen is locked: notifications still go out, and `press` takes no button. */
   locked: boolean
   set(targets: FakeIntentTarget[]): void
+  /** 会回文字的接收列表。`answer` 是 `call` 拿到的结果，给 `Error` 模拟失败。 */
+  setAnswering(targets: Array<FakeIntentTarget & { answer: string | Error }>): void
   reinstall(plugin: string): void
   setEnabled(plugin: string, enabled: boolean): void
   serveIntents<State, Action>(host: Fake<State, Action>, caller?: IntentCaller): void

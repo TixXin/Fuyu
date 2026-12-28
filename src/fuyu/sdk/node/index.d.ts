@@ -78,6 +78,12 @@ export interface Context<A> extends ServiceContext<A>, WidgetControls, Omit<User
   readonly memory: Stored
   readonly blobs: Blobs
   post(action: A): void
+  /**
+   * 把改好的文字交给用 `IntentsV1.call` 找上门的一方。命令要在清单里写 `answers: true`。
+   * 只能在 `command` 里叫一次，可以传字符串或 Promise。抛出的错误原样交给对方。
+   * 从快捷键等别处按到这条命令时结果没人要，还最多等 10 秒，所以别给这种命令配快捷键。
+   */
+  answer(result: string | PromiseLike<string>): void
   run<T>(task: PromiseLike<T>, then: (value: T) => A | undefined, failed?: (error: unknown) => A | undefined): void
   onDispose(cleanup: () => SyncResult): void
   remember(memory: Stored): void

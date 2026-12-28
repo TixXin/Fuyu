@@ -6,7 +6,7 @@ use std::{
 
 use fuyu_api::{Caller, Command, Failure, Manifest, Point, PointEntry};
 use serde_json::Value;
-use tokio::time::Instant;
+use tokio::time::{Duration, Instant};
 
 use crate::{
     Kernel, Package, Status,
@@ -128,6 +128,28 @@ fn command_cause(plugin: &str, caller: Caller, depth: usize) -> Result<Cause, Fa
     })
 }
 
+type Prepare = Arc<dyn Fn() -> Result<(), Failure> + Send + Sync>;
+
+const ANSWER_LIMIT: Duration = Duration::from_secs(120);
+
+fn transfer<'a>(
+    (plugin, package): (&'a str, Weak<Package>),
+    command: &str,
+    (kind, input): (&'static str, Value),
+    (caller, source): (Caller, Option<Weak<Package>>),
+    prepare: Prepare,
+    depth: usize,
+) -> Result<(&'a str, Question), Failure> {
+    let cause = command_cause(plugin, caller, depth)?;
+    let delivery = Delivery::Transfer { source, kind, prepare };
+    Ok((plugin, Question::Command {
+        command: command.to_owned(),
+        input: Some(input),
+        cause,
+        intent: Some(Intent { package, delivery }),
+    }))
+}
+
 fn gone() -> Failure {
     Failure::new(Failure::PEER_GONE, "this target is no longer available")
 }
@@ -171,7 +193,7 @@ enum Delivery {
     Transfer {
         source: Option<Weak<Package>>,
         kind: &'static str,
-        prepare: Arc<dyn Fn() -> Result<(), Failure> + Send + Sync>,
+        prepare: Prepare,
     },
     Handed(Association),
 }
@@ -450,21 +472,30 @@ impl Kernel {
 
     pub async fn dispatch(
         &self,
-        (plugin, package): (&str, Weak<Package>),
+        target: (&str, Weak<Package>),
         command: &str,
         kind: &'static str,
         input: Value,
-        (caller, source): (Caller, Option<Weak<Package>>),
+        from: (Caller, Option<Weak<Package>>),
         prepare: impl Fn() -> Result<(), Failure> + Send + Sync + 'static,
     ) -> Result<(), Failure> {
-        let cause = command_cause(plugin, caller, self.0.limits.depth)?;
-        let delivery = Delivery::Transfer { source, kind, prepare: Arc::new(prepare) };
-        self.question(plugin, Question::Command {
-            command: command.to_owned(),
-            input: Some(input),
-            cause,
-            intent: Some(Intent { package, delivery }),
-        }).await.map(drop)
+        let (plugin, question) =
+            transfer(target, command, (kind, input), from, Arc::new(prepare), self.0.limits.depth)?;
+        self.question(plugin, question).await.map(drop)
+    }
+
+    pub async fn dispatch_answered(
+        &self,
+        target: (&str, Weak<Package>),
+        command: &str,
+        kind: &'static str,
+        input: Value,
+        from: (Caller, Option<Weak<Package>>),
+        prepare: impl Fn() -> Result<(), Failure> + Send + Sync + 'static,
+    ) -> Result<Vec<u8>, Failure> {
+        let (plugin, question) =
+            transfer(target, command, (kind, input), from, Arc::new(prepare), self.0.limits.depth)?;
+        self.question_within(plugin, question, ANSWER_LIMIT).await
     }
 
     pub const HANDED_FILE_LIMIT: usize = 64 * 1024;
