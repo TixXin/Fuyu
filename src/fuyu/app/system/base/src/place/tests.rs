@@ -151,6 +151,7 @@ fn a_confined_place_reads_anything_and_changes_only_its_own() {
     );
     let places = places.confined(confine);
 
+    fs::write(other.join("settings.json"), "").unwrap();
     places.reach("one", &theirs, Touch::Read).expect("read");
     for touch in [Touch::Write, Touch::Delete] {
         let refused = places.reach("one", &theirs, touch).expect_err("theirs");

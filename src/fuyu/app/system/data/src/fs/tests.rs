@@ -246,7 +246,9 @@ fn stat_answers_a_batch_and_notes_what_is_outside() {
     assert!(led.is_some_and(|real| real.ends_with("/out")), "{led:?}");
     assert!(found.iter().all(|status| !status.remote));
     let noted = setup.noted();
-    assert_eq!(noted.len(), 1, "the link itself is inside: {noted:?}");
+    assert!(noted.is_empty(), "asking about a file is not reading it: {noted:?}");
+    fs.read("a", &range(&written)).unwrap();
+    assert_eq!(setup.noted().len(), 1);
     let many = vec![String::from("x"); 1_001];
     assert_eq!(code(fs.stat("a", &many)), Code::Invalid);
     assert_eq!(code(fs.stat("a", &[String::new()])), Code::Invalid);
