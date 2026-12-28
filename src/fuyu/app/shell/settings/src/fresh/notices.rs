@@ -1,5 +1,6 @@
 mod editor;
 mod feedback;
+mod selection;
 mod setting;
 mod sources;
 #[cfg(test)]
@@ -222,6 +223,7 @@ struct Attempt {
 #[derive(Default)]
 pub(super) struct Page {
     attempts: BTreeMap<SharedString, Attempt>,
+    checking: BTreeMap<SharedString, u64>,
     undo: Option<(SharedString, Change)>,
     older: Vec<(SharedString, Change)>,
     focus: Option<(SharedString, FocusHandle)>,
@@ -259,6 +261,8 @@ impl Page {
                 let next = (key.clone(), Change { from: Arc::clone(after), target: change.original(), undo: true });
                 self.older.extend(self.undo.replace(next));
             }
+        }
+        if result.is_ok() {
             self.attempts.retain(|other, attempt| key == other || !matches!(attempt.result, Some(Ok(_))));
         }
         self.reconcile(snapshot);
@@ -300,22 +304,38 @@ impl FreshSettings {
         &mut self, key: SharedString, from: Arc<NoticeSnapshot>, target: Setting,
         window: &mut Window, cx: &mut Context<Self>,
     ) {
-        if !self.loaded || self.at != NOTICES || self.notices.reading || !self.rows.contains(&key) {
+        if !self.loaded || self.at != NOTICES || self.notices.reading {
             return;
         }
-        if self.notices.attempts.get(&key).is_some_and(|attempt| !matches!(attempt.result, Some(Ok(_))))
-            || target.matches(&from.notices().0)
+        let change = Change { from, target, undo: false };
+        let known = &self.known.notices;
+        if !self.rows.contains(&key)
+            && (!matches!(change.target, Setting::Source(..)) || known.check(&change).is_ok())
         {
+            return;
+        }
+        if self.notices.attempts.get(&key).is_some_and(|attempt| !matches!(attempt.result, Some(Ok(_)))) {
             self.fill(window, cx);
             return;
         }
-        self.save_notice(key, Change { from, target, undo: false }, false, window, cx);
+        if matches!(change.target, Setting::Mode(_) | Setting::Source(..)) {
+            let original = change.original();
+            if (original == change.target || !original.matches(&known.values)) && known.check(&change).is_ok() {
+                self.check_selection(key, change, window, cx);
+                return;
+            }
+        } else if change.target.matches(&change.from.notices().0) {
+            self.fill(window, cx);
+            return;
+        }
+        self.save_notice(key, change, false, window, cx);
     }
 
     fn save_notice(
         &mut self, key: SharedString, change: Change, confirmed: bool,
         window: &mut Window, cx: &mut Context<Self>,
     ) {
+        self.notices.checking.remove(&key);
         let attempt = Attempt { change: change.clone(), result: None, confirmed };
         self.notices.revision += 1;
         self.notices.attempts.insert(key.clone(), attempt);
