@@ -268,7 +268,7 @@ words! {
     QuitConfirm: "确认退出", "Confirm Quit";
     QuitCancel: "取消", "Cancel";
     QuitFuyu: "退出浮屿", "Quit Fuyu";
-    QuitUnavailable: "暂时无法退出浮屿，请稍后重试", "Couldn’t quit Fuyu. Try again later.";
+    QuitUnavailable: "暂时无法退出浮屿，请稍后重试", "Couldn't quit Fuyu. Try again later.";
     PanelMenu: "菜单", "Menu";
     PanelSearch: "搜索", "Search";
     PanelChanged: "改过的设置", "Changed settings";
@@ -290,7 +290,7 @@ words! {
     SizeStay: "记住窗口位置", "Remember where the window is";
     SizeListed: "上面已经有了", "Already in the list";
     SizeDrop: "删掉存过的", "Delete a saved size";
-    SizeReplace: "替换已存尺寸…", "Replace a saved size…";
+    SizeReplace: "替换已存尺寸…", "Replace a saved size...";
     SizeLimit: "已存满 8 档，选一档换成 {}", "All 8 slots full. Replace one with {}";
     SizeUndoReplace: "撤销替换", "Undo replacement";
     SizeUndoDrop: "撤销删除", "Undo deletion";
@@ -495,7 +495,7 @@ words! {
     DockSideChanged: "{}开关已变，请重新选择", "The {} switch changed, so choose again";
     DockSidesChanged: "两侧开关已变，请重新选择", "Both side switches changed, so choose again";
     DockMoved: "页面已移到{}，请重新选择", "The page moved to {}, so choose again";
-    DockSkipped: "跳过 {} 个停靠位置，点行查看", "Skipped {} · Pick a page to review";
+    DockSkipped: "跳过 {} 个停靠位置，点行查看", "Skipped {}. Pick a page to review";
     DockIsland: "岛上", "Island";
     ShowAll: "全部 {} 条", "Show all {}";
     ShowFewer: "收起", "Show fewer";

@@ -35,6 +35,7 @@ fn a_successful_queue_drain_can_still_report_a_failed_edit_after_two_closes() {
     let kept = Preferences::open(home.path().join("settings.json")).0;
     let source: Arc<dyn Source> = Arc::new(Desk::new(kept.clone()));
     let unsupported = Told::default();
+    unsupported.saves_no_language.store(true, Ordering::Relaxed);
     assert!(unsupported.save_issues().is_none());
 
     let first = source.save_issues().unwrap().window();

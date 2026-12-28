@@ -134,7 +134,7 @@ fn moving_does_not_save_and_an_external_change_during_a_drag_survives_navigation
     });
     cx.run_until_parked();
     assert_eq!(kept.get::<serde_json::Value>("look").unwrap(), None);
-    kept.set("look", &json!({"island_opacity": 0.85, "idle_dim": true})).unwrap();
+    kept.set("look", &json!({"island_opacity": 0.85, "idle_dim": true, "material": "clear"})).unwrap();
     view.update_in(cx, |view, _, cx| view.reload(cx));
     cx.run_until_parked();
     view.update_in(cx, |view, window, cx| {
@@ -155,5 +155,5 @@ fn moving_does_not_save_and_an_external_change_during_a_drag_survives_navigation
     });
     assert_eq!(kept.get::<String>("settings-ground").unwrap().as_deref(), Some("soft-light"));
     assert_eq!(kept.get::<serde_json::Value>("look").unwrap().unwrap(),
-        json!({"island_opacity": 0.85, "idle_dim": true, "opacity": 0.65}));
+        json!({"island_opacity": 0.85, "idle_dim": true, "material": "clear", "opacity": 0.65}));
 }
