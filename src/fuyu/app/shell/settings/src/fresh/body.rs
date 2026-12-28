@@ -4,7 +4,7 @@ use app_kit::{
     Lang, Size, Theme, Tone,
     button::Button,
     empty::{Empty, EmptyKind},
-    form::{FormEvent, FormSpec},
+    form::{Form, FormEvent, FormSpec},
     side_shell::SideShell,
     text::Text,
     toggle::Toggle,
@@ -94,7 +94,7 @@ impl FreshSettings {
             let links = self.topic_links(theme, cx);
             column = column.children(links).children(special);
             if !self.bare {
-                column = column.child(self.form.clone());
+                column = column.child(Form::in_scroll(&self.form, &self.scroll));
             }
             if self.at == pages::ABOUT_ID {
                 column = column.child(self.about_links(theme.lang));

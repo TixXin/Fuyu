@@ -5,6 +5,7 @@ mod order;
 mod picks;
 mod point;
 mod reset;
+mod reveal;
 mod spec;
 
 use std::{collections::HashMap, rc::Rc};
@@ -63,6 +64,7 @@ pub struct Form {
     sliders: HashMap<SharedString, Entity<gpui::FocusHandle>>,
     listening: Option<Listening>,
     pointed: Option<Pointed>,
+    reveal: Option<reveal::Rows>,
     unsent: HashMap<SharedString, Value>,
     reset_keys: HashMap<SharedString, bool>,
     reset_revision: usize,
@@ -86,7 +88,7 @@ impl EventEmitter<FormBrowse> for Form {}
 
 impl Form {
     pub fn new(spec: FormSpec, _: &mut Context<Self>) -> Self {
-        Self { blocks: blocks::Blocks::default(), spec, query: SharedString::default(), search: None, inputs: HashMap::new(), longs: HashMap::new(), sliders: HashMap::new(), listening: None, pointed: None, unsent: HashMap::new(), reset_keys: HashMap::new(), reset_revision: 0, reset_press: None, sounds: None, is_stale: false, search_lang: None }
+        Self { blocks: blocks::Blocks::default(), spec, query: SharedString::default(), search: None, inputs: HashMap::new(), longs: HashMap::new(), sliders: HashMap::new(), listening: None, pointed: None, reveal: None, unsent: HashMap::new(), reset_keys: HashMap::new(), reset_revision: 0, reset_press: None, sounds: None, is_stale: false, search_lang: None }
     }
 
     pub fn sounding(mut self, sounds: Sounds) -> Self {
@@ -517,11 +519,12 @@ impl Form {
         let off = !field.blocked.is_empty();
         let changed = field.changed() && !off;
         let control = self.control(field, theme, window, cx);
+        let row = reveal::row(&field.key, self.reveal.as_ref());
         if matches!(field.control, Control::Group { .. }) {
-            return div().id(field.key.clone()).w_full().py(theme.space(Size::S)).child(control).into_any_element();
+            return row.id(field.key.clone()).w_full().py(theme.space(Size::S)).child(control).into_any_element();
         }
         let reset = self.reset_button(field, theme, window, cx);
-        let title = div()
+        let title = reveal::title(&field.key, self.reveal.as_ref(), reset.is_some())
             .flex()
             .items_center()
             .gap(theme.space(Size::S))
@@ -553,7 +556,7 @@ impl Form {
             Some(width) => made.w(unit(width)),
             None => made.flex_none(),
         });
-        div()
+        row
             .id(SharedString::from(format!("field-{}", field.key)))
             .w_full()
             .when(matches!(field.control, Control::Button { .. } | Control::Status { .. }), |made| {
@@ -627,6 +630,7 @@ impl Render for Form {
             .flex()
             .flex_col()
             .gap(theme.space(Size::Xl))
+            .children(self.reveal.as_ref().map(reveal::Rows::watch_wheel))
             .children(search)
             .children(sections)
             .when(nothing, |made| made.child(Empty::new("none", EmptyKind::NoMatch, "")))
