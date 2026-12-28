@@ -29,12 +29,15 @@ struct Store {
     calls: Mutex<Vec<Receipt>>,
     writes: Arc<AtomicUsize>,
     fail: AtomicBool,
-    unreadable: AtomicBool,
+    reads: AtomicUsize,
+    unreadable: Mutex<std::ops::Range<usize>>,
+    fail_layout: AtomicBool,
 }
 
 impl Source for Store {
     fn desktop(&self) -> (Saved, Option<String>) {
-        if self.unreadable.swap(false, SeqCst) {
+        let read = self.reads.fetch_add(1, SeqCst);
+        if fake::lock(&self.unreadable).contains(&read) {
             return (Saved::default(), Some("unreadable".into()));
         }
         self.desk.desktop()
@@ -52,7 +55,11 @@ impl Source for Store {
                 assert!(card.settings.is_empty() && card.revision == 0);
             }
         }
-        let result = self.desk.set_desktop_from(original, proposed);
+        let result = if self.fail_layout.swap(false, SeqCst) {
+            Err("disk full".into())
+        } else {
+            self.desk.set_desktop_from(original, proposed)
+        };
         fake::lock(&self.calls).push((Call::Layout, result.clone()));
         result
     }
@@ -136,7 +143,8 @@ impl Host {
             count.fetch_add(1, SeqCst);
         });
         let store = Arc::new(Store {
-            desk, writes, calls: Mutex::default(), fail: AtomicBool::new(false), unreadable: AtomicBool::new(false),
+            desk, writes, calls: Mutex::default(), fail: AtomicBool::new(false),
+            reads: AtomicUsize::new(0), unreadable: Mutex::new(0..0), fail_layout: AtomicBool::new(false),
         });
         let host = Self { world, runtime, kind, store, bridge };
         host.install("first");
@@ -145,7 +153,7 @@ impl Host {
     }
 
     pub(super) fn attach(&self, saved: Saved, cx: &mut App) {
-        let eyes = Eyes { points: false, ..Eyes::default() };
+        let eyes = Eyes { desks: Arc::new(Vec::new), points: false, ..Eyes::default() };
         self.bridge.keeps_desktop_from(eyes, self.store.clone(), cx);
         self.bridge.set_desktop(saved, cx);
     }
@@ -218,6 +226,10 @@ points = [{{ kind = "widget/v2", id = "clock", title = {{ zh = "城市", en = "C
         snapshot(&self.bridge.desktop().unwrap(), cx)
     }
 
+    pub(super) fn confirmed(&self) -> Saved {
+        self.bridge.desktop.borrow().as_ref().unwrap().state.confirmed.clone().unwrap()
+    }
+
     pub(super) fn external_edit(&self, before: &Saved, saved: &Saved) {
         assert_eq!(self.store.desk.set_desktop_from(before, saved), Ok(DesktopSave::Saved));
         assert_eq!(self.store.writes.swap(0, SeqCst), 1);
@@ -233,7 +245,20 @@ points = [{{ kind = "widget/v2", id = "clock", title = {{ zh = "城市", en = "C
     }
 
     pub(super) fn fail_read(&self) {
-        self.store.unreadable.store(true, SeqCst);
+        self.fail_reads(0, 1);
+    }
+
+    pub(super) fn fail_layout(&self) {
+        self.store.fail_layout.store(true, SeqCst);
+    }
+
+    pub(super) fn fail_reads(&self, after: usize, count: usize) {
+        let start = self.reads() + after;
+        *fake::lock(&self.store.unreadable) = start..start + count;
+    }
+
+    pub(super) fn reads(&self) -> usize {
+        self.store.reads.load(SeqCst)
     }
 
     pub(super) fn stored(&self, calls: &[Receipt], writes: usize, expected: &Saved) {

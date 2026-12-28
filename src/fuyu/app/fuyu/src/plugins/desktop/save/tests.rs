@@ -1,4 +1,5 @@
 mod host;
+mod recovery;
 
 use app_shell_core::{
     board::layout::Setting,
@@ -266,6 +267,8 @@ fn read_failure_keeps_the_last_confirmation_and_does_not_retry(cx: &mut TestAppC
             host.patch(2, 1, "Paris", cx);
         });
         host.check(cx, &[(Card(2, 1), Err("disk full".into()))], 0, &pair());
+        assert_eq!(host.reads(), 1);
+        assert_eq!(host.confirmed(), pair());
         cx.update(|cx| host.layout(cx, |saved| saved.settings.locked = true));
         let mut locked = pair();
         locked.settings.locked = true;
@@ -288,6 +291,8 @@ fn an_unreadable_confirmation_does_not_advance_the_revision_or_block_a_sibling(c
         city(&mut saved, 0, 1, "Oslo");
         host.stored(&[(Card(1, 1), Ok(Written))], 1, &saved);
         assert_eq!(cx.read(|cx| host.visible(cx)), pair());
+        assert_eq!(host.reads(), 1);
+        assert_eq!(host.confirmed(), pair());
         cx.update(|cx| host.bridge.set_desktop(saved.clone(), cx));
 
         host.fail_read();

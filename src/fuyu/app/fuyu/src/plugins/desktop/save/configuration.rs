@@ -1,24 +1,31 @@
 use std::{collections::{BTreeSet, VecDeque}, sync::Arc};
 
-use app_kernel::{Kernel, PluginRecord, PluginStates, Status};
+use app_kernel::{Kernel, PluginRecord, PluginState, PluginStates, Status};
 use app_shell_core::desktop::{MOST, cards::Card, settings::Saved};
 use app_shell_settings::{DesktopSave, Source};
 
 const MAX_PER_CARD: usize = 8;
 const MAX_PENDING: usize = MOST * 2;
 
-fn unique<'a>(saved: &'a Saved, id: &str) -> Option<&'a Card> {
+pub(super) fn unique<'a>(saved: &'a Saved, id: &str) -> Option<&'a Card> {
     let mut matching = saved.cards.items.iter().filter(|card| card.id == id);
     let card = matching.next()?;
     (matching.next().is_none() && !id.trim().is_empty()).then_some(card)
 }
 
-fn same_card(a: &Card, b: &Card) -> bool {
+pub(super) fn same_card(a: &Card, b: &Card) -> bool {
     a.id == b.id && a.plugin == b.plugin && a.widget == b.widget
 }
 
-fn same_config(a: &Card, b: &Card) -> bool {
+pub(super) fn same_config(a: &Card, b: &Card) -> bool {
     a.revision == b.revision && a.settings == b.settings
+}
+
+pub(super) fn installed<'a>(states: &'a PluginStates, card: &Card) -> Option<&'a PluginState> {
+    let PluginRecord::Installed(owner) = states.get(&card.plugin)? else { return None };
+    (owner.declares_widget(&card.widget) == Some(true) && owner.version.is_some()
+        && owner.saved_on() && !owner.paused && !owner.runtime_blocked && !owner.update_pending
+        && matches!(owner.status, Some(Status::Running | Status::Idle))).then_some(owner)
 }
 
 fn has_revision(saved: &Saved, expected: &Card) -> bool {
@@ -103,16 +110,11 @@ impl Queue {
             return;
         }
         let Some(kernel) = kernel else { return };
-        let Some(PluginRecord::Installed(owner)) = kernel.plugin_states().remove(&before.plugin) else { return };
-        if owner.declares_widget(&before.widget) != Some(true) || owner.version.is_none()
-            || !owner.saved_on() || owner.paused || owner.runtime_blocked || owner.update_pending
-            || !matches!(owner.status, Some(Status::Running | Status::Idle))
-        {
-            return;
-        }
+        let states = kernel.plugin_states();
+        let Some(owner) = installed(&states, before) else { return };
         if let Some(prior) = prior {
             let Some(PluginRecord::Installed(first)) = prior.expected.get(&before.plugin) else { return };
-            if first.same_package(&owner) != Some(true) {
+            if first.same_package(owner) != Some(true) {
                 return;
             }
         }
@@ -123,7 +125,7 @@ impl Queue {
         self.0.push_back(Arc::new(Configuration {
             before: before.clone(),
             after: after.clone(),
-            expected: [(before.plugin.clone(), PluginRecord::Installed(owner))].into(),
+            expected: [(before.plugin.clone(), PluginRecord::Installed(owner.clone()))].into(),
         }));
     }
 
