@@ -1,3 +1,5 @@
+mod card;
+
 use std::collections::BTreeSet;
 
 use app_kernel::{Kernel, PluginState, Preferences};
@@ -7,6 +9,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::DESKTOP;
+pub(super) use card::save_card;
 
 #[must_use]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -129,6 +132,18 @@ pub(super) fn save(
     commit(kept, original, proposed, None)
 }
 
+fn numbered(raw: Option<&Value>, id: &str) -> bool {
+    raw.and_then(|value| value.get("items")).and_then(Value::as_array)
+        .is_some_and(|list| list.iter().any(|v| v["id"] == id))
+}
+
+fn same_instance(before: &Card, now: &Card) -> bool {
+    now.plugin == before.plugin
+        && now.widget == before.widget
+        && (now.revision > before.revision
+            || (now.revision == before.revision && now.settings == before.settings))
+}
+
 #[derive(Clone, Copy)]
 enum WidgetEdit<'a> {
     Add(&'a Card),
@@ -162,23 +177,15 @@ impl<'a> WidgetEdit<'a> {
 
     fn accepts(self, original: &Saved, current: &Saved, raw: Option<&Value>) -> bool {
         let cards = &current.cards;
-        let numbered = |id: &str| {
-            raw.and_then(|value| value.get("items")).and_then(Value::as_array)
-                .is_some_and(|list| list.iter().any(|v| v["id"] == id))
-        };
         match self {
             Self::Add(card) => !cards.has(&card.plugin, &card.widget) && cards.get(&card.id).is_none(),
             Self::Switch(before) => {
                 let Some(now) = cards.get(&before.id) else { return false };
-                numbered(&before.id)
-                    && now.plugin == before.plugin
-                    && now.widget == before.widget
-                    && (now.revision > before.revision
-                        || (now.revision == before.revision && now.settings == before.settings))
+                numbered(raw, &before.id) && same_instance(before, now)
             }
             Self::Remove(group) => original.cards.items.iter()
                 .filter(|card| card.plugin == group.plugin && card.widget == group.widget)
-                .all(|card| cards.get(&card.id).is_none() || numbered(&card.id)),
+                .all(|card| cards.get(&card.id).is_none() || numbered(raw, &card.id)),
         }
     }
 }

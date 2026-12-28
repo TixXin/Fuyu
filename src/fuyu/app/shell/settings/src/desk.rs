@@ -551,6 +551,9 @@ impl Source for Desk {
         desktop_edit::save_widget(&self.kept, &kernel, original, proposed, expected)
     }
 
+    fn set_desktop_card_from(&self, original: &Saved, proposed: &Saved, id: &str, expected: &app_kernel::PluginStates) -> Result<DesktopSave, String> {
+        desktop_edit::save_card(self, original, proposed, id, expected)
+    }
     fn tray(&self) -> (TraySettings, Option<String>) {
         let (kept, trouble) = self.kept.read::<TraySettings>(TRAY);
         (kept.cleaned(), trouble)
