@@ -186,10 +186,12 @@ pub fn wings(
     let kept = tastes.kept();
     let writer = saves.clone();
     let sync_events = events.clone();
+    let presses = events.clone();
     let reload: Rc<dyn Fn(&mut App)> = Rc::new(reload);
     bridge.keeps_wings(
         move |settings, cx| writer.save(settings, &kept, sync_events.clone(), Rc::clone(&reload), cx),
         move |_| drop(events.unbounded_send(Event::ChooseWings)),
+        move |plugin, command, input, _| drop(presses.unbounded_send(Event::WingPressed { plugin, command, input })),
     );
     cx.update(|cx| bridge.set_wings(initial, cx));
     saves

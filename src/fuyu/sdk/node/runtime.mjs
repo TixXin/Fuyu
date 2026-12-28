@@ -5,7 +5,7 @@ import { Services, blobs, settingsWriter } from './service.mjs'
 import { checkRows, checkView, surface } from './view.mjs'
 import { keyOf, Surfaces } from './widgets.mjs'
 
-const slots = { [points.Collapsed]: 'Trail', [points.Line]: 'Line', [points.Banner]: 'Banner', [points.Hover]: 'Hover' }
+const slots = { [points.Collapsed]: 'Trail', [points.Line]: 'Line', [points.Banner]: 'Banner', [points.Hover]: 'Hover', [points.SideDock]: 'WingAction' }
 const synced = result => {
   if (typeof result?.then === 'function') {
     Promise.resolve(result).catch(() => {})
@@ -144,7 +144,7 @@ export function createRuntime(plugin, options = {}) {
   function put(s, content) {
     const type = slots[s.point]
     if (!type) throw error('unsupported', s.point)
-    const value = encode('view.' + type, content)
+    const value = encode((type === 'WingAction' ? 'api.' : 'view.') + type, content)
     if (value.content) checkView(value.content)
     send({ put: { surface: s, content: value } })
   }
@@ -177,14 +177,14 @@ export function createRuntime(plugin, options = {}) {
         services.provide(contract, impl)
       },
       watch: (...args) => services.watch(...args),
-      publish: (spec, value) => services.publish(spec, value, during),
-      startAfresh: wanted => send({ afresh: { wanted } }),
+      publish: (spec, value) => services.publish(spec, value, during), startAfresh: wanted => send({ afresh: { wanted } }),
       put, remove: surface => send({ remove: { surface } }),
       trail: (id, content) => put(surface(points.Collapsed, id), content),
       line: (id, content) => put(surface(points.Line, id), content),
       banner: (id, content) => put(surface(points.Banner, id), content),
       hideBanner: id => send({ remove: { surface: surface(points.Banner, id) } }),
       hover: (id, content) => put(surface(points.Hover, id), content),
+      wingAction: (id, content) => put(surface(points.SideDock, id), content), removeWingAction: id => send({ remove: { surface: surface(points.SideDock, id) } }),
       get memory() { return memory },
       remember(value) { memory = json(value, false); dirty = true; schedule() }
     }

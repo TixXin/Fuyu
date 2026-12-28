@@ -22,6 +22,7 @@ export type SettingsBlock = { id: string; kind: BlockKind; title?: Words | null;
 export type SettingsQuery = { key: string; options_from: string; values: Record<string, import('../service.js').Json>; query?: string }
 export type SettingsOptions = { key: string; items: Array<import('../service.js').Json> }
 export type Surface = { point: Point; instance?: string | null; id: string }
+export type WingAction = { name?: string; icon?: string; command?: string; tone?: import('./view.js').Tone; active?: boolean; hidden?: boolean }
 export type Frame = { width: number; height: number; dark: boolean }
 export type WidgetContext = { instance: string; place: string; size: string; config?: Record<string, import('../service.js').Json>; revision?: bigint }
 export type ViewFrame = { width: number; height: number; dark: boolean; widget?: WidgetContext | null }

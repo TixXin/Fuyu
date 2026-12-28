@@ -1,26 +1,26 @@
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
+    hash::{DefaultHasher, Hash, Hasher},
     path::PathBuf,
     rc::{Rc, Weak},
     time::Duration,
 };
 
-use app_kernel::{Kernel, Plugin, Status};
+use app_kernel::{Kernel, Placed, Plugin, Status};
 use app_kit::icon::IconSource;
 use app_shell_core::{
     pages::layout::{PageLayout, Sides, arrange},
     place::Edge,
-    tray::Deed as TrayDeed,
     wing::{WingEdge, WingSettings},
 };
 use app_shell_ui::{
     Host, PageEntry,
     wing::{SideWing, WingButton, WingDeed, WingHost},
 };
-use fuyu_api::Point;
+use fuyu_api::{Point, WingAction};
 use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, SharedString, Size, StatefulInteractiveElement, Styled, Window, div};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::{
     bridge::{At, Bridge},
@@ -34,6 +34,60 @@ const BUTTONS_EACH: usize = 4;
 
 type Keep = Rc<dyn Fn(WingSettings, &mut App)>;
 type AskSettings = Box<dyn Fn(&mut App)>;
+type Run = Rc<dyn Fn(String, String, Option<Value>, &mut App)>;
+
+struct Press {
+    plugin: String,
+    command: String,
+    id: String,
+    tells: bool,
+}
+
+impl Press {
+    fn input(&self, edge: WingEdge) -> Option<Value> {
+        self.tells.then(|| json!({ "edge": edge, "id": self.id }))
+    }
+}
+
+#[derive(Debug, PartialEq)]
+struct Quick {
+    id: String,
+    action: WingAction,
+    tells: bool,
+}
+
+fn overlay(base: &mut WingAction, over: WingAction) {
+    for (kept, new) in [(&mut base.name, over.name), (&mut base.icon, over.icon), (&mut base.command, over.command)] {
+        if !new.is_empty() {
+            *kept = new;
+        }
+    }
+    (base.tone, base.active) = (over.tone, over.active);
+}
+
+fn quick(mut declared: Vec<Quick>, mut placed: Vec<(String, WingAction)>) -> Vec<Quick> {
+    placed.sort_by(|one, other| one.0.cmp(&other.0));
+    for (id, action) in placed {
+        match declared.iter().position(|known| known.id == id) {
+            Some(at) if action.hidden => {
+                declared.remove(at);
+            }
+            Some(at) => {
+                declared[at].tells = true;
+                overlay(&mut declared[at].action, action);
+            }
+            None if !action.hidden => declared.push(Quick { id, action, tells: true }),
+            None => {}
+        }
+    }
+    declared
+}
+
+fn keyed(plugin: &str, quick: &Quick) -> SharedString {
+    let mut hasher = DefaultHasher::new();
+    (&quick.action.name, &quick.action.icon, &quick.action.command).hash(&mut hasher);
+    format!("{plugin}#{}#{:x}", quick.id, hasher.finish()).into()
+}
 
 struct Shown {
     window: AnyWindowHandle,
@@ -49,6 +103,8 @@ pub(super) struct Wings {
     island_on: Cell<Option<WingEdge>>,
     keep: RefCell<Option<Keep>>,
     choose: RefCell<Option<AskSettings>>,
+    run: RefCell<Option<Run>>,
+    pressable: RefCell<HashMap<SharedString, Press>>,
 }
 
 struct Beside(Weak<Bridge>);
@@ -115,10 +171,12 @@ impl WingHost for Beside {
             }
             WingDeed::Retry(plugin) => bridge.retry(plugin.to_string(), cx),
             WingDeed::Pressed(key) => {
-                if let Some((plugin, id)) = key.split_once('#')
-                    && let Some(take) = bridge.tray_deed.borrow().as_ref()
+                let press = bridge.wings.pressable.borrow().get(&key).map(|press| (press.plugin.clone(), press.command.clone(), press.input(edge)));
+                let run = bridge.wings.run.borrow().clone();
+                if let Some((plugin, command, input)) = press
+                    && let Some(run) = run
                 {
-                    take(TrayDeed::Command { plugin: plugin.to_owned(), id: id.to_owned() }, cx);
+                    run(plugin, command, input, cx);
                 }
             }
             WingDeed::SettingsWanted => {
@@ -144,6 +202,16 @@ impl WingHost for Beside {
     }
 }
 
+fn read_action(placed: &Placed) -> Option<(String, WingAction)> {
+    match serde_json::from_str(placed.content.get()) {
+        Ok(action) => Some((placed.surface.id.clone(), action)),
+        Err(error) => {
+            log::warn!("{}: the wing action {} cannot be read: {error}", placed.plugin, placed.surface.id);
+            None
+        }
+    }
+}
+
 impl Wings {
     fn sides_on(&self) -> Sides {
         self.settings.borrow().sides(self.island_on.get())
@@ -163,7 +231,13 @@ impl Wings {
 }
 
 impl Bridge {
-    pub fn keeps_wings(&self, keep: impl Fn(WingSettings, &mut App) + 'static, choose: impl Fn(&mut App) + 'static) {
+    pub fn keeps_wings(
+        &self,
+        keep: impl Fn(WingSettings, &mut App) + 'static,
+        choose: impl Fn(&mut App) + 'static,
+        run: impl Fn(String, String, Option<Value>, &mut App) + 'static,
+    ) {
+        *self.wings.run.borrow_mut() = Some(Rc::new(run));
         *self.wings.keep.borrow_mut() = Some(Rc::new(keep));
         *self.wings.choose.borrow_mut() = Some(Box::new(choose));
     }
@@ -220,6 +294,7 @@ impl Bridge {
         if self.board().is_some() {
             entries.insert(0, self.home_entry());
         }
+        let buttons = self.wing_buttons(&kernel, &plugins);
         for edge in WingEdge::BOTH {
             let on = match edge {
                 WingEdge::Left => sides.left,
@@ -240,7 +315,7 @@ impl Bridge {
                 wing
             });
             let pages = docked(&entries, &self.tray_layout.borrow(), sides, edge);
-            let buttons = self.wing_buttons(&kernel, &plugins);
+            let buttons = buttons.clone();
             wing.update(cx, |wing, cx| {
                 self.wings.recheck(edge, cx.entity_id(), wing);
                 wing.set_pages(pages, buttons, cx);
@@ -250,23 +325,59 @@ impl Bridge {
         }
     }
 
-    fn wing_buttons(&self, _kernel: &Kernel, plugins: &[Plugin]) -> Vec<WingButton> {
+    pub(super) fn sync_wing_buttons(&self, cx: &mut App) {
+        let Some(kernel) = self.kernel() else { return };
+        let buttons = self.wing_buttons(&kernel, &kernel.plugins());
+        let sides: Vec<_> = self.wings.sides.borrow().values().cloned().collect();
+        for wing in sides {
+            wing.update(cx, |wing, cx| wing.set_buttons(buttons.clone(), cx));
+        }
+    }
+
+    fn wing_buttons(&self, kernel: &Kernel, plugins: &[Plugin]) -> Vec<WingButton> {
+        let placed = kernel.placed(Point::SideDock);
         let up = plugins.iter().filter(|plugin| !matches!(plugin.status, Status::Off { .. } | Status::Broken { .. }));
-        let buttons = up.flat_map(|plugin| {
+        let mut pressable = HashMap::new();
+        let mut buttons = Vec::new();
+        for plugin in up {
+            let Some(manifest) = &plugin.manifest else { continue };
             let assets = self.svgs.of(plugin);
-            let points = plugin.manifest.iter().flat_map(|manifest| manifest.points.iter().map(move |point| (manifest, point)));
-            let buttons = points.filter(|(_, point)| point.kind == Point::SideDock).filter_map(move |(manifest, point)| {
-                let command = point.extra.get("command").and_then(Value::as_str)?;
-                manifest.commands.iter().find(|known| known.id == command)?;
-                Some(WingButton {
-                    key: convert::key(&plugin.id, command),
-                    name: point.title.get(self.locale()).to_owned().into(),
-                    icon: pictured(&assets, point.icon.as_deref().unwrap_or(&manifest.icon)),
-                })
+            let known = |command: &str| manifest.commands.iter().any(|known| known.id == command);
+            let declared = manifest.points.iter().filter(|point| point.kind == Point::SideDock).filter_map(|point| {
+                let command = point.extra.get("command").and_then(Value::as_str).filter(|command| known(command))?;
+                let icon = point.icon.as_deref().unwrap_or(&manifest.icon);
+                let action = WingAction::new(point.title.get(self.locale()), icon, command);
+                let tells = point.extra.get("edge").and_then(Value::as_bool).unwrap_or(false);
+                Some(Quick { id: point.id.clone(), action, tells })
             });
-            buttons.take(BUTTONS_EACH).collect::<Vec<_>>()
-        });
-        buttons.take(BUTTONS).collect()
+            let mine = placed.iter().filter(|one| *one.plugin == *plugin.id).filter_map(read_action);
+            let shown = quick(declared.collect(), mine.collect()).into_iter().filter_map(|mut quick| {
+                if !known(&quick.action.command) || quick.action.name.is_empty() {
+                    log::warn!("{}: the wing action {} needs a name and a declared command", plugin.id, quick.id);
+                    return None;
+                }
+                if quick.action.icon.is_empty() {
+                    quick.action.icon = manifest.icon.clone();
+                }
+                Some(quick)
+            });
+            for quick in shown.take(BUTTONS_EACH) {
+                if buttons.len() == BUTTONS {
+                    break;
+                }
+                let key = keyed(&plugin.id, &quick);
+                buttons.push(WingButton {
+                    key: key.clone(),
+                    name: quick.action.name.into(),
+                    icon: pictured(&assets, &quick.action.icon),
+                    tone: convert::marked(quick.action.tone),
+                    active: quick.action.active,
+                });
+                pressable.insert(key, Press { plugin: plugin.id.to_string(), command: quick.action.command, id: quick.id, tells: quick.tells });
+            }
+        }
+        self.wings.pressable.replace(pressable);
+        buttons
     }
 
     fn beside_page(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
@@ -332,6 +443,8 @@ impl Bridge {
     }
 }
 
+#[cfg(test)]
+mod actions_tests;
 #[cfg(test)]
 mod layout_tests;
 mod pending;

@@ -138,6 +138,7 @@ impl Bridge {
             Point::Collapsed => self.read_trails(Self::trails, Some(at), cx),
             Point::Line => self.read_all(Point::Line, Self::lines, cx),
             Point::Hover => self.read_all(Point::Hover, Self::hovers, cx),
+            Point::SideDock => self.sync_wing_buttons(cx),
             _ => {}
         }
     }

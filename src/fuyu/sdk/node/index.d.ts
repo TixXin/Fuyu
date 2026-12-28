@@ -1,4 +1,5 @@
 import type { Closed, DeliveryState, Edit, Failure, Inbound, Outbound, Point, Surface, UserAct } from './generated/api.js'
+import type { WingAction } from './generated/api.js'
 import type { Action, Banner, Button, Hover, Line, Node, Row, Stack, Text, Trail } from './generated/view.js'
 import type { nodes, points } from './generated/services.js'
 import type { Blobs, CustomService, Json, ServiceContext, ServiceSpec, Stored } from './service.js'
@@ -69,7 +70,7 @@ export interface Env {
 declare const syncOnly: unique symbol
 type SyncResult = void | { readonly [syncOnly]: never }
 type Contents = Record<typeof points.Collapsed, Trail> & Record<typeof points.Line, Line> &
-  Record<typeof points.Hover, Hover> & Record<typeof points.Banner, Banner>
+  Record<typeof points.Hover, Hover> & Record<typeof points.Banner, Banner> & Record<typeof points.SideDock, WingAction>
 export interface Context<A> extends ServiceContext<A>, WidgetControls, Omit<UserAct, 'action'> {
   readonly env: Env
   readonly signal: AbortSignal
@@ -102,6 +103,10 @@ export interface Context<A> extends ServiceContext<A>, WidgetControls, Omit<User
   hover(id: string, content: Hover): void
   line(id: string, content: Line): void
   trail(id: string, content: Trail): void
+  /** 放上或改掉一个侧翼快捷按钮。每个插件最多 4 个 `id`，重启后要重新放。 */
+  wingAction(id: string, content: WingAction): void
+  /** 撤掉放上去的按钮；清单里同一个 `id` 的回到清单写的样子。 */
+  removeWingAction(id: string): void
 }
 export interface Plugin<S, A> {
   initial(): S

@@ -23,6 +23,7 @@ export default {
   "api.SettingsQuery": ["object",{"key":"String","options_from":"String","values":["map","json"],"query?":"String"}],
   "api.SettingsOptions": ["object",{"key":"String","items":["array","json"]}],
   "api.Surface": ["object",{"point":"api.Point","instance?":["option","String"],"id":"String"}],
+  "api.WingAction": ["object",{"name?":"String","icon?":"String","command?":"String","tone?":"view.Tone","active?":"bool","hidden?":"bool"}],
   "api.Frame": ["object",{"width":"u32","height":"u32","dark":"bool"}],
   "api.WidgetContext": ["object",{"instance":"String","place":"String","size":"String","config?":["map","json"],"revision?":"u64"}],
   "api.ViewFrame": ["object",{"width":"u32","height":"u32","dark":"bool","widget?":["option","api.WidgetContext"]}],

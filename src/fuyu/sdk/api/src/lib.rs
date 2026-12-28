@@ -28,7 +28,7 @@ pub use settings_blocks::{
     BlockKind, SettingDetails, SettingsBlock, SettingsGroup, SettingsOptions, SettingsQuery,
 };
 pub use show_if::{ShowIf, conditions_hold, goes_round, is_wanted};
-pub use surface::{Frame, Point, Surface, ViewFrame, WidgetContext};
+pub use surface::{Frame, Point, Surface, ViewFrame, WidgetContext, WingAction};
 
 pub use fuyu_view as view;
 #[doc(hidden)]

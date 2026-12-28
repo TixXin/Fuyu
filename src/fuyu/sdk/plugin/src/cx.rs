@@ -4,7 +4,7 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 
-use fuyu_api::{BoxFuture, Client, Contract, Edit, Failure, Outbound, Point, Signal, SmallMap, Surface, UserAct, Wire, raw};
+use fuyu_api::{BoxFuture, Client, Contract, Edit, Failure, Outbound, Point, Signal, SmallMap, Surface, UserAct, WingAction, Wire, raw};
 use fuyu_view::{Banner, Hover, Line, Trail};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::value::RawValue;
@@ -282,6 +282,16 @@ impl<A: Movable + 'static> Cx<'_, A> {
 
     pub fn hide_hover(&mut self, id: &str) {
         self.remove(Point::Hover, id);
+    }
+
+    /// 放上或改掉一个侧翼快捷按钮，见 [`WingAction`]。每个插件最多放 4 个 `id`。重启后要重新放。
+    pub fn wing_action(&mut self, id: &str, action: &WingAction) {
+        self.put(Surface::new(Point::SideDock, id), action);
+    }
+
+    /// 撤掉放上去的那一个。清单里同一个 `id` 的按钮回到清单写的样子。
+    pub fn remove_wing_action(&mut self, id: &str) {
+        self.remove(Point::SideDock, id);
     }
 
     /// 收横幅回执时，返回主程序给这次提交的修订号。

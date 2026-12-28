@@ -630,6 +630,10 @@ impl Engine {
         (self.press)(plugin, command, None);
     }
 
+    pub fn press_with(&self, plugin: &str, command: &str, input: Option<serde_json::Value>) {
+        (self.press)(plugin, command, input);
+    }
+
     pub fn hand_back(&self) {
         if let Some(relay) = &self.relay {
             relay.hand_back_all(HANDING_BACK);
