@@ -1,4 +1,5 @@
 import { overlayLayers, pageLayers, type PageSwitchKind, type SwitchAxis, type SwitchDirection, type SwitchLayer, type SwitchPoint } from "./pageSwitch";
+import { releaseAnimation, releaseWhenDone } from "./releaseAnimation";
 
 export type PageSwitchPlay = {
   stage: HTMLElement;
@@ -26,7 +27,7 @@ const OVERLAY_STYLE: Record<"edge" | "sheen", Partial<CSSStyleDeclaration>> = {
 
 function animate(element: HTMLElement, layer: SwitchLayer, fill: FillMode): Animation | null {
   if (typeof element.animate !== "function") return null;
-  return element.animate(layer.frames as Keyframe[], { duration: layer.duration, delay: layer.delay, easing: layer.easing, fill });
+  return releaseWhenDone(element.animate(layer.frames as Keyframe[], { duration: layer.duration, delay: layer.delay, easing: layer.easing, fill }));
 }
 
 export function playPageSwitch({ stage, targets, effect, direction, axis, origin, speed }: PageSwitchPlay): PageSwitchHandle {
@@ -59,18 +60,12 @@ export function playPageSwitch({ stage, targets, effect, direction, axis, origin
     const animation = animate(node, overlay.layer, "both");
     if (animation) {
       animations.push(animation);
-      const clear = () => {
-        node.remove();
-        animation.cancel();
-      };
-      void animation.finished.then(clear, clear);
+      void animation.finished.then(() => node.remove(), () => node.remove());
     } else node.remove();
   }
   return {
     finish: () => {
-      for (const animation of animations) {
-        if (animation.playState !== "finished") animation.cancel();
-      }
+      for (const animation of animations) releaseAnimation(animation);
       for (const node of overlays) node.remove();
     },
   };

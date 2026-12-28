@@ -8,7 +8,7 @@ use app_kit::{
     text::Text,
 };
 use app_shell_core::settings::{FadePreset, LookSettings, Material, PRESETS, Preset};
-use gpui::{AnyElement, App, Context, Hsla, IntoElement, ParentElement, SharedString, Styled, Window, div, rgb};
+use gpui::{AnyElement, App, Context, Hsla, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Window, div, rgb};
 
 use super::{FreshSettings, pages, kept::read, undo::UndoOf};
 use crate::{Source, Word, look::{FADES, MATERIALS}, row::{Say, say}};
@@ -253,8 +253,8 @@ impl FreshSettings {
 }
 
 fn head(id: &'static str, title: SharedString, tip: SharedString, more: Button, theme: &Theme) -> impl IntoElement {
-    div().w_full().min_h(theme.control_height(Size::S)).flex().items_center().gap(theme.space(Size::M)).px(theme.space(Size::Xs))
-        .child(Text::plain(id, title).size(Size::S).bold(true))
+    div().id(id).w_full().min_h(theme.control_height(Size::S)).flex().items_center().gap(theme.space(Size::M)).px(theme.space(Size::Xs))
+        .child(Text::plain("title", title).size(Size::S).bold(true))
         .child(div().flex_1().min_w_0().child(Text::plain("tip", tip).size(Size::S).paint(Tone::Dim).lines(1)))
         .child(div().flex_none().child(more))
 }

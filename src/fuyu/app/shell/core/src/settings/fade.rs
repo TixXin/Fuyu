@@ -144,7 +144,7 @@ mod tests {
             let stops = fade.stops();
             assert_eq!((stops[0], stops[stops.len() - 1]), ((0.0, 0.0), (1.0, 1.0)));
             assert!(stops.windows(2).all(|pair| pair[0].0 <= pair[1].0 && pair[0].1 <= pair[1].1), "{curve:?}");
-            assert_eq!((fade.opacity(0.0), fade.opacity(1.0)), (1.0, 0.3));
+            assert!((fade.opacity(0.0) - 1.0).abs() < 1e-9 && (fade.opacity(1.0) - 0.3).abs() < 1e-9);
         }
     }
 

@@ -7,7 +7,7 @@ use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px}
 use super::{
     FreshSettings, OpenFresh, SIDEBAR, Side,
     known::Known,
-    pages::{above, changed, page_of, plugin_page, search, trail},
+    pages::{ABOUT_ID, INSIDE, PAGES, above, changed, page_of, plugin_page, search, trail},
 };
 use crate::tests::{lock, source::Told};
 
@@ -81,6 +81,27 @@ fn a_page_inside_a_tab_leads_back_to_where_it_was_opened(cx: &mut TestAppContext
     assert_eq!(at(cx), "look");
     view.update_in(cx, |view, window, cx| view.step(true, window, cx));
     assert_eq!(at(cx), "look-fade");
+}
+
+#[gpui::test]
+fn every_page_can_be_read_out_with_the_sidebar_open_and_closed(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (_, cx) = opened(folder.path(), cx);
+    let view = cx.update(|window, _| window.root::<FreshSettings>().flatten().unwrap());
+    let pages: Vec<&str> = PAGES.iter().map(|page| page.0).chain(INSIDE.iter().map(|(_, page)| page.0)).chain([ABOUT_ID]).collect();
+    cx.simulate_accessibility_activation();
+    for _ in 0..2 {
+        for page in &pages {
+            println!("{page}");
+            view.update_in(cx, |view, window, cx| view.go((*page).into(), window, cx));
+            cx.executor().advance_clock(Theme::new(&Spec::default()).motion.travel * 2);
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+            assert!(cx.update(|window, _| window.last_a11y_tree_update().is_some()), "{page}");
+        }
+        cx.simulate_click(point(px(IN_LEFT_SLOT + CAPSULE), px(26.0)), Modifiers::none());
+        cx.run_until_parked();
+    }
 }
 
 #[test]

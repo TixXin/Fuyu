@@ -1,6 +1,7 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { isMacOS } from "../../lib/platform";
 import { MOTION_MEDIUM_MS } from "../../lib/theme/motionTokens";
+import { releaseAnimation } from "../../lib/theme/releaseAnimation";
 import { repaintStage } from "./repaintStage";
 
 const SHELL_PROPS = new Set([
@@ -67,7 +68,7 @@ export function useShellMotionGuard(shellRef: RefObject<HTMLElement | null>, mod
     let settle = 0;
     let wipe = 0;
     const land = () => {
-      for (const cover of covers.current) cover.cancel();
+      for (const cover of covers.current) releaseAnimation(cover);
       covers.current = [];
       for (const transition of shellTransitions(element)) transition.cancel();
       if (isMacOS) rest.current = readShell(element);
@@ -79,7 +80,7 @@ export function useShellMotionGuard(shellRef: RefObject<HTMLElement | null>, mod
         return;
       }
       if (isMacOS) {
-        for (const cover of covers.current) cover.cancel();
+        for (const cover of covers.current) releaseAnimation(cover);
         const next = coverShellTransitions(element, rest.current);
         covers.current = next;
         if (next.length === 0) rest.current = readShell(element);

@@ -393,7 +393,11 @@ fn an_open_app_without_its_endpoint_file_is_not_called_closed() {
             memory().forget();
             let shown = ask_with(&root, false, SHORT, || true, app_running, None).await.unwrap();
             assert_eq!((shown.state, shown.remaining), (expected, None));
-            assert_eq!((memory().gap(false), memory().failures), (SHORT_GAP_MS, 0));
+            let (gap, failures) = {
+                let memory = memory();
+                (memory.gap(false), memory.failures)
+            };
+            assert_eq!((gap, failures), (SHORT_GAP_MS, 0));
         }
         write_discovery(&root, &json!({ "endpoint": 5 }));
         assert_eq!(look(&root, SHORT, open).await.0, Err(Fail::Unrecognized));
