@@ -18,6 +18,7 @@ pub mod empty;
 pub mod entry;
 pub mod fade;
 pub mod form;
+pub mod glass;
 pub mod grid;
 pub mod group_order;
 pub mod icon;
@@ -82,7 +83,7 @@ pub use paste_hold::hold_while_pasting;
 pub use shortcut::{Keys, measuring, on_escape_after_confirmation};
 pub use smaller::smaller;
 pub use stage::{install, stage};
-pub use theme::{Ground, Look, Motion, Paint, Palette, PopupStack, Radius, Scope, Size, Skin, Spec, Theme, Tone, contrast, hex, legible, lively, openings, over, scope, unit, with_latin_letters};
+pub use theme::{Ground, Look, Motion, Paint, Palette, PopupStack, Radius, Scope, Size, Skin, Spec, Theme, Tone, contrast, glassy, hex, legible, lively, openings, over, scope, unit, with_latin_letters};
 pub use tween::Tween;
 pub use words::{Lang, Word};
 

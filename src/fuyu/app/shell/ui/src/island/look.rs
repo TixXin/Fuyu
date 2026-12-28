@@ -1,5 +1,6 @@
 use std::rc::Rc;
-use app_shell_core::{bar::line::LineSize, motion::shape::Frame, pages::layout::Step, place::Edge};
+use app_shell_core::{bar::line::LineSize, motion::shape::Frame, pages::layout::Step, place::Edge, settings::Material};
+use app_kit::scope;
 use gpui::{
     AnyElement, Context, DragMoveEvent, ExternalPaths, InteractiveElement,
     IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement, Render,
@@ -76,7 +77,9 @@ impl Island {
             radius: (self.settings.corner_radius * self.panel_scale()) as f32,
             locked: self.is_locked(),
         };
-        panel.draw(self.host.as_ref(), &theme, window, cx)
+        let glass = self.panel_material() == Material::Liquid;
+        let drawn = panel.draw(self.host.as_ref(), &theme, window, cx);
+        scope(theme, drawn).glass(glass).into_any_element()
     }
 
     fn beside(&self) -> Option<[&PageEntry; 2]> {

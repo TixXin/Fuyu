@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use app_kit::{
     Lang, Size, Theme, Tip, Tone,
     context_menu::{MenuButton, MenuGroup, MenuItem, MenuSpec},
+    glass::Glassed,
     icon::Icon,
     lively, unit,
 };
@@ -188,15 +189,18 @@ pub fn tabs(
         others(rest, active, theme, cx)
     });
     let slots = (seen.len() + usize::from(!rest.is_empty())) as f32;
+    let glass = app_kit::glassy(cx) && !theme.contrast;
     let pill = at.map(|at| {
         let slide = SpringAnimation::new(theme.motion.glide()).to(at.min(seen.len()) as f32);
         let pill = div()
             .w(theme.control_height(Size::M))
             .h(theme.control_height(Size::M))
             .rounded_full()
-            .bg(theme.colors.press)
-            .border_1()
-            .border_color(theme.colors.edge_on)
+            .map(|pill| if glass {
+                pill.glassed(theme, app_kit::glass::pane(theme))
+            } else {
+                pill.bg(theme.colors.press).border_1().border_color(theme.colors.edge_on)
+            })
             .debug_selector(|| "pill".to_owned());
         slot(pill)
             .absolute()
