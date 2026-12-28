@@ -34,6 +34,7 @@ const BUNDLE_DIR = join(RELEASE_DIR, "bundle", "nsis");
 const MSI_DIR = join(RELEASE_DIR, "bundle", "msi");
 const MSI_OVERLAY = join(RELEASE_DIR, "msi-version.conf.json");
 const MAC_DIR = join(RELEASE_DIR, "macos");
+const INTEL_DIR = join(RELEASE_DIR, "macos-x64");
 const PUBLISH_LOCK = join(PUBLISH_TARGET, ".release.lock");
 const REPO = "TixXin/fuyu";
 
@@ -53,6 +54,7 @@ const local = args.includes("--local");
 const windowsRemote = local && process.platform === "darwin";
 const macHere = args.includes("--mac-local") || windowsRemote;
 const withMac = (upload || macHere) && !args.includes("--no-mac");
+const withIntel = withMac && !args.includes("--no-intel");
 const shareImage = !args.includes("--no-share-image");
 const usePrebuild = !args.includes("--no-prebuild");
 const toSite = !args.includes("--no-site");
@@ -158,7 +160,7 @@ if (upload) {
 }
 
 const macLocal = { problem: () => localMacProblem(run), build: () => buildMacHere(run, { version, dir: MAC_DIR, target: PUBLISH_TARGET }) };
-const buildOptions = { withMac, macHere, local, windowsRemote, usePrebuild };
+const buildOptions = { withMac, macHere, local, windowsRemote, usePrebuild, withIntel };
 const builds = startBuilds({ run, fail, version, repo: REPO, options: buildOptions, macLocal });
 const { macBuild, prebuilt } = builds;
 
@@ -166,7 +168,7 @@ releaseClock.done("checks", "Version, notes, signing keys and GitHub are ready."
 takeLock(PUBLISH_LOCK);
 process.env[GIVE_UP_ENV] = String(Date.now() + SHORTAGE_LIMIT_MS);
 process.on("exit", () => rmSync(PUBLISH_LOCK, { force: true }));
-await finishBuilds(builds, { run, fail, version, repo: REPO, options: buildOptions, dirs: { releaseDir: RELEASE_DIR, macDir: MAC_DIR }, macLocal, buildLocally });
+const built = await finishBuilds(builds, { run, fail, version, repo: REPO, options: buildOptions, dirs: { releaseDir: RELEASE_DIR, macDir: MAC_DIR, intelDir: INTEL_DIR }, macLocal, buildLocally });
 
 async function buildLocally() {
   run("node", ["scripts/release/prepare-release-config.mjs"]);
@@ -193,6 +195,7 @@ async function buildLocally() {
 
 const latestArgs = ["scripts/release/make-latest-json.mjs", "--notes-file", notesFile, "--release-dir", RELEASE_DIR];
 if (macBuild) latestArgs.push("--mac-dir", MAC_DIR);
+if (built.intel) latestArgs.push("--mac-intel-dir", INTEL_DIR);
 if (baseUrl) latestArgs.push("--base-url", baseUrl);
 run("node", latestArgs);
 
@@ -204,7 +207,8 @@ const installers = [`${BUNDLE_DIR}/${installer}`, `${MSI_DIR}/${msi}`];
 const portable = windowsFiles(RELEASE_DIR, version).portable;
 if (!existsSync(portable)) fail(`Missing the portable zip ${portable}.`);
 const mac = macBuild ? macFiles(MAC_DIR, version) : null;
-const downloads = [...installers, portable, ...(mac ? [mac.dmg] : [])];
+const intel = built.intel ? macFiles(INTEL_DIR, version, "x64") : null;
+const downloads = [...installers, portable, ...(mac ? [mac.dmg] : []), ...(intel ? [intel.dmg] : [])];
 const checksumPath = `${BUNDLE_DIR}/SHA256SUMS.txt`;
 writeFileSync(checksumPath, downloads.map((path) =>
   `${createHash("sha256").update(readFileSync(path)).digest("hex")}  ${basename(path)}`,
@@ -220,6 +224,7 @@ if (!upload) {
 const assets = [
   ...installers, ...installers.map((path) => `${path}.sig`), portable,
   ...(mac ? [mac.dmg, mac.archive, mac.signature] : []),
+  ...(intel ? [intel.dmg, intel.archive, intel.signature] : []),
   `${BUNDLE_DIR}/latest.json`, checksumPath,
 ];
 const revision = run("git", ["rev-parse", "HEAD"], { capture: true }).stdout.trim();

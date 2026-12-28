@@ -1,8 +1,8 @@
 name: Release macOS build
-run-name: Release macOS build ${{ inputs.version }} at ${{ inputs.revision }}
+run-name: Release macOS build ${{ inputs.version }} at ${{ inputs.revision }}${{ inputs.arch == 'x64' && ' (Intel)' || '' }}
 
 # Started by `pnpm release` (scripts/release/mac-build.mjs) before the draft is created: builds the
-# Apple Silicon app and dmg at the release commit, signs them with the Developer ID Application
+# Apple Silicon app and dmg (or, with arch x64, the experimental Intel ones) at the release commit, signs them with the Developer ID Application
 # certificate, has Apple notarize and staple the app and the dmg, checks the app starts, and uploads
 # them as an artifact. With a self-signed certificate (the old setup) or none, notarization is skipped.
 # The updater signature is added later on the release machine, so the updater key never leaves it.
@@ -15,17 +15,26 @@ on:
       version:
         description: Version in tauri.conf.json at that commit, e.g. 0.3.9
         required: true
+      arch:
+        description: aarch64 (Apple silicon) or x64 (Intel, experimental)
+        required: false
+        default: aarch64
+        type: choice
+        options:
+          - aarch64
+          - x64
 
 permissions:
   contents: read
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.arch == 'x64' && 'macos-15-intel' || 'macos-latest' }}
     environment: release
     timeout-minutes: 150
     env:
       VERSION: ${{ inputs.version }}
+      ARCH: ${{ inputs.arch }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -155,9 +164,9 @@ jobs:
         run: |
           bundle=src/desktop/tauri/target/release/bundle
           mkdir -p out
-          tar -czf "out/Fuyu_${VERSION}_aarch64.app.tar.gz" -C "$bundle/macos" Fuyu.app
+          tar -czf "out/Fuyu_${VERSION}_${ARCH}.app.tar.gz" -C "$bundle/macos" Fuyu.app
           dmg=$(ls "$bundle"/dmg/*.dmg | head -n 1)
-          cp "$dmg" "out/Fuyu_${VERSION}_aarch64.dmg"
+          cp "$dmg" "out/Fuyu_${VERSION}_${ARCH}.dmg"
           ls -l out
 
       - name: Check the signature, the notarization and that it starts
@@ -174,7 +183,7 @@ jobs:
             dmg=$(ls "$bundle"/dmg/*.dmg | head -n 1)
             xcrun stapler validate "$dmg"
             spctl -a -t open --context context:primary-signature -vv "$dmg"
-            tar -xzf "out/Fuyu_${VERSION}_aarch64.app.tar.gz" -C "$RUNNER_TEMP"
+            tar -xzf "out/Fuyu_${VERSION}_${ARCH}.app.tar.gz" -C "$RUNNER_TEMP"
             xcrun stapler validate "$RUNNER_TEMP/Fuyu.app"
           fi
           "$app/Contents/MacOS/fuyu" > "$RUNNER_TEMP/fuyu.log" 2>&1 &
@@ -195,7 +204,7 @@ jobs:
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: fuyu-macos-${{ inputs.version }}
+          name: fuyu-macos-${{ inputs.arch == 'x64' && 'x64-' || '' }}${{ inputs.version }}
           path: out/
           if-no-files-found: error
           retention-days: 7
