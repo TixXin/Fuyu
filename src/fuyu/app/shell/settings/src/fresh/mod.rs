@@ -300,6 +300,7 @@ impl FreshSettings {
             made.observe_restoration(window, cx);
         }
         made.turn_stage(window, cx);
+        made.tour(window, cx);
         made.reload(cx);
         made
     }
@@ -378,6 +379,7 @@ impl FreshSettings {
             self.appearance.leave();
             self.show_tried(None, cx);
             self.end_act(window, cx);
+            self.stage.tour_off = false;
             self.leave_topic(stays);
             self.stage.drop_pull(cx);
             self.pending_scroll = None;
@@ -414,6 +416,7 @@ impl FreshSettings {
             if self.loaded && (pages::is_notices(&self.at) || pages::is_look(&self.at)) {
                 self.reload(cx);
             }
+            self.tour(window, cx);
             cx.notify();
         }
         if before != after {

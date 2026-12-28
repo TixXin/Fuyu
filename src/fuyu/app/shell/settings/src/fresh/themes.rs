@@ -252,7 +252,7 @@ impl FreshSettings {
                 _ => self.fades(theme, window, cx).into_any_element(),
             };
             let title = title.shared(lang);
-            let head = if is_deep { self.deep_head(title, theme, cx) } else {
+            let head = if is_deep { self.deep_head(title, theme) } else {
                 let more = self.more(page, &title, lang, cx);
                 head(page, title, more, theme).into_any_element()
             };

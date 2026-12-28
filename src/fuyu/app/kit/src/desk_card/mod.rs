@@ -79,6 +79,7 @@ pub struct DeskCard {
     foot: Option<OnFoot>,
     above: Option<AnyElement>,
     hint: Option<Hint>,
+    back: Option<AnyElement>,
     glow: Option<(Bounds<Pixels>, Glow)>,
     options: Vec<(SharedString, SharedString)>,
     picked: SharedString,
@@ -91,7 +92,7 @@ impl DeskCard {
     pub const ABOVE: f32 = 30.0;
 
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, tall: f32) -> Self {
-        Self { id: id.into(), name: name.into(), tall, wall: Wall::Drawn, theme: None, picture: None, spot: None, marks: Vec::new(), pulls: None, foot: None, above: None, hint: None, glow: None, options: Vec::new(), picked: SharedString::default(), on_pick: None }
+        Self { id: id.into(), name: name.into(), tall, wall: Wall::Drawn, theme: None, picture: None, spot: None, marks: Vec::new(), pulls: None, foot: None, above: None, hint: None, back: None, glow: None, options: Vec::new(), picked: SharedString::default(), on_pick: None }
     }
 
     pub fn wall(mut self, wall: Wall) -> Self {
@@ -143,6 +144,11 @@ impl DeskCard {
         self
     }
 
+    pub fn back(mut self, child: impl IntoElement) -> Self {
+        self.back = Some(child.into_any_element());
+        self
+    }
+
     pub fn glow(mut self, glow: Option<(Bounds<Pixels>, Glow)>) -> Self {
         self.glow = glow;
         self
@@ -166,7 +172,7 @@ impl DeskCard {
 
 impl RenderOnce for DeskCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, name, tall, wall, theme, picture, spot, marks, pulls, foot, above, hint, glow, options, picked, on_pick } = self;
+        let Self { id, name, tall, wall, theme, picture, spot, marks, pulls, foot, above, hint, back, glow, options, picked, on_pick } = self;
         let around = Theme::of(cx);
         let seen = window.use_keyed_state((id.clone(), "size"), cx, |_, _| None::<Size<Pixels>>);
         let size = *seen.read(cx);
@@ -239,7 +245,7 @@ impl RenderOnce for DeskCard {
             .children(marks)
             .children(pulls.map(|(at, on_pull)| Grips { at, on_pull }))
             .children(dock)
-            .children(size.filter(|_| foot.is_some() || above.is_some() || hint.is_some()).map(|size| Foot { wide: size.width, foot, above, hint }))
+            .children(size.filter(|_| foot.is_some() || above.is_some() || hint.is_some() || back.is_some()).map(|size| Foot { wide: size.width, foot, above, hint, back }))
     }
 }
 

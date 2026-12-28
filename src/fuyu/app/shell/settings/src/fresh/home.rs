@@ -67,6 +67,7 @@ pub(super) struct Stage {
     aim: Option<SharedString>,
     desk_at: Rc<Cell<Bounds<Pixels>>>,
     acting: Option<act::Acting>,
+    pub(super) tour_off: bool,
     pulling: Option<pull::Pulling>,
     pub(super) stays: bool,
     pub(super) side: Side,
@@ -143,6 +144,7 @@ impl Stage {
             aim: None,
             desk_at: Rc::default(),
             acting: None,
+            tour_off: false,
             pulling: None,
             stays: false,
             side: Side::default(),
@@ -167,6 +169,10 @@ impl Stage {
         })
     }
 
+    pub(super) fn touring(&self) -> Option<Act> {
+        self.acting.as_ref().and_then(act::Acting::touring)
+    }
+
     pub(super) fn wall_picture(&self) -> Option<Arc<RenderImage>> {
         if let Wall::Picture(image) = &self.wall { Some(Arc::clone(image)) } else { None }
     }
@@ -177,6 +183,7 @@ impl Stage {
 
     pub(super) fn let_go(&mut self, cx: &mut App) {
         self.pending = None;
+        self.acting = None;
         self.preview(None, cx);
         for (_, image) in std::mem::take(&mut self.mists) {
             cx.drop_image(image, None);
@@ -195,6 +202,9 @@ impl FreshSettings {
     fn desk(&self, theme: &Rc<Theme>, tall: f32, window: &Window, cx: &Context<Self>) -> DeskCard {
         let lang = theme.lang;
         let mut card = self.bare_desk(tall, cx).foot(self.tab_row(theme, cx));
+        if pages::is_deep(&self.at) {
+            card = card.back(self.back_up(theme, cx));
+        }
         let Some(island) = &self.stage.island else { return card };
         let is_open = island.read(cx).is_open();
         let drawn = island.clone();

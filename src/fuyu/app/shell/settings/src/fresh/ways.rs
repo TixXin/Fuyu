@@ -153,7 +153,7 @@ impl FreshSettings {
         let parts = [(pages::OPENING, OPENS, Word::TabOpening), (pages::CLOSING, CLOSES, Word::TabClosing), (pages::TUCK, TUCKS, Word::TabTuck)];
         let parts = parts.into_iter().filter(|(page, ..)| !is_deep || self.at == *page).map(|(page, key, title)| {
             let title = title.shared(lang);
-            let head = if is_deep { self.deep_head(title, theme, cx) } else {
+            let head = if is_deep { self.deep_head(title, theme) } else {
                 let more = self.more(page, &title, lang, cx);
                 head(page, title, more, theme).into_any_element()
             };

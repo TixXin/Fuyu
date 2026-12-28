@@ -81,16 +81,19 @@ impl FreshSettings {
             })
     }
 
-    pub(super) fn deep_head(&self, title: SharedString, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn deep_head(&self, title: SharedString, theme: &Theme) -> AnyElement {
+        div().w_full().min_h(theme.control_height(Size::S)).flex().items_center().px(theme.space(Size::Xs))
+            .child(Text::plain("title", title).size(Size::S).bold(true))
+            .into_any_element()
+    }
+
+    pub(super) fn back_up(&self, theme: &Theme, cx: &Context<Self>) -> Button {
         let this = cx.weak_entity();
         let to = pages::tab_of(&self.at).to_owned();
         let above = pages::title(&to, &[], theme.lang, &self.panels.layout);
         let name = format!("{} · {above}", Word::StepBack.text(theme.lang));
-        div().w_full().min_h(theme.control_height(Size::S)).flex().items_center().gap(theme.space(Size::S))
-            .child(Button::new("back", above).name(name).icon("chevron-left").style(ButtonStyle::Ghost).size(Size::S).on_press(move |window, cx| {
-                let _ = this.update(cx, |this, cx| this.enter(to.clone().into(), window, cx));
-            }))
-            .child(Text::plain("title", title).size(Size::S).bold(true))
-            .into_any_element()
+        Button::new("back", above).name(name).icon("chevron-left").style(ButtonStyle::Ghost).size(Size::S).on_press(move |window, cx| {
+            let _ = this.update(cx, |this, cx| this.enter(to.clone().into(), window, cx));
+        })
     }
 }

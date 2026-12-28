@@ -1,11 +1,12 @@
 use gpui::{AnyElement, App, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px, transparent_black};
 
-use super::stuck::stuck;
+use super::stuck::{SHOULDER, stuck};
 use crate::{control::{Lettered, by_keyboard}, icon::Icon, popup::{notify_later, watch_bounds}, theme::{Size, Theme, Tone, lively, unit}, tween::Tween};
 
 pub(super) const HIGH: f32 = 34.0;
 pub(super) const GAP: f32 = 12.0;
 const BESIDE: f32 = 8.0;
+const BACK: f32 = 100.0;
 const ROUND: f32 = 20.0;
 const ROUND_ABOVE: f32 = 16.0;
 
@@ -22,6 +23,7 @@ pub(super) struct Foot {
     pub(super) foot: Option<OnFoot>,
     pub(super) above: Option<AnyElement>,
     pub(super) hint: Option<Hint>,
+    pub(super) back: Option<AnyElement>,
 }
 
 struct Unfold {
@@ -32,25 +34,35 @@ struct Unfold {
 
 impl RenderOnce for Foot {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { wide, foot, above, hint } = self;
+        let Self { wide, foot, above, hint, back } = self;
         let theme = Theme::of(cx);
         let one = f32::from(window.rem_size()) / 16.0;
-        let beside = if hint.is_some() { HIGH + BESIDE } else { 0.0 };
-        let room = f32::from(wide) / one - GAP * 2.0 - beside;
+        let side = match (&back, &hint) {
+            (Some(_), _) => BACK + SHOULDER * 2.0 + BESIDE,
+            (None, Some(_)) => HIGH + SHOULDER * 2.0 + BESIDE,
+            (None, None) => 0.0,
+        };
+        let room = f32::from(wide) / one - GAP * 2.0 - side * 2.0;
         let ground = theme.thin(theme.colors.base, 0.92);
         let foot = foot.map(|draw| stuck(draw(room, window, cx), ROUND, ground));
         let above = above.map(|child| stuck(div().pt(unit(2.0)).px(unit(2.0)).child(child), ROUND_ABOVE, ground));
-        let hint = hint.map(|hint| div().absolute().right(unit(GAP)).bottom(unit(GAP)).h(unit(HIGH)).w(unit(HIGH)).child(unfolding(hint, window, cx)));
+        let hint = hint.map(|hint| {
+            div().absolute().left(unit(GAP + SHOULDER)).bottom_0().child(stuck(unfolding(hint, window, cx), ROUND_ABOVE, ground))
+        });
+        let back = back.map(|back| {
+            div().absolute().right(unit(GAP + SHOULDER)).bottom_0().child(stuck(div().h(unit(HIGH)).flex().items_center().px(unit(4.0)).child(back), ROUND_ABOVE, ground))
+        });
         div()
             .absolute()
             .inset_0()
             .child(
                 div().absolute().bottom_0().left(unit(GAP)).right(unit(GAP)).flex().items_end()
-                    .child(div().flex_1().min_w_0())
+                    .child(div().flex_1().min_w(unit(side)))
                     .child(div().flex_none().flex().flex_col().items_center().children(above).children(foot))
-                    .child(div().flex_1().min_w(unit(beside))),
+                    .child(div().flex_1().min_w(unit(side))),
             )
             .children(hint)
+            .children(back)
     }
 }
 
@@ -78,7 +90,7 @@ fn unfolding(Hint { text, held }: Hint, window: &mut Window, cx: &mut App) -> im
         .overflow_hidden()
         .opacity(shown)
         .child(
-            div().absolute().right_0().top_0().h_full().flex().items_center().pl(unit(14.0)).whitespace_nowrap()
+            div().absolute().left_0().top_0().h_full().flex().items_center().pr(unit(14.0)).whitespace_nowrap()
                 .sized(&theme, Size::S).text_color(theme.colors.text).child(measure).child(text.clone()),
         );
     let icon = div()
@@ -102,17 +114,12 @@ fn unfolding(Hint { text, held }: Hint, window: &mut Window, cx: &mut App) -> im
         })
         .child(Icon::new("info").size(Size::M).paint(if shown > 0.5 { Tone::Plain } else { Tone::Dim }));
     div()
-        .absolute()
-        .right_0()
-        .top_0()
-        .h_full()
+        .h(unit(HIGH))
         .flex()
         .rounded_full()
         .overflow_hidden()
-        .bg(theme.thin(theme.colors.base, 0.88 + 0.12 * shown))
-        .shadow(vec![theme.sheet_rim()])
         .border(unit(1.5))
         .border_color(if ringed { theme.colors.focus } else { transparent_black() })
-        .child(said)
         .child(icon)
+        .child(said)
 }

@@ -1,5 +1,6 @@
 use app_kit::{
     Amount, Lang, Size, Theme, Tone,
+    toggle::Toggle,
     icon::IconSource,
     look_card::{LookCard, LookWall, Scene},
     text::Text,
@@ -8,7 +9,6 @@ use app_kit::{
 use app_shell_core::{
     arbiter::{attention::Cause, banner::{Banner, Button}, lane::Lane},
     bar::{gestures::Gesture, lanes::Side},
-    open::{collapse::{CollapseMode, Trigger}, scenes::When},
 };
 use app_shell_ui::{Notice, TrailEntry};
 use gpui::{AnyElement, App, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div};
@@ -17,6 +17,8 @@ use super::{FreshSettings, home::{Act, Does, Poke}, themes::island_colors};
 use crate::row::{Say, say};
 
 const COLUMNS: u16 = 3;
+const MOVES: u16 = 4;
+const ALL: Say = ("全部循环演示", "Play them all");
 const PANEL: (f32, f32) = (0.7, 0.62);
 const CARD: (f32, f32) = (0.46, 0.4);
 const BAR: (f32, f32) = (0.36, 0.22);
@@ -116,13 +118,6 @@ impl FreshSettings {
     fn moves(&self) -> Vec<Move> {
         let all = &self.known.island.gestures;
         vec![
-            ("hover", ("停上去打开", "Point to open"), ("鼠标停上去就展开", "Opens when you point at it"), PANEL, Act::Open(Trigger::Hover)),
-            ("preview", ("先看小卡", "Small card first"), ("停一下出小卡，点它展开", "A small card, then click"), CARD, Act::Open(Trigger::Preview)),
-            ("click", ("点一下打开", "Click to open"), ("点了才展开", "Opens only when clicked"), BAR, Act::Open(Trigger::Click)),
-            ("leave", ("移开收起", "Move away to close"), ("鼠标离开就收", "Closes when you move away"), PANEL, Act::Close(CollapseMode::Leave)),
-            ("outside", ("点别处收起", "Click elsewhere"), ("点岛外面才收", "Closes on a click outside"), PANEL, Act::Close(CollapseMode::Outside)),
-            ("button", ("按钮收起", "Close button"), ("按收起按钮才收", "Only the close button"), PANEL, Act::Close(CollapseMode::Manual)),
-            ("tuck", ("藏进顶边", "Tuck away"), ("推到顶边就回来", "The screen edge brings it back"), BAR, Act::Tuck(When::Scenes)),
             ("turn", ("翻页", "Change pages"), ("展开后左右换页", "Move between pages when open"), PANEL, Act::Turn),
             ("double", ("双击", "Double-click"), ("在收起的岛上双击", "On the closed island"), BAR, Act::Poke(Poke::Double, does(&all.double_click))),
             ("middle", ("中键", "Middle-click"), ("在收起的岛上点中键", "On the closed island"), BAR, Act::Poke(Poke::Middle, does(&all.middle_click))),
@@ -130,14 +125,21 @@ impl FreshSettings {
         ]
     }
 
+    pub(super) fn touring_acts(&self) -> Vec<Act> {
+        let moves = self.moves().into_iter().map(|(.., act)| act).filter(|act| !matches!(act, Act::Poke(_, Does::Unset)));
+        moves.chain(Shown::ALL.into_iter().map(Act::Show)).collect()
+    }
+
     pub(super) fn demo(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let colors = island_colors(&self.known.look.shown, theme);
+        let playing = self.stage.touring();
         let card = |id: &'static str, name: Say, note: Say, (wide, high): (f32, f32), act: Act| {
             let (shown, pressed) = (cx.weak_entity(), cx.weak_entity());
             LookCard::new(SharedString::from(format!("demo-{id}")), say(name, lang), colors)
                 .scene(Scene { wide, high, pointer: None }, self.stage.wall_picture())
                 .note(say(note, lang))
+                .picked(playing == Some(act))
                 .on_hover(move |over, window, cx| {
                     let _ = shown.update(cx, |this, cx| this.act(act, over, window, cx));
                 })
@@ -150,17 +152,23 @@ impl FreshSettings {
             let (id, name, note, size) = one.name();
             card(id, name, note, size, Act::Show(one))
         });
-        let part = |id: &'static str, title: Say, wall: LookWall| {
+        let this = cx.weak_entity();
+        let all = Toggle::new("demo-all", say(ALL, lang), !self.stage.tour_off).on_change(move |on, window, cx| {
+            let _ = this.update(cx, |this, cx| this.set_tour(on, window, cx));
+        });
+        let part = |id: &'static str, title: Say, after: Option<AnyElement>, wall: LookWall| {
             div().w_full().flex().flex_col().gap(theme.space(Size::Xs))
                 .child(div().id(id).w_full().min_h(theme.control_height(Size::S)).flex().items_center().gap(theme.space(Size::M)).px(theme.space(Size::Xs))
-                    .child(Text::plain("title", say(title, lang)).size(Size::S).bold(true)))
+                    .child(Text::plain("title", say(title, lang)).size(Size::S).bold(true))
+                    .child(div().flex_1())
+                    .children(after.map(|after| div().flex_none().child(after))))
                 .child(wall)
         };
-        let moves = LookWall::new("demo-moves", say(("怎么操作", "What you can do"), lang), COLUMNS).cards(moves);
+        let moves = LookWall::new("demo-moves", say(("怎么操作", "What you can do"), lang), MOVES).cards(moves);
         let states = LookWall::new("demo-states", say(("岛上会出现什么", "What the island shows"), lang), COLUMNS).cards(states);
         div().w_full().flex().flex_col().gap(theme.space(Size::L))
-            .child(part("demo-moves-head", ("怎么操作", "What you can do"), moves))
-            .child(part("demo-states-head", ("岛上会出现什么", "What the island shows"), states))
+            .child(part("demo-moves-head", ("怎么操作", "What you can do"), Some(all.into_any_element()), moves))
+            .child(part("demo-states-head", ("岛上会出现什么", "What the island shows"), None, states))
             .into_any_element()
     }
 }

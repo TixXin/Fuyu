@@ -4,7 +4,7 @@ use app_kit::{Lang, Motion, pointer::Pointer};
 use app_shell_core::{open::{collapse::{CollapseMode, Trigger}, scenes::When}, place::TuckStyle, settings::{IslandSettings, TuckSettings}};
 use gpui::{Context, Task, Window};
 
-use super::super::{FreshSettings, demo::{self, Shown}};
+use super::super::{FreshSettings, demo::{self, Shown}, pages};
 use crate::row::{Say, say};
 
 const AWAY: (f32, f32) = (0.8, 0.66);
@@ -13,6 +13,8 @@ const ON_CARD: (f32, f32) = (0.5, 0.21);
 const ON_PANEL: (f32, f32) = (0.5, 0.36);
 const BESIDE: (f32, f32) = (0.9, 0.62);
 const CLOSE_AT: (f32, f32) = (28.0, 22.0);
+const REST: Duration = Duration::from_millis(1800);
+const BETWEEN: Duration = Duration::from_millis(400);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::fresh) enum Act {
@@ -131,10 +133,15 @@ pub(in crate::fresh) struct Acting {
     words: Option<Say>,
     is_hidden: bool,
     was_open: bool,
+    is_tour: bool,
     _playing: Task<()>,
 }
 
 impl Acting {
+    pub(in crate::fresh) fn touring(&self) -> Option<Act> {
+        self.is_tour.then_some(self.act)
+    }
+
     pub(super) fn drawn(&self, lang: Lang, told: bool) -> Pointer {
         let words = self.words.filter(|_| told).map(|words| say(words, lang)).unwrap_or_default();
         Pointer::new("act-pointer", self.pointer, self.presses).says(words)
@@ -152,16 +159,17 @@ impl Acting {
 
 impl FreshSettings {
     pub(in crate::fresh) fn act(&mut self, act: Act, over: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(before) = self.stage.acting.as_ref().map(|acting| (acting.act, acting.was_open)) else {
+        let Some((before, was_open, is_tour)) = self.stage.acting.as_ref().map(|acting| (acting.act, acting.was_open, acting.is_tour)) else {
             if over {
                 self.start_act(act, self.stage.is_open(cx), window, cx);
             }
             return;
         };
-        if over && before.0 != act {
-            self.start_act(act, before.1, window, cx);
-        } else if !over && before.0 == act {
+        if over && (before != act || is_tour) {
+            self.start_act(act, was_open, window, cx);
+        } else if !over && !is_tour && before == act {
             self.end_act(window, cx);
+            self.tour(window, cx);
         }
     }
 
@@ -178,25 +186,73 @@ impl FreshSettings {
         self.start_act(act, was_open, window, cx);
     }
 
+    pub(in crate::fresh) fn tour(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.at != pages::DEMO || self.stage.tour_off || self.stage.acting.is_some() || cx.reduce_motion() {
+            return;
+        }
+        self.play_all(self.touring_acts(), true, false, window, cx);
+    }
+
+    pub(in crate::fresh) fn set_tour(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.stage.tour_off = !on;
+        if on {
+            self.end_act(window, cx);
+            self.tour(window, cx);
+        } else if self.stage.acting.as_ref().is_some_and(|acting| acting.is_tour) {
+            self.end_act(window, cx);
+        }
+        cx.notify();
+    }
+
     fn start_act(&mut self, act: Act, was_open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.play_all(vec![act], false, was_open, window, cx);
+    }
+
+    fn play_all(&mut self, acts: Vec<Act>, is_tour: bool, was_open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(&first) = acts.first() else { return };
         if self.stage.island.is_none() || self.stage.is_vertical() {
             return;
         }
         self.show_shown(None, window, cx);
+        let still = cx.reduce_motion();
         let set = &self.known.island;
-        let steps = if cx.reduce_motion() { outcome(act, set) } else { script(act, set) };
+        let rounds: Vec<_> = acts.into_iter().map(|act| (act, if still { outcome(act, set) } else { script(act, set) })).collect();
         let playing = cx.spawn_in(window, async move |this, cx| {
-            for step in steps {
-                if let Wait(time) = step {
-                    cx.background_executor().timer(Duration::from_millis(time)).await;
-                } else if this.update_in(cx, |this, window, cx| this.play(step, window, cx)).is_err() {
-                    return;
+            loop {
+                for (act, steps) in &rounds {
+                    if this.update(cx, |this, cx| this.turn_to_act(*act, cx)).is_err() {
+                        return;
+                    }
+                    for &step in steps {
+                        if let Wait(time) = step {
+                            cx.background_executor().timer(Duration::from_millis(time)).await;
+                        } else if this.update_in(cx, |this, window, cx| this.play(step, window, cx)).is_err() {
+                            return;
+                        }
+                    }
+                    if still {
+                        return;
+                    }
+                    cx.background_executor().timer(REST).await;
+                    if this.update_in(cx, |this, window, cx| this.show_shown(None, window, cx)).is_err() {
+                        return;
+                    }
+                    cx.background_executor().timer(BETWEEN).await;
                 }
             }
         });
         let (pointer, presses) = self.stage.acting.as_ref().map_or((None, 0), |before| (before.pointer, before.presses));
-        self.stage.acting = Some(Acting { act, pointer, presses, words: None, is_hidden: false, was_open, _playing: playing });
+        self.stage.acting = Some(Acting { act: first, pointer, presses, words: None, is_hidden: false, was_open, is_tour, _playing: playing });
         cx.notify();
+    }
+
+    fn turn_to_act(&mut self, act: Act, cx: &mut Context<Self>) {
+        if let Some(acting) = &mut self.stage.acting && acting.act != act {
+            acting.act = act;
+            acting.words = None;
+            acting.is_hidden = false;
+            cx.notify();
+        }
     }
 
     fn play(&mut self, step: Step, window: &mut Window, cx: &mut Context<Self>) {
