@@ -1,3 +1,4 @@
+mod changed;
 mod edits;
 mod records;
 mod reset;
@@ -17,6 +18,8 @@ use serde_json::Value as Json;
 
 use super::{SettingsWindow, pages, writes::paths_fit};
 use crate::{Entry, Facts, spec, store};
+
+pub(super) use changed::ChangedForm;
 
 type Values = BTreeMap<String, Json>;
 pub(super) type Edits = BTreeMap<String, Option<Json>>;
@@ -133,6 +136,7 @@ pub(super) struct Forms {
     owners: BTreeMap<String, Owner>,
     typing: BTreeMap<String, edits::Input>,
     record_resets: BTreeSet<SharedString>,
+    path_form: Arc<()>,
 }
 
 pub(super) async fn read(facts: &mut Facts, kernel: Option<Arc<Kernel>>) -> Forms {
@@ -206,12 +210,17 @@ impl Reply {
 pub(super) struct Stamp {
     opened: Arc<Opened>,
     tail: Receipt,
+    path_form: std::sync::Weak<()>,
 }
 
 impl Forms {
     pub(super) fn stamp(&self, plugin: &str) -> Option<Stamp> {
         let owner = self.owners.get(plugin)?;
-        Some(Stamp { opened: owner.opened.clone(), tail: owner.tail.clone() })
+        Some(Stamp {
+            opened: owner.opened.clone(),
+            tail: owner.tail.clone(),
+            path_form: Arc::downgrade(&self.path_form),
+        })
     }
 
     pub(super) fn same_form(&self, stamp: &Stamp) -> bool {
@@ -229,7 +238,8 @@ impl Forms {
 
 impl Stamp {
     pub(super) fn owns(&self, key: &str) -> bool {
-        spec::parts(key).is_some_and(|(plugin, _)| plugin == self.opened.manifest.id)
+        self.path_form.upgrade().is_some()
+            && spec::parts(key).is_some_and(|(plugin, _)| plugin == self.opened.manifest.id)
     }
 
     pub(super) fn installed(&self, kernel: &Kernel) -> bool {
@@ -297,11 +307,13 @@ impl SettingsWindow {
             }
             self.plugin_views.mount.respec(&self.form, old, &self.facts.entries, self.lang, window, cx);
         }
+        self.leave_changed_form();
         self.forms = forms;
     }
 
     pub(super) fn display_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.forms.record_resets.clear();
+        if self.page != pages::CHANGED { self.leave_changed_form(); }
         let mut saved = Vec::new();
         for (index, entry) in self.facts.entries.iter_mut().enumerate() {
             if let Some(owner) = self.forms.owners.get(&entry.plugin) && !owner.pending.is_empty() {
@@ -317,6 +329,9 @@ impl SettingsWindow {
         }
         let mut made = self.form_with_plugin_views(self.chosen.as_deref());
         let resets = self.plugin_resets(&mut made);
+        if self.page == pages::CHANGED && (!resets.is_empty() || !self.forms.record_resets.is_empty()) {
+            self.enter_changed_form(window, cx);
+        }
         if drafts {
             for field in made.sections.iter_mut().flat_map(|section| &mut section.fields) {
                 if field.wrong.is_empty() && matches!(field.control, app_kit::form::Control::Records { .. })

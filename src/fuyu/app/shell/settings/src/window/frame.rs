@@ -148,7 +148,7 @@ impl SettingsWindow {
             TROUBLE => self.trouble(theme, cx),
             NOTICES => Empty::new("notices", EmptyKind::Nothing, Word::NoNotices.shared(self.lang))
                 .icon("bell").into_any_element(),
-            CHANGED if self.loaded && self.shown().sections(&self.now()).is_empty() => {
+            CHANGED if self.loaded && self.changed_sections().is_empty() => {
                 Empty::new("none", EmptyKind::Nothing, Word::ChangedNothing.shared(self.lang))
                     .hint(Word::ChangedHint.shared(self.lang)).into_any_element()
             }
