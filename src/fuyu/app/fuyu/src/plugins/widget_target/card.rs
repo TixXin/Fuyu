@@ -1,6 +1,6 @@
 use std::{collections::HashMap, rc::Weak, sync::Arc};
 
-use app_kernel::{Kernel, PluginRecord, PluginState, Status};
+use app_kernel::{Kernel, PluginState, Status};
 use app_kit::{Theme, stage};
 use app_render::{Event, Page};
 use app_shell_native::to_front;
@@ -247,7 +247,7 @@ impl Render for CardPage {
 }
 
 impl Bridge {
-    pub(super) fn open_card_page(&self, identity: &Identity, cx: &mut App) -> bool {
+    pub(super) fn open_card_page(&self, identity: &Identity, owner: PluginState, title: String, cx: &mut App) -> bool {
         let open = self.settings_views.cards.borrow().iter()
             .find(|card| card.identity == *identity).map(|card| card.window);
         if let Some(window) = open {
@@ -257,12 +257,6 @@ impl Bridge {
             }
         }
         let Some(kernel) = self.kernel() else { return false };
-        let Some(plugin) = kernel.plugins().into_iter().find(|plugin| plugin.id.as_ref() == identity.plugin) else { return false };
-        let Some(title) = plugin.manifest.as_ref().and_then(|manifest| {
-            manifest.points.iter().find(|point| point.kind == Point::Widget && point.id == identity.widget)
-                .map(|point| point.title.get(self.locale()).to_owned())
-        }) else { return false };
-        let Some(PluginRecord::Installed(owner)) = kernel.plugin_states().remove(&identity.plugin) else { return false };
         let Some(piece) = self.faces.borrow().showing()
             .find(|piece| piece.id == identity.sdk_instance && piece.plugin == identity.plugin && piece.widget == identity.widget)
             .cloned() else { return false };
