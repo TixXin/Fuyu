@@ -15,7 +15,7 @@ pub(super) struct Pulling {
     from: IslandSettings,
     drawn: PictureSize,
     room: f64,
-    moved: bool,
+    draft: Option<IslandSettings>,
 }
 
 fn near(value: f64, step: f64, least: f64, most: f64) -> f64 {
@@ -62,6 +62,30 @@ impl Pulling {
 }
 
 impl Stage {
+    pub(super) fn reading(&self, page: &str) -> Option<String> {
+        let pull = self.pulling.as_ref()?;
+        let now = pull.draft.as_ref()?;
+        let start = &pull.from;
+        let (a, b, unit) = if page == pages::OPEN_PANEL {
+            let size = |s: &IslandSettings| pull.drawn.own.as_ref().and_then(|id| s.page_sizes.get(id)).copied().unwrap_or(s.panel);
+            let (a, b) = (size(start), size(now));
+            if a.width != b.width { (a.width, b.width, "px") } else { (a.height, b.height, "px") }
+        } else if start.peek.wider != now.peek.wider {
+            (f64::from(start.peek.wider), f64::from(now.peek.wider), "px")
+        } else if start.peek.taller != now.peek.taller {
+            (f64::from(start.peek.taller), f64::from(now.peek.taller), "px")
+        } else if start.bar_height != now.bar_height {
+            (start.bar_height, now.bar_height, "px")
+        } else {
+            match now.bar_mode {
+                WidthMode::Auto => (start.bar_width_extra, now.bar_width_extra, "px"),
+                WidthMode::Fixed => (start.bar_fixed_width, now.bar_fixed_width, "px"),
+                WidthMode::Strip => (start.bar_strip_percent, now.bar_strip_percent, "%"),
+            }
+        };
+        (a != b).then(|| format!("{a:.0} → {b:.0} {unit}  ({:+.0})", b - a))
+    }
+
     fn try_size(&self, size: Option<&IslandSettings>, cx: &mut App) {
         if let Some(island) = &self.island {
             island.update(cx, |island, cx| island.try_picture_size(size, cx));
@@ -90,36 +114,33 @@ impl FreshSettings {
                 let Some(island) = &self.stage.island else { return };
                 let drawn = island.read(cx).picture_size();
                 let room = f64::from(f32::from(self.stage.desk_at.get().size.width));
-                self.stage.pulling = Some(Pulling { from: self.known.island.clone(), drawn, room, moved: false });
+                self.stage.pulling = Some(Pulling { from: self.known.island.clone(), drawn, room, draft: None });
             }
             Pull::By { wide, tall } => {
                 let Some(pulling) = &mut self.stage.pulling else { return };
                 let (wide, tall) = (f64::from(wide), f64::from(tall));
                 let next = if is_glance { pulling.pulled_glance(wide, tall) } else { pulling.pulled(is_open, wide, tall) };
-                pulling.moved = true;
-                app_shell_ui::wear_size(&mut self.known.island, &next);
-                self.stage.try_size(Some(&next), cx);
-                self.fill(window, cx);
+                if pulling.draft.as_ref().unwrap_or(&pulling.from) == &next {
+                    return;
+                }
+                pulling.draft = Some(next);
+                self.stage.try_size(self.stage.pulling.as_ref().and_then(|pull| pull.draft.as_ref()), cx);
                 cx.notify();
             }
             Pull::Done => {
-                let Some(Pulling { from, moved, .. }) = self.stage.pulling.take() else { return };
-                let mut same = from.clone();
-                app_shell_ui::wear_size(&mut same, &self.known.island);
-                if !moved || same == from {
+                let Some(Pulling { from, draft: Some(same), .. }) = self.stage.pulling.take() else { return };
+                if same == from {
                     self.stage.settle_size(cx);
                     return;
                 }
-                let write = self.known.keep_size(same);
+                let write = self.known.keep_size(from.clone(), same.clone());
                 self.tell(write, window, cx);
-                self.remember("island/size".into(), Word::TabSize.shared(app_kit::Theme::of(cx).lang), Some(Before::Size(Box::new(from))), cx);
+                self.remember_as("island/size".into(), Word::TabSize.shared(app_kit::Theme::of(cx).lang),
+                    Some(Before::Size(Box::new((from, same)))), crate::fresh::topics::Stage::Writing(self.changes), cx);
                 self.reload(cx);
             }
             Pull::Cancel => {
-                let Some(Pulling { from, .. }) = self.stage.pulling.take() else { return };
-                app_shell_ui::wear_size(&mut self.known.island, &from);
-                self.stage.settle_size(cx);
-                self.fill(window, cx);
+                self.stage.drop_pull(cx);
                 cx.notify();
             }
         }
@@ -145,7 +166,7 @@ mod tests {
     fn a_pull_changes_the_size_that_is_drawn() {
         let mut from = IslandSettings::default();
         let drawn = PictureSize { width: 800.0, height: 320.0, share: 0.5, own: None };
-        let mut pulling = Pulling { from: from.clone(), drawn: drawn.clone(), room: 800.0, moved: false };
+        let mut pulling = Pulling { from: from.clone(), drawn: drawn.clone(), room: 800.0, draft: None };
         let next = pulling.pulled(true, 50.0, 0.0);
         assert_eq!(next.panel.width, from.panel.width + 100.0);
         assert_eq!(next.panel.height, from.panel.height);

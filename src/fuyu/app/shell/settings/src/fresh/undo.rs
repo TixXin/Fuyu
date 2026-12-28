@@ -77,6 +77,9 @@ impl FreshSettings {
     }
 
     fn last_undo(&self) -> Option<UndoOf> {
+        if pages::is_tab(&self.at) && self.tab_writing() {
+            return None;
+        }
         self.undos.iter().rev().copied().find(|one| self.waits(*one))
             .or_else(|| self.page_waits().then_some(UndoOf::Page))
             .or_else(|| self.has_topic_undo().then_some(UndoOf::Topic))

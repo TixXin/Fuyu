@@ -251,12 +251,18 @@ impl Known {
         }))
     }
 
-    pub(super) fn keep_size(&mut self, size: IslandSettings) -> Write {
-        app_shell_ui::wear_size(&mut self.island, &size);
+    pub(super) fn keep_size(&mut self, from: IslandSettings, size: IslandSettings) -> Write {
+        if self.island == from {
+            app_shell_ui::wear_size(&mut self.island, &size);
+        }
         Box::new(move |source: &dyn Source| {
-            let mut now = read(source.island())?;
-            app_shell_ui::wear_size(&mut now, &size);
-            source.set_island(&now)
+            let snapshot = source.island_snapshot();
+            let edit = crate::IslandEdit::resize(&snapshot, &from, &size).map_err(|_| "conflict".to_owned())?;
+            source.edit_island(&edit).map_err(|why| match why {
+                crate::IslandError::Conflict => "conflict".to_owned(),
+                crate::IslandError::Other(detail) => detail,
+                _ => String::new(),
+            })
         })
     }
 

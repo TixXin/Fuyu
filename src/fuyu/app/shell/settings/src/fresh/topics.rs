@@ -27,6 +27,7 @@ use crate::{
 pub(super) enum Stage {
     Saved,
     Saving(u64),
+    Writing(u64),
     Waiting,
     Cleared,
     Missed,
@@ -36,7 +37,7 @@ impl Stage {
     fn word(self) -> Word {
         match self {
             Self::Saved => Word::SavedSetting,
-            Self::Saving(_) => Word::SavingSetting,
+            Self::Saving(_) | Self::Writing(_) => Word::SavingSetting,
             Self::Waiting => Word::TableWaits,
             Self::Cleared => Word::SecretCleared,
             Self::Missed => Word::UndoFailed,
@@ -266,9 +267,45 @@ impl FreshSettings {
     pub(super) fn tell(&mut self, write: impl FnOnce(&dyn Source) -> Result<Option<PathBuf>, String> + Send + 'static, window: &mut Window, cx: &mut Context<Self>) {
         self.changes += 1;
         self.problem = None;
-        self.send(Box::new(write), cx);
+        if pages::is_tab(&self.at) {
+            let serial = self.changes;
+            self.save(write, move |this, result, _, cx| {
+                this.finish_write(serial, result.is_ok(), cx);
+                match result {
+                    Ok(None) => {}
+                    Ok(Some(path)) => this.say_problem(Word::SetAside, &path.display().to_string(), cx),
+                    Err(why) => {
+                        this.say_problem(Word::NotSaved, &why, cx);
+                        this.reload(cx);
+                    }
+                }
+            }, window, cx);
+        } else {
+            self.send(Box::new(write), cx);
+        }
         self.fill(window, cx);
         self.panels.look_again(&self.known, cx);
+    }
+
+    fn finish_write(&mut self, serial: u64, saved: bool, cx: &mut Context<Self>) {
+        let stage = Stage::Writing(serial);
+        let topics = &mut self.topics;
+        if saved {
+            for done in topics.older.iter_mut().chain(&mut topics.done).filter(|done| done.stage == stage) {
+                done.stage = Stage::Saved;
+            }
+        } else {
+            topics.older.retain(|done| done.stage != stage);
+            if topics.done.as_ref().is_some_and(|done| done.stage == stage) {
+                topics.done = topics.older.pop();
+                self.undid(UndoOf::Topic);
+            }
+        }
+        cx.notify();
+    }
+
+    pub(super) fn tab_writing(&self) -> bool {
+        self.topics.done.as_ref().is_some_and(|done| matches!(done.stage, Stage::Writing(_)))
     }
 
     pub(super) fn topic_event(&mut self, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -309,6 +346,7 @@ impl FreshSettings {
                 let field = sections.iter().flat_map(|section| &section.fields).find(|field| field.key == *key);
                 let before = field.map(|field| (field.title.clone(), field.control.value()));
                 let whole = self.before(key, before.as_ref().and_then(|(_, from)| from.clone()));
+                let serial = self.changes;
                 let is_kept = self.topic_change(key, value, window, cx);
                 self.replay(window, cx);
                 if is_kept && let Some((title, from)) = before
@@ -316,7 +354,8 @@ impl FreshSettings {
                     && key.as_ref() != proxy::PASSWORD
                     && (!key.starts_with(proxy::PREFIX) || self.known.is_proxy_saved())
                 {
-                    self.remember(key.clone(), title, whole, cx);
+                    let stage = if pages::is_tab(&self.at) && serial != self.changes { Stage::Writing(self.changes) } else { Stage::Saved };
+                    self.remember_as(key.clone(), title, whole, stage, cx);
                 }
             }
         }
@@ -405,7 +444,7 @@ impl FreshSettings {
             self.topics.older.push(prior);
         }
         self.topics.done = Some(Done { page: self.at.clone(), key, title, from, gesture: None, dock: None, undone: false, stage });
-        if self.has_topic_undo() {
+        if self.has_topic_undo() || self.tab_writing() {
             self.can_undo(UndoOf::Topic);
         }
         cx.notify();
@@ -505,7 +544,11 @@ impl FreshSettings {
         let Some(mut done) = latest.or_else(|| self.topics.older.pop()) else { return };
         let Some(from) = done.from.take() else { return };
         self.undid(UndoOf::Topic);
+        let serial = self.changes;
         let undone = self.return_to(&done.key, from, window, cx);
+        if pages::is_tab(&self.at) && serial != self.changes {
+            done.stage = Stage::Writing(self.changes);
+        }
         self.topics.done = undone.then(|| Done { undone, ..done });
         if !undone && self.problem.is_none() {
             self.say_problem(Word::UndoFailed, "", cx);
@@ -514,6 +557,9 @@ impl FreshSettings {
     }
 
     pub(super) fn has_topic_undo(&self) -> bool {
+        if self.tab_writing() {
+            return false;
+        }
         if self.at == old::WINGS && self.topics.docks.waiting() {
             return false;
         }
@@ -525,7 +571,7 @@ impl FreshSettings {
 
     pub(super) fn topic_said(&self, lang: Lang) -> Option<SharedString> {
         let done = self.topics.done.as_ref().filter(|done| pages::is_same_place(&done.page, &self.at) && (self.problem.is_none() || done.stage == Stage::Missed))?;
-        let word = if done.undone { Word::UndoneSetting } else { done.stage.word() };
+        let word = if done.undone && !self.tab_writing() { Word::UndoneSetting } else { done.stage.word() };
         Some(format!("{} · {}", done.title, word.text(lang)).into())
     }
 

@@ -226,7 +226,11 @@ impl FreshSettings {
         let mist = self.stage.mist(island.read(cx).picture_material());
         let has_sides = self.has_sides();
         if has_sides {
-            card = card.above(self.side_pill(theme, cx));
+            card = card.above(if let Some(value) = self.stage.reading(&self.at) {
+                app_kit::text::Text::plain("drag-value", value).bold(true).into_any_element()
+            } else {
+                self.side_pill(theme, cx)
+            });
         }
         let under = DeskCard::FOOT + if has_sides { DeskCard::ABOVE } else { 0.0 };
         let foot = under * f32::from(window.rem_size()) / 16.0;
