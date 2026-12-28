@@ -75,6 +75,11 @@ const NO_PASSWORDS: &str = "there is nowhere to keep a password";
 const NO_PHONES: &str = "there is nowhere to keep which phones may allow";
 const NO_GRANTS: &str = "this copy cannot open the system settings";
 
+struct RegisteredSeller {
+    seller: Arc<dyn Seller>,
+    reader: Option<crate::ShopReader>,
+}
+
 pub struct Desk {
     kept: Preferences,
     restoration: std::sync::OnceLock<Box<dyn Fn() -> Option<Subscription> + Send + Sync>>,
@@ -89,7 +94,7 @@ pub struct Desk {
     login: std::sync::OnceLock<LoginSaves>,
     grants: Mutex<Option<Arc<dyn Grants>>>,
     helper: Mutex<Option<Arc<dyn Helper>>>,
-    seller: Mutex<Option<Arc<dyn Seller>>>,
+    seller: Mutex<Option<RegisteredSeller>>,
     updater: Mutex<Option<Arc<dyn Updater>>>,
 }
 
@@ -177,12 +182,13 @@ impl Desk {
     }
 
     pub fn market_ready(&self, seller: Arc<dyn Seller>) {
-        *self.seller.lock().unwrap_or_else(PoisonError::into_inner) = Some(seller);
+        let reader = Arc::clone(&seller).shop_reader();
+        *self.seller.lock().unwrap_or_else(PoisonError::into_inner) = Some(RegisteredSeller { seller, reader });
     }
 
     fn seller(&self) -> Result<Arc<dyn Seller>, String> {
         let seller = self.seller.lock().unwrap_or_else(PoisonError::into_inner);
-        seller.clone().ok_or_else(|| NO_MARKET.to_owned())
+        seller.as_ref().map(|entry| Arc::clone(&entry.seller)).ok_or_else(|| NO_MARKET.to_owned())
     }
 
     pub fn keys_not_free(&self, all: Vec<NotFree>) {
@@ -707,6 +713,11 @@ impl Source for Desk {
                 Act::Uninstall { keep_data } => kernel.uninstall(&plugin, keep_data).await,
             }
         })
+    }
+
+    fn shop_with_offers(&self) -> Option<crate::OfferedShop> {
+        let reader = self.seller.lock().unwrap_or_else(PoisonError::into_inner).as_ref()?.reader.clone()?;
+        Some(reader.read())
     }
 
     fn node_manager(&self) -> Option<Arc<dyn crate::NodeManager>> {

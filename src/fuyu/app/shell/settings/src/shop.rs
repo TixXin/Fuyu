@@ -1,4 +1,5 @@
 pub mod node;
+pub mod offer;
 
 use app_kit::{has_icon, icon::IconSource};
 use fuyu_api::{PluginRuntime, Words};
@@ -71,6 +72,10 @@ pub struct Shop {
 
 pub trait Seller: Send + Sync + 'static {
     fn shop(&self) -> Shop;
+
+    fn shop_reader(self: std::sync::Arc<Self>) -> Option<offer::ShopReader> {
+        None
+    }
 
     fn node_manager(self: std::sync::Arc<Self>) -> Option<std::sync::Arc<dyn node::NodeManager>> {
         None
