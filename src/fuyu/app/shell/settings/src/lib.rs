@@ -53,7 +53,7 @@ pub use desk::save_issues::{
     NoticeAction, NoticeChange, NoticeCompletion, NoticeRecord, NoticeRequest, NoticeValue,
 };
 pub use desk::save_issues::{PluginCompletion, PluginRequest, PluginSaveRecord};
-pub use fresh::{FreshSettings, SettingsLayout, SettingsPlace, OpenFresh, open_fresh};
+pub use fresh::{FreshSettings, SettingsLayout, SettingsPlace, OpenFresh, open_fresh, quit_prompt};
 pub use mac::MacSettings;
 pub use pages::{
     DEVELOPER, LAYOUT, MARKET, PLUGIN_SETTINGS, PLUGINS, PROVIDERS, SHORTCUTS, TRAY, TROUBLE,

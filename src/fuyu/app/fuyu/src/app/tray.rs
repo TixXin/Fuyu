@@ -22,6 +22,18 @@ pub(super) const OFF: &str = "island_off";
 const GUIDE: &str = "guide";
 const BACKGROUND: &str = "background";
 
+pub(super) fn ask_quit(event: &Event, settings: &crate::settings::Settings, cx: &mut AsyncApp) -> bool {
+    let quit = match event {
+        Event::TrayDeed(Deed::Quit) => true,
+        Event::Tray(super::TrayTold::Picked(id)) => matches!(super::MenuPick::read(id), Some(super::MenuPick::Quit)),
+        _ => false,
+    };
+    if quit {
+        cx.update(|cx| settings.ask_quit(cx));
+    }
+    quit
+}
+
 impl Front {
     pub(super) fn tray_actions(&self, cx: &mut AsyncApp) {
         let zh = self.lang.get() == Lang::Zh;
