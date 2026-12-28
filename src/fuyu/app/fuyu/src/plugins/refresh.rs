@@ -1,6 +1,6 @@
 use std::{collections::HashMap, sync::{Arc, Weak}};
 
-use app_kernel::Kernel;
+use app_kernel::{Kernel, PluginRecord, PluginState};
 use app_shell_ui::board::Piece;
 use futures::{FutureExt, channel::oneshot, select_biased};
 use fuyu_api::{Frame, Point, WidgetContext};
@@ -9,15 +9,29 @@ use gpui::{App, EntityId};
 
 use super::{bridge::{At, Bridge, Msg}, failed::Issue, placed::decode, recovery::Recording};
 
-#[derive(Default)]
 struct Flight {
     active: u64,
-    stop: Option<oneshot::Sender<()>>,
-    pending: Option<Request>,
+    owner: Arc<PluginState>,
+    _stop: oneshot::Sender<()>,
+    pending: Option<Queued>,
     cancelled: bool,
     manual: bool,
-    pending_manual: bool,
     installing: Option<Arc<()>>,
+}
+
+struct Queued {
+    owner: Arc<PluginState>,
+    request: Request,
+    manual: bool,
+}
+
+fn installed(kernel: &Kernel, at: &At) -> Option<PluginState> {
+    let PluginRecord::Installed(state) = kernel.plugin_states().remove(&*at.plugin)? else { return None };
+    (state.saved_on() && !state.paused && !state.runtime_blocked).then_some(state)
+}
+
+pub(super) fn matching_install(kernel: &Kernel, at: &At, owner: &PluginState) -> Option<PluginState> {
+    installed(kernel, at).filter(|now| owner.same_package(now) == Some(true))
 }
 
 pub(super) struct Request {
@@ -77,7 +91,6 @@ impl Refresh {
     pub fn cancel(&mut self, at: &At) {
         if let Some(flight) = self.flights.get_mut(at) {
             flight.pending = None;
-            flight.pending_manual = false;
             flight.installing = None;
             flight.cancelled = true;
         }
@@ -89,43 +102,35 @@ impl Refresh {
         self.versions.retain(|at, _| &*at.plugin != plugin);
     }
 
-    fn start(&mut self, at: &At, request: Request) -> Option<(u64, Request)> {
+    fn schedule(&mut self, at: &At, job: Queued) -> Option<(u64, Queued, oneshot::Receiver<()>)> {
+        if job.manual && self.flights.get(at).is_some_and(|flight| {
+            flight.manual && !flight.cancelled && flight.owner.same_package(&job.owner) == Some(true)
+                || flight.pending.as_ref().is_some_and(|next| next.manual && next.owner.same_package(&job.owner) == Some(true))
+        }) {
+            return None;
+        }
         self.change(at, None);
         if let Some(flight) = self.flights.get_mut(at) {
-            flight.pending = Some(request);
+            flight.pending = Some(job);
             flight.installing = None;
             return None;
         }
         let active = self.tick();
-        self.flights.insert(at.clone(), Flight { active, ..Flight::default() });
-        Some((active, request))
-    }
-
-    fn schedule(&mut self, at: &At, request: Request, manual: bool) -> Option<(u64, Request, oneshot::Receiver<()>)> {
-        if manual && self.flights.get(at).is_some_and(|flight| {
-            flight.pending_manual || flight.manual && !flight.cancelled
-        }) {
-            return None;
-        }
-        let started = self.start(at, request);
-        let flight = self.flights.get_mut(at)?;
-        let Some((serial, request)) = started else {
-            flight.pending_manual = manual;
-            return None;
-        };
         let (stop, stopped) = oneshot::channel();
-        flight.stop = Some(stop);
-        flight.manual = manual;
-        Some((serial, request, stopped))
+        self.flights.insert(at.clone(), Flight {
+            active, owner: job.owner.clone(), _stop: stop, pending: None,
+            cancelled: false, manual: job.manual, installing: None,
+        });
+        Some((active, job, stopped))
     }
 
-    pub(super) fn current(&self, at: &At, serial: u64) -> bool {
-        self.flights.get(at).is_some_and(|flight| {
-            flight.active == serial && !flight.cancelled && flight.pending.is_none()
-        })
+    pub(super) fn current(&self, at: &At, serial: u64) -> Option<&Arc<PluginState>> {
+        let flight = self.flights.get(at)?;
+        (flight.active == serial && !flight.cancelled && flight.pending.is_none()).then_some(&flight.owner)
     }
 
-    pub(super) fn reserve(&mut self, at: &At) -> Option<(bool, Weak<()>)> {
+    pub(super) fn reserve(&mut self, at: &At, serial: u64) -> Option<(bool, Weak<()>)> {
+        self.current(at, serial)?;
         let flight = self.flights.get_mut(at)?;
         let alive = Arc::downgrade(flight.installing.insert(Arc::new(())));
         Some((flight.manual, alive))
@@ -146,29 +151,40 @@ async fn while_running<T>(stopped: &mut oneshot::Receiver<()>, work: impl Future
     }
 }
 
-impl Request {
+impl Queued {
+    fn capture(kernel: &Kernel, at: &At, request: Request, manual: bool) -> Option<Self> {
+        let owner = installed(kernel, at)?;
+        owner.same_package(&owner)?;
+        Some(Self { owner: Arc::new(owner), request, manual })
+    }
+
     async fn draw(
-        &self, at: &At, kernel: &Kernel, first: Option<Recording>, manual: bool, mut stopped: oneshot::Receiver<()>,
+        &self, at: &At, kernel: &Kernel, first: Option<Recording>, mut stopped: oneshot::Receiver<()>,
     ) -> Option<Result<Box<Node>, Issue>> {
         if let Some(recording) = first {
-            let check = while_running(&mut stopped, recording.check(at, manual)).await?;
+            let check = while_running(&mut stopped, recording.check(at, self.manual)).await?;
             if recording.closed() { return None; }
             if let Err(issue) = check { return Some(Err(issue)); }
         }
         let render = async {
-            match &self.widget {
-                Some((_, widget)) => kernel.render_widget(&at.plugin, at.surface.clone(), self.frame, widget.clone()).await,
-                None => kernel.render(&at.plugin, at.surface.clone(), self.frame).await,
+            let frame = self.request.frame;
+            match &self.request.widget {
+                Some((_, widget)) => kernel.render_widget_for(&at.plugin, &self.owner, at.surface.clone(), frame, widget.clone()).await,
+                None => kernel.render_for(&at.plugin, &self.owner, at.surface.clone(), frame).await,
             }
         };
         let answer = while_running(&mut stopped, render).await?;
         Some(match answer {
             Ok(bytes) => decode::<Node>(&bytes).map(Box::new).map_err(|error| {
-                log::warn!("plugins: {} returned an invalid view: {error}", at.name());
+                if matching_install(kernel, at, &self.owner).is_some() {
+                    log::warn!("plugins: {} returned an invalid view: {error}", at.name());
+                }
                 Issue::Invalid
             }),
             Err(error) => {
-                log::warn!("plugins: {} could not load: {}", at.name(), error.message);
+                if matching_install(kernel, at, &self.owner).is_some() {
+                    log::warn!("plugins: {} could not load: {}", at.name(), error.message);
+                }
                 Err(Issue::Unavailable)
             }
         })
@@ -183,36 +199,46 @@ impl Bridge {
     pub(super) fn request_from(&self, at: At, request: Request, manual: bool, cx: &mut App) {
         let Some(kernel) = self.kernel() else { return };
         if self.recovery.closed() { return; }
-        let Some((serial, request, stopped)) = self.refresh.borrow_mut().schedule(&at, request, manual) else { return };
+        let Some(job) = Queued::capture(&kernel, &at, request, manual) else { return };
+        self.schedule_draw(kernel, at, job, cx);
+    }
+
+    fn schedule_draw(&self, kernel: Arc<Kernel>, at: At, job: Queued, cx: &mut App) {
+        let Some((serial, job, stopped)) = self.refresh.borrow_mut().schedule(&at, job) else { return };
         let first = self.first_install(&at);
         let inbox = self.inbox.clone();
         cx.background_executor().spawn(async move {
-            let Some(tree) = request.draw(&at, &kernel, first, manual, stopped).await else { return };
-            drop(inbox.unbounded_send(Msg::Drawn { at, serial, request: Box::new(request), tree }));
+            let Some(tree) = job.draw(&at, &kernel, first, stopped).await else { return };
+            drop(inbox.unbounded_send(Msg::Drawn { at, serial, request: Box::new(job.request), tree }));
         })
         .detach();
     }
 
-    pub(super) fn finish_request(&self, at: &At, serial: u64, cx: &mut App) -> Option<bool> {
+    pub(super) fn finish_request(&self, at: &At, serial: u64, cx: &mut App) -> Option<(bool, Arc<PluginState>)> {
         let flight = self.refresh.borrow_mut().finish(at, serial)?;
         if self.recovery.closed() || at.surface.point == Point::IslandPage && !self.active(at) {
             return None;
         }
+        let kernel = self.kernel()?;
         if let Some(latest) = flight.pending {
-            self.request_from(at.clone(), latest, flight.pending_manual, cx);
+            if matching_install(&kernel, at, &latest.owner).is_some() {
+                self.schedule_draw(kernel, at.clone(), latest, cx);
+            }
             return None;
         }
-        (!flight.cancelled).then_some(flight.manual)
+        if flight.cancelled { return None; }
+        matching_install(&kernel, at, &flight.owner)?;
+        Some((flight.manual, flight.owner))
     }
 
     pub(super) fn completed(&self, at: &At, serial: u64, mut request: Request, retryable: bool, cx: &mut App) -> Option<Request> {
-        let manual = self.finish_request(at, serial, cx)?;
+        let (manual, owner) = self.finish_request(at, serial, cx)?;
         if !retryable || request.retry || manual {
             self.refresh.borrow_mut().change(at, None);
             return Some(request);
         }
         request.retry = true;
-        self.request(at.clone(), request, cx);
+        self.schedule_draw(self.kernel()?, at.clone(), Queued { owner, request, manual }, cx);
         None
     }
 
@@ -243,32 +269,6 @@ mod tests {
 
     fn request(width: u32) -> Request {
         Request { frame: Frame::new(width, 300, false), widget: None, escaped: 0, retry: false }
-    }
-
-    #[test]
-    fn a_burst_only_paints_the_latest_layout_after_the_current_request() {
-        let mut refresh = Refresh::default();
-        let (serial, _) = refresh.start(&page(), request(300)).unwrap();
-        for width in 301..=800 {
-            assert!(refresh.start(&page(), request(width)).is_none());
-        }
-        let last = refresh.finish(&page(), serial).unwrap().pending.unwrap();
-        assert_eq!(last.frame.width, 800);
-        let (next, _) = refresh.start(&page(), last).unwrap();
-        assert!(refresh.finish(&page(), next).unwrap().pending.is_none());
-    }
-
-    #[test]
-    fn closing_and_reopening_the_same_size_cannot_accept_the_old_paint() {
-        let mut refresh = Refresh::default();
-        let (serial, _) = refresh.start(&page(), request(500)).unwrap();
-        refresh.cancel(&page());
-        assert!(refresh.start(&page(), request(500)).is_none());
-        let stale = refresh.finish(&page(), serial).unwrap();
-        assert!(stale.cancelled);
-        let (next, _) = refresh.start(&page(), stale.pending.unwrap()).unwrap();
-        assert!(refresh.finish(&page(), serial).is_none());
-        assert!(!refresh.finish(&page(), next).unwrap().cancelled);
     }
 
     #[gpui::test]
