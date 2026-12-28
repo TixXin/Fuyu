@@ -9,8 +9,8 @@ use app_kit::{
     tab_pill::TabPill,
 };
 use app_shell_core::settings::{FadePreset, LookSettings, Material, PRESETS, Preset, Side};
-use app_kit::form::Value;
-use gpui::{AnyElement, App, Context, Hsla, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Window, div, rgb};
+use app_kit::form::{Section, Value};
+use gpui::{AnyElement, App, Context, Hsla, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Window, div, relative, rgb};
 
 use super::{FreshSettings, pages, kept::read, undo::UndoOf};
 use crate::{Source, Word, look::{FADES, MATERIALS}, row::{Say, say}};
@@ -97,11 +97,23 @@ fn walled(window: &Window) -> u16 {
     }
 }
 
-fn columns(window: &Window) -> u16 {
+fn room(window: &Window) -> f32 {
     let one = f32::from(window.rem_size()) / 16.0;
     let wide = f32::from(window.viewport_size().width) / one;
     let sheet = if wide < 712.0 { wide - SideShell::RAIL } else { wide - SideShell::SIDE };
-    match (sheet - SideShell::INSET * 2.0).min(super::body::FORM_WIDTH) {
+    (sheet - SideShell::INSET * 2.0).min(super::body::FORM_WIDTH)
+}
+
+fn split(window: &Window) -> Option<u16> {
+    match room(window) {
+        wide if wide >= 640.0 => Some(3),
+        wide if wide >= 560.0 => Some(2),
+        _ => None,
+    }
+}
+
+fn columns(window: &Window) -> u16 {
+    match room(window) {
         wide if wide >= 660.0 => 6,
         wide if wide >= 460.0 => 4,
         wide if wide >= 340.0 => 3,
@@ -213,6 +225,27 @@ impl FreshSettings {
         }))
     }
 
+    pub(super) fn beside_colors(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
+        split(window).filter(|_| self.at == pages::COLORS)?;
+        Some(div().w_full().flex().items_start().gap(theme.space(Size::L))
+            .child(div().flex_none().w(relative(0.45)).child(self.themes(theme, window, cx)))
+            .child(div().flex_1().min_w_0().children((!self.bare).then(|| self.form.clone())))
+            .into_any_element())
+    }
+
+    pub(super) fn show_worn_colors(&self, sections: &mut [Section], cx: &App) {
+        let look = self.known.look.shown.on(self.side_shown());
+        let worn = self.themed(look, cx);
+        for field in sections.iter_mut().flat_map(|section| &mut section.fields) {
+            field.inherited = match field.key.as_ref() {
+                "look/accent" => Some(worn.colors.accent),
+                "look/base" => Some(worn.colors.base),
+                "look/ink" => Some(worn.colors.text),
+                _ => continue,
+            };
+        }
+    }
+
     pub(super) fn take_off(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(Worn(look)) = self.worn.pop() else { return };
         put_back(&mut self.known.look.shown, &look);
@@ -238,7 +271,8 @@ impl FreshSettings {
             let colors = Colors { base: preset.base.unwrap_or(USUAL.base), accent: preset.accent.unwrap_or(USUAL.accent) };
             Self::dressing(LookCard::new(preset.id, say(preset.name, theme.lang), colors).picked(worn == Some(at)), Dress::Colors(preset), cx)
         });
-        LookWall::new("theme-cards", Word::Themes.shared(theme.lang), walled(window)).cards(cards)
+        let columns = split(window).filter(|_| self.at == pages::COLORS).unwrap_or_else(|| walled(window));
+        LookWall::new("theme-cards", Word::Themes.shared(theme.lang), columns).cards(cards)
     }
 
     pub(super) fn themes(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> AnyElement {

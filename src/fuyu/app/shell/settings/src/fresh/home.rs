@@ -358,6 +358,9 @@ impl FreshSettings {
             return self.filled.dress(window, cx)(div()).w_full().child(self.demo(theme, cx)).into_any_element();
         }
         let head = pages::is_linked(&self.at).then(|| self.deep_head(pages::title(&self.at, &[], theme.lang, &self.panels.layout), theme));
+        if let Some(beside) = self.beside_colors(theme, window, cx) {
+            return self.filled.dress(window, cx)(div()).w_full().child(beside).into_any_element();
+        }
         self.filled.dress(window, cx)(div()).w_full().flex().flex_col().gap(theme.space(Size::L))
             .children(head)
             .children((pages::is_look(&self.at) && self.at != pages::TEXT).then(|| self.themes(theme, window, cx)))
