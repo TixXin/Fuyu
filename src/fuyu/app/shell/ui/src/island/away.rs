@@ -135,6 +135,7 @@ impl Island {
     }
 
     pub(super) fn look_where(&mut self, cx: &mut Context<Self>) {
+        self.sync_quiet_button(cx);
         let (at, room) = (now(cx), self.where_it_is());
         let quiet = self.away.paused || self.away.yielding.quiet;
         let mut told = Vec::new();

@@ -47,6 +47,8 @@ words! {
     Settings: "设置", "Settings";
     PauseNotices: "暂停提醒", "Pause notifications";
     ResumeNotices: "恢复提醒", "Resume notifications";
+    PauseDuringQuiet: "勿扰中，可手动暂停", "Do Not Disturb is on. Pause manually";
+    EndManualPause: "取消手动暂停，勿扰仍开", "End manual pause. Do Not Disturb stays on";
     FreshSettings: "新设置", "New settings";
     Tuck: "收到屏幕边上", "Hide at the edge";
     Close: "关闭", "Close";
