@@ -5,6 +5,7 @@ mod parts;
 mod phase;
 mod pump;
 mod render_owner;
+mod trail_press;
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
@@ -514,6 +515,11 @@ impl Unit {
             Msg::Drive { name, value, final_value } => {
                 if matches!(self.phase, Phase::Running) {
                     self.say(&fuyu_api::Inbound::Drive { name, value, final_value });
+                }
+            }
+            Msg::Act { surface, act, seal, origin: Some(origin) } if origin.is_trail(&surface) => {
+                if self.owns_press(&surface, &origin) {
+                    self.user(surface, act, seal, Some(origin));
                 }
             }
             Msg::Act { surface, act, seal, origin } => {

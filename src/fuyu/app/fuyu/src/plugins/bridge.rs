@@ -510,12 +510,17 @@ impl Host for Bridge {
     }
 
     fn try_trail(&self, target: &TrailTarget, _: &mut App) -> TrailReply {
-        let Some((at, action)) = self.checked_trail(target) else { return TrailReply::Rejected };
+        let Some((at, action, owner)) = self.checked_trail(target) else { return TrailReply::Rejected };
         if action.is_empty() {
             return target.page().cloned().map_or(TrailReply::Rejected, TrailReply::Open);
         }
-        self.dispatch_bar(at, action);
-        TrailReply::Accepted
+        if self.retry_failed(&at, &action)
+            || self.kernel().is_some_and(|kernel| kernel.press_trail(&at.plugin, &owner, at.surface, action))
+        {
+            TrailReply::Accepted
+        } else {
+            TrailReply::Rejected
+        }
     }
 
     fn line_over(&self, key: &SharedString, revision: u64, _: &mut App) {

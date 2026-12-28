@@ -399,11 +399,10 @@ impl Unit {
             let (text, space, request) = match queued {
                 Queued::Raw((text, space)) => (text, space, None),
                 Queued::User(surface, act, seal, origin) => {
-                    if let Some(origin) = &origin
-                        && !self.package.as_ref().is_some_and(|now| origin.owner.ptr_eq(&Arc::downgrade(now)))
-                    {
+                    if let Some(origin) = &origin && !self.owns_press(&surface, origin) {
                         continue;
                     }
+                    let trail = origin.as_ref().is_some_and(|origin| origin.is_trail(&surface));
                     let seq = self.number();
                     let bound = match origin {
                         Some(mut origin) => {
@@ -428,6 +427,10 @@ impl Unit {
                             let Inbound::Act { surface, act, .. } = message else { unreachable!() };
                             kept.push_back(Queued::User(surface, act, seal, Some(origin)));
                             break;
+                        }
+                        if trail {
+                            self.user_at = self.user_at.max(origin.pressed);
+                            self.unopened = false;
                         }
                         self.causes.remember(seq, Cause {
                             by_user: origin.pressed,

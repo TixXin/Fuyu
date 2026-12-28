@@ -636,6 +636,7 @@ impl Unit {
     pub(super) fn accept(&mut self) {
         let Some(held) = self.held.take() else { return };
         self.discard_replaced_answers();
+        self.discard_replaced_trails();
         self.memory_before = None;
         self.faults.clear();
         self.releases = None;
