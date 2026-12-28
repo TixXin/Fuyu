@@ -64,6 +64,7 @@ enum Mode {
 
 pub struct Board {
     arrival: Option<welcome::Arrival>,
+    restoration: Option<welcome::Restoration>,
     host: Rc<dyn BoardHost>,
     layout: Layout,
     kinds: Vec<WidgetKind>,
@@ -104,12 +105,15 @@ impl Board {
         cx: &mut Context<Self>,
     ) -> Self {
         let mode = Self::island(window, cx);
-        Self::make(host, layout.cleaned(), mode, cx)
+        let mut board = Self::make(host, layout.cleaned(), mode, cx);
+        board.connect_restoration(window, cx);
+        board
     }
 
     fn make(host: Rc<dyn BoardHost>, layout: Layout, mode: Mode, cx: &Context<Self>) -> Self {
         Self {
             arrival: None,
+            restoration: None,
             host,
             layout,
             kinds: Vec::new(),
@@ -159,6 +163,7 @@ impl Board {
         if *bound != window.window_handle() {
             self.dismiss_menu(cx);
             self.mode = Self::island(window, cx);
+            self.bind_restoration(window, cx);
         } else if !self.focus.is_rendered(window) {
             self.dismiss_menu(cx);
         } else if let Some(owner) = &mut self.menu_for
@@ -167,6 +172,7 @@ impl Board {
             owner.rem = window.rem_size();
             self.check_menu(cx);
         }
+        self.follow_review_focus(window, cx);
     }
 
     fn start_menu(
@@ -318,6 +324,7 @@ impl Board {
         }
         self.is_shown = shown;
         if !shown {
+            self.close_review();
             self.dismiss_menu(cx);
             self.edit(false, cx);
             self.glides.stop();
@@ -332,6 +339,7 @@ impl Board {
         }
         self.dismiss_menu(cx);
         self.is_editing = editing;
+        self.close_review();
         self.hand = Hand::default();
         self.past.clear();
         self.said = SharedString::default();
@@ -353,6 +361,7 @@ impl Board {
     }
 
     fn show_page(&mut self, page: usize) {
+        self.turn_review_page();
         self.page = page;
         if let Some(carry) = &mut self.hand.carry {
             carry.pointer.1 -= self.down;

@@ -12,6 +12,9 @@ use gpui::{
 use super::{Board, Word};
 use crate::letters::lettered;
 
+mod restore;
+pub(super) use restore::Restoration;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Market,
@@ -85,6 +88,7 @@ pub(super) struct Arrival {
 
 impl Board {
     pub fn on_welcome(&mut self, send: impl Fn(Action) + 'static) {
+        self.close_review();
         self.arrival = Some(Arrival {
             welcome: Welcome::Starting,
             inventory: Inventory::Loading,
@@ -98,6 +102,7 @@ impl Board {
             && here.welcome != welcome
         {
             here.welcome = welcome;
+            self.close_review();
             cx.notify();
         }
     }
@@ -106,21 +111,47 @@ impl Board {
         if let Some(here) = &mut self.arrival {
             here.inventory = inventory;
             here.chosen = chosen;
+            if inventory == Inventory::Loading {
+                self.close_review();
+            }
             cx.notify();
         }
     }
 
-    pub(super) fn greeted(&self, board: AnyElement, theme: &Theme) -> AnyElement {
-        let Some(here) = self.arrival.as_ref().filter(|_| !self.is_editing) else {
+    pub(super) fn greeted(&mut self, board: AnyElement, theme: &Theme) -> AnyElement {
+        if self.is_editing {
             return board;
-        };
-        let empty = self.layout.items.is_empty();
-        let can_add = !self.kinds.is_empty();
-        let Some(card) = here.card(theme.lang, empty, can_add) else {
-            return board;
-        };
-        let together = card.above_board;
-        let send = Rc::clone(&here.send);
+        }
+        let card = self.arrival.as_ref().and_then(|here| {
+            here.card(theme.lang, self.layout.items.is_empty(), !self.kinds.is_empty())
+                .map(|card| (here, card))
+        });
+        let together = card.as_ref().is_none_or(|(_, card)| card.above_board);
+        let body = card.map(|(here, card)| here.body(card, theme));
+        let room = (px(self.room.width as f32), px(self.room.height as f32));
+        if self.can_review()
+            && let Some(review) = &mut self.restoration
+            && review.visible()
+        {
+            return review.sheet(theme, room, body.map(|(_, body)| body), together.then_some(board));
+        }
+        let Some((title, body)) = body else { return board };
+        lettered(theme)
+            .id("first-open")
+            .role(Role::Group)
+            .aria_label(title)
+            .w(room.0)
+            .h(room.1)
+            .map(|made| if self.is_picture() { made.overflow_hidden() } else { made.overflow_y_scroll() })
+            .child(body)
+            .children(together.then(|| div().mt(theme.space(Size::S)).child(board)))
+            .into_any_element()
+    }
+}
+
+impl Arrival {
+    fn body(&self, card: Card, theme: &Theme) -> (SharedString, AnyElement) {
+        let send = Rc::clone(&self.send);
         let buttons = card.buttons.into_iter().map(|item| {
             let deliver = Rc::clone(&send);
             let style = if item.primary { ButtonStyle::Primary } else { ButtonStyle::Plain };
@@ -172,16 +203,7 @@ impl Board {
             }))
             .children(demo)
             .child(div().flex().flex_wrap().gap(theme.space(Size::Xs)).children(buttons));
-        lettered(theme)
-            .id("first-open")
-            .role(Role::Group)
-            .aria_label(title)
-            .w(px(self.room.width as f32))
-            .h(px(self.room.height as f32))
-            .map(|made| if self.is_picture() { made.overflow_hidden() } else { made.overflow_y_scroll() })
-            .child(body)
-            .children(together.then(|| div().mt(theme.space(Size::S)).child(board)))
-            .into_any_element()
+        (title, body.into_any_element())
     }
 }
 
