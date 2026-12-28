@@ -129,8 +129,13 @@ fn card_keys_do_not_report_plugin_shortcuts_as_taken_and_restore_them_on_release
     let hotkeys = Arc::new(Hotkeys::new(Arc::new(keyboard.clone()), Poller::default()));
     let card_keys = Arc::new(CardKeys::new(futures::channel::mpsc::unbounded().0));
     let (tell, rx) = mpsc::channel();
-    let released = tell.clone();
-    card_keys.on_release(move || drop(released.send(Signal::CardKeysReleased)));
+    let released = Arc::new(Mutex::new(Some(tell.clone())));
+    let releasing = Arc::clone(&released);
+    card_keys.on_release(move || {
+        if let Some(tell) = &*releasing.lock().unwrap() {
+            tell.send(Signal::CardKeysReleased).unwrap();
+        }
+    });
     card_keys.held_by(Arc::clone(&hotkeys));
     let host = std::rc::Rc::new(Relay(Arc::clone(&card_keys)));
     let island = cx.add_window(move |_, _| Island::new(host, Default::default(), Desk::default(), Room { width: 1000.0, height: 700.0 }));
@@ -172,6 +177,7 @@ fn card_keys_do_not_report_plugin_shortcuts_as_taken_and_restore_them_on_release
     }
     assert_eq!(*keyboard.0.lock().unwrap(), [Accelerator::parse(KEY).unwrap()]);
     assert!(reported.lock().unwrap().is_empty());
+    drop(released.lock().unwrap().take());
     drop(tell);
     worker.join().unwrap();
     runtime.block_on(world.kernel.close());
