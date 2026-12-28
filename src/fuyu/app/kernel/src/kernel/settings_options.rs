@@ -64,6 +64,9 @@ fn check_query(settings: &[Setting], query: &SettingsQuery) -> Result<(), Failur
         || details.options_from != query.options_from
         || !field.condition_problems(settings).is_empty()
         || details.depends_on.len() != query.values.len()
+        || !query.query.is_empty() && !details.searchable
+        || query.query.chars().count() > 200
+        || query.query.contains(char::is_control)
     {
         return Err(invalid());
     }
@@ -157,7 +160,7 @@ mod tests {
     fn query(screen: &str) -> SettingsQuery {
         SettingsQuery {
             key: "layout".into(), options_from: "layouts".into(),
-            values: [("screen".into(), json!(screen))].into(),
+            values: [("screen".into(), json!(screen))].into(), query: String::new(),
         }
     }
 
@@ -238,6 +241,13 @@ settings = [
         assert!(check_query(&fields, &SettingsQuery { values: Default::default(), ..q.clone() }).is_err());
         let other = [("extra".into(), json!("left"))].into();
         assert!(check_query(&fields, &SettingsQuery { values: other, ..q.clone() }).is_err());
+        let typed = |text: &str| SettingsQuery { query: text.into(), ..q.clone() };
+        assert!(check_query(&fields, &typed("sh")).is_err());
+        fields[0].extra.insert("searchable".into(), json!(true));
+        assert!(check_query(&fields, &typed("sh")).is_ok());
+        for bad in ["a\n", &"长".repeat(201)] {
+            assert!(check_query(&fields, &typed(bad)).is_err());
+        }
         fields[1].kind = SettingKind::Password;
         assert!(check_query(&fields, &q).is_err());
     }

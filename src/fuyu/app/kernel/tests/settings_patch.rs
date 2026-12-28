@@ -132,6 +132,37 @@ async fn both_runtimes_receive_one_whole_batch_and_no_empty_changes() {
 }
 
 #[tokio::test]
+async fn a_plugin_writes_only_over_the_values_it_has_seen() {
+    let world = running("rust").await;
+    let kernel = &world.kernel;
+    let write = |seen: Value, set: Value| {
+        kernel.patch_own_settings(ID, values(seen), values(set), Default::default())
+    };
+    write(json!({"screen":"main", "size":null}), json!({"screen":"left", "size":2})).await.unwrap();
+    assert_eq!(stored(&world), json!({"screen":"left", "size":2}));
+    for seen in [json!({"screen":"main"}), json!({})] {
+        let refused = write(seen, json!({"screen":"right"})).await;
+        assert_eq!(refused.unwrap_err(), SettingsError::Conflict);
+    }
+    let refused = write(json!({"size":2.0}), json!({"size":9})).await;
+    assert_eq!(
+        refused.unwrap_err(),
+        SettingsError::Invalid { key: "size".into(), reason: SettingIssue::InvalidValue }
+    );
+    let refused = write(json!({}), json!({"nothing":1})).await;
+    assert_eq!(
+        refused.unwrap_err(),
+        SettingsError::Invalid { key: "nothing".into(), reason: SettingIssue::Undeclared }
+    );
+    kernel
+        .patch_own_settings(ID, values(json!({"size":2.0})), BTreeMap::new(), ["size".into()].into())
+        .await
+        .unwrap();
+    assert_eq!(stored(&world), json!({"screen":"left"}));
+    kernel.close().await;
+}
+
+#[tokio::test]
 async fn simultaneous_drafts_have_exactly_one_winner() {
     let world = running("rust").await;
     let a = world.kernel.settings_snapshot(ID).await.unwrap();

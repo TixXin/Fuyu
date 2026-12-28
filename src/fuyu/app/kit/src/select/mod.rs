@@ -21,7 +21,11 @@ pub struct Select {
     disabled: bool,
     small: Option<IconSource>,
     on_pick: Option<Listener>,
+    on_query: Option<Asks>,
+    matched: Option<(SharedString, Vec<SharedString>)>,
 }
+
+type Asks = Rc<dyn Fn(SharedString, &mut App)>;
 
 struct Opened {
     open: bool,
@@ -73,6 +77,8 @@ impl Select {
             disabled: false,
             small: None,
             on_pick: None,
+            on_query: None,
+            matched: None,
         }
     }
 
@@ -101,6 +107,16 @@ impl Select {
         self
     }
 
+    pub fn on_query(mut self, asks: impl Fn(SharedString, &mut App) + 'static) -> Self {
+        self.on_query = Some(Rc::new(asks));
+        self
+    }
+
+    pub fn matched(mut self, query: SharedString, ids: Vec<SharedString>) -> Self {
+        self.matched = Some((query, ids));
+        self
+    }
+
     pub fn on_pick(mut self, pick: impl Fn(SharedString, &mut Window, &mut App) + 'static) -> Self {
         self.on_pick = Some(Listener::Change(Rc::new(pick)));
         self
@@ -120,6 +136,7 @@ struct Hand {
     value: SharedString,
     search: bool,
     on_pick: Option<Listener>,
+    on_query: Option<Asks>,
 }
 
 impl Hand {
@@ -129,9 +146,13 @@ impl Hand {
         }
         let search = self.search.then(|| cx.new(|cx| crate::input::search_state(window, cx)));
         let heard = search.as_ref().map(|search| {
-            let state = self.state.downgrade();
-            cx.subscribe(search, move |_, event: &InputEvent, cx| {
+            let (state, asks) = (self.state.downgrade(), self.on_query.clone());
+            cx.subscribe(search, move |search, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
+                    if let Some(asks) = &asks && !search.read(cx).is_composing() {
+                        let typed = search.read(cx).value();
+                        asks(typed, cx);
+                    }
                     let _ = state.update(cx, |state, cx| {
                         state.at = 0;
                         state.scroll.scroll_to_item(0);
@@ -234,8 +255,16 @@ impl RenderOnce for Select {
         };
         let picked = self.options.iter().find(|opt| opt.id == self.value).cloned();
         let query = search.as_ref().map(|search| search.read(cx).value()).unwrap_or_default();
-        let shown = Rc::new(matching(&self.options, &query));
-        let hand = Hand { state: state.clone(), options: Rc::new(self.options), shown: Rc::clone(&shown), value: self.value.clone(), search: self.search, on_pick: self.on_pick };
+        let mut found = matching(&self.options, &query);
+        if let Some((asked, ids)) = &self.matched && query.trim() == asked.as_ref() {
+            let more: Vec<_> = self.options.iter()
+                .filter(|opt| ids.contains(&opt.id) && !found.iter().any(|seen| seen.id == opt.id))
+                .cloned()
+                .collect();
+            found.extend(more);
+        }
+        let shown = Rc::new(found);
+        let hand = Hand { state: state.clone(), options: Rc::new(self.options), shown: Rc::clone(&shown), value: self.value.clone(), search: self.search, on_pick: self.on_pick, on_query: self.on_query };
         let interactive = lively(cx);
         let off = self.disabled;
         let ringed = by_keyboard(&handle, window) || open;

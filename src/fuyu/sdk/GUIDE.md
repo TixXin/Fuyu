@@ -1307,6 +1307,39 @@ settings = [
 
 `key` 是同一个插件里的另一项。`is` 可以是数组，对上一个就算；那一项是 `multi`、`list`、`weekday` 时，值里有一个对上就算；不写 `is` 等于 `is = true`。几个条件要同时成立就写成数组 `show_if = [{ … }, { … }]`。那一项自己没显示，这一项也不显示。藏起来的项值还在，插件照样读得到。写错了打包时会报，已经装上的则照样显示。
 
+#### 插件改自己的设置
+
+导入备份、撤销一次改错、在自己画的页面里改选项，都用 `own-settings/v1`。在 `uses` 加 `"own-settings/v1"`，依赖 `fuyu-contracts-plugins`。
+
+```rust
+use fuyu_contracts_plugins::own_settings::{OwnSettingsV1, Patch};
+
+let patch = Patch::new()
+    .put(cx.settings(), "unit", "cup")
+    .reset(cx.settings(), "goal");
+let own = cx.service::<OwnSettingsV1>();
+cx.run(async move { own.patch(Caller::default(), patch).await }, Act::Saved);
+```
+
+- 只能改调用者自己的设置。整批一起写，有一项不对就什么都不写。
+- 校验和设置窗口一样。`password` 项和清单里没有的键回 `bad-params`。文件和文件夹项还要过路径检查。密钥仍放 `password` 项，别写进普通设置。
+- `put` 和 `reset` 会记下你改之前看到的值。用户这期间改过那一项，整批回 `conflict`，不盖掉。重新读 `cx.settings()` 再决定要不要改。
+- 成功后照常收到 `settings_changed`，自己写的也一样，别在里面无条件再写。要接着改同一项，等上一次回来再改。
+- 正在备份或插件正在更新时回 `not-ready`，读写文件失败回 `io`。
+- 开着的设置窗口不一定当场刷新。用户在旧值上接着改会按冲突拒掉，不会盖掉你写的值。
+- 测试用 `FakeOwnSettings`：`set_current` 模拟用户刚改过，`patches()` 查写了什么。它不认清单，恢复默认值在假实现里就是删掉。
+
+Node 写法见 [node/GUIDE.md](node/GUIDE.md#插件改自己的设置--change-your-own-settings)。
+
+#### 下拉打字联想
+
+`select`、`choice`、`multi` 项同时写 `options_from` 和 `searchable = true`，用户在下拉里打字停约四分之一秒后，浮屿用同一个 `settings_options` 再问一次，`query.query` 是打的字。只在旧设置窗口接了。
+
+- `query.query` 为空：照常给整份候选。**把现在选中的值也放进去**（`cx.settings()` 能读），不然重开设置窗后它会显示成失效的选择。
+- 不为空：只给匹配的项。它们并进现有候选，按拼音、别名匹配到的也会显示。
+- 候选的写法和平时一样。整份候选可以是空的，下拉照样能打字。
+- 不写 `searchable` 的项收不到带字的查询。
+
 ### 自画设置块
 
 只要保存文字、开关等选项，用上面的 `settings` 就够了。要让用户边改文字边试颜色，可以在同一组加一块插件画的内容。在旧设置窗打开「插件」，选「标签预览」。运行 `fuyu plugin docs settings.page/v2` 或 `fuyu plugin docs settings.page` 可查两种插件的完整例子。
@@ -2778,8 +2811,8 @@ cx.run(async move {
 
 ## 16. 现在还没有的
 
-- 旧设置窗已接入[自画设置块](#自画设置块)。新窗和 `options_from` 动态选项的支持范围还没核定。中心图案和引导页也没查到主程序展示入口。
+- 旧设置窗已接入[自画设置块](#自画设置块)、`options_from` 动态选项和打字联想。新设置窗没接动态选项。中心图案和引导页也没查到主程序展示入口。
 - 单行输入框没有日期选择和手动标红。日期可以用表单的 `Date` 或月历。
 - Markdown 不会替插件下载网络图片。单独的 `image` 节点支持符合第 4 节要求的 HTTPS 网址。
 - 插件不能主动开关弹层。提示条跟着页面显示。没查到全岛共用的提示条，也没查到任意块的右键菜单。
-- 旧设置窗口不能改 `password`（新窗口可以），要在旧窗口也能填，就在自己的页面用表单的 `Secret`。没查到插件任意改写用户设置的接口。
+- 旧设置窗口不能改 `password`（新窗口可以），要在旧窗口也能填，就在自己的页面用表单的 `Secret`。插件改自己的设置见[插件改自己的设置](#插件改自己的设置)，别的插件的设置改不了。

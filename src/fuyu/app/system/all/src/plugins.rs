@@ -1,5 +1,6 @@
 mod extensions;
 mod intents;
+mod own_settings;
 mod services;
 mod window_host;
 #[cfg(test)]
@@ -11,6 +12,7 @@ use app_kernel::{Kernel, KernelRef, Listed, Plugin as Installed, Status};
 use app_system_base::{blob::Blobs, flow::PerPlugin};
 use fuyu_contracts_island::{CloseWindow, Hold, Island, IslandV1, Open, OpenWindow, Settings, Stay, WindowAt, WindowHost};
 use fuyu_contracts_plugins::commands::{Command, Commands, CommandsV1, Plugin, Run};
+use fuyu_contracts_plugins::own_settings::OwnSettingsV1;
 use fuyu_system_base::{BoxFuture, Caller, Failure};
 
 type Answer<'a, T> = BoxFuture<'a, Result<T, Failure>>;
@@ -206,6 +208,7 @@ pub fn plugins_with_windows(
                 telling.send("", &());
             });
             window_host::register(ctx, desk.clone());
+            ctx.provide::<OwnSettingsV1>(desk.clone());
             ctx.provide::<CommandsV1>(desk)
                 .event(CommandsV1::changed(), move |_, (), out| {
                     changes.listen("", out)

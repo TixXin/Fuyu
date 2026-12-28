@@ -211,6 +211,7 @@ export type PluginsNotificationsShow = { id: string; title: string; body?: strin
 export type PluginsNotificationsAction = { action: string; label: string }
 export type PluginsNotificationsDelivery = { id: string; revision: bigint; state: import('./api.js').DeliveryState }
 export type PluginsNotificationsActed = { id: string; action?: string | null; seq: bigint }
+export type PluginsOwnSettingsPatch = { set?: Record<string, import('../service.js').Json>; clear?: Array<string>; seen?: Record<string, import('../service.js').Json> }
 export type PluginsServicesServiceStatus = { name: string; provider?: string | null; phase: PluginsServicesPhase; revision: bigint; methods: string }
 export type PluginsServicesPhase = "missing" | "off" | "starting" | "ready" | "failed"
 export type PluginsServicesChanged = { revision: bigint; names: Array<string> }

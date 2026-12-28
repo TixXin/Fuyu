@@ -7,7 +7,7 @@ use std::{
     sync::Arc,
 };
 
-use app_kernel::{Kernel, Plugin, SettingIssue, Status};
+use app_kernel::{Kernel, Plugin, SettingIssue, Status, paths_fit};
 use fuyu_api::{
     BlockKind, Manifest, Point, Setting, SettingKind, SettingsBlock, SettingsGroup, SettingsOptions,
     SettingsQuery, Words, conditions_hold, is_wanted,
@@ -183,7 +183,10 @@ impl Entry {
         let details = s.details().ok()?;
         if !self.values.running || self.values.failed || details.options_from.is_empty()
             || !matches!(s.kind, SettingKind::Choice | SettingKind::Select | SettingKind::Multi) { return None; }
-        Some(SettingsQuery { key: key.into(), options_from: details.options_from, values: self.watching(&details.depends_on)? })
+        Some(SettingsQuery {
+            key: key.into(), options_from: details.options_from,
+            values: self.watching(&details.depends_on)?, query: String::new(),
+        })
     }
 
     pub(crate) fn ready(&self, s: &Setting) -> bool {
@@ -201,6 +204,28 @@ impl Entry {
             }
         }
         self.values.insert(key.to_owned(), value);
+    }
+
+    pub(crate) fn suggests(&self, key: &str) -> bool {
+        self.settings.iter().find(|s| s.key == key)
+            .is_some_and(|s| s.details().is_ok_and(|d| d.searchable && !d.options_from.is_empty()))
+    }
+
+    pub(crate) fn add_options(&mut self, key: &str, items: &[Value]) {
+        const KEPT: usize = 500;
+        let Some(s) = self.settings.iter_mut().find(|s| s.key == key) else { return };
+        if s.options.len() + items.len() > KEPT {
+            let now = self.values.get(key).unwrap_or(&s.default);
+            let held = now.as_array().map_or_else(|| std::slice::from_ref(now), Vec::as_slice);
+            s.options.retain(|item| held.contains(item.get("value").unwrap_or(item)));
+        }
+        for item in items {
+            let value = item.get("value").unwrap_or(item);
+            match s.options.iter_mut().find(|old| old.get("value").unwrap_or(old) == value) {
+                Some(old) => old.clone_from(item),
+                None => s.options.push(item.clone()),
+            }
+        }
     }
 
     pub fn receive_options(&mut self, query: SettingsQuery, answer: SettingsOptions) -> bool {
@@ -307,24 +332,6 @@ pub(crate) fn settings_pages(entries: &[Entry]) -> BTreeSet<String> {
         }
     }
     pages
-}
-
-fn paths_fit(field: &Setting, value: &Value) -> bool {
-    if !matches!(field.kind, SettingKind::File | SettingKind::Folder) { return true; }
-    let Ok(details) = field.details() else { return false };
-    let fits = |item: &Value| {
-        let Some(text) = item.as_str() else { return false };
-        if text.is_empty() { return true; }
-        let path = Path::new(text);
-        match path.metadata() {
-            Ok(meta) => {
-                let bundle = cfg!(target_os = "macos") && path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("app"));
-                if field.kind == SettingKind::Folder { meta.is_dir() && !bundle } else { meta.is_file() || bundle }
-            }
-            Err(why) => !details.must_exist && why.kind() == std::io::ErrorKind::NotFound,
-        }
-    };
-    if details.multiple { value.as_array().is_some_and(|paths| paths.iter().all(fits)) } else { fits(value) }
 }
 
 fn check_write(plugins: &[Plugin], plugin: &str, key: &str, value: Option<&Value>) -> Result<(), &'static str> {
