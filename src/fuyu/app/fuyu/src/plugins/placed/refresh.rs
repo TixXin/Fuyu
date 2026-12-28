@@ -20,15 +20,39 @@ type Show<T> = fn(&Bridge, PlacedItems<T>, &mut Island, &mut Context<Island>);
 
 struct Source {
     placed: Placed,
-    owner: PluginState,
+    owner: Rc<PluginState>,
+}
+
+struct Decoded<T> {
+    job: Rc<Source>,
+    can_preview: bool,
+    value: Option<T>,
 }
 
 impl Source {
+    fn observe(before: Option<Rc<Self>>, placed: Placed, owner: &PluginState) -> Rc<Self> {
+        if let Some(old) = before && old.owner.same_package(owner) == Some(true) {
+            if old.matches(&placed) {
+                return old;
+            }
+            if old.placed.plugin == placed.plugin && old.placed.surface == placed.surface
+                && old.placed.revision < placed.revision
+            {
+                return Rc::new(Self { placed, owner: old.owner.clone() });
+            }
+        }
+        Rc::new(Self { placed, owner: Rc::new(owner.clone()) })
+    }
+
     fn matches(&self, one: &Placed) -> bool {
         self.placed.plugin == one.plugin
             && self.placed.surface == one.surface
             && self.placed.revision == one.revision
             && Arc::ptr_eq(&self.placed.content, &one.content)
+    }
+
+    fn follows(&self, previous: &Self) -> bool {
+        Rc::ptr_eq(&self.owner, &previous.owner) && self.placed.revision > previous.placed.revision
     }
 }
 
@@ -40,6 +64,7 @@ pub(super) struct Refresh {
     current: HashMap<SharedString, Rc<Source>>,
     waiting: VecDeque<SharedString>,
     running: HashMap<SharedString, Rc<Source>>,
+    preview: Option<Rc<Source>>,
     repaint: bool,
     reordered: bool,
 }
@@ -51,6 +76,7 @@ impl Refresh {
 
     pub(super) fn clear(&mut self) {
         self.reordered = true;
+        self.preview = None;
         self.current.clear();
         self.order.clear();
         self.waiting.clear();
@@ -68,9 +94,7 @@ impl Refresh {
         for one in placed {
             let Some(owner) = trail_owner(states, &one.plugin) else { continue };
             let key = key(&one);
-            let source = before.remove(&key)
-                .filter(|source| source.matches(&one) && source.owner.same_package(owner) == Some(true))
-                .unwrap_or_else(|| Rc::new(Source { placed: one, owner: owner.clone() }));
+            let source = Source::observe(before.remove(&key), one, owner);
             self.order.push(key.clone());
             self.current.insert(key, source);
         }
@@ -79,7 +103,16 @@ impl Refresh {
     }
 
     pub(super) fn owner(&self, one: &Placed) -> Option<&PluginState> {
-        self.current.get(&key(one)).filter(|source| source.matches(one)).map(|source| &source.owner)
+        let now = self.current.get(&key(one))?;
+        if now.matches(one) {
+            return Some(now.owner.as_ref());
+        }
+        let preview = self.preview.as_ref()?;
+        (preview.matches(one) && now.follows(preview)).then_some(preview.owner.as_ref())
+    }
+
+    pub(super) fn newer(&self, key: &SharedString, revision: u64) -> Option<&Placed> {
+        self.current.get(key).map(|now| &now.placed).filter(|one| one.revision > revision)
     }
 
     pub(super) fn request(&mut self, needs: impl Fn(&SharedString) -> bool) {
@@ -106,6 +139,31 @@ impl Refresh {
 
     fn accepts(&self, job: &Rc<Source>) -> bool {
         self.current.get(&key(&job.placed)).is_some_and(|now| Rc::ptr_eq(now, job))
+    }
+
+    fn queue_successor(&mut self, job: &Source) -> bool {
+        let key = key(&job.placed);
+        let Some(now) = self.current.get(&key) else { return false };
+        if !now.follows(job) {
+            return false;
+        }
+        if !self.waiting.contains(&key) {
+            self.waiting.push_back(key);
+        }
+        true
+    }
+
+    fn ready<T>(&mut self, result: Decoded<T>) -> Option<(Placed, Option<T>)> {
+        let Decoded { job, can_preview, value } = result;
+        if self.accepts(&job) {
+            return Some((job.placed.clone(), value));
+        }
+        if !self.queue_successor(&job) || !can_preview || value.is_none() {
+            return None;
+        }
+        let placed = job.placed.clone();
+        self.preview = Some(job);
+        Some((placed, value))
     }
 
     fn complete(&mut self, job: &Rc<Source>) -> bool {
@@ -162,29 +220,31 @@ impl Bridge {
     }
 
     fn decode_trails<T: Reply + Fallback + Send + 'static>(&self, show: Show<T>, cx: &mut Context<Island>) {
-        while let Some(job) = self.presses.borrow_mut().refresh.start() {
+        let next = || {
+            let mut presses = self.presses.borrow_mut();
+            let job = presses.refresh.start()?;
+            let can_preview = presses.can_preview(&key(&job.placed));
+            Some((job, can_preview))
+        };
+        while let Some((job, can_preview)) = next() {
             let placed = job.placed.clone();
             let decoded = cx.background_executor().spawn(async move { read::<T>(&placed) });
             let me = self.me.clone();
             cx.spawn(async move |_, cx| {
-                let result = decoded.await;
+                let value = decoded.await;
                 let Some(bridge) = me.upgrade() else { return };
-                let (island, current) = {
+                let island = {
                     let mut presses = bridge.presses.borrow_mut();
                     if !presses.refresh.complete(&job)
                         || bridge.kernel().is_none_or(|kernel| !presses.refresh.uses(&kernel))
                     {
                         return;
                     }
-                    (presses.refresh.island.clone(), presses.refresh.accepts(&job))
+                    presses.refresh.island.clone()
                 };
                 if let Some(island) = island {
                     drop(island.update(cx, |island, cx| {
-                        if current {
-                            bridge.finish_trail(show, Some((job, result)), island, cx);
-                        } else {
-                            bridge.decode_trails(show, cx);
-                        }
+                        bridge.finish_trail(show, Some(Decoded { job, can_preview, value }), island, cx);
                     }));
                 }
             }).detach();
@@ -194,7 +254,7 @@ impl Bridge {
     fn finish_trail<T: Reply + Fallback + Send + 'static>(
         &self,
         show: Show<T>,
-        result: Option<(Rc<Source>, Option<T>)>,
+        result: Option<Decoded<T>>,
         island: &mut Island,
         cx: &mut Context<Island>,
     ) {
@@ -211,8 +271,7 @@ impl Bridge {
             self.pictures.forget(&at, cx);
         }
         let mut updates = Vec::new();
-        if let Some((job, value)) = result && presses.refresh.accepts(&job) {
-            let one = job.placed.clone();
+        if let Some((one, value)) = result.and_then(|decoded| presses.refresh.ready(decoded)) {
             let at = At { plugin: one.plugin.clone(), surface: one.surface.clone() };
             let trail = match value {
                 Some(trail) => {
@@ -232,6 +291,7 @@ impl Bridge {
         drop(presses);
         if redraw || !updates.is_empty() {
             show(self, updates, island, cx);
+            self.presses.borrow_mut().refresh.preview = None;
         }
         self.decode_trails(show, cx);
     }

@@ -32,6 +32,7 @@ struct BoundTrail {
     owner: PluginState,
     content: Arc<RawValue>,
     target: Target,
+    preview: bool,
     pending: Option<Placed>,
 }
 
@@ -53,7 +54,7 @@ pub(super) fn trail_owner<'a>(states: &'a PluginStates, plugin: &str) -> Option<
 
 impl BoundTrail {
     fn continues(&self, owner: &PluginState, next: &Target) -> bool {
-        self.owner.same_package(owner) == Some(true)
+        !self.preview && self.owner.same_package(owner) == Some(true)
             && self.target.at == next.at
             && self.target.action == next.action
             && self.target.page == next.page
@@ -63,16 +64,20 @@ impl BoundTrail {
 
     fn observe(&mut self, one: &Placed) -> bool {
         if !self.target.owns(one)
+            || one.revision < self.target.revision
             || (one.revision == self.target.revision && !Arc::ptr_eq(&self.content, &one.content))
         {
             return false;
         }
         if let Some(pending) = &self.pending {
+            if one.revision < pending.revision {
+                return false;
+            }
             if pending.revision == one.revision {
                 return Arc::ptr_eq(&pending.content, &one.content);
             }
-            if self.target.failed || !decode::<TrailAction>(pending.content.get().as_bytes())
-                .is_ok_and(|trail| trail.on == self.target.action)
+            if self.target.failed || (!self.preview && !decode::<TrailAction>(pending.content.get().as_bytes())
+                .is_ok_and(|trail| trail.on == self.target.action))
             {
                 return false;
             }
@@ -199,13 +204,26 @@ impl Presses {
         });
     }
 
-    pub(super) fn bind_trail(&mut self, entry: TrailEntry, owner: PluginState, content: Arc<RawValue>, target: Target) {
-        let id = self.trails.remove(&entry.key)
-            .filter(|old| old.continues(&owner, &target))
-            .map(|old| old.id)
-            .unwrap_or_else(|| TrailId::for_entry(!target.action.is_empty() || target.page.is_some()));
+    pub(super) fn can_preview(&self, key: &SharedString) -> bool {
+        self.trails.get(key).is_none_or(|bound| bound.preview)
+    }
+
+    pub(super) fn bind_trail(&mut self, mut entry: TrailEntry, owner: PluginState, content: Arc<RawValue>, mut target: Target) {
         let key = entry.key.clone();
-        self.trails.insert(key, BoundTrail { id, entry, owner, content, target, pending: None });
+        let pending = self.refresh.newer(&key, target.revision).cloned();
+        let preview = pending.is_some();
+        let id = if preview {
+            entry.page = None;
+            target.page = None;
+            target.action = Action::default();
+            TrailId::for_entry(false)
+        } else {
+            self.trails.remove(&key)
+                .filter(|old| old.continues(&owner, &target))
+                .map(|old| old.id)
+                .unwrap_or_else(|| TrailId::for_entry(!target.action.is_empty() || target.page.is_some()))
+        };
+        self.trails.insert(key, BoundTrail { id, entry, owner, content, target, preview, pending });
     }
 
     pub(super) fn trail_entries(&self) -> Vec<(TrailEntry, TrailId)> {
@@ -266,7 +284,6 @@ impl Bridge {
     pub(in crate::plugins) fn checked_trail(&self, pressed: &TrailTarget) -> Option<(At, Action)> {
         let kernel = self.kernel()?;
         let plugin = pressed.plugin().as_ref();
-        let page = pressed.page().and_then(|_| first_page(&kernel, plugin));
         let accepts = kernel.accepts_ui_requests(plugin);
         let current = kernel.placed(Point::Collapsed);
         let states = kernel.plugin_states();
@@ -278,20 +295,22 @@ impl Bridge {
         presses.observe_trails(current, &states);
         let bound = presses.trails.get(pressed.key())?;
         let target = &bound.target;
-        if pressed.id() != &bound.id || plugin != target.at.plugin.as_ref() || pressed.page() != target.page.as_ref() {
+        if bound.preview || pressed.id() != &bound.id
+            || plugin != target.at.plugin.as_ref() || pressed.page() != target.page.as_ref()
+        {
             return None;
         }
         if !accepts || !trail_owner(&states, plugin).is_some_and(|now| bound.owner.same_package(now) == Some(true))
             || target.failed != self.failed.borrow().contains(&target.at)
             || bound.pending.as_ref().is_some_and(|one| !target.same_action(one))
-            || (target.action.is_empty() && (page.is_none() || page != target.page))
+            || (target.action.is_empty() && first_page(&kernel, plugin) != target.page)
         {
             if let Some(old) = presses.trails.remove(pressed.key()) {
                 presses.retired.push(old.target.at);
             }
             return None;
         }
-        Some((target.at.clone(), target.action.clone()))
+        bound.id.interactive().then(|| (target.at.clone(), target.action.clone()))
     }
 
     pub(in crate::plugins) fn line_press(&self, key: &SharedString) -> LinePress {
