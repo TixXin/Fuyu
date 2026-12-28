@@ -48,6 +48,28 @@ pub(super) fn providers(before: Option<PluginStates>, after: Option<PluginStates
     installed.chain(absent.map(|id| (id.clone(), Provider::Absent))).collect()
 }
 
+pub(super) struct Widgets {
+    saved: Saved,
+    owner: Option<PluginState>,
+}
+
+fn group(saved: &Saved, key: &str) -> Vec<Card> {
+    let is_it = |card: &&Card| desktop::card_key(&format!("{}#{}", card.plugin, card.widget)) == key;
+    saved.cards.items.iter().filter(is_it).cloned().collect()
+}
+
+fn renumber(next: &mut Saved, original: &Saved, current: &Saved) {
+    let kept = original.cards.items.len();
+    if next.cards.items.len() <= kept || current.cards.made <= original.cards.made {
+        return;
+    }
+    next.cards.made = current.cards.made;
+    for card in next.cards.items.iter_mut().skip(kept) {
+        next.cards.made = next.cards.made.saturating_add(1);
+        card.id = next.cards.made.to_string();
+    }
+}
+
 fn settled(saved: DesktopSave) -> Result<Option<PathBuf>, String> {
     match saved {
         DesktopSave::Saved | DesktopSave::Unchanged => Ok(None),
@@ -153,6 +175,50 @@ impl Known {
         }
     }
 
+    pub(super) fn widgets_before(&self, key: &str) -> Widgets {
+        let owner = self.providers.iter().find_map(|(plugin, provider)| match provider {
+            Provider::Installed(owner) if key.starts_with(desktop::card_key(&format!("{plugin}#")).as_ref()) => {
+                Some(owner.clone())
+            }
+            _ => None,
+        });
+        Widgets { saved: self.desktop.clone(), owner }
+    }
+
+    pub(super) fn put_widgets(&mut self, key: &str, before: &Widgets) -> Option<Write> {
+        let (had, now) = (group(&before.saved, key), group(&self.desktop, key));
+        if had == now {
+            return None;
+        }
+        let original = self.desktop.clone();
+        let mut proposed = original.clone();
+        let fits = if had.is_empty() {
+            let made = before.saved.cards.made;
+            let added = now.iter()
+                .filter_map(|card| Some((card.id.parse::<u64>().ok().filter(|number| *number > made)?, &card.id)))
+                .min();
+            added.and_then(|(_, id)| proposed.cards.remove(id)).is_some()
+        } else if now.is_empty() {
+            for mut card in had {
+                proposed.cards.made = proposed.cards.made.saturating_add(1);
+                card.id = proposed.cards.made.to_string();
+                proposed.cards.items.push(card);
+            }
+            true
+        } else {
+            false
+        };
+        let Some(owner) = before.owner.clone().filter(|_| fits) else {
+            return Some(Box::new(|_| settled(DesktopSave::Conflict)));
+        };
+        self.desktop = proposed.clone();
+        Some(Box::new(move |source: &dyn Source| {
+            let current = read(source.desktop())?;
+            renumber(&mut proposed, &original, &current);
+            settled(source.undo_desktop_widget_from(&original, &proposed, &owner)?)
+        }))
+    }
+
     fn keep_desktop(&mut self, key: &str, value: &Value) -> Option<Write> {
         let original = self.desktop.clone();
         if !desktop::store(&mut self.desktop, key, value) || self.desktop == original {
@@ -174,12 +240,7 @@ impl Known {
         });
         Some(Box::new(move |source: &dyn Source| {
             let current = read(source.desktop())?;
-            if let Some(card) = proposed.cards.items.get_mut(original.cards.items.len())
-                && current.cards.made >= proposed.cards.made
-            {
-                proposed.cards.made = current.cards.made.saturating_add(1);
-                card.id = proposed.cards.made.to_string();
-            }
+            renumber(&mut proposed, &original, &current);
             settled(match provider {
                 Some(Provider::Installed(owner)) => {
                     source.set_desktop_widget_from(&original, &proposed, Some(&owner))?
@@ -273,6 +334,20 @@ mod tests {
         let write = known.keep(&desktop::card_key("demo/clock#small"), &Value::Flag(true)).unwrap();
         assert_eq!(write(&desk), Err("conflict".to_owned()));
         assert_eq!(desk.desktop().0, Saved::default());
+    }
+
+    #[test]
+    fn an_undo_without_a_verified_plugin_writes_nothing() {
+        let (_folder, desk) = desk();
+        let key = desktop::card_key("demo/clock#small");
+        let mut known = Known::default();
+        assert!(desktop::store(&mut known.desktop, &key, &Value::Flag(true)));
+        let before = known.widgets_before(&key);
+        assert!(desktop::store(&mut known.desktop, &key, &Value::Flag(false)));
+        let write = known.put_widgets(&key, &before).unwrap();
+        assert_eq!(write(&desk), Err("conflict".to_owned()));
+        assert_eq!(desk.desktop().0, Saved::default());
+        assert!(!known.desktop.cards.has("demo/clock", "small"));
     }
 
     #[test]

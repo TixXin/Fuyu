@@ -526,6 +526,9 @@ impl Source for Desk {
         desktop_edit::save_widget(&self.kept, &kernel, original, proposed, expected)
     }
 
+    fn undo_desktop_widget_from(&self, original: &Saved, proposed: &Saved, expected: &app_kernel::PluginState) -> Result<DesktopSave, String> {
+        desktop_edit::save_undo(self, original, proposed, expected)
+    }
     fn set_desktop_card_from(&self, original: &Saved, proposed: &Saved, id: &str, expected: &app_kernel::PluginStates) -> Result<DesktopSave, String> {
         desktop_edit::save_card(self, original, proposed, id, expected)
     }

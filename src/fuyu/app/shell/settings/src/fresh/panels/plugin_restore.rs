@@ -9,7 +9,7 @@ use std::{
 use app_kit::{Lang, form::Value, side_nav::NavSection};
 use gpui::{Context, SharedString, WeakFocusHandle, Window};
 
-use super::{Before, FreshSettings, Known, Panel, Panels, Word, docks, gestures, pages};
+use super::{Again, Before, FreshSettings, Known, Panel, Panels, Word, docks, gestures, pages};
 use crate::{
     PluginSnapshot,
     fresh::{plugin_edit::{State, sidebar::{Row, Trouble}}, undo::UndoOf},
@@ -260,6 +260,12 @@ impl FreshSettings {
         self.start_restore(batch, window, cx);
     }
 
+    pub(in crate::fresh) fn keep_restore_undo(&mut self, key: SharedString, before: Before, cx: &mut Context<Self>) {
+        self.panels.restore.past.host.push((key, before));
+        self.can_undo(UndoOf::Restore);
+        cx.notify();
+    }
+
     fn start_restore(&mut self, batch: Batch, window: &mut Window, cx: &mut Context<Self>) {
         self.panels.restore.revision += 1;
         self.panels.restore.operation += 1;
@@ -360,7 +366,12 @@ impl FreshSettings {
             }
         }
         for (key, before) in batch.back.into_iter().rev() {
-            if !docks::handles(&key) && self.return_to(&key, before, window, cx) {
+            if docks::handles(&key) { continue; }
+            let undone = match before {
+                Before::Widgets(widgets) => self.put_widgets_back(&key, widgets, Again::Restore, window, cx),
+                before => self.return_to(&key, before, window, cx),
+            };
+            if undone {
                 batch.report.done += 1;
             }
         }
