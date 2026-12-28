@@ -1,4 +1,4 @@
-use std::{collections::{HashMap, HashSet}, sync::Arc};
+use std::{collections::{HashMap, HashSet}, rc::Rc, sync::Arc};
 
 use app_kernel::{Kernel, News, Placed, PluginRecord, PluginState, PluginStates, Status, TrailStamp};
 use app_shell_ui::{Island, TrailEntry, TrailId, TrailTarget};
@@ -283,7 +283,7 @@ impl Bridge {
         }
     }
 
-    pub(in crate::plugins) fn checked_trail(&self, pressed: &TrailTarget) -> Option<(At, Action)> {
+    pub(in crate::plugins) fn checked_trail(&self, pressed: &TrailTarget) -> Option<(At, Action, Rc<PluginState>)> {
         let kernel = self.kernel()?;
         let plugin = pressed.plugin().as_ref();
         let accepts = kernel.accepts_ui_requests(plugin);
@@ -312,7 +312,7 @@ impl Bridge {
             }
             return None;
         }
-        bound.id.interactive().then(|| (target.at.clone(), target.action.clone()))
+        bound.id.interactive().then(|| (target.at.clone(), target.action.clone(), bound.owner.package.clone()))
     }
 
     pub(in crate::plugins) fn line_press(&self, key: &SharedString) -> LinePress {
