@@ -21,9 +21,8 @@ use gpui::{App, AppContext, AsyncApp, Entity, QuitMode, Task};
 
 use crate::{
     again::Again,
-    autostart,
+    autostart, beside, old, old_desktop, pins,
     backup::Said,
-    beside,
     card_keys::CardKeys,
     chime::Chime,
     dress::{carry_out, dress, see_through},
@@ -33,11 +32,9 @@ use crate::{
     handed::{self, Hander},
     helper::Help,
     offer::{self, Offers, Told},
-    old, old_desktop,
     permissions::Grants,
     phones::Allowed,
     pick::{self, Picking},
-    pins,
     places::{self, Places},
     plugins::Bridge,
     plugin_secrets::Keychain,
