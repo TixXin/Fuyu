@@ -13,11 +13,15 @@ pub fn file() -> Option<PathBuf> {
     system::wallpaper_file()
 }
 
+pub fn frame(file: &Path) -> usize {
+    system::wallpaper_frame(file)
+}
+
 pub fn read(file: &Path, longest: u32) -> Option<Picture> {
     system::wallpaper_picture(file, longest)
 }
 
-const GRAIN: i32 = 9;
+const GRAIN: i32 = 1;
 
 fn swept(from: &[f32], width: usize, height: usize, reach: usize) -> Vec<f32> {
     let mut to = vec![0.0; from.len()];
@@ -63,7 +67,7 @@ impl Picture {
     }
 
     #[must_use]
-    pub fn grained(&self, longest: u32) -> Self {
+    pub fn enlarged(&self, longest: u32) -> Self {
         let most = self.width.max(self.height);
         if most == 0 || self.width < 2 || self.height < 2 {
             return self.clone();
@@ -111,9 +115,9 @@ mod tests {
     }
 
     #[test]
-    fn grain_makes_a_larger_picture_that_is_no_longer_even() {
-        let grained = Picture { width: 4, height: 2, bgra: vec![100; 32] }.grained(40);
-        assert_eq!((grained.width, grained.height, grained.bgra.len()), (40, 20, 40 * 20 * 4));
-        assert!(grained.bgra.as_chunks::<4>().0.iter().any(|pixel| pixel[0] != 100));
+    fn a_larger_picture_is_dithered_so_soft_colors_show_no_bands() {
+        let large = Picture { width: 4, height: 2, bgra: vec![100; 32] }.enlarged(40);
+        assert_eq!((large.width, large.height, large.bgra.len()), (40, 20, 40 * 20 * 4));
+        assert!(large.bgra.as_chunks::<4>().0.iter().any(|pixel| pixel[0] != 100));
     }
 }

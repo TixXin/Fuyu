@@ -5,11 +5,11 @@ use app_shell_core::{open::dim::SeeThrough, settings::Material};
 use app_shell_native::{Glazing, Outline, wallpaper};
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, Corners, ImageFrame, IntoElement, ObjectFit, ParentElement, Pixels,
-    RenderImage, Styled, Task, Window, canvas, div, point, px, size,
+    Hsla, Point, RenderImage, Styled, Task, Window, canvas, div, point, px, rgb, size,
 };
 
 use super::Island;
-use crate::outline::rim;
+use crate::outline::{rim, shoulder};
 
 #[derive(Clone)]
 pub struct Backing {
@@ -23,12 +23,16 @@ impl PartialEq for Backing {
     }
 }
 
-type Stamp = (PathBuf, Option<SystemTime>);
+type Stamp = (PathBuf, Option<SystemTime>, usize);
+
+const GRAIN: u32 = 512;
+const COARSE: u32 = 11;
 
 #[derive(Default)]
 pub(in crate::island) struct Glaze {
     given: Option<Backing>,
     matte: Option<(Stamp, Arc<RenderImage>)>,
+    grain: Option<Arc<RenderImage>>,
     reading: Option<Task<()>>,
     was_open: bool,
     sent: Option<(Option<Glazing>, Option<Outline>, f32)>,
@@ -38,22 +42,70 @@ pub(in crate::island) struct Glaze {
 pub fn material_picture(file: &File, material: Material) -> Option<Arc<RenderImage>> {
     let picture = match material {
         Material::Solid | Material::Clear => return None,
-        Material::Matte => wallpaper::read(file, 160)?.misted(6, 1.2).grained(1_280),
+        Material::Matte => wallpaper::read(file, 320)?.misted(12, 1.2).enlarged(1_280),
         Material::Frosted => wallpaper::read(file, 480)?.misted(6, 1.5),
-        Material::Liquid => wallpaper::read(file, 960)?.misted(2, 1.3),
+        Material::Liquid => wallpaper::read(file, 1_600)?.misted(1, 1.2),
     };
     let frame = ImageFrame::from_bgra(picture.width, picture.height, picture.bgra, Duration::ZERO).ok()?;
     Some(Arc::new(RenderImage::from_frames([frame])))
 }
 
-fn sheet(shape: Outline, backing: Backing) -> impl IntoElement {
+fn grain() -> Option<Arc<RenderImage>> {
+    let mut seed = 0x9e37_79b9_u32;
+    let bgra = (0..GRAIN * GRAIN).flat_map(|_| {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        let light = if seed & 1 == 0 { 0 } else { u8::MAX };
+        [light, light, light, ((seed >> 8) % COARSE) as u8]
+    }).collect();
+    let frame = ImageFrame::from_bgra(GRAIN, GRAIN, bgra, Duration::ZERO).ok()?;
+    Some(Arc::new(RenderImage::from_frames([frame])))
+}
+
+fn corners(shape: Outline) -> Corners<Pixels> {
+    let (above, below) = (px(shape.top_radius), px(shape.bottom_radius));
+    Corners { top_left: above, top_right: above, bottom_right: below, bottom_left: below }
+}
+
+fn color_at(image: &RenderImage, whole: Bounds<Pixels>, at: Point<Pixels>) -> Option<Hsla> {
+    let size = image.size(0);
+    let (wide, tall) = (u32::from(size.width), u32::from(size.height));
+    let place = |at: Pixels, length: Pixels, count: u32| ((at / length) * count as f32).clamp(0.0, count as f32 - 1.0) as usize;
+    let (x, y) = (place(at.x - whole.left(), whole.size.width, wide), place(at.y - whole.top(), whole.size.height, tall));
+    let [blue, green, red, _] = *image.as_bytes(0)?.as_chunks::<4>().0.get(y * wide as usize + x)?;
+    Some(rgb(u32::from_be_bytes([0, red, green, blue])).into())
+}
+
+fn sheet(shape: Outline, backing: Backing, grain: Option<Arc<RenderImage>>) -> impl IntoElement {
     canvas(|_, _, _| (), move |bounds, (), window, _| {
         let Backing { image, whole } = backing;
         let at = Bounds::new(bounds.origin + point(px(shape.left), px(shape.top)), size(px(shape.width), px(shape.height)));
         let whole = ObjectFit::Cover.get_bounds(Bounds::new(bounds.origin + whole.origin, whole.size), image.size(0));
-        let (above, below) = (px(shape.top_radius), px(shape.bottom_radius));
-        let corners = Corners { top_left: above, top_right: above, bottom_right: below, bottom_left: below };
-        drop(window.paint_image(at, whole, corners, image, 0, false));
+        let round = corners(shape);
+        let half = px(shape.shoulder * 0.5);
+        for (is_right, x) in [(false, at.left() - half), (true, at.right() + half)] {
+            if let Some((path, color)) = shoulder(&shape, bounds.origin, is_right).zip(color_at(&image, whole, point(x, at.top() + half))) {
+                window.paint_path(path, color);
+            }
+        }
+        drop(window.paint_image(at, whole, round, image, 0, false));
+        let Some(grain) = grain else { return };
+        let step = px(GRAIN as f32 / window.scale_factor());
+        let count = |length: Pixels| (length / step).ceil() as usize;
+        for row in 0..count(at.size.height) {
+            for column in 0..count(at.size.width) {
+                let tile = Bounds::new(at.origin + point(step * column as f32, step * row as f32), size(step, step));
+                let (left, right) = (column == 0, tile.right() >= at.right());
+                let (top, bottom) = (row == 0, tile.bottom() >= at.bottom());
+                let kept = |on: bool, radius: Pixels| if on { radius } else { px(0.0) };
+                let round = Corners {
+                    top_left: kept(top && left, round.top_left), top_right: kept(top && right, round.top_right),
+                    bottom_right: kept(bottom && right, round.bottom_right), bottom_left: kept(bottom && left, round.bottom_left),
+                };
+                drop(window.paint_image(at, tile, round, Arc::clone(&grain), 0, false));
+            }
+        }
     }).absolute().size_full()
 }
 
@@ -85,7 +137,8 @@ impl Island {
         self.dim.glaze.reading = Some(cx.spawn(async move |island, cx| {
             let read = cx.background_spawn(async move {
                 let changed = std::fs::metadata(&file).and_then(|facts| facts.modified()).ok();
-                let stamp = (file, changed);
+                let frame = wallpaper::frame(&file);
+                let stamp = (file, changed, frame);
                 if had.as_ref() == Some(&stamp) {
                     return None;
                 }
@@ -136,9 +189,14 @@ impl Island {
         if is_bare {
             return (1.0, None);
         }
+        let speckled = material == Material::Matte;
+        if speckled && self.dim.glaze.grain.is_none() {
+            self.dim.glaze.grain = grain();
+        }
+        let grain = self.dim.glaze.grain.clone().filter(|_| speckled);
         let shines = material == Material::Liquid && !(is_real && cfg!(target_os = "macos"));
         let under = div().absolute().size_full().opacity(share)
-            .children(backing.map(|backing| sheet(shape, backing)))
+            .children(backing.map(|backing| sheet(shape, backing, grain)))
             .children(shines.then(|| rim(shape)));
         (1.0 - (1.0 - ground) * share, Some(under.into_any_element()))
     }

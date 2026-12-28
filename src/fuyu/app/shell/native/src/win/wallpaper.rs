@@ -17,6 +17,10 @@ use crate::wallpaper::Picture;
 
 const LONGEST_PATH: usize = 260;
 
+pub fn wallpaper_frame(_: &Path) -> usize {
+    0
+}
+
 pub fn wallpaper_file() -> Option<PathBuf> {
     let mut path = [0_u16; LONGEST_PATH];
     let asked = unsafe { SystemParametersInfoW(SPI_GETDESKWALLPAPER, LONGEST_PATH as u32, Some(path.as_mut_ptr().cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) };
