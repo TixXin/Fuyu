@@ -16,7 +16,7 @@ use gpui::{
     AnyElement, AppContext, Context, IntoElement, ParentElement, SharedString, Styled, Task, Window, div,
 };
 
-use super::{FreshSettings, before::Before, body::said, pages, undo::{MOST, UndoOf}};
+use super::{FreshSettings, before::Before, body::said, pages, undo::{MOST, UndoOf}, ways};
 use crate::{
     Source, Watching, Word, commands, deputy, desktop,
     pages::{self as old, NETWORK, PERMISSIONS, PROVIDERS, SHORTCUTS},
@@ -106,8 +106,14 @@ impl FreshSettings {
         }
         match self.at.as_ref() {
             pages::OPEN_PANEL => sections.extend(self.moved_sections(old::LOOK, lang)),
-            pages::BEHAVIOR => sections.extend(["bar", SHORTCUTS].into_iter().flat_map(|from| self.moved_sections(from, lang))),
-            pages::GESTURES => sections.extend(["bar", SHORTCUTS, "opening"].into_iter().flat_map(|from| self.moved_sections(from, lang))),
+            page if pages::gathers(page) => {
+                let from = if page == pages::GESTURES { ["bar", SHORTCUTS, "opening", "tuck"] } else { ["opening", "tuck", "bar", SHORTCUTS] };
+                sections = from.into_iter().flat_map(|from| self.moved_sections(from, lang)).collect();
+                let name = pages::title(page, &[], lang, &self.panels.layout);
+                for section in sections.iter_mut().filter(|section| section.title == name) {
+                    section.title = SharedString::default();
+                }
+            }
             _ => {}
         }
         sections.retain(|section| !section.fields.is_empty());
@@ -117,10 +123,6 @@ impl FreshSettings {
                 fields: vec![Field::new("defaults/none", Word::DefaultPlugins.shared(lang), none).help(Word::NoHandlersHint.shared(lang))],
                 ..Section::default()
             });
-        }
-        if self.at == pages::CLOSING && let Some(section) = sections.first_mut() {
-            section.title = SharedString::default();
-            section.hint = Word::ClosingHint.text(lang).replace("{}", &crate::island::usual_close(&self.known.island, lang)).into();
         }
         for section in &mut sections {
             self.tidy_plugins(section, lang);
@@ -145,7 +147,7 @@ impl FreshSettings {
     fn moved_sections(&self, from: &str, lang: Lang) -> impl Iterator<Item = Section> + use<'_> {
         let made = old::find(from).map(|page| page.sections(&self.known.now(lang))).unwrap_or_default();
         made.into_iter().filter_map(|mut section| {
-            section.fields.retain(|field| pages::moved(&field.key) == Some(self.at.as_ref()));
+            section.fields.retain(|field| pages::moved(&field.key) == Some(self.at.as_ref()) || pages::card_of(&self.at) == Some(field.key.as_ref()));
             (!section.fields.is_empty()).then_some(section)
         })
     }
@@ -176,16 +178,23 @@ impl FreshSettings {
     }
 
     pub(super) fn topic_spec(&self, lang: Lang) -> Option<FormSpec> {
-        if pages::sources(&self.at).is_empty() && self.at != pages::GESTURES {
+        if pages::sources(&self.at).is_empty() && !pages::gathers(&self.at) {
             return None;
         }
         let mut sections = self.topic_sections(lang);
+        if pages::has_ways(&self.at) {
+            for section in &mut sections {
+                section.fields.retain(|field| !pages::is_card(&field.key));
+            }
+            ways::exceptions(&mut sections, self.known.island.collapse, lang);
+            sections.retain(|section| !section.fields.is_empty());
+        }
         if self.at == pages::GESTURES {
             self.bind_gestures(&mut sections, lang);
         } else if self.at == old::WINGS {
             self.bind_docks(&mut sections, lang);
         }
-        let grows = matches!(self.at.as_ref(), pages::CLOSING | old::DESKTOP | old::WINGS | old::TRAY);
+        let grows = matches!(self.at.as_ref(), old::DESKTOP | old::WINGS | old::TRAY);
         let rows: usize = sections.iter().map(|section| section.fields.len()).sum();
         Some(FormSpec {
             name: pages::title(&self.at, &self.known.facts.cards, lang, &self.panels.layout),
@@ -236,6 +245,12 @@ impl FreshSettings {
     }
 
     pub(super) fn topic_event(&mut self, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if let FormEvent::Change { key, value } = event && key.as_ref() == ways::ADD_PAGE {
+            if let Some((key, value)) = ways::added(value, self.known.island.collapse) {
+                self.topic_event(&FormEvent::Change { key, value }, window, cx);
+            }
+            return;
+        }
         let before = match event {
             FormEvent::Press(key) => self.before(key, None),
             FormEvent::Change { .. } => None,

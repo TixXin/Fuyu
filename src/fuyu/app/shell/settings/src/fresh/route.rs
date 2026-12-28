@@ -1,9 +1,9 @@
 use app_kit::Theme;
 use gpui::{Context, SharedString, Window};
 
-use super::{FreshSettings, pages, panels::Panel};
+use super::{FreshSettings, pages, panels::Panel, ways};
 use crate::{
-    Target, Word, commands, deputy, island_keys, look,
+    Target, Word, commands, deputy, island_keys,
     pages::{CHANGED, MARKET, PLUGINS, PROVIDERS, SHORTCUTS},
     spec::{self, said},
     search::redirect,
@@ -36,7 +36,6 @@ fn stop(target: &Target) -> Stop {
     let named = |key: SharedString| (!key.is_empty()).then_some(key);
     let kept = || named(SharedString::from(key.to_owned()));
     match plugin {
-        None if !key.is_empty() && pages::stays(pages::CLOSING, key) => Stop { page: pages::CLOSING.to_owned(), key: kept() },
         None => Stop { page: or_home(pages::home_of_field(page, key), page), key: kept() },
         Some(deputy::KEY) if page == PLUGINS => Stop { page: PROVIDERS.to_owned(), key: kept() },
         Some(plugin) if page == SHORTCUTS => {
@@ -131,7 +130,7 @@ impl FreshSettings {
     fn point_wanted(&mut self, cx: &mut Context<Self>) {
         let Some(key) = self.wanted.take() else { return };
         let lang = Theme::of(cx).lang;
-        if matches!(key.as_ref(), look::MATERIAL | look::FADE) {
+        if pages::is_card(&key) {
             return;
         }
         if self.at == pages::FADE && !self.known.look.shown.fade {
@@ -139,6 +138,8 @@ impl FreshSettings {
             return;
         }
         let find = |key: &str| self.rows.iter().find(|row| row.as_ref() == key || row.split_once('/').is_some_and(|(_, path)| path == key)).cloned();
+        let is_unlisted = key.starts_with(ways::ONE_PAGE) && find(&key).is_none();
+        let key = if is_unlisted { ways::ADD_PAGE.into() } else { key };
         let row = find(&key).or_else(|| {
             let parent = redirect(&key, &self.known.now(lang))?;
             find(&parent)

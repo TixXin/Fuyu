@@ -81,7 +81,7 @@ impl FreshSettings {
         })
     }
 
-    pub(super) fn body(&self, theme: &Rc<Theme>, window: &Window, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn body(&self, theme: &Rc<Theme>, cx: &Context<Self>) -> AnyElement {
         if self.at == LAYOUT {
             return self.places_page(theme, cx);
         }
@@ -128,6 +128,6 @@ impl FreshSettings {
                     .pb(bottom)
                     .child(column),
             );
-        div().size_full().flex().flex_col().children((self.at == "tuck").then(|| self.tuck_strip(theme, window, cx)).flatten()).child(scroll).children(latest.map(docked)).into_any_element()
+        div().size_full().flex().flex_col().child(scroll).children(latest.map(docked)).into_any_element()
     }
 }

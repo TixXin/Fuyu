@@ -6,7 +6,7 @@ use app_kit::{
 };
 use gpui::SharedString;
 
-use super::SettingsLayout;
+use super::{SettingsLayout, ways};
 #[cfg(test)]
 use super::known::Known;
 use crate::{
@@ -28,6 +28,8 @@ pub(super) const MATERIAL: &str = "look-material";
 pub(super) const COLORS: &str = "look-colors";
 pub(super) const FADE: &str = "look-fade";
 pub(super) const GESTURES: &str = "gestures";
+pub(super) const OPENING: &str = "ways-open";
+pub(super) const TUCK: &str = "tuck";
 pub(super) const SOURCES: &str = "notice-sources";
 pub(super) const PLUGIN_KEYS: &str = "plugin-keys";
 pub(super) const WINDOW_KEYS: &str = "window-keys";
@@ -53,7 +55,7 @@ pub(super) const PAGES: [Page; 15] = [
     (TROUBLE, "life-buoy", Word::TabTrouble, &[TROUBLE, DEVELOPER]),
 ];
 
-pub(super) const INSIDE: [(&str, Page); 17] = [
+pub(super) const INSIDE: [(&str, Page); 18] = [
     (HOME, (LOOK, "palette", Word::TabLook, &[LOOK])),
     (HOME, (TEXT, "type", Word::TabText, &[])),
     (HOME, (BAR, "scaling", Word::TabClosed, &["bar"])),
@@ -64,9 +66,10 @@ pub(super) const INSIDE: [(&str, Page); 17] = [
     (LOOK, (COLORS, "palette", Word::Themes, &[])),
     (LOOK, (FADE, "blend", Word::TabFade, &[])),
     (BEHAVIOR, (GESTURES, "hand", Word::TabGestures, &[])),
-    (BEHAVIOR, ("tuck", "panel-top-close", Word::TabTuck, &["tuck"])),
     (BEHAVIOR, ("yielding", "gamepad-2", Word::TabApps, &["yielding"])),
-    (BEHAVIOR, (CLOSING, "chevrons-down-up", Word::TabClosing, &["opening"])),
+    (BEHAVIOR, (OPENING, "panel-top-open", Word::TabOpening, &[])),
+    (BEHAVIOR, (CLOSING, "chevrons-down-up", Word::TabClosing, &[])),
+    (BEHAVIOR, (TUCK, "panel-top-close", Word::TabTuck, &["tuck"])),
     (NOTICES, (SOURCES, "bell-ring", Word::NoticeSources, &[NOTICES])),
     (SHORTCUTS, (PLUGIN_KEYS, "blocks", Word::TabPluginKeys, &[SHORTCUTS])),
     (SHORTCUTS, (WINDOW_KEYS, "app-window", Word::KeysHere, &[])),
@@ -108,11 +111,36 @@ pub(super) fn is_text(key: &str) -> bool {
 }
 
 pub(super) fn is_look(page: &str) -> bool {
-    matches!(page, LOOK | TEXT) || is_deep(page)
+    matches!(page, LOOK | TEXT | MATERIAL | COLORS | FADE)
 }
 
 pub(super) fn is_deep(page: &str) -> bool {
-    matches!(page, MATERIAL | COLORS | FADE)
+    matches!(page, MATERIAL | COLORS | FADE | OPENING | CLOSING | TUCK)
+}
+
+pub(super) fn has_ways(page: &str) -> bool {
+    matches!(page, BEHAVIOR | OPENING | CLOSING | TUCK)
+}
+
+pub(super) fn gathers(page: &str) -> bool {
+    has_ways(page) || page == GESTURES
+}
+
+pub(super) fn is_card(key: &str) -> bool {
+    matches!(key, look::MATERIAL | look::FADE | ways::OPENS | ways::CLOSES | ways::TUCKS | ways::EDGE)
+}
+
+pub(super) fn card_of(page: &str) -> Option<&'static str> {
+    Some(match page {
+        OPENING => ways::OPENS,
+        CLOSING => ways::CLOSES,
+        TUCK => ways::TUCKS,
+        _ => return None,
+    })
+}
+
+pub(super) fn tab_of(page: &str) -> &str {
+    if is_deep(page) { INSIDE.iter().find(|(_, inner)| inner.0 == page).map_or(page, |(above, _)| above) } else { page }
 }
 
 pub(super) fn is_notices(page: &str) -> bool {
@@ -146,7 +174,13 @@ pub(super) fn moved(key: &str) -> Option<&'static str> {
     Some(match field {
         "corner_radius" => OPEN_PANEL,
         "shows_more" | "shows_text" | "shows_name" | "text_align" => HOME,
-        "screen" => BEHAVIOR,
+        "trigger" | "collapse" | "scenes.when" | "screen" => BEHAVIOR,
+        "open_delay_ms" | "opens_for_files" | "start" | "fixed_page" | "peek_auto_expand_ms" => OPENING,
+        "close_delay_ms" => CLOSING,
+        "scenes.tucks_in" => TUCK,
+        _ if field.starts_with("peek.") => OPENING,
+        _ if field.starts_with("collapse_by_page.") => CLOSING,
+        _ if field.starts_with("tuck.") => TUCK,
         "arrows" | "swipe" => GESTURES,
         _ if field.starts_with("gestures.") => GESTURES,
         _ => return None,
@@ -167,8 +201,7 @@ pub(super) fn is_same_place(one: &str, other: &str) -> bool {
 
 pub(super) fn stays(page: &str, key: &str) -> bool {
     let of_a_plugin = crate::commands::parts(key).is_some_and(|(plugin, _)| plugin != crate::island_keys::OWNER);
-    key.strip_prefix(crate::row::PREFIX).is_some_and(|field| field.starts_with("collapse_by_page.")) == (page == CLOSING)
-        && of_a_plugin == (page == PLUGIN_KEYS)
+    of_a_plugin == (page == PLUGIN_KEYS)
         && key.starts_with(super::notices::SOURCE) == (page == SOURCES)
 }
 

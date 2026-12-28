@@ -83,7 +83,7 @@ fn parent(path: &str, now: &Now) -> Option<&'static str> {
         "motion.preset" => "motion.reduced",
         "motion.bounce" | "motion.speed" if now.island.motion.reduced => "motion.reduced",
         "motion.bounce" | "motion.speed" => "motion.preset",
-        "tuck.idle_seconds" | "tuck.waits" => "scenes.when",
+        "tuck.idle_seconds" | "tuck.waits" | "scenes.tucks_in" => "scenes.when",
         "tuck.lip_width" if now.island.tuck.style == app_shell_core::place::TuckStyle::Hidden => "tuck.style",
         "tuck.lip_width" => "tuck.narrow",
         "tuck.retract_delay_ms" => "tuck.retracts",

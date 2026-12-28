@@ -37,6 +37,7 @@ mod topics;
 mod trail;
 mod trouble;
 mod undo;
+mod ways;
 #[cfg(test)]
 mod tests;
 
@@ -366,6 +367,7 @@ impl FreshSettings {
             self.send_typed(window, cx);
             self.appearance.leave();
             self.show_tried(None, cx);
+            self.end_act(window, cx);
             self.leave_topic(stays);
             self.stage.drop_pull(cx);
             self.pending_scroll = None;
@@ -520,7 +522,7 @@ impl FreshSettings {
             _ => {}
         }
         let Some(plugin) = pages::plugin_of(&self.at) else {
-            return self.body(theme, window, cx);
+            return self.body(theme, cx);
         };
         let card = cards.iter().find(|card| card.plugin == plugin);
         let settings = if self.bare && self.loaded {

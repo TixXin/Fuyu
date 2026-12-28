@@ -126,6 +126,9 @@ fn target(shot: Shot, source: &Demo) -> Done<String> {
     if let Some(part) = shot.page.strip_prefix("in-").filter(|part| *part != "back") {
         return Ok(format!("look-{part}"));
     }
+    if shot.page.starts_with("act-") {
+        return Ok("behavior".to_owned());
+    }
     if shot.page.starts_with("look") || shot.page == "in-back" {
         return Ok("look".to_owned());
     }
@@ -155,7 +158,7 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
     }
     let samples = if shot.page.starts_with("home") {
         items::setup(&mut source, shot.page, &bar)
-    } else if shot.page.starts_with("look") || shot.page.starts_with("in-") || matches!(shot.page, "text" | "bar" | "panel" | "motion" | "behavior") {
+    } else if shot.page.starts_with("look") || shot.page.starts_with("in-") || shot.page.starts_with("act-") || matches!(shot.page, "ways-open" | "closing" | "tuck" | "text" | "bar" | "panel" | "motion" | "behavior") {
         items::setup(&mut source, "rich", &bar)
     } else {
         Vec::new()
@@ -266,6 +269,16 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
             cx.background_executor().timer(frame).await;
         }
         for _ in 0..3 {
+            cx.update(|cx| draw(shown, cx))?;
+            cx.background_executor().timer(frame).await;
+        }
+    }
+    if let Some(name) = shot.page.strip_prefix("act-") {
+        cx.update(|cx| cx.set_reduce_motion(false));
+        cx.update(|cx| shown.update(cx, |view, window, cx| view.capture_act(name, window, cx)))?;
+        let long = match name { "peek" => 2000, "close" => 2700, "edge" => 2300, _ => 1900 };
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_millis(long) {
             cx.update(|cx| draw(shown, cx))?;
             cx.background_executor().timer(frame).await;
         }

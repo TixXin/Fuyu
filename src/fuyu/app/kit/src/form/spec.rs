@@ -1,6 +1,6 @@
 use gpui::{App, Entity, SharedString};
 
-use crate::{control::{Draw, Opt, Press}, input::Limits, live::Live, theme::Tone, words::{Lang, Word}};
+use crate::{control::{Draw, Opt, Press}, icon::IconSource, input::Limits, live::Live, theme::Tone, words::{Lang, Word}};
 
 use super::order::ordered;
 
@@ -162,11 +162,17 @@ pub struct Field {
     pub new: bool,
     pub beside: bool,
     pub go: SharedString,
+    pub icon: Option<IconSource>,
 }
 
 impl Field {
     pub fn new(key: impl Into<SharedString>, title: impl Into<SharedString>, control: Control) -> Self {
-        Self { key: key.into(), title: title.into(), help: SharedString::default(), control, default: None, blocked: SharedString::default(), wrong: SharedString::default(), new: false, beside: false, go: SharedString::default() }
+        Self { key: key.into(), title: title.into(), help: SharedString::default(), control, default: None, blocked: SharedString::default(), wrong: SharedString::default(), new: false, beside: false, go: SharedString::default(), icon: None }
+    }
+
+    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.icon = Some(icon.into());
+        self
     }
 
     pub fn help(mut self, help: impl Into<SharedString>) -> Self {

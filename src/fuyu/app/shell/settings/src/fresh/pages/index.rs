@@ -293,7 +293,7 @@ impl Index {
                     if let Some(home) = index.pages.iter().position(|page| page.id == super::HOME) {
                         index.rows(source.id, home, at_home, &mut changes);
                     }
-                    for (to, title) in [(super::HOME, Word::BarLooks.shared(lang)), (super::BEHAVIOR, section.title.clone()), (super::GESTURES, section.title.clone())] {
+                    for (to, title) in [(super::HOME, Word::BarLooks.shared(lang)), (super::BEHAVIOR, section.title.clone()), (super::GESTURES, section.title.clone()), (super::OPENING, section.title.clone()), (super::CLOSING, section.title.clone()), (super::TUCK, section.title.clone())] {
                         let fields = section.fields.extract_if(.., |field| super::moved(&field.key) == Some(to)).collect();
                         moved.push((source.id, to, Section { title, fields, ..Section::default() }));
                     }

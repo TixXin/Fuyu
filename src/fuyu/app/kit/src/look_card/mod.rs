@@ -1,8 +1,8 @@
 use std::{rc::Rc, sync::Arc};
 
-use gpui::{App, Bounds, Corners, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ObjectFit, ParentElement, Rems, RenderImage, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, fill, linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px, rgb, size, transparent_black};
+use gpui::{App, Background, Bounds, Corners, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ObjectFit, ParentElement, Rems, RenderImage, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, fill, linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px, rgb, size, transparent_black};
 
-use crate::{fade::paint_fade, control::{Cut, Lettered, Press}, icon::Icon, rim::paint_rim, theme::{Radius, Size, Theme, Tone, lively, unit}, tween::Tween};
+use crate::{fade::paint_fade, control::{Cut, Lettered, Press}, icon::Icon, pointer::paint_pointer, rim::paint_rim, theme::{Radius, Size, Theme, Tone, lively, unit}, tween::Tween};
 
 const LIGHT_INK: u32 = 0xf8_f6f0;
 const DARK_INK: u32 = 0x18_181e;
@@ -37,6 +37,13 @@ pub struct Pane {
     pub fade: Vec<(f32, Hsla)>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Scene {
+    pub wide: f32,
+    pub high: f32,
+    pub pointer: Option<(f32, f32)>,
+}
+
 type Hover = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
 #[derive(IntoElement)]
@@ -47,6 +54,8 @@ pub struct LookCard {
     family: Option<SharedString>,
     radius: f32,
     pane: Option<Pane>,
+    scene: Option<(Scene, Option<Arc<RenderImage>>)>,
+    note: SharedString,
     picked: bool,
     focus: Option<FocusHandle>,
     place: Option<(usize, usize)>,
@@ -56,7 +65,7 @@ pub struct LookCard {
 
 impl LookCard {
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, colors: Colors) -> Self {
-        Self { id: id.into(), name: name.into(), colors, family: None, radius: 24.0, pane: None, picked: false, focus: None, place: None, on_press: None, on_hover: None }
+        Self { id: id.into(), name: name.into(), colors, family: None, radius: 24.0, pane: None, scene: None, note: SharedString::default(), picked: false, focus: None, place: None, on_press: None, on_hover: None }
     }
 
     pub fn family(mut self, family: Option<impl Into<SharedString>>) -> Self {
@@ -71,6 +80,16 @@ impl LookCard {
 
     pub fn pane(mut self, pane: Pane) -> Self {
         self.pane = Some(pane);
+        self
+    }
+
+    pub fn scene(mut self, scene: Scene, wall: Option<Arc<RenderImage>>) -> Self {
+        self.scene = Some((scene, wall));
+        self
+    }
+
+    pub fn note(mut self, note: impl Into<SharedString>) -> Self {
+        self.note = note.into();
         self
     }
 
@@ -90,9 +109,31 @@ impl LookCard {
     }
 }
 
+fn staged(scene: Scene, wall: Option<Arc<RenderImage>>, base: Hsla, round: Rems) -> impl IntoElement {
+    div().absolute().inset_0().rounded(round).when(wall.is_none(), |made| made.bg(night())).child(canvas(|_, _, _| {}, move |at, (), window, _| {
+        let one = window.rem_size();
+        if let Some(wall) = wall {
+            let whole = ObjectFit::Cover.get_bounds(at, wall.size(0));
+            drop(window.paint_image(at, whole, Corners::all(round.to_pixels(one)), wall, 0, false));
+        }
+        let (wide, high) = (at.size.width * scene.wide, at.size.height * scene.high);
+        if scene.high > 0.0 {
+            let island = Bounds::new(at.origin + point((at.size.width - wide) * 0.5, px(0.0)), size(wide, high));
+            let low = (high * 0.5).min(unit(9.0).to_pixels(one));
+            window.paint_quad(fill(island, base).corner_radii(Corners { bottom_left: low, bottom_right: low, ..Corners::default() }));
+        }
+        if let Some((x, y)) = scene.pointer {
+            paint_pointer(at.origin + point(at.size.width * x, at.size.height * y), unit(13.0).to_pixels(one), window);
+        }
+    }).size_full())
+}
+
+fn night() -> Background {
+    linear_gradient(135.0, linear_color_stop(rgb(DEEP), 0.3), linear_color_stop(rgb(PALE), 0.7))
+}
+
 fn hung(pane: Pane, round: Rems, low: Rems) -> impl IntoElement {
-    let night = linear_gradient(135.0, linear_color_stop(rgb(DEEP), 0.3), linear_color_stop(rgb(PALE), 0.7));
-    div().absolute().inset_0().rounded(round).when(pane.wall.is_none(), |made| made.bg(night)).child(canvas(|_, _, _| {}, move |at, (), window, _| {
+    div().absolute().inset_0().rounded(round).when(pane.wall.is_none(), |made| made.bg(night())).child(canvas(|_, _, _| {}, move |at, (), window, _| {
         let one = window.rem_size();
         let wide = at.size.width * SHARE;
         let island = Bounds::new(at.origin + point((at.size.width - wide) * 0.5, px(0.0)), size(wide, unit(if pane.fade.is_empty() { HIGH } else { DEEP_HIGH }).to_pixels(one)));
@@ -114,7 +155,7 @@ fn hung(pane: Pane, round: Rems, low: Rems) -> impl IntoElement {
 
 impl RenderOnce for LookCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, name, colors, family, radius, pane, picked, focus: held, place, on_press, on_hover } = self;
+        let Self { id, name, colors, family, radius, pane, scene, note, picked, focus: held, place, on_press, on_hover } = self;
         let theme = Theme::of(cx);
         let lit = window.use_keyed_state((id.clone(), "lit"), cx, |_, _| Tween::new(f32::from(u8::from(picked))));
         lit.update(cx, |lit, cx| lit.aim(f32::from(u8::from(picked)), cx));
@@ -148,7 +189,10 @@ impl RenderOnce for LookCard {
             .flex()
             .justify_center()
             .items_start()
-            .child(island);
+            .map(|made| match scene {
+                Some((scene, wall)) => made.child(staged(scene, wall, rgb(colors.base).into(), theme.radius(Radius::Medium))),
+                None => made.child(island),
+            });
         let label = div()
             .w_full()
             .flex()
@@ -159,10 +203,12 @@ impl RenderOnce for LookCard {
             .text_color(if picked { theme.colors.accent } else { theme.colors.dim })
             .when(picked, |made| made.child(Icon::new("check").size(Size::Xs)))
             .child(div().min_w_0().cut().child(name.clone()));
+        let spoken = if note.is_empty() { name } else { format!("{name}, {note}").into() };
+        let note = (!note.is_empty()).then(|| div().w_full().min_w_0().text_center().cut().sized(&theme, Size::Xs).text_color(theme.colors.dim).child(note));
         div()
             .id(id)
             .role(Role::RadioButton)
-            .aria_label(name)
+            .aria_label(spoken)
             .aria_toggled(if picked { Toggled::True } else { Toggled::False })
             .when_some(place, |made, (at, all)| made.aria_position_in_set(at).aria_size_of_set(all))
             .w_full()
@@ -189,7 +235,7 @@ impl RenderOnce for LookCard {
             .when_some(on_hover, |made, hover| made.on_hover(move |over, window, cx| hover(*over, window, cx)))
             .when_some(on_press, |made, press| made.on_click(move |_, window, cx| press(window, cx)))
             .child(art)
-            .child(label)
+            .child(div().w_full().min_w_0().flex().flex_col().gap(unit(1.0)).child(label).children(note))
     }
 }
 

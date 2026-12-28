@@ -133,14 +133,11 @@ words! {
     TabClosed: "收起时的大小", "Size when closed";
     TabPanel: "展开时的大小", "Size when open";
     TabMotion: "动画", "Animation";
-    TabClosing: "按页面收起", "Closing by page";
-    NoteClosing: "个别页面用别的收起方式", "Some pages differ";
-    ClosingHint: "没单独选的页，跟着「行为」里的来，现在是「{}」", "Pages left on Follow global do what Behavior says: {}";
-    TabTuck: "贴边隐藏", "Tucking away";
+    TabOpening: "怎么打开", "Opening";
+    TabClosing: "怎么收起", "Closing";
+    TabTuck: "自动贴边隐藏", "Tucking away";
     TabApps: "全屏与软件", "Full screen and apps";
     TabMarket: "插件市场", "Plugin market";
-    NoteTuck: "什么时候贴边，露出多少", "When and how much";
-    NoteApps: "打游戏、全屏时怎么让开", "Games and full screen";
     NoHandlersHint: "两个插件会做同一件事时，在这里挑一个来做", "When two plugins can do the same job, choose one here";
     NoPermissions: "这台电脑不用另外授权", "This computer needs no extra permissions";
     RestoreOne: "恢复默认", "Restore default";
@@ -210,7 +207,6 @@ words! {
     KeysBack: "后退、前进", "Back and forward";
     KeysUp: "回上一层", "Go up one level";
     KeysUndo: "撤销刚才的改动", "Undo the last change";
-    TuckHint: "藏起来就是这样，把鼠标移到图的顶边看它滑出来", "This is the tucked island. Point at the top edge to see it slide out";
     AppsOpen: "正在开着的程序", "Open apps";
     AppsHelp: "点一下就加进上面这一栏", "Press one to add it to the list above";
     AppsAdd: "加进名单", "Add to the list";

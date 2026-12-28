@@ -1,3 +1,4 @@
+mod act;
 mod board;
 mod edit;
 mod idle;
@@ -39,9 +40,10 @@ const SHORTEST: f32 = 176.0;
 const BARE: f32 = 128.0;
 const SHARE: f32 = 0.45;
 const LOW: f32 = 450.0;
-const PANEL_ZOOM: f32 = 0.65;
 const WIDEST: f32 = super::body::FORM_WIDTH;
 const LONGEST: u32 = 2048;
+
+pub(super) use act::Act;
 
 pub(super) struct Stage {
     island: Option<Entity<Island>>,
@@ -64,10 +66,9 @@ pub(super) struct Stage {
     revision: u64,
     aim: Option<SharedString>,
     desk_at: Rc<Cell<Bounds<Pixels>>>,
-    is_out: bool,
+    acting: Option<act::Acting>,
     pulling: Option<pull::Pulling>,
     pub(super) stays: bool,
-    sliding: Task<()>,
     idle: Vec<String>,
 }
 
@@ -135,10 +136,9 @@ impl Stage {
             revision: 0,
             aim: None,
             desk_at: Rc::default(),
-            is_out: false,
+            acting: None,
             pulling: None,
             stays: false,
-            sliding: Task::ready(()),
             idle: Vec::new(),
         }
     }
@@ -193,14 +193,19 @@ impl FreshSettings {
         let seen = SeeThrough { idle: None, island: 1.0, ..self.picture_look().see_through() };
         let mist = self.stage.mist(seen.material);
         let foot = DeskCard::FOOT * f32::from(window.rem_size()) / 16.0;
-        card = card.picture(self.picture_theme(cx), move |size, _, cx| {
+        let tucks = self.stage.acting.as_ref().and_then(|acting| acting.tucks(&self.known.island.tuck));
+        card = card.picture(self.picture_theme(cx), move |size, window, cx| {
             let room = (f32::from(size.width), (f32::from(size.height) - foot).max(0.0));
             let backing = mist.clone().map(|image| Backing { image, whole: Bounds::new(Point::default(), size) });
             drawn.update(cx, |island, cx| {
                 island.wear_picture(seen, backing, cx);
                 island.draw_picture_in(room, cx);
             });
-            div().w_full().h(px(room.1)).child(drawn.clone()).into_any_element()
+            let inside = match &tucks {
+                Some((tuck, is_out)) => tuck::tucked(&drawn, tuck, gpui::size(size.width, px(room.1)), *is_out, window, cx),
+                None => drawn.clone().into_any_element(),
+            };
+            div().relative().w_full().h(px(room.1)).child(inside).into_any_element()
         });
         let Some(at) = island.read(cx).outline_drawn() else { return card };
         let card = self.link_desk(card, theme, window, cx);
@@ -246,13 +251,9 @@ impl FreshSettings {
     }
 
     pub(super) fn turn_stage(&self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(island) = &self.stage.island {
-            let zoom = if self.at == "tuck" { PANEL_ZOOM } else { 1.0 };
-            island.update(cx, |island, cx| island.zoom_picture(zoom, cx));
-        }
         let open = match self.at.as_ref() {
             pages::OPEN_PANEL => true,
-            pages::BAR | "tuck" => false,
+            pages::BAR => false,
             page if pages::is_tab(page) && !self.stage.stays => true,
             _ => return,
         };
@@ -269,10 +270,9 @@ impl FreshSettings {
         let lang = theme.lang;
         let this = cx.weak_entity();
         let is_open = self.stage.is_open(cx);
-        let picked = match self.at.as_ref() {
+        let picked: SharedString = match self.at.as_ref() {
             pages::OPEN_PANEL => pages::BAR.into(),
-            page if pages::is_deep(page) => crate::pages::LOOK.into(),
-            _ => self.at.clone(),
+            page => pages::tab_of(page).to_owned().into(),
         };
         let (with_icons, with_words) = if lang == Lang::Zh { (500.0, 350.0) } else { (620.0, 460.0) };
         let grown = theme.font_scale.max(1.0);
@@ -309,7 +309,9 @@ impl FreshSettings {
         if !self.loaded {
             return Empty::new("loading", EmptyKind::Loading, "").rows(3).into_any_element();
         }
-        div().w_full().flex().flex_col().gap(theme.space(Size::L)).children((self.at == crate::pages::LOOK || pages::is_deep(&self.at)).then(|| self.themes(theme, window, cx)))
+        div().w_full().flex().flex_col().gap(theme.space(Size::L))
+            .children((pages::is_look(&self.at) && self.at != pages::TEXT).then(|| self.themes(theme, window, cx)))
+            .children(pages::has_ways(&self.at).then(|| self.ways(theme, window, cx)))
             .children(self.topic_links(theme, cx))
             .children((!self.bare).then(|| self.form.clone())).into_any_element()
     }
@@ -343,7 +345,7 @@ impl FreshSettings {
             });
         let desk = div().relative().flex_none().px(unit(SideShell::INSET))
             .pt(unit(if sheet < LOW { 12.0 } else { 24.0 }))
-            .child(div().relative().w_full().max_w(unit(WIDEST)).mx_auto().child(card).child(self.landing_watch(window, cx))).child(wheel);
+            .child(div().relative().w_full().max_w(unit(WIDEST)).mx_auto().child(card).child(self.landing_watch(window, cx)).children(self.stage.acting.as_ref().map(|acting| acting.drawn(theme.lang)))).child(wheel);
         let bottom = if sheet < LOW { theme.space(Size::M) } else { unit(SideShell::INSET) };
         let (above, along) = if sheet < LOW { (None, Some(desk)) } else { (Some(desk), None) };
         let editor = div().id("home-items").when(along.is_none(), |made| made.mt(theme.space(Size::S))).flex_1().min_h_0().w_full()

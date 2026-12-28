@@ -136,9 +136,9 @@ fn a_changed_setting_is_listed_under_the_page_it_belongs_to() {
     lock(&source.island).open_delay_ms += 50.0;
     let made = listed(&changed(&Known::read(&source), Lang::Zh, &super::SettingsLayout::default()));
     assert_eq!(made.len(), 1);
-    assert_eq!(made[0].0, "浮屿 › 行为");
+    assert_eq!(made[0].0, "浮屿 › 行为 › 怎么打开");
     assert_eq!(made[0].1.len(), 1);
-    assert_eq!(page_of(&made[0].1[0]), "behavior");
+    assert_eq!(page_of(&made[0].1[0]), "ways-open");
 }
 
 #[test]
@@ -176,11 +176,12 @@ fn what_is_not_a_look_moved_to_the_page_about_behavior() {
     use super::pages::{home_of_field, is_same_place};
     for (page, key, home) in [
         ("bar", "island/gestures.double_click", "gestures"), ("bar", "island/screen", "behavior"),
+        ("opening", "island/trigger", "behavior"), ("opening", "island/close_delay_ms", "closing"), ("tuck", "island/scenes.when", "behavior"),
         ("bar", "island/shows_text", "home"), ("bar", "island/bar_height", "bar"),
         ("look", "island/corner_radius", "panel"), ("shortcuts", "island/swipe", "gestures"),
     ] {
         assert_eq!(home_of_field(page, key), Some(home), "{key}");
     }
-    assert!(is_same_place("home", "behavior") && !is_same_place("home", "tuck"));
+    assert!(is_same_place("home", "behavior") && !is_same_place("home", "yielding"));
     assert!(is_same_place("look", "look-fade") && !is_same_place("behavior", "gestures"));
 }

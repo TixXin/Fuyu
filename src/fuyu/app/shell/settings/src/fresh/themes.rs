@@ -208,15 +208,9 @@ impl FreshSettings {
         })
     }
 
-    fn island_colors(&self, theme: &Theme) -> Colors {
-        let look = &self.known.look.shown;
-        let usual = if look.is_dark(theme.look == Look::Dark) { USUAL.base } else { LIGHT };
-        Colors { base: look.base.unwrap_or(usual), accent: look.accent.unwrap_or(USUAL.accent) }
-    }
-
     fn fades(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> LookWall {
         let look = &self.known.look.shown;
-        let colors = self.island_colors(theme);
+        let colors = island_colors(&self.known.look.shown, theme);
         let cards = FadePreset::ALL.into_iter().map(|preset| {
             let dress = Dress::Fade(preset);
             let mut tried = look.clone();
@@ -234,7 +228,7 @@ impl FreshSettings {
     }
 
     fn materials(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> LookWall {
-        let colors = self.island_colors(theme);
+        let colors = island_colors(&self.known.look.shown, theme);
         let now = self.known.look.shown.material();
         let cards = Material::ALL.into_iter().map(|material| {
             let dress = Dress::Material(material);
@@ -252,7 +246,12 @@ impl FreshSettings {
     }
 }
 
-fn head(id: &'static str, title: SharedString, tip: SharedString, more: Button, theme: &Theme) -> impl IntoElement {
+pub(super) fn island_colors(look: &LookSettings, theme: &Theme) -> Colors {
+    let usual = if look.is_dark(theme.look == Look::Dark) { USUAL.base } else { LIGHT };
+    Colors { base: look.base.unwrap_or(usual), accent: look.accent.unwrap_or(USUAL.accent) }
+}
+
+pub(super) fn head(id: &'static str, title: SharedString, tip: SharedString, more: Button, theme: &Theme) -> impl IntoElement {
     div().id(id).w_full().min_h(theme.control_height(Size::S)).flex().items_center().gap(theme.space(Size::M)).px(theme.space(Size::Xs))
         .child(Text::plain("title", title).size(Size::S).bold(true))
         .child(div().flex_1().min_w_0().child(Text::plain("tip", tip).size(Size::S).paint(Tone::Dim).lines(1)))
