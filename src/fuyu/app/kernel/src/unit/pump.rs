@@ -209,6 +209,10 @@ impl Unit {
     }
 
     pub(super) fn asked(&mut self, ask: Ask) {
+        if let Err(failure) = self.check_render(&ask) {
+            let _ = ask.reply.send(Err(failure));
+            return;
+        }
         if let Question::Command { intent: Some(intent), cause, .. } = &ask.question {
             if ask.reply.is_closed() {
                 return;
@@ -434,8 +438,8 @@ impl Unit {
                     (text, None, None)
                 }
                 request => {
-                    let id = self.number();
-                    let text = match request.encode(id, self.package.as_ref()) {
+                    let id = self.next + 1;
+                    let text = match request.encode(id, self) {
                         Ok(Some(text)) => text,
                         Ok(None) => continue,
                         Err(failure) => {
@@ -458,6 +462,7 @@ impl Unit {
                     request.refuse(&failure);
                     continue;
                 }
+                self.next = id;
                 self.sent(id, request);
             }
             size += text.len() + 1;
@@ -569,7 +574,7 @@ impl Unit {
 }
 
 impl Queued {
-    fn encode(&self, id: u64, active: Option<&Arc<super::Package>>) -> Result<Option<String>, Failure> {
+    fn encode(&self, id: u64, unit: &Unit) -> Result<Option<String>, Failure> {
         let message = match self {
             Self::Call(incoming) => {
                 if incoming.reply.is_closed() {
@@ -592,15 +597,17 @@ impl Queued {
                 if ask.reply.is_closed() {
                     return Ok(None);
                 }
+                unit.check_render(ask)?;
+                let active = unit.package.as_ref();
                 if let Question::Command { intent: Some(intent), .. } = &ask.question {
                     intent.check_active(active)?;
                 }
                 match ask.question.clone() {
-                    Question::Render { surface, frame, widget: None } => Inbound::Render { id, surface, frame },
-                    Question::Render { surface, frame, widget } => Inbound::RenderWidget {
+                    Question::Render { surface, frame, widget: None, .. } => Inbound::Render { id, surface, frame },
+                    Question::Render { surface, frame, widget, .. } => Inbound::RenderWidget {
                         id, surface, frame: fuyu_api::ViewFrame { area: frame, widget },
                     },
-                    Question::Rows { surface, list, from, to } => Inbound::Rows {
+                    Question::Rows { surface, list, from, to, .. } => Inbound::Rows {
                         id, surface, list, from, to,
                     },
                     Question::SettingsOptions { package, query } => {

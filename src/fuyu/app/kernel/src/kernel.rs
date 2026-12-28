@@ -1,3 +1,4 @@
+mod render_owner;
 mod settings_options;
 pub(crate) mod settings_patch;
 
@@ -43,7 +44,7 @@ use crate::{
     store::Store,
     system::{Ctx, Systems},
     trail::{Trace, Trail},
-    unit::{Ask, Msg, Question, Status},
+    unit::{Ask, Msg, Question, RenderOwner, Status},
     within::within,
 };
 
@@ -675,18 +676,23 @@ impl Kernel {
     }
 
     pub(crate) async fn question(&self, plugin: &str, question: Question) -> Result<Vec<u8>, Failure> {
+        let missing = || Failure::new(Failure::NOT_READY, format!("{plugin} is not installed"));
+        let unit = match question.render_owner() {
+            Some(owner) => owner.current(&lock(&self.0.book), plugin)?.tx.clone(),
+            None => self.question_target(plugin, &question)?.ok_or_else(missing)?,
+        };
         let (reply, answer) = oneshot::channel();
         let ticket = self.0.tickets.fetch_add(1, Ordering::Relaxed);
-        let unit = self.question_target(plugin, &question)?;
-        let missing = || Failure::new(Failure::NOT_READY, format!("{plugin} is not installed"));
-        let unit = unit.ok_or_else(missing)?;
         unit.send(Msg::Ask(Ask {
             ticket,
             question,
             reply,
             since: Instant::now(),
         }))
-        .map_err(|_| missing())?;
+        .map_err(|error| match error.0 {
+            Msg::Ask(ask) if ask.question.render_owner().is_some() => RenderOwner::stale(),
+            _ => missing(),
+        })?;
         let mut cancel = CancelOnDrop::new(unit, ticket);
         let limit = self.0.limits.ask;
         let answer = async { tokio::time::timeout(limit, answer).await };
@@ -707,42 +713,34 @@ impl Kernel {
         }
     }
 
-    pub async fn render(
+    pub fn render(
         &self,
         plugin: &str,
         surface: Surface,
         frame: Frame,
-    ) -> Result<Vec<u8>, Failure> {
-        self.question(plugin, Question::Render { surface, frame, widget: None })
-            .await
+    ) -> BoxFuture<'static, Result<Vec<u8>, Failure>> {
+        self.render_request(plugin, None, |owner| Question::Render { owner, surface, frame, widget: None })
     }
 
-    pub async fn render_widget(&self, plugin: &str, surface: Surface, frame: Frame, widget: Box<fuyu_api::WidgetContext>) -> Result<Vec<u8>, Failure> {
-        self.question(plugin, Question::Render { surface, frame, widget: Some(widget) }).await
+    pub fn render_widget(
+        &self, plugin: &str, surface: Surface, frame: Frame, widget: Box<fuyu_api::WidgetContext>,
+    ) -> BoxFuture<'static, Result<Vec<u8>, Failure>> {
+        self.render_request(plugin, None, |owner| Question::Render { owner, surface, frame, widget: Some(widget) })
     }
 
     pub fn drive(&self, plugin: &str, name: String, value: f64, final_value: bool) {
         self.0.send(plugin, Msg::Drive { name, value, final_value });
     }
 
-    pub async fn rows(
+    pub fn rows(
         &self,
         plugin: &str,
         surface: Surface,
         list: String,
         from: u32,
         to: u32,
-    ) -> Result<Vec<u8>, Failure> {
-        self.question(
-            plugin,
-            Question::Rows {
-                surface,
-                list,
-                from,
-                to,
-            },
-        )
-        .await
+    ) -> BoxFuture<'static, Result<Vec<u8>, Failure>> {
+        self.render_request(plugin, None, |owner| Question::Rows { owner, surface, list, from, to })
     }
 
     pub fn act(&self, plugin: &str, surface: Surface, act: UserAct) {
