@@ -133,7 +133,7 @@ pub struct FreshSettings {
     wanted: Option<SharedString>,
     traced: Option<String>,
     worn: Vec<themes::Worn>,
-    tried: Option<&'static app_shell_core::settings::Preset>,
+    tried: Option<themes::Dress>,
     open_apps: Vec<app_shell_native::OpenApp>,
     busy: HashMap<String, bool>,
     problem: Option<changes::Problem>,

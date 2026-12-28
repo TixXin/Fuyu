@@ -1,8 +1,7 @@
 use windows::{
     System::DispatcherQueueController,
     UI::{
-        Color,
-        Composition::{CompositionColorBrush, CompositionRoundedRectangleGeometry, Compositor, ContainerVisual, Desktop::DesktopWindowTarget, InsetClip, SpriteVisual},
+        Composition::{CompositionRoundedRectangleGeometry, Compositor, ContainerVisual, Desktop::DesktopWindowTarget, InsetClip, SpriteVisual},
     },
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, WPARAM},
@@ -17,7 +16,7 @@ use windows::{
 };
 use windows_numerics::Vector2;
 
-use crate::{panel::Tint, screen::Pixels, shape::Outline};
+use crate::{screen::Pixels, shape::Outline};
 
 const CLASS: PCWSTR = w!("FuyuGlass");
 const TUCK: f32 = 1.0;
@@ -29,8 +28,6 @@ pub(super) struct Glass {
     root: ContainerVisual,
     shaped: ContainerVisual,
     blur: SpriteVisual,
-    colour: SpriteVisual,
-    tint: CompositionColorBrush,
     _target: DesktopWindowTarget,
     _queue: Option<DispatcherQueueController>,
 }
@@ -41,10 +38,6 @@ unsafe extern "system" fn answer(window: HWND, message: u32, w: WPARAM, l: LPARA
         WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
         _ => unsafe { DefWindowProcW(window, message, w, l) },
     }
-}
-
-fn color(tint: Tint) -> Color {
-    Color { A: tint.alpha, R: tint.red, G: tint.green, B: tint.blue }
 }
 
 struct Bare(HWND);
@@ -58,7 +51,7 @@ impl Drop for Bare {
 }
 
 impl Glass {
-    pub(super) fn under(tint: Tint) -> Result<Self> {
+    pub(super) fn under() -> Result<Self> {
         unsafe {
             let instance = GetModuleHandleW(None)?;
             RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(answer), hInstance: instance.into(), lpszClassName: CLASS, ..Default::default() });
@@ -72,12 +65,9 @@ impl Glass {
             let compositor = Compositor::new()?;
             let target = compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(window, false)?;
             let (root, shaped) = (compositor.CreateContainerVisual()?, compositor.CreateContainerVisual()?);
-            let (blur, colour) = (compositor.CreateSpriteVisual()?, compositor.CreateSpriteVisual()?);
+            let blur = compositor.CreateSpriteVisual()?;
             blur.SetBrush(&compositor.CreateHostBackdropBrush()?)?;
-            let brush = compositor.CreateColorBrushWithColor(color(tint))?;
-            colour.SetBrush(&brush)?;
             shaped.Children()?.InsertAtBottom(&blur)?;
-            shaped.Children()?.InsertAtTop(&colour)?;
             let shape = compositor.CreateRoundedRectangleGeometry()?;
             shaped.SetClip(&compositor.CreateGeometricClipWithGeometry(&shape)?)?;
             let lid = compositor.CreateInsetClip()?;
@@ -85,24 +75,21 @@ impl Glass {
             root.Children()?.InsertAtTop(&shaped)?;
             target.SetRoot(&root)?;
             bare.0 = HWND::default();
-            Ok(Self { window, shape, lid, root, shaped, blur, colour, tint: brush, _target: target, _queue: queue })
+            Ok(Self { window, shape, lid, root, shaped, blur, _target: target, _queue: queue })
         }
     }
 
-    pub(super) fn paint(&self, tint: Tint) -> Result<()> {
-        self.tint.SetColor(color(tint))
-    }
     pub(super) fn follow(&self, island: HWND, client: Pixels, shown: bool) -> Result<()> {
         let area = Vector2 { X: client.width() as f32, Y: client.height() as f32 };
         self.root.SetSize(area)?;
         self.shaped.SetSize(area)?;
         self.blur.SetSize(area)?;
-        self.colour.SetSize(area)?;
         let show = if shown { SWP_SHOWWINDOW } else { SWP_HIDEWINDOW };
         unsafe { SetWindowPos(self.window, Some(island), client.left, client.top, client.width(), client.height(), SWP_NOACTIVATE | show) }
     }
 
-    pub(super) fn fit(&self, outline: Outline) -> Result<()> {
+    pub(super) fn fit(&self, outline: Outline, opacity: f32) -> Result<()> {
+        self.root.SetOpacity(opacity)?;
         let flush = outline.top_radius <= 0.0;
         let radius = (outline.bottom_radius - TUCK).max(0.0);
         let above = if flush { radius } else { -TUCK };

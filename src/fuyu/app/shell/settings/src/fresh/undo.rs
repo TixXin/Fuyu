@@ -7,7 +7,7 @@ use crate::{Word, pages::{GENERAL, NOTICES}};
 
 pub(super) const KEYS: &str = "Ctrl+Z";
 pub(super) const MOST: usize = 50;
-const DRESS: [&str; 5] = ["look/shade", "look/accent_from_system", "look/accent", "look/base", "look/ink"];
+const DRESS: [&str; 6] = ["look/shade", "look/accent_from_system", "look/accent", "look/base", "look/ink", "look/opacity"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum UndoOf {

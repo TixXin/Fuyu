@@ -4,6 +4,7 @@ use app_shell_core::{
         dim::{Fading, SeeThrough},
         session::OpenedBy,
     },
+    settings::Material,
 };
 use gpui::TestAppContext;
 
@@ -11,6 +12,7 @@ use super::{AWAY, BAR, Bench, bench, notice, trail};
 use crate::{TrailEntry, host::LineEntry};
 
 const LOOK: SeeThrough = SeeThrough {
+    material: Material::Clear,
     ground: 0.8,
     island: 0.9,
     idle: Some(Fading {

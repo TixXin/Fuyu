@@ -51,10 +51,12 @@ log.workspace = true
 objc2.workspace = true
 objc2-app-kit = { workspace = true, features = [
   "NSAccessibility",
+  "NSAppearance",
   "NSApplication",
   "NSColor",
   "NSColorSpace",
   "NSEvent",
+  "NSGlassEffectView",
   "NSGraphics",
   "NSPanel",
   "NSResponder",

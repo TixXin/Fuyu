@@ -225,6 +225,7 @@ impl Render for Island {
             None => shape,
         };
         self.cut_window(shape);
+        let (ground_opacity, under) = self.glaze(shape, frame.expanded, (ground_opacity, opacity), window, cx);
         self.put_down(window, cx);
         self.keep_moving(window, cx);
         if self.is_hidden() && self.said.is_none() {
@@ -379,6 +380,7 @@ impl Render for Island {
                 .size_full()
                 .opacity(opacity)
                 .children(self.picture_anchor())
+                .children(under)
                 .child(ground(shape, color))
                 .child(island)
                 .into_any_element();
@@ -453,6 +455,7 @@ impl Render for Island {
                 }
             }))
             .child(hand(cx))
+            .children(under)
             .child(ground(shape, color))
             .child(island)
             .children(guides)

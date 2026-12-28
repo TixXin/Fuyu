@@ -6,7 +6,7 @@ use app_kit::{
 };
 use app_shell_core::settings::{
     DIM_OPACITY_RANGE, DIM_SECONDS_RANGE, FONT_SCALE_RANGE, Face, ISLAND_OPACITY_RANGE,
-    LookSettings, OPACITY_RANGE, Shade,
+    LookSettings, Material, OPACITY_RANGE, Shade,
 };
 use gpui::SharedString;
 
@@ -28,11 +28,20 @@ const FACES: [(Face, Choice); 4] = [
     (Face::Mono, ("face:mono", "等宽", "Monospace")),
     (Face::Pixel, ("face:pixel", "像素", "Pixel")),
 ];
+pub const MATERIAL: &str = "look/material";
 const OPACITY: &str = "opacity";
 const ISLAND_OPACITY: &str = "island_opacity";
 const IDLE_DIM: &str = "idle_dim";
 const IDLE_DIM_SECONDS: &str = "idle_dim_seconds";
 const IDLE_DIM_OPACITY: &str = "idle_dim_opacity";
+
+pub const MATERIALS: [(Material, Say); 5] = [
+    (Material::Solid, ("纯色", "Solid")),
+    (Material::Clear, ("透明", "Clear")),
+    (Material::Matte, ("磨砂", "Matte")),
+    (Material::Frosted, ("毛玻璃", "Frosted glass")),
+    (Material::Liquid, ("液态玻璃", "Liquid glass")),
+];
 
 const SHADES: [(Shade, Choice); 3] = [
     (Shade::Dark, ("dark", "深色", "Dark")),
@@ -57,6 +66,14 @@ fn shade(shade: Shade, lang: Lang) -> Control {
     Control::Choice {
         options: SHADES.iter().map(named).collect(),
         value: now.map_or("", |(_, (id, ..))| *id).into(),
+        cards: false,
+    }
+}
+
+fn material(now: Material, lang: Lang) -> Control {
+    Control::Choice {
+        options: MATERIALS.iter().map(|(one, name)| Opt::new(one.id(), say(*name, lang))).collect(),
+        value: now.id().into(),
         cards: false,
     }
 }
@@ -190,11 +207,18 @@ pub fn sections(now: &LookSettings, fonts: &[String], lang: Lang) -> Vec<Section
             ("透明和变淡", "See-through and dimming"),
             vec![
                 field(
+                    "material",
+                    ("材质", "Material"),
+                    ("", ""),
+                    material(now.material(), lang),
+                    Value::Text(Material::Solid.id().into()),
+                ),
+                field(
                     OPACITY,
-                    ("底色不透明度", "Opacity of the background"),
+                    ("底色浓度", "Strength of the background"),
                     (
-                        "只淡岛的底色，字和图标照常",
-                        "Fades only the background. Text and icons stay solid",
+                        "越低越透，字和图标照常。纯色时不起作用",
+                        "Lower shows more of what is behind. Text and icons stay solid. Does nothing for Solid",
                     ),
                     share(now.opacity, OPACITY_RANGE, lang),
                     Value::Number(WHOLE),
@@ -259,6 +283,10 @@ pub fn store(settings: &mut LookSettings, key: &str, value: &Value) -> bool {
         (Some(SHADE), Value::Text(id)) => {
             let picked = SHADES.iter().find(|(_, (one, ..))| *one == id.as_ref());
             picked.map(|(shade, _)| settings.shade = *shade)
+        }
+        (Some("material"), Value::Text(id)) => {
+            let picked = Material::ALL.into_iter().find(|one| one.id() == id.as_ref());
+            picked.map(|material| settings.put_on(material))
         }
         (Some(ACCENT), Value::Text(text)) => read_color(text).map(|color| settings.accent = color),
         (Some(BASE), Value::Text(text)) => read_color(text).map(|color| settings.base = color),

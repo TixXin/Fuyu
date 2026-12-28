@@ -8,6 +8,7 @@ use app_shell_core::{
 };
 use gpui::{AnyElement, App, AppContext, Bounds, Context, Entity, IntoElement, Pixels, Point, SharedString, Size, Styled, Window, canvas, point, px, size};
 
+pub use super::dim::{Backing, material_picture};
 use super::{Face, Island, Room};
 use crate::{
     bar::{BarLayout, offer, original},

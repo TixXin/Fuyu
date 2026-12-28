@@ -22,11 +22,11 @@ use app_kit::{
     unit,
 };
 use app_shell_native::wallpaper::{self, Picture};
-use app_shell_core::bar::items::Placement;
-use app_shell_ui::{BarFrame, Island};
+use app_shell_core::{bar::items::Placement, open::dim::SeeThrough, settings::Material};
+use app_shell_ui::{Backing, BarFrame, Island, material_picture};
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, Entity, ImageFrame, InteractiveElement, IntoElement,
-    ParentElement, Pixels, RenderImage, SharedString, StatefulInteractiveElement, Styled, Task, Window,
+    ParentElement, Pixels, Point, RenderImage, SharedString, StatefulInteractiveElement, Styled, Task, Window,
     canvas, prelude::FluentBuilder, div, px,
 };
 
@@ -46,6 +46,7 @@ const LONGEST: u32 = 2048;
 pub(super) struct Stage {
     island: Option<Entity<Island>>,
     wall: Wall,
+    mists: Vec<(Material, Arc<RenderImage>)>,
     _reading: Task<()>,
     order: Entity<GroupOrder>,
     tabs: tabs::Tabs,
@@ -119,7 +120,7 @@ impl Stage {
             (Wall::Coming, Self::wallpaper(cx))
         };
         Self {
-            island, wall, order, tabs: tabs::Tabs::new(window, cx), _reading: reading,
+            island, wall, mists: Vec::new(), order, tabs: tabs::Tabs::new(window, cx), _reading: reading,
             board: Board::default(),
             measured: None,
             drag: None,
@@ -145,18 +146,33 @@ impl Stage {
     fn wallpaper(cx: &mut Context<FreshSettings>) -> Task<()> {
         let file = wallpaper::file();
         cx.spawn(async move |this, cx| {
-            let read = move || image(wallpaper::read(&file?, LONGEST)?);
-            let wall = cx.background_spawn(async move { read() }).await;
+            let (wall, mists) = cx.background_spawn(async move {
+                let Some(file) = file else { return (None, Vec::new()) };
+                let wall = wallpaper::read(&file, LONGEST).and_then(image);
+                (wall, Material::ALL.into_iter().filter_map(|one| Some((one, material_picture(&file, one)?))).collect())
+            }).await;
             let _ = this.update(cx, |this: &mut FreshSettings, cx| {
                 this.stage.wall = wall.map_or(Wall::Drawn, Wall::Picture);
+                this.stage.mists = mists;
                 cx.notify();
             });
         })
     }
 
+    pub(super) fn wall_picture(&self) -> Option<Arc<RenderImage>> {
+        if let Wall::Picture(image) = &self.wall { Some(Arc::clone(image)) } else { None }
+    }
+
+    pub(super) fn mist(&self, material: Material) -> Option<Arc<RenderImage>> {
+        self.mists.iter().find(|(one, _)| *one == material).map(|(_, image)| Arc::clone(image))
+    }
+
     pub(super) fn let_go(&mut self, cx: &mut App) {
         self.pending = None;
         self.preview(None, cx);
+        for (_, image) in std::mem::take(&mut self.mists) {
+            cx.drop_image(image, None);
+        }
         if let Wall::Picture(image) = std::mem::take(&mut self.wall) {
             cx.drop_image(image, None);
         }
@@ -174,10 +190,16 @@ impl FreshSettings {
         let Some(island) = &self.stage.island else { return card };
         let is_open = island.read(cx).is_open();
         let drawn = island.clone();
+        let seen = SeeThrough { idle: None, island: 1.0, ..self.picture_look().see_through() };
+        let mist = self.stage.mist(seen.material);
         let foot = DeskCard::FOOT * f32::from(window.rem_size()) / 16.0;
         card = card.picture(self.picture_theme(cx), move |size, _, cx| {
             let room = (f32::from(size.width), (f32::from(size.height) - foot).max(0.0));
-            drawn.update(cx, |island, cx| island.draw_picture_in(room, cx));
+            let backing = mist.clone().map(|image| Backing { image, whole: Bounds::new(Point::default(), size) });
+            drawn.update(cx, |island, cx| {
+                island.wear_picture(seen, backing, cx);
+                island.draw_picture_in(room, cx);
+            });
             div().w_full().h(px(room.1)).child(drawn.clone()).into_any_element()
         });
         let Some(at) = island.read(cx).outline_drawn() else { return card };
@@ -185,7 +207,7 @@ impl FreshSettings {
         let word = if is_open { Word::StagePressToClose } else { Word::StagePressToOpen };
         let is_sizing = matches!(self.at.as_ref(), pages::BAR | pages::OPEN_PANEL);
         let caption = if let Some(tried) = self.tried {
-            crate::row::say(tried.name, lang)
+            tried.name(lang)
         } else if is_sizing {
             format!("{} · {} · {}", self.size_said(is_open, at, cx), Word::StagePull.text(lang), word.text(lang)).into()
         } else {

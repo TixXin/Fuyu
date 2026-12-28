@@ -13,6 +13,7 @@ use std::{
 
 use app_kernel::Preferences;
 use app_kit::{Assets, Lang, Spec, Theme, input::{EditorFocus, editor_focus}, install};
+use app_shell_core::settings::Material;
 use app_shell_settings::{FreshSettings, OpenFresh, Source};
 use fuyu_api::PluginRuntime;
 use gpui::{App, AppContext, Application, AsyncApp, BgraImage, InputEvent, KeyUpEvent, QuitMode, WindowHandle, px, size};
@@ -122,6 +123,9 @@ fn target(shot: Shot, source: &Demo) -> Done<String> {
     if shot.page == "secrets" {
         return Ok("plugin:demo/more-10".to_owned());
     }
+    if shot.page.starts_with("look") {
+        return Ok("look".to_owned());
+    }
     let runtime = match shot.page {
         "node" => PluginRuntime::Node,
         "rust" | "changed" | "search" => PluginRuntime::Rust,
@@ -148,11 +152,16 @@ async fn capture(shot: Shot, kept: Preferences, bar: Preferences, cx: &mut Async
     }
     let samples = if shot.page.starts_with("home") {
         items::setup(&mut source, shot.page, &bar)
-    } else if matches!(shot.page, "look" | "text" | "bar" | "panel" | "motion" | "behavior") {
+    } else if shot.page.starts_with("look") || matches!(shot.page, "text" | "bar" | "panel" | "motion" | "behavior") {
         items::setup(&mut source, "rich", &bar)
     } else {
         Vec::new()
     };
+    if let Some(id) = shot.page.strip_prefix("look-") {
+        let mut look = source.look().0;
+        look.put_on(Material::ALL.into_iter().find(|one| one.id() == id).ok_or("material")?);
+        source.set_look(&look)?;
+    }
     let source = Arc::new(source);
     let target = (!shot.find).then(|| target(shot, &source)).transpose()?;
     let prefs = kept.clone();

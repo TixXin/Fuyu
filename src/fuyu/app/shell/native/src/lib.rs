@@ -28,7 +28,7 @@ pub use glide::{Edges, Pace, Still};
 pub use glide::Glider;
 #[cfg(target_os = "macos")]
 pub use mac::{Glider, haptic, menu, space};
-pub use panel::{Kind, Moment, Press, Tint, Told};
+pub use panel::{Glazing, Kind, Moment, Press, Told};
 pub use rules::{focus::Reason, front::{Front, FrontApp, FrontKind, OpenApp}, fullscreen::Fullscreen, topmost::Note};
 pub use screen::{Pixels, Point, Screen, Spot, nearest};
 pub use shape::Outline;

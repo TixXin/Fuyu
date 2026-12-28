@@ -7,7 +7,9 @@ use std::{
 use app_kit::Lang;
 use app_shell_core::{
     arbiter::desk::{Desk, Wishes},
-    settings::IslandSettings,
+    open::session::OpenedBy,
+    place::Position,
+    settings::{IslandSettings, LookSettings, Material},
 };
 use app_shell_native::{Moment, Signals};
 use app_shell_ui::{Island, OpenIsland, open as open_island};
@@ -71,7 +73,7 @@ async fn walk(island: &WindowHandle<Island>, fake: &Fake, cx: &mut AsyncApp) -> 
     Ok(())
 }
 
-pub async fn open(lang: Lang, tour: bool, cx: &mut AsyncApp) -> Done<()> {
+async fn start(lang: Lang, position: Option<Position>, cx: &mut AsyncApp) -> Done<(WindowHandle<Island>, Rc<Fake>)> {
     let now = u64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis())?;
     let shown: Rc<RefCell<Option<WindowHandle<Island>>>> = Rc::default();
     let (reached, app) = (Rc::clone(&shown), cx.clone());
@@ -87,6 +89,7 @@ pub async fn open(lang: Lang, tour: bool, cx: &mut AsyncApp) -> Done<()> {
     });
     let signals = Signals::listen(Rc::clone(&told))?;
     let fake = cx.update(|cx| Fake::new(lang, now, cx));
+    fake.position.set(position);
     let asked = OpenIsland {
         host: fake.clone(),
         settings: IslandSettings::default(),
@@ -101,6 +104,32 @@ pub async fn open(lang: Lang, tour: bool, cx: &mut AsyncApp) -> Done<()> {
         island.set_headers(fake.headers(), cx);
         island.set_trail(fake.trail(false), cx);
     })?;
+    Ok((island, fake))
+}
+
+const ASIDE: i32 = 60;
+const DOWN: i32 = 260;
+const HOLD: Duration = Duration::from_secs(2);
+
+pub async fn materials(lang: Lang, cx: &mut AsyncApp) -> Done<()> {
+    let (island, _) = start(lang, Some(Position::at(ASIDE, DOWN)), cx).await?;
+    for material in Material::ALL {
+        println!("{}", material.id());
+        let mut look = LookSettings::default();
+        look.put_on(material);
+        island.update(cx, |island, window, cx| island.set_see_through(look.see_through(), window, cx))?;
+        cx.background_executor().timer(HOLD).await;
+        island.update(cx, |island, window, cx| island.unfold(OpenedBy::Click, window, cx))?;
+        cx.background_executor().timer(HOLD).await;
+        island.update(cx, |island, window, cx| island.fold(window, cx))?;
+    }
+    cx.background_executor().timer(HOLD).await;
+    cx.update(|cx| cx.quit());
+    Ok(())
+}
+
+pub async fn open(lang: Lang, tour: bool, cx: &mut AsyncApp) -> Done<()> {
+    let (island, fake) = start(lang, None, cx).await?;
     if tour {
         return walk(&island, &fake, cx).await;
     }

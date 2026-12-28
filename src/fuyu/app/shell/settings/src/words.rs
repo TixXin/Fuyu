@@ -197,6 +197,8 @@ words! {
     PartnerOff: "停着。打开它，两个就能一起用", "Off. Turn it on to use them together";
     PartnerNone: "还没装能提供它的插件", "No installed plugin provides it";
     Themes: "配色", "Colors";
+    Materials: "材质", "Material";
+    MaterialsTip: "岛的底是实的，还是透出后面", "Whether the island is solid or shows what is behind it";
     ThemesTip: "鼠标停上去先试穿，点一下换上", "Point at one to try it on, click to wear it";
     ThemesOwn: "现在是你自己调的", "Now showing your own mix";
     TabBackup: "备份", "Backups";

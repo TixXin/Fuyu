@@ -25,7 +25,7 @@ mod page_return;
 mod peek;
 mod paging;
 mod picture;
-pub use picture::{PictureSize, PictureSpots, wear_size};
+pub use picture::{Backing, PictureSize, PictureSpots, material_picture, wear_size};
 mod reading;
 mod resize;
 mod said;

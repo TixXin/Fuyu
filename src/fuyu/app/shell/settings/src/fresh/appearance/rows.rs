@@ -2,10 +2,11 @@ use app_kit::{
     Tone,
     form::{Control, Field, Section},
 };
+use app_shell_core::settings::Material;
 use gpui::SharedString;
 
 use super::{Lang, Page, Snapshot, Word, ACCENT, FONT, FOLLOW, IDLE, RELOAD, SECONDS, TARGET, blocked_by};
-use crate::{fresh::pages::{TEXT, is_text}, LookError, LookSnapshot, row::say};
+use crate::{fresh::pages::{TEXT, is_text}, LookError, LookSnapshot, look, row::say};
 
 const SCALE: &str = "look/font_scale";
 const SHADE: &str = "look/shade";
@@ -54,7 +55,7 @@ fn grouped(snapshot: &LookSnapshot, fonts: &[String], lang: Lang) -> Vec<Section
                     }
                     colors.fields.push(field);
                 }
-                "look/opacity" | "look/island_opacity" | IDLE | SECONDS | TARGET => {
+                "look/material" | "look/opacity" | "look/island_opacity" | IDLE | SECONDS | TARGET => {
                     match key.as_ref() {
                         SECONDS => field.title = Word::LookDelay.shared(lang),
                         TARGET => field.title = Word::LookTarget.shared(lang),
@@ -138,8 +139,8 @@ impl Snapshot {
 }
 
 impl Page {
-    pub(in crate::fresh) fn sections(&self, look: &Snapshot, page: &str, lang: Lang) -> Vec<Section> {
-        let snapshot = match &look.raw {
+    pub(in crate::fresh) fn sections(&self, shown: &Snapshot, page: &str, lang: Lang) -> Vec<Section> {
+        let snapshot = match &shown.raw {
             Ok(snapshot) => snapshot,
             Err(error) => {
                 let title = match error {
@@ -152,7 +153,13 @@ impl Page {
         };
         let fonts = self.fonts.as_deref().unwrap_or_default();
         let mut groups = on_page(grouped(snapshot, fonts, lang), page);
+        let is_solid = snapshot.settings().material() == Material::Solid;
         for group in &mut groups {
+            group.fields.retain(|field| match field.key.as_ref() {
+                look::MATERIAL => false,
+                "look/opacity" => !is_solid || !field.blocked.is_empty(),
+                _ => true,
+            });
             idle_details(group, snapshot, lang);
             for field in &mut group.fields {
                 if !field.blocked.is_empty() {
@@ -162,14 +169,14 @@ impl Page {
                 }
                 gate(field, snapshot, lang);
                 match field.key.as_ref() {
-                    SHADE if look.shown.base.is_some() => field.help = Word::LookOverride.shared(lang),
+                    SHADE if shown.shown.base.is_some() => field.help = Word::LookOverride.shared(lang),
                     FONT if self.fonts.is_none() => field.blocked = Word::ReadingSetting.shared(lang),
                     FONT => {
-                        if let Some(name) = &look.shown.font && !fonts.contains(name) {
+                        if let Some(name) = &shown.shown.font && !fonts.contains(name) {
                             field.help = Word::LookFontMissing.text(lang).replace("{}", name).into();
                         }
                     }
-                    FOLLOW if look.shown.accent_from_system && self.comfort.is_some_and(|c| c.accent.is_none()) => {
+                    FOLLOW if shown.shown.accent_from_system && self.comfort.is_some_and(|c| c.accent.is_none()) => {
                         field.help = Word::LookAccentFallback.shared(lang);
                     }
                     "look/opacity" if self.comfort.is_some_and(|c| c.less_see_through) => {
