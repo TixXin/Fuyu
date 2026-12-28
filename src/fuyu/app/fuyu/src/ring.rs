@@ -431,7 +431,7 @@ impl Host for Desktop {
     }
 
     fn card_key_status(&self, target: &app_shell_ui::CardKeyTarget) -> Option<app_shell_ui::CardKeyStatus> {
-        self.card_keys.status(target)
+        self.card_keys.island_status(target)
     }
 
     fn card_key_changes(&self) -> app_shell_ui::CardKeyChanges {

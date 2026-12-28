@@ -11,6 +11,9 @@ use gpui::{AnyElement, IntoElement, Pixels, Size, TestAppContext, Window, Window
 
 use super::*;
 
+mod desktop;
+use desktop::Feedback;
+
 const YES: &str = "Ctrl+Alt+Y";
 const NO: &str = "Ctrl+Alt+N";
 
@@ -171,26 +174,55 @@ fn queued_hits_keep_their_press_time_and_target_across_edits(cx: &mut TestAppCon
     cards.start();
     let original = cards.show(cx, "a", &[YES, NO]);
     cx.run_until_parked();
+    let mut feedback = Feedback::new(&cards);
     let on = cards.keyboard.on(YES);
     let before = Instant::now();
     on(Press::Down);
     let after = Instant::now();
+    feedback.check(&original, Registered, Registered);
+    let batch = cards.host.targets.borrow().clone();
+    feedback.repeat(cx, &batch);
+    feedback.check(&original, Registered, Registered);
+    feedback.quiet();
     let edited = cards.show(cx, "b", &[YES, NO]);
     assert!(original != edited);
+    let other_key = cards.host.targets.borrow()[1].clone();
+    feedback.changed();
+    feedback.gone(&original);
+    feedback.check(&edited, Registered, Pending);
+    feedback.check(&other_key, Registered, Registered);
     on(Press::Down);
+    feedback.repeat(cx, &[other_key.clone(), edited.clone(), edited.clone()]);
+    feedback.check(&edited, Registered, Pending);
+    feedback.quiet();
     let at = cards.hit(&original);
     assert!((before..=after).contains(&at));
     assert!(cards.inbox.try_recv().is_err());
+    cards.keyboard.on(NO)(Press::Down);
+    cards.keyboard.on(NO)(Press::Up);
+    cards.hit(&other_key);
+    feedback.check(&edited, Registered, Pending);
+    feedback.quiet();
     on(Press::Up);
+    feedback.changed();
+    feedback.check(&edited, Registered, Registered);
+    assert!(cards.inbox.try_recv().is_err());
     on(Press::Down);
     cards.hit(&edited);
+    feedback.quiet();
     let other = cards.show(cx, "c", &["Control+Option+y"]);
     cx.run_until_parked();
+    feedback.changed();
+    feedback.check(&other, Registered, Pending);
     cards.keyboard.on(YES)(Press::Down);
     assert!(cards.inbox.try_recv().is_err());
+    feedback.quiet();
     cards.keyboard.on(YES)(Press::Up);
+    feedback.changed();
+    feedback.check(&other, Registered, Registered);
     cards.keyboard.on(YES)(Press::Down);
     cards.hit(&other);
+    feedback.quiet();
     assert!(cards.inbox.try_recv().is_err());
 }
 
@@ -252,26 +284,51 @@ fn a_missing_release_does_not_keep_a_global_key_or_rearm_it(cx: &mut TestAppCont
     cards.start();
     let first = cards.show(cx, "a", &[YES]);
     cx.run_until_parked();
+    let mut feedback = Feedback::new(&cards);
+    let (send, released) = mpsc::channel();
+    cards.host.keys.on_release(move || { _ = send.send(()); });
     let stale = cards.keyboard.on(YES);
     stale(Press::Down);
+    feedback.check(&first, Registered, Registered);
+    feedback.quiet();
     cards.hit(&first);
     cards.hide(cx);
     cx.run_until_parked();
     assert_eq!(cards.host.keys.status(&first), None);
+    feedback.gone(&first);
+    feedback.changed();
+    assert!(released.try_recv().is_err());
     cx.executor().advance_clock(RELEASE_WAIT);
     cx.run_until_parked();
     assert!(cards.keyboard.held().is_empty());
+    assert!(!cards.host.keys.holds(YES));
+    assert_eq!(released.try_recv(), Ok(()));
+    feedback.quiet();
     cards.island.update(cx, |island, window, cx| island.show(true, window, cx)).unwrap();
     cx.run_until_parked();
     let back = cards.host.targets.borrow()[0].clone();
     assert_eq!(cards.host.keys.status(&back), Some(Registered));
+    feedback.changed();
+    feedback.gone(&first);
+    feedback.check(&back, Registered, Pending);
+    feedback.repeat(cx, std::slice::from_ref(&back));
+    feedback.quiet();
     let on = cards.keyboard.on(YES);
     stale(Press::Up);
+    feedback.check(&back, Registered, Pending);
     on(Press::Down);
+    feedback.check(&back, Registered, Pending);
+    feedback.quiet();
     assert!(cards.inbox.try_recv().is_err());
     on(Press::Up);
+    feedback.changed();
+    feedback.check(&back, Registered, Registered);
+    assert!(cards.inbox.try_recv().is_err());
     on(Press::Down);
     cards.hit(&back);
+    feedback.quiet();
+    assert!(cards.inbox.try_recv().is_err());
+    assert!(released.try_recv().is_err());
 }
 
 fn pending_claim(cards: &Cards) -> (OnPress, impl FnOnce(Result<()>)) {
@@ -355,21 +412,32 @@ fn a_registration_finishing_after_replacement_cannot_press_for_either_card(cx: &
     let mut cards = Cards::new(cx);
     let first = cards.show(cx, "a", &[YES]);
     let (old, finish) = pending_claim(&cards);
+    let mut feedback = Feedback::new(&cards);
     assert_eq!(cards.host.keys.status(&first), Some(Pending));
+    feedback.check(&first, Pending, Pending);
     old(Press::Down);
     old(Press::Up);
+    feedback.quiet();
     assert!(cards.hotkeys.bind("command", "other", YES, false, || {}).is_err());
     let second = cards.show(cx, "b", &[YES]);
     cx.run_until_parked();
     assert_eq!(cards.host.keys.status(&first), None);
     assert_eq!(cards.host.keys.status(&second), Some(Pending));
+    feedback.changed();
+    feedback.gone(&first);
+    feedback.check(&second, Pending, Pending);
     finish(Ok(()));
     assert_eq!(cards.host.keys.status(&first), None);
     assert_eq!(cards.host.keys.status(&second), Some(Registered));
+    feedback.changed();
+    feedback.gone(&first);
+    feedback.check(&second, Registered, Registered);
     old(Press::Down);
+    feedback.quiet();
     assert!(cards.inbox.try_recv().is_err());
     cards.keyboard.on(YES)(Press::Down);
     cards.hit(&second);
+    assert!(cards.inbox.try_recv().is_err());
 }
 
 #[gpui::test]
@@ -539,6 +607,7 @@ fn a_conflict_while_down_keeps_the_queued_hit_and_waits_for_release(cx: &mut Tes
     cards.start();
     let original = cards.show(cx, "a", &[YES]);
     cx.run_until_parked();
+    let mut feedback = Feedback::new(&cards);
     let old = cards.keyboard.on(YES);
     let before = Instant::now();
     old(Press::Down);
@@ -547,21 +616,40 @@ fn a_conflict_while_down_keeps_the_queued_hit_and_waits_for_release(cx: &mut Tes
     cx.run_until_parked();
     assert_eq!(cards.host.keys.status(&original), None);
     assert_eq!(cards.host.keys.status(&conflict), Some(Conflict));
+    feedback.changed();
+    feedback.gone(&original);
+    feedback.check(&conflict, Conflict, Conflict);
+    let alias = cards.show(cx, "aliases", &[YES, "Control+Option+y"]);
+    cx.run_until_parked();
+    feedback.changed();
+    feedback.gone(&conflict);
+    for target in cards.host.targets.borrow().iter() {
+        feedback.check(target, Conflict, Conflict);
+    }
     assert_eq!(cards.keyboard.held(), [Accelerator::parse(YES).unwrap()]);
     old(Press::Down);
+    feedback.quiet();
     let restored = cards.show(cx, "c", &["Control+Option+y"]);
     cx.run_until_parked();
     assert_eq!(cards.host.keys.status(&restored), Some(Pending));
+    feedback.changed();
+    feedback.gone(&alias);
+    feedback.check(&restored, Pending, Pending);
     cards.keyboard.on(YES)(Press::Down);
     assert!((before..=after).contains(&cards.hit(&original)));
     assert!(cards.inbox.try_recv().is_err());
+    feedback.quiet();
     old(Press::Up);
     cx.run_until_parked();
     assert_eq!(cards.host.keys.status(&restored), Some(Registered));
+    feedback.changed();
+    feedback.check(&restored, Registered, Registered);
     old(Press::Down);
+    feedback.quiet();
     assert!(cards.inbox.try_recv().is_err());
     cards.keyboard.on(YES)(Press::Down);
     cards.hit(&restored);
+    assert!(cards.inbox.try_recv().is_err());
 }
 
 #[gpui::test]
@@ -570,7 +658,10 @@ fn consecutive_cards_can_each_use_the_same_key(cx: &mut TestAppContext) {
     cards.start();
     let first = cards.show(cx, "a", &[YES]);
     cx.run_until_parked();
+    let mut feedback = Feedback::new(&cards);
     cards.keyboard.on(YES)(Press::Down);
+    feedback.check(&first, Registered, Registered);
+    feedback.quiet();
     let mut next = Cards::banner("b", &[YES]);
     next.plugin = "other".into();
     cards.offer(cx, next);
@@ -579,13 +670,22 @@ fn consecutive_cards_can_each_use_the_same_key(cx: &mut TestAppContext) {
     assert!(first != second);
     assert_eq!(cards.host.keys.status(&first), None);
     assert_eq!(cards.host.keys.status(&second), Some(Registered));
+    feedback.changed();
+    feedback.gone(&first);
+    feedback.check(&second, Registered, Pending);
     cx.run_until_parked();
     cards.keyboard.on(YES)(Press::Down);
     cards.hit(&first);
     assert!(cards.inbox.try_recv().is_err());
+    feedback.quiet();
     cards.keyboard.on(YES)(Press::Up);
+    feedback.changed();
+    feedback.check(&second, Registered, Registered);
+    assert!(cards.inbox.try_recv().is_err());
     cards.keyboard.on(YES)(Press::Down);
     cards.hit(&second);
+    feedback.quiet();
+    assert!(cards.inbox.try_recv().is_err());
 }
 
 const HELD: [(&str, &[&str], &str); 4] = [

@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, hash_map::Entry},
     sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
     time::{Duration, Instant},
 };
@@ -34,7 +34,7 @@ struct State {
     statuses: HashMap<CardKeyTarget, CardKeyStatus>,
     held: HashMap<Accelerator, Registration>,
     releasing: HashSet<Accelerator>,
-    down: HashSet<Accelerator>,
+    down: HashMap<Accelerator, Instant>,
     dirty: bool,
     working: bool,
 }
@@ -43,6 +43,18 @@ impl State {
     fn set_status(&mut self, target: &CardKeyTarget, status: CardKeyStatus) -> bool {
         let Some(current) = self.statuses.get_mut(target) else { return false };
         std::mem::replace(current, status) != status
+    }
+
+    fn island_status(&self, key: Accelerator, target: &CardKeyTarget) -> Option<CardKeyStatus> {
+        let status = *self.statuses.get(target)?;
+        if status != CardKeyStatus::Registered {
+            return Some(status);
+        }
+        let slot = self.held.get(&key).filter(|slot| slot.target.as_ref() == Some(target))?;
+        if slot.ready.is_none() || slot.waiting_for_release(self.down.get(&key).copied()) {
+            return Some(CardKeyStatus::Pending);
+        }
+        Some(status)
     }
 }
 
@@ -53,8 +65,18 @@ struct Registration {
     release: Option<oneshot::Sender<()>>,
 }
 
+impl Registration {
+    fn waiting_for_release(&self, down: Option<Instant>) -> bool {
+        self.target.is_some() && matches!((down, self.ready), (Some(at), Some(start)) if at <= start)
+    }
+}
+
 pub fn registered(key: &str) -> String {
     Keys::system_wide(key).accelerator().unwrap_or_else(|| key.to_owned())
+}
+
+fn accelerator(key: &str) -> Option<Accelerator> {
+    Accelerator::parse(&registered(key))
 }
 
 impl CardKeys {
@@ -67,6 +89,11 @@ impl CardKeys {
 
     pub fn status(&self, target: &CardKeyTarget) -> Option<CardKeyStatus> {
         self.state().statuses.get(target).copied()
+    }
+
+    pub fn island_status(&self, target: &CardKeyTarget) -> Option<CardKeyStatus> {
+        let Some(key) = accelerator(target.key()) else { return self.status(target) };
+        self.state().island_status(key, target)
     }
 
     pub fn changes(&self) -> CardKeyChanges {
@@ -87,7 +114,7 @@ impl CardKeys {
     }
 
     pub fn holds(&self, shortcut: &str) -> bool {
-        let Some(key) = Accelerator::parse(&registered(shortcut)) else { return false };
+        let Some(key) = accelerator(shortcut) else { return false };
         let state = self.state();
         state.held.contains_key(&key) || state.releasing.contains(&key)
     }
@@ -108,7 +135,7 @@ impl CardKeys {
             if statuses.contains_key(target) {
                 continue;
             }
-            let Some(key) = Accelerator::parse(&registered(target.key())) else {
+            let Some(key) = accelerator(target.key()) else {
                 statuses.insert(target.clone(), CardKeyStatus::Invalid);
                 continue;
             };
@@ -148,7 +175,7 @@ impl CardKeys {
                     }
                 }
                 slot.target = None;
-                if down.contains(&key) {
+                if down.contains_key(&key) {
                     let (send, released) = oneshot::channel();
                     slot.release = Some(send);
                     waits.push((key, Arc::clone(&slot.token), released));
@@ -259,6 +286,7 @@ impl CardKeys {
         let label = key.label();
         let bound = hotkeys.bind_edges(OWNER, &label, on);
         let mut state = self.state();
+        let before = state.island_status(key, &target);
         let Some(slot) = state.held.get_mut(&key).filter(|slot| Arc::ptr_eq(&slot.token, &token)) else { return };
         let current = slot.target.as_ref() == Some(&target);
         let (status, failed) = if bound.is_ok() {
@@ -269,7 +297,8 @@ impl CardKeys {
         } else {
             (CardKeyStatus::Unavailable, state.held.remove(&key))
         };
-        let changed = current && state.set_status(&target, status);
+        let changed = current && state.set_status(&target, status)
+            && state.island_status(key, &target) != before;
         drop(state);
         drop(failed);
         self.notify(changed);
@@ -284,16 +313,24 @@ impl CardKeys {
         let Some(slot) = held.get_mut(&key).filter(|slot| Arc::ptr_eq(&slot.token, token)) else { return };
         match press {
             Press::Up => {
-                down.remove(&key);
+                let changed = slot.waiting_for_release(down.remove(&key));
                 let release = slot.release.take();
                 drop(state);
+                self.notify(changed);
                 if let Some(release) = release {
                     _ = release.send(());
                 }
             }
             Press::Down => {
                 let Some(target) = &slot.target else { return };
-                if !down.insert(key) || slot.ready.is_none_or(|start| at <= start) {
+                let Entry::Vacant(first) = down.entry(key) else { return };
+                first.insert(at);
+                if slot.ready.is_none() {
+                    return;
+                }
+                if slot.waiting_for_release(Some(at)) {
+                    drop(state);
+                    self.notify(true);
                     return;
                 }
                 let hit = Event::CardKey(target.clone(), at);
