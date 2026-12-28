@@ -175,11 +175,14 @@ impl Unit {
             }
             Outbound::Put { surface, content } => {
                 let by_user = self.user_at.is_some_and(is_fresh);
-                match self
-                    .shared
-                    .board
-                    .put(&self.id, &surface, content.into(), self.run, by_user)
-                {
+                let board = &self.shared.board;
+                let placed = if surface.point == fuyu_api::Point::Banner {
+                    let owner = self.package.as_ref().map(Arc::downgrade).unwrap_or_default();
+                    board.put_from(&self.id, &surface, content.into(), self.run, by_user, owner)
+                } else {
+                    board.put(&self.id, &surface, content.into(), self.run, by_user)
+                };
+                match placed {
                     Ok(before) => {
                         if let Some(revision) = before {
                             self.banner_unavailable(&surface, revision);
@@ -453,6 +456,129 @@ impl Unit {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::{Phase, pump::tests::setup};
+    use crate::{AnswerOutcome::*, AnswerTicket, Kernel, Running, lock};
+    use fuyu_api::{Closed, Point, PluginRuntime::{Node, Rust}, Surface, raw};
+
+    fn post(unit: &mut Unit) -> u64 {
+        let card = view::Banner::new().with_title("纸船".into())
+            .with_buttons(vec![
+                view::button("蓝").on("blue").seals("paper"),
+                view::button("灰").on("grey").disabled(true),
+                view::button("绿").on("green").busy(true),
+            ]);
+        unit.obey(Outbound::Put {
+            surface: Surface::new(Point::Banner, "paper"), content: raw(&card).unwrap(),
+        });
+        unit.shared.board.at(Point::Banner)[0].revision
+    }
+
+    fn press(k: &Kernel, unit: &Unit, revision: u64) -> AnswerTicket {
+        k.press_banner(&unit.id, "paper", revision, view::Action::of(&"blue"), "paper".into())
+    }
+
+    #[tokio::test]
+    async fn only_the_paired_acted_close_can_precede_admission_without_cancelling_a_press() {
+        for why in [Closed::Acted, Closed::Withdrawn, Closed::HandedBack, Closed::Dismissed] {
+            let (k, mut u, mut rx) = setup(Rust);
+            let rev = post(&mut u);
+            for color in ["grey", "green", "blue"] {
+                let invalid = k.press_banner(&u.id, "paper", rev, view::Action::of(&color), String::new());
+                assert_eq!(invalid.outcome(), Stale);
+            }
+            let ticket = press(&k, &u, rev);
+            let other = k.answer_ticket(&u.id, "paper", rev, 0);
+            other.submit();
+            assert_eq!(other.outcome(), NotQueued);
+            k.finish_banner(&u.id, "paper", rev, why);
+            assert_eq!(press(&k, &u, rev).outcome(), Stale);
+            let next = post(&mut u);
+            u.hear(rx.try_recv().unwrap()).await;
+            let accepted = why == Closed::Acted;
+            assert_eq!(ticket.outcome(), if accepted { Queued } else { Stale });
+            assert_eq!((u.queue.len(), u.user_at.is_some()), (usize::from(accepted), accepted));
+            assert!(k.take_banner_action(&u.id, "paper", next));
+        }
+    }
+
+    #[tokio::test]
+    async fn replacing_before_or_after_the_press_never_spends_the_new_answer() {
+        for before in [false, true] {
+            let (k, mut u, mut rx) = setup(Node);
+            let old = post(&mut u);
+            let a = u.package.clone().unwrap();
+            let replace = |u: &mut Unit| {
+                let b = Arc::new((*a).clone());
+                lock(&k.0.book).packages.insert(u.id.clone(), b.clone());
+                u.package = Some(b);
+            };
+            if before { replace(&mut u); }
+            let stale = press(&k, &u, old);
+            k.finish_banner(&u.id, "paper", old, Closed::Acted);
+            if !before { replace(&mut u); }
+            let next = post(&mut u);
+            u.hear(rx.try_recv().unwrap()).await;
+            assert_eq!((stale.outcome(), u.user_at, u.unopened, u.queue.len()), (Stale, None, true, 0));
+            assert_eq!(press(&k, &u, old).outcome(), Stale);
+            assert_eq!(press(&k, &u, next).outcome(), Unknown);
+        }
+    }
+
+    #[derive(Default)]
+    struct Recorder(std::sync::Mutex<Vec<Inbound>>);
+
+    impl Running for Recorder {
+        fn stop(&self) {}
+        fn turn(&self, _: u32, batch: Vec<u8>) {
+            lock(&self.0).extend(serde_json::from_slice::<Vec<Inbound>>(&batch).unwrap());
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_full_batch_keeps_the_press_only_for_the_original_package() {
+        for replaced in [true, false] {
+            let (k, mut u, mut rx) = setup(Rust);
+            let rev = post(&mut u);
+            let pressed = Instant::now();
+            let ticket = press(&k, &u, rev);
+            u.hear(rx.try_recv().unwrap()).await;
+            assert_eq!(ticket.outcome(), Queued);
+            k.finish_banner(&u.id, "paper", rev, Closed::Acted);
+            let first = Arc::new(Recorder::default());
+            u.phase = Phase::Running;
+            u.copy = Some(first.clone());
+            for id in 0..256 {
+                u.say_first(&Inbound::Cancel { id });
+            }
+            u.pump();
+            assert_eq!((lock(&first.0).len(), u.queue.len()), (256, 1));
+            u.end_run(false).await;
+            let original = u.package.take().unwrap();
+            let new = Arc::new((*original).clone());
+            u.package = Some(new.clone());
+            let next = Arc::new(Recorder::default());
+            u.copy = Some(next.clone());
+            if replaced {
+                lock(&k.0.book).packages.insert(u.id.clone(), new);
+                u.held = Some(Held::default());
+                u.accept();
+                assert_eq!(u.user_at, None);
+            } else {
+                u.package = Some(original);
+            }
+            u.pump();
+            assert!(u.queue.is_empty());
+            if replaced {
+                assert!(lock(&next.0).is_empty());
+            } else {
+                assert!(matches!(&lock(&next.0)[..], [Inbound::Act { act, .. }] if act.action == view::Action::of(&"blue")));
+                let cause = u.causes.of(Some(u.next));
+                assert_eq!(cause.by_user, Some(pressed));
+                let click = cause.by(&u.id).caller().click.unwrap();
+                assert!(click.take("paper") && !click.take("paper"));
+            }
+        }
+    }
 
     #[test]
     fn held_redraws_coalesce_and_data_cannot_outgrow_the_startup_budget() {

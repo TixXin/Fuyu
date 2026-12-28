@@ -3,7 +3,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, OnceLock, Weak},
 };
 
-use fuyu_api::{Closed, DeliveryState, Point, Surface};
+use fuyu_api::{Closed, DeliveryState, Point, Surface, view::{self, Action}};
 use serde_json::value::RawValue;
 use tokio::{sync::watch, time::Instant};
 
@@ -21,8 +21,9 @@ pub struct Placed {
 struct Stored {
     delivery: Option<DeliveryState>,
     acted: bool,
-    pending: Weak<()>,
+    pending: Weak<Reservation>,
     answer_owner: Weak<Package>,
+    presses: Box<[(Action, String)]>,
     content: Arc<RawValue>,
     revision: u64,
     run: u64,
@@ -55,13 +56,23 @@ struct Submission {
     shared: Weak<Shared>,
     key: (Arc<str>, Surface),
     revision: u64,
-    index: usize,
+    choice: AnswerChoice,
     receipt: OnceLock<watch::Receiver<AnswerOutcome>>,
+}
+
+pub(crate) enum AnswerChoice {
+    Button(usize),
+    Pressed((Action, String)),
+}
+
+#[derive(Default)]
+struct Reservation {
+    closed_as_acted: OnceLock<()>,
 }
 
 pub(crate) struct AnswerClaim {
     request: Arc<Submission>,
-    token: Arc<()>,
+    token: Arc<Reservation>,
     pub owner: Weak<Package>,
     pub pressed: Instant,
 }
@@ -88,12 +99,13 @@ impl Drop for PendingAnswer {
 
 pub(crate) struct Admission<'a> {
     table: MutexGuard<'a, Table>,
-    key: &'a (Arc<str>, Surface),
+    key: Option<&'a (Arc<str>, Surface)>,
 }
 
 impl Admission<'_> {
     pub fn queued(mut self) {
-        let item = self.table.all.get_mut(self.key).unwrap();
+        let Some(key) = self.key else { return };
+        let item = self.table.all.get_mut(key).unwrap();
         item.acted = true;
         item.pending = Weak::new();
     }
@@ -108,8 +120,8 @@ impl AnswerClaim {
         &self.request.key.1
     }
 
-    pub fn index(&self) -> usize {
-        self.request.index
+    pub fn choice(&self) -> &AnswerChoice {
+        &self.request.choice
     }
 
     pub fn content(&self, board: &Board) -> Option<Arc<RawValue>> {
@@ -126,8 +138,11 @@ impl AnswerClaim {
 
     pub fn admission<'a>(&'a self, board: &'a Board) -> Option<Admission<'a>> {
         let table = lock(&board.0);
+        if matches!(self.choice(), AnswerChoice::Pressed(_)) && self.token.closed_as_acted.get().is_some() {
+            return Some(Admission { table, key: None });
+        }
         let key = &self.request.key;
-        self.matches(table.all.get(key)?).then_some(Admission { table, key })
+        self.matches(table.all.get(key)?).then_some(Admission { table, key: Some(key) })
     }
 }
 
@@ -137,13 +152,37 @@ impl Stored {
     }
 }
 
+pub(crate) fn is_request(banner: &view::Banner) -> bool {
+    (banner.level == view::Level::Urgent && banner.content.is_some())
+        || banner.buttons.iter().any(|button| !button.seal.is_empty())
+}
+
+pub(crate) fn button_action(button: view::Button) -> Option<(Action, String)> {
+    (!button.disabled && !button.busy && !button.on.is_empty()).then_some((button.on, button.seal))
+}
+
+fn banner_presses(surface: &Surface, content: &RawValue) -> Box<[(Action, String)]> {
+    if surface.point != Point::Banner || content.get().len() > view::BYTE_LIMIT {
+        return Box::default();
+    }
+    let Ok(banner) = serde_json::from_str::<view::Banner>(content.get()) else { return Box::default() };
+    let body = !banner.on.is_empty() && !is_request(&banner);
+    banner.buttons.into_iter().filter_map(button_action)
+        .chain(body.then_some((banner.on, String::new())))
+        .collect()
+}
+
 impl AnswerTicket {
     pub(crate) fn new(shared: &Arc<Shared>, plugin: &str, id: &str, revision: u64, index: usize) -> Self {
+        Self::with_choice(shared, plugin, id, revision, AnswerChoice::Button(index))
+    }
+
+    fn with_choice(shared: &Arc<Shared>, plugin: &str, id: &str, revision: u64, choice: AnswerChoice) -> Self {
         Self(Arc::new(Submission {
             shared: Arc::downgrade(shared),
             key: (Arc::from(plugin), Surface::new(Point::Banner, id)),
             revision,
-            index,
+            choice,
             receipt: OnceLock::new(),
         }))
     }
@@ -176,10 +215,13 @@ impl AnswerTicket {
         if !item.available(self.0.revision) || item.answer_owner.strong_count() == 0 {
             return Err(Stale);
         }
+        if let AnswerChoice::Pressed(press) = &self.0.choice && !item.presses.contains(press) {
+            return Err(Stale);
+        }
         if item.pending.strong_count() != 0 {
             return Err(NotQueued);
         }
-        let token = Arc::new(());
+        let token = Arc::new(Reservation::default());
         item.pending = Arc::downgrade(&token);
         Ok(AnswerClaim {
             request: Arc::clone(&self.0),
@@ -236,6 +278,7 @@ impl Board {
         by_user: bool,
         answer_owner: Weak<Package>,
     ) -> Result<Option<u64>, (u64, String)> {
+        let presses = banner_presses(surface, &content);
         let mut table = lock(&self.0);
         let key = (Arc::clone(plugin), surface.clone());
         if surface.point == Point::Banner && !by_user
@@ -272,6 +315,7 @@ impl Board {
                 acted: false,
                 pending: Weak::new(),
                 answer_owner,
+                presses,
                 content,
                 revision,
                 run,
@@ -282,10 +326,18 @@ impl Board {
     }
 
     fn retire_banner(&self, plugin: &str, id: &str, revision: u64) -> Option<Stored> {
+        self.close_banner(plugin, id, revision, false)
+    }
+
+    fn close_banner(&self, plugin: &str, id: &str, revision: u64, acted: bool) -> Option<Stored> {
         let key = (Arc::<str>::from(plugin), Surface::new(Point::Banner, id));
         let mut table = lock(&self.0);
-        if table.all.get(&key)?.revision != revision {
+        let item = table.all.get(&key)?;
+        if item.revision != revision {
             return None;
+        }
+        if acted && item.available(revision) && let Some(token) = item.pending.upgrade() {
+            let _ = token.closed_as_acted.set(());
         }
         table.all.remove(&key)
     }
@@ -308,10 +360,14 @@ impl Board {
         surface: &Surface,
         content: &RawValue,
         run: u64,
+        package: Option<&Arc<Package>>,
     ) -> bool {
         let mut table = lock(&self.0);
         let there = table.all.get_mut(&(Arc::clone(plugin), surface.clone()));
-        let same = there.filter(|stored| stored.content.get() == content.get());
+        let same = there.filter(|stored| {
+            stored.content.get() == content.get()
+                && (stored.presses.is_empty() || package.is_some_and(|now| stored.answer_owner.ptr_eq(&Arc::downgrade(now))))
+        });
         same.map(|stored| stored.run = run).is_some()
     }
 
@@ -399,6 +455,13 @@ impl Kernel {
         self.0.send(plugin, Msg::Delivery { surface, revision, state });
     }
 
+    pub fn press_banner(&self, plugin: &str, id: &str, revision: u64, action: Action, seal: String) -> AnswerTicket {
+        let choice = AnswerChoice::Pressed((action, seal));
+        let ticket = AnswerTicket::with_choice(&self.0, plugin, id, revision, choice);
+        ticket.submit();
+        ticket
+    }
+
     pub fn take_banner_action(&self, plugin: &str, id: &str, revision: u64) -> bool {
         let key = (Arc::from(plugin), Surface::new(Point::Banner, id));
         let mut table = lock(&self.0.board.0);
@@ -411,7 +474,7 @@ impl Kernel {
     }
 
     pub fn finish_banner(&self, plugin: &str, id: &str, revision: u64, why: Closed) {
-        let Some(removed) = self.0.board.retire_banner(plugin, id, revision) else { return };
+        let Some(removed) = self.0.board.close_banner(plugin, id, revision, why == Closed::Acted) else { return };
         let surface = Surface::new(Point::Banner, id);
         if removed.delivery.is_none() {
             self.0.send(plugin, Msg::Delivery {
@@ -429,6 +492,119 @@ impl Kernel {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{AnswerOutcome::*, Patience, Status, Why, fake::{self, World}};
+    use fuyu_api::{Inbound, Outbound, raw};
+
+    const ID: &str = "@sample/paper";
+    const POINTS: &str = r#"points = [
+        { kind = "island.banner/v2", id = "fold", title = { zh = "折纸", en = "Fold" } },
+        { kind = "island.banner/v2", id = "keep", title = { zh = "留存", en = "Keep" } },
+    ]"#;
+
+    fn cards(ids: &'static [&'static str]) -> fake::Act {
+        fake::plain(&[], move |message, out| {
+            if matches!(message, Inbound::Start(_)) {
+                let card = view::Banner::new().with_title("纸船".into())
+                    .with_buttons(vec![view::button("蓝").on("blue").seals("paper")]);
+                for id in ids {
+                    out.said.push(Outbound::Put {
+                        surface: Surface::new(Point::Banner, *id), content: raw(&card).unwrap(),
+                    });
+                }
+            }
+            Ok(())
+        })
+    }
+
+    fn press(k: &Kernel, id: &str, revision: u64) -> AnswerTicket {
+        k.press_banner(ID, id, revision, Action::of(&"blue"), "paper".into())
+    }
+
+    fn answers(world: &World) -> Vec<String> {
+        lock(&world.fakes.heard).iter().filter_map(|(_, data)| {
+            match serde_json::from_str::<Inbound>(data).unwrap() {
+                Inbound::Act { surface, act, .. } if act.action == Action::of(&"blue") => Some(surface.id),
+                _ => None,
+            }
+        }).collect()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_identical_repost_gets_its_own_press_but_an_inherited_card_cannot_be_answered() {
+        for node in [false, true] {
+            let world = World::new();
+            world.fakes.script("a", || cards(&["fold", "keep"]));
+            world.fakes.script("b", || cards(&["fold"]));
+            world.install(ID, "a", POINTS).await;
+            world.up(ID).await;
+            let k = &world.kernel;
+            let old = k.banner_revision(ID, "fold").unwrap();
+            let kept = k.banner_revision(ID, "keep").unwrap();
+            let package = lock(&k.0.book).packages[ID].clone();
+            if node {
+                world.fakes.node.store(true, std::sync::atomic::Ordering::SeqCst);
+                let folder = world.package(ID, "1.0.0", "b", &format!("runtime = \"node\"\n{POINTS}"));
+                std::fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
+                k.install(folder, false, Patience::User).await.unwrap();
+            } else {
+                world.install(ID, "b", POINTS).await;
+            }
+            world.up(ID).await;
+            let fresh = k.banner_revision(ID, "fold").unwrap();
+            assert_ne!(old, fresh);
+            assert_eq!(k.banner_revision(ID, "keep"), Some(kept));
+            assert_eq!(press(k, "keep", kept).wait().await, Stale);
+            drop(package);
+            assert_eq!(press(k, "fold", old).outcome(), Stale);
+            k.finish_banner(ID, "fold", old, Closed::Acted);
+            k.banner_delivery(ID, "fold", fresh, DeliveryState::Shown);
+            let answer = press(k, "fold", fresh);
+            k.finish_banner(ID, "fold", fresh, Closed::Acted);
+            assert_eq!(answer.wait().await, Queued);
+            world.until(|w| !answers(w).is_empty()).await;
+            assert_eq!(answers(&world), ["fold"]);
+            let snapshot = k.snapshots(ID).remove(0);
+            k.go_back_to(ID, &snapshot.name).await.unwrap();
+            assert_eq!(press(k, "keep", kept).outcome(), Stale);
+            assert_eq!(answers(&world), ["fold"]);
+            k.close().await;
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_aborted_trial_and_idle_wake_preserve_the_owner_but_off_and_reinstall_do_not() {
+        let world = World::new();
+        let k = &world.kernel;
+        world.fakes.script("a", || cards(&["fold", "keep"]));
+        world.install(ID, "a", POINTS).await;
+        world.up(ID).await;
+        let old = k.banner_revision(ID, "fold").unwrap();
+        let kept = k.banner_revision(ID, "keep").unwrap();
+        world.fakes.script("a", fake::quiet);
+        world.fakes.script("broken", || Box::new(|_, _| fake::crash()));
+        let folder = world.package(ID, "1.0.0", "broken", POINTS);
+        assert!(k.install(folder, false, Patience::User).await.is_err());
+        world.until(|w| w.kernel.status(ID) == Some(Status::Idle)).await;
+        let ticket = press(k, "fold", old);
+        k.finish_banner(ID, "fold", old, Closed::Acted);
+        assert_eq!(ticket.wait().await, Queued);
+        world.until(|w| !answers(w).is_empty()).await;
+        k.turn_off(ID, Why::User).await.unwrap();
+        assert_eq!(press(k, "keep", kept).outcome(), Stale);
+        k.uninstall(ID, false).await.unwrap();
+        world.fakes.script("a", || cards(&["keep"]));
+        world.install(ID, "a", POINTS).await;
+        world.up(ID).await;
+        assert_eq!(press(k, "keep", kept).outcome(), Stale);
+        let fresh = k.banner_revision(ID, "keep").unwrap();
+        let choice = k.answer_ticket(ID, "keep", fresh, 0);
+        choice.submit();
+        assert_eq!(choice.wait().await, Queued);
+        assert_eq!(press(k, "keep", fresh).outcome(), Stale);
+        world.until(|w| answers(w).len() == 2).await;
+        assert_eq!(answers(&world), ["fold", "keep"]);
+        k.close().await;
+    }
 
     #[test]
     fn a_repeated_banner_keeps_its_revision_and_a_late_close_cannot_remove_an_edit() {

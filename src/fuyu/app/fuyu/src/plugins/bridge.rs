@@ -534,12 +534,19 @@ impl Host for Bridge {
             Deed::BannerPressed { plugin, id, action } => {
                 let at = At::new(&plugin, Point::Banner, &id);
                 let revision = self.drawn_revision(&at);
-                if let (Some(kernel), Some(revision)) = (self.kernel(), revision)
-                    && kernel.take_banner_action(&plugin, &id, revision)
-                {
-                    self.forget_inspection(&at);
+                if let (Some(kernel), Some(revision)) = (self.kernel(), revision) {
+                    use app_kernel::AnswerOutcome;
                     let (action, seal) = convert::unpacked(action);
-                    self.act(&at, action, seal);
+                    let ticket = kernel.press_banner(&plugin, &id, revision, action, seal);
+                    if matches!(ticket.outcome(), AnswerOutcome::Unknown | AnswerOutcome::Queued) {
+                        self.forget_inspection(&at);
+                    }
+                    cx.background_executor().spawn(async move {
+                        let outcome = ticket.wait().await;
+                        if outcome != AnswerOutcome::Queued {
+                            log::warn!("plugins: banner reply for {plugin} revision {revision}: {outcome:?}");
+                        }
+                    }).detach();
                 }
             }
             Deed::Retry { plugin } => self.retry(plugin.to_string(), cx),
