@@ -18,6 +18,10 @@ type Done<T> = Result<T, Box<dyn std::error::Error>>;
 fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
     let first = words.first().cloned().unwrap_or_default();
+    if first == "--pace-headless" {
+        film::pace_without_a_window(Lang::Zh);
+        return;
+    }
     let platform = gpui_platform::current_platform(false);
     Application::with_platform(platform)
         .with_assets(Assets)
@@ -45,6 +49,8 @@ fn main() {
                     ("--shoot", _) => {
                         Err("请指定出图目录 / Usage: --shoot <folder> [scene ...]".into())
                     }
+                    ("--pace-on-screen", _) => film::pace_on_screen(spec.lang, cx).await,
+                    ("--pace", _) => film::pace(spec.lang, cx).await,
                     ("--film", None) => Err("say where the pictures go".into()),
                     ("--covers", _) => covers::open(cx).await,
                     ("--popup", _) => popup::open(spec.lang, cx).await,

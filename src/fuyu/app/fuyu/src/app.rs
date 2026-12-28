@@ -312,6 +312,7 @@ impl Front {
                 (Some(version), _) => self.pick_update(Some(version.to_owned())),
                 (_, Some(pick)) => self.tray_deed(pick.deed(self.shown.get()), cx),
                 _ if cx.update(|cx| self.plugins.desktop_picked(&id, cx)) => {}
+                _ if self.island().update(cx, |island, _, cx| island.menu_picked(&id, cx)).unwrap_or(false) => {}
                 _ => log::warn!("no menu has a row called {id}"),
             },
             Event::TrayDeed(deed) => self.tray_deed(deed, cx),

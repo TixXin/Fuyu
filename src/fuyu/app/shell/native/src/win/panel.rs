@@ -44,6 +44,7 @@ struct Inner {
     typing: Cell<bool>,
     active: Cell<bool>,
     outlines: RefCell<Option<Vec<Outline>>>,
+    brink: Cell<Option<Outline>>,
     cut: RefCell<Option<Vec<Pixels>>>,
     glass: RefCell<Option<Glass>>,
     borrowed: RefCell<Borrowed>,
@@ -157,7 +158,7 @@ impl Inner {
     }
 
     fn cut_for(&self, scale: f32) {
-        let Some(scaled) = self.outlines.borrow().as_ref().map(|outlines| outlines.iter().map(|outline| outline.scaled(scale)).collect::<Vec<_>>()) else { return };
+        let Some(scaled) = self.outlines.borrow().as_ref().map(|outlines| outlines.iter().chain(self.brink.get().as_ref()).map(|outline| outline.scaled(scale)).collect::<Vec<_>>()) else { return };
         if let (Some(first), Ok(glass)) = (scaled.first(), self.glass.try_borrow())
             && let Some(glass) = glass.as_ref()
         {
@@ -229,6 +230,7 @@ impl Panel {
             typing: Cell::new(false),
             active: Cell::new(false),
             outlines: RefCell::default(),
+            brink: Cell::new(None),
             cut: RefCell::default(),
             glass: RefCell::default(),
             borrowed: RefCell::default(),
@@ -343,6 +345,11 @@ impl Panel {
 
     pub fn outline(&self, outlines: &[Outline]) {
         self.0.0.outlines.replace(Some(outlines.to_vec()));
+        self.0.0.cut();
+    }
+
+    pub fn nearby(&self, area: Option<Outline>) {
+        self.0.0.brink.set(area);
         self.0.0.cut();
     }
 

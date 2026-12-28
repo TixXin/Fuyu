@@ -9,6 +9,7 @@ use objc2_quartz_core::{CAEdgeAntialiasingMask, CALayer, kCAGravityResize};
 const STEP: usize = 4;
 const FAINT: u32 = 8;
 const LEAST: usize = 4;
+const TRIM: usize = 16;
 
 pub(super) struct Picture {
     image: CFRetained<CGImage>,
@@ -23,6 +24,7 @@ pub(super) struct Picture {
 
 #[derive(Clone, Copy)]
 pub(super) enum Pick {
+    First,
     Longest,
     Last,
 }
@@ -33,7 +35,7 @@ fn within(count: usize, is_solid: impl Fn(usize) -> bool) -> Option<Range<usize>
     Some(first..last + 1)
 }
 
-fn calm(whole: Range<usize>, pick: Pick, is_calm: impl Fn(usize) -> bool) -> Range<usize> {
+fn calm(whole: Range<usize>, pick: Pick, is_calm: impl Fn(usize) -> bool) -> Option<Range<usize>> {
     let (mut found, mut start) = (Vec::new(), whole.start);
     for at in whole.start..=whole.end {
         if at < whole.end && is_calm(at) {
@@ -45,11 +47,12 @@ fn calm(whole: Range<usize>, pick: Pick, is_calm: impl Fn(usize) -> bool) -> Ran
         start = at + 1;
     }
     let picked = match pick {
+        Pick::First => found.first(),
         Pick::Longest => found.iter().max_by_key(|calm| calm.len()),
         Pick::Last => found.last(),
     };
-    picked.map_or(whole, |calm| {
-        let rim = calm.len() / 4;
+    picked.map(|calm| {
+        let rim = (calm.len() / 4).min(TRIM);
         calm.start + rim..calm.end - rim
     })
 }
@@ -79,14 +82,18 @@ impl Picture {
         Some(picture)
     }
 
-    fn dot(&self, x: usize, y: usize) -> [u8; 4] {
+    pub(super) fn dot(&self, x: usize, y: usize) -> [u8; 4] {
         let start = y * self.row + x * 4;
         let bytes = unsafe { self.data.as_bytes_unchecked() };
         bytes.get(start..start + 4).and_then(|dot| dot.try_into().ok()).unwrap_or_default()
     }
 
     fn alike(&self, one: (usize, usize), other: (usize, usize)) -> bool {
-        let (one, other) = (self.dot(one.0, one.1), self.dot(other.0, other.1));
+        self.is_like(one.0, one.1, self.dot(other.0, other.1))
+    }
+
+    pub(super) fn is_like(&self, x: usize, y: usize, other: [u8; 4]) -> bool {
+        let one = self.dot(x, y);
         one.iter().zip(other).map(|(one, other)| u32::from(one.abs_diff(other))).sum::<u32>() <= FAINT
     }
 
@@ -95,11 +102,27 @@ impl Picture {
     }
 
     pub(super) fn calm_column(&self, across: Range<usize>, down: &Range<usize>, pick: Pick) -> Range<usize> {
+        self.empty_column(across.clone(), down, pick).unwrap_or(across)
+    }
+
+    pub(super) fn empty_column(&self, across: Range<usize>, down: &Range<usize>, pick: Pick) -> Option<Range<usize>> {
         calm(across, pick, |x| down.clone().step_by(STEP).all(|y| self.alike((x, y), (x + 1, y))))
     }
 
     pub(super) fn calm_row(&self, across: &Range<usize>, down: Range<usize>, pick: Pick) -> Range<usize> {
-        calm(down, pick, |y| across.clone().step_by(STEP).all(|x| self.alike((x, y), (x, y + 1))))
+        calm(down.clone(), pick, |y| across.clone().step_by(STEP).all(|x| self.alike((x, y), (x, y + 1)))).unwrap_or(down)
+    }
+
+    pub(super) fn blank_column(&self, across: Range<usize>, down: &Range<usize>, ground: [u8; 4], pick: Pick) -> Option<Range<usize>> {
+        calm(across, pick, |x| down.clone().step_by(2).all(|y| self.is_like(x, y, ground)))
+    }
+
+    pub(super) fn is_plain(&self, x: usize, down: &Range<usize>) -> bool {
+        let count = down.len().div_ceil(STEP);
+        (1..4).any(|part| {
+            let common = self.dot(x, down.start + down.len() * part / 4);
+            down.clone().step_by(STEP).filter(|y| self.is_like(x, *y, common)).count() * 10 >= count * 6
+        })
     }
 
     pub(super) fn piece(&self, across: &Range<usize>, down: &Range<usize>, column: &Range<usize>, row: &Range<usize>) -> Retained<CALayer> {
@@ -132,9 +155,9 @@ mod tests {
     #[test]
     fn only_a_calm_stretch_is_pulled() {
         let is_calm = |at: usize| ![4, 6, 13, 18].contains(&at);
-        assert_eq!(calm(0..19, Pick::Longest, is_calm), 8..12);
-        assert_eq!(calm(0..19, Pick::Last, is_calm), 15..17);
-        assert_eq!(calm(0..4, Pick::Last, |_| false), 0..4);
+        assert_eq!(calm(0..19, Pick::Longest, is_calm), Some(8..12));
+        assert_eq!(calm(0..19, Pick::Last, is_calm), Some(15..17));
+        assert_eq!(calm(0..4, Pick::Last, |_| false), None);
     }
 
     #[test]

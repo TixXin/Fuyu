@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, App, ElementId, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, WindowControlArea, div, prelude::FluentBuilder, px, transparent_black};
 
-use crate::{control::{Choose, Press, Tip}, icon::Icon, theme::{Size, Theme, Tone, scope, unit}, tween::Tween};
+use crate::{control::{Choose, Press, Tip}, icon::Icon, theme::{Size, Theme, Tone, lively, scope, unit}, tween::Tween};
 
 pub(crate) use drag::SideDrag;
 pub(crate) use swap::SwapIcon;
@@ -254,8 +254,8 @@ impl RenderOnce for StripButton {
             .aria_label(self.name)
             .when_some(self.expanded, StatefulInteractiveElement::aria_expanded)
             .map(|made| match &self.handle {
-                Some(handle) => made.track_focus(&handle.clone().tab_index(0).tab_stop(true)),
-                None => made.tab_index(0),
+                Some(handle) => made.track_focus(&handle.clone().tab_index(0).tab_stop(lively(cx))),
+                None => made.tab_index(0).tab_stop(lively(cx)),
             })
             .occlude()
             .w_full()

@@ -131,7 +131,7 @@ pub struct FreshSettings {
     pending_scroll: Option<(f32, f32)>,
     wanted: Option<SharedString>,
     traced: Option<String>,
-    worn: Option<themes::Worn>,
+    worn: Vec<themes::Worn>,
     tried: Option<&'static app_shell_core::settings::Preset>,
     open_apps: Vec<app_shell_native::OpenApp>,
     busy: HashMap<String, bool>,
@@ -254,7 +254,7 @@ impl FreshSettings {
             pending_scroll: None,
             wanted: None,
             traced: None,
-            worn: None,
+            worn: Vec::new(),
             tried: None,
             open_apps: Vec::new(),
             busy: HashMap::new(),
@@ -279,6 +279,7 @@ impl FreshSettings {
         if !hidden {
             made.observe_saves(window, cx);
         }
+        made.turn_stage(window, cx);
         made.reload(cx);
         made
     }
@@ -347,7 +348,7 @@ impl FreshSettings {
             let deeper = f32::from(u8::from(after != to)) - f32::from(u8::from(before != self.at));
             self.send_typed(window, cx);
             self.appearance.leave();
-            self.worn = None;
+            self.worn.clear();
             self.show_tried(None, cx);
             self.leave_topic();
             self.pending_scroll = None;

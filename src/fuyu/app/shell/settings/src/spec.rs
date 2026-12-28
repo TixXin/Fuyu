@@ -135,7 +135,7 @@ fn grouped(entry: &Entry, entries: &[Entry], lang: Lang) -> Vec<Field> {
                         Control::Status { text: id(owner.now(s)).into(), tone: Tone::Dim }))
             }).flatten();
             if owner.plugin != entry.plugin {
-                row.title = format!("{} · {} · {}", said(&owner.title, lang), owner.plugin, row.title).into();
+                row.title = format!("{} · {}", said(&owner.title, lang), row.title).into();
                 attached.push((said(&owner.title, lang).to_string(), &owner.plugin, block.order, &block.id, row));
             } else {
                 let rows = std::iter::once(row).chain(action_result).collect();

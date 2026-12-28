@@ -14,6 +14,7 @@ pub(super) enum Before {
     Tray(Vec<String>),
     Page { hidden: bool, dock: Dock },
     Table { from: Json, to: Json },
+    Market { beta_of: Option<String>, on: bool },
 }
 
 impl FreshSettings {
@@ -38,6 +39,17 @@ impl FreshSettings {
             Before::Value(value) if spec::parts(key).is_some_and(|(plugin, _)| pages::plugin_of(&self.at) == Some(plugin)) => return self.return_plugin(key, value, window, cx),
             Before::Value(value) => return self.topic_change(key, &value, window, cx),
             Before::Table { from, to } => return self.return_table(key, from, &to, window, cx),
+            Before::Market { beta_of, on } => {
+                let shop = known.facts.shop.as_mut();
+                match &beta_of {
+                    None => shop.into_iter().for_each(|shop| shop.by_itself = on),
+                    Some(plugin) => shop.into_iter().flat_map(|shop| &mut shop.goods).filter(|good| good.id == *plugin).for_each(|good| good.beta = on),
+                }
+                Box::new(move |source: &dyn Source| match &beta_of {
+                    None => source.update_by_itself(on).map(|()| None),
+                    Some(plugin) => source.take_betas(plugin, on).map(|()| None),
+                })
+            }
             Before::Bar(items) => known.keep_bar(items),
             Before::Page { hidden, dock } => known.seat_page(key, hidden, dock),
             Before::Proxy(before) => known.swap_proxy(*before),

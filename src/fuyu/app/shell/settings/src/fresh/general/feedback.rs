@@ -113,7 +113,7 @@ impl Notice {
         let (status, tone) = self.status();
         let title = self.change.to.feedback_title().text(lang);
         let mut message = format!("{title} · {}", status.text(lang));
-        if let Some(now) = self.current && !matches!(self.result, Outcome::Pending) {
+        if let Some(now) = self.current && self.problem() {
             let label = now.label().text(lang);
             let value = match now {
                 Setting::Language(_) if self.problem() => Word::PreferredLanguage.text(lang).replace("{}", label),
@@ -150,7 +150,7 @@ impl General {
         } else {
             verb
         };
-        let label = format!("{} · {}", short.text(lang), target.text(lang));
+        let label = if shortcut && !notice.problem() { verb.text(lang).to_owned() } else { format!("{} · {}", short.text(lang), target.text(lang)) };
         let name = format!("{} · {} · {}", next.to.feedback_title().text(lang), verb.text(lang), target.text(lang));
         let this = cx.entity().downgrade();
         let busy = self.saving(next.to.key()) || shortcut && !self.pending.is_empty();

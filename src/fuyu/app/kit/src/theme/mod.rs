@@ -21,7 +21,7 @@ pub(crate) use motion::{ease_out, slide, travel};
 pub use palette::Palette;
 pub use scale::{Radius, Size, unit};
 pub use scope::{PopupStack, Scope, lively, scope};
-pub(crate) use scope::{Area, area, layer, popup_layer, popups, pressed_layer};
+pub(crate) use scope::{Area, area, circles, layer, popup_layer, popups, pressed_layer};
 
 use crate::words::Lang;
 

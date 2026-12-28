@@ -132,10 +132,10 @@ impl FreshSettings {
             Ok(sheet) => {
                 self.carry.said = None;
                 self.carry.pending = Some(sheet);
-                self.scroll.scroll_to_bottom();
             }
             Err(why) => self.say_carry(why, Tone::Warn, cx),
         }
+        self.scroll.scroll_to_bottom();
         cx.notify();
     }
 

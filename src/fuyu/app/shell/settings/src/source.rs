@@ -96,14 +96,8 @@ impl Facts {
         let twins: Vec<_> = self.cards.iter().filter(|other| other.plugin != card.plugin && among(other) && said(&other.title, lang) == title).collect();
         let author = card.author(lang);
         let is_shared = twins.iter().any(|twin| twin.author(lang) == author);
-        let tail = |id: &str| id.rsplit_once('/').map_or(id, |(_, name)| name).to_owned();
-        let own = tail(&card.plugin);
-        let is_same = twins.iter().any(|twin| tail(&twin.plugin) == own);
-        (!twins.is_empty()).then(|| match (is_shared, is_same) {
-            (false, _) => author,
-            (true, false) => own.into(),
-            (true, true) => format!("{author} · {own}").into(),
-        })
+        let before = || self.cards.iter().filter(|other| other.plugin < card.plugin && said(&other.title, lang) == title).count();
+        (!twins.is_empty()).then(|| if is_shared { format!("#{}", before() + 1).into() } else { author })
     }
 
     pub fn card(&self, id: &str) -> Option<&Card> {

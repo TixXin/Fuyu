@@ -22,7 +22,7 @@ const SMALLEST: f32 = 0.5;
 #[derive(Default)]
 pub(super) struct Picture {
     size: (f32, f32),
-    page: Option<SharedString>,
+    zoom: f32,
     saved_bar_items: Option<Vec<Placement>>,
     saved_corner: Option<f64>,
     at: Rc<Cell<Point<Pixels>>>,
@@ -73,7 +73,7 @@ impl Island {
             cx.observe(real, |island: &mut Self, real, cx| island.look_like(&real, cx)).detach();
             let room = Room { width: 0.0, height: 0.0 };
             let mut made = Self::new(host, IslandSettings::default(), Desk::new(Wishes::default(), []), room);
-            made.picture = Some(Picture::default());
+            made.picture = Some(Picture { zoom: 1.0, ..Picture::default() });
             made
         });
         made.update(cx, |island, cx| island.look_like(real, cx));
@@ -99,13 +99,8 @@ impl Island {
         self.sides = real.sides;
         self.last.clone_from(&real.last);
         self.copy_headers(real);
-        let page = real.active.as_ref().filter(|key| real.is_open() && self.book().is_shown(key)).cloned();
-        if let Some(picture) = &mut self.picture {
-            picture.page.clone_from(&page);
-        }
         if self.is_open() {
-            let current = self.active.as_ref().filter(|key| self.book().is_shown(key)).cloned();
-            let next = page.or(current).or_else(|| self.first_page());
+            let next = self.first_page();
             if self.active != next {
                 self.active = next;
                 self.scroll = gpui::ScrollHandle::new();
@@ -193,8 +188,15 @@ impl Island {
         }
     }
 
+    pub fn zoom_picture(&mut self, zoom: f32, cx: &mut Context<Self>) {
+        let Some(picture) = &mut self.picture else { return };
+        if (std::mem::replace(&mut picture.zoom, zoom) - zoom).abs() > f32::EPSILON {
+            cx.notify();
+        }
+    }
+
     pub(super) fn picture_share(&self) -> f32 {
-        self.picture.as_ref().map_or(1.0, |picture| (picture.size.0 / WHOLE).clamp(SMALLEST, 1.0))
+        self.picture.as_ref().map_or(1.0, |picture| (picture.size.0 / WHOLE).clamp(SMALLEST, 1.0) * picture.zoom)
     }
 
     pub fn draw_picture_in(&mut self, (width, height): (f32, f32), cx: &mut Context<Self>) {
@@ -212,12 +214,11 @@ impl Island {
     }
 
     pub fn show_picture_open(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(picture) = &self.picture else { return };
-        if self.is_open() == open {
+        if self.picture.is_none() || self.is_open() == open {
             return;
         }
         if open {
-            let page = picture.page.clone();
+            let page = self.first_page();
             self.open_at(page.as_deref(), OpenedBy::Hover, window, cx);
         } else {
             self.fold(window, cx);

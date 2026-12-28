@@ -109,17 +109,6 @@ fn losing_the_focus_closes_the_panel_unless_the_page_is_manual_or_held() {
 }
 
 #[test]
-fn the_close_button_shows_where_nothing_else_closes_the_panel() {
-    let button = |mode, page, held| check(mode, page, held, |rules| rules.shows_button());
-    assert!(!button(Leave, "calendar", false));
-    assert!(!button(Outside, "calendar", false));
-    assert!(button(Manual, "calendar", false));
-    assert!(button(Leave, "translation", false));
-    assert!(!button(Manual, "music", false));
-    assert!(button(Leave, "calendar", true));
-}
-
-#[test]
 fn a_blank_click_closes_unless_the_page_is_manual() {
     let blank = |mode, page| check(mode, page, false, |rules| rules.on_blank_click());
     assert!(blank(Leave, "calendar"));

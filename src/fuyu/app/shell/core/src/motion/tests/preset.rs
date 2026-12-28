@@ -13,6 +13,7 @@ const WINDOW_SPARE: f64 = 24.0;
 fn motion(preset: Preset) -> MotionSettings {
     MotionSettings {
         preset,
+        speed: 1.0,
         ..MotionSettings::default()
     }
 }
@@ -163,8 +164,8 @@ fn the_spring_opening_keeps_its_numbers() {
 }
 
 #[test]
-fn an_unknown_or_retired_preset_opens_with_unified_and_a_saved_one_stays() {
-    assert_eq!(Preset::default(), Preset::Unified);
+fn a_new_island_opens_with_spring_and_a_saved_or_unknown_name_is_read() {
+    assert_eq!(MotionSettings::default().preset, Preset::Spring);
     for name in ["", "wobble", "grow", "unified"] {
         assert_eq!(Preset::from_name(name), Preset::Unified);
     }
@@ -297,8 +298,8 @@ fn reduced_motion_ignores_the_speed() {
 }
 
 #[test]
-fn the_speed_is_clamped_and_falls_back_to_one() {
-    assert_eq!(MotionSettings::default().speed, 1.0);
+fn the_speed_starts_at_one_and_a_half_and_stays_in_its_range() {
+    assert_eq!(MotionSettings::default().speed, 1.5);
     assert_eq!(clamp_speed(0.5), 0.5);
     assert_eq!(clamp_speed(1.5), 1.5);
     assert_eq!(clamp_speed(0.2), 0.5);

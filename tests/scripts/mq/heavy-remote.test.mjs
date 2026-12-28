@@ -50,7 +50,7 @@ test("an unreachable remote stops tests even when off is set, and points at the 
   const spawned = [];
   const logs = [];
   try {
-    const code = run(["--", "node", "scripts/regression/run-regression.mjs", "settings"], env, { spawn: (cmd) => { spawned.push(cmd); return { status: 0 }; }, afterJob: () => {}, log: (line) => logs.push(line), remote: () => null });
+    const code = run(["--", "node", "scripts/regression/run-regression.mjs", "settings"], env, { spawn: (cmd) => { spawned.push(cmd); return { status: 0 }; }, afterJob: () => {}, room: () => true, log: (line) => logs.push(line), remote: () => null });
     assert.equal(code, 75);
     assert.deepEqual(spawned, [], "no browser opens on this machine");
     assert.match(logs.join("\n"), /用户同意了才加 FUYU_HEAVY_LOCAL_TESTS=1/);
@@ -139,15 +139,15 @@ test("heavy runs the job locally when the remote cannot take it, and only remote
     return { status: 0 };
   };
   try {
-    assert.equal(run(["--", "cargo", "test"], env, { spawn, afterJob: () => {}, log: () => {}, remote: () => 5 }), 5);
+    assert.equal(run(["--", "cargo", "test"], env, { spawn, afterJob: () => {}, room: () => true, log: () => {}, remote: () => 5 }), 5);
     assert.deepEqual(spawned, [], "nothing compiles on this machine");
-    assert.equal(run(["--", "cargo", "test"], env, { spawn, afterJob: () => {}, log: () => {}, remote: () => null }), 75);
+    assert.equal(run(["--", "cargo", "test"], env, { spawn, afterJob: () => {}, room: () => true, log: () => {}, remote: () => null }), 75);
     assert.deepEqual(spawned, [], "an unreachable remote fails instead of compiling on this machine");
     writeFileSync(config, JSON.stringify({ host: "winrel", fallback: "local" }));
-    assert.equal(run(["--", "cargo", "test"], env, { spawn, afterJob: () => {}, log: () => {}, remote: () => null }), 0);
+    assert.equal(run(["--", "cargo", "test"], env, { spawn, afterJob: () => {}, room: () => true, log: () => {}, remote: () => null }), 0);
     assert.deepEqual(spawned, ["cargo test"], "fallback local sends an unreachable remote's job to the local queue");
     let asked = 0;
-    run(["--", "cargo", "test"], { ...env, FUYU_HEAVY: "1" }, { spawn, afterJob: () => {}, log: () => {}, remote: () => { asked += 1; return 0; } });
+    run(["--", "cargo", "test"], { ...env, FUYU_HEAVY: "1" }, { spawn, afterJob: () => {}, room: () => true, log: () => {}, remote: () => { asked += 1; return 0; } });
     assert.equal(asked, 0, "a job already inside the queue is never sent on");
   } finally {
     rmSync(dir, { recursive: true, force: true });

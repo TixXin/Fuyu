@@ -137,6 +137,12 @@ impl Put {
         self.window
     }
 
+    pub fn try_position(&mut self, position: Option<Position>) -> bool {
+        let changed = self.kept != position;
+        self.kept = position;
+        changed
+    }
+
     pub fn is_home(&self) -> bool {
         self.stage.placed_position().is_none()
     }

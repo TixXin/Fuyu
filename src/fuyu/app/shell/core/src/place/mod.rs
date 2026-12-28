@@ -26,7 +26,7 @@ mod tests;
 pub use card::{CARD_EDGE, CARD_OFFSET, Span, card_left, card_top, card_top_inside};
 pub use drag::{
     CENTER_SNAP_DISTANCE, CenterSnap, DragHint, aligned_drag, begin_drag, drag_at_scale, drag_hint,
-    drag_moved, drag_snap, drop_island, drop_on_taskbar,
+    drag_moved, drag_snap, drop_island, drop_on_taskbar, lifted_position,
 };
 pub use edges::{DockTarget, HOME_DISTANCE, TopEdge, any_top_inset, dock_position};
 pub use fit::{StageAlign, island_spot};

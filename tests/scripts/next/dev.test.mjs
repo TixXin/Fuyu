@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { environment, publish, route, stampOf, staleOnes } from "../../../scripts/next/dev.mjs";
+import { buildEnvironment, cargoArgs, environment, publish, route, stampOf, staleOnes } from "../../../scripts/next/dev.mjs";
 import { classify, combine } from "../../../scripts/next/watch.mjs";
 
 test("a stamp follows what a plugin is built from, not its tests or build output", (t) => {
@@ -18,6 +18,20 @@ test("a stamp follows what a plugin is built from, not its tests or build output
   writeFileSync(join(base, "src", "lib.rs"), "two");
   assert.notEqual(stampOf([base], base), first);
   assert.equal(stampOf([join(base, "missing")], base), stampOf([], base));
+});
+
+test("only the named libraries are optimized and nothing else about the build changes", () => {
+  const plain = cargoArgs("Cargo.toml", "app", "out");
+  assert.deepEqual(plain, ["build", "--manifest-path", "Cargo.toml", "-p", "app", "--target-dir", "out"]);
+  const faster = cargoArgs("Cargo.toml", "app", "out", ["gpui", "taffy"]);
+  assert.deepEqual(faster.slice(1, 5), ["--config", "profile.dev.package.gpui.opt-level=3", "--config", "profile.dev.package.taffy.opt-level=3"]);
+  assert.deepEqual([faster[0], ...faster.slice(5)], plain);
+});
+
+test("the dev build leaves the debug settings to Cargo.toml, so it shares its libraries with a plain cargo build", () => {
+  const env = buildEnvironment({ PATH: "/bin" });
+  assert.deepEqual(env, { PATH: "/bin", CARGO_INCREMENTAL: "0" });
+  assert.deepEqual(buildEnvironment({ PATH: "/bin" }, true), { PATH: "/bin", CARGO_INCREMENTAL: "1" });
 });
 
 test("only the plugins whose stamp changed are built again", () => {

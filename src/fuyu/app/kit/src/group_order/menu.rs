@@ -1,4 +1,4 @@
-use gpui::{Bounds, Context, SharedString, Window, point, size, px};
+use gpui::{Bounds, Context, Pixels, SharedString, Window, point, size, px};
 
 use crate::{Lang, Word, context_menu::{MenuGroup, MenuItem, MenuSpec}, list::rows::home};
 
@@ -6,7 +6,8 @@ use super::{Cursor, GroupOrder, Piece};
 
 impl GroupOrder {
     pub(super) fn open_menu(&mut self, id: SharedString, lang: Lang, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if !self.spec.editable(&id) || self.drag.is_some() {
+        let is_loose = !self.spec.disabled && self.spec.loose.contains(&id);
+        if !self.spec.editable(&id) && !is_loose || self.drag.is_some() {
             return false;
         }
         let Some(at) = self.spec.rows.place(&id) else { return false };
@@ -16,6 +17,11 @@ impl GroupOrder {
         let Some(place) = place else { return false };
         let from = home(&self.spec.groups, self.spec.total, at);
         let mut groups = Vec::new();
+        let quick = from.and_then(|from| self.spec.trays.get(from)?.quick.as_ref()).filter(|_| !self.spec.editable(&id));
+        if let Some(quick) = quick {
+            let spec = MenuSpec::new(self.spec.label(row), vec![MenuGroup::new(vec![MenuItem::new(format!("extra:{}", quick.id), quick.label.clone())])]);
+            return self.show_menu(id, spec, in_trays, place, window, cx);
+        }
         let ways = if in_trays {
             [("left", Word::MoveLeft, "arrow-left", "Alt+Left"), ("right", Word::MoveRight, "arrow-right", "Alt+Right")]
         } else {
@@ -49,6 +55,10 @@ impl GroupOrder {
             }).collect()));
         }
         let spec = MenuSpec::new(self.spec.label(row), groups);
+        self.show_menu(id, spec, in_trays, place, window, cx)
+    }
+
+    fn show_menu(&mut self, id: SharedString, spec: MenuSpec, in_trays: bool, place: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> bool {
         self.about = Some(id.clone());
         self.cursor = Some(Cursor::Row(id));
         window.focus(&self.handle, cx);

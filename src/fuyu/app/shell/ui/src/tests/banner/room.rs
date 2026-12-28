@@ -95,6 +95,7 @@ fn a_request_leaves_a_control_or_returns_to_the_same_scroll_position(cx: &mut Te
     assert!(bench.shows("inside a"));
     assert!(page_room(&mut bench) > shared);
     assert_eq!(offset(&mut bench), before);
+    bench.ask(|_, _, cx| Theme::new(&Spec::default()).install(cx));
     panel(&mut bench, 800.0, 320.0);
     bench.wait(1_000);
     assert_eq!(page_room(&mut bench), full);

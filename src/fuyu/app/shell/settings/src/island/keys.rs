@@ -12,8 +12,8 @@ pub const PARTS: &[Part] = &[
                 Kind::Toggle,
             )
             .help(
-                "鼠标移进面板时左右两边淡淡出现，点一下翻页",
-                "They appear on both sides while the pointer is in the panel",
+                "平时不显示，鼠标靠近左右两边的中间时出现，点一下翻页",
+                "Hidden until the pointer comes near the middle of the left or right side",
             )
             .item(),
             row(
@@ -56,8 +56,8 @@ pub const PARTS: &[Part] = &[
             row(
                 "digits",
                 (
-                    "按住它再按数字键，去第几页",
-                    "Hold it and press a number to go to that page",
+                    "数字键翻页时按住的键",
+                    "Key to hold for turning pages by number",
                 ),
                 Kind::Held(&["Alt", "Ctrl", "Ctrl+Alt", "Alt+Shift", "Ctrl+Shift"]),
             )

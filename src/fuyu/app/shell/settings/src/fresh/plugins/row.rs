@@ -130,7 +130,7 @@ impl FreshSettings {
             .wrap(true)
             .gap(Size::M)
             .child(Badge::text(row.runtime.shared(lang)).paint(Tone::Dim))
-            .child(Text::plain("id", row.plugin.clone()).size(Size::S).selectable(true))
+            .child(Text::plain("id", row.plugin.clone()).size(Size::S).paint(Tone::Dim).selectable(true))
             .when(!card.version.is_empty(), |made| {
                 made.child(Text::plain("version", card.version.clone()).size(Size::S).paint(Tone::Dim))
             });

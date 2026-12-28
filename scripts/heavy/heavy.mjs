@@ -7,6 +7,7 @@ import { targetDir, TARGET_ROOT_ENV } from "../build/build-dirs.mjs";
 import { backgroundBuildEnv } from "../build/build-load.mjs";
 import { pruneMainTarget } from "../build/prune-build-cache.mjs";
 import { acquireBrowsers, browserCap, browserRuns, isRegression, wantedBrowsers, withBrowsers } from "./browsers.mjs";
+import { compilesHere, makeRoom } from "./disk.mjs";
 import { commitReader } from "./memory.mjs";
 import { acquire, DEFAULT_CARGO_TARGET_DIR, explicitCargoTargetDir, HEAVY_ENV, isCargoBuild, laneOf, loadLimit, otherTargetDir, queueDir, slotCount, targetRootOf } from "./queue.mjs";
 import { claimRelease, RELEASE_ENV, releaseJob } from "./releasePass.mjs";
@@ -89,7 +90,7 @@ const HELP = new Set(["--help", "-h"]);
 const IDLE_ABORT_EXIT = 124;
 const RETRY_ON_IDLE = new Set(["verify", "build:exe", "test:regression"]);
 
-export function run(argv, env = process.env, { afterJob = () => pruneMainTarget({ quiet: true }), spawn = spawnSync, log = console.log, remote = runRemote, macHealth = null, hostOf = remoteConfig, releaseOf = releaseJob } = {}) {
+export function run(argv, env = process.env, { afterJob = () => pruneMainTarget({ quiet: true }), spawn = spawnSync, log = console.log, remote = runRemote, macHealth = null, hostOf = remoteConfig, releaseOf = releaseJob, room = makeRoom } = {}) {
   const split = argv.indexOf("--");
   if (argv.slice(0, split === -1 ? 1 : split).some((arg) => HELP.has(arg))) {
     log(USAGE);
@@ -200,13 +201,17 @@ export function run(argv, env = process.env, { afterJob = () => pruneMainTarget(
     });
   }
   try {
+    if (compilesHere(command, jobInfo, env) && !room(targetRootOf(command, jobEnv), { clean: afterJob, log })) return 75;
     const result = launch(job);
     if (result.error) console.error(`[heavy] 启动失败：${result.error.message}`);
     return result.status ?? 1;
   } finally {
-    release();
-    endPass?.();
-    afterJob();
+    try {
+      if (!isRegression(command)) afterJob();
+    } finally {
+      release();
+      endPass?.();
+    }
   }
 }
 

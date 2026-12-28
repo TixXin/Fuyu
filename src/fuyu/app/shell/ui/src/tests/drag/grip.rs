@@ -4,10 +4,10 @@ use gpui::{ScrollDelta, ScrollEvent, TestAppContext, point, px};
 use super::{Desktop, Edge, IslandSettings, Position, desktop, desktop_with};
 use crate::{SizeChange, tests::banner::{answers, approval}};
 
-fn arrow(desk: &mut Desktop<'_>, label: &str) -> (i32, i32) {
+fn arrow(desk: &mut Desktop<'_>, label: &str, outward: i32) -> (i32, i32) {
     let (x, y) = desk.window();
     let (left, top, right, bottom) = desk.bench.sides(label).expect("page arrow");
-    ((x + (left + right) / 2.0).round() as i32, (y + (top + bottom) / 2.0).round() as i32)
+    ((x + (left + right) / 2.0).round() as i32 + 4 * outward, (y + (top + bottom) / 2.0).round() as i32)
 }
 
 fn insert(desk: &mut Desktop<'_>) {
@@ -27,7 +27,7 @@ fn a_moved_arrow_leaves_no_width_grip_under_the_pointer(cx: &mut TestAppContext)
             insert(&mut desk);
             desk.bench.wait(600);
         }
-        let old = arrow(&mut desk, label);
+        let old = arrow(&mut desk, label, sign);
         desk.move_to(old);
         desk.bench.wait(200);
         if position.is_some() {
@@ -36,7 +36,7 @@ fn a_moved_arrow_leaves_no_width_grip_under_the_pointer(cx: &mut TestAppContext)
             insert(&mut desk);
         }
         desk.bench.wait(600);
-        let new = arrow(&mut desk, label);
+        let new = arrow(&mut desk, label, sign);
         assert_eq!(new.0, old.0);
         assert!(new.1.abs_diff(old.1) > 28);
         desk.move_to(old);
@@ -141,4 +141,117 @@ fn swipes_on_either_side_of_a_grip_do_not_add_up(cx: &mut TestAppContext) {
     assert_eq!(desk.bench.active().as_deref(), Some("a"));
     swipe(&mut desk, -45.0);
     assert_eq!(desk.bench.active().as_deref(), Some("b"));
+}
+
+#[gpui::test]
+fn a_floating_panel_pulled_from_above_keeps_its_bottom_and_remembers_its_new_place(cx: &mut TestAppContext) {
+    let mut desk = desktop_with(cx, IslandSettings::default(), Some(Position::at(550, 300)));
+    desk.unfold();
+    desk.told();
+    let before = desk.shown();
+    let at = (before.0 as i32 + 100, before.1 as i32 + 4);
+    desk.move_to(at);
+    desk.bench.wait(250);
+    desk.down(at);
+    desk.carry((at.0, at.1 - 60));
+    let during = desk.shown();
+    assert_eq!((during.1, during.3), (before.1 - 60.0, before.3));
+    assert!(desk.told().is_empty());
+    desk.up();
+    assert_eq!(desk.shown(), during);
+    assert_eq!(desk.told().last().copied().flatten().map(|position| position.y), Some(240));
+    assert_eq!(desk.bench.host.sizes.take().len(), 1);
+
+    let corner = (during.2 as i32 - 4, during.1 as i32 + 4);
+    desk.down(corner);
+    desk.carry((corner.0 + 40, corner.1 + 40));
+    desk.up();
+    let after = desk.shown();
+    assert_eq!((after.1, after.3), (during.1 + 40.0, during.3));
+    assert_eq!(after.2 - after.0, during.2 - during.0 + 80.0);
+}
+
+#[gpui::test]
+fn a_panel_at_the_top_edge_has_no_grip_above(cx: &mut TestAppContext) {
+    let mut desk = desktop(cx);
+    desk.unfold();
+    let shown = desk.shown();
+    let at = (shown.0 as i32 + 4, shown.1 as i32 + 4);
+    desk.move_to(at);
+    desk.bench.wait(100);
+    desk.down((shown.0 as i32 + 16, shown.1 as i32 + 4));
+    assert!(!desk.bench.ask(|island, _, _| island.resizing()));
+    desk.up();
+}
+
+#[gpui::test]
+fn a_panel_opened_by_hover_stays_and_can_be_pulled_from_just_outside(cx: &mut TestAppContext) {
+    let mut desk = desktop(cx);
+    desk.bench.ask(|island, window, cx| island.unfold(app_shell_core::open::session::OpenedBy::Hover, window, cx));
+    desk.bench.wait(1_000);
+    let shown = desk.shown();
+    let middle = (shown.1 + 90.0) as i32;
+    desk.move_to((shown.2 as i32 - 100, middle));
+    let at = (shown.2 as i32 + 8, middle);
+    desk.move_to(at);
+    desk.bench.wait(1_000);
+    assert_eq!(desk.bench.face(), crate::Face::Panel);
+    desk.down(at);
+    desk.carry((at.0 + 20, at.1));
+    desk.up();
+    assert_eq!(desk.shown().2 - desk.shown().0, shown.2 - shown.0 + 40.0);
+    desk.move_to((at.0 + 60, middle));
+    desk.bench.wait(1_000);
+    assert_eq!(desk.bench.face(), crate::Face::Bar);
+}
+
+fn pointed(desk: &mut Desktop<'_>, at: (i32, i32), alt: bool) {
+    let position = desk.inside(at);
+    let modifiers = gpui::Modifiers { alt, ..gpui::Modifiers::default() };
+    desk.bench.cx.simulate_mouse_move(position, None, modifiers);
+    desk.bench.redraw();
+}
+
+#[gpui::test]
+fn the_closed_island_is_widened_from_just_outside_and_stays_closed(cx: &mut TestAppContext) {
+    let mut desk = desktop(cx);
+    let shown = desk.shown();
+    let at = (shown.2 as i32 + 6, shown.1 as i32 + 16);
+    desk.move_to(at);
+    desk.bench.wait(1_000);
+    assert_eq!(desk.bench.face(), crate::Face::Bar);
+    desk.down(at);
+    desk.carry((at.0 + 120, at.1));
+    desk.up();
+    assert_eq!(desk.bench.face(), crate::Face::Bar);
+    let sizes = desk.bench.host.sizes.take();
+    let [SizeChange::Bar(width)] = sizes.as_slice() else { panic!("{sizes:?}") };
+    assert_eq!(*width, (shown.2 - shown.0 + 240.0).round());
+}
+
+#[gpui::test]
+fn holding_alt_keeps_hover_from_opening_until_it_is_let_go(cx: &mut TestAppContext) {
+    let mut desk = desktop(cx);
+    let shown = desk.shown();
+    let middle = (((shown.0 + shown.2) / 2.0) as i32, shown.1 as i32 + 16);
+    pointed(&mut desk, middle, true);
+    desk.bench.wait(1_000);
+    assert_eq!(desk.bench.face(), crate::Face::Bar);
+    pointed(&mut desk, (middle.0 + 1, middle.1), false);
+    desk.bench.wait(1_000);
+    assert_eq!(desk.bench.face(), crate::Face::Panel);
+}
+
+#[gpui::test]
+fn the_menu_of_the_closed_island_hides_an_item_and_fits_the_width(cx: &mut TestAppContext) {
+    let mut desk = desktop(cx);
+    desk.bench.ask(|island, _, cx| island.set_trail(vec![super::trail("a", None)], cx));
+    let picked = |desk: &mut Desktop<'_>, row: &'static str| desk.bench.ask(|island, _, cx| island.menu_picked(row, cx));
+    assert!(!picked(&mut desk, "desktop|1|lock"));
+    assert!(picked(&mut desk, "island-bar|show|a"));
+    assert!(picked(&mut desk, "island-bar|fit"));
+    assert!(picked(&mut desk, "island-bar|fit"));
+    let sizes = desk.bench.host.sizes.take();
+    let [SizeChange::BarItems(items), SizeChange::Bar(_), SizeChange::BarFits] = sizes.as_slice() else { panic!("{sizes:?}") };
+    assert!(items.iter().any(|item| item.id == "a" && item.hidden));
 }

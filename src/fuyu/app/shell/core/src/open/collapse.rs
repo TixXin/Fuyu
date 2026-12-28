@@ -117,8 +117,4 @@ impl CollapseRules<'_> {
     pub fn on_blank_click(&self) -> bool {
         self.mode() != CollapseMode::Manual
     }
-
-    pub fn shows_button(&self) -> bool {
-        self.held || self.mode() == CollapseMode::Manual
-    }
 }

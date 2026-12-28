@@ -15,13 +15,13 @@ pub struct Eyes {
     pub points: bool,
 }
 
-fn pop_up(rows: Vec<Row>, window: &mut Window, cx: &mut App) {
+pub(crate) fn pop_up(rows: Vec<Row>, window: &mut Window, cx: &mut App) {
     let handle = window.window_handle();
     cx.spawn(async move |cx| {
         let opens = handle.update(cx, |_, window, _| context_menu(&rows, window));
         match opens {
             Ok(Ok(Some(open))) => _ = open(),
-            Ok(Err(error)) => log::warn!("the menu of a desktop widget did not open: {error}"),
+            Ok(Err(error)) => log::warn!("the menu did not open: {error}"),
             _ => {}
         }
     })

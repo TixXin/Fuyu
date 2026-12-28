@@ -209,6 +209,7 @@ impl Island {
 
     pub(super) fn opened(&mut self, page: Option<&str>, _: &mut Window, cx: &mut Context<Self>) {
         self.visit.opened();
+        self.pace.turned(true, now(cx));
         self.paging.changed(now(cx));
         self.repaint = None;
         self.needs_repaint = false;
@@ -241,6 +242,7 @@ impl Island {
         self.lines.looked(now(cx));
         self.turned = false;
         self.pulse = None;
+        self.forget_arrows();
         self.scroll = ScrollHandle::new();
         self.listing = false;
         self.close_peek(true);
@@ -248,6 +250,7 @@ impl Island {
     }
 
     pub(super) fn closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.pace.turned(false, now(cx));
         self.close_notice_panel(cx);
         self.end_resize(cx);
         self.resize.menu = false;
@@ -415,6 +418,7 @@ impl Island {
         }
         let moved = spot.is_some() && spot != self.spot;
         self.spot = spot;
+        self.nears_arrow(spot, cx);
         let held = self.linger.held();
         let inside = self.pointer_is_inside();
         if held != self.linger.held() {
@@ -453,6 +457,7 @@ impl Island {
             || self.picture.is_some()
             || self.resize.blocks_hover()
             || self.over_bar_grip()
+            || self.holds_back()
             || self.popups.is_open()
             || self.shown.asking.is_some()
             || self.said.is_some()
@@ -490,7 +495,7 @@ impl Island {
         })
     }
 
-    fn pointer(&mut self, inside: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn pointer(&mut self, inside: bool, window: &mut Window, cx: &mut Context<Self>) {
         if inside == self.session.is_hovering() {
             if !inside && self.listing {
                 self.listing = false;

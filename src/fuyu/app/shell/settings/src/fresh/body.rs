@@ -107,7 +107,7 @@ impl FreshSettings {
                 column = column.children(notices);
             } else if self.at == LOOK {
                 let mut feedback = self.appearance.feedback(&self.known.look, self.undo_keys(UndoOf::Page, cx), theme, cx);
-                latest = feedback.pop();
+                latest = self.theme_feedback(theme, cx).or_else(|| feedback.pop());
                 column = column.children(feedback);
             } else {
                 if self.at == crate::pages::SHORTCUTS && !self.form.read(cx).is_searching() {

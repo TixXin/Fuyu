@@ -64,15 +64,15 @@ impl Island {
                 self.card(notice, size.width as f32 - 2.0 * SIDE * self.picture_share(), true)
             }),
             headers: self.draw_headers(window, cx),
-            shows_fold: self.collapse_rules().shows_button(),
             beside: self.beside(),
-            hovered: self.session.is_hovering(),
+            near: self.near_arrow(),
             pulse: self.pulse,
             turned: self.turned,
             scroll: &self.scroll,
             notch: self.lines.notch(),
             share: self.picture_share(),
             scale: self.panel_scale() as f32,
+            radius: (self.settings.corner_radius * self.panel_scale()) as f32,
         };
         panel.draw(self.host.as_ref(), &theme, window, cx)
     }
@@ -87,7 +87,11 @@ impl Island {
     }
 
     fn keep_moving(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.moving(now(cx), cx) {
+        let moving = self.moving(now(cx), cx);
+        if let Some(note) = self.pace.drawn(moving, now(cx)) {
+            log::info!("{note}");
+        }
+        if moving {
             cx.on_next_frame(window, |_, _, cx| cx.notify());
         } else {
             if self.face != Face::Card {
@@ -148,6 +152,7 @@ impl Island {
             width: notch.width / scale, ..notch
         });
         let room = (self.room.width / scale, notch);
+        self.measure_natural(room, line, &theme, window, cx);
         let plans = measured_plan(&self.trail, &self.settings, room, line, &theme, window, cx);
         self.plan = plans.with_line;
         self.plan.width *= scale;
@@ -355,8 +360,10 @@ impl Render for Island {
             }))
             .children(self.said_over(&theme))
             .children(self.grips(&theme, shape, cx))
+            .children(self.size_note(&theme, window, cx))
             .children(self.size_menu(&theme, cx));
         let color = color.opacity(ground_opacity);
+        let guides = self.size_guides(&theme, shape).or_else(|| self.bar_guides(&theme, shape, window, cx));
         let island = div()
             .absolute()
             .left(px(shape.left))
@@ -432,6 +439,7 @@ impl Render for Island {
             .on_file_drop_exit(cx.listener(|island, _, window, cx| island.files_left(window, cx)))
             .on_mouse_move(cx.listener(|island, event: &MouseMoveEvent, window, cx| {
                 island.trail_moved(event);
+                island.hears_alt(event.modifiers.alt, window, cx);
                 if !island.files.take_seen() {
                     island.pointer_seen(Some(spot(event)), window, cx);
                 }
@@ -439,6 +447,7 @@ impl Render for Island {
             .child(hand(cx))
             .child(ground(shape, color))
             .child(island)
+            .children(guides)
             .into_any_element()
     }
 }

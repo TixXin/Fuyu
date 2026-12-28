@@ -15,10 +15,10 @@ use super::{Cursor, GroupOrder, OrderSpec, drag::Moving, landing::Lit, paint::re
 
 const APART: f32 = 6.0;
 const ROUND: f32 = 22.0;
-const WIDEST: f32 = 220.0;
+const WIDEST: f32 = 260.0;
 const FOLDED: usize = 14;
-const NOTE_FIRST: f32 = 40.0;
-const NOTE_LEAST: f32 = 40.0;
+const NOTE_MOST: f32 = 110.0;
+const LOOSE: f32 = 0.8;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TrayKind {
@@ -63,9 +63,7 @@ fn dressed(theme: &Theme, first: Option<AnyElement>, lead: Option<AnyElement>, n
         .children(lead.map(|lead| div().flex_none().child(lead)))
         .child(div().min_w_0().cut().sized(theme, Size::M).child(name))
         .children(note.map(|note| {
-            let mut made = div().min_w(unit(NOTE_LEAST)).cut().sized(theme, Size::Xs).text_color(theme.colors.dim).child(note);
-            made.style().flex_shrink = Some(NOTE_FIRST);
-            made
+            div().flex_none().max_w(unit(NOTE_MOST)).cut().sized(theme, Size::Xs).text_color(theme.colors.dim).child(note)
         }))
 }
 
@@ -414,7 +412,7 @@ impl GroupOrder {
             .bg(theme.glass())
             .ring_when(focused, theme)
             .when(disabled && !is_loose, |made| made.pr(unit(12.0)))
-            .when(disabled, |made| made.opacity(if theme.contrast { 1.0 } else { FADED + 0.15 }).text_color(colors.dim))
+            .when(disabled, |made| made.opacity(if theme.contrast { 1.0 } else if is_loose { LOOSE } else { FADED + 0.15 }).text_color(colors.dim))
             .children(last)
             .children(ring)
             .when(here && self.reveal, |made| made.child(reveal(self.spec.scroll.clone())));

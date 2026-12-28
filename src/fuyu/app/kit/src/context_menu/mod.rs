@@ -357,7 +357,12 @@ impl Menu {
             .rounded(theme.radius(Radius::Small))
             .chosen(here, theme)
             .text_color(words)
-            .when(columns.0, |made| made.child(div().w(theme.icon_size(Size::S)).flex_none().when(item.checked == Some(true), |made| made.child(Icon::new("check").size(Size::S).paint(Tone::Accent)))))
+            .when(columns.0, |made| made.child(div().w(theme.icon_size(Size::S)).flex_none().children(match (item.checked, item.stays) {
+                (Some(true), true) => Some(("square-check", Tone::Accent)),
+                (Some(false), true) => Some(("square", Tone::Dim)),
+                (Some(true), false) => Some(("check", Tone::Accent)),
+                _ => None,
+            }.map(|(icon, tone)| Icon::new(icon).size(Size::S).paint(tone)))))
             .when(columns.1, |made| made.child(div().w(theme.icon_size(Size::S)).flex_none().children(item.icon.map(|icon| Icon::new(icon).size(Size::S)))))
             .child(
                 div()
@@ -707,10 +712,21 @@ impl MenuButton {
     }
 }
 
+fn strip_icon(icon: IconSource, swap: Option<(IconSource, bool)>) -> impl Fn(f32) -> AnyElement {
+    move |scale| match swap.clone() {
+        Some((other, second)) => SwapIcon { icons: [icon.clone(), other], second, scale }.into_any_element(),
+        None => Icon::new(icon.clone()).size(Size::M).scale(scale).paint(Tone::Dim).into_any_element(),
+    }
+}
+
 impl RenderOnce for MenuButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = Theme::of(cx);
         let name = if self.name.is_empty() { Word::Others.shared(theme.lang) } else { self.name };
+        if !crate::theme::lively(cx) && self.in_the_strip {
+            let button = StripButton::new("more", name, strip_icon(self.icon, self.swap));
+            return div().id(self.id).relative().flex_none().w_full().child(button);
+        }
         if !crate::theme::lively(cx) {
             let button = if self.label.is_empty() { Button::icon_only("more", self.icon, name) } else { Button::new("more", self.label).icon(self.icon) };
             return div().id(self.id).relative().flex_none().child(button.size(self.size));
@@ -731,11 +747,7 @@ impl RenderOnce for MenuButton {
         let icon = self.icon;
         let by_key = (self.on_press.is_some() && !open).then(|| press.clone());
         let button = if self.in_the_strip {
-            let swap = self.swap;
-            let drawn = move |scale| match swap.clone() {
-                Some((other, second)) => SwapIcon { icons: [icon.clone(), other], second, scale }.into_any_element(),
-                None => Icon::new(icon.clone()).size(Size::M).scale(scale).paint(Tone::Dim).into_any_element(),
-            };
+            let drawn = strip_icon(icon, self.swap);
             let tip = if self.tip.is_empty() { name.clone() } else { self.tip };
             let button = StripButton::new("more", name, drawn).tip(if open { SharedString::default() } else { tip });
             let button = match self.on_press {

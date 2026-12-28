@@ -21,7 +21,7 @@ pub(super) enum UndoOf {
 
 impl FreshSettings {
     pub(super) fn can_undo(&mut self, what: UndoOf) {
-        if !matches!(what, UndoOf::Page | UndoOf::Topic) {
+        if !matches!(what, UndoOf::Page | UndoOf::Topic | UndoOf::Theme | UndoOf::Bar | UndoOf::Tabs) {
             self.undos.retain(|one| *one != what);
         } else if self.undos.len() >= MOST {
             self.undos.remove(0);
@@ -35,19 +35,23 @@ impl FreshSettings {
         }
     }
 
+    pub(super) fn cannot_undo(&mut self, what: UndoOf) {
+        self.undos.retain(|one| *one != what);
+    }
+
     pub(super) fn page_heard(&mut self, event: &FormEvent) {
         let FormEvent::Change { key, .. } = event else { return };
         if !matches!(self.at.as_ref(), GENERAL | LOOK | NOTICES) {
             return;
         }
         if DRESS.contains(&key.as_ref()) {
-            self.worn = None;
+            self.worn.clear();
         }
         self.can_undo(UndoOf::Page);
     }
 
     pub(super) fn left_page(&mut self) {
-        self.undos.retain(|one| *one != UndoOf::Page);
+        self.undos.retain(|one| !matches!(one, UndoOf::Page | UndoOf::Theme));
     }
 
     fn waits(&self, what: UndoOf, cx: &App) -> bool {
@@ -57,7 +61,7 @@ impl FreshSettings {
             UndoOf::Tabs => at_home && self.stage.is_open(cx) && self.stage.has_tabs_undo(),
             UndoOf::Carry => self.at == backup::PAGE && self.carry.has_undo(),
             UndoOf::Restore => self.panels.is_restoring(),
-            UndoOf::Theme => self.at == LOOK && self.worn.is_some(),
+            UndoOf::Theme => self.at == LOOK && !self.worn.is_empty(),
             UndoOf::Topic => self.has_topic_undo(),
             UndoOf::Page => self.page_waits(),
         }
