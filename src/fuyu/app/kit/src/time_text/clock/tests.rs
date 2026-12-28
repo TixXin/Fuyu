@@ -86,3 +86,23 @@ fn clocks_follow_their_own_zone() {
     assert_eq!(text(&zone("Not/AZone"), 0, Lang::Zh), "00:00");
     assert_eq!(text(&Clock::At { at: u64::MAX, zone: None }, 0, Lang::Zh), "—");
 }
+
+#[test]
+fn a_twelve_hour_face_counts_noon_and_midnight_as_twelve() {
+    assert_eq!(face(0, 5, true, Lang::En), "12:05 AM");
+    assert_eq!(face(11, 59, true, Lang::En), "11:59 AM");
+    assert_eq!(face(12, 0, true, Lang::En), "12:00 PM");
+    assert_eq!(face(23, 9, true, Lang::Zh), "下午 11:09");
+    assert_eq!(face(9, 9, true, Lang::Zh), "上午 9:09");
+    assert_eq!(face(9, 9, false, Lang::Zh), "09:09");
+}
+
+#[test]
+fn only_words_that_depend_on_the_system_are_looked_at_again() {
+    assert!(Clock::At { at: 0, zone: None }.follows_system(0));
+    assert!(Clock::Now { zone: None }.follows_system(0));
+    assert!(Clock::Ago(0).follows_system(7 * DAY));
+    assert!(!Clock::Ago(0).follows_system(DAY));
+    assert!(!Clock::Countdown(DAY).follows_system(0));
+    assert!(!Clock::Held(DAY).follows_system(0));
+}

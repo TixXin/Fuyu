@@ -6,7 +6,7 @@ use std::{collections::HashSet, rc::Rc};
 use gpui::{AnyElement, App, Context, EventEmitter, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, ListAlignment, ListOffset, ListState, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 use jiff::tz::TimeZone;
 
-use crate::{button::Button, control::{Cut, Draw, Edged, Lettered, Outlined, Ring, even_digits}, fit::{Tall, fitted}, empty::{Empty, EmptyKind}, live::{now_ms, wake_in}, stack::bar, text::{Span, Text}, theme::{lively, Radius, Size, Theme, Tone, unit}, time_text::clock::{day_name, hour_minute, named}, words::Word};
+use crate::{button::Button, control::{Cut, Draw, Edged, Lettered, Outlined, Ring, even_digits}, fit::{Tall, fitted}, empty::{Empty, EmptyKind}, live::{now_ms, wake_in}, stack::bar, text::{Span, Text}, theme::{lively, Radius, Size, Theme, Tone, unit}, time_text::{clock::{day_name, hour_minute, named}, system}, words::Word};
 
 use keep::Keep;
 use lay::{Item, Stage, lay, stage, wait};
@@ -66,7 +66,6 @@ pub struct Timeline {
     tall: Tall,
     handle: FocusHandle,
     keyboard: bool,
-    local: TimeZone,
     placed: bool,
     checks: bool,
     keep: Option<Keep>,
@@ -82,13 +81,18 @@ impl Focusable for Timeline {
 
 const SPARE: f32 = 240.0;
 const TIMES: f32 = 46.0;
+const LONG_TIMES: f32 = 68.0;
 const RAIL: f32 = 18.0;
 const DOT: f32 = 9.0;
 const DROP: f32 = 13.0;
 
+fn times() -> f32 {
+    if system::hour12() { LONG_TIMES } else { TIMES }
+}
+
 impl Timeline {
     pub fn new(spec: TimelineSpec, cx: &mut Context<Self>) -> Self {
-        Self { spec, items: Vec::new(), opened: HashSet::new(), at: None, state: ListState::new(0, ListAlignment::Top, px(SPARE)), tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, local: TimeZone::system(), placed: false, checks: false, keep: None }
+        Self { spec, items: Vec::new(), opened: HashSet::new(), at: None, state: ListState::new(0, ListAlignment::Top, px(SPARE)), tall: Tall::default(), handle: cx.focus_handle(), keyboard: false, placed: false, checks: false, keep: None }
     }
 
     pub fn respec(&mut self, spec: TimelineSpec, cx: &mut Context<Self>) {
@@ -222,8 +226,8 @@ impl Timeline {
         let moment = self.spec.moments[at].clone();
         let stage = if moment.all_day { if stage(&moment, now) == Stage::Over && moment.until.is_some() { Stage::Over } else { Stage::Ahead } } else { stage(&moment, now) };
         let name = moment.name();
-        let from: SharedString = if moment.all_day { Word::AllDay.shared(theme.lang) } else { hour_minute(moment.at, zone).into() };
-        let until = moment.until.filter(|_| !moment.all_day).map(|until| SharedString::from(hour_minute(until, zone)));
+        let from: SharedString = if moment.all_day { Word::AllDay.shared(theme.lang) } else { hour_minute(moment.at, theme.lang, zone).into() };
+        let until = moment.until.filter(|_| !moment.all_day).map(|until| SharedString::from(hour_minute(until, theme.lang, zone)));
         let folds = moment.inside.is_some();
         let open = self.opened.contains(&moment.id);
         let here = self.at.as_ref() == Some(&moment.id);
@@ -301,7 +305,7 @@ impl Timeline {
             .child(
                 div()
                     .flex_none()
-                    .w(unit(TIMES))
+                    .w(unit(times()))
                     .pt(unit(4.0))
                     .pb(theme.space(Size::S))
                     .flex()
@@ -340,7 +344,7 @@ impl Timeline {
                     .into_any_element()
             }
             Some(Item::Now) => {
-                let time = SharedString::from(hour_minute(now, zone));
+                let time = SharedString::from(hour_minute(now, theme.lang, zone));
                 div()
                     .id("now")
                     .role(Role::Time)
@@ -350,7 +354,7 @@ impl Timeline {
                     .items_center()
                     .pb(theme.space(Size::S))
                     .text_color(colors.danger)
-                    .child(div().flex_none().w(unit(TIMES)).flex().justify_end().font_features(even_digits()).sized(theme, Size::S).font_weight(FontWeight::SEMIBOLD).child(time))
+                    .child(div().flex_none().w(unit(times())).flex().justify_end().font_features(even_digits()).sized(theme, Size::S).font_weight(FontWeight::SEMIBOLD).child(time))
                     .child(
                         div()
                             .relative()
@@ -374,11 +378,11 @@ impl Render for Timeline {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::of(cx);
         let now = now_ms(cx);
-        let zone = named(theme.zone.as_deref(), &self.local);
+        let zone = named(theme.zone.as_deref(), &system::zone());
         self.unscroll(window, cx);
         self.arrange(now, &zone);
         self.keyboard = self.handle.is_focused(window) && window.last_input_was_keyboard();
-        wake_in(("timeline-wake", cx.entity_id()), (!self.items.is_empty()).then(|| wait(&self.spec.moments, now)), window, cx);
+        wake_in(("timeline-wake", cx.entity_id()), (!self.items.is_empty()).then(|| wait(&self.spec.moments, now).min(system::RECHECK)), window, cx);
         let whole = div().id(("timeline", cx.entity_id())).role(Role::List).aria_label(self.spec.name.clone()).aria_size_of_set(self.spec.moments.len()).relative().w_full().min_w_0();
         if self.spec.moments.is_empty() {
             let empty = match &self.spec.empty {
