@@ -2365,6 +2365,48 @@ async fn mount_hook(http: &dyn HttpServer, secret: String) -> Result<Mounted, Fa
 - **收请求和重启恢复**。在 `start` 里订阅 `HttpServerV1::request()` 和 `HttpServerV1::gone()`，再调 `pending(())` 接回还在等待的请求，用 `respond(Respond::new(id, response))` 回答。超时、插件停用或卸载时自动回 `fallback`。
 - **假宿主模拟**。测试里挂 `FakeHttpServer`，用 `http.send(port, "POST", "/hooks/push", &[("x-hub-signature-256", &sig)], body)` 模拟本机请求（校验 `Host`/`Origin` 和四种 `Auth`，返回 `Result<Request, u16>`），通过后再 `fake.emit(HttpServerV1::request(), &req)` 送进插件。
 
+### WebSocket 长连接和局域网设备发现
+
+WebSocket 用 `fuyu_system_net::links` 的 `LinksV1`，清单 `uses` 加 `"links/v1"`。连接由主程序持有，插件空闲收起或重载期间不断开，消息按连接顺序暂存。
+
+```rust
+use fuyu_plugin::api::Caller;
+use fuyu_system_base::Bytes;
+use fuyu_system_net::{
+    links::{Dial, Happened, Hold, Links, LinksV1, Send},
+    net::ProxyChoice,
+};
+
+let watch = cx.watch(LinksV1::happened(), (), Act::Link);
+let links = cx.service::<LinksV1>();
+cx.send(async move {
+    let dial = Dial::new()
+        .with_name("ha".into())
+        .with_url("ws://192.168.1.10:8123/api/websocket".into())
+        .with_headers(vec![("Authorization".into(), "Bearer token".into())])
+        .with_protocols(vec!["ha.v1".into()])
+        .with_proxy(ProxyChoice::Direct);
+    links.dial(Caller::default(), dial).await
+});
+```
+
+- `Dial` 的 `headers` 填额外握手头，不能覆盖 `Host`、`Upgrade`、`Connection` 和 `Sec-WebSocket-*`；子协议用 `protocols`，填了之后对方必须选中其中一个，否则连不上。请求头最多 32 条、合计 8 KiB，只能用可见 ASCII 字符。`proxy` 默认走用户代理（`ProxyChoice::User`），直连局域网设备设 `ProxyChoice::Direct`，指定代理设 `ProxyChoice::Url { url }`；回环地址始终直连。
+- 拨通来 `Happened::Dialed { link, name, .. }`。设备握手通过后调 `links.hold(Caller::default(), Hold::new().with_link(link))`（`for_ms` 为 `0`），断线重拨的退避时长就会重置回 1 秒。停拨调 `hang_up`。
+- 发文字用 `Send::new(link, text)`，发二进制帧用 `Send::binary(link, Bytes::new(bytes))`。同一帧只能填一种，单帧最多 512 KiB。收文字来 `Happened::Message { link, text, .. }`，收二进制来 `Happened::Binary { link, data, .. }`。`listen` 接进来的连接一样收发二进制帧；以前收到二进制帧会以 1003 断开，现在改为交给插件。
+- 测试用 `FakeLinks`：`seen().dials`、`seen().sent`、`seen().sent_binary` 查看记录，用 `fake.emit(LinksV1::happened(), &Happened::binary(link, Bytes::new(vec![1, 2])))` 送入事件。
+
+局域网 mDNS 浏览用 `fuyu_system_net::lan` 的 `LanV1`，清单 `uses` 加 `"lan/v1"`：
+
+```rust
+use fuyu_system_net::lan::{Browse, LanV1};
+
+let watch = cx.watch(LanV1::discovered(), Browse::new("_hap._tcp"), Act::Found);
+```
+
+- `service` 填 `_hap._tcp`、`_http._tcp` 或带子类型的 `_light._sub._hap._tcp`（末尾带 `.local` 也认）。
+- 收到 `Found { name, host, addresses, port, txt, gone, .. }`。新发现或地址、端口、`TXT` 变化时 `gone` 为 `false`；设备发告别包或记录过期时 `gone` 为 `true`。退订或停用插件立即释放套接字，不留后台轮询。一个插件最多同时搜 16 种服务。测试用 `fake.emit_for(LanV1::discovered(), Browse::new("_hap._tcp"), &found)`。
+- **平台支持**：Windows 和 macOS 均支持 `links/v1` 与 `lan/v1`，没有不支持的平台。调试版未设 `FUYU_NEXT_LAN=1` 时 `lan/v1` 默认只走本机回环以免弹系统防火墙框，正式版直接在局域网网卡收发。
+
 ## 11. 文案
 
 用户看得见的字全放 `text/zh.toml` 和 `text/en.toml`，两份的键一样：

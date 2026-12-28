@@ -623,6 +623,28 @@ cx.run(power.lock_screen(), () => undefined, err => ({ problem: String(err) }))
 
 假主程序里用 `host.serve(PowerV1, { idle: () => ({ seconds: 15, millis: 15000n }), lock_screen: () => null })` 模拟调用，用 `host.emit(PowerV1.states.idle, { idle: true }, { seconds: 300 })` 推送空闲状态变化。
 
+### WebSocket 与局域网设备发现
+
+从 `@fuyu/plugin` 导入 `LinksV1`、`LanV1`，按需把 `"links/v1"`、`"lan/v1"` 写入 `fuyu.uses`。
+
+```ts
+const links = cx.service(LinksV1)
+cx.onDispose(cx.watch(LinksV1.events.happened, null, ev => ({ linkEvent: ev })))
+cx.run(links.dial({
+  name: 'ha',
+  url: 'ws://192.168.1.10:8123/api/websocket',
+  headers: [['Authorization', 'Bearer token']],
+  protocols: ['ha.v1'],
+  proxy: { type: 'direct' }
+}), () => undefined)
+```
+
+- `dial` 支持自定义握手头 `headers`（不能覆盖 `Host`、`Upgrade`、`Connection`、`Sec-WebSocket-*`）、子协议 `protocols`（填了之后对方必须选中其中一个，否则连不上）和 `proxy`（默认 `{ type: 'user' }`，局域网设备直连用 `{ type: 'direct' }`，指定代理用 `{ type: 'url', url }`；本机回环始终直连）。
+- 收到 `{ kind: 'dialed', link, name }` 并完成握手后，调用 `links.hold({ link, forMs: 0 })` 可把重连退避重置回 1 秒；停止重拨调用 `links.hang_up({ name: 'ha' })`。
+- 发文字用 `links.send({ link, text })`，发二进制帧用 `links.send({ link, binary: new Uint8Array([1, 2]) })`（两者只填其一，单帧最多 512 KiB）。收到的文字是 `{ kind: 'message', link, text }`，二进制帧是 `{ kind: 'binary', link, data }`（`data` 为 `Uint8Array`）。`listen` 接进来的连接一样收发二进制帧；以前收到二进制帧会以 1003 断开，现在改为交给插件。
+- 搜索局域网 mDNS 设备用 `cx.watch(LanV1.events.discovered, { service: '_hap._tcp' }, found => ({ found }))`，支持 `_服务._tcp`、`_服务._udp` 与 `_子类型._sub._服务._tcp`。`found` 含 `{ name, host, addresses, port, txt, gone }`，设备下线或过期时 `gone` 为 `true`；退订即停，不留常驻轮询。一个插件最多同时搜 16 种服务。假主程序测试用 `host.emit(LanV1.events.discovered, found, { service: '_hap._tcp' })`。
+- **平台支持**：Windows 和 macOS 均支持 `links/v1` 与 `lan/v1`，没有不支持的平台（调试版未设 `FUYU_NEXT_LAN=1` 时 `lan/v1` 只走本机回环，正式版走局域网网卡）。
+
 ### 启动外部程序
 
 从 `@fuyu/plugin` 导入 `ProcessV1`，在 `fuyu.uses` 写入 `process/v1`。在 `start`、`act` 等同步回调里用 `cx.run` 接结果。不要给这些回调、`stop` 或 `cx.onDispose` 的清理函数加 `async`。宿主不会等异步清理结束。

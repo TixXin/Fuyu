@@ -1,6 +1,6 @@
 use app_system_base::flow::Latest;
 use fuyu_system_base::{BoxFuture, Caller, Failure, Out};
-use fuyu_system_net::lan::{Announce, Here, Lan as Contract};
+use fuyu_system_net::lan::{Announce, Browse, Found, Here, Lan as Contract};
 
 use super::Lan;
 
@@ -17,6 +17,17 @@ impl LanService {
             lan.watch(Latest::new(out)).await;
             Ok(())
         })
+    }
+
+    pub fn discovered(
+        &self,
+        caller: &Caller,
+        browse: Browse,
+        out: Out<Found>,
+    ) -> BoxFuture<'static, Result<(), Failure>> {
+        let lan = self.0.clone();
+        let who = owner(caller).to_owned();
+        Box::pin(async move { lan.browse(&who, browse, out).await })
     }
 }
 

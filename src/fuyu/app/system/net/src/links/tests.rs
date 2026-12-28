@@ -5,8 +5,11 @@ use std::{
 
 use app_system_base::{blob::Blobs, flow::Heard, trace::silent as unseen};
 use futures_util::{SinkExt, StreamExt};
-use fuyu_system_base::Caller;
-use fuyu_system_net::links::{Happened, codes};
+use fuyu_system_base::{Bytes, Caller};
+use fuyu_system_net::{
+    links::{Happened, codes},
+    net::ProxyChoice,
+};
 use serde_json::from_value;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -14,8 +17,13 @@ use tokio::{
     time::{Instant, sleep, timeout},
 };
 use tokio_tungstenite::{
-    WebSocketStream, accept_async, client_async,
-    tungstenite::{Message, protocol::CloseFrame},
+    WebSocketStream, accept_async, accept_hdr_async, client_async,
+    tungstenite::{
+        Message,
+        handshake::server::{Request as HsRequest, Response as HsResponse},
+        http::header::SEC_WEBSOCKET_PROTOCOL,
+        protocol::CloseFrame,
+    },
 };
 
 use super::*;
@@ -316,7 +324,7 @@ async fn too_much_from_one_place_is_turned_away() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_message_that_is_too_large_or_not_text_ends_the_link() {
+async fn a_message_that_is_too_large_ends_the_link_and_binary_frames_work() {
     let bench = Bench::new().await;
     let port = bench.opens(|listen| listen.max_bytes = 1000).await;
     let (mut phone, link) = bench.joins(port).await;
@@ -326,9 +334,31 @@ async fn a_message_that_is_too_large_or_not_text_ends_the_link() {
     phone.send(Message::text("x".repeat(1001))).await.unwrap();
     assert_eq!(told_bye(&mut phone).await.0, 1009);
     assert_eq!(bench.next().await, Happened::closed(link));
+
     let (mut phone, link) = bench.joins(port).await;
-    phone.send(Message::binary(vec![1, 2])).await.unwrap();
-    assert_eq!(told_bye(&mut phone).await.0, 1003);
+    phone.send(Message::binary(Vec::new())).await.unwrap();
+    assert_eq!(bench.next().await, Happened::binary(link, Bytes::new(Vec::new())));
+    phone.send(Message::binary(vec![0, 1, 2, 255])).await.unwrap();
+    assert_eq!(bench.next().await, Happened::binary(link, Bytes::new(vec![0, 1, 2, 255])));
+
+    bench
+        .links
+        .send(PHONES, Send::binary(link, Bytes::new(vec![9, 8, 7])))
+        .await
+        .unwrap();
+    match timeout(LONG, phone.next()).await.unwrap().unwrap().unwrap() {
+        Message::Binary(got) => assert_eq!(got.as_ref(), &[9, 8, 7]),
+        other => panic!("expected binary frame, got {other:?}"),
+    }
+
+    let both = Send::new(link, "hi".into()).with_binary(Some(Bytes::new(vec![1])));
+    assert_eq!(
+        bench.links.send(PHONES, both).await.unwrap_err().code,
+        Failure::BAD_PARAMS
+    );
+
+    phone.send(Message::binary(vec![7; 1001])).await.unwrap();
+    assert_eq!(told_bye(&mut phone).await.0, 1009);
     assert_eq!(bench.next().await, Happened::closed(link));
 }
 
@@ -596,4 +626,158 @@ async fn peer_disconnect_finishes_even_when_the_subscription_is_gone() {
     assert!(bench.links.list(PHONES).is_empty());
     bench.comes_back().await;
     assert_eq!(bench.next().await, Happened::closed(link));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dial_sends_headers_and_subprotocols_and_rejects_bad_parameters() {
+    let bench = Bench::new().await;
+    let server = TcpListener::bind((HERE, 0)).await.unwrap();
+    let port = server.local_addr().unwrap().port();
+
+    let base = || {
+        Dial::new()
+            .with_name("ha".into())
+            .with_url(format!("ws://127.0.0.1:{port}/ws"))
+    };
+    for bad in [
+        base().with_headers(vec![("Host".into(), "evil.test".into())]),
+        base().with_headers(vec![("Sec-WebSocket-Key".into(), "abc".into())]),
+        base().with_headers(vec![("Authorization".into(), "bad\r\nline".into())]),
+        base().with_protocols(vec!["".into()]),
+        base().with_protocols(vec!["a,b".into()]),
+        base().with_protocols(vec!["v1".into(), "v1".into()]),
+        base().with_proxy(ProxyChoice::Url { url: "ftp://127.0.0.1:8080".into() }),
+    ] {
+        let err = bench.links.dial(PHONES, bad.clone()).unwrap_err();
+        assert_eq!(err.code, Failure::BAD_PARAMS, "{bad:?}");
+    }
+
+    let dial = Dial::new()
+        .with_name("ha".into())
+        .with_url(format!("ws://127.0.0.1:{port}/api/websocket"))
+        .with_headers(vec![
+            ("Authorization".into(), "Bearer ha-token".into()),
+            ("X-Device".into(), "lamp".into()),
+        ])
+        .with_protocols(vec!["ha.v1".into(), "json".into()])
+        .with_proxy(ProxyChoice::Direct);
+    bench.links.dial(PHONES, dial).unwrap();
+
+    let (stream, _) = timeout(LONG, server.accept()).await.unwrap().unwrap();
+    let seen_headers = Arc::new(Mutex::new(Vec::new()));
+    let record = Arc::clone(&seen_headers);
+    let mut peer = accept_hdr_async(stream, move |req: &HsRequest, mut res: HsResponse| {
+        let get = |key: &str| {
+            req.headers()
+                .get(key)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default()
+                .to_owned()
+        };
+        *record.lock().unwrap() = vec![
+            req.uri().path().to_owned(),
+            get("authorization"),
+            get("x-device"),
+            get("sec-websocket-protocol"),
+        ];
+        res.headers_mut()
+            .insert(SEC_WEBSOCKET_PROTOCOL, "ha.v1".parse().unwrap());
+        Ok(res)
+    })
+    .await
+    .unwrap();
+
+    let Happened::Dialed { link, name, .. } = bench.next().await else {
+        panic!("expected dialed");
+    };
+    assert_eq!(name, "ha");
+    assert_eq!(
+        *seen_headers.lock().unwrap(),
+        vec!["/api/websocket", "Bearer ha-token", "lamp", "ha.v1, json"]
+    );
+
+    peer.send(Message::binary(vec![0xaa, 0xbb])).await.unwrap();
+    assert_eq!(
+        bench.next().await,
+        Happened::binary(link, Bytes::new(vec![0xaa, 0xbb]))
+    );
+    bench
+        .links
+        .send(PHONES, Send::binary(link, Bytes::new(vec![0xcc])))
+        .await
+        .unwrap();
+    match timeout(LONG, peer.next()).await.unwrap().unwrap().unwrap() {
+        Message::Binary(data) => assert_eq!(data.as_ref(), &[0xcc]),
+        other => panic!("expected binary, got {other:?}"),
+    }
+    bench.links.hang_up(PHONES, &HangUp::new("ha".into()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dial_routes_through_an_explicit_proxy_when_system_proxy_is_blocked() {
+    let ws_server = TcpListener::bind((HERE, 0)).await.unwrap();
+    let ws_port = ws_server.local_addr().unwrap().port();
+
+    let bad_proxy = TcpListener::bind((HERE, 0)).await.unwrap();
+    let bad_port = bad_proxy.local_addr().unwrap().port();
+    drop(bad_proxy);
+
+    let good_proxy = TcpListener::bind((HERE, 0)).await.unwrap();
+    let good_port = good_proxy.local_addr().unwrap().port();
+    let tunnel_seen = Arc::new(Mutex::new(String::new()));
+    let tunnel_record = Arc::clone(&tunnel_seen);
+    let proxy_task = tokio::spawn(async move {
+        let (mut client, _) = good_proxy.accept().await.unwrap();
+        let mut buf = Vec::new();
+        while !buf.ends_with(b"\r\n\r\n") {
+            buf.push(client.read_u8().await.unwrap());
+        }
+        let first_line = String::from_utf8_lossy(&buf)
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .to_owned();
+        *tunnel_record.lock().unwrap() = first_line;
+        client
+            .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+            .await
+            .unwrap();
+        let mut upstream = TcpStream::connect((HERE, ws_port)).await.unwrap();
+        let _ = tokio::io::copy_bidirectional(&mut client, &mut upstream).await;
+    });
+
+    let bench = Bench::new().await;
+    bench.links.net.set_proxy(crate::ProxySettings::Manual {
+        url: format!("http://127.0.0.1:{bad_port}"),
+        bypass: String::new(),
+    });
+
+    let user_dial = Dial::new()
+        .with_name("home".into())
+        .with_url(format!("ws://device.home.arpa:{ws_port}/ws"));
+    bench.links.dial(PHONES, user_dial).unwrap();
+    assert_eq!(bench.next().await, Happened::failed("home".into()));
+
+    let proxied_dial = Dial::new()
+        .with_name("home".into())
+        .with_url(format!("ws://device.home.arpa:{ws_port}/ws"))
+        .with_proxy(ProxyChoice::Url {
+            url: format!("http://127.0.0.1:{good_port}"),
+        });
+    bench.links.dial(PHONES, proxied_dial).unwrap();
+
+    let (stream, _) = timeout(LONG, ws_server.accept()).await.unwrap().unwrap();
+    let mut peer = accept_async(stream).await.unwrap();
+    let Happened::Dialed { link, name, .. } = bench.next().await else {
+        panic!("expected dialed via proxy");
+    };
+    assert_eq!(name, "home");
+    assert_eq!(
+        *tunnel_seen.lock().unwrap(),
+        format!("CONNECT device.home.arpa:{ws_port} HTTP/1.1")
+    );
+    peer.send(Message::text("proxied")).await.unwrap();
+    assert_eq!(bench.next().await, Happened::message(link, "proxied".into()));
+    bench.links.hang_up(PHONES, &HangUp::new("home".into()));
+    proxy_task.abort();
 }
