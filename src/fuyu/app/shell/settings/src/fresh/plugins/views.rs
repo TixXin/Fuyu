@@ -25,7 +25,6 @@ pub(in crate::fresh) const SPLIT_LEAST: f32 = 620.0;
 const BETWEEN: f32 = 2.0;
 const APART: f32 = 10.0;
 const AROUND: f32 = 4.0;
-const WORDS_FROM: f32 = 820.0;
 const ARRANGE_WIDE: f32 = 340.0;
 
 type Said = (&'static str, &'static str);
@@ -46,8 +45,8 @@ const CATEGORY: Said = ("分类", "Category");
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::fresh) enum View {
     List,
-    #[default]
     Compact,
+    #[default]
     Cards,
     Split,
 }
@@ -227,10 +226,10 @@ pub(in crate::fresh) fn board<T>(
     Board { lines, places }
 }
 
-pub(in crate::fresh) fn view_switch(view: View, width: f32, lang: Lang, to: &WeakEntity<FreshSettings>, set: impl Fn(&mut FreshSettings, View, &mut gpui::Context<FreshSettings>) + 'static) -> TabPill {
+pub(in crate::fresh) fn view_switch(view: View, lang: Lang, to: &WeakEntity<FreshSettings>, set: impl Fn(&mut FreshSettings, View, &mut gpui::Context<FreshSettings>) + 'static) -> TabPill {
     let to = to.clone();
     let pill = View::ALL.into_iter().fold(TabPill::new("view", say(lang, VIEW)), |pill, (_, id, name, icon)| pill.tab(id, say(lang, name), icon));
-    pill.picked(View::ALL.into_iter().find(|one| one.0 == view).map_or("", |one| one.1)).words(width >= WORDS_FROM).small().on_pick(move |id, _, cx| {
+    pill.picked(View::ALL.into_iter().find(|one| one.0 == view).map_or("", |one| one.1)).words(false).small().on_pick(move |id, _, cx| {
         let Some(picked) = View::ALL.into_iter().find(|one| id == one.1) else { return };
         let _ = to.update(cx, |this, cx| {
             set(this, picked.0, cx);
@@ -276,6 +275,16 @@ pub(in crate::fresh) fn arrange_button(lang: Lang, to: &WeakEntity<FreshSettings
     })
     .name(name)
     .width(ARRANGE_WIDE)
+}
+
+pub(in crate::fresh) fn second_row(tabs: Tabs, switch: TabPill) -> impl IntoElement {
+    div()
+        .w_full()
+        .flex()
+        .items_center()
+        .gap(unit(12.0))
+        .child(div().flex_1().min_w_0().child(tabs))
+        .child(div().flex_none().child(switch))
 }
 
 pub(in crate::fresh) fn category_tabs(

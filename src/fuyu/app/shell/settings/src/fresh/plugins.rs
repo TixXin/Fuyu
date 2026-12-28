@@ -20,7 +20,7 @@ use gpui::{
 };
 
 use super::{FreshSettings, panels::looks, toolbar::{Maker, chips, filter_button, group, switch, toolbar}};
-use views::{Category, Group, PLUGIN_GROUP, PLUGIN_VIEW, Section, View, arrange_button, board, category_tabs, group_choice, say, sort_choice, view_switch};
+use views::{Category, Group, PLUGIN_GROUP, PLUGIN_VIEW, Section, View, arrange_button, board, category_tabs, group_choice, second_row, say, sort_choice, view_switch};
 use crate::{Act, Card, Facts, Offer, Word, spec::said, search::hits::Query};
 use row::Row;
 
@@ -310,7 +310,7 @@ impl FreshSettings {
         let maker = chips("maker", Word::ShownWhich.shared(lang), &MAKERS, filter.maker, lang, &to, |this, maker, _| this.shelf.narrow(|filter| filter.maker = maker));
         let narrowed = filter_button(filter.count(), lang, &to, |this| this.shelf.narrow(|filter| *filter = Filter { maker: filter.maker, category: filter.category, ..Filter::default() }), groups);
         let options = self.options_button(Word::PluginSettings, lang, cx);
-        let switch = view_switch(self.shelf.view, self.shelf.width, lang, &to, |this, view, cx| {
+        let switch = view_switch(self.shelf.view, lang, &to, |this, view, cx| {
             this.shelf.view = view;
             this.shelf.first();
             this.keep(PLUGIN_VIEW, view, cx);
@@ -331,7 +331,7 @@ impl FreshSettings {
         let among = Filter { category: None, ..filter };
         let categories = self.known.facts.cards.iter().filter(|card| among.takes(card, &self.known.facts)).map(|card| Category::of(&card.categories));
         let tabs = category_tabs(categories, filter.category, lang, &to, |this, category| this.shelf.narrow(|filter| filter.category = category));
-        let items = vec![maker.into_any_element(), switch.into_any_element(), arrange.into_any_element(), narrowed.into_any_element(), options.into_any_element()];
+        let items = vec![maker.into_any_element(), arrange.into_any_element(), narrowed.into_any_element(), options.into_any_element()];
         div()
             .relative()
             .flex_none()
@@ -342,7 +342,7 @@ impl FreshSettings {
             .gap(unit(10.0))
             .child(self.shelf.measure(cx))
             .child(toolbar(self.shelf.search.clone().into_any_element(), items))
-            .child(div().w_full().child(tabs))
+            .child(second_row(tabs, switch))
             .into_any_element()
     }
 

@@ -26,7 +26,7 @@ use gpui::{
 
 use super::{
     FreshSettings, abilities, before::Before, pages, panels::looks,
-    plugins::{Kind, views::{self, Category, Group, MARKET_GROUP, MARKET_VIEW, Section, View, arrange_button, board, category_tabs, group_choice, sort_choice, view_switch}},
+    plugins::{Kind, views::{self, Category, Group, MARKET_GROUP, MARKET_VIEW, Section, View, arrange_button, board, category_tabs, group_choice, second_row, sort_choice, view_switch}},
     toolbar::{Maker, chips, filter_button, group, switch, toolbar},
 };
 use crate::{
@@ -244,7 +244,7 @@ impl FreshSettings {
         let maker = chips("maker", Word::ShownWhich.shared(lang), &MAKERS, self.market.narrowed.maker, lang, &to, |this, maker, _| this.market.narrowed.maker = maker);
         let narrowed = filter_button(self.market.narrowed.count(), lang, &to, |this| this.market.narrowed = Narrowed { maker: this.market.narrowed.maker, category: this.market.narrowed.category, ..Narrowed::default() }, groups);
         let options = self.options_button(Word::MarketOptions, lang, cx);
-        let switch = view_switch(self.market.view, self.shelf.width, lang, &to, |this, view, cx| {
+        let switch = view_switch(self.market.view, lang, &to, |this, view, cx| {
             this.market.view = view;
             this.market.peeking = false;
             this.keep(MARKET_VIEW, view, cx);
@@ -263,7 +263,7 @@ impl FreshSettings {
         let among = Narrowed { category: None, ..self.market.narrowed.clone() };
         let categories = self.known.facts.shop.iter().flat_map(|shop| &shop.goods).filter(|good| among.takes(good)).map(|good| Category::of(&good.categories));
         let tabs = category_tabs(categories, self.market.narrowed.category, lang, &to, |this, category| this.market.narrowed.category = category);
-        let items = vec![maker.into_any_element(), switch.into_any_element(), arrange.into_any_element(), narrowed.into_any_element(), options.into_any_element()];
+        let items = vec![maker.into_any_element(), arrange.into_any_element(), narrowed.into_any_element(), options.into_any_element()];
         div()
             .relative()
             .flex_none()
@@ -273,7 +273,7 @@ impl FreshSettings {
             .gap(unit(10.0))
             .child(self.shelf.measure(cx))
             .child(toolbar(self.market.search.clone().into_any_element(), items))
-            .child(div().w_full().child(tabs))
+            .child(second_row(tabs, switch))
             .into_any_element()
     }
 
