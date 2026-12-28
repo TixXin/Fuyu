@@ -123,6 +123,21 @@ fn columns(window: &Window) -> u16 {
 }
 
 impl FreshSettings {
+    fn save_dress(&mut self, apply: impl FnOnce(&mut LookSettings) + Send + 'static, window: &mut Window, cx: &mut Context<Self>) {
+        self.stage.pending_edits += 1;
+        self.stage.compare = false;
+        self.save(move |source| write(source, apply), |this, result, _, cx| {
+            this.stage.pending_edits -= 1;
+            if let Err(why) = result {
+                this.worn.clear();
+                this.cannot_undo(UndoOf::Theme);
+                this.say_problem(Word::NotSaved, &why, cx);
+                this.reload(cx);
+            }
+            cx.notify();
+        }, window, cx);
+    }
+
     fn put_on(&mut self, dress: Dress, window: &mut Window, cx: &mut Context<Self>) {
         let side = self.side_shown();
         let before = Worn(self.known.look.shown.clone());
@@ -137,7 +152,7 @@ impl FreshSettings {
         self.can_undo(UndoOf::Theme);
         self.changes += 1;
         self.problem = None;
-        self.send(Box::new(move |source| write(source, |look| look.change(side, |own| dress.put_on(own))).map(|()| None)), cx);
+        self.save_dress(move |look| look.change(side, |own| dress.put_on(own)), window, cx);
         self.fill(window, cx);
         self.reload(cx);
         cx.notify();
@@ -162,7 +177,7 @@ impl FreshSettings {
         self.changes += 1;
         self.problem = None;
         let key = key.to_owned();
-        self.send(Box::new(move |source| write(source, |look| apply(look, &key)).map(|()| None)), cx);
+        self.save_dress(move |look| apply(look, &key), window, cx);
         self.fill(window, cx);
         self.reload(cx);
         cx.notify();
@@ -267,7 +282,7 @@ impl FreshSettings {
         let Some(Worn(look)) = self.worn.pop() else { return };
         put_back(&mut self.known.look.shown, &look);
         self.changes += 1;
-        self.send(Box::new(move |source| write(source, |now| put_back(now, &look)).map(|()| None)), cx);
+        self.save_dress(move |now| put_back(now, &look), window, cx);
         self.fill(window, cx);
         self.reload(cx);
         cx.notify();

@@ -77,7 +77,7 @@ impl FreshSettings {
     }
 
     fn last_undo(&self) -> Option<UndoOf> {
-        if pages::is_tab(&self.at) && self.tab_writing() {
+        if pages::is_tab(&self.at) && (self.tab_writing() || self.stage.pending_edits > 0 || self.stage.is_busy()) {
             return None;
         }
         self.undos.iter().rev().copied().find(|one| self.waits(*one))
@@ -90,6 +90,9 @@ impl FreshSettings {
     }
 
     pub(super) fn tab_news(&self, lang: Lang) -> Option<(SharedString, bool)> {
+        if self.stage.pending_edits > 0 || self.stage.is_busy() {
+            return Some((Word::SavingSetting.shared(lang), false));
+        }
         let last = self.last_undo().filter(|last| *last != UndoOf::Restore);
         let saved = |what: Word| format!("{} · {}", what.text(lang), Word::SavedSetting.text(lang)).into();
         let message = match last {
