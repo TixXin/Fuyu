@@ -26,6 +26,9 @@ impl Known {
     }
 
     pub(super) fn keep(&mut self, key: &str, value: &Value) -> Option<Write> {
+        if super::topics::gestures::handles(key) {
+            return None;
+        }
         let (name, new) = (key.to_owned(), value.clone());
         if key.starts_with(row::PREFIX) {
             let facts = self.facts.clone();

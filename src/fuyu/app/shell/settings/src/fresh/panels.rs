@@ -17,7 +17,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, prelude::FluentBuilder, transparent_black,
 };
 
-use super::{FreshSettings, before::Before, known::Known, marks, pages};
+use super::{FreshSettings, before::Before, known::Known, marks, pages, topics::gestures};
 use crate::{Word, pages::NOTICES};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -139,6 +139,7 @@ impl Panels {
 
     pub(super) fn look_again(&mut self, known: &Known, cx: &mut Context<FreshSettings>) {
         (self.index, self.changes) = pages::Index::read(known, self.lang, &self.layout);
+        gestures::changed_rows(&mut self.changes, known, self.lang);
         self.marks = marks::read(known, self.lang);
         self.changed.update(cx, |list, cx| {
             if !self.changes.iter().flat_map(|group| &group.items).any(|row| row.id == *list.picked()) {
@@ -285,7 +286,7 @@ impl Panels {
                         note = Some(format!("{title} · {hint}"));
                         row.label = title.to_owned().into();
                     }
-                    if self.index.can_restore(&row.id) {
+                    if !gestures::in_sidebar(&row.id) && self.index.can_restore(&row.id) {
                         let mut name = format!("{} · {}", Word::RestoreOne.text(lang), row.label);
                         if let Some(turn) = self.index.turn(&row.id) {
                             name = format!("{name}\n{turn}");
@@ -374,10 +375,13 @@ impl Panels {
 
     fn restore_tail(&self, cx: &App) -> Option<impl Fn(&App) -> AnyElement + use<>> {
         let (lang, theme) = (self.lang, Theme::of(cx));
-        let ids: Vec<_> = self.changes.iter().flat_map(|group| &group.items).map(|row| row.id.clone()).filter(|id| self.index.can_restore(id)).collect();
+        let rows = self.changes.iter().flat_map(|group| &group.items);
+        let gestures = rows.clone().filter(|row| gestures::in_sidebar(&row.id)).count();
+        let other = rows.filter(|row| !gestures::in_sidebar(&row.id));
+        let ids: Vec<_> = other.clone().map(|row| row.id.clone()).filter(|id| self.index.can_restore(id)).collect();
         let (undo, back) = (if self.is_restoring() { self.restored_rows } else { 0 }, self.back.clone());
-        let skipped = self.changes.iter().flat_map(|group| &group.items).filter(|row| !self.index.can_restore(&row.id)).count();
-        if ids.is_empty() && undo == 0 && skipped == 0 {
+        let skipped = other.filter(|row| !self.index.can_restore(&row.id)).count();
+        if ids.is_empty() && undo == 0 && skipped == 0 && gestures == 0 {
             return None;
         }
         let keys = self.undo_keys;
@@ -395,6 +399,7 @@ impl Panels {
                         }))
                 }))
                 .children((skipped > 0).then(|| div().px(theme.space(Size::S)).child(Text::plain("skipped", Word::RestoreSkipped.text(lang).replace("{}", &skipped.to_string())).size(Size::S).paint(Tone::Dim))))
+                .children((gestures > 0).then(|| div().px(theme.space(Size::S)).child(Text::plain("skipped-gestures", Word::GestureSkipped.text(lang).replace("{}", &gestures.to_string())).size(Size::S).paint(Tone::Dim))))
                 .children((!ids.is_empty()).then(|| Button::new("restore-all", label).wide(true).icon("rotate-ccw").confirm(Word::RestoreAllAsk.shared(lang)).on_press(move |window, cx| {
                     let ids = ids.clone();
                     let _ = all.update(cx, |this, cx| this.restore(ids, window, cx));
@@ -406,10 +411,17 @@ impl Panels {
 
 impl FreshSettings {
     fn restore(&mut self, ids: Vec<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
+        let ids: Vec<_> = ids.into_iter().filter(|id| !gestures::in_sidebar(id)).collect();
+        if ids.is_empty() {
+            return;
+        }
         let wanted: Vec<_> = ids.iter().flat_map(|id| self.panels.index.usual(id)).collect();
         self.panels.restored_rows = ids.len();
         let mut done: Vec<(SharedString, Before)> = Vec::new();
         for (key, [usual, now]) in wanted {
+            if gestures::handles(&key) {
+                continue;
+            }
             let is_bar = pages::is_on_bar(&key);
             if is_bar && done.iter().any(|(key, _)| pages::is_on_bar(key)) {
                 continue;
