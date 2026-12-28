@@ -1,6 +1,6 @@
 # 先选屏幕，再选布局
 
-在插件清单里声明两个下拉框，再实现一个查询回调。新旧设置窗的插件页都能查询动态候选。插件作者不用改窗口，也不用在 `provides` 里注册服务。两份示例可以一起装。
+在插件清单里声明两个下拉框，再实现一个查询回调。设置窗的插件页会查询动态候选。插件作者不用改窗口，也不用在 `provides` 里注册服务。两份示例可以一起装。
 
 ## 选一种写法
 
@@ -26,45 +26,43 @@
 
 [Rust 用例](rust/tests/options.rs)和 [Node 用例](node/test/options.test.mjs)用模拟屏幕核对候选和预览，不能证明真机枚举正常。
 
-## 在旧设置窗里核对结果
+## 在设置窗里核对结果
 
-打开插件详情，清空设置搜索框。等表单加载完，有「刷新选项」行时，表单上方会出现[「重新读取」按钮](../../../app/shell/settings/src/window/plugins.rs)。
+在设置窗的插件列表里打开示例的详情页，等表单加载完。
 
 - **只刷新一个字段**。点该字段「刷新选项」行的「刷新」。它沿用表单已读到的依赖值，只重查这一组候选，保留其他字段的草稿。拔插、旋转屏幕或更换系统主屏后，如果保存的 `screen` 没变，分别刷新「屏幕」和「布局」。只刷新屏幕列表不会重查布局。
-- **重新读取整张表单**。如果别处把 `screen` 从 A 改成 B，旧窗只刷新布局仍会带 A，可能收到 `cancelled`。点「重新读取」，旧窗会退订旧查询，等排队的写入结束，重读已存设置，再按 B 查布局。等屏幕候选加载好，选第一项「跟随主屏」。保存成功后，布局查询会带 `"primary"`。刷新和重读本身都不会替你改选。
-- **还有输入没写完**。输入法还在组字，或窗口无法可靠地保留当前输入时，[旧窗会暂停重读](../../../app/shell/settings/src/window/plugin_view.rs)。先完成输入，再点「重新读取」。能收集到的普通文本、数字草稿可重新进入插件页核对，不会自动保存或填回新表单。
+- **「屏幕」还没存好**。正在保存，或输入还没写完时，「布局」暂时不能改，[字段旁写明在等哪一项](../../../app/shell/settings/src/fresh/plugin_edit/options.rs)。保存成功后自动按新值查布局。
+- **重读整张表单**。如果别处把 `screen` 从 A 改成 B，只刷新布局仍会带 A，可能收到 `cancelled`。关掉设置窗再打开，会重读已存设置，再按 B 查布局。插件页顶上出现[「重新读取」按钮](../../../app/shell/settings/src/fresh/plugin_edit/fields.rs)时，点它也会重读。刷新和重读本身都不会替你改选。
 
 | 场景 | 应看到的结果 |
 | --- | --- |
 | 依次保存 A → B → A | 每次等屏幕设置写完再查布局。回到 A 也要等新结果才能改布局。 |
 | 旧请求晚回 | 只收当前请求的结果。第一次 A 或 B 的迟到回复都不能覆盖最后一次 A。 |
 | 暂时没有屏幕 | 屏幕只返回「跟随主屏」。布局成功返回 `{ key: "layout", items: [] }`。预览提示没有可用屏幕，已存值不变。 |
-| 换包或重装 | 即使插件 ID 和版本没变，旧表单也不收旧回复，不替新包发查询。重读表单后再查。 |
-| 屏幕写入失败 | 旧窗提示核对未保存的改动，重读已存设置后再查布局。不会拿被拒绝的值去查。 |
+| 换包或重装 | 即使插件 ID 和版本没变，旧表单也不收旧回复，不替新包发查询。点「重新读取」后再查。 |
+| 屏幕写入失败 | 没存上的值留在「未保存的草稿」里。点「放弃草稿并重读」，重读已存设置后再查布局。不会拿被拒绝的值去查。 |
 
 ### 查询失败后怎么重试
 
 查询出错时，Rust 返回 `Err` 并带上 `Failure`，Node 抛错或让 Promise 拒绝。不要用空列表掩盖错误。`bad-params` 先查字段类型、来源和依赖，`unsupported` 先查插件包有没有实现回调，`bad-result` 先查返回的键和候选格式。
 
-旧窗保留原选择。首次没查成或当前查询收到 `cancelled` 时，字段要等查询成功才能改。超时或取消后不会自动重试。依赖没变时刷新该字段即可。别处改过依赖时，点「重新读取」。
+已存的选择不会变，字段旁提示「没取到选项，请刷新重试」，查询成功前不能改。超时或取消后不会自动重试。依赖没变时刷新该字段即可。别处改过依赖时，关掉设置窗再打开。
 
 ## 宿主维护者看这里
 
-### 新旧窗口怎样接入
+### 设置窗怎样接入
 
-[`Settings::show`](../../../app/fuyu/src/settings.rs) 再次唤起旧窗时优先把已有窗口带到前台，并调用 [`SettingsWindow::go`](../../../app/shell/settings/src/window/route.rs) 重读设置。[`Bridge::connect_settings`](../../../app/fuyu/src/plugins/settings_view.rs) 已接好视图和 [`connect_plugin_options`](../../../app/shell/settings/src/window/writes.rs)。[`Views::new`](../../../app/shell/settings/src/window/plugin_view.rs) 创建时订阅一次，同一内核重复连接会跳过。
+[`Settings::show`](../../../app/fuyu/src/settings.rs) 再次唤起设置窗时，把已有窗口带到前台，并调用 [`FreshSettings::visit`](../../../app/shell/settings/src/fresh/route.rs) 重读设置。内核由 `Settings::connect_fresh` 交给 [`FreshSettings::connect_plugins`](../../../app/shell/settings/src/fresh/changes.rs)，同一内核重复连接会跳过。每张插件表单用 `OptionLoad::subscribe` 订阅一次，换到别的插件时连表单一起换新。
 
-[新窗的插件表单](../../../app/shell/settings/src/fresh/changes.rs)也订阅 `OptionLoad`，由 `Settings::connect_fresh` 接入内核。上面的「重新读取」步骤针对旧窗。新窗[按读写问题显示重读或处理草稿的按钮](../../../app/shell/settings/src/fresh/plugin_edit/fields.rs)。
-
-两窗共用的[表单代码](../../../app/shell/settings/src/spec.rs)只把当前查询可用的候选放进下拉框。[不在候选里的已存值会单独提示](../../../app/shell/settings/src/spec/dynamic.rs)。插件要自己返回所有允许选择的值，包括「跟随主屏」。这两份清单都没开 `searchable`，下拉框没有搜索栏。
+[表单代码](../../../app/shell/settings/src/spec.rs)只把当前查询可用的候选放进下拉框。[不在候选里的已存值会单独提示](../../../app/shell/settings/src/spec/dynamic.rs)。插件要自己返回所有允许选择的值，包括「跟随主屏」。这两份清单都没开 `searchable`，下拉框没有搜索栏。
 
 [`spec`](../../../app/shell/settings/src/spec.rs) 为动态字段加刷新行。[表单](../../../app/kit/src/form/blocks.rs) 首次加载或刷新时发 `FormAction::Load`。[`OptionLoad`](../../../app/shell/settings/src/option_load.rs) 只处理当前可见的插件表单。内核接好或写入成功后，才发出之前推迟的有效查询。回包时再核对窗口、表单、请求编号、安装和依赖。
 
-旧窗在 [`enqueue` 和 `reload`](../../../app/shell/settings/src/window/mod.rs) 里协调查询与写入。[`receive_patch`](../../../app/shell/settings/src/window/plugin_patch.rs) 处理保存结果。写入失败后先暂停新查询，等重读完成再恢复。换表时由 [`retire_inputs`](../../../app/shell/settings/src/window/plugin_patch/edits.rs) 收集草稿。
+[`submit_plugin`](../../../app/shell/settings/src/fresh/plugin_edit.rs) 保存前让 `OptionLoad` 暂停新查询，`plugin_reply` 收到结果后再恢复。写入失败时，没存上的改动收进草稿，查询一直停到重读完成。
 
 ### 两个消费者怎样共享查询
 
-再次唤起旧窗不会多出一个消费者。[两个消费者的用例](../../../app/shell/settings/src/option_load/tests/shared.rs)用两个不同窗口演示共享。[`Query::start`](../../../app/shell/settings/src/option_load/query.rs) 只合并同一次安装（同一个清单对象）、同一字段、同一来源、依赖值相同且仍在等待的查询。
+再次唤起设置窗不会多出一个消费者。[两个消费者的用例](../../../app/shell/settings/src/option_load/tests/shared.rs)用两个不同窗口演示共享。[`Query::start`](../../../app/shell/settings/src/option_load/query.rs) 只合并同一次安装（同一个清单对象）、同一字段、同一来源、依赖值相同且仍在等待的查询。
 
 - 离页或换插件时，`Form::on_leave` 取消本窗口对该请求的订阅。关窗也会退订。只要还有人等，请求就继续，离开的一方回来仍可加入。最后一方退出时取消请求。
 - **8 秒从首次发出算起**，第 7 秒加入只剩约 1 秒。已完成、已取消或已超时的请求都不能再加入。重试会发新请求，其他消费者可以加入这次重试。

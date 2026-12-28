@@ -13,7 +13,7 @@
 
 Allow ten minutes after setup. Use the island for Rust. For Node, preview rebuilds in the fake host first; running in Fuyu also requires a usable Node runtime on the app side. These are practical trade-offs. We have no head-to-head speed or memory measurements. Fuyu renders both kinds of plugins. Neither needs a plugin permission list.
 
-Both the [market](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/shell/settings/src/window/shop.rs#L202) and [installed list](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/shell/settings/src/window/plugins.rs#L133) label each entry as a Rust plugin or a Node plugin. See the [Rust target](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/cli/src/package.rs#L13), [Node version and dependencies](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/node/examples/counter/package.json#L7-L12) and [worker memory settings](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/sandbox/src/node/host.mjs#L222-L238).
+Both the [market](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/shell/settings/src/fresh/market.rs#L281) and [installed list](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/shell/settings/src/fresh/plugins/row.rs#L103) label each entry as a Rust plugin or a Node plugin. See the [Rust target](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/cli/src/package.rs#L13), [Node version and dependencies](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/node/examples/counter/package.json#L7-L12) and [worker memory settings](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/sandbox/src/node/host.mjs#L222-L238).
 
 ## Prepare the CLI and the app
 
