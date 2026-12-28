@@ -21,6 +21,7 @@ pub(super) enum Work {
     Local(Write),
     Login(LoginRequest),
     Island(Box<super::island_write::Pending>),
+    Language(super::language_write::Pending),
     Plugin(Patch),
 }
 
@@ -28,6 +29,7 @@ pub(super) enum ResultOfWrite {
     Local(Result<Option<PathBuf>, String>),
     Login(Option<LoginReceipt>),
     Island(Box<super::island_write::Reply>),
+    Language(super::language_write::Reply),
     Plugin(Reply),
 }
 
@@ -101,6 +103,7 @@ impl WindowWrites {
             Work::Island(pending) => {
                 ResultOfWrite::Island(Box::new(pending.save(|edit| source.edit_island(edit))))
             }
+            Work::Language(pending) => ResultOfWrite::Language(pending.save(source)),
             Work::Plugin(patch) => ResultOfWrite::Plugin(patch.save(self.kernel()).await),
         })
     }
@@ -156,6 +159,7 @@ impl SettingsWindow {
     pub(super) fn rest(&mut self) -> impl Future<Output = ()> + Send + 'static + use<> {
         self.login_edit = None;
         self.island_edits.closing();
+        self.language_edits.closing();
         for patch in self.finish_plugins() {
             self.writes.push(Work::Plugin(patch));
         }
@@ -163,6 +167,10 @@ impl SettingsWindow {
             if key.starts_with(crate::row::PREFIX) {
                 let work = self.island_work(&key, &value);
                 self.writes.push(work);
+            } else if key == crate::language::KEY {
+                if let Some(work) = self.language_work(&value) {
+                    self.writes.push(work);
+                }
             } else if let Some(write) = self.written(&key, &value) {
                 self.writes.push(Work::Local(write));
             }
