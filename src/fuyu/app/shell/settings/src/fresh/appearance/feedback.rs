@@ -140,7 +140,7 @@ fn details(lines: &Lines, lang: Lang) -> Option<Popover> {
 impl Page {
     fn actions(&self, notice: &Notice, look: &Snapshot) -> Vec<Action> {
         let key = notice.key.as_ref();
-        let writable = self.pending.is_empty() && !self.reading && self.editable(key, look);
+        let writable = self.pending.is_empty() && self.editable(key, look);
         match &notice.outcome {
             Outcome::Unconfirmed | Outcome::UndoFailed
             | Outcome::Error(LookError::Unavailable | LookError::InvalidData) => vec![Action::Reload],
@@ -148,7 +148,7 @@ impl Page {
                 && look.raw.as_ref().is_ok_and(|snapshot| undo.is_current(snapshot)) => vec![Action::Undo],
             Outcome::Failed(edit) if writable && key == edit.key.as_ref()
                 && look.raw.as_ref().is_ok_and(|snapshot| edit.applies(snapshot)) => vec![Action::Retry, Action::Keep],
-            Outcome::Undone if self.pending.is_empty() && !self.reading && self.next_undo(look).is_some() => vec![Action::Undo],
+            Outcome::Undone if self.pending.is_empty() && !self.reading.get() && self.next_undo(look).is_some() => vec![Action::Undo],
             Outcome::Undone | Outcome::Unchanged => Vec::new(),
             _ if notice.current(look).is_none() => vec![Action::Reload],
             _ if notice.blocked(look).is_some() => vec![Action::Keep, Action::Parent],
@@ -173,7 +173,7 @@ impl Page {
         let button = Button::new(("look-action", action as usize), label)
             .name(name)
             .size(Size::S)
-            .disabled(self.reading || !self.pending.is_empty())
+            .disabled(self.reading.get() || !self.pending.is_empty())
             .on_press(move |window, cx| {
                 let _ = this.update(cx, |this, cx| this.look_action(serial, action, window, cx));
             });
@@ -239,7 +239,7 @@ impl FreshSettings {
         let page = &mut self.appearance;
         let look = &self.known.look;
         let Some(index) = page.notices.iter().position(|notice| notice.serial == serial) else { return };
-        if page.reading || !page.pending.is_empty() {
+        if page.reading.get() || !page.pending.is_empty() {
             return;
         }
         if action == Action::Next && index > 0 && index + 1 == page.notices.len() {

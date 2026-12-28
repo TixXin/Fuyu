@@ -295,6 +295,7 @@ impl FreshSettings {
         let writing = self.writing.clone();
         let request = self.reading.get() + 1;
         self.reading.set(request);
+        self.appearance.begin_read();
         cx.spawn(async move |this, cx| {
             writing.await;
             let (known, bar_error) = cx.background_spawn(async move {
