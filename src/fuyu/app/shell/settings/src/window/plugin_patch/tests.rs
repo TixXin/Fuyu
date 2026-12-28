@@ -72,11 +72,15 @@ struct Example {
 
 impl Example {
     async fn new(runtime: &str) -> Self {
+        Self::with_runner(runtime, Arc::new(Off), Arc::new(|_| {})).await
+    }
+
+    async fn with_runner(runtime: &str, runner: Arc<dyn Runner>, tells: app_kernel::Tells) -> Self {
         let home = tempfile::tempdir().unwrap();
         let kernel = Arc::new(Kernel::new(Options {
             home: home.path().join("engine"),
-            runner: Arc::new(Off),
-            tells: Arc::new(|_| {}),
+            runner,
+            tells,
             locale: "zh-CN".into(),
             utc_offset_min: Box::new(|| 0),
             fallback: Default::default(),
