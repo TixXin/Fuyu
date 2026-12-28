@@ -1,3 +1,6 @@
+mod peripherals;
+#[cfg(any(target_os = "macos", test))]
+mod reported;
 mod rule;
 mod service;
 
@@ -17,14 +20,15 @@ use std::{
 };
 
 use app_system_base::{
-    Result,
+    Error, Result,
     contract::Out,
     flow::{Flow, Latest, hold},
     poll::Poller,
     subscription::Subscription,
 };
-use fuyu_system_machine::device::{InUse, LockState, SetLock};
+use fuyu_system_machine::device::{InUse, LockState, Peripheral, SetLock};
 
+pub use peripherals::Found;
 pub use service::DeviceService;
 
 const LOCK_POLL: Duration = Duration::from_millis(150);
@@ -37,6 +41,10 @@ pub trait Sensors: Send + Sync {
     fn num_lock(&self) -> bool;
     fn set_caps_lock(&self, on: bool) -> Result<()>;
     fn watch_in_use(&self, report: Report) -> Result<Subscription>;
+
+    fn peripherals(&self) -> Result<Vec<Found>> {
+        Err(Error::unsupported("peripherals cannot be read here"))
+    }
 }
 
 type Read = fn(&dyn Sensors) -> bool;
@@ -44,11 +52,24 @@ type Read = fn(&dyn Sensors) -> bool;
 pub struct Devices {
     sensors: Arc<dyn Sensors>,
     poller: Poller,
+    shelf: Arc<peripherals::Shelf>,
 }
 
 impl Devices {
     pub fn new(sensors: Arc<dyn Sensors>, poller: Poller) -> Self {
-        Self { sensors, poller }
+        Self {
+            sensors,
+            poller,
+            shelf: Arc::default(),
+        }
+    }
+
+    pub fn peripherals(&self) -> Result<Vec<Peripheral>> {
+        self.shelf.read(self.sensors.as_ref())
+    }
+
+    pub fn watch_peripherals(&self, out: Out<Vec<Peripheral>>) -> Flow {
+        peripherals::watch(Arc::clone(&self.sensors), Arc::clone(&self.shelf), out)
     }
 
     pub fn in_use(&self) -> Result<InUse> {

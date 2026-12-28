@@ -1596,7 +1596,7 @@ Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(Com
 | 打开网址和文件、登记打开方式 | `integration`（`shell`） | `ShellIntegrationV1` | `FakeShellIntegration`：`opened()`、`revealed()`、`osd_hidden()`、`registered()` |
 | 音量和声音 | `sound`（`audio`） | `AudioV1` | `FakeAudio`：`set_output(Volume)`、`set_outputs(Vec<Output>)`、`for_clicks()`、`default_output()`、`playing()` |
 | 显示器、亮度、截图 | `capture`（`screen`） | `ScreenV1` | `FakeScreen`：`set_displays`、`set_reading`、`set_windows`、`set_color`、`captures()` |
-| 摄像头麦克风、大写键 | `machine`（`device`） | `DeviceV1` | `FakeDevice`：`set(InUse, 大写, 数字)` |
+| 摄像头麦克风、大写键 | `machine`（`device`） | `DeviceV1` | `FakeDevice`：`set(InUse, 大写, 数字)`、`set_peripherals(Vec<Peripheral>)` |
 | 运行程序、常驻程序 | `machine`（`process`） | `ProcessV1` | `FakeProcess`：`answer(…)`、`ran()`、`keeps()`、`let_go_of()`、`end_kept(名字, 码)` |
 | 睡眠、锁屏、空闲、电源 | `machine`（`power`） | `PowerV1` | `FakePower`：`set_locked`、`set_battery`、`set_idle_seconds`、`set_idle_millis`、`for_clicks()`、`actions()` |
 | 处理器、内存、显卡、网速、最占的程序 | `machine`（`sysinfo`） | `SysinfoV1` | `FakeSysinfo`：`set_base`、`set_gpu`、`set_programs`、`set_disk`、`set_battery`、`asked()` |
@@ -2028,6 +2028,26 @@ cx.send(async move {
 
 订阅 `in_use()`、`caps_lock()`、`num_lock()`，来的类型同上。
 
+#### 蓝牙耳机、键鼠的电量
+
+`peripherals(())` 返回连着的蓝牙设备 `Vec<Peripheral>`，按名字排。订阅 `peripherals()` 在设备连上、断开或电量变了时再来一次。只在有人订阅时才查，Windows 约 10 秒一次，macOS 约 30 秒一次，所以会晚一点。清单的 `uses` 里加 `"device/v1"`。
+
+| 字段 | 内容 |
+|---|---|
+| `id` | 浮屿没退出时同一台设备不变，用它分辨设备；和设备本身无关。地址和序列号不给 |
+| `name` | 系统里的名字，可能是空串 |
+| `kind` | `Headphones`、`Speaker`、`Keyboard`、`Mouse`、`Trackpad`、`Gamepad`、`Other` |
+| `percent` | `Option<u8>`，0 到 100。系统读不到就是 `None`，不要当成 0 |
+| `left_percent`、`right_percent`、`case_percent` | 耳机左右和充电盒。只有 macOS 分得出 |
+
+只看蓝牙设备。用自家接收器（如罗技的 USB 接收器）连的键鼠、手柄的 XInput 电量格数都不在里面。Windows 上有些经典蓝牙设备不上报电量。低电提醒和“连上了”的提示要自己比前后两次。
+
+```rust
+let watch = cx.watch(DeviceV1::peripherals(), (), Act::Peripherals);
+```
+
+测试里 `FakeDevice::set_peripherals(vec![Peripheral::new().with_id("p1".into()).with_percent(Some(15))])` 管 `peripherals` 的答复；订阅的新值用假主程序的 `emit` 推。
+
 ### 一直开着的程序 `ProcessV1`
 
 跑完就给结果的用 `run`。要一直开着的（隧道、监听、长连接脚本）用下面几样：
@@ -2079,6 +2099,15 @@ cx.send(async move { power.lock_screen(Caller::default(), ()).await });
 | `gpu` | `GpuRequest { detail, memory }` | `GpuSource`：Windows 填 `adapters`（每张卡的各引擎）和 `nvidia`，Mac 填 `shared`；`pending` 时过一秒再问 |
 | `top_programs` | `TopProgramsRequest { limit }` | `Vec<ProgramUse>`：最占处理器的和最占内存的各 `limit` 个，合在一起、不重复、不排序；一个程序的多个进程合成一行 |
 | `disk`、`battery` | `()` | 系统盘 `Option<DiskInfo>`、电池 `Option<BatteryInfo>`，没有就是 `None` |
+
+`BatteryInfo` 有 `percent`、`charging`、`plugged_in`，以及下面四项。系统不知道就是 `None`，刚插拔电源时常常如此。
+
+| 字段 | 内容 |
+|---|---|
+| `remaining_minutes` | 还能用几分钟。接着电源时为 `None` |
+| `time_to_full_minutes` | 几分钟充满。没在充时为 `None`。Windows 上是按还差的电量和当前功率算的 |
+| `rate_mw` | 进电池的功率，毫瓦，放电时是负数 |
+| `health_percent` | 现在最多能装的电量占出厂时的百分比 |
 
 在 `[package.metadata.fuyu]` 的 `uses` 里加 `"sysinfo/v1"`。在 `[dependencies]` 里加 `fuyu-system-machine = { path = "<sdk>/system/machine" }`，把 `<sdk>` 换成开发包路径。表里的请求也有 `#[non_exhaustive]`。包外这样构造，`let` 放在函数里。
 

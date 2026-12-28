@@ -16,6 +16,8 @@ use app_system_base::{
 };
 use fuyu_system_machine::sysinfo::{BatteryInfo, CpuTemperature, DiskInfo, GpuRequest, GpuSource};
 use windows::{
+    Devices::Power::Battery,
+    Foundation::IReference,
     Win32::{
         Foundation::{HANDLE, NO_ERROR},
         NetworkManagement::{
@@ -42,7 +44,7 @@ use windows::{
     core::{HSTRING, PWSTR, w},
 };
 
-use super::{About, Card, Core, Memory, Meter, Report, Task, lock};
+use super::{About, Card, Cells, Core, Memory, Meter, Report, Task, detailed, lock};
 
 const SOFTWARE_LOOPBACK: u32 = 24;
 const HARDWARE_INTERFACE: u8 = 1;
@@ -188,7 +190,7 @@ impl Meter for System {
     fn battery(&self) -> Result<Option<BatteryInfo>> {
         let mut status = SYSTEM_POWER_STATUS::default();
         unsafe { GetSystemPowerStatus(&mut status) }.os()?;
-        Ok(battery(&status))
+        Ok(battery(&status).map(|info| detailed(info, cells())))
     }
 
     fn watch_displays(&self, report: Report) -> Result<Subscription> {
@@ -228,10 +230,29 @@ pub(super) fn battery(status: &SYSTEM_POWER_STATUS) -> Option<BatteryInfo> {
     if flag == UNKNOWN || flag & NO_BATTERY != 0 || status.BatteryLifePercent == UNKNOWN {
         return None;
     }
+    let plugged_in = status.ACLineStatus == PLUGGED_IN;
+    let left = (!plugged_in && status.BatteryLifeTime != u32::MAX && status.BatteryLifeTime > 0)
+        .then_some(status.BatteryLifeTime / 60);
     Some(BatteryInfo::new()
         .with_percent(f64::from(status.BatteryLifePercent.min(100)))
         .with_charging(flag & CHARGING != 0)
-        .with_plugged_in(status.ACLineStatus == PLUGGED_IN))
+        .with_plugged_in(plugged_in)
+        .with_remaining_minutes(left))
+}
+
+fn cells() -> Cells {
+    let Ok(report) = Battery::AggregateBattery().and_then(|battery| battery.GetReport()) else {
+        return Cells::default();
+    };
+    let value = |asked: windows::core::Result<IReference<i32>>| {
+        asked.and_then(|boxed| boxed.Value()).ok()
+    };
+    Cells {
+        rate_mw: value(report.ChargeRateInMilliwatts()),
+        now_mwh: value(report.RemainingCapacityInMilliwattHours()),
+        full_mwh: value(report.FullChargeCapacityInMilliwattHours()),
+        design_mwh: value(report.DesignCapacityInMilliwattHours()),
+    }
 }
 
 fn cpu_model() -> Option<String> {

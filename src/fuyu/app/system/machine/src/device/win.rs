@@ -31,9 +31,11 @@ use windows::{
 };
 
 use super::{
-    Report, Sensors,
+    Found, Report, Sensors,
     rule::{app_label, holds_device, sorted},
 };
+
+mod bluetooth;
 
 const SAFETY_RECHECK: Duration = Duration::from_secs(60);
 const BLIND_RECHECK: Duration = Duration::from_secs(2);
@@ -95,6 +97,10 @@ impl Sensors for System {
 
     fn watch_in_use(&self, report: Report) -> Result<Subscription> {
         watch(report)
+    }
+
+    fn peripherals(&self) -> Result<Vec<Found>> {
+        bluetooth::connected()
     }
 }
 

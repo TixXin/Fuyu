@@ -102,7 +102,11 @@ fn devices(kernel: &Kernel, poller: Poller) -> Result<(), String> {
         |_| {},
         move |ctx| {
             let (in_use, caps, num) = (devices.clone(), devices.clone(), devices.clone());
+            let peripherals = devices.clone();
             ctx.provide::<DeviceV1>(Arc::new(DeviceService(devices)))
+                .state(DeviceV1::peripherals(), move |_, (), out| {
+                    peripherals.watch_peripherals(out)
+                })
                 .state(DeviceV1::in_use(), move |_, (), out| {
                     in_use.watch_in_use(out)
                 })

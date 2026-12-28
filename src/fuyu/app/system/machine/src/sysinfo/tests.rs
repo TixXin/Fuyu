@@ -224,3 +224,19 @@ fn the_screens_count_as_on_until_told_otherwise() {
     drop(flow);
     assert!(lock(&made.report).is_none());
 }
+
+#[test]
+fn the_time_to_full_and_health_come_only_from_what_the_battery_tells() {
+    let cells = Cells {
+        rate_mw: Some(30_000),
+        now_mwh: Some(20_000),
+        full_mwh: Some(50_000),
+        design_mwh: Some(62_500),
+    };
+    let charging = detailed(BatteryInfo::new().with_charging(true), cells);
+    assert_eq!(charging.time_to_full_minutes, Some(60));
+    assert_eq!(charging.health_percent, Some(80.0));
+    assert_eq!(detailed(BatteryInfo::new(), cells).time_to_full_minutes, None);
+    let unknown = detailed(BatteryInfo::new().with_charging(true), Cells::default());
+    assert_eq!(unknown, BatteryInfo::new().with_charging(true));
+}
