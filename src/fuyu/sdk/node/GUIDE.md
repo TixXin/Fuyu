@@ -948,6 +948,17 @@ Use `stream_lines` to read whole files and resume later; `lines` stops after 4 M
 
 `db.open` 的只读方式不会在别的程序的库旁边建文件。有 `-wal` 内容却没有 `-shm` 的库打不开。 / A read-only `db.open` makes no file beside another program's database. A database with a non-empty `-wal` and no `-shm` is refused.
 
+### 侧翼快捷按钮 / Side wing buttons
+
+```js
+cx.wingAction('timer', { name: 'Pause', icon: 'pause', command: 'toggle', tone: 'good', active: true })
+cx.removeWingAction('timer')
+```
+
+用清单里的 `id` 是改那个按钮（空字段照清单，`hidden: true` 收起它）；新的 `id` 是新增，要填 `name` 和清单里声明过的 `command`。每个插件最多 4 个，重启后要重新放。命令收到 `{ edge: 'left' | 'right', id }`。按着时按钮被换掉或撤掉，松手不触发。假宿主用 `host.wingAction(id)` 和 `host.pressWing(id, 'left')`。Windows 和 Mac 一样，Mac 版还没在真机上看过。
+
+Use a manifest `id` to change that button (empty fields keep the manifest values, `hidden: true` removes it), or a new `id` to add one, which needs `name` and a `command` declared in the manifest. At most 4 ids per plugin; put them again after a restart. The command receives `{ edge, id }`. A button replaced or removed while held does nothing on release. Same on Windows and macOS; macOS is not verified on real hardware.
+
 ## 4. 测试和打包 / Test and bundle
 
 在项目里保存 `test/counter.test.mjs`。Node 22.12 开发机先执行 `fuyu plugin build`，再执行 `node --test`。假主程序也能直接接收用 ESM 写的插件。异步回调可用 `await host.settle()` 等当前事件循环的工作结束。文件读写等外部任务要等它们自己的完成信号。

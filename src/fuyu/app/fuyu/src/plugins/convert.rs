@@ -45,6 +45,10 @@ fn tone(tone: view::Tone) -> Tone {
     }
 }
 
+pub(super) fn marked(shade: view::Tone) -> Option<Tone> {
+    Some(tone(shade)).filter(|tone| !matches!(tone, Tone::Plain | Tone::Dim))
+}
+
 fn lane(level: view::Level) -> Lane {
     match level {
         view::Level::Ambient => Lane::Ambient,

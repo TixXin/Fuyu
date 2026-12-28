@@ -18,7 +18,7 @@ use std::{
 };
 
 use fuyu_api::{
-    Caller, Click, Closed, Contract, Edit, Failure, Inbound, MESSAGE_LIMIT, Outbound, Parts, Point, Start, Surface, UserAct, Wire, raw, read_batch,
+    Caller, Click, Closed, Contract, Edit, Failure, Inbound, MESSAGE_LIMIT, Outbound, Parts, Point, Start, Surface, UserAct, Wire, raw, read_batch, WingAction,
 };
 use fuyu_view::{Action, Banner, Button, Hover, Line, List, Node, Row, Rows, SendWhen, Trail, check_rows, column, ROWS_PER_ASK};
 use serde::{Serialize, de::DeserializeOwned};
@@ -297,7 +297,7 @@ impl<P: Plugin> Fake<P> {
             Outbound::Unwatch { id } => drop(self.watches.remove(&id)),
             Outbound::Put { surface, content } => {
                 if let Some(points) = &self.points {
-                    let declared = points.contains(&(surface.point, surface.id.clone()));
+                    let declared = surface.point == Point::SideDock || points.contains(&(surface.point, surface.id.clone()));
                     assert!(declared, "清单的 points 里没有 {} {}", surface.point.name(), surface.id);
                 }
                 self.placed.insert(surface, value(&content));
@@ -665,6 +665,17 @@ impl<P: Plugin> Fake<P> {
 
     pub fn hover(&self, id: &str) -> Option<Hover> {
         self.placed_at(Point::Hover, id)
+    }
+
+    pub fn wing_action(&self, id: &str) -> Option<WingAction> {
+        self.placed_at(Point::SideDock, id)
+    }
+
+    /// 在 `edge`（`left` 或 `right`）按一下放上去的侧翼按钮。
+    pub fn press_wing(&mut self, id: &str, edge: &str) {
+        let action = self.wing_action(id).filter(|action| !action.hidden).unwrap_or_else(|| panic!("侧翼上没有按钮 {id}"));
+        assert!(!action.command.is_empty(), "{id} 没写 command，清单按钮请用 command_with");
+        self.command_with(&action.command, &serde_json::json!({ "edge": edge, "id": id }));
     }
 
     pub fn banner(&self, id: &str) -> Option<Banner> {

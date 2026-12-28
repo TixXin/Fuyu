@@ -5,7 +5,7 @@ use app_kit::{
 use app_shell_core::wing::{Density, StripLook, View, WingSettings};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px, transparent_black,
+    StatefulInteractiveElement, Styled, Toggled, div, prelude::FluentBuilder, px, transparent_black,
 };
 
 use super::{SideWing, drawer::Drawer};
@@ -16,6 +16,8 @@ struct Item {
     name: SharedString,
     icon: IconSource,
     active: Option<bool>,
+    lit: bool,
+    tone: Option<Tone>,
 }
 
 fn items(wing: &SideWing) -> Vec<Item> {
@@ -26,12 +28,16 @@ fn items(wing: &SideWing) -> Vec<Item> {
         name: page.title.clone(),
         icon: page.icon.clone(),
         active: Some(active.as_ref() == Some(&page.key)),
+        lit: false,
+        tone: None,
     });
     let buttons = wing.buttons.iter().map(|button| Item {
         key: button.key.clone(),
         name: button.name.clone(),
         icon: button.icon.clone(),
         active: None,
+        lit: button.active,
+        tone: button.tone,
     });
     pages.chain(buttons).collect()
 }
@@ -50,8 +56,8 @@ fn item(
         (true, true) => 48.0,
         (true, false) => 54.0,
     };
-    let chosen = item.active == Some(true);
-    let paint = if chosen { Tone::Accent } else { Tone::Dim };
+    let chosen = item.active == Some(true) || item.lit;
+    let paint = item.tone.unwrap_or(if chosen { Tone::Accent } else { Tone::Dim });
     let (hover, over, focus) = (
         theme.colors.hover,
         theme.colors.edge_over,
@@ -75,6 +81,7 @@ fn item(
         .role(if is_page { Role::Tab } else { Role::Button })
         .aria_label(item.name)
         .when(is_page, |made| made.aria_selected(chosen))
+        .when(item.lit, |made| made.aria_toggled(Toggled::True))
         .tab_index(0)
         .w_full()
         .h(px(height))

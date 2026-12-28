@@ -54,7 +54,7 @@ fn a_page_put_on_a_side_opens_there_and_goes_back_to_the_island_when_the_side_is
     assert!(!has_beside(&rig, cx, "@a/one"));
     let kept: Rc<RefCell<Option<WingSettings>>> = Rc::default();
     let hears = Rc::clone(&kept);
-    bridge.keeps_wings(move |settings, _| *hears.borrow_mut() = Some(settings), |_| {});
+    bridge.keeps_wings(move |settings, _| *hears.borrow_mut() = Some(settings), |_| {}, |_, _, _, _| {});
     cx.update(|cx| {
         bridge.set_tray_layout(layout, cx);
         bridge.set_wings(on(), cx);

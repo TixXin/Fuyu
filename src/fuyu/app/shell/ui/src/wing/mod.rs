@@ -8,7 +8,7 @@ mod words;
 
 use std::{path::PathBuf, rc::Rc, time::Duration};
 
-use app_kit::icon::IconSource;
+use app_kit::{Tone, icon::IconSource};
 use app_shell_core::{
     pages::{layout::Step, swipe::Swipe},
     place::Rect,
@@ -35,6 +35,8 @@ pub struct WingButton {
     pub key: SharedString,
     pub name: SharedString,
     pub icon: IconSource,
+    pub tone: Option<Tone>,
+    pub active: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -227,6 +229,20 @@ impl SideWing {
         self.buttons = buttons;
         self.view.settle(crate::island::now(cx), &self.rules());
         self.sync(cx);
+    }
+
+    pub fn set_buttons(&mut self, buttons: Vec<WingButton>, cx: &mut Context<Self>) {
+        if self.buttons != buttons {
+            self.buttons = buttons;
+            self.view.settle(crate::island::now(cx), &self.rules());
+            self.sync(cx);
+            cx.notify();
+        }
+    }
+
+    fn mark(&self) -> Option<Tone> {
+        let urgency = [Tone::Danger, Tone::Warn, Tone::Info, Tone::Good, Tone::Accent];
+        urgency.into_iter().find(|tone| self.buttons.iter().any(|button| button.tone == Some(*tone)))
     }
 
     pub fn set_hidden(&mut self, hidden: bool, cx: &mut Context<Self>) {

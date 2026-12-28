@@ -1,3 +1,4 @@
+import type { WingAction } from './generated/api.js'
 import type {
   Answer, Banner, Closed, DeliveryState, Failure, Hover, Inbound, Json, Line, Method, Node, Outbound,
   Plugin, Request, Row, RuntimeOptions, Service, Signal, SignalValue, Stored, Surface, Trail, UserAct, ViewFrame, WatchParam
@@ -44,6 +45,8 @@ export declare class Fake<S, A> {
   banner(id: string, instance?: string | null): Banner | undefined
   line(id: string, instance?: string | null): Line | undefined
   hover(id: string, instance?: string | null): Hover | undefined
+  wingAction(id: string): WingAction | undefined
+  pressWing(id: string, edge: 'left' | 'right'): void
   reply(id: bigint, body: unknown): void
   part(id: bigint, body: unknown): void
   fail(id: bigint, code: string, message: string): void

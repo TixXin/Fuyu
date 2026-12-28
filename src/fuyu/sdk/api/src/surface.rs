@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::view::Tone;
+
 macro_rules! points {
     ($($(#[$doc:meta])* $variant:ident = $name:literal,)*) => {
         /// 插件的东西能放到哪。
@@ -60,6 +62,42 @@ impl Surface {
 }
 
 crate::setters!(Surface { with_instance => instance: Option<String> });
+
+/// 侧翼快捷条上的一个按钮，放在 [`Point::SideDock`] 上，随时能放、能改、能撤。
+///
+/// `id` 和清单里某个 `side-dock.action/v2` 相同时是改那一个：空着的字段照清单。
+/// 清单里没有的 `id` 是新增一个，`name` 和 `command` 要填，`icon` 空着用插件的图标。
+/// 按下时跑 `command`，命令收到 `{"edge": "left" 或 "right", "id": 按钮的 id}`。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct WingAction {
+    /// 读屏名字，也是图标下面的字。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// 图标名，或插件包里的 `.svg`。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub icon: String,
+    /// 清单 `commands` 里的 `id`。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub command: String,
+    /// 图标和收起把手上那个点的颜色。`plain`、`dim` 不点亮把手。
+    #[serde(default)]
+    pub tone: Tone,
+    /// 画成按下去的样子，例如计时正在走。
+    #[serde(default)]
+    pub active: bool,
+    /// 把清单里同一个 `id` 的按钮收起来。
+    #[serde(default)]
+    pub hidden: bool,
+}
+
+impl WingAction {
+    pub fn new(name: impl Into<String>, icon: impl Into<String>, command: impl Into<String>) -> Self {
+        Self { name: name.into(), icon: icon.into(), command: command.into(), ..Self::default() }
+    }
+}
+
+crate::setters!(WingAction { with_name => name: String, with_icon => icon: String, with_command => command: String, with_tone => tone: Tone, with_active => active: bool, with_hidden => hidden: bool });
 
 /// 要画的这一块有多大，什么主题。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]

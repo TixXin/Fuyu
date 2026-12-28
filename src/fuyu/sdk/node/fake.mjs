@@ -103,6 +103,12 @@ export class Fake {
   banner(id, instance) { return this.#slots.get(keyOf(surface(points.Banner, id, instance))) }
   line(id, instance) { return this.#slots.get(keyOf(surface(points.Line, id, instance))) }
   hover(id, instance) { return this.#slots.get(keyOf(surface(points.Hover, id, instance))) }
+  wingAction(id) { return this.#slots.get(keyOf(surface(points.SideDock, id))) }
+  pressWing(id, edge) {
+    const action = this.wingAction(id)
+    if (!action || action.hidden || !action.command) throw Error('Wing action missing: ' + id)
+    this.command(action.command, { edge, id })
+  }
 
   start() {
     this.#saved = this.#start.state
@@ -163,7 +169,7 @@ export class Fake {
           case 'widget.update': this.#widgetUpdates.push(m); break
           case 'afresh': this.#afresh = m.wanted; break
           case 'put':
-            if (this.#points && !this.#points.has(declarationKey(m.surface))) throw Error('Undeclared surface: ' + m.surface.id)
+            if (this.#points && m.surface.point !== points.SideDock && !this.#points.has(declarationKey(m.surface))) throw Error('Undeclared surface: ' + m.surface.id)
             this.#slots.set(keyOf(m.surface), m.content)
             break
           case 'remove':

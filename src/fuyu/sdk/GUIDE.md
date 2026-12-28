@@ -902,6 +902,26 @@ cx.put_line("peek", &line);
 { kind = "side-dock.action/v2", id = "drink", title = { zh = "喝一杯", en = "Drink" }, icon = "droplet", command = "drink" }
 ```
 
+#### 运行中增减和换样子
+
+```rust
+use fuyu_api::WingAction;
+use fuyu_view::Tone;
+
+cx.wing_action("timer", &WingAction::new("暂停", "pause", "toggle").with_active(true).with_tone(Tone::Good));
+cx.remove_wing_action("timer");
+```
+
+- `id` 和清单里那条相同是改它，空着的 `name`、`icon`、`command` 照清单；`with_hidden(true)` 把清单里那个收起来。`remove_wing_action` 只撤掉你放的这一层。
+- 清单里没有的 `id` 是新增，清单里不用写接入点。`command` 仍要在清单 `commands` 里，`name` 要填，`icon` 空着用插件图标。
+- 每个插件最多放 4 个 `id`，侧翼上每个插件仍最多显示 4 个、一共 6 个。清单里的在前，新增的按 `id` 排。
+- 插件重启后要在 `start` 里重新放。插件停用或坏了，按钮一起消失。
+- `tone` 给图标上色；收起的把手上那个点跟着最急的一个走（`Danger`、`Warn`、`Info`、`Good`、`Accent`）。
+- 按下时命令用 `cx.value()` 读到 `{"edge": "left" 或 "right", "id": "timer"}`。没用过 `wing_action` 的清单按钮和以前一样没有值；想要值就在那条 `points` 里加 `edge = true`。命令是开独立窗口的（`command` 对应一个窗口）收不到这个值。
+- 用户按着的时候按钮被换了图标、名字或命令，或被撤掉，松手什么都不做。只改 `tone`、`active` 不算换。
+- Windows 和 Mac 一样；Mac 版还没在真机上看过。
+- 假宿主：`host.wing_action(id)` 看放了什么，`host.press_wing(id, "left")` 按一下。
+
 ### 首页组件
 
 首页和桌面上用户自己摆的小卡片，两处画的是同一个组件。桌面上的卡片平时不抢键盘，用户点到输入框才拿，点别处、按 Esc 或切到别的程序就还回去；`autofocus` 只在用户刚点过这张卡片时管用。`points` 里写一条 `widget/v2`，`view` 里看 `surface.point == Point::Widget` 和 `surface.id` 分开画。

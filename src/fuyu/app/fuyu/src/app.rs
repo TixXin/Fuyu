@@ -82,6 +82,7 @@ pub enum Event {
     UpdatePicked(String),
     UpdateProbe(mpsc::Sender<()>),
     TrayDeed(Deed),
+    WingPressed { plugin: String, command: String, input: Option<serde_json::Value> },
     TrayMenu,
     TraySettings,
     Desktop,
@@ -322,6 +323,11 @@ impl Front {
                 _ => log::warn!("no menu has a row called {id}"),
             },
             Event::TrayDeed(deed) => self.tray_deed(deed, cx),
+            Event::WingPressed { plugin, command, input } => {
+                if let Some(engine) = self.engine.get() {
+                    engine.press_with(&plugin, &command, input);
+                }
+            }
             Event::Update(said) => self.updated(said, cx),
             Event::UpdatePicked(version) => self.pick_update(Some(version)),
             Event::UpdateProbe(reply) => {
