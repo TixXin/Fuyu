@@ -53,7 +53,6 @@ use std::{
     collections::HashMap,
     rc::Rc,
     sync::Arc,
-    time::{Duration, Instant},
 };
 
 use app_kernel::Preferences;
@@ -84,7 +83,6 @@ use serde::{Deserialize, Serialize};
 use self::{home::Stage, known::Known, panels::{Panel, Panels}, plugins::Shelf, size::{Heading, LEAST, Sizes}};
 use crate::{CloseWindow, MinimizeWindow, Source, Target, Word, ZoomWindow, writes::Writes};
 
-const SLOW_READ: Duration = Duration::from_millis(200);
 const GROUND: &str = "settings-ground";
 const SIDEBAR: &str = "settings-sidebar";
 const SIZES: &str = "settings-size";
@@ -320,13 +318,7 @@ impl FreshSettings {
         cx.spawn(async move |this, cx| {
             writing.await;
             let (known, bar_error) = cx.background_spawn(async move {
-                let began = Instant::now();
-                let read = (Known::read(&*source).checked(&kept), source.island().1.is_some());
-                let took = began.elapsed();
-                if took > SLOW_READ {
-                    log::warn!("the settings took {took:?} to read");
-                }
-                read
+                (Known::read(&*source).checked(&kept), source.island().1.is_some())
             }).await;
             let _ = window.update(cx, |_, window, cx| {
                 this.update(cx, |this, cx| {
