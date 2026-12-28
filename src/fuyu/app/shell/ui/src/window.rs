@@ -312,7 +312,6 @@ impl Island {
     pub fn close_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.appear(false, window, cx);
         self.stop_showing(cx);
-        self.follow_presses();
     }
 
     pub(crate) fn appear(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {

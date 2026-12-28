@@ -152,7 +152,7 @@ pub struct Island {
     away: away::Away,
     aiming: aiming::Aiming,
     listing: bool,
-    follows_presses: bool,
+    outside: events::OutsidePresses,
     files: files::Files,
     gestures: gestures::Gestures,
     shown: reading::Shown,
@@ -251,7 +251,7 @@ impl Island {
             away: away::Away::default(),
             aiming: aiming::Aiming::default(),
             listing: false,
-            follows_presses: false,
+            outside: Default::default(),
             files: files::Files::default(),
             gestures: gestures::Gestures::default(),
             shown: reading::Shown::default(),
@@ -436,20 +436,19 @@ impl Island {
 
     fn report_page(&mut self, cx: &mut App) {
         self.report_headers(cx);
-        let showing = self
-            .active
-            .clone()
-            .filter(|key| !self.is_hidden() && self.session.is_open() && self.entry(key).is_some());
+        let showing = self.showing_page().map(|page| page.key.clone());
         if self.is_hidden() || showing != self.seen {
             self.cancel_page_waits();
         }
-        if showing == self.seen {
+        let previous = std::mem::replace(&mut self.seen, showing);
+        self.follow_presses();
+        if self.seen == previous {
             return;
         }
-        if let Some(key) = std::mem::replace(&mut self.seen, showing.clone()) {
+        if let Some(key) = previous {
             self.tell(Deed::PageSeen { key, seen: false }, cx);
         }
-        if let Some(key) = showing {
+        if let Some(key) = self.seen.clone() {
             self.tell(Deed::PageSeen { key, seen: true }, cx);
         }
     }
@@ -604,7 +603,7 @@ impl Island {
     }
 
     pub(crate) fn unseat(&mut self) {
-        self.follows_presses = false;
+        self.outside = Default::default();
         if let Some(signals) = self.seat.take().and_then(|seat| seat.signals) {
             signals.follow_presses(false);
         }
@@ -654,7 +653,7 @@ impl Island {
             self.set_hidden(true);
         }
         self.seat = Some(seat);
-        self.follows_presses = false;
+        self.outside = Default::default();
     }
 
     pub(crate) fn host(&self) -> &dyn Host {

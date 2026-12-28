@@ -66,7 +66,7 @@ pub(super) fn moved_to(at: NSPoint, window: isize) -> Option<Retained<NSEvent>> 
     }
 }
 
-type Heard = Rc<dyn Fn(&NSEvent, Option<isize>)>;
+type Heard = Rc<dyn Fn(&NSEvent, bool)>;
 
 fn left_button(kind: NSEventType) -> LeftButton {
     match kind {
@@ -91,15 +91,17 @@ impl Ears {
             | NSEventMask::LeftMouseUp
             | NSEventMask::RightMouseDragged
             | NSEventMask::RightMouseUp;
-        Self::open_events(mask, Rc::new(move |event: &NSEvent, window| heard(left_button(event.r#type()), window)))
+        Self::open_events(mask, Rc::new(move |event: &NSEvent, local: bool| {
+            let window = local.then(|| event.windowNumber());
+            heard(left_button(event.r#type()), window);
+        }))
     }
 
     fn open_events(mask: NSEventMask, heard: Heard) -> Self {
         let elsewhere = Rc::clone(&heard);
-        let outside = RcBlock::new(move |event: NonNull<NSEvent>| elsewhere(unsafe { event.as_ref() }, None));
+        let outside = RcBlock::new(move |event: NonNull<NSEvent>| elsewhere(unsafe { event.as_ref() }, false));
         let inside = RcBlock::new(move |event: NonNull<NSEvent>| {
-            let told = unsafe { event.as_ref() };
-            heard(told, Some(told.windowNumber()));
+            heard(unsafe { event.as_ref() }, true);
             event.as_ptr()
         });
         let outside = NSEvent::addGlobalMonitorForEventsMatchingMask_handler(mask, &outside);
@@ -122,7 +124,7 @@ impl Drop for Ears {
 
 pub struct Signals {
     told: Told,
-    presses: Presses,
+    presses: Rc<Presses>,
     ears: RefCell<Option<Ears>>,
     _watches: Vec<Watch>,
 }
@@ -165,7 +167,7 @@ impl Signals {
                 watch(&shared, NSWorkspaceWillPowerOffNotification, Moment::SessionEnding),
             ]
         };
-        Ok(Self { told, presses: Presses::new(), ears: RefCell::default(), _watches: watches })
+        Ok(Self { told, presses: Rc::new(Presses::new()), ears: RefCell::default(), _watches: watches })
     }
 
     pub fn follow_presses(&self, on: bool) -> bool {
@@ -175,9 +177,13 @@ impl Signals {
                 return true;
             };
             let told = Rc::clone(&self.told);
+            let presses = Rc::clone(&self.presses);
             let pressed = Rc::new(move || {
-                if let Some(at) = cursor() {
-                    told(watch.pressed(at));
+                if let Some((current, target)) = presses.current()
+                    && current == watch
+                    && let Some(at) = cursor()
+                {
+                    told(watch.pressed(at, target));
                 }
             });
             let ears = Ears::open(NSEventMask::LeftMouseDown | NSEventMask::RightMouseDown | NSEventMask::OtherMouseDown, pressed);
@@ -187,6 +193,10 @@ impl Signals {
             self.ears.replace(Some(ears));
             true
         })
+    }
+
+    pub fn retarget_presses(&self) {
+        self.presses.retarget();
     }
 
     pub fn press_position(&self, press: Press) -> Option<Point> {
