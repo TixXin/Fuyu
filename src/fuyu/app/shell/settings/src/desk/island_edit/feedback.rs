@@ -16,11 +16,22 @@ struct Item {
     number: u64,
     latest: Arc<AtomicU64>,
     title: [String; 2],
+    outcome: Outcome,
+    read: AtomicBool,
+}
+
+enum Outcome {
+    Failed(Reason),
+    Blocked(Arc<AtomicU64>),
 }
 
 impl Item {
     fn current(&self) -> bool {
         self.latest.load(Ordering::Relaxed) <= self.number
+            && match &self.outcome {
+                Outcome::Failed(_) => true,
+                Outcome::Blocked(newest) => newest.load(Ordering::Relaxed) == self.number,
+            }
     }
 
     fn name(&self, lang: Lang) -> &str {
@@ -63,10 +74,8 @@ impl Reason {
 }
 
 pub(crate) struct Failure {
-    first: Item,
-    reason: Reason,
-    blocked: Mutex<Vec<Item>>,
-    read: AtomicBool,
+    number: u64,
+    items: Mutex<Vec<Arc<Item>>>,
 }
 
 impl Failure {
@@ -85,51 +94,109 @@ impl Failure {
             Some(IslandError::WriteFailed) => Reason::WriteFailed,
             None => Reason::Pending,
         };
-        Self {
-            first: Item { number, latest, title },
-            reason,
-            blocked: Mutex::default(),
+        let first = Item {
+            number, latest, title,
+            outcome: Outcome::Failed(reason),
             read: AtomicBool::new(false),
-        }
+        };
+        Self { number, items: Mutex::new(vec![Arc::new(first)]) }
     }
 
     pub(crate) fn number(&self) -> u64 {
-        self.first.number
+        self.number
     }
 
     pub(crate) fn block(&self, number: u64, latest: Arc<AtomicU64>, title: [String; 2]) {
-        let mut blocked = self.blocked.lock().unwrap_or_else(PoisonError::into_inner);
-        if blocked.iter().any(|item| Arc::ptr_eq(&item.latest, &latest) && item.number >= number) {
+        self.block_edit(number, latest, title, Arc::default());
+    }
+
+    pub(crate) fn block_edit(
+        &self, number: u64, latest: Arc<AtomicU64>, title: [String; 2], newest: Arc<AtomicU64>,
+    ) {
+        if newest.fetch_max(number, Ordering::Relaxed) >= number {
             return;
         }
-        blocked.retain(|item| !Arc::ptr_eq(&item.latest, &latest));
-        blocked.push(Item { number, latest, title });
+        let mut items = self.items.lock().unwrap_or_else(PoisonError::into_inner);
+        items.retain(|item| item.current());
+        items.push(Arc::new(Item {
+            number, latest, title,
+            outcome: Outcome::Blocked(newest),
+            read: AtomicBool::new(false),
+        }));
+    }
+
+    fn group(
+        failures: impl IntoIterator<Item = Arc<Failure>>,
+        include: impl Fn(&Item) -> bool,
+    ) -> BTreeMap<u64, Arc<Failure>> {
+        let mut causes = HashMap::new();
+        let mut groups = BTreeMap::new();
+        let mut blocked = BTreeMap::new();
+        for failure in failures {
+            let items = failure.items.lock().unwrap_or_else(PoisonError::into_inner);
+            for item in items.iter().filter(|item| item.current()) {
+                match item.outcome {
+                    Outcome::Failed(_) => {
+                        causes.insert(Arc::as_ptr(&item.latest), item.clone());
+                        if include(item) {
+                            groups.insert(item.number, vec![item.clone()]);
+                        }
+                    }
+                    Outcome::Blocked(_) => {
+                        if include(item) {
+                            blocked.insert(item.number, (failure.number, item.clone()));
+                        }
+                    }
+                }
+            }
+        }
+        for (parent, item) in blocked.into_values() {
+            if let Some(cause) = causes.get(&Arc::as_ptr(&item.latest)) {
+                groups.entry(cause.number).or_insert_with(|| vec![cause.clone()]).push(item);
+            } else {
+                groups.entry(parent).or_default().push(item);
+            }
+        }
+        groups.into_iter().map(|(number, items)| {
+            (number, Arc::new(Self { number, items: Mutex::new(items) }))
+        }).collect()
+    }
+
+    pub(crate) fn extend(
+        shown: &mut BTreeMap<u64, Arc<Failure>>,
+        incoming: impl IntoIterator<Item = Arc<Failure>>,
+    ) {
+        *shown = Self::group(mem::take(shown).into_values().chain(incoming), |_| true);
     }
 
     pub(crate) fn current(&self) -> bool {
-        self.first.current() || self.blocked.lock().unwrap_or_else(PoisonError::into_inner)
-            .iter().any(Item::current)
+        self.items.lock().unwrap_or_else(PoisonError::into_inner).iter().any(|item| item.current())
     }
 
     pub(crate) fn message(&self, lang: Lang, only: bool) -> String {
-        let blocked = self.blocked.lock().unwrap_or_else(PoisonError::into_inner);
-        let same = |item: &Item| Arc::ptr_eq(&self.first.latest, &item.latest);
-        let current = self.first.current();
-        let repeated = blocked.iter().any(|item| same(item) && item.current());
+        let items = self.items.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut current = items.iter().filter(|item| item.current());
+        let blocked = current.clone().filter(|item| matches!(item.outcome, Outcome::Blocked(_)));
+        let first = current.find_map(|item| match &item.outcome {
+            Outcome::Failed(reason) => Some((item, reason)),
+            Outcome::Blocked(_) => None,
+        });
+        let same = |item: &Item| first.is_some_and(|(f, _)| Arc::ptr_eq(&f.latest, &item.latest));
         let mut messages = Vec::new();
-        if current {
-            let title = self.first.name(lang);
-            let reason = self.reason.text(lang);
-            if only && matches!(self.reason, Reason::DiskFull) && blocked.is_empty() {
-                return reason.to_owned();
+        if let Some((first, reason)) = first {
+            let title = first.name(lang);
+            if only && matches!(reason, Reason::DiskFull) && blocked.clone().next().is_none() {
+                return reason.text(lang).to_owned();
             }
+            let reason = reason.text(lang);
+            let repeated = blocked.clone().any(|item| same(item));
             messages.push(match (lang, repeated) {
                 (Lang::Zh, true) => format!("{title} · 前一次{reason}。后续修改未提交"),
                 (Lang::En, true) => format!("{title} · {reason} Later changes were not submitted."),
                 (_, false) => format!("{title} · {reason}"),
             });
         }
-        for item in blocked.iter().filter(|item| (!current || !same(item)) && item.current()) {
+        for item in blocked.filter(|item| !same(item)) {
             let name = item.name(lang);
             messages.push(match lang {
                 Lang::Zh => format!("{name} · 前一笔未保存，本次未提交"),
@@ -141,9 +208,15 @@ impl Failure {
 }
 
 #[derive(Default)]
+struct Field {
+    latest: Weak<AtomicU64>,
+    blocked: Arc<AtomicU64>,
+}
+
+#[derive(Default)]
 struct State {
     number: u64,
-    fields: HashMap<String, Weak<AtomicU64>>,
+    fields: HashMap<String, Field>,
     pending: BTreeMap<u64, Arc<Failure>>,
 }
 
@@ -161,16 +234,22 @@ impl Default for IslandFailures {
 
 impl IslandFailures {
     pub(crate) fn begin(&self, key: &str) -> (u64, Arc<AtomicU64>) {
+        let (number, latest, _) = self.begin_edit(key);
+        (number, latest)
+    }
+
+    pub(crate) fn begin_edit(&self, key: &str) -> (u64, Arc<AtomicU64>, Arc<AtomicU64>) {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         state.number += 1;
-        state.fields.retain(|_, field| field.strong_count() != 0);
+        let number = state.number;
+        state.fields.retain(|_, field| field.latest.strong_count() != 0);
         let field = state.fields.entry(key.into()).or_default();
-        let latest = field.upgrade().unwrap_or_else(|| {
+        let latest = field.latest.upgrade().unwrap_or_else(|| {
             let latest = Arc::new(AtomicU64::new(0));
-            *field = Arc::downgrade(&latest);
+            field.latest = Arc::downgrade(&latest);
             latest
         });
-        (state.number, latest)
+        (number, latest, field.blocked.clone())
     }
 
     pub(crate) fn subscribe(&self) -> watch::Receiver<()> {
@@ -179,23 +258,18 @@ impl IslandFailures {
 
     pub(crate) fn publish(&self, failures: impl IntoIterator<Item = Arc<Failure>>) {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        state.pending.retain(|_, failure| failure.current());
-        for failure in failures {
-            if !failure.read.load(Ordering::Relaxed) && failure.current() {
-                state.pending.insert(failure.number(), failure);
-            }
-        }
+        let pending = mem::take(&mut state.pending);
+        state.pending = Failure::group(pending.into_values().chain(failures), |item| {
+            !item.read.load(Ordering::Relaxed)
+        });
         drop(state);
         self.changed.send_replace(());
     }
 
     pub(crate) fn take(&self) -> BTreeMap<u64, Arc<Failure>> {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut pending = mem::take(&mut state.pending);
-        pending.retain(|_, failure| failure.current());
-        for failure in pending.values() {
-            failure.read.store(true, Ordering::Relaxed);
-        }
-        pending
+        Failure::group(mem::take(&mut state.pending).into_values(), |item| {
+            !item.read.swap(true, Ordering::Relaxed)
+        })
     }
 }
