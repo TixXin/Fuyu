@@ -89,7 +89,7 @@ words! {
     NotePluginKeys: "{} 个命令可以设键", "Commands that take keys: {}";
     NoteWindowKeys: "搜索、翻页、撤销", "Search, pages and undo";
     NoteSources: "{} 个来源，各自开关", "Sources to turn on or off: {}";
-    MoreAll: "全部 {} 套", "All {}";
+    MoreAll: "共 {} 套", "{} in all";
     MoreChanged: "已改 {} 项", "Changed: {}";
     FadeFirst: "先选一种渐透", "Pick a fade first";
     LookColors: "岛的颜色", "Island colors";

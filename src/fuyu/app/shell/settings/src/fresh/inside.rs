@@ -66,11 +66,13 @@ impl FreshSettings {
     }
 
     pub(super) fn more(&self, page: &'static str, title: &SharedString, lang: Lang, cx: &Context<Self>) -> Button {
-        let now = pages::has_ways(page).then(|| self.way_now(page, lang).map(|now| format!("{now} · {}", Word::GroupMore.text(lang)))).flatten();
-        let words = now.or_else(|| self.changed_words(page, lang).filter(|_| !pages::has_ways(page))).unwrap_or_else(|| match page {
-            pages::COLORS => Word::MoreAll.text(lang).replace("{}", &PRESETS.len().to_string()),
-            _ => Word::GroupMore.text(lang).to_owned(),
-        });
+        let note = if pages::has_ways(page) {
+            self.way_now(page, lang)
+        } else {
+            self.changed_words(page, lang).or_else(|| (page == pages::COLORS).then(|| Word::MoreAll.text(lang).replace("{}", &PRESETS.len().to_string())))
+        };
+        let more = Word::GroupMore.text(lang);
+        let words = note.map_or_else(|| more.to_owned(), |note| format!("{note} · {more}"));
         let this = cx.weak_entity();
         Button::new(SharedString::from(format!("more-{page}")), format!("{words} ›"))
             .name(format!("{title} · {words}")).style(ButtonStyle::Ghost).size(Size::S)
