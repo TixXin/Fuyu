@@ -27,7 +27,7 @@ use app_shell_native::{Desk, Moment, Panel, Pixels, Seen};
 use gpui::{AnyWindowHandle, App, AppContext, Context, Task, WindowHandle, size};
 
 pub use eyes::{Desks, Eyes, Menu};
-pub use host::{DesktopDeed, DesktopHost};
+pub use host::{DesktopDeed, DesktopHost, MenuAction, MenuGuard};
 pub use words::Word;
 
 use crate::board::{Piece, WidgetKind};
@@ -59,6 +59,8 @@ pub struct Desktop {
     host: Rc<dyn DesktopHost>,
     eyes: Eyes,
     needs_panel: bool,
+    menu_round: u64,
+    menu: Option<menu::Open>,
     size_for: Option<AnyWindowHandle>,
     settings: DesktopSettings,
     cards: Cards,
@@ -90,6 +92,8 @@ impl Desktop {
             host,
             eyes,
             needs_panel: !cx.is_test(),
+            menu_round: 0,
+            menu: None,
             size_for: None,
             settings: DesktopSettings::default(),
             cards: Cards::default(),
@@ -348,6 +352,7 @@ impl Desktop {
             self.sit(&spot.id, shown, is_seen.then_some(at), through, cx);
         }
         self.spots = spots;
+        self.expire_menu(cx);
         self.report(cx);
     }
 
@@ -390,6 +395,7 @@ impl Desktop {
     }
 
     fn close_all(&mut self, cx: &mut App) {
+        self.menu = None;
         self.size_for = None;
         self.hold = None;
         self.writing = None;

@@ -1,5 +1,8 @@
-use app_shell_core::desktop::{cards::Cards, settings::DesktopSettings};
-use gpui::{AnyElement, App, SharedString, Window};
+use app_shell_core::{
+    board::size::WidgetSize,
+    desktop::{cards::Cards, settings::DesktopSettings},
+};
+use gpui::{AnyElement, App, EntityId, SharedString, Window};
 
 use crate::board::Piece;
 
@@ -12,8 +15,21 @@ pub enum DesktopDeed {
     Settings { id: SharedString },
 }
 
+pub enum MenuAction {
+    Size(WidgetSize),
+    Add { plugin: SharedString, widget: SharedString },
+    Lock(bool),
+    Through(bool),
+    Settings,
+    Remove,
+}
+
+pub type MenuGuard = Box<dyn Fn(&MenuAction) -> bool>;
+
 pub trait DesktopHost {
     fn widget(&self, piece: &Piece, window: &mut Window, cx: &mut App) -> AnyElement;
+
+    fn menu_guard(&self, desktop: EntityId, plugin: &str, widget: &str, listed: bool) -> Option<MenuGuard>;
 
     fn told(&self, _deed: DesktopDeed, _cx: &mut App) {}
 }

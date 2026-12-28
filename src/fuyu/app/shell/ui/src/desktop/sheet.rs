@@ -130,11 +130,11 @@ impl Sheet {
     fn ask_menu(&mut self, _: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         cx.stop_propagation();
         let (id, lang) = (self.shown.piece.id.clone(), Theme::of(cx).lang);
-        let asked = self.desktop.update(cx, |desktop, _| {
-            desktop.hold.take_if(|hold| hold.now.id == id.as_ref());
-            (desktop.rows(&id, lang), Rc::clone(&desktop.eyes.menu))
+        let asked = self.desktop.update(cx, |desktop, cx| {
+            let rows = desktop.rows(&id, window.window_handle(), lang, cx);
+            (rows, Rc::clone(&desktop.eyes.menu))
         });
-        if let Ok((rows, menu)) = asked {
+        if let Ok((rows, menu)) = asked && !rows.is_empty() {
             menu(rows, window, cx);
         }
     }

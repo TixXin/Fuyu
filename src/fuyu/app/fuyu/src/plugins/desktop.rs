@@ -1,5 +1,6 @@
 #[cfg(any(target_os = "macos", test))]
 mod mac;
+mod menu;
 mod save;
 
 use std::{
@@ -41,6 +42,10 @@ impl DesktopHost for Host {
     fn widget(&self, piece: &Piece, _: &mut Window, _: &mut App) -> AnyElement {
         let inside = self.0.upgrade().and_then(|bridge| bridge.face_of(&on_desktop(&piece.id)));
         div().size_full().overflow_hidden().children(inside).into_any_element()
+    }
+
+    fn menu_guard(&self, desktop: gpui::EntityId, plugin: &str, widget: &str, listed: bool) -> Option<app_shell_ui::desktop::MenuGuard> {
+        menu::guard(&self.0, desktop, plugin, widget, listed)
     }
 
     fn told(&self, deed: DesktopDeed, cx: &mut App) {
