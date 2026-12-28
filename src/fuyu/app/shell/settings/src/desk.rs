@@ -332,6 +332,14 @@ impl Source for Desk {
         notice_edit::guarded(self, original, edit)
     }
 
+    fn edit_notices_with_receipt(
+        &self,
+        original: &NoticeSnapshot,
+        edit: &crate::NoticeEdit,
+    ) -> NoticeReceipt {
+        Desk::edit_notices_with_receipt(self, original, edit)
+    }
+
     fn notice_sources(&self) -> Vec<Offer> {
         self.kernel().map(|kernel| offers(&kernel.plugins(), Point::Banner)).unwrap_or_default()
     }

@@ -7,6 +7,7 @@ use serde_json::json;
 
 use super::*;
 use super::feedback::Action;
+use crate::NoticeReceipt::{Rejected, Unchanged, Unknown, Written};
 use crate::{Desk, NoticeEdit, NoticeSourceEdit, fresh::OpenFresh, pages::GENERAL, tests::words};
 
 fn offer(key: &str) -> Offer {
@@ -67,7 +68,7 @@ fn the_bell_stays_off_the_island_until_it_is_switched_on() {
     let change = Change { from: Snapshot::read(&desk).raw.unwrap(), target, undo: false };
     assert_eq!(change.original(), Setting::Bell(false));
     let (result, after) = change.run(&desk);
-    assert_eq!(result, Ok(NoticeSave::Saved));
+    assert_eq!(result, Ok(Written(Ok(()))));
     assert!(after.values.quiet_button && !after.values.paused);
 }
 
@@ -183,7 +184,18 @@ fn a_failed_pause_survives_navigation_and_only_retries_on_request(cx: &mut TestA
     assert!(!source.notices().0.paused);
     view.update_in(cx, |view, window, cx| {
         assert_eq!(view.form.read(cx).value(PAUSED), Some(Value::Flag(false)));
+        assert_eq!(view.notices.attempts[PAUSED].result, Some(Err(Issue::Reported(Unknown(NoticeSaveError::WriteFailed)))));
+        let writes = view.changes;
         view.decide_notice(&PAUSED.into(), Action::Retry, window, cx);
+        assert_eq!(view.changes, writes);
+        view.decide_notice(&PAUSED.into(), Action::Reload, window, cx);
+    });
+    cx.run_until_parked();
+    assert!(!source.notices().0.paused);
+    view.update_in(cx, |view, window, cx| {
+        let attempt = &view.notices.attempts[PAUSED];
+        assert_eq!(view.notices.choices(PAUSED, attempt, &view.known.notices).1, Some(Action::Apply));
+        view.decide_notice(&PAUSED.into(), Action::Apply, window, cx);
     });
     cx.run_until_parked();
     assert!(source.notices().0.paused);
@@ -201,16 +213,16 @@ fn only_a_verified_save_offers_one_undo_and_it_keeps_the_written_origin() {
         target: Setting::Mode(Mode::Panel),
         undo: false,
     };
-    for expected in [NoticeSave::Saved, NoticeSave::Unchanged] {
+    for expected in [Written(Ok(())), Unchanged] {
         page.attempts.insert(key.clone(), Attempt { change: change.clone(), result: None, confirmed: false });
         let (result, latest) = change.run(&desk);
         assert_eq!(result, Ok(expected));
-        page.received(&key, result, &latest);
-        if expected == NoticeSave::Saved {
+        page.finish(&key, result, &latest);
+        if expected == Written(Ok(())) {
             let (_, undo) = page.undo.take().unwrap();
             assert_eq!(undo.target.edit(), NoticeEdit { mode: Some(Mode::Banner), ..Default::default() });
             kept.set("notices", &json!({"mode":"line"})).unwrap();
-            assert_eq!(undo.run(&desk).0, Err(NoticeSaveError::Conflict));
+            assert_eq!(undo.run(&desk).0, Err(Issue::Reported(Rejected(NoticeSaveError::Conflict))));
             assert_eq!(desk.notices().0.mode, Mode::Line);
             kept.set("notices", &json!({"mode":"panel"})).unwrap();
         } else {
@@ -235,7 +247,7 @@ fn failed_writes_remain_actionable_after_a_refresh_and_never_claim_success() {
     };
     for reason in [NoticeSaveError::WriteFailed, NoticeSaveError::Unavailable, NoticeSaveError::InvalidData] {
         page.attempts.insert(key.clone(), Attempt { change: change.clone(), result: None, confirmed: false });
-        page.received(&key, Err(reason), &snapshot);
+        page.finish(&key, Err(Issue::Reported(Rejected(reason))), &snapshot);
         page.reloaded(&snapshot);
         assert!(page.undo.is_none());
         let action = page.choices(&key, &page.attempts[&key], &snapshot).1;
@@ -244,12 +256,39 @@ fn failed_writes_remain_actionable_after_a_refresh_and_never_claim_success() {
     kept.set("notices", &json!({"mode":"banner"})).unwrap();
     let latest = Snapshot::read(&desk);
     page.reloaded(&latest);
-    assert_eq!(change.run(&desk).0, Err(NoticeSaveError::Conflict));
+    assert_eq!(change.run(&desk).0, Err(Issue::Blocked(Word::NoticeDurationFirst)));
     let rows = page.sections(&latest, Lang::En);
     let fields: Vec<_> = rows.iter().flat_map(|s| &s.fields).collect();
     assert!(!fields.iter().any(|f| f.key == SECONDS));
     assert!(fields.iter().any(|f| f.title.contains(Word::NoticeDurationFirst.text(Lang::En))));
+    let style = rows.iter().find(|s| s.fields.iter().any(|f| f.key == MODE)).unwrap();
+    let result = style.fields.iter().find(|f| f.key == format!("{RESOLVE}{SECONDS}").as_str()).unwrap();
+    assert!(result.title.contains(Word::NoticeNotWritten.text(Lang::En)));
+    assert!(result.help.contains("5 s") && result.help.contains("8 s"));
+    assert!(result.help.contains("default"));
+    assert!(page.choices(&key, &page.attempts[&key], &latest).1.is_none());
     assert_eq!(desk.notices().0.panel_seconds, 8);
+
+    kept.set("notices", &json!({"mode":"panel"})).unwrap();
+    let second = std::sync::Mutex::new(Some(kept.clone()));
+    kept.on_change(move |_| {
+        let once = second.lock().unwrap().take();
+        if let Some(other) = once {
+            other.set("notices", &json!({"mode":"line","panel_seconds":12})).unwrap();
+        }
+    });
+    page.attempts.insert(key.clone(), Attempt { change: change.clone(), result: None, confirmed: false });
+    let (result, latest) = change.run(&desk);
+    assert_eq!(result, Err(Issue::Reported(Written(Err(NoticeSaveError::Conflict)))));
+    page.finish(&key, result, &latest);
+    page.reloaded(&latest);
+    assert!(page.undo.is_none());
+    assert!(page.choices(&key, &page.attempts[&key], &latest).1.is_none());
+    let rows = page.sections(&latest, Lang::En);
+    let result = rows.iter().flat_map(|s| &s.fields).find(|f| f.key == format!("{RESOLVE}{SECONDS}").as_str()).unwrap();
+    assert!(result.help.contains("Saved 5 s") && result.help.contains(Word::NoticeLine.text(Lang::En)));
+    assert!(result.help.contains(Word::NoticeSecondsInvalid.text(Lang::En)));
+    assert!(!result.help.contains("10 s") && !result.title.contains(Word::NoticeDurationFirst.text(Lang::En)));
 }
 
 #[test]
@@ -261,15 +300,15 @@ fn two_changes_are_undone_from_the_latest_to_the_first() {
         let change = Change { from: Snapshot::read(&desk).raw.unwrap(), target, undo: false };
         let (result, after) = change.run(&desk);
         page.attempts.insert(key.into(), Attempt { change, result: None, confirmed: false });
-        page.received(&key.into(), result, &after);
+        page.finish(&key.into(), result, &after);
     }
     for expected in [MODE, PAUSED] {
         let (key, change) = page.undo.clone().unwrap();
         assert_eq!(key, expected);
         let (result, after) = change.run(&desk);
-        assert_eq!(result, Ok(NoticeSave::Saved));
+        assert_eq!(result, Ok(Written(Ok(()))));
         page.attempts.insert(key.clone(), Attempt { change, result: None, confirmed: false });
-        page.received(&key, result, &after);
+        page.finish(&key, result, &after);
     }
     assert!(page.undo.is_none() && page.older.is_empty());
     assert_eq!(desk.notices().0, Default::default());
@@ -286,13 +325,13 @@ fn a_new_save_leaves_an_older_undo_failure_visible_but_not_retryable() {
     let undo = Change { from: from.clone(), target: Setting::Paused(false), undo: true };
     let mut page = Page { undo: Some((PAUSED.into(), undo.clone())), ..Page::default() };
     page.attempts.insert(PAUSED.into(), Attempt {
-        change: undo, result: Some(Err(NoticeSaveError::WriteFailed)), confirmed: false,
+        change: undo, result: Some(Err(Issue::Reported(Rejected(NoticeSaveError::WriteFailed)))), confirmed: false,
     });
     assert!(page.choices(PAUSED, &page.attempts[PAUSED], &before).1 == Some(Action::Retry));
     let change = Change { from, target: Setting::Mode(Mode::Panel), undo: false };
     let (result, after) = change.run(&desk);
     page.attempts.insert(MODE.into(), Attempt { change, result: None, confirmed: false });
-    page.received(&MODE.into(), result, &after);
+    page.finish(&MODE.into(), result, &after);
     assert!(page.choices(PAUSED, &page.attempts[PAUSED], &after).1.is_none());
     assert_eq!(page.undo.unwrap().0, MODE);
 }
