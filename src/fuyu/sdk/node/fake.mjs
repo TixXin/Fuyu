@@ -308,6 +308,7 @@ export class FakeBus {
   #host
   sent = []
   delivery = 'shown'
+  locked = false
 
   constructor(host, caller) {
     this.#host = host
@@ -356,6 +357,7 @@ export class FakeBus {
 
   press(id, seq, action = null) {
     const notice = this.#notices.get(id)
+    if (this.locked && action !== null) return false
     if (!notice || notice.revision !== seq || (action !== null && !notice.actions.some(a => a.action === action))) return false
     this.#notices.delete(id)
     this.#host.emit(NotificationsV1.events.acted, { id, seq, action })

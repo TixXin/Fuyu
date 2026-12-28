@@ -369,6 +369,16 @@ test('old and duplicate notification presses are ignored', async () => {
   assert.equal((await notices.show(show)).state, 'unavailable')
 })
 
+test('a locked screen still takes notifications but no button presses', async () => {
+  const { bus, cx, seen } = setup()
+  bus.locked = true
+  const sent = await cx.service(NotificationsV1).show({ id: 'done', title: 'Done', actions: [{ label: 'Open', action: 'open' }] })
+  assert.equal(sent.state, 'shown')
+  assert.equal(bus.press('done', sent.revision, 'open'), false)
+  assert.equal(bus.press('done', sent.revision), true)
+  assert.deepEqual(seen, [{ id: 'done', seq: sent.revision, action: null }])
+})
+
 test('the image command keeps the loan while asynchronous reads are pending', async () => {
   const { host, seen } = setup()
   host.serve(BlobV1, { size: () => 1n, read: () => Uint8Array.of(8) })

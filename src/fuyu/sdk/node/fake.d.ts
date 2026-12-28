@@ -80,6 +80,8 @@ export declare class FakeBus<S, A> {
   targets: FakeIntentTarget[]
   sent: Array<Request<Contracts['IntentsV1']['methods']['dispatch']>>
   delivery: DeliveryState
+  /** Pretends the screen is locked: notifications still go out, and `press` takes no button. */
+  locked: boolean
   set(targets: FakeIntentTarget[]): void
   reinstall(plugin: string): void
   setEnabled(plugin: string, enabled: boolean): void

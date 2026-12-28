@@ -12,6 +12,12 @@ pub struct Action {
     pub label: String,
 }
 
+/// A notification of this plugin.
+///
+/// A locked screen, or one whose state the host cannot read, does not stop it. The host leaves the
+/// buttons out, and where the user's lock screen settings hide words it shows the plugin's name and
+/// a line of its own instead of `title` and `body`. Once the screen is known to be open the same
+/// notification gets its words and buttons back, without a sound or a popup. Macs always hide.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Show {
     pub id: String,
@@ -54,8 +60,10 @@ pub struct Acted {
 
 service! {
     pub trait Notifications as NotificationsV1 = "notifications/v1" {
+        /// `Shown` also for a notification that went out covered on a locked screen.
         async fn show(Show) -> Delivery;
         async fn close(String) -> ();
+        /// While the screen is locked only a press on the notification itself arrives, not one on a button.
         event acted -> Acted;
     }
 }
@@ -65,6 +73,7 @@ struct Pending {
     next: u64,
     active: BTreeMap<String, (u64, Show)>,
     state: Option<DeliveryState>,
+    locked: bool,
 }
 
 #[derive(Default)]
@@ -75,9 +84,17 @@ impl FakeNotifications {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).state = Some(state);
     }
 
+    /// 假装锁屏或解锁。锁着时照常送达，按钮点不动，点正文照常。
+    pub fn set_locked(&self, locked: bool) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).locked = locked;
+    }
+
     /// 点一次。过期、重复或不存在的按钮不会产生事件。
     pub fn press(&self, id: &str, seq: u64, action: Option<&str>) -> Option<Acted> {
         let mut data = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if data.locked && action.is_some() {
+            return None;
+        }
         let (revision, show) = data.active.get(id)?;
         if *revision != seq || action.is_some_and(|key| !show.actions.iter().any(|a| a.action == key)) {
             return None;
