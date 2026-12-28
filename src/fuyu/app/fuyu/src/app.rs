@@ -118,7 +118,7 @@ pub enum Event {
     IslandPreference,
     Market,
     Settings(String),
-    WidgetSettings(Box<app_shell_settings::widget_target::Pending>),
+    WidgetSettings(Box<widget_settings::Delivery>),
     Overview,
     FreshSettings,
     PageOrder,
@@ -461,7 +461,7 @@ impl Front {
                 cx.update(|cx| self.settings.reload(cx));
             }
             Event::Settings(plugin) => cx.update(|cx| self.settings.show(Target::Plugin(plugin), cx)),
-            Event::WidgetSettings(request) => cx.update(|cx| self.settings.widget(&self.plugins, *request, cx)),
+            Event::WidgetSettings(request) => cx.update(|cx| self.settings.widget(&self.plugins, request, cx)),
             Event::Overview => cx.update(|cx| self.settings.show(Target::Overview, cx)),
             Event::FreshSettings => cx.update(|cx| self.settings.show_fresh(self.island().entity(cx).ok(), cx)),
             Event::PageOrder => cx.update(|cx| self.settings.show(Target::Field {

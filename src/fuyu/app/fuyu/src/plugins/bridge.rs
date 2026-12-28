@@ -35,7 +35,7 @@ use super::{
 pub(super) mod answer;
 
 type Keeping = (PathBuf, home::OldLayout);
-type OpenSettings = Box<dyn Fn(Selection)>;
+type OpenSettings = Box<dyn Fn(super::widget_target::Pick)>;
 type OnTrayDeed = Box<dyn Fn(TrayDeed, &mut App)>;
 type OnTrayMenu = Box<dyn Fn(&mut App)>;
 
@@ -217,7 +217,12 @@ impl Bridge {
         *self.keeping.borrow_mut() = Some((file, Box::new(old)));
     }
 
+    #[allow(dead_code)]
     pub(crate) fn on_widget_settings(&self, open: impl Fn(Selection) + 'static) {
+        self.on_widget_request(move |pick| open(pick.selection));
+    }
+
+    pub(crate) fn on_widget_request(&self, open: impl Fn(super::widget_target::Pick) + 'static) {
         *self.settings.borrow_mut() = Some(Box::new(open));
     }
 
