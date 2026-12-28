@@ -245,6 +245,14 @@ pub trait Source: Send + Sync + 'static {
         Err(NoticeSaveError::Unavailable)
     }
 
+    fn edit_notices_with_receipt(
+        &self,
+        original: &crate::NoticeSnapshot,
+        edit: &NoticeEdit,
+    ) -> crate::NoticeReceipt {
+        self.edit_notices_from(original, edit).into()
+    }
+
     fn notice_demotions(&self) -> Demotions {
         Demotions::default()
     }
