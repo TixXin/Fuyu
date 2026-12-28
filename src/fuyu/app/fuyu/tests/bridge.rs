@@ -31,6 +31,12 @@ mod offer {
     pub(crate) use crate::fake;
 }
 
+mod dialog {
+    pub fn confirm(_: &str, _: bool) -> bool {
+        false
+    }
+}
+
 mod ring {
     use super::{Host, Path, Rc};
 

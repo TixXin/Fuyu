@@ -915,6 +915,34 @@ cx.put_line("peek", &line);
 - `env.frame()` 的宽高是卡片里面能画的大小（1×1 是 96×98），整体缩放由主程序做。放不下的部分被裁掉。
 - 同一组件摆多份时，用 `env.widget_instance()` 分清每一份。`env.frame().widget` 里有 `instance`、`place`、`size`、`config` 和 `revision`。改这份配置用 `cx.update_widget(instance, revision, patch)`。版本对不上就不写。
 
+#### 插件自己把组件放上桌面、拿下来
+
+插件的设置页里放「添加到桌面」按钮，或在页面上列出自己摆了哪几张卡，用 `island/v1` 的三个方法。`fuyu.uses` 里要有 `island/v1`。
+
+在按钮的 `act` 里调，结果用 `Act::Cards` 带回来。
+
+```rust
+use fuyu_contracts_island::{AddWidget, IslandV1, RemoveWidget};
+
+let island = cx.service::<IslandV1>();
+cx.run(async move {
+    island.add_widget(Caller::default(), AddWidget::new("cups".into())).await?;
+    island.list_widgets(Caller::default(), ()).await
+}, Act::Cards);
+```
+
+拿掉一张用 `island.remove_widget(Caller::default(), RemoveWidget::new(card.instance))`，`card` 是 `list_widgets` 给的那一张。
+
+- 只看得到、动得了自己的组件。`widget` 填清单里 `widget/v2` 的 id。
+- `instance` 就是组件画面的 `env.widget_instance()`（形如 `desktop/3`），两边对得上。`configured` 为真表示这张卡上有改过的设置（含点穿）。
+- 增加和移除都要用户刚点过，否则回 `unsupported`。在按钮的 `act` 里发起。
+- 有设置的卡，移除前浮屿会弹窗问用户，用户不同意回 `cancelled`。调用最多等 30 秒，用户想久了先收到超时，之后点同意仍会移除，拿 `list_widgets` 对一下。弹着一个框时再移除回 `busy`。
+- 桌面组件总开关关着时增加回 `not-ready`，先让用户去打开。桌面最多 48 张卡，满了回 `too-large`。
+- 只管桌面，首页上的卡片不在这里。没有「变了」事件，要跟踪就重新 `list_widgets`。
+- 测试里 `FakeIsland` 能模拟：`configure_widget(instance)` 当作用户改过设置，`keep_widgets()` 让假用户不同意。
+
+Plugins can list, add and remove their own desktop cards with `island/v1`. Adding and removing need a user press; Fuyu asks the user before removing a card that has settings.
+
 ## 6. 命令和快捷键
 
 ```toml

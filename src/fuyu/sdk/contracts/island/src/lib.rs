@@ -9,7 +9,7 @@ mod edge;
 mod protocol;
 mod windows;
 pub use edge::{EdgeSide, EdgeWindow};
-pub use protocol::{Island, IslandV1, WindowHost};
+pub use protocol::{Island, IslandV1, WidgetHost, WindowHost};
 pub use windows::{OpenInstance, UpdateWindow, WindowBounds, WindowInfo, WindowKind};
 
 /// The service name.
@@ -169,6 +169,55 @@ impl Stay {
     }
 }
 
+/// One card of yours on the desktop.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+#[non_exhaustive]
+pub struct DesktopWidget {
+    /// The card. It is the same string as the `instance` of the surface the card draws.
+    pub instance: String,
+    /// The id of your `widget/v2` contribution.
+    pub widget: String,
+    /// `true` when the card has settings of its own that the user would lose with it.
+    pub configured: bool,
+}
+
+impl DesktopWidget {
+    pub const fn new(instance: String, widget: String) -> Self {
+        Self { instance, widget, configured: false }
+    }
+}
+
+fuyu_api::setters!(DesktopWidget { with_configured => configured: bool });
+
+/// Which of your widgets to put on the desktop.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct AddWidget {
+    /// The id of your `widget/v2` contribution.
+    pub widget: String,
+}
+
+impl AddWidget {
+    pub const fn new(widget: String) -> Self {
+        Self { widget }
+    }
+}
+
+/// Which of your cards to take off the desktop.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct RemoveWidget {
+    /// The `instance` of the card, as `list_widgets` and `add_widget` give it.
+    pub instance: String,
+}
+
+impl RemoveWidget {
+    pub const fn new(instance: String) -> Self {
+        Self { instance }
+    }
+}
+
 /// An island for plugin tests: it remembers what was asked of it.
 #[derive(Default)]
 pub struct FakeIsland(Mutex<Asked>);
@@ -182,6 +231,9 @@ struct Asked {
     closed: Vec<String>,
     held: Vec<Hold>,
     stays: Vec<bool>,
+    widgets: Vec<(String, DesktopWidget)>,
+    made: u64,
+    keeps_widgets: bool,
 }
 
 impl FakeIsland {
@@ -213,6 +265,19 @@ impl FakeIsland {
     /// What was said about something going on, in order.
     pub fn stays(&self) -> Vec<bool> {
         self.lock().stays.clone()
+    }
+
+    /// Pretends the user changed the settings of a card, so that taking it off asks them first.
+    pub fn configure_widget(&self, instance: &str) {
+        let mut asked = self.lock();
+        for (_, card) in asked.widgets.iter_mut().filter(|(_, card)| card.instance == instance) {
+            card.configured = true;
+        }
+    }
+
+    /// From now on the pretend user says no when asked about removing a card with settings.
+    pub fn keep_widgets(&self) {
+        self.lock().keeps_widgets = true;
     }
 
     fn lock(&self) -> MutexGuard<'_, Asked> {
@@ -287,6 +352,45 @@ impl Island for FakeIsland {
         Box::pin(std::future::ready(Ok(windows)))
     }
 
+    fn list_widgets(&self, caller: Caller, (): ()) -> BoxFuture<'_, Result<Vec<DesktopWidget>, Failure>> {
+        let owner = caller.plugin().unwrap_or_default();
+        let cards = self.lock().widgets.iter().filter(|(plugin, _)| plugin == owner).map(|(_, card)| card.clone()).collect();
+        Box::pin(std::future::ready(Ok(cards)))
+    }
+
+    fn add_widget(&self, caller: Caller, request: AddWidget) -> BoxFuture<'_, Result<DesktopWidget, Failure>> {
+        let answer = if !caller.by_user {
+            Err(Failure::new(Failure::UNSUPPORTED, "a user action is required"))
+        } else if request.widget.is_empty() {
+            Err(Failure::new(Failure::NOT_FOUND, "widget not found"))
+        } else {
+            let mut asked = self.lock();
+            asked.made += 1;
+            let card = DesktopWidget::new(format!("desktop/{}", asked.made), request.widget);
+            asked.widgets.push((caller.plugin().unwrap_or_default().to_owned(), card.clone()));
+            Ok(card)
+        };
+        Box::pin(std::future::ready(answer))
+    }
+
+    fn remove_widget(&self, caller: Caller, request: RemoveWidget) -> BoxFuture<'_, Result<(), Failure>> {
+        let owner = caller.plugin().unwrap_or_default();
+        let mut asked = self.lock();
+        let found = asked.widgets.iter().position(|(plugin, card)| plugin == owner && card.instance == request.instance);
+        let answer = match found {
+            _ if !caller.by_user => Err(Failure::new(Failure::UNSUPPORTED, "a user action is required")),
+            None => Err(Failure::new(Failure::NOT_FOUND, "widget not found")),
+            Some(at) if asked.keeps_widgets && asked.widgets[at].1.configured => {
+                Err(Failure::new(Failure::CANCELLED, "the user kept the widget"))
+            }
+            Some(at) => {
+                asked.widgets.remove(at);
+                Ok(())
+            }
+        };
+        Box::pin(std::future::ready(answer))
+    }
+
     fn hold(&self, _caller: Caller, request: Hold) -> BoxFuture<'_, Result<(), Failure>> {
         self.lock().held.push(request);
         Box::pin(std::future::ready(Ok(())))
@@ -300,9 +404,50 @@ impl Island for FakeIsland {
 
 #[cfg(test)]
 mod tests {
-    use fuyu_api::{decode, encode};
+    use std::{
+        sync::Arc,
+        task::{Context, Poll, Waker},
+    };
+
+    use fuyu_api::{Contract, decode, encode};
 
     use super::*;
+
+    fn answer<T>(mut future: BoxFuture<'_, Result<T, Failure>>) -> Result<T, Failure> {
+        match future.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+            Poll::Ready(result) => result,
+            Poll::Pending => panic!("the fake should answer immediately"),
+        }
+    }
+
+    #[test]
+    fn a_plugin_only_touches_its_own_cards_and_only_after_a_press() {
+        let island = IslandV1::proxy(IslandV1::serve(Arc::new(FakeIsland::default())));
+        let by = |plugin: &str, press: bool| Caller::of(&plugin.into()).with_by_user(press);
+        let add = |caller| answer(island.add_widget(caller, AddWidget::new("clock".into())));
+        assert!(add(by("one", false)).unwrap_err().is(Failure::UNSUPPORTED));
+        let card = add(by("one", true)).unwrap();
+        let list = |caller| answer(island.list_widgets(caller, ())).unwrap();
+        assert_eq!(list(by("one", false)), std::slice::from_ref(&card));
+        assert!(list(by("two", true)).is_empty());
+        let remove = |caller| answer(island.remove_widget(caller, RemoveWidget::new(card.instance.clone())));
+        assert!(remove(by("two", true)).unwrap_err().is(Failure::NOT_FOUND));
+        assert!(remove(by("one", false)).unwrap_err().is(Failure::UNSUPPORTED));
+        remove(by("one", true)).unwrap();
+        assert!(list(by("one", true)).is_empty());
+    }
+
+    #[test]
+    fn a_card_with_settings_stays_when_the_user_says_no() {
+        let island = FakeIsland::default();
+        let caller = || Caller::of(&"one".into()).with_by_user(true);
+        let card = answer(island.add_widget(caller(), AddWidget::new("clock".into()))).unwrap();
+        island.configure_widget(&card.instance);
+        island.keep_widgets();
+        let kept = answer(island.remove_widget(caller(), RemoveWidget::new(card.instance)));
+        assert!(kept.unwrap_err().is(Failure::CANCELLED));
+        assert!(answer(island.list_widgets(caller(), ())).unwrap()[0].configured);
+    }
 
     #[test]
     fn handed_values_use_the_handed_tag_on_the_wire() {
