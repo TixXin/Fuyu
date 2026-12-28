@@ -25,6 +25,7 @@ mod plugin_about;
 mod plugin_beside;
 mod plugin_edit;
 mod plugins;
+mod route;
 mod save_issues;
 mod size;
 mod themes;
@@ -70,7 +71,7 @@ use gpui::{
 use serde::{Deserialize, Serialize};
 
 use self::{home::Stage, known::Known, panels::{Panel, Panels}, plugins::Shelf, size::{Heading, LEAST, Sizes}};
-use crate::{CloseWindow, MinimizeWindow, Source, Word, ZoomWindow, window::writes::Writes};
+use crate::{CloseWindow, MinimizeWindow, Source, Target, Word, ZoomWindow, window::writes::Writes};
 
 const GROUND: &str = "settings-ground";
 const SIDEBAR: &str = "settings-sidebar";
@@ -130,6 +131,7 @@ pub struct FreshSettings {
     scroll: ScrollHandle,
     pending_scroll: Option<(f32, f32)>,
     wanted: Option<SharedString>,
+    later: Option<Target>,
     traced: Option<String>,
     worn: Vec<themes::Worn>,
     tried: Option<&'static app_shell_core::settings::Preset>,
@@ -253,6 +255,7 @@ impl FreshSettings {
             scroll: ScrollHandle::new(),
             pending_scroll: None,
             wanted: None,
+            later: None,
             traced: None,
             worn: Vec::new(),
             tried: None,
@@ -327,7 +330,7 @@ impl FreshSettings {
                     this.fill(window, cx);
                     this.panels.look_again(&this.known, cx);
                     this.restore_scroll(cx);
-                    this.point_wanted(cx);
+                    this.arrive_at_target(window, cx);
                 })
             });
         })
@@ -338,6 +341,7 @@ impl FreshSettings {
     }
 
     pub fn go(&mut self, to: SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        self.later = None;
         let (from, origin) = (self.parent(), self.origin);
         let before = from.map_or_else(|| self.at.clone(), SharedString::from);
         let parent = if self.at == to { from } else { pages::above(&to, &self.known.facts.cards) };
