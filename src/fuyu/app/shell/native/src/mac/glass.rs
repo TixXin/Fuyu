@@ -5,13 +5,13 @@ use objc2::{
     runtime::{AnyClass, Bool, NSObject, NSObjectProtocol},
 };
 use objc2_app_kit::{
-    NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSBezierPath, NSColor, NSGlassEffectView, NSGlassEffectViewStyle, NSImage, NSImageResizingMode, NSPanel, NSResponder, NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView, NSWindow,
+    NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSBezierPath, NSColor, NSGlassEffectContainerView, NSGlassEffectView, NSGlassEffectViewStyle, NSImage, NSImageResizingMode, NSPanel, NSResponder, NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView, NSWindow,
     NSWindowOrderingMode, NSWorkspace,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use objc2_quartz_core::CACornerMask;
 
-use crate::{panel::Glazing, rules::mac::glass_frame, shape::Outline};
+use crate::{panel::Glazing, rules::mac::{GlassBox, glass_frame}, shape::Outline};
 
 define_class!(
     #[unsafe(super(NSView, NSResponder, NSObject))]
@@ -29,14 +29,8 @@ define_class!(
     }
 );
 
-enum Sheet {
-    Blur(Retained<NSVisualEffectView>),
-    Liquid(Retained<NSGlassEffectView>),
-}
-
 fn blur(marker: MainThreadMarker) -> Retained<NSVisualEffectView> {
-    let nothing = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(0.0, 0.0));
-    let blur = NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(marker), nothing);
+    let blur = NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(marker), rect(0.0, 0.0, 0.0, 0.0));
     blur.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
     blur.setState(NSVisualEffectState::Active);
     blur.setMaterial(NSVisualEffectMaterial::HUDWindow);
@@ -64,30 +58,96 @@ fn ear(is_right: bool) -> Retained<NSImage> {
     image
 }
 
-impl Sheet {
-    fn made(liquid: bool, marker: MainThreadMarker) -> Self {
-        let nothing = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(0.0, 0.0));
-        if liquid && AnyClass::get(c"NSGlassEffectView").is_some() {
-            let glass = NSGlassEffectView::initWithFrame(NSGlassEffectView::alloc(marker), nothing);
-            glass.setStyle(NSGlassEffectViewStyle::Clear);
-            return Self::Liquid(glass);
-        }
-        Self::Blur(blur(marker))
+const PAD: f64 = 48.0;
+const FAR: f64 = 400.0;
+
+fn rect(x: f64, y: f64, width: f64, height: f64) -> NSRect {
+    NSRect::new(NSPoint::new(x, y), NSSize::new(width, height))
+}
+
+struct Blur {
+    host: Retained<GlassHostView>,
+    body: Retained<NSVisualEffectView>,
+    ears: [Retained<NSVisualEffectView>; 2],
+}
+
+impl Blur {
+    fn made(root: &NSView, marker: MainThreadMarker) -> Option<Self> {
+        let host: Option<Retained<GlassHostView>> = unsafe { msg_send![GlassHostView::alloc(marker), initWithFrame: rect(0.0, 0.0, 0.0, 0.0)] };
+        let host = host?;
+        host.setWantsLayer(true);
+        let body = blur(marker);
+        body.setWantsLayer(true);
+        host.addSubview(&body);
+        let ears = [false, true].map(|is_right| {
+            let made = blur(marker);
+            made.setMaskImage(Some(&ear(is_right)));
+            root.addSubview(&made);
+            made
+        });
+        root.addSubview(&host);
+        Some(Self { host, body, ears })
     }
 
-    fn view(&self) -> &NSView {
-        match self {
-            Self::Blur(view) => view,
-            Self::Liquid(view) => view,
+    fn follow(&self, frame: &GlassBox, shoulder: f64) {
+        self.host.setFrame(rect(PAD, PAD, frame.width, frame.height));
+        round_layer(&self.host, frame.radius, frame.all_corners);
+        let above = if frame.all_corners { 0.0 } else { frame.radius * 2.0 };
+        self.body.setFrame(rect(0.0, 0.0, frame.width, frame.height + above));
+        round_layer(&self.body, frame.radius, true);
+        for (ear, left) in self.ears.iter().zip([PAD - shoulder, PAD + frame.width]) {
+            ear.setHidden(shoulder <= 0.0);
+            ear.setFrame(rect(left, PAD + frame.height - shoulder, shoulder, shoulder));
         }
     }
 }
 
+struct Liquid {
+    pool: Retained<NSGlassEffectContainerView>,
+    holder: Retained<NSView>,
+    body: Retained<NSGlassEffectView>,
+    ceiling: Retained<NSGlassEffectView>,
+}
+
+impl Liquid {
+    fn made(root: &NSView, marker: MainThreadMarker) -> Option<Self> {
+        AnyClass::get(c"NSGlassEffectContainerView")?;
+        let nothing = rect(0.0, 0.0, 0.0, 0.0);
+        let pool = NSGlassEffectContainerView::initWithFrame(NSGlassEffectContainerView::alloc(marker), nothing);
+        let holder = NSView::initWithFrame(NSView::alloc(marker), nothing);
+        let [body, ceiling] = [(); 2].map(|()| {
+            let glass = NSGlassEffectView::initWithFrame(NSGlassEffectView::alloc(marker), nothing);
+            glass.setStyle(NSGlassEffectViewStyle::Clear);
+            holder.addSubview(&glass);
+            glass
+        });
+        pool.setContentView(Some(&holder));
+        root.addSubview(&pool);
+        Some(Self { pool, holder, body, ceiling })
+    }
+
+    fn follow(&self, frame: &GlassBox, shoulder: f64) {
+        let (width, top) = (PAD.mul_add(2.0, frame.width), frame.height + PAD);
+        let height = top + PAD;
+        self.pool.setFrame(rect(0.0, 0.0, width, height));
+        self.holder.setFrame(rect(0.0, 0.0, width, height));
+        let above = if frame.all_corners { 0.0 } else { frame.radius * 2.0 };
+        self.body.setFrame(rect(PAD, PAD, frame.width, frame.height + above));
+        self.body.setCornerRadius(frame.radius);
+        self.pool.setSpacing(shoulder * 2.0);
+        let away = if shoulder > 0.0 { 0.0 } else { FAR };
+        self.ceiling.setFrame(rect(-PAD, top + away, PAD.mul_add(2.0, width), PAD));
+    }
+}
+
+enum Sheet {
+    Blur(Blur),
+    Liquid(Liquid),
+}
+
 pub(super) struct Glass {
-    host: Retained<GlassHostView>,
+    root: Retained<GlassHostView>,
     sheet: Sheet,
-    beside: Retained<GlassHostView>,
-    ears: [Retained<NSVisualEffectView>; 2],
     wanted: Glazing,
 }
 
@@ -97,15 +157,8 @@ pub(super) fn reduce_transparency() -> bool {
 
 fn round_layer(view: &NSView, radius: f64, all_corners: bool) {
     if let Some(layer) = view.layer() {
-        let bottom = if view.isFlipped() {
-            CACornerMask::LayerMinXMaxYCorner | CACornerMask::LayerMaxXMaxYCorner
-        } else {
-            CACornerMask::LayerMinXMinYCorner | CACornerMask::LayerMaxXMinYCorner
-        };
-        let every = CACornerMask::LayerMinXMinYCorner
-            | CACornerMask::LayerMaxXMinYCorner
-            | CACornerMask::LayerMinXMaxYCorner
-            | CACornerMask::LayerMaxXMaxYCorner;
+        let bottom = CACornerMask::LayerMinXMinYCorner | CACornerMask::LayerMaxXMinYCorner;
+        let every = bottom | CACornerMask::LayerMinXMaxYCorner | CACornerMask::LayerMaxXMaxYCorner;
         layer.setCornerRadius(radius);
         layer.setMaskedCorners(if all_corners { every } else { bottom });
         layer.setMasksToBounds(true);
@@ -116,25 +169,19 @@ impl Glass {
     pub(super) fn under(window: &NSWindow, wanted: Glazing, marker: MainThreadMarker) -> Option<Self> {
         window.downcast_ref::<NSPanel>()?;
         let content = window.contentView()?;
-        let nothing = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(0.0, 0.0));
-        let empty = || -> Option<Retained<GlassHostView>> { unsafe { msg_send![GlassHostView::alloc(marker), initWithFrame: nothing] } };
-        let (host, beside) = (empty()?, empty()?);
-        let sheet = Sheet::made(wanted.liquid, marker);
+        let root: Option<Retained<GlassHostView>> = unsafe { msg_send![GlassHostView::alloc(marker), initWithFrame: rect(0.0, 0.0, 0.0, 0.0)] };
+        let root = root?;
         let name = unsafe { if wanted.dark { NSAppearanceNameDarkAqua } else { NSAppearanceNameAqua } };
-        for view in [&host, &beside] {
-            view.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
-            view.setWantsLayer(true);
-            content.addSubview_positioned_relativeTo(view, NSWindowOrderingMode::Below, content.subviews().firstObject().as_deref());
-        }
-        let ears = [false, true].map(|is_right| {
-            let made = blur(marker);
-            made.setMaskImage(Some(&ear(is_right)));
-            beside.addSubview(&made);
-            made
-        });
-        sheet.view().setWantsLayer(true);
-        host.addSubview(sheet.view());
-        Some(Self { host, sheet, beside, ears, wanted })
+        root.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
+        root.setWantsLayer(true);
+        root.setHidden(true);
+        content.addSubview_positioned_relativeTo(&root, NSWindowOrderingMode::Below, content.subviews().firstObject().as_deref());
+        let liquid = if wanted.liquid { Liquid::made(&root, marker) } else { None };
+        let sheet = match liquid {
+            Some(liquid) => Sheet::Liquid(liquid),
+            None => Sheet::Blur(Blur::made(&root, marker)?),
+        };
+        Some(Self { root, sheet, wanted })
     }
 
     pub(super) fn is(&self, wanted: Glazing) -> bool {
@@ -142,44 +189,31 @@ impl Glass {
     }
 
     pub(super) fn follow(&self, outline: Option<&Outline>, opacity: f32) {
-        let room = unsafe { self.host.superview() };
-        let whole = room.as_ref().map(|room| room.bounds());
+        let room = unsafe { self.root.superview() };
         let flipped = room.as_ref().is_some_and(|room| room.isFlipped());
         let tall = room.map_or(0.0, |room| room.frame().size.height);
-        let Some(frame) = outline.and_then(|outline| glass_frame(outline, tall, flipped)) else {
-            self.host.setHidden(true);
-            self.beside.setHidden(true);
+        let Some((outline, frame)) = outline.and_then(|outline| Some((outline, glass_frame(outline, tall, flipped)?))) else {
+            self.root.setHidden(true);
             return;
         };
-        let size = NSSize::new(frame.width, frame.height);
-        self.host.setFrame(NSRect::new(NSPoint::new(frame.x, frame.y), size));
-        round_layer(&self.host, frame.radius, frame.all_corners);
-        let above = if frame.all_corners { 0.0 } else { frame.radius * 2.0 };
-        let start = if self.host.isFlipped() { -above } else { 0.0 };
-        self.sheet.view().setFrame(NSRect::new(NSPoint::new(0.0, start), NSSize::new(frame.width, frame.height + above)));
+        let above = if frame.all_corners { PAD } else { 0.0 };
+        let y = if flipped { frame.y - above } else { frame.y - PAD };
+        self.root.setFrame(rect(frame.x - PAD, y, PAD.mul_add(2.0, frame.width), frame.height + PAD + above));
+        if let Some(layer) = self.root.layer() {
+            layer.setMasksToBounds(true);
+        }
+        let shoulder = f64::from(outline.shoulder);
         match &self.sheet {
-            Sheet::Blur(view) => round_layer(view, frame.radius, true),
-            Sheet::Liquid(view) => view.setCornerRadius(frame.radius),
+            Sheet::Blur(blur) => blur.follow(&frame, shoulder),
+            Sheet::Liquid(liquid) => liquid.follow(&frame, shoulder),
         }
-        let shoulder = outline.map_or(0.0, |outline| f64::from(outline.shoulder));
-        if let Some(whole) = whole.filter(|_| shoulder > 0.0) {
-            self.beside.setFrame(whole);
-            let top = if self.beside.isFlipped() == flipped { frame.y } else { tall - frame.y - frame.height };
-            let top = if self.beside.isFlipped() { top } else { top + frame.height - shoulder };
-            for (ear, left) in self.ears.iter().zip([frame.x - shoulder, frame.x + frame.width]) {
-                ear.setFrame(NSRect::new(NSPoint::new(left, top), NSSize::new(shoulder, shoulder)));
-            }
-            self.beside.setAlphaValue(f64::from(opacity));
-        }
-        self.beside.setHidden(shoulder <= 0.0);
-        self.host.setAlphaValue(f64::from(opacity));
-        self.host.setHidden(false);
+        self.root.setAlphaValue(f64::from(opacity));
+        self.root.setHidden(false);
     }
 }
 
 impl Drop for Glass {
     fn drop(&mut self) {
-        self.host.removeFromSuperview();
-        self.beside.removeFromSuperview();
+        self.root.removeFromSuperview();
     }
 }
