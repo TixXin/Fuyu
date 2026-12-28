@@ -653,3 +653,50 @@ fn repeated_windows_cannot_accept_edits_or_submits_from_a_previous_owner(cx: &mu
     assert!(!pair.messages().iter().any(|msg| matches!(msg, Inbound::Act { .. })));
     pair.finish();
 }
+
+#[gpui::test]
+fn a_page_jumped_to_keeps_hearing_the_plugin_after_the_window_reads_again(cx: &mut TestAppContext) {
+    for read_first in [false, true] {
+        let pair = Pair::new(cx, editor);
+        let desk = Arc::new(Desk::new(Preferences::open(pair.world.home.path().join("settings.json")).0));
+        desk.ready(pair.world.kernel.clone());
+        let kept = Preferences::open(pair.world.home.path().join("window.json")).0;
+        let opened = OpenFresh { source: desk, kept, island: None };
+        let kernel = pair.world.kernel.clone();
+        let (_, view) = cx.add_window_view(move |window, cx| {
+            let mut settings = FreshSettings::new_offscreen(opened, window, cx);
+            if !read_first {
+                settings.connect_plugins(kernel.clone(), cx);
+                settings.visit(Target::Plugin(ID.into()), window, cx);
+            }
+            settings
+        });
+        view.simulate_resize(size(px(1100.0), px(1150.0)));
+        let handle = view.update(|window, _| window.window_handle().downcast::<FreshSettings>().unwrap());
+        if read_first {
+            view.run_until_parked();
+            let kernel = pair.world.kernel.clone();
+            handle.update(cx, |settings, window, cx| {
+                settings.connect_plugins(kernel, cx);
+                settings.visit(Target::Plugin(ID.into()), window, cx);
+            }).unwrap();
+        }
+        let id = handle.window_id();
+        pair.wait(cx, |_| pair.page(id).is_some());
+        if !read_first {
+            std::thread::sleep(Duration::from_millis(100));
+            cx.run_until_parked();
+            assert!(pair.visibility().len() <= 3, "{:?}", pair.visibility());
+        }
+        for text in ["pushed", "again"] {
+            let page = pair.page(id).unwrap();
+            pair.edit(text);
+            pair.wait(cx, |cx| label(&page, cx) == text);
+            handle.update(cx, |settings, _, cx| settings.reload(cx)).unwrap();
+            pair.wait(cx, |_| pair.page(id).is_some_and(|now| now.entity_id() != page.entity_id()));
+        }
+        handle.update(cx, |_, window, _| window.remove_window()).unwrap();
+        cx.run_until_parked();
+        pair.finish();
+    }
+}
