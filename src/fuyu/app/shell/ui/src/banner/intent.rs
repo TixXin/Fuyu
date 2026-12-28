@@ -1,7 +1,7 @@
 use app_kit::{Lang, Word as KitWord};
 use gpui::{SharedString, px};
 
-use super::{Answer, Card};
+use super::{Answer, Card, labels};
 use crate::words::{Word, close_with};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -10,20 +10,19 @@ pub(super) enum Hovered {
     Answer(usize),
 }
 
-pub(super) fn close_name(buttons: &[Answer], action: Option<&str>, lang: Lang) -> SharedString {
-    let Some(action) = action else { return Word::Dismiss.shared(lang) };
+pub(super) fn close_name(buttons: &[Answer], action: Option<&str>, lang: Lang) -> (SharedString, bool) {
+    let Some(action) = action else { return (Word::Dismiss.shared(lang), false) };
     let mut matches = buttons.iter().filter(|button| button.action == action);
     if let Some(button) = matches.next()
         && matches.next().is_none()
         && !action.trim().is_empty()
         && !button.label.trim().is_empty()
-        && !button.label.contains('…')
         && !buttons.iter().any(|other| other.action.trim() == button.label.trim())
         && buttons.iter().filter(|other| other.label == button.label).count() == 1
     {
-        close_with(&button.label, lang)
+        (close_with(&labels::name(button), lang), labels::complete(button))
     } else {
-        Word::Close.shared(lang)
+        (Word::Close.shared(lang), false)
     }
 }
 
@@ -69,17 +68,16 @@ impl Card<'_> {
         (self.asking == Some(button)).then_some(Reason::Confirm)
     }
 
-    pub(super) fn hint<'a>(
-        &'a self,
+    pub(super) fn hint(
+        &self,
         hints: &[(usize, Reason)],
         hovered: Option<usize>,
-    ) -> Option<(&'a str, Reason)> {
+    ) -> Option<(Option<usize>, Reason)> {
         let &(index, reason) = hints.iter()
-            .min_by_key(|&&(index, reason)| (hovered != Some(index), reason))?;
+            .min_by_key(|&&(index, reason)| (reason != Reason::Confirm, hovered != Some(index), reason))?;
         let buttons = &self.notice.banner.buttons;
         let all_wait = reason == Reason::Wait && hints.len() == buttons.len()
             && hints.iter().all(|(_, why)| *why == reason);
-        let label = if all_wait { "" } else { &buttons[index].label };
-        Some((label, reason))
+        Some(((!all_wait).then_some(index), reason))
     }
 }
