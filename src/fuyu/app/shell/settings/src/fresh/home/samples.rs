@@ -2,7 +2,7 @@ use app_kit::{Lang, Size, Theme, Tone, button::Button, text::Text, unit};
 use app_shell_core::{
     open::{collapse::{CollapseMode, Trigger}, scenes::When},
     place::MonitorFollow,
-    settings::IslandForm,
+    settings::{IslandForm, Side},
 };
 use gpui::{AnyElement, AppContext, Context, InteractiveElement, IntoElement, ParentElement, Render, StatefulInteractiveElement, Styled, Window, div, relative, prelude::FluentBuilder};
 
@@ -262,6 +262,43 @@ impl FreshSettings {
                         cx.notify();
                     });
                 }));
+            if self.at == crate::pages::LOOK {
+                let reset = cx.weak_entity();
+                row = row.child(Button::new("reset-dress", say(("恢复默认外观", "Reset appearance"), lang))
+                    .size(Size::S).disabled(self.stage.pending_edits > 0)
+                    .confirm(say(("重置三种状态，保留字体", "Reset all states, keep font"), lang))
+                    .on_press(move |window, cx| {
+                        let _ = reset.update(cx, |this, cx| this.reset_dress(window, cx));
+                    }));
+                let states = [
+                    (Side::Closed, ("收起", "Closed"), Some(&look.when_closed)),
+                    (Side::Peek, ("浮笺", "Glance"), Some(&look.when_peek)),
+                    (Side::Open, ("展开", "Open"), None),
+                ];
+                let samples = states.into_iter().map(|(side, name, changes)| {
+                    let own = look.on(side);
+                    let colors = self.themed(own.clone(), cx).colors;
+                    let follows = changes.map(|values| {
+                        let count = values.keys().filter(|key| app_shell_core::settings::APART.contains(&key.as_str())).count();
+                        match (lang, count) {
+                            (Lang::Zh, 0) => "跟随展开".to_owned(),
+                            (Lang::En, 0) => "Follows open".to_owned(),
+                            (Lang::Zh, n) => format!("单独设置 {n} 项"),
+                            (Lang::En, n) => format!("{n} overrides"),
+                        }
+                    }).unwrap_or_else(|| say(("基础外观", "Base style"), lang).to_string());
+                    let title = say(name, lang);
+                    let material = super::super::themes::Dress::Material(own.material()).name(lang);
+                    div().flex_1().min_w_0().flex().flex_col().gap(theme.space(Size::Xs))
+                        .child(div().w_full().rounded_md().bg(colors.base).text_color(colors.text).p(theme.space(Size::S))
+                            .flex().items_center().gap(theme.space(Size::Xs))
+                            .child(div().flex_none().size(unit(8.0)).rounded_full().bg(colors.accent))
+                            .child(div().min_w_0().truncate().child(title)))
+                        .child(div().truncate().child(material))
+                        .child(div().truncate().text_color(theme.colors.dim).child(follows))
+                });
+                sheet = sheet.child(div().w_full().flex().gap(theme.space(Size::S)).children(samples));
+            }
             if look.idle_dim && self.at == pages::MATERIAL {
                 let idle = cx.weak_entity();
                 let dim = self.stage.dimmed;

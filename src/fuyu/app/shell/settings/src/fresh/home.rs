@@ -490,7 +490,16 @@ impl FreshSettings {
                 window.refresh();
                 cx.stop_propagation();
             });
-        let desk = div().relative().flex_none().px(unit(SideShell::INSET))
+        let wake = cx.weak_entity();
+        let desk = div().id("preview-desktop").relative().flex_none().px(unit(SideShell::INSET))
+            .when(self.stage.dimmed, |made| made.on_hover(move |over, _, cx| {
+                if *over {
+                    let _ = wake.update(cx, |this, cx| {
+                        this.stage.dimmed = false;
+                        cx.notify();
+                    });
+                }
+            }))
             .pt(unit(if sheet < LOW { 12.0 } else { 24.0 }))
             .child(div().relative().w_full().max_w(unit(WIDEST)).mx_auto().child(card).child(self.landing_watch(window, cx)).children(self.stage.acting.as_ref().map(|acting| acting.drawn(theme.lang, !self.has_sides())))).child(wheel);
         let bottom = if sheet < LOW { theme.space(Size::M) } else { unit(SideShell::INSET) };

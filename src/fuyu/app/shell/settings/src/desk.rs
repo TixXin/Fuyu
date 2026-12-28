@@ -471,6 +471,10 @@ impl Source for Desk {
         self.kept.replace(LOOK, settings)
     }
 
+    fn change_look(&self, before: &LookSettings, after: &LookSettings) -> Result<(), String> {
+        look_edit::change(&self.kept, before, after)
+    }
+
     fn read_look(&self) -> Result<LookSnapshot, LookError> {
         look_edit::read(&self.kept)
     }

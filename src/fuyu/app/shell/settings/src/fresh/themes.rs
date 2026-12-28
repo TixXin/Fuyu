@@ -13,14 +13,14 @@ use app_shell_core::settings::{FadePreset, LookSettings, Material, PRESETS, Pres
 use app_kit::form::{Section, Value};
 use gpui::{AnyElement, App, Context, Hsla, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Window, div, relative, rgb};
 
-use super::{FreshSettings, pages, kept::read, undo::UndoOf};
-use crate::{Source, Word, look::{FADES, MATERIALS}, row::{Say, say}};
+use super::{FreshSettings, pages, undo::UndoOf};
+use crate::{Word, look::{FADES, MATERIALS}, row::{Say, say}};
 
 const LIGHT: u32 = 0xf2_f2f5;
 const USUAL: Colors = Colors { base: 0x03_0303, accent: 0x74_d6ff };
 const FIRST_COLORS: [&str; 5] = ["obsidian", "pixel", "frost", "vinyl", "aurora"];
 
-pub(super) struct Worn(LookSettings);
+pub(super) struct Worn(LookSettings, LookSettings);
 
 const SIDES: [(Side, &str, Say); 3] = [
     (Side::Open, "open", ("展开", "Open")),
@@ -65,32 +65,6 @@ fn named<T: Copy + PartialEq>(all: &[(T, Say)], one: T, lang: Lang) -> SharedStr
     all.iter().find(|(id, _)| *id == one).map_or_else(SharedString::default, |(_, name)| say(*name, lang))
 }
 
-fn write(source: &dyn Source, look: impl FnOnce(&mut LookSettings)) -> Result<(), String> {
-    let mut now = read(source.look())?;
-    look(&mut now);
-    source.set_look(&now).map(|_| ())
-}
-
-fn put_back(now: &mut LookSettings, before: &LookSettings) {
-    now.shade = before.shade;
-    now.accent_from_system = before.accent_from_system;
-    now.accent = before.accent;
-    now.base = before.base;
-    now.ink = before.ink;
-    now.material = before.material;
-    now.when_closed.clone_from(&before.when_closed);
-    now.when_peek.clone_from(&before.when_peek);
-    now.fade_bar = before.fade_bar;
-    now.fade_toward = before.fade_toward;
-    now.fade_color = before.fade_color;
-    now.opacity = before.opacity;
-    now.fade = before.fade;
-    now.fade_start = before.fade_start;
-    now.fade_end = before.fade_end;
-    now.fade_floor = before.fade_floor;
-    now.fade_curve = before.fade_curve;
-}
-
 fn walled(window: &Window) -> u16 {
     match columns(window) {
         6 => 5,
@@ -123,10 +97,10 @@ fn columns(window: &Window) -> u16 {
 }
 
 impl FreshSettings {
-    fn save_dress(&mut self, apply: impl FnOnce(&mut LookSettings) + Send + 'static, window: &mut Window, cx: &mut Context<Self>) {
+    fn save_dress(&mut self, before: LookSettings, after: LookSettings, window: &mut Window, cx: &mut Context<Self>) {
         self.stage.pending_edits += 1;
         self.stage.compare = false;
-        self.save(move |source| write(source, apply), |this, result, _, cx| {
+        self.save(move |source| source.change_look(&before, &after), |this, result, _, cx| {
             this.stage.pending_edits -= 1;
             if let Err(why) = result {
                 this.worn.clear();
@@ -138,49 +112,59 @@ impl FreshSettings {
         }, window, cx);
     }
 
-    fn put_on(&mut self, dress: Dress, window: &mut Window, cx: &mut Context<Self>) {
-        let side = self.side_shown();
-        let before = Worn(self.known.look.shown.clone());
-        if dress.is_on(&before.0.on(side)) {
+    fn dress_change(&mut self, next: LookSettings, window: &mut Window, cx: &mut Context<Self>) {
+        if next == self.known.look.shown {
             return;
         }
-        self.known.look.shown.change(side, |look| dress.put_on(look));
-        self.worn.push(before);
+        let before = std::mem::replace(&mut self.known.look.shown, next.clone());
+        self.worn.push(Worn(before.clone(), next.clone()));
         let extra = self.worn.len().saturating_sub(super::undo::MOST);
         self.worn.drain(..extra);
-        self.appearance.set_all_aside();
         self.can_undo(UndoOf::Theme);
         self.changes += 1;
         self.problem = None;
-        self.save_dress(move |look| look.change(side, |own| dress.put_on(own)), window, cx);
+        self.save_dress(before, next, window, cx);
         self.fill(window, cx);
         self.reload(cx);
         cx.notify();
     }
 
-    pub(super) fn apply_side(&mut self, side: Side, key: &str, name: String, value: Option<Value>, window: &mut Window, cx: &mut Context<Self>) {
-        let apply = move |look: &mut LookSettings, key: &str| match &value {
-            Some(value) => look.change(side, |own| {
-                crate::look::store(own, key, value);
-            }),
-            None => look.follow(side, &name),
-        };
-        let before = Worn(self.known.look.shown.clone());
-        apply(&mut self.known.look.shown, key);
-        if self.known.look.shown == before.0 {
+    pub(super) fn reset_dress(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut next = LookSettings::default();
+        let current = &self.known.look.shown;
+        next.face = current.face;
+        next.font.clone_from(&current.font);
+        next.custom_font.clone_from(&current.custom_font);
+        next.font_scale = current.font_scale;
+        for (saved, target) in [(&current.when_closed, &mut next.when_closed), (&current.when_peek, &mut next.when_peek)] {
+            for (key, value) in saved {
+                if !app_shell_core::settings::APART.contains(&key.as_str()) {
+                    target.insert(key.clone(), value.clone());
+                }
+            }
+        }
+        self.appearance.set_all_aside();
+        self.dress_change(next, window, cx);
+    }
+
+    fn put_on(&mut self, dress: Dress, window: &mut Window, cx: &mut Context<Self>) {
+        let side = self.side_shown();
+        let mut next = self.known.look.shown.clone();
+        if dress.is_on(&next.on(side)) {
             return;
         }
-        self.worn.push(before);
-        let extra = self.worn.len().saturating_sub(super::undo::MOST);
-        self.worn.drain(..extra);
-        self.can_undo(UndoOf::Theme);
-        self.changes += 1;
-        self.problem = None;
-        let key = key.to_owned();
-        self.save_dress(move |look| apply(look, &key), window, cx);
-        self.fill(window, cx);
-        self.reload(cx);
-        cx.notify();
+        next.change(side, |look| dress.put_on(look));
+        self.appearance.set_all_aside();
+        self.dress_change(next, window, cx);
+    }
+
+    pub(super) fn apply_side(&mut self, side: Side, key: &str, name: String, value: Option<Value>, window: &mut Window, cx: &mut Context<Self>) {
+        let mut next = self.known.look.shown.clone();
+        match value {
+            Some(value) => next.change(side, |own| { crate::look::store(own, key, &value); }),
+            None => next.follow(side, &name),
+        }
+        self.dress_change(next, window, cx);
     }
 
     fn change_side(&mut self, side: Side, window: &mut Window, cx: &mut Context<Self>) {
@@ -279,10 +263,12 @@ impl FreshSettings {
     }
 
     pub(super) fn take_off(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Worn(look)) = self.worn.pop() else { return };
-        put_back(&mut self.known.look.shown, &look);
+        let Some(Worn(before, after)) = self.worn.pop() else { return };
+        if self.known.look.shown == after {
+            self.known.look.shown.clone_from(&before);
+        }
         self.changes += 1;
-        self.save_dress(move |now| put_back(now, &look), window, cx);
+        self.save_dress(after, before, window, cx);
         self.fill(window, cx);
         self.reload(cx);
         cx.notify();

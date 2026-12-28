@@ -341,6 +341,13 @@ pub trait Source: Send + Sync + 'static {
 
     fn set_look(&self, settings: &LookSettings) -> Result<Option<PathBuf>, String>;
 
+    fn change_look(&self, before: &LookSettings, after: &LookSettings) -> Result<(), String> {
+        let (now, problem) = self.look();
+        if let Some(why) = problem { return Err(why) }
+        if &now != before { return Err("conflict".into()) }
+        self.set_look(after).map(drop)
+    }
+
     fn read_look(&self) -> Result<crate::LookSnapshot, crate::LookError> {
         Err(crate::LookError::Unavailable)
     }
