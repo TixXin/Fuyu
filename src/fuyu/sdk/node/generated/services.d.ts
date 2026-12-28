@@ -179,7 +179,7 @@ export declare const DbV1: Service<"db/v1",
   {  },
   { changed: Signal<import('./system.js').DataDbWatch, import('./system.js').DataDbChanged, "event"> }>
 export declare const FsV1: Service<"fs/v1",
-  { read: Method<import('./system.js').DataFsRead, import('./system.js').DataFsContents, false>; write: Method<import('./system.js').DataFsPut, null, false>; edit: Method<import('./system.js').DataFsEditEdit, null, false>; undo: Method<import('./system.js').DataFsAt, boolean, false>; append: Method<import('./system.js').DataFsPut, null, false>; list: Method<import('./system.js').DataFsAt, import('./system.js').DataFsListing, false>; stat: Method<import('./system.js').DataFsStat, Array<import('./system.js').DataFsStatus>, false>; create_dir: Method<import('./system.js').DataFsAt, null, false>; rename: Method<import('./system.js').DataFsRename, null, false>; remove: Method<import('./system.js').DataFsRemove, null, false>; trash: Method<import('./system.js').DataFsAt, null, false>; known_dirs: Method<null, import('./system.js').DataFsKnownDirs, false> },
+  { read: Method<import('./system.js').DataFsRead, import('./system.js').DataFsContents, false>; write: Method<import('./system.js').DataFsPut, null, false>; edit: Method<import('./system.js').DataFsEditEdit, null, false>; undo: Method<import('./system.js').DataFsAt, boolean, false>; append: Method<import('./system.js').DataFsPut, null, false>; list: Method<import('./system.js').DataFsAt, import('./system.js').DataFsListing, false>; stat: Method<import('./system.js').DataFsStat, Array<import('./system.js').DataFsStatus>, false>; create_dir: Method<import('./system.js').DataFsAt, null, false>; rename: Method<import('./system.js').DataFsRename, null, false>; transfer: Method<import('./system.js').DataFsTransferTransfer, import('./system.js').DataFsTransferTransferProgress, true>; remove: Method<import('./system.js').DataFsRemove, null, false>; trash: Method<import('./system.js').DataFsAt, null, false>; known_dirs: Method<null, import('./system.js').DataFsKnownDirs, false> },
   {  },
   { changed: Signal<import('./system.js').DataFsWatch, import('./system.js').DataFsChanged, "event"> }>
 export declare const ScanV1: Service<"scan/v1",
@@ -283,7 +283,7 @@ export declare const SysinfoV1: Service<"sysinfo/v1",
   { displays_awake: Signal<null, import('./system.js').MachineSysinfoDisplaysAwake, "state"> },
   {  }>
 export declare const VolumesV1: Service<"volumes/v1",
-  { external: Method<null, Array<import('./system.js').MachineVolumesVolume>, false> },
+  { external: Method<null, Array<import('./system.js').MachineVolumesVolume>, false>; eject: Method<import('./system.js').MachineVolumesEject, null, false> },
   {  },
   { changed: Signal<null, null, "event"> }>
 export declare const CharsetV1: Service<"charset/v1",

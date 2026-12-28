@@ -3,12 +3,12 @@ use std::{
     sync::{Mutex, MutexGuard, PoisonError},
 };
 
-use fuyu_api::{BoxFuture, Caller, Failure};
+use fuyu_api::{BoxFuture, Caller, Failure, Out};
 use fuyu_system_base::{Bytes, Content, Error};
 
 use super::{
     At, Contents, Edit, Entry, Fs, Kind, KnownDirs, Listing, Put, Read, Remove, Rename, Stat,
-    State, Status,
+    State, Status, Transfer, TransferPhase, TransferProgress,
     owed::{After, Owed},
 };
 
@@ -178,6 +178,34 @@ impl Held {
         }
         self.owed.remove(&(owner, path));
         Ok(true)
+    }
+
+    fn transfer(&mut self, from: &str, to: &str, delete: bool) -> Result<(u64, u32), Failure> {
+        let moved = self.under(from);
+        if moved.is_empty() {
+            return Err(missing(from));
+        }
+        if !self.under(to).is_empty() {
+            return Err(Error::invalid(format!("{to} already exists")).into());
+        }
+        if below(to, from).is_some() {
+            return Err(Error::invalid("a folder cannot be copied into itself").into());
+        }
+        let (mut bytes, mut files) = (0, 0);
+        for key in moved {
+            let new = format!("{to}{}", &key[from.len()..]);
+            if let Some(content) = self.files.get(&key).cloned() {
+                bytes += content.len() as u64;
+                files += 1;
+                self.files.insert(new, content);
+            } else {
+                self.dirs.insert(new);
+            }
+        }
+        if delete {
+            self.take(from);
+        }
+        Ok((bytes, files))
     }
 
     fn take(&mut self, path: &str) {
@@ -366,6 +394,29 @@ impl Fs for FakeFs {
                 } else if held.dirs.remove(&key) {
                     held.dirs.insert(new);
                 }
+            }
+            Ok(())
+        })
+    }
+
+    fn transfer(
+        &self,
+        caller: Caller,
+        request: Transfer,
+        out: Out<TransferProgress>,
+    ) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let (from, to) = (full(&caller, &request.from), full(&caller, &request.to));
+            let (bytes, files) = self.lock().transfer(&from, &to, request.delete_source)?;
+            for phase in [TransferPhase::Copying, TransferPhase::Done] {
+                let done = phase == TransferPhase::Done;
+                out.send(
+                    &TransferProgress::new(phase)
+                        .with_bytes(if done { bytes } else { 0 })
+                        .with_of_bytes(bytes)
+                        .with_files(if done { files } else { 0 })
+                        .with_of_files(files),
+                )?;
             }
             Ok(())
         })

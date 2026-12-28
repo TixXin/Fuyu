@@ -4,6 +4,7 @@ mod service;
 #[cfg(any(windows, test))]
 mod shortcut;
 mod stat;
+mod transfer;
 mod watch;
 
 #[cfg(target_os = "macos")]
@@ -73,6 +74,7 @@ struct Inner {
     ledger: Arc<dyn Ledger>,
     editing: Mutex<()>,
     calls: Calls,
+    transfers: Calls,
     bin: Arc<dyn Bin>,
     disks: stat::Disks,
     stat_wait: Duration,
@@ -105,6 +107,7 @@ impl Fs {
             ledger,
             editing: Mutex::new(()),
             calls: Calls::new(16),
+            transfers: Calls::new(4),
             bin,
             disks: stat::Disks::default(),
             stat_wait,
@@ -322,6 +325,7 @@ impl Fs {
 
     pub fn release(&self, owner: &str) {
         self.inner.calls.release(owner);
+        self.inner.transfers.release(owner);
         self.watches().retain(|_, watching| {
             let theirs = watching.owner == owner;
             if theirs {

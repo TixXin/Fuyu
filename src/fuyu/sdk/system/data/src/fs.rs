@@ -6,6 +6,7 @@
 mod edit;
 mod fake;
 pub mod owed;
+mod transfer;
 
 use fuyu_api::service;
 use fuyu_system_base::Content;
@@ -13,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 pub use edit::{Edit, Lasts, Step};
 pub use fake::FakeFs;
+pub use transfer::{MAX_TRANSFER_ENTRIES, Transfer, TransferPhase, TransferProgress};
 
 /// The service name.
 pub const SERVICE: &str = "fs/v1";
@@ -423,6 +425,13 @@ service! {
         async fn create_dir(At) -> ();
         /// Move or rename.
         async fn rename(Rename) -> ();
+        /// Copy a file or a folder, or move it, also to another drive, and tell how far it is;
+        /// done when the call ends. An existing `to` is never overwritten. When it fails or is
+        /// cancelled the source is as it was and no half copy stays behind; a power cut can leave
+        /// a `.fuyu-*.part` next to `to`. `bad-params` if something is already at `to`, a link is
+        /// inside, or there are more than [`MAX_TRANSFER_ENTRIES`]; `busy` if the source changed
+        /// while it was copied, or if the move is in place but parts of the source would not go.
+        stream fn transfer(Transfer) -> TransferProgress, within 14400;
         /// Remove.
         async fn remove(Remove) -> ();
         /// Move to the recycle bin; `unsupported` where there is none.
