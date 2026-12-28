@@ -52,10 +52,10 @@ node scripts/next/market.mjs serve --out <试验目录>/site --port 47999
 ## 要用户做的
 
 1. **定包放哪。** 建议放 `fuyu-plugins` 的一个 Release（比如标签 `next`），不进仓库，免得仓库越来越大。网址是 `https://github.com/TixXin/fuyu-plugins/releases/download/next`。
-2. **签第一份，里面一个插件都没有**（用户定，12-28）。两把钥匙就是现在市场用的那两把（公钥编号 `d5a27e09caa2594b` 签目录，`63fd60abfbf525be` 签撤下名单），不用新做。在有钥匙的机器上、仓库根跑下面这条，`--plugins` 给一个空目录，钥匙文件换成自己的。出来的四个文件有效 7 天（撤下名单 90 天）。
+2. **签撤下名单，第一份市场里一个插件都没有**（用户定，12-28）。只要撤下钥匙（公钥编号 `63fd60abfbf525be`，位置见[第 3 版市场 CI](../plugins/v3-market-ci.md)「密钥和 secret」）。在仓库根跑下面这条，钥匙文件换成自己的。出来的 `revoked.v4.json` 和 `.sig` 90 天有效。目录钥匙只在 CI 里（公钥编号 `d5a27e09caa2594b`），空目录由第 4 版发布工作流在看到撤下名单后签。
 
 ```bash
-node scripts/next/market.mjs build --plugins "$(mktemp -d)" --out <市场目录> --packages-url https://github.com/TixXin/fuyu-plugins/releases/download/next --index-key <目录钥匙文件> --revocation-key <撤下钥匙文件>
+node scripts/next/market.mjs revoke --out <市场目录> --revocation-key <撤下钥匙文件>
 ```
 
 3. **放上去。** 四个 `.json`、`.sig` 文件进 `fuyu-plugins` 的 `main` 根目录，和旧的 `index.v3.json` 并排；`packages/` 里的 `.fuyu` 传到第 1 步的 Release。先传包，再放目录。
