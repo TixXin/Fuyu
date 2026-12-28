@@ -5,7 +5,7 @@ use serde_json::value::RawValue;
 use tokio::time::Instant;
 
 use super::{
-    After, AnswerOrigin, Ask, Incoming, Phase, Question, Queued, Status, Turn, Unit, Waiting,
+    ActOrigin, After, Ask, Incoming, Phase, Question, Queued, Status, Turn, Unit, Waiting,
     is_fresh, not_ready,
 };
 use crate::{
@@ -82,7 +82,7 @@ impl Unit {
         surface: Surface,
         act: UserAct,
         seal: String,
-        origin: Option<AnswerOrigin>,
+        origin: Option<ActOrigin>,
     ) -> bool {
         if matches!(self.phase, Phase::Off) || self.queue.len() >= self.shared.limits.queued {
             return false;
@@ -139,7 +139,7 @@ impl Unit {
         {
             return Stale;
         }
-        let origin = AnswerOrigin { owner: claim.owner.clone(), pressed: claim.pressed };
+        let origin = ActOrigin { owner: claim.owner.clone(), pressed: Some(claim.pressed), window: None };
         if package.code.is_none()
             || !self.user(claim.surface().clone(), UserAct::new(button.on), button.seal, Some(origin))
         {
@@ -381,8 +381,11 @@ impl Unit {
                         continue;
                     }
                     let seq = self.number();
-                    let answer = match origin {
-                        Some(origin) => Some((origin, seal)),
+                    let bound = match origin {
+                        Some(mut origin) => {
+                            origin.pressed.get_or_insert_with(Instant::now);
+                            Some((origin, seal))
+                        }
                         None => {
                             self.causes.remember(seq, Cause::by_a_press(seal));
                             None
@@ -396,14 +399,15 @@ impl Unit {
                         self.log(too_large("the request", text.len()).to_string());
                         continue;
                     }
-                    if let Some((origin, seal)) = answer {
+                    if let Some((origin, seal)) = bound {
                         if size > 0 && size + text.len() > LARGEST {
                             let Inbound::Act { surface, act, .. } = message else { unreachable!() };
                             kept.push_back(Queued::User(surface, act, seal, Some(origin)));
                             break;
                         }
                         self.causes.remember(seq, Cause {
-                            by_user: Some(origin.pressed),
+                            by_user: origin.pressed,
+                            window: origin.window,
                             ..Cause::by_a_press(seal)
                         });
                     }

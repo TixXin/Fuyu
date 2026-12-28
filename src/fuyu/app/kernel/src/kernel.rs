@@ -124,6 +124,7 @@ impl Wire for Wired {
             deadline: Some(Instant::now() + budget),
             by_user: user_at(caller.by_user),
             click: caller.click,
+            window: None,
         };
         let call = self.shared.call(cause, self.service, method, body, parts);
         Box::pin(within(&runtime, call))
@@ -749,7 +750,17 @@ impl Kernel {
     }
 
     pub fn press(&self, plugin: &str, surface: Surface, act: UserAct, seal: String) {
-        self.0.send(plugin, Msg::Act { surface, act, seal });
+        self.0.send(plugin, Msg::Act { surface, act, seal, origin: None });
+    }
+
+    pub fn act_from(&self, plugin: &str, surface: Surface, act: UserAct, source: crate::WindowSource) {
+        self.press_from(plugin, surface, act, String::new(), source);
+    }
+
+    pub fn press_from(
+        &self, plugin: &str, surface: Surface, act: UserAct, seal: String, source: crate::WindowSource,
+    ) {
+        self.0.press_from(plugin, surface, act, seal, source);
     }
 
     pub fn answer_ticket(&self, plugin: &str, id: &str, revision: u64, index: usize) -> crate::AnswerTicket {

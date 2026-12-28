@@ -105,6 +105,7 @@ pub(crate) enum Msg {
         surface: Surface,
         act: UserAct,
         seal: String,
+        origin: Option<ActOrigin>,
     },
     BannerAnswer(crate::board::PendingAnswer),
     Visible {
@@ -190,15 +191,22 @@ pub(crate) enum Msg {
     Quit,
 }
 
-struct AnswerOrigin {
+pub(crate) struct ActOrigin {
     owner: Weak<Package>,
-    pressed: Instant,
+    pressed: Option<Instant>,
+    window: Option<crate::WindowSource>,
+}
+
+impl ActOrigin {
+    pub fn window(owner: &Arc<Package>, source: crate::WindowSource) -> Self {
+        Self { owner: Arc::downgrade(owner), pressed: None, window: Some(source) }
+    }
 }
 
 enum Queued {
     Call(Incoming),
     Ask(Ask),
-    User(Surface, UserAct, String, Option<AnswerOrigin>),
+    User(Surface, UserAct, String, Option<ActOrigin>),
     Raw((String, Option<parts::Space>)),
 }
 
@@ -504,10 +512,10 @@ impl Unit {
                     self.say(&fuyu_api::Inbound::Drive { name, value, final_value });
                 }
             }
-            Msg::Act { surface, act, seal } => {
+            Msg::Act { surface, act, seal, origin } => {
                 self.user_at = Some(Instant::now());
                 self.unopened = false;
-                self.user(surface, act, seal, None);
+                self.user(surface, act, seal, origin);
             }
             Msg::BannerAnswer(pending) => {
                 let (claim, reply) = pending.receive();
