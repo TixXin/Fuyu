@@ -18,11 +18,9 @@ impl Kind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Tint {
-    pub red: u8,
-    pub green: u8,
-    pub blue: u8,
-    pub alpha: u8,
+pub struct Glazing {
+    pub liquid: bool,
+    pub dark: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

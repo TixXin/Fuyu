@@ -50,7 +50,7 @@ pub use app_system_image::ocr::OCR_HELPER;
 pub use image::{image, run_ocr};
 pub use fuyu_system_capture::{pick as picking, screen::Rect as Area};
 pub use input::{input, shortcuts};
-pub use integration::integration;
+pub use integration::{integration, withdraw_unfit_associations};
 pub use levels::Levels;
 pub use links::links;
 pub use machine::machine;

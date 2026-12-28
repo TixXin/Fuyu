@@ -1,3 +1,5 @@
+mod glaze;
+
 use app_kit::Motion;
 use app_shell_core::{
     arbiter::lane::Lane,
@@ -6,6 +8,8 @@ use app_shell_core::{
 use gpui::{Context, Window};
 
 use super::{Face, Island, now};
+
+pub use glaze::{Backing, material_picture};
 
 #[derive(Clone, Copy, Debug)]
 struct Fade {
@@ -26,13 +30,14 @@ impl Fade {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Default)]
 pub(super) struct Dim {
     look: SeeThrough,
     quiet: Quiet,
     fade: Option<Fade>,
     shown: Option<f64>,
     asked: Option<f64>,
+    glaze: glaze::Glaze,
 }
 
 impl Dim {
@@ -72,6 +77,7 @@ impl Island {
         cx: &mut Context<Self>,
     ) {
         self.dim.look = look;
+        self.read_wallpaper(cx);
         self.changed(window, cx);
     }
 

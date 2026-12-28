@@ -23,5 +23,5 @@ pub use panel::{Panel, keeps_out_of_pictures};
 pub use screens::{cursor, front_spot, left_button_down, screens, shift_down};
 pub use signals::Signals;
 pub use taskbar::taskbars;
-pub use wallpaper::{wallpaper_file, wallpaper_picture};
+pub use wallpaper::{wallpaper_file, wallpaper_frame, wallpaper_picture};
 pub use window::{in_dock, pop_up_menu, to_front};

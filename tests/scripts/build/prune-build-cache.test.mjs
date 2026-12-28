@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { groupUnits, mainTargets, parseArgs, plan, prune, readFingerprint, staleUnits, summary, USAGE } from "../../../scripts/build/prune-build-cache.mjs";
+import { RUST_WORKSPACES } from "../../../scripts/check/rust-roots.mjs";
+import { groupUnits, mainTargets, parseArgs, plan, prune, pruneMainTarget, readFingerprint, scannedLately, staleUnits, summary, USAGE } from "../../../scripts/build/prune-build-cache.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 10, 12);
@@ -276,6 +277,31 @@ test("a job in a linked worktree also cleans the new app's build folders of that
     assert.deepEqual(inside(main, mainTargets(main, main)).filter((name) => name.startsWith("src/fuyu/")), next);
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("after a queued job a folder is scanned once an hour, and every time when the disk is low", () => {
+  const target = mkdtempSync(path.join(tmpdir(), "prune-due-"));
+  const mark = path.join(target, ".fuyu-pruned");
+  const lane = path.join(target, "lane-7");
+  const plenty = 100 * 1024 ** 3;
+  const clean = (options) => {
+    mkdirSync(lane, { recursive: true });
+    pruneMainTarget({ quiet: true, targets: () => [{ workspace: RUST_WORKSPACES[2], name: "app", target }], ...options });
+    return !existsSync(lane);
+  };
+  try {
+    assert.equal(scannedLately(target, { free: plenty }), false, "never scanned");
+    assert.equal(clean({ dryRun: true }), false);
+    assert.equal(existsSync(mark), false, "looking doesn't count as cleaning");
+    assert.equal(clean({ onlyWhenDue: true }), true);
+    const scanned = statSync(mark).mtimeMs;
+    const lately = (minutes, free = plenty) => scannedLately(target, { now: scanned + minutes * 60_000, free });
+    assert.deepEqual([lately(1), lately(59), lately(61)], [true, true, false]);
+    assert.equal(lately(1, 39 * 1024 ** 3), false, "low disk");
+    assert.equal(clean({}), true, "asked for by hand it always scans");
+  } finally {
+    rmSync(target, { recursive: true, force: true });
   }
 });
 

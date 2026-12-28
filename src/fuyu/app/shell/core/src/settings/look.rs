@@ -1,10 +1,10 @@
 use serde::{Deserialize, Serialize};
 
-use super::within;
+use super::{Material, within};
 use crate::open::dim::{Fading, SeeThrough};
 
 pub const FONT_SCALE_RANGE: (f64, f64) = (0.85, 1.25);
-pub const OPACITY_RANGE: (f64, f64) = (0.5, 1.0);
+pub const OPACITY_RANGE: (f64, f64) = (0.2, 1.0);
 pub const ISLAND_OPACITY_RANGE: (f64, f64) = (0.2, 1.0);
 pub const DIM_SECONDS_RANGE: (f64, f64) = (1.0, 3_600.0);
 pub const DIM_OPACITY_RANGE: (f64, f64) = (0.05, 0.9);
@@ -61,6 +61,7 @@ pub struct LookSettings {
     pub font: Option<String>,
     pub custom_font: Option<String>,
     pub font_scale: f64,
+    pub material: Option<Material>,
     pub opacity: f64,
     pub island_opacity: f64,
     pub idle_dim: bool,
@@ -80,6 +81,7 @@ impl Default for LookSettings {
             font: None,
             custom_font: None,
             font_scale: 1.0,
+            material: None,
             opacity: 1.0,
             island_opacity: 1.0,
             idle_dim: false,
@@ -109,6 +111,7 @@ impl LookSettings {
             font: named(self.font),
             custom_font: named(self.custom_font),
             font_scale: held(self.font_scale, usual.font_scale, FONT_SCALE_RANGE),
+            material: self.material,
             opacity: held(self.opacity, usual.opacity, OPACITY_RANGE),
             island_opacity: held(
                 self.island_opacity,
@@ -129,9 +132,19 @@ impl LookSettings {
         }
     }
 
+    pub fn material(&self) -> Material {
+        self.material.unwrap_or(if self.opacity < 1.0 { Material::Clear } else { Material::Solid })
+    }
+
+    pub fn put_on(&mut self, material: Material) {
+        self.material = Some(material);
+        self.opacity = material.usual_opacity();
+    }
+
     pub fn see_through(&self) -> SeeThrough {
         SeeThrough {
-            ground: self.opacity,
+            material: self.material(),
+            ground: if self.material() == Material::Solid { 1.0 } else { self.opacity },
             island: self.island_opacity,
             idle: self.idle_dim.then_some(Fading {
                 after_ms: self.idle_dim_seconds * 1e3,
@@ -199,12 +212,22 @@ mod tests {
             ..LookSettings::default()
         };
         let seen = look.cleaned().see_through();
-        assert_eq!((seen.ground, seen.island), (0.5, 0.2));
+        assert_eq!((seen.ground, seen.island), (0.2, 0.2));
         let idle = Fading {
             after_ms: 1_000.0,
             down_to: 0.9,
         };
         assert_eq!(seen.idle, Some(idle));
+    }
+
+    #[test]
+    fn an_older_see_through_island_is_clear_and_a_solid_one_ignores_the_old_share() {
+        let mut look = LookSettings { opacity: 0.7, ..LookSettings::default() };
+        assert_eq!((look.material(), look.see_through().ground), (Material::Clear, 0.7));
+        look.material = Some(Material::Solid);
+        assert_eq!(look.see_through().ground, 1.0);
+        look.put_on(Material::Frosted);
+        assert_eq!(look.see_through().ground, Material::Frosted.usual_opacity());
     }
 
     #[test]

@@ -391,7 +391,7 @@ fn an_open_app_without_its_endpoint_file_is_not_called_closed() {
         fs::create_dir_all(&root).unwrap();
         for (app_running, expected) in [(closed as fn() -> bool, BalanceState::NotRunning), (open, BalanceState::NotConnected)] {
             memory().forget();
-            let shown = ask_with(&root, false, SHORT, || true, app_running).await.unwrap();
+            let shown = ask_with(&root, false, SHORT, || true, app_running, None).await.unwrap();
             assert_eq!((shown.state, shown.remaining), (expected, None));
             assert_eq!((memory().gap(false), memory().failures), (SHORT_GAP_MS, 0));
         }
@@ -399,6 +399,94 @@ fn an_open_app_without_its_endpoint_file_is_not_called_closed() {
         assert_eq!(look(&root, SHORT, open).await.0, Err(Fail::Unrecognized));
         memory().forget();
         let _ = root.parent().map(fs::remove_dir_all);
+    });
+}
+
+fn data_home() -> PathBuf {
+    let home = std::env::temp_dir().join(format!("fuyu-workbuddy-home-{}", fresh_name()));
+    fs::create_dir_all(&home).unwrap();
+    home
+}
+
+#[test]
+fn the_last_number_is_there_after_a_restart_and_survives_a_first_failure() {
+    run(async {
+        let _turn = TESTS.lock().await;
+        let home = data_home();
+        let file = home.join(crate::home_dir::CREDITS_FILE);
+        memory().forget();
+        let fake = Fake::start(answers(personal()));
+        let first = ask_with(&fake.root, false, LONG, || true, open, Some(&home)).await.unwrap();
+        assert_eq!((first.state, first.remaining), (BalanceState::Ready, Some(3394.28)));
+        let text = fs::read_to_string(&file).unwrap();
+        let written: Value = serde_json::from_str(&text).unwrap();
+        let mut keys: Vec<&str> = written.as_object().unwrap().keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, ["readAt", "remaining", "total", "unlimited", "used"]);
+        assert!(!text.contains(TICKET) && !text.contains("Pro"));
+
+        memory().forget();
+        let kept = cached_with(|| true, Some(&home)).unwrap();
+        assert_eq!((kept.state, kept.remaining, kept.total, kept.updated_at), (BalanceState::Saved, Some(3394.28), Some(4000.5), first.updated_at));
+        assert_eq!((kept.plan, kept.parts), (None, None));
+        assert!(!memory().rests(super::super::workbuddy::now_ms(), false));
+
+        memory().forget();
+        let empty = root_folder(&fresh_name());
+        fs::create_dir_all(&empty).unwrap();
+        let failed = ask_with(&empty, false, SHORT, || true, open, Some(&home)).await.unwrap();
+        assert_eq!((failed.state, failed.remaining, failed.updated_at), (BalanceState::NotConnected, Some(3394.28), first.updated_at));
+        assert!(file.exists());
+        assert!(crate::home_dir::credits_log::latest(&home).unwrap().contains("state=not-connected step=endpoint-file cause=NotFound"));
+
+        memory().forget();
+        let _ = empty.parent().map(fs::remove_dir_all);
+        fs::remove_dir_all(&home).unwrap();
+    });
+}
+
+#[test]
+fn the_saved_number_goes_when_it_should_not_be_kept() {
+    run(async {
+        let _turn = TESTS.lock().await;
+        let home = data_home();
+        let file = home.join(crate::home_dir::CREDITS_FILE);
+        let now = super::super::workbuddy::now_ms();
+        let reading = Reading { remaining: Some(5.0), ..Reading::default() };
+
+        saved::save(&home, now, &reading);
+        memory().forget();
+        assert_eq!(cached_with(|| false, Some(&home)), None);
+        assert!(file.exists(), "a switch that was not read yet is not a reason to delete");
+        configure_in(json!({}).as_object().unwrap(), Some(&home));
+        assert!(file.exists());
+        configure_in(json!({ "workbuddyBalance": false }).as_object().unwrap(), Some(&home));
+        assert!(!file.exists());
+
+        saved::save(&home, now, &reading);
+        let fake = Fake::start(Act::SignedOut);
+        let signed_out = ask_with(&fake.root, false, LONG, || true, open, Some(&home)).await.unwrap();
+        assert_eq!((signed_out.state, signed_out.remaining), (BalanceState::SignedOut, None));
+        assert!(!file.exists());
+
+        for read_at in [now - MAX_READING_AGE_MS - 1, now + 60 * 60_000] {
+            saved::save(&home, read_at, &reading);
+            assert_eq!(saved::load(&home, now), None);
+            assert!(!file.exists());
+        }
+        for damaged in ["{", "{\"remaining\":-3,\"readAt\":1}", "{\"readAt\":1}"] {
+            fs::write(&file, damaged.replace("\"readAt\":1", &format!("\"readAt\":{now}"))).unwrap();
+            assert_eq!(saved::load(&home, now), None, "{damaged}");
+            assert!(!file.exists());
+        }
+
+        let mut memory = Memory::new();
+        saved::save(&home, now, &reading);
+        memory.recall(Some(&home), now);
+        assert_eq!(memory.shown(now).unwrap().remaining, Some(5.0));
+        memory.recall(Some(&home), now + MAX_READING_AGE_MS + 1);
+        assert!(memory.shown(now).is_none() && !file.exists());
+        fs::remove_dir_all(&home).unwrap();
     });
 }
 
@@ -454,12 +542,12 @@ fn asks_once_for_several_readers_and_shows_no_secret() {
         let fake = Fake::start(answers(personal()));
         let on = || true;
         let root = fake.root.clone();
-        let other = tokio::spawn(async move { ask_with(&root, true, LONG, || true, closed).await });
-        let first = ask_with(&fake.root, false, LONG, on, closed).await;
+        let other = tokio::spawn(async move { ask_with(&root, true, LONG, || true, closed, None).await });
+        let first = ask_with(&fake.root, false, LONG, on, closed, None).await;
         let second = other.await.unwrap();
         assert_eq!(first, second);
-        assert_eq!(ask_with(&fake.root, false, LONG, on, closed).await, first);
-        assert_eq!(cached_with(on), first);
+        assert_eq!(ask_with(&fake.root, false, LONG, on, closed, None).await, first);
+        assert_eq!(cached_with(on, None), first);
         assert_eq!(fake.connections(), 1);
         let shown = serde_json::to_string(&first).unwrap();
         for hidden in [TICKET, "wbipc", "order-", "100012345678", "request-7788"] {
@@ -476,8 +564,8 @@ fn reading_the_cache_never_connects() {
         let _turn = TESTS.lock().await;
         memory().forget();
         let fake = Fake::start(answers(personal()));
-        assert_eq!(cached_with(|| true), None);
-        assert_eq!(ask_with(&fake.root, true, LONG, || false, closed).await, None);
+        assert_eq!(cached_with(|| true, None), None);
+        assert_eq!(ask_with(&fake.root, true, LONG, || false, closed, None).await, None);
         assert_eq!(fake.connections(), 0);
     });
 }
@@ -490,7 +578,7 @@ fn switching_off_hangs_up_at_once_and_forgets() {
         let fake = Fake::start(Act::Silent);
         let allowed = Arc::new(AtomicBool::new(true));
         let (root, switch) = (fake.root.clone(), allowed.clone());
-        let asking = tokio::spawn(async move { ask_with(&root, false, Duration::from_secs(60), move || switch.load(Ordering::SeqCst), closed).await });
+        let asking = tokio::spawn(async move { ask_with(&root, false, Duration::from_secs(60), move || switch.load(Ordering::SeqCst), closed, None).await });
         fake.heard("session_hello").await;
         let since = Instant::now();
         configure(json!({ "workbuddyBalance": false }).as_object().unwrap());

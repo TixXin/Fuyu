@@ -36,6 +36,7 @@ mod undo;
 #[cfg(test)]
 mod tests;
 
+pub use about::quit_prompt;
 pub use layout::SettingsLayout;
 pub use place::SettingsPlace;
 
@@ -134,7 +135,7 @@ pub struct FreshSettings {
     later: Option<Target>,
     traced: Option<String>,
     worn: Vec<themes::Worn>,
-    tried: Option<&'static app_shell_core::settings::Preset>,
+    tried: Option<themes::Dress>,
     open_apps: Vec<app_shell_native::OpenApp>,
     busy: HashMap<String, bool>,
     problem: Option<changes::Problem>,
@@ -146,6 +147,7 @@ pub struct FreshSettings {
     ground: Ground,
     sides: Entity<Sides>,
     is_drawer_out: bool,
+    asking_quit: bool,
     sizes: Sizes,
     heading: Option<Heading>,
     glider: Option<app_shell_native::Glider>,
@@ -274,6 +276,7 @@ impl FreshSettings {
             kept,
             sides,
             is_drawer_out: false,
+            asking_quit: false,
             sizes,
             heading: None,
             glider: None,
@@ -352,7 +355,8 @@ impl FreshSettings {
             if self.at == pages::HOME {
                 self.leave_home(window, cx);
             }
-            let deeper = f32::from(u8::from(after != to)) - f32::from(u8::from(before != self.at));
+            let depth = |page: &str, top: &str| f32::from(u8::from(!pages::is_tab(page) && page != top));
+            let deeper = depth(&to, &after) - depth(&self.at, &before);
             self.send_typed(window, cx);
             self.appearance.leave();
             self.show_tried(None, cx);
@@ -380,7 +384,7 @@ impl FreshSettings {
             }
             self.fill(window, cx);
             self.watch_topic(window, cx);
-            if self.loaded && matches!(self.at.as_ref(), crate::pages::NOTICES | crate::pages::LOOK) {
+            if self.loaded && (self.at == crate::pages::NOTICES || pages::is_look(&self.at)) {
                 self.reload(cx);
             }
             cx.notify();
@@ -554,7 +558,7 @@ impl Render for FreshSettings {
         let sidebar = self.panels.sidebar(window, cx);
         let this = cx.entity().downgrade();
         let mut trail = pages::trail(&self.at, &self.known.facts.cards, theme.lang, &self.panels.layout);
-        if let Some(origin) = self.origin && let Some(parent) = trail.get_mut(1) && parent.0 != origin {
+        if let Some(origin) = self.origin.filter(|origin| !pages::is_tab(origin)) && let Some(parent) = trail.get_mut(1) && parent.0 != origin {
             *parent = (origin.into(), pages::title(origin, &self.known.facts.cards, theme.lang, &self.panels.layout));
         }
         let trail = trail.into_iter().fold(Crumbs::new("trail", Word::Whereabouts.shared(theme.lang)), |made, (id, label)| made.crumb(id, label));
@@ -608,7 +612,7 @@ impl Render for FreshSettings {
             .trail(div().flex().items_center().min_w_0().children(self.steps(theme.lang, cx)).child(trail))
             .when_shut([false, true].map(|on_right| self.search_button(on_right, lang, cx)))
             .sidebar(Word::Pages.shared(theme.lang), sidebar)
-            .sheet(div().size_full().flex().flex_col().children(review).children(problem).child(page));
+            .sheet(div().size_full().flex().flex_col().children(review).children(problem).child(page).child(self.quit_dialog(lang, cx)));
         div()
             .id("fresh-settings")
             .size_full()

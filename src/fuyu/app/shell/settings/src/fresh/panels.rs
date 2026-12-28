@@ -220,7 +220,8 @@ impl Panels {
         if page != NOTICES {
             self.after_read = None;
         }
-        self.menu.update(cx, |menu, cx| menu.point(top, cx));
+        let top = SharedString::from(pages::top_of(top).to_owned());
+        self.menu.update(cx, |menu, cx| menu.point(&top, cx));
         self.changed.update(cx, |list, cx| {
             if pages::page_of(list.picked()) != page {
                 list.clear(cx);
@@ -381,7 +382,7 @@ impl Panels {
                         });
                     }
                     if panel == Panel::Menu {
-                        list = list.foot(about.clone());
+                        list = list.foot(about.clone()).foot_action(super::about::quit_button(back.clone(), cx));
                     }
                     list.into_any_element()
                 }

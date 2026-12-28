@@ -1,19 +1,24 @@
 use app_system_base::{Error, Result};
 use windows::{
     Win32::{
-        Foundation::{ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_SUCCESS, WIN32_ERROR},
+        Foundation::{
+            ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_PATH_NOT_FOUND, ERROR_SUCCESS, WIN32_ERROR,
+        },
         System::Registry::{
-            HKEY, HKEY_CLASSES_ROOT, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ, RegDeleteKeyValueW,
-            RegGetValueW, RegSetKeyValueW,
+            HKEY, HKEY_CLASSES_ROOT, HKEY_CURRENT_USER, KEY_READ, REG_SZ, RRF_RT_REG_SZ,
+            RegCloseKey, RegDeleteKeyValueW, RegEnumKeyExW, RegEnumValueW, RegGetValueW,
+            RegOpenKeyExW, RegSetKeyValueW,
         },
         UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify},
     },
-    core::HSTRING,
+    core::{HSTRING, PWSTR},
 };
 
-use super::Remember;
+use super::{
+    Remember,
+    open_with::{self, CLASS, Classes},
+};
 
-const CLASS: &str = "Fuyu.ActionFile";
 const COMMAND: &str = r"Software\Classes\Fuyu.ActionFile\shell\open\command";
 const LINKS: &str = r"Software\Classes\fuyu";
 
@@ -70,6 +75,57 @@ fn write(path: &str, name: &str, value: &str) -> Result<()> {
     })
 }
 
+fn names(path: &str, next: impl Fn(HKEY, u32, PWSTR, &mut u32) -> WIN32_ERROR) -> Vec<String> {
+    let mut key = HKEY::default();
+    let path = HSTRING::from(path);
+    if check(unsafe { RegOpenKeyExW(HKEY_CLASSES_ROOT, &path, None, KEY_READ, &mut key) }).is_err() {
+        return Vec::new();
+    }
+    let mut found = Vec::new();
+    let mut name = [0u16; 256];
+    for at in 0.. {
+        let mut length = name.len() as u32;
+        match next(key, at, PWSTR(name.as_mut_ptr()), &mut length) {
+            ERROR_SUCCESS if length > 0 => {
+                found.push(String::from_utf16_lossy(&name[..length as usize]));
+            }
+            ERROR_SUCCESS | ERROR_MORE_DATA => {}
+            _ => break,
+        }
+    }
+    let _ = unsafe { RegCloseKey(key) };
+    found
+}
+
+struct Registered;
+
+impl Classes for Registered {
+    fn chosen(&self, key: &str) -> Option<String> {
+        read(HKEY_CURRENT_USER, key, "ProgId").ok().flatten()
+    }
+
+    fn text(&self, class: &str) -> Option<String> {
+        read(HKEY_CLASSES_ROOT, class, "").ok().flatten()
+    }
+
+    fn values(&self, class: &str) -> Vec<String> {
+        names(class, |key, at, name, length| unsafe {
+            RegEnumValueW(key, at, Some(name), length, None, None, None, None)
+        })
+    }
+
+    fn subkeys(&self, class: &str) -> Vec<String> {
+        names(class, |key, at, name, length| unsafe {
+            RegEnumKeyExW(key, at, Some(name), length, None, None, None, None)
+        })
+    }
+}
+
+fn own_command() -> Result<String> {
+    let exe = std::env::current_exe().map_err(|e| Error::failed(e.to_string()))?;
+    Ok(format!(r#""{}" "%1""#, exe.display()))
+}
+
 fn offer(ext: &str) -> String {
     format!(r"Software\Classes\{ext}\OpenWithProgids")
 }
@@ -79,8 +135,7 @@ fn changed() {
 }
 
 pub(super) fn register(owner: &str, types: &[String], remember: &Remember) -> Result<()> {
-    let exe = std::env::current_exe().map_err(|e| Error::failed(e.to_string()))?;
-    let command = format!(r#""{}" "%1""#, exe.display());
+    let command = own_command()?;
     if read(HKEY_CURRENT_USER, COMMAND, "")?.as_deref() != Some(command.as_str()) {
         return Err(Error::unsupported(
             "this copy is not the registered Fuyu application",
@@ -95,10 +150,10 @@ pub(super) fn register(owner: &str, types: &[String], remember: &Remember) -> Re
         write(LINKS, "URL Protocol", "")?;
     } else {
         let mut added = Vec::new();
-        for ext in types {
+        for ext in open_with::to_add(&Registered, types, &command)? {
             let result = add(owner, ext, &command, remember);
             match result {
-                Ok(true) => added.push(ext.as_str()),
+                Ok(true) => added.push(ext),
                 Ok(false) => {}
                 Err(error) => {
                     for ext in added {
@@ -142,4 +197,15 @@ pub(super) fn undo(ext: &str, command: &str) -> Result<()> {
         changed();
     }
     Ok(())
+}
+
+pub(super) fn withdraw_unfit(ext: &str) -> Result<bool> {
+    let command = own_command()?;
+    if read(HKEY_CURRENT_USER, COMMAND, "")?.as_deref() != Some(command.as_str())
+        || open_with::may_stay(&Registered, ext, &command)
+    {
+        return Ok(false);
+    }
+    undo(ext, &command)?;
+    Ok(true)
 }

@@ -242,6 +242,13 @@ fn look(old: &Value) -> Map<String, Value> {
     let share = |key: &str, usual: f64, least: f64, most: f64| {
         within(&old[key], least, most).filter(|now| *now != usual).map(|now| json!(now / 100.0))
     };
+    let material = (old["appearanceMode"] == "liquidGlass").then(|| match old["glassBackdrop"].as_str().unwrap_or("native") {
+        "none" => "clear",
+        "wallpaper" => "matte",
+        _ if old["glassBlur"].as_f64().is_some_and(|blur| blur < 18.0) => "liquid",
+        _ => "frosted",
+    });
+    let strength = Some(json!((old["glassIntensity"].as_f64().unwrap_or(25.0) / 100.0).clamp(0.2, 1.0)));
     let installed = old["installedFontName"]
         .as_str()
         .map(str::trim)
@@ -256,7 +263,8 @@ fn look(old: &Value) -> Map<String, Value> {
         ("font", installed.map(Value::from)),
         ("custom_font", old["customFontId"].as_str().filter(|id| !id.is_empty() && id.len() <= 80 && old["fontFamily"] == "custom").map(Value::from)),
         ("font_scale", share("fontScale", 100.0, 85.0, 125.0)),
-        ("opacity", share("opacity", 100.0, 50.0, 100.0)),
+        ("material", material.map(Value::from)),
+        ("opacity", if material.is_some() { strength } else { share("opacity", 100.0, 50.0, 100.0) }),
         ("island_opacity", share("islandOpacity", 100.0, 20.0, 100.0)),
         ("idle_dim", flag(old, "idleDim", false)),
         ("idle_dim_seconds", number(old, "idleDimSeconds", 30.0, 1.0, 3_600.0)),

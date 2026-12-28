@@ -65,7 +65,7 @@ pub(in crate::fresh) fn handles(key: &str) -> bool {
 }
 
 pub(in crate::fresh) fn in_sidebar(id: &str) -> bool {
-    pages::page_of(id) == "bar" && pages::field_of(id).is_some_and(handles)
+    pages::page_of(id) == pages::BEHAVIOR && pages::field_of(id).is_some_and(handles)
 }
 
 fn raw(snapshot: &IslandSnapshot) -> Result<&Json, IslandError> {
@@ -131,7 +131,7 @@ impl FreshSettings {
         &mut self, row: &Row, target: SharedString,
         window: &mut Window, cx: &mut Context<Self>,
     ) {
-        if self.at != "bar" || !self.loaded || !self.rows.contains(&row.key) || !handles(&row.key) {
+        if self.at != pages::BEHAVIOR || !self.loaded || !self.rows.contains(&row.key) || !handles(&row.key) {
             return;
         }
         if row.revision != self.topics.gestures.revision.get()
@@ -201,7 +201,7 @@ impl FreshSettings {
             return;
         }
         state.pending.remove(&key);
-        let here = self.at == "bar" && state.visit == visit;
+        let here = pages::is_tab(&self.at) && state.visit == visit;
         let result = result.and_then(|()| {
             if binding(&snapshot, &key)? == Some(&target) { Ok(()) } else { Err(IslandError::Conflict) }
         });
@@ -209,7 +209,7 @@ impl FreshSettings {
             self.known.island.gestures.clone_from(&snapshot.shown.gestures);
         }
         self.known.gestures = Some(Arc::new(snapshot));
-        if self.at == "bar" {
+        if self.at == pages::BEHAVIOR {
             self.fill(window, cx);
         }
         self.panels.look_again(&self.known, cx);

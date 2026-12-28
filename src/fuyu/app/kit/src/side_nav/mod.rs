@@ -2,7 +2,7 @@ mod state;
 
 use std::rc::Rc;
 
-use gpui::{App, ElementId, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
+use gpui::{AnyElement, App, ElementId, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
 
 use crate::{badge::{Badge, BadgeKind}, control::{Choose, Cut, Lettered, Tip, by_keyboard, plain_key, ring_width}, icon::{Icon, IconSource}, theme::{Size, Theme, Tone, lively, unit}};
 
@@ -49,6 +49,7 @@ pub struct SideNav {
     state: Entity<NavState>,
     sections: Vec<(ElementId, NavSection)>,
     foot: Vec<NavItem>,
+    foot_action: Option<AnyElement>,
     on_act: Option<Choose<SharedString>>,
 }
 
@@ -106,7 +107,7 @@ impl NavSection {
 
 impl SideNav {
     pub fn new(id: impl Into<ElementId>, state: &Entity<NavState>) -> Self {
-        Self { id: id.into(), state: state.clone(), sections: Vec::new(), foot: Vec::new(), on_act: None }
+        Self { id: id.into(), state: state.clone(), sections: Vec::new(), foot: Vec::new(), foot_action: None, on_act: None }
     }
 
     pub fn section(mut self, section: NavSection) -> Self {
@@ -128,6 +129,11 @@ impl SideNav {
 
     pub fn on_act(mut self, act: impl Fn(SharedString, &mut Window, &mut App) + 'static) -> Self {
         self.on_act = Some(Rc::new(act));
+        self
+    }
+
+    pub fn foot_action(mut self, action: impl IntoElement) -> Self {
+        self.foot_action = Some(action.into_any_element());
         self
     }
 
@@ -198,7 +204,7 @@ fn divider(top: f32, inset: f32, theme: &Theme) -> impl IntoElement + use<> {
 
 impl RenderOnce for SideNav {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, state, sections, foot, on_act } = self;
+        let Self { id, state, sections, foot, foot_action, on_act } = self;
         let theme = Theme::of(cx);
         let colors = theme.colors;
         let metrics = state::Metrics::new(window);
@@ -211,10 +217,11 @@ impl RenderOnce for SideNav {
         let foot_height = if foot.is_empty() { 0.0 } else { metrics.side * 2.0 + metrics.height(foot.len()) };
         let pill = now.pill(window, cx);
         let reach = foot_height * pill.as_ref().map_or(0.0, |pill| pill.in_foot);
+        let action_width = if foot_action.is_some() { ROW + GAP * 2.0 } else { 0.0 };
         let pill = pill.map(|state::Pill { at, inside, in_foot }| div()
             .absolute()
             .left(unit(SIDE + INDENT * inside))
-            .right(unit(SIDE))
+            .right(unit(SIDE + action_width * in_foot))
             .top(px(at + above * (1.0 - in_foot) + seen * in_foot))
             .h(unit(ROW))
             .rounded(unit(ROUND))
@@ -319,10 +326,12 @@ impl RenderOnce for SideNav {
                 .w_full()
                 .p(unit(SIDE))
                 .flex()
-                .flex_col()
-                .gap(unit(GAP))
+                .items_center()
+                .gap(unit(GAP * 2.0))
                 .when(!sections.is_empty(), |made| made.child(divider(SIDE * 0.5, SIDE + INSIDE, &theme)))
-                .children(foot.iter().map(|item| row(item, item.id == picked, true, &state, on_act.as_ref(), &theme)))
+                .child(div().flex_1().min_w_0().flex().flex_col().gap(unit(GAP))
+                    .children(foot.iter().map(|item| row(item, item.id == picked, true, &state, on_act.as_ref(), &theme))))
+                .when_some(foot_action, |made, action| made.child(div().flex_none().size(unit(ROW)).child(action)))
         });
         let measured = scroll.clone();
         div()

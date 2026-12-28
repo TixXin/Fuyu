@@ -3,8 +3,8 @@ use std::sync::Arc;
 use app_kit::{form::{Form, FormReset, Value}, input::{EditorFocus, editor_focus}};
 use gpui::{Context, Entity, SharedString, Window};
 
-use super::{Edit, FreshSettings, LOOK, LookReceipt, Notice, Request, SECONDS};
-use crate::{Word, fresh::undo::UndoOf};
+use super::{Edit, FreshSettings, LookReceipt, Notice, Request, SECONDS};
+use crate::{Word, fresh::{pages::is_look, undo::UndoOf}};
 
 impl FreshSettings {
     fn editing_seconds(&self, window: &Window, cx: &Context<Self>) -> bool {
@@ -13,7 +13,7 @@ impl FreshSettings {
     }
 
     pub(in crate::fresh) fn register_look_resets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.at != LOOK {
+        if !is_look(&self.at) {
             return;
         }
         let focused = self.editing_seconds(window, cx);
@@ -44,7 +44,7 @@ impl FreshSettings {
             }
             if focused && snapshot.same_raw(SECONDS, original) == Ok(false) && let Some(focus) = window.focused(cx) {
                 page.release_seconds = Some(cx.on_blur(&focus, window, |this, window, cx| {
-                    if this.at == LOOK && this.appearance.typed.is_none() && !this.editing_seconds(window, cx) {
+                    if is_look(&this.at) && this.appearance.typed.is_none() && !this.editing_seconds(window, cx) {
                         this.fill(window, cx);
                     }
                 }));
@@ -56,7 +56,7 @@ impl FreshSettings {
     pub(in crate::fresh) fn look_reset(
         &mut self, form: &Entity<Form>, event: &FormReset, window: &mut Window, cx: &mut Context<Self>,
     ) {
-        if form != &self.form || self.at != LOOK {
+        if form != &self.form || !is_look(&self.at) {
             return;
         }
         self.apply_look(&event.key, None, window, cx);
@@ -65,7 +65,7 @@ impl FreshSettings {
     pub(super) fn apply_look(
         &mut self, key: &SharedString, value: Option<Value>, window: &mut Window, cx: &mut Context<Self>,
     ) {
-        if self.at != LOOK || !self.loaded || !self.rows.contains(key) {
+        if !is_look(&self.at) || !self.loaded || !self.rows.contains(key) {
             return;
         }
         let page = &mut self.appearance;
@@ -96,7 +96,7 @@ impl FreshSettings {
             && edit.as_ref().is_some_and(|edit| edit.value.is_none());
         let failed = receipt.result.is_err().then_some(if edit.is_some() { Word::NotSaved } else { Word::UndoFailed });
         self.appearance.receive(notice, receipt, edit, &mut self.known.look);
-        if self.at == LOOK {
+        if is_look(&self.at) {
             if reset_failed && self.appearance.typed.is_none() && self.editing_seconds(window, cx)
                 && editor_focus(window, cx) != EditorFocus::Composing
             {

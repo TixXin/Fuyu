@@ -3,7 +3,7 @@ use gpui::{Context, SharedString, Window};
 use super::{FreshSettings, pages, panels::Panel};
 use crate::{
     Target, commands, deputy,
-    pages::{CHANGED, LOOK, MARKET, PLUGINS, PROVIDERS, SHORTCUTS},
+    pages::{CHANGED, MARKET, PLUGINS, PROVIDERS, SHORTCUTS},
     spec,
 };
 
@@ -28,7 +28,6 @@ fn stop(target: &Target) -> Stop {
         Target::Overview => return Stop { page: pages::HOME.to_owned(), key: None },
         Target::Plugin(plugin) if plugin == deputy::KEY => return Stop { page: PROVIDERS.to_owned(), key: None },
         Target::Plugin(plugin) => return Stop { page: pages::plugin_page(plugin), key: None },
-        Target::Page(page) if old_id(page) == LOOK => return Stop { page: pages::THEMES.to_owned(), key: None },
         Target::Page(page) => return Stop { page: or_home(pages::home_of(page), page), key: None },
         Target::Field { page, plugin, key } => (old_id(page), plugin.as_deref(), key.as_str()),
     };
@@ -130,6 +129,7 @@ impl FreshSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pages::LOOK;
 
     fn field(page: &'static str, plugin: Option<&str>, key: &str) -> (String, Option<String>) {
         let Stop { page, key } = stop(&Target::Field { page, plugin: plugin.map(str::to_owned), key: key.into() });
@@ -139,7 +139,7 @@ mod tests {
     #[test]
     fn an_old_page_is_turned_into_the_page_that_took_it_over() {
         assert_eq!(stop(&Target::Overview).page, pages::HOME);
-        assert_eq!(stop(&Target::Page(LOOK)).page, pages::THEMES);
+        assert_eq!(stop(&Target::Page(LOOK)).page, LOOK);
         assert_eq!(stop(&Target::Page("no such page")).page, pages::HOME);
         assert_eq!(stop(&Target::Plugin("a/b".into())).page, pages::plugin_page("a/b"));
         assert_eq!(stop(&Target::Plugin(deputy::KEY.into())).page, PROVIDERS);
@@ -147,6 +147,8 @@ mod tests {
 
     #[test]
     fn a_setting_keeps_its_name_on_the_page_it_moved_to() {
+        assert_eq!(field(LOOK, None, "look/font"), (pages::TEXT.to_owned(), Some("look/font".to_owned())));
+        assert_eq!(field(LOOK, None, "look/font_scale"), (pages::TEXT.to_owned(), Some("look/font_scale".to_owned())));
         assert_eq!(field("bar", None, "island/screen"), (pages::BEHAVIOR.to_owned(), Some("island/screen".to_owned())));
         assert_eq!(field("opening", None, "island/collapse_by_page.a").0, pages::CLOSING);
         assert_eq!(field(PLUGINS, Some("a/b"), "size"), (pages::plugin_page("a/b"), Some(spec::key("a/b", "size").to_string())));

@@ -305,7 +305,11 @@ impl Island {
             (Some(grips @ Grips::Panel { .. }), Some(shape), Some(at))
                 if !self.away.pressing && !cx.has_active_drag() && !DragOut::is_on(cx) =>
             {
-                self.panel_hover(grips, at, shape)
+                if self.morph.as_ref().is_none_or(|morph| morph.done(now(cx))) {
+                    self.panel_hover(grips, at, shape)
+                } else {
+                    Hover::default()
+                }
             }
             (_, Some(_), Some(at)) if !self.away.pressing && !cx.has_active_drag() && !DragOut::is_on(cx) => self.bar_hover(at),
             _ => Hover::default(),
