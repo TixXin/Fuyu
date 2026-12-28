@@ -369,6 +369,16 @@ pub trait Source: Send + Sync + 'static {
         Ok(crate::DesktopSave::Conflict)
     }
 
+    fn set_desktop_card_from(
+        &self,
+        _original: &Saved,
+        _proposed: &Saved,
+        _id: &str,
+        _expected: &app_kernel::PluginStates,
+    ) -> Result<crate::DesktopSave, String> {
+        Err("desktop card editing unavailable".to_owned())
+    }
+
     fn tray(&self) -> (TraySettings, Option<String>);
 
     fn set_tray(&self, settings: &TraySettings) -> Result<Option<PathBuf>, String>;
