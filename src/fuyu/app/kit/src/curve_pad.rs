@@ -17,6 +17,7 @@ pub struct CurvePad {
     name: SharedString,
     points: [f64; 4],
     range: (f64, f64),
+    trace: Vec<f64>,
     send: Option<Choose<[f64; 4]>>,
 }
 
@@ -28,7 +29,12 @@ struct Held {
 
 impl CurvePad {
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, points: [f64; 4], range: (f64, f64)) -> Self {
-        Self { id: id.into(), name: name.into(), points, range, send: None }
+        Self { id: id.into(), name: name.into(), points, range, trace: Vec::new(), send: None }
+    }
+
+    pub fn trace(mut self, values: Vec<f64>) -> Self {
+        self.trace = values;
+        self
     }
 
     pub fn on_change(mut self, send: impl Fn([f64; 4], &mut Window, &mut App) + 'static) -> Self {
@@ -68,17 +74,21 @@ impl Plot {
         usize::from(away(1) < away(0))
     }
 
-    fn ops(self, [x1, y1, x2, y2]: [f64; 4]) -> Vec<Op> {
+    fn ops(self, [x1, y1, x2, y2]: [f64; 4], trace: &[f64]) -> Vec<Op> {
         let axis = |first: f64, second: f64, at: f64| {
             let rest = 1.0 - at;
             3.0 * rest * rest * at * first + 3.0 * rest * at * at * second + at * at * at
         };
-        let line = (0..=STEPS)
+        let mut line: Vec<Spot> = (0..=STEPS)
             .map(|step| {
                 let at = f64::from(step) / f64::from(STEPS);
                 self.spot(axis(x1, x2, at), axis(y1, y2, at))
             })
             .collect();
+        if trace.len() > 1 {
+            let last = (trace.len() - 1) as f64;
+            line = trace.iter().enumerate().map(|(at, value)| self.spot(at as f64 / last, value.clamp(self.low, self.high))).collect();
+        }
         let (start, end, first, second) = (self.spot(0.0, 0.0), self.spot(1.0, 1.0), self.spot(x1, y1), self.spot(x2, y2));
         vec![
             Op::Line(start, self.spot(1.0, 0.0), 1.0, Tone::Dim),
@@ -99,9 +109,11 @@ impl RenderOnce for CurvePad {
         let held = window.use_keyed_state((self.id.clone(), "held"), cx, |_, _| Held::default());
         let plot = Plot { low: self.range.0, high: self.range.1 };
         let saved = self.points;
-        let shown = held.read(cx).draft.unwrap_or(saved);
+        let draft = held.read(cx).draft;
+        let trace = if draft.is_some() { Vec::new() } else { self.trace };
+        let shown = draft.unwrap_or(saved);
         let send = self.send;
-        Canvas::new(self.id, self.name, SIDE, SIDE, plot.ops(shown)).on_point(move |(phase, at), window, cx| {
+        Canvas::new(self.id, self.name, SIDE, SIDE, plot.ops(shown, &trace)).on_point(move |(phase, at), window, cx| {
             let done = matches!(phase, Phase::Click | Phase::End);
             let points = held.update(cx, |held, cx| {
                 let mut points = held.draft.unwrap_or(saved);

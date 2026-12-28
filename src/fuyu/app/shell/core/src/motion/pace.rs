@@ -48,7 +48,55 @@ impl Bend {
     }
 }
 
+const SAMPLES: u16 = 24;
+const FINEST: f64 = 0.01;
+
+pub fn fitted(curve: Curve) -> Bend {
+    if let Curve::Bezier(x1, y1, x2, y2) = curve {
+        return Bend([x1, y1, x2, y2]).cleaned();
+    }
+    let wanted: Vec<(f64, f64)> = (1..SAMPLES).map(|step| f64::from(step) / f64::from(SAMPLES)).map(|at| (at, curve.at(at))).collect();
+    let miss = |bend: Bend| {
+        let [x1, y1, x2, y2] = bend.0;
+        let made = Curve::Bezier(x1, y1, x2, y2);
+        wanted.iter().map(|(at, value)| (made.at(*at) - value).powi(2)).sum::<f64>()
+    };
+    let mut best = Bend::default();
+    let mut least = miss(best);
+    let mut step = 0.32;
+    while step >= FINEST {
+        let mut moved = false;
+        for (at, by) in (0..4).flat_map(|at| [(at, step), (at, -step)]) {
+            let mut tried = best;
+            tried.0[at] += by;
+            let tried = tried.cleaned();
+            let off = miss(tried);
+            if off < least {
+                (best, least, moved) = (tried, off, true);
+            }
+        }
+        if !moved {
+            step /= 2.0;
+        }
+    }
+    Bend(best.0.map(|value| (value * 100.0).round() / 100.0))
+}
+
 impl Pace {
+    pub const ALL: [Self; 7] = [Self::Preset, Self::Even, Self::EaseOut, Self::EaseInOut, Self::LongTail, Self::Overshoot, Self::Custom];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Preset => "preset",
+            Self::Even => "even",
+            Self::EaseOut => "ease-out",
+            Self::EaseInOut => "ease-in-out",
+            Self::LongTail => "long-tail",
+            Self::Overshoot => "overshoot",
+            Self::Custom => "custom",
+        }
+    }
+
     pub fn curve(self, bend: Bend) -> Option<Curve> {
         Some(match self {
             Self::Preset => return None,

@@ -33,6 +33,13 @@ fn moves(now: &IslandSettings) -> bool {
     !now.motion.reduced && now.motion.preset != Preset::Still
 }
 
+fn kept(pace: Pace, bend: Bend) -> SharedString {
+    match pace {
+        Pace::Custom => bend.written().into(),
+        _ => format!("{} {}", pace.id(), bend.written()).into(),
+    }
+}
+
 fn bends(now: &IslandSettings, _: &Facts, lang: Lang) -> Vec<Field> {
     let motion = now.motion;
     [
@@ -40,20 +47,22 @@ fn bends(now: &IslandSettings, _: &Facts, lang: Lang) -> Vec<Field> {
         (CLOSE_BEND, ("收起曲线控制点", "Closing curve points"), motion.close_pace, motion.close_bend),
     ]
     .into_iter()
-    .filter(|(_, _, pace, _)| moves(now) && *pace == Pace::Custom)
-    .map(|(path, title, _, bend)| {
-        let control = Control::Text { value: bend.written().into(), placeholder: SharedString::default() };
-        Field::new(key(path), say(title, lang), control).default(Value::Text(Bend::default().written().into()))
+    .filter(|_| moves(now))
+    .map(|(path, title, pace, bend)| {
+        let control = Control::Text { value: kept(pace, bend), placeholder: SharedString::default() };
+        Field::new(key(path), say(title, lang), control).default(Value::Text(kept(Pace::default(), Bend::default())))
     })
     .collect()
 }
 
 fn store_bend(now: &mut IslandSettings, _: &Facts, path: &str, value: &Value) -> bool {
     let Value::Text(text) = value else { return false };
-    let Some(bend) = Bend::read(text) else { return false };
+    let named = text.split_once(' ').and_then(|(first, rest)| Pace::ALL.into_iter().find(|pace| pace.id() == first).map(|pace| (pace, rest)));
+    let (pace, numbers) = named.unwrap_or((Pace::Custom, text));
+    let Some(bend) = Bend::read(numbers) else { return false };
     match path {
-        OPEN_BEND => now.motion.open_bend = bend,
-        CLOSE_BEND => now.motion.close_bend = bend,
+        OPEN_BEND => (now.motion.open_pace, now.motion.open_bend) = (pace, bend),
+        CLOSE_BEND => (now.motion.close_pace, now.motion.close_bend) = (pace, bend),
         _ => return false,
     }
     true

@@ -1,14 +1,18 @@
 use std::{rc::Rc, time::Duration};
 
 use app_kit::{
-    Motion, Radius, Size, Theme,
+    Motion, Radius, Size, Theme, Tone,
     curve_pad::CurvePad,
     form::{Control, Field, FormEvent, Section, Value},
     look_card::{Beat, LookCard, LookWall, Playing, Reel, Scene},
+    select::Select,
+    slider::Slider,
+    text::Text,
     unit,
 };
 use app_shell_core::motion::{
-    pace::{BEND_HIGH, BEND_LOW, Bend},
+    curve::Curve,
+    pace::{BEND_HIGH, BEND_LOW, Bend, fitted},
     preset::{Direction, MotionSettings, Preset, Timing, Track},
 };
 use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div};
@@ -25,6 +29,8 @@ const SWEEP: &str = "space_sweep";
 const NUMBER: &str = "space_number";
 const COLUMNS: u16 = 4;
 const PAD: f32 = 220.0;
+const TRACED: u16 = 60;
+const SIDED: [&str; 6] = ["motion.speed", "motion.close_speed", "motion.open_pace", "motion.close_pace", OPEN_BEND, CLOSE_BEND];
 const PAIR: u16 = 2;
 const SHUT: (f32, f32) = (0.3, 0.2);
 const WIDE_OPEN: (f32, f32) = (0.7, 0.58);
@@ -36,7 +42,7 @@ pub(super) const SWEEPS: u64 = (RESTS * 2.0 + SWEPT) as u64;
 pub(super) const NUMBERS: u64 = NUMBERED.0 + NUMBERED.1 * 2 + NUMBERED.2 * 2;
 
 pub(super) fn is_card(key: &str) -> bool {
-    key == OPENS_LIKE || key.ends_with(OPEN_BEND) || key.ends_with(CLOSE_BEND) || key.ends_with(SWEEP) || key.ends_with(NUMBER)
+    key == OPENS_LIKE || SIDED.iter().any(|ends| key.ends_with(ends)) || key.ends_with(SWEEP) || key.ends_with(NUMBER)
 }
 
 pub(super) fn beside_cards(sections: &mut Vec<Section>) {
@@ -123,6 +129,13 @@ fn numbering(since: Option<Duration>) -> Reel {
     Reel { lasts: millis(lasts), since, frame: Rc::new(frame) }
 }
 
+fn labelled(name: SharedString, control: impl IntoElement, theme: &Theme) -> AnyElement {
+    div().w_full().flex().items_center().gap(theme.space(Size::M))
+        .child(div().flex_none().child(Text::plain(name.clone(), name)))
+        .child(div().flex_1().min_w_0().flex().justify_end().child(control))
+        .into_any_element()
+}
+
 fn preset(id: &str) -> Option<Preset> {
     Preset::deserialize(StrDeserializer::<Error>::new(id)).ok()
 }
@@ -162,24 +175,75 @@ impl FreshSettings {
         Some(headed(title, div().w_full().child(wall), theme))
     }
 
-    pub(super) fn paces(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(super) fn sides(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         if self.at != pages::MOTION {
             return None;
         }
-        let pads = [OPEN_BEND, CLOSE_BEND].into_iter().filter_map(|ends| {
-            let (_, field) = self.motion_field(ends, theme)?;
-            let Control::Text { value, .. } = field.control else { return None };
-            let bend = Bend::read(&value)?;
-            let (key, picked) = (field.key.clone(), cx.weak_entity());
-            let pad = CurvePad::new(SharedString::from(format!("motion-{ends}")), field.title.clone(), bend.0, (BEND_LOW, BEND_HIGH))
-                .on_change(move |points, window, cx| {
-                    let event = FormEvent::Change { key: key.clone(), value: Value::Text(Bend(points).written().into()) };
-                    let _ = picked.update(cx, |this, cx| this.topic_event(&event, window, cx));
-                });
-            let card = div().w_full().flex().justify_center().py(theme.space(Size::S)).rounded(theme.radius(Radius::Large)).bg(theme.colors.card).child(div().w_full().max_w(unit(PAD)).child(pad));
-            Some(div().flex_1().min_w_0().child(headed(field.title, card, theme)))
+        let sides = [
+            (("展开", "Opening"), Direction::Open, "motion.speed", "motion.open_pace", OPEN_BEND),
+            (("收起", "Closing"), Direction::Close, "motion.close_speed", "motion.close_pace", CLOSE_BEND),
+        ];
+        let columns = sides.into_iter().filter_map(|(title, direction, speed, pace, bend)| {
+            let card = div().w_full().flex().flex_col().gap(theme.space(Size::S)).p(theme.space(Size::M))
+                .rounded(theme.radius(Radius::Large)).bg(theme.colors.card)
+                .child(self.speed_row(speed, theme, cx)?)
+                .child(self.pace_row(pace, theme, cx)?)
+                .child(self.curve_row(bend, direction, theme, cx)?);
+            Some(div().flex_1().min_w_0().child(headed(say(title, theme.lang), card, theme)))
         }).collect::<Vec<_>>();
-        (!pads.is_empty()).then(|| div().w_full().flex().gap(theme.space(Size::L)).children(pads).into_any_element())
+        (!columns.is_empty()).then(|| div().w_full().flex().items_start().gap(theme.space(Size::L)).children(columns).into_any_element())
+    }
+
+    fn speed_row(&self, ends: &str, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        let (_, field) = self.motion_field(ends, theme)?;
+        let Control::Slider { value, limits, unit: told, .. } = field.control else { return None };
+        let (key, picked) = (field.key.clone(), cx.weak_entity());
+        let slider = Slider::new(SharedString::from(format!("motion-{ends}")), field.title, limits.min, limits.max, value)
+            .step(limits.step)
+            .unit(told)
+            .reading(true)
+            .wheel(false)
+            .on_change(move |value, window, cx| {
+                let event = FormEvent::Change { key: key.clone(), value: Value::Number(value) };
+                let _ = picked.update(cx, |this, cx| this.topic_event(&event, window, cx));
+            });
+        Some(labelled(say(("速度", "Speed"), theme.lang), slider, theme))
+    }
+
+    fn pace_row(&self, ends: &str, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        let (_, field) = self.motion_field(ends, theme)?;
+        let Control::Select { options, value, .. } = field.control else { return None };
+        let (key, picked) = (field.key.clone(), cx.weak_entity());
+        let select = Select::new(SharedString::from(format!("motion-{ends}")), field.title, options)
+            .value(value)
+            .on_pick(move |id, window, cx| {
+                let event = FormEvent::Change { key: key.clone(), value: Value::Text(id) };
+                let _ = picked.update(cx, |this, cx| this.topic_event(&event, window, cx));
+            });
+        Some(labelled(say(("曲线", "Curve"), theme.lang), select, theme))
+    }
+
+    fn curve_row(&self, ends: &str, direction: Direction, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        let (_, field) = self.motion_field(ends, theme)?;
+        let curve = app_shell_ui::opening_timing(&self.known.island.motion, &theme.motion, direction).height.curve;
+        let trace = if matches!(curve, Curve::Bezier(..)) {
+            Vec::new()
+        } else {
+            (0..=TRACED).map(|step| curve.at(f64::from(step) / f64::from(TRACED))).collect()
+        };
+        let [x1, y1, x2, y2] = fitted(curve).0;
+        let (key, picked) = (field.key.clone(), cx.weak_entity());
+        let pad = CurvePad::new(SharedString::from(format!("motion-{ends}")), field.title, [x1, y1, x2, y2], (BEND_LOW, BEND_HIGH))
+            .trace(trace)
+            .on_change(move |points, window, cx| {
+                let event = FormEvent::Change { key: key.clone(), value: Value::Text(Bend(points).written().into()) };
+                let _ = picked.update(cx, |this, cx| this.topic_event(&event, window, cx));
+            });
+        let numbers = SharedString::from(format!("({x1:.2}, {y1:.2})  ({x2:.2}, {y2:.2})"));
+        Some(div().w_full().flex().flex_col().items_center()
+            .child(div().w_full().max_w(unit(PAD)).child(pad))
+            .child(Text::plain(SharedString::from(format!("motion-{ends}-points")), numbers).size(Size::S).paint(Tone::Dim))
+            .into_any_element())
     }
 
     pub(super) fn switching(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {

@@ -366,9 +366,9 @@ impl FreshSettings {
             .children((pages::is_look(&self.at) && self.at != pages::TEXT).then(|| self.themes(theme, window, cx)))
             .children(pages::has_ways(&self.at).then(|| self.ways(theme, window, cx)))
             .children((self.at == pages::MOTION).then(|| self.openings(theme, cx)).flatten())
+            .children(self.sides(theme, cx))
             .children(self.topic_links(theme, cx))
             .children((!self.bare).then(|| self.form.clone()))
-            .children(self.paces(theme, cx))
             .children(self.switching(theme, cx)).into_any_element()
     }
 
