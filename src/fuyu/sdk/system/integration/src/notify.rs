@@ -231,6 +231,10 @@ service! {
     /// 收发系统通知。
     pub trait Notify as NotifyV1 = "notify/v1" {
         /// 发送或替换一条通知。只有用户操作触发的首次发送才可能弹系统授权框。
+        ///
+        /// 锁屏或读不到锁屏状态时照常送达，但拿掉按钮；系统设置不让锁屏显示内容时（Mac 一律
+        /// 不让），再把标题换成插件名、正文换成浮屿自己的一句话，图片一并拿掉。确认解锁后原
+        /// 内容静默换回。
         async fn show(Post) -> (), within 300;
         /// 替换自己发过的通知，不弹授权框。
         async fn update(Post) -> ();
@@ -239,6 +243,10 @@ service! {
         /// 只查询，不会申请授权。
         async fn quiet_state(()) -> Quiet;
         /// 本插件的通知被点击。测试用这个信号模拟点击。
+        ///
+        /// 在 `start` 里订阅，插件休眠时点了照样送到并叫醒它。只送给发这条通知的那次安装：
+        /// 插件换过包后，旧通知点了作废。锁着时只收点正文。浮屿退出前发的通知，重开后点了
+        /// 收不到。
         event pressed -> Pressed;
         /// What the user allowed. It never asks.
         async fn access(()) -> Allowed;
@@ -259,6 +267,7 @@ service! {
 #[derive(Default)]
 struct Held {
     quiet: Quiet,
+    locked: bool,
     posts: BTreeMap<(String, String), Post>,
     allowed: Allowed,
     answer: Option<Allowed>,

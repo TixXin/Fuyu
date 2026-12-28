@@ -26,7 +26,7 @@ pub struct Post {
     pub body: String,
     /// 至多三个。系统可能折叠在菜单里。
     pub buttons: Vec<Button>,
-    /// 图片的本机绝对路径。只在用户操作时使用。
+    /// 图片的本机绝对路径，PNG、JPEG 或 GIF。只在用户操作时使用。Mac 上限 8 MiB。
     pub image: Option<String>,
     /// 不播放提示音。
     pub silent: bool,
@@ -78,9 +78,27 @@ impl FakeNotify {
         self.lock().quiet = state;
     }
 
+    /// 假装锁屏或解锁。锁着时 [`posted`](Self::posted) 给出遮住后的样子，按不让锁屏显示内容算。
+    pub fn set_locked(&self, locked: bool) {
+        self.lock().locked = locked;
+    }
+
     /// 还没撤的通知。
     pub fn posted(&self) -> Vec<Post> {
-        self.lock().posts.values().cloned().collect()
+        let held = self.lock();
+        let posts = held.posts.values().cloned();
+        if !held.locked {
+            return posts.collect();
+        }
+        posts
+            .map(|post| Post {
+                title: "Fuyu".into(),
+                body: "1 new reminder".into(),
+                buttons: Vec::new(),
+                image: None,
+                ..post
+            })
+            .collect()
     }
 
     pub(super) fn put(&self, plugin: &str, post: Post, update: bool) -> Result<(), Failure> {

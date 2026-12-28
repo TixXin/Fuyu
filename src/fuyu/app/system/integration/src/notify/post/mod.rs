@@ -5,10 +5,15 @@ pub use mac::notification_access;
 #[cfg(windows)]
 mod win;
 
+mod cover;
+
+pub use cover::Plugins;
+
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
-    time::{SystemTime, UNIX_EPOCH},
+    thread,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use app_system_base::{
@@ -28,15 +33,21 @@ trait Native: Send + Sync {
 
     fn state(&self) -> Result<Quiet>;
     fn authorize(&self) -> Result<bool>;
-    fn show(&self, tag: &str, post: &Post) -> Result<()>;
+    fn locked(&self) -> Option<bool>;
+    fn words_when_locked(&self) -> bool;
+    fn show(&self, tag: &str, post: &Post, passive: bool) -> Result<()>;
     fn close(&self, tag: &str) -> Result<()>;
 }
 
 type Click = Arc<dyn Fn(&str, Option<usize>) + Send + Sync>;
 
+const LOOK: Duration = Duration::from_millis(800);
+
 struct Entry {
     tag: String,
     buttons: Vec<String>,
+    installation: Option<String>,
+    covered: Option<Post>,
 }
 
 type Key = (String, String);
@@ -46,24 +57,50 @@ struct Book {
     next: u64,
     entries: HashMap<Key, Entry>,
     pending: HashMap<Key, u64>,
+    lifting: bool,
 }
 
-#[derive(Default)]
 struct Routes {
     book: Mutex<Book>,
     pressed: PerPlugin<Pressed>,
+    native: Box<dyn Native>,
+    plugins: Arc<dyn Plugins>,
+    sending: Mutex<()>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Routes {
     fn lock(&self) -> MutexGuard<'_, Book> {
-        self.book.lock().unwrap_or_else(PoisonError::into_inner)
+        lock(&self.book)
     }
 
     fn clicked(&self, tag: &str, index: Option<usize>) {
-        let mut book = self.lock();
-        let Some((key, entry)) = book.entries.iter().find(|(_, entry)| entry.tag == tag) else {
+        let found = self
+            .lock()
+            .entries
+            .iter()
+            .find(|(_, entry)| entry.tag == tag)
+            .map(|(key, entry)| (key.clone(), entry.installation.clone()));
+        let Some((key, installation)) = found else {
             return;
         };
+        let current = self.plugins.installation(&key.0) == installation;
+        if current && index.is_some() && self.native.locked() != Some(false) {
+            return;
+        }
+        let mut book = self.lock();
+        let Some(entry) = book.entries.get(&key).filter(|entry| entry.tag == tag) else {
+            return;
+        };
+        if !current {
+            book.entries.remove(&key);
+            drop(book);
+            let _ = self.native.close(tag);
+            return;
+        }
         let button = match index {
             Some(i) => match entry.buttons.get(i) {
                 Some(id) => Some(id.clone()),
@@ -71,35 +108,98 @@ impl Routes {
             },
             None => None,
         };
-        let key = key.clone();
         book.entries.remove(&key);
         drop(book);
         self.pressed.send(&key.0, &Pressed { id: key.1, button });
+    }
+
+    fn uncover_later(self: &Arc<Self>) {
+        if std::mem::replace(&mut self.lock().lifting, true) {
+            return;
+        }
+        let weak = Arc::downgrade(self);
+        let spawned = thread::Builder::new()
+            .name("notify-uncover".into())
+            .spawn(move || {
+                loop {
+                    thread::sleep(LOOK);
+                    if !weak.upgrade().is_some_and(|routes| routes.look()) {
+                        return;
+                    }
+                }
+            });
+        if spawned.is_err() {
+            self.lock().lifting = false;
+        }
+    }
+
+    fn look(&self) -> bool {
+        let covered: Vec<(Key, String, Option<String>)> = {
+            let mut book = self.lock();
+            let covered: Vec<_> = book
+                .entries
+                .iter()
+                .filter(|(_, entry)| entry.covered.is_some())
+                .map(|(key, entry)| (key.clone(), entry.tag.clone(), entry.installation.clone()))
+                .collect();
+            if covered.is_empty() {
+                book.lifting = false;
+                return false;
+            }
+            covered
+        };
+        if self.native.locked() != Some(false) {
+            return true;
+        }
+        for (key, tag, installation) in covered {
+            if self.plugins.installation(&key.0) == installation {
+                self.uncover(&key, &tag);
+            } else {
+                self.lock().entries.remove(&key);
+                let _ = self.native.close(&tag);
+            }
+        }
+        true
+    }
+
+    fn uncover(&self, key: &Key, tag: &str) {
+        let _sending = lock(&self.sending);
+        let post = {
+            let mut book = self.lock();
+            if book.pending.contains_key(key) {
+                return;
+            }
+            let entry = book.entries.get_mut(key).filter(|entry| entry.tag == tag);
+            entry.and_then(|entry| entry.covered.take())
+        };
+        let Some(mut post) = post else { return };
+        post.silent = true;
+        if self.native.show(tag, &post, true).is_err() && post.image.take().is_some() {
+            let _ = self.native.show(tag, &post, true);
+        }
     }
 }
 
 pub(super) struct Posting {
     routes: Arc<Routes>,
-    native: Arc<dyn Native>,
 }
 
 impl Posting {
-    pub(super) fn system(main: MainThread) -> Self {
-        let routes = Arc::new(Routes::default());
-        let weak: Weak<Routes> = Arc::downgrade(&routes);
-        let click: Click = Arc::new(move |tag, button| {
-            if let Some(routes) = weak.upgrade() {
-                routes.clicked(tag, button);
-            }
+    pub(super) fn system(main: MainThread, plugins: Arc<dyn Plugins>) -> Self {
+        let routes = Arc::new_cyclic(|weak: &Weak<Routes>| {
+            let weak = weak.clone();
+            let click: Click = Arc::new(move |tag, button| {
+                if let Some(routes) = weak.upgrade() {
+                    routes.clicked(tag, button);
+                }
+            });
+            #[cfg(windows)]
+            let native = win::System::new(main, click);
+            #[cfg(target_os = "macos")]
+            let native = mac::System::new(main, click);
+            Routes::new(Box::new(native), plugins)
         });
-        #[cfg(windows)]
-        let native = win::System::new(main, click);
-        #[cfg(target_os = "macos")]
-        let native = mac::System::new(main, click);
-        Self {
-            routes,
-            native: Arc::new(native),
-        }
+        Self { routes }
     }
 
     pub(super) fn watch(&self, owner: &str, out: Out<Pressed>) -> Flow {
@@ -107,7 +207,7 @@ impl Posting {
     }
 
     pub(super) fn state(&self) -> Result<Quiet> {
-        self.native.state()
+        self.routes.native.state()
     }
 
     pub(super) fn put(
@@ -131,50 +231,22 @@ impl Posting {
             record_file(trace, owner, Touch::Read, path);
         }
         let key = (owner.to_owned(), post.id.clone());
-        let (turn, tag) = {
-            let mut book = self.routes.lock();
-            if book.pending.contains_key(&key) {
-                return Err(Error::busy("notification pending"));
-            }
-            if update && !book.entries.contains_key(&key) {
-                return Err(Error::not_found("notification is gone"));
-            }
-            if book
-                .entries
-                .keys()
-                .chain(book.pending.keys())
-                .filter(|k| k.0 == owner)
-                .count()
-                >= 64
-                && !book.entries.contains_key(&key)
-            {
-                return Err(Error::busy("too many notifications"));
-            }
-            if book.next == 0 {
-                book.next = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_nanos() as u64;
-            }
-            book.next = book.next.wrapping_add(1);
-            let turn = book.next;
-            let tag = book
-                .entries
-                .get(&key)
-                .map_or_else(|| format!("{turn:016x}"), |entry| entry.tag.clone());
-            book.pending.insert(key.clone(), turn);
-            (turn, tag)
-        };
+        let installation = self.routes.plugins.installation(owner);
+        let mut stale = Vec::new();
+        let reserved = self.reserve(&key, update, &installation, &mut stale);
+        for tag in stale {
+            let _ = self.routes.native.close(&tag);
+        }
+        let (turn, tag) = reserved?;
+        let native = &self.routes.native;
         let send = || {
             if cancelled() || self.routes.lock().pending.get(&key) != Some(&turn) {
                 return Err(Error::gone("notification cancelled"));
             }
-            self.native.prepare()?;
-            let allowed = match self.native.state()?.access {
+            native.prepare()?;
+            let allowed = match native.state()?.access {
                 Access::Allowed => true,
-                Access::Undecided if !update && by_user && !cancelled() => {
-                    self.native.authorize()?
-                }
+                Access::Undecided if !update && by_user && !cancelled() => native.authorize()?,
                 Access::Unsupported => return Err(Error::unsupported("notifications unavailable")),
                 _ => false,
             };
@@ -184,25 +256,75 @@ impl Posting {
                     "cannot show a notification",
                 ));
             }
+            let shown = self.routes.covered(owner, &post);
+            let _sending = lock(&self.routes.sending);
             if cancelled() || self.routes.lock().pending.get(&key) != Some(&turn) {
                 return Err(Error::gone("notification cancelled"));
             }
-            self.native.show(&tag, &post)
+            native.show(&tag, shown.as_ref().unwrap_or(&post), false)?;
+            Ok(shown.is_some())
         };
         let sent = send();
         let mut book = self.routes.lock();
         if book.pending.get(&key) != Some(&turn) {
             drop(book);
             if sent.is_ok() {
-                self.native.close(&tag)?;
+                native.close(&tag)?;
             }
             return Err(Error::gone("notification cancelled"));
         }
         book.pending.remove(&key);
-        sent?;
-        let buttons = post.buttons.into_iter().map(|b| b.id).collect();
-        book.entries.insert(key, Entry { tag, buttons });
+        let covered = sent?;
+        let entry = Entry {
+            tag,
+            buttons: post.buttons.iter().map(|b| b.id.clone()).collect(),
+            installation,
+            covered: covered.then_some(post),
+        };
+        book.entries.insert(key, entry);
+        drop(book);
+        if covered {
+            self.routes.uncover_later();
+        }
         Ok(())
+    }
+
+    fn reserve(
+        &self,
+        key: &Key,
+        update: bool,
+        installation: &Option<String>,
+        stale: &mut Vec<String>,
+    ) -> Result<(u64, String)> {
+        let mut book = self.routes.lock();
+        let replaced = book
+            .entries
+            .extract_if(|other, entry| other.0 == key.0 && entry.installation != *installation);
+        stale.extend(replaced.map(|(_, entry)| entry.tag));
+        if book.pending.contains_key(key) {
+            return Err(Error::busy("notification pending"));
+        }
+        if update && !book.entries.contains_key(key) {
+            return Err(Error::not_found("notification is gone"));
+        }
+        let held = book.entries.keys().chain(book.pending.keys());
+        if held.filter(|other| other.0 == key.0).count() >= 64 && !book.entries.contains_key(key) {
+            return Err(Error::busy("too many notifications"));
+        }
+        if book.next == 0 {
+            book.next = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos() as u64;
+        }
+        book.next = book.next.wrapping_add(1);
+        let turn = book.next;
+        let tag = book
+            .entries
+            .get(key)
+            .map_or_else(|| format!("{turn:016x}"), |entry| entry.tag.clone());
+        book.pending.insert(key.clone(), turn);
+        Ok((turn, tag))
     }
 
     pub(super) fn close(&self, owner: &str, id: String) -> Result<bool> {
@@ -213,7 +335,8 @@ impl Posting {
             return Ok(pending);
         };
         drop(book);
-        self.native.close(&entry.tag)?;
+        let _sending = lock(&self.routes.sending);
+        self.routes.native.close(&entry.tag)?;
         Ok(true)
     }
 
@@ -226,8 +349,9 @@ impl Posting {
             .map(|(_, entry)| entry.tag)
             .collect();
         drop(book);
+        let _sending = lock(&self.routes.sending);
         for tag in tags {
-            let _ = self.native.close(&tag);
+            let _ = self.routes.native.close(&tag);
         }
     }
 }
