@@ -217,7 +217,7 @@ impl FreshSettings {
             let above = pages::title(&to, &[], lang, &self.panels.layout);
             let name = format!("{} · {above}", Word::StepBack.text(lang));
             card = card.back(above, name, move |window, cx| {
-                let _ = this.update(cx, |this, cx| this.enter(to.clone().into(), window, cx));
+                let _ = this.update(cx, |this, cx| this.slide_to(to.clone().into(), window, cx));
             });
         }
         let Some(island) = &self.stage.island else { return card };
@@ -313,7 +313,7 @@ impl FreshSettings {
         let lang = theme.lang;
         let this = cx.weak_entity();
         let side = self.side_shown();
-        let picked: SharedString = match self.at.as_ref() {
+        let picked: SharedString = match self.turning.as_ref().unwrap_or(&self.at).as_ref() {
             page if pages::is_size(page) => pages::BAR.into(),
             page => pages::tab_of(page).to_owned().into(),
         };
@@ -332,7 +332,7 @@ impl FreshSettings {
                 .picked(picked)
                 .on_pick(move |id, window, cx| {
                     let to = if id == pages::BAR { pages::size_of(side).into() } else { id };
-                    let _ = this.update(cx, |this, cx| this.go(to, window, cx));
+                    let _ = this.update(cx, |this, cx| this.slide_to(to, window, cx));
                 })
                 .into_any_element()
         }
@@ -408,7 +408,7 @@ impl FreshSettings {
             .overflow_y_scroll().track_scroll(&self.scroll)
             .children(along)
             .child(div().px(unit(SideShell::INSET)).pt(theme.space(Size::M)).pb(bottom).child(div().w_full().max_w(unit(WIDEST)).mx_auto()
-                .child(self.tab_body(theme, window, cx))));
+                .child(self.turn.dress(window, cx)(div()).w_full().child(self.tab_body(theme, window, cx)))));
         let this = cx.weak_entity();
         let measured = canvas(|_, _, _| (), move |_, (), window, cx| {
             let changed = this.read_with(cx, |view, cx| {

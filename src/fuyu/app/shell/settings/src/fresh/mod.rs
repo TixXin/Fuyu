@@ -39,6 +39,7 @@ mod size;
 mod themes;
 mod topics;
 mod trail;
+mod turning;
 mod trouble;
 mod undo;
 mod ways;
@@ -132,6 +133,8 @@ pub struct FreshSettings {
     undos: Vec<undo::UndoOf>,
     arrive: Arrive,
     filled: Arrive,
+    turn: Arrive,
+    turning: Option<SharedString>,
     stage: Stage,
     shelf: Shelf,
     places: places::Places,
@@ -259,6 +262,8 @@ impl FreshSettings {
             undos: Vec::new(),
             arrive: Arrive::default(),
             filled: Arrive::default(),
+            turn: Arrive::default(),
+            turning: None,
             stage,
             shelf: Shelf::new(Theme::of(cx).lang, window, cx),
             places: places::Places::new(Theme::of(cx).lang, window, cx),
@@ -386,6 +391,7 @@ impl FreshSettings {
             self.pending_scroll = None;
             self.wanted = None;
             self.origin = parent.filter(|&page| self.at == page);
+            self.turned(&to, cx);
             let goes_in = pages::above(&to, &self.known.facts.cards) == Some(self.at.as_ref());
             let offset = self.trail.hold(&self.at, &to, self.scroll.offset().y, goes_in);
             let is_deep = [&self.at, &to].into_iter().any(|page| pages::is_deep(page));

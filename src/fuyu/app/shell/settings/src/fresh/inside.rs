@@ -58,7 +58,7 @@ impl FreshSettings {
                 .note(if pages::gathers(&self.at) { note } else { self.changed_words(id, lang).or(note) }.unwrap_or_default())
                 .after(Icon::new("chevron-right").size(Size::S).paint(Tone::Dim))
                 .on_press(move |window, cx| {
-                    let _ = this.update(cx, |this, cx| this.enter(id.into(), window, cx));
+                    let _ = this.update(cx, |this, cx| this.slide_to(id.into(), window, cx));
                 });
             div().flex_1().min_w(unit(200.0)).child(Stack::new(("inside", at)).fill(Fill::Card).child(entry))
         });
@@ -77,7 +77,7 @@ impl FreshSettings {
         Button::new(SharedString::from(format!("more-{page}")), format!("{words} ›"))
             .name(format!("{title} · {words}")).style(ButtonStyle::Ghost).size(Size::S)
             .on_press(move |window, cx| {
-                let _ = this.update(cx, |this, cx| this.enter(page.into(), window, cx));
+                let _ = this.update(cx, |this, cx| this.slide_to(page.into(), window, cx));
             })
     }
 
