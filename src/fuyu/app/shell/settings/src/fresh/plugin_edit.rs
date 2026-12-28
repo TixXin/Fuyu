@@ -282,7 +282,7 @@ impl FreshSettings {
         self.plugin_edit.picker = None;
         self.plugin_edit.fields.clear();
         self.plugin_edit.released.clear();
-        self.form = cx.new(|cx| Form::new(FormSpec::default(), cx).sounding(crate::window::hits::sounds_like));
+        self.form = cx.new(|cx| Form::new(FormSpec::default(), cx).sounding(crate::search::hits::sounds_like));
         self.plugin_edit.listeners = State::listen(&self.form, window, cx);
     }
 

@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::{Dimensions, FreshSettings, Sizes, Spot, slots::{Change, Undo}, valid};
-use crate::{Word, fresh::SIZES, window::writes::Write};
+use crate::{Word, fresh::SIZES, writes::Write};
 
 type Fields = Map<String, Value>;
 type Basis = Arc<OnceLock<Option<Value>>>;

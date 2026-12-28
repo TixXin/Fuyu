@@ -74,7 +74,7 @@ use gpui::{
 use serde::{Deserialize, Serialize};
 
 use self::{home::Stage, known::Known, panels::{Panel, Panels}, plugins::Shelf, size::{Heading, LEAST, Sizes}};
-use crate::{CloseWindow, MinimizeWindow, Source, Target, Word, ZoomWindow, window::writes::Writes};
+use crate::{CloseWindow, MinimizeWindow, Source, Target, Word, ZoomWindow, writes::Writes};
 
 const GROUND: &str = "settings-ground";
 const SIDEBAR: &str = "settings-sidebar";
@@ -202,7 +202,7 @@ impl FreshSettings {
             };
             this.keep(SIDEBAR, side, cx);
         });
-        let form = cx.new(|cx| Form::new(FormSpec::default(), cx).sounding(crate::window::hits::sounds_like));
+        let form = cx.new(|cx| Form::new(FormSpec::default(), cx).sounding(crate::search::hits::sounds_like));
         let plugin_edit = plugin_edit::State::new(&form, window, cx);
         let mut heard = vec![
             moved,

@@ -25,7 +25,7 @@ use crate::{
     Act, Doing, Source, Word,
     shop::{Going, Good, Hitch, Moved, Shop, Stock},
     spec::said,
-    window::hits::Query,
+    search::hits::Query,
 };
 
 const MEGABYTE: f64 = 1_048_576.0;

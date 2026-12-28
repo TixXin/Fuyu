@@ -7,7 +7,7 @@ use app_kit::{
 };
 use gpui::{Context, Entity, Focusable, IntoElement, SharedString, Window};
 
-use super::{SettingsWindow, plugins};
+use super::SettingsWindow;
 use crate::{Word, pages::PLUGINS, spec::said};
 
 pub(super) struct Named {
@@ -51,7 +51,7 @@ impl SettingsWindow {
                 Icon::new(icon.clone()).size(Size::M).into_any_element()
             }));
             if let Some(card) = card {
-                let (state, tone, _) = plugins::state(card);
+                let (state, tone, _) = crate::card_state::state(card);
                 let runtime = Word::runtime(card.runtime);
                 for (label, paint) in [(runtime, Tone::Dim), (state, tone)] {
                     row.meta.push(draw(move |_, _| {

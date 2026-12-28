@@ -16,7 +16,7 @@ use gpui::{
 };
 
 use super::{FreshSettings, Room, enabled};
-use crate::{Card, Word, fresh::pages, spec::said, window::plugins::state};
+use crate::{Card, Word, fresh::pages, spec::said, card_state::state};
 
 pub(super) struct Row {
     plugin: String,

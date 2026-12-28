@@ -1,25 +1,13 @@
 use gpui::{Context, SharedString, Window};
 use serde::Deserialize;
 
-use super::{SettingsWindow, conditions};
+use super::SettingsWindow;
 use crate::{
-    Word, commands, deputy,
+    Target, Word, commands, deputy,
     pages::{self, CHANGED, MARKET, Now, OVERVIEW, PLUGINS, PROVIDERS, SHORTCUTS, UPDATES},
+    search::redirect,
     spec,
 };
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum Target {
-    #[default]
-    Overview,
-    Page(&'static str),
-    Plugin(String),
-    Field {
-        page: &'static str,
-        plugin: Option<String>,
-        key: String,
-    },
-}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -95,7 +83,7 @@ fn resolve(
     let listed = pages::all().filter(|item| item.id != CHANGED && item.is_listed(now.facts));
     let mut candidates = listed.collect::<Vec<_>>();
     candidates.sort_by_key(|item| item.id != page);
-    let parent = conditions::redirect(&key, now);
+    let parent = redirect(&key, now);
     let mut prerequisite = None;
     for item in candidates {
         for field in item.sections(now).into_iter().flat_map(|section| section.fields) {

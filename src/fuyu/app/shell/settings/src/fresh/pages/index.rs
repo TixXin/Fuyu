@@ -18,7 +18,7 @@ use crate::{
     fresh::{appearance, known::Known},
     pages::{self as old, PLUGINS},
     spec,
-    window::hits,
+    search::hits,
 };
 
 #[derive(Default)]

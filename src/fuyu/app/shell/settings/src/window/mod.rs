@@ -1,11 +1,8 @@
 mod command_keys;
-mod conditions;
-pub(crate) use conditions::redirect;
 mod desktop_write;
 mod developer;
 mod find;
 mod frame;
-pub(crate) mod hits;
 mod island_write;
 mod language_write;
 mod layout;
@@ -46,7 +43,7 @@ use app_shell_core::{
 };
 use gpui::{
     AppContext, Context, Entity, FocusHandle, PathPromptOptions, ScrollHandle, SharedString,
-    Subscription, Task, Window, actions, point, px,
+    Subscription, Task, Window, point, px,
 };
 
 use crate::{
@@ -56,17 +53,16 @@ use crate::{
     permissions, phones,
     place::Place,
     proxy::{self as proxies, Draft, Proxy},
-    row, startup, tray, updates, wings,
+    row, search::hits::{self, Hit}, startup, tray, updates, wings,
 };
 use command_keys::pages;
-use hits::Hit;
 use names::Named;
 pub use open::{OpenSettings, open};
-use writes::{ResultOfWrite, WindowWrites, Work, Write};
+use writes::{ResultOfWrite, WindowWrites, Work};
+use crate::writes::Write;
 
-actions!(settings, [CloseWindow, MinimizeWindow, ZoomWindow]);
 
-pub use route::Target;
+pub use crate::target::Target;
 
 pub struct SettingsWindow {
     source: Arc<dyn Source>,

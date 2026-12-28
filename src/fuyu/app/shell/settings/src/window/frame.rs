@@ -13,7 +13,8 @@ use gpui::{
     div, prelude::FluentBuilder, px,
 };
 
-use super::{CloseWindow, MinimizeWindow, SettingsWindow, ZoomWindow};
+use super::SettingsWindow;
+use crate::{CloseWindow, MinimizeWindow, ZoomWindow};
 use crate::{
     Word,
     pages::{CHANGED, DEVELOPER, LAYOUT, MARKET, NOTICES, OVERVIEW, PLUGINS, PROVIDERS, TROUBLE},

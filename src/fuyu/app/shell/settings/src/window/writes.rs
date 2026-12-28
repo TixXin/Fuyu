@@ -1,8 +1,8 @@
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::BTreeMap,
     mem,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::Arc,
 };
 
 use app_kernel::{Kernel, Status};
@@ -13,9 +13,7 @@ use serde_json::Value as Json;
 
 use super::{SettingsWindow, plugin_patch::{Patch, Reply, Stamp}};
 use crate::view_mount::{ViewForm, ViewHost};
-use crate::{Act, Entry, LoginReceipt, LoginRequest, Source, commands, pages, spec};
-
-pub(crate) type Write = Box<dyn FnOnce(&dyn Source) -> Result<Option<PathBuf>, String> + Send>;
+use crate::{Act, Entry, LoginReceipt, LoginRequest, Source, commands, pages, spec, writes::{Write, Writes, lock}};
 
 pub(super) enum Work {
     Local(Write),
@@ -34,56 +32,6 @@ pub(super) enum ResultOfWrite {
 }
 
 pub(super) type WindowWrites = Writes<Work, tokio::sync::Mutex<()>>;
-
-pub(crate) struct Writes<W = Write, Gate = Mutex<()>> {
-    waiting: Mutex<VecDeque<W>>,
-    writing: Gate,
-    kernel: Mutex<Option<Arc<Kernel>>>,
-}
-
-impl<W, Gate: Default> Default for Writes<W, Gate> {
-    fn default() -> Self {
-        Self {
-            waiting: Mutex::default(),
-            writing: Gate::default(),
-            kernel: Mutex::default(),
-        }
-    }
-}
-
-fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
-    value.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-impl<W, Gate> Writes<W, Gate> {
-    pub fn push(&self, write: W) {
-        lock(&self.waiting).push_back(write);
-    }
-}
-
-impl Writes {
-    pub fn next(&self, source: &dyn Source) -> Result<Option<PathBuf>, String> {
-        let _alone = lock(&self.writing);
-        let write = lock(&self.waiting).pop_front();
-        write.map_or(Ok(None), |write| write(source))
-    }
-
-    pub fn rest(&self, source: &dyn Source) {
-        while !lock(&self.waiting).is_empty() {
-            match self.next(source) {
-                Ok(None) => {}
-                Ok(Some(aside)) => log::info!(
-                    "settings: the file before the change is kept as {}",
-                    aside.display()
-                ),
-                Err(why) => {
-                    log::warn!("settings: a change was not saved while the window closed: {why}");
-                }
-            }
-        }
-        drop(lock(&self.writing));
-    }
-}
 
 impl WindowWrites {
     pub(super) fn connect(&self, kernel: Arc<Kernel>) {

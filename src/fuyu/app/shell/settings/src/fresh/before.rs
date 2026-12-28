@@ -5,7 +5,7 @@ use gpui::{Context, SharedString, Window};
 use serde_json::Value as Json;
 
 use super::{FreshSettings, kept::{Widgets, read}, pages};
-use crate::{Proxy, Source, desktop, proxy, spec, tray, window::writes::Write};
+use crate::{Proxy, Source, desktop, proxy, spec, tray, writes::Write};
 
 #[derive(Clone, Copy)]
 pub(super) enum Again {

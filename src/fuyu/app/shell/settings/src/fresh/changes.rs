@@ -9,7 +9,7 @@ use gpui::{App, AppContext, Context, Entity, SharedString, Subscription, Window}
 use super::{FreshSettings, SIZES, notices, pages};
 use crate::{
     Source, Word, option_load::{OptionForm, OptionLoad}, pages as old, spec,
-    view_mount::{ViewForm, ViewMount}, window::writes::Write,
+    view_mount::{ViewForm, ViewMount}, writes::Write,
 };
 
 pub(super) struct PluginForm {

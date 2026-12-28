@@ -9,7 +9,7 @@ use crate::{
     Desk, Entry, Facts, PluginCompletion as Done, PluginPatchError as Error, PluginSnapshot, SaveIssues,
     SaveOutcome, SaveTarget, Source,
     tests::{entry, setting, source::{Told, card}},
-    window::writes::Writes,
+    writes::Writes,
 };
 
 const ID: &str = "@north/forms";

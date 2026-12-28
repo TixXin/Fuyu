@@ -1,4 +1,6 @@
+mod actions;
 pub mod backups;
+mod card_state;
 mod commands;
 mod deputy;
 mod desk;
@@ -16,11 +18,13 @@ mod phones;
 mod place;
 mod proxy;
 mod row;
+mod search;
 mod shop;
 mod source;
 mod spec;
 mod startup;
 mod store;
+mod target;
 mod tray;
 mod trouble;
 mod updates;
@@ -29,6 +33,7 @@ pub mod widget_target;
 mod window;
 mod wings;
 mod words;
+mod writes;
 
 pub use commands::{Command, NoKeys, NotFree};
 pub use deputy::{Deputy, Hook};
@@ -76,9 +81,9 @@ pub use trouble::{
     Answer, Helper, Level, Reopen, Reporting, Safe, Searching, Step, Trouble,
 };
 pub use updates::{Last, News, Stage, Undone, Updater};
-pub use window::{
-    CloseWindow, MinimizeWindow, OpenSettings, SettingsWindow, Target, ZoomWindow, open,
-};
+pub use actions::{CloseWindow, MinimizeWindow, ZoomWindow};
+pub use target::Target;
+pub use window::{OpenSettings, SettingsWindow, open};
 pub use words::Word;
 
 #[cfg(test)]
