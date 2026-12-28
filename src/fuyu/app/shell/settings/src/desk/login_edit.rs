@@ -36,6 +36,16 @@ pub struct LoginReceipt {
     pub now: Option<AtLogin>,
 }
 
+impl LoginReceipt {
+    fn confirmed(&self) -> Option<AtLogin> {
+        match self.result {
+            LoginOutcome::Saved | LoginOutcome::Unchanged => self.now,
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 struct Change {
     expected: AtLogin,
     on: bool,
@@ -70,13 +80,14 @@ impl Change {
 }
 
 enum Phase {
-    Queued(Change),
+    Queued { waiting_for: Option<LoginRequest> },
     Running,
     Finished { receipt: LoginReceipt, taken: bool },
 }
 
 struct Latest {
     request: LoginRequest,
+    change: Change,
     phase: Phase,
 }
 
@@ -86,14 +97,27 @@ struct Queue {
 }
 
 impl Queue {
+    fn register(&mut self, change: Change, waiting_for: Option<LoginRequest>) -> LoginRequest {
+        let request = LoginRequest(Arc::new(()));
+        self.latest = Some(Latest { request: request.clone(), change, phase: Phase::Queued { waiting_for } });
+        request
+    }
+
+    fn current(&mut self, request: &LoginRequest) -> Option<&mut Latest> {
+        self.latest.as_mut().filter(|latest| &latest.request == request)
+    }
+
     fn phase(&mut self, request: &LoginRequest) -> Option<&mut Phase> {
-        self.latest.as_mut().filter(|latest| &latest.request == request).map(|latest| &mut latest.phase)
+        self.current(request).map(|latest| &mut latest.phase)
     }
 
     fn start(&mut self, request: &LoginRequest) -> Option<Change> {
-        let phase = self.phase(request)?;
-        let Phase::Queued(change) = std::mem::replace(phase, Phase::Running) else { return None };
-        Some(change)
+        let latest = self.current(request)?;
+        if !matches!(latest.phase, Phase::Queued { .. }) {
+            return None;
+        }
+        latest.phase = Phase::Running;
+        Some(latest.change)
     }
 
     fn finish(&mut self, item: &Arc<dyn LoginItem>, change: Change, mut receipt: LoginReceipt) -> LoginReceipt {
@@ -101,12 +125,23 @@ impl Queue {
             *phase = Phase::Finished { receipt: receipt.clone(), taken: false };
             return receipt;
         }
-        if receipt.result == LoginOutcome::Saved
-            && Arc::ptr_eq(&self.item, item)
-            && let Some(Latest { phase: Phase::Queued(next), .. }) = &mut self.latest
-            && !next.strict && next.expected == change.expected
+        if Arc::ptr_eq(&self.item, item)
+            && let Some(next) = &mut self.latest
+            && let Phase::Queued { waiting_for } = &mut next.phase
         {
-            next.expected = change.target();
+            if waiting_for.as_ref() == Some(&receipt.request) {
+                if let Some(confirmed) = receipt.confirmed() {
+                    *waiting_for = None;
+                    next.change.expected = confirmed;
+                } else {
+                    let receipt = LoginReceipt { request: next.request.clone(), result: receipt.result.clone(), now: receipt.now };
+                    next.phase = Phase::Finished { receipt, taken: false };
+                }
+            } else if receipt.result == LoginOutcome::Saved
+                && !next.change.strict && next.change.expected == change.expected
+            {
+                next.change.expected = change.target();
+            }
         }
         receipt.result = LoginOutcome::Superseded;
         receipt
@@ -151,17 +186,26 @@ impl LoginSaves {
     }
 
     pub fn begin(&self, from: AtLogin, on: bool) -> LoginRequest {
-        self.register(Change { expected: from, on, strict: false })
+        self.queue().register(Change { expected: from, on, strict: false }, None)
     }
 
     pub fn begin_checked(&self, from: AtLogin, on: bool) -> LoginRequest {
-        self.register(Change { expected: from, on, strict: true })
+        self.queue().register(Change { expected: from, on, strict: true }, None)
     }
 
-    fn register(&self, change: Change) -> LoginRequest {
-        let request = LoginRequest(Arc::new(()));
-        self.queue().latest = Some(Latest { request: request.clone(), phase: Phase::Queued(change) });
-        request
+    pub fn begin_after(&self, previous: &LoginRequest, on: bool) -> Option<LoginRequest> {
+        let mut queue = self.queue();
+        let last = queue.current(previous)?;
+        if last.change.strict || last.change.on == on {
+            return None;
+        }
+        let (expected, waiting_for) = match &last.phase {
+            Phase::Queued { waiting_for } => (last.change.expected, waiting_for.clone()),
+            Phase::Running => (last.change.expected, Some(previous.clone())),
+            Phase::Finished { receipt, taken: false } => (receipt.confirmed()?, None),
+            Phase::Finished { taken: true, .. } => return None,
+        };
+        Some(queue.register(Change { expected, on, strict: false }, waiting_for))
     }
 
     pub fn is_current(&self, request: &LoginRequest) -> bool {
