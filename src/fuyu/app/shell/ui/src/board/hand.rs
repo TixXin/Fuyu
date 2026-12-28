@@ -29,6 +29,7 @@ pub(super) struct Carry {
     pub pointer: (f64, f64),
     grip: (f64, f64),
     aim: Option<Aim>,
+    from: Option<(usize, (f64, f64))>,
     pub flip: EdgeFlip,
     turning: Option<Task<()>>,
 }
@@ -103,7 +104,7 @@ impl Board {
         };
         self.edit(true, cx);
         if self.is_editing {
-            self.pick_up(press.id, press.grip, press.at, cx);
+            self.pick_up(press.id, press.grip, press.at, press.at, cx);
         }
     }
 
@@ -112,6 +113,7 @@ impl Board {
         id: String,
         grip: (f64, f64),
         pointer: (f64, f64),
+        from: (f64, f64),
         cx: &mut Context<Self>,
     ) {
         let Some(lifted) = lift(&self.layout, &id) else {
@@ -124,6 +126,7 @@ impl Board {
             pointer,
             grip,
             aim: None,
+            from: Some((self.page, from)),
             flip: EdgeFlip::default(),
             turning: None,
         });
@@ -147,7 +150,7 @@ impl Board {
         if !is_down || far && press.hold.is_some() {
             self.hand.press = None;
         } else if far && let Some(press) = self.hand.press.take() {
-            self.pick_up(press.id, press.grip, pointer, cx);
+            self.pick_up(press.id, press.grip, pointer, press.at, cx);
         }
     }
 
@@ -166,7 +169,7 @@ impl Board {
         if let Some(spot) = float {
             self.spots.insert(carry.id.clone(), spot);
         }
-        let to = target.map(Target::settled);
+        let to = target.filter(|_| carry.from.is_none()).map(Target::settled);
         let has_moved = to.as_ref().is_some_and(|to| *to != self.layout);
         self.moved(&carry.id, to.filter(|_| has_moved), cx);
         if !has_moved {
@@ -208,6 +211,7 @@ impl Board {
             Some(Step::Forward) => page + 1,
             None => page,
         };
+        carry.from = carry.from.filter(|(was, at)| *was == page && (x - at.0).hypot(y - at.1) <= SLOP);
         if is_near {
             let middle = |cells: usize| app_shell_core::board::size::length(cells) / 2.0;
             let left = (x - carry.grip.0 - margin) / grid.scale + middle(size.columns());
@@ -245,6 +249,10 @@ impl Board {
 
     pub(super) fn target(&self) -> Option<Target> {
         let carry = self.hand.carry.as_ref()?;
+        if carry.from.is_some() {
+            let layout = self.layout.clone();
+            return Some(Target { layout, page: self.page, fresh: false });
+        }
         Some(carry.lifted.aim(carry.aim?, self.grid()))
     }
 
