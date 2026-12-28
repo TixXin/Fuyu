@@ -8,7 +8,7 @@ use futures::{StreamExt, channel::mpsc::{UnboundedReceiver, UnboundedSender, unb
 use gpui::{AsyncApp, WindowHandle};
 use serde_json::{Map, Value, json};
 
-use super::{Front, moments::look_above};
+use super::{Event, Front, moments::look_above};
 use crate::beside;
 
 mod bar_visibility;
@@ -79,9 +79,9 @@ impl Front {
     }
 }
 
-pub(super) fn sizes(kept: Preferences, cx: &AsyncApp) -> UnboundedSender<SizeChange> {
+pub(super) fn sizes(kept: Preferences, events: UnboundedSender<Event>, cx: &AsyncApp) -> UnboundedSender<SizeChange> {
     let (send, changes) = unbounded();
-    let worker = save_sizes(kept, changes, |result| match result {
+    let worker = save_sizes(kept, events, changes, |result| match result {
         Ok(BarItemsSave::Saved | BarItemsSave::Unchanged) => {}
         Ok(BarItemsSave::Conflict) => log::warn!("bar items changed before the menu choice was saved"),
         Err(_) => log::warn!("bar item visibility was not saved"),
@@ -92,6 +92,7 @@ pub(super) fn sizes(kept: Preferences, cx: &AsyncApp) -> UnboundedSender<SizeCha
 
 async fn save_sizes(
     kept: Preferences,
+    events: UnboundedSender<Event>,
     mut changes: UnboundedReceiver<SizeChange>,
     mut report: impl FnMut(Result<BarItemsSave, String>),
 ) {
@@ -99,7 +100,7 @@ async fn save_sizes(
     while let Some(change) = changes.next().await {
         let result = match change {
             SizeChange::BarVisibility { id, original, offered, proposed } => {
-                report(bar_visibility::save(&desk, &id, &original, &offered, &proposed));
+                report(bar_visibility::save(&desk, &events, &id, &original, &offered, &proposed));
                 continue;
             }
             SizeChange::BarItems(items) => edit(&kept, |fields| bar_visibility::legacy(fields, &items)),
