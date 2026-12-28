@@ -83,7 +83,7 @@ fn write(key: &str, name: &str, data: &str) -> Write {
     Write { key: key.to_string(), name: name.to_string(), data: data.to_string() }
 }
 
-pub fn desired(exe: &str, request: &SyncRequest) -> Result<Desired, String> {
+pub fn desired(exe: &str, request: &SyncRequest, can_join_open_with: &mut dyn FnMut(&str) -> bool) -> Result<Desired, String> {
     let extensions = if request.enabled { normalize_extensions(&request.extensions) } else { Vec::new() };
     if extensions.is_empty() {
         return Ok(Desired::default());
@@ -106,7 +106,7 @@ pub fn desired(exe: &str, request: &SyncRequest) -> Result<Desired, String> {
         write(&format!(r"{MENU_KEY}\command"), "", &menu),
     ];
     let mut values = Vec::new();
-    for extension in &extensions {
+    for extension in extensions.iter().filter(|extension| can_join_open_with(extension)) {
         let key = format!(r"Software\Classes\.{extension}\OpenWithProgids");
         writes.push(write(&key, PROG_ID, ""));
         values.push(ValueRef { key, name: PROG_ID.to_string() });

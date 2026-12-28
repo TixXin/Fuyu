@@ -1,8 +1,11 @@
 use windows::{
     core::{HSTRING, PWSTR},
-    Win32::System::Registry::{
-        RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, HKEY, KEY_ENUMERATE_SUB_KEYS, RRF_RT_REG_BINARY,
-        RRF_RT_REG_DWORD, RRF_RT_REG_QWORD, RRF_RT_REG_SZ,
+    Win32::{
+        Foundation::ERROR_MORE_DATA,
+        System::Registry::{
+            RegCloseKey, RegEnumKeyExW, RegEnumValueW, RegGetValueW, RegOpenKeyExW, HKEY, KEY_ENUMERATE_SUB_KEYS, KEY_QUERY_VALUE,
+            RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_QWORD, RRF_RT_REG_SZ,
+        },
     },
 };
 
@@ -88,6 +91,32 @@ pub fn subkey_names(root: HKEY, subkey: &str) -> Vec<String> {
     names
 }
 
+pub fn value_names(root: HKEY, subkey: &str) -> Vec<String> {
+    let subkey = HSTRING::from(subkey);
+    let mut key = HKEY::default();
+    if unsafe { RegOpenKeyExW(root, &subkey, None, KEY_QUERY_VALUE, &mut key) }.is_err() {
+        return Vec::new();
+    }
+    let mut names = Vec::new();
+    let mut name = [0u16; 256];
+    for index in 0.. {
+        let mut length = name.len() as u32;
+        let result =
+            unsafe { RegEnumValueW(key, index, Some(PWSTR(name.as_mut_ptr())), &mut length, None, None, None, None) };
+        if result == ERROR_MORE_DATA {
+            continue;
+        }
+        if result.is_err() {
+            break;
+        }
+        if length > 0 {
+            names.push(String::from_utf16_lossy(&name[..length as usize]));
+        }
+    }
+    let _ = unsafe { RegCloseKey(key) };
+    names
+}
+
 pub fn display_icon_path(icon: &str) -> &str {
     icon.rsplit_once(',')
         .filter(|(_, index)| index.trim().parse::<i32>().is_ok())
@@ -120,10 +149,12 @@ mod tests {
     }
 
     #[test]
-    fn subkeys_and_qword_values_are_read() {
+    fn subkeys_value_names_and_qword_values_are_read() {
         let names = subkey_names(HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT");
         assert!(names.iter().any(|name| name == "CurrentVersion"));
         assert!(subkey_names(HKEY_CURRENT_USER, r"Software\Fuyu\NoSuchKey").is_empty());
+        assert!(value_names(HKEY_LOCAL_MACHINE, CURRENT_VERSION).iter().any(|name| name == "ProductName"));
+        assert!(value_names(HKEY_CURRENT_USER, r"Software\Fuyu\NoSuchKey").is_empty());
         assert!(read_u64(HKEY_LOCAL_MACHINE, CURRENT_VERSION, "InstallTime").is_some_and(|time| time > 0));
         assert_eq!(read_u64(HKEY_LOCAL_MACHINE, CURRENT_VERSION, "ProductName"), None);
         assert_eq!(read_binary(HKEY_LOCAL_MACHINE, CURRENT_VERSION, "ProductName"), None);

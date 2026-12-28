@@ -403,7 +403,7 @@ JS 这边的「备份恢复」：备份是 `<文件>.bak`，坏文件改名 `<�
 | `Software\Classes\fuyu` | `fuyu://` 协议，命令 `"<exe>" "%1"` | 应用每次启动时，开发版不写；安装器不写，所以装完没开过时链接打不开 |
 | `.fuyu`（`Fuyu Plugin Package`）、`.fuyuaction`（`Fuyu Action`） | 双击装插件、导入动作 | 安装器 |
 | `.json` 的打开方式（`Fuyu.ActionFile`） | 只清不写（D299）：唯一的候选会被 Windows 当成默认程序。旧版连 `Fuyu.ActionFile` 键一起删，用户把 `.json` 默认选成浮屿的留到卸载；新版留着这个键，插件登记文件类型要用，但不许登记 `.json` | 应用每次启动时，开发版不动 |
-| `Software\Classes\Fuyu.File.Open`、`*\shell\Fuyu`、`.<扩展名>\OpenWithProgids` | 系统右键「浮屿」和打开方式，`fuyu-shell-integration` 开了才写；命令 `"<exe>" --shell-open "%1"`，右键的多带 `--context-menu`；扩展名 ≤128 个，可执行类扩展名不许 | 应用；台账 `shell-integration.json` |
+| `Software\Classes\Fuyu.File.Open`、`*\shell\Fuyu`、`.<扩展名>\OpenWithProgids` | 系统右键「浮屿」和打开方式，`fuyu-shell-integration` 开了才写；命令 `"<exe>" --shell-open "%1"`，右键的多带 `--context-menu`；扩展名 ≤128 个，可执行类扩展名不许；`OpenWithProgids` 只写用户选过默认程序、或已有至少两个别的程序的扩展名（D300），别的写了会改掉默认程序 | 应用；台账 `shell-integration.json` |
 
 - 旧值 `FocuSD Island` 换成新的后删掉。
 - Run 里记的 exe 已经不在了，或就是当前 exe 但没带 `--autostart`：启动后在后台改对；旧 exe 还在就不动；自启拉起的、商店版、开发版不改。
