@@ -1,24 +1,20 @@
 use std::sync::Arc;
 
 use app_kit::{
-    Lang, Spec, Theme,
-    form::{Field, Value},
-    has_icon, install,
-};
+    Lang, form::{Field, Value},
+    has_icon};
 use app_shell_core::tray::{TraySettings, TrayStyle};
-use gpui::{Modifiers, Role, TestAppContext, point, px, size};
+use gpui::{Modifiers, Role, TestAppContext, point, px};
 
 use super::{
     lock,
     source::{Said, Told, facts, offer},
-    window::{has, nodes, press, wait},
-    words,
-};
+    screen::{changes, has, nodes, open_on, press, wait},
+    words};
 use crate::{
-    Offer, SettingsWindow, Target,
-    pages::{self, CHANGED, TRAY},
-    tray::{sections, store},
-};
+    Offer, Target,
+    pages::{self, TRAY},
+    tray::{sections, store}};
 
 fn fields(now: &TraySettings, cards: &[Offer], lang: Lang) -> Vec<Field> {
     sections(now, cards, lang)
@@ -120,24 +116,14 @@ fn tray_settings_can_be_found_and_changed_in_the_window(cx: &mut TestAppContext)
     let told = Arc::new(Told::default());
     *lock(&told.facts) = facts();
     *lock(&told.tray_cards) = vec![offer("first"), offer("second")];
-    let spec = Spec {
-        lang: Lang::En,
-        ..Spec::default()
-    };
-    cx.update(|cx| install(Theme::new(&spec), cx));
-    let given = Arc::clone(&told);
-    let (shown, cx) =
-        cx.add_window_view(|window, cx| SettingsWindow::new(given, Target::Overview, window, cx));
-    cx.simulate_resize(size(px(980.0), px(900.0)));
-    cx.simulate_accessibility_activation();
-    cx.run_until_parked();
+    let (shown, cx) = open_on(cx, Arc::clone(&told) as Arc<dyn crate::Source>, Target::Overview, 980.0);
 
     cx.simulate_keystrokes("secondary-f");
     cx.simulate_input("卡片样式");
     wait(cx);
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    assert_eq!(shown.read_with(cx, |shown, _| shown.page()), TRAY);
+    assert_eq!(shown.read_with(cx, |shown, _| shown.shown_page()), TRAY);
 
     press(cx, Role::RadioButton, "Compact");
     press(cx, Role::Switch, "second");
@@ -171,9 +157,7 @@ fn tray_settings_can_be_found_and_changed_in_the_window(cx: &mut TestAppContext)
     cx.run_until_parked();
     assert!(!lock(&told.tray).visible);
 
-    press(cx, Role::Tab, "Home");
-    press(cx, Role::Tab, "Changed by me");
-    assert_eq!(shown.read_with(cx, |shown, _| shown.page()), CHANGED);
+    changes(cx);
     assert!(has(cx, "first"));
     assert!(has(cx, "second"));
 }

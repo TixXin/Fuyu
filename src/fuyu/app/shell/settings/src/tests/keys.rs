@@ -4,7 +4,7 @@ use gpui::{TestAppContext, VisualTestContext};
 use super::{
     lock,
     source::{command, facts},
-    window::{nodes, show_with, wait},
+    screen::{nodes, show_with, wait},
     words,
 };
 use crate::{
@@ -62,7 +62,7 @@ fn only_the_keys_that_were_refused_are_called_not_free() {
 fn the_words_go_away_once_the_keys_are_free(cx: &mut TestAppContext) {
     let mut taken = facts();
     taken.commands[0].not_free = Some(NoKeys::Taken);
-    let (told, shown, cx) = show_with(cx, taken, Target::Page(SHORTCUTS), 760.0);
+    let (told, shown, cx) = show_with(cx, taken, Target::Field { page: SHORTCUTS, plugin: Some("first".into()), key: "open".into() }, 760.0);
     let said = |cx: &mut VisualTestContext| {
         let word = Word::KeysTaken.text(Lang::En);
         nodes(cx)
@@ -71,7 +71,7 @@ fn the_words_go_away_once_the_keys_are_free(cx: &mut TestAppContext) {
     };
     assert!(said(cx));
     lock(&told.facts).commands[0].not_free = None;
-    shown.update_in(cx, |shown, window, cx| shown.reload(window, cx));
+    shown.update_in(cx, |shown, _, cx| shown.reload(cx));
     wait(cx);
     assert!(!said(cx));
 }

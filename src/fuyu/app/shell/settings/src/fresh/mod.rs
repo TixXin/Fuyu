@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod probe;
 mod about;
 mod appearance;
 mod backup;
@@ -160,7 +162,7 @@ pub struct FreshSettings {
 
 impl FreshSettings {
     #[cfg(test)]
-    fn new(opened: OpenFresh, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(opened: OpenFresh, window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self::make(opened, false, window, cx)
     }
 

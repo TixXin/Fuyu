@@ -13,6 +13,7 @@ mod navigation;
 mod permissions;
 mod place;
 mod proxy;
+mod screen;
 mod shop;
 pub(crate) mod source;
 mod spec;

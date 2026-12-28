@@ -6,13 +6,11 @@ use std::sync::{Arc, Mutex};
 use super::{
     lock,
     source::Said,
-    window::{has, press, show, wait},
-};
+    screen::{has, press, show, wait}};
 use crate::{
     Desk, Proxy, ProxyMode, ProxyPassword, ProxyRoute, ProxyScheme, Source, Target, Word,
-    pages::{CHANGED, NETWORK},
-    proxy::{Draft, sections},
-};
+    pages::{NETWORK},
+    proxy::{Draft, sections}};
 
 fn text(value: &str) -> Value {
     Value::Text(value.to_owned().into())
@@ -223,7 +221,7 @@ fn a_server_is_used_only_after_it_was_saved(cx: &mut TestAppContext) {
     press(cx, Role::RadioButton, "Manual");
     assert!(told.take().is_empty());
     press(cx, Role::Button, "Save and use");
-    let missing = format!("Not saved: {}", Word::BadProxyHost.text(Lang::En));
+    let missing = format!("Not saved. {}", Word::BadProxyHost.text(Lang::En));
     assert!(has(cx, &missing));
     wait(cx);
     type_in(cx, "Host", "127.0.0.1");
@@ -249,12 +247,12 @@ fn a_server_is_used_only_after_it_was_saved(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn what_was_not_saved_is_forgotten_on_another_page(cx: &mut TestAppContext) {
+fn what_was_not_saved_is_not_written_by_turning_the_page(cx: &mut TestAppContext) {
     let (told, shown, cx) = show(cx, Target::Page(NETWORK), 980.0);
     press(cx, Role::RadioButton, "Manual");
-    press(cx, Role::Tab, "Home");
-    press(cx, Role::Tab, "Changed by me");
-    assert_eq!(shown.read_with(cx, |shown, _| shown.page()), CHANGED);
-    assert!(has(cx, "Everything is at its default"));
+    for page in [crate::pages::GENERAL, NETWORK] {
+        cx.update(|window, cx| shown.update(cx, |shown, cx| shown.visit(Target::Page(page), window, cx)));
+        wait(cx);
+    }
     assert!(told.take().is_empty());
 }

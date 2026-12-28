@@ -3,7 +3,7 @@ use app_kit::toast::Toast;
 use app_kit::{Lang, Spec, Theme, install};
 use gpui::{Role, TestAppContext};
 
-use super::window::{nodes, show};
+use super::screen::{nodes, show};
 use crate::{CloseWindow, MinimizeWindow, Target, ZoomWindow};
 
 #[gpui::test]
