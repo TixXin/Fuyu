@@ -238,7 +238,7 @@ fn stale_input_and_resized_fields_wait_for_a_fresh_entry(cx: &mut TestAppContext
         let original = world.kernel.plugins().pop().unwrap().manifest.unwrap();
         world.install("second", Rust);
         if resize {
-            let mut visual = VisualTestContext::from_window(page.into(), cx);
+            let visual = VisualTestContext::from_window(page.into(), cx);
             visual.simulate_resize(size(px(643.0), px(900.0)));
         } else {
             page.update(cx, |page, _, cx| page.caption(Some("old input"), cx)).unwrap();
