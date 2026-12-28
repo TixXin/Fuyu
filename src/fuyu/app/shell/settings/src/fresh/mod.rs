@@ -226,7 +226,14 @@ impl FreshSettings {
         ];
         if !hidden {
             heard.push(cx.observe_window_activation(window, |this, window, cx| {
-                if this.loaded && window.is_window_active()
+                if !window.is_window_active() {
+                    this.stop_replay();
+                    this.end_act(window, cx);
+                    this.stage.drop_pull(cx);
+                    this.turn_stage(window, cx);
+                    return;
+                }
+                if this.loaded
                     && (pages::is_tab(&this.at) || matches!(this.at.as_ref(), crate::pages::GENERAL | crate::pages::NOTICES | crate::pages::PERMISSIONS | pages::SOURCES | crate::pages::LAYOUT))
                 {
                     this.reload(cx);
@@ -312,6 +319,7 @@ impl FreshSettings {
         }
         made.shelf.sort = made.kept.get(plugins::SORTED).ok().flatten().unwrap_or_default();
         made.market.sort = made.kept.get(market::SORTED).ok().flatten().unwrap_or_default();
+        made.stage.tour_off = made.kept.get(demo::TOUR_OFF).ok().flatten().unwrap_or_default();
         made.turn_stage(window, cx);
         made.tour(window, cx);
         made.reload(cx);
@@ -358,6 +366,10 @@ impl FreshSettings {
                     this.plugin_form.reloaded(cx);
                     this.leave_gone_plugin(window, cx);
                     this.home_reloaded(bar_error, window, cx);
+                    if this.stage.touring().is_some() && this.quiet_preview(cx) {
+                        this.end_act(window, cx);
+                    }
+                    this.tour(window, cx);
                     this.prepare_appearance(window, cx);
                     this.fill(window, cx);
                     this.fill_trail(cx);
@@ -393,7 +405,7 @@ impl FreshSettings {
             self.appearance.leave();
             self.show_tried(None, cx);
             self.end_act(window, cx);
-            self.stage.tour_off = false;
+
             self.leave_topic(stays);
             self.stage.drop_pull(cx);
             self.pending_scroll = None;

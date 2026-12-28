@@ -18,6 +18,7 @@ use crate::row::{Say, say};
 
 const COLUMNS: u16 = 3;
 const MOVES: u16 = 4;
+pub(super) const TOUR_OFF: &str = "settings-demo-tour-off";
 const ALL: Say = ("全部循环演示", "Play them all");
 const PANEL: (f32, f32) = (0.7, 0.62);
 const CARD: (f32, f32) = (0.46, 0.4);
@@ -154,7 +155,15 @@ impl FreshSettings {
             card(id, name, note, size, Act::Show(one))
         });
         let this = cx.weak_entity();
-        let all = Toggle::new("demo-all", say(ALL, lang), !self.stage.tour_off).on_change(move |on, window, cx| {
+        let quiet = self.quiet_preview(cx);
+        let reason = if !self.stage.can_play() {
+            Some(("需要横向浮屿才能演示", "Preview requires a horizontal island"))
+        } else if quiet {
+            Some(("减少动画或省电时只展示结果", "Reduced motion or power saving shows only the result"))
+        } else {
+            None
+        };
+        let all = Toggle::new("demo-all", say(ALL, lang), reason.is_none() && !self.stage.tour_off).disabled(reason.is_some()).on_change(move |on, window, cx| {
             let _ = this.update(cx, |this, cx| this.set_tour(on, window, cx));
         });
         let part = |id: &'static str, title: Say, after: Option<AnyElement>, wall: LookWall| {
@@ -168,6 +177,7 @@ impl FreshSettings {
         let moves = LookWall::new("demo-moves", say(("怎么操作", "What you can do"), lang), MOVES).cards(moves);
         let states = LookWall::new("demo-states", say(("岛上会出现什么", "What the island shows"), lang), COLUMNS).cards(states);
         div().w_full().flex().flex_col().gap(theme.space(Size::L))
+            .children(reason.map(|message| Text::plain("demo-reason", say(message, lang)).size(Size::S).paint(Tone::Dim)))
             .child(part("demo-moves-head", ("怎么操作", "What you can do"), Some(all.into_any_element()), moves))
             .child(part("demo-states-head", ("岛上会出现什么", "What the island shows"), None, states))
             .into_any_element()

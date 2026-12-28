@@ -146,7 +146,6 @@ pub(in crate::fresh) struct Acting {
     presses: usize,
     words: Option<Say>,
     is_hidden: bool,
-    was_open: bool,
     is_tour: bool,
     since: Duration,
     lasts: Duration,
@@ -179,14 +178,14 @@ impl Acting {
 
 impl FreshSettings {
     pub(in crate::fresh) fn act(&mut self, act: Act, over: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((before, was_open, is_tour)) = self.stage.acting.as_ref().map(|acting| (acting.act, acting.was_open, acting.is_tour)) else {
+        let Some((before, is_tour)) = self.stage.acting.as_ref().map(|acting| (acting.act, acting.is_tour)) else {
             if over {
-                self.start_act(act, self.stage.is_open(cx), window, cx);
+                self.start_act(act, window, cx);
             }
             return;
         };
         if over && (before != act || is_tour) {
-            self.start_act(act, was_open, window, cx);
+            self.start_act(act, window, cx);
         } else if !over && !is_tour && before == act {
             self.end_act(window, cx);
             self.tour(window, cx);
@@ -194,28 +193,32 @@ impl FreshSettings {
     }
 
     pub(in crate::fresh) fn end_act(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(acting) = self.stage.acting.take() else { return };
+        let Some(_) = self.stage.acting.take() else { return };
         self.show_peek(false, window, cx);
         self.show_shown(None, window, cx);
         self.try_motion(None, cx);
-        self.stage_to(acting.was_open, window, cx);
+        self.turn_stage(window, cx);
         cx.notify();
     }
 
     pub(in crate::fresh) fn act_again(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
-        let was_open = self.stage.acting.as_ref().map_or_else(|| self.stage.is_open(cx), |acting| acting.was_open);
-        self.start_act(act, was_open, window, cx);
+        self.start_act(act, window, cx);
+    }
+
+    pub(in crate::fresh) fn quiet_preview(&self, cx: &gpui::App) -> bool {
+        cx.reduce_motion() || self.known.island.motion.reduced || self.known.island.power_mode == app_shell_core::settings::PowerMode::Saver
     }
 
     pub(in crate::fresh) fn tour(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.at != pages::DEMO || self.stage.tour_off || self.stage.acting.is_some() || cx.reduce_motion() {
+        if self.at != pages::DEMO || self.stage.tour_off || self.stage.acting.is_some() || !self.loaded || !window.is_window_active() || self.quiet_preview(cx) {
             return;
         }
-        self.play_all(self.touring_acts(), true, false, window, cx);
+        self.play_all(self.touring_acts(), true, window, cx);
     }
 
     pub(in crate::fresh) fn set_tour(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.stage.tour_off = !on;
+        self.keep(demo::TOUR_OFF, !on, cx);
         if on {
             self.end_act(window, cx);
             self.tour(window, cx);
@@ -225,17 +228,18 @@ impl FreshSettings {
         cx.notify();
     }
 
-    fn start_act(&mut self, act: Act, was_open: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.play_all(vec![act], false, was_open, window, cx);
+    fn start_act(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
+        self.stop_replay();
+        self.play_all(vec![act], false, window, cx);
     }
 
-    fn play_all(&mut self, acts: Vec<Act>, is_tour: bool, was_open: bool, window: &mut Window, cx: &mut Context<Self>) {
+    fn play_all(&mut self, acts: Vec<Act>, is_tour: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(&first) = acts.first() else { return };
-        if self.stage.island.is_none() || self.stage.is_vertical() {
+        if !self.stage.can_play() {
             return;
         }
         self.show_shown(None, window, cx);
-        let still = cx.reduce_motion();
+        let still = self.quiet_preview(cx);
         let set = &self.known.island;
         let theme = app_kit::Theme::of(cx).motion;
         let steps = |act| match act {
@@ -292,7 +296,7 @@ impl FreshSettings {
             }
         });
         let (pointer, presses) = self.stage.acting.as_ref().map_or((None, 0), |before| (before.pointer, before.presses));
-        self.stage.acting = Some(Acting { act: first, pointer, presses, words: None, is_hidden: false, was_open, is_tour, since, lasts, _playing: playing });
+        self.stage.acting = Some(Acting { act: first, pointer, presses, words: None, is_hidden: false, is_tour, since, lasts, _playing: playing });
         cx.notify();
     }
 

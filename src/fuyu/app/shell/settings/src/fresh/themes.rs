@@ -98,7 +98,7 @@ fn walled(window: &Window) -> u16 {
     }
 }
 
-fn room(window: &Window) -> f32 {
+pub(super) fn room(window: &Window) -> f32 {
     let one = f32::from(window.rem_size()) / 16.0;
     let wide = f32::from(window.viewport_size().width) / one;
     let sheet = if wide < 712.0 { wide - SideShell::RAIL } else { wide - SideShell::SIDE };
@@ -169,13 +169,16 @@ impl FreshSettings {
     }
 
     fn change_side(&mut self, side: Side, window: &mut Window, cx: &mut Context<Self>) {
+        self.stop_replay();
+        self.end_act(window, cx);
         self.stage.side = side;
+        self.scroll = gpui::ScrollHandle::new();
         if pages::is_size(&self.at) && self.at != pages::size_of(side) {
             self.go(pages::size_of(side).into(), window, cx);
         } else {
             self.turn_stage(window, cx);
+            self.fill(window, cx);
         }
-        self.reload(cx);
         cx.notify();
     }
 

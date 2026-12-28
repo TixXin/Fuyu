@@ -93,6 +93,10 @@ impl Stage {
         }
     }
 
+    pub(in crate::fresh) fn can_play(&self) -> bool {
+        self.island.is_some() && !self.is_vertical()
+    }
+
     pub(super) fn is_vertical(&self) -> bool {
         self.measured.as_ref().is_some_and(|frame| frame.vertical)
     }
@@ -300,8 +304,12 @@ impl FreshSettings {
     }
 
     pub(super) fn show_stage(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let was_peek = self.side_shown() == Side::Peek;
         self.stage.side = if open { Side::Open } else { Side::Closed };
         self.stage_to(open, window, cx);
+        if was_peek && self.at == pages::HOME {
+            self.fill(window, cx);
+        }
     }
 
     pub(super) fn stage_to(&self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -353,7 +361,16 @@ impl FreshSettings {
 
     fn tab_body(&self, theme: &Rc<Theme>, window: &Window, cx: &Context<Self>) -> AnyElement {
         if self.at == pages::HOME {
-            return if self.stage.is_open(cx) { self.tabs_panel(theme) } else { self.items_panel(theme, cx) };
+            return match self.side_shown() {
+                Side::Peek => div().w_full().flex().flex_col().gap(theme.space(Size::M))
+                    .child(app_kit::text::Text::plain("glance-source", crate::row::say((
+                        "浮笺显示插件提供的预览卡。没有内容时，桌面预览会用摘要示意。",
+                        "Glances use cards from plugins. The preview shows a sample summary when empty.",
+                    ), theme.lang)).size(Size::S).paint(app_kit::Tone::Dim))
+                    .child(self.form.clone()).into_any_element(),
+                Side::Open => self.tabs_panel(theme),
+                Side::Closed => self.items_panel(theme, cx),
+            };
         }
         if !self.loaded {
             return Empty::new("loading", EmptyKind::Loading, "").rows(3).carded().into_any_element();

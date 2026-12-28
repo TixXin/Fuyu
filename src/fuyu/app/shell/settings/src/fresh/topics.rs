@@ -86,6 +86,14 @@ fn spread(field: &mut Field) {
 impl FreshSettings {
     pub(super) fn topic_sections(&self, lang: Lang) -> Vec<Section> {
         if self.at == pages::HOME {
+            if self.side_shown() == app_shell_core::settings::Side::Peek {
+                let mut sections = old::find("opening").map(|page| page.sections(&self.known.now(lang))).unwrap_or_default();
+                for section in &mut sections {
+                    section.fields.retain(|field| field.key.starts_with("island/peek.") || field.key == "island/peek_auto_expand_ms");
+                }
+                sections.retain(|section| !section.fields.is_empty());
+                return sections;
+            }
             let mut sections = self.idle_sections(lang);
             sections.extend(self.moved_sections("bar", lang).map(|section| Section { title: Word::BarLooks.shared(lang), ..section }));
             return sections;
@@ -361,16 +369,27 @@ impl FreshSettings {
         }
     }
 
+    pub(super) fn stop_replay(&mut self) {
+        self.topics.replay = None;
+    }
+
     fn replay(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if self.at != pages::MOTION || self.stage.is_acting() {
+        self.stop_replay();
+        if self.at != pages::MOTION || self.stage.is_acting() || self.quiet_preview(cx) {
             return;
         }
-        let was_open = self.stage.is_open(cx);
+        let open = self.side_shown() != app_shell_core::settings::Side::Open;
+        let motion = Theme::of(cx).motion;
+        let (_, shut, opened) = motion::timetable(self.known.island.motion, motion);
         self.topics.replay = Some(cx.spawn_in(window, async move |this, cx| {
-            for (open, wait) in [(!was_open, 160), (was_open, 1400)] {
-                cx.background_executor().timer(Duration::from_millis(wait)).await;
-                let _ = this.update_in(cx, |this, window, cx| this.show_stage(open, window, cx));
-            }
+            cx.background_executor().timer(motion.travel).await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                if !this.quiet_preview(cx) {
+                    this.stage_to(open, window, cx);
+                }
+            });
+            cx.background_executor().timer(Duration::from_millis(if open { opened } else { shut }) + motion.slow).await;
+            let _ = this.update_in(cx, |this, window, cx| this.turn_stage(window, cx));
         }));
     }
 
