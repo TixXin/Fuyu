@@ -7,7 +7,7 @@ use windows::{
             WIN32_ERROR,
         },
         System::Registry::{
-            HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ,
+            HKEY_CURRENT_USER, REG_SZ, RRF_NOEXPAND, RRF_RT_REG_BINARY, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ,
             RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
         },
     },
@@ -81,7 +81,7 @@ impl Registry for WindowsRegistry {
     fn read_string(&self, key: Key, name: &str) -> io::Result<Option<String>> {
         let subkey = HSTRING::from(self.subkey(key));
         let value_name = HSTRING::from(name);
-        let flags = RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ;
+        let flags = RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND;
         let mut bytes = 0u32;
         let query = unsafe {
             RegGetValueW(
