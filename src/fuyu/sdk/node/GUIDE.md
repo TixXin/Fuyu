@@ -643,6 +643,24 @@ icon = "hash"
 
 Windows 忽略 `mac_menu_item` 和 `mac_menu_anchor`，仍可用普通命令。`in_tray` 单独控制托盘菜单。菜单栏点击不需要绑定快捷键。要给命令加默认快捷键用 `key`，Mac 优先用 `mac_key`。用户自己设的键优先。
 
+### 插件自己把组件放上桌面、拿下来
+
+`fuyu.uses` 里写 `island/v1`，`points` 里声明 `widget/v2`。在按钮的 `act` 里调。
+
+```ts
+const island = cx.service(IslandV1)
+cx.run(island.add_widget({ widget: 'cups' }), card => ({ added: card.instance }), e => ({ failed: String(e) }))
+cx.run(island.list_widgets(), cards => ({ cards }), e => ({ failed: String(e) }))
+cx.run(island.remove_widget({ instance: 'desktop/3' }), () => ({ removed: true }), e => ({ failed: String(e) }))
+```
+
+- 只看得到、动得了自己的组件。`instance` 和组件画面里的实例名是同一个。`configured` 为真表示卡上有改过的设置。
+- 增加和移除要用户刚点过，否则回 `unsupported`。有设置的卡，移除前浮屿弹窗问用户，不同意回 `cancelled`。超时后用户再点同意仍会移除。
+- 总开关关着时增加回 `not-ready`，满 48 张回 `too-large`，正在问用户时回 `busy`。首页卡片不归它管，没有变化事件。
+- 测试里用 `host.serve(IslandV1, { list_widgets, add_widget, remove_widget })` 自己写假实现。
+
+`island/v1` lets a plugin list, add and remove its own desktop cards. Adding and removing need a user press.
+
 ### 投递和回执
 
 - 在 `fuyu.commands` 的命令里写 `accepts: ["text", "files", "image", "url"]`。只写支持的种类。发送方先调 `cx.service(IntentsV1).find({ kind, count })`。选中后把原样的 `target` 和 `payload` 传给 `dispatch`。一次查询只投一个目标。接收方用 `command(state, name, cx)` 读 `cx.value`。图片用 `cx.run(cx.blobs.read({ blob: cx.value.image }), onRead)` 读，不要释放借来的图片。

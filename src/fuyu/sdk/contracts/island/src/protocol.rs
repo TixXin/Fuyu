@@ -2,7 +2,10 @@ use std::sync::Arc;
 
 use fuyu_api::{BoxFuture, Caller, Contract, Failure, Out, Shared, Signal, Wire, service};
 
-use crate::{CloseWindow, Hold, Open, OpenInstance, OpenWindow, Settings, Stay, UpdateWindow, WindowInfo};
+use crate::{
+    AddWidget, CloseWindow, DesktopWidget, Hold, Open, OpenInstance, OpenWindow, RemoveWidget, Settings, Stay,
+    UpdateWindow, WindowInfo,
+};
 
 type Answer<'a, T = ()> = BoxFuture<'a, Result<T, Failure>>;
 
@@ -17,6 +20,9 @@ service! {
         async fn stay(Stay) -> ();
         async fn update_window(UpdateWindow) -> ();
         async fn windows(()) -> Vec<WindowInfo>;
+        async fn list_widgets(()) -> Vec<DesktopWidget>;
+        async fn add_widget(AddWidget) -> DesktopWidget;
+        async fn remove_widget(RemoveWidget) -> ();
         event window_changed -> WindowInfo;
     }
 }
@@ -33,6 +39,20 @@ pub trait WindowHost: Shared + 'static {
     fn windows(&self, caller: Caller, request: ()) -> Answer<'_, Vec<WindowInfo>>;
     /// 按调用者分别发送窗口状态。
     fn window_changed(&self, caller: Caller, out: Out<WindowInfo>) -> Answer<'static>;
+    /// 主程序提供的桌面组件管理器。
+    fn widget_host(&self) -> Option<&dyn WidgetHost> {
+        None
+    }
+}
+
+/// 桌面组件卡由界面线程管理。调用者身份和用户操作标记由主程序传入。
+pub trait WidgetHost: Shared + 'static {
+    /// 只列该调用者自己的卡。
+    fn list_widgets(&self, caller: Caller, request: ()) -> Answer<'_, Vec<DesktopWidget>>;
+    /// 添加一张自己的卡。只有用户操作才能添加。
+    fn add_widget(&self, caller: Caller, request: AddWidget) -> Answer<'_, DesktopWidget>;
+    /// 移除自己的一张卡。只有用户操作才能移除，卡上有设置时先问用户。
+    fn remove_widget(&self, caller: Caller, request: RemoveWidget) -> Answer<'_>;
 }
 
 /// 主程序提供的岛和窗口服务。
@@ -73,6 +93,24 @@ pub trait Island: Shared + 'static {
     /// 只列自己的窗口，包含暂时隐藏的。
     fn windows(&self, caller: Caller, request: ()) -> Answer<'_, Vec<WindowInfo>> {
         self.window_host().map_or_else(unsupported, |host| host.windows(caller, request))
+    }
+
+    /// 只列自己的桌面组件卡。
+    fn list_widgets(&self, caller: Caller, request: ()) -> Answer<'_, Vec<DesktopWidget>> {
+        let host = self.window_host().and_then(WindowHost::widget_host);
+        host.map_or_else(unsupported, |host| host.list_widgets(caller, request))
+    }
+
+    /// 把自己的一个组件放到桌面上。只有用户操作才能添加。
+    fn add_widget(&self, caller: Caller, request: AddWidget) -> Answer<'_, DesktopWidget> {
+        let host = self.window_host().and_then(WindowHost::widget_host);
+        host.map_or_else(unsupported, |host| host.add_widget(caller, request))
+    }
+
+    /// 从桌面移除自己的一张卡。只有用户操作才能移除。
+    fn remove_widget(&self, caller: Caller, request: RemoveWidget) -> Answer<'_> {
+        let host = self.window_host().and_then(WindowHost::widget_host);
+        host.map_or_else(unsupported, |host| host.remove_widget(caller, request))
     }
 }
 
@@ -127,6 +165,9 @@ macro_rules! shared {
             stay(Stay) -> ();
             update_window(UpdateWindow) -> ();
             windows(()) -> Vec<WindowInfo>;
+            list_widgets(()) -> Vec<DesktopWidget>;
+            add_widget(AddWidget) -> DesktopWidget;
+            remove_widget(RemoveWidget) -> ();
         }
     };
 }

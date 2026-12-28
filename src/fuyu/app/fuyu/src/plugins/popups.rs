@@ -21,7 +21,7 @@ use app_shell_ui::{Popup, PopupDeed, PopupHost, Stays, taskbar::{Strip, StripHos
 use app_system_base::flow::PerPlugin;
 use fuyu_api::{BoxFuture, Caller, Closed, Failure, Out, Point, PointEntry};
 use fuyu_contracts_island::{
-    CloseWindow, EdgeWindow, OpenInstance, UpdateWindow, WindowAt as AskedAt, WindowBounds, WindowHost, WindowInfo, WindowKind,
+    CloseWindow, EdgeWindow, OpenInstance, UpdateWindow, WidgetHost, WindowAt as AskedAt, WindowBounds, WindowHost, WindowInfo, WindowKind,
 };
 use futures::{StreamExt, channel::{mpsc, oneshot}};
 use gpui::{
@@ -40,7 +40,7 @@ const KEPT: Duration = Duration::from_secs(60);
 
 type Keep = Rc<dyn Fn(Put, &mut App)>;
 pub type Put = BTreeMap<String, (i32, i32)>;
-type Answer<T> = oneshot::Sender<Result<T, Failure>>;
+pub(super) type Answer<T> = oneshot::Sender<Result<T, Failure>>;
 type Order = Box<dyn FnOnce(&Bridge, &mut App) + Send>;
 
 #[derive(Default)]
@@ -54,7 +54,7 @@ pub(super) struct Places {
     opened_quietly: RefCell<BTreeMap<String, VecDeque<Instant>>>,
 }
 
-struct Orders {
+pub(super) struct Orders {
     sender: mpsc::UnboundedSender<Order>,
     changes: PerPlugin<WindowInfo>,
 }
@@ -72,7 +72,7 @@ fn busy() -> Failure {
 }
 
 impl Orders {
-    fn ask<T: Send + 'static>(
+    pub(super) fn ask<T: Send + 'static>(
         &self, caller: Caller, work: impl FnOnce(&Bridge, &str, &mut App, Answer<T>) + Send + 'static,
     ) -> BoxFuture<'static, Result<T, Failure>> {
         let sender = self.sender.clone();
@@ -91,6 +91,10 @@ impl Orders {
 }
 
 impl WindowHost for Orders {
+    fn widget_host(&self) -> Option<&dyn WidgetHost> {
+        Some(self)
+    }
+
     fn open_window(&self, caller: Caller, request: OpenInstance) -> BoxFuture<'_, Result<(), Failure>> {
         let by_user = caller.by_user;
         self.ask(caller, move |bridge, plugin, cx, send| {
