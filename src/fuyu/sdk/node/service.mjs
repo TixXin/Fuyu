@@ -6,6 +6,24 @@ const route = ({ service, signal, kind }) => ({ service, signal, kind })
 const cause = during => during === undefined ? {} : { during }
 const maxOutputBytes = 3 * (4 << 20)
 const maxWaiting = 64
+const customName = /^@[a-z0-9][a-z0-9-]{0,63}\/[a-z0-9][a-z0-9-]{0,63}\/v[1-9][0-9]*$/
+const nothing = (spec, value) => spec === 'json' && value === undefined ? null : value
+
+export function defineService(name, { methods = {}, states = {}, events = {} } = {}) {
+  if (typeof name !== 'string' || !customName.test(name)) throw TypeError('Expected a service name like @author/name/v1')
+  const map = (source, build) => Object.fromEntries(Object.entries(source).map(([key, options]) => [key, build(key, options)]))
+  const signals = (source, kind) => map(source, (signal, { param = false }) =>
+    ({ service: name, signal, kind, input: param ? 'json' : '()', output: 'json' }))
+  return {
+    name,
+    methods: map(methods, (method, { stream = false, budgetMs = 30000 }) => {
+      if (!Number.isInteger(budgetMs) || budgetMs < 1 || budgetMs > 0xffffffff) throw TypeError('Bad budgetMs: ' + method)
+      return { input: 'json', output: 'json', stream, budget_ms: budgetMs }
+    }),
+    states: signals(states, 'state'),
+    events: signals(events, 'event')
+  }
+}
 
 function collect(job, body) {
   const parts = job.parts ??= { count: 0 }
@@ -75,7 +93,7 @@ export class Services {
     const done = value => {
       if (!active()) return
       try {
-        const answer = spec.stream ? null : encode(spec.output, value)
+        const answer = spec.stream ? null : encode(spec.output, nothing(spec.output, value))
         this.send({ done: { id, body: answer } })
         this.#serving.delete(id)
       } catch (e) { reject(e) }
@@ -112,7 +130,7 @@ export class Services {
       if (spec.stream && typeof onPart !== 'function') throw error('bad-params', 'Expected onPart for a stream')
       const id = ++this.#next
       let body
-      try { body = encode(spec.input, input) }
+      try { body = encode(spec.input, nothing(spec.input, input)) }
       catch (e) { throw error('bad-params', e.message) }
       const abort = (reason = cancelled()) => {
         if (!this.#pending.has(id)) return

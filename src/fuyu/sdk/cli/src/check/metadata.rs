@@ -8,6 +8,7 @@ use super::{Document, Report};
 use crate::{docs::known_service, manifest_of, new::slug, problems};
 
 const LIST: &str = "运行 fuyu plugin docs 查名字和版本 / use fuyu plugin docs to check names and versions";
+const SERVICE: &str = "内置服务用 fuyu plugin docs 查，自定义服务写成 @作者/名字/v1 / use fuyu plugin docs for built-in services, write custom ones as @author/name/v1";
 const WORDS: &str = "补齐中英文字 / supply non-empty { zh = \"中文\", en = \"English\" }";
 const ID: &str = "使用 @作者/包名，每段最多 64 位 / use @author/name with lowercase letters, digits and hyphens";
 const ICON: &str = "把图标放进 assets/ 并改成相对路径 / add an icon under assets/ and use its relative path";
@@ -25,13 +26,22 @@ fn translated(doc: &Document, report: &mut Report, path: &str, value: &Value) {
     }
 }
 
+fn custom_service(id: &str) -> bool {
+    id.strip_prefix('@').and_then(|rest| rest.rsplit_once("/v")).is_some_and(|(owner, version)| {
+        owner.split_once('/').is_some_and(|(author, name)| slug(author) && slug(name))
+            && !version.starts_with('0')
+            && !version.is_empty()
+            && version.bytes().all(|byte| byte.is_ascii_digit())
+    })
+}
+
 fn services(doc: &Document, report: &mut Report, fields: &Value) {
     for key in ["uses", "provides"] {
         let mut seen = BTreeSet::new();
         for (index, value) in fields[key].as_array().into_iter().flatten().enumerate() {
             let path = format!("{key}.{index}");
-            if !value.as_str().is_some_and(known_service) {
-                doc.issue(report, &path, format!("{key} 中没有这个服务 / unknown service: {value}"), LIST);
+            if !value.as_str().is_some_and(|id| known_service(id) || custom_service(id)) {
+                doc.issue(report, &path, format!("{key} 中没有这个服务 / unknown service: {value}"), SERVICE);
             } else if !seen.insert(value.as_str()) {
                 doc.issue(report, &path, format!("{key} 重复 / duplicate: {value}"), "只留一项 / keep one entry");
             }
