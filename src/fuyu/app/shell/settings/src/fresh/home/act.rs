@@ -169,7 +169,7 @@ impl FreshSettings {
         let Some(acting) = self.stage.acting.take() else { return };
         self.show_peek(false, window, cx);
         self.show_shown(None, window, cx);
-        self.show_stage(acting.was_open, window, cx);
+        self.stage_to(acting.was_open, window, cx);
         cx.notify();
     }
 
@@ -220,7 +220,7 @@ impl FreshSettings {
         match step {
             Fold | Open => {
                 self.show_peek(false, window, cx);
-                self.show_stage(step == Open, window, cx);
+                self.stage_to(step == Open, window, cx);
             }
             Peek => self.show_peek(true, window, cx),
             Turn => {

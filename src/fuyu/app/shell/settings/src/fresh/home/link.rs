@@ -117,7 +117,7 @@ impl FreshSettings {
         }, |_, (), _, _| {}).absolute().inset_0()
     }
 
-    pub fn set_stage_open(&self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn set_stage_open(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.show_stage(open, window, cx);
     }
 

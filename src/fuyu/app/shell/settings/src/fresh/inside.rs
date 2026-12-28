@@ -81,7 +81,7 @@ impl FreshSettings {
             })
     }
 
-    pub(super) fn deep_head(&self, title: SharedString, tip: SharedString, theme: &Theme, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn deep_head(&self, title: SharedString, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let this = cx.weak_entity();
         let to = pages::tab_of(&self.at).to_owned();
         let above = pages::title(&to, &[], theme.lang, &self.panels.layout);
@@ -91,7 +91,6 @@ impl FreshSettings {
                 let _ = this.update(cx, |this, cx| this.enter(to.clone().into(), window, cx));
             }))
             .child(Text::plain("title", title).size(Size::S).bold(true))
-            .child(div().flex_1().min_w_0().child(Text::plain("tip", tip).size(Size::S).paint(Tone::Dim).lines(1)))
             .into_any_element()
     }
 }

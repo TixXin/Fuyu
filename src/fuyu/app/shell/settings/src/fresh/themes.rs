@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use app_kit::{
-    Lang, Look, Size, Spec, Theme, Tone,
+    Lang, Look, Size, Spec, Theme,
     button::Button,
     look_card::{Colors, LookCard, LookWall, Pane},
     side_shell::SideShell,
@@ -14,12 +14,6 @@ use gpui::{AnyElement, App, Context, Hsla, InteractiveElement, IntoElement, Pare
 use super::{FreshSettings, pages, kept::read, undo::UndoOf};
 use crate::{Source, Word, look::{FADES, MATERIALS}, row::{Say, say}};
 
-const FADE_TIP: Say = ("靠屏幕边的一头是实的，往外慢慢透出后面", "Solid at the screen edge, and shows more of what is behind further out");
-const LEAD: Say = ("展开后的材质，没单独设过的都跟着它", "Used when open, and by the others unless set on their own");
-const PEEK_FOLLOWS: Say = ("小卡片现在跟展开后一样", "The small card is the same as when open");
-const PEEK_OWN: Say = ("小卡片单独设置中，选跟展开后一样的就改回去", "The small card has its own. Pick the open one to follow again");
-const CLOSED_FOLLOWS: Say = ("收起时跟展开后一样，带刘海的屏幕固定纯黑", "Closed is the same as when open. Always black on a notch screen");
-const CLOSED_OWN: Say = ("收起时单独设置中，带刘海的屏幕固定纯黑", "Closed has its own. Always black on a notch screen");
 const LIGHT: u32 = 0xf2_f2f5;
 const USUAL: Colors = Colors { base: 0x03_0303, accent: 0x74_d6ff };
 
@@ -162,10 +156,12 @@ impl FreshSettings {
 
     fn change_side(&mut self, side: Side, window: &mut Window, cx: &mut Context<Self>) {
         self.stage.side = side;
-        self.show_stage(side == Side::Open, window, cx);
-        if side == Side::Peek {
-            self.show_stage_peek(window, cx);
+        match self.at.as_ref() {
+            pages::BAR if side == Side::Open => self.go(pages::OPEN_PANEL.into(), window, cx),
+            pages::OPEN_PANEL if side == Side::Closed => self.go(pages::BAR.into(), window, cx),
+            _ => self.turn_stage(window, cx),
         }
+        self.reload(cx);
         cx.notify();
     }
 
@@ -233,26 +229,23 @@ impl FreshSettings {
 
     pub(super) fn themes(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
-        let look = &self.known.look.shown;
-        let is_worn = PRESETS.iter().any(|preset| look.wears(preset));
-        let is_faded = FadePreset::ALL.into_iter().any(|preset| look.fades_like(preset));
         let parts = [
-            (pages::MATERIAL, Word::Materials, self.material_tip(lang)),
-            (pages::COLORS, Word::Themes, if is_worn { Word::ThemesTip } else { Word::ThemesOwn }.shared(lang)),
-            (pages::FADE, Word::TabFade, if is_faded { say(FADE_TIP, lang) } else { Word::ThemesOwn.shared(lang) }),
+            (pages::MATERIAL, Word::Materials),
+            (pages::COLORS, Word::Themes),
+            (pages::FADE, Word::TabFade),
         ];
         let is_deep = pages::is_deep(&self.at);
         let most = if is_deep { PRESETS.len() } else { columns(window).into() };
-        let parts = parts.into_iter().filter(|(page, ..)| !is_deep || self.at == *page).map(|(page, title, tip)| {
+        let parts = parts.into_iter().filter(|(page, ..)| !is_deep || self.at == *page).map(|(page, title)| {
             let wall = match page {
                 pages::MATERIAL => self.materials(theme, window, cx),
                 pages::COLORS => self.colors(most, theme, window, cx).into_any_element(),
                 _ => self.fades(theme, window, cx).into_any_element(),
             };
             let title = title.shared(lang);
-            let head = if is_deep { self.deep_head(title, tip, theme, cx) } else {
+            let head = if is_deep { self.deep_head(title, theme, cx) } else {
                 let more = self.more(page, &title, lang, cx);
-                head(page, title, tip, more, theme).into_any_element()
+                head(page, title, more, theme).into_any_element()
             };
             div().w_full().flex().flex_col().gap(theme.space(Size::Xs)).child(head).child(wall)
         });
@@ -290,7 +283,7 @@ impl FreshSettings {
     fn materials(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> AnyElement {
         let colors = island_colors(&self.known.look.shown, theme);
         let lang = theme.lang;
-        let side = self.stage.side;
+        let side = self.side_shown();
         let look = &self.known.look.shown;
         let own = side.own(look);
         let now = own.unwrap_or_else(|| look.material());
@@ -310,39 +303,26 @@ impl FreshSettings {
         wall.into_any_element()
     }
 
-    fn material_tip(&self, lang: Lang) -> SharedString {
-        let side = self.stage.side;
-        let has_own = side.own(&self.known.look.shown).is_some();
-        say(match (side, has_own) {
-            (Side::Open, _) => LEAD,
-            (Side::Peek, false) => PEEK_FOLLOWS,
-            (Side::Peek, true) => PEEK_OWN,
-            (Side::Closed, false) => CLOSED_FOLLOWS,
-            (Side::Closed, true) => CLOSED_OWN,
-        }, lang)
-    }
-
     pub(super) fn side_pill(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let this = cx.weak_entity();
-        let side = self.stage.side;
+        let side = self.side_shown();
         let mut pill = TabPill::new("material-side", Word::Materials.shared(lang)).icons(false).small();
         for (one, id, name) in Side::ALL {
+            if one == Side::Peek && !self.has_peek() {
+                continue;
+            }
             pill = pill.tab(id, say(name, lang), "circle");
             if one == side {
                 pill = pill.picked(id);
             }
         }
-        let pill = pill.on_pick(move |picked, window, cx| {
+        pill.on_pick(move |picked, window, cx| {
             let found = Side::ALL.into_iter().find(|(_, id, _)| picked.as_ref() == *id);
             if let Some((side, ..)) = found {
                 let _ = this.update(cx, |this, cx| this.change_side(side, window, cx));
             }
-        });
-        div().flex().items_center().gap(theme.space(Size::S)).pl(theme.space(Size::M))
-            .child(Text::plain("side-label", Word::Materials.shared(lang)).size(Size::S).paint(Tone::Dim))
-            .child(pill)
-            .into_any_element()
+        }).into_any_element()
     }
 }
 
@@ -351,9 +331,9 @@ pub(super) fn island_colors(look: &LookSettings, theme: &Theme) -> Colors {
     Colors { base: look.base.unwrap_or(usual), accent: look.accent.unwrap_or(USUAL.accent) }
 }
 
-pub(super) fn head(id: &'static str, title: SharedString, tip: SharedString, more: Button, theme: &Theme) -> impl IntoElement {
+pub(super) fn head(id: &'static str, title: SharedString, more: Button, theme: &Theme) -> impl IntoElement {
     div().id(id).w_full().min_h(theme.control_height(Size::S)).flex().items_center().gap(theme.space(Size::M)).px(theme.space(Size::Xs))
         .child(Text::plain("title", title).size(Size::S).bold(true))
-        .child(div().flex_1().min_w_0().child(Text::plain("tip", tip).size(Size::S).paint(Tone::Dim).lines(1)))
+        .child(div().flex_1())
         .child(div().flex_none().child(more))
 }

@@ -156,8 +156,7 @@ impl FreshSettings {
         let lang = theme.lang;
         let title = Word::TabsTitle.shared(lang);
         let head = div().w_full().min_w_0().min_h(theme.control_height(Size::M)).flex().items_center().gap(theme.space(Size::S))
-            .child(div().id("tabs-title").role(Role::Heading).aria_label(title.clone()).flex_none().child(Text::plain("title", title).size(Size::L).bold(true)))
-            .child(div().flex_1().min_w_0().pl(theme.space(Size::S)).child(Text::plain("tip", Word::TabsTip.shared(lang)).size(Size::S).paint(Tone::Dim).lines(1)));
+            .child(div().id("tabs-title").role(Role::Heading).aria_label(title.clone()).flex_none().child(Text::plain("title", title).size(Size::L).bold(true)));
         div().w_full().min_w_0().flex().flex_col().gap(theme.space(Size::S)).child(head).child(self.stage.tabs.order.clone()).into_any_element()
     }
 }

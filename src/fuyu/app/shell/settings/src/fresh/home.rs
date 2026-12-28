@@ -3,7 +3,6 @@ mod board;
 mod edit;
 mod idle;
 mod link;
-mod live;
 mod panel;
 mod pull;
 mod save;
@@ -24,7 +23,7 @@ use app_kit::{
     unit,
 };
 use app_shell_native::wallpaper::{self, Picture};
-use app_shell_core::{bar::items::Placement, open::dim::SeeThrough, settings::{IslandSettings, Material}};
+use app_shell_core::{bar::items::Placement, open::dim::SeeThrough, settings::{IslandSettings, Material}, open::collapse::Trigger};
 use app_shell_ui::{Backing, BarFrame, Island, material_picture};
 use gpui::{
     AnyElement, App, AppContext, Bounds, Context, Entity, ImageFrame, InteractiveElement, IntoElement,
@@ -32,7 +31,7 @@ use gpui::{
     canvas, prelude::FluentBuilder, div, px,
 };
 
-use super::{FreshSettings, pages, undo::KEYS as UNDO_KEYS};
+use super::{themes, FreshSettings, pages, undo::KEYS as UNDO_KEYS};
 use self::{board::Board, edit::Drag, save::{Feedback, Undo}};
 use crate::Word;
 
@@ -70,7 +69,7 @@ pub(super) struct Stage {
     acting: Option<act::Acting>,
     pulling: Option<pull::Pulling>,
     pub(super) stays: bool,
-    pub(super) side: super::themes::Side,
+    pub(super) side: themes::Side,
     drawn_open: bool,
     idle: Vec<String>,
 }
@@ -146,7 +145,7 @@ impl Stage {
             acting: None,
             pulling: None,
             stays: false,
-            side: super::themes::Side::default(),
+            side: themes::Side::default(),
             drawn_open: false,
             idle: Vec::new(),
         }
@@ -201,7 +200,7 @@ impl FreshSettings {
         let drawn = island.clone();
         let seen = SeeThrough { idle: None, island: 1.0, ..self.picture_look().see_through() };
         let mist = self.stage.mist(island.read(cx).picture_material());
-        let has_sides = matches!(self.at.as_ref(), crate::pages::LOOK | pages::MATERIAL);
+        let has_sides = self.has_sides();
         if has_sides {
             card = card.above(self.side_pill(theme, cx));
         }
@@ -223,28 +222,22 @@ impl FreshSettings {
         });
         let Some(at) = island.read(cx).outline_drawn() else { return card };
         let card = self.link_desk(card, theme, window, cx);
-        let word = if is_open { Word::StagePressToClose } else { Word::StagePressToOpen };
         let is_sizing = matches!(self.at.as_ref(), pages::BAR | pages::OPEN_PANEL);
         let caption = if let Some(tried) = self.tried {
-            tried.name(lang)
-        } else if is_sizing {
-            format!("{} · {} · {}", self.size_said(is_open, at, cx), Word::StagePull.text(lang), word.text(lang)).into()
+            Some(tried.name(lang))
         } else {
-            word.shared(lang)
+            is_sizing.then(|| format!("{} · {}", self.size_said(is_open, at, cx), Word::StagePull.text(lang)).into())
         };
-        let (pressed, pulled) = (cx.weak_entity(), cx.weak_entity());
         let is_telling = self.tried.is_some() || self.stage.pulling.is_some();
-        let card = if is_open && self.stage_listens() {
-            card
-        } else {
-            card.hint(caption, is_telling).spot(at, word.shared(lang), move |window, cx| {
-                let _ = pressed.update(cx, |this, cx| this.turn_island(!is_open, window, cx));
-            })
+        let card = match caption {
+            Some(caption) => card.hint(caption, is_telling),
+            None => card,
         };
         let is_middle = (at.center().x - self.stage.desk_at.get().size.width * 0.5).abs() < px(3.0);
         if !is_sizing || self.stage.is_vertical() || !is_middle {
             return card;
         }
+        let pulled = cx.weak_entity();
         card.pulls(at, move |pull, window, cx| {
             let _ = pulled.update(cx, |this, cx| this.pull(pull, window, cx));
         })
@@ -260,22 +253,33 @@ impl FreshSettings {
         }
     }
 
-    fn turn_island(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
-        match self.at.as_ref() {
-            pages::BAR if open => self.go(pages::OPEN_PANEL.into(), window, cx),
-            pages::OPEN_PANEL if !open => self.go(pages::BAR.into(), window, cx),
-            _ => self.show_stage(open, window, cx),
+    pub(super) fn side_shown(&self) -> themes::Side {
+        match (self.at.as_ref(), self.stage.side) {
+            (pages::BAR, _) => themes::Side::Closed,
+            (pages::OPEN_PANEL, _) => themes::Side::Open,
+            (_, themes::Side::Peek) if !self.has_peek() => themes::Side::Open,
+            (_, side) => side,
         }
     }
 
+    pub(super) fn has_peek(&self) -> bool {
+        self.known.island.trigger == Trigger::Preview && !matches!(self.at.as_ref(), pages::BAR | pages::OPEN_PANEL)
+    }
+
+    pub(super) fn has_sides(&self) -> bool {
+        pages::is_tab(&self.at) && pages::tab_of(&self.at) != pages::DEMO
+    }
+
     pub(super) fn turn_stage(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let open = match self.at.as_ref() {
-            pages::OPEN_PANEL => true,
-            pages::BAR | pages::PLACE | pages::DEMO => false,
-            page if pages::is_tab(page) && !self.stage.stays => true,
-            _ => return,
-        };
-        self.show_stage(open, window, cx);
+        if pages::tab_of(&self.at) == pages::DEMO {
+            self.stage_to(false, window, cx);
+        } else if pages::is_tab(&self.at) || self.at == pages::OPEN_PANEL || self.at == pages::BAR {
+            let side = self.side_shown();
+            self.stage_to(side == themes::Side::Open, window, cx);
+            if side == themes::Side::Peek {
+                self.show_stage_peek(window, cx);
+            }
+        }
     }
 
     pub(super) fn show_stage_peek(&self, window: &mut Window, cx: &mut Context<Self>) {
@@ -284,7 +288,12 @@ impl FreshSettings {
         }
     }
 
-    pub(super) fn show_stage(&self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn show_stage(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.stage.side = if open { themes::Side::Open } else { themes::Side::Closed };
+        self.stage_to(open, window, cx);
+    }
+
+    pub(super) fn stage_to(&self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(island) = &self.stage.island {
             island.update(cx, |island, cx| {
                 island.show_picture_peek(false, window, cx);
@@ -296,7 +305,7 @@ impl FreshSettings {
     fn tab_row(&self, theme: &Theme, cx: &Context<Self>) -> impl FnOnce(f32, &mut Window, &mut App) -> AnyElement + 'static {
         let lang = theme.lang;
         let this = cx.weak_entity();
-        let is_open = self.stage.is_open(cx);
+        let is_open = self.side_shown() == themes::Side::Open;
         let picked: SharedString = match self.at.as_ref() {
             pages::OPEN_PANEL => pages::BAR.into(),
             page => pages::tab_of(page).to_owned().into(),
@@ -377,7 +386,7 @@ impl FreshSettings {
             });
         let desk = div().relative().flex_none().px(unit(SideShell::INSET))
             .pt(unit(if sheet < LOW { 12.0 } else { 24.0 }))
-            .child(div().relative().w_full().max_w(unit(WIDEST)).mx_auto().child(card).child(self.landing_watch(window, cx)).children(self.pointer_watch()).children(self.stage.acting.as_ref().map(|acting| acting.drawn(theme.lang)))).child(wheel);
+            .child(div().relative().w_full().max_w(unit(WIDEST)).mx_auto().child(card).child(self.landing_watch(window, cx)).children(self.stage.acting.as_ref().map(|acting| acting.drawn(theme.lang)))).child(wheel);
         let bottom = if sheet < LOW { theme.space(Size::M) } else { unit(SideShell::INSET) };
         let (above, along) = if sheet < LOW { (None, Some(desk)) } else { (Some(desk), None) };
         let editor = div().id("home-items").when(along.is_none(), |made| made.mt(theme.space(Size::S))).flex_1().min_h_0().w_full()

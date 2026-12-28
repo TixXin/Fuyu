@@ -127,6 +127,12 @@ impl FreshSettings {
         for section in &mut sections {
             self.tidy_plugins(section, lang);
         }
+        if pages::is_tab(&self.at) {
+            for section in &mut sections {
+                section.hint = SharedString::default();
+                section.fields.iter_mut().for_each(|field| field.help = SharedString::default());
+            }
+        }
         if self.at == old::WINGS && !crate::wings::is_on(&self.known.wings) && let Some(section) = sections.first_mut() {
             section.hint = Word::WingsOffHint.text(lang).replace("{}", &self.known.facts.pages.len().to_string()).into();
         }

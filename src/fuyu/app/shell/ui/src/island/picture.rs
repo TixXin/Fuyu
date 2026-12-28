@@ -21,8 +21,6 @@ const WHOLE: f32 = 1080.0;
 const SMALLEST: f32 = 0.5;
 const LEAST: f32 = 0.15;
 const AIR: (f32, f32) = (56.0, 20.0);
-const CLOSE_AT: (f32, f32) = (28.0, 22.0);
-const CLOSE_REACH: f32 = 18.0;
 
 #[derive(Default)]
 pub(super) struct Picture {
@@ -364,38 +362,6 @@ impl Island {
     pub(super) fn in_window(&self, (x, y): (f64, f64)) -> (f64, f64) {
         let origin = self.picture.as_ref().map(|picture| picture.at.get()).unwrap_or_default();
         (x + f64::from(f32::from(origin.x)), y + f64::from(f32::from(origin.y)))
-    }
-
-    pub fn point_picture(&mut self, at: Option<Point<Pixels>>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(picture) = &self.picture else { return };
-        let origin = picture.at.get();
-        let spot = at.map(|at| (f64::from(f32::from(at.x - origin.x)), f64::from(f32::from(at.y - origin.y))));
-        if spot != self.spot {
-            self.pointer_moved(spot, window, cx);
-        }
-    }
-
-    pub fn press_picture(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(picture) = &self.picture else { return };
-        let (origin, high) = (picture.at.get(), picture.size.1);
-        let at = at - origin;
-        let Some(drawn) = self.outline_drawn() else { return };
-        if f32::from(at.y) >= high {
-            return;
-        }
-        if !self.is_open() {
-            if drawn.contains(&at) {
-                self.unfold(OpenedBy::Click, window, cx);
-            }
-            return;
-        }
-        let one = f32::from(drawn.size.width) / self.picture_size().width.max(1.0) as f32;
-        let close = point(drawn.right() - px(one * CLOSE_AT.0), drawn.top() + px(one * CLOSE_AT.1));
-        let reach = px(one * CLOSE_REACH);
-        let on_close = (at.x - close.x).abs() <= reach && (at.y - close.y).abs() <= reach;
-        if on_close || (!drawn.contains(&at) && self.collapse_rules().on_blur()) {
-            self.fold(window, cx);
-        }
     }
 
     pub(super) fn picture_anchor(&self) -> Option<impl IntoElement + use<>> {
