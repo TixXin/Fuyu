@@ -69,6 +69,49 @@ fn a_new_click_during_the_first_read_stops_the_old_write() {
 }
 
 #[test]
+fn a_queued_target_is_not_a_confirmed_value_for_the_next_click() {
+    let (saves, item) = setup(Some(Off));
+    let enable = saves.begin(Off, true);
+    let cancel = saves.begin_after(&enable, false).unwrap();
+    *lock(&item.value) = Some(On);
+    let reply = saves.save(&cancel);
+    assert_eq!((reply.result, reply.now), (Changed, Some(On)));
+    assert_eq!(saves.save(&enable).result, Superseded);
+    assert!(lock(&item.writes).is_empty());
+}
+
+#[test]
+fn a_reversal_rechecks_the_system_even_after_a_confirmed_write() {
+    for (later, outcome) in [(Some(Off), Unchanged), (Some(Blocked), Changed), (Some(Elsewhere), Changed), (None, Unread)] {
+        let (saves, item) = setup(Some(Off));
+        let enabled = saves.save(&saves.begin(Off, true));
+        assert_eq!(enabled.result, Saved);
+        let disable = saves.begin_after(&enabled.request, false).unwrap();
+        assert!(!saves.take(&enabled));
+        *lock(&item.value) = later;
+        let reply = saves.save(&disable);
+        assert_eq!((&reply.result, reply.now), (&outcome, later));
+        assert!(saves.take(&reply));
+        assert_eq!(*lock(&item.writes), [true]);
+    }
+}
+
+#[test]
+fn replacing_the_login_service_invalidates_the_whole_chain() {
+    let (saves, old) = setup(Some(Off));
+    let replacement = Arc::new(Item { value: Mutex::new(Some(On)), ..Item::default() });
+    let enabled = saves.save(&saves.begin(Off, true));
+    let cancel = saves.begin_after(&enabled.request, false).unwrap();
+    saves.install(replacement.clone());
+    assert!(saves.begin_after(&cancel, true).is_none());
+    assert!(!saves.take(&enabled));
+    assert_eq!(saves.save(&cancel).result, Superseded);
+    assert_eq!(*lock(&old.writes), [true]);
+    assert_eq!(*lock(&replacement.value), Some(On));
+    assert!(lock(&replacement.writes).is_empty());
+}
+
+#[test]
 fn only_a_confirmed_overlapping_write_can_move_the_original_for_an_ordinary_click() {
     for (read_back, later, strict, error, result) in [
         (On, On, false, None, Saved),
@@ -113,11 +156,14 @@ fn another_desk_or_a_reopened_window_cannot_replay_a_save_or_receipt() {
     let receipt = window.save(&request);
     drop(window);
     assert!(!other.is_current(&request));
+    assert!(other.begin_after(&request, false).is_none());
     assert_eq!(other.save(&request).result, Superseded);
     assert!(other.is_current(&independent));
     assert!(!other.take(&receipt));
     assert!(lock(&untouched.writes).is_empty());
+    assert!(saves.begin_after(&request, true).is_none());
     assert!(saves.take(&receipt));
+    assert!(saves.begin_after(&request, false).is_none());
     *lock(&item.value) = Some(Off);
     let again = saves.save(&request);
     assert!(!saves.take(&again));
