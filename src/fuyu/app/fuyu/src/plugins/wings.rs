@@ -44,6 +44,7 @@ struct Shown {
 pub(super) struct Wings {
     settings: RefCell<WingSettings>,
     sides: RefCell<HashMap<WingEdge, Entity<SideWing>>>,
+    selections: RefCell<HashMap<WingEdge, pending::Selection>>,
     shown: RefCell<HashMap<At, Shown>>,
     island_on: Cell<Option<WingEdge>>,
     keep: RefCell<Option<Keep>>,
@@ -89,13 +90,13 @@ impl WingHost for Beside {
             bridge.wings.shown.borrow_mut().insert(at, Shown { window, room: whole(size) });
             bridge.seen(page, true, cx);
         } else {
-            bridge.hide_wing_page(page, window, cx);
+            bridge.hide_wing_page(page, window, false, cx);
         }
     }
 
     fn window_lost(&self, page: &SharedString, window: AnyWindowHandle, cx: &mut App) {
         if let Some(bridge) = self.0.upgrade() {
-            bridge.hide_wing_page(page, window, cx);
+            bridge.hide_wing_page(page, window, true, cx);
         }
     }
 
@@ -197,10 +198,13 @@ impl Bridge {
     }
 
     pub(super) fn opens_in_a_wing(&self, page: &str, by_user: bool, cx: &mut App) -> bool {
-        let sides: Vec<_> = self.wings.sides.borrow().values().cloned().collect();
-        let Some(wing) = sides.into_iter().find(|wing| wing.read(cx).has(page)) else { return false };
-        let page = SharedString::from(page.to_owned());
-        wing.update(cx, |wing, cx| wing.open_page(&page, by_user, cx));
+        let target = self.wings.sides.borrow().iter()
+            .find(|(_, wing)| wing.read(cx).has(page))
+            .map(|(&edge, wing)| (edge, wing.clone()));
+        let Some((edge, wing)) = target else { return false };
+        if let Some(request) = self.wings.request(edge, &wing, page, by_user, cx) {
+            wing.update(cx, |wing, cx| wing.open_page(&request.page, request.keyboard, cx));
+        }
         true
     }
 
@@ -219,6 +223,7 @@ impl Bridge {
             };
             let there = self.wings.sides.borrow().get(&edge).cloned();
             if !on {
+                self.wings.selections.borrow_mut().remove(&edge);
                 if let Some(wing) = there {
                     wing.update(cx, |wing, cx| wing.set_settings(settings.clone(), false, cx));
                     self.wings.sides.borrow_mut().remove(&edge);
@@ -226,16 +231,17 @@ impl Bridge {
                 continue;
             }
             let wing = there.unwrap_or_else(|| {
-                let host = Rc::new(Beside(self.me.clone()));
-                let wing = cx.new(|cx| SideWing::new(edge, host, cx));
+                let wing = cx.new(|cx| SideWing::new(edge, self.wing_host(edge, cx), cx));
                 self.wings.sides.borrow_mut().insert(edge, wing.clone());
                 wing
             });
             let pages = docked(&entries, &self.tray_layout.borrow(), sides, edge);
             let buttons = self.wing_buttons(&kernel, &plugins);
             wing.update(cx, |wing, cx| {
+                self.wings.recheck(edge, cx.entity_id(), wing);
                 wing.set_pages(pages, buttons, cx);
                 wing.set_settings(settings.clone(), true, cx);
+                self.wings.recheck(edge, cx.entity_id(), wing);
             });
         }
     }
@@ -277,12 +283,13 @@ impl Bridge {
         div().id(SharedString::from(format!("wing-page {}", page.key))).size_full().overflow_y_scroll().child(made).into_any_element()
     }
 
-    fn hide_wing_page(&self, page: &str, window: AnyWindowHandle, cx: &mut App) {
+    fn hide_wing_page(&self, page: &str, window: AnyWindowHandle, lost: bool, cx: &mut App) {
         let Some(at) = At::of(Point::IslandPage, page) else { return };
         if self.wings.window_of(&at) != Some(window) {
             return;
         }
         self.wings.shown.borrow_mut().remove(&at);
+        self.wings.forget_report(page, window, lost);
         let owner = self.owners.borrow().get(&at).copied();
         match owner {
             Some(owner) if owner == window => {
@@ -306,8 +313,9 @@ impl Bridge {
     }
 
     pub(super) fn bind_window(&self, at: &At, window: AnyWindowHandle, cx: &mut App) {
-        if self.wings.window_of(at).is_some_and(|wing| wing != window) {
+        if let Some(wing) = self.wings.window_of(at).filter(|wing| *wing != window) {
             self.wings.shown.borrow_mut().remove(at);
+            self.wings.forget_report(&at.name(), wing, false);
         }
         let before = self.owners.borrow_mut().insert(at.clone(), window);
         if before.is_some_and(|before| before != window) {
@@ -322,6 +330,7 @@ impl Bridge {
 
 #[cfg(test)]
 mod layout_tests;
+mod pending;
 mod welcome;
 #[cfg(test)]
 mod window_loss;
