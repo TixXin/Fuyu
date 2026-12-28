@@ -1,4 +1,4 @@
-use app_shell_core::{open::session::OpenedBy, pages::layout::Dock};
+use app_shell_core::open::session::OpenedBy;
 use gpui::{App, Context, Window, WindowHandle};
 
 use super::{Bridge, HOME, Island, Welcome};
@@ -28,14 +28,7 @@ impl Bridge {
             return false;
         }
         let layout = self.tray_layout.borrow();
-        if layout.is_hidden(HOME) {
-            return false;
-        }
-        let sides = self.wing_sides();
-        let dock = layout.dock(HOME, sides);
-        dock == Dock::Top || !self.owners.borrow().keys().any(|at| {
-            self.wings.window_of(at).is_some() && layout.dock(&at.name(), sides) == dock
-        })
+        !layout.is_hidden(HOME) && !self.wing_busy_for_welcome(&layout, cx)
     }
 }
 

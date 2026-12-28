@@ -322,6 +322,7 @@ impl Bridge {
 
 #[cfg(test)]
 mod layout_tests;
+mod welcome;
 #[cfg(test)]
 mod window_loss;
 
