@@ -48,6 +48,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 pub use board::{Placed, most};
 pub use board::{AnswerOutcome, AnswerTicket};
+pub use board::TrailStamp;
 pub use cause::{WindowIdentity, WindowSource};
 pub use chosen::{Deputies, Hooked};
 pub use copy::Launched;
