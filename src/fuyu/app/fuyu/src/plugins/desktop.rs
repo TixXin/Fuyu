@@ -6,6 +6,7 @@ mod save;
 mod widgets;
 
 use std::{
+    path::PathBuf,
     rc::{Rc, Weak},
     sync::Arc,
 };
@@ -61,6 +62,16 @@ impl DesktopHost for Host {
     fn told(&self, deed: DesktopDeed, cx: &mut App) {
         if let Some(bridge) = self.0.upgrade() {
             bridge.desktop_told(deed, cx);
+        }
+    }
+
+    fn takes_files(&self, piece: &Piece, _: &App) -> bool {
+        self.0.upgrade().is_some_and(|bridge| bridge.card_takes(&on_desktop(&piece.id)))
+    }
+
+    fn files_dropped(&self, piece: &Piece, paths: Vec<PathBuf>, _: &mut App) {
+        if let Some(bridge) = self.0.upgrade() {
+            bridge.card_dropped(&on_desktop(&piece.id), paths);
         }
     }
 }

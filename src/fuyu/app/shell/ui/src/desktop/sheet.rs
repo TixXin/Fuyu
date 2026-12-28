@@ -14,7 +14,7 @@ use app_shell_core::{
     },
 };
 use gpui::{
-    AnyElement, Context, CursorStyle, DispatchPhase, Div, InteractiveElement, IntoElement,
+    AnyElement, Context, CursorStyle, DispatchPhase, Div, ExternalPaths, InteractiveElement, IntoElement,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Render, Role,
     StatefulInteractiveElement, Styled, WeakEntity, Window, canvas, div, prelude::FluentBuilder,
     px,
@@ -287,6 +287,7 @@ impl Render for Sheet {
                 .block_mouse_except_scroll()
                 .cursor_grabbing()
         };
+        let takes = self.shown.standing().is_none() && self.host.takes_files(&self.shown.piece, cx);
         let state = said(self.shown.standing(), theme.lang);
         let content = self.content(&theme, window, cx);
         let grips = self.grips(cx);
@@ -306,6 +307,13 @@ impl Render for Sheet {
             .capture_key_down(cx.listener(Self::key))
             .on_mouse_down(MouseButton::Left, press)
             .on_mouse_down(MouseButton::Right, cx.listener(Self::ask_menu))
+            .when(takes, |made| {
+                let accent = colors.accent;
+                made.drag_over::<ExternalPaths>(move |style, _, _, _| style.border_color(accent))
+                    .on_drop(cx.listener(|sheet, paths: &ExternalPaths, _, cx| {
+                        sheet.host.files_dropped(&sheet.shown.piece, paths.paths().to_vec(), cx);
+                    }))
+            })
             .child(content)
             .children(grips)
             .when(is_carried, |made| made.child(shield()))

@@ -701,3 +701,32 @@ fn the_cursor_stays_on_its_row_when_rows_come_and_go(cx: &mut TestAppContext) {
     cx.keys("enter");
     assert_eq!(log.take(), [Told::Event(ListEvent::Press { id: "r3".into(), at: 4 })]);
 }
+
+fn clicked_times(list: &Entity<List>, at: usize, count: usize, cx: &mut VisualTestContext) {
+    let position = row_middle(list, at, cx);
+    for click_count in 1..=count {
+        cx.simulate_event(gpui::MouseDownEvent { button: MouseButton::Left, position, modifiers: Modifiers::default(), click_count, first_mouse: false });
+        cx.simulate_event(gpui::MouseUpEvent { position, button: MouseButton::Left, modifiers: Modifiers::default(), click_count });
+    }
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn a_double_click_acts_once_and_then_opens(cx: &mut TestAppContext) {
+    let (list, log, cx) = filled(cx, ListSpec { name: "文件".into(), total: 1, ..ListSpec::default() }, Ways { many: true, ..Ways::default() }, 0);
+    cx.update(|_, cx| list.update(cx, |list, cx| list.put_rows(0, vec![Row { doubles: true, ..Row::new("r0", "甲") }], cx)));
+    cx.redraw();
+    log.take();
+    clicked_times(&list, 0, 3, cx);
+    assert_eq!(log.take(), [picks([0]), Told::Done(ListDone::Double("r0".into()))]);
+    cx.update(|window, cx| window.focus(&list.focus_handle(cx), cx));
+    cx.keys("enter");
+    assert_eq!(log.take(), [Told::Done(ListDone::Double("r0".into()))]);
+}
+
+#[gpui::test]
+fn a_row_without_a_double_action_is_pressed_on_every_click(cx: &mut TestAppContext) {
+    let (list, log, cx) = filled(cx, ListSpec { name: "历史".into(), total: 1, ..ListSpec::default() }, Ways::default(), 1);
+    clicked_times(&list, 0, 2, cx);
+    assert_eq!(log.take(), [press(0), press(0)]);
+}

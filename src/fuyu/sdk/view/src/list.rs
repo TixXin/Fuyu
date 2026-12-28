@@ -29,6 +29,10 @@ pub struct Row {
     /// 点整行。
     #[serde(default, skip_serializing_if = "is_default")]
     pub on: Action,
+    /// 双击整行，格子一样。第一下照单击处理，第二下只发这个，单击做的事不会再做一遍。
+    /// 行上没有 [`on`](Row::on) 时，回车也发它。带 Ctrl、Shift 的点击不算双击。
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub on_double: Action,
     /// 右键、Shift+F10 和行上的「更多」打开的菜单。
     /// 点一项交回它的 `on`：`cx.row()` 是第一行，`cx.value::<Vec<String>>()` 是说的那几行。
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -88,6 +92,12 @@ impl Row {
 
     pub fn on<T: Serialize>(mut self, act: T) -> Self {
         self.on = Action::of(&act);
+        self
+    }
+
+    /// 双击整行时做的事，见 [`Row::on_double`](Row#structfield.on_double)。
+    pub fn on_double<T: Serialize>(mut self, act: T) -> Self {
+        self.on_double = Action::of(&act);
         self
     }
 

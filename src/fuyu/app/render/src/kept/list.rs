@@ -202,6 +202,7 @@ fn row(list: &SharedString, made: &Rc<view::Row>, top: &At) -> Row {
         trail: trail.collect(),
         buttons: buttons.collect(),
         presses: !made.on.is_empty(),
+        doubles: !made.on_double.is_empty(),
         inside: (!made.children.is_empty()).then(|| {
             let (row, at) = (Rc::clone(made), at.clone());
             let draw: Draw = Rc::new(move |window, cx| inside(&row.children, &at, window, cx));
@@ -522,6 +523,13 @@ impl Page {
                 };
                 let paths = paths.iter().map(|path| Json::String(path.to_string_lossy().into_owned())).collect();
                 at.tell(&kept.wants.files, list, row, Some(Json::Array(paths)));
+            }
+            ListDone::Double(id) => {
+                let held = kept.fresh_place(id).and_then(|place| kept.rows.get(&place));
+                if let Some(held) = held {
+                    let at = At { row: Some((name.clone(), id.clone())), ..At::top(&self.shared) };
+                    at.act(&held.row.on_double, None);
+                }
             }
             ListDone::Dragged(rows) => {
                 let gone: Vec<_> = rows.iter().filter(|row| kept.files.borrow().contains_key(*row)).cloned().collect();

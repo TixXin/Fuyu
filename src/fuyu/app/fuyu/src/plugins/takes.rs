@@ -55,6 +55,16 @@ impl Bridge {
         self.dropped.borrow_mut().retain(|at, _| &*at.plugin != plugin);
     }
 
+    pub(super) fn card_takes(&self, face: &str) -> bool {
+        self.face_at(face).is_some_and(|at| self.takes.borrow().get(&at).is_some_and(|takes| takes.list.is_some()))
+    }
+
+    pub(super) fn card_dropped(&self, face: &str, paths: Vec<PathBuf>) {
+        if let Some(at) = self.face_at(face) {
+            self.give_files(&at, paths);
+        }
+    }
+
     pub(super) fn page_takes(&self, page: &str) -> bool {
         let takes = self.takes.borrow();
         let any = |at: &At| takes.get(at).is_some_and(Takes::any);

@@ -343,7 +343,7 @@ impl Auditor {
     fn audit_row(&mut self, place: &str, list_id: &str, row: &Row, selectable: bool) {
         let where_ = format!("{place} -> 行 \"{}\"", row.id);
         let title = self.check_spans(&format!("{where_} 标题"), &row.title);
-        if (!row.on.is_empty() || selectable || !row.children.is_empty()) && title.trim().is_empty() {
+        if (!row.on.is_empty() || !row.on_double.is_empty() || selectable || !row.children.is_empty()) && title.trim().is_empty() {
             self.unnamed(&where_, &format!("列表 \"{list_id}\" 的可交互行 \"{}\" 标题不能为空", row.id));
         }
         if let Some(n) = &row.lead {
