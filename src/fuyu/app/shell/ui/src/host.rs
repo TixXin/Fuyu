@@ -22,6 +22,7 @@ mod trail;
 pub use crate::island::trail::TrailTarget;
 pub use answer::{AnswerCard, AnswerDisplay, AnswerOutcome, AnswerReceipt, AnswerReply, AnswerRequest, AnswerState, AnswerWait};
 pub use card_keys::CardKeyTarget;
+pub use card_keys::{CardKeyChanges, CardKeyStatus};
 pub use pause::{PauseOutcome, PauseReceipt, PauseReply, PauseRequest};
 pub use trail::{TrailId, TrailReply};
 
@@ -331,6 +332,14 @@ pub trait Host {
             let keys = targets.iter().map(|target| target.key().to_owned()).collect::<Vec<_>>();
             self.card_keys(&keys, cx);
         }
+    }
+
+    fn card_key_status(&self, _target: &CardKeyTarget) -> Option<CardKeyStatus> {
+        None
+    }
+
+    fn card_key_changes(&self) -> CardKeyChanges {
+        Box::pin(futures::stream::empty())
     }
 
     fn bar_gesture(&self, _gesture: &Gesture, _cx: &mut App) {}

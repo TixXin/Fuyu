@@ -1,10 +1,12 @@
 use std::{cell::RefCell, rc::Rc, sync::mpsc};
 
 use app_shell_core::arbiter::{attention::Cause, banner::{Banner, Button}, desk::Desk, lane::Lane};
+use app_shell_ui::CardKeyStatus::{Conflict, Invalid, Pending, Registered, Unavailable};
 use app_shell_ui::{Deed, Host, Island, Notice, PageEntry, Room};
 use app_system_base::{Error, Result, poll::Poller, subscription::Subscription};
 use app_system_input::hotkey::{Keyboard, OnPress, OnRecorded};
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
+use futures::{FutureExt, StreamExt};
 use gpui::{AnyElement, IntoElement, Pixels, Size, TestAppContext, Window, WindowHandle, div};
 
 use super::*;
@@ -143,7 +145,11 @@ fn a_card_holds_its_keys_only_while_it_is_shown(cx: &mut TestAppContext) {
     let first = cards.show(cx, "a", &[YES, NO]);
     cx.run_until_parked();
     assert!(cards.keyboard.held().is_empty());
+    assert_eq!(cards.host.card_key_status(&first), None);
+    assert_eq!(cards.host.card_key_changes().next().now_or_never(), Some(None));
+    assert_eq!(cards.host.keys.status(&first), Some(Unavailable));
     cards.start();
+    assert_eq!(cards.host.keys.status(&first), Some(Registered));
     assert_eq!(cards.keyboard.held().len(), 2);
     let on = cards.keyboard.on(YES);
     on(Press::Down);
@@ -224,13 +230,16 @@ fn withdrawing_while_down_waits_for_release_before_accepting_the_reissue(cx: &mu
     stale(Press::Down);
     cards.island.update(cx, |island, window, cx| island.withdraw("request", "same", window, cx)).unwrap();
     assert!(cards.host.targets.borrow().is_empty());
+    assert_eq!(cards.host.keys.status(&first), None);
     let second = cards.show(cx, "a", &[YES]);
     assert!(first != second);
     cx.run_until_parked();
+    assert_eq!(cards.host.keys.status(&second), Some(Pending));
     cards.hit(&first);
     stale(Press::Down);
     stale(Press::Up);
     cx.run_until_parked();
+    assert_eq!(cards.host.keys.status(&second), Some(Registered));
     stale(Press::Down);
     assert!(cards.inbox.try_recv().is_err());
     cards.keyboard.on(YES)(Press::Down);
@@ -248,12 +257,14 @@ fn a_missing_release_does_not_keep_a_global_key_or_rearm_it(cx: &mut TestAppCont
     cards.hit(&first);
     cards.hide(cx);
     cx.run_until_parked();
+    assert_eq!(cards.host.keys.status(&first), None);
     cx.executor().advance_clock(RELEASE_WAIT);
     cx.run_until_parked();
     assert!(cards.keyboard.held().is_empty());
     cards.island.update(cx, |island, window, cx| island.show(true, window, cx)).unwrap();
     cx.run_until_parked();
     let back = cards.host.targets.borrow()[0].clone();
+    assert_eq!(cards.host.keys.status(&back), Some(Registered));
     let on = cards.keyboard.on(YES);
     stale(Press::Up);
     on(Press::Down);
@@ -263,34 +274,98 @@ fn a_missing_release_does_not_keep_a_global_key_or_rearm_it(cx: &mut TestAppCont
     cards.hit(&back);
 }
 
-fn pending_claim(cards: &Cards) -> (OnPress, impl FnOnce()) {
+fn pending_claim(cards: &Cards) -> (OnPress, impl FnOnce(Result<()>)) {
     let (give, take) = mpsc::channel();
     let (finish, wait) = mpsc::channel();
     *cards.keyboard.next.lock().unwrap() = Some(Box::new(move |on| {
         give.send(on).unwrap();
-        wait.recv().unwrap();
-        Ok(())
+        wait.recv().unwrap()
     }));
     let keys = Arc::clone(&cards.host.keys);
     let hotkeys = Arc::clone(&cards.hotkeys);
     let starting = std::thread::spawn(move || keys.held_by(hotkeys));
-    (take.recv().unwrap(), move || {
-        finish.send(()).unwrap();
+    (take.recv().unwrap(), move |result| {
+        finish.send(result).unwrap();
         starting.join().unwrap();
     })
 }
 
 #[gpui::test]
+fn changes_follow_current_objects_across_revisions_and_stop_on_drop(cx: &mut TestAppContext) {
+    let cards = Cards::new(cx);
+    let keys = &cards.host.keys;
+    let mut changes = keys.changes();
+    assert_eq!(changes.next().now_or_never(), None);
+    let first = cards.show(cx, "a", &[YES, "Ctrl+F25"]);
+    let invalid = cards.host.targets.borrow()[1].clone();
+    assert_eq!(changes.next().now_or_never(), Some(Some(())));
+    assert_eq!(keys.status(&invalid), Some(Invalid));
+    let (on, finish) = pending_claim(&cards);
+    assert_eq!(changes.next().now_or_never(), Some(Some(())));
+    assert_eq!(keys.status(&first), Some(Pending));
+
+    let mut updates = keys.changes();
+    let host = Rc::clone(&cards.host);
+    let (send, seen) = mpsc::channel();
+    let watching = cards.island.update(cx, |_, _, cx| {
+        cx.spawn(async move |island, cx| {
+            while updates.next().await.is_some() {
+                if island.update(cx, |_, cx| {
+                    let targets = host.targets.borrow();
+                    send.send(targets.first().and_then(|target| host.keys.status(target))).unwrap();
+                    cx.notify();
+                }).is_err() {
+                    break;
+                }
+            }
+        })
+    }).unwrap();
+    finish(Ok(()));
+    cx.run_until_parked();
+    assert_eq!(seen.try_recv(), Ok(Some(Registered)));
+    assert_eq!(changes.next().now_or_never(), Some(Some(())));
+    assert_eq!(keys.status(&first), Some(Registered));
+    on(Press::Down);
+    on(Press::Up);
+    cx.update(|cx| keys.publish(&[invalid.clone(), first.clone(), first.clone()], cx));
+    cx.run_until_parked();
+    assert_eq!(changes.next().now_or_never(), None);
+    assert!(seen.try_recv().is_err());
+
+    drop(watching);
+    let mut revised = Cards::banner("a", &[YES, "Ctrl+F25"]);
+    revised.revision += 1;
+    cards.offer(cx, revised);
+    let next = cards.host.targets.borrow()[0].clone();
+    assert_eq!(keys.status(&first), None);
+    assert_eq!(keys.status(&invalid), None);
+    assert_eq!(keys.status(&next), Some(Registered));
+    assert_eq!(changes.next().now_or_never(), Some(Some(())));
+    cards.hide(cx);
+    assert_eq!(keys.status(&next), None);
+    assert_eq!(changes.next().now_or_never(), Some(Some(())));
+    cx.update(|cx| keys.publish(&[], cx));
+    cx.run_until_parked();
+    assert_eq!(changes.next().now_or_never(), None);
+    assert_eq!(seen.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+}
+
+#[gpui::test]
 fn a_registration_finishing_after_replacement_cannot_press_for_either_card(cx: &mut TestAppContext) {
     let mut cards = Cards::new(cx);
-    cards.show(cx, "a", &[YES]);
+    let first = cards.show(cx, "a", &[YES]);
     let (old, finish) = pending_claim(&cards);
+    assert_eq!(cards.host.keys.status(&first), Some(Pending));
     old(Press::Down);
     old(Press::Up);
     assert!(cards.hotkeys.bind("command", "other", YES, false, || {}).is_err());
     let second = cards.show(cx, "b", &[YES]);
     cx.run_until_parked();
-    finish();
+    assert_eq!(cards.host.keys.status(&first), None);
+    assert_eq!(cards.host.keys.status(&second), Some(Pending));
+    finish(Ok(()));
+    assert_eq!(cards.host.keys.status(&first), None);
+    assert_eq!(cards.host.keys.status(&second), Some(Registered));
     old(Press::Down);
     assert!(cards.inbox.try_recv().is_err());
     cards.keyboard.on(YES)(Press::Down);
@@ -302,16 +377,41 @@ fn a_late_claim_cannot_restore_a_conflicting_key(cx: &mut TestAppContext) {
     let mut cards = Cards::new(cx);
     cards.show(cx, "a", &[YES]);
     let (old, finish) = pending_claim(&cards);
-    cards.show(cx, "b", &[YES, "Ctrl+Option+Y"]);
+    let conflict = cards.show(cx, "b", &[YES, "Ctrl+Option+Y"]);
     cx.run_until_parked();
-    finish();
+    let mut changes = cards.host.keys.changes();
+    finish(Ok(()));
+    assert_eq!(changes.next().now_or_never(), None);
+    assert_eq!(cards.host.keys.status(&conflict), Some(Conflict));
     assert!(cards.keyboard.held().is_empty());
     let restored = cards.show(cx, "c", &[YES]);
     cx.run_until_parked();
+    assert_eq!(cards.host.keys.status(&restored), Some(Registered));
     old(Press::Down);
     assert!(cards.inbox.try_recv().is_err());
     cards.keyboard.on(YES)(Press::Down);
     cards.hit(&restored);
+}
+
+#[gpui::test]
+fn a_late_failure_cannot_reject_a_reissued_target(cx: &mut TestAppContext) {
+    let cards = Cards::new(cx);
+    let target = cards.show(cx, "a", &[YES]);
+    let (_, finish) = pending_claim(&cards);
+    let keys = Arc::clone(&cards.host.keys);
+    cx.update(|cx| {
+        keys.publish(&[], cx);
+        keys.publish(std::slice::from_ref(&target), cx);
+    });
+    let mut changes = keys.changes();
+    let reissued = target.clone();
+    *cards.keyboard.next.lock().unwrap() = Some(Box::new(move |_| {
+        assert_eq!(keys.status(&reissued), Some(Pending));
+        assert_eq!(changes.next().now_or_never(), None);
+        Ok(())
+    }));
+    finish(Err(Error::busy("taken")));
+    assert_eq!(cards.host.keys.status(&target), Some(Registered));
 }
 
 #[gpui::test]
@@ -323,12 +423,16 @@ fn a_failed_claim_is_inert_and_the_same_key_can_retry(cx: &mut TestAppContext) {
         give.send(on).unwrap();
         Err(Error::busy("taken"))
     }));
-    cards.show(cx, "a", &[YES, NO]);
+    let first = cards.show(cx, "a", &[YES, NO]);
     cx.run_until_parked();
     let failed = take.try_recv().unwrap();
+    assert_eq!(cards.host.keys.status(&first), Some(Unavailable));
+    assert_eq!(cards.host.keys.status(&cards.host.targets.borrow()[1]), Some(Registered));
     assert_eq!(cards.keyboard.held(), [Accelerator::parse(NO).unwrap()]);
     let second = cards.show(cx, "b", &[YES, NO]);
     cx.run_until_parked();
+    assert_eq!(cards.host.keys.status(&first), None);
+    assert_eq!(cards.host.keys.status(&second), Some(Registered));
     failed(Press::Down);
     assert!(cards.inbox.try_recv().is_err());
     cards.keyboard.on(YES)(Press::Down);
@@ -374,6 +478,10 @@ fn a_third_match_cannot_revive_a_conflict_or_block_another_key(cx: &mut TestAppC
     cx.run_until_parked();
     let targets = cards.host.targets.borrow().clone();
     assert_eq!(targets.len(), 6);
+    assert_eq!(
+        targets.iter().map(|target| cards.host.keys.status(target)).collect::<Vec<_>>(),
+        [Conflict, Registered, Conflict, Conflict, Conflict, Conflict].map(Some),
+    );
     assert_eq!(cards.keyboard.held(), [Accelerator::parse(NO).unwrap()]);
     cards.keyboard.on(NO)(Press::Down);
     cards.hit(&targets[1]);
@@ -394,12 +502,15 @@ fn identical_buttons_conflict_but_copies_of_one_target_do_not(cx: &mut TestAppCo
     let first = &targets[0];
     cx.update(|cx| cards.host.keys.publish(&[first.clone(), first.clone()], cx));
     cx.run_until_parked();
+    assert_eq!(cards.host.keys.status(first), Some(Registered));
+    assert_eq!(cards.host.keys.status(&targets[1]), None);
     assert_eq!(cards.keyboard.held(), [Accelerator::parse(YES).unwrap()]);
     let old = cards.keyboard.on(YES);
     old(Press::Down);
     old(Press::Up);
     cards.hit(first);
     cx.update(|cx| cards.host.keys.publish(&[first.clone(), targets[1].clone(), first.clone()], cx));
+    assert!(targets.iter().all(|target| cards.host.keys.status(target) == Some(Conflict)));
     old(Press::Down);
     cx.run_until_parked();
     assert!(cards.keyboard.held().is_empty());
@@ -432,17 +543,21 @@ fn a_conflict_while_down_keeps_the_queued_hit_and_waits_for_release(cx: &mut Tes
     let before = Instant::now();
     old(Press::Down);
     let after = Instant::now();
-    cards.show(cx, "b", &[YES, YES]);
+    let conflict = cards.show(cx, "b", &[YES, YES]);
     cx.run_until_parked();
+    assert_eq!(cards.host.keys.status(&original), None);
+    assert_eq!(cards.host.keys.status(&conflict), Some(Conflict));
     assert_eq!(cards.keyboard.held(), [Accelerator::parse(YES).unwrap()]);
     old(Press::Down);
     let restored = cards.show(cx, "c", &["Control+Option+y"]);
     cx.run_until_parked();
+    assert_eq!(cards.host.keys.status(&restored), Some(Pending));
     cards.keyboard.on(YES)(Press::Down);
     assert!((before..=after).contains(&cards.hit(&original)));
     assert!(cards.inbox.try_recv().is_err());
     old(Press::Up);
     cx.run_until_parked();
+    assert_eq!(cards.host.keys.status(&restored), Some(Registered));
     old(Press::Down);
     assert!(cards.inbox.try_recv().is_err());
     cards.keyboard.on(YES)(Press::Down);
@@ -462,6 +577,8 @@ fn consecutive_cards_can_each_use_the_same_key(cx: &mut TestAppContext) {
     cards.island.update(cx, |island, window, cx| island.withdraw("request", "same", window, cx)).unwrap();
     let second = cards.host.targets.borrow()[0].clone();
     assert!(first != second);
+    assert_eq!(cards.host.keys.status(&first), None);
+    assert_eq!(cards.host.keys.status(&second), Some(Registered));
     cx.run_until_parked();
     cards.keyboard.on(YES)(Press::Down);
     cards.hit(&first);

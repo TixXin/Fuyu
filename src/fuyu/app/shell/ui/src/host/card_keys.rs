@@ -1,6 +1,18 @@
-use std::sync::Arc;
+use std::{hash::{Hash, Hasher}, sync::Arc};
 
 use app_shell_core::arbiter::banner::{Banner, Button};
+use futures::stream::BoxStream;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CardKeyStatus {
+    Pending,
+    Invalid,
+    Conflict,
+    Unavailable,
+    Registered,
+}
+
+pub type CardKeyChanges = BoxStream<'static, ()>;
 
 #[derive(Clone)]
 pub struct CardKeyTarget(Arc<Binding>);
@@ -21,6 +33,12 @@ impl PartialEq for CardKeyTarget {
 }
 
 impl Eq for CardKeyTarget {}
+
+impl Hash for CardKeyTarget {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        Arc::as_ptr(&self.0).hash(state);
+    }
+}
 
 impl CardKeyTarget {
     pub fn key(&self) -> &str {

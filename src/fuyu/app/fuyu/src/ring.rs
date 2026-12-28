@@ -407,6 +407,14 @@ impl Host for Desktop {
         self.card_keys.publish(targets, cx);
     }
 
+    fn card_key_status(&self, target: &app_shell_ui::CardKeyTarget) -> Option<app_shell_ui::CardKeyStatus> {
+        self.card_keys.status(target)
+    }
+
+    fn card_key_changes(&self) -> app_shell_ui::CardKeyChanges {
+        self.card_keys.changes()
+    }
+
     fn bar_gesture(&self, gesture: &Gesture, cx: &mut App) {
         self.queued.media.dispatch(gesture, self.engine.get(), cx);
     }

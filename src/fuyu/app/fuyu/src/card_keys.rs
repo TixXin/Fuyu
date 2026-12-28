@@ -5,11 +5,12 @@ use std::{
 };
 
 use app_kit::badge::Keys;
-use app_shell_ui::CardKeyTarget;
+use app_shell_ui::{CardKeyChanges, CardKeyStatus, CardKeyTarget};
 use app_system_input::hotkey::{Accelerator, Hotkeys, Press};
-use futures::{channel::{mpsc::UnboundedSender, oneshot}, future::select};
+use futures::{channel::{mpsc::UnboundedSender, oneshot}, future::select, stream};
 use fuyu_system_input::hotkey::Unregister;
 use gpui::App;
+use tokio::sync::watch;
 
 use crate::app::Event;
 
@@ -23,17 +24,26 @@ pub struct CardKeys {
     events: UnboundedSender<Event>,
     hotkeys: OnceLock<Arc<Hotkeys>>,
     released: OnceLock<Arc<dyn Fn() + Send + Sync>>,
+    changes: watch::Sender<()>,
     state: Mutex<State>,
 }
 
 #[derive(Default)]
 struct State {
     wanted: Vec<(Accelerator, CardKeyTarget)>,
+    statuses: HashMap<CardKeyTarget, CardKeyStatus>,
     held: HashMap<Accelerator, Registration>,
     releasing: HashSet<Accelerator>,
     down: HashSet<Accelerator>,
     dirty: bool,
     working: bool,
+}
+
+impl State {
+    fn set_status(&mut self, target: &CardKeyTarget, status: CardKeyStatus) -> bool {
+        let Some(current) = self.statuses.get_mut(target) else { return false };
+        std::mem::replace(current, status) != status
+    }
 }
 
 struct Registration {
@@ -49,7 +59,27 @@ pub fn registered(key: &str) -> String {
 
 impl CardKeys {
     pub fn new(events: UnboundedSender<Event>) -> Self {
-        Self { events, hotkeys: OnceLock::new(), released: OnceLock::new(), state: Mutex::default() }
+        Self {
+            events, hotkeys: OnceLock::new(), released: OnceLock::new(),
+            changes: watch::channel(()).0, state: Mutex::default(),
+        }
+    }
+
+    pub fn status(&self, target: &CardKeyTarget) -> Option<CardKeyStatus> {
+        self.state().statuses.get(target).copied()
+    }
+
+    pub fn changes(&self) -> CardKeyChanges {
+        Box::pin(stream::unfold(self.changes.subscribe(), |mut changes| async move {
+            changes.changed().await.ok()?;
+            Some(((), changes))
+        }))
+    }
+
+    fn notify(&self, changed: bool) {
+        if changed {
+            self.changes.send_replace(());
+        }
     }
 
     pub fn on_release(&self, notify: impl Fn() + Send + Sync + 'static) {
@@ -72,34 +102,48 @@ impl CardKeys {
     }
 
     pub fn publish(self: &Arc<Self>, targets: &[CardKeyTarget], cx: &App) {
-        let mut wanted = Vec::new();
-        let mut conflicts = HashSet::new();
+        let mut wanted: Vec<(Accelerator, CardKeyTarget)> = Vec::new();
+        let mut statuses = HashMap::new();
         for target in targets {
-            let Some(key) = Accelerator::parse(&registered(target.key())) else { continue };
+            if statuses.contains_key(target) {
+                continue;
+            }
+            let Some(key) = Accelerator::parse(&registered(target.key())) else {
+                statuses.insert(target.clone(), CardKeyStatus::Invalid);
+                continue;
+            };
             if let Some((_, first)) = wanted.iter().find(|(other, _)| *other == key) {
-                if first != target {
-                    conflicts.insert(key);
-                }
+                statuses.insert(first.clone(), CardKeyStatus::Conflict);
+                statuses.insert(target.clone(), CardKeyStatus::Conflict);
             } else {
+                statuses.insert(target.clone(), CardKeyStatus::Pending);
                 wanted.push((key, target.clone()));
             }
         }
-        wanted.retain(|(key, _)| !conflicts.contains(key));
+        wanted.retain(|(_, target)| statuses[target] != CardKeyStatus::Conflict);
 
         let mut waits = Vec::new();
-        {
+        let changed = {
             let mut state = self.state();
+            if self.hotkeys.get().is_none() {
+                for (_, target) in &wanted {
+                    statuses.insert(target.clone(), CardKeyStatus::Unavailable);
+                }
+            }
             let State { held, down, .. } = &mut *state;
             for (&key, slot) in held {
                 let Some(previous) = &slot.target else { continue };
                 let next = wanted.iter().find(|(other, _)| *other == key);
                 if let Some((_, target)) = next {
-                    if target == previous {
+                    if slot.ready.is_some() {
+                        if target != previous {
+                            slot.target = Some(target.clone());
+                            slot.ready = Some(Instant::now());
+                        }
+                        statuses.insert(target.clone(), CardKeyStatus::Registered);
                         continue;
                     }
-                    if slot.ready.is_some() {
-                        slot.target = Some(target.clone());
-                        slot.ready = Some(Instant::now());
+                    if target == previous {
                         continue;
                     }
                 }
@@ -112,7 +156,11 @@ impl CardKeys {
             }
             state.wanted = wanted;
             state.dirty = true;
-        }
+            let changed = state.statuses != statuses;
+            state.statuses = statuses;
+            changed
+        };
+        self.notify(changed);
 
         for (key, token, released) in waits {
             let keys = Arc::clone(self);
@@ -157,8 +205,13 @@ impl CardKeys {
             let missing: Vec<_> = state.wanted.iter()
                 .filter(|(key, _)| !state.held.contains_key(key))
                 .cloned().collect();
+            let mut changed = false;
+            for (_, target) in &missing {
+                changed |= state.set_status(target, CardKeyStatus::Pending);
+            }
             state.releasing.extend(obsolete.iter().copied());
             drop(state);
+            self.notify(changed);
 
             if !obsolete.is_empty() {
                 freed = true;
@@ -192,26 +245,36 @@ impl CardKeys {
                 return;
             }
             state.held.insert(key, Registration {
-                token: Arc::clone(&token), target: Some(target), ready: None, release: None,
+                token: Arc::clone(&token), target: Some(target.clone()), ready: None, release: None,
             });
         }
         let keys = Arc::downgrade(self);
+        let listener = Arc::clone(&token);
         let on = Arc::new(move |press| {
             let at = Instant::now();
             if let Some(keys) = keys.upgrade() {
-                keys.edge(key, &token, press, at);
+                keys.edge(key, &listener, press, at);
             }
         });
         let label = key.label();
         let bound = hotkeys.bind_edges(OWNER, &label, on);
         let mut state = self.state();
+        let Some(slot) = state.held.get_mut(&key).filter(|slot| Arc::ptr_eq(&slot.token, &token)) else { return };
+        let current = slot.target.as_ref() == Some(&target);
+        let (status, failed) = if bound.is_ok() {
+            if current {
+                slot.ready = Some(Instant::now());
+            }
+            (CardKeyStatus::Registered, None)
+        } else {
+            (CardKeyStatus::Unavailable, state.held.remove(&key))
+        };
+        let changed = current && state.set_status(&target, status);
+        drop(state);
+        drop(failed);
+        self.notify(changed);
         if let Err(error) = bound {
-            let failed = state.held.remove(&key);
-            drop(state);
-            drop(failed);
             log::info!("{label} does not answer the card: {}", error.message);
-        } else if let Some(slot) = state.held.get_mut(&key) {
-            slot.ready = Some(Instant::now());
         }
     }
 
