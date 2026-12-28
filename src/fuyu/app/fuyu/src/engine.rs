@@ -338,9 +338,6 @@ impl Engine {
             usable("the local server", system::http_server(&kernel, blobs.clone(), SERVER_PORT));
         }
         let secrets = usable("passwords", system::secrets(&kernel, &home, &places::passwords()));
-        if let Some(secrets) = &secrets {
-            setup.teller.secrets(secrets.clone());
-        }
         let phones = phones_that_may_allow(&kernel, secrets.clone())?;
         if let Some(secrets) = &secrets {
             usable("keys", system::crypto(&kernel, secrets.clone(), phones.clone()));

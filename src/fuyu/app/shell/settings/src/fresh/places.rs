@@ -25,7 +25,7 @@ use crate::{
     Word, desktop, island,
     pages::{DESKTOP, GENERAL, LAYOUT, MARKET, TRAY},
     tray,
-    window::hits::Query,
+    search::hits::Query,
 };
 
 const OUTDENT: f32 = 8.0;

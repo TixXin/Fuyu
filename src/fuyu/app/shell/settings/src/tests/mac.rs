@@ -14,11 +14,11 @@ use gpui::{Role, TestAppContext, px, size};
 #[cfg(target_os = "macos")]
 use super::{
     lock,
-    window::{has, press, show, wait},
+    screen::{has, press, show, wait},
 };
 use super::source::{Said, Told, facts};
 #[cfg(target_os = "macos")]
-use crate::{Target, pages::CHANGED};
+use crate::Target;
 use crate::{
     Desk, Facts, MacSettings, Source, mac,
     pages::{self, Now},
@@ -193,14 +193,14 @@ fn hover_haptic_rows_show_and_search_only_on_mac() {
 fn turning_on_hover_haptic_reveals_its_strength_and_lists_both_as_changed(
     cx: &mut TestAppContext,
 ) {
-    let (told, shown, cx) = show(cx, Target::Page("opening"), 980.0);
+    let (told, shown, cx) = show(cx, Target::Field { page: "opening", plugin: None, key: "mac/hover_haptic".into() }, 980.0);
     cx.simulate_resize(size(px(1200.0), px(1800.0)));
     assert!(has(cx, "Trackpad haptic on island hover"));
     assert!(!has(cx, "Haptic strength"));
     cx.simulate_keystrokes("secondary-f");
     cx.simulate_input("轻震");
     wait(cx);
-    assert!(!shown.read_with(cx, |shown, _| shown.hits.is_empty()));
+    assert!(!shown.update(cx, |shown, _| shown.capture_found("轻震").is_empty()));
     cx.simulate_keystrokes("escape");
     press(cx, Role::Switch, "Trackpad haptic on island hover");
     assert!(has(cx, "Haptic strength"));
@@ -213,11 +213,10 @@ fn turning_on_hover_haptic_reveals_its_strength_and_lists_both_as_changed(
             ..MacSettings::default()
         }
     );
-    press(cx, Role::Tab, "Home");
-    press(cx, Role::Tab, "Changed by me");
-    assert_eq!(shown.read_with(cx, |shown, _| shown.page()), CHANGED);
-    assert!(has(cx, "Trackpad haptic on island hover"));
-    assert!(has(cx, "Haptic strength"));
+    let listed = shown.update(cx, |shown, _| shown.listed());
+    for key in ["mac/hover_haptic", "mac/hover_haptic_strength"] {
+        assert!(listed.iter().any(|row| row.ends_with(key)), "{key} is not in {listed:?}");
+    }
 }
 
 #[test]
@@ -338,7 +337,7 @@ fn motion_page_exposes_and_searches_desktop_switch_toggles(cx: &mut TestAppConte
     cx.simulate_keystrokes("secondary-f");
     cx.simulate_input("切换桌面");
     wait(cx);
-    assert!(!shown.read_with(cx, |shown, _| shown.hits.is_empty()));
+    assert!(!shown.update(cx, |shown, _| shown.capture_found("切换桌面").is_empty()));
     cx.simulate_keystrokes("escape");
     press(cx, Role::Switch, "Notch light sweep on desktop switch");
     press(cx, Role::Switch, "Show the desktop number on switch");

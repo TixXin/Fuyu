@@ -49,7 +49,14 @@ impl FreshSettings {
     pub(super) fn body_spec(&self, lang: Lang) -> Option<FormSpec> {
         let sections = match self.at.as_ref() {
             GENERAL => self.general.sections(&self.known, lang),
-            page if pages::is_look(page) => self.appearance.sections(&self.known.look, page, lang),
+            page if pages::is_look(page) => {
+                let mut sections = self.appearance.sections(&self.known.look, page, lang);
+                for section in &mut sections {
+                    section.fields.retain(|field| !pages::is_card(&field.key));
+                }
+                sections.retain(|section| !section.fields.is_empty());
+                sections
+            }
             _ => return self.topic_spec(lang),
         };
         Some(FormSpec {
@@ -81,7 +88,7 @@ impl FreshSettings {
         })
     }
 
-    pub(super) fn body(&self, theme: &Rc<Theme>, window: &Window, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn body(&self, theme: &Rc<Theme>, cx: &Context<Self>) -> AnyElement {
         if self.at == LAYOUT {
             return self.places_page(theme, cx);
         }
@@ -128,6 +135,6 @@ impl FreshSettings {
                     .pb(bottom)
                     .child(column),
             );
-        div().size_full().flex().flex_col().children((self.at == "tuck").then(|| self.tuck_strip(theme, window, cx)).flatten()).child(scroll).children(latest.map(docked)).into_any_element()
+        div().size_full().flex().flex_col().child(scroll).children(latest.map(docked)).into_any_element()
     }
 }

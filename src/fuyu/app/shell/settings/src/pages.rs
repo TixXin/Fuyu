@@ -1,6 +1,6 @@
 use app_kit::{
     Lang,
-    form::{Field, FormSpec, Section},
+    form::Section,
 };
 use app_shell_core::{
     desktop::settings::Saved,
@@ -46,9 +46,7 @@ pub const NOTICES: &str = "notices";
 
 pub struct Page {
     pub id: &'static str,
-    pub icon: &'static str,
     title: Say,
-    help: Say,
     pub parts: &'static [Part],
 }
 
@@ -57,79 +55,64 @@ pub struct Group {
     pub pages: &'static [Page],
 }
 
-const fn drawn(id: &'static str, icon: &'static str, title: Say, help: Say) -> Page {
-    of(id, icon, title, help, &[])
+const fn drawn(id: &'static str, title: Say) -> Page {
+    of(id, title, &[])
 }
 
-const fn of(
-    id: &'static str,
-    icon: &'static str,
-    title: Say,
-    help: Say,
-    parts: &'static [Part],
-) -> Page {
-    Page {
-        id,
-        icon,
-        title,
-        help,
-        parts,
-    }
+const fn of(id: &'static str, title: Say, parts: &'static [Part]) -> Page {
+    Page { id, title, parts }
 }
 
 pub const GROUPS: &[Group] = &[
     Group {
         title: ("首页", "Home"),
         pages: &[
-            drawn(OVERVIEW, "layout-dashboard", ("概览", "Overview"), ("", "")),
-            drawn(CHANGED, "history", ("我改过的", "Changed by me"), (
-                "点一行右边的箭头，恢复默认值",
-                "Use the arrow on a row to restore its default",
-            )),
+            drawn(OVERVIEW, ("概览", "Overview")),
+            drawn(CHANGED, ("我改过的", "Changed by me")),
         ],
     },
     Group {
         title: ("岛与外观", "Island and appearance"),
         pages: &[
-            of(LOOK, "palette", ("外观", "Appearance"), ("", ""), island::CORNERS),
-            of("bar", "rectangle-horizontal", ("收起的岛", "Closed island"), ("", ""), island::BAR),
-            of("panel", "app-window", ("展开面板", "Open panel"), ("", ""), island::PANEL),
-            of("opening", "mouse-pointer-click", ("展开与收起", "Opening and closing"), ("", ""), island::OPENING),
-            of("motion", "sparkles", ("动画", "Animation"), ("", ""), island::MOTION),
-            of("tuck", "panel-top-close", ("贴边隐藏", "Tucking away"), ("", ""), island::TUCK),
-            of("yielding", "gamepad-2", ("全屏与软件", "Full screen and apps"), ("", ""), island::YIELDING),
-            of(WINGS, "panel-right", ("侧边翼", "Side panels"), ("", ""), wings::PLACES),
-            drawn(DESKTOP, "layout-grid", ("桌面组件", "Desktop widgets"), ("", "")),
-            drawn(LAYOUT, "layout-panel-left", ("界面布局", "Plugin layout"), ("", "")),
+            of(LOOK, ("外观", "Appearance"), island::CORNERS),
+            of("bar", ("收起的岛", "Closed island"), island::BAR),
+            of("panel", ("展开面板", "Open panel"), island::PANEL),
+            of("opening", ("展开与收起", "Opening and closing"), island::OPENING),
+            of("motion", ("动画", "Animation"), island::MOTION),
+            of("tuck", ("贴边隐藏", "Tucking away"), island::TUCK),
+            of("yielding", ("全屏与软件", "Full screen and apps"), island::YIELDING),
+            of(WINGS, ("侧边翼", "Side panels"), wings::PLACES),
+            drawn(DESKTOP, ("桌面组件", "Desktop widgets")),
+            drawn(LAYOUT, ("界面布局", "Plugin layout")),
         ],
     },
     Group {
         title: ("已装插件", "Installed plugins"),
-        pages: &[drawn(PLUGINS, "puzzle", ("已装插件", "Installed plugins"), ("", ""))],
+        pages: &[drawn(PLUGINS, ("已装插件", "Installed plugins"))],
     },
     Group {
         title: ("谁当家", "Default handlers"),
-        pages: &[drawn(PROVIDERS, "arrow-left-right", ("默认处理者", "Default handlers"), ("", ""))],
+        pages: &[drawn(PROVIDERS, ("默认处理者", "Default handlers"))],
     },
     Group {
         title: ("快捷键", "Shortcuts"),
-        pages: &[of(SHORTCUTS, "keyboard", ("快捷键", "Shortcuts"), ("", ""), island::KEYS)],
+        pages: &[of(SHORTCUTS, ("快捷键", "Shortcuts"), island::KEYS)],
     },
     Group {
         title: ("插件市场", "Plugin market"),
-        pages: &[drawn(MARKET, "package", ("发现与更新", "Discover and update"), ("", ""))],
+        pages: &[drawn(MARKET, ("发现与更新", "Discover and update"))],
     },
     Group {
         title: ("通用", "General"),
         pages: &[
-            drawn(GENERAL, "settings", ("启动与语言", "Startup and language"), ("", "")),
-            drawn(NOTICES, "bell", ("提醒", "Notifications"), ("", "")),
-            drawn(TRAY, "panel-bottom", TRAY_TITLE, ("", "")),
-            drawn(NETWORK, "globe", ("网络", "Network"), ("", "")),
-            drawn(PERMISSIONS, "shield-check", ("系统权限", "System permissions"), ("", "")),
-            drawn(UPDATES, "refresh-cw", ("关于与更新", "About and updates"), ("", "")),
-            drawn(TROUBLE, "life-buoy", ("故障排查", "Troubleshooting"), ("", "")),
-            drawn(DEVELOPER, "code-xml", ("开发者", "Developer"), ("", "")),
+            drawn(GENERAL, ("启动与语言", "Startup and language")),
+            drawn(NOTICES, ("提醒", "Notifications")),
+            drawn(TRAY, TRAY_TITLE),
+            drawn(NETWORK, ("网络", "Network")),
+            drawn(PERMISSIONS, ("系统权限", "System permissions")),
+            drawn(UPDATES, ("关于与更新", "About and updates")),
+            drawn(TROUBLE, ("故障排查", "Troubleshooting")),
+            drawn(DEVELOPER, ("开发者", "Developer")),
         ],
     },
 ];
@@ -210,10 +193,6 @@ impl Page {
         say(self.title, lang)
     }
 
-    pub fn help(&self, lang: Lang) -> SharedString {
-        say(self.help, lang)
-    }
-
     pub fn sections(&self, now: &Now) -> Vec<Section> {
         let mut sections = match self.id {
             LOOK => {
@@ -256,23 +235,6 @@ impl Page {
         sections.extend(mac::sections(self.id, now.mac, now.is_mac, now.lang));
         sections
     }
-
-    pub fn form(&self, now: &Now, plugin: Option<&str>) -> FormSpec {
-        let sections = match plugin {
-            Some(plugin) if self.id == PLUGINS => now.facts.entries.iter()
-                .filter(|entry| entry.plugin == plugin)
-                .flat_map(|entry| spec::sections(std::slice::from_ref(entry), now.lang))
-                .map(|(_, section)| section)
-                .collect(),
-            None if self.id == PLUGINS => Vec::new(),
-            _ => self.sections(now),
-        };
-        FormSpec {
-            name: self.title(now.lang),
-            sections,
-            search: false,
-        }
-    }
 }
 
 fn made(part: &Part, now: &Now) -> Option<Section> {
@@ -297,29 +259,4 @@ pub fn by_plugin(now: &Now) -> Vec<(String, Section)> {
         .into_iter()
         .chain(spec::sections(&facts.entries, now.lang))
         .collect()
-}
-
-pub(crate) fn changed(now: &Now, mut plugins: Vec<Section>) -> Vec<Section> {
-    let mut changed = Vec::new();
-    for page in all().filter(|page| page.id != CHANGED) {
-        let title = page.title(now.lang);
-        let sections = if page.id == PLUGINS {
-            std::mem::take(&mut plugins)
-        } else {
-            page.sections(now)
-        };
-        for mut section in sections {
-            if page.id != PLUGINS {
-                section.fields.retain(Field::changed);
-            }
-            if section.fields.is_empty() { continue; }
-            section.title = if section.title.is_empty() {
-                title.clone()
-            } else {
-                format!("{title} · {}", section.title).into()
-            };
-            changed.push(section);
-        }
-    }
-    changed
 }

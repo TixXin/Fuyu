@@ -3,6 +3,7 @@ use std::path::Path;
 use app_kernel::{Did, ServicePhase, Status, Trace};
 use app_kit::{
     Lang, Size, Theme, Tone,
+    badge::Badge,
     button::{Button, ButtonStyle},
     icon::Icon,
     stack::{Fill, Stack},
@@ -14,7 +15,7 @@ use app_kit::{
 use gpui::{AnyElement, AppContext, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Window, div};
 
 use super::{FreshSettings, body::headed, pages};
-use crate::{Act, Card, Word, spec::said, window::plugins::did};
+use crate::{Act, Card, Word, spec::said, card_state::did};
 
 const FIRST: usize = 5;
 
@@ -85,7 +86,9 @@ impl FreshSettings {
         let good = self.known.facts.shop.as_ref()?.goods.iter().find(|good| good.id == card.plugin && good.can_update)?;
         let notes = said(&good.notes, lang);
         let words = div().flex_1().min_w_0().flex().flex_col().gap(theme.space(Size::Xs))
-            .child(Text::plain("new", Word::PluginNew.text(lang).replace("{}", &good.version)).bold(true))
+            .child(div().flex().flex_wrap().items_center().gap(theme.space(Size::S))
+                .child(Text::plain("new", Word::PluginNew.text(lang).replace("{}", &good.version)).bold(true))
+                .child(Badge::text(Word::runtime(good.runtime).shared(lang)).paint(Tone::Dim)))
             .children((!notes.is_empty()).then(|| Text::plain("notes", notes).size(Size::S).paint(Tone::Dim).lines(4)));
         let line = div().w_full().flex().items_center().gap(theme.space(Size::L))
             .child(Icon::new("arrow-up-from-line").size(Size::L).paint(Tone::Accent)).child(words).children(self.put_button(good, lang, cx));

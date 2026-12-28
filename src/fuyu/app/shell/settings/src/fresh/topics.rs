@@ -1,6 +1,7 @@
 pub(super) mod docks;
 pub(super) mod gestures;
 
+use std::path::PathBuf;
 use std::{collections::HashMap, time::Duration};
 
 use app_kit::{
@@ -15,7 +16,7 @@ use gpui::{
     AnyElement, AppContext, Context, IntoElement, ParentElement, SharedString, Styled, Task, Window, div,
 };
 
-use super::{FreshSettings, before::Before, body::said, pages, undo::{MOST, UndoOf}};
+use super::{FreshSettings, before::Before, body::said, pages, undo::{MOST, UndoOf}, ways};
 use crate::{
     Source, Watching, Word, commands, deputy, desktop,
     pages::{self as old, NETWORK, PERMISSIONS, PROVIDERS, SHORTCUTS},
@@ -28,6 +29,7 @@ pub(super) enum Stage {
     Saving(u64),
     Waiting,
     Cleared,
+    Missed,
 }
 
 impl Stage {
@@ -37,6 +39,7 @@ impl Stage {
             Self::Saving(_) => Word::SavingSetting,
             Self::Waiting => Word::TableWaits,
             Self::Cleared => Word::SecretCleared,
+            Self::Missed => Word::UndoFailed,
         }
     }
 }
@@ -103,8 +106,14 @@ impl FreshSettings {
         }
         match self.at.as_ref() {
             pages::OPEN_PANEL => sections.extend(self.moved_sections(old::LOOK, lang)),
-            pages::BEHAVIOR => sections.extend(["bar", SHORTCUTS].into_iter().flat_map(|from| self.moved_sections(from, lang))),
-            pages::GESTURES => sections.extend(["bar", SHORTCUTS, "opening"].into_iter().flat_map(|from| self.moved_sections(from, lang))),
+            page if pages::gathers(page) => {
+                let from = if page == pages::GESTURES { ["bar", SHORTCUTS, "opening", "tuck"] } else { ["opening", "tuck", "bar", SHORTCUTS] };
+                sections = from.into_iter().flat_map(|from| self.moved_sections(from, lang)).collect();
+                let name = pages::title(page, &[], lang, &self.panels.layout);
+                for section in sections.iter_mut().filter(|section| section.title == name) {
+                    section.title = SharedString::default();
+                }
+            }
             _ => {}
         }
         sections.retain(|section| !section.fields.is_empty());
@@ -114,10 +123,6 @@ impl FreshSettings {
                 fields: vec![Field::new("defaults/none", Word::DefaultPlugins.shared(lang), none).help(Word::NoHandlersHint.shared(lang))],
                 ..Section::default()
             });
-        }
-        if self.at == pages::CLOSING && let Some(section) = sections.first_mut() {
-            section.title = SharedString::default();
-            section.hint = Word::ClosingHint.text(lang).replace("{}", &crate::island::usual_close(&self.known.island, lang)).into();
         }
         for section in &mut sections {
             self.tidy_plugins(section, lang);
@@ -142,7 +147,7 @@ impl FreshSettings {
     fn moved_sections(&self, from: &str, lang: Lang) -> impl Iterator<Item = Section> + use<'_> {
         let made = old::find(from).map(|page| page.sections(&self.known.now(lang))).unwrap_or_default();
         made.into_iter().filter_map(|mut section| {
-            section.fields.retain(|field| pages::moved(&field.key) == Some(self.at.as_ref()));
+            section.fields.retain(|field| pages::moved(&field.key) == Some(self.at.as_ref()) || pages::card_of(&self.at) == Some(field.key.as_ref()));
             (!section.fields.is_empty()).then_some(section)
         })
     }
@@ -173,16 +178,23 @@ impl FreshSettings {
     }
 
     pub(super) fn topic_spec(&self, lang: Lang) -> Option<FormSpec> {
-        if pages::sources(&self.at).is_empty() && self.at != pages::GESTURES {
+        if pages::sources(&self.at).is_empty() && !pages::gathers(&self.at) {
             return None;
         }
         let mut sections = self.topic_sections(lang);
+        if pages::has_ways(&self.at) {
+            for section in &mut sections {
+                section.fields.retain(|field| !pages::is_card(&field.key));
+            }
+            ways::exceptions(&mut sections, self.known.island.collapse, lang);
+            sections.retain(|section| !section.fields.is_empty());
+        }
         if self.at == pages::GESTURES {
             self.bind_gestures(&mut sections, lang);
         } else if self.at == old::WINGS {
             self.bind_docks(&mut sections, lang);
         }
-        let grows = matches!(self.at.as_ref(), pages::CLOSING | old::DESKTOP | old::WINGS | old::TRAY);
+        let grows = matches!(self.at.as_ref(), old::DESKTOP | old::WINGS | old::TRAY);
         let rows: usize = sections.iter().map(|section| section.fields.len()).sum();
         Some(FormSpec {
             name: pages::title(&self.at, &self.known.facts.cards, lang, &self.panels.layout),
@@ -224,15 +236,21 @@ impl FreshSettings {
         self.topics.watching = Some((watching, follow));
     }
 
-    pub(super) fn tell(&mut self, write: impl FnOnce(&dyn Source) -> Result<(), String> + Send + 'static, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn tell(&mut self, write: impl FnOnce(&dyn Source) -> Result<Option<PathBuf>, String> + Send + 'static, window: &mut Window, cx: &mut Context<Self>) {
         self.changes += 1;
         self.problem = None;
-        self.send(Box::new(move |source| write(source).map(|()| None)), cx);
+        self.send(Box::new(write), cx);
         self.fill(window, cx);
         self.panels.look_again(&self.known, cx);
     }
 
     pub(super) fn topic_event(&mut self, event: &FormEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if let FormEvent::Change { key, value } = event && key.as_ref() == ways::ADD_PAGE {
+            if let Some((key, value)) = ways::added(value, self.known.island.collapse) {
+                self.topic_event(&FormEvent::Change { key, value }, window, cx);
+            }
+            return;
+        }
         let before = match event {
             FormEvent::Press(key) => self.before(key, None),
             FormEvent::Change { .. } => None,
@@ -243,7 +261,7 @@ impl FreshSettings {
                 self.take_topic_typed();
                 match self.known.save_proxy() {
                     Ok(write) => {
-                        self.tell(move |source| write(source).map(|_| ()), window, cx);
+                        self.tell(write, window, cx);
                         self.remember(key.clone(), Word::TabNetwork.shared(Theme::of(cx).lang), before, cx);
                     }
                     Err(why) => self.say_problem(Word::NotSaved, why.text(Theme::of(cx).lang), cx),
@@ -383,7 +401,7 @@ impl FreshSettings {
             if let Some(news) = &mut self.known.facts.updates {
                 news.beta = beta;
             }
-            self.tell(move |source| source.take_beta_updates(beta), window, cx);
+            self.tell(move |source| source.take_beta_updates(beta).map(|()| None), window, cx);
         } else if key == deputy::KEY {
             self.choose_deputy(text().filter(|id| !id.is_empty()), window, cx);
         } else if let Some(agent) = key.strip_prefix(deputy::HOOKS) {
@@ -391,18 +409,18 @@ impl FreshSettings {
             if let Some(hook) = self.known.facts.hooks.iter_mut().find(|hook| hook.agent == agent) {
                 hook.taker = Some(chosen.clone());
             }
-            self.tell(move |source| source.choose_hooks(&agent, &chosen), window, cx);
+            self.tell(move |source| source.choose_hooks(&agent, &chosen).map(|()| None), window, cx);
         } else if let Some(public) = key.strip_prefix(phones::PREFIX) {
             let (Value::Flag(may), public) = (value.clone(), public.to_owned()) else { return false };
             if let Some(phone) = self.known.facts.phones.iter_mut().find(|phone| phone.public == public) {
                 phone.may_allow = may;
             }
-            self.tell(move |source| source.let_phone_allow(&public, may), window, cx);
+            self.tell(move |source| source.let_phone_allow(&public, may).map(|()| None), window, cx);
         } else if commands::parts(key).is_some() {
             let Some(keys) = text() else { return false };
             return self.set_keys(key, keys, window, cx);
         } else if let Some(write) = self.written(key, value) {
-            self.tell(move |source| write(source).map(|_| ()), window, cx);
+            self.tell(write, window, cx);
             if key.starts_with(desktop::PREFIX) {
                 self.reload(cx);
             }
@@ -420,7 +438,7 @@ impl FreshSettings {
     fn choose_deputy(&mut self, chosen: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         self.known.facts.deputy.chosen.clone_from(&chosen);
         self.known.facts.deputy.lapsed = None;
-        self.tell(move |source| source.choose_deputy(chosen.as_deref()), window, cx);
+        self.tell(move |source| source.choose_deputy(chosen.as_deref()).map(|()| None), window, cx);
     }
 
     pub(super) fn pick_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -432,7 +450,7 @@ impl FreshSettings {
         };
         self.tell(move |source| {
             source.pick_update(version);
-            Ok(())
+            Ok(None)
         }, window, cx);
         self.reload(cx);
     }
@@ -479,7 +497,7 @@ impl FreshSettings {
     }
 
     pub(super) fn topic_said(&self, lang: Lang) -> Option<SharedString> {
-        let done = self.topics.done.as_ref().filter(|done| pages::is_same_place(&done.page, &self.at) && self.problem.is_none())?;
+        let done = self.topics.done.as_ref().filter(|done| pages::is_same_place(&done.page, &self.at) && (self.problem.is_none() || done.stage == Stage::Missed))?;
         let word = if done.undone { Word::UndoneSetting } else { done.stage.word() };
         Some(format!("{} · {}", done.title, word.text(lang)).into())
     }

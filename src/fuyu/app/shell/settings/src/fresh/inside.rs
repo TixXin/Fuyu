@@ -11,7 +11,7 @@ use app_shell_core::settings::{FadePreset, LookSettings, PRESETS};
 use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div};
 
 use super::{FreshSettings, pages};
-use crate::{Word, island_keys, pages::LOOK};
+use crate::{Word, island_keys};
 
 fn is_own(look: &LookSettings, key: &str) -> bool {
     match key {
@@ -36,10 +36,7 @@ impl FreshSettings {
     fn link_note(&self, page: &str, lang: Lang) -> Option<String> {
         let counted = |word: Word, count: usize| (count > 0).then(|| word.text(lang).replace("{}", &count.to_string()));
         match page {
-            pages::GESTURES => Some(Word::NoteGestures.text(lang).to_owned()),
-            pages::CLOSING => Some(Word::NoteClosing.text(lang).to_owned()),
-            "tuck" => Some(Word::NoteTuck.text(lang).to_owned()),
-            "yielding" => Some(Word::NoteApps.text(lang).to_owned()),
+            pages::GESTURES | super::open_apps::PAGE => self.way_now(page, lang).or_else(|| (page == pages::GESTURES).then(|| Word::NoteGestures.text(lang).to_owned())),
             pages::WINDOW_KEYS => Some(Word::NoteWindowKeys.text(lang).to_owned()),
             pages::SOURCES => counted(Word::NoteSources, self.known.notices.source_count()),
             pages::PLUGIN_KEYS => counted(Word::NotePluginKeys, self.known.facts.commands.iter().filter(|one| one.plugin != island_keys::OWNER).count()),
@@ -58,7 +55,7 @@ impl FreshSettings {
             let this = cx.weak_entity();
             let entry = Entry::new(id, word.shared(lang))
                 .icon(icon)
-                .note(self.changed_words(id, lang).or(note).unwrap_or_default())
+                .note(if pages::gathers(&self.at) { note } else { self.changed_words(id, lang).or(note) }.unwrap_or_default())
                 .after(Icon::new("chevron-right").size(Size::S).paint(Tone::Dim))
                 .on_press(move |window, cx| {
                     let _ = this.update(cx, |this, cx| this.enter(id.into(), window, cx));
@@ -69,12 +66,10 @@ impl FreshSettings {
     }
 
     pub(super) fn more(&self, page: &'static str, title: &SharedString, lang: Lang, cx: &Context<Self>) -> Button {
-        let words = self.changed_words(page, lang).unwrap_or_else(|| match page {
-            pages::COLORS => Word::MoreAll.text(lang).replace("{}", &PRESETS.len().to_string()),
-            _ => Word::GroupMore.text(lang).to_owned(),
-        });
+        let now = pages::has_ways(page).then(|| self.way_now(page, lang).map(|now| format!("{now} · {}", Word::GroupMore.text(lang)))).flatten();
+        let words = now.or_else(|| self.changed_words(page, lang).filter(|_| !pages::has_ways(page))).unwrap_or_else(|| Word::GroupMore.text(lang).to_owned());
         let this = cx.weak_entity();
-        Button::new(("more", usize::from(page == pages::COLORS) + 2 * usize::from(page == pages::FADE)), format!("{words} ›"))
+        Button::new(SharedString::from(format!("more-{page}")), format!("{words} ›"))
             .name(format!("{title} · {words}")).style(ButtonStyle::Ghost).size(Size::S)
             .on_press(move |window, cx| {
                 let _ = this.update(cx, |this, cx| this.enter(page.into(), window, cx));
@@ -83,11 +78,12 @@ impl FreshSettings {
 
     pub(super) fn deep_head(&self, title: SharedString, tip: SharedString, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let this = cx.weak_entity();
-        let above = Word::TabLook.shared(theme.lang);
+        let to = pages::tab_of(&self.at).to_owned();
+        let above = pages::title(&to, &[], theme.lang, &self.panels.layout);
         let name = format!("{} · {above}", Word::StepBack.text(theme.lang));
         div().w_full().min_h(theme.control_height(Size::S)).flex().items_center().gap(theme.space(Size::S))
-            .child(Button::new("back-to-look", above).name(name).icon("chevron-left").style(ButtonStyle::Ghost).size(Size::S).on_press(move |window, cx| {
-                let _ = this.update(cx, |this, cx| this.enter(LOOK.into(), window, cx));
+            .child(Button::new("back", above).name(name).icon("chevron-left").style(ButtonStyle::Ghost).size(Size::S).on_press(move |window, cx| {
+                let _ = this.update(cx, |this, cx| this.enter(to.clone().into(), window, cx));
             }))
             .child(Text::plain("title", title).size(Size::S).bold(true))
             .child(div().flex_1().min_w_0().child(Text::plain("tip", tip).size(Size::S).paint(Tone::Dim).lines(1)))

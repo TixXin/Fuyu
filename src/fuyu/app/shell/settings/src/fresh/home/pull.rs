@@ -97,7 +97,7 @@ impl FreshSettings {
                     return;
                 }
                 let write = self.known.keep_size(same);
-                self.tell(move |source| write(source).map(|_| ()), window, cx);
+                self.tell(write, window, cx);
                 self.remember("island/size".into(), Word::TabSize.shared(app_kit::Theme::of(cx).lang), Some(Before::Size(Box::new(from))), cx);
                 self.reload(cx);
             }

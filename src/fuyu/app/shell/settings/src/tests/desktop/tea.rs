@@ -41,7 +41,6 @@ license = "MIT"
 icon = "box"
 title = {{ zh = "茶", en = "Tea" }}
 summary = {{ zh = "", en = "" }}
-start_if = "setting:place"
 settings = [{{ key = "place", kind = "folder", title = {{ zh = "位置", en = "Location" }}, default = "" }}]
 points = [
     {{ kind = "widget/v2", id = "card", title = {{ zh = "卡片", en = "Card" }} }},

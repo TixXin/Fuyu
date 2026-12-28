@@ -7,12 +7,10 @@ use gpui::{KeyUpEvent, Keystroke, Role, TestAppContext, VisualTestContext};
 use super::{
     lock,
     source::{Said, card, facts},
-    window::{has, nodes, press, show_with, wait},
-};
+    screen::{has, nodes, press, show_with, wait}};
 use crate::{
     Answer, Desk, Facts, Helper, Level, Reopen, Safe, Source, Step, Target, Trouble, Word,
-    pages::{PLUGINS, TROUBLE},
-};
+    pages::{TROUBLE}};
 
 fn with(trouble: Trouble) -> Facts {
     Facts { trouble, ..facts() }
@@ -52,7 +50,7 @@ fn safe_mode_says_what_is_off_and_why(cx: &mut TestAppContext) {
     press(cx, Role::Button, "Open normally");
     assert_eq!(told.take(), [Said::Reopen(Reopen::Usual)]);
     *lock(&told.facts) = safe(Level::Nothing, false);
-    cx.update(|window, cx| shown.update(cx, |shown, cx| shown.reload(window, cx)));
+    cx.update(|_, cx| shown.update(cx, |shown, cx| shown.reload(cx)));
     cx.run_until_parked();
     assert!(has(cx, Word::ModeNothing.text(Lang::En)));
     assert!(has(cx, Word::ModeAsked.text(Lang::En)));
@@ -75,7 +73,7 @@ fn the_search_asks_step_by_step_and_names_the_plugin(cx: &mut TestAppContext) {
     let steps = [Step::Begin, Step::Gone, Step::StillThere].map(Said::Search);
     assert_eq!(told.take(), steps);
     press(cx, Role::Button, "Go to the plugins");
-    assert_eq!(shown.read_with(cx, |shown, _| shown.page()), PLUGINS);
+    assert_eq!(shown.read_with(cx, |shown, _| shown.shown_page()), "plugin:second");
 }
 
 #[gpui::test]
@@ -98,7 +96,7 @@ fn a_step_that_failed_is_said_and_asked_again(cx: &mut TestAppContext) {
     let (told, _, cx) = show_with(cx, kept, Target::Page(TROUBLE), 980.0);
     *lock(&told.refuses) = true;
     press(cx, Role::Button, "Still there");
-    assert!(has(cx, "It did not work: disk full"));
+    assert!(has(cx, "It did not work. The disk is full"));
     assert!(is_enabled(cx, "Still there"));
     assert!(has(cx, &Word::FindStep.text(Lang::En).replace("{}", "2")));
 }
@@ -121,7 +119,7 @@ fn plugins_paused_by_safe_mode_can_still_be_searched(cx: &mut TestAppContext) {
     let (told, shown, cx) = show_with(cx, kept, Target::Page(TROUBLE), 980.0);
     assert!(has(cx, Word::FindNothingOn.text(Lang::En)) && !has(cx, "Start"));
     lock(&told.facts).cards = vec![card("first", off(Some(Why::Paused)))];
-    cx.update(|window, cx| shown.update(cx, |shown, cx| shown.reload(window, cx)));
+    cx.update(|_, cx| shown.update(cx, |shown, cx| shown.reload(cx)));
     cx.run_until_parked();
     assert!(is_enabled(cx, "Start"));
 }
@@ -167,7 +165,7 @@ fn searching_the_settings_finds_its_parts_in_either_language(cx: &mut TestAppCon
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
         assert_eq!(
-            shown.read_with(cx, |shown, _| shown.page()),
+            shown.read_with(cx, |shown, _| shown.shown_page()),
             TROUBLE,
             "{word}"
         );

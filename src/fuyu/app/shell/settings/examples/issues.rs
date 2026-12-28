@@ -10,7 +10,7 @@ use std::{cell::Cell, path::PathBuf, rc::Rc, sync::Arc};
 use app_kernel::Preferences;
 use app_kit::{Assets, Lang, Look, Spec, Theme, install};
 use app_shell_core::settings::Language;
-use app_shell_settings::{FreshSettings, OpenFresh, SettingsWindow, Source, Target};
+use app_shell_settings::{FreshSettings, OpenFresh, Source};
 use gpui::{
     App, AppContext, Application, AsyncApp, Bounds, QuitMode, Render, WindowBounds, WindowHandle,
     WindowOptions, point, px, size,
@@ -93,16 +93,6 @@ impl Case {
         walk.page("general", cx).await?;
         Ok(walk)
     }
-
-    async fn old<'a>(&'a self, cx: &mut AsyncApp) -> Done<Walk<'a, SettingsWindow>> {
-        let source = self.source.clone();
-        let view = cx.update(|cx| cx.open_window(options(1050., 690.), |window, cx| {
-            cx.new(|cx| SettingsWindow::new(source, Target::Page("general"), window, cx))
-        })).await?;
-        let walk = Walk { view, case: self };
-        walk.frames(10, cx).await?;
-        Ok(walk)
-    }
 }
 
 fn dress(zh: bool, large: bool, cx: &mut AsyncApp) {
@@ -136,13 +126,7 @@ async fn run(jobs: Vec<Case>, reviews: Vec<keep::Review>, cx: &mut AsyncApp) -> 
     view.keys(&["escape"], cx).await?;
     view.shot("escape", cx).await?;
     view.click(95., 70., 1, cx).await?;
-    let old = case.old(cx).await?;
     case.source.answer.send(true)?;
-    old.click(925., 190., 1, cx).await?;
-    old.shot("old", cx).await?;
-    view.keys(&["tab", "tab", "tab", "enter", "enter"], cx).await?;
-    view.shot("conflict", cx).await?;
-    old.close(cx).await?;
     view.close(cx).await?;
     let case = &jobs[1];
     dress(true, false, cx);
@@ -190,12 +174,7 @@ async fn run(jobs: Vec<Case>, reviews: Vec<keep::Review>, cx: &mut AsyncApp) -> 
     view.keys(&["up", "enter"], cx).await?;
     view.frames(6, cx).await?;
     view.click(95., 70., 1, cx).await?;
-    let old = case.old(cx).await?;
     case.source.answer.send(true)?;
-    old.click(765., 190., 1, cx).await?;
-    view.keys(&["tab", "tab", "tab", "enter", "enter"], cx).await?;
-    view.shot("already", cx).await?;
-    old.close(cx).await?;
     view.close(cx).await?;
 
     let case = &jobs[3];

@@ -2,8 +2,8 @@ use std::{cell::Cell, rc::Rc};
 
 use app_shell_core::{
     arbiter::desk::{Desk, Wishes},
-    bar::items::{Offered, Placement, arrange},
-    open::{collapse::CollapseMode, session::OpenedBy},
+    bar::{items::{Offered, Placement, arrange}, peek::WhenEmpty},
+    open::{collapse::{CollapseMode, Trigger}, session::OpenedBy},
     settings::IslandSettings,
 };
 use gpui::{AnyElement, App, AppContext, Bounds, Context, Entity, IntoElement, Pixels, Point, SharedString, Size, Styled, Window, canvas, point, px, size};
@@ -25,7 +25,6 @@ const AIR: (f32, f32) = (56.0, 20.0);
 #[derive(Default)]
 pub(super) struct Picture {
     size: (f32, f32),
-    zoom: f32,
     saved_bar_items: Option<Vec<Placement>>,
     saved_corner: Option<f64>,
     saved_size: Option<Box<IslandSettings>>,
@@ -95,7 +94,7 @@ impl Island {
             cx.observe(real, |island: &mut Self, real, cx| island.look_like(&real, cx)).detach();
             let room = Room { width: 0.0, height: 0.0 };
             let mut made = Self::new(host, IslandSettings::default(), Desk::new(Wishes::default(), []), room);
-            made.picture = Some(Picture { zoom: 1.0, ..Picture::default() });
+            made.picture = Some(Picture::default());
             made
         });
         made.update(cx, |island, cx| island.look_like(real, cx));
@@ -237,16 +236,9 @@ impl Island {
         }
     }
 
-    pub fn zoom_picture(&mut self, zoom: f32, cx: &mut Context<Self>) {
-        let Some(picture) = &mut self.picture else { return };
-        if (std::mem::replace(&mut picture.zoom, zoom) - zoom).abs() > f32::EPSILON {
-            cx.notify();
-        }
-    }
-
     pub(super) fn picture_share(&self) -> f32 {
         let Some(picture) = &self.picture else { return 1.0 };
-        let share = (picture.size.0 / WHOLE).clamp(SMALLEST, 1.0) * picture.zoom;
+        let share = (picture.size.0 / WHOLE).clamp(SMALLEST, 1.0);
         let wanted = self.panel_wanted();
         let scale = self.settings.expanded_scale as f32;
         let fit = |room: f32, air: f32, whole: f64| (room - air) / (whole as f32 * scale).max(1.0);
@@ -276,6 +268,22 @@ impl Island {
             self.open_at(page.as_deref(), OpenedBy::Hover, window, cx);
         } else {
             self.fold(window, cx);
+        }
+    }
+
+    pub fn show_picture_peek(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.picture.is_none() {
+            return;
+        }
+        if on {
+            self.show_picture_open(false, window, cx);
+            self.settings.trigger = Trigger::Preview;
+            if self.settings.peek.empty == WhenEmpty::Hide {
+                self.settings.peek.empty = WhenEmpty::Summary;
+            }
+            self.peek(window, cx);
+        } else if self.shows_peek() {
+            self.dismiss_peek(window, cx);
         }
     }
 

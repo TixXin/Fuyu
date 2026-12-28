@@ -1492,10 +1492,10 @@ fn main() {
 
 在插件的模块里写 `include!(concat!(env!("OUT_DIR"), "/settings.rs"));`。上例会生成 `GOAL`、`SOUND`、`UNIT`。调用 `GOAL.read(env)?` 得到 `i64`。只有缺键时才用清单默认值。没有默认值就报 `not-found`。
 
-- 能改的 `kind`：`toggle`、`number`、`slider`（要写 `min`、`max`）、`choice`、`multi`、`select`、`text`、`multiline`、`list`、`color`、`file`、`folder`、`hotkey`、`time`、`weekday`、`date`。`password` 只在新设置窗口里能填、换和清空，旧窗口还不行。
+- 能改的 `kind`：`toggle`、`number`、`slider`（要写 `min`、`max`）、`choice`、`multi`、`select`、`text`、`multiline`、`list`、`color`、`file`、`folder`、`hotkey`、`time`、`weekday`、`date`。`password` 能填、换和清空。
 - `weekday` 存的是数字数组，1 是周一、7 是周日，读成 `Vec<u8>`。
 - `settings_groups` 声明组，设置项的 `section` 填组 id。对象列表用 `kind = "list"`、`item_fields` 和指向文本列的 `id_key`。`env.try_setting::<Vec<T>>(键)` 能区分缺键和类型错误。
-- `password` 要写唯一的 `secret_id`，不填默认值。用户填的内容存进系统钥匙串，插件用 `secrets/v1` 按 `secret_id` 这个名字读，设置值里没有它；改了不会通知插件，用的时候现读。`options_from` 能声明动态候选。两者在主程序里的接入限制见第 16 节。
+- `password` 要写唯一的 `secret_id`，不填默认值。用户填的内容存进系统钥匙串，插件用 `secrets/v1` 按 `secret_id` 这个名字读，设置值里没有它；改了不会通知插件，用的时候现读。`options_from` 能声明动态候选。两者在设置窗里都能用。
 - 可以写 `help = { zh, en }`、`min`、`max`、`systems = ["windows"]`。
 - 还没做好的设置写 `hidden = true`：设置页不显示它，键和存过的值留着，读到的还是存的值或默认值。
 - 改了之后调 `settings_changed`；看得见的页自动重画。
@@ -1536,7 +1536,7 @@ Node 写法见 [node/GUIDE.md](node/GUIDE.md#插件改自己的设置--change-yo
 
 #### 下拉打字联想
 
-`select`、`choice`、`multi` 项同时写 `options_from` 和 `searchable = true`，用户在下拉里打字停约四分之一秒后，浮屿用同一个 `settings_options` 再问一次，`query.query` 是打的字。只在旧设置窗口接了。
+`select`、`choice`、`multi` 项同时写 `options_from` 和 `searchable = true`，用户在下拉里打字停约四分之一秒后，浮屿用同一个 `settings_options` 再问一次，`query.query` 是打的字。
 
 - `query.query` 为空：照常给整份候选。**把现在选中的值也放进去**（`cx.settings()` 能读），不然重开设置窗后它会显示成失效的选择。
 - 不为空：只给匹配的项。它们并进现有候选，按拼音、别名匹配到的也会显示。
@@ -1545,7 +1545,7 @@ Node 写法见 [node/GUIDE.md](node/GUIDE.md#插件改自己的设置--change-yo
 
 ### 自画设置块
 
-只要保存文字、开关等选项，用上面的 `settings` 就够了。要让用户边改文字边试颜色，可以在同一组加一块插件画的内容。在旧设置窗打开「插件」，选「标签预览」。运行 `fuyu plugin docs settings.page/v2` 或 `fuyu plugin docs settings.page` 可查两种插件的完整例子。
+只要保存文字、开关等选项，用上面的 `settings` 就够了。要让用户边改文字边试颜色，可以在同一组加一块插件画的内容。在设置窗的插件列表里打开「标签预览」。运行 `fuyu plugin docs settings.page/v2` 或 `fuyu plugin docs settings.page` 可查两种插件的完整例子。
 
 #### 在同一组放文字和预览
 
@@ -1566,13 +1566,13 @@ settings_blocks = [
 ]
 ```
 
-- **只画一块**时，上例只留 `points` 就能声明入口。旧窗自动补一个 `kind = "view"` 的块，`id` 和 `view_id` 都是 `sample`。插件仍要实现 `view`。旧清单没写 `runtime` 也按 Rust 插件读。
+- **只画一块**时，上例只留 `points` 就能声明入口。设置窗自动补一个 `kind = "view"` 的块，`id` 和 `view_id` 都是 `sample`。插件仍要实现 `view`。旧清单没写 `runtime` 也按 Rust 插件读。
 - **指定位置**时，保留分组，把上例的 `settings_blocks` 换成 `settings_blocks = [{ id = "swatch", kind = "view", view_id = "sample", section = "labels", order = 1 }]`。`section` 指向组 id。组内普通项和块按 `order` 从小到大排，默认 0。`height` 是 80 到 360 之间的整数逻辑像素，默认 160。`fallback` 可省，写时中英文都要有字。
 - **要看普通表单的草稿**时，按上例用 `preview`。`watch` 默认空，填本插件已有的非密码设置键。`view` 也可以用 `watch` 跟踪变化，但没有下面的文字替换。
 
 普通表单负责校验和保存 `caption`。插件从 `env` 读到已生效的值，收到设置变更时走 `settings_changed`。**草稿不会传给插件**。自画块没有写回普通设置或丢弃表单草稿的接口。
 
-旧窗拿到插件返回的树后，只在本地把 `watch` 中当前可编辑、校验通过的字符串填入同名 `Field` 的 `Control::Status` 文字。比如 `caption` 能替换，颜色仍由插件定。普通 `text` 节点和输入框不变。密码、文件、文件夹、隐藏或禁用的项不参与，数字、布尔值和数组也不会转成文字。
+设置窗拿到插件返回的树后，只在本地把 `watch` 中当前可编辑、校验通过的字符串填入同名 `Field` 的 `Control::Status` 文字。比如 `caption` 能替换，颜色仍由插件定。普通 `text` 节点和输入框不变。密码、文件、文件夹、隐藏或禁用的项不参与，数字、布尔值和数组也不会转成文字。
 
 #### 画面、输入和离页
 
@@ -1606,7 +1606,7 @@ fn visible(&mut self, surface: &Surface, visible: bool, _: &mut Cx<Act>) {
 
 示例只有一个入口。有多页时，在 `view` 里也按 `sample(surface)` 分流。用 `env.frame()` 的 `width`、`height` 和 `dark` 适配当前区域。缺控件时上例退回纯文字，只显示插件读到的值。读设置失败时可单独处理 `Err`，提示用户检查类型。
 
-按钮通过 `.on(Act::Toggle)` 送动作。另做临时筛选时可用 `fuyu_plugin::view::input("filter", env.t("filter")).on(Act::Filter)`，补齐文案和枚举分支，改用 `match` 分派动作。通过同样的来源和可见性检查后，用 `cx.value::<String>()` 取输入，缺值或类型不对就忽略。给每个输入框独立的键。旧窗会关掉输入框的自动聚焦。
+按钮通过 `.on(Act::Toggle)` 送动作。另做临时筛选时可用 `fuyu_plugin::view::input("filter", env.t("filter")).on(Act::Filter)`，补齐文案和枚举分支，改用 `match` 分派动作。通过同样的来源和可见性检查后，用 `cx.value::<String>()` 取输入，缺值或类型不对就忽略。给每个输入框独立的键。设置窗会关掉输入框的自动聚焦。
 
 开始显示时 `visible` 收到 `true`。离页或关窗收到 `false` 时清掉试色和筛选，用 `cx.unwatch(watch)` 撤掉该页的订阅。异步任务要记下原 `Surface`，结果回来再查可见性，丢掉上次打开时的过期结果。重画用动作所属的 `sample`，即使块显示在其他插件页也一样。重新打开时，保存过的文字还在，试色已经清掉。
 
@@ -1629,8 +1629,8 @@ fn rows(&self, request: RowsRequest<'_>) -> Vec<Row> {
 #### 找不到块或加载失败
 
 1. 运行 `fuyu plugin check <dir>`，按报错下标查 `points` 和 `settings_blocks`。每插件最多 4 个 `settings.page/v2`，接入点 id 各不相同。块的 `view_id` 必须指向本插件的设置接入点，每个点最多配一个块。`swatch` 是块 id，不能与普通设置键、其他块或自动补出的块重名。名字不能为空，也不能带空白或控制字符。
-2. 在旧窗核对插件、分组和显示条件。插件没运行时点「启动并重试」。加载失败时看 `fallback` 并点「重试」。先查返回的树有没有重复的输入键、未知根节点或超限内容。分页出错再核对列表 id、区间和行 id。
-3. Windows 和 macOS 共用这套接口。这里核对的是旧设置窗。新窗、动态选项和热更新后能否原地刷新要分别确认。[离屏示例](examples/settings-view/README.md)画的是 Node 回包，不能证明两端原生窗口的布局、键盘和焦点正常。
+2. 在设置窗核对插件、分组和显示条件。插件没运行时点「启动并重试」。加载失败时看 `fallback` 并点「重试」。先查返回的树有没有重复的输入键、未知根节点或超限内容。分页出错再核对列表 id、区间和行 id。
+3. Windows 和 macOS 共用这套接口。热更新后能否原地刷新要另外确认。[离屏示例](examples/settings-view/README.md)画的是 Node 回包，不能证明两端原生窗口的布局、键盘和焦点正常。
 
 ## 8. 时间和定时
 
@@ -3251,8 +3251,8 @@ cx.run(async move {
 
 ## 16. 现在还没有的
 
-- 旧设置窗已接入[自画设置块](#自画设置块)、`options_from` 动态选项和打字联想。新设置窗没接动态选项。中心图案和引导页也没查到主程序展示入口。
+- 中心图案和引导页没查到主程序展示入口。
 - 单行输入框没有日期选择和手动标红。日期可以用表单的 `Date` 或月历。
 - Markdown 不会替插件下载网络图片。单独的 `image` 节点支持符合第 4 节要求的 HTTPS 网址。
 - 插件不能主动开关弹层。提示条跟着页面显示。没查到全岛共用的提示条，也没查到任意块的右键菜单。
-- 旧设置窗口不能改 `password`（新窗口可以），要在旧窗口也能填，就在自己的页面用表单的 `Secret`。插件改自己的设置见[插件改自己的设置](#插件改自己的设置)，别的插件的设置改不了。
+- 插件改自己的设置见[插件改自己的设置](#插件改自己的设置)，别的插件的设置改不了。

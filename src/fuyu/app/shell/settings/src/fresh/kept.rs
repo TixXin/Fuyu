@@ -12,7 +12,7 @@ use app_shell_core::{
 use super::{FreshSettings, known::Known};
 use crate::{
     DesktopSave, Facts, Source, desktop, island, language, look, mac, proxy::{self, Draft}, row, tray,
-    window::writes::Write, wings,
+    writes::Write, wings,
 };
 
 #[derive(Clone)]

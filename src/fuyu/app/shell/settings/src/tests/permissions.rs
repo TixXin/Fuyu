@@ -10,7 +10,7 @@ use gpui::{Role, TestAppContext};
 use super::{
     lock,
     source::{Said, facts},
-    window::{has, press, show_with, wait},
+    screen::{has, press, show_with, wait},
 };
 use crate::{
     Desk, Facts, Grants, Source, Target, Tell, Watching, pages::PERMISSIONS, permissions,
@@ -190,7 +190,7 @@ fn the_button_opens_the_page_of_the_permission_that_is_missing(cx: &mut TestAppC
     *lock(&told.refuses) = true;
     wait(cx);
     press(cx, Role::Button, OPEN);
-    assert!(has(cx, "It did not work: disk full"));
+    assert!(has(cx, "It did not work. The disk is full"));
 }
 
 #[gpui::test]
@@ -261,20 +261,17 @@ fn only_the_page_of_the_permissions_listens_for_changes(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
-fn where_nothing_has_to_be_granted_there_is_no_page_and_no_search_result(cx: &mut TestAppContext) {
-    let (told, shown, cx) = show_with(cx, with(&[]), Target::Overview, 980.0);
-    assert!(!has(cx, PAGE));
-    cx.simulate_keystrokes("secondary-f");
-    cx.simulate_input("permissions");
-    wait(cx);
-    let found = |cx: &gpui::VisualTestContext| {
-        shown.read_with(cx, |shown, _| {
-            shown.hits.iter().any(|hit| hit.page == PERMISSIONS)
-        })
+fn where_nothing_has_to_be_granted_the_page_says_so_and_search_finds_no_permission(cx: &mut TestAppContext) {
+    let (told, shown, cx) = show_with(cx, with(&[]), Target::Page(PERMISSIONS), 980.0);
+    assert!(has(cx, "This computer needs no extra permissions"));
+    let found = |cx: &mut gpui::VisualTestContext| {
+        cx.update(|_, cx| shown.update(cx, |shown, _| {
+            shown.finds("accessibility").iter().any(|(page, _, _)| page == PERMISSIONS)
+        }))
     };
     assert!(!found(cx));
     lock(&told.facts).permissions = vec![(ACCESSIBILITY, State::Missing)];
-    cx.update(|window, cx| shown.update(cx, |shown, cx| shown.reload(window, cx)));
+    cx.update(|_, cx| shown.update(cx, |shown, cx| shown.reload(cx)));
     cx.run_until_parked();
-    assert!(found(cx) && has(cx, PAGE));
+    assert!(found(cx) && has(cx, "Open System Settings"));
 }

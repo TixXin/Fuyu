@@ -24,7 +24,7 @@ use gpui::TestAppContext;
 use super::{
     lock,
     source::{facts, offer},
-    window::show_with,
+    screen::show_with,
 };
 use crate::{
     Facts, MacSettings, Target, desktop, island, mac,
@@ -450,7 +450,7 @@ fn the_keys_for_turning_pages_are_drawn_as_the_ones_that_turn_them(cx: &mut Test
 #[gpui::test]
 fn a_cleared_page_key_shows_what_turns_the_page_now(cx: &mut TestAppContext) {
     let (told, shown, cx) = show_with(cx, facts(), Target::Page("keys"), 980.0);
-    let form = shown.read_with(cx, |shown, _| shown.form.clone());
+    let form = shown.read_with(cx, |shown, _| shown.form());
     for (keys, meant) in [
         ("Ctrl+PageDown", "Ctrl+PageDown"),
         ("", NEXT),

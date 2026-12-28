@@ -451,6 +451,7 @@ impl FreshSettings {
             self.land(window, cx);
         }
         let page = pages::page_of(id);
+        let page = if matches!(panel, Panel::Menu) && page == pages::HOME { pages::ENTRY } else { page };
         let entering = self.at != page;
         self.go(page.to_owned().into(), window, cx);
         if page == pages::HOME && let Some(key) = pages::field_of(id) {

@@ -13,7 +13,7 @@
 
 十分钟从工具装好算起。Rust 插件直接在岛上看效果。Node 先用模拟宿主看重编结果；放进主程序跑还要主程序侧先有可用的 Node 环境。表里是选型建议，没查到同一任务的速度和内存对比实测。两种插件都交给浮屿画界面，都不用填插件权限表。
 
-[市场](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/shell/settings/src/window/shop.rs#L202)和[已装列表](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/shell/settings/src/window/plugins.rs#L133)都会标出「Rust 插件」或「Node 插件」。对照[编译目标](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/cli/src/package.rs#L13)、[Node 版本与依赖](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/node/examples/counter/package.json#L7-L12)和[工作线程的内存设置](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/sandbox/src/node/host.mjs#L222-L238)。
+[市场](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/shell/settings/src/fresh/market.rs#L281)和[已装列表](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/shell/settings/src/fresh/plugins/row.rs#L103)都会标出「Rust 插件」或「Node 插件」。对照[编译目标](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/cli/src/package.rs#L13)、[Node 版本与依赖](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/node/examples/counter/package.json#L7-L12)和[工作线程的内存设置](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/sandbox/src/node/host.mjs#L222-L238)。
 
 ## 先准备两个程序
 

@@ -18,7 +18,7 @@ use self::values::Intent;
 use super::{FreshSettings, pages::{is_look, is_tab}, undo::MOST};
 use crate::{
     LookError, LookReceipt, LookSave, LookSnapshot, LookUndo, Source, Word, look,
-    window::writes::Write,
+    writes::Write,
 };
 
 const RELOAD: &str = "reload-look";

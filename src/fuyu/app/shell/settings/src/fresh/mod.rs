@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod probe;
 mod about;
 mod appearance;
 mod backup;
@@ -35,6 +37,7 @@ mod topics;
 mod trail;
 mod trouble;
 mod undo;
+mod ways;
 #[cfg(test)]
 mod tests;
 
@@ -74,7 +77,7 @@ use gpui::{
 use serde::{Deserialize, Serialize};
 
 use self::{home::Stage, known::Known, panels::{Panel, Panels}, plugins::Shelf, size::{Heading, LEAST, Sizes}};
-use crate::{CloseWindow, MinimizeWindow, Source, Target, Word, ZoomWindow, window::writes::Writes};
+use crate::{CloseWindow, MinimizeWindow, Source, Target, Word, ZoomWindow, writes::Writes};
 
 const GROUND: &str = "settings-ground";
 const SIDEBAR: &str = "settings-sidebar";
@@ -160,7 +163,7 @@ pub struct FreshSettings {
 
 impl FreshSettings {
     #[cfg(test)]
-    fn new(opened: OpenFresh, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(opened: OpenFresh, window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self::make(opened, false, window, cx)
     }
 
@@ -202,7 +205,7 @@ impl FreshSettings {
             };
             this.keep(SIDEBAR, side, cx);
         });
-        let form = cx.new(|cx| Form::new(FormSpec::default(), cx).sounding(crate::window::hits::sounds_like));
+        let form = cx.new(|cx| Form::new(FormSpec::default(), cx).sounding(crate::search::hits::sounds_like));
         let plugin_edit = plugin_edit::State::new(&form, window, cx);
         let mut heard = vec![
             moved,
@@ -212,7 +215,7 @@ impl FreshSettings {
         if !hidden {
             heard.push(cx.observe_window_activation(window, |this, window, cx| {
                 if this.loaded && window.is_window_active()
-                    && (pages::is_tab(&this.at) || matches!(this.at.as_ref(), crate::pages::GENERAL | crate::pages::NOTICES | pages::SOURCES | crate::pages::LAYOUT))
+                    && (pages::is_tab(&this.at) || matches!(this.at.as_ref(), crate::pages::GENERAL | crate::pages::NOTICES | crate::pages::PERMISSIONS | pages::SOURCES | crate::pages::LAYOUT))
                 {
                     this.reload(cx);
                 }
@@ -244,7 +247,7 @@ impl FreshSettings {
             reading: Cell::new(0),
             loaded: false,
             panels: Panels::new(window, cx),
-            at: pages::HOME.into(),
+            at: pages::ENTRY.into(),
             origin: None,
             trail: trail::Trail::default(),
             undos: Vec::new(),
@@ -364,6 +367,7 @@ impl FreshSettings {
             self.send_typed(window, cx);
             self.appearance.leave();
             self.show_tried(None, cx);
+            self.end_act(window, cx);
             self.leave_topic(stays);
             self.stage.drop_pull(cx);
             self.pending_scroll = None;
@@ -518,7 +522,7 @@ impl FreshSettings {
             _ => {}
         }
         let Some(plugin) = pages::plugin_of(&self.at) else {
-            return self.body(theme, window, cx);
+            return self.body(theme, cx);
         };
         let card = cards.iter().find(|card| card.plugin == plugin);
         let settings = if self.bare && self.loaded {
@@ -576,6 +580,7 @@ impl Render for FreshSettings {
         }
         let trail = trail.into_iter().fold(Crumbs::new("trail", Word::Whereabouts.shared(theme.lang)), |made, (id, label)| made.crumb(id, label));
         let trail = trail.on_pick(move |id, window, cx| {
+            let id = if id == pages::HOME { pages::ENTRY.into() } else { id };
             let _ = this.update(cx, |this, cx| this.enter(id, window, cx));
         });
         let (close, lang) = (cx.entity().downgrade(), theme.lang);

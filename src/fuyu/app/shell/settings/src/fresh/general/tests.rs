@@ -21,7 +21,7 @@ fn search_and_changes_share_the_three_general_rows_in_both_languages() {
     let source = Told::default();
     let layout = SettingsLayout::default();
     let mut known = Known::read(&source);
-    assert!(pages::changed(&known, Lang::Zh, &layout).is_empty());
+    assert!(pages::Index::read(&known, Lang::Zh, &layout).1.is_empty());
     known.island_off = true;
     known.facts.at_login = Some(AtLogin::On);
     known.language = Language::English;

@@ -1,3 +1,4 @@
+mod entry;
 mod host;
 #[cfg(test)]
 mod tests;

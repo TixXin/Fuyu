@@ -41,13 +41,13 @@ Rust 读不到或类型不符会给类型默认值。Node 先检查键和值的�
 | 颜色、时间、日期、星期 | `color`、`time`、`date`、`weekday` | 星期存 1 到 7 的数组，周一是 1 |
 | 路径或快捷键 | `file`、`folder`、`hotkey` | 路径多选用 `multiple`。快捷键的 `command` 要在清单里声明 |
 
-看[控件清单](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/api/src/manifest.rs#L68-L113)、[值的类型](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/api/src/setting_value.rs#L80-L117)和[字段限制](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/api/src/settings_check.rs#L113-L169)。`password` 另走专用接口，要求唯一的 `secret_id`，不能填默认值。没查到主程序接入[专用编辑回调](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/shell/settings/src/window/writes.rs#L455-L491)。别把敏感内容存在普通文本项里。
+看[控件清单](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/api/src/manifest.rs#L68-L113)、[值的类型](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/api/src/setting_value.rs#L80-L117)和[字段限制](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/api/src/settings_check.rs#L113-L169)。`password` 另走专用接口，要求唯一的 `secret_id`，不能填默认值。用户在设置窗填的内容[存进系统钥匙串](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/shell/settings/src/fresh/plugin_edit/secrets.rs#L145-L162)，不出现在设置值里。别把敏感内容存在普通文本项里。
 
 [世界时钟](https://github.com/TixXin/fuyu/blob/main/src/fuyu/plugins/world-clock/Cargo.toml#L64-L69)先问是否在收起条显示，再问样式。`barStyle` 上的 `show_if = { key = "showInBar", is = true }` 控制第二项。显示文字用 `zh` 和 `en`，保存的是 `value`。想保留这行但让它暂时不能改，用 `disabled_if` 和双语 `disabled_reason`。依赖键必须存在，别互相依赖。
 
 ## 设置多了，分成几组
 
-分组、对象列表和动态选项没查到现成的插件模板。下面按字段说明怎么填，链接指向读取和校验这些字段的代码。
+动态选项有[现成的例子](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/examples/settings-options/README.md)，分组和对象列表没查到。下面按字段说明怎么填，链接指向读取和校验这些字段的代码。
 
 1. 在 `settings` 旁边加 `settings_groups` 数组。每组填唯一的 `id` 和双语 `title`。`order` 小的在前，`collapsed` 控制初始折叠。
 2. 在要放进去的设置项上填 `section`，值就是该组的 `id`。不要把 `settings` 嵌进组里。
@@ -77,9 +77,9 @@ Rust 用 `env.try_setting::<Vec<T>>(键)` 读整张表，`T` 的字段对应各�
 
 - `choice`、`select`、`multi` 才能写 `options_from`。填查询名，`depends_on` 列出查询要用的其他普通设置键。
 - 查询带 `key`、`options_from` 和 `values`，返回同一个 `key` 和 `items`。候选格式和 `options` 一样。窗口会丢弃过期答复，失败保留原选择。
-- 没查到主程序调用 `connect_plugin_options`，也没查到 Rust 或 Node 插件接收这个查询的公开回调。现在要交付时，先用固定候选，或把动态选择放在岛页内。
+- Rust 在 `settings_options` 里回答，Node 在 `settingsOptions` 里回答。两种写法都在[例子](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/examples/settings-options/README.md)里。
 
-见[查询格式](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/api/src/settings_blocks.rs#L146-L159)、[结果核对](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/shell/settings/src/store.rs#L161-L191)和[窗口的查询入口](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/shell/settings/src/window/writes.rs#L421-L447)。
+见[查询格式](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/api/src/settings_blocks.rs#L146-L159)、[结果核对](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/shell/settings/src/store.rs#L161-L191)和[窗口的查询入口](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/shell/settings/src/option_load.rs#L162-L164)。
 
 ## 想自己画一块
 
@@ -87,4 +87,4 @@ Rust 用 `env.try_setting::<Vec<T>>(键)` 读整张表，`T` 的字段对应各�
 2. 不写 `settings_blocks` 时，窗口会[把接入点补成自绘块](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/shell/settings/src/store.rs#L79-L102)。要控制排序或分组，就在 `settings_blocks` 数组里填唯一 `id`、`kind` 和 `view_id`。`kind` 选 `view` 或 `preview`，`view_id` 指向上一步的 id，只能引用一次。可填 `section`、`order`、`fallback`，`height` 范围 80 到 360。预览通过 `watch` 列出要跟随的设置键。
 3. 说明、状态、按钮可分别用 `note`、`status`、`action`。这几种要写双语标题，按钮的 `command` 要指向自己的命令。块本身不保存设置值。
 
-见[块校验](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/api/src/settings_check.rs#L230-L277)。查到[窗口加载自绘区的接口](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/shell/settings/src/window/writes.rs#L326-L369)，没查到主程序调用 `connect_plugin_pages`。重要操作先放在岛页，别让用户只能从自绘区进入。
+见[块校验](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/api/src/settings_check.rs#L230-L277)。设置窗[加载自绘区](https://github.com/TixXin/fuyu/blob/main/src/fuyu/app/shell/settings/src/view_mount.rs#L253-L291)，插件没运行时显示「启动并重试」。完整写法见[例子](https://github.com/TixXin/fuyu/blob/main/src/fuyu/sdk/examples/settings-view/README.md)。

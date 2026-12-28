@@ -249,7 +249,7 @@ cx.run(cx.patchSettings({ unit: 'cup' }), () => ({ saved: true }), error => ({ f
 
 #### 下拉打字联想 / Type-ahead choices
 
-项上写了 `options_from` 和 `searchable: true` 时，用户打字后 `settingsOptions` 会再被问一次，`query.query` 是打的字。为空给整份候选，并把 `cx.env.settings` 里现在选中的值放进去；不为空只给匹配项，浮屿把它们并进现有候选。只在旧设置窗口接了。
+项上写了 `options_from` 和 `searchable: true` 时，用户打字后 `settingsOptions` 会再被问一次，`query.query` 是打的字。为空给整份候选，并把 `cx.env.settings` 里现在选中的值放进去；不为空只给匹配项，浮屿把它们并进现有候选。
 
 For a `searchable` setting with `options_from`, `settingsOptions` is asked again while the user types, with `query.query` set. Return the full list (including the current value) when it is empty, and only the matches otherwise.
 
@@ -268,9 +268,9 @@ For a `searchable` setting with `options_from`, `settingsOptions` is asked again
 
 ### 自画设置块
 
-在旧设置窗打开「插件」，选「标签预览」。改文字用普通表单，试颜色用插件画的按钮。运行 `fuyu plugin docs settings.page/v2` 或 `fuyu plugin docs settings.page` 查看两套完整例子。对照 [package.json](../examples/settings-view/node/package.json)、[入口](../examples/settings-view/node/src/index.ts)和 [Rust 写法](../GUIDE.md#自画设置块)。
+在设置窗的插件列表里打开「标签预览」。改文字用普通表单，试颜色用插件画的按钮。运行 `fuyu plugin docs settings.page/v2` 或 `fuyu plugin docs settings.page` 查看两套完整例子。对照 [package.json](../examples/settings-view/node/package.json)、[入口](../examples/settings-view/node/src/index.ts)和 [Rust 写法](../GUIDE.md#自画设置块)。
 
-Open Plugins → Label preview in the classic settings window. Edit the text in a regular field and try a color in a custom block. Run `fuyu plugin docs settings.page/v2` for both examples.
+Open Label preview from the plugin list in the settings window. Edit the text in a regular field and try a color in a custom block. Run `fuyu plugin docs settings.page/v2` for both examples.
 
 #### 声明 / Manifest
 
@@ -300,7 +300,7 @@ Open Plugins → Label preview in the classic settings window. Edit the text in 
 }
 ```
 
-- 只加 `points` 时，旧窗自动补一个 `id` 和 `view_id` 都为 `sample` 的 `view` 块。仍要写 `view` 回调。Node 插件始终写 `"runtime": "node"`。
+- 只加 `points` 时，设置窗自动补一个 `id` 和 `view_id` 都为 `sample` 的 `view` 块。仍要写 `view` 回调。Node 插件始终写 `"runtime": "node"`。
 - 要指定位置且不预览草稿，可把上例的块换成 `{"id":"swatch","kind":"view","view_id":"sample","section":"labels","order":1}`。普通项和块的 `section` 填组 id。组内按 `order` 从小到大排，默认 0。`height` 填 80 到 360 之间的整数逻辑像素，默认 160。`fallback` 可省，写时补齐非空的 `zh` 和 `en`。
 - 要显示普通表单里正在改的文字，用 `preview`。`watch` 默认空，填本插件已有的非密码设置键。`view` 也能用 `watch` 跟踪变化，但没有文字替换。
 
@@ -353,11 +353,11 @@ export default definePlugin<object, 'toggle'>({
 
 `env.settings.caption` 是已生效的值。宿主校验并保存普通表单。插件收到设置变更时走 `settingsChanged(state, cx)`。**插件收不到草稿**。`WeakSet` 里的试色不会存进插件状态。自画块可以用 `cx.patchSettings` 写回已生效的普通设置，没有丢弃表单草稿的接口。
 
-旧窗拿到树后，只在本地把 `watch` 里当前可编辑、校验通过的字符串填到同名 `form` 行的 `control.status.text`。颜色、普通文本节点和输入框不变。密码、文件、文件夹、隐藏或禁用的项不参与，数字、布尔值和数组也不转成文字。
+设置窗拿到树后，只在本地把 `watch` 里当前可编辑、校验通过的字符串填到同名 `form` 行的 `control.status.text`。颜色、普通文本节点和输入框不变。密码、文件、文件夹、隐藏或禁用的项不参与，数字、布尔值和数组也不转成文字。
 
 The plugin reads effective settings. Fuyu validates and saves the regular field. On the host, valid editable strings in `watch` replace only matching read-only status text. This excludes passwords, files, folders, hidden or disabled fields and non-string values. The plugin never receives form drafts. The temporary color stays out of saved state. A redraw neither saves nor discards a draft.
 
-另加筛选框时，扩展动作类型为 `'toggle' | 'filter'`，补齐文案，用 `view.input({ key: 'filter', name: env.text('filter'), on: view.action('filter') })`。先核对来源和可见性，再按动作分支。筛选分支只在 `typeof cx.value === 'string'` 时取输入。每个输入框的键要唯一，旧窗会关掉自动聚焦。
+另加筛选框时，扩展动作类型为 `'toggle' | 'filter'`，补齐文案，用 `view.input({ key: 'filter', name: env.text('filter'), on: view.action('filter') })`。先核对来源和可见性，再按动作分支。筛选分支只在 `typeof cx.value === 'string'` 时取输入。每个输入框的键要唯一，设置窗会关掉自动聚焦。
 
 `visible(state, surface, visible, cx)` 在显示时收到 `true`。离页或关窗收到 `false` 时清掉临时值，调用 `cx.watch` 返回的撤销函数停掉该页订阅。异步回调要保留原 `surface`，回来再查可见性并丢掉过期结果。重画用动作所属的 `sample`，即使块显示在其他插件页也一样。重开后，保存过的文字还在，颜色恢复。
 
@@ -384,10 +384,10 @@ Return up to 60 rows in `[from, to)`, in order. Use `onlyRowsChanged` for row co
 #### 排错 / Troubleshooting
 
 1. 找不到块时运行 `fuyu plugin check <dir>`，按报错下标查 `fuyu.points` 和 `fuyu.settings_blocks`。最多声明 4 个不同 id 的 `settings.page/v2`。每个 `view_id` 要指向本插件的设置接入点，每个点最多配一个块。块 id 不能与普通设置键、其他块或自动补出的块重名。名字非空，不含空白或控制字符。
-2. 在旧窗核对插件、分组和显示条件。插件没运行时点「启动并重试」。加载失败时看 `fallback` 并点「重试」。先查重复输入键、未知根节点和树的大小。分页出错再查列表 id、区间和行 id。
-3. Windows 和 macOS 共用接口。这里只核对了旧设置窗。新窗、动态选项和热更新后的原地刷新还要分别确认。[离屏图](../examples/settings-view/README.md)只展示 Node 回包，原生窗口的布局、键盘和焦点要在两端实测。
+2. 在设置窗核对插件、分组和显示条件。插件没运行时点「启动并重试」。加载失败时看 `fallback` 并点「重试」。先查重复输入键、未知根节点和树的大小。分页出错再查列表 id、区间和行 id。
+3. Windows 和 macOS 共用接口。热更新后的原地刷新还要另外确认。[离屏图](../examples/settings-view/README.md)只展示 Node 回包，原生窗口的布局、键盘和焦点要在两端实测。
 
-Check the reported manifest entries with `fuyu plugin check <dir>`. Declare up to four distinct settings points. Use each local point at most once. Avoid collisions with setting keys and implicit blocks. Check visibility conditions, plugin status and tree validation before retrying. Windows and macOS share this API. Verify native behavior, the new window, dynamic choices and hot reload separately from the offscreen example.
+Check the reported manifest entries with `fuyu plugin check <dir>`. Declare up to four distinct settings points. Use each local point at most once. Avoid collisions with setting keys and implicit blocks. Check visibility conditions, plugin status and tree validation before retrying. Windows and macOS share this API. Verify native behavior and hot reload separately from the offscreen example.
 
 ## 3. 调用和订阅 / Calls and subscriptions
 

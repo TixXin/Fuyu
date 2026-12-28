@@ -77,7 +77,7 @@ test("a failed switch restores the previous executable and plugins together", (t
   const dev = mkdtempSync(join(tmpdir(), "dev-next-"));
   t.after(() => rmSync(dev, { recursive: true, force: true }));
   const stage = join(dev, "stage");
-  const name = process.platform === "win32" ? "fuyu-next.exe" : "fuyu-next";
+  const name = process.platform === "win32" ? "fuyu-next.exe" : process.platform === "darwin" ? "Fuyu" : "fuyu-next";
   for (const [dir, version] of [[dev, "old"], [stage, "new"]]) {
     mkdirSync(join(dir, "develop", "clock"), { recursive: true });
     writeFileSync(join(dir, "develop", "clock", "plugin.wasm"), version);
