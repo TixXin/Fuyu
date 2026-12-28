@@ -23,7 +23,7 @@ pub(super) struct Worn(LookSettings);
 
 const SIDES: [(Side, &str, Say); 3] = [
     (Side::Open, "open", ("展开", "Open")),
-    (Side::Peek, "peek", ("小卡片", "Small card")),
+    (Side::Peek, "peek", ("浮笺", "Glance")),
     (Side::Closed, "closed", ("收起", "Closed")),
 ];
 

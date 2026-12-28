@@ -82,11 +82,11 @@ fn script(act: Act, set: &IslandSettings) -> Vec<Step> {
     match act {
         Act::Open(Trigger::Hover) => from_outside(told("停上去，直接打开", "Point at it and it opens"), &[Point(ON_BAR), after_arriving(set.open_delay_ms), Open]),
         Act::Open(Trigger::Preview) if set.peek_auto_expand_ms > 0.0 => from_outside(
-            told("停上去先出小卡，再停一会儿就打开", "Point for a small card, stay to open it"),
+            told("停上去先出浮笺，再停一会儿就打开", "Point for a glance, stay to open it"),
             &[Point(ON_BAR), after_arriving(set.open_delay_ms), Peek, Wait(1200), Point(ON_CARD), after_arriving(set.peek_auto_expand_ms), Open],
         ),
         Act::Open(Trigger::Preview) => from_outside(
-            told("停上去先出小卡，点它再打开", "Point for a small card, click it to open"),
+            told("停上去先出浮笺，点它再打开", "Point for a glance, click it to open"),
             &[Point(ON_BAR), after_arriving(set.open_delay_ms), Peek, Wait(1200), Point(ON_CARD), Wait(480), Press, Wait(350), Open],
         ),
         Act::Open(Trigger::Click) => from_outside(told("停着不动，点一下才打开", "Pointing does nothing. Click to open"), &[Point(ON_BAR), Wait(1100), Press, Wait(350), Open]),

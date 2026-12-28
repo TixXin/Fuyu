@@ -23,7 +23,7 @@ fn is_preview(now: &IslandSettings) -> bool {
 }
 
 pub const PART: Part = Part {
-    title: ("先看一眼的小卡", "The small card"),
+    title: ("先看一眼的浮笺", "Glance"),
     items: &[
         row(
             "peek.layout",
@@ -71,8 +71,8 @@ pub const PART: Part = Part {
             ]),
         )
         .help(
-            "没有卡片可显示时，小卡上放什么",
-            "What the small card shows when nothing is active",
+            "没有卡片可显示时，浮笺上放什么",
+            "What Glance shows when nothing is active",
         )
         .when(is_preview)
         .item(),
