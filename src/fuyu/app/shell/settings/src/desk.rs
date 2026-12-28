@@ -12,6 +12,7 @@ pub(crate) mod plugin_patch;
 mod plugin_state;
 pub(crate) mod save_issues;
 mod secrets;
+mod theme_edit;
 
 pub use bar_items::{BarMove, BarMoveReceipt};
 pub use behavior_edit::{BehaviorError, BehaviorReceipt, BehaviorRetry, BehaviorSave, BehaviorSnapshot, BehaviorUndo};
@@ -21,6 +22,7 @@ pub use look_edit::{LookError, LookReceipt, LookSave, LookSnapshot, LookUndo};
 pub use notice_edit::{NoticeSnapshot, NoticeSourceState};
 pub use notice_edit::{NoticeReceipt, NoticeSeconds};
 pub use secrets::{PluginSecrets, SecretError};
+pub use theme_edit::{ThemeError, ThemeReceipt, ThemeRequest, ThemeSave, ThemeSnapshot, ThemeUndo};
 
 use std::{
     path::{Component, Path, PathBuf},
