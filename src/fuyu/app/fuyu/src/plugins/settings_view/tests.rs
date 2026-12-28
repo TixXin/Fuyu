@@ -659,6 +659,8 @@ fn plugin_password_fields_load_save_and_clear_once_per_window(cx: &mut TestAppCo
     struct CountingVault {
         inner: MemoryVault,
         lists: AtomicUsize,
+        writes: AtomicUsize,
+        deletes: AtomicUsize,
     }
     impl Vault for CountingVault {
         fn room(&self) -> usize { self.inner.room() }
@@ -666,9 +668,11 @@ fn plugin_password_fields_load_save_and_clear_once_per_window(cx: &mut TestAppCo
             self.inner.read(service, account)
         }
         fn write(&self, service: &str, account: &str, value: &str) -> app_system_base::Result<()> {
+            self.writes.fetch_add(1, Ordering::SeqCst);
             self.inner.write(service, account, value)
         }
         fn delete(&self, service: &str, account: &str) -> app_system_base::Result<()> {
+            self.deletes.fetch_add(1, Ordering::SeqCst);
             self.inner.delete(service, account)
         }
         fn accounts(&self, service: &str) -> app_system_base::Result<Option<Vec<String>>> {
@@ -688,7 +692,12 @@ fn plugin_password_fields_load_save_and_clear_once_per_window(cx: &mut TestAppCo
         "#).await;
         world
     });
-    let vault = Arc::new(CountingVault { inner: MemoryVault::new(256, true), lists: AtomicUsize::new(0) });
+    let vault = Arc::new(CountingVault {
+        inner: MemoryVault::new(256, true),
+        lists: AtomicUsize::new(0),
+        writes: AtomicUsize::new(0),
+        deletes: AtomicUsize::new(0),
+    });
     let secrets = Secrets::new(vault.clone(), world.home.path(), "test.", Arc::new(|_| {}));
     let (bridge, teller) = Bridge::new(false);
     teller.secrets(secrets.clone());
@@ -746,8 +755,21 @@ fn plugin_password_fields_load_save_and_clear_once_per_window(cx: &mut TestAppCo
     until(cx, |_| secrets.get(PLUGIN, None, "api_token").ok().as_deref() == Some("sk-live"));
 
     press(cx, gpui::accesskit::Role::Button, "清空 令牌");
+    assert_eq!(secrets.get(PLUGIN, None, "api_token").unwrap(), "sk-live");
+    assert_eq!(vault.deletes.load(Ordering::SeqCst), 0);
+    cx.executor().advance_clock(Duration::from_millis(300));
+    press(cx, gpui::accesskit::Role::Button, "真的清空？");
     until(cx, |_| secrets.get(PLUGIN, None, "api_token").is_err());
+    press(cx, gpui::accesskit::Role::PasswordInput, "令牌");
+    cx.simulate_keystrokes("enter");
+    let start = Instant::now();
+    while ["清空 令牌", "真的清空？"].iter().any(|name| find(cx, gpui::accesskit::Role::Button, name).is_some()) {
+        assert!(start.elapsed() < Duration::from_secs(15), "清掉以后清空按钮还在");
+        std::thread::sleep(Duration::from_millis(10));
+    }
     assert!(secrets.list(PLUGIN, None).unwrap().is_empty());
+    assert_eq!(vault.writes.load(Ordering::SeqCst), 1);
+    assert_eq!(vault.deletes.load(Ordering::SeqCst), 1);
     let _ = settings;
     runtime.block_on(world.kernel.close());
 }

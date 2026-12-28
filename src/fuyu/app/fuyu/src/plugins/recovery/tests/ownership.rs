@@ -9,12 +9,11 @@ use super::*;
 
 const ONE: &str = "@a/pages";
 const OTHER: &str = "@b/pages";
-const POINTS: &str = r#"points = [
-    { kind = "island.page/v2", id = "first", title = { zh = "甲", en = "First" } },
-    { kind = "island.page/v2", id = "second", title = { zh = "乙", en = "Second" } },
-    { kind = "island.page/v2", id = "paused", title = { zh = "丙", en = "Paused" } },
-    { kind = "island.page/v2", id = "finish", title = { zh = "丁", en = "Finish" } }
-]"#;
+
+fn points(ids: &[&str]) -> String {
+    let pages = ids.iter().map(|id| format!(r#"{{ kind = "island.page/v2", id = "{id}", title = {{ zh = "页", en = "Page" }} }}"#));
+    format!("points = [{}]", pages.collect::<Vec<_>>().join(", "))
+}
 
 struct Pages {
     bridge: Rc<Bridge>,
@@ -24,14 +23,15 @@ struct Pages {
     events: mpsc::Receiver<String>,
     world: fake::World,
     runtime: Runtime,
+    points: String,
 }
 
-async fn install(world: &fake::World, name: &str, kind: PluginRuntime) {
+async fn install(world: &fake::World, name: &str, kind: PluginRuntime, points: &str) {
     world.fakes.script(name, || fake::plain(&[], |message, out| {
         if let Inbound::Command { id, .. } = message { out.done(*id, serde_json::Value::Null); }
         Ok(())
     }));
-    let spec = format!("runtime = \"{}\"\n{POINTS}", kind.as_str());
+    let spec = format!("runtime = \"{}\"\n{points}", kind.as_str());
     let folder = world.package(ONE, "1.0.0", name, &spec);
     if kind == NodeRuntime {
         std::fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
@@ -40,13 +40,14 @@ async fn install(world: &fake::World, name: &str, kind: PluginRuntime) {
 }
 
 impl Pages {
-    fn new(cx: &mut TestAppContext, from: PluginRuntime) -> Self {
+    fn new(cx: &mut TestAppContext, from: PluginRuntime, ids: &[&str]) -> Self {
+        let declared = points(ids);
         let runtime = Builder::new_current_thread().enable_all().build().unwrap();
         let world = runtime.block_on(async {
             let world = fake::World::new();
             world.fakes.node.store(true, Ordering::SeqCst);
-            install(&world, "old", from).await;
-            world.install(OTHER, "old", POINTS).await;
+            install(&world, "old", from, &declared).await;
+            world.install(OTHER, "old", &points(&["finish"])).await;
             world.up(ONE).await;
             world.up(OTHER).await;
             world
@@ -66,7 +67,11 @@ impl Pages {
             Island::new(host, IslandSettings::default(), Desk::default(), Room { width: 900.0, height: 700.0 })
         });
         cx.update(|cx| bridge.feed(island, cx));
-        Self { bridge, island, work, probe, events, world, runtime }
+        Self { bridge, island, work, probe, events, world, runtime, points: declared }
+    }
+
+    fn replace(&self, kind: PluginRuntime) {
+        self.runtime.block_on(install(&self.world, "new", kind, &self.points));
     }
 
     fn step(&mut self) {
@@ -129,11 +134,11 @@ impl Pages {
 #[gpui::test]
 fn replacing_during_the_first_check_or_before_begin_does_not_start_a_record(cx: &mut TestAppContext) {
     for before_check in [true, false] {
-        let mut pages = Pages::new(cx, Rust);
+        let mut pages = Pages::new(cx, Rust, &["first"]);
         let at = At::new(ONE, Point::IslandPage, "first");
         pages.request(&at, cx);
         if !before_check { pages.checked(&at, cx); }
-        pages.runtime.block_on(install(&pages.world, "new", NodeRuntime));
+        pages.replace(NodeRuntime);
         if before_check {
             pages.checked(&at, cx);
         } else {
@@ -153,7 +158,7 @@ fn replacing_during_the_first_check_or_before_begin_does_not_start_a_record(cx: 
 
 #[gpui::test]
 fn a_started_record_is_paired_and_stale_waiters_do_not_block_another_plugin(cx: &mut TestAppContext) {
-    let mut pages = Pages::new(cx, NodeRuntime);
+    let mut pages = Pages::new(cx, NodeRuntime, &["first", "second"]);
     let first = At::new(ONE, Point::IslandPage, "first");
     let second = At::new(ONE, Point::IslandPage, "second");
     let next = At::new(OTHER, Point::IslandPage, "finish");
@@ -163,7 +168,7 @@ fn a_started_record_is_paired_and_stale_waiters_do_not_block_another_plugin(cx: 
     pages.prepared(&next, cx);
     assert_eq!(pages.bridge.recovery.waiting.borrow().len(), 2);
     begin(&mut pages.probe);
-    pages.runtime.block_on(install(&pages.world, "new", Rust));
+    pages.replace(Rust);
     pages.bridge.failed.borrow_mut().insert(first.clone());
     cx.run_until_parked();
     pages.step();
@@ -186,11 +191,11 @@ fn a_started_record_is_paired_and_stale_waiters_do_not_block_another_plugin(cx: 
 
 #[gpui::test]
 fn a_started_record_yields_to_the_new_request_for_the_same_page(cx: &mut TestAppContext) {
-    let mut pages = Pages::new(cx, Rust);
+    let mut pages = Pages::new(cx, Rust, &["first"]);
     let at = At::new(ONE, Point::IslandPage, "first");
     pages.prepared(&at, cx);
     pages.step();
-    pages.runtime.block_on(install(&pages.world, "new", NodeRuntime));
+    pages.replace(NodeRuntime);
     pages.request(&at, cx);
     pages.step();
     cx.run_until_parked();
@@ -207,12 +212,12 @@ fn a_started_record_yields_to_the_new_request_for_the_same_page(cx: &mut TestApp
 
 #[gpui::test]
 fn a_late_begin_error_does_not_mark_the_new_install_as_failed(cx: &mut TestAppContext) {
-    let mut pages = Pages::new(cx, NodeRuntime);
+    let mut pages = Pages::new(cx, NodeRuntime, &["paused"]);
     let at = At::new(ONE, Point::IslandPage, "paused");
     pages.probe.fail_write = true;
     pages.prepared(&at, cx);
     pages.step();
-    pages.runtime.block_on(install(&pages.world, "new", NodeRuntime));
+    pages.replace(NodeRuntime);
     cx.run_until_parked();
     assert!(pages.bridge.element(&at).is_none() && pages.bridge.failed.borrow().is_empty());
     assert!(!pages.bridge.refresh.borrow().loading(&at));
@@ -225,7 +230,7 @@ fn a_late_begin_error_does_not_mark_the_new_install_as_failed(cx: &mut TestAppCo
 
 #[gpui::test]
 fn a_reused_page_needs_a_new_record_and_ignores_an_old_end_error(cx: &mut TestAppContext) {
-    let mut pages = Pages::new(cx, Rust);
+    let mut pages = Pages::new(cx, Rust, &["finish"]);
     let at = At::new(ONE, Point::IslandPage, "finish");
     pages.probe.fail_write = true;
     pages.prepared(&at, cx);
@@ -238,7 +243,7 @@ fn a_reused_page_needs_a_new_record_and_ignores_an_old_end_error(cx: &mut TestAp
         Ticket { at: at.clone(), serial: page.serial, owner: page.owner.clone(), source: Some(source) }
     };
     pages.step();
-    pages.runtime.block_on(install(&pages.world, "new", Rust));
+    pages.replace(Rust);
     assert!(pages.bridge.first_install(&at).is_some());
     cx.run_until_parked();
     assert!(pages.bridge.failed.borrow().is_empty() && !pages.bridge.refresh.borrow().loading(&at));
