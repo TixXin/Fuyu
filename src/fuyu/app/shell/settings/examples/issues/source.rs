@@ -11,7 +11,7 @@ use app_shell_core::{
     tray::TraySettings,
 };
 use app_shell_settings::{
-    Act, AtLogin, Desk, Doing, Facts, GeneralSave, Offer, Place, Proxy, Reopen, Reporting,
+    Act, AtLogin, Desk, Doing, Facts, GeneralSave, Offer, Proxy, Reopen, Reporting,
     SaveIssues, Searching, Source, Step, Tell, Trouble, Watching,
 };
 use futures::channel::oneshot;
@@ -186,8 +186,6 @@ impl Source for Sample {
     fn set_proxy_password(&self, _: Option<&str>) -> Result<(), String> { Err(String::new()) }
     fn open_permission(&self, _: &str) -> Result<(), String> { Err(String::new()) }
     fn watch_permissions(&self, _: Tell) -> Option<Watching> { None }
-    fn place(&self) -> Option<Place> { None }
-    fn set_place(&self, _: Place) {}
     fn set(&self, _: &str, _: &str, _: Option<serde_json::Value>) -> Result<(), String> { Err(String::new()) }
     fn choose_deputy(&self, _: Option<&str>) -> Result<(), String> { Err(String::new()) }
     fn choose_hooks(&self, _: &str, _: &str) -> Result<(), String> { Err(String::new()) }

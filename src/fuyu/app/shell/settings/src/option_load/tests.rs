@@ -10,7 +10,7 @@ use serde_json::json;
 
 use super::*;
 use crate::{
-    SettingsWindow, Target,
+    Target,
     tests::{entry, lock, setting, source::{Said, Told}},
 };
 
@@ -431,38 +431,4 @@ fn stale_or_cancelled_answers_do_not_change_a_newer_result() {
     assert!(entry.values.results["layout"]);
     assert_eq!(entry.settings[1].options, [json!("new")]);
     assert_eq!(entry.values["layout"], "disconnected");
-}
-
-#[gpui::test]
-fn a_stalled_first_load_stops_at_eight_seconds_and_close_cancels_refresh(cx: &mut TestAppContext) {
-    cx.update(|cx| install(Theme::new(&Spec::default()), cx));
-    let source = Arc::new(Told::default());
-    lock(&source.facts).entries = vec![screens("first")];
-    let pending = Rc::new(RefCell::new(None));
-    let calls = pending.clone();
-    let (view, cx) = cx.add_window_view(|window, cx| {
-        let mut view = SettingsWindow::new(source, Target::Plugin("first".into()), window, cx);
-        view.connect_plugin_options(move |_, query| {
-            if query.key == "screen" {
-                return Box::pin(async { Ok(choices("screen", &["left"])) });
-            }
-            let (send, answer) = oneshot::channel();
-            calls.replace(Some(send));
-            Box::pin(async move { Ok(answer.await.unwrap()) })
-        }, window, cx);
-        view
-    });
-    cx.run_until_parked();
-    let first = pending.take().unwrap();
-    assert!(!first.is_canceled());
-    cx.executor().advance_clock(Duration::from_secs(8));
-    cx.run_until_parked();
-    assert!(first.is_canceled());
-    cx.update(|_, cx| view.read(cx).form.clone().update(cx, |form, cx| form.retry("first options layout", cx)));
-    cx.run_until_parked();
-    let next = pending.take().unwrap();
-    assert!(!next.is_canceled());
-    cx.update(|window, _| window.remove_window());
-    cx.run_until_parked();
-    assert!(next.is_canceled());
 }

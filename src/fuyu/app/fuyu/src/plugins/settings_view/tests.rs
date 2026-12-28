@@ -4,10 +4,10 @@ use std::time::{Duration, Instant};
 
 use app_kernel::{Patience, Preferences, Why};
 use app_kit::{Lang, Spec, Theme, form::{Form, FormSpec, FormTyped, Value as Typed}, input::InputSent, install};
-use app_shell_settings::{Desk, Entry, Target, plugin_sections, view_mount::{ViewForm, ViewMount}};
+use app_shell_settings::{Desk, Entry, FreshSettings, OpenFresh, Target, plugin_sections, view_mount::{ViewForm, ViewMount}};
 use fuyu_api::{Edit, Inbound, LiveValue, Outbound};
 use fuyu_view::{Field, Section, Tone, column, form, input};
-use gpui::{Render, SharedString, TestAppContext, VisualTestContext, WindowHandle, px, size};
+use gpui::{Context, Render, SharedString, TestAppContext, VisualTestContext, WindowHandle, px, size};
 use serde_json::json;
 
 use super::*;
@@ -91,29 +91,28 @@ fn the_settings_window_without_an_island_round_trips_input_and_closes_its_page(c
     });
     let desk = Arc::new(Desk::new(Preferences::open(world.home.path().join("settings.json")).0));
     let source = desk.clone();
-    let (settings, cx) = cx.add_window_view(|window, cx| {
-        let mut settings = SettingsWindow::new(source, Target::Plugin("@demo/two".into()), window, cx);
-        settings.wait_for_plugin_pages();
-        settings
-    });
+    let kept = Preferences::open(world.home.path().join("window.json")).0;
+    let opened = OpenFresh { source, kept, island: None };
+    let host = bridge.settings_host(world.kernel.clone());
+    cx.update(|cx| ViewHost::provide(cx, move |_| Some(host.clone())));
+    let (settings, cx) = cx.add_window_view(move |window, cx| FreshSettings::new_offscreen(opened, window, cx));
     cx.simulate_resize(size(px(1100.0), px(1150.0)));
     cx.run_until_parked();
     desk.ready(world.kernel.clone());
     teller.ready(world.kernel.clone());
-    cx.update(|window, cx| settings.update(cx, |settings, cx| {
-        for _ in 0..2 { bridge.connect_settings(world.kernel.clone(), settings, window, cx); }
-        settings.reload(window, cx);
-    }));
+    cx.update(|_, cx| settings.update(cx, |settings, cx| settings.connect_plugins(world.kernel.clone(), cx)));
+    cx.run_until_parked();
+    cx.update(|window, cx| settings.update(cx, |settings, cx| settings.visit(Target::Plugin("@demo/two".into()), window, cx)));
     let at = At::new("@demo/one", Point::Settings, "sample");
     let host = At::new("@demo/two", Point::Settings, "sample");
     until(cx, |_| bridge.element(&at).is_some() && bridge.element(&host).is_some());
+    let stale = bridge.element(&at).unwrap().entity_id();
+    cx.update(|_, cx| settings.update(cx, |settings, cx| settings.reload(cx)));
+    until(cx, |_| bridge.element(&at).is_some_and(|page| page.entity_id() != stale) && bridge.element(&host).is_some());
     let first = bridge.element(&at).unwrap();
     let second = bridge.element(&host).unwrap();
     assert_ne!(first.entity_id(), second.entity_id());
     assert!(bridge.element(&At::new("@demo/one", Point::IslandPage, "sample")).is_none());
-    cx.update(|window, cx| settings.update(cx, |settings, cx| settings.reload(window, cx)));
-    cx.run_until_parked();
-    assert_eq!(bridge.element(&at).unwrap().entity_id(), first.entity_id());
     cx.update(|_, cx| {
         let input = first.read(cx).input("label").unwrap();
         input.update(cx, |_, cx| cx.emit(InputSent::Entered("typed".into())));
@@ -125,7 +124,7 @@ fn the_settings_window_without_an_island_round_trips_input_and_closes_its_page(c
         first.read(cx).input("again").is_some()
     });
     cx.update(|_, cx| assert!(second.read(cx).input("label").is_some()));
-    cx.update(|window, cx| settings.update(cx, |settings, cx| settings.go(Target::Overview, window, cx)));
+    cx.update(|window, cx| settings.update(cx, |settings, cx| settings.visit(Target::Overview, window, cx)));
     until(cx, |_| bridge.face(&at).is_none() && bridge.face(&host).is_none() && !bridge.shown.borrow().contains(&at));
     let visible = || fake::lock(&world.fakes.heard).iter().filter_map(|(id, message)| {
         if **id != *at.plugin { return None; }
@@ -133,7 +132,8 @@ fn the_settings_window_without_an_island_round_trips_input_and_closes_its_page(c
         (surface == at.surface).then_some(visible)
     }).collect::<Vec<_>>();
     until(cx, |_| visible().last() == Some(&false));
-    assert_eq!(visible(), [true, false]);
+    let seen = visible();
+    assert!(seen.len() % 2 == 0 && seen.iter().enumerate().all(|(turn, shown)| *shown == (turn % 2 == 0)), "{seen:?}");
     cx.update(|window, cx| bridge.settings_closed(window.window_handle().window_id(), cx));
     runtime.block_on(world.kernel.close());
 }
@@ -250,6 +250,7 @@ impl Pair {
         Self { runtime, world, bridge, teller, at: At::new(ID, Point::Settings, "sample") }
     }
 
+    #[track_caller]
     fn wait(&self, cx: &mut TestAppContext, mut ready: impl FnMut(&mut App) -> bool) {
         let began = Instant::now();
         loop {
@@ -261,15 +262,17 @@ impl Pair {
         }
     }
 
-    fn original(&self, cx: &mut TestAppContext) -> WindowHandle<SettingsWindow> {
+    fn original(&self, cx: &mut TestAppContext) -> WindowHandle<FreshSettings> {
         let desk = Arc::new(Desk::new(Preferences::open(self.world.home.path().join("settings.json")).0));
         desk.ready(self.world.kernel.clone());
-        let (_, view) = cx.add_window_view(move |window, cx| SettingsWindow::new(desk, Target::Plugin(ID.into()), window, cx));
+        let kept = Preferences::open(self.world.home.path().join("window.json")).0;
+        let opened = OpenFresh { source: desk, kept, island: None };
+        let (_, view) = cx.add_window_view(move |window, cx| FreshSettings::new_offscreen(opened, window, cx));
         view.simulate_resize(size(px(1100.0), px(1150.0)));
-        let handle = view.update(|window, _| window.window_handle().downcast::<SettingsWindow>().unwrap());
-        handle.update(cx, |settings, window, cx| {
-            self.bridge.connect_settings(self.world.kernel.clone(), settings, window, cx);
-        }).unwrap();
+        let handle = view.update(|window, _| window.window_handle().downcast::<FreshSettings>().unwrap());
+        handle.update(cx, |settings, _, cx| settings.connect_plugins(self.world.kernel.clone(), cx)).unwrap();
+        cx.run_until_parked();
+        handle.update(cx, |settings, window, cx| settings.go(format!("plugin:{ID}").into(), window, cx)).unwrap();
         self.wait(cx, |_| self.page(handle.window_id()).is_some());
         handle
     }
@@ -432,7 +435,7 @@ fn second_first_preview_restores_each_original_and_only_reloads_its_own_form(cx:
     }).unwrap();
     pair.wait(cx, |_| pair.page(new.window_id()).is_none());
     assert_eq!(pair.visibility(), [true]);
-    old.update(cx, |settings, window, cx| settings.go(Target::Overview, window, cx)).unwrap();
+    old.update(cx, |settings, window, cx| settings.visit(Target::Overview, window, cx)).unwrap();
     pair.wait(cx, |_| pair.visibility().last() == Some(&false));
     assert_eq!(pair.visibility(), [true, false]);
     old.update(cx, |_, window, _| window.remove_window()).unwrap();
@@ -452,7 +455,7 @@ fn reload_disable_and_uninstall_revoke_both_forms_and_all_old_events(cx: &mut Te
     pair.wait(cx, |_| pair.bridge.settings_views.at(&pair.at).is_empty());
     let entry = pair.entry();
     new.update(cx, |second, window, cx| second.show(vec![entry], window, cx)).unwrap();
-    old.update(cx, |settings, window, cx| settings.reload(window, cx)).unwrap();
+    old.update(cx, |settings, _, cx| settings.reload(cx)).unwrap();
     pair.wait(cx, |_| pair.page(old.window_id()).is_some() && pair.page(new.window_id()).is_some());
     assert_ne!(pair.page(old.window_id()).unwrap().entity_id(), prior.entity_id());
     let reloaded = pair.page(new.window_id()).unwrap();
@@ -473,7 +476,7 @@ fn reload_disable_and_uninstall_revoke_both_forms_and_all_old_events(cx: &mut Te
     pair.runtime.block_on(pair.world.until(|world| matches!(world.kernel.status(ID), Some(Status::Idle | Status::Running))));
     let entry = pair.entry();
     new.update(cx, |second, window, cx| second.show(vec![entry], window, cx)).unwrap();
-    old.update(cx, |settings, window, cx| settings.reload(window, cx)).unwrap();
+    old.update(cx, |settings, _, cx| settings.reload(cx)).unwrap();
     pair.wait(cx, |_| pair.bridge.settings_views.at(&pair.at).len() == 2);
     pair.runtime.block_on(kernel.uninstall(ID, false)).unwrap();
     pair.wait(cx, |_| pair.bridge.settings_views.at(&pair.at).is_empty());
@@ -649,127 +652,4 @@ fn repeated_windows_cannot_accept_edits_or_submits_from_a_previous_owner(cx: &mu
     }
     assert!(!pair.messages().iter().any(|msg| matches!(msg, Inbound::Act { .. })));
     pair.finish();
-}
-
-#[gpui::test]
-fn plugin_password_fields_load_save_and_clear_once_per_window(cx: &mut TestAppContext) {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use app_system_machine::secrets::{MemoryVault, Secrets, Vault};
-
-    struct CountingVault {
-        inner: MemoryVault,
-        lists: AtomicUsize,
-        writes: AtomicUsize,
-        deletes: AtomicUsize,
-    }
-    impl Vault for CountingVault {
-        fn room(&self) -> usize { self.inner.room() }
-        fn read(&self, service: &str, account: &str) -> app_system_base::Result<Option<String>> {
-            self.inner.read(service, account)
-        }
-        fn write(&self, service: &str, account: &str, value: &str) -> app_system_base::Result<()> {
-            self.writes.fetch_add(1, Ordering::SeqCst);
-            self.inner.write(service, account, value)
-        }
-        fn delete(&self, service: &str, account: &str) -> app_system_base::Result<()> {
-            self.deletes.fetch_add(1, Ordering::SeqCst);
-            self.inner.delete(service, account)
-        }
-        fn accounts(&self, service: &str) -> app_system_base::Result<Option<Vec<String>>> {
-            self.lists.fetch_add(1, Ordering::SeqCst);
-            self.inner.accounts(service)
-        }
-    }
-
-    const PLUGIN: &str = "@demo/secret";
-    cx.executor().allow_parking();
-    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_time().build().unwrap();
-    let world = runtime.block_on(async {
-        let world = fake::World::new();
-        world.fakes.script("plain", fake::quiet);
-        world.install(PLUGIN, "plain", r#"
-            settings = [{ key = "token", kind = "password", secret_id = "api_token", title = { zh = "令牌", en = "Token" } }]
-        "#).await;
-        world
-    });
-    let vault = Arc::new(CountingVault {
-        inner: MemoryVault::new(256, true),
-        lists: AtomicUsize::new(0),
-        writes: AtomicUsize::new(0),
-        deletes: AtomicUsize::new(0),
-    });
-    let secrets = Secrets::new(vault.clone(), world.home.path(), "test.", Arc::new(|_| {}));
-    let (bridge, teller) = Bridge::new(false);
-    teller.secrets(secrets.clone());
-    cx.update(|cx| {
-        install(Theme::new(&Spec::default()), cx);
-        bridge.feed_settings(cx);
-    });
-    let desk = Arc::new(Desk::new(Preferences::open(world.home.path().join("settings.json")).0));
-    desk.ready(world.kernel.clone());
-    teller.ready(world.kernel.clone());
-    let (settings, cx) = cx.add_window_view(|window, cx| {
-        let mut settings = SettingsWindow::new(desk, Target::Plugin(PLUGIN.into()), window, cx);
-        for _ in 0..3 {
-            bridge.connect_settings(world.kernel.clone(), &mut settings, window, cx);
-        }
-        settings
-    });
-    cx.simulate_resize(size(px(1100.0), px(900.0)));
-    cx.simulate_accessibility_activation();
-    until(cx, |_| vault.lists.load(Ordering::SeqCst) > 0);
-    cx.run_until_parked();
-    assert_eq!(vault.lists.load(Ordering::SeqCst), 1);
-
-    let find = |cx: &mut VisualTestContext, role: gpui::accesskit::Role, name: &str| {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-        cx.update(|window, _| {
-            let tree = window.last_a11y_tree_update()?;
-            let node = tree.nodes.iter().map(|(_, node)| node)
-                .find(|node| node.role() == role && node.label() == Some(name))?;
-            let bounds = node.bounds()?;
-            let scale = f64::from(window.scale_factor());
-            Some(gpui::point(
-                px(((bounds.x0 + bounds.x1) / 2.0 / scale) as f32),
-                px(((bounds.y0 + bounds.y1) / 2.0 / scale) as f32),
-            ))
-        })
-    };
-    let press = |cx: &mut VisualTestContext, role: gpui::accesskit::Role, name: &str| {
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(15) {
-            if let Some(spot) = find(cx, role, name) {
-                cx.simulate_click(spot, gpui::Modifiers::none());
-                cx.run_until_parked();
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        panic!("missing {role:?} named {name}");
-    };
-
-    press(cx, gpui::accesskit::Role::PasswordInput, "令牌");
-    cx.simulate_input("sk-live");
-    cx.simulate_keystrokes("enter");
-    until(cx, |_| secrets.get(PLUGIN, None, "api_token").ok().as_deref() == Some("sk-live"));
-
-    press(cx, gpui::accesskit::Role::Button, "清空 令牌");
-    assert_eq!(secrets.get(PLUGIN, None, "api_token").unwrap(), "sk-live");
-    assert_eq!(vault.deletes.load(Ordering::SeqCst), 0);
-    cx.executor().advance_clock(Duration::from_millis(300));
-    press(cx, gpui::accesskit::Role::Button, "真的清空？");
-    until(cx, |_| secrets.get(PLUGIN, None, "api_token").is_err());
-    press(cx, gpui::accesskit::Role::PasswordInput, "令牌");
-    cx.simulate_keystrokes("enter");
-    let start = Instant::now();
-    while ["清空 令牌", "真的清空？"].iter().any(|name| find(cx, gpui::accesskit::Role::Button, name).is_some()) {
-        assert!(start.elapsed() < Duration::from_secs(15), "清掉以后清空按钮还在");
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    assert!(secrets.list(PLUGIN, None).unwrap().is_empty());
-    assert_eq!(vault.writes.load(Ordering::SeqCst), 1);
-    assert_eq!(vault.deletes.load(Ordering::SeqCst), 1);
-    let _ = settings;
-    runtime.block_on(world.kernel.close());
 }

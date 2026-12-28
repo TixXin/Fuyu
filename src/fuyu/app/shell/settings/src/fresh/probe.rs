@@ -17,7 +17,7 @@ impl FreshSettings {
     }
 
     pub(crate) fn listed(&self) -> Vec<String> {
-        let changed = pages::changed(&self.known, app_kit::Lang::En, &super::SettingsLayout::default());
+        let (_, changed) = pages::Index::read(&self.known, app_kit::Lang::En, &super::SettingsLayout::default());
         changed.iter().flat_map(|section| section.items.iter().map(|item| item.id.to_string())).collect()
     }
 

@@ -11,7 +11,6 @@ mod mac;
 mod menu;
 mod navigation;
 mod permissions;
-mod place;
 mod proxy;
 mod screen;
 mod shop;

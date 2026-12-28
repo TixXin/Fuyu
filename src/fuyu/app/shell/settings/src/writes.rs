@@ -1,42 +1,28 @@
 use std::{
     collections::VecDeque,
     path::PathBuf,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Mutex, MutexGuard, PoisonError},
 };
-
-use app_kernel::Kernel;
 
 use crate::Source;
 
 pub(crate) type Write = Box<dyn FnOnce(&dyn Source) -> Result<Option<PathBuf>, String> + Send>;
 
-pub(crate) struct Writes<W = Write, Gate = Mutex<()>> {
-    pub(crate) waiting: Mutex<VecDeque<W>>,
-    pub(crate) writing: Gate,
-    pub(crate) kernel: Mutex<Option<Arc<Kernel>>>,
-}
-
-impl<W, Gate: Default> Default for Writes<W, Gate> {
-    fn default() -> Self {
-        Self {
-            waiting: Mutex::default(),
-            writing: Gate::default(),
-            kernel: Mutex::default(),
-        }
-    }
+#[derive(Default)]
+pub(crate) struct Writes {
+    waiting: Mutex<VecDeque<Write>>,
+    writing: Mutex<()>,
 }
 
 pub(crate) fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
     value.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-impl<W, Gate> Writes<W, Gate> {
-    pub fn push(&self, write: W) {
+impl Writes {
+    pub fn push(&self, write: Write) {
         lock(&self.waiting).push_back(write);
     }
-}
 
-impl Writes {
     pub fn next(&self, source: &dyn Source) -> Result<Option<PathBuf>, String> {
         let _alone = lock(&self.writing);
         let write = lock(&self.waiting).pop_front();

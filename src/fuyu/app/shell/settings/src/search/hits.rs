@@ -337,19 +337,6 @@ pub(crate) fn candidates<'a>(query: &'a mut Query<'_>, now: &'a Now) -> impl Ite
     })
 }
 
-pub fn look(text: &str, now: &Now, initials: &mut HashMap<String, String>) -> Vec<Hit> {
-    let Some(mut query) = Query::new(text, initials, false) else { return Vec::new() };
-    let mut found = Vec::new();
-    for mut hits in candidates(&mut query, now) {
-        hits.sort_by_key(|(rank, ..)| *rank);
-        if let Some((best, ..)) = hits.first() {
-            found.push((*best, hits));
-        }
-    }
-    found.sort_by_key(|(best, _)| *best);
-    found.into_iter().flat_map(|(_, hits)| hits).take(MOST).map(|(_, hit, _)| hit).collect()
-}
-
 #[cfg(test)]
 mod spelling {
     use super::*;

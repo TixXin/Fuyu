@@ -6,7 +6,7 @@ use std::{
 use app_kernel::{News, Patience, PluginRecord, PluginState, PluginStates, Preferences};
 use app_shell_core::{settings::{IslandSettings, Language, LookSettings}, tray::TraySettings};
 use app_shell_settings::{
-    Act, Desk, Doing, Facts, Offer, Place, Proxy, Reopen, Reporting, Searching, Step, Tell, Watching,
+    Act, Desk, Doing, Facts, Offer, Proxy, Reopen, Reporting, Searching, Step, Tell, Watching,
 };
 use app_shell_ui::desktop::{DesktopDeed, Eyes};
 use fuyu_api::{Inbound, Outbound, PluginRuntime};
@@ -103,8 +103,6 @@ impl Source for Store {
     fn set_at_login(&self, _: bool) -> Result<(), String> { unreachable!() }
     fn open_permission(&self, _: &str) -> Result<(), String> { unreachable!() }
     fn watch_permissions(&self, _: Tell) -> Option<Watching> { unreachable!() }
-    fn place(&self) -> Option<Place> { unreachable!() }
-    fn set_place(&self, _: Place) { unreachable!() }
     fn facts(&self) -> Facts { unreachable!() }
     fn set(&self, _: &str, _: &str, _: Option<Value>) -> Result<(), String> { unreachable!() }
     fn choose_deputy(&self, _: Option<&str>) -> Result<(), String> { unreachable!() }

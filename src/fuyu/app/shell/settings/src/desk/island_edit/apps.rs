@@ -87,15 +87,6 @@ impl Rule {
         })
     }
 
-    pub(super) fn slots(&self) -> Vec<(Vec<String>, bool)> {
-        let key = |field: &str| vec!["scenes".into(), "apps".into(), self.process.clone(), field.into()];
-        let mut slots = vec![(vec!["scenes".into(), "apps".into()], false), (key(self.field), true)];
-        if self.field == "only_when_filled" {
-            slots.push((key("action"), false));
-        }
-        slots
-    }
-
     fn index(&self, raw: &Value) -> Result<usize, IslandError> {
         let list = entries(raw, "apps")?;
         let index = locate(list, &self.process)?;

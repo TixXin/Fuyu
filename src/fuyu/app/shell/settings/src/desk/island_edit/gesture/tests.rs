@@ -49,7 +49,6 @@ fn each_first_binding_can_be_undone_without_writing_a_default() {
         let saved = source.island_snapshot();
         assert_eq!(saved.raw.as_ref().unwrap()["gestures"][name], value);
         let undo = remove(&saved, &key, value).unwrap();
-        assert_eq!(undo.slots(), vec![(vec!["gestures".to_owned(), name.to_owned()], true)]);
         assert!(!undo.current(saved.raw.as_ref().unwrap()));
         assert_eq!(source.edit_island(&undo), Ok(None));
         let after = source.island_snapshot().raw.unwrap();

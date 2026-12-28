@@ -15,7 +15,6 @@ pub mod option_load;
 mod pages;
 mod permissions;
 mod phones;
-mod place;
 mod proxy;
 mod row;
 mod search;
@@ -30,7 +29,6 @@ mod trouble;
 mod updates;
 pub mod view_mount;
 pub mod widget_target;
-mod window;
 mod wings;
 mod words;
 mod writes;
@@ -40,7 +38,7 @@ pub use deputy::{Deputy, Hook};
 pub use desktop::OLD as OLD_DESKTOP;
 pub use desk::{BarMove, BarMoveReceipt, Desk, DesktopSave};
 pub use desk::command_edit::{CommandKey, CommandKeys};
-pub use desk::island_edit::{IslandEdit, IslandError, IslandFailures, IslandSnapshot};
+pub use desk::island_edit::{IslandEdit, IslandError, IslandSnapshot};
 pub use desk::{LoginOutcome, LoginReceipt, LoginRequest, LoginSaves};
 pub use desk::{BehaviorError, BehaviorReceipt, BehaviorRetry, BehaviorSave, BehaviorSnapshot, BehaviorUndo};
 pub use desk::{LookError, LookReceipt, LookSave, LookSnapshot, LookUndo};
@@ -65,7 +63,6 @@ pub use pages::{
 };
 pub use permissions::{Grants, Tell, Watching};
 pub use phones::{Phone, Phones};
-pub use place::Place;
 pub use proxy::{Proxy, ProxyMode, ProxyPassword, ProxyRoute, ProxyScheme};
 pub use shop::{Going, Good, Hitch, Moved, Seller, Shop, Stock, good_icon};
 pub use shop::node::{NodeCache, NodeFailure, NodeManager, NodePackage, NodePhase, NodePreparation, NodeSnapshot, NodeTask};
@@ -83,7 +80,6 @@ pub use trouble::{
 pub use updates::{Last, News, Stage, Undone, Updater};
 pub use actions::{CloseWindow, MinimizeWindow, ZoomWindow};
 pub use target::Target;
-pub use window::{OpenSettings, SettingsWindow, open};
 pub use words::Word;
 
 #[cfg(test)]

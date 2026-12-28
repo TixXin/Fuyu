@@ -230,10 +230,6 @@ impl Patch {
         Ok(Self { fields: draft.fields, behavior })
     }
 
-    pub(super) fn slots(&self) -> Vec<(Vec<String>, bool)> {
-        self.fields.iter().map(|field| (field.path.clone(), field.before != field.after)).collect()
-    }
-
     fn check(&self, raw: &Value) -> Result<(), IslandError> {
         for field in &self.fields {
             if at(raw, &field.path)? != field.before.as_ref() {

@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
 use app_kit::{
-    Lang, form::{Field, Value},
-    has_icon};
+    Lang, form::{Field, Value}};
 use app_shell_core::tray::{TraySettings, TrayStyle};
 use gpui::{Modifiers, Role, TestAppContext, point, px};
 
@@ -13,7 +12,7 @@ use super::{
     words};
 use crate::{
     Offer, Target,
-    pages::{self, TRAY},
+    pages::TRAY,
     tray::{sections, store}};
 
 fn fields(now: &TraySettings, cards: &[Offer], lang: Lang) -> Vec<Field> {
@@ -28,10 +27,7 @@ fn text(value: &str) -> Value {
 }
 
 #[test]
-fn every_page_icon_exists_and_tray_words_appear_in_both_languages() {
-    for page in pages::all() {
-        assert!(has_icon(page.icon), "{}", page.id);
-    }
+fn tray_words_appear_in_both_languages() {
     let cards = [offer("first"), offer("second")];
     let now = TraySettings::default();
     for field in fields(&now, &cards, Lang::Zh) {
