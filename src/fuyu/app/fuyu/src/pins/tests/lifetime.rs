@@ -111,7 +111,7 @@ fn pinned<'a>(limits: Limits, cx: &'a mut TestAppContext) -> World<'a> {
     let made = home.path().join("made");
     std::fs::create_dir_all(&made).expect("a folder");
     let manifest = format!(
-        "id = \"{PLUGIN}\"\nversion = \"1.0.0\"\nlicense = \"MIT\"\nicon = \"i.svg\"\n[title]\nzh = \"甲\"\nen = \"A\"\n[summary]\nzh = \"甲\"\nen = \"A\"\n"
+        "id = \"{PLUGIN}\"\nversion = \"1.0.0\"\nlicense = \"MIT\"\nicon = \"i.svg\"\nuses = [\"pin-window/v1\"]\n[title]\nzh = \"甲\"\nen = \"A\"\n[summary]\nzh = \"甲\"\nen = \"A\"\n"
     );
     std::fs::write(made.join("plugin.toml"), manifest).expect("written");
     std::fs::write(made.join("plugin.wasm"), "scripted").expect("written");

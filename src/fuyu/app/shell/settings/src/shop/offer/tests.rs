@@ -43,6 +43,7 @@ fn good(id: &str, runtime: PluginRuntime) -> Good {
         official: false,
         version: "2.0.0".into(),
         size: 20,
+        needs: Vec::new(),
         installed: None,
         can_update: false,
         moved: None,

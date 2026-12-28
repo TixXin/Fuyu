@@ -53,7 +53,7 @@ cargo run --manifest-path <sdk>/../Cargo.toml -p fuyu-command --
 
 ### 先检查，再打包
 
-`FUYU plugin check <文件夹>` 直接读文件，不调用 Cargo。它看清单、图标、两份文案、服务名和接入点。服务按清单的 `uses` 和 `provides` 查，不分析 Rust 代码。诊断给出文件、从 1 开始的行号和改法。缺文件或二进制文件用第 1 行。缺译文时指向另一份文案里已有的键。
+`FUYU plugin check <文件夹>` 直接读文件，不调用 Cargo。它看清单、图标、两份文案、服务名和接入点。服务按清单的 `uses` 和 `provides` 查，不分析 Rust 代码（打包时补的 `uses` 见第 9 节）。诊断给出文件、从 1 开始的行号和改法。缺文件或二进制文件用第 1 行。缺译文时指向另一份文案里已有的键。
 
 加 `--json` 后，标准输出只有一个对象。`errors` 和 `warnings` 都是数组，每项有 `file`、`line`、`message` 和 `fix`。`wasm_bytes` 是已有包的字节数，没量到是 `null`。有错误退出码为 1，只有提醒或全部通过为 0。
 
@@ -1851,7 +1851,11 @@ let notice = Notice::new(cx.t("remind.title").to_owned())
 
 Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(CommandsV1.events.changed, null, ...)` 订阅。方法、状态、事件分别在 `methods`、`states`、`events`，名称相同也互不覆盖。别从 Rust 字段名猜 JSON，按生成的 TypeScript 类型写。
 
-系统服务和插件间调用共用一套写法。先用 `FUYU plugin docs` 找契约。清单的 `uses` 写调用的服务，`provides` 写自己提供的服务。两边都带版本号。比如要列命令，在 `uses` 加 `"commands/v1"`，依赖 `fuyu-contracts-plugins`，用 `fuyu_contracts_plugins::commands::CommandsV1`。第 6 节有调用说明。
+系统服务和插件间调用共用一套写法。先用 `FUYU plugin docs` 找契约。清单的 `uses` 写调用的服务，`provides` 写自己提供的服务。两边都带版本号。
+
+`uses` 不用手填：`plugin build` 从编出的 `.wasm` 里认出用到的服务，补进打包的 `plugin.toml`，不改你的 `Cargo.toml`。手写的保留，只补不删。认的是用 `service!`、`compatible_service!` 声明的契约和主程序自带的契约，自己手写 `impl Contract` 的要手填。建了客户端但一个方法也没调，也会算进去。本指南后面写「`uses` 加某某」的地方，照做或不做都行。
+
+主程序拒绝调用和订阅清单外的服务，错误码是 `undeclared`，说明里写着该补哪个名字，日志里也有一行。自己 `provides` 的服务、`own-settings/v1` 和 `services/v1` 不用声明。这不是权限：想用什么写上就行，没有弹窗。市场和插件详情按 `uses` 用人话列出插件会用到什么。比如要列命令，在 `uses` 加 `"commands/v1"`，依赖 `fuyu-contracts-plugins`，用 `fuyu_contracts_plugins::commands::CommandsV1`。第 6 节有调用说明。
 
 提供服务时实现契约里的 trait，在 `start` 里用 `cx.provide::<契约>(实现)` 登记。实现用 `Arc` 包起来。用 `cx.publish` 发信号。测试里用 `fake.serves()` 看插件登记了什么。
 
@@ -3209,7 +3213,7 @@ for locale in LOCALES {
 |---|---|
 | `id` | `@作者/名字`，必填。名字和包名一致 |
 | `runtime` | `"rust"` 表示 Rust 插件，`"node"` 表示 Node 插件。省略按 `"rust"` 处理 |
-| `uses`、`provides` | 调用和提供的服务，例如 `["timer/v1"]`。见第 9 节 |
+| `uses`、`provides` | 调用和提供的服务，例如 `["timer/v1"]`。`uses` 打包时自动补。见第 9 节 |
 | `title`、`summary` | `{ zh, en }`，必填 |
 | `icon` | 图标文件，例如 `assets/icon.svg`，必填 |
 | `categories` | 至少一个，例如 `["tools"]` |

@@ -10,7 +10,7 @@ use app_kit::{
 };
 use gpui::{AnyElement, AppContext, Context, InteractiveElement, IntoElement, ParentElement, Styled, Window, div};
 
-use super::{FreshSettings, body::headed, pages};
+use super::{FreshSettings, abilities, body::headed, pages};
 use crate::{Act, Card, Word, spec::said};
 
 impl FreshSettings {
@@ -120,6 +120,8 @@ impl FreshSettings {
     pub(super) fn plugin_about(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         div().w_full().flex().flex_col().gap(theme.space(Size::L))
             .children(self.plugin_services(card, theme, cx))
+            .children(abilities::listed(card.services.iter().map(|service| service.name.as_str()), card.runtime, theme.lang)
+                .map(|lines| headed(Word::Abilities.shared(theme.lang), lines, theme)))
             .child(self.plugin_traces(card, theme, cx))
             .child(self.plugin_away(card, theme, cx))
             .into_any_element()

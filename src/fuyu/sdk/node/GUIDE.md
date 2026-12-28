@@ -17,7 +17,7 @@ Run `fuyu plugin new counter --runtime node --author me --sdk <sdk-directory>`. 
 | `fuyu.points` | 例如 `{"kind":"island.page/v2","id":"main","title":{"zh":"计数","en":"Count"}}`。 / Register each surface with its kind, id and title. |
 | `fuyu.commands`、`fuyu.settings` | 用 Rust 清单的键名，例如 `opens_files`、`show_if`。 / Keep the Rust manifest spelling. |
 | `fuyu.settings_groups`、`fuyu.settings_blocks` | 和 `fuyu.points` 一起声明[自画设置块](#自画设置块)。 / Use with `fuyu.points` for custom settings blocks. |
-| `fuyu.provides`、`fuyu.uses` | 写完整服务名。工具补充能识别的调用。动态调用请手填。 / Use versioned service names. Add dynamic dependencies explicitly. |
+| `fuyu.provides`、`fuyu.uses` | 写完整服务名。打包时自动补进认得出的调用，动态调用请手填；主程序拒绝清单外的调用。 / Use versioned service names. The build adds the calls it can see; list dynamic ones yourself. Undeclared calls are refused. |
 | `fuyu.systems`、`fuyu.memory_mb` | 系统可填 `windows`、`macos`，省略表示两端。Worker 老生代堆上限默认 64 MiB，可填 1–512，进程总内存另计。 / Omit platforms for both systems. The worker old-generation heap limit defaults to 64 MiB (1–512). Total process memory can be higher. |
 
 ## 2. 写状态和界面 / State and views
@@ -391,6 +391,10 @@ Check the reported manifest entries with `fuyu plugin check <dir>`. Declare up t
 
 ## 3. 调用和订阅 / Calls and subscriptions
 
+打包时从源码认出 `cx.service`、`cx.watch` 和 `cx.patchSettings` 用到的服务，补进打包的清单。手写的保留，只补不删。服务名是运行时拼出来的，或订阅写在依赖包里，就要自己写进 `fuyu.uses`。主程序拒绝调用和订阅清单外的服务，错误码是 `undeclared`，说明里写着该补哪个名字。自己 `provides` 的服务、`own-settings/v1` 和 `services/v1` 不用声明。这不是权限，没有弹窗。
+
+The build adds the services it sees in `cx.service`, `cx.watch` and `cx.patchSettings` to the packed manifest and keeps what you wrote. Add names chosen at run time, or used inside dependencies, to `fuyu.uses`. Fuyu refuses calls and subscriptions to anything else with the code `undeclared`, naming what to add. Your own `provides`, `own-settings/v1` and `services/v1` need no entry. This is not a permission prompt.
+
 ```ts
 import { definePlugin, TimerV1, view } from '@fuyu/plugin'
 
@@ -447,7 +451,7 @@ export const RoomV1 = defineService<Room>('@demo/room/v1', {
 - 超过 2^53 的整数收到时是 `bigint`。带参订阅按参数的 JSON 文本匹配，别用小数。
 - 在实现里改了状态，再 `cx.post(动作)` 一下，画面和存档才会更新。/ After changing state inside a provider, post an action so the view and saved state update.
 - 提供方停用或没装，调用回 `not-ready`。两个插件提供同一个名字时只认排在前面的那个（一般是先装的）。/ A missing or disabled provider yields `not-ready`. With two providers, the earlier one wins.
-- 打包时会提示「请核对动态调用的 uses」，确认 `fuyu.uses` 写全了就行。
+- 打包时会提示「认不出动态调用的服务」，确认 `fuyu.uses` 写全了就行。
 
 完整的两插件互调见[示例](../examples/service-call/README.md)。测试里用 `host.serve(RoomV1, 实现)` 扮演提供方，用 `host.emit` 发信号。
 

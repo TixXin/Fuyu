@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod probe;
+mod abilities;
 mod about;
 mod appearance;
 mod backup;

@@ -22,6 +22,44 @@ pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+const USES: [&str; 35] = [
+    "added/v1",
+    "af/v1",
+    "ask/v1",
+    "bells/v1",
+    "busy/v1",
+    "check/v1",
+    "clock/v1",
+    "commands/v1",
+    "count/v1",
+    "dialog/v1",
+    "echo/v1",
+    "feed/v1",
+    "giver/v1",
+    "hoard/v1",
+    "hold/v1",
+    "island/v1",
+    "keep/v1",
+    "middle/v1",
+    "no-such-thing/v1",
+    "one/v1",
+    "other/v1",
+    "ping/v1",
+    "plugin-window/v1",
+    "pong/v1",
+    "relay/v1",
+    "rem/v1",
+    "same/v1",
+    "slow/v1",
+    "spare/v1",
+    "speak/v1",
+    "todos/v1",
+    "two/v1",
+    "unknown/v1",
+    "echo/v2",
+    "same/v2",
+];
+
 pub type Heard = Result<(), Ending>;
 pub type Act = Box<dyn FnMut(&Inbound, &mut Out) -> Heard + Send>;
 
@@ -388,8 +426,13 @@ impl World {
             .join("made")
             .join(format!("{}-{version}-{script}", id.replace('/', "_")));
         std::fs::create_dir_all(&folder).unwrap();
+        let uses = if more.contains("uses =") {
+            String::new()
+        } else {
+            format!("uses = {USES:?}")
+        };
         let text = format!(
-            "id = \"{id}\"\nversion = \"{version}\"\nlicense = \"MIT\"\nicon = \"i.svg\"\n{more}\n[title]\nzh = \"甲\"\nen = \"A\"\n[summary]\nzh = \"甲\"\nen = \"A\"\n"
+            "id = \"{id}\"\nversion = \"{version}\"\nlicense = \"MIT\"\nicon = \"i.svg\"\n{uses}\n{more}\n[title]\nzh = \"甲\"\nen = \"A\"\n[summary]\nzh = \"甲\"\nen = \"A\"\n"
         );
         std::fs::write(folder.join("plugin.toml"), text).unwrap();
         std::fs::write(folder.join("plugin.wasm"), script).unwrap();
