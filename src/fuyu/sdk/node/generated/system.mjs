@@ -100,6 +100,8 @@ export default {
   "system.data.scan.Found": ["object",{"file":"u32","rule":"u32","number":"u64","offset":"u64","line":"system.data.scan.Line"}],
   "system.data.scan.Line": ["object",{"text?":"String","blob?":["option","u64"],"bytes?":"u64"}],
   "system.data.scan.Unread": ["object",{"file":"u32","code":"String","message":"String"}],
+  "system.data.scan.StreamLines": ["object",{"files?":["array","String"],"rules?":["array","system.data.scan.Rule"],"offsets?":["map","u64"],"perFile?":"u32","zstd?":"bool","unfinished?":"bool"}],
+  "system.data.scan.StreamLinesPage": ["object",{"found?":["array","system.data.scan.Found"],"unread?":["array","system.data.scan.Unread"],"offsets?":["map","u64"],"restarted?":["array","u32"],"more?":"bool"}],
   "system.data.scan.Tail": ["object",{"path?":"String","back?":"u64"}],
   "system.data.scan.Grown": ["object",{"path?":"String","lines?":["array","system.data.scan.Line"],"offset?":"u64","restarted?":["option","system.data.scan.Restart"],"gone?":"bool"}],
   "system.data.scan.Restart": ["enum",{"truncated":null,"replaced":null,"unknown":null},null,"unknown"],

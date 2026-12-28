@@ -146,7 +146,11 @@ impl<'de> Deserialize<'de> for Value {
 pub struct Open {
     /// Relative to the plugin's data folder, or absolute; `:memory:` for a private one in memory.
     pub path: String,
-    /// Open an existing file without being able to change it. Use it for another program's database.
+    /// Open an existing file without being able to change it. Use it for another program's
+    /// database. No file is made beside it: a database in WAL mode that nobody has open is read as a
+    /// file that does not change, and opened again when it has changed. A query that runs just while
+    /// its owner starts to write can fail or miss rows; run it again. A database with a `-wal` file
+    /// that holds rows and no `-shm` file is refused.
     #[serde(default)]
     pub read_only: bool,
     /// When the file is damaged, move it aside and start an empty one instead of failing.

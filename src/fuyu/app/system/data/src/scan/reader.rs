@@ -7,6 +7,8 @@ use std::{
 use app_system_base::blob::Blobs;
 use fuyu_system_data::scan::{HEAD_OF_LONG, Line, MAX_LINE};
 
+use super::unpack::Unpacked;
+
 const MARK: &[u8] = b"\xef\xbb\xbf";
 
 #[derive(Default)]
@@ -52,6 +54,10 @@ impl Piece {
         Ok(true)
     }
 
+    pub fn body(&self, start: u64) -> &[u8] {
+        &self.text()[self.marked(start)..]
+    }
+
     pub fn line(&self, start: u64) -> Line {
         let marked = self.marked(start);
         let text = &self.text()[marked..];
@@ -79,18 +85,18 @@ impl Piece {
     }
 }
 
-struct Range<F> {
-    file: io::Take<File>,
+struct Range<R, F> {
+    source: io::Take<R>,
     stop: F,
 }
 
-impl<F: Fn() -> bool> Read for Range<F> {
+impl<R: Read, F: Fn() -> bool> Read for Range<R, F> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         if (self.stop)() {
             return Err(io::ErrorKind::TimedOut.into());
         }
-        let n = self.file.read(buf)?;
-        if n == 0 && !buf.is_empty() && self.file.limit() > 0 {
+        let n = self.source.read(buf)?;
+        if n == 0 && !buf.is_empty() && self.source.limit() > 0 {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
         Ok(n)
@@ -111,7 +117,35 @@ pub(super) fn keep(
     let mut file = File::open(path).ok()?;
     file.seek(SeekFrom::Start(start)).ok()?;
     let mut range = Range {
-        file: file.take(bytes),
+        source: file.take(bytes),
+        stop,
+    };
+    blobs.put_from(owner, &mut range).ok()
+}
+
+pub(super) fn skip(reader: impl Read, bytes: u64, stop: impl Fn() -> bool) -> io::Result<()> {
+    let mut range = Range {
+        source: reader.take(bytes),
+        stop,
+    };
+    io::copy(&mut range, &mut io::sink()).map(|_| ())
+}
+
+pub(super) fn keep_unpacked(
+    blobs: &Blobs,
+    owner: &str,
+    path: &Path,
+    start: u64,
+    bytes: u64,
+    stop: impl Fn() -> bool,
+) -> Option<u64> {
+    if bytes > fuyu_system_base::blob::MAX_HELD || stop() {
+        return None;
+    }
+    let mut reader = Unpacked::reader(File::open(path).ok()?);
+    skip(&mut reader, start, &stop).ok()?;
+    let mut range = Range {
+        source: reader.take(bytes),
         stop,
     };
     blobs.put_from(owner, &mut range).ok()

@@ -1592,6 +1592,7 @@ Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(Com
 | 系统通知 | `integration`（`notify`） | `NotifyV1` | `FakeNotify` 的 `set_quiet`、`posted()` |
 | 系统外观 | `integration`（`appearance`） | `AppearanceV1` | `FakeAppearance` 的 `set` |
 | SQLite | `data`（`db`） | `DbV1` | `FakeDb`：`answer(Page)`、`ran()` |
+| 找文件、读大日志 | `data`（`scan`） | `ScanV1` | `FakeScan`：`answer_tree`、`answer_lines`、`answer_stream_lines`、`asked_stream_lines()` |
 | 打开网址和文件、登记打开方式 | `integration`（`shell`） | `ShellIntegrationV1` | `FakeShellIntegration`：`opened()`、`revealed()`、`osd_hidden()`、`registered()` |
 | 音量和声音 | `sound`（`audio`） | `AudioV1` | `FakeAudio`：`set_output(Volume)`、`set_outputs(Vec<Output>)`、`for_clicks()`、`default_output()`、`playing()` |
 | 显示器、亮度、截图 | `capture`（`screen`） | `ScreenV1` | `FakeScreen`：`set_displays`、`set_reading`、`set_windows`、`set_color`、`captures()` |
@@ -1904,6 +1905,8 @@ async fn example(crypto: &dyn Crypto) -> Result<(), Failure> {
 | `query` | `Query { db, statement, page_rows: u32 }`：每段行数，0 是 200，最多 2000 | 分段的 `Page { columns: Vec<String>, rows: Vec<Vec<Value>> }`，像联网那样用 `collect` 收 |
 | `close` | `Close { db }` | `()` |
 
+只读打开别的程序的库，不会在它旁边建 `-wal` 或 `-shm`。一个 WAL 模式的库没人开着时，按不变的文件读，文件变了会自动重开。对方刚开始写的那一刻查询可能出错或少行，再查一次。有 `-wal` 内容却没有 `-shm` 的库打不开。
+
 `Value` 是 `Null`、`Integer(i64)`、`Real(f64)`、`Text(String)`、`Blob(Vec<u8>)`。最多同时开 16 个库。订阅 `changed()`，订阅参数 `Watch { db }`，来的是 `Changed { db, tables: Vec<TableChange> }`，`TableChange { table: String, rows: Vec<i64>, truncated: bool }`。
 
 ```rust
@@ -1918,6 +1921,32 @@ async fn titles(db: Arc<dyn Db>) -> Result<Vec<String>, Failure> {
         Some(Value::Text(title)) => Some(title),
         _ => None,
     }).collect())
+}
+```
+
+### 从上次的位置读大日志 `ScanV1::stream_lines`
+
+`lines` 只看每个文件开头，最多 4 MiB。要读完整个文件、下次只读新增的部分，用 `stream_lines`。Windows 和 macOS 都支持。
+
+| 参数 `StreamLines` | 含义 |
+|---|---|
+| `files`、`rules` | 同 `lines`。最多 1000 个文件 |
+| `offsets` | 每个文件从第几字节开始，键是 `files` 里的原样写法；没写的从头读。把上次最后一段的 `offsets` 原样传回 |
+| `per_file` | 每个文件最多给几条，0 是不限。大文件建议给个数，下次接着读 |
+| `zstd` | 解开 `.zst`（看扩展名或文件开头）。偏移按解开后的字节算 |
+| `unfinished` | 连没有换行的最后一行也给。还在写的日志不要开 |
+
+最后一段带 `offsets`、`restarted`（文件变短、已从头重读的序号，之前攒的数要丢掉）和 `more`（时间到了，拿着 `offsets` 再调一次）。调用中途失败或取消时，这次收到的行都丢掉，仍用原来的 `offsets`。读不了的文件在 `unread` 里，它的偏移停在读到的地方。被换成更长文件的情况认不出来。压缩文件每次续读都要从头解压。
+
+```rust
+async fn added(scan: Arc<dyn Scan>, offsets: BTreeMap<String, u64>) -> Result<Vec<StreamLinesPage>, Failure> {
+    let request = StreamLines::new()
+        .with_files(vec!["/logs/agent.jsonl".into()])
+        .with_offsets(offsets)
+        .with_zstd(true);
+    let (out, heard) = collect::<StreamLinesPage>();
+    scan.stream_lines(Caller::default(), request, out).await?;
+    Ok(heard.take()?)
 }
 ```
 

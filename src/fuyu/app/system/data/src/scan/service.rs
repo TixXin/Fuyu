@@ -1,6 +1,8 @@
 use app_system_base::{Error, flow::Flow, reply::owner};
 use fuyu_system_base::{BoxFuture, Caller, Failure, Out};
-use fuyu_system_data::scan::{Grown, Lines, LinesPage, Scan as Contract, Tail, Tree, TreePage};
+use fuyu_system_data::scan::{
+    Grown, Lines, LinesPage, Scan as Contract, StreamLines, StreamLinesPage, Tail, Tree, TreePage,
+};
 use serde::Serialize;
 
 use super::{Scan, cancellable};
@@ -45,6 +47,20 @@ impl Contract for ScanService {
         Box::pin(async move {
             let send = sender(out);
             let work = cancellable(move |cancel| scan.find(&who, &request, cancel, send));
+            Ok(work.await?)
+        })
+    }
+
+    fn stream_lines(
+        &self,
+        caller: Caller,
+        request: StreamLines,
+        out: Out<StreamLinesPage>,
+    ) -> BoxFuture<'_, Result<(), Failure>> {
+        let (scan, who) = (self.0.clone(), owner(&caller).to_owned());
+        Box::pin(async move {
+            let send = sender(out);
+            let work = cancellable(move |cancel| scan.stream(&who, &request, cancel, send));
             Ok(work.await?)
         })
     }
