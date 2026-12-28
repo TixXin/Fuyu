@@ -7,6 +7,7 @@ mod history;
 mod host;
 mod keys;
 mod view;
+mod visibility;
 pub mod welcome;
 mod words;
 
@@ -86,6 +87,7 @@ pub struct Board {
     glides: Glides,
     spots: BTreeMap<String, Spot>,
     drawn_at: (f64, f64),
+    visibility: Option<visibility::Visibility>,
     origin: Point<Pixels>,
     wheel: Wheel,
     showing: Vec<Piece>,
@@ -135,6 +137,7 @@ impl Board {
             glides: Glides::default(),
             spots: BTreeMap::new(),
             drawn_at: (0.0, 0.0),
+            visibility: None,
             origin: Point::default(),
             wheel: Wheel::default(),
             showing: Vec::new(),
