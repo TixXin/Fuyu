@@ -1,13 +1,12 @@
-use std::{rc::Rc, time::Duration};
+use std::rc::Rc;
 
-use app_kit::form::FormSearched;
+use app_kit::form::{FormSearched, SEARCH_SETTLES};
 use gpui::{Context, SharedString, Window};
 
 use super::{Read, Refresh, State, query::Query};
 use crate::spec;
 
 const LONGEST: usize = 200;
-const SETTLE: Duration = Duration::from_millis(250);
 
 impl State {
     pub(super) fn search<V: 'static>(
@@ -30,7 +29,7 @@ impl State {
         let asked = SharedString::from(text.to_owned());
         let (weak, owner, key) = (Rc::downgrade(self), self.owner, event.key.clone());
         let task = cx.spawn_in(window, async move |this, cx| {
-            cx.background_executor().timer(SETTLE).await;
+            cx.background_executor().timer(SEARCH_SETTLES).await;
             let Ok(wait) = cx.update(|_, cx| query.start(&source, owner, cx)) else { return };
             let answer = wait.answer().await;
             let Some(active) = weak.upgrade() else { return };
