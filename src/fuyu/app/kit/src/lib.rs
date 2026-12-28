@@ -29,6 +29,7 @@ pub mod metric;
 pub mod popover;
 pub mod preview;
 pub mod progress;
+pub mod rim;
 pub mod screen_pick;
 pub mod select;
 pub mod side_nav;
