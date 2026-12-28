@@ -10,7 +10,7 @@ mod tuck;
 use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
 
 use app_kit::{
-    Size, Theme, Tween,
+    Size, Theme,
     desk_card::{DeskCard, Wall},
     group_order::{GroupOrder, OrderSpec},
     side_shell::SideShell,
@@ -33,7 +33,6 @@ use crate::Word;
 const TALLEST: f32 = 392.0;
 const SHORTEST: f32 = 128.0;
 const SHARE: f32 = 0.62;
-const SHARE_CLOSED: f32 = 0.45;
 const LOW: f32 = 450.0;
 const PANEL_ZOOM: f32 = 0.65;
 const RESERVE: f32 = 298.0;
@@ -237,12 +236,7 @@ impl FreshSettings {
         let tall = if self.stage.island.is_none() {
             SHORTEST
         } else {
-            let share = window.use_keyed_state("desk-share", cx, |_, _| Tween::new(if is_open { SHARE } else { SHARE_CLOSED }));
-            let share = share.update(cx, |share, cx| {
-                share.aim(if is_open { SHARE } else { SHARE_CLOSED }, cx);
-                share.now(window, cx)
-            });
-            (sheet * share).min(sheet - RESERVE).clamp(SHORTEST, TALLEST)
+            (sheet * SHARE).min(sheet - RESERVE).clamp(SHORTEST, TALLEST)
         };
         let card = self.desk(theme, tall, false, true, window, cx);
         let scroll = self.scroll.clone();
