@@ -14,6 +14,7 @@ pub(super) struct Checked {
     pub(super) edge: Option<EdgeWindow>,
     pub(super) existing: Option<Held>,
     pub(super) opening: Option<OpenTarget>,
+    pub(super) quiet: bool,
     replaced_hidden: bool,
 }
 
@@ -167,7 +168,7 @@ impl Bridge {
             existing = None;
         }
         let (point, edge) = declared?;
-        Ok(Checked { at, point: point.clone(), edge, existing, opening: None, replaced_hidden })
+        Ok(Checked { at, point: point.clone(), edge, existing, opening: None, quiet: false, replaced_hidden })
     }
 
     pub(super) fn restore_replaced(

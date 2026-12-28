@@ -545,7 +545,18 @@ export default definePlugin<{ status: string }, Act>({
 
 开窗时 `window` 只填清单 id。画窗口时用 `surface.id` 区分 `doc` 和 `doc#two`。只关第二扇用 `island.close_window({ window: 'doc#two' })`，隐藏用 `island.update_window({ id: 'doc#two', visible: false })`。同样用 `cx.run` 接结果。
 
-示例只在打开后查一次。要跟踪变化，在 `start` 里订阅 `IslandV1.events.window_changed`，用 `cx.onDispose` 退订。隐藏仍占名额。开窗、恢复显示和开启点穿需要用户操作。移动后看事件里的 `info.bounds`，取消或漏事件后重查 `island.windows()`。见[两种写法和平台限制](../GUIDE.md#自己的窗口)和[完整的 Node 示例](../examples/window-control/src/index.ts)。
+示例只在打开后查一次。要跟踪变化，在 `start` 里订阅 `IslandV1.events.window_changed`，用 `cx.onDispose` 退订。隐藏仍占名额。开抢焦点的窗、恢复显示和开启点穿需要用户操作，后台开小窗见下一段。移动后看事件里的 `info.bounds`，取消或漏事件后重查 `island.windows()`。见[两种写法和平台限制](../GUIDE.md#自己的窗口)和[完整的 Node 示例](../examples/window-control/src/index.ts)。
+
+#### 后台开不抢焦点的小窗
+
+定时器到点、前台软件变化、划词这些回调里照样调 `island.open_window`。没有用户操作时浮屿只开窗，不抢键盘焦点；用户点进去才接管。清单里的窗口要写 `"window": "small"`（留到用户处理）或 `"popup"`（切到别的窗口就收起）。
+
+```ts
+const island = cx.service(IslandV1)
+cx.run(island.open_window({ window: 'ring' }), () => undefined, e => ({ error: String(e) }))
+```
+
+每个插件同时最多一扇，60 秒内最多 12 次，勿扰、全屏挡住岛或用户关掉打断开关时不开，这几种都报 `busy`。其他窗口种类报 `unsupported`。完整规则见 [Rust 指南的同一节](../GUIDE.md#后台开不抢焦点的小窗)。
 
 #### 点 Mac 菜单栏项目打开弹窗
 

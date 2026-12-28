@@ -1,8 +1,11 @@
 use std::{cell::RefCell, rc::Rc, time::Instant};
 
 use app_kernel::Preferences;
-use app_shell_core::wing::{Side, WingEdge, WingSettings};
-use app_shell_ui::Island;
+use app_shell_core::{
+    arbiter::banner::Room,
+    wing::{Side, WingEdge, WingSettings},
+};
+use app_shell_ui::{Island, IslandRoute};
 use futures::channel::mpsc::UnboundedSender;
 use gpui::{App, AsyncApp, WindowHandle};
 use serde_json::{Value, json};
@@ -154,6 +157,16 @@ pub fn windows(bridge: &Bridge, tastes: &Tastes) {
         let windows = windows.clone();
         windows.note(put);
         cx.background_executor().spawn(async move { windows.save() }).detach();
+    });
+}
+
+pub fn interrupting(bridge: &Bridge, island: IslandRoute) {
+    bridge.keeps_quiet_from(move |plugin, cx| {
+        let asked = island.handle().update(cx, |island, _, _| {
+            let desk = island.desk();
+            !desk.is_quiet() && desk.room() != Room::Covered && desk.switches(plugin).interrupts
+        });
+        asked.unwrap_or(false)
     });
 }
 

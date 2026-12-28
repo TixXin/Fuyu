@@ -4,6 +4,17 @@ use serde::{Deserialize, Serialize};
 use crate::{OpenWindow, WindowAt};
 
 /// 开一个已声明的窗口。省略 instance 时，重复打开会唤起同一扇窗口。
+///
+/// 调用带用户操作时照常开窗并接管键盘。不带用户操作时（定时器到点、前台软件变化等）只开
+/// 不抢焦点的小窗，并受这些限制：
+///
+/// - 只能开 `popup` 和不贴边的 `small`，其他种类报 `unsupported`。
+/// - 每个插件同时最多一扇这样的窗，隐藏的也算。再开另一扇报 `busy`。
+/// - 60 秒内最多开 12 次，超过报 `busy`。
+/// - 勿扰、全屏挡住岛或用户关掉了该插件的打断开关时报 `busy`。
+/// - 目标窗口已经开着时直接成功，不移动也不抢焦点。用 update_window 隐藏过的报 `unsupported`。
+///
+/// 用户点进这扇窗以后，它照常接管键盘。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct OpenInstance {

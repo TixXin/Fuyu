@@ -1,13 +1,14 @@
 mod edge;
 mod menu_anchor;
+mod quiet;
 mod reconcile;
 
 use std::{
     cell::{Cell, RefCell},
-    collections::BTreeMap,
+    collections::{BTreeMap, VecDeque},
     rc::{Rc, Weak},
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use app_kernel::{Kernel, OpenTarget, WindowAt};
@@ -49,6 +50,8 @@ pub(super) struct Places {
     taskbar: RefCell<TaskbarSettings>,
     changes: PerPlugin<WindowInfo>,
     pub(super) connected: Cell<bool>,
+    gate: RefCell<Option<quiet::Gate>>,
+    opened_quietly: RefCell<BTreeMap<String, VecDeque<Instant>>>,
 }
 
 struct Orders {
@@ -89,11 +92,14 @@ impl Orders {
 
 impl WindowHost for Orders {
     fn open_window(&self, caller: Caller, request: OpenInstance) -> BoxFuture<'_, Result<(), Failure>> {
-        if !caller.by_user {
-            return Box::pin(async { Err(unsupported()) });
-        }
+        let by_user = caller.by_user;
         self.ask(caller, move |bridge, plugin, cx, send| {
-            match bridge.show_window(plugin, request, false, cx) {
+            let shown = if by_user {
+                bridge.show_window(plugin, request, false, cx)
+            } else {
+                bridge.show_quietly(plugin, request, cx)
+            };
+            match shown {
                 Ok(host) => host.answer_when_shown(send),
                 Err(error) => _ = send.send(Err(error)),
             }
@@ -213,6 +219,7 @@ struct Inside {
     parent: Option<At>,
     info: RefCell<WindowInfo>,
     hidden: Cell<bool>,
+    quiet: Cell<bool>,
     ready: Cell<bool>,
     opening: RefCell<Option<OpenTarget>>,
     pending: RefCell<Vec<Answer<()>>>,
@@ -455,7 +462,7 @@ impl Bridge {
         &self, checked: reconcile::Checked, position: Option<AskedAt>, press: bool,
         menu: Option<menu_anchor::Click<'_>>, restore: Option<(&UpdateWindow, bool)>, cx: &mut App,
     ) -> Result<Rc<Inside>, Failure> {
-        let reconcile::Checked { at, point, edge, existing, .. } = checked;
+        let reconcile::Checked { at, point, edge, existing, quiet, .. } = checked;
         let kernel = self.kernel().ok_or_else(missing)?;
         let plan = edge::Plan::new(&point, position, |stays| anchor(&kernel, &at.plugin, &point, stays))?;
         let (width, height) = plan.size(&point);
@@ -482,6 +489,7 @@ impl Bridge {
         let host = held.host;
         host.opening.replace(checked.opening.filter(|_| !host.info.borrow().visible));
         let hidden = host.hidden.replace(false);
+        host.quiet.set(quiet);
         self.hold_parent(&host, cx);
         match held.native {
             Native::Popup(popup) => {
@@ -494,7 +502,9 @@ impl Bridge {
                     if let Some(frame) = restore.and_then(|(update, _)| requested_frame(update)) {
                         popup.move_resize(frame, cx);
                     }
-                    if press {
+                    if quiet {
+                        popup.open_quietly(asked, cx);
+                    } else if press {
                         menu_anchor::press(popup, once, aim, cx);
                     } else {
                         popup.open_at(asked, cx);
@@ -540,7 +550,7 @@ impl Bridge {
         let host = Rc::new(Inside {
             bridge: self.me.clone(), at: at.clone(), edge, window: Cell::default(), stays: plan.stays,
             parent: parent.as_ref().map(|(key, _)| key.clone()), info: RefCell::new(info),
-            hidden: Cell::default(), ready: Cell::default(), opening: RefCell::default(), pending: RefCell::default(),
+            hidden: Cell::default(), quiet: Cell::default(), ready: Cell::default(), opening: RefCell::default(), pending: RefCell::default(),
         });
         let native = if strip {
             Native::Strip(taskbar::create(point, host.clone(), cx)?)

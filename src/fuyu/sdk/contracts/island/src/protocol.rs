@@ -43,7 +43,7 @@ pub trait Island: Shared + 'static {
     fn close(&self, caller: Caller, request: ()) -> Answer<'_>;
     /// 打开插件的设置。
     fn settings(&self, caller: Caller, request: Settings) -> Answer<'_>;
-    /// 打开默认实例。只有用户操作才能开窗。
+    /// 打开默认实例。不带用户操作时只开不抢焦点的小窗，限制见 [`OpenInstance`]。
     fn open_window(&self, caller: Caller, request: OpenWindow) -> Answer<'_>;
     /// 关闭自己的窗口。
     fn close_window(&self, caller: Caller, request: CloseWindow) -> Answer<'_>;
