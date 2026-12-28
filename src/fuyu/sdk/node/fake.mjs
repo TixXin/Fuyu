@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { setImmediate } from 'node:timers/promises'
 import { decode, encode, error, failure, messageLimit, size, stringifyWire } from './codec.mjs'
 import { IntentsV1, NotificationsV1, ServicesV1, points, protocol } from './generated/services.mjs'
+import { FakeIntents } from './fake-intents.mjs'
 import { Services } from './service.mjs'
 import { createRuntime } from './runtime.mjs'
 import { page, surface } from './view.mjs'
@@ -302,46 +303,20 @@ export class FakeBus {
   #revision = 0n
   #ticket = 0n
   #services = new Map()
-  #offers = new Map()
+  #intents = new FakeIntents(() => ++this.#ticket)
   #notices = new Map()
   #host
-  targets = []
   sent = []
   delivery = 'shown'
 
-  constructor(host) {
+  constructor(host, caller) {
     this.#host = host
     host.serve(ServicesV1, {
       resolve: names => names.map(name => ({
         name, provider: null, phase: 'missing', revision: this.#revision, methods: 'unknown', ...this.#services.get(name)
       }))
     })
-    host.serve(IntentsV1, {
-      find: ({ kind, count }) => {
-        if (count < 1 || count > (kind === 'files' ? 256 : 1)) throw error('bad-params', 'Invalid count')
-        const ticket = ++this.#ticket
-        const found = this.targets.filter(t => t.kind === kind)
-          .map(({ plugin, command, title }) => ({ plugin, command, title, ticket }))
-        if (found.length && this.#offers.size >= 32) this.#offers.delete(this.#offers.keys().next().value)
-        if (found.length) this.#offers.set(ticket, { kind, count, found })
-        return found
-      },
-      dispatch: ({ target, payload }) => {
-        const { ticket, plugin, command } = target
-        const offer = this.#offers.get(ticket)
-        if (!offer) throw error('peer-gone', 'Expired choice')
-        const { kind, count, found } = offer
-        if (!Object.hasOwn(payload, kind) || (kind === 'files' && (payload.files.length !== count || payload.files.includes(''))) ||
-          (kind === 'url' && !/^[a-z][a-z0-9+.\-]*:[^\s\p{Cc}]+$/iu.test(payload.url)) ||
-          !found.some(t => isDeepStrictEqual(t, target))) throw error('bad-params', 'Wrong target or payload')
-        this.#offers.delete(ticket)
-        if (!this.targets.some(t => t.plugin === plugin && t.command === command && t.kind === kind)) {
-          throw error('peer-gone', 'Target went away')
-        }
-        this.sent.push({ target, payload })
-        return { plugin, command }
-      }
-    })
+    this.serveIntents(host, caller)
     host.serve(NotificationsV1, {
       show: ({ id, title, actions = [], replace }) => {
         if (!id.trim() || !title.trim() || actions.length > 2 || actions.some(a => !a.action.trim() || !a.label.trim()) ||
@@ -353,6 +328,24 @@ export class FakeBus {
         return { id, state: this.delivery, revision }
       },
       close: id => { this.#notices.delete(id) }
+    })
+  }
+
+  get targets() { return this.#intents.targets }
+  set targets(targets) { this.set(targets) }
+  set(targets) { this.#intents.set(targets) }
+  reinstall(plugin) { this.#intents.reinstall(plugin) }
+  setEnabled(plugin, enabled) { this.#intents.setEnabled(plugin, enabled) }
+
+  serveIntents(host, caller) {
+    const path = typeof caller === 'string' ? [caller] : caller?.slice()
+    host.serve(IntentsV1, {
+      find: (query, cx) => this.#intents.find(path ?? cx.caller, query),
+      dispatch: (request, cx) => {
+        const receipt = this.#intents.dispatch(path ?? cx.caller, request)
+        this.sent.push(request)
+        return receipt
+      }
     })
   }
 

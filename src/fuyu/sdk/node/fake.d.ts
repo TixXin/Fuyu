@@ -73,11 +73,17 @@ export declare function fake<S, A>(plugin: Plugin<S, A>, options?: Options): Fak
 
 type Contracts = typeof import('./generated/services.js')
 type Target = import('./generated/contracts.js').PluginsIntentsTarget
+type IntentCaller = string | readonly string[]
+export type FakeIntentTarget = Omit<Target, 'ticket'> & { kind: import('./generated/contracts.js').PluginsIntentsKind }
 export declare class FakeBus<S, A> {
-  constructor(host: Fake<S, A>)
-  targets: Array<Omit<Target, 'ticket'> & { kind: import('./generated/contracts.js').PluginsIntentsKind }>
+  constructor(host: Fake<S, A>, caller?: IntentCaller)
+  targets: FakeIntentTarget[]
   sent: Array<Request<Contracts['IntentsV1']['methods']['dispatch']>>
   delivery: DeliveryState
+  set(targets: FakeIntentTarget[]): void
+  reinstall(plugin: string): void
+  setEnabled(plugin: string, enabled: boolean): void
+  serveIntents<State, Action>(host: Fake<State, Action>, caller?: IntentCaller): void
   setService(name: string, provider: string | null, phase: import('./generated/contracts.js').PluginsServicesPhase): void
   press(id: string, seq: bigint, action?: string | null): boolean
 }
