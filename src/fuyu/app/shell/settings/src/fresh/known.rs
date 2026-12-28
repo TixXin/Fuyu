@@ -20,6 +20,7 @@ use crate::{
 pub(super) struct Known {
     pub(super) facts: Facts,
     pub(super) switches: crate::PluginSwitches,
+    pub(super) keys: crate::CommandKeys,
     pub(super) plugins: BTreeMap<String, Result<super::plugin_edit::Owner, PluginPatchError>>,
     pub(super) notices: super::notices::Snapshot,
     pub(super) island: IslandSettings,
@@ -49,7 +50,7 @@ impl Known {
     pub(super) fn read(source: &dyn Source) -> Self {
         let proxy = source.proxy().0;
         let (language, language_error) = source.language();
-        let (FreshFacts { mut facts, snapshots }, switches) = source.fresh_facts_with_switches();
+        let (FreshFacts { mut facts, snapshots }, switches, keys) = source.fresh_facts_with_commands();
         let desktop = source.desktop().0;
         let island = source.island_snapshot();
         let (wings, wings_error) = source.wings();
@@ -61,6 +62,7 @@ impl Known {
         Self {
             facts,
             switches,
+            keys,
             plugins,
             notices: super::notices::Snapshot::read(source),
             island: island.shown.clone(),

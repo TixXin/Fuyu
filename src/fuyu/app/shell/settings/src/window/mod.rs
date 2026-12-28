@@ -1,5 +1,6 @@
 mod command_keys;
 mod conditions;
+pub(crate) use conditions::redirect;
 mod desktop_write;
 mod developer;
 mod find;
