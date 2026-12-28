@@ -142,16 +142,21 @@ impl FreshSettings {
     }
 
     pub(super) fn commit_size(&mut self, from: IslandSettings, same: IslandSettings, window: &mut Window, cx: &mut Context<Self>) {
+        self.commit_preview(from, same, Word::TabSize, window, cx);
+    }
+
+    pub(in crate::fresh) fn commit_preview(&mut self, from: IslandSettings, same: IslandSettings, what: Word, window: &mut Window, cx: &mut Context<Self>) {
         if same == from {
             self.stage.settle_size(cx);
             self.fill(window, cx);
             cx.notify();
             return;
         }
-        let write = self.known.keep_size(from.clone(), same.clone());
+        let write = self.known.keep_preview(from.clone(), same.clone());
         self.tell(write, window, cx);
-        self.remember_as("island/size".into(), Word::TabSize.shared(app_kit::Theme::of(cx).lang),
-            Some(Before::Size(Box::new((from, same)))), crate::fresh::topics::Stage::Writing(self.changes), cx);
+        self.turn_stage(window, cx);
+        self.remember_as("island/preview".into(), what.shared(app_kit::Theme::of(cx).lang),
+            Some(Before::Preview(Box::new((from, same)))), crate::fresh::topics::Stage::Writing(self.changes), cx);
         self.reload(cx);
     }
 

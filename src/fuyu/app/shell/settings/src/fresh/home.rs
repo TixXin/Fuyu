@@ -503,7 +503,7 @@ impl FreshSettings {
         let this = cx.weak_entity();
         let measured = canvas(|_, _, _| (), move |_, (), window, cx| {
             let changed = this.read_with(cx, |view, cx| {
-                if view.stage.drag.is_some() || view.stage.busy {
+                if view.at != pages::HOME || view.side_shown() != Side::Closed || view.stage.drag.is_some() || view.stage.busy {
                     return false;
                 }
                 let frame = view.stage.island.as_ref().and_then(|island| island.read(cx).bar_layout().measured);

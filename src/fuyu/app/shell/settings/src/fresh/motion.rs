@@ -267,14 +267,14 @@ impl FreshSettings {
         let copy = Button::new("copy-opening", say(("复制展开参数到收起", "Copy opening to closing"), lang)).size(Size::S)
             .on_press(move |window, cx| {
                 let _ = sync.update(cx, |this, cx| {
-                    let set = this.known.island.motion;
-                    if set.speed != set.close_speed {
-                        this.topic_event(&FormEvent::Change { key: "island/motion.close_speed".into(), value: Value::Number(set.speed) }, window, cx);
-                    }
-                    if (set.open_pace, set.open_bend) != (set.close_pace, set.close_bend) {
-                        let value = Value::Text(format!("{} {}", set.open_pace.id(), set.open_bend.written()).into());
-                        this.topic_event(&FormEvent::Change { key: crate::row::key(CLOSE_BEND), value }, window, cx);
-                    }
+                    this.stop_sample(window, cx);
+                    this.stop_replay();
+                    let from = this.known.island.clone();
+                    let mut next = from.clone();
+                    next.motion.close_speed = from.motion.speed;
+                    next.motion.close_pace = from.motion.open_pace;
+                    next.motion.close_bend = from.motion.open_bend;
+                    this.commit_preview(from, next, crate::Word::TabMotion, window, cx);
                 });
             });
         let controls = div().w_full().flex().flex_wrap().items_center().gap(theme.space(Size::S))

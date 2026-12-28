@@ -71,9 +71,9 @@ enum Operation {
 }
 
 impl IslandEdit {
-    pub(crate) fn resize(snapshot: &IslandSnapshot, from: &IslandSettings, to: &IslandSettings) -> Result<Self, IslandError> {
+    pub(crate) fn preview_change(snapshot: &IslandSnapshot, from: &IslandSettings, to: &IslandSettings) -> Result<Self, IslandError> {
         let raw = snapshot.raw.as_ref().map_err(Clone::clone)?;
-        let patch = fields::Patch::resize(raw, &snapshot.shown, from, to)?;
+        let patch = fields::Patch::preview_change(raw, &snapshot.shown, from, to)?;
         Ok(Self { op: Operation::Fields(patch), wings: None })
     }
 

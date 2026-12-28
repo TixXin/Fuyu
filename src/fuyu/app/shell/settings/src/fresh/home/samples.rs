@@ -195,7 +195,32 @@ impl FreshSettings {
             return Some(self.size_options(theme, cx));
         }
         if self.at == pages::BEHAVIOR {
-            return Some(Text::plain("behavior-summary", self.behavior_summary(lang)).lines(5).selectable(true).into_any_element());
+            let choices = [
+                ("hover-leave", ("悬停开，移开收", "Hover and leave"), Trigger::Hover, CollapseMode::Leave),
+                ("peek-outside", ("先预览，点外收", "Preview and click outside"), Trigger::Preview, CollapseMode::Outside),
+                ("click-manual", ("点击开，手动收", "Click and close manually"), Trigger::Click, CollapseMode::Manual),
+            ];
+            let set = &self.known.island;
+            let buttons = choices.map(|(id, label, trigger, collapse)| {
+                let this = cx.weak_entity();
+                Button::new(id, say(label, lang)).size(Size::S)
+                    .disabled(set.trigger == trigger && set.collapse == collapse)
+                    .on_press(move |window, cx| {
+                        let _ = this.update(cx, |this, cx| {
+                            this.end_act(window, cx);
+                            let from = this.known.island.clone();
+                            let mut to = from.clone();
+                            to.trigger = trigger;
+                            to.collapse = collapse;
+                            this.commit_preview(from, to, crate::Word::TabBehavior, window, cx);
+                        });
+                    })
+            });
+            let warning = (set.trigger == Trigger::Click && set.collapse == CollapseMode::Leave).then(||
+                Text::plain("click-leave", say(("点击展开后，鼠标一移开仍会收起。需要保持展开时可选手动收起。", "Moving away still closes the panel after a click. Choose manual closing to keep it open."), lang)).size(Size::S).lines(3).paint(Tone::Dim));
+            return Some(div().w_full().flex().flex_col().gap(theme.space(Size::S))
+                .child(Text::plain("behavior-summary", self.behavior_summary(lang)).lines(5).selectable(true))
+                .children(warning).child(div().w_full().flex().flex_wrap().gap(theme.space(Size::S)).children(buttons)).into_any_element());
         }
         if self.at == pages::PLACE {
             return self.display_map(theme, cx);

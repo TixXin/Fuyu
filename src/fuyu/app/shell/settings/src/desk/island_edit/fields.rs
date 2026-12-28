@@ -146,7 +146,7 @@ impl Draft<'_> {
 }
 
 impl Patch {
-    pub(super) fn resize(raw: &Value, now: &IslandSettings, from: &IslandSettings, to: &IslandSettings) -> Result<Self, IslandError> {
+    pub(super) fn preview_change(raw: &Value, now: &IslandSettings, from: &IslandSettings, to: &IslandSettings) -> Result<Self, IslandError> {
         let current = json!(now);
         let mut draft = Draft { raw, before: json!(from), after: json!(to), fields: Vec::new() };
         let mut include = |path: &[&str], guard: bool| -> Result<(), IslandError> {
@@ -159,6 +159,18 @@ impl Patch {
             }
             Ok(())
         };
+        if from.trigger != to.trigger || from.collapse != to.collapse {
+            include(&["trigger"], from.trigger == to.trigger)?;
+            include(&["collapse"], from.collapse == to.collapse)?;
+        }
+        if from.motion != to.motion {
+            for key in ["preset", "reduced", "speed", "open_pace", "open_bend"] {
+                include(&["motion", key], true)?;
+            }
+            for key in ["close_speed", "close_pace", "close_bend"] {
+                include(&["motion", key], false)?;
+            }
+        }
         if from.bar_width_extra != to.bar_width_extra || from.bar_fixed_width != to.bar_fixed_width || from.bar_strip_percent != to.bar_strip_percent {
             include(&["bar_mode"], true)?;
         }
