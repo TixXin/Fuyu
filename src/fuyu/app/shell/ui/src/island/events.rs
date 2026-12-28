@@ -101,22 +101,21 @@ impl Island {
         cx.notify();
     }
 
-    fn live_page(&self) -> Option<SharedString> {
-        if self.settings.start != StartPage::Active {
+    fn live_page(&self, window: &Window, cx: &Context<Self>) -> Option<SharedString> {
+        if self.settings.start != StartPage::Active || self.picture.is_some() || self.is_hidden() {
             return None;
         }
-        let line = self.line_page();
-        let mut live = self
-            .peek
-            .item_spots
-            .borrow()
-            .live_entries(&self.trail, &self.settings);
+        let frame = self.painted(window)?;
+        let line = frame.line.as_ref().map(|line| line.page.as_ref());
+        let mut live = if frame.bar {
+            self.peek.item_spots.borrow().live_entries(&self.trail, &self.settings)
+        } else {
+            Vec::new()
+        };
         live.sort_by_key(|entry| std::cmp::Reverse(self.desk.lane(&entry.plugin, entry.lane)));
-        let live = live
-            .into_iter()
-            .map(|entry| entry.page.as_deref())
-            .chain(self.peek_live_pages());
-        let page = active_page(&self.book(), [line.as_deref()], live, []);
+        let live = live.into_iter().map(|entry| entry.page.as_deref());
+        let cards = self.live_hover_pages(&frame, now(cx));
+        let page = active_page(&self.book(), [line], live, cards);
         page.map(|page| SharedString::from(page.to_owned()))
     }
 
@@ -188,7 +187,7 @@ impl Island {
         }
     }
 
-    pub(super) fn opened(&mut self, page: Option<&str>, _: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn opened(&mut self, page: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
         self.visit.opened();
         self.pace.turned(true, now(cx));
         self.paging.changed(now(cx));
@@ -206,7 +205,7 @@ impl Island {
                     .map(|page| page.key.to_string())
             });
         let urgent = urgent.or_else(|| self.line_leads_to());
-        let live = self.live_page();
+        let live = self.live_page(window, cx);
         let book = self.book();
         let chosen = Opening {
             start: self.settings.start,
