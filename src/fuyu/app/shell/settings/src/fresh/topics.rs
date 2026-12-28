@@ -96,7 +96,7 @@ impl FreshSettings {
         }
         sections.retain(|section| !section.fields.is_empty());
         match self.at.as_ref() {
-            pages::BAR | pages::OPEN_PANEL => {
+            pages::BAR | pages::OPEN_PANEL | pages::GLANCE_SIZE => {
                 if let Some(first) = sections.first_mut() {
                     first.title = pages::title(&self.at, &[], lang, &self.panels.layout);
                 }

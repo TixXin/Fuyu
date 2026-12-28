@@ -1,5 +1,5 @@
 use app_kit::{desk_card::Pull, form::{FormMoved, Value}};
-use app_shell_core::{bar::room::{MAX_STRIP_PERCENT, MIN_FIXED_WIDTH, MIN_STRIP_PERCENT, WidthMode}, pages::size::PanelSize, settings::IslandSettings};
+use app_shell_core::{bar::peek::{MAX_TALLER, MAX_WIDER}, bar::room::{MAX_STRIP_PERCENT, MIN_FIXED_WIDTH, MIN_STRIP_PERCENT, WidthMode}, pages::size::PanelSize, settings::IslandSettings};
 use app_shell_ui::PictureSize;
 use gpui::{App, Context, Window};
 
@@ -47,6 +47,18 @@ impl Pulling {
         }
         next
     }
+
+    fn pulled_glance(&self, wide: f64, tall: f64) -> IslandSettings {
+        let mut next = self.from.clone();
+        let grown = |from: u16, by: f64, step: f64, most: u16| near(f64::from(from) + by, step, 0.0, f64::from(most)) as u16;
+        if wide != 0.0 {
+            next.peek.wider = grown(next.peek.wider, wide, TEN, MAX_WIDER);
+        }
+        if tall != 0.0 {
+            next.peek.taller = grown(next.peek.taller, tall, 2.0, MAX_TALLER);
+        }
+        next
+    }
 }
 
 impl Stage {
@@ -72,6 +84,7 @@ impl Stage {
 impl FreshSettings {
     pub(super) fn pull(&mut self, pull: Pull, window: &mut Window, cx: &mut Context<Self>) {
         let is_open = self.at == pages::OPEN_PANEL;
+        let is_glance = self.at == pages::GLANCE_SIZE;
         match pull {
             Pull::Start => {
                 let Some(island) = &self.stage.island else { return };
@@ -81,7 +94,8 @@ impl FreshSettings {
             }
             Pull::By { wide, tall } => {
                 let Some(pulling) = &mut self.stage.pulling else { return };
-                let next = pulling.pulled(is_open, f64::from(wide), f64::from(tall));
+                let (wide, tall) = (f64::from(wide), f64::from(tall));
+                let next = if is_glance { pulling.pulled_glance(wide, tall) } else { pulling.pulled(is_open, wide, tall) };
                 pulling.moved = true;
                 app_shell_ui::wear_size(&mut self.known.island, &next);
                 self.stage.try_size(Some(&next), cx);

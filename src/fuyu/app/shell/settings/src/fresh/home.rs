@@ -248,7 +248,7 @@ impl FreshSettings {
         });
         let Some(at) = island.read(cx).outline_drawn() else { return card };
         let card = self.link_desk(card, theme, window, cx);
-        let is_sizing = matches!(self.at.as_ref(), pages::BAR | pages::OPEN_PANEL);
+        let is_sizing = pages::is_size(&self.at);
         let is_middle = (at.center().x - self.stage.desk_at.get().size.width * 0.5).abs() < px(3.0);
         if !is_sizing || self.stage.is_vertical() || !is_middle {
             return card;
@@ -263,13 +263,14 @@ impl FreshSettings {
         match (self.at.as_ref(), self.stage.side) {
             (pages::BAR, _) => Side::Closed,
             (pages::OPEN_PANEL, _) => Side::Open,
+            (pages::GLANCE_SIZE, _) if self.has_peek() => Side::Peek,
             (_, Side::Peek) if !self.has_peek() => Side::Open,
             (_, side) => side,
         }
     }
 
     pub(super) fn has_peek(&self) -> bool {
-        self.known.island.trigger == Trigger::Preview && !matches!(self.at.as_ref(), pages::BAR | pages::OPEN_PANEL)
+        self.known.island.trigger == Trigger::Preview
     }
 
     pub(super) fn has_sides(&self) -> bool {
@@ -279,7 +280,7 @@ impl FreshSettings {
     pub(super) fn turn_stage(&self, window: &mut Window, cx: &mut Context<Self>) {
         if pages::tab_of(&self.at) == pages::DEMO {
             self.stage_to(false, window, cx);
-        } else if pages::is_tab(&self.at) || self.at == pages::OPEN_PANEL || self.at == pages::BAR {
+        } else if pages::is_tab(&self.at) {
             let side = self.side_shown();
             self.stage_to(side == Side::Open, window, cx);
             if side == Side::Peek {
@@ -311,9 +312,9 @@ impl FreshSettings {
     fn tab_row(&self, theme: &Theme, cx: &Context<Self>) -> impl FnOnce(f32, &mut Window, &mut App) -> AnyElement + 'static {
         let lang = theme.lang;
         let this = cx.weak_entity();
-        let is_open = self.side_shown() == Side::Open;
+        let side = self.side_shown();
         let picked: SharedString = match self.at.as_ref() {
-            pages::OPEN_PANEL => pages::BAR.into(),
+            page if pages::is_size(page) => pages::BAR.into(),
             page => pages::tab_of(page).to_owned().into(),
         };
         let (with_icons, with_words) = if lang == Lang::Zh { (600.0, 470.0) } else { (820.0, 620.0) };
@@ -330,7 +331,7 @@ impl FreshSettings {
                 .tab(pages::DEMO, Word::TabDemo.shared(lang), "play")
                 .picked(picked)
                 .on_pick(move |id, window, cx| {
-                    let to = if id == pages::BAR && is_open { pages::OPEN_PANEL.into() } else { id };
+                    let to = if id == pages::BAR { pages::size_of(side).into() } else { id };
                     let _ = this.update(cx, |this, cx| this.go(to, window, cx));
                 })
                 .into_any_element()

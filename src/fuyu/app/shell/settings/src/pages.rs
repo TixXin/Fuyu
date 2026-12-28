@@ -79,6 +79,7 @@ pub const GROUPS: &[Group] = &[
             of(LOOK, ("外观", "Appearance"), island::CORNERS),
             of("bar", ("收起的岛", "Closed island"), island::BAR),
             of("panel", ("展开面板", "Open panel"), island::PANEL),
+            of("glance", ("浮笺", "Glance"), island::GLANCE),
             of("opening", ("展开与收起", "Opening and closing"), island::OPENING),
             of("motion", ("动画", "Animation"), island::MOTION),
             of("tuck", ("贴边隐藏", "Tucking away"), island::TUCK),

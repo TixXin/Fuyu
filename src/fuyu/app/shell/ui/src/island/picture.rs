@@ -58,6 +58,8 @@ pub fn wear_size(settings: &mut IslandSettings, from: &IslandSettings) {
     settings.bar_fixed_width = from.bar_fixed_width;
     settings.bar_strip_percent = from.bar_strip_percent;
     settings.bar_height = from.bar_height;
+    settings.peek.wider = from.peek.wider;
+    settings.peek.taller = from.peek.taller;
 }
 
 struct Quiet(Rc<dyn Host>);

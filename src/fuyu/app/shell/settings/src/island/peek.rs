@@ -2,11 +2,15 @@ use app_kit::{
     Lang, Opt,
     form::{Control, Field, Value},
 };
-use app_shell_core::{open::collapse::Trigger, settings::IslandSettings};
+use app_shell_core::{
+    bar::peek::{MAX_TALLER, MAX_WIDER},
+    open::collapse::Trigger,
+    settings::IslandSettings,
+};
 
 use crate::{
     Facts,
-    row::{Choice, Item, Kind, Own, Part, key, row, say},
+    row::{Choice, Item, Kind, Own, PIXELS, Part, key, row, say},
 };
 
 const AUTO_EXPAND: &str = "peek_auto_expand_ms";
@@ -21,6 +25,40 @@ const AUTO_EXPANDS: &[(f64, Choice)] = &[
 fn is_preview(now: &IslandSettings) -> bool {
     now.trigger == Trigger::Preview
 }
+
+pub const SIZE: &[Part] = &[Part {
+    title: ("大小", "Size"),
+    items: &[
+        row(
+            "peek.wider",
+            ("加宽", "Extra width"),
+            Kind::Slide {
+                min: 0.0,
+                max: MAX_WIDER as f64,
+                step: 10.0,
+                unit: PIXELS,
+            },
+        )
+        .help(
+            "在原本的宽度上再加多少，最宽到展开面板那么宽",
+            "Added to the usual width, up to the width of the open panel",
+        )
+        .when(is_preview)
+        .item(),
+        row(
+            "peek.taller",
+            ("加高", "Extra height"),
+            Kind::Slide {
+                min: 0.0,
+                max: MAX_TALLER as f64,
+                step: 2.0,
+                unit: PIXELS,
+            },
+        )
+        .when(is_preview)
+        .item(),
+    ],
+}];
 
 pub const PART: Part = Part {
     title: ("先看一眼的浮笺", "Glance"),

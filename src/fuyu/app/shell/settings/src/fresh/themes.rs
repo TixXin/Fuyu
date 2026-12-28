@@ -157,10 +157,10 @@ impl FreshSettings {
 
     fn change_side(&mut self, side: Side, window: &mut Window, cx: &mut Context<Self>) {
         self.stage.side = side;
-        match self.at.as_ref() {
-            pages::BAR if side == Side::Open => self.go(pages::OPEN_PANEL.into(), window, cx),
-            pages::OPEN_PANEL if side == Side::Closed => self.go(pages::BAR.into(), window, cx),
-            _ => self.turn_stage(window, cx),
+        if pages::is_size(&self.at) && self.at != pages::size_of(side) {
+            self.go(pages::size_of(side).into(), window, cx);
+        } else {
+            self.turn_stage(window, cx);
         }
         self.reload(cx);
         cx.notify();

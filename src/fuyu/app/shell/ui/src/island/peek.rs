@@ -357,9 +357,8 @@ impl Island {
         let max_height = (self.room.height - 32.0)
             .max(peek::DRAWER)
             .min(self.room.height);
-        let width = peek::width(bar_width, panel.width, self.settings.peek.layout).min(max_width);
-        let height = peek::height(bar_height).min(max_height);
-        (width, height)
+        let (width, height) = self.settings.peek.size(bar_width, bar_height, panel.width);
+        (width.min(max_width), height.min(max_height))
     }
 
     fn open_peek_now(&mut self, at: f64) {

@@ -6,6 +6,8 @@ use app_kit::{
 };
 use gpui::SharedString;
 
+use app_shell_core::settings::Side;
+
 use super::{SettingsLayout, ways};
 #[cfg(test)]
 use super::known::Known;
@@ -26,6 +28,7 @@ pub(super) const TEXT: &str = "text";
 pub(super) const PLACE: &str = "place";
 pub(super) const DEMO: &str = "demo";
 pub(super) const BAR: &str = "bar";
+pub(super) const GLANCE_SIZE: &str = "glance";
 pub(super) const MOTION: &str = "motion";
 pub(super) const MATERIAL: &str = "look-material";
 pub(super) const COLORS: &str = "look-colors";
@@ -58,13 +61,14 @@ pub(super) const PAGES: [Page; 15] = [
     (TROUBLE, "life-buoy", Word::TabTrouble, &[TROUBLE, DEVELOPER]),
 ];
 
-pub(super) const INSIDE: [(&str, Page); 20] = [
+pub(super) const INSIDE: [(&str, Page); 21] = [
     (HOME, (LOOK, "palette", Word::TabLook, &[LOOK])),
     (HOME, (TEXT, "type", Word::TabText, &[])),
     (HOME, (PLACE, "move", Word::TabPlace, &[])),
     (HOME, (DEMO, "play", Word::TabDemo, &[])),
     (HOME, (BAR, "scaling", Word::TabClosed, &["bar"])),
     (HOME, (OPEN_PANEL, "scaling", Word::TabPanel, &["panel"])),
+    (HOME, (GLANCE_SIZE, "scaling", Word::TabGlanceSize, &["glance"])),
     (HOME, (MOTION, "sparkles", Word::TabMotion, &["motion"])),
     (HOME, (BEHAVIOR, "mouse-pointer-click", Word::TabBehavior, &["opening"])),
     (LOOK, (MATERIAL, "layers", Word::Materials, &[])),
@@ -150,6 +154,18 @@ pub(super) fn card_of(page: &str) -> Option<&'static str> {
 
 pub(super) fn tab_of(page: &str) -> &str {
     if is_deep(page) { INSIDE.iter().find(|(_, inner)| inner.0 == page).map_or(page, |(above, _)| above) } else { page }
+}
+
+pub(super) fn is_size(page: &str) -> bool {
+    matches!(page, BAR | OPEN_PANEL | GLANCE_SIZE)
+}
+
+pub(super) fn size_of(side: Side) -> &'static str {
+    match side {
+        Side::Closed => BAR,
+        Side::Peek => GLANCE_SIZE,
+        Side::Open => OPEN_PANEL,
+    }
 }
 
 pub(super) fn is_notices(page: &str) -> bool {

@@ -134,6 +134,7 @@ words! {
     TabTrouble: "故障排查", "Troubleshooting";
     TabClosed: "收起时的尺寸", "Size when closed";
     TabPanel: "展开时的尺寸", "Size when open";
+    TabGlanceSize: "浮笺的尺寸", "Size of Glance";
     TabMotion: "动画", "Animation";
     TabOpening: "怎么打开", "Opening";
     TabClosing: "怎么收起", "Closing";
