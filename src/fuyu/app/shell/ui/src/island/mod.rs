@@ -289,6 +289,7 @@ impl Island {
         if self.is_open() && self.active.as_deref().is_none_or(|key| !self.book().is_shown(key)) {
             self.active = self.first_page();
         }
+        self.check_size_menu();
         self.peek_sync(now(cx));
         self.report_hovers(cx);
         if home {
@@ -341,6 +342,7 @@ impl Island {
             self.active = self.first_page();
             self.refresh_waits(cx);
         }
+        self.check_size_menu();
         self.report_page(cx);
         cx.notify();
     }
