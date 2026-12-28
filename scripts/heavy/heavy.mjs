@@ -207,7 +207,7 @@ export function run(argv, env = process.env, { afterJob = () => pruneMainTarget(
     return result.status ?? 1;
   } finally {
     try {
-      afterJob();
+      if (!isRegression(command)) afterJob();
     } finally {
       release();
       endPass?.();
