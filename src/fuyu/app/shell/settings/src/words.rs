@@ -318,7 +318,6 @@ words! {
     StageName: "岛现在的样子", "How the island looks now";
     StagePressToOpen: "点岛展开", "Click the island to open it";
     StagePressToClose: "点岛收起", "Click the island to close it";
-    StagePull: "拖边改大小", "Drag an edge to resize";
     BarLooks: "怎么显示", "How they show";
     StagePickItem: "在下面选中它", "Select it below";
     BarItems: "收起时的组件", "Items on the closed island";

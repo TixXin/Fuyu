@@ -221,7 +221,6 @@ impl FreshSettings {
             });
         }
         let Some(island) = &self.stage.island else { return card };
-        let is_open = island.read(cx).is_open();
         let drawn = island.clone();
         let seen = SeeThrough { idle: None, island: 1.0, ..self.picture_look().see_through() };
         let mist = self.stage.mist(island.read(cx).picture_material());
@@ -250,12 +249,6 @@ impl FreshSettings {
         let Some(at) = island.read(cx).outline_drawn() else { return card };
         let card = self.link_desk(card, theme, window, cx);
         let is_sizing = matches!(self.at.as_ref(), pages::BAR | pages::OPEN_PANEL);
-        let caption = is_sizing.then(|| format!("{} · {}", self.size_said(is_open, at, cx), Word::StagePull.text(lang)));
-        let is_telling = self.stage.pulling.is_some();
-        let card = match caption {
-            Some(caption) => card.hint(caption, is_telling),
-            None => card,
-        };
         let is_middle = (at.center().x - self.stage.desk_at.get().size.width * 0.5).abs() < px(3.0);
         if !is_sizing || self.stage.is_vertical() || !is_middle {
             return card;
@@ -264,16 +257,6 @@ impl FreshSettings {
         card.pulls(at, move |pull, window, cx| {
             let _ = pulled.update(cx, |this, cx| this.pull(pull, window, cx));
         })
-    }
-
-    fn size_said(&self, is_open: bool, at: Bounds<Pixels>, cx: &App) -> String {
-        match &self.stage.island {
-            Some(island) if is_open => {
-                let size = island.read(cx).picture_size();
-                format!("{:.0} × {:.0}", size.width, size.height)
-            }
-            _ => format!("{:.0} × {:.0}", f32::from(at.size.width), f32::from(at.size.height)),
-        }
     }
 
     pub(super) fn side_shown(&self) -> Side {
