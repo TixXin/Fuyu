@@ -208,10 +208,12 @@ impl Island {
         let urgent = urgent.or_else(|| self.line_leads_to());
         let live = self.live_page();
         let book = self.book();
-        let first = book.order().first().copied();
         let chosen = Opening {
             start: self.settings.start,
-            home: first,
+            home: self
+                .entry("fuyu#home")
+                .filter(|page| page.plugin.is_empty())
+                .map(|page| page.key.as_ref()),
             fixed: self.settings.fixed_page.as_deref(),
             active: live.as_deref(),
             urgent: page.or(urgent.as_deref()),
