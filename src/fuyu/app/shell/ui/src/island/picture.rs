@@ -5,6 +5,7 @@ use app_shell_core::{
     bar::{items::{Offered, Placement, arrange}, peek::WhenEmpty},
     open::{collapse::Trigger, session::OpenedBy},
     settings::IslandSettings,
+    motion::preset::MotionSettings,
 };
 use gpui::{AnyElement, App, AppContext, Bounds, Context, Entity, IntoElement, Pixels, Point, SharedString, Size, Styled, Window, canvas, point, px, size};
 
@@ -27,6 +28,7 @@ pub(super) struct Picture {
     size: (f32, f32),
     saved_bar_items: Option<Vec<Placement>>,
     saved_corners: Option<Corners>,
+    saved_motion: Option<MotionSettings>,
     saved_size: Option<Box<IslandSettings>>,
     saved_trail: Option<Vec<TrailEntry>>,
     shown: Option<String>,
@@ -124,6 +126,10 @@ impl Island {
         if let Some(saved) = self.picture.as_mut().and_then(|p| p.saved_corners.as_mut()) {
             *saved = corners(&settings);
             wear_corners(&mut settings, corners(&self.settings));
+        }
+        if let Some(saved) = self.picture.as_mut().and_then(|p| p.saved_motion.as_mut()) {
+            *saved = settings.motion;
+            settings.motion = self.settings.motion;
         }
         if let Some(saved) = self.picture.as_mut().and_then(|p| p.saved_size.as_mut()) {
             wear_size(saved, &settings);
@@ -228,6 +234,16 @@ impl Island {
         if before != next {
             wear_corners(&mut self.settings, next);
             cx.notify();
+        }
+    }
+
+    pub fn try_picture_motion(&mut self, tried: Option<MotionSettings>) {
+        let Some(picture) = &mut self.picture else { return };
+        if let Some(tried) = tried {
+            picture.saved_motion.get_or_insert(self.settings.motion);
+            self.settings.motion = tried;
+        } else if let Some(saved) = picture.saved_motion.take() {
+            self.settings.motion = saved;
         }
     }
 

@@ -21,6 +21,7 @@ mod known;
 mod layout;
 mod market;
 mod marks;
+mod motion;
 mod notices;
 mod open_apps;
 mod place;

@@ -139,6 +139,7 @@ impl FreshSettings {
             LookCard::new(SharedString::from(format!("demo-{id}")), say(name, lang), colors)
                 .scene(Scene { wide, high, pointer: None }, self.stage.wall_picture())
                 .note(say(note, lang))
+                .playing(self.stage.playing(act))
                 .picked(playing == Some(act))
                 .on_hover(move |over, window, cx| {
                     let _ = shown.update(cx, |this, cx| this.act(act, over, window, cx));

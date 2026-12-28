@@ -1,7 +1,10 @@
+mod reel;
+
 use std::{rc::Rc, sync::Arc};
 
 use gpui::{App, Background, Bounds, Corners, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ObjectFit, ParentElement, Rems, RenderImage, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, fill, linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px, rems, rgb, size, transparent_black};
 
+pub use self::reel::{Beat, Playing, Reel};
 use crate::{corner::{CIRCLED, SQUIRCLE}, fade::paint_fade, control::{Cut, Lettered, Press}, icon::Icon, pointer::paint_pointer, rim::paint_rim, theme::{Radius, Size, Theme, Tone, lively, unit}, tween::Tween};
 
 const LIGHT_INK: u32 = 0xf8_f6f0;
@@ -56,6 +59,10 @@ pub struct LookCard {
     radius: f32,
     pane: Option<Pane>,
     scene: Option<(Scene, Option<Arc<RenderImage>>)>,
+    reel: Option<(Reel, Option<Arc<RenderImage>>)>,
+    tag: SharedString,
+    playing: Option<Playing>,
+    is_switch: bool,
     note: SharedString,
     picked: bool,
     focus: Option<FocusHandle>,
@@ -66,7 +73,7 @@ pub struct LookCard {
 
 impl LookCard {
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, colors: Colors) -> Self {
-        Self { id: id.into(), name: name.into(), colors, family: None, radius: 24.0, pane: None, scene: None, note: SharedString::default(), picked: false, focus: None, place: None, on_press: None, on_hover: None }
+        Self { id: id.into(), name: name.into(), colors, family: None, radius: 24.0, pane: None, scene: None, reel: None, tag: SharedString::default(), playing: None, is_switch: false, note: SharedString::default(), picked: false, focus: None, place: None, on_press: None, on_hover: None }
     }
 
     pub fn family(mut self, family: Option<impl Into<SharedString>>) -> Self {
@@ -86,6 +93,26 @@ impl LookCard {
 
     pub fn scene(mut self, scene: Scene, wall: Option<Arc<RenderImage>>) -> Self {
         self.scene = Some((scene, wall));
+        self
+    }
+
+    pub fn reel(mut self, reel: Reel, wall: Option<Arc<RenderImage>>) -> Self {
+        self.reel = Some((reel, wall));
+        self
+    }
+
+    pub fn playing(mut self, playing: Option<Playing>) -> Self {
+        self.playing = playing;
+        self
+    }
+
+    pub fn tag(mut self, tag: impl Into<SharedString>) -> Self {
+        self.tag = tag.into();
+        self
+    }
+
+    pub fn switch(mut self) -> Self {
+        self.is_switch = true;
         self
     }
 
@@ -110,7 +137,17 @@ impl LookCard {
     }
 }
 
-fn staged(scene: Scene, wall: Option<Arc<RenderImage>>, base: Hsla, round: Rems) -> impl IntoElement {
+fn glinted(island: Bounds<gpui::Pixels>, along: f32, high: gpui::Pixels, window: &mut Window) {
+    let (long, clear, lit) = (island.size.width * 0.26, rgb(LIGHT_INK).opacity(0.0), rgb(LIGHT_INK));
+    let left = island.left() + (island.size.width - long * 2.0) * along;
+    for (at, from, to) in [(left, clear, lit), (left + long, lit, clear)] {
+        let bar = Bounds::new(point(at, island.bottom() - high), size(long, high));
+        window.paint_quad(fill(bar, linear_gradient(90.0, linear_color_stop(from, 0.0), linear_color_stop(to, 1.0))));
+    }
+}
+
+fn staged(beat: Beat, wall: Option<Arc<RenderImage>>, base: Hsla, round: Rems) -> impl IntoElement {
+    let Beat { scene, glint, .. } = beat;
     div().absolute().inset_0().rounded(round).when(wall.is_none(), |made| made.bg(night())).child(canvas(|_, _, _| {}, move |at, (), window, _| {
         let one = window.rem_size();
         if let Some(wall) = wall {
@@ -122,6 +159,9 @@ fn staged(scene: Scene, wall: Option<Arc<RenderImage>>, base: Hsla, round: Rems)
             let island = Bounds::new(at.origin + point((at.size.width - wide) * 0.5, px(0.0)), size(wide, high));
             let low = (high * 0.5).min(unit(9.0).to_pixels(one)) * CIRCLED;
             window.paint_quad(fill(island, base).corner_radii(Corners { bottom_left: low, bottom_right: low, ..Corners::default() }));
+            if let Some(along) = glint {
+                glinted(island, along, unit(2.5).to_pixels(one), window);
+            }
         }
         if let Some((x, y)) = scene.pointer {
             paint_pointer(at.origin + point(at.size.width * x, at.size.height * y), unit(13.0).to_pixels(one), window);
@@ -156,7 +196,13 @@ fn hung(pane: Pane, round: Rems, low: Rems) -> impl IntoElement {
 
 impl RenderOnce for LookCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, name, colors, family, radius, pane, scene, note, picked, focus: held, place, on_press, on_hover } = self;
+        let Self { id, name, colors, family, radius, pane, scene, reel, tag, playing, is_switch, note, picked, focus: held, place, on_press, on_hover } = self;
+        let played = match reel {
+            Some((reel, wall)) => Some((self::reel::beat(&reel, window, cx), wall)),
+            None => scene.map(|(scene, wall)| (Beat::from(scene), wall)),
+        };
+        let along = self::reel::gone(playing, window, cx);
+        let told = played.as_ref().filter(|(beat, _)| beat.tag > 0.0 && !tag.is_empty()).map(|(beat, _)| (beat.scene.high, beat.tag));
         let theme = Theme::of(cx);
         let lit = window.use_keyed_state((id.clone(), "lit"), cx, |_, _| Tween::new(f32::from(u8::from(picked))));
         lit.update(cx, |lit, cx| lit.aim(f32::from(u8::from(picked)), cx));
@@ -190,10 +236,14 @@ impl RenderOnce for LookCard {
             .flex()
             .justify_center()
             .items_start()
-            .map(|made| match scene {
-                Some((scene, wall)) => made.child(staged(scene, wall, rgb(colors.base).into(), theme.radius(Radius::Medium))),
+            .map(|made| match played {
+                Some((beat, wall)) => made.child(staged(beat, wall, rgb(colors.base).into(), theme.radius(Radius::Medium))),
                 None => made.child(island),
-            });
+            })
+            .children(told.map(|(high, shown)| {
+                div().absolute().top_0().left_0().right_0().h(gpui::relative(high)).pb(unit(5.0)).flex().justify_center().items_end()
+                    .opacity(shown).sized(&theme, Size::S).text_color(ink).child(tag.clone())
+            }));
         let label = div()
             .max_w_full()
             .min_w_0()
@@ -209,11 +259,16 @@ impl RenderOnce for LookCard {
             .text_color(if picked { theme.colors.accent } else { theme.colors.text })
             .when(picked, |made| made.child(Icon::new("check").size(Size::Xs)))
             .child(div().min_w_0().cut().child(name.clone()));
+        let art = art.children(along.map(|along| {
+            div().absolute().left(unit(AROUND * 2.0)).right(unit(AROUND * 2.0)).bottom(unit(1.0)).h(unit(2.0)).rounded_full()
+                .bg(rgb(LIGHT_INK).opacity(0.35))
+                .child(div().h_full().w(gpui::relative(along)).rounded_full().bg(theme.colors.accent))
+        }));
         let art = art.child(div().absolute().left(unit(AROUND)).right(unit(AROUND)).bottom(unit(AROUND)).flex().justify_center().child(label));
         let spoken = if note.is_empty() { name } else { format!("{name}, {note}").into() };
         div()
             .id(id)
-            .role(Role::RadioButton)
+            .role(if is_switch { Role::Switch } else { Role::RadioButton })
             .aria_label(spoken)
             .aria_toggled(if picked { Toggled::True } else { Toggled::False })
             .when_some(place, |made, (at, all)| made.aria_position_in_set(at).aria_size_of_set(all))
@@ -249,11 +304,17 @@ pub struct LookWall {
     name: SharedString,
     columns: u16,
     cards: Vec<LookCard>,
+    is_switches: bool,
 }
 
 impl LookWall {
     pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, columns: u16) -> Self {
-        Self { id: id.into(), name: name.into(), columns: columns.max(1), cards: Vec::new() }
+        Self { id: id.into(), name: name.into(), columns: columns.max(1), cards: Vec::new(), is_switches: false }
+    }
+
+    pub fn switches(mut self) -> Self {
+        self.is_switches = true;
+        self
     }
 
     pub fn cards(mut self, cards: impl IntoIterator<Item = LookCard>) -> Self {
@@ -277,7 +338,7 @@ fn stepped(key: &str, at: usize, columns: usize, count: usize) -> Option<usize> 
 
 impl RenderOnce for LookWall {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self { id, name, columns, cards } = self;
+        let Self { id, name, columns, cards, is_switches } = self;
         let gap = Theme::of(cx).space(Size::Xs);
         let count = cards.len();
         let handles = window.use_keyed_state((id.clone(), "cards"), cx, |_, _| Vec::<FocusHandle>::new());
@@ -301,7 +362,7 @@ impl RenderOnce for LookWall {
         }).collect::<Vec<_>>();
         let grid = div()
             .id(id)
-            .role(Role::RadioGroup)
+            .role(if is_switches { Role::Group } else { Role::RadioGroup })
             .aria_label(name)
             .mx(unit(-AROUND - EDGE))
             .grid()

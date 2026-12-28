@@ -130,7 +130,7 @@ impl FreshSettings {
     fn point_wanted(&mut self, cx: &mut Context<Self>) {
         let Some(key) = self.wanted.take() else { return };
         let lang = Theme::of(cx).lang;
-        if pages::is_card(&key) {
+        if pages::is_card(&key) || super::motion::is_card(&key) {
             return;
         }
         if self.at == pages::FADE && !self.known.look.shown.fade {

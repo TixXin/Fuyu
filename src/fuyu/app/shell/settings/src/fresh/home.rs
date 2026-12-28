@@ -15,6 +15,7 @@ use app_kit::{
     Lang, Size, Theme,
     button::Button,
     desk_card::{DeskCard, Wall},
+    look_card::Playing,
     empty::{Empty, EmptyKind},
     group_order::{GroupOrder, OrderSpec},
     side_shell::SideShell,
@@ -98,6 +99,14 @@ impl Stage {
 
     pub(super) const fn is_busy(&self) -> bool {
         self.busy
+    }
+
+    pub(super) fn playing(&self, act: Act) -> Option<Playing> {
+        self.acting.as_ref().and_then(|acting| acting.playing(act))
+    }
+
+    pub(super) const fn is_acting(&self) -> bool {
+        self.acting.is_some()
     }
 
     pub(super) const fn has_undo(&self) -> bool {

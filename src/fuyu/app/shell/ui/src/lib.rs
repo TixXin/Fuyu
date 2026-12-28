@@ -38,6 +38,7 @@ pub use host::{PauseOutcome, PauseReceipt, PauseReply, PauseRequest};
 pub use host::{TrailId, TrailReply, TrailTarget};
 pub use island::{Backing, Face, Island, PictureSize, PictureSpots, Room, material_picture, wear_size};
 pub use pins::{Eyes, Pin, PinChange, PinDeed, PinSource, PinSpec, PinState, open_pin};
+pub use timing::turn as opening_timing;
 pub use popup::{Popup, PopupDeed, PopupHost, PopupSpec, Stays};
 pub use window::{IslandRoute, IslandWindows, OpenIsland, open};
 pub use words::Word;

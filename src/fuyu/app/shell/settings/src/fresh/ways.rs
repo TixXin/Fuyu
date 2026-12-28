@@ -135,6 +135,7 @@ impl FreshSettings {
             let id = option.id.clone();
             Some(LookCard::new(SharedString::from(format!("{key}-{}", option.id)), option.label, colors)
                 .scene(scene, self.stage.wall_picture())
+                .playing(self.stage.playing(act))
                 .picked(option.id == value)
                 .on_hover(move |over, window, cx| {
                     let _ = shown.update(cx, |this, cx| this.act(act, over, window, cx));

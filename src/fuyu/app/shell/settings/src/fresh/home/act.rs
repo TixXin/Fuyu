@@ -1,10 +1,10 @@
 use std::time::Duration;
 
-use app_kit::{Lang, Motion, pointer::Pointer};
-use app_shell_core::{open::{collapse::{CollapseMode, Trigger}, scenes::When}, place::TuckStyle, settings::{IslandSettings, TuckSettings}};
+use app_kit::{Lang, Motion, look_card::Playing, pointer::Pointer};
+use app_shell_core::{motion::preset::{MotionSettings, Preset}, open::{collapse::{CollapseMode, Trigger}, scenes::When}, place::TuckStyle, settings::{IslandSettings, TuckSettings}};
 use gpui::{Context, Task, Window};
 
-use super::super::{FreshSettings, demo::{self, Shown}, pages};
+use super::super::{FreshSettings, demo::{self, Shown}, motion, pages};
 use crate::row::{Say, say};
 
 const AWAY: (f32, f32) = (0.8, 0.66);
@@ -25,6 +25,9 @@ pub(in crate::fresh) enum Act {
     Turn,
     Poke(Poke, Does),
     Show(Shown),
+    Move(Preset),
+    Sweep,
+    Number,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -59,6 +62,14 @@ enum Step {
 }
 
 use Step::{Fold, Hide, Open, Peek, Point, PointAtClose, Press, Put, Show, Turn, Unpoint, Wait};
+
+fn clock(cx: &gpui::App) -> Duration {
+    cx.background_executor().utc_now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default()
+}
+
+const fn keeps_time(act: Act) -> bool {
+    matches!(act, Act::Move(_) | Act::Sweep | Act::Number)
+}
 
 fn after_arriving(delay_ms: f64) -> Step {
     Wait(Motion::STANDARD.travel.as_millis() as u64 + delay_ms.max(0.0).round() as u64)
@@ -111,6 +122,9 @@ fn script(act: Act, set: &IslandSettings) -> Vec<Step> {
             steps
         }
         Act::Show(shown) => vec![Fold, Show, Unpoint, Put(shown), Step::Say(shown.words())],
+        Act::Move(_) => Vec::new(),
+        Act::Sweep => vec![Wait(motion::SWEEPS)],
+        Act::Number => vec![Wait(motion::NUMBERS)],
     }
 }
 
@@ -134,12 +148,18 @@ pub(in crate::fresh) struct Acting {
     is_hidden: bool,
     was_open: bool,
     is_tour: bool,
+    since: Duration,
+    lasts: Duration,
     _playing: Task<()>,
 }
 
 impl Acting {
     pub(in crate::fresh) fn touring(&self) -> Option<Act> {
         self.is_tour.then_some(self.act)
+    }
+
+    pub(in crate::fresh) fn playing(&self, act: Act) -> Option<Playing> {
+        (self.act == act).then_some(Playing { since: self.since, lasts: self.lasts })
     }
 
     pub(super) fn drawn(&self, lang: Lang, told: bool) -> Pointer {
@@ -152,7 +172,7 @@ impl Acting {
             Act::Tuck(_) => Some((*saved, !self.is_hidden)),
             Act::Edge(style) if style == saved.style => Some((*saved, !self.is_hidden)),
             Act::Edge(style) => Some((TuckSettings { style, lip_height: 0.0, ..*saved }, !self.is_hidden)),
-            Act::Open(_) | Act::Close(_) | Act::Turn | Act::Poke(..) | Act::Show(_) => None,
+            Act::Open(_) | Act::Close(_) | Act::Turn | Act::Poke(..) | Act::Show(_) | Act::Move(_) | Act::Sweep | Act::Number => None,
         }
     }
 }
@@ -177,6 +197,7 @@ impl FreshSettings {
         let Some(acting) = self.stage.acting.take() else { return };
         self.show_peek(false, window, cx);
         self.show_shown(None, window, cx);
+        self.try_motion(None, cx);
         self.stage_to(acting.was_open, window, cx);
         cx.notify();
     }
@@ -216,22 +237,51 @@ impl FreshSettings {
         self.show_shown(None, window, cx);
         let still = cx.reduce_motion();
         let set = &self.known.island;
-        let rounds: Vec<_> = acts.into_iter().map(|act| (act, if still { outcome(act, set) } else { script(act, set) })).collect();
+        let theme = app_kit::Theme::of(cx).motion;
+        let steps = |act| match act {
+            Act::Move(preset) if !still => {
+                let (shown, shut, opens) = motion::timetable(MotionSettings { preset, ..set.motion }, theme);
+                vec![Show, Unpoint, Open, Wait(shown), Fold, Wait(shut), Open, Wait(opens)]
+            }
+            _ if still => outcome(act, set),
+            _ => script(act, set),
+        };
+        let rounds: Vec<_> = acts.into_iter().map(|act| {
+            let steps = steps(act);
+            let waits: u64 = steps.iter().filter_map(|step| if let Wait(time) = step { Some(*time) } else { None }).sum();
+            let lasts = match act {
+                _ if still => Duration::ZERO,
+                _ if keeps_time(act) => Duration::from_millis(waits),
+                _ => Duration::from_millis(waits) + REST + BETWEEN,
+            };
+            (act, steps, lasts)
+        }).collect();
+        let lasts = rounds.first().map_or(Duration::ZERO, |(.., lasts)| *lasts);
+        let since = clock(cx);
         let playing = cx.spawn_in(window, async move |this, cx| {
+            let mut due = since;
             loop {
-                for (act, steps) in &rounds {
-                    if this.update(cx, |this, cx| this.turn_to_act(*act, cx)).is_err() {
+                for (act, steps, lasts) in &rounds {
+                    if this.update(cx, |this, cx| this.turn_to_act(*act, *lasts, cx)).is_err() {
                         return;
                     }
                     for &step in steps {
                         if let Wait(time) = step {
-                            cx.background_executor().timer(Duration::from_millis(time)).await;
+                            let mut wait = Duration::from_millis(time);
+                            if keeps_time(*act) {
+                                due += wait;
+                                wait = due.saturating_sub(cx.update(|_, cx| clock(cx)).unwrap_or(due));
+                            }
+                            cx.background_executor().timer(wait).await;
                         } else if this.update_in(cx, |this, window, cx| this.play(step, window, cx)).is_err() {
                             return;
                         }
                     }
                     if still {
                         return;
+                    }
+                    if keeps_time(*act) {
+                        continue;
                     }
                     cx.background_executor().timer(REST).await;
                     if this.update_in(cx, |this, window, cx| this.show_shown(None, window, cx)).is_err() {
@@ -242,17 +292,21 @@ impl FreshSettings {
             }
         });
         let (pointer, presses) = self.stage.acting.as_ref().map_or((None, 0), |before| (before.pointer, before.presses));
-        self.stage.acting = Some(Acting { act: first, pointer, presses, words: None, is_hidden: false, was_open, is_tour, _playing: playing });
+        self.stage.acting = Some(Acting { act: first, pointer, presses, words: None, is_hidden: false, was_open, is_tour, since, lasts, _playing: playing });
         cx.notify();
     }
 
-    fn turn_to_act(&mut self, act: Act, cx: &mut Context<Self>) {
-        if let Some(acting) = &mut self.stage.acting && acting.act != act {
+    fn turn_to_act(&mut self, act: Act, lasts: Duration, cx: &mut Context<Self>) {
+        let Some(acting) = &mut self.stage.acting else { return };
+        if acting.act != act {
             acting.act = act;
             acting.words = None;
             acting.is_hidden = false;
-            cx.notify();
         }
+        if !keeps_time(act) {
+            (acting.since, acting.lasts) = (clock(cx), lasts);
+        }
+        cx.notify();
     }
 
     fn play(&mut self, step: Step, window: &mut Window, cx: &mut Context<Self>) {
@@ -263,6 +317,10 @@ impl FreshSettings {
             Some(((at.right() - one * CLOSE_AT.0) / desk.width, (at.top() + one * CLOSE_AT.1) / desk.height))
         });
         let Some(acting) = &mut self.stage.acting else { return };
+        let tried = match acting.act {
+            Act::Move(preset) => Some(MotionSettings { preset, ..self.known.island.motion }),
+            _ => None,
+        };
         match step {
             Fold | Open | Peek | Turn | Put(_) | Wait(_) => {}
             Unpoint => acting.pointer = None,
@@ -275,6 +333,7 @@ impl FreshSettings {
         }
         match step {
             Fold | Open => {
+                self.try_motion(tried, cx);
                 self.show_peek(false, window, cx);
                 self.stage_to(step == Open, window, cx);
             }
@@ -300,6 +359,12 @@ impl FreshSettings {
             island.try_picture_trail(trail, window, cx);
             island.try_picture_notice(notice, window, cx);
         });
+    }
+
+    fn try_motion(&self, tried: Option<MotionSettings>, cx: &mut Context<Self>) {
+        if let Some(island) = &self.stage.island {
+            island.update(cx, |island, _| island.try_picture_motion(tried));
+        }
     }
 
     fn show_peek(&self, on: bool, window: &mut Window, cx: &mut Context<Self>) {

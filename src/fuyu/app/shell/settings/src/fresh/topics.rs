@@ -16,7 +16,7 @@ use gpui::{
     AnyElement, AppContext, Context, IntoElement, ParentElement, SharedString, Styled, Task, Window, div,
 };
 
-use super::{FreshSettings, before::Before, body::said, pages, undo::{MOST, UndoOf}, ways};
+use super::{FreshSettings, before::Before, body::said, motion, pages, undo::{MOST, UndoOf}, ways};
 use crate::{
     Source, Watching, Word, commands, deputy, desktop,
     pages::{self as old, NETWORK, PERMISSIONS, PROVIDERS, SHORTCUTS},
@@ -83,7 +83,7 @@ fn spread(field: &mut Field) {
 }
 
 impl FreshSettings {
-    fn topic_sections(&self, lang: Lang) -> Vec<Section> {
+    pub(super) fn topic_sections(&self, lang: Lang) -> Vec<Section> {
         if self.at == pages::HOME {
             let mut sections = self.idle_sections(lang);
             sections.extend(self.moved_sections("bar", lang).map(|section| Section { title: Word::BarLooks.shared(lang), ..section }));
@@ -194,6 +194,9 @@ impl FreshSettings {
             }
             ways::exceptions(&mut sections, self.known.island.collapse, lang);
             sections.retain(|section| !section.fields.is_empty());
+        }
+        if self.at == pages::MOTION {
+            motion::beside_cards(&mut sections);
         }
         if self.at == pages::GESTURES {
             self.bind_gestures(&mut sections, lang);
@@ -320,7 +323,7 @@ impl FreshSettings {
     }
 
     fn replay(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if self.at != pages::MOTION {
+        if self.at != pages::MOTION || self.stage.is_acting() {
             return;
         }
         let was_open = self.stage.is_open(cx);
