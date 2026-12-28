@@ -1,5 +1,6 @@
 mod editor;
 mod feedback;
+mod focus;
 mod selection;
 mod setting;
 mod sources;
@@ -11,10 +12,10 @@ use std::{collections::BTreeMap, sync::Arc};
 use app_kit::{
     Lang, Opt, Tone,
     form::{Control, Field, FormEvent, Section, Value},
-    input::{EditorFocus, Limits, editor_focus},
+    input::Limits,
 };
 use app_shell_core::arbiter::notices::{Mode, Notices};
-use gpui::{Context, FocusHandle, SharedString, Window};
+use gpui::{Context, SharedString, Window};
 
 pub(super) use self::setting::{BELL, MODE, PAUSED, SECONDS, SOURCE};
 use self::setting::{MODES, STATES, Setting, enabled, mode_option, source_id, state_option};
@@ -226,7 +227,7 @@ pub(super) struct Page {
     checking: BTreeMap<SharedString, u64>,
     undo: Option<(SharedString, Change)>,
     older: Vec<(SharedString, Change)>,
-    focus: Option<(SharedString, FocusHandle)>,
+    focus: focus::Attention,
     revision: u64,
     reading: bool,
 }
@@ -234,6 +235,7 @@ pub(super) struct Page {
 impl Page {
     pub(super) fn reloaded(&mut self, snapshot: &Snapshot) {
         self.reading = false;
+        self.focus.cancel();
         self.reconcile(snapshot);
     }
 
@@ -252,6 +254,10 @@ impl Page {
 
     fn received(&mut self, key: &SharedString, result: Outcome, snapshot: &Snapshot) {
         let Some(attempt) = self.attempts.get_mut(key) else { return };
+        self.focus.forget(key);
+        if result.is_err() {
+            self.focus.failed(key, self.revision);
+        }
         let change = &attempt.change;
         attempt.result = Some(result);
         if result == Ok(NoticeSave::Saved) && let Some(after) = &snapshot.raw {
@@ -321,6 +327,7 @@ impl FreshSettings {
         if matches!(change.target, Setting::Mode(_) | Setting::Source(..)) {
             let original = change.original();
             if (original == change.target || !original.matches(&known.values)) && known.check(&change).is_ok() {
+                self.notices.focus.cancel();
                 self.check_selection(key, change, window, cx);
                 return;
             }
@@ -336,15 +343,18 @@ impl FreshSettings {
         window: &mut Window, cx: &mut Context<Self>,
     ) {
         self.notices.checking.remove(&key);
+        self.notices.focus.forget(&key);
         let attempt = Attempt { change: change.clone(), result: None, confirmed };
         self.notices.revision += 1;
         self.notices.attempts.insert(key.clone(), attempt);
         if self.known.notices.check(&change).is_err() {
+            self.watch_notice(&key, window, cx);
             self.notices.received(&key, Err(NoticeSaveError::Conflict), &self.known.notices);
             self.show_notice(&key, window, cx);
             return;
         }
         self.changes += 1;
+        self.watch_notice(&key, window, cx);
         self.fill(window, cx);
         self.save(
             move |source| change.run(source),
@@ -353,26 +363,13 @@ impl FreshSettings {
                 this.known.notices = latest;
                 if this.at == NOTICES {
                     this.show_notice(&key, window, cx);
+                } else {
+                    this.notices.focus.cancel();
                 }
                 this.panels.look_again(&this.known, cx);
             },
             window,
             cx,
         );
-    }
-
-    fn show_notice(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let failed = self.notices.attempts.get(key).is_some_and(|attempt| matches!(attempt.result, Some(Err(_))));
-        if failed && matches!(editor_focus(window, cx), EditorFocus::Control | EditorFocus::Floor | EditorFocus::Arrows) {
-            let focus = cx.focus_handle();
-            window.focus(&focus, cx);
-            self.notices.focus = Some((key.into(), focus));
-        }
-        self.fill(window, cx);
-        let decision = SharedString::from(format!("{RESOLVE}{key}"));
-        if self.rows.contains(&decision) {
-            let scroll = self.scroll.clone();
-            self.form.update(cx, |form, cx| form.point(decision, Some(scroll), cx));
-        }
     }
 }
