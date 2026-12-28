@@ -49,9 +49,9 @@ impl Island {
             && !self.away.pressing && !self.put.is_dragging() && !self.resizing()
     }
 
-    pub(super) fn reset_page_gestures(&mut self) {
-        self.swipe = Default::default();
-        self.paging.wheel = Wheel::default();
+    pub(super) fn interrupt_page_gestures(&mut self, now: f64) {
+        self.swipe.discard_pending();
+        self.paging.wheel.discard_pending(now);
         self.paging.leave();
     }
 
@@ -108,9 +108,10 @@ impl Island {
     pub(crate) fn page_wheel(&mut self, event: &ScrollEvent, header: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let keys = event.modifiers;
         let held = Held { ctrl: keys.control, alt: keys.alt, shift: keys.shift, win: keys.platform };
-        let wants = (header && self.settings.wheel_switch && !keys.modified())
+        let track_only = !header && self.is_open() && self.resizing();
+        let wants = ((header || track_only) && self.settings.wheel_switch && !keys.modified())
             || self.settings.wheel_modifier.matches(held);
-        if !wants || !self.can_turn() || self.book().order().len() < 2 {
+        if !wants || (!track_only && !self.can_turn()) || self.book().order().len() < 2 {
             return false;
         }
         let delta = match event.delta {
@@ -119,8 +120,13 @@ impl Island {
             },
             ScrollDelta::Lines(d) => Scroll::Lines { x: -f64::from(d.x), y: -f64::from(d.y) },
         };
+        let scale = f64::from(window.scale_factor());
+        if track_only {
+            self.paging.wheel.track_inertia(delta, scale, now(cx));
+            return false;
+        }
         cx.stop_propagation();
-        if let Some(step) = self.paging.wheel.feed(delta, f64::from(window.scale_factor()), now(cx)) {
+        if let Some(step) = self.paging.wheel.feed(delta, scale, now(cx)) {
             self.step(step == Step::Forward, window, cx);
         }
         true

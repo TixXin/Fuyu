@@ -105,7 +105,21 @@ pub struct Wheel {
 }
 
 impl Wheel {
+    pub fn discard_pending(&mut self, now: f64) {
+        if self.settle.is_none_or(|settle| now >= settle.until) {
+            *self = Self::default();
+        }
+    }
+
+    pub fn track_inertia(&mut self, scroll: Scroll, scale: f64, now: f64) {
+        self.update(scroll, scale, now, false);
+    }
+
     pub fn feed(&mut self, scroll: Scroll, scale: f64, now: f64) -> Option<Step> {
+        self.update(scroll, scale, now, true)
+    }
+
+    fn update(&mut self, scroll: Scroll, scale: f64, now: f64, can_turn: bool) -> Option<Step> {
         let delta = scroll.pixels();
         if !delta.is_finite() || delta == 0.0 {
             return None;
@@ -133,6 +147,10 @@ impl Wheel {
             }
             self.settle = None;
             self.total = 0.0;
+        }
+        if !can_turn {
+            *self = Self::default();
+            return None;
         }
         let idle = self.last.is_none_or(|(at, _)| now - at > IDLE_MS);
         if idle || self.total * delta < 0.0 {

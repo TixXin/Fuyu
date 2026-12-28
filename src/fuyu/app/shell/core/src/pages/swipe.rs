@@ -53,13 +53,28 @@ impl Swipe {
             && size >= self.low * 2.0 + SETTLED_PX
     }
 
+    pub fn discard_pending(&mut self) {
+        if self.fired.is_none() {
+            *self = Self::default();
+        }
+    }
+
+    pub fn track_inertia(&mut self, dx: f64, now: f64) {
+        self.update(dx, 0.0, now, false);
+    }
+
     pub fn feed(&mut self, dx: f64, dy: f64, now: f64) -> Option<Step> {
+        self.update(dx, dy, now, true)
+    }
+
+    fn update(&mut self, dx: f64, dy: f64, now: f64, can_turn: bool) -> Option<Step> {
         if now - self.last > QUIET_MS || self.is_new(dx) {
             *self = Self::default();
         }
+        if !can_turn && self.fired.is_none() {
+            return None;
+        }
         let size = dx.abs();
-        self.dx += dx;
-        self.dy += dy;
         self.last = now;
         self.peak = self.peak.max(size);
         if self.fired.is_some() {
@@ -71,8 +86,13 @@ impl Swipe {
             0
         };
         self.previous = size;
+        if self.fired.is_some() {
+            return None;
+        }
+        self.dx += dx;
+        self.dy += dy;
         let sideways = self.dx.abs() >= self.dy.abs() * SIDEWAYS_RATIO;
-        if self.fired.is_some() || !sideways || self.dx.abs() < DISTANCE_PX {
+        if !sideways || self.dx.abs() < DISTANCE_PX {
             return None;
         }
         self.fired = Some(direction(self.dx));

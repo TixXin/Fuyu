@@ -218,11 +218,13 @@ impl Island {
         let ScrollDelta::Pixels(delta) = event.delta else {
             return;
         };
-        if !self.is_open() || !self.settings.swipe || self.resizing() {
+        if !self.is_open() || !self.settings.swipe || event.modifiers.modified() {
             return;
         }
         let (x, y) = (f64::from(f32::from(delta.x)), f64::from(f32::from(delta.y)));
-        if let Some(step) = self.swipe.feed(-x, -y, now(cx)) {
+        if self.resizing() {
+            self.swipe.track_inertia(-x, now(cx));
+        } else if let Some(step) = self.swipe.feed(-x, -y, now(cx)) {
             self.step(step == Step::Forward, window, cx);
         }
     }
