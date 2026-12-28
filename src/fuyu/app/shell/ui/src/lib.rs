@@ -31,6 +31,7 @@ pub use covers::{CoverScreen, Covers, CoversEvent, Longs};
 pub use drag::Ground;
 pub use host::{AnswerCard, AnswerDisplay, AnswerOutcome, AnswerReceipt, AnswerReply, AnswerRequest, AnswerState, AnswerWait};
 pub use host::CardKeyTarget;
+pub use host::{CardKeyChanges, CardKeyStatus};
 pub use host::{Deed, HeaderEntry, Host, HoverButton, HoverCover, HoverEntry, LineEntry, Notice, PageEntry, SizeChange, Standing, TrailEntry};
 pub use host::{PauseOutcome, PauseReceipt, PauseReply, PauseRequest};
 pub use host::{TrailId, TrailReply, TrailTarget};
