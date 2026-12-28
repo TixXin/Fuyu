@@ -4,6 +4,7 @@ mod options;
 mod paths;
 mod reset;
 mod secrets;
+pub(super) mod sidebar;
 mod tables;
 #[cfg(test)]
 mod tests;
@@ -261,6 +262,7 @@ impl State {
 
 impl FreshSettings {
     pub(super) fn bind_plugin_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.panels.sync_plugin_inputs(&self.plugin_edit);
         let plugin = pages::plugin_of(&self.at);
         let page = plugin.map(|_| self.at.clone());
         if page == self.plugin_edit.page {
@@ -335,6 +337,7 @@ impl FreshSettings {
     }
 
     pub(super) fn plugin_typed(&mut self, event: &FormTyped, cx: &mut Context<Self>) {
+        self.watch_sidebar_input(cx);
         self.plugin_edit.released.remove(&event.key);
         let typing = &mut self.plugin_edit.typing;
         let Some(value) = &event.value else {
@@ -489,6 +492,7 @@ impl FreshSettings {
                 self.forget_unsaved(&plugin);
             }
         }
+        self.panels.sync_plugin_inputs(&self.plugin_edit);
         if self.form.entity_id() == form {
             self.plugin_form.options.written(success, cx);
         }
