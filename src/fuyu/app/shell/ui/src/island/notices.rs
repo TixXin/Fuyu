@@ -1,6 +1,6 @@
 use std::collections::{BTreeSet, VecDeque};
 
-use app_kit::{Tone, text::Span};
+use app_kit::{Lang, Tone, text::Span};
 use app_shell_core::{
     arbiter::{
         attention::{Cause, Interrupt},
@@ -59,6 +59,7 @@ pub(super) const QUIET: &str = "fuyu#pause-notices";
 pub(super) struct Reminders {
     pub settings: Notices,
     configured: bool,
+    button_state: Option<(bool, bool, Lang)>,
     saved: Demotions,
     pending: BTreeSet<String>,
     recent: VecDeque<(Brief, f64)>,
@@ -95,7 +96,6 @@ impl Island {
         let wishes = self.reminders.settings.wishes.clone();
         let told = self.desk.apply_wishes(wishes, now(cx));
         self.hear(told, cx);
-        self.quiet_button(cx);
         self.changed(window, cx);
     }
 
@@ -112,18 +112,38 @@ impl Island {
 
     pub(super) fn quiet_button(&mut self, cx: &App) {
         self.trail.retain(|item| item.key != QUIET);
-        if !self.reminders.configured || !self.reminders.settings.quiet_button {
+        self.reminders.button_state = None;
+        self.sync_quiet_button(cx);
+    }
+
+    pub(super) fn sync_quiet_button(&mut self, cx: &App) {
+        let state = (self.reminders.configured && self.reminders.settings.quiet_button)
+            .then(|| (self.away.paused, self.away.yielding.quiet, Self::theme(cx).lang));
+        if self.reminders.button_state == state {
             return;
         }
-        let (word, icon, tone) = if self.away.paused {
-            (Word::ResumeNotices, "bell-off", Tone::Warn)
-        } else {
-            (Word::PauseNotices, "bell", Tone::Dim)
+        self.reminders.button_state = state;
+        let Some((manual, automatic, lang)) = state else {
+            self.trail.pop_if(|entry| entry.key == QUIET);
+            return;
         };
+        let (word, icon, tone) = match (manual, automatic) {
+            (false, false) => (Word::PauseNotices, "bell", Tone::Dim),
+            (true, false) => (Word::ResumeNotices, "bell-off", Tone::Warn),
+            (false, true) => (Word::PauseDuringQuiet, "moon", Tone::Info),
+            (true, true) => (Word::EndManualPause, "circle-pause", Tone::Warn),
+        };
+        let name = word.shared(lang);
+        if let Some(entry) = self.trail.last_mut().filter(|entry| entry.key == QUIET) {
+            entry.name = name;
+            entry.icon = Some(icon.into());
+            entry.tone = tone;
+            return;
+        }
         self.trail.push(TrailEntry {
             key: QUIET.into(),
             plugin: "fuyu".into(),
-            name: word.shared(Self::theme(cx).lang),
+            name,
             icon: Some(icon.into()),
             text: Default::default(),
             sung: None,
