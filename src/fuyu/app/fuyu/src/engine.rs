@@ -367,7 +367,7 @@ impl Engine {
         let covering: system::Covering = Arc::new(covered_screens);
         #[cfg(target_os = "macos")]
         let covering = asked_on(Arc::clone(&setup.main));
-        usable("windows and programs", system::desktop_with(&kernel, Some(covering)));
+        usable("windows and programs", system::desktop_with(&kernel, Some(covering.clone())));
         let shell = usable("the desktop shell", system::integration(&kernel, root));
         if let Some(shell) = shell.clone().filter(|_| cfg!(windows)) {
             usable("hiding the volume flyout again", levels.hide_with(shell).map_err(|error| error.to_string()));
@@ -375,9 +375,9 @@ impl Engine {
         let pressed = pressed(me.clone(), runtime.handle().clone(), setup.events.clone());
         let press = Arc::clone(&pressed);
         #[cfg(windows)]
-        let shortcuts = system::input(&kernel, pressed, clipboard.clone());
+        let shortcuts = system::input(&kernel, pressed, clipboard.clone(), Some(covering));
         #[cfg(target_os = "macos")]
-        let shortcuts = system::input(&kernel, setup.main, pressed, clipboard.clone());
+        let shortcuts = system::input(&kernel, setup.main, pressed, clipboard.clone(), Some(covering));
         let shortcuts = usable("shortcuts", shortcuts);
         if let Some(shortcuts) = &shortcuts {
             setup.card_keys.on_release(move || drop(card_released.send(Signal::CardKeysReleased)));

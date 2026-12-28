@@ -24,7 +24,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use fuyu_system_input::selection::Selection;
+use fuyu_system_input::selection::{Bounds, Selection};
 
 use copy::{copy_through, finish, meaningful, refusal, resume};
 use lane::Lane;
@@ -52,6 +52,11 @@ pub trait Desk: Send + Sync + 'static {
     fn program(&self, front: Front) -> Program;
     fn reach(&self, front: Front) -> Reach;
     fn accessible(&self) -> Accessible;
+
+    fn highlighted(&self) -> (Accessible, Option<Bounds>) {
+        (self.accessible(), None)
+    }
+
     fn clipboard(&self, front: Front, takes_unrecorded: bool) -> Self::Clipboard;
     fn send_copy(&self, keys: CopyKeys);
 
@@ -109,6 +114,17 @@ impl<D: Desk> Selections<D> {
         }
     }
 
+    pub fn highlighted(&self) -> Option<(String, Option<Bounds>)> {
+        let front = self.desk.front();
+        if front.process == std::process::id() || self.desk.program(front).keeps_secrets() {
+            return None;
+        }
+        match self.desk.highlighted() {
+            (Accessible::Text(text), bounds) => Some((text, bounds)),
+            _ => None,
+        }
+    }
+
     fn copy(&self, front: Front, keys: CopyKeys, takes_unrecorded: bool) -> Copied {
         let Some((turn, resting)) = self.lane.claim() else {
             return Copied::Busy;
@@ -145,6 +161,30 @@ impl<D: Desk> Selections<D> {
             .recv_timeout(ANSWER_LIMIT)
             .unwrap_or(Copied::Unsaved)
     }
+}
+
+fn enclosing(rectangles: &[f64]) -> Option<Bounds> {
+    let edges = rectangles
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|side| side.iter().all(|value| value.is_finite()) && side[2] > 0.0 && side[3] > 0.0)
+        .map(|side| [side[0], side[1], side[0] + side[2], side[1] + side[3]])
+        .reduce(|one, other| {
+            [
+                one[0].min(other[0]),
+                one[1].min(other[1]),
+                one[2].max(other[2]),
+                one[3].max(other[3]),
+            ]
+        })?;
+    let [left, top, right, bottom] = edges;
+    Some(Bounds::new(
+        left.floor() as i32,
+        top.floor() as i32,
+        (right - left).ceil() as i32,
+        (bottom - top).ceil() as i32,
+    ))
 }
 
 #[cfg(test)]

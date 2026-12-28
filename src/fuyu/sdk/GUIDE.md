@@ -1584,6 +1584,8 @@ let notice = Notice::new(cx.t("remind.title").to_owned())
 | `clipboard/v1`、`selection/v1`、`apps/v1`、`accessibility/v1` | 支持 | 支持 | 0.1.0 | 可用范围受系统授权和前台程序限制 |
 | `paste/v1`、`keyboard/v1` | 支持 | 支持 | 0.1.0 | 打字、按键和向指定窗口粘贴要求用户刚触发（`by_user`），密码框和密码管理器一律拒绝。Mac 要「辅助功能」权限 |
 
+| `pointer-monitor/v1` | 支持 | 支持 | 0.1.0 | 屏幕热区和鼠标移动。`selection/v1` 的 `picked` 事件在 macOS 上要有辅助功能权限 |
+
 Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(CommandsV1.events.changed, null, ...)` 订阅。方法、状态、事件分别在 `methods`、`states`、`events`，名称相同也互不覆盖。别从 Rust 字段名猜 JSON，按生成的 TypeScript 类型写。
 
 系统服务和插件间调用共用一套写法。先用 `FUYU plugin docs` 找契约。清单的 `uses` 写调用的服务，`provides` 写自己提供的服务。两边都带版本号。比如要列命令，在 `uses` 加 `"commands/v1"`，依赖 `fuyu-contracts-plugins`，用 `fuyu_contracts_plugins::commands::CommandsV1`。第 6 节有调用说明。
@@ -1626,6 +1628,8 @@ Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(Com
 | 选中的文字 | `input`（`selection`） | `SelectionV1` | `FakeSelections`：`answer(Selection)` |
 | 粘贴、向指定窗口粘贴和打断 | `input`（`paste`） | `PasteV1` | `FakePasting`：`for_clicks()`、`answer(Pasted)`、`aim`、`asked()`、`pasted_to()`、`keys_sent()` |
 | 逐字打字和发按键 | `input`（`keyboard`） | `KeyboardV1` | `FakeKeyboard`：`for_clicks()`、`for_macos()`、`answer`、`typed()`、`tapped()` |
+
+| 屏幕热区、鼠标移动 | `input`（`pointer`） | `PointerMonitorV1` | `FakePointerMonitor`：`regions()`、`regions_of(插件)`、`refuse(…)` |
 | 全局快捷键 | `input`（`hotkey`） | `HotkeyV1` | `FakeHotkey`：`held()`、`set_taken(键)` |
 
 类型都在 `fuyu_system_<组>::<模块>` 里，例如 `fuyu_system_integration::shell::{Open, ShellIntegrationV1}`。下面是每个方法收什么、给什么；`()` 是直接传 `()`。两个 `Open`（打开网址、打开数据库）和联网的 `Request`、定时的 `Notice` 带 `Default`，可以只填要的字段，其余 `..Default::default()`。
@@ -2438,6 +2442,46 @@ cx.send(async move {
 - 密码框、密码管理器和管理员窗口回 `protected`。锁屏、没有别的程序窗口在前台、或打字途中焦点切走回 `gone`。没人调用时不挂全局钩子、不开常驻线程。
 - 键名大小写不敏感：支持 `"a"`..`"z"`、`"0"`..`"9"`、`"f1"`..`"f24"`、`"enter"`、`"tab"`、`"space"`、`"escape"`、`"backspace"`、`"delete"`、`"insert"`、`"home"`、`"end"`、`"pageUp"`、`"pageDown"`、`"up"`、`"down"`、`"left"`、`"right"`、`"printScreen"`、`"pause"`，以及美式标点（`"-"`、`"="`、`"["`、`"]"`、`"\\"`、`";"`、``"`"``、`","`、`"."`、`"/"`、`"'"`）。`Modifier::Meta` 在 Windows 是 `Win`，在 Mac 是 `Command`。
 - **平台限制**：Mac 需要系统「辅助功能」权限，缺少时回 `os-permission`（`permission` 为 `"accessibility"`）。Mac 没有 `Insert`、`PrintScreen`、`Pause` 和 `F21`–`F24`，调用这些键回 `unsupported`。测试用 `FakeKeyboard::for_clicks()` 模拟点击后的调用，加 `.for_macos()` 可在任意机器上检查 Mac 不支持的键。
+
+要在用户划词的当下就知道，订阅 `picked` 事件。用户在别的程序里拖选，或双击、三击选中文字后来一条 `Picked { selection, at, app }`：
+
+```rust
+cx.watch(SelectionV1::picked(), (), Act::Picked);
+```
+
+- `selection` 是 `Selection::Text`。`app` 是划词时前台的程序，认不出时为空。
+- `at.x`、`at.y` 是松开鼠标的位置，`at.bounds` 是选中文字的外框，程序不告诉时为空。单位和 `windows/v1` 的 `Bounds` 相同：Windows 是物理像素，macOS 是点，主屏左上角为 `(0, 0)`。
+- 只靠系统的辅助功能读，不碰剪贴板，也不替用户按复制键。读不出选区的程序（不少终端、游戏、自绘界面）不来事件，这时仍可用带 `takes_selection` 的快捷键。
+- 密码框、密码管理器和浮屿自己的窗口不来事件（macOS 上浮屿不抢焦点的窗口不一定认得出）。Windows 上以管理员身份运行的窗口读不到。macOS 要先在系统设置里给浮屿辅助功能权限。
+- 只是尽力判断：拖的是窗口或滚动条、程序里又留着旧选区且不给外框时，可能多来一次。
+- 没有插件订阅时不读鼠标。测试里用 `fake.emit(SelectionV1::picked(), &picked)` 推一条。
+
+### 鼠标热区 `PointerMonitorV1`
+
+做屏幕边缘触发条、角落热区用它。`Cargo.toml` 的 `uses` 写 `pointer-monitor/v1`，依赖 `fuyu-system-input`。
+
+```rust
+use fuyu_system_input::pointer::{PointerMonitorV1, Region, SetRegions};
+
+cx.watch(PointerMonitorV1::region(), (), Act::Crossed);
+let pointer = cx.service::<PointerMonitorV1>();
+let edge = Region::new("top".into(), 760, 0, 400, 4).with_enter_delay_ms(200);
+cx.run(
+    async move { pointer.set_regions(Caller::default(), SetRegions::new(vec![edge])).await },
+    Act::Watching,
+);
+```
+
+| 成员 | 说明 |
+|---|---|
+| `set_regions(SetRegions { regions })` | 整批换掉本插件的热区，空列表是清掉。最多 32 个，`id` 不重复、不超过 128 字节，宽高大于 0，否则报 `bad-params` |
+| 事件 `region` | `RegionCrossed { id, entered, x, y, left_down }`：进一次、出一次。`enter_delay_ms`、`leave_delay_ms` 是要停够多久才算，最多 5000 |
+| 事件 `moved(MoveWatch { throttle_ms })` | `PointerAt { x, y, left_down }`：鼠标动了。间隔 25 到 2000 毫秒，`0` 是 25 |
+
+- 坐标单位和 `windows/v1` 的 `Bounds` 相同。屏幕的位置和大小从 `screen/v1` 的 `displays` 拿。
+- 浮屿每 25 毫秒看一次鼠标，只在有插件订阅了 `moved`，或既登记了热区又订阅了 `region` 时才看。很快划过热区可能看不到。
+- 锁屏时，以及鼠标在被全屏程序盖住的屏幕上时，算作不在任何热区里，`moved` 也不来。
+- 插件停用后热区自动撤掉。
 
 ### 全局快捷键 `HotkeyV1`
 

@@ -223,3 +223,12 @@ fn a_plugin_is_answered_through_the_service() {
     let got = oneshot::wait(service.get(Caller::default(), ()));
     assert_eq!(got.ok(), Some(Selection::text("told")));
 }
+
+#[test]
+fn the_box_around_a_selection_covers_every_line_and_skips_broken_ones() {
+    let lines = [10.0, 20.0, 100.0, 12.0, 0.0, 32.0, 50.0, 12.0, 5.0, 5.0, 0.0, 9.0];
+    let area = super::enclosing(&lines).unwrap();
+    assert_eq!((area.x, area.y, area.width, area.height), (0, 20, 110, 24));
+    assert!(super::enclosing(&[f64::NAN, 0.0, 1.0, 1.0]).is_none());
+    assert!(super::enclosing(&[]).is_none());
+}

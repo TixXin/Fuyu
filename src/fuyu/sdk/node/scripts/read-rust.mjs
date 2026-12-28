@@ -109,7 +109,8 @@ function resolve(ctx, source) {
   if (t === 'Value') return ctx.prefix === 'system.data.db' ? 'sql' : 'json'
   if (t === 'Point' && ctx.crate === 'api') return 'api.Point'
   if (t === 'Action' && ctx.crate === 'api') return 'view.Action'
-  if (t === 'App' && ctx.prefix === 'system.input.paste') return 'system.desktop.apps.App'
+  if (t === 'App' && ['system.input.paste', 'system.input.selection'].includes(ctx.prefix)) return 'system.desktop.apps.App'
+  if (t === 'Bounds' && ctx.prefix === 'system.input.selection') return 'system.desktop.windows.Bounds'
   if (t === 'Content' && (ctx.prefix.startsWith('system.data.fs') || ctx.prefix === 'system.net.http_server')) return 'system.base.content.Content'
   if (t === 'Point' && ctx.crate === 'contracts.capture') return 'system.capture.screen.Point'
   const generic = t.match(/^(\w+)<(.*)>$/)

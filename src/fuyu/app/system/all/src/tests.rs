@@ -17,12 +17,12 @@ type Register = fn(&Kernel) -> Result<(), String>;
 
 #[cfg(windows)]
 fn keys(kernel: &Kernel) -> Result<(), String> {
-    input(kernel, Arc::new(|_, _, _| {}), None).map(drop)
+    input(kernel, Arc::new(|_, _, _| {}), None, None).map(drop)
 }
 
 #[cfg(target_os = "macos")]
 fn keys(kernel: &Kernel) -> Result<(), String> {
-    input(kernel, Arc::new(|_| {}), Arc::new(|_, _, _| {}), None).map(drop)
+    input(kernel, Arc::new(|_| {}), Arc::new(|_, _, _| {}), None, None).map(drop)
 }
 
 #[cfg(any(windows, target_os = "macos"))]

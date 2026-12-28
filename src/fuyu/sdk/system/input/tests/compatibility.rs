@@ -3,7 +3,8 @@ use fuyu_system_input::{
     clipboard::{Content, Write},
     keyboard::{KeyTap, Modifier, TypeText},
     paste::{Key, PasteTo, Pasted, SubmitKey, WindowKey},
-    selection::Selection,
+    pointer::{MoveWatch, RegionCrossed, SetRegions},
+    selection::{Picked, Selection},
 };
 
 #[test]
@@ -27,6 +28,18 @@ fn keyboard_and_paste_contracts_preserve_defaults_and_future_outcomes() {
     assert_eq!(decode::<TypeText>(br#"{"text":"hi"}"#).unwrap(), TypeText::new("hi"));
     let tap: KeyTap = decode(br#"{"key":"a","modifiers":["ctrl"]}"#).unwrap();
     assert_eq!(tap.modifiers, [Modifier::Ctrl]);
+}
+
+#[test]
+fn pointer_and_picked_defaults_stay_compatible() {
+    assert_eq!(decode::<SetRegions>(br#"{}"#).unwrap(), SetRegions::default());
+    assert_eq!(decode::<MoveWatch>(br#"{}"#).unwrap(), MoveWatch::new());
+    let crossed: RegionCrossed = decode(br#"{"id":"top","entered":true,"x":10,"y":0}"#).unwrap();
+    assert!(!crossed.left_down);
+    let picked: Picked =
+        decode(br#"{"selection":{"got":"text","text":"hi"},"at":{"x":12,"y":34}}"#).unwrap();
+    assert_eq!(picked.at.bounds, None);
+    assert_eq!(picked.app, None);
 }
 
 #[test]

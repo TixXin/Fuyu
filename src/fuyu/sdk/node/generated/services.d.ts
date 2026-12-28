@@ -230,10 +230,14 @@ export declare const PasteV1: Service<"paste/v1",
   { paste: Method<import('./system.js').InputPastePaste, import('./system.js').InputPastePasted, false>; target: Method<null, import('./system.js').DesktopAppsApp | null, false>; paste_to: Method<import('./system.js').InputPastePasteTo, import('./system.js').InputPastePasted, false>; send_key: Method<import('./system.js').InputPasteWindowKey, import('./system.js').InputPastePasted, false> },
   {  },
   {  }>
+export declare const PointerMonitorV1: Service<"pointer-monitor/v1",
+  { set_regions: Method<import('./system.js').InputPointerSetRegions, null, false> },
+  {  },
+  { region: Signal<null, import('./system.js').InputPointerRegionCrossed, "event">; moved: Signal<import('./system.js').InputPointerMoveWatch, import('./system.js').InputPointerPointerAt, "event"> }>
 export declare const SelectionV1: Service<"selection/v1",
   { get: Method<null, import('./system.js').InputSelectionSelection, false> },
   {  },
-  {  }>
+  { picked: Signal<null, import('./system.js').InputSelectionPicked, "event"> }>
 export declare const AppearanceV1: Service<"appearance/v1",
   { current: Method<null, import('./system.js').IntegrationAppearanceLook, false>; theme: Method<null, import('./system.js').IntegrationAppearanceTheme, false>; accent: Method<null, number | null, false>; locale: Method<null, string, false> },
   { changed: Signal<null, import('./system.js').IntegrationAppearanceLook, "state"> },
