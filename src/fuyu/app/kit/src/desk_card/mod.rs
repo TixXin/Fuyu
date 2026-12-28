@@ -12,7 +12,7 @@ use gpui::{AnyElement, App, Bounds, ElementId, InteractiveElement, IntoElement, 
 use crate::{control::{Choose, Press, Tip}, popup::{notify_later, watch_bounds}, theme::{Theme, scope, unit}, tween::Tween};
 
 use dock::Dock;
-use foot::{Foot, Hint, OnBack, OnFoot};
+use foot::{Back, Foot, Hint, OnFoot};
 use grips::{Grips, OnPull};
 use shine::Shine;
 
@@ -79,7 +79,7 @@ pub struct DeskCard {
     foot: Option<OnFoot>,
     above: Option<AnyElement>,
     hint: Option<Hint>,
-    back: Option<OnBack>,
+    back: Option<Back>,
     glow: Option<(Bounds<Pixels>, Glow)>,
     options: Vec<(SharedString, SharedString)>,
     picked: SharedString,
@@ -144,8 +144,8 @@ impl DeskCard {
         self
     }
 
-    pub fn back(mut self, draw: impl FnOnce(bool) -> AnyElement + 'static) -> Self {
-        self.back = Some(Box::new(draw));
+    pub fn back(mut self, label: impl Into<SharedString>, name: impl Into<SharedString>, press: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.back = Some(Back { label: label.into(), name: name.into(), press: Rc::new(press) });
         self
     }
 

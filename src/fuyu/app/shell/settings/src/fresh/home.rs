@@ -203,8 +203,13 @@ impl FreshSettings {
         let lang = theme.lang;
         let mut card = self.bare_desk(tall, cx).foot(self.tab_row(theme, cx));
         if pages::is_deep(&self.at) {
-            let (named, bare) = (self.back_up(true, theme, cx), self.back_up(false, theme, cx));
-            card = card.back(move |is_named| if is_named { named } else { bare }.into_any_element());
+            let this = cx.weak_entity();
+            let to = pages::tab_of(&self.at).to_owned();
+            let above = pages::title(&to, &[], lang, &self.panels.layout);
+            let name = format!("{} · {above}", Word::StepBack.text(lang));
+            card = card.back(above, name, move |window, cx| {
+                let _ = this.update(cx, |this, cx| this.enter(to.clone().into(), window, cx));
+            });
         }
         let Some(island) = &self.stage.island else { return card };
         let is_open = island.read(cx).is_open();
@@ -236,12 +241,8 @@ impl FreshSettings {
         let Some(at) = island.read(cx).outline_drawn() else { return card };
         let card = self.link_desk(card, theme, window, cx);
         let is_sizing = matches!(self.at.as_ref(), pages::BAR | pages::OPEN_PANEL);
-        let caption = if let Some(tried) = self.tried {
-            Some(tried.name(lang))
-        } else {
-            is_sizing.then(|| format!("{} · {}", self.size_said(is_open, at, cx), Word::StagePull.text(lang)).into())
-        };
-        let is_telling = self.tried.is_some() || self.stage.pulling.is_some();
+        let caption = is_sizing.then(|| format!("{} · {}", self.size_said(is_open, at, cx), Word::StagePull.text(lang)));
+        let is_telling = self.stage.pulling.is_some();
         let card = match caption {
             Some(caption) => card.hint(caption, is_telling),
             None => card,
@@ -368,8 +369,10 @@ impl FreshSettings {
             .children(head)
             .children((pages::is_look(&self.at) && self.at != pages::TEXT).then(|| self.themes(theme, window, cx)))
             .children(pages::has_ways(&self.at).then(|| self.ways(theme, window, cx)))
+            .children((self.at == pages::MOTION).then(|| self.openings(theme, cx)).flatten())
             .children(self.topic_links(theme, cx))
-            .children((!self.bare).then(|| self.form.clone())).into_any_element()
+            .children((!self.bare).then(|| self.form.clone()))
+            .children(self.switching(theme, cx)).into_any_element()
     }
 
     fn tab_trouble(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
