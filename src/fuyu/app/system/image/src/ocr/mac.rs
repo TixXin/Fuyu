@@ -1,4 +1,5 @@
 use app_system_base::{Error, Result};
+use fuyu_system_image::ocr::Languages;
 use image::RgbaImage;
 use objc2::{AllocAnyThread, rc::Retained, rc::autoreleasepool};
 use objc2_core_foundation::{CFData, CFRetained, CGRect};
@@ -146,6 +147,16 @@ fn lines(picture: &RgbaImage) -> Result<Vec<Line>> {
             .then(a.bounds.origin.x.total_cmp(&b.bounds.origin.x))
     });
     Ok(lines)
+}
+
+pub(super) fn languages() -> Result<Languages> {
+    autoreleasepool(|_| {
+        let request = VNRecognizeTextRequest::new();
+        request.setRecognitionLevel(VNRequestTextRecognitionLevel::Accurate);
+        let found = unsafe { request.supportedRecognitionLanguagesAndReturnError() }
+            .map_err(|error| Error::failed(format!("the languages could not be listed: {error}")))?;
+        Ok(Languages::new(found.iter().map(|tag| tag.to_string()).collect(), false))
+    })
 }
 
 pub(crate) fn read(picture: &RgbaImage) -> Result<Reading> {

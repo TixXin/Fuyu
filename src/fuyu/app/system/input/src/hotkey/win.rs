@@ -25,7 +25,7 @@ use windows::{
     core::HRESULT,
 };
 
-use super::{Accelerator, Keyboard, OnPress, OnRecorded, Press, hook::Hook, rule};
+use super::{Accelerator, Keyboard, OnPress, OnRecorded, Press, hook::Hook, numpad, parse::SHIFT, rule};
 
 const RELEASE_POLL: Duration = Duration::from_millis(30);
 
@@ -104,6 +104,25 @@ impl Keyboard for System {
         if force && rule::can_force(accelerator) {
             return self.hook.claim(accelerator, on);
         }
+        let registered = self.hotkey(accelerator, Arc::clone(&on))?;
+        let Some(key) = numpad::code(accelerator.key).filter(|_| accelerator.modifiers & SHIFT != 0) else {
+            return Ok(registered);
+        };
+        let beside = self.hook.claim(Accelerator { key, ..accelerator }, on).ok();
+        Ok(Subscription::new(move || drop((registered, beside))))
+    }
+
+    fn probe(&self, accelerator: Accelerator) -> Result<()> {
+        self.hotkey(accelerator, Arc::new(|_| {})).map(drop)
+    }
+
+    fn record(&self, done: OnRecorded) -> Result<Subscription> {
+        self.hook.record(done)
+    }
+}
+
+impl System {
+    fn hotkey(&self, accelerator: Accelerator, on: OnPress) -> Result<Subscription> {
         let window = self.messages.open()?;
         let id = self.last.fetch_add(1, Ordering::SeqCst) + 1;
         let press = pressed(&self.poller, accelerator.key, on);
@@ -118,10 +137,6 @@ impl Keyboard for System {
             drop(listener);
             drop(registration);
         }))
-    }
-
-    fn record(&self, done: OnRecorded) -> Result<Subscription> {
-        self.hook.record(done)
     }
 }
 

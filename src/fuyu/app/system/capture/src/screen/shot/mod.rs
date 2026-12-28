@@ -51,6 +51,9 @@ pub trait Camera: Send + Sync {
         displays.iter().map(|display| self.display(display)).collect()
     }
     fn window(&self, window: &str) -> Result<(Rect, Picture)>;
+    fn shadowed_window(&self, _window: &str) -> Result<(Rect, Picture)> {
+        Err(Error::unsupported("this system cannot keep a window's shadow"))
+    }
     fn windows(&self) -> Result<Vec<(String, Rect)>>;
     fn parts(&self, window: &str, limit: usize) -> Vec<Rect>;
     fn has_parts(&self, _window: &str) -> bool {
@@ -77,7 +80,10 @@ impl Screens {
             (None, Some(to)) => Some(destination(to)?),
             (None, None) => return Err(Error::unsupported("name a file to save the picture to")),
         };
-        let (area, picture) = self.take(&request.source)?;
+        let (area, picture) = match &request.source {
+            Source::Window(window) if request.window_shadow => self.camera.shadowed_window(window)?,
+            source => self.take(source)?,
+        };
         let png = encode(&picture)?;
         let (blob, path) = match &self.blobs {
             Some(blobs) => {

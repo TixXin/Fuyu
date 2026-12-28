@@ -167,6 +167,10 @@ pub struct Open {
     pub buttons: Vec<Button>,
     /// What is selected from the start.
     pub chosen: Option<Chosen>,
+    /// When the picked rectangle is one window's frame and nothing was drawn on it, take that
+    /// window alone, without the windows covering it. It is taken at the moment of picking,
+    /// not when the screen froze. [`Shot::isolated`] says whether it happened.
+    pub isolate_window: bool,
 }
 
 impl Open {
@@ -184,6 +188,7 @@ fuyu_api::setters!(Open {
     with_style => style: Option<Style>,
     with_buttons => buttons: Vec<Button>,
     with_chosen => chosen: Option<Chosen>,
+    with_isolate_window => isolate_window: bool,
 });
 
 /// The cover is on its way.
@@ -216,11 +221,16 @@ pub struct Shot {
     /// The window it shows, if the rectangle is that window's frame, as in `screen/v1`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<String>,
+    /// The picture is of the window alone, as [`Open::isolate_window`] asked. It stays `false`,
+    /// with the picture cut from the frozen screen, when something was drawn, the window could
+    /// not be captured or its size differs from the rectangle.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub isolated: bool,
 }
 
 impl Shot {
     pub fn new(blob: u64, area: Rect, display: String) -> Self {
-        Self { blob, area, display, window: None }
+        Self { blob, area, display, window: None, isolated: false }
     }
 }
 
@@ -228,6 +238,7 @@ fuyu_api::setters!(Shot {
     with_area => area: Rect,
     with_display => display: String,
     with_window => window: Option<String>,
+    with_isolated => isolated: bool,
 });
 
 /// Scroll an area of the live screen and join what passes by into one long picture, down or to

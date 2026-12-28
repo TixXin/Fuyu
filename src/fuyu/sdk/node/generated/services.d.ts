@@ -215,7 +215,7 @@ export declare const ImageV1: Service<"image/v1",
   {  },
   {  }>
 export declare const OcrV1: Service<"ocr/v1",
-  { recognize: Method<import('./system.js').ImageOcrLook, import('./system.js').ImageOcrRecognized, false>; read_qr: Method<import('./system.js').ImageOcrLook, import('./system.js').ImageOcrCodes, false> },
+  { recognize: Method<import('./system.js').ImageOcrLook, import('./system.js').ImageOcrRecognized, false>; read_qr: Method<import('./system.js').ImageOcrLook, import('./system.js').ImageOcrCodes, false>; languages: Method<null, import('./system.js').ImageOcrLanguages, false>; open_language_settings: Method<null, null, false> },
   {  },
   {  }>
 export declare const ClipboardV1: Service<"clipboard/v1",

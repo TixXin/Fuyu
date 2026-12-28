@@ -2,13 +2,15 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use fuyu_api::{BoxFuture, Caller, Failure};
 
-use super::{Code, Codes, Look, Ocr, Recognized};
+use super::{Code, Codes, Languages, Look, Ocr, Recognized};
 use crate::Error;
 
 #[derive(Default)]
 struct State {
     text: Recognized,
     codes: Vec<Code>,
+    languages: Languages,
+    opened: u64,
     failure: Option<Error>,
     asked: Vec<Look>,
 }
@@ -29,6 +31,17 @@ impl FakeOcr {
     /// What `read_qr` answers from here on.
     pub fn set_codes(&self, codes: Vec<Code>) {
         self.lock().codes = codes;
+    }
+
+    /// What `languages` answers from here on. While `addable` is false,
+    /// `open_language_settings` fails with `unsupported`.
+    pub fn set_languages(&self, languages: Languages) {
+        self.lock().languages = languages;
+    }
+
+    /// How often the language page was opened.
+    pub fn opened_settings(&self) -> u64 {
+        self.lock().opened
     }
 
     /// Every call fails with this from here on; `None` lets them work again.
@@ -72,5 +85,25 @@ impl Ocr for FakeOcr {
         done(self.look(request, |state| Codes {
             codes: state.codes.clone(),
         }))
+    }
+
+    fn languages(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<Languages, Failure>> {
+        let state = self.lock();
+        done(match &state.failure {
+            Some(failure) => Err(failure.clone().into()),
+            None => Ok(state.languages.clone()),
+        })
+    }
+
+    fn open_language_settings(&self, _caller: Caller, _request: ()) -> BoxFuture<'_, Result<(), Failure>> {
+        let mut state = self.lock();
+        done(match &state.failure {
+            Some(failure) => Err(failure.clone().into()),
+            None if state.languages.addable => {
+                state.opened += 1;
+                Ok(())
+            }
+            None => Err(Failure::new(Failure::UNSUPPORTED, "languages cannot be added here")),
+        })
     }
 }

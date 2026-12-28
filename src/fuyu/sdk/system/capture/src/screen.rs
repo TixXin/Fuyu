@@ -133,7 +133,8 @@ pub enum Source {
     /// A rectangle of the virtual desktop. It may cross displays; what lies outside every
     /// display comes out black.
     Region(Rect),
-    /// One window, by [`Target::window`], even where other windows cover it.
+    /// One window, by [`Target::window`], even where other windows cover it. A window that
+    /// forbids being captured fails instead of coming out black.
     Window(String),
 }
 
@@ -148,15 +149,20 @@ pub struct Capture {
     /// there is replaced. Required where the main program keeps no blobs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
+    /// Keep the system's shadow around a [`Source::Window`]; ignored for the other sources.
+    /// macOS only: the picture is then larger than [`Captured::area`], which stays the window
+    /// itself. Elsewhere the call fails with `unsupported`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub window_shadow: bool,
 }
 
 impl Capture {
     pub fn new(source: Source) -> Self {
-        Self { source, to: None }
+        Self { source, to: None, window_shadow: false }
     }
 }
 
-fuyu_api::setters!(Capture { with_to => to: Option<String> });
+fuyu_api::setters!(Capture { with_to => to: Option<String>, with_window_shadow => window_shadow: bool });
 
 /// A picture that was taken.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
