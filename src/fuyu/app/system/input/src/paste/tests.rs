@@ -454,6 +454,6 @@ fn window_escape_focuses_target_and_respects_password_and_user_guards() {
     );
     assert_eq!(
         desk.done(),
-        ["leave @a/history", "focus 77", "wait 70", "let go", "escape"]
+        ["leave @a/history by the user", "focus 77", "wait 70", "let go", "escape"]
     );
 }
