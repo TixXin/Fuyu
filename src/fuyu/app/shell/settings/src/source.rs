@@ -462,6 +462,12 @@ pub trait Source: Send + Sync + 'static {
         (self.fresh_facts(), crate::PluginSwitches::default())
     }
 
+    fn fresh_facts_with_commands(&self) -> (crate::FreshFacts, crate::PluginSwitches, crate::CommandKeys) {
+        let (fresh, switches) = self.fresh_facts_with_switches();
+        let keys = crate::CommandKeys::read_only(&fresh.facts.commands);
+        (fresh, switches, keys)
+    }
+
     fn apply_plugin_switch(
         &self,
         _expected: &app_kernel::SwitchSnapshot,
@@ -503,6 +509,14 @@ pub trait Source: Send + Sync + 'static {
     }
 
     fn set_key(&self, plugin: &str, command: &str, key: Option<&str>) -> Result<(), String>;
+
+    fn set_command_key(
+        &self,
+        _original: &crate::CommandKey,
+        _key: Option<&str>,
+    ) -> Result<app_kernel::KeyOutcome, app_kernel::KeyError> {
+        Err(app_kernel::KeyError::Unavailable)
+    }
 
     fn act(&self, plugin: &str, act: Act) -> Doing;
 

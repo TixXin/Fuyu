@@ -1,5 +1,6 @@
 mod bar_items;
 mod behavior_edit;
+pub(crate) mod command_edit;
 mod desktop_edit;
 mod general_edit;
 pub(crate) mod island_edit;
@@ -49,8 +50,8 @@ use offers::{home, offers, pages, tray_offers};
 use crate::{
     Act, Answer, Card, Doing, Facts, Grants, Helper, LoginItem, MacSettings, Offer, Phones, Reopen,
     Reporting, Searching, Seller, Source, Step, Store, Tell, Updater, Watching,
-    commands::{Command, NotFree, not_free},
-    island_keys, permissions,
+    commands::NotFree,
+    permissions,
     place::Place,
     proxy::{Proxy, ProxyPassword},
 };
@@ -246,46 +247,6 @@ fn card(kernel: &Kernel, plugin: Plugin, settings: bool) -> Card {
 
 pub(crate) fn available(plugin: &Plugin) -> bool {
     app_kernel::supports_runtime(plugin.runtime) && !matches!(plugin.status, Status::Off { .. })
-}
-
-fn commands(kernel: &Kernel, plugins: &[Plugin], refused: &[NotFree]) -> Vec<Command> {
-    let title = |id: &str| {
-        if id == island_keys::OWNER {
-            return island_keys::title();
-        }
-        let manifest = plugins
-            .iter()
-            .find(|plugin| *plugin.id == *id)
-            .and_then(|plugin| plugin.manifest.as_ref());
-        manifest.map_or_else(|| named(id), |manifest| manifest.title.clone())
-    };
-    let all = kernel.commands();
-    let holder = |key: &str| {
-        let same = app_kernel::same_key(key);
-        all.iter()
-            .find(|one| one.holds_key && one.key.as_deref().and_then(app_kernel::same_key) == same)
-            .map(|one| one.command.title.clone())
-    };
-    all.iter()
-        .map(|one| Command {
-            plugin: one.plugin.to_string(),
-            plugin_title: title(&one.plugin),
-            id: one.command.id.clone(),
-            title: one.command.title.clone(),
-            hint: island_keys::hint(&one.plugin, &one.command.id),
-            key: one.key.clone().unwrap_or_default(),
-            usual: one.command.key.clone().unwrap_or_default(),
-            held_by: one
-                .key
-                .as_deref()
-                .filter(|_| !one.holds_key)
-                .and_then(holder),
-            not_free: one
-                .key
-                .as_deref()
-                .and_then(|key| not_free(refused, &one.plugin, &one.command.id, key)),
-        })
-        .collect()
 }
 
 fn demotion_records(parts: &mut Map<String, Value>) -> Result<&mut Map<String, Value>, String> {
@@ -662,6 +623,10 @@ impl Source for Desk {
         plugin_switch::read(self)
     }
 
+    fn fresh_facts_with_commands(&self) -> (crate::FreshFacts, crate::PluginSwitches, crate::CommandKeys) {
+        command_edit::read(self)
+    }
+
     fn apply_plugin_switch(
         &self,
         expected: &app_kernel::SwitchSnapshot,
@@ -706,6 +671,15 @@ impl Source for Desk {
 
     fn set_key(&self, plugin: &str, command: &str, key: Option<&str>) -> Result<(), String> {
         self.kernel()?.set_key(plugin, command, key)
+    }
+
+    fn set_command_key(
+        &self,
+        original: &crate::CommandKey,
+        key: Option<&str>,
+    ) -> Result<app_kernel::KeyOutcome, app_kernel::KeyError> {
+        let kernel = self.plugin_kernel().ok_or(app_kernel::KeyError::Unavailable)?;
+        kernel.set_key_if(original.snapshot()?, key)
     }
 
     fn act(&self, plugin: &str, act: Act) -> Doing {
