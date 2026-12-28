@@ -211,7 +211,7 @@ impl Render for Island {
         self.turn_to_card(window, cx);
         let theme = Self::theme(cx);
         let (frame, card, more) = self.frame(window, cx);
-        let (ground_opacity, opacity) = self.see_through(window, cx);
+        let (_, opacity) = self.see_through(window, cx);
         if self.picture.is_none() {
             let stage = window.viewport_size();
             self.put.drawn_in(stage.width.into(), stage.height.into());
@@ -226,7 +226,7 @@ impl Render for Island {
             None => shape,
         };
         self.cut_window(shape);
-        let (seen, under) = self.glaze(shape, frame.expanded, (ground_opacity, opacity), window, cx);
+        let (seen, under) = self.glaze(shape, frame.expanded, opacity, window, cx);
         self.put_down(window, cx);
         self.keep_moving(window, cx);
         if self.is_hidden() && self.said.is_none() {

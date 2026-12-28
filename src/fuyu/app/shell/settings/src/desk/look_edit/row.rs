@@ -36,6 +36,7 @@ const ROWS: &[Row] = &[
     Row { name: "font_scale", differs: |a, b| a.font_scale != b.font_scale },
     Row { name: "material", differs: |a, b| a.material() != b.material() },
     Row { name: "closed_material", differs: |a, b| a.closed_material != b.closed_material },
+    Row { name: "peek_material", differs: |a, b| a.peek_material != b.peek_material },
     Row { name: "opacity", differs: |a, b| a.opacity != b.opacity },
     Row { name: "fade", differs: |a, b| a.fade != b.fade },
     Row { name: "fade_start", differs: |a, b| a.fade_start != b.fade_start },

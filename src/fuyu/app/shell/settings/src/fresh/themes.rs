@@ -7,7 +7,6 @@ use app_kit::{
     side_shell::SideShell,
     text::Text,
     choice::Choice,
-    toggle::Toggle,
 };
 use app_shell_core::settings::{FadePreset, LookSettings, Material, PRESETS, Preset};
 use gpui::{AnyElement, App, Context, Hsla, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Window, div, rgb};
@@ -16,22 +15,59 @@ use super::{FreshSettings, pages, kept::read, undo::UndoOf};
 use crate::{Source, Word, look::{FADES, MATERIALS}, row::{Say, say}};
 
 const FADE_TIP: Say = ("靠屏幕边的一头是实的，往外慢慢透出后面", "Solid at the screen edge, and shows more of what is behind further out");
-const SAME: Say = ("跟展开的一样", "Same as when open");
-const SPLIT: Say = ("收起时单独设置", "Choose another one for when it is closed");
-const SPLIT_TIP: Say = ("收起的岛用另一种材质。带刘海的屏幕上，收起时一直是纯黑", "The closed island gets its own material. On a screen with a notch it is always black while closed");
 const SIDES: Say = ("现在改的是", "Changing");
-const OPEN_SIDE: Say = ("展开后", "When open");
-const CLOSED_SIDE: Say = ("收起时", "When closed");
+const FOLLOWS: Say = ("现在跟展开后一样", "Same as when open");
+const OWN: Say = ("单独设置中。选跟展开后一样的就改回去", "Set on its own. Pick the one used when open to follow it again");
+const LEAD: Say = ("没单独设过的，小卡片和收起时都跟着它", "The small card and the closed island follow it unless set on their own");
+const NOTCH: Say = ("带刘海的屏幕上，收起时一直是纯黑", "On a screen with a notch it is always black while closed");
 const LIGHT: u32 = 0xf2_f2f5;
 const USUAL: Colors = Colors { base: 0x03_0303, accent: 0x74_d6ff };
 
 pub(super) struct Worn(LookSettings);
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) enum Side {
+    #[default]
+    Open,
+    Peek,
+    Closed,
+}
+
+impl Side {
+    const ALL: [(Self, &str, Say); 3] = [
+        (Self::Open, "open", ("展开后", "When open")),
+        (Self::Peek, "peek", ("小卡片", "Small card")),
+        (Self::Closed, "closed", ("收起时", "When closed")),
+    ];
+
+    fn dress(self, material: Material) -> Dress {
+        match self {
+            Self::Open => Dress::Material(material),
+            Self::Peek => Dress::Peek(material),
+            Self::Closed => Dress::Closed(material),
+        }
+    }
+
+    fn own(self, look: &LookSettings) -> Option<Material> {
+        let chosen = match self {
+            Self::Open => None,
+            Self::Peek => look.peek_material,
+            Self::Closed => look.closed_material,
+        };
+        chosen.filter(|chosen| *chosen != look.material())
+    }
+}
+
+fn apart(look: &LookSettings, material: Material) -> Option<Material> {
+    (material != look.material()).then_some(material)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Dress {
     Colors(&'static Preset),
     Material(Material),
-    Closed(Option<Material>),
+    Closed(Material),
+    Peek(Material),
     Fade(FadePreset),
 }
 
@@ -40,7 +76,8 @@ impl Dress {
         match self {
             Self::Colors(preset) => look.wear(preset),
             Self::Material(material) => look.put_on(material),
-            Self::Closed(material) => look.closed_material = material,
+            Self::Closed(material) => look.closed_material = apart(look, material),
+            Self::Peek(material) => look.peek_material = apart(look, material),
             Self::Fade(preset) => look.fade_like(preset),
         }
     }
@@ -49,7 +86,8 @@ impl Dress {
         match self {
             Self::Colors(preset) => look.wears(preset),
             Self::Material(material) => look.material() == material,
-            Self::Closed(material) => look.closed_material == material,
+            Self::Closed(material) => Side::Closed.own(look) == apart(look, material),
+            Self::Peek(material) => Side::Peek.own(look) == apart(look, material),
             Self::Fade(preset) => look.fades_like(preset),
         }
     }
@@ -57,8 +95,7 @@ impl Dress {
     pub(super) fn name(self, lang: Lang) -> SharedString {
         match self {
             Self::Colors(preset) => say(preset.name, lang),
-            Self::Material(material) | Self::Closed(Some(material)) => named(&MATERIALS, material, lang),
-            Self::Closed(None) => say(SAME, lang),
+            Self::Material(material) | Self::Closed(material) | Self::Peek(material) => named(&MATERIALS, material, lang),
             Self::Fade(preset) => named(&FADES, preset, lang),
         }
     }
@@ -82,6 +119,7 @@ fn put_back(now: &mut LookSettings, before: &LookSettings) {
     now.ink = before.ink;
     now.material = before.material;
     now.closed_material = before.closed_material;
+    now.peek_material = before.peek_material;
     now.opacity = before.opacity;
     now.fade = before.fade;
     now.fade_start = before.fade_start;
@@ -122,16 +160,12 @@ impl FreshSettings {
         cx.notify();
     }
 
-    fn split(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.stage.closed_side = on;
-        self.show_stage(!on, window, cx);
-        let material = on.then(|| self.known.look.shown.material());
-        self.put_on(Dress::Closed(material), window, cx);
-    }
-
-    fn change_side(&mut self, closed: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.stage.closed_side = closed;
-        self.show_stage(!closed, window, cx);
+    fn change_side(&mut self, side: Side, window: &mut Window, cx: &mut Context<Self>) {
+        self.stage.side = side;
+        self.show_stage(side == Side::Open, window, cx);
+        if side == Side::Peek {
+            self.show_stage_peek(window, cx);
+        }
         cx.notify();
     }
 
@@ -256,11 +290,12 @@ impl FreshSettings {
     fn materials(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> AnyElement {
         let colors = island_colors(&self.known.look.shown, theme);
         let lang = theme.lang;
-        let split = self.known.look.shown.closed_material;
-        let closed = split.filter(|_| self.stage.closed_side);
-        let now = closed.unwrap_or_else(|| self.known.look.shown.material());
+        let side = self.stage.side;
+        let look = &self.known.look.shown;
+        let own = side.own(look);
+        let now = own.unwrap_or_else(|| look.material());
         let cards = Material::ALL.into_iter().map(|material| {
-            let dress = if closed.is_some() { Dress::Closed(Some(material)) } else { Dress::Material(material) };
+            let dress = side.dress(material);
             let card = LookCard::new(material.id(), dress.name(lang), colors).picked(material == now).pane(Pane {
                 wall: self.stage.wall_picture(),
                 behind: self.stage.mist(material),
@@ -272,22 +307,27 @@ impl FreshSettings {
         });
         let columns = columns(window);
         let wall = LookWall::new("material-cards", Word::Materials.shared(lang), if columns >= 6 { 5 } else { columns.min(3) }).cards(cards);
-        let sides = split.map(|_| {
-            let this = cx.weak_entity();
-            let options = [Opt::new("open", say(OPEN_SIDE, lang)), Opt::new("closed", say(CLOSED_SIDE, lang))];
-            let side = Choice::new("material-side", say(SIDES, lang), options)
-                .picked([if closed.is_some() { "closed" } else { "open" }])
-                .on_pick(move |picks, window, cx| {
-                    let is_closed = picks.first().is_some_and(|pick| pick.as_ref() == "closed");
-                    let _ = this.update(cx, |this, cx| this.change_side(is_closed, window, cx));
-                });
-            div().w_full().px(theme.space(Size::Xs)).child(side)
-        });
         let this = cx.weak_entity();
-        let apart = Toggle::new("material-apart", say(SPLIT, lang), split.is_some()).hint(say(SPLIT_TIP, lang)).on_change(move |on, window, cx| {
-            let _ = this.update(cx, |this, cx| this.split(on, window, cx));
+        let options = Side::ALL.map(|(_, id, name)| Opt::new(id, say(name, lang)));
+        let picked = Side::ALL.into_iter().filter(|(one, ..)| *one == side).map(|(_, id, _)| id);
+        let choice = Choice::new("material-side", say(SIDES, lang), options).picked(picked).on_pick(move |picks, window, cx| {
+            let found = Side::ALL.into_iter().find(|(_, id, _)| picks.first().is_some_and(|pick| pick.as_ref() == *id));
+            if let Some((side, ..)) = found {
+                let _ = this.update(cx, |this, cx| this.change_side(side, window, cx));
+            }
         });
-        div().w_full().flex().flex_col().gap(theme.space(Size::Xs)).children(sides).child(wall).child(apart).into_any_element()
+        let state = match side {
+            Side::Open => LEAD,
+            _ if own.is_some() => OWN,
+            _ => FOLLOWS,
+        };
+        let note = |id: &'static str, words: Say| Text::plain(id, say(words, lang)).size(Size::S).paint(Tone::Dim);
+        div().w_full().flex().flex_col().gap(theme.space(Size::Xs))
+            .child(div().w_full().px(theme.space(Size::Xs)).child(choice))
+            .child(div().w_full().px(theme.space(Size::Xs)).child(note("side-state", state)))
+            .child(wall)
+            .children((side == Side::Closed).then(|| div().w_full().px(theme.space(Size::Xs)).child(note("side-notch", NOTCH))))
+            .into_any_element()
     }
 }
 

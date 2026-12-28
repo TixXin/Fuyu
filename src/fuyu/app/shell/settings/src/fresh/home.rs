@@ -70,7 +70,7 @@ pub(super) struct Stage {
     acting: Option<act::Acting>,
     pulling: Option<pull::Pulling>,
     pub(super) stays: bool,
-    pub(super) closed_side: bool,
+    pub(super) side: super::themes::Side,
     drawn_open: bool,
     idle: Vec<String>,
 }
@@ -146,7 +146,7 @@ impl Stage {
             acting: None,
             pulling: None,
             stays: false,
-            closed_side: false,
+            side: super::themes::Side::default(),
             drawn_open: false,
             idle: Vec::new(),
         }
@@ -200,7 +200,7 @@ impl FreshSettings {
         let is_open = island.read(cx).is_open();
         let drawn = island.clone();
         let seen = SeeThrough { idle: None, island: 1.0, ..self.picture_look().see_through() };
-        let mist = self.stage.mist(seen.worn(if is_open { 1.0 } else { 0.0 }).0);
+        let mist = self.stage.mist(island.read(cx).picture_material());
         let foot = DeskCard::FOOT * f32::from(window.rem_size()) / 16.0;
         let tucks = self.stage.acting.as_ref().and_then(|acting| acting.tucks(&self.known.island.tuck));
         card = card.picture(self.picture_theme(cx), move |size, window, cx| {
@@ -273,9 +273,18 @@ impl FreshSettings {
         self.show_stage(open, window, cx);
     }
 
+    pub(super) fn show_stage_peek(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(island) = &self.stage.island {
+            island.update(cx, |island, cx| island.show_picture_peek(true, window, cx));
+        }
+    }
+
     pub(super) fn show_stage(&self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(island) = &self.stage.island {
-            island.update(cx, |island, cx| island.show_picture_open(open, window, cx));
+            island.update(cx, |island, cx| {
+                island.show_picture_peek(false, window, cx);
+                island.show_picture_open(open, window, cx);
+            });
         }
     }
 

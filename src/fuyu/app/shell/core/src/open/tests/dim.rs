@@ -5,6 +5,7 @@ const LOOK: SeeThrough = SeeThrough {
     fade: None,
     ground: 0.8,
     closed: None,
+    peek: None,
     island: 0.9,
     idle: Some(Fading {
         after_ms: 30_000.0,

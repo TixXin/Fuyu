@@ -555,6 +555,7 @@ fn a_faded_island_wakes_for_the_desktop_number_and_not_for_the_sweep_alone(
         fade: None,
         ground: 1.0,
         closed: None,
+        peek: None,
         island: 0.9,
         idle: Some(Fading {
             after_ms: 30_000.0,

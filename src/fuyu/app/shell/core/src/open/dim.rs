@@ -12,6 +12,7 @@ pub struct SeeThrough {
     pub fade: Option<Fade>,
     pub ground: f64,
     pub closed: Option<(Material, f64)>,
+    pub peek: Option<(Material, f64)>,
     pub island: f64,
     pub idle: Option<Fading>,
 }
@@ -23,6 +24,7 @@ impl Default for SeeThrough {
             fade: None,
             ground: 1.0,
             closed: None,
+            peek: None,
             island: 1.0,
             idle: None,
         }
@@ -37,20 +39,24 @@ impl SeeThrough {
         }
     }
 
-    pub fn worn(&self, opened: f64) -> (Material, f64, f64) {
-        match self.closed {
-            None => (self.material, self.ground, 1.0),
-            Some((Material::Solid, _)) => (self.material, self.ground, opened),
-            Some((closed, ground)) if self.material == Material::Solid => (closed, ground, 1.0 - opened),
-            Some((closed, ground)) => {
-                let now = if opened < 0.5 { closed } else { self.material };
-                (now, (self.ground - ground).mul_add(opened, ground), 1.0)
-            }
+    pub fn worn(&self, opened: f64, peeking: bool) -> (Material, f64, f64) {
+        let main = (self.material, self.ground);
+        let open = self.peek.filter(|_| peeking).unwrap_or(main);
+        let closed = self.closed.unwrap_or(main);
+        if closed.0 == open.0 {
+            (open.0, open.1, 1.0)
+        } else if closed.0 == Material::Solid {
+            (open.0, open.1, opened)
+        } else if open.0 == Material::Solid {
+            (closed.0, closed.1, 1.0 - opened)
+        } else {
+            let now = if opened < 0.5 { closed.0 } else { open.0 };
+            (now, (open.1 - closed.1).mul_add(opened, closed.1), 1.0)
         }
     }
 
     pub fn wears(&self, material: Material) -> bool {
-        self.material == material || self.closed.is_some_and(|(closed, _)| closed == material)
+        self.material == material || [self.closed, self.peek].into_iter().flatten().any(|(worn, _)| worn == material)
     }
 
     pub fn opacity(&self, is_dim: bool) -> f64 {

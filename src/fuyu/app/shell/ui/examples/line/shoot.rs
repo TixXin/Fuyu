@@ -118,6 +118,7 @@ fn clear(
         fade: None,
         ground,
         closed: None,
+        peek: None,
         island: whole,
         idle: None,
     };

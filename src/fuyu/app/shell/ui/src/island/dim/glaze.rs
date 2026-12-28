@@ -35,6 +35,7 @@ pub(in crate::island) struct Glaze {
     grain: Option<Arc<RenderImage>>,
     reading: Option<Task<()>>,
     was_open: bool,
+    peeked: bool,
     sent: Option<(Option<Glazing>, Option<Outline>, f32)>,
     missing: Rc<Cell<bool>>,
 }
@@ -142,6 +143,11 @@ impl Seen {
 }
 
 impl Island {
+    pub fn picture_material(&self) -> Material {
+        let shown = self.shows_peek() || self.is_open();
+        self.dim.look.worn(if shown { 1.0 } else { 0.0 }, self.shows_peek()).0
+    }
+
     pub fn wear_picture(&mut self, look: SeeThrough, backing: Option<Backing>, cx: &mut Context<Self>) {
         if self.picture.is_none() || (self.dim.look == look && self.dim.glaze.given == backing) {
             return;
@@ -184,7 +190,7 @@ impl Island {
     }
 
     pub(in crate::island) fn glaze(
-        &mut self, shape: Outline, expanded: f64, (ground, opacity): (f32, f32), window: &Window, cx: &mut Context<Self>,
+        &mut self, shape: Outline, expanded: f64, opacity: f32, window: &Window, cx: &mut Context<Self>,
     ) -> (Seen, Option<AnyElement>) {
         let is_open = self.is_open();
         if std::mem::replace(&mut self.dim.glaze.was_open, is_open) != is_open && is_open {
@@ -192,8 +198,13 @@ impl Island {
         }
         let is_real = self.picture.is_none();
         let opened = expanded.clamp(0.0, 1.0) as f32;
-        let (material, worn, cover) = self.dim.look.worn(f64::from(opened));
-        let (ground, cover) = (if self.dim.look.closed.is_some() { worn as f32 } else { ground }, cover as f32);
+        if self.shows_peek() {
+            self.dim.glaze.peeked = true;
+        } else if is_open || opened <= 0.0 {
+            self.dim.glaze.peeked = false;
+        }
+        let (material, ground, cover) = self.dim.look.worn(f64::from(opened), self.dim.glaze.peeked);
+        let (ground, cover) = (ground as f32, cover as f32);
         let fade = self.dim.look.fade.map(|fade| (fade, if fade.bar { 1.0 } else { opened })).filter(|(_, share)| *share > 0.0);
         let behind_notch = is_real && self.lines.notch().is_some();
         let share = if behind_notch || (ground >= 1.0 && self.dim.look.fade.is_some_and(|fade| !fade.bar)) { opened } else { 1.0 };
