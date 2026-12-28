@@ -1,9 +1,12 @@
-use std::{pin::pin, rc::Rc, sync::{atomic::Ordering, mpsc}};
+mod desktop;
+mod ownership;
+
+use std::{path::PathBuf, pin::pin, rc::Rc, sync::{atomic::Ordering, mpsc}};
 
 use app_kernel::{Patience, Why};
 use app_shell_core::{arbiter::desk::Desk, board::size::WidgetSize};
 use app_shell_ui::{Island, Room};
-use fuyu_api::{Inbound, Surface};
+use fuyu_api::{Inbound, PluginRuntime, Surface};
 use gpui::{WindowHandle, size};
 use serde_json::Value;
 use tokio::runtime::{Builder, Runtime};
@@ -28,12 +31,25 @@ fn script() -> fake::Act {
                 out.said.pop();
                 if frame.width == INVALID { out.done(*id, Value::Null); }
             }
-            Inbound::RenderWidget { id, .. } => out.done(*id, fake::page()),
+            Inbound::RenderWidget { id, frame, .. } => {
+                let invalid = frame.widget.as_ref().is_some_and(|widget| widget.config.contains_key("invalid"));
+                out.done(*id, if invalid { Value::Null } else { fake::page() });
+            }
             Inbound::Command { id, .. } | Inbound::Cancel { id } => out.done(*id, Value::Null),
             _ => {}
         }
         Ok(())
     })
+}
+
+fn package(world: &fake::World, name: &str, kind: PluginRuntime) -> PathBuf {
+    let more = format!("runtime = \"{}\"\n{POINTS}", kind.as_str());
+    let folder = world.package(ONE, "1.0.0", name, &more);
+    if kind == PluginRuntime::Node {
+        world.fakes.node.store(true, Ordering::SeqCst);
+        std::fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
+    }
+    folder
 }
 
 struct Rig {
@@ -45,23 +61,37 @@ struct Rig {
 
 impl Rig {
     fn new(cx: &mut TestAppContext) -> Self {
+        Self::with(cx, PluginRuntime::Rust)
+    }
+
+    fn with(cx: &mut TestAppContext, kind: PluginRuntime) -> Self {
         let runtime = Builder::new_current_thread().enable_all().build().unwrap();
         let world = runtime.block_on(async {
             let world = fake::World::new();
             world.fakes.script("views", script);
-            world.install(ONE, "views", POINTS).await;
+            world.kernel.install(package(&world, "views", kind), false, Patience::User).await.unwrap();
             world.up(ONE).await;
             fake::lock(&world.fakes.heard).clear();
             world
         });
         let (bridge, _) = Bridge::new(true);
         bridge.kernel.replace(Some(world.kernel.clone()));
-        cx.update(|cx| app_kit::install(app_kit::Theme::new(&app_kit::Spec::default()), cx));
+        cx.update(|cx| {
+            cx.set_quit_mode(gpui::QuitMode::Explicit);
+            app_kit::install(app_kit::Theme::new(&app_kit::Spec::default()), cx);
+        });
         let host = bridge.clone();
         let island = cx.add_window(move |_, _| {
             Island::new(host, Default::default(), Desk::default(), Room { width: 1000.0, height: 700.0 })
         });
         Self { bridge, island, world, runtime }
+    }
+
+    fn replace(&self, kind: PluginRuntime) {
+        self.world.fakes.script("replacement", script);
+        let next = package(&self.world, "replacement", kind);
+        self.runtime.block_on(self.world.kernel.install(next, false, Patience::User)).unwrap();
+        fake::lock(&self.world.fakes.heard).clear();
     }
 
     fn feed(&self, cx: &mut TestAppContext) {
@@ -92,6 +122,47 @@ impl Rig {
         cx.run_until_parked();
         self.runtime.block_on(self.world.kernel.close());
     }
+}
+
+#[gpui::test]
+fn a_burst_only_paints_the_latest_layout_after_the_current_request(cx: &mut TestAppContext) {
+    let rig = Rig::new(cx);
+    rig.feed(cx);
+    let at = At::new(ONE, Point::IslandPage, "main");
+    rig.bridge.shown.borrow_mut().insert(at.clone());
+    cx.update(|cx| {
+        for width in 300..=800 {
+            rig.bridge.request(at.clone(), request(width), cx);
+        }
+    });
+    assert_eq!(rig.widths(cx), [300]);
+    assert!(rig.bridge.element(&at).is_none());
+    assert_eq!(rig.widths(cx), [300, 800]);
+    assert!(rig.bridge.element(&at).is_some() && !rig.bridge.refresh.borrow().loading(&at));
+    rig.finish(cx);
+}
+
+#[gpui::test]
+fn closing_and_reopening_the_same_size_cannot_accept_the_old_paint(cx: &mut TestAppContext) {
+    let rig = Rig::new(cx);
+    rig.feed(cx);
+    let bridge = &rig.bridge;
+    let at = At::new(ONE, Point::IslandPage, "main");
+    let serial = cx.update(|cx| {
+        bridge.measured(&at, (500, 300), cx);
+        bridge.surface_seen(&at, true, cx);
+        let serial = bridge.refresh.borrow().flights[&at].active;
+        bridge.surface_seen(&at, false, cx);
+        bridge.surface_seen(&at, true, cx);
+        serial
+    });
+    assert_eq!(rig.widths(cx), [500]);
+    assert!(bridge.element(&at).is_none());
+    cx.update(|cx| assert!(bridge.finish_request(&at, serial, cx).is_none()));
+    assert!(bridge.refresh.borrow().loading(&at));
+    assert_eq!(rig.widths(cx), [500, 500]);
+    assert!(bridge.element(&at).is_some() && !bridge.refresh.borrow().loading(&at));
+    rig.finish(cx);
 }
 
 #[gpui::test]
@@ -310,16 +381,19 @@ async fn stop_wins_before_the_first_poll_and_during_the_first_page_check(cx: &mu
     bridge.protect(recording).await;
     let at = At::new(ONE, Point::IslandPage, "main");
     bridge.shown.borrow_mut().insert(at.clone());
-    let schedule = || bridge.refresh.borrow_mut().schedule(&at, request(310), false).unwrap();
+    let schedule = || {
+        let job = Queued::capture(&rig.world.kernel, &at, request(310), false).unwrap();
+        bridge.refresh.borrow_mut().schedule(&at, job).unwrap()
+    };
     {
         let (_, old, stopped) = schedule();
         bridge.refresh.borrow_mut().stop(ONE);
-        let draw = old.draw(&at, &rig.world.kernel, None, false, stopped);
+        let draw = old.draw(&at, &rig.world.kernel, None, stopped);
         assert!(matches!(draw.now_or_never(), Some(None)));
     }
     for ready in [false, true] {
         let (_, old, stopped) = schedule();
-        let mut draw = pin!(old.draw(&at, &rig.world.kernel, bridge.first_install(&at), false, stopped));
+        let mut draw = pin!(old.draw(&at, &rig.world.kernel, bridge.first_install(&at), stopped));
         assert!(draw.as_mut().now_or_never().is_none());
         if ready {
             cx.run_until_parked();

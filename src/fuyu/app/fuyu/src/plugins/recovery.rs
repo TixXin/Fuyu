@@ -4,13 +4,13 @@ use std::{
     sync::{Arc, Weak},
 };
 
-use app_kernel::{Kernel, Status};
+use app_kernel::{Kernel, PluginState, Status};
 use fuyu_api::{Point, Surface};
 use fuyu_view::Node;
 use futures::{StreamExt, channel::{mpsc::{UnboundedSender, unbounded}, oneshot}};
 use gpui::{App, EntityId, Task, Window};
 
-use super::{bridge::{At, Bridge, Msg}, failed::Issue};
+use super::{bridge::{At, Bridge, Msg}, failed::Issue, refresh::matching_install};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Problem {
@@ -81,7 +81,8 @@ impl Recording {
         drop(self.0.unbounded_send(Box::new(move |recorder| {
             if recording.closed() { return; }
             let at = &paint.ticket.at;
-            if !matches!(kernel.status(&at.plugin), Some(Status::Running | Status::Starting | Status::Idle))
+            let status = matching_install(&kernel, at, &paint.ticket.owner).and_then(|state| state.status);
+            if !matches!(status, Some(Status::Running | Status::Starting | Status::Idle))
                 || alive.upgrade().is_none() || recording.closed()
             {
                 drop(inbox.unbounded_send(Msg::Recovery(Reply::Skipped(paint.ticket))));
@@ -105,6 +106,14 @@ impl Recording {
 pub(super) struct Ticket {
     at: At,
     serial: u64,
+    owner: Arc<PluginState>,
+    source: Option<EntityId>,
+}
+
+struct Installed {
+    source: EntityId,
+    serial: u64,
+    owner: Arc<PluginState>,
 }
 
 pub(super) struct Paint {
@@ -122,9 +131,9 @@ pub(super) enum Reply {
 #[derive(Default)]
 pub(super) struct Recovery {
     recording: OnceCell<Recording>,
-    installed: RefCell<HashMap<At, EntityId>>,
+    installed: RefCell<HashMap<At, Installed>>,
     waiting: RefCell<VecDeque<Paint>>,
-    busy: Cell<bool>,
+    busy: Cell<Option<u64>>,
 }
 
 impl Recovery {
@@ -155,7 +164,9 @@ impl Bridge {
         if at.surface.point != Point::IslandPage { return None; }
         let recording = self.recovery.recording.get()?;
         if let Some(page) = self.element(at)
-            && self.recovery.installed.borrow().get(at) == Some(&page.entity_id())
+            && let Some(installed) = self.recovery.installed.borrow().get(at)
+            && installed.source == page.entity_id()
+            && self.kernel().and_then(|kernel| matching_install(&kernel, at, &installed.owner)).is_some()
         {
             return None;
         }
@@ -164,11 +175,24 @@ impl Bridge {
 
     fn current_install(&self, ticket: &Ticket) -> bool {
         !self.recovery.closed() && self.active(&ticket.at)
-            && self.refresh.borrow().current(&ticket.at, ticket.serial)
+            && self.refresh.borrow().current(&ticket.at, ticket.serial).is_some()
+            && self.element(&ticket.at).map(|page| page.entity_id()) == ticket.source
+            && self.kernel().and_then(|kernel| matching_install(&kernel, &ticket.at, &ticket.owner)).is_some()
+    }
+
+    fn can_install_in(&self, ticket: &Ticket, window: &Window) -> bool {
+        self.owners.borrow().get(&ticket.at).is_none_or(|owner| *owner == window.window_handle())
+            && self.current_install(ticket)
     }
 
     pub(super) fn queue_install(&self, at: At, serial: u64, escaped: u64, tree: Box<Node>, cx: &mut App) {
-        let ticket = Ticket { at, serial };
+        let owner = self.refresh.borrow().current(&at, serial).cloned();
+        let Some(owner) = owner else {
+            self.finish_request(&at, serial, cx);
+            return;
+        };
+        let source = self.element(&at).map(|page| page.entity_id());
+        let ticket = Ticket { at, serial, owner, source };
         if !self.current_install(&ticket) {
             self.finish_request(&ticket.at, serial, cx);
             return;
@@ -178,15 +202,15 @@ impl Bridge {
     }
 
     fn next_install(&self, cx: &mut App) {
-        if self.recovery.busy.get() { return; }
+        if self.recovery.busy.get().is_some() { return; }
         while let Some(paint) = self.recovery.waiting.borrow_mut().pop_front() {
-            let Ticket { at, serial } = &paint.ticket;
+            let Ticket { at, serial, .. } = &paint.ticket;
             if self.current_install(&paint.ticket)
                 && let Some(recording) = self.first_install(at)
                 && let Some(kernel) = self.kernel()
-                && let Some((manual, alive)) = self.refresh.borrow_mut().reserve(at)
+                && let Some((manual, alive)) = self.refresh.borrow_mut().reserve(at, *serial)
             {
-                self.recovery.busy.set(true);
+                self.recovery.busy.set(Some(*serial));
                 recording.begin(paint, manual, alive, kernel, self.inbox.clone());
                 return;
             }
@@ -197,7 +221,7 @@ impl Bridge {
     pub(super) fn undelivered(&self, msg: Msg, cx: &mut App) {
         match msg {
             Msg::Recovery(reply) => self.recovered(reply, None, cx),
-            Msg::Drawn { at, serial, .. } if at.surface.point == Point::IslandPage => {
+            Msg::Drawn { at, serial, .. } => {
                 self.finish_request(&at, serial, cx);
             }
             other => self.without_island(other, cx),
@@ -205,31 +229,31 @@ impl Bridge {
     }
 
     pub(super) fn recovered(&self, reply: Reply, window: Option<&mut Window>, cx: &mut App) {
+        let serial = match &reply {
+            Reply::Skipped(ticket) | Reply::Began(Paint { ticket, .. }, _) | Reply::Ended(ticket, ..) => ticket.serial,
+        };
+        if self.recovery.busy.get() != Some(serial) { return; }
         let (ticket, problem) = match reply {
-            Reply::Skipped(ticket) => (ticket, None),
             Reply::Began(paint, Ok(())) => return self.install_reserved(paint, window, cx),
             Reply::Began(paint, Err(problem)) => (paint.ticket, Some(problem)),
-            Reply::Ended(ticket, installed, result) => {
-                if let Some(source) = installed && result.is_err() {
-                    let mut pages = self.recovery.installed.borrow_mut();
-                    if pages.get(&ticket.at) == Some(&source) {
-                        pages.remove(&ticket.at);
-                    }
-                }
-                (ticket, installed.and(result.err()))
+            Reply::Ended(ticket, Some(source), Err(problem)) => {
+                let mut pages = self.recovery.installed.borrow_mut();
+                let ours = pages.get(&ticket.at).is_some_and(|page| page.serial == ticket.serial && page.source == source);
+                if ours { pages.remove(&ticket.at); }
+                (ticket, ours.then_some(problem))
             }
+            Reply::Skipped(ticket) | Reply::Ended(ticket, ..) => (ticket, None),
         };
         let at = &ticket.at;
-        if let (Some(issue), Some(window)) = (problem, window)
-            && self.current_install(&ticket)
-        {
+        if let (Some(issue), Some(window)) = (problem, window) {
             self.in_window(at, window, cx, |window, cx| {
+                if !self.can_install_in(&ticket, window) { return; }
                 let tree = self.failed_tree(at, issue.into());
                 self.draw(at, tree, window, cx);
             });
         }
         self.finish_request(at, ticket.serial, cx);
-        self.recovery.busy.set(false);
+        self.recovery.busy.set(None);
         self.next_install(cx);
     }
 
@@ -238,17 +262,17 @@ impl Bridge {
         let at = &ticket.at;
         let Some(recording) = self.recovery.recording.get() else { return };
         let mut installed = false;
-        if let Some(window) = window && self.current_install(&ticket) {
+        if let Some(window) = window {
             self.in_window(at, window, cx, |window, cx| {
-                if self.owners.borrow().get(at).is_some_and(|owner| *owner != window.window_handle()) {
-                    return;
-                }
+                if !self.can_install_in(&ticket, window) { return; }
                 self.refresh.borrow_mut().change(at, None);
                 self.failed.borrow_mut().remove(at);
                 self.install(at, *tree, window, cx, |source| {
                     installed = true;
-                    self.recovery.installed.borrow_mut().insert(at.clone(), source);
-                    recording.end(ticket.clone(), Some(source), self.inbox.clone());
+                    let page = Installed { source, serial: ticket.serial, owner: ticket.owner.clone() };
+                    self.recovery.installed.borrow_mut().insert(at.clone(), page);
+                    let done = Ticket { source: Some(source), ..ticket.clone() };
+                    recording.end(done, Some(source), self.inbox.clone());
                 });
                 if escaped != self.escaped(at) {
                     self.escape_forgotten(at);
@@ -263,6 +287,7 @@ impl Bridge {
 
 #[cfg(test)]
 mod tests {
+    mod ownership;
     use std::{sync::{atomic::{AtomicUsize, Ordering}, mpsc}, time::{Duration, Instant}};
     use app_kernel::{News, Patience};
     use app_shell_core::{arbiter::desk::{Desk, Wishes}, settings::IslandSettings};
@@ -313,9 +338,9 @@ mod tests {
             if surface.id == "paused" && installed { self.paused = false; }
             let outcome = if installed { "set" } else { "cancel" };
             self.trace.send(format!("{outcome} {}", surface.id)).unwrap();
+            if surface.id == "finish" && std::mem::take(&mut self.fail_write) { return Err(Problem::Write); }
             Ok(())
         }
-
         fn clean(&mut self) { self.trace.send("clean".into()).unwrap(); }
     }
 
@@ -323,7 +348,7 @@ mod tests {
         let start = Instant::now();
         loop {
             cx.run_until_parked();
-            if !bridge.recovery.busy.get() && pages.iter().all(|at| !bridge.refresh.borrow().loading(at)) { break; }
+            if bridge.recovery.busy.get().is_none() && pages.iter().all(|at| !bridge.refresh.borrow().loading(at)) { break; }
             assert!(start.elapsed() < Duration::from_secs(10));
             std::thread::yield_now();
         }
