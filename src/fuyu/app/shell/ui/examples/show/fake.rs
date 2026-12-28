@@ -622,9 +622,13 @@ impl Host for Fake {
         Progress::new("level", self.say("音量", "Volume"), Amount::Value(0.62)).into_any_element()
     }
 
-    fn header(&self, entry: &HeaderEntry, _: &mut Window, _: &mut App) -> AnyElement {
-        if let Some(home) = self.home.get() {
-            return home.edit_button(self);
+    fn escape(&self, page: &SharedString, cx: &mut App) -> bool {
+        page == "fuyu#home" && self.home.get().is_some_and(|home| home.finish_editing(cx))
+    }
+
+    fn header(&self, entry: &HeaderEntry, _: &mut Window, cx: &mut App) -> AnyElement {
+        if let Some(home) = self.home.get() && *entry == crate::home::adjust() {
+            return home.edit_button(cx);
         }
         if let Some(action) = self.action(entry) {
             return action;

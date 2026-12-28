@@ -4,9 +4,9 @@ use app_kit::{
 };
 use app_shell_core::board::plan::Plan;
 use gpui::{
-    AnyElement, Bounds, Context, InteractiveElement, IntoElement, ParentElement, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, accesskit::Live, div, point,
-    prelude::FluentBuilder, px, size,
+    AnyElement, App, Bounds, Context, ElementId, Entity, InteractiveElement, IntoElement,
+    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, accesskit::Live,
+    div, point, prelude::FluentBuilder, px, size,
 };
 
 use super::{
@@ -21,6 +21,35 @@ const ADD_WIDE: f32 = 100.0;
 const ADD_TALL: f32 = 24.0;
 
 impl Board {
+    pub fn adjust_button(
+        id: &'static str,
+        board: Option<&Entity<Self>>,
+        preview: bool,
+        press: impl Fn(&mut Window, &mut App) + 'static,
+        cx: &App,
+    ) -> AnyElement {
+        let lang = Theme::of(cx).lang;
+        let live = app_kit::lively(cx);
+        let board = board.filter(|board| live && !preview && !board.read(cx).is_picture());
+        let id = board.map_or_else(|| id.into(), |board| ElementId::from((id, board.entity_id())));
+        let button = if board.is_some_and(|board| board.read(cx).is_editing()) {
+            Button::icon_only(id, "check", Word::FinishEditing.text(lang)).style(ButtonStyle::Primary)
+        } else {
+            Button::icon_only(id, "layout-grid", Word::Edit.text(lang))
+        };
+        let Some(board) = board else {
+            return button.disabled(live).into_any_element();
+        };
+        let board = board.downgrade();
+        button
+            .on_press(move |window, cx| {
+                if board.upgrade().is_some() {
+                    press(window, cx);
+                }
+            })
+            .into_any_element()
+    }
+
     pub(super) fn bar(
         &self,
         scene: &Scene,
