@@ -218,6 +218,12 @@ pub enum SizeChange {
     Bar(f64),
     BarFits,
     BarItems(Vec<app_shell_core::bar::items::Placement>),
+    BarVisibility {
+        id: String,
+        original: Vec<app_shell_core::bar::items::Placement>,
+        offered: Vec<app_shell_core::bar::items::Offered>,
+        proposed: Vec<app_shell_core::bar::items::Placement>,
+    },
 }
 
 pub trait Host {
