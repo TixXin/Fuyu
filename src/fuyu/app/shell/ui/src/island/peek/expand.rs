@@ -178,12 +178,12 @@ mod tests {
         bench.deeds();
         let card_body = center_of(&mut bench, "a：Rust Song");
         hold(&mut bench, card_body, 500, Face::Peek);
-        let pause_btn = center_of(&mut bench, "暂停");
+        let pause_btn = center_of(&mut bench, "a：暂停");
         hold(&mut bench, pause_btn, 600, Face::Peek);
-        bench.press("暂停");
-        assert!(bench.shows("再按一次"));
+        bench.press("a：暂停");
+        assert!(bench.shows("a：再按一次"));
         wait_face(&mut bench, 600, Face::Peek);
-        bench.press("再按一次");
+        bench.press("a：再按一次");
         assert_eq!(bench.deeds(), [Deed::HoverPressed { key: "a#card".into(), action: Some("pause".to_owned()) }]);
         let dot_two = center_of(&mut bench, "Node Queue");
         bench.move_to(dot_two);

@@ -204,18 +204,14 @@ impl TrailEntry {
         }
     }
 
-    fn bar_label(&self, lang: Lang, shows_text: bool) -> SharedString {
-        let text = if shows_text { entry_text(self) } else { SharedString::default() };
+    pub(crate) fn label(&self, lang: Lang) -> SharedString {
+        let text = entry_text(self);
         let name = self.name_or_text(&text, lang);
         if text.trim().is_empty() || text.trim() == name.trim() {
             name
         } else {
             named(&name, &text, lang)
         }
-    }
-
-    pub(crate) fn label(&self, lang: Lang) -> SharedString {
-        self.bar_label(lang, true)
     }
 }
 
@@ -325,7 +321,7 @@ impl Bar<'_> {
             let made = item_contents(entry, theme, true, self.settings.shows_text)
                 .id(entry.key.clone())
                 .when(lively(cx), |made| {
-                    made.role(Role::Button).aria_label(entry.bar_label(theme.lang, self.settings.shows_text))
+                    made.role(Role::Button).aria_label(entry.label(theme.lang))
                 })
                 .rounded(theme.radius(Radius::Small))
                 .cursor_pointer()
@@ -483,7 +479,7 @@ impl Bar<'_> {
                 |icon| Icon::new(icon).size(Size::M).paint(entry.tone).into_any_element(),
             );
             let made = div().id(entry.key.clone()).relative()
-                .when(lively(cx), |made| made.role(Role::Button).aria_label(entry.bar_label(theme.lang, false)))
+                .when(lively(cx), |made| made.role(Role::Button).aria_label(entry.label(theme.lang)))
                 .size(unit(app_shell_core::bar::column::ROW_HEIGHT as f32))
                 .flex().flex_none().items_center().justify_center().cursor_pointer()
                 .child(icon).child(self.spot(entry.key.clone()))

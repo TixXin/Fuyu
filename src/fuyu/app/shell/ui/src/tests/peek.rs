@@ -165,17 +165,17 @@ fn changing_the_hover_action_or_seal_restarts_the_wait_and_confirmation(cx: &mut
         ("sealed a\n2", 2, "新请求"),
         ("sealed b\n2", 2, "新请求"),
     ] {
-        bench.press("允许");
-        assert!(bench.shows("再按一次"));
+        bench.press("a：允许");
+        assert!(bench.shows("a：再按一次"));
         change(&mut bench, action, revision, title);
-        assert!(!bench.shows("再按一次"));
-        assert!(bench.nodes().iter().any(|node| node.label() == Some("允许") && node.is_disabled()));
+        assert!(!bench.shows("a：再按一次"));
+        assert!(bench.nodes().iter().any(|node| node.label() == Some("a：允许") && node.is_disabled()));
         bench.wait(510);
     }
     assert!(bench.deeds().is_empty());
-    bench.press("允许");
+    bench.press("a：允许");
     bench.wait(300);
-    bench.press("再按一次");
+    bench.press("a：再按一次");
     assert_eq!(bench.deeds(), [Deed::HoverPressed {
         key: "a#card".into(),
         action: Some("sealed b\n2".to_owned()),
@@ -462,6 +462,8 @@ fn long_actions_and_confirmation_stay_on_their_own_preview(cx: &mut TestAppConte
         buttons: vec![button("open", right)],
         ..card("b", "Take 2")
     };
+    let kept = format!("a：{left}");
+    let asked = format!("a：{confirm}");
     bench.ask(|island, _, cx| island.set_hovers(vec![first.clone(), second.clone()], cx));
     bench.move_to(BAR);
     bench.wait(600);
@@ -471,7 +473,7 @@ fn long_actions_and_confirmation_stay_on_their_own_preview(cx: &mut TestAppConte
         bench.redraw();
         let a = bench.sides("a：Take 1 9,876,543,210").unwrap();
         let b = bench.sides("b：Take 2").unwrap();
-        let first = bench.sides(left).unwrap();
+        let first = bench.sides(&kept).unwrap();
         let second = bench.sides(right).unwrap();
         let region = bench.sides("悬停预览").unwrap();
         assert!(a.0 >= region.0 && a.2 <= first.0 && first.2 <= b.0);
@@ -479,10 +481,10 @@ fn long_actions_and_confirmation_stay_on_their_own_preview(cx: &mut TestAppConte
         assert!(first.0 < first.2 && second.0 < second.2);
     }
     let newer = HoverEntry { revision: 1, ..first };
-    replace_while_pressed(&mut bench, left, vec![newer, second]);
-    assert!(!bench.shows(confirm));
-    bench.press(left);
-    assert!(bench.sides(confirm).unwrap().2 <= bench.sides("b：Take 2").unwrap().0);
+    replace_while_pressed(&mut bench, &kept, vec![newer, second]);
+    assert!(!bench.shows(&asked));
+    bench.press(&kept);
+    assert!(bench.sides(&asked).unwrap().2 <= bench.sides("b：Take 2").unwrap().0);
     bench.press(right);
     assert_eq!(bench.face(), Face::Peek);
     assert_eq!(bench.deeds(), [Deed::HoverPressed {
