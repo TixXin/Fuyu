@@ -80,7 +80,9 @@ words! {
     TabLook: "外观", "Appearance";
     TabItems: "组件", "Items";
     TabText: "文字", "Text";
-    TabSize: "大小", "Size";
+    TabColors: "颜色", "Colors";
+    Shade: "深浅", "Dark or light";
+    TabSize: "尺寸", "Size";
     TabGroup: "浮屿的设置", "Settings of Fuyu";
     TabFade: "渐透", "Fade";
     TabGestures: "手势与翻页", "Gestures and paging";
@@ -89,7 +91,6 @@ words! {
     NotePluginKeys: "{} 个命令可以设键", "Commands that take keys: {}";
     NoteWindowKeys: "搜索、翻页、撤销", "Search, pages and undo";
     NoteSources: "{} 个来源，各自开关", "Sources to turn on or off: {}";
-    MoreAll: "全部 {} 套", "All {}";
     MoreChanged: "已改 {} 项", "Changed: {}";
     FadeFirst: "先选一种渐透", "Pick a fade first";
     LookColors: "岛的颜色", "Island colors";
@@ -130,8 +131,8 @@ words! {
     TabHandlers: "代答与默认插件", "Approvals and defaults";
     TabPermissions: "系统权限", "System permissions";
     TabTrouble: "故障排查", "Troubleshooting";
-    TabClosed: "收起时的大小", "Size when closed";
-    TabPanel: "展开时的大小", "Size when open";
+    TabClosed: "收起时的尺寸", "Size when closed";
+    TabPanel: "展开时的尺寸", "Size when open";
     TabMotion: "动画", "Animation";
     TabOpening: "怎么打开", "Opening";
     TabClosing: "怎么收起", "Closing";

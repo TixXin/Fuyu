@@ -274,16 +274,17 @@ impl FreshSettings {
             pages::OPEN_PANEL => pages::BAR.into(),
             page => pages::tab_of(page).to_owned().into(),
         };
-        let (with_icons, with_words) = if lang == Lang::Zh { (500.0, 350.0) } else { (620.0, 460.0) };
+        let (with_icons, with_words) = if lang == Lang::Zh { (580.0, 410.0) } else { (720.0, 540.0) };
         let grown = theme.font_scale.max(1.0);
         move |room, _, _| {
             TabPill::new("home-tabs", Word::TabGroup.shared(lang)).icons(room >= with_icons * grown).words(room >= with_words * grown)
-                .tab(pages::HOME, Word::TabItems.shared(lang), "layout-grid")
-                .tab(crate::pages::LOOK, Word::TabLook.shared(lang), "palette")
-                .tab(pages::TEXT, Word::TabText.shared(lang), "type")
-                .tab(pages::BAR, Word::TabSize.shared(lang), "scaling")
-                .tab(pages::MOTION, Word::TabMotion.shared(lang), "sparkles")
+                .tab(crate::pages::LOOK, Word::TabLook.shared(lang), "layers")
                 .tab(pages::BEHAVIOR, Word::TabBehavior.shared(lang), "mouse-pointer-click")
+                .tab(pages::MOTION, Word::TabMotion.shared(lang), "sparkles")
+                .tab(pages::HOME, Word::TabItems.shared(lang), "layout-grid")
+                .tab(pages::BAR, Word::TabSize.shared(lang), "scaling")
+                .tab(pages::TEXT, Word::TabText.shared(lang), "type")
+                .tab(pages::COLORS, Word::TabColors.shared(lang), "palette")
                 .picked(picked)
                 .on_pick(move |id, window, cx| {
                     let to = if id == pages::BAR && is_open { pages::OPEN_PANEL.into() } else { id };

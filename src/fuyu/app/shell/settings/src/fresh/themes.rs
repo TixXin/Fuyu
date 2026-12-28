@@ -7,11 +7,11 @@ use app_kit::{
     side_shell::SideShell,
     text::Text,
 };
-use app_shell_core::settings::{FadePreset, LookSettings, Material, PRESETS, Preset};
+use app_shell_core::settings::{FadePreset, LookSettings, Material, PRESETS, Preset, Shade};
 use gpui::{AnyElement, App, Context, Hsla, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Window, div, rgb};
 
 use super::{FreshSettings, pages, kept::read, undo::UndoOf};
-use crate::{Source, Word, look::{FADES, MATERIALS}, row::{Say, say}};
+use crate::{Source, Word, look::{FADES, MATERIALS, SHADES}, row::{Say, say}};
 
 const FADE_TIP: Say = ("靠屏幕边的一头是实的，往外慢慢透出后面", "Solid at the screen edge, and shows more of what is behind further out");
 const LIGHT: u32 = 0xf2_f2f5;
@@ -22,6 +22,7 @@ pub(super) struct Worn(LookSettings);
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Dress {
     Colors(&'static Preset),
+    Shade(Shade),
     Material(Material),
     Fade(FadePreset),
 }
@@ -30,6 +31,7 @@ impl Dress {
     fn put_on(self, look: &mut LookSettings) {
         match self {
             Self::Colors(preset) => look.wear(preset),
+            Self::Shade(shade) => look.shade = shade,
             Self::Material(material) => look.put_on(material),
             Self::Fade(preset) => look.fade_like(preset),
         }
@@ -38,6 +40,7 @@ impl Dress {
     fn is_on(self, look: &LookSettings) -> bool {
         match self {
             Self::Colors(preset) => look.wears(preset),
+            Self::Shade(shade) => look.shade == shade,
             Self::Material(material) => look.material() == material,
             Self::Fade(preset) => look.fades_like(preset),
         }
@@ -46,6 +49,7 @@ impl Dress {
     pub(super) fn name(self, lang: Lang) -> SharedString {
         match self {
             Self::Colors(preset) => say(preset.name, lang),
+            Self::Shade(shade) => SHADES.iter().find(|(one, _)| *one == shade).map_or_else(SharedString::default, |(_, (_, zh, en))| say((zh, en), lang)),
             Self::Material(material) => named(&MATERIALS, material, lang),
             Self::Fade(preset) => named(&FADES, preset, lang),
         }
@@ -157,36 +161,50 @@ impl FreshSettings {
         cx.notify();
     }
 
-    fn colors(&self, most: usize, theme: &Theme, window: &Window, cx: &Context<Self>) -> LookWall {
+    fn colors(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> LookWall {
         let look = &self.known.look.shown;
-        let worn = PRESETS.iter().position(|preset| look.wears(preset));
-        let mut shown: Vec<_> = PRESETS.iter().enumerate().take(most).collect();
-        if let Some(at) = worn.filter(|at| *at >= most) && let Some(last) = shown.last_mut() {
-            *last = (at, &PRESETS[at]);
-        }
-        let cards = shown.into_iter().map(|(at, preset)| {
+        let cards = PRESETS.iter().map(|preset| {
             let colors = Colors { base: preset.base.unwrap_or(USUAL.base), accent: preset.accent.unwrap_or(USUAL.accent) };
-            Self::dressing(LookCard::new(preset.id, say(preset.name, theme.lang), colors).picked(worn == Some(at)), Dress::Colors(preset), cx)
+            Self::dressing(LookCard::new(preset.id, say(preset.name, theme.lang), colors).picked(look.wears(preset)), Dress::Colors(preset), cx)
         });
         LookWall::new("theme-cards", Word::Themes.shared(theme.lang), columns(window)).cards(cards)
+    }
+
+    fn shades(&self, theme: &Theme, cx: &Context<Self>) -> LookWall {
+        let look = &self.known.look.shown;
+        let cards = SHADES.iter().map(|(shade, (id, ..))| {
+            let dress = Dress::Shade(*shade);
+            let mut tried = look.clone();
+            tried.shade = *shade;
+            let colors = island_colors(&tried, theme);
+            let card = LookCard::new(SharedString::from(format!("shade-{id}")), dress.name(theme.lang), colors).picked(dress.is_on(look));
+            Self::dressing(card, dress, cx)
+        });
+        LookWall::new("shade-cards", Word::Shade.shared(theme.lang), 3).cards(cards)
     }
 
     pub(super) fn themes(&self, theme: &Theme, window: &Window, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let look = &self.known.look.shown;
-        let is_worn = PRESETS.iter().any(|preset| look.wears(preset));
+        let column = div().w_full().flex().flex_col().gap(theme.space(Size::L));
+        if self.at == pages::COLORS {
+            let is_worn = PRESETS.iter().any(|preset| look.wears(preset));
+            let shade_tip = if look.base.is_some() { Word::LookOverride } else { Word::ThemesTip }.shared(lang);
+            let preset_tip = if is_worn { Word::ThemesTip } else { Word::ThemesOwn }.shared(lang);
+            let parts = [("shade-head", Word::Shade, shade_tip, self.shades(theme, cx)), ("colors-head", Word::Themes, preset_tip, self.colors(theme, window, cx))];
+            return column.children(parts.map(|(id, title, tip, wall)| {
+                div().w_full().flex().flex_col().gap(theme.space(Size::Xs)).child(plain_head(id, title.shared(lang), tip, theme)).child(wall)
+            })).into_any_element();
+        }
         let is_faded = FadePreset::ALL.into_iter().any(|preset| look.fades_like(preset));
         let parts = [
             (pages::MATERIAL, Word::Materials, Word::MaterialsTip.shared(lang)),
-            (pages::COLORS, Word::Themes, if is_worn { Word::ThemesTip } else { Word::ThemesOwn }.shared(lang)),
             (pages::FADE, Word::TabFade, if is_faded { say(FADE_TIP, lang) } else { Word::ThemesOwn.shared(lang) }),
         ];
         let is_deep = pages::is_deep(&self.at);
-        let most = if is_deep { PRESETS.len() } else { columns(window).into() };
         let parts = parts.into_iter().filter(|(page, ..)| !is_deep || self.at == *page).map(|(page, title, tip)| {
             let wall = match page {
                 pages::MATERIAL => self.materials(theme, window, cx),
-                pages::COLORS => self.colors(most, theme, window, cx),
                 _ => self.fades(theme, window, cx),
             };
             let title = title.shared(lang);
@@ -196,7 +214,7 @@ impl FreshSettings {
             };
             div().w_full().flex().flex_col().gap(theme.space(Size::Xs)).child(head).child(wall)
         });
-        div().w_full().flex().flex_col().gap(theme.space(Size::L)).children(parts).into_any_element()
+        column.children(parts).into_any_element()
     }
 
     fn dressing(card: LookCard, dress: Dress, cx: &Context<Self>) -> LookCard {
@@ -249,6 +267,12 @@ impl FreshSettings {
 pub(super) fn island_colors(look: &LookSettings, theme: &Theme) -> Colors {
     let usual = if look.is_dark(theme.look == Look::Dark) { USUAL.base } else { LIGHT };
     Colors { base: look.base.unwrap_or(usual), accent: look.accent.unwrap_or(USUAL.accent) }
+}
+
+fn plain_head(id: &'static str, title: SharedString, tip: SharedString, theme: &Theme) -> impl IntoElement {
+    div().id(id).w_full().min_h(theme.control_height(Size::S)).flex().items_center().gap(theme.space(Size::M)).px(theme.space(Size::Xs))
+        .child(Text::plain("title", title).size(Size::S).bold(true))
+        .child(div().flex_1().min_w_0().child(Text::plain("tip", tip).size(Size::S).paint(Tone::Dim).lines(1)))
 }
 
 pub(super) fn head(id: &'static str, title: SharedString, tip: SharedString, more: Button, theme: &Theme) -> impl IntoElement {

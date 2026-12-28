@@ -56,14 +56,14 @@ pub(super) const PAGES: [Page; 15] = [
 ];
 
 pub(super) const INSIDE: [(&str, Page); 18] = [
-    (HOME, (LOOK, "palette", Word::TabLook, &[LOOK])),
+    (HOME, (LOOK, "layers", Word::TabLook, &[LOOK])),
     (HOME, (TEXT, "type", Word::TabText, &[])),
+    (HOME, (COLORS, "palette", Word::TabColors, &[])),
     (HOME, (BAR, "scaling", Word::TabClosed, &["bar"])),
     (HOME, (OPEN_PANEL, "scaling", Word::TabPanel, &["panel"])),
     (HOME, (MOTION, "sparkles", Word::TabMotion, &["motion"])),
     (HOME, (BEHAVIOR, "mouse-pointer-click", Word::TabBehavior, &["opening"])),
     (LOOK, (MATERIAL, "layers", Word::Materials, &[])),
-    (LOOK, (COLORS, "palette", Word::Themes, &[])),
     (LOOK, (FADE, "blend", Word::TabFade, &[])),
     (BEHAVIOR, (GESTURES, "hand", Word::TabGestures, &[])),
     (BEHAVIOR, ("yielding", "gamepad-2", Word::TabApps, &["yielding"])),
@@ -115,7 +115,7 @@ pub(super) fn is_look(page: &str) -> bool {
 }
 
 pub(super) fn is_deep(page: &str) -> bool {
-    matches!(page, MATERIAL | COLORS | FADE | OPENING | CLOSING | TUCK)
+    matches!(page, MATERIAL | FADE | OPENING | CLOSING | TUCK)
 }
 
 pub(super) fn has_ways(page: &str) -> bool {
@@ -127,7 +127,7 @@ pub(super) fn gathers(page: &str) -> bool {
 }
 
 pub(super) fn is_card(key: &str) -> bool {
-    matches!(key, look::MATERIAL | look::FADE | ways::OPENS | ways::CLOSES | ways::TUCKS | ways::EDGE)
+    matches!(key, look::SHADE | look::MATERIAL | look::FADE | ways::OPENS | ways::CLOSES | ways::TUCKS | ways::EDGE)
 }
 
 pub(super) fn card_of(page: &str) -> Option<&'static str> {
