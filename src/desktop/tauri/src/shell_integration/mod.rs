@@ -106,6 +106,9 @@ fn apply(request: &SyncRequest) -> Result<ShellIntegrationStatus, UserError> {
     let exe = std::env::current_exe().map_err(|error| UserError::new("shellIntegration.apply", "Could not update the system menus.").detail(error))?;
     let report = registry::reconcile(&mut hkcu::Hkcu, &path, &exe.to_string_lossy(), request)
         .map_err(|error| UserError::new("shellIntegration.apply", "Could not update the system menus.").detail(error))?;
+    if report.withdrawn {
+        crate::win32::shell_registry::announce_file_types_changed();
+    }
     Ok(ShellIntegrationStatus { supported: true, active: !report.extensions.is_empty(), extensions: report.extensions })
 }
 
