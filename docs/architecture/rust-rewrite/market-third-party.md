@@ -15,7 +15,7 @@ last_reviewed: 2026-12-28
 | 客户端验收 | 有。仓库主人要和 `@作者` 一致、完整提交号、作者签名（带插件类型）、撤下名单 |
 | 本地打包 | 有。`fuyu plugin pack` 出未审核的 `.fuyu` |
 | 作者生成钥匙、签名 | 有。`fuyu plugin keygen` / `sign`，钥匙文件和第 3 版通用 |
-| 投稿、检查、审核、发布 | **没有**。`scripts/next/market.mjs` 只收官方插件，作者写死是官方 |
+| 投稿、检查、审核、发布 | 本地写好，**没推到 `fuyu-plugins`**。见[第 3 步做到哪了](#第-3-步做到哪了) |
 | 申诉和恢复上架 | 只能撤下和放回，没有写明的入口 |
 
 ## 建议的流程
@@ -38,7 +38,7 @@ last_reviewed: 2026-12-28
 
 | | Rust 插件 | Node 插件 |
 |---|---|---|
-| 依赖 | 要 `Cargo.lock`，只收 crates.io | 要 `package-lock.json`，只收 npm 官方源，`npm ci --ignore-scripts` |
+| 依赖 | 要 `Cargo.lock`。浮屿的 SDK 换成市场固定的那一份 | 要 `package-lock.json`，只收 npm 官方源，`npm ci --ignore-scripts`。SDK 同左 |
 | 工具 | 固定 Rust 版本和 `fuyu` 命令行的提交号 | 固定 Node 版本和 `fuyu` 命令行的提交号 |
 | 检查 | `fuyu plugin check` 加大小上限 | 同左，加类型检查 |
 
@@ -66,6 +66,20 @@ last_reviewed: 2026-12-28
 
 1. 官方的 `index.v4.json` 上线（要用钥匙，只能你做）。
 2. 命令行加生成钥匙和签名（做完）。
-3. `fuyu-plugins` 加第 4 版的检查、报告、批准和发布工作流。
+3. `fuyu-plugins` 加第 4 版的检查、报告和发布工作流（本地写好）。批准就是维护者合入 PR。
 4. 两个测试插件在分支上预演，演完删掉。
 5. 写作者文档，改[打包和发布](../../plugins/next/publish.md)，开放投稿。
+
+## 第 3 步做到哪了
+
+代码在 `fuyu-plugins` 的本地克隆 `v4-market` 分支上，没推。
+
+- 编插件在容器里：下依赖时联网，编译时断网，拿不到任何密钥和运行器令牌。
+- 用一个 Rust、一个 Node 测试插件在 Mac 上走通过投稿检查、构建、报告和用临时钥匙试签。**没走过容器**（本机没有镜像），工作流没在 GitHub 上跑过。
+- 不带自动审核分级，也不像第 3 版那样自动通过更新：每次上架都要维护者合入。
+
+推上去之前和之后还差：
+
+1. `market/v4/tools.json` 里固定的提交号还是全零，要等带 `keygen` / `sign` 的提交进了 `main` 再填。
+2. 浮屿的 Rust SDK 和 `@fuyu/plugin` 还没发到 crates.io 和 npm。市场构建时会换成固定的那一份，作者在自己电脑上编还没有现成的办法。
+3. 沿用第 3 版的 `release`、`ci-push` 两个环境和目录钥匙；官方目录上线后，这个工作流顺带每天重签，[上架说明](market-publishing.md#要用户做的)第 4 步不用另做。
