@@ -12,6 +12,19 @@ pub enum ButtonStyle {
     Ghost,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ShortcutMode {
+    Window,
+    Hint,
+    Unseen,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct ButtonShortcut {
+    text: SharedString,
+    mode: ShortcutMode,
+}
+
 #[derive(IntoElement)]
 pub struct Button {
     id: gpui::ElementId,
@@ -24,8 +37,7 @@ pub struct Button {
     busy: bool,
     disabled: bool,
     wide: bool,
-    shortcut: SharedString,
-    unseen: bool,
+    shortcut: Option<ButtonShortcut>,
     confirm: Option<SharedString>,
     confirm_name: Option<SharedString>,
     delay: Duration,
@@ -43,7 +55,7 @@ struct Question {
     name: SharedString,
     prompt: SharedString,
     confirm_name: Option<SharedString>,
-    shortcut: SharedString,
+    shortcut: Option<ButtonShortcut>,
 }
 
 #[derive(Default)]
@@ -87,8 +99,7 @@ impl Button {
             busy: false,
             disabled: false,
             wide: false,
-            shortcut: SharedString::default(),
-            unseen: false,
+            shortcut: None,
             confirm: None,
             confirm_name: None,
             delay: Duration::ZERO,
@@ -141,14 +152,21 @@ impl Button {
         self
     }
 
-    pub fn shortcut(mut self, shortcut: impl Into<SharedString>) -> Self {
-        self.shortcut = shortcut.into();
+    fn with_shortcut(mut self, text: SharedString, mode: ShortcutMode) -> Self {
+        self.shortcut = (!text.trim().is_empty()).then_some(ButtonShortcut { text, mode });
         self
     }
 
-    pub(crate) fn unseen_shortcut(mut self, shortcut: impl Into<SharedString>) -> Self {
-        self.unseen = true;
-        self.shortcut(shortcut)
+    pub fn shortcut(self, shortcut: impl Into<SharedString>) -> Self {
+        self.with_shortcut(shortcut.into(), ShortcutMode::Window)
+    }
+
+    pub fn shortcut_hint(self, shortcut: impl Into<SharedString>) -> Self {
+        self.with_shortcut(shortcut.into(), ShortcutMode::Hint)
+    }
+
+    pub(crate) fn unseen_shortcut(self, shortcut: impl Into<SharedString>) -> Self {
+        self.with_shortcut(shortcut.into(), ShortcutMode::Unseen)
     }
 
     pub fn confirm(mut self, label: impl Into<SharedString>) -> Self {
@@ -259,9 +277,12 @@ impl Button {
                 state.last = None;
             }
             state.question = question;
-            let fresh = state.shortcut.is_none() && !self.shortcut.is_empty();
-            if state.shortcut.as_ref().map_or("", |(words, _)| words.as_ref()) != self.shortcut.as_ref() {
-                state.shortcut = shortcut::read(&self.shortcut).map(|keys| (self.shortcut.clone(), keys));
+            let local = self.shortcut.as_ref()
+                .filter(|keys| keys.mode != ShortcutMode::Hint)
+                .map(|keys| &keys.text);
+            let fresh = state.shortcut.is_none();
+            if state.shortcut.as_ref().map(|(words, _)| words) != local {
+                state.shortcut = local.and_then(|words| shortcut::read(words).map(|keys| (words.clone(), keys)));
             }
             state.press = live.then_some(pressed);
             fresh && state.shortcut.is_some()
@@ -338,7 +359,7 @@ impl RenderOnce for Button {
             .when(asking, |made| made.a11y_synthetic_children(|tree| tree.parent_node().set_live(Live::Polite)))
             .aria_disabled(off)
             .when(self.busy, |made| made.aria_description(Word::Busy.shared(theme.lang)))
-            .when(!self.shortcut.is_empty(), |made| made.aria_keyshortcuts(self.shortcut.clone()))
+            .when_some(self.shortcut.as_ref(), |made, keys| made.aria_keyshortcuts(keys.text.clone()))
             .when_some(self.expanded, |made, expanded| made.aria_expanded(expanded))
             .flex_none()
             .flex()
@@ -358,10 +379,11 @@ impl RenderOnce for Button {
             .font_weight(if style == ButtonStyle::Ghost { FontWeight::NORMAL } else { FontWeight::MEDIUM })
             .children(picture)
             .when(!bare, |made| made.child(div().min_w_0().cut().child(label)))
-            .when(!bare && !self.unseen && !self.shortcut.is_empty(), |made| made.child(Badge::new(BadgeKind::Key(self.shortcut.clone())).map(|keys| if filled { keys.paint(match tone {
-                Tone::Plain => Tone::Accent,
-                tone => tone,
-            }).solid() } else { keys })))
+            .when_some(self.shortcut.filter(|keys| !bare && keys.mode != ShortcutMode::Unseen), |made, keys| {
+                let badge = Badge::new(BadgeKind::Key(keys.text));
+                let paint = if tone == Tone::Plain { Tone::Accent } else { tone };
+                made.child(if filled { badge.paint(paint).solid() } else { badge })
+            })
             .when(!self.more.is_empty(), |made| made.aria_description(self.more.clone()))
             .when(interactive && self.tooltip, |made| made.tip(tip, &theme))
             .when(off, |made| made.opacity(FADED))
