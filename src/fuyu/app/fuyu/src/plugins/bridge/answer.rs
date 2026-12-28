@@ -2,7 +2,7 @@ use std::sync::{Arc, Weak};
 
 use app_kernel::{AnswerOutcome as Intake, AnswerTicket, Kernel, PluginRecord, PluginState};
 use app_shell_core::arbiter::banner::{Banner, Closed};
-use app_shell_ui::{AnswerCard, AnswerOutcome, AnswerReply, AnswerRequest, Island};
+use app_shell_ui::{AnswerCard, AnswerOutcome, AnswerReply, AnswerRequest, Host, Island};
 use futures::{FutureExt, select_biased};
 use fuyu_api::Point;
 use gpui::App;
@@ -135,7 +135,7 @@ impl Bridge {
 
     pub(super) fn submit_request(&self, request: &AnswerRequest, cx: &App) -> AnswerReply {
         let card = request.card();
-        if card.plugin().is_empty() || card.plugin() == crate::ring::FUYU {
+        if !self.plugin_banner(card.plugin()) {
             return AnswerReply::Unsupported;
         }
         let stale = || AnswerReply::Ready(request.receipt(AnswerOutcome::Stale));

@@ -435,6 +435,10 @@ impl Host for Bridge {
         div().w_full().children(inside).into_any_element()
     }
 
+    fn plugin_banner(&self, plugin: &str) -> bool {
+        !plugin.is_empty() && plugin != crate::ring::FUYU
+    }
+
     fn inspect_banner(&self, banner: &app_shell_core::arbiter::banner::Banner, action: &str, _: &mut App) -> bool {
         self.inspect(banner, action)
     }

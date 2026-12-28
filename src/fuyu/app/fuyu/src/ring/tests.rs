@@ -120,6 +120,35 @@ impl Post for SilentPost {
     fn finish(&self, _: std::time::Duration) {}
 }
 
+struct NoAnswerToast;
+
+impl Post for NoAnswerToast {
+    fn show(&self, _: Toast) { panic!("审批不发系统通知") }
+    fn close(&self, _: &str) {}
+    fn sweep(&self) {}
+    fn finish(&self, _: std::time::Duration) {}
+}
+
+pub(crate) fn answer_host(home: &std::path::Path, plugins: Rc<dyn Host>) -> Rc<dyn Host> {
+    use crate::tastes::Tastes;
+    use futures::channel::mpsc::unbounded;
+
+    let tastes = Tastes::open(home.join("settings.json"), unbounded().0);
+    let slips = Slips::with(Box::new(NoAnswerToast), Box::new(|_, _| None), Box::new(|| None), Lang::En, home.join("tray.png"));
+    Rc::new(Desktop {
+        notices: Arc::new(app_shell_settings::Desk::new(tastes.kept())),
+        plugins,
+        engine: Default::default(),
+        events: unbounded().0,
+        card_keys: Arc::new(CardKeys::new(unbounded().0)),
+        last_page: tastes.last_page(),
+        position: tastes.position(),
+        sizes: unbounded().0,
+        slips: Arc::new(slips),
+        queued: Default::default(),
+    })
+}
+
 struct SpyHost(Arc<Mutex<Vec<Deed>>>);
 
 impl Host for SpyHost {

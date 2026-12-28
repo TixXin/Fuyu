@@ -31,6 +31,16 @@ mod offer {
     pub(crate) use crate::fake;
 }
 
+mod ring {
+    use super::{Host, Path, Rc};
+
+    pub const FUYU: &str = "fuyu";
+
+    pub fn answer_host(_: &Path, plugins: Rc<dyn Host>) -> Rc<dyn Host> {
+        plugins
+    }
+}
+
 use std::{
     collections::BTreeSet,
     path::{Path, PathBuf},

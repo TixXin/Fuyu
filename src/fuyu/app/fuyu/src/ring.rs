@@ -43,6 +43,8 @@ mod pause;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::answer_host;
 
 pub const FUYU: &str = "fuyu";
 const HEAD: &str = "ring ";

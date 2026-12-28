@@ -1,13 +1,12 @@
-use std::{rc::Rc, sync::{Arc, atomic::Ordering}, time::Duration};
+use std::{rc::Rc, sync::atomic::Ordering};
 
 use app_kernel::{Limits, Patience};
 use app_shell_core::arbiter::banner::{Banner, Closed};
-use app_shell_native::Toast;
 use app_shell_ui::{
     AnswerCard, AnswerDisplay, AnswerOutcome::{self, NotQueued, Queued, Stale, Unknown},
     AnswerReceipt, AnswerReply, AnswerRequest, AnswerState, AnswerWait, Deed, Host, Island, Room,
 };
-use futures::{FutureExt, channel::mpsc::unbounded};
+use futures::FutureExt;
 use fuyu_api::{Inbound, Outbound, Point, Surface, raw};
 use fuyu_view::{Action, Banner as Card, Level, button, text};
 use gpui::{TestAppContext, WindowHandle};
@@ -15,10 +14,7 @@ use serde_json::{Value, json};
 use tokio::runtime::{Builder, Runtime};
 
 use super::{At, Bridge};
-use crate::{
-    card_keys::CardKeys, offer::fake, ring::{Desktop, FUYU}, tastes::Tastes,
-    toasts::{Post, Slips}, words::Lang,
-};
+use crate::{offer::fake, ring::{FUYU, answer_host}};
 
 const PLUGIN: &str = "@one/review";
 const ID: &str = "ask";
@@ -27,33 +23,6 @@ const ACTION: &str = " \n true\t";
 const MANIFEST: &str = r#"
     points = [{ kind = "island.banner/v2", id = "ask", title = { zh = "审批", en = "Review" } }]
     commands = [{ id = "post", title = { zh = "发送", en = "Post" } }]"#;
-
-struct Silent;
-
-impl Post for Silent {
-    fn show(&self, _: Toast) { panic!("审批不发系统通知") }
-    fn close(&self, _: &str) {}
-    fn sweep(&self) {}
-    fn finish(&self, _: Duration) {}
-}
-
-fn desktop(world: &fake::World, bridge: Rc<Bridge>) -> Rc<Desktop> {
-    let home = world.home.path();
-    let tastes = Tastes::open(home.join("settings.json"), unbounded().0);
-    let slips = Slips::with(Box::new(Silent), Box::new(|_, _| None), Box::new(|| None), Lang::En, home.join("tray.png"));
-    Rc::new(Desktop {
-        notices: Arc::new(app_shell_settings::Desk::new(tastes.kept())),
-        plugins: bridge,
-        engine: Default::default(),
-        events: unbounded().0,
-        card_keys: Arc::new(CardKeys::new(unbounded().0)),
-        last_page: tastes.last_page(),
-        position: tastes.position(),
-        sizes: unbounded().0,
-        slips: Arc::new(slips),
-        queued: Default::default(),
-    })
-}
 
 async fn install(world: &fake::World, script: &str, node: bool) {
     world.fakes.script(script, || fake::plain(&[], |message, out| {
@@ -93,7 +62,7 @@ struct Rig {
     runtime: Runtime,
     world: fake::World,
     bridge: Rc<Bridge>,
-    host: Rc<Desktop>,
+    host: Rc<dyn Host>,
     island: WindowHandle<Island>,
     at: At,
 }
@@ -108,7 +77,7 @@ impl Rig {
         });
         let (bridge, _) = Bridge::new(true);
         bridge.kernel.replace(Some(world.kernel.clone()));
-        let host = desktop(&world, bridge.clone());
+        let host = answer_host(world.home.path(), bridge.clone());
         let route = host.clone();
         cx.update(|cx| app_kit::install(app_kit::Theme::new(&app_kit::Spec::default()), cx));
         let island = cx.add_window(move |_, _| {
